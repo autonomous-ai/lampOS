@@ -305,7 +305,7 @@ pub struct Dropped {
     pub too_big: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Health,
@@ -1055,19 +1055,22 @@ fn write_whole(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
 }
 
 /// One report waiting.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct Entry {
     seq: u64,
     kind: Kind,
     at_s: u64,
     bytes: String,
     /// Handed to the connection and not yet acknowledged.
+    #[serde(skip)]
     handed: bool,
     /// A `stopped` acknowledged once, waiting to go once more on the next
     /// connection (the backend, #1683: an ack is the broker's, not the
     /// store's, and a no lost there would last 90 days).
+    #[serde(skip)]
     once_more: bool,
     /// A `stopped` acknowledged twice is through.
+    #[serde(skip)]
     acks: u8,
     /// The skills' day a health carries whole: let go on its ack.
     skill_day: Option<u64>,
@@ -1101,6 +1104,10 @@ struct Kept {
     /// report put or acknowledged), so no count adds a write of its own.
     counts: counters::Counts,
     updates: updates::Pending,
+    /// One frozen health envelope at most. Retrying its exact bytes preserves
+    /// the broker identity even if the process dies just before the ACK.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    update_batch: Option<Entry>,
     /// Setup's Wi-Fi totals already in `counts`.
     wifi_base: [u64; 5],
 }
@@ -1249,6 +1256,15 @@ impl Reports {
         }
         // Past every report on flash, even when the state was lost.
         reports.kept.seq = reports.kept.seq.max(highest);
+        // A stop may have written the choice just before losing power.
+        if !reports.kept.updates.counts.empty() && !reports.consent().share {
+            reports.kept.update_batch = None;
+            reports.kept.updates = updates::Pending::default();
+            reports.keep();
+        } else if let Some(batch) = &reports.kept.update_batch {
+            reports.queue.push(batch.clone());
+            reports.bound(now);
+        }
         reports.queue.sort_by_key(|entry| entry.seq);
         reports
     }
@@ -1406,6 +1422,10 @@ impl Reports {
     }
 
     fn keep(&self) {
+        let _ = self.save_state();
+    }
+
+    fn save_state(&self) -> bool {
         if fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -1413,8 +1433,9 @@ impl Reports {
             .is_ok()
             && let Ok(bytes) = serde_json::to_vec(&self.kept)
         {
-            let _ = write_whole(&self.places.queue.join("state.json"), &bytes, 0o600);
+            return write_whole(&self.places.queue.join("state.json"), &bytes, 0o600).is_ok();
         }
+        false
     }
 
     /// The app's `reports.set`: the person's own choice, from their
@@ -1496,6 +1517,7 @@ impl Reports {
         // The report counters too; setup's Wi-Fi joins so far are never sent.
         self.kept.counts = counters::Counts::default();
         self.kept.updates = updates::Pending::default();
+        self.kept.update_batch = None;
         if let Some(wifi) = &self.counting {
             self.kept.wifi_base = counters::read_wifi(wifi);
         }
@@ -1536,9 +1558,10 @@ impl Reports {
         // backend drops a duplicate by `(device, seq, sent_at)`.
         let at_s = seconds_of(&report.sent_at).unwrap_or_default();
         if kind == Kind::Health {
-            // Only the newest health waits, in memory.
-            self.queue
-                .retain(|entry| entry.kind != Kind::Health || entry.handed);
+            // A disconnected or restored batch still owns its original seq.
+            self.queue.retain(|entry| {
+                entry.kind != Kind::Health || entry.handed || !entry.updates.empty()
+            });
         } else if fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -1599,6 +1622,16 @@ impl Reports {
             self.kept.dropped.queue_full += 1;
         }
         for seq in gone {
+            // Never reissue expired or evicted attempts under a new identity.
+            if self
+                .kept
+                .update_batch
+                .as_ref()
+                .is_some_and(|b| b.seq == seq)
+                && let Some(batch) = self.kept.update_batch.take()
+            {
+                self.kept.updates.counts.subtract(&batch.updates);
+            }
             let _ = fs::remove_file(self.places.queue.join(format!("{seq}.json")));
         }
     }
@@ -1623,9 +1656,10 @@ impl Reports {
                 day: day.map(|(day, _)| day),
             });
         }
-        body.updates = self.kept.updates.counts.clone();
-        for entry in self.queue.iter().filter(|e| e.handed) {
-            body.updates.subtract(&entry.updates);
+        // New observations accrue separately while the frozen batch awaits
+        // acknowledgement. A newer health must never carry that batch again.
+        if self.kept.update_batch.is_none() {
+            body.updates = self.kept.updates.counts.clone();
         }
         let carried = self.counters_for(&mut body);
         let mut report = self.report(now_s, build, seen, Body::Health(Box::new(body)));
@@ -1654,7 +1688,17 @@ impl Reports {
         if let Some(entry) = self.queue.iter_mut().find(|entry| entry.seq == seq) {
             entry.skill_day = skill_day;
             entry.carried = carried;
-            entry.updates = updates;
+            if !updates.empty() {
+                entry.updates = updates;
+                self.kept.update_batch = Some(entry.clone());
+                // A failed sync must never expose a batch that cannot be
+                // retried with the same identity. Counts remain pending.
+                if !self.save_state() {
+                    self.kept.update_batch = None;
+                    self.forget(seq);
+                    return None;
+                }
+            }
         }
         Some(seq)
     }
@@ -1691,7 +1735,7 @@ impl Reports {
         self.kept.wifi_base = totals;
         let mut carried = self.kept.counts;
         for entry in &self.queue {
-            if entry.kind == Kind::Health && entry.handed {
+            if entry.kind == Kind::Health && (entry.handed || !entry.updates.empty()) {
                 carried.take_away(&entry.carried);
             }
         }
@@ -1910,10 +1954,12 @@ impl Reports {
         }
         if let Some(day) = day {
             self.kept.skills.acked(day);
-            self.keep();
         }
-        if !updates.empty() || carried != counters::Counts::default() {
+        if !updates.empty() {
+            self.kept.update_batch = None;
             self.kept.updates.counts.subtract(&updates);
+        }
+        if day.is_some() || !updates.empty() || carried != counters::Counts::default() {
             self.kept.counts.take_away(&carried);
             self.keep();
         }
@@ -3162,16 +3208,17 @@ pub(crate) mod tests {
 
     #[test]
     fn update_counts_survive_refresh_and_restart_and_only_ack_what_was_sent() {
+        let now = now_s();
         let paths = places("update-counts");
         let mut reports = Reports::open(paths.clone());
-        reports.set(true, NOW - 1).unwrap();
-        let end = update_end(NOW * 1000);
+        reports.set(true, now - 1).unwrap();
+        let end = update_end(now * 1000);
         reports.update_seen(&end);
         reports.update_seen(&end);
         drop(reports);
         let mut reports = Reports::open(paths.clone());
         reports.update_seen(&end);
-        let first = reports.health(NOW, None, &Seen::default()).unwrap();
+        let first = reports.health(now, None, &Seen::default()).unwrap();
         let sent = reports.due(ID);
         let body: Value = serde_json::from_str(&sent[0].1).unwrap();
         assert_eq!(
@@ -3181,14 +3228,51 @@ pub(crate) mod tests {
             }])
         );
         assert!(body.get("metrics").is_none());
-        reports.update_seen(&update_end(NOW * 1000 + 1));
-        let second = reports.health(NOW + 1, None, &Seen::default()).unwrap();
+        // The first publish reached the broker but the ACK was lost.
+        drop(reports);
+        let mut reports = Reports::open(paths.clone());
+        let later = update_end(now * 1000 + 1);
+        reports.update_seen(&later);
+        reports.health(now + 1, None, &Seen::default()).unwrap();
+        reports.health(now + 2, None, &Seen::default()).unwrap();
+        let retry = reports.due(ID);
+        assert_eq!(retry[0], sent[0]);
+        assert_eq!(retry.len(), 2);
+        assert!(
+            serde_json::from_str::<Value>(&retry[1].1)
+                .unwrap()
+                .get("updates")
+                .is_none()
+        );
+        reports.unhand(Some(first));
+        assert_eq!(reports.due(ID), sent);
+        reports.acked(first);
+        drop(reports);
+        let mut reports = Reports::open(paths.clone());
+        reports.update_seen(&later);
+        let second = reports.health(now + 3, None, &Seen::default()).unwrap();
+        assert_ne!(first, second);
         let next = reports.due(ID);
         let body: Value = serde_json::from_str(&next[0].1).unwrap();
         assert_eq!(body["updates"]["rows"][0]["count"], 1);
-        reports.acked(first);
         reports.acked(second);
-        reports.update_seen(&update_end(NOW * 1000 + 1));
+        reports.update_seen(&update_end(now * 1000 + 1));
+        assert!(reports.kept.updates.counts.empty());
+        let _ = fs::remove_dir_all(paths.own.parent().unwrap());
+    }
+
+    #[test]
+    fn an_expired_update_batch_cannot_return_under_another_identity() {
+        let paths = places("update-expiry");
+        let mut reports = Reports::open(paths.clone());
+        reports.set(true, NOW - 1).unwrap();
+        reports.update_seen(&update_end(NOW * 1000));
+        reports.health(NOW, None, &Seen::default()).unwrap();
+        assert_eq!(reports.due(ID).len(), 1);
+        reports.unhand(None);
+        reports.bound(NOW + KEPT_FOR.as_secs() + 1);
+        assert!(reports.kept.update_batch.is_none());
+        reports.update_seen(&update_end(NOW * 1000));
         assert!(reports.kept.updates.counts.empty());
         let _ = fs::remove_dir_all(paths.own.parent().unwrap());
     }
@@ -3199,7 +3283,13 @@ pub(crate) mod tests {
         let mut reports = Reports::open(paths.clone());
         reports.set(true, NOW - 1).unwrap();
         reports.update_seen(&update_end(NOW * 1000));
+        reports.health(NOW, None, &Seen::default()).unwrap();
+        assert_eq!(reports.due(ID).len(), 1);
         reports.set(false, NOW + 1).unwrap();
+        assert!(reports.kept.update_batch.is_none());
+        drop(reports);
+        let mut reports = Reports::open(paths.clone());
+        assert!(reports.kept.update_batch.is_none());
         let private = update_end((NOW + 2) * 1000);
         reports.update_seen(&private);
         reports.set(true, NOW + 3).unwrap();
