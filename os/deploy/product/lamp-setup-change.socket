@@ -1,4 +1,4 @@
-# lampOS changes after setup (#1959, os/docs/setup.md, "Changed after setup"): the socket
+# lampOS changes after setup (#1959, lampOS/docs/setup.md, "Changed after setup"): the socket
 # lamp-cloud asks root's helper on, for the person's name, the lamp's name in the app and the time
 # zone, without a reset. lamp-cloud stays lampos and read-only; the helper checks every request
 # itself. lamp-cloud asks only with LAMP_SETTINGS_CHANGE=on. Two other peers, by cgroup: lamp-skills

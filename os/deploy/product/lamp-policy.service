@@ -1,5 +1,5 @@
-# lampOS policy: the choices where there is a real choice or nobody spoke (os/docs/policy.md).
-# The product unit (os/docs/install.md).
+# lampOS policy: the choices where there is a real choice or nobody spoke (lampOS/docs/policy.md).
+# The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS policy (lamp-policy)
 PartOf=lampos.target

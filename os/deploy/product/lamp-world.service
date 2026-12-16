@@ -1,5 +1,5 @@
 # lampOS world: one snapshot of the moment, merged from the senses' topics and said on the bus as
-# world/state for the other parts to read (os/docs/world.md, #9154, the core loop #9152).
+# world/state for the other parts to read (lampOS/docs/world.md, #9154, the core loop #9152).
 # Counts and states only: no words, names, face ids or pictures; no actuator, microphone or
 # speaker of its own.
 # The voice's use of the snapshot is controlled separately.

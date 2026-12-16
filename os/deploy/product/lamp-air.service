@@ -1,5 +1,5 @@
-# lampOS air: the air sensor on the I2C bus (os/docs/air.md).
-# The product unit (os/docs/install.md).
+# lampOS air: the air sensor on the I2C bus (lampOS/docs/air.md).
+# The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS air (lamp-air)
 # A lamp updated before its first robot file still has every part.

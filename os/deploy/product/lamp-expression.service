@@ -1,5 +1,5 @@
-# lampOS expression: plans what the lamp shows while it listens, thinks and speaks (os/docs/expression.md).
-# The product unit (os/docs/install.md).
+# lampOS expression: plans what the lamp shows while it listens, thinks and speaks (lampOS/docs/expression.md).
+# The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS expression (lamp-expression)
 # A lamp updated before its first robot file still has every part.

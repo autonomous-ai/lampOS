@@ -1,5 +1,5 @@
-# lampOS name: hears "Lamp" in what the microphone hears and says so on the bus (os/docs/name.md).
-# The product unit (os/docs/install.md).
+# lampOS name: hears "Lamp" in what the microphone hears and says so on the bus (lampOS/docs/name.md).
+# The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS name (lamp-name)
 # A lamp updated before its first robot file still has every part.

@@ -1,4 +1,4 @@
-# lampOS eyes' camera helper socket (os/docs/eyes.md, "The camera's helper"; #2892): the one way
+# lampOS eyes' camera helper socket (lampOS/docs/eyes.md, "The camera's helper"; #2892): the one way
 # lamp-eyes, which runs as lampos, has a stuck camera's USB device re-authorized, as an unplug and a
 # plug would. Its own reset needs the device's node under /dev/bus/usb, root's, and is refused.
 # systemd holds the socket and starts lamp-eyes-camera@.service as root for each connection; nothing

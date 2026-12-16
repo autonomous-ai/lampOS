@@ -1,5 +1,5 @@
-# lampOS body: all motion; it alone owns the servo port (os/docs/body.md).
-# The product unit (os/docs/install.md). Its poses are this lamp's own, measured on it, in
+# lampOS body: all motion; it alone owns the servo port (lampOS/docs/body.md).
+# The product unit (lampOS/docs/install.md). Its poses are this lamp's own, measured on it, in
 # /etc/lampOS/body/lamp.env as BODY_POSES="--home .. --folded-arm .. --stand .. --pitch-window ..
 # --torque on" (lamp-body-measure at the factory) and any other option only this lamp needs; its
 # --gaze is added once measured with a face, and until then it looks with the product's turn

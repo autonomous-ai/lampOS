@@ -1,5 +1,5 @@
-# lampOS eyes: the head camera; whether a face is there, where and whose (os/docs/eyes.md).
-# The product unit (os/docs/install.md). The camera opens only while the voice permits it.
+# lampOS eyes: the head camera; whether a face is there, where and whose (lampOS/docs/eyes.md).
+# The product unit (lampOS/docs/install.md). The camera opens only while the voice permits it.
 [Unit]
 Description=lampOS eyes (lamp-eyes)
 # A lamp updated before its first robot file still has every part.

@@ -33,6 +33,14 @@ SKIP = ("os/crates/tasks/script-helper/", "os/tools/sim-control/", "os/crates/up
         "os/vendor/", "os/tools/guide-parity/runs/", "os/tools/reply-eval/data/", "sdk/tests/goal1-", "sdk/apps/mirror/dist/")
 
 
+
+def as_shipped(name):
+    """The product's unit files: a lamp installs them byte for byte, so the path in one of their comments is
+    left as stable ships it. A rewritten comment rewrites the unit on every lamp and leaves the updater no way
+    back to the build before it (build 21365, 16 Dec 2026)."""
+    return name.startswith("os/deploy/product/") and name.endswith((".service", ".socket", ".timer", ".path", ".slice", ".target", ".conf"))
+
+
 def git(*args):
     return subprocess.check_output(["git", *args])
 
@@ -293,7 +301,7 @@ def files():
     # relative paths inside moved files and literal references elsewhere.
     paths = git("ls-files", "-z").decode().split("\0")
     for name in paths:
-        if not name or name == SELF or name.startswith(SKIP) or "evidence" in Path(name).parts:
+        if not name or name == SELF or name.startswith(SKIP) or "evidence" in Path(name).parts or as_shipped(name):
             continue
         path = Path(name)
         if path.is_symlink() or not path.is_file():

@@ -1,4 +1,4 @@
-# lampOS Wi-Fi changed after setup (#1959's P1, os/docs/setup.md, "The Wi-Fi changed after
+# lampOS Wi-Fi changed after setup (#1959's P1, lampOS/docs/setup.md, "The Wi-Fi changed after
 # setup"): at boot, before wpa_supplicant, a change a power cut interrupted puts the old network's
 # file back from .lamp-previous, so the lamp always boots on the network it had. Before dhcpcd too:
 # V1's device-sta-mode drops `nohook wpa_supplicant` from dhcpcd.conf, so dhcpcd's hook may start
