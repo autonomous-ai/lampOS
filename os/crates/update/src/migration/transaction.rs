@@ -14,6 +14,8 @@ use std::{
 
 #[path = "held_stores.rs"]
 mod held;
+#[path = "move_links.rs"]
+pub mod move_links;
 pub(super) use held::{held_graph, held_stores, restore_held_accounts};
 pub(super) use reverse::preflight_reverse;
 #[path = "retire.rs"]

@@ -4924,3 +4924,14 @@ waiting for its first trigger are both healthy. The latter requires the
 expected configuration bytes, a loaded and waiting timer, no restarts,
 and zero condition evaluation and start timestamps. A failed condition
 after an actual evaluation still blocks the comparison.
+
+### Checks for moving stores (#10966)
+
+Under the writer lock, the move plan records absolute links confined to the
+old Hermes folder. Before moving it, replace those links with relative links.
+On return, restore the original spelling only for surviving, unchanged links
+after moving the folder back. A retry checks any staged link before using it.
+Compare the returned tree and people against the live inventory taken under
+the lock. Before releasing old readers, check the memory and gallery formats
+and the schedule and task snapshot versions read-only. These checks do not
+run the services or repair a store.

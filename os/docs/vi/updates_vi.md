@@ -558,3 +558,15 @@ khi đang chờ lần kích hoạt đầu tiên đều được coi là bình th
 hợp chờ yêu cầu tệp cấu hình khớp từng byte, bộ hẹn giờ đã nạp và đang
 chờ, chưa khởi động lại, cả thời điểm xét điều kiện và thời điểm chạy
 đều bằng không. Điều kiện đã được xét mà không đạt vẫn chặn phép so sánh.
+
+### Kiểm tra khi di chuyển dữ liệu (#10966)
+
+Khi đã khóa các tiến trình ghi, kế hoạch ghi nhận các liên kết tuyệt đối
+nằm trong thư mục Hermes cũ và trỏ vào đó. Đổi chúng thành liên kết tương
+đối trước khi di chuyển thư mục. Khi chuyển thư mục về, chỉ khôi phục đường
+dẫn gốc cho liên kết còn tồn tại và chưa thay đổi. Khi thử lại, kiểm tra
+liên kết tạm trước khi dùng. Đối chiếu cây thư mục và dữ liệu từng người
+với bản kiểm kê hiện tại lập khi đang khóa. Trước khi cho chương trình cũ
+đọc, kiểm tra ở chế độ chỉ đọc định dạng bộ nhớ, danh sách khuôn mặt và
+phiên bản dữ liệu lịch và tác vụ. Các bước này không chạy dịch vụ hay sửa
+dữ liệu.
