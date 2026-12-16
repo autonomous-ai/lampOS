@@ -10,24 +10,20 @@ https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 People are starting to call this agentic robotics. PhysicalAI makes it simple, and every part is open for you to change.
 
 <p><b>Works with these agents</b></p>
-<table>
-  <tr>
-    <td align="center"><a href="https://claude.com/claude-code"><img src="https://github.com/anthropics.png?size=96" alt="Anthropic's mark" height="48"><br><b>Claude Code</b></a></td>
-    <td align="center"><a href="https://github.com/openai/codex"><img src="https://github.com/openai.png?size=96" alt="OpenAI's mark" height="48"><br><b>Codex</b></a></td>
-    <td align="center"><a href="https://github.com/openclaw/openclaw"><img src="https://github.com/openclaw.png?size=96" alt="OpenClaw's mark" height="48"><br><b>OpenClaw</b></a></td>
-    <td align="center"><a href="https://nousresearch.com"><img src="https://github.com/NousResearch.png?size=96" alt="Nous Research's mark" height="48"><br><b>Hermes</b></a></td>
-  </tr>
-</table>
+<p>
+  <a href="https://claude.com/claude-code"><img src="sdk/media/cards/agent-claude-code.webp" alt="Claude Code" width="24%"></a>
+  <a href="https://github.com/openai/codex"><img src="sdk/media/cards/agent-codex.webp" alt="Codex" width="24%"></a>
+  <a href="https://github.com/openclaw/openclaw"><img src="sdk/media/cards/agent-openclaw.webp" alt="OpenClaw" width="24%"></a>
+  <a href="https://nousresearch.com"><img src="sdk/media/cards/agent-hermes.webp" alt="Hermes" width="24%"></a>
+</p>
 
 <p><b>Works with these robots</b> · <a href="robots/_template">Bring your own robot</a></p>
-<table>
-  <tr>
-    <td align="center"><a href="robots/lamp"><img src="robots/lamp/images/lamp-white.webp" alt="Lamp, a white desk lamp on a jointed arm" height="160"><br><b>Lamp</b></a></td>
-    <td align="center"><a href="https://autonomous.ai/intern"><img src="sdk/media/intern.webp" alt="Intern, a black pyramid with a glowing tip" height="160"><br><b>Intern</b></a></td>
-    <td align="center"><a href="robots/reachy-mini"><img src="robots/reachy-mini/images/reachy-mini.webp" alt="Reachy Mini, a small white robot with two antennas" height="160"><br><b>Reachy Mini</b></a></td>
-    <td align="center"><a href="robots/unitree-go2w"><img src="robots/unitree-go2w/images/go2-w-tile.webp" alt="Unitree Go2-W, a four-legged robot on wheels" height="160"><br><b>Unitree Go2-W</b></a></td>
-  </tr>
-</table>
+<p>
+  <a href="robots/lamp"><img src="sdk/media/cards/robot-lamp.webp" alt="Lamp, a white desk lamp on a jointed arm" width="24%"></a>
+  <a href="https://autonomous.ai/intern"><img src="sdk/media/cards/robot-intern.webp" alt="Intern, a black pyramid with a glowing tip" width="24%"></a>
+  <a href="robots/reachy-mini"><img src="sdk/media/cards/robot-reachy-mini.webp" alt="Reachy Mini, a small white robot with two antennas" width="24%"></a>
+  <a href="robots/unitree-go2w"><img src="sdk/media/cards/robot-go2-w.webp" alt="Unitree Go2-W, a four-legged robot on wheels" width="24%"></a>
+</p>
 
 ## Install
 
