@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import tempfile
@@ -79,6 +80,61 @@ class Gate(unittest.TestCase):
                     patch.object(P, "gh", self.github), patch.object(P.time, "time", return_value=1000), \
                     patch("builtins.print"):
                 P.main(mode)
+
+    def bench(self, root):
+        build = root / "build"
+        build.mkdir()
+        binary = b"synthetic updater"
+        (build / "lamp-update").write_bytes(binary)
+        info = dict(size=len(binary), sha256=hashlib.sha256(binary).hexdigest())
+        self.manifest.update(schema=1, files_url="file:///opt/pai-bench/build/",
+                             files=[dict(name="lamp-update", **info), dict(name="pai-voice", **info)],
+                             units=[dict(lamp="product", unit="pai-voice.service", **info)],
+                             settings=[dict(path="/etc/pai/records.json", text="{}", mode="0644",
+                                            sha256=hashlib.sha256(b"{}").hexdigest())])
+        self.seal()
+        (build / P.MANIFEST).write_bytes(self.envelope)
+        (root / "key.pub").write_bytes(base64.b64encode(self.public))
+        (root / "key").write_text(self.key)
+        return dict(build=build, public_file=root / "key.pub", key_file=root / "key",
+                    sequence=90001, commit=self.commit, digest=self.inputs["digest"], lamp="lamp-1234")
+
+    def test_offline_bench_grant(self):
+        bench = runpy.run_path(str(P.HERE / "lampos-gate-grant-bench.py"))
+        with tempfile.TemporaryDirectory() as tmp:
+            args = self.bench(Path(tmp))
+            with patch.dict(bench["P"]["signed_grant"].__globals__, gh=self.fail):
+                receipt = bench["issue"](**args)
+            signed = (args["build"] / P.ASSET).read_bytes()
+            self.assertEqual(receipt["grant_sha256"], hashlib.sha256(signed).hexdigest())
+            grant = json.loads(base64.b64decode(json.loads(signed)["authorization"]))
+            self.assertEqual(grant["gate_ids"], [P.R["gate_id"]("lamp-1234")])
+            self.assertEqual(grant["github_envelope_sha256"], args["digest"])
+            self.assertEqual(grant["cdn_envelope_sha256"], args["digest"])
+            self.assertEqual(grant["audience"], "gate")
+            self.assertEqual(grant["share_bps"], 10000)
+            self.assertEqual(grant["expires_at"] - grant["not_before"], 21600)
+            with self.assertRaisesRegex(ValueError, "already present"):
+                bench["issue"](**args)
+
+    def test_bench_refuses_before_signing(self):
+        bench = runpy.run_path(str(P.HERE / "lampos-gate-grant-bench.py"))
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(bench["P"], signed_grant=self.fail):
+            args = self.bench(Path(tmp))
+            for change in (dict(sequence=21525), dict(commit="c"*40), dict(digest="0"*64),
+                           dict(lamp="m3-trusted-test"), dict(public_file=P.S["TRUST_FILE"]),
+                           dict(key_file=args["build"] / "lamp-update")):
+                with self.assertRaises(ValueError):
+                    bench["issue"](**dict(args, **change))
+            with patch.dict(os.environ, LAMPOS_UPDATE_KEY="forbidden"), self.assertRaises(ValueError):
+                bench["issue"](**args)
+            args["key_file"].write_text(keypair()[0])
+            with self.assertRaisesRegex(ValueError, "wrong bench private key"):
+                bench["issue"](**args)
+            (args["build"] / "lamp-update").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "wrong staged updater"):
+                bench["issue"](**args)
+            self.assertFalse((args["build"] / P.ASSET).exists())
 
     def test_one_pinned_asset_only(self):
         self.dispatch("preview")

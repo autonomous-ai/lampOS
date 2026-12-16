@@ -215,6 +215,17 @@ tệp sau khi tải lên, kiểm tra tệp trên bản dựng đó trước khi 
 Hết hạn thì ngừng nhận. Tác vụ không gia hạn quyền, khởi động chuyển đổi
 hay đưa bản dựng lên Stable.
 
+### Chỉ dùng cho máy khách thử nghiệm
+
+Sau khi ký bản kê mới, chạy `.github/scripts/lampos-gate-grant-bench.py`
+trên máy ký biệt lập. Truyền `--build /opt/pai-bench/build --lamp lamp-f3a7`,
+`--key-file` và `--public-file` của bộ khóa thử nghiệm, `--commit` đã kiểm
+tra, `--sequence` lớn hơn 21525 và `--digest` là SHA-256 của bản kê đã ký.
+Giữ khóa riêng ngoài thư mục xuất. Chỉ đưa khóa công khai và bản dựng đã
+ký sang máy khách. Cả hai lệnh dùng `file:///opt/pai-bench/build/`. Quyền
+chỉ có hiệu lực sáu giờ cho tên máy giả lập đó. Công cụ không liên hệ
+GitHub và không thực hiện chuyển đổi.
+
 ### Hai bố cục sản phẩm
 
 Khi cài đặt, trình cập nhật đọc cả `PAI_ZONE` và `LAMP_ZONE` trong `/etc/pai/zone.env`, ưu tiên `PAI_ZONE`. Nếu múi giờ khớp, tệp được giữ nguyên từng byte. Tệp mới hoặc được cập nhật dùng `PAI_ZONE` và `PAI_UTC_OFFSET_MINUTES`.
