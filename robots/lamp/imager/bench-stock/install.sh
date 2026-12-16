@@ -45,8 +45,25 @@ done
 if test ! -L "$root/etc/resolv.conf"; then
     mount --bind "$root/run/systemd/resolve/resolv.conf" "$root/etc/resolv.conf"
 fi
+# 20876 already includes the link that imager phase 4b creates after install.
+# A second install seeing it would request a live user manager in the chroot.
+# Keep the launcher itself, its store and its installation record intact.
+link="$root/usr/local/bin/harness"
+saved="$link.bench-before-install"
+test "$(readlink "$link")" = /var/lib/lampos-tasks/.local/bin/harness
+test ! -e "$saved" && test ! -L "$saved" || exit 1
+inode=$(stat -c %i "$link")
+mv -T "$link" "$saved"
+restore_launcher() {
+    test ! -e "$link" && test ! -L "$link" || exit 1
+    mv -T "$saved" "$link"
+    test "$(stat -c %i "$link")" = "$inode"
+}
+trap restore_launcher EXIT
 chroot "$root" /run/updater install --setup on --channel lamp-voice \
     --channel-url file:///run/stock/ --key-file /etc/lampOS/update/key.pub
+trap - EXIT
+restore_launcher
 cd "$root"
 mkdir .pivot-old
 pivot_root . .pivot-old
