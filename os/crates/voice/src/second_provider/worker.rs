@@ -19851,6 +19851,7 @@ mod tests {
             Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
         );
         let written = |request: u64, text: String| ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 1,
@@ -20022,6 +20023,7 @@ mod tests {
         let other = crate::remember::person_id("Other Ann");
         let t0 = Instant::now() - Duration::from_secs(200);
         let written = |request: u64, text: &str| ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 0,
@@ -20983,6 +20985,7 @@ mod tests {
             timer: false,
         };
         let quoted = ProviderInput::Written {
+            moment: false,
             request: 2,
             session: 1,
             privacy_generation: 1,
@@ -21054,6 +21057,7 @@ mod tests {
         let now = std::time::Instant::now();
         let owner = "p-owner";
         let nudge = ProviderInput::Written {
+            moment: false,
             request: 3,
             session: 1,
             privacy_generation: 1,
@@ -21130,6 +21134,7 @@ mod tests {
             timer: false,
         };
         let written = |request: u64, text: &str, quoted: bool| ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 1,

@@ -9237,6 +9237,7 @@ impl Engine {
                 quoted,
                 look_of,
                 news,
+                moment,
                 ..
             } => {
                 // A look turn sent on for a cut answer takes what that turn
@@ -9492,6 +9493,7 @@ impl Engine {
                             search,
                             quoted,
                             news,
+                            moment,
                         },
                         None,
                         picture,
@@ -16435,12 +16437,15 @@ enum Asker {
     /// (`ProviderInput::Written`'s `search`); with `quoted`, an add-on's
     /// line, asked with no functions and running none (#2530 part 2); with
     /// `news`, a finished task's news (`ProviderInput::Written`'s `news`),
-    /// whose first round waits [`WRITTEN_NEWS_BEGIN_WITHIN`] (#10162).
+    /// whose first round waits [`WRITTEN_NEWS_BEGIN_WITHIN`] (#10162); with
+    /// `moment`, a skill's own note marked so (#10683), framed as a moment
+    /// and offered `stay_quiet`.
     Written {
         looking: bool,
         search: bool,
         quoted: bool,
         news: bool,
+        moment: bool,
     },
     /// A due reminder, said as the Live route says it: a note to say it, and
     /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
@@ -21461,6 +21466,15 @@ async fn answer(
         return agent_reply::answer(shared, context, said, asked, times).await;
     }
     let (request, scope) = context;
+    // A skill's own note marked `moment` (#10683), by the mark alone:
+    // framed as a moment here, where `stay_quiet` is offered, and nowhere
+    // else ([`crate::say::moment_turn`]).
+    let moment = moment::of_asker(asked);
+    let said = if moment {
+        crate::say::moment_turn(&said)
+    } else {
+        said
+    };
     // A refused forget's drop an earlier turn's early end left waiting
     // (a newer line cut it, a stale lease, a failed turn): taken before
     // this request's chat is told the thread (#10166).
@@ -21942,9 +21956,6 @@ async fn answer(
     {
         *asked = Some(Instant::now());
     }
-    // A skill's note nobody asked for (#10683), known from the turn alone:
-    // offered `stay_quiet`, which ends it unsaid ([`crate::say::STAY_QUIET`]).
-    let moment = moment::of_turn(written, &said);
     let own = written
         .then(|| crate::onboarding::own_words(&said).map(str::to_owned))
         .flatten()
@@ -28440,6 +28451,7 @@ mod requested_audio_tests {
             observe("admitted-face");
             if written {
                 engine.submit(ProviderInput::Written {
+                    moment: false,
                     request: 7,
                     session: 3,
                     privacy_generation: 5,
@@ -28643,6 +28655,7 @@ mod requested_audio_tests {
             }
             if mode == "written" {
                 engine.submit(ProviderInput::Written {
+                    moment: false,
                     request: 7,
                     session: 3,
                     privacy_generation: 5,
