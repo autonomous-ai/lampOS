@@ -57,7 +57,7 @@
 //!   wipe, or the sitting just begun), nothing is said either: the topic
 //!   runs out, and a skill holding on it runs as it did.
 //!
-//! Off unless `LAMP_SEEN_POSTURE=on`.
+//! Off unless `PAI_SEEN_POSTURE=on`.
 pub mod client;
 pub mod window;
 
@@ -77,7 +77,7 @@ use zeroize::Zeroizing;
 
 /// The sub-switch: posture runs only with `on` exactly, and only beside
 /// [`crate::ENVIRONMENT`].
-pub const ENVIRONMENT: &str = "LAMP_SEEN_POSTURE";
+pub const ENVIRONMENT: &str = "PAI_SEEN_POSTURE";
 
 /// One frame at most this often (V1's `POSE_SAMPLE_INTERVAL_S`).
 pub const EVERY_US: u64 = 30_000_000;
@@ -164,7 +164,7 @@ pub enum Note {
 }
 
 /// The journal's line when `humans/posture` is said, without the
-/// `lamp-seen: ` prefix: the window's length and its samples, and its bad
+/// `pai-seen: ` prefix: the window's length and its samples, and its bad
 /// share and region only with `labels` ([`crate::JOURNAL_LABELS`]).
 pub fn said_line(posture: &HumanPosture, samples: usize, labels: bool) -> String {
     let said = format!(
@@ -189,7 +189,7 @@ pub fn said_line(posture: &HumanPosture, samples: usize, labels: bool) -> String
 }
 
 impl Note {
-    /// The journal's line, without the `lamp-seen: ` prefix; `labels`
+    /// The journal's line, without the `pai-seen: ` prefix; `labels`
     /// ([`crate::JOURNAL_LABELS`]) names an answer's verdict, high regions
     /// (`general` for one bad by its risk alone), risk and score, off says
     /// only scored.

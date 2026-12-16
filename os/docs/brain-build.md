@@ -175,20 +175,20 @@ killed, and what the others do is counted.
 
 | Component | Process | Owns | Owner | With it gone |
 |---|---|---|---|---|
-| Voice | `lamp-voice` and its workers (capture, speaker, ring, provider) | Both microphones, the speaker, the ring light; the conversation with the provider; whose turn it is | open | The body rests and the eyes go on looking. Running today |
-| Body | `lamp-body` | The servo bus; standing, turning to a face, gestures; the force its joints may use | open | The lamp talks and does not move. Running today |
-| Expression | `lamp-expression` ([expression.md](expression.md); built by the third builder) | The plan of what the lamp shows while it listens, thinks and speaks: posture, glances, nods and the light on one clock, as requests to the body and the ring's owner that run out unless renewed | open | The lamp moves and lights as it does without it, by the voice's own state. On lamp-4ace since 2026-10-14, watching only: nothing takes its requests yet |
-| Eyes | `lamp-eyes` | The camera; whether a face is there, where, and later whose; the picture for a look | open | The lamp talks and moves without looking at anyone, says no hello, and says its eye is shut when asked to look. Running today |
-| Actions (the page's executive) | `lamp-actions` ([actions.md](actions.md); what the voice expects of it is in [tools.md](tools.md)) | Every action the Live model asks for: checking it, asking "shall I?" where decision 7 requires it, sending it to the component that carries it out, and returning what was established so that it can be said | open | The lamp chats and can do nothing it is asked to do, and says so. Running today, for its volume and its light |
-| Tasks | `lamp-tasks` (new) | Work handed to agents through Harness: what was sent, to whom, what came back, what has been said of it | open | The lamp chats, and says it cannot reach the agents just now |
+| Voice | `pai-voice` and its workers (capture, speaker, ring, provider) | Both microphones, the speaker, the ring light; the conversation with the provider; whose turn it is | open | The body rests and the eyes go on looking. Running today |
+| Body | `pai-body` | The servo bus; standing, turning to a face, gestures; the force its joints may use | open | The lamp talks and does not move. Running today |
+| Expression | `pai-expression` ([expression.md](expression.md); built by the third builder) | The plan of what the lamp shows while it listens, thinks and speaks: posture, glances, nods and the light on one clock, as requests to the body and the ring's owner that run out unless renewed | open | The lamp moves and lights as it does without it, by the voice's own state. On lamp-4ace since 2026-10-14, watching only: nothing takes its requests yet |
+| Eyes | `pai-eyes` | The camera; whether a face is there, where, and later whose; the picture for a look | open | The lamp talks and moves without looking at anyone, says no hello, and says its eye is shut when asked to look. Running today |
+| Actions (the page's executive) | `pai-actions` ([actions.md](actions.md); what the voice expects of it is in [tools.md](tools.md)) | Every action the Live model asks for: checking it, asking "shall I?" where decision 7 requires it, sending it to the component that carries it out, and returning what was established so that it can be said | open | The lamp chats and can do nothing it is asked to do, and says so. Running today, for its volume and its light |
+| Tasks | `pai-tasks` (new) | Work handed to agents through Harness: what was sent, to whom, what came back, what has been said of it | open | The lamp chats, and says it cannot reach the agents just now |
 | Harness | the Harness team's own service, installed on the lamp | The account's session and the way to its other machines | Harness team | As for Tasks |
-| Memory | `lamp-memory` ([memory.md](memory.md)) | The journal, what it was told to keep, a store for each person, forgetting | open | The lamp talks without recalling earlier days, and says so. Running today; its next layer ([memory-days.md](memory-days.md)) is on in the product: the unit's `--memory-days`, and the voice's `LAMP_MEMORY_DAYS=on` |
-| Controls | `lamp-controls` (being built by the third builder) | The touch pad and the button: stop, mute, privacy | open | The lamp is spoken to as before and cannot be tapped |
-| Schedules | `lamp-schedule` ([schedule.md](schedule.md); built by Third, off unless enabled) | Durable reminders, elapsed timers and pending delivery receipts | open | The lamp says it cannot set one just now; pending work survives and is offered late after recovery. First still wires Voice to retrieve and acknowledge it |
-| Name | `lamp-name` ([name.md](name.md)) | Hearing "Hey Lamp" and "Lamp ơi" in what the microphone hears, and saying so on the bus. It decides nothing | open | The lamp talks as before. A new session in a busy room goes by the service's text alone, and no second look is taken at a call that got nothing ([attention.md](attention.md)). Running today |
-| Policy | `lamp-policy` ([policy.md](policy.md); this table's first form called it Decisions, `lamp-decide`) | The choices where there is a real choice or nobody spoke. One policy makes each choice; it may ask several decision models, each a judge behind one common way of asking (the `Decider` interface in `crates/policy/src/decide.rs`), and no judge acts by itself. Judges are not on the bus: the Policy alone listens to the lamp's topics, asks each judge within one deadline and publishes one decision on `policy/decisions`. The first judge is Jev; a local judge (#700) implements the same interface and is not yet usable (fitted on 89 played lines, it holds back every call). For now only a record: what it would have decided about each thing heard, beside what the lamp did | open | The rules alone decide, as they do today: it decides nothing yet. Running today, watching only |
-| Health | `lamp-health` ([health.md](health.md)) | Every part's own report gathered into one answer to "how is the lamp", and the board's temperature, load, memory and disk | open | Each part goes on as it was, and nobody is told how the lamp is. Running today |
-| The bus | No process of its own: `lamp-bus` ([bus.md](bus.md)) is a library in each publisher and subscriber and a tool; on lamp-4ace since 2026-10-13, with twenty topics on 2026-10-14 | Carrying what each component senses and derives to whoever subscribes | open | There is nothing to be gone: a publisher or subscriber that dies takes only its own topics or its own copies with it |
+| Memory | `pai-memory` ([memory.md](memory.md)) | The journal, what it was told to keep, a store for each person, forgetting | open | The lamp talks without recalling earlier days, and says so. Running today; its next layer ([memory-days.md](memory-days.md)) is on in the product: the unit's `--memory-days`, and the voice's `PAI_MEMORY_DAYS=on` |
+| Controls | `pai-controls` (being built by the third builder) | The touch pad and the button: stop, mute, privacy | open | The lamp is spoken to as before and cannot be tapped |
+| Schedules | `pai-schedule` ([schedule.md](schedule.md); built by Third, off unless enabled) | Durable reminders, elapsed timers and pending delivery receipts | open | The lamp says it cannot set one just now; pending work survives and is offered late after recovery. First still wires Voice to retrieve and acknowledge it |
+| Name | `pai-name` ([name.md](name.md)) | Hearing "Hey Lamp" and "Lamp ơi" in what the microphone hears, and saying so on the bus. It decides nothing | open | The lamp talks as before. A new session in a busy room goes by the service's text alone, and no second look is taken at a call that got nothing ([attention.md](attention.md)). Running today |
+| Policy | `pai-policy` ([policy.md](policy.md); this table's first form called it Decisions, `lamp-decide`) | The choices where there is a real choice or nobody spoke. One policy makes each choice; it may ask several decision models, each a judge behind one common way of asking (the `Decider` interface in `crates/policy/src/decide.rs`), and no judge acts by itself. Judges are not on the bus: the Policy alone listens to the lamp's topics, asks each judge within one deadline and publishes one decision on `policy/decisions`. The first judge is Jev; a local judge (#700) implements the same interface and is not yet usable (fitted on 89 played lines, it holds back every call). For now only a record: what it would have decided about each thing heard, beside what the lamp did | open | The rules alone decide, as they do today: it decides nothing yet. Running today, watching only |
+| Health | `pai-health` ([health.md](health.md)) | Every part's own report gathered into one answer to "how is the lamp", and the board's temperature, load, memory and disk | open | Each part goes on as it was, and nobody is told how the lamp is. Running today |
+| The bus | No process of its own: `pai-bus` ([bus.md](bus.md)) is a library in each publisher and subscriber and a tool; on lamp-4ace since 2026-10-13, with twenty topics on 2026-10-14 | Carrying what each component senses and derives to whoever subscribes | open | There is nothing to be gone: a publisher or subscriber that dies takes only its own topics or its own copies with it |
 | The surround | setup, network, updates, reset, the operator's pages (last) | Getting a lamp onto a network and keeping its software current | open | The lamp goes on as it is until it next needs one of them |
 
 What keeps one failure from becoming all of them, and each is a rule the
@@ -517,17 +517,17 @@ while the others are counted.
 
 | Step | What | In a line |
 |---|---|---|
-| 0 | The bus | Publish and subscribe with no process in the middle (`lamp-bus`, [bus.md](bus.md)) |
+| 0 | The bus | Publish and subscribe with no process in the middle (`pai-bus`, [bus.md](bus.md)) |
 | 1 | The sensors on the bus | `mic1` from a driver of its own, a copy of `mic2`, the camera's newest frame, `servos`, `people` |
 | 2 | The lamp outlives the provider | No exit for a refused quota, a stalled link or a dead worker |
-| 3 | The executive and the tools | `lamp-actions`; V1's 21 commands as the Live model's tools. Try: "Lamp, dim a little." |
-| 4 | Memory, and who is there | `lamp-memory`; faces recognised, one memory for each person |
-| 5 | One task, out and back | `lamp-tasks` through Harness on the lamp. Try: "Lamp, ask my coding agent to…" |
+| 3 | The executive and the tools | `pai-actions`; V1's 21 commands as the Live model's tools. Try: "Lamp, dim a little." |
+| 4 | Memory, and who is there | `pai-memory`; faces recognised, one memory for each person |
+| 5 | One task, out and back | `pai-tasks` through Harness on the lamp. Try: "Lamp, ask my coding agent to…" |
 | 6 | Questions and interruptions around a task | The agent's question asked at a pause; stopping speech never cancels work |
 | 7 | The situation, and attention with eyes and both microphones | `lamp-situation`; whether someone faces the lamp when they speak; how near a voice is |
 | 8 | Decisions, goals and the owner's feedback | `lamp-decide` with Jev behind it; what the owner teaches, corrects and approves; a second engine |
-| 9 | Controls | `lamp-controls`: touch pad, button, privacy switch |
-| 10 | Schedules | `lamp-schedule`: reminders and timers |
+| 9 | Controls | `pai-controls`: touch pad, button, privacy switch |
+| 10 | Schedules | `pai-schedule`: reminders and timers |
 | 11 | The second speech route | Deepgram, a text answer, speech synthesis ([second-voice.md](second-voice.md)) |
 | 12 | The surround | Starting at power-up, setup, network, configuration, updates, reset, the operator's pages, V1's data |
 
@@ -868,7 +868,7 @@ and 4:
 ## Decision 12 in more detail: memory across days
 
 A proposal for the product owner to answer, written the evening they chose
-memory across days. It has since been built as `lamp-memory`
+memory across days. It has since been built as `pai-memory`
 ([memory.md](memory.md)) and is on in the product; what follows is the
 proposal as written.
 

@@ -7,7 +7,7 @@ own skill since a skill's `[[while]]` conditions hold for all its triggers,
 and the wiggle need not wait for a quiet voice. See `SKILL.md` for what it
 does and `tests/README.md` for its cases.
 
-- **Needs** head pads: `lamp-controls` says `controls/pet` (docs/controls.md,
+- **Needs** head pads: `pai-controls` says `controls/pet` (docs/controls.md,
   "A pet") only on a lamp that has them.
 - **Core, in the product** (`install::PRODUCT_SKILLS`) since #4133's design
   owner's yes after the lamp check on lamp-06c1 (29 Oct).
@@ -29,7 +29,7 @@ does and `tests/README.md` for its cases.
     most 3 s, quiet: the voice's own sound check) and use `sound = "giggle"`.
   - A purr with light: `cue = "hum"` with a warm breathing light; add
     `light = true` to `[permissions]`.
-  `lamp-skills test` on this folder after a change runs its cases; a changed
+  `pai-skills test` on this folder after a change runs its cases; a changed
   response changes what the `say` cases expect.
 - **When it stays silent:** asleep (and the pet that woke it), the whole setup
   walk (`onboarding/pending`: an invitation or `walk`, #4367), quiet hours (22:00 to 07:00, or the time not known), the
@@ -37,7 +37,7 @@ does and `tests/README.md` for its cases.
   back is let go, never answered late.
 - **Latency:** the line is a say at priority 8 (a second's quiet since the
   last turn) that expires if it can't start within 3 s, so it is said at
-  once or not at all, never late (lamp-voice's
+  once or not at all, never late (pai-voice's
   `a_pets_line_is_said_at_once_or_dropped_never_late`); an exact line
   costs no model time, only its render the first time, after which it is
   kept (#5999). To be measured on lamp-06c1 from the

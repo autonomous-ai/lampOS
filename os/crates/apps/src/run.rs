@@ -1,4 +1,4 @@
-//! `lamp-apps-manage run NAME`: what `lamp-app@NAME.service` and `lamp-app-net@NAME.service` start (#7956).
+//! `pai-apps-manage run NAME`: what `pai-app@NAME.service` and `pai-app-net@NAME.service` start (#7956).
 //!
 //! The two templates run this part's own program, so a round carries them as companions of the part
 //! (a round carries only units that start a lamp program) and no new kind of unit or updater level is

@@ -1609,7 +1609,7 @@ window.LampFeatures = {
       "id": "evaluator.lamp-doctor.turns-v2",
       "kind": "evaluator",
       "title": "Lamp Doctor terminal-record scorer v2",
-      "source": "sdk/apps/lamp-doctor/src/lamp_doctor/score.py",
+      "source": "tools/conversation-scorer/src/lamp_doctor/score.py",
       "line": 64,
       "availability": "Separate source helper, not the selected manifest entry. Requires an installed turns/report/device variant and explicitly enabled Doctor grants; default-off owner paths are unchanged. Scores received non-cancelled terminal records, not all intended opportunities; Voice heuristic is not semantic or acoustic success. The 5000-record memory ledger has no day partition, deduplication, durable recovery or loss accounting; hourly cumulative log.send receipts keep local reports only, sent=false. Owner stamps acceptance day/build; unknown counters and timing cannot become measured zeros or source-period provenance.",
       "trigger": "scheduled"
@@ -1618,7 +1618,7 @@ window.LampFeatures = {
       "id": "evaluator.lamp-doctor.watch-v1",
       "kind": "evaluator",
       "title": "Lamp Doctor name/reply watcher v1",
-      "source": "sdk/apps/lamp-doctor/src/lamp_doctor/watch.py",
+      "source": "tools/conversation-scorer/src/lamp_doctor/watch.py",
       "line": 44,
       "availability": "Optional app's v1 name-to-next-delivered-lamp.said observer; not an intended-call or uniform first-audio measurement. Replies arrive at completion/cut and are permission-filtered; a cached line can be unrelated. Repeated names while waiting collapse; ten-second absence means no eligible event observed, not proven silence. The local day note retains 400 timings and 20 cases; no fleet export, semantic result or acoustic proof.",
       "trigger": "event_driven"
@@ -2077,7 +2077,7 @@ window.LampFeatures = {
       "id": "optional_app.lamp-doctor",
       "kind": "optional_app",
       "title": "Lamp Doctor optional SDK app",
-      "source": "sdk/apps/lamp-doctor/app.json",
+      "source": "tools/conversation-scorer/app.json",
       "line": 2,
       "availability": "Optional public SDK app source, version 0.2.0, minimum build 14268; installation and execution must be established separately on each lamp. The selected manifest entry runs the v1 watcher with hear, speech, device and notes; net and logs are false and triggers are empty. It keeps one local day note and a panel; it does not select v2, request turns/report or upload. No product service or enabled capability is inferred.",
       "trigger": "event_driven"
@@ -4647,111 +4647,103 @@ window.LampFeatures = {
       "sha256": "85de6d02e541b72d12fb5120f2929ef4c7d5e7ccc96638b61b5e05224c89701d"
     },
     {
-      "path": "sdk/apps/lamp-doctor/app.json",
+      "path": "tools/conversation-scorer/app.json",
       "sha256": "dc8dc446aac7192ecc7aecf9cc37d8532f5e3bd5faacabd1ab8e14535bb3a7ba"
     },
     {
-      "path": "sdk/apps/lamp-doctor/run_local.py",
+      "path": "tools/conversation-scorer/run_local.py",
       "sha256": "a3dd90a3aa1dc35c4981b73fab830a6d4830b2162c9b1528194d602de55bf220"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/__init__.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/__init__.py",
       "sha256": "6a4afbeacdb5b70a9d4c833d295675076c5498b35008bcfd2c35e71f6e5cb567"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/app.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/app.py",
       "sha256": "415c3e5167c2b4dd5858deb8f56b4f81fe57465b1d695022598471ac829152cb"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/cases.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/cases.py",
       "sha256": "4c7935d6f0f9f294d388a7ddacc5da41873ba94bc2160170554a244fd5b6e69e"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/diagnose.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/diagnose.py",
       "sha256": "82e0c98f9388dd763f35a76536bfacf067f623881414822bd6c53c693547b015"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/local.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/local.py",
       "sha256": "062eef8ffc30e3602326502c5241c8bdb8a33b48baa2adf5f8602729170853cf"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/report.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/report.py",
       "sha256": "e5732b26e48766d53392225eac4a57c4fb1c560afd334cdd9f168e9db6405c01"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/score.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/score.py",
       "sha256": "9377b12013fbef8a27105883b20df409478c340d40e0e50eb4ada46c17987445"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/v2.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/v2.py",
       "sha256": "f7dbf945c8881c0822e7f44021f78a9a2b5cf54def9176f236a6712546aa9768"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/v6.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/v6.py",
       "sha256": "ea69872148771b682d1bd3328e9bc1f51e0131bb982e5b39b718e6e0f012a244"
     },
     {
-      "path": "sdk/apps/lamp-doctor/src/lamp_doctor/watch.py",
+      "path": "tools/conversation-scorer/src/lamp_doctor/watch.py",
       "sha256": "48ead27015834ed17bb96f74af0e181486931ff6bd4a334e1cfe521c1830ffda"
     },
     {
-      "path": "sdk/js/src/client.js",
+      "path": "tools/sim-control/src/client.js",
       "sha256": "83368f0a996d3fd8c189f8c5beabe4f1eb20c0e100bfbe331a2d7e07f489675b"
     },
     {
-      "path": "sdk/js/src/control.schema.json",
+      "path": "tools/sim-control/src/control.schema.json",
       "sha256": "85de6d02e541b72d12fb5120f2929ef4c7d5e7ccc96638b61b5e05224c89701d"
     },
     {
-      "path": "sdk/js/src/debug.js",
+      "path": "tools/sim-control/src/debug.js",
       "sha256": "d709e8105af15c3107ef5be6a0b8017d22cf5363602a7144e82beb5387719d51"
     },
     {
-      "path": "sdk/js/src/push.js",
+      "path": "tools/sim-control/src/push.js",
       "sha256": "4dea7e48cfb28137e1926cdec2a0f95dd61f443f73c63748134486098d247a7e"
     },
     {
-      "path": "sdk/js/src/store.js",
-      "sha256": "9331890ecfd2df24fe5f2536e670e576a109302243f752c2a54c61f5eabaebe0"
-    },
-    {
-      "path": "sdk/js/test/store.test.js",
-      "sha256": "2f3a10e89c2794ad9e276a8425a49ac854151253936980d722fdb54790035479"
-    },
-    {
-      "path": "sdk/python/src/lampos/app.py",
+      "path": "crates/tasks/script-helper/src/lampos/app.py",
       "sha256": "ed9365dbde0bcf8ba328d54d0739a8879d830289bdc2516f816ed1a5127d3072"
     },
     {
-      "path": "sdk/python/src/lampos/cli.py",
+      "path": "crates/tasks/script-helper/src/lampos/cli.py",
       "sha256": "3e76be10237f84dfa6469f4100a216a4e56ce28fb1718364ec7f69124cf8b397"
     },
     {
-      "path": "sdk/python/src/lampos/client.py",
+      "path": "crates/tasks/script-helper/src/lampos/client.py",
       "sha256": "a25c72cd53b3d53c5dc4068bd9a74785a2b95f12f8101d0de6adab8c8b3bd557"
     },
     {
-      "path": "sdk/python/src/lampos/control.schema.json",
+      "path": "crates/tasks/script-helper/src/lampos/control.schema.json",
       "sha256": "85de6d02e541b72d12fb5120f2929ef4c7d5e7ccc96638b61b5e05224c89701d"
     },
     {
-      "path": "sdk/python/src/lampos/debug.py",
+      "path": "crates/tasks/script-helper/src/lampos/debug.py",
       "sha256": "b77f1724a4ce8289420178797d7eed0806d443567917878c3c5d6c21f80af35d"
     },
     {
-      "path": "sdk/python/src/lampos/push.py",
+      "path": "crates/tasks/script-helper/src/lampos/push.py",
       "sha256": "fc539b0aabe4d4c15cdbda4cdf1d2296189d25b9b1416e88a9119ef5ca437a2d"
     },
     {
-      "path": "sdk/python/src/lampos/store.py",
+      "path": "crates/tasks/script-helper/src/lampos/store.py",
       "sha256": "1c99f80b919fb9c401861250dd6360db116f98598f4781d1ee2b30e815f1b9f0"
     },
     {
-      "path": "sdk/python/src/lampos/studio.py",
+      "path": "crates/tasks/script-helper/src/lampos/studio.py",
       "sha256": "1bd2297088844e109cc1f8fd3aff872cb86debf54aacdcdb4dc29a47bbc06c83"
     },
     {
-      "path": "sdk/python/tests/test_app_store.py",
+      "path": "crates/tasks/script-helper/tests/test_app_store.py",
       "sha256": "03f5c6bd57fcd313b9c117fe8b69b54152646119f11641f938e8cae5eb4a10ca"
     },
     {

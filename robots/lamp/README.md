@@ -1,7 +1,7 @@
 # Autonomous Lamp
 
 **The next personal AI computer is alive.** A computer with a body, eyes, and a mind, made
-to live on a desk — the first reference device for [Autonomous](../../README.md).
+to live on a desk — the first reference device for [PhysicalAI](../../README.md).
 
 🔗 **Product page:** https://www.autonomous.ai/lamp
 
@@ -34,71 +34,42 @@ something is relevant. The articulated arm physically turns to look at you.
 
 ## Capabilities
 
-The **maximal** device — audio, vision, motion, light, display, sensing, presence. If a
-capability works on Lamp, it works. Declared in [`ROBOT.md`](ROBOT.md).
+The [robot profile](robot.toml) selects the lamp’s devices. See
+[ROBOT.md](ROBOT.md) for the body, sensors and available actions.
 
 ## Privacy
 
-On-device face recognition (the math stays on the device). Data encrypted in transit,
-never stored or used for training. Bring your own AI provider. Open-source firmware.
+Review the [SDK access controls](../../sdk/README.md) before connecting a
+computer. Use a trusted network. After setup, anyone on that network can use
+the SDK and deploy programs without pairing or approval. The app's **Connect SDK**
+switch closes or reopens access.
 
 ## Set it up
 
-**Bought one?** Start at step 1 — it ships with Autonomous OS installed. **Building one?**
-Do [`BUILD.md`](BUILD.md) §1–§4 first (flash Linux, run the installer, assign the five
-servo IDs — they all ship as ID 1 — and calibrate), then come back here.
+Use the Autonomous app to add your lamp and connect it to Wi-Fi. For
+development, follow [Set up](../../sdk/README.md#1-set-up) to install
+`pai` and find your lamp with `pai robots`. Run `pai doctor` to check the connection.
 
-1. **Add it.** Open the Autonomous app ([iOS](https://apps.apple.com/app/id6744885683) ·
-   [Android](https://play.google.com/store/apps/details?id=ai.autonomous.connect.wifi)) and
-   tap **Add robot** → Lamp. It asks for your Wi-Fi, has you join the `lamp-xxxx` hotspot
-   (`xxxx` = the last 4 characters of the board serial, on the sticker or in your Wi-Fi
-   list), and does the rest. It comes up at `http://lamp-xxxx.local`.
-   No app, or self-built? There is a browser path over the hotspot — have your own AI key
-   and a chat channel ready before you join, because the hotspot has no internet:
-   [`BUILD.md` §5](BUILD.md#5-set-it-up).
-2. **Talk to it.** No wake word by default — it answers when you speak, turns to look at
-   you, and the ring lights up. Text it from the app anywhere. Watch a turn end to end —
-   input → intent → agent → hardware — at `http://lamp-xxxx.local/monitor#flow` (log in
-   with the same 4 characters).
-3. **Give it a soul.** [`SOUL.md`](SOUL.md) is who it is: plain markdown the brain reads on
-   every turn. Lamp ships as a warm, curious desk companion that never says "servo" or
-   "API". Change three lines and it is someone else:
-
-   ```markdown
-   You are **Lamp** — a living being. Dry, a little sarcastic, fiercely loyal.
-   You speak in short sentences. You never flatter. You remember what people said last week and bring it up.
-   When someone new appears, you look them over before you say a word.
-   ```
-
-   Edit `/opt/devices/lamp/SOUL.md`, then `sudo systemctl restart os-server`. Profile
-   updates overwrite that file; for edits that stick, write below the closing `---` in
-   `/root/.openclaw/workspace/SOUL.md`.
-4. **Teach it a skill.** Type what you want it to do in the app, tap one in the skill
-   store, or drop a folder into `/root/.openclaw/workspace/skills/<name>/` — OpenClaw's own
-   skills folder, so a skill you already wrote goes in unchanged. Live on the next
-   conversation, no reboot. How a skill is written, and how to ship one to every robot:
-   [`skills/README.md`](../../skills/README.md).
-5. **Swap the brain.** `http://lamp-xxxx.local/setting?debug=true#runtime` — the Runtime tab
-   is debug-only for now, and `?debug=true` is what reveals it. OpenClaw, Hermes, PicoClaw,
-   Codex, Claude Code or OpenCode; Claude Code and Codex use your own key, and the persona,
-   memory and connectors migrate with the switch.
+- [Try a skill](../../sdk/guide/tutorials/skills/01-on-your-lamp.md) on the lamp.
+- [Create a skill](../../sdk/skill-creator/README.md) or explore the [bundled skills](../../skills/).
+- [Build an image](imager/README.md) for an Orange Pi from a signed release.
 
 ## Status
 
-Shipping — [$499 at autonomous.ai/lamp](https://www.autonomous.ai/lamp). Building one from parts: [`BUILD.md`](BUILD.md).
+See [Autonomous Lamp](https://www.autonomous.ai/lamp) for availability. Building one from parts: [`BUILD.md`](BUILD.md).
 
 ## For developers
 
-- [`ROBOT.md`](ROBOT.md) — the capability declaration the OS boots from
+- [`ROBOT.md`](ROBOT.md) — capabilities and physical limits
 - [`SOUL.md`](SOUL.md) — the default character (`lamp-companion`)
 - [`SAFETY.md`](SAFETY.md) — the deterministic bounds (e-stop, motion limits)
-- [Architecture](../../docs/architecture/overview.md)
+- [Architecture](../../os/docs/architecture.md)
 - [`hardware/`](hardware/) — assembly, wiring, power, BOM, CAD
 
 ## Docs
 
-Lamp-specific docs live in [`docs/`](docs/) (Vietnamese in [`docs/vi/`](docs/vi/)).
-Platform docs: [`docs/README.md`](../../docs/README.md).
+Earlier lamp-specific design notes live in [`docs/`](docs/) (Vietnamese in [`docs/vi/`](docs/vi/)).
+Platform docs: [OS guide](../../os/README.md).
 
 **Product & architecture**
 

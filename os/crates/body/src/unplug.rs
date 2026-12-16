@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-pub const ENVIRONMENT: &str = "LAMP_UNPLUG";
+pub const ENVIRONMENT: &str = "PAI_UNPLUG";
 pub const REQUEST_TOPIC: &str = "body/unplug_request";
 pub const STATE_TOPIC: &str = "body/unplug_state";
 /// Kept `{request}` from Skills: the person no longer unplugs the lamp.
@@ -35,7 +35,7 @@ const RISE_AFTER_US: u64 = 3_000_000;
 const STAND_WITHIN_US: u64 = 60_000_000;
 
 pub fn enabled() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -45,7 +45,7 @@ pub struct Request {
 }
 impl Request {
     pub const TOPIC: &str = REQUEST_TOPIC;
-    pub const TYPE: &str = "lamp_body/UnplugRequest";
+    pub const TYPE: &str = "pai_body/UnplugRequest";
     pub fn valid(&self) -> bool {
         !self.request.is_empty()
             && self.request.len() <= 128
@@ -58,7 +58,7 @@ impl Request {
         Declaration::new(Self::TYPE, 1, Kind::Latest)
     }
     pub fn cancel_declaration() -> Declaration {
-        Declaration::new("lamp_body/UnplugCancel", 1, Kind::Latest)
+        Declaration::new("pai_body/UnplugCancel", 1, Kind::Latest)
     }
 }
 
@@ -88,7 +88,7 @@ pub struct State {
 }
 impl State {
     pub const TOPIC: &str = STATE_TOPIC;
-    pub const TYPE: &str = "lamp_body/UnplugState";
+    pub const TYPE: &str = "pai_body/UnplugState";
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, 1, Kind::Latest)
             .every(PERIOD)
@@ -269,7 +269,7 @@ impl Adapter {
         let mut publisher = bus.publisher_declared(STATE_TOPIC, &State::declaration(), "body")?;
         let shared = Arc::new(Shared::default());
         let worker_shared = Arc::clone(&shared);
-        // Made before lamp-body blocks SIGTERM for its signalfd: it never
+        // Made before pai-body blocks SIGTERM for its signalfd: it never
         // takes a signal, or systemd's stop ends the process here (#6834).
         let worker = pai_ipc::spawn_without_signals("body-unplug", move || {
             let shared = worker_shared;

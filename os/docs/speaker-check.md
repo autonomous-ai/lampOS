@@ -1,18 +1,17 @@
 # The speaker check
 
 Part of the self-test ([#812](https://github.com/autonomous-ai/physical-ai/issues/812),
-[selftest.md](selftest.md)). `lamp-voice` says what its microphone made of
+[selftest.md](selftest.md)). `pai-voice` says what its microphone made of
 the lamp's own last speaking turn: whether it heard the lamp speak, and how
 much of that the echo canceller removed. **Nothing is played for it**: a
 person near the lamp hears nothing, sees nothing, and no turn is opened.
-Off unless `LAMP_SELFTEST_SPEAKER=on` is in the voice's unit (with the bus,
-`LAMP_BUS_ROOT`).
+The voice offers this check whenever it can open the bus (`PAI_BUS_ROOT`).
 
 ## Asking
 
-`lamp-selftest` publishes `selftest/speaker/request`
-(`lamp_msgs/SpeakerCheckRequest`: `id`, `occasion`). The voice looks once a
-loop and answers at once on `selftest/speaker` (`lamp_msgs/SpeakerCheck`:
+`pai-selftest` publishes `selftest/speaker/request`
+(`pai_msgs/SpeakerCheckRequest`: `id`, `occasion`). The voice looks once a
+loop and answers at once on `selftest/speaker` (`pai_msgs/SpeakerCheck`:
 the `id`, `verdict` `pass`, `fail` or `not_checked`, `reason`, and from a
 measured turn `rise_db`, `cancelled_db`, `cancelled_median_db`,
 `cancelled_lower_bound` and `turn_age_s`; `delay_ms` is no longer given). A request not taken within 10 s is stale.

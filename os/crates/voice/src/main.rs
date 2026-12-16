@@ -7,17 +7,17 @@ fn main() {
     // them (`pai_voice::log_relay`), and their last lines are passed on.
     let relayed = matches!(std::env::args().nth(1).as_deref(), Some("serve" | "worker"))
         && pai_voice::log_relay::install()
-            .map_err(|error| eprintln!("lamp-voice: log lines go straight to the journal: {error}"))
+            .map_err(|error| eprintln!("pai-voice: log lines go straight to the journal: {error}"))
             .is_ok();
     // The stall recorders (#1178) finish their lines once every device is
     // closed: after `run`, or while a panic unwinds out of it.
     let stalls_end = pai_voice::stalls::Finishing(std::time::Duration::from_millis(300));
     let result = run();
     // A clean stop: forgets handed off the voice's way are written first,
-    // within a bound (`LAMP_HISTORY_FORGET`, #7771; Twelve on #8086).
+    // within a bound (`PAI_HISTORY_FORGET`, #7771; Twelve on #8086).
     pai_voice::history_forget::drain();
     if let Err(error) = &result {
-        eprintln!("lamp-voice: {error}");
+        eprintln!("pai-voice: {error}");
     }
     drop(stalls_end);
     if relayed {
@@ -117,13 +117,13 @@ fn run() -> Result<()> {
     }
     // The voice runs only as a command on its list, and a worker only in a
     // role on it: the lists the records guard knows too
-    // (lamp-voice-processes, #1071).
+    // (pai-voice-processes, #1071).
     if let Some(command) = args.first()
         && pai_voice_processes::Command::parse(command).is_none()
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("command `{command}` is not on the voice's list (lamp-voice-processes)"),
+            format!("command `{command}` is not on the voice's list (pai-voice-processes)"),
         )
         .into());
     }
@@ -133,7 +133,7 @@ fn run() -> Result<()> {
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("worker role `{role}` is not on the voice's list (lamp-voice-processes)"),
+            format!("worker role `{role}` is not on the voice's list (pai-voice-processes)"),
         )
         .into());
     }
@@ -148,7 +148,7 @@ fn run() -> Result<()> {
         },
         // stt-check CONFIG WAV [ROUNDS] [--held-ms MS]: how soon the second
         // voice's speech-to-text (its CONFIG, the file
-        // LAMP_VOICE_SECOND_CONFIG names) gives back the first words of a
+        // PAI_VOICE_SECOND_CONFIG names) gives back the first words of a
         // recorded line, 16 kHz mono (#828). The first MS of the line go at
         // once, in one message (the route sends 20 ms frames); the rest at
         // the pace it was said, in 20 ms frames. Its times run from audio
@@ -158,7 +158,7 @@ fn run() -> Result<()> {
             let (rounds, held_ms) = stt_check_options(rest)?;
             // Apply the unit’s key terms.
             let config = pai_voice::second_config::load_from_path(Path::new(config))?
-                .with_environment(|name| std::env::var_os(name))?;
+                .with_environment(|name| pai_env::var_os(name))?;
             let mut reader = hound::WavReader::open(wav)?;
             let spec = reader.spec();
             if spec.sample_rate != 16_000 || spec.channels != 1 || spec.bits_per_sample != 16 {
@@ -198,8 +198,8 @@ fn run() -> Result<()> {
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
             })?;
         },
-        // The stalls `LAMP_STALLS=on` recorded (#1178), longest first with
-        // what held each: `lamp-voice stalls [DIR] [--minutes N]`, the
+        // The stalls recorded (#1178), longest first with
+        // what held each: `pai-voice stalls [DIR] [--minutes N]`, the
         // voice's run folder and the last 15 minutes unless given. Reads only.
         [command, rest @ ..] if command == "stalls" && rest.len() <= 3 => {
             let mut dir = std::path::PathBuf::from(pai_voice::stalls::DEFAULT_DIR);
@@ -296,11 +296,11 @@ fn run() -> Result<()> {
             let (tools,note,computer)=if flag=="--hand-overs" {
                 // #6547: declared as the lamp's own are, from its environment (its actions,
                 // skills, clock, use_skill), with its own target, so each request's route can
-                // be scored; nothing that writes or asks a socket. LAMP_HAND_OVERS_COMPUTER=ENGINE
+                // be scored; nothing that writes or asks a socket. PAI_HAND_OVERS_COMPUTER=ENGINE
                 // (`claude`, `codex`) adds one paired computer whose agent runs ENGINE.
                 let (mut settings,_)=pai_voice::tools::take(&pai_voice::tools::arguments_from_environment())?;
                 let place=settings.tasks.take().unwrap_or(place);
-                let engine=std::env::var(pai_voice::tool_turns::COMPUTER_ENVIRONMENT).ok();
+                let engine=pai_env::var(pai_voice::tool_turns::COMPUTER_ENVIRONMENT).ok();
                 let place=pai_voice::agent_tasks::Place{who:engine.is_some(),..place};
                 settings=pai_voice::tools::Settings{decline:true,memory:None,who:None,mark:None,onboarding:None,tasks:Some(place.clone()),..settings};
                 // The tasks' functions as with the lamp's own target, each in its place, so the bound is the lamp's.
@@ -398,8 +398,8 @@ fn run() -> Result<()> {
         [command,path,flag,then,note] if command=="provider-check" && flag=="--tools" && then=="--written" => {
             let own=pai_voice::tools::declared(&pai_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()});
             let colour=pai_gemini::Tool{name:"light_colour".into(),description:"Set the colour of your own light when you are asked to.".into(),parameters:Some(serde_json::json!({"type":"object","properties":{"colour":{"type":"string","enum":["white","warm","red","green","blue","purple"]}},"required":["colour"]})),silent:false};
-            // LAMP_PROBE_PLAIN set: the voice's own function is declared as an ordinary one, to compare.
-            let own:Vec<pai_gemini::Tool>=own.into_iter().map(|mut tool|{tool.silent=std::env::var_os("LAMP_PROBE_PLAIN").is_none();tool}).collect();
+            // PAI_PROBE_PLAIN set: the voice's own function is declared as an ordinary one, to compare.
+            let own:Vec<pai_gemini::Tool>=own.into_iter().map(|mut tool|{tool.silent=pai_env::var_os("PAI_PROBE_PLAIN").is_none();tool}).collect();
             let config=ProviderConfig::load(Path::new(path))?.into_session()?.tools(own.into_iter().chain([colour]).collect())?;
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
                 use pai_gemini::Event;
@@ -974,7 +974,7 @@ fn run() -> Result<()> {
             pai_voice::privacy_indicator::run(channels,parent,root,None)?;
         },
         // The same, painting by the person's kept look (#8696), with
-        // LAMP_PRIVACY_LIGHT=on in the voice.
+        // PAI_PRIVACY_LIGHT=on in the voice.
         #[cfg(target_os="linux")]
         [command,role,dir,parent,worker,mode,flag,root,look_flag,look] if command=="worker" && role=="ring" && mode=="--privacy" && flag=="--bus-root" && look_flag==pai_voice::privacy_indicator::LOOK_FLAG => {
             let parent=parse_boot(parent)?;
@@ -1000,7 +1000,7 @@ fn run() -> Result<()> {
                 _=>return Err(io::Error::other("worker is not integrated yet").into()),
             }
         },
-        _=>return Err(io::Error::new(io::ErrorKind::InvalidInput,"usage: lamp-voice serve PRIVATE_CONFIG.json NEW_OUTPUT [directed options except --diagnostics] | camera-inspect PRIVATE_CAMERA_CONFIG.json SECONDS NEW_REPORT.json | provider-check PRIVATE_CONFIG.json | directed PRIVATE_CONFIG.json SECONDS NEW_OUTPUT [--controls-stop] [--controls-mute ABS_PRIVATE_RECORD] [--controls-bus-root ABS_PATH] [--camera-config ABS_PATH] [--motor-worker ABS_PATH --motor-config ABS_PATH] [--head-qualification-plan ABS_PATH --head-qualification-channel ABS_PRIVATE_DIR] [--failure-notice-dir ABS_PATH --failure-notice-language TAG] [--diagnostics] [--noise-suppression on|off] [--microphone mic1|mic2] [--turn-taking v1-baseline|vad-only|duplex] [--reference-clock fixed|capture] [--reference-recovery off|bounded] [--echo-reference as-given|steady] [--provider-continuation off|kept-start] [--playout-start-ms 0..500 | --playout-continuity] [--cue-socket ABS_PATH] [--ring-channel-ceiling 0..120] [--end-silence-ms 300..2000] [--early-end-ms 100..1000, with --provider-continuation kept-start] | directed-fixture REPLY.wav SHA256 SECONDS NEW_OUTPUT --diagnostics [--fixture-at-ms 1..60000, below SECONDS x 1000, diagnostic only: start the fixture that many ms after listening_ready, with no admitted turn] [--noise-suppression on|off] [--microphone mic1|mic2] [--turn-taking v1-baseline|vad-only|duplex] [--reference-clock fixed|capture] [--reference-recovery off|bounded] [--playout-start-ms 0..500 | --playout-continuity] [--cue-socket ABS_PATH] [--ring-channel-ceiling 0..120] | worker ROLE DIR CONTROLLER_BOOT WORKER_BOOT").into()),
+        _=>return Err(io::Error::new(io::ErrorKind::InvalidInput,"usage: pai-voice serve PRIVATE_CONFIG.json NEW_OUTPUT [directed options except --diagnostics] | camera-inspect PRIVATE_CAMERA_CONFIG.json SECONDS NEW_REPORT.json | provider-check PRIVATE_CONFIG.json | directed PRIVATE_CONFIG.json SECONDS NEW_OUTPUT [--controls-stop] [--controls-mute ABS_PRIVATE_RECORD] [--controls-bus-root ABS_PATH] [--camera-config ABS_PATH] [--motor-worker ABS_PATH --motor-config ABS_PATH] [--head-qualification-plan ABS_PATH --head-qualification-channel ABS_PRIVATE_DIR] [--failure-notice-dir ABS_PATH --failure-notice-language TAG] [--diagnostics] [--noise-suppression on|off] [--microphone mic1|mic2] [--turn-taking v1-baseline|vad-only|duplex] [--reference-clock fixed|capture] [--reference-recovery off|bounded] [--echo-reference as-given|steady] [--provider-continuation off|kept-start] [--playout-start-ms 0..500 | --playout-continuity] [--cue-socket ABS_PATH] [--ring-channel-ceiling 0..120] [--end-silence-ms 300..2000] [--early-end-ms 100..1000, with --provider-continuation kept-start] | directed-fixture REPLY.wav SHA256 SECONDS NEW_OUTPUT --diagnostics [--fixture-at-ms 1..60000, below SECONDS x 1000, diagnostic only: start the fixture that many ms after listening_ready, with no admitted turn] [--noise-suppression on|off] [--microphone mic1|mic2] [--turn-taking v1-baseline|vad-only|duplex] [--reference-clock fixed|capture] [--reference-recovery off|bounded] [--playout-start-ms 0..500 | --playout-continuity] [--cue-socket ABS_PATH] [--ring-channel-ceiling 0..120] | worker ROLE DIR CONTROLLER_BOOT WORKER_BOOT").into()),
     }
     Ok(())
 }

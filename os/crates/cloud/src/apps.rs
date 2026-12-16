@@ -1,25 +1,25 @@
 //! The apps the owner installs from the Store (#7415, piece 4): `apps.list`,
 //! `apps.start`, `apps.stop`, `apps.remove`, `apps.settings.get` and
 //! `apps.settings.set`, answered here for the app's Apps page. Off unless
-//! `LAMP_STORE_APPS=on`, with `LAMP_CLOUD=on`; without it each kind is
+//! `PAI_STORE_APPS=on`, with `PAI_CLOUD=on`; without it each kind is
 //! answered as any this lamp lacks, and `can` does not list `apps`.
 //!
-//! `lamp-cloud` keeps and writes nothing of an app's. It READS what root's
+//! `pai-cloud` keeps and writes nothing of an app's. It READS what root's
 //! manage helper leaves (the installed manifest and the marks, world-readable),
 //! and asks two others, one JSON line out and one back:
 //! - the manage helper ([`HELPER_SOCKET`]), root's, which starts, stops and
 //!   removes an app and owns its folders;
-//! - lamp-control's admin socket ([`CONTROL_SOCKET`]), which keeps the owner's
+//! - pai-control's admin socket ([`CONTROL_SOCKET`]), which keeps the owner's
 //!   yes, an app's settings values and its panel.
 //!
 //! **The owner's alone, as every kind here is:** only the lamp's own account
 //! channel commands it (`online::commanded`); nothing here reads a "who" from
-//! the payload. A remove records the owner's yes in lamp-control first (the
+//! the payload. A remove records the owner's yes in pai-control first (the
 //! app's tap, keyed on the installed version and package SHA-256); the helper
 //! spends it. Start and stop need no yes (the owner's own app, as a skill's
 //! on/off).
 //!
-//! The wire to the helper and to lamp-control is in [`Wire`] alone, so a name
+//! The wire to the helper and to pai-control is in [`Wire`] alone, so a name
 //! the other side settles differently changes one place.
 use crate::settings::Outcome;
 use crate::skills::PushedBy;
@@ -33,8 +33,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::time::Instant;
 
-/// `on`, beside `LAMP_CLOUD`, takes the apps' kinds.
-pub const ENVIRONMENT: &str = "LAMP_STORE_APPS";
+/// `on`, beside `PAI_CLOUD`, takes the apps' kinds.
+pub const ENVIRONMENT: &str = "PAI_STORE_APPS";
 
 /// The word in `system.info`'s `can` that says the apps' kinds are taken.
 pub const CAN: &str = "apps";
@@ -62,14 +62,14 @@ pub const KINDS: [&str; 7] = [
     SETTINGS_GET_KIND,
 ];
 
-/// The manage helper's socket: root's, which only `lamp-cloud.service` may ask.
-pub const HELPER_SOCKET: &str = "/run/lampos-apps-manage/manage.sock";
-/// lamp-control's admin socket, which only `lamp-cloud.service` may ask.
-pub const CONTROL_SOCKET: &str = "/run/lampos-control/admin.sock";
+/// The manage helper's socket: root's, which only `pai-cloud.service` may ask.
+pub const HELPER_SOCKET: &str = "/run/pai-apps-manage/manage.sock";
+/// pai-control's admin socket, which only `pai-cloud.service` may ask.
+pub const CONTROL_SOCKET: &str = "/run/pai-control/admin.sock";
 
 /// The helper may take a while to stop an app's last process.
 pub const HELPER_WAIT: Duration = Duration::from_secs(20);
-/// lamp-control answers from memory.
+/// pai-control answers from memory.
 pub const CONTROL_WAIT: Duration = Duration::from_secs(5);
 
 /// The installed package's manifest, in the version `current` links
@@ -91,7 +91,7 @@ pub const HELPER_UNREACHED: &str = "the lamp's app helper can't be reached now";
 /// plain sentence where a call has no "still going" answer; an install and a
 /// remove answer "still installing" / "still removing" instead.
 pub const HELPER_LATE: &str = "the lamp's app helper is still busy: look again in a moment";
-/// lamp-control's admin socket isn't there or did not answer.
+/// pai-control's admin socket isn't there or did not answer.
 pub const CONTROL_UNREACHED: &str = "the lamp's control can't be reached now";
 
 /// What an app's state is, as the Apps page shows it.
@@ -155,7 +155,7 @@ pub trait Backend: Send + Sync {
     fn package(&self, name: &str) -> Option<Package>;
     /// One line to the manage helper and its answer.
     fn helper(&self, line: &Value) -> Result<Value, String>;
-    /// One line to lamp-control's admin socket and its answer.
+    /// One line to pai-control's admin socket and its answer.
     fn control(&self, line: &Value) -> Result<Value, String>;
     /// The package at `url`, at most `most` bytes, in memory.
     fn download(&self, url: &str, most: u64) -> Result<Vec<u8>, String>;
@@ -171,7 +171,7 @@ pub trait Backend: Send + Sync {
 }
 
 /// How long a staged package may stay: past the owner's yes (it expires at
-/// 10 minutes in lamp-control) the helper can no longer use it, and no install
+/// 10 minutes in pai-control) the helper can no longer use it, and no install
 /// takes this long (a download is bounded at 2 minutes).
 pub const STAGED_FOR: Duration = Duration::from_secs(10 * 60);
 
@@ -255,7 +255,7 @@ impl Apps {
 
     /// The product's, with the switch on.
     pub fn from_environment() -> Option<Self> {
-        (std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on"))
+        (pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on"))
             .then(|| Self::new(Box::new(Real::product())))
     }
 
@@ -281,7 +281,7 @@ impl Apps {
     }
 
     /// One app's row: its manifest's fields the page draws, its state, and
-    /// what lamp-control keeps (settings values, the panel).
+    /// what pai-control keeps (settings values, the panel).
     fn row(&self, name: &str) -> Option<Value> {
         let manifest = self.backend.manifest(name)?;
         let marks = self.backend.marks(name);
@@ -317,9 +317,9 @@ impl Apps {
             row.insert("net".into(), json!(package.net));
         }
         row.insert("state".into(), json!(state_of(&marks, &unit)));
-        // Values and panel are lamp-control's (`app_state`: `settings` are the
+        // Values and panel are pai-control's (`app_state`: `settings` are the
         // values now, `panel` the latest or null, `socket` whether the app is
-        // connected); a lamp-control that is not there, or off, leaves them
+        // connected); a pai-control that is not there, or off, leaves them
         // out and the page shows the rest.
         if let Ok(kept) = self.backend.control(&Wire::state(name))
             && let Some(kept) = kept.as_object()
@@ -388,7 +388,7 @@ impl Apps {
     }
 
     /// `apps.settings.set` of `{"id": NAME, "values": {...}}`: checked
-    /// against the schema by lamp-control, which keeps them.
+    /// against the schema by pai-control, which keeps them.
     fn settings_set(&self, data: &Value) -> Result<Value, String> {
         let name = self.installed(data)?;
         let values = data
@@ -404,7 +404,7 @@ impl Apps {
     fn settings_get(&self, data: &Value) -> Result<Value, String> {
         let name = self.installed(data)?;
         let manifest = self.backend.manifest(&name).ok_or(NOT_INSTALLED)?;
-        // A lamp-control that is not there is said, not shown as "nothing set".
+        // A pai-control that is not there is said, not shown as "nothing set".
         let kept = self.backend.control(&Wire::state(&name))?;
         refused(&kept)?;
         let values = kept.get("settings").cloned().unwrap_or(Value::Null);
@@ -456,7 +456,7 @@ fn refused(answer: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// The values an `app_yes_record` carries, as lamp-control's `key_of` takes
+/// The values an `app_yes_record` carries, as pai-control's `key_of` takes
 /// them: exactly these seven, no more (a test reads its source for them).
 pub const YES_FIELDS: [&str; 7] = ["op", "name", "version", "sha256", "grants", "net", "logs"];
 
@@ -478,7 +478,7 @@ impl Wire {
     pub fn install(path: &Path) -> Value {
         json!({ "install": { "path": path } })
     }
-    /// lamp-control's `app_yes_record` (nine, #7714's `app_yes::key_of`):
+    /// pai-control's `app_yes_record` (nine, #7714's `app_yes::key_of`):
     /// exactly the seven values the helper's take is keyed on ([`YES_FIELDS`]),
     /// the grants sorted and de-duplicated. `net` and `logs` are manifest
     /// booleans outside the grants and are in the key like grants (the first
@@ -505,7 +505,7 @@ impl Wire {
             "logs": logs,
         }})
     }
-    /// An app's settings values and panel, asked of lamp-control.
+    /// An app's settings values and panel, asked of pai-control.
     pub fn state(name: &str) -> Value {
         json!({ "app_state": { "name": name } })
     }
@@ -830,7 +830,7 @@ fn install_run(backend: &dyn Backend, asked: &Asked) -> Result<Value, String> {
         let answer = match backend.helper(&Wire::install(&path)) {
             // No answer in time is not a failure: the helper is at it, and
             // the page shows "installing" by its mark. A helper that never
-            // answers is covered by lamp-control's yes expiring (10 min).
+            // answers is covered by pai-control's yes expiring (10 min).
             Err(late) if late == HELPER_LATE => {
                 return Ok((
                     json!({"id": asked.id, "version": asked.version, "updated": updated, "installing": true}),
@@ -901,7 +901,7 @@ pub fn ask(
 }
 
 /// The most `systemctl show` may take: `apps.list` asks it twice an app, on
-/// lamp-cloud's loop, and systemd can hang.
+/// pai-cloud's loop, and systemd can hang.
 pub const SYSTEMCTL_WAIT: Duration = Duration::from_secs(2);
 
 /// What a program prints, or `None` if it can't start or runs past `wait`
@@ -1534,7 +1534,7 @@ pub mod tests {
         assert_eq!(inner["logs"], false);
     }
 
-    /// lamp-control is a server, not a dependency, so its `key_of` is read as
+    /// pai-control is a server, not a dependency, so its `key_of` is read as
     /// text (as lamp-apps reads the door's grants): the seven fields it takes,
     /// and that a remove's key has none of grants, `net` and `logs`. It fails if
     /// `app_yes.rs` is not there: since #7714 the key is always in the tree.
@@ -1542,16 +1542,16 @@ pub mod tests {
     fn the_yes_record_is_what_lamp_controls_key_of_takes() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../control/src/app_yes.rs");
         let source = std::fs::read_to_string(path)
-            .expect("lamp-control's app_yes.rs (#7714) must be here: the key is read from it");
+            .expect("pai-control's app_yes.rs (#7714) must be here: the key is read from it");
         let at = source.find("const FIELDS: [&str; 7] = [").expect(
-            "key_of's FIELDS: lamp-control's key changed, so this record must change with it",
+            "key_of's FIELDS: pai-control's key changed, so this record must change with it",
         );
         let block = &source[at..];
         let block = &block[..block.find("];").unwrap()];
         let theirs: Vec<&str> = block.split('"').skip(1).step_by(2).collect();
         assert_eq!(
             theirs, YES_FIELDS,
-            "lamp-control's key and this record drifted"
+            "pai-control's key and this record drifted"
         );
         let package = Package {
             version: "1.0.0".into(),
@@ -2004,7 +2004,7 @@ pub mod tests {
         );
     }
 
-    /// A backend whose lamp-control call is slow, or whose download panics.
+    /// A backend whose pai-control call is slow, or whose download panics.
     struct Trouble {
         inner: Shared,
         slow: bool,
@@ -2149,7 +2149,7 @@ pub mod tests {
         assert!(err.contains("off on this lamp"), "{err}");
     }
 
-    /// A backend whose lamp-control always refuses.
+    /// A backend whose pai-control always refuses.
     struct Refusing(Shared);
 
     impl Backend for Refusing {

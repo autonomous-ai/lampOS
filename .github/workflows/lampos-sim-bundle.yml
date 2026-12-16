@@ -1,63 +1,62 @@
-name: lampOS virtual lamp bundle
+name: PhysicalAI virtual lamp bundles
 
-# The virtual lamp as binaries a developer downloads and runs with no Docker
-# (os/tools/native-sim.sh): lamp-sim, lamp-body, lamp-control, lamp-bridge, lamp-skills, lamp-actions, lamp-phonon, lamp-ears,
-# lamp-name, lamp-tasks, lamp-schedule, lamp-expression and lamp-controls, with a lamp's built-in skills, for
-# Linux x86_64 and macOS arm64. Each bundle is run (the kit's `lm hello`) before it is kept.
-# When a kit release (tag physical-ai-sdk-*) is published, the two bundles and their .sha256 are built
-# from its tag's commit, which must be on lamp-voice, and attached to it. By hand, with a tag,
-# lamp-voice's bundles are attached to that kit release. Every other run keeps artifacts only.
+# Build and test both platforms before publication. Only a manual main run
+# with an explicit draft tag can upload. The release owner publishes later.
 on:
   push:
-    branches: [lamp-voice, main]
+    branches: [main]
     paths:
       - 'skills/**'
       - 'sdk/bridge/**'
       - 'sdk/apps/mirror/dist/**'
       - 'sdk/product/**'
       - 'sdk/python/**'
+      - '!sdk/python/tests/**'
+      - 'sdk/mcp/**'
+      - '!sdk/mcp/tests/**'
       - 'models/**'
       - 'os/crates/sim/**'
       - 'os/crates/ears/**'
       - 'os/crates/name/**'
-      - 'os/tools/native-sim*.sh'
+      - 'os/tools/native-sim*'
+      - 'os/tools/native-agent/**'
+      - 'robots/lamp/hardware/cad/glb/lamp.glb'
       - 'os/tools/mujoco/**'
       - '.github/workflows/lampos-sim-bundle.yml'
   pull_request:
-    branches: [lamp-voice, main]
+    branches: [main, core-loop-m2/rename-installed]
     paths:
       - 'skills/**'
       - 'sdk/bridge/**'
       - 'sdk/apps/mirror/dist/**'
       - 'sdk/product/**'
       - 'sdk/python/**'
+      - '!sdk/python/tests/**'
+      - 'sdk/mcp/**'
+      - '!sdk/mcp/tests/**'
       - 'models/**'
-      - 'os/tools/native-sim*.sh'
+      - 'os/tools/native-sim*'
+      - 'os/tools/native-agent/**'
+      - 'robots/lamp/hardware/cad/glb/lamp.glb'
       - 'os/tools/mujoco/**'
       - '.github/workflows/lampos-sim-bundle.yml'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'A kit release to attach the bundles to (physical-ai-sdk-X.Y.Z); empty: none'
+        description: 'Existing draft physical-ai-sdk-VERSION targeting this SHA. Empty builds artifacts only.'
         required: false
         type: string
-  release:
-    types: [published]
 
 permissions:
   contents: read
 
 concurrency:
-  group: lampos-sim-bundle-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
-env:
-  LAMPOS_BASE_BRANCH: ${{ github.event.repository.default_branch }}
+  group: lampos-sim-bundle-${{ inputs.tag || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !inputs.tag }}
 
 jobs:
   bundle:
-    name: lampOS virtual lamp bundle — ${{ matrix.platform }}
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'physical-ai-sdk-')
+    name: PhysicalAI virtual lamp bundle — ${{ matrix.platform }}
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +84,16 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: match the draft tag to the checked out SDK
+        if: inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("sdk/python/pyproject.toml", "rb"))["project"]["version"])')
+          test "$TAG" = "physical-ai-sdk-$version"
       - name: Rust 1.96.0
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
@@ -114,10 +123,6 @@ jobs:
           bash tools/native-sim-bundle.sh target/release ${{ matrix.platform }} "$RUNNER_TEMP/bundle"
           cat "$RUNNER_TEMP/bundle"/*.txt >> "$GITHUB_STEP_SUMMARY"
       # `native-sim.sh --mujoco`'s download, the same for both platforms: built once, on Linux, and run there.
-      - uses: actions/setup-python@v5
-        if: matrix.platform == 'linux-x64'
-        with:
-          python-version: '3.12'
       - name: pack the MuJoCo world, then one line starts it
         if: matrix.platform == 'linux-x64'
         run: |
@@ -126,6 +131,8 @@ jobs:
           "$RUNNER_TEMP/mj/bin/python" os/tools/mujoco/lamp/build_assets.py --out "$RUNNER_TEMP/model"
           bash os/tools/native-sim-mujoco-pack.sh "$RUNNER_TEMP/model" "$RUNNER_TEMP/bundle"
           bash os/tools/native-sim-mujoco-check.sh "$RUNNER_TEMP/bundle/lamp-sim-linux-x64.tar.gz"
+      - name: verify archive contents, commit and checksum filenames
+        run: python3 os/tools/native-sim-verify.py "$RUNNER_TEMP/bundle" "${{ matrix.platform }}" "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
@@ -136,32 +143,45 @@ jobs:
 
   # The only job that may write: it runs no code of the checkout, it moves the built files.
   attach:
-    name: lampOS virtual lamp bundle — on the kit's release
+    name: PhysicalAI virtual lamp bundle — on the kit's release
     needs: bundle
-    if: >-
-      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'physical-ai-sdk-'))
-      || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TAG: ${{ inputs.tag }}
     steps:
-      - name: only lamp-voice's code goes on a kit release
-        run: |
-          case $TAG in physical-ai-sdk-*) ;; *) echo "not a kit release: $TAG"; exit 1 ;; esac
-          state=$(gh api "repos/$GH_REPO/compare/$LAMPOS_BASE_BRANCH...$GITHUB_SHA" -q .status)
-          case $state in identical | behind) ;; *) echo "$GITHUB_SHA is not on $LAMPOS_BASE_BRANCH ($state)"; exit 1 ;; esac
       - uses: actions/download-artifact@v4
         with:
           pattern: lamp-sim-*
           merge-multiple: true
           path: bundles
-      - name: attach both bundles and their checksums
+      - name: stage seven checked archives on the pinned draft only
         working-directory: bundles
         run: |
-          for part in linux-x64 macos-arm64 mujoco voice-linux-x64 voice-macos-arm64 full-linux-x64 full-macos-arm64; do sha256sum -c "lamp-sim-$part.tar.gz.sha256"; done
-          gh release upload "$TAG" lamp-sim-*.tar.gz lamp-sim-*.tar.gz.sha256 --clobber
+          set -euo pipefail
+          [[ "$TAG" =~ ^physical-ai-sdk-[0-9]+[.][0-9]+[.][0-9]+(rc[0-9]+)?$ ]]
+          files=()
+          for part in linux-x64 macos-arm64 mujoco voice-linux-x64 voice-macos-arm64 full-linux-x64 full-macos-arm64; do
+            file="lamp-sim-$part.tar.gz"
+            test "$(sha256sum "$file")" = "$(cat "$file.sha256")"
+            files+=("$file" "$file.sha256")
+          done
+          draft=$(gh release view "$TAG" --json isDraft,targetCommitish,tagName)
+          jq -e --arg tag "$TAG" --arg sha "$GITHUB_SHA" \
+            '.isDraft and .tagName == $tag and .targetCommitish == $sha' <<<"$draft"
+          # A pre-existing tag can override targetCommitish. Refuse a different object.
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG")
+          jq -e --arg ref "refs/tags/$TAG" --arg sha "$GITHUB_SHA" \
+            'all(.[] | select(.ref == $ref); .object.sha == $sha)' <<<"$refs"
+          gh release upload "$TAG" "${files[@]}"
+          gh release view "$TAG" --json isDraft,assets > "$RUNNER_TEMP/staged.json"
+          for file in "${files[@]}"; do
+            jq -e --arg name "$file" --arg digest "sha256:$(sha256sum "$file" | cut -d' ' -f1)" \
+              '.isDraft and any(.assets[]; .name == $name and .digest == $digest)' "$RUNNER_TEMP/staged.json"
+          done
+          echo "Staged 14 assets on draft $TAG from $GITHUB_SHA. Publication is manual." >> "$GITHUB_STEP_SUMMARY"

@@ -9,13 +9,13 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-pub(crate) const ENVIRONMENT: &str = "LAMP_SESSION_READ_GROUP";
+pub(crate) const ENVIRONMENT: &str = "PAI_SESSION_READ_GROUP";
 const MAX_GROUP_BYTES: u64 = 1024 * 1024;
 
 /// Read the explicit setting only in continuous startup, before workers. No
 /// lookup occurs for a finite run or an unset setting. Errors degrade metadata.
 pub(crate) fn startup(continuous: bool, output: &Path) -> Option<io::Result<Reader>> {
-    requested(continuous, output, || std::env::var_os(ENVIRONMENT), group)
+    requested(continuous, output, || pai_env::var_os(ENVIRONMENT), group)
 }
 fn requested(
     continuous: bool,

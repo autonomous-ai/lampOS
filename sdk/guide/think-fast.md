@@ -1,17 +1,20 @@
 # Developer think/fast endpoint
 
-`lamp-tasks serve` offers `/run/lampos-tasks/think.sock` only when Tasks is
-enabled and the shared `pai_msgs::kit::on()` check accepts the app's Connect
-SDK setting: `/etc/systemd/system/lamp-control.service.d/developer.conf`, a
-root-owned regular0644 file containing exactly
-`[Service]\nEnvironment=LAMP_CONTROL=on\n`, in a root-owned0755 folder.
-Missing or invalid means off: no token read, HTTP client, runtime thread,
-directory or socket. The former `/etc/lampOS/kit/on` and `LAMP_TASKS_THINK`
-environment opt-in cannot enable this lane. #9438 handles app toggles and
-reader restarts; `lamp-setup kit on|off` is an organiser path to the same
-choice. No new app setting or user SSH is required.
+When Tasks is enabled, `pai-tasks serve` offers `/run/pai-tasks/think.sock`
+while the shared `pai_msgs::kit::on()` check allows SDK access. Access is on
+by default after setup. The owner can turn **Connect SDK** off or restore it
+in the app. The organiser CLI (`pai-setup kit on|off`) changes the same setting.
 
-The socket is a Unix stream, owned by the Tasks service user (`lampos`), mode
+The shared check reads `/etc/systemd/system/pai-control.service.d/developer.conf`.
+An explicit choice uses a root-owned regular file (0644) in a root-owned
+directory (0755), containing `[Service]\nEnvironment=PAI_CONTROL=on\n` or the
+same line with `off`. Invalid or unreadable choices fail closed. A missing
+file means the default only when its parent passes validation and no
+`developer.pending` transition remains. With access off, this endpoint
+does not read a token, start an HTTP client or runtime thread, or create
+its directory or socket.
+
+The socket is a Unix stream, owned by the Tasks service user (`pai`), mode
 0600 in its private 0700 runtime directory. The developer bridge runs as the
 same user. Existing Tasks binding checks preserve foreign files, live sockets
 and replacements; a stale owned socket can be reclaimed under the binding
@@ -64,11 +67,11 @@ history. The local client cannot select an address, model, key or extra model
 parameters. Proxies, redirects and HTTP retries are disabled.
 
 Tasks marks fast requests with the local-only `x-lamp-think-fast: 1` header.
-After choosing the actual route, lamp-cloud sends `thinking: {"type":"disabled"}`
+After choosing the actual route, pai-cloud sends `thinking: {"type":"disabled"}`
 only to DeepSeek (including its relay fallback). Own-key models on other routes
 receive no thinking extension; ordinary agent requests stay unchanged. The
 marker never reaches the provider. An older forwarder ignores the marker, so
-both Tasks and lamp-cloud need this update to disable DeepSeek thinking.
+both Tasks and pai-cloud need this update to disable DeepSeek thinking.
 
 The default persona comes from the same shared character fragments as Voice
 (`crates/msgs/src/persona.rs`). Voice's full built-in prompts retain their
@@ -80,8 +83,8 @@ the lamp's character, not the owner's identity. No name credential or runtime
 name handoff is added. Voice's arbitrary private `instruction_file` override
 is a full live-session prompt and is not imported into this words-only lane.
 
-Each persona request reads the small local `/etc/lampOS/setup/language` and
-`/etc/lampOS/setup/character` files anew. The existing `LAMP_LANGUAGE_FILE`
+Each persona request reads the small local `/etc/pai/setup/language` and
+`/etc/pai/setup/character` files anew. The existing `PAI_LANGUAGE_FILE`
 path can override the first; relative paths are ignored. Reads accept only
 regular non-symlink files, at most 1024 bytes each; invalid, missing or
 unreadable values are omitted/defaulted using the shared validation. There is
@@ -93,13 +96,13 @@ return `invalid_request`; omission on that build retains its old bare behavior.
 There is no silent retry that changes the requested persona semantics.
 
 Only when enabled, Tasks reads the local forwarder token from
-`hermes_config::TOKEN_PATH` (`/var/lib/lampos-cloud/hermes-token`) at startup,
+`hermes_config::TOKEN_PATH` (`/var/lib/pai-cloud/hermes-token`) at startup,
 with a bounded read, no symlink following, regular-file checking and the
 existing plain-token validator. FIFO substitution cannot block the open.
 Tasks adds that token as a Bearer header only on this request path. It never
-reads a provider credential. lamp-cloud retains existing token validation,
+reads a provider credential. pai-cloud retains existing token validation,
 relay/own-key routing and provider authentication. Rotate the local token by
-restarting this lane after lamp-cloud provisioning. No request is silently
+restarting this lane after pai-cloud provisioning. No request is silently
 retried after submission; after a timeout, the caller must not assume the
 provider did no work.
 

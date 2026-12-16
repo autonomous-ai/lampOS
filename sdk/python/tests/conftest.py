@@ -166,15 +166,19 @@ class FakeApps:
 
 
 @pytest.fixture(autouse=True)
-def no_default_lamp(monkeypatch):
+def no_default_lamp(monkeypatch, tmp_path):
     """Each test begins as a fresh program does: no default connection, no moves sent, no light
     asked for, and no file of its own (whatever ran pytest), so its moves are named "move"."""
+    # Never discover the developer's running simulator or saved robot during a test.
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     pai._default = None
     monkeypatch.setattr(pai.client, "_move_names", set())
     # This process's run as a fresh program has it, its nonce known to the tests, its lights
     # counted from 1 (pai.client._Process: kept for each process, found by its pid).
     monkeypatch.setitem(pai.client._processes, os.getpid(), pai.client._Process(os.getpid(), "a1b2c3"))
     monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
+    monkeypatch.delenv("PAI_APP", raising=False)
     monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the robot
     for each in ("TMUX", "SSH_CONNECTION", "SSH_TTY"):  # a shell of its own, never under tmux or SSH
         monkeypatch.delenv(each, raising=False)

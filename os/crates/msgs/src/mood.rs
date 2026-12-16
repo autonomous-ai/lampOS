@@ -163,7 +163,7 @@ pub struct MoodState {
 }
 
 impl MoodState {
-    pub const TYPE: &str = "lamp_msgs/MoodState";
+    pub const TYPE: &str = "pai_msgs/MoodState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mood/state";
 

@@ -1,4 +1,4 @@
-//! The rule for a staged package: lamp-cloud (unprivileged) downloads it into
+//! The rule for a staged package: pai-cloud (unprivileged) downloads it into
 //! a folder lampos owns, and the helper reads that file, never a URL. Any
 //! lampos process can put a file there; that is safe because the helper
 //! checks the signature and the owner's yes is keyed to the package's

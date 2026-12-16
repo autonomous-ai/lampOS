@@ -2,14 +2,14 @@
 //! waited for. A body that is absent, slow or stopped changes nothing here,
 //! and nothing comes back.
 //!
-//! The body is a separate process (`lamp-body` in `lamp-body`) that owns the
+//! The body is a separate process (`pai-body` in `pai-body`) that owns the
 //! servo port. This side only names a mood and a voice level; what moves, how
 //! far and whether at all is decided there.
 use crate::ring_wire::RingPhase;
 use std::{io, os::unix::net::UnixDatagram, path::PathBuf};
 
 /// The body's socket, when the service is to tell one. Unset: nothing is sent.
-pub const ENVIRONMENT: &str = "LAMP_BODY_MOOD_SOCKET";
+pub const ENVIRONMENT: &str = "PAI_BODY_MOOD_SOCKET";
 /// A change of mood is told at once; an unchanged one this often, so that
 /// the voice level arrives and the body knows this side is alive.
 const REPEAT_US: u64 = 40_000;
@@ -110,7 +110,7 @@ pub struct BodyLink {
 
 impl BodyLink {
     pub fn from_environment() -> Option<Self> {
-        let path = std::env::var_os(ENVIRONMENT).filter(|path| !path.is_empty())?;
+        let path = pai_env::var_os(ENVIRONMENT).filter(|path| !path.is_empty())?;
         Self::to(path.into()).ok()
     }
 
@@ -131,7 +131,7 @@ impl BodyLink {
     /// `{"quiet":false}` once when it ends. A datagram of its own, so a body
     /// built before it drops it and keeps the mood. It says nothing of why,
     /// and goes only to the body's socket, which no skill or app can reach
-    /// or read (lamp-skills, lamp-control and lamp-addons write to it too,
+    /// or read (pai-skills, pai-control and pai-addons write to it too,
     /// never this).
     pub fn quiet(&mut self, on: bool, now_us: u64) {
         let message: &[u8] = if on {
@@ -180,7 +180,7 @@ impl BodyLink {
     }
 
     /// The same for a gesture only an energy level above 1 starts (a
-    /// [`Cue`] fill, #6893): marked so the body drops it while lamp-control
+    /// [`Cue`] fill, #6893): marked so the body drops it while pai-control
     /// holds it.
     pub fn lively_gesture(&mut self, name: &str) {
         let message = format!(r#"{{"gesture":"{name}","lively":true}}"#);
@@ -219,10 +219,45 @@ impl Reply {
             .held_back
             .map_or(String::new(), |name| format!(", was {name}"));
         format!(
-            "lamp-voice: reply gesture: turn {turn} {name} ({}{was})",
+            "pai-voice: reply gesture: turn {turn} {name} ({}{was})",
             self.why
         )
     }
+}
+
+/// Whether an answer starts with the characters of a quotation: what follows
+/// is somebody else's words, in a story or a quote.
+fn starts_quoted(text: &str) -> bool {
+    text.trim_start()
+        .starts_with(['"', '\u{201c}', '\u{201d}', '\u{ab}', '\u{bb}', '\u{2018}'])
+}
+
+/// An answer that begins with the lamp's own "sorry" (English) or "xin lỗi"
+/// (Vietnamese) as an apology: `Sorry,`, `Sorry about`, `Sorry for`, `Sorry I`,
+/// `Xin lỗi`, `Tôi xin lỗi`. Not a bare `Sorry?` (that is [`cue_for`]'s
+/// confused), not a quotation, not "sorry" used as a noun.
+fn apologises(opening: &str) -> bool {
+    if starts_quoted(opening) {
+        return false;
+    }
+    let lower = opening.trim_start().to_lowercase();
+    if let Some(rest) = lower.strip_prefix("sorry") {
+        return rest.starts_with(',')
+            || ["about", "for", "i", "that", "but", "my", "we", "it", "you"]
+                .iter()
+                .any(|word| {
+                    rest.strip_prefix(' ')
+                        .and_then(|after| after.split(|c: char| !c.is_alphabetic()).next())
+                        == Some(*word)
+                });
+    }
+    ["xin lỗi", "tôi xin lỗi", "mình xin lỗi", "em xin lỗi"]
+        .iter()
+        .any(|phrase| {
+            lower
+                .strip_prefix(phrase)
+                .is_some_and(|rest| rest.chars().next().is_none_or(|c| !c.is_alphabetic()))
+        })
 }
 
 /// The gesture that goes with how an answer begins, as a person's head does:
@@ -268,6 +303,14 @@ pub fn cue_for(opening: &str) -> Option<&'static str> {
     // A bare "Sorry?", "Pardon?" or "Huh?": the lamp did not catch it (#926).
     if words.len() == 1 && ["sorry", "pardon", "huh"].contains(&words[0]) {
         return Some("confused");
+    }
+    // "Sorry, ..." is the lamp apologising, not asking again. Only when it
+    // starts the answer and the next word is one an apology takes: "Sorry
+    // was the only word she knew" and a quoted `"Sorry," said the fox` are a
+    // story, not the lamp's own sorry. Until the body has its own sorry move
+    // this is the caring one.
+    if apologises(opening) {
+        return Some("caring");
     }
     if begins(&["hmm", "hm", "ooh", "interesting", "tell me more"]) {
         return Some("curious");
@@ -405,12 +448,51 @@ pub fn cue_for(opening: &str) -> Option<&'static str> {
 /// opening has none of its own (#6893).
 pub const FILLS: [&str; 3] = ["nod", "acknowledge", "curious"];
 
+/// Whether a sentence is the lamp's own plain words: no quotation marks (a
+/// quoted question is somebody else's, in a story) and no address or query
+/// string (`?` inside a link is not a question).
+fn plain_sentence(sentence: &str) -> bool {
+    !sentence.contains(['"', '\u{201c}', '\u{201d}', '\u{ab}', '\u{bb}'])
+        && !sentence.contains("://")
+        && !sentence.contains('=')
+}
+
+/// A question the lamp asks: the answer's last sentence, when the answer is
+/// over (an opening question is not counted: it often echoes the person). `Bạn có khỏe không?` ends in
+/// `?`; a plain `Không.` or `Tôi nói không` does not.
+fn asks_a_question(tail: &str, finished: bool) -> bool {
+    // An opening question is often an echo of the person's own words ("Nine
+    // plus two? Eleven."), so only the answer's last sentence counts.
+    if !finished {
+        return false;
+    }
+    let tail = tail.trim_end();
+    if !tail.ends_with('?') {
+        return false;
+    }
+    let body = &tail[..tail.len() - 1];
+    let mut start = 0;
+    let mut chars = body.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        if matches!(c, '.' | '!' | '?')
+            && chars.peek().is_some_and(|(_, next)| next.is_whitespace())
+        {
+            start = at + c.len_utf8();
+        }
+    }
+    plain_sentence(&tail[start..])
+}
+
 /// Decides once per answer, from its first words as they arrive.
 #[derive(Default)]
 pub struct Cue {
     turn: Option<u64>,
     opening: String,
     decided: bool,
+    /// The answer's last 300 characters, for a question.
+    tail: String,
+    /// The answer already asked the body for a gesture, or for a question's.
+    gestured: bool,
     /// The character's energy level (`pai_body::energy`), 0 or 1 for
     /// today: no fill is ever drawn.
     pub level: u8,
@@ -443,9 +525,12 @@ impl Cue {
         cue_for(&self.opening)
     }
 
-    /// As [`Cue::heard_lively`], answering once per turn, when the answer's
-    /// gesture is decided, also when it is none: what the body is asked for
-    /// after the care hold ([`care_gesture`]) and why.
+    /// As [`Cue::heard_lively`], answering when the answer's gesture is
+    /// decided, also when it is none: what the body is asked for after the
+    /// care hold ([`care_gesture`]) and why. An answer with no gesture from
+    /// its opening that turns out to end in a question (its last sentence)
+    /// gets one more answer, the curious tilt; one that already
+    /// asked for a gesture gets none.
     pub fn decide(
         &mut self,
         turn: u64,
@@ -454,11 +539,31 @@ impl Cue {
         now_us: u64,
         care_holds: bool,
     ) -> Option<Reply> {
+        if self.turn != Some(turn) {
+            self.tail.clear();
+            self.gestured = false;
+        }
+        self.tail.push_str(text);
+        if let Some((cut, _)) = self.tail.char_indices().rev().nth(299) {
+            self.tail.drain(..cut);
+        }
         let undecided = self.turn != Some(turn) || !self.decided;
         let cue = self.heard_lively(turn, text, finished, now_us);
-        if !(undecided && self.decided) {
+        let just_decided = undecided && self.decided;
+        if just_decided && cue.is_some() {
+            self.gestured = true;
+        }
+        let asks = self.decided
+            && !self.gestured
+            && cue.is_none()
+            && asks_a_question(&self.tail, finished);
+        if asks {
+            self.gestured = true;
+        }
+        if !just_decided && !asks {
             return None;
         }
+        let cue = if asks { Some(("curious", false)) } else { cue };
         let gesture = care_gesture(care_holds, cue);
         let held_back = match gesture {
             None => cue.map(|(name, _)| name),
@@ -466,6 +571,7 @@ impl Cue {
         };
         let why = match cue {
             Some(_) if held_back.is_some() => "care hold",
+            Some(_) if asks => "question",
             Some((_, true)) => "fill",
             Some(_) => "opening",
             None => "no cue",
@@ -538,14 +644,14 @@ impl Cue {
 /// the eyes stay shut and the lamp takes no look ([`eyes_named`]). Until
 /// #10152 it was the eyes' permit socket's path; a unit from before that
 /// still names it, and the grant goes on the topic all the same (said once).
-pub const EYES_ENVIRONMENT: &str = "LAMP_EYES_PERMIT_SOCKET";
+pub const EYES_ENVIRONMENT: &str = "PAI_EYES_PERMIT_SOCKET";
 
 /// Whether this voice is given eyes ([`EYES_ENVIRONMENT`] set): the camera
 /// is let open while the microphone is, and a look's picture is taken from
 /// the eyes' `camera/image` (`look_topic`, #10152). Without them the lamp
 /// takes no look.
 pub fn eyes_named() -> bool {
-    std::env::var_os(EYES_ENVIRONMENT).is_some_and(|path| !path.is_empty())
+    pai_env::var_os(EYES_ENVIRONMENT).is_some_and(|path| !path.is_empty())
 }
 
 /// Said once a process: [`EYES_ENVIRONMENT`] names something other than the
@@ -553,11 +659,11 @@ pub fn eyes_named() -> bool {
 /// not used.
 fn say_old_eyes_setting() {
     static SAID: std::sync::Once = std::sync::Once::new();
-    let named = std::env::var_os(EYES_ENVIRONMENT).unwrap_or_default();
+    let named = pai_env::var_os(EYES_ENVIRONMENT).unwrap_or_default();
     if named != pai_msgs::CameraPermit::TOPIC {
         SAID.call_once(|| {
             eprintln!(
-                "lamp-voice: {EYES_ENVIRONMENT} names {named:?}, which is no longer used: the camera's grant is said on {} (#10152)",
+                "pai-voice: {EYES_ENVIRONMENT} names {named:?}, which is no longer used: the camera's grant is said on {} (#10152)",
                 pai_msgs::CameraPermit::TOPIC
             );
         });
@@ -582,7 +688,7 @@ pub(crate) type SaidLog = std::sync::Arc<std::sync::Mutex<Vec<(bool, u64)>>>;
 #[cfg(test)]
 pub(crate) type AskedLog = std::sync::Arc<std::sync::Mutex<Vec<u64>>>;
 
-/// Tells the lamp's eyes (`lamp-eyes`, a separate process that owns the
+/// Tells the lamp's eyes (`pai-eyes`, a separate process that owns the
 /// camera) whether they may be open: they may exactly while the microphone
 /// is permitted. Yes is repeated; no is said at once, and said again twice
 /// 10 ms later unless something newer was said. A voice cycle
@@ -644,7 +750,7 @@ impl Grants {
                 Err(error) => {
                     if !std::mem::replace(&mut self.failed, true) {
                         eprintln!(
-                            "lamp-voice: the camera's grant can't be said on {}: {error}; the eyes stay shut until it can",
+                            "pai-voice: the camera's grant can't be said on {}: {error}; the eyes stay shut until it can",
                             CameraPermit::TOPIC
                         );
                     }
@@ -664,14 +770,14 @@ impl Grants {
             // The bus says a trouble once, not with every message: a root it
             // can't use, or more subscribers than it sends to, which can
             // keep the eyes from hearing (docs/bus.md, "Writers checked").
-            eprintln!("lamp-voice: the camera's grant: {error}");
+            eprintln!("pai-voice: the camera's grant: {error}");
         }
     }
 }
 
 impl EyesLink {
     /// The eyes, when [`EYES_ENVIRONMENT`] names them, on the lamp's bus
-    /// (`LAMP_BUS_ROOT`, else `/run/lampos-bus`), with a look's keeper there.
+    /// (`PAI_BUS_ROOT`, else `/run/pai-bus`), with a look's keeper there.
     pub fn from_environment() -> Option<Self> {
         if !eyes_named() {
             return None;
@@ -802,7 +908,7 @@ impl EyesLink {
     pub fn look_full(&mut self, id: u64, side: Option<u32>) {
         if let Some(side) = side {
             eprintln!(
-                "lamp-voice: a look at {side} across is asked; a look's picture from camera/image is the camera's own size"
+                "pai-voice: a look at {side} across is asked; a look's picture from camera/image is the camera's own size"
             );
         }
         if let Some(topic) = self.topic.as_ref() {
@@ -1200,7 +1306,7 @@ mod tests {
             ("Nothing much.", None),
             ("His name is Tom.", None),
             ("Seven days in a week.", None),
-            ("Sorry, I missed that.", None),
+            ("Sorry, I missed that.", Some("caring")),
             ("Chào bạn! Hôm nay thế nào?", Some("greeting")),
             ("Xin chào!", Some("greeting")),
             ("Ừ, đúng đó.", Some("nod")),
@@ -1220,6 +1326,20 @@ mod tests {
             ("Oh no, I'm sorry to hear that.", Some("caring")),
             ("I'm sorry, that sounds hard.", Some("caring")),
             ("Sorry?", Some("confused")),
+            ("Sorry about that, it is Tuesday.", Some("caring")),
+            ("Sorry for the wait.", Some("caring")),
+            ("Sorry I am late.", Some("caring")),
+            (
+                "Xin l\u{1ed7}i, m\u{1ec1}nh nghe kh\u{f4}ng r\u{f5}.",
+                Some("caring"),
+            ),
+            ("T\u{f4}i xin l\u{1ed7}i nh\u{e9}.", Some("caring")),
+            ("Sorry was the only word she knew.", None),
+            ("\"Sorry,\" said the fox.", None),
+            ("\u{201c}Sorry, I can't,\u{201d} she said.", None),
+            ("He said sorry and left.", None),
+            ("Sorryness is not a word.", None),
+            ("\"Xin l\u{1ed7}i,\" c\u{f4} \u{1ea5}y n\u{f3}i.", None),
             ("Huh?", Some("confused")),
             ("Hmm, let me think.", Some("curious")),
             ("Got it, two minutes.", Some("acknowledge")),
@@ -1318,7 +1438,7 @@ mod tests {
         assert_eq!(nod.gesture, Some(("nod", false)));
         assert_eq!(
             nod.line(1),
-            "lamp-voice: reply gesture: turn 1 nod (opening)"
+            "pai-voice: reply gesture: turn 1 nod (opening)"
         );
         assert_eq!(cue.decide(1, " do that.", true, 0, false), None);
 
@@ -1326,15 +1446,130 @@ mod tests {
         assert_eq!(none.gesture, None);
         assert_eq!(
             none.line(2),
-            "lamp-voice: reply gesture: turn 2 none (no cue)"
+            "pai-voice: reply gesture: turn 2 none (no cue)"
         );
 
         let held = cue.decide(3, "Hello to you.", true, 0, true).unwrap();
         assert_eq!(held.gesture, None);
         assert_eq!(
             held.line(3),
-            "lamp-voice: reply gesture: turn 3 none (care hold, was greeting)"
+            "pai-voice: reply gesture: turn 3 none (care hold, was greeting)"
         );
+    }
+
+    /// The answer's pieces through `Cue::decide`: the journal line of each
+    /// answer it speaks of, as text.
+    fn journal_of(pieces: &[(&str, bool)], care_holds: bool) -> Vec<String> {
+        let mut cue = super::Cue::default();
+        let turn = 7;
+        pieces
+            .iter()
+            .filter_map(|&(text, finished)| cue.decide(turn, text, finished, 0, care_holds))
+            .map(|reply| reply.line(turn))
+            .collect()
+    }
+
+    #[test]
+    fn an_answer_that_asks_a_question_gets_the_curious_tilt_once() {
+        let curious = "pai-voice: reply gesture: turn 7 curious (question)";
+        // An opening question that is the whole answer, when it ends.
+        assert_eq!(
+            journal_of(&[("What do you ", false), ("mean?", true)], false),
+            ["pai-voice: reply gesture: turn 7 none (no cue)", curious]
+        );
+        // Its last, when the answer ends.
+        assert_eq!(
+            journal_of(
+                &[
+                    ("The kettle is on and the tea is in the cup. ", false),
+                    ("Would you like a biscuit?", true),
+                ],
+                false
+            ),
+            ["pai-voice: reply gesture: turn 7 none (no cue)", curious]
+        );
+        // The whole answer in one piece: one line, the question's.
+        assert_eq!(
+            journal_of(&[("Which app do you mean?", true)], false),
+            [curious]
+        );
+        // Vietnamese: a question ends in `?` ("khong?" is not a no).
+        assert_eq!(
+            journal_of(
+                &[("B\u{1ea1}n c\u{f3} kh\u{1ecf}e kh\u{f4}ng?", true)],
+                false
+            ),
+            [curious]
+        );
+        // Care hold: only a nod, so the tilt is held back and told.
+        assert_eq!(
+            journal_of(&[("Are you sure?", true)], true),
+            ["pai-voice: reply gesture: turn 7 none (care hold, was curious)"]
+        );
+    }
+
+    #[test]
+    fn what_only_looks_like_a_question_gets_no_tilt() {
+        let none = ["pai-voice: reply gesture: turn 7 none (no cue)"];
+        for (what, text) in [
+            (
+                "a quoted question in a story",
+                "\"Where are you?\" he asked the owl.",
+            ),
+            (
+                "a quoted question at its end",
+                "The owl asked, \"Who are you?\"",
+            ),
+            (
+                "a curly-quoted question",
+                "\u{201c}Is it late?\u{201d} she said, and sat down.",
+            ),
+            (
+                "an opening question that echoes the person, then an answer",
+                "Nine plus two? Eleven.",
+            ),
+            (
+                "an opening question, then more words",
+                "Really? Tell me more about it.",
+            ),
+            (
+                "a question in the middle",
+                "The sun came up. Why? Nobody knows. It was warm.",
+            ),
+            (
+                "a link with a query",
+                "Open https://example.test/page?a=1 and read it.",
+            ),
+            ("a plain statement", "The kettle is on."),
+            (
+                "a plain Vietnamese no, not opening",
+                "T\u{f4}i n\u{f3}i kh\u{f4}ng.",
+            ),
+            (
+                "a statement ending in khong",
+                "B\u{1ea1}n th\u{ed}ch n\u{f3} kh\u{f4}ng",
+            ),
+        ] {
+            assert_eq!(journal_of(&[(text, true)], false), none, "{what}: {text}");
+        }
+        // A plain no stays the shake, and asks for no tilt after it.
+        assert_eq!(
+            journal_of(&[("Kh\u{f4}ng.", true)], false),
+            ["pai-voice: reply gesture: turn 7 headshake (opening)"]
+        );
+        // An answer whose opening already has a gesture gets no second one.
+        assert_eq!(
+            journal_of(&[("Yes, of course. Anything else?", true)], false),
+            ["pai-voice: reply gesture: turn 7 nod (opening)"]
+        );
+        // A new answer is judged on its own.
+        let mut cue = super::Cue::default();
+        assert!(
+            cue.decide(1, "Yes, sure. Anything else?", true, 0, false)
+                .is_some()
+        );
+        let second = cue.decide(2, "Anything else?", true, 0, false).unwrap();
+        assert_eq!(second.gesture, Some(("curious", false)));
     }
 
     #[test]

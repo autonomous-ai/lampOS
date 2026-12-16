@@ -37,26 +37,27 @@ permissions:
   issues: read
   statuses: write
 
-# No concurrency group: a cancelled run shows as a failed check, so a green
-# train read as UNSTABLE (the PM, 12 Dec: a re-cut's push and body edit start
-# two runs on one head). Runs may overlap; each judges again before it posts
-# if the pull request changed while it judged (gate.py's settled()), so the
-# last status posted is never older than the state it saw.
-
 env:
   LAMPOS_BASE_BRANCH: ${{ github.event.repository.default_branch }}
+
+# Only a new push supersedes a push. A train body edit on that same head
+# must never cancel its gate (12 Dec). settled() rechecks overlapping reads.
+concurrency:
+  group: lampos-review-gate-${{ github.event_name }}-${{ github.event.action == 'synchronize' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
 
 jobs:
   gate:
     name: review gate (sets the "lampOS review gate" status)
-    # Check the previous body too: editing away a verdict must revoke it.
+    # READ ASK belongs to start alone. For edits and deletions, always
+    # check the previous body too: editing away a verdict must revoke it.
     # Keep ambiguous Markdown, Pipeline and whitespace prefixes for the
     # Python parser, which reads the first nonblank line and verifies authors.
     if: >-
       github.event_name != 'issue_comment' ||
       (github.event.issue.pull_request &&
-       (startsWith(github.event.comment.body, 'READ ASK') ||
-       startsWith(github.event.comment.body, 'READ-OK') ||
+       (github.event.action != 'created' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) &&
+       (startsWith(github.event.comment.body, 'READ-OK') ||
        startsWith(github.event.comment.body, 'HOLD') ||
        startsWith(github.event.comment.body, 'PM-LIFT') ||
        startsWith(github.event.comment.body, 'PM-HOLD-STANDS') ||
@@ -67,11 +68,9 @@ jobs:
          startsWith(toJSON(github.event.comment.body), '"\r') ||
          startsWith(toJSON(github.event.comment.body), '"\t') ||
          startsWith(toJSON(github.event.comment.body), '"\u')) &&
-        (contains(github.event.comment.body, 'READ ASK') ||
-         contains(github.event.comment.body, 'READ-OK') ||
+        (contains(github.event.comment.body, 'READ-OK') ||
          contains(github.event.comment.body, 'HOLD') ||
          contains(github.event.comment.body, 'PM-LIFT'))) ||
-       startsWith(github.event.changes.body.from, 'READ ASK') ||
        startsWith(github.event.changes.body.from, 'READ-OK') ||
        startsWith(github.event.changes.body.from, 'HOLD') ||
        startsWith(github.event.changes.body.from, 'PM-LIFT') ||
@@ -83,8 +82,7 @@ jobs:
          startsWith(toJSON(github.event.changes.body.from), '"\r') ||
          startsWith(toJSON(github.event.changes.body.from), '"\t') ||
          startsWith(toJSON(github.event.changes.body.from), '"\u')) &&
-        (contains(github.event.changes.body.from, 'READ ASK') ||
-         contains(github.event.changes.body.from, 'READ-OK') ||
+        (contains(github.event.changes.body.from, 'READ-OK') ||
          contains(github.event.changes.body.from, 'HOLD') ||
          contains(github.event.changes.body.from, 'PM-LIFT')))))
     runs-on: ubuntu-latest
@@ -134,6 +132,7 @@ jobs:
     if: >-
       github.event_name == 'issue_comment' && github.event.action != 'deleted' &&
       (github.event.issue.pull_request || github.event.issue.number == 10592) &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
       startsWith(github.event.comment.body, 'READ ASK ')
     runs-on: ubuntu-latest
     timeout-minutes: 5

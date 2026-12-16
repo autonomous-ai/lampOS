@@ -434,7 +434,7 @@ fn quiet_event_publisher_renews_liveness_without_inventing_a_gesture() {
     service.step(|| 1_000_000);
     let first = bus.publishers(ControlGesture::TOPIC).unwrap();
     assert_eq!(first.len(), 1);
-    // lamp-bus leases and refresh throttling use real wall/Instant clocks.
+    // pai-bus leases and refresh throttling use real wall/Instant clocks.
     // The recognizer clock remains injected; this is no lamp timing claim.
     // Until the lease has lapsed, not a fixed 1050 ms (#1806).
     let until = Instant::now() + Duration::from_secs(5);

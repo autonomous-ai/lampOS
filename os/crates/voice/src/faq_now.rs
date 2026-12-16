@@ -6,7 +6,7 @@
 //! lamp (the owner's choice of agent in the app; the relay's model or a
 //! person's own key's), so the FAQ's notes (`skills/faq/knowledge.md`, `## agent`) say
 //! where they are changed, and the voice adds what this lamp has now under
-//! [`KEY`], read at answer time: the lamp's default agent as lamp-tasks'
+//! [`KEY`], read at answer time: the lamp's default agent as pai-tasks'
 //! targets last said it (`agent_tasks`, read every 30 s with
 //! the tasks part), and the text model the second route started with
 //! ([`keep_text_model`], from `second.json` and the person's own keys). What

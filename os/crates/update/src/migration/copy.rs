@@ -1,0 +1,500 @@
+//! Copy a quiescent, private store. The caller owns the lock, private staging
+//! parent and recovery journal. An interrupted destination is never reused or
+//! removed here. Only a completely verified tree may be published.
+//!
+//! Only the named engine stores may also contain confined relative symlinks.
+//! Ordinary stores still require directories and singly linked regular files.
+//! Neither the paths nor the transient tree hash leave this module.
+
+use ring::digest::{Context, SHA256};
+use rustix::fs::{self, AtFlags, Dir, FileType, Gid, Mode, OFlags, Uid};
+use std::{
+    ffi::{OsStr, OsString},
+    fs::{File, Metadata, Permissions},
+    io::{self, Read, Write},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, PermissionsExt},
+    },
+    path::{Component, Path},
+};
+
+mod links;
+use links::Links;
+
+#[derive(Clone, Copy)]
+pub(crate) enum Store {
+    Strict,
+    Engine,
+    // Only for erasure. An archived stage can predate the current journal's
+    // slot order. Validate confinement separately inside each numbered slot.
+    Withdrawn,
+}
+
+pub(crate) fn store(old: &str) -> Store {
+    match old {
+        "var/lib/lampos-codex"
+        | "var/lib/lampos-claude"
+        | "var/lib/lampos-openclaw"
+        | "var/lib/lampos-openclaw.old"
+        | "var/lib/lampos-openclaw.next"
+        | "var/lib/lampos-openclaw.interrupted" => Store::Engine,
+        _ => Store::Strict,
+    }
+}
+
+/// Bytes for a full copy, charging logical sizes even for sparse files and
+/// rounding allocations to 4 KiB. The caller budgets journal and free reserve.
+pub fn footprint(source: &Path) -> Result<u64, String> {
+    Store::Strict.capacity(source).map(|(bytes, _)| bytes)
+}
+
+impl Store {
+    pub(super) fn capacity(self, source: &Path) -> Result<(u64, u64), String> {
+        self.scan(source, None, false)
+            .map(|tree| (tree.space, tree.inodes))
+            .map_err(|_| "cannot size a private store safely".into())
+    }
+
+    /// Pin the initial tree even if both copies later change in the same way.
+    /// Only the keyed value can leave this module.
+    pub(crate) fn seal(
+        self,
+        path: &Path,
+        key: &ring::hmac::Key,
+    ) -> Result<(u64, ring::hmac::Tag), String> {
+        let tree = self
+            .scan(path, None, true)
+            .map_err(|_| "cannot seal private store".to_owned())?;
+        Ok((tree.space, ring::hmac::sign(key, &tree.digest)))
+    }
+
+    /// The journal uses the same store seal, encoded for its private receipt.
+    pub(super) fn receipt(self, path: &Path, secret: &[u8; 32]) -> Result<String, String> {
+        use ring::hmac;
+        let (_, tag) = self.seal(path, &hmac::Key::new(hmac::HMAC_SHA256, secret))?;
+        Ok(crate::manifest::hex(tag.as_ref()))
+    }
+
+    /// Create a new, independent copy and check both ends again from disk.
+    pub(crate) fn duplicate(self, source: &Path, destination: &Path) -> Result<(), String> {
+        distinct(source, destination)?;
+        let copied = self
+            .scan(source, Some(destination), true)
+            .map_err(|_| "private store copy failed".to_owned())?;
+        self.check(source, &copied)?;
+        self.check(destination, &copied)
+    }
+
+    fn check(self, path: &Path, expected: &Tree) -> Result<(), String> {
+        if self
+            .scan(path, None, true)
+            .is_ok_and(|got| got == *expected)
+        {
+            Ok(())
+        } else {
+            Err("private store verification failed".into())
+        }
+    }
+}
+
+/// Copy an ordinary store without permitting any links.
+pub fn duplicate(source: &Path, destination: &Path) -> Result<(), String> {
+    Store::Strict.duplicate(source, destination)
+}
+
+/// Compare independently opened trees, including names, owners and permissions.
+pub fn verify(source: &Path, destination: &Path) -> Result<(), String> {
+    distinct(source, destination)?;
+    let original = Store::Strict
+        .scan(source, None, true)
+        .map_err(|_| "cannot check private store".to_owned())?;
+    Store::Strict.check(destination, &original)
+}
+
+fn distinct(a: &Path, b: &Path) -> Result<(), String> {
+    if a.starts_with(b) || b.starts_with(a) {
+        return Err("private store paths overlap".into());
+    }
+    Ok(())
+}
+
+#[derive(PartialEq, Eq)]
+struct Tree {
+    space: u64,
+    inodes: u64,
+    digest: [u8; 32],
+}
+
+struct Walk {
+    links: Option<Links>,
+    space: u64,
+    inodes: u64,
+    hash: Context,
+    read_data: bool,
+}
+
+fn invalid() -> io::Error {
+    io::Error::other("unverifiable private store")
+}
+
+impl Store {
+    fn scan(self, path: &Path, destination: Option<&Path>, read_data: bool) -> io::Result<Tree> {
+        let (parent, name) = location(path)?;
+        let target = destination.map(location).transpose()?;
+        let mut walk = Walk {
+            links: (!matches!(self, Self::Strict)).then(Links::default),
+            space: 0,
+            inodes: 0,
+            hash: Context::new(&SHA256),
+            read_data,
+        };
+        walk.visit(
+            &parent,
+            name,
+            target.as_ref().map(|(dir, leaf)| (dir, *leaf)),
+            0,
+        )?;
+        if let Some(links) = walk.links {
+            links.check(matches!(self, Self::Withdrawn))?;
+        }
+        if let Some((parent, _)) = target {
+            parent.sync_all()?;
+        }
+        Ok(Tree {
+            space: walk.space,
+            inodes: walk.inodes,
+            digest: walk
+                .hash
+                .finish()
+                .as_ref()
+                .try_into()
+                .map_err(|_| invalid())?,
+        })
+    }
+}
+
+// Open one component at a time. In particular, O_NOFOLLOW on the leaf alone
+// would allow a symlinked ancestor to redirect a privileged copy.
+fn location(path: &Path) -> io::Result<(File, &OsStr)> {
+    let mut parts = path.components();
+    if parts.next() != Some(Component::RootDir) {
+        return Err(invalid());
+    }
+    let Some(Component::Normal(name)) = parts.next_back() else {
+        return Err(invalid());
+    };
+    let mut parent = File::open("/")?;
+    for part in parts {
+        let Component::Normal(part) = part else {
+            return Err(invalid());
+        };
+        parent = File::from(fs::openat(
+            &parent,
+            part,
+            OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::RDONLY,
+            Mode::empty(),
+        )?);
+    }
+    Ok((parent, name))
+}
+
+fn open(parent: &File, name: &OsStr, flags: OFlags, mode: Mode) -> io::Result<File> {
+    let flags = flags | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    #[cfg(target_os = "linux")]
+    let fd = fs::openat2(
+        parent,
+        name,
+        flags,
+        mode,
+        fs::ResolveFlags::NO_XDEV | fs::ResolveFlags::NO_SYMLINKS,
+    )?;
+    #[cfg(not(target_os = "linux"))]
+    let fd = fs::openat(parent, name, flags, mode)?;
+    let file = File::from(fd);
+    if file.metadata()?.dev() != parent.metadata()?.dev() {
+        return Err(invalid());
+    }
+    Ok(file)
+}
+
+fn source(parent: &File, name: &OsStr, before: &fs::Stat) -> io::Result<File> {
+    let flags = match FileType::from_raw_mode(before.st_mode) {
+        FileType::RegularFile if before.st_nlink == 1 => OFlags::RDONLY,
+        FileType::Directory => OFlags::RDONLY | OFlags::DIRECTORY,
+        _ => return Err(invalid()),
+    };
+    let file = open(parent, name, flags, Mode::empty())?;
+    let held = fs::fstat(&file)?;
+    if before.st_dev != held.st_dev
+        || before.st_ino != held.st_ino
+        || before.st_mode != held.st_mode
+        || before.st_nlink != held.st_nlink
+    {
+        return Err(invalid());
+    }
+    Ok(file)
+}
+
+fn create(parent: &File, name: &OsStr, directory: bool) -> io::Result<File> {
+    if directory {
+        fs::mkdirat(parent, name, Mode::RWXU)?;
+        open(
+            parent,
+            name,
+            OFlags::RDONLY | OFlags::DIRECTORY,
+            Mode::empty(),
+        )
+    } else {
+        open(
+            parent,
+            name,
+            OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY,
+            Mode::RUSR | Mode::WUSR,
+        )
+    }
+}
+
+fn children(file: &File) -> io::Result<Vec<OsString>> {
+    let mut names = Vec::new();
+    for entry in Dir::read_from(file)? {
+        let entry = entry?;
+        let bytes = entry.file_name().to_bytes();
+        if bytes != b"." && bytes != b".." {
+            names.push(OsStr::from_bytes(bytes).to_owned());
+        }
+    }
+    names.sort_unstable();
+    Ok(names)
+}
+
+type Attribute = (Vec<u8>, Vec<u8>);
+
+// Include POSIX ACLs and user attributes. An unsupported attribute, a
+// truncated list or an inherited extra attribute must not silently pass.
+pub(super) fn attributes(file: &File) -> io::Result<Vec<Attribute>> {
+    let mut bytes = vec![0; 65536];
+    let len = fs::flistxattr(file, bytes.as_mut_slice())?;
+    let mut attrs = Vec::new();
+    for name in bytes[..len].split(|b| *b == 0).filter(|s| !s.is_empty()) {
+        let mut value = vec![0; 65536];
+        let size = fs::fgetxattr(file, name, value.as_mut_slice())?;
+        attrs.push((name.to_vec(), value[..size].to_vec()));
+    }
+    attrs.sort_unstable();
+    Ok(attrs)
+}
+
+pub(super) fn finish(file: &File, original: &Metadata, attrs: &[Attribute]) -> io::Result<()> {
+    let existing = file.metadata()?;
+    if existing.uid() != original.uid() || existing.gid() != original.gid() {
+        fs::fchown(
+            file,
+            Some(Uid::from_raw(original.uid())),
+            Some(Gid::from_raw(original.gid())),
+        )?;
+    }
+    file.set_permissions(Permissions::from_mode(original.mode() & 0o7777))?;
+    for (name, value) in attrs {
+        fs::fsetxattr(file, name.as_slice(), value, fs::XattrFlags::empty())?;
+    }
+    file.set_modified(original.modified()?)?;
+    file.sync_all()
+}
+
+impl Walk {
+    fn field(&mut self, bytes: &[u8]) {
+        self.hash.update(&(bytes.len() as u64).to_le_bytes());
+        self.hash.update(bytes);
+    }
+
+    fn charge(&mut self, bytes: u64) -> io::Result<()> {
+        let size = bytes.checked_next_multiple_of(4096).ok_or_else(invalid)?;
+        self.space = self.space.checked_add(size).ok_or_else(invalid)?;
+        Ok(())
+    }
+
+    fn visit(
+        &mut self,
+        parent: &File,
+        name: &OsStr,
+        target: Option<(&File, &OsStr)>,
+        depth: usize,
+    ) -> io::Result<()> {
+        if depth > 128 {
+            return Err(invalid());
+        }
+        self.inodes = self.inodes.checked_add(1).ok_or_else(invalid)?;
+        let before = fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        if depth > 0 && FileType::from_raw_mode(before.st_mode) == FileType::Symlink {
+            return self.link(parent, name, target, &before);
+        }
+        let mut file = source(parent, name, &before)?;
+        let meta = file.metadata()?;
+        if meta.uid() == u32::MAX || meta.gid() == u32::MAX {
+            return Err(invalid());
+        }
+        let attrs = attributes(&file)?;
+        self.charge(4096)?;
+        self.hash.update(&meta.mode().to_le_bytes());
+        self.hash.update(&meta.uid().to_le_bytes());
+        self.hash.update(&meta.gid().to_le_bytes());
+        self.hash.update(&(attrs.len() as u64).to_le_bytes());
+        for (key, value) in &attrs {
+            self.charge((key.len() + value.len()) as u64)?;
+            self.field(key);
+            self.field(value);
+        }
+        let mut out = target
+            .map(|(p, n)| create(p, n, meta.is_dir()))
+            .transpose()?;
+        if meta.is_dir() {
+            let names = children(&file)?;
+            self.hash.update(&(names.len() as u64).to_le_bytes());
+            for child in names {
+                self.field(child.as_bytes());
+                if let Some(links) = &mut self.links {
+                    links.path.push(&child);
+                }
+                self.visit(
+                    &file,
+                    &child,
+                    out.as_ref().map(|p| (p, child.as_os_str())),
+                    depth + 1,
+                )?;
+                if let Some(links) = &mut self.links {
+                    links.path.pop();
+                }
+            }
+        } else {
+            self.charge(meta.len())?;
+            self.hash.update(&meta.len().to_le_bytes());
+            if self.read_data {
+                let mut left = meta.len();
+                let mut buf = vec![0; 65536];
+                while left > 0 {
+                    let n = left.min(buf.len() as u64) as usize;
+                    file.read_exact(&mut buf[..n])?;
+                    self.hash.update(&buf[..n]);
+                    if let Some(dest) = &mut out {
+                        dest.write_all(&buf[..n])?;
+                    }
+                    left -= n as u64;
+                }
+            }
+        }
+        let current = file.metadata()?;
+        if current.len() != meta.len()
+            || current.ctime() != meta.ctime()
+            || current.ctime_nsec() != meta.ctime_nsec()
+            || current.modified()? != meta.modified()?
+        {
+            return Err(invalid());
+        }
+        if let Some(dest) = out {
+            finish(&dest, &meta, &attrs)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::{self as disk, create_dir, write};
+    use std::os::unix::{fs::symlink, net::UnixListener};
+
+    fn roots() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let old = root.join("old");
+        create_dir(&old).unwrap();
+        (tmp, old, root.join("new"))
+    }
+
+    #[test]
+    fn independently_reopens_and_checks_private_bytes_and_metadata() {
+        let (_tmp, old, new) = roots();
+        create_dir(old.join("empty")).unwrap();
+        #[cfg(not(target_os = "macos"))]
+        let name = OsStr::from_bytes(b"entry-\xff");
+        #[cfg(target_os = "macos")]
+        let name = OsStr::new("entry");
+        let bytes = vec![0xa5; 70_000];
+        write(old.join(name), &bytes).unwrap();
+        disk::set_permissions(old.join(name), Permissions::from_mode(0o640)).unwrap();
+        assert!(footprint(&old).unwrap() >= bytes.len() as u64);
+        assert_eq!(Store::Strict.capacity(&old).unwrap().1, 3);
+        duplicate(&old, &new).unwrap();
+        verify(&old, &new).unwrap();
+        let a = disk::metadata(old.join(name)).unwrap();
+        let b = disk::metadata(new.join(name)).unwrap();
+        assert_ne!(a.ino(), b.ino());
+        assert_eq!((a.uid(), a.gid(), a.mode()), (b.uid(), b.gid(), b.mode()));
+        disk::set_permissions(new.join(name), Permissions::from_mode(0o600)).unwrap();
+        assert!(verify(&old, &new).is_err());
+        disk::set_permissions(new.join(name), Permissions::from_mode(0o640)).unwrap();
+        write(new.join(name), vec![0x55; bytes.len()]).unwrap();
+        assert!(verify(&old, &new).is_err());
+        assert_eq!(disk::read(old.join(name)).unwrap(), bytes);
+        write(new.join(name), &bytes).unwrap();
+        write(new.join("extra"), b"").unwrap();
+        assert!(verify(&old, &new).is_err());
+        assert!(verify(&old, &old).is_err());
+    }
+
+    #[test]
+    fn interrupted_or_nested_targets_are_never_reused() {
+        let (_tmp, old, new) = roots();
+        create_dir(&new).unwrap();
+        write(new.join("pending"), b"preserve").unwrap();
+        assert!(duplicate(&old, &new).is_err());
+        assert_eq!(disk::read(new.join("pending")).unwrap(), b"preserve");
+        assert!(duplicate(&old, &old.join("nested")).is_err());
+        assert!(!old.join("nested").exists());
+        assert!(duplicate(&old, &new.join("../nested")).is_err());
+    }
+
+    #[test]
+    fn a_link_in_either_root_or_an_ancestor_is_never_followed() {
+        let (_tmp, old, new) = roots();
+        symlink(&old, &new).unwrap();
+        assert!(footprint(&new).is_err());
+        assert!(duplicate(&old, &new).is_err());
+        assert!(duplicate(&old, &new.join("nested")).is_err());
+        assert!(!old.join("nested").exists());
+        assert!(verify(&old, &new).is_err());
+    }
+
+    #[test]
+    fn unsafe_entries_fail_closed_without_disclosing_names_or_data() {
+        let (_tmp, old, new) = roots();
+        write(old.join("private-name"), b"private-text").unwrap();
+        symlink("private-name", old.join("link")).unwrap();
+        let message = duplicate(&old, &new).unwrap_err();
+        assert!(!message.contains("private-name") && !message.contains("private-text"));
+        disk::remove_file(old.join("link")).unwrap();
+        disk::hard_link(old.join("private-name"), old.join("extra")).unwrap();
+        assert!(footprint(&old).is_err());
+        disk::remove_file(old.join("extra")).unwrap();
+        let _socket = UnixListener::bind(old.join("sock")).unwrap();
+        assert!(footprint(&old).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn private_attributes_survive_and_are_verified() {
+        let (_tmp, old, new) = roots();
+        let key = "user.migration";
+        fs::fsetxattr(
+            File::open(&old).unwrap(),
+            key,
+            b"abc",
+            fs::XattrFlags::empty(),
+        )
+        .unwrap();
+        duplicate(&old, &new).unwrap();
+        fs::fremovexattr(File::open(&new).unwrap(), key).unwrap();
+        assert!(verify(&old, &new).is_err());
+    }
+}

@@ -1,14 +1,14 @@
 //! Health and crash reports to the company, on unless a person kept a no (#1683,
-//! `docs/cloud.md`, "Health and crash reports"). `lamp-cloud` sends them; on the bus there is only
+//! `docs/cloud.md`, "Health and crash reports"). `pai-cloud` sends them; on the bus there is only
 //! the way to turn them off and whether they are on. Off unless
-//! `LAMP_REPORTS=on`.
+//! `PAI_REPORTS=on`.
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// A part on the lamp asks for reports to stop (`reports/request`): the
 /// voice, when the person says "stop sending reports". Anyone on the lamp
-/// can write to the bus, so `lamp-cloud` takes only `share: false` from it:
+/// can write to the bus, so `pai-cloud` takes only `share: false` from it:
 /// the bus can turn reports off, never on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportsRequest {
@@ -24,7 +24,7 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// Who made the person's newest choice about reports, as `lamp-cloud`
+/// Who made the person's newest choice about reports, as `pai-cloud`
 /// keeps it: the voice (only ever a stop), the app (`reports.set`), or the
 /// answer at setup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,7 +36,7 @@ pub enum ReportsBy {
 }
 
 impl ReportsRequest {
-    pub const TYPE: &str = "lamp_msgs/ReportsRequest";
+    pub const TYPE: &str = "pai_msgs/ReportsRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "reports/request";
 
@@ -46,7 +46,7 @@ impl ReportsRequest {
     }
 }
 
-/// Whether reports are being sent now (`reports/state`), as `lamp-cloud`
+/// Whether reports are being sent now (`reports/state`), as `pai-cloud`
 /// holds it: the switch on, the person's yes, and how many wait to go; and
 /// how and when the newest choice was made, so a stop from a held line is
 /// never one nobody can find (#1880, the first builder on #1722, 18:44).
@@ -69,12 +69,12 @@ pub struct ReportsState {
 }
 
 impl ReportsState {
-    pub const TYPE: &str = "lamp_msgs/ReportsState";
+    pub const TYPE: &str = "pai_msgs/ReportsState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "reports/state";
 
     /// The newest replaces the last. When it changes and every five
-    /// seconds, and it means nothing after fifteen: a `lamp-cloud` that has
+    /// seconds, and it means nothing after fifteen: a `pai-cloud` that has
     /// stopped sends nothing.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -85,8 +85,8 @@ impl ReportsState {
 
 /// One answer's wait (`voice/turn_time`, #6256 F8): from when the voice
 /// decided the person had finished to its answer's first audio, in whole
-/// milliseconds. Only with `LAMP_REPORT_COUNTERS=on` in the voice; read by
-/// `lamp-cloud` into the health report's `voice_turn_ms` buckets, and never
+/// milliseconds. Only with `PAI_REPORT_COUNTERS=on` in the voice; read by
+/// `pai-cloud` into the health report's `voice_turn_ms` buckets, and never
 /// after the person's no. A number only.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceTurnTime {
@@ -94,7 +94,7 @@ pub struct VoiceTurnTime {
 }
 
 impl VoiceTurnTime {
-    pub const TYPE: &str = "lamp_msgs/VoiceTurnTime";
+    pub const TYPE: &str = "pai_msgs/VoiceTurnTime";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/turn_time";
 
@@ -142,7 +142,7 @@ mod tests {
             .unwrap(),
             r#"{"share":false,"queued":2,"by":"voice","held":true,"at_s":1760000000}"#
         );
-        // What a `lamp-cloud` from before these were sends still reads.
+        // What a `pai-cloud` from before these were sends still reads.
         assert_eq!(
             serde_json::from_str::<ReportsState>(r#"{"share":true,"queued":2}"#).unwrap(),
             ReportsState {

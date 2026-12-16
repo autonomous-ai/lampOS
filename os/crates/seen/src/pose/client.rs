@@ -448,7 +448,7 @@ impl Client {
         let deadline = Instant::now() + PUBLIC_KEY_WITHIN;
         let mut stream = self.open(cancel)?;
         let head = Zeroizing::new(format!(
-            "GET {}{PUBLIC_KEY_PATH} HTTP/1.1\r\nHost: {}\r\nX-API-Key: {}\r\nAccept: */*\r\nUser-Agent: lamp-seen\r\nConnection: close\r\n\r\n",
+            "GET {}{PUBLIC_KEY_PATH} HTTP/1.1\r\nHost: {}\r\nX-API-Key: {}\r\nAccept: */*\r\nUser-Agent: pai-seen\r\nConnection: close\r\n\r\n",
             self.address.prefix,
             self.address.host,
             self.api_key.as_str()

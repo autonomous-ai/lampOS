@@ -4,7 +4,7 @@
 //! touch and release thresholds are set between the noise and the weakest
 //! swipe, and saved.
 //!
-//! Nothing here runs unless `lamp-controls calibrate-touch` is started. It
+//! Nothing here runs unless `pai-controls calibrate-touch` is started. It
 //! serves nothing and publishes nothing. The rule is authored, not a
 //! datasheet value; its numbers are in every report. See `docs/controls.md`.
 

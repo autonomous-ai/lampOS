@@ -1,6 +1,6 @@
 # Kit conformance (#9421)
 
-This checks the public `lamp` Python API against a bridge. The operator runs it
+This checks the public `pai` Python API against a bridge. The operator runs it
 from the laptop in the lamp holder's test window, after installing the kit from
 GitHub as the [guide](../README.md) describes. `pip install lamp` from PyPI is
 not this project.
@@ -85,7 +85,7 @@ apart. The lamp run of goal 1 is written up in
 | `tasks/call` | `op: status`; store id and summary |
 | `think/fast` | fixed one-line prompt; nonempty text |
 | `think/slow` | same bounded prompt; nonempty final answer |
-| `lamp/socket` | one status line to `/run/lampos-tasks/request.sock`; one valid task-status reply, no timeout |
+| `robot/socket` | one status line to `/run/pai-tasks/request.sock`; one valid task-status reply, no timeout |
 
 Requests are grounded in the bridge service adapters, `crates/actions/src/lib.rs`
 (`volume_level`), `skills/faq/skill.toml`, schedule/memory/tasks protocols and the
@@ -107,27 +107,25 @@ output only; an embedding caller owns its logging configuration.
 ## Host checks and CI
 
 The dedicated `.github/workflows/lampos-dev.yml` runs Python 3.10 on Ubuntu and
-Python 3.12 on Ubuntu/macOS. It exports `lampOS` outside the parent checkout,
+Python 3.12 on Ubuntu/macOS. It exports the kit and workspace outside the parent checkout,
 builds and installs wheels without editable/source-path imports, runs package
-and conformance tests plus the hackathon starter tests in `sdk/examples/tests`
-and exact beginner tutorial programs in `sdk/guide/tutorials/tests`,
-plus the showcase test modules in `sdk/examples/showcase/tests` against their local
-fake lamp. The Python jobs provision Node 22 for the `hello.mjs` examples.
-Example and showcase reports must contain cases from every `test_*.py` module
+and conformance tests plus all Python examples in `sdk/examples/tests`
+and exact beginner tutorial programs in `sdk/guide/tutorials/tests`. The Python jobs provision Node 22 for the `hello.mjs` examples.
+The example report must contain cases from every `test_*.py` module
 and no skipped, failed or errored cases; a missing suite is not a pass.
-Their JUnit reports are retained as `kit-required-cases-*` artifacts for 14 days,
+JUnit reports are retained as `kit-required-cases-*` artifacts for 14 days,
 including reports from failed attempts.
 These fixtures do not use a lamp, physical sound, a camera or a model service.
-The showcase fake uses monotonic deadlines for its 100 ms sensor ticks, accounting
+The fake lamp uses monotonic deadlines for its 100 ms sensor ticks, accounting
 for time spent emitting messages. After an overrun it discards accumulated
 deadline debt; quiet senses still advance the schedule. It cannot guarantee
 cadence through sustained host or send stalls. `test_fake_lamp.py` checks this
 with a virtual clock and bounded emit delays, without constructing a bridge or
 starting threads. The dance program's sample thresholds and test deadlines are
 unchanged.
-The workflow also checks that the package owns only the `lamp` namespace
-and installs only the kit’s `pai`/`pai` commands, never the old SDK’s `lamp` command. The old SDK and its workflow are not changed or
-used. The 3.12 jobs also build, lint and test `sdk/bridge` and exercise it on
+The workflow checks that `physical-ai-sdk` owns only the `pai` namespace
+and installs only the `pai` command. The 3.12 jobs build, lint and test
+`sdk/bridge` and exercise the `pai-bridge` binary on
 loopback. Existing workspace ARM64 and Linux Clippy remain required.
 
 The host bridge jobs install Rust 1.96.0, Clippy and rustfmt into a fresh
@@ -139,15 +137,15 @@ the job, and all bridge formatting, lint, test and build checks remain required.
 
 ```sh
 python -m pytest -q sdk/tests/test_conformance.py
-LAMP_BRIDGE_BIN=/absolute/path/to/lamp-bridge \
+PAI_BRIDGE_BIN=/absolute/path/to/pai-bridge \
   python -m pytest -q sdk/tests/test_bridge_client.py
 ```
 
-The second suite uses the installed `lamp` package, the real Rust executable,
+The second suite uses the installed `pai` package, the real Rust executable,
 short private temporary Unix-socket paths, loopback TCP and fake local service
-producers. The fixture overrides the runner's `lamp/socket` path with its own
+producers. The fixture overrides the runner's `robot/socket` path with its own
 fake Tasks socket and rejects any other socket target before forwarding; the
-bridge's `--run` alone does not remap an absolute `lamp/socket` path. Both Tasks
+bridge's `--run` alone does not remap an absolute `robot/socket` path. Both Tasks
 status routes must reach that fake producer. The manual runner retains its
 real-lamp default. Missing executables fail, never skip. It proves HTTP transport,
 advertisement, nonce readback, voice/fast forwarding and refusal of missing
@@ -179,12 +177,12 @@ Not shown by host tests: a clean OS walkthrough, an installed lamp, real agent
 completion, functional camera/mic, physical actuation, a rendered Mirror UI,
 network discovery at the venue, or end-to-end interaction latency.
 
-The native fixture sets `LAMP_BRIDGE_APPS` to its private temporary directory.
+The native fixture sets `PAI_BRIDGE_APPS` to its private temporary directory.
 The integrated bridge can resume deployed apps during startup; host tests must
 never read or resume the system app store, even when they make no apps calls.
 
 On the integrated slow adapter, the full host run makes three private Tasks
-status requests: tasks/call, slow preflight and lamp/socket. The deliberately
+status requests: tasks/call, slow preflight and robot/socket. The deliberately
 incomplete status stub fails preflight before prepare/confirm; no task starts.
 
 The light-claim clock test controls only the light arithmetic's clock reads. It

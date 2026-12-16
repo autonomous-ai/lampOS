@@ -216,7 +216,7 @@ impl ReferenceAssembly {
             })
             .collect();
         Some(format!(
-            "lamp-voice: reference queue looks (ms from the first accept, accepted/observed/queued frames; the first {}): {}",
+            "pai-voice: reference queue looks (ms from the first accept, accepted/observed/queued frames; the first {}): {}",
             self.queue_looks_len,
             looks.join(" ")
         ))

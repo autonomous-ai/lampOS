@@ -1,4 +1,4 @@
-//! #9399, `LAMP_MEMORY_OBSERVE_FOLDS`: each fold of the running summary
+//! #9399, `PAI_MEMORY_OBSERVE_FOLDS`: each fold of the running summary
 //! sends the folded exchanges of the conversation going on to the
 //! observation pass once, and its end only the rest, so a long talk cut by
 //! a restart keeps what was observed before it. Nothing is sent twice, a

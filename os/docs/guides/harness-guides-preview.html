@@ -71,13 +71,13 @@
     <p>Light it, make it speak, move it, hear its own phrases, see that someone arrived, from a program on your computer. About ten minutes.</p>
 
     <h2>What you get</h2>
-    <div class="step"><b>Pairing.</b> The owner turns developer access on in the app, then pairs a computer once with a code and chooses what it may do. It can be revoked at any time. The person always wins: a hand on the head, “stop”, the privacy switch or a conversation takes control back.</div>
+    <div class="step"><b>Pairing.</b> After setup, the owner pairs a computer on the separate TLS listener once with a code and chooses what it may do. It can be revoked at any time. The person always wins: a hand on the head, “stop”, the privacy switch or a conversation takes control back.</div>
     <div class="step"><b>The SDK.</b> Python and JavaScript, the same calls: events, state and actions, each needing a grant. Plus a fake lamp for trying with no lamp.</div>
 
     <h2>Run an example</h2>
 <pre># install (from a checkout of the repository)
 python3 -m venv ~/lampos-venv &amp;&amp; . ~/lampos-venv/bin/activate
-pip install ./os/sdk/python
+pip install ./os/crates/tasks/script-helper
 
 # terminal 1: a fake lamp (activate the environment in each terminal)
 . ~/lampos-venv/bin/activate

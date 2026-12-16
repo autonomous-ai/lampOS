@@ -23,7 +23,7 @@ use std::{
 
 /// The op this build answers.
 pub const POSE: &str = "pose";
-/// The largest JPEG taken, in bytes: 150 KiB, the same as lamp-control's
+/// The largest JPEG taken, in bytes: 150 KiB, the same as pai-control's
 /// `protocol::POSE_JPEG_MAX_BYTES` (200 KiB of base64), so the two say one
 /// bound (Heron's P3 on #7972).
 pub const MOST_JPEG_BYTES: usize = 150 * 1024;
@@ -354,7 +354,7 @@ impl Service {
         *model = match fetched {
             Ok(kept) => {
                 eprintln!(
-                    "[lamp-npu] model {} ({}) kept",
+                    "[pai-npu] model {} ({}) kept",
                     kept.manifest.id, kept.manifest.licence
                 );
                 // Just fetched: the Store's next look is a whole wait away.
@@ -364,7 +364,7 @@ impl Service {
             }
             Err(why) => {
                 eprintln!(
-                    "[lamp-npu] fetch failed, again in {} s: {why}",
+                    "[pai-npu] fetch failed, again in {} s: {why}",
                     wait.as_secs()
                 );
                 Model::Unavailable {
@@ -438,7 +438,7 @@ impl Service {
         })();
         match found {
             Ok(None) => {}
-            Err(why) => eprintln!("[lamp-npu] update check failed: {why}"),
+            Err(why) => eprintln!("[pai-npu] update check failed: {why}"),
             Ok(Some((offered, file))) => {
                 // Swapped under the net's lock, so no load reads the folder
                 // while it is renamed; only if the kept model is still the
@@ -449,14 +449,14 @@ impl Service {
                     match self.store.keep(POSE, &offered, &file) {
                         Ok(new) => {
                             eprintln!(
-                                "[lamp-npu] model {} updated to {} ({})",
+                                "[pai-npu] model {} updated to {} ({})",
                                 kept.manifest.id, new.manifest.id, new.manifest.licence
                             );
                             *model = Model::Kept(new);
                             *net = None;
                             self.tracks.lock().expect("tracks").clear();
                         }
-                        Err(why) => eprintln!("[lamp-npu] update not kept: {why}"),
+                        Err(why) => eprintln!("[pai-npu] update not kept: {why}"),
                     }
                 }
             }
@@ -485,7 +485,7 @@ impl Service {
             let wait = load_wait.map_or(self.config.first_retry, |(_, wait)| wait);
             *load_wait = Some((now + wait, (wait * 2).min(self.config.most_retry)));
             eprintln!(
-                "[lamp-npu] the NPU could not load the model now, again in {} s: {why}",
+                "[pai-npu] the NPU could not load the model now, again in {} s: {why}",
                 wait.as_secs()
             );
             return Refused::new(
@@ -502,7 +502,7 @@ impl Service {
                 Refused::new("unavailable", why, None)
             }
             LoadError::Failed(why) => {
-                eprintln!("[lamp-npu] the NPU refused the model: {why}");
+                eprintln!("[pai-npu] the NPU refused the model: {why}");
                 self.store.remove(POSE);
                 self.store.mark_refused(POSE, sha256);
                 *model = Model::Unavailable {
@@ -522,7 +522,7 @@ impl Service {
     /// The kept model failed its check at its load (and was removed):
     /// unavailable, and fetched again after the first wait.
     fn lost(&self, now: Instant, why: String) -> Refused {
-        eprintln!("[lamp-npu] {why}");
+        eprintln!("[pai-npu] {why}");
         let mut model = self.model.lock().expect("model");
         *model = Model::Unavailable {
             why: why.clone(),
@@ -567,6 +567,65 @@ impl Service {
         // under the lock.
         let decode_at = Instant::now();
         let picture = image::decode(jpeg).map_err(|why| Refused::new("bad_request", why, None))?;
+        self.run_picture(client, picture, kept, decode_at, started, now, conditions)
+    }
+
+    /// The eyes' `pose` of a picture they decoded and fitted themselves
+    /// (pai-npu's faces socket, `crate::faces::POSE_OP`): red, green and
+    /// blue interleaved, `width` by `height`, by the same model, rules and
+    /// heat budget as an app's `pose`, with no JPEG to decode.
+    pub fn pose_rgb(
+        self: &Arc<Self>,
+        client: &str,
+        rgb: &[u8],
+        (width, height): (usize, usize),
+        now: Instant,
+        conditions: &dyn Fn() -> Conditions,
+    ) -> Result<Value, Refused> {
+        let started = Instant::now();
+        let first = conditions();
+        if first.private {
+            return Err(self.private());
+        }
+        if width == 0
+            || height == 0
+            || width > image::MOST_SIDE
+            || height > image::MOST_SIDE
+            || rgb.len() != width * height * 3
+        {
+            return Err(Refused::new(
+                "bad_request",
+                format!(
+                    "rgb: {width}x{height}, 3 bytes a pixel, at most {} a side",
+                    image::MOST_SIDE
+                ),
+                None,
+            ));
+        }
+        self.admit(client, first.heat, now)?;
+        let kept = self.prepare(now)?;
+        let decode_at = Instant::now();
+        let picture = image::Picture {
+            rgb: rgb.to_vec(),
+            width,
+            height,
+        };
+        self.run_picture(client, picture, kept, decode_at, started, now, conditions)
+    }
+
+    /// One picture's run, once admitted and its model kept: cropped, run,
+    /// its head's decode, and the answer.
+    #[allow(clippy::too_many_arguments)]
+    fn run_picture(
+        self: &Arc<Self>,
+        client: &str,
+        picture: image::Picture,
+        kept: Kept,
+        decode_at: Instant,
+        started: Instant,
+        now: Instant,
+        conditions: &dyn Fn() -> Conditions,
+    ) -> Result<Value, Refused> {
         let (width, height) = (picture.width, picture.height);
         let cropped = |input: Input| {
             let region = self
@@ -642,7 +701,7 @@ impl Service {
             *self.running.lock().expect("running") = None;
             match loaded {
                 Ok(loaded) => {
-                    eprintln!("[lamp-npu] model {} loaded", checked.manifest.id);
+                    eprintln!("[pai-npu] model {} loaded", checked.manifest.id);
                     *self.load_wait.lock().expect("load_wait") = None;
                     *net = Some(Loaded {
                         net: loaded,
@@ -716,7 +775,7 @@ impl Service {
             .is_some_and(|loaded| now.saturating_duration_since(loaded.used) >= self.config.idle)
         {
             eprintln!(
-                "[lamp-npu] model let go after {} s idle",
+                "[pai-npu] model let go after {} s idle",
                 self.config.idle.as_secs()
             );
             *net = None;

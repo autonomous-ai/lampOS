@@ -1,0 +1,22 @@
+{
+  "reviewed_no_name": true,
+  "scenes": [
+    {
+      "pcm_sha256": "0e0b7a11de082622e926f97e7efe014113e6171f70306af434f75e546d1ad493",
+      "scene": "several-voices",
+      "seconds": 600
+    },
+    {
+      "pcm_sha256": "ae0f901695d4f82ccfa3181d898efcd3d2f0b22662aa3fece16ee7cab6781b6f",
+      "scene": "tv",
+      "seconds": 600
+    },
+    {
+      "pcm_sha256": "42656892afae3ee65fb08989272abd8b555ef23af6b8af3f1968b90b5cc72614",
+      "scene": "meeting",
+      "seconds": 600
+    }
+  ],
+  "volume": 70,
+  "wav_sha256": "85d939e4fadb0ebc14483e95cb13fdd3a6b2c0353d129e35b965e8d7754358ee"
+}

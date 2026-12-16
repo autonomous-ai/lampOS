@@ -3,9 +3,9 @@
 //! read by the ring's own worker. Only the eye uses it, and only to say
 //! which way to look; it never decides whether the ring may show anything.
 //!
-//! The eye is switched on in the voice's unit with `LAMP_RING_EYE=on`, which
+//! The eye is switched on in the voice's unit with `PAI_RING_EYE=on`, which
 //! the voice passes to its ring worker as `--eye`. Off unless set. With
-//! `LAMP_RING_EYE=strong` it is the strong eye as well (`--eye --eye-strong`,
+//! `PAI_RING_EYE=strong` it is the strong eye as well (`--eye --eye-strong`,
 //! [`crate::ring_face::Face::eye_strong`]).
 use pai_bus::{Bus, Message};
 use pai_msgs::Faces;
@@ -13,7 +13,7 @@ use std::{io, path::Path};
 
 /// Where the coordinator reads whether the ring has an eye: `on`, or
 /// `strong`.
-pub const ENVIRONMENT: &str = "LAMP_RING_EYE";
+pub const ENVIRONMENT: &str = "PAI_RING_EYE";
 /// The ring worker's flag for it.
 pub const FLAG: &str = "--eye";
 /// The ring worker's flag for the strong eye, only after [`FLAG`].
@@ -64,7 +64,7 @@ impl RingSight {
 
 /// The ring worker's argument for the switch in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

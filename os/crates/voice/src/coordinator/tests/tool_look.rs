@@ -7,7 +7,7 @@ use super::*;
 
 /// A still as its keeper writes it (`look_topic::tagged`).
 fn still_of(id: u64) -> Vec<u8> {
-    let text = format!("lamp-look {id}");
+    let text = format!("pai-look {id}");
     let mut jpeg = vec![0xff, 0xd8, 0xff, 0xfe, 0, text.len() as u8 + 2];
     jpeg.extend_from_slice(text.as_bytes());
     jpeg.extend_from_slice(&[0xff, 0xdb, 0, 2, 0xff, 0xd9]);
@@ -111,7 +111,7 @@ fn a_tool_s_look_with_no_still_tells_the_model_it_could_not_see() {
 fn a_tool_s_look_is_taken_only_with_a_full_look_and_only_for_the_turn_in_hand() {
     let mut trace = SessionState::default();
     let mut wanted = None;
-    // `LAMP_LOOK_FULL` off: the model's phrase is the look, as before.
+    // `PAI_LOOK_FULL` off: the model's phrase is the look, as before.
     record_tool_look(false, 3, Some(3), None, &mut wanted, &mut trace).unwrap();
     assert_eq!(trace.len(), 0);
     // A turn already over, or a reminder's: dropped, and each says so
@@ -143,7 +143,7 @@ fn a_tool_s_look_after_the_turn_called_a_linked_service_stands() {
     assert_eq!(trace.last().unwrap()["kind"], "look_asked");
 }
 
-/// `LAMP_LOOK_SAYS_AT_ONCE` (the independent review's P3s): the second route
+/// `PAI_LOOK_SAYS_AT_ONCE` (the independent review's P3s): the second route
 /// says "Let me look." as the forced round 1 is asked, and the look its
 /// words ask is the one the round's call asks after it: one look, no tool's
 /// look beside it ([`renew_words_look`]); its wait to begin counts from the
@@ -224,7 +224,7 @@ fn a_look_said_at_once_is_one_look_whose_wait_counts_from_its_call() {
     assert_eq!(eyes.asks().len(), 1, "asked once");
 }
 
-/// `LAMP_LOOK_SAYS_AT_ONCE` (the independent review's P3): the turn whose
+/// `PAI_LOOK_SAYS_AT_ONCE` (the independent review's P3): the turn whose
 /// round 1 was refused after the phrase, told taken back, takes no look: the
 /// look its words asked is dropped and says so, so no still is sent. A look
 /// its call asked (`look_held`) stands, and so does another turn's.
@@ -306,7 +306,7 @@ fn a_look_parked_again_keeps_its_first_wait() {
     );
 }
 
-/// `LAMP_LOOK_OUTLASTS_WORDLESS` (lamp-6baf, 7 Dec, the look set in a busy
+/// `PAI_LOOK_OUTLASTS_WORDLESS` (lamp-6baf, 7 Dec, the look set in a busy
 /// office: 13 of 36 looks said "Let me look." and were dropped by room sound
 /// that came to no words). A look parked by a newer line goes on once that
 /// line, and any begun after it, ends with nothing played; a line that plays
@@ -343,7 +343,7 @@ fn a_parked_look_goes_on_after_lines_that_play_nothing() {
     assert_eq!(parked.step(None, 2 * second), Parked::GoesOn);
 }
 
-/// `LAMP_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P3 on #9896): a look's
+/// `PAI_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P3 on #9896): a look's
 /// answer turn cut before any of it played parks the look, cut again it
 /// parks it again, and once it was first cut more than
 /// `sight::LOOK_ANSWER_OUTLASTS_FOR` before, a cut drops it instead. A turn
@@ -400,8 +400,8 @@ fn a_look_answer_cut_for_too_long_is_dropped() {
     );
 }
 
-/// `LAMP_LOOK_ANSWER_OUTLASTS` is in effect only with
-/// `LAMP_LOOK_OUTLASTS_WORDLESS` and a full look, whose still goes again
+/// `PAI_LOOK_ANSWER_OUTLASTS` is in effect only with
+/// `PAI_LOOK_OUTLASTS_WORDLESS` and a full look, whose still goes again
 /// with the look's turn (the re-review's P3 on #9896).
 #[test]
 fn a_cut_answer_s_look_is_parked_only_with_a_full_look() {
@@ -411,7 +411,7 @@ fn a_cut_answer_s_look_is_parked_only_with_a_full_look() {
     assert!(!answer_outlasts(false, true, true));
 }
 
-/// `LAMP_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P3s on #9896): a cut
+/// `PAI_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P3s on #9896): a cut
 /// answer's look is parked by the line that cut it, unless a newer look is
 /// wanted or parked (overtaken) or it was first cut too long ago, each
 /// dropped and said; and a parked look about to go on is dropped too when

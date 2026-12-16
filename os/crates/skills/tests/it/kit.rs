@@ -1,8 +1,8 @@
-//! Skills pushed from the developer kit (lamp-bridge, `docs/skills.md`,
+//! Skills pushed from the developer kit (pai-bridge, `docs/skills.md`,
 //! "Skills pushed from the developer kit"): the manage helper's kit
 //! requests, taken only from the bridge (or any peer in a test) and only in
 //! while the kit is on; the loader's kit rule, every check but the grant limit;
-//! and `lamp-skills check`'s rules, held by the kit's two examples.
+//! and `pai-skills check`'s rules, held by the kit's two examples.
 use pai_skills::{
     PUSHED_FROM, Pushed, load_each_with,
     package::{
@@ -229,7 +229,7 @@ fn the_kit_asks_only_while_the_kit_is_on_and_only_its_own() {
 
 #[test]
 fn the_bridge_is_given_the_kits_folder_only_while_the_kit_is_on() {
-    let kit = Path::new("/var/lib/lampos-bridge/skills");
+    let kit = Path::new("/var/lib/pai-bridge/skills");
     assert_eq!(package::kit_folder(Asker::Bridge, true, kit), Ok(Some(kit)));
     assert_eq!(package::kit_folder(Asker::Bridge, false, kit), Err(KIT_OFF));
     assert_eq!(package::kit_folder(Asker::Any, true, kit), Ok(Some(kit)));
@@ -253,7 +253,7 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
         process::Stdio,
     };
     let lamp = lamp();
-    // A lamp's /etc under a root of the test's own: lamp-control's
+    // A lamp's /etc under a root of the test's own: pai-control's
     // Connect SDK drop-in in its folders as a lamp has them.
     let root = lamp.dir.path().join("root");
     let at = |product: &str| root.join(product.trim_start_matches('/'));
@@ -261,17 +261,17 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     fs::create_dir_all(connect_sdk.parent().unwrap()).unwrap();
     for folder in [
         at("/etc/systemd/system"),
-        at("/etc/systemd/system/lamp-control.service.d"),
+        at("/etc/systemd/system/pai-control.service.d"),
     ] {
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
     }
     let me = fs::metadata(&root).unwrap().uid();
     // The manage helper's answer to the bridge's list, as root's gives it.
     let listed = || -> serde_json::Value {
-        let mut helper = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
+        let mut helper = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env_clear()
             .env(package::ANY_ASKER, "on")
-            .env("LAMP_BUS_ROOT", lamp.dir.path().join("bus"))
+            .env("PAI_BUS_ROOT", lamp.dir.path().join("bus"))
             .arg("asked")
             .arg("--dir")
             .arg(&lamp.skills)
@@ -304,7 +304,10 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
         serde_json::json!({ "refused": KIT_OFF }),
         serde_json::json!({ "done": [] }),
     );
-    // Connect SDK off: the kit is off.
+    // No app action is needed after setup. An explicit Off closes the helper.
+    assert_eq!(listed(), on);
+    fs::write(&connect_sdk, pai_msgs::kit::OFF).unwrap();
+    fs::set_permissions(&connect_sdk, fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(listed(), off);
     assert!(!pai_msgs::kit::read(&connect_sdk, me).unwrap());
     // Connect SDK on, as the app's switch writes it: the kit is on.
@@ -322,8 +325,8 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     );
     let bus = pai_bus::Bus::new(lamp.dir.path().join("bus")).unwrap();
     let cli = |flags: &[&str]| {
-        let output = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
-            .env("LAMP_BUS_ROOT", bus.root())
+        let output = Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_BUS_ROOT", bus.root())
             .arg("list")
             .args(flags)
             .arg("--dir")
@@ -369,11 +372,12 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     fs::set_permissions(&connect_sdk, fs::Permissions::from_mode(0o666)).unwrap();
     assert_eq!(listed(), off);
     fs::set_permissions(&connect_sdk, fs::Permissions::from_mode(0o644)).unwrap();
-    fs::write(&connect_sdk, "[Service]\nEnvironment=LAMP_CONTROL=off\n").unwrap();
+    fs::write(&connect_sdk, "[Service]\nEnvironment=PAI_CONTROL=off\n").unwrap();
     assert_eq!(listed(), off);
-    // Connect SDK off again: the kit is off.
+    // A factory reset clears the choice and restores the default.
     fs::remove_file(&connect_sdk).unwrap();
-    assert_eq!(listed(), off);
+    assert_eq!(listed()["done"][0]["on"], false);
+    assert_eq!(listed()["done"][0]["loads"], "needs air");
 }
 
 #[test]
@@ -869,7 +873,7 @@ fn the_kits_list_says_what_the_running_program_loads() {
 
 #[test]
 fn check_with_the_product_units_environment_holds_a_skill_as_the_running_program() {
-    let program = env!("CARGO_BIN_EXE_lamp-skills");
+    let program = env!("CARGO_BIN_EXE_pai-skills");
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     let said = Command::new(program)
         .env_clear()
@@ -880,9 +884,9 @@ fn check_with_the_product_units_environment_holds_a_skill_as_the_running_program
         .unwrap();
     assert!(said.status.success(), "{said:?}");
     let environment: BTreeMap<String, String> = serde_json::from_slice(&said.stdout).unwrap();
-    assert_eq!(environment["LAMP_AGENT_SERVICES"], "on");
+    assert_eq!(environment["PAI_AGENT_SERVICES"], "on");
     // A task skill whose script reads the owner's mail: the product's
-    // lamp-skills takes it, with its linked services on.
+    // pai-skills takes it, with its linked services on.
     let lamp = lamp();
     let folder = skill(
         &lamp.dir.path().join("src"),

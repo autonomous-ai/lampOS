@@ -1,0 +1,23 @@
+[Unit]
+Description=Reachy Mini microphone privacy state without a physical slide
+PartOf=pai.target
+StopWhenUnneeded=yes
+ConditionPathExists=/var/lib/pai-setup/done
+ConditionPathExists=/etc/pai/robot.toml
+ConditionPathExists=/etc/pai/parts/voice
+ConditionPathExists=!/etc/pai/parts/controls
+
+[Service]
+User=pai
+Group=pai
+Slice=pai-parts.slice
+Environment=PAI_PRIVACY_CONTROLS=no-slide
+# No pins or touch input. Voice owns the persistent software mute and the leases.
+ExecStart=/opt/pai/controls/current/pai-controls serve --enable --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus

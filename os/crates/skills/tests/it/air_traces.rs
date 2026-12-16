@@ -3,7 +3,7 @@
 //! cooking spike and a slow rise (`tests/fixtures/air-traces/`, with a
 //! README that says where each number comes from). Each is replayed here in
 //! virtual time through the shipped skills (`skills/smoky-air`,
-//! `skills/dusty-air`) with the case runner `lamp-skills test` uses, by day,
+//! `skills/dusty-air`) with the case runner `pai-skills test` uses, by day,
 //! a face in view and the voice resting, so a silence is the air's and not a
 //! missing person's or the night's.
 //!
@@ -126,7 +126,7 @@ fn shape(name: &str) -> Shape {
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/// Padded base64, as `lamp-bus record` writes a payload.
+/// Padded base64, as `pai-bus record` writes a payload.
 fn base64(bytes: &[u8]) -> String {
     let mut text = String::new();
     for chunk in bytes.chunks(3) {
@@ -144,7 +144,7 @@ fn base64(bytes: &[u8]) -> String {
     text
 }
 
-/// One message as a line of a recording (`lamp-bus record`'s format, which
+/// One message as a line of a recording (`pai-bus record`'s format, which
 /// the case runner reads).
 fn recorded(topic: &str, type_name: &str, seq: usize, at_us: u64, payload: &str) -> String {
     format!(
@@ -158,7 +158,7 @@ fn recorded(topic: &str, type_name: &str, seq: usize, at_us: u64, payload: &str)
 
 /// Readings as a recording in `dir`: each `air/state` at its own second,
 /// the voice resting from the start, and one face at the desk half a second
-/// before each reading (a face lasts 2 s to `lamp-skills`), as Dusty air's
+/// before each reading (a face lasts 2 s to `pai-skills`), as Dusty air's
 /// `[[while]]` conditions needed before #9608, which reads no face now.
 fn recording(dir: &Path, readings: &[(u64, String)]) -> PathBuf {
     const FACE: &str =
@@ -168,10 +168,10 @@ fn recording(dir: &Path, readings: &[(u64, String)]) -> PathBuf {
     let (mut air, mut faces) = (String::new(), String::new());
     for (index, (at, payload)) in readings.iter().enumerate() {
         let at_us = at * 1_000_000;
-        air += &recorded("air/state", "lamp_msgs/AirState", index + 1, at_us, payload);
+        air += &recorded("air/state", "pai_msgs/AirState", index + 1, at_us, payload);
         faces += &recorded(
             "humans/faces/tracked",
-            "lamp_msgs/Faces",
+            "pai_msgs/Faces",
             index + 1,
             at_us.saturating_sub(500_000),
             FACE,
@@ -183,7 +183,7 @@ fn recording(dir: &Path, readings: &[(u64, String)]) -> PathBuf {
         folder.join("voice_state.jsonl"),
         recorded(
             "voice/state",
-            "lamp_msgs/VoiceState",
+            "pai_msgs/VoiceState",
             1,
             0,
             r#"{"state":"resting"}"#,
@@ -369,7 +369,7 @@ fn a_slow_rise_makes_dusty_air_speak_once_and_smoky_air_never() {
     assert_eq!(does_on("smoky-air", &longer), []);
 }
 
-/// Why `tools/air-replay.sh` stops lamp-air for a replay on a lamp: the
+/// Why `tools/air-replay.sh` stops pai-air for a replay on a lamp: the
 /// room's own readings between a trace's spoil it. Here the slow rise, on
 /// which Smoky air rightly says nothing, with a clean room's 12 µg/m³ two
 /// seconds after each of its readings, as a live sensor beside the replay

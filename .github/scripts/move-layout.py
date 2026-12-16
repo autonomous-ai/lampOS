@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the six-folder layout. Replay from a clean post-#10943 root with --apply.
+"""Check the workspace layout. Replay from a clean post-#10943 root with --apply.
 
 The script may itself be the only modified file. Review the staged diff.
 For the earlier nine-folder move use the version at 1313848029.
@@ -29,8 +29,18 @@ OLD = re.compile(
     r"|production(?=/(?:matrix-|[`)'\"\s]))|lamp-school(?=/)"
     r"|skill-creator(?=/)|examples/relaxing-music\b|scripts/imager(?!/build-orangepi\.sh))"
 )
-SKIP = ("os/sdk/", "os/deploy/sdk-runtime/", "os/crates/update/tests/fixtures/", "os/docs/verification/", "os/docs/vi/verification/", "os/third_party/",
+SKIP = ("os/crates/tasks/script-helper/", "os/tools/sim-control/", "os/crates/update/tests/fixtures/", "os/docs/verification/", "os/docs/vi/verification/", "os/third_party/",
         "os/vendor/", "os/tools/guide-parity/runs/", "os/tools/reply-eval/data/", "sdk/tests/goal1-", "sdk/apps/mirror/dist/")
+
+
+
+def as_shipped(name):
+    """The product's unit files: a lamp installs them byte for byte, so the path in one of their comments is
+    left as stable ships it. A rewritten comment rewrites the unit on every lamp and leaves the updater no way
+    back to the build before it (build 21365, 16 Dec 2026)."""
+    if name.startswith(("os/deploy/lamp-4ace/", "os/deploy/lamp-52e6/")) and name.endswith(".service"):
+        return True
+    return name.startswith("os/deploy/product/") and name.endswith((".service", ".socket", ".timer", ".path", ".slice", ".target", ".conf"))
 
 
 def git(*args):
@@ -242,8 +252,8 @@ def developer_paths(before, name, text):
         text = re.sub(r"(?<![\w-])" + re.escape(source) + r"(?![\w.-])", dest, text)
     # The original kit directory is the last move. Limit /dev substitutions
     # to kit names, leaving Unix devices, dev dependencies and /run/lamp-dev.
-    text = re.sub(r"(?<![\w.-])(?<!/)dev/(?=(?:[A-Z]|python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media\b|product\b|mcp\b|reference\b|tests\b|root_readme|start[.*-]|skill-creator|[`\s'\"*){]))", "sdk/", text)
-    text = re.sub(r"(?<=/)(?:dev)/(?=python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media/|product\b|mcp\b|reference\b|tests\b|root_readme|start[.*-]|skill-creator|README\.md|AGENTS\.md|CHANGELOG\.md)", "sdk/", text)
+    text = re.sub(r"(?<![\w.-])(?<!/)dev/(?=(?:[A-Z]|python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media\b|product\b|mcp\b|reference\b|tests\b|start[.*-]|skill-creator|[`\s'\"*){]))", "sdk/", text)
+    text = re.sub(r"(?<=/)(?:dev)/(?=python\b|js\b|guide\b|examples\b|apps\b|bridge\b|media/|product\b|mcp\b|reference\b|tests\b|start[.*-]|skill-creator|README\.md|AGENTS\.md|CHANGELOG\.md)", "sdk/", text)
     text = text.replace('crates.join("../../dev")', 'crates.join("../../sdk")')
     text = text.replace("((dev/[^)#]", "((sdk/[^)#]")
     text = re.sub(r"autonomous-ai/(?:lampOS|physical-ai)/((?:blob/|tree/)?)lamp-voice/sdk/", r"autonomous-ai/physical-ai/\1main/sdk/", text)
@@ -293,7 +303,7 @@ def files():
     # relative paths inside moved files and literal references elsewhere.
     paths = git("ls-files", "-z").decode().split("\0")
     for name in paths:
-        if not name or name == SELF or name.startswith(SKIP) or "evidence" in Path(name).parts:
+        if not name or name == SELF or name.startswith(SKIP) or "evidence" in Path(name).parts or as_shipped(name):
             continue
         path = Path(name)
         if path.is_symlink() or not path.is_file():
@@ -309,6 +319,34 @@ def files():
                 token in data for token in (b"sdk/", b"/sdk", b"dev/", b"/dev\"", b"examples/relaxing", b"training/", b"production/", b"builders/",
                                            b"goals/", b"skill-creator", b"imager", b"lamp-school", b"os/skills", b"os/dev", b"it/format.rs", b"dev", b"skills\", \"examples")):
             yield name, data.decode("utf8", "surrogateescape")
+
+
+# Match repository spellings, not Unix devices, deployed locations, bus
+# topics, release tags or the lamp-voice service. lamp-bridge is a kit crate.
+README_OLD = re.compile(
+    r"autonomous-ai/(?:lampOS|autonomous-os)\b"
+    r"|(?<![\w.-])(?:lampOS[/]|os/(?:dev|sdk)(?![\w-])|dev/(?!tests/conformance/))"
+    r"|(?:origin/|/(?:tree|blob)/|--(?:base|branch)[ =]|branch[ =]+|into )`?lamp-voice\b"
+    r"|(?<![\w-])(?:lm|lampctl|lampos-kit)(?![\w-])"
+    r"|\b(?:LAMP=|import lamp\b|from lamp import\b)"
+    r"|(?:-p\s+|--package[ =])lamp-(?!bridge\b)[\w-]+"
+    r"|^#\s+lampOS\b|^lampOS (?:is|provides|supports)\b"
+)
+DEVICE_PATH = re.compile(
+    r"(?:/(?:opt|etc|var/lib|usr/local/lib|home/lamp/\.local/state)/lampOS[/]|var/lib/lampOS[/]skills/store-key\.pub|(?<![\w./-])/dev/)"
+)
+
+
+def readme_errors():
+    # The timing reports preserve the exact commands measured at the time.
+    for name in git("ls-files", "-z", "README.md", "*/README.md").decode().split("\0"):
+        if not name or name.startswith(("os/docs/verification/", "os/docs/vi/verification/",
+                                        "os/tools/guide-parity/runs/")):
+            continue
+        for number, line in enumerate(Path(name).read_text().splitlines(), 1):
+            match = README_OLD.search(DEVICE_PATH.sub("/", line))
+            if match:
+                yield f"{name}:{number}: obsolete README reference {match[0]}"
 
 
 def main():
@@ -337,7 +375,10 @@ def main():
         git("mv", "dev", "sdk")
     roots = {p.split("/")[0] for p in git("ls-files").decode().splitlines()
              if "/" in p and not p.startswith(".")}
-    if roots != {"os", "sdk", "models", "robots", "skills", "team"}:
+    expected = {"os", "sdk", "models", "robots", "skills", "team"}
+    if not apply:  # The historical migration predates the agents directory.
+        expected.add("agents")
+    if roots != expected:
         sys.exit(f"Unexpected layout: {sorted(roots)}")
     for new in MOVES.values():
         if not Path(mapped(mapped(new, SDK), {"dev": "sdk"})).is_dir():
@@ -360,7 +401,7 @@ def main():
             if name in ("os/tools/virtual-lamp.sh", "os/tools/native-sim-bundle.sh") and tools(name, text) != text:
                 print(name, "stale simulator kit inputs")
                 changed.append(name)
-            if re.search(r"(?<![\w.-])(?:dev/(?:python|js|bridge|tutorials|mirror|showcase|start|README\.md|root_readme|product)|sdk/(?:mirror|tutorials|showcase)/)", text):
+            if re.search(r"(?<![\w.-])(?:dev/(?:python|js|bridge|tutorials|mirror|showcase|start|README\.md|product)|sdk/(?:mirror|tutorials|showcase)/)", text):
                 print(name, "stale SDK path")
                 changed.append(name)
             for match in OLD.finditer(text):
@@ -379,13 +420,15 @@ def main():
         if rust:
             subprocess.run(["rustfmt", "--edition", "2024", "--config", "skip_children=true", *rust], check=True)
         changed.extend(renew())
-        subprocess.run([sys.executable, "sdk/root_readme.py"], check=True)
-        git("add", "--", SELF, "README.md", *sorted(set(changed)))
+        git("add", "--", SELF, *sorted(set(changed)))
         print(f"Updated {len(set(changed))} files for the six-folder layout")
-    elif changed:
-        sys.exit("Found stale paths")
     else:
-        print("Six-folder layout OK")
+        errors = list(readme_errors())
+        for error in errors:
+            print(error)
+        if changed or errors:
+            sys.exit("Found stale paths")
+        print("Workspace layout OK")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 //! A bare `SKILL.md` added from a file, run by the lamp's agent
-//! (`LAMP_UPLOAD_TO_AGENT`, off unless `on`, on in the product's lamp-cloud,
-//! lamp-voice, lamp-skills and lamp-skills-manage@ units since 13 Nov; the owner's
+//! (`PAI_UPLOAD_TO_AGENT`, off unless `on`, on in the product's pai-cloud,
+//! pai-voice, pai-skills and lamp-skills-manage@ units since 13 Nov; the owner's
 //! ask, 12 Nov: a skill uploaded from the app runs through the lamp's
 //! Hermes, as V1's did). With it off, a bare `SKILL.md` is a written skill
 //! as before ([`crate::upload_skill::written`], at most 900 bytes).
@@ -15,28 +15,28 @@
 //!   the tool's note, is the file's description and its trigger phrases
 //!   ([`triggers`]), so the model calls it when the person says one. A call
 //!   runs one `do.task` step, `task = { task, run = "scripts/SKILL.md" }`:
-//!   lamp-skills hands it to lamp-tasks, which runs the lamp's Hermes held
+//!   pai-skills hands it to pai-tasks, which runs the lamp's Hermes held
 //!   (its namespace, a fresh home per run, no `admin.sock`, the run's own
 //!   one-run token for its grants), told to follow the file.
 //! - **Its grants are read from what the file asks for** ([`grants_read`]),
 //!   conservatively: `camera`, `light`, `speak` (its voice and the sounds
 //!   it plays), `sound` (hearing kinds of sound), and `net` when it
-//!   names a web API, a URL or HTTP (with `LAMP_TASK_NET` on; off, such a
+//!   names a web API, a URL or HTTP (with `PAI_TASK_NET` on; off, such a
 //!   file is refused, [`NO_NET`]). Each is said back when it goes on.
 //! - **A linked service it uses** (the owner's ruling, 13 Nov: anything
 //!   that touches the connectors goes to the lamp's agent end to end), with
-//!   `LAMP_AGENT_SERVICES` on: `<code>-read` and `<code>-write` for each
+//!   `PAI_AGENT_SERVICES` on: `<code>-read` and `<code>-write` for each
 //!   service it names (Gmail or mail, the calendar, Google Drive, GitHub…,
 //!   [`services_read`]), as a voice-made service skill's `do.task` carries
-//!   them; what it does with them is the agent's to judge. Its run reaches the service only through lamp-control
-//!   under its one-run token (lamp-tasks gives its fresh home
-//!   `lamp-services mcp`), each send only on the owner's spoken yes; the
+//!   them; what it does with them is the agent's to judge. Its run reaches the service only through pai-control
+//!   under its one-run token (pai-tasks gives its fresh home
+//!   `pai-services mcp`), each send only on the owner's spoken yes; the
 //!   grant always keeps its first run's yes. Off, a file naming a service is
 //!   refused ([`NO_SERVICES`]).
 //! - **On at once, or a spoken yes once** (the first builder's 19:14 line):
 //!   it goes on as an uploaded skill does today (#5977, said aloud). With
 //!   grants only of [`AT_ONCE`] (light, speak, body) its task's yes is
-//!   recorded by lamp-control as it goes on ([`went_on`]); with anything
+//!   recorded by pai-control as it goes on ([`went_on`]); with anything
 //!   else, `sound` (hearing kinds of sound), the microphone, the camera, a
 //!   send or `net` ([`asks_yes`]), its first run asks the spoken yes through
 //!   the task-yes path ([`first_run`], `crate::skill_task_yes`), once.
@@ -44,10 +44,10 @@
 //!   or token is never said aloud, asked by voice or kept in the skill's
 //!   folder: a file carrying a value that looks like one is refused in
 //!   plain words ([`carries_secret`], [`HAS_SECRET`]), the value never
-//!   journaled. With `LAMP_SKILL_SECRETS=on` ([`secrets_on`]) the way in
+//!   journaled. With `PAI_SKILL_SECRETS=on` ([`secrets_on`]) the way in
 //!   is the app's: the file's variables' names are its `secrets`
 //!   ([`pai_services::skill_secrets::names_in`]), the values are given in
-//!   the app into root's store, and lamp-tasks writes them into the run's
+//!   the app into root's store, and pai-tasks writes them into the run's
 //!   environment file, read once; the refusal says to take the value out
 //!   and add it in the app ([`HAS_SECRET_VALUE`]), and the tool's note and
 //!   its call say a key is never taken by voice ([`NEVER_BY_VOICE`],
@@ -57,9 +57,9 @@ use crate::made_skill::{self, Files, Keeping, Made, Refused};
 use serde_json::Value;
 use std::path::Path;
 
-/// The switch, in lamp-cloud, lamp-voice, lamp-skills and its manage
+/// The switch, in pai-cloud, pai-voice, pai-skills and its manage
 /// helper. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_UPLOAD_TO_AGENT";
+pub const ENVIRONMENT: &str = "PAI_UPLOAD_TO_AGENT";
 /// The most bytes of the file.
 pub const MOST_BYTES: usize = 64 * 1_024;
 /// The line an agent skill's card carries beside `made: here` and
@@ -70,41 +70,41 @@ pub const INSTRUCTIONS: &str = "scripts/SKILL.md";
 /// The grants that go on at once, with no spoken yes (the first builder's
 /// 19:44 and 20:16 lines): the same set as #6659's
 /// `made_skill::CODE_AT_ONCE_GRANTS`, mirrored here until that lands.
-/// `sound` is hearing kinds of sound (lamp-control's `Grant::Sound`), so it
+/// `sound` is hearing kinds of sound (pai-control's `Grant::Sound`), so it
 /// keeps its yes; playing a sound is `speak`.
 pub const AT_ONCE: [&str; 3] = ["light", "speak", "body"];
 /// Where the script is said to come from in the say-back.
 pub const FROM: &str = "a file added in the app";
-/// What a file that names a web API is told with `LAMP_TASK_NET` off.
+/// What a file that names a web API is told with `PAI_TASK_NET` off.
 pub const NO_NET: &str =
-    "it reaches the internet, which a skill's task can't on this lamp (LAMP_TASK_NET is off)";
+    "it reaches the internet, which a skill's task can't on this lamp (PAI_TASK_NET is off)";
 /// What a file that uses a linked service is told with
-/// `LAMP_AGENT_SERVICES` off.
+/// `PAI_AGENT_SERVICES` off.
 pub const NO_SERVICES: &str = "it uses your linked services, which a skill's task can't on this \
-                               lamp (LAMP_AGENT_SERVICES is off)";
+                               lamp (PAI_AGENT_SERVICES is off)";
 /// What a file carrying a key or token is told: never the value.
 pub const HAS_SECRET: &str = "it carries what looks like a key or a token; a skill added from a \
                               file can't hold one yet, so add it without the key or token";
-/// What it is told with `LAMP_SKILL_SECRETS` on: the value goes in the
+/// What it is told with `PAI_SKILL_SECRETS` on: the value goes in the
 /// app, the name stays in the file.
 pub const HAS_SECRET_VALUE: &str = "its SKILL.md carries a key or token itself: take the value \
                                     out of the file (leave its name, like GEMINI_API_KEY) and add \
                                     the value in the app instead";
 /// What a file naming a key or token by name is told with
-/// `LAMP_SKILL_SECRETS` off: its run could never be given one, so it is
+/// `PAI_SKILL_SECRETS` off: its run could never be given one, so it is
 /// said plainly at the upload rather than left to fail at its run (the
 /// first builder on #6911, 14 Nov).
 pub const NEEDS_SECRETS: &str = "it needs a key or token, which a skill added from a file can't be \
-                                 given on this lamp yet (LAMP_SKILL_SECRETS is off)";
+                                 given on this lamp yet (PAI_SKILL_SECRETS is off)";
 /// What a file naming more keys than a skill may need is told.
 pub const TOO_MANY_SECRETS: &str = "it needs more than 16 keys or tokens";
 /// What the tool's note says of a skill that needs keys, with
-/// `LAMP_SKILL_SECRETS` on.
+/// `PAI_SKILL_SECRETS` on.
 pub const NEVER_BY_VOICE: &str = " It needs keys added in the app. Never ask for, take or repeat a \
                                   key or token by voice: if one is offered, say to add it in the \
                                   app, on the skill's page.";
 /// The switch for a skill's keys given in the app, read here as in
-/// lamp-services, lamp-cloud, lamp-skills and lamp-tasks: `on` only.
+/// pai-services, pai-cloud, pai-skills and pai-tasks: `on` only.
 pub const SECRETS_ENVIRONMENT: &str = pai_services::skill_secrets::ENVIRONMENT;
 
 /// Whether `text` carries a value that looks like a key or a token
@@ -139,7 +139,7 @@ pub const MOST_TRIGGERS: usize = 8;
 /// The most of one trigger phrase, in characters.
 const MOST_TRIGGER_CHARS: usize = 80;
 /// The most of the tool's note: a tool's description is at most 1,024
-/// bytes (lamp-skills' check), the card's quotes and label beside it.
+/// bytes (pai-skills' check), the card's quotes and label beside it.
 const MOST_NOTE_BYTES: usize = 800;
 /// The most of the task's words, from the file's description.
 const MOST_TASK_BYTES: usize = 300;
@@ -157,7 +157,7 @@ pub fn secrets_on() -> bool {
     if let Some(on) = SECRETS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    pai_services::skill_secrets::on(std::env::var(SECRETS_ENVIRONMENT).ok().as_deref())
+    pai_services::skill_secrets::on(pai_env::var(SECRETS_ENVIRONMENT).ok().as_deref())
 }
 
 /// [`secrets_on`] for this test's thread alone: tests only.
@@ -171,7 +171,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The switch for this test's thread alone: tests only.
@@ -225,7 +225,7 @@ const REACH_WORDS: &[&str] = &[
 ];
 
 /// The grants `text` asks for, in [`crate::skill_task_yes::GRANTS`]'s
-/// order, then `net`, then its linked services' with `LAMP_AGENT_SERVICES`
+/// order, then `net`, then its linked services' with `PAI_AGENT_SERVICES`
 /// on ([`services_read`]): only these, by plain words, never more.
 pub fn grants_read(text: &str) -> Vec<String> {
     let said = words(text);
@@ -237,7 +237,7 @@ pub fn grants_read(text: &str) -> Vec<String> {
     ]) {
         grants.push("light");
     }
-    // Its voice and the sounds it plays are `speak`, lamp-control's.
+    // Its voice and the sounds it plays are `speak`, pai-control's.
     if any(&[
         "say", "says", "saying", "speak", "speaks", "aloud", "announce", "sound", "sounds", "beep",
         "chime",
@@ -389,10 +389,10 @@ pub fn triggers(card: &str) -> Vec<String> {
 }
 
 /// A trigger phrase as one of its tool's `asks` (with
-/// `LAMP_MADE_SKILL_ASKS` on, [`made_skill::asks_on`]): lower case, a
+/// `PAI_MADE_SKILL_ASKS` on, [`made_skill::asks_on`]): lower case, a
 /// curly apostrophe made plain and the marks around its words (commas, a
 /// full stop, an exclamation) taken out, its words one space apart; then
-/// only as lamp-skills takes a skill's asks (`pai_skills::checked_asks`:
+/// only as pai-skills takes a skill's asks (`pai_skills::checked_asks`:
 /// 2 to 8 words of letters, digits and apostrophes, never ordinary speech,
 /// `crate::skill_named::ask_refused`). None for a question (a `?`) or any
 /// other: it stays in the tool's note alone, for the model.
@@ -447,7 +447,7 @@ pub type LeftOut = (String, String);
 
 /// The trigger phrases that are its tool's asks ([`ask_checked`]), once
 /// each, at most [`MOST_TRIGGERS`], and those left out with why; none of
-/// either with `LAMP_MADE_SKILL_ASKS` off. A phrase that would start
+/// either with `PAI_MADE_SKILL_ASKS` off. A phrase that would start
 /// another skill (`taken`, [`made_skill::ask_taken`]) is left out too.
 pub fn asks_checked(
     triggers: &[String],
@@ -483,7 +483,7 @@ pub fn asks_line(asks: &[String]) -> String {
 }
 
 /// The trigger phrases that are its tool's `asks` ([`ask_phrase`]), once
-/// each, at most [`MOST_TRIGGERS`]: none with `LAMP_MADE_SKILL_ASKS` off.
+/// each, at most [`MOST_TRIGGERS`]: none with `PAI_MADE_SKILL_ASKS` off.
 pub fn asks_of(triggers: &[String]) -> Vec<String> {
     asks_checked(triggers, |_| None).0
 }
@@ -554,7 +554,7 @@ pub fn files_with(card: &str, asks: &[String]) -> Result<(Files, Vec<String>), R
     }
     if carries_secret(&card) {
         eprintln!(
-            "lamp-voice: an agent skill added from a file was refused: it carries a key or token"
+            "pai-voice: an agent skill added from a file was refused: it carries a key or token"
         );
         return Err(Refused::new(if secrets_on() {
             HAS_SECRET_VALUE
@@ -562,12 +562,12 @@ pub fn files_with(card: &str, asks: &[String]) -> Result<(Files, Vec<String>), R
             HAS_SECRET
         }));
     }
-    // The variables its run needs, by name only (`LAMP_SKILL_SECRETS`).
+    // The variables its run needs, by name only (`PAI_SKILL_SECRETS`).
     let secrets = pai_services::skill_secrets::names_in(&card);
     if !secrets.is_empty() && !secrets_on() {
         eprintln!(
-            "lamp-voice: an agent skill added from a file was refused: it names a key or token \
-             (LAMP_SKILL_SECRETS is off)"
+            "pai-voice: an agent skill added from a file was refused: it names a key or token \
+             (PAI_SKILL_SECRETS is off)"
         );
         return Err(Refused::new(NEEDS_SECRETS));
     }
@@ -597,8 +597,8 @@ pub fn files_with(card: &str, asks: &[String]) -> Result<(Files, Vec<String>), R
         let quoted: Vec<String> = secrets.iter().map(|name| format!("\"{name}\"")).collect();
         format!("secrets = [{}]\n", quoted.join(", "))
     };
-    // Its trigger phrases as its tool's asks (`LAMP_MADE_SKILL_ASKS`), so
-    // a heard line that is one runs it in code (`LAMP_SKILL_NAMED`); off,
+    // Its trigger phrases as its tool's asks (`PAI_MADE_SKILL_ASKS`), so
+    // a heard line that is one runs it in code (`PAI_SKILL_NAMED`); off,
     // none, and the file is as before.
     let triggers = triggers(&card);
     let asks_line = asks_line(asks);
@@ -648,19 +648,19 @@ fn toml_string(text: &str) -> String {
 }
 
 /// An agent skill's `skill.toml` held to what [`files`] writes, as it is
-/// kept and again as it is put on (lamp-skills' manage helper,
+/// kept and again as it is put on (pai-skills' manage helper,
 /// `install_made`): an installable voice tool, no trigger, `[ask]`,
 /// `[[while]]` or `[permissions]`, one `do.task` step alone whose `run` is
 /// [`INSTRUCTIONS`], and grants each one [`grants_read`] may give, once.
 /// Its version and what it uses. A linked service's grant with
-/// `LAMP_AGENT_SERVICES` on in this process ([`capped_with`]).
+/// `PAI_AGENT_SERVICES` on in this process ([`capped_with`]).
 pub fn capped(text: &str) -> Result<(String, made_skill::Uses), Refused> {
     capped_with(text, crate::made_skill::agent_services_here())
 }
 
 /// [`capped`] with the lamp's agent's connectors as `services`: on, a
 /// linked service's grant (`gmail-read`, [`services_read`]) is one an agent
-/// skill may carry; off, it is refused [`NO_SERVICES`]. lamp-skills and its
+/// skill may carry; off, it is refused [`NO_SERVICES`]. pai-skills and its
 /// manage helper pass their own switch.
 pub fn capped_with(text: &str, services: bool) -> Result<(String, made_skill::Uses), Refused> {
     let table: toml::Table =
@@ -741,7 +741,7 @@ pub fn capped_with(text: &str, services: bool) -> Result<(String, made_skill::Us
             _ => {}
         }
     }
-    // Its keys' names (`LAMP_SKILL_SECRETS`): plain variables' names,
+    // Its keys' names (`PAI_SKILL_SECRETS`): plain variables' names,
     // once each, never a value; read whichever way the switch is, so a
     // skill kept with it on still loads with it off.
     if let Some(secrets) = table.get("secrets") {
@@ -804,11 +804,11 @@ pub fn keys_missing_line(tool: &str, missing: &[String]) -> String {
     )
 }
 
-/// The model's call of `tool`, before it runs (`LAMP_SKILL_SECRETS`): for
+/// The model's call of `tool`, before it runs (`PAI_SKILL_SECRETS`): for
 /// an agent skill that needs a key not set in the app, the plain line
 /// ([`keys_missing_line`]) and nothing runs; none when it isn't one, needs
-/// none, has them all, or the lamp's services can't say (then lamp-tasks
-/// refuses the run itself if one is missing). `named` asks lamp-services
+/// none, has them all, or the lamp's services can't say (then pai-tasks
+/// refuses the run itself if one is missing). `named` asks pai-services
 /// for the skill's `{needed, set}`, names only.
 pub fn keys_missing_with(
     directory: &Path,
@@ -837,19 +837,19 @@ pub fn keys_missing_with(
         return None;
     }
     eprintln!(
-        "lamp-voice: an agent skill's tool didn't run: {} of its keys not added in the app",
+        "pai-voice: an agent skill's tool didn't run: {} of its keys not added in the app",
         missing.len()
     );
     Some(serde_json::json!({"ok": false, "refused": keys_missing_line(tool, &missing)}))
 }
 
-/// How long the voice waits for lamp-services' names before an agent
+/// How long the voice waits for pai-services' names before an agent
 /// skill's tool runs: a small file read on the lamp, so a slow answer only
-/// leaves the check to lamp-tasks.
+/// leaves the check to pai-tasks.
 pub const KEYS_DEADLINE: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// [`keys_missing_with`] on a lamp: the made skills' index, and
-/// lamp-services' tools socket (the voice's own call,
+/// pai-services' tools socket (the voice's own call,
 /// `pai_services::skill_secrets::NAMES_CALL`).
 pub fn keys_missing(tool: &str) -> Option<Value> {
     if !on() || !secrets_on() {
@@ -868,7 +868,7 @@ pub fn keys_missing(tool: &str) -> Option<Value> {
     })
 }
 
-/// An agent skill's package files held again as it is put on (lamp-skills'
+/// An agent skill's package files held again as it is put on (pai-skills'
 /// manage helper): exactly `skill.toml`, `SKILL.md` and [`INSTRUCTIONS`],
 /// the file at most [`MOST_BYTES`] of plain text.
 pub fn package_files_ok<'a>(
@@ -926,7 +926,7 @@ pub fn grants_of_toml(toml: &str) -> Vec<String> {
 }
 
 /// After an agent skill `made` went on: with grants only of [`AT_ONCE`],
-/// its task's yes recorded by lamp-control at once (`record`, the manage
+/// its task's yes recorded by pai-control at once (`record`, the manage
 /// helper reading its folder as it went on); then the line said
 /// ([`on_line`]). A record that fails leaves it to ask the yes at its first
 /// run, and the line says so.
@@ -941,14 +941,14 @@ pub fn went_on(
     match record(&made.name) {
         Ok(()) => {
             eprintln!(
-                "lamp-voice: an agent skill added from a file is on, its task agreed at once ({} grant(s))",
+                "pai-voice: an agent skill added from a file is on, its task agreed at once ({} grant(s))",
                 grants.len()
             );
             on_line(made, grants)
         }
         Err(why) => {
             eprintln!(
-                "lamp-voice: an agent skill added from a file: its task's yes not kept: {why}"
+                "pai-voice: an agent skill added from a file: its task's yes not kept: {why}"
             );
             format!(
                 "{} The first time it runs, I'll ask you to agree.",
@@ -959,7 +959,7 @@ pub fn went_on(
 }
 
 /// [`went_on`]'s record on a lamp: the skill read by the manage helper at
-/// `manage` (`task_asks`) and its yes recorded by lamp-control at
+/// `manage` (`task_asks`) and its yes recorded by pai-control at
 /// `control` for its folder and grants as they are.
 pub fn record_by(manage: &Path, control: &Path, name: &str) -> Result<(), String> {
     let asks = crate::skill_task_yes::asks_by(manage, control, name)?
@@ -984,7 +984,7 @@ pub fn agent_named(directory: &Path, tool: &str) -> Option<String> {
 /// task's yes isn't kept, its say-back and the wait for the spoken yes
 /// ([`crate::skill_task_yes::read_back`]), and nothing runs; none when it
 /// isn't one, or its yes is kept, so the call runs. `asks` reads the skill
-/// on the lamp, with lamp-control's word.
+/// on the lamp, with pai-control's word.
 pub fn first_run_with(
     directory: &Path,
     tool: &str,
@@ -1003,7 +1003,7 @@ pub fn first_run_with(
         return None;
     }
     eprintln!(
-        "lamp-voice: request {}: an agent skill added from a file asks its yes before its first run",
+        "pai-voice: request {}: an agent skill added from a file asks its yes before its first run",
         asking.request
     );
     let told = crate::skill_task_yes::read_back(&name, asking, pushed, asks, now)?;

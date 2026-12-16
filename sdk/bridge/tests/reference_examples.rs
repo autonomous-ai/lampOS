@@ -38,6 +38,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::RoomSound>(&mut failed, "topics.md ears/level", r#"{"level_db": 0.5, "floor_db": 0.5, "own_voice": true}"#);
     check::<pai_msgs::SuddenSound>(&mut failed, "topics.md ears/sudden", r#"{"peak_db": 0.5, "floor_db": 0.5, "loud_ms": 1, "short": true, "ago_ms": 1}"#);
     check::<pai_msgs::CameraClosed>(&mut failed, "topics.md eyes/camera_closed", r#"{"close": 1, "released": true}"#);
+    check::<pai_msgs::EyesLight>(&mut failed, "topics.md eyes/light", r#"{"luma": 0.5}"#);
     check::<pai_msgs::EyesNear>(&mut failed, "topics.md eyes/near", r#"{"size": 0.5}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md mic1/audio", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md mic2/audio", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
@@ -46,6 +47,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/near", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/rising", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::StopHeard>(&mut failed, "topics.md stop/heard", r#"{"score": 0.5, "ago_ms": 1}"#);
+    check::<pai_msgs::Bodies>(&mut failed, "topics.md humans/bodies/tracked", r#"{"stamp": 0.5, "bodies": [{"score": 0.5, "keypoints": [{"x": 0.5, "y": 0.5, "score": 0.5}]}], "model": "example"}"#);
     check::<pai_msgs::HumanDoing>(&mut failed, "topics.md humans/doing", r#"{"drank_s_ago": 1, "ate_s_ago": 1, "break_s_ago": 1, "last": "drinking", "confidence": 0.5}"#);
     check::<pai_msgs::HumanDoingMore>(&mut failed, "topics.md humans/doing_more", r#"{"tired_s_ago": 1, "tired_seen": 1, "drank_seen": 1, "ate_seen": 1, "desk_work_s_ago": 1, "desk_work": "computer", "desk_s": 1, "celebrate_seen": 1, "yawn_seen": 1, "yawn_s_ago": 1, "stretch_seen": 1, "stretch_s_ago": 1}"#);
     check::<pai_msgs::DoingSeen>(&mut failed, "topics.md humans/doing_seen", r#"{"what": "drinking", "confidence": 0.5}"#);
@@ -141,15 +143,15 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::BoardHeat>(&mut failed, "topics.md board/heat (as a lamp sent it)", r#"{"c": 57.66, "level": "ok", "trip_c": 90.0, "zone": "<redacted>"}"#);
     check::<pai_msgs::BoardState>(&mut failed, "topics.md board/state (as a lamp sent it)", r#"{"clock_synced": true, "cpu_load": 0.2825, "disk_free": 0.63952696, "memory_used": 0.30500263, "temperature_c": {"cpub_idle_zone": 57.66, "cpub_thermal_zone": 57.474, "cpul_idle_zone": 57.474, "cpul_thermal_zone": 57.66, "ddr_thermal_zone": 54.746, "gpu_thermal_zone": 54.064, "npu_thermal_zone": 54.56, "skin_zone": 35.532}, "uptime_s": 457781}"#);
     check::<pai_msgs::Diagnostic>(&mut failed, "topics.md diagnostics", r#"{"level": "ok", "name": "example", "message": "example", "values": [{"key": "example", "value": "example"}]}"#);
-    check::<pai_msgs::Health>(&mut failed, "topics.md lamp/health", r#"{"level": "ok", "message": "example", "items": [{"name": "example", "level": "ok", "message": "example", "age_ms": 1}], "missing": ["example"], "quiet_ms": 1}"#);
-    check::<pai_msgs::Online>(&mut failed, "topics.md lamp/online", r#"{"online": true, "from": "example", "down_for_s": 1}"#);
-    check::<pai_msgs::Pause>(&mut failed, "topics.md lamp/pause", r#"{"paused": true}"#);
-    check::<pai_msgs::SelfTest>(&mut failed, "topics.md lamp/selftest", r#"{"occasion": "factory", "started": 0.5, "took": 0.5, "verdict": "pass", "parts": [{"part": "example", "verdict": "pass", "reason": "example", "values": [{"key": "example", "value": "example"}], "took": 0.5}], "build": "example", "lamp": "example"}"#);
-    check::<pai_msgs::ShutdownRequest>(&mut failed, "topics.md lamp/shutdown_request", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "source": "button", "reason": "example"}"#);
     check::<pai_msgs::Log>(&mut failed, "topics.md logs", r#"{"part": "example", "level": "debug", "code": "example", "message": "example", "attempt": 1, "created_unix_ms": 1}"#);
+    check::<pai_msgs::Health>(&mut failed, "topics.md robot/health", r#"{"level": "ok", "message": "example", "items": [{"name": "example", "level": "ok", "message": "example", "age_ms": 1}], "missing": ["example"], "quiet_ms": 1}"#);
+    check::<pai_msgs::Online>(&mut failed, "topics.md robot/online", r#"{"online": true, "from": "example", "down_for_s": 1}"#);
+    check::<pai_msgs::Pause>(&mut failed, "topics.md robot/pause", r#"{"paused": true}"#);
+    check::<pai_msgs::SelfTest>(&mut failed, "topics.md robot/selftest", r#"{"occasion": "factory", "started": 0.5, "took": 0.5, "verdict": "pass", "parts": [{"part": "example", "verdict": "pass", "reason": "example", "values": [{"key": "example", "value": "example"}], "took": 0.5}], "build": "example", "lamp": "example"}"#);
+    check::<pai_msgs::ShutdownRequest>(&mut failed, "topics.md robot/shutdown_request", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "source": "button", "reason": "example"}"#);
     check::<pai_msgs::UpdateCheck>(&mut failed, "topics.md update/check", r#"{"retry": 1, "now": true}"#);
     check::<pai_msgs::EngineInstallAsk>(&mut failed, "topics.md update/engine_install", r#"{"engine": "example"}"#);
-    check::<pai_msgs::UpdateStatus>(&mut failed, "topics.md update/status", r#"{"running": {"sequence": 1, "commit": "example"}, "now": "example", "last": {"outcome": "example", "sequence": 1, "at_unix_ms": 1, "reason": "example", "started_at_unix_ms": 1}, "harness": {"install": "example", "revision": 1, "at_unix_ms": 1, "version": "example", "pinned": true, "error": "example", "from_version": "example", "message": "example"}, "round": {"started_at_unix_ms": 1, "step_started_at_unix_ms": 1, "target": {"sequence": 1, "commit": "example"}, "waiting": "example", "asked": "example"}, "engines": {"example": {"state": "example", "version": "example", "reason": "example", "at_unix_ms": 1}}, "refused": {"sequence": 1, "reason": "example", "at_unix_ms": 1}}"#);
+    check::<pai_msgs::UpdateStatus>(&mut failed, "topics.md update/status", r#"{"running": {"sequence": 1, "commit": "example"}, "now": "example", "last": {"cause": "skill_incompatible", "outcome": "example", "sequence": 1, "at_unix_ms": 1, "reason": "example", "started_at_unix_ms": 1}, "harness": {"install": "example", "revision": 1, "at_unix_ms": 1, "version": "example", "pinned": true, "error": "example", "from_version": "example", "message": "example"}, "round": {"started_at_unix_ms": 1, "step_started_at_unix_ms": 1, "target": {"sequence": 1, "commit": "example"}, "waiting": "example", "asked": "example"}, "engines": {"example": {"state": "example", "version": "example", "reason": "example", "at_unix_ms": 1}}, "refused": {"sequence": 1, "reason": "example", "at_unix_ms": 1}, "retry": {"sequence": 1, "cause": "example", "attempts": 1}}"#);
     check::<pai_msgs::PeekMonitor>(&mut failed, "topics.md peek/monitor", r#"{"on": true}"#);
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }

@@ -1,5 +1,7 @@
 # The lamp's core loop: terms and architecture
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Status: the target was approved by the product owner on 30 Nov 2026 ("i like this
 architecture a lot. it seems to be more general purpose" and "let's build"). The
 core loop is the first builder's (the lead, 30 Oct). The parent issue is #9152.
@@ -13,27 +15,27 @@ then 16977) unless a line says otherwise.
 
 | Term | What it is | Where | Speed | Examples |
 |---|---|---|---|---|
-| **Senses** | Programs that turn raw signals into topics | lamp-name, lamp-ears, lamp-eyes, lamp-controls, lamp-tasks | constant | a "Hey Lamp" score, a face and whether it's known, a tap, the slide's position, a task's progress |
+| **Senses** | Programs that turn raw signals into topics | pai-name, pai-ears, pai-eyes, pai-controls, pai-tasks | constant | a "Hey Lamp" score, a face and whether it's known, a tap, the slide's position, a task's progress |
 | **Reflexes** | Instant automatic reactions, no thinking | on the lamp, inside each program | milliseconds | "Hey Lamp" detected → listening; the body perks up; the light shows listening; slide closed → microphone off; a tap → stop talking |
-| **World state** | One shared picture of the moment, kept on the lamp (rule 3) | `lamp-world` → `world/state` (#9154) | 1–2 a second | "1 person, known, facing the lamp, not talking; the lamp answered 8 s ago; 1 task running" |
+| **World state** | One shared picture of the moment, kept on the lamp (rule 3) | `pai-world` → `world/state` (#9154) | 1–2 a second | "1 person, known, facing the lamp, not talking; the lamp answered 8 s ago; 1 task running" |
 | **Policy** | Decides *whether and when* the lamp acts, never *what* it says | on the lamp: rules today, Jev only where it wins | milliseconds | a line 10 s after an answer → yes (the window); a reminder due while someone is talking → wait for a pause; a 7th nudge today → drop; slide closed → hold everything |
-| **Fast thinking** | Speech-to-text → **DeepSeek** → a reply and simple actions → speech | lamp-voice (Deepgram, DeepSeek, ElevenLabs) | 1.5–2.5 s | "What time is it?" · "Make the light warmer" · "Timer for 10 minutes" · and deciding "this is big, hand it to the agent" |
-| **Deep thinking** | An **agent** working in a loop with tools | lamp-tasks → **Hermes** or **OpenClaw** | seconds to minutes | "Find a good Italian place nearby and book it" · "Summarise my unread email" · "Plan my week" |
-| **Actions** | Direct commands that do things | lamp-actions, lamp-body, the say socket, lamp-control | milliseconds | set the light, start a timer, nod, speak a line |
+| **Fast thinking** | Speech-to-text → **DeepSeek** → a reply and simple actions → speech | pai-voice (Deepgram, DeepSeek, ElevenLabs) | 1.5–2.5 s | "What time is it?" · "Make the light warmer" · "Timer for 10 minutes" · and deciding "this is big, hand it to the agent" |
+| **Deep thinking** | An **agent** working in a loop with tools | pai-tasks → **Hermes** or **OpenClaw** | seconds to minutes | "Find a good Italian place nearby and book it" · "Summarise my unread email" · "Plan my week" |
+| **Actions** | Direct commands that do things | pai-actions, pai-body, the say socket, pai-control | milliseconds | set the light, start a timer, nod, speak a line |
 | **Feedback** | The person's judgement of what the lamp did | the app's thumbs, "no, I meant…" (#9147, not wired yet) | when given | 👎 on an interruption; "no, I meant the other lamp" |
 | **Goals** | What the person wants over time; the Policy follows them | set by the person, or written by the agent when asked (not built yet) | rarely changes | "Help me focus 9–12" · "Remind me to drink water" · "Quiet after 22:00" |
 | **Topic** | A named stream: one program publishes, any number subscribe, each with its own bounded queue | the lamp's bus | per topic | `voice/state`, `name/heard`, `humans/faces/tracked` |
-| **Direct call (command)** | "Do this and tell me if it worked": a request with an answer | Unix sockets under `/run/lampos-*` | milliseconds | voice → lamp-actions "set the light"; voice → lamp-tasks "start a task" |
+| **Direct call (command)** | "Do this and tell me if it worked": a request with an answer | Unix sockets under `/run/pai-*` | milliseconds | voice → pai-actions "set the light"; voice → pai-tasks "start a task" |
 
 **Jev** is a decision model (TypeSafe `jev-1.13`), not a language model. It
 takes a structured situation and a small multiple-choice question and returns a
-choice with a probability. Today lamp-policy asks it about attention about 80
+choice with a probability. Today pai-policy asks it about attention about 80
 times a day on lamp-dbda, and **nothing acts on its answers**: it was taken off
 the action path on 30 Oct (#4305), because the rules did better on the played
 tests. It runs in shadow so the two can be compared.
 
-**DeepSeek** is not a program on the lamp. lamp-voice (every answered turn) and
-lamp-tasks' Hermes agent (long tasks) call it through the company relay, which
+**DeepSeek** is not a program on the lamp. pai-voice (every answered turn) and
+pai-tasks' Hermes agent (long tasks) call it through the company relay, which
 holds the provider account. The lamp holds only its own relay key.
 
 ## How they work together
@@ -67,15 +69,15 @@ for "do this"**. The product owner agreed this split on 30 Nov.
 - 32 direct-call sockets: actions, body (mood, gaze, lease), control, eyes
   (camera, frames, permit, who), memory, say, schedule, services, setup, skills,
   tasks and others.
-- The device programs own capture and its privacy gates: lamp-voice for mic2,
-  lamp-ears for mic1, lamp-eyes for the camera. Sound, words and pictures move
+- The device programs own capture and its privacy gates: pai-voice for mic2,
+  pai-ears for mic1, pai-eyes for the camera. Sound, words and pictures move
   only on explicit paths. For the programs in this loop (the voice, the eyes,
-  the Policy and lamp-control), in the product, those paths are:
+  the Policy and pai-control), in the product, those paths are:
   - **On the lamp:**
     - mic2's post-echo-cancelled audio is the `mic2/audio` topic (16 kHz mono,
-      20 ms blocks, `LAMP_BUS_AUDIO`, on in the product), read by the wake word;
-    - camera frames go through lamp-eyes' gated local readers, not a bus topic.
-  - **To the cloud, by the product's voice route** (`LAMP_VOICE_ROUTE=second`):
+      20 ms blocks, `PAI_BUS_AUDIO`, on in the product), read by the wake word;
+    - camera frames go through pai-eyes' gated local readers, not a bus topic.
+  - **To the cloud, by the product's voice route** (`PAI_VOICE_ROUTE=second`):
     - **sound to speech-to-text** (Deepgram, or the configured transcription
       socket), as PCM, for each line the voice transcribes. Today that's every
       line its detector opens; #9151 limits it to called lines and the 20 s
@@ -89,9 +91,9 @@ for "do this"**. The product owner agreed this split on 30 Nov.
   - **To the decision model's service, in shadow:** each utterance, as text, to
     the Policy's `--endpoint` ([policy.md](policy.md), "What is heard is sent to
     the decision model's service"). Nothing acts on it.
-  - **Developer access,** which the owner turns on, to a paired computer on the
+  - **Paired control,** enabled by default after setup, to a paired computer on the
     local network that the owner granted. It can take the camera's pictures
-    (`camera.snapshot`, `camera.stream`). Only with `LAMP_CONTROL_MICROPHONE=on`,
+    (`camera.snapshot`, `camera.stream`). Only with `PAI_CONTROL_MICROPHONE=on`,
     off by default, can it also take the microphone's sound
     (`microphone.stream`, from `mic1/audio`). Both are refused while the lamp is
     private; camera privacy and the ring mark still apply
@@ -112,33 +114,33 @@ programs subscribe only while they run a step: setup also reads `voice/heard` an
 
 | Publisher | Topic | Subscribers | How often |
 |---|---|---|---|
-| lamp-voice | `mic2/audio` | lamp-name | 50/s |
-| lamp-name | `name/rising` | lamp-voice | per possible call |
-| lamp-name | `name/heard` | lamp-voice, lamp-body, lamp-expression, lamp-policy, lamp-control, setup | per call |
-| lamp-voice | `voice/line` | lamp-control | per line |
-| lamp-voice | `voice/heard` | lamp-control, lamp-expression, lamp-policy, lamp-skills, lamp-update | per line |
-| lamp-voice | `voice/state` | lamp-control, lamp-expression, lamp-policy, lamp-skills, lamp-update, setup | on change, plus a 1 s heartbeat in the source (0.4/s measured) |
-| lamp-voice | `voice/said` | lamp-expression, lamp-policy, lamp-update | per answer |
-| lamp-voice | `voice/sound`, `voice/progress`, `voice/activity` | lamp-expression | per answer, 12.5/s, on change |
-| lamp-voice | `voice/mute` | lamp-control, lamp-expression, lamp-update | 1/s |
-| lamp-voice | `voice/privacy` | lamp-control, lamp-ears, lamp-seen | 92/s |
-| lamp-voice | `room/state` | lamp-expression, lamp-policy | 1/s |
-| lamp-controls | `controls/state`, `controls/touch`, `controls/gesture` | lamp-voice, lamp-control, lamp-expression, setup | 49/s, per touch |
-| lamp-ears | `ears/level`, `ears/classes`, `ears/sudden` | setup, lamp-control, lamp-skills, lamp-expression | 10/s, 2/s, per sound |
-| lamp-tasks | `tasks/status` | lamp-voice, lamp-skills | on change |
-| lamp-policy | `policy/decisions` | lamp-skills | per decision |
+| pai-voice | `mic2/audio` | pai-name | 50/s |
+| pai-name | `name/rising` | pai-voice | per possible call |
+| pai-name | `name/heard` | pai-voice, pai-body, pai-expression, pai-policy, pai-control, setup | per call |
+| pai-voice | `voice/line` | pai-control | per line |
+| pai-voice | `voice/heard` | pai-control, pai-expression, pai-policy, pai-skills, lamp-update | per line |
+| pai-voice | `voice/state` | pai-control, pai-expression, pai-policy, pai-skills, lamp-update, setup | on change, plus a 1 s heartbeat in the source (0.4/s measured) |
+| pai-voice | `voice/said` | pai-expression, pai-policy, lamp-update | per answer |
+| pai-voice | `voice/sound`, `voice/progress`, `voice/activity` | pai-expression | per answer, 12.5/s, on change |
+| pai-voice | `voice/mute` | pai-control, pai-expression, lamp-update | 1/s |
+| pai-voice | `voice/privacy` | pai-control, pai-ears, pai-seen | 92/s |
+| pai-voice | `room/state` | pai-expression, pai-policy | 1/s |
+| pai-controls | `controls/state`, `controls/touch`, `controls/gesture` | pai-voice, pai-control, pai-expression, setup | 49/s, per touch |
+| pai-ears | `ears/level`, `ears/classes`, `ears/sudden` | setup, pai-control, pai-skills, pai-expression | 10/s, 2/s, per sound |
+| pai-tasks | `tasks/status` | pai-voice, pai-skills | on change |
+| pai-policy | `policy/decisions` | pai-skills | per decision |
 
-**Starting a conversation.** Under `LAMP_SIMPLE_CALL` a conversation starts only on
+**Starting a conversation.** Under `PAI_SIMPLE_CALL` a conversation starts only on
 the "Hey Lamp" detector (Hey, Hi or Hello Lamp; "OK Lamp" is not a call), a tap or a
 computer's turn. The transcribed words decide nothing. For 20 s after the lamp's
 own words, after an answer *and after its own reminders*, the person just talks
 (the product owner's ruling, #9133).
 
-**Body language.** lamp-expression listens to 16 topics, plus optional ones (18 on lamp-dbda): the voice's state, sound
+**Body language.** pai-expression listens to 16 topics, plus optional ones (18 on lamp-dbda): the voice's state, sound
 and activity, faces, touch, sudden sounds, the room. It sends the pose on
-`expression/body` to lamp-body, which moves the servos and reports
+`expression/body` to pai-body, which moves the servos and reports
 `body/joint_states` at 12.5/s. A move the reply chose (a nod, a look) is a direct
-call to lamp-body. The light ring is drawn by lamp-voice's ring worker from the
+call to pai-body. The light ring is drawn by pai-voice's ring worker from the
 same voice states.
 
 **Speech-to-text today** starts streaming a line when the voice detector opens
@@ -150,11 +152,11 @@ with no slower answers.
 
 ```
  SENSES                    DECIDERS (each with its own rules)              ACTORS
- lamp-name (wake) ─┐        lamp-voice: answer? ──────► DeepSeek ──► reply / actions ─┐
- lamp-ears ────────┤        lamp-skills: remind / nudge? ─────────────► speaks ───────┤
- lamp-eyes ────────┼─topics─► lamp-expression: body language ─────────► body / light ─┼──► the person
- lamp-controls ────┤        lamp-body: perk up (reflex) ──────────────► servos ───────┤
- lamp-tasks ───────┘        lamp-policy (Jev): attention ──► logged only              │
+ pai-name (wake) ─┐        pai-voice: answer? ──────► DeepSeek ──► reply / actions ─┐
+ pai-ears ────────┤        pai-skills: remind / nudge? ─────────────► speaks ───────┤
+ pai-eyes ────────┼─topics─► pai-expression: body language ─────────► body / light ─┼──► the person
+ pai-controls ────┤        pai-body: perk up (reflex) ──────────────► servos ───────┤
+ pai-tasks ───────┘        pai-policy (Jev): attention ──► logged only              │
                     ◄──────── no shared picture · no feedback · no goals ◄────────────┘
 ```
 
@@ -244,11 +246,11 @@ live with?
 | # | Step | Issue, PR | Owner | Status |
 |---|---|---|---|---|
 | 1 | Every direct call publishes `actions/done` (no content) | #9145; PR #9168 (#9218 follows) | Builder #3 | merged 2 Dec, off |
-| 2 | `lamp-world` publishes `world/state` (on in the product unit); lamp-voice can add a short "what I know now" to DeepSeek's turn | #9154; PRs #9161 and #9164 | first builder | publisher enabled in unit, voice check 14 Dec |
-| 3 | Propose and grant for the lamp's own initiative: reminders, nudges, greetings, remarks, task news. One budget (1 an hour, 6 a day), never while someone talks, never with the slide closed. Skills ask on `skills/ask`, and `lamp-policy --gate --gate-by-rule` decides by rule at once | #9152; PR #9160 | first builder | merged 2 Dec, off |
+| 2 | `pai-world` publishes `world/state` (on in the product unit); pai-voice can add a short "what I know now" to DeepSeek's turn | #9154; PRs #9161 and #9164 | first builder | publisher enabled in unit, voice check 14 Dec |
+| 3 | Propose and grant for the lamp's own initiative: reminders, nudges, greetings, remarks, task news. One budget (1 an hour, 6 a day), never while someone talks, never with the slide closed. Skills ask on `skills/ask`, and `pai-policy --gate --gate-by-rule` decides by rule at once | #9152; PR #9160 | first builder | merged 2 Dec, off |
 | 4 | The simple-call rule decides whether the lamp answers. The comparison with policy decisions was retired after the shadow trial. | #9146; #10173 | Core Loop | comparison removed 13 Dec |
 | 5 | Feedback as a topic: each lamp judges its own actions from what happens next, with no one asked (the product owner's re-scope on #9147, 1 Dec: no thumbs in the app). Implicit signals come first, counted from the journals (off, not yet a reward) | #9147; #9158 (PR #9163) | first builder; Tests (the implicit rows) | implicit rows in review |
-| 6 | Goals set by the person, or by the agent when asked: the Policy keeps them (`goals/set`, `goals/state`), and the voice sets them, kept only once `goals/state` confirms (`LAMP_VOICE_GOALS`, off) | PRs #9160 and #9164 | first builder | merged 2 Dec, off |
+| 6 | Goals set by the person, or by the agent when asked: the Policy keeps them (`goals/set`, `goals/state`), and the voice sets them, kept only once `goals/state` confirms (`PAI_VOICE_GOALS`, off) | PRs #9160 and #9164 | first builder | merged 2 Dec, off |
 
 **Measures, kept on the scorecard:**
 - interruptions an hour;

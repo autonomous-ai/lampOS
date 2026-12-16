@@ -16,7 +16,7 @@ pub enum SeemsKind {
     Unsure,
 }
 
-/// Which reader said it: FER+ (`lamp-eyes --seems`, for the measure on our
+/// Which reader said it: FER+ (`pai-eyes --seems`, for the measure on our
 /// own lamps only) or Google's Blendshape V2 (`--seems-blendshapes`, the
 /// product's). Both may run side by side for the measure (the first
 /// builder, 20 Oct 09:51). A message without `from` was said by FER+, the
@@ -29,7 +29,7 @@ pub enum SeemsReader {
     Blendshapes,
 }
 
-/// One read of the near face. Said only with `lamp-eyes --seems` or
+/// One read of the near face. Said only with `pai-eyes --seems` or
 /// `--seems-blendshapes`, while a face is near. A reader treats no fresh
 /// value as not known; with both readers on, a value is either's, so a
 /// reader that wants one takes the stream, not `latest`, and looks at
@@ -45,7 +45,7 @@ pub struct HumanSeems {
 }
 
 impl HumanSeems {
-    pub const TYPE: &str = "lamp_msgs/HumanSeems";
+    pub const TYPE: &str = "pai_msgs/HumanSeems";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/seems";
     /// Said at each read, at most every two seconds while a face is near.

@@ -31,7 +31,7 @@ enum Extra {
         #[serde(default)]
         speaker: Option<String>,
         /// On a room line only, the one known person whose keep the line
-        /// was (the voice's `LAMP_PERSON_SCOPE_ONE_FACE`), and the kept
+        /// was (the voice's `PAI_PERSON_SCOPE_ONE_FACE`), and the kept
         /// things of theirs it cites, `keeper_ids` (`Days::append_keeper`):
         /// their forget of one reaches this line.
         #[serde(default)]
@@ -70,7 +70,7 @@ enum Extra {
         /// (`Wider::newer_first`). Without it, as before.
         #[serde(default)]
         newer_first: bool,
-        /// `LAMP_MEMORY_STRENGTH` (the memory owner's Tiers-ideas plan, 3
+        /// `PAI_MEMORY_STRENGTH` (the memory owner's Tiers-ideas plan, 3
         /// Nov, P2): each entry whose own words are a plan or a maybe says
         /// so in `strength` ([`Strength`]). Absent, as before.
         #[serde(default)]
@@ -86,19 +86,19 @@ enum Extra {
         /// The conversation going on, never found (`Wider::not_ids`).
         #[serde(default)]
         not_ids: Vec<u64>,
-        /// #8639 (the voice's `LAMP_MEMORY_GUEST_MARKED`): only what a
+        /// #8639 (the voice's `PAI_MEMORY_GUEST_MARKED`): only what a
         /// guest said, in the room's scope (`Wider::guest`). Absent, as
         /// before.
         #[serde(default)]
         guest: bool,
-        /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`: a day whose lines
+        /// The voice's `PAI_MEMORY_DAY_LINES_NO_WORD`: a day whose lines
         /// share no word gives them (`Wider::day_lines`). Absent, as before.
         #[serde(default)]
         day_lines: bool,
         /// #9681: a recall's search, ranked by keyword, meaning and names
         /// together when the memory fuses recall (`Wider::fused`).
         /// A turn's hits send it only with the voice's
-        /// `LAMP_MEMORY_HITS_MEANING`, and `meaning_within_ms` beside it.
+        /// `PAI_MEMORY_HITS_MEANING`, and `meaning_within_ms` beside it.
         /// Absent, as before.
         #[serde(default)]
         fused: bool,
@@ -113,7 +113,7 @@ enum Extra {
         /// Absent or blank, `query` as before.
         #[serde(default)]
         meaning_query: Option<String>,
-        /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS`: a role the query names
+        /// The voice's `PAI_MEMORY_LOOKUP_FOCUS`: a role the query names
         /// ("brother") also asks for the name the person gave it ("my
         /// brother Soren", `Wider::alias`). A `search` with it also answers
         /// those names as `aliases` (the voice's the role-name alias
@@ -170,7 +170,7 @@ enum Extra {
         /// (`Wider::newer_first`). Without it, as before.
         #[serde(default)]
         newer_first: bool,
-        /// `LAMP_MEMORY_STRENGTH` (the memory owner's Tiers-ideas plan, 3
+        /// `PAI_MEMORY_STRENGTH` (the memory owner's Tiers-ideas plan, 3
         /// Nov, P2): each entry whose own words are a plan or a maybe says
         /// so in `strength` ([`Strength`]). Absent, as before.
         #[serde(default)]
@@ -209,23 +209,23 @@ enum Extra {
         session: String,
         #[serde(default)]
         max_bytes: Option<u64>,
-        /// The voice's `LAMP_MEMORY_PROFILE` (the memory owner's
+        /// The voice's `PAI_MEMORY_PROFILE` (the memory owner's
         /// Tiers-ideas plan, 3 Nov): preferences and kept facts are given
         /// their band of the note first (`Days::session_open_with`).
         /// Without it, as before.
         #[serde(default)]
         profile: bool,
-        /// `LAMP_MEMORY_STRENGTH`: the note's facts say `strength` as
+        /// `PAI_MEMORY_STRENGTH`: the note's facts say `strength` as
         /// search's entries do ([`labelled_note`]). Absent, as before.
         #[serde(default)]
         strength: bool,
-        /// The voice's `LAMP_MEMORY_ROLE` (the memory owner's design, 6
+        /// The voice's `PAI_MEMORY_ROLE` (the memory owner's design, 6
         /// Nov): the answer also says the person's role, `"role"`, a name
         /// or null (`Days::role`), so it is read with the note it opens, never
         /// on its own. The room's is always null. Absent, as before.
         #[serde(default)]
         role: bool,
-        /// The voice's `LAMP_MEMORY_NOTE_RICH` (#9389, off unless set, on
+        /// The voice's `PAI_MEMORY_NOTE_RICH` (#9389, off unless set, on
         /// in the product): a known person's note is up to `max_bytes` (default
         /// `RICH_NOTE_BYTES`, at most `RICH_NOTE_MOST`) with their summary,
         /// and every note's facts are ranked (`Days::session_open_rich`).
@@ -233,19 +233,20 @@ enum Extra {
         #[serde(default)]
         rich: bool,
         /// The voice's the habits note (#9425, off unless set): a
-        /// known person's own note also holds their habits, `"habits"`
+        /// the owner's own note (the voice asks only on the owner's open)
+        /// also holds their habits, `"habits"`
         /// (`Days::session_open_habits`). Absent, as before; an older
         /// memory refuses the field.
         #[serde(default)]
         habits: bool,
-        /// The voice's `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY` (#9395, a
+        /// The voice's `PAI_MEMORY_NOTE_NIGHTLY_SUMMARY` (#9395, a
         /// proposal off unless set): with `rich`, a known person's note
         /// also holds their own latest nightly summary, `"about"`, first
         /// (`Days::session_open_rich`). Absent, as before; an older memory
         /// refuses the field.
         #[serde(default)]
         nightly_summary: bool,
-        /// The voice's `LAMP_MEMORY_NOTE_ABOUT_MOST` (off unless set, 640
+        /// The voice's `PAI_MEMORY_NOTE_ABOUT_MOST` (off unless set, 640
         /// in the product, #9674): with `nightly_summary`, `"about"` is cut to at most this
         /// many bytes (`Days::session_open_about`). Absent, as before; an
         /// older memory refuses the field.
@@ -301,7 +302,7 @@ enum Extra {
         person: Who,
         id: u64,
     },
-    /// The voice's `LAMP_MEMORY_EVENTS` (the first builder on #2602, 22 Oct
+    /// The voice's `PAI_MEMORY_EVENTS` (the first builder on #2602, 22 Oct
     /// 22:17): the session follow-up `id` was offered in began with a
     /// request, so the offer is taken back (`Days::follow_up_unoffered`).
     FollowUpUnoffered {
@@ -359,6 +360,10 @@ enum Extra {
         /// Settle (#9682): the similar older items given too; off unless sent.
         #[serde(default)]
         settle: bool,
+        /// Knowledge (#9425): the person's live patterns given too, so the
+        /// apply may grow one; off unless sent.
+        #[serde(default)]
+        knowledge: bool,
     },
     /// Nightly pass B: the model's proposal, each item checked alone
     /// (`Days::nightly_apply`). `patterns`, `feelings` and `settle` are off
@@ -433,7 +438,7 @@ enum Extra {
     },
     /// #9774: a known person's own summary and newest kept things and
     /// preference and profile lines, then said fact lines with no end day and
-    /// thread lines with `LAMP_MEMORY_ABOUT_ME_THREADS` (`Days::about_me`).
+    /// thread lines with `PAI_MEMORY_ABOUT_ME_THREADS` (`Days::about_me`).
     AboutMe {
         #[serde(default)]
         person: Who,
@@ -446,7 +451,7 @@ enum Extra {
         #[serde(default)]
         person: Who,
     },
-    /// The voice's `LAMP_SERVICE_RECORDS` (connector records, PR 1a): one
+    /// The voice's `PAI_SERVICE_RECORDS` (connector records, PR 1a): one
     /// service record put, new or updated in place
     /// (`Days::service_record_put`). A known person's only.
     ServiceRecord {
@@ -495,9 +500,9 @@ enum Extra {
         summary: String,
         source_ref: Value,
     },
-    /// `LAMP_SERVICE_RECORDS`: a known person's records, the latest change
+    /// `PAI_SERVICE_RECORDS`: a known person's records, the latest change
     /// first (`Days::service_records`); with `about` (the voice's
-    /// `LAMP_SERVICE_RECORDS_TOLD`, a recall's words), those its words
+    /// `PAI_SERVICE_RECORDS_TOLD`, a recall's words), those its words
     /// match, the best first, whatever their age
     /// (`Days::service_records_about`).
     ServiceRecords {
@@ -508,17 +513,17 @@ enum Extra {
         #[serde(default)]
         about: Option<String>,
         /// With `about`: at most this many linked records among the
-        /// `limit` (the voice's `LAMP_SERVICE_RECORDS_LINKED_TOLD`). An
+        /// `limit` (the voice's `PAI_SERVICE_RECORDS_LINKED_TOLD`). An
         /// older build refuses the field.
         #[serde(default)]
         linked_most: Option<u64>,
         /// The one record of this key, or none (the voice's
-        /// `record_source`, `LAMP_SERVICE_RECORDS_SOURCE`); `about` and
+        /// `record_source`, `PAI_SERVICE_RECORDS_SOURCE`); `about` and
         /// `limit` are not read with it. An older build refuses the field.
         #[serde(default)]
         key: Option<String>,
     },
-    /// `LAMP_SERVICE_RECORDS`: the records about a forget's key words
+    /// `PAI_SERVICE_RECORDS`: the records about a forget's key words
     /// removed (`Days::service_records_forget`).
     ServiceRecordsForget {
         #[serde(default)]
@@ -575,7 +580,7 @@ enum Extra {
         person: Who,
         about: Vec<Vec<String>>,
     },
-    /// The voice's `LAMP_SERVICE_CONTACTS` (connector records, PR 1c): a
+    /// The voice's `PAI_SERVICE_CONTACTS` (connector records, PR 1c): a
     /// known person's mail contact saved, new or replacing the address
     /// kept for that name (`Days::service_contact_put`).
     ServiceContact {
@@ -585,7 +590,7 @@ enum Extra {
         address: String,
         at_unix_ms: u64,
     },
-    /// `LAMP_SERVICE_CONTACTS`: a known person's contacts, or the one of
+    /// `PAI_SERVICE_CONTACTS`: a known person's contacts, or the one of
     /// `name` (`Days::service_contacts`).
     ServiceContacts {
         #[serde(default)]
@@ -593,7 +598,7 @@ enum Extra {
         #[serde(default)]
         name: Option<String>,
     },
-    /// `LAMP_SERVICE_CONTACTS`: the contacts about a forget's key words
+    /// `PAI_SERVICE_CONTACTS`: the contacts about a forget's key words
     /// removed (`Days::service_contacts_forget`).
     ServiceContactsForget {
         #[serde(default)]
@@ -624,7 +629,7 @@ enum Extra {
         limit: Option<u64>,
     },
     /// #9388: a known person's own kept things by meaning
-    /// (`Days::semantic_find`), with `LAMP_MEMORY_SEMANTIC=on` only; off,
+    /// (`Days::semantic_find`), with `PAI_MEMORY_SEMANTIC=on` only; off,
     /// an unknown op as before.
     Semantic {
         #[serde(default)]
@@ -748,7 +753,7 @@ fn also_journal(
         .flat_map(crate::search::content_words)
         .collect();
     Some(format!(
-        "lamp-memory: recall also: {} other phrasings, {} terms, {entries} entries, search in {} ms",
+        "pai-memory: recall also: {} other phrasings, {} terms, {entries} entries, search in {} ms",
         also.len(),
         terms.len(),
         took.as_millis()
@@ -1480,11 +1485,11 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             let (source_ids, unknown) = store.known_sources(&person, &source_ids)?;
             if unknown > 0 && source_ids.is_empty() {
                 eprintln!(
-                    "lamp-memory: conversation_end named {unknown} source(s) it no longer has; closed with nothing to observe"
+                    "pai-memory: conversation_end named {unknown} source(s) it no longer has; closed with nothing to observe"
                 );
             } else if unknown > 0 {
                 eprintln!(
-                    "lamp-memory: conversation_end named {unknown} source(s) it no longer has; ended with the rest"
+                    "pai-memory: conversation_end named {unknown} source(s) it no longer has; ended with the rest"
                 );
             }
             if unknown > 0 && source_ids.is_empty() {
@@ -1573,7 +1578,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day,
             after_id,
             settle,
-        } => match store.nightly_prepare(&one(person)?, &day, after_id, settle)? {
+            knowledge,
+        } => match store.nightly_prepare(&one(person)?, &day, after_id, settle, knowledge)? {
             Some(input) => json!({"ok":true,"input":input}),
             None => json!({"ok":true,"reason":"nothing"}),
         },
@@ -1907,7 +1913,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         let mut parsed: Value = serde_json::from_slice(line)
             .map_err(|_| Error::new("bad_json", "the request is not JSON"))?;
         // A forget the voice asked to keep for the account's history
-        // (`LAMP_HISTORY_FORGET=on`): the field is taken off before the
+        // (`PAI_HISTORY_FORGET=on`): the field is taken off before the
         // request is read, so it is a forget as any other besides.
         let unsent_asked = parsed
             .get("op")
@@ -2626,7 +2632,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_MEMORY_ROLE` (the memory owner's design, 6 Nov): a known
+    /// `PAI_MEMORY_ROLE` (the memory owner's design, 6 Nov): a known
     /// person's role is kept across a reopen of the store, read with their
     /// `session_open` only when it asks for `role`, replaced by a new one,
     /// ended by `role_end_session` and by `forget_all`, and never the room's or a
@@ -2881,7 +2887,7 @@ mod tests {
         let line = also_journal("breakfast", &also, 3, took).unwrap();
         assert_eq!(
             line,
-            "lamp-memory: recall also: 2 other phrasings, 3 terms, 3 entries, search in 12 ms"
+            "pai-memory: recall also: 2 other phrasings, 3 terms, 3 entries, search in 12 ms"
         );
         assert!(!line.contains("porridge") && !line.contains("breakfast"));
     }
@@ -3369,7 +3375,7 @@ mod tests {
         }
     }
 
-    /// #2176, `LAMP_MEMORY_REMEMBER_ONCE`: with `once`, what this person
+    /// #2176, `PAI_MEMORY_REMEMBER_ONCE`: with `once`, what this person
     /// already keeps, active and the same words ignoring case, spacing and
     /// a final punctuation mark, is that kept thing, and nothing is written.
     /// Anything else is kept as before.
@@ -3425,7 +3431,7 @@ mod tests {
         }
     }
 
-    /// #2510, `LAMP_MEMORY_REPLACES`: a correction replaces a kept thing
+    /// #2510, `PAI_MEMORY_REPLACES`: a correction replaces a kept thing
     /// by link, only one of this person's, kept, active, not newer and
     /// shown this session; each refusal says why and writes nothing. The
     /// old one is then only history, and forgetting either removes both.

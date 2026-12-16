@@ -24,7 +24,7 @@ pub const NAME: &str = "codex";
 /// `codex exec`'s arguments for one task's words, by its kind. A skill's
 /// run or a make runs with Codex's own sandbox off: the launcher's fence
 /// and a make's checks need their own namespaces, which Codex's sandbox
-/// doesn't allow, and lamp-tasks hands either over only while Codex's
+/// doesn't allow, and pai-tasks hands either over only while Codex's
 /// program is lamp-update's namespaced one (`pai_tasks::direct::takes_runs`).
 pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
     let unboxed: &[&str] = match kind {

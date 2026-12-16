@@ -6,16 +6,16 @@
 //!
 //! The bridge never writes the lamp's skills folders. For a check or a push
 //! it writes the folder into its own state folder ([`SkillsConfig::stage`]),
-//! runs the lamp's own `lamp-skills check` (every check a push meets, in
+//! runs the lamp's own `pai-skills check` (every check a push meets, in
 //! plain words: the package's size, a name or a function a skill on the lamp
-//! has) and, for a push, `lamp-skills pack`, both as itself and with exactly
-//! the environment the product's `lamp-skills.service` gives the running
-//! program (`lamp-skills environment`, read from the unit, so a check holds
+//! has) and, for a push, `pai-skills pack`, both as itself and with exactly
+//! the environment the product's `pai-skills.service` gives the running
+//! program (`pai-skills environment`, read from the unit, so a check holds
 //! a skill to the lamp's own switches); stages
 //! the package as one file, `<sha256>.tar`; and asks root's skills manage
 //! helper on its socket `{"install_kit": SHA256}`. The helper takes the
-//! bridge only while the kit is on (the app's Connect SDK, as
-//! `pai_msgs::kit` reads it), reads that one file, and puts the
+//! bridge while `pai_msgs::kit` allows access (on by default after
+//! setup), reads that one file, and puts the
 //! skill into the developer folder (`pai_skills::package::install_kit_at`).
 //! `skills/list` and `skills/remove` are the helper's `list_kit` and
 //! `remove_kit`. One check or push at a time; what a cut one left in the
@@ -38,7 +38,7 @@ use std::{
 /// own bounds (`pai_skills::package::MOST_PUSHED_BYTES`).
 pub const MOST_FILES: usize = 512;
 pub const MOST_BYTES: usize = 1024 * 1024;
-/// How long `lamp-skills check` or `pack` may take.
+/// How long `pai-skills check` or `pack` may take.
 const PROGRAM_WITHIN: Duration = Duration::from_secs(30);
 /// How long the manage helper may take: it waits up to 4 s for its lock,
 /// then loads every skill on the lamp beside the new one.
@@ -50,7 +50,7 @@ const MOST_SAID: usize = 16 * 1024;
 /// bridge's own stage.
 #[derive(Clone, Debug)]
 pub struct SkillsConfig {
-    /// The lamp's `lamp-skills`, as its product unit runs it.
+    /// The lamp's `pai-skills`, as its product unit runs it.
     pub program: PathBuf,
     /// The bridge's stage for checks and pushes: its state folder's
     /// `skills/` (`pai_skills::package::KIT_DIR`), which the manage helper
@@ -59,7 +59,7 @@ pub struct SkillsConfig {
     /// The lamp's own skills folder, for `check`'s rule that a push never
     /// takes a name there.
     pub lamp_skills: PathBuf,
-    /// The system's units, where the product's `lamp-skills.service` and
+    /// The system's units, where the product's `pai-skills.service` and
     /// its drop-ins are: check and pack run with what they set.
     pub units: PathBuf,
 }
@@ -67,23 +67,23 @@ pub struct SkillsConfig {
 impl Default for SkillsConfig {
     fn default() -> Self {
         Self {
-            program: PathBuf::from("/opt/lampOS/skills/current/lamp-skills"),
-            stage: PathBuf::from("/var/lib/lampos-bridge/skills"),
-            lamp_skills: PathBuf::from("/var/lib/lampOS/skills"),
+            program: PathBuf::from("/opt/pai/skills/current/pai-skills"),
+            stage: PathBuf::from("/var/lib/pai-bridge/skills"),
+            lamp_skills: PathBuf::from("/var/lib/pai/skills"),
             units: PathBuf::from("/etc/systemd/system"),
         }
     }
 }
 
 /// The environment's say over each of [`SkillsConfig`]'s paths, for a lamp
-/// on a desktop: `lamp-skills`, the stage, the lamp's skills folder, the
+/// on a desktop: `pai-skills`, the stage, the lamp's skills folder, the
 /// units (a desktop names the repository's `deploy/product`). An absolute
 /// path only; no unit sets them.
 pub const ENVIRONMENT: [&str; 4] = [
-    "LAMP_BRIDGE_SKILLS_PROGRAM",
-    "LAMP_BRIDGE_SKILLS_STAGE",
-    "LAMP_BRIDGE_LAMP_SKILLS",
-    "LAMP_BRIDGE_SKILLS_UNITS",
+    "PAI_BRIDGE_SKILLS_PROGRAM",
+    "PAI_BRIDGE_SKILLS_STAGE",
+    "PAI_BRIDGE_LAMP_SKILLS",
+    "PAI_BRIDGE_SKILLS_UNITS",
 ];
 
 impl SkillsConfig {
@@ -112,8 +112,8 @@ impl SkillsConfig {
     }
 }
 
-/// What the product's `lamp-skills.service` gives the running program, as
-/// the lamp's own `lamp-skills environment` reads it from the unit and its
+/// What the product's `pai-skills.service` gives the running program, as
+/// the lamp's own `pai-skills environment` reads it from the unit and its
 /// drop-ins: every name and value.
 type Environment = Vec<(String, String)>;
 
@@ -238,14 +238,14 @@ fn clear(stage: &Path) {
         };
         if let Err(error) = gone {
             eprintln!(
-                "lamp-bridge: skills: {} not cleared: {error}",
+                "pai-bridge: skills: {} not cleared: {error}",
                 path.display()
             );
         }
     }
 }
 
-/// What a run of the lamp's `lamp-skills` said: its exit code, its
+/// What a run of the lamp's `pai-skills` said: its exit code, its
 /// standard output, and its words (the standard output, then the standard
 /// error), bounded.
 struct Said {
@@ -254,7 +254,7 @@ struct Said {
     words: String,
 }
 
-/// The lamp's `lamp-skills` run with `arguments`; with `environment`, with
+/// The lamp's `pai-skills` run with `arguments`; with `environment`, with
 /// exactly it and the bridge's `PATH`, nothing else of the bridge's own.
 async fn run(
     program: &Path,
@@ -312,8 +312,8 @@ async fn run(
     })
 }
 
-/// `lamp-skills environment --units <the units>`: what the product's
-/// `lamp-skills.service` gives the running program. `Err` with no such
+/// `pai-skills environment --units <the units>`: what the product's
+/// `pai-skills.service` gives the running program. `Err` with no such
 /// unit, or the program not run as asked: a check is never made with the
 /// bridge's own environment instead.
 async fn product_environment(config: &SkillsConfig) -> Result<Environment, String> {
@@ -329,7 +329,7 @@ async fn product_environment(config: &SkillsConfig) -> Result<Environment, Strin
     .await?;
     if said.code != Some(0) {
         return Err(format!(
-            "lamp-skills environment did not run as asked: {}",
+            "pai-skills environment did not run as asked: {}",
             said.words
         ));
     }
@@ -338,10 +338,10 @@ async fn product_environment(config: &SkillsConfig) -> Result<Environment, Strin
             .into_iter()
             .map(|(name, value)| match value {
                 Value::String(value) => Ok((name, value)),
-                other => Err(format!("lamp-skills environment gave {name} as {other}")),
+                other => Err(format!("pai-skills environment gave {name} as {other}")),
             })
             .collect(),
-        _ => Err(format!("lamp-skills environment said {}", said.out)),
+        _ => Err(format!("pai-skills environment said {}", said.out)),
     }
 }
 
@@ -350,11 +350,11 @@ async fn product_environment(config: &SkillsConfig) -> Result<Environment, Strin
 fn of_the_skill(words: &str, folder: &Path, name: &str) -> String {
     words
         .replace(&folder.display().to_string(), name)
-        .replace("lamp-skills: ", "")
+        .replace("pai-skills: ", "")
 }
 
 /// `skills/check`: the folder held to every check a push meets on this lamp
-/// (`lamp-skills check`), nothing installed. `{"ok": true, "said"}` when it
+/// (`pai-skills check`), nothing installed. `{"ok": true, "said"}` when it
 /// is ready to push, `{"ok": false, "error"}` with why not.
 pub async fn check(config: &SkillsConfig, request: &Map<String, Value>) -> Result<Value, String> {
     let (name, files) = match folder_of(request) {
@@ -386,7 +386,7 @@ async fn staged(
         .map_err(|error| format!("{}: {error}", config.stage.display()))
 }
 
-/// `lamp-skills check --dir <the lamp's skills> FOLDER`, with the product
+/// `pai-skills check --dir <the lamp's skills> FOLDER`, with the product
 /// unit's `environment` (its developer folder among it): `Ok(Ok(said))`
 /// ready, `Ok(Err(why))` not ready, `Err` the program not run as asked.
 async fn checked(
@@ -410,7 +410,7 @@ async fn checked(
     match said.code {
         Some(0) => Ok(Ok(words)),
         Some(1) => Ok(Err(words)),
-        _ => Err(format!("lamp-skills check did not run as asked: {words}")),
+        _ => Err(format!("pai-skills check did not run as asked: {words}")),
     }
 }
 
@@ -470,7 +470,7 @@ async fn pushed(
                 .flatten()
                 .map(|entry| entry.path())
                 .find(|path| path.extension().is_some_and(|extension| extension == "tar"))
-                .ok_or_else(|| io::Error::other("lamp-skills pack wrote no package"))?;
+                .ok_or_else(|| io::Error::other("pai-skills pack wrote no package"))?;
             let bytes = fs::read(&tar)?;
             let sha256 = hex(&Sha256::digest(&bytes));
             // Whole or not at all, under the name the helper is asked for.
@@ -547,11 +547,11 @@ mod tests {
         thread,
     };
 
-    /// A stand-in for the lamp's `lamp-skills`: `environment` gives the
+    /// A stand-in for the lamp's `pai-skills`: `environment` gives the
     /// units folder's `environment.json`, as the real one gives what the
     /// product's unit sets; `check` and `pack` refuse anything of the
     /// bridge's own environment (its `HOME`), and a script's mail grant
-    /// (`gmail.txt`) unless `LAMP_AGENT_SERVICES` is on, as the real one
+    /// (`gmail.txt`) unless `PAI_AGENT_SERVICES` is on, as the real one
     /// does; `check` says the folder is ready unless it holds `refuse.txt`;
     /// `pack` writes a small package.
     const FAKE: &str = r#"#!/bin/sh
@@ -566,7 +566,7 @@ check)
     echo "$folder: not ready: the bridge's own environment came with it"
     exit 1
   fi
-  if [ -e "$folder/gmail.txt" ] && [ "$LAMP_AGENT_SERVICES" != on ]; then
+  if [ -e "$folder/gmail.txt" ] && [ "$PAI_AGENT_SERVICES" != on ]; then
     echo "$folder: not ready: grants: \"gmail-read\" is not a grant"
     exit 1
   fi
@@ -578,7 +578,7 @@ check)
   ;;
 pack)
   out="$3"; folder="$4"; name=$(basename "$folder")
-  if [ -n "$HOME" ] || { [ -e "$folder/gmail.txt" ] && [ "$LAMP_AGENT_SERVICES" != on ]; }; then
+  if [ -n "$HOME" ] || { [ -e "$folder/gmail.txt" ] && [ "$PAI_AGENT_SERVICES" != on ]; }; then
     echo "not packed: grants: \"gmail-read\" is not a grant"
     exit 1
   fi
@@ -619,7 +619,7 @@ esac
         )));
         let _ = fs::remove_dir_all(dir.path());
         fs::create_dir_all(dir.path()).unwrap();
-        let program = dir.path().join("lamp-skills");
+        let program = dir.path().join("pai-skills");
         fs::write(&program, FAKE).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         // The product unit's environment, as the stand-in gives it: none.
@@ -707,19 +707,19 @@ esac
         let product = SkillsConfig::from_environment(|_| None);
         assert_eq!(
             product.program,
-            Path::new("/opt/lampOS/skills/current/lamp-skills")
+            Path::new("/opt/pai/skills/current/pai-skills")
         );
-        assert_eq!(product.stage, Path::new("/var/lib/lampos-bridge/skills"));
-        assert_eq!(product.lamp_skills, Path::new("/var/lib/lampOS/skills"));
+        assert_eq!(product.stage, Path::new("/var/lib/pai-bridge/skills"));
+        assert_eq!(product.lamp_skills, Path::new("/var/lib/pai/skills"));
         assert_eq!(product.units, Path::new("/etc/systemd/system"));
         let moved = SkillsConfig::from_environment(|variable| match variable {
-            "LAMP_BRIDGE_SKILLS_PROGRAM" => Some("/tmp/bin/lamp-skills".into()),
-            "LAMP_BRIDGE_SKILLS_STAGE" => Some("relative/stage".into()),
-            "LAMP_BRIDGE_LAMP_SKILLS" => Some("/tmp/skills".into()),
-            "LAMP_BRIDGE_SKILLS_UNITS" => Some("/tmp/units".into()),
+            "PAI_BRIDGE_SKILLS_PROGRAM" => Some("/tmp/bin/pai-skills".into()),
+            "PAI_BRIDGE_SKILLS_STAGE" => Some("relative/stage".into()),
+            "PAI_BRIDGE_LAMP_SKILLS" => Some("/tmp/skills".into()),
+            "PAI_BRIDGE_SKILLS_UNITS" => Some("/tmp/units".into()),
             _ => None,
         });
-        assert_eq!(moved.program, Path::new("/tmp/bin/lamp-skills"));
+        assert_eq!(moved.program, Path::new("/tmp/bin/pai-skills"));
         assert_eq!(moved.stage, product.stage, "a relative path is not taken");
         assert_eq!(moved.lamp_skills, Path::new("/tmp/skills"));
         assert_eq!(moved.units, Path::new("/tmp/units"));
@@ -728,22 +728,22 @@ esac
     #[tokio::test]
     async fn check_and_push_run_with_the_product_units_environment_and_nothing_else() {
         let lamp = lamp();
-        // What the lamp's lamp-skills reads from the product's unit (the
+        // What the lamp's pai-skills reads from the product's unit (the
         // stand-in's file): the linked services on, as the product has them.
         let units = lamp.dir.path().join("units");
         fs::create_dir_all(&units).unwrap();
         fs::write(
             units.join("environment.json"),
-            r#"{"LAMP_AGENT_SERVICES": "on"}"#,
+            r#"{"PAI_AGENT_SERVICES": "on"}"#,
         )
         .unwrap();
         let config = SkillsConfig::from_environment(|variable| {
             let at = |name: &str| Some(lamp.dir.path().join(name).display().to_string());
             match variable {
-                "LAMP_BRIDGE_SKILLS_PROGRAM" => at("lamp-skills"),
-                "LAMP_BRIDGE_SKILLS_STAGE" => at("stage"),
-                "LAMP_BRIDGE_LAMP_SKILLS" => at("skills"),
-                "LAMP_BRIDGE_SKILLS_UNITS" => at("units"),
+                "PAI_BRIDGE_SKILLS_PROGRAM" => at("pai-skills"),
+                "PAI_BRIDGE_SKILLS_STAGE" => at("stage"),
+                "PAI_BRIDGE_LAMP_SKILLS" => at("skills"),
+                "PAI_BRIDGE_SKILLS_UNITS" => at("units"),
                 _ => None,
             }
         });
@@ -769,7 +769,7 @@ esac
         assert!(
             failed
                 .as_ref()
-                .is_err_and(|why| why.starts_with("lamp-skills environment did not run as asked")),
+                .is_err_and(|why| why.starts_with("pai-skills environment did not run as asked")),
             "{failed:?}"
         );
     }

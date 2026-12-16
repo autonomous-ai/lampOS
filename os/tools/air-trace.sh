@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Record one real air event on a lamp as a skill test case (#1684): a kettle, toast, a candle blown out, a match.
-# Run on the Mac, beside the lamp. On the lamp it runs only `lamp-bus record` of the skill's topics, as LAMP_USER (no
+# Run on the Mac, beside the lamp. On the lamp it runs only `pai-bus record` of the skill's topics, as LAMP_USER (no
 # sudo), into a temp folder it removes when it ends: no unit is stopped or started, no setting or file outside that
-# folder is changed, and lamp-update is never touched. The sensor is the SEN63C (`lamp-air`, `air/state` every 5 s).
+# folder is changed, and lamp-update is never touched. The sensor is the SEN63C (`pai-air`, `air/state` every 5 s).
 #
 #   LAMP_HOST=<lamp> os/tools/air-trace.sh [--dry-run] [--skill smoky-air|dusty-air] [--force] EVENT [NOTE...]
 #
@@ -15,10 +15,10 @@
 #      switched on, the candle blown out, the match struck), and Enter again when it ends (the kettle off; for a
 #      blink of an event, at once).
 #   3. 5 minutes after the end (AIR_POST_S), counted down; then the recording stops and is copied back.
-#   4. The case folder: each topic's `.jsonl` exactly as `lamp-bus record` wrote it (only a line cut short by the
+#   4. The case folder: each topic's `.jsonl` exactly as `pai-bus record` wrote it (only a line cut short by the
 #      stop is left out), and an expect.toml with `clock` (the local time of its first message), the two marks in
 #      seconds from the first message, the PM2.5 before and after, and the verdict left for the person who saw the
-#      event to fill in. Until they do, `lamp-skills test` fails the case, so it can't pass unread.
+#      event to fill in. Until they do, `pai-skills test` fails the case, so it can't pass unread.
 # A folder that is there already is kept (exit 3), unless it is one of the placeholders (an expect.toml marked
 # PLACEHOLDER and no .jsonl), whose event lines are carried into the new expect.toml, or --force is given.
 # Ctrl-C, or any failure before the recording is stopped, stops it and removes the lamp's temp folder; nothing is
@@ -35,7 +35,7 @@
 #                   LAMP_USER and LAMP_SSH_KEY as in played/README.md). A lamp that still takes only a password gets
 #                   your key once, by the person at the Mac: `ssh-copy-id orangepi@<lamp>.local` (os/docs/joining.md,
 #                   "SSH by key only"); no password is ever typed into this tool.
-#   LAMP_BUS        lamp-bus on the lamp (/usr/local/bin/lamp-bus)
+#   LAMP_BUS        pai-bus on the lamp (/usr/local/bin/pai-bus)
 #   AIR_PRE_S, AIR_POST_S, AIR_CAP_S, AIR_FIRST_S   120, 300, 3600, 15
 #   AIR_REMOTE_TMP  where the lamp's temp folder goes (/tmp); AIR_LINGER_S, how long after its end it removes it if the Mac never does (900)
 #   AIR_SKILLS_DIR  where the skills are (this checkout's skills)
@@ -73,7 +73,7 @@ if [ -z "${LAMP_HOST:-}" ]; then
   exit 2
 fi
 LAMP_SSH=${LAMP_SSH:-$HERE/played/lamp_ssh}
-BUS=${LAMP_BUS:-/usr/local/bin/lamp-bus}
+BUS=${LAMP_BUS:-/usr/local/bin/pai-bus}
 PRE=${AIR_PRE_S:-120}
 POST=${AIR_POST_S:-300}
 CAP=${AIR_CAP_S:-3600}
@@ -124,7 +124,7 @@ REMOTE='set -u
 cmd=$1; bus=$2; base=$3; shift 3
 mine() { case $1 in "$base"/air-trace.??????) [ -d "$1" ] ;; *) false ;; esac; }
 case $cmd in
-  check) [ -x "$bus" ] || { echo "no lamp-bus at $bus" >&2; exit 4; }; date +%s ;;
+  check) [ -x "$bus" ] || { echo "no pai-bus at $bus" >&2; exit 4; }; date +%s ;;
   start)
     cap=$1; linger=$2; shift 2
     d=$(mktemp -d "$base/air-trace.XXXXXX") || exit 6
@@ -167,7 +167,7 @@ trap 'say "stopped by Ctrl-C"; exit 5' INT TERM
 
 say "air-trace: $EVENT for $SKILL on $LAMP_HOST ($TOPICS); log $LOG"
 t0=$(date +%s)
-remote_now=$(lamp check) || { say "air-trace.sh: the lamp does not answer, or has no lamp-bus at $BUS"; exit 4; }
+remote_now=$(lamp check) || { say "air-trace.sh: the lamp does not answer, or has no pai-bus at $BUS"; exit 4; }
 t1=$(date +%s)
 OFFSET=$((remote_now - (t0 + t1) / 2))   # the lamp's clock less the Mac's, in seconds
 [ "$OFFSET" -ge -2 ] && [ "$OFFSET" -le 2 ] || say "note: the lamp's clock is ${OFFSET} s from the Mac's; the marks allow for it"
@@ -182,7 +182,7 @@ while [ $(( $(date +%s) - STARTED )) -lt "$FIRST" ]; do
   sleep 1
 done
 if [ "${n:-0}" -le 0 ]; then
-  say "air-trace.sh: no air/state reading in ${FIRST} s: is lamp-air running, and does its sensor answer? Nothing written."
+  say "air-trace.sh: no air/state reading in ${FIRST} s: is pai-air running, and does its sensor answer? Nothing written."
   exit 4
 fi
 say "the sensor answers. Keep the room still: window shut, fan off."
@@ -271,7 +271,7 @@ say = {
 }[skill]
 out = [
     "# Recorded on a lamp with os/tools/air-trace.sh, %s (#1684)%s." % (time.strftime("%Y-%m-%d", time.localtime(base / 1000)), (": " + note) if note else ""),
-    "# air/state every 5 s from the SEN63C, as `lamp-bus record` wrote it, not edited.",
+    "# air/state every 5 s from the SEN63C, as `pai-bus record` wrote it, not edited.",
     "# Marks, in seconds from the first message: the event started at %d s and ended at %d s;" % (rel(start_ms), rel(end_ms)),
     "# the recording ends at %d s (%s s of quiet asked before, %s s after)." % (rel(last), pre, post),
     "# PM2.5 (ug/m3): %s lowest and %s highest before the start; %s highest from the start on; %s at the end." % (
@@ -280,7 +280,7 @@ out = [
     'clock = "%s"' % clock,
     "",
     "# THE VERDICT, for the person who saw the event: uncomment ONE of the two below.",
-    "# Until then `lamp-skills test` fails this case (\"none = true or lists [[expect]], one of them\").",
+    "# Until then `pai-skills test` fails this case (\"none = true or lists [[expect]], one of them\").",
     "# It should say nothing:",
     "# none = true",
     "# It should speak once: set each `at` (seconds from the first message) and `within`:",

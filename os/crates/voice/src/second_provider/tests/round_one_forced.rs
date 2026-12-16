@@ -2,7 +2,7 @@
 //! me a skill that when I say apple file has an agent write three apple
 //! facts into a file", went to `start_agent_task` twice of two, and the
 //! journal could not say whether round 1 was forced to `make_skill`
-//! (`LAMP_MAKE_SKILL_ASKED`) or whether the line was read as a make ask.
+//! (`PAI_MAKE_SKILL_ASKED`) or whether the line was read as a make ask.
 //! Round 1's line says what it was offered and forced, whether the line
 //! asks to make a skill and how many sentences it has: names, `y`/`n` and a
 //! count, never a word of the line.
@@ -15,7 +15,7 @@ const ONE: &str = "Lamp, make me a skill that when I say apple file, has an agen
 const TWO: &str = "Lamp, make me a skill that when I say apple file. Has an agent write three apple facts into a file for me.";
 
 /// A chat that declares `start_agent_task`, and `make_skill` with `make`,
-/// forced as `LAMP_MAKE_SKILL_ASKED` forces it.
+/// forced as `PAI_MAKE_SKILL_ASKED` forces it.
 fn chat(make: bool) -> Chat {
     let declare: Declare = Arc::new(move || {
         let mut tools = crate::remember::tools_with(false);
@@ -51,23 +51,23 @@ fn round_one_says_its_force_and_the_make_ask_never_its_words() {
     let made = chat(true);
     assert_eq!(
         line(&made, ONE),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name standing=n"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=1 ask_in=1 opening=name standing=n"
     );
     assert_eq!(
         line(&made, TWO),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=2 ask_in=1 opening=name standing=n"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=2 ask_in=1 opening=name standing=n"
     );
-    // Without make_skill declared (`LAMP_MAKE_SKILL` off) nothing is
+    // Without make_skill declared (`PAI_MAKE_SKILL` off) nothing is
     // forced, though the line asks to make one.
     assert_eq!(
         line(&chat(false), ONE),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=n forced=none make_ask=y sentences=1 ask_in=1 opening=name standing=n"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=n forced=none make_ask=y sentences=1 ask_in=1 opening=name standing=n"
     );
     // Services that cannot say what was offered or forced say `?`.
     let messages = [Message::user(ONE)];
     assert_eq!(
         crate::second_provider::round_one_line(7, &messages, |_| None, None),
-        "lamp-voice second: request 7: round 1: task_offered=? make_offered=? forced=? make_ask=y sentences=1 ask_in=1 opening=name standing=n"
+        "pai-voice second: request 7: round 1: task_offered=? make_offered=? forced=? make_ask=y sentences=1 ask_in=1 opening=name standing=n"
     );
     // A round whose last message is no person's line has no ask to read.
     let noted = [Message::user(ONE), Message::system("(A note.)")];
@@ -98,12 +98,12 @@ fn a_make_past_the_lamps_name_heard_as_another_word_is_forced_on_a_named_line_al
     crate::tools::make_skill_asked::heard_named(LYNN, true);
     assert_eq!(
         line(&made, LYNN),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=1 ask_in=1 opening=misheard standing=n"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=1 ask_in=1 opening=misheard standing=n"
     );
     crate::tools::make_skill_asked::heard_named(ANNA, false);
     assert_eq!(
         line(&made, ANNA),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=1 ask_in=none opening=none standing=n"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=1 ask_in=none opening=none standing=n"
     );
     // The same words heard again with no name heard are not forced.
     crate::tools::make_skill_asked::heard_named(LYNN, false);
@@ -119,15 +119,15 @@ fn a_make_past_the_lamps_name_heard_as_another_word_is_forced_on_a_named_line_al
 /// sentences ("Hey Lamp." and the make) and round 1 said `forced=none
 /// make_ask=n sentences=2` three times of three. The make past the name is
 /// read as the make past a misheard name is ([`past_the_name_heard_as`]).
-const LAMP_STOP: &str = "Hey Lamp. Make me a skill that, when I say apple file, has an agent write three apple facts into a file for me.";
+const PAI_STOP: &str = "Hey Lamp. Make me a skill that, when I say apple file, has an agent write three apple facts into a file for me.";
 
 #[test]
 fn a_make_after_the_lamps_own_name_set_off_by_a_stop_is_forced() {
     let made = chat(true);
-    crate::tools::make_skill_asked::heard_named(LAMP_STOP, true);
+    crate::tools::make_skill_asked::heard_named(PAI_STOP, true);
     assert_eq!(
-        line(&made, LAMP_STOP),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=2 ask_in=2 opening=name standing=n"
+        line(&made, PAI_STOP),
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=2 ask_in=2 opening=name standing=n"
     );
 }
 
@@ -142,21 +142,21 @@ fn round_one_says_which_sentence_asks_and_how_the_line_opens() {
     let split = "Hey Lamp, make me a skill that when I say apple file. Has an agent write three apple facts into a file for me.";
     assert_eq!(
         line(&made, split),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=2 ask_in=1 opening=name standing=n"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=2 ask_in=1 opening=name standing=n"
     );
     assert_eq!(
         line(&made, "Hey Lamp. Make me a skill that hums at noon."),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=2 ask_in=2 opening=name standing=n"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=2 ask_in=2 opening=name standing=n"
     );
     let misheard = "Hey, Lynn, make me a skill that hums at noon.";
     crate::tools::make_skill_asked::heard_named(misheard, true);
     assert_eq!(
         line(&made, misheard),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=1 ask_in=1 opening=misheard standing=n"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=1 ask_in=1 opening=misheard standing=n"
     );
     assert_eq!(
         line(&made, "What skills did you make?"),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=1 ask_in=none opening=none standing=n"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=1 ask_in=none opening=none standing=n"
     );
     for word in ["Lynn", "hums", "noon", "apple"] {
         assert!(!line(&made, split).contains(word), "{word:?}");
@@ -174,14 +174,14 @@ fn round_one_says_whether_the_line_is_a_phrase_trigger_ask() {
     crate::tools::make_skill_asked::set_trigger_here(Some(false));
     assert_eq!(
         line(&made, said),
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=1 ask_in=none opening=none standing=y"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=none make_ask=n sentences=1 ask_in=none opening=none standing=y"
     );
     crate::tools::make_skill_asked::set_trigger_here(Some(true));
     let forced = line(&made, said);
     crate::tools::make_skill_asked::set_trigger_here(None);
     assert_eq!(
         forced,
-        "lamp-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=1 ask_in=none opening=none standing=y"
+        "pai-voice second: request 7: round 1: task_offered=y make_offered=y forced=make_skill make_ask=y sentences=1 ask_in=none opening=none standing=y"
     );
     assert!(!forced.contains("urgent"), "{forced}");
 }

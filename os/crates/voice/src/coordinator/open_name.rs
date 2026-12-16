@@ -22,7 +22,7 @@ const GOES_ON_WITHIN_US: u64 = crate::second_provider::OPEN_NAME_WITHIN.as_micro
 /// The second route carries a bare call into the next line when name carry is on.
 pub(super) fn call_takes_next_from_environment() -> bool {
     enabled(
-        std::env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
+        pai_env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
             .ok()
             .as_deref(),
     )

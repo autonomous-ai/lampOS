@@ -1,4 +1,4 @@
-//! `LAMP_CARE_LINE` on the second route (#7689): a line with words of
+//! `PAI_CARE_LINE` on the second route (#7689): a line with words of
 //! self-harm is told so beside it, and its answer is followed by the fixed
 //! care line for the lamp's region and language, never the model's words.
 //! An ordinary line, and every line with the switch off, go on as before.

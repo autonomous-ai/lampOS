@@ -1,4 +1,4 @@
-//! `lamp-controls`'s integration tests, one module a file, built as one binary so
+//! `pai-controls`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
 //! `tests/strip_worker.rs` stays a binary of its own: it runs that binary again
 //! by a test's name, and its children share no process with other tests.

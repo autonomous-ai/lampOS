@@ -1,6 +1,6 @@
 //! How loud this home's person is when they call the lamp from their own
 //! chair (#753): the measurement setup takes, and the file it keeps, for the
-//! voice's busy-near rule (lamp-voice `attention::NEAR_RISE_DB`).
+//! voice's busy-near rule (pai-voice `attention::NEAR_RISE_DB`).
 //!
 //! That rule lets a call out in a busy room with no face seen when the name
 //! is heard at [`SCORE`] or more while the room microphone (mic1) rose
@@ -28,9 +28,9 @@ use std::io::{self, Write};
 use std::path::Path;
 
 /// Where setup keeps the result and the voice reads it.
-pub const FILE: &str = "/var/lib/lampOS/voice/near-call.json";
+pub const FILE: &str = "/var/lib/pai/voice/near-call.json";
 /// A name heard at least this surely: the busy-near rule's own bar
-/// (lamp-voice `attention::NEAR_SCORE`).
+/// (pai-voice `attention::NEAR_SCORE`).
 pub const SCORE: f32 = 0.95;
 /// The rule's bar when nothing was measured, or the file is unfit.
 pub const DEFAULT_RISE_DB: f32 = 18.0;
@@ -67,7 +67,7 @@ pub const HIGHEST_DB: f32 = 24.0;
 /// Accepted tries further apart than this are not one way of calling.
 pub const MOST_SPREAD_DB: f32 = 10.0;
 
-/// One hearing of the name (`name/heard`, lamp-name).
+/// One hearing of the name (`name/heard`, pai-name).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hearing {
     /// When the name began to be heard: the message's time less its

@@ -11,11 +11,11 @@ use pai_bus::{
 };
 use std::collections::VecDeque;
 
-// The agent grant route in lamp-control uses only these public reads.
+// The agent grant route in pai-control uses only these public reads.
 // Its gated prepare, confirm and private result reads stay on its app path.
-const CONTROL: &str = "lamp-control.service";
+const CONTROL: &str = "pai-control.service";
 const CONTROL_READS: &[&str] = &["status", "targets"];
-const VOICE: &str = "lamp-voice.service";
+const VOICE: &str = "pai-voice.service";
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[
     "status",
@@ -157,10 +157,10 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
 
 fn writers(op: &str) -> Vec<Writer> {
     if op == "answer" {
-        return vec![Writer::new(SKILLS, "lampos")];
+        return vec![Writer::new(SKILLS, "pai")];
     }
     let mut writers = if APP.contains(&op) {
-        vec![Writer::new(APP_CALLER_UNIT, "lampos")]
+        vec![Writer::new(APP_CALLER_UNIT, "pai")]
     } else {
         vec![Writer::new(VOICE, "root")]
     };
@@ -168,12 +168,12 @@ fn writers(op: &str) -> Vec<Writer> {
         writers.extend(UPDATE_CALLER_UNITS.map(|unit| Writer::new(unit, "root")));
     }
     if CONTROL_READS.contains(&op) {
-        writers.push(Writer::new(CONTROL, "lampos"));
+        writers.push(Writer::new(CONTROL, "pai"));
     }
     writers
 }
 fn stem(op: &str) -> String {
-    let mut name = String::from("lamp_msgs/Tasks");
+    let mut name = String::from("pai_msgs/Tasks");
     for word in op.strip_prefix("app_").unwrap_or(op).split('_') {
         name.push_str(&word[..1].to_ascii_uppercase());
         name.push_str(&word[1..]);
@@ -208,13 +208,8 @@ impl Bridge {
             )?;
             services.push(Endpoint { op, server });
         }
-        let run = action::Server::bind_private(
-            bus,
-            "tasks/run",
-            "lamp_msgs/TasksRun",
-            "tasks",
-            &allowed,
-        )?;
+        let run =
+            action::Server::bind_private(bus, "tasks/run", "pai_msgs/TasksRun", "tasks", &allowed)?;
         Ok(Self {
             services,
             run,
@@ -523,7 +518,7 @@ mod tests {
             None,
             Some(SKILLS),
             Some(APP_CALLER_UNIT),
-            Some("lamp-peek.service"),
+            Some("pai-peek.service"),
         ] {
             assert!(route(&trusted, unit).is_err());
         }
@@ -535,7 +530,7 @@ mod tests {
         assert!(route(&read, Some(VOICE)).is_err());
         for op in READS.iter().chain(VOICE_OPS).chain(APP) {
             assert!(!op.contains("sign_in"));
-            assert!(stem(op).strip_prefix("lamp_msgs/").unwrap().len() <= 25);
+            assert!(stem(op).strip_prefix("pai_msgs/").unwrap().len() <= 25);
         }
     }
 

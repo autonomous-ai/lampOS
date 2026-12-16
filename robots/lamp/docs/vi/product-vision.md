@@ -1,5 +1,7 @@
 # AI Lamp — Tầm Nhìn Sản Phẩm
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 > **Chiếc đèn bàn tốt nhất thế giới.**
 > Không chỉ chiếu sáng — nó hiểu bạn, sống cùng bạn, và thực sự hữu ích.
 

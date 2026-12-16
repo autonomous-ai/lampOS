@@ -1,12 +1,12 @@
-//! `lamp-tasks skill` (#5978): the lamp's own Hermes lists and calls the
+//! `pai-tasks skill` (#5978): the lamp's own Hermes lists and calls the
 //! lamp's skill tools the same way the voice does, from the shell it runs
 //! commands in. The image has no Python, so the caller is this program,
 //! which is on every lamp that has the tasks part.
 //!
-//! - `lamp-tasks skill list`: the tools in [`TOOLS_DIR`]'s `tools.json`
+//! - `pai-tasks skill list`: the tools in [`TOOLS_DIR`]'s `tools.json`
 //!   (`{"tools":[{"name":..,"description":..,"parameters":..}]}`), printed
 //!   as one JSON line `{"ok":true,"tools":[...]}`.
-//! - `lamp-tasks skill call NAME ['{"key":"value"}']`: one line
+//! - `pai-tasks skill call NAME ['{"key":"value"}']`: one line
 //!   `{"op":"call","name":NAME,"args":{...}}` on [`TOOLS_DIR`]'s
 //!   `call.sock`, and the one line back printed as it came:
 //!   `{"ok":true,"result":{...}}` or `{"ok":false,"error":"..."}`.
@@ -28,12 +28,12 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// lamp-skills' tools folder (`lamp-skills --tools-dir`), the voice's
-/// `LAMP_SKILLS_DIR`.
-pub const TOOLS_DIR: &str = "/run/lampos-skills";
+/// pai-skills' tools folder (`pai-skills --tools-dir`), the voice's
+/// `PAI_SKILLS_DIR`.
+pub const TOOLS_DIR: &str = "/run/pai-skills";
 /// This program on a lamp, as the guidance names it
-/// (`deploy/product/lamp-tasks.service`).
-pub const PROGRAM: &str = "/opt/lampOS/tasks/current/lamp-tasks";
+/// (`deploy/product/pai-tasks.service`).
+pub const PROGRAM: &str = "/opt/pai/tasks/current/pai-tasks";
 /// The tool list, beside the socket.
 pub const CATALOG_FILE: &str = "tools.json";
 /// The call socket.
@@ -46,7 +46,7 @@ pub const DEADLINE: Duration = Duration::from_secs(3);
 pub const MOST_CATALOG_BYTES: u64 = 65_536;
 /// The longest answer read.
 pub const MOST_ANSWER_BYTES: u64 = 65_536;
-/// The longest line sent: lamp-skills reads 8192 bytes of it.
+/// The longest line sent: pai-skills reads 8192 bytes of it.
 pub const MOST_CALL_BYTES: usize = 8_192;
 
 /// Exit status for the skills' own `ok:false`.
@@ -55,7 +55,7 @@ pub const EXIT_REFUSED_BY_SKILLS: i32 = 1;
 pub const EXIT_REFUSED_HERE: i32 = 2;
 
 const USAGE: &str =
-    "usage: lamp-tasks skill list | lamp-tasks skill call NAME ['{\"key\":\"value\"}']";
+    "usage: pai-tasks skill list | pai-tasks skill call NAME ['{\"key\":\"value\"}']";
 
 /// The tools `dir`'s `tools.json` lists, each an object with a name.
 pub fn tools(dir: &Path) -> Result<Vec<Value>, String> {
@@ -91,7 +91,7 @@ pub fn call(dir: &Path, name: &str, args: &str, deadline: Duration) -> Result<Va
     let known = tools(dir)?;
     if !known.iter().any(|tool| tool["name"] == name) {
         return Err(format!(
-            "no skill tool named {name}; see: lamp-tasks skill list"
+            "no skill tool named {name}; see: pai-tasks skill list"
         ));
     }
     let mut line = serde_json::to_vec(&json!({"op": "call", "name": name, "args": args}))
@@ -101,7 +101,7 @@ pub fn call(dir: &Path, name: &str, args: &str, deadline: Duration) -> Result<Va
     }
     line.push(b'\n');
     let socket = dir.join(CALL_SOCKET);
-    // Never through a link: only lamp-skills' own socket in this folder.
+    // Never through a link: only pai-skills' own socket in this folder.
     let is_socket =
         fs::symlink_metadata(&socket).is_ok_and(|metadata| metadata.file_type().is_socket());
     if !is_socket {
@@ -150,7 +150,7 @@ fn refused(why: impl Into<String>) -> (String, i32) {
     )
 }
 
-/// `lamp-tasks skill ARGS...` on `dir`: the JSON line to print and the
+/// `pai-tasks skill ARGS...` on `dir`: the JSON line to print and the
 /// exit status.
 pub fn run(dir: &Path, args: &[String]) -> (String, i32) {
     match args {

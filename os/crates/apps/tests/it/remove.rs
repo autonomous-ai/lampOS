@@ -12,7 +12,7 @@ fn write(path: &Path, text: &str) {
 }
 
 /// An installed app as systemd leaves it: code with a `current` link, data
-/// at the private path behind the `/var/lib/lampOS/apps/<name>` link.
+/// at the private path behind the `/var/lib/pai/apps/<name>` link.
 fn installed(layout: &Layout, name: &str) {
     write(&layout.code.join(name).join("1.0.0/src/app.py"), "x");
     symlink("1.0.0", layout.code.join(name).join("current")).unwrap();
@@ -49,14 +49,14 @@ fn remove_runs_in_one_order_and_leaves_nothing() {
     assert_eq!(
         fx.calls,
         [
-            "/usr/bin/systemctl stop -- lamp-app@x.service",
-            "/usr/bin/systemctl stop -- lamp-app-net@x.service",
-            "empty? lamp-app@x.service",
-            "empty? lamp-app-net@x.service",
-            "/usr/bin/systemctl reset-failed -- lamp-app@x.service",
-            "/usr/bin/systemctl reset-failed -- lamp-app-net@x.service",
-            "/usr/bin/systemctl clean --what=state -- lamp-app@x.service",
-            "/usr/bin/systemctl clean --what=state -- lamp-app-net@x.service",
+            "/usr/bin/systemctl stop -- pai-app@x.service",
+            "/usr/bin/systemctl stop -- pai-app-net@x.service",
+            "empty? pai-app@x.service",
+            "empty? pai-app-net@x.service",
+            "/usr/bin/systemctl reset-failed -- pai-app@x.service",
+            "/usr/bin/systemctl reset-failed -- pai-app-net@x.service",
+            "/usr/bin/systemctl clean --what=state -- pai-app@x.service",
+            "/usr/bin/systemctl clean --what=state -- pai-app-net@x.service",
             "app_forget x",
         ]
     );
@@ -64,7 +64,7 @@ fn remove_runs_in_one_order_and_leaves_nothing() {
     gone(&layout, "x");
 }
 
-/// lamp-control keeps an app's settings, notes, clips and moves, and drops
+/// pai-control keeps an app's settings, notes, clips and moves, and drops
 /// them on `app_forget`. It is said only once both unit variants have stopped
 /// and are empty (a running app could set them again), and a remove it does
 /// not answer is cut, not done.
@@ -86,9 +86,9 @@ fn lamp_control_is_told_only_after_both_units_have_stopped() {
     let mut fx = FakeEffects::cleaning(&layout);
     remove(&layout, &mut fx, &mut skills, "x").unwrap();
     let at = |what: &str| fx.calls.iter().position(|c| c.contains(what)).unwrap();
-    assert!(at("empty? lamp-app@x") < at("app_forget x"));
-    assert!(at("empty? lamp-app-net@x") < at("app_forget x"));
-    assert!(at("stop -- lamp-app-net@x") < at("app_forget x"));
+    assert!(at("empty? pai-app@x") < at("app_forget x"));
+    assert!(at("empty? pai-app-net@x") < at("app_forget x"));
+    assert!(at("stop -- pai-app-net@x") < at("app_forget x"));
     assert_eq!(
         fx.calls
             .iter()
@@ -263,8 +263,8 @@ fn a_crash_at_any_step_then_a_retry_ends_clean() {
 fn argv_is_absolute_with_the_double_dash_before_the_name() {
     use pai_apps::effects::{Verb, argv};
     assert_eq!(
-        argv(Verb::Stop, "lamp-app@x.service"),
-        ["/usr/bin/systemctl", "stop", "--", "lamp-app@x.service"]
+        argv(Verb::Stop, "pai-app@x.service"),
+        ["/usr/bin/systemctl", "stop", "--", "pai-app@x.service"]
     );
     let source =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/effects.rs")).unwrap();
@@ -277,16 +277,13 @@ fn a_unit_that_is_already_gone_is_done_not_an_error() {
     // 5 is systemctl's "not loaded" for a stop; a reset of the failed state and a clean say it with exit 1 and
     // their own words (systemd 255, 0c89, 20 Nov): either is the unit being gone, however it is worded.
     for verb in [Verb::Stop, Verb::ResetFailed, Verb::Clean] {
-        assert_eq!(
-            judge_status(verb, "lamp-app@x.service", Some(5), ""),
-            Ok(())
-        );
+        assert_eq!(judge_status(verb, "pai-app@x.service", Some(5), ""), Ok(()));
         for said in [
-            "Failed to reset failed state of unit lamp-app@x.service: Unit lamp-app@x.service not loaded.",
-            "Failed to add reference to unit lamp-app@x.service: Unit lamp-app@x.service not found.",
+            "Failed to reset failed state of unit pai-app@x.service: Unit pai-app@x.service not loaded.",
+            "Failed to add reference to unit pai-app@x.service: Unit pai-app@x.service not found.",
         ] {
             assert_eq!(
-                judge_status(verb, "lamp-app@x.service", Some(1), said),
+                judge_status(verb, "pai-app@x.service", Some(1), said),
                 Ok(())
             );
         }
@@ -295,7 +292,7 @@ fn a_unit_that_is_already_gone_is_done_not_an_error() {
         assert!(judge_status(verb, "u", Some(1), "").is_err());
     }
     for verb in [Verb::Start, Verb::Restart] {
-        assert!(judge_status(verb, "lamp-app@x.service", Some(5), "").is_err());
+        assert!(judge_status(verb, "pai-app@x.service", Some(5), "").is_err());
         assert!(judge_status(verb, "u", Some(1), "Unit u not loaded.").is_err());
     }
     assert!(judge_status(Verb::Stop, "u", None, "not loaded").is_err());
@@ -309,7 +306,7 @@ fn a_remove_whose_reset_of_a_gone_unit_exits_one_runs_to_the_end() {
     let (_root, layout) = rig();
     installed(&layout, "x");
     let mut fx = FakeEffects::cleaning(&layout);
-    for unit in ["lamp-app@x.service", "lamp-app-net@x.service"] {
+    for unit in ["pai-app@x.service", "pai-app-net@x.service"] {
         let line = format!("/usr/bin/systemctl reset-failed -- {unit}");
         fx.exits.push((line.clone(), 1));
         fx.says.push((
@@ -325,7 +322,7 @@ fn a_remove_whose_reset_of_a_gone_unit_exits_one_runs_to_the_end() {
     gone(&layout, "x");
 }
 
-/// 0c89, 18 Nov: lamp-app@store-test had exited and unloaded, `reset-failed`
+/// 0c89, 18 Nov: pai-app@store-test had exited and unloaded, `reset-failed`
 /// said "not loaded", and the remove stopped halfway.
 #[test]
 fn a_remove_of_an_app_whose_units_are_already_unloaded_runs_to_the_end() {
@@ -333,7 +330,7 @@ fn a_remove_of_an_app_whose_units_are_already_unloaded_runs_to_the_end() {
     installed(&layout, "x");
     set(&layout.state, "x", Mark::Stopped).unwrap();
     let mut fx = FakeEffects::cleaning(&layout);
-    for unit in ["lamp-app@x.service", "lamp-app-net@x.service"] {
+    for unit in ["pai-app@x.service", "pai-app-net@x.service"] {
         for verb in ["stop", "reset-failed"] {
             fx.exits
                 .push((format!("/usr/bin/systemctl {verb} -- {unit}"), 5));
@@ -357,7 +354,7 @@ fn a_cut_remove_is_finished_by_the_next_start_up_sweep() {
     installed(&layout, "x");
     let mut cut = FakeEffects::cleaning(&layout);
     cut.exits.push((
-        "/usr/bin/systemctl reset-failed -- lamp-app@x.service".into(),
+        "/usr/bin/systemctl reset-failed -- pai-app@x.service".into(),
         1,
     ));
     let mut skills = FakeCompanions::default();
@@ -409,13 +406,13 @@ fn the_data_is_systemds_to_remove_and_the_helper_deletes_none_of_it() {
 fn the_clean_line_is_state_only_and_the_source_deletes_no_data() {
     use pai_apps::effects::{Verb, argv};
     assert_eq!(
-        argv(Verb::Clean, "lamp-app@x.service"),
+        argv(Verb::Clean, "pai-app@x.service"),
         [
             "/usr/bin/systemctl",
             "clean",
             "--what=state",
             "--",
-            "lamp-app@x.service"
+            "pai-app@x.service"
         ]
     );
     // The remove names no data path to delete: it never calls remove_dir_all

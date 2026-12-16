@@ -1,4 +1,4 @@
-//! `LAMP_LOOK_BEFORE_WORDS` (lamp-6baf's take-a-look run, 4 Dec 2026):
+//! `PAI_LOOK_BEFORE_WORDS` (lamp-6baf's take-a-look run, 4 Dec 2026):
 //! request 153 streamed "Let me look." and then, in the same round with no
 //! `take_a_look` call, a description of a picture not yet taken. With the
 //! switch, only "Let me look." is said, what came after it is neither said
@@ -32,7 +32,7 @@ fn spoken_turn(on: bool, by_call: bool, chats: Vec<Vec<net::Result<ChatEvent>>>)
 }
 
 /// [`spoken_turn`], the line `named` to a face turned to the lamp
-/// (`LAMP_NAMED_ALWAYS`): its `not_for_me` is not taken, and the round is
+/// (`PAI_NAMED_ALWAYS`): its `not_for_me` is not taken, and the round is
 /// asked once more.
 fn spoken_turn_named(
     on: bool,
@@ -100,7 +100,7 @@ fn look_call() -> net::Result<ChatEvent> {
 }
 
 /// #9612's re-check P3: a round asked again after a named `not_for_me`
-/// (`LAMP_NAMED_ALWAYS`: the decline is not taken) starts watching afresh,
+/// (`PAI_NAMED_ALWAYS`: the decline is not taken) starts watching afresh,
 /// as the docs say: its "Let me look." and a description are held as round
 /// 1's would be, and the look is asked.
 #[test]
@@ -390,8 +390,8 @@ fn every_round_starts_watching_again_and_none_after_a_call() {
 
 /// #9612's review, P3: a plain "Let me look." with no call is asked as the
 /// look call would ask it, so its look turn gets what a call's does: the
-/// head-still note after the look's question (and, with `LAMP_LOOK_TOLD`
-/// and `LAMP_LOOK_KEPT_WITH_ASK`, the asked line, as a call with no
+/// head-still note after the look's question (and, with `PAI_LOOK_TOLD`
+/// and `PAI_LOOK_KEPT_WITH_ASK`, the asked line, as a call with no
 /// arguments). The look turn is the one the coordinator then writes.
 #[test]
 fn a_plain_let_me_look_gets_the_look_calls_head_still_note() {
@@ -430,6 +430,7 @@ fn a_plain_let_me_look_gets_the_look_calls_head_still_note() {
                 look: true,
                 look_of: None,
                 quoted: false,
+                news: false,
             });
             asked_of(&mut engine).await;
             spoken

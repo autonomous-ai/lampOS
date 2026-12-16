@@ -1,4 +1,4 @@
-//! `lamp-skills`'s integration tests, one module a file, built as one binary so
+//! `pai-skills`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
 #[path = "../../../test-support/repo_file.rs"]
 mod repo_file;

@@ -1,7 +1,7 @@
 # YuNet for the lamp's NPU (#8964)
 
 This folder converts the eyes' face detector to the network binary that
-lamp-npu's `faces` op runs. The detector is YuNet,
+pai-npu's `faces` op runs. The detector is YuNet,
 `face_detection_yunet_2023mar.onnx` (232,589 bytes, SHA-256 `8f2383e4…52fa4`,
 MIT). The target is the A733's NPU, a VeriSilicon VIP9000 Nano that ACUITY
 names `VIP9000NANODI_PID0X1000003B`.
@@ -9,7 +9,7 @@ names `VIP9000NANODI_PID0X1000003B`.
 The binary takes the eyes' fixed input: 320×256, B, G, R. Before the binary
 leaves the build machine, the recipe checks it against the float model.
 
-Nothing here runs on a lamp or ships in the image, and nothing in `crates/`
+Nothing here runs on a lamp or ships in the image, and nothing in `os/crates/`
 depends on it. The Python makes no network call and holds no credential, and
 no picture is kept in the repository. That is the training exception in
 `docs/joining.md`. The scripts run on an x86-64 Linux host, not the office
@@ -310,9 +310,11 @@ keep each value to 1/16 at worst.
   only). The emulator matches ACUITY's simulation to a cosine of 0.99999;
 - the `.nb` itself on Vivante's simulator.
 
-The recordings' crops come from `lamp-eyes-replay`, with a scratch dump of
+The recordings' crops come from `pai-eyes-replay`, with a scratch dump of
 each check's aligned face and the CPU's print. `make_print_pack.py` packs
 them for the lamp. `run_on_lamp.sh` runs the pack with `vpm_run`, and
-`run_print_check.sh` runs it with `lamp-npu print-check`. A pack holds a
+`run_print_check.sh` runs it with `pai-npu print-check`. Set the script's
+`LAMP_NPU_BIN=/opt/pai/npu/current/pai-npu` on a renamed lamp. Its default
+path and service status check are for the earlier image. A pack holds a
 person's faces: it goes only to the lamp the frames came from, and it is
 removed there after the run.

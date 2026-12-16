@@ -2146,7 +2146,7 @@ fn an_undated_thread_never_asked_is_offered_at_most_three_times() {
     }
 }
 
-/// Without `until_asked` (the voice's `LAMP_MEMORY_THREADS` off never asks
+/// Without `until_asked` (the voice's `PAI_MEMORY_THREADS` off never asks
 /// at all), an undated thread is recorded when given, as before, and no
 /// offer is kept.
 #[test]
@@ -4238,7 +4238,7 @@ fn a_store_without_said_again_opens_and_records_it() {
     );
 }
 
-// `profile` (the voice's `LAMP_MEMORY_PROFILE`, the memory owner's
+// `profile` (the voice's `PAI_MEMORY_PROFILE`, the memory owner's
 // Tiers-ideas plan, 3 Nov; the owner profile idea adapted from
 // memory-tiers): preferences and kept facts get their band of the note
 // first, from the same candidates, under the same cap.
@@ -4526,7 +4526,7 @@ fn profile_frozen_note_reuse_is_unchanged() {
     assert_eq!(reply["ok"], false, "{reply}");
 }
 
-// `rich` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, off unless set, on in
+// `rich` (the voice's `PAI_MEMORY_NOTE_RICH`, #9389, off unless set, on in
 // the product): a known person's note is bigger and holds their summary, and every
 // note's facts are ranked by kind weight and age.
 

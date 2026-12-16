@@ -210,7 +210,7 @@ impl Rig {
 /// rightly refuses. Clearing the bits in place keeps the built image, so the
 /// tests do not pay a fresh copy's first-execution checks.
 fn fixture() -> PathBuf {
-    let path = PathBuf::from(env!("CARGO_BIN_EXE_lamp-tasks-harness-fixture"));
+    let path = PathBuf::from(env!("CARGO_BIN_EXE_pai-tasks-harness-fixture"));
     let mode = fs::metadata(&path).unwrap().permissions().mode();
     if mode & 0o022 != 0 {
         fs::set_permissions(&path, fs::Permissions::from_mode(mode & !0o022)).unwrap();
@@ -944,7 +944,7 @@ fn ps_row(id: &str, name: &str, state: &str, folder: Option<&str>) -> Value {
 }
 
 fn worked_row(id: &str, name: &str, state: &str, asks: &[&str], about: &str) -> Value {
-    let mut row = ps_row(id, name, state, Some("/home/person/harnesses/lamp-tasks"));
+    let mut row = ps_row(id, name, state, Some("/home/person/harnesses/pai-tasks"));
     row["asks"] = json!(asks);
     row["about"] = json!(about);
     row
@@ -1846,7 +1846,7 @@ fn with_resume_closed_an_older_harness_without_resume_is_told_closed() {
 /// `about` and no `asks` (openharness cli commands.ts 602-605).
 fn stopped_row(id: &str, name: &str, last_active: &str) -> Value {
     json!({"name":name,"id":id,"agent":"Hermes","machine":"lamp","state":"stopped",
-        "folder":"/var/lib/lampos-hermes/lamp-tasks","branch":null,"startedBy":"lamp",
+        "folder":"/var/lib/pai-hermes/pai-tasks","branch":null,"startedBy":"lamp",
         "yours":true,"self":false,"lastActive":last_active})
 }
 
@@ -2480,7 +2480,7 @@ fn input_limits_and_parser_ambiguity_are_refused_before_any_process() {
 
 /// Every name the hold adds to Harness's environment is one `Cli::new`
 /// takes: held, with a pinned grid (#6283) and both lamp engines, so a held
-/// lamp's lamp-tasks still starts (12171 on a held lamp: "invalid_environment").
+/// lamp's pai-tasks still starts (12171 on a held lamp: "invalid_environment").
 #[test]
 fn a_held_lamps_whole_environment_is_taken() {
     let rig = Rig::new();
@@ -2880,7 +2880,7 @@ fn a_new_whose_stderr_line_holds_not_running_words_among_others_is_not_that_answ
 }
 
 /// The shared rule for any `harness new` caller ([`DaemonOnce::run`]): it
-/// waits for a daemon start already under way (lamp-tasks' first, at boot)
+/// waits for a daemon start already under way (pai-tasks' first, at boot)
 /// and fires none itself; a not-running answer starts the daemon and asks
 /// `new` once more; twice not running is returned, never a third `new`.
 #[test]
@@ -3801,7 +3801,7 @@ fn read_timeout_and_output_cap_never_retry_show() {
 fn listing() -> Value {
     json!({"you":null,"machine":"office","harnesses":[
         {"name":"lamp-0a1b","id":AGENT,"agent":"Claude Code","machine":"office","state":"working",
-         "folder":"/home/person/harnesses/lamp-tasks","branch":null,"startedBy":"person","yours":false,"self":false,
+         "folder":"/home/person/harnesses/pai-tasks","branch":null,"startedBy":"person","yours":false,"self":false,
          "lastActive":"2026-10-15T00:05:12.345Z","asks":["Suggest three names for a desk lamp"],
          "about":"Read the brief / Wrote three names to names.md / All 3 tests pass"},
         {"name":"other","id":"33333333-3333-4333-8333-333333333333","agent":"Codex","machine":"office","state":"idle",
@@ -4296,7 +4296,7 @@ fn the_lamps_own_target_dispatches_under_the_id_the_daemon_runs_as() {
         let mut request = launch();
         request.target = Target {
             machine_id: COMPUTER.into(),
-            project: "~/harnesses/lamp-tasks/lamp".into(),
+            project: "~/harnesses/pai-tasks/lamp".into(),
             engine: EngineKind::Hermes,
         };
         let cli = rig.cli();
@@ -4331,7 +4331,7 @@ fn the_lamps_own_target_dispatches_under_the_id_the_daemon_runs_as() {
     let mut request = launch();
     request.target = Target {
         machine_id: COMPUTER.into(),
-        project: "~/harnesses/lamp-tasks/lamp".into(),
+        project: "~/harnesses/pai-tasks/lamp".into(),
         engine: EngineKind::Hermes,
     };
     let cli = rig.cli();
@@ -4359,7 +4359,7 @@ fn a_skill_runs_own_cli_matches_the_daemon_id_the_spoken_cli_read() {
     let mut request = launch();
     request.target = Target {
         machine_id: COMPUTER.into(),
-        project: "~/harnesses/lamp-tasks/lamp".into(),
+        project: "~/harnesses/pai-tasks/lamp".into(),
         engine: EngineKind::Hermes,
     };
     assert!(rig.cli().signed_in_here().is_ok());
@@ -4416,7 +4416,7 @@ fn a_skill_run_before_any_sign_in_read_reads_the_daemon_id_itself() {
         let mut request = launch();
         request.target = Target {
             machine_id: COMPUTER.into(),
-            project: "~/harnesses/lamp-tasks/lamp".into(),
+            project: "~/harnesses/pai-tasks/lamp".into(),
             engine: EngineKind::Hermes,
         };
         assert_eq!(
@@ -4503,7 +4503,7 @@ fn the_lamps_own_target_signed_out_is_asked_with_no_machines_look_and_no_machine
     let mut request = launch();
     request.target = Target {
         machine_id: COMPUTER.into(),
-        project: "~/harnesses/lamp-tasks/lamp".into(),
+        project: "~/harnesses/pai-tasks/lamp".into(),
         engine: EngineKind::Hermes,
     };
     assert_eq!(request.target.validate(), Ok(()));
@@ -4530,7 +4530,7 @@ fn the_lamps_own_target_signed_out_is_asked_with_no_machines_look_and_no_machine
             json!([
                 "new",
                 "hermes",
-                "~/harnesses/lamp-tasks/lamp",
+                "~/harnesses/pai-tasks/lamp",
                 "--name",
                 "lamp-task-001",
                 "--json",
@@ -4971,7 +4971,7 @@ fn machines_project_rig() -> Rig {
 fn in_made_folder() -> Launch {
     let mut request = launch();
     request.target.engine = EngineKind::Claude;
-    request.target.project = "~/harnesses/lamp-tasks".into();
+    request.target.project = "~/harnesses/pai-tasks".into();
     request
 }
 
@@ -5001,7 +5001,7 @@ fn new_args(rig: &Rig) -> Vec<Value> {
 }
 
 /// The first hand-over to the machines project asks Harness to make
-/// it (`--new lamp-tasks`), so it is made and trusted, and nothing else in the
+/// it (`--new pai-tasks`), so it is made and trusted, and nothing else in the
 /// call changes; every later one names the folder, as before.
 #[test]
 fn with_machine_targets_the_first_hand_over_asks_harness_to_make_the_folder() {
@@ -5029,7 +5029,7 @@ fn with_machine_targets_the_first_hand_over_asks_harness_to_make_the_folder() {
             "--machine",
             MACHINE,
             "--new",
-            "lamp-tasks",
+            "pai-tasks",
             "--name",
             "lamp-task-001",
             "--mode",
@@ -5046,7 +5046,7 @@ fn with_machine_targets_the_first_hand_over_asks_harness_to_make_the_folder() {
             "claude",
             "--machine",
             MACHINE,
-            "~/harnesses/lamp-tasks",
+            "~/harnesses/pai-tasks",
             "--name",
             "lamp-task-001",
             "--mode",
@@ -5061,7 +5061,7 @@ fn with_machine_targets_the_first_hand_over_asks_harness_to_make_the_folder() {
             .unwrap();
     assert_eq!(
         kept,
-        json!({"version":1,"seen":[{"machine_id":MACHINE,"project":"~/harnesses/lamp-tasks"}]})
+        json!({"version":1,"seen":[{"machine_id":MACHINE,"project":"~/harnesses/pai-tasks"}]})
     );
     assert_eq!(
         fs::metadata(rig.root.path().join("folders-seen.json"))
@@ -5081,11 +5081,11 @@ fn with_machine_targets_the_first_hand_over_asks_harness_to_make_the_folder() {
 #[test]
 fn with_machine_targets_a_folder_already_there_still_works() {
     for folder in [
-        Some("~/harnesses/lamp-tasks"),
-        Some("/Users/lee/harnesses/lamp-tasks"),
+        Some("~/harnesses/pai-tasks"),
+        Some("/Users/lee/harnesses/pai-tasks"),
         None,
     ] {
-        let refusal = project_exists("lamp-tasks", folder);
+        let refusal = project_exists("pai-tasks", folder);
         let rig = machines_project_rig();
         rig.plan(json!({
             "machines": {"default": true},
@@ -5104,11 +5104,11 @@ fn with_machine_targets_a_folder_already_there_still_works() {
         let news = new_args(&rig);
         assert_eq!(news.len(), 3, "{folder:?}");
         assert_eq!(news[0][4], "--new");
-        assert_eq!(news[0][5], "lamp-tasks");
+        assert_eq!(news[0][5], "pai-tasks");
         // The retry is the first call with the folder in place of `--new
         // NAME`, and the target's own folder, whatever Harness printed.
         let mut retry = news[0].as_array().unwrap().clone();
-        retry.splice(4..6, [json!("~/harnesses/lamp-tasks")]);
+        retry.splice(4..6, [json!("~/harnesses/pai-tasks")]);
         assert_eq!(news[1], Value::Array(retry));
         assert_eq!(news[2], news[1]);
     }
@@ -5131,7 +5131,7 @@ fn with_machine_targets_the_folders_seen_survive_a_restart() {
     ));
     let news = new_args(&rig);
     assert_eq!(news[0][4], "--new");
-    assert_eq!(news[1][4], "~/harnesses/lamp-tasks");
+    assert_eq!(news[1][4], "~/harnesses/pai-tasks");
     // Another computer's folder of the same name is its own.
     let mut elsewhere = in_made_folder();
     elsewhere.target.machine_id = "fedcba9876543210fedcba9876543210".into();
@@ -5147,7 +5147,7 @@ fn with_machine_targets_the_folders_seen_survive_a_restart() {
 /// hand-over asks `--new` again, and nothing is asked twice in one.
 #[test]
 fn with_machine_targets_another_failure_marks_nothing() {
-    let exists = project_exists("lamp-tasks", None);
+    let exists = project_exists("pai-tasks", None);
     for failure in [
         json!({"exit":1,"stdout":"{\"ok\":false,\"error\":\"SPAWN_FAILED\"}\n"}),
         // Only exit 1 with the sentence is "there already".
@@ -5175,7 +5175,7 @@ fn with_machine_targets_another_failure_marks_nothing() {
 
 /// A fixture Harness that refuses a plain `new` in the folder the machines'
 /// targets name, as a computer without it does (`CWD_NOT_FOUND`, lamp-a63e
-/// on 6 Nov), and makes it on `--new lamp-tasks`.
+/// on 6 Nov), and makes it on `--new pai-tasks`.
 fn folder_not_there_rig() -> Rig {
     let rig = Rig::new();
     rig.plan(json!({
@@ -5208,9 +5208,9 @@ fn from_the_machines() -> Launch {
 }
 
 /// #5541: a target written by `--targets-from-machines` names
-/// `~/harnesses/lamp-tasks`, which nothing else makes. With that switch on,
+/// `~/harnesses/pai-tasks`, which nothing else makes. With that switch on,
 /// the first hand-over asks
-/// Harness to make the folder (`--new lamp-tasks`) and starts; later ones
+/// Harness to make the folder (`--new pai-tasks`) and starts; later ones
 /// name it.
 #[test]
 fn a_target_from_the_machines_has_its_folder_made_on_the_first_hand_over() {
@@ -5227,14 +5227,14 @@ fn a_target_from_the_machines_has_its_folder_made_on_the_first_hand_over() {
     let news = new_args(&rig);
     assert_eq!(news.len(), 1);
     assert_eq!(news[0][4], "--new");
-    assert_eq!(news[0][5], "lamp-tasks");
+    assert_eq!(news[0][5], "pai-tasks");
     // Made: the next hand-over names the folder, as before.
     rig.plan(json!({"machines":{"default":true},"new":{"default":true}}));
     assert!(matches!(
         cli.launch(&from_the_machines()),
         LaunchOutcome::Created { .. }
     ));
-    assert_eq!(new_args(&rig)[1][4], "~/harnesses/lamp-tasks");
+    assert_eq!(new_args(&rig)[1][4], "~/harnesses/pai-tasks");
     assert!(root.join(NEW_FOLDER_FILE).exists());
 }
 
@@ -5260,7 +5260,7 @@ fn only_the_machines_folder_is_made() {
         rig.cli().launch(&from_the_machines()),
         uncertain("new_failed")
     );
-    assert_eq!(new_args(&rig)[0][4], "~/harnesses/lamp-tasks");
+    assert_eq!(new_args(&rig)[0][4], "~/harnesses/pai-tasks");
     assert!(!root.join(NEW_FOLDER_FILE).exists());
 }
 
@@ -5272,7 +5272,7 @@ fn with_machine_targets_an_unreadable_file_costs_one_ask() {
     fs::write(rig.root.path().join("folders-seen.json"), b"not json").unwrap();
     rig.plan(json!({
         "machines": {"default": true},
-        "new": {"each": [project_exists("lamp-tasks", None), {"default":true}]}
+        "new": {"each": [project_exists("pai-tasks", None), {"default":true}]}
     }));
     assert!(matches!(
         rig.cli().launch(&in_made_folder()),
@@ -5280,7 +5280,7 @@ fn with_machine_targets_an_unreadable_file_costs_one_ask() {
     ));
     let news = new_args(&rig);
     assert_eq!(news[0][4], "--new");
-    assert_eq!(news[1][4], "~/harnesses/lamp-tasks");
+    assert_eq!(news[1][4], "~/harnesses/pai-tasks");
 }
 
 /// The call lines one Cli says, with the rig's call journal kept.
@@ -5582,7 +5582,7 @@ fn every_harness_call_is_given_the_service_users_own_bus() {
     use std::path::Path;
     let root = Path::new("/run/user");
     let base: BTreeMap<String, OsString> = [
-        ("HOME".to_owned(), OsString::from("/var/lib/lampos-tasks")),
+        ("HOME".to_owned(), OsString::from("/var/lib/pai-tasks")),
         (
             "PATH".to_owned(),
             OsString::from("/usr/local/bin:/usr/bin:/bin"),
@@ -5624,10 +5624,10 @@ fn every_harness_call_is_given_the_service_users_own_bus() {
     assert_eq!(with_user_bus(set.clone(), root, 996, &lingering), set);
 }
 
-/// The reboot race (#5393's reads): lamp-tasks may start before logind has
+/// The reboot race (#5393's reads): pai-tasks may start before logind has
 /// made the lingering user's runtime folder. Each call looks again, so a
 /// folder that appears after the start is given to the next call, with no
-/// restart of lamp-tasks.
+/// restart of pai-tasks.
 #[test]
 fn a_runtime_folder_made_after_the_start_reaches_the_next_harness_call() {
     use std::os::unix::fs::MetadataExt;
@@ -5649,7 +5649,7 @@ fn a_runtime_folder_made_after_the_start_reaches_the_next_harness_call() {
     assert_eq!(after["HOME"], before["HOME"]);
 }
 
-/// #7906: every Harness call lamp-tasks makes, and so any daemon it
+/// #7906: every Harness call pai-tasks makes, and so any daemon it
 /// starts, is given `ADAPTER_DATA_DIR` at Harness's own default under its
 /// `HOME`, exactly, so Harness 0.6.72's XDG move is `skipped-override` and
 /// Harness's home stays `~/.harness`; one already set is replaced by it.
@@ -5995,7 +5995,7 @@ fn a_named_session_is_looked_for_on_the_lamp_first_then_the_computers() {
     let lamp_launch = || {
         let mut request = launch();
         request.target.engine = EngineKind::Hermes;
-        request.target.project = "/var/lib/lampos-hermes/lamp-tasks".into();
+        request.target.project = "/var/lib/pai-hermes/pai-tasks".into();
         request.session = Some("docs".into());
         request
     };
@@ -6178,7 +6178,7 @@ fn a_named_session_for_the_lamps_openclaw_is_looked_for_on_the_computers_too() {
 fn the_session_machines_come_from_the_targets() {
     let target = |id: char, engine: EngineKind| Target {
         machine_id: id.to_string().repeat(32),
-        project: "~/harnesses/lamp-tasks".into(),
+        project: "~/harnesses/pai-tasks".into(),
         engine,
     };
     let targets = BTreeMap::from([
@@ -6250,7 +6250,7 @@ fn openclaw_is_offered_only_by_a_harness_from_0_6_11() {
 
 /// #7133: the version's three answers. Only a version read says too old;
 /// a failed run or words that are no version say nothing (a Harness not
-/// answering yet at a boot), so lamp-tasks reads it again instead.
+/// answering yet at a boot), so pai-tasks reads it again instead.
 #[test]
 fn the_harness_version_says_runs_too_old_or_nothing() {
     use pai_tasks::harness::OpenclawHarness;
@@ -6422,7 +6422,7 @@ fn a_name_as_it_is_on_a_computer_beats_a_near_one_on_the_lamp() {
         rig.plan(json!({"machines":{"default":true},"ps":{"each":each},"show":{"default":true}}));
         let mut target = launch().target;
         target.engine = EngineKind::Hermes;
-        target.project = "/var/lib/lampos-hermes/lamp-tasks".into();
+        target.project = "/var/lib/pai-hermes/pai-tasks".into();
         let seen = rig.cli().look_session(&target, session, false);
         let lists = rig
             .calls()
@@ -6610,7 +6610,7 @@ fn an_unpaired_machines_sessions_are_let_go() {
 fn shown_as(id: &str, name: &str, state: &str) -> Value {
     step(
         json!({"name":name,"id":id,"agent":"Hermes","machine":"lamp","state":state,
-        "startedBy":"you","folder":"/var/lib/lampos-hermes/lamp-tasks","branch":null,
+        "startedBy":"you","folder":"/var/lib/pai-hermes/pai-tasks","branch":null,
         "ask":"Find the Christmas dates","answer":"Done.","truncated":false,"tools":1,"next":[]}),
     )
 }
@@ -6942,11 +6942,11 @@ fn the_lamp_keeps_the_sessions_it_starts_and_their_names_as_listed() {
 
 /// #6274: the index is a file of the tasks folder (`--dir`), which the
 /// lamp's reset wipes whole: the product's unit names
-/// `/var/lib/lampos-tasks/store` as `--dir`, and the product's reset plan
+/// `/var/lib/pai-tasks/store` as `--dir`, and the product's reset plan
 /// lists that folder.
 #[test]
 fn the_index_lives_in_the_tasks_folder_the_reset_wipes() {
-    let dir = PathBuf::from("/var/lib/lampos-tasks/store");
+    let dir = PathBuf::from("/var/lib/pai-tasks/store");
     let mut cli = CliConfig::new(fixture());
     HarnessSwitches {
         reply_named: true,
@@ -6954,9 +6954,9 @@ fn the_index_lives_in_the_tasks_folder_the_reset_wipes() {
     }
     .apply(&mut cli, &dir, false);
     assert_eq!(cli.session_index, Some(dir.join(SESSION_INDEX_FILE)));
-    let unit = include_str!("../../../deploy/product/lamp-tasks.service");
+    let unit = include_str!("../../../deploy/product/pai-tasks.service");
     assert!(
-        unit.contains("--reply-named") && unit.contains(" --dir /var/lib/lampos-tasks/store "),
+        unit.contains("--reply-named") && unit.contains(" --dir /var/lib/pai-tasks/store "),
         "the product's unit"
     );
     let plan: Value =
@@ -6966,7 +6966,7 @@ fn the_index_lives_in_the_tasks_folder_the_reset_wipes() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|path| path == "/var/lib/lampos-tasks/store"),
+            .any(|path| path == "/var/lib/pai-tasks/store"),
         "the reset plan wipes the tasks folder"
     );
 }
@@ -6988,7 +6988,7 @@ fn skill_runner_with(
     let slot: SkillHarnessSlot = Arc::default();
     let lamp = engine.map(|engine| Target {
         machine_id: MACHINE.into(),
-        project: "~/harnesses/lamp-tasks/lamp".into(),
+        project: "~/harnesses/pai-tasks/lamp".into(),
         engine,
     });
     let _ = slot.set(
@@ -7038,8 +7038,8 @@ fn skill_run(deadline: Duration) -> SkillRun {
         run: "task-1".into(),
         skill: "photo-booth".into(),
         prompt: "Run `scripts/main.py` for the skill `photo-booth`.".into(),
-        folder: PathBuf::from("/var/lib/lampOS/skills/photo-booth"),
-        script: PathBuf::from("/var/lib/lampOS/skills/photo-booth/scripts/main.py"),
+        folder: PathBuf::from("/var/lib/pai/skills/photo-booth"),
+        script: PathBuf::from("/var/lib/pai/skills/photo-booth/scripts/main.py"),
         task: "\"take a photo\"".into(),
         env: vec![
             (skill_task::SOCKET_ENV, skill_task::CONTROL_SOCKET.into()),
@@ -7212,7 +7212,7 @@ fn a_skill_run_harness_answers_not_running_starts_its_daemon_and_goes_once_more(
 }
 
 /// #7171: a `new` that Harness answered naming the run's agent, which
-/// lamp-tasks then refused as `Uncertain` (a `machineId` not the lamp's,
+/// pai-tasks then refused as `Uncertain` (a `machineId` not the lamp's,
 /// R5 on lamp-c0a4; an `existing` agent of the run's name), still closes
 /// that agent with `close --now` on the launch's machine, after the run's
 /// token is ended, and leaves nothing. A refusal whose reply names no
@@ -7328,7 +7328,7 @@ fn a_skill_run_whose_agent_stopped_before_a_session_waits_on_the_live_one_in_its
             }},
             "ps":ps_rows(&[
                 (AGENT, "stopped", folder),
-                (CREATION, "working", "/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp"),
+                (CREATION, "working", "/var/lib/pai-tasks/harnesses/pai-tasks/lamp"),
                 (LIVE_HERMES, "starting", folder),
             ]),
             "close":{"exit":0},
@@ -7536,7 +7536,7 @@ fn a_skill_run_whose_agent_stopped_before_a_session_with_none_live_is_an_error()
         "show":unbound_show(AGENT),
         "ps":ps_rows(&[
             (AGENT, "stopped", folder.to_str().unwrap()),
-            (LIVE_HERMES, "working", "/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp"),
+            (LIVE_HERMES, "working", "/var/lib/pai-tasks/harnesses/pai-tasks/lamp"),
         ]),
         "close":{"exit":0},
     }));
@@ -7571,10 +7571,10 @@ const ONE_PATH_HERMES: &str = include_str!("../../update/src/agent_ns/wrapper/on
 const ONE_PATH_CLAUDE: &str = include_str!("../../update/src/agent_ns/wrapper/one-path-claude.sh");
 
 /// An agent namespace script with what the one check looks for: the home
-/// taken from the wrapper and lamp-control's socket.
+/// taken from the wrapper and pai-control's socket.
 fn ns_with_runs() -> String {
     format!(
-        "#!/bin/sh\nE=${{LAMP_NS_ENGINE-}}{}W=/w K=/k{}",
+        "#!/bin/sh\nE=${{PAI_NS_ENGINE-}}{}W=/w K=/k{}",
         skill_task::AGENT_NS_HOME_LINE,
         skill_task::AGENT_NS_TASKS_LINE
     )
@@ -7622,7 +7622,7 @@ fn login_lookup(rig: &Rig, profile: &str) -> skill_task::LoginLookup {
     skill_task::LoginLookup {
         shell: PathBuf::from("/bin/sh"),
         home,
-        user: "lampos".into(),
+        user: "pai".into(),
         path: skill_task::LOGIN_PATH.into(),
         within: Duration::from_secs(10),
     }
@@ -7754,7 +7754,7 @@ fn a_skill_run_needs_the_login_shell_to_find_the_wrapper_first() {
 /// #6685: with the switch on, a skill's run is `harness new <default>` in
 /// its own folder, for Hermes and Claude Code alike, by the one check:
 /// lamp-update's one run path wrapper for that engine and the agent
-/// namespace showing lamp-control's socket. The token file is written
+/// namespace showing pai-control's socket. The token file is written
 /// before the launch and is in no argument; nothing of the run is left
 /// after. Off, the run is the lamp's Hermes whatever the default.
 #[test]
@@ -7915,13 +7915,13 @@ fn launcher_seen() -> pai_tasks::skill_start::FileSeen {
 }
 
 /// What the launcher saw of run `task-1` (#7133): its folder's entries
-/// when it was live, lamp-tasks' answer to its claim.
+/// when it was live, pai-tasks' answer to its claim.
 struct Claimed {
     entries: Vec<String>,
     answer: String,
 }
 
-/// The launcher for run `task-1`: once it is live, claims it on lamp-tasks'
+/// The launcher for run `task-1`: once it is live, claims it on pai-tasks'
 /// launcher side (a socket pair, as the launcher's connection), then says
 /// `then` (`started`, or nothing, as a fence that failed). With `claim`
 /// off, only waits to see it live. `None` when it never was live.
@@ -7999,7 +7999,7 @@ fn launch_start(
 
 /// #6685 (the lead's decision): with the switch on and OpenClaw the
 /// lamp's default, a gateway agent by its wrapper's data whose gateway's
-/// namespace shows lamp-control's socket, a skill's run is `harness new
+/// namespace shows pai-control's socket, a skill's run is `harness new
 /// openclaw` in its own folder, as Hermes's is, and no `openclaw.json` is
 /// written anywhere. Its tools run in the gateway, which no wrapper's
 /// environment reaches, and its folder is in `WORK`, which every agent
@@ -8060,17 +8060,17 @@ fn an_openclaw_gateway_default_runs_through_harness_new_like_hermes() {
         assert_eq!(grant.interpreter, "python3");
         assert_eq!(
             grant.script,
-            PathBuf::from("/var/lib/lampOS/skills/photo-booth/scripts/main.py")
+            PathBuf::from("/var/lib/pai/skills/photo-booth/scripts/main.py")
         );
         assert_eq!(
             grant.skill,
-            PathBuf::from("/var/lib/lampOS/skills/photo-booth")
+            PathBuf::from("/var/lib/pai/skills/photo-booth")
         );
         assert_eq!(grant.run, rig.root.path().join("project/skill-task-1"));
         assert_eq!(grant.socket, skill_task::CONTROL_SOCKET);
         let task = new.to_string();
         assert!(
-            task.contains("Run `/usr/local/lib/lampos/skill-start task-1` once"),
+            task.contains("Run `/usr/local/lib/pai/skill-start task-1` once"),
             "the task names the launcher and the run: {task}"
         );
         assert!(!task.contains("/start`"), "{task}");
@@ -8080,7 +8080,7 @@ fn an_openclaw_gateway_default_runs_through_harness_new_like_hermes() {
         nothing_left(&rig);
     }
 
-    // Its gateway's namespace without lamp-control's socket: refused in
+    // Its gateway's namespace without pai-control's socket: refused in
     // words, nothing asked of Harness.
     let rig = Rig::new();
     skill_ok_plan(&rig, "stopped");
@@ -8098,7 +8098,7 @@ fn an_openclaw_gateway_default_runs_through_harness_new_like_hermes() {
     assert!(
         said.starts_with(
             "the lamp's default agent (openclaw) isn't set up for a skill's run yet ("
-        ) && said.contains("doesn't show lamp-control's socket"),
+        ) && said.contains("doesn't show pai-control's socket"),
         "{said}"
     );
     assert!(rig.calls().is_empty(), "nothing asked");
@@ -8175,7 +8175,7 @@ fn signed_out_a_gateway_default_is_taken_through_harness_not_refused() {
 /// #7133: a gateway default's run whose launcher never claimed its start
 /// fails in words, never done; one claimed whose fence never said
 /// `started` fails in its own words. Either way its token is ended with
-/// lamp-control while the run is still live, then it is live no more.
+/// pai-control while the run is still live, then it is live no more.
 /// Hermes's run is asked with the run's own words, as before.
 #[test]
 fn a_gateway_default_whose_start_never_ran_fails_and_hermes_is_as_before() {
@@ -8277,7 +8277,7 @@ fn ns_with_net_runs() -> String {
 /// made before `harness new` (there while Harness starts it, for the
 /// wrapper to find by the run's id) and gone after the run. A wrapper or
 /// namespace script without the lines that find it, a gateway default
-/// (OpenClaw), or no egress at all in lamp-tasks: refused in
+/// (OpenClaw), or no egress at all in pai-tasks: refused in
 /// [`skill_task::NET_REFUSED`]'s words, nothing asked of Harness, no
 /// socket and no token file.
 #[test]
@@ -8425,7 +8425,7 @@ fn a_net_run_by_the_one_run_path_gets_its_egress_socket_before_harness_new() {
         &rig,
         "the lamp's default agent (openclaw) runs its turns in its gateway's namespaces",
     );
-    // No egress in lamp-tasks (LAMP_TASK_NET off there).
+    // No egress in pai-tasks (PAI_TASK_NET off there).
     let rig = Rig::new();
     skill_ok_plan(&rig, "stopped");
     let runner = one_path_runner(
@@ -8434,10 +8434,10 @@ fn a_net_run_by_the_one_run_path_gets_its_egress_socket_before_harness_new() {
         &[("hermes", ONE_PATH_HERMES)],
         Some(&ns_with_net_runs()),
     );
-    refused(runner, &rig, "LAMP_TASK_NET is off in lamp-tasks");
+    refused(runner, &rig, "PAI_TASK_NET is off in pai-tasks");
 }
 
-/// #7742: with `LAMP_TASK_NET_GATEWAY` on (the runner's `gateway_net`, the
+/// #7742: with `PAI_TASK_NET_GATEWAY` on (the runner's `gateway_net`, the
 /// installed skill-start launcher) and OpenClaw the lamp's default, a run
 /// granted `net` is not refused: its egress socket `skill-<run id>.sock`
 /// is made before `harness new`, there while the launcher claims the run,
@@ -8550,15 +8550,15 @@ fn a_gateway_net_run_gets_its_egress_socket_named_in_its_fence_grant() {
         &rig,
         "the lamp's default agent (openclaw) runs its turns in its gateway's namespaces, which no one run can be held in",
     );
-    // No egress in lamp-tasks (LAMP_TASK_NET off there), the switch on.
+    // No egress in pai-tasks (PAI_TASK_NET off there), the switch on.
     let rig = Rig::new();
     skill_ok_plan(&rig, "stopped");
     let mut runner = gateway_runner(&rig, Some(pai_tasks::gateway::FENCE_NET_LINE));
     runner.egress = None;
-    refused(runner, &rig, "LAMP_TASK_NET is off in lamp-tasks");
+    refused(runner, &rig, "PAI_TASK_NET is off in pai-tasks");
 }
 
-/// LAMP_SKILL_SECRETS with a run granted `net`: through
+/// PAI_SKILL_SECRETS with a run granted `net`: through
 /// [`pai_tasks::skill_make::NetRunner`] by the one run path, a run given its
 /// keys goes through Harness as every run, its keys file left in its own
 /// folder, `make-<run id>/.run-env`, where lamp-update's wrapper reads it
@@ -8576,7 +8576,7 @@ fn a_keyed_net_run_by_the_one_run_path_gives_its_keys_through_the_wrapper_alone(
         dir: rig.root.path().join("egress"),
         ..pai_tasks::egress::Grant::lamp()
     };
-    // The run's own folder, as lamp-tasks makes it, with its keys file.
+    // The run's own folder, as pai-tasks makes it, with its keys file.
     let keyed_run = |rig: &Rig, net: bool| {
         let folder = rig.root.path().join("work/make-task-1");
         fs::create_dir_all(folder.join("home")).unwrap();
@@ -8622,7 +8622,7 @@ fn a_keyed_net_run_by_the_one_run_path_gives_its_keys_through_the_wrapper_alone(
     let script = format!(
         "fail() {{ echo \"hermes: $1\" >&2; exit 1; }}\nR=task-1\n{}env\n",
         key_lines.replace(
-            "/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp",
+            "/var/lib/pai-tasks/harnesses/pai-tasks/lamp",
             rig.root.path().join("work").to_str().unwrap()
         )
     );
@@ -8767,8 +8767,8 @@ fn a_keyed_net_run_by_the_one_run_path_gives_its_keys_through_the_wrapper_alone(
 }
 
 /// A run with a fresh home of its own and no way out finds that home only by its
-/// agent's task entry, named in the wrapper's `LAMP_NS_HOME`: Harness
-/// passes the wrapper none of lamp-tasks' variables, so through Harness it
+/// agent's task entry, named in the wrapper's `PAI_NS_HOME`: Harness
+/// passes the wrapper none of pai-tasks' variables, so through Harness it
 /// would see the agent's lasting home. Refused before Harness is asked, no
 /// token file written.
 #[test]
@@ -8829,7 +8829,7 @@ fn with_gateway(
     let seen = looks.clone();
     let lamp = Target {
         machine_id: MACHINE.into(),
-        project: "~/harnesses/lamp-tasks/lamp".into(),
+        project: "~/harnesses/pai-tasks/lamp".into(),
         engine: EngineKind::Hermes,
     };
     runner.harness = Arc::default();
@@ -9056,7 +9056,7 @@ fn an_openclaw_default_skill_run_waits_for_the_gateway_before_new() {
 /// #6685 PR 3: with the switch on and Harness read signed in (or offline,
 /// or not read yet), a skill's run still goes through Harness, `harness
 /// new <default>`, even though the default agent's wrapper takes a run
-/// with no Harness; read signed out, lamp-tasks starts the wrapper itself
+/// with no Harness; read signed out, pai-tasks starts the wrapper itself
 /// and Harness is asked nothing.
 #[test]
 fn signed_in_a_skill_run_still_goes_through_harness() {
@@ -9078,7 +9078,7 @@ fn signed_in_a_skill_run_still_goes_through_harness() {
         let bin = runner.wrappers.clone().unwrap();
         if !through {
             // lamp-update's wrapper, which only says it ran here: started by
-            // lamp-tasks itself.
+            // pai-tasks itself.
             let text = ONE_PATH_HERMES.replacen(
                 skill_task::ONE_PATH_MARK,
                 &format!(
@@ -9113,7 +9113,7 @@ fn signed_in_a_skill_run_still_goes_through_harness() {
                 calls.is_empty(),
                 "{here:?}: Harness asked nothing: {calls:?}"
             );
-            assert!(ran.exists(), "the wrapper started by lamp-tasks");
+            assert!(ran.exists(), "the wrapper started by pai-tasks");
         }
         nothing_left(&rig);
     }
@@ -9123,7 +9123,7 @@ fn signed_in_a_skill_run_still_goes_through_harness() {
 /// one path is refused in words, naming it and why, with nothing made or
 /// asked, and no other agent runs it: no wrapper, a wrapper that is not
 /// the one path's (Hermes's own, OpenClaw's), another agent's, no agent
-/// namespace or one without lamp-control's socket, an agent in its maker's
+/// namespace or one without pai-control's socket, an agent in its maker's
 /// cloud.
 #[test]
 fn a_skill_run_is_refused_in_words_when_the_default_agent_cant_take_it() {
@@ -9165,13 +9165,13 @@ fn a_skill_run_is_refused_in_words_when_the_default_agent_cant_take_it() {
         EngineKind::Claude,
         &[("claude", ONE_PATH_CLAUDE)],
         None,
-        "doesn't show lamp-control's socket",
+        "doesn't show pai-control's socket",
     );
     refused(
         EngineKind::Hermes,
         &[("hermes", ONE_PATH_HERMES)],
-        Some("#!/bin/sh\nH=/var/lib/lampos-agents/$E S=/tmp/.lampos-ns\n"),
-        "doesn't show lamp-control's socket",
+        Some("#!/bin/sh\nH=/var/lib/pai-agents/$E S=/tmp/.lampos-ns\n"),
+        "doesn't show pai-control's socket",
     );
     refused(
         EngineKind::DevinCloud,
@@ -9301,10 +9301,10 @@ fn a_skill_run_past_its_deadline_is_closed_now() {
     nothing_left(&rig);
 }
 
-/// lamp-tasks' stop mid-run (a restart, an update) ends the run as its
+/// pai-tasks' stop mid-run (a restart, an update) ends the run as its
 /// deadline does: the token first, then `close --now`, then its folder and
 /// token file, since Harness's daemon holds its Hermes and would keep it
-/// going past lamp-tasks (Thirteen's P2 on #6684).
+/// going past pai-tasks (Thirteen's P2 on #6684).
 #[test]
 fn a_skill_run_is_ended_when_lamp_tasks_stops() {
     let rig = Rig::new();
@@ -9335,7 +9335,7 @@ fn a_skill_run_is_ended_when_lamp_tasks_stops() {
         .run(&skill_run(Duration::from_secs(60)), &end_token)
         .unwrap_err();
     stopper.join().unwrap();
-    assert_eq!(why, "the run was ended as lamp-tasks stops");
+    assert_eq!(why, "the run was ended as pai-tasks stops");
     assert!(
         began.elapsed() < Duration::from_secs(4),
         "{:?}",
@@ -9385,7 +9385,7 @@ fn a_skill_run_that_fails_leaves_nothing() {
 }
 
 /// #7092: a fixed write's launch Harness didn't make (`new_failed`, its
-/// daemon not up yet just after a lamp-tasks restart) is asked once more,
+/// daemon not up yet just after a pai-tasks restart) is asked once more,
 /// the same run in the same folder on the same token file, once Harness
 /// answers with nothing in the run's folder: one run, one send. A task's
 /// run is never asked twice.
@@ -9499,7 +9499,7 @@ fn issue_7092_a_fixed_write_that_may_have_begun_is_never_asked_again() {
 
 /// #7092: a fixed write whose second launch Harness didn't make either, or
 /// whose Harness never answered within its wait, is `not_made`: nothing
-/// was made, so lamp-skills tells the owner its send didn't go. Never a
+/// was made, so pai-skills tells the owner its send didn't go. Never a
 /// third launch.
 #[test]
 fn issue_7092_a_fixed_write_unmade_twice_or_unanswered_is_not_made() {
@@ -9597,13 +9597,13 @@ fn a_skill_run_refused_with_harness_signed_out_keeps_its_own_reason() {
     }
 }
 
-/// #6691: lamp-tasks' start reads each session's id and name from one `ps`
+/// #6691: pai-tasks' start reads each session's id and name from one `ps`
 /// of the lamp's machine; a row with no name or no agent id is left out.
 #[test]
 fn issue_6691_named_reads_each_sessions_id_name_and_folder_from_one_ps() {
     let rig = Rig::new();
     rig.plan(json!({"ps":step(json!({"ok":true,"harnesses":[
-        {"id":AGENT,"name":"skill-task-1-2-3","state":"idle","folder":"/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-task-1-2-3"},
+        {"id":AGENT,"name":"skill-task-1-2-3","state":"idle","folder":"/var/lib/pai-tasks/harnesses/pai-tasks/skill-task-1-2-3"},
         {"id":"33333333-3333-4333-8333-333333333333","name":"skill-writer","state":"idle","folder":null},
         {"id":"22222222-2222-4222-8222-222222222222","state":"idle"},
         {"id":"not-an-agent","name":"skill-task-1-2-4","state":"idle"},
@@ -9614,9 +9614,7 @@ fn issue_6691_named_reads_each_sessions_id_name_and_folder_from_one_ps() {
             PsSession {
                 id: AGENT.to_owned(),
                 name: "skill-task-1-2-3".to_owned(),
-                folder: Some(
-                    "/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-task-1-2-3".to_owned()
-                ),
+                folder: Some("/var/lib/pai-tasks/harnesses/pai-tasks/skill-task-1-2-3".to_owned()),
             },
             PsSession {
                 id: "33333333-3333-4333-8333-333333333333".to_owned(),
@@ -9736,7 +9734,7 @@ fn with_one_session_on_runs_share_one_pane_and_it_is_never_closed() {
         let words = reply["args"][6].as_str().unwrap();
         assert!(words.starts_with("New task task-1:\n"), "{words}");
         assert!(
-            words.contains("Run `/usr/local/lib/lampos/skill-start task-1` once"),
+            words.contains("Run `/usr/local/lib/pai/skill-start task-1` once"),
             "{words}"
         );
         assert!(!words.contains(RUN_SECRET));
@@ -9978,7 +9976,7 @@ fn with_one_session_on_a_reply_off_sends_each_run_its_own_way() {
 }
 
 /// #7245: the lamp's make runner with an OpenClaw gateway default, its
-/// gateway's namespace showing lamp-control's socket: the one run path's
+/// gateway's namespace showing pai-control's socket: the one run path's
 /// runner with `makes` on, as `MakeGateway::lamp_runner` makes it.
 fn make_gateway(
     rig: &Rig,
@@ -9997,7 +9995,7 @@ fn make_gateway(
         "#!/bin/sh\nexec openclaw-own \"$@\"\n".to_owned()
     };
     let mut runner = one_path_runner(rig, default, &[("openclaw", &wrapper)], Some("#!/bin/sh\n"));
-    // A make is on the one run path whatever lamp-tasks' own switch.
+    // A make is on the one run path whatever pai-tasks' own switch.
     runner.default_agent = false;
     runner.makes = true;
     pai_tasks::skill_make::MakeGateway::of(Arc::new(runner))
@@ -10021,7 +10019,7 @@ impl Runner for MakeHermesStandIn {
 fn make_line(one_path: Option<bool>, within_ms: u64) -> Vec<u8> {
     let mut line = json!({
         "op":"skill_make",
-        "rules":"RULES\n/opt/lampOS/skills/current/lamp-skills pack --out /tmp/lamp-check draft/NAME\n",
+        "rules":"RULES\n/opt/lampOS/skills/current/pai-skills pack --out /tmp/lamp-check draft/NAME\n",
         "within_ms":within_ms,
         "guide":true,
     });
@@ -10128,7 +10126,7 @@ fn a_one_path_make_on_a_gateway_default_is_one_harness_new_then_closed_and_gone(
     // guide's check, run from the make's folder.
     assert!(
         task.contains(&format!(
-            "cd {} && /opt/lampOS/skills/current/lamp-skills pack --out /tmp/lamp-check draft/NAME",
+            "cd {} && /opt/pai/skills/current/pai-skills pack --out /tmp/lamp-check draft/NAME",
             folder.display()
         )),
         "the check on a gateway with V1's tools: {task}"

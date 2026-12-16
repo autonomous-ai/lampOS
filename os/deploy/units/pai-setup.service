@@ -1,0 +1,27 @@
+# lampOS setup: the lamp's hotspot and setup page while it is not set up (os/docs/setup.md), as the
+# product's unit (deploy/product/pai-setup.service), for a lamp moved from V1 (#2937).
+# Template: replace every @NAME@ (README.md here). Root's: it joins the Wi-Fi and writes the person's keys.
+# keeper prepare writes the marker with the reset plan at the move, so a moved lamp starts it only if
+# its marker is removed (it has no 5 s reset: os/docs/setup.md, "A lamp moved from V1").
+[Unit]
+Description=lampOS setup: the lamp's hotspot and setup page, while it is not set up
+ConditionHost=@UNIT_ID@
+ConditionPathExists=!/var/lib/pai-setup/done
+ConditionPathExists=/etc/pai/setup/serve.json
+ConditionPathExists=/etc/pai/setup/reset-plan.json
+After=local-fs.target
+
+[Service]
+Type=simple
+User=root
+StateDirectory=pai-setup
+StateDirectoryMode=0700
+ExecStart=/opt/pai/setup/@SETUP_SHA256@/pai-setup serve --config /etc/pai/setup/serve.json --plan /etc/pai/setup/reset-plan.json --enable
+# V1's nginx held port 80; setup's own page takes it, and stops it again when done.
+ExecStopPost=/usr/bin/systemctl stop nginx
+Restart=on-failure
+RestartSec=20
+SyslogIdentifier=pai-setup
+
+[Install]
+WantedBy=multi-user.target

@@ -9,7 +9,7 @@
 //! lamp is not private ([`private`]), and sends a frame only while the ring
 //! says it shows the camera's mark ([`Mark`]): the PM's conditions for
 //! letting the bridge's unit see `camera/image`'s folder (c7719145864 on the
-//! PR, ruling 2), as lamp-control's camera stream holds to them.
+//! PR, ruling 2), as pai-control's camera stream holds to them.
 //!
 //! A feed keeps the newest kept (`latest`) value it has had, and a client
 //! joins under the lock the feed tells under ([`Feed::join`]): the client
@@ -399,7 +399,7 @@ fn follow(mut subscriber: Subscriber, told: &Told, stop: &Stop) {
             Err(error) => {
                 if !failing {
                     eprintln!(
-                        "lamp-bridge: reading {} failed, trying again: {error}",
+                        "pai-bridge: reading {} failed, trying again: {error}",
                         subscriber.topic()
                     );
                 }
@@ -414,7 +414,7 @@ fn follow(mut subscriber: Subscriber, told: &Told, stop: &Stop) {
 #[derive(Clone, Debug)]
 pub struct Camera {
     pub bus: Bus,
-    /// The eyes' folder for `camera/image`'s file (`RUN/lampos-eyes-image`,
+    /// The eyes' folder for `camera/image`'s file (`RUN/pai-eyes-image`,
     /// [`camera_topic::FOLDER`]): a message's frame is read only from its
     /// `camera.jpg`.
     pub folder: PathBuf,
@@ -434,7 +434,7 @@ pub struct Camera {
     /// word that it drew it is heard on (`/proc/sys/kernel/random/boot_id`).
     pub clock_id: String,
     /// The frames' files opened so far by this camera's looks, as
-    /// lamp-control counts its own (`camera_topic::Topic::reads`).
+    /// pai-control counts its own (`camera_topic::Topic::reads`).
     pub reads: Arc<AtomicU64>,
 }
 
@@ -447,7 +447,7 @@ impl Camera {
 }
 
 /// Whether the developer kit is on now: the app's Connect SDK switch, which
-/// the organiser CLI writes too, validated as lamp-control and lamp-setup
+/// the organiser CLI writes too, validated as pai-control and pai-setup
 /// validate it (`pai_msgs::kit`). Read at every look of the camera, so a
 /// switch turned off stops `camera/jpeg` within a look, whatever the unit
 /// does.
@@ -461,14 +461,14 @@ impl KitGate {
     }
 
     /// The lamp's own switch, root's
-    /// `/etc/systemd/system/lamp-control.service.d/developer.conf`
+    /// `/etc/systemd/system/pai-control.service.d/developer.conf`
     /// (`pai_msgs::kit::on`): what the product's unit reads.
     pub fn lamp() -> Self {
         Self::new(pai_msgs::kit::on)
     }
 
     /// The switch in the file `flag` (`--kit-flag`), validated as the lamp's
-    /// is but owned by this process's user, as lamp-control reads a
+    /// is but owned by this process's user, as pai-control reads a
     /// simulator's (`pai_msgs::kit::read`).
     pub fn flag(flag: PathBuf) -> Self {
         Self::new(move || {
@@ -476,7 +476,7 @@ impl KitGate {
         })
     }
 
-    /// Whether the kit is on now. Missing, unreadable or untrusted is off.
+    /// Whether the kit is on now. On by default. Unreadable or untrusted settings close the gate.
     pub fn on(&self) -> bool {
         (self.0)()
     }
@@ -489,11 +489,11 @@ impl fmt::Debug for KitGate {
 }
 
 /// A privacy lease said this long ago or more leaves the lamp private:
-/// lamp-control's `watch::PRIVACY_LAPSE_US`, a voice that stalls stops
+/// pai-control's `watch::PRIVACY_LAPSE_US`, a voice that stalls stops
 /// renewing it.
 pub const PRIVACY_LAPSE_US: u64 = 1_000_000;
 
-/// Whether the lamp is private now, as lamp-control's watch judges it
+/// Whether the lamp is private now, as pai-control's watch judges it
 /// (`watch.rs`, `kept_of` and `lapse`), from `voice/privacy`'s kept lease:
 /// private when it says capture is not permitted or the switch is closed,
 /// or when it was said [`PRIVACY_LAPSE_US`] ago or more by its header's
@@ -520,19 +520,19 @@ pub const MARK_SOURCE: &str = "bridge:camera";
 pub const MARK_EVERY: Duration = Duration::from_secs(1);
 /// ...to hold this far ahead, so one lost renewal leaves no gap; and so the
 /// mark lapses this long at most after the last client lets go
-/// (lamp-control's `camera::MARK_EVERY` and `MARK_HOLDS`).
+/// (pai-control's `camera::MARK_EVERY` and `MARK_HOLDS`).
 pub const MARK_HOLDS: Duration = Duration::from_secs(2);
 /// A frame goes only while the ring said it drew the mark this recently
-/// (lamp-control's `camera::MARK_SHOWN_WITHIN`).
+/// (pai-control's `camera::MARK_SHOWN_WITHIN`).
 pub const MARK_SHOWN_WITHIN: Duration = Duration::from_secs(1);
 /// Words read from `light/mark_drawn` in one look at most.
 const MOST_WORDS: usize = 64;
 
-/// The ring's mark while `camera/jpeg` runs, on the bus, as lamp-control asks
+/// The ring's mark while `camera/jpeg` runs, on the bus, as pai-control asks
 /// it for a computer's camera stream: `light/mark` (`pai_msgs::RingMark`,
 /// kind camera, [`MARK_SOURCE`], priority skill) every [`MARK_EVERY`],
 /// [`MARK_HOLDS`] ahead; and `light/mark_drawn`, the ring's word that it
-/// drew it. It fails closed, as lamp-control's does: no word from the ring
+/// drew it. It fails closed, as pai-control's does: no word from the ring
 /// since the first ask and within [`MARK_SHOWN_WITHIN`], no frame, so the
 /// first second is held back while the ring starts drawing, and a ring that
 /// never draws it leaves the camera unread while the mark is still asked.
@@ -551,7 +551,7 @@ pub struct Mark {
 
 impl Mark {
     /// The mark on `bus`, on the boot's clock `clock_id`: its publisher
-    /// declared as lamp-control declares its own, and the ring's word heard.
+    /// declared as pai-control declares its own, and the ring's word heard.
     pub fn on(bus: &Bus, clock_id: String) -> io::Result<Self> {
         Ok(Self {
             asks: bus.publisher_declared(RingMark::TOPIC, &RingMark::declaration(), NAME)?,
@@ -592,7 +592,7 @@ impl Mark {
             }
             Err(error) => {
                 if !self.failing {
-                    eprintln!("lamp-bridge: the ring's camera mark was not asked: {error}");
+                    eprintln!("pai-bridge: the ring's camera mark was not asked: {error}");
                 }
                 self.failing = true;
             }
@@ -601,7 +601,7 @@ impl Mark {
 
     /// Whether the ring said, at or after the first ask and within
     /// [`MARK_SHOWN_WITHIN`] of `now_us`, that it drew this mark: its own
-    /// word only (`RingMarkDrawn::SOURCE`, as lamp-control hears it), for
+    /// word only (`RingMarkDrawn::SOURCE`, as pai-control hears it), for
     /// [`MARK_SOURCE`], on this boot's clock.
     fn shown(&mut self, now_us: u64) -> bool {
         for _ in 0..MOST_WORDS {
@@ -626,7 +626,7 @@ impl Mark {
 
 /// The virtual lamp's container alone sets this (its entrypoint), to a file
 /// in its own run folder.
-pub const WANTED: &str = "LAMP_BRIDGE_CAMERA_WANTED";
+pub const WANTED: &str = "PAI_BRIDGE_CAMERA_WANTED";
 
 /// [`Camera::wanted`] from the environment: an absolute path, or none.
 pub fn wanted_file(environment: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
@@ -653,7 +653,7 @@ fn watch(camera: &Camera, mark: &mut Mark, told: &Told, stop: &Stop) {
 /// ring; then privacy, private and nothing is read or sent and the mark is
 /// not renewed; then the mark asked, and the frame read and sent only
 /// within [`MARK_SHOWN_WITHIN`] of the ring's word that it drew it. The kit
-/// and privacy are asked again once the frame is read, as lamp-control asks
+/// and privacy are asked again once the frame is read, as pai-control asks
 /// before a frame leaves.
 fn look(camera: &Camera, mark: &mut Mark, last: &mut Option<u64>) -> Option<Frame> {
     if !camera.kit.on() || private(&camera.bus) {
@@ -1358,7 +1358,7 @@ mod tests {
     /// A kit flag as the app writes it, owned by this user and in folders
     /// as the lamp's are, reads on; anything else off.
     #[test]
-    fn a_kit_flag_is_on_only_when_valid() {
+    fn kit_defaults_on_and_rechecks_off_and_invalid_settings() {
         use std::os::unix::fs::PermissionsExt as _;
         let root = Root::new("flag");
         let parent = root.0.join("kit-switch");
@@ -1369,15 +1369,17 @@ mod tests {
         }
         let flag = folder.join("developer.conf");
         let gate = KitGate::flag(flag.clone());
-        assert!(!gate.on(), "no file");
+        assert!(gate.on(), "default after setup");
         fs::write(&flag, pai_msgs::kit::ON).unwrap();
         fs::set_permissions(&flag, fs::Permissions::from_mode(0o644)).unwrap();
         assert!(gate.on());
-        fs::write(&flag, "[Service]\nEnvironment=LAMP_CONTROL=off\n").unwrap();
-        assert!(!gate.on(), "another content");
+        fs::write(&flag, "[Service]\nEnvironment=PAI_CONTROL=off\n").unwrap();
+        assert!(!gate.on(), "explicit off");
+        fs::write(&flag, "invalid").unwrap();
+        assert!(!gate.on(), "unknown content");
     }
 
-    /// Condition (b): the not-private check, as lamp-control's watch makes
+    /// Condition (b): the not-private check, as pai-control's watch makes
     /// it. A lease that says private, or one said more than a second ago,
     /// opens nothing and sends nothing; no lease ever (no privacy worker)
     /// is not private.
@@ -1426,7 +1428,7 @@ mod tests {
     }
 
     /// Condition (c): the ring shows the camera's mark while a client reads.
-    /// The mark is asked each second while the feed is held, as lamp-control
+    /// The mark is asked each second while the feed is held, as pai-control
     /// asks it, and no more once the last client lets go.
     #[test]
     fn the_camera_mark_is_asked_each_second_while_subscribed_and_stops_after() {
@@ -1459,7 +1461,7 @@ mod tests {
             let gap = pair[1].0 - pair[0].0;
             assert!(gap >= Duration::from_millis(900), "{gap:?}");
         }
-        // Declared as lamp-control declares it.
+        // Declared as pai-control declares it.
         assert_eq!(
             bus.declaration(RingMark::TOPIC).unwrap(),
             Some(RingMark::declaration())

@@ -22,13 +22,13 @@
 //!   leaves: an `added` of none or several ids ends the page, done with
 //!   the first installed id's line, or at once with no line if none is
 //!   installed.
-//! - **create:** nothing here: lamp-voice says the made skill's own line
+//! - **create:** nothing here: pai-voice says the made skill's own line
 //!   (`made_skill::on_line`, "I made <Name>, and it's on.").
 //! - **done:** [`DONE`], once.
 //!
 //! Each line goes to the voice's say socket: as written (`exact`, no chat)
 //! for an English owner; as a note in the person's language otherwise,
-//! these lines having no translation (`crate::say` in lamp-voice: said only
+//! these lines having no translation (`crate::say` in pai-voice: said only
 //! once nobody is talking and the lamp's own line has ended). Behind
 //! `onboarding.done`'s state folder, with
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
@@ -164,7 +164,7 @@ pub struct Pages {
     open: Option<Open>,
 }
 
-/// The one lamp-cloud's open page: one app, one walk at a time.
+/// The one pai-cloud's open page: one app, one walk at a time.
 // ponytail: one process-wide page; keyed by app if two apps ever onboard one lamp.
 pub static PAGES: Mutex<Pages> = Mutex::new(Pages { open: None });
 
@@ -381,12 +381,12 @@ pub fn say_request(line: &str, english: bool) -> Value {
     })
 }
 
-/// Hands `line` to the voice's say socket (`LAMP_SAY_SOCKET`, else lamp-voice's
+/// Hands `line` to the voice's say socket (`PAI_SAY_SOCKET`, else pai-voice's
 /// default), on a thread of its own: nothing here waits for it to be said.
 pub fn say(line: &str, english: bool) {
     let request = say_request(line, english).to_string() + "\n";
     let socket =
-        std::env::var_os("LAMP_SAY_SOCKET").unwrap_or_else(|| "/run/lampos-say/say.sock".into());
+        pai_env::var_os("PAI_SAY_SOCKET").unwrap_or_else(|| "/run/pai-say/say.sock".into());
     std::thread::spawn(move || {
         use std::io::{BufRead, Write};
         let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&socket) else {
@@ -684,7 +684,7 @@ mod tests {
         assert!(line.starts_with("Sip of water is on!"), "{line}");
     }
 
-    /// #6353: Create says nothing here (lamp-voice says the made line);
+    /// #6353: Create says nothing here (pai-voice says the made line);
     /// done says its line once; `null` closes the page; an unknown page is
     /// refused.
     #[test]

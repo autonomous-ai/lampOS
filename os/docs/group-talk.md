@@ -104,17 +104,17 @@ opens no separate transcription stream while waiting for an answer.
 The following measurement describes journals from earlier builds.
 
 **Counting it** (#1866). On lamp-4ace after a played test, for both routes,
-with `lamp-voice-eval` from the ARM64 build:
+with `pai-voice-eval` from the ARM64 build:
 
-    journalctl -u lamp-voice --since '<test start>' -o short-iso \
-      | sudo ./lamp-voice-eval waiting-cuts
+    journalctl -u pai-voice --since '<test start>' -o short-iso \
+      | sudo ./pai-voice-eval waiting-cuts
 
 `--since`/`--until 'YYYY-MM-DD HH:MM[:SS]'` filter the piped journal's own
 stamps (they don't call journalctl); `--json` for JSON; `--sessions DIR`
 for records elsewhere. The journal alone can't say it:
 none of the wait's decisions, nor whether what cut an answer had words, nor
 a turn's route, is a journal line. They are the session's records
-(`/var/lib/lampOS/voice/sessions/<invocation>/metadata/events-*.jsonl`,
+(`/var/lib/pai/voice/sessions/<invocation>/metadata/events-*.jsonl`,
 root's only), which the tool reads, never writes, and pairs with the
 journal's runs by when each session's folder was made. The journal gives
 each run's start, `second only`, `wait words` and the second route's own
@@ -148,7 +148,7 @@ as any word does, with no record of its own). Code:
 sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
 
 **A line the lamp starts on its own isn't ended by the room's sound
-(`LAMP_OWN_LINE_KEEPS=on`, #2220; off unless set).**
+(`PAI_OWN_LINE_KEEPS=on`, #2220; off unless set).**
 - **The fault:** on lamp-06c1 on 20 Oct (El, #806's step 7), two of three of
   Welcome back's hellos were dropped as `user_interrupted`. A sound the room
   made about 2 s in was admitted before any of the hello's audio
@@ -186,12 +186,12 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
       room's; the lamp run should note the eyes' rate.
     - **The reader:** the coordinator reads the eyes' faces every 100 ms off
       the audio path (`speaking_faces::read_from`), only with
-      `LAMP_OWN_LINE_KEEPS` or with talk over the lamp's own line let go
+      `PAI_OWN_LINE_KEEPS` or with talk over the lamp's own line let go
       (always on since 11 Dec, with no switch, except under
-      `LAMP_SIMPLE_CALL`).
+      `PAI_SIMPLE_CALL`).
       It keeps passing ids and two booleans, and nothing past 30 s.
     - **It needs the eyes to judge speaking while the sound waits:**
-      `LAMP_EYES_SPEAKING=on` with the mouth model running. Without that reading, the
+      `PAI_EYES_SPEAKING=on` with the mouth model running. Without that reading, the
       person's sound waits as the room's does.
   - **Any other sound** is let go once the line begins to sound, or 100 ms
     before the sound's own decision deadline (`WAIT_DECIDES_BEFORE_US`). The
@@ -268,11 +268,11 @@ sessions with no real words (`crates/voice-eval/tests/data/waiting-cuts/`).
 
 **Talk over the lamp's own line in a busy room isn't a cut-in
 (#2602's design; on in the product since #4933; always on since 11 Dec,
-with no switch, except under `LAMP_SIMPLE_CALL`).**
+with no switch, except under `PAI_SIMPLE_CALL`).**
 - **The fault:** on lamp-a63e on 22 Oct a skill's say ended `dropped` as
-  `user_interrupted` under office talk. `LAMP_OWN_LINE_KEEPS` keeps an own
+  `user_interrupted` under office talk. `PAI_OWN_LINE_KEEPS` keeps an own
   line only until it sounds; once it is audible, talk over it is a cut-in.
-  `LAMP_CUT_INS_NOT_TALK` doesn't reach this: it only stops the provider
+  `PAI_CUT_INS_NOT_TALK` doesn't reach this: it only stops the provider
   worker counting cut-ins toward its busy room.
 - **Now,** while one of the lamp's own lines (the same lines as
   above: a skill's say, a reminder, news, its hello, a setup line) is
@@ -287,7 +287,7 @@ with no switch, except under `LAMP_SIMPLE_CALL`).**
     taken once per turn, before the line's own audio counts as an answer
     and clears `busy`;
   - the lamp's name wasn't heard as it began (`name_began_us`, up to
-    `CALL_BEFORE_US` before its trigger). `lamp-name` says a name only once
+    `CALL_BEFORE_US` before its trigger). `pai-name` says a name only once
     it is over, so the talk stays pending (`ForName`, the line playing on)
     until `OWN_LINE_NAME_LAG_US` (600 ms) after its trigger, or 100 ms
     before its decision deadline if sooner, and only then is let go. On
@@ -295,8 +295,8 @@ with no switch, except under `LAMP_SIMPLE_CALL`).**
     talk had been let go on its first blocks, and the say went on `spoken`;
   - the eyes saw no face speaking through it turned to the lamp
     (`turned_speakers`, as above; the eyes' reader runs whenever this does);
-  - `lamp-name` heard no stop word as it began (`stop/heard`, only when
-    `LAMP_STOP_HEARD` runs that listener).
+  - `pai-name` heard no stop word as it began (`stop/heard`, only when
+    `PAI_STOP_HEARD` runs that listener).
 - **Still stops it:** "Lamp, …", a person turned to the lamp and speaking, a
   head tap or the button, and any talk in a room that wasn't busy. An answer
   to a person keeps today's rules. Needs no switch.
@@ -327,7 +327,7 @@ with no switch, except under `LAMP_SIMPLE_CALL`).**
 - **Its cost:** a bare "Stop." in a busy room no longer stops a say. The
   name, a face turned to it, or a tap still does, and once the sixth
   builder's stop-words fix (#2863) is on, `stop/heard` covers the bare
-  "Stop" again (`LAMP_STOP_HEARD` is off in the product today). Where the
+  "Stop" again (`PAI_STOP_HEARD` is off in the product today). Where the
   lamp answers office talk, `Attention` is rarely busy and the rule rarely
   bites.
 - **The busy window:** the 180 s is borrowed from room_told

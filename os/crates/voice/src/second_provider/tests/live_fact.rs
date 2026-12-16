@@ -1,4 +1,4 @@
-//! `LAMP_LIVE_FACT_CHECKED` on the second route (#7605): a sentence of a
+//! `PAI_LIVE_FACT_CHECKED` on the second route (#7605): a sentence of a
 //! reply stating a live figure that no lookup in its turn found is not
 //! said, judged by the reply's own words, never the person's (the
 //! reviewer-lead's HOLD on #7719). The model is asked once more with the
@@ -44,22 +44,22 @@ enum Input {
 struct Setup {
     /// How each line comes.
     input: Input,
-    /// `LAMP_LIVE_FACT_CHECKED`.
+    /// `PAI_LIVE_FACT_CHECKED`.
     on: bool,
-    /// `LAMP_LOOK_FIGURES_SEEN`.
+    /// `PAI_LOOK_FIGURES_SEEN`.
     seen: bool,
     /// What every lookup answers, in place of what it finds.
     answers: Option<fn() -> Value>,
-    /// `LAMP_ACTION_CLAIM_CHECKED`.
+    /// `PAI_ACTION_CLAIM_CHECKED`.
     claims: bool,
     /// The first words cut at four (the configured voice default).
     cut: bool,
     /// Functions the chat declares none of.
     undeclared: &'static [&'static str],
     /// Round 1's words held to its end as a line that may not be for the
-    /// lamp (`LAMP_DECLINE_SILENT`, `worker::DECLINE_NOTE`), with the
+    /// lamp (`PAI_DECLINE_SILENT`, `worker::DECLINE_NOTE`), with the
     /// don't-know recall on and nothing kept fitting
-    /// (`LAMP_MEMORY_DONT_KNOW_RECALLS`): the round's end's don't-know
+    /// (`PAI_MEMORY_DONT_KNOW_RECALLS`): the round's end's don't-know
     /// release says them.
     declined: bool,
     /// Round 2's first event waits this long, on a paused clock (none
@@ -168,6 +168,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     text: crate::say::quoted_turn(line),
                     look: false,
                     quoted: true,
+                    news: false,
                     look_of: None,
                 }),
                 Input::Reminder => engine.submit(reminder(request, line)),
@@ -179,6 +180,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     text: line.to_owned(),
                     look: true,
                     quoted: false,
+                    news: false,
                     look_of: None,
                 }),
             }
@@ -320,7 +322,7 @@ fn a_price_today_said_with_no_lookup_is_asked_again_with_the_search() {
     assert!(went.notes.is_empty());
 }
 
-/// Twelve's P2 on #7719: with `LAMP_ACTION_CLAIM_CHECKED` on, a reply
+/// Twelve's P2 on #7719: with `PAI_ACTION_CLAIM_CHECKED` on, a reply
 /// that claims no action is let go by the claim check's own path
 /// (`answer()`'s no-claim release); a made-up price on it is held and asked
 /// again just the same, never said.
@@ -1269,7 +1271,7 @@ fn look_turn(seen: bool, rounds: Vec<Vec<net::Result<ChatEvent>>>) -> Went {
     )
 }
 
-/// `LAMP_LOOK_FIGURES_SEEN` (lamp-6baf, 8 Dec, the look set's read-03: "how
+/// `PAI_LOOK_FIGURES_SEEN` (lamp-6baf, 8 Dec, the look set's read-03: "how
 /// much is this?" of a price tag; the look turn's price was held as "a live
 /// figure no lookup backs (0 call(s) in the turn)" and asked again with
 /// `web_search` required, and nothing of it was said). With it, a held

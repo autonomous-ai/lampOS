@@ -1,6 +1,6 @@
 //! The host's camera as the eyes' sight: the newest frame in one JPEG file
 //! (`DIR/sight.jpg`, the simulator's own picture, which only the stand-in eyes
-//! read: they say it on `camera/image` for lamp-control and every other reader,
+//! read: they say it on `camera/image` for pai-control and every other reader,
 //! eyes.rs), kept while the camera is wanted (and for a while after), and
 //! removed when the camera closes. The host's camera is
 //! opened by `ffmpeg`, so one path serves every OS; its frames come through a
@@ -81,7 +81,7 @@ impl Camera {
             self.child = None;
             self.retry_at = Some(Instant::now() + RETRY_AFTER);
             eprintln!(
-                "lamp-sim: the host camera's ffmpeg ended (ffmpeg missing, camera busy or not allowed?); trying again in {} s",
+                "pai-sim: the host camera's ffmpeg ended (ffmpeg missing, camera busy or not allowed?); trying again in {} s",
                 RETRY_AFTER.as_secs()
             );
         }
@@ -101,12 +101,12 @@ impl Camera {
         } else {
             ("v4l2", "/dev/video0")
         };
-        let device = std::env::var("LAMP_SIM_CAMERA").unwrap_or_else(|_| default.to_owned());
+        let device = pai_env::var("PAI_SIM_CAMERA").unwrap_or_else(|_| default.to_owned());
         let (format, device, rate) = input_of(format, &device);
         let mut child = match ffmpeg_command(format, &device, rate, &self.sight).spawn() {
             Ok(child) => child,
             Err(error) => {
-                eprintln!("lamp-sim: no camera: {error}");
+                eprintln!("pai-sim: no camera: {error}");
                 return None;
             }
         };
@@ -157,7 +157,7 @@ impl Drop for Camera {
     }
 }
 
-/// The host camera's ffmpeg under a shell that watches lamp-sim: when lamp-sim goes (even killed), the camera closes with it. Its
+/// The host camera's ffmpeg under a shell that watches pai-sim: when pai-sim goes (even killed), the camera closes with it. Its
 /// pictures, JPEG after JPEG, go to the standard output. ffmpeg runs 10 nicer (`nice`): a picture is never worth the real voice's
 /// capture loop on a busy computer, where a hold-up of 30 ms ends the voice. The device and the format reach the shell as environment
 /// values, never as text of the script, so a value can't break out of it.
@@ -260,12 +260,12 @@ pub fn frame(bytes: &[u8]) -> Option<(usize, usize)> {
     Some((start, end))
 }
 
-/// The input `ffmpeg` is given for `LAMP_SIM_CAMERA`: the host's camera (`format`, the
+/// The input `ffmpeg` is given for `PAI_SIM_CAMERA`: the host's camera (`format`, the
 /// device, 15 frames a second asked of it), or, when the value starts with `lavfi:`, a
 /// picture ffmpeg makes itself (`lavfi:testsrc2=size=320x180:rate=15`, a test pattern in
 /// place of the camera: the room's picture of a test, or of a machine with no webcam;
 /// its own rate, no host device opened). A lavfi source can read local files (`movie=...`):
-/// fine, because only the developer's own environment sets `LAMP_SIM_CAMERA`, never a request.
+/// fine, because only the developer's own environment sets `PAI_SIM_CAMERA`, never a request.
 fn input_of<'a>(format: &'a str, device: &'a str) -> (&'a str, String, &'static str) {
     match device.strip_prefix("lavfi:") {
         Some(source) => ("lavfi", source.to_owned(), ""),
@@ -302,7 +302,7 @@ fn warped(jpeg: &[u8], model: &Model, warp: &Warp) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// The camera's ffmpeg runs 10 nicer than lamp-sim, so a picture cannot take the CPU from the real voice's capture loop: a stub
+    /// The camera's ffmpeg runs 10 nicer than pai-sim, so a picture cannot take the CPU from the real voice's capture loop: a stub
     /// `ffmpeg` first on the PATH says its own niceness.
     #[test]
     fn the_cameras_ffmpeg_runs_ten_nicer_than_lamp_sim() {
@@ -337,7 +337,7 @@ mod tests {
         assert_eq!(
             theirs,
             (mine + 10).min(19),
-            "ffmpeg is 10 nicer than lamp-sim"
+            "ffmpeg is 10 nicer than pai-sim"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

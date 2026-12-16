@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 fn main() {
     if let Err(error) = run() {
-        eprintln!("lamp-sound-fixtures: {error}");
+        eprintln!("pai-sound-fixtures: {error}");
         std::process::exit(1);
     }
 }
@@ -58,7 +58,7 @@ fn run() -> Result<()> {
         }
         _ => {
             return Err(invalid_argument(
-                "usage: lamp-sound-fixtures list | render CACHE NEW_REPORT.json | verify CACHE",
+                "usage: pai-sound-fixtures list | render CACHE NEW_REPORT.json | verify CACHE",
             ));
         }
     }

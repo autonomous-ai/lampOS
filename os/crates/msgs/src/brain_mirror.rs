@@ -1,18 +1,18 @@
 //! The brain's turns, replies and runs, mirrored on the bus (#10724 step 3):
 //! `brain/turn` (a turn handed to an engine), `brain/reply` (its end coming
 //! back) and `tasks/run` (each change of a run as it goes: phase, tool,
-//! tools done). Copies of hops that keep their own transport: `lamp-tasks`
+//! tools done). Copies of hops that keep their own transport: `pai-tasks`
 //! publishes them from a bounded queue off the turn's path. Numbers, ids and
 //! codes from fixed lists only: never the words handed over or answered, nor
 //! a tool's arguments or result (the Lead's ruling 2 on #10724).
 //!
 //! Steps 4-6 add receipts of the calls that keep their own transport, said
-//! once answered: `brain/calls` (skill calls and starts, lamp-tasks'
+//! once answered: `brain/calls` (skill calls and starts, pai-tasks'
 //! Harness status and readiness calls), `brain/cut` (an abort sent to an
 //! engine), `tasks/approvals` (an approval prompt answered),
-//! `cloud/model_calls` (a model call or search through lamp-cloud's
+//! `cloud/model_calls` (a model call or search through pai-cloud's
 //! forwarder), and a kept value, `brain/config` (each engine's settings,
-//! guidance, skills and memory by their files, and lamp-tasks' store).
+//! guidance, skills and memory by their files, and pai-tasks' store).
 use crate::Invalid;
 use crate::tasks::engine_named;
 use pai_bus::{Declaration, Kind};
@@ -26,8 +26,8 @@ pub const BRAIN_MOST_AGENT_BYTES: usize = 64;
 const MOST_UNIX_MS: u64 = 253_402_300_799_999;
 
 /// Which hop a mirror is of: a turn of the lamp's own engine handed over
-/// directly (`lamp-tasks`' `direct`: a spoken task, a skill's `do.task` run
-/// or a make), or one of lamp-tasks' Harness calls (the Lead's ruling on the
+/// directly (`pai-tasks`' `direct`: a spoken task, a skill's `do.task` run
+/// or a make), or one of pai-tasks' Harness calls (the Lead's ruling on the
 /// Harness path, c7728352461: the lamp's own hops only).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -109,7 +109,7 @@ pub struct BrainTurn {
 }
 
 impl BrainTurn {
-    pub const TYPE: &str = "lamp_msgs/BrainTurn";
+    pub const TYPE: &str = "pai_msgs/BrainTurn";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "brain/turn";
 
@@ -149,7 +149,7 @@ pub struct BrainReply {
 }
 
 impl BrainReply {
-    pub const TYPE: &str = "lamp_msgs/BrainReply";
+    pub const TYPE: &str = "pai_msgs/BrainReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "brain/reply";
 
@@ -189,7 +189,7 @@ pub struct TaskRun {
 }
 
 impl TaskRun {
-    pub const TYPE: &str = "lamp_msgs/TaskRun";
+    pub const TYPE: &str = "pai_msgs/TaskRun";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "tasks/run";
 
@@ -216,19 +216,19 @@ impl TaskRun {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BrainCallKind {
-    /// A skill tool called by a brain on lamp-skills' `call.sock`
-    /// (`lamp-tasks skill call`), and its result.
+    /// A skill tool called by a brain on pai-skills' `call.sock`
+    /// (`pai-tasks skill call`), and its result.
     SkillCall,
     /// A skill's run started through the skill-start launcher
     /// (`start.sock`).
     SkillStart,
-    /// lamp-tasks ran `harness ps`: the agents' status.
+    /// pai-tasks ran `harness ps`: the agents' status.
     HarnessPs,
-    /// lamp-tasks ran `harness machines --json`: the computers' readiness.
+    /// pai-tasks ran `harness machines --json`: the computers' readiness.
     HarnessMachines,
-    /// lamp-tasks ran `harness login`: the sign-in.
+    /// pai-tasks ran `harness login`: the sign-in.
     HarnessLogin,
-    /// lamp-tasks wrote the computers' engines file
+    /// pai-tasks wrote the computers' engines file
     /// (`targets.engines.json`) from the machines.
     HarnessEngines,
 }
@@ -240,7 +240,7 @@ pub enum BrainCallKind {
 pub struct BrainCall {
     pub kind: BrainCallKind,
     /// Who called, a code: `openclaw`, `hermes`, `tasks` (Codex or Claude
-    /// Code, run by lamp-tasks), `other`; `tasks` for lamp-tasks' own
+    /// Code, run by pai-tasks), `other`; `tasks` for pai-tasks' own
     /// Harness calls.
     pub caller: String,
     /// How it went, a code: `ok`, `refused`, `failed`, `timeout`, `exit`,
@@ -256,7 +256,7 @@ pub struct BrainCall {
 }
 
 impl BrainCall {
-    pub const TYPE: &str = "lamp_msgs/BrainCall";
+    pub const TYPE: &str = "pai_msgs/BrainCall";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "brain/calls";
 
@@ -272,7 +272,7 @@ impl BrainCall {
 }
 
 /// A brain's run cut by the lamp (`brain/cut`, #10724 step 5): the abort
-/// lamp-tasks sent its engine (OpenClaw's `chat.abort`, Hermes'
+/// pai-tasks sent its engine (OpenClaw's `chat.abort`, Hermes'
 /// `/v1/runs/{id}/stop`, a Codex or Claude Code process group's signal),
 /// said once the engine took it or not. A copy: the abort keeps its way.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,7 +293,7 @@ pub struct BrainCut {
 }
 
 impl BrainCut {
-    pub const TYPE: &str = "lamp_msgs/BrainCut";
+    pub const TYPE: &str = "pai_msgs/BrainCut";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "brain/cut";
 
@@ -310,7 +310,7 @@ impl BrainCut {
 
 /// An engine's approval prompt answered (`tasks/approvals`, #10724 step
 /// 5): OpenClaw's `exec.approval.resolve` or Hermes'
-/// `/v1/runs/{id}/approval`, decided at once by lamp-tasks' fence policy
+/// `/v1/runs/{id}/approval`, decided at once by pai-tasks' fence policy
 /// (allow once only the skill-start launcher, deny the rest) and said as
 /// decided, before the answer is sent. OpenClaw's plugin prompts, denied by
 /// its gateway session without the policy, are not said. Never the command
@@ -325,7 +325,7 @@ pub struct TaskApproval {
 }
 
 impl TaskApproval {
-    pub const TYPE: &str = "lamp_msgs/TaskApproval";
+    pub const TYPE: &str = "pai_msgs/TaskApproval";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "tasks/approvals";
 
@@ -340,7 +340,7 @@ impl TaskApproval {
     }
 }
 
-/// A brain's model call or web search through lamp-cloud's forwarder
+/// A brain's model call or web search through pai-cloud's forwarder
 /// (`cloud/model_calls`, #10724 step 5), said once answered. Never a
 /// body, a query, a token or a key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -359,7 +359,7 @@ pub struct ModelCall {
 }
 
 impl ModelCall {
-    pub const TYPE: &str = "lamp_msgs/ModelCall";
+    pub const TYPE: &str = "pai_msgs/ModelCall";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "cloud/model_calls";
 
@@ -414,22 +414,22 @@ pub struct BrainSetup {
 
 /// The brain's setup on the lamp, a kept value (`brain/config`, #10724
 /// step 6): each engine's settings, guidance, skills and memory by their
-/// files, and lamp-tasks' own evidence (its store, the mirrors' losses).
-/// Published by `lamp-tasks serve` at start and on each change, looked at
+/// files, and pai-tasks' own evidence (its store, the mirrors' losses).
+/// Published by `pai-tasks serve` at start and on each change, looked at
 /// every 30 s off every turn's path. Paths and numbers only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrainConfig {
     pub engines: Vec<BrainSetup>,
-    /// lamp-tasks' store (`tasks.sqlite3`): the tasks' record.
+    /// pai-tasks' store (`tasks.sqlite3`): the tasks' record.
     pub store: BrainFile,
-    /// Brain copies dropped (queue full) since lamp-tasks started.
+    /// Brain copies dropped (queue full) since pai-tasks started.
     pub dropped: u64,
     /// Brain copies not published (bad, or a failed write).
     pub not_published: u64,
 }
 
 impl BrainConfig {
-    pub const TYPE: &str = "lamp_msgs/BrainConfig";
+    pub const TYPE: &str = "pai_msgs/BrainConfig";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "brain/config";
 
@@ -470,13 +470,13 @@ impl BrainConfig {
 }
 
 /// A [`BrainCall`]'s caller from the system service its process runs in
-/// (`pai_ipc::caller::unit_of`): the engines' gateways, lamp-tasks (which
+/// (`pai_ipc::caller::unit_of`): the engines' gateways, pai-tasks (which
 /// runs Codex and Claude Code), or `other`.
 pub fn brain_caller(unit: Option<&str>) -> &'static str {
     match unit {
-        Some("lamp-openclaw-gateway.service") => "openclaw",
-        Some("lamp-hermes-gateway.service") => "hermes",
-        Some("lamp-tasks.service") => "tasks",
+        Some("pai-openclaw-gateway.service") => "openclaw",
+        Some("pai-hermes-gateway.service") => "hermes",
+        Some("pai-tasks.service") => "tasks",
         _ => "other",
     }
 }
@@ -494,9 +494,9 @@ fn codes(codes: &[&str]) -> Result<(), Invalid> {
     }
 }
 
-/// The brain's topics (#10724 steps 3-6): `lamp-tasks serve`'s, and
-/// `brain/calls`' and `cloud/model_calls`' other publishers (lamp-skills,
-/// lamp-cloud).
+/// The brain's topics (#10724 steps 3-6): `pai-tasks serve`'s, and
+/// `brain/calls`' and `cloud/model_calls`' other publishers (pai-skills,
+/// pai-cloud).
 pub fn brain_mirror_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (BrainTurn::TOPIC, BrainTurn::declaration()),
@@ -725,12 +725,12 @@ mod tests {
         let config = BrainConfig {
             engines: vec![BrainSetup {
                 engine: "hermes".into(),
-                config: file("/var/lib/lampos-hermes/.hermes/config.yaml"),
+                config: file("/var/lib/pai-hermes/.hermes/config.yaml"),
                 guidance: None,
-                skills: file("/var/lib/lampOS/skills"),
+                skills: file("/var/lib/pai/skills"),
                 memory: None,
             }],
-            store: file("/var/lib/lampos-tasks/tasks.sqlite3"),
+            store: file("/var/lib/pai-tasks/tasks.sqlite3"),
             dropped: 0,
             not_published: 0,
         };

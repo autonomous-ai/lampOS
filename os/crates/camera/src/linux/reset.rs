@@ -1,5 +1,5 @@
 //! A USB reset of the camera (#2126): after a mute, lamp-52e6's camera
-//! refused every open until a reboot, a restart of lamp-eyes included. The
+//! refused every open until a reboot, a restart of pai-eyes included. The
 //! kernel's USBDEVFS_RESET on the device's own node resets its port and binds
 //! its interfaces again, as an unplug would, with no reboot. The device is
 //! found by the configured topology alone, and reset only when its vendor and

@@ -11,7 +11,8 @@ on:
       - 'os/.cargo/**'
       - 'os/crates/bus/**'
       - 'os/crates/msgs/**'
-      - 'os/crates/ipc/**'
+      - 'os/crates/turn-owner/**'
+      - 'os/crates/robot-file/**'
       - '.github/workflows/lampos-dev.yml'
   push:
     branches: [lamp-voice, main]
@@ -23,7 +24,8 @@ on:
       - 'os/.cargo/**'
       - 'os/crates/bus/**'
       - 'os/crates/msgs/**'
-      - 'os/crates/ipc/**'
+      - 'os/crates/turn-owner/**'
+      - 'os/crates/robot-file/**'
       - '.github/workflows/lampos-dev.yml'
   workflow_dispatch:
 
@@ -116,33 +118,27 @@ jobs:
           python -m pip install "$KIT_ROOT/sdk/mcp[test]"
           python -m pip check
           python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/mcp/tests"
-      - name: Hackathon starter examples, using the installed wheel
+      - name: All examples, using the installed wheel and local fake lamp
         run: |
           cd "$RUNNER_TEMP"
           # Required after #9429 integrates: no conditional skip for missing examples.
-          LAMP_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
-      - name: Showcase programs, using the installed wheel and local fake lamp
-        run: |
-          cd "$RUNNER_TEMP"
-          python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/showcase/tests" --junitxml="$RUNNER_TEMP/kit-showcase.xml"
-      - name: Require every example and showcase test module, without skips
+          PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
+      - name: Require every example test module, without skips
         run: |
           python -I - <<'PY'
           import os
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          for suite in ('examples', 'showcase'):
-              subdir = 'examples/showcase' if suite == 'showcase' else suite
-              folder = Path(os.environ['KIT_ROOT']) / 'sdk' / subdir / 'tests'
-              expected = {path.name for path in folder.glob('test_*.py')}
-              root = ET.parse(Path(os.environ['RUNNER_TEMP']) / f'kit-{suite}.xml').getroot()
-              cases = list(root.iter('testcase'))
-              covered = {Path(case.get('file', '')).name for case in cases}
-              assert expected and cases, f'{suite}: missing suite or no cases'
-              assert expected <= covered, f'{suite}: modules not run: {sorted(expected - covered)}'
-              assert not any(case.find('skipped') is not None for case in cases), f'{suite}: required cases skipped'
-              assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), f'{suite}: failed cases'
-              print(f'{suite}: {len(cases)} cases across {len(expected)} required modules; no skips')
+          folder = Path(os.environ['KIT_ROOT']) / 'sdk/examples/tests'
+          expected = {path.name for path in folder.glob('test_*.py')}
+          root = ET.parse(Path(os.environ['RUNNER_TEMP']) / 'kit-examples.xml').getroot()
+          cases = list(root.iter('testcase'))
+          covered = {Path(case.get('file', '')).name for case in cases}
+          assert expected and cases, 'missing example suite or no cases'
+          assert expected <= covered, f'modules not run: {sorted(expected - covered)}'
+          assert not any(case.find('skipped') is not None for case in cases), 'required cases skipped'
+          assert not any(case.find(tag) is not None for case in cases for tag in ('failure', 'error')), 'failed cases'
+          print(f'{len(cases)} cases across {len(expected)} required modules, no skips')
           PY
       - name: Keep required-suite results, including failed attempts
         if: always()
@@ -156,12 +152,11 @@ jobs:
           name: kit-required-cases-${{ matrix.os }}-${{ matrix.python }}
           path: |
             ${{ runner.temp }}/kit-examples.xml
-            ${{ runner.temp }}/kit-showcase.xml
           retention-days: 14
       - name: Beginner tutorials, using the installed wheel
         run: |
           cd "$RUNNER_TEMP"
-          LAMP_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/guide/tutorials/tests"
+          PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/guide/tutorials/tests"
       - name: Fresh source installation using the guide package path
         run: |
           python -m venv "$RUNNER_TEMP/guide-venv"
@@ -188,11 +183,11 @@ jobs:
           cargo +1.96.0 fmt -p lamp-bridge --check
           cargo +1.96.0 clippy --locked -q -p lamp-bridge --all-targets -- -D warnings
           cargo +1.96.0 test --locked -q -p lamp-bridge
-          cargo +1.96.0 build --locked -q -p lamp-bridge --bin lamp-bridge
+          cargo +1.96.0 build --locked -q -p lamp-bridge --bin pai-bridge
       - name: Bridge/client transport against local fake producers
         if: matrix.bridge
         env:
-          LAMP_BRIDGE_BIN: ${{ runner.temp }}/kit-target/debug/lamp-bridge
+          PAI_BRIDGE_BIN: ${{ runner.temp }}/kit-target/debug/pai-bridge
         run: |
           cd "$RUNNER_TEMP"
           # Required suite: a missing directory/no tests is a failure, never a skip.
@@ -242,14 +237,14 @@ jobs:
           git archive HEAD README.md os skills sdk models team/builders | tar -x -C "$RUNNER_TEMP/kit-source"
           echo "KIT_ROOT=$RUNNER_TEMP/kit-source" >> "$GITHUB_ENV"
           python -m venv "$RUNNER_TEMP/kit-venv"
-          echo "LAMP_PYTHON=$RUNNER_TEMP/kit-venv/bin/python" >> "$GITHUB_ENV"
-      # The simulated lamp the tests run against is the kit's own pai sim, from its wheel.
+          echo "PAI_PYTHON=$RUNNER_TEMP/kit-venv/bin/python" >> "$GITHUB_ENV"
+      # The simulated robot the tests run against is the kit's own pai sim, from its wheel.
       - name: Install the kit's wheel for pai sim
         run: |
           cd "$KIT_ROOT"
-          "$LAMP_PYTHON" -m pip install build
-          "$LAMP_PYTHON" -m build --wheel sdk/python --outdir "$RUNNER_TEMP/kit-dist"
-          "$LAMP_PYTHON" -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
+          "$PAI_PYTHON" -m pip install build
+          "$PAI_PYTHON" -m build --wheel sdk/python --outdir "$RUNNER_TEMP/kit-dist"
+          "$PAI_PYTHON" -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
       - name: Every topic and service by name against pai sim, and the two libraries together
         run: |
           cd "$KIT_ROOT/sdk/js"
@@ -269,14 +264,17 @@ jobs:
           npm pack --pack-destination "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/js-install" && cd "$RUNNER_TEMP/js-install"
           npm init -y >/dev/null
-          npm install --no-audit --no-fund "$RUNNER_TEMP"/lampos-kit-*.tgz
-          test -z "$(ls node_modules | grep -v '^lampos-kit$')"
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/autonomous-ai-physical-ai-*.tgz
+          test "$(ls node_modules)" = "@autonomous-ai"
+          test "$(ls node_modules/@autonomous-ai)" = "physical-ai"
           node --input-type=module -e '
-            import * as lamp from "lampos-kit";
-            for (const name of ["connect", "topicProblem", "LampError", "NotConnected", "ServiceError", "Timeout", "UnknownService", "UnknownTopic"]) {
-              if (!lamp[name]) throw new Error(`lampos-kit exports no ${name}`);
+            import * as pai from "@autonomous-ai/physical-ai";
+            import { SUBPROTOCOL } from "@autonomous-ai/physical-ai/wire";
+            if (SUBPROTOCOL !== "foxglove.websocket.v1") throw new Error("wrong bridge protocol");
+            for (const name of ["connect", "topicProblem", "Robot", "theRobot", "RobotError", "NotConnected", "ServiceError", "Timeout", "UnknownService", "UnknownTopic"]) {
+              if (!pai[name]) throw new Error(`@autonomous-ai/physical-ai exports no ${name}`);
             }
-            console.log("lampos-kit installs and imports");'
+            console.log("@autonomous-ai/physical-ai installs and imports");'
       - name: The generated types hold what a program writes (tsc, strict)
         run: |
           cd "$RUNNER_TEMP/js-install"

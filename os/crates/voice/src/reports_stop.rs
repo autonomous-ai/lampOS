@@ -2,12 +2,12 @@
 //! model calls with no arguments when the person asks the lamp to stop
 //! sending health and crash reports to the company.
 //!
-//! The voice asks `lamp-cloud`, which sends them, on the bus
+//! The voice asks `pai-cloud`, which sends them, on the bus
 //! (`reports/request`, `{"share": false}`) and answers from what
-//! `lamp-cloud` then says on `reports/state`, within [`ANSWER_WITHIN`].
+//! `pai-cloud` then says on `reports/state`, within [`ANSWER_WITHIN`].
 //! The voice can only turn reports off: there is no function to turn them
 //! on, which only the person's own screen does. Declared only with
-//! `LAMP_REPORTS=on` in the voice's unit; never a skill.
+//! `PAI_REPORTS=on` in the voice's unit; never a skill.
 //!
 //! Beside it, [`STATE_NAME`]: whether reports are sent, and when they were
 //! stopped and by whom, read from `reports/state` and told to the model
@@ -20,14 +20,14 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 /// `on` for the function to be declared. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_REPORTS";
+pub const ENVIRONMENT: &str = "PAI_REPORTS";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--reports-stop";
 /// The function the model calls.
 pub const NAME: &str = "reports_stop";
 /// The function the model calls when asked about reports.
 pub const STATE_NAME: &str = "reports_state";
-/// How long `lamp-cloud` has to say they stopped.
+/// How long `pai-cloud` has to say they stopped.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(2);
 /// What the person hears back when they stopped.
 pub const STOPPED: &str = "I've stopped sending reports.";
@@ -100,7 +100,7 @@ pub(crate) static TEST_ROOT: std::sync::Mutex<Option<std::path::PathBuf>> =
     std::sync::Mutex::new(None);
 
 impl Bus {
-    /// The lamp's bus (`LAMP_BUS_ROOT`, or its default), the call's own.
+    /// The lamp's bus (`PAI_BUS_ROOT`, or its default), the call's own.
     pub fn of_the_lamp() -> Self {
         #[cfg(test)]
         if let Some(root) = TEST_ROOT.lock().ok().and_then(|root| root.clone()) {
@@ -136,9 +136,9 @@ impl Reports for Bus {
     }
 }
 
-/// One call: ask, then wait for `lamp-cloud` to say they are off. Only for
+/// One call: ask, then wait for `pai-cloud` to say they are off. Only for
 /// words a person said: a request the lamp wrote itself stops nothing.
-/// `held`: the line's answer is held, and `lamp-cloud` keeps the stop as
+/// `held`: the line's answer is held, and `pai-cloud` keeps the stop as
 /// such.
 pub fn run(reports: &mut impl Reports, heard: bool, held: bool, within: Duration) -> (Value, bool) {
     if !heard {
@@ -148,7 +148,7 @@ pub fn run(reports: &mut impl Reports, heard: bool, held: bool, within: Duration
         );
     }
     let before = reports.state();
-    // Nobody to take it: `lamp-cloud` is not running, so nothing is being
+    // Nobody to take it: `pai-cloud` is not running, so nothing is being
     // sent now, but nothing could be turned off either. Said truthfully.
     if reports.ask(held).unwrap_or(0) == 0 {
         return (
@@ -373,7 +373,7 @@ mod tests {
                 held: false
             }
         );
-        // A held line's stop says so, for `lamp-cloud` to keep.
+        // A held line's stop says so, for `pai-cloud` to keep.
         assert_eq!(real.ask(true), Some(1));
         let message = taking.recv(Duration::from_secs(1)).unwrap().unwrap();
         assert_eq!(

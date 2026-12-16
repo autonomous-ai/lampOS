@@ -4,7 +4,7 @@
 //! The lamp's name heard in the room's sound (`name/heard`), taken by the
 //! provider worker's own loop for the rule that decides whether an answer
 //! is played (`crate::attention`), against the scripted service. The
-//! hearings are put on a bus of the test's own, as `lamp-name` would.
+//! hearings are put on a bus of the test's own, as `pai-name` would.
 //!
 //! The tests whose names begin `review_` show a fault and fail today. The
 //! ones that begin `review_sound_` are edges that were tried and held.
@@ -15,7 +15,7 @@
 //! - The worker finds the bus through `BUS_ROOT`, which is set once for
 //!   the whole test binary. Every worker started after it is set listens
 //!   to the same `name/heard`. So each hearing here is said only once it
-//!   is [`AGO_US`] old, dated back by its `ago_ms` as `lamp-name` dates
+//!   is [`AGO_US`] old, dated back by its `ago_ms` as `pai-name` dates
 //!   one. A worker that is not one of these tests reads it as a name that
 //!   began four seconds ago, which counts for none of its requests unless
 //!   one of them waits more than two and a half seconds for its first
@@ -78,7 +78,7 @@ impl Drop for Root {
     }
 }
 
-/// `lamp-name` says the name began to be heard at `began_us`, by the
+/// `pai-name` says the name began to be heard at `began_us`, by the
 /// worker's clock. Heartbeats go on meanwhile, and on for long enough
 /// after for the worker, which looks every 20 ms, to have read it.
 async fn name_heard(rig: &mut LiveRig, root: &Path, began_us: u64) {
@@ -260,7 +260,7 @@ impl Drop for NameNoteOn {
     }
 }
 
-/// #828 (the first builder, 03:52 on 19 October): with `LAMP_CUT_IN_TOLD`,
+/// #828 (the first builder, 03:52 on 19 October): with `PAI_CUT_IN_TOLD`,
 /// a cut-in over the lamp's answer that also names the lamp is told both:
 /// a request sends only its newest note, so the name's note, given after
 /// the cut-in's, goes out with it (`add_note`), never in its place.
@@ -346,7 +346,7 @@ impl Drop for HeardAsOn {
     }
 }
 
-/// A request heard as "Hey Mom, …" whose name lamp-name heard as it began:
+/// A request heard as "Hey Mom, …" whose name pai-name heard as it began:
 /// what the service is given as text beside it, up to its end. Its caller
 /// takes its turn ([`one_at_a_time`]) before it sets the name's switches,
 /// which every test here reads (Sixth on #705: set before the turn, they
@@ -396,7 +396,7 @@ async fn told_beside_hey_mom() -> Vec<String> {
 
 /// #829 (the first builder at 05:22 on 19 October): the model's ears heard
 /// "Hey Lamp" as "Hey Mom", "Hey man" or "Hey ma'am" in 7 of 10 takes, while
-/// lamp-name heard the name. With `LAMP_NAME_NOTE_HEARD_AS`, the name's note
+/// pai-name heard the name. With `PAI_NAME_NOTE_HEARD_AS`, the name's note
 /// says the name may have sounded like another word; without it, the note
 /// is as before.
 #[tokio::test(start_paused = true)]
@@ -981,10 +981,10 @@ async fn a_music_action_before_decline_keeps_its_single_offer_and_confirmation()
 async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech() {
     use pai_msgs::{ReportsRequest, ReportsState};
 
-    // ReportsStop reads LAMP_BUS_ROOT rather than the worker's BUS_ROOT test
+    // ReportsStop reads PAI_BUS_ROOT rather than the worker's BUS_ROOT test
     // hook. Set it only on a child test process: changing the environment in
     // this threaded test binary could redirect another test's bus traffic.
-    const CHILD: &str = "LAMP_TEST_DECLINED_REPORTS_CHILD";
+    const CHILD: &str = "PAI_TEST_DECLINED_REPORTS_CHILD";
     const COMPLETED: &str = "declined ReportsStop completed both Policy cases";
     if std::env::var_os(CHILD).is_none() {
         let home = crate::process::SessionDirectory::create().unwrap();
@@ -1137,9 +1137,9 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
     eprintln!("{COMPLETED}");
 }
 
-/// `LAMP_NAME_OR_FOLLOW_UP` through the worker's own loop, with the eyes on
+/// `PAI_NAME_OR_FOLLOW_UP` through the worker's own loop, with the eyes on
 /// this module's bus and the room as the worker keeps it (`attention_now`),
-/// `LAMP_SPOKEN_TO` on: two faces in the eyes' newest look turn a room not
+/// `PAI_SPOKEN_TO` on: two faces in the eyes' newest look turn a room not
 /// known to be busy busy at once, and the line in hand, one of the faces
 /// turned to the lamp, is held, since there a face lets nothing out alone.
 /// One face turned to the lamp lets the same line out, and so do two
@@ -1222,7 +1222,7 @@ async fn with_name_or_follow_up_two_faces_make_the_room_busy_and_a_face_alone_is
     }
 }
 
-/// `LAMP_NAME_OR_FOLLOW_UP` through the worker's own loop, with the
+/// `PAI_NAME_OR_FOLLOW_UP` through the worker's own loop, with the
 /// same-voice check and the eyes on this module's bus: after a call in one
 /// voice, answered, a line in another voice with someone turned to the lamp
 /// makes the room busy before its own verdict, and is held, since there a

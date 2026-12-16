@@ -1,6 +1,6 @@
-//! The words rule as the voice runs it (`LAMP_NAME_WORDS=on`, #9697):
-//! lamp-name's steps read from the bus all the time (`name/step`,
-//! `lamp-name --steps`), the turn in hand's sound kept for a wake segment's
+//! The words rule as the voice runs it (`PAI_NAME_WORDS=on`, #9697):
+//! pai-name's steps read from the bus all the time (`name/step`,
+//! `pai-name --steps`), the turn in hand's sound kept for a wake segment's
 //! second read, the read itself on a speech-to-text stream of its own, and
 //! the rule on each line ([`super::name_rule`]). No word is kept or written:
 //! a read's words are reduced to an [`Opening`] where they arrive.
@@ -55,7 +55,7 @@ struct Kept {
     /// The microphone or the camera is not allowed: no sound is kept.
     private: AtomicBool,
     /// A late hearing is ruled too, or ruled and only said
-    /// (`LAMP_NAME_WORDS_LATE`): 0 off, 1 shadow, 2 on.
+    /// (`PAI_NAME_WORDS_LATE`): 0 off, 1 shadow, 2 on.
     late: AtomicU8,
     /// The line whose rule waits on its second read now ([`Ruler::settle`]).
     waiting: Mutex<Option<Waiting>>,
@@ -156,7 +156,7 @@ pub struct Ruler {
 }
 
 impl Ruler {
-    /// With lamp-name's steps read from the bus at `root`.
+    /// With pai-name's steps read from the bus at `root`.
     pub fn on(root: &FilePath, bars: Bars) -> std::io::Result<Self> {
         let bus = pai_bus::Bus::new(root)?;
         let steps = bus.subscribe_typed(
@@ -167,7 +167,7 @@ impl Ruler {
         let mut ruler = Self::unread(bars);
         ruler.reader = Some(
             std::thread::Builder::new()
-                .name("lamp-voice-name-steps".to_owned())
+                .name("pai-voice-name-steps".to_owned())
                 .spawn({
                     let kept = Arc::clone(&ruler.kept);
                     let stop = Arc::clone(&ruler.stop);
@@ -225,7 +225,7 @@ impl Ruler {
         self.kept.ruled.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// A step of lamp-name's for the sound at `at_us`, by this process's clock.
+    /// A step of pai-name's for the sound at `at_us`, by this process's clock.
     pub fn step(&self, at_us: u64, score: f32) {
         self.ruled().step(at_us, score, &self.kept.bars);
     }
@@ -474,7 +474,7 @@ impl Ruler {
             tokio::time::sleep(SETTLE_EVERY).await;
         }
         // A late hearing's own read, only for a line its start does not
-        // make a call already (`LAMP_NAME_WORDS_LATE=on`; its shadow waits
+        // make a call already (`PAI_NAME_WORDS_LATE=on`; its shadow waits
         // for nothing).
         if self.late() != LateRule::On
             || self
@@ -503,8 +503,8 @@ impl Ruler {
 
     /// The rule on `request`'s line, begun at `began_us`, said in the
     /// journal: the hearing's score and whether it is a call. None when
-    /// lamp-name gave no step in the line's window and, with
-    /// `LAMP_NAME_WORDS_LATE`, the line has no late hearing either.
+    /// pai-name gave no step in the line's window and, with
+    /// `PAI_NAME_WORDS_LATE`, the line has no late hearing either.
     pub fn rule(&self, request: u64, began_us: u64) -> Option<(f32, Result<Path, Refused>)> {
         self.rule_on(request, began_us, self.line(request))
     }
@@ -542,7 +542,7 @@ impl Ruler {
                 ruled(Some(request), ruling, score, line.as_ref(), &read, after_ms)
             );
         }
-        // `LAMP_NAME_WORDS_LATE`: a line its start makes no call, or that
+        // `PAI_NAME_WORDS_LATE`: a line its start makes no call, or that
         // has no step there, has its late hearings ruled, each on its own
         // window and its own words. A call there is the line's.
         // Its shadow rules them the same with what is in hand, changing
@@ -664,7 +664,7 @@ fn given_up_ruled(request: u64, call: Option<(f32, Path)>, still: bool) -> Strin
         None => "retired meanwhile, no call kept".to_owned(),
     };
     format!(
-        "lamp-voice second: request {request}: name words: given up for a newer line while its rule waited: {ruled}"
+        "pai-voice second: request {request}: name words: given up for a newer line while its rule waited: {ruled}"
     )
 }
 
@@ -695,7 +695,7 @@ fn read(mut steps: pai_bus::Subscriber, kept: &Kept, stop: &AtomicBool) {
             Err(why) => {
                 if !failing {
                     eprintln!(
-                        "lamp-voice second: lamp-name's steps cannot be read: {why}; trying again"
+                        "pai-voice second: pai-name's steps cannot be read: {why}; trying again"
                     );
                     failing = true;
                 }
@@ -1335,7 +1335,7 @@ mod tests {
     }
 
     /// Play 128 on lamp-dbda's c arm (9 Dec, #9697): the voice's line began
-    /// 1.6 s before the call, so lamp-name's steps for it, to 0.914, came
+    /// 1.6 s before the call, so pai-name's steps for it, to 0.914, came
     /// 3.4 s into the line, past its first 2.5 s. Here: a line begun at
     /// 10.0 s, a weak step at 11.0 s or none, the call's steps from 13.4 s,
     /// the turn's sound to 16.5 s.
@@ -1438,7 +1438,7 @@ mod tests {
         assert_eq!(ruler.missed(), (0, 0));
         assert_eq!(
             waits_for_no_late_read(7, Path::Sure, 1),
-            "lamp-voice second: request 7: name words: a late call in hand: path=sure reads_not_waited=1"
+            "pai-voice second: request 7: name words: a late call in hand: path=sure reads_not_waited=1"
         );
 
         // With no sure one, the line still waits for the read it needs.

@@ -205,7 +205,7 @@ pub use pai_msgs::persona::CAMERA_CHAT_INSTRUCTION;
 
 /// Where the coordinator reads whether the provider file's unset waits
 /// are filled in ([`ProviderConfig::with_patience`]). Off unless `on`.
-pub const PATIENCE_ENVIRONMENT: &str = "LAMP_PROVIDER_PATIENCE";
+pub const PATIENCE_ENVIRONMENT: &str = "PAI_PROVIDER_PATIENCE";
 /// The provider worker's flag for it.
 pub const PATIENCE_FLAG: &str = "--provider-patience";
 /// The no-reply wait it fills in, in milliseconds.
@@ -215,7 +215,7 @@ pub const PATIENT_RESPONSE_MS: u32 = 12_000;
 
 /// The provider worker's argument for it, from the environment.
 pub fn patience_arguments_from_environment() -> Vec<String> {
-    patience_arguments(std::env::var(PATIENCE_ENVIRONMENT).ok().as_deref())
+    patience_arguments(pai_env::var(PATIENCE_ENVIRONMENT).ok().as_deref())
 }
 
 fn patience_arguments(value: Option<&str>) -> Vec<String> {
@@ -283,7 +283,7 @@ impl ProviderConfig {
             .map_err(|error| unreadable("private provider configuration", path, error))?;
         let line = unread_fields(path, &config.unread)?;
         if let Some(line) = &line {
-            eprintln!("lamp-voice: {line}");
+            eprintln!("pai-voice: {line}");
         }
         config.unread_line = line;
         config
@@ -353,7 +353,7 @@ impl ProviderConfig {
     pub fn barrier_policy(&self) -> BarrierPolicy {
         self.silent_response.unwrap_or_default().into()
     }
-    /// With `LAMP_PROVIDER_PATIENCE=on`, what the private provider file
+    /// With `PAI_PROVIDER_PATIENCE=on`, what the private provider file
     /// leaves unset is filled in so that a silent service costs no
     /// connection (#705, 17 Oct: on lamp-cb94 every `barrier_timeout` and
     /// `response_timeout` dropped the session and the line waiting on it):
@@ -442,9 +442,9 @@ impl ProviderConfig {
     /// Both routes use the installed robot's version of the live instruction.
     /// Stock Lamp keeps its private override or the original camera-specific text.
     ///
-    /// With `LAMP_PERSON_NAME`, the name the person typed at setup is told
+    /// With `PAI_PERSON_NAME`, the name the person typed at setup is told
     /// after it ([`crate::person`], #806). With
-    /// `LAMP_PERSON_NAME_OWNER_ONLY=on` it is not: it is told only to the
+    /// `PAI_PERSON_NAME_OWNER_ONLY=on` it is not: it is told only to the
     /// owner's line ([`crate::person::may_tell`], #2602).
     pub fn instruction(&self, camera: bool) -> io::Result<String> {
         // The owner's language (#4473): English leaves it as it is.
@@ -463,7 +463,7 @@ impl ProviderConfig {
                 self.character(camera)?,
                 crate::language::from_environment(),
             ),
-            |name| std::env::var_os(name),
+            |name| pai_env::var_os(name),
         );
         // The care line (#7689): how to answer words of self-harm, last,
         // on every route and after a forget alike. Always on.
@@ -661,7 +661,7 @@ mod tests {
         assert!(parsed(r#","silent_response":"ignore""#).is_err());
     }
 
-    /// #705 (17 Oct): `LAMP_PROVIDER_PATIENCE=on` fills in what the file
+    /// #705 (17 Oct): `PAI_PROVIDER_PATIENCE=on` fills in what the file
     /// leaves unset, keeps what it sets, and never makes a no-reply wait
     /// the loader would refuse.
     #[test]
@@ -770,7 +770,7 @@ mod tests {
 
     /// #806: the name typed at setup reaches the model's instruction through
     /// the voice's own start, `ProviderConfig::load` then `into_session` as
-    /// `lamp-voice serve` does, after the character and on the backup route's
+    /// `pai-voice serve` does, after the character and on the backup route's
     /// `instruction` too. No file is no name; an unfit one is none.
     #[test]
     fn the_typed_name_is_told_after_the_character_from_the_voices_start() {

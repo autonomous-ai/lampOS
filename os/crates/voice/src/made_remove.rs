@@ -306,7 +306,7 @@ fn inside(short: &str, long: &str) -> bool {
 /// theirs is near and it is; else nothing.
 pub fn found(asked: &str, keeping: &Keeping) -> Found {
     let late = made_skill::off_said_on();
-    // With `LAMP_MADE_SKILL_OFF_SAID` on, a name whose numbers differ from
+    // With `PAI_MADE_SKILL_OFF_SAID` on, a name whose numbers differ from
     // those asked is never near ([`same_numbers`], Heron's P2 on #7830:
     // "3" and "13" are one letter apart, so "good morning three" found
     // good morning 13 alone, and a turn off, a run now and a remove at once
@@ -358,7 +358,7 @@ pub fn found(asked: &str, keeping: &Keeping) -> Found {
         .filter(|(apart, ..)| *apart == best)
         .copied()
         .collect();
-    // With `LAMP_MADE_SKILL_OFF_SAID` on, a near one is taken in only for
+    // With `PAI_MADE_SKILL_OFF_SAID` on, a near one is taken in only for
     // a nearest one still standing after the step below (#7562's rows on
     // lamp-9adf, 18 Nov: "good morning three" is good morning 3 named as it
     // is written, and was asked which beside good morning 2, taken in for
@@ -391,7 +391,7 @@ pub fn found(asked: &str, keeping: &Keeping) -> Found {
 
 /// Of the skills `names`, the one the words `asked` name, as [`found`]
 /// takes one of the person's own made skills alone: near by spelling
-/// ([`apart`], [`near`]), with `LAMP_MADE_SKILL_OFF_SAID` on never one
+/// ([`apart`], [`near`]), with `PAI_MADE_SKILL_OFF_SAID` on never one
 /// whose numbers differ from those asked ([`same_numbers`]), a name inside
 /// another named as it is written being that other's part. None when none
 /// is near, or several are as near (`crate::make_no_asks::undo` by a
@@ -517,14 +517,14 @@ pub fn asked(
         sends_here,
     } = ask;
     if !heard {
-        eprintln!("lamp-voice: request {request}: a skill wasn't removed: no one asked aloud");
+        eprintln!("pai-voice: request {request}: a skill wasn't removed: no one asked aloud");
         return json!({ "error": NOT_ASKED_ALOUD });
     }
     let found = found(name, keeping);
     // Only the kind found, never the name asked: the journal holds no
     // person's words.
     eprintln!(
-        "lamp-voice: request {request}: a remove asked by voice found {}",
+        "pai-voice: request {request}: a remove asked by voice found {}",
         match &found {
             Found::Made { exact: true, .. } => "one made skill by its name",
             Found::Made { exact: false, .. } => "one made skill by the nearest name",
@@ -545,7 +545,7 @@ pub fn asked(
         }),
         Found::Made { name, .. } if after_none_found(request, name) => {
             eprintln!(
-                "lamp-voice: request {request}: a remove right after one that found nothing, its line not naming the skill found: nothing asked (#6960)"
+                "pai-voice: request {request}: a remove right after one that found nothing, its line not naming the skill found: nothing asked (#6960)"
             );
             return json!({
                 "error": NONE_FOUND_BEFORE,
@@ -591,7 +591,7 @@ pub fn asked(
             // asked of whose line it was: the yes is the owner's only.
             if skill_write_yes::awaited(now) && !owner() {
                 eprintln!(
-                    "lamp-voice: request {request}: a remove asked while another yes waits, not the owner's: nothing asked"
+                    "pai-voice: request {request}: a remove asked while another yes waits, not the owner's: nothing asked"
                 );
                 return json!({
                     "error": ANOTHER_WAITS,
@@ -659,7 +659,7 @@ pub fn asked(
 }
 
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own
-/// folder (`LAMP_MAKE_SKILL`), the owner's hearing as a read-back's
+/// folder (`PAI_MAKE_SKILL`), the owner's hearing as a read-back's
 /// (`services::owner_hears`), the route's echo judge.
 pub fn asked_here(
     name: &str,
@@ -687,7 +687,7 @@ pub fn asked_here(
     )
 }
 
-/// A remove asked in `ask`: with `LAMP_MAKE_NO_ASKS` (the first builder,
+/// A remove asked in `ask`: with `PAI_MAKE_NO_ASKS` (the first builder,
 /// 18:45), removed at once on the owner's ask (`owners`), by `remove`, and
 /// kept aside to put back, with no question
 /// (`make_no_asks::remove_asked`); off, asked once and its yes awaited, as
@@ -741,11 +741,11 @@ pub fn removed(
         match made_skill::went_on_as(keeping, &asks.skill) {
             Ok(Some(sha256)) if sha256 == asks.sha256 => remove(&asks.skill)?,
             Ok(None) => eprintln!(
-                "lamp-voice: a made skill to remove by voice is no longer on the lamp: only dropped from the made skills"
+                "pai-voice: a made skill to remove by voice is no longer on the lamp: only dropped from the made skills"
             ),
             _ => {
                 eprintln!(
-                    "lamp-voice: a made skill wasn't removed by voice: the folder of its name on the lamp is not the package made"
+                    "pai-voice: a made skill wasn't removed by voice: the folder of its name on the lamp is not the package made"
                 );
                 return Err(format!(
                     "the skill called {spoken} on the lamp now isn't the one they made"
@@ -755,7 +755,7 @@ pub fn removed(
     }
     if let Err(why) = made_skill::forget_named_checked(&keeping.directory, &asks.skill) {
         eprintln!(
-            "lamp-voice: a made skill was taken off the lamp by voice, but is still listed among the made skills: {why}"
+            "pai-voice: a made skill was taken off the lamp by voice, but is still listed among the made skills: {why}"
         );
         return Ok(json!({
             "removed": asks.skill,
@@ -767,7 +767,7 @@ pub fn removed(
             )
         }));
     }
-    eprintln!("lamp-voice: a made skill was removed by voice, on the person's yes");
+    eprintln!("pai-voice: a made skill was removed by voice, on the person's yes");
     Ok(json!({ "removed": asks.skill }))
 }
 
@@ -936,7 +936,7 @@ pub(crate) mod tests {
 
     /// #7975 (lamp-9adf, 19 Nov: "change rain check to seven thirty"
     /// removed it): a change never removes. As the product's unit has it
-    /// (`LAMP_MADE_SKILL_OFF_SAID`, `LAMP_MAKE_NO_ASKS` on), a change is
+    /// (`PAI_MADE_SKILL_OFF_SAID`, `PAI_MAKE_NO_ASKS` on), a change is
     /// its own function, `crate::made_change::FUNCTION` (#8008), whose
     /// words say it is never removed; the remove's parameter is for good
     /// alone, and `make_skill` has no change of its own. Within the link's
@@ -1296,7 +1296,7 @@ pub(crate) mod tests {
     /// skill alone, never asked which beside one a digit apart. "good
     /// morning" is good morning, the one whose numbers are the same (none):
     /// a name whose numbers differ from those asked is never near (Heron's
-    /// P2 on #7830). With `LAMP_MADE_SKILL_OFF_SAID` on; off, as before.
+    /// P2 on #7830). With `PAI_MADE_SKILL_OFF_SAID` on; off, as before.
     #[test]
     fn a_number_said_as_a_word_or_digits_finds_its_skill() {
         let (root, keeping) = keeping("found-numbered");
@@ -1368,7 +1368,7 @@ pub(crate) mod tests {
         ));
         assert!(made_one(found("alarm three", &keeping), "alarm-3", true));
         // Through a remove: nothing asked, nothing waits; at once
-        // (`LAMP_MAKE_NO_ASKS`): nothing removed.
+        // (`PAI_MAKE_NO_ASKS`): nothing removed.
         yes::clear_for_test();
         let now = Instant::now();
         let told = asked(ask("good morning three", 1), &keeping, owner, now);

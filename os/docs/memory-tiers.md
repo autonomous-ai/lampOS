@@ -8,7 +8,7 @@ Only that binary can create disposable probe copies; the library has no copy or
 restore API. Its own dependencies (`tempfile`, rusqlite `backup`, tokio
 `io-std`/`io-util`) sit behind the `bench` feature it requires. The feature is
 on by default, so ordinary workspace and CI targets build and test the adapter,
-and lamp-memory takes the library with `default-features = false`, so its
+and pai-memory takes the library with `default-features = false`, so its
 graph does not widen. The approved design is in
 [memory-design.md](memory-design.md); the benchmark boundary is
 [memory-bench.md](memory-bench.md).
@@ -27,7 +27,7 @@ runtime dependency on V1, Voice, or Memory.
 consolidation from live inference. [MemoryOS](https://arxiv.org/abs/2506.06326)
 uses multiple retention levels. We take those architectural ideas, without
 claiming their published benchmark scores for this implementation. We reuse
-`rusqlite`, the workspace's bundled SQLite, `lamp-local-time` for IANA day
+`rusqlite`, the workspace's bundled SQLite, `pai-local-time` for IANA day
 boundaries, and the established reqwest/rustls transport dependencies.
 
 ## Store and evidence
@@ -207,7 +207,7 @@ runner; a library cannot erase bytes copied by a caller.
 Build the isolated adapter from the repository root with its exact revision:
 
 ```sh
-LAMP_MEMORY_TIERS_REVISION=$(git rev-parse HEAD) cargo build --manifest-path os/Cargo.toml -p pai-memory-tiers --bin lamp-memory-tiers-arm
+PAI_MEMORY_TIERS_REVISION=$(git rev-parse HEAD) cargo build --manifest-path os/Cargo.toml -p pai-memory-tiers --bin pai-memory-tiers-arm
 ```
 
 A source-only build can set the same variable from its recorded source manifest.

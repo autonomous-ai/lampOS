@@ -2,11 +2,11 @@
 
 `pipecat-reference.json` (SHA256
 `e63375bd32ce098a9930019821e3db8c5aa9d0b09e5cd75777ca14b5d5518fae`) is the
-oracle for `tests/it/parity.rs`. It is data only; no generator lives in lampOS.
+oracle for `tests/it/parity.rs`. It is data only; no generator lives in this repository.
 
 ## How it was generated
 
-It was generated once, outside lampOS, by a private Python verification tool
+It was generated once, outside this repository, by a private Python verification tool
 (SHA256 `cf593e0af2e864f1d01e65b51aef9e770c5c234da077ebe44242b2495984288f`).
 That tool was committed earlier as `make_reference.py` and removed under the
 owner's Rust-only rule.
@@ -42,4 +42,4 @@ owner's Rust-only rule.
 - With the model present, tract's probability must match within 1e-4, both in
   process and through `lamp-turn-end`.
 - A changed model or Pipecat feature code invalidates this file. Regenerate it
-  with the same inputs outside lampOS, and update the hashes recorded here.
+  with the same inputs outside this repository, and update the hashes recorded here.

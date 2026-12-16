@@ -1,0 +1,4 @@
+# lamp-update (#8874): a fast first time sync: anycast servers first, Debian's pool after, and a short retry.
+[Time]
+FallbackNTP=time.cloudflare.com time.windows.com time.google.com 0.debian.pool.ntp.org 1.debian.pool.ntp.org
+ConnectionRetrySec=5

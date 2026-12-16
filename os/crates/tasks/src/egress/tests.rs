@@ -49,11 +49,11 @@ fn every_closed_class_is_closed_and_a_public_address_is_open() {
         ("ff02::1", "multicast"),
         ("2001:db8::1", "documentation"),
         // The lamp's own network, outside every fixed range.
-        ("172.168.20.1", LAMP_NETWORK),
-        ("172.168.20.57", LAMP_NETWORK),
+        ("172.168.20.1", PAI_NETWORK),
+        ("172.168.20.57", PAI_NETWORK),
         // IPv4 inside IPv6: mapped, NAT64 and 6to4.
         ("::ffff:10.0.0.1", "private"),
-        ("::ffff:172.168.20.9", LAMP_NETWORK),
+        ("::ffff:172.168.20.9", PAI_NETWORK),
         ("64:ff9b::a00:1", "private"),
         ("64:ff9b:1::c0a8:101", "local-translation"),
         ("64:ff9b::7f00:1", "loopback"),
@@ -133,7 +133,7 @@ fn the_ipv6_routes_give_each_next_hop_and_each_network_but_the_default() {
         assert!(nets.contains(&net), "{net:?} in {nets:?}");
     }
     assert!(nets.iter().all(|net| net.prefix != 0), "never the default");
-    assert_eq!(class(ip("2001:67c:1234:7::5"), &nets), Some(LAMP_NETWORK));
+    assert_eq!(class(ip("2001:67c:1234:7::5"), &nets), Some(PAI_NETWORK));
     assert_eq!(class(ip("2606:4700:4700::1111"), &nets), None);
     assert_eq!(route6_networks(""), vec![]);
     assert_eq!(route6_networks("bad line\n2001 40 x\n"), vec![]);
@@ -145,15 +145,15 @@ fn the_ipv6_routes_give_each_next_hop_and_each_network_but_the_default() {
 fn the_default_gateways_are_closed() {
     let own = networks_from(vec![], Ok(ROUTE.into()), Ok(ROUTE6.into())).unwrap();
     if cfg!(target_endian = "little") {
-        assert_eq!(class(ip("172.168.20.1"), &own), Some(LAMP_NETWORK));
+        assert_eq!(class(ip("172.168.20.1"), &own), Some(PAI_NETWORK));
     }
-    assert_eq!(class(ip("2001:67c:1234:1::1"), &own), Some(LAMP_NETWORK));
+    assert_eq!(class(ip("2001:67c:1234:1::1"), &own), Some(PAI_NETWORK));
     // A gateway outside the lamp's own prefix is still closed, alone.
     let far = "\
 00000000000000000000000000000000 00 00000000000000000000000000000000 00 2001067c99990000000000000000000a 00000400 00000001 00000000 00000003 wlan0
 ";
     let own = networks_from(vec![], Ok(String::new()), Ok(far.into())).unwrap();
-    assert_eq!(class(ip("2001:67c:9999::a"), &own), Some(LAMP_NETWORK));
+    assert_eq!(class(ip("2001:67c:9999::a"), &own), Some(PAI_NETWORK));
     assert_eq!(class(ip("2001:67c:9999::b"), &own), None);
 }
 
@@ -166,8 +166,8 @@ fn an_unread_route_table_fails_closed() {
     assert!(networks_from(vec![], unread(), Ok(ROUTE6.into())).is_err());
     assert!(networks_from(vec![], unread(), unread()).is_err());
     let own = networks_from(vec![], Ok(ROUTE.into()), unread()).unwrap();
-    assert_eq!(class(ip("2606:4700:4700::1111"), &own), Some(LAMP_NETWORK));
-    assert_eq!(class(ip("2001:67c:1234:7::5"), &own), Some(LAMP_NETWORK));
+    assert_eq!(class(ip("2606:4700:4700::1111"), &own), Some(PAI_NETWORK));
+    assert_eq!(class(ip("2001:67c:1234:7::5"), &own), Some(PAI_NETWORK));
     assert_eq!(class(ip("1.1.1.1"), &own), None);
     assert_eq!(class(ip("::ffff:1.1.1.1"), &own), None);
 }
@@ -200,7 +200,7 @@ fn the_lamps_interfaces_are_read() {
             own.iter().any(|net| net.contains(ip("127.0.0.1"))),
             "{own:?}"
         );
-        assert_eq!(lamp_closed(ip("127.0.0.1")), Some(LAMP_NETWORK));
+        assert_eq!(lamp_closed(ip("127.0.0.1")), Some(PAI_NETWORK));
     } else {
         assert!(own_networks().is_err());
         assert_eq!(lamp_closed(ip("1.1.1.1")), Some("unknown-lamp-network"));
@@ -261,7 +261,7 @@ fn policy(port: u16, servers: Vec<SocketAddr>) -> Policy {
         closed: Arc::new(|addr: IpAddr| match addr.to_string().as_str() {
             "127.0.0.1" => None,
             "10.9.9.9" => Some("private"),
-            _ => Some(LAMP_NETWORK),
+            _ => Some(PAI_NETWORK),
         }),
         resolve: Arc::new(|host: &str, port: u16, _| {
             let addrs: &[&str] = match host {
@@ -455,11 +455,11 @@ fn the_proxy_reaches_a_public_address_and_closes_every_closed_one() {
     assert!(heads.try_recv().is_err(), "the server was reached by none");
     let said = lines.lock().unwrap().clone();
     for wanted in [
-        "[lamp-tasks] egress: closed a connection to an address of class private",
-        "[lamp-tasks] egress: closed a connection to a single-label name",
-        "[lamp-tasks] egress: closed a connection to a port other than 80 and 443",
-        "[lamp-tasks] egress: a name did not resolve",
-        "[lamp-tasks] egress: closed a connection that was not a proxy request",
+        "[pai-tasks] egress: closed a connection to an address of class private",
+        "[pai-tasks] egress: closed a connection to a single-label name",
+        "[pai-tasks] egress: closed a connection to a port other than 80 and 443",
+        "[pai-tasks] egress: a name did not resolve",
+        "[pai-tasks] egress: closed a connection that was not a proxy request",
     ] {
         assert!(
             said.iter().any(|line| line == wanted),
@@ -709,7 +709,7 @@ fn names_resolve_through_the_egress_and_refusals_never_leave() {
 
 /// The socket: 0600 in its 0700 folder, for a run's folder name alone,
 /// removed when dropped and when the run's deadline passes; one left by a
-/// lamp-tasks that ended is swept.
+/// pai-tasks that ended is swept.
 #[test]
 fn the_egress_socket_lives_only_while_its_run_does() {
     let dir = private();
@@ -760,7 +760,7 @@ fn the_egress_socket_lives_only_while_its_run_does() {
     }
     assert!(UnixStream::connect(served.path()).is_err());
     drop(served);
-    // A socket left by an ended lamp-tasks: swept at the next run.
+    // A socket left by an ended pai-tasks: swept at the next run.
     let left = grant.socket("make-task-old");
     let _listener = UnixListener::bind(&left).unwrap();
     let served = grant
@@ -771,8 +771,8 @@ fn the_egress_socket_lives_only_while_its_run_does() {
     // Heron's P3 at 2533a4f02b: the skill's folder named beside the
     // socket in this private folder, 0600, removed with it; one there
     // already, or a link in its place, refuses the run, nothing served;
-    // one left by an ended lamp-tasks is swept.
-    let skill = Path::new("/var/lib/lampOS/skills/web-glow");
+    // one left by an ended pai-tasks is swept.
+    let skill = Path::new("/var/lib/pai/skills/web-glow");
     let served = grant
         .open_for(
             "skill-task-7",
@@ -784,7 +784,7 @@ fn the_egress_socket_lives_only_while_its_run_does() {
     assert_eq!(named, grant.dir.join("skill-task-7.folder"));
     assert_eq!(
         std::fs::read_to_string(&named).unwrap(),
-        "/var/lib/lampOS/skills/web-glow\n"
+        "/var/lib/pai/skills/web-glow\n"
     );
     assert_eq!(mode(&named), 0o600);
     drop(served);
@@ -800,7 +800,7 @@ fn the_egress_socket_lives_only_while_its_run_does() {
     let served = grant.open_for("skill-task-8", until, skill).unwrap();
     assert_eq!(
         std::fs::read_to_string(grant.folder_file("skill-task-8")).unwrap(),
-        "/var/lib/lampOS/skills/web-glow\n"
+        "/var/lib/pai/skills/web-glow\n"
     );
     assert!(std::fs::symlink_metadata(grant.folder_file("skill-task-9")).is_err());
     assert!(!target.exists());
@@ -822,7 +822,7 @@ fn the_egress_socket_lives_only_while_its_run_does() {
 
 #[test]
 fn the_names_agree_with_the_namespace_script() {
-    assert_eq!(EGRESS_DIR, "/run/lampos-tasks/egress");
+    assert_eq!(EGRESS_DIR, "/run/pai-tasks/egress");
     assert_eq!(
         Path::new(EGRESS_DIR).parent(),
         Path::new(crate::net_bridge::MODEL_SOCKET).parent()

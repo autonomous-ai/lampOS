@@ -189,6 +189,11 @@ def changes(argv, evidence):
     return records
 
 
+# Keep broad refactors out of the 45-minute x86 job. #11131 selected
+# 60 of 64 packages and timed out after Clippy had already passed.
+QUICK_OWNER_LIMIT = 32
+
+
 def quick_tests(argv):
     """x86 checks only direct owners. ARM64 keeps the full fallback and reverse users."""
     paths = {path for _, pair in changes(argv, {}) for path in pair}
@@ -299,6 +304,11 @@ def main(argv):
             return
         if not targets:
             print("No changed package. Shared inputs are tested on ARM64.")
+        owners = sum(args.count("-p") for cwd, args in targets if cwd == "os")
+        if owners > QUICK_OWNER_LIMIT:
+            print(f"::notice::Skipping x86 workspace tests for {owners} packages "
+                  f"(limit {QUICK_OWNER_LIMIT}). ARM64 selection is unchanged.")
+            targets = [(cwd, args) for cwd, args in targets if cwd != "os"]
         if any(cwd == "os" for cwd, _ in targets):
             # Clean once so mixed changes share the same dependency build.
             subprocess.run(["cargo", "clean", "--profile", "dev"], cwd="os", check=True)

@@ -1,6 +1,6 @@
 //! The lamp's DeepSeek for Hermes on the lamp (#5978, part 2): a forwarder
 //! on `127.0.0.1:`[`PORT`] that hands Hermes' chat requests to the
-//! Autonomous relay's DeepSeek with the voice's key, which lamp-cloud
+//! Autonomous relay's DeepSeek with the voice's key, which pai-cloud
 //! already holds (its unit's `LoadCredential=key`). Hermes is given only a
 //! local token ([`TOKEN_FILE`]), so the relay's key is never in a file
 //! Hermes, or a command Hermes runs, can read.
@@ -37,12 +37,12 @@
 //!
 //! For the voice's share of the day (#7342, [`Meter`]), each relay
 //! answer's day used (`X-Usage-Day-Used`) and each chat answer's `usage` are
-//! kept in `day-used.json` in the state folder, for lamp-skills' bound on
+//! kept in `day-used.json` in the state folder, for pai-skills' bound on
 //! skills' runs (`pai_skills::relay_share`), and each chat answer has one
 //! journal line of its numbers. Only read: every request is forwarded as
 //! before. Off, nothing is read, kept or said.
 //!
-//! With `LAMP_OWN_KEYS=on` and a person's own model key ([`OwnKeys`],
+//! With `PAI_OWN_KEYS=on` and a person's own model key ([`OwnKeys`],
 //! #8735, `docs/own-keys.md`), a chat goes to their model in place of the
 //! relay: the one the voice uses, in `pai_msgs::own_model::PRECEDENCE`, and
 //! only once its check at `keys.set` saw it make a tool call. The agent
@@ -51,7 +51,7 @@
 //! the relay's day is not counted. A hearing or voice key alone, no model
 //! key, or no tool call: the relay, as before. Their endpoint refusing the
 //! key (401, 403) before anything is passed: that request goes to the
-//! relay, said once. The route is read and said once, at lamp-cloud's
+//! relay, said once. The route is read and said once, at pai-cloud's
 //! start; never a key.
 //!
 //! Think-fast requests carry the local-only `x-lamp-think-fast: 1` header.
@@ -73,8 +73,8 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 /// The forwarder's port, on loopback only. Not used by any other lampOS
 /// part (deploy/product), nor by Hermes' own (8642, 8645).
 pub const PORT: u16 = 7741;
-/// The local token's file, in lamp-cloud's state folder
-/// (`/var/lib/lampos-cloud`, `lampos`'s, 0700): 0600, made once.
+/// The local token's file, in pai-cloud's state folder
+/// (`/var/lib/pai-cloud`, `lampos`'s, 0700): 0600, made once.
 pub const TOKEN_FILE: &str = "hermes-token";
 /// The web search's own token's file, beside [`TOKEN_FILE`] and made the
 /// same way: a token of its own, as it is sent in the search's path, where
@@ -111,8 +111,8 @@ pub const MODEL: &str = "deepseek-flash";
 const HEAD_WITHIN: Duration = Duration::from_secs(10);
 const BODY_WITHIN: Duration = Duration::from_secs(30);
 /// At a stop (SIGTERM), how long the chats in flight are given to end
-/// before lamp-cloud exits: well inside systemd's stop timeout (90 s, the
-/// default: `lamp-cloud.service` sets no `TimeoutStopSec=`).
+/// before pai-cloud exits: well inside systemd's stop timeout (90 s, the
+/// default: `pai-cloud.service` sets no `TimeoutStopSec=`).
 pub const DRAIN_ON_STOP: Duration = Duration::from_secs(10);
 /// A refused request's unread rest is drained at most this long.
 const DRAIN_WITHIN: Duration = Duration::from_secs(1);
@@ -280,24 +280,24 @@ impl Started {
 }
 
 /// Root's keys helper's folder (`pai_setup::keys::FOLDER`): root's alone,
-/// 0700. lamp-cloud never reads it; its unit hands in only the model
+/// 0700. pai-cloud never reads it; its unit hands in only the model
 /// services' files, one credential each.
-pub const OWN_FOLDER: &str = "/etc/lampOS/voice/own";
+pub const OWN_FOLDER: &str = "/etc/pai/voice/own";
 
-/// The person's own model key and what goes with it (#8735), as lamp-cloud's
+/// The person's own model key and what goes with it (#8735), as pai-cloud's
 /// unit hands them in: each model service's `.key`, `.url`, `.model` and
 /// `.checked` from [`OWN_FOLDER`] as the credential `own_<file>`
 /// (`LoadCredential=own_<file>:<folder>/<file>`), blank (`SetCredential=`)
-/// when there is none, so lamp-cloud always starts. No hearing or voice key
-/// is handed in. Read once, at lamp-cloud's start: systemd copies a
-/// credential then, so the keys helper restarts lamp-cloud after a model
+/// when there is none, so pai-cloud always starts. No hearing or voice key
+/// is handed in. Read once, at pai-cloud's start: systemd copies a
+/// credential then, so the keys helper restarts pai-cloud after a model
 /// key's change.
 #[derive(Debug, Clone)]
 pub struct OwnKeys {
     dir: PathBuf,
 }
 
-/// The files of each model service lamp-cloud's unit hands in, each the
+/// The files of each model service pai-cloud's unit hands in, each the
 /// credential `own_<file>` ([`OwnKeys`]).
 pub fn handed_in() -> Vec<String> {
     own_model::PRECEDENCE
@@ -431,7 +431,7 @@ pub struct Forwarder {
     unread: Arc<Semaphore>,
     started: Mutex<Started>,
     meter: Option<Meter>,
-    /// The person's own model, read at the start with `LAMP_OWN_KEYS=on`
+    /// The person's own model, read at the start with `PAI_OWN_KEYS=on`
     /// (#8735); `None`: the relay.
     own: Option<OwnRoute>,
     /// The own route's refusal was said.
@@ -459,7 +459,7 @@ impl Drop for Flight {
     }
 }
 
-/// The relay's day as its answers say it, kept for lamp-skills
+/// The relay's day as its answers say it, kept for pai-skills
 /// (`pai_skills::relay_share`, #7342).
 #[derive(Clone)]
 struct Meter {
@@ -490,7 +490,7 @@ impl Meter {
         };
         if let Some(usage) = &chat {
             eprintln!(
-                "lamp-cloud: the Hermes forwarder: {}",
+                "pai-cloud: the Hermes forwarder: {}",
                 told(usage.as_ref(), used)
             );
         }
@@ -509,7 +509,7 @@ impl Meter {
         })
         .await;
         if !matches!(kept, Ok(Ok(()))) {
-            eprintln!("lamp-cloud: the Hermes forwarder: the relay's day used can't be kept");
+            eprintln!("pai-cloud: the Hermes forwarder: the relay's day used can't be kept");
         }
     }
 }
@@ -702,7 +702,7 @@ static RECEIPTS: std::sync::OnceLock<pai_ipc::receipts::Receipts<pai_msgs::Model
 
 /// Each request the forwarder answers said on `cloud/model_calls`
 /// (#10724 step 5) from a bounded queue off the request's path, from now
-/// on (lamp-cloud's start). An error leaves the receipts off; the
+/// on (pai-cloud's start). An error leaves the receipts off; the
 /// forwarder serves as ever.
 pub fn receipts_on(bus: &pai_bus::Bus) -> io::Result<()> {
     let publisher = bus.publisher_declared(
@@ -843,7 +843,7 @@ impl Forwarder {
             Ok(route) => route.told(),
             Err(why) => format!("relay ({why})"),
         };
-        eprintln!("lamp-cloud: the Hermes forwarder: the agent's model: {line}");
+        eprintln!("pai-cloud: the Hermes forwarder: the agent's model: {line}");
         self.own = route.ok();
         self
     }
@@ -882,7 +882,7 @@ impl Forwarder {
             .unwrap_or_else(|poison| poison.into_inner());
         if *said != told {
             eprintln!(
-                "lamp-cloud: the Hermes forwarder: the agent's model: relay for this chat, \
+                "pai-cloud: the Hermes forwarder: the agent's model: relay for this chat, \
                  the person's {} key was refused ({status})",
                 route.model.id()
             );
@@ -992,11 +992,11 @@ impl Forwarder {
                 )
             })
             .collect();
-        // Until lamp-cloud listens again, the port is closed: the agent's
+        // Until pai-cloud listens again, the port is closed: the agent's
         // next chats are refused by the system, which no part counts.
         let mut lines = vec![format!(
             "the Hermes forwarder: stopped, {} chats in flight ended, {} cut; \
-             a chat sent before lamp-cloud is back is refused",
+             a chat sent before pai-cloud is back is refused",
             at_stop - cut.len(),
             cut.len()
         )];
@@ -1216,7 +1216,7 @@ impl Forwarder {
     ) -> io::Result<()> {
         let (code, reason, message) = refusal.status();
         said.status = code;
-        eprintln!("lamp-cloud: the Hermes forwarder: refused {named}: {code} {message}");
+        eprintln!("pai-cloud: the Hermes forwarder: refused {named}: {code} {message}");
         let body = serde_json::json!({
             "error": { "message": message, "type": "lamp_forwarder", "code": code }
         })
@@ -1554,12 +1554,12 @@ async fn finish(stream: &mut TcpStream) -> io::Result<()> {
 }
 
 /// Runs the forwarder for Hermes and OpenClaw on the lamp: the token kept in
-/// `state` (lamp-cloud's state folder), the relay from `second_json` (the
+/// `state` (pai-cloud's state folder), the relay from `second_json` (the
 /// voice's `second.json`, when handed in) and the voice's `key`, and the
-/// person's `own` keys with `LAMP_OWN_KEYS=on` (#8735). Returns only once
+/// person's `own` keys with `PAI_OWN_KEYS=on` (#8735). Returns only once
 /// `stop` ends (SIGTERM), after the chats in flight are drained, each one
 /// cut said; when it can't start, it says why once
-/// and waits for `stop`, so the rest of lamp-cloud goes on.
+/// and waits for `stop`, so the rest of pai-cloud goes on.
 pub async fn run(
     state: Option<&Path>,
     second_json: Option<&str>,
@@ -1615,7 +1615,7 @@ pub async fn serve_at(
             .map_err(|_| "its token can't be kept".to_owned())
             .and_then(|search| forwarder.search_on(&search, search::DUCKDUCKGO));
         if let Err(why) = &searching {
-            eprintln!("lamp-cloud: the Hermes forwarder: no web search: {why}");
+            eprintln!("pai-cloud: the Hermes forwarder: no web search: {why}");
         }
         if let Ok(search) = searching {
             forwarder.search = Some(search);

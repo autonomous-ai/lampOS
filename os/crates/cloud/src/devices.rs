@@ -1,6 +1,6 @@
 //! The owner's desk and Hydrate bottles, through the cloud (#7470): the
-//! lamp half of `devices.*`. With `LAMP_DEVICES=on` ([`ENVIRONMENT`]) and
-//! `LAMP_CLOUD`, `lamp-cloud` takes each [`DevicesAsk`] the voice puts on
+//! lamp half of `devices.*`. With `PAI_DEVICES=on` ([`ENVIRONMENT`]) and
+//! `PAI_CLOUD`, `pai-cloud` takes each [`DevicesAsk`] the voice puts on
 //! `devices/ask`, sends it up on the lamp's own channel (`devices.list.get`,
 //! `devices.state.get`, `devices.command`, each with its `req_id`), and puts
 //! the cloud's reply (`devices.list`, `devices.state`,
@@ -29,8 +29,8 @@ use pai_msgs::{
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
-/// Where `lamp-cloud` reads whether the devices go through: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_DEVICES";
+/// Where `pai-cloud` reads whether the devices go through: `on` only.
+pub const ENVIRONMENT: &str = "PAI_DEVICES";
 /// The voice's publisher name: an ask from any other is not taken.
 pub const VOICE: &str = "voice";
 
@@ -46,7 +46,7 @@ pub const EVENT: &str = "devices.event";
 
 /// Whether the environment turns the devices on.
 pub fn on_from_environment() -> bool {
-    on_from(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_from(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Exactly `on`, nothing else.
@@ -552,7 +552,7 @@ pub fn dropped_line(taken: &Taken) -> Option<String> {
 }
 
 /// The bus side: the voice's asks listened for, the answers and news put
-/// back. Made only with `LAMP_DEVICES=on` (the lamp has none otherwise, and
+/// back. Made only with `PAI_DEVICES=on` (the lamp has none otherwise, and
 /// listens for nothing).
 #[derive(Default)]
 pub struct Link {
@@ -1152,7 +1152,7 @@ mod tests {
             }
         }
         bridge.drain();
-        // Not listed (a lamp-cloud restart lost the list while the desk moved).
+        // Not listed (a pai-cloud restart lost the list while the desk moved).
         voice(&mut bridge, &mut seq, stop("st", "desk-1"), T0);
         let sent = bridge.due(T0, true);
         assert_eq!(sent.len(), 1);

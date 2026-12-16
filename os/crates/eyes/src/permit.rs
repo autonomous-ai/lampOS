@@ -5,7 +5,7 @@
 //! ([`Permit::receipts_asked`]).
 //!
 //! Only the voice service says any of it: the eyes subscribe with the
-//! topic's one writer, `lamp-voice.service` run as root
+//! topic's one writer, `pai-voice.service` run as root
 //! ([`pai_msgs::CameraPermit::WRITERS`], `pai_bus::Bus::subscribe_from`).
 //! Each datagram's sender is named by the kernel (`SO_PASSCRED` and
 //! `SCM_CREDENTIALS`, its pid's cgroup read then, `pai_bus::caller`), and
@@ -23,7 +23,7 @@
 
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use pai_bus::{Bus, Header, Now, StampClock, Subscriber};
@@ -33,8 +33,8 @@ use pai_msgs::CameraPermit;
 pub const STALE: Duration = CameraPermit::LIFESPAN;
 
 /// The one unit the eyes take a grant from, run as root
-/// (`deploy/product/lamp-voice.service`; [`CameraPermit::WRITERS`]).
-pub const VOICE_UNIT: &str = "lamp-voice.service";
+/// (`deploy/product/pai-voice.service`; [`CameraPermit::WRITERS`]).
+pub const VOICE_UNIT: &str = "pai-voice.service";
 
 /// The eyes' subscriber's name on `voice/camera_permit`.
 pub const SUBSCRIBER: &str = "eyes_permit";
@@ -115,6 +115,19 @@ pub struct Permit {
     hold: Arc<AtomicU64>,
     /// Datagrams refused for their sender, as the subscriber counted them.
     refused: Arc<AtomicU64>,
+    /// Set and signalled at each grant taken ([`Permit::apply`]), from the
+    /// topic or the `eyes/permit` service: the loop's sleep
+    /// ([`Permit::wait`]) ends at once (`pace`).
+    wake: Arc<(Mutex<bool>, Condvar)>,
+}
+
+/// Wakes the loop's [`Permit::wait`].
+fn ring(wake: &(Mutex<bool>, Condvar)) {
+    let (heard, ring) = wake;
+    *heard
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
+    ring.notify_all();
 }
 
 /// Receipts asked for kept for the loop at most: an older one is dropped
@@ -153,7 +166,7 @@ impl Permit {
                         Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                         Err(error) => {
                             eprintln!(
-                                "lamp-eyes: the camera's grant can't be read any more ({error}): nothing renews it, and the camera closes once the last one runs out"
+                                "pai-eyes: the camera's grant can't be read any more ({error}): nothing renews it, and the camera closes once the last one runs out"
                             );
                             break;
                         }
@@ -175,6 +188,8 @@ impl Permit {
     }
 
     // One order for both transports. A queued yes cannot undo a newer no.
+    // Each grant taken wakes the loop's sleep at once ([`Permit::wait`]),
+    // from the topic and the `eyes/permit` service alike.
     pub(crate) fn apply(
         &self,
         grant: CameraPermit,
@@ -207,7 +222,25 @@ impl Permit {
             }
             receipts.push(close);
         }
+        ring(&self.wake);
         true
+    }
+
+    /// Sleeps up to `most`, or until a grant is taken (a permission given or
+    /// taken back, or a receipt asked; [`Permit::apply`]): whether one was.
+    /// One taken since the last wait ends this one at once.
+    pub fn wait(&self, most: Duration) -> bool {
+        let (heard, ring) = &*self.wake;
+        let mut heard = heard
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !*heard {
+            heard = ring
+                .wait_timeout_while(heard, most, |heard| !*heard)
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .0;
+        }
+        std::mem::replace(&mut *heard, false)
     }
 
     /// Datagrams refused so far for their sender (not the voice's service).
@@ -223,6 +256,16 @@ impl Permit {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()),
         )
+    }
+
+    /// How long the permission holds from now, or `None` with none: the
+    /// loop sleeps no longer, so one that runs out (the voice gone) closes
+    /// the camera on time.
+    pub fn remaining(&self) -> Option<Duration> {
+        self.at
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .and_then(|at| STALE.checked_sub(at.elapsed()))
     }
 
     /// Whether the camera may be open now.
@@ -368,6 +411,51 @@ mod tests {
         say(&mut voice, true, None);
         until("heard", || permit.holds());
         (permit, voice)
+    }
+
+    /// The loop's sleep (`pace`) ends the moment the voice takes the camera
+    /// back, not at its end: a 10 s sleep ends within the second this test
+    /// allows (about 20 ms on the Mac), with the permission already gone. With nothing heard it
+    /// sleeps its whole time and says so.
+    #[test]
+    fn the_loops_sleep_ends_when_the_voice_takes_the_camera_back() {
+        let root = Root::new();
+        let (permit, mut voice) = permitted(&root);
+        // The grant itself woke a wait; nothing since.
+        let _ = permit.wait(Duration::ZERO);
+        let began = Instant::now();
+        assert!(!permit.wait(Duration::from_millis(30)));
+        assert!(began.elapsed() >= Duration::from_millis(30));
+        let sender = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            say(&mut voice, false, None);
+            voice
+        });
+        let began = Instant::now();
+        assert!(permit.wait(Duration::from_secs(10)));
+        assert!(
+            began.elapsed() < Duration::from_millis(1_000),
+            "{:?}",
+            began.elapsed()
+        );
+        assert!(!permit.holds());
+        drop(sender.join().unwrap());
+    }
+
+    /// A datagram heard before the wait ends the next wait at once.
+    #[test]
+    fn a_word_heard_between_waits_ends_the_next_at_once() {
+        let root = Root::new();
+        let (permit, mut voice) = permitted(&root);
+        say(&mut voice, false, Some(3));
+        let waited = Instant::now();
+        while permit.receipts_asked().is_empty() {
+            assert!(waited.elapsed() < Duration::from_secs(1), "never heard");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let began = Instant::now();
+        assert!(permit.wait(Duration::from_secs(10)));
+        assert!(began.elapsed() < Duration::from_millis(100));
     }
 
     /// Renewing a permission keeps its hold. Closing it or letting it expire ends that hold.
@@ -521,7 +609,7 @@ mod tests {
         assert_eq!(asked[0], 3);
     }
 
-    /// The product's check: this test is not lamp-voice.service run as root
+    /// The product's check: this test is not pai-voice.service run as root
     /// (off Linux the kernel names no sender at all), so nothing it says is
     /// taken: the camera stays closed and nothing is asked. A kept value it
     /// wrote is never read in place of a datagram.
@@ -561,7 +649,7 @@ mod tests {
         until("closed", || !permit.holds());
         assert_eq!(permit.receipts_asked(), [7]);
         assert_eq!(permit.refused(), 0);
-        for (uid, unit) in [(0, "lamp-skills.service"), (990, VOICE_UNIT)] {
+        for (uid, unit) in [(0, "pai-skills.service"), (990, VOICE_UNIT)] {
             let root = Root::new();
             let permit = eyes_hearing(&root, uid, unit);
             let mut other = root.voice();
@@ -582,7 +670,7 @@ mod tests {
     fn while_private_only_the_voices_next_yes_opens_the_camera() {
         let root = Root::new();
         // Which sender the kernel names, in turn: the voice's service as
-        // root, or, while `other` is set, lamp-skills as root.
+        // root, or, while `other` is set, pai-skills as root.
         let other = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let naming = Arc::clone(&other);
         let voice_named = named_as(0, VOICE_UNIT);
@@ -598,7 +686,7 @@ mod tests {
                     if naming.load(Ordering::SeqCst)
                         && let Some(named) = named.as_mut()
                     {
-                        named.unit = Some("lamp-skills.service".into());
+                        named.unit = Some("pai-skills.service".into());
                     }
                     named
                 }),
@@ -632,7 +720,7 @@ mod tests {
 
     /// The grant's latency over the topic, from the voice's publish to the
     /// eyes' permit changing (a yes: it holds; a no: it does not), `N` pairs
-    /// (`LAMP_GRANT_BENCH_N`, 500 unless set) after one to warm up: p50, p95
+    /// (`PAI_GRANT_BENCH_N`, 500 unless set) after one to warm up: p50, p95
     /// and the most, in microseconds. The publisher reads `subs/` with every
     /// message, as the voice's does at its two a second, and the eyes'
     /// subscriber checks each sender as a lamp's does (on Linux the kernel's
@@ -642,7 +730,7 @@ mod tests {
     #[test]
     #[ignore = "a bench: run by hand or by the lamp kit"]
     fn grant_latency() {
-        let pairs: usize = std::env::var("LAMP_GRANT_BENCH_N")
+        let pairs: usize = pai_env::var("PAI_GRANT_BENCH_N")
             .ok()
             .and_then(|n| n.parse().ok())
             .unwrap_or(500);

@@ -1,7 +1,7 @@
 //! The brain's hops mirrored on the bus (#10724 step 3): each turn handed to
 //! an engine (`brain/turn`), its end coming back (`brain/reply`) and each
 //! change of its run (`tasks/run`), for the four direct engines
-//! ([`crate::direct`]) and lamp-tasks' own Harness calls
+//! ([`crate::direct`]) and pai-tasks' own Harness calls
 //! ([`crate::harness::Cli`]). Copies only: every hop keeps its transport.
 //!
 //! Never on the turn's path: a hop only tries a bounded queue
@@ -14,7 +14,7 @@
 //! arguments.
 //!
 //! Steps 4-6 put receipts on the same queue: `brain/calls` (a skill's run
-//! started on `start.sock`, lamp-tasks' Harness status and readiness calls,
+//! started on `start.sock`, pai-tasks' Harness status and readiness calls,
 //! the computers' engines file written), `brain/cut` (each abort sent to an
 //! engine), `tasks/approvals` (each approval prompt the fence policy
 //! answered), and `brain/config`, a kept value the worker looks at every
@@ -156,7 +156,7 @@ impl Publishers {
 }
 
 /// Declares the topics and starts the worker (`serve`'s start); `store` is
-/// lamp-tasks' state folder, whose store `brain/config` names. An error
+/// pai-tasks' state folder, whose store `brain/config` names. An error
 /// leaves the mirrors off; the turns go on as ever.
 pub fn start(bus: &Bus, store: &Path) -> io::Result<()> {
     let publishers = publishers(bus)?;
@@ -360,7 +360,7 @@ pub fn run(engine: EngineKind, agent: &str, kind: TurnKind, progress: &Progress)
     }));
 }
 
-/// One of lamp-tasks' Harness calls, once it answered: `new`, `reply` and
+/// One of pai-tasks' Harness calls, once it answered: `new`, `reply` and
 /// `close` go to the agent (`brain/turn`), `show` and `wait` read a result
 /// back (`brain/reply`), `ps` (status), `machines` and `login`
 /// (readiness) are said as calls (`brain/calls`); others are not mirrored
@@ -460,7 +460,7 @@ pub fn harness_watch(agent: &str, event: WatchEvent) {
 }
 
 /// Each engine's files on the lamp, as lamp-update installs them and
-/// lamp-tasks writes them: (engine, settings, guidance, skills, memory).
+/// pai-tasks writes them: (engine, settings, guidance, skills, memory).
 type EngineFiles = (
     &'static str,
     PathBuf,
@@ -472,7 +472,7 @@ type EngineFiles = (
 /// The lamp's: OpenClaw's and Hermes' settings and guidance (`AGENTS.md`
 /// in the lamp's work folder), their own memory folders; Codex and Claude
 /// Code keep no memory (a fresh process each task) and read no guidance
-/// file lamp-tasks writes. ponytail: the memory folders are the engines'
+/// file pai-tasks writes. ponytail: the memory folders are the engines'
 /// defaults (OpenClaw's is `<workspace>/memory`, the workspace being
 /// the lamp's work folder `lamp`, not its state folder; Hermes'
 /// `memories` in its home); a lamp's check says whether they are there.

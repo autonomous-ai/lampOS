@@ -1,0 +1,456 @@
+//! Read-only proof after reboot of a full lamp guest. Never replace hardware
+//! units or quote status text, journal lines, or bus messages in the report.
+#[path = "delta.rs"]
+pub mod delta;
+use pai_bus::Bus;
+use pai_msgs::{Health, Level};
+use pai_robot_file::{PARTS_DIR, Part, RobotFile};
+use pai_update::{install, judge, unit, world};
+use std::{collections::BTreeMap, fs, path::Path, process::Command, time::Duration};
+
+const PROPERTIES: &str = "--property=Id,LoadState,FragmentPath,NeedDaemonReload,DropInPaths,ActiveState,SubState,Result,MainPID,NRestarts,ConditionResult,StatusText,ExecMainStartTimestampMonotonic,ExecMainStatus";
+
+fn query(args: &[&str]) -> Result<String, String> {
+    world::output_within(
+        Command::new("systemctl")
+            .env("LC_ALL", "C")
+            .args(["--no-pager", "--plain", "--full"])
+            .args(args),
+        Duration::from_secs(15),
+    )
+    .ok_or_else(|| "systemctl query failed or timed out".into())
+}
+
+// list-units shows canonical IDs. A compatibility alias of a pai unit
+// therefore does not count as a second service.
+fn legacy(list: &str) -> bool {
+    list.lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .any(|id| {
+            (id.starts_with("lamp-") || id == "lampos.target")
+                && !matches!(
+                    id,
+                    "lamp-update.service"
+                        | "lamp-update-apply.service"
+                        | "lamp-update-back.service"
+                        | "lamp-update-back.timer"
+                )
+        })
+}
+
+fn lamp() -> Result<(), String> {
+    if !Path::new("/var/lib/pai-setup/done").is_file() {
+        return Err("setup marker missing".into());
+    }
+    // A legacy lamp without either file fits every part. A partial robot
+    // must never turn a missing device in this guest into a passing run.
+    if let Some(robot) = RobotFile::installed().map_err(|_| "invalid robot files")? {
+        if robot.id != "lamp" {
+            return Err("expected a lamp".into());
+        }
+        for part in Part::ALL {
+            if !robot.has(part)
+                || !fs::symlink_metadata(Path::new(PARTS_DIR).join(part.as_str()))
+                    .is_ok_and(|m| m.is_file())
+            {
+                return Err(format!("missing lamp part or marker: {}", part.as_str()));
+            }
+        }
+    }
+    Ok(())
+}
+
+// Only these shipped conditions can legitimately exclude a service on a
+// set-up guest without a pairing, developer access or a pending reset.
+// Missing hardware, product folders and missing programs are failures.
+fn optional(text: &str) -> Result<bool, &'static str> {
+    for path in text
+        .lines()
+        .filter_map(|l| l.strip_prefix("ConditionPathExists="))
+    {
+        match path {
+            "!/var/lib/pai-setup/done" => return Ok(true),
+            "/etc/pai/setup/backend.json"
+            | "/etc/pai/voice/credential"
+            | "/etc/pai/setup/reset-plan.json"
+            | "/etc/pai/setup/serve.json"
+            | "/etc/pai/voice/own/phonon.voice"
+            | "/etc/systemd/system/pai-control.service.d/developer.conf"
+            | "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf.lamp-previous"
+                if !Path::new(path)
+                    .try_exists()
+                    .map_err(|_| "condition unreadable")? =>
+            {
+                return Ok(true);
+            }
+            _ => {}
+        }
+    }
+    Ok(false)
+}
+
+fn field<'a>(row: &'a str, key: &str) -> Option<&'a str> {
+    row.lines()
+        .filter_map(|l| l.split_once('='))
+        .find_map(|(k, v)| (k == key).then_some(v))
+}
+
+fn decision(row: &str, text: &str, skip: bool) -> Result<u32, &'static str> {
+    let state = world::parse_show(row).pop().ok_or("missing state")?;
+    let name = state.unit.as_str();
+    if field(row, "Id") != Some(name) {
+        return Err("ambiguous unit identity");
+    }
+    let active = state.active == "active";
+    let sub = state.sub.as_str();
+    if state.failed_start() || state.held().is_some() {
+        return Err("failed, restarting or held");
+    }
+    if name == "pai.target" {
+        return if active && sub == "active" && state.condition == "yes" {
+            Ok(0)
+        } else {
+            Err("target not active")
+        };
+    }
+    if state.result != "success" {
+        return Err("unsuccessful result");
+    }
+    if !name.ends_with(".service") {
+        return if active
+            && state.condition == "yes"
+            && matches!(
+                (name.rsplit_once('.').map(|(_, ext)| ext), sub),
+                (Some("timer" | "path"), "waiting" | "running")
+                    | (Some("socket"), "listening" | "running")
+            ) {
+            Ok(0)
+        } else {
+            Err("activation unit not ready")
+        };
+    }
+    if field(row, "NRestarts") != Some("0") {
+        return Err("restart count not zero");
+    }
+    if skip && state.skipped_by_condition() && sub == "dead" {
+        return Ok(0);
+    }
+    if state.condition != "yes" {
+        return Err("unexpected condition skip");
+    }
+    if active && sub == "running" && state.pid > 1 && !text.lines().any(|l| l == "Type=oneshot") {
+        return Ok(state.pid);
+    }
+    let once = text.lines().any(|l| l == "Type=oneshot");
+    let remains = text.lines().any(|l| l == "RemainAfterExit=yes");
+    let may_end = once
+        || judge::ENDS_BY_DESIGN.contains(&name)
+        || matches!(
+            name,
+            "pai-addons.service" | "pai-peek.service" | "pai-play.service"
+        );
+    let ended = if remains {
+        active && sub == "exited"
+    } else {
+        state.ended_cleanly() && sub == "dead"
+    };
+    if may_end
+        && ended
+        && field(row, "ExecMainStatus") == Some("0")
+        && field(row, "ExecMainStartTimestampMonotonic")
+            .and_then(|t| t.parse::<u64>().ok())
+            .is_some_and(|t| t > 0)
+    {
+        return Ok(0);
+    }
+    Err("no live process or proven clean completion")
+}
+
+fn genuine(path: &str, text: &str) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+        && fs::read(path).is_ok_and(|b| b == text.as_bytes())
+}
+
+fn check_overrides(root: &Path, name: &str, row: &str) -> Result<(), &'static str> {
+    let path = format!("{}{name}", install::UNITS);
+    // systemd also reads drop-ins under a compatibility alias. Accept
+    // only the very same product exit hook there, never a new command.
+    let mut store = false;
+    let old = name.replacen("pai-", "lamp-", 1);
+    for dropin in field(row, "DropInPaths")
+        .ok_or("unknown overrides")?
+        .split_whitespace()
+    {
+        if name == "pai-cloud.service"
+            && !store
+            && dropin == format!("{path}.d/90-legacy-store.conf")
+        {
+            store = true;
+            continue;
+        }
+        if !install::EXIT_NOTE_UNITS.contains(&name)
+            || (dropin != format!("{path}.d/exit-note.conf")
+                && dropin != format!("{}{old}.d/exit-note.conf", install::UNITS))
+            || !genuine(dropin, install::EXIT_NOTE)
+        {
+            return Err("unverified override");
+        }
+    }
+    if name == "pai-cloud.service" {
+        pai_update::migration::inventory::verify_store_override(root, store)
+            .map_err(|_| "unverified Store override")?;
+    }
+    Ok(())
+}
+
+fn check(name: &str, text: &str, row: &str) -> Result<(), &'static str> {
+    let path = format!("{}{name}", install::UNITS);
+    if field(row, "Id") != Some(name)
+        || field(row, "LoadState") != Some("loaded")
+        || field(row, "FragmentPath") != Some(&path)
+        || field(row, "NeedDaemonReload") != Some("no")
+        || !genuine(&path, text)
+    {
+        return Err("missing, changed or stale unit");
+    }
+    check_overrides(Path::new("/"), name, row)?;
+    let pid = decision(row, text, optional(text)?)?;
+    if pid != 0 {
+        let program = unit::linked_program(text, Path::new("/")).ok_or("missing product link")?;
+        let expected = Path::new(&program.folder()).join(&program.binary);
+        if fs::read_link(format!("/proc/{pid}/exe")).ok().as_ref() != Some(&expected) {
+            return Err("wrong or vanished executable");
+        }
+    }
+    Ok(())
+}
+
+fn diagnostics(report: &Health, text: &str) -> Result<(), String> {
+    report.check().map_err(|_| "invalid health report")?;
+    let command = text
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))
+        .ok_or("missing health command")?;
+    let mut expected = command
+        .split_ascii_whitespace()
+        .zip(command.split_ascii_whitespace().skip(1))
+        .filter_map(|(flag, name)| (flag == "--expect").then_some(name))
+        .peekable();
+    if expected.peek().is_none() {
+        return Err("health unit has no expected parts".into());
+    }
+    for name in expected {
+        let mut items = report.items.iter().filter(|i| i.name == name);
+        if !items
+            .next()
+            .is_some_and(|i| i.level == Level::Ok && i.age_ms <= 5000)
+            || items.next().is_some()
+        {
+            return Err(format!("missing or unhealthy diagnostic: {name}"));
+        }
+    }
+    if report.level != Level::Ok || report.quiet_ms != 0 || !report.missing.is_empty() {
+        return Err("health not OK".into());
+    }
+    Ok(())
+}
+
+fn health(text: &str) -> Result<(), String> {
+    let bus = Bus::new("/run/pai-bus").map_err(|_| "bus unavailable")?;
+    let message = bus
+        .latest(Health::TOPIC)
+        .ok()
+        .flatten()
+        .filter(|m| !m.expired)
+        .ok_or("no fresh robot/health")?;
+    diagnostics(&message.parse().map_err(|_| "invalid robot/health")?, text)
+}
+
+pub fn verify() -> Result<(), String> {
+    lamp()?;
+    let list = query(&[
+        "list-units",
+        "--no-legend",
+        "--state=active,activating,reloading,deactivating,failed",
+    ])?;
+    if !list
+        .lines()
+        .any(|line| line.split_whitespace().next() == Some("pai.target"))
+    {
+        return Err("pai.target absent from live graph".into());
+    }
+    if legacy(&list) {
+        return Err("legacy product unit still present in live graph".into());
+    }
+    // Socket templates and timer jobs do not run continuously. Check
+    // their activation units, and reject any failed triggered instance.
+    let mut issues = Vec::new();
+    if list.lines().any(|l| {
+        l.trim_start().starts_with("pai-") && l.split_whitespace().nth(2) == Some("failed")
+    }) {
+        issues.push("failed product units in live graph".to_owned());
+    }
+    let units: BTreeMap<_, _> = install::PRODUCT
+        .iter()
+        .copied()
+        .filter(|(name, _)| {
+            *name == "pai.target"
+                || (name.starts_with("pai-")
+                    && !name.ends_with(".slice")
+                    && !name.contains('@')
+                    && !matches!(*name, "pai-selftest.service" | "pai-records.service"))
+        })
+        .collect();
+    if !units.contains_key("pai.target") {
+        return Err("missing product target".into());
+    }
+    let mut args = vec!["show", "--all", PROPERTIES];
+    args.extend(units.keys().copied());
+    let shown = query(&args)?;
+    let mut rows = BTreeMap::new();
+    for row in shown.trim().split("\n\n") {
+        let id = field(row, "Id").ok_or("unit with no ID")?;
+        if rows.insert(id, row).is_some() {
+            return Err("duplicate or aliased unit".into());
+        }
+    }
+    for (&name, &text) in &units {
+        if let Err(reason) = rows
+            .get(name)
+            .ok_or("not loaded")
+            .and_then(|row| check(name, text, row))
+        {
+            issues.push(format!("{name}: {reason}"));
+        }
+    }
+    if let Err(reason) = health(
+        units
+            .get("pai-health.service")
+            .ok_or("missing health unit")?,
+    ) {
+        issues.push(reason);
+    }
+    if issues.is_empty() {
+        Ok(())
+    } else {
+        Err(issues.join("; "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_msgs::HealthItem;
+
+    const RUN: &str = "Id=pai-body.service\nActiveState=active\nSubState=running\nMainPID=32\nConditionResult=yes\nResult=success\nNRestarts=0";
+    const DEAD: &str = "Id=pai-waking.service\nActiveState=inactive\nSubState=dead\nMainPID=0\nConditionResult=yes\nResult=success\nNRestarts=0\nExecMainStatus=0";
+
+    #[test]
+    fn only_the_fixed_chain_can_keep_legacy_ids() {
+        assert!(!legacy(
+            "pai-body.service loaded active running\nlamp-update.service loaded active running\nlamp-update-back.timer loaded active waiting"
+        ));
+        assert!(legacy("  lamp-body.service loaded active running"));
+        assert!(legacy("lamp-update-fake.service loaded active running"));
+        assert!(legacy("lampos.target loaded active active"));
+    }
+
+    #[test]
+    fn only_the_required_exact_cloud_store_override_is_accepted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let source = root.join("etc/lampOS/skills/store.env");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        let cloud = "pai-cloud.service";
+        let row = "DropInPaths=/etc/systemd/system/pai-cloud.service.d/90-legacy-store.conf";
+        let file =
+            |name: &str| root.join(format!("etc/systemd/system/{name}.d/90-legacy-store.conf"));
+        for name in [cloud, "pai-skills-manage@.service"] {
+            let path = file(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "[Service]\nEnvironment=PAI_SKILLS_STORE=off\n").unwrap();
+        }
+        assert!(check_overrides(&root, cloud, row).is_err());
+        fs::write(&source, "LAMP_SKILLS_STORE=off\n").unwrap();
+        check_overrides(&root, cloud, row).unwrap();
+        assert!(check_overrides(&root, cloud, "DropInPaths=").is_err());
+        assert!(check_overrides(&root, "pai-body.service", row).is_err());
+        assert!(check_overrides(&root, cloud, &row.replace("pai-cloud", "lamp-cloud")).is_err());
+        assert!(check_overrides(&root, cloud, &format!("{row} /tmp/other.conf")).is_err());
+        fs::write(file(cloud), "edited").unwrap();
+        assert!(check_overrides(&root, cloud, row).is_err());
+    }
+
+    #[test]
+    fn a_substitute_fragment_cannot_prove_health() {
+        let row = format!(
+            "{RUN}\nLoadState=loaded\nFragmentPath=/run/systemd/system/pai-body.service\nNeedDaemonReload=no\nDropInPaths="
+        );
+        assert_eq!(
+            check("pai-body.service", "", &row),
+            Err("missing, changed or stale unit")
+        );
+    }
+
+    #[test]
+    fn the_target_and_activation_units_must_be_live() {
+        let target = "Id=pai.target\nActiveState=active\nSubState=active\nConditionResult=yes";
+        assert_eq!(decision(target, "", false), Ok(0));
+        assert!(decision(&target.replace("=active", "=inactive"), "", false).is_err());
+        let socket = "Id=pai-eyes-camera.socket\nActiveState=active\nSubState=listening\nConditionResult=yes\nResult=success";
+        assert_eq!(decision(socket, "", false), Ok(0));
+        assert!(decision(&socket.replace("listening", "dead"), "", false).is_err());
+    }
+
+    #[test]
+    fn no_credit_for_restart_hold_or_an_absent_device() {
+        assert_eq!(decision(RUN, "", false), Ok(32));
+        assert!(decision(&RUN.replace("NRestarts=0", "NRestarts=1"), "", false).is_err());
+        assert!(decision(&RUN.replace("MainPID=32", "MainPID=0"), "", false).is_err());
+        assert!(
+            decision(
+                &format!("{RUN}\nStatusText={}private", judge::HELD),
+                "",
+                false
+            )
+            .is_err()
+        );
+        let skipped = DEAD.replace("waking", "body").replace("=yes", "=no");
+        assert!(decision(&skipped, "", false).is_err());
+        assert_eq!(decision(&skipped.replace("body", "cloud"), "", true), Ok(0));
+        assert!(decision(&DEAD.replace("waking", "cloud"), "", true).is_err());
+    }
+
+    #[test]
+    fn a_clean_exit_needs_evidence_that_the_program_ran() {
+        assert!(decision(DEAD, "", false).is_err());
+        let ran = format!("{DEAD}\nExecMainStartTimestampMonotonic=456");
+        assert_eq!(decision(&ran, "", false), Ok(0));
+        assert!(decision(&ran.replace("waking", "voice"), "", false).is_err());
+        assert!(decision(&ran.replace("Status=0", "Status=2"), "", false).is_err());
+    }
+
+    #[test]
+    fn even_an_ok_report_must_have_every_expected_part() {
+        let command = "ExecStart=health --expect body --expect voice";
+        let mut report = Health {
+            level: Level::Ok,
+            message: String::new(),
+            items: Vec::new(),
+            missing: Vec::new(),
+            quiet_ms: 0,
+        };
+        for name in ["body", "voice"] {
+            assert!(diagnostics(&report, command).is_err());
+            report.items.push(HealthItem {
+                name: name.into(),
+                level: Level::Ok,
+                message: String::new(),
+                age_ms: 1,
+            });
+        }
+        assert!(diagnostics(&report, command).is_ok());
+        report.items[0].age_ms = 6000;
+        assert!(diagnostics(&report, command).is_err());
+    }
+}

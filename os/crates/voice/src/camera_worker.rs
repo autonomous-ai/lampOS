@@ -36,7 +36,7 @@ pub fn serve<P: InspectPort, C: Clock>(
     // No camera open or permission was obtained to reach this handshake.
     channels.control.send(crate::wire::WorkerEvent::Ready)?;
     let mut clock = pai_ipc::monotonic_us;
-    // With LAMP_STALLS=on, a step or an overrun wait of 50 ms or more is
+    // A step or an overrun wait of 50 ms or more is
     // recorded with what held it (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("camera");
     loop {

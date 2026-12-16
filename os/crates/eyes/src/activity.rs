@@ -267,6 +267,22 @@ impl Judge {
         }
     }
 
+    /// Whether [`Judge::wants_print`] would ask for a print now, asking
+    /// nothing: the eyes then make the look from the plain picture
+    /// (`dark::Lift`), as a lifted look gives no print.
+    pub fn print_wanted(&self, now_us: u64) -> bool {
+        let Some(prints) = self.prints.as_ref() else {
+            return false;
+        };
+        match prints.asking {
+            Some(Ask::Sitter(_)) => true,
+            Some(Ask::Check(..)) => prints
+                .asked_at
+                .is_none_or(|at| now_us.saturating_sub(at) >= CHECK_EVERY_US),
+            None => false,
+        }
+    }
+
     /// Which face of the last look to print, if a print is wanted now: the
     /// caller prints it (or can't, a face side-on) and gives it to
     /// [`Judge::printed`].
@@ -542,7 +558,7 @@ impl Judge {
 
     /// Whether the sitter check says the sitter is not standing up: a sitter
     /// is followed and no loss of their face was judged a standing up since
-    /// it was last seen (`who::Held::follow_near`, LAMP_FACE_FOLLOW_NEAR_NEW_ID).
+    /// it was last seen (`who::Held::follow_near`, PAI_FACE_FOLLOW_NEAR_NEW_ID).
     /// No sitter: false.
     pub fn not_standing_up(&self) -> bool {
         self.sitter.is_some() && self.leaving.is_none()
@@ -833,13 +849,39 @@ mod tests {
         let mut at = from * S;
         while at < to * S {
             judge.looked(at, faces);
-            if judge.wants_print(at).is_some() {
+            // What the eyes ask before a look agrees with what is asked.
+            let wanted = judge.print_wanted(at);
+            if let Some(_index) = judge.wants_print(at) {
+                assert!(wanted, "at {at}");
                 lines.extend(judge.printed(at, print));
+            } else {
+                assert!(!wanted, "at {at}");
             }
             judge.now(at);
             at += S / 2;
         }
         lines
+    }
+
+    /// `print_wanted` asks nothing and says what `wants_print` would: the
+    /// sitter's print on the first look, none again for 20 s, none without
+    /// the recogniser.
+    #[test]
+    fn print_wanted_says_what_wants_print_would_and_asks_nothing() {
+        let mut judge = Judge::with_prints();
+        assert!(!judge.print_wanted(0), "no look yet");
+        judge.looked(0, &[SEATED]);
+        assert!(
+            judge.print_wanted(0) && judge.print_wanted(0),
+            "asking nothing"
+        );
+        assert!(judge.wants_print(0).is_some());
+        judge.printed(0, Some(&THEM));
+        judge.looked(S / 2, &[SEATED]);
+        assert!(!judge.print_wanted(S / 2));
+        assert_eq!(judge.wants_print(S / 2), None);
+        let plain = seated();
+        assert!(!plain.print_wanted(125 * S));
     }
 
     /// Sat 2 minutes, by face, as `SEATED`.
@@ -1066,7 +1108,7 @@ mod tests {
         assert_eq!(judge.stood_up(134 * S), None);
     }
 
-    /// LAMP_FACE_FOLLOW_NEAR_NEW_ID reads this: a face lost without rising
+    /// PAI_FACE_FOLLOW_NEAR_NEW_ID reads this: a face lost without rising
     /// is "not standing up"; a face lost rising is not; nobody followed is
     /// not either.
     #[test]

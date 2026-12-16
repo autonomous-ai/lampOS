@@ -74,7 +74,7 @@ pub struct UnitRow {
 }
 
 /// The build a program's path names: its folder, when that is a hash, as
-/// the lamp installs them (`/opt/lampOS/body/<sha256>/lamp-body`).
+/// the lamp installs them (`/opt/pai/body/<sha256>/pai-body`).
 pub fn build_of(program: &Path) -> Option<String> {
     let folder = program.parent()?.file_name()?.to_str()?;
     (folder.len() >= 12 && folder.bytes().all(|byte| byte.is_ascii_hexdigit()))
@@ -123,7 +123,7 @@ pub fn rows(
     rows
 }
 
-/// `{ path=/opt/lampOS/body/current/lamp-body ; argv[]=... }` to its path.
+/// `{ path=/opt/pai/body/current/pai-body ; argv[]=... }` to its path.
 fn program_of(exec_start: &str) -> Option<&str> {
     exec_start.split("path=").nth(1)?.split([' ', ';']).next()
 }
@@ -255,14 +255,14 @@ mod tests {
         assert!(started.elapsed() < Duration::from_millis(100));
     }
 
-    const SHOW: &str = "Id=lamp-body.service\nActiveState=active\nSubState=running\n\
-        ExecStart={ path=/opt/lampOS/body/current/lamp-body ; argv[]=/opt/lampOS/body/current/lamp-body ; }\n\
+    const SHOW: &str = "Id=pai-body.service\nActiveState=active\nSubState=running\n\
+        ExecStart={ path=/opt/pai/body/current/pai-body ; argv[]=/opt/pai/body/current/pai-body ; }\n\
         MainPID=41\n\n\
-        Id=lamp-eyes.service\nActiveState=active\nSubState=running\n\
-        ExecStart={ path=/opt/lampOS/eyes/current/lamp-eyes ; argv[]=x ; }\nMainPID=42\n\n\
-        Id=lampos.target\nActiveState=active\nSubState=active\nMainPID=0\n\n\
-        Id=lamp-name.service\nActiveState=failed\nSubState=failed\n\
-        ExecStart={ path=/opt/lampOS/name/current/lamp-name ; }\nMainPID=0\n";
+        Id=pai-eyes.service\nActiveState=active\nSubState=running\n\
+        ExecStart={ path=/opt/pai/eyes/current/pai-eyes ; argv[]=x ; }\nMainPID=42\n\n\
+        Id=pai.target\nActiveState=active\nSubState=active\nMainPID=0\n\n\
+        Id=pai-name.service\nActiveState=failed\nSubState=failed\n\
+        ExecStart={ path=/opt/pai/name/current/pai-name ; }\nMainPID=0\n";
     const OLD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const NEW: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
@@ -272,19 +272,17 @@ mod tests {
             SHOW,
             &|program| {
                 let part = program.parent()?.parent()?.file_name()?.to_str()?;
-                Some(PathBuf::from(format!(
-                    "/opt/lampOS/{part}/{NEW}/lamp-{part}"
-                )))
+                Some(PathBuf::from(format!("/opt/pai/{part}/{NEW}/pai-{part}")))
             },
             // The body still runs the build before: the eyes the new one.
             &|pid| match pid {
-                41 => Some(PathBuf::from(format!("/opt/lampOS/body/{OLD}/lamp-body"))),
-                42 => Some(PathBuf::from(format!("/opt/lampOS/eyes/{NEW}/lamp-eyes"))),
+                41 => Some(PathBuf::from(format!("/opt/pai/body/{OLD}/pai-body"))),
+                42 => Some(PathBuf::from(format!("/opt/pai/eyes/{NEW}/pai-eyes"))),
                 _ => None,
             },
             &|unit| match unit {
-                "lamp-name.service" => Some("refused --stop-least".to_owned()),
-                "lamp-eyes.service" => Some("<script>alert(1)</script>".to_owned()),
+                "pai-name.service" => Some("refused --stop-least".to_owned()),
+                "pai-eyes.service" => Some("<script>alert(1)</script>".to_owned()),
                 _ => None,
             },
         );
@@ -292,10 +290,10 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "lamp-body.service",
-                "lamp-eyes.service",
-                "lampos.target",
-                "lamp-name.service"
+                "pai-body.service",
+                "pai-eyes.service",
+                "pai.target",
+                "pai-name.service"
             ]
         );
         assert_eq!(rows[0].running.as_deref(), Some(OLD));
@@ -320,13 +318,10 @@ mod tests {
 
     #[test]
     fn a_folder_that_is_no_hash_names_no_build() {
+        assert_eq!(build_of(Path::new("/opt/pai/body/current/pai-body")), None);
+        assert_eq!(build_of(Path::new("/usr/bin/pai-body")), None);
         assert_eq!(
-            build_of(Path::new("/opt/lampOS/body/current/lamp-body")),
-            None
-        );
-        assert_eq!(build_of(Path::new("/usr/bin/lamp-body")), None);
-        assert_eq!(
-            build_of(Path::new(&format!("/opt/lampOS/releases/{NEW}/lamp-body"))).as_deref(),
+            build_of(Path::new(&format!("/opt/pai/releases/{NEW}/pai-body"))).as_deref(),
             Some(NEW)
         );
     }

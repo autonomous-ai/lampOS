@@ -1,6 +1,13 @@
-> **PM override, 14 Dec 19:2x:** `LAMP_VOICE_WORLD_CONTEXT` is **ON**, not REMOVE, by the product owner's own word ("turn on world view for the old voice"). Final count: ON 42, REMOVE 134 (with `LAMP_FACE_KNOWN_UNSURE` ON as a privacy guard, below).
+> This record uses the names from the builds it describes. See [the installed names](../install.md) for current commands. The updater keeps its original names.
 
-# ON 42 · REMOVE 134 · 176 waiting switches
+# ON 30 · REMOVE 146 · 176 switches reviewed on 14 December
+
+The [21:02 decision][ruling] moved twelve voice switches from ON to REMOVE. [#10599](https://github.com/autonomous-ai/physical-ai/pull/10599) removed them. The [15 December clarification](https://github.com/autonomous-ai/physical-ai/issues/9961#issuecomment-7725689766) keeps all twelve switches removed. Only the seven-second wait for lamp-written turns may return as plain code in [#10522](https://github.com/autonomous-ai/physical-ai/pull/10522), once [#10162](https://github.com/autonomous-ai/physical-ai/issues/10162) verifies delivery.
+
+[ruling]: https://github.com/autonomous-ai/physical-ai/issues/9075#issuecomment-7701473996
+
+The earlier decisions to keep `LAMP_VOICE_WORLD_CONTEXT` and the privacy guard `LAMP_FACE_KNOWN_UNSURE` ON still stand.
+
 > **Kept together:** `LAMP_HISTORY_FORGET` is removed only because `LAMP_HISTORY_SEND` is removed too; if history is ever sent to the account again, forgetting must come with it.
 
 ## Counts by program
@@ -26,7 +33,7 @@
 - **lamp-skills** — ON 0, REMOVE 4
 - **lamp-tasks** — ON 1, REMOVE 6
 - **lamp-update** — ON 1, REMOVE 2
-- **lamp-voice** — ON 31, REMOVE 101
+- **lamp-voice** — ON 19, REMOVE 113
 
 The total counts each register row once. Program counts include each participating service, so shared switches appear under more than one program.
 
@@ -51,7 +58,7 @@ Paths in the table start at `os/crates/`. The last column lists the main source 
 | `LAMP_ASIDES_HOLD` | lamp-voice | REMOVE | The absent stop listener cannot classify asides, and a brief reaction may be a real interruption. | `voice/src/stop_words.rs:392` | Leave short sounds to normal turn taking. `voice/src/stop_words.rs` `voice/src/coordinator.rs` |
 | `LAMP_CUT_INS_NOT_TALK` | lamp-voice | REMOVE | Discounting interruptions as room evidence has no measured benefit (the one comparison, #828, was within the room's own hour-to-hour noise). | `voice/src/room_told.rs:840` | Keep counting the same overlapping lines. `voice/src/room_told.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` |
 | `LAMP_FACE_GAP_HOLD` | lamp-voice | REMOVE | The newer no-face setting already keeps track of the person through a brief gap and takes precedence. | `voice/src/memory_scope.rs:101` | Retain the separate no-face and visible-face bounds. `voice/src/memory_scope.rs` `voice/src/process.rs` |
-| `LAMP_NAME_OPENS_FLOOR_MS` | lamp-voice | ON | A clear call lowers the volume threshold for three seconds so a soft question can get through. | `voice/src/room_floor.rs:71` | — |
+| `LAMP_NAME_OPENS_FLOOR_MS` | lamp-voice | REMOVE | *Original proposal.* A clear call lowers the volume threshold for three seconds so a soft question can get through. | `voice/src/room_floor.rs:71` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_FOLLOWS_ON` | lamp-voice | REMOVE | Simple call already admits quick follow-ups. An extra chat hint can misread a change of subject. | `voice/src/follows_on.rs:36` | Keep the call window without the additional prompt note. `voice/src/follows_on.rs` `voice/src/second_provider/worker.rs` `voice/src/provider_worker.rs` `voice/src/second_provider.rs` |
 | `LAMP_GOING_ON_SAME_ONE` | lamp-voice | REMOVE | A voice mismatch should never cost the caller their next question. Simple call supersedes this judge. | `voice/src/going_on_same_one.rs:31` | Keep the current follow-up window and unrelated speaker checks. `voice/src/going_on_same_one.rs` `voice/src/second_provider/worker.rs` `voice/src/provider_worker.rs` `voice/src/attention.rs` |
 | `LAMP_NAME_OR_FOLLOW_UP` | lamp-voice | REMOVE | The older eight-second limit would rush people. Simple call already sets the pace. | `voice/src/name_or_follow_up.rs:78` | Keep the product call window in busy rooms. `voice/src/name_or_follow_up.rs` `voice/src/second_provider/worker.rs` `voice/src/provider_worker.rs` `voice/src/attention.rs` |
@@ -61,7 +68,7 @@ Paths in the table start at `os/crates/`. The last column lists the main source 
 | `LAMP_NAME_NOTE_HEARD_AS` | lamp-voice | REMOVE | Simple call discards this note. Guessing alternate names would add no recognition. | `voice/src/called.rs:64` | Keep current name detection and omit spelling hints. `voice/src/called.rs` `voice/src/second_provider/worker.rs` `voice/src/provider_worker.rs` `voice/src/second_provider.rs` `voice/src/provider_worker/tests/review_2026_10_14.rs` |
 | `LAMP_REACH_PROBE` | lamp-voice | ON | Distinguishing a service failure from lost internet lets the lamp explain what actually went wrong. | `voice/src/coordinator.rs:6664` | — |
 | `--reach-idle` | lamp-health | ON | Checking connectivity between conversations gives the lamp a recent answer when someone needs it. | `health/src/main.rs:196` | — |
-| `LAMP_END_KEEPS_REACH_BACK` | lamp-voice | ON | Keeping the first word showed a small gain on lamp-75c9. ON vs OFF scored 7/8 vs 5/8 and 11/12 vs 12/12. Below target, no harm reported (Ten, Queue c7698052812, 19:02). | `voice/src/activity.rs:135` | — |
+| `LAMP_END_KEEPS_REACH_BACK` | lamp-voice | REMOVE | *Original proposal.* Keeping the first word showed a small gain on lamp-75c9. ON vs OFF scored 7/8 vs 5/8 and 11/12 vs 12/12. Below target, no harm reported (Ten, Queue c7698052812, 19:02). | `voice/src/activity.rs:135` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_ROOM_FILE` | lamp-voice | REMOVE | Restoring a stale judgment about room noise could make the lamp ignore someone after a restart. The restart check is unproven. | `voice/src/room_told.rs:843` | Relearn room activity at startup without a saved judgment. `voice/src/room_told.rs` `voice/src/second_provider/worker.rs` |
 | `LAMP_SERVICE_DOWN_LINE` | lamp-voice | ON | A single explanation of a service outage makes a silent lamp understandable while the network still works. | `voice/src/coordinator.rs:6670` | — |
 | `LAMP_OWED_SLEEP_NOTE` | lamp-voice | ON | Remembering a pending sleep request across a voice restart respects the person’s last instruction. | `voice/src/hand_controls.rs:1072` | — |
@@ -85,7 +92,7 @@ Paths in the table start at `os/crates/`. The last column lists the main source 
 | `LAMP_SECOND_PAUSE_CHAT` | lamp-voice | REMOVE | None of the [39 end starts or 27 pause starts](https://github.com/autonomous-ai/physical-ai/issues/9658) produced a usable early reply. Guessing wastes time. | `voice/src/second_provider/net/stt.rs:1018` | Start chat from the committed turn. `voice/src/second_provider/net/stt.rs` `voice/src/process.rs` |
 | `LAMP_SECOND_PAUSE_OFFER_SOON` | lamp-voice | REMOVE | With early finalize off, no earlier pause offer can help a speaker finish naturally. | `voice/src/coordinator/early_finalize.rs:39` | Keep the original offer timing where applicable. `voice/src/coordinator/early_finalize.rs` `voice/src/process.rs` `voice/src/coordinator.rs` `voice/src/second_provider/net/stt.rs` |
 | `LAMP_SECOND_PREPARED` | lamp-voice | REMOVE | The December 11 trial kept no early chats. Thinking before the question ends brought no quicker answer. | `voice/src/second_provider/worker.rs:4879` | Keep ordinary chat after recognition. `voice/src/second_provider/worker.rs` `voice/src/process.rs` `voice/src/second_provider.rs` `voice/src/second_provider/net/stt.rs` |
-| `LAMP_HEARD_CALL_TAKES_NEXT_LINE` | lamp-voice | ON | Linking an unanswered call to the next spoken line lets someone pause after getting the lamp’s attention. | `voice/src/second_provider/worker.rs:8531`, `voice/src/second_provider/worker.rs:12249`, `voice/src/name_bright.rs:734` | — |
+| `LAMP_HEARD_CALL_TAKES_NEXT_LINE` | lamp-voice | REMOVE | *Original proposal.* Linking an unanswered call to the next spoken line lets someone pause after getting the lamp’s attention. | `voice/src/second_provider/worker.rs:8531`, `voice/src/second_provider/worker.rs:12249`, `voice/src/name_bright.rs:734` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_NAME_WORDS` | lamp-voice | REMOVE | A second words test can reject a genuine call. Played examples do not establish safe live recognition. | `voice/src/name_bright.rs:730`, `voice/src/second_provider/worker.rs:5729` | Keep the detector and simple call without lexical veto or extra name steps. `voice/src/name_bright.rs` `voice/src/second_provider/worker.rs` `voice/src/process.rs` `voice/src/second_provider/name_rule.rs` `voice/src/second_provider.rs` `voice/src/second_provider/name_ruler.rs` |
 | `LAMP_NAME_WORDS_LATE` | lamp-voice | REMOVE | A late lexical verdict could dismiss a caller mid-line and depends on the rejected words test. | `voice/src/second_provider/worker.rs:5750` | Keep normal handling of calls inside speech. `voice/src/second_provider/worker.rs` `voice/src/process.rs` `voice/src/second_provider/name_rule.rs` `voice/src/second_provider.rs` `voice/src/second_provider/name_ruler.rs` |
 | `LAMP_NAME_QUIET` | lamp-voice | REMOVE | The quiet rescue needs the discarded words rule. The softer threshold already opens after a clear call. | `voice/src/name_bright.rs:731` | Keep ordinary name detection without synthetic quiet turns. `voice/src/name_bright.rs` `voice/src/process.rs` `voice/src/second_provider/worker.rs` `voice/src/coordinator.rs` `voice/src/second_provider.rs` `voice/src/second_provider/name_ruler.rs` |
@@ -96,9 +103,9 @@ Paths in the table start at `os/crates/`. The last column lists the main source 
 | `LAMP_DECLINE_SILENT` | lamp-voice | REMOVE | Simple call offers no decline tool. Another silence rule cannot improve the reply. | `voice/src/second_provider/worker.rs:8583`, `voice/src/second_provider/worker.rs:5171` | Keep ordinary simple-call replies. `voice/src/second_provider/worker.rs` `voice/src/process.rs` `voice/src/second_provider.rs` |
 | `LAMP_REMARK_ABOUT_IT` | lamp-voice | REMOVE | Simple call supersedes the remark filter. Talking about the lamp can still be an invitation to respond. | `voice/src/remark_about_it.rs:48`, `voice/src/second_provider/worker.rs:8565` | Keep the current verdict without a remark hold. `voice/src/remark_about_it.rs` `voice/src/process.rs` `voice/src/second_provider/worker.rs` |
 | `LAMP_REMARK_GLANCE` | lamp-expression | REMOVE | The retired remark decision cannot supply the glance signal, so nobody would see the response. | `expression/src/main.rs:308` | Keep ordinary expressive glances. `expression/src/main.rs` `expression/src/runtime.rs` |
-| `LAMP_OPENS_FURTHER` | lamp-voice | ON | A gentle prompt gives the mind room to show curiosity after a personal exchange while leaving commands alone. | `voice/src/opens_further.rs:49` | — |
+| `LAMP_OPENS_FURTHER` | lamp-voice | REMOVE | *Original proposal.* A gentle prompt gives the mind room to show curiosity after a personal exchange while leaving commands alone. | `voice/src/opens_further.rs:49` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_SECOND_STAGE_CLOCKS` | lamp-voice | REMOVE | Extra timestamps cannot shorten the wait a person hears. | `voice/src/second_provider/worker.rs:5520` | Keep existing timing records only. `voice/src/second_provider/worker.rs` `voice/src/process.rs` `voice/src/second_provider.rs` |
-| `LAMP_SECOND_WRITTEN_WAIT` | lamp-voice | ON | Giving a pending reminder or task update longer to start makes it less likely to vanish during a slow moment. | `voice/src/second_provider/worker.rs:5466` | — |
+| `LAMP_SECOND_WRITTEN_WAIT` | lamp-voice | REMOVE | *Original proposal.* Giving a pending reminder or task update longer to start makes it less likely to vanish during a slow moment. | `voice/src/second_provider/worker.rs:5466` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_SECOND_KNOWN_NAMES` | lamp-voice | REMOVE | Extra name bias can pull unrelated words toward stored names. There is no paired accuracy result to settle the tradeoff. | `voice/src/second_provider/net/key_terms.rs:144` | Keep existing vocabulary and skill terms without adding the name list. `voice/src/second_provider/net/key_terms.rs` `voice/src/process.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` |
 | `LAMP_VOICE_SHORT_LINE_SPEAKER` | lamp-voice | REMOVE | The second worker fixes short-line recognition off, so this setting cannot help identify a brief reply. | `voice/src/speaking_faces.rs:54`, `voice/src/second_provider/worker.rs:8558` | Keep the existing observation window and room attribution for insufficient evidence. `voice/src/speaking_faces.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` `voice/src/process.rs` |
 | `LAMP_SKILL_YES_CARRY` | lamp-voice | REMOVE | A delayed affirmation might refer to something else. Extending approval without live evidence risks the wrong action. | `voice/src/second_provider/worker.rs:4498` | Keep the current skill confirmation window. `voice/src/second_provider/worker.rs` `voice/src/process.rs` `voice/src/second_provider.rs` |
@@ -124,8 +131,8 @@ Paths in the table start at `os/crates/`. The last column lists the main source 
 | `LAMP_NAME_MOVING_LEAST` | lamp-name | REMOVE | A higher wake threshold during motion could miss someone asking the lamp to stop moving. | `name/src/main.rs:990` | Keep the regular wake threshold during gestures. `name/src/main.rs` |
 | `LAMP_VOICE_WORLD_CONTEXT` | lamp-voice | ON | The product owner's own word: the lamp's own mind is told who is in the room (counts and states only), as a living companion would know. | `voice/src/world_told.rs:40` | — |
 | `LAMP_VOICE_GOALS` | lamp-voice | REMOVE | These additional tools break the tested function list. Unreliable goal tracking would make promises the lamp cannot keep. | `voice/src/policy_goals.rs:70` | Keep the current tools and conversation preferences. `voice/src/policy_goals.rs` `voice/src/process.rs` `voice/src/tools.rs` |
-| `LAMP_SECOND_SEEMS` | lamp-voice | ON | With permission, a recent expression can help the mind choose a warmer tone for the person in sight. | `voice/src/seems_told.rs:113` | — |
-| `LAMP_SECOND_DOING` | lamp-voice | ON | Fresh activity from the opted-in desk gives the mind context for a relevant reply without forcing a comment. | `voice/src/doing_told.rs:207` | — |
+| `LAMP_SECOND_SEEMS` | lamp-voice | REMOVE | *Original proposal.* With permission, a recent expression can help the mind choose a warmer tone for the person in sight. | `voice/src/seems_told.rs:113` | [Removed by the 21:02 decision][ruling] |
+| `LAMP_SECOND_DOING` | lamp-voice | REMOVE | *Original proposal.* Fresh activity from the opted-in desk gives the mind context for a relevant reply without forcing a comment. | `voice/src/doing_told.rs:207` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_OWNER_AWAY_KEEP` | lamp-voice | REMOVE | The last owner seen may have left. Assigning a visitor’s words to them could produce an unsettling personal answer. | `voice/src/at_desk.rs:85` | Keep existing face and room attribution without the extended owner fallback. `voice/src/at_desk.rs` `voice/src/process.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` |
 | `LAMP_LIGHT_WHILE_MUTED` | lamp-voice | ON | Someone can still adjust the light from the app while keeping the microphones closed. | `voice/src/ring_light.rs:156` | — |
 | `LAMP_MADE_NOTES` | lamp-voice, lamp-control | REMOVE | The note feature also rejects generated skills for how they describe saving. No live evidence supports that veto. | `voice/src/made_skill.rs:6601`, `control/src/runs.rs:134` | Keep existing skill storage and validation without the added note calls. `voice/src/made_skill.rs` `control/src/runs.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` `voice/src/process.rs` |
@@ -150,7 +157,7 @@ Paths in the table start at `os/crates/`. The last column lists the main source 
 | `LAMP_CARRY_UNANSWERED_SOUND` | lamp-voice | REMOVE | The longer audio carry previously delayed words by 1 to 2.5 seconds. A hesitant speaker should not have to wait that long. | `voice/src/second_provider.rs:314` | Keep the 1.5-second unanswered audio cap. `voice/src/second_provider.rs` `voice/src/process.rs` |
 | `LAMP_DOCTOR_TURNS` | lamp-voice, lamp-apps-manage@, lamp-control | REMOVE | A timing ledger helps developers inspect delays but gives the speaker no faster answer. | `voice/src/turn_ledger.rs:30`, `skills/src/app_package.rs:84` | Keep the turn ledger and its app capability disabled. `voice/src/turn_ledger.rs` `skills/src/app_package.rs` `voice/src/process.rs` `voice/src/coordinator.rs` `control/src/server.rs` `apps/src/main.rs` `apps/src/skills_reader.rs` `control/src/app_yes.rs` |
 | `LAMP_APP_HELP` | lamp-voice | ON | An installed app’s own instructions let the lamp explain it accurately without opening it. | `voice/src/app_help.rs:26` | — |
-| `LAMP_NAMES_RECORD_TOLD` | lamp-voice | ON | After a failed face update, the caller’s own record helps the mind explain which name the lamp actually saved. | `voice/src/known_faces.rs:83` | — |
+| `LAMP_NAMES_RECORD_TOLD` | lamp-voice | REMOVE | *Original proposal.* After a failed face update, the caller’s own record helps the mind explain which name the lamp actually saved. | `voice/src/known_faces.rs:83` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_RENAME_SHORT_YES` | lamp-voice | REMOVE | A quick sound from the wrong face could rename someone. No live trial validates this extra approval path. | `voice/src/second_provider/held_rename.rs:314` | Keep normal rename speaker checks. `voice/src/second_provider/held_rename.rs` `voice/src/process.rs` `voice/src/second_provider.rs` |
 | `LAMP_FACE_NO_ASK` | lamp-voice, lamp-eyes | REMOVE | Skipping permission to remember a face would make an introduction feel intrusive and conflicts with tested enrollment. | `voice/src/known_faces.rs:130`, `eyes/src/photo.rs:537` | Keep explicit face enrollment and confirmation. `voice/src/known_faces.rs` `eyes/src/photo.rs` `voice/src/process.rs` `voice/src/onboarding.rs` |
 | `LAMP_FACE_LEARN_LATER` | lamp-voice | REMOVE | A greeting should not trigger an unproven identity interview. The first-return check is missing. | `voice/src/onboarding/learn_later.rs:132` | Keep the existing name and enrollment sequence. `voice/src/onboarding/learn_later.rs` `voice/src/process.rs` `voice/src/second_provider.rs` `voice/src/onboarding.rs` |
@@ -158,17 +165,17 @@ Paths in the table start at `os/crates/`. The last column lists the main source 
 | `LAMP_ONBOARDING_NUDGE` | lamp-voice | REMOVE | This nudge can steer a finished setup answer back into another step. No live result establishes better completion. | `voice/src/onboarding.rs:1953` | Keep the existing onboarding transitions. `voice/src/onboarding.rs` `voice/src/process.rs` `voice/src/second_provider.rs` |
 | `LAMP_ONBOARDING_HARNESS_LINE` | lamp-voice | REMOVE | Adding a computer setup pitch to the closing answer makes the introduction sound scripted. | `voice/src/onboarding.rs:1960` | Keep the regular closing without the appended instructions. `voice/src/onboarding.rs` `voice/src/onboarding/harness_line.rs` |
 | `LAMP_ONBOARDING_WALK_V2` | lamp-voice, lamp-eyes | REMOVE | The replay never started the new walk. Requiring face learning could strand a new user at setup. | `voice/src/onboarding/walk_v2.rs:76`, `eyes/src/main.rs:1549` | Keep the current introduction and face requirements. `voice/src/onboarding/walk_v2.rs` `eyes/src/main.rs` `voice/src/process.rs` `eyes/src/required_face/runtime.rs` `voice/src/second_provider/worker.rs` `voice/src/onboarding.rs` |
-| `LAMP_FACE_EXPRESSIONS_ASK` | lamp-voice | ON | Asking once gives someone a clear choice before the lamp uses expressions to adapt its tone. | `voice/src/onboarding.rs:2002` | — |
+| `LAMP_FACE_EXPRESSIONS_ASK` | lamp-voice | REMOVE | *Original proposal.* Asking once gives someone a clear choice before the lamp uses expressions to adapt its tone. | `voice/src/onboarding.rs:2002` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_POLICY_HOLDS_ACTIONS` | lamp-voice | REMOVE | The gate blocked an intended timer and allowed a bystander’s. A second judgment can undo the person’s request. | `voice/src/policy_holds.rs:357` | Keep current action checks without the extra Policy wait. `voice/src/policy_holds.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` |
 | `LAMP_FOLLOWS_RUN` | lamp-voice | REMOVE | The extra follow-up exception only changes the rejected action gate. It cannot improve ordinary requests. | `voice/src/policy_holds.rs:358` | Keep normal follow-up handling and action checks. `voice/src/policy_holds.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` |
 | `LAMP_REMINDER_WAITS_FOR_POLICY` | lamp-policy, lamp-skills, lamp-voice | REMOVE | Product skills skip the policy check this wait requires. A due reminder should not disappear behind an inactive gate. | `voice/src/reminder_waits.rs:43`, `skills/src/main.rs:1400`, `policy/src/main.rs:541` | Keep current skill scheduling and quiet rules. `voice/src/reminder_waits.rs` `skills/src/main.rs` `policy/src/main.rs` `policy/src/moment.rs` |
 | `LAMP_REMINDER_SAID_FIXED` | lamp-voice | REMOVE | Replacing the mind’s wording with a stock announcement risks a mechanical interruption. Only tests support it. | `voice/src/second_provider/worker.rs:4094` | Keep the current reminder wording path and offline fallback. `voice/src/second_provider/worker.rs` `voice/src/process.rs` `voice/src/second_provider.rs` |
-| `LAMP_TASKS_ACCOUNTS` | lamp-voice | ON | Giving the mind the correct distinction between personal accounts and local reminders helps it send requests to the right place. | `voice/src/agent_tasks.rs:3994` | — |
+| `LAMP_TASKS_ACCOUNTS` | lamp-voice | REMOVE | *Original proposal.* Giving the mind the correct distinction between personal accounts and local reminders helps it send requests to the right place. | `voice/src/agent_tasks.rs:3994` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_TASKS_QUESTIONS` | lamp-voice | REMOVE | Forcing a question to another agent can prevent the lamp answering a simple question itself. | `voice/src/agent_tasks.rs:4002` | Keep ordinary tool selection and handoff. `voice/src/agent_tasks.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` |
-| `LAMP_TASKS_MACHINE_NAMES` | lamp-voice | ON | Using the person’s computer names makes it clear where work is running. | `voice/src/agent_tasks.rs:3995` | — |
+| `LAMP_TASKS_MACHINE_NAMES` | lamp-voice | REMOVE | *Original proposal.* Using the person’s computer names makes it clear where work is running. | `voice/src/agent_tasks.rs:3995` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_TASKS_NOW` | lamp-voice | REMOVE | The extra status function breaks the tested catalog and the two-task trial was inconclusive. | `voice/src/agent_tasks.rs:4008` | Keep existing task and Harness status tools. `voice/src/agent_tasks.rs` `voice/src/second_provider/worker.rs` `voice/src/second_provider.rs` `voice/src/tools.rs` |
 | `Connect SDK (Tasks fast)` | lamp-tasks | REMOVE | The fast model endpoint depends on a developer opt-in. It adds no ordinary conversation. | `tasks/src/think.rs:115`, `msgs/src/kit.rs:14` | Leave fast requests unavailable and preserve the shared SDK choice for other uses. `tasks/src/think.rs` `msgs/src/kit.rs` |
-| `LAMP_TASK_NEWS_RETELL` | lamp-voice | ON | One retry at a quiet moment lets someone hear a task result they interrupted without restarting the job. | `voice/src/task_news.rs:1169` | — |
+| `LAMP_TASK_NEWS_RETELL` | lamp-voice | REMOVE | *Original proposal.* One retry at a quiet moment lets someone hear a task result they interrupted without restarting the job. | `voice/src/task_news.rs:1169` | [Removed by the 21:02 decision][ruling] |
 | `LAMP_WEATHER_BACKUP` | lamp-voice | ON | A second forecast service lets the lamp answer when the usual source is down. | `voice/src/second_provider/worker.rs:2255` | — |
 | `LAMP_WEATHER_DOH` | lamp-voice | REMOVE | The extra resolver has no demonstrated recovery on a lamp and could prolong a weather answer. | `voice/src/second_provider/net/public.rs:130` | Keep system name resolution and the forecast fallback. `voice/src/second_provider/net/public.rs` `voice/src/process.rs` `voice/src/second_provider.rs` |
 | `LAMP_ACTIONS_DONE` | lamp-actions, lamp-body, lamp-tasks, lamp-voice, lamp-control | REMOVE | Recording action receipts adds work to volume changes without making the lamp respond better. | `ipc/src/actions_done.rs:58`, `ipc/src/action_evidence.rs:98` | Keep current command results without extra event publishers or probes. `ipc/src/actions_done.rs` `ipc/src/action_evidence.rs` `actions/src/main.rs` `actions/src/server.rs` `body/src/bin/lamp-body.rs` `tasks/src/runtime.rs` `voice/src/say.rs` `voice/src/action_evidence.rs` `control/src/server.rs` |
@@ -217,11 +224,24 @@ Paths in the table start at `os/crates/`. The last column lists the main source 
 | `LAMP_CONTROL_MUTE_REHOLD` | lamp-control | REMOVE | The paired computer path is normally closed. Automatically muting again could leave the lamp unexpectedly unresponsive. | `control/src/parts.rs:364` | Keep connection-scoped mute and normal manual release. `control/src/parts.rs` |
 | `LAMP_APP_REMEMBER` | lamp-control | REMOVE | The product test excludes app writes and one paired exercise does not prove reliable privacy across apps. | `control/src/app_remember.rs:62` | Keep app memory writes disabled and existing deletion rights intact. `control/src/app_remember.rs` `control/src/server.rs` |
 
+## Eight product defaults removed by build 20876
+
+The [15 December product review](https://github.com/autonomous-ai/physical-ai/issues/9961#issuecomment-7727277196) confirmed these eight REMOVE decisions from the [old rules audit](old-rules-audit.md). Stable build 20760 already used these settings, so they are outside the 176 waiting switches counted above. The effects below describe code changes. They do not establish how often a person will notice them.
+
+| Setting in 20760 | Program(s) | Verdict | What changes in 20876 | Removal commit |
+|---|---|---|---|---|
+| `LAMP_WAIT_KEEPS_ANSWER=on` | lamp-voice | REMOVE | A correction can interrupt the first three seconds of waiting for an answer. A cough can also cut off the answer. | `d7087db399` |
+| `LAMP_NAME_NEAR=on` | lamp-voice | REMOVE | The lamp leaves a similar-sounding first word as heard instead of rewriting it to “Lamp”. | `b6e25d8b72` |
+| `LAMP_BODY_CALL_NEEDS_LINE=on` | lamp-body | REMOVE | A fresh name signal can turn the head before a spoken line arrives, even if nobody is there. | `56fba298b9` |
+| `--faint-floor-db -28` | lamp-voice | REMOVE | A sound below −28 dB can start or interrupt a turn. This includes distant voices and motor noise. | `a633b13848` |
+| `LAMP_MAKE_NO_ASKS=on` | lamp-voice | REMOVE | The lamp asks before creating or replacing a skill. | `d3eaf96621` |
+| `LAMP_TASK_NO_YES=on` | lamp-control, lamp-services, lamp-skills, lamp-voice | REMOVE | A Store skill’s task or a write by a skill named aloud waits for confirmation. | `06d570503e` |
+| `LAMP_PROGRESS_NEWS=still` | lamp-voice | REMOVE | Long tasks no longer trigger timed “still working” announcements. | `d3eaf96621` |
+| `LAMP_ONBOARDING_FIRST_TRIES=on` | lamp-voice | REMOVE | Setup finishes without suggesting sample tasks. | `7250b6e014` |
+
 ## Product unit lines for ON
 
-Use `os/deploy/product/`. Add the environment assignments under `[Service]`. Replace the existing start line where shown. The health probe supports both voice outage settings. The three-second floor and the next-line setting work together. Replace the commented body request example with its active line.
-
-Keep `crates/sim/src/real_voice.rs` in sync as in #10518. Include only the selected `LAMP_MEMORY_*` voice entries in product order, `LAMP_NAME_OPENS_FLOOR_MS` in the call settings and `LAMP_NAMES_RECORD_TOLD` in the non-call settings. Keep the equality tests.
+These examples record the 14 December plan after the [21:02 decision][ruling]. The current product units live in `os/deploy/product/`. Later changes made some behaviors permanent and removed their assignments.
 
 ### lamp-cloud.service
 
@@ -272,9 +292,7 @@ Environment=LAMP_HEAT_BACKOFF=on
 ### lamp-voice.service
 
 ```ini
-Environment=LAMP_NAME_OPENS_FLOOR_MS=3000
 Environment=LAMP_REACH_PROBE=on
-Environment=LAMP_END_KEEPS_REACH_BACK=on
 Environment=LAMP_SERVICE_DOWN_LINE=on
 Environment=LAMP_OWED_SLEEP_NOTE=on
 Environment=LAMP_PRIVACY_LATE_TOLD=on
@@ -283,12 +301,7 @@ Environment=LAMP_NIGHT_ASLEEP_FACE=on
 Environment=LAMP_BODY_ASK=on
 Environment=LAMP_LIMIT_LOCAL_ASKS=on
 Environment=LAMP_SECOND_SPEECH_WARM_SOON=on
-Environment=LAMP_HEARD_CALL_TAKES_NEXT_LINE=on
-Environment=LAMP_OPENS_FURTHER=on
-Environment=LAMP_SECOND_WRITTEN_WAIT=on
 Environment=LAMP_VOICE_YOUNG_BOOT_GRACE=on
-Environment=LAMP_SECOND_SEEMS=on
-Environment=LAMP_SECOND_DOING=on
 Environment=LAMP_LIGHT_WHILE_MUTED=on
 Environment=LAMP_MEMORY_LINK_USED=on
 Environment=LAMP_KEEP_DATES=on
@@ -296,11 +309,6 @@ Environment=LAMP_MEMORY_NOTE_HABITS=on
 Environment=LAMP_MEMORY_ROOM_AFTER_FORGET=on
 Environment=LAMP_MEMORY_ROOM_SPEAKER=on
 Environment=LAMP_APP_HELP=on
-Environment=LAMP_NAMES_RECORD_TOLD=on
-Environment=LAMP_FACE_EXPRESSIONS_ASK=on
-Environment=LAMP_TASKS_ACCOUNTS=on
-Environment=LAMP_TASKS_MACHINE_NAMES=on
-Environment=LAMP_TASK_NEWS_RETELL=on
 Environment=LAMP_WEATHER_BACKUP=on
 Environment=LAMP_VOICE_WORLD_CONTEXT=on
 ```

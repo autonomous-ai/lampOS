@@ -1,12 +1,12 @@
-//! `lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --nightly`:
-//! one nightly pass (`LAMP_MEMORY_NIGHTLY`, [`crate::nightly`]) for a test
+//! `pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] --nightly`:
+//! one nightly pass (`PAI_MEMORY_NIGHTLY`, [`crate::nightly`]) for a test
 //! person on a made-up day, through the relay, as the lamp's night would
 //! run it, and the counts it ends with (the memory owner's extraction plan
 //! C, step B, 3 Nov).
 //!
 //! The day is [`LINES`]: a person's own lines of yesterday, written as
 //! their exchanges into a memory of the probe's own. With
-//! `LAMP_NIGHTLY_MEMORY` naming a lamp-memory binary that has the nightly
+//! `PAI_NIGHTLY_MEMORY` naming a pai-memory binary that has the nightly
 //! ops, the probe starts it on a fresh folder of its own (never the lamp's
 //! memory), writes the day, and runs the pass against it: Days' prepare,
 //! the relay's model, Days' apply, and prints Days' accepted and dropped
@@ -20,10 +20,10 @@
 //!
 //! With options after `--nightly` ([`Past`]: `--socket`, `--person`,
 //! `--day`, `--chapters --week`), it runs the same night instead for a
-//! past day and week of a real person, against a lamp-memory already
+//! past day and week of a real person, against a pai-memory already
 //! running ([`run_past`]), and prints counts and job ids only. Its
 //! `nightly_apply` and `weekly_apply` write into the memory at `--socket`,
-//! so that must be a scratch lamp-memory on a staged copy of a store, never
+//! so that must be a scratch pai-memory on a staged copy of a store, never
 //! the lamp's live memory: it applies past nights, so on the live memory
 //! what it keeps would land in a real person's memory beside what the
 //! lamp's own nights kept.
@@ -41,7 +41,7 @@ use std::{
 };
 
 /// The memory binary the pass is run against (`on`: a path).
-pub const MEMORY_ENVIRONMENT: &str = "LAMP_NIGHTLY_MEMORY";
+pub const MEMORY_ENVIRONMENT: &str = "PAI_NIGHTLY_MEMORY";
 /// The made-up test person.
 pub const PERSON: &str = "p-0000000000005e57";
 
@@ -148,7 +148,7 @@ pub fn proposed(proposal: &Value) -> [u64; 6] {
     counts
 }
 
-/// A lamp-memory of the probe's own, on a fresh folder, stopped and
+/// A pai-memory of the probe's own, on a fresh folder, stopped and
 /// removed when dropped.
 struct OwnMemory {
     child: std::process::Child,
@@ -156,7 +156,7 @@ struct OwnMemory {
 }
 impl OwnMemory {
     fn start(binary: &Path) -> io::Result<(Self, PathBuf)> {
-        let dir = std::env::temp_dir().join(format!("lamp-nightly-probe-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pai-nightly-probe-{}", std::process::id()));
         private_folder(&dir)?;
         let socket = dir.join("memory.sock");
         let mut command = std::process::Command::new(binary);
@@ -179,14 +179,14 @@ impl OwnMemory {
             std::thread::sleep(Duration::from_millis(100));
         }
         Err(io::Error::other(
-            "the probe's own lamp-memory did not answer",
+            "the probe's own pai-memory did not answer",
         ))
     }
 }
 /// `dir` made afresh with its `store`, each 0700 whatever the umask:
-/// lamp-memory refuses a store folder its group or everyone can enter
+/// pai-memory refuses a store folder its group or everyone can enter
 /// (`store::private_dir`). Under the default umask the probe's was 755 and
-/// its own lamp-memory never answered (C108, lamp-06c1, 10 Nov: it ran only
+/// its own pai-memory never answered (C108, lamp-06c1, 10 Nov: it ran only
 /// under `umask 077`).
 fn private_folder(dir: &Path) -> io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -270,9 +270,9 @@ pub fn verdict(run: u32, step: &Step, proposed: Option<[u64; 6]>) -> String {
 
 pub fn run(second_config: &Path, runs: u32) -> io::Result<()> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     let switches = Switches::from_environment();
-    let memory = std::env::var_os(MEMORY_ENVIRONMENT)
+    let memory = pai_env::var_os(MEMORY_ENVIRONMENT)
         .filter(|path| !path.is_empty())
         .map(PathBuf::from);
     println!(
@@ -283,7 +283,7 @@ pub fn run(second_config: &Path, runs: u32) -> io::Result<()> {
         if switches.patterns { "on" } else { "off" },
         if switches.feelings { "on" } else { "off" },
         if memory.is_some() {
-            "against the probe's own lamp-memory (LAMP_NIGHTLY_MEMORY)"
+            "against the probe's own pai-memory (PAI_NIGHTLY_MEMORY)"
         } else {
             "no nightly memory: proposed counts only"
         }
@@ -302,7 +302,7 @@ pub fn run(second_config: &Path, runs: u32) -> io::Result<()> {
                     );
                     if written.is_none_or(|answer| answer["ok"] != true) {
                         return Err(io::Error::other(
-                            "the probe's own lamp-memory refused the day",
+                            "the probe's own pai-memory refused the day",
                         ));
                     }
                 }
@@ -328,11 +328,11 @@ pub fn run(second_config: &Path, runs: u32) -> io::Result<()> {
 
 /// `--nightly --socket PATH --person ID [--day YYYY-MM-DD] [--chapters
 /// --week MONDAY]`: the real night for a past day of a person, and the
-/// chapter of a past week, against the lamp-memory on `socket`, which it
+/// chapter of a past week, against the pai-memory on `socket`, which it
 /// writes into: a scratch copy, never the lamp's live memory.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Past {
-    /// The running lamp-memory's socket, absolute.
+    /// The running pai-memory's socket, absolute.
     pub socket: PathBuf,
     /// A known person's id.
     pub person: String,
@@ -511,16 +511,16 @@ pub fn past_night<M: Memory, K: Model>(
     Ok(lines)
 }
 
-/// [`past_night`] through the relay against the lamp-memory on
+/// [`past_night`] through the relay against the pai-memory on
 /// `past.socket` (a scratch copy it writes into, never the lamp's live
 /// memory), in the lamp's own zone, as the voice runs it.
 pub fn run_past(second_config: &Path, past: &Past) -> io::Result<()> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     let switches = Switches::from_environment();
     let name = |day: Option<i64>| day.map_or("none".to_owned(), nightly::day_name);
     println!(
-        "nightly past: DeepSeek's {} {}, thinking off, against the lamp-memory at {}, patterns {}, feelings {}, day {}, week {}",
+        "nightly past: DeepSeek's {} {}, thinking off, against the pai-memory at {}, patterns {}, feelings {}, day {}, week {}",
         config.hosted.deepseek_model,
         super::super::worker::deepseek_where(&config.hosted),
         past.socket.display(),
@@ -550,7 +550,13 @@ mod tests {
             ..Counting::default()
         };
         let answer = counting
-            .prepare(&nightly::prepare_line(PERSON, "2026-10-13", 0, false))
+            .prepare(&nightly::prepare_line(
+                PERSON,
+                "2026-10-13",
+                0,
+                false,
+                false,
+            ))
             .unwrap();
         let prepared = nightly::prepared_of(&answer).unwrap().unwrap();
         assert_eq!(
@@ -561,7 +567,7 @@ mod tests {
     }
 
     /// C108: the probe's folder and its store are its owner's alone, even
-    /// made afresh over a folder others could enter, so its own lamp-memory
+    /// made afresh over a folder others could enter, so its own pai-memory
     /// takes the store under the default umask.
     #[test]
     fn the_probes_own_folder_is_its_owners_alone() {
@@ -579,7 +585,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// #7402: the probe's own lamp-memory, its program missing, is named in
+    /// #7402: the probe's own pai-memory, its program missing, is named in
     /// the failure, the kind kept, and nothing else is started.
     #[test]
     fn the_probes_own_memory_start_of_a_missing_program_names_it() {
@@ -587,7 +593,7 @@ mod tests {
             .err()
             .expect("a missing program is not started");
         let _ = std::fs::remove_dir_all(
-            std::env::temp_dir().join(format!("lamp-nightly-probe-{}", std::process::id())),
+            std::env::temp_dir().join(format!("pai-nightly-probe-{}", std::process::id())),
         );
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
         assert!(
@@ -707,7 +713,7 @@ mod tests {
         }
     }
 
-    /// A lamp-memory on a socket of the test's own: one record a day, a
+    /// A pai-memory on a socket of the test's own: one record a day, a
     /// week's chapter input, and every line it was sent.
     fn fake_memory(socket: &Path) -> Arc<std::sync::Mutex<Vec<Value>>> {
         use std::io::{BufRead, Write};

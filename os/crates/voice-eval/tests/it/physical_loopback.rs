@@ -1,6 +1,6 @@
 //! End-to-end physical orchestration without hardware: the runner starts the
-//! real `lamp-session` relay, which starts a fake lamp-voice that emits cues via
-//! lamp-voice's own `CueSink`; "playback" goes to a fake room socket. This runs
+//! real `lamp-session` relay, which starts a fake pai-voice that emits cues via
+//! pai-voice's own `CueSink`; "playback" goes to a fake room socket. This runs
 //! on an explicitly stepped fixture clock and plays no audio. Real processes,
 //! sockets, signal handling and cleanup stay in the path.
 use crate::common;
@@ -19,7 +19,7 @@ use pai_voice_eval::{
 };
 use std::fs;
 
-const BIN: &str = env!("CARGO_BIN_EXE_lamp-voice-eval");
+const BIN: &str = env!("CARGO_BIN_EXE_pai-voice-eval");
 
 fn config(dir: &common::Private, scenario: &str, mode: LampMode) -> PhysicalConfig {
     config_with_fault(dir, scenario, mode, 12, None)
@@ -711,7 +711,7 @@ fn missing_or_stale_whole_completion_withholds_followup_after_valid_retirement()
     }
 }
 
-/// lamp-voice's own cue sink now sends input availability, the provider link
+/// pai-voice's own cue sink now sends input availability, the provider link
 /// and candidates, so a physical next-turn wait follows real readiness cues
 /// through the relay: it starts only after the turn completed and the
 /// runtime reported availability and a ready link.

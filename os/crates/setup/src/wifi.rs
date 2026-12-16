@@ -322,7 +322,7 @@ pub const REACH_TIMEOUT: Duration = Duration::from_secs(5);
 pub const PING_TARGETS: [&str; 2] = ["223.5.5.5", "8.8.8.8"];
 
 /// The TLS check's `host:port` when setup's request names no backend: the
-/// product's own relay (`lamp-cloud`'s `COMPANY_RELAY_HOST`), which answers
+/// product's own relay (`pai-cloud`'s `COMPANY_RELAY_HOST`), which answers
 /// from China, unlike Google's Gemini (#6256).
 pub const DEFAULT_REACH: &str = "campaign-api.autonomous.ai:443";
 
@@ -822,7 +822,7 @@ impl Host for ImageHost {
             }
             return Ok(());
         };
-        let temporary = self.conf.with_extension("conf.lamp-setup");
+        let temporary = self.conf.with_extension("conf.pai-setup");
         let _ = std::fs::remove_file(&temporary);
         let mut file = std::fs::OpenOptions::new()
             .write(true)
@@ -872,7 +872,7 @@ impl Host for ImageHost {
         // Which check passed and when, for a network that blocks some (#6256).
         if let Some(passed) = &passed {
             eprintln!(
-                "lamp-setup: the internet answered: {passed} in {} ms",
+                "pai-setup: the internet answered: {passed} in {} ms",
                 began.elapsed().as_millis()
             );
         }

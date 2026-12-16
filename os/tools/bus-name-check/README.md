@@ -1,11 +1,14 @@
 # Bus names checked before CI accepts a change
 
-Run from `lampOS`:
+Run from `os/`:
 
 ```sh
 cargo test --locked --manifest-path tools/bus-name-check/Cargo.toml
 cargo run --locked --release --manifest-path tools/bus-name-check/Cargo.toml -- .
 ```
+
+When resolving Rust constants, the checker adds the `pai_` prefix once.
+For example, it resolves `crates/pai-env` as `pai_env`.
 
 Add `--inventory` after the root to print every resolved value and unresolved
 argument. The normal command prints unexpected refusals and exits nonzero.

@@ -1,5 +1,5 @@
 //! A skill the person made or added, turned off and on by voice
-//! (`LAMP_MADE_SKILL_OFF_SAID`, #7562's rows on lamp-9adf, 18 Nov):
+//! (`PAI_MADE_SKILL_OFF_SAID`, #7562's rows on lamp-9adf, 18 Nov):
 //!
 //! - "Lamp, use my btc price skill." with btc price turned off: its function
 //!   answered that it is off, the model then called `make_skill` with
@@ -91,7 +91,7 @@ fn went_after(
 /// the exchange `before`, answered with the model's `rounds` in order (a
 /// round the lamp calls in code takes none). btc price's function answers
 /// that it is off until a `turn_on` turned it on, and `late` times more
-/// after that, as lamp-skills reads its `off` file again within 2 s.
+/// after that, as pai-skills reads its `off` file again within 2 s.
 fn went_all(
     before: Option<(&str, &str)>,
     heard: &[&str],
@@ -110,7 +110,7 @@ fn went_all(
 }
 
 /// How a turn is set up: `late` as for [`went_all`]; `switch`,
-/// `LAMP_MADE_SKILL_OFF_SAID` on; `owner`, the lines the owner's (a guest's
+/// `PAI_MADE_SKILL_OFF_SAID` on; `owner`, the lines the owner's (a guest's
 /// turn is refused by `make_skill` as `made_turn::asked` refuses it);
 /// `refuses`, every run once on refused ([`REFUSED`], and btc price's
 /// function [`STILL_DOING`]), as a skill that does something only at its
@@ -134,7 +134,7 @@ impl Default for Setup {
     }
 }
 
-/// lamp-skills' refusal of a run now of a skill that does something only at
+/// pai-skills' refusal of a run now of a skill that does something only at
 /// its own moment.
 const REFUSED: &str = "it has nothing to do but at its own moment";
 
@@ -274,7 +274,7 @@ fn space_facts_made() -> (std::path::PathBuf, crate::made_skill::Keeping) {
 }
 
 /// `make_skill`'s run now of `asked`, by `made_run`'s own code, of space
-/// facts: off in lamp-skills' `off` file while `on` is `None` (lamp-skills
+/// facts: off in pai-skills' `off` file while `on` is `None` (pai-skills
 /// answers it `made_run::STOPPED`); `on` as [`went_all`]'s; with the
 /// switch, turned on for the ask by `make_skill`'s `turn_on` as stood in
 /// here.
@@ -601,7 +601,7 @@ fn a_turn_off_of_one_started_by_its_words_acts_at_once_in_one_line() {
 }
 
 /// A skill's function still answered off right after a `turn_on` turned it
-/// on in the turn (lamp-skills reads its `off` file again within 2 s): run
+/// on in the turn (pai-skills reads its `off` file again within 2 s): run
 /// again after a short wait, and answered; still off after every try, the
 /// model is told it was just turned on, never that it is off.
 #[test]
@@ -672,7 +672,7 @@ fn asked_to_run_an_off_skill_it_is_turned_on_and_run_in_one_turn_with_the_undo_l
     );
 }
 
-/// The same while lamp-skills still answers off just after the turn on (it
+/// The same while pai-skills still answers off just after the turn on (it
 /// reads its `off` file again within 2 s): run again after a short wait;
 /// still off after every try, told it was just turned on, with the undo
 /// line, never that it is off.
@@ -810,7 +810,7 @@ fn request_6_a_run_now_of_an_off_skill_turns_it_on_runs_it_and_says_the_undo() {
         went.said.iter().any(|said| said.contains("turn it off")),
         "{went:?}"
     );
-    // lamp-skills still answering off just after the turn on: run again.
+    // pai-skills still answering off just after the turn on: run again.
     let late = went_all(None, &[line], vec![run_space("c1"), saying(SPACE_UNDO)], 1);
     let told = told_for(&late, "c1");
     assert!(
@@ -824,7 +824,7 @@ fn request_6_a_run_now_of_an_off_skill_turns_it_on_runs_it_and_says_the_undo() {
 /// facts is on again.", never run. Its answer tells the model to call the
 /// run now when the line asked to use it (`made_turn::asked`); the run
 /// after the model's own turn on of that skill in the turn is answered with
-/// the undo line, tried again while lamp-skills still reads it off.
+/// the undo line, tried again while pai-skills still reads it off.
 #[test]
 fn request_9_a_turn_on_then_its_run_now_says_the_undo() {
     for late in [0, 1] {
@@ -856,7 +856,7 @@ fn request_9_a_turn_on_then_its_run_now_says_the_undo() {
 }
 
 /// With the switch off, the run now of a turned-off skill is as before:
-/// "didn't run now", lamp-skills' why, nothing turned on, no undo.
+/// "didn't run now", pai-skills' why, nothing turned on, no undo.
 #[test]
 fn switch_off_a_run_now_of_an_off_skill_is_as_before() {
     let went = went_as(

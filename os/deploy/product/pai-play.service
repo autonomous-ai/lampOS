@@ -1,0 +1,57 @@
+# Inert compatibility unit retained for existing installations.
+[Unit]
+Description=lampOS playback compatibility unit (pai-play)
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target pai-setup.service network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Slice=pai-parts.slice
+ExecStart=/opt/pai/play/current/pai-play
+Restart=on-failure
+RestartSec=5
+# A decoder must not starve the voice on the lamp's small cores, and one play at a time never needs more.
+MemoryMax=96M
+TasksMax=32
+CPUQuota=60%
+Nice=10
+DynamicUser=yes
+RuntimeDirectory=pai-play
+RuntimeDirectoryMode=0755
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+# The peer is known by its cgroup (/proc/<pid>/cgroup, pai-control.service's own), so another user's processes must be
+# visible to this unit: not ProtectProc=invisible (which would hide them and refuse everyone). Reading only; nothing else
+# is changed by it, and ProcSubset=pid keeps the rest of /proc away.
+ProtectProc=default
+ProcSubset=pid
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+UMask=0077
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# IPv4 and the local socket only: the filter below covers v4 and the LAN's v6 prefixes, but a home's global v6 addresses
+# are in no list, so no v6 socket at all (as the apps' net unit, #7956's reads of 20 Nov).
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 224.0.0.0/4 ::1/128 fc00::/7 fe80::/10 ff00::/8
+ReadWritePaths=
+BindReadOnlyPaths=-/opt/pai/apps/.resolv.conf:/etc/resolv.conf
+TimeoutStopSec=10
+
+[Install]
+WantedBy=pai.target

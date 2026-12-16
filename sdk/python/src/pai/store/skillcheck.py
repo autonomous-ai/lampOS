@@ -34,15 +34,15 @@ NAME = re.compile(r"^[a-z0-9-]{1,64}$")
 # A script is refused, found by its suffix, its executable bit or a `#!` line, except in `scripts/` of a skill
 # whose `do.task` hands one to the robot's agent (format 2; docs/skills.md, "A skill's task").
 SCRIPTS = {".py", ".sh", ".js", ".mjs", ".ts", ".rb", ".pl", ".lua", ".exe", ".bin"}
-# The files the robot reads, never through a link (`O_NOFOLLOW`, lamp-skills).
+# The files the robot reads, never through a link (`O_NOFOLLOW`, pai-skills).
 READ_ON_THE_LAMP = ("SKILL.md", "skill.toml", "moves", "sounds", "lights", "shows")
-# A `do.task`, as lamp-skills holds it (crates/skills task.rs: `MOST_TASK_BYTES`, `run_ok`, `grants_of`;
+# A `do.task`, as pai-skills holds it (crates/skills task.rs: `MOST_TASK_BYTES`, `run_ok`, `grants_of`;
 # lamp_voice::skill_task_yes::GRANTS and NEVER).
 TASK_SCRIPTS = "scripts"
 TASK_MOST_BYTES = 500
 TASK_GRANTS = ("body", "light", "speak", "look", "hear", "sound", "air", "device", "camera", "microphone", "notes", "speech", "volume")
 # A linked service's grants (`gmail-read`, `github-write`): a Store or made skill's task may name them with
-# `LAMP_AGENT_SERVICES=on` (lamp_voice::made_skill SERVICE_GRANT_CODES, service_grant); a push from a computer is
+# `PAI_AGENT_SERVICES=on` (lamp_voice::made_skill SERVICE_GRANT_CODES, service_grant); a push from a computer is
 # always refused for one (package.rs, #6432), by `asks_beyond`. The check itself only warns: the folder is a valid
 # skill, only not one a computer may push.
 SERVICE_CODES = (
@@ -51,7 +51,7 @@ SERVICE_CODES = (
 )
 SOUND_MOST_S = 3.0
 SOUND_RATE = 24_000
-# A move, as lamp-body's `moves::check` holds it (crates/body/src/moves.rs).
+# A move, as pai-body's `moves::check` holds it (crates/body/src/moves.rs).
 MOVE_MOST_BYTES = 256 * 1024
 MOVE_NAME = re.compile(r"^[a-z0-9_-]{1,32}$")
 # The body's own clips besides the protocol's gestures (clips.rs, idle.rs).
@@ -108,7 +108,7 @@ def _read(folder: Path, name: str, report: Report) -> str | None:
 
 
 def _front_matter(text: str) -> tuple[dict[str, str], str | None]:
-    """The lamp's own reading (lamp-skills' `front_matter`): exactly `---\n`
+    """The lamp's own reading (pai-skills' `front_matter`): exactly `---\n`
     first, the body up to the next `\n---`, and a key at a line's start
     followed at once by `:`, its value trimmed and taken as it is, quotes
     and all."""
@@ -227,7 +227,7 @@ def _walk(folder: Path, report: Report, task_scripts: bool = False) -> None:
 
 
 def _move(path: Path, where: Path, report: Report) -> None:
-    """One move, held as lamp-body's `moves::read` and `moves::check` hold it."""
+    """One move, held as pai-body's `moves::read` and `moves::check` hold it."""
     if path.is_symlink():
         return  # said by _walk
     if not path.is_file():
@@ -308,7 +308,7 @@ def _referenced_moves(rules: object) -> set[str]:
 def _files(folder: Path, report: Report, referenced: frozenset[str] | set[str] = frozenset(), task_scripts: bool = False) -> None:
     _walk(folder, report, task_scripts)
     for path in sorted((folder / "moves").glob("*.json")):
-        # lamp-body's `moves::load` passes over dot-names (a Mac's `._x.json`).
+        # pai-body's `moves::load` passes over dot-names (a Mac's `._x.json`).
         if path.name.startswith("."):
             continue
         where = path.relative_to(folder)
@@ -357,7 +357,7 @@ def _look_steps(value: Any, inside_do: bool = False) -> int:
 
 
 def _permissions(rules: dict[str, Any], report: Report) -> None:
-    """As lamp-skills reads them: `format` 1 or 2 (any other is refused),
+    """As pai-skills reads them: `format` 1 or 2 (any other is refused),
     and the picture as `sees_picture` = camera, or format 1's look."""
     fmt = rules.get("format", 1)
     # The lamp reads `format` as a whole number (u32): 2.0 or true is refused.
@@ -373,7 +373,7 @@ def _permissions(rules: dict[str, Any], report: Report) -> None:
             "skill.toml: a look = true step takes the camera's picture, which needs camera = true in [permissions]"
         )
     if fmt == 1 and look and not camera:
-        # Format 1's `look = true` alone gives the picture (lamp-skills'
+        # Format 1's `look = true` alone gives the picture (pai-skills'
         # `sees_picture`); `camera` is that grant's own name, and format 1's
         # presence is the presence topics (docs/skill-format.md).
         report.warnings.append(
@@ -383,7 +383,7 @@ def _permissions(rules: dict[str, Any], report: Report) -> None:
 
 
 def _stop(rules: dict[str, Any], report: Report) -> None:
-    """As lamp-skills holds `[stop] group` (#7401): only in a skill with no
+    """As pai-skills holds `[stop] group` (#7401): only in a skill with no
     `[budget]`, whose group shares the stop already; its shape (lowercase
     letters, digits and hyphens) is the format schema's."""
     stop = rules.get("stop")
@@ -415,7 +415,7 @@ _PER_UNIT_US = {"ms": 1_000, "s": 1_000_000, "m": 60_000_000, "h": 3_600_000_000
 
 
 def _duration_us(text: object) -> int | None:
-    """A duration as lamp-skills reads it (`duration_us`), in microseconds;
+    """A duration as pai-skills reads it (`duration_us`), in microseconds;
     None when it is no duration (the format schema says why)."""
     if not isinstance(text, str):
         return None
@@ -436,7 +436,7 @@ def is_service_grant(grant: object) -> bool:
 
 
 def _task(folder: Path, rules: dict[str, Any], report: Report) -> bool:
-    """A skill's `do.task` and its `grants`, held as lamp-skills holds them
+    """A skill's `do.task` and its `grants`, held as pai-skills holds them
     (lib.rs, task.rs): at most one task, alone in its `[[do]]` table, in an
     installable skill; `grants` only beside one, each a grant a script may
     hold, once; the task's words 1 to 500 bytes; its `run` a plain file in the
@@ -460,7 +460,7 @@ def _task(folder: Path, rules: dict[str, Any], report: Report) -> bool:
                 if grant in seen:
                     report.errors.append(f"skill.toml: grants: {grant!r} is listed twice")
                 else:
-                    report.warnings.append(f"skill.toml: grants: {grant!r} is a linked service's grant (a skill run's alone): a push from a computer is refused for it, only a Store or made skill carries one, and then only with LAMP_AGENT_SERVICES on")
+                    report.warnings.append(f"skill.toml: grants: {grant!r} is a linked service's grant (a skill run's alone): a push from a computer is refused for it, only a Store or made skill carries one, and then only with PAI_AGENT_SERVICES on")
             elif grant not in TASK_GRANTS:
                 report.errors.append(f"skill.toml: grants: {str(grant)[:32]!r} is not a grant: one of {list(TASK_GRANTS)}")
             elif grant in seen:

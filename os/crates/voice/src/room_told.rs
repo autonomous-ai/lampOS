@@ -27,7 +27,7 @@
 //!   between, still taken for quiet, the lamp answered someone at the
 //!   table.
 //!
-//! With `LAMP_SPOKEN_TO=on` (#829) only talk between people counts: a
+//! With `PAI_SPOKEN_TO=on` (#829) only talk between people counts: a
 //! request whose answer the lamp's own rule held is not talk, busy ends
 //! three minutes after the last talk, whatever one person says meanwhile,
 //! and a room not yet known is quiet after five minutes with no talk.
@@ -54,7 +54,7 @@
 use std::{collections::VecDeque, sync::Mutex};
 
 /// Where the coordinator reads whether the room is told. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_ROOM_FACTS";
+pub const ENVIRONMENT: &str = "PAI_ROOM_FACTS";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--room-facts";
 /// The provider worker's flag for it, right after [`FLAG`].
@@ -140,9 +140,9 @@ pub struct RoomTold {
     /// When each of the latest things the lamp said nothing to ended.
     unanswered: VecDeque<u64>,
     /// The request judged a sound and sent only for the model to judge
-    /// (`LAMP_SHORT_SOUNDS`), until it is answered or closed.
+    /// (`PAI_SHORT_SOUNDS`), until it is answered or closed.
     sound: Option<u64>,
-    /// Only talk between people counts (`LAMP_SPOKEN_TO=on`): the request
+    /// Only talk between people counts (`PAI_SPOKEN_TO=on`): the request
     /// whose answer the lamp's own rule held, until it is closed, and when
     /// the last thing that counts as talk was left unanswered.
     talk_only: bool,
@@ -179,12 +179,12 @@ pub struct RoomTold {
     /// Busy ends [`BUSY_ENDS_UNANSWERED_US`] after the last talk when the
     /// lamp has not answered since ([`Self::end_busy_sooner`]).
     ends_sooner: bool,
-    /// `LAMP_NAME_OR_FOLLOW_UP` ([`Self::count_held_talk`]), and the request
+    /// `PAI_NAME_OR_FOLLOW_UP` ([`Self::count_held_talk`]), and the request
     /// said with someone in view and not turned to the lamp
     /// ([`Self::seen_talking`]).
     held_talk: bool,
     talking_seen: Option<u64>,
-    /// `LAMP_ROOM_HELD_TALK` ([`Self::count_held_not_spoken_to`]), and the
+    /// `PAI_ROOM_HELD_TALK` ([`Self::count_held_not_spoken_to`]), and the
     /// requests it held as talk for the busy room, each until it is
     /// closed, the newest [`HELD_KEPT`]: two judged before either closes
     /// are each kept (the Reviewer-lead's P2 on #7636).
@@ -230,7 +230,7 @@ impl RoomTold {
         }
     }
 
-    /// With `LAMP_NAME_OR_FOLLOW_UP` (`crate::name_or_follow_up`), from now
+    /// With `PAI_NAME_OR_FOLLOW_UP` (`crate::name_or_follow_up`), from now
     /// on: in a room not known to be busy, a line the lamp's rule held as
     /// said to someone else by name, or as said to nobody with someone in
     /// view and not turned to the lamp ([`Self::seen_talking`]), is talk when
@@ -248,14 +248,14 @@ impl RoomTold {
         self.held_talk = on;
     }
 
-    /// With `LAMP_ROOM_HELD_TALK` (`second_provider::ROOM_HELD_TALK_ENVIRONMENT`,
+    /// With `PAI_ROOM_HELD_TALK` (`second_provider::ROOM_HELD_TALK_ENVIRONMENT`,
     /// #7332, the first builder on #7570 at 07:14 on 18 Nov), from now on: a
     /// line the lamp's rule held as said to nobody
     /// ([`crate::attention::NOT_SPOKEN_TO`]) is talk for the busy room, its
     /// run and its clock, as a line the Policy held as not the lamp's is
     /// ([`Self::judged`]); it ends no conversation, and none of the rest of
-    /// `LAMP_NAME_OR_FOLLOW_UP` comes with it. With only talk counted
-    /// (`LAMP_SPOKEN_TO`) such a line was no talk at all, so two people
+    /// `PAI_NAME_OR_FOLLOW_UP` comes with it. With only talk counted
+    /// (`PAI_SPOKEN_TO`) such a line was no talk at all, so two people
     /// talking at a desk, held line after held line, never made the room
     /// busy. A lone voice's held lines count too: three in a minute make
     /// the room busy (what [`Self::count_held_talk`]'s note warns of).
@@ -308,7 +308,7 @@ impl RoomTold {
     /// With only talk counted, end a busy room [`BUSY_ENDS_UNANSWERED_US`]
     /// after the last talk when nothing since was talk or answered, from now
     /// on: lines held since (`Left::Held`), sounds and silence leave it to
-    /// end (`LAMP_BUSY_ENDS_SOONER`, the first builder on Queue #1722,
+    /// end (`PAI_BUSY_ENDS_SOONER`, the first builder on Queue #1722,
     /// 04:00). A line held only because the room is busy and it wasn't
     /// called is talk with it ([`Self::judged`]). A room is busy while people are talking, not for three
     /// minutes after: someone who walks up a minute after a chat and says
@@ -359,7 +359,7 @@ impl RoomTold {
     }
 
     /// Count only talk between people toward a busy room, from now on
-    /// (`LAMP_SPOKEN_TO=on`, #829): a request whose answer the lamp's own
+    /// (`PAI_SPOKEN_TO=on`, #829): a request whose answer the lamp's own
     /// rule held ([`Self::held`]) is not talk, and busy ends
     /// [`BUSY_ENDS_AFTER_US`] after the last talk.
     pub fn count_only_talk(&mut self, on: bool) {
@@ -402,7 +402,7 @@ impl RoomTold {
     }
 
     /// The answer to `request` was held for being said in another voice than
-    /// the conversation's (the same-voice check, `LAMP_SAME_VOICE_MODEL`,
+    /// the conversation's (the same-voice check, `PAI_SAME_VOICE_MODEL`,
     /// #829). With [`Self::count_only_talk`] that one line is talk past the
     /// lamp, as [`TALK_ENDS_CONVERSATION`] lines left alone are: two people
     /// are talking, and the conversation with the lamp is over until it
@@ -441,11 +441,11 @@ impl RoomTold {
     /// conversation ([`Self::another_voice_held`]). With [`Self::end_busy_sooner`] a line
     /// held only because the room is busy and it wasn't called
     /// (`BUSY_UNCALLED`, `BUSY_NAMED_UNTURNED`, and with
-    /// `LAMP_NAME_OR_FOLLOW_UP` `BUSY_TURNED_ALONE`) is the same: two people
+    /// `PAI_NAME_OR_FOLLOW_UP` `BUSY_TURNED_ALONE`) is the same: two people
     /// talking on keep the room busy, and its minute runs from their last
     /// line (the reviewer's P2 on #2372, the first builder at 04:36). So is
     /// a line the same-speaker rule held as not the one the lamp answered,
-    /// or `LAMP_TURNED_AWAY` held as turned to someone else (#4933: held as
+    /// or `PAI_TURNED_AWAY` held as turned to someone else (#4933: held as
     /// nothing, it let the room end a minute after a call, and the next
     /// colleagues' lines were played as the conversation going on). With [`Self::count_held_talk`], in a room not known to be busy, a line held
     /// as said to someone else (`attention::said_to_another`), or as said to
@@ -458,7 +458,7 @@ impl RoomTold {
         verdict: Option<crate::attention::Verdict>,
         other_voice: bool,
     ) {
-        // `LAMP_NAME_OR_FOLLOW_UP`: another voice is a second person.
+        // `PAI_NAME_OR_FOLLOW_UP`: another voice is a second person.
         if other_voice {
             self.two_people(self.last_sound_us);
         }
@@ -478,7 +478,7 @@ impl RoomTold {
                     self.held_by_policy = Some(request);
                 }
             }
-            // `LAMP_NAME_OR_FOLLOW_UP`: in a room not known to be busy, said to
+            // `PAI_NAME_OR_FOLLOW_UP`: in a room not known to be busy, said to
             // someone else, or to nobody with someone in view and turned
             // away, it is talk; a lone voice's line is not.
             Some(crate::attention::Verdict::Hold(why))
@@ -487,7 +487,7 @@ impl RoomTold {
                     && (crate::attention::said_to_another(why)
                         || why == crate::attention::NOT_SPOKEN_TO
                             && self.talking_seen == Some(request)) => {}
-            // `LAMP_ROOM_HELD_TALK`: said to nobody, it is talk for the busy
+            // `PAI_ROOM_HELD_TALK`: said to nobody, it is talk for the busy
             // room only.
             Some(crate::attention::Verdict::Hold(why))
                 if self.held_not_spoken_to && why == crate::attention::NOT_SPOKEN_TO =>
@@ -710,7 +710,7 @@ impl RoomTold {
                 .saturating_add(BUSY_ENDS_ONCE_ANSWERED_US)
                 .min(talk.saturating_add(BUSY_ENDS_AFTER_US)),
             // No answer since the last talk: a minute after it, with
-            // `LAMP_BUSY_ENDS_SOONER`.
+            // `PAI_BUSY_ENDS_SOONER`.
             answered if self.ends_sooner && answered.is_none_or(|answered| answered <= talk) => {
                 talk.saturating_add(BUSY_ENDS_UNANSWERED_US)
             }
@@ -746,7 +746,7 @@ impl RoomTold {
     /// was left alone as talk and no two people made it busy. Right after a
     /// start that is every room, an empty one and a meeting alike; what
     /// tells them apart is for the caller to measure
-    /// (`LAMP_FIRST_SECONDS_QUIET`, `second_provider::worker::Heeding`).
+    /// (`PAI_FIRST_SECONDS_QUIET`, `second_provider::worker::Heeding`).
     pub fn unknown_for_want_of_history(&mut self, now_us: u64) -> bool {
         self.at(now_us) == Room::Unknown
             && self
@@ -810,7 +810,7 @@ pub const MACHINE_BOOT_FILE: &str = "/proc/sys/kernel/random/boot_id";
 
 /// Provider flags for room facts and cut-ins.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref())
+    arguments(crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {
@@ -893,7 +893,7 @@ impl Kept {
     }
 }
 
-/// The machine's boot, read from `path` as `lamp-schedule` reads
+/// The machine's boot, read from `path` as `pai-schedule` reads
 /// [`MACHINE_BOOT_FILE`]: the boot the room's clocks are of. Never the
 /// voice's session `BootId`, which is drawn afresh for each session, so
 /// that no worker ever shared one with the worker before it and no room
@@ -1475,7 +1475,7 @@ mod tests {
         assert_eq!(room.at(252 * S), Room::Busy);
     }
 
-    /// `LAMP_BUSY_ENDS_SOONER` (the first builder on Queue #1722, 04:00):
+    /// `PAI_BUSY_ENDS_SOONER` (the first builder on Queue #1722, 04:00):
     /// two people talk, then a minute and more later one walks up and talks
     /// to the lamp, each line held. Busy ends a minute after the last talk
     /// with the switch, three minutes after it without; talk at 100 s keeps
@@ -1511,7 +1511,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_BUSY_ENDS_SOONER` (the reviewer's P2 on #2372, the first
+    /// `PAI_BUSY_ENDS_SOONER` (the reviewer's P2 on #2372, the first
     /// builder at 04:36): two people talk on in the busy room they made,
     /// each line held as `BUSY_UNCALLED` or `BUSY_NAMED_UNTURNED`. With the
     /// switch their lines are talk: it stays busy while they talk, and quiet
@@ -2004,7 +2004,7 @@ mod tests {
     }
 
     /// #4933, lamp-52e6 on 2 November, the same-speaker rule on the
-    /// product unit (`LAMP_BUSY_ENDS_SOONER`), seconds from 20:55:00. The
+    /// product unit (`PAI_BUSY_ENDS_SOONER`), seconds from 20:55:00. The
     /// last talk the model left alone ended at 24 s; the lamp answered a
     /// call at 79 s; a colleague's line at 105 s was held by the switch as
     /// not the one it answered. That hold is talk, as the Policy's is: the
@@ -2052,7 +2052,7 @@ mod tests {
         );
     }
 
-    /// #4933, as above, with `LAMP_TURNED_AWAY`: a line held as turned to
+    /// #4933, as above, with `PAI_TURNED_AWAY`: a line held as turned to
     /// someone else ("Can you pass me the charger?") is talk between people
     /// too, so the room stays busy after the next call.
     #[test]
@@ -2111,7 +2111,7 @@ mod tests {
         assert_eq!(run(crate::attention::NOT_SPOKEN_TO).0, Room::Quiet);
     }
 
-    /// `LAMP_ROOM_HELD_TALK` (#7332), with only talk counted: three lines
+    /// `PAI_ROOM_HELD_TALK` (#7332), with only talk counted: three lines
     /// held as said to nobody inside a minute make a room not yet known
     /// busy, and end no conversation; the busy room's clock runs from the
     /// last of them. Without the switch they leave it unknown, as before.
@@ -2160,7 +2160,7 @@ mod tests {
         assert_eq!(room.at(52 * S), Room::Unknown);
     }
 
-    /// `LAMP_ROOM_HELD_TALK` (#7332, the Reviewer-lead's P2 on #7636): two
+    /// `PAI_ROOM_HELD_TALK` (#7332, the Reviewer-lead's P2 on #7636): two
     /// lines held as said to nobody, both judged before either closes (the
     /// #4175 shape [`RoomTold::held`] keeps eight for), are each held talk
     /// for the busy room; neither ends the owner's conversation.
@@ -2260,7 +2260,7 @@ mod tests {
         assert!(!off.ended_only_by_another_voice());
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP`, with only talk counted (`LAMP_SPOKEN_TO`):
+    /// `PAI_NAME_OR_FOLLOW_UP`, with only talk counted (`PAI_SPOKEN_TO`):
     /// in a quiet room, lines the lamp's rule held as said to nobody, said
     /// with someone in view and turned away, are talk, and the second makes
     /// the room busy. A lone voice's held lines, nobody in view, are not: its
@@ -2324,7 +2324,7 @@ mod tests {
         assert_eq!(room.at(312 * S), Room::Busy);
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP`: two people at the lamp, two faces in view
+    /// `PAI_NAME_OR_FOLLOW_UP`: two people at the lamp, two faces in view
     /// or a line in another voice, make the room busy at once, and it ends
     /// as after talk, here three minutes after they were last seen. Without
     /// the switch nothing changes.

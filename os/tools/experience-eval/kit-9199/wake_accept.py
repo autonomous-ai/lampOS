@@ -195,7 +195,9 @@ def run_model(role, model_file, runner, root, manifest, output, cache, timeout):
                        'embedding_model.onnx': MODEL_SHA['embedding']}
     for name, wanted_hash in snapshot_hashes.items():
         require(sha(models / name) == wanted_hash, 'model snapshot hash mismatch: ' + name)
-    env = {k: v for k, v in os.environ.items() if not k.startswith('LAMP_')}
+    # This pinned detector takes the legacy gain key. Neither host prefix may
+    # influence the comparison, including a PAI_ override of that key.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('PAI_', 'LAMP_'))}
     env['LAMP_NAME_INPUT_GAIN'] = 'off'
     runs = {}
     for dataset in ('clips', 'ami'):
@@ -304,7 +306,7 @@ def execute(args):
                   'models': models, 'bars': BARS, 'acceptance': gate(models['candidate']['metrics']),
                   'live_same_pose_far': {'status': 'NOT_EVALUATED', 'minimum': 9, 'denominator': 10},
                   'volume45_capture_replay': {'status': 'NOT_RETAINED',
-                       'evidence': 'https://github.com/autonomous-ai/lampOS/issues/8907#issuecomment-7303998846'}}
+                       'evidence': 'https://github.com/autonomous-ai/physical-ai/issues/8907#issuecomment-7303998846'}}
         write_json(output / 'report.json', report)
         table = render(report)
         (output / 'table.md').write_text(table)

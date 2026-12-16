@@ -1,5 +1,5 @@
 //! The Policy's logged attention decisions asked again of other decision
-//! models (#871, `lamp-policy-replay`): the same question as on the day,
+//! models (#871, `pai-policy-replay`): the same question as on the day,
 //! rebuilt from what was known ([`attention::state_text`] of the logged
 //! context, the text that was sent), asked of each model in turn and made a
 //! choice by the same weights ([`attention::combine`]), so that the models
@@ -46,7 +46,7 @@ pub struct Logged {
 /// The voice's `policy_holds::FOLLOWS_FROM` (`crates/voice`, which this
 /// crate does not link): from this `follows_lamp` up, the voice takes a
 /// `stay_quiet` as `StayQuietFollowing` and runs the lamp's own calls.
-/// Held equal to it by `lamp-voice-eval`'s `tests/it/pinned_copies.rs`.
+/// Held equal to it by `pai-voice-eval`'s `tests/it/pinned_copies.rs`.
 pub const FOLLOWS_FROM: f32 = 0.6;
 
 /// The attention decisions in `dir`'s files for `days` (`2026-10-15`), in
@@ -262,7 +262,7 @@ impl Connections for Jev {
 
 /// One asking of `--probe-connections`: how long nothing is asked first,
 /// whether it goes on a connection of its own, and whether that one is made
-/// ahead of the question, as lamp-policy does when someone speaks.
+/// ahead of the question, as pai-policy does when someone speaks.
 pub struct Probe {
     pub name: &'static str,
     pub after: Duration,
@@ -284,7 +284,7 @@ pub const PROBE_KEEPS: Duration = Duration::from_secs(600);
 /// on a kept connection took 573 ms. Made ahead always means after 2.5 quiet
 /// minutes too, so these askings take the two apart: a new connection with
 /// and without a quiet spell before it, a kept one at once and after 140 s
-/// and 300 s (past lamp-policy's 150 s), and one made ahead with and
+/// and 300 s (past pai-policy's 150 s), and one made ahead with and
 /// without a quiet spell.
 pub const PROBES: [Probe; 7] = [
     Probe {
@@ -428,7 +428,7 @@ fn round(value: f64) -> f64 {
     (value * 10_000.0).round() / 10_000.0
 }
 
-/// An earlier run's lines (`lamp-policy-replay` output, its summary line
+/// An earlier run's lines (`pai-policy-replay` output, its summary line
 /// left out) with what should have happened set again from `labels`, and
 /// the models in them, in their order: so a run can be labelled after it is
 /// seen, and counted again without asking anything.
@@ -570,7 +570,7 @@ pub fn summary(lines: &[Value], models: &[String]) -> Value {
 }
 
 /// The lines of `pictures-YYYY-MM-DD.jsonl` for `days`, as an older
-/// `lamp-policy --images` wrote them (#871; gone since #10152), in order.
+/// `pai-policy --images` wrote them (#871; gone since #10152), in order.
 pub fn read_pictures(dir: &Path, days: &[String]) -> io::Result<Vec<Value>> {
     let mut read = Vec::new();
     for day in days {
@@ -819,7 +819,7 @@ pub fn within(logged: &mut Vec<Logged>, from: Option<u64>, until: Option<u64>) {
 }
 
 /// `2026-10-18T11:00:00Z` as milliseconds since 1970, UTC only: a
-/// window's edge for `lamp-policy-replay --agreement --from/--until`.
+/// window's edge for `pai-policy-replay --agreement --from/--until`.
 pub fn utc_ms(text: &str) -> Option<u64> {
     let text = text.strip_suffix('Z')?;
     let (date, time) = text.split_once('T')?;
@@ -883,7 +883,7 @@ pub struct Kind {
 }
 
 impl std::fmt::Display for Kind {
-    /// As `--agreement` prints it and `lamp-policy --rule-decides` takes it:
+    /// As `--agreement` prints it and `pai-policy --rule-decides` takes it:
     /// `busy false false >=0.99`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(

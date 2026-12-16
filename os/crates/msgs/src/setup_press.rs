@@ -6,8 +6,8 @@
 
 /// The switch: `on` exactly; off unless set. Read by Controls (the press is
 /// said on `controls/touch`), Voice's ring worker (its cue while held) and
-/// `lamp-setup watch-reset` (which hands it to `lamp-setup recover`).
-pub const SETUP_PRESS_SWITCH: &str = "LAMP_RESET_OPENS_SETUP";
+/// `pai-setup watch-reset` (which hands it to `pai-setup recover`).
+pub const SETUP_PRESS_SWITCH: &str = "PAI_RESET_OPENS_SETUP";
 /// The pinhole let go from this long asks for setup's hotspot.
 pub const SETUP_PRESS_FROM_US: u64 = 1_000_000;
 /// ... and only before this long: from here to the reset's 5 s, nothing.
@@ -15,7 +15,7 @@ pub const SETUP_PRESS_UNDER_US: u64 = 4_000_000;
 
 /// Whether [`SETUP_PRESS_SWITCH`] is on in this process's environment.
 pub fn setup_press_switched_on() -> bool {
-    std::env::var(SETUP_PRESS_SWITCH).as_deref() == Ok("on")
+    pai_env::var(SETUP_PRESS_SWITCH).as_deref() == Ok("on")
 }
 
 /// Whether the pinhole let go after `held_us` asks for setup's hotspot:

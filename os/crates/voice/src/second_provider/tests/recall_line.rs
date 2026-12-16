@@ -1,4 +1,4 @@
-//! `LAMP_RECALL_CHECKING_LINE` (#9784): a spoken turn whose round 1 only
+//! `PAI_RECALL_CHECKING_LINE` (#9784): a spoken turn whose round 1 only
 //! recalls, reads the desk time or lists reminders, with no words of its
 //! own, says one short line if nothing is said `APP_WAIT_LINE_AFTER` after
 //! the person's words ended, over the reads or the round after them; never
@@ -143,5 +143,67 @@ async fn no_recall_line_for_other_calls_or_off() {
         let (said, noted) = recall_turn(on, names, 2_500, 2_500).await;
         assert_eq!(said, [format!("said:{ANSWER}")], "{why}");
         assert!(!noted, "{why}");
+    }
+}
+
+/// #11006: the recall the line is due over waits up to the turn's bound
+/// (`CUE_AFTER` and the bound after the wait's sound, from the words), not
+/// [`crate::tools::ASK_DEADLINE`]; with the switch off, nothing said or due,
+/// it waits as before.
+#[tokio::test(start_paused = true)]
+async fn a_recall_the_line_is_due_over_waits_for_the_turns_bound() {
+    for on in [true, false] {
+        let waits = Arc::new(Mutex::new(vec![]));
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("What did I ask you yesterday?".to_owned())].into()),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c0",
+                            crate::remember::RECALL,
+                            json!({"about": "yesterday"}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text(ANSWER), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let seen = waits.clone();
+        let tools: ToolRunner = Arc::new(move |request, _, name, args| {
+            let call = pai_gemini::ToolCall {
+                id: "c0".into(),
+                name,
+                args,
+            };
+            seen.lock()
+                .unwrap()
+                .push(crate::tools::deadline_for(&call, request));
+            Box::pin(async move { json!({"found": [{"asked_to_remember": "Daily brief."}]}) })
+        });
+        let mut engine = Engine::with_clock(
+            script,
+            Arc::new(|| "SYSTEM".to_owned().into()),
+            tools,
+            Arc::new(Instant::now),
+        )
+        .announcing(false)
+        .saying_while_recalling(on);
+        spoken_turn(&mut engine);
+        turn_within(&mut engine, Duration::from_secs(10)).await;
+        let waits = waits.lock().unwrap().clone();
+        assert_eq!(waits.len(), 1, "{on}");
+        if on {
+            assert!(
+                waits[0] > crate::tools::ASK_DEADLINE
+                    && waits[0] <= CUE_AFTER + BEGIN_WITHIN_AFTER_CUE,
+                "{waits:?}"
+            );
+        } else {
+            assert_eq!(waits[0], crate::tools::ASK_DEADLINE);
+        }
     }
 }

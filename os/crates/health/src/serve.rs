@@ -73,7 +73,7 @@ pub struct Options {
     /// After how long without a report a part is stale.
     pub stale_after: Duration,
     pub times: Times,
-    /// Also publish `lamp/online`, once each report's time (#830).
+    /// Also publish `robot/online`, once each report's time (#830).
     pub online: bool,
     /// Check the internet between conversations and during outages at these
     /// targets ([`crate::reach`], `--reach-probe on`): a relay down with the
@@ -147,7 +147,7 @@ pub enum Note {
     NoSelfTest {
         kind: io::ErrorKind,
     },
-    /// A message on `lamp/selftest` was no run, or not a whole one.
+    /// A message on `robot/selftest` was no run, or not a whole one.
     SelfTestUnreadable,
     /// The board's heat became another level (`board/heat`, #7879).
     Heat(heat::Change),
@@ -397,7 +397,7 @@ impl Serve<'_> {
             return;
         }
         // On the boot clock, as readers age a kept value
-        // (`pai_bus::monotonic_us`), not since lamp-health started: one
+        // (`pai_bus::monotonic_us`), not since pai-health started: one
         // started more than its 15 s after boot would read as expired.
         let at_us = pai_bus::monotonic_us();
         if self.heat_out.publish(at_us, &value, self.say) {
@@ -617,7 +617,7 @@ fn until(last: Option<Instant>, every: Duration, now: Instant) -> Duration {
 }
 
 /// Serve the lamp's health on `bus` until `stop` is set: listen to every
-/// part's report, read the board with `read`, and publish `lamp/health`,
+/// part's report, read the board with `read`, and publish `robot/health`,
 /// `board/state`, `board/heat` and the board's own report.
 ///
 /// It fails only at the start, if it cannot subscribe. After that nothing

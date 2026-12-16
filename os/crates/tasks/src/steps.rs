@@ -1,7 +1,7 @@
 //! An OpenClaw task's own steps on the bus (`tasks/step`, #7267).
-//! Read only while lamp-peek is in monitor mode.
+//! Read only while pai-peek is in monitor mode.
 //!
-//! While a task lamp-tasks started on the lamp's own OpenClaw is watched,
+//! While a task pai-tasks started on the lamp's own OpenClaw is watched,
 //! its session's transcript is read every [`EVERY_MS`], and each tool call,
 //! its result, the agent's reply text and an error become one [`TaskStep`].
 //! A call is published as soon as it is read (`ok` none: still running),
@@ -40,10 +40,10 @@
 //! memory, and the bus event is the only copy. A read that fails publishes
 //! nothing and is tried again at the next.
 //!
-//! #9211: each task's prompt, as lamp-tasks handed it over, is its step 0
+//! #9211: each task's prompt, as pai-tasks handed it over, is its step 0
 //! (`prompt`), once a run; a reply (the agent's answer) is cut at 4 KB, not
 //! 120 bytes. On the bus a step has no words ([`deliver`]): its arguments,
-//! result, reply and prompt go only to lamp-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
+//! result, reply and prompt go only to pai-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
 use crate::direct::RunSeen;
 use crate::engine::Watched;
 use pai_msgs::{
@@ -58,9 +58,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// `LAMP_TASKS_STEPS_STATE`: an absolute path, OpenClaw's state folder to
+/// `PAI_TASKS_STEPS_STATE`: an absolute path, OpenClaw's state folder to
 /// read transcripts under in place of [`roots`]' defaults. A setting.
-pub const STATE_SETTING: &str = "LAMP_TASKS_STEPS_STATE";
+pub const STATE_SETTING: &str = "PAI_TASKS_STEPS_STATE";
 /// How often each watched task's transcript is read, by the boot clock: a
 /// step is on the bus within this of its event, ~2 s on the page with the
 /// bus and peek's push.
@@ -135,7 +135,7 @@ pub fn spawn(
 /// to `record` (its task's work record, [`crate::works`]); the step with
 /// no words ([`TaskStep::without_words`]) to `publish` (`tasks/step`, the
 /// bus any part may read, #9211); the step whole, with its arguments,
-/// result, reply or prompt, to `words` alone: lamp-peek's words socket,
+/// result, reply or prompt, to `words` alone: pai-peek's words socket,
 /// which takes it only while it is in monitor mode
 /// (`pai_ipc::monitor::send_words`).
 pub fn deliver(
@@ -209,7 +209,7 @@ type DirectLookup = Box<dyn Fn(&str) -> Option<RunSeen> + Send>;
 /// Every watched OpenClaw task's session, read on a 1 s schedule.
 pub struct Steps {
     roots: Vec<PathBuf>,
-    /// Whether lamp-peek runs in monitor mode now (`peek/monitor`,
+    /// Whether pai-peek runs in monitor mode now (`peek/monitor`,
     /// `pai_ipc::monitor::on`; once a flag file, #10152).
     monitoring: Box<dyn Fn() -> bool + Send>,
     /// The lamp's direct OpenClaw session's turns.
@@ -239,7 +239,7 @@ impl Steps {
         }
     }
 
-    /// Whether lamp-peek is in
+    /// Whether pai-peek is in
     /// monitor mode (`peek/monitor`), read again at each [`Self::tick`] and
     /// [`Self::prompts`]. Not read, every task is let go and nothing is read
     /// or published.
@@ -248,7 +248,7 @@ impl Steps {
     }
 
     /// Step 0 of each watched OpenClaw task new to this run (#9211): its
-    /// prompt as lamp-tasks handed it over, from `prompt` by the task's
+    /// prompt as pai-tasks handed it over, from `prompt` by the task's
     /// number, cut to [`TASK_STEP_MOST_ANSWER_BYTES`] on a whole character
     /// and redacted as a result is, timed at its hand-over when that was in
     /// this boot, else now (`wall_ms`). Once a task a run; none for a task
@@ -549,7 +549,7 @@ pub fn session(roots: &[PathBuf], agent: &str) -> Result<Option<(PathBuf, String
     })
 }
 
-/// lamp-tasks' kept session on OpenClaw's gateway (#9211): the node keyed
+/// pai-tasks' kept session on OpenClaw's gateway (#9211): the node keyed
 /// `pai_agent_gateway::openclaw::SESSION_KEY` (case ignored), found as
 /// [`session`] finds Harness's.
 pub fn kept(roots: &[PathBuf]) -> Result<Option<(PathBuf, String)>, Unread> {
@@ -783,7 +783,7 @@ fn read(
 /// Where an event names its run, as JSON pointers looked up in the event
 /// and in its message: an assistant's or a tool result's
 /// `__openclaw.runId`, a `runId` of its own, and a user message's
-/// `idempotencyKey`, kept as `<runId>:user` (lamp-tasks sends its run id
+/// `idempotencyKey`, kept as `<runId>:user` (pai-tasks sends its run id
 /// as the key, `pai_agent_gateway::openclaw`'s `chat.send`).
 // ponytail: chosen from OpenClaw 2026.11.2's `chat.history` messages as
 // recorded in `crates/agent-gateway/tests/fixtures/openclaw-2026.11.2/`

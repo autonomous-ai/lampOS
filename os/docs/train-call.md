@@ -50,7 +50,7 @@ seven are held out before generation. The remaining 791 speakers supply
 training data. The stop trainer’s time convolution network learns from
 16 × 96 embeddings for 1,800 optimizer steps. Piper varies between runs.
 
-The [name detector](name.md) replays the exported classifier at threshold
+The [name detector](name.md) runs `pai-name check` to replay the exported classifier at threshold
 0.9 and a 10 ms grid. The checker prints an event when a hearing closes.
 Each file gets 2.11 seconds of additional silence to close the last hearing.
 This padding is excluded from the hourly denominator. The job rejects an

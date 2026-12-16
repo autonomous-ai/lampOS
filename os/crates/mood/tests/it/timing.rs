@@ -109,7 +109,7 @@ fn authored_bus_cues_to_observed_state_first_and_repeated() {
         .unwrap();
     let startup = Instant::now();
     let _owner = Owner(
-        Command::new(env!("CARGO_BIN_EXE_lamp-mood"))
+        Command::new(env!("CARGO_BIN_EXE_pai-mood"))
             .env_clear()
             .args([
                 "serve",

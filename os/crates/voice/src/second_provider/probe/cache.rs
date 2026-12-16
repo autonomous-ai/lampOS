@@ -1,9 +1,9 @@
-//! `lamp-voice probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS]`: how much
+//! `pai-voice probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS]`: how much
 //! of a spoken turn's chat request DeepSeek's prompt cache holds, for each
 //! way the route can lay it out (#1712, the first builder at 18:56: the
 //! request is 31 KB with 31 functions, and its first event comes in 976 to
 //! 1296 ms). It settles where DeepSeek puts the functions in its prompt,
-//! which `LAMP_SECOND_STEADY_FIRST` depends on: with them after the first
+//! which `PAI_SECOND_STEADY_FIRST` depends on: with them after the first
 //! system message, the switch lets the cache hold the character, the
 //! functions and the exchanges; with them after every system message, it
 //! holds only the character either way.
@@ -18,7 +18,7 @@
 //! - **one**: the system message is the character then the changing part,
 //!   as today.
 //! - **steady**: the character alone, an exchange, then the changing part
-//!   as a system message, as `LAMP_SECOND_STEADY_FIRST=on` asks.
+//!   as a system message, as `PAI_SECOND_STEADY_FIRST=on` asks.
 //! - **steady-bare**: `steady` with no functions, to count them.
 //!
 //! The functions are the voice's own, as a spoken turn declares them
@@ -206,7 +206,7 @@ pub fn verdict(seconds: &[(Arm, Asked)]) -> Vec<String> {
         "cache: the functions are about {functions} tokens (steady less steady-bare)"
     ));
     lines.push(if steady_held >= bare_held + functions * 8 / 10 {
-        "cache verdict: the functions are held with what comes before the changing part, so LAMP_SECOND_STEADY_FIRST lets the cache hold the character, the functions and the exchanges".to_owned()
+        "cache verdict: the functions are held with what comes before the changing part, so PAI_SECOND_STEADY_FIRST lets the cache hold the character, the functions and the exchanges".to_owned()
     } else {
         "cache verdict: the functions are not held before the changing part: DeepSeek puts them after every system message, so the changing part must leave the system messages for them to be held".to_owned()
     });
@@ -223,7 +223,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character = provider.instruction(false)?;
     let config = crate::second_config::load_from_path(second_config)?;
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let key = unit_credential(credentials.as_deref(), DEEPSEEK_CREDENTIAL)?;
     let model = &config.hosted.deepseek_model;
     let declared = functions();

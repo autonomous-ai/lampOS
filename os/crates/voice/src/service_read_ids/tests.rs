@@ -12,7 +12,7 @@ fn read_args() -> Value {
     json!({"service": "google_calendar", "what": "events", "from": "2026-11-13T00:00:00+07:00"})
 }
 
-/// A calendar read's answer as `lamp-services` gives it: Google's events,
+/// A calendar read's answer as `pai-services` gives it: Google's events,
 /// with text no one may keep beside what the edit needs.
 fn read_told() -> Value {
     json!({"quoted": [

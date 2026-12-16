@@ -1,4 +1,4 @@
-//! The desk and Hydrate bridge through `lamp-cloud`'s real bus wiring
+//! The desk and Hydrate bridge through `pai-cloud`'s real bus wiring
 //! (#7470, `crate::devices`): the voice's ask on `devices/ask` goes up in the
 //! lamp's envelope, and the cloud's reply, as `online::reply` takes it, comes
 //! back on `devices/answer` under the same `req_id`. A fake cloud answers as

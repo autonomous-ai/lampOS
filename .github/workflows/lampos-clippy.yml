@@ -25,15 +25,55 @@ name: lampOS clippy
 on:
   push:
     branches: ['lamp-voice', 'main']
-    paths: ['os/**', 'skills/**', 'sdk/**', 'models/**', 'team/builders/**', '!os/docs/**/*.md', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
+    paths:
+      - 'os/**'
+      - '!os/docs/**/*.md'
+      - '!os/README.md'
+      # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
+      - '!os/tools/virtual-lamp/Dockerfile'
+      - '!os/tools/virtual-lamp/robot/**'
+      - '!os/tools/virtual-lamp/smoke.sh'
+      - '!os/tools/fleet-health/okr.js'
+      - 'skills/**'
+      - 'models/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/src/pai/**'
+      - 'sdk/python/vendor/websockets/**'
+      - 'sdk/python/tests/jpeg/**'
+      - 'sdk/examples/relaxing-music/**'
+      - 'sdk/examples/*/skill.toml'
+      - 'sdk/guide/tutorials/skills/*/**'
+      - '.github/workflows/lampos-clippy.yml'
+      - '.github/scripts/lampos-pr-crates.py'
+      - '.github/scripts/lampos-pr-crates-test.py'
+      - '.github/scripts/lampos-source-times.py'
+      - '.github/tools/lampos-promote/**'
   pull_request:
     branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
-      - 'skills/**'
-      - 'sdk/**'
-      - 'models/**'
       - '!os/docs/**/*.md'
+      - '!os/README.md'
+      # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
+      - '!os/tools/virtual-lamp/Dockerfile'
+      - '!os/tools/virtual-lamp/robot/**'
+      - '!os/tools/virtual-lamp/smoke.sh'
+      - '!os/tools/fleet-health/okr.js'
+      - 'skills/**'
+      - 'models/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/src/pai/**'
+      - 'sdk/python/vendor/websockets/**'
+      - 'sdk/python/tests/jpeg/**'
+      - 'sdk/examples/relaxing-music/**'
+      - 'sdk/examples/*/skill.toml'
+      - 'sdk/guide/tutorials/skills/*/**'
       - '!team/builders/**'
       - '.github/workflows/lampos-clippy.yml'
       # The ARM64 workflow too: a pull request (or a train) of that file alone

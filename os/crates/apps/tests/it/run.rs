@@ -1,4 +1,4 @@
-//! `lamp-apps-manage run NAME` (#7956): what the two app templates start.
+//! `pai-apps-manage run NAME` (#7956): what the two app templates start.
 use pai_apps::{layout::Layout, run::argv};
 use std::process::Command;
 
@@ -10,7 +10,7 @@ fn the_argv_is_the_fixed_launcher_with_the_checked_name() {
         [
             "/usr/bin/python3",
             "-I",
-            "/opt/lampOS/apps/.run.py",
+            "/opt/pai/apps/.run.py",
             "english-practice"
         ]
     );
@@ -46,7 +46,7 @@ fn the_real_run_command_refuses_a_wrong_call_with_78() {
         vec!["run", "a", "b"],
         vec!["run", ""],
     ] {
-        let out = Command::new(env!("CARGO_BIN_EXE_lamp-apps-manage"))
+        let out = Command::new(env!("CARGO_BIN_EXE_pai-apps-manage"))
             .args(&args)
             .env_clear()
             .output()

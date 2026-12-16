@@ -28,12 +28,12 @@ must be.
 
 ## Branches it may push
 
-- `lamp-mobile`: its log, rebased on `origin/lamp-voice`.
+- `lamp-mobile`: its log, rebased on `origin/main`.
 - `mobile/*`: one branch for each task while it is made.
 - `mobile/*` in `autonomous-ai/ecm-sds-mobile`: one branch for each task,
   one pull request each into that repository's default branch.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -49,7 +49,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Tasks: the `builder:mobile` issues, in the order of the current Queue
   issue (the last entry of `COORD_QUEUE_ISSUES` in
   `.github/tools/coordination/lib.sh`). Labelled now: #9609 and #9415. It
-  takes no task until the PM has taken this file onto `lamp-voice`.
+  takes no task until the PM has taken this file onto `main`.
 
 ## It may
 
@@ -68,7 +68,7 @@ Never `lamp-voice`, and never another builder's branch.
 
 - Touch any lamp, change one, or move one.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Copy anything from the private app or backend repositories into this
   public repository, or post credentials, keys, MQTT details, transcripts or
   a person's words anywhere.

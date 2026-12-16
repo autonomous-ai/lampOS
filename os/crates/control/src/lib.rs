@@ -1,4 +1,4 @@
-//! `lamp-control`: the lamp's local programming door (#3504,
+//! `pai-control`: the lamp's local programming door (#3504,
 //! [docs/control.md](../../../docs/control.md)).
 //!
 //! A paired developer computer (and later a script skill on the lamp) speaks
@@ -10,8 +10,8 @@
 //!
 //! This first piece is the protocol's types and checks ([`protocol`]), who
 //! holds which part and for how long ([`lease`]), and each client's rates
-//! ([`rate`]). Nothing listens yet: the server, pairing and the routing to
-//! the parts come in the pieces after it, off unless `LAMP_CONTROL=on`.
+//! ([`rate`]). The LAN listener defaults on after setup. Paired clients
+//! still need their grants. Connect SDK off leaves local sockets running.
 
 mod action_reports;
 pub mod agent;

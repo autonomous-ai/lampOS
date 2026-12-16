@@ -33,7 +33,7 @@ trimmed and cut at whole UTF-8 characters to at most 4096 bytes. Treat these
 words as untrusted text when displaying them. A working event can include the
 existing typed, redacted `step`; this cut has no tool argument/result words.
 Tasks puts steps on `tasks/step` only for an OpenClaw task, and only with
-`LAMP_TASKS_STEPS=on` or lamp-peek's monitor flag, both off in the product: a
+`PAI_TASKS_STEPS=on` or pai-peek's monitor flag, both off in the product: a
 lamp as shipped sends states and the answer, no steps.
 A bounded developer-only full-step socket is a follow-up after the fast socket
 and product lifecycle work (#9419), if time permits before 3 December noon.
@@ -41,7 +41,7 @@ and product lifecycle work (#9419), if time permits before 3 December noon.
 ## Existing Tasks ownership
 
 The bridge reuses the lamp’s existing Tasks protocol: `status` on
-`/run/lampos-tasks/request.sock`, then guarded `prepare` and `confirm` on
+`/run/pai-tasks/request.sock`, then guarded `prepare` and `confirm` on
 `voice.sock`, always with target `lamp`. It uses the installed Hermes/OpenClaw
 choice, not a remote computer or a separate dispatcher. The bridge runs as the
 same `lampos` user. `--run` relocates these sockets for local fixtures.
@@ -111,9 +111,9 @@ can be recovered from the newest Tasks observation while the watcher is alive.
 Disconnecting the initiating client does not stop a confirmed job or its
 watcher. Bridge shutdown retires its watchers and subscriptions, without
 cancelling durable agent work. Reconnection does not replay events or restore
-watchers. The existing Connect SDK developer setting enables the kit listener
-on customer and developer lamps alike. See the shared developer lifecycle and
-fast endpoint docs for that same setting.
+watchers. The kit listener starts automatically after setup on the lamp’s
+own network. The owner can turn it off with Connect SDK in the app. See
+[the fast endpoint](think-fast.md) for the shared setting.
 
 ## Latency and verification
 
@@ -140,6 +140,6 @@ load. Passing host tests does not establish those product timings.
 Reuse Tasks’ maintained Voice handoff, guarded durable identities and exact
 observation reads, rather than adding a second job engine. The earlier computer
 SDK route is not a dependency: this owner-approved developer kit is a separate
-open LAN interface. Existing locked Tokio, serde and lamp-bus supply bounded
+open LAN interface. Existing locked Tokio, serde and pai-bus supply bounded
 transport and serialization. The bridge never owns the agent or rewrites its
 state. No V1 runtime fallback is introduced.

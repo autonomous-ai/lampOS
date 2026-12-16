@@ -19,16 +19,17 @@ cat > "$work/bin/curl" <<'CURL'
 # sum (good|bad|down).
 to=; url=; code=
 while [ $# -gt 0 ]; do case $1 in -o) to=$2; shift ;; -w) code=yes; shift ;; -*) ;; *) url=$1 ;; esac; shift; done
-version=${url#*physical-ai-sdk-}; version=${version%%/*}; file=${url##*/}
+tag=${url#*/releases/download/}; tag=${tag%%/*}; version=${tag#physical-ai-sdk-}; file=${url##*/}
 case $url in
   */git/matching-refs/*)
+    [ ! -f "$FAKE/rate-limited" ] || exit 22
     while read -r v; do printf '  { "ref": "refs/tags/physical-ai-sdk-%s", "url": "x" },\n' "$v"; done < "$FAKE/tags" ;;
   *.tar.gz.sha256)
     [ "$(cat "$FAKE/sum")" != down ] || { printf 504; exit 0; }
     grep -qx "$version" "$FAKE/released" || { printf 404; exit 0; }
     name=${file%.tar.gz.sha256}
     mkdir -p "$FAKE/../made/$name" # a part beside the bundle (voice, full) is made as it is asked for
-    echo "physical-ai-sdk-$version" > "$FAKE/../made/$name/from"
+    echo "$tag" > "$FAKE/../made/$name/from"
     tar -C "$FAKE/../made" -czf "$FAKE/$name.tar.gz" "$name"
     if [ "$(cat "$FAKE/sum")" = good ]; then
       { sha256sum "$FAKE/$name.tar.gz" 2>/dev/null || shasum -a 256 "$FAKE/$name.tar.gz"; } > "$to"
@@ -177,12 +178,44 @@ case $said in *"could not read"*504*) ;; *) fail "GitHub down" "$said" ;; esac
 : > "$work/fake/released"
 said=$(fetch good) && fail "a bundle that is on no release was run" "$said"
 case $said in *"no kit release has a bundle"*) ;; *) fail "nothing released" "$said" ;; esac
+# Before the first public SDK bundle, use the known simulator, including with no SDK tags.
+echo lampos-kit-0.1.106 > "$work/fake/released"
+for tags in 0.1.113rc3 0.1.113 ""; do
+  printf '%s' "$tags" > "$work/fake/tags"
+  [ -z "$tags" ] || echo >> "$work/fake/tags"
+  said=$(fetch good) || fail "pre-rename bundle" "$said"
+  [ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.106" ] || fail "fallback tag" "$said"
+  case $said in *"replace LAMP with ROBOT"*) ;; *) fail "missing ROBOT hint" "$said" ;; esac
+done
+said=$(fetch bad) && fail "bad fallback checksum accepted" "$said"
+case $said in *"does not match"*) ;; *) fail "bad fallback checksum" "$said" ;; esac
+# The printed command needs no tags API, even when a newer SDK bundle exists.
+printf '0.1.113\n0.1.113rc3\n' > "$work/fake/tags"
+printf 'lampos-kit-0.1.106\n0.1.113\n' > "$work/fake/released"
+touch "$work/fake/rate-limited"
+said=$(fetch good --from=lampos-kit-0.1.106) || fail "explicit tag needs no API" "$said"
+[ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.106" ] || fail "pinned tag" "$said"
+said=$(fetch bad --from=lampos-kit-0.1.106) && fail "bad pinned checksum accepted" "$said"
+case $said in *"does not match"*) ;; *) fail "bad pinned checksum" "$said" ;; esac
+rm "$work/fake/rate-limited"
+said=$(fetch good) || fail "final SDK available" "$said"
+[ "$(ran "$said")" = "ran the bundle of physical-ai-sdk-0.1.113" ] || fail "final SDK tag" "$said"
+# A minimal Linux install needs the audio runtime even for a silent skill.
+mkdir "$work/linux"
+printf '#!/bin/sh\ncase $1 in -s) echo Linux ;; -m) echo x86_64 ;; esac\n' > "$work/linux/uname"
+printf '#!/bin/sh\necho "libasound.so.2 => not found"\n' > "$work/linux/ldd"
+mkdir -p "$work/made/lamp-sim-linux-x64"
+touch "$work/made/lamp-sim-linux-x64/lamp-ears"
+chmod +x "$work/linux/"* "$work/made/lamp-sim-linux-x64/lamp-ears"
+said=$(PATH="$work/linux:$PATH" fetch good) && fail "missing ALSA" "$said"
+case $said in *"missing libasound.so.2"*"libasound2"*) ;; *) fail "ALSA hint" "$said" ;; esac
+rm "$work/made/lamp-sim-linux-x64/lamp-ears"
 # A computer with no bundle is told in one line what to run instead (the one-liner is all it has).
 mkdir "$work/other"
 printf '#!/bin/sh\ncase $1 in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n' > "$work/other/uname"
 chmod +x "$work/other/uname"
 said=$(PATH="$work/other:$PATH" fetch good) && fail "a computer with no bundle ran one" "$said"
-[ "$said" = "native-sim: no bundle for Darwin x86_64; run pai sim" ] || fail "no bundle for this computer" "$said"
+[ "$said" = "native-sim: no bundle for Darwin x86_64; Physical Skills need Apple silicon or x86-64 Linux. Use pai sim for SDK lessons only." ] || fail "no bundle for this computer" "$said"
 # `--mujoco` with no world to be had says so and starts the lamp without it; a bare `--mujoco` never reaches lamp-sim.
 printf '0.1.10\n' > "$work/fake/tags"; printf '0.1.10\n' > "$work/fake/released"
 printf '#!/bin/sh\necho "options: $*"\n' > "$work/made/$name/lamp-sim"
@@ -191,4 +224,16 @@ said=$(HOME="$work/home" XDG_CACHE_HOME="$work/home/cache" FAKE="$work/fake" PAT
   bash -s -- --mujoco < "$tools/native-sim.sh" 2>&1) || fail "--mujoco with no world ended the start" "$said"
 case $said in *"--mujoco is OFF"*) ;; *) fail "--mujoco off not said" "$said" ;; esac
 case $(ran "$said") in *--mujoco*) fail "a bare --mujoco reached lamp-sim" "$said" ;; esac
+# Signed-out rehearsal: drafts return 404, RCs sort numerically, then the final wins.
+mv "$work/made/$name/lamp-sim" "$work/made/$name/pai-sim"
+printf '#!/bin/sh\necho "new $(cat "$(dirname "$0")/from")"\n' > "$work/made/$name/pai-sim"
+printf '0.1.113rc9\n0.1.113rc10\n0.1.113\n0.1.114rc1\n' > "$work/fake/tags"
+printf '0.1.113rc9\n0.1.113rc10\n' > "$work/fake/released"
+said=$(fetch good) || fail "public candidate" "$said"
+[ "$(ran "$said")" = "new physical-ai-sdk-0.1.113rc10" ] || fail "candidate order" "$said"
+echo 0.1.113 >> "$work/fake/released"
+said=$(fetch good) || fail "public final" "$said"
+[ "$(ran "$said")" = "new physical-ai-sdk-0.1.113" ] || fail "final order" "$said"
+said=$(fetch good --from=physical-ai-sdk-0.1.113rc9) || fail "explicit candidate" "$said"
+[ "$(ran "$said")" = "new physical-ai-sdk-0.1.113rc9" ] || fail "explicit tag" "$said"
 echo "native-sim-test: ok"

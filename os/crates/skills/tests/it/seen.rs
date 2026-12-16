@@ -1,7 +1,7 @@
 //! The four seen reactions together, as the product ships them (#6543, the
 //! owner's call on #7401 and the first builder's rulings for the switch-on,
 //! #7668): Seen celebrating, a
-//! drink, eating and tired each say one line when lamp-seen's count of
+//! drink, eating and tired each say one line when pai-seen's count of
 //! their kind rises, with no day's most, group's hour or gap, or rest; the
 //! same kind not again within 20 minutes of its last line heard (a
 //! different kind may come sooner, and a line never heard costs nothing);
@@ -48,7 +48,7 @@ fn seen_kinds(names: &[&str]) -> Vec<Skill> {
 }
 
 /// A sitting from `starts` (local, in seconds of the day; 10:00 unless
-/// said) to play: every 30 s as lamp-seen says it, each kind of
+/// said) to play: every 30 s as pai-seen says it, each kind of
 /// `sightings` (minute, `drank`, `ate`, `tired` (a yawn), `stretch` or
 /// `celebrate`) newly seen
 /// at its minute, the face moving a fifth of the picture each time; the
@@ -299,7 +299,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
         let hidden = SEEN.iter().map(|name| (*name).to_owned()).collect();
         for event in &run.events {
             let line = pai_skills::journal::redact(
-                &format!("lamp-skills: {} Triggered: {}", event.skill, event.why),
+                &format!("pai-skills: {} Triggered: {}", event.skill, event.why),
                 &hidden,
                 &functions,
                 false,
@@ -310,7 +310,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
         }
     }
     // A kind not in the enum is refused with the kinds there are, and
-    // lamp-skills journals that refusal (main.rs, "not run: {why}") through
+    // pai-skills journals that refusal (main.rs, "not run: {why}") through
     // `journal::redact`: the kinds it lists are hidden names, so the line
     // names none of them (the pre-review's P3 on #10682).
     // A plain word ("tired", "drinking") is refused too, and neither the
@@ -326,7 +326,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
             .unwrap();
         assert!(why.starts_with("Nothing changed"), "{why}");
         let line = pai_skills::journal::redact(
-            &format!("lamp-skills: seen_remarks with {args} not run: {why}"),
+            &format!("pai-skills: seen_remarks with {args} not run: {why}"),
             &hidden,
             &functions,
             false,
@@ -357,7 +357,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
         for event in &run.events {
             assert!(!event.why.contains(variant), "{}", event.why);
             let line = pai_skills::journal::redact(
-                &format!("lamp-skills: {} Triggered: {}", event.skill, event.why),
+                &format!("pai-skills: {} Triggered: {}", event.skill, event.why),
                 &hidden,
                 &functions,
                 false,
@@ -373,7 +373,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
 /// builder's condition): each may read its five topics, speak and turn,
 /// and nothing else (no service, write, message, camera, history, search
 /// or watch), and every call they make is a turn to the face or a line.
-/// What leaves the lamp stays lamp-seen's own, as before the switch-on.
+/// What leaves the lamp stays pai-seen's own, as before the switch-on.
 #[test]
 fn nothing_the_reactions_see_leaves_the_lamp_through_them() {
     for skill in seen(&SEEN) {
@@ -588,7 +588,7 @@ fn rearm_still_is_refused_but_alone_on_a_rise() {
 #[test]
 fn a_rise_while_the_lamp_talks_is_said_once_it_rests() {
     // Seen at 10 in a talk from 9 to 11: said at 12, a minute after the
-    // talk (#9053), though lamp-seen's count stopped rising two minutes
+    // talk (#9053), though pai-seen's count stopped rising two minutes
     // before. Two seen in one talk are one line after it.
     for kind in ["drank", "ate", "tired", "celebrate"] {
         let sightings = [(10, kind)];
@@ -639,7 +639,7 @@ fn a_rise_kept_past_three_minutes_is_dropped_never_said_after_the_turn() {
 }
 
 /// Heron's P2 on #7668: the voice renews `voice/privacy` every 10 ms, so
-/// lamp-skills never subscribes to it for the four; `main` tells the slide
+/// pai-skills never subscribes to it for the four; `main` tells the slide
 /// on a change (`Engine::privacy`).
 #[test]
 fn the_reactions_add_no_subscription_to_the_privacy_lease() {
@@ -1015,7 +1015,7 @@ fn a_skill_not_among_the_four_still_needs_its_own_seen_more_yes() {
     for skill in [renamed, installable, pushed] {
         let name = skill.name.clone();
         let mut engine = Engine::new(vec![skill.clone()], true);
-        // Named in no journal line with LAMP_SEEN_JOURNAL_LABELS off: it
+        // Named in no journal line with PAI_SEEN_JOURNAL_LABELS off: it
         // names humans/doing_more (pai_skills::journal).
         assert!(pai_skills::journal::hidden_now().contains(&name), "{name}");
         let _state = seen_more_yes(&mut engine, &[]);
@@ -1050,7 +1050,7 @@ fn a_seen_reaction_and_a_wellbeing_nudge_share_the_hours_gap() {
     assert_eq!(named(&said), [(30, "rest-your-eyes")]);
 }
 
-/// The pre-review on #10750: lamp-skills starts with no skills and loads
+/// The pre-review on #10750: pai-skills starts with no skills and loads
 /// them by `Engine::replace`, so the journal learns the hidden skills'
 /// functions there, and a refused `seen_remarks` call says no kind.
 #[test]
@@ -1072,7 +1072,7 @@ fn skills_loaded_by_replace_hide_their_function_in_the_journal() {
     let args = serde_json::json!({"how": "stop", "kind": "tired"});
     let why = engine.tool("seen_remarks", &args, 0).err().unwrap();
     let line = pai_skills::journal::redact(
-        &format!("lamp-skills: seen_remarks with {args} not run: {why}"),
+        &format!("pai-skills: seen_remarks with {args} not run: {why}"),
         &hidden,
         &functions,
         false,

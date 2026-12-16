@@ -20,7 +20,7 @@ The role file of the marketing builder `della-growth`, added by the Lead on
 
 - `della-growth/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 

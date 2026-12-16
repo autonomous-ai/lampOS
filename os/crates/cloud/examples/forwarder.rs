@@ -1,7 +1,7 @@
 //! The Hermes/OpenClaw model forwarder alone (`pai_cloud::hermes_llm`), for a desk or a container with no lamp:
 //! 127.0.0.1:7741, the company relay's DeepSeek with the relay key, the agent's own local token.
 //!
-//! `LAMP_RELAY_KEY=... cargo run --release -p pai-cloud --example forwarder -- --state DIR [--second-json FILE] [--relay-base URL] [--port N]`
+//! `PAI_RELAY_KEY=... cargo run --release -p pai-cloud --example forwarder -- --state DIR [--second-json FILE] [--relay-base URL] [--port N]`
 //!
 //! - `--state DIR`: a folder this may write (made 0700 if missing); it keeps `hermes-token` and `search-token` there
 //!   (0600, made once). The agent (OpenClaw) sends the first as `Authorization: Bearer <token>`.
@@ -9,15 +9,15 @@
 //!   on the company relay's host. Without it, the company relay's DeepSeek.
 //! - `--relay-base URL`: the relay's DeepSeek base (`https://`, no `?`, `#` or `@`), for a developer's own relay address (the virtual
 //!   lamp's `relay.url`): the key goes there. Without it, the company relay's, as the lamp's own forwarder does.
-//! - The relay key is read from the environment `LAMP_RELAY_KEY`, never from the command line.
+//! - The relay key is read from the environment `PAI_RELAY_KEY`, never from the command line.
 //!
 //! It listens on the loopback only: in a container the agent must share its network namespace. It runs until
-//! SIGTERM or Ctrl-C, after the chats in flight are drained. Nothing else of lamp-cloud runs: no broker, no ping.
+//! SIGTERM or Ctrl-C, after the chats in flight are drained. Nothing else of pai-cloud runs: no broker, no ping.
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: LAMP_RELAY_KEY=... forwarder --state DIR [--second-json FILE] [--relay-base URL] [--port N]";
+const USAGE: &str = "usage: PAI_RELAY_KEY=... forwarder --state DIR [--second-json FILE] [--relay-base URL] [--port N]";
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
@@ -44,12 +44,12 @@ async fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    let key = std::env::var("LAMP_RELAY_KEY")
+    let key = std::env::var("PAI_RELAY_KEY")
         .map(|key| key.trim().to_owned())
         .unwrap_or_default();
     if key.is_empty() {
         eprintln!(
-            "forwarder: LAMP_RELAY_KEY is not set (the relay key is read from the environment only)"
+            "forwarder: PAI_RELAY_KEY is not set (the relay key is read from the environment only)"
         );
         return ExitCode::from(2);
     }

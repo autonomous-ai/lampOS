@@ -1,6 +1,6 @@
 # Ears: the room microphone
 
-`lamp-ears` (`crates/ears`) listens to the lamp's room microphone and says
+`pai-ears` (`crates/ears`) listens to the lamp's room microphone and says
 two things on the bus: how loud the room is against its own quiet, and when
 a sound rises suddenly out of that quiet. By default only levels leave it.
 The explicit PCM export below can also publish mic1 blocks for an authorized
@@ -35,8 +35,8 @@ The voice keeps mic2 to itself; the two parts never share a device.
 |---|---|---|---|
 | `ears/level` | `RoomSound` | latest, every 100 ms | The last 100 ms in dBFS; the room's quiet (the tenth percentile of the last 30 s heard while the lamp was not speaking; none for the first two seconds); whether the lamp's own voice is in it |
 | `ears/sudden` | `SuddenSound` | event | Its loudest 20 ms, the quiet it rose out of, how long it stayed 10 dB over the quiet in the 300 ms it was watched, whether that was under 200 ms ("short": a knock, a clap) or not (a voice, a chair, music), and how long ago it began |
-| `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `LAMP_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
-| `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
+| `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `PAI_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
+| `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `PAI_PRIVACY_CONTROLS=on`, or `no-slide` with the person's stored yes ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
 
 **When a sound is sudden.** A 20 ms block at least 30 dB over the quiet
 (`--rise-db`, 10 to 60) and at least -40 dBFS, after 200 ms that averaged under 10 dB over the quiet.
@@ -54,30 +54,30 @@ a living thing. One of the 52 rose more than 30 dB (-18.1 dBFS out of
 
 ## On the lamp
 
-    lamp-ears --device plug:device_micro1 --rise-db 30 --bus-root /run/lampos-bus
+    pai-ears --device plug:device_micro1 --rise-db 30 --bus-root /run/pai-bus
 
-Unit `lamp-ears.service`. **The capture level is pinned** in the product's
-unit (`deploy/product/lamp-ears.service`; lamp-4ace's own does not) before
+Unit `pai-ears.service`. **The capture level is pinned** in the product's
+unit (`deploy/product/pai-ears.service`; lamp-4ace's own does not) before
 ears starts:
 `amixer -c device_cmedia sset Mic capture 4` (-8 dB), the level lamp-4ace's
 numbers here were measured at (#694). A lamp left at another level hears
 another room: lamp-75c9 at capture 20 (+8 dB) read its quiet at -37.6 dBFS
 against -53.6 at 4, with the card's Auto Gain Control on in both, so a 30 dB
 rise was out of reach there. A lamp without that card starts ears all the
-same (the line may fail). `lamp-ears check FILE...` runs the same listening over
+same (the line may fail). `pai-ears check FILE...` runs the same listening over
 recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 
 ### On a developer's computer: `--device bus:mic1`
 
-`--device bus:mic1` reads `mic1/audio` off the bus (320-sample, 16 kHz, mono S16LE blocks, as `lamp-sim --microphone`
+`--device bus:mic1` reads `mic1/audio` off the bus (320-sample, 16 kHz, mono S16LE blocks, as `pai-sim --microphone`
 publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the lease,
 `ears/level`, `ears/sudden` and `ears/classes` are the lamp's own code; it works only on the privacy route
-(`LAMP_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
-and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `LAMP_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/lampOS/consent/room-sounds.json`; it is read only with this device. It is refused with `LAMP_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as lamp-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`LAMP_SOUNDS=on`).
+(`PAI_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
+and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/pai/consent/room-sounds.json`; it is read only with this device. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as pai-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
 
 ## Optional microphone privacy boundary (#755)
 
-`LAMP_PRIVACY_CONTROLS=on`, or `no-slide` for a lamp with no slide (whose
+`PAI_PRIVACY_CONTROLS=on`, or `no-slide` for a lamp with no slide (whose
 lease Voice grants from its software mute alone,
 [privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)), selects
 the new capture boundary. An absent value or
@@ -86,10 +86,10 @@ or new worker is created. Any other value, an empty one included, does the same,
 as in Controls and Voice, so a mistyped unit never stops Ears; a value other
 than empty or `off` is named in one journal line, since the room microphone then
 ignores the switch. `check FILE...` is unchanged.
-The product's unit sets `LAMP_PRIVACY_CONTROLS=on`.
+The product's unit sets `PAI_PRIVACY_CONTROLS=on`.
 
 When enabled, Ears starts with its microphone closed and consumes the declared
-`voice/privacy` topic (`lamp_msgs/MicrophonePrivacy`, version 1, latest, published
+`voice/privacy` topic (`pai_msgs/MicrophonePrivacy`, version 1, latest, published
 every 10 ms, lifespan 50 ms). Only Voice grants this short lease. Controls switch
 observations and `voice/state` speaking metadata never grant microphone access.
 Voice must retain both its own microphone permission and a fresh physical
@@ -207,14 +207,14 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
 
 ## Optional mic1 PCM export (#1669)
 
-`LAMP_BUS_AUDIO=on` in Ears explicitly opts into raw room audio export. It is
-otherwise off. This requires `LAMP_PRIVACY_CONTROLS=on` or `no-slide`; requesting audio without
+`PAI_BUS_AUDIO=on` in Ears explicitly opts into raw room audio export. It is
+otherwise off. This requires `PAI_PRIVACY_CONTROLS=on` or `no-slide`; requesting audio without
 that boundary fails before the compatibility capture path can open the device.
 No product unit or default is changed by this code. Voice's same variable still
 controls its own microphone independently.
 
 Ears remains the only room-microphone reader. It publishes `mic1/audio` as the
-existing `lamp_msgs/Audio` Event, `json+pcm`, mono 16 kHz S16LE in 320-sample blocks,
+existing `pai_msgs/Audio` Event, `json+pcm`, mono 16 kHz S16LE in 320-sample blocks,
 source `ears`. These are Ears samples, not Voice's post-AEC mic2 samples.
 The Ears-only declaration and message header expire after 50 ms; the existing
 Bus receiver adds its 50 ms transport grace, so blocks older than that combined
@@ -264,9 +264,9 @@ While healthy, the exporter can continue refreshing its source entry during
 mute. A live source therefore does not prove an open microphone. Consumers use
 privacy authority and block freshness, not source presence, for that decision.
 
-The standard deployed bus uses a 2770 root:lampos directory and 0660 sockets;
-any process in the lampos group can subscribe. There is no per-subscriber
-retention enforcement. `lamp-bus record` can persist raw PCM using the caller's
+The standard deployed bus uses a 2770 root:pai directory and 0660 sockets;
+any process in the pai group can subscribe. There is no per-subscriber
+retention enforcement. `pai-bus record` can persist raw PCM using the caller's
 umask and its serialized-file size cap (64 MiB by default). Operator permission,
 private storage and retention limits are required policy, not a property the
 publisher can enforce after handing a block to a subscriber.
@@ -274,16 +274,16 @@ publisher can enforce after handing a block to a subscriber.
 
 ## Room sound classes (#1669)
 
-lamp-ears scores speech, music, laughter, a door
+pai-ears scores speech, music, laughter, a door
 and footsteps (#2562) with a pinned YAMNet and publishes them on
 `ears/classes`. It runs only with
-`LAMP_PRIVACY_CONTROLS=on`, a lamp with a slide, or with `no-slide`
+`PAI_PRIVACY_CONTROLS=on`, a lamp with a slide, or with `no-slide`
 ([privacy-switch.md](privacy-switch.md#a-lamp-with-no-slide-no-slide)) and
-the person's stored yes (`/var/lib/lampOS/consent/room-sounds.json`,
-`classes::start`); otherwise one journal line says no classifier runs. `LAMP_EARS_CLASSES_MODEL` is the absolute path to
+the person's stored yes (`/var/lib/pai/consent/room-sounds.json`,
+`classes::start`); otherwise one journal line says no classifier runs. `PAI_EARS_CLASSES_MODEL` is the absolute path to
 `yamnet.onnx`, with `yamnet.data` beside it; both must match their pinned
-SHA256 or the topic says `invalid_model`. The product's `lamp-ears.service`
-sets it (`/opt/lampOS/ears/models/yamnet.onnx`), and `models.json` places
+SHA256 or the topic says `invalid_model`. The product's `pai-ears.service`
+sets it (`/opt/pai/ears/models/yamnet.onnx`), and `models.json` places
 the two files there (our own conversion, #6232, sound-events.md).
 
 Capture offers each admitted block, from the same post-read callback as the

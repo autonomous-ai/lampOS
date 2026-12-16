@@ -22,7 +22,7 @@ use serde_json::Value;
 use crate::known_faces::{self, Said};
 
 /// The journal's line for proposals left out: counts only, no words.
-pub const DROPPED: &str = "lamp-voice provider: observation pass: a name not introduced by its person, seen speaking, left out";
+pub const DROPPED: &str = "pai-voice provider: observation pass: a name not introduced by its person, seen speaking, left out";
 
 /// What gives the subject's own name, as lower-case words in a row: their
 /// name and a verb, or a verb of being called.
@@ -75,7 +75,7 @@ const SPEAKERS: &[&str] = &["my", "i", "user's", "user", "toi"];
 
 /// [`name_in`] of the speaker's own name only ([`SPEAKERS`]): what a name
 /// given while nobody is known is sent to the face save by
-/// (`needs_face::withheld`, `LAMP_NAME_LEARN_FIX`, #7331).
+/// (`needs_face::withheld`, `PAI_NAME_LEARN_FIX`, #7331).
 pub fn own_name_in(text: &str) -> Option<String> {
     name_in_whose(text, SPEAKERS)
 }

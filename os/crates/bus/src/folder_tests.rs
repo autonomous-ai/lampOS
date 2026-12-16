@@ -29,6 +29,26 @@ fn names(folder: &std::path::Path) -> Vec<String> {
 }
 
 #[test]
+fn updater_and_product_share_one_bus_through_a_root_alias() {
+    let (root, away) = place("update-alias");
+    let alias = away.join("product");
+    symlink(&root, &alias).unwrap();
+    let updater = Bus::new(&root).unwrap();
+    let product = Bus::new(&alias).unwrap();
+    for (sender, receiver, topic) in [
+        (&updater, &product, "update/status"),
+        (&product, &updater, "update/request"),
+    ] {
+        let mut reader = receiver.subscribe(topic, "reader").unwrap();
+        let mut writer = sender.publisher(topic, Kind::Event, "writer").unwrap();
+        assert_eq!(writer.publish_json(1, &42).unwrap().delivered, 1);
+        let msg = reader.recv(Duration::from_secs(1)).unwrap().unwrap();
+        assert_eq!(msg.json().unwrap(), 42);
+    }
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn a_topic_folder_put_in_its_place_is_refused_and_nothing_is_made_in_it() {
     let (root, away) = place("topic");
     symlink(&away, root.join("servos")).unwrap();
@@ -225,5 +245,123 @@ fn a_link_at_a_sockets_name_is_never_chmodded_or_connected_through() {
     let _ = probe.send(b"x");
     let mut buffer = [0u8; 16];
     assert!(listening.recv(&mut buffer).is_err());
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+/// A clock a test moves: the publisher's looks fall when it says.
+fn still_clock() -> (
+    std::sync::Arc<std::sync::Mutex<std::time::Instant>>,
+    impl Fn() -> std::time::Instant + Send + Sync + 'static,
+) {
+    let at = std::sync::Arc::new(std::sync::Mutex::new(std::time::Instant::now()));
+    let read = std::sync::Arc::clone(&at);
+    (at, move || *read.lock().unwrap())
+}
+
+fn kept_seq(bus: &Bus, topic: &str) -> u64 {
+    bus.latest(topic).unwrap().expect("a kept value").header.seq
+}
+
+/// A kept topic's folder is held by its handle between looks: one swapped
+/// for a link meanwhile is never gone through (the value goes to the folder
+/// held), and the next look at `subs/` lets it go, so the value is refused.
+#[test]
+fn a_held_topic_folder_swapped_for_a_link_is_never_gone_through() {
+    let (root, away) = place("heldlink");
+    let bus = Bus::new(&root).unwrap();
+    let (clock, now) = still_clock();
+    let mut out = bus
+        .publisher_with_cadence_clock("servos", Kind::Latest, "body", now)
+        .unwrap();
+    out.publish_json(1, &1).unwrap();
+    assert!(out.holds_folder(), "the topic's folder is held");
+    // The folder moved, and a link to a folder outside the bus at its name.
+    fs::rename(root.join("servos"), root.join("moved")).unwrap();
+    symlink(&away, root.join("servos")).unwrap();
+    // Before the next look: the folder held takes it, never the link.
+    out.publish_json(2, &2).unwrap();
+    assert!(names(&away).is_empty(), "{:?}", names(&away));
+    let moved = fs::read_to_string(root.join("moved/latest")).unwrap();
+    assert!(moved.contains("\"seq\":2"), "{moved}");
+    // The next look finds a link at the name: let go, and refused.
+    *clock.lock().unwrap() += Duration::from_secs(1);
+    assert!(out.publish_json(3, &3).is_err());
+    assert!(!out.holds_folder(), "a link at its name lets it go");
+    assert!(names(&away).is_empty(), "{:?}", names(&away));
+    let moved = fs::read_to_string(root.join("moved/latest")).unwrap();
+    assert!(moved.contains("\"seq\":2"), "{moved}");
+    drop(out);
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+/// The bus emptied under a publisher holding its kept topic's folder: the
+/// next value is in the folder at the topic's name at once, whether the
+/// publisher makes it again or another program made it first, never in the
+/// one removed; with the bus's mode, whatever the umask.
+#[test]
+fn a_held_topic_folder_removed_gives_the_next_value_to_the_one_at_its_name_at_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, _away) = place("heldgone");
+    let bus = Bus::new(&root).unwrap();
+    // A clock that never moves: no look falls between the publishes.
+    let (_clock, now) = still_clock();
+    let mut out = bus
+        .publisher_with_cadence_clock("servos", Kind::Latest, "body", now)
+        .unwrap();
+    out.publish_json(1, &1).unwrap();
+    assert_eq!(kept_seq(&bus, "servos"), 1);
+    fs::remove_dir_all(root.join("servos")).unwrap();
+    out.publish_json(2, &2).unwrap();
+    assert_eq!(kept_seq(&bus, "servos"), 2);
+    // Emptied, and made again by another program before the next value.
+    fs::remove_dir_all(root.join("servos")).unwrap();
+    fs::create_dir(root.join("servos")).unwrap();
+    out.publish_json(3, &3).unwrap();
+    assert_eq!(kept_seq(&bus, "servos"), 3);
+    let mode = fs::metadata(root.join("servos/latest"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o660);
+    // Nothing left beside it.
+    assert_eq!(names(&root.join("servos")), ["latest"]);
+    drop(out);
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+/// Another folder put at a kept topic's name, the one held moved away: the
+/// next look holds the new one, and the value is there from then on.
+#[test]
+fn another_folder_at_a_kept_topics_name_is_held_from_the_next_look() {
+    let (root, _away) = place("heldnew");
+    let bus = Bus::new(&root).unwrap();
+    let (clock, now) = still_clock();
+    let mut out = bus
+        .publisher_with_cadence_clock("servos", Kind::Latest, "body", now)
+        .unwrap();
+    let mut first = bus.subscribe("servos", "first").unwrap();
+    out.publish_json(1, &1).unwrap();
+    assert!(first.recv(Duration::from_millis(500)).unwrap().is_some());
+    fs::rename(root.join("servos"), root.join("moved")).unwrap();
+    fs::create_dir(root.join("servos")).unwrap();
+    *clock.lock().unwrap() += Duration::from_secs(1);
+    out.publish_json(2, &2).unwrap();
+    assert_eq!(kept_seq(&bus, "servos"), 2);
+    drop((out, first));
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+/// An event topic keeps no value: its folder is looked at for `subs/` and
+/// not held.
+#[test]
+fn an_event_topics_folder_is_not_held() {
+    let (root, _away) = place("heldevent");
+    let bus = Bus::new(&root).unwrap();
+    let mut first = bus.subscribe("people", "first").unwrap();
+    let mut out = bus.publisher("people", Kind::Event, "eyes").unwrap();
+    out.publish_json(1, &1).unwrap();
+    assert!(first.recv(Duration::from_millis(500)).unwrap().is_some());
+    assert!(!out.holds_folder());
+    drop((out, first));
     fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }

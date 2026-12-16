@@ -9,8 +9,8 @@ use std::{
 };
 
 const CHILD: &str = "coordinator::tests::termination::isolated_signal_child";
-const MODE: &str = "LAMP_DIRECTED_TERMINATION_TEST_MODE";
-const OUTPUT: &str = "LAMP_DIRECTED_TERMINATION_TEST_OUTPUT";
+const MODE: &str = "PAI_DIRECTED_TERMINATION_TEST_MODE";
+const OUTPUT: &str = "PAI_DIRECTED_TERMINATION_TEST_OUTPUT";
 
 struct Reap(Child);
 impl Drop for Reap {
@@ -41,7 +41,7 @@ fn real_signal(signal: &str, mode: &str) {
     let reader = thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
             let line = line.unwrap();
-            if line.contains("LAMP_SIGNAL_READY") {
+            if line.contains("PAI_SIGNAL_READY") {
                 let _ = ready.send(());
             }
         }
@@ -227,7 +227,7 @@ fn isolated_signal_child() {
     let mut cues = None;
     if mode == "startup" {
         let (mut owner, _, _) = active_reply();
-        println!("LAMP_SIGNAL_READY");
+        println!("PAI_SIGNAL_READY");
         io::stdout().flush().unwrap();
         let result = loop {
             if let Err(error) = pulse(
@@ -308,7 +308,7 @@ fn isolated_signal_child() {
         paused: Box::new(|| false),
     };
     let mut reply = Some(current);
-    println!("LAMP_SIGNAL_READY");
+    println!("PAI_SIGNAL_READY");
     io::stdout().flush().unwrap();
     let result = conversation(
         &mut rig,
@@ -886,7 +886,7 @@ fn service_signal_child(output: PathBuf, termination: Termination, mut trace: Se
     let (mut owner, current, _) = active_reply();
     let mut reply = Some(current);
     let mut cues = None;
-    println!("LAMP_SIGNAL_READY");
+    println!("PAI_SIGNAL_READY");
     io::stdout().flush().unwrap();
     let result = conversation(
         &mut rig,
@@ -951,7 +951,7 @@ fn muted_signal_child(output: PathBuf, termination: Termination, mut trace: Sess
                 |state, _, _| {
                     if state == PrivacyState::Muted && !announced {
                         announced = true;
-                        println!("LAMP_SIGNAL_READY");
+                        println!("PAI_SIGNAL_READY");
                         io::stdout().flush().unwrap();
                     }
                     record(
@@ -1226,7 +1226,7 @@ fn a_frame_or_a_spoken_startup_marks_the_run_heard() {
     let _ = fs::remove_dir_all(&directory);
 }
 
-/// lamp-06c1, 29 Oct, 08:33:16: an update's round stopped lamp-controls
+/// lamp-06c1, 29 Oct, 08:33:16: an update's round stopped pai-controls
 /// (16.238), the old voice's run closed on the switch it could no longer
 /// read (16.37), and the voice's own stop came half a second later (16.87),
 /// while it waited. The guard is released, the latch as it was, and the
@@ -1248,8 +1248,8 @@ fn an_unreadable_switch_then_the_stop_releases_the_guard() {
     controls.as_mut().unwrap().arm_active().unwrap();
     controls.as_mut().unwrap().heard_audio();
     assert!(muted(), "armed while the run listened");
-    // lamp-controls stops: the run closes on the switch, cleanup verified.
-    let closed: Result<()> = Err(service_privacy::unavailable("lamp-controls went away"));
+    // pai-controls stops: the run closes on the switch, cleanup verified.
+    let closed: Result<()> = Err(service_privacy::unavailable("pai-controls went away"));
     note_unreadable_close(&closed, &mut controls);
     assert!(muted(), "the run's close alone keeps the guard");
     // Half a second later, while the service waits, the voice's own stop.
@@ -1284,7 +1284,7 @@ fn an_unreadable_switch_keeps_the_guard_without_a_quiet_stop() {
             .muted
     };
     let unreadable =
-        || -> Result<()> { Err(service_privacy::unavailable("lamp-controls went away")) };
+        || -> Result<()> { Err(service_privacy::unavailable("pai-controls went away")) };
     let closed = |result: Result<()>| {
         let mut controls = Some(
             HandControls::with_test_guard("test-hand-clock", monotonic_us(), &record).unwrap(),

@@ -1,18 +1,18 @@
 //! Names and the time zone changed from the app after setup, without a reset
 //! (#1959, `docs/cloud.md`, "Changed after setup"). Off unless
-//! `LAMP_SETTINGS_CHANGE=on`, with `LAMP_CLOUD=on`; without it each kind is
+//! `PAI_SETTINGS_CHANGE=on`, with `PAI_CLOUD=on`; without it each kind is
 //! answered as any this lamp lacks.
 //!
-//! `lamp-cloud` writes nothing itself: it hands one line to root's helper,
-//! `lamp-setup change`, on the socket systemd holds for it, and the helper
+//! `pai-cloud` writes nothing itself: it hands one line to root's helper,
+//! `pai-setup change`, on the socket systemd holds for it, and the helper
 //! checks the request again and writes with setup's own writers. Each kind
 //! is answered `starting` at once, as V1's `timezone.set`, and `success` or
 //! `failure` once the helper has answered, on a thread of its own so the
 //! broker's loop never waits on it.
 //!
 //! The Wi-Fi (`wifi.set`, #1959's second piece) has a switch and a helper of
-//! its own, `LAMP_SETTINGS_WIFI=on` beside the one above and
-//! `lamp-setup wifi` on [`WIFI_SOCKET`]: it is the one change that can take
+//! its own, `PAI_SETTINGS_WIFI=on` beside the one above and
+//! `pai-setup wifi` on [`WIFI_SOCKET`]: it is the one change that can take
 //! the lamp off the network the app reaches it on. Its result may be ready
 //! only once the lamp is back online, so results are taken only while
 //! connected and kept until the broker has acknowledged them
@@ -21,7 +21,7 @@
 //!
 //! The owner's approximate place (`owner.place`, `owner.place.clear`,
 //! #4333, `docs/owner-place.md`) goes to the same helper as the names, with
-//! `LAMP_OWNER_PLACE=on` beside the switch above, rounded here first
+//! `PAI_OWNER_PLACE=on` beside the switch above, rounded here first
 //! ([`place_line`]). Its clear needs only the helper ([`PLACE_CLEAR_KIND`]).
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -31,14 +31,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// `on` takes the kinds below, with `LAMP_CLOUD=on`.
-pub const ENVIRONMENT: &str = "LAMP_SETTINGS_CHANGE";
+/// `on` takes the kinds below, with `PAI_CLOUD=on`.
+pub const ENVIRONMENT: &str = "PAI_SETTINGS_CHANGE";
 
 /// The kinds, each answered `starting` and then its result. `control.set`
 /// (`{"on": bool}`) is the owner's developer setting: root's helper writes
-/// or removes lamp-control's drop-in and restarts it (`docs/control.md`).
+/// On or Off for Bridge and Control and restarts the readers (`docs/control.md`).
 /// `control.set_agent` (`{"on": bool}`) is the owner's local agent switch:
-/// the same helper writes or removes lamp-control's second drop-in, fixed
+/// the same helper writes or removes pai-control's second drop-in, fixed
 /// text, and only while developer access is on (`docs/control.md`, "The
 /// local agent").
 pub const KINDS: [&str; 8] = [
@@ -81,21 +81,21 @@ pub fn quiet_now(file: &std::path::Path) -> Value {
 /// only for Update now (`{"on": bool}`).
 pub const AUTO_UPDATE_KIND: &str = "update.auto";
 
-/// The owner's developer setting: lamp-control on or off (`{"on": bool}`).
+/// The owner's developer setting: pai-control on or off (`{"on": bool}`).
 pub const CONTROL_KIND: &str = "control.set";
 
-/// The owner's local agent switch: lamp-control's socket for the one fixed
+/// The owner's local agent switch: pai-control's socket for the one fixed
 /// user, on or off (`{"on": bool}`); no user is ever named in the request.
 pub const AGENT_KIND: &str = "control.set_agent";
 
-/// `on`, beside [`ENVIRONMENT`] and `LAMP_CLOUD`, takes [`WIFI_KIND`].
-pub const WIFI_ENVIRONMENT: &str = "LAMP_SETTINGS_WIFI";
+/// `on`, beside [`ENVIRONMENT`] and `PAI_CLOUD`, takes [`WIFI_KIND`].
+pub const WIFI_ENVIRONMENT: &str = "PAI_SETTINGS_WIFI";
 
 /// The Wi-Fi changed from the app: `{"ssid", "password"[, "request_id"]}`.
 pub const WIFI_KIND: &str = "wifi.set";
 
-/// The Wi-Fi helper's socket (`deploy/product/lamp-setup-wifi.socket`).
-pub const WIFI_SOCKET: &str = "/run/lampos-setup-wifi/wifi.sock";
+/// The Wi-Fi helper's socket (`deploy/product/pai-setup-wifi.socket`).
+pub const WIFI_SOCKET: &str = "/run/pai-setup-wifi/wifi.sock";
 
 /// How long the Wi-Fi helper is waited on for each of its lines: 60 s for
 /// the new network, 60 s for the link back over it and 120 s for the app's
@@ -117,11 +117,11 @@ pub const WIFI_CONFIRM_KIND: &str = "wifi.confirm";
 /// that does not know this kind never confirms, and the lamp goes back.
 pub const WIFI_JOINED_KIND: &str = "wifi.joined";
 
-/// How much sooner than the helper's `online_within_ms` lamp-cloud stops
+/// How much sooner than the helper's `online_within_ms` pai-cloud stops
 /// waiting for the broker's ack of [`WIFI_JOINED_KIND`] (the first
 /// builder's follow-up 2 on #2617): the helper's wait starts before its
-/// line is written, lamp-cloud's after it is read, so lamp-cloud's is the
-/// helper's less this, and an ack lamp-cloud takes is one the helper still
+/// line is written, pai-cloud's after it is read, so pai-cloud's is the
+/// helper's less this, and an ack pai-cloud takes is one the helper still
 /// waits for.
 pub const WIFI_ONLINE_MARGIN: Duration = Duration::from_secs(1);
 
@@ -131,17 +131,17 @@ pub const WIFI_ONLINE_MARGIN: Duration = Duration::from_secs(1);
 /// would notice only after 60 to 120 s.
 pub const WIFI_RESULT_ACK_WAIT: Duration = Duration::from_secs(5);
 
-/// `on`, beside [`ENVIRONMENT`] and `LAMP_CLOUD`, takes [`KEYS_KINDS`]: a
+/// `on`, beside [`ENVIRONMENT`] and `PAI_CLOUD`, takes [`KEYS_KINDS`]: a
 /// person's own DeepSeek and Deepgram keys (#2094, `docs/own-keys.md`).
-pub const KEYS_ENVIRONMENT: &str = "LAMP_OWN_KEYS";
+pub const KEYS_ENVIRONMENT: &str = "PAI_OWN_KEYS";
 
 /// A key checked and kept (`{"service", "key"[, "base_url"][, "model"][, "request_id"]}`),
 /// removed (`{"service"[, "request_id"]}`), or whose each service uses.
 pub const KEYS_KINDS: [&str; 3] = ["keys.set", "keys.remove", "keys.get"];
 
-/// `on`, beside [`ENVIRONMENT`] and `LAMP_CLOUD`, takes [`PLACE_KINDS`]: the
+/// `on`, beside [`ENVIRONMENT`] and `PAI_CLOUD`, takes [`PLACE_KINDS`]: the
 /// owner's approximate place, for "near me" (#4333, `docs/owner-place.md`).
-pub const PLACE_ENVIRONMENT: &str = "LAMP_OWNER_PLACE";
+pub const PLACE_ENVIRONMENT: &str = "PAI_OWNER_PLACE";
 
 /// The owner's place set (`owner.place`, `{"name", "lat", "lon", "set_at"}` with
 /// `set_at` in ISO 8601 UTC, rounded to
@@ -154,7 +154,7 @@ pub const PLACE_KINDS: [&str; 2] = ["owner.place", PLACE_CLEAR_KIND];
 /// left behind when it is turned off (#4356). Listed in `can` only with it.
 pub const PLACE_CLEAR_KIND: &str = "owner.place.clear";
 
-/// `on`, beside [`ENVIRONMENT`] and `LAMP_CLOUD`, takes [`VOICE_KINDS`]: the
+/// `on`, beside [`ENVIRONMENT`] and `PAI_CLOUD`, takes [`VOICE_KINDS`]: the
 /// owner's chosen voice and character words (#5394, `docs/chosen-voice.md`).
 pub const VOICE_ENVIRONMENT: &str = pai_msgs::chosen_voice::ENVIRONMENT;
 
@@ -171,7 +171,7 @@ pub const VOICE_KINDS: [&str; 2] = ["voice.set", "character.set"];
 pub const VOICE_GET_KIND: &str = "voice.get";
 
 /// The chosen voice and character words kept in `dir` (the product's
-/// `/etc/lampOS/setup`, 0644, read as the language is), as `voice.get`
+/// `/etc/pai/setup`, 0644, read as the language is), as `voice.get`
 /// answers them: `{"provider": "elevenlabs", "voice", "text", "energy"}`
 /// (`energy` 1 to 5, 1 when none is kept, #6893), `""` for
 /// none kept and for a value that does not fit the rules, as the voice
@@ -277,7 +277,7 @@ pub async fn tell_energy(
     }
 }
 
-/// Whether [`VOICE_KINDS`] are taken: [`gates`] and `LAMP_CHOSEN_VOICE=on` too.
+/// Whether [`VOICE_KINDS`] are taken: [`gates`] and `PAI_CHOSEN_VOICE=on` too.
 pub fn voice_gates(cloud: Option<&str>, change: Option<&str>, voice: Option<&str>) -> bool {
     gates(cloud, change) && voice == Some("on")
 }
@@ -285,9 +285,9 @@ pub fn voice_gates(cloud: Option<&str>, change: Option<&str>, voice: Option<&str
 /// [`voice_gates`] as the environment says.
 pub fn voice_on_from_environment() -> bool {
     voice_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(VOICE_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(VOICE_ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -345,14 +345,14 @@ pub const PREVIEW_SKILL: &str = "voice-preview";
 pub const PREVIEW_EXPIRES_MS: u64 = 15_000;
 
 /// How long the say service is waited on in all: the wait to begin, the
-/// speech service's render (`lamp-voice`'s 30 s at most) and the line.
+/// speech service's render (`pai-voice`'s 30 s at most) and the line.
 const PREVIEW_WAIT: Duration = Duration::from_millis(PREVIEW_EXPIRES_MS + 30_000 + 30_000);
 
 /// The longest preview text, in characters, as the character words are.
 pub const PREVIEW_MOST: usize = 200;
 
-/// The voice's say socket, `LAMP_SAY_SOCKET` unless the default.
-pub const SAY_SOCKET: &str = "/run/lampos-say/say.sock";
+/// The voice's say socket, `PAI_SAY_SOCKET` unless the default.
+pub const SAY_SOCKET: &str = "/run/pai-say/say.sock";
 
 /// Why a preview that couldn't begin in time failed.
 pub const PREVIEW_BUSY: &str = "the lamp is busy; try again in a moment";
@@ -447,8 +447,8 @@ fn say_preview(socket: &std::path::Path, line: &str) -> Result<Option<Value>, St
     }
 }
 
-/// The keys helper's socket (`deploy/product/lamp-setup-keys.socket`).
-pub const KEYS_SOCKET: &str = "/run/lampos-setup-keys/keys.sock";
+/// The keys helper's socket (`deploy/product/pai-setup-keys.socket`).
+pub const KEYS_SOCKET: &str = "/run/pai-setup-keys/keys.sock";
 
 /// How long the keys helper is waited on: its one check (5 s) and a write.
 pub const KEYS_WAIT: Duration = Duration::from_secs(15);
@@ -461,11 +461,11 @@ const VOICE_ID_MOST: usize = 64;
 /// The longest `request_id` echoed back, in bytes.
 const REQUEST_ID_MOST: usize = 64;
 
-/// The helper's socket (`deploy/product/lamp-setup-change.socket`).
-pub const SOCKET: &str = "/run/lampos-setup-change/change.sock";
+/// The helper's socket (`deploy/product/pai-setup-change.socket`).
+pub const SOCKET: &str = "/run/pai-setup-change/change.sock";
 
 /// The lamp's name in the app, as the helper writes it.
-pub const DISPLAY_NAME: &str = "/etc/lampOS/setup/display-name";
+pub const DISPLAY_NAME: &str = "/etc/pai/setup/display-name";
 
 /// How long the helper is waited on: it writes a few small files and
 /// answers before anything it restarts later, except the developer lifecycle
@@ -479,7 +479,7 @@ pub const DEVELOPER_WAIT: Duration = Duration::from_secs(120);
 /// bound (64 characters) fits in it.
 const TEXT_MOST: usize = 512;
 
-/// Whether the switch is on: both `LAMP_CLOUD` and `LAMP_SETTINGS_CHANGE` are `on`.
+/// Whether the switch is on: both `PAI_CLOUD` and `PAI_SETTINGS_CHANGE` are `on`.
 pub fn gates(cloud: Option<&str>, change: Option<&str>) -> bool {
     cloud == Some("on") && change == Some("on")
 }
@@ -487,17 +487,17 @@ pub fn gates(cloud: Option<&str>, change: Option<&str>) -> bool {
 /// [`gates`] as the environment says.
 pub fn on_from_environment() -> bool {
     gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
     )
 }
 
-/// Whether `wifi.set` is taken: [`gates`] and `LAMP_SETTINGS_WIFI=on` too.
+/// Whether `wifi.set` is taken: [`gates`] and `PAI_SETTINGS_WIFI=on` too.
 pub fn wifi_gates(cloud: Option<&str>, change: Option<&str>, wifi: Option<&str>) -> bool {
     gates(cloud, change) && wifi == Some("on")
 }
 
-/// Whether [`KEYS_KINDS`] are taken: [`gates`] and `LAMP_OWN_KEYS=on` too.
+/// Whether [`KEYS_KINDS`] are taken: [`gates`] and `PAI_OWN_KEYS=on` too.
 pub fn keys_gates(cloud: Option<&str>, change: Option<&str>, keys: Option<&str>) -> bool {
     gates(cloud, change) && keys == Some("on")
 }
@@ -505,13 +505,13 @@ pub fn keys_gates(cloud: Option<&str>, change: Option<&str>, keys: Option<&str>)
 /// [`keys_gates`] as the environment says.
 pub fn keys_on_from_environment() -> bool {
     keys_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(KEYS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(KEYS_ENVIRONMENT).ok().as_deref(),
     )
 }
 
-/// Whether [`PLACE_KINDS`] are taken: [`gates`] and `LAMP_OWNER_PLACE=on` too.
+/// Whether [`PLACE_KINDS`] are taken: [`gates`] and `PAI_OWNER_PLACE=on` too.
 pub fn place_gates(cloud: Option<&str>, change: Option<&str>, place: Option<&str>) -> bool {
     gates(cloud, change) && place == Some("on")
 }
@@ -519,15 +519,15 @@ pub fn place_gates(cloud: Option<&str>, change: Option<&str>, place: Option<&str
 /// [`place_gates`] as the environment says.
 pub fn place_on_from_environment() -> bool {
     place_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(PLACE_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(PLACE_ENVIRONMENT).ok().as_deref(),
     )
 }
 
 /// The helper's request line for one of [`PLACE_KINDS`] with the app's
 /// `data`, or why not: the place checked and rounded
-/// ([`pai_msgs::owner_place::fit`]), so what leaves lamp-cloud is never
+/// ([`pai_msgs::owner_place::fit`]), so what leaves pai-cloud is never
 /// finer than the grid; `null` clears it. No error holds a value.
 pub fn place_line(kind: &str, data: &Value) -> Result<String, String> {
     match kind {
@@ -647,9 +647,9 @@ pub fn keys_line(kind: &str, data: &Value) -> Result<(String, Option<String>), S
 /// [`wifi_gates`] as the environment says.
 pub fn wifi_on_from_environment() -> bool {
     wifi_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(WIFI_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(WIFI_ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -806,7 +806,7 @@ pub fn ask_line(socket: &std::path::Path, line: &str, wait: Duration) -> Result<
     Ok(reply)
 }
 
-/// A Wi-Fi change's hold on `lamp-cloud`'s link to the broker (the
+/// A Wi-Fi change's hold on `pai-cloud`'s link to the broker (the
 /// reviewer-lead's P2 and the first builder's P2-1 on #2617, Mobile's lost
 /// result on #1959): the network under the link changes, so the old link
 /// is dropped and made again at once, and a change's result is said only
@@ -825,7 +825,7 @@ enum Relink {
 /// The app's confirmation, as the change's thread waits for it.
 #[derive(Debug)]
 enum Confirm {
-    /// Handed to the change until `by`, the helper's window as lamp-cloud
+    /// Handed to the change until `by`, the helper's window as pai-cloud
     /// keeps it, started before the helper's own so never ending after it;
     /// with the change's `request_id`, if the app gave one.
     Waiting(std::sync::mpsc::Sender<Event>, Instant, Option<String>),
@@ -1174,9 +1174,9 @@ impl Outcome {
 pub struct Changes {
     pub socket: PathBuf,
     pub wait: Duration,
-    /// The Wi-Fi helper's socket and wait, with `LAMP_SETTINGS_WIFI=on`.
+    /// The Wi-Fi helper's socket and wait, with `PAI_SETTINGS_WIFI=on`.
     pub wifi: Option<(PathBuf, Duration)>,
-    /// The keys helper's socket and wait, with `LAMP_OWN_KEYS=on` (#2094).
+    /// The keys helper's socket and wait, with `PAI_OWN_KEYS=on` (#2094).
     pub keys: Option<(PathBuf, Duration)>,
     /// The broker the lamp is on now, `host:port`, for the Wi-Fi helper.
     broker: Mutex<String>,
@@ -1187,9 +1187,9 @@ pub struct Changes {
     wifi_link: Arc<WifiLink>,
     /// A keys request is under way: a second fails `busy` (#2094).
     keys_busy: Arc<AtomicBool>,
-    /// [`PLACE_KINDS`] are taken, with `LAMP_OWNER_PLACE=on` (#4333).
+    /// [`PLACE_KINDS`] are taken, with `PAI_OWNER_PLACE=on` (#4333).
     place: bool,
-    /// [`VOICE_KINDS`] are taken, with `LAMP_CHOSEN_VOICE=on` (#5394).
+    /// [`VOICE_KINDS`] are taken, with `PAI_CHOSEN_VOICE=on` (#5394).
     voice: bool,
     /// The voice's say socket, for [`PREVIEW_KIND`] (#7485).
     say_socket: PathBuf,
@@ -1234,7 +1234,7 @@ impl Changes {
             keys_busy: Arc::default(),
             place: false,
             voice: false,
-            say_socket: std::env::var_os("LAMP_SAY_SOCKET")
+            say_socket: pai_env::var_os("PAI_SAY_SOCKET")
                 .map_or_else(|| PathBuf::from(SAY_SOCKET), PathBuf::from),
             preview_busy: Arc::default(),
             done: Arc::default(),
@@ -2577,7 +2577,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// #4333: what leaves lamp-cloud is already on the grid, never finer
+    /// #4333: what leaves pai-cloud is already on the grid, never finer
     /// than the phone's; a clear is `null`; no refusal holds a value.
     #[test]
     fn the_owners_place_is_rounded_before_it_leaves_and_a_clear_is_null() {
@@ -2814,9 +2814,9 @@ mod tests {
     }
 
     /// A Wi-Fi helper on `path` that proves the new network, waits for
-    /// `lamp-cloud`'s word that the app was told, opens its window of
+    /// `pai-cloud`'s word that the app was told, opens its window of
     /// `window` only then, and keeps the network only with a confirmation
-    /// within it, as `lamp-setup wifi` does; it hands back the lines it took
+    /// within it, as `pai-setup wifi` does; it hands back the lines it took
     /// after its request, and how long after its window opened each came.
     fn wifi_helper(
         path: &std::path::Path,
@@ -2911,7 +2911,7 @@ mod tests {
             (&reply["kind"], &reply["status"]),
             (&json!(WIFI_JOINED_KIND), &json!("success"))
         );
-        // The helper's window, not a constant of lamp-cloud's.
+        // The helper's window, not a constant of pai-cloud's.
         assert_eq!(
             reply["data"],
             json!({"ssid": "New Home", "confirm_within_s": 2, "request_id": "r-8"})
@@ -3011,7 +3011,7 @@ mod tests {
     }
 
     /// A Wi-Fi helper on `path` that says `joined` with `online_ms` and
-    /// `confirm_ms`, takes what `lamp-cloud` says for `listen`, then answers
+    /// `confirm_ms`, takes what `pai-cloud` says for `listen`, then answers
     /// `last`; it hands back the lines it took.
     fn joined_helper(
         path: &std::path::Path,
@@ -3062,7 +3062,7 @@ mod tests {
         }
     }
 
-    /// The first builder's follow-up 2 on #2617: lamp-cloud's wait for the
+    /// The first builder's follow-up 2 on #2617: pai-cloud's wait for the
     /// broker's ack of `wifi.joined` ends before the helper's, which started
     /// first: an ack after it is not told the helper as `online`.
     #[test]
@@ -3076,7 +3076,7 @@ mod tests {
             .unwrap();
         link_back(&changes);
         let joined = next(&changes);
-        // Inside the helper's 1.5 s, past lamp-cloud's own, the margin less.
+        // Inside the helper's 1.5 s, past pai-cloud's own, the margin less.
         std::thread::sleep(
             Duration::from_millis(1_500).saturating_sub(WIFI_ONLINE_MARGIN)
                 + Duration::from_millis(300),

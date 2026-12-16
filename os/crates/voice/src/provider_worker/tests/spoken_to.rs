@@ -1,4 +1,4 @@
-//! The lamp speaks when spoken to (`LAMP_SPOKEN_TO=on`, #829, step 2),
+//! The lamp speaks when spoken to (`PAI_SPOKEN_TO=on`, #829, step 2),
 //! through the worker's own loop against the scripted service: in a room
 //! not known to be busy and outside a conversation with the lamp, an
 //! answer nobody asked the lamp for is held, and so is any lamp action it
@@ -304,7 +304,7 @@ async fn the_same_turn_with_the_lamps_name_changes_the_lamp() {
 /// not apply it.
 #[test]
 fn both_workers_take_the_spoken_to_flag_in_its_place() {
-    let dir = std::path::Path::new("/run/lamp-voice");
+    let dir = std::path::Path::new("/run/pai-voice");
     let flags = [
         crate::attention::FLAG,
         crate::attention::BUSY_FLAG,
@@ -312,7 +312,7 @@ fn both_workers_take_the_spoken_to_flag_in_its_place() {
         crate::attention::PASSING_FLAG,
         crate::attention::SPOKEN_TO_FLAG,
         crate::first_output::FLAG,
-        "/run/lamp-voice/first-output",
+        "/run/pai-voice/first-output",
     ]
     .map(str::to_owned);
     let (_, files, visual) = parse_flags(dir, &flags).unwrap();
@@ -323,13 +323,13 @@ fn both_workers_take_the_spoken_to_flag_in_its_place() {
     let (_, files, _) = parse_flags(dir, &flags[..3]).unwrap();
     assert!(!files.spoken_to);
     assert!(!files.spoken_to_by_day);
-    // `LAMP_SPOKEN_TO=day-and-night`: the day's own bars right after it.
+    // `PAI_SPOKEN_TO=day-and-night`: the day's own bars right after it.
     let by_day = [
         crate::attention::FLAG,
         crate::attention::SPOKEN_TO_FLAG,
         crate::attention::BY_DAY_FLAG,
         crate::first_output::FLAG,
-        "/run/lamp-voice/first-output",
+        "/run/pai-voice/first-output",
     ]
     .map(str::to_owned);
     let (_, files, _) = parse_flags(dir, &by_day).unwrap();
@@ -393,6 +393,7 @@ async fn after_the_lamps_own_turn(own: OwnTurn) -> bool {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         })
         .unwrap();
@@ -492,6 +493,7 @@ async fn after_queued_news(cancelled: bool) -> bool {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         })
         .unwrap();
@@ -769,7 +771,7 @@ async fn with_the_switch_two_lines_the_lamp_left_alone_end_its_conversation() {
     assert!(after_lines_left_alone(&BETWEEN[..1]).await);
 }
 
-/// `LAMP_NAME_OR_FOLLOW_UP` on Live, through the worker's own loop with the
+/// `PAI_NAME_OR_FOLLOW_UP` on Live, through the worker's own loop with the
 /// room and the conversation as it keeps them (`attention_now`): after "Hey
 /// Lamp, how much is one hundred dollars in euros?" was answered in a busy
 /// room, a follow-up begun 5 s after the lamp's words ended is answered as
@@ -816,7 +818,7 @@ async fn with_name_or_follow_up_a_follow_up_goes_on_only_eight_seconds() {
     }
 }
 
-/// `LAMP_NAME_OR_FOLLOW_UP`'s known limit on Live, as built: the end of the
+/// `PAI_NAME_OR_FOLLOW_UP`'s known limit on Live, as built: the end of the
 /// lamp's words is when the words it handed on would have played, as the
 /// second route counts its own, and a barge-in that cuts them is not
 /// counted back. An answer of 8 s handed on at once and cut 2 s in by a
@@ -846,7 +848,7 @@ fn a_barge_in_leaves_lives_follow_up_window_counting_from_the_words_projected_en
 /// Whether `line`, begun `ago_s` s after the lamp's words to the euros
 /// question ended (less than none: while they still play) and going on
 /// `long_s` s before its end, was answered, in a room made busy first or
-/// not, with `LAMP_NAME_OR_FOLLOW_UP` `on` or not.
+/// not, with `PAI_NAME_OR_FOLLOW_UP` `on` or not.
 async fn after_the_lamps_words(on: bool, busy: bool, ago_s: i64, long_s: u64, line: &str) -> bool {
     use std::sync::atomic::Ordering::Relaxed;
     let _mark = OwnMark::kept();
@@ -1767,7 +1769,7 @@ async fn with_a_voice_check_a_call_begun_over_a_silent_reply_gives_the_conversat
     );
 }
 
-/// A real `lamp-same-voice` child held before Ready. Its private FIFO
+/// A real `pai-same-voice` child held before Ready. Its private FIFO
 /// probes acknowledge the same live child throughout the conversation.
 struct LoadingChild {
     dir: std::path::PathBuf,

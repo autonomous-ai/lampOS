@@ -75,10 +75,10 @@ pub struct Senses {
     /// Expression's night sleep, for the asleep face at rest (#3748) ([`crate::ring_night`]).
     pub night: Option<crate::ring_night::RingNight>,
     /// An update's breath and its one look after (#7516): only with
-    /// `LAMP_RING_UPDATE=on` ([`crate::ring_update`]).
+    /// `PAI_RING_UPDATE=on` ([`crate::ring_update`]).
     pub update: Option<crate::ring_update::RingUpdate>,
     /// The primary button held: from 2 s to 5 s the face's sleep cue
-    /// ([`crate::ring_face::Face::button`], #9208); with `LAMP_SHUTDOWN=on`,
+    /// ([`crate::ring_face::Face::button`], #9208); with `PAI_SHUTDOWN=on`,
     /// held 5 to 15 s ([`pai_msgs::shutdown_hold`]), the ring shows
     /// [`shutdown_warning`] in place of its face (#3697).
     pub button: Option<crate::ring_head::RingHead>,
@@ -248,14 +248,14 @@ fn open_caps(bus_root: Option<&std::path::Path>) -> crate::ring_caps::RingCaps {
         Ok(caps) => caps,
         Err(error) => {
             eprintln!(
-                "lamp-voice ring: output caps unavailable; ordinary output stays dark: {error}"
+                "pai-voice ring: output caps unavailable; ordinary output stays dark: {error}"
             );
             crate::ring_caps::RingCaps::dark()
         }
     }
 }
 
-/// What the continuous ring runs with, as `lamp-voice ring` is started.
+/// What the continuous ring runs with, as `pai-voice ring` is started.
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RingOptions<'a> {
@@ -305,12 +305,12 @@ pub fn run_continuous(
             if light_requests
                 && let Err(error) = boot_clock().and_then(|clock| light.take_requests(root, &clock))
             {
-                eprintln!("lamp-voice ring: lights asked for that lapse are not taken: {error}");
+                eprintln!("pai-voice ring: lights asked for that lapse are not taken: {error}");
             }
             Some((light, begins))
         }
         Err(error) => {
-            eprintln!("lamp-voice ring: the lamp's light is not on the bus: {error}");
+            eprintln!("pai-voice ring: the lamp's light is not on the bus: {error}");
             None
         }
     });
@@ -319,7 +319,7 @@ pub fn run_continuous(
         .and_then(|root| match RingSight::on(root) {
             Ok(sight) => Some(sight),
             Err(error) => {
-                eprintln!("lamp-voice ring: the eye cannot see where people are: {error}");
+                eprintln!("pai-voice ring: the eye cannot see where people are: {error}");
                 None
             }
         });
@@ -328,7 +328,7 @@ pub fn run_continuous(
             match crate::ring_head::RingHead::on(root) {
                 Ok(head) => Some(head),
                 Err(error) => {
-                    eprintln!("lamp-voice ring: the head's hand cannot be read: {error}");
+                    eprintln!("pai-voice ring: the head's hand cannot be read: {error}");
                     None
                 }
             }
@@ -337,7 +337,7 @@ pub fn run_continuous(
     let mood = bus_root.and_then(|root| match crate::ring_mood::RingMood::on(root) {
         Ok(mood) => Some(mood),
         Err(error) => {
-            eprintln!("lamp-voice ring: the lamp's inner state cannot be read: {error}");
+            eprintln!("pai-voice ring: the lamp's inner state cannot be read: {error}");
             None
         }
     });
@@ -365,7 +365,7 @@ pub fn run_continuous(
         match boot_clock().and_then(|clock| crate::ring_mark::Marks::on(root, &clock)) {
             Ok(marks) => Some(marks),
             Err(error) => {
-                eprintln!("lamp-voice ring: a computer's mark is not taken: {error}");
+                eprintln!("pai-voice ring: a computer's mark is not taken: {error}");
                 None
             }
         }
@@ -647,7 +647,7 @@ fn controls(
                             Some((_, since)) => since,
                             None => {
                                 eprintln!(
-                                    "lamp-voice ring: a newer authority came {} ms past its time; dark until a fresh one",
+                                    "pai-voice ring: a newer authority came {} ms past its time; dark until a fresh one",
                                     at.saturating_sub(snapshot.expires_at().as_micros()) / 1_000
                                 );
                                 at
@@ -668,7 +668,7 @@ fn controls(
                     && snapshot.revision() > late
                 {
                     eprintln!(
-                        "lamp-voice ring: a fresh authority {} ms after one came late; it goes on",
+                        "pai-voice ring: a fresh authority {} ms after one came late; it goes on",
                         monotonic_us().saturating_sub(since) / 1_000
                     );
                     lapse.late = None;
@@ -749,7 +749,7 @@ fn service(
     let mut cap_ceiling = cap.now(monotonic_us());
     // The brightest channel written is said every RING_SAID_WINDOW_US, when lit (#8615).
     let mut peak_said_at = monotonic_us();
-    // With LAMP_STALLS=on: a pass of this loop, or a gap between two, of
+    // A pass of this loop, or a gap between two, of
     // 50 ms or more is recorded, against its lease (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("ring");
     loop {
@@ -785,13 +785,13 @@ fn service(
         match (ran_out, lapse.ran_out_us) {
             (true, None) => {
                 eprintln!(
-                    "lamp-voice ring: its authority ran out with no renewal; dark until a fresh one"
+                    "pai-voice ring: its authority ran out with no renewal; dark until a fresh one"
                 );
                 lapse.ran_out_us = Some(at);
             }
             (false, Some(since)) => {
                 eprintln!(
-                    "lamp-voice ring: a fresh authority {} ms after the last ran out; it goes on",
+                    "pai-voice ring: a fresh authority {} ms after the last ran out; it goes on",
                     at.saturating_sub(since) / 1_000
                 );
                 lapse.ran_out_us = None;
@@ -818,7 +818,7 @@ fn service(
         if let Some(caps) = caps.as_mut() {
             if cap.toward(caps.tick(at), at) {
                 say(format!(
-                    "lamp-voice ring: cap {} -> {}, eased over {} ms",
+                    "pai-voice ring: cap {} -> {}, eased over {} ms",
                     cap.from,
                     cap.to,
                     CAP_EASE_US / 1_000
@@ -1217,11 +1217,11 @@ fn button_cue_line(said: &mut u8, held: Option<u64>) -> Option<String> {
     *said = mark;
     Some(match mark {
         1 => format!(
-            "lamp-voice ring: the button's sleep cue: blue, held {} ms",
+            "pai-voice ring: the button's sleep cue: blue, held {} ms",
             held / 1_000
         ),
         _ => format!(
-            "lamp-voice ring: the button's sleep cue ends, held {} ms: the hold no longer sleeps",
+            "pai-voice ring: the button's sleep cue ends, held {} ms: the hold no longer sleeps",
             held / 1_000
         ),
     })
@@ -1285,7 +1285,7 @@ fn say(text: String) {
 fn peak_line(peak: u8, ceiling: Option<u8>, cap: u16, fades: u32) -> String {
     let ceiling = ceiling.map_or("none".to_owned(), |ceiling| ceiling.to_string());
     format!(
-        "lamp-voice ring: lit up to {peak} in the last {} s, ceiling {ceiling}, cap {cap}, {fades} fades begun",
+        "pai-voice ring: lit up to {peak} in the last {} s, ceiling {ceiling}, cap {cap}, {fades} fades begun",
         RING_SAID_WINDOW_US / 1_000_000
     )
 }
@@ -1293,10 +1293,10 @@ fn peak_line(peak: u8, ceiling: Option<u8>, cap: u16, fades: u32) -> String {
 fn blank_line(reason: BlankReason, faded: Option<(u32, u64)>) -> String {
     match faded {
         Some((steps, us)) => format!(
-            "lamp-voice ring: black, {reason:?}, after a fade of {steps} steps over {} ms",
+            "pai-voice ring: black, {reason:?}, after a fade of {steps} steps over {} ms",
             us / 1_000
         ),
-        None => format!("lamp-voice ring: black, {reason:?}, at once"),
+        None => format!("pai-voice ring: black, {reason:?}, at once"),
     }
 }
 
@@ -1333,7 +1333,7 @@ impl LateSaid {
         self.said = late_writes;
         self.at_us = Some(now_us);
         let mut line = format!(
-            "lamp-voice ring: SPI write {} us, over {} us, late for {} ms",
+            "pai-voice ring: SPI write {} us, over {} us, late for {} ms",
             last.elapsed_us,
             pai_ring::WRITE_BUDGET_US,
             last.run_us / 1_000
@@ -1708,7 +1708,7 @@ mod late_said_tests {
         assert_eq!(said.line(0, None, 1), None);
         assert_eq!(
             said.line(1, late(13_180, 340_000), 1_000).as_deref(),
-            Some("lamp-voice ring: SPI write 13180 us, over 10000 us, late for 340 ms")
+            Some("pai-voice ring: SPI write 13180 us, over 10000 us, late for 340 ms")
         );
         // The same count again, and two more within the minute: nothing.
         assert_eq!(said.line(1, late(13_180, 340_000), 2_000), None);
@@ -1717,7 +1717,7 @@ mod late_said_tests {
         assert_eq!(
             said.line(4, late(11_500, 11_500), 60_001_000).as_deref(),
             Some(
-                "lamp-voice ring: SPI write 11500 us, over 10000 us, late for 11 ms (2 more since the last line)"
+                "pai-voice ring: SPI write 11500 us, over 10000 us, late for 11 ms (2 more since the last line)"
             )
         );
     }
@@ -1735,11 +1735,11 @@ mod ring_said_tests {
                 BlankReason::AuthorityLost(Denial::StaleOwner),
                 Some((8, 200_400))
             ),
-            "lamp-voice ring: black, AuthorityLost(StaleOwner), after a fade of 8 steps over 200 ms"
+            "pai-voice ring: black, AuthorityLost(StaleOwner), after a fade of 8 steps over 200 ms"
         );
         assert_eq!(
             blank_line(BlankReason::AuthorityLost(Denial::PrivacyClosed), None),
-            "lamp-voice ring: black, AuthorityLost(PrivacyClosed), at once"
+            "pai-voice ring: black, AuthorityLost(PrivacyClosed), at once"
         );
     }
 
@@ -1747,11 +1747,11 @@ mod ring_said_tests {
     fn the_brightest_channel_written_is_said_with_its_ceiling_and_cap() {
         assert_eq!(
             peak_line(60, Some(60), 120, 2),
-            "lamp-voice ring: lit up to 60 in the last 10 s, ceiling 60, cap 120, 2 fades begun"
+            "pai-voice ring: lit up to 60 in the last 10 s, ceiling 60, cap 120, 2 fades begun"
         );
         assert_eq!(
             peak_line(24, None, 24, 0),
-            "lamp-voice ring: lit up to 24 in the last 10 s, ceiling none, cap 24, 0 fades begun"
+            "pai-voice ring: lit up to 24 in the last 10 s, ceiling none, cap 24, 0 fades begun"
         );
     }
 

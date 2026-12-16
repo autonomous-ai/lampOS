@@ -1,0 +1,17 @@
+== asd_sound_head time, base (lamp-voice 0470d59c71 with the example added) then branch (its head), twice, in turn;
+== each build in the branch worktree's own target; the 10 Dec monitor run's mic2.wav and the pinned fine-tune's head;
+== M1 Max, busy with other builds
+load 167.49 162.39 174.20
+== base
+Feed::block: 29851 blocks of 20 ms, mean 68.29 us, median 12.88 us
+Head::scores: 400 reads of 25 frames, mean 27425.9 us, median 3307.7 us
+== branch
+Feed::block: 29851 blocks of 20 ms, mean 47.06 us, median 5.71 us
+Head::scores: 400 reads of 25 frames, mean 10975.6 us, median 1359.9 us
+== base
+Feed::block: 29851 blocks of 20 ms, mean 120.62 us, median 11.83 us
+Head::scores: 400 reads of 25 frames, mean 32145.0 us, median 3407.5 us
+== branch
+Feed::block: 29851 blocks of 20 ms, mean 61.22 us, median 5.75 us
+Head::scores: 400 reads of 25 frames, mean 12130.7 us, median 1372.1 us
+load 188.13 168.68 175.91

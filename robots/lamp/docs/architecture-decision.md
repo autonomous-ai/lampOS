@@ -1,5 +1,7 @@
 # Architecture Decision: AI Lamp — Hybrid Hardware Control
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 ## Date: 2026-03-24
 
 ## 1. Context & Decision Journey

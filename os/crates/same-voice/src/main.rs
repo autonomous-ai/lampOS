@@ -1,15 +1,15 @@
-//! `lamp-same-voice pairs MODEL.onnx LIST.tsv`: each clip of LIST (lines of
+//! `pai-same-voice pairs MODEL.onnx LIST.tsv`: each clip of LIST (lines of
 //! `id<TAB>path`, 16 kHz mono 16-bit WAV) embedded, then the cosine of
 //! every pair, one `a<TAB>b<TAB>cosine` line each, and on standard error
 //! each clip's length and how long its embedding took. Local files only.
 //!
-//! `lamp-same-voice serve MODEL.onnx`: the voice's child (#829), a print for
+//! `pai-same-voice serve MODEL.onnx`: the voice's child (#829), a print for
 //! each request on standard input, as [`pai_same_voice::serve`] describes.
 use pai_same_voice::{RATE, Voice, cosine, read_wav};
 use std::{path::Path, process::ExitCode, time::Instant};
 
 const USAGE: &str =
-    "usage: lamp-same-voice pairs MODEL.onnx LIST.tsv\n       lamp-same-voice serve MODEL.onnx";
+    "usage: pai-same-voice pairs MODEL.onnx LIST.tsv\n       pai-same-voice serve MODEL.onnx";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -24,7 +24,7 @@ fn main() -> ExitCode {
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("lamp-same-voice: {error}");
+            eprintln!("pai-same-voice: {error}");
             ExitCode::FAILURE
         }
     }

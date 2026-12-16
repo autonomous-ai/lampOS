@@ -4,7 +4,7 @@
 # (`room/stood_up`, the sitter by place, #1811), the base turns a little
 # toward the side of the picture they left by, holds about two seconds, and
 # turns back. From the middle, no clear side: it does not move. No search,
-# no second look. Written to lamp-skills' schema (docs/skills.md).
+# no second look. Written to pai-skills' schema (docs/skills.md).
 needs = ["eyes", "body"]
 # A core skill (docs/skills.md, "Core and installable skills"), on in the
 # product since #2834 (install::PRODUCT_SKILLS).
@@ -20,7 +20,7 @@ topics = ["room/stood_up", "voice/state", "body/hand"]
 body = true
 
 [trigger]
-topic = "room/stood_up"   # said by the eyes (LAMP_ACTIVITY=place in the product) only for the sitter, never a passer-by
+topic = "room/stood_up"   # said by the eyes (PAI_ACTIVITY=place in the product) only for the sitter, never a passer-by
 field = "sitting_s"
 above = 0                 # every departure the eyes say
 when = "appears"          # once a departure
@@ -49,7 +49,7 @@ about = "The side of the camera's picture the person left by."
 one_of = ["left", "right"]
 field = "side"
 
-# Every unit runs LAMP_SKILLS_ASK=skip today. Under the Policy's gate this
+# Every unit runs PAI_SKILLS_ASK=skip today. Under the Policy's gate this
 # would almost always be refused: it says no while it has seen nobody near
 # (`someone_here == Some(false)`, crates/policy/src/moment.rs), and this
 # runs about 2 s after the face is gone. Before that gate goes on, it needs

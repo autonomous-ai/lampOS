@@ -147,7 +147,7 @@ impl ReopenHold {
         let dropped = std::mem::take(&mut self.held) + std::mem::take(&mut self.past_wait);
         if self.recovering {
             return Some(Recovery::Exit(format!(
-                "lamp-voice: capture: the speaker's clock has not started {} ms after the recovery's reopen, {dropped} blocks dropped since; recovery step 2: capture ends",
+                "pai-voice: capture: the speaker's clock has not started {} ms after the recovery's reopen, {dropped} blocks dropped since; recovery step 2: capture ends",
                 waited / 1_000
             )));
         }
@@ -160,7 +160,7 @@ impl ReopenHold {
         self.waiting_since = Some(at_us);
         self.overran = false;
         Some(Recovery::Reopen(format!(
-            "lamp-voice: capture: the speaker's clock has not started {} ms after a reopen, {dropped} blocks dropped; recovery step 1: the microphone is reopened under a fresh authority",
+            "pai-voice: capture: the speaker's clock has not started {} ms after a reopen, {dropped} blocks dropped; recovery step 1: the microphone is reopened under a fresh authority",
             waited / 1_000
         )))
     }
@@ -199,7 +199,7 @@ impl ReopenHold {
             if self.past_wait > 0 && !self.overran {
                 self.overran = true;
                 return Some(format!(
-                    "lamp-voice: capture: the speaker's clock has not started {} ms after a reopen; {} blocks held, dropping until it does",
+                    "pai-voice: capture: the speaker's clock has not started {} ms after a reopen; {} blocks held, dropping until it does",
                     WAIT_US / 1_000,
                     self.held
                 ));
@@ -212,7 +212,7 @@ impl ReopenHold {
             std::mem::take(&mut self.past_wait),
         );
         Some(format!(
-            "lamp-voice: capture: the speaker's clock started {waited_ms} ms after the reopen; {} blocks read before it were dropped, {past} of them past the {} ms wait",
+            "pai-voice: capture: the speaker's clock started {waited_ms} ms after the reopen; {} blocks read before it were dropped, {past} of them past the {} ms wait",
             held + past,
             WAIT_US / 1_000
         ))
@@ -255,7 +255,7 @@ impl UnstartedFrames {
         }
         self.said_epoch = Some(epoch);
         Unstarted::Drop(Some(format!(
-            "lamp-voice: a capture frame of microphone epoch {epoch} came before the speaker's clock had started again; dropped as a gap"
+            "pai-voice: a capture frame of microphone epoch {epoch} came before the speaker's clock had started again; dropped as a gap"
         )))
     }
 }

@@ -1,4 +1,4 @@
-//! The built `lamp-memory` itself: what it refuses to start with, and what
+//! The built `pai-memory` itself: what it refuses to start with, and what
 //! a process that is killed leaves for the next one.
 use serde_json::{Value, json};
 use std::{
@@ -11,8 +11,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const BINARY: &str = env!("CARGO_BIN_EXE_lamp-memory");
-const USAGE: &str = "usage: lamp-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME]";
+const BINARY: &str = env!("CARGO_BIN_EXE_pai-memory");
+const USAGE: &str = "usage: pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME]";
 const LOG_WAIT: Duration = Duration::from_secs(5);
 
 struct Scratch(PathBuf);
@@ -54,7 +54,7 @@ fn run(scratch: &Scratch, args: &[&str]) -> Output {
         .unwrap()
 }
 
-/// A running `lamp-memory`, killed when the test lets go of it.
+/// A running `pai-memory`, killed when the test lets go of it.
 struct Process {
     child: Child,
     log: PathBuf,
@@ -132,19 +132,19 @@ impl Process {
         loop {
             let bytes = fs::read(&self.log).unwrap_or_else(|error| {
                 panic!(
-                    "cannot read {} before killing lamp-memory: {error}",
+                    "cannot read {} before killing pai-memory: {error}",
                     self.log.display()
                 )
             });
             let status = self.child.try_wait().unwrap_or_else(|error| {
                 panic!(
-                    "cannot check lamp-memory before killing it ({}): {error}",
+                    "cannot check pai-memory before killing it ({}): {error}",
                     self.log.display()
                 )
             });
             assert!(
                 status.is_none(),
-                "lamp-memory exited before SIGKILL: {status:?}; {}: {}",
+                "pai-memory exited before SIGKILL: {status:?}; {}: {}",
                 self.log.display(),
                 String::from_utf8_lossy(&bytes)
             );
@@ -228,7 +228,7 @@ fn a_relative_path_or_an_unknown_option_gets_the_usage_line_and_exit_code_two() 
         let output = run(&scratch, args);
         assert_eq!(output.status.code(), Some(2), "{args:?}");
         let said = String::from_utf8(output.stderr).unwrap();
-        assert!(said.starts_with("lamp-memory: "), "{said}");
+        assert!(said.starts_with("pai-memory: "), "{said}");
         assert!(said.ends_with(&format!("{USAGE}\n")), "{said}");
         assert!(output.stdout.is_empty());
     }
@@ -329,14 +329,14 @@ fn a_killed_process_leaves_a_store_the_next_one_loads_and_a_socket_it_replaces()
     assert!(
         String::from_utf8(other.stderr)
             .unwrap()
-            .contains("is open in another lamp-memory")
+            .contains("is open in another pai-memory")
     );
     assert_eq!(fs::read_dir(scratch.0.join("other")).unwrap().count(), 0);
     assert_eq!(ask(&socket, json!({"op":"status"}))["people"][0]["kept"], 1);
 
     // Killed, with no chance to tidy: the socket and the word stay, and
     // nobody answers.
-    first.kill(4, "lamp-memory: status person=* ok ", 1);
+    first.kill(4, "pai-memory: status person=* ok ", 1);
     assert_eq!(
         scratch.names(),
         ["log1", "m.sock", "made", "other", "ready"]
@@ -373,7 +373,7 @@ fn a_killed_process_leaves_a_store_the_next_one_loads_and_a_socket_it_replaces()
         fs::read_to_string(scratch.0.join("ready")).unwrap(),
         "ready\n"
     );
-    second.kill(4, "lamp-memory: status person=* ok ", 1);
+    second.kill(4, "pai-memory: status person=* ok ", 1);
 
     // Each said what it found as it started, that its health reports are
     // off (no `--bus-root`), and one line for each request, with none of the
@@ -384,7 +384,7 @@ fn a_killed_process_leaves_a_store_the_next_one_loads_and_a_socket_it_replaces()
     );
     assert!(log1.contains(" people=0 skipped_lines=0 "), "{log1}");
     assert!(
-        log1.contains("lamp-memory: append person=everyone ok id=1\n"),
+        log1.contains("pai-memory: append person=everyone ok id=1\n"),
         "{log1}"
     );
     assert!(
@@ -392,7 +392,7 @@ fn a_killed_process_leaves_a_store_the_next_one_loads_and_a_socket_it_replaces()
         "{log2}"
     );
     assert!(
-        log2.contains("lamp-memory: recall person=everyone ok entries=2 bytes=54\n"),
+        log2.contains("pai-memory: recall person=everyone ok entries=2 bytes=54\n"),
         "{log2}"
     );
     assert_eq!((log1.lines().count(), log2.lines().count()), (5, 5));
@@ -440,7 +440,7 @@ fn opted_in_memory_migrates_and_forgets_linked_facts_across_sigkill_restarts() {
         .unwrap();
     assert!(scratch.0.join("store/everyone/kept.jsonl").exists());
     assert!(!database.exists());
-    legacy.kill(3, "lamp-memory: remember person=everyone ok ", 1);
+    legacy.kill(3, "pai-memory: remember person=everyone ok ", 1);
     assert!(UnixStream::connect(&socket).is_err());
 
     let first = Process::start_with(&scratch, "store", "m.sock", "days1.log", &["--memory-days"]);
@@ -489,7 +489,7 @@ fn opted_in_memory_migrates_and_forgets_linked_facts_across_sigkill_restarts() {
         ids(ask(&socket, json!({"op":"search","query":"heliotrope"}))),
         [source, fact, linked]
     );
-    first.kill(8, "lamp-memory: search person=everyone ok ", 1);
+    first.kill(8, "pai-memory: search person=everyone ok ", 1);
     assert!(UnixStream::connect(&socket).is_err());
 
     // Every acknowledged record and the prepared context survive SIGKILL.
@@ -526,7 +526,7 @@ fn opted_in_memory_migrates_and_forgets_linked_facts_across_sigkill_restarts() {
     );
     assert_eq!(cleared["snapshot"]["invalidated"], true);
     assert_eq!(cleared["snapshot"]["note"], "");
-    second.kill(7, "lamp-memory: session_open person=everyone ok ", 2);
+    second.kill(7, "pai-memory: session_open person=everyone ok ", 2);
     assert!(UnixStream::connect(&socket).is_err());
 
     // Deletion, snapshot invalidation and job invalidation also survive a kill.
@@ -553,7 +553,7 @@ fn opted_in_memory_migrates_and_forgets_linked_facts_across_sigkill_restarts() {
     let fresh = ask(&socket, json!({"op":"append","at_unix_ms":now(),"heard":"A pear grows in the orchard","said":"Noted"}))["id"].as_u64().unwrap();
     assert!(fresh > linked);
     assert!(ids(ask(&socket, json!({"op":"search","query":"heliotrope"}))).is_empty());
-    third.kill(9, "lamp-memory: search person=everyone ok ", 2);
+    third.kill(9, "pai-memory: search person=everyone ok ", 2);
 
     // Turning the option off must not silently revive the removed JSONL store
     // or make an empty legacy store beside the authoritative SQLite database.
@@ -635,17 +635,17 @@ fn a_forget_socket_that_cant_be_made_leaves_memory_serving() {
     );
     assert_eq!(status["ok"], true, "{status}");
     assert!(!Path::new(&narrow).exists());
-    let log = process.log_saying("lamp-memory: the forget socket is not open:");
+    let log = process.log_saying("pai-memory: the forget socket is not open:");
     assert!(
-        log.contains("lamp-memory: the forget socket is not open:"),
+        log.contains("pai-memory: the forget socket is not open:"),
         "{log}"
     );
 }
 
 #[test]
 fn log_completion_waits_for_the_newline_after_a_private_suffix() {
-    let terminal = "lamp-memory: search person=everyone ok ";
-    let record = b"lamp-memory: search person=everyone ok entries=0 private=orchid\n";
+    let terminal = "pai-memory: search person=everyone ok ";
+    let record = b"pai-memory: search person=everyone ok entries=0 private=orchid\n";
     assert!(!log_reached(terminal.as_bytes(), 1, terminal, 1));
     assert!(!log_reached(&record[..record.len() - 1], 1, terminal, 1));
     // Accept the complete record including its bad suffix, so the existing
@@ -655,9 +655,8 @@ fn log_completion_waits_for_the_newline_after_a_private_suffix() {
 
 #[test]
 fn log_completion_waits_for_the_later_repeated_terminal_record() {
-    let terminal = "lamp-memory: session_open person=everyone ok ";
-    let first =
-        b"started\nlamp-memory: session_open person=everyone ok entries=0\nstatus\nforget\n";
+    let terminal = "pai-memory: session_open person=everyone ok ";
+    let first = b"started\npai-memory: session_open person=everyone ok entries=0\nstatus\nforget\n";
     assert!(!log_reached(first, 4, terminal, 2));
     let incomplete = [first.as_slice(), terminal.as_bytes()].concat();
     assert!(!log_reached(&incomplete, 4, terminal, 2));
@@ -704,14 +703,14 @@ fn memory_services_are_declared_and_a_claimed_voice_source_cannot_erase() {
                 .declaration(&topic)
                 .unwrap()
                 .unwrap_or_else(|| panic!("missing {topic}"));
-            assert_eq!(declaration.type_name, format!("lamp_msgs/{stem}{ty}"));
+            assert_eq!(declaration.type_name, format!("pai_msgs/{stem}{ty}"));
             assert_eq!(declaration.kind, pai_bus::Kind::Event);
         }
     }
     // The actual program takes the caller from the kernel. This test
     // process is not a lamp unit, even with a plausible source and body.
     let mut caller =
-        pai_bus::service::Client::new(&bus, "memory/forget", "lamp_msgs/Forget", "voice").unwrap();
+        pai_bus::service::Client::new(&bus, "memory/forget", "pai_msgs/Forget", "voice").unwrap();
     let denied = caller
         .call("erase", &json!({"op":"forget_all"}), LOG_WAIT)
         .unwrap_err();

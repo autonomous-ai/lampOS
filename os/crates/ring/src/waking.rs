@@ -6,7 +6,7 @@
 //! as an eye opens, breathing; a lamp whose voice never comes turns pale
 //! instead ([`UNWELL`]). No channel is ever above [`PEAK_CHANNEL`].
 //!
-//! The writer that shows it (`lamp-setup wake`) lets the ring go when the
+//! The writer that shows it (`pai-setup wake`) lets the ring go when the
 //! voice asks on [`RELEASE_SOCKET`]: the voice asks before every open of
 //! its own ([`let_go`]), since a ring it cannot lock stays off all session.
 
@@ -43,7 +43,7 @@ const OPEN_HALF: f32 = PIXEL_COUNT as f32 / 2.0 + 2.0;
 const EDGE: f32 = 2.0;
 
 /// Where the voice asks the waking face for the ring.
-pub const RELEASE_SOCKET: &str = "/run/lampos-waking/release.sock";
+pub const RELEASE_SOCKET: &str = "/run/pai-waking/release.sock";
 /// The longest the voice waits for the ring to be let go: only for a
 /// waking face that doesn't answer. One that does lets go in about
 /// [`Ask::Fade`]'s fade, or at once.
@@ -143,7 +143,7 @@ pub fn waking_pixels(open: f32, unwell: f32, breath: f32, level: f32) -> [Rgb; P
 
 /// A ring writer that shows only the waking face or black. Opening it sends
 /// black; [`WakingRing::shutdown`] sends black again. It holds no authority
-/// and grants none: `lamp-setup wake` uses it only until the voice asks for
+/// and grants none: `pai-setup wake` uses it only until the voice asks for
 /// the ring, and closes it before answering.
 pub struct WakingRing<S: FrameSink> {
     sink: S,
@@ -273,7 +273,7 @@ pub enum Lock {
 /// indication takes the device. A waking face that is alive but stuck
 /// still holds the lock, and once its write returns it may land the frame
 /// it was stuck on; then, seeing the ask, it closes the ring with no black
-/// of its own (`lamp-setup`'s `AT_ONCE_BLACK`), and the indication paints
+/// of its own (`pai-setup`'s `AT_ONCE_BLACK`), and the indication paints
 /// again every 25 ms. Only this opener takes the device: the voice's other
 /// owners are kept apart by the supervisor, so a lock held at its open is
 /// the waking face's. A stall in the kernel's SPI transfer itself would
@@ -284,7 +284,7 @@ pub fn take<T>(open: impl FnMut(Lock) -> io::Result<T>) -> io::Result<T> {
 
 /// [`take`], asking at `socket`.
 pub fn take_at<T>(socket: &Path, mut open: impl FnMut(Lock) -> io::Result<T>) -> io::Result<T> {
-    let who = "lamp-voice privacy ring";
+    let who = "pai-voice privacy ring";
     said(who, let_go_at(socket, Ask::AtOnce, Ask::AtOnce.wait()));
     match open(Lock::Locked) {
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => {

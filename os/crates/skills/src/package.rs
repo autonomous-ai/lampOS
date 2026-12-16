@@ -3,7 +3,7 @@
 //! `lamp-update install` writes it and nothing here removes or replaces it.
 //! An installable one is its owner's to put on and take off a running lamp,
 //! from a folder or from a package, the `.tar` the Skills Store will carry.
-//! Nothing else is restarted: the running `lamp-skills` looks at its folder
+//! Nothing else is restarted: the running `pai-skills` looks at its folder
 //! every two seconds and loads what changed.
 //!
 //! A package is a tar of one skill's folder and a manifest, `lamp-skill.json`,
@@ -46,9 +46,9 @@ pub const SIGNATURE: &str = "lamp-skill.sig";
 /// 3's `--store-key`). Provisioned separately from the update channel's
 /// key; an update key is never a fallback for this one. A build's key
 /// ([`BUILD_STORE_KEY`]) wins over it.
-pub const STORE_KEY: &str = "/etc/lampOS/skills/store-key.pub";
+pub const STORE_KEY: &str = "/etc/pai/skills/store-key.pub";
 /// The Store's key as a build ships it (#3692), in the skills folder
-/// itself (`/var/lib/lampOS/skills/store-key.pub` on a product lamp): the
+/// itself (`/var/lib/pai/skills/store-key.pub` on a product lamp): the
 /// one place under the five a fixed settings writer from build 7071 on
 /// takes (`pai_update::manifest::SETTING_FOLDERS`) that the Store's
 /// readers can see. Root's, 0644, a plain file the loader passes over
@@ -57,14 +57,14 @@ pub const STORE_KEY: &str = "/etc/lampOS/skills/store-key.pub";
 /// two keys, one a line (a rotation: the Store's new and old), as
 /// `pai_update::manifest::read_public_keys` reads them.
 pub const BUILD_STORE_KEY: &str = "store-key.pub";
-/// The Store's switch, `on` or off: `lamp-cloud` answers `skills.install`
+/// The Store's switch, `on` or off: `pai-cloud` answers `skills.install`
 /// only with it, and the manage helper itself takes an `install` only with
-/// it in its own environment (`lamp-skills-manage@.service`'s drop-in), so
-/// a process that reaches its socket past `lamp-cloud` installs nothing
+/// it in its own environment (`pai-skills-manage@.service`'s drop-in), so
+/// a process that reaches its socket past `pai-cloud` installs nothing
 /// while the Store is off. A remove needs no switch of its own.
-pub const STORE_SWITCH: &str = "LAMP_SKILLS_STORE";
+pub const STORE_SWITCH: &str = "PAI_SKILLS_STORE";
 /// What an install is told while the Store's switch is off, by
-/// `lamp-cloud` and by the manage helper alike.
+/// `pai-cloud` and by the manage helper alike.
 pub const STORE_OFF: &str = "not on this lamp: skills.install";
 
 /// Whether the Store's switch ([`STORE_SWITCH`]) is on: `on` only.
@@ -82,7 +82,7 @@ pub fn store_ready(value: Option<&str>, skills: &Path, key_file: &Path) -> bool 
 pub const MOST_URL: usize = 2_048;
 /// The longest a package is fetched for, redirects among it. A Store
 /// package is at most [`MOST_PACKAGE_BYTES`], 18 MB: about 1 MB/s at least.
-/// `lamp-cloud` waits a little longer for the helper's answer.
+/// `pai-cloud` waits a little longer for the helper's answer.
 pub const FETCH_WITHIN: Duration = Duration::from_secs(25);
 /// The most bytes of a signature file: its JSON is under 150.
 const MOST_SIGNATURE_BYTES: usize = 1_024;
@@ -216,7 +216,7 @@ pub struct Author {
 }
 
 /// What `lamp-skill.sig` holds for these manifest bytes, signed with `key`:
-/// what the Store's side writes into a package (`lamp-skills pack
+/// what the Store's side writes into a package (`pai-skills pack
 /// --key-file`).
 pub fn signature_for(manifest: &[u8], key: &Ed25519KeyPair) -> Result<Vec<u8>, String> {
     signed_by(manifest, key, false)
@@ -224,7 +224,7 @@ pub fn signature_for(manifest: &[u8], key: &Ed25519KeyPair) -> Result<Vec<u8>, S
 
 /// What `lamp-skill.sig` holds for a package its author shares: as
 /// [`signature_for`], with the author's public key, so any lamp can check
-/// it (`lamp-skills pack --key-file --author`).
+/// it (`pai-skills pack --key-file --author`).
 pub fn author_signature_for(manifest: &[u8], key: &Ed25519KeyPair) -> Result<Vec<u8>, String> {
     signed_by(manifest, key, true)
 }
@@ -254,7 +254,7 @@ fn signed_by(manifest: &[u8], key: &Ed25519KeyPair, author: bool) -> Result<Vec<
 pub fn check_author(manifest: &[u8], signature: Option<&[u8]>) -> Result<Author, String> {
     let signature = signature.ok_or(format!(
         "it carries no {SIGNATURE}: a shared skill must be signed by its author \
-         (lamp-skills pack --key-file KEY --author)"
+         (pai-skills pack --key-file KEY --author)"
     ))?;
     if signature.len() > MOST_SIGNATURE_BYTES {
         return Err(format!("{SIGNATURE} is too large to be a signature"));
@@ -1022,7 +1022,7 @@ fn locked_within(skills: &Path, wait: Duration) -> Result<fs::File, String> {
             }
             Err(fs::TryLockError::WouldBlock) => {
                 eprintln!(
-                    "lamp-skills: {}: held by another run for {} ms: nothing done",
+                    "pai-skills: {}: held by another run for {} ms: nothing done",
                     skills.display(),
                     wait.as_millis()
                 );
@@ -1036,15 +1036,15 @@ fn locked_within(skills: &Path, wait: Duration) -> Result<fs::File, String> {
 }
 
 /// Why the manage helper did nothing when another run held the skills
-/// folder past [`ASKED_LOCK_WAIT`]: the words `lamp-cloud` already gives the
+/// folder past [`ASKED_LOCK_WAIT`]: the words `pai-cloud` already gives the
 /// app when the helper does not answer.
 pub const BUSY: &str = "the lamp's skills can't be changed now";
 
 /// The longest the manage helper waits for the skills folder's lock, under
-/// `lamp-cloud`'s 5 s wait for a remove's answer, so a remove is done, or
-/// refused, while `lamp-cloud` still waits for it, never after. An install
+/// `pai-cloud`'s 5 s wait for a remove's answer, so a remove is done, or
+/// refused, while `pai-cloud` still waits for it, never after. An install
 /// waits as long once its package is fetched and checked: with
-/// [`FETCH_WITHIN`], under `lamp-cloud`'s 40 s wait for an install.
+/// [`FETCH_WITHIN`], under `pai-cloud`'s 40 s wait for an install.
 pub const ASKED_LOCK_WAIT: Duration = Duration::from_secs(4);
 
 /// Whether `name` is what [`hidden_place`] names: `.install-NAME-PID` or
@@ -1132,7 +1132,7 @@ fn functions_said(skills: &[Skill]) -> String {
     format!(
         "The skills here give the model {} function{} ({}). A session takes {SESSION_FUNCTIONS}, \
          the voice's own and the actions part's first (30 on a product lamp), and past \
-         {SESSION_FUNCTIONS} the last are dropped unless the voice runs with LAMP_USE_SKILL=on \
+         {SESSION_FUNCTIONS} the last are dropped unless the voice runs with PAI_USE_SKILL=on \
          (every skill through one function, use_skill).",
         tools.len(),
         if tools.len() == 1 { "" } else { "s" },
@@ -1287,7 +1287,7 @@ pub fn install_made_at(
     // own cap: asked for only, never started on its own. A written or made
     // one to its own (`put_on_cap`).
     let added = added_from_file(&card("SKILL.md"));
-    // An agent skill added from a file (`LAMP_UPLOAD_TO_AGENT` on here):
+    // An agent skill added from a file (`PAI_UPLOAD_TO_AGENT` on here):
     // its own cap, and its file and nothing else beside its two.
     if added
         && pai_voice::upload_agent::on()
@@ -1371,16 +1371,16 @@ pub fn install_made_at(
     })
 }
 
-/// Where `lamp-control` keeps the one push in flight on the lamp
+/// Where `pai-control` keeps the one push in flight on the lamp
 /// (`docs/control.md`, "Skills pushed from a computer"): its state folder's
 /// `push/`, [`PUSH_INDEX`] beside [`PUSH_PACKAGE`].
-pub const PUSH_DIR: &str = "/var/lib/lampos-control/push";
+pub const PUSH_DIR: &str = "/var/lib/pai-control/push";
 /// The push in flight: its SHA-256, the computer, the skill's name, the
 /// computer's grants and when it was taken.
 pub const PUSH_INDEX: &str = "push.json";
 /// The pushed package's bytes.
 pub const PUSH_PACKAGE: &str = "package.tar";
-/// A push is installed only within this long of `lamp-control` taking it.
+/// A push is installed only within this long of `pai-control` taking it.
 pub const PUSH_WITHIN_MS: u64 = 60_000;
 /// The most bytes of a pushed package (#3869): 1 MiB.
 pub const MOST_PUSHED_BYTES: u64 = 1024 * 1024;
@@ -1388,7 +1388,7 @@ pub const MOST_PUSHED_BYTES: u64 = 1024 * 1024;
 /// Why the developer kit's package of `len` bytes is past what the manage
 /// helper takes ([`MOST_PUSHED_BYTES`], of the package, never of its files
 /// alone: a file in it takes a header and is padded), or none. The one
-/// limit and the one sentence of both `lamp-skills check` ([`kit_check`])
+/// limit and the one sentence of both `pai-skills check` ([`kit_check`])
 /// and the helper's install ([`install_kit_at`]).
 pub fn kit_package_too_big(len: u64) -> Option<String> {
     (len > MOST_PUSHED_BYTES).then(|| {
@@ -1398,7 +1398,7 @@ pub fn kit_package_too_big(len: u64) -> Option<String> {
     })
 }
 
-/// [`PUSH_INDEX`], as `lamp-control` writes it.
+/// [`PUSH_INDEX`], as `pai-control` writes it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Push {
@@ -1481,7 +1481,7 @@ pub const HELD_FOR_THE_PICTURE: &str = "sees the picture: off until the owner sa
 
 /// The protocol's grants a skill's permissions ask, each with the words the
 /// owner's app shows for it, in the protocol's order (`docs/control.md`'s
-/// grant table): the pairing screen's `Grant::shown()` in lamp-control says
+/// grant table): the pairing screen's `Grant::shown()` in pai-control says
 /// the same of the computer, "can …" (Nine and Eighth on #3504). `camera` is the picture, never a grant a push carries.
 pub fn grants_asked(skill: &Skill) -> Vec<(&'static str, &'static str)> {
     let permissions = &skill.permissions;
@@ -1521,7 +1521,7 @@ pub fn grants_asked(skill: &Skill) -> Vec<(&'static str, &'static str)> {
 
 /// The pushed skill of `push`'s one push in flight, put into the developer
 /// folder `dev` (`docs/skills.md`, "Skills pushed from a computer"),
-/// shaped as [`install_made`]: only the push `lamp-control` took last,
+/// shaped as [`install_made`]: only the push `pai-control` took last,
 /// within [`PUSH_WITHIN_MS`], its bytes read once and hashed, loaded with
 /// every check, held to the protocol's grants and to the computer's own,
 /// never in the place of a skill in `skills` or of another computer's.
@@ -1886,9 +1886,7 @@ fn changed_at(
         // One that can't be read is replaced by a revoke of every computer
         // now, so nothing it held is lost.
         let mut record = revoked(dev).unwrap_or_else(|why| {
-            eprintln!(
-                "lamp-skills: asked: {REVOKED}: {why}: every computer's older pushes refused"
-            );
+            eprintln!("pai-skills: asked: {REVOKED}: {why}: every computer's older pushes refused");
             Changes {
                 changes: vec![Revoked {
                     client: EVERY_COMPUTER.to_owned(),
@@ -1975,7 +1973,7 @@ fn changed_at(
 }
 
 /// Whether a refused install is a grant's, answered with `"code":
-/// "no_grant"` so lamp-control gives the computer `no_grant` (#3869's
+/// "no_grant"` so pai-control gives the computer `no_grant` (#3869's
 /// errors): a permission beyond the protocol's, a topic past presence
 /// (`hear`, `sound`), or a grant this computer was not given.
 fn no_grant(why: &str) -> bool {
@@ -2072,13 +2070,13 @@ fn read_small(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// The developer folder and lamp-control's push, for the manage helper.
+/// The developer folder and pai-control's push, for the manage helper.
 #[derive(Clone, Copy)]
 pub struct Pushes<'a> {
     pub dev: &'a Path,
     pub push: &'a Path,
-    /// Who connected, by its cgroup ([`peer_asker`]): only lamp-control
-    /// asks the pushed requests, and lamp-control asks nothing else
+    /// Who connected, by its cgroup ([`peer_asker`]): only pai-control
+    /// asks the pushed requests, and pai-control asks nothing else
     /// (Reviewer-two on #3504).
     pub asker: Asker,
     /// The Store's public key, which a shared package may not carry
@@ -2093,15 +2091,15 @@ pub struct Pushes<'a> {
 /// Which part asked the manage helper, by its unit ([`asker_of`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asker {
-    /// `lamp-cloud` (the owner's app): the Store's requests and the app's
+    /// `pai-cloud` (the owner's app): the Store's requests and the app's
     /// off and on.
     App,
     /// The voice: what `App` asks, and made skills. The person's yes to a
-    /// skill's task (#6305) is recorded by lamp-control, never here.
+    /// skill's task (#6305) is recorded by pai-control, never here.
     Voice,
-    /// `lamp-control`, a paired computer's door: the pushed requests only.
+    /// `pai-control`, a paired computer's door: the pushed requests only.
     Control,
-    /// `lamp-bridge`, the developer kit (`docs/developer-kit-product.md`):
+    /// `pai-bridge`, the developer kit (`docs/developer-kit-product.md`):
     /// the kit's requests only ([`KIT_REQUESTS`]), and only while the kit is
     /// on (`pai_msgs::kit::on`).
     Bridge,
@@ -2109,29 +2107,28 @@ pub enum Asker {
     Any,
 }
 
-/// `lamp-control`, where the system's manager puts it.
-pub const CONTROL: &str = "/lampos.slice/lampos-parts.slice/lamp-control.service";
-/// `lamp-bridge`, the developer kit's bridge, where the system's manager
-/// puts it (`deploy/product/lamp-bridge.service`'s `Slice=`).
-pub const BRIDGE: &str = "/lampos.slice/lampos-parts.slice/lamp-bridge.service";
+/// `pai-control`, where the system's manager puts it.
+pub const CONTROL: &str = "/pai.slice/pai-parts.slice/pai-control.service";
+/// `pai-bridge`, the developer kit's bridge, where the system's manager
+/// puts it (`deploy/product/pai-bridge.service`'s `Slice=`).
+pub const BRIDGE: &str = "/pai.slice/pai-parts.slice/pai-bridge.service";
 
 /// Where the developer kit's bridge stages a skill's package for the
 /// helper: its own state folder's `skills/`, one file a push,
 /// `<SHA-256>.tar` (`sdk/bridge/src/skills.rs`). The helper only reads it.
-pub const KIT_DIR: &str = "/var/lib/lampos-bridge/skills";
+pub const KIT_DIR: &str = "/var/lib/pai-bridge/skills";
 /// Who a skill the developer kit pushed says pushed it, in its
 /// [`super::PUSHED_FROM`].
 pub const KIT_COMPUTER: &str = "developer kit";
 /// The `client` of a skill the developer kit pushed: never a paired
-/// computer's id (`c_…`, [`client_ok`]), so no request of lamp-control's
+/// computer's id (`c_…`, [`client_ok`]), so no request of pai-control's
 /// names a kit skill, and the kit names no computer's.
 pub const KIT_CLIENT: &str = "kit";
 /// The developer kit's requests, each one key: `{"install_kit": SHA256}`,
 /// `{"list_kit": {}}` and `{"remove_kit": NAME}`.
 pub const KIT_REQUESTS: [&str; 3] = ["install_kit", "list_kit", "remove_kit"];
 /// The answer to the kit's requests while the kit is off.
-pub const KIT_OFF: &str =
-    "the developer kit is off on this lamp: turn on Connect SDK in the app, then try again";
+pub const KIT_OFF: &str = "the developer kit is disabled on this lamp";
 
 /// The kit's staged packages to give `asker` ([`Pushes::kit`]): `kit_dir`
 /// to the bridge (or any peer in the tests) while the kit is on (`kit_on`:
@@ -2155,7 +2152,7 @@ pub const NOT_THE_KITS: &str = "only the developer kit asks for its own skills (
 
 /// Why a request isn't taken from the part that asked it.
 pub const NOT_ITS_REQUEST: &str =
-    "only lamp-control asks for pushed skills, and it asks for nothing else";
+    "only pai-control asks for pushed skills, and it asks for nothing else";
 
 /// `unix_ms` as UTC, `2026-10-30T06:22:45Z`: a pushed skill's `pushed_at`
 /// in `list_pushed_by`'s answer, as control.md shows it.
@@ -2220,7 +2217,7 @@ fn now_unix_ms() -> u64 {
         .map_or(0, |since| since.as_millis() as u64)
 }
 
-/// A paired computer's id as lamp-control gives it: `c_` and up to 64
+/// A paired computer's id as pai-control gives it: `c_` and up to 64
 /// lowercase letters, digits and `_`.
 fn client_ok(client: &str) -> bool {
     client.len() <= 66
@@ -2338,7 +2335,7 @@ fn pushed_request(
                     })
                 })
                 .collect();
-            // The list itself: lamp-control answers it as `skills`
+            // The list itself: pai-control answers it as `skills`
             // (docs/control.md, piece 7). Wrapped here too, a client got
             // `{"skills": {"skills": [...]}}` (lamp-75c9, 30 Oct 13:23).
             Ok(serde_json::Value::Array(listed))
@@ -2360,7 +2357,7 @@ fn pushed_request(
                 Some(from) if from.client == asker => {
                     taken_off(pushes.dev, None, name, Some(wait), Some(&asker)).map(|left| {
                         if let Some(left) = left {
-                            eprintln!("lamp-skills: asked: removed {name}, but {left}");
+                            eprintln!("pai-skills: asked: removed {name}, but {left}");
                         }
                         serde_json::Value::from(removed_said(name))
                     })
@@ -2476,7 +2473,7 @@ fn functions_of(skill: &Skill) -> Vec<&str> {
 /// then [`Skill::made_refuses`]; and a skill that loads now and would not
 /// beside it, its function taken (a pushed skill earlier by name than it),
 /// refuses it too, so a push never turns another skill off. With no
-/// developer folder (`lamp-skills check` on a computer of one's own), the
+/// developer folder (`pai-skills check` on a computer of one's own), the
 /// skills folder alone. The place is deleted whatever the result.
 fn kit_loaded(
     skills: &Path,
@@ -2547,7 +2544,7 @@ fn kit_loaded(
     checked
 }
 
-/// `lamp-skills check`: the skill folder `dir` held to every check a push
+/// `pai-skills check`: the skill folder `dir` held to every check a push
 /// from the developer kit meets on this lamp ([`install_kit_at`]), beside
 /// the skills folder `skills` (none there on a computer of one's own), with
 /// nothing installed and no package written: its files plain and within
@@ -2562,7 +2559,7 @@ pub fn kit_check(skills: &Path, dir: &Path) -> Result<Skill, String> {
 }
 
 /// [`kit_check`], and with the developer folder `dev` (the running
-/// program's, `LAMP_SKILLS_DEV_DIR` on a lamp) every rule of the folder the
+/// program's, `PAI_SKILLS_DEV_DIR` on a lamp) every rule of the folder the
 /// helper's install holds too: never a computer's push of its name, and
 /// never a function a skill there has, nor one that would turn a skill
 /// there off ([`kit_loaded`]).
@@ -2626,7 +2623,7 @@ pub fn kit_check_in(skills: &Path, dev: Option<&Path>, dir: &Path) -> Result<Ski
     Ok(skill)
 }
 
-/// [`kit_check`]'s answer as `lamp-skills check` prints it: the skill, what
+/// [`kit_check`]'s answer as `pai-skills check` prints it: the skill, what
 /// it may use and how it starts, in plain words.
 pub fn kit_said(skill: &Skill) -> String {
     let start = match (&skill.tool, skill.triggers.is_empty()) {
@@ -2848,7 +2845,7 @@ pub fn remove_kit_at(
     }
     let left = taken_off_held(dev, None, name, Some(KIT_CLIENT))?;
     if let Some(left) = left {
-        eprintln!("lamp-skills: asked: removed {name}, but {left}");
+        eprintln!("pai-skills: asked: removed {name}, but {left}");
     }
     Ok(removed_said(name))
 }
@@ -3205,7 +3202,7 @@ fn moved_in(
     };
     let (loaded, _) = super::load_all(skills);
     Ok(format!(
-        "{what} {from}. It may use: {}. A running lamp-skills loads it within 2 s. {}",
+        "{what} {from}. It may use: {}. A running pai-skills loads it within 2 s. {}",
         skill.permissions.said(),
         functions_said(&loaded)
     ))
@@ -3226,7 +3223,7 @@ pub fn remove(skills: &Path, state: Option<&Path>, name: &str) -> Result<String,
 
 /// What a remove says once the skill is gone for the running program.
 fn removed_said(name: &str) -> String {
-    format!("removed {name}: a running lamp-skills lets it go within 2 s")
+    format!("removed {name}: a running pai-skills lets it go within 2 s")
 }
 
 /// The running program's state folder on a product lamp (its unit's
@@ -3234,7 +3231,7 @@ fn removed_said(name: &str) -> String {
 /// on are kept ([`super::OFF_FILE`], [`super::ON_FILE`]), the owner's
 /// yes to a skill's camera ([`super::CAMERA_FILE`]), and the one-time
 /// carries made ([`super::CARRIED_FILE`]).
-pub const STATE_DIR: &str = "/var/lib/lampos-skills-state";
+pub const STATE_DIR: &str = "/var/lib/pai-skills-state";
 
 /// The owner's yes to the skill `name` seeing the camera's picture kept,
 /// or with `allow` false taken back, in `state`'s [`super::CAMERA_FILE`]
@@ -3536,8 +3533,8 @@ fn taken_off_held(
         }
         // And its seen_more (#6543), the same way.
         forget_seen_more(state, name).map_err(|why| format!("not removed: {why}"))?;
-        // And the owner's yes to its task (#6305), likewise: lamp-control
-        // keeps it, so it is asked to take it back. lamp-control off or not
+        // And the owner's yes to its task (#6305), likewise: pai-control
+        // keeps it, so it is asked to take it back. pai-control off or not
         // reached removes the skill still (no task runs without it), and
         // the journal says the yes may stay.
         if let Err(why) = pai_voice::skill_task_yes::forget_by(
@@ -3545,7 +3542,7 @@ fn taken_off_held(
             name,
         ) {
             eprintln!(
-                "lamp-skills: {name}: its task's yes, if any, was not taken back from lamp-control: {why}"
+                "pai-skills: {name}: its task's yes, if any, was not taken back from pai-control: {why}"
             );
         }
     }
@@ -3744,7 +3741,7 @@ pub fn store_key(key_file: &Path) -> Result<[u8; 32], String> {
 
 /// Installs the package at `url`, from the Skills Store, in `skills`, and
 /// says what was done. Only as [`asked`] takes it, from root's manage
-/// helper; `lamp-cloud` passes the URL and writes nothing.
+/// helper; `pai-cloud` passes the URL and writes nothing.
 ///
 /// In order, and nothing is written before the last step: the URL must be
 /// https ([`store_url_ok`]); the package is fetched through `channel` into
@@ -3847,31 +3844,31 @@ pub struct Store<'a> {
 }
 
 /// Where the manage helper listens on a product lamp
-/// (`deploy/product/lamp-skills-manage.socket`): root's socket, which only
+/// (`deploy/product/pai-skills-manage.socket`): root's socket, which only
 /// the group `lampos` may connect to. systemd holds it and starts
-/// `lamp-skills asked` as root for each connection, with the connection as
+/// `pai-skills asked` as root for each connection, with the connection as
 /// its standard input and output ([`asked`]).
-pub const MANAGE_SOCKET: &str = "/run/lampos-skills-manage/manage.sock";
+pub const MANAGE_SOCKET: &str = "/run/pai-skills-manage/manage.sock";
 
 /// The units that may ask the manage helper, where the system's manager
-/// puts them (each one's `Slice=` in its product unit): `lamp-cloud`, for
-/// the app's remove and a Store install, and `lamp-voice`, for a made
+/// puts them (each one's `Slice=` in its product unit): `pai-cloud`, for
+/// the app's remove and a Store install, and `pai-voice`, for a made
 /// skill put on once kept (#1685). Any other part in the group `lampos` may
 /// connect, but is refused before its line is read (the reviewer's P3 on
 /// #2429), as the keys helper does (`pai_setup::keys`, #2167).
 pub const ASKERS: [&str; 3] = [APP_LINK, VOICE_LINK, CONTROL];
-/// `lamp-voice`, where the system's manager puts it: also the only peer
-/// whose requested-audio contexts and private audio ops lamp-skills' call
+/// `pai-voice`, where the system's manager puts it: also the only peer
+/// whose requested-audio contexts and private audio ops pai-skills' call
 /// socket takes (#6128, `watch::from_the_voice`).
-pub const VOICE_LINK: &str = "/lampos.slice/lampos-voice.slice/lamp-voice.service";
-/// `lamp-cloud`, the owner's app's link, where the system's manager puts
-/// it: also the only peer whose `guard.on` and `guard.off` lamp-skills'
+pub const VOICE_LINK: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
+/// `pai-cloud`, the owner's app's link, where the system's manager puts
+/// it: also the only peer whose `guard.on` and `guard.off` pai-skills'
 /// call socket takes (#2562, `watch::from_the_app`).
-pub const APP_LINK: &str = "/lampos.slice/lampos-parts.slice/lamp-cloud.service";
+pub const APP_LINK: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
 
 /// The refusal to any other peer.
 pub const NOT_AN_ASKER: &str =
-    "only the app's link, the voice and lamp-control may change the lamp's skills";
+    "only the app's link, the voice and pai-control may change the lamp's skills";
 
 /// Whether `/proc/<pid>/cgroup`'s text puts the process in one of
 /// [`ASKERS`] (or a cgroup under one): the unified hierarchy's line
@@ -3881,7 +3878,7 @@ pub fn from_an_asker(cgroup: &str) -> bool {
 }
 
 /// Which of [`ASKERS`] `/proc/<pid>/cgroup`'s text puts the process in,
-/// if any: lamp-control's own requests are not the app's, and the voice's
+/// if any: pai-control's own requests are not the app's, and the voice's
 /// yes to a skill's task is the voice's alone.
 pub fn asker_of(cgroup: &str) -> Option<Asker> {
     if from_one_of(cgroup, &[CONTROL]) {
@@ -3915,11 +3912,11 @@ pub fn from_one_of(cgroup: &str, units: &[&str]) -> bool {
 }
 
 /// In the helper's own environment (its unit's, never the peer's), `on`
-/// lets any peer ask: only for the tests that drive `lamp-skills asked` over
+/// lets any peer ask: only for the tests that drive `pai-skills asked` over
 /// a socket pair of their own, and those that drive the running program's
 /// `guard` op on its call socket (#2562). No unit sets it, and
 /// `lamp-update`'s product unit has no way to.
-pub const ANY_ASKER: &str = "LAMP_SKILLS_ANY_ASKER";
+pub const ANY_ASKER: &str = "PAI_SKILLS_ANY_ASKER";
 
 /// Whether the peer on standard input (the socket systemd hands over) is
 /// one of [`ASKERS`], by its credentials (`SO_PEERCRED`) and its cgroup.
@@ -3947,7 +3944,7 @@ pub fn peer_asker() -> Option<Asker> {
 
 /// [`asked`]'s `forget_counts`: both files deleted, or why not; both locks
 /// waited for within one `lock_wait` in all, so the answer comes while
-/// `lamp-cloud` still waits for it.
+/// `pai-cloud` still waits for it.
 fn forget_counts(state: &Path, made: &Path, lock_wait: Duration) -> Result<String, String> {
     let until = Instant::now() + lock_wait;
     crate::usage::forget(state, lock_wait).map_err(|error| format!("the runs counted: {error}"))?;
@@ -3960,9 +3957,9 @@ fn forget_counts(state: &Path, made: &Path, lock_wait: Duration) -> Result<Strin
 pub const ASKED_MOST: u64 = 4_096;
 
 /// The start time (field 22, in clock ticks since boot) from a
-/// `/proc/<pid>/stat` line, as lamp-play's and lamp-apps' peers read it
+/// `/proc/<pid>/stat` line, as pai-play's and lamp-apps' peers read it
 /// (`pai_play::peer::start_of_stat`): the command's name may hold spaces
-/// and brackets, so the fields are counted after its last `)`. lamp-skills
+/// and brackets, so the fields are counted after its last `)`. pai-skills
 /// reads the voice's peer's twice around its cgroup (#8475).
 pub fn start_of_stat(stat: &str) -> Option<u64> {
     let after = &stat[stat.rfind(')')? + 1..];
@@ -3993,7 +3990,7 @@ fn task_folder(skills: &Path, dev: Option<&Path>, name: &str) -> Option<(PathBuf
 /// `{"task_asks": NAME}`): `{"name", "sha256", "grants", "task", "from",
 /// "package", "tool"}`, its folder hashed now ([`crate::task::folder_sha256`]),
 /// where its script came from and the SHA-256 of the package it went on as
-/// ([`installed_from`], null for none). Whether the owner agreed is lamp-control's to say,
+/// ([`installed_from`], null for none). Whether the owner agreed is pai-control's to say,
 /// never this helper's (`pai_voice::skill_task_yes::agreed_by`).
 /// `{"task": null}` for a skill with no `do.task`, or none of that name.
 /// Refused for a skill that may not carry one ([`crate::task::origin_refuses`]).
@@ -4031,7 +4028,7 @@ pub fn task_asks(
     } else if crate::task::made_with_code(&folder, pushed) {
         crate::task::FROM_MADE.to_owned()
     } else if crate::task::agent_from_file(&folder, pushed) {
-        // One the person asked the voice for (`LAMP_MAKE_NO_CANNOT`, its
+        // One the person asked the voice for (`PAI_MAKE_NO_CANNOT`, its
         // card marked so), never said to come from a file.
         let card = fs::read_to_string(folder.join("SKILL.md")).unwrap_or_default();
         if card
@@ -4061,7 +4058,7 @@ pub fn task_asks(
 /// One request to the manage helper, read from `input`, done in `skills`,
 /// and answered on `output` in one line: `{"done": WHAT}` or
 /// `{"refused": WHY}`; true when it was done. Each is checked here, whoever
-/// asked, not only by the asker (`lamp-cloud`'s `skills.remove` and
+/// asked, not only by the asker (`pai-cloud`'s `skills.remove` and
 /// `skills.install`, #1722):
 /// - `{"remove": NAME}`, a skill taken off by [`remove`]'s steps: a name
 ///   that is not a skill's and a core skill are refused; a skill renamed
@@ -4086,7 +4083,7 @@ pub fn task_asks(
 /// - `{"seen_more": NAME}` or `{"seen_more_off": NAME}`, the owner's yes to
 ///   the skill hearing `humans/doing_more` given or taken back in the app
 ///   (#6543), kept in `state` by [`seen_more`];
-/// - `{"forget_counts": {}}`, the person's no to reports (`lamp-cloud`'s
+/// - `{"forget_counts": {}}`, the person's no to reports (`pai-cloud`'s
 ///   health report, "Skills, counted"): the skills' run totals in `state`
 ///   ([`crate::usage::forget`]) and the voice's made-skill counts in `made`
 ///   (`pai_voice::made_counts::forget`) deleted, each under its writers'
@@ -4120,7 +4117,7 @@ pub fn asked(
         let swept = swept(skills);
         if !swept.is_empty() {
             eprintln!(
-                "lamp-skills: asked: deleted {} folders an unfinished install or remove left in {}: {}",
+                "pai-skills: asked: deleted {} folders an unfinished install or remove left in {}: {}",
                 swept.len(),
                 skills.display(),
                 swept.join(", ")
@@ -4147,12 +4144,12 @@ pub fn asked(
         .find_map(|key| only(key).map(|value| (*key, value)));
     let bridge = pushes.is_some_and(|pushes| pushes.asker == Asker::Bridge);
     let done: Result<serde_json::Value, String> = match pushed_asked {
-        // The developer kit's own skills (lamp-bridge), only in developer
+        // The developer kit's own skills (pai-bridge), only in developer
         // mode: the caller gives `kit` then alone.
         _ if kit_asked.is_some() => kit_answer(skills, state, pushes, kit_asked, lock_wait),
         // The bridge asks for nothing else.
         _ if bridge => Err(NOT_THE_KITS.to_owned()),
-        // Skills pushed from a computer (#3869), asked by lamp-control.
+        // Skills pushed from a computer (#3869), asked by pai-control.
         Some((key, value)) => match pushes {
             Some(pushes) if matches!(pushes.asker, Asker::App | Asker::Voice) => {
                 Err(NOT_ITS_REQUEST.to_owned())
@@ -4241,7 +4238,7 @@ pub fn asked(
             (Some(serde_json::Value::String(name)), _) => {
                 taken_off(skills, Some(state), name, Some(lock_wait), None).map(|left| {
                     if let Some(left) = left {
-                        eprintln!("lamp-skills: asked: removed {name}, but {left}");
+                        eprintln!("pai-skills: asked: removed {name}, but {left}");
                     }
                     removed_said(name)
                 })
@@ -4272,7 +4269,7 @@ pub fn asked(
         }
         Err(why) => serde_json::json!({ "refused": why }),
     };
-    eprintln!("lamp-skills: asked: {answer}");
+    eprintln!("pai-skills: asked: {answer}");
     writeln!(output, "{answer}")?;
     output.flush()?;
     Ok(done.is_ok())
@@ -4395,7 +4392,7 @@ pub(super) fn list_with_parts(skills: &Path, parts: &super::Parts) -> Result<Str
 mod tests {
     use super::*;
 
-    /// #8475: the voice's peer's start time, read as lamp-play reads it,
+    /// #8475: the voice's peer's start time, read as pai-play reads it,
     /// counted after the command's last bracket.
     #[test]
     fn a_peers_start_time_is_counted_after_the_commands_last_bracket() {
@@ -4546,7 +4543,7 @@ mod tests {
     }
 
     /// The daily journal, `daily.json` in the same state folder, holds the
-    /// folder's lock for as long as `lamp-skills` runs: the manage helper
+    /// folder's lock for as long as `pai-skills` runs: the manage helper
     /// still answers a no at once and deletes the run totals, never left
     /// waiting until systemd kills it at 60 s.
     #[test]
@@ -4603,12 +4600,12 @@ mod tests {
     fn the_askers_cgroups_are_their_product_units_slices() {
         for (unit, text) in [
             (
-                "lamp-cloud.service",
-                include_str!("../../../deploy/product/lamp-cloud.service"),
+                "pai-cloud.service",
+                include_str!("../../../deploy/product/pai-cloud.service"),
             ),
             (
-                "lamp-voice.service",
-                include_str!("../../../deploy/product/lamp-voice.service"),
+                "pai-voice.service",
+                include_str!("../../../deploy/product/pai-voice.service"),
             ),
         ] {
             let slice = text
@@ -4628,25 +4625,25 @@ mod tests {
         }
     }
 
-    /// #2429: only lamp-cloud and the voice, at the system's place for each,
+    /// #2429: only pai-cloud and the voice, at the system's place for each,
     /// may ask the manage helper; another part, or a same-named unit a user's
     /// manager made, may not.
     #[test]
     fn only_lamp_cloud_and_the_voice_may_ask_the_manage_helper() {
         assert!(from_an_asker(
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n"
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n"
         ));
         assert!(from_an_asker(
-            "0::/lampos.slice/lampos-voice.slice/lamp-voice.service/worker\n"
+            "0::/pai.slice/pai-voice.slice/pai-voice.service/worker\n"
         ));
         assert!(from_an_asker(
-            "1:name=systemd:/lampos.slice/lampos-parts.slice/lamp-cloud.service\n"
+            "1:name=systemd:/pai.slice/pai-parts.slice/pai-cloud.service\n"
         ));
         for other in [
-            "0::/lampos.slice/lampos-parts.slice/lamp-body.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service-not\n",
-            "0::/user.slice/user-1000.slice/user@1000.service/lamp-cloud.service\n",
-            "4:cpu:/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-body.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service-not\n",
+            "0::/user.slice/user-1000.slice/user@1000.service/pai-cloud.service\n",
+            "4:cpu:/pai.slice/pai-parts.slice/pai-cloud.service\n",
             "",
         ] {
             assert!(!from_an_asker(other), "{other:?}");
@@ -4713,7 +4710,7 @@ mod tests {
             ".install-desk-tutor-12345678901",
             ".installer-desk-tutor-4242",
             ".removed-../x-1",
-            ".lamp-skills.lock",
+            ".pai-skills.lock",
         ] {
             assert!(!left_by_a_run(name), "{name}");
         }

@@ -1,28 +1,29 @@
 # Connect your computer to your lamp
 
-For a developer whose lamp's owner has turned on developer access in the
-app. It takes about five minutes and ends with your program talking to the
-lamp. It is short on purpose: the whole protocol is
+These steps apply to paired control on port 7731. The [public SDK](../../../sdk/README.md)
+uses the bridge on port 8765, open by default after setup to any computer
+on the lamp's network. Use `pai robots` and `pai doctor` for the SDK.
+No pairing code or approval is required for that connection.
+
+Pairing takes about five minutes. The whole protocol is in
 [control.md](../control.md), every SDK call is in
-[sdk/GUIDE.md](../../sdk/GUIDE.md), and the ten-minute quick-start (the fake
-lamp, a first program, lamp-mcp, skills) is [develop.md](../develop.md).
+[sdk/README.md](../../../sdk/README.md), and the ten-minute quick-start (the fake
+lamp, a first program, pai-mcp, skills) is [develop.md](../develop.md).
 
 You need:
 
-- a lamp, and its owner with the app for steps 1 and 2 (the owner decides
+- a lamp, and its owner with the app for step 2 (the owner decides
   what your computer may do, and can take it back at any time);
 - a computer on the same network as the lamp, with Python 3.10 or newer.
 
-## 1. The owner turns developer access on
+## 1. Join the lamp's network
 
-In the app, the owner opens Lamp's settings, then the row **Developer
-computers**, and turns on the switch **Developer access**. The lamp starts
-its door within moments. Until then nothing listens on port 7731, so a
-computer that tries gets a refused connection (see "If it fails").
+The paired listener starts automatically after setup. The app's **Connect SDK**
+switch can close or reopen both the paired listener and the SDK bridge.
 
 ## 2. Get a code and a pin from the app
 
-On that page the owner taps **Add a developer computer** and ticks what it
+In the app, the owner opens **Developer computers**, taps **Add a developer computer** and ticks what it
 may do (the grants). Then comes **Check with Lamp**: Lamp says the first 8
 characters of its pin aloud, the app shows the same 8, and the owner taps
 **They match** or **They don't match**. That is how you know the app is
@@ -54,7 +55,7 @@ Install from the default branch, `main`. To install without a clone, run
 
 ```sh
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
-pip install "git+https://github.com/autonomous-ai/physical-ai@main#subdirectory=os/sdk/python"
+pip install "git+https://github.com/autonomous-ai/physical-ai@main#subdirectory=os/crates/tasks/script-helper"
 ```
 
 or from a checkout:
@@ -62,11 +63,11 @@ or from a checkout:
 ```sh
 git clone --branch main https://github.com/autonomous-ai/physical-ai.git && cd physical-ai
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
-pip install ./os/sdk/python
+pip install ./os/crates/tasks/script-helper
 ```
 
 On Debian or Ubuntu, run `sudo apt install python3-venv` first. The
-JavaScript SDK is in [sdk/js](../../sdk/js/README.md).
+JavaScript SDK is in [sdk/js](../../../sdk/js/README.md).
 
 Check it installed: `lamp --help` lists `pair`, `find`, `fake`, `hello` and
 `skill` (a newer build adds more).
@@ -124,7 +125,7 @@ asyncio.run(main())
 ```
 
 The lamp says the line in its own voice. More programs are in
-[sdk/python/examples](../../sdk/python/examples/); `lamp-mcp` serves the lamp
+[crates/tasks/script-helper/examples](../../crates/tasks/script-helper/examples/); `pai-mcp` serves the lamp
 to an agent ([develop.md](../develop.md), section 4).
 
 ## If it fails
@@ -138,7 +139,7 @@ on 17 Nov 2026 (`lampos` 0.2.0); the address you gave shows here as `HOST`.
 | `lamp: wrong_lamp: no pin to check the lamp by: the 64 hex the owner's app shows with the code` | `--pin` is missing or not the 64 hex characters. | Copy the whole pin the app shows with the code. |
 | `lamp: wrong_lamp: the certificate at HOST is not the lamp's: …` (the two fingerprints follow) | Something answered at that address, but not the lamp with that pin. | Check the address; check the pin is from this lamp's screen. |
 | `lamp: not_paired: no pairing here for that lamp: run `lamp pair` first` | `lamp hello` (or a program) ran before a pairing was kept on this computer. | Pair first. |
-| A Python traceback ending in `ConnectionRefusedError: [Errno 111] Connect call failed ('HOST', PORT)` | Nothing listens at that address and port: the owner has not turned developer access on, or the address is wrong. | Ask the owner to turn developer access on; check the address. |
+| A Python traceback ending in `ConnectionRefusedError: [Errno 111] Connect call failed ('HOST', PORT)` | Nothing listens at that address and port. | Check the address, the network and whether the owner disabled Connect SDK. |
 | A traceback ending in `OSError: [Errno 65] No route to host`, on a Mac | macOS's Local Network privacy setting can stop Python from reaching the lamp: `ping` and `nc -vz HOST 7731` from Terminal work, yet Python never appears in the setting, so you are never asked (seen with python.org Python 3.12). | Open System Settings, Privacy & Security, **Local Network**, and turn on Python if it is listed. If it is not, relay through `nc`, which Terminal may use: see "On a Mac when Python is not listed" below. |
 | A traceback ending in `socket.gaierror: [Errno -2] Name or service not known` | The computer cannot resolve the lamp's name. | Use the lamp's IP address, and check the computer is on the lamp's network. |
 
@@ -167,7 +168,7 @@ SDK builder's Mac. A program that reconnects right after closing can be
 refused for about half a second while the loop restarts: retry once.
 
 The lamp's own refusals come back in the same shape. From
-[sdk/GUIDE.md](../../sdk/GUIDE.md), "Connect, pair, limits":
+[sdk/README.md](../../../sdk/README.md), "Connect, pair, limits":
 
 - `unpaired` "no pairing code is out: ask for one in the app" (the code ran
   out, was voided by a newer one, or the owner cancelled it): ask for a new

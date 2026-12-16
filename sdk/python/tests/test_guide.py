@@ -117,11 +117,7 @@ def found_here(monkeypatch: Any) -> None:
     monkeypatch.setattr(cli.socket, "create_connection", create_connection)
 
 
-def test_the_one_install_line_is_the_releases_wheel_from_github():
-    # The owner (3 Dec): no install from the robot's /pip/, nor a branch's archive (some 600 MB a
-    # laptop): the published wheel on GitHub, the one line. A source build's version can
-    # advance before its wheel is published; never point a new developer at a missing release.
-    # Advance this pin with the guide only after that release's install has been verified.
+def test_the_one_install_line_pins_the_pypi_release():
     blocks = re.findall(r"^```sh\n(.*?)^```$", GUIDE.read_text(), re.S | re.M)
     lines = [
         line.removeprefix("uv ")  # step 1 installs with uv, which fetches its own Python
@@ -129,7 +125,12 @@ def test_the_one_install_line_is_the_releases_wheel_from_github():
         for line in block.splitlines()
         if line.startswith(("pip install", "uv pip install"))
     ]
-    assert lines == [_version.install_line()]
+    # Preparing an unpublished build must not direct a first-time user to a missing wheel.
+    log = GUIDE.with_name("CHANGELOG.md").read_text()
+    headings = re.findall(r"^## (0\.1\.\d+(?:rc\d+)?) (.*)$", log, re.M)
+    assert headings[0][0] == _version.__version__
+    published = next(version for version, status in headings if "not released" not in status)
+    assert lines == [f"pip install {_version.DISTRIBUTION}=={published}"]
 
 
 def test_every_output_block_says_it_is_what_the_command_prints():
@@ -147,29 +148,19 @@ def test_every_output_block_says_it_is_what_the_command_prints():
     assert not unlabelled, unlabelled
 
 
-def test_the_repository_front_page_is_this_start_page():
-    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the robot's video.
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("root_readme", GUIDE.parent / "root_readme.py")
-    front = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(front)
-    page = (GUIDE.parents[1] / "README.md").read_text()
-    assert page == front.build(GUIDE.read_text()), "the front page is behind the start page: run python3 sdk/root_readme.py"
-    # The top, since 16 Dec 2026: the project's name, one paragraph, then the robots' video. Its
-    # bare address stands alone on a line, between blank ones, where GitHub puts a player.
-    top = page.split("\n")[:6]
-    assert top[0] == "# PhysicalAI" and top[2].startswith('**The "Android" for physical AI agents.**')
-    assert top[4] == front.VIDEO and top[1] == top[3] == top[5] == ""
-    assert front.VIDEO.startswith("https://github.com/user-attachments/assets/")
-    # The banner before it, a GIF, stays in the repository.
-    assert (GUIDE.parents[1] / front.GIF).stat().st_size < 10_000_000
-    for target in re.findall(r"\]\((sdk/[^)#]*)", page):
-        assert (GUIDE.parents[1] / target).exists(), target
+def test_front_page_kit_links_and_images_exist():
+    # The kit CI archive includes README.md and sdk/ but omits robots/ and agents/.
+    # The repository link checker covers those directories and heading anchors.
+    root = GUIDE.parents[1]
+    page = (root / "README.md").read_text()
+    for target in re.findall(r'(?:\]\(|(?:src|href)=")(?:\./)?(sdk/[^"#?)]+)', page):
+        path = root / target
+        assert path.exists(), target
+        if target == "sdk/media/banner.gif":
+            assert path.stat().st_size < 10_000_000
 
 
 def test_every_console_block_says_how_it_is_checked():
-    # The start page keeps one, pai doctor, which only reads; the rest went with Part 1's pages.
     steps = console_steps(GUIDE)
     assert steps and all(check in ("fake", "read-only") for check, _, _ in steps)
     assert console_steps(LIBRARY) == []  # the library's page is Python only

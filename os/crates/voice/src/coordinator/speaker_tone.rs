@@ -7,8 +7,7 @@
 //!
 //! The speaker check (`crate::speaker_check`, #812): requests taken from
 //! `selftest/speaker/request` and answered on `selftest/speaker` at once,
-//! from the lamp's own last speaking turn; nothing is played for it. Off
-//! unless `LAMP_SELFTEST_SPEAKER=on`. It is a check, not the conversation: a
+//! from the lamp's own last speaking turn; nothing is played for it. A
 //! request that cannot be read or an answer that cannot be written is said
 //! once in the log and switches the check off for the rest of the service;
 //! the voice goes on.
@@ -17,9 +16,6 @@ use crate::speaker_check::{self, Turns};
 use pai_audio::evidence::EchoEvidence;
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{SpeakerCheck, SpeakerCheckRequest};
-
-/// The switch.
-pub(super) const ENVIRONMENT: &str = "LAMP_SELFTEST_SPEAKER";
 
 pub(super) struct SpeakerEcho {
     requests: Subscriber,
@@ -30,28 +26,16 @@ pub(super) struct SpeakerEcho {
 }
 
 impl SpeakerEcho {
-    /// The check's requests and answers, if the switch says `on` and the
-    /// bus can be used.
+    /// A failed subscription must not stop the conversation.
     pub(super) fn from_environment() -> Option<Self> {
-        Self::from_switch(
-            std::env::var(ENVIRONMENT).ok().as_deref(),
-            Bus::from_environment,
-        )
+        Self::open(Bus::from_environment)
     }
 
-    /// As [`Self::from_environment`], with the switch's value given: anything
-    /// but `on` is no check, and the bus is not even opened.
-    pub(super) fn from_switch(
-        switch: Option<&str>,
-        bus: impl FnOnce() -> io::Result<Bus>,
-    ) -> Option<Self> {
-        if switch != Some("on") {
-            return None;
-        }
+    pub(super) fn open(bus: impl FnOnce() -> io::Result<Bus>) -> Option<Self> {
         match bus().and_then(|bus| Self::on(&bus)) {
             Ok(check) => Some(check),
             Err(error) => {
-                eprintln!("lamp-voice: the self-test's speaker check is not offered: {error}");
+                eprintln!("pai-voice: the self-test's speaker check is not offered: {error}");
                 None
             }
         }
@@ -104,7 +88,7 @@ impl SpeakerEcho {
         let request = match message.parse::<SpeakerCheckRequest>() {
             Ok(request) => request,
             Err(error) => {
-                eprintln!("lamp-voice: a speaker check request that is not one: {error}");
+                eprintln!("pai-voice: a speaker check request that is not one: {error}");
                 return;
             }
         };
@@ -152,7 +136,7 @@ impl SpeakerEcho {
     fn fail(&mut self, what: &str, error: &io::Error) {
         if !self.off {
             eprintln!(
-                "lamp-voice: the self-test's speaker check is off for this service: {what}: {error}"
+                "pai-voice: the self-test's speaker check is off for this service: {what}: {error}"
             );
         }
         self.off = true;

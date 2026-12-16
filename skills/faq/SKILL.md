@@ -1,7 +1,7 @@
 ---
 name: faq
 description: How to use this lamp. Call when someone asks "how do I...?", "how do reminders work?", "what can you do?", "where do I link Gmail or my calendar?", "what does the button do?", "who made you?", "where can I buy you?", "what's your website?", "help"; not for their own reminders or timers (list_reminders). Answer only from what it tells you.
-when: When asked how to use it, what it can do, where to link Gmail, its button, agent or model, who made it, where to buy it, or for help; not for their own reminders or timers (list_reminders).
+when: When asked 'what can you do?', 'what are your skills?', how to use it, linking Gmail, its button, agent or model, who made or sells it, or help; not for their own reminders or timers (list_reminders).
 ---
 
 # How to use the lamp
@@ -27,7 +27,7 @@ lamp".
 
 Which agent and text model it runs now are not in the notes: the voice
 reads them from the lamp's own settings at answer time (the lamp's default
-agent from lamp-tasks, the text model the voice started with, the relay's or
+agent from pai-tasks, the text model the voice started with, the relay's or
 a person's own key's) and tells them beside the agent section, so the answer
 is true for that lamp, never one fixed name.
 

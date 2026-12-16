@@ -1,0 +1,38 @@
+# lampOS world: one snapshot of the moment, merged from the senses' topics and said on the bus as
+# world/state for the other parts to read (lampOS/docs/world.md, #9154, the core loop #9152).
+# Counts and states only: no words, names, face ids or pictures; no actuator, microphone or
+# speaker of its own.
+# The voice's use of the snapshot is controlled separately.
+[Unit]
+Description=lampOS world (lamp-world)
+PartOf=lampos.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/lampos-setup/done
+After=local-fs.target lamp-voice.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=lampos
+Group=lampos
+Slice=lampos-parts.slice
+Nice=10
+# The lamp's own zone, followed as it changes, for its quiet hours.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
+ExecStart=/opt/lampOS/world/current/lamp-world --zone system --bus-root /run/lampos-bus
+Restart=on-failure
+RestartSec=10s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lamp-world
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/lampos-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=lampos.target

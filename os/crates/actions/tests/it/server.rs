@@ -178,7 +178,7 @@ fn the_list_is_there_a_call_changes_the_control_and_anything_else_is_refused_in_
         50
     );
     assert_eq!(level.load(Ordering::Acquire), 50);
-    // lamp-control's step and mute: the voice's own changes, answered in
+    // pai-control's step and mute: the voice's own changes, answered in
     // numbers, never in the model's list either.
     let call = |name: &str, args: serde_json::Value| {
         ask(
@@ -614,7 +614,7 @@ fn a_caller_is_answered_at_once_and_an_idle_server_still_reports_and_stops() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-/// The caps' store is from a later build (`LAMP_OUTPUT_CAPS`; the first
+/// The caps' store is from a later build (`PAI_OUTPUT_CAPS`; the first
 /// builder and Jarvis, 21 Oct, for "Updates cover the whole lamp, V3 to
 /// V5"): the server still starts and answers, the caps are off with an empty
 /// snapshot for the ring (Jarvis's P2 on #2425), a cap request is refused as

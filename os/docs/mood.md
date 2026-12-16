@@ -1,6 +1,6 @@
 # Mood: one inner state
 
-`lamp-mood` (`crates/mood`) is the small, deterministic inner state described
+`pai-mood` (`crates/mood`) is the small, deterministic inner state described
 in [Creature](creature.md), task 35 / [#713](https://github.com/autonomous-ai/physical-ai/issues/713).
 It publishes metadata for its readers. It does not command the body,
 ring, working light or speakers, change a microphone's state, or select a
@@ -129,7 +129,7 @@ actuator owner still checks privacy, freshness, cancellation and safety.
 
 ## Published contract
 
-`mood/state` is `lamp_msgs/MoodState` version 1, a `Latest` topic from source
+`mood/state` is `pai_msgs/MoodState` version 1, a `Latest` topic from source
 `mood`, with a one-second promised period and a 2.5-second lifespan. It carries
 `stamp` (clock identity, monotonic microseconds and positive sequence), the
 publisher's `session_id`, `awake`, `energy`, `warmth`, `asleep`, optional
@@ -222,11 +222,11 @@ shape, age and ordering checks before the pure engine accepts an event.
 | `ears/sudden` / `SuddenSound` | `ears` | 1 s | A qualified sudden sound, with onset age included, not a known direction or a wake request. |
 | `air/state` / `AirState` | `air` | 15 s | Fresh CO2 metadata for the sustained air offset. |
 | `schedule/due` / `ScheduleDue` | `schedule` | 3 s | A user-created due-item token, not reminder text, delivery acknowledgement or speech permission. |
-| `humans/familiar` / `HumanFamiliar` | `eyes` | 5 s | The level of the remembered person recognised at the lamp, or none; no name (#1670, `lamp-eyes --visits on`). Held for its lease, never kept. |
-| `humans/seems` / `HumanSeems` | `eyes` | 5 s | How the near face seems, as its kind only (`unsure` is none, the confidence stays the reader's) (#1671, `lamp-eyes --seems` or `--seems-blendshapes`). Only the count of reads in a row of one kind is kept, never a read or whose face. With both of the eyes' readers on (the measure's set-up), only Blendshape V2's reads are taken: a FER+ read (`from: fer_plus`, or no `from`) within 10 s of Blendshape's last (`BLENDSHAPES_HOLD_US`) is dropped, so FER+ never breaks the product reader's run. FER+ alone is taken as before (Ten's 75c9 run on #2602, 22 Oct 02:05: each FER+ smile was followed by Blendshape's `unsure`, and Mood never smiled). |
-| `mood/nudge` / `MoodNudge` | `addons` | 3 s | A kept add-on's nudge (#2530, [addons.md](addons.md)), written only by the add-ons' judge with `LAMP_ADDONS=on`. Energy moves both ways and warmth up only, each 0.1 at most, added before Mood's own clamps, so neither passes them. Held until its `until_us` (10 minutes at most), fading over its last minute; the newest replaces the last; none is taken asleep, and sleep ends one. |
+| `humans/familiar` / `HumanFamiliar` | `eyes` | 5 s | The level of the remembered person recognised at the lamp, or none; no name (#1670, `pai-eyes --visits on`). Held for its lease, never kept. |
+| `humans/seems` / `HumanSeems` | `eyes` | 5 s | How the near face seems, as its kind only (`unsure` is none, the confidence stays the reader's) (#1671, `pai-eyes --seems` or `--seems-blendshapes`). Only the count of reads in a row of one kind is kept, never a read or whose face. With both of the eyes' readers on (the measure's set-up), only Blendshape V2's reads are taken: a FER+ read (`from: fer_plus`, or no `from`) within 10 s of Blendshape's last (`BLENDSHAPES_HOLD_US`) is dropped, so FER+ never breaks the product reader's run. FER+ alone is taken as before (Ten's 75c9 run on #2602, 22 Oct 02:05: each FER+ smile was followed by Blendshape's `unsure`, and Mood never smiled). |
+| `mood/nudge` / `MoodNudge` | `addons` | 3 s | A kept add-on's nudge (#2530, [addons.md](addons.md)), written only by the add-ons' judge with `PAI_ADDONS=on`. Energy moves both ways and warmth up only, each 0.1 at most, added before Mood's own clamps, so neither passes them. Held until its `until_us` (10 minutes at most), fading over its last minute; the newest replaces the last; none is taken asleep, and sleep ends one. |
 
-**On the second voice route** (`LAMP_VOICE_ROUTE=second`, the owner's rule
+**On the second voice route** (`PAI_VOICE_ROUTE=second`, the owner's rule
 of 19 Oct that a voice feature works there too). The two voice inputs
 work on either route. `voice/state` is made
 from the coordinator's ring phase each tick, and `voice/heard` from a
@@ -300,7 +300,7 @@ response.
 The process has this explicit opt-in interface:
 
 ```sh
-lamp-mood serve --zone Asia/Ho_Chi_Minh --bus-root /run/lampos-bus
+pai-mood serve --zone Asia/Ho_Chi_Minh --bus-root /run/pai-bus
 ```
 
 `--zone` is required and resolves an IANA timezone through Jiff's
@@ -310,8 +310,8 @@ Skills take it). `--run-for-ms N` bounds an observational run from 1 to 86,400,0
 `--clock-id ID` is a test-only clock identity override. Duplicate and unknown
 options are rejected.
 
-The product unit, `deploy/product/lamp-mood.service` (#1670), runs
-`lamp-mood serve --zone system --bus-root /run/lampos-bus` as `lampos`, after
+The product unit, `deploy/product/pai-mood.service` (#1670), runs
+`pai-mood serve --zone system --bus-root /run/pai-bus` as `pai`, after
 setup. It takes the expression kind from fresh `humans/seems` messages from
 the eyes. The product uses Blendshape V2. Tests exercise the system zone
 on Linux and verify that stale environment settings cannot disable Mood.
@@ -405,11 +405,11 @@ Focused qualification needs these boundary cases:
 The rule for turning Mood on on a lamp, lamp-4ace first (the first builder on
 #1722, 21:36; the rule as posted on #1670, 21:5x):
 
-- **Builds:** lamp-voice and lamp-expression from a build with #1728 and
-  #1749, so the ring and Expression read Mood's breath, and `lamp-mood` from
+- **Builds:** pai-voice and pai-expression from a build with #1728 and
+  #1749, so the ring and Expression read Mood's breath, and `pai-mood` from
   the same build. lamp-4ace's Expression is pinned by hash, so it moves too.
 - **One publisher.** The ring and Expression read the same fresh `mood/state`. Run trials only where no other Mood service is publishing.
-- **Familiarity stays off** (`lamp-eyes --visits`): new data about a
+- **Familiarity stays off** (`pai-eyes --visits`): new data about a
   person, the owner's decision. With it off, `familiar` is absent and nothing
   else changes.
 
@@ -417,15 +417,15 @@ The rule for turning Mood on on a lamp, lamp-4ace first (the first builder on
 person away from the arm:
 
 ```sh
-sudo MOOD_BIN=/opt/lampOS/mood/current/lamp-mood EVAL=/path/to/lamp-voice-eval \
+sudo MOOD_BIN=/opt/pai/mood/current/pai-mood EVAL=/path/to/pai-voice-eval \
   os/tools/mood-minute.sh [--clap] [--stop-at S]
 ```
 
-It taps `expression/body` for 60 s with Mood off, then starts `lamp-mood` as
+It taps `expression/body` for 60 s with Mood off, then starts `pai-mood` as
 a transient unit (`lamp-mood-check`, as `RUN_AS`, orangepi
 by default) and taps `expression/body` and `mood/state` for 60 s more. Then
 it stops Mood, with nothing installed. The shell only runs the minute: the
-numbers are `lamp-voice-eval mood-minute DIR`'s (`crates/voice-eval/src/mood_minute.rs`),
+numbers are `pai-voice-eval mood-minute DIR`'s (`crates/voice-eval/src/mood_minute.rs`),
 reading the taps it wrote, with Mood's phase from `MoodState::breath_at` and
 the plain one from `plain_breath_phase`, the readers' own. Counts and numbers
 only:
@@ -447,7 +447,7 @@ the ring breathing with the head, and no flicker as Mood starts or stops, is
 watched by eye. Tests: `mood_minute`'s own (5: a tap line read, in step and
 not, the marks, an old state and too few samples), and
 `os/tools/mood-minute-test.sh` (20), with
-stand-ins for `systemctl`, `systemd-run` and `lamp-bus`. A head that follows
+stand-ins for `systemctl`, `systemd-run` and `pai-bus`. A head that follows
 Mood's quicker breath is in step, with off's period 5.2 s and on's 4.34 s. A
 head that keeps the plain breath while Mood's is quicker is not. Mood is
 stopped after. It's refused, with nothing started, when a part is down, Mood
@@ -456,8 +456,8 @@ against the plain breath instead of Mood's fails both cases.
 
 **What each reader says it took** (the first builder on #1722, 20 Oct
 03:54): while it takes a fresh state from Mood, the ring says
-`lamp-voice ring: the ring breathes with Mood: pace 0.81` and Expression
-`lamp-expression: Mood's liveliness -0.31`. Each is said first on the first
+`pai-voice ring: the ring breathes with Mood: pace 0.81` and Expression
+`pai-expression: Mood's liveliness -0.31`. Each is said first on the first
 fresh state, then on a change of 0.05 or more, at most once a minute
 (`pai_msgs::MoodTaken`; `ring_mood.rs` `taken_line`, Expression's
 `runtime::liveliness_line`). A number only. With Mood off there's no fresh
@@ -469,13 +469,13 @@ the same value (`MoodTaken::gone`).
 that turns Mood on for lamp-4ace. It runs Expression in shadow: its own command line without `--enable`, in a drop-in
 of its own, so it plans each move on `expression/state` and asks the body
 for nothing. It's refused, with nothing changed, while a Mood already runs
-(`lamp-mood.service` or a trial's left behind). Then, after the trial's mark so the readers' first lines are
-seen, it starts `lamp-mood` as a transient unit (`lamp-trial-mood`,
+(`pai-mood.service` or a trial's left behind). Then, after the trial's mark so the readers' first lines are
+seen, it starts `pai-mood` as a transient unit (`lamp-trial-mood`,
 as Expression's user). It passes on all of these within
 120 s:
 
 - `mood/state`'s breath at a pace other than 1, its `pace` and `phase` in
-  either order (`lamp-bus latest` prints a message's keys sorted);
+  either order (`pai-bus latest` prints a message's keys sorted);
 - the ring's line and Expression's line above;
 - `expression/state` with `enabled` false, and a drift asked for
   (`drifting`). The drift is a body move: on a lamp with no body, whose
@@ -521,14 +521,14 @@ First can start with a one-minute metadata-only trial of the provisioned
 binary, leaving all physical consumers unchanged:
 
 ```sh
-lamp-mood serve --zone Asia/Ho_Chi_Minh --bus-root /run/lampos-bus --run-for-ms 60000
+pai-mood serve --zone Asia/Ho_Chi_Minh --bus-root /run/pai-bus --run-for-ms 60000
 ```
 
 In another shell, observe the existing topic without retaining input words
 or raw face history:
 
 ```sh
-lamp-bus --root /run/lampos-bus tap mood/state --seconds 60
+pai-bus --root /run/pai-bus tap mood/state --seconds 60
 ```
 
 Expect the current host clock identity, one publisher session, advancing
@@ -540,7 +540,7 @@ loses authority after its 2.5-second TTL. Consumers return to their plain breath
 This command alone does not record the day. The qualified capture procedure
 must specify the accepted metadata schema, privacy filtering, receipt times
 and a bounded destination before calling its output recorded-day evidence.
-Existing `lamp-bus record` stores message send timestamps, not receipt times,
+Existing `pai-bus record` stores message send timestamps, not receipt times,
 so it cannot establish accepted-event-to-publication latency by itself. Do
 not record audio, voice words or raw face topic history to fill this gap.
 

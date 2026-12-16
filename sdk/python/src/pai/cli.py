@@ -137,7 +137,7 @@ def _robot_argument(sub: argparse.ArgumentParser) -> None:
     """The robot as a command's plain argument, for a command that takes no other (doctor, mirror, ls,
     apps, skill ls), as find and forward take it: pai doctor lamp-340d is pai doctor --robot lamp-340d."""
     sub.add_argument("plain_robot", nargs="?", default=None, metavar="robot",
-                     help="your robot's name or address (default: --robot, ROBOT, then saved selection)")
+                     help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
 
 
 def _streams(args: argparse.Namespace) -> bool:
@@ -191,7 +191,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     common = Parser(add_help=False)
     # On the subcommands too, so they go anywhere; SUPPRESS keeps a value given before them.
     common.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=argparse.SUPPRESS,
-                        help="robot name or host[:port] (default: $ROBOT, then saved selection)")
+                        help="robot name or host[:port] (default: $ROBOT, saved selection, then a single local simulator)")
     common.add_argument(
         "--json", action="store_true", default=argparse.SUPPRESS,
         help="JSON Lines, for scripts: one document a line, a failure {\"error\", \"exit\"} too",
@@ -204,7 +204,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
     )
     parser.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=None,
-                        help="robot name or host[:port] (default: $ROBOT, then saved selection)")
+                        help="robot name or host[:port] (default: $ROBOT, saved selection, then a single local simulator)")
     parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__} ({DISTRIBUTION})")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -219,10 +219,10 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     choice = use.add_mutually_exclusive_group(required=True)
     choice.add_argument("robot", nargs="?", metavar="NAME")
     choice.add_argument("--clear", action="store_true", help="forget the saved robot")
-    hello = command("hello", _hello, "connect to a named robot and nod if supported; without a target only list nearby robots")
+    hello = command("hello", _hello, "connect to a named robot and nod if supported; try a sole simulator before listing nearby robots")
     _robot_argument(hello)
     find = command("find", _find, "your robot by its name: where it is, and whether its bridge answers")
-    find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, then the saved selection)")
+    find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, saved selection, then a single local simulator)")
     find.add_argument(
         "--seconds", type=_seconds, default=3.0,
         help="the time for each robot, its name's lookups and every address all told (default 3)",
@@ -238,7 +238,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "your robot on this computer, 127.0.0.1, until Ctrl-C: for Python a Mac keeps from the network "
         "(under tmux, SSH or an agent); export ROBOT as it says",
     )
-    forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, then saved selection)")
+    forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
     forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no robot yet: the simulated robot on this computer, until Ctrl-C; export ROBOT as it says")
     sim.add_argument("what", nargs="?", choices=["status", "stop"],
@@ -466,7 +466,7 @@ def _lamp_name(address: str, port: int = 5353) -> str:
 
 
 def _lamps_here(port: int = client.DEFAULT_PORT) -> list[tuple[str, str]]:
-    """The robots on this network with Connect SDK on, as (name or address, address)."""
+    """The robots answering on this network, as (name or address, address)."""
     addresses = _neighbours(_own_address())
     if not addresses:
         return []
@@ -490,7 +490,7 @@ def _robots(args: argparse.Namespace) -> int:
     if args.json:
         _print_json(found)
     elif not found:
-        print("No robots found. Check the network and enable the SDK bridge.")
+        print("No robots found. Check that your robot has finished setup and is on the same network.")
     else:
         for row in found:
             print(f"{row['name']}  {row['kind']}  {row['address']}")
@@ -514,14 +514,20 @@ def _use(args: argparse.Namespace) -> int:
 
 
 def _destination(args: argparse.Namespace) -> str:
-    value = args.target or robots.environment() or robots.selected()
+    if args.target:
+        return robots.local(args.target)
+    value, source = robots.default()
+    if source == "simulator":
+        _note(f"using the simulated robot running here, {value} (no ROBOT set and none saved)")
     return robots.local(value)
 
 
 def _hello(args: argparse.Namespace) -> int:
-    """The first run: the robot named (an argument, --robot, ROBOT) nods once. With no name, the network
-    is looked along and nothing moves: which robot is yours is for you to say, even when there is one."""
+    """Nod on an explicitly named robot or the only simulator when nothing is selected.
+    Without an explicit name, never move a saved or discovered physical robot."""
     target = args.target or robots.environment()
+    if not target and not robots.selected():
+        target = robots.simulator()
     if target:
         name = address = robots.local(target)
     else:
@@ -530,7 +536,7 @@ def _hello(args: argparse.Namespace) -> int:
         found = _lamps_here()
         if not found:
             mac = "; on a Mac, allow your terminal in System Settings > Privacy & Security > Local Network" if sys.platform == "darwin" else ""
-            return _fail(UNREACHABLE, "no robot found. Turn on Connect SDK in the robot's app and put this computer on the "
+            return _fail(UNREACHABLE, "no robot found. Check that setup is complete and this computer is on the "
                          f"robot's Wi-Fi (a VPN can hide it){mac}. Or name it: pai hello lamp-xxxx (from its label). "
                          f"No robot: pai sim", args.json)
         if len(found) > 1:
@@ -727,8 +733,8 @@ def _doctor(args: argparse.Namespace) -> int:
     said, fix = thinking
     check(True, said, fix, note=not said.startswith("think fast is on"))
     if theirs is not None:
-        upgrade = install_line(theirs)  # its release's wheel on GitHub, the one install line
         if client._older(__version__, theirs):
+            upgrade = install_line(theirs)
             check(False, f"{DISTRIBUTION} {__version__} here is older than your robot's {theirs}", upgrade)
             code = FAILED
         elif client._older(theirs, __version__):
@@ -839,7 +845,7 @@ def _carry(near: socket.socket, lamp_at: tuple[str, int]) -> None:
 def _think_fast(lamp: client.Lamp) -> tuple[str, str]:
     """Whether think fast runs on the robot, by its socket (the RC1 developer's run: "no such
     socket" was found only by asking it a question). A request without a prompt asks nothing of
-    the model: lamp-tasks' think socket refuses it ("invalid_request"), and the bridge says "no
+    the model: pai-tasks' think socket refuses it ("invalid_request"), and the bridge says "no
     such socket" when that isn't there."""
     if "think/fast" not in lamp.services():
         return "think fast: this robot's bridge has none", ""
@@ -946,10 +952,9 @@ def _reach(host: str, port: int, within: float) -> _Reached:
     return failed()
 
 
-# The one way to turn the kit on: the app's Connect SDK (the owner, 3 Dec, 05:3x; #9438 takes it).
-_KIT_OFF_FIX = (
-    "check the address and turn on Connect SDK in the robot's app; "
-    "for pai sim or pai forward, keep it running and copy its export ROBOT line"
+_CLOSED_PORT_FIX = (
+    "check the address and make sure both devices are on the same network. "
+    "For pai sim or pai forward, keep it running and copy its export ROBOT line"
 )
 # macOS's Local Network privacy, said as the start page says it (the Mac 3 tester: "open a new
 # terminal" here, "a new tab isn't enough" there).
@@ -964,7 +969,7 @@ def _port_trouble(
 ) -> tuple[str, str]:
     """What a refused or failed connection to the bridge's port says, and its fix."""
     if isinstance(error, ConnectionRefusedError):
-        return "refuses connections: nothing listens there", _KIT_OFF_FIX
+        return "refuses connections: nothing listens there", _CLOSED_PORT_FIX
     if isinstance(error, TimeoutError):
         return f"doesn't answer within {within:g} s", "check that the robot is on, and on the same network as this computer"
     if error.errno == errno.EHOSTUNREACH and _on_macos():
@@ -1031,7 +1036,7 @@ def _sim(args: argparse.Namespace) -> int:
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
     lamp's clock), the ring's word on each light and what it draws, the agent (think slow) and
     the apps (pai deploy's programs, run here as the bridge runs them, ended with it), each taking
-    a robot's time unless --fast. Nothing moves or speaks. It prints the line that
+    a robot's time unless --fast. Mirror shows its words and can read them aloud. It prints the line that
     points pai and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any robot; the owner, 3 Dec: "pai fake sounds weird")."""
     if args.what or args.background:
@@ -1067,8 +1072,8 @@ def _sim(args: argparse.Namespace) -> int:
         sim_senses.ears_and_light(bridge)
     # A robot's ears, there from the start: a program listening for claps hears the first one
     # published (pai pub ears/sudden); on a topic the publish made, it was gone before the listener.
-    bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
-    bridge.add_topic("room/stood_up", "lamp_msgs/StoodUp", kind="event")  # See you's first leave, too
+    bridge.add_topic("ears/sudden", "pai_msgs/SuddenSound", kind="event")
+    bridge.add_topic("room/stood_up", "pai_msgs/StoodUp", kind="event")  # See you's first leave, too
     # What pai mirror opens: Mirror, the kit's own unless --mirror, so it shows the robot in 3D (the
     # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
     bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else testing.mirror_pages()), _SIM_PAGE
@@ -1076,23 +1081,23 @@ def _sim(args: argparse.Namespace) -> int:
     with contextlib.suppress(ValueError):  # not the main thread: whoever runs it ends it
         signal.signal(signal.SIGTERM, signal.default_int_handler)  # pai sim stop ends it as Ctrl-C does
     try:
-        if args.json:
-            _print_json({"robot": at})
-        else:
-            print(f"export ROBOT={at}", flush=True)
-            print(f"pai: the simulated robot at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
-                  "body/limits), the ring's word on lights, think fast and slow, pai deploy's programs, "
-                  + ("at once" if args.fast else "in a robot's time")
-                  + ("; its body drops every gesture and move" if args.drop else "")
-                  + "; nothing moves or speaks: what it would do is written here, and pai mirror shows it in 3D. "
-                  "Ctrl-C ends it",
-                  file=sys.stderr, flush=True)
-            if taken:
-                print(_port_taken(bridge.port), file=sys.stderr, flush=True)
-        sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
         # Noted for pai sim stop; the background one is held by its own lock, so not noted twice.
         note = contextlib.nullcontext() if os.environ.get("LAMP_SIM_BACKGROUND") else sim_background.foreground(at)
         with note:
+            if args.json:
+                _print_json({"robot": at})
+            else:
+                print(f"export ROBOT={at}", flush=True)
+                print(f"pai: the simulated robot at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
+                      "body/limits), the ring's word on lights, think fast and slow, pai deploy's programs, "
+                      + ("at once" if args.fast else "in a robot's time")
+                      + ("; its body drops every gesture and move" if args.drop else "")
+                      + "; nothing moves on a real robot. Run pai mirror to see it in 3D and read what it says. "
+                      "Ctrl-C ends it",
+                      file=sys.stderr, flush=True)
+                if taken:
+                    print(_port_taken(bridge.port), file=sys.stderr, flush=True)
+            sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
             while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated robot's threads (macOS),
                 time.sleep(0.25)  # and Python acts on it only when the main thread runs
     except KeyboardInterrupt:  # how it ends
@@ -1772,6 +1777,9 @@ def _in_lm_words(text: str) -> str:
     text = text.replace("pai.topics() lists them", f"pai ls --topics lists them").replace(
         "pai.services() lists them", f"pai ls --services lists them"
     )
+    if text.startswith("apps/") and "this virtual lamp deploys no programs" in text:
+        return ("this virtual lamp cannot host programs. Start pai sim in another terminal, "
+                "copy its export ROBOT line here and run pai deploy again")
     if text.startswith("apps/") and "no app " in text and " is deployed" in text:
         text += f"; run pai apps for deployed names, or pai deploy PATH to install it"
     return text
@@ -1837,7 +1845,8 @@ def _once(args: argparse.Namespace, run: Callable[[client.Lamp], int]) -> int:
 def _target(args: argparse.Namespace) -> str:
     target = _destination(args)
     if not target:
-        raise _Usage("which robot? Use --robot NAME, set ROBOT or run pai use NAME")
+        raise _Usage("which robot? Use --robot NAME, set ROBOT or run pai use NAME; "
+                     "with none, start the simulated one: pai sim --background")
     return target
 
 

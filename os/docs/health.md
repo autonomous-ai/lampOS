@@ -1,6 +1,6 @@
 # Health: how the lamp is
 
-`lamp-health` (`crates/health`) answers one question: how is the lamp? Each
+`pai-health` (`crates/health`) answers one question: how is the lamp? Each
 part of the lamp says how it is on [the bus](bus.md). This program puts
 what they say together, adds the board's own numbers, and shows both to a
 person with one command.
@@ -11,28 +11,28 @@ Each part reports its own state on the `diagnostics` stream. The lamp
 combines those reports into one view of the whole system. By default
 the health service provides three things:
 
-1. Every part's newest report, put together into `lamp/health`
-   (`lamp_msgs/Health`): the worst level, one sentence, every part with its
+1. Every part's newest report, put together into `robot/health`
+   (`pai_msgs/Health`): the worst level, one sentence, every part with its
    level, message and age, and the parts that should report and never have.
 2. The board's own numbers, read from the system and published as
-   `board/state` (`lamp_msgs/BoardState`), and how hot it is for the work
-   that can wait, `board/heat` (`lamp_msgs/BoardHeat`, [below](#the-boards-heat)).
+   `board/state` (`pai_msgs/BoardState`), and how hot it is for the work
+   that can wait, `board/heat` (`pai_msgs/BoardHeat`, [below](#the-boards-heat)).
    The board is also one more part: it reports on itself as the others do,
    under the name `board`.
-3. One command, `lamp-health`, that prints how the lamp is and ends with a
+3. One command, `pai-health`, that prints how the lamp is and ends with a
    status a script can use.
 
 It is its own process. With it gone nothing else on the lamp changes, and
 a part reports whether or not anybody listens. The skill Not feeling well
-(#1681, [skills.md](skills.md)) reads `lamp/health`'s `level`: `error` for
+(#1681, [skills.md](skills.md)) reads `robot/health`'s `level`: `error` for
 30 s, and the lamp droops once and dims a shade until it ends, or until
-`lamp/health` has said nothing for its 15 s. It comes with the product
+`robot/health` has said nothing for its 15 s. It comes with the product
 since its lamp check, row 8 on lamp-52e6 (20 Oct; `install::PRODUCT_SKILLS`).
 
 The voice can say which part is unwell, when asked (#1681). Behind
-`LAMP_HEALTH_FACTS=on` in the voice's unit (off unless set;
+`PAI_HEALTH_FACTS=on` in the voice's unit (off unless set;
 `crates/voice/src/health_told.rs`), the provider worker reads
-`lamp/health`'s kept value every 5 s, outside any turn, and tells the
+`robot/health`'s kept value every 5 s, outside any turn, and tells the
 model one short line beside what a person is saying to the lamp:
 "(For you to know, not to answer: not working right in you now: camera,
 arm and head. Say so only if someone asks how you are or what's wrong,
@@ -46,11 +46,11 @@ most four, then "and N more". A part counts when it has been `error` for 30 s, o
 `stale` for 5 minutes while `quiet_ms` is 5 minutes or more. It is told
 once a session for each set of parts; when the set empties after it was
 told, the session is told "all your parts are working again". Nothing is
-told when all is well, and nothing when no `lamp/health` newer than 15 s
+told when all is well, and nothing when no `robot/health` newer than 15 s
 is kept (not knowing is not well): the 30 s starts again. A turn never
 waits for it: the note comes from the last read, and is queued with the
-turn's input. On the second route (`LAMP_VOICE_SECOND_CONFIG`), whose
-turns each start with nothing, a thread of its own reads `lamp/health`
+turn's input. On the second route (`PAI_VOICE_SECOND_CONFIG`), whose
+turns each start with nothing, a thread of its own reads `robot/health`
 every 5 s (`health_told::watch`) and the same line, without "all well
 again", is in every turn's system message while a part counts; the turn
 reads only what that thread keeps. Whether the model keeps quiet unasked
@@ -58,15 +58,15 @@ has not been measured.
 
 ## The commands
 
-    lamp-health serve [--bus-root ABSOLUTE_DIR] [--expect NAME]... [--stale-ms N] [--judge-zone BEGINNING]... [--proc DIR] [--sys DIR] [--run DIR] [--disk PATH] [--clock timesync|kernel] [--online on|off] [--reach-probe on|off] [--needs NAME=PATH]...
-    lamp-health [show] [--bus-root ABSOLUTE_DIR] [--json]
-    lamp-health --help
+    pai-health serve [--bus-root ABSOLUTE_DIR] [--expect NAME]... [--stale-ms N] [--judge-zone BEGINNING]... [--proc DIR] [--sys DIR] [--run DIR] [--disk PATH] [--clock timesync|kernel] [--online on|off] [--reach-probe on|off] [--needs NAME=PATH]...
+    pai-health [show] [--bus-root ABSOLUTE_DIR] [--json]
+    pai-health --help
 
 `serve` is the program that runs all the time.
 
 | Option | What it is | If left out |
 |---|---|---|
-| `--bus-root` | The bus's directory | `LAMP_BUS_ROOT`, or `/run/lampos-bus` |
+| `--bus-root` | The bus's directory | `PAI_BUS_ROOT`, or `/run/pai-bus` |
 | `--expect` | A part that should be reporting. May be given up to 64 times, each name once | none |
 | `--needs` | `NAME=PATH`: the part runs only where the absolute file `PATH` is. While it is not there, the part is listed as ok with "off: no <file> on this lamp (PATH)", never as missing, and the lamp's health is not lowered by it; checked at every working out. On a home lamp, `tasks=/usr/local/bin/harness`: the tasks part waits for Harness by its unit's condition (#811) | none |
 | `--stale-ms` | After how long without a report a part is stale, from 100 to 600000 | 5000 |
@@ -76,11 +76,11 @@ has not been measured.
 | `--run` | Where the clock's state is read | `/run` |
 | `--disk` | Any path on the disk whose free room is watched | `/` |
 | `--clock` | Who says whether the clock is set: `timesync`, systemd-timesyncd's marker under `--run`; or `kernel`, the kernel's own answer (`adjtimex`, as `timedatectl`'s `NTPSynchronized`), which any time client sets, with the marker still believed first (#830, [offline.md](offline.md)) | `timesync` |
-| `--online` | `on` to publish `lamp/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, a voice not reporting or stale, or saying `closed` while it waits with its microphones off (#1371), is unknown), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
-| `--reach-probe` | With `--online on`, test TCP connectivity every 30 seconds and retry every 5 seconds after failure. Each probe has a four-second deadline. Health publishes the verdict on `lamp/online`, including between conversations ([offline.md](offline.md)). | `off` outside the product unit |
+| `--online` | `on` to publish `robot/online` too, once each report's time: whether the lamp can reach the internet, from the voice's `link` fact on `diagnostics` (`ready` and `connecting` are online, `down` is not, a voice not reporting or stale, or saying `closed` while it waits with its microphones off (#1371), is unknown), with its `down_for_s` (#830, [offline.md](offline.md)) | `off` |
+| `--reach-probe` | With `--online on`, test TCP connectivity every 30 seconds and retry every 5 seconds after failure. Each probe has a four-second deadline. Health publishes the verdict on `robot/online`, including between conversations ([offline.md](offline.md)). | `off` outside the product unit |
 
-At startup, if `/etc/lampOS/robot.toml` exists, `serve` checks the part markers
-under `/etc/lampOS/parts/` before applying `--expect`. Voice, ears, eyes, body,
+At startup, if `/etc/pai/robot.toml` exists, `serve` checks the part markers
+under `/etc/pai/parts/` before applying `--expect`. Voice, ears, eyes, body,
 light, air, expression and controls each need their own marker. The name
 listener shares the voice marker because it uses the voice microphone.
 For example, on a robot with no eyes marker, a silent camera cannot cause
@@ -98,7 +98,7 @@ SIGTERM ends it where it stands. Nothing is half done by that: each value
 on the bus is put in place whole. Its socket is left for the next report
 to remove, and what it kept on the bus means nothing fifteen seconds later.
 
-`show`, which is also what `lamp-health` alone does, is for a person or a
+`show`, which is also what `pai-health` alone does, is for a person or a
 script. It takes `--bus-root` as above, and `--json`.
 
 | It ends with | When |
@@ -113,30 +113,30 @@ script. It takes `--bus-root` as above, and `--json`.
 
 ## What it reads and publishes
 
-All with the types of [lamp-msgs](msgs.md), under the name `health`.
+All with the types of [pai-msgs](msgs.md), under the name `health`.
 
 | Topic | Type | Kind | What `serve` does with it | When |
 |---|---|---|---|---|
-| `diagnostics` | `lamp_msgs/Diagnostic` | event | Subscribes: every part's report | As they come |
-| `diagnostics` | `lamp_msgs/Diagnostic` | event | Publishes the board's own report, named `board` | Once a second. With a stale time under three seconds, three times within it, so that the board is never stale by its own doing |
-| `lamp/health` | `lamp_msgs/Health` | latest | Publishes how the whole lamp is | At once when it says something new, and every 5 s besides. It means nothing after 15 s |
-| `board/state` | `lamp_msgs/BoardState` | latest | Publishes the board's numbers | Every 5 s, when the board is read. It means nothing after 15 s |
-| `board/heat` | `lamp_msgs/BoardHeat` | latest | Publishes how hot the board is for the work that can wait: `ok`, `warm` or `hot` ([The board's heat](#the-boards-heat)) | Every 5 s, when the board is read and has a processor zone, always. It means nothing after 15 s |
-| `lamp/online` | `lamp_msgs/Online` | latest | Publishes whether the lamp can reach the internet, with `--online on` only (the product's unit has it) | With each `lamp/health` turn |
-| `lamp/selftest` | `lamp_msgs/SelfTest` | latest | Subscribes: the self-test's newest run, its kept value first ([The self-test's run](#the-self-tests-run)) | As runs come; the subscription is tried again each second while it cannot be made |
+| `diagnostics` | `pai_msgs/Diagnostic` | event | Subscribes: every part's report | As they come |
+| `diagnostics` | `pai_msgs/Diagnostic` | event | Publishes the board's own report, named `board` | Once a second. With a stale time under three seconds, three times within it, so that the board is never stale by its own doing |
+| `robot/health` | `pai_msgs/Health` | latest | Publishes how the whole lamp is | At once when it says something new, and every 5 s besides. It means nothing after 15 s |
+| `board/state` | `pai_msgs/BoardState` | latest | Publishes the board's numbers | Every 5 s, when the board is read. It means nothing after 15 s |
+| `board/heat` | `pai_msgs/BoardHeat` | latest | Publishes how hot the board is for the work that can wait: `ok`, `warm` or `hot` ([The board's heat](#the-boards-heat)) | Every 5 s, when the board is read and has a processor zone, always. It means nothing after 15 s |
+| `robot/online` | `pai_msgs/Online` | latest | Publishes whether the lamp can reach the internet, with `--online on` only (the product's unit has it) | With each `robot/health` turn |
+| `robot/selftest` | `pai_msgs/SelfTest` | latest | Subscribes: the self-test's newest run, its kept value first ([The self-test's run](#the-self-tests-run)) | As runs come; the subscription is tried again each second while it cannot be made |
 
 The two kept values come five seconds apart, and the bus takes a publisher
 that has been silent for its lease of three seconds for gone. So the
 program tells the bus that it is alive (`Publisher::alive()`) on all four
-topics it publishes, and on `lamp/online` too with `--online on`, with every
+topics it publishes, and on `robot/online` too with `--online on`, with every
 turn of its loop, ten times a second or more. The bus
 gives a publisher's entry a new time at most once a second
 ([bus.md](bus.md)), so that is one file touched a second for each topic.
 
 The board's report is also put straight into the program's own table of
-parts, so the board is in `lamp/health` even if that message is lost.
+parts, so the board is in `robot/health` even if that message is lost.
 
-`show` subscribes to nothing. It reads the kept values of `lamp/health`
+`show` subscribes to nothing. It reads the kept values of `robot/health`
 and `board/state` (`Bus::latest`) and creates nothing on the bus. A value
 that has outlived its fifteen seconds is the same as none: whoever wrote it
 has stopped.
@@ -169,7 +169,7 @@ time go in, a `Health` comes out):
   planned stop leaves no droop. Its next report tracks it again, from
   nothing: it counts in `quiet_ms` again only once it has said `ok`. A
   part that goes quiet without saying it (a crash) is stale and counts as
-  before. It is a fact, not a field or a level: a `lamp-health` from
+  before. It is a fact, not a field or a level: a `pai-health` from
   before reads it as one more `ok` report. A part named with `--expect`
   that stopped on purpose is never missing (#8640: a body stopped by
   systemd was "has never reported", and the app showed no body): it is an
@@ -177,7 +177,7 @@ time go in, a `Health` comes out):
   then `error` "stopped; down for N s", until it next reports
   (`parts::mark_stopped`). A part not expected is forgotten as above. Who says it: the
   voice, for `voice-keys`, when own keys are turned off (the second
-  worker's start with `LAMP_OWN_KEYS` off) and when it drops the second
+  worker's start with `PAI_OWN_KEYS` off) and when it drops the second
   worker (#960) with the switch on ([own-keys.md](own-keys.md)); and the
   body, in its last report as it stops (`pai_body::bus_out::stopped`). A
   body asked to stop says it at `warn` and is forgotten like any stop on
@@ -200,10 +200,10 @@ time go in, a `Health` comes out):
   its start. `warn` when none does ("the head reads no touch") or while a pad
   touched since the start is left out (controls.md, "Said when no pad is
   there").
-- **The dev monitor** is its own item, `dev monitor`, sent by lamp-cloud
+- **The dev monitor** is its own item, `dev monitor`, sent by pai-cloud
   only while the owner's dev monitor is on (#7432, cloud.md, "The dev
   monitor"): `ok`, "on since 3 h 12 min ago, off by itself in 20 h 48 min".
-  Off, lamp-cloud says it stopped on purpose (above), so the item goes,
+  Off, pai-cloud says it stopped on purpose (above), so the item goes,
   also once as it starts with the dev monitor off; it
   turns itself off a day after it was turned on.
 - **The lamp's level** is the worst item's, and `stale` at least when a
@@ -217,7 +217,7 @@ time go in, a `Health` comes out):
   part that has said `ok` at least once since `serve` started has gone
   unheard (its `age_ms`), counting only a part past the stale time; 0 when
   there is none, and then left out of the message, so a well lamp's
-  `lamp/health` is what it was before the field. A part never heard from
+  `robot/health` is what it was before the field. A part never heard from
   (missing at boot) or never `ok` does not count; nor does one whose last
   word was `error`, which keeps that level while quiet and is said by the
   lamp's `error` already, nor one that said it is stopping (above). A
@@ -256,9 +256,9 @@ news is published when five seconds have passed since the last.
 ## The self-test's run
 
 A lamp says a part has failed before its person finds out (#812). The
-self-test (`lamp-selftest`, [selftest.md](selftest.md)) publishes no
+self-test (`pai-selftest`, [selftest.md](selftest.md)) publishes no
 `diagnostics`: a run is rare, and a one-off part would go stale here. So
-`serve` subscribes to `lamp/selftest` and takes each whole run (one that
+`serve` subscribes to `robot/selftest` and takes each whole run (one that
 passes `SelfTest::check`), the run kept on the topic first. Each part keeps
 its last *checked* verdict (`parts::SelfTests`): a part that failed stays
 failed until a later run checks it and it passes, or is not fitted. A run
@@ -283,27 +283,27 @@ the health is worked out it gets one more item, `selftest`
 - **A part still failed:** `error`, `N parts failing: PART (REASON), …` for each, each part by the name a person knows it by (`storage` is "the SD card", `air` "the air sensor", `parts::part_known_as`),
   in the order they first failed, with each one's newest reason. The lamp
   is then `error` too, with that as its message.
-- **The lamp's USB hub dropped** (the newest run's `voice_mic` says `usb_hub_said`): `warn` with that line when nothing failed, and before the failed parts' message when something did (so the line's 160-byte cap never cuts it). Beside failed parts, when the whole line won't fit, it's the self-test's short form (`usb_hub_said_short`: "the lamp's USB hub dropped 2 times since boot, with the voice mic, servo port, speaker/room mic and camera"), so the part's name still fits and at worst the end of its reason is cut; until a run's `voice_mic` says nothing of it. `lamp-health` can't read the kernel's log itself (it runs as `lampos`, without `CAP_SYSLOG`), so it takes the self-test's word.
+- **The lamp's USB hub dropped** (the newest run's `voice_mic` says `usb_hub_said`): `warn` with that line when nothing failed, and before the failed parts' message when something did (so the line's 160-byte cap never cuts it). Beside failed parts, when the whole line won't fit, it's the self-test's short form (`usb_hub_said_short`: "the lamp's USB hub dropped 2 times since boot, with the voice mic, servo port, speaker/room mic and camera"), so the part's name still fits and at worst the end of its reason is cut; until a run's `voice_mic` says nothing of it. `pai-health` can't read the kernel's log itself (it runs as `pai`, without `CAP_SYSLOG`), so it takes the self-test's word.
 - **A fault from before an update:** "a fault seen before this update, which this self-test could not check: PART (REASON), …". Alone it is `warn`, after the hub's line if there is one; beside a part failing now it is named after the failed parts, inside the `error`, where the 160-byte cap cuts it first.
 - **None failed:** `ok`, `passed`, or `passed; N not checked` for the newest
   run. An ok item lowers nothing.
 - **Its age** is since the newest run began, by the wall clock. It is never
   stale: a run holds until the next.
 - **A reboot forgets it:** what was heard is kept in `serve`'s memory, and
-  `lamp/selftest` is kept on the bus's tmpfs, so after a reboot there is no
+  `robot/selftest` is kept on the bus's tmpfs, so after a reboot there is no
   item until the next run (on a product lamp, five minutes after the lamp
   starts, #1245).
 - A part that reports on `diagnostics` under the name `selftest` keeps its
   own report.
-- `lamp-keeper`, which restarts a part unwell for long enough, passes the
+- `pai-keeper`, which restarts a part unwell for long enough, passes the
   item over (`keep.rs`, `SELFTEST`): it is a result, not a part that runs,
-  and `lamp-selftest.service` is never restarted for it, mid-run least of
+  and `pai-selftest.service` is never restarted for it, mid-run least of
   all.
 
-A message on `lamp/selftest` that is no whole run is passed over and said
-(`a message on lamp/selftest is not a whole run`); the run before it
+A message on `robot/selftest` that is no whole run is passed over and said
+(`a message on robot/selftest is not a whole run`); the run before it
 stands. If the topic cannot be subscribed to, or can no longer be read,
-that is said (`lamp/selftest cannot be received from (…)`) and the health
+that is said (`robot/selftest cannot be received from (…)`) and the health
 goes on with what it had, making the subscription again each second.
 
 ## Memory reports
@@ -311,7 +311,7 @@ goes on with what it had, making the subscription again each second.
 Memory opts in with `--bus-root ABSOLUTE_DIR` on its existing command, in
 either JSONL or `--memory-days` mode, and Health expects it with
 `--expect memory`. The product's units have both since 15 Oct
-(`deploy/product/lamp-memory.service` and `lamp-health.service`); the
+(`deploy/product/pai-memory.service` and `pai-health.service`); the
 templates under `deploy/units/` do not.
 
 Memory reports `name: "memory"` on `diagnostics` once per second. Its values
@@ -326,10 +326,10 @@ window, exclusions and recovery rules are in
 Health's aggregate retains level, message and receipt age, **not** Diagnostic
 key/value pairs. Read `diagnostics` to inspect counts and timings:
 
-    lamp-bus --root /run/lampos-bus tap diagnostics
+    pai-bus --root /run/pai-bus tap diagnostics
 
-Use the bus root actually configured for that lamp. `lamp-health --bus-root
-/run/lampos-bus --json` shows Memory's level/message/age in the aggregate.
+Use the bus root actually configured for that lamp. `pai-health --bus-root
+/run/pai-bus --json` shows Memory's level/message/age in the aggregate.
 With the Memory flag absent, an expected Memory stays missing; after a
 previous report, silence is handled by the existing stale/warning rules.
 Memory's socket loop performs no bus I/O. Bus failure does not imply its
@@ -374,7 +374,7 @@ tested from both sides.
 | What | Warn | Error | Why there |
 |---|---|---|---|
 | A zone that names trip points | At or above its lowest passive point: `cpul_thermal_zone is at 72 °C: the board slows itself down from 70` | At or above its second passive point, or within 10 °C of its critical point: `... the board turns itself off at 110` | A passive point is where the board slows its processors down to cool, and what the lamp says then comes late. The warning is for a board that is doing that, not for one that is near it. The critical point is where the board turns itself off. A zone that has one of these points and not another is held only to the rules it has points for |
-| The processors (every zone whose name begins `cpu`, judged or not) | From 95 °C (`CPU_WARN_C`): `the processors are hot: 96 °C at cpub_thermal_zone, 14 below the board's trip at 110; busiest: lamp-eyes 44%, lamp-voice 20%, lamp-turn-end 14%` | Once a processor group has been held below what it can do for a minute (`THROTTLED_ERROR_AFTER`): `the processors have been held back to cool for 60 s: policy6 may run at 1792 of 2002 MHz, cpub_thermal_zone at 93 °C; busiest: …` | The hardware side (via the owner, 2026-10-16 16:53): the big cores run around 85 °C normally, and only above 95 is it worth worrying about. lamp-4ace peaked at 96 °C at 16:34, and at 16:38 a voice worker held up past its bound exited, with the big cores capped at 1.79 of 2.0 GHz. Either finding names the three busiest processes since the last reading, by share of one core (from `/proc/N/stat` and `/proc/stat`), kept by the lamp's reader with how long the cap has held (`board::Watch`). The product unit judges only the skin zone's own trips: the processor zones' at 70 and 90 °C are passed all day by a lamp at work. "Held back" is a cpufreq policy's `scaling_max_freq` below its `cpuinfo_max_freq` (`devices/system/cpu/cpufreq/policyN`), counted only while the board says it is cooling: a cpufreq cooling device (`class/thermal/cooling_device*`, `type` beginning `cpufreq`) with `cur_state` above 0, or the hottest processor zone at or past its first passive trip. A cap with nothing hot (boost speeds left out, or an image's own cap) is not heat (the reviewer on #1105). The board's idle-injection cooling (`idle-cpuN`) is not counted. Once given, the warning holds until the zone is 3 °C under the line (`CPU_WARN_CLEARS_BELOW_C`), so a zone at 95 does not flip the lamp's health on every reading |
+| The processors (every zone whose name begins `cpu`, judged or not) | From 95 °C (`CPU_WARN_C`): `the processors are hot: 96 °C at cpub_thermal_zone, 14 below the board's trip at 110; busiest: pai-eyes 44%, pai-voice 20%, pai-turn-end 14%` | Once a processor group has been held below what it can do for a minute (`THROTTLED_ERROR_AFTER`): `the processors have been held back to cool for 60 s: policy6 may run at 1792 of 2002 MHz, cpub_thermal_zone at 93 °C; busiest: …` | The hardware side (via the owner, 2026-10-16 16:53): the big cores run around 85 °C normally, and only above 95 is it worth worrying about. lamp-4ace peaked at 96 °C at 16:34, and at 16:38 a voice worker held up past its bound exited, with the big cores capped at 1.79 of 2.0 GHz. Either finding names the three busiest processes since the last reading, by share of one core (from `/proc/N/stat` and `/proc/stat`), kept by the lamp's reader with how long the cap has held (`board::Watch`). The product unit judges only the skin zone's own trips: the processor zones' at 70 and 90 °C are passed all day by a lamp at work. "Held back" is a cpufreq policy's `scaling_max_freq` below its `cpuinfo_max_freq` (`devices/system/cpu/cpufreq/policyN`), counted only while the board says it is cooling: a cpufreq cooling device (`class/thermal/cooling_device*`, `type` beginning `cpufreq`) with `cur_state` above 0, or the hottest processor zone at or past its first passive trip. A cap with nothing hot (boost speeds left out, or an image's own cap) is not heat (the reviewer on #1105). The board's idle-injection cooling (`idle-cpuN`) is not counted. Once given, the warning holds until the zone is 3 °C under the line (`CPU_WARN_CLEARS_BELOW_C`), so a zone at 95 does not flip the lamp's health on every reading |
 | A zone whose critical point is 60 °C or lower: the lamp's case, `skin_zone`, off at 50 (`LOW_CRITICAL_C`) | From 8 °C under it: `skin_zone is at 42 °C: warm, and the board turns itself off at 50` | From 4 °C under it | Ten under 50 is the case's working heat: on lamp-4ace on 24 Oct it read 40 to 42 °C all afternoon with the voice and eyes at work, an error at ten under, and the lamp drooped as unwell 18 times in three hours (the not-feeling-well skill). The heat itself is the hardware team's |
 | A zone that names none | From 80 °C | From 90 °C | Two fixed lines of this program's own, not taken from the board: 90 is where the processor zones have their second passive point |
 | `disk_free` | Under 0.10 | Under 0.03 | Logs, recordings and updates all need room. At a tenth there is still time to make some; at three hundredths the next thing written may not fit |
@@ -487,16 +487,16 @@ is only once it is over ten seconds old (`show::OLD`, twice `serve`'s
 pace, so only a missed publish shows it); a value over fifteen is no
 longer read at all.
 
-**A user who may not read the bus.** `/run/lampos-bus` is `2770 root
-lampos`, so a person's own login cannot read it. `show` then says "Can't
-read the lamp's health as this user: run `sudo lamp-health show`." and
+**A user who may not read the bus.** `/run/pai-bus` is `2770 root
+pai`, so a person's own login cannot read it. `show` then says "Can't
+read the lamp's health as this user: run `sudo pai-health show`." and
 ends with 3. On lamp-75c9 on 17 Oct it said instead that nobody reported
-the lamp's health, while `lamp-health serve` ran.
+the lamp's health, while `pai-health serve` ran.
 
 With no health to read it prints:
 
-    Nobody is reporting the lamp's health: lamp-health serve is not running, or the bus is somewhere else.
-    Looked in /run/lampos-bus.
+    Nobody is reporting the lamp's health: pai-health serve is not running, or the bus is somewhere else.
+    Looked in /run/pai-bus.
 
 `--json` prints one line, `{"health":...,"board":...}`: the two values as
 they were published, and `null` for one that is not there. The status is
@@ -509,23 +509,23 @@ anyone can write to the bus, and a terminal obeys what it is sent.
 
 ## What it prints while serving
 
-One line each on standard error, beginning `lamp-health: `. How it started:
+One line each on standard error, beginning `pai-health: `. How it started:
 
-    lamp-health: started bus_root=/run/lampos-bus expect=voice,eyes stale_ms=5000 proc=/proc sys=/sys run=/run disk=/
+    pai-health: started bus_root=/run/pai-bus expect=voice,eyes stale_ms=5000 proc=/proc sys=/sys run=/run disk=/
 
 A line whenever the lamp's level becomes another, with the lamp's message:
 
-    lamp-health: health ok
-    lamp-health: health ok -> warn: board: cpul_thermal_zone is at 66 °C: the board slows itself down from 70
-    lamp-health: health warn -> ok
+    pai-health: health ok
+    pai-health: health ok -> warn: board: cpul_thermal_zone is at 66 °C: the board slows itself down from 70
+    pai-health: health warn -> ok
 
 A line whenever the board's heat becomes another level ([The board's
 heat](#the-boards-heat)), naming the zone, how long the line held, `T` and
 the busiest processes since the last reading:
 
-    lamp-health: the board is warm: cpul_thermal_zone 85 °C for 30 s (it slows itself at 90); background work eases off; busiest: lamp-voice 78%, lamp-eyes 24%, lamp-skills 12%
-    lamp-health: the board is hot: cpub_thermal_zone 89 °C and held back to cool (it slows itself at 90); background work eases off; busiest: lamp-voice 80%
-    lamp-health: the board is cool again: cpul_thermal_zone 79 °C for 60 s; background work back at full pace
+    pai-health: the board is warm: cpul_thermal_zone 85 °C for 30 s (it slows itself at 90); background work eases off; busiest: pai-voice 78%, pai-eyes 24%, pai-skills 12%
+    pai-health: the board is hot: cpub_thermal_zone 89 °C and held back to cool (it slows itself at 90); background work eases off; busiest: pai-voice 80%
+    pai-health: the board is cool again: cpul_thermal_zone 79 °C for 60 s; background work back at full pace
 
 And each trouble of the table below once when it begins and once when it
 ends. Nothing else: no line for a report, a reading or a publish.
@@ -536,7 +536,7 @@ None of these stops it.
 
 | What | What it does meanwhile | What it prints |
 |---|---|---|
-| A topic cannot be published | Goes on with the other topics. The publisher is let go and made again within a second. A health that could not be published stays news and is tried again with each working out | `lamp/health cannot be published (not a directory): it is tried again each second`, then `lamp/health is published again; unpublished=7` |
+| A topic cannot be published | Goes on with the other topics. The publisher is let go and made again within a second. A health that could not be published stays news and is tried again with each working out | `robot/health cannot be published (not a directory): it is tried again each second`, then `robot/health is published again; unpublished=7` |
 | One of the four numbers of the board cannot be read | Publishes no `board/state` that round. The board's report is a warning that names the number | `the board cannot be read: cpu_load (/proc/loadavg: No such file or directory (os error 2))`, again when another number joins or leaves, then `the board is read again` |
 | A zone, the Wi-Fi or the clock cannot be read | Leaves it out | nothing |
 | A message on `diagnostics` is no report, or names a part no part can be called | Passes it over and counts it. The trouble is over when none has come for the stale time: a good report from another part does not end it, or one part sending something else every second would be said to begin and end every second | `a message on diagnostics is not a report: such messages are passed over`, then `diagnostics carries nothing but reports again; passed_over=6` |
@@ -548,20 +548,20 @@ None of these stops it.
 Two things it does not notice. If its socket's file is removed from under
 it, it hears no more reports and every part goes stale: it does not
 subscribe again. And the board is read in the loop itself, so a file that
-hangs when read holds everything up until it answers; `lamp/health` then
+hangs when read holds everything up until it answers; `robot/health` then
 expires like that of a `serve` that has stopped.
 
 ## On the lamp
 
-A record of 14 Oct. On a lamp with all markers, `lamp-health.service`
+A record of 14 Oct. On a lamp with all markers, `pai-health.service`
 expects 14 parts and judges `skin` alone, with `--online on`
-(`deploy/product/lamp-health.service`).
+(`deploy/product/pai-health.service`).
 
-On lamp-4ace since 03:16 on 2026-10-14, as `lamp-health.service` under
+On lamp-4ace since 03:16 on 2026-10-14, as `pai-health.service` under
 the lamp's ordinary user, with the command also at
-`/usr/local/bin/lamp-health`:
+`/usr/local/bin/pai-health`:
 
-    lamp-health serve --bus-root /run/lampos-bus --expect board --expect body --expect policy --judge-zone cpu --judge-zone skin
+    pai-health serve --bus-root /run/pai-bus --expect board --expect body --expect policy --judge-zone cpu --judge-zone skin
 
 Three parts report: the board (this program), the body
 ([body.md](body.md), "On the bus") and the policy
@@ -569,7 +569,7 @@ Three parts report: the board (this program), the body
 program do not report yet and are not expected, so their silence is not
 in the lamp's health.
 
-    $ lamp-health
+    $ pai-health
     The lamp is well.
 
       ok     board     0.8 s ago
@@ -660,7 +660,7 @@ Not exercised:
   board. On lamp-75c9 on 2026-10-16 the clock is kept by chrony
   (`systemd-timesyncd` inactive) and `timedatectl show` said
   `NTPSynchronized=yes`: the kernel's answer that `--clock kernel` reads.
-  `lamp-health` itself with `--clock kernel` has been run only on a laptop.
+  `pai-health` itself with `--clock kernel` has been run only on a laptop.
 - **The disk on Linux.** `statvfs` was asked of the Mac's own disk, which
   had about 14% free. The tests cannot choose that number: where they need
   the board to be ok they read what the machine gave and say so if it is
@@ -696,7 +696,7 @@ Not exercised:
 
 The optional Rust example `crates/health/examples/recovery_voice.rs` reads
 two `voice/timing` values 150 ms apart. It is a diagnostic for evaluation
-recovery work (#10173), built separately from the installed `lamp-health`.
+recovery work (#10173), built separately from the installed `pai-health`.
 It is not a service, product readiness policy, or permission to release a
 test lock. The evaluation kit does not invoke it yet. Consume the result
 synchronously with its successful exit; it is not a durable recovery receipt.
@@ -709,7 +709,7 @@ target-built executable with an outer bound:
 timeout --signal=KILL 6s /absolute/path/to/recovery_voice
 ```
 
-The command needs read access to `/run/lampos-bus`, and the target's
+The command needs read access to `/run/pai-bus`, and the target's
 `/usr/bin/systemctl` and GNU `/usr/bin/timeout`. It accepts no arguments or
 ambient bus-root override. It changes no units, subscriptions, publisher
 leases, mute settings, files or playback. Each of its four `systemctl show`

@@ -1,5 +1,6 @@
 //! The newest admitted spoken turn, only for the next chat history.
-//! Persisted threads, memory journals and running summaries keep their old bounds.
+//! Persisted threads, memory journals and running summaries keep their own bounds
+//! (the journal's is the memory's: 600 bytes heard, 800 said).
 use std::time::Instant;
 
 const BYTES: usize = 4096;
@@ -180,15 +181,23 @@ mod tests {
         assert!(thread.answered_recent.is_none());
     }
 
+    /// The journal takes the person's line up to the memory's 600 bytes,
+    /// never the chat's 4,096: a tail past 600 reaches the next chat only.
     #[test]
     fn long_chat_words_never_expand_finished_journal_entries() {
         let _one = crate::provider_worker::tests::one_thread();
         let now = Instant::now();
         let mut thread = Thread::new();
-        answered(&mut thread, 1, &passage(), now, None);
+        let long = format!(
+            "{}{}",
+            "A synthetic context sentence. ".repeat(10),
+            passage()
+        );
+        assert!(long.len() > 600 && long.len() < BYTES);
+        answered(&mut thread, 1, &long, now, None);
         let finished = thread.finished(1, now);
         assert_eq!(finished.len(), 1);
-        assert!(finished[0].heard.len() <= 300);
+        assert!(finished[0].heard.len() <= 600);
         assert!(!finished[0].heard.contains("violet"));
         assert!(chat(&thread, None, now)[0].person.contains("violet"));
     }

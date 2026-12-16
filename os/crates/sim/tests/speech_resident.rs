@@ -1,4 +1,4 @@
-//! `lamp-sim speech` with the resident synthesizer (macOS): the real binary,
+//! `pai-sim speech` with the resident synthesizer (macOS): the real binary,
 //! as its synthesizer needs a main thread of its own, which a unit test does
 //! not have. It must answer a line with the token as 24 kHz PCM, quickly once
 //! warm, and refuse one without.
@@ -29,7 +29,7 @@ fn start() -> (Service, String) {
     let folder =
         std::path::PathBuf::from("/tmp").join(format!("lsm-resident-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_lamp-sim"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_pai-sim"))
         .args(["speech"])
         .arg(&folder)
         .args(["--listen", "127.0.0.1:0", "--engine", "resident"])

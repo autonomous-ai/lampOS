@@ -5,13 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lamp-mcp"
 version = "0.3.0"
-description = "Lamp tools for MCP agents over the Physical AI developer bridge"
+description = "Lamp tools for MCP agents over the PhysicalAI developer bridge"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 dependencies = ["physical-ai-sdk>=0.1.113rc2", "mcp>=1.22,<2"]
 
 [project.scripts]
+pai-mcp = "lamp_mcp.server:main"
 lamp-mcp = "lamp_mcp.server:main"
 
 [project.optional-dependencies]

@@ -30,7 +30,7 @@ NOT_READY = 'pep-talk: not ready: skill.toml: unknown field "tol"'
 SHOWN = ["moves the robot's body", "changes the light", "speaks and plays sounds"]
 SHA = "ab" * 32
 PUSHED_MS = 1_796_224_300_000  # when the fake lamp says a skill was pushed
-REMOVED = "removed pep-talk: a running lamp-skills lets it go within 2 s"
+REMOVED = "removed pep-talk: a running pai-skills lets it go within 2 s"
 
 
 class FakeSkills:
@@ -112,7 +112,7 @@ class FakeSkills:
         if self.skills.pop(name, None) is None:
             return {"ok": False, "error": f"no skill {name} pushed from the kit on this robot"}
         del self.files[name]
-        return {"ok": True, "said": f"removed {name}: a running lamp-skills lets it go within 2 s"}
+        return {"ok": True, "said": f"removed {name}: a running pai-skills lets it go within 2 s"}
 
 
 @pytest.fixture
@@ -334,11 +334,11 @@ def test_list_skills_and_remove_skill(kit, bridge, conn, tmp_path):
 
 
 def test_with_the_kit_off_the_lamp_says_no_to_each(kit, conn, tmp_path):
-    kit.refusing = "the developer kit is off on this robot: turn on Connect SDK in the app, then try again"
+    kit.refusing = "the developer kit is off on this robot"
     folder = a_skill(tmp_path / "pep-talk")
     assert skills.check_skill(folder) == {"ok": False, "error": kit.refusing}
     for call in (lambda: skills.push_skill(folder), skills.list_skills, lambda: skills.remove_skill("pep-talk")):
-        with pytest.raises(pai.ServiceError, match="^the developer kit is off on this robot: turn on Connect SDK in the app, then try again$"):
+        with pytest.raises(pai.ServiceError, match="^the developer kit is off on this robot$"):
             call()
 
 
@@ -391,7 +391,10 @@ def test_lm_skill_check_prints_the_lamps_line_or_fails_saying_why(capsys, kit, a
 def test_lm_skill_push_says_whether_it_is_on_and_what_it_does(capsys, kit, at, tmp_path):
     folder = str(a_skill(tmp_path / "pep-talk"))
     does = "  it moves the robot's body; changes the light; speaks and plays sounds\n"
-    assert run_cli(capsys, "skill", "push", folder, "--robot", at) == (0, f"pushed pep-talk 1.0.0 (on)\n{does}", "")
+    assert run_cli(capsys, "skill", "push", folder, "--robot", at) == (
+        0, f"pushed pep-talk 1.0.0 (on)\n{does}"
+        "  Before calling pep_talk, wait for it to appear in pai call skills/tools.\n", "",
+    )
     kit.on, kit.held = False, "waiting for the owner's yes in the app"
     assert run_cli(capsys, "skill", "push", folder, "--robot", at) == (
         0, f"pushed pep-talk 1.0.0 (off: waiting for the owner's yes in the app)\n{does}", "",
@@ -442,7 +445,7 @@ def test_lm_skill_ls_is_a_table_of_the_kits_skills(capsys, kit, at, tmp_path, mo
     ])
     code, out, _ = run_cli(capsys, "skill", "ls", "--json", "--robot", at)
     assert (code, json.loads(out)) == (0, list(kit.skills.values()))
-    kit.refusing = "the developer kit is off on this robot: turn on Connect SDK in the app, then try again"
+    kit.refusing = "the developer kit is off on this robot"
     code, out, err = run_cli(capsys, "skill", "ls", "--json", "--robot", at)
     assert (code, json.loads(out), err) == (1, {"error": kit.refusing, "exit": 1}, f"pai: {kit.refusing}\n")
 
@@ -510,3 +513,25 @@ def test_lm_skill_usage_is_exit_2_before_anything_connects(capsys, monkeypatch, 
             cli.main(argv)  # argparse says what's wrong
         assert raised.value.code == 2, argv
     assert "the following arguments are required: verb" in capsys.readouterr().err
+
+
+def test_cli_push_waits_for_callable_registration_without_repeating_the_write(kit, bridge, at, capsys, tmp_path):
+    replies = iter([{"tools": []}, {"tools": [{"name": "pep_talk"}]}])
+    bridge.add_service("skills/tools", lambda request: next(replies))
+    folder = str(a_skill(tmp_path / "pep-talk"))
+    code, out, err = run_cli(capsys, "skill", "push", folder, "--robot", at)
+    assert (code, err) == (0, "")
+    assert "Before calling" not in out
+    assert [name for name, _ in bridge.calls] == ["skills/push", "skills/tools", "skills/tools"]
+
+
+def test_readiness_failure_does_not_undo_a_successful_push(kit, bridge, at, capsys, tmp_path):
+    def failed(request):
+        raise RuntimeError("reloading")
+
+    bridge.add_service("skills/tools", failed)
+    folder = str(a_skill(tmp_path / "pep-talk"))
+    code, out, err = run_cli(capsys, "skill", "push", folder, "--robot", at)
+    assert (code, err) == (0, "")
+    assert "pushed pep-talk" in out and "Before calling pep_talk" in out
+    assert [name for name, _ in bridge.calls] == ["skills/push", "skills/tools"]

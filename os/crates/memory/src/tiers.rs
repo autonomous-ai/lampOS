@@ -1,5 +1,5 @@
-//! The tiered store beside Days, behind `LAMP_MEMORY_TIERS` (#4746/#4747;
-//! `docs/memory-design.md`, "Wiring into lamp-memory"). Off unless set.
+//! The tiered store beside Days, behind `PAI_MEMORY_TIERS` (#4746/#4747;
+//! `docs/memory-design.md`, "Wiring into pai-memory"). Off unless set.
 //!
 //! - `shadow`: every exchange and kept thing Days takes is also written to
 //!   the tiered store ([`lamp_memory_tiers`]), every removal Days makes is
@@ -28,7 +28,7 @@
 //! are not evidence of anyone's (the design's attribution rule).
 //!
 //! The night's model is the voice's (the memory owner's choice, 3 Nov):
-//! lamp-memory stays offline, so with no [`Sleeper`] each scope's night is
+//! pai-memory stays offline, so with no [`Sleeper`] each scope's night is
 //! a job in a bounded queue ([`NIGHT_JOBS`]) that the voice takes on the
 //! main socket (`tiers_sleep_take`) while the lamp is quiet at night, asks
 //! its relay's model, and gives back (`tiers_sleep_give`). The reply is
@@ -62,8 +62,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-/// The switch, read by lamp-memory at start: `shadow` or `on`; off unless set.
-pub const SWITCH: &str = "LAMP_MEMORY_TIERS";
+/// The switch, read by pai-memory at start: `shadow` or `on`; off unless set.
+pub const SWITCH: &str = "PAI_MEMORY_TIERS";
 /// Beside the Days database. Its dot keeps it from being read as a legacy
 /// person's directory (a person id has none).
 pub const DIR: &str = "memory-tiers.d";
@@ -155,7 +155,7 @@ impl Mode {
 
 /// The nightly sleep's model in this process: the tiered store's bounded
 /// input in, its proposal JSON out ([`pai_memory_tiers::SleepProposal`]).
-/// The product runs none (lamp-memory has no network): without one each
+/// The product runs none (pai-memory has no network): without one each
 /// night is a job for the voice ([`TAKE_OP`], [`GIVE_OP`]). Tests and the
 /// bench give one.
 pub trait Sleeper: Send {
@@ -188,7 +188,7 @@ impl Options {
             }),
             sleeper: None,
             queue: QUEUE,
-            log: Arc::new(|line| eprintln!("lamp-memory: {line}")),
+            log: Arc::new(|line| eprintln!("pai-memory: {line}")),
         }
     }
 }

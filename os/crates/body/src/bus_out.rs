@@ -32,7 +32,7 @@ use std::{
 };
 
 /// Where the body reads whether to publish. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_BUS";
+pub const ENVIRONMENT: &str = "PAI_BUS";
 /// The name the body publishes under.
 pub const SOURCE: &str = crate::ask::SOURCE;
 /// The joints, in the order of their servos' numbers, 1 to 5. Every list
@@ -50,7 +50,7 @@ const REPORT_EVERY: u32 = 12;
 /// `crate::body::WAIT_READ`, 100 ms, or `WAIT_READ_LATE` once it stopped
 /// asking), and its report goes once per change, not with each read
 /// (#2938, the Reviewer-lead's P3 on #2940): when what it says changes,
-/// and the same again only this long after it last went. `lamp-health`
+/// and the same again only this long after it last went. `pai-health`
 /// takes a part as stale after 5 s without a report (`--stale-ms`'s
 /// default, the product's), so 2 s keeps it fresh with room for one lost.
 pub const WAITING_RESEND: Duration = Duration::from_secs(2);
@@ -412,7 +412,7 @@ pub fn health(glimpse: &Glimpse, resisted: u32, heat_stop: u8) -> Diagnostic {
             fact(pai_keeper::STATE, pai_keeper::PartState::Ready.as_str()),
         ]
         .into_iter()
-        // Each joint's own, for lamp-control's `body.state`, after the
+        // Each joint's own, for pai-control's `body.state`, after the
         // facts above so that none of theirs moves.
         .chain(warmth.map(|(joint, reading)| fact(&format!("temperature_{joint}"), reading)))
         // Whatever else it says, so the ask is one ask for the whole run.
@@ -619,7 +619,7 @@ impl FoldSaid {
         let cause = if hot { "hot" } else { "for a strain" };
         let began = self.began.take()?;
         Some(format!(
-            "lamp-body: step {} folded in {:.1} s; arm goals {:?} ended at {:?}; head and base goals {:?} at {:?}; {}",
+            "pai-body: step {} folded in {:.1} s; arm goals {:?} ended at {:?}; head and base goals {:?} at {:?}; {}",
             glimpse.step,
             (glimpse.step - began) as f32 * crate::body::TICK.as_secs_f32(),
             glimpse.arm_goals,
@@ -661,13 +661,13 @@ impl ReadsSaid {
             .collect::<Vec<_>>()
             .join(", ");
         Some(format!(
-            "lamp-body: step {} bad reads so far: {reads}; retreats so far {}",
+            "pai-body: step {} bad reads so far: {reads}; retreats so far {}",
             glimpse.step, glimpse.retreats
         ))
     }
 }
 
-/// What became of the gestures, step by step, as lamp-body's journal says
+/// What became of the gestures, step by step, as pai-body's journal says
 /// it and `body/gesture` publishes it, so that the two never differ: each
 /// gesture dropped (`glimpse.gesture_fates` saying `dropped: ...`), and the
 /// gesture made changing (`glimpse.gesture`): `over` for the one before,
@@ -738,7 +738,7 @@ impl GestureSaid {
     }
 }
 
-/// Says `news` at `step`: `began` and `over` to `journal` as lamp-body's
+/// Says `news` at `step`: `began` and `over` to `journal` as pai-body's
 /// lines (`gesture NAME`, `gesture over`; a drop's line is the fate's), and
 /// every piece on `body/gesture` through `bus`.
 pub fn tell(
@@ -751,7 +751,7 @@ pub fn tell(
     tell_told(&news, step, bus, false, journal);
 }
 
-/// The same, and with `telling` (`lamp-body --arbitration on`, #940), a
+/// The same, and with `telling` (`pai-body --arbitration on`, #940), a
 /// drop or an end on `body/gesture` also says whose it was, why, and who
 /// holds the body; without it, the message is as it always was.
 pub fn tell_told(
@@ -763,8 +763,8 @@ pub fn tell_told(
 ) {
     for ((name, state, why), told) in news {
         match state {
-            GestureState::Began => journal(format!("lamp-body: step {step} gesture {name}")),
-            GestureState::Over => journal(format!("lamp-body: step {step} gesture over")),
+            GestureState::Began => journal(format!("pai-body: step {step} gesture {name}")),
+            GestureState::Over => journal(format!("pai-body: step {step} gesture over")),
             GestureState::Dropped => {}
         }
         if let Some(bus) = bus.as_deref_mut() {
@@ -789,7 +789,7 @@ pub struct BusOut {
     /// [`LASTS`] or more by the time the thread took it, counted by the
     /// publishing thread ([`Self::hands_aged`]).
     hands_aged: Arc<AtomicU64>,
-    /// The lamp is paused (`lamp/pause`): the state it says is `paused`.
+    /// The lamp is paused (`robot/pause`): the state it says is `paused`.
     pub paused: bool,
 }
 
@@ -949,7 +949,7 @@ impl BusOut {
     /// A bus that cannot is said once by `say` and the body goes on
     /// without.
     pub fn from_environment(say: impl FnOnce(&str)) -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         match Bus::from_environment().and_then(|bus| Self::on(&bus)) {
@@ -1024,7 +1024,7 @@ impl BusOut {
     }
 
     /// A move refused as it was read, dropped with why and its datagram's
-    /// mark ([`crate::moves::mark`]), so lamp-control knows which of its
+    /// mark ([`crate::moves::mark`]), so pai-control knows which of its
     /// sends it was (#8999).
     pub fn gesture_refused(&mut self, name: &str, why: &str, told: Told, mark: &str) {
         self.gesture_marked(name, GestureState::Dropped, Some(why), told, Some(mark));
@@ -1298,7 +1298,7 @@ mod tests {
 
     /// #2938 (the Reviewer-lead's P3 on #2940): let go, every read is
     /// offered but the report goes once per change, and the same again
-    /// only `WAITING_RESEND` later, inside lamp-health's 5 s stale time.
+    /// only `WAITING_RESEND` later, inside pai-health's 5 s stale time.
     #[test]
     fn a_body_let_go_reports_once_per_change_and_slowly_again() {
         let start = Instant::now();
@@ -1396,7 +1396,7 @@ mod tests {
         }
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(
-            lines[0].starts_with("lamp-body: step 351 folded in 6.0 s; arm goals [2657, 2602] ended at [2650, 2602]; head and base goals [1968, 2069, 2015] at [1950, 2043, 2015]; nothing retreated since it was last folded"),
+            lines[0].starts_with("pai-body: step 351 folded in 6.0 s; arm goals [2657, 2602] ended at [2650, 2602]; head and base goals [1968, 2069, 2015] at [1950, 2043, 2015]; nothing retreated since it was last folded"),
             "{}",
             lines[0]
         );
@@ -1462,7 +1462,7 @@ mod tests {
         assert_eq!(
             said.step(&at(10)).as_deref(),
             Some(
-                "lamp-body: step 10 bad reads so far: base_yaw 0, base_pitch 0, elbow_pitch 0, wrist_roll 3, wrist_pitch 1; retreats so far 2"
+                "pai-body: step 10 bad reads so far: base_yaw 0, base_pitch 0, elbow_pitch 0, wrist_roll 3, wrist_pitch 1; retreats so far 2"
             )
         );
         assert_eq!(said.step(&at(10 + ReadsSaid::EVERY_STEPS - 1)), None);
@@ -1923,7 +1923,7 @@ mod tests {
         assert!(said.stopped().is_empty());
     }
 
-    /// lamp-body's step and its stop say the news through [`tell`]: its
+    /// pai-body's step and its stop say the news through [`tell`]: its
     /// journal lines, and every piece on `body/gesture` (Fifth on #1230:
     /// without the bus call, this fails).
     #[test]
@@ -1955,8 +1955,8 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "lamp-body: step 7 gesture nod",
-                "lamp-body: step 9 gesture over"
+                "pai-body: step 7 gesture nod",
+                "pai-body: step 9 gesture over"
             ]
         );
         let got: Vec<(String, GestureState)> = (0..3)
@@ -2114,7 +2114,7 @@ mod tests {
         // A round in which the host held the publishing thread a second or
         // more is begun again, three rounds at most: its step's hand was
         // rightly not said (`BusOut::hands_aged`), which says nothing of the
-        // hand (#9674: ARM64 run 48379396448, a lamp-voice push on 10 Dec,
+        // hand (#9674: ARM64 run 48379396448, a pai-voice push on 10 Dec,
         // "a hand"). A hand missing with none aged fails at once.
         for round in 1..=3 {
             let root =

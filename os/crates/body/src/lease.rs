@@ -1,7 +1,7 @@
 //! The body's lease (phase 0 of the lamp programming protocol, #3504,
-//! agreed with Nine at 13:11 on 27 Oct): one holder, `lamp-control`, may
+//! agreed with Nine at 13:11 on 27 Oct): one holder, `pai-control`, may
 //! hold the body for a while, so that the lamp's own life stands back while
-//! a program moves it. `lamp-control` keeps the protocol's leases, clients
+//! a program moves it. `pai-control` keeps the protocol's leases, clients
 //! and caps; the body knows only whether it is held, and why it stopped.
 //!
 //! - `{"hold":{"for_ms":N}}`, N from 1 to [`MOST_MS`]: taken, or renewed.
@@ -63,7 +63,7 @@ pub const REST_SLACK: u16 = 24;
 /// The longest one hold lasts: the holder renews what it keeps.
 pub const MOST_MS: u64 = 30_000;
 
-/// Every why a lease is `lost` with: a closed set, which lamp-control's
+/// Every why a lease is `lost` with: a closed set, which pai-control's
 /// `LeaseWhy` knows in full (Fourteen on #3900). A new one is added there
 /// in the same change, or the door would keep a lease the body has lost.
 pub const LOST_WHYS: [&str; 6] = ["hand", "slumped", "private", "paused", "asleep", "lapsed"];
@@ -77,7 +77,7 @@ pub struct Around {
     pub hand: bool,
     /// The person's privacy mute (`voice/mute`).
     pub private: bool,
-    /// Paused by the keeper (`lamp/pause`).
+    /// Paused by the keeper (`robot/pause`).
     pub paused: bool,
     /// A hand's sleep (`voice/mute`, #1362).
     pub asleep: bool,
@@ -120,7 +120,7 @@ pub struct Said {
     pub why: Option<&'static str>,
     /// `true` with each hold: this body takes a `tag` on a holder's look
     /// and pose lines and says it back in every answer to that line
-    /// ([`with_tag`]), so lamp-control tags its lines only for a body that
+    /// ([`with_tag`]), so pai-control tags its lines only for a body that
     /// says so (an older body answers in order, one line at a time).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<bool>,
@@ -286,7 +286,7 @@ pub struct Reach {
 #[serde(deny_unknown_fields)]
 struct LookLine {
     look: LookValue,
-    /// lamp-control's request, echoed in every answer to this line.
+    /// pai-control's request, echoed in every answer to this line.
     #[serde(default)]
     #[allow(dead_code)]
     tag: Option<u64>,
@@ -674,7 +674,7 @@ const POSE_SHORT_WITHIN: f32 = 2.0;
 #[serde(deny_unknown_fields)]
 struct PoseLine {
     pose: PoseJoints,
-    /// lamp-control's request, echoed in every answer to this line.
+    /// pai-control's request, echoed in every answer to this line.
     #[serde(default)]
     #[allow(dead_code)]
     tag: Option<u64>,
@@ -983,7 +983,7 @@ fn line(value: serde_json::Value) -> String {
     line
 }
 
-/// The `tag` a holder's look or pose line carries, if any: lamp-control's
+/// The `tag` a holder's look or pose line carries, if any: pai-control's
 /// request, echoed in every answer to that line, so it never pins one line's
 /// answer on another. A line refused at once can overtake one still owed
 /// (Second's P2 on #5855).
@@ -1389,7 +1389,7 @@ mod tests {
 
     /// The whys are a closed set (Fourteen on #3900): every one the body
     /// can say is in `LOST_WHYS`, and there are six, so a seventh can't
-    /// land without that list, and lamp-control's `LeaseWhy`, changing.
+    /// land without that list, and pai-control's `LeaseWhy`, changing.
     /// A why outside the six is refused where every `lost` is made.
     #[test]
     #[cfg(debug_assertions)]

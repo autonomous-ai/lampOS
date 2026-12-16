@@ -93,13 +93,12 @@ WORKING = [
 async def test_complete_inventory_and_explicit_gaps(bridge, lamp):
     async with session(build(lamp, actions=True, private=True)) as client:
         tools = (await client.list_tools()).tools
-        assert {t.name for t in tools} == {"lamp_" + name for name in [*GAPS, *WORKING]}
+        assert {t.name for t in tools} == {"robot_" + name for name in [*GAPS, *WORKING]}
         assert all(t.inputSchema["additionalProperties"] is False for t in tools)
         for name, args in [
             *GAPS.items(),
             ("play", {"name": "wave"}),
             ("sound", {"name": "clip"}),
-            ("stop", {}),
             ("wait_for", {"events": ["phrase.heard"], "phrases": ["hello"]}),
             ("wait_for", {"events": ["time"]}),
         ]:
@@ -114,6 +113,10 @@ async def test_complete_inventory_and_explicit_gaps(bridge, lamp):
 async def test_read_only_by_default(bridge, lamp):
     async with session(build(lamp)) as client:
         assert json.loads(await call(client, "state", which=["air"])) == {"air": {"co2_ppm": 612}}
+        assert (await client.call_tool("robot_gesture", {"name": "nod"})).isError
+        assert (await client.call_tool("lamp_gesture", {"name": "nod"})).isError
+        assert (await client.call_tool("robot_state", {"extra": "x"})).isError
+        assert not (await client.call_tool("robot_state", {"which": ["air"]})).isError
         assert "--allow-private" in await refusal(client, "camera_snapshot")
         assert "--allow-actions" in await refusal(client, "say", text="hello")
         assert "--allow-jobs" in await refusal(client, "agent_task", text="do work")
@@ -182,7 +185,7 @@ async def test_lights_and_release(bridge):
             await call(client, "ring", rgb="#ff0000", brightness=50, fade_ms=1000)
             await refusal(client, "ring", pixels=["#abc"])
             await refusal(client, "light", colour="blue", pattern="breathe", level=1)
-            assert "light was released" in await refusal(client, "stop")
+            assert "light released" in await call(client, "stop")  # it worked: not an error, and it says what it cannot stop
             await asyncio.to_thread(bridge.wait_for, lambda: len(bridge.published) >= 6)
             rows = [value for topic, value in bridge.published if topic == "light/request"]
             assert rows[-4]["pattern"] == {"kind": "pulse", "period_ms": 4000, "low": 1}
@@ -206,6 +209,22 @@ async def test_stdio_entrypoint(bridge):
         assert init.capabilities.resources.subscribe
         assert len((await client.list_tools()).tools) == 37
         assert "612" in await call(client, "state", which=["air"])
+
+
+async def test_light_state_is_one_light(bridge):
+    # robot_state's "light" is one light, as before #11001: what the ring draws, else its base setting.
+    bridge.add_topic("light/state", kept={"on": True, "colour": "white", "level": 4}, kind="latest")
+    with pai.connect("127.0.0.1", bridge.port) as robot:
+        async with session(build(robot)) as client:
+            assert json.loads(await call(client, "state", which=["light"])) == {
+                "light": {"on": True, "colour": "white", "level": 4}
+            }
+    bridge.add_topic("light/drawn", kept={"on": True, "colour": "blue", "level": 2}, kind="latest")
+    with pai.connect("127.0.0.1", bridge.port) as robot:
+        async with session(build(robot)) as client:
+            assert json.loads(await call(client, "state", which=["light"])) == {
+                "light": {"on": True, "colour": "blue", "level": 2}
+            }
 
 
 async def test_shipped_feelings(bridge):

@@ -12,7 +12,7 @@ nothing about your health, diet, body or looks.
 
 What it says and when:
 
-- Only what lamp-seen saw (`humans/doing_more`'s `ate_seen` going up by
+- Only what pai-seen saw (`humans/doing_more`'s `ate_seen` going up by
   one), which it sees only with one remembered face at the desk and nobody
   else, so never about a guest. One move caught by two looks in a row is
   one.

@@ -27,12 +27,12 @@ fn named(words: &str) -> Option<String> {
 }
 
 std::thread_local! {
-    /// Whether this thread's turns run with `LAMP_NAMED_AGENT_TAKES_LINE`
+    /// Whether this thread's turns run with `PAI_NAMED_AGENT_TAKES_LINE`
     /// on ([`taking_the_line`], #7269).
     static TAKES_LINE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// `turn` with `LAMP_NAMED_AGENT_TAKES_LINE` on (#7269).
+/// `turn` with `PAI_NAMED_AGENT_TAKES_LINE` on (#7269).
 fn taking_the_line<T>(turn: impl FnOnce() -> T) -> T {
     TAKES_LINE.with(|on| on.set(true));
     let went = turn();
@@ -217,7 +217,7 @@ fn said(lines: &[&str]) -> Vec<String> {
 }
 
 const ASKED_AGAIN: &str =
-    "lamp-voice second: request 1: named agent, no start_agent_task: asked again";
+    "pai-voice second: request 1: named agent, no start_agent_task: asked again";
 
 /// Hermes named for the work, round 1 answering it in words: not said,
 /// asked again once with the note; the call then runs and its round is
@@ -509,7 +509,7 @@ const READ_BACK_SAID: [&str; 2] = [
 ];
 
 const READ_BACK_AGAIN: &str =
-    "lamp-voice second: request 1: read back, no start_agent_task: asked again";
+    "pai-voice second: request 1: read back, no start_agent_task: asked again";
 
 /// #6547 C: no agent named, and round 1 reads the task back in words with
 /// no call: said as it came (the person hears it and may say yes), and
@@ -704,7 +704,7 @@ fn named_answered_by_an_own_tool_runs_none_and_is_asked_again_once() {
     assert_eq!(
         went.journal,
         [
-            "lamp-voice second: request 1: named agent, called weather not start_agent_task: none run, asked again".to_owned(),
+            "pai-voice second: request 1: named agent, called weather not start_agent_task: none run, asked again".to_owned(),
             format!("{ASKED_AGAIN}: start_agent_task called"),
         ]
     );
@@ -782,7 +782,7 @@ const WEATHER_LINE: &str = "Hey Lamp, OpenClaw, look up the weather in Hanoi thi
 const OC_READ_BACK: &str =
     "OpenClaw will look up the weather in Hanoi this weekend. Shall I start it?";
 
-/// #7269 with `LAMP_NAMED_AGENT_TAKES_LINE` on: a line naming the lamp's
+/// #7269 with `PAI_NAMED_AGENT_TAKES_LINE` on: a line naming the lamp's
 /// agent for the work, as said and as "Open Claw", is handed to it in code
 /// as round 1, before the model is asked: `start_agent_task` with the heard
 /// words alone, and the one chat asked, after it, says the task back. The
@@ -836,7 +836,7 @@ fn with_the_switch_off_a_named_agent_line_is_asked_of_the_model() {
     assert_eq!(
         went.journal.last().map(String::as_str),
         Some(
-            "lamp-voice second: request 1: named agent, no start_agent_task: asked again: called weather, weather, not start_agent_task"
+            "pai-voice second: request 1: named agent, no start_agent_task: asked again: called weather, weather, not start_agent_task"
         ),
         "{went:?}"
     );

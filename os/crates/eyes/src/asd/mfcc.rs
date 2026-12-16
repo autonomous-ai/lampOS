@@ -1,6 +1,6 @@
 //! Light-ASD's sound, made inside the eyes (#9157), always: the MFCCs
 //! `lamp-eyes-mfcc-standin` served every measured run with
-//! `LAMP_MFCC_STANDIN_ALWAYS=on`, made here from the `mic2/audio` blocks the
+//! `PAI_MFCC_STANDIN_ALWAYS=on`, made here from the `mic2/audio` blocks the
 //! eyes' own speech detector already reads ([`crate::own_speech`]), on that
 //! detector's thread, into the read's [`Sound`] as the stand-in's socket
 //! records went ([`Filler`]). Nothing after the ring changes. The read has
@@ -9,10 +9,10 @@
 //! - **What:** 13 MFCCs per 10 ms of 16 kHz mono, 25 ms windows, as
 //!   `python_speech_features.mfcc(audio, 16000, numcep=13, winlen=0.025,
 //!   winstep=0.010)` with its defaults ([`Mfcc`]): the stand-in's arithmetic
-//!   in its order, a filter's sum taken over its nonzero bins only (the bins
-//!   left out add nothing but zeros), so the frames are the stand-in's bit
-//!   for bit (`the_frames_are_python_speech_features_own` checks them against
-//!   python_speech_features' own, from a fixture, within 1e-5).
+//!   in its order (but the FFT's, a real-input split), a filter's sum over its
+//!   nonzero bins only (the rest add only zeros), so the frames are the
+//!   stand-in's on every frame measured (`the_frames_are_python_speech_features_own`
+//!   checks them against python_speech_features' own, a fixture, within 1e-5).
 //! - **When:** while the camera is open with seeing permitted (the ring
 //!   [`Target::is_open`], from `Asd::seeing` to `Asd::clear`) and looks are
 //!   made (one within `own_speech::LOOKS_GONE_US`): every block the
@@ -62,10 +62,15 @@ pub const WINDOW: usize = 400;
 /// A frame's step: 10 ms.
 pub const STEP: usize = 160;
 const NFFT: usize = 512;
+/// The complex FFT's points: a real FFT of [`NFFT`] is one of half as many
+/// complex points, the even samples real and the odd imaginary, then split.
+const HALF: usize = NFFT / 2;
 const NFILT: usize = 26;
 const PREEMPH: f64 = 0.97;
 const LIFTER: f64 = 22.0;
 const BINS: usize = NFFT / 2 + 1;
+// The window's samples pair up as the FFT's complex points, and fit in it.
+const _: () = assert!(WINDOW.is_multiple_of(2) && WINDOW <= NFFT);
 /// Blocks whose publish delay is kept for the timing: 5 s of 20 ms blocks.
 pub const DELAYS_KEPT: usize = 250;
 /// Room for the samples not yet framed: a window and a few blocks.
@@ -84,14 +89,27 @@ fn mel_to_hz(mel: f64) -> f64 {
 }
 
 /// The coefficients of one window: python_speech_features' filter bank,
-/// DCT and lifter, with a radix-2 FFT, all in f64.
+/// DCT and lifter after a real-input FFT (a 256-point complex radix-2 FFT
+/// and its split), all in f64. The FFT does half the work of a 512-point
+/// complex one with its imaginary half zero. In f32 it missed
+/// python_speech_features by 1.5e-5 (a quiet filter's log), over the 1e-5
+/// bar, so it stays f64.
 pub struct Mfcc {
     bank: Vec<[f64; BINS]>,
     /// Each filter's bins from its first nonzero weight to past its last.
     spans: [(usize, usize); NFILT],
     dct: [[f64; NFILT]; MFCC],
     lift: [f64; MFCC],
-    twiddles: [(f64, f64); NFFT / 2],
+    /// Where each of the complex FFT's inputs goes: its index's bits reversed.
+    reversed: [usize; HALF],
+    /// Each radix-2 stage's twiddles, one after another, so a stage reads
+    /// its own in order: for a stage of half size `h`, `h` of them from
+    /// `h - 1`, e^(-2 pi i k / 2h).
+    stage_re: [f64; HALF - 1],
+    stage_im: [f64; HALF - 1],
+    /// The split's: e^(-2 pi i k / NFFT) for each output bin k.
+    split_re: [f64; BINS],
+    split_im: [f64; BINS],
 }
 
 impl Default for Mfcc {
@@ -162,61 +180,93 @@ impl Mfcc {
         for (n, value) in lift.iter_mut().enumerate() {
             *value = 1.0 + (LIFTER / 2.0) * (std::f64::consts::PI * n as f64 / LIFTER).sin();
         }
-        let mut twiddles = [(0.0, 0.0); NFFT / 2];
-        for (k, twiddle) in twiddles.iter_mut().enumerate() {
+        let bits = HALF.trailing_zeros();
+        let mut reversed = [0; HALF];
+        for (i, slot) in reversed.iter_mut().enumerate() {
+            *slot = i.reverse_bits() >> (usize::BITS - bits);
+        }
+        let mut stage_re = [0.0; HALF - 1];
+        let mut stage_im = [0.0; HALF - 1];
+        let mut half = 1;
+        while half < HALF {
+            for k in 0..half {
+                let angle = -std::f64::consts::PI * k as f64 / half as f64;
+                stage_re[half - 1 + k] = angle.cos();
+                stage_im[half - 1 + k] = angle.sin();
+            }
+            half *= 2;
+        }
+        let mut split_re = [0.0; BINS];
+        let mut split_im = [0.0; BINS];
+        for k in 0..BINS {
             let angle = -2.0 * std::f64::consts::PI * k as f64 / NFFT as f64;
-            *twiddle = (angle.cos(), angle.sin());
+            split_re[k] = angle.cos();
+            split_im[k] = angle.sin();
         }
         Self {
             bank,
             spans,
             dct,
             lift,
-            twiddles,
+            reversed,
+            stage_re,
+            stage_im,
+            split_re,
+            split_im,
         }
     }
 
-    /// An in-place iterative radix-2 FFT of NFFT points.
-    fn fft(&self, re: &mut [f64; NFFT], im: &mut [f64; NFFT]) {
-        let bits = NFFT.trailing_zeros();
-        for i in 0..NFFT {
-            let j = i.reverse_bits() >> (usize::BITS - bits);
-            if j > i {
-                re.swap(i, j);
-                im.swap(i, j);
-            }
+    /// The power of each of the window's [`BINS`] bins, |X_k|^2 / NFFT, its
+    /// samples zero-padded to [`NFFT`]: the even samples as the real parts and
+    /// the odd as the imaginary of [`HALF`] complex points (each put at its
+    /// bit-reversed place as it is read), an iterative radix-2 FFT of those,
+    /// then each bin split from the FFT's bins k and HALF - k.
+    fn power(&self, window: &[f64; WINDOW], power: &mut [f64; BINS]) {
+        let mut re = [0.0; HALF];
+        let mut im = [0.0; HALF];
+        for (m, pair) in window.chunks_exact(2).enumerate() {
+            let at = self.reversed[m];
+            re[at] = pair[0];
+            im[at] = pair[1];
         }
-        let mut size = 2;
-        while size <= NFFT {
-            let half = size / 2;
-            let stride = NFFT / size;
-            for start in (0..NFFT).step_by(size) {
+        let mut half = 1;
+        while half < HALF {
+            let size = 2 * half;
+            let tw_re = &self.stage_re[half - 1..size - 1];
+            let tw_im = &self.stage_im[half - 1..size - 1];
+            for start in (0..HALF).step_by(size) {
+                let (a_re, b_re) = re[start..start + size].split_at_mut(half);
+                let (a_im, b_im) = im[start..start + size].split_at_mut(half);
                 for k in 0..half {
-                    let (wr, wi) = self.twiddles[k * stride];
-                    let (a, b) = (start + k, start + k + half);
-                    let tr = re[b] * wr - im[b] * wi;
-                    let ti = re[b] * wi + im[b] * wr;
-                    re[b] = re[a] - tr;
-                    im[b] = im[a] - ti;
-                    re[a] += tr;
-                    im[a] += ti;
+                    let (wr, wi) = (tw_re[k], tw_im[k]);
+                    let tr = b_re[k] * wr - b_im[k] * wi;
+                    let ti = b_re[k] * wi + b_im[k] * wr;
+                    b_re[k] = a_re[k] - tr;
+                    b_im[k] = a_im[k] - ti;
+                    a_re[k] += tr;
+                    a_im[k] += ti;
                 }
             }
-            size *= 2;
+            half = size;
+        }
+        // X_k = E_k + W^k O_k, E_k = (Z_k + conj Z_(HALF-k)) / 2 and
+        // O_k = -i (Z_k - conj Z_(HALF-k)) / 2, the indices taken mod HALF.
+        for (k, slot) in power.iter_mut().enumerate() {
+            let (a, b) = (k % HALF, (HALF - k) % HALF);
+            let (e_re, e_im) = (0.5 * (re[a] + re[b]), 0.5 * (im[a] - im[b]));
+            let (o_re, o_im) = (0.5 * (im[a] + im[b]), -0.5 * (re[a] - re[b]));
+            let (wr, wi) = (self.split_re[k], self.split_im[k]);
+            let x_re = e_re + wr * o_re - wi * o_im;
+            let x_im = e_im + wr * o_im + wi * o_re;
+            *slot = (x_re * x_re + x_im * x_im) / NFFT as f64;
         }
     }
 
     /// The coefficients of one window of preemphasised sound: the first is
     /// the log of the frame's energy, as python_speech_features' `appendEnergy`.
     pub fn frame(&self, window: &[f64; WINDOW]) -> [f32; MFCC] {
-        let mut re = [0.0; NFFT];
-        let mut im = [0.0; NFFT];
-        re[..WINDOW].copy_from_slice(window);
-        self.fft(&mut re, &mut im);
         let mut power = [0.0; BINS];
-        for (i, slot) in power.iter_mut().enumerate() {
-            *slot = (re[i] * re[i] + im[i] * im[i]) / NFFT as f64;
-        }
+        self.power(window, &mut power);
         let energy = power.iter().sum::<f64>();
         let energy = if energy == 0.0 { f64::EPSILON } else { energy };
         let mut logs = [0.0; NFILT];
@@ -523,6 +573,130 @@ impl Filler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The power spectrum as pai-eyes made it before the real FFT: a
+    /// 512-point complex radix-2 FFT of the zero-padded window, all in f64.
+    fn power_f64(window: &[f64; WINDOW]) -> [f64; BINS] {
+        let mut re = [0.0; NFFT];
+        let mut im = [0.0; NFFT];
+        re[..WINDOW].copy_from_slice(window);
+        let bits = NFFT.trailing_zeros();
+        for i in 0..NFFT {
+            let j = i.reverse_bits() >> (usize::BITS - bits);
+            if j > i {
+                re.swap(i, j);
+                im.swap(i, j);
+            }
+        }
+        let mut size = 2;
+        while size <= NFFT {
+            let half = size / 2;
+            for start in (0..NFFT).step_by(size) {
+                for k in 0..half {
+                    let angle = -2.0 * std::f64::consts::PI * k as f64 / size as f64;
+                    let (wr, wi) = (angle.cos(), angle.sin());
+                    let (a, b) = (start + k, start + k + half);
+                    let tr = re[b] * wr - im[b] * wi;
+                    let ti = re[b] * wi + im[b] * wr;
+                    re[b] = re[a] - tr;
+                    im[b] = im[a] - ti;
+                    re[a] += tr;
+                    im[a] += ti;
+                }
+            }
+            size *= 2;
+        }
+        let mut power = [0.0; BINS];
+        for (i, slot) in power.iter_mut().enumerate() {
+            *slot = (re[i] * re[i] + im[i] * im[i]) / NFFT as f64;
+        }
+        power
+    }
+
+    /// A window of preemphasised made-up sound at `level` (a sample's
+    /// largest size), from a seed.
+    fn window_of(seed: u64, level: f64) -> [f64; WINDOW] {
+        let mut state = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        let mut previous = 0.0;
+        let mut window = [0.0; WINDOW];
+        for (n, slot) in window.iter_mut().enumerate() {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let noise = ((state >> 33) as f64 / f64::from(1u32 << 31)) - 0.5;
+            let tone = (n as f64 * (0.05 + (seed % 7) as f64 * 0.11)).sin();
+            let value = (level * (0.7 * tone + 0.3 * noise)).round();
+            *slot = value - PREEMPH * previous;
+            previous = value;
+        }
+        window
+    }
+
+    /// The real FFT against the complex one it replaced, on windows from
+    /// quiet to full scale and silence: each bin within 1e-12 of the
+    /// window's largest bin, and each f32 coefficient the same or one f32
+    /// step away. An
+    /// equivalence test: it passes with either code; it pins that the split
+    /// gives the same spectrum.
+    #[test]
+    fn the_real_fft_keeps_the_f64_spectrum_and_coefficients() {
+        let mfcc = Mfcc::new();
+        let (mut worst_bin, mut worst_ulps) = (0f64, 0u32);
+        for seed in 0..200u64 {
+            let level = [30.0, 300.0, 3_000.0, 32_000.0][(seed % 4) as usize];
+            let window = window_of(seed, level);
+            let want = power_f64(&window);
+            let mut got = [0.0; BINS];
+            mfcc.power(&window, &mut got);
+            let largest = want.iter().copied().fold(0.0, f64::max);
+            for (got, want) in got.iter().zip(want) {
+                worst_bin = worst_bin.max((got - want).abs() / largest);
+            }
+        }
+        // The coefficients: today's frame against one made from the f64
+        // spectrum through the same bank, DCT and lifter.
+        for seed in 0..200u64 {
+            let level = [30.0, 300.0, 3_000.0, 32_000.0][(seed % 4) as usize];
+            let window = window_of(seed, level);
+            let power = power_f64(&window);
+            let energy = power.iter().sum::<f64>();
+            let mut logs = [0.0; NFILT];
+            for ((slot, filter), &(from, to)) in logs.iter_mut().zip(&mfcc.bank).zip(&mfcc.spans) {
+                let sum = filter[from..to]
+                    .iter()
+                    .zip(&power[from..to])
+                    .map(|(w, p)| w * p)
+                    .sum::<f64>();
+                *slot = if sum == 0.0 { f64::EPSILON } else { sum }.ln();
+            }
+            let got = mfcc.frame(&window);
+            let mut want = [energy.ln() as f32; MFCC];
+            for (k, slot) in want.iter_mut().enumerate().skip(1) {
+                *slot = (mfcc.dct[k]
+                    .iter()
+                    .zip(&logs)
+                    .map(|(c, l)| c * l)
+                    .sum::<f64>()
+                    * mfcc.lift[k]) as f32;
+            }
+            // Apart by how many f32 steps, each coefficient being f32.
+            for (got, want) in got.iter().zip(want) {
+                worst_ulps = worst_ulps.max(got.to_bits().abs_diff(want.to_bits()));
+            }
+        }
+        eprintln!(
+            "the real FFT: a bin at most {worst_bin:e} of the largest away, a coefficient at most {worst_ulps} f32 steps"
+        );
+        assert!(
+            worst_bin <= 1e-12,
+            "a bin {worst_bin:e} of the largest away"
+        );
+        assert!(worst_ulps <= 1, "a coefficient {worst_ulps} f32 steps away");
+        // Silence stays silence: every bin exactly 0.
+        let mut got = [1.0; BINS];
+        mfcc.power(&[0.0; WINDOW], &mut got);
+        assert!(got.iter().all(|bin| *bin == 0.0));
+    }
 
     /// A 20 ms block of a made-up sound, `k` its count.
     fn block(k: u64) -> Vec<i16> {

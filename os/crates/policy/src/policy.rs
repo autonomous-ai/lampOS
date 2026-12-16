@@ -84,9 +84,9 @@ pub struct Options {
     pub deadline: Duration,
     /// How long after its last piece an utterance is over.
     pub pause: Duration,
-    /// The attention decisions act (`lamp-policy --act attention`, #800):
+    /// The attention decisions act (`pai-policy --act attention`, #800):
     /// published, and written down, with `shadow: false`, for the voice to
-    /// hold the lamp's actions by (`LAMP_POLICY_HOLDS_ACTIONS=on`). Speech
+    /// hold the lamp's actions by (`PAI_POLICY_HOLDS_ACTIONS=on`). Speech
     /// is not held. Off unless set: shadow.
     pub act_attention: bool,
     /// How often the Policy says how it is on the bus, and looks again
@@ -162,7 +162,7 @@ pub enum Note {
         pending: u64,
         drained: bool,
     },
-    /// A progress decision was made (`lamp-policy --progress`): for the
+    /// A progress decision was made (`pai-policy --progress`): for the
     /// task and change of its progress line it was about.
     ProgressDecided {
         number: u64,
@@ -175,7 +175,7 @@ pub enum Note {
         /// A hard rule that turned the answer to `wait`.
         guard: Option<progress::Hold>,
     },
-    /// A hello decision was made (`lamp-policy --hello`), for the arrival
+    /// A hello decision was made (`pai-policy --hello`), for the arrival
     /// it names.
     HelloDecided {
         number: u64,
@@ -669,9 +669,9 @@ pub struct Seen {
 }
 
 /// A face this tall, as a share of the picture's height, is somebody at
-/// the lamp: the line the eyes draw (`lamp-eyes`, `sight::LEAST_SIZE`).
+/// the lamp: the line the eyes draw (`pai-eyes`, `sight::LEAST_SIZE`).
 const NEAR_HEIGHT: f32 = 0.15;
-/// The eyes' list is good for this long (`lamp-eyes`, `bus_out::LASTS`).
+/// The eyes' list is good for this long (`pai-eyes`, `bus_out::LASTS`).
 const SEEN_FOR: Duration = Duration::from_secs(2);
 
 /// The two waits of the loop's own a test runs short (#1806): the lamp's
@@ -1803,7 +1803,7 @@ pub fn run<D: Decider + Send + 'static>(
 /// `tasks/status` is listened to, and `progress_decider`, a judge of its
 /// own on a thread of its own, is asked whether a change is worth telling
 /// now. Shadow unless `progress.act` (`--act progress`); "is this said to
-/// the lamp?" is shadow always. Only `lamp-policy --progress` comes here.
+/// the lamp?" is shadow always. Only `pai-policy --progress` comes here.
 pub fn run_with_progress<D, P>(
     bus: &Bus,
     decider: D,

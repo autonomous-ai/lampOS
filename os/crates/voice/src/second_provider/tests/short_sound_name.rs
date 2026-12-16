@@ -1,8 +1,8 @@
 //! #7891 (lamp-52e6, 19 Nov, build 14751, request 12): a one-word call,
 //! "Lamp?", came back as one word that is not the name, ended as a short
 //! sound, and was held as one ("nothing shows it was said to the lamp"),
-//! though lamp-name heard the name in it at 0.917 before its end was
-//! judged. A hearing at lamp-name's own bar ([`crate::called::LEAST_SCORE`])
+//! though pai-name heard the name in it at 0.917 before its end was
+//! judged. A hearing at pai-name's own bar ([`crate::called::LEAST_SCORE`])
 //! in the line shows it was said to the lamp: the line is no short sound,
 //! and the rule judges it as any line, where a line of one or two words,
 //! not a question, with nothing written for the name, is still not
@@ -21,7 +21,7 @@ fn the_short_line_rule(asked: Arc<AtomicUsize>) -> Heed {
 }
 
 /// A line ended as a short sound with sounds checked, heard as `heard`,
-/// lamp-name's best hearing in it `best`: whether it was answered, and
+/// pai-name's best hearing in it `best`: whether it was answered, and
 /// whether the rule was asked.
 async fn heard_with(heard: &str, best: Option<f32>) -> (bool, bool) {
     heard_near_the_lamp(heard, best, false, None).await
@@ -75,7 +75,7 @@ async fn heard_near_the_lamp(
 }
 
 /// Request 12's shape: one word back that is not the name, a question or
-/// a word written for it, lamp-name's hearing at 0.917 in the line: judged
+/// a word written for it, pai-name's hearing at 0.917 in the line: judged
 /// by the rule and answered. At the bar itself too. A word that is neither,
 /// heard at fault 1's 0.94, goes to the rule too, which drops it.
 #[tokio::test(start_paused = true)]
@@ -125,7 +125,7 @@ async fn a_short_sound_without_a_hearing_at_the_bar_is_held_as_before() {
     }
 }
 
-/// The Reviewer-lead's P2 on #7994: on lamp-4ace lamp-name heard the lamp's own reply
+/// The Reviewer-lead's P2 on #7994: on lamp-4ace pai-name heard the lamp's own reply
 /// at 0.990. A short sound begun over the lamp's voice, or within the echo
 /// tail after its words ([`own_echo::TAIL_US`]), may be that reply heard
 /// back: held as before, the rule never asked, however high the hearing.

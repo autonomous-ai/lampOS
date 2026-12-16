@@ -45,12 +45,12 @@ pub const PRODUCT_DEFAULT: bool = true;
 
 /// The Harness manifest this build pins for a product lamp: a byte-for-byte
 /// copy of Harness's CDN manifest ([`ORIGIN`]) when it named [`VERSION`].
-pub const MANIFEST: &[u8] = include_bytes!("../../../../deploy/harness/cli-0.7.45.metadata.json");
+pub const MANIFEST: &[u8] = include_bytes!("../../../../deploy/harness/cli-0.7.61.metadata.json");
 /// [`MANIFEST`]'s SHA-256, checked by a test and again before each install.
 pub const MANIFEST_SHA256: &str =
-    "8b2703b3021b72c752eabd6ae5265ab407cbb6606dc0937210a2a3e377a8bed6";
+    "e5df07027b783989d837a2b276787716115939a8d68f9dda83c8fa08bf7c906a";
 /// The Harness version [`MANIFEST`] names (its `cli.version`).
-pub const VERSION: &str = "0.7.45";
+pub const VERSION: &str = "0.7.61";
 /// Where [`MANIFEST`] was copied from: said, never fetched.
 pub const ORIGIN: &str =
     "https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/cli/metadata.json";
@@ -88,8 +88,8 @@ pub const MANIFESTS: [Manifest; 4] = [
     Manifest {
         env: "HARNESS_RUNTIME_METADATA_URL",
         path: "/runtime/metadata.json",
-        bytes: include_bytes!("../../../../deploy/harness/runtime-node-v24.22.2.metadata.json"),
-        sha256: "cd76493f4b13bfa5cb7c3c0c3597ac828c1b326ff9760e62b72e3636b52ff648",
+        bytes: include_bytes!("../../../../deploy/harness/runtime-node-v24.22.3.metadata.json"),
+        sha256: "48740e8f99348eceb0cd31181021d8db3b84ba86732ca1e794494a46a7755170",
         origin: "https://storage.googleapis.com/s3-autonomous-upgrade-3/harness/runtime/metadata.json",
     },
     Manifest {

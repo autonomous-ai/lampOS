@@ -94,6 +94,40 @@ fn drain_stderr(pipe: &mut impl Read, kept: &mut Vec<u8>, until: Instant) -> io:
 }
 
 fn read_within(command: &mut Command, until: Instant, keep_stderr: bool) -> io::Result<Vec<u8>> {
+    read_for_exit(command, until, keep_stderr, 0)
+}
+
+// getent returns 2 for absent keys. A mixture of found and absent also
+// returns 2, so require empty stdout as well. Never relay lookup output.
+pub(crate) fn absent_accounts(database: &str) -> bool {
+    let mut command = Command::new("/usr/bin/getent");
+    command
+        .env_clear()
+        .args([
+            "-s",
+            "systemd",
+            database,
+            "lampos",
+            "lampos-memory",
+            "pai",
+            "pai-memory",
+        ])
+        .stderr(Stdio::null());
+    read_for_exit(
+        &mut command,
+        Instant::now() + Duration::from_secs(3),
+        false,
+        2,
+    )
+    .is_ok_and(|out| out.is_empty())
+}
+
+fn read_for_exit(
+    command: &mut Command,
+    until: Instant,
+    keep_stderr: bool,
+    expected: i32,
+) -> io::Result<Vec<u8>> {
     time_left(until)?;
     let mut owned = OwnedChild {
         child: command
@@ -185,7 +219,7 @@ fn read_within(command: &mut Command, until: Instant, keep_stderr: bool) -> io::
                     }
                 };
                 let said = String::from_utf8_lossy(&stderr);
-                return if status.success() {
+                return if status.code() == Some(expected) {
                     Ok(bytes)
                 } else if !said.trim().is_empty() {
                     Err(io::Error::other(said.trim().to_owned()))

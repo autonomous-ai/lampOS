@@ -1,5 +1,5 @@
 //! The lamp the answers read from, through the parts that own each thing:
-//! the volume through `lamp-actions`' socket (its only writer), the
+//! the volume through `pai-actions`' socket (its only writer), the
 //! microphones and health from the bus, the person's light asked of the
 //! ring on the bus as anyone asks it, the build from `lamp-update`'s
 //! state and status, the network and the host from `/proc` and `/sys`. Nothing here
@@ -15,9 +15,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// How long `lamp-actions` has to answer: its own callers get a second.
+/// How long `pai-actions` has to answer: its own callers get a second.
 const ACTIONS_WAIT: Duration = Duration::from_secs(2);
-/// The name `lamp-cloud` asks for the light under (`light/command`'s
+/// The name `pai-cloud` asks for the light under (`light/command`'s
 /// publishers, a preview's `claim.source`).
 pub const SOURCE: &str = "cloud";
 /// A preview's priority: over a skill's glow, under the person's own light,
@@ -31,14 +31,14 @@ pub const PREVIEW_PRIORITY: Priority = Priority::Conversation;
 pub const SHOWN_WITHIN: Duration = Duration::from_secs(1);
 const NO_RING: &str = "the lamp's light is not running";
 
-/// Kept while `lamp-setup recover` runs with its switch on (#3020): the
+/// Kept while `pai-setup recover` runs with its switch on (#3020): the
 /// same path as `pai_setup::recover::ON_FILE`, which a test holds equal.
-pub const RECOVERY_ON: &str = "/run/lampos-setup-recover/on";
+pub const RECOVERY_ON: &str = "/run/pai-setup-recover/on";
 
 /// Where each part is read.
 #[derive(Clone, Debug)]
 pub struct Places {
-    /// `lamp-actions`' socket (`/run/lampos-actions/call.sock`).
+    /// `pai-actions`' socket (`/run/pai-actions/call.sock`).
     pub actions: PathBuf,
     /// `/proc`, `/sys` and `/etc`, as the host has them; a test's own.
     pub proc: PathBuf,
@@ -51,7 +51,7 @@ pub struct Places {
 impl Default for Places {
     fn default() -> Self {
         Self {
-            actions: "/run/lampos-actions/call.sock".into(),
+            actions: "/run/pai-actions/call.sock".into(),
             proc: "/proc".into(),
             sys: "/sys".into(),
             etc: "/etc".into(),
@@ -74,15 +74,15 @@ pub struct Real {
     pub ring: Ring,
     /// Texts from the app and the answers to them (#1673).
     pub texts: Texts,
-    /// Health and crash reports, with `LAMP_REPORTS=on` (#1683).
+    /// Health and crash reports, with `PAI_REPORTS=on` (#1683).
     pub reports: Option<std::sync::Arc<crate::reports::Shared>>,
     /// Where the app's skills page reads the skills, with
     /// The skills page (#1722).
     pub skills: Option<crate::skills::Places>,
     /// Names and the time zone changed after setup, with
-    /// `LAMP_SETTINGS_CHANGE=on` (#1959).
+    /// `PAI_SETTINGS_CHANGE=on` (#1959).
     pub changes: Option<std::sync::Arc<crate::settings::Changes>>,
-    /// Where a face from the app's photo goes, with `LAMP_PHOTO_FACES=on`
+    /// Where a face from the app's photo goes, with `PAI_PHOTO_FACES=on`
     /// (#1968, `crate::photos`).
     pub photos: Option<crate::photos::Place>,
     /// The eyes asked for the faces they know and to forget one, where
@@ -103,13 +103,13 @@ pub struct Real {
     /// `system.reboot`).
     pub restart: Option<PathBuf>,
     /// Setup's change helper asked to turn the lamp off, with
-    /// `LAMP_SHUTDOWN=on` (#3697, `system.shutdown`).
+    /// `PAI_SHUTDOWN=on` (#3697, `system.shutdown`).
     pub shutdown: Option<Shutdown>,
-    /// lamp-tasks' app socket, for Harness signed in from the owner's app,
+    /// pai-tasks' app socket, for Harness signed in from the owner's app,
     /// and the backend the code is handed to over HTTPS, with
-    /// `LAMP_TASKS_SIGN_IN_APP=on` (#5198, `crate::harness_sign_in`).
+    /// `PAI_TASKS_SIGN_IN_APP=on` (#5198, `crate::harness_sign_in`).
     pub harness_sign_in: Option<crate::harness_sign_in::Place>,
-    /// lamp-voice's app-make socket, for a skill typed in the owner's app,
+    /// pai-voice's app-make socket, for a skill typed in the owner's app,
     /// with the skills page (#2813,
     /// `crate::make_skill`).
     pub make_skill: Option<PathBuf>,
@@ -117,33 +117,33 @@ pub struct Real {
     /// (with the skills page, fourteen-P13).
     pub share: Option<crate::share::Store>,
     /// The person's own services linked from the app, with
-    /// `LAMP_SERVICES=on` (Queue #4710, `crate::services`).
+    /// `PAI_SERVICES=on` (Queue #4710, `crate::services`).
     pub services: Option<std::sync::Arc<crate::services::Services>>,
     /// A skill added from a file in the owner's app, with
-    /// `LAMP_SKILL_UPLOAD=on` and the skills page (`crate::upload`).
+    /// `PAI_SKILL_UPLOAD=on` and the skills page (`crate::upload`).
     pub upload: Option<std::sync::Arc<crate::upload::Uploads>>,
     /// A photo or a text from the owner's app for the spoken turn, with
-    /// `LAMP_ATTACHMENTS=on` (#7659, `crate::attach`).
+    /// `PAI_ATTACHMENTS=on` (#7659, `crate::attach`).
     pub attachments: Option<std::sync::Arc<crate::attach::Attachments>>,
-    /// lamp-control's admin socket, for the developer door from the owner's
+    /// pai-control's admin socket, for the developer door from the owner's
     /// app, with `--control-admin-socket` (#5299, `crate::control`).
     pub control: Option<crate::control::Door>,
     /// The owner's face expressions and room sounds yeses from the app,
-    /// with `LAMP_CLOUD=on` (#5500, `crate::consent`).
+    /// with `PAI_CLOUD=on` (#5500, `crate::consent`).
     pub consent: Option<crate::consent::Place>,
     /// The owner's desk noticing switch from the app (#6543, `crate::consent::DESK_KINDS`).
     pub desk_noticing: Option<crate::consent::Place>,
     /// The privacy light's look from the app, with
-    /// `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide (#8696,
+    /// `PAI_PRIVACY_LIGHT=on` on a lamp with a slide (#8696,
     /// `crate::privacy_light`).
     pub privacy_light: Option<crate::privacy_light::Place>,
     /// The owner's dev monitor (#5883,
     /// `crate::monitor`).
     pub monitor: Option<crate::monitor::Place>,
     /// The owner's desk and Hydrate bottles through the cloud, with
-    /// `LAMP_DEVICES=on` (#7470, `crate::devices`).
+    /// `PAI_DEVICES=on` (#7470, `crate::devices`).
     pub devices: Option<crate::devices::Link>,
-    /// The owner's installed apps, with `LAMP_STORE_APPS=on` (#7415 piece 4, `crate::apps`).
+    /// The owner's installed apps, with `PAI_STORE_APPS=on` (#7415 piece 4, `crate::apps`).
     pub apps: Option<std::sync::Arc<crate::apps::Apps>>,
 }
 
@@ -165,13 +165,13 @@ pub struct Shutdown {
 pub const YES_KEPT: Duration = Duration::from_secs(60);
 
 /// `on` takes the app's `system.shutdown` (#3697): `pai_setup::shutdown::SWITCH`,
-/// named here as lamp-cloud doesn't build `lamp-setup`.
-pub const SHUTDOWN_ENVIRONMENT: &str = "LAMP_SHUTDOWN";
+/// named here as pai-cloud doesn't build `pai-setup`.
+pub const SHUTDOWN_ENVIRONMENT: &str = "PAI_SHUTDOWN";
 
 impl Shutdown {
-    /// Asked on setup's change helper's socket, with `LAMP_SHUTDOWN=on`.
+    /// Asked on setup's change helper's socket, with `PAI_SHUTDOWN=on`.
     pub fn from_environment() -> Option<Self> {
-        let value = std::env::var(SHUTDOWN_ENVIRONMENT).ok();
+        let value = pai_env::var(SHUTDOWN_ENVIRONMENT).ok();
         crate::reports::switched_on(value.as_deref()).then(|| Self {
             socket: crate::settings::SOCKET.into(),
             accepted: None,
@@ -195,7 +195,7 @@ pub const RESTART_WAIT: Duration = Duration::from_secs(2);
 #[derive(Default)]
 pub struct Texts {
     pub on: bool,
-    /// Skills' lines only (`LAMP_SKILL_MESSAGES=on`, #1685): `messages/out`
+    /// Skills' lines only (`PAI_SKILL_MESSAGES=on`, #1685): `messages/out`
     /// goes up with `on` off, and nothing else of the texts does.
     pub skill_lines: bool,
     input: Option<Publisher>,
@@ -205,18 +205,18 @@ pub struct Texts {
     /// listened for from the start, and those waiting to go.
     unasked: Option<Subscriber>,
     outbox: crate::unasked::Outbox,
-    /// The eyes' known file (`LAMP_CLOUD_KNOWN_FILE`): beside it, their
+    /// The eyes' known file (`PAI_CLOUD_KNOWN_FILE`): beside it, their
     /// `tellable`, read as a named text goes (#2562). None: no text goes
     /// named.
     known_file: Option<PathBuf>,
 }
 
 /// Where the eyes' known file is read from, for guard mode's named texts
-/// (#2562): the same file as `lamp-skills`' `LAMP_SKILLS_KNOWN_FILE`.
-pub const KNOWN_FILE_ENVIRONMENT: &str = "LAMP_CLOUD_KNOWN_FILE";
+/// (#2562): the same file as `pai-skills`' `PAI_SKILLS_KNOWN_FILE`.
+pub const KNOWN_FILE_ENVIRONMENT: &str = "PAI_CLOUD_KNOWN_FILE";
 
 impl Texts {
-    /// Taken, or not, as `LAMP_MESSAGES` says (skills' lines with them).
+    /// Taken, or not, as `PAI_MESSAGES` says (skills' lines with them).
     pub fn on(on: bool) -> Self {
         Self {
             on,
@@ -224,7 +224,7 @@ impl Texts {
         }
     }
 
-    /// Skills' lines carried, or not, as `LAMP_SKILL_MESSAGES` says: with
+    /// Skills' lines carried, or not, as `PAI_SKILL_MESSAGES` says: with
     /// texts not taken, only these go up.
     pub fn carrying_skill_lines(mut self, skill_lines: bool) -> Self {
         self.skill_lines = skill_lines;
@@ -239,7 +239,7 @@ impl Texts {
     }
 }
 
-/// What `lamp-cloud` has asked of the ring: its publishers, made at first
+/// What `pai-cloud` has asked of the ring: its publishers, made at first
 /// use, and the preview it shows until given back.
 #[derive(Default)]
 pub struct Ring {
@@ -355,9 +355,9 @@ pub fn running_build(status: &pai_bus::Message, now: &pai_bus::Now<'_>) -> Optio
 /// The build the lamp runs now (#8874, #8884), shared by the identity, the
 /// app's About and the reports: the one `lamp-update` last said on
 /// `update/status` in this boot, so an update shows without a restart of
-/// lamp-cloud. When what is on the bus now cannot be read, the last build
+/// pai-cloud. When what is on the bus now cannot be read, the last build
 /// read this boot is kept; before any, the build in `state.json` when
-/// lamp-cloud started. `/run`, where the bus keeps its values, is emptied
+/// pai-cloud started. `/run`, where the bus keeps its values, is emptied
 /// at boot.
 #[derive(Clone, Default)]
 pub struct Running {
@@ -567,7 +567,7 @@ impl Real {
     /// The lamp's name in the app: the one the person gave it after setup
     /// (`device.rename`, #1959), else the host's name, as before.
     pub fn device_name(&self) -> String {
-        crate::settings::display_name(&read(&self.places.etc.join("lampOS/setup/display-name")))
+        crate::settings::display_name(&read(&self.places.etc.join("pai/setup/display-name")))
             .unwrap_or_else(|| self.hostname())
     }
 
@@ -578,7 +578,7 @@ impl Real {
     /// The owner's language (#4473), always said: `en` with no file, so the
     /// app tells English from a lamp too old to say (Mobile on #4473).
     pub fn language(&self) -> &'static str {
-        crate::settings::language(&read(&self.places.etc.join("lampOS/setup/language")))
+        crate::settings::language(&read(&self.places.etc.join("pai/setup/language")))
     }
 
     /// The default route's own address, for `local_ip`.
@@ -589,7 +589,7 @@ impl Real {
             .unwrap_or_default()
     }
 
-    /// One call on `lamp-actions`' socket: its answer, `ok` or not.
+    /// One call on `pai-actions`' socket: its answer, `ok` or not.
     fn actions(&self, name: &str, args: Value) -> Result<Value, String> {
         let gone = || "the lamp's actions are not running".to_owned();
         let mut stream = UnixStream::connect(&self.places.actions).map_err(|_| gone())?;
@@ -709,7 +709,7 @@ impl Lamp for Real {
         // `firmware` is what the app's About reads (Fourth on #1404): the
         // build the lamp runs now, as `build` and the ping also say (#8884).
         let build = self.build_now();
-        json!({"firmware": build, "build": build, "lamp-cloud": env!("CARGO_PKG_VERSION")})
+        json!({"firmware": build, "build": build, "pai-cloud": env!("CARGO_PKG_VERSION")})
     }
 
     fn network(&mut self) -> Value {
@@ -763,12 +763,12 @@ impl Lamp for Real {
         Self::level(&self.actions("volume_to", json!({"volume": volume}))?)
     }
 
-    /// The voice's say socket (`LAMP_SAY_SOCKET`, else lamp-voice's
+    /// The voice's say socket (`PAI_SAY_SOCKET`, else pai-voice's
     /// default), `{"skill":"app","listen":true}` (#9036): answered at once,
     /// `lifted` once asked.
     fn clear_mute(&mut self) -> Result<(), String> {
-        let socket = std::env::var_os("LAMP_SAY_SOCKET")
-            .unwrap_or_else(|| crate::settings::SAY_SOCKET.into());
+        let socket =
+            pai_env::var_os("PAI_SAY_SOCKET").unwrap_or_else(|| crate::settings::SAY_SOCKET.into());
         let mut stream =
             UnixStream::connect(&socket).map_err(|_| "the voice is not running".to_owned())?;
         let bound = Some(Duration::from_secs(2));
@@ -855,7 +855,7 @@ impl Lamp for Real {
         }
     }
 
-    /// Only where the ring takes lights that lapse (`LAMP_LIGHT_REQUESTS=on`,
+    /// Only where the ring takes lights that lapse (`PAI_LIGHT_REQUESTS=on`,
     /// the product's): elsewhere a preview would show nothing, and is
     /// refused.
     fn preview_light(&mut self, light: &Light) -> Result<(), String> {
@@ -875,10 +875,10 @@ impl Lamp for Real {
     fn health(&mut self) -> Result<Value, String> {
         let message = self
             .latest(pai_msgs::Health::TOPIC)
-            .ok_or("lamp-health is not reporting")?;
+            .ok_or("pai-health is not reporting")?;
         let health = message
             .parse::<pai_msgs::Health>()
-            .map_err(|_| "lamp-health said something unreadable".to_owned())?;
+            .map_err(|_| "pai-health said something unreadable".to_owned())?;
         Ok(json!({
             "level": health.level,
             "message": health.message,
@@ -924,7 +924,7 @@ impl Lamp for Real {
     }
 
     fn reset(&self) -> Option<&'static str> {
-        reset_of(&self.places.etc.join("lampOS/controls/controls-pins.json"))
+        reset_of(&self.places.etc.join("pai/controls/controls-pins.json"))
     }
 
     fn texting(&self) -> bool {
@@ -947,7 +947,7 @@ impl Lamp for Real {
         let mut places = self.skills.clone()?;
         // Markers apply even before the first health message. The legacy
         // setting only controls the app's additional health-based check.
-        let health = std::env::var(pai_skills::NEEDS_ENVIRONMENT)
+        let health = pai_env::var(pai_skills::NEEDS_ENVIRONMENT)
             .is_ok_and(|value| value == "on")
             .then(|| self.latest(pai_msgs::Health::TOPIC))
             .flatten()
@@ -1375,7 +1375,7 @@ mod tests {
         )
     }
 
-    /// #3020: `recovery` while `lamp-setup recover` runs with its switch on,
+    /// #3020: `recovery` while `pai-setup recover` runs with its switch on,
     /// which keeps its file in its runtime folder; not otherwise.
     #[test]
     fn recovery_is_read_from_setups_file() {
@@ -1413,7 +1413,7 @@ mod tests {
             shutdown: None,
         };
         assert!(!lamp.recovery());
-        let on = places.run.join("lampos-setup-recover/on");
+        let on = places.run.join("pai-setup-recover/on");
         std::fs::create_dir_all(on.parent().unwrap()).unwrap();
         std::fs::write(&on, "").unwrap();
         assert!(lamp.recovery());
@@ -1428,7 +1428,7 @@ mod tests {
     #[test]
     fn the_reset_is_read_from_the_controls_pins() {
         let (places, root) = places("reset");
-        let pins = places.etc.join("lampOS/controls/controls-pins.json");
+        let pins = places.etc.join("pai/controls/controls-pins.json");
         assert_eq!(reset_of(&pins), None);
         std::fs::create_dir_all(pins.parent().unwrap()).unwrap();
         std::fs::write(
@@ -1444,7 +1444,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// The volume goes through `lamp-actions`' socket, in its own line
+    /// The volume goes through `pai-actions`' socket, in its own line
     /// protocol, and its answer is the app's numbers; with no executive
     /// running, a plain reason.
     #[test]
@@ -1530,14 +1530,14 @@ mod tests {
         );
         // The lamp's name in the app, once the person gave it one (#1959):
         // only `device_name`; the host's own name stays.
-        std::fs::create_dir_all(places.etc.join("lampOS/setup")).unwrap();
-        std::fs::write(places.etc.join("lampOS/setup/display-name"), "Bàn học\n").unwrap();
+        std::fs::create_dir_all(places.etc.join("pai/setup")).unwrap();
+        std::fs::write(places.etc.join("pai/setup/display-name"), "Bàn học\n").unwrap();
         let host = lamp.host();
         assert_eq!(
             (&host["device_name"], &host["hostname"]),
             (&json!("Bàn học"), &json!("lamp-7f72"))
         );
-        std::fs::write(places.etc.join("lampOS/setup/display-name"), "\n").unwrap();
+        std::fs::write(places.etc.join("pai/setup/display-name"), "\n").unwrap();
         assert_eq!(lamp.host()["device_name"], "lamp-7f72");
         assert_eq!(lamp.versions()["build"], "812+460a1a1aa2b3");
         // The app's About reads `firmware` (Fourth on #1404).
@@ -1599,12 +1599,33 @@ mod tests {
             attachments: None,
             shutdown: None,
         };
+        // A retained backup must not supply the current lamp's settings.
+        let backup = places.etc.join("lampOS");
+        std::fs::create_dir_all(backup.join("setup")).unwrap();
+        std::fs::create_dir_all(backup.join("controls")).unwrap();
+        std::fs::write(backup.join("setup/display-name"), "Previous").unwrap();
+        std::fs::write(backup.join("setup/language"), "vi").unwrap();
+        std::fs::write(
+            backup.join("controls/controls-pins.json"),
+            r#"{"chip":"/dev/gpiochip0","legacy_head":true}"#,
+        )
+        .unwrap();
+        assert_eq!(lamp.device_name(), "lamp-7f72");
+        assert_eq!(lamp.reset(), None);
+        let pins = places.etc.join("pai/controls/controls-pins.json");
+        std::fs::create_dir_all(pins.parent().unwrap()).unwrap();
+        std::fs::write(
+            pins,
+            r#"{"chip":"/dev/gpiochip0","reset":{"name":"reset","line":100}}"#,
+        )
+        .unwrap();
+        assert_eq!(lamp.reset(), Some("hold"));
         let info = crate::answer::answer(&mut lamp, "system.info", &Value::Null)
             .unwrap()
             .unwrap();
         assert_eq!(info["host"]["language"], "en");
         assert_eq!(info["host"]["timezone"], "Asia/Ho_Chi_Minh");
-        let file = places.etc.join("lampOS/setup/language");
+        let file = root.join(pai_setup::keys::LANGUAGE_FILE.trim_start_matches('/'));
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, "ja\n").unwrap();
         let info = crate::answer::answer(&mut lamp, "system.info", &Value::Null)
@@ -1885,7 +1906,7 @@ mod tests {
     }
 
     /// #8874: until lamp-update says a build, and whenever what it says
-    /// cannot be read, the identity names the build lamp-cloud started with.
+    /// cannot be read, the identity names the build pai-cloud started with.
     #[test]
     fn the_identity_names_the_started_build_until_a_readable_status() {
         let (places, root) = places("started-build");
@@ -1956,7 +1977,7 @@ mod tests {
 
     /// #8884: the app's About (`firmware`, and `build` beside it) names the
     /// build the lamp runs now, said as the ping says it, not the one
-    /// lamp-cloud started with.
+    /// pai-cloud started with.
     #[test]
     fn the_apps_versions_name_the_build_the_lamp_runs_now() {
         let (places, root) = places("versions-now");
@@ -1983,7 +2004,7 @@ mod tests {
     }
 
     /// #8884: a status said in another boot is never taken: the build
-    /// lamp-cloud started with is said until lamp-update says one in this
+    /// pai-cloud started with is said until lamp-update says one in this
     /// boot.
     #[test]
     fn a_status_from_another_boot_is_not_the_running_build() {

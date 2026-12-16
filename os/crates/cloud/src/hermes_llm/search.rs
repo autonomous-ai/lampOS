@@ -14,8 +14,8 @@
 //!
 //! Where a search goes:
 //! - DeepSeek's search (`POST <relay DeepSeek>/v1/tools/search`, the key
-//!   lamp-cloud already holds as the bearer) first: the same search the
-//!   voice uses (`lamp-voice`'s `second_provider::net::search`), on the
+//!   pai-cloud already holds as the bearer) first: the same search the
+//!   voice uses (`pai-voice`'s `second_provider::net::search`), on the
 //!   relay, with no key asked of the person. DeepSeek allows 5 calls a second
 //!   an account, so each lamp keeps to [`PER_MINUTE`] a minute, at least
 //!   [`SPACED`] apart, a budget of its own beside the chat's.
@@ -117,7 +117,7 @@ impl Search {
             deepseek_rate: Mutex::new(Started::new(PER_MINUTE, SPACED)),
             fallback_rate: Mutex::new(Started::new(PER_MINUTE, SPACED)),
             within: (DEEPSEEK_WITHIN, FALLBACK_WITHIN),
-            note: Arc::new(|line: &str| eprintln!("lamp-cloud: the Hermes forwarder: {line}")),
+            note: Arc::new(|line: &str| eprintln!("pai-cloud: the Hermes forwarder: {line}")),
         })
     }
 

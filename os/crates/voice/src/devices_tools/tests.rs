@@ -243,7 +243,7 @@ fn a_repeated_read_is_one_round_trip_and_a_lamp_cloud_restart_asks_the_list_agai
         1,
         "the kept list: only the state is asked"
     );
-    // lamp-cloud restarted and does not know the desk: the list is read again.
+    // pai-cloud restarted and does not know the desk: the list is read again.
     cloud.asked.clear();
     cloud.unlisted = 1;
     let told = run(&mut cloud, &mut cache, Read::Desk, WITHIN);
@@ -288,7 +288,7 @@ fn the_functions_exist_only_with_the_switch_on_exactly_and_take_no_argument() {
 }
 
 /// The bus side, against a part of the test's own standing in for
-/// `lamp-cloud`: asks by `req_id` come back by `req_id`.
+/// `pai-cloud`: asks by `req_id` come back by `req_id`.
 #[test]
 fn over_a_real_bus_the_asks_go_out_and_the_answers_come_back_by_req_id() {
     let root = std::path::PathBuf::from(format!("/tmp/vdt-{}", std::process::id()));

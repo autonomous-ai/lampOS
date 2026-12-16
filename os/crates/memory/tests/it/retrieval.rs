@@ -177,7 +177,7 @@ fn write_fixture(path: &Path, value: &Value) {
 }
 
 fn evaluator() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lamp-memory-eval"))
+    Command::new(env!("CARGO_BIN_EXE_pai-memory-eval"))
 }
 
 #[test]

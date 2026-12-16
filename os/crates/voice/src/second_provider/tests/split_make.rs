@@ -1,4 +1,4 @@
-//! #7976, lamp-9adf, 19 Nov 18:34 (`LAMP_MAKE_NO_ASKS=on`): "Lamp, make a
+//! #7976, lamp-9adf, 19 Nov 18:34 (`PAI_MAKE_NO_ASKS=on`): "Lamp, make a
 //! skill called tea reminder: every day at five in the afternoon, glow
 //! green and say time for tea." came as two lines, cut at the colon.
 //! Request 16 began 0.76 s after request 15 ended and cut it short before
@@ -41,7 +41,7 @@ const CUT_ANSWERS: [&str; 2] = ["Sure.", "Okay."];
 /// speech is never heard, and each after the first begun `gaps_ms` after
 /// the one before it ended, cutting it short; the join's verdict is
 /// `verdict` ([`nothing_to_tell`] on 9adf), and the last line's rounds are
-/// `rounds`. With `on`, `LAMP_MAKE_NO_ASKS`. The calls run (name and
+/// `rounds`. With `on`, `PAI_MAKE_NO_ASKS`. The calls run (name and
 /// arguments) and what each chat was asked.
 async fn split_lines(
     on: bool,

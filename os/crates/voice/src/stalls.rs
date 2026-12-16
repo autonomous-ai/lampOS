@@ -1,4 +1,4 @@
-//! What holds a loop that has a deadline (#1178), with `LAMP_STALLS=on`.
+//! What holds a loop that has a deadline (#1178).
 //!
 //! On lamp-4ace on 2026-10-17 the voice ended at 00:00:06, five seconds after
 //! the lamp's daily log jobs began, on an "authority snapshot has expired".
@@ -22,8 +22,7 @@
 //!
 //! The loop's own cost: two `getrusage` calls and two clock reads a pass, and
 //! at a stall one `try_send` of a few numbers. A thread of its own reads
-//! `/proc`, builds the line and writes it. Off unless set: then a pass is one
-//! branch, and nothing is read or written.
+//! `/proc`, builds the line and writes it. If the recorder cannot start, the loop continues.
 use std::{
     fs::{File, OpenOptions},
     io::Write,
@@ -34,9 +33,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_STALLS";
-pub const DIR_ENVIRONMENT: &str = "LAMP_STALLS_DIR";
-pub const DEFAULT_DIR: &str = "/run/lampos-voice";
+pub const DIR_ENVIRONMENT: &str = "PAI_STALLS_DIR";
+pub const DEFAULT_DIR: &str = "/run/pai-voice";
 /// A pass or a gap this long is recorded: half the lease during a turn.
 pub const OVER: Duration = Duration::from_millis(50);
 /// A role's file starts over past this, the one before kept as
@@ -84,13 +82,9 @@ fn wait_for(recorders: Vec<JoinHandle<()>>, longest: Duration) {
     }
 }
 
-/// The switch and its folder, for a worker started with a cleared
-/// environment, so each worker records its own loop too.
-pub fn passed_on() -> Vec<(&'static str, std::ffi::OsString)> {
-    [ENVIRONMENT, DIR_ENVIRONMENT]
-        .into_iter()
-        .filter_map(|name| Some((name, std::env::var_os(name)?)))
-        .collect()
+/// Preserve the recorder directory when a worker starts with a cleared environment.
+pub fn passed_on() -> Option<(&'static str, std::ffi::OsString)> {
+    pai_env::var_os(DIR_ENVIRONMENT).map(|dir| (DIR_ENVIRONMENT, dir))
 }
 
 /// One thread's counters over a span.
@@ -230,36 +224,21 @@ struct On<C: Counters> {
 }
 
 impl Stalls {
-    /// On with `LAMP_STALLS=on`, in `LAMP_STALLS_DIR` or [`DEFAULT_DIR`].
+    /// Record in `PAI_STALLS_DIR` or [`DEFAULT_DIR`].
     pub fn from_environment(role: &'static str) -> Self {
-        let dir = std::env::var_os(DIR_ENVIRONMENT)
+        let dir = pai_env::var_os(DIR_ENVIRONMENT)
             .map_or_else(|| PathBuf::from(DEFAULT_DIR), PathBuf::from);
-        Self::from_value(
-            role,
-            std::env::var(ENVIRONMENT).ok().as_deref(),
-            &dir,
-            Kernel,
-            Kernel,
-        )
+        Self::start(role, &dir, Kernel, Kernel)
     }
 }
 
 impl<C: Counters> Stalls<C> {
-    /// On only for `Some("on")`; `system` is read on the recorder's thread.
-    pub fn from_value<S: Counters>(
-        role: &'static str,
-        value: Option<&str>,
-        dir: &Path,
-        counters: C,
-        system: S,
-    ) -> Self {
-        if value != Some("on") {
-            return Self { on: None };
-        }
+    /// Read system counters on the recorder thread.
+    fn start<S: Counters>(role: &'static str, dir: &Path, counters: C, system: S) -> Self {
         let (sender, receiver) = mpsc::sync_channel(QUEUE);
         let path = dir.join(format!("stalls-{role}.log"));
         let recorder = std::thread::Builder::new()
-            .name("lamp-stalls".into())
+            .name("pai-stalls".into())
             .spawn(move || record(role, &path, receiver, system));
         match recorder {
             Ok(recorder) => Self {
@@ -273,7 +252,7 @@ impl<C: Counters> Stalls<C> {
                 }),
             },
             Err(error) => {
-                eprintln!("lamp-voice: stalls of {role} not recorded: {error}");
+                eprintln!("pai-voice: stalls of {role} not recorded: {error}");
                 Self { on: None }
             }
         }
@@ -464,7 +443,7 @@ fn record(role: &'static str, path: &Path, records: Receiver<Record>, mut system
             None if !said_unopened => {
                 said_unopened = true;
                 eprintln!(
-                    "lamp-voice: stalls of {role} cannot be written to {}",
+                    "pai-voice: stalls of {role} cannot be written to {}",
                     path.display()
                 );
             }
@@ -596,17 +575,6 @@ mod tests {
         }
     }
 
-    /// Counters that must never be read.
-    struct Never;
-    impl Counters for Never {
-        fn thread(&mut self) -> Thread {
-            panic!("a thread counter was read with stalls off")
-        }
-        fn system(&mut self) -> Option<System> {
-            panic!("a system counter was read with stalls off")
-        }
-    }
-
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("stalls-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -626,7 +594,7 @@ mod tests {
     fn a_long_pass_is_one_line_with_the_counters_of_exactly_that_pass() {
         let dir = folder("pass");
         let set = Set::default();
-        let mut stalls = Stalls::from_value("ring", Some("on"), &dir, set.clone(), set.clone());
+        let mut stalls = Stalls::start("ring", &dir, set.clone(), set.clone());
         // Short passes: nothing.
         for _ in 0..5 {
             let pass = stalls.begin();
@@ -668,7 +636,7 @@ mod tests {
     fn a_wait_that_overran_is_a_gap_and_a_pass_that_left_early_says_whether_the_loop_went_on() {
         let dir = folder("gap");
         let set = Set::default();
-        let mut stalls = Stalls::from_value("speaker", Some("on"), &dir, set.clone(), set.clone());
+        let mut stalls = Stalls::start("speaker", &dir, set.clone(), set.clone());
         stalls.begin().done();
         // The wait between two passes, held: counted from the work's end.
         set.add(0, 7, 0, 0);
@@ -693,26 +661,8 @@ mod tests {
     }
 
     #[test]
-    fn only_on_turns_it_on_and_off_reads_and_writes_nothing() {
-        let dir = folder("off");
-        for value in [None, Some("1"), Some("off"), Some("ON"), Some("")] {
-            let mut stalls = Stalls::from_value("coordinator", value, &dir, Never, Never);
-            assert!(!stalls.on(), "{value:?}");
-            stalls.begin().done();
-            let _ = stalls.begin();
-            stalls.begin().done();
-        }
-        assert!(std::fs::read_dir(&dir).unwrap().next().is_none());
-        assert!(
-            Stalls::from_value(
-                "coordinator",
-                Some("on"),
-                &dir,
-                Set::default(),
-                Set::default()
-            )
-            .on()
-        );
+    fn the_coordinator_starts_a_recorder_without_an_opt_in() {
+        assert!(Stalls::from_environment("coordinator").on());
     }
 
     /// The speaker's and the capture's loops end a pass with
@@ -749,7 +699,7 @@ mod tests {
         let (counters, system) = (set.clone(), set.clone());
         let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _end = Finishing(Duration::from_secs(5));
-            let mut stalls = Stalls::from_value("speaker", Some("on"), &dir, counters, system);
+            let mut stalls = Stalls::start("speaker", &dir, counters, system);
             let _pass = stalls.begin();
             set.hold(80);
             panic!("a pass that panics");
@@ -767,7 +717,7 @@ mod tests {
         let path = dir.join("stalls-capture.log");
         std::fs::write(&path, vec![b'x'; (MOST_BYTES - 10) as usize]).unwrap();
         let set = Set::default();
-        let mut stalls = Stalls::from_value("capture", Some("on"), &dir, set.clone(), set.clone());
+        let mut stalls = Stalls::start("capture", &dir, set.clone(), set.clone());
         let pass = stalls.begin();
         set.hold(60);
         pass.done();
@@ -885,7 +835,7 @@ impl Read {
 /// `.old.log`) begun within `within_us` before `now_us` (the same clock as
 /// `at_us`, so on the lamp the line was written on): per role, how many
 /// and the longest first, each with what held it. For the first builder's
-/// read after a night like 17 Oct's (#1178): `lamp-voice stalls`.
+/// read after a night like 17 Oct's (#1178): `pai-voice stalls`.
 pub fn summary(dir: &Path, now_us: u64, within_us: u64) -> std::io::Result<String> {
     use std::fmt::Write as _;
     let mut lines: Vec<Read> = Vec::new();
@@ -923,11 +873,7 @@ pub fn summary(dir: &Path, now_us: u64, within_us: u64) -> std::io::Result<Strin
         );
     }
     if files == 0 {
-        let _ = writeln!(
-            out,
-            "no stall files in {} (is LAMP_STALLS=on in the voice's environment?)",
-            dir.display()
-        );
+        let _ = writeln!(out, "no stall files in {}", dir.display());
         return Ok(out);
     }
     if lines.is_empty() {
@@ -1090,7 +1036,7 @@ mod summary_tests {
         assert!(
             summary(&empty, now, minute)
                 .unwrap()
-                .contains("is LAMP_STALLS=on")
+                .contains("no stall files in")
         );
         assert!(
             summary(&dir, now + 60 * minute, minute)

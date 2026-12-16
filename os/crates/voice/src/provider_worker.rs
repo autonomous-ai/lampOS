@@ -202,7 +202,7 @@ fn two_faces_make_it_busy(eyes: Option<&pai_bus::Bus>, request: u64) {
             .is_ok_and(|mut room| room.two_people(monotonic_us()))
     {
         eprintln!(
-            "lamp-voice provider: request {request}: two faces in view: the room is busy (LAMP_NAME_OR_FOLLOW_UP)"
+            "pai-voice provider: request {request}: two faces in view: the room is busy (PAI_NAME_OR_FOLLOW_UP)"
         );
     }
 }
@@ -325,18 +325,18 @@ pub struct Files {
     /// (`--name-in-passing-ignored`, #829).
     pub name_in_passing_ignored: bool,
     /// Whether a spoken cut-in over the lamp's answer is told to the model
-    /// (`--cut-in-told`, `LAMP_CUT_IN_TOLD`, [`crate::cut_in_told`], #828).
+    /// (`--cut-in-told`, `PAI_CUT_IN_TOLD`, [`crate::cut_in_told`], #828).
     pub cut_in_told: bool,
     /// Whether a stop said over the lamp's answer is answered with one fixed
     /// line, not asked of the model (`--spoken-stop-ends`,
-    /// `LAMP_SPOKEN_STOP_ENDS`, [`crate::spoken_stop`], #3985).
+    /// `PAI_SPOKEN_STOP_ENDS`, [`crate::spoken_stop`], #3985).
     pub spoken_stop_ends: bool,
     /// Whether a misheard cut-in gets the lamp's "hm?" rather than a model
     /// turn, and the model is told with the next request (`--misheard-hum`,
-    /// `LAMP_MISHEARD_HUM`, [`crate::misheard_hum`], #828).
+    /// `PAI_MISHEARD_HUM`, [`crate::misheard_hum`], #828).
     pub misheard_hum: bool,
     /// Whether texts from the Autonomous app are answered in text, on the
-    /// second route's model (`--messages`, `LAMP_MESSAGES`,
+    /// second route's model (`--messages`, `PAI_MESSAGES`,
     /// [`crate::messages`], #1673). Only the second route's worker answers.
     pub messages: bool,
     /// Whether, in a busy room, the second route's rule lets a line out as
@@ -346,7 +346,7 @@ pub struct Files {
     pub going_on_same_one: bool,
     /// Whether, in a busy room, the second route's rule holds a line let
     /// out only as the conversation going on that turns to someone else
-    /// (`--turned-away`, `LAMP_TURNED_AWAY`, [`crate::turned_away`], #3882).
+    /// (`--turned-away`, `PAI_TURNED_AWAY`, [`crate::turned_away`], #3882).
     pub turned_away: bool,
     /// Whether the second route holds an answer's hand-on to memory until
     /// it is known how much of it was heard (`--said-as-heard`,
@@ -363,7 +363,7 @@ pub struct Files {
     /// `spoken_to`.
     pub same_voice: Option<std::path::PathBuf>,
     /// Its prints are for the linked services' judging only
-    /// (`--same-voice-for-services`, `LAMP_SAME_VOICE_FOR=services`): the
+    /// (`--same-voice-for-services`, `PAI_SAME_VOICE_FOR=services`): the
     /// second route makes them only with services, and no conversation rule
     /// reads them; the Live route, which has no services' judge, none.
     pub same_voice_for_services: bool,
@@ -371,7 +371,7 @@ pub struct Files {
     /// published, and let out in a busy room (`--addressed`,
     /// `crate::addressed`).
     pub addressed: bool,
-    /// Always false: the name signal (`--name-signal`, `LAMP_NAME_SIGNAL`)
+    /// Always false: the name signal (`--name-signal`, `PAI_NAME_SIGNAL`)
     /// was removed as measured worse (attention.md). Kept only for the
     /// second route's worker, which still reads it.
     pub name_signal: bool,
@@ -382,7 +382,7 @@ pub struct Files {
     /// (`--name-note-busy-face`).
     pub name_note_busy_face: bool,
     /// Whether the note says the name may have sounded like another word
-    /// (`--name-note-heard-as`, `LAMP_NAME_NOTE_HEARD_AS`, #829).
+    /// (`--name-note-heard-as`, `PAI_NAME_NOTE_HEARD_AS`, #829).
     pub name_note_heard_as: bool,
     /// Whether a tap on the lamp's head counts as a call (`--head-touch`).
     pub head_touch: bool,
@@ -401,14 +401,14 @@ pub struct Files {
     /// `attention`.
     pub ask_unclear: bool,
     /// The language hint for the service's transcript of what it hears
-    /// (`--transcription-language`, `LAMP_TRANSCRIPTION_LANGUAGE`, #926).
+    /// (`--transcription-language`, `PAI_TRANSCRIPTION_LANGUAGE`, #926).
     pub transcription_language: Option<String>,
     /// Whether the lamp's actions wait for the Policy's attention decision
     /// (`--policy-holds-actions`, `crate::policy_holds`, #800). Only with the
     /// bus.
     pub policy_holds: bool,
     /// Whether a reply to the lamp runs its light and its volume too
-    /// (`--follows-run`, `LAMP_FOLLOWS_RUN`,
+    /// (`--follows-run`, `PAI_FOLLOWS_RUN`,
     /// [`crate::policy_holds::runs_on_a_reply`], #1465). Only with
     /// `policy_holds`.
     pub follows_run: bool,
@@ -417,7 +417,7 @@ pub struct Files {
     /// with the tasks part.
     pub staff_note: bool,
     /// Whether the provider file's unset waits are filled in
-    /// (`--provider-patience`, `LAMP_PROVIDER_PATIENCE`,
+    /// (`--provider-patience`, `PAI_PROVIDER_PATIENCE`,
     /// [`ProviderConfig::with_patience`]).
     pub provider_patience: bool,
     /// Whether a holding-only answer is reported for one continuation.
@@ -427,7 +427,7 @@ pub struct Files {
     pub scoped_session: bool,
     /// Whether, on both routes, a face turned to the lamp lets no line out
     /// alone and the conversation going on ends soon after the lamp's own
-    /// words (`--name-or-follow-up`, `LAMP_NAME_OR_FOLLOW_UP`,
+    /// words (`--name-or-follow-up`, `PAI_NAME_OR_FOLLOW_UP`,
     /// [`crate::name_or_follow_up`]). Only with the attention rule.
     pub name_or_follow_up: bool,
 }
@@ -474,7 +474,7 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (room_file, flags) = crate::room_told::take_file(flags)?;
     let (air_facts, flags) = crate::air_told::take(flags);
     let (health_facts, flags) = crate::health_told::take(flags);
-    // `LAMP_VOICE_DAY_SHED` (#7664): the relay's share of the day read on
+    // `PAI_VOICE_DAY_SHED` (#7664): the relay's share of the day read on
     // every answer, and kept for the coordinator.
     let (day_shed, flags) = crate::day_shed::take(flags);
     if day_shed {
@@ -682,7 +682,7 @@ pub enum ProviderInput {
         /// The same utterance going on after the lamp ended it, soon after
         /// the end or after an end sent early (`EndedTurn::goes_on_in`,
         /// `continue_after_early_end` in the coordinator), said only with
-        /// `LAMP_CUT_KEEPS_NAME=on` ([`crate::attention::cut_keeps_name`]):
+        /// `PAI_CUT_KEEPS_NAME=on` ([`crate::attention::cut_keeps_name`]):
         /// the busy-room rule keeps what it knew of the request before.
         /// Without the switch it is never sent, and the Start is as it was.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -732,7 +732,7 @@ pub enum ProviderInput {
         /// [`crate::activity::SOFT_START_LEAD_BLOCKS`] blocks' worth, and 0
         /// for any start that is not an ordinary one (#4226). The second
         /// route dates the name at the line's start from the usual start with
-        /// `LAMP_NAME_START_USUAL=on`. Left off the wire when 0.
+        /// `PAI_NAME_START_USUAL=on`. Left off the wire when 0.
         #[serde(default, skip_serializing_if = "no_soft_lead")]
         soft_lead_us: u64,
     },
@@ -747,7 +747,7 @@ pub enum ProviderInput {
         request: u64,
         privacy_generation: u64,
         /// Judged a sound and sent only for the model to judge by its sound
-        /// (`LAMP_SHORT_SOUNDS`, [`crate::not_speech::sent_anyway`]): left
+        /// (`PAI_SHORT_SOUNDS`, [`crate::not_speech::sent_anyway`]): left
         /// unanswered, it is not talk the lamp ignored, and the room
         /// ([`crate::room_told`]) and the run of unanswered requests do not
         /// count it.
@@ -783,7 +783,7 @@ pub enum ProviderInput {
         upper_tenth: u8,
     },
     /// The request's line has gone quiet for a moment
-    /// (`LAMP_SECOND_EARLY_FINALIZE=on`, `coordinator::early_finalize`):
+    /// (`PAI_SECOND_EARLY_FINALIZE=on`, `coordinator::early_finalize`):
     /// the second route asks its speech to text for the words so far, the
     /// stream kept open. The Live worker takes nothing from it.
     Paused {
@@ -791,7 +791,7 @@ pub enum ProviderInput {
         privacy_generation: u64,
     },
     /// The request's line was ended by a confident verdict
-    /// (`LAMP_ENDPOINT_PAUSE_JOIN=on`, [`crate::pause_join`]), sent just
+    /// (`PAI_ENDPOINT_PAUSE_JOIN=on`, [`crate::pause_join`]), sent just
     /// before its End, only then: the second route keeps its answer's first
     /// sound back `kept_ms` more, so speech set off in the grace cuts it
     /// short unheard and is joined to it. The Live worker takes nothing
@@ -803,10 +803,10 @@ pub enum ProviderInput {
     },
     /// The request in hand is a cut-in whose yield committed before its
     /// words came, and they came a stop phrase while the commit waited
-    /// (`LAMP_STOP_WORDS_COMMIT_WAITS=on`, #5076), sent before its End,
+    /// (`PAI_STOP_WORDS_COMMIT_WAITS=on`, #5076), sent before its End,
     /// only then: the second route takes `words` as the line's when its own
     /// are no stop, and ends it with the stop line
-    /// (`LAMP_SPOKEN_STOP_ENDS`). The Live worker takes nothing from it.
+    /// (`PAI_SPOKEN_STOP_ENDS`). The Live worker takes nothing from it.
     StopWords {
         request: u64,
         privacy_generation: u64,
@@ -838,14 +838,14 @@ pub enum ProviderInput {
         privacy_generation: u64,
     },
     /// The request in hand began while onboarding is under way, with
-    /// `LAMP_SLEEP_ASKED=on` (#3748), sent just after its Start: a
+    /// `PAI_SLEEP_ASKED=on` (#3748), sent just after its Start: a
     /// `go_to_sleep` it calls is answered not now ([`crate::sleep_asked`]).
     Onboarding {
         request: u64,
         privacy_generation: u64,
     },
     /// The request in hand began in a turn a computer opened through
-    /// lamp-control (`crate::control_turn`), sent just after its Start:
+    /// pai-control (`crate::control_turn`), sent just after its Start:
     /// the busy-room rule takes it as a call, as a tap on the head
     /// (`crate::attention::Attention::turn_opened`), on the Live worker
     /// and on the second route (`second_provider::Engine::opening`).
@@ -859,7 +859,7 @@ pub enum ProviderInput {
     /// process, which never reads the coordinator's (#5931). The Live
     /// worker takes nothing from it.
     /// The look the coordinator still holds as this line begins, parked or
-    /// about to go (`LAMP_LOOK_CARRIES_STILL`): the turn that asked it and
+    /// about to go (`PAI_LOOK_CARRIES_STILL`): the turn that asked it and
     /// the id its still was asked with (`sight::still_id`). Only that look,
     /// with that still, may be carried by this line on the second route;
     /// one the coordinator let go (a stop, a head touch, a gap, a mute, a
@@ -877,7 +877,7 @@ pub enum ProviderInput {
     /// did not end in time, one of them played, a newer look was asked, or a
     /// push. The route carries it no more, lets go one it carries now, never
     /// putting it back, and lets go its own parked ask of it
-    /// (`LAMP_LOOK_CARRIES_STILL`, the re-review's P3 on #9756). The Live
+    /// (`PAI_LOOK_CARRIES_STILL`, the re-review's P3 on #9756). The Live
     /// worker takes nothing from it.
     LookLetGo {
         request: u64,
@@ -922,12 +922,12 @@ pub enum ProviderInput {
         /// The turn goes on with a skill's search a person asked for on the
         /// second route: its newest look's turn
         /// (`coordinator::look_note`). A skill's look asked in it is taken,
-        /// though the lamp wrote it (`LAMP_SECOND_SKILL_LOOK`); every other
+        /// though the lamp wrote it (`PAI_SECOND_SKILL_LOOK`); every other
         /// turn the lamp wrote takes none. Sent only when true, so the wire
         /// is as before for every other turn and on the Live route.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         search: bool,
-        /// For a look's turn (`look`) with `LAMP_LOOK_OUTLASTS_WORDLESS` on:
+        /// For a look's turn (`look`) with `PAI_LOOK_OUTLASTS_WORDLESS` on:
         /// the turn that asked that look. The second route takes only that
         /// look's parked ask for it, never another look's (the re-review's
         /// P3 on #9756). The coordinator sets it on every look's turn while
@@ -942,6 +942,14 @@ pub enum ProviderInput {
         /// (the say service refuses it there). Sent only when true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quoted: bool,
+        /// A finished task's news, the lamp telling it (`lamp_tells_news`):
+        /// the second route waits [`crate::second_provider::WRITTEN_NEWS_BEGIN_WITHIN`]
+        /// for its first round, with no switch; given up, the news is lost
+        /// (#10162, lamp-b028 on 11 Dec: task 70's news ended unanswered at
+        /// 3006 ms). The Live worker reads nothing from it. Sent only when
+        /// true.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        news: bool,
     },
     /// A due occurrence whose durable identity is owned by the coordinator's
     /// consumer. The provider receives data, never permission to run tools.
@@ -960,7 +968,7 @@ pub enum ProviderInput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
         /// The Schedule ids said in it, its own then those joined, for the
-        /// second route's reminder rows (`LAMP_SERVICE_RECORDS_REMINDERS`,
+        /// second route's reminder rows (`PAI_SERVICE_RECORDS_REMINDERS`,
         /// [`crate::service_records::reminder_rows::said`]). Given only
         /// with that switch on, so the packet is as before when off.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1180,7 +1188,7 @@ pub enum ProviderOutput {
         why: String,
         /// Whether the lamp hums its "hm?" for `request` rather than ask the
         /// model: it ended as a cut-in over the lamp's answer
-        /// (`ProviderInput::End { cut_in: true }`), with `LAMP_MISHEARD_HUM`
+        /// (`ProviderInput::End { cut_in: true }`), with `PAI_MISHEARD_HUM`
         /// ([`crate::misheard_hum`]). Sent only when true, so the wire is
         /// as before without the switch.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1209,7 +1217,7 @@ pub enum ProviderOutput {
         call: Option<SearchCall>,
     },
     /// A spoken line `request` on the second route carried the still of a
-    /// look parked by it (`LAMP_LOOK_CARRIES_STILL`): the look asked in turn
+    /// look parked by it (`PAI_LOOK_CARRIES_STILL`): the look asked in turn
     /// `look` is answered in that line's turn, so the coordinator lets its
     /// parked look go and never sends its look turn after the line. Sent
     /// only with the switch on.
@@ -1225,13 +1233,13 @@ pub enum ProviderOutput {
     /// answered: what that line played (a wait sound, "my thoughts are
     /// slow") never drops it, and the coordinator sends it on as its own look
     /// turn once the lines over it end. Sent only with
-    /// `LAMP_LOOK_CARRIES_STILL` on (the look run's finding on #9756, 9 Dec).
+    /// `PAI_LOOK_CARRIES_STILL` on (the look run's finding on #9756, 9 Dec).
     LookPutBack {
         request: u64,
         session: u64,
         look: u64,
     },
-    /// `LAMP_LOOK_SAYS_AT_ONCE` (`crate::look_at_once`): the second route
+    /// `PAI_LOOK_SAYS_AT_ONCE` (`crate::look_at_once`): the second route
     /// said its look phrase ("Let me look.") for the spoken line `request`
     /// as its forced round 1 was asked, before any call (`taken_back`
     /// false): the look the phrase's words ask is that line's own, which its
@@ -1254,7 +1262,7 @@ pub enum ProviderOutput {
         key: String,
     },
     /// The second route answered `request` as a stop said over, or just
-    /// after, the lamp's answer (`LAMP_SPOKEN_STOP_ENDS`): a reminder's ring
+    /// after, the lamp's answer (`PAI_SPOKEN_STOP_ENDS`): a reminder's ring
     /// that line cut is held, not rung once more (always, the
     /// Reviewer-lead's P2 on #5351).
     StopAnswered {
@@ -1407,7 +1415,7 @@ pub enum ProviderOutput {
 
 /// What a voice route is asked to say for a due item's `text`, or why it
 /// cannot be said: the Live route's own words, so the second route alone
-/// (`LAMP_VOICE_ROUTE=second`) says a reminder as Gemini would.
+/// (`PAI_VOICE_ROUTE=second`) says a reminder as Gemini would.
 pub(crate) fn reminder_note(
     text: &str,
     also: &[String],
@@ -1419,7 +1427,7 @@ pub(crate) fn reminder_note(
 }
 
 /// Whether a due item is said on time, alone and not again
-/// (`LAMP_REMINDER_SAID_FIXED`, #9784).
+/// (`PAI_REMINDER_SAID_FIXED`, #9784).
 pub(crate) fn reminder_plain(
     also: &[String],
     late: bool,
@@ -1641,7 +1649,7 @@ pub(crate) struct Options {
     /// A request whose heard words name one of the staff is told so
     /// beside its sound ([`crate::staff_note`]). Only with the tasks part.
     pub(crate) staff_note: bool,
-    /// With `LAMP_NOTICING_BY_DEFAULT` on and seen activity declared
+    /// With `PAI_NOTICING_BY_DEFAULT` on and seen activity declared
     /// (#7767), seen activity's file: a heard line naming the looking is
     /// told the desk noticing's state beside its sound, as on the second
     /// route ([`crate::seen_yes::LiveState`]). `None`: nothing told.
@@ -1847,7 +1855,7 @@ pub async fn run_with_continuation(
     if let Some(path) = files.look {
         let _ = LOOK_FILE.set(path);
     }
-    // A recall's weekly chapters (`LAMP_MEMORY_WEEKLY_CHAPTERS`): the
+    // A recall's weekly chapters (`PAI_MEMORY_WEEKLY_CHAPTERS`): the
     // recall runs here, so this worker reads the switch itself.
     crate::nightly::chapters_from_environment();
     LOOK_FULL.store(files.look_full, std::sync::atomic::Ordering::Relaxed);
@@ -1908,7 +1916,7 @@ pub async fn run_with_continuation(
             monotonic_us(),
         );
         if let Some(line) = line {
-            eprintln!("lamp-voice provider: {line}");
+            eprintln!("pai-voice provider: {line}");
         }
         if let Some(kept_boot) = kept_boot {
             let _ = ROOM_FILE.set((path, kept_boot));
@@ -1958,7 +1966,7 @@ pub async fn run_with_continuation(
     // What came from the file and what was filled in, so a lamp shows it
     // without its provider file being opened (the reviewer on #1394).
     if let Some(line) = patience {
-        eprintln!("lamp-voice provider: {line}");
+        eprintln!("pai-voice provider: {line}");
     }
     let barrier = provider_config.barrier_policy();
     let recovery = if files.keep_link {
@@ -2005,7 +2013,7 @@ pub async fn run_with_continuation(
         && pai_msgs::consent::noticing_by_default())
     .then(|| {
         eprintln!(
-            "lamp-voice provider: a heard line naming the looking is told the desk noticing's state, read then (LAMP_NOTICING_BY_DEFAULT)"
+            "pai-voice provider: a heard line naming the looking is told the desk noticing's state, read then (PAI_NOTICING_BY_DEFAULT)"
         );
         crate::seen_yes::path()
     });
@@ -2025,7 +2033,7 @@ pub async fn run_with_continuation(
             (true, Some(root)) => Some(root.clone()),
             (true, None) => {
                 eprintln!(
-                    "lamp-voice provider: the Policy cannot hold the lamp's actions without the bus (LAMP_BUS=on): they run at once"
+                    "pai-voice provider: the Policy cannot hold the lamp's actions without the bus (PAI_BUS=on): they run at once"
                 );
                 None
             }
@@ -2039,24 +2047,24 @@ pub async fn run_with_continuation(
         spoken_to: files.attention && files.spoken_to,
         // The child starts now: its model loads while the link opens.
         voices: match (files.attention && files.spoken_to, files.same_voice) {
-            // `LAMP_SAME_VOICE_FOR=services`: this route reads services with
+            // `PAI_SAME_VOICE_FOR=services`: this route reads services with
             // no voice judge, so no print is made here.
             (_, Some(_)) if files.same_voice_for_services => {
                 eprintln!(
-                    "lamp-voice provider: the same voice is for the linked services only (LAMP_SAME_VOICE_FOR=services), on the second route: not judged here"
+                    "pai-voice provider: the same voice is for the linked services only (PAI_SAME_VOICE_FOR=services), on the second route: not judged here"
                 );
                 None
             }
             (true, Some(model)) => match crate::same_voice::Prints::beside_voice(model) {
                 Ok(prints) => Some(Box::new(prints) as Box<dyn crate::same_voice::Printer>),
                 Err(error) => {
-                    eprintln!("lamp-voice provider: the same voice is not judged: {error}");
+                    eprintln!("pai-voice provider: the same voice is not judged: {error}");
                     None
                 }
             },
             (false, Some(_)) => {
                 eprintln!(
-                    "lamp-voice provider: the same voice is judged only with LAMP_SPOKEN_TO=on: not judged"
+                    "pai-voice provider: the same voice is judged only with PAI_SPOKEN_TO=on: not judged"
                 );
                 None
             }
@@ -2164,9 +2172,9 @@ async fn serve_with_visual<C: Connect>(
         .map(crate::known_faces::known_file_of);
     let mut known_read_at: Option<Instant> = None;
     let mut known_told: Option<(SessionId, String)> = None;
-    // What the owner linked in the app's Connectors, with LAMP_SERVICES_TOLD=on
+    // What the owner linked in the app's Connectors, with PAI_SERVICES_TOLD=on
     // and the services' folder (#5523): told beside the owner's open line,
-    // once a session for each set of names, read from what `lamp-services`
+    // once a session for each set of names, read from what `pai-services`
     // last said (`crate::services::Linked`), never waited on.
     let services_linked = options
         .tools
@@ -2175,13 +2183,13 @@ async fn serve_with_visual<C: Connect>(
         .filter(|_| crate::services_told::on_from_environment())
         .map(|folder| {
             eprintln!(
-                "lamp-voice provider: the owner's line is told what is linked in the app's Connectors, once a session, in the private room only; no other line is (LAMP_SERVICES_TOLD)"
+                "pai-voice provider: the owner's line is told what is linked in the app's Connectors, once a session, in the private room only; no other line is (PAI_SERVICES_TOLD)"
             );
             crate::services::Linked::new(folder)
         });
     let mut services_told = crate::services_told::LiveTold::default();
     let mut services_read_at: Option<Instant> = None;
-    // The typed name, with LAMP_PERSON_NAME_OWNER_ONLY=on (#2602): out of
+    // The typed name, with PAI_PERSON_NAME_OWNER_ONLY=on (#2602): out of
     // the instruction, and told a session once, only while its open line
     // is the owner's (`crate::person::may_tell`). A session that may hold
     // it is renewed fresh before a line that may not have it
@@ -2200,7 +2208,7 @@ async fn serve_with_visual<C: Connect>(
     let mut setup_renewal: Option<(SessionId, Instant)> = None;
     if setup_name.is_some() {
         eprintln!(
-            "lamp-voice provider: the typed name is told only to the owner's own known face (LAMP_PERSON_NAME_OWNER_ONLY){}",
+            "pai-voice provider: the typed name is told only to the owner's own known face (PAI_PERSON_NAME_OWNER_ONLY){}",
             if setup_bus.is_some() {
                 ""
             } else {
@@ -2220,7 +2228,7 @@ async fn serve_with_visual<C: Connect>(
         presence.seen(Some(name.clone()), *at);
     }
     let mut presence_read_at: Option<Instant> = None;
-    // With LAMP_MEMORY_EARLY_WORDS=on, how many faces the eyes see, read
+    // With PAI_MEMORY_EARLY_WORDS=on, how many faces the eyes see, read
     // with the known file, for whether the room's early words may follow a
     // lone face once known (#2176, 5a).
     let faces_bus = BUS_ROOT
@@ -2275,7 +2283,7 @@ async fn serve_with_visual<C: Connect>(
     let mut room_out = BUS_ROOT.get().and_then(|root| {
         crate::bus_out::RoomOut::on(root)
             .map_err(|error| {
-                eprintln!("lamp-voice provider: the room is not published on the bus: {error}")
+                eprintln!("pai-voice provider: the room is not published on the bus: {error}")
             })
             .ok()
     });
@@ -2284,7 +2292,7 @@ async fn serve_with_visual<C: Connect>(
         crate::bus_out::TurnOut::on(root)
             .map_err(|error| {
                 eprintln!(
-                    "lamp-voice provider: turns' verdicts are not published on the bus: {error}"
+                    "pai-voice provider: turns' verdicts are not published on the bus: {error}"
                 )
             })
             .ok()
@@ -2296,7 +2304,7 @@ async fn serve_with_visual<C: Connect>(
         crate::bus_out::NameIn::on(root)
             .inspect_err(|why| {
                 eprintln!(
-                    "lamp-voice provider: the lamp's name cannot be taken from the bus, so whom it answers goes by the text alone: {why}"
+                    "pai-voice provider: the lamp's name cannot be taken from the bus, so whom it answers goes by the text alone: {why}"
                 );
             })
             .ok()
@@ -2311,7 +2319,7 @@ async fn serve_with_visual<C: Connect>(
             crate::bus_out::TapsIn::on(root)
                 .inspect_err(|why| {
                     eprintln!(
-                        "lamp-voice provider: the head's taps cannot be taken from the bus: {why}"
+                        "pai-voice provider: the head's taps cannot be taken from the bus: {why}"
                     );
                 })
                 .ok()
@@ -2349,7 +2357,7 @@ async fn serve_with_visual<C: Connect>(
         crate::addressed::AddressedOut::on(root)
             .map_err(|error| {
                 eprintln!(
-                    "lamp-voice provider: whether a request was said to the lamp is not published on the bus: {error}"
+                    "pai-voice provider: whether a request was said to the lamp is not published on the bus: {error}"
                 )
             })
             .ok()
@@ -2369,7 +2377,7 @@ async fn serve_with_visual<C: Connect>(
         crate::policy_holds::Verdicts::on(root)
             .inspect_err(|why| {
                 eprintln!(
-                    "lamp-voice provider: the Policy's decisions cannot be read from the bus, so the lamp's actions run at once: {why}"
+                    "pai-voice provider: the Policy's decisions cannot be read from the bus, so the lamp's actions run at once: {why}"
                 );
             })
             .ok()
@@ -2386,12 +2394,12 @@ async fn serve_with_visual<C: Connect>(
     attention.judge_by_day(SPOKEN_TO_BY_DAY.load(std::sync::atomic::Ordering::Relaxed));
     // At a desk, in a busy room, a face turned to the lamp is no sign, and
     // a conversation goes on only shortly after its words; the talk the
-    // lamp holds makes the room busy (`LAMP_NAME_OR_FOLLOW_UP`).
+    // lamp holds makes the room busy (`PAI_NAME_OR_FOLLOW_UP`).
     let face_or_window = name_or_follow_up().load(std::sync::atomic::Ordering::Relaxed);
     attention.need_name_or_follow_up(face_or_window);
     if face_or_window {
         eprintln!(
-            "lamp-voice provider: in a busy room, a face turned to the lamp lets no line out alone, and a conversation goes on only {} s after the lamp's own words; held talk and two faces make the room busy (LAMP_NAME_OR_FOLLOW_UP)",
+            "pai-voice provider: in a busy room, a face turned to the lamp lets no line out alone, and a conversation goes on only {} s after the lamp's own words; held talk and two faces make the room busy (PAI_NAME_OR_FOLLOW_UP)",
             crate::name_or_follow_up::seconds(crate::name_or_follow_up::follow_up_for())
         );
     }
@@ -2405,13 +2413,13 @@ async fn serve_with_visual<C: Connect>(
         match crate::first_output::FirstOutputLog::open(directory) {
             Ok(log) => {
                 eprintln!(
-                    "lamp-voice provider: whom it answers is recorded in {}",
+                    "pai-voice provider: whom it answers is recorded in {}",
                     log.path().display()
                 );
                 Some(log)
             }
             Err(error) => {
-                eprintln!("lamp-voice provider: whom it answers is not recorded: {error}");
+                eprintln!("pai-voice provider: whom it answers is not recorded: {error}");
                 None
             }
         }
@@ -2424,7 +2432,7 @@ async fn serve_with_visual<C: Connect>(
     // When the name was last heard plainly enough to count as a call.
     let mut sure_name_us: Option<u64> = None;
     unanswered_requests().store(0, std::sync::atomic::Ordering::Relaxed);
-    // With LAMP_STALLS=on, a tick's work or a late tick of 50 ms or more is
+    // A tick's work or a late tick of 50 ms or more is
     // recorded with what held it (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("provider");
     loop {
@@ -2499,7 +2507,7 @@ async fn serve_with_visual<C: Connect>(
                     && provider.renew_when_idle()
                 {
                     eprintln!(
-                        "lamp-voice provider: {RENEW_AFTER_UNANSWERED} requests in a row went unanswered; renewing the session when it is idle"
+                        "pai-voice provider: {RENEW_AFTER_UNANSWERED} requests in a row went unanswered; renewing the session when it is idle"
                     );
                     renewed_at = Instant::now();
                     unanswered_requests().store(0, std::sync::atomic::Ordering::Relaxed);
@@ -2547,7 +2555,7 @@ async fn serve_with_visual<C: Connect>(
                     if let Some(out) = addressed_out.as_mut()
                         && let Err(error) = out.tell(&said, now)
                     {
-                        eprintln!("lamp-voice provider: request {}: whether it was said to the lamp was not published: {error}", said.request);
+                        eprintln!("pai-voice provider: request {}: whether it was said to the lamp was not published: {error}", said.request);
                     }
                     addressed_said = Some(said);
                 }
@@ -2603,15 +2611,15 @@ async fn serve_with_visual<C: Connect>(
                                     None => "no rise of the room microphone read".to_owned(),
                                 };
                                 eprintln!(
-                                    "lamp-voice provider: request {request}: the lamp's name was heard in a busy room and {why} ({rise}); the model is not told"
+                                    "pai-voice provider: request {request}: the lamp's name was heard in a busy room and {why} ({rise}); the model is not told"
                                 );
                             }
                             Ok(()) => match add_note(&provider, &mut intake.handoff.noted, open, crate::called::note(NAME_NOTE_HEARD_AS.load(std::sync::atomic::Ordering::Relaxed))) {
                                 Ok(()) => eprintln!(
-                                    "lamp-voice provider: request {request}: the model is told the lamp's name was heard"
+                                    "pai-voice provider: request {request}: the model is told the lamp's name was heard"
                                 ),
                                 Err(error) => eprintln!(
-                                    "lamp-voice provider: request {request}: the lamp's name was heard and the model could not be told: {error}"
+                                    "pai-voice provider: request {request}: the lamp's name was heard and the model could not be told: {error}"
                                 ),
                             },
                         }
@@ -2623,11 +2631,11 @@ async fn serve_with_visual<C: Connect>(
                 if let Some(request) = intake.handoff.take_after_stop() {
                     match add_note(&provider, &mut intake.handoff.noted, request, STOPPED_NOTE) {
                         Ok(()) => eprintln!(
-                            "lamp-voice provider: request {}: the model is told the person stopped it",
+                            "pai-voice provider: request {}: the model is told the person stopped it",
                             request.get()
                         ),
                         Err(error) => eprintln!(
-                            "lamp-voice provider: request {}: the model could not be told the person stopped it: {error}",
+                            "pai-voice provider: request {}: the model could not be told the person stopped it: {error}",
                             request.get()
                         ),
                     }
@@ -2638,11 +2646,11 @@ async fn serve_with_visual<C: Connect>(
                 if let Some(request) = intake.handoff.take_cut_in() {
                     match add_note(&provider, &mut intake.handoff.noted, request, crate::cut_in_told::NOTE) {
                         Ok(()) => eprintln!(
-                            "lamp-voice provider: request {}: the model is told the person cut in over it",
+                            "pai-voice provider: request {}: the model is told the person cut in over it",
                             request.get()
                         ),
                         Err(error) => eprintln!(
-                            "lamp-voice provider: request {}: the model could not be told the person cut in over it: {error}",
+                            "pai-voice provider: request {}: the model could not be told the person cut in over it: {error}",
                             request.get()
                         ),
                     }
@@ -2653,11 +2661,11 @@ async fn serve_with_visual<C: Connect>(
                 if let Some(request) = intake.handoff.take_misheard() {
                     match add_note(&provider, &mut intake.handoff.noted, request, crate::misheard_hum::NOTE) {
                         Ok(()) => eprintln!(
-                            "lamp-voice provider: request {}: the model is told it didn't catch the cut-in before it",
+                            "pai-voice provider: request {}: the model is told it didn't catch the cut-in before it",
                             request.get()
                         ),
                         Err(error) => eprintln!(
-                            "lamp-voice provider: request {}: the model could not be told it didn't catch the cut-in before it: {error}",
+                            "pai-voice provider: request {}: the model could not be told it didn't catch the cut-in before it: {error}",
                             request.get()
                         ),
                     }
@@ -2673,11 +2681,11 @@ async fn serve_with_visual<C: Connect>(
                 if let Some(request) = intake.handoff.take_cut_off() {
                     match add_note(&provider, &mut intake.handoff.noted, request, CUT_OFF_NOTE) {
                         Ok(()) => eprintln!(
-                            "lamp-voice provider: request {}: the model is told it goes on from the request given up",
+                            "pai-voice provider: request {}: the model is told it goes on from the request given up",
                             request.get()
                         ),
                         Err(error) => eprintln!(
-                            "lamp-voice provider: request {}: the model could not be told it goes on from the request given up: {error}",
+                            "pai-voice provider: request {}: the model could not be told it goes on from the request given up: {error}",
                             request.get()
                         ),
                     }
@@ -2700,7 +2708,7 @@ async fn serve_with_visual<C: Connect>(
                             room.told(live.get());
                             // The room says more than the plain fact would.
                             told_session = Some(live);
-                            eprintln!("lamp-voice provider: told the session {fact}");
+                            eprintln!("pai-voice provider: told the session {fact}");
                         }
                     } else if let Some(open) = intake.handoff.visual_turn()
                         && open.session == live
@@ -2713,12 +2721,12 @@ async fn serve_with_visual<C: Connect>(
                         room.told(live.get());
                         told_session = Some(live);
                         eprintln!(
-                            "lamp-voice provider: request {}: told the session inside it {fact}",
+                            "pai-voice provider: request {}: told the session inside it {fact}",
                             open.request.get()
                         );
                     }
                 }
-                // A name told is a name kept (`LAMP_NAMES=checked`, the first
+                // A name told is a name kept (`PAI_NAMES=checked`, the first
                 // builder at 13:43): once a request shows the person giving
                 // their name, the model is told to keep it, beside it.
                 if names_told
@@ -2732,7 +2740,7 @@ async fn serve_with_visual<C: Connect>(
                 {
                     name_told_for = Some(open.request);
                     eprintln!(
-                        "lamp-voice provider: request {}: they gave their name, and the model is told to keep it",
+                        "pai-voice provider: request {}: they gave their name, and the model is told to keep it",
                         open.request.get()
                     );
                 }
@@ -2771,7 +2779,7 @@ async fn serve_with_visual<C: Connect>(
                 if let Some(at_us) = intake.air_said.take() {
                     air_told.told(at_us);
                     eprintln!(
-                        "lamp-voice provider: the Stuffy air skill's line was said: the air's note counts as told"
+                        "pai-voice provider: the Stuffy air skill's line was said: the air's note counts as told"
                     );
                 }
                 // The air: read every five seconds; a stuffy room is told
@@ -2808,7 +2816,7 @@ async fn serve_with_visual<C: Connect>(
                     {
                         air_told.told(now);
                         eprintln!(
-                            "lamp-voice provider: request {}: told the session inside it that the air is stuffy",
+                            "pai-voice provider: request {}: told the session inside it that the air is stuffy",
                             open.request.get()
                         );
                     }
@@ -2842,7 +2850,7 @@ async fn serve_with_visual<C: Connect>(
                     {
                         health_told.told(live);
                         eprintln!(
-                            "lamp-voice provider: request {}: told the session inside it how its parts are",
+                            "pai-voice provider: request {}: told the session inside it how its parts are",
                             open.request.get()
                         );
                     }
@@ -2864,13 +2872,13 @@ async fn serve_with_visual<C: Connect>(
                     {
                         known_told = Some((live, name));
                         eprintln!(
-                            "lamp-voice provider: request {}: told the session who is at the lamp",
+                            "pai-voice provider: request {}: told the session who is at the lamp",
                             open.request.get()
                         );
                     }
                 }
                 // What is linked (#5523): judged on the open line's own lease,
-                // twice a second; `lamp-services` asked again each time, off
+                // twice a second; `pai-services` asked again each time, off
                 // this loop (`Linked::check` never waits).
                 if let Some(linked) = services_linked.as_ref()
                     && services_read_at.is_none_or(|at| at.elapsed() >= Duration::from_millis(500))
@@ -2888,12 +2896,12 @@ async fn serve_with_visual<C: Connect>(
                     {
                         if names.is_empty() {
                             eprintln!(
-                                "lamp-voice provider: request {}: told the session nothing is linked in the app now",
+                                "pai-voice provider: request {}: told the session nothing is linked in the app now",
                                 open.request.get()
                             );
                         } else {
                             eprintln!(
-                                "lamp-voice provider: request {}: told the session {} service(s) linked in the app, the line being the owner's",
+                                "pai-voice provider: request {}: told the session {} service(s) linked in the app, the line being the owner's",
                                 open.request.get(),
                                 names.len()
                             );
@@ -2929,7 +2937,7 @@ async fn serve_with_visual<C: Connect>(
                             {
                                 crate::person::live_offered(live.get(), open.request.get());
                                 eprintln!(
-                                    "lamp-voice provider: request {}: told the session the typed name, the line being the owner's",
+                                    "pai-voice provider: request {}: told the session the typed name, the line being the owner's",
                                     open.request.get()
                                 );
                             }
@@ -2954,7 +2962,7 @@ async fn serve_with_visual<C: Connect>(
                             setup_renewal = Some((live, Instant::now()));
                             renewed_at = Instant::now();
                             eprintln!(
-                                "lamp-voice provider: the session holds the typed name and whoever is at the lamp now may not have it; a fresh session is opened between turns"
+                                "pai-voice provider: the session holds the typed name and whoever is at the lamp now may not have it; a fresh session is opened between turns"
                             );
                         }
                     }
@@ -2964,7 +2972,7 @@ async fn serve_with_visual<C: Connect>(
                 {
                     setup_renewal = None;
                     eprintln!(
-                        "lamp-voice provider: the fresh session for the typed name is ready, {} ms after it was asked",
+                        "pai-voice provider: the fresh session for the typed name is ready, {} ms after it was asked",
                         at.elapsed().as_millis()
                     );
                 }
@@ -3002,7 +3010,7 @@ async fn serve_with_visual<C: Connect>(
                         switch_asked = live;
                         renewed_at = Instant::now();
                         eprintln!(
-                            "lamp-voice provider: the person at the lamp has changed; a new session is opened between turns"
+                            "pai-voice provider: the person at the lamp has changed; a new session is opened between turns"
                         );
                     }
                 }
@@ -3032,7 +3040,7 @@ async fn serve_with_visual<C: Connect>(
                         renewed_at = Instant::now();
                         given.open_fresh();
                         eprintln!(
-                            "lamp-voice provider: {}",
+                            "pai-voice provider: {}",
                             crate::session_tools::renewal_line(&change, moment.going_on)
                         );
                     }
@@ -3048,7 +3056,7 @@ async fn serve_with_visual<C: Connect>(
                             .is_ok_and(|thread| thread.going_on(Instant::now()));
                         if !going_on && provider.try_context(crate::session_fact::FACT).is_some() {
                             eprintln!(
-                                "lamp-voice provider: told the new session that nobody is talking to the lamp"
+                                "pai-voice provider: told the new session that nobody is talking to the lamp"
                             );
                         }
                     }
@@ -3083,7 +3091,7 @@ async fn serve_with_visual<C: Connect>(
                         && !room_unwritten_told
                     {
                         room_unwritten_told = true;
-                        eprintln!("lamp-voice provider: the room's file could not be written ({error}): a restart will not know the room");
+                        eprintln!("pai-voice provider: the room's file could not be written ({error}): a restart will not know the room");
                     }
                 }
                 // And one that holds a picture, once the talk has paused.
@@ -3096,7 +3104,7 @@ async fn serve_with_visual<C: Connect>(
                     && provider.renew_when_idle()
                 {
                     eprintln!(
-                        "lamp-voice provider: the lamp looked and the talk has paused; renewing the session without the picture"
+                        "pai-voice provider: the lamp looked and the talk has paused; renewing the session without the picture"
                     );
                     LOOKED_AT_US.store(0, std::sync::atomic::Ordering::Relaxed);
                     renewed_at = Instant::now();
@@ -3161,7 +3169,7 @@ async fn serve_with_visual<C: Connect>(
                             attention.spoke(*request, monotonic_us());
                             lamp_spoke_us = Some(monotonic_us());
                             // Where a follow-up's window counts from
-                            // (`LAMP_NAME_OR_FOLLOW_UP`).
+                            // (`PAI_NAME_OR_FOLLOW_UP`).
                             if face_or_window {
                                 said_through(samples.len(), monotonic_us());
                             }
@@ -3253,7 +3261,7 @@ async fn serve_with_visual<C: Connect>(
                                 None => {
                                     staff_heard.too_late();
                                     eprintln!(
-                                        "lamp-voice provider: request {request}: named {who} after its input was closed; the model is not told"
+                                        "pai-voice provider: request {request}: named {who} after its input was closed; the model is not told"
                                     );
                                 }
                                 Some(open) => {
@@ -3263,11 +3271,11 @@ async fn serve_with_visual<C: Connect>(
                                             intake.handoff.noted = Some((request, text));
                                             staff_heard.tell(part);
                                             eprintln!(
-                                                "lamp-voice provider: request {request}: named {who} in time; the model is told"
+                                                "pai-voice provider: request {request}: named {who} in time; the model is told"
                                             );
                                         }
                                         Err(error) => eprintln!(
-                                            "lamp-voice provider: request {request}: named {who} in time and the model could not be told: {error}"
+                                            "pai-voice provider: request {request}: named {who} in time and the model could not be told: {error}"
                                         ),
                                     }
                                 }
@@ -3305,23 +3313,23 @@ async fn serve_with_visual<C: Connect>(
                         (Some(crate::seen_yes::LiveTold::Tell(request, note)), Some(open)) => {
                             match add_note(&provider, &mut intake.handoff.noted, open, &note) {
                                 Ok(()) => eprintln!(
-                                    "lamp-voice provider: request {request}: told the desk noticing's state, read now"
+                                    "pai-voice provider: request {request}: told the desk noticing's state, read now"
                                 ),
                                 Err(error) => eprintln!(
-                                    "lamp-voice provider: request {request}: the desk noticing's state not told: {error}"
+                                    "pai-voice provider: request {request}: the desk noticing's state not told: {error}"
                                 ),
                             }
                         }
                         (Some(crate::seen_yes::LiveTold::Late(request) | crate::seen_yes::LiveTold::Tell(request, _)), _) => {
                             eprintln!(
-                                "lamp-voice provider: request {request}: named the looking after its input was closed; the desk noticing's state not told: late"
+                                "pai-voice provider: request {request}: named the looking after its input was closed; the desk noticing's state not told: late"
                             );
                         }
                         (None, _) => {}
                     }
                 }
                 // What the person says in the request in hand, for a name
-                // given (`LAMP_NAMES=checked`): its own words only, never an
+                // given (`PAI_NAMES=checked`): its own words only, never an
                 // earlier request's.
                 if names_told
                     && let Ok(Notice::Event(Event::UncorrelatedInputTranscript { text, .. })) = &notice
@@ -3356,7 +3364,7 @@ async fn serve_with_visual<C: Connect>(
                         Event::Audio { lineage, .. } | Event::OutputTranscript { lineage, .. } | Event::ToolCall { lineage, .. }
                             if !matches!(event, Event::ToolCall { call, .. } if !crate::attention::answers(&call.name)) => {
                             let sampled_start_us = monotonic_us();
-                            // `LAMP_NAME_OR_FOLLOW_UP`: two faces make the
+                            // `PAI_NAME_OR_FOLLOW_UP`: two faces make the
                             // room busy, and there a follow-up is one begun
                             // soon after the lamp's words, however long it
                             // goes on before its answer. The eyes are read
@@ -3400,7 +3408,7 @@ async fn serve_with_visual<C: Connect>(
                                 if let Some(out) = addressed_out.as_mut()
                                     && let Err(error) = out.tell(&said, now)
                                 {
-                                    eprintln!("lamp-voice provider: request {}: whether it was said to the lamp was not published: {error}", said.request);
+                                    eprintln!("pai-voice provider: request {}: whether it was said to the lamp was not published: {error}", said.request);
                                 }
                                 addressed_said = Some(said);
                             }
@@ -3433,7 +3441,7 @@ async fn serve_with_visual<C: Connect>(
                             // too: a question in the conversation's voice goes
                             // on, and a statement in it is talk past the lamp
                             // (the reviewer on #1636).
-                            // With `LAMP_NAME_OR_FOLLOW_UP`, in a busy room,
+                            // With `PAI_NAME_OR_FOLLOW_UP`, in a busy room,
                             // only for a line begun soon after the lamp's
                             // words, as above.
                             let under_the_mark = !going_on
@@ -3449,7 +3457,7 @@ async fn serve_with_visual<C: Connect>(
                             if let Some(late) = late_other {
                                 // Said, as every verdict's why is (Eighth on
                                 // #829: this one was silent).
-                                eprintln!("lamp-voice provider: request {request}: no conversation is going on for it: request {late}'s voice, known after its answer, was another's");
+                                eprintln!("pai-voice provider: request {request}: no conversation is going on for it: request {late}'s voice, known after its answer, was another's");
                                 if let Ok(mut told) = crate::room_told::room().lock() {
                                     told.another_voice_held(late);
                                 }
@@ -3466,16 +3474,16 @@ async fn serve_with_visual<C: Connect>(
                             let going_on = match judged.and_then(|at| at.likeness) {
                                 _ if late_other.is_some() => false,
                                 Some(likeness) if likeness < crate::same_voice::DIFFERENT_BELOW => {
-                                    eprintln!("lamp-voice provider: request {request}: another voice than the conversation's (cosine {likeness:.2}): no conversation is going on for it");
+                                    eprintln!("pai-voice provider: request {request}: another voice than the conversation's (cosine {likeness:.2}): no conversation is going on for it");
                                     other_voice = true;
                                     false
                                 }
                                 Some(likeness) if under_the_mark && attention.asks_a_question() => {
-                                    eprintln!("lamp-voice provider: request {request}: the conversation's voice (cosine {likeness:.2}), a question after another voice's line: the conversation goes on");
+                                    eprintln!("pai-voice provider: request {request}: the conversation's voice (cosine {likeness:.2}), a question after another voice's line: the conversation goes on");
                                     true
                                 }
                                 Some(likeness) if under_the_mark => {
-                                    eprintln!("lamp-voice provider: request {request}: the conversation's voice (cosine {likeness:.2}), no question after another voice's line: talk past the lamp, and the conversation is over");
+                                    eprintln!("pai-voice provider: request {request}: the conversation's voice (cosine {likeness:.2}), no question after another voice's line: talk past the lamp, and the conversation is over");
                                     if let Ok(mut told) = crate::room_told::room().lock() {
                                         told.own_voice_talked();
                                     }
@@ -3491,26 +3499,26 @@ async fn serve_with_visual<C: Connect>(
                                     && !attention.asks_a_question()
                                     && judged.and_then(|at| at.unjudged).is_some() =>
                                 {
-                                    eprintln!("lamp-voice provider: request {request}: no question after another voice's line, its voice not known in time: taken for talk past the lamp, and the conversation is over");
+                                    eprintln!("pai-voice provider: request {request}: no question after another voice's line, its voice not known in time: taken for talk past the lamp, and the conversation is over");
                                     if let Ok(mut told) = crate::room_told::room().lock() {
                                         told.own_voice_talked();
                                     }
                                     false
                                 }
                                 Some(likeness) => {
-                                    eprintln!("lamp-voice provider: request {request}: the conversation's voice (cosine {likeness:.2})");
+                                    eprintln!("pai-voice provider: request {request}: the conversation's voice (cosine {likeness:.2})");
                                     true
                                 }
                                 None => going_on,
                             };
-                            // `LAMP_NAME_OR_FOLLOW_UP`: a line in another
+                            // `PAI_NAME_OR_FOLLOW_UP`: a line in another
                             // voice than the conversation's is a second
                             // person at the lamp, so the room is busy now,
                             // for this line's verdict as well as the next
                             // ones'.
                             let room = if face_or_window && other_voice {
                                 if crate::room_told::room().lock().is_ok_and(|mut told| told.two_people(monotonic_us())) {
-                                    eprintln!("lamp-voice provider: request {request}: another voice than the conversation's: the room is busy (LAMP_NAME_OR_FOLLOW_UP)");
+                                    eprintln!("pai-voice provider: request {request}: another voice than the conversation's: the room is busy (PAI_NAME_OR_FOLLOW_UP)");
                                 }
                                 crate::room_told::Room::Busy
                             } else {
@@ -3534,7 +3542,7 @@ async fn serve_with_visual<C: Connect>(
                             {
                                 unjudged_told = Some(request);
                                 eprintln!(
-                                    "lamp-voice provider: request {request}: its output came with request {} in hand, and is not judged",
+                                    "pai-voice provider: request {request}: its output came with request {} in hand, and is not judged",
                                     attention.in_hand_request()
                                 );
                             }
@@ -3555,7 +3563,7 @@ async fn serve_with_visual<C: Connect>(
                             // October); so is a remark to the room, which two
                             // in a row end (#1522; `RoomTold::judged`).
                             if let Ok(mut told) = crate::room_told::room().lock() {
-                                // `LAMP_NAME_OR_FOLLOW_UP`: a held line is people
+                                // `PAI_NAME_OR_FOLLOW_UP`: a held line is people
                                 // talking to each other with someone in view
                                 // and turned away, never a lone voice's.
                                 if face_or_window
@@ -3612,19 +3620,19 @@ async fn serve_with_visual<C: Connect>(
                             }
                             match verdict {
                                 Some(crate::attention::Verdict::Hold(why)) => {
-                                    eprintln!("lamp-voice provider: request {request}: its answer is held back: {why}{rise}");
+                                    eprintln!("pai-voice provider: request {request}: its answer is held back: {why}{rise}");
                                 }
                                 Some(_) if attention.played_for_near() => {
-                                    eprintln!("lamp-voice provider: request {request}: its answer is played: its name was heard close to the lamp{rise}");
+                                    eprintln!("pai-voice provider: request {request}: its answer is played: its name was heard close to the lamp{rise}");
                                 }
                                 Some(_) if attention.played_for_its_name() => {
-                                    eprintln!("lamp-voice provider: request {request}: its answer is played: the lamp's name was heard in the room's sound{rise}");
+                                    eprintln!("pai-voice provider: request {request}: its answer is played: the lamp's name was heard in the room's sound{rise}");
                                 }
                                 // Every other answer let out says why too (the
                                 // first builder, #829, 17:21: an answer to the
                                 // office played with no verdict in the journal).
                                 Some(crate::attention::Verdict::Play(why)) => {
-                                    eprintln!("lamp-voice provider: request {request}: its answer is played: {why}{rise}");
+                                    eprintln!("pai-voice provider: request {request}: its answer is played: {why}{rise}");
                                 }
                                 None => {}
                             }
@@ -3654,7 +3662,7 @@ async fn serve_with_visual<C: Connect>(
                                 if let Some(error)=after {
                                     // The current contract carries a recovery only as
                                     // a repeated Ready. Fixed categories, no server text.
-                                    eprintln!("lamp-voice provider: recovered after {error}; session={} context={context:?} attempts={attempts} outage_ms={}", session.get(), elapsed.as_millis());
+                                    eprintln!("pai-voice provider: recovered after {error}; session={} context={context:?} attempts={attempts} outage_ms={}", session.get(), elapsed.as_millis());
                                 }
                                 output.push_back(Outbound::Output(ProviderOutput::Ready { setup_us: elapsed_us }));
                             },
@@ -3717,13 +3725,13 @@ async fn serve_with_visual<C: Connect>(
                         if typed {
                             urgent.push_back(Outbound::Status(ProviderStatus::Unavailable { reason: error.into() }));
                         } else {
-                            eprintln!("lamp-voice provider: connection lost ({error}); output already received is still delivered");
+                            eprintln!("pai-voice provider: connection lost ({error}); output already received is still delivered");
                         }
                     },
                     Ok(Notice::Settled {lineage,error})=>{
                         // Generation completed and every block was forwarded.
                         // The closed connection is this request's idle barrier.
-                        eprintln!("lamp-voice provider: request {} settled by {error} after generation completed", lineage.request.get());
+                        eprintln!("pai-voice provider: request {} settled by {error} after generation completed", lineage.request.get());
                         crate::remember::finished(lineage.request.get());
                         output.push_back(Outbound::Output(ProviderOutput::TurnComplete {request:lineage.request.get(),idle:true}));
                     },
@@ -3954,7 +3962,7 @@ impl ToolDesk {
             let gone = parked.lineage.session == session && ids.contains(&parked.call.id);
             if gone {
                 eprintln!(
-                    "lamp-voice provider: request {} asked for {}; withdrawn by the service while it waited for the Policy's decision; not run",
+                    "pai-voice provider: request {} asked for {}; withdrawn by the service while it waited for the Policy's decision; not run",
                     parked.lineage.request.get(),
                     parked.call.name
                 );
@@ -3991,7 +3999,7 @@ impl ToolDesk {
             && self.waiting < pai_gemini::MAX_TOOL_CALLS
             && let Route::ReportsStop(_) = crate::tools::route(&self.settings, &call.name)
         {
-            // Kept by `lamp-cloud` as a held line's stop, shown in the app
+            // Kept by `pai-cloud` as a held line's stop, shown in the app
             // and told when asked (the first builder on #1722, 18:44).
             let route = Route::ReportsStop(true);
             self.run(provider, lineage, call, route, called_us, memory, true);
@@ -4036,7 +4044,7 @@ impl ToolDesk {
                 sent,
             );
             eprintln!(
-                "lamp-voice provider: request {request} asked for {}; not done: its answer is held back",
+                "pai-voice provider: request {request} asked for {}; not done: its answer is held back",
                 call.name
             );
             return;
@@ -4055,7 +4063,7 @@ impl ToolDesk {
             && self.parked.len() < pai_gemini::MAX_TOOL_CALLS
         {
             eprintln!(
-                "lamp-voice provider: request {request} asked for {}; waiting for the Policy's decision",
+                "pai-voice provider: request {request} asked for {}; waiting for the Policy's decision",
                 call.name
             );
             self.parked.push(Parked {
@@ -4084,7 +4092,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model asked about reports; told whether they are sent"
+                    "pai-voice provider: request {request}: the model asked about reports; told whether they are sent"
                 );
             }
             Route::Sleep => {
@@ -4107,7 +4115,7 @@ impl ToolDesk {
                     self.sleeps.push(request);
                 }
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model asked the lamp to sleep; {}",
+                    "pai-voice provider: request {request}: the model asked the lamp to sleep; {}",
                     if onboarding {
                         "not now: onboarding is under way"
                     } else {
@@ -4141,7 +4149,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model asked to change the language or the voice"
+                    "pai-voice provider: request {request}: the model asked to change the language or the voice"
                 );
             }
             Route::DeskTime => {
@@ -4163,7 +4171,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model asked how long the person has sat at the desk; told {}",
+                    "pai-voice provider: request {request}: the model asked how long the person has sat at the desk; told {}",
                     if told.get("at_the_desk").is_some() {
                         "the sitting"
                     } else {
@@ -4173,7 +4181,7 @@ impl ToolDesk {
             }
             Route::Goals => {
                 // A goal set or cleared with the policy on `goals/set`
-                // (`LAMP_VOICE_GOALS`, #9152): answered at once, as the
+                // (`PAI_VOICE_GOALS`, #9152): answered at once, as the
                 // second route answers it.
                 let told = crate::policy_goals::answer(&call);
                 let (sent, sent_us) = tell(&told);
@@ -4187,7 +4195,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model asked for a goal; {}",
+                    "pai-voice provider: request {request}: the model asked for a goal; {}",
                     if told.get("kept").is_some() {
                         "the policy took it"
                     } else {
@@ -4208,7 +4216,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model asked the time; told {told}"
+                    "pai-voice provider: request {request}: the model asked the time; told {told}"
                 );
             }
             Route::Decline if self.acted == Some(request) => {
@@ -4225,7 +4233,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model said it was not for it after doing what was asked; not taken"
+                    "pai-voice provider: request {request}: the model said it was not for it after doing what was asked; not taken"
                 );
             }
             Route::Decline => {
@@ -4242,7 +4250,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request}: the model said it was not for it"
+                    "pai-voice provider: request {request}: the model said it was not for it"
                 );
             }
             route @ (Route::Executive(_)
@@ -4291,7 +4299,7 @@ impl ToolDesk {
                     sent,
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request} asked for {}, which nobody here runs; told so",
+                    "pai-voice provider: request {request} asked for {}, which nobody here runs; told so",
                     call.name
                 );
             }
@@ -4377,7 +4385,7 @@ impl ToolDesk {
         };
         let settings = context.as_ref().map(|_| self.settings.clone());
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-ask".into())
+            .name("pai-voice-ask".into())
             .spawn(move || {
                 let started = Instant::now();
                 let (whom, answer, answered, news) = match (memory.as_ref(), settings) {
@@ -4471,7 +4479,7 @@ impl ToolDesk {
                 && provider.call_withdrawn(parked.lineage.session, &parked.call.id)
             {
                 eprintln!(
-                    "lamp-voice provider: request {request} asked for {}; withdrawn by the service while it waited for the Policy's decision; not run",
+                    "pai-voice provider: request {request} asked for {}; withdrawn by the service while it waited for the Policy's decision; not run",
                     parked.call.name
                 );
                 continue;
@@ -4487,7 +4495,7 @@ impl ToolDesk {
                     &serde_json::json!({"done": false}),
                 );
                 eprintln!(
-                    "lamp-voice provider: request {request} asked for {}; its turn ended while it waited for the Policy's decision; not run",
+                    "pai-voice provider: request {request} asked for {}; its turn ended while it waited for the Policy's decision; not run",
                     parked.call.name
                 );
                 continue;
@@ -4552,7 +4560,7 @@ impl ToolDesk {
                         crate::policy_holds::sets(&route, &parked.call.name),
                     );
                     eprintln!(
-                        "lamp-voice provider: request {request} asked for {}; run after {} ms: {why}",
+                        "pai-voice provider: request {request} asked for {}; run after {} ms: {why}",
                         parked.call.name,
                         waited.as_millis()
                     );
@@ -4617,7 +4625,7 @@ impl ToolDesk {
                         *ended = true;
                         self.ended.push(request);
                         eprintln!(
-                            "lamp-voice provider: request {request} asked again for an action held ({}); the turn is ended",
+                            "pai-voice provider: request {request} asked again for an action held ({}); the turn is ended",
                             parked.call.name
                         );
                     }
@@ -4632,7 +4640,7 @@ impl ToolDesk {
                         sent,
                     );
                     eprintln!(
-                        "lamp-voice provider: request {request} asked for {}; not done: the Policy judged the turn not for the lamp, and its name was not heard ({} ms)",
+                        "pai-voice provider: request {request} asked for {}; not done: the Policy judged the turn not for the lamp, and its name was not heard ({} ms)",
                         parked.call.name,
                         waited.as_millis()
                     );
@@ -4654,7 +4662,7 @@ impl ToolDesk {
             },
             |done, taken| {
                 eprintln!(
-                "lamp-voice provider: request {} asked for {}; {} {} in {} ms; the answer was {}",
+                "pai-voice provider: request {} asked for {}; {} {} in {} ms; the answer was {}",
                 done.request,
                 done.call.name,
                 done.whom,
@@ -4676,12 +4684,12 @@ impl ToolDesk {
                             "request {}: {} done though the answer was held (consent withdrawn)",
                             done.request, done.call.name
                         );
-                        eprintln!("lamp-voice provider: {line}");
+                        eprintln!("pai-voice provider: {line}");
                         #[cfg(test)]
                         seen_in_tests::held_done(&done.call.id, line);
                     } else {
                         eprintln!(
-                            "lamp-voice provider: request {}: {} asked though the answer was held (consent withdrawn); not shown done",
+                            "pai-voice provider: request {}: {} asked though the answer was held (consent withdrawn); not shown done",
                             done.request, done.call.name
                         );
                     }
@@ -5077,26 +5085,26 @@ fn forward_origin(
             let said = left == Some(crate::room_told::Left::Talk);
             if left == Some(crate::room_told::Left::OverTheLamp) {
                 eprintln!(
-                    "lamp-voice provider: request {}, said over the lamp's reply, got no answer in {} ms; closed, connection kept, and not counted toward a busy room",
+                    "pai-voice provider: request {}, said over the lamp's reply, got no answer in {} ms; closed, connection kept, and not counted toward a busy room",
                     lineage.request.get(),
                     waited.as_millis()
                 );
             } else if said {
                 unanswered_requests().fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 eprintln!(
-                    "lamp-voice provider: request {} got no answer in {} ms; closed as unanswered, connection kept",
+                    "pai-voice provider: request {} got no answer in {} ms; closed as unanswered, connection kept",
                     lineage.request.get(),
                     waited.as_millis()
                 );
             } else if heard_input {
                 eprintln!(
-                    "lamp-voice provider: a sound (request {}) got no answer in {} ms, as a sound should; closed, connection kept",
+                    "pai-voice provider: a sound (request {}) got no answer in {} ms, as a sound should; closed, connection kept",
                     lineage.request.get(),
                     waited.as_millis()
                 );
             } else {
                 eprintln!(
-                    "lamp-voice provider: reminder request {} got no answer in {} ms; closed, connection kept",
+                    "pai-voice provider: reminder request {} got no answer in {} ms; closed, connection kept",
                     lineage.request.get(),
                     waited.as_millis()
                 );
@@ -5109,15 +5117,15 @@ fn forward_origin(
         // Observations for the journal: what a declined request looks like
         // on the wire, and what each exchange costs. Counts and times only.
         Event::WaitingForInput { awaiting, .. } => eprintln!(
-            "lamp-voice provider: service waiting for input; unanswered request={:?} since_commit_ms={:?}",
+            "pai-voice provider: service waiting for input; unanswered request={:?} since_commit_ms={:?}",
             awaiting.map(|(lineage, _)| lineage.request.get()),
             awaiting.map(|(_, since)| since.as_millis())
         ),
         Event::Refused { error, shape, .. } => {
-            eprintln!("lamp-voice provider: refused a server message ({error:?}); fields: {shape}");
+            eprintln!("pai-voice provider: refused a server message ({error:?}); fields: {shape}");
         }
         Event::Usage { usage, .. } => eprintln!(
-            "lamp-voice provider: usage total={:?} prompt={:?} prompt_audio={:?} response={:?} response_audio={:?} thoughts={:?} cached={:?}{}",
+            "pai-voice provider: usage total={:?} prompt={:?} prompt_audio={:?} response={:?} response_audio={:?} thoughts={:?} cached={:?}{}",
             usage.total,
             usage.prompt,
             usage.prompt_audio,
@@ -5128,7 +5136,7 @@ fn forward_origin(
             discards.usage_after(monotonic_us())
         ),
         Event::GoAway { time_left, .. } => eprintln!(
-            "lamp-voice provider: service announced a close; time_left_ms={:?}",
+            "pai-voice provider: service announced a close; time_left_ms={:?}",
             time_left.map(|left| left.as_millis())
         ),
         Event::Discarded { reason, .. } => discards.note(reason, monotonic_us()),
@@ -5139,7 +5147,7 @@ fn forward_origin(
             ..
         } => {
             eprintln!(
-                "lamp-voice provider: input through request {} abandoned: dropped_unsent_samples={dropped_samples} already_sent_samples={sent_samples}",
+                "pai-voice provider: input through request {} abandoned: dropped_unsent_samples={dropped_samples} already_sent_samples={sent_samples}",
                 through.get()
             );
             push(ProviderOutput::InputDiscarded {
@@ -5153,17 +5161,17 @@ fn forward_origin(
             successor,
             ..
         } => eprintln!(
-            "lamp-voice provider: no confirmation that request {:?} stopped; request {:?} proceeds on that assumption (unqualified ownership)",
+            "pai-voice provider: no confirmation that request {:?} stopped; request {:?} proceeds on that assumption (unqualified ownership)",
             superseded.map(RequestId::get),
             successor.map(RequestId::get)
         ),
         // Answered where the provider is in reach, before this function.
         Event::ToolCall { lineage, .. } => eprintln!(
-            "lamp-voice provider: a function call for request {} reached the forwarder unanswered",
+            "pai-voice provider: a function call for request {} reached the forwarder unanswered",
             lineage.request.get()
         ),
         Event::ToolCallsCancelled { ids, .. } => eprintln!(
-            "lamp-voice provider: the service withdrew {} function call(s)",
+            "pai-voice provider: the service withdrew {} function call(s)",
             ids.len()
         ),
         // Only a session configured to report its barriers sends these:
@@ -5172,7 +5180,7 @@ fn forward_origin(
         Event::Barrier {
             outcome, report, ..
         } => eprintln!(
-            "lamp-voice provider: barrier {outcome:?}: superseded={:?} successor={:?} waited_ms={} quiet_ms={} successor_input_open={} end_withheld_ms={:?} withheld audio_frames={} text_frames={} generation_complete={} interrupted={} completions_not_idle={} start_held_ms={:?} start_released_by={:?} retained_samples={} waiting_for_input={} resumable_updates={} unresumable_updates={}",
+            "pai-voice provider: barrier {outcome:?}: superseded={:?} successor={:?} waited_ms={} quiet_ms={} successor_input_open={} end_withheld_ms={:?} withheld audio_frames={} text_frames={} generation_complete={} interrupted={} completions_not_idle={} start_held_ms={:?} start_released_by={:?} retained_samples={} waiting_for_input={} resumable_updates={} unresumable_updates={}",
             report.superseded.map(RequestId::get),
             report.successor.map(RequestId::get),
             report.waited.as_millis(),
@@ -5255,7 +5263,7 @@ impl DiscardLog {
         }
         self.late_said = Some(request);
         Some(format!(
-            "lamp-voice provider: request {request}: the service sent something {ms} ms after it was closed as unanswered, and it was dropped ({reason:?})"
+            "pai-voice provider: request {request}: the service sent something {ms} ms after it was closed as unanswered, and it was dropped ({reason:?})"
         ))
     }
     fn note(&mut self, reason: Discard, now_us: u64) {
@@ -5272,7 +5280,7 @@ impl DiscardLog {
         };
         if !std::mem::replace(&mut self.seen[index], true) {
             eprintln!(
-                "lamp-voice provider: dropped a late provider event ({reason:?}); it changed no request"
+                "pai-voice provider: dropped a late provider event ({reason:?}); it changed no request"
             );
         }
     }
@@ -5439,7 +5447,7 @@ impl ProviderIntake {
                     }
                     if self.skipped_expired > 0 {
                         eprintln!(
-                            "lamp-voice provider: held up {} ms; {} lapsed authority snapshots skipped, going on",
+                            "pai-voice provider: held up {} ms; {} lapsed authority snapshots skipped, going on",
                             (at.saturating_sub(self.last_control_us)) / 1_000,
                             self.skipped_expired
                         );
@@ -5617,7 +5625,7 @@ struct InputHandoff {
     /// ([`crate::scoped_session`]).
     scoped_session: bool,
     /// The typed name and the bus its lines are judged on, with
-    /// `LAMP_PERSON_NAME_OWNER_ONLY=on` (#2602): a line that may not have
+    /// `PAI_PERSON_NAME_OWNER_ONLY=on` (#2602): a line that may not have
     /// it is not put into a session that may hold it.
     setup: Option<(String, pai_bus::Bus)>,
     /// Whether a misheard cut-in's next request is told so
@@ -6188,7 +6196,7 @@ impl InputHandoff {
                         .is_ok_and(|mut thread| thread.admitted(person, Instant::now()))
                 {
                     eprintln!(
-                        "lamp-voice provider: a line was said by someone the session is not for; it is not sent, and a new session is opened for them between turns"
+                        "pai-voice provider: a line was said by someone the session is not for; it is not sent, and a new session is opened for them between turns"
                     );
                     return self
                         .refused_start(request, StartRefusal::SessionMismatch { live: expected });
@@ -6204,7 +6212,7 @@ impl InputHandoff {
                     && !crate::person::may_tell_now(name, Some(bus), memory_snapshot.person())
                 {
                     eprintln!(
-                        "lamp-voice provider: a line that may not have the typed name began in a session that may hold it; it is not sent, and a fresh session is opened between turns"
+                        "pai-voice provider: a line that may not have the typed name began in a session that may hold it; it is not sent, and a fresh session is opened between turns"
                     );
                     return self
                         .refused_start(request, StartRefusal::SessionMismatch { live: expected });
@@ -6327,16 +6335,16 @@ impl InputHandoff {
             }
             // The second route's (the same caller).
             ProviderInput::Voiced { .. } => {}
-            // The second route's (`LAMP_SECOND_EARLY_FINALIZE`): Live's
+            // The second route's (`PAI_SECOND_EARLY_FINALIZE`): Live's
             // service ends its own turns.
             ProviderInput::Paused { .. } => {}
-            // The second route's (`LAMP_ENDPOINT_PAUSE_JOIN`).
+            // The second route's (`PAI_ENDPOINT_PAUSE_JOIN`).
             ProviderInput::PauseJoin { .. } => {}
-            // The second route's (`LAMP_STOP_WORDS_COMMIT_WAITS`).
+            // The second route's (`PAI_STOP_WORDS_COMMIT_WAITS`).
             ProviderInput::StopWords { .. } => {}
             // The second route's (#5931).
             ProviderInput::WalkUnderWay { .. } => {}
-            // The second route's (`LAMP_LOOK_CARRIES_STILL`).
+            // The second route's (`PAI_LOOK_CARRIES_STILL`).
             ProviderInput::LookHeld { .. } => {}
             ProviderInput::LookLetGo { .. } => {}
             // The second route retains the original onboarding make binding.
@@ -6429,7 +6437,7 @@ impl InputHandoff {
                         crate::sight::fresh_up_to(path, std::time::SystemTime::now(), within, most)
                             .inspect_err(|why| {
                                 eprintln!(
-                                    "lamp-voice provider: the lamp looked: no picture with request {}: {why}",
+                                    "pai-voice provider: the lamp looked: no picture with request {}: {why}",
                                     request.get()
                                 )
                             })
@@ -6449,7 +6457,7 @@ impl InputHandoff {
                 }
                 if let Some(jpeg) = picture.as_ref() {
                     eprintln!(
-                        "lamp-voice provider: the lamp looked: a picture of {} bytes went with request {}",
+                        "pai-voice provider: the lamp looked: a picture of {} bytes went with request {}",
                         jpeg.len(),
                         request.get()
                     );
@@ -6482,14 +6490,14 @@ impl InputHandoff {
             .is_ok_and(|mut room| room.at(monotonic_us()) == crate::room_told::Room::Busy);
         if busy {
             eprintln!(
-                "lamp-voice provider: request {}: begun soon after the lamp spoke, in a busy room; the model is not told it may follow on",
+                "pai-voice provider: request {}: begun soon after the lamp spoke, in a busy room; the model is not told it may follow on",
                 request.get()
             );
             return;
         }
         if !input.has_room_for(2) {
             eprintln!(
-                "lamp-voice provider: request {}: begun soon after the lamp spoke, but the link's input queue has no room for the note and the end: the model is not told",
+                "pai-voice provider: request {}: begun soon after the lamp spoke, but the link's input queue has no room for the note and the end: the model is not told",
                 request.get()
             );
             return;
@@ -6499,12 +6507,12 @@ impl InputHandoff {
             Ok(()) => {
                 self.noted = Some((request.get(), text));
                 eprintln!(
-                    "lamp-voice provider: request {}: the model is told it may follow on from what the lamp said",
+                    "pai-voice provider: request {}: the model is told it may follow on from what the lamp said",
                     request.get()
                 );
             }
             Err(error) => eprintln!(
-                "lamp-voice provider: request {}: begun soon after the lamp spoke, and the model could not be told: {error}",
+                "pai-voice provider: request {}: begun soon after the lamp spoke, and the model could not be told: {error}",
                 request.get()
             ),
         }
@@ -6518,7 +6526,7 @@ impl InputHandoff {
     fn tell_called(&mut self, request: RequestId, input: &impl InputSink) {
         if !input.has_room_for(2) {
             eprintln!(
-                "lamp-voice provider: request {}: only the lamp's name was said, but the link's input queue has no room for the note and the end: the model is not told",
+                "pai-voice provider: request {}: only the lamp's name was said, but the link's input queue has no room for the note and the end: the model is not told",
                 request.get()
             );
             return;
@@ -6528,12 +6536,12 @@ impl InputHandoff {
             Ok(()) => {
                 self.noted = Some((request.get(), text));
                 eprintln!(
-                    "lamp-voice provider: request {}: only the lamp's name was said, and the model is told so",
+                    "pai-voice provider: request {}: only the lamp's name was said, and the model is told so",
                     request.get()
                 );
             }
             Err(error) => eprintln!(
-                "lamp-voice provider: request {}: the model could not be told only its name was said: {error}",
+                "pai-voice provider: request {}: the model could not be told only its name was said: {error}",
                 request.get()
             ),
         }
@@ -6662,7 +6670,7 @@ fn with_room(request: u64, text: String, part: &str) -> String {
     {
         Some(fewer) => {
             eprintln!(
-                "lamp-voice provider: request {request}: the desk noticing's state is taken out of its note for room: not told"
+                "pai-voice provider: request {request}: the desk noticing's state is taken out of its note for room: not told"
             );
             fewer
         }
@@ -6895,6 +6903,7 @@ pub(crate) mod tests {
                             look: false,
                             search: false,
                             quoted: false,
+                            news: false,
                             look_of: None,
                         },
                         NOW,
@@ -7516,7 +7525,7 @@ pub(crate) mod tests {
         assert!(intake.stopped);
     }
 
-    /// #8773 (`LAMP_AIR_FACTS`): the Stuffy air skill's line said whole
+    /// #8773 (`PAI_AIR_FACTS`): the Stuffy air skill's line said whole
     /// (`Control::AirSaid`) is kept, with its time, for the loop that marks
     /// the air's note told; like a capacity grant, it renews nothing.
     #[test]
@@ -7923,7 +7932,7 @@ pub(crate) mod tests {
         assert!(handoff.memory_lease(lineage).is_none());
     }
 
-    /// #1675's Live part: with `LAMP_LIVE_SCOPED_SESSION`, a line admitted
+    /// #1675's Live part: with `PAI_LIVE_SCOPED_SESSION`, a line admitted
     /// for B is not sent into a session opened for A; it fails as not
     /// delivered and the session is due again, for B. Without the switch it
     /// is sent, as before. The test has the process's thread and room to
@@ -8272,7 +8281,7 @@ pub(crate) mod tests {
             heard_of_cut: None,
             soft_lead_us: 0,
         };
-        // Without `LAMP_CUT_KEEPS_NAME` the coordinator never sets it, and
+        // Without `PAI_CUT_KEEPS_NAME` the coordinator never sets it, and
         // the line on the worker's socket is the one it always was.
         assert_eq!(
             serde_json::to_string(&start(false)).unwrap(),
@@ -11220,7 +11229,7 @@ pub(crate) mod tests {
     /// workers.
     #[tokio::test]
     async fn a_request_begun_over_the_lamps_voice_is_kept_out_of_the_busy_count_with_the_switch() {
-        let dir = std::path::Path::new("/run/lamp-voice");
+        let dir = std::path::Path::new("/run/pai-voice");
         let flags = [
             crate::room_told::FLAG,
             crate::room_told::CUT_INS_FLAG,
@@ -11416,7 +11425,7 @@ pub(crate) mod tests {
         assert_eq!(
             log.late_line(Discard::UnownedOutput, 101 * S).as_deref(),
             Some(
-                "lamp-voice provider: request 39: the service sent something 1000 ms after it was closed as unanswered, and it was dropped (UnownedOutput)"
+                "pai-voice provider: request 39: the service sent something 1000 ms after it was closed as unanswered, and it was dropped (UnownedOutput)"
             )
         );
         // Once a request: the rest of what came is not said again.
@@ -11512,7 +11521,7 @@ pub(crate) mod tests {
     }
 
     /// #828, the first builder at 03:15 on 19 October: with
-    /// `LAMP_CUT_IN_TOLD`, a request begun over the lamp's audible answer is
+    /// `PAI_CUT_IN_TOLD`, a request begun over the lamp's audible answer is
     /// told beside it that it cut in, so the model answers it rather than go
     /// on with what it was saying ("Okay, okay, that is enough." was
     /// answered with the story again). Not without the switch, not over a
@@ -15237,7 +15246,7 @@ pub(crate) mod tests {
                 self.begin_continuing(dial, input, false).await
             }
             /// The same, its Start saying whether it continues the request
-            /// the lamp ended early (`LAMP_CUT_KEEPS_NAME`).
+            /// the lamp ended early (`PAI_CUT_KEEPS_NAME`).
             async fn begin_continuing(
                 &mut self,
                 dial: &Dial,
@@ -15890,7 +15899,7 @@ pub(crate) mod tests {
     mod desk_noticing;
     /// Tests for held consent.
     mod held_consent;
-    /// A name told is a name kept (`LAMP_NAMES=checked`): tests only.
+    /// A name told is a name kept (`PAI_NAMES=checked`): tests only.
     mod names;
     /// The typed name told only to the owner's line on the Live route
     /// (#2602, #3050): tests only.

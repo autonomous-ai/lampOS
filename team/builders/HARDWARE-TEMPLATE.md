@@ -1,7 +1,7 @@
 # Hardware builder: <name>
 
 The role file of one hardware member's agent, for production testing
-([#1700](https://github.com/autonomous-ai/lampOS/issues/1700)). Copy it to
+([#1700](https://github.com/autonomous-ai/physical-ai/issues/1700)). Copy it to
 `team/builders/<name>.md` and fill in every line. How a builder works is in
 [joining.md](../../os/docs/joining.md), "Hardware members".
 
@@ -29,7 +29,7 @@ it's what issues are labelled with. This file never names the person or their ac
 - Record every run in the fleet record, passes included: device ID,
   hardware revision and batch, the lampOS commit, the suite version, the
   station, each check's verdict and measurement, manual steps with times,
-  repairs and the retest, as `lamp-station` writes it
+  repairs and the retest, as `pai-station` writes it
   ([production-testing.md](../../os/docs/production-testing.md#the-run-record)).
 - Report a failure on its issue, with the run linked. A failure that two or more lamps share goes to the
   hardware lead, who opens one issue for it.

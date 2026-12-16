@@ -1,10 +1,10 @@
 //! The senses a real lamp has and the virtual one had not (the developer
 //! kit's programs listen to them): how loud the room is (`ears/level`) and a
-//! sudden sound (`ears/sudden`), said as lamp-ears says them, and what the
+//! sudden sound (`ears/sudden`), said as pai-ears says them, and what the
 //! person is doing (`room/activity`) and that they stood up and left
-//! (`room/stood_up`), as lamp-eyes says them. No model and no microphone:
-//! the room is quiet until `lamp-sim clap DIR`, and the person is the
-//! `people` count; `lamp-sim sat MINUTES DIR` makes this sitting that old, so
+//! (`room/stood_up`), as pai-eyes says them. No model and no microphone:
+//! the room is quiet until `pai-sim clap DIR`, and the person is the
+//! `people` count; `pai-sim sat MINUTES DIR` makes this sitting that old, so
 //! that a program waiting for a long one can be tried at once.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{Activity, RoomActivity, RoomSound, StoodUp, SuddenSound, Voice, VoiceState};
@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-/// The quiet of the stand-in's room, a clap's loudest tenth, and the level while `lamp-sim sound` is heard, in dBFS.
+/// The quiet of the stand-in's room, a clap's loudest tenth, and the level while `pai-sim sound` is heard, in dBFS.
 pub const QUIET_DB: f32 = -55.0;
 pub const CLAP_DB: f32 = -20.0;
 pub const SOUND_DB: f32 = -30.0;
@@ -253,7 +253,7 @@ impl Senses {
     }
 }
 
-/// `lamp-sim clap DIR`: one more clap for the running lamp, a line each, so that two given before it
+/// `pai-sim clap DIR`: one more clap for the running lamp, a line each, so that two given before it
 /// looks are two.
 pub fn clap(dir: &Path) -> io::Result<()> {
     let mut file = std::fs::OpenOptions::new()
@@ -263,7 +263,7 @@ pub fn clap(dir: &Path) -> io::Result<()> {
     file.write_all(b"clap\n")
 }
 
-/// `lamp-sim sound CLASS DIR`: the room is loud for as long as the class is heard, so `ears/level` rises as with a real sound.
+/// `pai-sim sound CLASS DIR`: the room is loud for as long as the class is heard, so `ears/level` rises as with a real sound.
 pub fn loud(dir: &Path) -> io::Result<()> {
     std::fs::write(dir.join("loud"), "")
 }

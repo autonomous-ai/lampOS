@@ -18,7 +18,7 @@ def write_receipt(binary,artifact_json,pr_json,base_sequence,base_commit,switche
         if (type(ident) is not int or ident<=0 or type(number) is not int or number<=0
                 or not build_guard.digest(commit,40) or artifact.get('expired') is not False
                 or artifact['workflow_run']['head_sha']!=commit
-                or artifact.get('archive_download_url')!=f'https://api.github.com/repos/autonomous-ai/lampOS/actions/artifacts/{ident}/zip'):
+                or artifact.get('archive_download_url')!=f'https://api.github.com/repos/autonomous-ai/physical-ai/actions/artifacts/{ident}/zip'):
             raise ValueError
         with Path(binary).open('rb') as stream:
             header=stream.read(64)
@@ -28,7 +28,7 @@ def write_receipt(binary,artifact_json,pr_json,base_sequence,base_commit,switche
                 raise build_guard.Refusal('artifact_not_elf64_little_endian_aarch64')
             stream.seek(0)
             digest=hashlib.file_digest(stream,'sha256').hexdigest()
-        value=voice_arm.receipt({'schema':'voice-arm/1','repo':'autonomous-ai/lampOS',
+        value=voice_arm.receipt({'schema':'voice-arm/1','repo':'autonomous-ai/physical-ai',
             'pr':number,'artifact_id':ident,'commit':commit,
             'base':{'sequence':base_sequence,'commit':base_commit},
             'sha256':{'lamp-voice':digest},'switches':switches})

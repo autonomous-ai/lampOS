@@ -1,12 +1,12 @@
 //! A call that withdraws consent is done though its line's answer is held
 //! (the first builder on #1722, 16:44; #1683): through the worker's own
 //! loop against the scripted service, with the lamp speaking when spoken
-//! to (`LAMP_SPOKEN_TO=on`), a line nobody said to the lamp whose model
+//! to (`PAI_SPOKEN_TO=on`), a line nobody said to the lamp whose model
 //! calls `reports_stop` stops the reports, on a bus of the test's own, and
 //! none of its sound is played; a light or volume call on the same held
 //! line is still answered and not run; and a line said to the lamp stops
 //! them and is answered aloud, as before. A held stop is kept by
-//! `lamp-cloud` as held, the room is not told the line was answered, the
+//! `pai-cloud` as held, the room is not told the line was answered, the
 //! journal says it was done, and nothing of it is said unasked; asked
 //! about reports, the model is told who stopped them and when (Third's
 //! read of #1880, the first builder on #1722, 18:44).
@@ -37,7 +37,7 @@ fn wall_s() -> u64 {
         .as_secs()
 }
 
-/// Reports on, as `lamp-cloud` first says them.
+/// Reports on, as `pai-cloud` first says them.
 fn sending() -> ReportsState {
     ReportsState {
         share: true,
@@ -46,7 +46,7 @@ fn sending() -> ReportsState {
     }
 }
 
-/// Keeps the stand-in `lamp-cloud` listening until dropped.
+/// Keeps the stand-in `pai-cloud` listening until dropped.
 struct Listening(std::sync::Arc<std::sync::atomic::AtomicBool>);
 
 impl Drop for Listening {
@@ -55,12 +55,12 @@ impl Drop for Listening {
     }
 }
 
-/// `lamp-cloud` on the test's bus: `first` said, and off once asked, kept
+/// `pai-cloud` on the test's bus: `first` said, and off once asked, kept
 /// as the voice's, held as asked, and when. Each ask it takes is sent on
 /// the channel. It listens until the [`Listening`] is dropped: with the
 /// whole crate's tests running, the rig took over 5 s to reach its call,
 /// and a stand-in that left after 5 s of nothing had its ask reach no one
-/// (#1569 row 66). Like `lamp-cloud`, it says its state again while it
+/// (#1569 row 66). Like `pai-cloud`, it says its state again while it
 /// listens: said once, `reports/state` means nothing after its 15 s
 /// (`ReportsState::declaration`), and a rig that slow read `before` as no
 /// state and answered `NOT_SENDING` (the held_consent flake, 29 Oct).
@@ -112,7 +112,7 @@ fn cloud(
 }
 
 /// What came of a line heard as `text` whose answer calls `function`: what
-/// the service was answered, the asks `lamp-cloud` took, what the
+/// the service was answered, the asks `pai-cloud` took, what the
 /// executive was asked, whether any of the line's sound was played, the
 /// line's request and its call's id, and what else the service was sent
 /// after the call's answer.
@@ -205,7 +205,7 @@ impl Came {
 }
 
 /// "Lamp, stop sending reports." held as not the lamp's (#1796's spoken
-/// stop on lamp-06c1): the stop is asked of `lamp-cloud` on the bus as
+/// stop on lamp-06c1): the stop is asked of `pai-cloud` on the bus as
 /// `{"share": false}` and the model is told it is done, while the answer
 /// stays held: none of its sound is played.
 #[tokio::test]
@@ -219,7 +219,7 @@ async fn a_held_lines_reports_stop_is_done_and_its_answer_stays_held() {
             json!({"ok": true, "say": crate::reports_stop::STOPPED})
         )
     );
-    // Asked as held, for `lamp-cloud` to keep it so (#1880).
+    // Asked as held, for `pai-cloud` to keep it so (#1880).
     assert_eq!(
         came.asks,
         [ReportsRequest {
@@ -282,7 +282,7 @@ async fn a_held_lines_other_calls_are_still_not_done() {
 }
 
 /// Said to the lamp, the stop is done and answered aloud, as before; and
-/// without `LAMP_REPORTS=on`, a held line's `reports_stop` is not the
+/// without `PAI_REPORTS=on`, a held line's `reports_stop` is not the
 /// voice's to run at all.
 #[tokio::test]
 async fn an_unheld_reports_stop_is_done_and_answered_as_before() {
@@ -337,7 +337,7 @@ async fn asked_about_reports_after_a_held_stop_it_says_who_and_when() {
         say.ends_with("They can be turned back on in the app."),
         "{say}"
     );
-    // A lookup: nothing asked of `lamp-cloud`, nothing done.
+    // A lookup: nothing asked of `pai-cloud`, nothing done.
     assert!(came.asks.is_empty());
     assert!(came.played);
     assert!(!seen_in_tests::was_told_answered(&came.id));

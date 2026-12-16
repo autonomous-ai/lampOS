@@ -6,7 +6,7 @@ use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
-/// No more tasks than the tasks part keeps (`lamp-tasks`, `MAX_TASKS`).
+/// No more tasks than the tasks part keeps (`pai-tasks`, `MAX_TASKS`).
 pub const TASK_STATUS_MOST_TASKS: usize = 16;
 /// Last millisecond of 9999-12-31 UTC.
 const MOST_UNIX_MS: u64 = 253_402_300_799_999;
@@ -32,7 +32,7 @@ pub enum AgentState {
 /// A cheap sign, read without any model from the agent's progress line,
 /// that its work took a step forward. Words matched, not understood: a
 /// sign is a hint for the policy, never a claim that the step happened.
-/// The phrases behind each are in `lamp-tasks` (`progress::SIGNS`).
+/// The phrases behind each are in `pai-tasks` (`progress::SIGNS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sign {
@@ -87,7 +87,7 @@ pub struct TaskProgress {
 }
 
 /// Every task the tasks part is watching, as last read
-/// (`lamp-tasks serve --progress`). Published at start with none, after
+/// (`pai-tasks serve --progress`). Published at start with none, after
 /// every read, when one joins or leaves the watch, and when one joins or
 /// leaves `settled` (at the end of its two minutes with nothing else
 /// happening), so the one kept value always holds all of them and an empty
@@ -214,7 +214,7 @@ impl TaskProgress {
 }
 
 impl TaskStatus {
-    pub const TYPE: &str = "lamp_msgs/TaskStatus";
+    pub const TYPE: &str = "pai_msgs/TaskStatus";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "tasks/status";
 
@@ -288,10 +288,10 @@ pub const TASK_STEP_MOST_ANSWER_BYTES: usize = 4_096;
 /// One step an agent took on a task handed over (`tasks/step`, #7267), from
 /// the engine's own session transcript: the tool it called and the start
 /// of its result; step 0 is the task's prompt as handed over, and a reply
-/// is the agent's answer (#9211). Published by `lamp-tasks` with
-/// lamp-peek in monitor mode (#7267, `docs/tasks.md`). On the bus `args` and
+/// is the agent's answer (#9211). Published by `pai-tasks` with
+/// pai-peek in monitor mode (#7267, `docs/tasks.md`). On the bus `args` and
 /// `result` are always empty ([`TaskStep::without_words`], #9211): the
-/// words go only to lamp-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
+/// words go only to pai-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskStep {
     /// The task's number, as `tasks/status` and `voice/decision` give it.
@@ -321,7 +321,7 @@ pub struct TaskStep {
     /// The store whose task it is, as `tasks/status` names it: a store
     /// made again counts its tasks from 1 again, so the number alone may
     /// name another store's task (the Reviewer's P2 on #9130). Absent from
-    /// a lamp-tasks before it; a reader that routes a step privately
+    /// a pai-tasks before it; a reader that routes a step privately
     /// takes one without it as no task's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub store_id: Option<String>,
@@ -342,13 +342,13 @@ pub enum StepKind {
     Call,
     Reply,
     Error,
-    /// Step 0: the task's prompt as lamp-tasks handed it over (#9211,
+    /// Step 0: the task's prompt as pai-tasks handed it over (#9211,
     /// `VERSION` 2).
     Prompt,
 }
 
 impl TaskStep {
-    pub const TYPE: &str = "lamp_msgs/TaskStep";
+    pub const TYPE: &str = "pai_msgs/TaskStep";
     /// 2 since #9211: step 0, `prompt`.
     pub const VERSION: u32 = 2;
     pub const TOPIC: &str = "tasks/step";
@@ -411,7 +411,7 @@ impl TaskStep {
 pub const TASK_ENGINES_MOST: usize = 8;
 
 /// Why an engine's kept session is not ready, from a fixed list
-/// (lamp-tasks' `pai_agent_gateway::Error`, #10724). Never the gateway's
+/// (pai-tasks' `pai_agent_gateway::Error`, #10724). Never the gateway's
 /// own words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -432,7 +432,7 @@ pub enum EngineNotReady {
     Other,
 }
 
-/// One engine of the lamp's own, as lamp-tasks last looked at it.
+/// One engine of the lamp's own, as pai-tasks last looked at it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineReadiness {
     /// As `tasks/status` names engines: `openclaw`, `hermes`, `codex` or
@@ -451,22 +451,22 @@ pub struct EngineReadiness {
 
 /// The lamp's own engines' health and readiness and the engine choice
 /// (`tasks/engines`, #10724 step 1): the lamp's default agent now and, for
-/// each engine with a session in lamp-tasks, whether it is ready, why not
-/// and since when. Published by `lamp-tasks serve --progress` at start and
+/// each engine with a session in pai-tasks, whether it is ready, why not
+/// and since when. Published by `pai-tasks serve --progress` at start and
 /// on each change, never on a timer. Names from fixed lists and numbers only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskEngines {
     /// The engine the lamp's work runs on (the owner's choice in the app,
-    /// else the build's), as lamp-tasks last read one; absent until one is
+    /// else the build's), as pai-tasks last read one; absent until one is
     /// read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<String>,
-    /// Each engine with a session in lamp-tasks, in lamp-tasks' order.
+    /// Each engine with a session in pai-tasks, in pai-tasks' order.
     pub engines: Vec<EngineReadiness>,
 }
 
 impl TaskEngines {
-    pub const TYPE: &str = "lamp_msgs/TaskEngines";
+    pub const TYPE: &str = "pai_msgs/TaskEngines";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "tasks/engines";
 
@@ -511,7 +511,7 @@ impl TaskEngines {
     }
 }
 
-/// Where a task's hand-over stands (lamp-tasks' dispatch states).
+/// Where a task's hand-over stands (pai-tasks' dispatch states).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HandOver {
@@ -541,7 +541,7 @@ pub struct TaskResult {
 /// store revision moved (its hand-over, a new result kept, or anything else
 /// of it). The voice reads its news on the tasks part's socket at once (the
 /// words stay there) instead of every ten seconds. Published by
-/// `lamp-tasks serve --progress` once for every task at its start and then
+/// `pai-tasks serve --progress` once for every task at its start and then
 /// once each change. Ids, numbers and fixed lists only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrainEvent {
@@ -561,7 +561,7 @@ pub struct BrainEvent {
 }
 
 impl BrainEvent {
-    pub const TYPE: &str = "lamp_msgs/BrainEvent";
+    pub const TYPE: &str = "pai_msgs/BrainEvent";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "brain/events";
 

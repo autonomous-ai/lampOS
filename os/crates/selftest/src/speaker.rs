@@ -20,7 +20,7 @@ pub fn judge(answer: Option<&SpeakerCheck>) -> PartResult {
         return PartResult::new(
             part,
             Verdict::NotChecked,
-            "lamp-voice did not answer: does its unit have LAMP_SELFTEST_SPEAKER=on?",
+            "pai-voice did not answer the speaker check",
         );
     };
     let verdict = match answer.verdict.as_str() {
@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn no_answer_is_not_checked_and_first_boot_asks_nothing() {
-        assert!(judge(None).reason.contains("LAMP_SELFTEST_SPEAKER"));
+        assert!(judge(None).reason.contains("pai-voice did not answer"));
         let (bus, root) = quiet_bus("spk-boot");
         let result = Speaker {
             bus: &bus,

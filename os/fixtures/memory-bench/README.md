@@ -97,8 +97,8 @@ never invokes a scorer. `plumbing-card` verifies the append-only run ledgers
 and formats counts by question kind with `scores: null`.
 
 ```sh
-lamp-memory-bench plumbing fixtures/memory-bench/development /tmp/new-plumbing-run none FULL_SOURCE_REVISION FULL_REGISTRATION_REVISION fixtures/memory-bench/recorded-answer.json
-lamp-memory-bench plumbing-card /tmp/new-plumbing-run
+pai-memory-bench plumbing fixtures/memory-bench/development /tmp/new-plumbing-run none FULL_SOURCE_REVISION FULL_REGISTRATION_REVISION fixtures/memory-bench/recorded-answer.json
+pai-memory-bench plumbing-card /tmp/new-plumbing-run
 ```
 
 The in-process reference adapter is launched as `arm FULL_SOURCE_REVISION`
@@ -185,7 +185,7 @@ The [human audit list](human-audit-list.json) extracts the fifty pre-selected
 questions from the frozen registration, without claiming any completed
 review. It also states the additional disagreement/privacy audits. The
 [out-of-tree adapter notes](external-arms.md) describe mem0 and MemoryOS
-integration requirements without adding either runtime to lampOS.
+integration requirements without adding either runtime to PhysicalAI.
 
 The [cost estimate](cost-estimate.md) separates measured request sizes from
 unmeasured live-path allowances. The [recorded run evidence](recorded-runs/registration-v3/README.md)

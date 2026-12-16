@@ -9,17 +9,12 @@ when they change without it.
 
 from __future__ import annotations
 
-__version__ = "0.1.113rc2"
+__version__ = "0.1.113rc4"
 
 # The distribution name differs from the Python import.
 DISTRIBUTION = "physical-ai-sdk"
 
 
-
 def install_line(version: str = __version__) -> str:
-    """pip's one line that installs ``version`` of the library, or upgrades to it: its wheel on
-    the GitHub release of that version (the owner, 3 Dec: one line, no lamp needed for it, never a
-    branch's archive, some 600 MB a laptop, nor the lamp's /pip/). README.md's install line, which
-    tests/test_guide.py checks against this."""
-    wheel = f"{DISTRIBUTION.replace('-', '_')}-{version}-py3-none-any.whl"
-    return f"pip install https://github.com/autonomous-ai/physical-ai/releases/download/{DISTRIBUTION}-{version}/{wheel}"
+    """Install a particular release, including a prerelease, from PyPI."""
+    return f"pip install {DISTRIBUTION}=={version}"

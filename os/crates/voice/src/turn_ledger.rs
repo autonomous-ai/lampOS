@@ -12,7 +12,7 @@
 //!
 //! Published on `voice/turn` from a thread of its own, one `try_send` away
 //! from the caller, never waited on; nothing reads the
-//! topic unless an installed, running app holds `turns` (lamp-control).
+//! topic unless an installed, running app holds `turns` (pai-control).
 use pai_msgs::doctor::{
     Admission, CallKind, CaseOutcome, Evidence, FailedCall, Fault, MOST_WAIT_MS, Origin, Outcome,
     Proof, Route, SnapshotReason, Terminal, TurnAccounting, TurnRecord,
@@ -1008,7 +1008,7 @@ fn publish(told: mpsc::Receiver<Told>) {
                     .publish_json(pai_ipc::monotonic_us(), &record)
                     .map(|_| ())
                     .map_err(|error| {
-                        eprintln!("lamp-voice: a turn record was not told: {error}");
+                        eprintln!("pai-voice: a turn record was not told: {error}");
                         Resolved::BusFailed
                     }),
                 None => Err(Resolved::BusFailed),
@@ -1093,9 +1093,12 @@ fn resolve(account: &mut Account, result: Result<(), Resolved>) {
     }
 }
 
+// The updater keeps its StateDirectory across upgrades and rollback.
+const UPDATE_STATE: &str = "/var/lib/lampos-update/state.json";
+
 /// `lamp-update`'s `state.json`, read once by the publishing thread.
 fn read_state() -> String {
-    std::fs::read_to_string("/var/lib/lampos-update/state.json").unwrap_or_default()
+    std::fs::read_to_string(UPDATE_STATE).unwrap_or_default()
 }
 
 /// The build number and id `state` names (`{"installed":{"sequence":N,
@@ -1655,6 +1658,15 @@ mod tests {
     }
 
     #[test]
+    fn the_ledger_reads_the_installed_updaters_state_directory() {
+        let directory = include_str!("../../../deploy/product/lamp-update.service")
+            .lines()
+            .find_map(|line| line.strip_prefix("StateDirectory="))
+            .unwrap();
+        assert_eq!(UPDATE_STATE, format!("/var/lib/{directory}/state.json"));
+    }
+
+    #[test]
     fn the_build_is_its_sequence_and_the_first_twelve_of_a_lowercase_hex_commit() {
         let full =
             r#"{"installed":{"sequence":188,"commit":"3e8af97d64bd5b4992bda939141dfe84840d0c43"}}"#;
@@ -1823,10 +1835,18 @@ mod tests {
             }
         }
         assert!(checked >= 15, "{checked}");
-        for name in ["crate::run_write_yes::BASIS", "crate::long_make::BASIS"] {
+        for name in [
+            "crate::run_write_yes::BASIS",
+            "crate::long_make::BASIS",
+            "crate::task_news::BASIS",
+        ] {
             assert!(COORDINATOR.contains(name));
         }
-        for basis in [crate::run_write_yes::BASIS, crate::long_make::BASIS] {
+        for basis in [
+            crate::run_write_yes::BASIS,
+            crate::long_make::BASIS,
+            crate::task_news::BASIS,
+        ] {
             assert!(
                 WRITTEN_ORIGINS.iter().any(|(listed, _)| *listed == basis),
                 "{basis}"

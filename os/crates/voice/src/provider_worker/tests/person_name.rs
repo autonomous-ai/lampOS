@@ -1,5 +1,5 @@
 //! The typed name told only to the owner's line on the Live route
-//! (`LAMP_PERSON_NAME_OWNER_ONLY=on`, #2602), through the worker's own loop
+//! (`PAI_PERSON_NAME_OWNER_ONLY=on`, #2602), through the worker's own loop
 //! against the scripted service (the reviewer's two P2s on #3050): told
 //! only once a line it went with is answered, so a line given up before its
 //! End leaves it to the next; and a session that may hold it is renewed

@@ -9,7 +9,7 @@
 //! format 1; a file not listed, listed twice or missing is refused.
 //!
 //! This module only READS and CHECKS: [`read_app_package_bytes`] writes
-//! nothing and starts nothing. `lamp-apps-manage` installs from what it
+//! nothing and starts nothing. `pai-apps-manage` installs from what it
 //! returns, after the owner's yes. A format-1 reader refuses a format-2
 //! package with its own message ("format 2 is not one this lamp reads (1)").
 use super::package::{
@@ -108,7 +108,7 @@ pub fn report_refused(grants: &[String]) -> Option<&'static str> {
     )
 }
 /// The lamp's NPU ops an app may name in `npu` (#7415): the lamp fetches
-/// each op's model when such an app is installed (`lamp-npu`), not at its
+/// each op's model when such an app is installed (`pai-npu`), not at its
 /// first ask. An op rides an existing grant: `pose` the camera's.
 pub const NPU_OPS: [(&str, &str); 1] = [("pose", "camera")];
 /// The one tools file an app may keep at its folder's top.
@@ -166,7 +166,7 @@ pub struct AppManifest {
     pub views: Vec<super::app_views::View>,
     /// The app's tools file for Lamp's model (#8386, `docs/app-tools.md`):
     /// a path inside the app's folder, `tools.json` at its top or a file
-    /// under `src/`. The file's contents are lamp-control's to check when the app runs
+    /// under `src/`. The file's contents are pai-control's to check when the app runs
     /// (`pai_control::app_tools`): a bad one leaves the app with no tools
     /// and never stops its install. Optional, and left out when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -196,7 +196,7 @@ pub struct Runtime {
     pub entry: String,
 }
 
-/// One setting the owner may change; lamp-control checks a value against it
+/// One setting the owner may change; pai-control checks a value against it
 /// before the app sees it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -573,7 +573,7 @@ pub const PUSHED_IS_UNSIGNED: &str = "it carries lamp-skill.sig: an app pushed f
 /// app from your own computer"): every check [`read_app_package_bytes`]
 /// makes but the signature, and it must carry none, so a Store package is
 /// never taken by this path. Only the apps helper's `install_dev`, which
-/// lamp-control alone may ask, reads with it.
+/// pai-control alone may ask, reads with it.
 pub fn read_pushed_app_package_bytes(bytes: &[u8]) -> Result<AppPackage, String> {
     read_app_package(bytes, None)
 }

@@ -2,8 +2,8 @@
 //! the contract is lamp-vision-evals `data/attention-climb-20261208/
 //! ASD-CONTRACT.md` §3, the design and its measures ASD-NPU.md beside it).
 //!
-//! With [`ENVIRONMENT`] on, and `LAMP_EYES_SPEAKING_HEARD`, `LAMP_EYES_NPU`'s
-//! `,asd` and the eyes' own speech detector (`LAMP_EYES_SPEECH_OWN`, on whose
+//! With [`ENVIRONMENT`] on, and `PAI_EYES_SPEAKING_HEARD`, `PAI_EYES_NPU`'s
+//! `,asd` and the eyes' own speech detector (`PAI_EYES_SPEECH_OWN`, on whose
 //! thread the sound is made, [`mfcc`]), the camera runs at 25 frames a second
 //! (about 21 arrive). While the voice hears a line, every frame (kept as the
 //! camera made it until its crop, then decoded by libjpeg-turbo only in the
@@ -15,7 +15,7 @@
 //! moved between looks ([`between`]); the last 2 s of crops stay in memory only
 //! ([`Ring`]), never written anywhere. Each face is read every [`HOP_US`]: its
 //! last second of crops (a slot with no frame filled from its neighbours,
-//! [`Ring::second_filled`]) goes to lamp-npu's `asd_visual`, the same second's
+//! [`Ring::second_filled`]) goes to pai-npu's `asd_visual`, the same second's
 //! 100 MFCC frames to `asd_audio` ([`crate::npu::asd`]), and the two embeddings
 //! to the [`Head`] here on the CPU: Light-ASD's two GRUs and its classifier. A
 //! frame read twice scores the mean of both ([`merged`]); a frame scored over
@@ -23,22 +23,22 @@
 //! over it is read `yes`, else `no` ([`Verdicts`]). The speaking read takes
 //! that verdict for [`FRESH_US`] (`speaking::Mouths::set_asd`); with none,
 //! outside lines, or when any part fails, #9796's reading
-//! (`LAMP_EYES_SPEAKING_HEARD`) decides, said once and counted every minute.
+//! (`PAI_EYES_SPEAKING_HEARD`) decides, said once and counted every minute.
 //! The MFCCs are the eyes' own, made from `mic2/audio` on the speech detector's
 //! thread ([`mfcc`]).
 //!
 //! [`Asd`] runs two threads, neither waited for: one decodes and crops
-//! ([`Cropper`]), the other asks lamp-npu and the head ([`Asker`]) through a
+//! ([`Cropper`]), the other asks pai-npu and the head ([`Asker`]) through a
 //! queue of one per face ([`ASK_QUEUE`]), so a slow NPU never stops the
 //! crops and two faces' seconds, due on the same frame, are both read.
 //!
-//! Nothing of a face or a sound leaves the process but the asks to lamp-npu,
+//! Nothing of a face or a sound leaves the process but the asks to pai-npu,
 //! and nothing is written: each crop and MFCC goes [`RING_US`] after it was
 //! taken, by its own age (checked on every frame and every
 //! [`IDLE_CHECK_US`]), and everything at once on [`Asd::clear`] (the camera
 //! closed or failed, seeing not permitted). A read is checked again before
 //! each of its two asks ([`may_ask`]), so nothing from before a clear
-//! reaches lamp-npu after it.
+//! reaches pai-npu after it.
 
 use crate::npu::{self, Breaker, Failure};
 use sha2::{Digest, Sha256};
@@ -50,14 +50,14 @@ use std::{
 };
 
 /// `on` exactly: the speaking read uses Light-ASD while a line is heard.
-pub const ENVIRONMENT: &str = "LAMP_EYES_SPEAKING_ASD";
+pub const ENVIRONMENT: &str = "PAI_EYES_SPEAKING_ASD";
 /// The head's weights (`asd_head_f32.bin`); for development, another path.
-pub const HEAD_ENVIRONMENT: &str = "LAMP_EYES_ASD_HEAD";
+pub const HEAD_ENVIRONMENT: &str = "PAI_EYES_ASD_HEAD";
 /// Where `lamp-update install` places the head (`deploy/product/models.json`,
 /// from `models-2026-12-11`).
-pub const HEAD_FILE: &str = "/opt/lampOS/eyes/models/asd_head_f32.bin";
+pub const HEAD_FILE: &str = "/opt/pai/eyes/models/asd_head_f32.bin";
 /// The head's pin: the GRUs and classifier of the same fine-tune as the
-/// encoders lamp-npu pins (#9821, Light-ASD on 14 AMI meetings;
+/// encoders pai-npu pins (#9821, Light-ASD on 14 AMI meetings;
 /// `asd_head_export.py`). Another head beside those encoders scores wrong
 /// with no error, so the service refuses it ([`Head::load_pinned`]); the
 /// replay takes any head (`--head`).
@@ -84,9 +84,9 @@ pub const SMOOTHING: usize = 13;
 /// Columbia_test smooths over the whole track. A verdict comes 0.2 s later.
 pub const LOOKAHEAD_FRAMES: usize = 5;
 /// How often a lone near face is read: every second. A half second
-/// (`lamp-eyes-replay --hop-ms 500`) read AMI's held-out meeting with 0.9%
+/// (`pai-eyes-replay --hop-ms 500`) read AMI's held-out meeting with 0.9%
 /// false against 2.0% at the same bar, but it doubles the NPU's time (about
-/// 0.56 s a second against the contract's 0.30), lamp-npu allows one
+/// 0.56 s a second against the contract's 0.30), pai-npu allows one
 /// `asd_audio` a second, and the looks it makes busy fall to the CPU.
 pub const HOP_US: u64 = WINDOW_US;
 /// How long crops and MFCCs are kept: the last 2 s, in memory.
@@ -116,11 +116,11 @@ use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
 
 /// Whether [`ENVIRONMENT`] is `on`.
 pub fn on() -> bool {
-    on_for(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_for(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// The switch read from its value: on for `on` exactly; unset, empty or
-/// anything else is off, and lamp-eyes starts nothing of the read (the
+/// anything else is off, and pai-eyes starts nothing of the read (the
 /// camera's rate, the threads and the head are as without it).
 pub fn on_for(value: Option<&str>) -> bool {
     value == Some("on")
@@ -128,7 +128,7 @@ pub fn on_for(value: Option<&str>) -> bool {
 
 /// The head's path: [`HEAD_ENVIRONMENT`] if set, else [`HEAD_FILE`].
 pub fn head_path() -> PathBuf {
-    std::env::var_os(HEAD_ENVIRONMENT)
+    pai_env::var_os(HEAD_ENVIRONMENT)
         .filter(|path| !path.is_empty())
         .map_or_else(|| PathBuf::from(HEAD_FILE), PathBuf::from)
 }
@@ -147,8 +147,41 @@ struct Gru {
     b_hh: Vec<f32>,
 }
 
+/// Lanes [`dot`] sums in: two NEON registers of four.
+const LANES: usize = 8;
+
+/// a . b, summed in [`LANES`] lanes, then the lanes pairwise. A single
+/// running sum waits on each add before the next can start; the lanes don't
+/// wait on one another, so the compiler keeps them in vector registers and
+/// the multiplies and adds go at the core's width. The order of the sum is
+/// not a running sum's, so the last bits may differ: the head's scores move
+/// by under 1e-6 on the tests (`the_batched_head_matches_the_step_by_step_one`)
+/// and by 2e-6 at most on the real head's replay of a recording.
 fn dot(a: &[f32], b: &[f32]) -> f32 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
+    debug_assert_eq!(a.len(), b.len());
+    let mut lanes = [0.0f32; LANES];
+    let (whole_a, whole_b) = (a.chunks_exact(LANES), b.chunks_exact(LANES));
+    let (rest_a, rest_b) = (whole_a.remainder(), whole_b.remainder());
+    for (x, y) in whole_a.zip(whole_b) {
+        // Each lane by its own index: optimised, the compiler makes them two
+        // vector multiplies and adds; unoptimised (the tests' build), they
+        // still run without an iterator a number, faster than the running
+        // sum's 2.4 times where a zip of zips was 3 times slower.
+        lanes[0] += x[0] * y[0];
+        lanes[1] += x[1] * y[1];
+        lanes[2] += x[2] * y[2];
+        lanes[3] += x[3] * y[3];
+        lanes[4] += x[4] * y[4];
+        lanes[5] += x[5] * y[5];
+        lanes[6] += x[6] * y[6];
+        lanes[7] += x[7] * y[7];
+    }
+    let mut sum = ((lanes[0] + lanes[4]) + (lanes[1] + lanes[5]))
+        + ((lanes[2] + lanes[6]) + (lanes[3] + lanes[7]));
+    for (x, y) in rest_a.iter().zip(rest_b) {
+        sum += x * y;
+    }
+    sum
 }
 
 fn sigmoid(x: f32) -> f32 {
@@ -180,32 +213,48 @@ fn gelu(x: f32) -> f32 {
 }
 
 impl Gru {
-    fn step(&self, x: &[f32], h: &[f32]) -> Vec<f32> {
+    /// Every frame's input projection, `b_ih + W_ih x`, at once: `xs` and
+    /// the result frame-major, `hidden` and `3 hidden` numbers a frame. The
+    /// inputs don't depend on the state, so they need not wait for the
+    /// steps: each of `W_ih`'s rows is read once and used for every frame
+    /// while it is in the cache, where the steps read the whole matrix
+    /// again for each frame.
+    fn inputs(&self, xs: &[f32]) -> Vec<f32> {
         let n = self.hidden;
-        let mut gi = self.b_ih.clone();
-        let mut gh = self.b_hh.clone();
-        for row in 0..3 * n {
-            gi[row] += dot(&self.w_ih[row * n..(row + 1) * n], x);
-            gh[row] += dot(&self.w_hh[row * n..(row + 1) * n], h);
+        let gates = 3 * n;
+        let frames = xs.len() / n;
+        let mut gi = vec![0.0; frames * gates];
+        for (row, (weights, bias)) in self.w_ih.chunks_exact(n).zip(&self.b_ih).enumerate() {
+            for (frame, x) in xs.chunks_exact(n).enumerate() {
+                gi[frame * gates + row] = bias + dot(weights, x);
+            }
         }
-        (0..n)
-            .map(|j| {
+        gi
+    }
+
+    /// The GRU over the frames of `xs` (frame-major, `hidden` numbers a
+    /// frame) from a state of zeros: each frame's state, frame-major.
+    fn run(&self, xs: &[f32]) -> Vec<f32> {
+        let n = self.hidden;
+        let gi = self.inputs(xs);
+        let mut out = vec![0.0; xs.len()];
+        let mut h = vec![0.0; n];
+        let mut gh = vec![0.0; 3 * n];
+        for (gi, next) in gi.chunks_exact(3 * n).zip(out.chunks_exact_mut(n)) {
+            for ((slot, weights), bias) in
+                gh.iter_mut().zip(self.w_hh.chunks_exact(n)).zip(&self.b_hh)
+            {
+                *slot = bias + dot(weights, &h);
+            }
+            for (j, value) in next.iter_mut().enumerate() {
                 let reset = sigmoid(gi[j] + gh[j]);
                 let update = sigmoid(gi[n + j] + gh[n + j]);
                 let new = (gi[2 * n + j] + reset * gh[2 * n + j]).tanh();
-                (1.0 - update) * new + update * h[j]
-            })
-            .collect()
-    }
-
-    fn run(&self, xs: &[Vec<f32>]) -> Vec<Vec<f32>> {
-        let mut h = vec![0.0; self.hidden];
-        xs.iter()
-            .map(|x| {
-                h = self.step(x, &h);
-                h.clone()
-            })
-            .collect()
+                *value = (1.0 - update) * new + update * h[j];
+            }
+            h.copy_from_slice(next);
+        }
+        out
     }
 }
 
@@ -347,27 +396,23 @@ impl Head {
                 visual.len()
             ));
         }
-        let xs: Vec<Vec<f32>> = audio
-            .chunks_exact(n)
-            .zip(visual.chunks_exact(n))
-            .map(|(a, v)| a.iter().zip(v).map(|(a, v)| a + v).collect())
-            .collect();
-        let mut ys: Vec<Vec<f32>> = self
-            .forward
-            .run(&xs)
-            .into_iter()
-            .map(|y| y.into_iter().map(gelu).collect())
-            .collect();
-        ys.reverse();
-        let mut zs = self.backward.run(&ys);
-        zs.reverse();
-        Ok(zs
-            .iter()
-            .map(|z| {
-                let z: Vec<f32> = z.iter().copied().map(gelu).collect();
-                dot(&self.fc_w[n..2 * n], &z) + self.fc_b[1]
-            })
-            .collect())
+        let frames = audio.len() / n;
+        let xs: Vec<f32> = audio.iter().zip(visual).map(|(a, v)| a + v).collect();
+        // Forward in time, GELU, then the frames turned round for the
+        // backward GRU.
+        let ys = self.forward.run(&xs);
+        let mut back = Vec::with_capacity(ys.len());
+        for y in ys.chunks_exact(n).rev() {
+            back.extend(y.iter().copied().map(gelu));
+        }
+        let mut zs = self.backward.run(&back);
+        zs.iter_mut().for_each(|z| *z = gelu(*z));
+        // The backward GRU's k-th output is the frame `frames - 1 - k`'s.
+        let mut scores = vec![0.0; frames];
+        for (score, z) in scores.iter_mut().rev().zip(zs.chunks_exact(n)) {
+            *score = dot(&self.fc_w[n..2 * n], z) + self.fc_b[1];
+        }
+        Ok(scores)
     }
 }
 
@@ -381,6 +426,33 @@ pub struct FaceBox {
     pub y1: f32,
     pub x2: f32,
     pub y2: f32,
+}
+
+/// The faces a look gives Light-ASD's read to crop from the frames that
+/// follow it: each near face's passing id and box (`BusOut::near_faces`, as
+/// shares of the frame), or none from a lifted look (`dark::Looked::Lifted`).
+/// A lifted look's faces were found in the dark picture lifted, but the read
+/// crops the camera's own frames, near black there: its verdicts would say
+/// what the dark does, and `speaking` steers the voice. So until a plain look
+/// finds a face no frame is offered, and the speaking read goes on as with no
+/// Light-ASD verdict.
+pub fn faces_to_crop(near: Vec<(u32, [f32; 4])>, lifted: bool) -> Vec<(u32, FaceBox)> {
+    if lifted {
+        return Vec::new();
+    }
+    near.into_iter()
+        .map(|(id, edges)| {
+            (
+                id,
+                FaceBox {
+                    x1: edges[0],
+                    y1: edges[1],
+                    x2: edges[2],
+                    y2: edges[3],
+                },
+            )
+        })
+        .collect()
 }
 
 /// A crop's centre and half size, the median of a face's last
@@ -771,7 +843,7 @@ pub fn faces_region(
     union
 }
 
-// The workspace denies unsafe code; this module is the one place lamp-eyes
+// The workspace denies unsafe code; this module is the one place pai-eyes
 // calls C: libjpeg-turbo's decompressor through mozjpeg-sys. Each call is
 // libjpeg's documented order (create, source, header, start, crop/skip, read
 // scanlines, destroy in the guard's drop), on a buffer the call owns, and its
@@ -867,6 +939,71 @@ mod turbo {
             bytes,
         }
     }
+
+    /// The whole of `jpeg` in red, green and blue, decoded by libjpeg's DCT
+    /// scaling at the smallest of 1/8, 1/4, 1/2 and 1 whose longer side is
+    /// still at least `least`: the entropy decode is the frame's, the rest a
+    /// fraction of it. For the body's input (`crate::bodies`), 192 across:
+    /// a quarter of the product's 1280 by 960, a half of 640 by 480.
+    pub fn decode_rgb(jpeg: &[u8], least: usize) -> (usize, usize, Vec<u8>) {
+        let mut err: Box<jpeg_error_mgr> = Box::new(unsafe { std::mem::zeroed() });
+        unsafe { jpeg_std_error(&mut err) };
+        err.error_exit = Some(error_exit);
+        err.output_message = Some(output_message);
+        let mut guard = Guard(unsafe { std::mem::zeroed() });
+        let cinfo = &mut guard.0;
+        cinfo.common.err = &mut *err;
+        unsafe {
+            jpeg_create_decompress(cinfo);
+            jpeg_mem_src(cinfo, jpeg.as_ptr(), jpeg.len() as _);
+            jpeg_read_header(cinfo, 1);
+        }
+        cinfo.out_color_space = J_COLOR_SPACE::JCS_RGB;
+        let longer = cinfo.image_width.max(cinfo.image_height) as usize;
+        cinfo.scale_num = 1;
+        cinfo.scale_denom = [8u32, 4, 2]
+            .into_iter()
+            .find(|denom| longer / *denom as usize >= least)
+            .unwrap_or(1);
+        cinfo.dct_method = J_DCT_METHOD::JDCT_IFAST;
+        cinfo.do_fancy_upsampling = 0;
+        unsafe { jpeg_start_decompress(cinfo) };
+        let (width, height) = (cinfo.output_width as usize, cinfo.output_height as usize);
+        let stride = width * 3;
+        let mut bytes = vec![0u8; stride * height];
+        let mut read = 0;
+        while read < height {
+            let mut row = bytes[read * stride..].as_mut_ptr();
+            let got = unsafe { jpeg_read_scanlines(cinfo, &mut row, 1) } as usize;
+            if got == 0 {
+                break;
+            }
+            read += got;
+        }
+        bytes.truncate(read * stride);
+        (width, read, bytes)
+    }
+}
+
+/// [`turbo::decode_rgb`] with its panics caught: the whole frame in red,
+/// green and blue, scaled down by a power of two while its longer side stays
+/// at least `least`, as (width, height, bytes), or why it couldn't be
+/// decoded.
+pub fn decode_rgb_scaled(jpeg: &[u8], least: usize) -> Result<(usize, usize, Vec<u8>), String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        turbo::decode_rgb(jpeg, least)
+    }))
+    .map_err(|panic| {
+        panic
+            .downcast_ref::<String>()
+            .cloned()
+            .unwrap_or_else(|| "libjpeg failed".to_owned())
+    })
+    .and_then(|(width, height, bytes)| {
+        (width > 0 && height > 0 && bytes.len() == width * height * 3)
+            .then_some((width, height, bytes))
+            .ok_or_else(|| "a frame cut short".to_owned())
+    })
 }
 
 /// A frame's size from its header as libjpeg-turbo reads it, or why it
@@ -1012,11 +1149,11 @@ impl NotCut {
         self.said.push((why, decoded));
         Some(if decoded {
             format!(
-                "lamp-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): decoded whole-width, as is any other such frame (said once for each reason)"
+                "pai-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): decoded whole-width, as is any other such frame (said once for each reason)"
             )
         } else {
             format!(
-                "lamp-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): not decoded whole-width either, counted undecoded (said once for each reason)"
+                "pai-eyes: {ENVIRONMENT}: a frame not cut to its faces' rows ({why}): not decoded whole-width either, counted undecoded (said once for each reason)"
             )
         })
     }
@@ -1317,15 +1454,15 @@ pub struct Verdicts {
     /// The reads failing since the last one landed ([`Verdicts::reads_lost`]).
     /// Not a face's: a clear keeps it.
     failing: Mutex<Option<Failing>>,
-    /// Looks `LAMP_EYES_SPEAKING_SPAN` read as without it while the reads
+    /// Looks `PAI_EYES_SPEAKING_SPAN` read as without it while the reads
     /// were lost, since the minute line last took them.
     span_fell_back: std::sync::atomic::AtomicU64,
 }
 
 /// Light-ASD's reads failing, with none landing, from the first such second to
 /// the last this long apart: the reads are lost ([`Verdicts::reads_lost`]), and
-/// `LAMP_EYES_SPEAKING_SPAN` gives `LAMP_EYES_SPEAKING_HEARD`'s reading until
-/// one lands. A failure is lamp-npu refusing or failing a read (`asd_visual` or
+/// `PAI_EYES_SPEAKING_SPAN` gives `PAI_EYES_SPEAKING_HEARD`'s reading until
+/// one lands. A failure is pai-npu refusing or failing a read (`asd_visual` or
 /// `asd_audio` not loaded, its breaker open, the head's numbers refused) or a
 /// due second with no sound for it: the eyes make the sound whatever the line
 /// ([`mfcc`]), so a second with none is the sound's source missing. A second
@@ -1347,12 +1484,12 @@ struct Failing {
 fn say_reads(lost: bool) {
     if lost {
         eprintln!(
-            "lamp-eyes: {ENVIRONMENT}: no Light-ASD read landed for {} s of failing ones (lamp-npu's asd_visual and asd_audio, or the sound for them): LAMP_EYES_SPEAKING_SPAN, if on, gives LAMP_EYES_SPEAKING_HEARD's reading until one lands",
+            "pai-eyes: {ENVIRONMENT}: no Light-ASD read landed for {} s of failing ones (pai-npu's asd_visual and asd_audio, or the sound for them): PAI_EYES_SPEAKING_SPAN, if on, gives PAI_EYES_SPEAKING_HEARD's reading until one lands",
             READS_LOST_AFTER_US / 1_000_000
         );
     } else {
         eprintln!(
-            "lamp-eyes: {ENVIRONMENT}: a Light-ASD read landed again: LAMP_EYES_SPEAKING_SPAN, if on, reads as before"
+            "pai-eyes: {ENVIRONMENT}: a Light-ASD read landed again: PAI_EYES_SPEAKING_SPAN, if on, reads as before"
         );
     }
 }
@@ -1384,7 +1521,7 @@ impl Verdicts {
     }
 
     /// One read of face `id`: the second ending at `end_us` and its frames'
-    /// scores (`LAMP_EYES_SPEAKING_SPAN`'s veto reads their running mean).
+    /// scores (`PAI_EYES_SPEAKING_SPAN`'s veto reads their running mean).
     pub fn record(&self, id: u32, end_us: u64, scores: &[f32]) {
         if scores.is_empty() {
             return;
@@ -1418,7 +1555,7 @@ impl Verdicts {
     }
 
     /// Face `id`'s own reads whose second ended after `since_us` and by
-    /// `until_us` (`LAMP_EYES_ASD_CARRY`): their running mean, how much of
+    /// `until_us` (`PAI_EYES_ASD_CARRY`): their running mean, how much of
     /// the face's sound they read (the union of their seconds, so reads
     /// that overlap count each second once) and when the newest one's second
     /// ended; none without one.
@@ -1503,7 +1640,7 @@ impl Verdicts {
             .is_some_and(|failing| failing.lost)
     }
 
-    /// One look `LAMP_EYES_SPEAKING_SPAN` read as without it, the reads lost.
+    /// One look `PAI_EYES_SPEAKING_SPAN` read as without it, the reads lost.
     pub fn span_fell_back(&self) {
         self.span_fell_back
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1571,7 +1708,7 @@ pub struct Counts {
     /// Reads that waited so long their oldest crop passed [`RING_US`]:
     /// dropped unasked.
     pub aged: u64,
-    /// Looks `LAMP_EYES_SPEAKING_SPAN` read as without it, the reads lost
+    /// Looks `PAI_EYES_SPEAKING_SPAN` read as without it, the reads lost
     /// ([`Verdicts::reads_lost`]).
     pub span_fell_back: u64,
 }
@@ -1804,13 +1941,13 @@ pub fn may_ask(ask: &Ask, generation: u64, now_us: u64) -> Result<(), Stop> {
     Ok(())
 }
 
-/// The encoders' two asks: lamp-npu's, or in a replay, the Mac's.
+/// The encoders' two asks: pai-npu's, or in a replay, the Mac's.
 pub trait Encoders: Send {
     fn visual(&mut self, crops: &[f32]) -> Result<Vec<f32>, Failure>;
     fn audio(&mut self, mfcc: &[f32]) -> Result<Vec<f32>, Failure>;
 
     /// [`Encoders::visual`], `go_on` asked as late as the encoder can: for
-    /// lamp-npu, just before the first byte is written. `false` asks
+    /// pai-npu, just before the first byte is written. `false` asks
     /// nothing ([`Failure::Withdrawn`]).
     fn visual_gated(
         &mut self,
@@ -1832,7 +1969,7 @@ pub trait Encoders: Send {
     }
 }
 
-/// lamp-npu's faces socket, each op through its own breaker.
+/// pai-npu's faces socket, each op through its own breaker.
 pub struct Npu {
     pub socket: PathBuf,
     pub visual_breaker: Breaker,
@@ -1858,7 +1995,7 @@ fn through<T>(
     }
     let answer = ask();
     if let Some(said) = breaker.answered(answer.as_ref().err(), Instant::now()) {
-        eprintln!("lamp-eyes: {said}");
+        eprintln!("pai-eyes: {said}");
     }
     answer
 }
@@ -2264,7 +2401,7 @@ impl Cropper {
                 if !self.whole_region_said.contains(&why) {
                     self.whole_region_said.push(why);
                     eprintln!(
-                        "lamp-eyes: {ENVIRONMENT}: a frame's crops' rows not decoded ({why}): its faces' whole region decoded at its crop instead, as is any other such frame (said once for each reason)"
+                        "pai-eyes: {ENVIRONMENT}: a frame's crops' rows not decoded ({why}): its faces' whole region decoded at its crop instead, as is any other such frame (said once for each reason)"
                     );
                 }
                 self.counts.lock().expect("counts").whole_region += 1;
@@ -2408,9 +2545,9 @@ impl<E: Encoders> Asker<E> {
             stopped(&self.counts, stop);
             return None;
         }
-        // Each encoder asks `go_on` again at its last moment, for lamp-npu
+        // Each encoder asks `go_on` again at its last moment, for pai-npu
         // just before the first byte goes: a read withdrawn there sends
-        // nothing and says nothing of lamp-npu.
+        // nothing and says nothing of pai-npu.
         let gate = || go_on().is_ok();
         let withdrawn = |counts: &Arc<Mutex<Counts>>| {
             stopped(counts, go_on().err().unwrap_or(Stop::Cleared));
@@ -2720,13 +2857,13 @@ pub struct Asd {
     oldest: Arc<std::sync::atomic::AtomicU64>,
     /// The reads waiting for the NPU's thread.
     asks: Arc<AskQueue>,
-    /// Whether the NPU's thread is asking lamp-npu now ([`Asd::asking`]).
+    /// Whether the NPU's thread is asking pai-npu now ([`Asd::asking`]).
     asking: Arc<std::sync::atomic::AtomicBool>,
     reported_at: Instant,
 }
 
 impl Asd {
-    /// Starts the threads with lamp-npu's faces socket at `faces_socket`.
+    /// Starts the threads with pai-npu's faces socket at `faces_socket`.
     /// The MFCCs are the eyes' own ([`mfcc`]): the speech detector's thread
     /// fills [`Asd::sound`] once it is given it ([`Asd::mfcc_target`]).
     pub fn start(head: Head, faces_socket: PathBuf) -> std::io::Result<Self> {
@@ -2751,7 +2888,7 @@ impl Asd {
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// The threads with `encoders` (lamp-npu's, or a test's stand-in), the
+    /// The threads with `encoders` (pai-npu's, or a test's stand-in), the
     /// sound filled by whoever holds [`Asd::sound`].
     pub fn start_with<E: Encoders + 'static>(head: Head, encoders: E) -> std::io::Result<Self> {
         use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -2937,8 +3074,8 @@ impl Asd {
         })
     }
 
-    /// Whether lamp-npu is being asked for a read now: a look then would find
-    /// the NPU busy and fall to the CPU (`LAMP_EYES_ASD_LOOK_WAITS`).
+    /// Whether pai-npu is being asked for a read now: a look then would find
+    /// the NPU busy and fall to the CPU (`PAI_EYES_ASD_LOOK_WAITS`).
     pub fn asking(&self) -> bool {
         self.asking.load(std::sync::atomic::Ordering::SeqCst)
     }

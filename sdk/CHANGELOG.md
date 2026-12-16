@@ -5,12 +5,12 @@
 line names the same one. The pages on a branch can describe a newer kit than that: the table says
 which version first has a thing.
 
-**Your lamp.** The kit names no lowest lamp build: it needs **Connect SDK** in the lamp's app.
+**Your lamp.** On current builds the bridge starts after setup on the robot’s own network.
 `pai doctor` compares your kit with the library on your lamp, and `pai deploy` takes yours along when
 the lamp's is older.
 
 **An app's `min_build`** (in `app.json`) is the oldest lamp build your app runs on, not something the
-kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
+kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#publish-your-app).
 
 | You want | First published kit |
 |---|---|
@@ -25,6 +25,26 @@ kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
 | `pai echo --seconds`, `pai mirror` on `pai sim` | 0.1.50 |
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
+
+## 0.1.113rc4 · not released
+
+The bridge starts after setup by default. Discovery, setup and connection diagnostics
+now point to the robot's address and network. The owner can disable access in the app.
+
+With no address, `ROBOT` or saved selection, the CLI, Python and Node use a single local
+`pai sim` on macOS and Linux. Mirror shows the simulator’s words with optional browser speech.
+
+The bridge, simulator and SDKs use `robot/` topics and `pai_msgs/` message types.
+For one release, existing names and the new names reach the same stream or service.
+MCP lists `robot_*` tools and accepts existing `lamp_*` calls with the same permissions.
+
+The simulator and bridge set both `PAI_APP` and `LAMP_APP` so `pai.deployed()` works with either name.
+
+## 0.1.113rc3 · release candidate 3
+
+- `pai skill push` explains how to check readiness. The kit simulator says when a pushed skill is stored but cannot run.
+- The CLI explains how to deploy programs when using the older full virtual lamp. Topic warnings use `pai`, and `pai doctor` suggests the pinned PyPI install.
+- The Python package includes its project description and the updated robot catalog.
 
 ## 0.1.113rc2 · release candidate 2
 

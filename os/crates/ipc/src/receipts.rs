@@ -4,8 +4,8 @@
 //! queue, a slow bus or a gone worker drops the receipt, counted, and never
 //! waits; the worker says the counts in the journal when they change. The
 //! `brain/turn` mirrors' shape (`pai_tasks::brain_bus`), for the parts that
-//! publish one topic: lamp-cloud's forwarder (`cloud/model_calls`) and
-//! lamp-skills' call socket (`brain/calls`).
+//! publish one topic: pai-cloud's forwarder (`cloud/model_calls`) and
+//! pai-skills' call socket (`brain/calls`).
 use pai_bus::Publisher;
 use serde::Serialize;
 use std::io;

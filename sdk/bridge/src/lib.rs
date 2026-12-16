@@ -1,12 +1,11 @@
-//! `lamp-bridge`: the lamp's bus and service sockets, opened to a laptop
+//! `pai-bridge`: the lamp's bus and service sockets, opened to a laptop
 //! over Foxglove's WebSocket protocol (`foxglove.websocket.v1`, JSON
-//! encoding), and Mirror, the kit's viewer, on one port (8765, every
-//! interface).
+//! encoding), and Mirror, the kit's viewer, on one port (8765, loopback
+//! and directly connected physical networks).
 //! The contract is the developer kit's design (lamp-sdk `DESIGN.md`, 2 Dec
 //! 2026): fully open ("this is sdk. fully open"): no pairing, grant,
-//! consent step or content filter. Developer mode
-//! on the lamp is the only switch, and it is outside this program: started
-//! by hand, or by a unit behind `LAMP_BRIDGE=on` (none in the product yet).
+//! consent step or content filter. The product unit starts the bridge by
+//! default after setup. The owner can close it with Connect SDK in the app.
 //!
 //! - **Channels** are the bus's topics (`Bus::topics`), read again every 2 s,
 //!   each `json`, its schema name the topic's declared type or `json`, its
@@ -107,7 +106,7 @@ pub struct Config {
     /// no client publishes on it: 10 s, past a deployed app's first
     /// restarts. One declared `latest` stays.
     pub unpublished_for: Duration,
-    /// The lamp's `lamp-skills` and the stage for skills pushed from the
+    /// The lamp's `pai-skills` and the stage for skills pushed from the
     /// kit ([`skills`]).
     pub skills: skills::SkillsConfig,
     /// Whether the kit is on, asked at every look of the camera: the lamp's
@@ -227,7 +226,7 @@ impl Shared {
             folder: self.config.sockets.camera_image.clone(),
             every: self.config.camera_every,
             fresh: self.config.camera_fresh,
-            wanted: feeds::wanted_file(|name| std::env::var_os(name)),
+            wanted: feeds::wanted_file(|name| pai_env::var_os(name)),
             kit: self.config.kit.clone(),
             clock_id: self.config.clock_id.clone(),
             reads: Arc::default(),
@@ -360,7 +359,38 @@ async fn rescan_once(shared: &Arc<Shared>) {
     }
 }
 
+// A route table lookup is blocking I/O. It runs once per network client
+// under the existing connection limit, never on the bus or camera loop.
+async fn own_network(peer: SocketAddr, local: SocketAddr) -> bool {
+    use pai_msgs::lan::{OnLink, iface_named, is_local, is_local_peer, is_physical};
+    if is_local(peer.ip()) {
+        return true;
+    }
+    tokio::task::spawn_blocking(move || {
+        is_local_peer(peer, local, &OnLink::read(), iface_named, is_physical)
+    })
+    .await
+    .unwrap_or(false)
+}
+
+#[tokio::test]
+async fn bridge_allows_local_apps_and_refuses_remote_peers_on_loopback() {
+    let local = "127.0.0.1:8765".parse().unwrap();
+    assert!(own_network("127.0.0.1:45000".parse().unwrap(), local).await);
+    for peer in ["192.168.1.2:45000", "203.0.113.5:45000"] {
+        assert!(!own_network(peer.parse().unwrap(), local).await);
+    }
+}
+
 async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
+    // Apply the same physical-LAN boundary as Control before either HTTP
+    // or WebSocket handling. Origin checks alone cover only browsers.
+    let Ok(local) = stream.local_addr() else {
+        return;
+    };
+    if !own_network(peer, local).await {
+        return;
+    }
     let _ = stream.set_nodelay(true);
     let Ok(Ok(head)) = tokio::time::timeout(HANDSHAKE_WITHIN, http::peek_head(&stream)).await
     else {
@@ -375,20 +405,22 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
         .max_frame_size(Some(MOST_MESSAGE));
     // Browser connections only from the bridge's own pages and local tools
     // (`origin`): any other `Origin` is answered 403, never upgraded.
-    let Ok(local) = stream.local_addr() else {
-        return;
-    };
     let names = origin::own_names();
+    let mut robot_names = false;
     // tungstenite's handshake callback, its error type theirs (`subprotocol`).
     #[allow(clippy::result_large_err)]
-    let check = move |request: &Request, response: Response| {
+    let check = |request: &Request, response: Response| {
+        robot_names = request
+            .headers()
+            .get("X-PAI-Names")
+            .is_some_and(|v| v == "robot");
         let from = request
             .headers()
             .get(ORIGIN)
             .map(|value| value.to_str().unwrap_or_default());
         if !origin::allowed(from, local, &names) {
             eprintln!(
-                "lamp-bridge: {peer}: a browser page of {} refused",
+                "pai-bridge: {peer}: a browser page of {} refused",
                 from.unwrap_or_default()
             );
             return Err(forbidden());
@@ -401,9 +433,9 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
     )
     .await;
     if let Ok(Ok(socket)) = opened {
-        eprintln!("lamp-bridge: {peer} connected");
-        client::run(socket, shared.clone()).await;
-        eprintln!("lamp-bridge: {peer} left");
+        eprintln!("pai-bridge: {peer} connected");
+        client::run(socket, shared.clone(), robot_names).await;
+        eprintln!("pai-bridge: {peer} left");
     }
 }
 
@@ -419,7 +451,7 @@ fn forbidden() -> ErrorResponse {
 /// Say the subprotocol back when the client asked for it: a browser closes
 /// a WebSocket whose server names none of those it offered.
 // The signature is tungstenite's handshake callback's, its error type
-// theirs: it can't be boxed here (as lamp-control's `only_v1`).
+// theirs: it can't be boxed here (as pai-control's `only_v1`).
 #[allow(clippy::result_large_err)]
 fn subprotocol(request: &Request, mut response: Response) -> Result<Response, ErrorResponse> {
     let offered = request

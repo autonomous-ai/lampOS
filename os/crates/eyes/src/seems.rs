@@ -38,14 +38,14 @@ pub const READ_EVERY: Duration = Duration::from_secs(2);
 
 /// Where the lamp's yes to having faces' expressions read, covering everyone
 /// it sees, is kept,
-/// beside the room sounds' yes lamp-ears reads
+/// beside the room sounds' yes pai-ears reads
 /// (`pai_ears::classes::ROOM_SOUNDS_FILE`, the same folder and modes):
 /// `{"face_expressions":"yes", ...}`, present only while the yes stands
 /// (privacy-switch.md, "Face reads stay off without a yes").
-pub const FACE_EXPRESSIONS_FILE: &str = "/var/lib/lampOS/consent/face-expressions.json";
+pub const FACE_EXPRESSIONS_FILE: &str = "/var/lib/pai/consent/face-expressions.json";
 
 /// Whether faces may be read by `path` (#7767), by `pai_msgs::consent`'s
-/// one rule ([`consent::allowed`]) with `LAMP_NOTICING_BY_DEFAULT`'s default
+/// one rule ([`consent::allowed`]) with `PAI_NOTICING_BY_DEFAULT`'s default
 /// ([`consent::noticing_by_default`]): `face_expressions` exactly `"yes"`
 /// is a yes; exactly `"no"`, unreadable, over 4096 bytes, not JSON or
 /// anything else is no; a missing file is no with the switch off, as with
@@ -104,6 +104,25 @@ pub fn near_face(faces: &[crate::faces::Face], tall: f32) -> Option<(usize, &cra
                 && (right_x - left_x).hypot(right_y - left_y) >= READ_EYES_PX
         })
         .max_by(|a, b| a.1.height.total_cmp(&b.1.height))
+}
+
+/// The face a look reads for how it seems ([`near_face`]), or none from a
+/// lifted look (`dark::Looked::Lifted`). A lifted look's faces were found in
+/// the dark picture lifted, but both readers take the face from the look's
+/// plain picture, near black there: FER+ its aligned crop as raw grey 0 to
+/// 255 ([`grey`]), Blendshape V2 the mesh's points of it. A read of that
+/// would say what the dark does, not the face. As a lifted look gives no
+/// print (`dark.rs`), it gives no read: the next plain look with the face
+/// does, and until then nothing goes on `humans/seems`.
+pub fn face_to_read(
+    faces: &[crate::faces::Face],
+    tall: f32,
+    lifted: bool,
+) -> Option<(usize, &crate::faces::Face)> {
+    if lifted {
+        return None;
+    }
+    near_face(faces, tall)
 }
 /// A kind is named only at or over this share of the eight; under it, the
 /// read is `unsure`. Authored, to be set from the week's measure (#1671).
@@ -274,6 +293,21 @@ mod tests {
         assert!(near_face(&[turned], 240.0).is_some());
     }
 
+    /// A lifted look's face is not read for how it seems: its crop would
+    /// come from the plain picture, near black. The same face on a plain
+    /// look is read.
+    #[test]
+    fn a_lifted_looks_face_is_not_read_for_how_it_seems() {
+        let at_the_desk = face(0.2, 14.0);
+        assert_eq!(
+            face_to_read(&[at_the_desk], 240.0, false).map(|(at, _)| at),
+            Some(0)
+        );
+        assert_eq!(face_to_read(&[at_the_desk], 240.0, true), None);
+        // As without the lift, a far face gets no read on a plain look.
+        assert_eq!(face_to_read(&[face(0.12, 9.8)], 240.0, false), None);
+    }
+
     /// The yes to face reads is read as the ears read the yes to room
     /// sounds: only a JSON object whose `face_expressions` is exactly
     /// `"yes"`. With none, a due reader doesn't read (nothing goes on
@@ -294,13 +328,13 @@ mod tests {
         assert!(read(
             r#"{"version":1,"face_expressions":"yes","at_unix_s":1792500000}"#
         ));
-        // Byte for byte what the voice's onboarding writes (lamp-voice's
+        // Byte for byte what the voice's onboarding writes (pai-voice's
         // storage test asserts the same bytes).
         assert!(read(
             r#"{"at_unix_s":7,"face_expressions":"yes","version":1}"#
         ));
         // With who gave it (#5500): the voice's onboarding, and the owner's
-        // switch in the app through `lamp-setup change`, byte for byte as
+        // switch in the app through `pai-setup change`, byte for byte as
         // `pai_msgs::consent::bytes` writes them.
         for by in ["voice", "app"] {
             assert!(read(&format!(
@@ -334,7 +368,7 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
-    /// #7767: with `LAMP_NOTICING_BY_DEFAULT` on, a missing file is a yes
+    /// #7767: with `PAI_NOTICING_BY_DEFAULT` on, a missing file is a yes
     /// once the old nos are done (c7003588081), and no before; a kept no and a file that can't be read stay no either way. Off, a
     /// missing file is no, as [`face_expressions_yes`] reads it today.
     #[test]
@@ -442,11 +476,11 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
-    /// With the pinned model at `LAMP_SEEMS_MODEL`: it loads, reads a face
+    /// With the pinned model at `PAI_SEEMS_MODEL`: it loads, reads a face
     /// in eight shares, and an even grey face is not named.
     #[test]
     fn the_pinned_model_reads_a_face_when_present() {
-        let Some(path) = std::env::var_os("LAMP_SEEMS_MODEL") else {
+        let Some(path) = pai_env::var_os("PAI_SEEMS_MODEL") else {
             return;
         };
         let reader = Reader::load(Path::new(&path)).unwrap();

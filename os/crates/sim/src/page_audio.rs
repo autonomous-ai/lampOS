@@ -1,11 +1,11 @@
-//! The browser as the lamp's microphone and speaker (`lamp-sim run --page-audio`): a team on a Mac, or in a container,
+//! The browser as the lamp's microphone and speaker (`pai-sim run --page-audio`): a team on a Mac, or in a container,
 //! has no host microphone for the lamp, so the virtual lamp's page captures it (getUserMedia) and plays the lamp's sound
-//! (WebAudio). This is lamp-sim's half: ONE private Unix socket, `DIR/page-audio.sock` (the folder is 0700, the socket is
+//! (WebAudio). This is pai-sim's half: ONE private Unix socket, `DIR/page-audio.sock` (the folder is 0700, the socket is
 //! made 0600), that the twin's server holds for the page. Nothing else may connect: the page's own websocket answers only
 //! with its token.
 //!
 //! Frames, both ways: one byte of kind, four bytes of length (little endian), the payload. At most [`MOST_PAYLOAD`] bytes.
-//! - kind 1, page to lamp: microphone sound, S16LE mono at 16 kHz, any whole number of samples. lamp-sim cuts it into the
+//! - kind 1, page to lamp: microphone sound, S16LE mono at 16 kHz, any whole number of samples. pai-sim cuts it into the
 //!   20 ms blocks of `mic1/audio` (`pai_msgs::Audio`, as the host's microphone makes them, `mic.rs`). A page that sends
 //!   faster than real time is not waited for: sound past 200 ms ahead of the clock is dropped and counted, so a stuck
 //!   page cannot flood the bus.
@@ -143,7 +143,7 @@ pub fn serve(bus: &Bus, feed: &Feed, path: &Path) -> io::Result<()> {
                 Err(_) => continue,
             }
         }
-        eprintln!("lamp-sim: a page is the lamp's microphone and speaker");
+        eprintln!("pai-sim: a page is the lamp's microphone and speaker");
         let mut reader = stream;
         let mut blocks = Blocks::default();
         let source = feed.source(); // this connection's sound goes with it
@@ -156,17 +156,17 @@ pub fn serve(bus: &Bus, feed: &Feed, path: &Path) -> io::Result<()> {
                         feed.give_from(source, block, now);
                     }
                 }
-                Ok(Some(_)) => {} // a kind lamp-sim does not know: passed over
+                Ok(Some(_)) => {} // a kind pai-sim does not know: passed over
                 Ok(None) => break,
                 Err(error) => {
-                    eprintln!("lamp-sim: the page's audio ended: {error}");
+                    eprintln!("pai-sim: the page's audio ended: {error}");
                     break;
                 }
             }
         }
         if blocks.dropped > 0 {
             eprintln!(
-                "lamp-sim: {} blocks of the page's microphone came faster than real time and were dropped",
+                "pai-sim: {} blocks of the page's microphone came faster than real time and were dropped",
                 blocks.dropped
             );
         }
@@ -175,7 +175,7 @@ pub fn serve(bus: &Bus, feed: &Feed, path: &Path) -> io::Result<()> {
         if let Ok(mut held) = page.lock() {
             *held = None;
         }
-        eprintln!("lamp-sim: the page is gone: the lamp's microphone is silent");
+        eprintln!("pai-sim: the page is gone: the lamp's microphone is silent");
     }
     Ok(())
 }
@@ -192,7 +192,7 @@ fn speaker(bus: &Bus, page: &Page) {
                 Ok(blocks) => blocks,
                 Err(error) => {
                     eprintln!(
-                        "lamp-sim: the page's speaker cannot subscribe ({error}); trying again"
+                        "pai-sim: the page's speaker cannot subscribe ({error}); trying again"
                     );
                     thread::sleep(RETRY_WAIT);
                     continue;
@@ -226,7 +226,7 @@ fn speaker(bus: &Bus, page: &Page) {
                 }
                 Ok(None) => {}
                 Err(error) => {
-                    eprintln!("lamp-sim: the page's speaker lost the bus ({error}); looking again");
+                    eprintln!("pai-sim: the page's speaker lost the bus ({error}); looking again");
                     break;
                 }
             }

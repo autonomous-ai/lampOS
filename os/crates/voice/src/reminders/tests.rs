@@ -681,7 +681,7 @@ fn on_and_skill_turn_schedule_speech_on_and_nothing_else_does() {
 
 #[test]
 fn disabled_switch_never_opens_the_requested_ledger_or_consumer() {
-    const MARKER: &str = "LAMP_SCHEDULE_PARENT_TEST_DISABLED";
+    const MARKER: &str = "PAI_SCHEDULE_PARENT_TEST_DISABLED";
     if std::env::var_os(MARKER).is_some() {
         assert!(Reminders::from_environment().unwrap().is_none());
         assert!(run_consumer().is_err());
@@ -705,7 +705,7 @@ fn disabled_switch_never_opens_the_requested_ledger_or_consumer() {
             ])
             .env(MARKER, "1")
             .env(LEDGER_VARIABLE, "/a/path/that/must/not/be/opened")
-            .env("LAMP_SCHEDULE_SOCKET", "relative-invalid-path");
+            .env("PAI_SCHEDULE_SOCKET", "relative-invalid-path");
         if let Some(value) = value {
             command.env(SPEAK_VARIABLE, value);
         } else {

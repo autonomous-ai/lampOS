@@ -1,5 +1,7 @@
 # A read copy of the experience-eval kit (#9199), for #9784
 
+> The pinned arms, journal patterns and helper scripts below refer to the builds they tested. For current program names see [the installed names](../../../docs/renamed-build.md).
+
 The first builder's working kit as it stood on its Mac on 8 Dec 2026: scenes, players, scorers, the interleaved A/B
 drivers, the lamp-side scripts (`lamp/`) and their tests. It is here to be read and reviewed, on a branch, and is
 not wired into CI. The six files one folder up are the part Tests landed on 1 Dec; this copy may differ from them.
@@ -633,7 +635,7 @@ duplicate keys, a lost reply, simulated service timeout, and required runner
 generation. The healthy local dispatch-to-owned-receipt target is under 5 seconds;
 this is not a device latency measurement. The optional local
 Schedule contract check runs with
-`LAMP_SCHEDULE_TEST_BIN=/absolute/path/to/lamp-schedule python3.12 -m unittest test_reminder_receipts`:
+`LAMP_SCHEDULE_TEST_BIN=/absolute/path/to/pai-schedule python3.12 -m unittest test_reminder_receipts`:
 it starts that binary with a temporary
 store, bus and socket, creates two synthetic timers, and checks exact-ID cleanup.
 Actions is a stand-in in that check; Schedule's wire protocol and guarded Cancel

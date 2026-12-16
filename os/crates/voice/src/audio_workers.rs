@@ -101,7 +101,7 @@ const HELD_UP_CONTROL: usize = 256;
 /// install's look at the device), finds the snapshots sent meanwhile queued,
 /// and reads them all. The speaker kept the tight bound (#7804, lamp-0c89 in
 /// an update's restart): a hold-up's queued renewals ended it with "speaker
-/// control tick bound", and lamp-voice with it.
+/// control tick bound", and pai-voice with it.
 fn control_bound(tick: Instant, last_tick: Instant) -> usize {
     if tick.duration_since(last_tick) > HELD_UP || tick.elapsed() > HELD_UP {
         HELD_UP_CONTROL
@@ -563,7 +563,7 @@ pub fn capture_on<D: CaptureDevice>(
     stop_words: Source,
 ) -> Result<()> {
     // The worker inherits the unit's RR 20 and all cores; with
-    // LAMP_CAPTURE_CORES its thread (and the ones it starts) keep to those
+    // PAI_CAPTURE_CORES its thread (and the ones it starts) keep to those
     // cores. Unset, nothing; a bad value logs and keeps the default (#705).
     crate::capture_cores::apply_from_environment();
     let mut recording = Recording::start(
@@ -619,7 +619,7 @@ pub fn capture_on<D: CaptureDevice>(
             ) || (denied_taken && peer_stop::refused_by_reference_peer(error.as_ref())) =>
         {
             eprintln!(
-                "lamp-voice: capture: the speaker had gone at the voice's stop ({error}); capture ends stopped"
+                "pai-voice: capture: the speaker had gone at the voice's stop ({error}); capture ends stopped"
             );
             microphone
                 .revoke()
@@ -713,7 +713,7 @@ fn capture_loop<D: CaptureDevice>(
     if words_linear {
         echo = echo.with_linear_output();
         eprintln!(
-            "lamp-voice: capture: the stop words are sent the canceller's linear output (LAMP_STOP_WORDS_SOURCE=linear)"
+            "pai-voice: capture: the stop words are sent the canceller's linear output (PAI_STOP_WORDS_SOURCE=linear)"
         );
     }
     // Blocks sent, and of those with the linear output for the stop words,
@@ -741,10 +741,10 @@ fn capture_loop<D: CaptureDevice>(
     let mut reopen_hold = crate::unstarted_frames::ReopenHold::default();
     let mut last_tick = Instant::now();
     channels.control.send(WorkerEvent::Ready)?;
-    // With LAMP_STALLS=on, a pass or an overrun wait of 50 ms or more is
+    // A pass or an overrun wait of 50 ms or more is
     // recorded with what held it (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("capture");
-    // With LAMP_CAPTURE_STAGES=on, each stage's thread CPU time, a line a
+    // With PAI_CAPTURE_STAGES=on, each stage's thread CPU time, a line a
     // minute.
     let mut cost = crate::stage_cost::StageCost::new(crate::stage_cost::on());
     loop {
@@ -786,7 +786,7 @@ fn capture_loop<D: CaptureDevice>(
                                 || snapshot.microphone_generation() != privacy)
                         {
                             eprintln!(
-                                "lamp-voice: capture: the microphones closed while a gone device was waited for: nothing is opened"
+                                "pai-voice: capture: the microphones closed while a gone device was waited for: nothing is opened"
                             );
                             channels.control.send(WorkerEvent::CaptureStopped)?;
                             return Ok(EndReason::PrivacyClosed);
@@ -964,7 +964,7 @@ fn capture_loop<D: CaptureDevice>(
                             let looked = Instant::now();
                             let holder = crate::mic_holder::said(Path::new("/proc"), device);
                             eprintln!(
-                                "lamp-voice: capture: microphone busy at start ({holder}, looked up in {} ms); waiting up to {} s",
+                                "pai-voice: capture: microphone busy at start ({holder}, looked up in {} ms); waiting up to {} s",
                                 looked.elapsed().as_millis(),
                                 BUSY_AT_START.as_secs()
                             );
@@ -976,7 +976,7 @@ fn capture_loop<D: CaptureDevice>(
                 if let Some(report) = report {
                     let waited = at_start.opened(Instant::now());
                     if let Some(waited) = &waited {
-                        eprintln!("lamp-voice: capture: {}", waited.plain());
+                        eprintln!("pai-voice: capture: {}", waited.plain());
                     }
                     privacy = report.microphone_generation;
                     // #4332: the coordinator's Stop reached every worker
@@ -1397,7 +1397,7 @@ fn capture_loop<D: CaptureDevice>(
             if evidence_due(words_linear, words_said.0.elapsed()) {
                 let (since, blocks, linear) = words_said;
                 eprintln!(
-                    "lamp-voice: capture: the stop words were sent the linear output on {linear} of {blocks} blocks in the last {} s (LAMP_STOP_WORDS_SOURCE=linear)",
+                    "pai-voice: capture: the stop words were sent the linear output on {linear} of {blocks} blocks in the last {} s (PAI_STOP_WORDS_SOURCE=linear)",
                     since.elapsed().as_secs()
                 );
                 words_said = (Instant::now(), 0, 0);
@@ -1589,7 +1589,7 @@ fn ended_at_peer_stop(
         result => return result,
     };
     eprintln!(
-        "lamp-voice: speaker: capture had gone at the voice's stop ({error}); the speaker ends stopped"
+        "pai-voice: speaker: capture had gone at the voice's stop ({error}); the speaker ends stopped"
     );
     speaker.stop()?;
     report_speech_reset(channels, speech)?;
@@ -1670,14 +1670,14 @@ fn open_alsa_speaker(
         pai_audio::pcm::open_fault,
         || {
             eprintln!(
-                "lamp-voice: speaker: the speaker {device} is busy at start; waiting up to {} s for it, as the microphone waits for its own",
+                "pai-voice: speaker: the speaker {device} is busy at start; waiting up to {} s for it, as the microphone waits for its own",
                 SPEAKER_BUSY_AT_START.as_secs()
             );
             // A lost word costs only the coordinator's longer wait, so the
             // open keeps waiting rather than ending on a socket error.
             if let Err(error) = channels.control.send(WorkerEvent::BusyAtStart) {
                 eprintln!(
-                    "lamp-voice: speaker: could not tell the coordinator the speaker is busy at start: {error}; still waiting for it"
+                    "pai-voice: speaker: could not tell the coordinator the speaker is busy at start: {error}; still waiting for it"
                 );
             }
             Ok(())
@@ -1690,7 +1690,7 @@ fn open_alsa_speaker(
     )?;
     if let Some(waited) = waited {
         eprintln!(
-            "lamp-voice: speaker: the speaker was busy for {:.1} s at start; opened on try {}",
+            "pai-voice: speaker: the speaker was busy for {:.1} s at start; opened on try {}",
             waited.waited_ms as f64 / 1000.0,
             waited.opened_on_try
         );
@@ -1800,7 +1800,7 @@ impl PassTimes {
             })
             .collect();
         Some(format!(
-            "lamp-voice: speaker passes (first {} with the clock running; us: began/before the write/in the device write/in sending the reference/work before the sleep): {}",
+            "pai-voice: speaker passes (first {} with the clock running; us: began/before the write/in the device write/in sending the reference/work before the sleep): {}",
             rows.len(),
             said.join(" ")
         ))
@@ -2032,7 +2032,7 @@ fn speaker_loop(
         ending: false,
     };
     channels.control.send(WorkerEvent::Ready)?;
-    // With LAMP_STALLS=on, a pass or an overrun wait of 50 ms or more is
+    // A pass or an overrun wait of 50 ms or more is
     // recorded with what held it (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("speaker");
     loop {
@@ -2190,7 +2190,7 @@ fn wait_for_speaker(
                         && snapshot.microphone_permission() != Permission::Allowed
                     {
                         eprintln!(
-                            "lamp-voice: speaker: the microphones closed while the speaker was waited for; the speaker ends closed"
+                            "pai-voice: speaker: the microphones closed while the speaker was waited for; the speaker ends closed"
                         );
                         report_speech_reset(channels, speech)?;
                         if let Some(link) = state.link.as_mut() {
@@ -2442,7 +2442,7 @@ fn speaker_passes(
         }
         if let Some(since) = lapsed_since.take() {
             eprintln!(
-                "lamp-voice speaker: a fresh authority after {} ms silent; going on",
+                "pai-voice speaker: a fresh authority after {} ms silent; going on",
                 monotonic_us().saturating_sub(since) / 1_000
             );
         }
@@ -2558,7 +2558,7 @@ fn speaker_passes(
                     // Taken, it ended the worker (`InvalidStart`; Ten on #1214).
                     if prepared.playback_epoch < speaker.queued_range().epoch {
                         eprintln!(
-                            "lamp-voice speaker: a late prime of epoch {} from before a reset is dropped",
+                            "pai-voice speaker: a late prime of epoch {} from before a reset is dropped",
                             prepared.playback_epoch
                         );
                         continue;
@@ -3136,7 +3136,7 @@ fn lapse(
         })?;
     }
     eprintln!(
-        "lamp-voice speaker: its authority lapsed while it was held up; silent until a fresh one"
+        "pai-voice speaker: its authority lapsed while it was held up; silent until a fresh one"
     );
     Ok(())
 }
@@ -3180,7 +3180,7 @@ fn underrun(
     }
     let Some(cut) = cut else {
         eprintln!(
-            "lamp-voice speaker: it underran while held up with only zeros queued; priming again"
+            "pai-voice speaker: it underran while held up with only zeros queued; priming again"
         );
         return Ok(());
     };
@@ -3197,7 +3197,7 @@ fn underrun(
         })?;
     }
     eprintln!(
-        "lamp-voice speaker: it underran while held up mid-answer; the answer is cut, priming again"
+        "pai-voice speaker: it underran while held up mid-answer; the answer is cut, priming again"
     );
     Ok(())
 }
@@ -3806,7 +3806,7 @@ mod speaker_chunk_tests {
     /// #7804, lamp-0c89 in an update's restart: the speaker held up past its authority's lease
     /// while the controller kept renewing it. Its authority lapsed ("silent until a fresh one"),
     /// and the next tick found the renewals queued meanwhile, more than its tight bound: it ended
-    /// with "speaker control tick bound", and lamp-voice with it, so the update rolled back. Read
+    /// with "speaker control tick bound", and pai-voice with it, so the update rolled back. Read
     /// as the capture worker reads a hold-up's backlog (#784), the newest renewal is the fresh
     /// authority, and the speaker goes on.
     #[cfg_attr(

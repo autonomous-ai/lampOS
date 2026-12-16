@@ -18,8 +18,8 @@ The first move is between the two, so `nodded` is its upper bound.
 
 ## Steps
 
-1. One lamp, awake, on the computer's network, with **Connect SDK** on in its app (on the lamp
-   itself: `sudo lamp-setup kit on`; `kit off` after). **Check it is awake first:**
+1. One lamp that has completed setup, on the computer's network. The bridge starts
+   automatically. **Check that the lamp is awake first:**
    `ROBOT=lamp-1a2b.local pai echo voice/mute --once` must not say `reason: sleep`. A lamp put to
    sleep is woken by a tap on its head, or by unmuting it in its app. Nothing published from the
    kit wakes it: the voice takes a tap only from the lamp's own controls, and its body takes

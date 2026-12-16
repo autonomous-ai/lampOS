@@ -1,6 +1,6 @@
 # Continuous chat core
 
-`lamp-voice serve PRIVATE_CONFIG.json NEW_OUTPUT [session options]` uses the same
+`pai-voice serve PRIVATE_CONFIG.json NEW_OUTPUT [session options]` uses the same
 coordinator, provider recovery, capture, speaker/reference, privacy and output
 ownership as `directed`. It has no elapsed conversation deadline and does not
 restart the provider or cancel an answer at 600 seconds. Startup still requires
@@ -19,7 +19,7 @@ by default; no motor is opened by this coordinator. Existing noise suppression,
 turn-taking, endpoint and playout defaults are unchanged. For example:
 
 ```text
-lamp-voice serve /etc/lampOS/gemini.json /var/lib/lampOS/sessions/NEW_ID \
+pai-voice serve /etc/pai/gemini.json /var/lib/pai/sessions/NEW_ID \
   --turn-taking v1-baseline --playout-start-ms 200
 ```
 
@@ -39,7 +39,7 @@ writes and the ring's restart").
 `serve` rejects `--diagnostics` before startup. It does not silently keep
 pre/post-AEC or render PCM forever. Use a separate finite `directed` experiment
 for raw diagnostics; on the second route, that run needs
-`LAMP_VOICE_DIRECTED_SECOND=on` ([live-runtime.md](live-runtime.md)). Finite `directed` and `directed-fixture` retain their 1..600
+`PAI_VOICE_DIRECTED_SECOND=on` ([live-runtime.md](live-runtime.md)). Finite `directed` and `directed-fixture` retain their 1..600
 second duration, strict 20,000-row evidence cap, complete trace file and existing
 failed-on-signal behavior.
 
@@ -172,7 +172,7 @@ the lamp. Then, on purpose: twelve busy loops for forty seconds on its
 eight cores ended the service four times in those forty seconds. With the
 unit given round-robin real-time scheduling at a modest priority
 (`CPUSchedulingPolicy=rr`, `CPUSchedulingPriority=20`, which its workers
-inherit; see [`deploy/lamp-4ace/lamp-voice.service`](../deploy/lamp-4ace/lamp-voice.service)),
+inherit; see [`deploy/lamp-4ace/pai-voice.service`](../deploy/lamp-4ace/pai-voice.service)),
 the same forty seconds ended it not once, and the body and the eyes ran
 through it. The processor reached 92 to 95 degrees C in twenty seconds of
 that load either way, which is its own limit on what else this lamp can be
@@ -190,18 +190,18 @@ then moved to big core 6 and took 6.5-7.2 % there, with the small cores
 mostly at 1794 MHz and no zone over 69.5 degrees C: the core type, not the
 clock.
 
-**Don't set `LAMP_CAPTURE_CORES`: it crashes the voice in a conversation
+**Don't set `PAI_CAPTURE_CORES`: it crashes the voice in a conversation
 on lamp-4ace (#1459, 18 Oct 11:20); it is only for the quiet-room
 measurement.** At `6-7` (the first builder, 11:06–11:21, `b9b4a5d66`) the
 quiet share fell from 17.65 % to 6.17 %, but in four played talking turns
-the lamp answered none, capture stalled three times (99, 58 and 67 ms,
-`LAMP_STALLS=on`), the second route's and the speaker's leases lapsed, and
-the voice exited with status 1 and came back muted by the restart guard.
-The fix (`lamp-turn-end` off capture's cores) is #1475, and the switch
+the lamp answered none. Capture stalled three times (99, 58 and 67 ms).
+The second route's and the speaker's leases lapsed. The voice exited
+with status 1 and came back muted by the restart guard.
+The fix (`pai-turn-end` off capture's cores) is #1475, and the switch
 stays unset until the same check passes: four turns answered, no lapses,
 capture stalls no worse than with it unset.
 
-`LAMP_CAPTURE_CORES=6-7` (off unless set, Linux only) keeps capture
+`PAI_CAPTURE_CORES=6-7` (off unless set, Linux only) keeps capture
 on the big cores: at its start the worker calls `sched_setaffinity` on its
 own thread, before the threads it starts, and logs one line with the cores
 and what `sched_getaffinity` reads back ("it took" or "it did not take").
@@ -211,8 +211,8 @@ default is really kept. Unset, nothing is called. A value that is not a
 cpu-list (`6-7`, `6,7`, `6`), or that names a core not online, is logged
 and the default kept; the voice never stops for it. The supervisor passes
 it to the capture worker only. The risk is the big cores' other tenants,
-not the eyes (`lamp-eyes` has no `CPUAffinity`). With `--endpoint
-smart-turn-fast`, `lamp-turn-end` keeps itself and its two ONNX Runtime
+not the eyes (`pai-eyes` has no `CPUAffinity`). With `--endpoint
+smart-turn-fast`, `pai-turn-end` keeps itself and its two ONNX Runtime
 threads on cores 6-7 (`keep_on_fast_cores`, `FAST_THREADS = 2`) at the
 unit's `RR 20`. During a verdict (about 148 ms on lamp-4ace) both big
 cores run RR 20 threads of the same priority, and a capture thread held to
@@ -220,11 +220,11 @@ cores run RR 20 threads of the same priority, and a capture thread held to
 slice (100 ms), longer than the 40 ms the microphone buffers
 (`buffer_blocks: 4`), so it overruns just as the person stops talking.
 Unpinned, the scheduler moves it to a small core. A single big core (`6`
-or `7`) does not help, since the verdict holds both. `lamp-name`
-(`CPUAffinity=6 7`) is what loses capture's ~7 % of a big core. So the
-switch is not turned on beside `smart-turn-fast` until talking turns with
-`LAMP_STALLS=on` show no held passes and no overruns; a quiet-room
-off/on/off never runs a verdict and cannot show it.
+or `7`) does not help, since the verdict holds both. `pai-name`
+(`CPUAffinity=6 7`) is what loses capture's ~7 % of a big core. Keep the
+switch off beside `smart-turn-fast` until stall logs from talking turns
+show no held passes and no overruns. A quiet-room off/on/off never runs
+a verdict and cannot show it.
 
 A minute of what the harness itself does, concentrated (138 rounds of a
 log-in, a 16 MiB log read, a Python start and an 8 MiB synced write to the
@@ -279,7 +279,7 @@ lost its `bad_request` refusal on the loaded ARM64 runner without it (#876).
 A process killed outright (SIGKILL, or SIGTERM in a part with no handler
 for it) loses what is still in the pipe. A test that kills a part and then
 reads its lines must wait for those lines first: on 2026-10-15 the
-`lamp-policy` program test killed the program at once and lost its last
+`pai-policy` program test killed the program at once and lost its last
 lines on the slow ARM64 runner, which failed every builder's run for an
 afternoon (#783; `Running::end` in `crates/policy/tests/it/program.rs` now
 waits for them).
@@ -291,7 +291,7 @@ not write, and the capture worker overran its read budget and ended the
 voice. That second crash is the likeliest effect of a blocked stderr; it is
 not proven.
 
-## What stalls the voice: `LAMP_STALLS=on`
+## What stalls the voice
 
 On lamp-4ace on 2026-10-17 the voice ended at 00:00:06, five seconds after
 the lamp's daily log jobs began, on an "authority snapshot has expired"
@@ -301,13 +301,12 @@ during a turn**, when `controller.rs` caps it at the capture and admission
 leases. So some loop was held past that. Log lines are not it (above), and
 the session trace is written by its own thread.
 
-With `LAMP_STALLS=on` in the voice's environment (off unless set), the
-coordinator's loop and the ring, speaker, capture, camera and provider
+The coordinator's loop and the ring, speaker, capture, camera and provider
 workers' loops each time their passes (`crates/voice/src/stalls.rs`), and so
 does the muted wait: its looks as `wait`, and each of its gate's checks as
 `wait-<check>` (#4332), where a `gap` line is the rest of the wait. One
 line is written, never on stderr, to `stalls-<role>.log` in
-`/run/lampos-voice` (or `LAMP_STALLS_DIR`), for:
+`/run/pai-voice` (or `PAI_STALLS_DIR`), for:
 
 - a pass's own `work` of 50 ms or more, with how it ended: `end: "done"`
   at its normal end (before its wait: each `continue` that skips the rest
@@ -343,7 +342,7 @@ is closed, before `log_relay::finish`, and the same while a panic unwinds
 out of it (`stalls::Finishing`), so a pass that panicked is still written as
 the loop's end.
 
-To read it on the lamp, `lamp-voice stalls` (or `lamp-voice stalls DIR
+To read it on the lamp, `pai-voice stalls` (or `pai-voice stalls DIR
 --minutes N`; the voice's run folder and the last 15 minutes unless given)
 prints each role's stalls, the role with the longest first: its five
 longest, and every pass that ended its loop however short, each with how
@@ -364,27 +363,27 @@ from the eMMC); involuntary switches with none say the CPU was taken;
 voluntary switches in a `work` line say the loop waited in the kernel, as
 the ring worker's SPI write does while the SD/MMC host re-tunes (#911).
 Workers are started with a cleared environment, so the coordinator passes
-`LAMP_STALLS` and `LAMP_STALLS_DIR` on to each.
+the optional `PAI_STALLS_DIR` setting to each.
 
-## The voice's code kept in memory: `LAMP_VOICE_LOCK_CODE=on`
+## The voice's code kept in memory: `PAI_VOICE_LOCK_CODE=on`
 
 On lamp-06c1 at 21:30:02 on 6 Nov, during an SD log flush, the capture,
 ring and coordinator processes stalled 120-132 ms together, each on exactly
 one major fault, and the privacy lease lapsed (#5611). Only 606 pages were
 dirty and nothing was blocked, so no write held them: a page all three run
 was read back from the card. They are three processes of one executable
-(`lamp-voice serve` and its `lamp-voice worker <role>` children, each its
+(`pai-voice serve` and its `pai-voice worker <role>` children, each its
 own pid), so the page was most likely the executable's shared text. That is
 inferred; the stall lines don't say which page it was.
 
-With `LAMP_VOICE_LOCK_CODE=on` (exactly `on`; off unless set), the voice and
+With `PAI_VOICE_LOCK_CODE=on` (exactly `on`; off unless set), the voice and
 each of its workers start a thread of their own, `lamp-lock-code`, at the
 start of `main` (`crates/voice/src/code_lock.rs`). It reads
 `/proc/self/maps` and `mlock`s every executable file mapping (`r-xp` with a
 path): the executable's text and the text of each shared library it maps
 (libc, ld-linux, libasound and the rest). Not the heap, the stacks, the
-data or any model: no `mlockall`. `lamp-voice` links no ONNX Runtime; the
-end-of-turn model runs in the separate `lamp-turn-end` process, which this
+data or any model: no `mlockall`. `pai-voice` links no ONNX Runtime; the
+end-of-turn model runs in the separate `pai-turn-end` process, which this
 does not lock. Libraries are mapped when the process starts, so the lock
 comes after them; a library loaded later with `dlopen` is not locked. The
 executable's writable segment (`rw-p`, its data and relocations) stays
@@ -410,13 +409,13 @@ The coordinator passes the switch on to each worker, which start with a
 cleared environment. Each process says one line in the journal:
 
 ```
-lamp-voice <role>: its code is locked in memory (LAMP_VOICE_LOCK_CODE=on): N mappings, B bytes (M MiB); MemAvailable K kB
-lamp-voice <role>: its code is not all locked in memory (LAMP_VOICE_LOCK_CODE=on): L of N mappings, B bytes (M MiB); the first failure, PATH: ERROR (KIND); RLIMIT_MEMLOCK S/H; MemAvailable K kB; it runs on as before
+pai-voice <role>: its code is locked in memory (PAI_VOICE_LOCK_CODE=on): N mappings, B bytes (M MiB); MemAvailable K kB
+pai-voice <role>: its code is not all locked in memory (PAI_VOICE_LOCK_CODE=on): L of N mappings, B bytes (M MiB); the first failure, PATH: ERROR (KIND); RLIMIT_MEMLOCK S/H; MemAvailable K kB; it runs on as before
 ```
 
 A failed lock (`EPERM`, `ENOMEM` at `RLIMIT_MEMLOCK`, unreadable maps) is
 that one line, and the voice runs on unlocked; it never exits on it.
-`lamp-voice.service` sets `LimitMEMLOCK=infinity`, which changes nothing
+`pai-voice.service` sets `LimitMEMLOCK=infinity`, which changes nothing
 today: the unit runs as root, whose `CAP_IPC_LOCK` already lifts the limit.
 It is there for a future unit that runs the voice as another user or drops
 that capability. The limit counts each process's own locked bytes, the same
@@ -425,11 +424,11 @@ set; what may be locked is bounded by the code instead, file text only. The
 unit does not turn the switch on.
 
 
-## What each capture stage costs: `LAMP_CAPTURE_STAGES=on`
+## What each capture stage costs: `PAI_CAPTURE_STAGES=on`
 
 On lamp-4ace on 18 October `worker capture` took 18 % of a core with nobody
 there, while its code benched flat out sums to 2–6 % at the lamp's scale
-(#705, 09:39). With `LAMP_CAPTURE_STAGES=on` (off unless set; the
+(#705, 09:39). With `PAI_CAPTURE_STAGES=on` (off unless set; the
 coordinator passes it to the capture worker only), that worker says once a
 minute on stderr (the journal) what each stage of its passes cost its own
 thread (`crates/voice/src/stage_cost.rs`, `CLOCK_THREAD_CPUTIME_ID`, so time
@@ -437,7 +436,7 @@ it waited or was preempted is not counted). The line's shape (not measured
 numbers):
 
 ```
-lamp-voice: capture: thread CPU P % on CPU C over the last 60 s, N passes, B blocks: read X ms (Y µs each of N), reference …, canceller …, detector …, encode …, rest of pass …, wait … (LAMP_CAPTURE_STAGES=on)
+pai-voice: capture: thread CPU P % on CPU C over the last 60 s, N passes, B blocks: read X ms (Y µs each of N), reference …, canceller …, detector …, encode …, rest of pass …, wait … (PAI_CAPTURE_STAGES=on)
 ```
 
 - `read`: the microphone's `try_read`, timed on every pass while it runs.
@@ -449,13 +448,13 @@ lamp-voice: capture: thread CPU P % on CPU C over the last 60 s, N passes, B blo
 - `detector`: the speech detector; `encode`: the frame's encode and send.
 - `rest of pass`: the rest of each pass (control, sockets, authority).
 - `wait`: from one pass's end to the next's start: the sleep's own CPU,
-  and with `LAMP_STALLS=on` that diagnostic's own `getrusage` pair and two
-  clock reads a pass, and once a minute this line itself.
+  the stall recorder's `getrusage` pair and two clock reads per pass,
+  and once a minute this line itself.
 
 Two switched paths, both off in the product unit: the stop words' raw
 stream (`--raw-blocks`, #1353) copies each block in `rest of pass` and is
 serialized in `encode`; the linear speech-detector input
-(`LAMP_VAD_INPUT=linear`, #1416) is copied inside `echo.capture`, so in
+(`PAI_VAD_INPUT=linear`, #1416) is copied inside `echo.capture`, so in
 `canceller`, and chosen in `detector`. `C` is the CPU the thread is on as
 the line is said (`sched_getcpu`, `-` off Linux): on lamp-4ace the small
 cores 0–5 and the big cores 6–7 differ about 2.7 times, so a minute is read
@@ -468,7 +467,7 @@ the worker gets. Its own cost: four clock reads a pass, eight a block and
 two a reference packet, about 3,000 a second, each a system call on Linux,
 and each stage's time carries about one of them (it matters for `read`, a
 few µs a call). On lamp-4ace on 18 October (the first builder, #1454, at
-`7b634c687`, when the line still came with `LAMP_STALLS=on`; nobody there,
+`7b634c687`, with stall recording enabled and nobody there,
 `worker capture` held on one core type with `taskset`) that cost was not
 measurable: the worker read 17.1–17.2 % of a core on the small cores and
 6.3 % on the big ones with the line, against 17.0–17.4 % and 6.5–7.2 %
@@ -502,12 +501,12 @@ On lamp-4ace on 2026-10-17 capture rose from 7 % to 17-19 % of a core
 (#705, 11:46). The contribution of the echo search is unknown. On
 lamp-75c9 the canceller took
 203 us a block (p50) with the lamp's echo playing and 124 us in the silence
-after it (`lamp-audio bench-aec-fixture`). A laptop is no guide to that
+after it (`pai-audio bench-aec-fixture`). A laptop is no guide to that
 second figure: on x86 the canceller's filters decay into subnormal floats in
 the silence after speech and its cost rises tenfold (705 us), which the
 lamp's ARM cores do not pay.
 
-With `LAMP_VAD_INPUT=linear` (off unless set, passed on to the capture
+With `PAI_VAD_INPUT=linear` (off unless set, passed on to the capture
 worker only, and only that exact value) the local speech detector reads the
 canceller's linear output in place of the processed block (#828): the
 residual echo suppressor after the canceller can take a person's "Stop."
@@ -549,7 +548,7 @@ yet) is read as before. `activity::tests::the_detector_hears_the_linear_output_o
 scores a generated "Stop." (Piper `en_US-libritts-high`) with the processed block silenced: speech with
 the switch, silence without it.
 
-With `LAMP_VAD_INPUT=linear-gated` (the second exact value, passed on the
+With `PAI_VAD_INPUT=linear-gated` (the second exact value, passed on the
 same way) the detector reads the linear output only on a block where speech
 would plainly be a person: the room clear of the lamp (`Heard::Clear`), or
 someone over it that the render explains no more than `plain_percent` (20 %)
@@ -590,7 +589,7 @@ cannot stand in for (a real voice, its level, the owner's room). For the
 score's other readers (the busy room, the re-centre's quiet test, the frame's
 `vad`, a turn start) the lamp alone is the processed block's score too, but
 for blocks the gate opens. The gate's thresholds are the duplex rules' own;
-it adds none. With `LAMP_LISTEN_GAPS=on` the coordinator's `Hearing` takes a
+it adds none. With `PAI_LISTEN_GAPS=on` the coordinator's `Hearing` takes a
 gap of the lamp's silence as `Over` (`silence_heard`), but the gate uses
 `Hearing::EVALUATED`, so such a gap stays on the processed block.
 `hearing_replay REPLAY_DIR --signal aec_linear_gated` scores a replay this
@@ -672,7 +671,7 @@ true when the ring had already ended and been disabled mid-session, so its
 cached exit is not mistaken for one the stop caused
 ([ring-choreography.md](ring-choreography.md), #1620).
 
-With `LAMP_VOICE_ROUTE=second` the second route's worker is `rig.provider`
+With `PAI_VOICE_ROUTE=second` the second route's worker is `rig.provider`
 under the role `second`, and goes through this same stop: Stop, deadline,
 recheck, kill, reap, and its causes under `second`. Its speech to text, chat
 and voice are tasks in that one process. Its runtime is ended without waiting

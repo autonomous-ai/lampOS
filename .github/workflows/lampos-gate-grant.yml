@@ -1,0 +1,81 @@
+name: Pinned lamp Gate authorization
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/lampos-gate-grant.yml'
+      - '.github/scripts/lampos-gate-grant*.py'
+      - '.github/scripts/lampos-rollout*'
+      - '.github/scripts/stable-install.py'
+      - 'os/crates/update/src/rollout.rs'
+  workflow_dispatch:
+    inputs:
+      sequence:
+        description: Pinned main build number after 21525
+        required: true
+        type: string
+      build_run:
+        description: GitHub Actions run ID of that successful main push
+        required: true
+        type: string
+      digest:
+        description: SHA-256 of the exact signed lampos-manifest.json bytes
+        required: true
+        type: string
+      gate_ids:
+        description: Comma-separated rollout identity hashes only (1 to 32)
+        required: true
+        type: string
+      expires_at:
+        description: Absolute Unix expiry in seconds, at most six hours from now
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test offline with disposable keys
+        run: |
+          python3 -IB .github/scripts/lampos-rollout-test.py
+          python3 -IB .github/scripts/lampos-gate-grant-test.py
+      - name: Record the verified build and requested scope
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -IB .github/scripts/lampos-gate-grant.py preview >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: check
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
+      github.ref == 'refs/heads/main' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      github.repository_id == '1259624583' && github.repository_owner_id == '98006261'
+    environment: lampos-update-publish
+    concurrency:
+      group: lampos-gate-grant-${{ inputs.sequence }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Sign only the dispatched Gate list and verify the uploaded bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAMPOS_UPDATE_PUBLISH: ${{ vars.LAMPOS_UPDATE_PUBLISH }}
+          LAMPOS_UPDATE_KEY: ${{ secrets.LAMPOS_UPDATE_KEY }}
+        run: python3 -IB .github/scripts/lampos-gate-grant.py publish >> "$GITHUB_STEP_SUMMARY"

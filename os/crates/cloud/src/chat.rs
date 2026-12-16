@@ -3,7 +3,7 @@
 //! a run and put on the bus as `chat/in`; what the voice sends back on
 //! `chat/out` goes out on `fd_channel` as V1's `chat.event`, its events in
 //! V1's `MonitorEvent` shape, which the app already reads. Off unless
-//! `LAMP_MESSAGES=on`.
+//! `PAI_MESSAGES=on`.
 //!
 //! As V1's (`docs/mqtt.md`, "`chat.send` + `chat.event`"): the reply's words
 //! so far go as `assistant_delta`, gathered for 250 ms so a reply is a few

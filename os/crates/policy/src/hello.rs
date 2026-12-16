@@ -16,14 +16,14 @@
 //! an hour ([`ONCE_PER_PERSON`]), by the ask's `person`, every ask with none
 //! sharing one ([`SOMEONE`]) (the first builder, 30 Oct, on the launch
 //! testers' findings).
-//! With `lamp-policy --rules` a third holds as they do: a rule the people
+//! With `pai-policy --rules` a third holds as they do: a rule the people
 //! at the lamp kept about it speaking first, by its `hello` limits
 //! ([`crate::rules`], #813).
 //!
-//! Shadow unless `lamp-policy --act hello`: decided, published and written
+//! Shadow unless `pai-policy --act hello`: decided, published and written
 //! down, and the voice says hello by its own rule.
 //!
-//! By the hard rules alone with `lamp-policy --hello-by-rule` (the first
+//! By the hard rules alone with `pai-policy --hello-by-rule` (the first
 //! builder, 30 Oct, on #4625, after #4305 took the judge out of what the lamp
 //! does): when none holds the answer is `say_now` at once, by the rule, with
 //! no wait for a model. The judge is still asked, in shadow and off the
@@ -138,7 +138,7 @@ struct Asking {
 pub const RULE_YES: f32 = 0.6;
 pub const RULE_NO: f32 = 0.1;
 
-/// How the hello question is asked (`lamp-policy --hello`).
+/// How the hello question is asked (`pai-policy --hello`).
 #[derive(Clone, Debug)]
 pub struct Options {
     /// How long one asking may take: at most [`MOST_ASKING`].
@@ -156,25 +156,25 @@ pub struct Options {
     /// and the voice says hello or not as they say. Off unless set.
     pub act: bool,
     /// It also answers a skill's ask to say hello (`skills/ask`, `act`
-    /// `hello`, `lamp-policy --gate`, #939), as it answers the voice's
+    /// `hello`, `pai-policy --gate`, #939), as it answers the voice's
     /// arrivals. Off unless set.
     pub gate: bool,
     /// With the gate, it also answers an add-on's say (`addon/ask`,
-    /// `lamp-policy --addons`, #2530 part 2), by the moment question. Off
+    /// `pai-policy --addons`, #2530 part 2), by the moment question. Off
     /// unless set.
     pub addons: bool,
     /// It obeys what the people at the lamp asked about speaking first
-    /// (`memory/rules`, `lamp-policy --rules`, [`crate::rules`], #813), and
+    /// (`memory/rules`, `pai-policy --rules`, [`crate::rules`], #813), and
     /// so does the moment question beside it. Off unless set.
     pub rules: bool,
     /// Only talk to the lamp or by it counts toward [`QUIET_FOR`]
-    /// (`lamp-policy --hello-quiet to-the-lamp`, #1155): a turn whose answer
+    /// (`pai-policy --hello-quiet to-the-lamp`, #1155): a turn whose answer
     /// the voice held back as not said to the lamp (`voice/turn`) is taken
     /// back from the quiet. The hold while the voice listens, thinks or
     /// speaks is unchanged, so a hello never comes over someone talking.
     /// Off unless set: all talk counts, as before.
     pub quiet_to_the_lamp: bool,
-    /// The hard rules alone decide (`lamp-policy --hello-by-rule`, the first
+    /// The hard rules alone decide (`pai-policy --hello-by-rule`, the first
     /// builder on #4625): a pass is `say_now` at once, by the rule, and the
     /// judge is asked only in shadow, its answer logged and never acted on.
     /// Off unless set.
@@ -737,7 +737,7 @@ impl Hello {
             spoke_up_last_hour: u32::try_from(self.unasked.len()).unwrap_or(u32::MAX),
         };
         // What holds a reminder the person set at a natural pause
-        // (`LAMP_REMINDER_WAITS_FOR_POLICY`): the voice listening, thinking or
+        // (`PAI_REMINDER_WAITS_FOR_POLICY`): the voice listening, thinking or
         // speaking, or talk within `moment::REMINDER_QUIET` (a line heard, or
         // the voice busy, counted to when it stopped: `talked`).
         let reminder_talking = self.voice_busy()

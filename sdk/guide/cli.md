@@ -16,7 +16,8 @@ CLI default. It refuses ambiguous names. Use an IP address to disambiguate. Run
 `pai use --clear` to clear the default. One command can override the choice with
 `pai --robot NAME doctor`. A shell can override it with `export ROBOT=lamp-1a2b.local`.
 Python reads `ROBOT` when `pai.connect()` has no address. A CLI option takes precedence
-over the environment. The saved name is only used by the CLI.
+over the environment. With rc3, only the CLI tries the saved name. In the rc4 checkout,
+both try the saved name, then a single local simulator on macOS or Linux.
 
 The remaining examples use the lamp profile in `pai sim`. Keep the simulator running
 and copy its `export ROBOT=…` line before following along.
@@ -33,18 +34,19 @@ pai --version
 It prints:
 
 ```text
-pai 0.1.113rc2 (physical-ai-sdk)
+pai 0.1.113rc3 (physical-ai-sdk)
 ```
 
 ## `hello` · The first thing to run (0.1.53)
 
-Name your robot to request a nod. A robot without `body/mood` reports that it connected without moving. On the desk lamp, enable **Connect SDK** in its app.
+Name your robot to request a nod. A robot without `body/mood` reports that it connected without moving. The bridge starts automatically after setup on the robot’s own network.
 
 ```sh
 pai hello lamp-1a2b
 ```
 
-With no name (and no `ROBOT`), `pai hello` only looks along the network this computer is on (its own
+In the rc4 checkout, with no name, `ROBOT` or saved choice, `pai hello` tries the only local simulator.
+Otherwise, without an explicit target, it looks along the network this computer is on (its own
 subnet, a /22 at most) for robot bridges on port 8765. It reports what it finds and moves nothing, even with a saved selection.
 `start.sh` beside this page installs the kit and runs it, one command from nothing.
 
@@ -78,7 +80,7 @@ pai doctor
 It prints:
 
 ```text
-ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc2
+ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc3
 ok    the robot: 127.0.0.1:64522
 ok    the address is 127.0.0.1
 ok    127.0.0.1:64522 takes connections
@@ -95,12 +97,14 @@ Lists every topic with its type, then every service. `--topics` or `--services` 
 pai ls
 ```
 
-It prints:
+The `physical-ai-sdk` 0.1.113rc3 simulator printed these two entries.
+That release prints `lamp_msgs/`. The renamed bridge uses `pai_msgs/` for
+the same types.
 
 ```text
 topics:
-  air/state               lamp_msgs/AirState
-  body/gesture            lamp_msgs/BodyGesture
+  air/state                 lamp_msgs/AirState
+  body/gesture              lamp_msgs/BodyGesture
 ```
 
 ## `info` · What a topic or service is
@@ -439,8 +443,12 @@ lock: the robot's door asks no password, and a program you let the agent deploy 
 
 ## `deploy` · Put a program on the lamp
 
-Copies a file, or a folder with `main.py`, to the lamp and starts it: at most 5 MiB.
-It runs with Python's standard library and `lamp` only, not what you pip-installed on your laptop.
+Deploy a single Python file or a folder with `main.py` (up to 5 MiB) to your robot or
+to `pai sim`. For the simulator, keep it running and copy its `export ROBOT=…` line
+into the terminal you use below. The full virtual lamp bundle does not host programs.
+
+On the robot, your program can use Python’s standard library and `pai`.
+Packages installed on your laptop are not copied.
 To call a web API, use `urllib.request`.
 An app's folder (`app.json` and `src/`) is not a program: it goes with [`lamp app push`](ship.md).
 `--name` and `--entry` change its name and the file to run. Save this as `heartbeat.py`:
@@ -471,7 +479,7 @@ pai deploy heartbeat.py
 It prints:
 
 ```text
-deployed heartbeat: 1 file, 188 bytes, runs heartbeat.py
+deployed heartbeat: 1 file, 187 bytes, runs heartbeat.py
 started heartbeat; pai logs heartbeat -f shows what it says
 ```
 
@@ -580,6 +588,12 @@ It prints:
 pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
 ```
 
+With `pai sim`, the second line of the push output explains that the simulator stores the skill but cannot run it.
+You can list or remove the skill, but trying to run it returns `ok: false`.
+An exit code of zero means the service replied. Check `ok` to see whether it accepted
+the request. Use a real robot or the [full virtual lamp](../../os/crates/sim/README.md#without-a-build-or-docker)
+to run the skill. After pushing, wait for `pep_talk` to appear in `pai call skills/tools`.
+
 ```sh
 pai skill push pep-talk
 ```
@@ -634,7 +648,7 @@ computer; `login` and `submit` talk to the Store. None of them needs a robot.
 `LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
 overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
-`jsonschema`: `pip install 'physical-ai-sdk[check]'`.
+`jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc3'`.
 
 These examples assume an existing app folder named `gym-coach`. Substitute your app’s path. See [the app format](../../os/docs/apps.md) for the required files.
 

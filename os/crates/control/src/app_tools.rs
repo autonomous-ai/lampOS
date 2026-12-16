@@ -1,4 +1,4 @@
-//! What lamp-control tells the voice of the running apps' tools (#8386,
+//! What pai-control tells the voice of the running apps' tools (#8386,
 //! `docs/app-tools.md`): each running app's tools
 //! file, the one its manifest names in `tools`, read from the app's
 //! installed folder once a session, held to the Store's checks as
@@ -106,7 +106,7 @@ pub fn read(folder: &Path, app: &str, title: &str, path: &str) -> Result<AppsToo
     Ok(tools)
 }
 
-/// The file at `path`, opened as lamp-skills opens a skill's files
+/// The file at `path`, opened as pai-skills opens a skill's files
 /// (`package::open_plain`): never through a link at its end (`O_NOFOLLOW`),
 /// without blocking (`O_NONBLOCK`, so a fifo in its place never hangs the
 /// thread), and checked as opened: a regular file, the one listed before
@@ -187,7 +187,7 @@ impl Lister {
             } else {
                 if !self.capped.contains(name) {
                     eprintln!(
-                        "lamp-control: app {name}: its tools are left out: {} apps' tools are told at most",
+                        "pai-control: app {name}: its tools are left out: {} apps' tools are told at most",
                         AppTools::MAX_APPS
                     );
                 }
@@ -212,13 +212,13 @@ fn read_installed(apps: &Path, name: &str) -> Option<AppsTools> {
         Ok(app) if app.tools.is_empty() => None,
         Ok(app) => {
             eprintln!(
-                "lamp-control: app {name}: {} tools read from its tools file",
+                "pai-control: app {name}: {} tools read from its tools file",
                 app.tools.len()
             );
             Some(app)
         }
         Err(why) => {
-            eprintln!("lamp-control: app {name}: no tools: its tools file {why}");
+            eprintln!("pai-control: app {name}: no tools: its tools file {why}");
             None
         }
     }
@@ -231,7 +231,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
         match bus.publisher_declared(AppTools::TOPIC, &AppTools::declaration(), "control") {
             Ok(publisher) => publisher,
             Err(error) => {
-                eprintln!("lamp-control: no app tools are told: {error}");
+                eprintln!("pai-control: no app tools are told: {error}");
                 return;
             }
         };
@@ -257,7 +257,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                     match publisher.publish_json(pai_ipc::monotonic_us(), &list) {
                         Ok(_) => said = Some((list, now)),
                         Err(error) => {
-                            eprintln!("lamp-control: the apps' tools were not told: {error}")
+                            eprintln!("pai-control: the apps' tools were not told: {error}")
                         }
                     }
                 }
@@ -265,7 +265,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
             }
         });
     if let Err(error) = spawned {
-        eprintln!("lamp-control: no app tools are told: {error}");
+        eprintln!("pai-control: no app tools are told: {error}");
     }
 }
 

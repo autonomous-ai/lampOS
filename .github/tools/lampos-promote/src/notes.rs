@@ -77,7 +77,7 @@ fn switch_of(cell: &str) -> Option<String> {
     cell.split(|c: char| c.is_whitespace() || c == '/' || c == ',')
         .map(|word| word.trim_matches('`'))
         .find(|word| {
-            (word.starts_with("LAMP_") || word.starts_with("--"))
+            (word.starts_with("LAMP_") || word.starts_with("PAI_") || word.starts_with("--"))
                 && word.len() > 2
                 && word
                     .chars()
@@ -147,7 +147,13 @@ pub fn turned_on(files: &BTreeMap<String, String>) -> BTreeMap<String, String> {
                 continue;
             }
             if let Some(rest) = line.strip_prefix("ExecStart=") {
-                for word in rest.split_whitespace().filter(|w| w.starts_with("--")) {
+                let mut words = rest.split_whitespace().peekable();
+                while let Some(word) = words.next() {
+                    if !word.starts_with("--")
+                        || (word == "--visits" && words.peek() == Some(&"environment"))
+                    {
+                        continue;
+                    }
                     on.insert(word.to_owned(), name.clone());
                 }
                 continue;
@@ -167,16 +173,31 @@ pub fn turned_on(files: &BTreeMap<String, String>) -> BTreeMap<String, String> {
             }
         }
     }
-    // lamp-seen writes LAMP_EYES_VISITS=--visits on before the eyes start
-    // (seen/src/visits.rs). The eyes alone have an empty fallback.
-    if let (Some(seen), Some(eyes)) = (files.get("lamp-seen.service"), files.get("lamp-eyes.service"))
-        && seen.lines().any(|line| line == "Before=lamp-eyes.service")
-        && seen.lines().any(|line| line == "ExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen")
-        && eyes.lines().any(|line| line == "EnvironmentFile=-/run/lampos-seen/eyes-visits.env")
-        && eyes.lines().filter_map(|line| line.strip_prefix("ExecStart="))
-            .any(|args| args.split_whitespace().any(|arg| arg == "$LAMP_EYES_VISITS"))
-    {
-        on.insert("--visits".into(), "lamp-seen.service".into());
+    // Visits are enabled only when the producer runs before the eyes and
+    // both use the same file. A mixed layout is not a working pair.
+    for (prefix, root, run) in [
+        ("lamp", "/opt/lampOS", "/run/lampos-seen"),
+        ("pai", "/opt/pai", "/run/pai-seen"),
+    ] {
+        let producer = format!("{prefix}-seen.service");
+        let consumer = format!("{prefix}-eyes.service");
+        let before = format!("Before={consumer}");
+        let write = format!("ExecStartPre={root}/seen/current/{prefix}-seen visits --folder {run}");
+        let read = format!("EnvironmentFile=-{run}/eyes-visits.env");
+        if let (Some(seen), Some(eyes)) = (files.get(&producer), files.get(&consumer))
+            && seen.lines().any(|line| line == before)
+            && seen.lines().any(|line| line == write)
+            && eyes.lines().any(|line| line == read)
+            && eyes
+                .lines()
+                .filter_map(|line| line.strip_prefix("ExecStart="))
+                .any(|args| {
+                    let mut words = args.split_whitespace();
+                    words.any(|word| word == "--visits") && words.next() == Some("environment")
+                })
+        {
+            on.insert("--visits".into(), producer);
+        }
     }
     on
 }

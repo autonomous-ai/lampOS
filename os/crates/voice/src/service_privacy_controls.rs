@@ -119,7 +119,7 @@ pub(crate) fn unreadable_retried(
                 let why = error.to_string();
                 if said.as_deref() != Some(why.as_str()) {
                     eprintln!(
-                        "lamp-voice: the microphones stay closed and the switch is read again each {} ms: {why}",
+                        "pai-voice: the microphones stay closed and the switch is read again each {} ms: {why}",
                         retry.as_millis()
                     );
                     said = Some(why);
@@ -231,7 +231,7 @@ pub(crate) fn started(worker: io::Result<Worker>) -> Result<Worker> {
 }
 
 /// How long before the voice sees its own stop an indicator failure is still
-/// the stop's (#4332). systemd's stop of `lamp-voice.service` signals the
+/// the stop's (#4332). systemd's stop of `pai-voice.service` signals the
 /// whole unit at once, so the ring writer can die a moment before the voice
 /// reads its own SIGTERM: on lamp-3e83 the stop was at 07:15:25.170 and the
 /// failure was read and cleaned up by .209, about 40 ms. A second is 25
@@ -265,7 +265,7 @@ fn run(
     // or the control-lost one it writes as it ends on a fault.
     let mut indicator_blanked = false;
     let mut indicator_kill_requested = false;
-    // With LAMP_STALLS=on, a look of the wait or a gap between looks of
+    // A look of the wait or a gap between looks of
     // 50 ms or more is a line in `stalls-wait.log`, and each of the gate's
     // own checks that long a line in its `stalls-wait-<check>.log` (#4332).
     let mut stalls = crate::stalls::Stalls::from_environment("wait");
@@ -325,7 +325,7 @@ fn run(
                         worker: None,
                         error,
                     } => {
-                        eprintln!("lamp-voice: muted indication unavailable: {error}");
+                        eprintln!("pai-voice: muted indication unavailable: {error}");
                     }
                     // A started writer keeps the verified black write and exit
                     // requirement before anything replaces it.
@@ -333,7 +333,7 @@ fn run(
                         worker: Some(mut child),
                         error,
                     } => {
-                        eprintln!("lamp-voice: muted indication unavailable: {error}");
+                        eprintln!("pai-voice: muted indication unavailable: {error}");
                         indicator_failure = Some(error);
                         indicator_failed_at = Some(monotonic_us());
                         indicator_stopped_at = stop_failed(&mut waiting.ring_held, &mut child);
@@ -379,7 +379,7 @@ fn run(
                     }
                     if let Some(error) = &indicator_failure {
                         indicator_failed_at = Some(monotonic_us());
-                        eprintln!("lamp-voice: muted indication failed: {error}");
+                        eprintln!("pai-voice: muted indication failed: {error}");
                         indicator_stopped_at = stop_failed(&mut waiting.ring_held, child);
                     }
                 }
@@ -415,7 +415,7 @@ fn run(
                                 indicator_kill_requested = true;
                                 if let Err(error) = child.request_termination() {
                                     eprintln!(
-                                        "lamp-voice: privacy indicator termination failed: {error}"
+                                        "pai-voice: privacy indicator termination failed: {error}"
                                     );
                                 }
                             }
@@ -437,11 +437,11 @@ fn run(
                 indicator_blanked = false;
                 if retried {
                     eprintln!(
-                        "lamp-voice: the muted indication's writer ended, its black write verified; the wait stays muted without its light"
+                        "pai-voice: the muted indication's writer ended, its black write verified; the wait stays muted without its light"
                     );
                 } else {
                     eprintln!(
-                        "lamp-voice: the muted indication's writer ended, its black write verified; the wait stays muted and starts it once more"
+                        "pai-voice: the muted indication's writer ended, its black write verified; the wait stays muted and starts it once more"
                     );
                     retried = true;
                     attempted = false;
@@ -474,7 +474,7 @@ fn run(
             .collect();
         if !said.is_empty() {
             eprintln!(
-                "lamp-voice: the muted indication ended with the stop, not a fault: {}",
+                "pai-voice: the muted indication ended with the stop, not a fault: {}",
                 said.join("; ")
             );
         }
@@ -821,7 +821,7 @@ fn settled<T>(result: Result<T>, cleanup: io::Result<()>) -> Result<T> {
     match cleanup {
         Err(killed) if is_unavailable(&killed) => Err(match result {
             Err(error) => {
-                eprintln!("lamp-voice: {killed}");
+                eprintln!("pai-voice: {killed}");
                 error
             }
             Ok(_) => killed.into(),

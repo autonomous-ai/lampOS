@@ -27,6 +27,7 @@ from typing import Any, BinaryIO, Callable
 
 from . import client
 from ._catalog import catalog
+from ._compat import current
 from ._version import __version__
 from .errors import LampError, NotConnected
 
@@ -53,7 +54,7 @@ ACTION_SERVICES = {
     "body/gaze": "Moves the robot",
     "body/mood": "Moves the robot",
     "eyes/who": "Reads or changes the faces the robot knows",
-    "lamp/socket": "Writes to one of the robot's sockets",
+    "robot/socket": "Writes to one of the robot's sockets",
     "schedule/call": "Reads or changes timers and reminders",
     "skills/call": "Runs a skill, which may move, light or speak",
     "skills/push": "Deploys a skill to the robot",
@@ -64,13 +65,13 @@ ACTION_SERVICES = {
     "voice/say": "Speaks aloud in the room",
 }
 # Their answers hold people's words, faces or what programs logged of them.
-PRIVATE_SERVICES = frozenset({"apps/logs", "eyes/who", "lamp/socket", "schedule/call", "tasks/call"})
+PRIVATE_SERVICES = frozenset({"apps/logs", "eyes/who", "robot/socket", "schedule/call", "tasks/call"})
 # actions/call's functions that answer with nothing of a person's. Any other (the reminders
 # read back, or one newer than this kit) needs --allow-private too.
 PLAIN_FUNCTIONS = ("light_", "volume_")
 PLAIN_FUNCTION_NAMES = frozenset({"set_reminder", "set_timer"})
 # Cannot be undone by another call.
-DESTRUCTIVE_SERVICES = frozenset({"apps/deploy", "apps/remove", "lamp/socket", "skills/push", "skills/remove"})
+DESTRUCTIVE_SERVICES = frozenset({"apps/deploy", "apps/remove", "robot/socket", "skills/push", "skills/remove"})
 
 # -- topics: every one in the catalog is in one of the two (tests/test_mcp.py) ---------------
 
@@ -81,8 +82,8 @@ body/joint_states body/limits body/stand_asked body/unplug_cancel body/unplug_re
 character/energy controls/gesture
 controls/pet controls/state controls/touch controls/touch_state diagnostics ears/classes ears/level
 ears/sudden expression/body expression/light expression/rest_request expression/rest_state
-expression/sleep_claim expression/state expression/unplug_state eyes/camera_closed eyes/near goals/set goals/state lamp/health lamp/online
-lamp/pause lamp/selftest lamp/shutdown_request light/command light/drawn light/mark light/mark_drawn
+expression/sleep_claim expression/state expression/unplug_state eyes/camera_closed eyes/light eyes/near goals/set goals/state robot/health robot/online
+robot/pause robot/selftest robot/shutdown_request light/command light/drawn light/mark light/mark_drawn
 light/outranked light/reached light/request light/state light/test logs mood/nudge mood/state name/heard
 name/near name/rising output/caps peek/monitor privacy/observation privacy/state privacy/switch reports/request
 reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request skills/events
@@ -94,7 +95,7 @@ PRIVATE_TOPICS = frozenset("""
 body/gaze_command body/mood_command memory/forget_calls skills/holds skills/tools
 addon/proposal apps/call apps/called apps/context apps/remember apps/said apps/trigger attachments/arrived
 attention/addressed camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
-humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/hands/tracked
+humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/hands/tracked
 humans/hands/wanted humans/posture humans/seems memory/forgot memory/rules messages/out mic1/audio
 mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due
 skills/ask skills/tasks speaker/audio speaker1/play tasks/status tasks/step think/slow/events voice/arrival
@@ -103,7 +104,7 @@ voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world
 
 # Publishing on these grants or takes away what the robot may see and hear.
 PERMISSION_TOPICS = ("privacy/", "voice/permission", "voice/camera_permit")
-# camera/jpeg is the one topic whose picture lamp_read gives, and so many of them at most.
+# camera/jpeg is the one topic whose picture robot_read gives, and so many of them at most.
 PICTURE_TOPIC = "camera/jpeg"
 MOST_PICTURES = 4
 # A long run of base64, bare or as a data: address, is a picture or a sound.
@@ -142,7 +143,7 @@ def _without_media(value: Any) -> Any:
 
 def is_private_topic(topic: str) -> bool:
     """A topic not known to be harmless is private: a program's own, or one newer than this kit."""
-    return topic not in PUBLIC_TOPICS
+    return current(topic) not in PUBLIC_TOPICS
 
 
 def tool_name(service: str) -> str:
@@ -247,19 +248,19 @@ class Server:
         } if self.private else {}
         found = [
             {
-                "name": "lamp_topics",
+                "name": "robot_topics",
                 "description": "The robot's topics (its live facts), each with what it is." + private,
                 "inputSchema": _object({"filter": {"type": "string", "description": "Only names holding this."}}),
                 "annotations": read,
             },
             {
-                "name": "lamp_describe",
+                "name": "robot_describe",
                 "description": "A topic's or service's fields and an example.",
                 "inputSchema": _object({"name": {"type": "string", "description": "Such as light/state."}}, ("name",)),
                 "annotations": read,
             },
             {
-                "name": "lamp_read",
+                "name": "robot_read",
                 "description": "A topic's messages: its kept value at once, else what comes while listening. "
                 "A picture or sound in one is given as its size." + private,
                 "inputSchema": _object(
@@ -277,10 +278,10 @@ class Server:
         if self.actions:
             found.append(
                 {
-                    "name": "lamp_publish",
+                    "name": "robot_publish",
                     "description": "Changes the robot. Publish one message on a topic, as a program on the robot does.",
                     "inputSchema": _object(
-                        {"topic": {"type": "string"}, "message": {"description": "Any JSON, as lamp_describe shows."}},
+                        {"topic": {"type": "string"}, "message": {"description": "Any JSON, as robot_describe shows."}},
                         ("topic", "message"),
                     ),
                     "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
@@ -304,13 +305,15 @@ class Server:
 
     def call(self, name: str, args: dict[str, Any]) -> Any:
         """One tool's answer. Raises NoSuchTool, Refused or LampError."""
-        if name == "lamp_topics":
+        if name in {"lamp_topics", "lamp_describe", "lamp_read", "lamp_publish", "lamp_socket"}:
+            name = "robot_" + name[5:]
+        if name == "robot_topics":
             return self._topics(**self._take(args, ("filter",)))
-        if name == "lamp_describe":
+        if name == "robot_describe":
             return self._describe(**self._take(args, ("name",), ("name",)))
-        if name == "lamp_read":
+        if name == "robot_read":
             return self._read(**self._take(args, ("topic", "count", "seconds", "picture"), ("topic",)))
-        if name == "lamp_publish":
+        if name == "robot_publish":
             return self._publish(**self._take(args, ("topic", "message"), ("topic", "message")))
         service = next((each for each in _services() if tool_name(each) == name), None)
         if service is None:
@@ -346,10 +349,10 @@ class Server:
 
     def _describe(self, name: str) -> Any:
         for part in ("topics", "services"):
-            entry = catalog()[part].get(name) if isinstance(name, str) else None
+            entry = catalog()[part].get(current(name)) if isinstance(name, str) else None
             if entry is not None:
                 return {"name": name, "is": part[:-1], **entry}
-        raise Refused(f"no topic or service {name!r} in this kit's reference; lamp_topics lists the topics")
+        raise Refused(f"no topic or service {name!r} in this kit's reference; robot_topics lists the topics")
 
     def _read(self, topic: str, count: int = 1, seconds: float = 3.0, picture: bool = False) -> Any:
         if not isinstance(topic, str):
@@ -431,7 +434,7 @@ class Server:
 
     def instructions(self) -> str:
         return (
-            f"One lamp ({self.target}). lamp_topics and lamp_read look; lamp_describe gives fields. "
+            f"One lamp ({self.target}). robot_topics and robot_read look; robot_describe gives fields. "
             + ("You may change it: it is in a room with people, so move and speak only as asked. "
                if self.actions else f"Read-only: nothing here moves or speaks ({ACTIONS_FLAG} would). ")
             + ("" if self.private else f"Words heard and said, pictures and faces are not given ({PRIVATE_FLAG} would).")
@@ -449,7 +452,7 @@ class Server:
         except Refused as error:
             said, failed = str(error), True
         except NotConnected as error:
-            said, failed = f"the robot wasn't reached: {error}. It needs Connect SDK on; pai doctor says more.", True
+            said, failed = f"the robot wasn't reached: {error}. Check the address and network with pai doctor.", True
         except LampError as error:
             said, failed = str(error), True
         if len(said) > MOST_RESULT:

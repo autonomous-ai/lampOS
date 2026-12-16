@@ -10,7 +10,14 @@ skip the motion step. If the robot has no `body/mood`, `pai move` reports that t
 five-joint move is unavailable. Without a ring, skip the light steps. If `light/state`
 never appears, the read times out. Use `pai sim` to try both parts.
 
-With the robot standing fully, turn a little and back:
+With `pai sim`, skip the height checks and run the move below.
+
+Before moving a real lamp, clear the space around it, run `pai doctor` and check for
+100% height in the app. A folded lamp unfolds on its first move. A saved lower height
+still limits the move after it unfolds. See [lesson 3](03-services.md) or use `pai sim`
+to leave the owner’s setting alone.
+
+To turn a little and back:
 
 ```sh
 pai move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
@@ -37,7 +44,9 @@ Each frame is five joints' degrees from standing:
 [Moves and gestures](../../../python/README.md#moves-and-gestures) lists the gestures `body/mood` plays.
 Reuse a move's name: new frames replace it. The body keeps only 64 names.
 
-Change the saved light colour. It is the person's own setting, so note it first:
+The simulator may start with the light on. The example below starts with it off.
+Before changing the saved light colour, record the actual `on` and `colour` values
+so you can restore the person's settings.
 
 ```sh
 pai echo light/state --once --timeout 2 --json

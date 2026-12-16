@@ -8,7 +8,7 @@ use std::{
 };
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-controls");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-controls");
 const CLOCK: &str = "privacy-test";
 
 struct Root(PathBuf);
@@ -25,8 +25,8 @@ impl Root {
     fn command(&self) -> Command {
         let mut command = Command::new(PROGRAM);
         command
-            .env_remove("LAMP_PRIVACY_CONTROLS")
-            .env("LAMP_BUS_ROOT", self.0.join("must-not-exist"));
+            .env_remove("PAI_PRIVACY_CONTROLS")
+            .env("PAI_BUS_ROOT", self.0.join("must-not-exist"));
         command
     }
     fn replay(&self, touch: bool) -> Command {
@@ -79,7 +79,7 @@ fn absent_off_and_other_values_preserve_exact_replay_output_and_open_no_bus() {
     for value in ["off", "ON", "true", "", "no-slide"] {
         let output = root
             .replay(false)
-            .env("LAMP_PRIVACY_CONTROLS", value)
+            .env("PAI_PRIVACY_CONTROLS", value)
             .output()
             .unwrap();
         assert_eq!(output.status, absent.status);
@@ -94,7 +94,7 @@ fn selected_legacy_replay_uses_explicit_wiring_without_opening_the_chip() {
     let root = Root::new();
     let output = root
         .replay(false)
-        .env("LAMP_PRIVACY_CONTROLS", "on")
+        .env("PAI_PRIVACY_CONTROLS", "on")
         .arg("--pins")
         .arg(fixture("privacy-pins.json"))
         .output()
@@ -129,7 +129,7 @@ fn privacy_only_touch_profile_has_real_controls_frames_without_invented_touch_so
     let root = Root::new();
     let output = root
         .replay(true)
-        .env("LAMP_PRIVACY_CONTROLS", "on")
+        .env("PAI_PRIVACY_CONTROLS", "on")
         .args(["--touch", "--pins"])
         .arg(fixture("privacy-pins.json"))
         .output()
@@ -171,7 +171,7 @@ fn privacy_only_profile_is_not_silently_enabled_when_off() {
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("needs LAMP_PRIVACY_CONTROLS=on"),
+        String::from_utf8_lossy(&output.stderr).contains("needs PAI_PRIVACY_CONTROLS=on"),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -195,13 +195,13 @@ fn a_privacy_section_with_hand_inputs_is_refused_when_off_as_before() {
         let mut command = root.replay(true);
         command.args(["--touch", "--pins"]).arg(&wiring);
         if let Some(value) = value {
-            command.env("LAMP_PRIVACY_CONTROLS", value);
+            command.env("PAI_PRIVACY_CONTROLS", value);
         }
         let output = command.output().unwrap();
         assert!(!output.status.success(), "{value:?}");
         assert!(output.stdout.is_empty());
         assert!(
-            String::from_utf8_lossy(&output.stderr).contains("needs LAMP_PRIVACY_CONTROLS=on"),
+            String::from_utf8_lossy(&output.stderr).contains("needs PAI_PRIVACY_CONTROLS=on"),
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
@@ -215,7 +215,7 @@ fn shadow_and_enable_change_only_existing_authority_not_electrical_evidence() {
     let run = |enabled| {
         let mut command = root.replay(false);
         command
-            .env("LAMP_PRIVACY_CONTROLS", "on")
+            .env("PAI_PRIVACY_CONTROLS", "on")
             .arg("--pins")
             .arg(fixture("privacy-pins.json"));
         if enabled {

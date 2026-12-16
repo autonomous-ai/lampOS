@@ -87,7 +87,7 @@ pub struct Finished {
     /// What it saw (empty unless answered).
     pub seen: Vec<DoingSeen>,
     /// Its tiredness, desk work and celebrating ([`sitting::read_more`]),
-    /// kept only with `LAMP_SEEN_MORE_DOINGS=on`; nothing unless answered.
+    /// kept only with `PAI_SEEN_MORE_DOINGS=on`; nothing unless answered.
     pub more: sitting::More,
 }
 
@@ -137,7 +137,7 @@ fn kind(what: pai_msgs::Doing) -> &'static str {
 }
 
 impl Note {
-    /// The journal's line, without the `lamp-seen: ` prefix. `stopped` says
+    /// The journal's line, without the `pai-seen: ` prefix. `stopped` says
     /// why a burst was aborted (the gate's word, or the camera); `labels`
     /// ([`crate::JOURNAL_LABELS`]) names what was seen, off counts only.
     pub fn line(&self, stopped: &str, labels: bool) -> String {
@@ -304,7 +304,7 @@ impl Activity {
         self.counts
     }
 
-    /// The bursts' retreat: `warn` on `lamp/health` while it holds.
+    /// The bursts' retreat: `warn` on `robot/health` while it holds.
     pub fn retreat(&self) -> Retreat {
         self.retreat
     }

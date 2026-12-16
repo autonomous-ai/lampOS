@@ -1,7 +1,7 @@
 //! Each action routed to the part of the lamp that already does it
 //! (docs/control.md, "Routing"), held to that part's own limits:
 //!
-//! - `gesture` and `move` → the body's mood socket, as lamp-skills sends
+//! - `gesture` and `move` → the body's mood socket, as pai-skills sends
 //!   them (`pai_skills::body_ask`), at `skill` priority with the source
 //!   `control:<client>`. The body plays them with its own move check, reach,
 //!   speed and anti-tip limits, or drops them with why in its journal.
@@ -51,7 +51,7 @@
 //!
 //! The priority is this part's, never the caller's: a client cannot claim
 //! more than `skill`. With the parts' own caller check (#3720, Ten's caps)
-//! the body and the ring hold `lamp-control` to `skill` as well.
+//! the body and the ring hold `pai-control` to `skill` as well.
 //!
 //! - `look` at `ahead` or `{yaw, pitch}` → the body's lease socket, under
 //!   the lease the door holds for the computer (`crate::body_lease`); its
@@ -202,7 +202,7 @@ pub const MOVE_NAME: &str = "control";
 pub const NOT_IN_THIS_RELEASE: &str =
     "not in this release: look at who said the lamp's name (the lamp has no sound direction)";
 
-/// The lamp's parts, as `lamp-control` reaches them.
+/// The lamp's parts, as `pai-control` reaches them.
 pub struct Lamp {
     pub body: Option<PathBuf>,
     pub light: Option<Box<dyn LightOut>>,
@@ -220,13 +220,13 @@ pub struct Lamp {
     datagram: Option<UnixDatagram>,
     /// The boot's monotonic clock (`CLOCK_MONOTONIC`), the one a claim's
     /// `until_us` is read against: not the door's own, which starts with
-    /// lamp-control (the Reviewer-lead's P2 on #3805).
+    /// pai-control (the Reviewer-lead's P2 on #3805).
     clock: fn() -> u64,
     /// Whether the body follows the hand in view while the lease holds,
     /// told to it on the lease socket (`crate::body_lease`); none without
     /// one.
     follow: Option<crate::body_lease::Follower>,
-    /// lamp-actions' call socket (`--actions-socket`), where the speaker's
+    /// pai-actions' call socket (`--actions-socket`), where the speaker's
     /// volume is the person's own: the same as the voice and the app set.
     actions: Option<PathBuf>,
     /// The camera, read from `camera/image` (`--camera-image-folder`); none
@@ -262,7 +262,7 @@ pub struct Lamp {
     /// The installed app the request in hand came from, its id and title
     /// (`Parts::asking_app`), for an exact `say`'s `app`.
     asking_app: Option<(String, String)>,
-    /// `agent.task`'s way to lamp-tasks, and the tasks it started
+    /// `agent.task`'s way to pai-tasks, and the tasks it started
     /// ([`Lamp::telling_tasks`]).
     agent_tasks: Option<crate::agent_tasks::AgentTasks>,
 }
@@ -375,7 +375,7 @@ impl Lamp {
         }
     }
 
-    /// `agent.task` through lamp-tasks' sockets in `dir`, and each task's
+    /// `agent.task` through pai-tasks' sockets in `dir`, and each task's
     /// steps (`tasks/step`) and end (`tasks/status`) told as `task.progress`
     /// and `task.done` to the computer that started it, by a thread of its
     /// own for each of `subscribers`.
@@ -517,7 +517,7 @@ impl Lamp {
         self
     }
 
-    /// `pose` through lamp-npu's socket at `path`.
+    /// `pose` through pai-npu's socket at `path`.
     pub fn posing(mut self, path: PathBuf) -> Self {
         self.npu = Some(crate::npu::Npu::new(path));
         self
@@ -550,13 +550,13 @@ impl Lamp {
         })))
     }
 
-    /// The `volume` op through lamp-actions' call socket at `path`.
+    /// The `volume` op through pai-actions' call socket at `path`.
     pub fn volume_through(mut self, path: PathBuf) -> Self {
         self.actions = Some(path);
         self
     }
 
-    /// One `volume` op: lamp-actions' app calls (`volume_to`, `volume_step`,
+    /// One `volume` op: pai-actions' app calls (`volume_to`, `volume_step`,
     /// `volume_muted`), which answer in numbers and change the volume as the
     /// voice and the app do, ceiling and floor included. The answer is the
     /// level it left, `{level, muted}`; `volume.changed` follows from
@@ -821,7 +821,7 @@ impl Lamp {
     /// the body takes its pose's offset off, so a standing lamp's stand pose
     /// doesn't move the frame (its `done` says where the head got to, from
     /// home too). The head's `roll` and the arm's `shoulder` and `elbow` go
-    /// as the holder's pose on the same socket (`{"pose":…}`, lamp-body's
+    /// as the holder's pose on the same socket (`{"pose":…}`, pai-body's
     /// `Posing`), in degrees as `get` `body` counts them: the roll from its
     /// found home, the arm from the folded arm; the body takes a pose only
     /// while it stands, inside the arm's window, and says `refused` with why
@@ -934,7 +934,7 @@ impl Lamp {
         match out.publish(&request) {
             Ok(0) => Err(Error::new(
                 ErrorCode::Refused,
-                "the ring took no light request (LAMP_LIGHT_REQUESTS off?)",
+                "the ring took no light request (PAI_LIGHT_REQUESTS off?)",
             )),
             Ok(_) => {
                 // Its own pixels are kept to be shown as `shows.pixels` while it
@@ -970,7 +970,7 @@ impl Lamp {
             line["by"] = json!(client);
             // An installed app's line names the app, as its socket's cgroup
             // did, never its words: the voice tells it to the model once
-            // it played whole (#8386's stopgap, `LAMP_APP_MEMORY`).
+            // it played whole (#8386's stopgap, `PAI_APP_MEMORY`).
             if let Some((id, title)) = &self.asking_app {
                 line["app"] = json!(id);
                 line["app_name"] = json!(title);
@@ -1501,7 +1501,7 @@ fn watch_mute(
         }
     }
     if voice.lock().expect("voice").forget_mute(client, seq) {
-        eprintln!("lamp-control: {client}'s mute was lifted by the voice: {why}");
+        eprintln!("pai-control: {client}'s mute was lifted by the voice: {why}");
         events(
             client,
             json!({"ev": "done", "re": re, "how": "cut_short", "why": why}),
@@ -1554,13 +1554,13 @@ fn source(client: &str) -> String {
     format!("control:{client}")
 }
 
-/// How long a call to lamp-actions may take, connecting, asking and the
+/// How long a call to pai-actions may take, connecting, asking and the
 /// answer: an `amixer` write and its readback are tens of milliseconds.
 pub const ACTIONS_WAIT: Duration = Duration::from_millis(1_500);
 
-/// One call on lamp-actions' socket, its answer when `ok`, or why not.
+/// One call on pai-actions' socket, its answer when `ok`, or why not.
 fn actions_call(path: &std::path::Path, name: &str, args: Value) -> Result<Value, String> {
-    let gone = |_| "lamp-actions is not running".to_owned();
+    let gone = |_| "pai-actions is not running".to_owned();
     let mut stream = UnixStream::connect(path).map_err(gone)?;
     stream.set_read_timeout(Some(ACTIONS_WAIT)).map_err(gone)?;
     stream.set_write_timeout(Some(ACTIONS_WAIT)).map_err(gone)?;
@@ -1572,9 +1572,9 @@ fn actions_call(path: &std::path::Path, name: &str, args: Value) -> Result<Value
     .map_err(gone)?;
     let mut line = String::new();
     std::io::BufRead::read_line(&mut BufReader::new(stream), &mut line)
-        .map_err(|_| "lamp-actions did not answer".to_owned())?;
+        .map_err(|_| "pai-actions did not answer".to_owned())?;
     let answer: Value =
-        serde_json::from_str(&line).map_err(|_| "lamp-actions said nonsense".to_owned())?;
+        serde_json::from_str(&line).map_err(|_| "pai-actions said nonsense".to_owned())?;
     if answer["ok"] == true {
         Ok(answer)
     } else {
@@ -1582,7 +1582,7 @@ fn actions_call(path: &std::path::Path, name: &str, args: Value) -> Result<Value
     }
 }
 
-/// `{level, muted}` from lamp-actions' `{"level": {"volume", "raw", ...}}`:
+/// `{level, muted}` from pai-actions' `{"level": {"volume", "raw", ...}}`:
 /// muted is a raw level of nothing.
 fn volume_of(answer: &Value) -> Option<Value> {
     let level = answer["level"]["volume"]
@@ -1595,7 +1595,7 @@ fn volume_of(answer: &Value) -> Option<Value> {
 fn not_here(part: &str) -> Error {
     Error::new(
         ErrorCode::Refused,
-        format!("{part} is not reachable from lamp-control here"),
+        format!("{part} is not reachable from pai-control here"),
     )
 }
 
@@ -1713,7 +1713,7 @@ impl Parts for Lamp {
             Op::TurnEnd {} => self.turn_end(client),
             Op::ListenSet { on } => self.listen(client, re, *on),
             Op::Pose { jpeg } => self.pose(client, jpeg),
-            // Up to five round trips to lamp-tasks: run off the door's and
+            // Up to five round trips to pai-tasks: run off the door's and
             // the parts' locks, its answer to the asking connection (Seventh's
             // P2 on #9130), so no other computer waits on it. The grant, the
             // switch's absence here and the rate were checked under the lock.
@@ -1887,7 +1887,7 @@ impl Parts for Lamp {
         // no one's business: the cue is a courtesy, never a reason to fail.
         if matches!(out.publish(&request), Ok(delivered) if delivered > 0) {
             eprintln!(
-                "lamp-control: pairing cue: a pulse asked of the ring (a new computer was let in)"
+                "pai-control: pairing cue: a pulse asked of the ring (a new computer was let in)"
             );
         }
     }
@@ -2072,7 +2072,7 @@ mod tests {
                 json!({"permitted": true}),
             ),
             (
-                "lamp/pause",
+                "robot/pause",
                 json!({"paused": true}),
                 json!({"paused": false}),
             ),
@@ -2412,7 +2412,7 @@ mod tests {
         );
     }
 
-    /// lamp-actions' call socket answering `calls` the way it does: each
+    /// pai-actions' call socket answering `calls` the way it does: each
     /// asked line is kept, and the level moves as the voice's own steps do.
     fn actions(name: &str, calls: usize) -> (PathBuf, std::thread::JoinHandle<Vec<Value>>) {
         let dir = dir(name);
@@ -2450,7 +2450,7 @@ mod tests {
 
     /// `pose` (#7415): off without an NPU socket; never while the
     /// lamp is private, or with no watch to say it isn't; else sent on to
-    /// lamp-npu off the door's lock, its answer given back, and dropped if
+    /// pai-npu off the door's lock, its answer given back, and dropped if
     /// the lamp turned private meanwhile.
     #[test]
     fn a_pose_goes_to_the_npu_service_and_never_while_private() {

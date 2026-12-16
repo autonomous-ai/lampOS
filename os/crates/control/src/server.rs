@@ -13,7 +13,7 @@
 //! The admin socket is the owner's side ([`admin`]): a pairing code with its
 //! grants, a revoke, the list of paired computers. It is a Unix socket only
 //! the door's own user may open; the app reaches it through the lamp's cloud
-//! part (lamp-cloud's `control.code`, `control.clients` and `control.revoke`,
+//! part (pai-cloud's `control.code`, `control.clients` and `control.revoke`,
 //! docs/cloud.md).
 
 use std::collections::BTreeSet;
@@ -110,7 +110,7 @@ pub const HANDSHAKE_WITHIN: Duration = Duration::from_secs(10);
 /// The most connections at once, from anyone. 128 (was 32, 3 Dec 2026) for
 /// up to 128 paired computers ([`crate::pairing::CLIENTS_MAX`]): measured on
 /// 3 Dec at idle on x86, 128 TLS WebSocket connections added 20.9 MB to
-/// lamp-control's memory (about 163 kB each, one thread, nothing per
+/// pai-control's memory (about 163 kB each, one thread, nothing per
 /// connection but its buffers).
 pub const CONNECTIONS_MAX: usize = 128;
 /// The most connections at once from one address. 16 (was 4, 3 Dec 2026,
@@ -202,13 +202,13 @@ fn tell_until_answered(socket: &std::path::Path, request: &Value) -> bool {
     loop {
         match crate::push::ask_helper(socket, request, crate::push::ASK_WAIT) {
             Ok(answer) => {
-                eprintln!("lamp-control: told the helper {request}: {answer}");
+                eprintln!("pai-control: told the helper {request}: {answer}");
                 return true;
             }
             Err(error) => match waits.next() {
                 Some(wait) => {
                     eprintln!(
-                        "lamp-control: telling the helper {request}: {error}; again in {} s",
+                        "pai-control: telling the helper {request}: {error}; again in {} s",
                         wait.as_secs()
                     );
                     std::thread::sleep(*wait);
@@ -219,7 +219,7 @@ fn tell_until_answered(socket: &std::path::Path, request: &Value) -> bool {
                 // sets a computer's state (the Reviewer-lead's P3 on #4027).
                 None => {
                     eprintln!(
-                        "lamp-control: gave up telling the helper {request} after {} tries: {error}; it may still be served",
+                        "pai-control: gave up telling the helper {request} after {} tries: {error}; it may still be served",
                         RETRY_AFTER.len() + 1
                     );
                     return false;
@@ -284,7 +284,7 @@ pub struct Shared {
     /// Where the owner's yeses to skills' tasks are kept (`--state-dir`,
     /// [`crate::task_yes`]): none, and the yes requests are refused.
     task_yes: Mutex<Option<PathBuf>>,
-    /// The owner's yeses to apps and what lamp-control holds of them
+    /// The owner's yeses to apps and what pai-control holds of them
     /// ([`crate::app_yes`]), in memory only.
     apps: Mutex<(crate::app_yes::Yeses, crate::app_yes::Live)>,
     /// Where the installed apps are (`crate::app_yes::APPS_DIR` unless the
@@ -316,8 +316,8 @@ pub struct Shared {
     /// Whether a cue is being shown right now: the one slot a cue takes, so a
     /// second pairing while one runs drops its cue and never queues it.
     cue_busy: std::sync::atomic::AtomicBool,
-    /// Whether the door listens on the network: false while lamp-control serves only the owner's side
-    /// and skill runs (`LAMP_CONTROL` not on, #6059). What `{"clients": true}` says as `listening`, so
+    /// Whether the door listens on the network: false while pai-control serves only the owner's side
+    /// and skill runs (`PAI_CONTROL` not on, #6059). What `{"clients": true}` says as `listening`, so
     /// the app does not show "On" for a socket with no door behind it (#5299, the App Only E2E).
     listening: std::sync::atomic::AtomicBool,
     /// Why the lamp ended a connection (a revoke, a change of grants), by connection:
@@ -372,14 +372,14 @@ impl Shared {
     }
 
     /// `{"mint": {"skill", "run", "expires_in_ms"?}}` on the admin socket:
-    /// lamp-control reads the owner's yes itself and names exactly its grants.
+    /// pai-control reads the owner's yes itself and names exactly its grants.
     /// A yes kept with no grant (a skill whose code uses nothing of the
     /// lamp's) mints a token that names none: its run may say hello and
     /// nothing that needs a grant. No yes, or one that no longer holds, is
     /// refused.
     ///
-    /// A skill's mint with `"asked_aloud": true` (#8475, lamp-tasks' word
-    /// from lamp-skills' hand-over of the voice's named call, on the admin
+    /// A skill's mint with `"asked_aloud": true` (#8475, pai-tasks' word
+    /// from pai-skills' hand-over of the voice's named call, on the admin
     /// socket no run reaches) marks the run so
     /// ([`crate::runs::Run::asked_aloud`]): its writes may then go with no
     /// yes, the voice's record naming the skill. Anything else marks none.
@@ -461,7 +461,7 @@ impl Shared {
         let live = match minted {
             Ok(live) => live,
             Err(why) => {
-                eprintln!("lamp-control: run {run} of skill {skill}: no token made: {why}");
+                eprintln!("pai-control: run {run} of skill {skill}: no token made: {why}");
                 return json!({"error": why});
             }
         };
@@ -470,7 +470,7 @@ impl Shared {
         let names = grant_names(&live.grants.iter().copied().collect::<Vec<_>>());
         let expires_in_ms = live.until_us.saturating_sub(now) / 1_000;
         eprintln!(
-            "lamp-control: run {run} of skill {skill}: a token for [{names}], {} s{}",
+            "pai-control: run {run} of skill {skill}: a token for [{names}], {} s{}",
             expires_in_ms / 1_000,
             if asked_aloud {
                 ", the owner's named ask"
@@ -530,7 +530,7 @@ impl Shared {
         let names = grant_names(&live.grants.iter().copied().collect::<Vec<_>>());
         let expires_in_ms = live.until_us.saturating_sub(now) / 1_000;
         eprintln!(
-            "lamp-control: run {run}: a make's tried run, a token for [{names}], its writes stubbed"
+            "pai-control: run {run}: a make's tried run, a token for [{names}], its writes stubbed"
         );
         json!({"token": token, "run": run, "skill": skill, "grants": live.grants, "expires_in_ms": expires_in_ms, "tried": true})
     }
@@ -544,7 +544,7 @@ impl Shared {
         };
         self.parts.lock().expect("parts").gone(&ended.client, now);
         self.close_client(&ended.client, crate::runs::CLOSED_ENDED);
-        eprintln!("lamp-control: run {run} of skill {}: {why}", ended.skill);
+        eprintln!("pai-control: run {run} of skill {}: {why}", ended.skill);
         true
     }
 
@@ -560,7 +560,7 @@ impl Shared {
             drop(parts);
             self.close_client(&run.client, crate::runs::CLOSED_ENDED);
             eprintln!(
-                "lamp-control: run {} of skill {}: its time is up",
+                "pai-control: run {} of skill {}: its time is up",
                 run.run, run.skill
             );
         }
@@ -650,7 +650,7 @@ impl Shared {
     }
 
     /// The folder the owner's yeses to skills' tasks are kept in
-    /// ([`crate::task_yes`], lamp-control's `--state-dir`).
+    /// ([`crate::task_yes`], pai-control's `--state-dir`).
     pub fn set_task_yes_folder(&self, folder: PathBuf) {
         *self.task_yes.lock().expect("task_yes") = Some(folder);
     }
@@ -691,7 +691,7 @@ impl Shared {
                         found = std::fs::read(package).ok().and_then(|bytes| {
                             crate::pushed_moves::found_in(&bytes, &pai_body::moves::check)
                                 .map_err(|why| {
-                                    eprintln!("lamp-control: skill.push: its moves: {why}")
+                                    eprintln!("pai-control: skill.push: its moves: {why}")
                                 })
                                 .ok()
                         });
@@ -703,12 +703,12 @@ impl Shared {
                             let door = shared.door.lock().expect("door");
                             if door.rev_of(&ask.client) != ask.rev {
                                 eprintln!(
-                                    "lamp-control: skill.push: its moves not kept: the pairing changed"
+                                    "pai-control: skill.push: its moves not kept: the pairing changed"
                                 );
                             } else {
                                 if let Err(error) = store.keep(&ask.client, &moves) {
                                     eprintln!(
-                                        "lamp-control: skill.push: keeping its moves: {error}"
+                                        "pai-control: skill.push: keeping its moves: {error}"
                                     );
                                 }
                                 found = Some(moves);
@@ -776,7 +776,7 @@ impl Shared {
             if let Some(path) = ask.request["install_pushed"]["path"].as_str() {
                 match std::fs::remove_file(path) {
                     Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                        eprintln!("lamp-control: app.push: removing the staged package: {error}");
+                        eprintln!("pai-control: app.push: removing the staged package: {error}");
                     }
                     _ => {}
                 }
@@ -784,7 +784,7 @@ impl Shared {
             if reply["ok"] == true {
                 let app = &reply["app"];
                 eprintln!(
-                    "lamp-control: app.push: {} {} installed from {}",
+                    "pai-control: app.push: {} {} installed from {}",
                     app["name"].as_str().unwrap_or_default(),
                     app["version"].as_str().unwrap_or_default(),
                     ask.client
@@ -801,7 +801,7 @@ impl Shared {
                 );
                 if let Err(error) = said {
                     eprintln!(
-                        "lamp-control: app.push: the line was not said: {}",
+                        "pai-control: app.push: the line was not said: {}",
                         error.why
                     );
                 }
@@ -865,7 +865,7 @@ impl Shared {
             && !owed.is_empty()
         {
             eprintln!(
-                "lamp-control: telling the apps' helper {} change(s) owed from before",
+                "pai-control: telling the apps' helper {} change(s) owed from before",
                 owed.len()
             );
             self.tell_apps_helper(owed);
@@ -951,11 +951,11 @@ impl Shared {
             if refusal_due(&mut logged, peer, Instant::now()) {
                 if mine >= limits.per_peer {
                     eprintln!(
-                        "lamp-control: connections from {peer} at the limit ({})",
+                        "pai-control: connections from {peer} at the limit ({})",
                         limits.per_peer
                     );
                 } else {
-                    eprintln!("lamp-control: connections at the limit ({})", limits.total);
+                    eprintln!("pai-control: connections at the limit ({})", limits.total);
                 }
             }
             return None;
@@ -1221,7 +1221,7 @@ impl Shared {
                         }
                     }
                     eprintln!(
-                        "lamp-control: a finished line heard ({} words): {listening} listening for {phrases} phrases, {} told",
+                        "pai-control: a finished line heard ({} words): {listening} listening for {phrases} phrases, {} told",
                         crate::protocol::phrase_words(&text).len(),
                         heard.len()
                     );
@@ -1463,7 +1463,7 @@ impl Shared {
         }
         for each in &called {
             eprintln!(
-                "lamp-control: app {}: call {}: {}",
+                "pai-control: app {}: call {}: {}",
                 each.app,
                 each.call,
                 crate::app_calls::outcome(each)
@@ -1563,7 +1563,7 @@ impl Shared {
     fn tell_context(&self, line: &pai_msgs::app_fact::AppContext, now: std::time::Instant) -> bool {
         let Some(sink) = self.context_sink.lock().expect("context_sink").clone() else {
             eprintln!(
-                "lamp-control: app {}: a context line not told: no voice to tell",
+                "pai-control: app {}: a context line not told: no voice to tell",
                 line.app
             );
             return false;
@@ -1590,7 +1590,7 @@ impl Shared {
             )
         {
             // The voice drops it at its own `for_ms` (10 minutes at most).
-            eprintln!("lamp-control: app {name}: its context line's clear was not told");
+            eprintln!("pai-control: app {name}: its context line's clear was not told");
         }
     }
 
@@ -1712,216 +1712,7 @@ pub fn acceptor(identity: &Identity) -> std::io::Result<tokio_rustls::TlsAccepto
 
 /// Serves the door on `listener` until the task is dropped, and checks the
 /// leases every [`LEASE_TICK`].
-/// Whether `ip` is local whatever interface it came by: loopback only (the
-/// lamp itself, or an ssh tunnel the owner gave), and an IPv4 address
-/// carried in IPv6 by the same rule. The rest of the lamp's own network is
-/// judged by the interface a connection arrives on ([`is_local_peer`]): a
-/// private range or a link-local address by itself is not local, since a
-/// VPN (WireGuard, a tailnet, ZeroTier) hands out 10/8, fc00::/7 and its
-/// own fe80:: from anywhere (Thirteen's P2s on #4521; docs/control.md, "The
-/// wire").
-pub fn is_local(ip: std::net::IpAddr) -> bool {
-    match ip {
-        std::net::IpAddr::V4(v4) => v4.is_loopback(),
-        std::net::IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return is_local(std::net::IpAddr::V4(v4));
-            }
-            v6.is_loopback()
-        }
-    }
-}
-
-/// Whether network interface `iface` is a physical LAN, Ethernet or
-/// Wi-Fi: Ethernet-type (`/sys/class/net/IFACE/type` 1) with a device
-/// behind it (`/sys/class/net/IFACE/device`). A WireGuard, tun or tailnet
-/// interface has neither; a ZeroTier or other tap, a bridge, docker's and a
-/// veth are Ethernet-type with no device; their names are left out as well.
-pub fn is_physical(iface: &str) -> bool {
-    const VIRTUAL: [&str; 9] = [
-        "lo",
-        "wg",
-        "tun",
-        "tap",
-        "zt",
-        "tailscale",
-        "docker",
-        "veth",
-        "br-",
-    ];
-    if VIRTUAL.iter().any(|name| iface.starts_with(name)) {
-        return false;
-    }
-    let net = std::path::Path::new("/sys/class/net").join(iface);
-    std::fs::read_to_string(net.join("type")).is_ok_and(|kind| kind.trim() == "1")
-        && net.join("device").exists()
-}
-
-/// The subnets the lamp reaches directly, by its routes with no gateway:
-/// its own network, whatever addresses it uses. lamp-75c9's office LAN is
-/// 172.168.20.0/23 (30 Oct), which is none of the private ranges.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct OnLink {
-    v4: Vec<(String, u32, u32)>,
-    v6: Vec<(String, u128, u8)>,
-}
-
-impl OnLink {
-    /// Read now from `/proc/net/route` and `/proc/net/ipv6_route`; none if
-    /// they can't be read.
-    pub fn read() -> Self {
-        let text = |path| std::fs::read_to_string(path).unwrap_or_default();
-        Self::parse(
-            &text("/proc/net/route"),
-            &text("/proc/net/ipv6_route"),
-            is_physical,
-        )
-    }
-
-    /// From the two tables' text: an IPv4 route with no gateway and a mask,
-    /// an IPv6 route with no next hop and a prefix, each on an interface
-    /// `physical` says is a LAN ([`is_physical`]): never `lo`, a VPN's or a
-    /// bridge's.
-    pub fn parse(v4: &str, v6: &str, physical: impl Fn(&str) -> bool) -> Self {
-        let hex32 = |word: &str| u32::from_str_radix(word, 16).ok();
-        let v4 = v4
-            .lines()
-            .skip(1)
-            .filter_map(|line| {
-                let fields: Vec<&str> = line.split_whitespace().collect();
-                let (iface, destination, gateway, mask) = (
-                    fields.first()?,
-                    fields.get(1)?,
-                    fields.get(2)?,
-                    fields.get(7)?,
-                );
-                // Each is the address's bytes in network order, printed as
-                // the host's own number: on a little-endian lamp, read back.
-                let address = |word: &str| hex32(word).map(|n| u32::from_be_bytes(n.to_ne_bytes()));
-                let (destination, gateway, mask) =
-                    (address(destination)?, hex32(gateway)?, address(mask)?);
-                (*iface != "lo" && physical(iface) && gateway == 0 && mask != 0)
-                    .then(|| ((*iface).to_owned(), destination, mask))
-            })
-            .collect();
-        let v6 = v6
-            .lines()
-            .filter_map(|line| {
-                let fields: Vec<&str> = line.split_whitespace().collect();
-                let (destination, length, next_hop, iface) = (
-                    fields.first()?,
-                    fields.get(1)?,
-                    fields.get(4)?,
-                    fields.get(9)?,
-                );
-                let destination = u128::from_str_radix(destination, 16).ok()?;
-                let length = u8::from_str_radix(length, 16).ok()?;
-                let next_hop = u128::from_str_radix(next_hop, 16).ok()?;
-                (*iface != "lo" && physical(iface) && next_hop == 0 && (1..=128).contains(&length))
-                    .then(|| ((*iface).to_owned(), destination, length))
-            })
-            .collect();
-        Self { v4, v6 }
-    }
-
-    /// Whether `ip` is in one of the subnets.
-    pub fn holds(&self, ip: std::net::IpAddr) -> bool {
-        self.iface_of(ip).is_some()
-    }
-
-    /// The physical interface whose subnet holds `ip`, if one does.
-    pub fn iface_of(&self, ip: std::net::IpAddr) -> Option<&str> {
-        match ip {
-            std::net::IpAddr::V4(v4) => {
-                let ip = u32::from(v4);
-                self.v4
-                    .iter()
-                    .find(|(_, net, mask)| ip & mask == net & mask)
-                    .map(|(iface, _, _)| iface.as_str())
-            }
-            std::net::IpAddr::V6(v6) => {
-                if let Some(v4) = v6.to_ipv4_mapped() {
-                    return self.iface_of(std::net::IpAddr::V4(v4));
-                }
-                let ip = u128::from(v6);
-                self.v6
-                    .iter()
-                    .find(|(_, net, length)| {
-                        let mask = u128::MAX << (128 - u32::from(*length));
-                        ip & mask == net & mask
-                    })
-                    .map(|(iface, _, _)| iface.as_str())
-            }
-        }
-    }
-
-    /// Whether `ip` is in a subnet on `iface`.
-    pub fn holds_on(&self, iface: &str, ip: std::net::IpAddr) -> bool {
-        match ip {
-            std::net::IpAddr::V4(v4) => {
-                let ip = u32::from(v4);
-                self.v4
-                    .iter()
-                    .any(|(on, net, mask)| on == iface && ip & mask == net & mask)
-            }
-            std::net::IpAddr::V6(v6) => {
-                if let Some(v4) = v6.to_ipv4_mapped() {
-                    return self.holds_on(iface, std::net::IpAddr::V4(v4));
-                }
-                let ip = u128::from(v6);
-                self.v6.iter().any(|(on, net, length)| {
-                    let mask = u128::MAX << (128 - u32::from(*length));
-                    on == iface && ip & mask == net & mask
-                })
-            }
-        }
-    }
-}
-
-/// The name of the network interface with index `index`, by
-/// `/sys/class/net/*/ifindex`: an IPv6 link-local peer's scope.
-pub fn iface_named(index: u32) -> Option<String> {
-    std::fs::read_dir("/sys/class/net")
-        .ok()?
-        .flatten()
-        .find_map(|entry| {
-            let at = std::fs::read_to_string(entry.path().join("ifindex")).ok()?;
-            (at.trim().parse::<u32>().ok()? == index)
-                .then(|| entry.file_name().to_string_lossy().into_owned())
-        })
-}
-
-/// Whether a connection from `peer`, which arrived on the lamp's own
-/// address `local`, is from the lamp's own network: loopback (the lamp
-/// itself, or the owner's ssh tunnel); a link-local peer on a physical
-/// interface, by its scope (`scope_name`, `physical`); or a peer on-link on
-/// the same physical interface the connection came in on (`on_link` holds
-/// only those). Judged by the interface it arrived on, never by the
-/// address alone: ZeroTier's `zt*` has its own link-local addresses, and a
-/// VPN its own private ones (Thirteen's P2s on #4521).
-pub fn is_local_peer(
-    peer: std::net::SocketAddr,
-    local: std::net::SocketAddr,
-    on_link: &OnLink,
-    scope_name: impl Fn(u32) -> Option<String>,
-    physical: impl Fn(&str) -> bool,
-) -> bool {
-    if is_local(peer.ip()) {
-        return true;
-    }
-    if let std::net::SocketAddr::V6(v6) = peer
-        && (v6.ip().segments()[0] & 0xffc0) == 0xfe80
-    {
-        let scope = match (v6.scope_id(), local) {
-            (0, std::net::SocketAddr::V6(local)) => local.scope_id(),
-            (scope, _) => scope,
-        };
-        return scope != 0 && scope_name(scope).is_some_and(|iface| physical(&iface));
-    }
-    on_link
-        .iface_of(local.ip())
-        .is_some_and(|iface| on_link.holds_on(iface, peer.ip()))
-}
+pub use pai_msgs::lan::{OnLink, iface_named, is_local, is_local_peer, is_physical};
 
 /// The door's own clock, every [`LEASE_TICK`]: the journal's tick and the
 /// leases that lapsed, told. Started by [`serve`], or by `serve` with only
@@ -1960,7 +1751,7 @@ pub async fn serve(listener: TcpListener, tls: tokio_rustls::TlsAcceptor, shared
         });
         if remote && !shared.remote.load(Ordering::Relaxed) {
             eprintln!(
-                "lamp-control: refused a connection from {}: not on the lamp's own network",
+                "pai-control: refused a connection from {}: not on the lamp's own network",
                 peer.ip()
             );
             drop(stream);
@@ -2031,14 +1822,14 @@ pub async fn serve_agent(
             Ok(cred) => cred,
             Err(error) => {
                 eprintln!(
-                    "lamp-control: local agent socket: refused a peer: no credentials: {error}"
+                    "pai-control: local agent socket: refused a peer: no credentials: {error}"
                 );
                 continue;
             }
         };
         if !agent_peer_ok(cred.uid(), named_uid) {
             eprintln!(
-                "lamp-control: local agent socket: refused uid {} (pid {}): only {user} (uid {named_uid})",
+                "pai-control: local agent socket: refused uid {} (pid {}): only {user} (uid {named_uid})",
                 cred.uid(),
                 cred.pid().unwrap_or(-1)
             );
@@ -2049,7 +1840,7 @@ pub async fn serve_agent(
             continue;
         }
         eprintln!(
-            "lamp-control: local agent {user}: a connection from pid {}",
+            "pai-control: local agent {user}: a connection from pid {}",
             cred.pid().unwrap_or(-1)
         );
         let (shared, client, held) = (shared.clone(), client.clone(), held.clone());
@@ -2073,7 +1864,7 @@ pub async fn serve_agent(
 
 /// The run socket (docs/control.md, "The run socket"): the same WebSocket
 /// protocol on a unix socket with no TLS, for one named user (the one that
-/// runs lamp-tasks' work), and only for a connection that then says `hello`
+/// runs pai-tasks' work), and only for a connection that then says `hello`
 /// with a live one-run token. The kernel names the peer (`SO_PEERCRED`); any
 /// other uid is closed before a byte is read. Runs whose time is past end here
 /// too, once a second.
@@ -2103,13 +1894,13 @@ pub async fn serve_run(
         let cred = match stream.peer_cred() {
             Ok(cred) => cred,
             Err(error) => {
-                eprintln!("lamp-control: run socket: refused a peer: no credentials: {error}");
+                eprintln!("pai-control: run socket: refused a peer: no credentials: {error}");
                 continue;
             }
         };
         if !agent_peer_ok(cred.uid(), named_uid) {
             eprintln!(
-                "lamp-control: run socket: refused uid {} (pid {}): only {user} (uid {named_uid})",
+                "pai-control: run socket: refused uid {} (pid {}): only {user} (uid {named_uid})",
                 cred.uid(),
                 cred.pid().unwrap_or(-1)
             );
@@ -2174,7 +1965,7 @@ pub async fn serve_app_as(
         let uid = cred.as_ref().map_or(u32::MAX, |cred| cred.uid());
         let Some((name, net_unit)) = who(pid, uid) else {
             eprintln!(
-                "lamp-control: app socket: refused pid {}: in no app's unit",
+                "pai-control: app socket: refused pid {}: in no app's unit",
                 pid.unwrap_or(-1)
             );
             continue;
@@ -2183,7 +1974,7 @@ pub async fn serve_app_as(
             Ok(peer) => peer,
             Err(why) => {
                 eprintln!(
-                    "lamp-control: app socket: refused {name} (pid {}): {why}",
+                    "pai-control: app socket: refused {name} (pid {}): {why}",
                     pid.unwrap_or(-1)
                 );
                 continue;
@@ -2194,13 +1985,13 @@ pub async fn serve_app_as(
             let all: usize = held.values().sum();
             let mine = held.entry(name.clone()).or_default();
             if *mine >= crate::app_socket::MOST_EACH || all >= crate::app_socket::MOST {
-                eprintln!("lamp-control: app socket: refused {name}: too many connections");
+                eprintln!("pai-control: app socket: refused {name}: too many connections");
                 continue;
             }
             *mine += 1;
         }
         eprintln!(
-            "lamp-control: app {name} {}: a connection from pid {}",
+            "pai-control: app {name} {}: a connection from pid {}",
             peer.version,
             pid.unwrap_or(-1)
         );
@@ -2766,7 +2557,7 @@ async fn connection<S>(
 /// - `{"clients": true}` → `{"clients": [{id, name, grants, paired_at,
 ///   paired_at_unix_ms}]}`, `paired_at` in Unix seconds as the file keeps it
 ///   (for older readers) and `paired_at_unix_ms` the same in milliseconds; and
-///   `listening`, whether the door listens on the network (false when lamp-control
+///   `listening`, whether the door listens on the network (false when pai-control
 ///   serves only the owner's side and skill runs), so the admin socket's being
 ///   there is not read as the door's being open;
 /// - `{"note_changes": {"since_unix_ms": N}}`, from the voice alone →
@@ -2816,7 +2607,7 @@ fn grant_names(grants: &[Grant]) -> String {
         .join(", ")
 }
 
-/// `{"app_forget": NAME}`: an app removed, what lamp-control kept of it gone
+/// `{"app_forget": NAME}`: an app removed, what pai-control kept of it gone
 /// and its open connections closed, so a running process cannot set a panel
 /// again at once. The apps helper's alone, with the switch `on`.
 fn forget_app_op(
@@ -2867,12 +2658,12 @@ fn forget_app_op(
         None => "no state folder to mark its facts' forget in",
     };
     eprintln!(
-        "lamp-control: app {name} removed: its settings, panel and notes are gone, its connections closed, {facts}"
+        "pai-control: app {name} removed: its settings, panel and notes are gone, its connections closed, {facts}"
     );
     json!({"ok": true})
 }
 
-/// The voice's "forget everything" to lamp-control (#7245):
+/// The voice's "forget everything" to pai-control (#7245):
 /// `{"notes_forget_skills": true}`, answered `{"forgot": N}`, every made
 /// skill's notes deleted.
 pub const NOTES_FORGET_SKILLS: &str = "notes_forget_skills";
@@ -2887,7 +2678,7 @@ fn admin_answer(
         return json!({"error": "one JSON object a line"});
     };
     // A made skill's notes (#7245): its remove (`task_yes_forget`, sent
-    // by lamp-skills' remove) takes its notes too, before its yes below;
+    // by pai-skills' remove) takes its notes too, before its yes below;
     // "forget everything" (`notes_forget_skills`) takes every made
     // skill's. Forgetting grants nothing: any peer.
     if let Some(Value::String(name)) = asked.get(crate::task_yes::FORGET) {
@@ -2902,7 +2693,7 @@ fn admin_answer(
         return json!({"forgot": forgot});
     }
     // The owner's yes to a skill's task (#6305): recorded by the voice
-    // alone, checked by lamp-skills, taken back by a remove.
+    // alone, checked by pai-skills, taken back by a remove.
     let folder = shared.task_yes.lock().expect("task_yes").clone();
     if let Some(answer) = crate::task_yes::answer(
         std::path::Path::new(crate::task_yes::SKILLS),
@@ -2918,7 +2709,7 @@ fn admin_answer(
     if let Some(name) = asked.get(crate::app_yes::FORGET).and_then(Value::as_str) {
         return forget_app_op(shared, name, peer, folder.as_deref());
     }
-    // The owner's yes to an app, and what lamp-cloud reads of apps (#7415).
+    // The owner's yes to an app, and what pai-cloud reads of apps (#7415).
     {
         let mut apps = shared.apps.lock().expect("apps");
         let (yeses, live) = &mut *apps;
@@ -2954,7 +2745,7 @@ fn admin_answer(
     }
     let now = shared.now_us();
     if let Some(code) = asked.get("code") {
-        // With the door off (developer access off: `LAMP_CONTROL` not on,
+        // With the door off (developer access off: `PAI_CONTROL` not on,
         // nothing listens on the network) no pairing code is made: no
         // computer could use it, and the app must not show one. The owner's
         // side stays served for the voice's yes records and skill runs.
@@ -2998,7 +2789,7 @@ fn admin_answer(
             .count();
         shared.tell(changes);
         eprintln!(
-            "lamp-control: the owner's app took the lamp back from {}: {taken} lease(s)",
+            "pai-control: the owner's app took the lamp back from {}: {taken} lease(s)",
             client.unwrap_or("every computer")
         );
         return json!({"taken": taken});
@@ -3029,7 +2820,7 @@ fn admin_answer(
             Ok(set) => {
                 if !set.added.is_empty() || !set.removed.is_empty() {
                     eprintln!(
-                        "lamp-control: the owner's app changed the grants of {client}: added [{}], removed [{}]",
+                        "pai-control: the owner's app changed the grants of {client}: added [{}], removed [{}]",
                         grant_names(&set.added),
                         grant_names(&set.removed)
                     );
@@ -3083,9 +2874,7 @@ fn admin_answer(
     }
     if asked.get("cancel_code") == Some(&json!(true)) {
         let dropped = shared.door.lock().expect("door").cancel_code();
-        eprintln!(
-            "lamp-control: the owner's app dropped the pairing code (one was out: {dropped})"
-        );
+        eprintln!("pai-control: the owner's app dropped the pairing code (one was out: {dropped})");
         return json!({"dropped": dropped});
     }
     if let Some(Value::String(client)) = asked.get("revoke") {
@@ -3197,14 +2986,11 @@ fn said_pin(shared: &Shared, now: u64) -> bool {
     );
     match said {
         Ok(_) => {
-            eprintln!("lamp-control: the pairing check was given to the voice");
+            eprintln!("pai-control: the pairing check was given to the voice");
             true
         }
         Err(error) => {
-            eprintln!(
-                "lamp-control: the pairing check was not said: {}",
-                error.why
-            );
+            eprintln!("pai-control: the pairing check was not said: {}", error.why);
             false
         }
     }
@@ -3246,7 +3032,7 @@ pub const TOPICS: [&str; 24] = [
     "controls/gesture",
     "body/hand",
     "voice/state",
-    "lamp/pause",
+    "robot/pause",
     "voice/mute",
     "voice/privacy",
     "light/state",
@@ -3294,7 +3080,7 @@ pub fn watch_bus(
                                 if !unread_said {
                                     unread_said = true;
                                     eprintln!(
-                                        "lamp-control: {topic}: a message not read, passed over: {error}"
+                                        "pai-control: {topic}: a message not read, passed over: {error}"
                                     );
                                 }
                                 continue;
@@ -4798,7 +4584,7 @@ mod tests {
 
     /// 128 computers paired (`CLIENTS_MAX`, the owner's decision of 3 Dec 2026),
     /// each with the longest name (64 characters of 4 bytes) and every grant:
-    /// the owner's app lists them with `{"clients": true}`, and lamp-cloud
+    /// the owner's app lists them with `{"clients": true}`, and pai-cloud
     /// reads that answer's line only up to `cloud::control::ANSWER_MOST` (256 KiB
     /// since 128 computers; 64 KiB held only 16): past it the list would be cut
     /// and the app would show none. The longest case is 65 KB, a quarter of what is read.
@@ -4836,7 +4622,7 @@ mod tests {
         );
         assert!(
             line.len() < 256 * 1024 / 2,
-            "{} bytes: past half of what lamp-cloud reads",
+            "{} bytes: past half of what pai-cloud reads",
             line.len()
         );
     }

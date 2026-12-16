@@ -220,7 +220,7 @@ visible. Under V1-baseline this case cannot arise.
   logs are kept. One of them failed, with FL1, and that log is kept too.
 - **O1. Intermittent failure in Main's test.**
   `failure_notice::failure_notice_failed_transport_keeps_attempt_then_uses_existing_cancellation`
-  failed once in a full parallel macOS `lamp-voice` run with F1 applied.
+  failed once in a full parallel macOS `pai-voice` run with F1 applied.
   - It passed 10/10 alone.
   - The test expects a send to a just-dropped speaker socket to fail, which
     the Unix socket may accept once.
@@ -245,10 +245,10 @@ cargo test --locked -p pai-voice --lib
 | --- | --- |
 | `1151380d`, Linux ARM64 VM | F1 reproducer (`--ignored`) fails, ended only by the 12 s scenario limit; `pilot_faults` 22 passed and 1 ignored, in 2 of 2 runs |
 | `1151380d` content, macOS | fmt and Clippy clean; `pilot_faults` 22 passed and 1 ignored in 13 of 13 runs (10 serial, 3 parallel) |
-| `33a86363`, Linux ARM64 VM | fmt and strict workspace Clippy clean. Workspace tests exit 0. Stalls: V1 "speaker write evidence expired" 204 ms, `vad-only` "speaker acknowledgment expired" 199 ms. `pilot_faults` 24/24 in 3 of 3 runs, with the peer's longest privacy gap 7.9, 32.1 and 10.0 ms. Full `lamp-voice` library 501 passed, 0 failed, 4 ignored, in 3 of 3 runs |
-| `33a86363`, macOS | Clippy clean; the two stall tests in 6 of 6 runs with the reasons above; full `lamp-voice` library 500 passed and 1 failed (O1) in one parallel run |
+| `33a86363`, Linux ARM64 VM | fmt and strict workspace Clippy clean. Workspace tests exit 0. Stalls: V1 "speaker write evidence expired" 204 ms, `vad-only` "speaker acknowledgment expired" 199 ms. `pilot_faults` 24/24 in 3 of 3 runs, with the peer's longest privacy gap 7.9, 32.1 and 10.0 ms. Full `pai-voice` library 501 passed, 0 failed, 4 ignored, in 3 of 3 runs |
+| `33a86363`, macOS | Clippy clean; the two stall tests in 6 of 6 runs with the reasons above; full `pai-voice` library 500 passed and 1 failed (O1) in one parallel run |
 
-| `95523a26` (r2), Linux ARM64 VM | fmt and strict workspace Clippy clean. `pilot_faults` 30/30 in 3 of 3 runs, with the peer's longest privacy gap 6.9–8.9 ms. Every stall control ended 199–210 ms after the stall with its expected reason. Full `lamp-voice` library 507 passed, 0 failed, 4 ignored, in 2 of 2 runs |
+| `95523a26` (r2), Linux ARM64 VM | fmt and strict workspace Clippy clean. `pilot_faults` 30/30 in 3 of 3 runs, with the peer's longest privacy gap 6.9–8.9 ms. Every stall control ended 199–210 ms after the stall with its expected reason. Full `pai-voice` library 507 passed, 0 failed, 4 ignored, in 2 of 2 runs |
 | `95523a26` content, macOS | Clippy clean; `pilot_faults` 30/30 in 5 of 5 serial runs, with the peer's longest privacy gap 14.5–32.6 ms |
 
 Earlier failures, all retained: FL1 (2), FL2 (1) and O1 (1), above. The
@@ -285,7 +285,7 @@ The installed pilot continues to use the earlier qualified binary.
 Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
 2026-10-15, no longer end the service:
 
-- **The microphone busy at start.** `systemctl restart lamp-voice` on
+- **The microphone busy at start.** `systemctl restart pai-voice` on
   lamp-52e6 found the microphone busy (`snd_pcm_open failed with errno 16`)
   330 ms after the old process had gone, once in three restarts; the power
   cut that morning did the same. The capture worker now tries the open again
@@ -297,7 +297,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   `module-suspend-on-idle` lets go, 5 s idle by default. On the first busy
   answer the worker says who holds the device, from `/proc/*/fd` links to
   its `/dev/snd/pcmC<card>D<dev>c`, by pid and process name only (never the
-  command line): `lamp-voice: capture: microphone busy at start (held by
+  command line): `pai-voice: capture: microphone busy at start (held by
   pulseaudio[80598], looked up in N ms); waiting up to 8 s`, or `holder not
   visible` when no holder can be read. The scan runs on the capture thread
   before the mic is open, so it stops after 100 ms (checked at every
@@ -324,10 +324,10 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   during the wait opens nothing and ends the worker. A microphone lost
   mid-run is the next item. A wait that ended with
   the microphone open is said in one plain line, the same in three places:
-  the journal (`lamp-voice: capture: the voice mic was off USB for 4.3 s at
+  the journal (`pai-voice: capture: the voice mic was off USB for 4.3 s at
   start; opened on try 18`, or `was busy`), the session's events
   (`mic_waited_at_start`, with `said` and the numbers) and the voice's
-  health, so `lamp-health show` names it beside `voice` (after the link's
+  health, so `pai-health show` names it beside `voice` (after the link's
   warning, if the link is down) until the next capture start: the voice's
   own, or the one after a mute or a sleep, which clears it if the microphone
   opened at once.
@@ -372,7 +372,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
     microphone's retention heartbeat, and counts it again from the reopen;
     past 11.5 s (`DEVICE_GONE_MOST_US`: the worker's 10 s and a stall's
     1.5 s) it ends the run itself.
-  - The journal says three lines: `lamp-voice: capture: the microphone went
+  - The journal says three lines: `pai-voice: capture: the microphone went
     mid-run (errno 19): waiting up to 10 s for it` (`speaker: the speaker
     went …` for the speaker), then `… came back after N ms: the voice goes
     on`, or `… is not back after 10 s: the run ends`.
@@ -429,7 +429,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   no lease can lapse. At the first busy answer it tells the coordinator
   (`busy_at_start`), which waits for its readiness up to 20 s longer, once,
   keeps the other workers' leases renewed meanwhile, and still ends the
-  start on a stop. The journal says `lamp-voice: speaker: the speaker
+  start on a stop. The journal says `pai-voice: speaker: the speaker
   plug:device_speaker is busy at start; waiting up to 20 s for it, as the
   microphone waits for its own`, then, once open, `the speaker was busy for
   9.2 s at start; opened on try 185`. Its holder is not looked up.
@@ -449,7 +449,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   and no unit is ordered after slow ones, which would delay every boot. A
   speaker busy at start gets its 20 s on top of its own bound, so 20 s
   plus 10 s with the grace. The journal says once per worker given it
-  `lamp-voice: capture was given the young-boot grace (system up 31 s):
+  `pai-voice: capture was given the young-boot grace (system up 31 s):
   readiness bound 10 s`.
   Off Linux there is no boot clock read, so no start is young.
   The `second` worker is waited for past its bound
@@ -460,7 +460,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   process found running, the deadline moves on by 3 s, at most three
   times and never past `SECOND_READY_BOUND`, 12 s from its spawn (or the
   grace's 10 s when that is longer, so still 12 s). Each move says
-  `lamp-voice: second worker not ready after <W> ms and still running;
+  `pai-voice: second worker not ready after <W> ms and still running;
   waiting up to <N> ms more (retry <n> of 3, bound 12000 ms)`. Ready still
   gates `listening_ready`; a worker that ends is caught at once; one that
   never says ready ends at 12 s with the same `worker readiness timed out
@@ -486,7 +486,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   A look whose gate takes 50 ms or more after the switch has been read
   still finds its readings stale and ends that wait as unreadable, closed,
   read again after 1 s with a fresh worker, as before; only the lapse that
-  ended the voice is gone. With `LAMP_STALLS=on` each look is timed in
+  ended the voice is gone. Each look is timed in
   `stalls-wait.log` and each check in its own `stalls-wait-<check>.log`
   (`reminders`, `say`, `light`, `controls`, `owed`, `health`, `state`), so
   the next slow boot names the slow one. A cold boot of lamp-06c1 with that
@@ -515,7 +515,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   nothing (`DeniedLapse` in `privacy_bus.rs`): an expired snapshot with the
   microphones and the camera Denied and no turn is skipped, the worker
   publishes nothing meanwhile, and the next fresh authority re-arms it, said
-  once as `lamp-voice: privacy worker re-armed its denied lease after <N>
+  once as `pai-voice: privacy worker re-armed its denied lease after <N>
   ms lapsed (microphones and camera stayed closed)`. The coordinator is
   unchanged: it never refuses a snapshot of its own, and after such a stall
   its own stale readings already end that wait as unreadable, read again
@@ -537,7 +537,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   `CleanupFailed`, so the voice exited. No authority yet grants nothing, so
   the worker now rides it like a Denied-only lapse from 250 ms after its
   start, publishing nothing, for at most 1.5 s more, said once as
-  `lamp-voice: privacy worker has had no authority 250 ms after its start,
+  `pai-voice: privacy worker has had no authority 250 ms after its start,
   riding it up to 1500 ms (microphones and camera stay closed)`. A Denied
   authority during that ride re-arms it at once; none by 1.75 s still ends
   it as before. Retrying a worker that ended with status 1 on the voice side
@@ -574,7 +574,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
 - **An update's stop taking the muted indication down with the voice.** On
   lamp-3e83, after every update, the voice was in its muted wait (switch
   closed, microphones closed) with the slide's indicator writer (`worker ring
-  --privacy`) showing the mute. The update stopped `lamp-voice.service` at
+  --privacy`) showing the mute. The update stopped `pai-voice.service` at
   07:15:25.170 and systemd took the writer down at the same moment; at .209
   the wait's cleanup said `verified cleanup failed: ring.c.p: Transport
   endpoint is not connected (os error 107); unexpected privacy indicator
@@ -588,7 +588,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   systemd signals the whole unit at once). The cleanup still runs as before
   (the writer's Stop and verified black write tried, the writer reaped), and
   then, if the privacy worker's own part of it was verified, the indicator's
-  errors are said on one line (`lamp-voice: the muted indication ended with
+  errors are said on one line (`pai-voice: the muted indication ended with
   the stop, not a fault: …`) and the wait ends stopped, so the service ends
   with 0 and the restart guard is not armed. A privacy worker whose cleanup
   failed, or an indicator failure more than 1 s before the stop, still ends
@@ -667,8 +667,8 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   is granted there (the microphone stays denied until the loop allows it),
   and no lease length or expiry rule changed: a single setup step held past
   250 ms still lapses them, and the privacy worker then ends closed unless
-  it rides that lapse (`DeniedLapse`, above). With
-  `LAMP_STALLS=on` the coordinator's stall recorder now starts with the
+  it rides that lapse (`DeniedLapse`, above). The
+  coordinator's stall recorder starts with the
   setup, so a slow stretch of it is a gap line in `stalls-coordinator.log`.
   The privacy worker's observations queue up through the setup, each older
   than its 50 ms freshness when the loop reads them, so the voice's 1 s start
@@ -682,7 +682,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   real privacy worker, and were not tried on a lamp.
 - **The second worker's startup renewals queued behind a slow first look.**
   While the voice starts, the coordinator sends every worker an authority
-  every 20 ms. A second worker (`LAMP_VOICE_ROUTE=second`) that did not read
+  every 20 ms. A second worker (`PAI_VOICE_ROUTE=second`) that did not read
   for about 120 ms or more after Ready took the first on the first message's
   grace and the second late, then ended on the third (`second.c.w: stale, …
   sequence 3 after 2`), and the voice with it: a candidate for #4332's
@@ -695,7 +695,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   stale renewal with nothing fresh behind it; the 250 ms lease still ends it
   when the coordinator stops renewing.
 - **A worker's full control socket on an authority renewal (#8204).** On
-  lamp-06c1 (stock 15322, a frozen lamp-memory) a one-face forget's two
+  lamp-06c1 (stock 15322, a frozen pai-memory) a one-face forget's two
   listings waited up to 1.5 s each (`tools::ASK_DEADLINE`) on the second
   worker's only runtime thread, so its control loop read nothing. The
   coordinator's 20 ms renewals filled its socket, the send returned
@@ -722,7 +722,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   every queued snapshot lapsed; its heartbeat (`STALLED_CONTROL_US`, 1.5 s)
   is now judged from the newest snapshot read, stale or not, since reading
   one proves the coordinator there. A lapsed snapshot still grants nothing:
-  the route holds closed on the authority it had (`LAMP_PRIVACY_RIDES_STALL`)
+  the route holds closed on the authority it had (`PAI_PRIVACY_RIDES_STALL`)
   until the next fresh renewal, and the conversation goes on.
 - **The first direct capture-ready message while the speaker starts.** On
   build 6963 after setup, lamp-dbda reported `ref.c.speaker` sequence 1
@@ -830,11 +830,11 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   microphone was allowed; its journal does not say.
 
 - **The speaker underrunning at start.** On lamp-52e6 at 09:18:44 on
-  2026-10-29, 0.39 s into a plain `systemctl restart lamp-voice`, the
+  2026-10-29, 0.39 s into a plain `systemctl restart pai-voice`, the
   speaker's `snd_pcm_avail_delay` failed with "Broken pipe (32)", the
   speaker worker exited 1 and the restart guard muted the next start
   (#3697). An underrun now stops the device, keeps the guard and primes
-  again, saying `lamp-voice speaker: it underran while held up with only
+  again, saying `pai-voice speaker: it underran while held up with only
   zeros queued; priming again`. Mid-answer it cuts that answer, as a lapse
   does, and says `it underran while held up mid-answer; the answer is cut,
   priming again`. More than 3 in 10 s still ends the worker
@@ -853,7 +853,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   The same freshness loss after a stall of the voice itself, as on
   lamp-06c1 at 21:30:02 on 6 Nov (capture, ring and the coordinator held
   120-132 ms during an SD log flush, #5611), is ridden as a closed privacy
-  gap with `LAMP_PRIVACY_RIDES_STALL=on`, so no Stop is sent then; off, or
+  gap with `PAI_PRIVACY_RIDES_STALL=on`, so no Stop is sent then; off, or
   after a stall over about 1.44 s (the reopen's 60 ms steady time counts
   inside the 1.5 s bound), it ends as described here.
   Boot 4's same freshness loss had a clean cleanup and the voice was back
@@ -862,7 +862,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   order for its next tick, and when a Stop is among it tells neither side
   it is prepared and ends stopped at that tick. Either audio worker whose
   reference link (`ref.c.*`, `ref.d.*`) is refused with the coordinator's
-  Stop already queued for it ends stopped too, saying `lamp-voice: capture:
+  Stop already queued for it ends stopped too, saying `pai-voice: capture:
   the speaker had gone at the voice's stop (…); capture ends stopped` (or
   the speaker's line the other way round). The speaker's end there is its
   Stop's: the device stopped, a paused answer's gap reported cancelled,
@@ -904,7 +904,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   the clipped expiry froze and every lease lapsed before the lapsed
   capture lease cut the turn; the privacy worker ending on a lapsed
   granting lease is by design (fail-closed). With
-  `LAMP_PRIVACY_RIDES_STALL=on` (#5611, on in the product unit) a granting lease's
+  `PAI_PRIVACY_RIDES_STALL=on` (#5611, on in the product unit) a granting lease's
   lapse is ridden closed for at most 1.5 s instead, publishing nothing
   (`privacy-switch.md`), so a lapse of that kind no longer ends the worker
   unless it outlasts that bound. The coordinator now cuts a
@@ -914,7 +914,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   and only once a frame has been kept, through the same cancel and publish a
   lapsed capture lease takes, so the workers hold its revocation, a full
   250 ms lease with no turn, before that expiry; it says so once per gap
-  (`lamp-voice: no capture frame kept for <N> ms while a turn is held: it
+  (`pai-voice: no capture frame kept for <N> ms while a turn is held: it
   is cut 40 ms before its lease lapses, as a gap cuts it`). Nothing is
   extended: the capture lease still ends at the last kept frame + 100 ms.
   Unit tests: in the harness a 500 ms capture stall while the lamp answers
@@ -960,8 +960,8 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   capture, the ring and the coordinator stalled 120-132 ms together, each
   on exactly one major fault, with 606 dirty pages and nothing blocked
   (`stalls-*.log`, #5611). 120 ms is past a held turn's 100 ms lease, so
-  the leases lapsed. Inferred: the page was `lamp-voice`'s own shared text,
-  evicted by the flush. With `LAMP_VOICE_LOCK_CODE=on` (off by default) the
+  the leases lapsed. Inferred: the page was `pai-voice`'s own shared text,
+  evicted by the flush. With `PAI_VOICE_LOCK_CODE=on` (off by default) the
   voice and each worker `mlock` their executable file mappings, the
   executable's and its shared libraries' text, and say the bytes locked in
   one line; a failed lock is that line and the voice runs on. The lock's
@@ -1023,12 +1023,12 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   cycle ended on `privacy_unreadable` ("service privacy freshness lost
   before next observation"), a fresh privacy worker read the switch open
   88 ms later, and the make's answer was lost. Controls' health was steady,
-  with 0 reconnects. From the code: with `LAMP_PRIVACY_GAP_RIDE` off, the
+  with 0 reconnects. From the code: with `PAI_PRIVACY_GAP_RIDE` off, the
   privacy worker itself ends when a reading is 50 ms late
   (`SourceGap::missing`), and the loop's 50 ms gate check ends the cycle;
   the `ENOTCONN` in the trace (`stop_delivery_error`) is the shutdown's Stop
-  to a worker already gone, not the cause. `LAMP_PRIVACY_GAP_RIDE=on` is now
-  in the product unit beside `LAMP_PRIVACY_RIDES_STALL` (the first builder,
+  to a worker already gone, not the cause. `PAI_PRIVACY_GAP_RIDE=on` is now
+  in the product unit beside `PAI_PRIVACY_RIDES_STALL` (the first builder,
   19 Nov 23:59), so such a lapse is ridden for up to 1 s
   (`service-privacy.md`): no frame is taken, the turn in flight is cut, and
   the conversation goes on. A make's answer cut by a ride is fault 5 part 2
@@ -1053,16 +1053,16 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   count of gaps over the hour.
 
 - **A late privacy reading ended the voice under load (#9142).** On h3's
-  sim (`lamp-sim run --real-voice=second` on a 20-core laptop at load
+  sim (`pai-sim run --real-voice=second` on a 20-core laptop at load
   3.5-5.8, the no-slide route, both privacy rides off, #9075 30 Nov 20:52),
   after `listening_ready` the voice ended on "authority snapshot has
-  expired": `lamp-controls`' loop had not run for 130-250 ms, and a
+  expired": `pai-controls`' loop had not run for 130-250 ms, and a
   granting authority lapsed in the privacy worker's queue, a plain error.
   From the code, two more such cases end it the same way: a lease lapse
   past its 1.5 s ride ("privacy controller lease expired"), and a no-slide
   Controls state 50 ms old ("privacy Controls publisher/clock/order
   changed"), since that fence never rode, even with
-  `LAMP_PRIVACY_GAP_RIDE=on`. Each is lateness alone, the publisher, clock,
+  `PAI_PRIVACY_GAP_RIDE=on`. Each is lateness alone, the publisher, clock,
   session and order intact. The worker reports the first two as an
   unreadable switch with reason `privacy_late`.
   The microphones close, the cycle's `reason` is `privacy_late`, and a fresh
@@ -1071,8 +1071,8 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   ([privacy-switch.md](privacy-switch.md), "A reading only late"). A closed
   aged reading, a publisher restart, another clock and a broken envelope
   still end the worker as before. Remaining checks include the simulator's
-  10 of 10 under load, and a lamp round that restarts lamp-voice and
-  lamp-controls together under load.
+  10 of 10 under load, and a lamp round that restarts pai-voice and
+  pai-controls together under load.
 
 Not found yet: the power cut's first exit (exit 1 at 19.8 s, with no message
 of its own) and the provider's "Connection refused" at 24.7 s; that boot's

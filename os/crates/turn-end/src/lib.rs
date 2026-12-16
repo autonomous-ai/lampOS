@@ -2,7 +2,7 @@
 //!
 //! The model judges whether retained speech sounds finished. It does not
 //! identify a speaker or an addressee, and its verdict is a probability, not a
-//! guarantee. It runs only in the separate `lamp-turn-end` process; the
+//! guarantee. It runs only in the separate `pai-turn-end` process; the
 //! core keeps its own silence fallback for a missing, loading, busy, slow or
 //! failed worker.
 //!

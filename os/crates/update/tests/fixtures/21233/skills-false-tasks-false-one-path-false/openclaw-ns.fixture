@@ -1,0 +1,87 @@
+#!/bin/sh
+# lampOS: OpenClaw on the lamp, inside the namespace /usr/local/bin/openclaw makes (#6226; lampOS/docs/install.md,
+# "OpenClaw on the lamp"). Written by lamp-update. Root here only: it shows OpenClaw only its own folder, its work folder,
+# the skills (read-only) and resolv.conf over empty read-only /run, /var/lib and /etc/lampOS, gives it its own /tmp,
+# hides the camera, mic and serial devices, then drops back to the caller's own ids in a nested user namespace,
+# where these mounts are locked. Any step failing ends it before OpenClaw runs.
+read -r _ _ count < /proc/self/uid_map || exit 1
+[ "$count" != 4294967295 ] || { echo "openclaw-ns: only inside the namespace /usr/local/bin/openclaw makes" >&2; exit 1; }
+[ -n "${LAMP_NS_UID-}" ] && [ -n "${LAMP_NS_GID-}" ] || exit 1
+H=/var/lib/lampos-openclaw W=/var/lib/lampos-tasks/harnesses/lamp-tasks K=/var/lib/lampOS/skills S=/tmp/.lampos-ns
+D=$(pwd -P) || exit 1
+R=$(readlink -f /etc/resolv.conf) || R=
+case $R in /run/?*) [ -f "$R" ] || R= ;; *) R= ;; esac
+fail() { echo "openclaw-ns: $1" >&2; exit 1; }
+ro() { O=$(findmnt -no VFS-OPTIONS -M "$1") || fail "no mount at $1"; O=${O#r[ow]}; mount -o "remount,bind,ro$O" "$1" || fail "$1 not read-only"; }
+mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail "no /tmp"
+mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev none /var/tmp || fail "no /var/tmp"
+if [ -d /dev/shm ]; then mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev none /dev/shm || fail "no /dev/shm"; fi
+mkdir -m 0700 "$S" "$S/h" "$S/w" "$S/k" || fail "no staging"
+mount --bind "$H" "$S/h" || fail "no $H"
+if [ -d "$W" ]; then mount --bind "$W" "$S/w" || fail "no $W"; else W=; fi
+if [ -d "$K" ]; then mount --bind "$K" "$S/k" || fail "no $K"; else K=; fi
+if [ -n "$R" ]; then touch "$S/r" && mount --bind "$R" "$S/r" || fail "no $R"; fi
+# Stage only the installed robot pair. Keep the rest of /etc/lampOS hidden.
+robot_files=
+if [ -e /etc/lampOS/robot.toml ] || [ -e /etc/lampOS/ROBOT.md ]; then
+  [ ! -L /etc/lampOS ] || fail "linked robot folder"
+  robot_files="robot.toml ROBOT.md"
+  for file in $robot_files; do
+    [ -f "/etc/lampOS/$file" ] && [ ! -L "/etc/lampOS/$file" ] || fail "invalid $file"
+    touch "$S/$file" && mount --bind "/etc/lampOS/$file" "$S/$file" || fail "no $file"
+  done
+fi
+mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /run || fail "/run not hidden"
+mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /var/lib || fail "/var/lib not hidden"
+if [ -n "$robot_files" ]; then
+  mount -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"
+  for file in $robot_files; do
+    touch "/etc/lampOS/$file" && mount --move "$S/$file" "/etc/lampOS/$file" && ro "/etc/lampOS/$file" && rm -f "$S/$file" || fail "$file not shown"
+  done
+  unset file
+elif [ -d /etc/lampOS ]; then mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"; fi
+unset robot_files
+mkdir -p "$H" && mount --move "$S/h" "$H" || fail "$H not shown"
+if [ -n "$W" ]; then mkdir -p "$W" && mount --move "$S/w" "$W" || fail "$W not shown"; fi
+if [ -n "$K" ]; then mkdir -p "$K" && mount --move "$S/k" "$K" && ro "$K" || fail "$K not shown"; fi
+if [ -n "$R" ]; then mkdir -p "${R%/*}" && touch "$R" && mount --move "$S/r" "$R" && ro "$R" || fail "$R not shown"; fi
+rm -f "$S/r" && rmdir "$S/h" "$S/w" "$S/k" "$S" || fail "staging left"
+mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail "/run not read-only"
+mount -o remount,bind,ro,nosuid,nodev,noexec /var/lib || fail "/var/lib not read-only"
+if [ -d /etc/lampOS ]; then mount -o remount,bind,ro,nosuid,nodev,noexec /etc/lampOS || fail "/etc/lampOS not read-only"; fi
+for d in /dev/video* /dev/media* /dev/v4l-subdev* /dev/snd/* /dev/ttyACM* /dev/ttyUSB* /dev/ttyS* /dev/ttyAMA* /dev/i2c-* /dev/spidev* /dev/gpiochip* /dev/hidraw* /dev/fb* /dev/dri/* /dev/vipcore; do
+  [ -c "$d" ] || continue
+  mount --bind /dev/null "$d" || fail "$d not hidden"
+done
+cd "$D" 2>/dev/null || { echo "openclaw-ns: $D is not visible to OpenClaw; it starts in $H" >&2; cd "$H" 2>/dev/null; } || fail "neither $D nor $H is visible to OpenClaw"
+U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=$H
+unset LAMP_NS_UID LAMP_NS_GID
+export HOME
+# The lamp's agent namespace (#6530): Harness's hooks find only the stand-in harness in /usr/local/lib/lampos/ns-bin,
+# which answers them with nothing and shows no Harness state, until Harness has a sandbox hook mode (openharness#4194).
+PATH=/usr/local/lib/lampos/ns-bin:${PATH:-/usr/local/bin:/usr/bin:/bin}
+export PATH
+M=${LAMP_OPENCLAW_NPM_CI-}
+unset LAMP_OPENCLAW_NPM_CI
+# LAMP_OPENCLAW_NPM_CI=on: lamp-update's install step. npm ci from the pinned lockfile lamp-update wrote in OpenClaw's npm
+# folder, with no package's install scripts, behind these same mounts; nothing else.
+if [ "$M" = on ]; then
+  cd /var/lib/lampos-openclaw/npm || fail "no /var/lib/lampos-openclaw/npm"
+  exec /usr/bin/unshare --user --map-user="$U" --map-group="$G" /var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-openclaw/node/bin/npm ci --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier --loglevel=http
+fi
+# (#8289) The gateway runs as this shell's child, not as the PID namespace's PID 1, which drops a signal from
+# outside that it has no handler for (Node has none for SIGTERM until the gateway has loaded): this shell passes a
+# stop's SIGTERM on and exits as the gateway does, 0 when it ended on that SIGTERM.
+if [ "${1-}" = gateway ] && [ "${2-}" = run ]; then
+  t=
+  trap 't=TERM' TERM
+  /usr/bin/unshare --user --map-user="$U" --map-group="$G" /var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw "$@" &
+  c=$!
+  trap 't=TERM; kill -TERM "$c" 2>/dev/null' TERM
+  [ -z "$t" ] || kill -TERM "$c" 2>/dev/null
+  while wait "$c"; s=$?; [ "$s" -gt 128 ] && kill -0 "$c" 2>/dev/null; do :; done
+  if [ "$s" -gt 128 ]; then wait "$c"; r=$?; [ "$r" = 127 ] || s=$r; fi
+  if [ "$s" = 143 ] && [ -n "$t" ]; then s=0; fi
+  exit "$s"
+fi
+exec /usr/bin/unshare --user --map-user="$U" --map-group="$G" /var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw "$@"

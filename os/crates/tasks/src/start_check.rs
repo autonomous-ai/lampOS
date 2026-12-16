@@ -3,7 +3,7 @@
 //! started the work on the computer: on lamp-06c1 on 21 Nov one did, and the
 //! lamp neither followed nor closed it. Such a task keeps its dispatch
 //! `uncertain`, its code [`crate::engine::START_CHECKING`], and is never sent
-//! again; lamp-tasks reads that computer's harness list (`harness ps
+//! again; pai-tasks reads that computer's harness list (`harness ps
 //! --machine <id> --json`, one read on the Harness worker, never on the
 //! voice's path) on its next round and every [`crate::engine::WATCH_CONFIRM_MS`]
 //! after, and settles it by what the list shows ([`pick`]):

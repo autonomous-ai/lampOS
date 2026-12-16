@@ -24,7 +24,7 @@ impl Drop for Running {
     }
 }
 
-/// One call to lamp-skills' call socket, as the voice sends it; the answer.
+/// One call to pai-skills' call socket, as the voice sends it; the answer.
 fn call(socket: &Path, line: &Value) -> Value {
     let mut stream = UnixStream::connect(socket).unwrap();
     stream.set_read_timeout(Some(REPLY_WAIT)).unwrap();
@@ -108,9 +108,9 @@ fn made_task_skill(skills: &Path) {
     .unwrap();
 }
 
-/// lamp-skills started with a skill's tasks and `LAMP_TASK_NO_YES` on, its
-/// calls the voice's (`voice`: `LAMP_SKILLS_ANY_ASKER`, the tests' stand-in
-/// for its cgroup) or another program's, and a stand-in lamp-tasks that
+/// pai-skills started with a skill's tasks and `PAI_TASK_NO_YES` on, its
+/// calls the voice's (`voice`: `PAI_SKILLS_ANY_ASKER`, the tests' stand-in
+/// for its cgroup) or another program's, and a stand-in pai-tasks that
 /// answers each hand-over `{"ok":true,"id":7}` and passes its line on.
 fn start(voice: bool) -> (tempfile::TempDir, PathBuf, Running, mpsc::Receiver<Value>) {
     // Keep the Unix socket paths below macOS's 103-byte limit.
@@ -140,19 +140,19 @@ fn start(voice: bool) -> (tempfile::TempDir, PathBuf, Running, mpsc::Receiver<Va
         }
     });
     let tools = root.join("tools");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command
         .env_clear()
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        // The tests' stand-in for lamp-voice's cgroup: their calls are the
+        // The tests' stand-in for pai-voice's cgroup: their calls are the
         // voice's; without it, this test's process is another program.
         .env(
             pai_skills::package::ANY_ASKER,
             if voice { "on" } else { "" },
         )
-        .env("LAMP_TASK_NO_YES", "on")
+        .env("PAI_TASK_NO_YES", "on")
         // A made skill's code on, so `pear-made` may hand its task over.
         .env(pai_skills::task::MADE_ENVIRONMENT, "on")
         .args([

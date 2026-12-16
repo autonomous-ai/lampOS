@@ -1,6 +1,6 @@
 # Opt-in V1-style turn taking
 
-`lamp-voice directed` and `directed-fixture` accept
+`pai-voice directed` and `directed-fixture` accept
 `--turn-taking v1-baseline|vad-only`. The default remains `vad-only`, the existing
 unqualified interruption experiment. The baseline is an opt-in candidate for
 physical qualification, not a selected release policy or a full-duplex fix.
@@ -8,7 +8,7 @@ It changes admission before turn replacement and uses a conservative local
 endpoint window. It does not change the audio pipeline.
 
 ```sh
-lamp-voice directed /absolute/private/provider.json 40 /new/private/run \
+pai-voice directed /absolute/private/provider.json 40 /new/private/run \
   --diagnostics --noise-suppression off --turn-taking v1-baseline
 ```
 
@@ -111,7 +111,7 @@ the removed block count and cutoff without recording PCM.
 
 Speech the mask drops is also told in the journal, once per masked utterance
 (speech masked more than 300 ms after the last masked speech begins another),
-with no words: `lamp-voice: turn-taking: speech heard during the lamp's own
+with no words: `pai-voice: turn-taking: speech heard during the lamp's own
 sound or its 100 ms tail was masked: not a turn` for blocks masked before any
 candidate, and `... a sound whose start ... was masked: not a turn` for a
 candidate whose onset the mask rejects (#5536: these drops were in the trace

@@ -90,7 +90,7 @@ pub fn serve(
         let (token, recognizer, busy) = (token.clone(), recognizer.clone(), busy.clone());
         std::thread::spawn(move || {
             if let Err(error) = one(stream, &token, recognizer.as_ref()) {
-                eprintln!("lamp-sim listen: {error}");
+                eprintln!("pai-sim listen: {error}");
             }
             busy.fetch_sub(1, Ordering::SeqCst);
         });
@@ -324,12 +324,12 @@ impl Line {
             String::new()
         } else {
             recognizer.words(&self.samples).unwrap_or_else(|error| {
-                eprintln!("lamp-sim listen: no words for a {duration:.1} s line: {error}");
+                eprintln!("pai-sim listen: no words for a {duration:.1} s line: {error}");
                 String::new()
             })
         };
         eprintln!(
-            "lamp-sim listen: a {duration:.1} s line, words after {} ms",
+            "pai-sim listen: a {duration:.1} s line, words after {} ms",
             asked.elapsed().as_millis()
         );
         let results = serde_json::json!({

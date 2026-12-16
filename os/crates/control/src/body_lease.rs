@@ -1,5 +1,5 @@
-//! The body's lease (`lamp-body --lease-socket`, docs/body.md, "Held by
-//! lamp-control", #3791): while a computer holds the protocol's `body`
+//! The body's lease (`pai-body --lease-socket`, docs/body.md, "Held by
+//! pai-control", #3791): while a computer holds the protocol's `body`
 //! lease, the door holds the body, so that the lamp's own life (the rest
 //! glance, Expression's offsets, a stand timing out) stands back while the
 //! computer moves it. Moves themselves still go on the mood socket.
@@ -29,7 +29,7 @@
 //!   owed when the connection goes are `cut_short`, why `reconnected`, or
 //!   `released` when the door let go.
 //! - **A computer's `joints`** for the head's roll and the arm go the same
-//!   way as the body's holder pose (lamp-body's `Posing`, d83b9dda68):
+//!   way as the body's holder pose (pai-body's `Posing`, d83b9dda68):
 //!   `{"pose":{"roll":R,"shoulder":S,"elbow":E}}`, answered once
 //!   `there`, `cut_short` or `refused`. Looks and poses are owed apart, each
 //!   in the order sent, since a pose may be answered before a later look. A
@@ -480,7 +480,7 @@ pub async fn hold(
                                 break;
                             }
                             if line.contains("\"lease\":\"refused\"") {
-                                eprintln!("lamp-control: the body refused its lease: {line}");
+                                eprintln!("pai-control: the body refused its lease: {line}");
                             }
                             if says_tags(&line) {
                                 owed.lock().expect("owed").tagged = true;
@@ -504,7 +504,7 @@ pub async fn hold(
                 Err(error) => {
                     if !told_unreachable {
                         eprintln!(
-                            "lamp-control: the body's lease socket {}: {error}; the lamp's own life goes on under a body lease",
+                            "pai-control: the body's lease socket {}: {error}; the lamp's own life goes on under a body lease",
                             path.display()
                         );
                         told_unreachable = true;
@@ -685,7 +685,7 @@ mod tests {
         (told, events)
     }
 
-    /// lamp-body's answers to a holder's pose (`Posing`) are the
+    /// pai-body's answers to a holder's pose (`Posing`) are the
     /// computer's `done` as a look's are, with the arm's angles.
     #[test]
     fn the_bodys_answer_to_a_pose_is_the_computers_done() {

@@ -19,7 +19,7 @@ pub enum FamiliarLevel {
 
 /// The remembered person the eyes recognise at the lamp now, as a level, or
 /// `None`: nobody near, someone not remembered, or not recognised. Said
-/// only with `lamp-eyes --visits`, while the eyes look. A reader treats no
+/// only with `pai-eyes --visits`, while the eyes look. A reader treats no
 /// fresh value as not known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HumanFamiliar {
@@ -27,7 +27,7 @@ pub struct HumanFamiliar {
 }
 
 impl HumanFamiliar {
-    pub const TYPE: &str = "lamp_msgs/HumanFamiliar";
+    pub const TYPE: &str = "pai_msgs/HumanFamiliar";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/familiar";
     /// Said at each recognition, every two seconds while the eyes look.

@@ -6,7 +6,7 @@
 //!
 //! Connects with loopback token auth and no device (`gateway-client`,
 //! mode `backend`), as the gateway's own CLI does. Reconnects after a drop
-//! on the next call (backoff 1, 2, 4 ... 30 s, or the bound lamp-tasks sets,
+//! on the next call (backoff 1, 2, 4 ... 30 s, or the bound pai-tasks sets,
 //! [`AgentSession::set_backoff_most`]) and resyncs each open run
 //! from `chat.history` (`inFlightRun`, then the transcript).
 
@@ -36,13 +36,13 @@ pub(crate) use self::runs::{TAIL_MAX, brief, tail};
 use crate::{AgentSession, Engine, Error, Outcome, Progress, RunId, Turn};
 
 /// Where the product keeps the gateway's token.
-pub const TOKEN_PATH: &str = "/var/lib/lampos-openclaw/gateway-token";
+pub const TOKEN_PATH: &str = "/var/lib/pai-openclaw/gateway-token";
 /// The gateway's loopback address.
 pub const GATEWAY_URL: &str = "ws://127.0.0.1:18789";
 /// The one kept session.
 pub const SESSION_KEY: &str = "agent:main:lamp";
 /// The skill-start fence: the only command an approval prompt may run.
-pub const SKILL_START: &str = "/usr/local/lib/lampos/skill-start";
+pub const SKILL_START: &str = "/usr/local/lib/pai/skill-start";
 
 /// Longest reconnect backoff.
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
@@ -91,17 +91,17 @@ pub struct Config {
 }
 
 /// The token file a simulated lamp names, in a `sim-paths` build only: a
-/// laptop has no /var/lib/lampos-openclaw. A product build never reads it.
+/// laptop has no /var/lib/pai-openclaw. A product build never reads it.
 #[cfg(feature = "sim-paths")]
 pub fn sim_token() -> Option<PathBuf> {
-    named(std::env::var_os(SIM_TOKEN_ENV))
+    named(pai_env::var_os(SIM_TOKEN_ENV))
 }
 #[cfg(not(feature = "sim-paths"))]
 pub fn sim_token() -> Option<PathBuf> {
     None
 }
 /// [`sim_token`]'s variable.
-pub const SIM_TOKEN_ENV: &str = "LAMP_SIM_OPENCLAW_TOKEN";
+pub const SIM_TOKEN_ENV: &str = "PAI_SIM_OPENCLAW_TOKEN";
 
 /// An absolute path only: a relative one would follow the working folder.
 #[cfg(any(test, feature = "sim-paths"))]
@@ -217,7 +217,7 @@ pub fn fence_policy(fence: PathBuf) -> ApprovalPolicy {
 }
 
 fn house_log() -> Logger {
-    Arc::new(|line: &str| eprintln!("lamp-tasks: openclaw gateway: {line}"))
+    Arc::new(|line: &str| eprintln!("pai-tasks: openclaw gateway: {line}"))
 }
 
 /// Reconnect pacing: 1, 2, 4 ... 30 s after each failure (at most the
@@ -248,7 +248,7 @@ impl Backoff {
 
 /// Whether a (re)connect reads `chat.history` to bring open runs up to
 /// date. Off for now: runs are tracked by their events only, and a run
-/// whose events were lost on a drop is caught by lamp-tasks' stuck rule.
+/// whose events were lost on a drop is caught by pai-tasks' stuck rule.
 const RESYNC_ON_CONNECT: bool = false;
 
 /// The one kept session on OpenClaw's gateway.
@@ -260,11 +260,11 @@ pub struct Session {
     log: Logger,
     backoff: Backoff,
     /// The longest a refused connect grows the backoff to: [`BACKOFF_MAX`]
-    /// until lamp-tasks sets it ([`AgentSession::set_backoff_most`]).
+    /// until pai-tasks sets it ([`AgentSession::set_backoff_most`]).
     backoff_most: Duration,
     last_why: String,
     /// The `<n>` of the next `lamp-<task_id>-<n>`: seeded from the clock so
-    /// a restarted lamp-tasks never repeats an idempotency key.
+    /// a restarted pai-tasks never repeats an idempotency key.
     next_n: u64,
     req_n: u64,
     resync_due: bool,

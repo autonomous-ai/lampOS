@@ -379,6 +379,7 @@ impl Fixture {
             files,
             units,
             min_updater: Some(manifest::SETTINGS_UPDATER),
+            rollout_bps: None,
             models: Vec::new(),
             settings,
             image: Vec::new(),

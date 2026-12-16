@@ -1,12 +1,12 @@
 # Reachy Mini body
 
 The Reachy Mini profile sets `[body].program` to
-`/opt/lampOS/robots/reachy-mini/body/main.py`. Run it in the robot's Python
+`/opt/pai/robots/reachy-mini/body/main.py`. Run it in the robot's Python
 3.11+ environment instead of the serial body process. Install
-`os/sdk/python`, NumPy, SciPy and `reachy-mini==1.16.0`. Put the
-`lamp-bus` binary on the service PATH. The service needs the local Pollen
-daemon, the lampos user's bus access and the runtime directory
-`/run/lampos-body`. Use a simple service with restart on failure and no
+NumPy, SciPy and `reachy-mini==1.16.0`. Put the
+`pai-bus` binary on the service PATH. The service needs the local Pollen
+daemon, the pai user's bus access and the runtime directory
+`/run/pai-body`. Use a simple service with restart on failure and no
 notify watchdog. Provisioning owns camera and audio handover. The program
 uses local motion only, with media disabled.
 
@@ -16,10 +16,10 @@ uses local motion only, with media disabled.
 | `name/heard` | Raise the head and antennas for 450 ms. |
 | `humans/faces/tracked` | Keep one passing id, initially the largest confident face. Ease home after 1.2 s without a face. |
 | `mood/state` | Energy scales the expression. A fresh sleep indication settles the robot and interrupts playback. |
-| `/run/lampos-body/mood.sock` | Read named skill and SDK requests such as `{"gesture":"nod"}`. Report began, over or dropped on `body/gesture`. |
+| `/run/pai-body/mood.sock` | Read named skill and SDK requests such as `{"gesture":"nod"}`. Report began, over or dropped on `body/gesture`. |
 
-Four local `lamp-bus tap` subscribers keep working during motion. No developer
-bridge is needed. The SDK checks the name shape. Only named gestures are
+Four local `pai-bus tap` subscribers keep working during motion. No developer
+bridge is needed. The body checks the name shape. Only named gestures are
 accepted. Pre-cache [Pollen's recordings](https://huggingface.co/datasets/pollen-robotics/reachy-mini-emotions-library)
 in the service user's Hugging Face cache. Without the cache, ordinary poses
 still work. Busy, unknown and over-speed requests are dropped. The v1
@@ -31,11 +31,11 @@ hardware before rollout.
 ## Test from the repository root
 
 Use a Python 3.11+ virtual environment. Tests use a fake motion client and a
-temporary bus. The integration test skips if `lamp-bus` is missing.
+temporary bus. The integration test skips if `pai-bus` is missing.
 
 ```sh
-python -m pip install ./os/sdk/python numpy scipy
-(cd os && cargo build --locked -p pai-bus --bin lamp-bus)
+python -m pip install numpy scipy
+(cd os && cargo build --locked -p pai-bus --bin pai-bus)
 export PATH="$PWD/os/target/debug:$PATH"
 python -m unittest discover -s robots/reachy-mini/body -v
 ```

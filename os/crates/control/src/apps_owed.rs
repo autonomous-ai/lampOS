@@ -2,8 +2,8 @@
 //! on #8358): a revoked computer's pushed apps stopped (`off_pushed_by`), or
 //! a narrowed pairing's held to its grants (`grants_pushed_by`). Each change
 //! is kept in `--state-dir`'s [`OWED`] (0600) before it is sent, and let go
-//! only once the helper answered it, so a restart of lamp-control in between,
-//! or a helper that was down, can't skip it: at its start lamp-control tells
+//! only once the helper answered it, so a restart of pai-control in between,
+//! or a helper that was down, can't skip it: at its start pai-control tells
 //! the helper every change still kept, in order. Asking again is harmless:
 //! each change sets a computer's apps' state.
 use serde_json::{Value, json};
@@ -80,7 +80,7 @@ pub fn answered(path: &Path, change: &Value) {
     if let Some(at) = changes.iter().position(|kept| kept == change) {
         changes.remove(at);
         if let Err(why) = write(path, &changes) {
-            eprintln!("lamp-control: {why}");
+            eprintln!("pai-control: {why}");
         }
     }
 }

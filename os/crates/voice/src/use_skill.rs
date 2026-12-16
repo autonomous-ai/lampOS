@@ -2,7 +2,7 @@
 //! function, `use_skill`, instead of one function each. A session may be given
 //! at most 32 functions (`pai_gemini::MAX_TOOLS`); the voice's own and the
 //! actions part's are 30 of them, so a third skill's function would be
-//! dropped. With `LAMP_USE_SKILL=on` a session is given `use_skill`, whose
+//! dropped. With `PAI_USE_SKILL=on` a session is given `use_skill`, whose
 //! `skill` names one of the installed skills, and its instruction lists each
 //! skill in one line, under "Your skills" ([`section`]). A call is made the
 //! skill's own call when it is run ([`translate`]), so the skill answers it
@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const NAME: &str = "use_skill";
 /// Where the coordinator reads whether skills are reached through it. `on`
 /// only.
-pub const ENVIRONMENT: &str = "LAMP_USE_SKILL";
+pub const ENVIRONMENT: &str = "PAI_USE_SKILL";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--use-skill";
 /// A skill's kind (#6543): beside its choice, the one word of a list a
@@ -89,7 +89,7 @@ pub fn function(skills: &[Tool]) -> Option<Tool> {
 /// Told after `use_skill`'s description and after the skills' lines
 /// ([`SAID_TOLD`]) when a skill made to start on what the person tells the
 /// lamp is among them (`crate::made_skill::Said`, #6526), with
-/// `LAMP_MADE_SKILL_SAID` on: their telling is the ask, so the call is
+/// `PAI_MADE_SKILL_SAID` on: their telling is the ask, so the call is
 /// made on a plain statement too. On lamp-9adf (17 Nov, #7448's row) "Lamp,
 /// I'm busy." and "Lamp, I am in a meeting now." got no call 4 times in 4,
 /// answered in words ("I'll keep quiet and let you work.", once "turning
@@ -148,7 +148,7 @@ fn built(skills: &[Tool]) -> Tool {
         });
     }
     // A question about any skill on the lamp, told from the lamp's own
-    // records (`LAMP_SKILL_STATE_TOLD`, #7335, [`crate::skill_about`]):
+    // records (`PAI_SKILL_STATE_TOLD`, #7335, [`crate::skill_about`]):
     // `about`, given alone, so `skill` is no longer required. Only with the
     // switch: off, the function is as before, byte for byte.
     if crate::skill_about::on()
@@ -171,9 +171,9 @@ pub const RAN: &str = "ran";
 /// A skill's answer through `use_skill`, told that this call has already
 /// run it (#2826: on lamp-9adf on 6 Nov, told by `dance` to "Say one short,
 /// playful line that you are going to dance", the model called `use_skill`
-/// for `dance` again in the next round, which lamp-skills refused as under
+/// for `dance` again in the next round, which pai-skills refused as under
 /// way, and said a stray line; called by its own name, `dance` ran once).
-/// An error (lamp-skills sends every refusal, "I'm still doing that."
+/// An error (pai-skills sends every refusal, "I'm still doing that."
 /// among them, as `error`), or an answer that is not an object, is left as
 /// it is. The caller gives none to a skill whose tools file gives it a
 /// search (`crate::tools::search_walk`): a search is several calls of its
@@ -214,7 +214,7 @@ pub fn section(skills: &[Tool], core: &BTreeSet<String>) -> String {
 }
 
 /// [`section`], where a skill whose tools file gives it a `when` line
-/// (`lamp_skills`' `LAMP_USE_SKILL_SUMMARY`, #6218) is told that line in
+/// (`lamp_skills`' `PAI_USE_SKILL_SUMMARY`, #6218) is told that line in
 /// place of its description ([`when_line`]): when to call it, when not,
 /// and what to say or not as it does. The rest of its words come with its
 /// call's answer ([`now`]). With no `when`, the same as [`section`].
@@ -357,8 +357,11 @@ fn short_line(skill: &Tool) -> String {
 }
 
 /// A skill's line from its tools file's `when` ([`section_told`]): its name
-/// and `when`, then its choice's name and words and its yes-or-no's name,
-/// as on a short line, so a call can give them.
+/// and `when`, then its choice's name and words, its yes-or-no's name and a
+/// stop's kinds ([`kind`]); this one line is both its whole and short
+/// line, so a call can give them
+/// (#10682: told no kinds, the model made no call for "no wind-down droop
+/// tonight" on every kit run).
 fn when_line(skill: &Tool, when: &str) -> String {
     let mut line = format!("{}: {}", skill.name, when.trim());
     if let Some((name, words, _)) = choice(skill) {
@@ -369,6 +372,9 @@ fn when_line(skill: &Tool, when: &str) -> String {
     }
     if let Some((name, _)) = flag(skill) {
         line.push_str(&format!(" Its yes-or-no is {name}."));
+    }
+    if let Some((words, _)) = kind(skill) {
+        line.push_str(&format!(" Its {KIND} is one of {}.", words.join(", ")));
     }
     line.replace('\n', " ")
 }
@@ -546,7 +552,7 @@ fn properties(skill: &Tool) -> impl Iterator<Item = (&String, &Value)> {
         .flatten()
 }
 
-/// With `LAMP_MADE_SKILL_OFF_SAID` on, the one skill of `skills` whose
+/// With `PAI_MADE_SKILL_OFF_SAID` on, the one skill of `skills` whose
 /// function's name is `named` as a skill's name is written
 /// (`made_skill::name_asked`: lower case, underscores, spaces and dashes
 /// alike, no "my" before it or "skill" after it), each number said as a
@@ -732,7 +738,7 @@ mod tests {
 
     /// #2826: a skill's answer through `use_skill` says the call already
     /// ran it, so the model does not call it again in the turn's next round;
-    /// a refusal (lamp-skills' "its run is under way") and an answer that is
+    /// a refusal (pai-skills' "its run is under way") and an answer that is
     /// not an object are left as they are. The function says so too.
     #[test]
     fn an_answer_through_use_skill_says_the_skill_already_ran() {
@@ -746,7 +752,7 @@ mod tests {
             told["next"],
             "Say one short, playful line that you are going to dance."
         );
-        // lamp-skills' refusal of a call while its run is under way, as its
+        // pai-skills' refusal of a call while its run is under way, as its
         // `refuse` writes it (`{"error": why}`, with its default `still`).
         let mut refused = json!({"error": "I'm still doing that."});
         ran("dance", &mut refused);
@@ -879,9 +885,9 @@ mod tests {
     }
 
     /// The product's skills and the Skills Store's nine packages, as
-    /// `pai_skills::tools_file` wrote them on lamp-voice (90525c3717), the
+    /// `pai_skills::tools_file` wrote them on pai-voice (90525c3717), the
     /// product's light skills installed off (`PRODUCT_SKILLS_OFF`) and
-    /// prepare-unplug left out (`LAMP_UNPLUG` off).
+    /// prepare-unplug left out (`PAI_UNPLUG` off).
     fn store_installed() -> (Vec<Tool>, BTreeSet<String>) {
         let file: Value =
             serde_json::from_str(include_str!("../fixtures/use-skill-store-tools.json")).unwrap();
@@ -912,7 +918,7 @@ mod tests {
         assert_eq!(section(&product, &none()), told);
     }
 
-    /// The Store audit on lamp-voice 90525c3717: with the nine Store
+    /// The Store audit on pai-voice 90525c3717: with the nine Store
     /// packages installed beside the product's skills, `set_pose` and
     /// `wellbeing_nudges` (core) were named alone, and `study_buddy` and
     /// `who_was_here` too. Now every core skill's line is whole, every
@@ -1112,7 +1118,7 @@ mod tests {
 
     /// #7562's rows on lamp-9adf, 18 Nov: "use my good morning three skill"
     /// was answered that no skill has that name in a few ms. With
-    /// `LAMP_MADE_SKILL_OFF_SAID` on, a skill named as it is written, its
+    /// `PAI_MADE_SKILL_OFF_SAID` on, a skill named as it is written, its
     /// numbers said as words or digits ("three" is `3`, "twenty" is `20`)
     /// and its underscores as spaces or dashes, is that skill when it is
     /// the one such; "good morning" alone beside several names nothing.
@@ -1186,12 +1192,12 @@ mod tests {
     const BUSY_SAID: &str = "Use it when they say they're busy or in a meeting, said to you, never talk in the room you only overhear; their telling you so is the ask, even a plain statement with nothing asked: it turns the light red.";
 
     /// `use_skill`'s description as it was before #7448's fix, and as it
-    /// stays with `LAMP_MADE_SKILL_SAID` off or no said start offered.
+    /// stays with `PAI_MADE_SKILL_SAID` off or no said start offered.
     const DESCRIBED: &str = "Use one of your skills, listed under \"Your skills\" in your instructions, each with when to use it. Call this when what someone asks is what a skill's line says: give the skill's name, and its choice and its yes-or-no only when its line names them. The call runs the skill: then do what its answer tells you, and don't call it again in this turn for the same ask unless its answer tells you to; a new ask in a later line is a call of its own.";
 
     /// #7448 (lamp-9adf, 17 Nov: "Lamp, I'm busy." answered "I'll keep
     /// quiet and let you work." with no call, 4 times in 4): with
-    /// `LAMP_MADE_SKILL_SAID` on and a said start offered, the function and
+    /// `PAI_MADE_SKILL_SAID` on and a said start offered, the function and
     /// the skills' lines tell the model a plain statement that is what the
     /// line says is its call, and that only the call does it. Off, or with
     /// no said start, both are as before, byte for byte.
@@ -1267,6 +1273,11 @@ mod tests {
         );
         assert!(line(&stop).contains("Its choice is how, one of snooze, off, on"));
         assert!(line(&stop).contains("Its kind is one of drinks, meals"));
+        // Told by its `when` too (#10682), the kinds are named.
+        assert_eq!(
+            when_line(&stop, "When asked to stop a nudge."),
+            "nudges: When asked to stop a nudge. Its choice is how, one of snooze, off, on. Its yes-or-no is all. Its kind is one of drinks, meals."
+        );
         let tool = function(std::slice::from_ref(&stop)).unwrap();
         assert!(tool.parameters.unwrap()["properties"].get(KIND).is_some());
         let made = translate(

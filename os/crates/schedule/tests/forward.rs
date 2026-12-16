@@ -490,7 +490,7 @@ fn newer_schema_reports_once_and_a_second_start_reports_no_recovery() {
         .commit(br#"{"schema":3}"#)
         .unwrap();
     for expected in [1, 0] {
-        let output = Command::new(env!("CARGO_BIN_EXE_lamp-schedule"))
+        let output = Command::new(env!("CARGO_BIN_EXE_pai-schedule"))
             .args(["serve", "--enable", "--dir"])
             .arg(&dir)
             .arg("--socket")

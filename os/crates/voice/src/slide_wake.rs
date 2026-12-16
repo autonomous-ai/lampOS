@@ -1,5 +1,5 @@
 //! The privacy slide as the lamp's sleep and wake (migrate-P4,
-//! `LAMP_SLIDE_WAKES`, off unless `on`; the Queue comments
+//! `PAI_SLIDE_WAKES`, off unless `on`; the Queue comments
 //! <https://github.com/autonomous-ai/lampOS/issues/4710#issuecomment-6568874567>
 //! and <https://github.com/autonomous-ai/lampOS/issues/4710#issuecomment-6601369650>).
 //! A slide that closes asks the sleep a hand's hold does, and one that has
@@ -8,14 +8,14 @@
 use crate::privacy::PrivacyState;
 
 /// Off unless `on`.
-pub const SWITCH: &str = "LAMP_SLIDE_WAKES";
+pub const SWITCH: &str = "PAI_SLIDE_WAKES";
 
 /// How long a slide that opened stays open before the lamp wakes: the design
 /// owner's "about 1 s". A slide closed again in it wakes nothing.
 pub const SETTLE_US: u64 = 1_000_000;
 
 pub fn enabled_from_environment() -> bool {
-    std::env::var(SWITCH).as_deref() == Ok("on")
+    pai_env::var(SWITCH).as_deref() == Ok("on")
 }
 
 /// What the slide asks of the lamp at a look.

@@ -3,7 +3,7 @@
 //! receipt and process exit before starting another ring owner.
 //!
 //! The person's look (#8696, `docs/ring-choreography.md`, "The person's
-//! look"): with `LAMP_PRIVACY_LIGHT=on` in the voice, the wait passes
+//! look"): with `PAI_PRIVACY_LIGHT=on` in the voice, the wait passes
 //! [`LOOK_FLAG`] and the kept file's path ([`ring_arguments`]), and this
 //! worker paints red, a dimmer red or nothing by it. A thread of its own
 //! ([`LookWatch`]) looks at the file every [`LOOK_EVERY`] and reads it again
@@ -47,7 +47,7 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// The flags after `worker ring` for the muted indicator: `--privacy
 /// --bus-root ROOT`, and the kept look's flag and path with
-/// `LAMP_PRIVACY_LIGHT=on` in the voice. The worker's environment is
+/// `PAI_PRIVACY_LIGHT=on` in the voice. The worker's environment is
 /// cleared, so the switch reaches it only as this flag.
 pub fn ring_arguments(root: &str) -> Vec<String> {
     ring_arguments_with(root, pai_msgs::privacy_light::on_in_environment())
@@ -472,7 +472,7 @@ impl State {
             && self.said != Some(look)
         {
             eprintln!(
-                "lamp-voice: privacy light: {} (painted at_us {})",
+                "pai-voice: privacy light: {} (painted at_us {})",
                 look_name(look),
                 receipt.started_at().as_micros()
             );
@@ -909,15 +909,15 @@ mod tests {
     #[test]
     fn the_indicator_without_the_flag_paints_red() {
         assert_eq!(
-            ring_arguments_with("/run/lampos-bus", false),
-            ["--privacy", "--bus-root", "/run/lampos-bus"]
+            ring_arguments_with("/run/pai-bus", false),
+            ["--privacy", "--bus-root", "/run/pai-bus"]
         );
         assert_eq!(
-            ring_arguments_with("/run/lampos-bus", true),
+            ring_arguments_with("/run/pai-bus", true),
             [
                 "--privacy",
                 "--bus-root",
-                "/run/lampos-bus",
+                "/run/pai-bus",
                 LOOK_FLAG,
                 pai_msgs::privacy_light::PATH
             ]
@@ -1021,7 +1021,7 @@ mod tests {
                 "privacy_light",
                 "PrivacyLook",
                 "show_privacy_look",
-                "LAMP_PRIVACY_LIGHT",
+                "PAI_PRIVACY_LIGHT",
                 "privacy.json",
                 "LookWatch",
                 "LOOK_FLAG",

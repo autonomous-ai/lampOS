@@ -368,7 +368,7 @@ replaces the 30 s wait for the first output of a response; `no_reply_after_ms`
 (1,000 to 30,000, and shorter than the response timeout) makes a request with
 no output at all for that long end as one the service chose not to answer: the
 turn finishes with outcome `no_audio_answer`, the connection and the
-conversation stay, and an answer that still arrives later is dropped. With `LAMP_PROVIDER_PATIENCE=on` in the voice's unit (the provider
+conversation stay, and an answer that still arrives later is dropped. With `PAI_PROVIDER_PATIENCE=on` in the voice's unit (the provider
 worker's `--provider-patience`; the product sets it), the three are filled in
 where the file leaves them unset: `silent_response: assume_over`,
 `no_reply_after_ms: 8000` and `response_timeout_ms: 12000`, so neither a
@@ -454,12 +454,12 @@ answer or account quota will succeed.
 
 ```sh
 cargo build --locked --release -p pai-voice
-target/release/lamp-voice provider-check /absolute/private/provider.json
-target/release/lamp-voice directed /absolute/private/provider.json 60 /new/private/run-directory
-target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/diagnostic-run --diagnostics
-target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/aec-only-run --diagnostics --noise-suppression off
-target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/ring-run --diagnostics --ring-channel-ceiling 24
-target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/observed-run --cue-socket /absolute/private/session/cue.sock
+target/release/pai-voice provider-check /absolute/private/provider.json
+target/release/pai-voice directed /absolute/private/provider.json 60 /new/private/run-directory
+target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/diagnostic-run --diagnostics
+target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/aec-only-run --diagnostics --noise-suppression off
+target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/ring-run --diagnostics --ring-channel-ceiling 24
+target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/observed-run --cue-socket /absolute/private/session/cue.sock
 ```
 
 `--cue-socket` enables the bounded local [conversation lifecycle cues](live-session-cues.md)
@@ -494,13 +494,13 @@ fixed nonblocking queue. Overflow, missing opening frames, cursor gaps, invalid
 privacy/reset lineage, limits, or runtime faults invalidate the recording.
 No PCM is sent to a diagnostic cloud service.
 
-A finite `directed` run refuses `LAMP_VOICE_ROUTE=second` unless
-`LAMP_VOICE_DIRECTED_SECOND=on` (exactly `on`; off unless set) is in its
+A finite `directed` run refuses `PAI_VOICE_ROUTE=second` unless
+`PAI_VOICE_DIRECTED_SECOND=on` (exactly `on`; off unless set) is in its
 environment: then it runs the second route alone as `serve` does, so a test
 kit records these diagnostics on the product's route, and the journal says
 once that it is a diagnostic run that records audio
 ([switches.md](switches.md)):
-`LAMP_VOICE_DIRECTED_SECOND=on LAMP_VOICE_ROUTE=second LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json lamp-voice directed /absolute/private/provider.json 45 /new/private/second-run --diagnostics`.
+`PAI_VOICE_DIRECTED_SECOND=on PAI_VOICE_ROUTE=second PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json pai-voice directed /absolute/private/provider.json 45 /new/private/second-run --diagnostics`.
 
 Hardware authority is invalidated and microphone/speaker handles are closed
 before each recorder waits up to 500 ms for its writer. The parent accepts a

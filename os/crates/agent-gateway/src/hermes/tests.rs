@@ -218,7 +218,7 @@ fn a_reset_backoff_checks_the_server_at_once() {
     assert!(started.elapsed() < SECOND, "{:?}", started.elapsed());
 }
 
-/// The lamp's default (2 s from lamp-tasks): a dead server never pushes
+/// The lamp's default (2 s from pai-tasks): a dead server never pushes
 /// the next check past 2 s; 30 s stays the bound until told.
 #[test]
 fn a_capped_backoff_never_waits_past_its_most() {
@@ -589,7 +589,7 @@ fn refusals_and_a_busy_server_answer_as_such() {
 fn approvals_are_answered_at_once_by_the_fence() {
     let f = Fake::start();
     let mut s = Session::new(Config {
-        fence: "/usr/local/lib/lampos/skill-start".into(),
+        fence: "/usr/local/lib/pai/skill-start".into(),
         ..config(&f)
     })
     .with_logger(quiet());
@@ -604,13 +604,13 @@ fn approvals_are_answered_at_once_by_the_fence() {
     f.push(
         &run.0,
         "approval.request",
-        ask("r1", "/usr/local/lib/lampos/skill-start run-42"),
+        ask("r1", "/usr/local/lib/pai/skill-start run-42"),
     );
     f.push(&run.0, "approval.request", ask("r2", "rm -rf /"));
     f.push(
         &run.0,
         "approval.request",
-        ask("r3", "/usr/local/lib/lampos/skill-start x; rm -rf /"),
+        ask("r3", "/usr/local/lib/pai/skill-start x; rm -rf /"),
     );
     f.push(&run.0, "approval.request", ask("r4", "skill-start run-43"));
     let path = format!("/v1/runs/{}/approval", run.0);
@@ -636,7 +636,7 @@ fn approvals_are_answered_at_once_by_the_fence() {
 
 #[test]
 fn the_fence_policy_allows_only_the_launcher_with_plain_words() {
-    let p = fence_policy("/usr/local/lib/lampos/skill-start".into());
+    let p = fence_policy("/usr/local/lib/pai/skill-start".into());
     let ask = |cmd: &str, choices: &[&str]| ApprovalRequest {
         request_id: "r".to_owned(),
         command: cmd.to_owned(),
@@ -645,7 +645,7 @@ fn the_fence_policy_allows_only_the_launcher_with_plain_words() {
         choices: choices.iter().map(|c| (*c).to_owned()).collect(),
         raw: json!({}),
     };
-    let launcher = "/usr/local/lib/lampos/skill-start abc-1";
+    let launcher = "/usr/local/lib/pai/skill-start abc-1";
     assert_eq!(p(&ask(launcher, &["once", "deny"])), Decision::Once);
     assert_eq!(p(&ask(launcher, &[])), Decision::Once);
     assert_eq!(p(&ask(launcher, &["deny"])), Decision::Deny);
@@ -657,11 +657,11 @@ fn the_fence_policy_allows_only_the_launcher_with_plain_words() {
         "skill-start",
         "skill-starter abc",
         "/tmp/skill-start abc",
-        "/usr/local/lib/lampos/skill-start $(id)",
-        "/usr/local/lib/lampos/skill-start a && b",
-        "/usr/local/lib/lampos/skill-start 'a b'",
-        "/usr/local/lib/lampos/skill-starter a",
-        "sudo /usr/local/lib/lampos/skill-start a",
+        "/usr/local/lib/pai/skill-start $(id)",
+        "/usr/local/lib/pai/skill-start a && b",
+        "/usr/local/lib/pai/skill-start 'a b'",
+        "/usr/local/lib/pai/skill-starter a",
+        "sudo /usr/local/lib/pai/skill-start a",
     ] {
         assert_eq!(p(&ask(bad, &["once", "deny"])), Decision::Deny, "{bad}");
     }
@@ -706,7 +706,7 @@ fn a_stuck_run_is_aborted_and_the_next_task_runs() {
     assert!(eventually(3 * SECOND, || s.progress(&run).unwrap().phase
         == Phase::Tool));
     // Keepalives are no events: the run's clock stands still, which is what
-    // lamp-tasks' no-event stuck rule reads.
+    // pai-tasks' no-event stuck rule reads.
     let at = s.progress(&run).unwrap().updated_at;
     std::thread::sleep(Duration::from_millis(600));
     assert_eq!(s.progress(&run).unwrap().updated_at, at);

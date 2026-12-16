@@ -10,7 +10,7 @@ use crate::second_provider::net::Message;
 
 /// The removed switch's name, still listed by `process.rs`; nothing reads
 /// its value.
-pub const ENVIRONMENT: &str = "LAMP_CUT_IN_PROMPT_LOG";
+pub const ENVIRONMENT: &str = "PAI_CUT_IN_PROMPT_LOG";
 
 /// Always off: the switch is removed.
 pub fn on() -> bool {

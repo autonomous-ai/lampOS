@@ -335,60 +335,19 @@ class SamePatch(unittest.TestCase):
 
 
 class Readme(unittest.TestCase):
-    def setUp(self):
-        self.files = {}
+    def test_length_and_headings_are_unrestricted(self):
+        files = [{"filename": path, "patch": "+## Part 1\n+extra\n+## Key concepts\n+another line"}
+                 for path in ("README.md", "sdk/README.md", "sdk/guide/tutorials/README.md")]
+        self.assertEqual(G.readme_flags(OLD, HEAD, {"files": files}), [])
 
-        def api(path, raw=False):
-            if path.startswith(f"repos/{G.REPO}/compare/"):
-                return {"merge_base_commit": {"sha": "base"},
-                        "files": [{"filename": f, "patch": patch} for f, (_, _, patch) in self.files.items()]}
-            name, ref = path.split("/contents/")[1].split("?ref=")
-            before, after, _ = self.files[name]
-            return before if ref == "base" else after
-        G.api = api
-
-    def test_a_longer_readme_is_flagged(self):
-        self.files["README.md"] = ("a\nb\n", "a\nb\nc\n", "+c")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (2 -> 3 lines)"])
-
-    def test_a_shorter_readme_is_not(self):
-        self.files["README.md"] = ("a\nb\n", "a\n", "-b")
-        self.assertEqual(G.readme_flags(OLD, HEAD), [])
-
-    def test_the_front_pages_diagrams_section_is_not_counted(self):
-        # The product owner, 16 Dec 2026: the front page carries the full diagrams in that section.
-        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
-        after = "# lampOS\n## How your robot works\nx\nz\n### How you build for it\nz\n## Reference\ny\n"
-        self.files["README.md"] = (before, after, "+z\n+### How you build for it\n+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), [])
-
-    def test_the_front_page_outside_that_section_is_counted(self):
-        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
-        for after in ("# lampOS\nz\n## How your robot works\nx\n## Reference\ny\n",   # above the section
-                      "# lampOS\n## How your robot works\nx\n## Reference\ny\nz\n"):  # below it
-            self.files["README.md"] = (before, after, "+z")
-            self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (3 -> 4 lines)"], after)
-
-    def test_the_guides_section_of_that_name_is_counted(self):
-        # The exception is the front page's alone: the guide's start page is counted whole.
-        before = "# Guide\n## How your robot works\nx\n## Reference\ny\n"
-        after = "# Guide\n## How your robot works\nx\nz\n## Reference\ny\n"
-        self.files["sdk/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md longer (5 -> 6 lines)"])
-
-    def test_a_longer_part_one_is_flagged(self):
-        before = "# Guide\n## Part 1\nx\n## Part 2\ny\n"
-        after = "# Guide\n## Part 1\nx\nz\n## Part 2\n"
-        self.files["sdk/guide/tutorials/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/guide/tutorials/README.md Part 1 longer (2 -> 3 lines)"])
-
-    def test_an_added_ros_line_is_flagged(self):
-        self.files["sdk/README.md"] = ("a\n", "b\n", "-a\n+b, like ROS")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md adds ROS"])
-
-    def test_the_lamps_own_readme_is_not_ruled(self):
-        self.files["os/README.md"] = ("a\n", "a\nb\nROS\n", "+b\n+ROS")
-        self.assertEqual(G.readme_flags(OLD, HEAD), [])
+    def test_only_new_mentions_on_the_three_public_pages_are_flagged(self):
+        for path in ("README.md", "sdk/README.md", "sdk/guide/tutorials/README.md"):
+            file = {"filename": path, "patch": "-ROS\n ROS\n+FROST"}
+            self.assertEqual(G.readme_flags(OLD, HEAD, {"files": [file]}), [])
+            file["patch"] = "+Use ROS."
+            self.assertEqual(G.readme_flags(OLD, HEAD, {"files": [file]}), [f"{path} adds ROS"])
+        other = {"filename": "os/README.md", "patch": "+ROS"}
+        self.assertEqual(G.readme_flags(OLD, HEAD, {"files": [other]}), [])
 
 
 class TextLane(unittest.TestCase):
@@ -511,12 +470,14 @@ class Judged(unittest.TestCase):
         got = self.run_judged(["a", "b", "b", "b"], [(True, "ok", HEAD), (False, "HOLD", HEAD)])
         self.assertEqual(got, (False, "HOLD", HEAD))
 
-    def test_the_workflow_cancels_no_run(self):
+    def test_only_pushes_can_supersede_each_other(self):
         workflow = pathlib.Path(__file__).parents[1] / "workflows" / "lampos-review-gate.yml"
         if not workflow.is_file():
             # A checkout of the scripts alone: nothing to read here, and the gate must still judge.
             self.skipTest("the workflow is not in this checkout")
-        self.assertNotIn("cancel-in-progress: true", workflow.read_text())
+        text = workflow.read_text()
+        self.assertIn("github.event.action == 'synchronize' && github.event.pull_request.number || github.run_id", text)
+        self.assertIn("cancel-in-progress: ${{ github.event.action == 'synchronize' }}", text)
 
 
 class MergeGroup(unittest.TestCase):

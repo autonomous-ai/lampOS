@@ -1,6 +1,6 @@
 //! The model can request a running app through [`START_APP`] (#7415).
 //! Even exact trigger words go through chat. The tool checks the running
-//! manifest again and sends only its own trigger to lamp-control. An app
+//! manifest again and sends only its own trigger to pai-control. An app
 //! that takes the request within [`HOLD`] speaks for itself.
 use pai_msgs::{AppTook, AppTrigger, AppTriggers, AppsTriggers};
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use std::time::Duration;
 
 /// The removed switch's name, kept only as the label the second route's
 /// log lines carry and the coordinator passes on (always on since 11 Dec).
-pub const ENVIRONMENT: &str = "LAMP_APP_TRIGGERS";
+pub const ENVIRONMENT: &str = "PAI_APP_TRIGGERS";
 /// How long `start_app` waits for the app to accept a request.
 pub const HOLD: Duration = Duration::from_secs(3);
 
@@ -76,7 +76,7 @@ fn words(line: &str) -> Vec<String> {
         .collect()
 }
 
-/// Tell lamp-control `line` says `app`'s `trigger` and wait up to `hold` for
+/// Tell pai-control `line` says `app`'s `trigger` and wait up to `hold` for
 /// that app to take that request: whether it did. The app is told the
 /// manifest's own trigger words and never the line around them (apps.md:
 /// "its phrases, never the words around them"). `took` is this line's own
@@ -354,7 +354,7 @@ pub fn start_app_tool_with(
 /// What the model is told of a [`START_APP`] call: started and the app speaks
 /// for itself, or not started and it answers as it would, or refused, for an
 /// app that is not running or words not its own (the model's words never
-/// reach lamp-control: only the manifest's own trigger of a running app).
+/// reach pai-control: only the manifest's own trigger of a running app).
 pub fn start_app_answer(
     apps: &dyn Apps,
     request: u64,

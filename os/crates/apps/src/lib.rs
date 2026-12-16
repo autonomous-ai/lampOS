@@ -1,8 +1,8 @@
 //! The pure parts of the apps' manage helper (#7415, piece 2).
 //!
 //! An app is a Store package (FORMAT 2) the lamp installs as a static
-//! systemd instance, `lamp-app@<name>.service` or, with the manifest's
-//! top-level `net`, `lamp-app-net@<name>.service`. The helper writes no unit
+//! systemd instance, `pai-app@<name>.service` or, with the manifest's
+//! top-level `net`, `pai-app-net@<name>.service`. The helper writes no unit
 //! and makes no user: systemd makes the user (`DynamicUser=yes`) and the data
 //! folder (`StateDirectory=`). What this crate holds is what can be tested
 //! with no root and no systemd: the names, the one manifest-derived line

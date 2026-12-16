@@ -958,15 +958,15 @@ fn hot_processors_are_a_warning_from_95_naming_the_busiest() {
     assert_eq!(said(&processors_at(94_900)), (Level::Ok, String::new()));
     let mut hot = processors_at(96_000);
     hot.busiest = vec![
-        ("lamp-eyes".into(), 0.44),
-        ("lamp-voice".into(), 0.20),
-        ("lamp-turn-end".into(), 0.14),
+        ("pai-eyes".into(), 0.44),
+        ("pai-voice".into(), 0.20),
+        ("pai-turn-end".into(), 0.14),
     ];
     assert_eq!(
         said(&hot),
         (
             Level::Warn,
-            "the processors are hot: 96 °C at cpub_thermal_zone, 4 below the board's trip at 100; busiest: lamp-eyes 44%, lamp-voice 20%, lamp-turn-end 14%"
+            "the processors are hot: 96 °C at cpub_thermal_zone, 4 below the board's trip at 100; busiest: pai-eyes 44%, pai-voice 20%, pai-turn-end 14%"
                 .into()
         )
     );
@@ -1016,12 +1016,12 @@ fn processors_held_back_for_a_minute_are_an_error() {
     assert_eq!(value(&reading.report(), "throttled"), Some("true"));
     assert_eq!(value(&reading.report(), "throttled_s"), Some("30"));
     reading.throttled_for = Some(board::THROTTLED_ERROR_AFTER);
-    reading.busiest = vec![("lamp-eyes".into(), 0.44)];
+    reading.busiest = vec![("pai-eyes".into(), 0.44)];
     assert_eq!(
         said(&reading),
         (
             Level::Error,
-            "the processors have been held back to cool for 60 s: policy6 may run at 1792 of 2002 MHz, cpub_thermal_zone at 93 °C; busiest: lamp-eyes 44%"
+            "the processors have been held back to cool for 60 s: policy6 may run at 1792 of 2002 MHz, cpub_thermal_zone at 93 °C; busiest: pai-eyes 44%"
                 .into()
         )
     );
@@ -1060,9 +1060,9 @@ fn the_watch_counts_the_held_time_and_finds_the_busiest() {
     let mut first = capped(
         true,
         [
-            (1, "lamp-eyes", 100),
-            (2, "lamp-voice", 50),
-            (3, "lamp-turn-end", 10),
+            (1, "pai-eyes", 100),
+            (2, "pai-voice", 50),
+            (3, "pai-turn-end", 10),
             (4, "sleepy", 5),
         ],
         8_000,
@@ -1074,9 +1074,9 @@ fn the_watch_counts_the_held_time_and_finds_the_busiest() {
     let mut second = capped(
         true,
         [
-            (1, "lamp-eyes", 144),
-            (2, "lamp-voice", 70),
-            (3, "lamp-turn-end", 24),
+            (1, "pai-eyes", 144),
+            (2, "pai-voice", 70),
+            (3, "pai-turn-end", 24),
             (4, "sleepy", 6),
         ],
         8_800,
@@ -1090,14 +1090,14 @@ fn the_watch_counts_the_held_time_and_finds_the_busiest() {
         .collect();
     assert_eq!(
         busiest,
-        [("lamp-eyes", 44), ("lamp-voice", 20), ("lamp-turn-end", 14)]
+        [("pai-eyes", 44), ("pai-voice", 20), ("pai-turn-end", 14)]
     );
     let mut third = capped(
         false,
         [
-            (1, "lamp-eyes", 150),
-            (2, "lamp-voice", 71),
-            (3, "lamp-turn-end", 25),
+            (1, "pai-eyes", 150),
+            (2, "pai-voice", 71),
+            (3, "pai-turn-end", 25),
             (4, "sleepy", 6),
         ],
         9_600,

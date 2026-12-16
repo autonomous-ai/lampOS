@@ -1,7 +1,7 @@
 //! The character's energy level worked out by the model from the owner's
 //! words (#7314). One short call to
 //! the voice's DeepSeek on the company relay ([`crate::hermes_llm`]'s base,
-//! model and key, which lamp-cloud already holds), only when the kept words
+//! model and key, which pai-cloud already holds), only when the kept words
 //! are new: once per save, never per turn. A level the owner picked in the
 //! app (`chosen`) is never asked about. Any failure, a timeout
 //! ([`WITHIN`]) or an answer that is not one digit from 1 to 5 is level 1,
@@ -68,13 +68,13 @@ pub struct Rater {
     base: String,
     key: String,
     client: reqwest::Client,
-    // ponytail: in memory only, so a restart of lamp-cloud asks once more
+    // ponytail: in memory only, so a restart of pai-cloud asks once more
     // for the same words; keep it in the state folder if that matters.
     last: Option<(String, u8)>,
     // The words that failed, when they may be asked again, and the wait
     // after the next failure.
     // ponytail: a dead relay is still asked every 30 min (RETRY_CAP) for as
-    // long as lamp-cloud runs; stop asking if that ever costs.
+    // long as pai-cloud runs; stop asking if that ever costs.
     failed: Option<(String, Instant, Duration)>,
 }
 

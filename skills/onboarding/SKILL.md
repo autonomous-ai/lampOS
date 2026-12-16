@@ -5,7 +5,7 @@ description: Meet the lamp through short invitations, its physical privacy switc
 
 <!-- PARKED (#3702): giving way is out of the walk (the owner's call, 28 Oct), so neither
 the description nor this card offers it. To put it back with
-`onboarding::giving_way::PARKED = false` in lamp-voice, end the description again with
+`onboarding::giving_way::PARKED = false` in pai-voice, end the description again with
 ", and its head giving way to a hand." and remove the "parked" sentence below. -->
 
 The core onboarding skill invites; the system runner verifies physical evidence
@@ -21,7 +21,7 @@ once before audio opens; mute/reopen and repeated walks reuse it. A later
 skill-only update or repair needs an operator-managed Voice restart. Missing
 or invalid data disables only the walk until that restart, with no built-in
 fallback; physical privacy and storage handling continue. See
-[`docs/onboarding.md`](../../os/docs/onboarding.md#installed-walk-data) for the
+[`docs/onboarding.md`](../../docs/onboarding.md#installed-walk-data) for the
 schema, byte bounds, loading rules and activation boundary.
 
 For privacy, the runner supplies the verified device profile's switch location.
@@ -58,7 +58,7 @@ last words, so the lamp's own voice is not taken for the call. The runner, not a
 from the name heard and the room microphone's rise; it keeps only those numbers,
 never sound. At most five prompts are asked; the model can only skip the step.
 
-For giving way (parked, #3702: lamp-voice keeps it `not_available` and never
+For giving way (parked, #3702: pai-voice keeps it `not_available` and never
 tells the model of it; its words below and in `skill.toml` stay), the invitation asks the person to hold the lamp's base with one
 hand and, with the other, move its head gently, any way, just a little: any head joint counts, a nudge is
 enough, and the runner listens from the invitation's start. A felt push is

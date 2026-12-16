@@ -161,7 +161,7 @@ struct Script {
     /// The requests a speech socket was asked for ([`Services::open_speech_ahead`]).
     sockets_asked: Mutex<Vec<u64>>,
     /// How many times a listener was asked for its words so far, at a pause
-    /// ([`Listener::flush`], `LAMP_SECOND_EARLY_FINALIZE`).
+    /// ([`Listener::flush`], `PAI_SECOND_EARLY_FINALIZE`).
     flushed: Arc<AtomicUsize>,
     /// The turns that settled the relay's routes (`Services::turn_begins`).
     turns_begun: AtomicUsize,
@@ -171,7 +171,7 @@ struct Script {
     /// none told when empty.
     said_finals: Mutex<VecDeque<Vec<bool>>>,
     /// Each chat measured for a cut-in's prompt block
-    /// ([`Services::measured`], `LAMP_CUT_IN_PROMPT_LOG`): its messages' words.
+    /// ([`Services::measured`], `PAI_CUT_IN_PROMPT_LOG`): its messages' words.
     measured: Mutex<Vec<Vec<String>>>,
 }
 
@@ -577,6 +577,7 @@ fn written(request: u64, words: &str) -> ProviderInput {
         text: words.into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     }
 }
@@ -1231,7 +1232,7 @@ async fn a_request_with_a_make_refused_for_their_words_journals_what_was_said_af
     assert_eq!(
         *journal.lock().unwrap(),
         [
-            "lamp-voice second: request 8451001: a make was refused for the person's own words for its start; said after it: \"I can't start it with yes please.\""
+            "pai-voice second: request 8451001: a make was refused for the person's own words for its start; said after it: \"I can't start it with yes please.\""
         ]
     );
 }
@@ -1422,7 +1423,7 @@ async fn a_one_path_makes_waiting_line_says_how_long_and_a_long_one_says_one_mor
     );
 }
 
-/// #6811 (`LAMP_MAKE_MAY_RUN_ON`, the first builder's 17:23): a make with
+/// #6811 (`PAI_MAKE_MAY_RUN_ON`, the first builder's 17:23): a make with
 /// no answer a minute after its waiting line is let run on: the lamp says
 /// [`crate::long_make::RUN_ON_LINE`] once, in place of the long-wait line,
 /// and the turn ends while the make goes on, the model told it was said.
@@ -1773,7 +1774,7 @@ fn only_words_that_ask_to_forget_let_a_forget_run() {
 
 /// The route A/B of 19 Oct: three hand-overs asked of the second route
 /// alone, none handed over. A spoken request naming Claude Code is asked
-/// with the Live route's staff note beside its words (`LAMP_STAFF_NOTE=on`,
+/// with the Live route's staff note beside its words (`PAI_STAFF_NOTE=on`,
 /// `worker::staff_noting`), `start_agent_task` is among the functions this
 /// route declares, and the call the model makes is run through this
 /// route's own runner (`worker::tool_runner`, as `serve` builds it) to the
@@ -2095,7 +2096,7 @@ async fn a_reply_right_after_the_news_is_told_the_note_and_answered() {
     );
 }
 
-/// #8701, `LAMP_TASKS_AFTER_NEWS`: the messages this route asks round 1
+/// #8701, `PAI_TASKS_AFTER_NEWS`: the messages this route asks round 1
 /// with, as it puts them together, are forced to `start_agent_task` for
 /// lamp-ee17's two asks of 27 Nov said right after the news, and not for
 /// the same asks on a line with no note, a follow-up about the news, or a
@@ -2159,7 +2160,7 @@ async fn new_work_right_after_the_news_is_forced_as_this_route_asks_it() {
 /// points" was answered with a spoken read-back and no call, so the person
 /// heard an offer with nothing prepared behind it. That reply names no agent
 /// or computer, so the read-back catch (`agent_tasks::speaks_a_read_back`,
-/// asked again) never fired. With `LAMP_TASKS_AFTER_NEWS` the round that
+/// asked again) never fired. With `PAI_TASKS_AFTER_NEWS` the round that
 /// reply answered is sent forced to `start_agent_task`: a service that keeps
 /// `tool_choice` cannot answer it in words alone.
 #[tokio::test]
@@ -2207,7 +2208,7 @@ async fn the_spoken_offer_with_nothing_prepared_after_the_news_is_asked_forced()
     );
 }
 
-/// #4333 on the second route: with `LAMP_OWNER_PLACE=on` and a place kept,
+/// #4333 on the second route: with `PAI_OWNER_PLACE=on` and a place kept,
 /// a line that needs a place is asked with the owner's place beside its
 /// words, and a line that doesn't is asked as before; without the switch
 /// (no note given to the engine), the place question is asked as before
@@ -2282,7 +2283,7 @@ fn the_owners_place_is_told_beside_a_place_question_alone() {
 
 /// #5523 on the second route: a tester linked a service in the app's
 /// Connectors, asked the lamp about it, and was told that was the app's job.
-/// With `LAMP_SERVICES_TOLD=on` the spoken line is asked with the note naming
+/// With `PAI_SERVICES_TOLD=on` the spoken line is asked with the note naming
 /// what is linked beside its words; without the switch (no note given to the
 /// engine), or with the note telling nothing (another's line, nothing
 /// linked), it is asked as before.
@@ -2543,7 +2544,7 @@ fn news_asked_by_voice_through_this_route_is_put_on_the_turn() {
     assert_eq!(told["answer"], "Lumi, Sunny and Archie.");
 }
 
-/// `LAMP_SECOND_SAID_ONCE` (the first builder at 06:56 on #1722): on
+/// `PAI_SECOND_SAID_ONCE` (the first builder at 06:56 on #1722): on
 /// lamp-4ace "Set a timer for one minute." got "A minute, starting now. One
 /// minute, counting from now". With the switch, a round that said words
 /// before its call tells the next round, after the call's result, that they
@@ -2743,7 +2744,7 @@ async fn a_call_narrated_as_words_is_never_said() {
     }
 }
 
-/// #2191, `LAMP_NAMED_ALWAYS=on`: in a turn the hook says began with the
+/// #2191, `PAI_NAMED_ALWAYS=on`: in a turn the hook says began with the
 /// lamp's name, said to a face turned to the lamp, the model's `not_for_me`
 /// is not taken: it is asked once more, told it was called, and its answer is
 /// said. A second decline ends the turn in silence; without the hook, or
@@ -2815,7 +2816,7 @@ async fn a_decline_of_a_line_named_to_a_face_is_not_taken_once() {
     }
 }
 
-/// #3704, `LAMP_NO_WORDS_AGAIN=on`: on lamp-52e6 on 27 Oct "Lamp, What's my
+/// #3704, `PAI_NO_WORDS_AGAIN=on`: on lamp-52e6 on 27 Oct "Lamp, What's my
 /// name?" got an answer with no words, and the lamp said nothing. With the
 /// switch, a line begun with the lamp's name answered with no words and no
 /// call is asked once more, told it gave none; no words again, and the lamp
@@ -2955,7 +2956,7 @@ async fn no_words_twice_is_said_in_the_owners_language() {
 /// with no chat asked; it is given the microphone's times of the line's
 /// first and last packets (#1014).
 /// The first builder's 22:54 on #1722, the holding answers on the second
-/// route (`LAMP_HOLDING_ANSWER=on`): a spoken turn answered only "One
+/// route (`PAI_HOLDING_ANSWER=on`): a spoken turn answered only "One
 /// moment." sends `HoldingAnswer` for its request and session before its
 /// idle `TurnComplete`, as the Live worker does, so the coordinator asks it
 /// to go on. Not with more words, not after any call, not for the lamp's own
@@ -4100,7 +4101,7 @@ async fn the_owners_ten_lines_are_let_out_though_each_answer_was_cut_by_the_next
     *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
 }
 
-/// #1712 (`LAMP_SECOND_PREPARED`, the first builder at 17:02): with the
+/// #1712 (`PAI_SECOND_PREPARED`, the first builder at 17:02): with the
 /// switch, a spoken turn's chat is begun on the line's early words, so its
 /// first words come as the final words do, not a chat's wait after them.
 /// Final words that are the early ones keep it, asked once; other words drop
@@ -4169,7 +4170,7 @@ async fn a_chat_begun_on_the_early_words_is_kept_when_they_are_the_lines() {
     }
 }
 
-/// #2510, `LAMP_MEMORY_REPLACES` (`Engine::noting_turn_tools`): each turn
+/// #2510, `PAI_MEMORY_REPLACES` (`Engine::noting_turn_tools`): each turn
 /// has one journal line, whether `remember` was among the functions its
 /// chat was given, how many calls of each function it made in any round,
 /// and whether its chat begun on the early words stood for round 1; names
@@ -4183,7 +4184,7 @@ async fn a_turns_tools_are_journalled_by_name_and_count_never_words() {
             "remember my tea is jasmine",
             "Remember my tea is jasmine.",
             Some(
-                "lamp-voice second: request 1: tools: remember_offered=y calls=recall:1,remember:2 prepared=y",
+                "pai-voice second: request 1: tools: remember_offered=y calls=recall:1,remember:2 prepared=y",
             ),
         ),
         (
@@ -4192,7 +4193,7 @@ async fn a_turns_tools_are_journalled_by_name_and_count_never_words() {
             "remember my tea",
             "Remember my tea is jasmine.",
             Some(
-                "lamp-voice second: request 1: tools: remember_offered=y calls=recall:1,remember:2 prepared=n",
+                "pai-voice second: request 1: tools: remember_offered=y calls=recall:1,remember:2 prepared=n",
             ),
         ),
         (
@@ -4269,7 +4270,7 @@ async fn a_turns_tools_are_journalled_by_name_and_count_never_words() {
 }
 
 /// #7267 (`Engine::telling_decisions`): a turn answered with a tool says
-/// one `answered` decision naming it, without `LAMP_MEMORY_REPLACES`'s
+/// one `answered` decision naming it, without `PAI_MEMORY_REPLACES`'s
 /// journal line, and never its words.
 #[tokio::test(start_paused = true)]
 async fn a_weather_turn_says_it_was_answered_with_weather() {
@@ -4560,7 +4561,7 @@ fn waiting(first_event_after: Option<Duration>, chats: Vec<Vec<net::Result<ChatE
     engine.waiting_with_a_sound(true)
 }
 
-/// `LAMP_SECOND_EARLY_FINALIZE` (the first builder on #1722, 07:20): a
+/// `PAI_SECOND_EARLY_FINALIZE` (the first builder on #1722, 07:20): a
 /// pause the coordinator tells asks the line's listener for its words so
 /// far, once, and the line goes on; one told for another request asks
 /// nothing; a line with no pause asks nothing.
@@ -4764,7 +4765,7 @@ async fn a_line_begun_over_only_the_wait_sound_is_begun_in_the_clear() {
     );
 }
 
-/// #6218 step 1 (`LAMP_CUT_IN_PROMPT_LOG`): a line begun over the lamp's
+/// #6218 step 1 (`PAI_CUT_IN_PROMPT_LOG`): a line begun over the lamp's
 /// audible answer has its chat request measured for its prompt's journal
 /// block, with the switch on and the lamp neither private nor muted; off, a
 /// line begun in the clear, the privacy switch closed or a mute, never.
@@ -4816,7 +4817,7 @@ async fn a_cut_ins_chat_request_is_journaled_only_with_the_switch_and_never_priv
     }
 }
 
-/// `LAMP_FIRST_SECONDS_QUIET` (lamp-c0a4's run 1 on #3864): every line the
+/// `PAI_FIRST_SECONDS_QUIET` (lamp-c0a4's run 1 on #3864): every line the
 /// listener opened is told as it ends, with when it was said, whatever its
 /// words: a line of no words, the lamp's hum heard back, included.
 #[tokio::test(start_paused = true)]
@@ -4897,7 +4898,7 @@ async fn each_request_sends_its_times_before_its_end() {
 /// #7332 (c): on lamp-74ff tool turns took 4 to 5 s in silence
 /// (`remember_my_face`, `web_search`); people talked on, and the answer was
 /// cut by the newer line. The wait sound came only during a connected
-/// service's call and before round 1. With `LAMP_BUSY_FOLLOW_UP_RENEWS`,
+/// service's call and before round 1. With `PAI_BUSY_FOLLOW_UP_RENEWS`,
 /// any tool past the wait sound's time makes one sound, and so does the
 /// chat round after a call; one a round, never after a newer line began.
 /// The first audio of a slow tool turn comes at 1.5 s, not with its answer.
@@ -5030,7 +5031,7 @@ async fn tool_round_past_cue_after_makes_one_sound() {
 /// wait sound once, though that round's words came in time (row-8646, 26
 /// Nov: words in time, its audio 1.3 s after the lead-in's); audio back in
 /// time makes none, a long wait never two, nor with
-/// `LAMP_BUSY_FOLLOW_UP_RENEWS`'s own; with no lead-in, none of this.
+/// `PAI_BUSY_FOLLOW_UP_RENEWS`'s own; with no lead-in, none of this.
 #[tokio::test(start_paused = true)]
 async fn a_lead_in_whose_next_round_is_out_makes_one_sound() {
     /// The wait sounds after the reply's first spoken audio: the tool runs
@@ -5135,7 +5136,7 @@ async fn a_lead_in_whose_next_round_is_out_makes_one_sound() {
 fn a_spoken_piece_is_journalled_with_its_audio_length() {
     assert_eq!(
         piece_audio_line(7, 2, 36_000),
-        "lamp-voice second: request 7 piece 2 handed to the speaker: 1500 ms of audio"
+        "pai-voice second: request 7 piece 2 handed to the speaker: 1500 ms of audio"
     );
 }
 
@@ -5349,6 +5350,7 @@ async fn a_look_without_a_picture_tells_the_model_it_saw_nothing() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     });
     turn(&mut engine).await;
@@ -5391,6 +5393,7 @@ async fn a_look_sends_the_eyes_picture_or_says_there_is_none() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     };
     engine.submit(look(1));
@@ -5432,6 +5435,7 @@ async fn a_look_s_picture_goes_once_and_never_otherwise() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     };
     // Refused: asked again with the note, and answered.
@@ -5619,7 +5623,7 @@ async fn the_lamps_words_end_with_a_finished_piece_as_the_live_routes_do() {
     assert!(pieces(&events).is_empty(), "{:?}", pieces(&events));
 }
 
-/// The lamp's only voice (`LAMP_VOICE_ROUTE=second`, `--only-voice`) never
+/// The lamp's only voice (`PAI_VOICE_ROUTE=second`, `--only-voice`) never
 /// says its voice sounds different: the first answer after a quiet spell
 /// is the model's own first words.
 #[tokio::test]
@@ -5923,7 +5927,7 @@ fn reminder(request: u64, text: &str) -> ProviderInput {
     }
 }
 
-/// #9373 (`LAMP_LAMP_LINES_OWNER`): a skill's say, a nudge, task news and a
+/// #9373 (`PAI_LAMP_LINES_OWNER`): a skill's say, a nudge, task news and a
 /// reminder are admitted in the owner's scope, sticky (no forget or yes runs
 /// on it), with an owner; with none, or the camera closed to memory, or the
 /// switch off, the room's as before. A line going on from a person's (the
@@ -5960,7 +5964,7 @@ async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
         let scope = lease.scope().unwrap();
         (scope.person().map(str::to_owned), scope.sticky())
     };
-    // The desk held (`LAMP_DESK_OWNER_HOLD`), nobody at it.
+    // The desk held (`PAI_DESK_OWNER_HOLD`), nobody at it.
     let _desk = crate::lamp_lines_owner::desk_held_for_test();
     crate::lamp_lines_owner::set_on_for_test(true);
     crate::known_faces::owner_for_test(Some(Some("Ann".into())));
@@ -5999,7 +6003,7 @@ async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
     crate::at_desk::set_on_for_test(false);
 }
 
-/// The only voice (`LAMP_VOICE_ROUTE=second`, with the lamp saying its
+/// The only voice (`PAI_VOICE_ROUTE=second`, with the lamp saying its
 /// reminders) says a due reminder as the Live route does: the chat is
 /// given the Live route's own note for it, the item's words as data, and
 /// what it says is said. A call it makes is not run: a reminder is only
@@ -6060,7 +6064,7 @@ async fn the_only_voice_says_a_due_reminder_with_the_live_routes_note_and_no_too
     assert_eq!(turn(&mut engine).await, ["deferred:Invalid"]);
 }
 
-/// `LAMP_REMINDER_SAID_FIXED` (#9784): with the switch on, a due reminder
+/// `PAI_REMINDER_SAID_FIXED` (#9784): with the switch on, a due reminder
 /// on time, alone and not again is said as the lamp's own line, the offline
 /// ring's words, with no chat asked; a late one is still phrased by the
 /// chat. With the switch off, the on-time one is phrased by the chat too.
@@ -6117,7 +6121,7 @@ async fn a_plain_due_reminder_is_said_as_a_fixed_line_only_with_the_switch() {
     assert_eq!(script.asked.lock().unwrap().len(), 1, "the chat phrased it");
 }
 
-/// `LAMP_REMINDER_SAID_FIXED` (#9784): a timer on time and alone is said as
+/// `PAI_REMINDER_SAID_FIXED` (#9784): a timer on time and alone is said as
 /// the lamp's own line too, with the ring's timer words; the experience
 /// eval's room-talk water item is a timer, so a reminder-only line never
 /// fired there (Nova, 10 Dec: 0 in the 2 of 2 blocks with the switch on).
@@ -6341,7 +6345,7 @@ async fn a_short_sound_not_heard_as_a_short_word_is_held_when_sounds_are_checked
     }
 }
 
-/// #8772, `LAMP_SHORT_REPLIES_CARRY` (lamp-74ff, 26 Nov 21:00, a doubling
+/// #8772, `PAI_SHORT_REPLIES_CARRY` (lamp-74ff, 26 Nov 21:00, a doubling
 /// game): "Two." after the lamp's "Ready when you are!" ended as a short
 /// sound and was held, the lamp's last words no question. With a
 /// conversation going on (`carrying_short_sounds_in_conversation`), within
@@ -6413,7 +6417,7 @@ async fn with_short_replies_carry_a_short_sound_in_a_conversation_is_judged_as_a
     }
 }
 
-/// #8892, Reviewer-three's P2 (`LAMP_SIMPLE_CALL`): a checked short sound
+/// #8892, Reviewer-three's P2 (`PAI_SIMPLE_CALL`): a checked short sound
 /// with a word in it is judged by the one rule, whose window runs from the
 /// end of the lamp's last words to the line's own start, never by the
 /// thread's 45 s (`sound_carries`), counted from the first stored answer,
@@ -6491,7 +6495,7 @@ async fn with_simple_call_a_short_reply_is_judged_by_the_simple_window_not_the_t
 }
 
 /// #7834: on lamp-9adf on 19 Nov "Lamp, put it back." ended as a short
-/// sound and was held 2 times in 5, `LAMP_ENDPOINT_PAUSE_JOIN` being off
+/// sound and was held 2 times in 5, `PAI_ENDPOINT_PAUSE_JOIN` being off
 /// there. A line begun with the lamp's name set off is never held as a
 /// short sound, with any switch; one without the name still is.
 #[tokio::test]
@@ -6830,38 +6834,83 @@ async fn a_checked_sound_with_a_word_right_after_the_lamps_question_is_answered(
     }
 }
 
-#[tokio::test(start_paused = true)]
-async fn written_news_uses_the_regular_first_round_deadline() {
-    async fn said(first_event_after: Duration, input: ProviderInput) -> (Vec<String>, Duration) {
-        let script = Arc::new(Script {
-            chats: Mutex::new([vec![text("Devin finished."), Ok(ChatEvent::Done)]].into()),
-            first_event_after: Some(first_event_after),
-            ..Script::default()
-        });
-        let (mut engine, _, _) = scripted(script);
-        engine.submit(input);
-        let begun = tokio::time::Instant::now();
-        let mut said = Vec::new();
-        loop {
-            match engine.next().await {
-                ProviderOutput::Transcript {
-                    request: Some(_),
-                    text,
-                    ..
-                } if !text.is_empty() => said.push(text),
-                ProviderOutput::TurnComplete { .. } => return (said, begun.elapsed()),
-                ProviderOutput::TurnFailed { .. } => panic!("failed"),
-                _ => {}
-            }
+/// A written turn's words said, and how long it took to end, its chat's
+/// first event after `first_event_after`.
+async fn written_said(
+    first_event_after: Duration,
+    input: ProviderInput,
+) -> (Vec<String>, Duration) {
+    let script = Arc::new(Script {
+        chats: Mutex::new([vec![text("Devin finished."), Ok(ChatEvent::Done)]].into()),
+        first_event_after: Some(first_event_after),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script);
+    engine.submit(input);
+    let begun = tokio::time::Instant::now();
+    let mut said = Vec::new();
+    loop {
+        match engine.next().await {
+            ProviderOutput::Transcript {
+                request: Some(_),
+                text,
+                ..
+            } if !text.is_empty() => said.push(text),
+            ProviderOutput::TurnComplete { .. } => return (said, begun.elapsed()),
+            ProviderOutput::TurnFailed { .. } => panic!("failed"),
+            _ => {}
         }
     }
+}
+
+/// A written turn not marked as a task's news (`ProviderInput::Written`'s
+/// `news` false), whatever its words, keeps the spoken bound: said though
+/// its chat begins just under `BEGIN_WITHIN`, unanswered at it when it never
+/// begins. A marked one waits `WRITTEN_NEWS_BEGIN_WITHIN`
+/// (`a_tasks_news_waits_seven_seconds_to_begin`, #10162).
+#[tokio::test(start_paused = true)]
+async fn written_news_uses_the_regular_first_round_deadline() {
     let news = || written(1, "(Nobody has spoken. News from work you handed over.)");
-    let (slow, _) = said(BEGIN_WITHIN - Duration::from_millis(100), news()).await;
+    let (slow, _) = written_said(BEGIN_WITHIN - Duration::from_millis(100), news()).await;
     assert_eq!(slow, ["Devin finished."]);
-    let (never, after) = said(Duration::from_secs(60), news()).await;
+    let (never, after) = written_said(Duration::from_secs(60), news()).await;
     assert!(never.is_empty(), "{never:?}");
     assert!(
         after >= BEGIN_WITHIN && after < BEGIN_WITHIN + Duration::from_millis(100),
+        "{after:?}"
+    );
+}
+
+/// #10162 (lamp-b028, 11 Dec: task 70's news had not begun in 3006 ms,
+/// ended unanswered and was never told): with no switch, a turn marked as a
+/// task's news (`ProviderInput::Written`'s `news`) is said though its chat
+/// begins at 6.9 s, and ends unanswered at `WRITTEN_NEWS_BEGIN_WITHIN` when
+/// it never begins; the same turn unmarked ends unanswered at
+/// `BEGIN_WITHIN`, its words at 6.9 s never said.
+#[tokio::test(start_paused = true)]
+async fn a_tasks_news_waits_seven_seconds_to_begin() {
+    let turn = |is_news: bool| {
+        let mut input = written(1, "(Nobody has spoken. News from work you handed over.)");
+        if let ProviderInput::Written { news, .. } = &mut input {
+            *news = is_news;
+        }
+        input
+    };
+    let slow = WRITTEN_NEWS_BEGIN_WITHIN - Duration::from_millis(100);
+    let (said, _) = written_said(slow, turn(true)).await;
+    assert_eq!(said, ["Devin finished."]);
+    for (is_news, bound) in [(true, WRITTEN_NEWS_BEGIN_WITHIN), (false, BEGIN_WITHIN)] {
+        let (never, after) = written_said(Duration::from_secs(60), turn(is_news)).await;
+        assert!(never.is_empty(), "{is_news} {never:?}");
+        assert!(
+            after >= bound && after < bound + Duration::from_millis(100),
+            "{is_news} {after:?}"
+        );
+    }
+    let (unmarked, after) = written_said(slow, turn(false)).await;
+    assert!(unmarked.is_empty(), "{unmarked:?}");
+    assert!(
+        after < BEGIN_WITHIN + Duration::from_millis(100),
         "{after:?}"
     );
 }
@@ -6890,6 +6939,7 @@ async fn a_look_waits_five_seconds_and_then_says_it_could_not_look() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: None,
         });
         let begun = tokio::time::Instant::now();
@@ -6925,7 +6975,7 @@ async fn a_look_waits_five_seconds_and_then_says_it_could_not_look() {
 }
 
 /// A look's turn whose chat's first event comes after `first_event_after`,
-/// with `LAMP_LOOK_WAITS_LONGER` `on` or not: what it said, and when it
+/// with `PAI_LOOK_WAITS_LONGER` `on` or not: what it said, and when it
 /// ended.
 async fn look_said(on: bool, first_event_after: Duration) -> (Vec<String>, Duration) {
     let script = Arc::new(Script {
@@ -6955,6 +7005,7 @@ async fn look_turn_said(
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     });
     let begun = tokio::time::Instant::now();
@@ -6977,7 +7028,7 @@ async fn look_turn_said(
     }
 }
 
-/// `LAMP_LOOK_WAITS_LONGER` (lamp-6baf, 9 Dec 07:17: 12 looks of the quiet
+/// `PAI_LOOK_WAITS_LONGER` (lamp-6baf, 9 Dec 07:17: 12 looks of the quiet
 /// run ended at 5 s with "I couldn't get a good look.", the chat's first
 /// token p90 3.9 s and 12 past 5 s). With it, a look not begun in 5 s says
 /// "Still looking." once; begun at 6 s, its answer follows that line, and
@@ -6999,7 +7050,7 @@ async fn a_look_begun_at_six_seconds_says_it_is_still_looking_once_then_answers(
 /// false`, as a wait sound goes), before any of the answer, with no words
 /// of it in the turn; the answer after it is spoken. So a line that cuts the
 /// look's turn after "Still looking." alone still has the look parked
-/// (`LAMP_LOOK_ANSWER_OUTLASTS`; the coordinator's
+/// (`PAI_LOOK_ANSWER_OUTLASTS`; the coordinator's
 /// `a_looks_holding_line_alone_is_no_answer_played`).
 #[tokio::test(start_paused = true)]
 async fn a_looks_holding_line_from_its_clip_is_unspoken_audio() {
@@ -7024,6 +7075,7 @@ async fn a_looks_holding_line_from_its_clip_is_unspoken_audio() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     });
     // The clip's samples (9) counted as they come, unspoken or spoken; a
@@ -7064,7 +7116,7 @@ async fn a_looks_holding_line_from_its_clip_is_unspoken_audio() {
     assert_eq!(said, ["A blue mug."]);
 }
 
-/// `LAMP_LOOK_WAITS_LONGER`: a look never begun says "Still looking." at
+/// `PAI_LOOK_WAITS_LONGER`: a look never begun says "Still looking." at
 /// 5 s and "I couldn't get a good look." at 12 s, from the same start.
 #[tokio::test(start_paused = true)]
 async fn a_look_never_begun_says_it_could_not_look_at_twelve_seconds() {
@@ -7121,7 +7173,7 @@ async fn a_look_says_no_holding_line_once_a_newer_line_began() {
 }
 
 /// The review's P2 on #9930: a spoken line that carries the owner's app
-/// photo (`LAMP_ATTACHMENTS`), which rides on any next line, is no look:
+/// photo (`PAI_ATTACHMENTS`), which rides on any next line, is no look:
 /// with the switch, a slow chat still ends at the line's own bound, with no
 /// "Still looking.".
 #[tokio::test(start_paused = true)]
@@ -7163,7 +7215,7 @@ async fn a_spoken_line_with_the_owners_photo_keeps_its_own_bound() {
     assert!(ended < LOOK_BEGIN_WITHIN, "{ended:?} {said:?}");
 }
 
-/// `LAMP_LOOK_WAITS_LONGER` off: a look not begun in 5 s says it could not
+/// `PAI_LOOK_WAITS_LONGER` off: a look not begun in 5 s says it could not
 /// look at 5 s, with no holding line, as before.
 #[tokio::test(start_paused = true)]
 async fn a_look_without_the_longer_wait_ends_at_five_seconds_as_before() {
@@ -7198,6 +7250,7 @@ async fn a_look_that_never_began_is_said_in_the_owners_language() {
         text: crate::speak_up::NO_LOOK_NOTE.into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     });
     let mut said = Vec::new();
@@ -7232,6 +7285,7 @@ async fn a_full_look_without_its_still_still_says_it_could_not_look() {
         text: crate::speak_up::NO_LOOK_NOTE.into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     });
     let begun = tokio::time::Instant::now();
@@ -7347,6 +7401,7 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
         text: "Yes, please. (Say only this, nothing before or after it: \"Step three: Pet the top of my head.\")".into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     });
     let wire = serde_json::to_string(&ProviderInput::WalkUnderWay {
@@ -8570,7 +8625,7 @@ async fn lines_left_unanswered_make_the_routes_room_busy_and_an_answer_is_speaki
 }
 
 /// #1712: a spoken line the lamp's name began is asked with the Live route's
-/// note beside the words (`LAMP_NAME_NOTE=on`, `worker::Heeding`); a line
+/// note beside the words (`PAI_NAME_NOTE=on`, `worker::Heeding`); a line
 /// without it, with none.
 #[tokio::test]
 async fn a_line_the_name_began_is_asked_with_the_name_note() {
@@ -8745,7 +8800,7 @@ fn a_yes_after_a_hand_over_on_this_route_starts_it() {
     assert_eq!(ops, ["status", "prepare", "status", "confirm"]);
 }
 
-/// #1712's map, item 6 (`LAMP_AIR_FACTS` on the second route): a spoken
+/// #1712's map, item 6 (`PAI_AIR_FACTS` on the second route): a spoken
 /// request is asked with the air's note beside its words when the note is
 /// due; a written turn (the lamp's own) never asks for it.
 #[tokio::test]
@@ -9310,7 +9365,7 @@ async fn a_look_asked_by_its_call_goes_to_the_coordinator_and_ends_the_turn() {
     );
 }
 
-/// `LAMP_SECOND_SKILL_LOOK` (#941 on the second route): a skill's call
+/// `PAI_SECOND_SKILL_LOOK` (#941 on the second route): a skill's call
 /// (`look_for`, `skills/look-for-things`) answered with `"look": true` asks
 /// the coordinator for the turn's full look, as on the Live route, and the
 /// turn ends with the lamp saying it will look, with no round after it. An
@@ -9504,6 +9559,7 @@ async fn a_skills_note_for_its_picture_goes_once_with_its_look_turn() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     };
     engine.submit(start(1));
@@ -9579,6 +9635,7 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     };
     engine.submit(start(1));
@@ -9613,7 +9670,7 @@ async fn the_routes_own_look_tells_the_model_its_head_did_not_move() {
     assert!(tool.contains("never moves your head"), "{tool}");
 }
 
-/// `LAMP_LOOK_SAYS_CANT_TELL` in the engine (the reviewer's P3 on #9823):
+/// `PAI_LOOK_SAYS_CANT_TELL` in the engine (the reviewer's P3 on #9823):
 /// the note reaches a look call's turn after its head-still note, and a look
 /// the words began, which has no note of its own, too; off, both turns are as
 /// in [`the_routes_own_look_tells_the_model_its_head_did_not_move`].
@@ -9646,6 +9703,7 @@ async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
         look: true,
         look_of: None,
         quoted: false,
+        news: false,
     };
     engine.submit(start(1));
     engine.submit(audio(1, 1));
@@ -9679,7 +9737,7 @@ async fn the_cant_tell_note_reaches_a_called_look_and_one_the_words_began() {
 /// One look's hits asked: its request, the words and the scope's person.
 type LookHit = (u64, String, Option<String>);
 
-/// `LAMP_LOOK_TOLD` and `LAMP_LOOK_KEPT_WITH_ASK` (lamp-06c1, 17 Nov: the
+/// `PAI_LOOK_TOLD` and `PAI_LOOK_KEPT_WITH_ASK` (lamp-06c1, 17 Nov: the
 /// person's red toy motorcycle, which they had named several times, was
 /// called a red toy camera on three looks, and each look was kept as the
 /// room's with nothing said). With both on, the look turn is told what the
@@ -9774,6 +9832,7 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: None,
         };
         for (spoken, looked) in [(9101, 9102), (9103, 9104)] {
@@ -9955,6 +10014,7 @@ async fn a_look_that_finds_someone_else_is_the_rooms_and_a_dropped_one_lets_its_
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     });
     look_and_words(&mut engine).await;
@@ -10121,7 +10181,7 @@ fn a_looks_asker_is_alone_only_with_no_one_else_in_view() {
     assert!(!asker_still_alone(&a, &held, Some((&eyes, None)), from, to));
 }
 
-/// `LAMP_SESSION_PERSON` with `LAMP_LOOK_KEPT_WITH_ASK` (proposal §8): a
+/// `PAI_SESSION_PERSON` with `PAI_LOOK_KEPT_WITH_ASK` (proposal §8): a
 /// look asked on a session line, a silent passer-by in view, is kept under
 /// the asker: the asking line, read as theirs by the session
 /// (`ScopeLease::read_by_one_face`), gives the asker's scope to
@@ -10215,7 +10275,7 @@ fn a_look_in_the_session_with_a_passerby_in_view_is_kept_under_the_asker() {
 }
 
 /// The scope a look goes on in and the one its hits are read in, from the
-/// asker's lease (`LAMP_LOOK_KEPT_WITH_ASK`, `LAMP_LOOK_TOLD`): a known
+/// asker's lease (`PAI_LOOK_KEPT_WITH_ASK`, `PAI_LOOK_TOLD`): a known
 /// person's, theirs; the room's, the room's; a held asker's, the room's
 /// and no hits; a revoked one, the room's and no hits.
 #[test]
@@ -10252,7 +10312,7 @@ fn a_looks_scope_and_hits_follow_the_asker_held_ones_get_none() {
     assert!(told["properties"]["told"].is_object());
 }
 
-/// `LAMP_LOOK_ASKED_ABOUT` (the look set's run on lamp-6baf, 7 Dec: 2 of 11
+/// `PAI_LOOK_ASKED_ABOUT` (the look set's run on lamp-6baf, 7 Dec: 2 of 11
 /// colour and count questions looked): with the switch the look's
 /// description also names a question about a thing in view; off, it is
 /// the description as it was, word for word.
@@ -10274,15 +10334,15 @@ fn the_look_asked_about_names_questions_about_a_thing_in_view() {
     ] {
         assert!(about.contains(words), "{words}: {about}");
     }
-    assert_eq!(crate::look_told::ABOUT_ENVIRONMENT, "LAMP_LOOK_ASKED_ABOUT");
+    assert_eq!(crate::look_told::ABOUT_ENVIRONMENT, "PAI_LOOK_ASKED_ABOUT");
 }
 
-/// The sentence `LAMP_LOOK_ODD_WORDS` tells after the asked-about
+/// The sentence `PAI_LOOK_ODD_WORDS` tells after the asked-about
 /// description, word for word as the offline replay ran it
 /// (`docs/verification/look-odd-words-replay-20261211`, its D).
 const ODD_WORDS_SENTENCE: &str = "Your ears garble words, so a question to you about this or these, how many there are, or what something says (a sign, a label, a code or password) is about what is in front of you even if a word in it is odd, unless what was just said names what it means: call it rather than ask what they mean, and call it again even if you looked a moment ago. Never say you can't see, read or know something in front of you without calling it first. Not for okay, yeah or other talk that asks you nothing.";
 
-/// `LAMP_LOOK_ODD_WORDS` with `LAMP_LOOK_ASKED_ABOUT` (lamp-6baf's look runs,
+/// `PAI_LOOK_ODD_WORDS` with `PAI_LOOK_ASKED_ABOUT` (lamp-6baf's look runs,
 /// 11 Dec: "Can you re this for me?", "how many are there?" answered
 /// without a look): the asked-about description, one space, then the
 /// sentence.
@@ -10303,11 +10363,11 @@ fn the_look_odd_words_follow_the_asked_about_description_after_one_space() {
     );
     assert_eq!(
         crate::look_told::ODD_WORDS_ENVIRONMENT,
-        "LAMP_LOOK_ODD_WORDS"
+        "PAI_LOOK_ODD_WORDS"
     );
 }
 
-/// `LAMP_LOOK_ODD_WORDS` without `LAMP_LOOK_ASKED_ABOUT` does nothing: the
+/// `PAI_LOOK_ODD_WORDS` without `PAI_LOOK_ASKED_ABOUT` does nothing: the
 /// description as it was, byte for byte.
 #[test]
 fn the_look_odd_words_without_asked_about_leave_the_description_as_it_was() {
@@ -10317,9 +10377,9 @@ fn the_look_odd_words_without_asked_about_leave_the_description_as_it_was() {
     );
 }
 
-/// `LAMP_LOOK_ODD_WORDS` off: each description byte for byte as
+/// `PAI_LOOK_ODD_WORDS` off: each description byte for byte as
 /// [`super::worker::look_description`] gives it, with or without
-/// `LAMP_LOOK_ASKED_ABOUT`.
+/// `PAI_LOOK_ASKED_ABOUT`.
 #[test]
 fn the_look_odd_words_off_leave_each_description_as_it_was() {
     assert_eq!(
@@ -10332,7 +10392,7 @@ fn the_look_odd_words_off_leave_each_description_as_it_was() {
     );
 }
 
-/// With `LAMP_LOOK_ODD_WORDS` and point-light offered, the look's
+/// With `PAI_LOOK_ODD_WORDS` and point-light offered, the look's
 /// description and the point-light note after it fit this route's bound
 /// for a description ([`super::MOST_DESCRIPTION_BYTES`]), and the look is
 /// taken whole.
@@ -10353,16 +10413,16 @@ fn the_look_odd_words_with_the_point_light_note_fit_the_routes_bound() {
     );
 }
 
-/// `LAMP_LOOK_ODD_WORDS` read by the look tool itself
+/// `PAI_LOOK_ODD_WORDS` read by the look tool itself
 /// ([`super::worker::look_tool`] and [`super::worker::look_tool_with`],
 /// with and without its arguments), from the process's environment: in a
 /// child process a case, the switches set there and nowhere else. On with
-/// `LAMP_LOOK_ASKED_ABOUT` on, the asked-about description and the note;
+/// `PAI_LOOK_ASKED_ABOUT` on, the asked-about description and the note;
 /// on with it off, the description as it was, byte for byte, so the two
 /// switches read in each other's place fail here.
 #[test]
 fn the_look_odd_words_are_read_through_the_look_tool() {
-    const CHILD: &str = "LAMP_TEST_LOOK_ODD_WORDS_THROUGH_THE_TOOL";
+    const CHILD: &str = "PAI_TEST_LOOK_ODD_WORDS_THROUGH_THE_TOOL";
     const NAME: &str = "second_provider::tests::the_look_odd_words_are_read_through_the_look_tool";
     let about = crate::look_told::ABOUT_ENVIRONMENT;
     let odd_words = crate::look_told::ODD_WORDS_ENVIRONMENT;
@@ -10710,7 +10770,7 @@ async fn a_line_held_only_by_a_gap_is_told_no_memory_reads_or_hits() {
     std::fs::remove_file(&path).unwrap();
 }
 
-/// The first builder on #2805, 22 Oct 20:28 (`LAMP_MEMORY_EVENTS`): a
+/// The first builder on #2805, 22 Oct 20:28 (`PAI_MEMORY_EVENTS`): a
 /// dated follow-up's line goes last among a spoken turn's own notes, after
 /// memory's hits, right before the words, on the turn it is given for, and
 /// on no other.
@@ -10898,7 +10958,7 @@ const AHEAD_WAIT: Duration = Duration::from_secs(10);
 /// The made-up dated follow-up an [`AheadMemory`] gives.
 const RACE: &str = "The synthetic race is on Saturday";
 
-/// A Days memory for the note read ahead (#3016) with `LAMP_MEMORY_EVENTS`
+/// A Days memory for the note read ahead (#3016) with `PAI_MEMORY_EVENTS`
 /// (#3059): each room snapshot is given, empty, and each person's; the
 /// follow-up is [`RACE`], dated, given once and none after (one a day).
 /// With `failing`, the first person's snapshot and the first follow-up
@@ -11006,7 +11066,7 @@ impl Drop for AheadMemory {
 /// ahead and context callback (`worker::reading_ahead`: asked as a line
 /// begins for the scope the last answered turn was told in, otherwise as
 /// the turn is told, and taken only by an answered turn), from an
-/// [`AheadMemory`] (`failing` as it says), with `LAMP_MEMORY_EVENTS`. Each
+/// [`AheadMemory`] (`failing` as it says), with `PAI_MEMORY_EVENTS`. Each
 /// request in `ahead` has its note's open reach the memory once its line
 /// has begun and before it ends: asked as the line began. The memory, for
 /// what it was asked after.
@@ -11108,7 +11168,7 @@ fn race_line() -> Message {
     ))
 }
 
-/// The note read ahead (#3016) with `LAMP_MEMORY_EVENTS` (#3059): a dated
+/// The note read ahead (#3016) with `PAI_MEMORY_EVENTS` (#3059): a dated
 /// follow-up's line is asked for only once the session's note is in, read
 /// as the turn is told (a run's first line) or as the line began (a note
 /// asked again after one failed), its follow-up read for the answered turn:
@@ -11395,7 +11455,7 @@ async fn a_held_lines_yes_runs_for_no_one_though_the_face_is_back_before_the_cal
 /// #2855 (the first builder, 22 Oct 10:1x): the person's bare "Yes." or
 /// "No." right after the lamp asked about their face from a photo is its
 /// answer, even in a busy room with the lamp spoken to only by name
-/// (`LAMP_SPOKEN_TO=on`): the lamp's own question, said to its end, makes
+/// (`PAI_SPOKEN_TO=on`): the lamp's own question, said to its end, makes
 /// the next line go on from it, and asked, a one-word answer isn't held as
 /// short. The same "Yes." after a lamp line that asked nothing is held, as
 /// talk in the room is. On lamp-0c89 (21 Oct, #1968) both yeses were taken.
@@ -12871,7 +12931,7 @@ async fn a_reply_never_says_it_kept_something_with_no_remember_call() {
 
 /// #5141 row 8 (lamp-0c4e, 3 Nov: "hold still while I take your face in"
 /// with no `remember_my_face` call, and no face was saved): with
-/// `LAMP_MEMORY_KEEP_ASKED`'s face claims a reply that says it saves their
+/// `PAI_MEMORY_KEEP_ASKED`'s face claims a reply that says it saves their
 /// face is the same miss as a keep claimed with no `remember`, judged on the
 /// same path with the same one ask again: said only beside a
 /// `remember_my_face` call, or after one in the same request; with none,
@@ -14265,10 +14325,10 @@ const LATE_MAKE: &str = "Make a skill that tells me a joke every morning.";
 /// without, the search outlasts the gap and is let go. Request 1's output
 /// is kept in the thread as the worker keeps it, and the make's chat is
 /// given the history as the worker gives it (`worker::system_message`).
-/// The product unit's switches otherwise: `LAMP_HISTORY_KEEPS_CALLS`,
-/// `LAMP_SAID_AS_HEARD`, `LAMP_CUT_IN_TOLD`, `LAMP_JOIN_CUT_WORDS` (judged
+/// The product unit's switches otherwise: `PAI_HISTORY_KEEPS_CALLS`,
+/// `PAI_SAID_AS_HEARD`, `PAI_CUT_IN_TOLD`, `PAI_JOIN_CUT_WORDS` (judged
 /// not joined: path A, the ask joined into the make line, is not this rig's)
-/// and `LAMP_CUT_ASK_ANSWERED`, all on. Gives the make's chat, as asked,
+/// and `PAI_CUT_ASK_ANSWERED`, all on. Gives the make's chat, as asked,
 /// and what the make's turn said.
 async fn holding_line_rig(answered: bool) -> (Vec<Message>, Vec<String>) {
     let _one = crate::provider_worker::tests::one_thread();
@@ -14411,7 +14471,7 @@ async fn an_ask_answered_after_its_search_is_still_given_to_the_next_turn() {
 /// searched for is cut by a 1-word line let out, with no face seen in a busy
 /// room, so the two are not joined; the second line's chat gives
 /// `b_rounds`. What was said for request 2, and every chat asked, with
-/// `LAMP_CUT_ASK_ANSWERED` `on` or not.
+/// `PAI_CUT_ASK_ANSWERED` `on` or not.
 async fn cut_ask_then(
     on: bool,
     b_rounds: Vec<Vec<net::Result<ChatEvent>>>,
@@ -14554,7 +14614,7 @@ async fn an_ask_cut_by_a_line_that_calls_a_tool_is_let_go() {
 /// What the chat was asked for `second`, a line that cut `first` short
 /// while `first`'s answer was still searching, begun `gap` after `first`
 /// ended, with `same` telling whether one person said both
-/// (`LAMP_JOIN_CUT_WORDS`), and `second` let out or `held` by the rule.
+/// (`PAI_JOIN_CUT_WORDS`), and `second` let out or `held` by the rule.
 /// The worker's tests ask it with the rule's own judgement.
 pub(super) async fn asked_after_a_cut(
     lines: (&'static str, &'static str),
@@ -14717,7 +14777,7 @@ async fn asked_after_with(
 /// What the chat was asked for the last of `lines`, each begun `gap` after
 /// the one before ended while that one's answer was still searching, so
 /// each cut the one before short, none of its answer heard, with `same`
-/// telling whether one person said each link (`LAMP_JOIN_CUT_WORDS`), all
+/// telling whether one person said each link (`PAI_JOIN_CUT_WORDS`), all
 /// let out; `between` runs before each later line begins, with the request
 /// before it.
 pub(super) async fn asked_after_pieces(
@@ -14799,7 +14859,7 @@ pub(super) async fn asked_after_pieces(
 /// The first builder's clean round on lamp-4ace (22 Oct): requests broke
 /// into 3 or 4 pieces at natural pauses, and the join reached only the one
 /// cut last, so "Why could that be?" was answered alone ("Why could what
-/// be?"). With `LAMP_JOIN_CUT_WORDS` the line let out is asked with the
+/// be?"). With `PAI_JOIN_CUT_WORDS` the line let out is asked with the
 /// whole chain cut short before it: each link one person's, each line begun
 /// within `JOIN_WITHIN` of the one before. A link two people said breaks
 /// it, the pieces before let go; a stop clears it; past 60 words or 20 s
@@ -14879,7 +14939,7 @@ async fn a_request_broken_into_four_pieces_is_asked_as_one_line() {
 
 /// A piece cut short after its words came back but before it was asked
 /// (here paused before its verdict) was in no slot and its turn is over: with
-/// `LAMP_JOIN_CUT_WORDS` its words go on in the chain, its link judged at
+/// `PAI_JOIN_CUT_WORDS` its words go on in the chain, its link judged at
 /// the next line's verdict. Judged two people's there, the chain breaks.
 #[tokio::test]
 async fn a_piece_cut_before_it_was_asked_stays_in_the_chain() {
@@ -15366,7 +15426,7 @@ async fn a_piece_folded_into_the_next_by_its_sound_keeps_the_chain() {
     );
 }
 
-/// `LAMP_SIMPLE_CALL`: words cut short from a line the one rule let out are
+/// `PAI_SIMPLE_CALL`: words cut short from a line the one rule let out are
 /// still answered in the place of a held line that cut them (#1712), as
 /// before: only words whose own line the rule never let out are not.
 #[tokio::test]
@@ -15474,7 +15534,7 @@ async fn stopped_words_are_never_joined_nor_answered_in_a_later_lines_place() {
     );
 }
 
-/// `LAMP_JOIN_CUT_WORDS` (Eighth's long request with a pause, the first
+/// `PAI_JOIN_CUT_WORDS` (Eighth's long request with a pause, the first
 /// builder on Queue #2602 at 17:22): a line answered that cut the one before
 /// it short, begun within `JOIN_WITHIN` of its end, is asked with that
 /// one's words before its own when one person said both. Two people, too
@@ -15543,7 +15603,7 @@ async fn a_line_cut_short_by_the_same_person_is_asked_with_the_line_that_cut_it(
     );
 }
 
-/// `LAMP_JOIN_CUT_WORDS` on lamp-4ace on 22 Oct (19:04-19:08), where
+/// `PAI_JOIN_CUT_WORDS` on lamp-4ace on 22 Oct (19:04-19:08), where
 /// neither a voice print nor a speaking face could tell: with no sign of a
 /// second person, a line let out that cut the one before it short is asked
 /// with that one's words; held, the cut words are answered alone in its
@@ -15607,7 +15667,7 @@ async fn a_line_let_out_with_no_sign_of_a_second_person_is_asked_with_the_words_
     );
 }
 
-/// `LAMP_JOIN_CUT_WORDS`: a request's second half held on its own (no
+/// `PAI_JOIN_CUT_WORDS`: a request's second half held on its own (no
 /// name, a busy room) answers the words it cut short in its place, as
 /// before; the same person's, its own words go with them.
 #[tokio::test]
@@ -15732,7 +15792,7 @@ async fn words_carried_through_a_held_line_are_never_joined() {
     );
 }
 
-/// `LAMP_JOIN_CUT_WORDS`: a print still to come is waited for, up to
+/// `PAI_JOIN_CUT_WORDS`: a print still to come is waited for, up to
 /// `JOIN_WAIT`; past it, what the eyes saw decides, and with nothing seen
 /// the first line's words are let go.
 #[tokio::test]
@@ -16046,14 +16106,14 @@ async fn only_a_wordless_piece_carries_and_only_its_last_moments() {
 }
 
 thread_local! {
-    /// `LAMP_CARRY_UNANSWERED_SOUND` for a test on this thread.
+    /// `PAI_CARRY_UNANSWERED_SOUND` for a test on this thread.
     pub(super) static LONG_FOR_TEST: std::cell::Cell<Option<bool>> =
         const { std::cell::Cell::new(None) };
 }
 
 /// #7939 (lamp-9adf, 19 Nov): a line cut in three pieces none of which came
 /// back with words loses its opening when each piece goes on with only the
-/// last 1.5 s. With `LAMP_CARRY_UNANSWERED_SOUND` the chain keeps up to 6 s
+/// last 1.5 s. With `PAI_CARRY_UNANSWERED_SOUND` the chain keeps up to 6 s
 /// of it; off, as before. A piece whose words came back carries nothing
 /// either way, so a heard line costs the same.
 #[tokio::test]
@@ -16206,7 +16266,7 @@ async fn the_name_cut_off_by_a_pause_begins_the_next_line_with_the_listener_kept
     assert_eq!(heard, 2 * frame);
 }
 
-/// #1712, the first builder at 19:21: a wordless piece whose name lamp-name
+/// #1712, the first builder at 19:21: a wordless piece whose name pai-name
 /// heard gives the next line its time, so the name counts, but not its
 /// sound, which held the words back about 2 s. Without the name heard, the
 /// sound goes again for speech to text to find it.
@@ -16549,7 +16609,7 @@ async fn a_cut_in_ask_over_a_story_reads_like_a_plain_ask() {
     assert_eq!(chat.wire(asked).2.get("tool_choice"), None);
 }
 
-/// #1712, item 4 of the first builder's 20:15 (`LAMP_CUT_IN_TOLD`): a line
+/// #1712, item 4 of the first builder's 20:15 (`PAI_CUT_IN_TOLD`): a line
 /// begun over the lamp's audible answer is told it cut in, beside its
 /// words, as the Live route tells it; not without the switch, and the
 /// first after a stop is told the stop instead.
@@ -16614,7 +16674,7 @@ fn thread_held() -> ThreadHeld {
     ThreadHeld(crate::provider_worker::tests::one_thread())
 }
 
-/// #3985 (`LAMP_SPOKEN_STOP_ENDS`): on lamp-29e7 "Stop" heard as "Stop
+/// #3985 (`PAI_SPOKEN_STOP_ENDS`): on lamp-29e7 "Stop" heard as "Stop
 /// them." over a story was asked of the model ("Stop who?"). A short stop
 /// said over the lamp's answer is answered with the fixed line and the model
 /// is not asked; without the switch, not over the lamp's voice, or asking
@@ -16736,7 +16796,7 @@ async fn a_stop_said_over_the_lamp_is_answered_in_the_owners_language() {
 }
 
 /// What the rule is told as a stop said aloud is answered, with
-/// `LAMP_SIMPLE_CALL` or without it: `words` said over a long answer
+/// `PAI_SIMPLE_CALL` or without it: `words` said over a long answer
 /// (request 1, begun 5 s before the stop and sent 40 s ahead, so the words
 /// sent would play until 35 s after it), as request 2. Each tell in order,
 /// with when it came, goes on to `rule` too when one is given, as the long
@@ -16873,7 +16933,7 @@ fn stop_line_us() -> u64 {
     1_500 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE)
 }
 
-/// `LAMP_SIMPLE_CALL` (Fifth's gate on lamp-52e6: "Okay, okay, never mind."
+/// `PAI_SIMPLE_CALL` (Fifth's gate on lamp-52e6: "Okay, okay, never mind."
 /// over an answer, the lamp's "Okay, I'll stop there.", and then "So which
 /// one is bigger?" held): every time the lamp speaks the window opens,
 /// so a stop's own line is told to the rule as the lamp's words, as an
@@ -16918,7 +16978,7 @@ async fn with_simple_call_a_stops_own_line_is_told_as_the_lamps_words() {
     assert!(told.is_empty(), "off: as before: {told:?}");
 }
 
-/// `LAMP_SIMPLE_CALL` (the Reviewer-lead's P2 on #8892): a stop said aloud,
+/// `PAI_SIMPLE_CALL` (the Reviewer-lead's P2 on #8892): a stop said aloud,
 /// "never mind", "stop" or "enough", tells the rule the lamp stopped
 /// ([`Did::Stopped`]), as a hand's Stop does at the next line's start: once,
 /// at the stop, before the words of its own line. Without the switch, as
@@ -17017,7 +17077,7 @@ async fn simple_call_stops_active_work_with_or_without_a_hold() {
 /// ruling, c7651887640): stopping something the lamp is doing must never
 /// need a call. A run can move the lamp or act for the person, and "Hey
 /// Lamp, stop" is too slow when it matters; the stop line confirms an
-/// action, it answers no talk. So with `LAMP_SIMPLE_CALL`, a bare "Stop."
+/// action, it answers no talk. So with `PAI_SIMPLE_CALL`, a bare "Stop."
 /// the one rule holds (no name, no conversation going on) still ends a
 /// skill run the voice asked (#8475's quiet stop) and says the stop line.
 /// Its cost is narrow: only while such a run is under way, and only for a
@@ -17062,7 +17122,7 @@ async fn with_simple_call_a_held_stop_still_ends_a_run_under_way_and_says_the_st
     );
 }
 
-/// `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cuts it (the
+/// `PAI_SIMPLE_CALL`: a line begun over the lamp's voice cuts it (the
 /// coordinator cuts the answer to take the line), so the route's own end of
 /// the lamp's words is brought back to the cut, never left at the end of an
 /// answer sent 40 s ahead, and what the lamp says next counts from there. A
@@ -17108,7 +17168,7 @@ async fn with_simple_call_a_line_begun_over_the_lamps_voice_ends_its_words() {
     }
 }
 
-/// `LAMP_SIMPLE_CALL` (the Reviewer-lead's P2 on #8892): a long answer sent
+/// `PAI_SIMPLE_CALL` (the Reviewer-lead's P2 on #8892): a long answer sent
 /// 40 s ahead, stopped 5 s in by "Okay, okay, never mind.", then the lamp's
 /// "Okay, I'll stop there.": what was sent ahead and never played counts for
 /// nothing, and the window runs from the stop's own line, as the rule is told
@@ -17154,7 +17214,7 @@ async fn with_simple_call_after_a_stop_the_window_runs_from_its_own_line() {
 }
 
 /// A room line said `after_s` after a hand or head stop, in the second
-/// route with `LAMP_SIMPLE_CALL` and the rule wired as the product wires it
+/// route with `PAI_SIMPLE_CALL` and the rule wired as the product wires it
 /// (Reviewer-three's regression on #8892): an answer sent to play 40 s past
 /// the stop, the stop delivered as the authority with no owner
 /// (`Engine::stop_through`, as the worker's guard calls it), then the line,
@@ -17222,11 +17282,11 @@ async fn room_line_after_a_hand_stop(
     (asked, route_until, rule_ended, delivered)
 }
 
-/// `LAMP_SIMPLE_CALL` (Reviewer-three's P2 on #8892): a hand or head stop
+/// `PAI_SIMPLE_CALL` (Reviewer-three's P2 on #8892): a hand or head stop
 /// ends the lamp's words when it is delivered, in the route and in the rule,
 /// never when a later line begins. With an answer sent to play 40 s past
 /// the stop, the first room line 21 s after it, with no name, is held,
-/// whether its Start is told of the stop or not (`LAMP_STOP_TOLD` keeps a
+/// whether its Start is told of the stop or not (`PAI_STOP_TOLD` keeps a
 /// stop for 120 s: capped at that line's start, it began a fresh 20 s and
 /// was answered); one 19 s after the stop is still answered.
 #[tokio::test]
@@ -17404,7 +17464,7 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
 /// answered "Okay, I'll stop there.", the model never asked, and the task
 /// kept working. A stop that names the agent's work goes to the model,
 /// which has `stop_agent_task`, just after the answer and over it, while
-/// that tool is offered (`LAMP_TASKS_STOP` or `LAMP_TASKS_NOW`) and work handed over may be
+/// that tool is offered (`PAI_TASKS_STOP` or `PAI_TASKS_NOW`) and work handed over may be
 /// going; "Stop it." there still gets the one line. Without the tool, or
 /// with no work going, it is a stop as any (the Reviewer-lead's P2 on
 /// #8996): the line, the conversation closed.
@@ -17455,7 +17515,7 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
         assert!(out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
         assert!(closed, "{work} (over {over}): not closed");
     };
-    // `LAMP_TASKS_STOP` and `LAMP_TASKS_NOW` off: no stop tool, so the fixed path, work going or
+    // `PAI_TASKS_STOP` and `PAI_TASKS_NOW` off: no stop tool, so the fixed path, work going or
     // not ("Stop the agent." while the lamp asks its agent).
     crate::agent_tasks::handed_over("w3", "Look up solar panels", None, String::new());
     for over in [false, true] {
@@ -17500,7 +17560,7 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
 
 /// The first builder on #4710 (2 Nov): a cut-in that ended the answer with
 /// no words (a cough, a knock) is answered "Um, excuse me, did anyone say something?",
-/// the model not asked, with `LAMP_CUT_IN_WORDLESS_ASKS`. Not without it,
+/// the model not asked, with `PAI_CUT_IN_WORDLESS_ASKS`. Not without it,
 /// not for a wordless line begun in the clear (no answer cut), not in a
 /// busy room, where a wordless yield is the room's, and never for a line
 /// with words.
@@ -17547,7 +17607,7 @@ async fn a_wordless_cut_in_that_ended_the_answer_asks_one_short_question() {
     assert_eq!(asked.len(), 1);
 }
 
-/// #7442 (`LAMP_SAID_TO_ME`, lamp-74ff, 17 Nov: a lip smack over
+/// #7442 (`PAI_SAID_TO_ME`, lamp-74ff, 17 Nov: a lip smack over
 /// the lamp's answer ended it and was asked "did anyone say something?"):
 /// with no face seen speaking through a wordless cut-in (its mouth read
 /// still or never read), it is not asked and not counted, so a cut a face
@@ -17636,7 +17696,7 @@ async fn a_wordless_cut_in_asks_at_most_once_a_minute() {
 }
 
 /// A line that cut request `cut`'s answer after `samples` of it played,
-/// begun over the lamp's voice (`LAMP_SAID_AS_HEARD`'s `heard_of_cut`).
+/// begun over the lamp's voice (`PAI_SAID_AS_HEARD`'s `heard_of_cut`).
 fn start_cutting(request: u64, cut: u64, samples: u64) -> ProviderInput {
     ProviderInput::Start {
         request,
@@ -17753,7 +17813,7 @@ async fn interim_stop_is_honored_and_other_partial_words_allow_a_repeat() {
 /// #5076 (lamp-52e6, 4 Nov 14:16 and 18:31): "Stop, Lamp." over a story
 /// committed before the stop words had any, and the cut-in's own words came
 /// back empty or as "Start land.", so the lamp went quiet. The stop words'
-/// "Stop, Lamp.", told before its End (`LAMP_STOP_WORDS_COMMIT_WAITS`), are
+/// "Stop, Lamp.", told before its End (`PAI_STOP_WORDS_COMMIT_WAITS`), are
 /// its words: the stop line, the model not asked. Without them, or with
 /// the cut-in's own words a stop already, as before.
 #[tokio::test]
@@ -17889,7 +17949,7 @@ fn an_empty_finals_answer_on_the_way_is_judged_on_all_the_lines_words() {
     );
 }
 
-/// The same through `spoken` (`LAMP_SECOND_UNFINISHED_WAIT` on, a write
+/// The same through `spoken` (`PAI_SECOND_UNFINISHED_WAIT` on, a write
 /// waiting for its read-back's answer, the line's final words empty): the
 /// line's words on the way, not its last segment, are judged. "Yes." alone
 /// is taken as said and the chat asked; "Wait, not that one." then "Okay."
@@ -17960,7 +18020,7 @@ fn a_call_at_its_start_is_a_sure_enough_hearing_near_the_lines_beginning() {
     assert_eq!(called_at_its_start(Some(&none), (1, 2), true), None);
 }
 
-/// #9697 (lamp-dbda, 11 Dec): a line lamp-name heard called at its start
+/// #9697 (lamp-dbda, 11 Dec): a line pai-name heard called at its start
 /// whose final words came back empty is answered on its words on the way;
 /// the same line with no such hearing throws them away, as before (#6840).
 #[tokio::test]
@@ -18370,7 +18430,7 @@ async fn a_called_line_with_more_words_than_the_name_is_not_told_it_was_only_the
     }
 }
 
-/// #1712, item 4, with `LAMP_SECOND_PREPARED`: a chat begun on a cut-in's
+/// #1712, item 4, with `PAI_SECOND_PREPARED`: a chat begun on a cut-in's
 /// early words is asked with its note, so it is kept, not dropped as "a
 /// note goes beside the words"; a note known only at the End (`Called`)
 /// still drops it.
@@ -18510,7 +18570,7 @@ async fn b_first_line_after_a_reaches_the_memory_as_bs() {
     std::fs::remove_file(path).unwrap();
 }
 
-/// Seeing someone speak (`LAMP_SECOND_SPEAKING_FACE=on`, the first builder
+/// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`, the first builder
 /// on #1722, 00:08 and 00:23): A is known at the lamp with face `f1`. A line
 /// that `f2` is seen speaking through is told as the room's, and its memory
 /// call runs with the room's scope; a line A's own face speaks stays A's;
@@ -18570,7 +18630,7 @@ async fn a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs
             .push(lease.scope().unwrap().person().map(str::to_owned));
         Box::pin(async { json!({"ok":true}) })
     });
-    // Memory's hits for each line (`LAMP_SECOND_MEMORY_HITS`): asked in
+    // Memory's hits for each line (`PAI_SECOND_MEMORY_HITS`): asked in
     // the line's own scope, the room's once another face spoke it.
     let hits: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
     let hit = hits.clone();
@@ -18669,7 +18729,7 @@ async fn a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs
 /// The reviewer on #2008: the control for
 /// `a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs`.
 /// The same `f2` line, with the eyes seeing it, but without
-/// `LAMP_SECOND_SPEAKING_FACE` (no `seeing_who_speaks`), stays A's, as
+/// `PAI_SECOND_SPEAKING_FACE` (no `seeing_who_speaks`), stays A's, as
 /// before: told for A, its memory call in A's scope.
 #[tokio::test]
 async fn without_the_switch_a_line_another_face_spoke_stays_the_known_persons() {
@@ -18780,20 +18840,20 @@ fn seeing_who_speaks_needs_the_scoped_context() {
     let (engine, _, _) = scripted(Arc::new(Script::default()));
     let engine = engine
         .with_memory_scope(boot, Arc::new(FaceCache::default()), runner(), None)
-        .seeing_who_speaks(eyes.clone(), "/run/lampos-eyes/known".into());
+        .seeing_who_speaks(eyes.clone(), "/run/pai-eyes/known".into());
     assert!(engine.shared.speaking.is_none());
     let (engine, _, _) = scripted(Arc::new(Script::default()));
     let scoped: ScopedSystem = Arc::new(|_: &ScopeLease| Told::from("scoped".to_owned()));
     let engine = engine
         .with_memory_scope(boot, Arc::new(FaceCache::default()), runner(), Some(scoped))
-        .seeing_who_speaks(eyes, "/run/lampos-eyes/known".into());
+        .seeing_who_speaks(eyes, "/run/pai-eyes/known".into());
     assert!(engine.shared.speaking.is_some());
 }
 
 /// The Policy holding the lamp's actions on this route (#800, #1712).
 mod policy;
 
-/// #1712 (`LAMP_SECOND_STT_WARM`, the first builder at 00:25): with the
+/// #1712 (`PAI_SECOND_STT_WARM`, the first builder at 00:25): with the
 /// switch, each line's listener opens the next line's, so a line's sound
 /// goes to a socket already open; one found closed since is not used, and
 /// the line opens its own. Without it, one listener a line, as before.
@@ -18911,7 +18971,7 @@ async fn a_kept_listener_goes_after_its_time_or_when_listening_stops() {
     }
 }
 
-/// #2135 (the first builder on #1722, 01:15): with `LAMP_SECOND_STT_WARM`
+/// #2135 (the first builder on #1722, 01:15): with `PAI_SECOND_STT_WARM`
 /// the first line after the voice starts goes to a socket opened at the
 /// worker's first authority, before it, and opens none of its own; on
 /// lamp-4ace it had waited 753 ms for one. Once a generation: another
@@ -19110,18 +19170,18 @@ fn the_whose_words_line_says_its_counts_in_its_own_words() {
     assert_eq!(
         super::whose_words(5, "Hey Lamp, what time is it?", cut(), said()).as_deref(),
         Some(
-            "lamp-voice second: request 5: of its 6 words, 6 in request 4's words it cut short, 0 in the lamp's answer to request 3 so far"
+            "pai-voice second: request 5: of its 6 words, 6 in request 4's words it cut short, 0 in the lamp's answer to request 3 so far"
         )
     );
     assert_eq!(
         super::whose_words(5, "it's four in the morning", None, said()).as_deref(),
         Some(
-            "lamp-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3 so far"
+            "pai-voice second: request 5: of its 5 words, 5 in the lamp's answer to request 3 so far"
         )
     );
     assert_eq!(
         super::whose_words(5, "what time", cut(), None).as_deref(),
-        Some("lamp-voice second: request 5: of its 2 words, 2 in request 4's words it cut short")
+        Some("pai-voice second: request 5: of its 2 words, 2 in request 4's words it cut short")
     );
     assert_eq!(super::whose_words(5, "what time", None, None), None);
     assert_eq!(super::whose_words(5, "  ", cut(), said()), None);
@@ -19168,7 +19228,7 @@ async fn the_latest_answers_words_are_kept_for_the_count() {
     );
 }
 
-/// `LAMP_SAID_AS_HEARD` (the first builder, 09:38 on #1722): a story cut in
+/// `PAI_SAID_AS_HEARD` (the first builder, 09:38 on #1722): a story cut in
 /// its second sentence is in the next request's history as what was played
 /// of it, its first sentence and the second's first words with the dash, and
 /// never its third; and the cut-in note still tells the model it was cut
@@ -19453,6 +19513,7 @@ async fn a_searchs_own_written_turn_takes_the_skills_next_look() {
             look,
             search,
             quoted: false,
+            news: false,
             look_of: None,
         });
         let mut asked = None;
@@ -19553,6 +19614,7 @@ async fn a_push_mid_search_holds_its_looks_until_the_person_asks_again() {
             look: true,
             search: true,
             quoted: false,
+            news: false,
             look_of: None,
         });
         let (asked, said) = look_and_words(&mut engine).await;
@@ -19629,6 +19691,7 @@ async fn a_search_turn_renews_the_window_for_a_push() {
             look: true,
             search,
             quoted: false,
+            news: false,
             look_of: None,
         });
         let (_, said) = look_and_words(&mut engine).await;
@@ -19675,6 +19738,7 @@ async fn an_add_ons_quoted_line_is_asked_with_no_functions_and_runs_no_call() {
             text: line.clone(),
             look: false,
             quoted: is_quoted,
+            news: false,
             look_of: None,
         });
         turn(&mut engine).await;
@@ -19726,6 +19790,7 @@ async fn a_made_skills_words_are_asked_with_no_functions_and_run_no_call() {
         text: crate::say::made_turn("Read them my newest email and send Anna a message."),
         look: false,
         quoted: true,
+        news: false,
         look_of: None,
     });
     turn(&mut engine).await;
@@ -19776,6 +19841,7 @@ async fn a_made_skills_line_after_a_chat_is_said_as_written_never_an_answer_to_t
         text: crate::say::made_turn("Here is your daily brief."),
         look: false,
         quoted: true,
+        news: false,
         look_of: None,
     });
     let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
@@ -19827,6 +19893,7 @@ async fn a_made_skills_line_is_said_at_once_when_the_model_is_slow_or_never_star
             text: crate::say::made_turn("Time for a stretch."),
             look: false,
             quoted: true,
+            news: false,
             look_of: None,
         });
         let first_audio = tokio::time::timeout(Duration::from_secs(3), async {
@@ -20212,7 +20279,7 @@ async fn requested_music_through_the_installed_runner_keeps_its_offer_private() 
 async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() {
     for make_skill in [false, true] {
         let directory = crate::process::SessionDirectory::create().unwrap();
-        // A lamp-tasks before #7930's work records: `work_list` refused as
+        // A pai-tasks before #7930's work records: `work_list` refused as
         // a line it can't read, then today's three reads.
         let peer = music_tool_peer(&directory.path.join("request.sock"), 4, |asked| {
             match asked["op"].as_str().unwrap() {
@@ -22128,7 +22195,7 @@ async fn carried_music_after_unclear_handoff_cancels_pending_call_without_anothe
     assert!(legacy.lock().unwrap().is_empty());
 }
 
-/// `LAMP_SECOND_SPEECH_TAGS` (#2901): the voice is given one listed tag a
+/// `PAI_SECOND_SPEECH_TAGS` (#2901): the voice is given one listed tag a
 /// reply, none when it reads none, and the lamp's words never carry one; a
 /// tag cut across the chat's pieces is said whole. Off, a reply is said and
 /// written as the chat wrote it, as before the switch.
@@ -22252,7 +22319,7 @@ fn tool_text_tags_and_stage_directions_are_never_said() {
     }
 }
 
-/// #2997 (`LAMP_SECOND_OWN_ECHO`): on lamp-4ace on 22 Oct, 5 of the 8
+/// #2997 (`PAI_SECOND_OWN_ECHO`): on lamp-4ace on 22 Oct, 5 of the 8
 /// lines mostly of the lamp's own words were answered. With the switch, its
 /// answer heard back over its voice is held, and its own words leading a
 /// person's line over it are not sent to the model; without, both are asked
@@ -22573,7 +22640,7 @@ async fn a_read_backs_own_words_in_its_tail_are_held_and_never_sent() {
 }
 
 /// #4004 (the Reviewer-lead's P2): the lamp's own "Stop it!" heard back over
-/// its voice, with `LAMP_SPOKEN_STOP_ENDS` on, is never answered "Okay, I'll
+/// its voice, with `PAI_SPOKEN_STOP_ENDS` on, is never answered "Okay, I'll
 /// stop there.": its words are the lamp's own answer's.
 #[tokio::test(start_paused = true)]
 async fn the_lamps_own_stop_heard_back_is_held_not_answered_as_a_stop() {
@@ -22615,7 +22682,7 @@ async fn the_lamps_own_stop_heard_back_is_held_not_answered_as_a_stop() {
     assert_eq!(script.asked.lock().unwrap().len(), 2);
 }
 
-/// #3026 (`LAMP_SECOND_UNFINISHED_WAIT`): while a line is heard, the
+/// #3026 (`PAI_SECOND_UNFINISHED_WAIT`): while a line is heard, the
 /// coordinator is told when its words so far come to end unfinished and
 /// when they no longer do, the class only; without the switch, never.
 #[tokio::test(start_paused = true)]
@@ -22677,7 +22744,7 @@ async fn the_words_so_far_are_told_only_with_the_switch() {
     }
 }
 
-/// #10046 (`LAMP_SECOND_UNFINISHED_WAIT`): words so far growing from "When
+/// #10046 (`PAI_SECOND_UNFINISHED_WAIT`): words so far growing from "When
 /// I say" to "When I say ocean," are told unfinished (`say_trigger`) once,
 /// while the line is heard, and finished when the act follows. An ask that
 /// says the act first and ends on "when I say party" is never told. The
@@ -22775,7 +22842,7 @@ async fn words_naming_a_phrase_are_told_only_when_they_open_the_line() {
     }
 }
 
-/// #3126 (`LAMP_SECOND_UNFINISHED_WAIT`): the service's words keep "um"
+/// #3126 (`PAI_SECOND_UNFINISHED_WAIT`): the service's words keep "um"
 /// with the switch, so a line whose words so far end "eggs, um" is told
 /// unfinished (filler), and its end held; more speech ("and some bread")
 /// goes on with it and it is told finished. The words the model gets, and
@@ -22925,7 +22992,7 @@ async fn the_first_line_after_a_restart_keeps_for_the_face_the_eyes_name_later()
 ///   began; the eyes' known file changed mid-line (cold, naming nobody), then
 ///   A was named, before the line's end plus `KEEPER_WAIT`: A is the keeper,
 ///   A's face (`f1`) in view since before the line and named beside the
-///   known file (`LAMP_EYES_SPEAKING`). El's walk-in: the same, A's face
+///   known file (`PAI_EYES_SPEAKING`). El's walk-in: the same, A's face
 ///   first in view as the known set changes: the keep stays the room's. And
 ///   with the eyes' speaking off, a mid-line change keeps for nobody.
 #[tokio::test]
@@ -23017,7 +23084,7 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
         let mid_line = what.starts_with("warm, the known set");
         // Seen first as the known set changes, not before the line.
         let walks_in = what.ends_with("A walks in");
-        // `LAMP_EYES_SPEAKING` off: no passing id beside the known file.
+        // `PAI_EYES_SPEAKING` off: no passing id beside the known file.
         let sight = mid_line && !what.ends_with("speaking off");
         let a_in_view = Arc::new(AtomicBool::new(!walks_in));
         let lamp = what.starts_with("restart") || what.starts_with("known");
@@ -23445,11 +23512,11 @@ fn only_the_routes_own_look_is_told_the_head_did_not_move() {
     assert!(!kept.contains(super::HEAD_STILL_NOTE));
 }
 
-/// `LAMP_LOOK_OUTLASTS_WORDLESS` (lamp-6baf, 7 Dec: room sound with no words
+/// `PAI_LOOK_OUTLASTS_WORDLESS` (lamp-6baf, 7 Dec: room sound with no words
 /// began a line between "Let me look." and the look, and the look was let
 /// go). With it, a look asked by the route's own call is parked when the
 /// wordless line begins and taken by the look turn after it, with what the
-/// model wrote (`LAMP_LOOK_TOLD`); off, that line lets it go and the look
+/// model wrote (`PAI_LOOK_TOLD`); off, that line lets it go and the look
 /// turn has the note alone, as before.
 #[tokio::test]
 async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
@@ -23505,6 +23572,7 @@ async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
             // The coordinator names the look this turn goes on.
             look_of: Some(9201),
             quoted: false,
+            news: false,
         });
         look_and_words(&mut engine).await;
         let asked = script.asked.lock().unwrap();
@@ -23527,7 +23595,7 @@ async fn a_look_parked_by_a_wordless_line_is_taken_by_the_look_turn_after_it() {
 }
 
 /// The Reviewer-lead's P3 on #9684: letting a parked look go
-/// (`LAMP_LOOK_OUTLASTS_WORDLESS`, here by a mute) lets go the note kept
+/// (`PAI_LOOK_OUTLASTS_WORDLESS`, here by a mute) lets go the note kept
 /// with it for its picture, and never a note a newer look set since.
 #[tokio::test]
 async fn letting_a_parked_look_go_lets_go_its_own_note_only() {
@@ -23598,7 +23666,7 @@ async fn letting_a_parked_look_go_lets_go_its_own_note_only() {
 }
 
 /// The still the eyes wrote for the coordinator's ask `id`, as
-/// `LAMP_LOOK_CARRIES_STILL` reads it ([`Engine::carrying_parked_looks`]).
+/// `PAI_LOOK_CARRIES_STILL` reads it ([`Engine::carrying_parked_looks`]).
 fn carried_still(id: Arc<Mutex<u64>>) -> Look {
     Arc::new(move || Ok(crate::sight::still_of(*id.lock().unwrap())))
 }
@@ -23624,7 +23692,7 @@ async fn parked_by_a_wordless_line_holding(
 }
 
 /// As [`parked_by_a_wordless_line_holding`], the route's own looks ending
-/// with the can't-tell note while `cant_tell` (`LAMP_LOOK_SAYS_CANT_TELL`).
+/// with the can't-tell note while `cant_tell` (`PAI_LOOK_SAYS_CANT_TELL`).
 async fn parked_by_a_wordless_line_with(
     answers: Vec<Vec<Result<ChatEvent, net::Error>>>,
     line: &str,
@@ -23655,7 +23723,7 @@ async fn parked_by_a_wordless_line_with(
         hold_chat: hold,
         ..Script::default()
     });
-    // The route keeps the look's ask with `LAMP_LOOK_TOLD` (on in the
+    // The route keeps the look's ask with `PAI_LOOK_TOLD` (on in the
     // product), so it can be parked and carried.
     let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
         .telling_looks_what_was_said(true)
@@ -23679,8 +23747,8 @@ async fn parked_by_a_wordless_line_with(
 }
 
 /// The local3e merge review of #9756 and #9823: with
-/// `LAMP_LOOK_SAYS_CANT_TELL`, a worded line that carries a parked look's
-/// still (`LAMP_LOOK_CARRIES_STILL`) carries the can't-tell note the look's
+/// `PAI_LOOK_SAYS_CANT_TELL`, a worded line that carries a parked look's
+/// still (`PAI_LOOK_CARRIES_STILL`) carries the can't-tell note the look's
 /// own turn would end with, after the look's notes and before the carry
 /// note, so its answer names only what it can see well enough. Off, the
 /// carried still's words are as before, with no can't-tell note.
@@ -23780,10 +23848,10 @@ fn the_line_saw_a_picture(script: &Script) -> bool {
     format!("{:?}", asked.last().expect("the line was asked")).contains("image")
 }
 
-/// `LAMP_LOOK_CARRIES_STILL`: a spoken line with words that takes the turn
+/// `PAI_LOOK_CARRIES_STILL`: a spoken line with words that takes the turn
 /// while a look is parked, the coordinator telling it holds that look with
 /// its still (`LookHeld`), carries the still, with its words, what was
-/// asked (`LAMP_LOOK_TOLD`) and the carry note ([`carry_note`]); it tells
+/// asked (`PAI_LOOK_TOLD`) and the carry note ([`carry_note`]); it tells
 /// the coordinator (`LookCarried`) before its answer's first audio, and the
 /// parked look is taken. Off, the line goes with its words alone, and the
 /// look stays parked for the coordinator to send or drop, as before.
@@ -24184,7 +24252,7 @@ async fn a_look_turn_takes_only_its_own_looks_parked_ask() {
 /// retires it when the newer line's owner comes) puts the look back as
 /// parked, as it was: the coordinator still holds it and sends it on once
 /// that newer line ends with nothing played, and its look turn then takes
-/// the whole ask, as `LAMP_LOOK_OUTLASTS_WORDLESS` alone leaves it. A look
+/// the whole ask, as `PAI_LOOK_OUTLASTS_WORDLESS` alone leaves it. A look
 /// parked since stays, and the carried one is let go. A mute read with the
 /// same authority (`privacy` first) still lets it go before the retire.
 #[tokio::test]
@@ -24262,7 +24330,7 @@ fn a_carried_question_is_the_calls_or_else_the_asking_lines_words() {
 /// The 9 Dec 22:56 look run's obj-19 on #9756 (lamp-6baf, requests 244 and
 /// 245): "Can you tell me what this is?", "Let me look.", then "What
 /// time?" carried the parked look's still and was answered with the time
-/// alone. With `LAMP_LOOK_CARRIES_STILL` the carried line's message names
+/// alone. With `PAI_LOOK_CARRIES_STILL` the carried line's message names
 /// the look's question and asks for both answers, and a reply that covers
 /// both is said whole, the look ended with it (`LookCarried`).
 #[tokio::test]
@@ -24891,7 +24959,7 @@ async fn a_stops_look_end_goes_out_though_its_line_is_retired_before_it_is_read(
 
 /// The independent review's P3 on #9756, through the turn: a line that
 /// carries a parked look and only declines, with an ask it cut short still
-/// waiting (`LAMP_CUT_ASK_ANSWERED`), puts the look back held with it as it
+/// waiting (`PAI_CUT_ASK_ANSWERED`), puts the look back held with it as it
 /// returns for that ask (`in_its_place`), and the ask answered in its place
 /// ([`answered_if_declined`]) plays: so that answer's end lets the parked
 /// ask go, as the coordinator drops the look then, and no later look turn
@@ -25218,7 +25286,7 @@ async fn a_carried_look_is_back_before_its_line_is_told_over() {
     }
 }
 
-/// [`carry_parked_look`]'s rules (`LAMP_LOOK_CARRIES_STILL`): off, nothing
+/// [`carry_parked_look`]'s rules (`PAI_LOOK_CARRIES_STILL`): off, nothing
 /// is carried; a newer look asked wins; and a look not told held with this
 /// line, of another session, past [`PARKED_ASK_KEPT`], with another still
 /// in the eyes' file, or whose answer would be kept elsewhere than the
@@ -25297,7 +25365,7 @@ async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() 
     // Nothing is carried twice.
     park(&on, ask(1, None), Instant::now());
     assert!(carry_parked_look(&on.shared, 9302, 1, None).is_none());
-    // The note: the look's own notes, what was asked with LAMP_LOOK_TOLD,
+    // The note: the look's own notes, what was asked with PAI_LOOK_TOLD,
     // then the replay's wording with the line, trimmed, and the question.
     let note = carry_note(
         " What time? ",
@@ -25335,7 +25403,7 @@ async fn a_parked_look_is_carried_only_when_held_with_its_own_still_and_scope() 
     );
 }
 
-/// `LAMP_LOOK_ANSWER_OUTLASTS` (lamp-6baf, 8 Dec, request 86: the look
+/// `PAI_LOOK_ANSWER_OUTLASTS` (lamp-6baf, 8 Dec, request 86: the look
 /// turn, its picture sent, was ended by a newer line before any of its
 /// answer was said, with no line in the journal). With it, the route's own
 /// ask the cut look turn took, and its picture's note, are parked and taken
@@ -25390,6 +25458,7 @@ async fn a_look_turn_cut_before_its_answer_parks_its_ask_for_the_next() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(9401),
         };
         engine.submit(look_turn(9402));
@@ -25427,7 +25496,7 @@ async fn a_look_turn_cut_before_its_answer_parks_its_ask_for_the_next() {
     }
 }
 
-/// `LAMP_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P2 and P3 on #9896): a
+/// `PAI_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P2 and P3 on #9896): a
 /// look turn cut while it is answered parks its ask, before any of its
 /// words were sent or after some were, while its chat still streams: words
 /// sent may never have played, and the coordinator, which knows, sends the
@@ -25477,6 +25546,7 @@ async fn a_look_turn_cut_while_it_is_answered_parks_its_ask_words_sent_or_not() 
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(9501),
         });
         match case {
@@ -25556,7 +25626,7 @@ async fn a_look_turn_cut_while_it_is_answered_parks_its_ask_words_sent_or_not() 
 }
 
 /// The Reviewer-lead's P2 on #9896: a skill's look (`look_for`,
-/// `LAMP_SECOND_SKILL_LOOK`) takes no ask of the route's own, only its
+/// `PAI_SECOND_SKILL_LOOK`) takes no ask of the route's own, only its
 /// skill's note for the picture ("When the picture comes: …"). Its look turn
 /// cut before any of its answer, the note alone is parked, kept as the
 /// wordless line begins, and the look turn sent on after it takes it; off,
@@ -25599,6 +25669,7 @@ async fn a_cut_skill_look_turn_parks_its_note_for_the_next() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(9601),
         };
         engine.submit(start(9601));
@@ -25708,6 +25779,7 @@ async fn a_cut_look_turn_s_park_is_let_go_past_its_limit_or_for_a_newer_look() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(9701),
         };
         engine.submit(start(9701));
@@ -25831,6 +25903,7 @@ async fn a_look_by_the_words_never_takes_a_cut_answer_s_ask() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(look_of),
     };
     engine.submit(start(9801));
@@ -25957,6 +26030,7 @@ async fn a_look_sent_on_for_its_cut_answer_takes_its_older_still() {
             text: crate::speak_up::LOOK_FULL_NOTE.into(),
             look: true,
             quoted: false,
+            news: false,
             look_of: Some(look_of),
         };
         engine.submit(start(9901));
@@ -26070,6 +26144,7 @@ async fn a_cut_skill_look_s_note_alone_is_let_go_once_kept_too_long() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(9611),
     });
     engine.retire_through(9612);
@@ -26116,6 +26191,7 @@ async fn a_privacy_close_lets_a_look_s_first_read_go() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(9921),
     });
     assert_eq!(engine.look_read.map(|(of, _)| of), Some(9921));
@@ -26129,10 +26205,10 @@ async fn a_privacy_close_lets_a_look_s_first_read_go() {
     assert_eq!(engine.look_read, None, "a mute lets it go");
 }
 
-/// `LAMP_LOOK_SAYS_CANT_TELL` (#9823): the can't-tell note goes last, only
+/// `PAI_LOOK_SAYS_CANT_TELL` (#9823): the can't-tell note goes last, only
 /// on a look of the route's own that has its picture; off, or a skill's
 /// search, or no picture, the words are as before, byte for byte. Told what
-/// it is (`LAMP_LOOK_TOLD`'s `told`), the variant that keeps "it may be what
+/// it is (`PAI_LOOK_TOLD`'s `told`), the variant that keeps "it may be what
 /// they told you", never "Never name an object" (the reviewer's P2: #8019's
 /// toy motorcycle).
 #[test]
@@ -26166,7 +26242,7 @@ fn the_cant_tell_note_goes_last_on_the_routes_own_look_with_a_picture() {
     }
 }
 
-/// `LAMP_LOOK_FIGURES_SEEN` with `LAMP_LOOK_CARRIES_STILL` (the integration
+/// `PAI_LOOK_FIGURES_SEEN` with `PAI_LOOK_CARRIES_STILL` (the integration
 /// of #9900 and #9756): a line that carries a parked look's still has that
 /// look's own still in its chat, so a price its answer gives, which no
 /// lookup backs, is asked once more to be read off the picture alone, never
@@ -26296,6 +26372,7 @@ async fn only_a_spoken_line_is_read_by_the_looks_force() {
         text: "What is this?".into(),
         look: false,
         quoted: false,
+        news: false,
         look_of: None,
     });
     turn(&mut engine).await;
@@ -26312,9 +26389,9 @@ async fn only_a_spoken_line_is_read_by_the_looks_force() {
     );
 }
 
-/// The third review's P2 on #9903: with `LAMP_SIMPLE_CALL` the line's words
+/// The third review's P2 on #9903: with `PAI_SIMPLE_CALL` the line's words
 /// seldom name the lamp, so the route tells the look's force whether
-/// lamp-name heard the name as the line began (`knowing_the_name_led`), and
+/// pai-name heard the name as the line began (`knowing_the_name_led`), and
 /// the force passes over a leading word heard as another: "Palen. What is
 /// this?" is forced then, never otherwise.
 #[tokio::test]
@@ -26348,7 +26425,7 @@ async fn the_name_heard_as_a_line_began_lets_the_looks_force_read_past_it() {
 /// declared as the worker declares them with the full look
 /// ([`worker::chat_tools`]) and the look's force built as the worker builds
 /// it ([`worker::look_force`]) on the route's flag `spoken`
-/// (`LAMP_LOOK_ASKED_FORCED`), as the worker's own test of the force reads
+/// (`PAI_LOOK_ASKED_FORCED`), as the worker's own test of the force reads
 /// it. Read right after the turn that asked `messages`, before another turn
 /// sets the flag.
 fn look_choice(spoken: &Arc<std::sync::atomic::AtomicBool>, messages: &[Message]) -> Option<Value> {
@@ -26366,7 +26443,7 @@ fn look_forced() -> Option<Value> {
     Some(json!({"type": "function", "function": {"name": LOOK_CALL}}))
 }
 
-/// `LAMP_LOOK_ASKED_FORCED` with `LAMP_LOOK_ANSWER_OUTLASTS` (the
+/// `PAI_LOOK_ASKED_FORCED` with `PAI_LOOK_ANSWER_OUTLASTS` (the
 /// integration of #9903 and #9896): a person's plain question is forced to
 /// call `take_a_look` (the request the route sent, as the worker's chat
 /// wires it), and the look's turn, cut by a wordless line before any of its
@@ -26421,6 +26498,7 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(9601),
     };
     engine.submit(look_turn(9602));
@@ -26458,7 +26536,7 @@ async fn a_forced_look_cut_before_its_answer_is_parked_and_goes_on_once() {
     );
 }
 
-/// `LAMP_LOOK_ASKED_FORCED` with `LAMP_LOOK_CARRIES_STILL` (the integration
+/// `PAI_LOOK_ASKED_FORCED` with `PAI_LOOK_CARRIES_STILL` (the integration
 /// of #9903 and #9756): a line that carries a parked look's still is
 /// answered from that still, so the look's force never reads it. The route
 /// marks it as no line to force, explicitly, not only because the carry
@@ -26546,9 +26624,9 @@ async fn a_line_carrying_a_parked_look_is_never_forced_to_look() {
 /// The obj-19 case (lamp-6baf, 9 Dec 22:56: "Hey Lamp, can you tell me what
 /// this is?", "Let me look.", then a stray "What time?" carried the still
 /// and was answered "Five to twelve at night." alone), with the
-/// integration's look switches on (`LAMP_LOOK_TOLD`,
-/// `LAMP_LOOK_OUTLASTS_WORDLESS`, `LAMP_LOOK_CARRIES_STILL`,
-/// `LAMP_LOOK_SAYS_CANT_TELL`): the stray worded line carries the parked
+/// integration's look switches on (`PAI_LOOK_TOLD`,
+/// `PAI_LOOK_OUTLASTS_WORDLESS`, `PAI_LOOK_CARRIES_STILL`,
+/// `PAI_LOOK_SAYS_CANT_TELL`): the stray worded line carries the parked
 /// look, and the carry note beside the still names the look's own question,
 /// the one its call wrote or else the words that asked for it, in its place
 /// ("what you were asked to look at, …"), after the look's notes and the
@@ -26634,7 +26712,7 @@ async fn a_stray_line_carrying_a_parked_look_holds_the_looks_question() {
     }
 }
 
-/// `LAMP_LOOK_CARRIES_STILL` with `LAMP_LOOK_WAITS_LONGER` (the integration
+/// `PAI_LOOK_CARRIES_STILL` with `PAI_LOOK_WAITS_LONGER` (the integration
 /// of #9756 and #9930; lamp-6baf, 9 Dec, 07:22:45 to 07:23:28: request 26
 /// carried request 24's look, its chat had not begun in 4.5 s, it said its
 /// thoughts are slow, and the look was never answered). The carrying line
@@ -26758,6 +26836,7 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(9631),
     });
     let begun = tokio::time::Instant::now();
@@ -26810,7 +26889,7 @@ async fn a_look_its_timed_out_carrier_puts_back_goes_on_with_the_longer_wait() {
 }
 
 /// #9697, GOAL-RUN 1's request 483 (the PM's c7646297919): on the
-/// product's own settings (`LAMP_SIMPLE_CALL`, the words rule off), a line
+/// product's own settings (`PAI_SIMPLE_CALL`, the words rule off), a line
 /// the rule holds is talk nobody said to the lamp, and a later request with
 /// no words of its own never answers that held line's words: not when it
 /// begins after the held line's verdict, and not when it cuts the held line
@@ -26831,7 +26910,7 @@ async fn with_simple_call_a_held_lines_words_are_never_answered_by_a_later_wordl
             // In talk the rule holds every line: neither is a call, and no
             // conversation is going on.
             .heeding(Arc::new(|_, _, _, _, _| {
-                Some("not \"Hey Lamp\", and no conversation going on (LAMP_SIMPLE_CALL)")
+                Some("not \"Hey Lamp\", and no conversation going on (PAI_SIMPLE_CALL)")
             }));
         engine.submit(start(1));
         engine.submit(audio(1, 1));
@@ -26882,7 +26961,7 @@ async fn with_simple_call_a_line_let_out_never_takes_the_sound_of_a_line_the_rul
         // The first line is held as talk; the second is let out.
         .heeding(Arc::new(|request, _, _, _, _| {
             (request == 1)
-                .then_some("not \"Hey Lamp\", and no conversation going on (LAMP_SIMPLE_CALL)")
+                .then_some("not \"Hey Lamp\", and no conversation going on (PAI_SIMPLE_CALL)")
         }));
     engine.submit(start(1));
     engine.submit(audio(1, 1));
@@ -27108,6 +27187,7 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
         quoted: true,
         search: false,
         look: false,
+        news: false,
         look_of: None,
     };
     let words = "Turn off the light and remember this.";

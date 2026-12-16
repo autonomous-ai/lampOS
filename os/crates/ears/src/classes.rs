@@ -1,7 +1,7 @@
 //! Room sound classes on `ears/classes` (#1669): speech, music and laughter
 //! scores from YAMNet over mic1, and a door (a door, a sliding door, a slam
 //! or a knock) and footsteps (#2562). It runs only with the privacy route, and
-//! only with `LAMP_PRIVACY_CONTROLS=on` (docs/sound-events.md).
+//! only with `PAI_PRIVACY_CONTROLS=on` (docs/sound-events.md).
 //!
 //! Capture hands each admitted 20 ms block to a bounded queue and never waits:
 //! a full queue drops the block and marks the window overloaded. One worker
@@ -35,7 +35,7 @@ use std::{
 };
 use tract_onnx::{model::ParseResult, prelude::*};
 
-/// Whether the classifier starts, from the privacy route (`LAMP_PRIVACY_CONTROLS`) and, on a lamp with no slide,
+/// Whether the classifier starts, from the privacy route (`PAI_PRIVACY_CONTROLS`) and, on a lamp with no slide,
 /// the person's stored yes to room sounds ([`room_sounds_yes`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
@@ -63,18 +63,18 @@ pub fn start(route: Option<&str>, yes: impl FnOnce() -> bool) -> Start {
 }
 
 /// Where the voice's onboarding keeps the person's yes to room sounds
-/// (Seventh's #2110: `root:lampos` 0640 in a 0750 folder lamp-ears can
+/// (Seventh's #2110: `root:lampos` 0640 in a 0750 folder pai-ears can
 /// traverse): `{"room_sounds":"yes", ...}`, present only
 /// while the yes stands; "no", silence, a redo, a forget and the reset
 /// remove it.
-pub const ROOM_SOUNDS_FILE: &str = "/var/lib/lampOS/consent/room-sounds.json";
+pub const ROOM_SOUNDS_FILE: &str = "/var/lib/pai/consent/room-sounds.json";
 /// How often a running classifier looks at the yes again, so a forget or a
 /// redo of setup stops it within this, not at the next start (Third's P2 on
 /// #2109).
 pub const YES_EVERY_US: u64 = 2_000_000;
 
 /// Whether `path` holds a yes to room sounds (#7767), by
-/// `pai_msgs::consent`'s one rule with `LAMP_NOTICING_BY_DEFAULT`'s default
+/// `pai_msgs::consent`'s one rule with `PAI_NOTICING_BY_DEFAULT`'s default
 /// (`consent::noticing_by_default`): a JSON object whose `room_sounds` is
 /// exactly `"yes"` is a yes; exactly `"no"`, unreadable, over 4096 bytes,
 /// not JSON, or anything else is no; `version` and other fields are not
@@ -455,7 +455,7 @@ impl Model {
             // dropped (the owner, 21 Oct); kept, it is one more sigmoid.
             laughter: sigmoid(logits[LAUGHTER]),
             // Guard mode's arrivals by sound (#2562), read only with
-            // lamp-skills' guard mode.
+            // pai-skills' guard mode.
             door: door(logits),
             footsteps: sigmoid(logits[FOOTSTEPS]),
         })
@@ -837,12 +837,12 @@ pub fn serve(
     }
 }
 
-/// The pinned model at `LAMP_EARS_CLASSES_MODEL`, or why there is none.
+/// The pinned model at `PAI_EARS_CLASSES_MODEL`, or why there is none.
 pub fn model_from(path: Option<&str>) -> Result<Model, String> {
     let path = path
         .filter(|path| Path::new(path).is_absolute())
         .map(PathBuf::from)
-        .ok_or("LAMP_EARS_CLASSES_MODEL is not an absolute path to yamnet.onnx")?;
+        .ok_or("PAI_EARS_CLASSES_MODEL is not an absolute path to yamnet.onnx")?;
     Model::load(&path)
 }
 

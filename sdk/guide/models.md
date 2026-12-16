@@ -36,7 +36,7 @@ afterwards gets it at once, and nods before anything new happens. Send a quiet o
 
 ## Packages in a deployed program
 
-`pai deploy` runs your program **on the lamp**, with Python's standard library and `lamp` only. What
+`pai deploy` runs your program **on the lamp**, with Python's standard library and `pai` only. What
 you installed on your computer is not there, so `import pandas` crashes it (`pai logs NAME` says so).
 
 - **A small, pure-Python package:** put it in the program's folder, beside `main.py`, and deploy the

@@ -1,6 +1,6 @@
 # Gemini setup for a matched-model comparison
 
-`lamp-gemini` can explicitly set thinking depth and speech language when preparing
+`pai-gemini` can explicitly set thinking depth and speech language when preparing
 a V1-main versus V2 cohort. Both fields remain absent by default. The existing
 plain `gemini-3.8-live` / `Kore` request, manual activity boundaries, transcription
 requests, instructions and absence of tools are unchanged. These setup options do
@@ -22,7 +22,7 @@ Extended Thinking for additional background reasoning. Extended Thinking/LOW
 identifies the historical audited V1 pilot cohort below; it does not identify
 the current 4ace provider file.
 
-A read-only check on 2026-10-12 identified `/etc/lampOS/pilot-4ace/provider.json`
+A read-only check on 2026-10-12 identified `/etc/pai/pilot-4ace/provider.json`
 as `model: gemini-3.8-live`, with `thinking_level` absent. Its SHA-256 was
 `0f899a012a76077f1370fd66fd88c5790ff07d3e6ccc3843153713110b147477`.
 This corrects the earlier current-device label. Do not use this file/hash as an

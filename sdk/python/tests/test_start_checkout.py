@@ -10,7 +10,7 @@ import pytest
 
 DEV = Path(__file__).resolve().parents[2]
 START = DEV / "start.sh"
-RELEASE = "https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-"
+RELEASE = "physical-ai-sdk=="
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="start.sh is a Mac and Linux script")
 
 
@@ -21,17 +21,17 @@ def run(tmp_path):
     log = tmp_path / "log"
     for name, text in (
         ("uv", f'#!/bin/sh\necho "$*" >>"{log}"\n[ "$2" != dir ] || echo "{tools}"\n'),
-        ("pai", "#!/bin/sh\n"),
+        ("pai", '#!/bin/sh\nexit "${HELLO_STATUS:-0}"\n'),
     ):
         (tools / name).write_text(text)
         (tools / name).chmod(0o755)
 
-    def run(*command, cwd=tmp_path, stdin=None, **extra):
+    def run(*command, cwd=tmp_path, stdin=None, expected=0, **extra):
         env = {"PATH": f"{tools}:/usr/bin:/bin", "HOME": str(tmp_path), **extra}
         done = subprocess.run(
             ["sh", *command], cwd=cwd, env=env, input=stdin, capture_output=True, text=True, timeout=30
         )
-        assert done.returncode == 0, done.stderr
+        assert done.returncode == expected, done.stderr
         install = next(line for line in log.read_text().splitlines() if line.startswith("tool install"))
         log.unlink()
         return done.stdout, install
@@ -96,3 +96,12 @@ def test_one_line_about_node_only_when_there_is_none_or_js_asks(run, tmp_path, n
     assert [l[: len(line)] for l in said] == [line] if line else said == []
     assert ("&& . ~/.nvm/nvm.sh && nvm install 22" in out) == bool(line and "needs Node" in line)  # the line to paste
     assert (tmp_path / "asked").read_text() == "hello lamp-1a2b\n"  # --js never reaches pai
+
+
+def test_no_robot_points_to_the_installed_simulator(run, tmp_path):
+    out, _ = run(stdin=START.read_text(), HELLO_STATUS="3", expected=3)
+    assert f'    "{tmp_path}/bin/pai" sim' in out.splitlines()
+    assert "export ROBOT=" in out
+    assert "native-sim.sh" not in out
+    assert "Join the same network and run pai doctor lamp-xxxx" in out
+    assert "Connect SDK" not in out

@@ -122,7 +122,7 @@ fn a_fresh_install_lays_everything_and_starts_the_app() {
     let mut rig = rig();
     let pkg = package("english-lessons", "1.0.0", &["speak", "hear"], false);
     let done = put(&mut rig, &pkg, "a", Op::Install, &["hear", "speak"]).unwrap();
-    assert_eq!(done.unit, "lamp-app@english-lessons.service");
+    assert_eq!(done.unit, "pai-app@english-lessons.service");
     assert!(done.started);
     let app = rig.layout.code.join("english-lessons");
     assert_eq!(
@@ -147,8 +147,8 @@ fn a_fresh_install_lays_everything_and_starts_the_app() {
         rig.fx.calls,
         [
             cap(),
-            "/usr/bin/systemctl reset-failed -- lamp-app@english-lessons.service".to_owned(),
-            "/usr/bin/systemctl restart -- lamp-app@english-lessons.service".to_owned()
+            "/usr/bin/systemctl reset-failed -- pai-app@english-lessons.service".to_owned(),
+            "/usr/bin/systemctl restart -- pai-app@english-lessons.service".to_owned()
         ]
     );
     assert_eq!(
@@ -176,8 +176,8 @@ fn net_in_the_manifest_picks_the_net_unit() {
         rig.fx.calls,
         [
             cap(),
-            "/usr/bin/systemctl reset-failed -- lamp-app-net@x.service".to_owned(),
-            "/usr/bin/systemctl restart -- lamp-app-net@x.service".to_owned()
+            "/usr/bin/systemctl reset-failed -- pai-app-net@x.service".to_owned(),
+            "/usr/bin/systemctl restart -- pai-app-net@x.service".to_owned()
         ]
     );
 }
@@ -562,14 +562,14 @@ fn flipping_net_stops_the_other_variant_before_the_new_one_starts() {
         &[],
     )
     .unwrap();
-    assert_eq!(done.unit, "lamp-app-net@x.service");
+    assert_eq!(done.unit, "pai-app-net@x.service");
     assert_eq!(
         rig.fx.calls,
         [
-            "/usr/bin/systemctl stop -- lamp-app@x.service".to_owned(),
+            "/usr/bin/systemctl stop -- pai-app@x.service".to_owned(),
             cap(),
-            "/usr/bin/systemctl reset-failed -- lamp-app-net@x.service".to_owned(),
-            "/usr/bin/systemctl restart -- lamp-app-net@x.service".to_owned()
+            "/usr/bin/systemctl reset-failed -- pai-app-net@x.service".to_owned(),
+            "/usr/bin/systemctl restart -- pai-app-net@x.service".to_owned()
         ]
     );
     // Back again.
@@ -585,10 +585,10 @@ fn flipping_net_stops_the_other_variant_before_the_new_one_starts() {
     assert_eq!(
         rig.fx.calls,
         [
-            "/usr/bin/systemctl stop -- lamp-app-net@x.service".to_owned(),
+            "/usr/bin/systemctl stop -- pai-app-net@x.service".to_owned(),
             cap(),
-            "/usr/bin/systemctl reset-failed -- lamp-app@x.service".to_owned(),
-            "/usr/bin/systemctl restart -- lamp-app@x.service".to_owned()
+            "/usr/bin/systemctl reset-failed -- pai-app@x.service".to_owned(),
+            "/usr/bin/systemctl restart -- pai-app@x.service".to_owned()
         ]
     );
 }
@@ -879,11 +879,11 @@ fn an_install_clears_the_failed_state_of_the_unit_just_before_restarting_it() {
     let calls = rig.fx.calls.clone();
     let reset = calls
         .iter()
-        .position(|c| c == "/usr/bin/systemctl reset-failed -- lamp-app@x.service")
+        .position(|c| c == "/usr/bin/systemctl reset-failed -- pai-app@x.service")
         .unwrap();
     assert_eq!(
         calls[reset + 1],
-        "/usr/bin/systemctl restart -- lamp-app@x.service"
+        "/usr/bin/systemctl restart -- pai-app@x.service"
     );
     assert!(
         reset

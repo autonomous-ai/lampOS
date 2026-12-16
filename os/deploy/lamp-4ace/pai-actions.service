@@ -1,0 +1,33 @@
+# lampOS actions: carries out what the lamp is asked to do to itself (lampOS/docs/actions.md).
+# Its own process and unit. With it stopped the voice goes on and says it cannot do the thing just now.
+# It is the only writer of the speaker's volume control. It never opens a microphone, the speaker or the ring.
+[Unit]
+Description=lampOS actions (pai-actions)
+After=sound.target
+
+[Service]
+Type=simple
+User=orangepi
+Group=orangepi
+SupplementaryGroups=audio
+RuntimeDirectory=pai-actions
+RuntimeDirectoryMode=0755
+# Kept across a restart (a crash's, an update's): its catalog stays in place, so the voice sees
+# no functions gone and back, and renews no session for a restart (#1588, El's P3).
+RuntimeDirectoryPreserve=restart
+# Reminders and timers by voice (#709, #747).
+Environment=PAI_SCHEDULE_TOOLS=on
+Environment=PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock
+ExecStart=/opt/pai/actions/ae03ebf3c49c97f84a04f42b95f9ac0c5793bd9401437f565a2ee980c02e4643/pai-actions --dir /run/pai-actions --mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 100 --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=2s
+SyslogIdentifier=pai-actions
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The bus, where it asks for the lamp's light and reads back what the ring shows.
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

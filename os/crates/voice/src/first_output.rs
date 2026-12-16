@@ -4,7 +4,7 @@
 //! Policy's judges (#700; the contract proposed in
 //! `docs/verification/local-judge-fit-20261014/voice-first-output.md`).
 //!
-//! Off unless set: `LAMP_FIRST_OUTPUT=/absolute/private/directory` in the
+//! Off unless set: `PAI_FIRST_OUTPUT=/absolute/private/directory` in the
 //! voice's unit, passed to the provider worker as `--first-output-log DIR`.
 //! Each worker run writes its own file there. Writing never holds the
 //! voice: a line goes to a bounded queue and a thread of its own writes it;
@@ -37,7 +37,7 @@ use std::{
 };
 
 /// Where the coordinator reads the directory, if any.
-pub const ENVIRONMENT: &str = "LAMP_FIRST_OUTPUT";
+pub const ENVIRONMENT: &str = "PAI_FIRST_OUTPUT";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--first-output-log";
 /// Lines waiting to be written at most; more are counted as dropped.
@@ -337,7 +337,7 @@ fn write_lines(mut file: std::fs::File, start: &Start, queued: &Receiver<String>
 
 /// The provider worker's arguments for the setting in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

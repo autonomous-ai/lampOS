@@ -4,11 +4,11 @@
 //! since 3 Nov: no tasks part and no computer), and the skill goes on as
 //! soon as it is kept and checked, with no spoken yes (#5977; the owner, 10 Nov: a
 //! made skill goes on with no spoken yes; the app's MAKE IT and the voice
-//! ask are the ask). Always on, and only with `LAMP_MAKE_SKILL` and the say
-//! service (`LAMP_SAY`).
+//! ask are the ask). Always on, and only with `PAI_MAKE_SKILL` and the say
+//! service (`PAI_SAY`).
 //!
 //! - **The socket** ([`SOCKET_ENVIRONMENT`], [`DEFAULT_SOCKET`] if unset),
-//!   for `lamp-cloud`: one JSON line in, one out, then closed.
+//!   for `pai-cloud`: one JSON line in, one out, then closed.
 //!   - `{"make": {"words", "request_id"}}`: the words become the voice's
 //!     own brief ([`crate::made_skill::brief`], at most 7,500 characters,
 //!     [`crate::made_skill::MOST_REQUEST_CHARS`], the lamp's one safety
@@ -24,22 +24,22 @@
 //!     totals ([`crate::made_counts::counts`]): numbers for the opt-in
 //!     health report, never a name, a word or a package.
 //!   - `{"upload": {"skill_md", "skill_toml"?}}`: a skill added from a file
-//!     in the app, with `LAMP_SKILL_UPLOAD=on` ([`crate::upload_skill`]):
+//!     in the app, with `PAI_SKILL_UPLOAD=on` ([`crate::upload_skill`]):
 //!     `{"kept": {...}}` once checked and kept, then put on at once and
 //!     said aloud as a made-here skill is, or `{"refused": WHY}`.
 //! - **Made here.** A `make` is written by the lamp's own chat with the
 //!   voice's own example, check and one repair
 //!   ([`crate::make_skill_local::make_kept`], [`make_here`]); with
-//!   `LAMP_MAKE_SKILL_AGENT` on, one it didn't make goes to the lamp's
+//!   `PAI_MAKE_SKILL_AGENT` on, one it didn't make goes to the lamp's
 //!   agent by the voice make's own hand-over, with the skill-creator guide
-//!   under `LAMP_MAKE_AGENT_GUIDE` ([`crate::make_skill_agent`]); kept as
+//!   under `PAI_MAKE_AGENT_GUIDE` ([`crate::make_skill_agent`]); kept as
 //!   made from [`LOCAL_STORE`], and once kept it is put on at once
 //!   (`made_skill::put_on`, and the manage helper's own check of the mark
 //!   it makes, `made_skill::going_on`). The lamp then says one short line
 //!   through the say service, at a good moment: `made_skill::on_line` ("I
 //!   made evening dim, and it's on."), or `made_skill::not_on_line` with
 //!   why it isn't on. No ask is said and no yes is waited for, but for a
-//!   skill with code of its own (#6307, `LAMP_MADE_SCRIPTS`): left off,
+//!   skill with code of its own (#6307, `PAI_MADE_SCRIPTS`): left off,
 //!   said back as a voice make's is and kept as asked, its yes then taken
 //!   on the second route as a voice make's (`put_on_line`).
 //! - **Kept** beside the made skills, in their root-only folder: the app's
@@ -57,9 +57,9 @@ use std::{
 };
 
 /// The socket's path, absolute.
-pub const SOCKET_ENVIRONMENT: &str = "LAMP_APP_MAKE_SOCKET";
+pub const SOCKET_ENVIRONMENT: &str = "PAI_APP_MAKE_SOCKET";
 /// The socket in a directory of its own, as the say service's.
-pub const DEFAULT_SOCKET: &str = "/run/lampos-app-make/make.sock";
+pub const DEFAULT_SOCKET: &str = "/run/pai-app-make/make.sock";
 /// The app's asks, beside the made skills' own index.
 pub const APP_INDEX: &str = "app.json";
 /// The app's asks kept, the newest; the made skills keep five too.
@@ -72,7 +72,7 @@ pub const MAKING_LONGEST_MS: u64 = 30 * 60_000;
 /// each at most 8 KiB, escaped (`crate::upload_skill`).
 const LINE_WAIT: Duration = Duration::from_secs(2);
 const MOST_LINE_BYTES: u64 = 64 * 1_024;
-/// [`MOST_LINE_BYTES`] with `LAMP_UPLOAD_TO_AGENT` on: an agent skill's
+/// [`MOST_LINE_BYTES`] with `PAI_UPLOAD_TO_AGENT` on: an agent skill's
 /// file of at most 64 KiB, escaped (`crate::upload_agent::MOST_BYTES`).
 const MOST_AGENT_LINE_BYTES: u64 = 7 * crate::upload_agent::MOST_BYTES as u64;
 const MOST_REQUEST_ID_BYTES: usize = 64;
@@ -246,7 +246,7 @@ pub fn handed(directory: &Path, request_id: &str, task: &str) {
         (true, ())
     });
     if let Err(error) = changed {
-        eprintln!("lamp-voice: an app's skill: its ask not kept: {error}");
+        eprintln!("pai-voice: an app's skill: its ask not kept: {error}");
     }
 }
 
@@ -266,12 +266,12 @@ pub fn link_noted(directory: &Path, request_id: &str, needs: &[Value]) {
     });
     match changed {
         Ok(_) if !needs.is_empty() => eprintln!(
-            "lamp-voice: an app's skill: {} service(s) it reads not linked yet",
+            "pai-voice: an app's skill: {} service(s) it reads not linked yet",
             needs.len()
         ),
         Ok(_) => {}
         Err(error) => {
-            eprintln!("lamp-voice: an app's skill: what it needs linked not kept: {error}")
+            eprintln!("pai-voice: an app's skill: what it needs linked not kept: {error}")
         }
     }
 }
@@ -295,11 +295,11 @@ pub fn not_kept(directory: &Path, key: &str, why: &str) {
         (found, ())
     });
     if let Err(error) = changed {
-        eprintln!("lamp-voice: an app's skill: why it wasn't kept not kept: {error}");
+        eprintln!("pai-voice: an app's skill: why it wasn't kept not kept: {error}");
     }
 }
 
-/// Why an app's ask still being made when lamp-voice stopped was not
+/// Why an app's ask still being made when pai-voice stopped was not
 /// kept ([`cut_by_restart`]).
 pub const RESTARTED: &str = "the lamp restarted while making it; try again";
 
@@ -307,7 +307,7 @@ pub const RESTARTED: &str = "the lamp restarted while making it; try again";
 /// and no word of why not) has no one making it: makes run on this
 /// process's threads alone, gone with the process that stopped. Each is
 /// marked not kept, [`RESTARTED`], so the app stops showing "making" (the
-/// audit's B4, 16 Nov: a make cut off by a lamp-voice restart or update
+/// audit's B4, 16 Nov: a make cut off by a pai-voice restart or update
 /// read `making` forever) and another ask may start. How many.
 pub fn cut_by_restart(directory: &Path) -> usize {
     let cut = transact(directory, false, |entries| {
@@ -325,13 +325,13 @@ pub fn cut_by_restart(directory: &Path) -> usize {
             let cut = cut.unwrap_or(0);
             if cut > 0 {
                 eprintln!(
-                    "lamp-voice: an app's skill: {cut} ask(s) cut off by a restart, told as not kept"
+                    "pai-voice: an app's skill: {cut} ask(s) cut off by a restart, told as not kept"
                 );
             }
             cut
         }
         Err(error) => {
-            eprintln!("lamp-voice: an app's skill: asks cut off by a restart not marked: {error}");
+            eprintln!("pai-voice: an app's skill: asks cut off by a restart not marked: {error}");
             0
         }
     }
@@ -445,9 +445,9 @@ pub fn status(directory: &Path, request_id: Option<&str>, now_unix_ms: u64) -> V
     told
 }
 
-/// The group lamp-cloud runs as, the one that may ask: the socket is opened
+/// The group pai-cloud runs as, the one that may ask: the socket is opened
 /// to it.
-pub const DEFAULT_GROUP: &str = "lampos";
+pub const DEFAULT_GROUP: &str = "pai";
 
 /// The socket's group, [`DEFAULT_GROUP`], by `groups` (`/etc/group`). Not
 /// known, it starts nothing: never a socket nobody may reach (reviewer-two's
@@ -481,15 +481,15 @@ pub const LINE_PRIORITY: u8 = crate::say::URGENT_FROM;
 /// it isn't on). Not kept: why, for the app, and nothing is said. Blocking.
 ///
 /// Kept, a skill that reads a linked service is checked against what
-/// `lamp-services` says is linked now ([`crate::services::linked_codes`]),
+/// `pai-services` says is linked now ([`crate::services::linked_codes`]),
 /// and what isn't is kept against the ask for the app, its `needs_link`
 /// ([`link_noted`]); a check that can't be made keeps nothing, and the
 /// make stands either way.
 ///
-/// With `LAMP_MAKE_SKILL_AGENT` on in the coordinator's environment and a
-/// tasks part (`LAMP_TASKS_DIR`), a make the lamp's own model didn't make
+/// With `PAI_MAKE_SKILL_AGENT` on in the coordinator's environment and a
+/// tasks part (`PAI_TASKS_DIR`), a make the lamp's own model didn't make
 /// goes to the lamp's agent (Hermes), with the skill-creator guide when
-/// `LAMP_MAKE_AGENT_GUIDE` is on, by the voice make's own hand-over
+/// `PAI_MAKE_AGENT_GUIDE` is on, by the voice make's own hand-over
 /// ([`crate::make_skill_agent::Agent::for_app`]; the owner's ask, 13 Nov:
 /// the app's MAKE IT makes its skill as the voice make does). Its answer
 /// goes through the same checks, and a kept skill goes on as above.
@@ -545,7 +545,7 @@ pub fn make_here_with(
             if let Some(needs) = made_skill::needs_link(&made.uses, linked) {
                 link_noted(&keeping.directory, request_id, &needs);
             }
-            eprintln!("lamp-voice: an app's skill: made here and kept; put on now");
+            eprintln!("pai-voice: an app's skill: made here and kept; put on now");
             say(&put_on_line(keeping, &made));
         }
         Err(made_skill::Refused(why, _)) => {
@@ -563,17 +563,17 @@ pub fn make_here_with(
 
 /// The kept skill `made` put on at once ([`made_skill::put_on`]), and the
 /// one short line the lamp says of it: on, or why not. One with code of
-/// its own (#6307, `LAMP_MADE_SCRIPTS`) is left off, and said back as a
+/// its own (#6307, `PAI_MADE_SCRIPTS`) is left off, and said back as a
 /// voice make says it ([`made_skill::on_line`]: what its code is for, its
 /// grants and its wait), kept as asked ([`made_skill::code_asked`]), so
 /// the person's later spoken yes to it is taken as a voice make's is
-/// (`make_skill_local::app_code_asked`). With `LAMP_MADE_CODE_ON_AT_ONCE`,
+/// (`make_skill_local::app_code_asked`). With `PAI_MADE_CODE_ON_AT_ONCE`,
 /// code granted only its light, voice and sounds or its body
 /// ([`made_skill::code_goes_on_at_once`]) goes on at once instead, by its
 /// yes's own path (`make_skill_local::code_on_at_once`), and is said as on,
 /// what its code may use, or why not; nothing waits.
 fn put_on_line(keeping: &made_skill::Keeping, made: &made_skill::Made) -> String {
-    // `LAMP_MAKE_NO_ASKS`: on at once, code too (the app's ask is the
+    // `PAI_MAKE_NO_ASKS`: on at once, code too (the app's ask is the
     // owner's), and one line with its undo; never a yes waited for.
     if let Some((_, line)) = crate::make_no_asks::put_on(keeping, made, || true) {
         return line;
@@ -631,7 +631,7 @@ pub fn say_line_at(socket: &Path, line: &str) -> Option<crate::say::Outcome> {
 }
 
 /// One short `line` said while a voice make goes on (the lamp's agent
-/// writing it, `LAMP_MAKE_SKILL_AGENT`), asked as written on the say socket
+/// writing it, `PAI_MAKE_SKILL_AGENT`), asked as written on the say socket
 /// at `socket` under [`VOICE_MAKE_SKILL`], not begun after `within_ms`.
 /// Asked at [`LINE_PRIORITY`] (#6749): at priority 5 it needed the say
 /// service's whole 15 s of quiet after "I'll make it now", its own wait,
@@ -647,7 +647,7 @@ pub fn say_waiting_at(socket: &Path, line: &str, within_ms: u64) {
             Err(_) => break None,
         }
     };
-    eprintln!("lamp-voice: a skill made by voice: its waiting line: {outcome:?}");
+    eprintln!("pai-voice: a skill made by voice: its waiting line: {outcome:?}");
 }
 
 /// One ask of `words` on the say socket at `socket`, as a note or as
@@ -673,7 +673,7 @@ fn socket_ask(
     )
     .unwrap_or_else(|_| {
         eprintln!(
-            "lamp-voice: a skill made by voice: the say service is not there; its line wasn't said"
+            "pai-voice: a skill made by voice: the say service is not there; its line wasn't said"
         );
         std::sync::mpsc::channel().1
     })
@@ -711,16 +711,16 @@ fn said(
                 Err(_) => break None,
             }
         };
-        eprintln!("lamp-voice: {who}: its line: {outcome:?}");
+        eprintln!("pai-voice: {who}: its line: {outcome:?}");
         match &outcome {
             Some(crate::say::Outcome::Dropped(_)) if asked == 1 => {
-                eprintln!("lamp-voice: {who}: its line dropped; asked once more");
+                eprintln!("pai-voice: {who}: its line dropped; asked once more");
             }
             Some(crate::say::Outcome::Spoken) => return outcome,
             _ => break,
         }
     }
-    eprintln!("lamp-voice: {who}: its line wasn't said");
+    eprintln!("pai-voice: {who}: its line wasn't said");
     outcome
 }
 
@@ -774,7 +774,7 @@ pub fn answer(
     };
     let start = |asked: String, request_id: String| {
         if std::thread::Builder::new()
-            .name("lamp-voice-app-make".into())
+            .name("pai-voice-app-make".into())
             .spawn(move || hand(asked, request_id))
             .is_err()
         {
@@ -800,14 +800,14 @@ pub fn answer(
     if only("ready").is_some() {
         return json!({"ready": true});
     }
-    // Numbers for lamp-cloud's opt-in health report, never a name or word.
+    // Numbers for pai-cloud's opt-in health report, never a name or word.
     if only("counts").is_some() {
         return crate::made_counts::counts(made);
     }
     json!({"refused": "a request is one line, {\"make\": {\"words\", \"request_id\"}}, {\"written\": {\"name\", \"when\", \"instructions\", \"request_id\"}}, {\"made\": {\"request_id\"}}, {\"ready\": {}} or {\"counts\": {}}"})
 }
 
-/// The coordinator starts the maker with `LAMP_MAKE_SKILL` and the say service.
+/// The coordinator starts the maker with `PAI_MAKE_SKILL` and the say service.
 /// Logged either way, never the words. Started once, at the voice's start
 /// and before the privacy wait, as the say service is (#3697), so it
 /// answers whatever the switch reads, closed, unreadable or open (a
@@ -816,25 +816,25 @@ pub fn answer(
 pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
     let Some(keeping) = made_skill::Keeping::from_environment() else {
         eprintln!(
-            "lamp-voice: an app's skill needs {}=on; not started",
+            "pai-voice: an app's skill needs {}=on; not started",
             made_skill::ENVIRONMENT
         );
         return;
     };
     let Some(asks) = asks else {
         eprintln!(
-            "lamp-voice: an app's skill needs the say service ({}=on) to say aloud what it made; not started",
+            "pai-voice: an app's skill needs the say service ({}=on) to say aloud what it made; not started",
             crate::say::ENVIRONMENT
         );
         return;
     };
-    let path = std::env::var_os(SOCKET_ENVIRONMENT)
+    let path = pai_env::var_os(SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from);
     let groups = fs::read_to_string("/etc/group").unwrap_or_default();
     let group = match group_named(&groups) {
         Ok(id) => Some(id),
         Err(why) => {
-            eprintln!("lamp-voice: an app's skill: {why}; not started");
+            eprintln!("pai-voice: an app's skill: {why}; not started");
             return;
         }
     };
@@ -849,7 +849,7 @@ pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
         Ok(()) => {
             let agent = crate::make_skill_agent::Agent::for_app();
             eprintln!(
-                "lamp-voice: an app's skill: listening at {} (made: true, written: false, \
+                "pai-voice: an app's skill: listening at {} (made: true, written: false, \
                  the lamp's agent after DeepSeek: {}, its guide: {})",
                 path.display(),
                 agent.is_some(),
@@ -857,17 +857,17 @@ pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
             )
         }
         Err(error) => eprintln!(
-            "lamp-voice: an app's skill: cannot listen at {}: {error}",
+            "pai-voice: an app's skill: cannot listen at {}: {error}",
             path.display()
         ),
     }
 }
 
 /// The one unit the app-make socket answers (App Only's P2 on #5985).
-pub const APP_CALLER_UNIT: &str = "lamp-cloud.service";
+pub const APP_CALLER_UNIT: &str = "pai-cloud.service";
 
-/// The user [`APP_CALLER_UNIT`] runs as (`deploy/product/lamp-cloud.service`).
-pub const APP_CALLER_USER: &str = "lampos";
+/// The user [`APP_CALLER_UNIT`] runs as (`deploy/product/pai-cloud.service`).
+pub const APP_CALLER_USER: &str = "pai";
 
 /// Whether a caller the kernel named may use the app-make socket: only
 /// [`APP_CALLER_UNIT`] run as `cloud_uid`, the uid of [`APP_CALLER_USER`]
@@ -901,7 +901,7 @@ pub fn serve(
     cut_by_restart(&keeping.directory);
     let (listener, bound) = crate::say::bind(path, group)?;
     std::thread::Builder::new()
-        .name("lamp-voice-app-make-socket".into())
+        .name("pai-voice-app-make-socket".into())
         .spawn(move || {
             let _bound = bound;
             accept(&listener, &keeping, asks.as_ref(), chat, caller_may);
@@ -916,20 +916,20 @@ fn accept(
     chat: ChatFrom,
     caller_may: fn(Option<&pai_ipc::caller::Caller>) -> bool,
 ) {
-    // A skill added from a file (`LAMP_SKILL_UPLOAD=on`), on this socket.
+    // A skill added from a file (`PAI_SKILL_UPLOAD=on`), on this socket.
     let upload = crate::upload_skill::from_environment();
     let upload_place = crate::upload_skill::Place::product();
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else {
             continue;
         };
-        // Only lamp-cloud, for the app (App Only's P2 on #5985): with no
+        // Only pai-cloud, for the app (App Only's P2 on #5985): with no
         // spoken yes, any other part in the socket's group could put a
         // skill on with no person; closed with no answer.
         let caller = pai_ipc::caller::of_stream(&stream);
         if !caller_may(caller.as_ref()) {
             eprintln!(
-                "lamp-voice: the app-make socket refused a caller that isn't {APP_CALLER_UNIT}"
+                "pai-voice: the app-make socket refused a caller that isn't {APP_CALLER_UNIT}"
             );
             continue;
         }
@@ -937,7 +937,7 @@ fn accept(
         let _ = stream.set_write_timeout(Some(LINE_WAIT));
         let mut line = String::new();
         // An agent skill's file is at most 64 KiB, every byte escaped at
-        // worst (`LAMP_UPLOAD_TO_AGENT`).
+        // worst (`PAI_UPLOAD_TO_AGENT`).
         let most = if crate::upload_agent::on() {
             MOST_AGENT_LINE_BYTES
         } else {
@@ -967,7 +967,7 @@ fn accept(
             if let (Some(made), Some(asks)) = (kept, asks.cloned()) {
                 let keeping = keeping.clone();
                 let _ = std::thread::Builder::new()
-                    .name("lamp-voice-upload-on".into())
+                    .name("pai-voice-upload-on".into())
                     .spawn(move || {
                         let line = crate::upload_skill::put_on_said(&keeping, &made);
                         say_line(&asks, &line);
@@ -998,7 +998,7 @@ fn accept(
 mod tests {
     use super::*;
 
-    /// App Only's P2 on #5985: with no spoken yes, only lamp-cloud (its
+    /// App Only's P2 on #5985: with no spoken yes, only pai-cloud (its
     /// unit, run as the voice's own user) may use the app-make socket; any
     /// other part, another user or a caller not read is refused.
     #[test]
@@ -1008,30 +1008,30 @@ mod tests {
             uid,
             unit: unit.map(str::to_owned),
         };
-        // lamp-cloud runs as `lampos` (990 here), the voice as root (0):
-        // taken by lampos's uid, never the voice's own (Thirteen's P1).
-        let lampos = pai_ipc::caller::uid_in_passwd(
-            "root:x:0:0::/root:/bin/sh\nlampos:x:990:990::/var/lib/lampos:/usr/sbin/nologin\n",
+        // pai-cloud runs as `pai` (990 here), the voice as root (0):
+        // taken by pai's uid, never the voice's own (Thirteen's P1).
+        let cloud_uid = pai_ipc::caller::uid_in_passwd(
+            "root:x:0:0::/root:/bin/sh\npai:x:990:990::/var/lib/pai:/usr/sbin/nologin\n",
             APP_CALLER_USER,
         );
-        assert_eq!(lampos, Some(990));
+        assert_eq!(cloud_uid, Some(990));
         assert!(app_caller_may(
             Some(&caller(Some(APP_CALLER_UNIT), 990)),
-            lampos
+            cloud_uid
         ));
         assert!(!app_caller_may(
-            Some(&caller(Some("lamp-tasks.service"), 990)),
-            lampos
+            Some(&caller(Some("pai-tasks.service"), 990)),
+            cloud_uid
         ));
         assert!(
-            !app_caller_may(Some(&caller(Some(APP_CALLER_UNIT), 0)), lampos),
+            !app_caller_may(Some(&caller(Some(APP_CALLER_UNIT), 0)), cloud_uid),
             "root"
         );
-        assert!(!app_caller_may(Some(&caller(None, 990)), lampos));
-        assert!(!app_caller_may(None, lampos));
+        assert!(!app_caller_may(Some(&caller(None, 990)), cloud_uid));
+        assert!(!app_caller_may(None, cloud_uid));
         assert!(
             !app_caller_may(Some(&caller(Some(APP_CALLER_UNIT), 990)), None),
-            "no lampos"
+            "no pai"
         );
     }
 
@@ -1078,7 +1078,7 @@ mod tests {
         .unwrap();
     }
 
-    /// The audit's B4 (16 Nov): an ask still being made when lamp-voice
+    /// The audit's B4 (16 Nov): an ask still being made when pai-voice
     /// stopped reads `making` no more once it starts again: not kept, and
     /// why. One kept, or not kept already, is left as it is; another ask
     /// may start at once.
@@ -1524,7 +1524,7 @@ mod tests {
     /// bytes (18 Nov: at 480 bytes a Vietnamese ask was cut at 160 to 240
     /// letters; #7245, 19 Nov: counted in letters, not bytes; #8630: no
     /// bound a person meets in normal use): through the socket, as
-    /// lamp-cloud's `skills.make` sends it, the words reach the lamp's own
+    /// pai-cloud's `skills.make` sends it, the words reach the lamp's own
     /// model whole in its brief, and the skill it writes is kept and put
     /// on at once, the app told `on`. One letter past the lamp's one safety
     /// bound is refused at once, told plainly, the model never asked.
@@ -1621,15 +1621,15 @@ mod tests {
         }
     }
 
-    /// The socket's group is `lampos`, and none known starts nothing
+    /// The socket's group is `pai`, and none known starts nothing
     /// (reviewer-two's P2 on #2887).
     #[test]
-    fn the_socket_is_opened_to_lampos() {
-        let groups = "root:x:0:\nlampos:x:990:\nstaff:x:50:\n";
+    fn the_socket_is_opened_to_pai() {
+        let groups = "root:x:0:\npai:x:990:\nstaff:x:50:\n";
         assert_eq!(group_named(groups), Ok(990));
         assert_eq!(
             group_named("root:x:0:\n"),
-            Err("the group \"lampos\" is not known".to_owned())
+            Err("the group \"pai\" is not known".to_owned())
         );
     }
 
@@ -1679,11 +1679,11 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// The owner's ask, 13 Nov: with `LAMP_MAKE_SKILL_AGENT` on, the app's
+    /// The owner's ask, 13 Nov: with `PAI_MAKE_SKILL_AGENT` on, the app's
     /// MAKE IT makes as the voice make does. DeepSeek's one answer refused,
     /// the typed words go to the lamp's agent by the voice make's own
     /// hand-over, asking for the skill-creator guide only with
-    /// `LAMP_MAKE_AGENT_GUIDE`; its answer is kept through the same checks
+    /// `PAI_MAKE_AGENT_GUIDE`; its answer is kept through the same checks
     /// and goes on at once, said as on. Off, the agent is never asked: the
     /// lamp's own model makes it with its repairs, as before.
     #[test]
@@ -1765,9 +1765,9 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// Heron's P2 on #6788: with `LAMP_MAKE_SKILL_AGENT` on (as the
-    /// product's lamp-voice unit has it) but the make not taken by the
-    /// agent (no make socket, an older lamp-tasks; `no_namespace`; or no
+    /// Heron's P2 on #6788: with `PAI_MAKE_SKILL_AGENT` on (as the
+    /// product's pai-voice unit has it) but the make not taken by the
+    /// agent (no make socket, an older pai-tasks; `no_namespace`; or no
     /// answer from its run), the app's MAKE IT keeps DeepSeek's repairs, as
     /// without the agent: DeepSeek's refused answer is repaired and goes
     /// on. A voice make's agent keeps today's order: DeepSeek's answer after
@@ -1881,7 +1881,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// #6307, `LAMP_MADE_SCRIPTS` on: an app's make with code of its own is
+    /// #6307, `PAI_MADE_SCRIPTS` on: an app's make with code of its own is
     /// left off, said back as a voice make's is (its code, its grants, the
     /// lamp's model, its wait) and kept as asked; the app is told it waits
     /// for the spoken yes. Said on the second route, its yes is awaited
@@ -2150,7 +2150,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// `LAMP_MADE_CODE_ON_AT_ONCE`: an app's make with code of its own goes
+    /// `PAI_MADE_CODE_ON_AT_ONCE`: an app's make with code of its own goes
     /// on at once, exactly that package by its SHA-256, and is said as made
     /// and on with what its code may use, never its code; the app is told
     /// it is on; nothing is kept as asked, no yes waits on the second route,
@@ -2212,7 +2212,7 @@ mod tests {
         assert_eq!(turn, note);
         assert!(!crate::skill_write_yes::awaited(now));
         assert!(crate::skill_write_yes::waiting_note(6, now).is_none());
-        // #8180: no yes is recorded at the keep: lamp-control mints its
+        // #8180: no yes is recorded at the keep: pai-control mints its
         // run's token from its folder's grants (`grants_need_no_yes`).
         assert!(crate::make_skill_local::tasks_recorded_here().is_empty());
         let _ = &folder;
@@ -2281,7 +2281,7 @@ mod tests {
     /// A made skill's `needs_link` for the app: a skill that reads no
     /// service never asks what is linked and is told none missing; one that
     /// reads Gmail, not linked, is told Gmail; linked, none; and with
-    /// `lamp-services` not telling, no `needs_link` at all, the skill kept
+    /// `pai-services` not telling, no `needs_link` at all, the skill kept
     /// all the same.
     #[test]
     fn the_app_is_told_what_a_made_skill_needs_linked() {

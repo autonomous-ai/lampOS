@@ -1,6 +1,6 @@
 //! How the air is, told to the voice.
 //!
-//! The lamp has an air sensor (`lamp-air`, `air/state`). A stuffy room is
+//! The lamp has an air sensor (`pai-air`, `air/state`). A stuffy room is
 //! worth one short remark from a creature that lives on the desk, and never
 //! a nag: the research in `docs/creature.md` (a CO2 bird that droops, opt-in
 //! air announcements) says show it quietly first and speak only when the
@@ -20,12 +20,12 @@
 //! in the lamp's warm base (`docs/air.md`).
 //!
 //! Off unless the service's environment says `on`; the product's unit
-//! says it (`deploy/product/lamp-voice.service`, `LAMP_AIR_FACTS=on`).
+//! says it (`deploy/product/pai-voice.service`, `PAI_AIR_FACTS=on`).
 use pai_msgs::Health;
 use std::time::Duration;
 
 /// Where the coordinator reads whether the air is told. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_AIR_FACTS";
+pub const ENVIRONMENT: &str = "PAI_AIR_FACTS";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--air-facts";
 /// The core skill whose own unasked line is about the air
@@ -36,7 +36,7 @@ pub const SKILL: &str = "stuffy-air";
 
 /// Whether [`ENVIRONMENT`] is `on` in this process's environment.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// Stuffy for this long before it is worth a word.
@@ -47,14 +47,14 @@ const AGAIN_AFTER: Duration = Duration::from_secs(3 * 3600);
 pub const FRESH_FOR: Duration = Duration::from_secs(30);
 
 /// A reading older than this is not the air now ([`AirTold::now_line`]):
-/// `air/state` comes every 5 s, and lamp-cloud's `environment.status`
+/// `air/state` comes every 5 s, and pai-cloud's `environment.status`
 /// judges it by the same 15 s.
 pub const NOW_FRESH_FOR: Duration = Duration::from_secs(15);
 /// V1's conversational bands (`room-comfort.md`): over, never at, the line.
 const STUFFY_OVER_PPM: u16 = 1_000;
 const DUSTY_OVER: f32 = 35.0;
-/// What `lamp-air` says in `lamp/health` on a lamp with no air sensor
-/// (`pai_air::watch::NOT_FITTED`, at `ok`), as lamp-cloud reads it.
+/// What `pai-air` says in `robot/health` on a lamp with no air sensor
+/// (`pai_air::watch::NOT_FITTED`, at `ok`), as pai-cloud reads it.
 const NOT_FITTED: &str = "not fitted";
 
 /// What the provider worker knows of the air, from `air/state`.
@@ -66,7 +66,7 @@ pub struct AirTold {
     /// The newest `air/state` and when it was taken (ms since 1970), for
     /// [`Self::now_line`].
     now: Option<(pai_msgs::AirState, u64)>,
-    /// `lamp/health` says this lamp has no air sensor.
+    /// `robot/health` says this lamp has no air sensor.
     not_fitted: bool,
 }
 
@@ -180,7 +180,7 @@ pub fn note(minutes: u64, ppm: Option<u16>) -> String {
 
 /// The provider worker's argument for the switch in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {
@@ -283,7 +283,7 @@ mod tests {
         air.now_line(AT_MS)
     }
 
-    /// The health `lamp-air` gives on a lamp without the sensor.
+    /// The health `pai-air` gives on a lamp without the sensor.
     fn not_fitted() -> Health {
         Health {
             level: pai_msgs::Level::Ok,

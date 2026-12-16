@@ -35,7 +35,7 @@ use crate::faces::Face;
 
 /// The one place recordings are written: inside the eyes' state folder,
 /// which a reset wipes: the product's reset plan names this folder (#9325).
-pub const DIR: &str = "/var/lib/lampos-eyes/record";
+pub const DIR: &str = "/var/lib/pai-eyes/record";
 /// A recording stops by itself after this long.
 pub const MOST_SECONDS: u64 = 90 * 60;
 /// Or once its frames and lines come to this many bytes.
@@ -89,8 +89,21 @@ pub struct Look {
     pub known: Option<String>,
     /// Whether someone was being remembered.
     pub taking: bool,
+    /// Whether the look was made from the picture lifted (`dark::Lift`);
+    /// left out when not.
+    #[serde(skip_serializing_if = "is_false")]
+    pub lifted: bool,
+    /// Whether the look was a plain try passed over in the dark
+    /// (`dark::Looked::PassedOver`): no faces, and nothing told; left out
+    /// when not.
+    #[serde(skip_serializing_if = "is_false")]
+    pub passed_over: bool,
     /// Frames and lines dropped so far in this recording.
     pub dropped: u64,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Look {
@@ -254,6 +267,8 @@ impl Recorder {
             path: None,
             known: None,
             taking: false,
+            lifted: false,
+            passed_over: false,
             dropped: self.dropped,
         })
     }
@@ -291,7 +306,7 @@ impl Recorder {
     fn stop(&mut self, why: &'static str) {
         if self.stopped.is_none() {
             eprintln!(
-                "lamp-eyes: recording stopped, {why}: {} looks, {} dropped, in {}",
+                "pai-eyes: recording stopped, {why}: {} looks, {} dropped, in {}",
                 self.looks,
                 self.dropped,
                 self.folder.display()
@@ -334,7 +349,7 @@ fn write_all(items: mpsc::Receiver<Item>, lines: fs::File, bytes: &AtomicU64, fa
                 bytes.fetch_add(count as u64, Ordering::Relaxed);
             }
             Err(error) => {
-                eprintln!("lamp-eyes: recording write failed: {error}");
+                eprintln!("pai-eyes: recording write failed: {error}");
                 failed.store(true, Ordering::Relaxed);
                 return;
             }

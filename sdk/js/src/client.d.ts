@@ -24,14 +24,14 @@ export interface ListenOptions {
   queueSize?: number;
 }
 
-/** Connect to the bridge at `host` (ws://host:8765), or at $LAMP. */
-export declare function connect(host?: string, options?: ConnectOptions): Promise<Lamp>;
+/** Connect to the bridge at `host` (ws://host:8765), or in Node use ROBOT, the saved robot, then a single local pai sim. */
+export declare function connect(host?: string, options?: ConnectOptions): Promise<Robot>;
 /** The connection last made, still open; NotConnected otherwise. */
-export declare function theLamp(): Lamp;
+export declare function theRobot(): Robot;
 /** Why `name` can't be a bus topic a program publishes, or null when it can. */
 export declare function topicProblem(name: unknown): string | null;
 
-export declare class Lamp {
+export declare class Robot {
   readonly url: string;
   readonly serverInfo: Record<string, unknown> | null;
   readonly closed: boolean;
@@ -42,8 +42,19 @@ export declare class Lamp {
   subscribe<T = unknown>(topic: string, fn: (message: T) => unknown, options?: { queueSize?: number }): Subscription;
   publish<T = unknown>(topic: string, msg: T, options?: { latest?: boolean }): void;
   call<Res = unknown>(service: string, request?: Record<string, unknown>, options?: { timeout?: number | null }): Promise<Res>;
+  light(colour: Colour, level: number, seconds?: number | null, options?: { source?: string | null }): Promise<Glow>;
   close(): void;
   [Symbol.dispose](): void;
+  [Symbol.asyncDispose](): Promise<void>;
+}
+
+export type Colour = "yellow" | "red" | "green" | "blue" | "cyan" | "purple" | "orange" | "pink" | "white" | "warm";
+
+/** One light asked for with `robot.light()`: `release()` gives the ring back. */
+export declare class Glow {
+  /** Always null here: the JS kit does not wait for the ring's word. */
+  readonly shown: boolean | null;
+  release(): Promise<void>;
   [Symbol.asyncDispose](): Promise<void>;
 }
 

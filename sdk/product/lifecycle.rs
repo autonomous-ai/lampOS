@@ -7,13 +7,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub use pai_msgs::kit::{FLAG, ON};
-pub const PENDING: &str = "/etc/systemd/system/lamp-control.service.d/developer.pending";
-pub const CONTROL: &str = "lamp-control.service";
-pub const BRIDGE: &str = "lamp-bridge.service";
-pub const READERS: [&str; 3] = [BRIDGE, "lamp-eyes.service", "lamp-tasks.service"];
-pub const RESTART: [&str; 2] = ["lamp-eyes.service", "lamp-tasks.service"];
-const OLD_TARGET: &str = "../lamp-control.service.d/developer.conf";
+pub use pai_msgs::kit::{FLAG, OFF, ON};
+pub const PENDING: &str = "/etc/systemd/system/pai-control.service.d/developer.pending";
+pub const CONTROL: &str = "pai-control.service";
+pub const BRIDGE: &str = "pai-bridge.service";
+pub const READERS: [&str; 3] = [BRIDGE, "pai-eyes.service", "pai-tasks.service"];
+pub const RESTART: [&str; 2] = ["pai-eyes.service", "pai-tasks.service"];
+const OLD_TARGET: &str = "../pai-control.service.d/developer.conf";
 
 /// One fail-closed check of the setting written by Connect SDK or the CLI.
 pub fn on() -> bool {
@@ -137,6 +137,19 @@ impl Paths {
         }
         failure.map_or(Ok(()), Err)
     }
+    // Removing the drop-in would restore the default (open) network door.
+    fn disable(&self) -> io::Result<()> {
+        self.write(&self.flag, OFF.as_bytes())
+    }
+    fn closed(&self) -> bool {
+        matches!(self.enabled(), Ok(false))
+            && self.flag.is_file()
+            && self
+                .flag
+                .with_file_name("agent.conf")
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+    }
     /// A record that is invalid or names an unknown reader is read as both
     /// readers stopped: recovery restores Eyes and Tasks, rewrites the record
     /// and clears it on success, so it never refuses every later change.
@@ -173,7 +186,7 @@ impl Paths {
         &self,
         run: &mut impl FnMut(&[&str]) -> Result<bool, String>,
     ) -> Result<(), (String, Result<(), String>)> {
-        // change(false) restarts Control only once both choices are gone and
+        // change(false) restarts Control only once Off is committed, the agent removed and
         // reloaded, so Control runs closed if its last action here was a
         // restart that succeeded; a stop or a failed restart after it is not.
         let mut closed = false;
@@ -193,8 +206,8 @@ impl Paths {
     /// before change() reaches its rollback. Keep the debt for a later retry;
     /// a broken optional reader must not prevent fetching a fixing build.
     /// Close only the kit, so no healthy part is left stopped round after
-    /// round: remove both choices and stop Bridge. Control reads them only
-    /// when it starts, and files gone prove nothing about a running Control:
+    /// round: record Off, remove the agent choice and stop Bridge. Control reads them only
+    /// when it starts, and the disk state alone cannot confirm a running Control:
     /// a restart and stop that failed, or a cut before the reload, leave it
     /// holding them. Unless `closed` (restarted closed this round), it is
     /// reloaded and restarted without its network door, keeping its local
@@ -207,20 +220,19 @@ impl Paths {
     ) -> Result<(), String> {
         let agent = self.flag.with_file_name("agent.conf");
         let mut failures = Vec::new();
-        for path in [&self.flag, &agent] {
-            if let Err(error) = self.remove(path) {
-                failures.push(error.to_string());
-            }
+        if let Err(error) = self.disable() {
+            failures.push(error.to_string());
+        }
+        if let Err(error) = self.remove(&agent) {
+            failures.push(error.to_string());
         }
         if let Err(error) = run(&["stop", BRIDGE]) {
             failures.push(error);
         }
         if !closed {
             let result = match run(&["daemon-reload"]) {
-                Ok(_) if !self.flag.exists() && !agent.exists() => {
-                    run(&["restart", CONTROL]).map(|_| ())
-                }
-                Ok(_) => Err("kit closure was not removed".into()),
+                Ok(_) if self.closed() => run(&["restart", CONTROL]).map(|_| ()),
+                Ok(_) => Err("kit closure was not confirmed".into()),
                 Err(error) => Err(error),
             };
             if let Err(error) = result {
@@ -285,7 +297,7 @@ impl Paths {
                 self.write(&self.flag, ON.as_bytes())
                     .map_err(|error| error.to_string())?;
             } else {
-                self.remove(&self.flag).map_err(|error| error.to_string())?;
+                self.disable().map_err(|error| error.to_string())?;
                 self.remove(&self.flag.with_file_name("agent.conf"))
                     .map_err(|error| error.to_string())?;
                 self.reconcile().map_err(|error| error.to_string())?;
@@ -302,7 +314,7 @@ impl Paths {
         })();
         if let Err(why) = apply {
             let mut failures = vec![why];
-            if let Err(error) = self.remove(&self.flag) {
+            if let Err(error) = self.disable() {
                 failures.push(error.to_string());
             }
             if let Err(error) = self.remove(&self.flag.with_file_name("agent.conf")) {
@@ -319,14 +331,10 @@ impl Paths {
                 failures.push(error.clone());
             }
             for unit in RESTART.into_iter().chain([CONTROL]) {
-                let result = if reload.is_ok()
-                    && !self.flag.exists()
-                    && !self.flag.with_file_name("agent.conf").exists()
-                    && self.reader_absent(unit)
-                {
+                let result = if reload.is_ok() && self.closed() && self.reader_absent(unit) {
                     run(&[debt.verb(unit), unit])
                 } else {
-                    Err("kit closure was not removed and reloaded".into())
+                    Err("kit closure was not confirmed and reloaded".into())
                 };
                 if let Err(error) = result {
                     failures.push(error);

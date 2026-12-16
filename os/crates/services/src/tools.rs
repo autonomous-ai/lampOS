@@ -1,5 +1,5 @@
 //! The voice's functions for linked services, in a tools folder as
-//! `lamp-skills --tools-dir` keeps its own (`docs/tools.md`): `tools.json`,
+//! `pai-skills --tools-dir` keeps its own (`docs/tools.md`): `tools.json`,
 //! `{"tools":[{"name","description","parameters"}]}`, beside `call.sock`,
 //! which takes `{"op":"call","name":...,"args":{...}}` and answers
 //! `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}` in one line of
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::{fs, io, os::unix::fs::PermissionsExt, path::Path};
 
 /// The folder on a lamp.
-pub const DIR: &str = "/run/lampos-services/tools";
+pub const DIR: &str = "/run/pai-services/tools";
 /// The list of functions, in the folder (the voice's `CATALOG_FILE`).
 pub const CATALOG_FILE: &str = "tools.json";
 /// The call socket, in the folder (the voice's `CALL_SOCKET`).

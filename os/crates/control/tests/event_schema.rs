@@ -202,7 +202,7 @@ fn every_event_from_the_bus_validates_against_the_schema() {
         ),
         ("voice/state", json!({"state": "listening"}), 22 * S),
         ("voice/state", json!({"state": "resting"}), 23 * S),
-        ("lamp/pause", json!({"paused": true}), 24 * S),
+        ("robot/pause", json!({"paused": true}), 24 * S),
         (
             "voice/mute",
             json!({"muted": true, "reason": "sleep"}),
@@ -361,7 +361,7 @@ fn get_air_and_device_validate_against_the_schema() {
 /// the schema's reply `state` (harness-reviewer's P3 on #4580: the schema had
 /// neither, so a strict check of a real reply refused it): the body not
 /// known, known with every joint, and known with its positions gone stale;
-/// the volume before lamp-actions has said it, and after.
+/// the volume before pai-actions has said it, and after.
 #[test]
 fn get_body_and_volume_validate_against_the_schema() {
     use pai_control::protocol::StateKind;

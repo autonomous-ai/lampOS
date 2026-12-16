@@ -30,14 +30,14 @@ the request. It does not prove the body accepted or played it. A say is said onl
 ```text
   TOPICS: one program tells, any program listens; nobody answers
 
-     lamp-eyes ──▶ room/presence ──┬──▶ lamp-body, lamp-skills
+     pai-eyes ──▶ room/presence ──┬──▶ pai-body, pai-skills
                                    └──▶ your program: pai.listen("room/presence")
      your program ──▶ my/score ──▶ nobody, until a program reads my/score
 
   SERVICES: you ask, one program does it and answers; read what the answer proves
 
      pai.call("body/mood", {"gesture": "nod"}) ──▶ bridge sends to body ──▶ {"sent": true}
-     pai.call("voice/say", {"text": "Hi"})     ──▶ lamp-voice ──▶ {"outcome": "spoken"}: said
+     pai.call("voice/say", {"text": "Hi"})     ──▶ pai-voice ──▶ {"outcome": "spoken"}: said
 ```
 
 ## Kept values are not event history
@@ -63,7 +63,7 @@ stays. Python gives payloads with no age, and a listener's `.dropped` counts onl
 Treat no fresh presence as unknown, never as nobody.
 
 ```text
-  lamp-eyes ── room/presence: at least every 1 s, each good for 3 s ──▶ the bridge keeps it
+  pai-eyes ── room/presence: at least every 1 s, each good for 3 s ──▶ the bridge keeps it
      {"someone": true}   {"someone": true}   ╳ the eyes stop looking: nothing more is said
                                              │ ten minutes go by
                                              ▼
@@ -189,7 +189,7 @@ Two files and no code, written on your laptop and pushed to the lamp
 
 ```text
   YOUR LAPTOP                                                  YOUR ROBOT
-  pep-talk/SKILL.md     what it does, and when  ── pai skill push ──▶  lamp-skills runs it,
+  pep-talk/SKILL.md     what it does, and when  ── pai skill push ──▶  pai-skills runs it,
   pep-talk/skill.toml   how it starts, its steps                      laptop closed or not
 
   A Physical Skill moves, lights up and speaks in the room. It starts when
@@ -211,7 +211,7 @@ Use `urllib.request` for web APIs.
   heartbeat.py ── pai deploy heartbeat.py ─────────────▶  the bridge keeps it and runs it:
                                                          python3, with ROBOT set to this lamp
   pep-talk/    ── pai skill check pep-talk ────────────▶  the lamp checks it; nothing installed
-               ── pai skill push pep-talk ─────────────▶  lamp-skills has it within 2 s
+               ── pai skill push pep-talk ─────────────▶  pai-skills has it within 2 s
 ```
 
 ## Laptop program or lamp app?
@@ -260,4 +260,41 @@ senses yourself, in a second terminal with its printed `export ROBOT=…` line
 ```sh
 pai pub room/presence '{"someone": false, "nobody_s": 90}'
 pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+```
+
+### Play the room yourself
+
+Use only the address printed by `pai sim`. Start one program at a time. In another terminal with
+the same environment and `ROBOT`, run the matching block. Watch the simulator terminal for the result.
+Press Ctrl-C in the program terminal before trying the next one.
+
+**Light that listens** or **A little dance**. Send ten seconds of music with a beat.
+Look for light levels 1, 2 and 3 or wait for the dance program to print `danced`.
+
+```sh
+python - <<'PY'
+import time, pai
+with pai.connect():
+    for i in range(100):
+        if i % 5 == 0:
+            pai.publish("ears/classes", {"scores": {"music": 0.9}})
+        pai.publish("ears/level", {"level_db": -12 if i % 6 == 0 else -36,
+                                  "floor_db": -60, "own_voice": False})
+        time.sleep(0.1)
+PY
+```
+
+**Look this way**. The simulated body follows a face only while listening or speaking.
+Put it in a listening pose and show the same face several times. Look for `looks at the face`.
+
+```sh
+python - <<'PY'
+import time, pai
+face = dict(id="demo", xmin=.1, xmax=.3, ymin=.2, ymax=.6, confidence=.9)
+with pai.connect():
+    print(pai.call("body/mood", {"mood": "listening", "level": 128}))
+    for _ in range(6):
+        pai.publish("humans/faces/tracked", {"faces": [face]})
+        time.sleep(.15)
+PY
 ```

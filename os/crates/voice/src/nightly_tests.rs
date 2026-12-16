@@ -35,6 +35,8 @@ struct FakeLamp {
     heard: Arc<Mutex<Vec<(String, u64)>>>,
     /// Who the eyes see at the lamp.
     person: Arc<Mutex<Option<String>>>,
+    /// The owner's memory ids.
+    owners: Arc<Mutex<Vec<String>>>,
 }
 impl FakeLamp {
     fn hearing(people: &[(&str, u64)]) -> Self {
@@ -62,6 +64,9 @@ impl Lamp for FakeLamp {
     }
     fn at_lamp(&self) -> Option<String> {
         self.person.lock().unwrap().clone()
+    }
+    fn owners(&self) -> Vec<String> {
+        self.owners.lock().unwrap().clone()
     }
 }
 
@@ -698,6 +703,45 @@ fn settle_passes_to_prepare_and_apply_and_shapes_the_prompt() {
     assert!(!crate::nightly_prompt::system(Switches::default()).contains("\"settle\""));
 }
 
+/// #9425: `knowledge:true` and the rule that asks for a pattern seen again
+/// go only with patterns on and only for the owner's day; anything else
+/// prepares and asks as before, byte for byte.
+#[test]
+fn knowledge_goes_only_to_the_owners_day_with_patterns_on() {
+    let patterns = Switches {
+        patterns: true,
+        ..Switches::default()
+    };
+    for (switches, owner, knowing) in [
+        (patterns, ANNA, true),
+        (patterns, BINH, false),
+        (Switches::default(), ANNA, false),
+    ] {
+        let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+        let model = FakeModel::answering(PROPOSAL);
+        let asked = model.asked.clone();
+        let lamp = anna_yesterday();
+        *lamp.owners.lock().unwrap() = vec![owner.to_owned()];
+        let (mut night, _) = night(memory.clone(), lamp, model, NIGHT_MS);
+        night.switches = switches;
+        assert!(matches!(night.step(), Step::Applied(_)));
+        let prepared = &memory.prepared()[0];
+        let system = asked.lock().unwrap()[0].0.clone();
+        if knowing {
+            assert_eq!(prepared["knowledge"], true);
+            assert!(system.ends_with(crate::nightly_prompt::KNOWLEDGE_RULE));
+        } else {
+            assert_eq!(
+                *prepared,
+                prepare_line(ANNA, "2026-10-13", 0, false, false),
+                "{owner}"
+            );
+            assert_eq!(system, crate::nightly_prompt::system(switches));
+        }
+        assert!(memory.applied()[0].get("knowledge").is_none());
+    }
+}
+
 #[test]
 fn an_apply_line_over_the_memorys_bound_carries_an_empty_proposal() {
     let big = json!({"facts":[{"claim":"x".repeat(MOST_LINE_BYTES)}]});
@@ -977,7 +1021,7 @@ fn a_dropped_chapter_logs_only_known_reasons_and_nothing_or_refused_lets_go() {
 /// Set in the child [`a_workers_recall_is_told_chapters_only_as_its_environment_says`]
 /// runs: the values of [`ENVIRONMENT`] and [`CHAPTERS_ENVIRONMENT`] it was
 /// started with, `-` for unset.
-const CHAPTERS_CHILD: &str = "LAMP_TEST_NIGHTLY_CHAPTERS_CHILD";
+const CHAPTERS_CHILD: &str = "PAI_TEST_NIGHTLY_CHAPTERS_CHILD";
 
 /// A route's worker runs the recall, in a cleared environment where no
 /// night starts: its [`chapters_on`] follows [`ENVIRONMENT`] and
@@ -1036,7 +1080,7 @@ fn any_quiet(memory: FakeMemory, lamp: FakeLamp, at: u64) -> (FakeNight, Logged)
 
 #[test]
 fn with_any_quiet_a_missed_night_is_sorted_at_a_daytime_quiet_window() {
-    assert_eq!(ANY_QUIET_ENVIRONMENT, "LAMP_NIGHTLY_ANY_QUIET");
+    assert_eq!(ANY_QUIET_ENVIRONMENT, "PAI_NIGHTLY_ANY_QUIET");
     let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
     let (mut night, _) = any_quiet(memory.clone(), anna_yesterday(), DAYTIME_MS);
     assert!(matches!(night.step(), Step::Applied(_)));
@@ -1205,7 +1249,7 @@ fn with_any_quiet_a_rebuild_with_no_answer_is_asked_again_at_the_next_look() {
 
 #[test]
 fn the_quiet_is_20_min_unless_its_switch_sets_whole_seconds_in_range() {
-    assert_eq!(QUIET_ENVIRONMENT, "LAMP_MEMORY_NIGHTLY_QUIET_S");
+    assert_eq!(QUIET_ENVIRONMENT, "PAI_MEMORY_NIGHTLY_QUIET_S");
     assert_eq!(quiet_of(None), Some(Duration::from_secs(20 * 60)));
     assert_eq!(Bounds::default().quiet_for, QUIET_FOR);
     assert_eq!(quiet_of(Some("300")), Some(Duration::from_secs(300)));

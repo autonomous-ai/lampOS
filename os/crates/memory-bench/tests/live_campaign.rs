@@ -54,7 +54,7 @@ fn policy() -> Policy {
         .chain(files::ARMS)
         .map(str::to_owned)
         .collect();
-    let binary = fs::read(env!("CARGO_BIN_EXE_lamp-memory-bench")).unwrap();
+    let binary = fs::read(env!("CARGO_BIN_EXE_pai-memory-bench")).unwrap();
     Policy {
         version: 1,
         runner_revision: revision.clone(),
@@ -133,7 +133,7 @@ fn run(arm: &str, repetition: u32) -> Run {
         arm: arm.into(),
         repetition,
         fixture_directory: source(),
-        adapter_executable: PathBuf::from(env!("CARGO_BIN_EXE_lamp-memory-bench")),
+        adapter_executable: PathBuf::from(env!("CARGO_BIN_EXE_pai-memory-bench")),
     }
 }
 #[test]

@@ -33,52 +33,52 @@ use std::{
 };
 
 const USAGE: &str = "usage:
-  lamp-voice-eval observe-dry --store FILE --out NEW_DIR --key-file FILE [--base URL] [--model NAME]
+  pai-voice-eval observe-dry --store FILE --out NEW_DIR --key-file FILE [--base URL] [--model NAME]
       [--gap-seconds N] [--limit N]
-  lamp-voice-eval list | validate | self-test [--plan FILE]
-  lamp-voice-eval fake-run --out NEW_DIR [--profile ID] [--scenario ID]... [--repetitions N]
+  pai-voice-eval list | validate | self-test [--plan FILE]
+  pai-voice-eval fake-run --out NEW_DIR [--profile ID] [--scenario ID]... [--repetitions N]
       [--seed N] [--no-shuffle] [--attempt-seed N] [--cache DIR --manifest FILE...] [--plan FILE]
-  lamp-voice-eval evaluate RUN_DIR [--annotations FILE] [--plan FILE]
-  lamp-voice-eval import-trace --events FILE --scenario ID --out NEW_DIR [--turn STEP=TURN|none]...
+  pai-voice-eval evaluate RUN_DIR [--annotations FILE] [--plan FILE]
+  pai-voice-eval import-trace --events FILE --scenario ID --out NEW_DIR [--turn STEP=TURN|none]...
       [--room-metadata FILE | --room-receipt FILE --room-input NAME] [--room-independent]
       [--source loudspeaker_synthetic|direct_human] [--plan FILE]
-  lamp-voice-eval annotation-template RUN_DIR NEW_FILE
-  lamp-voice-eval assets --cache DIR --manifest FILE...
-  lamp-voice-eval render-stimuli CACHE NEW_REPORT.json
-  lamp-voice-eval physical-run --config FILE --cache DIR --manifest FILE... --out NEW_DIR
+  pai-voice-eval annotation-template RUN_DIR NEW_FILE
+  pai-voice-eval assets --cache DIR --manifest FILE...
+  pai-voice-eval render-stimuli CACHE NEW_REPORT.json
+  pai-voice-eval physical-run --config FILE --cache DIR --manifest FILE... --out NEW_DIR
       [--scenario ID]... [--repetitions N] [--seed N] [--attempt-seed N] [--execute]
-  lamp-voice-eval serve-offline --out NEW_DIR --cache DIR --manifest FILE... [--plan FILE]
+  pai-voice-eval serve-offline --out NEW_DIR --cache DIR --manifest FILE... [--plan FILE]
       [--scenario ID] [--repetitions N] [--seed N] [--fake-profile ID] [--lamp-root NEW_ABS_DIR]
       [--fake-arg ARG]... [--player-fault N:late:MS|N:prepare|N:slow-prepare:MS]...
       [--recorder-fail-after-ms MS]
-  lamp-voice-eval export --since HH:MM:SS --until HH:MM:SS --out NEW_DIR [--sessions DIR]
-      [--journal JOURNAL_JSON] [--bus LAMP_BUS_RECORD]... [--date YYYY-MM-DD] [--zone system|ZONE]
+  pai-voice-eval export --since HH:MM:SS --until HH:MM:SS --out NEW_DIR [--sessions DIR]
+      [--journal JOURNAL_JSON] [--bus PAI_BUS_RECORD]... [--date YYYY-MM-DD] [--zone system|ZONE]
       [--wall-offset-us N]
-  lamp-voice-eval waiting-cuts [--since 'YYYY-MM-DD HH:MM[:SS]'] [--until ...] [--sessions DIR] [--json]
-      < journal (`journalctl -u lamp-voice -o short-iso`); --since/--until filter its own stamps;
-      the counts need the session records too (DIR, default /var/lib/lampOS/voice/sessions, root's)
-  lamp-voice-eval answer-gaps FILE... [--json]
+  pai-voice-eval waiting-cuts [--since 'YYYY-MM-DD HH:MM[:SS]'] [--until ...] [--sessions DIR] [--json]
+      < journal (`journalctl -u pai-voice -o short-iso`); --since/--until filter its own stamps;
+      the counts need the session records too (DIR, default /var/lib/pai/voice/sessions, root's)
+  pai-voice-eval answer-gaps FILE... [--json]
       (accepted zero PCM gaps per exact JSONL event file; resumed and cancelled >300 ms,
       distinct affected replies, and incomplete or invalid evidence; no words or inferred causes)
-  lamp-voice-eval cost JOURNAL --prices FILE --arm NAME FROM TO... [--voice-estimate VOICE N]
-      (what each arm of a played test cost, from `journalctl -u lamp-voice`; FROM and TO are
+  pai-voice-eval cost JOURNAL --prices FILE --arm NAME FROM TO... [--voice-estimate VOICE N]
+      (what each arm of a played test cost, from `journalctl -u pai-voice`; FROM and TO are
       HH:MM or HH:MM:SS by the lamp's clock; the prices are dollars, in a JSON file;
       --voice-estimate prices answered lines with no voice line at N chars a completion token)
-  lamp-voice-eval lamp-session --runtime LAMP_LIVE --work NEW_ABS_DIR --seconds N
+  pai-voice-eval lamp-session --runtime PAI_LIVE --work NEW_ABS_DIR --seconds N
       (--fixture-reply WAV --fixture-sha256 SHA | --provider-config FILE | --serve-config FILE)
       [--noise-suppression on|off] [--diagnostics] [--allowance-seconds N]
-  lamp-voice-eval endpoint SESSION [--since-us N]
+  pai-voice-eval endpoint SESSION [--since-us N]
       (whether the voice's end of speech worked: its worker's states and each end of speech's
       basis, from the session's records under SESSION; fails when the worker isn't ready or an
       end of speech fell back because it failed; N is the arm's start on the voice's clock)
-  lamp-voice-eval score JOURNAL --arm NAME FROM TO [--arm NAME FROM TO]...
+  pai-voice-eval score JOURNAL --arm NAME FROM TO [--arm NAME FROM TO]...
       [--scenes DIR --date YYYY-MM-DD --utc-offset +HH:MM]
-      (JOURNAL is `journalctl -u lamp-voice` text of the run alone; FROM and TO are
+      (JOURNAL is `journalctl -u pai-voice` text of the run alone; FROM and TO are
       HH:MM or HH:MM:SS by the lamp's clock; DIR holds the played test's scene files
       and battery summaries; YYYY-MM-DD is the day the first arm begins)
-  lamp-voice-eval mood-minute DIR
+  pai-voice-eval mood-minute DIR
       the numbers of Mood's lamp minute from the taps tools/mood-minute.sh wrote in DIR
-  lamp-voice-eval motion-voice SESSIONS... [--plays FILE]... [--offset-us N] [--json]
+  pai-voice-eval motion-voice SESSIONS... [--plays FILE]... [--offset-us N] [--json]
       historical levels for each sound the body-moving rule let go, with or
       without a played line (#PLAY_US scene files or plays.tsv), and the bar that keeps the lines";
 
@@ -147,7 +147,7 @@ fn main() {
     match run() {
         Ok(code) => std::process::exit(code),
         Err(error) => {
-            eprintln!("lamp-voice-eval: {error}");
+            eprintln!("pai-voice-eval: {error}");
             std::process::exit(1);
         }
     }
@@ -807,7 +807,7 @@ fn run() -> Result<i32> {
         }
         "render-stimuli" => {
             // Renders only objects absent from the cache; existing verified speech
-            // and mixes are reused by lamp-sound-fixtures's content-addressed keys.
+            // and mixes are reused by pai-sound-fixtures's content-addressed keys.
             let cache = PathBuf::from(args.positional()?);
             let manifest = PathBuf::from(args.positional()?);
             args.done()?;
@@ -1063,7 +1063,7 @@ struct PhysicalFile {
     fixture_reply: Option<String>,
     fixture_sha256: Option<String>,
     provider_config: Option<String>,
-    /// One `lamp-voice serve` runtime per attempt (Gemini provider config).
+    /// One `pai-voice serve` runtime per attempt (Gemini provider config).
     #[serde(default)]
     serve_config: Option<String>,
     #[serde(default = "default_noise")]
@@ -1086,7 +1086,7 @@ struct PhysicalFile {
     allowance_seconds: u16,
     #[serde(default)]
     ring_channel_ceiling: Option<u16>,
-    /// lamp-voice runtime policy, forwarded unchanged when set (`directed` and
+    /// pai-voice runtime policy, forwarded unchanged when set (`directed` and
     /// serve only): for example the installed pilot's `v1-baseline` or `duplex`.
     #[serde(default)]
     microphone: Option<String>,
@@ -1109,8 +1109,8 @@ struct PhysicalFile {
     #[serde(default)]
     voice_route: Option<String>,
     /// `LAMP_*` settings for the runtime's environment, copied from the
-    /// lamp's voice unit: the second route needs `LAMP_VOICE_SECOND_CONFIG`
-    /// and takes its `LAMP_SECOND_` switches from here.
+    /// lamp's voice unit: the second route needs `PAI_VOICE_SECOND_CONFIG`
+    /// and takes its `PAI_SECOND_` switches from here.
     #[serde(default)]
     runtime_env: std::collections::BTreeMap<String, String>,
 }
@@ -1368,7 +1368,7 @@ fn trust_exit(self_test: &[CanaryResult]) -> i32 {
     if canary::all_detected(self_test) {
         0
     } else {
-        eprintln!("lamp-voice-eval: evaluator self-test failed; the report is marked UNTRUSTED");
+        eprintln!("pai-voice-eval: evaluator self-test failed; the report is marked UNTRUSTED");
         2
     }
 }

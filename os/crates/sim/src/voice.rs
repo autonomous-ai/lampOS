@@ -1,6 +1,6 @@
-//! The voice's stand-in on the say socket, and lamp-actions' on its call
+//! The voice's stand-in on the say socket, and pai-actions' on its call
 //! socket (the volume). A line in, `begun`, the host's speech engine, then
-//! the outcome `spoken`, as lamp-control reads them (`parts.rs`). One line at
+//! the outcome `spoken`, as pai-control reads them (`parts.rs`). One line at
 //! a time: a second `say` waits for the first. A computer's `stop` writes
 //! `{"cancel":true}` on its say's connection and the speech ends at once,
 //! answered `dropped`. A word-for-word `say` is also told on `voice/line` as
@@ -62,12 +62,12 @@ fn locked<T>(shared: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// What the real voice says all the time, from a thread of its own: its state
 /// once a second, and every 10 ms the lease that tells the lamp is not private
-/// (there is no slide to read, as lamp-controls says here, and no microphone of
+/// (there is no slide to read, as pai-controls says here, and no microphone of
 /// the stand-in's to mute). Only the stand-in voice runs this: with the real
 /// voice nobody else may say either.
 ///
-/// `for_expression`: lamp-sim's own lamp-expression is beside it, so the voice also says what that reads
-/// of it (`voice/progress`, `room/state`). Where another lamp-expression runs (the container's, which
+/// `for_expression`: pai-sim's own pai-expression is beside it, so the voice also says what that reads
+/// of it (`voice/progress`, `room/state`). Where another pai-expression runs (the container's, which
 /// the real voice feeds), nothing is said: with no voice it keeps still, and a feed moves the head.
 fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>>> {
     let state = Arc::new(Mutex::new(State {
@@ -83,7 +83,7 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
         &MicrophonePrivacy::declaration(),
         "voice",
     )?;
-    // What lamp-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
+    // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
     // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
     let mut expression = if for_expression {
         Some((
@@ -169,7 +169,7 @@ pub fn serve_say(path: &Path, bus: &Bus, for_expression: bool) -> std::io::Resul
         "voice",
     )?));
     let state = standing(bus, for_expression)?;
-    // Phonon speaks the lines when the container asked for it (`LAMP_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
+    // Phonon speaks the lines when the container asked for it (`PAI_SIM_PHONON_SOCKET`, phonon_say.rs); else as ever.
     let phonon = crate::phonon_say::Phonon::from_environment(bus).map(Arc::new);
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
@@ -185,9 +185,9 @@ pub fn serve_say(path: &Path, bus: &Bus, for_expression: bool) -> std::io::Resul
 
 /// Tells a word-for-word line on `voice/line`, as the real voice does when it
 /// begins to play (`SaidLine`, docs/msgs.md): the words, `source` `exact`, and
-/// `by` `computer` with the computer's id as `app` for lamp-control's say, or
+/// `by` `computer` with the computer's id as `app` for pai-control's say, or
 /// `by` `skill` with the skill's name (`pai say` is `bridge`). Nothing else is
-/// told: lamp-control's line without `by` is a written turn for the model
+/// told: pai-control's line without `by` is a written turn for the model
 /// (there is none here), a cue has no words, and an empty line is none.
 fn tell(lines: &Mutex<Publisher>, asked: &Value) {
     if asked["exact"] != true {
@@ -218,19 +218,19 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value) {
     let _ = lines.publish_json(pai_ipc::monotonic_us(), &line);
 }
 
-/// How often the voice tells lamp-control how its stream is doing (`stats`).
+/// How often the voice tells pai-control how its stream is doing (`stats`).
 const STATS_EVERY: Duration = Duration::from_secs(1);
 /// How long the stream waits for a block before it looks at the socket again.
 const BLOCK_WAIT: Duration = Duration::from_millis(50);
 
-/// `LAMP_SIM_SPEAKER=silent`: nothing of the lamp is heard on this computer. Spoken lines and clips take the time of a lamp's with no
+/// `PAI_SIM_SPEAKER=silent`: nothing of the lamp is heard on this computer. Spoken lines and clips take the time of a lamp's with no
 /// engine, a stream's blocks are counted, the page is sent none, and the real voice plays onto the bus (main.rs).
 pub fn silent() -> bool {
-    std::env::var_os("LAMP_SIM_SPEAKER").is_some_and(|value| value == "silent")
+    pai_env::var_os("PAI_SIM_SPEAKER").is_some_and(|value| value == "silent")
 }
 
 /// The host program that plays the stream's raw sound (24 kHz mono S16LE on its standard input), the first of the host's players
-/// that starts: `paplay`, `aplay`, `ffplay`. None (`LAMP_SIM_SPEAKER=silent`, or no player): the blocks are counted, not played.
+/// that starts: `paplay`, `aplay`, `ffplay`. None (`PAI_SIM_SPEAKER=silent`, or no player): the blocks are counted, not played.
 pub(crate) fn speaker_player() -> Option<std::process::Child> {
     if silent() {
         return None;
@@ -310,10 +310,10 @@ pub(crate) fn end_player(mut child: std::process::Child, writer: Option<thread::
     }
 }
 
-/// The voice's side of `speaker.stream`: lamp-control asks on the say socket (`{"skill":"control","stream":{"by":CLIENT}}`), the
-/// voice answers `{"event":"stream","state":"open"}` and then reads `speaker/audio` (lamp-control publishes each block of the
+/// The voice's side of `speaker.stream`: pai-control asks on the say socket (`{"skill":"control","stream":{"by":CLIENT}}`), the
+/// voice answers `{"event":"stream","state":"open"}` and then reads `speaker/audio` (pai-control publishes each block of the
 /// computer's sound there, 24 kHz mono S16LE) while the connection stays open, playing it on the host if there is a player and
-/// telling `stats` each second (with the blocks and milliseconds heard: lamp-control reads only its three counters). Dropping the
+/// telling `stats` each second (with the blocks and milliseconds heard: pai-control reads only its three counters). Dropping the
 /// connection ends the stream. A topic nobody declared (the owner's switch is off) is refused in words.
 fn speaker_stream(
     mut stream: UnixStream,
@@ -402,7 +402,7 @@ fn speaker_stream(
         end_player(child, writer);
     }
     eprintln!(
-        "lamp-sim: the speaker stream of {by} ended: {heard} blocks, {} ms{}",
+        "pai-sim: the speaker stream of {by} ended: {heard} blocks, {} ms{}",
         samples * 1000 / u64::from(Audio::SPEAKER_SAMPLE_RATE),
         if not_played > 0 {
             format!(" ({not_played} not given to the player: it was not keeping up)")
@@ -416,7 +416,7 @@ fn speaker_stream(
 /// One line is spoken at a time.
 static SPEAKING: Mutex<()> = Mutex::new(());
 
-/// Phonon, if its sound would be heard. With lamp-sim's own page (`--page`) its sound goes to a tab and nowhere else, so with no tab
+/// Phonon, if its sound would be heard. With pai-sim's own page (`--page`) its sound goes to a tab and nowhere else, so with no tab
 /// holding the speaker it is left out and the host's engine speaks. Without that page (the container's, or this computer's speaker) it
 /// is heard as before.
 fn heard_phonon<T>(phonon: Option<T>, own_page: bool, tab: bool) -> Option<T> {
@@ -547,7 +547,7 @@ fn playable(path: &str) -> bool {
 /// starts, else a silent wait; cut off when `cancelled`.
 fn play(path: &str, cancelled: &AtomicBool) {
     // The players read a path that starts with `-` as an option (`ffplay -f ...`):
-    // lamp-control gives the path of a clip it checked, which is absolute; anything
+    // pai-control gives the path of a clip it checked, which is absolute; anything
     // else is not played.
     if !playable(path) {
         wait(Duration::from_millis(600), cancelled);
@@ -647,7 +647,7 @@ fn cut_off(program: &str) {
     }
 }
 
-/// The speaker's volume as lamp-actions keeps it (actions/src/sound.rs): a level of 0 to 100, a step of 20 with a floor of 10
+/// The speaker's volume as pai-actions keeps it (actions/src/sound.rs): a level of 0 to 100, a step of 20 with a floor of 10
 /// that a "quieter" does not go under, a mute that is a level of 0 and remembers where it was, and an unmute that goes back there
 /// (the middle when it was never muted here). No hardware: the level is the whole of it.
 pub struct Speaker {
@@ -707,7 +707,7 @@ impl Speaker {
         self.level != before
     }
 
-    /// lamp-actions' answer to an app call.
+    /// pai-actions' answer to an app call.
     pub fn answer(&self) -> Value {
         json!({"ok": true, "level": {"volume": self.level, "raw": self.level, "max_volume": 100}})
     }
@@ -719,8 +719,8 @@ impl Default for Speaker {
     }
 }
 
-/// Serves lamp-actions' call socket at `path`, forever: the four app calls of the volume, and `speaker/volume` said on `bus` once
-/// at the start and after every change, as lamp-actions says it, so lamp-control's `get volume` and `volume.changed` work.
+/// Serves pai-actions' call socket at `path`, forever: the four app calls of the volume, and `speaker/volume` said on `bus` once
+/// at the start and after every change, as pai-actions says it, so pai-control's `get volume` and `volume.changed` work.
 pub fn serve_actions(path: &Path, bus: &Bus) -> std::io::Result<()> {
     let mut publisher = bus.publisher_declared(
         SpeakerVolume::TOPIC,
@@ -944,7 +944,7 @@ mod tests {
         let mut heard = bus
             .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
             .unwrap();
-        // Told: a computer's word-for-word say, as lamp-control sends it.
+        // Told: a computer's word-for-word say, as pai-control sends it.
         tell(
             &lines,
             &json!({"skill": "control", "text": " Hello there. ", "exact": true, "by": "c_7"}),
@@ -1235,7 +1235,7 @@ mod tests {
         assert_eq!(
             speaker.answer()["level"]["raw"],
             0,
-            "lamp-control reads muted as a raw level of nothing"
+            "pai-control reads muted as a raw level of nothing"
         );
         assert!(!speaker.call("volume_muted", &json!({"muted": true})));
         assert!(
@@ -1370,7 +1370,7 @@ mod tests {
             lines.read_line(&mut line).unwrap();
             serde_json::from_str(&line).unwrap()
         };
-        // The first line is the voice's yes, as lamp-control reads it.
+        // The first line is the voice's yes, as pai-control reads it.
         assert_eq!(next(), json!({"event": "stream", "state": "open"}));
         // Three 100 ms blocks of 24 kHz mono S16LE, and one that is not the speaker's rate (dropped, not counted).
         let block = |rate: u32, sequence: u64| {
@@ -1395,7 +1395,7 @@ mod tests {
         publisher
             .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(16_000, 3))
             .unwrap();
-        // The stats line says what was heard, and carries lamp-control's three counters.
+        // The stats line says what was heard, and carries pai-control's three counters.
         let stats = next();
         assert_eq!(stats["event"], "stats");
         assert_eq!(
@@ -1554,7 +1554,7 @@ mod tests {
     }
 
     /// Set for the child process the test below runs, where every player is a script that writes its name down.
-    const PLAYERS_ASKED: &str = "LAMP_SIM_TEST_PLAYERS";
+    const PLAYERS_ASKED: &str = "PAI_SIM_TEST_PLAYERS";
 
     #[test]
     #[ignore = "run by silent_starts_no_player_for_a_line_a_clip_or_a_stream"]
@@ -1594,16 +1594,24 @@ mod tests {
                 .unwrap();
         }
         // The players are found on PATH only: with this one, none of the computer's own can start.
-        let started = |speaker: &str| {
+        let started = |speaker: Option<&str>, previous: Option<&str>| {
             let _ = std::fs::remove_file(&spawned);
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            let old = "LAMP_SIM_SPEAKER";
+            command.env_remove(old).env_remove("PAI_SIM_SPEAKER");
+            if let Some(value) = previous {
+                command.env(old, value);
+            }
+            if let Some(value) = speaker {
+                command.env("PAI_SIM_SPEAKER", value);
+            }
+            let status = command
                 .args([
                     "--exact",
                     "voice::tests::a_line_a_clip_and_a_stream",
                     "--ignored",
                 ])
                 .env("PATH", &dir)
-                .env("LAMP_SIM_SPEAKER", speaker)
                 .env(PLAYERS_ASKED, "1")
                 .stdout(std::process::Stdio::null())
                 .status()
@@ -1611,9 +1619,11 @@ mod tests {
             assert!(status.success());
             std::fs::read_to_string(&spawned).unwrap_or_default()
         };
-        assert_eq!(started("silent"), "", "a player started on a silent lamp");
+        assert_eq!(started(Some("silent"), None), "");
+        assert_eq!(started(None, Some("silent")), "");
+        assert_eq!(started(Some("silent"), Some("host")), "");
         // Without it the same three start players, so the line above can fail.
-        let heard = started("");
+        let heard = started(Some(""), Some("silent"));
         assert!(
             heard.contains("say\n") && heard.matches("paplay\n").count() >= 2,
             "{heard}"

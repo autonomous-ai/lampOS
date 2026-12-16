@@ -9,13 +9,14 @@ publish.workspace = true
 # /dev/vipcore, with `pose` as its first op. Models are not in the image:
 # the first use, or a pose-using app's install, fetches the board's model
 # from the Store, checked with the Store's key before anything is kept; the
-# eyes' two (`faces`, `mesh`, #8964) come the same way while LAMP_EYES_NPU
-# asks for them, pinned by SHA-256 as well. Off unless LAMP_NPU=on.
+# eyes' two (`faces`, `mesh`, #8964) come the same way while PAI_EYES_NPU
+# asks for them, pinned by SHA-256 as well. Off unless PAI_NPU=on.
 [[bin]]
-name = "lamp-npu"
+name = "pai-npu"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -25,7 +26,7 @@ pai-eyes = { path = "../eyes" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 # Who connects to the `faces` socket, as the kernel names it (SO_PEERCRED and
-# its cgroup): only lamp-eyes.service may ask.
+# its cgroup): only pai-eyes.service may ask.
 pai-ipc = { path = "../ipc" }
 # Its own user, the one the eyes must run as to ask `faces`.
 rustix = { version = "=1.1.5", features = ["process"] }
@@ -46,6 +47,9 @@ libloading = "=0.9.0"
 jpeg-encoder = "=0.7.1"
 ring = "0.17"
 tempfile = "3"
+# The eyes' own asks for the gaze, read by this socket in the tests, so the
+# two sides can't drift apart.
+pai-eyes = { path = "../eyes" }
 
 [lints]
 workspace = true

@@ -1,5 +1,5 @@
-//! Service contacts (the voice's `LAMP_SERVICE_CONTACTS`, beside
-//! `LAMP_SERVICE_RECORDS`, the connector records plan, PR 1c): the owner's
+//! Service contacts (the voice's `PAI_SERVICE_CONTACTS`, beside
+//! `PAI_SERVICE_RECORDS`, the connector records plan, PR 1c): the owner's
 //! mail contacts, a name and one address, so "mail Octavia" needs no
 //! spelling a day later.
 //!

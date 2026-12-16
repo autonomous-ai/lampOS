@@ -1,4 +1,4 @@
-//! `LAMP_SERVICE_RECORDS` (the connector records plan, PR 1a): each outcome
+//! `PAI_SERVICE_RECORDS` (the connector records plan, PR 1a): each outcome
 //! of a services call writes its record's status and reason once, the
 //! #5853 receipts and the records are one, and a record waits for the
 //! memory when it is down.

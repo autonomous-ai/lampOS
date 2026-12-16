@@ -1,5 +1,5 @@
 //! lamp-52e6, build 12295 (#6592): Stuffy air never spoke with CO2 at
-//! 2,200 to 2,300 ppm for the whole afternoon, and lamp-skills said no line
+//! 2,200 to 2,300 ppm for the whole afternoon, and pai-skills said no line
 //! of it at all. The air part sends a reading whose CO2 its sensor does not
 //! know as `co2_ppm: null` (`feel: unknown`, `crates/air/src/lib.rs`'s
 //! `reading`): the 52e6 kit read 2,277 at 14:28, nothing over 1,200 in
@@ -8,7 +8,7 @@
 //! stretch, past its 1-minute `gap`, as the air having cleared: the spell
 //! began again, its 10 minutes with it, and nothing was said. The skill
 //! here is the shipped `skills/stuffy-air`, fed the air part's own
-//! `AirState` messages from lamp-skills' start, the air already stuffy.
+//! `AirState` messages from pai-skills' start, the air already stuffy.
 use pai_msgs::{AirFeel, AirState, SkillStage};
 use pai_skills::{Call, Engine, Run, load};
 use std::path::Path;
@@ -41,7 +41,7 @@ struct Seen {
     lines: usize,
 }
 
-/// lamp-skills from its start (0 s) at 14:00 local, the voice resting, the
+/// pai-skills from its start (0 s) at 14:00 local, the voice resting, the
 /// air every 5 s from `co2(at)`.
 fn run(seconds: u64, co2: impl Fn(u64) -> Option<u16>) -> Seen {
     let skill =

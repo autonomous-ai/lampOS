@@ -3,13 +3,13 @@
 //!
 //! lamp-update says it on `update/status` (`pai_msgs::UpdateStatus`): the
 //! build the lamp runs, what its round is doing now, and how the last one
-//! ended, by the outcome's name only. lamp-cloud never reads lamp-update's
+//! ended, by the outcome's name only. pai-cloud never reads lamp-update's
 //! records, which are root's alone; it answers `update.status` from the
 //! bus's kept value.
 //!
 //! The app's Check for update (#4153, `update.check`) asks `lamp-update
 //! serve` for its next round now: one `update/check` on the bus
-//! (`pai_msgs::UpdateCheck`), read between rounds. lamp-cloud only asks; the
+//! (`pai_msgs::UpdateCheck`), read between rounds. pai-cloud only asks; the
 //! round keeps its own lock and quiet moment, so a tap never installs in
 //! the middle of a conversation.
 //!
@@ -33,13 +33,13 @@ pub const TOO_SOON: &str = "asked less than a minute ago";
 /// stopped, older than #4153, or a `serve` that does not act).
 pub const NOT_LISTENING: &str = "lamp-update is not listening for a check";
 
-/// The owner's Update now's switch (#7517), in lamp-cloud's unit: `on`
+/// The owner's Update now's switch (#7517), in pai-cloud's unit: `on`
 /// exactly, and only with [`ENVIRONMENT`] on as well.
-pub const NOW_ENVIRONMENT: &str = "LAMP_UPDATE_NOW";
+pub const NOW_ENVIRONMENT: &str = "PAI_UPDATE_NOW";
 /// `update.now`, refused: the setup walk is under way; lamp-update updates
 /// by itself once it is done (the first builder on #7517).
 pub const WALK: &str = "the lamp is being set up; it updates by itself once setup is done";
-/// `update.now`, refused: lamp-cloud's mark for lamp-update could not be
+/// `update.now`, refused: pai-cloud's mark for lamp-update could not be
 /// written, so lamp-update would take the ask as a plain check.
 pub const NO_MARK: &str = "the lamp could not mark the ask; try again";
 
@@ -60,13 +60,13 @@ pub const NOT_INSTALLABLE: &str = "not installable from the app on this build";
 /// whatever Harness has on the lamp.
 pub const INSTALLABLE: [&str; 4] = ["hermes", "openclaw", "codex", "claude"];
 /// Of [`INSTALLABLE`], those installed only with lamp-update's switch
-/// `tap` (`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`): `off` is
+/// `tap` (`PAI_CODEX_ON_LAMP`, `PAI_CLAUDE_ON_LAMP`): `off` is
 /// [`NO_ENGINE`], as an agent this lamp does not have.
 pub const TAP_ONLY: [&str; 2] = ["codex", "claude"];
 
 /// [`NOW_ENVIRONMENT`] `on` exactly.
 pub fn now_from_environment() -> bool {
-    std::env::var(NOW_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(NOW_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// `update.status`: `{"running": {"sequence", "commit"} | null, "now":
@@ -108,7 +108,7 @@ pub fn status(kept: Option<pai_bus::Message>, engines: bool) -> Result<Option<Va
         "stale": message.expired,
     });
     // Harness's install (#5197), only when lamp-update says one (its
-    // `LAMP_HARNESS_AT_ONBOARDING=on`): a value it could not have said is
+    // `PAI_HARNESS_AT_ONBOARDING=on`): a value it could not have said is
     // left out, not the whole page refused.
     if let Some(harness) = status.harness.filter(pai_msgs::HarnessInstall::check) {
         reply["harness"] = json!(harness);
@@ -222,7 +222,7 @@ pub fn may_update_now(status: &Value, walk: bool) -> Result<(), String> {
     }
 }
 
-/// lamp-cloud's mark of the owner's Update now (#7517) at `file`
+/// pai-cloud's mark of the owner's Update now (#7517) at `file`
 /// (`pai_msgs::UPDATE_NOW_FILE` on a lamp, in this part's 0700 state
 /// folder): `{"at_unix_ms": at}`, written beside and renamed over, 0600.
 /// lamp-update takes the `now` check only with it, at most
@@ -248,7 +248,7 @@ pub fn started(mut status: Value) -> Value {
     status
 }
 
-/// lamp-cloud's side of `update.check`: when it last asked, and its
+/// pai-cloud's side of `update.check`: when it last asked, and its
 /// publisher on `update/check`, made at first use.
 #[derive(Default)]
 pub struct Checks {

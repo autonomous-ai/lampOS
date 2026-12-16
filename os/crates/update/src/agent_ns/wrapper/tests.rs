@@ -91,12 +91,12 @@ fn the_wrapper_never_names_the_engines_program_by_a_path() {
         .map(|(at, _)| &text[..at])
         .collect();
     for before in &paths {
-        assert!(before.ends_with("/var/lib/lampos-agents"), "{before}");
+        assert!(before.ends_with("/var/lib/pai-agents"), "{before}");
     }
     for word in [
         ".local/bin",
         "/opt/",
-        "lampos-hermes",
+        "pai-hermes",
         "node_modules",
         "/usr/bin/",
     ] {
@@ -130,14 +130,14 @@ fn the_token_is_only_assigned_and_exported() {
         uses,
         [
             "[ -n \"$C\" ] || { echo \"${0##*/}: no token for run $R\" >&2; exit 1; }",
-            "LAMP_CONTROL_TOKEN=$C LAMP_CONTROL_SOCKET=/run/lampos-control/control.sock \
-             PYTHONPATH=/usr/local/lib/lampos/sdk-python LAMP_NS_NET=run",
+            "PAI_CONTROL_TOKEN=$C PAI_CONTROL_SOCKET=/run/pai-control/control.sock \
+             PYTHONPATH=/usr/local/lib/pai/sdk-python PAI_NS_NET=run",
         ]
     );
     assert!(text.contains(&format!("export {TOKEN_ENV} ")));
     assert!(text.contains(&format!("F={RUNS}/$R\n")));
     assert_eq!(text.matches(hermes_install::RUN_LINES).count(), 1);
-    assert!(!text.contains("LAMP_RUN_ID"));
+    assert!(!text.contains("PAI_RUN_ID"));
 }
 
 /// A lamp laid out under a folder, with the wrapper's fixed paths moved
@@ -310,11 +310,11 @@ fn a_runs_token_file_is_read_once_deleted_and_never_in_argv() {
     let lines: Vec<&str> = env.lines().collect();
     for line in [
         format!("{TOKEN_ENV}={TOKEN}"),
-        format!("LAMP_CONTROL_SOCKET={}", hermes_install::CONTROL_SOCKET),
+        format!("PAI_CONTROL_SOCKET={}", hermes_install::CONTROL_SOCKET),
         format!("PYTHONPATH={}", hermes_install::SDK_PYTHONPATH),
-        "LAMP_NS_NET=run".to_owned(),
-        "LAMP_NS_ENGINE=eng".to_owned(),
-        format!("LAMP_NS_ENGINE_BIN={}", lamp.real.display()),
+        "PAI_NS_NET=run".to_owned(),
+        "PAI_NS_ENGINE=eng".to_owned(),
+        format!("PAI_NS_ENGINE_BIN={}", lamp.real.display()),
     ] {
         assert!(lines.contains(&line.as_str()), "{line}: {env}");
     }
@@ -327,8 +327,8 @@ fn a_runs_token_file_is_read_once_deleted_and_never_in_argv() {
 }
 
 /// Not a run's folder: no token (even one already in the caller's
-/// environment, or the old `LAMP_RUN_ID`), no `--net` (even
-/// `LAMP_NS_NET=run` from the caller), and no run file read.
+/// environment, or the old `PAI_RUN_ID`), no `--net` (even
+/// `PAI_NS_NET=run` from the caller), and no run file read.
 #[test]
 fn without_a_run_there_is_no_token_and_no_net() {
     let lamp = lamp("eng");
@@ -343,8 +343,8 @@ fn without_a_run_there_is_no_token_and_no_net() {
             &cwd,
             &[
                 (TOKEN_ENV, "from-the-caller"),
-                ("LAMP_NS_NET", "run"),
-                ("LAMP_RUN_ID", "run-2"),
+                ("PAI_NS_NET", "run"),
+                ("PAI_RUN_ID", "run-2"),
             ],
             &lamp.path(),
         );
@@ -354,7 +354,7 @@ fn without_a_run_there_is_no_token_and_no_net() {
         let env = lamp.read("env").unwrap();
         assert!(!argv.contains("--net"), "{cwd:?}");
         assert!(
-            !env.contains(TOKEN_ENV) && !env.contains("LAMP_NS_NET"),
+            !env.contains(TOKEN_ENV) && !env.contains("PAI_NS_NET"),
             "{cwd:?}: {env}"
         );
     }
@@ -432,12 +432,12 @@ fn the_namespace_script_names_no_engine_and_homes_are_per_engine() {
         );
         assert!(text.starts_with("#!/bin/sh\n"));
         assert!(text.contains(MARK));
-        assert!(text.contains("H=/var/lib/lampos-agents/$E "));
+        assert!(text.contains("H=/var/lib/pai-agents/$E "));
         assert!(text.contains("HOME=$H\n"));
         // A voice make's home is Hermes's alone (#6643).
-        assert!(!text.contains("LAMP_NS_HOME%/home"), "{shown:?}");
+        assert!(!text.contains("PAI_NS_HOME%/home"), "{shown:?}");
         assert_eq!(
-            text.contains("unset LAMP_NS_HOME\n"),
+            text.contains("unset PAI_NS_HOME\n"),
             shown.tasks,
             "{shown:?}"
         );
@@ -446,21 +446,21 @@ fn the_namespace_script_names_no_engine_and_homes_are_per_engine() {
         assert!(last.ends_with(" \"$X\" \"$@\""), "{last}");
         assert!(text[..text.rfind("\nexec ").unwrap()].ends_with("export PATH"));
         assert_eq!(text.contains("control.sock"), shown.tasks);
-        assert_eq!(text.contains("/run/lampos-skills"), shown.skills);
+        assert_eq!(text.contains("/run/pai-skills"), shown.skills);
         sh_n(&text);
     }
     assert_ne!(home_of("a").unwrap(), home_of("b").unwrap());
-    assert_eq!(home_of("codex").unwrap(), "/var/lib/lampos-agents/codex");
+    assert_eq!(home_of("codex").unwrap(), "/var/lib/pai-agents/codex");
     assert!(
         wrapper_text("codex")
             .unwrap()
-            .contains("HOME /var/lib/lampos-agents/codex:")
+            .contains("HOME /var/lib/pai-agents/codex:")
     );
 }
 
 fn root() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
-    for dir in ["usr/local/bin", "usr/local/lib/lampos", "var/lib"] {
+    for dir in ["usr/local/bin", "usr/local/lib/pai", "var/lib"] {
         fs::create_dir_all(root.path().join(dir)).unwrap();
     }
     root
@@ -544,7 +544,7 @@ fn the_login_lookup_is_lamposs_login_shell_and_refuses_unplain_names() {
             "5",
             "runuser",
             "-l",
-            "lampos",
+            "pai",
             "-c",
             "command -v claude"
         ]
@@ -581,7 +581,7 @@ fn the_programs_look_is_bounded_fixed_and_refuses_unplain_names() {
     let argv = login_programs_argv("codex").unwrap();
     assert_eq!(
         argv[..6],
-        ["timeout", LOOKUP_SECS, "runuser", "-l", "lampos", "-c"]
+        ["timeout", LOOKUP_SECS, "runuser", "-l", "pai", "-c"]
     );
     assert_eq!(argv.len(), 7);
     assert!(argv[6].starts_with("E=codex; "));
@@ -695,9 +695,9 @@ fn the_one_run_path_is_the_same_bytes_for_every_agent() {
         assert!(!lower.contains(name), "{name} in the shared lines");
     }
     for line in [
-        "unset LAMP_CONTROL_TOKEN LAMP_NS_NET\n",
-        "N=\n[ \"${LAMP_NS_NET-}\" != run ] || N=--net\n",
-        "exec /usr/bin/unshare --map-root-user $N --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/agent-ns \"$@\"\n",
+        "unset PAI_CONTROL_TOKEN PAI_NS_NET\n",
+        "N=\n[ \"${PAI_NS_NET-}\" != run ] || N=--net\n",
+        "exec /usr/bin/unshare --map-root-user $N --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/agent-ns \"$@\"\n",
         hermes_install::ONE_RUN_LINES,
     ] {
         assert_eq!(run.matches(line).count(), 1, "{line}");
@@ -714,9 +714,9 @@ fn the_one_run_path_is_the_same_bytes_for_every_agent() {
         hermes_install::AGENT_RUN_ENV
     )));
     assert!(texts[1].contains(
-        "\nE=claude\nH=/var/lib/lampos-agents/claude\nX=\nagent_env() {\n  :\n}\nagent_run_env() {\n  :\n}\n"
+        "\nE=claude\nH=/var/lib/pai-agents/claude\nX=\nagent_env() {\n  :\n}\nagent_run_env() {\n  :\n}\n"
     ));
-    // The pinned texts lamp-tasks checks its capability check against.
+    // The pinned texts pai-tasks checks its capability check against.
     assert_eq!(texts[0], include_str!("one-path-hermes.sh"));
     assert_eq!(texts[1], include_str!("one-path-claude.sh"));
 }
@@ -735,9 +735,9 @@ fn the_one_path_refuses_data_that_is_not_plain() {
     };
     refused(&|agent| agent.engine = "Claude".into());
     refused(&|agent| agent.engine = "a b".into());
-    refused(&|agent| agent.home = "/var/lib/lampos-cloud".into());
-    refused(&|agent| agent.home = "/var/lib/lampos-agents/codex".into());
-    refused(&|agent| agent.home = "/var/lib/lampos-agents/claude/..".into());
+    refused(&|agent| agent.home = "/var/lib/pai-cloud".into());
+    refused(&|agent| agent.home = "/var/lib/pai-agents/codex".into());
+    refused(&|agent| agent.home = "/var/lib/pai-agents/claude/..".into());
     refused(&|agent| agent.program = Some("bin/claude".into()));
     refused(&|agent| agent.program = Some("/opt/a b/claude".into()));
     refused(&|agent| agent.program = Some("/opt/../claude".into()));
@@ -788,10 +788,10 @@ fn a_plain_agent_on_the_one_path_reads_its_runs_token_once() {
     let lines: Vec<&str> = env.lines().collect();
     for line in [
         format!("{TOKEN_ENV}={TOKEN}"),
-        "LAMP_NS_NET=run".to_owned(),
-        "LAMP_NS_ENGINE=eng".to_owned(),
-        "LAMP_NS_HOME=/var/lib/lampos-agents/eng".to_owned(),
-        format!("LAMP_NS_ENGINE_BIN={}", lamp.real.display()),
+        "PAI_NS_NET=run".to_owned(),
+        "PAI_NS_ENGINE=eng".to_owned(),
+        "PAI_NS_HOME=/var/lib/pai-agents/eng".to_owned(),
+        format!("PAI_NS_ENGINE_BIN={}", lamp.real.display()),
     ] {
         assert!(lines.contains(&line.as_str()), "{line}: {env}");
     }
@@ -799,15 +799,12 @@ fn a_plain_agent_on_the_one_path_reads_its_runs_token_once() {
     assert!(!again.status.success());
     assert!(String::from_utf8_lossy(&again.stderr).contains("eng: no token for run run-1"));
     // Not a run's folder: no token, no `--net`, whatever the caller says.
-    let out = lamp.run(
-        &[(TOKEN_ENV, "given"), ("LAMP_NS_NET", "run")],
-        &lamp.path(),
-    );
+    let out = lamp.run(&[(TOKEN_ENV, "given"), ("PAI_NS_NET", "run")], &lamp.path());
     assert!(out.status.success(), "{out:?}");
     assert!(!lamp.read("argv").unwrap().contains("--net"));
     let env = lamp.read("env").unwrap();
     assert!(
-        !env.contains(TOKEN_ENV) && !env.contains("LAMP_NS_NET"),
+        !env.contains(TOKEN_ENV) && !env.contains("PAI_NS_NET"),
         "{env}"
     );
 }
@@ -841,11 +838,11 @@ fn hermes_on_the_one_path_has_its_data_and_approvals_off_only_in_a_run() {
     for line in [
         format!("{TOKEN_ENV}={TOKEN}"),
         "HERMES_YOLO_MODE=1".to_owned(),
-        "LAMP_HERMES_TOKEN=tok_forwarder".to_owned(),
+        "PAI_HERMES_TOKEN=tok_forwarder".to_owned(),
         format!("HERMES_HOME={}/.hermes", place.display()),
-        format!("LAMP_NS_HOME={}", place.display()),
-        format!("LAMP_NS_ENGINE_BIN={}", program.display()),
-        "LAMP_NS_ENGINE=hermes".to_owned(),
+        format!("PAI_NS_HOME={}", place.display()),
+        format!("PAI_NS_ENGINE_BIN={}", program.display()),
+        "PAI_NS_ENGINE=hermes".to_owned(),
     ] {
         assert!(lines.contains(&line.as_str()), "{line}: {env}");
     }
@@ -859,7 +856,7 @@ fn hermes_on_the_one_path_has_its_data_and_approvals_off_only_in_a_run() {
     assert!(out.status.success(), "{out:?}");
     let env = lamp.read("env").unwrap();
     assert!(!env.contains("HERMES_YOLO_MODE"), "{env}");
-    assert!(env.contains("LAMP_HERMES_TOKEN=tok_forwarder"));
+    assert!(env.contains("PAI_HERMES_TOKEN=tok_forwarder"));
     // No forwarder token: nothing runs, and a run's file is gone first.
     fs::remove_file(&forwarder).unwrap();
     let file = lamp.token_file("run-2");
@@ -872,10 +869,10 @@ fn hermes_on_the_one_path_has_its_data_and_approvals_off_only_in_a_run() {
 
 /// (#7200) A skill's run granted the internet on the one run path: its
 /// egress socket and fresh home are found by its run id, since Harness
-/// passes none of lamp-tasks' variables. A run whose socket lamp-tasks made
-/// gets `LAMP_NS_EGRESS=skill-<run-id>` and, for Hermes, its fresh home as
-/// its make's home (`LAMP_NS_MAKE`, `HERMES_HOME` under it), `--net` as
-/// every run; a run with none gets no `LAMP_NS_EGRESS`, whatever the
+/// passes none of pai-tasks' variables. A run whose socket pai-tasks made
+/// gets `PAI_NS_EGRESS=skill-<run-id>` and, for Hermes, its fresh home as
+/// its make's home (`PAI_NS_MAKE`, `HERMES_HOME` under it), `--net` as
+/// every run; a run with none gets no `PAI_NS_EGRESS`, whatever the
 /// caller says; a link at the socket's place, a socket with no fresh home,
 /// or an agent whose data takes no make's home ends it before anything
 /// runs.
@@ -917,9 +914,9 @@ fn a_run_with_its_egress_socket_is_named_its_way_out_and_one_without_is_not() {
     let env = lamp.read("env").unwrap();
     let lines: Vec<&str> = env.lines().collect();
     for line in [
-        "LAMP_NS_EGRESS=skill-run-1".to_owned(),
-        "LAMP_NS_NET=run".to_owned(),
-        format!("LAMP_NS_MAKE={}", made.display()),
+        "PAI_NS_EGRESS=skill-run-1".to_owned(),
+        "PAI_NS_NET=run".to_owned(),
+        format!("PAI_NS_MAKE={}", made.display()),
         format!("HERMES_HOME={}/.hermes", made.display()),
     ] {
         assert!(lines.contains(&line.as_str()), "{line}: {env}");
@@ -935,17 +932,17 @@ fn a_run_with_its_egress_socket_is_named_its_way_out_and_one_without_is_not() {
     home("run-2");
     let out = lamp.run_in(
         &lamp.folder("run-2"),
-        &[("LAMP_NS_EGRESS", "skill-run-1")],
+        &[("PAI_NS_EGRESS", "skill-run-1")],
         "/usr/bin:/bin",
     );
     assert!(out.status.success(), "{out:?}");
     let env = lamp.read("env").unwrap();
-    assert!(!env.contains("LAMP_NS_EGRESS"), "{env}");
-    assert!(!env.contains("LAMP_NS_MAKE"), "{env}");
+    assert!(!env.contains("PAI_NS_EGRESS"), "{env}");
+    assert!(!env.contains("PAI_NS_MAKE"), "{env}");
     // Not a run's folder: none either, the socket there or not.
-    let out = lamp.run(&[("LAMP_NS_EGRESS", "skill-run-1")], "/usr/bin:/bin");
+    let out = lamp.run(&[("PAI_NS_EGRESS", "skill-run-1")], "/usr/bin:/bin");
     assert!(out.status.success(), "{out:?}");
-    assert!(!lamp.read("env").unwrap().contains("LAMP_NS_EGRESS"));
+    assert!(!lamp.read("env").unwrap().contains("PAI_NS_EGRESS"));
     // A link at the socket's place, to a real socket: refused.
     symlink(
         lamp.top.join("egress/skill-run-1.sock"),
@@ -960,7 +957,7 @@ fn a_run_with_its_egress_socket_is_named_its_way_out_and_one_without_is_not() {
     assert!(!file.exists(), "its token file is gone first");
     assert!(
         String::from_utf8_lossy(&out.stderr)
-            .contains("hermes: the way out of run run-3 is not lamp-tasks' socket"),
+            .contains("hermes: the way out of run run-3 is not pai-tasks' socket"),
         "{out:?}"
     );
     // Its socket but no fresh home: refused.
@@ -988,11 +985,11 @@ fn a_run_with_its_egress_socket_is_named_its_way_out_and_one_without_is_not() {
     );
 }
 
-/// A run lamp-tasks starts itself in its own folder with a fresh home of
+/// A run pai-tasks starts itself in its own folder with a fresh home of
 /// its own and no way out: its home named by the caller's
-/// `LAMP_NS_HOME`, as a make's is, becomes Hermes's make's home
-/// (`LAMP_NS_MAKE`, `HERMES_HOME` under it), the run still held (`--net`,
-/// `LAMP_NS_NET=run`, its token from its file) and given no way out.
+/// `PAI_NS_HOME`, as a make's is, becomes Hermes's make's home
+/// (`PAI_NS_MAKE`, `HERMES_HOME` under it), the run still held (`--net`,
+/// `PAI_NS_NET=run`, its token from its file) and given no way out.
 #[test]
 fn a_run_given_its_fresh_home_by_its_caller_is_held_with_no_way_out() {
     let folder = tempfile::tempdir().unwrap();
@@ -1014,7 +1011,7 @@ fn a_run_given_its_fresh_home_by_its_caller_is_held_with_no_way_out() {
     let file = lamp.token_file("run-1");
     let out = lamp.run_in(
         &lamp.folder("run-1"),
-        &[("LAMP_NS_HOME", home.to_str().unwrap())],
+        &[("PAI_NS_HOME", home.to_str().unwrap())],
         "/usr/bin:/bin",
     );
     assert!(out.status.success(), "{out:?}");
@@ -1022,13 +1019,13 @@ fn a_run_given_its_fresh_home_by_its_caller_is_held_with_no_way_out() {
     let env = lamp.read("env").unwrap();
     let lines: Vec<&str> = env.lines().collect();
     for line in [
-        "LAMP_NS_NET=run".to_owned(),
-        format!("LAMP_NS_MAKE={}", home.display()),
+        "PAI_NS_NET=run".to_owned(),
+        format!("PAI_NS_MAKE={}", home.display()),
         format!("HERMES_HOME={}/.hermes", home.display()),
     ] {
         assert!(lines.contains(&line.as_str()), "{line}: {env}");
     }
-    assert!(!env.contains("LAMP_NS_EGRESS"), "{env}");
+    assert!(!env.contains("PAI_NS_EGRESS"), "{env}");
     assert!(
         lamp.read("argv")
             .unwrap()
@@ -1037,8 +1034,8 @@ fn a_run_given_its_fresh_home_by_its_caller_is_held_with_no_way_out() {
     );
 }
 
-/// A skill's run on the one run path given its keys (lamp-tasks'
-/// `LAMP_SKILL_SECRETS`): its keys file in its own folder, found by its
+/// A skill's run on the one run path given its keys (pai-tasks'
+/// `PAI_SKILL_SECRETS`): its keys file in its own folder, found by its
 /// run id, is read once and deleted before the agent starts, so the keys
 /// are in the agent's environment alone, never in its argv or the
 /// wrapper's output; a second start finds none; a caller's own file
@@ -1147,11 +1144,11 @@ fn the_one_path_namespace_takes_the_home_from_the_wrapper_and_checks_it() {
         assert_eq!(off.matches(ONE_PATH_HOME_ANCHOR).count(), 1);
         let text = ns_text(on);
         assert_ne!(text, off);
-        assert!(text.contains("\nH=${LAMP_NS_HOME-} W="));
-        assert!(!text.contains("H=/var/lib/lampos-agents/$E "));
+        assert!(text.contains("\nH=${PAI_NS_HOME-} W="));
+        assert!(!text.contains("H=/var/lib/pai-agents/$E "));
         assert!(text.contains(&one_path_home_check()));
-        assert!(text.contains(" LAMP_NS_HOME\n"));
-        assert!(text.find("LAMP_NS_HOME is not").unwrap() < text.find("mount -t tmpfs").unwrap());
+        assert!(text.contains(" PAI_NS_HOME\n"));
+        assert!(text.find("PAI_NS_HOME is not").unwrap() < text.find("mount -t tmpfs").unwrap());
         let named: Vec<&str> = text
             .lines()
             .filter(|line| line.to_lowercase().contains("hermes"))
@@ -1320,9 +1317,9 @@ fn hermes_takes_a_skills_run_with_no_harness_by_its_task_entry() {
     let lines: Vec<&str> = env.lines().collect();
     for line in [
         format!("{TOKEN_ENV}={TOKEN}"),
-        "LAMP_NS_NET=run".to_owned(),
+        "PAI_NS_NET=run".to_owned(),
         "HERMES_YOLO_MODE=1".to_owned(),
-        "LAMP_NS_ENGINE=hermes".to_owned(),
+        "PAI_NS_ENGINE=hermes".to_owned(),
     ] {
         assert!(lines.contains(&line.as_str()), "{line}: {env}");
     }

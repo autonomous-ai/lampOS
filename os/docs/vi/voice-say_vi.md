@@ -2,7 +2,7 @@
 
 [English](../speaking-first.md#asking-on-the-bus-10152)
 
-Khi dịch vụ nói và bus đang chạy, tác vụ `voice/say` (`lamp_msgs/Say`)
+Khi dịch vụ nói và bus đang chạy, tác vụ `voice/say` (`pai_msgs/Say`)
 nhận một câu qua [dịch vụ riêng tư](bus-services_vi.md). Dùng
 `pai_bus::action::Client::new_private` và giữ nguyên mã lần gọi khi thử lại.
 Ví dụ về nội dung yêu cầu

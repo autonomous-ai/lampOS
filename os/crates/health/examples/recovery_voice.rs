@@ -178,7 +178,7 @@ fn current_unit() -> Result<Unit, Refusal> {
             "1s",
             "/usr/bin/systemctl",
             "show",
-            "lamp-voice.service",
+            "pai-voice.service",
             "--property=ActiveState,SubState,MainPID,InvocationID",
         ])
         .env_clear()
@@ -220,8 +220,8 @@ fn run() -> Result<(u64, u64), Refusal> {
         return Err(Refusal::Platform);
     }
     // No publisher enumeration (which prunes leases), subscription or writes.
-    // Do not take an ambient LAMP_BUS_ROOT override as the product bus.
-    let bus = Bus::new("/run/lampos-bus").map_err(|_| Refusal::Read)?;
+    // Do not take an ambient PAI_BUS_ROOT override as the product bus.
+    let bus = Bus::new("/run/pai-bus").map_err(|_| Refusal::Read)?;
     let first = observe(&bus, current_unit)?;
     std::thread::sleep(Duration::from_millis(150));
     pair(first, observe(&bus, current_unit)?)

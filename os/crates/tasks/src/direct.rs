@@ -8,8 +8,8 @@
 //! sessions.delete`). Each engine has its own switch, its own [`Direct`]
 //! and its own pump; everything below is the same for both, except where
 //! an engine is named. An engine whose switch is off keeps today's path.
-//! Codex (`LAMP_TASKS_CODEX_DIRECT`, #9646) and Claude Code
-//! (`LAMP_TASKS_CLAUDE_DIRECT`, #9647) have no gateway: their session runs
+//! Codex (`PAI_TASKS_CODEX_DIRECT`, #9646) and Claude Code
+//! (`PAI_TASKS_CLAUDE_DIRECT`, #9647) have no gateway: their session runs
 //! one process of the agent's CLI per turn
 //! ([`pai_agent_gateway::process`]) and is ready only once lamp-update
 //! installed the agent, and every turn only while that program is
@@ -49,7 +49,7 @@
 //!    foreground ([`skill_words`]); no per-run token file, MCP token or
 //!    `shell_init_files` reach it on this path, only the launcher's grant.
 //! 3. **Readiness.** One pump thread per engine ([`Direct::start`])
-//!    connects at lamp-tasks' start, opens or adopts the kept session and
+//!    connects at pai-tasks' start, opens or adopts the kept session and
 //!    keeps it ready, with backoff (U1). A launch waits on that state
 //!    (`gateway::Gateway`'s own wait for OpenClaw, `before_launch_until`;
 //!    [`Direct::ready_by`] for Hermes), never on a port probe or a CLI
@@ -96,9 +96,9 @@
 //!    with the shared [`pai_agent_gateway::DROPPED`] words; nothing is
 //!    run again.
 //! 7. **The kept session across restarts (Hermes).** Hermes's kept
-//!    session's id is lamp-tasks' own (`lamp-main-<ms>`): the session keeps
-//!    it in [`KEPT_FILE`], in lamp-tasks' state folder (0600), with its turns
-//!    and counted tokens, so a restart of lamp-tasks, of the gateway or of
+//!    session's id is pai-tasks' own (`lamp-main-<ms>`): the session keeps
+//!    it in [`KEPT_FILE`], in pai-tasks' state folder (0600), with its turns
+//!    and counted tokens, so a restart of pai-tasks, of the gateway or of
 //!    the lamp keeps the conversation, and the rotation's backstop counts
 //!    ([`DirectSession::rotation_counts`]) go on where they were. A
 //!    rotation names a new id. OpenClaw's kept session is its gateway's
@@ -127,7 +127,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 /// The engines with a direct path, all of them always direct (Hermes's with
-/// lamp-update's `LAMP_HERMES_GATEWAY`).
+/// lamp-update's `PAI_HERMES_GATEWAY`).
 pub const ENGINES: [EngineKind; 4] = [
     EngineKind::Openclaw,
     EngineKind::Hermes,
@@ -158,7 +158,7 @@ pub fn slot(engine: EngineKind) -> Option<&'static OnceLock<Arc<Direct>>> {
     }
 }
 
-/// lamp-tasks' engine for a gateway's.
+/// pai-tasks' engine for a gateway's.
 pub fn engine_kind(engine: pai_agent_gateway::Engine) -> EngineKind {
     match engine {
         pai_agent_gateway::Engine::Openclaw => EngineKind::Openclaw,
@@ -179,7 +179,7 @@ pub fn label(engine: EngineKind) -> &'static str {
     }
 }
 
-/// A session lamp-tasks can hand turns to, with what the engine-neutral
+/// A session pai-tasks can hand turns to, with what the engine-neutral
 /// [`AgentSession`] lacks: agent `main`'s exec allow-list over the
 /// session's own socket (OpenClaw's `exec.approvals.get` / `set`, in place
 /// of the CLI's `approvals get` and `approvals allowlist add`), the kept
@@ -193,12 +193,12 @@ pub trait DirectSession: AgentSession {
     /// The kept conversation's size as the gateway counts it: its tokens
     /// (as `bytes`, 4 a token, for `one_session::near_context_limit`) and
     /// messages, read now when not read since the last run; `None` when it
-    /// can't be read, and lamp-tasks judges from the words handed over.
+    /// can't be read, and pai-tasks judges from the words handed over.
     fn session_size(&mut self) -> Option<crate::harness::SessionSize>;
     /// The kept session's turns handed over and tokens counted since it
     /// began, as the session keeps them across restarts ([`KEPT_FILE`],
     /// Hermes), for V1's rotation backstop ([`near_limit`]); `None` when it
-    /// keeps none, and lamp-tasks counts since its own start.
+    /// keeps none, and pai-tasks counts since its own start.
     fn rotation_counts(&self) -> Option<(u64, u64)> {
         None
     }
@@ -273,19 +273,19 @@ impl DirectSession for pai_agent_gateway::process::Session {
     }
 }
 
-/// The file in lamp-tasks' state folder where Hermes's session keeps its
+/// The file in pai-tasks' state folder where Hermes's session keeps its
 /// kept session's id, turns and tokens across restarts, 0600
 /// (`pai_agent_gateway::hermes::Config::state_path`, its default).
 pub const KEPT_FILE: &str = pai_agent_gateway::hermes::STATE_PATH;
 
 /// Hermes's gateway's API key, as lamp-update makes it (`hermes_gateway::KEY`),
-/// read by lamp-tasks at each check.
-pub const HERMES_KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key";
+/// read by pai-tasks at each check.
+pub const HERMES_KEY_PATH: &str = "/var/lib/pai-hermes-gateway/api-key";
 
-/// A virtual lamp's OpenClaw gateway (lamp-sim `--tasks`): `ws://127.0.0.1:PORT` only, never another host.
-pub const DESK_GATEWAY_URL: &str = "LAMP_TASKS_DESK_GATEWAY_URL";
-/// A virtual lamp's gateway token file, in place of `/var/lib/lampos-openclaw/gateway-token`.
-pub const DESK_GATEWAY_TOKEN: &str = "LAMP_TASKS_DESK_GATEWAY_TOKEN";
+/// A virtual lamp's OpenClaw gateway (pai-sim `--tasks`): `ws://127.0.0.1:PORT` only, never another host.
+pub const DESK_GATEWAY_URL: &str = "PAI_TASKS_DESK_GATEWAY_URL";
+/// A virtual lamp's gateway token file, in place of `/var/lib/pai-openclaw/gateway-token`.
+pub const DESK_GATEWAY_TOKEN: &str = "PAI_TASKS_DESK_GATEWAY_TOKEN";
 
 /// [`DESK_GATEWAY_URL`]'s value when it names a loopback gateway: `ws://127.0.0.1:` and a port.
 pub fn desk_gateway(value: Option<&str>) -> Option<String> {
@@ -309,10 +309,10 @@ pub fn desk_gateway(value: Option<&str>) -> Option<String> {
 /// - Codex, Claude Code: one process per turn of the program lamp-update
 ///   wrote for it on the app's tap (`/usr/local/bin/<engine>`, which runs
 ///   the agent only inside its own namespace,
-///   `/usr/local/lib/lampos/<engine>-ns`, built as Hermes's gateway's), each
+///   `/usr/local/lib/pai/<engine>-ns`, built as Hermes's gateway's), each
 ///   turn in its own folder (a spoken turn's fresh in
-///   `/var/lib/lampos-<engine>/work`, a skill run's or a make's its run's
-///   own), as lamp-tasks' own user; not ready while it is not installed or
+///   `/var/lib/pai-<engine>/work`, a skill run's or a make's its run's
+///   own), as pai-tasks' own user; not ready while it is not installed or
 ///   while that wrapper is not the namespaced one ([`fence_gate`]), so no
 ///   turn of any kind, a spoken one too, runs outside it.
 ///
@@ -325,12 +325,12 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
                 fence: crate::skill_start::LAUNCHER.into(),
                 ..pai_agent_gateway::openclaw::Config::default()
             };
-            // A virtual lamp on a developer's desk (lamp-sim's `--tasks`): its own gateway on loopback and its token
+            // A virtual lamp on a developer's desk (pai-sim's `--tasks`): its own gateway on loopback and its token
             // file. The product's unit sets neither.
-            if let Some(url) = desk_gateway(std::env::var(DESK_GATEWAY_URL).ok().as_deref()) {
+            if let Some(url) = desk_gateway(pai_env::var(DESK_GATEWAY_URL).ok().as_deref()) {
                 cfg.url = url;
             }
-            if let Ok(path) = std::env::var(DESK_GATEWAY_TOKEN) {
+            if let Ok(path) = pai_env::var(DESK_GATEWAY_TOKEN) {
                 cfg.token_path = path.into();
             }
             // The fence policy as it is, each answer said on
@@ -444,9 +444,9 @@ pub const STUCK_AFTER: Duration = Duration::from_secs(5 * 60);
 /// tool's start with no result yet: a build or a `sleep` sends nothing
 /// between the two, so a legit long tool is not ended at the base limit.
 pub const TOOL_QUIET_TIMES: u32 = 6;
-/// Sets the stuck limit in seconds (10 or more) at lamp-tasks' start,
+/// Sets the stuck limit in seconds (10 or more) at pai-tasks' start,
 /// for tests on a lamp; unset or otherwise, [`STUCK_AFTER`].
-pub const STUCK_SWITCH: &str = "LAMP_TASKS_DIRECT_STUCK_S";
+pub const STUCK_SWITCH: &str = "PAI_TASKS_DIRECT_STUCK_S";
 /// The least [`STUCK_SWITCH`] takes.
 pub const STUCK_LEAST_S: u64 = 10;
 
@@ -529,7 +529,7 @@ pub const BUSY_RETRY: Duration = Duration::from_secs(1);
 pub const RESETTING_WHY: &str = "the agent is starting a fresh conversation";
 
 /// The context of the lamp's Hermes model (`hermes_config::MODEL`, the
-/// voice's DeepSeek through lamp-cloud's forwarder), in tokens. Not read
+/// voice's DeepSeek through pai-cloud's forwarder), in tokens. Not read
 /// from the model: taken as OpenClaw's 128k, the smaller of what that
 /// model is said to take, so a rotation comes early rather than late.
 pub const HERMES_CONTEXT_TOKENS: u64 = 128_000;
@@ -600,7 +600,7 @@ pub fn skill_words(engine: EngineKind, prompt: &str, deadline: Duration) -> Stri
     )
 }
 
-/// How a run ended, as lamp-tasks keeps it.
+/// How a run ended, as pai-tasks keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum End {
     Answered(String),
@@ -660,7 +660,7 @@ impl Stop {
 }
 
 /// A direct turn as the steps' reader sees it (#9211, `steps.rs`): its run
-/// id once handed over (lamp-tasks' own key, `lamp-<name>-<n>`, which the
+/// id once handed over (pai-tasks' own key, `lamp-<name>-<n>`, which the
 /// gateway keeps as the run's id), when its hand-over began (ms since
 /// 1970), whether it ended, and when: its run's last event as the gateway
 /// told it (`Progress::updated_at`), when known.
@@ -752,9 +752,9 @@ struct Inner {
     waiting_ready: u32,
     /// Estimated tokens in the kept conversation (4 characters a token).
     tokens: u64,
-    /// Turns handed over since lamp-tasks' start, for the journal.
+    /// Turns handed over since pai-tasks' start, for the journal.
     turns: u64,
-    /// Turns handed into the kept conversation since lamp-tasks' start or
+    /// Turns handed into the kept conversation since pai-tasks' start or
     /// its last reset: [`near_limit`]'s count for a session that keeps none.
     session_turns: u64,
     resets: u64,
@@ -1054,7 +1054,7 @@ impl Direct {
     /// switch is under way; else `Some` of since when, the switch's start
     /// while one is under way, or the moment the pump found the gateway
     /// down or still starting (after a crash, a try again from the app, or
-    /// lamp-tasks' own start: none before its first look). A crash and
+    /// pai-tasks' own start: none before its first look). A crash and
     /// restart is no switch, but its gateway still serves no task until it
     /// answers (lamp-ee17, 1 Dec: listening at 108 s, the first task served
     /// at 5.5 min).
@@ -1089,7 +1089,7 @@ impl Direct {
     /// engine (to `to`): every turn not yet ended, queued or running, ends
     /// at once with [`SWITCHED`] (told as a stopped task); a running one is
     /// also aborted on its gateway, best effort, on a thread of its own so
-    /// the caller (lamp-tasks' main loop) never waits behind the session.
+    /// the caller (pai-tasks' main loop) never waits behind the session.
     /// The number of turns ended.
     fn end_for_switch(self: &Arc<Self>, to: Option<EngineKind>) -> usize {
         let mut inner = self.lock();
@@ -2865,7 +2865,7 @@ pub fn skill_turn(
     let ended = direct.wait_end(&agent, until, stopped);
     let took = began.elapsed().as_secs();
     let line = format!(
-        "[lamp-tasks] skill task {}: ended, {}'s gateway says idle, after {took} s; its agent: started (the lamp's default agent)",
+        "[pai-tasks] skill task {}: ended, {}'s gateway says idle, after {took} s; its agent: started (the lamp's default agent)",
         run.run,
         label(direct.engine)
     );
@@ -2906,7 +2906,7 @@ pub fn skill_turn(
                     run.deadline.as_secs()
                 ))
             } else {
-                Err("the run was ended as lamp-tasks stops".into())
+                Err("the run was ended as pai-tasks stops".into())
             }
         }
     }
@@ -2926,12 +2926,12 @@ thread_local! {
 /// The lamp's default engine now, as the runtime reads it from its lamp
 /// side ([`set_lamp_default`]).
 type DefaultReader = Box<dyn Fn() -> Option<EngineKind> + Send + Sync>;
-static LAMP_DEFAULT: OnceLock<DefaultReader> = OnceLock::new();
+static PAI_DEFAULT: OnceLock<DefaultReader> = OnceLock::new();
 
 /// Set once by the runtime: how the lamp's default engine is read now
 /// (the first of `lamp_order`, the app's choice live).
 pub fn set_lamp_default(read: impl Fn() -> Option<EngineKind> + Send + Sync + 'static) {
-    let _ = LAMP_DEFAULT.set(Box::new(read));
+    let _ = PAI_DEFAULT.set(Box::new(read));
 }
 
 /// A test's lamp default on its own thread (`Some(None)`: none known).
@@ -2996,7 +2996,7 @@ pub fn not_default_for(launch: &Launch) -> Option<LaunchOutcome> {
 /// set (no lamp side), `Some(None)` with no default.
 #[cfg(not(test))]
 fn current_default() -> Option<Option<EngineKind>> {
-    LAMP_DEFAULT.get().map(|read| read())
+    PAI_DEFAULT.get().map(|read| read())
 }
 
 /// In the crate's tests, a test's own default only ([`set_test_default`]).
@@ -3058,7 +3058,7 @@ pub struct Switched {
 /// gateway again at once ([`Direct::look_again_for_switch`]), so
 /// [`gateway_said`] says `switching` until it answers. The first look only
 /// notes the default (a start is no switch); no reader set: nothing. Called
-/// by the app's `app_engine_default` at once, and by lamp-tasks' main loop
+/// by the app's `app_engine_default` at once, and by pai-tasks' main loop
 /// every [`SWITCH_LOOK_EVERY`] for any other change of the lamp's order.
 /// The journal's "agent switch started" line is the "switch started" event
 /// (the app's `gateway` going `switching`; the lamp says no line for it,
@@ -3097,7 +3097,7 @@ pub fn switch_check() -> Option<Switched> {
     Some(Switched { from, to: now })
 }
 
-/// How often lamp-tasks' main loop looks for a change of the lamp's default
+/// How often pai-tasks' main loop looks for a change of the lamp's default
 /// agent that did not come through `app_engine_default` ([`switch_check`]).
 pub const SWITCH_LOOK_EVERY: Duration = Duration::from_secs(1);
 
@@ -3177,7 +3177,7 @@ fn not_ready_code(error: &Error) -> pai_msgs::EngineNotReady {
 /// Whether `engine` is the lamp's default now, or none is read.
 #[cfg(not(test))]
 fn default_is(engine: EngineKind) -> bool {
-    LAMP_DEFAULT.get().is_none_or(|read| read() == Some(engine))
+    PAI_DEFAULT.get().is_none_or(|read| read() == Some(engine))
 }
 
 /// In the crate's tests, a test's own default only: a runtime test's
@@ -3227,19 +3227,19 @@ pub fn takes_runs(engine: EngineKind, gateway: bool) -> bool {
 
 /// The second line of lamp-update's namespaced wrapper for Codex or Claude
 /// Code (`/usr/local/bin/<engine>`, #9671), `@E@` the engine.
-pub const FENCED_MARK: &str = "# lampOS: @E@ in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update.\n";
+pub const FENCED_MARK: &str = "# lampOS: @E@ in its own namespace for pai-tasks' direct runs (#9646 #9647). Written by lamp-update.\n";
 /// A line that wrapper has: no caller's token, socket or run network
 /// reaches the agent.
-pub const FENCED_UNSET: &str = "unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET\n";
+pub const FENCED_UNSET: &str = "unset PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET PAI_NS_NET\n";
 /// That wrapper's last line, `@E@` the engine: the agent starts only in
 /// its namespace script ([`FENCED_NS`]).
-pub const FENCED_EXEC: &str = "exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/@E@-ns \"$@\"\n";
+pub const FENCED_EXEC: &str = "exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/@E@-ns \"$@\"\n";
 /// The namespace script of that wrapper, `@E@` the engine.
-pub const FENCED_NS: &str = "/usr/local/lib/lampos/@E@-ns";
-/// The line that namespace script has when it shows lamp-tasks'
+pub const FENCED_NS: &str = "/usr/local/lib/pai/@E@-ns";
+/// The line that namespace script has when it shows pai-tasks'
 /// skill-start socket folder (as `hermes-gateway-ns` does): without it, the
 /// agent can't claim a run's start.
-pub const FENCED_NS_START: &str = "Q=/run/lampos-skill-start\n";
+pub const FENCED_NS_START: &str = "Q=/run/pai-skill-start\n";
 
 /// Whether `wrapper` is lamp-update's namespaced wrapper for `engine`
 /// ([`FENCED_MARK`], [`FENCED_UNSET`], [`FENCED_EXEC`] last) and `script`
@@ -3523,7 +3523,7 @@ fn listed_of_run(run: &Run) -> Listed {
 }
 
 /// A run's row as `harness ps` gave it ([`listed_of_run`]), for tests and
-/// the docs: `engine`'s session, `progress` the gateway's, `end` lamp-tasks'.
+/// the docs: `engine`'s session, `progress` the gateway's, `end` pai-tasks'.
 pub fn listed_of(
     engine: EngineKind,
     agent: &str,

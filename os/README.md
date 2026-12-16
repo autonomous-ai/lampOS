@@ -23,7 +23,7 @@ Start in [`crates/`](crates/) for Rust code or [`deploy/`](deploy/) for service
 units and settings. Build and test tools live in [`tools/`](tools/) and test
 data in [`fixtures/`](fixtures/). The [documentation](docs/) includes the
 [installation guide](docs/install.md) and architecture notes.
-The OS uses `os/sdk/` internally for compatibility. New projects start with
+The [script helper](crates/tasks/script-helper/README.md) supports skills the robot writes. New projects start with
 the developer kit in [`sdk/`](../sdk/README.md) at the repository root.
 
 Each robot has two files in `robots/<id>/`.
@@ -68,9 +68,9 @@ establish that Linux formatting was checked.
 
 ## Current components
 
-Cargo packages under `os/crates/` use `pai-`. For now, the programs a lamp
-runs keep their `lamp-` names. For example, `cargo build -p pai-voice`
-produces `target/debug/lamp-voice`.
+Cargo packages and programs under `os/crates/` generally use `pai-`.
+For example, `cargo build -p pai-voice` produces `target/debug/pai-voice`.
+The `pai-update` package still builds `lamp-update`.
 
 | Package | Responsibility |
 | --- | --- |
@@ -106,7 +106,7 @@ Run these commands from `os/`.
 ```sh
 cargo run -p pai-sound-fixtures -- render .cache/acoustic .cache/render-first.json
 cargo run -p pai-sound-fixtures -- verify .cache/acoustic
-cargo run --release -p pai-ipc --bin lamp-ipc-probe -- --samples 1000
+cargo run --release -p pai-ipc --bin pai-ipc-probe -- --samples 1000
 cargo run --release -p pai-audio -- bench-aec 6000
 cargo run -p pai-voice-eval -- fake-run --out NEW_RUN_DIRECTORY
 ```

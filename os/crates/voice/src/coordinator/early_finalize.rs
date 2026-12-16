@@ -1,11 +1,11 @@
-//! A line's words asked for at a pause (`LAMP_SECOND_EARLY_FINALIZE=on`,
+//! A line's words asked for at a pause (`PAI_SECOND_EARLY_FINALIZE=on`,
 //! the first builder on #1722, 20 Oct 07:20 and 07:36). On lamp-4ace the
 //! speech-to-text service never ends a line on its own: the lamp's quiet
 //! tail, its noise floor and the canceller's residue, isn't silence to it.
 //! So at every line's end the second route sent `Finalize` and waited
 //! 270–300 ms for words it could have had already. With this, once the
 //! line has gone quiet for [`QUIET_BLOCKS`] ([`SOON_QUIET_BLOCKS`] with
-//! `LAMP_SECOND_PAUSE_OFFER_SOON=on`), the coordinator tells the
+//! `PAI_SECOND_PAUSE_OFFER_SOON=on`), the coordinator tells the
 //! second route (`ProviderInput::Paused`), which asks for the words so far
 //! and keeps the stream open: speech that goes on comes as new finals, and
 //! at the end the words are usually there.
@@ -16,7 +16,7 @@
 //! a halting speaker doesn't cut the service's segments every word. The
 //! Live worker takes nothing from it.
 
-pub const ENVIRONMENT: &str = "LAMP_SECOND_EARLY_FINALIZE";
+pub const ENVIRONMENT: &str = "PAI_SECOND_EARLY_FINALIZE";
 
 /// 150 ms of quiet, in the detector's 10 ms blocks.
 pub(super) const QUIET_BLOCKS: u16 = 15;
@@ -26,7 +26,7 @@ pub(super) const SPEECH_BLOCKS: u16 = 30;
 pub(super) const SOON_QUIET_BLOCKS: u16 = 10;
 
 pub(super) fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Whether [`SOON_ENVIRONMENT`] is `on`.
@@ -54,7 +54,7 @@ impl Default for EarlyFinalize {
 }
 
 impl EarlyFinalize {
-    /// The asks at [`SOON_QUIET_BLOCKS`] (`LAMP_SECOND_PAUSE_OFFER_SOON=on`).
+    /// The asks at [`SOON_QUIET_BLOCKS`] (`PAI_SECOND_PAUSE_OFFER_SOON=on`).
     pub(super) fn soon() -> Self {
         Self {
             quiet: SOON_QUIET_BLOCKS,
@@ -121,7 +121,7 @@ mod tests {
         assert_eq!(asked_at, [QUIET_BLOCKS]);
     }
 
-    /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: one ask a pause, at 100 ms of it.
+    /// `PAI_SECOND_PAUSE_OFFER_SOON=on`: one ask a pause, at 100 ms of it.
     #[test]
     fn soon_asks_once_at_100_ms() {
         let mut early = EarlyFinalize::soon();
@@ -153,7 +153,7 @@ mod tests {
         assert_eq!(asks(&mut early, 1, &line), 2);
     }
 
-    /// With `LAMP_SECOND_PAUSE_OFFER_SOON=on` the same line still asks at
+    /// With `PAI_SECOND_PAUSE_OFFER_SOON=on` the same line still asks at
     /// most twice: the speech needed between asks is unchanged.
     #[test]
     fn soon_three_short_pauses_in_one_line_ask_at_most_twice() {

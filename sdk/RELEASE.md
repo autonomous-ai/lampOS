@@ -18,9 +18,9 @@ may speak. Explicit speech requests retain the one-time old-parser fallback.
 ## Install and connect
 
 Use Python 3.10+ and a virtual environment. The laptop and lamp must share a
-network. Turn on **Connect SDK** in the app: in v1 that switch also enables the
-kit. Teams do not need shell access. The organiser's fallback is
-`sudo lamp-setup kit on` on the lamp.
+trusted network. The bridge starts automatically after setup. Anyone on that
+network can use it. The owner can turn **Connect SDK** off in the app and
+restore it there later.
 
 Install the library with the one line in [the start page](README.md#1-set-up),
 using its virtual environment setup. In that active environment:
@@ -49,7 +49,7 @@ PyPI's unrelated package named `lamp` is not this kit.
 | Think fast | Ask the lamp's configured chat model for a short answer. `pai.think_fast(prompt)` returns text; `persona=False` requests a plain model response. It does not speak automatically. |
 | Think slow | Give the lamp's agent a task with `pai.think_slow(task, on_step=print)`. It returns text without Task news by default; opt in with `say=True` (0.1.48). It follows the task to its final answer; a lamp as shipped sends no agent steps, so `on_step` sees none there. |
 | Physical Skills | New lamp behaviours with two small files and no code: `pai skill check`, `push`, `ls` and `rm` (start page, Part 2). Proactive Skills start themselves when the lamp notices something. They run on a real lamp. |
-| Simulated lamp | `pai sim` stands in for a lamp on a laptop without one: topics, services, deploy. Nothing moves or speaks, and it has no camera, microphone or Physical Skills. |
+| Simulated lamp | `pai sim` stands in for a lamp on a laptop without one: topics, services, deploy. In the rc4 checkout, Mirror shows what it says and can read it aloud. It has no camera, microphone or Physical Skills. |
 | Generated reference | Browse [topic fields and service shapes](reference/). |
 | Deploy | Copy a Python file or folder to the lamp, start it, inspect its state/logs, and stop or remove it with `pai`. |
 
@@ -70,7 +70,7 @@ pai start team
 
 Deploy accepts a Python file or a folder whose default entry is `main.py`, up
 to 5 MiB. A program can use `pai.connect()` without a host: its `ROBOT` points
-to the local lamp. `pai.deployed()` returns its app name from `LAMP_APP`.
+to the local lamp. `pai.deployed()` returns its app name from `PAI_APP`.
 
 An exit 0 means **finished** and stops automatic restarts in the current bridge
 session. After the bridge saves the finished record, that state survives restart
@@ -106,9 +106,46 @@ a run of at least 30 seconds resets that delay. Use
 - **Topics:** a client-created event topic leaves the channel list about ten
   seconds after its last publisher leaves. A declared latest topic keeps its
   channel and value after the publisher leaves; this is not durable storage.
-- **Simulated lamp:** `pai sim` has no camera, microphone or Physical Skills, and nothing moves or speaks;
-  programs that sense the room, and Physical Skills, need a real lamp.
+- **Simulated lamp:** `pai sim` has no camera, microphone or Physical Skills. The rc4 checkout adds optional browser speech.
+  Programs that sense the room, and Physical Skills, need a real lamp.
 
 Ask the organiser/help desk named on your lamp card for help. Bring the label,
 library version, `pai doctor` output and exact error. Clean-laptop installation, venue access and human timing remain checks for the
 actual released build; these notes alone do not certify them.
+
+## Stage the full virtual lamp before publishing
+
+Use the renamed OS on main. The release owner creates a draft targeting the
+full commit SHA of main with tag `physical-ai-sdk-<version>` from
+`sdk/python/pyproject.toml`. Mark a candidate as a pre-release. From that
+same checkout, run the following with Python 3.11 or later.
+
+```sh
+version=$(python3 -c 'import tomllib; print(tomllib.load(open("sdk/python/pyproject.toml","rb"))["project"]["version"])')
+gh workflow run lampos-sim-bundle.yml --ref main -f tag="physical-ai-sdk-$version"
+```
+
+Check the workflow summary for the draft SHA and 14 verified assets. Each
+platform (macOS arm64 and Linux x64) gets a base, voice and full archive.
+Both use one MuJoCo archive. Each archive has a matching `.sha256` file.
+If main moved, an upload was partial or a digest failed, keep the draft
+private and reconcile the target and existing assets before retrying.
+The workflow never overwrites assets. The release owner publishes manually.
+
+After publication, use fresh signed-out accounts on both platforms. Run the
+hackathon page verbatim, including the unpinned command below.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
+```
+
+In another terminal, run `export ROBOT=127.0.0.1:8765`, then `pai hello`.
+Check the selected version and compare the following output with the draft SHA.
+
+```sh
+cat "${XDG_CACHE_HOME:-$HOME/.cache}"/lampos-sim/bin/lamp-sim-*/COMMIT
+```
+
+Stop the simulator and repeat with `bash -s -- --full` in place of `bash`.
+Check that the MuJoCo world, memory and policy start. Record both platforms
+on #10936. A cached download or a pinned tag cannot prove public discovery.

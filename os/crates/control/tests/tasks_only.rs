@@ -1,6 +1,6 @@
-//! `lamp-control serve` with the door off (#6059, the first builder's (b)):
+//! `pai-control serve` with the door off (#6059, the first builder's (b)):
 //! the owner's side (`--admin-socket`) is served and nothing listens on the
-//! network. The Connect SDK flag alone opens the listener.
+//! network. The listener defaults on until explicitly disabled.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -29,7 +29,7 @@ fn free_port() -> u16 {
 
 /// `serve` with only the test's own paths, the door as given.
 fn serve(dir: &Path, port: u16, door: bool) -> Child {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-control"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-control"));
     command
         .args([
             "serve",
@@ -48,8 +48,8 @@ fn serve(dir: &Path, port: u16, door: bool) -> Child {
         .arg("--run-socket")
         .arg(dir.join("admin/run.sock"))
         .args(["--listen", &format!("127.0.0.1:{port}")])
-        .env_remove("LAMP_CONTROL_RUN_SOCKET_USER")
-        .env_remove("LAMP_CONTROL_LOCAL_AGENT")
+        .env_remove("PAI_CONTROL_RUN_SOCKET_USER")
+        .env_remove("PAI_CONTROL_LOCAL_AGENT")
         .arg("--app-socket")
         .arg(dir.join("admin/apps.sock"))
         .stdin(Stdio::null())
@@ -58,20 +58,17 @@ fn serve(dir: &Path, port: u16, door: bool) -> Child {
     let folder = dir.join("kit/on");
     std::fs::create_dir_all(&folder).unwrap();
     let flag = folder.join("developer.conf");
-    if door {
-        use std::os::unix::fs::PermissionsExt;
-        for p in [&folder, folder.parent().unwrap()] {
-            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        std::fs::write(&flag, pai_msgs::kit::ON).unwrap();
-        std::fs::set_permissions(&flag, std::fs::Permissions::from_mode(0o644)).unwrap();
-    } else {
-        let _ = std::fs::remove_file(&flag);
+    use std::os::unix::fs::PermissionsExt;
+    for p in [&folder, folder.parent().unwrap()] {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    command
-        .arg("--kit-flag")
-        .arg(flag)
-        .env("LAMP_CONTROL", "on");
+    if door {
+        assert!(!flag.exists(), "untouched setup");
+    } else {
+        std::fs::write(&flag, pai_msgs::kit::OFF).unwrap();
+        std::fs::set_permissions(&flag, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    command.arg("--kit-flag").arg(flag).env("PAI_CONTROL", "on");
     command.spawn().unwrap()
 }
 
@@ -144,11 +141,13 @@ fn restarted_with_developer_access_off_no_computer_reaches_the_lamp_and_the_owne
     let on = serve(&dir, port, true);
     assert!(wait_for(|| UnixStream::connect(&admin).is_ok()));
     assert!(wait_for(|| TcpStream::connect(("127.0.0.1", port)).is_ok()));
+    let clients = ask(&admin, r#"{"clients": true}"#);
+    assert!(clients.contains("\"listening\":true"), "{clients}");
     let made = ask(&admin, r#"{"code": {"grants": ["light"]}}"#);
     assert!(made.contains("\"code\""), "{made}");
     let mut held = TcpStream::connect(("127.0.0.1", port)).unwrap();
     held.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    // The helper's restart with the drop-in gone: the old process ends, the
+    // The helper's restart with explicit Off: the old process ends, the
     // new one starts with the door off.
     stop(on);
     let mut byte = [0u8; 1];

@@ -323,7 +323,7 @@ fn a_walk_owned_line_carries_its_exact_words_and_only_a_fixed_line_is_marked() {
     assert_eq!(own_words(&older), None);
 }
 
-/// The onboarding file as lamp-voice shipped it before #3769, which an
+/// The onboarding file as pai-voice shipped it before #3769, which an
 /// older updater's `install` still writes from its own built-in copy.
 pub(crate) const BEFORE_3769: &str = include_str!("before_3769.toml");
 

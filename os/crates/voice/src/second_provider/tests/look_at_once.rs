@@ -1,4 +1,4 @@
-//! `LAMP_LOOK_SAYS_AT_ONCE` (lamp-6baf, 11 Dec, request 14: the route's own
+//! `PAI_LOOK_SAYS_AT_ONCE` (lamp-6baf, 11 Dec, request 14: the route's own
 //! "Let me look." went to the voice 1647 ms after the words, once the forced
 //! round's call came). With the switch, a spoken line the look's force makes
 //! call `take_a_look` hears the phrase as its round is asked; the model's
@@ -40,7 +40,7 @@ impl Went {
 }
 
 /// An engine looking by its call, its eye always with a picture, with the
-/// switch `on` and `LAMP_LOOK_BEFORE_WORDS` as `before_words`.
+/// switch `on` and `PAI_LOOK_BEFORE_WORDS` as `before_words`.
 fn engine_with(script: Arc<Script>, on: bool, before_words: bool) -> Engine {
     let (engine, _, _) = scripted(script);
     engine
@@ -115,6 +115,7 @@ fn look_turn(request: u64) -> ProviderInput {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: None,
     }
 }
@@ -129,7 +130,7 @@ fn look_call() -> net::Result<ChatEvent> {
 
 /// Request 14's shape: the forced round calls the look 1.6 s on. With the
 /// switch the phrase is said before that round's first event, once, and the
-/// call looks as before; with or without `LAMP_LOOK_BEFORE_WORDS`.
+/// call looks as before; with or without `PAI_LOOK_BEFORE_WORDS`.
 #[tokio::test(start_paused = true)]
 async fn a_forced_line_hears_the_phrase_as_its_round_is_asked() {
     for before_words in [true, false] {
@@ -165,7 +166,7 @@ async fn a_line_not_forced_and_the_switch_off_say_it_after_the_call() {
 }
 
 /// The model's own "Let me look." beside its call is never a second one:
-/// held with `LAMP_LOOK_BEFORE_WORDS`, dropped as a leading look phrase
+/// held with `PAI_LOOK_BEFORE_WORDS`, dropped as a leading look phrase
 /// without it.
 #[tokio::test(start_paused = true)]
 async fn the_rounds_own_phrase_is_never_said_twice() {
@@ -215,7 +216,7 @@ async fn the_look_turn_after_it_does_not_say_it_again() {
 }
 
 /// The forced round answers with no look call, with or without
-/// `LAMP_LOOK_BEFORE_WORDS`: its words are held (never words before the
+/// `PAI_LOOK_BEFORE_WORDS`: its words are held (never words before the
 /// picture after the phrase, in any language) and the look is asked as the
 /// call would ask it; an empty round too.
 #[tokio::test(start_paused = true)]
@@ -407,8 +408,8 @@ async fn phrase_of(engine: &mut Engine, request: u64) {
 }
 
 /// An engine as [`engine_with`], the switch on, keeping the look's ask
-/// (`LAMP_LOOK_TOLD`, on in the product) and parking a look a newer line
-/// begins over (`LAMP_LOOK_OUTLASTS_WORDLESS`).
+/// (`PAI_LOOK_TOLD`, on in the product) and parking a look a newer line
+/// begins over (`PAI_LOOK_OUTLASTS_WORDLESS`).
 fn engine_parking(script: Arc<Script>) -> Engine {
     engine_with(script, true, true)
         .telling_looks_what_was_said(true)
@@ -420,7 +421,7 @@ fn engine_parking(script: Arc<Script>) -> Engine {
 /// ("What time is it?") begins, and the coordinator, which took the phrase
 /// as a look its words asked and parked it, holds it for B (`LookHeld`). A's
 /// ask was kept as its phrase was said, so B's begin parks it in the route
-/// too, and with `LAMP_LOOK_CARRIES_STILL` B carries A's still, A's words
+/// too, and with `PAI_LOOK_CARRIES_STILL` B carries A's still, A's words
 /// its question, and answers both. Before, the route had nothing parked: A
 /// was dropped and B answered alone.
 #[tokio::test(start_paused = true)]
@@ -467,7 +468,7 @@ async fn a_line_that_cuts_in_before_the_call_carries_the_look() {
 }
 
 /// A wordless line (room sound) begun during the forced round 1, with
-/// `LAMP_LOOK_OUTLASTS_WORDLESS`: A's look is parked, not let go, and once
+/// `PAI_LOOK_OUTLASTS_WORDLESS`: A's look is parked, not let go, and once
 /// the line came to no words the coordinator sends A's look turn on
 /// (`look_of`): it takes A's ask, says no look phrase of its own, and
 /// answers.
@@ -521,6 +522,7 @@ async fn a_wordless_line_during_round_1_parks_the_look_and_it_resumes() {
         text: crate::speak_up::LOOK_FULL_NOTE.into(),
         look: true,
         quoted: false,
+        news: false,
         look_of: Some(1),
     });
     let went = turn_went(&mut engine).await;

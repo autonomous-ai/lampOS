@@ -196,7 +196,7 @@ mod tests {
     fn message() -> Message {
         Message {
             header: serde_json::from_value(json!({"topic":"actions/done","kind":"event",
-                "enc":"json","type":"lamp_msgs/ActionDone","source":"actions",
+                "enc":"json","type":"pai_msgs/ActionDone","source":"actions",
                 "boot":"0123456789abcdef","seq":1,"at_us":2,"at_unix_ms":3})).unwrap(),
             payload: br#"{"server":"actions","caller":"voice","operation":"volume_to","outcome":"done","elapsed_us":410,"request_id":1}"#.to_vec(),
             gap: 0, publisher_restarted: false, expired: false,
@@ -252,7 +252,7 @@ mod tests {
             .unwrap();
         // The bus passes legacy untyped traffic to its reader. Exercise an
         // explicitly wrong declared type, which it discards and counts.
-        let wrong = pai_bus::Declaration::new("lamp_msgs/OtherType", 1, pai_bus::Kind::Event);
+        let wrong = pai_bus::Declaration::new("pai_msgs/OtherType", 1, pai_bus::Kind::Event);
         let mut publisher = bus
             .publisher_declared(ActionDone::TOPIC, &wrong, "bad")
             .unwrap();

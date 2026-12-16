@@ -395,6 +395,13 @@ mod tests {
         let before = exec_start(&lamp.units).unwrap();
         assert_eq!(lamp.run(GITHUB_STABLE), Moved::Moved);
         assert_eq!(lamp.reloads, 1);
+        // #10932 removed the switch and its mention in the header. Everything
+        // else, including ExecStart and recovery instructions, stays byte-exact.
+        let stable = include_str!("../tests/fixtures/21233/zz-cdn-feed.conf.fixture");
+        assert_eq!(
+            fs::read_to_string(lamp.drop_in()).unwrap(),
+            stable.replacen("(#7728, LAMP_UPDATE_CDN_FEED)", "(#7728)", 1)
+        );
         let after = exec_start(&lamp.units).unwrap();
         assert_eq!(feed(&after), Some(CDN));
         assert_eq!(after, before.replace(GITHUB_STABLE, CDN));
@@ -726,15 +733,21 @@ mod tests {
 
     #[test]
     fn a_product_unit_lamp_on_the_cdn_falls_back_after_an_hour() {
-        assert!(
-            include_str!("../../../deploy/product/lamp-update.service")
-                .contains(&format!("serve --channel-url {CDN} "))
-        );
+        // Field clients have these literal addresses. Deriving the expected
+        // URLs from the current constants would allow both ends to drift.
+        let cdn = "https://cdn.autonomous.ai/lampos/stable/";
+        let github = "https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/";
+        let unit = include_str!("../../../deploy/product/lamp-update.service");
+        let start = unit
+            .lines()
+            .find(|line| line.starts_with("ExecStart="))
+            .unwrap();
+        assert!(start.contains(&format!("serve --channel-url {cdn} --channel lamp-voice ")));
         let folder = tempfile::tempdir().unwrap();
         let records = folder.path();
         let config = Config {
             root: folder.path().into(),
-            ..following(CDN)
+            ..following(cdn)
         };
         // The round falls back (main.rs: `round_on` when this holds), and so
         // does its own confirm, done again on GitHub once `due`.
@@ -742,16 +755,16 @@ mod tests {
         let t0 = 1_800_000_000_000;
         for minutes in [0, 59] {
             let (_, read) = round_at(records, &config, t0 + minutes * MINUTE, down());
-            assert_eq!(read, [CDN], "{minutes}");
+            assert_eq!(read, [cdn], "{minutes}");
         }
         assert!(!due(records, t0 + 59 * MINUTE));
         assert!(due(records, t0 + 60 * MINUTE));
         let (outcome, read) = round_at(records, &config, t0 + 60 * MINUTE, down());
         assert_eq!(outcome, Outcome::Switched(14923));
-        assert_eq!(read, [CDN, GITHUB_STABLE]);
+        assert_eq!(read, [cdn, github]);
         // Never sticky: the CDN read again, the CDN only.
         let (_, read) = round_at(records, &config, t0 + 61 * MINUTE, Outcome::UpToDate(14923));
-        assert_eq!(read, [CDN]);
+        assert_eq!(read, [cdn]);
         assert!(!due(records, t0 + 61 * MINUTE));
         // Only a serve that acts, only on the CDN.
         assert!(!falls_back(&config, false));

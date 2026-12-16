@@ -1,7 +1,7 @@
 //! #3945's c0a4 run 2 (29 Oct): within a conversation, a cut "Ma'am, could
 //! … you pass me the salt" was let out, then "Sir, what time is this?" was
 //! held, and the cut words were answered in its place
-//! (`LAMP_JOIN_CUT_WORDS`). With `LAMP_NAME_SAID_TO_A_PERSON=on` words cut
+//! (`PAI_JOIN_CUT_WORDS`). With `PAI_NAME_SAID_TO_A_PERSON=on` words cut
 //! short are let go, not answered in a held line's place, when they or the
 //! held line open with a word said to a person
 //! ([`Engine::letting_go_cut_words_said_to_a_person`]).

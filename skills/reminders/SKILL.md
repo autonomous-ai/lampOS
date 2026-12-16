@@ -25,7 +25,7 @@ five minutes", and says it. Nothing more: no gesture, no light.
   skill look at the face, if one is in view. Voice says it in this skill's own words
   (`[reminder.words]` in its `skill.toml`, #940, `docs/skills.md`), and
   acknowledges it to Schedule only once it was heard whole. With
-  `LAMP_SCHEDULE_SPEAK=skill` the voice waits up to 10 s for this skill,
+  `PAI_SCHEDULE_SPEAK=skill` the voice waits up to 10 s for this skill,
   then says the reminder itself, so a reminder never waits on this skill.
 
 A positive count is an opportunity, not a delivery identity. Voice selects

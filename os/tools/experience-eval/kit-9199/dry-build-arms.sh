@@ -26,5 +26,7 @@ rm -rf "$T/o"; case_ found-other-build 64 "+neither arm's build" DRY_SEQ=20500
 rm -rf "$T/o"; case_ climb-fails-is-held 1 $'+did not climb to 20760\n+HELD: block B1 could not be put on 20760\n-put-back OK' DRY_SEQ=20760 DRY_NOW=08:30 AB_ORDER=AB DRY_CLIMB_FAIL=1
 rm -rf "$T/o"; case_ stable-feed-not-B 64 $'+the stable feed names\n-restore-stable' DRY_SEQ=20760 DRY_STABLE=20800
 rm -rf "$T/o"; case_ prep-drop 0 $'+restore-stable-lamp.sh 20631\n+PREP: block A1 first' DRY_SEQ=20760 DRY_NOW=08:40 AB_ORDER=AB PREP=1
-case_ putback-climbs 0 $'+unrefuse 20760\n+climbed: lamp-361f on 20760\n+put-back OK' DRY_SEQ=20631 DRY_HELD=1 DRY_REFUSED=20760 "DRY_NEXT=$DL" PUTBACK=1
+case_ putback-climbs 0 $'+unrefuse 20760\n+climbed: lamp-361f on 20760\n+put-back OK' DRY_SEQ=20631 DRY_HELD=1 DRY_REFUSED=20760 "DRY_NEXT=$DL" DRY_NOW=10:00 PUTBACK=1
+rm -rf "$T/o"; case_ nap-free-jade 0 $'+block B1 on 20760\n-TIME:' DRY_SEQ=20760 DRY_NOW=12:45 AB_ORDER=BA NAP_FREE=1 ONLY_PAIR=1 NOT_AFTER=16:45
+rm -rf "$T/o"; case_ nap-free-other-lamp 64 '+NAP_FREE=1 is for lamp-361f only' LAMP=lamp-9adf DRY_SEQ=20760 NAP_FREE=1
 echo "DRY $PASS/$N PASS"; [[ $PASS == "$N" ]]

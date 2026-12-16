@@ -12,9 +12,9 @@ pub struct Rise {
 
 impl Rise {
     pub fn from_environment() -> Self {
-        let bus = (std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on"))
+        let bus = (pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on"))
             .then(|| {
-                std::env::var_os(pai_bus::ROOT_VARIABLE)
+                pai_env::var_os(pai_bus::ROOT_VARIABLE)
                     .filter(|root| !root.is_empty())
                     .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.into())
             })

@@ -245,7 +245,7 @@ pub struct ActionDone {
 }
 
 impl ActionDone {
-    pub const TYPE: &str = "lamp_msgs/ActionDone";
+    pub const TYPE: &str = "pai_msgs/ActionDone";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "actions/done";
     pub const MAX_BYTES: usize = 512;

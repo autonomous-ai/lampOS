@@ -95,7 +95,7 @@ pub(crate) fn start(progress: &Path, socket: PathBuf) -> io::Result<Shared> {
     let known = crate::known_faces::known_file_of(&socket);
     let transport = Socket {
         path: socket,
-        eyes_uid: pai_ipc::caller::uid_named("lampos"),
+        eyes_uid: pai_ipc::caller::uid_named("pai"),
         #[cfg(test)]
         verifier: None,
         runtime: tokio::runtime::Builder::new_current_thread()
@@ -229,7 +229,7 @@ impl Socket {
                     let permitted = pai_ipc::caller::is_unit_as(
                         peer.as_ref(),
                         self.eyes_uid,
-                        "lamp-eyes.service",
+                        "pai-eyes.service",
                     );
                     #[cfg(test)]
                     let permitted = self

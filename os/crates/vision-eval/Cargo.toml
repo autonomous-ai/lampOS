@@ -14,5 +14,5 @@ pai-ipc = { path = "../ipc" }
 workspace = true
 
 [[bin]]
-name = "lamp-vision-eval"
+name = "pai-vision-eval"
 path = "src/main.rs"

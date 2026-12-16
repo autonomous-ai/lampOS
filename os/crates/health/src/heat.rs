@@ -66,7 +66,7 @@ pub struct Change {
     /// board holding its processors back made it hot.
     pub held: Option<Duration>,
     /// The busiest processes since the last reading, as the board's heat
-    /// finding names them (`lamp-eyes 44%, lamp-voice 20%`); empty when
+    /// finding names them (`pai-eyes 44%, pai-voice 20%`); empty when
     /// not known.
     pub busiest: String,
 }

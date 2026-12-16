@@ -1,5 +1,7 @@
 # Realtime tests
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 **Status: temporary, to be reviewed.** Since 2026-10-15 the tests that wait
 on the real clock form the nextest test group `realtime`
 ([`.config/nextest.toml`](../.config/nextest.toml)). Until 2026-10-17 pull
@@ -66,23 +68,23 @@ The group is a nextest filterset, written twice in `.config/nextest.toml`
 identical. Until 2026-10-17 it was written a third time, as the `pr`
 profile's exclusion:
 
-- `lamp-voice`'s `capture_hold_worker` tests, a module of its one integration
-  binary since #1806 (`binary_id(lamp-voice::it) & test(/^capture_hold_worker::/)`; the evaluator's
+- `pai-voice`'s `capture_hold_worker` tests, a module of its one integration
+  binary since #1806 (`binary_id(pai-voice::it) & test(/^capture_hold_worker::/)`; the evaluator's
   four, `serve_session`, `physical_loopback`, `serve_relay` and
-  `final_dispatch`, and six of `lamp-memory::health`'s seven tests left on
+  `final_dispatch`, and six of `pai-memory::health`'s seven tests left on
   2026-10-17, below);
-- one test of `lamp-voice`'s `coordinator::tests::endpoint_session`, named
+- one test of `pai-voice`'s `coordinator::tests::endpoint_session`, named
   exactly, `endpoint_fixture_reaps_on_panic_before_and_after_handoff` (the
   module's other 28 left on 2026-10-17, `hung_worker…` later that day, and
   `coordinator::tests::early_end` and `coordinator::tests::pilot_faults` on
   2026-10-16, below);
 - one single test that took 4 s or more outside those, named exactly:
-  `lamp-health::it`'s (one binary since #1806)
+  `pai-health::it`'s (one binary since #1806)
   `program::between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone`
-  (`lamp-actions::server`'s light test and `lamp-memory::health`'s
+  (`pai-actions::server`'s light test and `pai-memory::health`'s
   `the_environment_alone_does_not_enable_reporting_or_create_bus_data` left
   on 2026-10-17, below);
-- two tests of `lamp-skills::it`'s `skills::` (one binary since #1806),
+- two tests of `pai-skills::it`'s `skills::` (one binary since #1806),
   named exactly, that run the real
   program on the host's clock by design (#1806, Seventh's choice on
   2026-10-19): `asking_the_policy_on_the_hosts_clock_gives_up_after_its_wait`
@@ -92,12 +94,12 @@ profile's exclusion:
   and 3.6 s on ARM64. The reading pose's checks of a skill's definition,
   which need no clock, are a test of their own outside the group,
   `a_reading_pose_needs_a_known_mood_and_a_for_of_at_most_two_minutes`;
-- one more of `lamp-skills::it`'s `skills::`, named exactly,
+- one more of `pai-skills::it`'s `skills::`, named exactly,
   `asking_the_policy_a_hello_made_and_not_noticed_rests` (#1829, the
   reviewer's P3 on 2026-10-19): it skips the program's clock for the run
   itself, but waits up to 20 s of real time for the program to start and
   subscribe, and once missed that under a load of about 30;
-- two tests of `lamp-voice`'s `hand_controls`, named exactly, that count
+- two tests of `pai-voice`'s `hand_controls`, named exactly, that count
   the input pump's real wakes for a second by design (#1806, #1569 row 35,
   2026-10-19): `with_the_wait_an_idle_pump_wakes_five_times_a_second_and_stops_at_once`
   (at most 10 passes waiting, and a wake brought round within 100 ms;
@@ -139,14 +141,14 @@ profile's exclusion:
   (combined Voice 4,084/6/21). The identical-tree ARM64 run passed 7,497 cases
   with 53 reported skips. Neither observation establishes a host-load cause
   or erases the other;
-- two more of `lamp-skills::it`'s `skills::`, named exactly, that start the real
+- two more of `pai-skills::it`'s `skills::`, named exactly, that start the real
   program twice on the host's clock, a restart between, and wait 800 ms of
   real time for a nudge that must not come (#1837):
   `the_program_keeps_a_skill_off_across_a_restart` and
   `the_program_forgets_a_snooze_at_a_restart`;
 - tests with a real-clock bound that a loaded runner misses: none now. A
   test goes here only until it gets its own time; the bound the lamp runs
-  with is never raised for it. `lamp-voice`'s `coordinator::motor::tests::native_head`
+  with is never raised for it. `pai-voice`'s `coordinator::motor::tests::native_head`
   was here (a motor packet refused as older than `MAX_AGE_US`, runs
   38797329569 and 38776871505). It left once its tests ran parent and child
   on one stepped clock and a packet's age was read after it arrives (#900,
@@ -166,8 +168,8 @@ cargo nextest run --release --workspace --profile realtime -j 1
 ```
 
 What a pull request runs: `--profile pr`, the group one at a time, over the
-crates its diff changes, every crate that depends on them, and lamp-cloud,
-lamp-voice-eval and lamp-update, whose tests read other crates' files
+crates its diff changes, every crate that depends on them, and pai-cloud,
+pai-voice-eval and lamp-update, whose tests read other crates' files
 (`.github/scripts/lampos-pr-crates.py`, the project lead's proposal, 19 Oct).
 It runs every crate when the diff touches `Cargo.lock`, any `Cargo.toml`,
 `crates/msgs`, `bus` or `ipc`, `deploy/`, `skills/`, `.config/`, the docs
@@ -181,7 +183,7 @@ and runs everything.
 Once most of the group had moved onto test clocks, 9 tests were left, and 8
 once memory's env-alone test leaves too (#1283). They wait on the real clock
 by design: `capture_hold_worker` plays the production capture loop in real
-10 ms ticks, `lamp-health`'s `program` test runs the real program's 5 s
+10 ms ticks, `pai-health`'s `program` test runs the real program's 5 s
 period against the bus's real 3 s lease, and `endpoint_fixture_reaps` needs
 the real 1.5 s grace before a kill. A test clock in the capture loop was
 rejected: it is the lamp's most sensitive path, for about 18 s a night (the
@@ -323,129 +325,129 @@ below, with the day it left.
 
 | s | Binary | Test |
 |---|---|---|
-| 65.0 | `lamp-voice-eval::serve_session` | `normal_eight_turn_conversation_in_one_serve_session` |
-| 63.6 | `lamp-voice-eval::serve_session` | `stale_duplicate_reordered_foreign_and_lost_cues_end_the_conversation` |
-| 48.3 | `lamp-voice-eval::serve_session` | `a_runtime_stop_mute_or_ignored_sigterm_is_retained_and_reaped` |
-| 34.7 | `lamp-voice-eval::serve_session` | `a_provider_outage_is_waited_out_by_event_and_a_terminal_link_ends_it` |
-| 34.1 | `lamp-voice-eval::physical_loopback` | `directed_missing_or_stale_retirement_never_falls_back_to_a_timer_or_final_trace` |
-| 34.1 | `lamp-voice-eval::physical_loopback` | `missing_or_stale_whole_completion_withholds_followup_after_valid_retirement` |
-| 30.3 | `lamp-voice-eval::serve_session` | `delayed_readiness_is_awaited_by_event_not_by_completion` |
-| 26.7 | `lamp-voice-eval::serve_session` | `a_late_first_copy_or_failed_player_withholds_every_later_turn` |
-| 26.1 | `lamp-voice-eval::physical_loopback` | `directed_interruption_during_second_occurrence_preserves_owner_and_yields` |
-| 26.1 | `lamp-voice-eval::physical_loopback` | `directed_natural_interruption_runs_during_reply_with_original_cancel_reason` |
-| 25.1 | `lamp-voice-eval::physical_loopback` | `directed_two_occurrences_wait_for_true_completion_before_followup` |
-| 24.1 | `lamp-voice-eval::physical_loopback` | `directed_followup_waits_for_whole_reply_completion_then_admits_a_new_turn` |
-| 24.1 | `lamp-voice-eval::physical_loopback` | `physical_next_turn_ready_follows_lamp_voice_readiness_cues` |
-| 24.0 | `lamp-voice` | `provider_worker::tests::twenty_second_answer_through_a_five_second_reply_buffer_follows_capacity` |
-| 23.1 | `lamp-voice-eval::serve_session` | `a_declared_capture_end_before_the_next_prompt_and_its_window_withholds_it` |
-| 21.7 | `lamp-voice-eval::serve_session` | `startup_cues_stay_fresh_through_a_slow_transport_and_a_slow_first_preparer` |
-| 14.1 | `lamp-voice-eval::physical_loopback` | `cue_triggered_acknowledgment_is_injected_during_playback_and_scored` |
-| 14.0 | `lamp-voice-eval::physical_loopback` | `echo_only_window_passes_through_the_relay_without_extra_admissions` |
-| 14.0 | `lamp-voice-eval::physical_loopback` | `undelivered_stimuli_are_withheld_not_scored_as_silence` |
-| 13.0 | `lamp-voice-eval::serve_relay` | `a_runtime_that_ignores_sigterm_is_force_killed_and_never_clean` |
-| 12.7 | `lamp-voice-eval::serve_session` | `an_extra_candidate_during_the_wait_withholds_the_rest` |
-| 10.8 | `lamp-voice` | `coordinator::tests::early_end::an_answer_that_arrives_after_the_lamp_is_sure_begins_400_ms_sooner_than_without` |
-| 10.5 | `lamp-voice-eval::serve_session` | `the_runner_forwards_pilot_runtime_settings_through_the_relay` |
-| 10.5 | `lamp-voice-eval::serve_session` | `a_nonzero_runtime_exit_never_completes_a_serve_attempt` |
-| 10.5 | `lamp-voice-eval::serve_session` | `serve_readiness_comes_only_from_the_fresh_cue_never_from_stdout` |
-| 9.4 | `lamp-voice` | `coordinator::tests::endpoint_session::a_worker_failure_falls_back_through_recovery_and_then_resumes` |
-| 8.3 | `lamp-voice` | `coordinator::tests::pilot_faults::rapid_mute_and_reopen_never_overlaps_workers_or_carries_speech_across` |
-| 7.0 | `lamp-memory::health` | `legacy_reports_retained_counts_and_stays_well_after_caller_refusals` |
-| 7.0 | `lamp-memory::health` | `a_failed_legacy_write_stays_warn_through_reads_until_a_write_succeeds` |
-| 7.0 | `lamp-memory::health` | `sqlite_reports_retained_counts_and_stays_well_after_caller_refusals` |
-| 7.0 | `lamp-memory::health` | `a_working_bus_that_fails_stays_failed_until_publication_really_recovers` |
-| 6.4 | `lamp-voice` | `coordinator::tests::early_end::the_link_dropping_in_between_fails_the_request_unheard_and_the_next_is_answered` |
-| 6.4 | `lamp-voice` | `coordinator::tests::early_end::speech_resumed_at_three_tenths_nothing_of_the_first_answer_is_played_and_one_turn_is_heard` |
-| 6.4 | `lamp-voice` | `coordinator::tests::early_end::speech_resumed_at_three_tenths_under_the_lamps_duplex_policy` |
-| 6.4 | `lamp-voice` | `coordinator::tests::early_end::without_the_option_every_message_and_record_is_what_it_was` |
-| 6.4 | `lamp-voice` | `coordinator::tests::endpoint_session::hung_worker_never_delays_capture_endpoint_or_session_end` |
-| 6.4 | `lamp-voice` | `coordinator::tests::endpoint_session::verdicts_after_the_result_timeout_fall_back_on_every_turn` |
-| 6.1 | `lamp-voice-eval::serve_session` | `a_recorder_that_exits_zero_mid_conversation_withholds_the_rest_and_certifies_nothing` |
-| 6.1 | `lamp-voice-eval::serve_session` | `a_room_recording_that_ends_early_withholds_the_rest` |
-| 6.0 | `lamp-voice-eval::serve_relay` | `the_hard_deadline_stops_the_runtime_and_is_an_error` |
-| 5.4 | `lamp-voice` | `coordinator::tests::early_end::a_lone_lamp_and_a_pause_and_the_question_go_as_one_request` |
-| 5.4 | `lamp-voice` | `coordinator::tests::early_end::lamp_stop_over_an_answer_stops_it_and_only_the_answer_to_the_whole_is_played` |
-| 5.4 | `lamp-voice` | `coordinator::tests::endpoint_session::duplex_complete_verdict_ends_at_one_second_and_its_answer_plays` |
-| 5.4 | `lamp-voice` | `coordinator::tests::endpoint_session::a_complete_verdict_ends_at_one_second_and_its_answer_plays` |
-| 5.4 | `lamp-voice` | `coordinator::tests::endpoint_session::rapid_resumes_never_end_the_turn_early` |
-| 5.2 | `lamp-voice` | `provider_worker::tests::review_2026_10_14::review_a_name_heard_after_a_requests_sound_ended_does_not_let_out_its_answer` |
-| 5.1 | `lamp-voice::capture_hold_worker` | `another_microphone_is_handed_on_at_once_and_its_early_sound_is_not_accounted_for` |
-| 5.1 | `lamp-voice::capture_hold_worker` | `mic1_frames_wait_four_blocks_with_their_own_times_and_a_stop_drops_what_is_held` |
-| 5.0 | `lamp-voice-eval` | `physical::mac::audit_grant_tests::audit_transport_that_outlives_its_bound_is_killed_and_never_certified` |
-| 5.0 | `lamp-health::program` | `between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone` |
-| 5.0 | `lamp-records::records` | `real_reporter_reloads_switch_and_policy_and_requires_a_matching_receipt` |
-| 5.0 | `lamp-voice` | `coordinator::tests::pilot_faults::a_turn_under_way_when_paused_is_finished_and_the_next_is_not_taken` |
-| 4.9 | `lamp-voice` | `coordinator::tests::endpoint_session::a_worker_still_loading_leaves_the_baseline_window` |
-| 4.5 | `lamp-voice` | `provider_worker::tests::kept_start::with_no_first_answer_the_patience_ends_in_the_strict_timeout_and_no_end` |
-| 4.5 | `lamp-memory::health` | `the_environment_alone_does_not_enable_reporting_or_create_bus_data` |
-| 4.4 | `lamp-voice` | `provider_worker::tests::review_2026_10_14::review_sound_a_name_heard_as_a_request_began_lets_out_the_answer_the_rule_would_hold` |
-| 4.4 | `lamp-voice` | `coordinator::tests::early_end::an_answer_that_arrives_before_the_lamp_is_sure_begins_at_that_moment` |
-| 4.4 | `lamp-voice` | `coordinator::tests::early_end::an_answer_with_nothing_said_before_the_lamp_is_sure_is_never_played` |
-| 4.4 | `lamp-voice` | `coordinator::tests::endpoint_session::duplex_missing_model_session_ends_on_the_unchanged_silence_fallback` |
-| 4.4 | `lamp-voice` | `coordinator::tests::endpoint_session::missing_model_session_ends_on_the_unchanged_silence_fallback` |
-| 4.4 | `lamp-voice` | `coordinator::tests::early_end::quiet_to_the_end_the_answer_starts_when_the_lamp_is_sure_and_not_before` |
-| 4.4 | `lamp-voice` | `coordinator::tests::endpoint_session::complete_verdict_ends_early_but_resumed_speech_keeps_the_turn` |
-| 4.2 | `lamp-voice` | `coordinator::tests::pilot_faults::failure_notice_plays_once_keeps_the_failure_and_yields_to_the_next_owner` |
-| 4.1 | `lamp-actions::server` | `the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes` |
-| 4.1 | `lamp-voice` | `provider_worker::tests::resumed_question_survives_a_silent_service_and_the_assumption_is_reported` |
-| 3.6 | `lamp-voice` | `coordinator::tests::pilot_faults::resumed_the_lamp_answers_again` |
-| 3.0 | `lamp-voice` | `coordinator::tests::pilot_faults::failure_notice_yields_mid_play_to_a_new_owner_under_vad_only` |
-| 3.0 | `lamp-voice-eval::serve_relay` | `a_nonzero_runtime_exit_after_clean_metadata_is_a_relay_error` |
-| 3.0 | `lamp-voice-eval::serve_relay` | `a_runner_stop_is_one_sigterm_and_a_clean_reaped_end` |
-| 3.0 | `lamp-voice-eval::serve_relay` | `the_pilot_runtime_settings_reach_the_serve_child_exactly` |
-| 3.0 | `lamp-memory::health` | `an_unusable_bus_does_not_prevent_serving_and_reports_recover_when_it_returns` |
-| 3.0 | `lamp-voice-eval::serve_relay` | `a_closed_runner_transport_stops_the_runtime_through_the_same_path` |
-| 2.9 | `lamp-voice-eval::final_dispatch` | `a_relay_framing_error_first_seen_in_the_final_drain_withholds` |
-| 2.8 | `lamp-voice-eval::final_dispatch` | `an_invalid_cue_first_seen_in_the_final_drain_withholds` |
-| 2.8 | `lamp-voice-eval::final_dispatch` | `an_unobserved_event_in_the_final_drain_requires_revalidation` |
-| 2.8 | `lamp-voice-eval::final_dispatch` | `a_session_end_first_seen_in_the_final_drain_withholds_and_is_kept` |
-| 2.6 | `lamp-voice` | `coordinator::tests::pilot_faults::sigterm_while_metadata_storage_is_stalled_stops_cleanly_and_reports_the_loss` |
-| 2.5 | `lamp-voice` | `coordinator::tests::pilot_faults::camera_loss_during_an_answer_revokes_only_sight` |
-| 2.5 | `lamp-voice` | `coordinator::tests::pilot_faults::control_one_question_is_answered_once_then_mute_ends_the_run` |
-| 2.5 | `lamp-voice` | `coordinator::tests::pilot_faults::readiness_publishes_the_link_state_it_was_validated_against` |
-| 2.5 | `lamp-voice` | `coordinator::tests::pilot_faults::ring_fault_during_an_answer_keeps_the_conversation_and_cleans_up` |
-| 2.5 | `lamp-voice` | `coordinator::tests::pilot_faults::duplex_control_answers_once` |
-| 2.5 | `lamp-voice` | `coordinator::tests::pilot_faults::ring_lost_without_blanking_keeps_the_answer_but_cleanup_fails_truthfully` |
-| 2.5 | `lamp-voice` | `coordinator::tests::pilot_faults::provider_failure_during_output_never_becomes_a_completed_answer` |
-| 2.4 | `lamp-voice-eval::final_dispatch` | `a_final_drain_that_exhausts_its_budget_requires_revalidation` |
-| 2.3 | `lamp-voice` | `coordinator::tests::pilot_faults::terminal_provider_link_during_output_settles_failed_and_ends_service` |
-| 2.2 | `lamp-voice-eval::final_dispatch` | `a_healthy_session_still_dispatches_once` |
-| 2.2 | `lamp-voice` | `coordinator::tests::pilot_faults::partial_write_then_stall_is_bounded_under_v1_baseline` |
-| 2.2 | `lamp-voice` | `coordinator::tests::pilot_faults::control_progress_without_settlement_is_bounded_under_v1_baseline` |
-| 2.2 | `lamp-voice` | `coordinator::tests::pilot_faults::duplex_stalled_speaker_is_bounded` |
-| 2.2 | `lamp-voice` | `coordinator::tests::pilot_faults::stalled_speaker_during_output_is_bounded_and_never_completes_the_answer` |
-| 2.1 | `lamp-voice::capture_hold_worker` | `mic1_muted_while_frames_are_held_hands_none_of_them_on` |
-| 2.1 | `lamp-voice-eval::final_dispatch` | `audit_physical_boundary_does_not_dispatch_during_post_exit_trace_relay` |
-| 2.1 | `lamp-voice-eval::final_dispatch` | `audit_physical_boundary_rejects_a_target_already_over_100ms_late` |
-| 2.1 | `lamp-voice-eval::final_dispatch` | `a_known_invalid_cue_withholds_dispatch_as_a_protocol_failure` |
-| 2.0 | `lamp-voice-eval::final_dispatch` | `a_known_session_end_withholds_dispatch` |
-| 2.0 | `lamp-voice-eval::final_dispatch` | `the_first_terminal_cause_wins_and_a_provider_failure_stays_provider_unavailable` |
-| 2.0 | `lamp-voice-eval::final_dispatch` | `a_known_run_end_cue_withholds_dispatch` |
-| 2.0 | `lamp-voice` | `coordinator::tests::pilot_faults::provider_process_lost_before_output_ends_the_run_without_speech` |
-| 2.0 | `lamp-voice` | `coordinator::tests::pilot_faults::provider_process_lost_during_output_stops_speech_and_fails_the_turn` |
-| 2.0 | `lamp-voice` | `coordinator::tests::pilot_faults::mute_while_answer_speech_is_queued_cuts_it_and_never_resumes` |
-| 2.0 | `lamp-voice` | `coordinator::tests::pilot_faults::mute_while_the_failure_notice_plays_cuts_it_and_keeps_the_failure` |
-| 2.0 | `lamp-voice` | `coordinator::tests::pilot_faults::capture_fault_during_output_cancels_the_answer_and_ends_the_run` |
-| 2.0 | `lamp-voice` | `coordinator::tests::pilot_faults::sigterm_while_answer_speech_is_pending_stops_cleanly` |
-| 2.0 | `lamp-voice` | `coordinator::tests::pilot_faults::sigterm_while_the_failure_notice_plays_stops_cleanly` |
-| 2.0 | `lamp-voice` | `coordinator::tests::pilot_faults::provider_failure_before_output_settles_failed_without_speech` |
-| 2.0 | `lamp-voice` | `coordinator::tests::pilot_faults::provider_worker_fault_during_output_fails_the_turn_and_ends_the_run` |
-| 1.6 | `lamp-voice::capture_hold_worker` | `a_microphone_busy_for_a_moment_at_start_is_opened_once_it_is_free` |
-| 1.6 | `lamp-voice` | `coordinator::tests::pilot_faults::a_paused_lamp_takes_no_question_and_says_why` |
-| 1.6 | `lamp-voice` | `coordinator::tests::pilot_faults::stalled_speaker_under_vad_only_is_bounded_too` |
-| 1.6 | `lamp-voice` | `coordinator::tests::pilot_faults::control_progress_without_settlement_is_bounded_under_vad_only` |
-| 1.6 | `lamp-voice` | `coordinator::tests::pilot_faults::partial_write_then_stall_is_bounded_under_vad_only` |
-| 1.1 | `lamp-voice` | `coordinator::tests::early_end::a_name_note_told_with_a_request_ended_early_does_not_survive_it` |
-| 0.8 | `lamp-voice-eval::final_dispatch` | `a_transport_closed_during_the_final_drain_withholds` |
-| 0.7 | `lamp-voice` | `coordinator::tests::endpoint_session::unconfirmed_endpoint_exit_fails_mute_cleanup_and_never_reopens_service` |
-| 0.7 | `lamp-voice` | `coordinator::tests::pilot_faults::capture_stall_during_a_question_ends_the_run_without_an_answer` |
-| 0.6 | `lamp-voice` | `coordinator::tests::endpoint_session::mute_then_reopen_never_overlaps_endpoint_workers` |
-| 0.5 | `lamp-memory::health` | `a_store_that_cannot_open_never_claims_readiness_and_any_delivered_report_is_warn` |
-| 0.3 | `lamp-voice` | `coordinator::tests::endpoint_session::confirmed_endpoint_exit_keeps_the_restartable_mute` |
-| 0.0 | `lamp-voice-eval::physical_loopback` | `a_transport_that_closes_mid_trace_invalidates_the_attempt` |
-| 0.0 | `lamp-voice-eval::physical_loopback` | `directed_mode_keeps_provider_fault_and_asset_restrictions` |
-| 0.0 | `lamp-voice` | `coordinator::tests::pilot_faults::distinct_rejects_an_item_that_returns_later` |
-| 0.0 | `lamp-voice` | `coordinator::tests::pilot_faults::speaker_progress_is_due_strictly_after_lease_plus_report_age` |
+| 65.0 | `pai-voice-eval::serve_session` | `normal_eight_turn_conversation_in_one_serve_session` |
+| 63.6 | `pai-voice-eval::serve_session` | `stale_duplicate_reordered_foreign_and_lost_cues_end_the_conversation` |
+| 48.3 | `pai-voice-eval::serve_session` | `a_runtime_stop_mute_or_ignored_sigterm_is_retained_and_reaped` |
+| 34.7 | `pai-voice-eval::serve_session` | `a_provider_outage_is_waited_out_by_event_and_a_terminal_link_ends_it` |
+| 34.1 | `pai-voice-eval::physical_loopback` | `directed_missing_or_stale_retirement_never_falls_back_to_a_timer_or_final_trace` |
+| 34.1 | `pai-voice-eval::physical_loopback` | `missing_or_stale_whole_completion_withholds_followup_after_valid_retirement` |
+| 30.3 | `pai-voice-eval::serve_session` | `delayed_readiness_is_awaited_by_event_not_by_completion` |
+| 26.7 | `pai-voice-eval::serve_session` | `a_late_first_copy_or_failed_player_withholds_every_later_turn` |
+| 26.1 | `pai-voice-eval::physical_loopback` | `directed_interruption_during_second_occurrence_preserves_owner_and_yields` |
+| 26.1 | `pai-voice-eval::physical_loopback` | `directed_natural_interruption_runs_during_reply_with_original_cancel_reason` |
+| 25.1 | `pai-voice-eval::physical_loopback` | `directed_two_occurrences_wait_for_true_completion_before_followup` |
+| 24.1 | `pai-voice-eval::physical_loopback` | `directed_followup_waits_for_whole_reply_completion_then_admits_a_new_turn` |
+| 24.1 | `pai-voice-eval::physical_loopback` | `physical_next_turn_ready_follows_lamp_voice_readiness_cues` |
+| 24.0 | `pai-voice` | `provider_worker::tests::twenty_second_answer_through_a_five_second_reply_buffer_follows_capacity` |
+| 23.1 | `pai-voice-eval::serve_session` | `a_declared_capture_end_before_the_next_prompt_and_its_window_withholds_it` |
+| 21.7 | `pai-voice-eval::serve_session` | `startup_cues_stay_fresh_through_a_slow_transport_and_a_slow_first_preparer` |
+| 14.1 | `pai-voice-eval::physical_loopback` | `cue_triggered_acknowledgment_is_injected_during_playback_and_scored` |
+| 14.0 | `pai-voice-eval::physical_loopback` | `echo_only_window_passes_through_the_relay_without_extra_admissions` |
+| 14.0 | `pai-voice-eval::physical_loopback` | `undelivered_stimuli_are_withheld_not_scored_as_silence` |
+| 13.0 | `pai-voice-eval::serve_relay` | `a_runtime_that_ignores_sigterm_is_force_killed_and_never_clean` |
+| 12.7 | `pai-voice-eval::serve_session` | `an_extra_candidate_during_the_wait_withholds_the_rest` |
+| 10.8 | `pai-voice` | `coordinator::tests::early_end::an_answer_that_arrives_after_the_lamp_is_sure_begins_400_ms_sooner_than_without` |
+| 10.5 | `pai-voice-eval::serve_session` | `the_runner_forwards_pilot_runtime_settings_through_the_relay` |
+| 10.5 | `pai-voice-eval::serve_session` | `a_nonzero_runtime_exit_never_completes_a_serve_attempt` |
+| 10.5 | `pai-voice-eval::serve_session` | `serve_readiness_comes_only_from_the_fresh_cue_never_from_stdout` |
+| 9.4 | `pai-voice` | `coordinator::tests::endpoint_session::a_worker_failure_falls_back_through_recovery_and_then_resumes` |
+| 8.3 | `pai-voice` | `coordinator::tests::pilot_faults::rapid_mute_and_reopen_never_overlaps_workers_or_carries_speech_across` |
+| 7.0 | `pai-memory::health` | `legacy_reports_retained_counts_and_stays_well_after_caller_refusals` |
+| 7.0 | `pai-memory::health` | `a_failed_legacy_write_stays_warn_through_reads_until_a_write_succeeds` |
+| 7.0 | `pai-memory::health` | `sqlite_reports_retained_counts_and_stays_well_after_caller_refusals` |
+| 7.0 | `pai-memory::health` | `a_working_bus_that_fails_stays_failed_until_publication_really_recovers` |
+| 6.4 | `pai-voice` | `coordinator::tests::early_end::the_link_dropping_in_between_fails_the_request_unheard_and_the_next_is_answered` |
+| 6.4 | `pai-voice` | `coordinator::tests::early_end::speech_resumed_at_three_tenths_nothing_of_the_first_answer_is_played_and_one_turn_is_heard` |
+| 6.4 | `pai-voice` | `coordinator::tests::early_end::speech_resumed_at_three_tenths_under_the_lamps_duplex_policy` |
+| 6.4 | `pai-voice` | `coordinator::tests::early_end::without_the_option_every_message_and_record_is_what_it_was` |
+| 6.4 | `pai-voice` | `coordinator::tests::endpoint_session::hung_worker_never_delays_capture_endpoint_or_session_end` |
+| 6.4 | `pai-voice` | `coordinator::tests::endpoint_session::verdicts_after_the_result_timeout_fall_back_on_every_turn` |
+| 6.1 | `pai-voice-eval::serve_session` | `a_recorder_that_exits_zero_mid_conversation_withholds_the_rest_and_certifies_nothing` |
+| 6.1 | `pai-voice-eval::serve_session` | `a_room_recording_that_ends_early_withholds_the_rest` |
+| 6.0 | `pai-voice-eval::serve_relay` | `the_hard_deadline_stops_the_runtime_and_is_an_error` |
+| 5.4 | `pai-voice` | `coordinator::tests::early_end::a_lone_lamp_and_a_pause_and_the_question_go_as_one_request` |
+| 5.4 | `pai-voice` | `coordinator::tests::early_end::lamp_stop_over_an_answer_stops_it_and_only_the_answer_to_the_whole_is_played` |
+| 5.4 | `pai-voice` | `coordinator::tests::endpoint_session::duplex_complete_verdict_ends_at_one_second_and_its_answer_plays` |
+| 5.4 | `pai-voice` | `coordinator::tests::endpoint_session::a_complete_verdict_ends_at_one_second_and_its_answer_plays` |
+| 5.4 | `pai-voice` | `coordinator::tests::endpoint_session::rapid_resumes_never_end_the_turn_early` |
+| 5.2 | `pai-voice` | `provider_worker::tests::review_2026_10_14::review_a_name_heard_after_a_requests_sound_ended_does_not_let_out_its_answer` |
+| 5.1 | `pai-voice::capture_hold_worker` | `another_microphone_is_handed_on_at_once_and_its_early_sound_is_not_accounted_for` |
+| 5.1 | `pai-voice::capture_hold_worker` | `mic1_frames_wait_four_blocks_with_their_own_times_and_a_stop_drops_what_is_held` |
+| 5.0 | `pai-voice-eval` | `physical::mac::audit_grant_tests::audit_transport_that_outlives_its_bound_is_killed_and_never_certified` |
+| 5.0 | `pai-health::program` | `between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone` |
+| 5.0 | `pai-records::records` | `real_reporter_reloads_switch_and_policy_and_requires_a_matching_receipt` |
+| 5.0 | `pai-voice` | `coordinator::tests::pilot_faults::a_turn_under_way_when_paused_is_finished_and_the_next_is_not_taken` |
+| 4.9 | `pai-voice` | `coordinator::tests::endpoint_session::a_worker_still_loading_leaves_the_baseline_window` |
+| 4.5 | `pai-voice` | `provider_worker::tests::kept_start::with_no_first_answer_the_patience_ends_in_the_strict_timeout_and_no_end` |
+| 4.5 | `pai-memory::health` | `the_environment_alone_does_not_enable_reporting_or_create_bus_data` |
+| 4.4 | `pai-voice` | `provider_worker::tests::review_2026_10_14::review_sound_a_name_heard_as_a_request_began_lets_out_the_answer_the_rule_would_hold` |
+| 4.4 | `pai-voice` | `coordinator::tests::early_end::an_answer_that_arrives_before_the_lamp_is_sure_begins_at_that_moment` |
+| 4.4 | `pai-voice` | `coordinator::tests::early_end::an_answer_with_nothing_said_before_the_lamp_is_sure_is_never_played` |
+| 4.4 | `pai-voice` | `coordinator::tests::endpoint_session::duplex_missing_model_session_ends_on_the_unchanged_silence_fallback` |
+| 4.4 | `pai-voice` | `coordinator::tests::endpoint_session::missing_model_session_ends_on_the_unchanged_silence_fallback` |
+| 4.4 | `pai-voice` | `coordinator::tests::early_end::quiet_to_the_end_the_answer_starts_when_the_lamp_is_sure_and_not_before` |
+| 4.4 | `pai-voice` | `coordinator::tests::endpoint_session::complete_verdict_ends_early_but_resumed_speech_keeps_the_turn` |
+| 4.2 | `pai-voice` | `coordinator::tests::pilot_faults::failure_notice_plays_once_keeps_the_failure_and_yields_to_the_next_owner` |
+| 4.1 | `pai-actions::server` | `the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes` |
+| 4.1 | `pai-voice` | `provider_worker::tests::resumed_question_survives_a_silent_service_and_the_assumption_is_reported` |
+| 3.6 | `pai-voice` | `coordinator::tests::pilot_faults::resumed_the_lamp_answers_again` |
+| 3.0 | `pai-voice` | `coordinator::tests::pilot_faults::failure_notice_yields_mid_play_to_a_new_owner_under_vad_only` |
+| 3.0 | `pai-voice-eval::serve_relay` | `a_nonzero_runtime_exit_after_clean_metadata_is_a_relay_error` |
+| 3.0 | `pai-voice-eval::serve_relay` | `a_runner_stop_is_one_sigterm_and_a_clean_reaped_end` |
+| 3.0 | `pai-voice-eval::serve_relay` | `the_pilot_runtime_settings_reach_the_serve_child_exactly` |
+| 3.0 | `pai-memory::health` | `an_unusable_bus_does_not_prevent_serving_and_reports_recover_when_it_returns` |
+| 3.0 | `pai-voice-eval::serve_relay` | `a_closed_runner_transport_stops_the_runtime_through_the_same_path` |
+| 2.9 | `pai-voice-eval::final_dispatch` | `a_relay_framing_error_first_seen_in_the_final_drain_withholds` |
+| 2.8 | `pai-voice-eval::final_dispatch` | `an_invalid_cue_first_seen_in_the_final_drain_withholds` |
+| 2.8 | `pai-voice-eval::final_dispatch` | `an_unobserved_event_in_the_final_drain_requires_revalidation` |
+| 2.8 | `pai-voice-eval::final_dispatch` | `a_session_end_first_seen_in_the_final_drain_withholds_and_is_kept` |
+| 2.6 | `pai-voice` | `coordinator::tests::pilot_faults::sigterm_while_metadata_storage_is_stalled_stops_cleanly_and_reports_the_loss` |
+| 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::camera_loss_during_an_answer_revokes_only_sight` |
+| 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::control_one_question_is_answered_once_then_mute_ends_the_run` |
+| 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::readiness_publishes_the_link_state_it_was_validated_against` |
+| 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::ring_fault_during_an_answer_keeps_the_conversation_and_cleans_up` |
+| 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::duplex_control_answers_once` |
+| 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::ring_lost_without_blanking_keeps_the_answer_but_cleanup_fails_truthfully` |
+| 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::provider_failure_during_output_never_becomes_a_completed_answer` |
+| 2.4 | `pai-voice-eval::final_dispatch` | `a_final_drain_that_exhausts_its_budget_requires_revalidation` |
+| 2.3 | `pai-voice` | `coordinator::tests::pilot_faults::terminal_provider_link_during_output_settles_failed_and_ends_service` |
+| 2.2 | `pai-voice-eval::final_dispatch` | `a_healthy_session_still_dispatches_once` |
+| 2.2 | `pai-voice` | `coordinator::tests::pilot_faults::partial_write_then_stall_is_bounded_under_v1_baseline` |
+| 2.2 | `pai-voice` | `coordinator::tests::pilot_faults::control_progress_without_settlement_is_bounded_under_v1_baseline` |
+| 2.2 | `pai-voice` | `coordinator::tests::pilot_faults::duplex_stalled_speaker_is_bounded` |
+| 2.2 | `pai-voice` | `coordinator::tests::pilot_faults::stalled_speaker_during_output_is_bounded_and_never_completes_the_answer` |
+| 2.1 | `pai-voice::capture_hold_worker` | `mic1_muted_while_frames_are_held_hands_none_of_them_on` |
+| 2.1 | `pai-voice-eval::final_dispatch` | `audit_physical_boundary_does_not_dispatch_during_post_exit_trace_relay` |
+| 2.1 | `pai-voice-eval::final_dispatch` | `audit_physical_boundary_rejects_a_target_already_over_100ms_late` |
+| 2.1 | `pai-voice-eval::final_dispatch` | `a_known_invalid_cue_withholds_dispatch_as_a_protocol_failure` |
+| 2.0 | `pai-voice-eval::final_dispatch` | `a_known_session_end_withholds_dispatch` |
+| 2.0 | `pai-voice-eval::final_dispatch` | `the_first_terminal_cause_wins_and_a_provider_failure_stays_provider_unavailable` |
+| 2.0 | `pai-voice-eval::final_dispatch` | `a_known_run_end_cue_withholds_dispatch` |
+| 2.0 | `pai-voice` | `coordinator::tests::pilot_faults::provider_process_lost_before_output_ends_the_run_without_speech` |
+| 2.0 | `pai-voice` | `coordinator::tests::pilot_faults::provider_process_lost_during_output_stops_speech_and_fails_the_turn` |
+| 2.0 | `pai-voice` | `coordinator::tests::pilot_faults::mute_while_answer_speech_is_queued_cuts_it_and_never_resumes` |
+| 2.0 | `pai-voice` | `coordinator::tests::pilot_faults::mute_while_the_failure_notice_plays_cuts_it_and_keeps_the_failure` |
+| 2.0 | `pai-voice` | `coordinator::tests::pilot_faults::capture_fault_during_output_cancels_the_answer_and_ends_the_run` |
+| 2.0 | `pai-voice` | `coordinator::tests::pilot_faults::sigterm_while_answer_speech_is_pending_stops_cleanly` |
+| 2.0 | `pai-voice` | `coordinator::tests::pilot_faults::sigterm_while_the_failure_notice_plays_stops_cleanly` |
+| 2.0 | `pai-voice` | `coordinator::tests::pilot_faults::provider_failure_before_output_settles_failed_without_speech` |
+| 2.0 | `pai-voice` | `coordinator::tests::pilot_faults::provider_worker_fault_during_output_fails_the_turn_and_ends_the_run` |
+| 1.6 | `pai-voice::capture_hold_worker` | `a_microphone_busy_for_a_moment_at_start_is_opened_once_it_is_free` |
+| 1.6 | `pai-voice` | `coordinator::tests::pilot_faults::a_paused_lamp_takes_no_question_and_says_why` |
+| 1.6 | `pai-voice` | `coordinator::tests::pilot_faults::stalled_speaker_under_vad_only_is_bounded_too` |
+| 1.6 | `pai-voice` | `coordinator::tests::pilot_faults::control_progress_without_settlement_is_bounded_under_vad_only` |
+| 1.6 | `pai-voice` | `coordinator::tests::pilot_faults::partial_write_then_stall_is_bounded_under_vad_only` |
+| 1.1 | `pai-voice` | `coordinator::tests::early_end::a_name_note_told_with_a_request_ended_early_does_not_survive_it` |
+| 0.8 | `pai-voice-eval::final_dispatch` | `a_transport_closed_during_the_final_drain_withholds` |
+| 0.7 | `pai-voice` | `coordinator::tests::endpoint_session::unconfirmed_endpoint_exit_fails_mute_cleanup_and_never_reopens_service` |
+| 0.7 | `pai-voice` | `coordinator::tests::pilot_faults::capture_stall_during_a_question_ends_the_run_without_an_answer` |
+| 0.6 | `pai-voice` | `coordinator::tests::endpoint_session::mute_then_reopen_never_overlaps_endpoint_workers` |
+| 0.5 | `pai-memory::health` | `a_store_that_cannot_open_never_claims_readiness_and_any_delivered_report_is_warn` |
+| 0.3 | `pai-voice` | `coordinator::tests::endpoint_session::confirmed_endpoint_exit_keeps_the_restartable_mute` |
+| 0.0 | `pai-voice-eval::physical_loopback` | `a_transport_that_closes_mid_trace_invalidates_the_attempt` |
+| 0.0 | `pai-voice-eval::physical_loopback` | `directed_mode_keeps_provider_fault_and_asset_restrictions` |
+| 0.0 | `pai-voice` | `coordinator::tests::pilot_faults::distinct_rejects_an_item_that_returns_later` |
+| 0.0 | `pai-voice` | `coordinator::tests::pilot_faults::speaker_progress_is_due_strictly_after_lease_plus_report_age` |
 
 ## Prepared fake-player clock source
 
@@ -1017,12 +1019,12 @@ three filtersets, on 2026-10-17.
 
 ## The evaluator's clocked suites leave the group (#823)
 
-`lamp-voice-eval`'s `serve_session`, `physical_loopback` and `serve_relay`,
+`pai-voice-eval`'s `serve_session`, `physical_loopback` and `serve_relay`,
 with the evaluator's
 `physical::mac::audit_grant_tests::audit_transport_that_outlives_its_bound_is_killed_and_never_certified`,
-`lamp-records::records`'
+`pai-records::records`'
 `real_reporter_reloads_switch_and_policy_and_requires_a_matching_receipt`
-and six of `lamp-memory::health`'s seven tests, already run on explicit
+and six of `pai-memory::health`'s seven tests, already run on explicit
 clocks (the sections above, the Records reporting fixture clock and Memory's
 controlled fixture).
 
@@ -1173,7 +1175,7 @@ hums and one refused while the lamp thinks.
 
 `coordinator::tests::endpoint_session` holds 30 tests now. One is
 `#[ignore]`d (`real_worker_session_records_verdict_provenance` needs a built
-`lamp-turn-end`), and nine are the fourth's `with_asker_first_*`, added after
+`pai-turn-end`), and nine are the fourth's `with_asker_first_*`, added after
 the module went into the group, so no pull request had run them. Of the 29
 that run, 27 run on pull requests again. Two stay in the group by name: `hung_worker_never_delays_capture_endpoint_or_session_end`
 (6.4 s, the supervisor's 700 ms hang detection on the host clock, above)
@@ -1267,9 +1269,9 @@ including those waits. With the same 400 ms stall after the first request it
 passes; it takes about 1.45 s, and 30 copies at once passed 90 of 90 runs on
 the Intel Mac. It left the group, in all three filtersets, on 2026-10-17.
 
-## lamp-actions' light test on a clock it moves on (#823)
+## pai-actions' light test on a clock it moves on (#823)
 
-`lamp-actions::server`'s
+`pai-actions::server`'s
 `the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes`
 took 4.1 s on ARM64 (4.2 s on the Intel Mac). Most of it was the server's
 `LOOK_AGAIN`, the two seconds after which it looks again at what it can do,
@@ -1298,7 +1300,7 @@ runner misses. It left the group, in all three filtersets, on 2026-10-17.
 
 ## The self-test's ring check on a clock its tests step (#1128)
 
-`lamp-selftest`'s ring tests were the slowest on pull requests: in run
+`pai-selftest`'s ring tests were the slowest on pull requests: in run
 38997949448, `a_ring_that_draws_nothing_is_not_checked_not_failed` took
 10.0 s, `a_colour_never_drawn_fails_naming_it` 3.8 s and
 `every_colour_drawn_passes_and_the_persons_light_is_never_written` 3.1 s.
@@ -1323,7 +1325,7 @@ rounds: 90 of 90.
 
 ## The self-test's head move on a clock its tests step (#1128)
 
-`lamp-selftest`'s head-move tests drive the check against a simulated body
+`pai-selftest`'s head-move tests drive the check against a simulated body
 on its own thread. They took 26 s on Linux (30.6 s once #1340's wait for a
 still joint came in), the slowest on pull requests after the ring check
 (the 17.5 s test alone, run 39014782754). Each move eases out over 0.4 s,
@@ -1388,7 +1390,7 @@ asserts `took < 300 ms` on purpose: there the bound is what it checks.
 ## A voice fixture's first `sh` gets 30 s to start (#1317)
 
 The reviewer saw timed fixture starts fail in full local `cargo test -p
-lamp-voice` runs, three times on 17 October and each time in a run of
+pai-voice` runs, three times on 17 October and each time in a run of
 consecutive tests: 8 `ring_trace_tests` once, 10 `pilot_faults` another
 time, each failing its own "fixture exec marker timed out". Every one passed
 alone. `fixture_exec_barrier` (`cfg(test)`) waits for a fixture's first `sh`
@@ -1410,7 +1412,7 @@ the new one (4.0 s).
 
 ## The first control message's ages on a clock the test moves (#1128)
 
-`lamp-voice::first_control_message`'s only test (3.7 s, among the slowest
+`pai-voice::first_control_message`'s only test (3.7 s, among the slowest
 of the 17 October full run) slept 0.3 s, 1.7 s and 1.7 s so that three
 messages would be that old when read: the first control message is taken
 after 300 ms (its grace), a later one 1.7 s old is refused past the longest
@@ -1432,7 +1434,7 @@ check.
 
 ## Memory's timed-out mutation is sent before its caller gives up (#1280)
 
-`lamp-memory::voice`'s
+`pai-memory::voice`'s
 `a_timed_out_mutation_may_commit_but_cannot_seed_unlinked_journal_history`
 failed on a loaded Intel Mac (load about 21) with a `Timeout` at
 `voice.rs:118`, `Fixture::next`'s 5 s wait for the held write to be answered.
@@ -1455,26 +1457,26 @@ caller now waits its 1 s twice.
 
 ## Memory's env-alone test waits for the program to say reports are off (#823)
 
-`lamp-memory::health`'s
+`pai-memory::health`'s
 `the_environment_alone_does_not_enable_reporting_or_create_bus_data` (4.4 s
-on ARM64, 6.1 s on the Intel Mac) checked that `LAMP_BUS_ROOT` alone, without
+on ARM64, 6.1 s on the Intel Mac) checked that `PAI_BUS_ROOT` alone, without
 `--bus-root`, makes no health reports and no bus data. With no reporter there
 is no report clock to step, so it watched for 2.2 s, twice, that nothing
 appeared.
 
 The program now says so once at start, from what it made: when no reporter
 was made and no `--bus-root` was given, after the socket is taken,
-`lamp-memory: health reports off: no --bus-root` (docs/memory.md). The test
+`pai-memory: health reports off: no --bus-root` (docs/memory.md). The test
 waits for that line, an event, then checks as before that the process is
 still serving, that the bus directory doesn't exist and that the log has no
 `health delivery`. The program states the absence instead of the test
 watching for it. That is a change of method, not of what is checked. A
-scratch change that lets `LAMP_BUS_ROOT` alone set the bus root fails the
+scratch change that lets `PAI_BUS_ROOT` alone set the bus root fails the
 new test ("never logged …", 8 s) as it fails the old one (the bus directory
-appears). So does the tenth's, which starts a reporter from `LAMP_BUS_ROOT`
+appears). So does the tenth's, which starts a reporter from `PAI_BUS_ROOT`
 and leaves the bus root unset: 5 of 5. A first version said the line beside
 the reporter's decision rather than from it, and caught that only 6 times in
-10 (the tenth's P2 on #1283). With a 400 ms sleep before the line, it passes. `lamp-memory::binary`'s
+10 (the tenth's P2 on #1283). With a 400 ms sleep before the line, it passes. `pai-memory::binary`'s
 `a_killed_process_leaves_a_store_the_next_one_loads_and_a_socket_it_replaces`
 counts each journal's lines exactly, and now counts the new one (5, not 4).
 
@@ -1511,9 +1513,9 @@ worker, with no send due, receives on the gone sockets first; on
 `main` it failed 1 of 3 at the refused receive, and with this the
 receive never fails. The whole binary passes 9 of 9.
 
-## lamp-tasks' status waits read the kept value in slices (#1128)
+## pai-tasks' status waits read the kept value in slices (#1128)
 
-`lamp-tasks::runtime`'s
+`pai-tasks::runtime`'s
 `with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_and_the_words_stay_here`
 (6.1 s) and `a_watched_task_whose_reads_fail_is_unread_not_gone_and_after_a_restart_too`
 (5.6 s) were among the slowest in the full run of 17 October (39029608429).
@@ -1533,7 +1535,7 @@ cadence), the second from 5.3 s (4 of 5; 0.15 s once) to 0.2 s, and the whole
 
 ## Setup's light paints on a clock its tests run fast (#1128)
 
-Three of `lamp-setup::light`'s tests were among the slowest in the full run
+Three of `pai-setup::light`'s tests were among the slowest in the full run
 of 17 October (39029608429): `the_light_follows_setup_and_lets_the_ring_go_before_the_marker`
 (4.0 s), `a_ring_freed_in_its_retry_window_is_not_opened_after_the_marker`
 (3.8 s) and `the_press_after_a_failed_save_shows_blue_at_once` (2.7 s). They
@@ -1581,7 +1583,7 @@ all six tests pass 20 of 20.
 
 ## The ring's startup deadline on a clock its tests move once the child is up (#1128)
 
-Three of `lamp-voice`'s `process::ring_startup_tests` took 3.0 s each in the
+Three of `pai-voice`'s `process::ring_startup_tests` took 3.0 s each in the
 17 October full run (39029608429), waiting out `WORKER_STARTUP_TIMEOUT` (3 s)
 in `Worker::wait_until_ready`:
 - `permanently_nonprivate_peers_timeout_without_connecting_or_chmod`;
@@ -1624,7 +1626,7 @@ publisher and for a part listening for the lamp's name. The judges rig
 its cues, so each of its seven tests waited about a second. Several of the
 `policy`, `hello` and `progress` tests wait for a report, too.
 
-`policy::Options` now has `report_every`. `lamp-policy`, `lamp-policy-judges`
+`policy::Options` now has `report_every`. `pai-policy`, `pai-policy-judges`
 and the examples pass `policy::REPORT_EVERY`, the lamp's second, so the lamp
 is unchanged. The four rigs in `crates/policy/tests` pass 20 ms. The voice's
 `hello_asks` and `progress_news` never wait for a report, so they keep the
@@ -1669,12 +1671,12 @@ the same hour) and after (the PR's own run):
 | #1528 | motor preflight, child never exits | `WORKER_STARTUP_TIMEOUT` (3 s) | its own 1 s | 3.01 → 1.01 |
 | #1529 | provider_pair's abandoned turn | `KEPT_START_PATIENCE` (2.5 s) | a 500 ms patience set through `successor_start`; `provider_worker`'s own test holds the 2.5 s | 2.79 → 0.77 |
 | #1530 | progress_news' withdrawal | three fixed 600 ms sleeps | polls `waiting()` until let go, within `WAIT` | 2.14 → 0.94 |
-| #1531 | lamp-name's lease | two halves of 1 s against a 300 ms lease | halves of 0.5 s, the same cadence | 2.01 → 1.01 |
+| #1531 | pai-name's lease | two halves of 1 s against a 300 ms lease | halves of 0.5 s, the same cadence | 2.01 → 1.01 |
 | #1535 | hello_asks, nobody answering | `ASK_FOR_US` (2 s) on the host's clock | the voice's clock stepped to `ASK_FOR_US − 1` and `ASK_FOR_US` | 2.06 → 0.06 |
 | #1536 | the transport's held-up receiver | sleeps of 400 ms and 1.7 s | one clock stepped by the same, via `send_with` and `receive_with` | 2.11 → 0.004 |
 
 #1506 is the one change in the batch to what the lamp does: setup's address watcher ends
-when the join does, so five `lamp-setup::serve` tests no longer wait out
+when the join does, so five `pai-setup::serve` tests no longer wait out
 its one-second sleep, and "set up" comes up to a second sooner (docs/setup.md).
 
 Kept as they are, each for its own reason:
@@ -1683,15 +1685,15 @@ Kept as they are, each for its own reason:
   three times: a mute-safety bound.
 - skills' host-clock tests keep their 2.5 s give-up and their one-second
   pose: that is what they check.
-- `lamp-health`'s alive test keeps the lamp's own three-second lease, as its
+- `pai-health`'s alive test keeps the lamp's own three-second lease, as its
   comment says.
-- `lamp-surround`'s serve test keeps `--seconds 1`: whole seconds only, and a
+- `pai-surround`'s serve test keeps `--seconds 1`: whole seconds only, and a
   SIGTERM sent just after the page answers can reach the process before its
   handler is registered.
 - `provider_worker`'s burst test keeps the rig's 2 ms tick: the rig publishes
   the coordinator's leases on every pass, so a tighter loop would flood the
   worker's control socket.
-- `lamp-settings`' client deadline tests keep their 1 s: a shorter one cuts the
+- `pai-settings`' client deadline tests keep their 1 s: a shorter one cuts the
   peer's margin under load, which #1280 showed fails.
 - voice-eval's `serve_session` tests spend their time in lockstep rounds,
   over 32,000 of `POLL_US` (2 ms) for a scenario of about 65 s of logical
@@ -1700,7 +1702,7 @@ Kept as they are, each for its own reason:
 
 ## The Policy's own waits, short in its tests (#1806, 20 October)
 
-Five of `lamp-policy::policy`'s tests waited out two of the loop's own waits
+Five of `pai-policy::policy`'s tests waited out two of the loop's own waits
 in the full run of 19 October (39337741436). Four waited for the lamp's words
 after its first sound (`outcome::WORDS_FOR`, 1 s):
 `what_the_lamp_did_after_each_decision_is_written_beside_it` 1.8 s,
@@ -1711,7 +1713,7 @@ and `a_session_stamped_minutes_ago_is_timed_by_its_taking_up` 1.2 s each.
 2.1 s for the eyes' list to outlast `SEEN_FOR` (2 s).
 
 The two are now a `policy::Timing { words_for, seen_for }` in `Beside`.
-`Timing::LAMP` and the default are the lamp's 1 s and 2 s, and `lamp-policy`'s
+`Timing::LAMP` and the default are the lamp's 1 s and 2 s, and `pai-policy`'s
 own `main` passes `Timing::LAMP`, so the lamp is unchanged.
 `the_loops_own_waits_are_the_lamps_unless_a_test_says_otherwise` holds those
 values. The second judge's tracker (`--local-judge`) takes the same

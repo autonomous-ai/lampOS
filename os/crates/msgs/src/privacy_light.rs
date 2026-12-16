@@ -6,7 +6,7 @@
 //!
 //! Kept in one small file, [`PATH`], under the light folder (0700 root),
 //! which the reset's plan already wipes, so a reset gives red again. Root's
-//! change helper (`lamp-setup change`) is its one writer, for `lamp-cloud`'s
+//! change helper (`pai-setup change`) is its one writer, for `pai-cloud`'s
 //! `led.privacy.set` alone; the voice's privacy ring worker (root) reads it.
 //! Every reader takes it with [`read`], which fails safe to red: a missing
 //! file, one that is not a plain file, a link, one too long, not the shape
@@ -17,14 +17,14 @@ use serde_json::Value;
 use std::io::Read;
 use std::path::Path;
 
-/// The switch: `on` exactly, in `lamp-voice` (the worker paints by the look)
-/// and `lamp-cloud` (the app's two kinds). Off, the ring shows red as before
+/// The switch: `on` exactly, in `pai-voice` (the worker paints by the look)
+/// and `pai-cloud` (the app's two kinds). Off, the ring shows red as before
 /// and the app is not offered the choice.
-pub const ENVIRONMENT: &str = "LAMP_PRIVACY_LIGHT";
+pub const ENVIRONMENT: &str = "PAI_PRIVACY_LIGHT";
 
 /// Where the look is kept: beside the person's light, in a folder the
 /// reset's plan wipes.
-pub const PATH: &str = "/var/lib/lampOS/light/privacy.json";
+pub const PATH: &str = "/var/lib/pai/light/privacy.json";
 
 /// The most a kept look is read, in bytes. `{"look":"dim"}` and a newline
 /// is 15.
@@ -69,7 +69,7 @@ pub fn on(value: Option<&str>) -> bool {
 
 /// [`on`] for this process's environment.
 pub fn on_in_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
+    on(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// The file's bytes for `look`.

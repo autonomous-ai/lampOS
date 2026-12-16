@@ -170,6 +170,7 @@ pub fn heads_for(op: &str) -> &'static [&'static str] {
         crate::faces::PRINT_OP => &[crate::faces::PRINT_HEAD],
         crate::faces::ASD_VISUAL_OP => &[crate::faces::ASD_VISUAL_HEAD],
         crate::faces::ASD_AUDIO_OP => &[crate::faces::ASD_AUDIO_HEAD],
+        crate::faces::GAZE_OP => &[crate::faces::GAZE_HEAD],
         _ => &[],
     }
 }
@@ -372,7 +373,7 @@ impl Store {
         let written = fs::create_dir_all(&self.root)
             .and_then(|()| fs::write(self.refused_mark(op), sha256.as_bytes()));
         if let Err(error) = written {
-            eprintln!("[lamp-npu] the refused model's mark can't be kept: {error}");
+            eprintln!("[pai-npu] the refused model's mark can't be kept: {error}");
         }
     }
 
@@ -485,8 +486,8 @@ fn read_most(path: &Path, most: u64) -> io::Result<Vec<u8>> {
 }
 
 /// The three files for a model, signed with `key_text` (an unencrypted
-/// PKCS#8 Ed25519 key in base64, as `lamp-skills pack --key-file` takes):
-/// what the Store's side serves (`lamp-npu pack`).
+/// PKCS#8 Ed25519 key in base64, as `pai-skills pack --key-file` takes):
+/// what the Store's side serves (`pai-npu pack`).
 pub fn pack(key_text: &str, manifest: &ModelManifest) -> Result<(Vec<u8>, Vec<u8>), String> {
     let key = pai_update::manifest::read_private_key(key_text).map_err(|why| why.0)?;
     let mut bytes = serde_json::to_vec_pretty(manifest).map_err(|error| error.to_string())?;

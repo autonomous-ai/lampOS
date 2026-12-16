@@ -11,8 +11,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use pai_eyes::full_look::{Head, SETTLE_AT_MOST_US, Wanted, head_of};
 use pai_msgs::JointState;
 
-const LAMP_52E6: &str = "look-at-name-lamp-52e6-20261014/body_joint_states.jsonl";
-const LAMP_06C1: &str = "v1-moves-lamp-06c1-20261016/roll-body_joint_states.jsonl";
+const PAI_52E6: &str = "look-at-name-lamp-52e6-20261014/body_joint_states.jsonl";
+const PAI_06C1: &str = "v1-moves-lamp-06c1-20261016/roll-body_joint_states.jsonl";
 
 fn recording(name: &str) -> Vec<(u64, u64, JointState)> {
     let path = format!(
@@ -112,13 +112,13 @@ fn an_arm_standing_up_with_the_camera_s_aim_held_does_not_hold_a_still_to_the_ca
     // lamp-52e6 stands up from 3.1 to 8.1 s, shoulder and elbow both rising
     // at about 150 counts a second. Judged joint by joint (#1251) 329 of the
     // asks waited 2 s; judged by the camera's aim, 36.
-    let (asks, off, on) = caps(LAMP_52E6);
+    let (asks, off, on) = caps(PAI_52E6);
     assert_eq!((asks, off), (4_113, 14));
     assert!(on <= 40, "on {on}");
     // lamp-06c1 playing V1's roll: the aim itself turns at 140 to 260
     // counts a second for most of it, and that is waited for. Joint by
     // joint 451 waited 2 s.
-    let (asks, off, on) = caps(LAMP_06C1);
+    let (asks, off, on) = caps(PAI_06C1);
     assert_eq!((asks, off), (3_712, 188));
     assert!(on <= 400, "on {on}");
 }

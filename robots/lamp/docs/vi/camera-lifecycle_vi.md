@@ -1,5 +1,7 @@
 # Camera Lifecycle — Tự động bật/tắt
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Camera nên **reactive**: bật khi cần, tắt khi rảnh. Tiết kiệm CPU/RAM, tôn trọng quyền riêng tư.
 
 ## Trạng thái hiện tại

@@ -1,4 +1,4 @@
-//! `LAMP_SKILL_YES_CARRY` (#7148): while a skill's yes is awaited after its
+//! `PAI_SKILL_YES_CARRY` (#7148): while a skill's yes is awaited after its
 //! say-back (#6749 C), a known person's yes no face was seen saying is
 //! carried for 45 s from the end of that say-back as played, not from their
 //! last exchange's start; a short one is read by #7422's short-line rule.

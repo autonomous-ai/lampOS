@@ -133,7 +133,7 @@ pub const INPUTS: [InputSpec; 12] = [
         max_age_ms: 5_000,
     },
     // A kept add-on's nudge (#2530): only the add-ons' judge writes it, with
-    // `LAMP_ADDONS=on`; the message is taken fresh, and what it holds is
+    // `PAI_ADDONS=on`; the message is taken fresh, and what it holds is
     // held until its own `until_us`.
     InputSpec {
         topic: MoodNudge::TOPIC,
