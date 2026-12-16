@@ -113,9 +113,10 @@ impl CameraImage {
         match bus().and_then(|bus| Self::new(&bus, path)) {
             Ok(image) => {
                 eprintln!(
-                    "pai-eyes: {} said on the bus: every frame the camera makes, in {} (0640), while the camera is open",
+                    "pai-eyes: {} said on the bus: every frame the camera makes, in {} (0640), while the camera is open; this CPU has SHA-256 instructions: {}",
                     ImageRef::TOPIC,
                     path.display(),
+                    if sha256_instructions() { "yes" } else { "no" },
                 );
                 Some(image)
             }
@@ -317,6 +318,26 @@ impl CameraImage {
 }
 
 pub use pai_camera::jpeg_size;
+
+/// Whether this CPU has SHA-256 instructions: the CPU's ability, not the
+/// build's. The workspace's `sha2` (with its `asm` feature on aarch64) finds
+/// them at run time and hashes each frame with them (ARMv8's SHA2 on the
+/// lamp's A55 and A76), else with its portable code, about five times
+/// slower there. The digest is the same either way.
+pub fn sha256_instructions() -> bool {
+    #[cfg(target_arch = "aarch64")]
+    {
+        std::arch::is_aarch64_feature_detected!("sha2")
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        std::arch::is_x86_feature_detected!("sha")
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    {
+        false
+    }
+}
 
 /// When a frame captured at `captured_us` by the monotonic clock was, in
 /// seconds since 1970: the wall clock now less the frame's
@@ -909,5 +930,117 @@ mod tests {
             stamp(2_000_000, 1_000_000, 1_791_878_400_000_000),
             1_791_878_400.0
         );
+    }
+
+    /// SHA-256 as FIPS 180-4 writes it out, one block at a time, plain and
+    /// slow: what the digest of every frame must equal whichever code the
+    /// `sha2` crate runs (the CPU's own SHA-256 instructions with its `asm`
+    /// feature, found at run time, or its portable code).
+    fn written_out(bytes: &[u8]) -> String {
+        const K: [u32; 64] = [
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+            0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+            0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+            0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+            0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+            0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+            0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+            0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+            0xc67178f2,
+        ];
+        let mut h: [u32; 8] = [
+            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+            0x5be0cd19,
+        ];
+        let mut message = bytes.to_vec();
+        message.push(0x80);
+        while message.len() % 64 != 56 {
+            message.push(0);
+        }
+        message.extend((bytes.len() as u64 * 8).to_be_bytes());
+        for block in message.chunks(64) {
+            let mut w = [0u32; 64];
+            for (t, word) in block.chunks(4).enumerate() {
+                w[t] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+            }
+            for t in 16..64 {
+                let s0 = w[t - 15].rotate_right(7) ^ w[t - 15].rotate_right(18) ^ (w[t - 15] >> 3);
+                let s1 = w[t - 2].rotate_right(17) ^ w[t - 2].rotate_right(19) ^ (w[t - 2] >> 10);
+                w[t] = w[t - 16]
+                    .wrapping_add(s0)
+                    .wrapping_add(w[t - 7])
+                    .wrapping_add(s1);
+            }
+            let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+            for t in 0..64 {
+                let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+                let choose = (e & f) ^ (!e & g);
+                let t1 = hh
+                    .wrapping_add(s1)
+                    .wrapping_add(choose)
+                    .wrapping_add(K[t])
+                    .wrapping_add(w[t]);
+                let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+                let majority = (a & b) ^ (a & c) ^ (b & c);
+                let t2 = s0.wrapping_add(majority);
+                (hh, g, f, e, d, c, b, a) =
+                    (g, f, e, d.wrapping_add(t1), c, b, a, t1.wrapping_add(t2));
+            }
+            for (word, add) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+                *word = word.wrapping_add(add);
+            }
+        }
+        h.iter().map(|word| format!("{word:08x}")).collect()
+    }
+
+    /// The digest said with each frame is SHA-256 to the bit, whichever code
+    /// computes it: FIPS 180-2's examples, and frames of every length about a
+    /// block's edge and of the lamp's size (about 104 KB at 1280 by 960)
+    /// against SHA-256 written out.
+    #[test]
+    fn a_frames_digest_is_sha256_to_the_bit() {
+        let digest = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+        for (said, bytes) in [
+            (
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                &b""[..],
+            ),
+            (
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                b"abc",
+            ),
+            (
+                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+                b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+            ),
+        ] {
+            assert_eq!(digest(bytes), said);
+            assert_eq!(written_out(bytes), said);
+        }
+        let million = vec![b'a'; 1_000_000];
+        assert_eq!(
+            digest(&million),
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let frame: Vec<u8> = (0..106_496 + 63)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state as u8
+            })
+            .collect();
+        for length in (0..=130).chain([4_095, 4_096, 4_097, 106_495, 106_496, frame.len()]) {
+            assert_eq!(
+                digest(&frame[..length]),
+                written_out(&frame[..length]),
+                "{length} bytes"
+            );
+        }
+        // A real frame, as the camera makes it.
+        let frame = jpeg(1280, 960);
+        assert_eq!(digest(&frame), written_out(&frame));
     }
 }
