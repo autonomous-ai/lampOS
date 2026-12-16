@@ -3852,6 +3852,13 @@ nói như trên. Cần phần 1 (đường model) và phần 2 (cài đặt) đ�
 
 #### Gemini CLI chạy trực tiếp (#10676)
 
+Gemini CLI chỉ là engine riêng của đèn, không bao giờ là target trên máy
+tính: máy tính mà Harness báo có `gemini` không đưa ra agent Gemini, không
+nhận Gemini làm remote default, và lời "nhờ Gemini làm trên máy tính của
+tôi" không được chuyển tới đó (`EngineKind::lamp_only`, lọc trong
+`Engine::computer_agents` và `remote_default_for`; test:
+`engine::tests::gemini_is_never_a_computers_agent_or_remote_default`).
+
 Gemini CLI, được cài bằng nút bấm trong app (`gemini_install` của
 lamp-update, docs/install.md, "Gemini CLI on the lamp"), đi cùng đường trực
 tiếp như Codex và Claude Code ở trên, không có công tắc riêng (luật không

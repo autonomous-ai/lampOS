@@ -488,7 +488,8 @@ pub fn agent_names() -> Vec<&'static str> {
 /// taken. OpenClaw (#6226), the lamp's other own engine, may come as
 /// "open claw", "open clause" or "open close", and with a Vietnamese
 /// accent as "open clow", "open clau" or "open klaw". Gemini CLI (#10676),
-/// a lamp's own engine only (the app's tap), is "Gemini" or "Gemini CLI",
+/// a lamp's own engine only (the app's tap), never a computer target, is
+/// "Gemini" or "Gemini CLI",
 /// "C L I" spelled out; alone, "Gemini" counts only after an asking word,
 /// as every single-word form.
 const KINDS: [Kind; 8] = [
@@ -12100,6 +12101,24 @@ pub(crate) mod tests {
             switched.asked = false;
             assert!(!start(&switched).contains("a note may name them"));
         }
+    }
+
+    /// #10676: "Gemini" alone names Gemini CLI only after an asking word,
+    /// so the zodiac sign names nobody.
+    #[test]
+    fn gemini_is_named_only_when_asked() {
+        let kinds: Vec<&'static Kind> = KINDS
+            .iter()
+            .filter(|kind| kind.engine == "gemini")
+            .collect();
+        let named = |heard: &str| -> Vec<&str> {
+            kinds_in_words(&kinds, heard)
+                .into_iter()
+                .map(|kind| kind.name)
+                .collect()
+        };
+        assert_eq!(named("Ask Gemini to tidy the notes"), ["Gemini CLI"]);
+        assert!(named("My sign is Gemini").is_empty());
     }
 
     /// The heard words of a request name the staff: two words said
