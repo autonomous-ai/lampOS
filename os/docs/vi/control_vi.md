@@ -17,6 +17,16 @@ xoá ghi chú của mọi kỹ năng tự tạo khi chủ đèn nói "quên hế
 socket cho skill run. Cả hai đều tắt thì nó báo vậy
 và thoát với mã 0.
 
+Trong giai đoạn đổi tên, cả hai trình chạy tập lệnh đều truyền cùng một
+socket và mã dùng một lần qua `PAI_CONTROL_SOCKET`, `PAI_CONTROL_TOKEN`
+và các tên cũ có tiền tố `LAMP_`. Trợ giúp Python ưu tiên đường dẫn chỉ định,
+rồi biến mới, rồi biến cũ. Mã mới rỗng không dùng lại mã cũ. Nếu chưa cấu hình,
+trợ giúp tìm đường dẫn mới trước đường dẫn cũ và không thử lại khi bị từ chối.
+Tác nhân cục bộ đọc `PAI_AGENT_SOCKET` trước `LAMPOS_AGENT_SOCKET`.
+Cả hai loại ứng dụng nhận `PAI_APP_SOCKET` và `LAMP_APP_SOCKET`.
+Hai đường dẫn chỉ đọc `/run/pai-apps` và `/run/lampos-apps` trong ứng dụng
+trỏ đến cùng một thư mục. Việc kiểm tra cgroup không thay đổi.
+
 ## Bốn quyết định
 
 1. **Nhà phát triển trước.** API trực tiếp, SDK Python và JavaScript và một

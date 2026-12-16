@@ -113,21 +113,30 @@ fn compare(robot: &RobotFile, health: &Health, units: &[String]) -> Vec<String> 
                 errors.push(format!("{} has no fresh {owner} diagnostic", part.as_str()));
             }
         } else {
-            let primary = format!("lamp-{}.service", part.as_str());
-            for unit in units.iter().filter(|u| {
-                **u == primary
-                    || match part {
-                        Part::Eyes => u.starts_with("lamp-eyes-camera@"),
-                        Part::Body => *u == "pai-body-port.service",
-                        Part::Air => *u == "pai-air-clock.service",
-                        _ => false,
-                    }
-            }) {
+            // A leftover service from before the rename still drives hardware.
+            for unit in units.iter().filter(|unit| runs_part(unit, part)) {
                 errors.push(format!("undeclared {unit} is running"));
             }
         }
     }
     errors
+}
+
+fn runs_part(unit: &str, part: Part) -> bool {
+    let Some(name) = unit
+        .strip_prefix("pai-")
+        .or_else(|| unit.strip_prefix("lamp-"))
+        .and_then(|name| name.strip_suffix(".service"))
+    else {
+        return false;
+    };
+    name == part.as_str()
+        || match part {
+            Part::Eyes => name.starts_with("eyes-camera@"),
+            Part::Body => name == "body-port",
+            Part::Air => name == "air-clock",
+            _ => false,
+        }
 }
 
 #[cfg(test)]
@@ -186,6 +195,34 @@ mod tests {
                 .iter()
                 .any(|e| e.contains("lamp-eyes-camera@42.service"))
         );
+    }
+
+    #[test]
+    fn undeclared_services_are_detected_under_both_names() {
+        let robot = sample("");
+        let health = reports(&["voice"]);
+        for prefix in ["pai", "lamp"] {
+            for name in [
+                "body",
+                "eyes-camera@42",
+                "body-port",
+                "air-clock",
+                "controls",
+            ] {
+                let unit = format!("{prefix}-{name}.service");
+                let expected = format!("undeclared {unit} is running");
+                assert_eq!(compare(&robot, &health, &[unit]), [expected]);
+            }
+            for name in [
+                "voice",
+                "body-helper",
+                "eyes-camera-helper@42",
+                "air-clockwork",
+            ] {
+                let unit = format!("{prefix}-{name}.service");
+                assert!(compare(&robot, &health, &[unit]).is_empty());
+            }
+        }
     }
 
     #[test]
