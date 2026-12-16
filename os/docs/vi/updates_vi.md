@@ -135,6 +135,12 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Nếu còn biên nhận chưa hoàn tất hoặc dấu chặn chuyển đổi, vòng cập nhật
+thông thường dừng trước khi thay trình ghi. Lần đổi tên đầu tiên không
+được tính là bản cập nhật rỗng. Các bản sau cần tệp thường `pai.target`
+và bí danh cũ chính xác nếu có. Trình cập nhật kiểm tra lại quyền sau khi
+chờ yên tĩnh, trước khi ghi cấu hình hoặc chuyển dịch vụ.
+
 Bộ đọc chấp nhận đường dẫn cũ `/opt/lampOS/<part>/…/lamp-*` và đường dẫn
 mới `/opt/pai/<part>/…/pai-*`. Trình cập nhật vẫn ở `/opt/lampOS/update`.
 Đơn vị kích hoạt và dịch vụ tương ứng phải dùng cùng bố cục. Khi sắp xếp

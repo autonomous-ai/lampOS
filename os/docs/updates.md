@@ -4535,6 +4535,12 @@ leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
 
+An unfinished data receipt or a migration barrier stops the ordinary round
+before writer refresh. A first rename cannot count as an empty update.
+Ordinary renamed releases require a regular `pai.target` and, if present,
+the exact old alias. A staged switch checks the grant again after waiting
+for quiet, before writing settings or switching parts.
+
 The part reader accepts the original `/opt/lampOS/<part>/…/lamp-*` and the
 renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
 `/opt/lampOS/update`. A trigger and its owner must use the same layout.
