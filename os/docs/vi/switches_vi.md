@@ -1249,13 +1249,13 @@ Theo quy tắc của chủ sản phẩm (#10152): chỉ pai-eyes mở camera và
 khung hình trên `camera/image`; mọi chương trình khác lấy ảnh từ topic đó,
 không theo đường riêng nào khác. Theo quy tắc mới (Queue #9075): không có công
 tắc bật/tắt mới cho một hành vi; thay đổi được bật sẵn trong sản phẩm ngay
-trong PR thêm nó. Vì vậy #10242 không còn `PAI_LOOK_FROM_TOPIC`: ảnh của mỗi
-lần nhìn ("take a look") luôn lấy từ `camera/image`.
+trong PR thêm nó. Kể từ #10242, ảnh của mỗi lần nhìn ("take a look") luôn
+lấy từ `camera/image`.
 
-Đã bỏ khỏi giọng nói: lời hỏi `{"look_full":ID}` gửi tới mắt, và việc đọc tệp
-ảnh tĩnh của mắt (`PAI_EYES_FULL_LOOK_FILE`) cùng tệp sight của mắt
-(`PAI_EYES_LOOK_FILE`) cho cái nhìn; hai biến môi trường này không còn, và
-unit sản phẩm không đặt chúng nữa. Đèn nhìn khi giọng nói được cho mắt
+Giọng nói không còn gửi yêu cầu `{"look_full":ID}` tới mắt hay đọc hai tệp
+ảnh cũ của mắt. Các biến môi trường từng chỉ đường dẫn đến hai tệp này đã
+bị loại bỏ. Dù dùng tiền tố cũ hay mới, chúng không thể bật chức năng nhìn
+hoặc đổi nguồn ảnh. Đèn nhìn khi giọng nói được cho mắt
 (`PAI_EYES_PERMIT_SOCKET`, `sight::looks`); worker được chạy với
 `--eyes-look /run/pai-voice/look.jpg --eyes-look-full`. Trên đèn ảo,
 giọng nói được build với tính năng `sim-paths` (không bao giờ có trong bản

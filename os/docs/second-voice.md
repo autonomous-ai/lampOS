@@ -7073,11 +7073,11 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`/run/pai-voice/look.jpg`): the coordinator never sends the eyes
   `{"look_full":ID}`, and the worker is started with `--eyes-look
   /run/pai-voice/look.jpg --eyes-look-full`, so the voice reads neither
-  the eyes' sight file nor the full look's file they once wrote for a look. Removed with
-  it: `PAI_LOOK_FROM_TOPIC`, `PAI_EYES_LOOK_FILE` and
-  `PAI_EYES_FULL_LOOK_FILE` (the product unit sets none of them). On the
-  virtual lamp a voice built with its `sim-paths` feature (never a product
-  build) keeps the still and reads the eyes' frame under the folder
+  the eyes' sight file nor their old full-look file. The retired camera
+  file settings have no aliases. Neither prefix can enable a look or
+  redirect its picture. On the virtual lamp a voice built with its
+  `sim-paths` feature (never a product build) keeps the still and reads the
+  eyes' frame under the folder
   `PAI_SIM_RUN_DIR` names in place of `/run` (`look_topic::still_file`,
   `look_topic::eyes_image`; pai-sim names its `DIR/run`), where pai-sim's
   stand-in eyes say `camera/image` frames from its camera's picture by the
