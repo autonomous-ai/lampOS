@@ -4397,6 +4397,51 @@ fn damaged_legacy_state_blocks_confirmation_and_round_without_being_moved() {
 }
 
 #[test]
+fn a_21233_pending_record_uses_the_signed_bridge_and_tracks_identical_later_bytes() {
+    let mut lamp = Lamp::installed_switching_itself();
+    let units = lamp.root.join("etc/systemd/system");
+    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+    let before = parts_files(&lamp);
+    lamp.config.updater = 16;
+    product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+    assert!(matches!(lamp.round(), Outcome::Climbs { .. }));
+    let state_path = lamp.records().join("state.json");
+    let state = fs::read(&state_path).unwrap();
+    let pending = lamp.records().join("self.json");
+    let mut old: serde_json::Value = serde_json::from_slice(&fs::read(&pending).unwrap()).unwrap();
+    assert!(old.as_object_mut().unwrap().remove("sequence").is_some());
+    assert_eq!(old.as_object().unwrap().len(), 4);
+    fs::write(&pending, serde_json::to_vec(&old).unwrap()).unwrap();
+    lamp.config.updater = 17;
+    let hash = sha("lamp-update 2");
+    product_build_with_updater(&mut lamp, 3, "lamp-update 3");
+    assert!(matches!(lamp.confirm(&hash), own::Confirm::NotProven(_)));
+    assert!(pending.exists());
+    product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+    assert_eq!(lamp.confirm(&hash), own::Confirm::Confirmed);
+    let receipt = lamp.records().join("self-confirmed-sequence");
+    assert_eq!(fs::read(&receipt).unwrap(), b"2");
+    product_build_with_updater(&mut lamp, 4, "lamp-update 2");
+    assert!(matches!(lamp.round(), Outcome::Refused(_)));
+    assert_eq!(fs::read(&receipt).unwrap(), b"4");
+    product_build_with_updater(&mut lamp, 3, "lamp-update 3");
+    assert!(matches!(lamp.round(), Outcome::Refused(_)));
+    assert_eq!(fs::read(&receipt).unwrap(), b"4");
+    assert!(!pending.exists());
+    assert_eq!(lamp.own_build(), hash);
+    product_build_with_updater(&mut lamp, 5, "lamp-update 5");
+    assert!(matches!(
+        lamp.round(),
+        Outcome::SelfSwitched { sequence: 5, .. }
+    ));
+    assert_eq!(lamp.confirm(&sha("lamp-update 5")), own::Confirm::Confirmed);
+    assert_eq!(fs::read(&receipt).unwrap(), b"5");
+    assert_eq!(fs::read(state_path).unwrap(), state);
+    assert_eq!(parts_files(&lamp), before);
+    assert!(lamp.calls().is_empty());
+}
+
+#[test]
 fn a_confirmed_legacy_bridge_takes_only_a_later_updater_without_product_writes() {
     let mut lamp = Lamp::installed_switching_itself();
     let units = lamp.root.join("etc/systemd/system");

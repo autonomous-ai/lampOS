@@ -433,6 +433,18 @@ pub(crate) fn confirmed_sequence(folder: &Path) -> Result<u64, &'static str> {
     }
 }
 
+pub(crate) fn remember(folder: &Path, sequence: u64) -> Result<(), String> {
+    if sequence > confirmed_sequence(folder)? {
+        write_whole(
+            &folder.join(CONFIRMED),
+            sequence.to_string().as_bytes(),
+            0o600,
+        )
+        .map_err(|_| "cannot record confirmed updater sequence")?;
+    }
+    Ok(())
+}
+
 /// Phase 2: the new lamp-update, running from build `running`, confirms
 /// itself once a dry round (nothing applied) has fetched the channel's
 /// manifest and checked its signature.
@@ -458,7 +470,8 @@ pub fn confirm(
     };
     // Only what this updater is switched to apply counts: a build that
     // waits for the models switch was read and checked all the same.
-    let checked = match round(&dry, world) {
+    let mut observed = None;
+    let checked = match crate::round::observed_round(&dry, world, &mut None, &mut observed) {
         Outcome::UpToDate(sequence) => Some(sequence),
         Outcome::Would(_) | Outcome::WaitsForModels(_) => None,
         other => return Ok(Confirm::NotProven(other.to_string())),
@@ -482,16 +495,23 @@ pub fn confirm(
     if pending_now(&folder)?.is_none_or(|now| now.new != pending.new) {
         return Ok(Confirm::NotOwn);
     }
-    if legacy
-        && let Some(sequence) = pending.sequence
-        && sequence > confirmed_sequence(&folder)?
-    {
-        write_whole(
-            &folder.join(CONFIRMED),
-            sequence.to_string().as_bytes(),
-            0o600,
-        )
-        .map_err(failed)?;
+    if legacy {
+        // 21233 did not store a sequence. Bind the running hash to the
+        // signed envelope we just checked, never to an unverified hint.
+        let Some((sequence, hash)) = observed else {
+            return Ok(Confirm::NotProven("missing signed bridge".into()));
+        };
+        if hash != pending.new
+            || sequence < pending.sequence.unwrap_or(0)
+            || sequence < confirmed_sequence(&folder)?
+            || !crate::round::file_sha256(&on_root(&config.root, CURRENT).join(BINARY))
+                .is_ok_and(|actual| actual == hash)
+        {
+            return Ok(Confirm::NotProven(
+                "signed bridge differs from current".into(),
+            ));
+        }
+        remember(&folder, sequence)?;
     }
     end(&folder).map_err(failed)?;
     // A round's end, so `update/status` says it as the last one when this
