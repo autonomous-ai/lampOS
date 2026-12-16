@@ -85,10 +85,15 @@ jobs:
           path: promoted
           lfs: true
       - uses: docker/setup-buildx-action@v3
+      - name: Locate the workspace at the promoted commit
+        run: |
+          workspace=os
+          if [ ! -d promoted/os ]; then workspace=lampOS; fi
+          echo "TOOLS=promoted/$workspace/tools/virtual-lamp" >> "$GITHUB_ENV"
       - name: build the promoted commit's image (release, native)
-        run: docker buildx build --load --target "${{ matrix.flavour }}" -f promoted/os/tools/virtual-lamp/Dockerfile -t lampos-virtual:test --build-arg JOBS=4 promoted
+        run: docker buildx build --load --target "${{ matrix.flavour }}" -f $TOOLS/Dockerfile -t lampos-virtual:test --build-arg JOBS=4 promoted
       - name: smoke test
-        run: bash promoted/os/tools/virtual-lamp/smoke.sh lampos-virtual:test
+        run: bash $TOOLS/smoke.sh lampos-virtual:test
       - name: the image holds no key, token or credential
         run: bash head/os/tools/virtual-lamp/no-keys-check.sh lampos-virtual:test
       - run: docker save lampos-virtual:test | gzip > "$RUNNER_TEMP/image.tar.gz"

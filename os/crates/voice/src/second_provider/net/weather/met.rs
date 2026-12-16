@@ -282,7 +282,7 @@ mod tests {
             )
         );
         assert!(
-            USER_AGENT.starts_with("os/") && USER_AGENT.contains(env!("CARGO_PKG_VERSION"))
+            USER_AGENT.starts_with("lampOS/") && USER_AGENT.contains(env!("CARGO_PKG_VERSION"))
         );
         let (base, heads) = met_stub(met_hanoi(false).to_string()).await;
         let answered = (met_norway())(

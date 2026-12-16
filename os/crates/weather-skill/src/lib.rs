@@ -6,7 +6,7 @@ use std::time::Duration;
 /// How the lamp names itself to MET Norway, as its terms ask of every
 /// client: the program, its version and where it is from.
 pub const USER_AGENT: &str = concat!(
-    "os/",
+    "lampOS/",
     env!("CARGO_PKG_VERSION"),
     " (+https://github.com/autonomous-ai/lampOS)"
 );
