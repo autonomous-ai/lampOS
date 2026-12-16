@@ -249,11 +249,11 @@ fn on_this_repository_each_listed_switch_is_off_in_every_product_file() {
     let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let files = notes::product_files(&lamp_os).unwrap();
-    assert!(files.contains_key("lamp-voice.service") && files.contains_key("store.env"));
+    assert!(files.contains_key("pai-voice.service") && files.contains_key("store.env"));
     let on = turned_on(&files);
     assert_eq!(
-        on.get("LAMP_ATTENTION").map(String::as_str),
-        Some("lamp-voice.service")
+        on.get("PAI_ATTENTION").map(String::as_str),
+        Some("pai-voice.service")
     );
     let found = waiting(&page, &on);
     // Cleanup can leave no switches waiting. Check membership even then.
@@ -290,10 +290,10 @@ fn on_this_repository_each_listed_switch_is_off_in_every_product_file() {
             }
         }
     }
-    assert!(!found.iter().any(|w| w.switch == "LAMP_ATTENTION"));
+    assert!(!found.iter().any(|w| w.switch == "PAI_ATTENTION"));
 }
 
-/// The real page: `LAMP_FORGET_ASKED`, on unless set to `off`, is not listed
+/// The real page: `PAI_FORGET_ASKED`, on unless set to `off`, is not listed
 /// (Fourth on #4413), and no listed switch's "Product unit" cell says it is
 /// on unset in other words, so a second on-by-default switch can't slip in
 /// (Second on #3976, 30 Oct 02:0x).
@@ -303,7 +303,7 @@ fn on_this_repository_a_switch_on_by_default_is_not_listed() {
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let on = turned_on(&notes::product_files(&lamp_os).unwrap());
     let found = waiting(&page, &on);
-    assert!(!found.iter().any(|w| w.switch == "LAMP_FORGET_ASKED"));
+    assert!(!found.iter().any(|w| w.switch == "PAI_FORGET_ASKED"));
     for w in &found {
         if let Some(product) = w.product.as_deref().filter(|p| p.contains("(unset)")) {
             assert!(
@@ -317,7 +317,7 @@ fn on_this_repository_a_switch_on_by_default_is_not_listed() {
 
 /// The real page and units: a file in `deploy/product` that install never
 /// places is never read (the own-keys drop-in a test lamp got by hand, the
-/// keeper's restart helper). `LAMP_OWN_KEYS` counts as on only from the
+/// keeper's restart helper). `PAI_OWN_KEYS` counts as on only from the
 /// product's own units (#8367), with the keys helper they place.
 #[test]
 fn on_this_repository_a_file_install_never_places_turns_nothing_on() {
@@ -325,18 +325,18 @@ fn on_this_repository_a_file_install_never_places_turns_nothing_on() {
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     assert!(lamp_os.join("deploy/product/own-keys-voice.conf").is_file());
     let files = notes::product_files(&lamp_os).unwrap();
-    for left_out in ["own-keys-voice.conf", "lamp-keeper-restart.socket"] {
+    for left_out in ["own-keys-voice.conf", "pai-keeper-restart.socket"] {
         assert!(!files.contains_key(left_out), "{left_out} is read");
     }
-    assert!(files.contains_key("lamp-setup-keys@.service"));
+    assert!(files.contains_key("pai-setup-keys@.service"));
     assert!(files.contains_key("exit-note.conf") && files.contains_key("store.conf"));
     let on = turned_on(&files);
-    assert!(on.contains_key("LAMP_OWN_KEYS"));
-    assert!(!on.contains_key("LAMP_OWN_ELEVENLABS_URL"));
+    assert!(on.contains_key("PAI_OWN_KEYS"));
+    assert!(!on.contains_key("PAI_OWN_ELEVENLABS_URL"));
     assert!(
         !waiting(&page, &on)
             .iter()
-            .any(|w| w.switch == "LAMP_OWN_KEYS")
+            .any(|w| w.switch == "PAI_OWN_KEYS")
     );
 }
 
@@ -367,14 +367,14 @@ fn on_this_repository_the_carried_update_switch_file_turns_switches_on() {
 #[test]
 fn a_file_with_an_installed_text_under_another_name_is_not_read() {
     let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
-    let voice = std::fs::read_to_string(lamp_os.join("deploy/product/lamp-voice.service")).unwrap();
+    let voice = std::fs::read_to_string(lamp_os.join("deploy/product/pai-voice.service")).unwrap();
     let copy = tempfile::tempdir().unwrap();
     let product = copy.path().join("deploy/product");
     std::fs::create_dir_all(product.join("settings")).unwrap();
-    std::fs::write(product.join("lamp-voice.service"), &voice).unwrap();
+    std::fs::write(product.join("pai-voice.service"), &voice).unwrap();
     std::fs::write(product.join("hand-voice.conf"), &voice).unwrap();
     let files = notes::product_files(copy.path()).unwrap();
-    assert!(files.contains_key("lamp-voice.service"));
+    assert!(files.contains_key("pai-voice.service"));
     assert!(!files.contains_key("hand-voice.conf"));
 }
 
@@ -505,11 +505,12 @@ fn on_this_repository_each_switch_a_product_file_turns_on_has_a_row() {
         .and_then(|(_, after)| after.split_once(')'))
         .map(|(list, _)| list)
         .expect("switches.md says which names it leaves out");
+    let is_setting = |name: &str| name.starts_with("PAI_") || name.starts_with("LAMP_");
     let left_out: Vec<&str> = list
         .split('`')
         .skip(1)
         .step_by(2)
-        .filter(|name| name.starts_with("LAMP_"))
+        .filter(|name| is_setting(name))
         .collect();
     assert!(left_out.len() >= 5, "only {left_out:?} read as left out");
     let rows: BTreeSet<String> = notes::rows(&page)
@@ -519,7 +520,7 @@ fn on_this_repository_each_switch_a_product_file_turns_on_has_a_row() {
     let on = turned_on(&notes::product_files(&lamp_os).unwrap());
     let missing: Vec<String> = on
         .iter()
-        .filter(|(name, _)| name.starts_with("LAMP_") && !rows.contains(*name))
+        .filter(|(name, _)| is_setting(name) && !rows.contains(*name))
         .filter(|(name, _)| !left_out.iter().any(|pattern| matches(pattern, name)))
         .map(|(name, file)| format!("{name} ({file})"))
         .collect();
@@ -578,6 +579,7 @@ fn on_this_repository_each_listed_switch_has_a_plain_line() {
                     || !line.ends_with('.')
                     || line.contains('`')
                     || line.contains("LAMP_")
+                    || line.contains("PAI_")
                     || line.contains(" --") =>
             {
                 Some(format!("{}: {line}", w.switch))
