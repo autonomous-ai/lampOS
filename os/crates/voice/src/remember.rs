@@ -1,6 +1,6 @@
 //! What the lamp remembers from one day to the next, as the voice uses it.
 //!
-//! The memory is another process (`lamp-memory`, `docs/memory.md`) that the
+//! The memory is another process (`pai-memory`, `docs/memory.md`) that the
 //! voice asks over a socket and never waits on: the lamp talks on, without
 //! recalling earlier days, when the memory has stopped, hung or gone. The
 //! voice does four things with it:
@@ -32,7 +32,7 @@
 //!   every line to the memory is exactly what it was before.
 //!
 //! - **Rules** (#813, [`crate::rules`]): with the Days memory and
-//!   `LAMP_MEMORY_RULES=on`, what a person teaches and corrects, kept beside
+//!   `PAI_MEMORY_RULES=on`, what a person teaches and corrects, kept beside
 //!   their memory and told to each of their sessions after its note.
 //!
 //! No word of what was said, kept or asked for is ever logged.
@@ -76,12 +76,12 @@ pub mod sole_owner;
 pub mod unplaced_no_ask;
 
 /// Where the coordinator reads the memory's socket: an absolute path.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_SOCKET";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_SOCKET";
 /// The provider worker's flag for it, followed by the path.
 pub const FLAG: &str = "--memory-socket";
 /// Only the exact value `on` enables the Days client. The coordinator must
 /// explicitly pass this one setting through its cleared worker environment.
-pub const DAYS_ENVIRONMENT: &str = "LAMP_MEMORY_DAYS";
+pub const DAYS_ENVIRONMENT: &str = "PAI_MEMORY_DAYS";
 
 pub const REMEMBER: &str = "remember";
 pub const RECALL: &str = "recall";
@@ -101,7 +101,7 @@ pub fn forget_everything_unseen() -> serde_json::Value {
 /// `off` lets a forget run whatever the person said; any other value, or
 /// none, runs one only when the turn's own words ask to forget
 /// ([`asks_to_forget`]).
-pub const FORGET_ASKED_ENVIRONMENT: &str = "LAMP_FORGET_ASKED";
+pub const FORGET_ASKED_ENVIRONMENT: &str = "PAI_FORGET_ASKED";
 /// What the model is told of a forget nobody asked for (lamp-4ace, 20 Oct
 /// 21:31: "Lamp, what's my name?" was answered with `recall`, then
 /// `forget_my_face` and `forget`).
@@ -163,7 +163,7 @@ pub fn held_forget_told(name: &str) -> serde_json::Value {
 
 /// What the model is told of a correction (a `remember` with `replaces`)
 /// held for the person's yes on a line theirs by their face alone in view
-/// (`LAMP_ONE_FACE_FORGETS_ON_YES`, #8570): nothing changed yet, ask once
+/// (`PAI_ONE_FACE_FORGETS_ON_YES`, #8570): nothing changed yet, ask once
 /// whether to remember it the new way, never saying what was kept before
 /// (the speaker's mouth was not seen, #6673). Its example is an offer to
 /// keep (`asks_about_keeping`), which keeps the hold for their yes
@@ -180,7 +180,7 @@ pub fn held_correction_told() -> serde_json::Value {
 pub const HELD_CORRECTION_ASKS: &str = "Not changed yet: this waits for their yes. Ask them once, in a few words and in the language they spoke, whether you should remember it this new way (for example \"Shall I remember that instead?\"), and then stop. Do not say what was kept before. A plain yes from them within a minute changes it; do not call remember again for their yes.";
 
 /// What the model is told of a carried line's `remember`
-/// (`LAMP_CONVERSATION_CARRIED_SAVES`, `ScopeLease::saves_carried`): the
+/// (`PAI_CONVERSATION_CARRIED_SAVES`, `ScopeLease::saves_carried`): the
 /// lamp could not see who said it, so nothing is kept yet. It is held, in
 /// memory only, for the carried person's own yes, their face seen saying it
 /// (`second_provider::HeldForget`), and dropped on anything else. The reply
@@ -233,7 +233,7 @@ pub fn asks_about_keeping(answer: &str) -> bool {
 
 /// What the model is told when a held forget's yes did not count: the lamp
 /// did not see the person whose forget it is say it
-/// (`second_provider::HeldForget`, `LAMP_EYES_SPEAKING=on`). Nothing ran;
+/// (`second_provider::HeldForget`, `PAI_EYES_SPEAKING=on`). Nothing ran;
 /// it may ask them once to say it themselves, with no explanation (rule 8:
 /// no lecture, no nagging).
 pub fn unseen_yes_told(name: &str) -> String {
@@ -434,7 +434,7 @@ pub const HELD_DESCRIBED: &str = " If they didn't ask in their own words, the la
 const FORGET_EVERYTHING_HELD: &str = "Call this only when the person asks to forget everything about them. A request to forget one thing, such as 'forget that', does not ask for this. When they ask, call it at once: the lamp holds it and asks them first, and only their yes runs it, so never say it is gone until it has run. It removes what they asked you to remember, their conversations and what you noticed. It works only for someone you know by face; otherwise say what it tells you. Then tell them plainly what is gone, and anything the answer says is kept.";
 
 /// The forget functions as told to the second route's spoken turns: with
-/// [`HELD_DESCRIBED`], unless `LAMP_FORGET_ASKED=off`, where they are as
+/// [`HELD_DESCRIBED`], unless `PAI_FORGET_ASKED=off`, where they are as
 /// before. Texts, where a typed yes confirms nothing, keep theirs.
 pub fn held_forgets_described(mut tools: Vec<Tool>) -> Vec<Tool> {
     if forget_unguarded() {
@@ -461,7 +461,7 @@ pub fn is_forget(name: &str) -> bool {
 
 /// Whether a forget may run on a turn: a spoken one (`heard`, never the
 /// lamp's own written turns: a hello, a skill's say, task news) whose words
-/// ask for it (`asks`, [`asks_to_forget`]), unless `LAMP_FORGET_ASKED=off`.
+/// ask for it (`asks`, [`asks_to_forget`]), unless `PAI_FORGET_ASKED=off`.
 /// A yes alone doesn't; on the second route a forget the model calls
 /// unasked is held for a known person's plain yes instead
 /// (`second_provider::HeldForget`). A forget
@@ -471,7 +471,7 @@ pub fn forget_may_run(heard: bool, asks: bool) -> bool {
     forget_unguarded() || (heard && asks)
 }
 
-/// `LAMP_FORGET_ASKED=off`: every forget runs, as before.
+/// `PAI_FORGET_ASKED=off`: every forget runs, as before.
 pub fn forget_unguarded() -> bool {
     pai_env::var(FORGET_ASKED_ENVIRONMENT).as_deref() == Ok("off")
 }
@@ -679,7 +679,7 @@ pub const NOT_KEPT_LINE: &str = "I didn't keep that. Tell me again and I'll reme
 /// B1, spot 7 now. That replaces wherever it was before.": its opening
 /// claims nothing, so all of it was said, and nothing was kept. No word of
 /// the person's line is read (the first builder's 13:44 ruling on #7924).
-pub const WHOLE_ENVIRONMENT: &str = "LAMP_KEEP_CLAIM_WHOLE";
+pub const WHOLE_ENVIRONMENT: &str = "PAI_KEEP_CLAIM_WHOLE";
 
 /// Whether [`WHOLE_ENVIRONMENT`] is on in this process's environment.
 pub fn whole_on() -> bool {
@@ -854,7 +854,7 @@ pub fn claims_a_keep(reply: &str, whole: bool) -> Option<bool> {
     claims_a_keep_or_face(reply, whole, false)
 }
 
-/// [`claims_a_keep`], and with `faces` (`LAMP_MEMORY_KEEP_ASKED`, #5141
+/// [`claims_a_keep`], and with `faces` (`PAI_MEMORY_KEEP_ASKED`, #5141
 /// row 8) a reply that says it is saving or saved their face
 /// ([`KeepClaim::Face`]) too.
 pub fn claims_a_keep_or_face(reply: &str, whole: bool, faces: bool) -> Option<bool> {
@@ -2320,7 +2320,7 @@ pub fn forget_all_on() -> bool {
 /// in their scope alone, never the room's. Off, with no Days memory, or on
 /// a line of the room's, `told` is as it was.
 /// A forget about's answer `told` with the service records it removed too
-/// (`LAMP_SERVICE_RECORDS`): none, as it was; some, it says how many, and
+/// (`PAI_SERVICE_RECORDS`): none, as it was; some, it says how many, and
 /// that nothing sent or created at a service is undone. Never a record's
 /// words.
 pub(crate) fn records_forgotten(told: (Value, bool), records: Option<u64>) -> (Value, bool) {
@@ -2395,7 +2395,7 @@ pub(crate) fn exchanges_not_reached(told: (Value, bool)) -> (Value, bool) {
 }
 
 /// A forget about's answer `told` with the mail contacts it removed too
-/// (`LAMP_SERVICE_CONTACTS`): none, as it was; some, how many, and that
+/// (`PAI_SERVICE_CONTACTS`): none, as it was; some, how many, and that
 /// nothing already sent is undone. Never a name or an address.
 pub(crate) fn contacts_forgotten(told: (Value, bool), contacts: Option<u64>) -> (Value, bool) {
     let Some(contacts) = contacts.filter(|contacts| *contacts > 0) else {
@@ -2489,7 +2489,7 @@ pub(crate) fn face_and_memory(mut face: Value, memory: &Value) -> Value {
         face["memory"] = json!(FACE_MEMORY_PARTIAL);
     } else {
         eprintln!(
-            "lamp-voice: a face was forgotten, but its person's memory could not be emptied now"
+            "pai-voice: a face was forgotten, but its person's memory could not be emptied now"
         );
         face["memory"] = json!(FACE_MEMORY_KEPT);
     }
@@ -2594,7 +2594,7 @@ pub(crate) fn memory_and_face(mut memory: Value, face: &Value, setup_name: bool)
         }
     } else {
         eprintln!(
-            "lamp-voice: a person's memory was emptied, but their face could not be forgotten now"
+            "pai-voice: a person's memory was emptied, but their face could not be forgotten now"
         );
         memory["everything"] = json!(false);
         memory["face"] = json!(MEMORY_FACE_KEPT);
@@ -2664,7 +2664,7 @@ pub fn switch_recall_v2(on: bool) -> bool {
 /// time words left out ([`about_span`]). Off, the request is as before. An
 /// older Days refuses the field, so upgrade the voice and the memory
 /// together.
-pub const DAY_LINES_NO_WORD_ENVIRONMENT: &str = "LAMP_MEMORY_DAY_LINES_NO_WORD";
+pub const DAY_LINES_NO_WORD_ENVIRONMENT: &str = "PAI_MEMORY_DAY_LINES_NO_WORD";
 static DAY_LINES_NO_WORD: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
@@ -2736,7 +2736,7 @@ fn about_span(about: &str, today: i64) -> Option<((i64, i64), Option<String>)> {
 /// note ask Days to mark a line said as a maybe or a plan (`strength`), so
 /// the model does not take it as done or booked (3 Nov Tiers-ideas plan,
 /// P2; adapted from memory-tiers). Off, the requests are as before.
-pub const STRENGTH_ENVIRONMENT: &str = "LAMP_MEMORY_STRENGTH";
+pub const STRENGTH_ENVIRONMENT: &str = "PAI_MEMORY_STRENGTH";
 static STRENGTH: OnceLock<bool> = OnceLock::new();
 
 /// Whether a search and a session note ask for strength
@@ -2757,8 +2757,8 @@ pub fn switch_strength(on: bool) -> bool {
 /// and tells what it finds after every word result, within the recall's
 /// caps and deadline ([`semantic_ids`]). Never a turn's hits: a query took
 /// p90 ~179 ms on a lamp (7 Dec), over [`HITS_WITHIN`]. Off, the requests
-/// are as before. lamp-memory reads the same name for its side.
-pub const SEMANTIC_ENVIRONMENT: &str = "LAMP_MEMORY_SEMANTIC";
+/// are as before. pai-memory reads the same name for its side.
+pub const SEMANTIC_ENVIRONMENT: &str = "PAI_MEMORY_SEMANTIC";
 static SEMANTIC: OnceLock<bool> = OnceLock::new();
 /// An older memory answered `semantic` with `unknown_op`: never asked again
 /// in this process.
@@ -2822,7 +2822,7 @@ fn semantic_ids(
     };
     if answer["error"] == "unknown_op" && !SEMANTIC_REFUSED.swap(true, Ordering::Relaxed) {
         eprintln!(
-            "lamp-voice: the memory does not know `semantic`: word search only ({SEMANTIC_ENVIRONMENT})"
+            "pai-voice: the memory does not know `semantic`: word search only ({SEMANTIC_ENVIRONMENT})"
         );
     }
     if answer["ok"] != true {
@@ -2856,7 +2856,7 @@ pub fn switch_recall_fused(on: bool) -> bool {
 /// fill it, within the same cap and the same candidates (3 Nov Tiers-ideas
 /// plan, P3; the owner profile of memory-tiers). Off, the request is as
 /// before.
-pub const PROFILE_ENVIRONMENT: &str = "LAMP_MEMORY_PROFILE";
+pub const PROFILE_ENVIRONMENT: &str = "PAI_MEMORY_PROFILE";
 static PROFILE: OnceLock<bool> = OnceLock::new();
 
 /// Whether a session note asks for the profile band
@@ -2878,7 +2878,7 @@ pub fn switch_profile(on: bool) -> bool {
 /// and every note's facts ranked by kind weight and age. Off, the request
 /// is as before. An older Days refuses the field (`bad_request`), and the
 /// session then has no note, so upgrade the voice and the memory together.
-pub const NOTE_RICH_ENVIRONMENT: &str = "LAMP_MEMORY_NOTE_RICH";
+pub const NOTE_RICH_ENVIRONMENT: &str = "PAI_MEMORY_NOTE_RICH";
 static NOTE_RICH: OnceLock<bool> = OnceLock::new();
 
 /// A known person's note cap in bytes with [`NOTE_RICH_ENVIRONMENT`]: a
@@ -2886,7 +2886,7 @@ static NOTE_RICH: OnceLock<bool> = OnceLock::new();
 /// (the memory's own most); unset or not a number, [`RICH_NOTE_BYTES`].
 /// Read on the second route alone: the room's note, and the Live route's
 /// person's ([`on_the_live_route`]), stay at [`NOTE_BYTES`].
-pub const NOTE_BYTES_ENVIRONMENT: &str = "LAMP_MEMORY_NOTE_BYTES";
+pub const NOTE_BYTES_ENVIRONMENT: &str = "PAI_MEMORY_NOTE_BYTES";
 static NOTE_RICH_BYTES: OnceLock<u64> = OnceLock::new();
 pub const RICH_NOTE_BYTES: u64 = 16_384;
 pub const RICH_NOTE_MOST: u64 = 32_768;
@@ -2916,11 +2916,11 @@ pub fn rich_note_bytes(value: Option<&str>) -> u64 {
 /// ([`NOTE_RICH_ENVIRONMENT`]) (#9395, off unless set, on in the product): a known
 /// person's session open also asks for their nightly summary
 /// (`"nightly_summary":true`, written at night with
-/// `LAMP_MEMORY_NIGHTLY_SUMMARY`), which their note then holds first as
+/// `PAI_MEMORY_NIGHTLY_SUMMARY`), which their note then holds first as
 /// `"about"`, told as background ([`ABOUT_RULE`]). The room's open never
 /// asks. Off, the request is as before. An older Days refuses the field
 /// (`bad_request`), and the session then has no note.
-pub const NOTE_NIGHTLY_SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY";
+pub const NOTE_NIGHTLY_SUMMARY_ENVIRONMENT: &str = "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY";
 static NOTE_NIGHTLY_SUMMARY: OnceLock<bool> = OnceLock::new();
 
 /// Whether a person's rich open asks for their nightly summary
@@ -2951,7 +2951,7 @@ fn nightly_summary_field(open: &mut Value, person: bool, on: bool) {
 /// first audio pays for less of it (cor11, 6 Dec: about 1.5 KiB of a 4 KiB
 /// note, first audio p90 +204 ms with it). Unset or not a number, as
 /// before. An older Days refuses the field.
-pub const NOTE_ABOUT_MOST_ENVIRONMENT: &str = "LAMP_MEMORY_NOTE_ABOUT_MOST";
+pub const NOTE_ABOUT_MOST_ENVIRONMENT: &str = "PAI_MEMORY_NOTE_ABOUT_MOST";
 static NOTE_ABOUT_MOST: OnceLock<Option<u64>> = OnceLock::new();
 
 /// Set it once for this process, as [`start`] does from the environment;
@@ -3066,7 +3066,7 @@ pub fn switch_link_used(on: bool) -> bool {
 /// `remember`), and that person's "forget everything" (`forget_all`, answered
 /// `ok`) also sends `forget_said`, so the room's lines they said go too. The
 /// speaker is only ever the one known face the eyes saw saying that line
-/// ([`speaker_of`]), so it needs `LAMP_EYES_SPEAKING=on`; without it no line
+/// ([`speaker_of`]), so it needs `PAI_EYES_SPEAKING=on`; without it no line
 /// has a speaker, and the start says so. The id is never told to anyone nor
 /// used to pick what is said.
 static ROOM_SPEAKER: OnceLock<bool> = OnceLock::new();
@@ -3089,7 +3089,7 @@ pub const ROOM_SPEAKER_KEPT_WITHOUT: &str = "room line kept without its speaker 
 
 /// The start's line with the Days memory and the eyes not judging who speaks.
 pub const ROOM_SPEAKER_NO_EYES: &str =
-    "no room line is kept with who said it: the eyes do not judge who speaks (LAMP_EYES_SPEAKING)";
+    "no room line is kept with who said it: the eyes do not judge who speaks (PAI_EYES_SPEAKING)";
 
 /// Who said a room line (#2849): the memory id ([`crate::known_faces::memory_person`])
 /// of the known person whose face, and no other, the eyes saw saying it
@@ -3176,7 +3176,7 @@ fn send_with_speaker(
     };
     if again.as_ref().is_some_and(|again| again["ok"] == true) && !flag.swap(true, Ordering::AcqRel)
     {
-        eprintln!("lamp-voice provider: {ROOM_SPEAKER_KEPT_WITHOUT}");
+        eprintln!("pai-voice provider: {ROOM_SPEAKER_KEPT_WITHOUT}");
     }
     again
 }
@@ -3196,7 +3196,7 @@ fn send_with_guest(line: &Value, send: impl Fn(&Value) -> Option<Value>) -> Opti
     let mut line = line.clone();
     line.as_object_mut()?.remove("guest");
     eprintln!(
-        "lamp-voice provider: a recall for what a guest said, asked again without it (older memory)"
+        "pai-voice provider: a recall for what a guest said, asked again without it (older memory)"
     );
     send(&line)
 }
@@ -3213,7 +3213,7 @@ fn send_with_selective(mut line: Value, send: impl Fn(&Value) -> Option<Value>) 
     if !refused || line.as_object_mut()?.remove("selective").is_none() {
         return answer;
     }
-    eprintln!("lamp-voice provider: an older memory refused a selective forget; sent as before");
+    eprintln!("pai-voice provider: an older memory refused a selective forget; sent as before");
     send(&line)
 }
 
@@ -3261,7 +3261,7 @@ fn send_with_keeper(mut line: Value, send: impl Fn(&Value) -> Option<Value>) -> 
         return answer;
     }
     line.as_object_mut()?.remove("keeper_ids");
-    eprintln!("lamp-voice provider: the memory refused a room line's keeper; kept without it");
+    eprintln!("pai-voice provider: the memory refused a room line's keeper; kept without it");
     send(&line)
 }
 
@@ -3306,7 +3306,7 @@ fn forget_said_result(answer: Option<&Value>) -> &'static str {
 }
 
 /// A household consent's cleanup state when `forget_everything` leaves a
-/// person's kept no in place (`LAMP_NOTICING_BY_DEFAULT` on, #7767; Twelve's
+/// person's kept no in place (`PAI_NOTICING_BY_DEFAULT` on, #7767; Twelve's
 /// P3 4 on #7928): the model may say the no was kept, and it is no failed
 /// step, so `everything` stays as it is.
 pub(crate) const CONSENT_KEPT_AS_NO: &str = "kept as a no";
@@ -3339,7 +3339,7 @@ const SPAN_DAYS: u64 = 14;
 /// store for `once`, so what this person already keeps (the same words,
 /// ignoring case, spacing and a final punctuation mark) is
 /// answered as kept already and not kept again (#2176). Off, as before.
-pub const REMEMBER_ONCE_ENVIRONMENT: &str = "LAMP_MEMORY_REMEMBER_ONCE";
+pub const REMEMBER_ONCE_ENVIRONMENT: &str = "PAI_MEMORY_REMEMBER_ONCE";
 
 /// Only the exact value `on`, with the Days client: `remember` also takes
 /// `replaces`, the id of a kept thing this session was shown (the note,
@@ -3350,7 +3350,7 @@ pub const REMEMBER_ONCE_ENVIRONMENT: &str = "LAMP_MEMORY_REMEMBER_ONCE";
 /// (#2510). The model is told `replaced` with the old id. With it, the hit
 /// lines of the second route carry each kept thing's id. Off, every function
 /// and answer is as before.
-pub const REPLACES_ENVIRONMENT: &str = "LAMP_MEMORY_REPLACES";
+pub const REPLACES_ENVIRONMENT: &str = "PAI_MEMORY_REPLACES";
 static REPLACES: OnceLock<bool> = OnceLock::new();
 
 /// What [`REPLACES_ENVIRONMENT`] adds to `remember`'s description.
@@ -3479,7 +3479,7 @@ const APP_FACT_PAGES: usize = 24;
 /// Only the exact value `on`, with the Days client: a session opened for
 /// someone known may be told one open thread of theirs to ask about, once
 /// (#1693 (3)). Off, the session is told what it was.
-pub const THREADS_ENVIRONMENT: &str = "LAMP_MEMORY_THREADS";
+pub const THREADS_ENVIRONMENT: &str = "PAI_MEMORY_THREADS";
 
 /// Only the exact value `on`, with the Days client (#1693): an event is
 /// kept with its day ("a wedding on Saturday") and followed up once after
@@ -3488,7 +3488,7 @@ pub const THREADS_ENVIRONMENT: &str = "LAMP_MEMORY_THREADS";
 /// on a known day, and beside [`THREADS_ENVIRONMENT`], whose `follow_up`
 /// asks for events (a dated one only after its day) and tells when it was.
 /// Off, the pass, what goes to the memory and the note are what they were.
-pub const EVENTS_ENVIRONMENT: &str = "LAMP_MEMORY_EVENTS";
+pub const EVENTS_ENVIRONMENT: &str = "PAI_MEMORY_EVENTS";
 
 /// [`EVENTS_ENVIRONMENT`], with the Days memory.
 pub fn events_on() -> bool {
@@ -3499,20 +3499,20 @@ pub fn events_on() -> bool {
 /// forget or a limit starts again with a fresh provider context, a new
 /// session opened after it with no resumption (#2176 row 1b). Off, it stays
 /// stopped until a fresh worker, as before.
-pub const JOURNAL_RESUMES_ENVIRONMENT: &str = "LAMP_MEMORY_JOURNAL_RESUMES";
+pub const JOURNAL_RESUMES_ENVIRONMENT: &str = "PAI_MEMORY_JOURNAL_RESUMES";
 
 /// The journal's line when a conversation ends whose every exchange was
 /// forgotten since: memory closed it with nothing to observe (Friday's N12
 /// on #3504). No words, no person.
-pub const END_ALL_FORGOTTEN: &str = "lamp-voice provider: memory conversation end had nothing left to observe: every exchange was forgotten";
+pub const END_ALL_FORGOTTEN: &str = "pai-voice provider: memory conversation end had nothing left to observe: every exchange was forgotten";
 
 /// The journal's line when journalling starts again: counts only.
 pub const JOURNAL_RESUMED: &str =
-    "lamp-voice provider: memory journal resumes with a fresh session";
+    "pai-voice provider: memory journal resumes with a fresh session";
 
 /// The journal's line when a session for someone known is told one open
 /// thread of theirs to ask about ([`THREADS_ENVIRONMENT`]): no words of it.
-pub const THREAD_TOLD: &str = "lamp-voice provider: a session for someone known was told one open thread to ask about (#1693)";
+pub const THREAD_TOLD: &str = "pai-voice provider: a session for someone known was told one open thread to ask about (#1693)";
 
 /// The journal's words when the lamp was heard asking about a follow-up,
 /// dated or not, and the memory was told (`follow_up_asked`, #1693): no words
@@ -3541,7 +3541,7 @@ static THREADS_TOLD: AtomicU64 = AtomicU64::new(0);
 /// room-kept fact about a person's name or who someone is goes in as
 /// "Someone in the room said: …". A known person's own snapshot is told
 /// as before. Off, the note is byte for byte what it was.
-pub const ROOM_NOT_ASKER_ENVIRONMENT: &str = "LAMP_MEMORY_ROOM_NOT_ASKER";
+pub const ROOM_NOT_ASKER_ENVIRONMENT: &str = "PAI_MEMORY_ROOM_NOT_ASKER";
 
 /// The room's rule with [`ROOM_NOT_ASKER_ENVIRONMENT`], for a session
 /// with nobody known, in place of "The speaker is unknown: never say 'you
@@ -3566,7 +3566,7 @@ const SOMEONE_SAID: &str = "Someone in the room said: ";
 /// [`ROOM_NOT_ASKER_ENVIRONMENT`]: counts only, never a word kept.
 fn room_told_line(room: usize, someone: usize, theirs: usize) -> String {
     format!(
-        "lamp-voice provider: a session's memory note carried {room} of the room's kept things ({someone} as someone in the room's) and {theirs} of the person's own (#2176)"
+        "pai-voice provider: a session's memory note carried {room} of the room's kept things ({someone} as someone in the room's) and {theirs} of the person's own (#2176)"
     )
 }
 
@@ -3789,7 +3789,7 @@ fn room_without(
 /// only, never a word kept.
 fn unplaced_room_line(left_out: usize) -> String {
     format!(
-        "lamp-voice provider: unplaced session: {left_out} room kept things left out of its note (#4196)"
+        "pai-voice provider: unplaced session: {left_out} room kept things left out of its note (#4196)"
     )
 }
 
@@ -3797,7 +3797,7 @@ fn unplaced_room_line(left_out: usize) -> String {
 /// never a word kept.
 fn room_after_forget_line(left_out: usize) -> String {
     format!(
-        "lamp-voice provider: room after forget: {left_out} room lines about a person left out for them (#2849)"
+        "pai-voice provider: room after forget: {left_out} room lines about a person left out for them (#2849)"
     )
 }
 
@@ -3806,7 +3806,7 @@ fn room_after_forget_line(left_out: usize) -> String {
 /// frozen job is sent to the text model, and what it proposes to keep goes
 /// back to the memory, which checks it (`tidy_apply`, #1693 (2)). Off, a
 /// conversation's end is what it was.
-pub const OBSERVE_ENVIRONMENT: &str = "LAMP_MEMORY_OBSERVE";
+pub const OBSERVE_ENVIRONMENT: &str = "PAI_MEMORY_OBSERVE";
 
 /// [`OBSERVE_ENVIRONMENT`], with the Days memory.
 pub fn observe_on() -> bool {
@@ -3844,7 +3844,7 @@ static OBSERVE_FORGETS: AtomicU64 = AtomicU64::new(0);
 
 /// The journal's line for a job closed by a forget asked after its
 /// conversation ended; counts only.
-pub const OBSERVE_FORGOTTEN: &str = "lamp-voice provider: observation pass: a forget came after the conversation ended; closed with nothing kept";
+pub const OBSERVE_FORGOTTEN: &str = "pai-voice provider: observation pass: a forget came after the conversation ended; closed with nothing kept";
 
 /// Gives the observation pass its model: from the route that has one (the
 /// second route's chat, `second_provider::worker`). Once for a process.
@@ -3853,12 +3853,12 @@ pub fn observe_with(observer: Observer) {
 }
 
 /// Only the exact value `on`, beside [`OBSERVE_ENVIRONMENT`] and
-/// `LAMP_CONVERSATION_SUMMARY` (#9399): each time the running summary folds
+/// `PAI_CONVERSATION_SUMMARY` (#9399): each time the running summary folds
 /// a scope's exchanges, those of them in the writer's conversation go once
 /// to the observation pass, as a conversation's end does, so a long talk
 /// cut by a restart keeps what was observed before it. At the end only the
 /// exchanges not yet observed are sent. Off, nothing is sent at a fold.
-pub const OBSERVE_FOLDS_ENVIRONMENT: &str = "LAMP_MEMORY_OBSERVE_FOLDS";
+pub const OBSERVE_FOLDS_ENVIRONMENT: &str = "PAI_MEMORY_OBSERVE_FOLDS";
 
 /// [`OBSERVE_FOLDS_ENVIRONMENT`], with the observation pass on.
 pub fn observe_folds_on() -> bool {
@@ -3901,7 +3901,7 @@ pub const OBSERVE_PROMPT: &str = "You keep a household lamp's memory tidy. The u
 const OBSERVE_EVENTS: &str = " \"today\" is the day of these exchanges. A thread or promise about an event on a day the cited words make clear (\"on Saturday\", \"tomorrow\", \"on 24 October\") also has \"on\":\"YYYY-MM-DD\", that day worked out from \"today\". \"on\" is only for an event still to come, \"today\" or later: one already past (\"my exam was yesterday\") has none. When the day is not clear, leave \"on\" out, and never guess it. In \"text\", write a day the cited words name as that day itself, worked out from \"today\" (\"Friday 6 November\"), never a bare weekday or \"tomorrow\", which read wrong on any other day.";
 
 /// What [`OBSERVE_PROMPT`] is told after it when the job carries `"kept"`
-/// ([`with_kept`], `LAMP_MEMORY_REPLACES`): the model judges whether the
+/// ([`with_kept`], `PAI_MEMORY_REPLACES`): the model judges whether the
 /// person's words change one of their kept things, never a word list
 /// (C40 on lamp-06c1, stock 13417, 16 Nov: "swapped my black helmet for a
 /// bright orange one" kept beside "my bicycle helmet is black", as the
@@ -3976,7 +3976,7 @@ fn job_input(
     )
 }
 
-/// The job the model is given, with `kept` (`LAMP_MEMORY_REPLACES`, and no
+/// The job the model is given, with `kept` (`PAI_MEMORY_REPLACES`, and no
 /// one-face exchange in the conversation, [`job_replacing`]): the kept
 /// things this person was shown, by id, as `"kept"`, so the model can say
 /// which one the person's words change ([`OBSERVE_KEPT`]). Without, or with
@@ -4043,7 +4043,7 @@ fn observe_input(input: &Value, events: bool, now: u64, zone: Option<&LocalTime>
 /// the kept things this person was shown and the pass was given
 /// ([`with_kept`]), and never in a conversation with a one-face exchange
 /// (the reviewer-lead's P2 on #3853: a model or a steered line naming any
-/// kept id would retire it). With `keep_heard` (`LAMP_MEMORY_KEEP_HEARD`),
+/// kept id would retire it). With `keep_heard` (`PAI_MEMORY_KEEP_HEARD`),
 /// one that is only a yes, no or okay is dropped.
 fn observations_for_memory(
     mut observations: Vec<Value>,
@@ -4129,7 +4129,7 @@ pub(crate) const RECALL_NOT_FOR: &str = "Not for what you still see of this talk
 pub const RECALL_WHEN: &str = ", without times; the day only if asked when.";
 
 /// What a found line's `strength` (the memory owner's Tiers-ideas plan, 3
-/// Nov, P2; `LAMP_MEMORY_STRENGTH` asks the memory for it) tells the model:
+/// Nov, P2; `PAI_MEMORY_STRENGTH` asks the memory for it) tells the model:
 /// how the line sounded when it was said, never how things stand now
 /// (Thirteen's P2 on #5052: an old plan told "not done yet" reads as "you
 /// haven't been"). `past` is a line whose `event_status` is past: whether
@@ -4158,7 +4158,7 @@ fn recall_tool(second: bool) -> Tool {
     // #3625), else the function is dropped.
     let mut description = if hits_told_on() {
         // About their own life too, not only an earlier conversation
-        // (`LAMP_MEMORY_HITS_TOLD`, #9390).
+        // (`PAI_MEMORY_HITS_TOLD`, #9390).
         "Call this before you say you don't know something about their own life or anything \
                           they told you or asked you to keep, from any earlier conversation or day. "
     } else {
@@ -4287,7 +4287,7 @@ fn forget_asks_described(mut tools: Vec<Tool>) -> Vec<Tool> {
 }
 
 /// `remember` with `on`, the day a kept fact is about (#1693,
-/// [`EVENTS_ENVIRONMENT`], [`on`]), and with `LAMP_NEXT_WEEKDAY_NEXT_WEEK`
+/// [`EVENTS_ENVIRONMENT`], [`on`]), and with `PAI_NEXT_WEEKDAY_NEXT_WEEK`
 /// how "next <weekday>" is read ([`on::NEXT_WEEK_DESCRIBED`]); off, every
 /// function as it is.
 fn dated(mut tools: Vec<Tool>, events: bool) -> Vec<Tool> {
@@ -4619,7 +4619,7 @@ pub fn forget_which(theirs: bool) -> Value {
 
 /// The journal's line for a bare forget with nothing given just before and
 /// nothing shown this session (C35, Thirteen's P2 on #5866).
-pub const BARE_NOTHING_JUST_GIVEN_NONE_SHOWN: &str = "lamp-voice provider: a bare forget is not run: nothing was given just before and nothing was shown, asked what";
+pub const BARE_NOTHING_JUST_GIVEN_NONE_SHOWN: &str = "pai-voice provider: a bare forget is not run: nothing was given just before and nothing was shown, asked what";
 
 /// What the model is told of a bare forget with nothing kept, recalled or
 /// shown just before ([`BARE_NOTHING_JUST_GIVEN_NONE_SHOWN`]): nothing is
@@ -5806,7 +5806,7 @@ fn scope_current(lease: Option<&crate::memory_scope::ScopeLease>) -> bool {
 /// Whether `name` with `args` is a `remember` that corrects a kept thing
 /// by its id (`replaces`, #2510): it retires the old fact, so a line its
 /// person's only by their face alone in view
-/// (`LAMP_PERSON_SCOPE_ONE_FACE_READS`) never runs it, as it runs no forget
+/// (`PAI_PERSON_SCOPE_ONE_FACE_READS`) never runs it, as it runs no forget
 /// (the privacy read's P2 on #5592). An id that is no id is not one.
 pub(crate) fn corrects(name: &str, args: &Value) -> bool {
     name == REMEMBER
@@ -5819,7 +5819,7 @@ pub(crate) fn corrects(name: &str, args: &Value) -> bool {
 /// Whether this `remember` correction ([`corrects`]) is refused on this
 /// line ([`crate::memory_scope::ScopeLease::corrections_need_mouth`]),
 /// but the one their yes agreed to by their face alone in view
-/// (`LAMP_ONE_FACE_FORGETS_ON_YES`). The one guard for the memory dispatch
+/// (`PAI_ONE_FACE_FORGETS_ON_YES`). The one guard for the memory dispatch
 /// and [`run_one_face_keep`]'s re-check: a line kept for the owner away
 /// once the keep's bounded wait has ended is refused too (Tests' P2 on
 /// #9382).
@@ -5986,7 +5986,7 @@ fn exchanges_forget_heard(
     };
     let removed = answer["removed"].as_u64().filter(|_| answer["ok"] == true);
     if let Some(removed) = removed {
-        eprintln!("lamp-voice provider: a forget about removed {removed} exchanges");
+        eprintln!("pai-voice provider: a forget about removed {removed} exchanges");
     }
     ExchangesForget::Answered(removed)
 }
@@ -6128,7 +6128,7 @@ fn forget_which_id() -> Value {
 }
 
 /// How long a named forget the lamp asked about on a one-face line waits
-/// for the person's yes (`LAMP_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
+/// for the person's yes (`PAI_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
 /// ruling on #5627): past it, a yes runs nothing and the thing stays.
 pub const ONE_FACE_FORGET_YES_FOR: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -6512,7 +6512,7 @@ pub fn agreed_forget_observations(
             .and_then(|answer| kept_entries(&answer).ok())
     };
     let (Some(all), Some(things)) = (listing(true), listing(false)) else {
-        eprintln!("lamp-voice provider: an agreed forget's observations were not listed");
+        eprintln!("pai-voice provider: an agreed forget's observations were not listed");
         return told;
     };
     let mut removed = 0;
@@ -6533,7 +6533,7 @@ pub fn agreed_forget_observations(
     }
     if removed > 0 {
         eprintln!(
-            "lamp-voice provider: an agreed forget took {removed} observation(s) naming the same thing with it"
+            "pai-voice provider: an agreed forget took {removed} observation(s) naming the same thing with it"
         );
     }
     told
@@ -6575,7 +6575,7 @@ fn app_facts_listed(
         };
         if before.is_none() && answer["ok"] == false && answer["error"] == "bad_request" {
             eprintln!(
-                "lamp-voice provider: an older memory lists no app facts; a forget about looks in the rest"
+                "pai-voice provider: an older memory lists no app facts; a forget about looks in the rest"
             );
             return Ok(all);
         }
@@ -6726,7 +6726,7 @@ pub fn agreed_forget_app_facts(
         }
     }
     eprintln!(
-        "lamp-voice provider: an agreed forget took {removed} more fact(s) of the same app with it"
+        "pai-voice provider: an agreed forget took {removed} more fact(s) of the same app with it"
     );
     let (mut told, answered) = told;
     told["count"] = json!(1 + removed);
@@ -6767,7 +6767,7 @@ fn agreed_app_group(
         return Some(vec![]);
     }
     let Ok(facts) = app_facts_listed(socket, person, left, Some(lease)) else {
-        eprintln!("lamp-voice provider: an agreed forget's app facts were not listed");
+        eprintln!("pai-voice provider: an agreed forget's app facts were not listed");
         return None;
     };
     let subjects: Vec<Vec<String>> = about_subjects(about).into_iter().map(|(_, w)| w).collect();
@@ -7231,7 +7231,7 @@ fn by_where_shown(
             rooms: true,
         } => {
             eprintln!(
-                "lamp-voice: a one-face forget's source_id was shown of theirs and of the room's: nothing is run, asked which (LAMP_PERSON_SCOPE_ONE_FACE)"
+                "pai-voice: a one-face forget's source_id was shown of theirs and of the room's: nothing is run, asked which (PAI_PERSON_SCOPE_ONE_FACE)"
             );
             (forget_which_id(), true)
         }
@@ -7248,7 +7248,7 @@ fn by_where_shown(
 }
 
 /// Whether this line's keep is still `person`'s by the one-face rule, or
-/// the owner's away keep (`LAMP_OWNER_AWAY_KEEP`, #9374), read right before
+/// the owner's away keep (`PAI_OWNER_AWAY_KEEP`, #9374), read right before
 /// a run in their scope: another voice may have narrowed it since it was
 /// read (the Reviewer-lead's P3 on #5022).
 fn still_one_face(lease: &crate::memory_scope::ScopeLease, person: &str) -> bool {
@@ -7256,7 +7256,7 @@ fn still_one_face(lease: &crate::memory_scope::ScopeLease, person: &str) -> bool
 }
 
 /// [`run_scoped_for`] for a `remember` on a line `person`'s only by the
-/// one-face rule (`LAMP_PERSON_SCOPE_ONE_FACE`), re-checked right before
+/// one-face rule (`PAI_PERSON_SCOPE_ONE_FACE`), re-checked right before
 /// the run: narrowed since, it is the room's ([`run_scoped`]). A
 /// correction is refused there ([`correction_refused`]).
 pub fn run_one_face_keep(
@@ -7268,13 +7268,13 @@ pub fn run_one_face_keep(
 ) -> (Value, bool) {
     if !still_one_face(lease, person) {
         eprintln!(
-            "lamp-voice: a one-face keep whose line was narrowed since is the room's (LAMP_PERSON_SCOPE_ONE_FACE)"
+            "pai-voice: a one-face keep whose line was narrowed since is the room's (PAI_PERSON_SCOPE_ONE_FACE)"
         );
         return run_scoped(socket, call, deadline, lease);
     }
     if correction_refused(lease, &call.name, &call.args) {
         eprintln!(
-            "lamp-voice: a correction on a one-face or owner-away keep is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
+            "pai-voice: a correction on a one-face or owner-away keep is not run: nothing saw the mouth say it (PAI_PERSON_SCOPE_ONE_FACE_READS)"
         );
         return (
             json!({"kept": false, "note": crate::second_provider::ONE_FACE_FORGET}),
@@ -7307,13 +7307,13 @@ pub fn run_one_face_forget(
 ) -> (Value, bool) {
     if !still_one_face(lease, person) {
         eprintln!(
-            "lamp-voice: a one-face forget whose line was narrowed since is the room's (LAMP_PERSON_SCOPE_ONE_FACE)"
+            "pai-voice: a one-face forget whose line was narrowed since is the room's (PAI_PERSON_SCOPE_ONE_FACE)"
         );
         return run_scoped(socket, call, deadline, lease);
     }
     if !forget_targets(call) {
         eprintln!(
-            "lamp-voice: a one-face forget that names neither what nor which is the room's (LAMP_PERSON_SCOPE_ONE_FACE)"
+            "pai-voice: a one-face forget that names neither what nor which is the room's (PAI_PERSON_SCOPE_ONE_FACE)"
         );
         return run_scoped(socket, call, deadline, lease);
     }
@@ -7360,7 +7360,7 @@ pub fn run_for(
 }
 
 /// The scope an unplaced asker's `recall` or `remember` runs in with
-/// `LAMP_MEMORY_UNPLACED_SOLE_OWNER` ([`sole_owner::asker`]): the sole
+/// `PAI_MEMORY_UNPLACED_SOLE_OWNER` ([`sole_owner::asker`]): the sole
 /// enrolled owner's, journalled once per call with no name. `None` keeps
 /// the caller's `person`. A forget, a correction's rule and the rest stay
 /// the room's.
@@ -7392,18 +7392,18 @@ fn run_for_guarded(
         return (gone(), false);
     }
     // An unplaced asker is the sole enrolled owner for recall and keeps
-    // (`LAMP_MEMORY_UNPLACED_SOLE_OWNER`), before the face-needed check.
+    // (`PAI_MEMORY_UNPLACED_SOLE_OWNER`), before the face-needed check.
     let sole = sole_owner_asker(call, person, asked_in);
     let person = sole.as_deref().or(person);
     // A forget whose heard line may name something the lamp could not read
     // removes nothing: the lamp asks which (#3504 finding N8).
     if call.name == FORGET && call.args.get(HEARD_KEPT) == Some(&json!(true)) {
-        eprintln!("lamp-voice provider: a forget of what the line asked to keep is not run");
+        eprintln!("pai-voice provider: a forget of what the line asked to keep is not run");
         return (json!({"forgotten": false, "note": FORGET_KEPT}), true);
     }
     if call.name == FORGET && call.args.get(HEARD_UNCLEAR) == Some(&json!(true)) {
         // A keep refused earlier, named by a still unplaced asker's line: it
-        // was not kept, so they are told so (`LAMP_MEMORY_FORGET_NEVER_KEPT`,
+        // was not kept, so they are told so (`PAI_MEMORY_FORGET_NEVER_KEPT`,
         // #9695). A recognised person's forget asks which, as before: they
         // may mean a keep of theirs (the Reviewer-lead's P2-1 on #10031).
         if person.is_none()
@@ -7419,14 +7419,14 @@ fn run_for_guarded(
             );
         }
         eprintln!(
-            "lamp-voice provider: a forget whose line names something unread is not run: asked which"
+            "pai-voice provider: a forget whose line names something unread is not run: asked which"
         );
         return (
             json!({"forgotten": false, ASK_WHICH: true, "note": FORGET_UNCLEAR}),
             true,
         );
     }
-    // With `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, nothing about a person is kept
+    // With `PAI_MEMORY_PERSONAL_NEEDS_FACE`, nothing about a person is kept
     // while nobody is known, on either memory client.
     if let Some(told) = needs_face::withheld_as(
         call,
@@ -7434,7 +7434,7 @@ fn run_for_guarded(
         needs_face::on(),
         crate::known_faces::name_learn_fix_on(),
         // Saved unasked only where the face save is speaker-bound
-        // (`LAMP_REMEMBER_SPEAKER`); elsewhere nothing kept and nothing
+        // (`PAI_REMEMBER_SPEAKER`); elsewhere nothing kept and nothing
         // asked (#7787's HOLDs, the first builder 21:13).
         if !crate::known_faces::face_no_ask_on() {
             needs_face::NoAsk::Off
@@ -7442,7 +7442,7 @@ fn run_for_guarded(
             needs_face::NoAsk::Quiet
         },
     ) {
-        // Held for a forget of it later (`LAMP_MEMORY_FORGET_NEVER_KEPT`).
+        // Held for a forget of it later (`PAI_MEMORY_FORGET_NEVER_KEPT`).
         if needs_face::refused(&told) {
             never_kept::note_refused(
                 heard_of(asked_in).as_deref(),
@@ -7480,9 +7480,9 @@ fn run_for_guarded(
         let forgets = matches!(call.name.as_str(), FORGET | FORGET_EVERYTHING);
         if forgets {
             // Nothing heard or saved before it follows anyone
-            // (`LAMP_MEMORY_FOLLOWS_FACE`), whatever the forget's outcome.
+            // (`PAI_MEMORY_FOLLOWS_FACE`), whatever the forget's outcome.
             crate::follows_face::forgot();
-            // Nor a photo from the app (`LAMP_ATTACHMENTS`, #7659).
+            // Nor a photo from the app (`PAI_ATTACHMENTS`, #7659).
             crate::attachments::forget();
             // A timed-out removal can still commit. Invalidate the local
             // recap without waiting on its mutex in this tool's deadline.
@@ -7597,7 +7597,7 @@ fn request(call: &ToolCall, now_unix_ms: u64, zone: Option<&LocalTime>) -> Optio
                 .filter(|days| *days <= 3_650)
                 .map(|days| day_name(local_day(now_unix_ms, zone) - days as i64));
             let mut asked = json!({"op":"recall","query":about,"day":day,"limit":RECALL_ENTRIES,"max_bytes":RECALL_BYTES});
-            // `LAMP_MEMORY_DAY_LINES_NO_WORD`: no day asked, and a time
+            // `PAI_MEMORY_DAY_LINES_NO_WORD`: no day asked, and a time
             // phrase in `about` is the span, its time words left out.
             let no_days = ["days_ago", "days_ago_from", "days_ago_to"]
                 .iter()
@@ -7690,7 +7690,7 @@ fn marked(mut answer: Value) -> Value {
 }
 
 /// What the model is told for a `remember` the store answers `existing`
-/// (`LAMP_MEMORY_REMEMBER_ONCE`, #2176) in a known person's own scope: that
+/// (`PAI_MEMORY_REMEMBER_ONCE`, #2176) in a known person's own scope: that
 /// it knew already, to say so. No time it was kept: the store answers
 /// `existing` for a repeat in the same session as for one kept in an
 /// earlier one. In the room's scope it is told as a plain keep instead
@@ -7768,7 +7768,7 @@ pub(crate) fn answer_for(
         let told = match name {
             REMEMBER => {
                 answer.get("id")?;
-                // #2176: `existing` comes only with `LAMP_MEMORY_REMEMBER_ONCE`'s
+                // #2176: `existing` comes only with `PAI_MEMORY_REMEMBER_ONCE`'s
                 // `once`. Told plainly, the reply says it knew already in a
                 // new session too (the relay's DeepSeek, see docs/memory.md).
                 // In the room's scope (an unknown speaker, #2995's P2) the
@@ -7853,7 +7853,7 @@ pub(crate) fn answer_for(
 
 /// An exchange's `heard` or `said` as recall tells it: a string's relative
 /// day words dated from the local day the exchange was said
-/// (`LAMP_TOLD_DATES`, [`dates::told_text`]); off, or not a string, as the
+/// (`PAI_TOLD_DATES`, [`dates::told_text`]); off, or not a string, as the
 /// store has it. The store's own text is never changed.
 fn told_dated(entry: &Value, field: &str, zone: Option<&LocalTime>) -> Option<Value> {
     let value = entry.get(field)?;
@@ -7955,7 +7955,7 @@ static KNOWN_FILE: OnceLock<PathBuf> = OnceLock::new();
 /// The memory's person id for a name the eyes know: `p-` and the first 16
 /// hex digits of SHA-256 of the lower-cased name. It fits the memory's
 /// `[a-z0-9_-]{1,32}`, and no name is ever in a path or a log line.
-/// With `LAMP_MEMORY_STABLE_ID=on` a known person's memory is keyed on the
+/// With `PAI_MEMORY_STABLE_ID=on` a known person's memory is keyed on the
 /// eyes' id instead ([`crate::known_faces::person_of`]), which is this for
 /// everyone remembered before it, so nobody's memory moves (#2176).
 pub fn person_id(name: &str) -> String {
@@ -8044,7 +8044,7 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     switch_link_used(days);
     // Who said a room line (#2849): only from the face seen saying it.
     if switch_room_speaker(days) && !crate::speaking_faces::eyes_from_environment() {
-        eprintln!("lamp-voice provider: {ROOM_SPEAKER_NO_EYES}");
+        eprintln!("pai-voice provider: {ROOM_SPEAKER_NO_EYES}");
     }
     if days {
         DAYS.get_or_init(|| {
@@ -8054,7 +8054,7 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
             FORGET_THREAD.store(true, Ordering::Release);
             DaysClient::new(socket)
                 .map_err(|_| {
-                    eprintln!("lamp-voice provider: no Days memory worker; memory unavailable");
+                    eprintln!("pai-voice provider: no Days memory worker; memory unavailable");
                 })
                 .ok()
         });
@@ -8075,7 +8075,7 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
         .name("pai-voice-memory".into())
         .spawn(move || writer(&socket, &work));
     if spawned.is_err() {
-        eprintln!("lamp-voice provider: no thread for the memory; nothing is journalled");
+        eprintln!("pai-voice provider: no thread for the memory; nothing is journalled");
     }
 }
 
@@ -8107,7 +8107,7 @@ pub fn tell_rules_at_start(socket: PathBuf) {
             }
         });
     if spawned.is_err() {
-        eprintln!("lamp-voice provider: no thread to say the rules at start");
+        eprintln!("pai-voice provider: no thread to say the rules at start");
     }
 }
 
@@ -8157,7 +8157,7 @@ fn mark_kept_out(request: u64) -> bool {
 
 /// Undoes the [`keep_out`] of `request`, so its exchange is journalled as
 /// if no memory call had kept it out: with
-/// `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE`, a `remember` that kept nothing
+/// `PAI_REFUSED_KEEP_KEEPS_EXCHANGE`, a `remember` that kept nothing
 /// (`tools::keep_back_if_kept_nothing`). The exchange keeps the scope and
 /// person it carries; only the mark goes.
 pub fn keep_back(request: u64) {
@@ -8279,7 +8279,7 @@ pub fn finished(request: u64) {
         hand_on_days(filed_by_one_face(done), wall_ms(), client);
         // What its calls gave and no exchange took (one kept out) is
         // dropped (#2176 finding 14); an exchange waiting for its look's
-        // words keeps it until it is handed on (`LAMP_LOOK_KEPT_WITH_ASK`).
+        // words keeps it until it is handed on (`PAI_LOOK_KEPT_WITH_ASK`).
         if !waits {
             client.drop_fetched(request);
         }
@@ -8294,7 +8294,7 @@ pub fn finished(request: u64) {
 }
 
 /// Each finished exchange filed as the room's whose line is a known
-/// person's by the one-face rule with `LAMP_PERSON_SCOPE_ONE_FACE_READS`
+/// person's by the one-face rule with `PAI_PERSON_SCOPE_ONE_FACE_READS`
 /// ([`crate::memory_scope::one_face_record`]) is filed in their record, for
 /// both journal backends: their words and the lamp's answer are theirs, as
 /// their keep is (#5522; lamp-220c, 29e7: the face alone in 17 looks, read
@@ -8309,7 +8309,7 @@ fn filed_by_one_face(mut done: Vec<FinishedExchange>) -> Vec<FinishedExchange> {
 }
 
 /// A face was saved as `to`'s (a memory id) in the request `request`: with
-/// `LAMP_MEMORY_FOLLOWS_FACE` and the Days memory, the caller's own lines of
+/// `PAI_MEMORY_FOLLOWS_FACE` and the Days memory, the caller's own lines of
 /// the room's conversation follow them ([`crate::follows_face`]). Never
 /// waits; nothing otherwise.
 pub fn face_saved(request: u64, to: &str) {
@@ -8317,7 +8317,7 @@ pub fn face_saved(request: u64, to: &str) {
         && client.face_saved(request, to)
     {
         eprintln!(
-            "lamp-voice provider: request {request}: a face was saved; the caller's own lines of the conversation follow it"
+            "pai-voice provider: request {request}: a face was saved; the caller's own lines of the conversation follow it"
         );
     }
 }
@@ -8372,7 +8372,7 @@ pub fn keep_name_with_face(name: &str) {
         let (told, _) = run_for(&socket, &call, WRITER_DEADLINE, Some(&person));
         let kept = told["remembered"] == true;
         eprintln!(
-            "lamp-voice provider: the name a face was saved under at onboarding {} in their own memory",
+            "pai-voice provider: the name a face was saved under at onboarding {} in their own memory",
             if kept { "is kept" } else { "could not be kept" }
         );
         if !kept && let Ok(mut names) = NAMES_KEPT.lock() {
@@ -8396,7 +8396,7 @@ fn is_kept_out(request: u64) -> bool {
 }
 
 /// Requests carried as a known person's conversation going on
-/// (`LAMP_CONVERSATION_CARRIES`), each with that person, with
+/// (`PAI_CONVERSATION_CARRIES`), each with that person, with
 /// ([`carried_line`]). The newest
 /// [`GAP_HELD_MOST`].
 static CARRIED: Mutex<VecDeque<(u64, String)>> = Mutex::new(VecDeque::new());
@@ -8457,7 +8457,7 @@ fn hand_on_days(done: Vec<FinishedExchange>, wall: u64, client: &DaysClient) {
         let finished = Instant::now()
             .checked_sub(exchange.age)
             .unwrap_or_else(Instant::now);
-        // A carried line of that person's own (`LAMP_CARRIED_LINES_KEEP_TALK`):
+        // A carried line of that person's own (`PAI_CARRIED_LINES_KEEP_TALK`):
         // never journalled, it keeps their conversation going, in order.
         if let Some(person) =
             carried_for(exchange.request).filter(|person| exchange.whose.as_ref() == Some(person))
@@ -8491,7 +8491,7 @@ fn hand_on(done: Vec<FinishedExchange>, wall: u64, jobs: &SyncSender<Job>) {
             .is_err()
         {
             eprintln!(
-                "lamp-voice provider: the memory's queue is full; an exchange is not journalled"
+                "pai-voice provider: the memory's queue is full; an exchange is not journalled"
             );
         }
     }
@@ -8542,7 +8542,7 @@ pub fn close_at_exit() {
     }
 }
 
-/// `LAMP_SAID_AS_HEARD` (#2145): this request's turn has ended and its
+/// `PAI_SAID_AS_HEARD` (#2145): this request's turn has ended and its
 /// hand-on to memory is held until it is known how much was heard
 /// ([`finished`] then). Its exchange keeps what is known now: the provider
 /// context's sources and rules, when it ended, and the forgets before it.
@@ -9015,7 +9015,7 @@ fn opened_note(
     theirs: Option<&Value>,
     unplaced: bool,
 ) -> (String, Option<(usize, usize, usize)>) {
-    // #4196, with `LAMP_MEMORY_HITS_TOLD` (off, the note as before, byte for
+    // #4196, with `PAI_MEMORY_HITS_TOLD` (off, the note as before, byte for
     // byte): a session with nobody known (the room's alone) is told none of
     // the room's kept things, so nobody unplaced hears one as theirs; a room
     // ask still finds them in the turn's hits and in recall. Told only: the
@@ -9023,7 +9023,7 @@ fn opened_note(
     // whose own read failed is not unplaced: the room's note stands as their
     // partial note (`session_note_failed_personal_reads_remain_incomplete_until_recovered`).
     // In a sole enrolled owner's room an unplaced asker is the owner
-    // (`LAMP_MEMORY_UNPLACED_SOLE_OWNER`, Leo's 9 Nov ruling): nothing to strip.
+    // (`PAI_MEMORY_UNPLACED_SOLE_OWNER`, Leo's 9 Nov ruling): nothing to strip.
     let unplaced = unplaced && sole_owner::sole_owner().is_none();
     let stripped;
     let snapshot = if unplaced && hits_told_on() {
@@ -9078,7 +9078,7 @@ fn opened_note(
         ""
     };
     // With nobody known in a sole owner's room the asker may be the owner
-    // (`LAMP_MEMORY_UNPLACED_SOLE_OWNER`): recall decides per line.
+    // (`PAI_MEMORY_UNPLACED_SOLE_OWNER`): recall decides per line.
     let unplaced_rule = if sole_owner::sole_owner().is_some() {
         SOLE_OWNER_ROOM_RULE
     } else {
@@ -9106,7 +9106,7 @@ fn opened_note(
 const UNPLACED_ROOM_RULE: &str = " Never tell these as the asker's own: if they ask about themself, say you can't tell who is asking.";
 
 /// [`UNPLACED_ROOM_RULE`] in a sole enrolled owner's room
-/// (`LAMP_MEMORY_UNPLACED_SOLE_OWNER`): these stay the room's, and what is
+/// (`PAI_MEMORY_UNPLACED_SOLE_OWNER`): these stay the room's, and what is
 /// the asker's own comes from recall, which tells a guest nothing as theirs.
 const SOLE_OWNER_ROOM_RULE: &str =
     " Never tell these as the asker's own: if they ask about themself, call recall.";
@@ -9632,7 +9632,7 @@ impl Drop for NoteRead {
     /// cover marked again, so the next read has it. A dated follow-up it
     /// was given is taken back (`follow_up_unoffered`), as a session that
     /// gives way with its follow-up undecided takes it back
-    /// (`LAMP_MEMORY_EVENTS`, #3059): no line of theirs was told it.
+    /// (`PAI_MEMORY_EVENTS`, #3059): no line of theirs was told it.
     fn drop(&mut self) {
         let Some(held) = self.held.as_mut().filter(|held| !held.adopted) else {
             return;
@@ -9696,7 +9696,7 @@ static DAYS_MODE: OnceLock<bool> = OnceLock::new();
 static DAYS: OnceLock<Option<DaysClient>> = OnceLock::new();
 
 /// Days memory at `socket` for this test process, with `replaces` on as in
-/// the product (`LAMP_MEMORY_REPLACES`), so a keep is told its id. Once
+/// the product (`PAI_MEMORY_REPLACES`), so a keep is told its id. Once
 /// per process: a test calling it runs in a child process of its own.
 #[cfg(test)]
 pub(crate) fn days_for_test(socket: &Path) -> bool {
@@ -9789,7 +9789,7 @@ fn resume_why(stopped: Option<Stopped>, held: bool, near: bool) -> &'static str 
 /// `recall` adding up to ten ids, journalling stops there, and that turn's
 /// exchange is not kept (8 Dec, 1208f: all ten "journalling held back"
 /// exchanges were recall turns). Needs [`JOURNAL_RESUMES_ENVIRONMENT`].
-pub const RENEW_BEFORE_BOUND_ENVIRONMENT: &str = "LAMP_MEMORY_RENEW_BEFORE_BOUND";
+pub const RENEW_BEFORE_BOUND_ENVIRONMENT: &str = "PAI_MEMORY_RENEW_BEFORE_BOUND";
 /// With [`RENEW_BEFORE_BOUND_ENVIRONMENT`], the room a turn is left before
 /// the bound: two recalls of ten.
 // ponytail: a turn adding more than this, or a snapshot of more than
@@ -9799,7 +9799,7 @@ const RENEW_ROOM: usize = 20;
 /// The journal's line when a conversation reaches [`SOURCE_IDS`] and its
 /// part so far is closed and observed as its own piece (#1693, step 2).
 /// Counts only.
-pub(crate) const OVERFLOW_CLOSED_LINE: &str = "lamp-voice provider: a conversation reached the memory source bound; the part said so far was closed and observed, and it goes on";
+pub(crate) const OVERFLOW_CLOSED_LINE: &str = "pai-voice provider: a conversation reached the memory source bound; the part said so far was closed and observed, and it goes on";
 /// Since start: conversations closed at [`SOURCE_IDS`], ends the memory
 /// refused for its input bound, and passes closed unsent with the
 /// observation queue full. The journal gives them as running counts.
@@ -9926,7 +9926,7 @@ pub struct DaysClient {
 }
 
 /// What the client and its writer share about answers on their way to the
-/// journal (`LAMP_SAID_AS_HEARD`, #2145, Twelve's conditions on #1722 at
+/// journal (`PAI_SAID_AS_HEARD`, #2145, Twelve's conditions on #1722 at
 /// 10:40): an answer held until it is known how much of it was heard keeps
 /// what its turn's end knew, and a forget reaches what is queued.
 #[derive(Default)]
@@ -10286,7 +10286,7 @@ pub(crate) fn done_last_in(lease: Option<&crate::memory_scope::ScopeLease>) -> O
 /// ([`heard::done_already`]) and for a memory call on it
 /// ([`heard::yes_alone`]), so the two never contradict (Seventh's P2 on
 /// #5798). A line that keeps for someone by the
-/// one-face rule (`LAMP_PERSON_SCOPE_ONE_FACE`, "told and read as the
+/// one-face rule (`PAI_PERSON_SCOPE_ONE_FACE`, "told and read as the
 /// room's, its keep theirs") is narrowed to the room, but its keep is
 /// theirs ([`crate::memory_scope::ScopeLease::reached_by_one_face`]): its
 /// yes looks for their done keep or change, the scope the keep went to, so
@@ -10394,7 +10394,7 @@ const FORGET_ASKED_LINES: u32 = 2;
 /// `None` is their newest kept thing (`forget_last`), as before. Within [`HELD_FORGET_FOR`]
 /// of the ask too, like a named forget's carry: minutes of talk to someone
 /// else are not "that" (reviewer-two's P2 on #3130). Only with
-/// `LAMP_MEMORY_THREADS`: off, nothing is offered, so nothing is asked.
+/// `PAI_MEMORY_THREADS`: off, nothing is offered, so nothing is asked.
 /// #3113 owns the one picker; this is its after-a-follow-up case.
 fn bare_forget_target(context: &DaysContext, speaker: Option<&str>) -> Option<u64> {
     let (whose, id, lines, at) = context.just_asked.as_ref()?;
@@ -10482,7 +10482,7 @@ impl Stopped {
 /// The journal line said once, as journalling first stops.
 fn stopped_line(why: Stopped) -> String {
     format!(
-        "lamp-voice provider: memory journal stopped until a fresh worker: why={}",
+        "pai-voice provider: memory journal stopped until a fresh worker: why={}",
         why.as_str()
     )
 }
@@ -10580,7 +10580,7 @@ impl DaysContext {
             None => "unacknowledged_write",
         };
         Some(format!(
-            "lamp-voice provider: memory journal stopped: why={why} unacknowledged_writes={} not_journalled={}",
+            "pai-voice provider: memory journal stopped: why={why} unacknowledged_writes={} not_journalled={}",
             self.uncertain_writes, self.held_back
         ))
     }
@@ -10777,7 +10777,7 @@ fn linked(mut line: Value, rules: Vec<u64>) -> Value {
 
 /// The switch for what memory holds being told on each spoken turn of the
 /// second route (#2176 row 5c): `on`, and nothing else; Days only.
-pub const HITS_ENVIRONMENT: &str = "LAMP_SECOND_MEMORY_HITS";
+pub const HITS_ENVIRONMENT: &str = "PAI_SECOND_MEMORY_HITS";
 /// How long a turn's memory search may take. Its words are final and its
 /// chat waits on it, so a slower answer is let go, never waited for. FTS
 /// recall took 11–12 ms on the Mac (Friday on #2176).
@@ -10787,7 +10787,7 @@ pub const HITS_WITHIN: Duration = Duration::from_millis(60);
 /// unset, not a number or out of that range, [`HITS_WITHIN`]. A 180-day
 /// store's own-scope search ran past 60 ms on a lamp (Jade, 7 Dec: 28 of
 /// 135 lookups cut, no hits told).
-pub const HITS_WITHIN_MS_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_WITHIN_MS";
+pub const HITS_WITHIN_MS_ENVIRONMENT: &str = "PAI_MEMORY_HITS_WITHIN_MS";
 static HITS_WITHIN_SET: OnceLock<Duration> = OnceLock::new();
 #[cfg(test)]
 thread_local! {
@@ -10820,14 +10820,14 @@ fn hits_within_from(value: Option<&str>) -> Duration {
 /// (`"fused":true`, as a recall's is), its
 /// meaning search waited on at most [`hits_meaning_within`]
 /// (`meaning_within_ms`); later, the memory answers the keyword hits alone.
-/// The memory fuses only with its `LAMP_MEMORY_SEMANTIC` on. Off, the search as before, byte for byte.
+/// The memory fuses only with its `PAI_MEMORY_SEMANTIC` on. Off, the search as before, byte for byte.
 /// Read once.
-pub const HITS_MEANING_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING";
+pub const HITS_MEANING_ENVIRONMENT: &str = "PAI_MEMORY_HITS_MEANING";
 static HITS_MEANING_SWITCH: OnceLock<bool> = OnceLock::new();
 /// [`HITS_MEANING_ENVIRONMENT`]'s bound in milliseconds, 20 through 1,000;
 /// unset, not a number or out of that range, [`HITS_MEANING_WITHIN`]. It
 /// sits inside [`hits_within`]'s, so set that one above it.
-pub const HITS_MEANING_MS_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_MEANING_MS";
+pub const HITS_MEANING_MS_ENVIRONMENT: &str = "PAI_MEMORY_HITS_MEANING_MS";
 /// The default of [`hits_meaning_within`]: with the turn's hits fused (arts
 /// 1208g/h), 62 of 726 lookups in 17 runs ran past the kit's 400 ms bound,
 /// whole hits search p50 ~240 and p90 ~390 ms (memory-builder
@@ -11235,7 +11235,7 @@ fn ids_list(ids: &[u64]) -> String {
 /// as grounded. Always journalled.
 fn note_ids_line(opened: &Opened) -> String {
     format!(
-        "lamp-voice provider: note ids room=[{}] theirs=[{}]",
+        "pai-voice provider: note ids room=[{}] theirs=[{}]",
         ids_list(&opened.ids),
         opened
             .theirs
@@ -11254,7 +11254,7 @@ fn kept_hits(
     zone: Option<&LocalTime>,
 ) -> Option<(String, Vec<String>, HitsCount, Vec<u64>)> {
     // #4196's gate, as recall's, here so a turn's hits with
-    // `LAMP_MEMORY_HITS_JOURNAL` or `LAMP_MEMORY_HITS_TOLD` hold it too
+    // `PAI_MEMORY_HITS_JOURNAL` or `PAI_MEMORY_HITS_TOLD` hold it too
     // (#9390; with neither, the hits as before, byte for byte): a turn nobody placed whose words name the asker ("where did
     // I leave my umbrella?") is told none of the room's
     // kept things, as no room note is theirs, though the model could tell
@@ -11281,7 +11281,7 @@ fn kept_hits(
 
 /// Told by id, so shown: one of them may be corrected (#2510). `answer`'s
 /// entries `shown`, in `person`'s scope, with `client` (the Days memory with
-/// `LAMP_MEMORY_REPLACES`).
+/// `PAI_MEMORY_REPLACES`).
 fn told_as_shown(client: Option<&DaysClient>, person: Option<&str>, answer: &Value, shown: &[u64]) {
     if let Some(client) = client
         && let Ok(mut context) = client.context.lock()
@@ -11309,7 +11309,7 @@ fn hits_scope_note(person: Option<&str>) -> &'static str {
 /// journal's twelve best for "what is my name" were all exchanges, so the
 /// journal never takes a kept thing's place. Off, the hits as before, byte
 /// for byte. Read once.
-pub const HITS_JOURNAL_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_JOURNAL";
+pub const HITS_JOURNAL_ENVIRONMENT: &str = "PAI_MEMORY_HITS_JOURNAL";
 static HITS_JOURNAL_SWITCH: OnceLock<bool> = OnceLock::new();
 /// At most this many journal lines on a turn, each cut to [`HIT_CHARS`].
 pub const HITS_JOURNAL: usize = 3;
@@ -11333,7 +11333,7 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 /// places (10 stemmed) in 4,096 bytes would hold ([`hits_first_places`]).
 /// So no line told without the switch, theirs or the room's, is pushed
 /// out, as long as three things hold: the memory ranks the same first
-/// places in the wider answer; lamp-memory's correction pull's scan for later
+/// places in the wider answer; pai-memory's correction pull's scan for later
 /// corrections, which starts at the answer's oldest line and reads at most
 /// 200 exchanges, still reaches the changes the narrower scan reached, and
 /// puts no pulled change in the first places that the narrower answer did
@@ -11346,7 +11346,7 @@ const HITS_JOURNAL_BYTES: usize = 4_096;
 /// told or not, fade later (30 days unused for an opt-in observation, 90
 /// for an episode, feeling or pattern). The room's search is never
 /// widened. Off, byte for byte as before. Read once.
-pub const HITS_PLACES_20_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_PLACES_20";
+pub const HITS_PLACES_20_ENVIRONMENT: &str = "PAI_MEMORY_HITS_PLACES_20";
 static HITS_PLACES_20_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The person's own told search with [`HITS_PLACES_20_ENVIRONMENT`].
 const HITS_PLACES_ASKED: usize = 20;
@@ -11445,7 +11445,7 @@ fn set_hits_journal_for_test(on: bool) {
 
 /// Only the exact value `on` (#9390, F1): a spoken turn's hits
 /// ([`turn_hits_note`]) and a don't-know's search
-/// (`LAMP_MEMORY_DONT_KNOW_RECALLS`) also read what was told, not only the
+/// (`PAI_MEMORY_DONT_KNOW_RECALLS`) also read what was told, not only the
 /// kept list. At dd42456622 the turn's lookup asked only `kept` and the
 /// store answered from kept things and observations: 4341 real lookups told
 /// no exchange, and 70% of answers with no `recall` call were don't-knows.
@@ -11460,7 +11460,7 @@ fn set_hits_journal_for_test(on: bool) {
 /// (`second_provider::worker::MEMORY_CALLS_TOLD_NOTE`, and [`recall_tool`]).
 /// Off,
 /// byte for byte as before. Read once.
-pub const HITS_TOLD_ENVIRONMENT: &str = "LAMP_MEMORY_HITS_TOLD";
+pub const HITS_TOLD_ENVIRONMENT: &str = "PAI_MEMORY_HITS_TOLD";
 static HITS_TOLD_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The days the told lines may be of, today counted: the memory's keep
 /// window (`keep_days`, 30), past which exchanges are gone.
@@ -11538,7 +11538,7 @@ pub const HITS_JOURNAL_SAID_DAY_NOTE: &str = "Lines said in talk of the last 7 d
 /// noticed thing is kept or cut by its own time (still told first), and on a
 /// full day [`OVERALL_PER_DAY`] keeps that day's two newest lines. Off, byte
 /// for byte as before. Read once.
-pub const NOTICED_IN_RANK_ENVIRONMENT: &str = "LAMP_MEMORY_NOTICED_IN_RANK";
+pub const NOTICED_IN_RANK_ENVIRONMENT: &str = "PAI_MEMORY_NOTICED_IN_RANK";
 static NOTICED_IN_RANK_SWITCH: OnceLock<bool> = OnceLock::new();
 #[cfg(test)]
 thread_local! {
@@ -11587,7 +11587,7 @@ pub const TOLD_DATED_RECALL_NOTE: &str = "A day in brackets after a time word in
 
 /// A recall answer `told` with [`TOLD_DATED_RECALL_NOTE`] as its `dates`
 /// when `dated` (a `heard` or `you_said` read back with a date put in),
-/// the dated day and `LAMP_TOLD_DATES` ([`dates::told_on`]); else
+/// the dated day and `PAI_TOLD_DATES` ([`dates::told_on`]); else
 /// as it is.
 fn recall_dates_note(told: &mut Value, dated: bool) {
     if dated && dates::told_on() {
@@ -11645,7 +11645,7 @@ pub const RECALL_STEM_ENTRIES: u64 = 10;
 /// found are told first; and the kept list's hits match by root
 /// ([`same_root`]). The same one search: no extra round trip. Off, byte for
 /// byte as before. Read once.
-pub const LOOKUP_FOCUS_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_FOCUS";
+pub const LOOKUP_FOCUS_ENVIRONMENT: &str = "PAI_MEMORY_LOOKUP_FOCUS";
 static LOOKUP_FOCUS_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The told lines a turn may get with [`LOOKUP_FOCUS_ENVIRONMENT`].
 pub const FOCUS_JOURNAL: usize = 6;
@@ -11699,7 +11699,7 @@ pub(crate) fn set_lookup_focus_for_test(on: bool) {
 /// told newest first, each whether it shares a word with the ask or not;
 /// no room's search after it. One request, not two. Off, byte for byte as
 /// before. Read once.
-pub const OVERALL_SPAN_ENVIRONMENT: &str = "LAMP_MEMORY_OVERALL_SPAN";
+pub const OVERALL_SPAN_ENVIRONMENT: &str = "PAI_MEMORY_OVERALL_SPAN";
 static OVERALL_SPAN_SWITCH: OnceLock<bool> = OnceLock::new();
 #[cfg(test)]
 thread_local! {
@@ -11820,7 +11820,7 @@ const OVERALL_TIME_AFTER: &[&str] = &["past", "few", "couple", "seven", "fortnig
 const OVERALL_THERE_IS: &[&str] = &["has", "is", "was", "s", "have"];
 /// Words "lamp" is called after ([`overall_subject`]): "okay lamp, how was
 /// my week?", "thank you lamp".
-const LAMP_CALLED_AFTER: &[&str] = &["hey", "hi", "hello", "ok", "okay", "thanks", "you"];
+const PAI_CALLED_AFTER: &[&str] = &["hey", "hi", "hello", "ok", "okay", "thanks", "you"];
 /// Words before "you" that ask the lamp for the asker's own days: "can
 /// you catch me up on my week?", "thank you, how's my week been?".
 const OVERALL_ASK_YOU: &[&str] = &["can", "could", "would", "thank", "do"];
@@ -11966,7 +11966,7 @@ fn overall_frame(heard: &str) -> bool {
 /// "this week", "these past few days") or as "everything/anything that"
 /// ("how's that been this week?" is about that); "there" but as "there is"
 /// ([`OVERALL_THERE_IS`]); "lamp" as a thing ("how has my lamp been?"), not
-/// called ([`LAMP_CALLED_AFTER`], the first word, or the last after a comma
+/// called ([`PAI_CALLED_AFTER`], the first word, or the last after a comma
 /// or a sentence mark: "how was the week, lamp?"); or a name, a word in
 /// capitals that does not start a sentence and is not "I", "Lamp" or a time
 /// word other than "May" ("how has Jo been this week?": a name of two
@@ -12008,7 +12008,7 @@ fn overall_subject(heard: &str) -> bool {
                 && !(word == "that" && matches!(before, Some("everything" | "anything")))
             || word == "there" && !before.is_some_and(|before| OVERALL_THERE_IS.contains(&before))
             || word == "lamp"
-                && !(before.is_none_or(|before| LAMP_CALLED_AFTER.contains(&before))
+                && !(before.is_none_or(|before| PAI_CALLED_AFTER.contains(&before))
                     || at + 1 == words.len() && called_last)
             || words[at].0.starts_with(char::is_uppercase)
                 && !words[at].1
@@ -12140,7 +12140,7 @@ fn send_with_stem(
     };
     let stem = fields.remove("stem").is_some();
     let not_ids = fields.remove("not_ids").is_some();
-    // `LAMP_MEMORY_LOOKUP_FOCUS`'s `alias`, which an older memory refuses too.
+    // `PAI_MEMORY_LOOKUP_FOCUS`'s `alias`, which an older memory refuses too.
     let alias = fields.remove("alias").is_some();
     // An older memory refuses `meant` too (told meaning).
     let meant = fields.remove("meant").is_some();
@@ -12153,7 +12153,7 @@ fn send_with_stem(
     if !(stem || not_ids || alias || meant || also || follow || meaning_query) {
         return answer;
     }
-    eprintln!("lamp-voice provider: an older memory refused a stemmed search; sent as before");
+    eprintln!("pai-voice provider: an older memory refused a stemmed search; sent as before");
     send(&line)
 }
 
@@ -12211,10 +12211,10 @@ pub fn turn_hits_told(
 ) -> (Option<(String, HitsCount)>, Option<HitsCount>, ToldIds) {
     // #9774: a placed asker's ask about themself reads their own summary,
     // kept things and preference and profile lines (said fact lines, then
-    // thread lines, after them with lamp-memory's
-    // LAMP_MEMORY_ABOUT_ME_THREADS), in place of the search,
+    // thread lines, after them with pai-memory's
+    // PAI_MEMORY_ABOUT_ME_THREADS), in place of the search,
     // in one request. With
-    // `LAMP_MEMORY_ABOUT_ME_NARROW`, only an ask about them as a whole
+    // `PAI_MEMORY_ABOUT_ME_NARROW`, only an ask about them as a whole
     // ([`asks_about_me_whole`]), and as well as the search, never instead.
     if let Some(person) = person.filter(|_| about_me_told_on()) {
         let name = DAYS
@@ -12279,16 +12279,16 @@ fn turn_hits_searched(
 /// Only the exact value `on` (#9774): a spoken turn that asks about the
 /// asker themself ([`asks_about_me`]), from someone placed, is told their
 /// own current nightly summary and up to six of their kept things,
-/// preferences and profile lines (24 with lamp-memory's
-/// `LAMP_MEMORY_ABOUT_ME_MORE`, then up to 24 fact and 12 thread lines with
-/// its `LAMP_MEMORY_ABOUT_ME_THREADS`, while [`ABOUT_ME_BYTES`] hold), newest
+/// preferences and profile lines (24 with pai-memory's
+/// `PAI_MEMORY_ABOUT_ME_MORE`, then up to 24 fact and 12 thread lines with
+/// its `PAI_MEMORY_ABOUT_ME_THREADS`, while [`ABOUT_ME_BYTES`] hold), newest
 /// first ([`about_me_told`]), in
 /// place of the search, from one memory request (`about_me`). Never the
 /// room's or another person's; a turn nobody placed is as before (the
 /// second route's worker counts the sole owner as placed with
-/// `LAMP_MEMORY_UNPLACED_SOLE_OWNER`, off in the product). Off, the hits as
+/// `PAI_MEMORY_UNPLACED_SOLE_OWNER`, off in the product). Off, the hits as
 /// before, byte for byte. Read once.
-pub const ABOUT_ME_TOLD_ENVIRONMENT: &str = "LAMP_MEMORY_ABOUT_ME_TOLD";
+pub const ABOUT_ME_TOLD_ENVIRONMENT: &str = "PAI_MEMORY_ABOUT_ME_TOLD";
 static ABOUT_ME_TOLD_SWITCH: OnceLock<bool> = OnceLock::new();
 /// The about-me note's bytes at most: the told search's own budget.
 pub const ABOUT_ME_BYTES: usize = HITS_JOURNAL_BYTES;
@@ -12338,7 +12338,7 @@ pub(crate) fn set_about_me_told_for_test(on: bool) {
 /// greeting, never a question with words of its own), and as well as the
 /// turn's search, before its note, never in place of it. Off,
 /// [`ABOUT_ME_TOLD_ENVIRONMENT`] as before, byte for byte. Read once.
-pub const ABOUT_ME_NARROW_ENVIRONMENT: &str = "LAMP_MEMORY_ABOUT_ME_NARROW";
+pub const ABOUT_ME_NARROW_ENVIRONMENT: &str = "PAI_MEMORY_ABOUT_ME_NARROW";
 static ABOUT_ME_NARROW_SWITCH: OnceLock<bool> = OnceLock::new();
 #[cfg(test)]
 thread_local! {
@@ -12556,7 +12556,7 @@ fn about_me_note(
             continue;
         };
         let text: String = text.chars().take(HIT_CHARS).collect();
-        // A fact (lamp-memory's `LAMP_MEMORY_ABOUT_ME_THREADS`: only a said
+        // A fact (pai-memory's `PAI_MEMORY_ABOUT_ME_THREADS`: only a said
         // fact with no end day) lasts, so it is told without when it was
         // said: on both te1211e about-me asks (2 of 2, the replay in
         // memory-builder `score-v2/aboutme-facts/sim.py`) the when-said took
@@ -12584,7 +12584,7 @@ fn about_me_note(
     (Some(note), count, kept)
 }
 
-/// A don't-know's search (`LAMP_MEMORY_DONT_KNOW_RECALLS`) in `person`'s
+/// A don't-know's search (`PAI_MEMORY_DONT_KNOW_RECALLS`) in `person`'s
 /// own scope: [`hits_note_counted`], and with [`HITS_TOLD_ENVIRONMENT`]
 /// what they told too ([`hits_with_journal`]), never the room's (the
 /// don't-know's note tells what it finds as theirs). Counted: the kept
@@ -12675,10 +12675,10 @@ fn hits_with_journal_told(
     }
     let told_on = hits_told_on();
     let today = local_day(now_unix_ms, zone);
-    // `LAMP_MEMORY_LOOKUP_FOCUS`: the words that name something, and a time
+    // `PAI_MEMORY_LOOKUP_FOCUS`: the words that name something, and a time
     // phrase as the span; a question of none of them asks as before.
     let focus = told_on && lookup_focus_on();
-    // `LAMP_MEMORY_OVERALL_SPAN`: an overall ask about their own days asks
+    // `PAI_MEMORY_OVERALL_SPAN`: an overall ask about their own days asks
     // that span's lines with no words ([`overall_span`]).
     let overall = (focus && overall_span_on() && person.is_some())
         .then(|| overall_span(heard, today))
@@ -13126,7 +13126,7 @@ fn journal_told_traced(
     let mut count = HitsCount::default();
     let mut ids = vec![];
     // The tuple ends with the found line's place in the answer, first
-    // place 0 (`LAMP_MEMORY_HITS_PLACES_20`).
+    // place 0 (`PAI_MEMORY_HITS_PLACES_20`).
     type Found<'a> = (bool, u64, String, &'a str, i64, bool, bool, usize);
     // the told next lines: every entry, for a change's older line
     // and a told line's next.
@@ -13155,7 +13155,7 @@ fn journal_told_traced(
                     return None;
                 }};
             }
-            // `LAMP_MEMORY_LOOKUP_FOCUS`: a preference, promise or thread
+            // `PAI_MEMORY_LOOKUP_FOCUS`: a preference, promise or thread
             // noticed, as `recall` tells one ([`days_answer`]).
             if focus
                 && entry["kind"] == "observation"
@@ -13215,7 +13215,7 @@ fn journal_told_traced(
                 drop_as!("private");
             }
             let mut words = sides.map(hit_words);
-            // `LAMP_MEMORY_LOOKUP_FOCUS`: said the day before, its "tomorrow"
+            // `PAI_MEMORY_LOOKUP_FOCUS`: said the day before, its "tomorrow"
             // is tonight ([`about_today`]).
             if focus && today - day == 1 {
                 for side in &mut words {
@@ -13260,7 +13260,7 @@ fn journal_told_traced(
             };
             let text: String = sides[usize::from(lamp)].chars().take(HIT_CHARS).collect();
             // Its relative days dated from the day it was said, as recall
-            // reads a told line back (`LAMP_TOLD_DATES`, [`told_dated`]):
+            // reads a told line back (`PAI_TOLD_DATES`, [`told_dated`]):
             // the turn's told lines are where the model reads most of them
             // (#9759: desmond-a43 told "Walter popped round yesterday" here
             // and answered "Yesterday"). Off, as before.
@@ -13277,7 +13277,7 @@ fn journal_told_traced(
         })
         .collect();
     // Noticed things first (stable: each kind in the memory's order). With
-    // `LAMP_MEMORY_NOTICED_IN_RANK`, only once the first `most` ranked are
+    // `PAI_MEMORY_NOTICED_IN_RANK`, only once the first `most` ranked are
     // taken (after `every` and the free places, which see rank order).
     let in_rank = noticed_in_rank_on();
     if !in_rank {
@@ -13781,7 +13781,7 @@ fn said_on(today: i64, day: i64) -> String {
 }
 
 /// Words and phrases of health, medicine and money: the memory's own
-/// lists (`lamp-memory`'s `nightly::PRIVATE_PREFIXES`, `PRIVATE_WORDS`,
+/// lists (`pai-memory`'s `nightly::PRIVATE_PREFIXES`, `PRIVATE_WORDS`,
 /// `PRIVATE_VI`), held to its source by
 /// `tests::private_words_are_the_memorys_own_lists`. Its nightly pass keeps
 /// nothing that names them unless asked; a turn's lookup tells none either
@@ -14262,7 +14262,7 @@ pub fn hits_journal_counts(journal: Option<HitsCount>) -> String {
     })
 }
 
-/// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL` (`crate::dont_know`): the `recall`
+/// `PAI_MEMORY_DONT_KNOW_RECALL_TOOL` (`crate::dont_know`): the `recall`
 /// tool's own recall of the line `heard`, for `person` (never the room's:
 /// a known person only), run as the tool runs it ([`run_for_guarded`]) with
 /// the request's lease, within `deadline`. Only `person`'s own found things
@@ -14346,7 +14346,7 @@ impl DaysClient {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HitsPath {
     /// The person whose own face was seen speaking the line: the request's
-    /// lease kept as theirs (`LAMP_PERSON_SCOPE_SEEN`).
+    /// lease kept as theirs (`PAI_PERSON_SCOPE_SEEN`).
     Speaking,
     /// No face seen speaking it, the known face the only face in view and the person the
     /// turn is for agreeing: the fallback whose off-camera risk the owner
@@ -14726,10 +14726,10 @@ fn observations_replacing(
 /// The journal's line for an observation job whose conversation had a
 /// one-face exchange ([`Conversation::one_face`]): its proposals are kept
 /// plainly, none retires a kept thing. Counts only.
-pub const OBSERVE_ONE_FACE_NO_REPLACES: &str = "lamp-voice provider: observation pass: a one-face exchange is in the conversation; nothing it proposes replaces a kept thing";
+pub const OBSERVE_ONE_FACE_NO_REPLACES: &str = "pai-voice provider: observation pass: a one-face exchange is in the conversation; nothing it proposes replaces a kept thing";
 
 /// The proposals an observation job gives `tidy_apply`: with `replaces`
-/// (`LAMP_MEMORY_REPLACES`), those that clearly correct one shown kept
+/// (`PAI_MEMORY_REPLACES`), those that clearly correct one shown kept
 /// thing carry `"replaces"` ([`observations_replacing`]), unless one of the
 /// conversation's exchanges was filed in their record by the one-face rule
 /// (`one_face`, [`Conversation::one_face`]): a lone silent face's line may
@@ -14916,7 +14916,7 @@ fn asks_about(said: &str, event: &[String], dated: bool) -> bool {
 
 /// Words a greeting or "anything new?" has, which never alone make a
 /// question about an undated thread ([`asks_about`]; reviewer-two's P2 on
-/// #3000): the memory's common words (`lamp-memory`'s `search::COMMON`)
+/// #3000): the memory's common words (`pai-memory`'s `search::COMMON`)
 /// of three letters or more that [`SMALL_WORDS`] leaves in, and the words
 /// of asking how someone is, English and Vietnamese. As [`content_words`]
 /// compares them: lower-cased, a plural's `s` off ([`is_greeting_word`]).
@@ -15064,7 +15064,7 @@ fn hits_told(
             let day = entry["on"]
                 .as_str()
                 .and_then(|on| day_it_is_about(on, today));
-            // `LAMP_MEMORY_LOOKUP_FOCUS`: by root too, as the told lines.
+            // `PAI_MEMORY_LOOKUP_FOCUS`: by root too, as the told lines.
             let focus = hits_told_on() && lookup_focus_on();
             let shared = hit_words(text)
                 .iter()
@@ -15145,7 +15145,7 @@ enum Listed {
     Gone,
     /// A listing that may have been cut by its bytes.
     Cut,
-    /// The store refused the listing (#3113): an older lamp-memory refuses
+    /// The store refused the listing (#3113): an older pai-memory refuses
     /// `observations`, a field it doesn't know, with `bad_request`.
     Refused,
     /// The ids that match, of a whole listing, the subjects none matched,
@@ -15156,7 +15156,7 @@ enum Listed {
     Whole(Vec<u64>, Vec<usize>, bool, bool),
 }
 
-/// An older lamp-memory, updated after the voice, refuses the listing's
+/// An older pai-memory, updated after the voice, refuses the listing's
 /// `observations` ([`Listed::Refused`], #3113): nothing is removed, never
 /// the last kept thing instead, and the person is told plainly.
 /// A forget about's note when the kept things are too many to look through.
@@ -15198,7 +15198,7 @@ enum DaysJob {
         /// words of, and those ids ([`keeper_cited`]): sent as `keeper` and
         /// `keeper_ids`, so their forget reaches this line.
         keeper: Option<(String, Vec<u64>)>,
-        /// A room line admitted as a guest's, with `LAMP_MEMORY_GUEST_MARKED`
+        /// A room line admitted as a guest's, with `PAI_MEMORY_GUEST_MARKED`
         /// ([`guest::line`], #8639): sent with the guest's mark.
         guest: bool,
     },
@@ -15218,7 +15218,7 @@ enum DaysJob {
         person: Option<String>,
     },
     /// A line carried as `person`'s conversation going on, with
-    /// `LAMP_CARRIED_LINES_KEEP_TALK` ([`carried_line`]), or a remember
+    /// `PAI_CARRIED_LINES_KEEP_TALK` ([`carried_line`]), or a remember
     /// line of `person`'s scope, `None` the room's
     /// ([`memory_called`], #10486), finished at `finished`: never written,
     /// it keeps the writer's conversation of that same scope from idling
@@ -15598,7 +15598,7 @@ impl DaysClient {
         let took_kept = self.kept_since_note.swap(false, Ordering::AcqRel);
         if took_kept {
             eprintln!(
-                "lamp-voice second: something was kept: this turn asks the memory's note again (#2540)"
+                "pai-voice second: something was kept: this turn asks the memory's note again (#2540)"
             );
         }
         let begun = self.context.lock().ok().map(|mut context| {
@@ -16002,7 +16002,7 @@ impl DaysClient {
         (lease, asked_in): Turn<'_>,
     ) -> (Value, bool) {
         let (now, zone) = time;
-        // `LAMP_MEMORY_UNPLACED_SOLE_OWNER`: an unplaced asker's recall or
+        // `PAI_MEMORY_UNPLACED_SOLE_OWNER`: an unplaced asker's recall or
         // keep is the sole enrolled owner's, so #4196's guard below never
         // meets it ([`sole_owner_asker`]).
         let sole = sole_owner_asker(call, person, asked_in);
@@ -16017,9 +16017,9 @@ impl DaysClient {
             #[cfg(any(test, lamp_memory_probe))]
             probe::forget_asked();
             // And the conversation's running summary goes, with any of it
-            // being made (`LAMP_CONVERSATION_SUMMARY`).
+            // being made (`PAI_CONVERSATION_SUMMARY`).
             crate::conversation_summary::forget_all();
-            eprintln!("lamp-voice provider: {}", forget_args_logged(call));
+            eprintln!("pai-voice provider: {}", forget_args_logged(call));
         }
         if !scope_current(lease) {
             return (gone(), false);
@@ -16043,7 +16043,7 @@ impl DaysClient {
             };
             if recall_was_last(&context, person) {
                 eprintln!(
-                    "lamp-voice provider: a bare forget is not run: the last kept thing is not what the last recall gave, asked which"
+                    "pai-voice provider: a bare forget is not run: the last kept thing is not what the last recall gave, asked which"
                 );
                 return (forget_which(person.is_some()), true);
             }
@@ -16065,7 +16065,7 @@ impl DaysClient {
                     return (forget_nothing_mentioned(), true);
                 }
                 eprintln!(
-                    "lamp-voice provider: a bare forget is not run: nothing was given just before and {shown} shown could be meant, asked which"
+                    "pai-voice provider: a bare forget is not run: nothing was given just before and {shown} shown could be meant, asked which"
                 );
                 return (forget_which(person.is_some()), true);
             }
@@ -16086,13 +16086,13 @@ impl DaysClient {
                     if dropped.is_none_or(|about| kept_has_about(&context, about)) =>
                 {
                     eprintln!(
-                        "lamp-voice provider: a bare forget right after their keep forgets that keep, entry {id}"
+                        "pai-voice provider: a bare forget right after their keep forgets that keep, entry {id}"
                     );
                     just_kept_id = Some(id);
                 }
                 _ if reached => {
                     eprintln!(
-                        "lamp-voice provider: an unheard-about bare forget is not plainly their keep, asked which"
+                        "pai-voice provider: an unheard-about bare forget is not plainly their keep, asked which"
                     );
                     return (forget_which(person.is_some()), true);
                 }
@@ -16149,7 +16149,7 @@ impl DaysClient {
                         });
                     if !plain && (shown > 1 || dropped.is_some()) {
                         eprintln!(
-                            "lamp-voice provider: a bare forget's source_id {id} is not run: {shown} shown could be meant, asked which"
+                            "pai-voice provider: a bare forget's source_id {id} is not run: {shown} shown could be meant, asked which"
                         );
                         return (forget_which(person.is_some()), true);
                     }
@@ -16193,7 +16193,7 @@ impl DaysClient {
                     context.last_done = None;
                 }
                 // As every forget: nothing is posted to the account's
-                // history while the memory answers (`LAMP_HISTORY_SEND`,
+                // history while the memory answers (`PAI_HISTORY_SEND`,
                 // Twelve's P2 on #7957); what it removed is named in its
                 // answers (`history_send::forget_seen`), then posts go on.
                 crate::history_send::forgetting(person);
@@ -16235,7 +16235,7 @@ impl DaysClient {
                     if bounded_exchange_scoped(&self.socket, &mark, budget, lease)
                         .is_none_or(|answer| answer["ok"] != true)
                     {
-                        eprintln!("lamp-voice provider: a forget's nightly mark was not confirmed");
+                        eprintln!("pai-voice provider: a forget's nightly mark was not confirmed");
                     }
                 }
                 return (room_forget_told(told, person, needs_face::on()), answered);
@@ -16270,7 +16270,7 @@ impl DaysClient {
                             *lines = lines.saturating_sub(1);
                         }
                         drop(context);
-                        // An older lamp-memory, updated after the voice, may
+                        // An older pai-memory, updated after the voice, may
                         // take another kept thing citing the same exchange
                         // with it (Second's second P2 on #3130): #3113's
                         // probe first, its listing that an older one
@@ -16287,7 +16287,7 @@ impl DaysClient {
                             Listed::Cut | Listed::Whole(..) => {}
                         }
                         eprintln!(
-                            "lamp-voice provider: a bare forget after a follow-up forgets entry {id}"
+                            "pai-voice provider: a bare forget after a follow-up forgets entry {id}"
                         );
                         Some(json!({"op":"forget","id":id}))
                     }
@@ -16316,7 +16316,7 @@ impl DaysClient {
         if call.name == RECALL && request["query"].is_string() {
             request["op"] = json!("search");
         }
-        // `LAMP_MEMORY_DAY_LINES_NO_WORD`: a day or span whose lines share
+        // `PAI_MEMORY_DAY_LINES_NO_WORD`: a day or span whose lines share
         // no word gives its lines, the same person's.
         if call.name == RECALL
             && day_lines_no_word_on()
@@ -16326,7 +16326,7 @@ impl DaysClient {
         }
         // #9681: only a recall's search asks the memory to rank by keyword,
         // meaning and names together; a turn's hits only with
-        // `LAMP_MEMORY_HITS_MEANING`, bounded ([`hits_meaning_fields`]).
+        // `PAI_MEMORY_HITS_MEANING`, bounded ([`hits_meaning_fields`]).
         if call.name == RECALL && request["op"] == "search" && recall_fused_on() {
             request["fused"] = json!(true);
         }
@@ -16341,7 +16341,7 @@ impl DaysClient {
             tiers_ideas_fields(&mut request, self.strength.load(Ordering::Acquire), false);
             // stemmed recall (#9390 F2).
             stem_fields(&mut request);
-            // `LAMP_MEMORY_LOOKUP_FOCUS`: a role asked about finds the name.
+            // `PAI_MEMORY_LOOKUP_FOCUS`: a role asked about finds the name.
             if lookup_focus_on() {
                 request["alias"] = json!(true);
             }
@@ -16359,7 +16359,7 @@ impl DaysClient {
         }
         if call.name == RECALL {
             eprintln!(
-                "lamp-voice provider: recall shape query={} day={} span={} history={}",
+                "pai-voice provider: recall shape query={} day={} span={} history={}",
                 request["query"].is_string(),
                 request["day"].is_string(),
                 request["day_from"].is_string() && request["day_to"].is_string(),
@@ -16454,13 +16454,13 @@ impl DaysClient {
                     || same_numbers(&dates::keep_text(&heard, now, zone, dates::rules()), &text)
             });
             if same_numbers(sent, &text) && heard_agrees {
-                eprintln!("lamp-voice provider: remember: said again, kept id {old} (C81)");
+                eprintln!("pai-voice provider: remember: said again, kept id {old} (C81)");
                 request["text"] = json!(text);
                 request["replaces"] = json!(old);
                 request["shown"] = json!(context.shown(person));
             } else {
                 eprintln!(
-                    "lamp-voice provider: remember: again {old} not taken: the line's numbers are not the kept thing's (C81)"
+                    "pai-voice provider: remember: again {old} not taken: the line's numbers are not the kept thing's (C81)"
                 );
             }
         }
@@ -16472,7 +16472,7 @@ impl DaysClient {
         // than one such thing keeps nothing and asks which; none, or a
         // context busy just now, keeps it plainly, as before.
         // Never on a line its person's only by their face alone in view
-        // (`LAMP_PERSON_SCOPE_ONE_FACE_READS`): a correction retires a kept
+        // (`PAI_PERSON_SCOPE_ONE_FACE_READS`): a correction retires a kept
         // thing, so there the keep is kept plainly and nothing is replaced
         // (the privacy read's P2 on #5592; [`corrects`] refuses a given id).
         if call.name == REMEMBER
@@ -16581,7 +16581,7 @@ impl DaysClient {
             }
             result
         };
-        // The kept thing a correction replaced (`LAMP_MEMORY_REPLACES`): it
+        // The kept thing a correction replaced (`PAI_MEMORY_REPLACES`): it
         // follows nobody ([`crate::follows_face`]).
         let mut replaced = None;
         // A recall for only what a guest said (#8639) asks about the guest,
@@ -16594,7 +16594,7 @@ impl DaysClient {
         {
             eprintln!("{UNPLACED_SELF_LINE}");
             (
-                // Asking nothing with `LAMP_MEMORY_UNPLACED_NO_ASK` (#9695).
+                // Asking nothing with `PAI_MEMORY_UNPLACED_NO_ASK` (#9695).
                 json!({"found":[],"untrusted":true,"note":unplaced_no_ask::note()}),
                 vec![],
             )
@@ -16619,7 +16619,7 @@ impl DaysClient {
                     &self.room_sounds,
                 ));
                 // Their service record changes still waiting go before
-                // forget everything is sent (`LAMP_SERVICE_RECORDS`,
+                // forget everything is sent (`PAI_SERVICE_RECORDS`,
                 // Jarvis's P2 on #6073); the memory refuses one asked
                 // before it that was already sent.
                 if call.name == FORGET_EVERYTHING
@@ -16628,7 +16628,7 @@ impl DaysClient {
                     crate::service_records::unsent(person);
                 }
                 // Nothing is posted to the account's history until the
-                // memory answers the forget (`LAMP_HISTORY_SEND`, #7771):
+                // memory answers the forget (`PAI_HISTORY_SEND`, #7771):
                 // what it removed is then never posted.
                 crate::history_send::forgetting(person);
                 self.hand_ons.forgotten.fetch_add(1, Ordering::AcqRel);
@@ -16789,7 +16789,7 @@ impl DaysClient {
             }
             // "Forget everything", done (their memory answered `ok`, after the
             // yes): the watches end too, and the file that keeps them
-            // (`LAMP_WATCH`); a held or refused forget ends none.
+            // (`PAI_WATCH`); a held or refused forget ends none.
             if call.name == FORGET_EVERYTHING && answer["ok"] == true {
                 crate::watches::forget_all();
             }
@@ -16828,7 +16828,7 @@ impl DaysClient {
                 let answer = deadline
                     .checked_sub(started.elapsed())
                     .and_then(|left| bounded_exchange_scoped(&self.socket, &said, left, lease));
-                eprintln!("lamp-voice provider: {}", forget_said_told(answer.as_ref()));
+                eprintln!("pai-voice provider: {}", forget_said_told(answer.as_ref()));
                 note_forget_cleanup(
                     &mut told,
                     "room_memory_result",
@@ -16844,7 +16844,7 @@ impl DaysClient {
             }
             // And the household's yes to music and laughter, and to how a
             // face seems: "a forget or the reset wipes it" (the lead on
-            // #2110), whoever asked. With `LAMP_NOTICING_BY_DEFAULT` on, or
+            // #2110), whoever asked. With `PAI_NOTICING_BY_DEFAULT` on, or
             // off with the done mark there (#7767), only a kept yes goes: a
             // kept no stays, so the forget never turns either on
             // ([`crate::seen_yes::forget_takes`]).
@@ -16871,7 +16871,7 @@ impl DaysClient {
                             && let Err(error) = pai_msgs::consent::renew_holding(&consent, key)
                         {
                             eprintln!(
-                                "lamp-voice provider: forget everything could not renew {}: {error}",
+                                "pai-voice provider: forget everything could not renew {}: {error}",
                                 consent.display()
                             );
                         }
@@ -16883,7 +16883,7 @@ impl DaysClient {
                         Ok(()) => {
                             if there {
                                 eprintln!(
-                                    "lamp-voice provider: forget everything removed {}",
+                                    "pai-voice provider: forget everything removed {}",
                                     consent.display()
                                 );
                             }
@@ -16891,7 +16891,7 @@ impl DaysClient {
                         }
                         Err(error) => {
                             eprintln!(
-                                "lamp-voice provider: forget everything could not remove {}: {error}",
+                                "pai-voice provider: forget everything could not remove {}: {error}",
                                 consent.display()
                             );
                             "uncertain"
@@ -17115,7 +17115,7 @@ impl DaysClient {
     /// forget asked answered (a nothing-found, a refused listing or too many
     /// to look through removed nothing, and are known too); `false` when one
     /// timed out or was lost part way, for the account's history
-    /// (`history_send::forget_answered`, `LAMP_HISTORY_SEND`).
+    /// (`history_send::forget_answered`, `PAI_HISTORY_SEND`).
     fn forget_about(
         &self,
         about: &Value,
@@ -17210,7 +17210,7 @@ impl DaysClient {
                 .filter(|answer| answer["ok"] == true)
                 .and_then(|answer| answer["removed"].as_u64());
             eprintln!(
-                "lamp-voice provider: forget everything: {op} for the services' owner removed {}",
+                "pai-voice provider: forget everything: {op} for the services' owner removed {}",
                 removed.map_or_else(|| "nothing known".to_owned(), |removed| removed.to_string())
             );
         }
@@ -17252,7 +17252,7 @@ impl DaysClient {
         (removed, false)
     }
 
-    /// `LAMP_SERVICE_CONTACTS`: a known person's mail contacts about
+    /// `PAI_SERVICE_CONTACTS`: a known person's mail contacts about
     /// `about` removed in the memory (`service_contacts_forget`), with the
     /// switch on or off: how many went, and how many service records sent
     /// to a removed address went with them (the memory removes those in the
@@ -17304,12 +17304,12 @@ impl DaysClient {
         crate::service_records::forgot_sent_to(person, &addresses);
         let sent_to = answer["records"].as_u64().unwrap_or(0);
         eprintln!(
-            "lamp-voice provider: a forget about removed {removed} mail contacts and {sent_to} service records sent to them (LAMP_SERVICE_CONTACTS)"
+            "pai-voice provider: a forget about removed {removed} mail contacts and {sent_to} service records sent to them (PAI_SERVICE_CONTACTS)"
         );
         Some((removed, sent_to))
     }
 
-    /// `LAMP_SERVICE_RECORDS`: a known person's service records about
+    /// `PAI_SERVICE_RECORDS`: a known person's service records about
     /// `about` removed in the memory (`service_records_forget`), before
     /// the kept things are looked through, with the switch on or off: how
     /// many went, `None` with no known person or no answer. The records the voice
@@ -17349,7 +17349,7 @@ impl DaysClient {
         // Answered: the copies held here go, removed there or not.
         crate::service_records::forgot_about(person, &words);
         eprintln!(
-            "lamp-voice provider: a forget about removed {removed} service records (LAMP_SERVICE_RECORDS)"
+            "pai-voice provider: a forget about removed {removed} service records (PAI_SERVICE_RECORDS)"
         );
         Some(removed)
     }
@@ -17583,7 +17583,7 @@ impl DaysClient {
         let said = (count > 0).then(|| self.forgotten(&mut context)).flatten();
         if lapsed {
             // Its answer lost part way: uncertain, and a fresh session's to
-            // settle (#2176 row 1c, `LAMP_MEMORY_JOURNAL_RESUMES`).
+            // settle (#2176 row 1c, `PAI_MEMORY_JOURNAL_RESUMES`).
             context.lost_write();
         } else {
             context.uncertain_writes = context.uncertain_writes.saturating_sub(1);
@@ -17677,7 +17677,7 @@ impl DaysClient {
                 // their own kept things (Sixth's P3 on #9026).
                 Err(Listed::Cut) => {
                     eprintln!(
-                        "lamp-voice provider: a forget about's app facts were too many to list; it looks in the rest"
+                        "pai-voice provider: a forget about's app facts were too many to list; it looks in the rest"
                     );
                     cut = true;
                 }
@@ -17762,7 +17762,7 @@ impl DaysClient {
             })?;
             let partial = bounded_span(request, &answer, None);
             let (mut told, mut ids) = days_answer(&answer, now, zone, dated.then_some(history))?;
-            // The room's talk notes (`LAMP_CONVERSATION_SUMMARY`), as the
+            // The room's talk notes (`PAI_CONVERSATION_SUMMARY`), as the
             // room's; none for only what a guest said.
             if crate::conversation_summary::on()
                 && !guest_only
@@ -17832,7 +17832,7 @@ impl DaysClient {
             }
         }
         // Their weekly chapters of the days asked about
-        // (`LAMP_MEMORY_WEEKLY_CHAPTERS`): first, theirs only, never the
+        // (`PAI_MEMORY_WEEKLY_CHAPTERS`): first, theirs only, never the
         // room's; nothing asked without a day or span.
         if crate::nightly::chapters_on()
             && let Some(line) = chapters_request(request, person)
@@ -17877,7 +17877,7 @@ impl DaysClient {
             found.extend(more);
             ids.extend(more_ids.into_iter().map(|id| (Some(person.to_owned()), id)));
         }
-        // Their talk notes, then the room's (`LAMP_CONVERSATION_SUMMARY`):
+        // Their talk notes, then the room's (`PAI_CONVERSATION_SUMMARY`):
         // theirs marked theirs, the room's told as the room's, none of the
         // room's the day they forgot everything (#2849).
         if crate::conversation_summary::on() {
@@ -17922,7 +17922,7 @@ impl DaysClient {
         let scope = guest_scope(BOTH_SCOPE, &found);
         let mut told = json!({"found":found,"untrusted":true,"scope":scope});
         // Their service records that the words fit, whatever their age
-        // (`LAMP_SERVICE_RECORDS_TOLD`).
+        // (`PAI_SERVICE_RECORDS_TOLD`).
         let taken = told_bytes(&told, partial);
         let records = deadline.checked_sub(started.elapsed()).and_then(|left| {
             self.records_recalled(request, person, left, (now, zone), lease, taken)
@@ -18030,7 +18030,7 @@ impl DaysClient {
         (items, ids)
     }
 
-    /// `LAMP_SERVICE_RECORDS_TOLD`: `person`'s service records that a
+    /// `PAI_SERVICE_RECORDS_TOLD`: `person`'s service records that a
     /// recall's words fit, searched in the memory whatever their age
     /// (`service_records` with `about`), as `service_records::told`
     /// tells them. Only for a line that passes the services' owner check
@@ -18075,7 +18075,7 @@ impl DaysClient {
             .min(told::RECALL_BYTES);
         let found = told::recall_told(&answer, in_full, now, offset, room)?;
         eprintln!(
-            "lamp-voice provider: a recall is told {} service record(s), {} (LAMP_SERVICE_RECORDS_TOLD)",
+            "pai-voice provider: a recall is told {} service record(s), {} (PAI_SERVICE_RECORDS_TOLD)",
             found["records"].as_array().map_or(0, Vec::len),
             if in_full {
                 "in full"
@@ -18209,7 +18209,7 @@ impl DaysClient {
     }
 
     /// [`Self::finished_exchange_for`] of the request `request`, for a
-    /// caller that runs the Days client itself (`LAMP_MEMORY_FOLLOWS_FACE`).
+    /// caller that runs the Days client itself (`PAI_MEMORY_FOLLOWS_FACE`).
     pub fn finished_line(
         &self,
         request: u64,
@@ -18256,7 +18256,7 @@ impl DaysClient {
     pub fn hold(&self, request: u64) {
         let Ok(mut context) = self.context.lock() else {
             eprintln!(
-                "lamp-voice provider: request {request}'s turn end could not be kept for memory; it goes with what is known when handed on"
+                "pai-voice provider: request {request}'s turn end could not be kept for memory; it goes with what is known when handed on"
             );
             return;
         };
@@ -18639,7 +18639,7 @@ impl ExchangeParts {
             ),
         };
         // A room line whose keep was one known person's by the one-face
-        // rule (`LAMP_PERSON_SCOPE_ONE_FACE`) cites their kept things whose
+        // rule (`PAI_PERSON_SCOPE_ONE_FACE`) cites their kept things whose
         // words it carries, so their forget reaches this line (the
         // Core-verifier's GATE 23 FAIL on lamp-52e6, 4 Nov).
         let keeper = person
@@ -18745,7 +18745,7 @@ impl ExchangeParts {
             "queue_full" => "the write queue was full",
             why => why,
         };
-        eprintln!("lamp-voice provider: {}", exchange_lost_text(request, text));
+        eprintln!("pai-voice provider: {}", exchange_lost_text(request, text));
     }
 }
 
@@ -18788,7 +18788,7 @@ impl DaysClient {
         .then(|| (session.clone(), *generation))
     }
 
-    /// A `set_role` or `end_role` (`LAMP_MEMORY_ROLE`), on the same gate as
+    /// A `set_role` or `end_role` (`PAI_MEMORY_ROLE`), on the same gate as
     /// a keep: written only in the scope of the line's own known person, its
     /// lease still current, never a held or carried line. A role asked by
     /// someone not placed is told for this conversation only and never
@@ -18796,7 +18796,7 @@ impl DaysClient {
     /// their face alone in view (`ScopeLease::forgets_need_mouth`), as the
     /// runners refuse it too (`ONE_FACE_REFUSED`; the privacy read on
     /// #5385), unless the second route ran it on the request there with
-    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (`ScopeLease::held_yes_agreed`). A set needs a short name ([`role::name_like`]), heard as one
+    /// `PAI_ONE_FACE_FORGETS_ON_YES` (`ScopeLease::held_yes_agreed`). A set needs a short name ([`role::name_like`]), heard as one
     /// in the line ([`role::heard_sets`]). Done, the held role changes at
     /// once; an end the memory did not write keeps it and says so.
     fn role_for_guarded(
@@ -18810,7 +18810,7 @@ impl DaysClient {
             return (gone(), false);
         }
         // But a set or end the second route ran on the request, their face
-        // alone in view (`LAMP_ONE_FACE_FORGETS_ON_YES`, the memory owner's
+        // alone in view (`PAI_ONE_FACE_FORGETS_ON_YES`, the memory owner's
         // calls of 27 Nov on #8654, `second_provider::role_on_request`).
         if lease.is_some_and(|lease| {
             lease.forgets_need_mouth()
@@ -18819,7 +18819,7 @@ impl DaysClient {
                     && !lease.sticky_held())
         }) {
             eprintln!(
-                "lamp-voice provider: a {} on a line whose mouth was not seen was not run (LAMP_MEMORY_ROLE)",
+                "pai-voice provider: a {} on a line whose mouth was not seen was not run (PAI_MEMORY_ROLE)",
                 call.name
             );
             return (role::one_face_told(), true);
@@ -18863,7 +18863,7 @@ impl DaysClient {
             // Not written, the role comes back at the next open: it stays
             // held, and the model is told it did not end (#5545's P3).
             if answer.is_none_or(|answer| answer["ok"] != true) {
-                eprintln!("lamp-voice provider: a role end was not written (LAMP_MEMORY_ROLE)");
+                eprintln!("pai-voice provider: a role end was not written (PAI_MEMORY_ROLE)");
                 return (role::end_failed_told(), true);
             }
             if !role::written(person, None, role_revision) {
@@ -18873,7 +18873,7 @@ impl DaysClient {
         }
         let Some(name) = role::name_of(&call.args) else {
             eprintln!(
-                "lamp-voice provider: a set_role whose name is no short name was not run (LAMP_MEMORY_ROLE)"
+                "pai-voice provider: a set_role whose name is no short name was not run (PAI_MEMORY_ROLE)"
             );
             return (role::not_a_name_told(), true);
         };
@@ -18885,13 +18885,13 @@ impl DaysClient {
         });
         if !heard.is_some_and(|heard| role::heard_sets(&heard, &name)) {
             eprintln!(
-                "lamp-voice provider: a set_role whose line did not ask for one was not run (LAMP_MEMORY_ROLE)"
+                "pai-voice provider: a set_role whose line did not ask for one was not run (PAI_MEMORY_ROLE)"
             );
             return (role::not_asked_told(), true);
         }
         let Some(person) = placed else {
             eprintln!(
-                "lamp-voice provider: a role asked by someone not placed is for this conversation only, never written (LAMP_MEMORY_ROLE)"
+                "pai-voice provider: a role asked by someone not placed is for this conversation only, never written (PAI_MEMORY_ROLE)"
             );
             return (role::unseen_told(&name), true);
         };
@@ -19372,7 +19372,7 @@ fn note_texts(snapshot: &Value) -> Vec<(u64, String)> {
 
 /// The key words of one thing recall found ([`days_answer`]): what was kept,
 /// heard and said, or observed. A told line's are its stored words, the
-/// dates `LAMP_TOLD_DATES` put in taken out ([`dates::undated`]).
+/// dates `PAI_TOLD_DATES` put in taken out ([`dates::undated`]).
 fn found_words(item: &Value) -> Vec<String> {
     let text: Vec<std::borrow::Cow<str>> = [
         "asked_to_remember",
@@ -19460,7 +19460,7 @@ fn mark_partial_span(told: &mut Value) {
 }
 
 /// A Days answer told to the model, with its source ids. With
-/// `LAMP_MEMORY_REPLACES` (#2510 take #4) `dated`:
+/// `PAI_MEMORY_REPLACES` (#2510 take #4) `dated`:
 /// each kept thing found says `since` when, in words; with `Some(true)`,
 /// asked for a person's own history, a replaced one also says `until`
 /// when, from the store's `until_unix_ms`; with `Some(false)` a replaced
@@ -19547,7 +19547,7 @@ fn about_themself(request: &Value) -> bool {
 const UNPLACED_SELF_NOTE: &str = "You can't tell who is asking, so nothing kept is told as theirs: say you can't tell who it is, and ask for their name or a look at their face. Never tell anything said in this room, or anyone else's, as the asker's.";
 
 /// The journal's line for [`UNPLACED_SELF_NOTE`]: no word of the ask.
-const UNPLACED_SELF_LINE: &str = "lamp-voice provider: an asker nobody could place asked about themself, and was told nothing kept as theirs (#4196)";
+const UNPLACED_SELF_LINE: &str = "pai-voice provider: an asker nobody could place asked about themself, and was told nothing kept as theirs (#4196)";
 
 /// Whether an unplaced asker's spoken recall is about themself (#4196):
 /// every one is, unless its words are known ([`heard_of`]) and ask about
@@ -19886,7 +19886,7 @@ struct Conversation {
     /// observation pass ([`named`]).
     seen: Vec<u64>,
     /// One of its exchanges was filed in its person's record by the
-    /// one-face rule (`LAMP_PERSON_SCOPE_ONE_FACE_READS`,
+    /// one-face rule (`PAI_PERSON_SCOPE_ONE_FACE_READS`,
     /// [`crate::memory_scope::one_face_record`]): its words may be an
     /// off-camera guest's, so its observation pass retires nothing
     /// ([`job_replacing`]; Thirteen's P2 on #5592). Saving counts; a
@@ -20048,7 +20048,7 @@ fn observe(
             .name("pai-voice-memory-observe".into())
             .spawn(move || observe_jobs(&path, &work))
         {
-            eprintln!("lamp-voice provider: no observation thread: {error}");
+            eprintln!("pai-voice provider: no observation thread: {error}");
         }
         jobs
     });
@@ -20061,7 +20061,7 @@ fn observe(
         let closed = close_job(socket, person.as_deref(), job);
         let busy = OBSERVE_BUSY.fetch_add(1, Ordering::Relaxed) + 1;
         eprintln!(
-            "lamp-voice provider: observation pass busy; a conversation was closed with nothing kept (closed={closed} busy={busy})"
+            "pai-voice provider: observation pass busy; a conversation was closed with nothing kept (closed={closed} busy={busy})"
         );
         return false;
     }
@@ -20106,17 +20106,17 @@ fn close_job(socket: &Path, person: Option<&str>, job: &str) -> bool {
 /// The journal's lines for a fold sent to the observation pass, and one
 /// left for its conversation's end (#9399); counts only.
 pub const FOLD_OBSERVED: &str =
-    "lamp-voice provider: observation pass: a fold of the running summary was sent";
+    "pai-voice provider: observation pass: a fold of the running summary was sent";
 pub const FOLD_LEFT: &str =
-    "lamp-voice provider: observation pass: a fold was left for its conversation's end";
+    "pai-voice provider: observation pass: a fold was left for its conversation's end";
 /// The journal's line for a conversation whose every exchange a fold
 /// observed: its end sends none again.
-pub const FOLDS_OBSERVED_ALL: &str = "lamp-voice provider: observation pass: every exchange of the conversation was observed at a fold; none sent at its end";
+pub const FOLDS_OBSERVED_ALL: &str = "pai-voice provider: observation pass: every exchange of the conversation was observed at a fold; none sent at its end";
 /// The journal's line for an exchange not journalled ([`ExchangeParts::lose`],
 /// #10058), with why (`busy`, `poisoned`, `held`, `too_long`,
 /// `queue_full`), whether
 /// its place was marked, and the count so far; never a word of it.
-pub const NOT_JOURNALLED: &str = "lamp-voice provider: exchange not journalled";
+pub const NOT_JOURNALLED: &str = "pai-voice provider: exchange not journalled";
 
 /// With [`OBSERVE_FOLDS_ENVIRONMENT`] (#9399): the exchanges of the
 /// conversation going on that the running summary folded, `requests` of
@@ -20128,7 +20128,7 @@ pub const NOT_JOURNALLED: &str = "lamp-voice provider: exchange not journalled";
 /// [`OBSERVE_FOLDS_MOST`] a conversation; a fold past them, of an
 /// incomplete talk (a line lost in it, or `unmarked`: a loss no marker
 /// carried, [`HandOns::unmarked`]), of the room's under
-/// `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, given no job, or closed with the
+/// `PAI_MEMORY_PERSONAL_NEEDS_FACE`, given no job, or closed with the
 /// observation pass busy (#10063), is left for the end, which sends every
 /// exchange no fold observed. The journal has counts only.
 fn observe_fold(
@@ -20279,7 +20279,7 @@ fn observe_job(
     let Some(observations) = proposed else {
         let closed = close_job(socket, person.as_deref(), &job);
         eprintln!(
-            "lamp-voice provider: observation pass: the model gave nothing usable in {asked_ms} ms; closed={closed}"
+            "pai-voice provider: observation pass: the model gave nothing usable in {asked_ms} ms; closed={closed}"
         );
         return (0, 0);
     };
@@ -20291,10 +20291,10 @@ fn observe_job(
     };
     if only_noted > 0 {
         eprintln!(
-            "lamp-voice provider: observation pass: {only_noted} resting only on the lamp's running note left out"
+            "pai-voice provider: observation pass: {only_noted} resting only on the lamp's running note left out"
         );
     }
-    // With `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, nothing about a person is
+    // With `PAI_MEMORY_PERSONAL_NEEDS_FACE`, nothing about a person is
     // kept while nobody is known.
     let (observations, dropped) =
         needs_face::kept_proposals(observations, person.as_deref(), needs_face);
@@ -20308,7 +20308,7 @@ fn observe_job(
     if unnamed > 0 {
         eprintln!("{} (dropped={unnamed})", named::DROPPED);
     }
-    // With `LAMP_MEMORY_REPLACES`, one that clearly corrects a kept
+    // With `PAI_MEMORY_REPLACES`, one that clearly corrects a kept
     // thing of theirs retires it (finding N11 on #3504), unless the
     // conversation had a one-face exchange (Thirteen's P2 on #5592).
     if replaces && one_face {
@@ -20327,7 +20327,7 @@ fn observe_job(
         Some(answer) if answer["ok"] == true => {
             let kept = answer["ids"].as_array().map_or(0, Vec::len);
             eprintln!(
-                "lamp-voice provider: observation pass: proposed {} kept {kept} in {asked_ms} ms",
+                "pai-voice provider: observation pass: proposed {} kept {kept} in {asked_ms} ms",
                 observations.len(),
             );
             (observations.len(), kept)
@@ -20340,7 +20340,7 @@ fn observe_job(
                 .to_owned();
             let closed = close_job(socket, person.as_deref(), &job);
             eprintln!(
-                "lamp-voice provider: observation pass: proposed {} refused ({refused}) in {asked_ms} ms; closed={closed}",
+                "pai-voice provider: observation pass: proposed {} refused ({refused}) in {asked_ms} ms; closed={closed}",
                 observations.len()
             );
             (observations.len(), 0)
@@ -20349,7 +20349,7 @@ fn observe_job(
 }
 
 /// What the observation pass is told when its job has the conversation's
-/// running note (`LAMP_CONVERSATION_SUMMARY`).
+/// running note (`PAI_CONVERSATION_SUMMARY`).
 pub const OBSERVE_SUMMARY: &str = " The job's \"summary\", when there is one, is your own running note of the whole conversation, in your words, not the person's: read it to understand the conversation, but cite only the records' ids, and never propose a fact that only the summary supports and no record of what the person said does.";
 
 /// `observations` without those resting only on the conversation's running
@@ -20400,7 +20400,7 @@ fn without_summary_only(
 }
 
 /// A conversation's talk note to the memory (`talk_note`,
-/// `LAMP_CONVERSATION_SUMMARY`): in `person`'s scope, the room's for none,
+/// `PAI_CONVERSATION_SUMMARY`): in `person`'s scope, the room's for none,
 /// linked to its exchanges `sources`; whether it was kept.
 pub(crate) fn keep_talk_note(
     socket: &Path,
@@ -20420,7 +20420,7 @@ pub(crate) fn keep_talk_note(
 }
 
 /// What a recall is told of a talk note of the asker's own, and of one of
-/// the room's (`LAMP_CONVERSATION_SUMMARY`).
+/// the room's (`PAI_CONVERSATION_SUMMARY`).
 pub const TALK_THEIRS: &str = "Your own summary of a talk with this person on that day, in your words, not theirs: use it only to answer what they asked, and never read it out whole.";
 pub const TALK_ROOM: &str = "Your own summary of a talk in this room on that day, with whoever was here: the room's, never told as the asker's own; use it only to answer what was asked, and never read it out whole.";
 /// The most of a recall's talk notes, the asker's and then the room's.
@@ -20563,7 +20563,7 @@ fn talk_fitting(notes: Vec<(Value, u64)>, taken: usize) -> (Vec<(Value, u64)>, b
     let left_out = total - fitting.len();
     if left_out > 0 {
         eprintln!(
-            "lamp-voice provider: a recall's talk notes past its answer's room are left out ({left_out}), its own entries told"
+            "pai-voice provider: a recall's talk notes past its answer's room are left out ({left_out}), its own entries told"
         );
     }
     (fitting, left_out > 0)
@@ -20610,11 +20610,11 @@ pub fn observe_output(text: &str) -> Option<Value> {
 /// What the writer needs for [`crate::early_words`] or
 /// [`crate::follows_face`], when one is on.
 struct Early<'a> {
-    /// `LAMP_MEMORY_EARLY_WORDS`: a lone face's early words (the Live route).
+    /// `PAI_MEMORY_EARLY_WORDS`: a lone face's early words (the Live route).
     words: bool,
-    /// `LAMP_MEMORY_FOLLOWS_FACE`: the caller's own lines (the second route).
+    /// `PAI_MEMORY_FOLLOWS_FACE`: the caller's own lines (the second route).
     follows: bool,
-    /// `LAMP_FACE_STICKY` (the sticky plan's T6): with the caller matched
+    /// `PAI_FACE_STICKY` (the sticky plan's T6): with the caller matched
     /// alone and no other voice or face shown, their lines with nothing to
     /// tell them by follow them too ([`crate::follows_face::theirs_alone`]).
     sticky: bool,
@@ -20658,7 +20658,7 @@ fn go_on_as(
 ) {
     let new = |old: u64| moved.iter().find(|(was, _)| *was == old).map(|(_, id)| *id);
     // The moved lines go to the account's history as `to`'s, under their
-    // new ids (`LAMP_HISTORY_SEND`, #7771).
+    // new ids (`PAI_HISTORY_SEND`, #7771).
     crate::history_send::moved(to, moved);
     conversation.sources = conversation
         .sources
@@ -20753,7 +20753,7 @@ fn adopt_early(
     };
     if let Some(why) = why {
         eprintln!(
-            "lamp-voice provider: what was said before a face was known stays the room's: why={why} exchanges={exchanges} kept={kept}"
+            "pai-voice provider: what was said before a face was known stays the room's: why={why} exchanges={exchanges} kept={kept}"
         );
         return false;
     }
@@ -20765,13 +20765,13 @@ fn adopt_early(
         .collect();
     let Some(moved) = adopt_ids(socket, to, &ids) else {
         eprintln!(
-            "lamp-voice provider: what was said before a face was known stays the room's: why=not_adopted exchanges={exchanges} kept={kept}"
+            "pai-voice provider: what was said before a face was known stays the room's: why=not_adopted exchanges={exchanges} kept={kept}"
         );
         return false;
     };
     go_on_as(conversation, to, &moved, early.context, current);
     eprintln!(
-        "lamp-voice provider: what was said before a lone face was known is theirs now: exchanges={exchanges} kept={kept} moved={}",
+        "pai-voice provider: what was said before a lone face was known is theirs now: exchanges={exchanges} kept={kept} moved={}",
         moved.len()
     );
     true
@@ -20801,7 +20801,7 @@ fn follow_face(
     let (exchanges, kept) = (conversation.sources.len(), conversation.kept.len());
     let stays = |why: &str| {
         eprintln!(
-            "lamp-voice provider: what the caller said before their face was known stays the room's: why={why} exchanges={exchanges} kept={kept}"
+            "pai-voice provider: what the caller said before their face was known stays the room's: why={why} exchanges={exchanges} kept={kept}"
         );
     };
     // A loss with no marker waiting (#10058): the talk may hold it, so it
@@ -20854,14 +20854,14 @@ fn follow_face(
                 .collect()
         };
         let ids = judge(false, &mut stayed);
-        // With `LAMP_FACE_STICKY`, a lone match with no one else shown in
+        // With `PAI_FACE_STICKY`, a lone match with no one else shown in
         // the conversation takes its lines with nothing against them too
         // (T6). Counts only in the journal.
         if early.sticky && !stayed.shows_someone_else() && stayed.cant_tell > 0 {
             let mut lone = crate::follows_face::Stayed::default();
             let widened = judge(true, &mut lone);
             eprintln!(
-                "lamp-voice provider: a lone face matched with no one else shown: lines with nothing to tell them by follow it too: moved={} was={} (LAMP_FACE_STICKY)",
+                "pai-voice provider: a lone face matched with no one else shown: lines with nothing to tell them by follow it too: moved={} was={} (PAI_FACE_STICKY)",
                 widened.len(),
                 ids.len()
             );
@@ -20875,7 +20875,7 @@ fn follow_face(
     stayed.cant_tell += (exchanges + kept).saturating_sub(conversation.lines.len());
     if ids.is_empty() {
         eprintln!(
-            "lamp-voice provider: what the caller said before their face was known stays the room's: moved=0 {stayed}"
+            "pai-voice provider: what the caller said before their face was known stays the room's: moved=0 {stayed}"
         );
         return None;
     }
@@ -20902,7 +20902,7 @@ fn follow_face(
         lines.forget_through(last);
     }
     eprintln!(
-        "lamp-voice provider: what the caller said before their face was known is theirs now: moved={} {stayed}",
+        "pai-voice provider: what the caller said before their face was known is theirs now: moved={} {stayed}",
         moved.len()
     );
     Some(rest)
@@ -20961,7 +20961,7 @@ fn days_writer(
         if answering != Some(ok) {
             answering = Some(ok);
             eprintln!(
-                "lamp-voice provider: Days memory is {}",
+                "pai-voice provider: Days memory is {}",
                 if ok {
                     "answering"
                 } else {
@@ -20980,7 +20980,7 @@ fn days_writer(
         let ended = std::mem::take(conversation);
         // The room's lines of an ended conversation can no longer move to
         // someone's scope: they go to the account's history as the room's
-        // (`LAMP_HISTORY_SEND`, #7771).
+        // (`PAI_HISTORY_SEND`, #7771).
         if ended.person.is_none() {
             crate::history_send::settled(&ended.sources);
         }
@@ -21006,7 +21006,7 @@ fn days_writer(
         if ended.overflow || incomplete {
             if !ended.sources.is_empty() {
                 eprintln!(
-                    "lamp-voice provider: conversation was incomplete or exceeded the memory source bound; tidy-up skipped"
+                    "pai-voice provider: conversation was incomplete or exceeded the memory source bound; tidy-up skipped"
                 );
             }
             // Its running note and unsummarised lines go too, so they never
@@ -21027,7 +21027,7 @@ fn days_writer(
         let forgets = ended
             .forgets
             .unwrap_or_else(|| OBSERVE_FORGETS.load(Ordering::Acquire));
-        // With `LAMP_MEMORY_OBSERVE_FOLDS`, only the exchanges no fold
+        // With `PAI_MEMORY_OBSERVE_FOLDS`, only the exchanges no fold
         // observed (#9399): every one with none.
         let rest = ended.unobserved();
         let answer = (!rest.is_empty())
@@ -21050,18 +21050,18 @@ fn days_writer(
             eprintln!("{END_ALL_FORGOTTEN}");
             return;
         }
-        // The conversation's running note (`LAMP_CONVERSATION_SUMMARY`):
+        // The conversation's running note (`PAI_CONVERSATION_SUMMARY`):
         // read for its observation pass as the lamp's own words, and kept
         // as its talk note, in its own scope (the room's too), linked to its
         // exchanges, off this thread.
         let summary = crate::conversation_summary::for_observing(ended.person.as_deref());
-        // With `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, a conversation nobody known
+        // With `PAI_MEMORY_PERSONAL_NEEDS_FACE`, a conversation nobody known
         // was seen in keeps nothing, its talk note included (reviewer-three's
         // P1 on #4479): as it is never observed below.
         let keeps_talk = needs_face::observes(ended.person.as_deref(), needs_face::on());
         if crate::conversation_summary::on() && !keeps_talk {
             eprintln!(
-                "lamp-voice provider: talk note: a conversation nobody known was seen in keeps none (LAMP_MEMORY_PERSONAL_NEEDS_FACE)"
+                "pai-voice provider: talk note: a conversation nobody known was seen in keeps none (PAI_MEMORY_PERSONAL_NEEDS_FACE)"
             );
         }
         if crate::conversation_summary::on() && keeps_talk {
@@ -21106,7 +21106,7 @@ fn days_writer(
                 .and_then(|answer| answer.get("input").cloned())
                 .filter(|input| input["job"].is_string())
             {
-                // With `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, a conversation
+                // With `PAI_MEMORY_PERSONAL_NEEDS_FACE`, a conversation
                 // nobody known was seen in is not observed: a guest's, or
                 // the owner's unseen, would be kept as the room's and told
                 // to every later session (reviewer-three's P2 on #3450).
@@ -21152,7 +21152,7 @@ fn days_writer(
                         TOO_LARGE.fetch_add(1, Ordering::Relaxed);
                     }
                     eprintln!(
-                        "lamp-voice provider: memory conversation end gave no job; no observation pass (why={why} too_large={})",
+                        "pai-voice provider: memory conversation end gave no job; no observation pass (why={why} too_large={})",
                         TOO_LARGE.load(Ordering::Relaxed)
                     );
                 }
@@ -21167,7 +21167,7 @@ fn days_writer(
                 && answer["reason"] == "model_unconfigured"
         }) {
             eprintln!(
-                "lamp-voice provider: memory conversation end was not acknowledged; no retry"
+                "pai-voice provider: memory conversation end was not acknowledged; no retry"
             );
         }
     };
@@ -21259,7 +21259,7 @@ fn days_writer(
                 if idle_over || (conversation.finished.is_some() && conversation.person != person) {
                     // A face known now: the caller's own lines follow them,
                     // the caller being whoever said the line their face was
-                    // saved in, or this one (`LAMP_MEMORY_FOLLOWS_FACE`).
+                    // saved in, or this one (`PAI_MEMORY_FOLLOWS_FACE`).
                     let followed = match (&early, person.as_deref()) {
                         (Some(early), Some(to)) if early.follows && !idle_over => {
                             let anchor = conversation
@@ -21316,7 +21316,7 @@ fn days_writer(
                     person.as_deref(),
                 );
                 // Who said a room line, seen (#2849), or a guest's mark
-                // (#8639, `LAMP_MEMORY_GUEST_MARKED`).
+                // (#8639, `PAI_MEMORY_GUEST_MARKED`).
                 if let Some(speaker) = hand_ons.room_speaker.of(person.as_deref(), Some(request)) {
                     line["speaker"] = json!(speaker);
                 } else if guest && hand_ons.room_speaker.guest(person.as_deref()) {
@@ -21367,7 +21367,7 @@ fn days_writer(
                 }
                 if let Some(id) = id {
                     // What the memory wrote, under its own id, to the
-                    // account's history with `LAMP_HISTORY_SEND` (#7771):
+                    // account's history with `PAI_HISTORY_SEND` (#7771):
                     // queued, never waited on. A reply in a request a
                     // linked service's read answered in goes as the
                     // thread's placeholder, never the read.
@@ -21435,7 +21435,7 @@ fn days_writer(
                     WRITER_DEADLINE,
                 );
                 let asked = asked.is_some_and(|answer| answer["asked"] == true);
-                eprintln!("lamp-voice provider: {FOLLOW_UP_ASKED} recorded={asked}");
+                eprintln!("pai-voice provider: {FOLLOW_UP_ASKED} recorded={asked}");
             }
             Ok(DaysJob::Unoffered { person, id }) => {
                 // Once, as the mark: an older memory refuses it
@@ -21446,7 +21446,7 @@ fn days_writer(
                     WRITER_DEADLINE,
                 );
                 let taken = taken.is_some_and(|answer| answer["unoffered"] == true);
-                eprintln!("lamp-voice provider: {FOLLOW_UP_UNOFFERED} taken_back={taken}");
+                eprintln!("pai-voice provider: {FOLLOW_UP_UNOFFERED} taken_back={taken}");
             }
             Ok(DaysJob::Close(session, person)) => {
                 if conversation.wait(idle).is_zero() {
@@ -21484,7 +21484,7 @@ fn days_writer(
                 // to follow anyone ([`adopt_early`]).
                 if conversation.person.is_none() && conversation.kept.len() <= SOURCE_IDS {
                     // A correction's older version is history: it follows
-                    // nobody (`LAMP_MEMORY_REPLACES`).
+                    // nobody (`PAI_MEMORY_REPLACES`).
                     if let Some(old) = replaced {
                         conversation.kept.retain(|kept| *kept != old);
                         conversation.lines.retain(|(kept, _)| *kept != old);
@@ -21625,7 +21625,7 @@ fn legacy_exchange(
                 crate::tools::exchange(socket, &crate::history_forget::asking(line), budget);
             log_lookup(line, answer.as_ref(), started.elapsed().min(budget));
             let answer = answer?;
-            // `LAMP_HISTORY_FORGET` (#7771), as [`exchange_guarded`].
+            // `PAI_HISTORY_FORGET` (#7771), as [`exchange_guarded`].
             crate::history_forget::answered(socket, line, &answer);
             Some(answer)
         }
@@ -21716,7 +21716,7 @@ fn exchange_guarded(
 /// Where the voice reads whether a finished exchange waits for a busy
 /// context ([`context_for_exchange`]): `on`. Off unless set: the exchange is
 /// dropped when another thread holds the context at that moment, as before.
-pub const EXCHANGE_WAIT_ENVIRONMENT: &str = "LAMP_MEMORY_EXCHANGE_WAIT";
+pub const EXCHANGE_WAIT_ENVIRONMENT: &str = "PAI_MEMORY_EXCHANGE_WAIT";
 
 /// How long [`context_for_exchange`] waits for a busy context, with
 /// [`EXCHANGE_WAIT_ENVIRONMENT`] on.
@@ -21755,7 +21755,7 @@ pub(crate) fn exchange_lost_text(request: Option<u64>, why: &str) -> String {
 
 /// The per-run salt [`lookup_line`] hashes each term with, set by the kit
 /// run's drop-in and removed at its put-back; never logged.
-pub const LOOKUP_SALT_ENVIRONMENT: &str = "LAMP_MEMORY_LOOKUP_SALT";
+pub const LOOKUP_SALT_ENVIRONMENT: &str = "PAI_MEMORY_LOOKUP_SALT";
 
 /// [`lookup_line`] journalled, always: ids and term counts only, the terms
 /// hashed only with [`LOOKUP_SALT_ENVIRONMENT`] set.
@@ -21766,7 +21766,7 @@ fn log_lookup(line: &Value, answer: Option<&Value>, took: Duration) {
         took,
         &pai_env::var(LOOKUP_SALT_ENVIRONMENT).unwrap_or_default(),
     ) {
-        eprintln!("lamp-voice provider: {logged}");
+        eprintln!("pai-voice provider: {logged}");
     }
 }
 
@@ -21905,7 +21905,7 @@ fn exchange_unlogged(
     // ([`tests::STALL_BEFORE_WRITE`]), as a loaded host does (#8805).
     #[cfg(test)]
     tests::stall_before_write();
-    // With `LAMP_HISTORY_FORGET=on`, a forget asks the memory to keep what
+    // With `PAI_HISTORY_FORGET=on`, a forget asks the memory to keep what
     // it removes until the worker has it queued (#7771).
     let mut bytes = serde_json::to_vec(&*crate::history_forget::asking(line)).ok()?;
     if bytes.len() >= 65_536 {
@@ -21943,7 +21943,7 @@ fn exchange_unlogged(
                     let value = serde_json::from_slice(&answer).ok()?;
                     // What a forget removed reaches the account's history
                     // too, whether or not this caller still wants the answer
-                    // (`LAMP_HISTORY_FORGET`, #7771).
+                    // (`PAI_HISTORY_FORGET`, #7771).
                     crate::history_forget::answered(socket, line, &value);
                     if !current() {
                         return None;
@@ -22037,7 +22037,7 @@ fn writer(socket: &Path, jobs: &Receiver<Job>) {
         if answering != Some(now_answering) {
             answering = Some(now_answering);
             eprintln!(
-                "lamp-voice provider: the memory is {}",
+                "pai-voice provider: the memory is {}",
                 if now_answering {
                     "answering"
                 } else {
@@ -22749,7 +22749,7 @@ mod tests {
         assert_eq!(forget_nothing_mentioned()[ASK_WHICH], true);
     }
 
-    const FORGET_TWICE_CHILD: &str = "LAMP_MEMORY_FORGET_TWICE_TOOLS_TEST_CHILD";
+    const FORGET_TWICE_CHILD: &str = "PAI_MEMORY_FORGET_TWICE_TOOLS_TEST_CHILD";
 
     /// What a two-forget request did ([`forget_twice_through_the_tools`]):
     /// the two answers and the memory ops it read.
@@ -22935,7 +22935,7 @@ mod tests {
     /// asks which again and nothing is removed, never their newest keep
     /// (`forget_last`), which may be neither one offered. A held forget run
     /// on that yes (`second_provider::take_held_forget`) and the Live
-    /// route's (`LAMP_VOICE_ROUTE=gemini`) reach the memory through this
+    /// route's (`PAI_VOICE_ROUTE=gemini`) reach the memory through this
     /// same `tools::run_call_with_scope`, on the same line.
     #[test]
     fn a_plain_yes_to_the_which_question_asks_again_never_takes_their_newest_keep() {
@@ -23063,7 +23063,7 @@ mod tests {
         assert_eq!(twice.ops.len(), 1, "{:?}", twice.ops);
     }
 
-    const FACE_TOOLS_CHILD: &str = "LAMP_MEMORY_FORGET_FACE_TOOLS_TEST_CHILD";
+    const FACE_TOOLS_CHILD: &str = "PAI_MEMORY_FORGET_FACE_TOOLS_TEST_CHILD";
 
     /// Reviewer-two's composed pair on #3564 (02:35), through the tools path
     /// Live calls (`tools::run_call_scoped`): Ann's own line, known by face,
@@ -23672,7 +23672,7 @@ mod tests {
     }
 
     /// lamp-06c1, build 10824, 9 Nov, S1 req 390-391: "My scarf is green."
-    /// kept as theirs by the one-face rule (`LAMP_PERSON_SCOPE_ONE_FACE`),
+    /// kept as theirs by the one-face rule (`PAI_PERSON_SCOPE_ONE_FACE`),
     /// then "Yes. Please keep that." on the next turn, a one-face line too,
     /// read as the room's: the yes looked for the room's done write and was
     /// never told it is done already. It is told now, by the scope the keep
@@ -23777,7 +23777,7 @@ mod tests {
     /// the same way; another known person's one-face yes is not.
     #[test]
     fn a_one_face_yes_through_done_already_finds_its_keep() {
-        const CHILD: &str = "LAMP_MEMORY_ONE_FACE_DONE_ALREADY_TEST_CHILD";
+        const CHILD: &str = "PAI_MEMORY_ONE_FACE_DONE_ALREADY_TEST_CHILD";
         if std::env::var(CHILD).ok().as_deref() != Some("1") {
             // The memory context and the thread are this process's; a child
             // keeps them from every other test.
@@ -24662,7 +24662,7 @@ mod tests {
 
     /// Reviewer-two's P2 on #3625: `recall` stays a valid function, its
     /// description within 1,024 bytes, with and without its second version
-    /// and `LAMP_MEMORY_REPLACES`, so no switch set drops it.
+    /// and `PAI_MEMORY_REPLACES`, so no switch set drops it.
     #[test]
     fn recall_is_a_valid_function_under_every_switch() {
         for second in [false, true] {
@@ -26626,7 +26626,7 @@ mod tests {
         );
     }
 
-    /// The turn's memory searches' bound (`LAMP_MEMORY_HITS_WITHIN_MS`):
+    /// The turn's memory searches' bound (`PAI_MEMORY_HITS_WITHIN_MS`):
     /// 20 through 1,000 ms, anything else today's 60 ms.
     #[test]
     fn the_hits_bound_is_the_switch_or_60_ms() {
@@ -26781,7 +26781,7 @@ mod tests {
         )
         .unwrap();
         // And the owner's seen activity yes beside them (#6543), told to
-        // nobody: lamp-seen says its own off line.
+        // nobody: pai-seen says its own off line.
         let seen = crate::onboarding::seen_activity_beside(&consent);
         std::fs::write(
             &seen,
@@ -27284,7 +27284,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// `LAMP_SERVICE_RECORDS`: a record of a party search waiting while
+    /// `PAI_SERVICE_RECORDS`: a record of a party search waiting while
     /// the records writer is in backoff, the memory down. A forget about
     /// the party that finds no record in the memory still takes it, held
     /// and waiting, so nothing is written after the forget (Jarvis's P2 on
@@ -27333,7 +27333,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// A record kept while `LAMP_SERVICE_RECORDS` was on is still forgotten
+    /// A record kept while `PAI_SERVICE_RECORDS` was on is still forgotten
     /// with it off: the forget about asks the memory to remove it, and the
     /// model is told how many went (Thirteen's P2 on #6073).
     #[test]
@@ -28438,7 +28438,7 @@ mod tests {
         );
     }
 
-    /// A contact saved while `LAMP_SERVICE_CONTACTS` was on is still
+    /// A contact saved while `PAI_SERVICE_CONTACTS` was on is still
     /// forgotten with it off: the forget about asks the memory to remove it,
     /// and the model is told how many went (Thirteen's P2 on #6122).
     #[test]
@@ -30197,7 +30197,7 @@ mod tests {
         answer
     }
 
-    /// #9389, `LAMP_MEMORY_NOTE_RICH`: off, a session's opens are as
+    /// #9389, `PAI_MEMORY_NOTE_RICH`: off, a session's opens are as
     /// before; on, both ask `rich`, the person's with its own cap and the
     /// room's with today's, and the person's bigger note is taken, its
     /// summary told as background. A note past the client's cap is not.
@@ -30245,7 +30245,7 @@ mod tests {
         std::fs::remove_file(socket).unwrap();
     }
 
-    /// #9395, `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`: only a known person's own
+    /// #9395, `PAI_MEMORY_NOTE_NIGHTLY_SUMMARY`: only a known person's own
     /// rich open asks for their nightly summary, and only when on.
     #[test]
     fn only_a_persons_rich_open_asks_for_their_nightly_summary() {
@@ -30270,7 +30270,7 @@ mod tests {
         assert_eq!(asked["nightly_summary"], true);
     }
 
-    /// `LAMP_MEMORY_NOTE_ABOUT_MOST`: only an open asking for the nightly
+    /// `PAI_MEMORY_NOTE_ABOUT_MOST`: only an open asking for the nightly
     /// summary asks for it cut, and only with a number set.
     #[test]
     fn only_an_open_asking_for_the_nightly_summary_asks_for_it_cut() {
@@ -30523,7 +30523,7 @@ mod tests {
         json!({"ok":true,"snapshot":snapshot})
     }
 
-    /// #2176, `LAMP_MEMORY_ROOM_NOT_ASKER`: a new session with only the
+    /// #2176, `PAI_MEMORY_ROOM_NOT_ASKER`: a new session with only the
     /// room's kept "Their name is Dylan" is told it only as someone in the
     /// room's, with the rule that the room's things are not the asker's,
     /// through the builder both routes call (`told_for_session`).
@@ -30556,12 +30556,12 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// #2176, `LAMP_MEMORY_ROOM_NOT_ASKER`, and #4196 with
-    /// `LAMP_MEMORY_HITS_TOLD`: a new session with only the room's (nobody
+    /// #2176, `PAI_MEMORY_ROOM_NOT_ASKER`, and #4196 with
+    /// `PAI_MEMORY_HITS_TOLD`: a new session with only the room's (nobody
     /// known) is told none of the room's kept things, "Their name is Dylan"
     /// or "coffee black", with the room-not-asker rule still said, through
     /// the builder both routes call (`told_for_session`). Without
-    /// `LAMP_MEMORY_HITS_TOLD`, the test above, as on lamp-voice.
+    /// `PAI_MEMORY_HITS_TOLD`, the test above, as on pai-voice.
     #[test]
     fn with_the_switch_an_unplaced_session_is_told_no_room_kept_thing() {
         let (socket, served) = memory("room-not-asker-unplaced", 1, dylan);
@@ -30693,7 +30693,7 @@ mod tests {
         let line = room_told_line(room, someone, 1);
         assert_eq!(
             line,
-            "lamp-voice provider: a session's memory note carried 2 of the room's kept things (1 as someone in the room's) and 1 of the person's own (#2176)"
+            "pai-voice provider: a session's memory note carried 2 of the room's kept things (1 as someone in the room's) and 1 of the person's own (#2176)"
         );
         assert!(!line.contains("Dylan") && !line.contains('"'));
     }
@@ -30704,12 +30704,12 @@ mod tests {
     fn a_thread_told_says_so_in_the_journal_without_its_words() {
         assert_eq!(
             THREAD_TOLD,
-            "lamp-voice provider: a session for someone known was told one open thread to ask about (#1693)"
+            "pai-voice provider: a session for someone known was told one open thread to ask about (#1693)"
         );
         assert!(!THREAD_TOLD.contains('"'));
     }
 
-    /// #1693 (3), `LAMP_MEMORY_THREADS`: a session opened for someone known
+    /// #1693 (3), `PAI_MEMORY_THREADS`: a session opened for someone known
     /// is told the one open thread the memory gives (`follow_up`), quoted,
     /// with its id among the session's sources; for nobody known, and with
     /// the switch off, nothing is asked and the note is as before. The
@@ -30790,7 +30790,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// #1693, `LAMP_MEMORY_EVENTS`: the observation pass's job is given the
+    /// #1693, `PAI_MEMORY_EVENTS`: the observation pass's job is given the
     /// local day of the conversation's last record as `"today"`, and its
     /// prompt the sentence asking for an event's day; off, both are byte
     /// for byte what they were.
@@ -30849,7 +30849,7 @@ mod tests {
         }
     }
 
-    /// #1693, `LAMP_MEMORY_EVENTS`: what the model proposes reaches the
+    /// #1693, `PAI_MEMORY_EVENTS`: what the model proposes reaches the
     /// memory with a thread's or promise's `"on"` only with the switch; off,
     /// every `"on"` is stripped, so an older memory never sees it.
     #[test]
@@ -30874,7 +30874,7 @@ mod tests {
         assert!(on[2].get("on").is_none(), "a preference has no day");
         assert!(on[3].get("on").is_none(), "a null day is left out");
         assert_eq!(on[4], proposed[4]);
-        // lamp-06c1, 2026-11-04: with LAMP_MEMORY_KEEP_HEARD, a proposal
+        // lamp-06c1, 2026-11-04: with PAI_MEMORY_KEEP_HEARD, a proposal
         // that is only a yes, no or okay is never kept, as the model wrote
         // it or as heard; off, every proposal goes as before.
         let bare = vec![
@@ -30903,7 +30903,7 @@ mod tests {
             let matched = observations_replacing(sent.clone(), Some("p-olivia"), &shown);
             assert!(matched[0].get("replaces").is_none(), "{matched:?}");
             assert!(matched[0].get(PROPOSED_REPLACES).is_none(), "{matched:?}");
-            // Off (`LAMP_MEMORY_REPLACES`), or with a one-face exchange,
+            // Off (`PAI_MEMORY_REPLACES`), or with a one-face exchange,
             // it is dropped unread.
             for (replaces, one_face) in [(false, false), (true, true)] {
                 let plain =
@@ -30916,7 +30916,7 @@ mod tests {
         }
     }
 
-    /// #1693, `LAMP_MEMORY_EVENTS`: with the switch the `follow_up` asks
+    /// #1693, `PAI_MEMORY_EVENTS`: with the switch the `follow_up` asks
     /// for events, and a dated one is told with its day, so the model asks
     /// how it went; off, the request and the note are byte for byte what
     /// they were, even should the memory give a day.
@@ -31205,7 +31205,7 @@ mod tests {
         assert_eq!(taken_back(&work), vec![(MINH.to_owned(), 12)]);
     }
 
-    /// The second route's note read ahead (#3016) with `LAMP_MEMORY_EVENTS`
+    /// The second route's note read ahead (#3016) with `PAI_MEMORY_EVENTS`
     /// (#3059): a read given a dated follow-up and let go untold takes the
     /// offer back, as a session that gives way with it undecided does. One a
     /// turn takes holds it for that session's first line, its section cut
@@ -31681,7 +31681,7 @@ mod tests {
         drop(work);
     }
 
-    /// With `LAMP_MEMORY_THREADS` off nothing is offered, so nothing is
+    /// With `PAI_MEMORY_THREADS` off nothing is offered, so nothing is
     /// asked and a bare forget is `forget_last` as before.
     #[test]
     fn with_threads_off_a_bare_forget_is_forget_last() {
@@ -31832,7 +31832,7 @@ mod tests {
         (client, work)
     }
 
-    /// #5522 (`LAMP_PERSON_SCOPE_ONE_FACE_READS`): a known person's line
+    /// #5522 (`PAI_PERSON_SCOPE_ONE_FACE_READS`): a known person's line
     /// taken by the one-face rule with the switch, their face alone in view
     /// and never read speaking, journals its exchange in their record, for
     /// both journal backends ([`filed_by_one_face`], before `hand_on` and
@@ -32572,7 +32572,7 @@ mod tests {
 
     /// Reviewer-two's size P2 (#3625, #3629): the span text added, recall
     /// stays a valid function with and without its second version, and with
-    /// `LAMP_MEMORY_REPLACES` alone; with both, it fits once #3625's and
+    /// `PAI_MEMORY_REPLACES` alone; with both, it fits once #3625's and
     /// #3629's shorter texts are in.
     #[test]
     fn recall_with_a_span_is_a_valid_function() {
@@ -32722,7 +32722,7 @@ mod tests {
         assert_eq!(client.lost.load(Ordering::Relaxed), 5);
         let line = |n| {
             Some(format!(
-                "lamp-voice provider: memory journal stopped: why=sources_limit unacknowledged_writes=0 not_journalled={n}"
+                "pai-voice provider: memory journal stopped: why=sources_limit unacknowledged_writes=0 not_journalled={n}"
             ))
         };
         assert_eq!(said, [line(1), line(2), None, line(4), None]);
@@ -32736,7 +32736,7 @@ mod tests {
         assert_eq!(rules.stopped_by, Some(Stopped::RulesLimit));
         assert_eq!(
             stopped_line(Stopped::RulesLimit),
-            "lamp-voice provider: memory journal stopped until a fresh worker: why=rules_limit"
+            "pai-voice provider: memory journal stopped until a fresh worker: why=rules_limit"
         );
         let names: Vec<_> = [
             Stopped::Forgotten,
@@ -32774,7 +32774,7 @@ mod tests {
         assert_eq!(
             context.held_back_line().as_deref(),
             Some(
-                "lamp-voice provider: memory journal stopped: why=unacknowledged_write unacknowledged_writes=2 not_journalled=1"
+                "pai-voice provider: memory journal stopped: why=unacknowledged_write unacknowledged_writes=2 not_journalled=1"
             )
         );
     }
@@ -33095,7 +33095,7 @@ mod tests {
         assert!(conversation.incomplete && !conversation.overflow);
     }
 
-    /// `LAMP_MEMORY_OBSERVE_FOLDS` (#9399): a fold gives the conversation's
+    /// `PAI_MEMORY_OBSERVE_FOLDS` (#9399): a fold gives the conversation's
     /// exchanges said in its requests, once; another scope's fold, or a
     /// request never journalled (a held or carried line), gives none; the
     /// end gives only the rest, and with nothing observed every exchange,
@@ -33133,7 +33133,7 @@ mod tests {
     }
 
     /// Without the observation pass's model (and so with
-    /// `LAMP_MEMORY_OBSERVE_FOLDS` off, whose folds are never queued), a fold
+    /// `PAI_MEMORY_OBSERVE_FOLDS` off, whose folds are never queued), a fold
     /// sends nothing and the end names every exchange, as before (#9399).
     #[test]
     fn without_a_model_a_fold_sends_nothing_and_the_end_is_as_before() {
@@ -33484,12 +33484,12 @@ mod tests {
         assert_eq!(ops[total], "session_close null");
     }
 
-    const LOSS_SUMMARY_CHILD: &str = "LAMP_MEMORY_LOSS_SUMMARY_TEST_CHILD";
+    const LOSS_SUMMARY_CHILD: &str = "PAI_MEMORY_LOSS_SUMMARY_TEST_CHILD";
 
     /// #10058: with the queue full, a line of Q's, none of whose lines
     /// reached the writer, is lost with no marker. When that loss is let go,
     /// Q's talk is dropped too, so Q's next talk note never holds it. Runs
-    /// in a child with `LAMP_CONVERSATION_SUMMARY`: the notes are the
+    /// in a child with `PAI_CONVERSATION_SUMMARY`: the notes are the
     /// process's.
     #[test]
     fn a_queue_full_loss_of_someone_with_no_conversation_drops_their_talk() {
@@ -33798,7 +33798,7 @@ mod tests {
         print_wait: Duration,
         hold: Option<Duration>,
         forget: Held,
-        /// `LAMP_FACE_STICKY` (T6).
+        /// `PAI_FACE_STICKY` (T6).
         sticky: bool,
         /// A loss with no marker waiting, from before the jobs (#10058).
         unmarked: bool,
@@ -33833,7 +33833,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_MEMORY_FOLLOWS_FACE`'s writer (#2176) given `jobs`, each line
+    /// `PAI_MEMORY_FOLLOWS_FACE`'s writer (#2176) given `jobs`, each line
     /// of `lines` kept as the second route kept it, the eyes knowing
     /// `known` (a memory id and a face's passing id) when it asks, and, with
     /// `forget`, a forget said after the jobs were queued and before the
@@ -34271,7 +34271,7 @@ mod tests {
         assert_eq!(read[3]["source_ids"], json!([1]));
     }
 
-    /// #2176, `LAMP_MEMORY_FOLLOWS_FACE`: "my name is Bramble", then
+    /// #2176, `PAI_MEMORY_FOLLOWS_FACE`: "my name is Bramble", then
     /// "remember my face" in the same voice and face: the exchange and the
     /// thing kept in it, and the saving line, are moved to Bramble's, and
     /// Bramble's conversation ends with them. The prints are gone after.
@@ -34436,7 +34436,7 @@ mod tests {
         assert_eq!(read[4]["source_ids"], json!([103]));
     }
 
-    /// T6 of the sticky plan (`LAMP_FACE_STICKY`): a room conversation, then
+    /// T6 of the sticky plan (`PAI_FACE_STICKY`): a room conversation, then
     /// a lone match of Bramble's face saying the third line, with no other
     /// voice or face shown: the two earlier exchanges with nothing to tell
     /// them by (no print, no face) move to her, and what was kept in them.
@@ -34478,7 +34478,7 @@ mod tests {
         assert_eq!(adopted(&read), Some(json!([3])), "{read:?}");
     }
 
-    /// Friday's P1 on #7933: with `LAMP_FACE_STICKY`, an anchor the eyes only
+    /// Friday's P1 on #7933: with `PAI_FACE_STICKY`, an anchor the eyes only
     /// hold (`follows_face::known_now` reads nobody while their held mark is
     /// fresh) moves nothing: the early room lines stay the room's, the
     /// unseen ones too. T6 moves lines only on a matched anchor.
@@ -34877,7 +34877,7 @@ mod tests {
                     "remember::tests::days_environment_child",
                     "--nocapture",
                 ])
-                .env("LAMP_MEMORY_TEST_CHILD", "1")
+                .env("PAI_MEMORY_TEST_CHILD", "1")
                 .env_remove(DAYS_ENVIRONMENT);
             if let Some(value) = value {
                 child.env(DAYS_ENVIRONMENT, value);
@@ -34894,7 +34894,7 @@ mod tests {
 
     #[test]
     fn days_environment_child() {
-        if pai_env::var("LAMP_MEMORY_TEST_CHILD").ok().as_deref() != Some("1") {
+        if pai_env::var("PAI_MEMORY_TEST_CHILD").ok().as_deref() != Some("1") {
             return;
         }
         let on = pai_env::var(DAYS_ENVIRONMENT).ok().as_deref() == Some("on");
@@ -35028,7 +35028,7 @@ mod tests {
 
     #[test]
     fn kept_out_reminder_is_not_journalled_by_days_but_next_exchange_is() {
-        const CHILD: &str = "LAMP_MEMORY_REMINDER_TEST_CHILD";
+        const CHILD: &str = "PAI_MEMORY_REMINDER_TEST_CHILD";
         if std::env::var(CHILD).ok().as_deref() != Some("1") {
             // Days mode and the real recap/journal globals belong to this
             // process only; other memory tests retain their own environment.
@@ -35274,7 +35274,7 @@ mod tests {
     /// told it (req 484, `hits_told=1 hits_path=room`) answered "You take it
     /// the way the room keeps it: …", the room's note as the asker's own.
     /// The two asks with no hit told (485, 487) said it was said in the
-    /// room. The room's hits are told with `LAMP_MEMORY_ROOM_NOT_ASKER`'s
+    /// room. The room's hits are told with `PAI_MEMORY_ROOM_NOT_ASKER`'s
     /// own rule: never as the asker's own. With #4196's gate on the hits,
     /// that ask about themself is now told nothing, so a room ask is used.
     #[test]
@@ -35311,10 +35311,10 @@ mod tests {
         }
     }
 
-    /// #4196, with `LAMP_MEMORY_HITS_TOLD` or `LAMP_MEMORY_HITS_JOURNAL`: a
+    /// #4196, with `PAI_MEMORY_HITS_TOLD` or `PAI_MEMORY_HITS_JOURNAL`: a
     /// voice nobody placed asking about themself is told none of the room's
     /// kept things, and the store isn't asked; the room ask after it is
-    /// served. Without either, as on lamp-voice: told the room's.
+    /// served. Without either, as on pai-voice: told the room's.
     #[test]
     fn an_unplaced_self_ask_is_told_no_room_kept_thing() {
         const NOW: u64 = 1_792_000_000_000;
@@ -35387,7 +35387,7 @@ mod tests {
     /// share, one case each, and lines that only look like them. Made up.
     #[test]
     fn the_asker_is_named_in_more_self_forms() {
-        // The more forms only with a hits switch (off, as on lamp-voice).
+        // The more forms only with a hits switch (off, as on pai-voice).
         assert!(!names_the_asker("chìa khóa của tớ đâu?"));
         assert!(!names_the_asker("where im parked today"));
         set_hits_told_for_test(true);
@@ -35600,7 +35600,7 @@ mod tests {
     }
 
     /// Night 11-12 Dec ("yesterday (Fri 4 Dec)" told, said on Saturday 5
-    /// December, answered "Thursday the third"): with `LAMP_TOLD_DATES`, each
+    /// December, answered "Thursday the third"): with `PAI_TOLD_DATES`, each
     /// told lines' note has its time rule say the bracketed day is the day
     /// meant, the rest of it unchanged.
     #[test]
@@ -35627,7 +35627,7 @@ mod tests {
     /// June-a43.p2, night 11-12 Dec (its ref came only through recall): an
     /// answer whose `heard` or `you_said` had a time word dated carries the
     /// dates note, on both recall paths (`answer_for`, `days_answer`), only
-    /// with `LAMP_TOLD_DATES`; an answer with nothing dated never does.
+    /// with `PAI_TOLD_DATES`; an answer with nothing dated never does.
     #[test]
     fn a_recall_answer_says_a_dated_day_is_meant_with_told_dates() {
         let zone = Some(&LocalTime::Offset(7 * 60));
@@ -35657,7 +35657,7 @@ mod tests {
         dates::set_told_for_test(false);
     }
 
-    /// #9390: with `LAMP_MEMORY_HITS_JOURNAL`, the kept things come first
+    /// #9390: with `PAI_MEMORY_HITS_JOURNAL`, the kept things come first
     /// with their own slots, then at most three journal lines in the
     /// memory's order, each with who said it and when. A line of the
     /// conversation going on, one older than the week, one sharing no word
@@ -35696,7 +35696,7 @@ mod tests {
         );
     }
 
-    /// RL's P2 on #9919: with `LAMP_MEMORY_EXCHANGE_WAIT` on, a finished
+    /// RL's P2 on #9919: with `PAI_MEMORY_EXCHANGE_WAIT` on, a finished
     /// exchange whose context is busy returns at once (the caller is the
     /// second worker's turn end), and is still handed on, in order, once the
     /// context frees within `EXCHANGE_WAIT`; off, it is lost at once. A
@@ -35752,7 +35752,7 @@ mod tests {
     }
 
     /// RL's P3 on #9919: a resume says `sources_near_bound` only with
-    /// `LAMP_MEMORY_RENEW_BEFORE_BOUND` on and the context near the bound.
+    /// `PAI_MEMORY_RENEW_BEFORE_BOUND` on and the context near the bound.
     #[test]
     fn the_near_bound_resume_label_needs_the_switch() {
         let mut context = DaysContext {
@@ -35818,7 +35818,7 @@ mod tests {
         assert_calls(
             include_str!("second_provider/worker.rs"),
             "serve",
-            r#"eprintln!("lamp-voice second: {}", crate::remember::told_ids_text(request, &ids));"#,
+            r#"eprintln!("pai-voice second: {}", crate::remember::told_ids_text(request, &ids));"#,
         );
     }
 
@@ -35842,12 +35842,12 @@ mod tests {
         assert_calls(
             include_str!("remember.rs"),
             "lose",
-            r#"eprintln!("lamp-voice provider: {}", exchange_lost_text(request, text));"#,
+            r#"eprintln!("pai-voice provider: {}", exchange_lost_text(request, text));"#,
         );
         assert_calls(
             include_str!("thread.rs"),
             "record_lamp",
-            r#"eprintln!("lamp-voice provider: {}", crate::remember::exchange_lost_text(Some(request), "its answer opened with a function's name",));"#,
+            r#"eprintln!("pai-voice provider: {}", crate::remember::exchange_lost_text(Some(request), "its answer opened with a function's name",));"#,
         );
     }
 
@@ -35972,14 +35972,14 @@ mod tests {
         };
         assert_eq!(
             note_ids_line(&opened),
-            "lamp-voice provider: note ids room=[3,9] theirs=[21]"
+            "pai-voice provider: note ids room=[3,9] theirs=[21]"
         );
         assert_eq!(
             note_ids_line(&Opened {
                 theirs: None,
                 ..opened
             }),
-            "lamp-voice provider: note ids room=[3,9] theirs=[]"
+            "pai-voice provider: note ids room=[3,9] theirs=[]"
         );
         let journal_note = told_lines_note(false, false);
         assert_eq!(
@@ -36348,7 +36348,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// #9759 (`LAMP_TOLD_DATES`): a turn's told lines are dated from the
+    /// #9759 (`PAI_TOLD_DATES`): a turn's told lines are dated from the
     /// day each was said, as recall reads one back. desmond-a43 (8 Dec) was
     /// told "Walter popped round yesterday" said on Thursday 3 December in
     /// a turn's lines and answered "Yesterday". Said here on Tuesday 1
@@ -36420,7 +36420,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_MEMORY_ABOUT_ME_NARROW` (BOUNDS-AUDIT 8 Dec, item 4): only an
+    /// `PAI_MEMORY_ABOUT_ME_NARROW` (BOUNDS-AUDIT 8 Dec, item 4): only an
     /// ask about the asker as a whole, never a greeting or a question with
     /// words of its own.
     #[test]
@@ -36458,7 +36458,7 @@ mod tests {
         assert!(asks_about_me("Who am I crewing for on Saturday?", None));
     }
 
-    /// `LAMP_MEMORY_ABOUT_ME_NARROW` with `LAMP_MEMORY_ABOUT_ME_TOLD`: a
+    /// `PAI_MEMORY_ABOUT_ME_NARROW` with `PAI_MEMORY_ABOUT_ME_TOLD`: a
     /// greeting asks no `about_me`; a question with words of its own is
     /// searched as ever and asks no `about_me`; a whole about-me ask is told
     /// the about-me note and the search's too, never one in place of the
@@ -36564,10 +36564,10 @@ mod tests {
     /// kept hits are, so a correction or a bare forget after them can name
     /// one, a preference line never (#9916 pre-review P2);
     /// in a child process of its own (the Days client is once per process),
-    /// with `LAMP_MEMORY_REPLACES` as in the product.
+    /// with `PAI_MEMORY_REPLACES` as in the product.
     #[test]
     fn the_about_me_lines_are_shown_as_the_kept_hits_are() {
-        const CHILD: &str = "LAMP_TEST_9916_ABOUT_ME_SHOWN";
+        const CHILD: &str = "PAI_TEST_9916_ABOUT_ME_SHOWN";
         const NAME: &str = "remember::tests::the_about_me_lines_are_shown_as_the_kept_hits_are";
         if std::env::var(CHILD).is_err() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -36632,7 +36632,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// #9774 (`LAMP_MEMORY_ABOUT_ME_TOLD`): on, a placed asker's about-me
+    /// #9774 (`PAI_MEMORY_ABOUT_ME_TOLD`): on, a placed asker's about-me
     /// ask asks the memory once, `about_me` in their own scope, and is told
     /// their summary and lines, newest first, under the about-me note and
     /// as theirs. Off, the hits as before, byte for byte, and never asked.
@@ -36741,7 +36741,7 @@ mod tests {
         );
     }
 
-    /// lamp-memory's `LAMP_MEMORY_ABOUT_ME_THREADS` fact lines (kind `fact`)
+    /// pai-memory's `PAI_MEMORY_ABOUT_ME_THREADS` fact lines (kind `fact`)
     /// are told without when they were said; every other line keeps it.
     #[test]
     fn an_about_me_fact_line_is_told_without_when_it_was_said() {
@@ -36758,7 +36758,7 @@ mod tests {
         assert_eq!(kept, [1, 2]);
     }
 
-    /// What lamp-memory's `LAMP_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,
+    /// What pai-memory's `PAI_MEMORY_ABOUT_ME_MORE` (#9388) relies on here,
     /// with no voice change: from a 24-line answer, a 1,748-byte summary
     /// (dump 1114's, memory-builder `score-v2/FIX-9395.md:53`) and lines of
     /// 72 bytes, more than 12 lines are told, the answer's first
@@ -36777,7 +36777,7 @@ mod tests {
         assert_eq!(kept, (0..kept.len() as u64).collect::<Vec<_>>());
     }
 
-    /// #9390 F1 (`LAMP_MEMORY_HITS_TOLD`): a known person's turn reads what
+    /// #9390 F1 (`PAI_MEMORY_HITS_TOLD`): a known person's turn reads what
     /// they told over the keep window, not a week, with no day span (the
     /// store holds a span to 14 days), then the room's in what is left of
     /// the three lines, as recall reads both. Each line says it was said
@@ -36845,7 +36845,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// #9771's `LAMP_MEMORY_HITS_MEANING`: the person's own search asks the
+    /// #9771's `PAI_MEMORY_HITS_MEANING`: the person's own search asks the
     /// memory's fused ranking with its meaning bound and the lines only
     /// meaning found marked; the room's after it is never fused nor marked.
     #[test]
@@ -36881,7 +36881,7 @@ mod tests {
 
     /// Only beside the fused hits, the person's own search sends the line
     /// heard past the lamp's name as `meaning_query`; the room's search is as
-    /// before; without `LAMP_MEMORY_HITS_MEANING` nothing is added. A memory
+    /// before; without `PAI_MEMORY_HITS_MEANING` nothing is added. A memory
     /// that refuses the field is asked again without it, and their line is
     /// still told.
     #[test]
@@ -37133,7 +37133,7 @@ mod tests {
         assert!(!note.contains(TOLD_CURRENT_MARK), "{note}");
     }
 
-    /// `LAMP_MEMORY_ABOUT_ME_NARROW`'s note and their search together: a
+    /// `PAI_MEMORY_ABOUT_ME_NARROW`'s note and their search together: a
     /// line the about-me note told is no drop of the search's, every other
     /// drop stays.
     #[test]
@@ -37155,7 +37155,7 @@ mod tests {
     /// The places still free after the lines sharing a word and the first
     /// lines only meaning found take the next ones, in the answer's order,
     /// after those lines; a line sharing a word at an extra place
-    /// (`LAMP_MEMORY_HITS_PLACES_20`) keeps its place; the room's lines take
+    /// (`PAI_MEMORY_HITS_PLACES_20`) keeps its place; the room's lines take
     /// none of them and a full cap is never passed.
     #[test]
     fn told_meaning_tells_more_marked_lines_only_in_places_left() {
@@ -37221,7 +37221,7 @@ mod tests {
         set_hits_told_for_test(false);
     }
 
-    /// #9996 with #9972 and #9921 (#9388): a `LAMP_MEMORY_LOOKUP_FOCUS`
+    /// #9996 with #9972 and #9921 (#9388): a `PAI_MEMORY_LOOKUP_FOCUS`
     /// noticed thing takes a place as a line sharing a word does, so a marked
     /// line is told only in a place both leave. An overall ask's lines
     /// (`every`) are each told, marked or not, sharing a word or not, never
@@ -37314,7 +37314,7 @@ mod tests {
     /// #9996 with #9921 (#9388): a marked line sharing a root with the ask is
     /// a line sharing a word: told on the side holding the root (the lamp's
     /// here), counted against the marked lines' free places and never limited
-    /// by them. Under `LAMP_MEMORY_LOOKUP_FOCUS` too, where "What did Mark
+    /// by them. Under `PAI_MEMORY_LOOKUP_FOCUS` too, where "What did Mark
     /// say about the exam?" shares "mark" with "I marked forty essays
     /// tonight." by its stem.
     #[test]
@@ -37387,7 +37387,7 @@ mod tests {
         set_hits_told_for_test(false);
     }
 
-    /// lamp-voice's LOOKUP_FOCUS `alias` (#9390, 0fa63c7c5b) beside #9996's
+    /// pai-voice's LOOKUP_FOCUS `alias` (#9390, 0fa63c7c5b) beside #9996's
     /// `meant` in [`send_with_stem`] (#9999 pre-review P1-1): an older
     /// memory's `bad_request` to a recall carrying `alias` sends it once more
     /// without it.
@@ -37413,7 +37413,7 @@ mod tests {
         );
     }
 
-    /// #9972's overall ask with #9771's `LAMP_MEMORY_HITS_MEANING` on and
+    /// #9972's overall ask with #9771's `PAI_MEMORY_HITS_MEANING` on and
     /// its lines marked found by meaning (#9999 pre-review P1-2): the
     /// span's recall is never fused nor marked (a memory's `recall` takes
     /// neither), and its lines are told. Made-up lines.
@@ -37459,7 +37459,7 @@ mod tests {
     }
 
     /// #9996's TOLD_MEANING block under #9972's cap (#9999 pre-review P2-1):
-    /// with `LAMP_MEMORY_LOOKUP_FOCUS` the turn's cap is [`FOCUS_JOURNAL`],
+    /// with `PAI_MEMORY_LOOKUP_FOCUS` the turn's cap is [`FOCUS_JOURNAL`],
     /// so five of their own lines sharing a word all stay and a marked line
     /// takes the one place left; never cut to three.
     #[test]
@@ -37728,7 +37728,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// `LAMP_MEMORY_HITS_MEANING_MS`: 20 through 1,000 ms, anything else
+    /// `PAI_MEMORY_HITS_MEANING_MS`: 20 through 1,000 ms, anything else
     /// 250 ms.
     #[test]
     fn the_hits_meaning_bound_is_the_switch_or_250_ms() {
@@ -37805,8 +37805,8 @@ mod tests {
     }
 
     /// #4196 with #9390's switches (the corpus: the week's journal told the
-    /// room's lines to an unplaced self-ask): with `LAMP_MEMORY_HITS_JOURNAL`,
-    /// `LAMP_MEMORY_HITS_TOLD` or both, a turn nobody placed that asks about
+    /// room's lines to an unplaced self-ask): with `PAI_MEMORY_HITS_JOURNAL`,
+    /// `PAI_MEMORY_HITS_TOLD` or both, a turn nobody placed that asks about
     /// themself is told none of the room's kept things, journal or told lines,
     /// and the store is not asked; an ask about the room still gets the
     /// room's kept thing, but no journal line (#9623).
@@ -38089,7 +38089,7 @@ mod tests {
         assert_eq!(focus_span("what's my cat's name", today), None);
     }
 
-    /// `LAMP_MEMORY_OVERALL_SPAN` (9 Dec corpus misses, class R4; the
+    /// `PAI_MEMORY_OVERALL_SPAN` (9 Dec corpus misses, class R4; the
     /// Reviewer-lead's and the pre-review's P2s on #9972): each phrasing and
     /// the days it asks; asks that stay as they were; look-alikes about the
     /// news, the world, a plan, the lamp, someone else or a topic, which ask
@@ -38561,7 +38561,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_MEMORY_OVERALL_SPAN`: an overall ask recalls its span's lines
+    /// `PAI_MEMORY_OVERALL_SPAN`: an overall ask recalls its span's lines
     /// with no words, tells them newest first though none shares a word,
     /// and asks no room's search; off, the told search by "week" as before,
     /// which tells neither line. Made-up lines.
@@ -38625,7 +38625,7 @@ mod tests {
         assert_eq!(asked.len(), 2);
     }
 
-    /// `LAMP_MEMORY_OVERALL_SPAN` (the pre-review's P2s and P3s on #9972):
+    /// `PAI_MEMORY_OVERALL_SPAN` (the pre-review's P2s and P3s on #9972):
     /// the overall recall leaves the conversation going on out (`not_ids`),
     /// so a conversation that fills
     /// the limit still leaves the span's older lines; the person's
@@ -38738,7 +38738,7 @@ mod tests {
         }
     }
 
-    /// An overall ask with `LAMP_MEMORY_HITS_MEANING` on (the pre-review on
+    /// An overall ask with `PAI_MEMORY_HITS_MEANING` on (the pre-review on
     /// #9972): its recall carries no `fused` nor `meaning_within_ms`, which a
     /// memory's `recall` refuses as `bad_request` (as this one does), and its
     /// lines are told. Made-up lines.
@@ -38789,7 +38789,7 @@ mod tests {
         assert!(note.unwrap().0.contains("Gatsby went into"));
     }
 
-    /// #9996 (#9388): an overall ask with `LAMP_MEMORY_HITS_MEANING` on: its
+    /// #9996 (#9388): an overall ask with `PAI_MEMORY_HITS_MEANING` on: its
     /// recall carries no `fused`, `meaning_within_ms` nor `meant`, which a
     /// memory's `recall` refuses as `bad_request` (as this one does), and its
     /// lines are told. Made-up lines.
@@ -38899,7 +38899,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_MEMORY_OVERALL_SPAN` acts only with `LAMP_MEMORY_LOOKUP_FOCUS`:
+    /// `PAI_MEMORY_OVERALL_SPAN` acts only with `PAI_MEMORY_LOOKUP_FOCUS`:
     /// without it, an overall ask's told search is the word search as
     /// before.
     #[test]
@@ -39414,7 +39414,7 @@ mod tests {
     }
 
     /// #10404 pre-review P3-1: the request asks
-    /// `follow_ms` and `changes` only with `LAMP_MEMORY_HITS_TOLD` on and
+    /// `follow_ms` and `changes` only with `PAI_MEMORY_HITS_TOLD` on and
     /// never for an overall ask's recall.
     #[test]
     fn the_follow_request_needs_the_told_switch_and_no_overall_ask() {
@@ -39668,7 +39668,7 @@ mod tests {
     }
 
     /// P3-5 on the told-batch: a recall answer with a date put in carries the
-    /// dates note only with `LAMP_TOLD_DATES` on.
+    /// dates note only with `PAI_TOLD_DATES` on.
     #[test]
     fn the_recall_dates_note_needs_told_dates_on() {
         let note = |told_dates: bool| {
@@ -39800,7 +39800,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_MEMORY_NOTICED_IN_RANK`: a noticed thing ranked past the six
+    /// `PAI_MEMORY_NOTICED_IN_RANK`: a noticed thing ranked past the six
     /// told lines no longer cuts the sixth; one ranked inside them is still
     /// told first. Off, the noticed thing takes a place and cuts the sixth.
     #[test]
@@ -39852,7 +39852,7 @@ mod tests {
         assert_eq!(on, told(inside, false).0);
     }
 
-    /// `LAMP_MEMORY_NOTICED_IN_RANK` in the room's scope (no person): a
+    /// `PAI_MEMORY_NOTICED_IN_RANK` in the room's scope (no person): a
     /// thing noticed here ranked past the six no longer cuts the sixth.
     #[test]
     fn the_noticed_in_rank_switch_keeps_the_rooms_ranked_lines() {
@@ -39897,7 +39897,7 @@ mod tests {
         assert!(on.contains("(someone here said"), "{on}");
     }
 
-    /// `LAMP_MEMORY_NOTICED_IN_RANK` with `every` (an overall ask): the
+    /// `PAI_MEMORY_NOTICED_IN_RANK` with `every` (an overall ask): the
     /// [`OVERALL_PER_DAY`] rule reads a day's lines newest first, as the
     /// overall recall gives them, so on a full day a noticed thing older
     /// than the day's two newest lines gives way though the six are not
@@ -39943,7 +39943,7 @@ mod tests {
         assert_eq!(told(true), Some(vec![1, 2, 4]));
     }
 
-    /// `LAMP_MEMORY_NOTICED_IN_RANK` with the marked lines' free places: a
+    /// `PAI_MEMORY_NOTICED_IN_RANK` with the marked lines' free places: a
     /// noticed thing still counts as sharing a word wherever it ranks, so a
     /// marked line takes only a place left free, as off; only past the cap
     /// does the noticed thing ranked last give way.
@@ -40006,7 +40006,7 @@ mod tests {
         assert_eq!(told(&past, 4, true), Some(vec![1, 2, 4, 5]));
     }
 
-    /// `LAMP_MEMORY_HITS_PLACES_20` (#9388): places past the first ones only
+    /// `PAI_MEMORY_HITS_PLACES_20` (#9388): places past the first ones only
     /// fill told places left free. A line at place 7 stays told when places
     /// 11 to 16 hold noticed lines; a noticed line at place 10 is still one
     /// of the first. Off, the noticed lines first, as before.
@@ -40051,7 +40051,7 @@ mod tests {
         assert_eq!(told(true), [9, 6, 10, 11, 12, 13]);
     }
 
-    /// `LAMP_MEMORY_HITS_PLACES_20` (#9388): their own told search asks 20
+    /// `PAI_MEMORY_HITS_PLACES_20` (#9388): their own told search asks 20
     /// places in 8,192 bytes, so a line at place 15 fills a free told place;
     /// the room's search is asked as before. Off, byte for byte as before.
     #[test]
@@ -40117,7 +40117,7 @@ mod tests {
         assert_eq!(asked[2], room, "the room's search is never widened");
     }
 
-    /// `LAMP_MEMORY_HITS_PLACES_20` (#9388 pre-review P1): the extra places'
+    /// `PAI_MEMORY_HITS_PLACES_20` (#9388 pre-review P1): the extra places'
     /// lines sharing a word never take a free place from a line only meaning
     /// found in the first places. The meant line at index 1 (indices from 0)
     /// is told as without the switch; four sharing lines at indices 10 to 13
@@ -40165,8 +40165,8 @@ mod tests {
         assert_eq!(told(true), [1, 2, 3, 11, 12, 13], "the meant line 2 kept");
     }
 
-    /// `LAMP_MEMORY_HITS_PLACES_20` on the product's path, with
-    /// `LAMP_MEMORY_NOTICED_IN_RANK` (first places 10): four noticed lines at
+    /// `PAI_MEMORY_HITS_PLACES_20` on the product's path, with
+    /// `PAI_MEMORY_NOTICED_IN_RANK` (first places 10): four noticed lines at
     /// indices 10 to 13 (from 0) never push out the meant line at index 1.
     #[test]
     fn the_places_20_switch_keeps_a_meant_line_with_noticed_in_rank() {
@@ -40221,7 +40221,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_MEMORY_HITS_PLACES_20` (#9388 pre-review P2): their extra
+    /// `PAI_MEMORY_HITS_PLACES_20` (#9388 pre-review P2): their extra
     /// places fill only what the room's lines leave, so a room's line told
     /// without the switch is still told. Their own line at index 0 (from 0)
     /// and three at indices 10 to 12 share a word; the room's one line does too.
@@ -40276,7 +40276,7 @@ mod tests {
         assert_eq!(run(true), [1, 11, 40], "the room's line 40 kept");
     }
 
-    /// `LAMP_MEMORY_HITS_PLACES_20` (#9388 pre-review P3): an overall ask's
+    /// `PAI_MEMORY_HITS_PLACES_20` (#9388 pre-review P3): an overall ask's
     /// recall (`every`, up to [`OVERALL_ASKED`] places) is told as without
     /// the switch: a noticed line at index 11 (from 0) still comes first.
     #[test]
@@ -40321,7 +40321,7 @@ mod tests {
         assert_eq!(told(true), told(false));
     }
 
-    /// `LAMP_MEMORY_HITS_PLACES_20` (#10087 pre-review P2): the first places
+    /// `PAI_MEMORY_HITS_PLACES_20` (#10087 pre-review P2): the first places
     /// are the ones 10 places in 4,096 bytes would hold, so lines a byte-cut
     /// answer never had are extra places, never first ones.
     #[test]
@@ -40344,7 +40344,7 @@ mod tests {
         assert_eq!(hits_first_places(&entries(HITS_JOURNAL_BYTES + 1)), 0);
     }
 
-    /// `LAMP_MEMORY_HITS_PLACES_20` (#10087 pre-review P3): an overall ask's
+    /// `PAI_MEMORY_HITS_PLACES_20` (#10087 pre-review P3): an overall ask's
     /// recall is sent with its own [`OVERALL_ASKED`] places in
     /// [`OVERALL_BYTES`], never the switch's 20 in 8,192.
     #[test]
@@ -40752,7 +40752,7 @@ mod tests {
         assert_eq!(ids.journal, vec![60, 59]);
     }
 
-    /// The told ranked floor under `LAMP_MEMORY_LOOKUP_FOCUS` (the
+    /// The told ranked floor under `PAI_MEMORY_LOOKUP_FOCUS` (the
     /// pre-review on #9921): "getting" still finds "get" (the 8 Dec eamon
     /// line), focus on or off. The stemmed word match runs before the floor:
     /// "Mark" tells "marked", and its words being folded, "résumé" tells
@@ -40842,7 +40842,7 @@ mod tests {
         );
     }
 
-    /// The room's search under `LAMP_MEMORY_LOOKUP_FOCUS` (`journal_told`
+    /// The room's search under `PAI_MEMORY_LOOKUP_FOCUS` (`journal_told`
     /// with no person): its ranked floor reads the ask as heard too.
     #[test]
     fn the_rooms_ranked_floor_reads_the_ask_as_heard_under_lookup_focus() {
@@ -43096,7 +43096,7 @@ mod tests {
     fn a_person_id_is_their_name_hashed_and_fits_the_memory() {
         // SHA-256 of "minh" begins be9688998f085098.
         assert_eq!(person_id("Minh"), "p-be9688998f085098");
-        // lamp-cloud's copy (`cloud/src/faces.rs`, the app's `face.remove`)
+        // pai-cloud's copy (`cloud/src/faces.rs`, the app's `face.remove`)
         // pins the same: a change here must change it too, or the app's
         // remove forgets another id (the reviewer on #2199).
         assert_eq!(person_id("Lan"), "p-094a367b026246fb");
@@ -43149,7 +43149,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// #2176, `LAMP_MEMORY_REMEMBER_ONCE`: with the switch, `remember` asks
+    /// #2176, `PAI_MEMORY_REMEMBER_ONCE`: with the switch, `remember` asks
     /// for `once`, and a thing kept already in the person's own scope is
     /// told as such; off, the request is as before.
     #[test]
@@ -43331,7 +43331,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// #1693, `LAMP_MEMORY_EVENTS`: `remember` sends the day only with the
+    /// #1693, `PAI_MEMORY_EVENTS`: `remember` sends the day only with the
     /// switch, and only a day from today to 60 days on; off, the request is
     /// byte for byte as before.
     #[test]
@@ -43390,7 +43390,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (pre-review P2 on the next-weekday
+    /// `PAI_NEXT_WEEKDAY_NEXT_WEEK` (pre-review P2 on the next-weekday
     /// branch): `remember`'s description says how "next <weekday>" is read
     /// only with the switch, after the events day, so a model `on` and
     /// `on::names_the_day` agree; with `replaces` too, within the second
@@ -43560,7 +43560,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// `LAMP_MEMORY_UNPLACED_NO_ASK` (#9695's reason 3, B): the same guard
+    /// `PAI_MEMORY_UNPLACED_NO_ASK` (#9695's reason 3, B): the same guard
     /// with the switch on still tells nothing kept as the unplaced asker's,
     /// and its note asks nothing of them; the room's ask still reaches the
     /// memory as before.
@@ -43605,7 +43605,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// `LAMP_MEMORY_UNPLACED_SOLE_OWNER` (Leo's 9 Nov ruling, the Lead's
+    /// `PAI_MEMORY_UNPLACED_SOLE_OWNER` (Leo's 9 Nov ruling, the Lead's
     /// 7 Dec rule on #4196): an asker nobody placed, with the eyes knowing
     /// exactly one person and that person the owner, recalls in the owner's
     /// scope; off, with two enrolled, a guest line or a face seen saying it,
@@ -43784,7 +43784,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// `LAMP_MEMORY_DONT_KNOW_RECALL_TOOL`: the recall tool's recall for
+    /// `PAI_MEMORY_DONT_KNOW_RECALL_TOOL`: the recall tool's recall for
     /// the line's person, only their own found things told; the room's the
     /// recall adds are never told, and with nothing of theirs, nothing.
     /// Seventh's note on #9676: a don't-know's hidden recall leaves as
@@ -44325,7 +44325,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_MEMORY_DAY_LINES_NO_WORD` (corpus ask a18): a recall with no
+    /// `PAI_MEMORY_DAY_LINES_NO_WORD` (corpus ask a18): a recall with no
     /// `days_ago` whose `about` names a time asks that span without the time
     /// words; a `days_ago` given is kept as it was; off, as before.
     #[test]
@@ -44583,7 +44583,7 @@ mod tests {
             Some(json!({"remembered":true}))
         );
         assert!(KEPT_FOR_THEM.contains("never say it is kept for everyone"));
-        // Kept as heard (`LAMP_MEMORY_KEEP_HEARD`): the field stays beside
+        // Kept as heard (`PAI_MEMORY_KEEP_HEARD`): the field stays beside
         // the heard line's note.
         let heard = heard::told(
             told(json!({"ok":true,"id":4}), person).unwrap(),
@@ -45023,7 +45023,7 @@ mod tests {
         assert!(work.try_recv().is_err());
     }
 
-    /// `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE`: a request kept out and then
+    /// `PAI_REFUSED_KEEP_KEEPS_EXCHANGE`: a request kept out and then
     /// given back ([`keep_back`]) is journalled in the scope and for the
     /// person its exchange carries, never another's; [`keep_out`] says
     /// whether it marked the request.
@@ -45209,7 +45209,7 @@ mod tests {
         assert!(!told_with_day("x (on Friday 30 October) later"));
     }
 
-    /// #9390 nudge: with `LAMP_MEMORY_HITS_TOLD`, the told lines read as a
+    /// #9390 nudge: with `PAI_MEMORY_HITS_TOLD`, the told lines read as a
     /// partial look and a miss goes to `recall` before a don't-remember,
     /// and the session note's don't-remember waits for `recall`. Off, the
     /// session note's words are as before.
@@ -45261,7 +45261,7 @@ mod tests {
     }
 
     /// RL's P2 on #9633: a told search's bound is [`hits_within`], so
-    /// `LAMP_MEMORY_HITS_WITHIN_MS` moves it: a search answering in 100 ms
+    /// `PAI_MEMORY_HITS_WITHIN_MS` moves it: a search answering in 100 ms
     /// is told at 150 and let go, counted, at the default 60.
     #[test]
     fn the_hits_within_switch_sets_a_told_searchs_bound() {
@@ -45291,7 +45291,7 @@ mod tests {
         set_hits_told_for_test(false);
     }
 
-    /// #9390 nudge: with `LAMP_MEMORY_HITS_TOLD`, a turn's own search has a
+    /// #9390 nudge: with `PAI_MEMORY_HITS_TOLD`, a turn's own search has a
     /// bound of its own ([`hits_within`] from its start), not what the kept
     /// list left of [`HITS_WITHIN`]; a search let go is counted in the
     /// journal line (`journal_cut`), a count only. Off, the line as before.
@@ -45346,8 +45346,8 @@ mod tests {
     /// with the rule for it, only when a fact has one; the snapshot's other
     /// words are the store's.
     /// RL's HOLD on #9623: #4196's session guard (#9624) is part of
-    /// `LAMP_MEMORY_HITS_TOLD`. Off, a session with nobody known is told the
-    /// room's kept thing as on lamp-voice; on, it is withheld. Someone
+    /// `PAI_MEMORY_HITS_TOLD`. Off, a session with nobody known is told the
+    /// room's kept thing as on pai-voice; on, it is withheld. Someone
     /// known whose own read failed (`unplaced` false) keeps it either way.
     #[test]
     fn an_unknown_only_sessions_note_keeps_the_rooms_kept_thing_unless_told_is_on() {
@@ -45382,8 +45382,8 @@ mod tests {
             assert!(told.contains(FACT_DAY_RULE), "{told}");
             assert!(told.contains("Friday 30 October"), "{told}");
             assert!(!told.contains("2026-10-30"), "{told}");
-            // Nobody known: with `LAMP_MEMORY_HITS_TOLD`, none of the room's
-            // (#4196); without it, as on lamp-voice.
+            // Nobody known: with `PAI_MEMORY_HITS_TOLD`, none of the room's
+            // (#4196); without it, as on pai-voice.
             set_hits_told_for_test(true);
             let (told, _) = opened_note(room_not_asker, &dated, None, true);
             set_hits_told_for_test(false);
@@ -46049,7 +46049,7 @@ mod tests {
         served.join().unwrap();
         std::fs::remove_file(&socket).unwrap();
         // No answer at all: it may have committed.
-        let client = resumes_test_client(PathBuf::from("/nonexistent/lamp-memory.sock"), false);
+        let client = resumes_test_client(PathBuf::from("/nonexistent/pai-memory.sock"), false);
         assert!(
             !client
                 .run_at(&remember, FIRST_READ, NOW, Some(&EAST), None)
@@ -46059,10 +46059,10 @@ mod tests {
         assert_eq!(client.context.lock().unwrap().lost_writes, 1);
     }
 
-    const RESUMES_CHILD: &str = "LAMP_MEMORY_JOURNAL_RESUMES_TEST_CHILD";
+    const RESUMES_CHILD: &str = "PAI_MEMORY_JOURNAL_RESUMES_TEST_CHILD";
 
     /// Runs `name` again in a child with the Days client's switches on,
-    /// and `LAMP_MEMORY_JOURNAL_RESUMES` as `resumes`: the client and its
+    /// and `PAI_MEMORY_JOURNAL_RESUMES` as `resumes`: the client and its
     /// switches are the process's globals. True in the child.
     fn in_resumes_child(name: &str, resumes: &str) -> bool {
         if pai_env::var(RESUMES_CHILD).ok().as_deref() == Some("1") {
@@ -46194,7 +46194,7 @@ mod tests {
     }
 
     /// Friday's N13 on #3504: a forget stops the journal (the privacy
-    /// guard, kept), and with `LAMP_MEMORY_JOURNAL_RESUMES` the next
+    /// guard, kept), and with `PAI_MEMORY_JOURNAL_RESUMES` the next
     /// conversation's fresh session starts it again, so that conversation
     /// is journalled and its end, the observation pass's input, goes to the
     /// memory: no voice restart. Through the Days client as its worker
@@ -46377,7 +46377,7 @@ mod tests {
     /// #9797 (8 Dec, art 1208f): a recall turn whose ids take the provider's
     /// context past `SOURCE_IDS` stops journalling while it runs, and its own
     /// exchange, handed on as the next line begins, is not kept. With
-    /// `LAMP_MEMORY_RENEW_BEFORE_BOUND` the turn before it found the context
+    /// `PAI_MEMORY_RENEW_BEFORE_BOUND` the turn before it found the context
     /// near the bound, so its session opened fresh (the stop's own resume
     /// path), and the same recall leaves room: the exchange is kept.
     #[test]
@@ -46472,7 +46472,7 @@ mod tests {
         assert_eq!(state(&client), (1, 1, true));
         served.join().unwrap();
         std::fs::remove_file(&socket).unwrap();
-        let client = resumes_test_client(PathBuf::from("/nonexistent/lamp-memory.sock"), false);
+        let client = resumes_test_client(PathBuf::from("/nonexistent/pai-memory.sock"), false);
         assert!(!client.rule_for(&forget_rule, FIRST_READ, None).1);
         assert_eq!(state(&client), (1, 1, false));
     }
@@ -46569,7 +46569,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// #2510, `LAMP_MEMORY_REPLACES`: a correction is sent with what this
+    /// #2510, `PAI_MEMORY_REPLACES`: a correction is sent with what this
     /// session was shown of its scope, for the store to check; the model is
     /// told what was replaced, or that nothing changed. Off, a `replaces`
     /// the model gives is not sent, and the request is the same bytes.
@@ -47009,7 +47009,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// #2510 (reviewer-lead P2), with `LAMP_MEMORY_KEEP_HEARD`: a correction
+    /// #2510 (reviewer-lead P2), with `PAI_MEMORY_KEEP_HEARD`: a correction
     /// whose heard line is kept instead of the model's text is sent without
     /// `replaces`, so the old fact stays active and the heard line is kept
     /// beside it. The model's own text keeps its `replaces`.
@@ -47147,7 +47147,7 @@ mod tests {
         );
         assert_eq!(
             line.unwrap(),
-            "lamp-voice provider: remember: replaces=y shown=y new_words=0 old=y keep_heard=model answer=replaced"
+            "pai-voice provider: remember: replaces=y shown=y new_words=0 old=y keep_heard=model answer=replaced"
         );
         let sent: Vec<Value> = served
             .join()
@@ -47162,7 +47162,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// #2510, `LAMP_MEMORY_REPLACES`: each `remember` call has one journal
+    /// #2510, `PAI_MEMORY_REPLACES`: each `remember` call has one journal
     /// line with counts and yes/no only: `replaces` sent, its id shown or
     /// not, the text's words neither the old fact's nor heard, KEEP_HEARD's
     /// choice, and the store's answer kind; no word of the call's sentence
@@ -47203,7 +47203,7 @@ mod tests {
         let replaced = replaced.unwrap();
         assert_eq!(
             replaced,
-            "lamp-voice provider: remember: replaces=y shown=y new_words=0 old=y keep_heard=model answer=replaced"
+            "pai-voice provider: remember: replaces=y shown=y new_words=0 old=y keep_heard=model answer=replaced"
         );
         // Refused: an id this session was not shown.
         let red = call(
@@ -47215,7 +47215,7 @@ mod tests {
         let refused = refused.unwrap();
         assert_eq!(
             refused,
-            "lamp-voice provider: remember: replaces=y shown=n new_words=3 old=n answer=refused:not_shown"
+            "pai-voice provider: remember: replaces=y shown=n new_words=3 old=n answer=refused:not_shown"
         );
         // No `replaces`, the heard line kept in place of the model's text.
         let tea = call(REMEMBER, json!({"text":"My favorite food is jasmine."}));
@@ -47226,7 +47226,7 @@ mod tests {
         let plain = plain.unwrap();
         assert_eq!(
             plain,
-            "lamp-voice provider: remember: replaces=n shown=- new_words=2 old=n keep_heard=heard answer=kept"
+            "pai-voice provider: remember: replaces=n shown=- new_words=2 old=n keep_heard=heard answer=kept"
         );
         // No word of a sentence or of what was heard is in any line.
         for line in [&replaced, &refused, &plain] {
@@ -47338,7 +47338,7 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// #2510, `LAMP_MEMORY_REPLACES`: a thing kept in this session is told
+    /// #2510, `PAI_MEMORY_REPLACES`: a thing kept in this session is told
     /// with its id, so a correction in a later turn can name it: the store,
     /// sent that id as shown, replaces it, and the old one is no longer
     /// active (no recall finds it). Kept already (`once`), the kept one's id.
@@ -47740,7 +47740,7 @@ mod tests {
 
     /// Reviewer-two's P2 on #3629: `recall` stays a valid function, its
     /// description within 1,024 bytes, with and without its second version
-    /// and `LAMP_MEMORY_REPLACES`, the room's history sentence included.
+    /// and `PAI_MEMORY_REPLACES`, the room's history sentence included.
     #[test]
     fn recall_is_a_valid_function_under_every_switch_with_room_history() {
         for second in [false, true] {
@@ -48160,7 +48160,7 @@ mod tests {
         thread.person(words, true, Instant::now());
     }
 
-    /// `LAMP_MEMORY_ROLE`: a seen speaker's `set_role` writes their role in
+    /// `PAI_MEMORY_ROLE`: a seen speaker's `set_role` writes their role in
     /// their own scope and holds it at once; the next turn and one after the
     /// thread window (the thread dropped) still carry the line, from the
     /// held role alone; `end_role` removes it from the hold and the memory.
@@ -48267,7 +48267,7 @@ mod tests {
 
     /// The memory owner's calls on #8654, 27 Nov ("yes-alone rule cover this
     /// too, like forgets and corrections", 17:34; "Run on the request",
-    /// 17:5x): with `LAMP_ONE_FACE_FORGETS_ON_YES`, a role set or end the
+    /// 17:5x): with `PAI_ONE_FACE_FORGETS_ON_YES`, a role set or end the
     /// second route marked as run on a line theirs by their face alone in
     /// view (`ScopeLease::mark_held_yes`) is written; one not marked, or with
     /// the switch off, is refused as before and reaches no memory.
@@ -49257,7 +49257,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_MEMORY_FORGET_NEVER_KEPT` (#9695's reason 3, D): a keep refused
+    /// `PAI_MEMORY_FORGET_NEVER_KEPT` (#9695's reason 3, D): a keep refused
     /// while nobody is known, then an unclear forget naming it, is told it
     /// was never kept, not asked which; a forget of something else still
     /// asks which. A keep that reaches the memory lets the refused one go.
@@ -50113,11 +50113,11 @@ mod tests {
         );
     }
 
-    /// An older Days lamp-memory (the first builder's hold on #3127: a part
+    /// An older Days pai-memory (the first builder's hold on #3127: a part
     /// updated before the other): `kept` there takes `op`, `person` and
     /// `max_bytes` only, and its `deny_unknown_fields` refuses
     /// `observations` with the answer below, as `days_protocol::answer`
-    /// gives it on `lamp-voice` before #3113. The client's real request
+    /// gives it on `pai-voice` before #3113. The client's real request
     /// reaches it; nothing is removed, `forget_last` (or any `forget`) is
     /// never sent, and the model is told plainly that it couldn't forget it.
     #[test]
@@ -50463,8 +50463,8 @@ mod tests {
             assert!(!seen_by(Some(&mai()), 0));
         }
 
-        /// Thirteen's P2 on #5592 (`LAMP_PERSON_SCOPE_ONE_FACE_READS` with
-        /// `LAMP_MEMORY_REPLACES`): an exchange filed in her record by the
+        /// Thirteen's P2 on #5592 (`PAI_PERSON_SCOPE_ONE_FACE_READS` with
+        /// `PAI_MEMORY_REPLACES`): an exchange filed in her record by the
         /// one-face rule, her face silent and alone in view, marks its
         /// conversation, and that conversation's observation pass never
         /// retires a kept thing of hers: an off-camera guest's "I work at
@@ -50512,7 +50512,7 @@ mod tests {
             assert!(from_silent.get("replaces").is_none(), "{from_silent}");
             assert_eq!(from_silent["text"], proposal[0]["text"], "kept plainly");
             assert_eq!(sent(said.one_face)["replaces"], 590);
-            // Off (`LAMP_MEMORY_REPLACES`), neither carries one.
+            // Off (`PAI_MEMORY_REPLACES`), neither carries one.
             assert!(
                 job_replacing(proposal.clone(), Some(&mai()), &shown, false, false)[0]
                     .get("replaces")
@@ -50779,7 +50779,7 @@ mod tests {
             }
         }
 
-        /// Twelve's P3 4 on #7928 (#7767): with `LAMP_NOTICING_BY_DEFAULT`
+        /// Twelve's P3 4 on #7928 (#7767): with `PAI_NOTICING_BY_DEFAULT`
         /// on, a household consent the forget leaves as a kept no is told
         /// as `"kept as a no"`, never `"cleared"`, and is no failed step: it
         /// leaves `everything` as it is, through the face adapter too.
@@ -50976,7 +50976,7 @@ mod tests {
     }
 
     /// A fact only the conversation's running note supports is never kept
-    /// (`LAMP_CONVERSATION_SUMMARY`): the note is the lamp's words. One in
+    /// (`PAI_CONVERSATION_SUMMARY`): the note is the lamp's words. One in
     /// the person's own cited words is kept, and one the note does not have.
     #[test]
     fn no_fact_resting_only_on_the_running_note_is_kept() {
@@ -51027,7 +51027,7 @@ mod tests {
         assert!(super::talk_found(&json!({"ok":false}), true).is_empty());
     }
 
-    /// Unset, `LAMP_MEMORY_NUMBERS_RECALL_FIT` is off, byte for byte as
+    /// Unset, `PAI_MEMORY_NUMBERS_RECALL_FIT` is off, byte for byte as
     /// before: every talk note told whatever the room, the recall sized
     /// without its partial span's note, and digits the model wrote not heard
     /// in number words. The product leaves it unset until the merged all-on
@@ -51054,7 +51054,7 @@ mod tests {
         );
     }
 
-    const TALK_FIT_CHILD: &str = "LAMP_MEMORY_TALK_FIT_TEST_CHILD";
+    const TALK_FIT_CHILD: &str = "PAI_MEMORY_TALK_FIT_TEST_CHILD";
 
     /// #8570 F2 (lamp-06c1, 26 Nov, S8 req 146, and 25 Nov req 437): a
     /// known person's recall got its 6 entries and 2 talk notes, every part
@@ -51062,8 +51062,8 @@ mod tests {
     /// together they passed the 4,096-byte tool answer, so the whole recall
     /// was not sendable and was told [`gone`]. The recall is told with all
     /// its own entries and the talk notes that fit, and is sendable. In a
-    /// process of its own, with `LAMP_CONVERSATION_SUMMARY` and
-    /// `LAMP_MEMORY_NUMBERS_RECALL_FIT` on.
+    /// process of its own, with `PAI_CONVERSATION_SUMMARY` and
+    /// `PAI_MEMORY_NUMBERS_RECALL_FIT` on.
     #[test]
     fn a_recall_past_the_answers_room_keeps_its_entries_and_the_notes_that_fit() {
         if pai_env::var(TALK_FIT_CHILD).ok().as_deref() != Some("1") {
@@ -51141,7 +51141,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    const TALK_PARTIAL_CHILD: &str = "LAMP_MEMORY_TALK_PARTIAL_TEST_CHILD";
+    const TALK_PARTIAL_CHILD: &str = "PAI_MEMORY_TALK_PARTIAL_TEST_CHILD";
 
     /// The talk note's text length [`a_full_span_recalls_notes_count_its_partial_note`]'s
     /// memory answers with; 0, none.
@@ -51153,8 +51153,8 @@ mod tests {
     /// were not counted. A note that fits the room without them, and not
     /// with them, is left out, and the recall, marked partial, is sendable
     /// with all its entries; before, it came back as the memory not
-    /// answering. In a process of its own, with `LAMP_CONVERSATION_SUMMARY`
-    /// and `LAMP_MEMORY_NUMBERS_RECALL_FIT` on.
+    /// answering. In a process of its own, with `PAI_CONVERSATION_SUMMARY`
+    /// and `PAI_MEMORY_NUMBERS_RECALL_FIT` on.
     #[test]
     fn a_full_span_recalls_notes_count_its_partial_note() {
         use std::sync::atomic::Ordering;
@@ -51252,14 +51252,14 @@ mod tests {
         );
     }
 
-    const TALK_UNDER_CHILD: &str = "LAMP_MEMORY_TALK_UNDER_TEST_CHILD";
+    const TALK_UNDER_CHILD: &str = "PAI_MEMORY_TALK_UNDER_TEST_CHILD";
 
     /// #8570 F2, beside [`a_recall_past_the_answers_room_keeps_its_entries_and_the_notes_that_fit`]:
     /// a recall whose entries and talk notes fit the 4,096-byte answer is
     /// asked and told byte for byte as before: the talk-note ask keeps its
     /// 6,400 bytes, and every note is told whole, as `talk_found` gives it.
-    /// In a process of its own, with `LAMP_CONVERSATION_SUMMARY` and
-    /// `LAMP_MEMORY_NUMBERS_RECALL_FIT` on.
+    /// In a process of its own, with `PAI_CONVERSATION_SUMMARY` and
+    /// `PAI_MEMORY_NUMBERS_RECALL_FIT` on.
     #[test]
     fn a_recall_under_the_answers_room_is_told_its_notes_byte_for_byte() {
         if pai_env::var(TALK_UNDER_CHILD).ok().as_deref() != Some("1") {

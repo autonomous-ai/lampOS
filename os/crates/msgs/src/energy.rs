@@ -1,6 +1,6 @@
 //! How lively the owner's lamp moves (`character/energy`, #6893,
 //! `docs/chosen-voice.md`, "Energy"): one level kept with the character
-//! words, said by `lamp-cloud` for the body. Level 1 is the lamp as it
+//! words, said by `pai-cloud` for the body. Level 1 is the lamp as it
 //! always moved.
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -25,12 +25,12 @@ impl Default for Energy {
 }
 
 impl Energy {
-    pub const TYPE: &str = "lamp_msgs/Energy";
+    pub const TYPE: &str = "pai_msgs/Energy";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "character/energy";
 
     /// The newest replaces the last, at once on a change and at least every
-    /// five seconds (`lamp-cloud`'s `tell_energy`, #7438). A setting, not a
+    /// five seconds (`pai-cloud`'s `tell_energy`, #7438). A setting, not a
     /// reading: it never goes stale, so a reader keeps the last it heard.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Duration::from_secs(5))

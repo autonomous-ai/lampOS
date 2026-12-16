@@ -1,4 +1,4 @@
-//! Goals set by voice (#9152 step 6, `LAMP_VOICE_GOALS`), off unless the
+//! Goals set by voice (#9152 step 6, `PAI_VOICE_GOALS`), off unless the
 //! worker's environment says exactly `on`; off, the name [`NAME`] is any
 //! skill's.
 //!
@@ -7,7 +7,7 @@
 //! model calls [`NAME`]. The voice asks the policy for it on `goals/set`
 //! ([`GoalSet`], by [`BY`]); the policy writes the goals to its file and
 //! only then puts them on `goals/state` ([`Goals`]), and holds what the
-//! lamp would start itself by them (`lamp-policy --gate --gate-by-rule`,
+//! lamp would start itself by them (`pai-policy --gate --gate-by-rule`,
 //! `docs/policy.md`). A reminder the person set still comes. One function
 //! sets and clears, so it costs one of the model's functions.
 //!
@@ -301,7 +301,7 @@ fn answer_on(bus: Option<&pai_bus::Bus>, args: &Value, confirm_within: Duration)
         && holds(&now, &set)
     {
         eprintln!(
-            "lamp-voice: the person's goal {} {} is so already; nothing asked",
+            "pai-voice: the person's goal {} {} is so already; nothing asked",
             set.op, set.kind
         );
         return json!({"kept": true, "status": "already", "goals": told(&now)});
@@ -331,7 +331,7 @@ fn answer_on(bus: Option<&pai_bus::Bus>, args: &Value, confirm_within: Duration)
             && holds(&goals, &set)
         {
             eprintln!(
-                "lamp-voice: the person's goal {} {} is kept on goals/state, {} ms after it was asked",
+                "pai-voice: the person's goal {} {} is kept on goals/state, {} ms after it was asked",
                 set.op,
                 set.kind,
                 began.elapsed().as_millis()
@@ -344,7 +344,7 @@ fn answer_on(bus: Option<&pai_bus::Bus>, args: &Value, confirm_within: Duration)
 
 fn unconfirmed(set: &GoalSet, why: &str) -> Value {
     eprintln!(
-        "lamp-voice: the person's goal {} {} is not confirmed: {why}",
+        "pai-voice: the person's goal {} {} is not confirmed: {why}",
         set.op, set.kind
     );
     json!({"kept": false, "status": "unconfirmed", "say": UNCONFIRMED})

@@ -1,6 +1,6 @@
 //! The say service (#939, [skills.md](../../../docs/skills.md)): another
-//! part of the lamp, `lamp-skills` first, asks the voice to say something
-//! unprompted, and is told what became of it. Off unless `LAMP_SAY=on`.
+//! part of the lamp, `pai-skills` first, asks the voice to say something
+//! unprompted, and is told what became of it. Off unless `PAI_SAY=on`.
 //!
 //! - **The socket** is [`SOCKET_ENVIRONMENT`], [`DEFAULT_SOCKET`] if unset:
 //!   one JSON line in, `{skill, note | text, priority, expires_in_ms}`, and
@@ -37,8 +37,8 @@
 //!   ([`Says::take`] passes it by): it waits for its source's turn, which
 //!   takes it with [`Says::take_from`] and says it as it always did, with
 //!   the ask's ticket, so that the skill moves with the words and is told
-//!   `spoken` on the same proof. With `LAMP_SCHEDULE_SPEAK=skill` or
-//!   `LAMP_TASK_NEWS=skill`, the source waits for such an ask, at most
+//!   `spoken` on the same proof. With `PAI_SCHEDULE_SPEAK=skill` or
+//!   `PAI_TASK_NEWS=skill`, the source waits for such an ask, at most
 //!   [`SKILL_WAITS_US`], and then says it itself.
 //! - **A skill's own sound** (#938, `sounds/`): in place of the words,
 //!   `sound` is the absolute path of a short WAV under the skills folder
@@ -55,7 +55,7 @@
 //!   voice and loaded with the failure notices at start
 //!   (`docs/failure-notices.md`), [`RECORDINGS`] only: `wifi_lost`, for the
 //!   Wi-Fi helper with no network, when the model cannot be reached, and
-//!   `wifi_recovering`, for `lamp-setup recover` as its hotspot opens (#3743). Its
+//!   `wifi_recovering`, for `pai-setup recover` as its hotspot opens (#3743). Its
 //!   samples are played as a skill's sound is, with the same gates; one not
 //!   provisioned is refused at once with the loader's reason
 //!   ([`Recordings`]), and nothing is said. Only the Wi-Fi helper may ask
@@ -68,7 +68,7 @@
 //! - **A cached line** (#3697): `text` with `"cache": true`, asked by
 //!   root's helpers only (the shutdown, [`Caller`]), is not given to the
 //!   model: it is played from the speech cache ([`tts_cache`], V1's
-//!   `_TTS_CACHE_DIR`), a WAV per line under `/var/lib/lampOS/voice/tts-cache`
+//!   `_TTS_CACHE_DIR`), a WAV per line under `/var/lib/pai/voice/tts-cache`
 //!   named by the SHA-256 of the voice, model, language and words, rendered
 //!   once through the speech service the voice speaks with and kept, so a
 //!   lamp offline still says it. [`tts_cache::WARM`] (the shutdown's line,
@@ -76,7 +76,7 @@
 //!   coordinator reads the sleep line from the same cache, never rendering. It is played as a recording is (the shutdown's skill
 //!   past the gates, as its last words); not kept and not renderable, it is refused at once with why.
 //! - **Exact words** (the local leader's 2 Nov, a paired computer's `say`
-//!   through lamp-control): `text` with `"exact": true`, from any caller, is
+//!   through pai-control): `text` with `"exact": true`, from any caller, is
 //!   never given to the model. It is rendered on the client's thread
 //!   straight through the speech service the voice speaks with
 //!   ([`tts_cache::TtsCache::render_once`], never kept in the cache) and
@@ -87,7 +87,7 @@
 //!   quiet gap or one-in-30-s rarity. The prepare-unplug skill's exact lines
 //!   don't wait for a conversation, as they answer it, only for a turn
 //!   still on its way and anyone heard ([`Says::exact_answers`], #6899). `spoken` means played whole, as a sound's.
-//!   lamp-control adds `by`, the asking computer's name (lamp-control's
+//!   pai-control adds `by`, the asking computer's name (pai-control's
 //!   alone, with exact `text` only), so that `voice/line` (#4209) can tell
 //!   whose words they were; every line the voice plays without the model,
 //!   an exact or a cached text, goes on `voice/line` as it begins, and a
@@ -102,9 +102,9 @@
 //!   sent, never kept; the voice in use stays. Empty is the voice in use;
 //!   another name, or `voice` with anything but exact text, is refused.
 //!   It plays as any exact line does.
-//! - **A paired computer's clip** (the local leader's 3 Nov, lamp-control's
+//! - **A paired computer's clip** (the local leader's 3 Nov, pai-control's
 //!   `sound` of a clip it keeps): in place of the words, `clip` is the
-//!   absolute path of a WAV under lamp-control's clips folder
+//!   absolute path of a WAV under pai-control's clips folder
 //!   ([`DEFAULT_CLIPS`]), read on the client's thread with a skill
 //!   sound's format and loudness checks and up to 30 s ([`read_clip`]), and
 //!   played as an exact line is, through [`may_play_exact`].
@@ -117,7 +117,7 @@
 //!   shorten the relative expiry, including time spent reaching or reading
 //!   the socket. The caller keeps responsibility for its generation checks.
 //!
-//! - **A turn for lamp-control** (`docs/control.md`, "Turns and
+//! - **A turn for pai-control** (`docs/control.md`, "Turns and
 //!   listening"): `turn: "start"` asks the voice to open a conversation
 //!   turn, as a tap on the head does, optionally with `text`, the prompt it
 //!   says first; `turn: "end"` with `id` ends one it opened. Only the skill
@@ -126,7 +126,7 @@
 //!   ([`crate::control_turn`]). A start whose connection closes while it
 //!   still waits (its computer went or was revoked) is dropped
 //!   ([`ASKER_GONE`]); one begun is not affected.
-//! - **A computer's mute for lamp-control** (the same section):
+//! - **A computer's mute for pai-control** (the same section):
 //!   `listen: false` holds the voice's software mute on its connection,
 //!   which stays open while it holds, answered `muted` once the voice has
 //!   taken it; `listen: true` on that connection lifts it, answered
@@ -150,7 +150,7 @@
 //! - **The lamp's agent's answer** (Heron's P2s on
 //!   #7509): `quoted` from the skill [`AGENT_SKILL`] is the agent's answer
 //!   ([`Words::Agent`], at most [`MOST_AGENT_BYTES`]), taken without
-//!   `LAMP_ADDON_SAY`, never urgent, framed by [`agent_turn`] as untrusted
+//!   `PAI_ADDON_SAY`, never urgent, framed by [`agent_turn`] as untrusted
 //!   words and asked with no functions. With `owner_alone: true` (only
 //!   there) the client's thread looks at the owner seen alone as it reads
 //!   the line, and again while it waits and while it is said
@@ -192,10 +192,10 @@ use std::{
 };
 
 /// Where the coordinator reads the switch. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SAY";
+pub const ENVIRONMENT: &str = "PAI_SAY";
 /// An add-on's say, `quoted` (#2530 part 2): taken only with this `on`, and
 /// refused with why otherwise.
-pub const ADDON_SAY_ENVIRONMENT: &str = "LAMP_ADDON_SAY";
+pub const ADDON_SAY_ENVIRONMENT: &str = "PAI_ADDON_SAY";
 /// Whether [`ADDON_SAY_ENVIRONMENT`] was `on` when the service started.
 static ADDON_SAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// An add-on's quoted line, at most, as its folder holds it.
@@ -208,21 +208,21 @@ pub const AGENT_SKILL: &str = "voice-ask";
 /// The lamp's agent's quoted answer, at most.
 pub const MOST_AGENT_BYTES: usize = 640;
 /// The socket's path, absolute.
-pub const SOCKET_ENVIRONMENT: &str = "LAMP_SAY_SOCKET";
+pub const SOCKET_ENVIRONMENT: &str = "PAI_SAY_SOCKET";
 /// The group, by name, that may ask: the socket's directory and the socket
 /// are opened to it. Unset, both are the voice's user's alone.
-pub const GROUP_ENVIRONMENT: &str = "LAMP_SAY_GROUP";
+pub const GROUP_ENVIRONMENT: &str = "PAI_SAY_GROUP";
 /// The voice runs as root and its own runtime directory is closed to
 /// others: the socket has a directory of its own.
-pub const DEFAULT_SOCKET: &str = "/run/lampos-say/say.sock";
-/// The skills folder, absolute, `lamp-skills`'s own: a sound is played
+pub const DEFAULT_SOCKET: &str = "/run/pai-say/say.sock";
+/// The skills folder, absolute, `pai-skills`'s own: a sound is played
 /// only from under it.
-pub const DEFAULT_SOUNDS: &str = "/var/lib/lampOS/skills";
+pub const DEFAULT_SOUNDS: &str = "/var/lib/pai/skills";
 /// At most one skill's sound this often: a living thing chimes rarely.
 pub const SOUND_EVERY_US: u64 = 30_000_000;
-/// lamp-control's folder of paired computers' clips, absolute, its own
+/// pai-control's folder of paired computers' clips, absolute, its own
 /// (its state folder's `sounds`): a clip is played only from under it.
-pub const DEFAULT_CLIPS: &str = "/var/lib/lampos-control/sounds";
+pub const DEFAULT_CLIPS: &str = "/var/lib/pai-control/sounds";
 /// The longest note or text: a written turn is at most 1,024 bytes, and a
 /// text goes with the words that tell the model to say it as it is.
 pub const MOST_WORDS_BYTES: usize = 900;
@@ -231,7 +231,7 @@ pub const MOST_WAITING: usize = 16;
 /// The longest an ask may wait to be begun.
 pub const LONGEST_EXPIRY_MS: u64 = 3_600_000;
 /// How long a reminder or news due waits for a skill to ask for it before
-/// the voice says it itself: a reminder never waits on `lamp-skills` being
+/// the voice says it itself: a reminder never waits on `pai-skills` being
 /// up. Authored, not measured.
 pub const SKILL_WAITS_US: u64 = 10_000_000;
 /// The longest a `from` ask waits, whatever its `expires_in_ms`: it is for
@@ -262,7 +262,7 @@ fn quiet_for(priority: u8) -> u64 {
 
 /// Where the coordinator reads whether a skill's say nobody asked for
 /// waits out a talk with the lamp, and a minute after it (#8773). `on` only.
-pub const WAITS_ENVIRONMENT: &str = "LAMP_SKILL_SAY_WAITS";
+pub const WAITS_ENVIRONMENT: &str = "PAI_SKILL_SAY_WAITS";
 
 /// Whether [`WAITS_ENVIRONMENT`] is `on` in this process's environment.
 pub fn waits_on() -> bool {
@@ -277,7 +277,7 @@ fn waits_for(value: Option<&str>) -> bool {
 /// asked for, under [`URGENT_FROM`], still waits ([`WAITS_ENVIRONMENT`],
 /// #8773): the product owner's minute (30 Nov 2026 on #9053, "want 1min
 /// after I finish only"), from the talk's end on `voice/state`, the clock
-/// lamp-skills counts its own wellbeing lines' wait from (`AFTER_TALK_US`,
+/// pai-skills counts its own wellbeing lines' wait from (`AFTER_TALK_US`,
 /// #9062). The hold's one number; the say's own quiet since any turn
 /// ([`QUIET_US`]) still holds beside it.
 pub const HOLD_AFTER_TALK_US: u64 = 60_000_000;
@@ -380,10 +380,10 @@ impl Held {
 const READ_WITHIN: Duration = Duration::from_secs(1);
 /// The most a request line may be.
 const MOST_LINE_BYTES: u64 = 4_096;
-/// The one skill that may ask for a turn: lamp-control's door
+/// The one skill that may ask for a turn: pai-control's door
 /// (`docs/control.md`, "Turns and listening").
 pub const TURN_SKILL: &str = "control";
-/// The app's `mic.set` through lamp-cloud (#9036): `{"skill":"app",
+/// The app's `mic.set` through pai-cloud (#9036): `{"skill":"app",
 /// "listen":true}` alone asks the voice's software mute or sleep cleared
 /// ([`crate::control_mute::ControlMutes::ask_clear`]), answered `lifted` at
 /// once. It never opens the privacy switch and never holds a mute.
@@ -393,7 +393,7 @@ pub const APP_CLEAR: &str = "asked by the app";
 /// How long a `turn: "end"`, which names no expiry, may wait to be taken.
 pub const TURN_END_EXPIRY_MS: u64 = 10_000;
 /// Why a turn start still waiting is dropped when its connection closed:
-/// its computer went or was revoked, and lamp-control shut it.
+/// its computer went or was revoked, and pai-control shut it.
 pub const ASKER_GONE: &str = "its asker went away";
 /// Why a note that may end unsaid was let go: someone was heard after it
 /// was asked ([`moment_passed`]).
@@ -623,11 +623,11 @@ pub enum Words {
         pieces: Option<Arc<tts_cache::Pieces>>,
     },
     /// A paired computer's own clip (docs/control.md, "Sounds"), by its
-    /// path under lamp-control's clips folder ([`DEFAULT_CLIPS`]),
+    /// path under pai-control's clips folder ([`DEFAULT_CLIPS`]),
     /// until the client's thread reads it ([`read_clip`]) into an
     /// [`Self::ExactSound`]: played as an exact line is.
     ClipAt(PathBuf),
-    /// lamp-control asks for a turn to be opened, with the words said
+    /// pai-control asks for a turn to be opened, with the words said
     /// first if any (`turn: "start"`, [`TURN_SKILL`] only). `after` names
     /// the same computer's earlier turn, whose conversation may still go
     /// on: a turn going on with that id is its own, and is continued, not
@@ -638,21 +638,21 @@ pub enum Words {
         /// Legacy language request, accepted and ignored.
         language: Option<crate::turn_language::TurnLanguage>,
     },
-    /// lamp-control asks for the turn it opened as `id` to be ended
+    /// pai-control asks for the turn it opened as `id` to be ended
     /// (`turn: "end"`).
     TurnEnd(u64),
-    /// lamp-control sets a computer's mute: `false` holds one on the
+    /// pai-control sets a computer's mute: `false` holds one on the
     /// connection, `true` lifts it (`listen`, [`crate::control_mute`]).
     /// Taken on the client's thread, never queued for the voice.
     Listen(bool),
-    /// lamp-control opens a computer's stream of sound for the speaker
+    /// pai-control opens a computer's stream of sound for the speaker
     /// (`stream`, [`TURN_SKILL`] only): held on the client's thread for as
     /// long as the connection is, never queued for the voice
     /// ([`crate::speaker_stream`]).
     Stream {
         by: String,
     },
-    /// `lamp-skills` asks the voice to say the read-back of the skill
+    /// `pai-skills` asks the voice to say the read-back of the skill
     /// `skill`'s task and ask for the owner's yes, its trigger fired with no
     /// yes for its folder (`task_yes: true`, #6071's V2): turned on the
     /// client's thread into the note the voice builds itself from the
@@ -810,8 +810,8 @@ pub struct Request {
     /// [`Says::end_unsaid`]).
     pub may_end_unsaid: bool,
     /// An exact line that answers the conversation that ran its skill now
-    /// by the owner's voice (lamp-skills' failed task line under
-    /// `LAMP_SKILL_TASK_SURE`, #7363): a conversation going on doesn't hold
+    /// by the owner's voice (pai-skills' failed task line under
+    /// `PAI_SKILL_TASK_SURE`, #7363): a conversation going on doesn't hold
     /// it, as the unplug's lines ([`Says::exact_answers`]), only while
     /// `crate::made_run::answers_now` says that run was this one's.
     pub answers: bool,
@@ -829,9 +829,9 @@ pub struct LineMeta {
     /// Another of the lamp's voices an exact `text` is said in, by name
     /// (`voice`, the app's voice preview, #7485): that line only.
     pub voice: Option<String>,
-    /// The installed app whose exact `text` it is, as lamp-control's app
+    /// The installed app whose exact `text` it is, as pai-control's app
     /// socket named it (`app`, `app_name`): its line, once played whole, is
-    /// told to the model (`LAMP_APP_MEMORY`, [`crate::app_context::played`]).
+    /// told to the model (`PAI_APP_MEMORY`, [`crate::app_context::played`]).
     /// Boxed: most lines have none, and every ticket carries the field.
     pub app: Option<Box<(pai_msgs::app_fact::Source, String)>>,
 }
@@ -882,7 +882,7 @@ struct Wire {
     invitation: Option<u64>,
     #[serde(default)]
     sound: Option<String>,
-    /// A paired computer's clip, by its absolute path under lamp-control's
+    /// A paired computer's clip, by its absolute path under pai-control's
     /// clips folder ([`Words::ClipAt`]).
     #[serde(default)]
     clip: Option<String>,
@@ -898,7 +898,7 @@ struct Wire {
     #[serde(default)]
     exact: bool,
     /// A `text` from a skill made on this lamp ([`Words::Made`]): quoted,
-    /// with no functions. `lamp-skills` sets it for every say a made skill
+    /// with no functions. `pai-skills` sets it for every say a made skill
     /// asks (#6062).
     #[serde(default)]
     made: bool,
@@ -919,7 +919,7 @@ struct Wire {
     expires_in_ms: Option<u64>,
     #[serde(default)]
     start_before_us: Option<u64>,
-    /// A turn for lamp-control: `start` or `end` ([`TURN_SKILL`] only).
+    /// A turn for pai-control: `start` or `end` ([`TURN_SKILL`] only).
     #[serde(default)]
     turn: Option<TurnWire>,
     /// The turn a `turn: "end"` ends, as its start's `begun` named it.
@@ -941,7 +941,7 @@ struct Wire {
     /// alone but for `expires_in_ms`, [`crate::speaker_stream`]).
     #[serde(default)]
     stream: Option<StreamWire>,
-    /// The paired computer that asks an exact `text` (lamp-control's alone):
+    /// The paired computer that asks an exact `text` (pai-control's alone):
     /// its name, so that the lamp can say whose words they were (#4209).
     #[serde(default)]
     by: Option<String>,
@@ -950,7 +950,7 @@ struct Wire {
     /// the voice in use stays. Empty is the voice in use.
     #[serde(default)]
     voice: Option<String>,
-    /// The installed app whose exact `text` it is (lamp-control's, with
+    /// The installed app whose exact `text` it is (pai-control's, with
     /// `by`, from the app socket): its id, and `app_name` its title.
     #[serde(default)]
     app: Option<String>,
@@ -986,11 +986,11 @@ fn invitation_id<'de, D: serde::Deserializer<'de>>(
 /// Who is at the other end of the socket, as its peer credentials say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Caller {
-    /// Root: the Wi-Fi helper (`lamp-setup wifi`, #1959), the one caller
+    /// Root: the Wi-Fi helper (`pai-setup wifi`, #1959), the one caller
     /// that may ask for a [`RECORDINGS`] line, and the shutdown
-    /// (`lamp-setup shutdown-now`, #3697), for a cached `text`.
+    /// (`pai-setup shutdown-now`, #3697), for a cached `text`.
     WifiHelper,
-    /// lamp-cloud (#9036): a peer whose process runs in the systemd unit
+    /// pai-cloud (#9036): a peer whose process runs in the systemd unit
     /// [`CLOUD_UNIT`], by its cgroup, the one caller that may ask the app's
     /// clear ([`APP_SKILL`]). Its user, `lampos`, is the skills' and the
     /// add-ons' too, so the user alone cannot tell it.
@@ -999,11 +999,11 @@ pub enum Caller {
     Other,
 }
 
-/// lamp-cloud's unit, the last part of its process's cgroup path.
-pub const CLOUD_UNIT: &str = "lamp-cloud.service";
+/// pai-cloud's unit, the last part of its process's cgroup path.
+pub const CLOUD_UNIT: &str = "pai-cloud.service";
 
 /// Whether the cgroup file text of a process (`/proc/<pid>/cgroup`) puts it
-/// in [`CLOUD_UNIT`]: a line whose path ends in `/lamp-cloud.service`.
+/// in [`CLOUD_UNIT`]: a line whose path ends in `/pai-cloud.service`.
 pub fn in_cloud_unit(cgroup: &str) -> bool {
     cgroup
         .lines()
@@ -1061,7 +1061,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         return Err("skill shutdown is asked by root only".into());
     }
     if skill == APP_SKILL && caller != Caller::Cloud {
-        return Err("skill app is asked by lamp-cloud only".into());
+        return Err("skill app is asked by pai-cloud only".into());
     }
     if let Some(on) = wire.listen.take() {
         return parse_listen(skill, on, &wire);
@@ -1288,13 +1288,13 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             return Err("by goes only with exact text".into());
         }
         if skill != TURN_SKILL {
-            return Err("by is lamp-control's alone".into());
+            return Err("by is pai-control's alone".into());
         }
         if by.is_empty() || by.chars().count() > 64 || by.chars().any(char::is_control) {
             return Err("by: a name of 1 to 64 characters, no control characters".into());
         }
     }
-    // The app an exact line is from (#8386's stopgap): lamp-control's
+    // The app an exact line is from (#8386's stopgap): pai-control's
     // alone, with `by`, as the app socket named it.
     let app = match (wire.app.as_deref(), wire.app_name.as_deref()) {
         (None, None) => None,
@@ -1356,8 +1356,8 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
 
 /// Whether `skill` from `caller` answers what the person is doing now, so a
 /// talk never holds it ([`waits_out_talk`], #9766): the WiFi helper's line on
-/// the WiFi change the person asked for aloud (`lamp-setup`'s
-/// `say_as("wifi", ..)`) and lamp-cloud's setup note in the person's language
+/// the WiFi change the person asked for aloud (`pai-setup`'s
+/// `say_as("wifi", ..)`) and pai-cloud's setup note in the person's language
 /// (`onboarding_page::SAY_SKILL`). Told by the caller, as [`APP_SKILL`] is,
 /// since `answers` on the wire goes only with an exact line.
 fn answers_by_caller(caller: Caller, skill: &str) -> bool {
@@ -1435,13 +1435,13 @@ fn parse_task_yes(skill: String, expires_in_ms: u64, wire: &Wire) -> Result<Requ
     })
 }
 
-/// A `turn` ask, checked: lamp-control's alone, a start with at most its
+/// A `turn` ask, checked: pai-control's alone, a start with at most its
 /// prompt (`text`, under a text's rules), the earlier turn it may continue
 /// (`after`, nonzero) and an expiry, an end with only its `id`. Nothing
 /// else goes with either.
 fn parse_turn(skill: String, turn: TurnWire, wire: Wire) -> Result<Request, String> {
     if skill != TURN_SKILL {
-        return Err("turn is lamp-control's only".into());
+        return Err("turn is pai-control's only".into());
     }
     if wire.note.is_some()
         || wire.quoted.is_some()
@@ -1533,14 +1533,14 @@ fn parse_turn(skill: String, turn: TurnWire, wire: Wire) -> Result<Request, Stri
     })
 }
 
-/// A `listen` ask, checked: lamp-control's alone, with nothing else in its
+/// A `listen` ask, checked: pai-control's alone, with nothing else in its
 /// line, not even an expiry: it is taken on the client's thread at once.
 fn parse_listen(skill: String, on: bool, wire: &Wire) -> Result<Request, String> {
     if skill == APP_SKILL && !on {
         return Err("the app may only clear the mute".into());
     }
     if skill != TURN_SKILL && skill != APP_SKILL {
-        return Err("listen is lamp-control's only".into());
+        return Err("listen is pai-control's only".into());
     }
     if asks_for_more(wire) || wire.expires_in_ms.is_some() {
         return Err("listen goes alone".into());
@@ -1563,11 +1563,11 @@ fn parse_listen(skill: String, on: bool, wire: &Wire) -> Result<Request, String>
     })
 }
 
-/// A stream for the speaker: lamp-control's alone, with its computer's
+/// A stream for the speaker: pai-control's alone, with its computer's
 /// name and the `expires_in_ms` every ask carries, and nothing else.
 fn parse_stream(skill: String, stream: StreamWire, wire: &Wire) -> Result<Request, String> {
     if skill != TURN_SKILL {
-        return Err("stream is lamp-control's only".into());
+        return Err("stream is pai-control's only".into());
     }
     if asks_for_more(wire) {
         return Err("stream goes alone".into());
@@ -1961,7 +1961,7 @@ impl Ticket {
     }
 
     /// A ticket the voice holds for itself: a say it makes of its own,
-    /// answered to the voice, as lamp-control's turn's prompt is
+    /// answered to the voice, as pai-control's turn's prompt is
     /// ([`crate::control_turn`]).
     pub(crate) fn own(skill: &str) -> (Self, mpsc::Receiver<Answer>) {
         let (answer, answered) = mpsc::channel();
@@ -2000,7 +2000,7 @@ impl Ticket {
 
     /// Answer it. An app's exact line answered `spoken`, played whole, goes
     /// to the second-route worker on `apps/said`, which tells it to the
-    /// model's next turns (`LAMP_APP_MEMORY`, [`crate::app_context::played`],
+    /// model's next turns (`PAI_APP_MEMORY`, [`crate::app_context::played`],
     /// #8422); one cut short goes nowhere.
     pub fn answer(mut self, outcome: Outcome) {
         if matches!(outcome, Outcome::Spoken)
@@ -2030,7 +2030,7 @@ pub(crate) fn ticket_for_test(skill: &str) -> (Ticket, mpsc::Receiver<Answer>) {
 }
 
 /// A ticket of an installed app's exact line, `words` from Gym Coach, as
-/// lamp-control's app socket names it (#8386, #8422).
+/// pai-control's app socket names it (#8386, #8422).
 #[cfg(test)]
 pub(crate) fn app_ticket_for_test(words: &str) -> Ticket {
     let (mut ticket, _answered) = Ticket::own(TURN_SKILL);
@@ -2120,7 +2120,7 @@ pub struct Says {
     order: u64,
     /// When the last skill's sound was played.
     last_sound_us: Option<u64>,
-    /// What a conversation with the lamp holds (`LAMP_SKILL_SAY_WAITS`,
+    /// What a conversation with the lamp holds (`PAI_SKILL_SAY_WAITS`,
     /// #8773): nothing unless the coordinator says so.
     held: Held,
 
@@ -2169,7 +2169,7 @@ impl Says {
     /// `on`, so the socket is there before the microphones open and through
     /// every privacy wait (lamp-52e6, 27 Oct: the socket appeared only five
     /// minutes after the start, when the switch was read open, and
-    /// `lamp-setup shutdown` found no say service). Each run takes it
+    /// `pai-setup shutdown` found no say service). Each run takes it
     /// ([`Self::for_run`]) and hands it back as it ends.
     pub fn start(recordings: Recordings) {
         if let Some(mut says) = Self::from_environment(recordings) {
@@ -2235,7 +2235,7 @@ impl Says {
                 Some(id) => Some(id),
                 None => {
                     eprintln!(
-                        "lamp-voice: the say service's group {name:?} is not known; not started"
+                        "pai-voice: the say service's group {name:?} is not known; not started"
                     );
                     return None;
                 }
@@ -2256,15 +2256,15 @@ impl Says {
                 {
                     match action::Endpoint::start(listener.lines.clone()) {
                         Ok(endpoint) => listener.action = Some(endpoint),
-                        Err(error) => eprintln!("lamp-voice: voice/say unavailable: {error}"),
+                        Err(error) => eprintln!("pai-voice: voice/say unavailable: {error}"),
                     }
                 }
-                eprintln!("lamp-voice: the say service listens at {}", path.display());
+                eprintln!("pai-voice: the say service listens at {}", path.display());
                 Some(says)
             }
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: the say service cannot listen at {}: {error}",
+                    "pai-voice: the say service cannot listen at {}: {error}",
                     path.display()
                 );
                 None
@@ -2857,7 +2857,7 @@ pub fn asked_for(request: &Request, now: std::time::Instant) -> bool {
 }
 
 /// Whether a conversation with the lamp holds `request` while it waits
-/// ([`Says::hold_for_talk`], `LAMP_SKILL_SAY_WAITS`, #8773): a say under
+/// ([`Says::hold_for_talk`], `PAI_SKILL_SAY_WAITS`, #8773): a say under
 /// [`URGENT_FROM`] that nobody asked for ([`asked_for`]), taken as a turn
 /// (a skill's note or words) or a skill's fixed line asked `quiet` (#5999).
 /// A reminder's or Smoky air's 8, a run's yes asked aloud (8, #8414), a
@@ -3249,7 +3249,7 @@ impl Says {
         self.take_of(now_us, Taking::Refused)
     }
 
-    /// [`Self::take`] near the end of the lamp's day (`LAMP_VOICE_DAY_SHED`,
+    /// [`Self::take`] near the end of the lamp's day (`PAI_VOICE_DAY_SHED`,
     /// #7664): what nobody asked for that the model must word waits, for
     /// its own expiry or a new day ([`unasked_worded`]); a reminder the
     /// person set, the lamp's onboarding, fixed words, sounds, and a line
@@ -3349,7 +3349,7 @@ impl Says {
     }
 
     /// [`Self::take_from`], only an ask read at `since_us` or later: with
-    /// `LAMP_REMINDER_WAITS_FOR_POLICY`, a reminder the Policy held takes its
+    /// `PAI_REMINDER_WAITS_FOR_POLICY`, a reminder the Policy held takes its
     /// own skill's ask, sent once the Policy let it go, never an older one
     /// left from another reminder (Seventh on #9186).
     pub fn take_from_since(
@@ -3594,7 +3594,7 @@ fn owner_seen_alone() -> bool {
 }
 
 /// Where a file sound may be read from: a skill's under the skills folder,
-/// a paired computer's clip under lamp-control's.
+/// a paired computer's clip under pai-control's.
 struct Folders {
     sounds: PathBuf,
     clips: PathBuf,
@@ -3734,7 +3734,7 @@ fn serve_client(
                     _ => None,
                 };
                 // A turn start watches its connection while it waits: closed
-                // (its computer went or was revoked, and lamp-control shut
+                // (its computer went or was revoked, and pai-control shut
                 // it), the voice drops it at its next pass ([`ASKER_GONE`]).
                 let mut gone = matches!(request.words, Words::TurnStart { .. })
                     .then(|| Arc::new(AtomicBool::new(false)));
@@ -3967,7 +3967,7 @@ fn read_some(stream: &UnixStream, within: Duration, kept: &mut Vec<u8>) -> Resul
 }
 
 /// Whether a waiting turn start's client has closed its connection (or
-/// lamp-control shut it), looked at without waiting. Bytes after the ask
+/// pai-control shut it), looked at without waiting. Bytes after the ask
 /// line are not the protocol's on a turn start: read and let go, at most
 /// one piece a look, so they never hide the close for long.
 pub(crate) fn asker_went(stream: &UnixStream) -> bool {
@@ -4216,7 +4216,7 @@ pub const CLIP_MOST_FRAMES: u32 = SOUND_RATE * 30;
 pub const CLIP_MOST_BYTES: u64 = 44 + 2 * CLIP_MOST_FRAMES as u64 + 4_096;
 
 /// A paired computer's clip asked for at `path`, read only when its real
-/// place, every link followed, is under lamp-control's clips folder
+/// place, every link followed, is under pai-control's clips folder
 /// `clips`; then held to a skill sound's checks, its format and its
 /// loudness (the speaker's and the ear's bound), with
 /// [`CLIP_MOST_FRAMES`] in place of a chime's 3 s. The reason never repeats
@@ -4231,7 +4231,7 @@ pub fn read_clip(path: &Path, clips: &Path) -> Result<Vec<i16>, String> {
 }
 
 /// A clip's checks of what the file holds: [`decode_sound`]'s, with
-/// [`CLIP_MOST_FRAMES`] in place of a chime's 3 s. lamp-control checks a
+/// [`CLIP_MOST_FRAMES`] in place of a chime's 3 s. pai-control checks a
 /// clip at upload against these (`crates/control`'s `sounds`).
 pub fn decode_clip(bytes: &[u8]) -> Result<Vec<i16>, String> {
     decode_sound_with_limit(bytes, CLIP_MOST_FRAMES)
@@ -4270,7 +4270,7 @@ pub fn read_skill_sound(path: &Path, sounds: &Path) -> Result<Vec<i16>, String> 
 /// without waiting (`O_NOFOLLOW | O_NONBLOCK`, so that a FIFO never holds
 /// the reader), then by the open file's own metadata (`fstat`) a regular
 /// file of at most [`SOUND_MOST_BYTES`]; then [`decode_sound`].
-/// `lamp-skills` checks a skill's sounds at load with this same function
+/// `pai-skills` checks a skill's sounds at load with this same function
 /// (`crates/skills`), so the two never differ. The reason never repeats
 /// the path.
 pub fn read_sound(path: &Path) -> Result<Vec<i16>, String> {
@@ -4365,7 +4365,7 @@ pub fn decode_sound_with_limit(bytes: &[u8], most_frames: u32) -> Result<Vec<i16
     Ok(samples)
 }
 
-/// The skill only root may ask as (the shutdown, `lamp-setup shutdown-now`,
+/// The skill only root may ask as (the shutdown, `pai-setup shutdown-now`,
 /// #3697, `docs/shutdown.md`): its say is the last thing the lamp says.
 pub const SHUTDOWN_SKILL: &str = "shutdown";
 
@@ -4756,12 +4756,12 @@ mod tests {
     #[test]
     fn a_sound_is_asked_by_its_path_read_by_the_socket_and_taken_apart_from_the_says() {
         let asked = parse(
-            r#"{"skill":"chime","sound":"/var/lib/lampOS/skills/chime/sounds/ding.wav","expires_in_ms":60000}"#,
+            r#"{"skill":"chime","sound":"/var/lib/pai/skills/chime/sounds/ding.wav","expires_in_ms":60000}"#,
         )
         .unwrap();
         assert_eq!(
             asked.words,
-            Words::SoundAt("/var/lib/lampOS/skills/chime/sounds/ding.wav".into())
+            Words::SoundAt("/var/lib/pai/skills/chime/sounds/ding.wav".into())
         );
         assert_eq!(asked.words.turn(), None);
         assert!(parse(r#"{"skill":"chime","sound":"sounds/ding.wav","expires_in_ms":1}"#).is_err());
@@ -4830,17 +4830,17 @@ mod tests {
     }
 
     /// A paired computer's clip (docs/control.md, "Sounds"): asked by its
-    /// path under lamp-control's clips folder, read on the client's thread
+    /// path under pai-control's clips folder, read on the client's thread
     /// with a skill sound's checks and 30 s in place of 3, and queued as an
     /// exact line, never as a skill's sound or a turn for the model.
     #[test]
     fn a_clip_is_read_from_the_clips_folder_only_and_queued_as_an_exact_line() {
         let asked =
-            parse(r#"{"skill":"control","clip":"/var/lib/lampos-control/sounds/c_1/a.wav","expires_in_ms":30000}"#)
+            parse(r#"{"skill":"control","clip":"/var/lib/pai-control/sounds/c_1/a.wav","expires_in_ms":30000}"#)
                 .unwrap();
         assert_eq!(
             asked.words,
-            Words::ClipAt("/var/lib/lampos-control/sounds/c_1/a.wav".into())
+            Words::ClipAt("/var/lib/pai-control/sounds/c_1/a.wav".into())
         );
         assert_eq!(asked.words.turn(), None);
         for (line, why) in [
@@ -6093,7 +6093,7 @@ mod tests {
         (talk, 100 * S)
     }
 
-    /// #8773 (`LAMP_SKILL_SAY_WAITS`), on the clock of `voice/state`
+    /// #8773 (`PAI_SKILL_SAY_WAITS`), on the clock of `voice/state`
     /// (#9062): a person's turn, `listening`, `thinking` or `speaking`, opens
     /// a talk and keeps it open, `resting` ends it, and it holds while open
     /// and a minute after its end. A person's new line inside the minute
@@ -6329,7 +6329,7 @@ mod tests {
 
     /// #9766: a say that answers what the person is doing now is never held
     /// by a talk: the WiFi helper's line on the voice-asked WiFi change
-    /// (`lamp-setup`'s `say_as("wifi", ..)`) and lamp-cloud's onboarding
+    /// (`pai-setup`'s `say_as("wifi", ..)`) and pai-cloud's onboarding
     /// note in the person's language (`onboarding_page::say_request`), each
     /// as its own caller sends it. The same lines from any other caller, and
     /// a normal skill's text from the WiFi helper, are held as ever.
@@ -6358,7 +6358,7 @@ mod tests {
         }
     }
 
-    /// #9766, the Lead's decision: the first stand's line (lamp-body's
+    /// #9766, the Lead's decision: the first stand's line (pai-body's
     /// priority-5 text, the owner's words swapped in as it is taken) is the
     /// lamp's own, not an answer to the person, so a talk holds it by design:
     /// not begun within the minute after the talk, begun once it is over.
@@ -6403,7 +6403,7 @@ mod tests {
         assert!(says.newly_held().is_empty() && says.held_ended().is_empty());
     }
 
-    /// #8773: lamp-skills counts a run unsaid when its say ends with no
+    /// #8773: pai-skills counts a run unsaid when its say ends with no
     /// `begun` (`Runs::unsaid`, then `Engine::unsaid` and its 30 s retry).
     /// While a talk holds a say it is told nothing at all, on any pass:
     /// never `dropped`, `refused`, `unsaid` or `expired`, not even past what
@@ -6462,11 +6462,11 @@ mod tests {
         );
     }
 
-    /// lamp-skills' life for a say whose skill names no `expires`
+    /// pai-skills' life for a say whose skill names no `expires`
     /// (`pai_skills::SAY_EXPIRES_MS`), Stuffy air's.
     const SKILLS_LIFE_MS: u64 = 30_000;
 
-    /// A skill's note at priority 5 as lamp-skills asks for it through the
+    /// A skill's note at priority 5 as pai-skills asks for it through the
     /// socket, read at `read_at_us`: its life `expires_in_ms` from then, as
     /// the socket's thread reads it ([`Request::expires_at_us`]).
     fn skills_ask(
@@ -6507,7 +6507,7 @@ mod tests {
         says.hold_for_talk(waits && talk.holds(now_us), now_us);
     }
 
-    /// #8773, the P1 on #9078: Stuffy air names no `expires`, so lamp-skills
+    /// #8773, the P1 on #9078: Stuffy air names no `expires`, so pai-skills
     /// asks its line with a 30 s life ([`SKILLS_LIFE_MS`]), once the voice
     /// has rested 5 s (its `[[while]]`): at 105 s, the talk over at 100 s.
     /// Held from then, its life is paused: it is not `expired` at 135 s,
@@ -7466,8 +7466,8 @@ mod tests {
 
     #[test]
     fn a_group_is_found_by_name() {
-        let groups = "root:x:0:\nlampos:x:998:voice\naudio:x:29:lampos\n";
-        assert_eq!(group_id(groups, "lampos"), Some(998));
+        let groups = "root:x:0:\npai:x:998:voice\naudio:x:29:pai\n";
+        assert_eq!(group_id(groups, "pai"), Some(998));
         assert_eq!(group_id(groups, "audio"), Some(29));
         assert_eq!(group_id(groups, "lamp"), None);
         assert_eq!(group_id("broken", "broken"), None);
@@ -7632,7 +7632,7 @@ mod tests {
     /// socket is the voice user's alone without a group.
     /// lamp-52e6, 27 Oct (#3697): the say socket appeared only when the
     /// privacy switch was read open, five minutes after the voice started,
-    /// so `lamp-setup shutdown` found no say service. Bound at the start, it
+    /// so `pai-setup shutdown` found no say service. Bound at the start, it
     /// is there through the privacy wait and answers there at once, nothing
     /// said; each run takes it and hands it back; the voice's end removes it.
     #[test]
@@ -8047,7 +8047,7 @@ mod tests {
         assert_eq!(turn, format!("{AS_WRITTEN} Welcome back!"));
     }
 
-    /// #6071's V2: lamp-skills' ask for a skill's task's read-back is
+    /// #6071's V2: pai-skills' ask for a skill's task's read-back is
     /// `task_yes`, alone, under urgent; it has no words of its own, so it
     /// is never a turn as it is (the client's thread builds its note).
     #[test]
@@ -8174,7 +8174,7 @@ mod tests {
         }
     }
 
-    /// #4209: lamp-control names the computer that asks an exact line, so
+    /// #4209: pai-control names the computer that asks an exact line, so
     /// the lamp can say whose words they were: `by`, with control's exact
     /// `text` only, a plain name.
     #[test]
@@ -8196,7 +8196,7 @@ mod tests {
             (
                 r#"{"skill":"reminder","text":"x","exact":true,"by":"a","expires_in_ms":1}"#
                     .to_owned(),
-                "by is lamp-control's alone",
+                "by is pai-control's alone",
             ),
             (
                 r#"{"skill":"control","text":"x","exact":true,"by":"","expires_in_ms":1}"#
@@ -8219,7 +8219,7 @@ mod tests {
         }
     }
 
-    /// #8386's stopgap: lamp-control names the installed app an exact line
+    /// #8386's stopgap: pai-control names the installed app an exact line
     /// is from (`app`, `app_name`, beside `by`): kept on the line, its title
     /// tidied; refused alone, without `by`, without exact words, or with an
     /// id that is no app's.
@@ -8269,7 +8269,7 @@ mod tests {
     /// #8386's stopgap, across the process boundary (#8422): an app's exact
     /// line answered `spoken` goes to the worker on `apps/said` and nothing
     /// is kept in this process; one dropped (cut short), a computer's line
-    /// with no app, or any with `LAMP_APP_MEMORY` off is not published.
+    /// with no app, or any with `PAI_APP_MEMORY` off is not published.
     #[test]
     fn an_apps_line_played_whole_is_published_for_the_worker() {
         let _serial = crate::app_context::SERIAL
@@ -8488,7 +8488,7 @@ mod tests {
         assert_eq!(ticket.spoken_line(), None);
     }
 
-    /// A paired computer's `exact` text (lamp-control's `say`): any caller
+    /// A paired computer's `exact` text (pai-control's `say`): any caller
     /// may ask it, only with `text`, never with `cache`; it is no written
     /// turn for the model.
     #[test]
@@ -8638,7 +8638,7 @@ mod tests {
                     r#"{"skill":"pomodoro","turn":"start","expires_in_ms":5000}"#,
                     caller
                 ),
-                Err("turn is lamp-control's only".into())
+                Err("turn is pai-control's only".into())
             );
         }
         let long = "a".repeat(MOST_WORDS_BYTES + 1);
@@ -8730,7 +8730,7 @@ mod tests {
         ] {
             assert_eq!(parse(&line).map(|_| ()), Err(why), "{line}");
         }
-        // A say of lamp-control's is still a say.
+        // A say of pai-control's is still a say.
         assert_eq!(
             words(r#"{"skill":"control","text":"Hello.","expires_in_ms":5000}"#),
             Ok(Words::Text("Hello.".into()))
@@ -8826,7 +8826,7 @@ mod tests {
         ticket.answer(Outcome::Spoken);
     }
 
-    /// Through the socket: lamp-control's turn start waits (the voice never
+    /// Through the socket: pai-control's turn start waits (the voice never
     /// takes it), its connection is shut, and at the next pass it is gone,
     /// answered `dropped` with [`ASKER_GONE`] to nobody.
     #[test]
@@ -8878,7 +8878,7 @@ mod tests {
             words(r#"{"skill":"control","listen":true}"#),
             Ok(Words::Listen(true))
         );
-        // The app's mic.set (#9036): lamp-cloud's only, by its unit's
+        // The app's mic.set (#9036): pai-cloud's only, by its unit's
         // cgroup, and a clear only, never a mute.
         assert_eq!(
             parse_from(r#"{"skill":"app","listen":true}"#, Caller::Cloud)
@@ -8888,7 +8888,7 @@ mod tests {
         for caller in [Caller::Other, Caller::WifiHelper] {
             assert_eq!(
                 parse_from(r#"{"skill":"app","listen":true}"#, caller).map(|request| request.words),
-                Err("skill app is asked by lamp-cloud only".into())
+                Err("skill app is asked by pai-cloud only".into())
             );
         }
         assert_eq!(
@@ -8897,16 +8897,16 @@ mod tests {
             Err("the app may only clear the mute".into())
         );
         assert!(in_cloud_unit(
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n"
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n"
         ));
         assert!(!in_cloud_unit(
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n"
+            "0::/pai.slice/pai-parts.slice/pai-skills.service\n"
         ));
-        assert!(!in_cloud_unit("0::/lamp-cloud.service/extra\n"));
+        assert!(!in_cloud_unit("0::/pai-cloud.service/extra\n"));
         for caller in [Caller::Other, Caller::WifiHelper] {
             assert_eq!(
                 parse_from(r#"{"skill":"pomodoro","listen":false}"#, caller),
-                Err("listen is lamp-control's only".into())
+                Err("listen is pai-control's only".into())
             );
         }
         for line in [
@@ -8944,7 +8944,7 @@ mod tests {
         );
         assert_eq!(
             parse(r#"{"skill":"pomodoro","stream":{"by":"desk"},"expires_in_ms":30000}"#),
-            Err("stream is lamp-control's only".into())
+            Err("stream is pai-control's only".into())
         );
         // Without an expiry it is no say request, as every ask.
         assert_eq!(

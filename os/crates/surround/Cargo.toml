@@ -42,5 +42,5 @@ tower = { version = "0.5", features = ["util"] }
 workspace = true
 
 [[bin]]
-name = "lamp-surround"
+name = "pai-surround"
 path = "src/main.rs"

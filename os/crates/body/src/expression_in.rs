@@ -21,7 +21,7 @@ use pai_msgs::{EXPRESSION_LEASE_US, ExpressionBody};
 use std::{f64::consts::TAU, io, sync::mpsc, thread, time::Duration};
 
 /// `on` for the body to take what Expression asks. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_EXPRESSION_BODY";
+pub const ENVIRONMENT: &str = "PAI_EXPRESSION_BODY";
 /// A servo's turn is 4,096 counts.
 pub const COUNTS_A_RADIAN: f64 = 4096.0 / TAU;
 /// A request made this far ahead of the body's own clock is not taken: the

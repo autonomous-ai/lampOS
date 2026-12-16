@@ -124,7 +124,7 @@ impl Clip {
         None
     }
 
-    /// The conservative timeout used by lamp-skills, including the historical
+    /// The conservative timeout used by pai-skills, including the historical
     /// margin for entering and leaving a gesture at rest. Playback itself
     /// uses `at_within`. Cache by the static frames and the speed ceiling.
     pub(crate) fn timeout_us(&self, ceiling: f32) -> u64 {

@@ -803,7 +803,7 @@ fn a_break_reading_a_burst_ends_each_span_with_its_own_start() {
 
 /// The offline sweep's bar ([`Feed::with_gate_dbfs`]): at
 /// `f64::NEG_INFINITY` every window is read, silence too; at -60 dBFS a
-/// window at -55 is read that lamp-eyes' -50 leaves unread.
+/// window at -55 is read that pai-eyes' -50 leaves unread.
 #[test]
 fn the_sweeps_bar_reads_every_window_or_a_softer_one() {
     let unread = |bar: Option<f64>, level: i16| {

@@ -1,4 +1,4 @@
-//! `LAMP_SERVICE_RECORDS_TOLD` (the connector records plan, PR 1b): the
+//! `PAI_SERVICE_RECORDS_TOLD` (the connector records plan, PR 1b): the
 //! owner's turns are told their recent service records, the status only
 //! when someone else may be here; recall finds a record by its words; what
 //! a read found stays quoted service data; off, nothing is told.
@@ -268,7 +268,7 @@ fn nothing_is_told_with_the_switch_off() {
     assert_eq!(note_now(Some(OWNER), true, NOW, ZONE), None);
     on_for_test(true);
     records_on(false);
-    assert!(!on(), "told acts only with LAMP_SERVICE_RECORDS on");
+    assert!(!on(), "told acts only with PAI_SERVICE_RECORDS on");
     assert_eq!(note_now(Some(OWNER), true, NOW, ZONE), None);
     records_on(true);
 }
@@ -644,7 +644,7 @@ fn the_byte_cut_drops_reads_and_cancels_before_a_done_write() {
     println!("note, {} bytes:\n{note}", note.len());
 }
 
-/// With `LAMP_SERVICE_REDO` on, each write the note tells carries its
+/// With `PAI_SERVICE_REDO` on, each write the note tells carries its
 /// record key and the note says to give it as `from_record`, so "do it
 /// again at 8 PM" can name the record; a read carries none (a read is not
 /// redone), nor does the brief note. Recall gives a write's key too. Off,

@@ -8,7 +8,7 @@ use std::{
 const WAIT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::ZERO;
 const NAME: &str = "test/work";
-const STEM: &str = "lamp_msgs/Work";
+const STEM: &str = "pai_msgs/Work";
 struct Fixture(Bus);
 impl Fixture {
     fn new() -> Self {
@@ -249,11 +249,11 @@ fn undiscoverable_actions_are_rejected_before_opening_either_service() {
     let f = Fixture::new();
     let allowed = &[Writer::new("lamp-test.service", "root")];
     for (name, stem) in [
-        ("ping", "lamp_msgs/Ping"),
-        (NAME, "lamp_msgs/"),
+        ("ping", "pai_msgs/Ping"),
+        (NAME, "pai_msgs/"),
         (NAME, "other/Ping"),
-        (NAME, "lamp_msgs/nested/Ping"),
-        (NAME, "lamp_msgs/ABCDEFGHIJKLMNOPQRST"),
+        (NAME, "pai_msgs/nested/Ping"),
+        (NAME, "pai_msgs/ABCDEFGHIJKLMNOPQRST"),
     ] {
         for error in [
             Server::bind(&f.0, name, stem, "worker", allowed).err(),
@@ -272,12 +272,12 @@ fn undiscoverable_actions_are_rejected_before_opening_either_service() {
     let _server = Server::bind(
         &f.0,
         "demo/nested/ping",
-        "lamp_msgs/Ping",
+        "pai_msgs/Ping",
         "worker",
         allowed,
     )
     .unwrap();
-    let _client = Client::new(&f.0, "demo/nested/ping", "lamp_msgs/Ping", "tester").unwrap();
+    let _client = Client::new(&f.0, "demo/nested/ping", "pai_msgs/Ping", "tester").unwrap();
     assert!(
         f.0.declaration("demo/nested/ping/cancel/request")
             .unwrap()

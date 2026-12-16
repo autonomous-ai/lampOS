@@ -5,9 +5,9 @@ use pai_apps::testing::StubApp;
 fn a_good_app_passes_and_net_picks_the_unit() {
     let mut app = StubApp::good("english-lessons");
     assert_eq!(check(&app, Some(200)), Ok(()));
-    assert_eq!(unit_of(&app), "lamp-app@english-lessons.service");
+    assert_eq!(unit_of(&app), "pai-app@english-lessons.service");
     app.net = true;
-    assert_eq!(unit_of(&app), "lamp-app-net@english-lessons.service");
+    assert_eq!(unit_of(&app), "pai-app-net@english-lessons.service");
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn bad_name_entry_version_and_title_are_refused() {
 
 #[test]
 fn the_door_list_matches_lamp_controls_own() {
-    // lamp-control is not a dependency (it is a server); the list is copied,
+    // pai-control is not a dependency (it is a server); the list is copied,
     // so a drift is caught here.
     let source = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),

@@ -1,7 +1,7 @@
 //! The yeses another part reads (#5500, `docs/onboarding.md`, "Face
-//! expressions" and "Room sounds"): face expressions for lamp-eyes, on a
-//! lamp with no privacy slide room sounds for lamp-ears, and the
-//! owner's yes to seen activity for lamp-seen
+//! expressions" and "Room sounds"): face expressions for pai-eyes, on a
+//! lamp with no privacy slide room sounds for pai-ears, and the
+//! owner's yes to seen activity for pai-seen
 //! (#6543), given by voice at any time, not at onboarding. Each is a file in
 //! [`FOLDER`], present only while the yes stands:
 //! `{"version":1,KEY:"yes","at_unix_s":N,"by":BY,"rev":REV}`, `root:lampos`
@@ -10,9 +10,9 @@
 //! compare-and-set on [`rev`].
 //!
 //! The voice writes one on a spoken yes (`"by":"voice"`), and
-//! root's helper (`lamp-setup change`) on the owner's switch in the app
+//! root's helper (`pai-setup change`) on the owner's switch in the app
 //! (`"by":"app"`, `consent.set`). One copy of the
-//! names and the file's shape, read by `lamp-cloud`, the helper and the
+//! names and the file's shape, read by `pai-cloud`, the helper and the
 //! voice. The readers (`pai_eyes::seems`, `pai_ears::classes`,
 //! `pai_seen::opt_in`, [`crate::Faces::for_skills`]) read only `KEY`, all
 //! with one rule, [`allowed`] (#7767): a kept `"yes"` is on, a kept `"no"`
@@ -29,9 +29,9 @@ use std::path::{Path, PathBuf};
 /// `if`, the revision the app last saw, [`rev`]).
 pub const KINDS: [&str; 2] = ["consent.get", "consent.set"];
 
-/// The folder both yeses are kept in (`deploy/product/lampos.conf`: 0750
+/// The folder both yeses are kept in (`deploy/product/pai.conf`: 0750
 /// `root:lampos`).
-pub const FOLDER: &str = "/var/lib/lampOS/consent";
+pub const FOLDER: &str = "/var/lib/pai/consent";
 
 /// The face expressions yes's key, in the file and on the wire.
 pub const FACE_EXPRESSIONS: &str = "face_expressions";
@@ -39,7 +39,7 @@ pub const FACE_EXPRESSIONS: &str = "face_expressions";
 pub const ROOM_SOUNDS: &str = "room_sounds";
 
 /// The owner's yes to seen activity's key (#6543), in the file and on the
-/// wire: lamp-seen may look, now and then, at what they do at the desk.
+/// wire: pai-seen may look, now and then, at what they do at the desk.
 pub const SEEN_ACTIVITY: &str = "seen_activity";
 
 /// The keys, each with its file's name in [`FOLDER`].
@@ -63,7 +63,7 @@ pub const STATE_MOST_BYTES: u64 = 4096;
 pub const REV_MOST: usize = 64;
 
 /// A key's revision while no yes stands and the state is missing, can't be
-/// read or names no revision for it, as `lamp-cloud` reads it: never equal
+/// read or names no revision for it, as `pai-cloud` reads it: never equal
 /// to what a holder finds, since [`Held::revs`] first puts a fresh boundary
 /// in its place. There is no revision for "never changed": a root writer
 /// at start (the voice's storage, the change helper) puts the boundary in
@@ -90,7 +90,7 @@ fn fits(rev: &str) -> bool {
 }
 
 /// `consent.set`'s `if`, checked: the revision the app last saw for the
-/// key ([`rev`]), as [`fits`] says. One copy of the rule, for `lamp-cloud`
+/// key ([`rev`]), as [`fits`] says. One copy of the rule, for `pai-cloud`
 /// and the helper.
 pub fn fit_rev(rev: Option<&Value>) -> Result<&str, &'static str> {
     rev.and_then(Value::as_str)
@@ -202,7 +202,7 @@ pub fn rev_of(kept: &Kept, key: &str, revs: &Revs) -> String {
 pub const SNAPSHOT_TRIES: usize = 5;
 
 /// Each of `keys` as the lamp keeps it now, its yes and its revision read
-/// together, for a reader that holds nothing (`lamp-cloud`): the state is
+/// together, for a reader that holds nothing (`pai-cloud`): the state is
 /// read before and after the files, and all read again while it changed
 /// in between. Every change keeps a fresh revision in the state before it
 /// touches a file ([`Held`]), so a yes and a revision from one unchanged
@@ -718,7 +718,7 @@ impl Kept {
 /// off either way; off, a missing file is no, as before. Off unless set; on
 /// in the product's units (`docs/switches.md`). Health and crash reports are
 /// not under it: [`reports_by_default`].
-pub const NOTICING_BY_DEFAULT: &str = "LAMP_NOTICING_BY_DEFAULT";
+pub const NOTICING_BY_DEFAULT: &str = "PAI_NOTICING_BY_DEFAULT";
 
 /// `by` for a yes nobody gave: no file is kept and
 /// [`NOTICING_BY_DEFAULT`] is on. Never written.
@@ -739,7 +739,7 @@ pub fn noticing_by_default() -> bool {
 /// product owner's call of 25 Nov 2026: health and crash reports are on
 /// unless a person kept a no (at setup, or later in the app). Apart from
 /// [`noticing_by_default`], which desk pictures, face expressions and room
-/// sounds keep. Read by lamp-cloud's reports and setup's status.
+/// sounds keep. Read by pai-cloud's reports and setup's status.
 pub fn reports_by_default() -> bool {
     true
 }
@@ -747,7 +747,7 @@ pub fn reports_by_default() -> bool {
 /// The done mark of the voice's migration of earlier nos (#7767, the first
 /// builder's c7002724376 and c7003588081), in the consent folder beside the
 /// files: written once, with [`NOTICING_BY_DEFAULT`] on, after every no a
-/// person gave before the default is kept as one (`lamp-voice`'s
+/// person gave before the default is kept as one (`pai-voice`'s
 /// `onboarding/storage.rs`, `keep_old_nos`). Until it is there, a missing
 /// file is no to every reader ([`read_or`]), so a migration that never ran
 /// or failed half way leaves the lamp off, never on.
@@ -1347,7 +1347,7 @@ mod tests {
     fn reports_are_on_by_default_whatever_the_noticing_switch_says() {
         const NAME: &str =
             "consent::tests::reports_are_on_by_default_whatever_the_noticing_switch_says";
-        const CHILD: &str = "LAMP_MSGS_TEST_REPORTS_DEFAULT_SWITCH";
+        const CHILD: &str = "PAI_MSGS_TEST_REPORTS_DEFAULT_SWITCH";
         if let Ok(switch) = std::env::var(CHILD) {
             assert_eq!(noticing_by_default(), switch == "on", "{switch:?}");
             assert!(reports_by_default(), "{switch:?}");

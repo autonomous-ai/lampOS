@@ -29,5 +29,5 @@ sha2.workspace = true
 workspace = true
 
 [[bin]]
-name = "lamp-controls"
+name = "pai-controls"
 path = "src/main.rs"

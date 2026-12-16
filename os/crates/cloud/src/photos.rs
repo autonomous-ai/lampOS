@@ -1,14 +1,14 @@
 //! A face from a photo the app sends (`faces.add_photo`, the first builder on
-//! #1968, 22:19): lamp-cloud's side. The photo comes over the lamp's own
+//! #1968, 22:19): pai-cloud's side. The photo comes over the lamp's own
 //! account channel (`fa_channel`, which only the lamp's signed-in account
 //! may publish to), is written into the eyes' photo folder (mode 0600, a new
 //! file), and the eyes are asked `{"remember":NAME,"photo":FILE}`. The eyes
 //! read it once and remove it, and keep its face **unconfirmed** until its
 //! person says yes at the lamp (`docs/eyes.md`, "A face from a photo"). If
-//! the eyes never take it, lamp-cloud removes it: the photo is never kept.
+//! the eyes never take it, pai-cloud removes it: the photo is never kept.
 //!
-//! Off unless `LAMP_PHOTO_FACES=on`, with the eyes' folder
-//! (`LAMP_EYES_PHOTO_DIR`) and request socket (`LAMP_EYES_WHO_SOCKET`).
+//! Off unless `PAI_PHOTO_FACES=on`, with the eyes' folder
+//! (`PAI_EYES_PHOTO_DIR`) and request socket (`PAI_EYES_WHO_SOCKET`).
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::{
@@ -18,9 +18,9 @@ use std::{
     time::Duration,
 };
 
-pub const ENVIRONMENT: &str = "LAMP_PHOTO_FACES";
-pub const DIR_ENVIRONMENT: &str = "LAMP_EYES_PHOTO_DIR";
-pub const SOCKET_ENVIRONMENT: &str = "LAMP_EYES_WHO_SOCKET";
+pub const ENVIRONMENT: &str = "PAI_PHOTO_FACES";
+pub const DIR_ENVIRONMENT: &str = "PAI_EYES_PHOTO_DIR";
+pub const SOCKET_ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
 /// The largest photo taken, as the eyes take it.
 pub const MOST_BYTES: usize = 8 << 20;
 /// A name as the eyes keep one, at most.
@@ -105,7 +105,7 @@ pub fn told(answer: &Value) -> Result<Value, String> {
 
 /// Writes the photo as a new file in the folder (0600), asks the eyes, and
 /// removes the file if it is still there: answered or not, nothing of it is
-/// kept by lamp-cloud. `stamp` names the file.
+/// kept by pai-cloud. `stamp` names the file.
 pub fn add(place: &Place, name: &str, photo: &[u8], stamp: u64) -> Result<Value, String> {
     let file = format!("app-{stamp}.jpg");
     let path = place.dir.join(&file);
@@ -177,18 +177,18 @@ mod tests {
             move |name: &str| match name {
                 ENVIRONMENT => Some(on.to_owned()),
                 DIR_ENVIRONMENT => Some(dir.to_owned()),
-                SOCKET_ENVIRONMENT => Some("/run/lampos-eyes/who.sock".to_owned()),
+                SOCKET_ENVIRONMENT => Some("/run/pai-eyes/who.sock".to_owned()),
                 _ => None,
             }
         };
         assert_eq!(
-            Place::from(env("on", "/run/lampos-photos")),
+            Place::from(env("on", "/run/pai-photos")),
             Some(Place {
-                dir: "/run/lampos-photos".into(),
-                socket: "/run/lampos-eyes/who.sock".into()
+                dir: "/run/pai-photos".into(),
+                socket: "/run/pai-eyes/who.sock".into()
             })
         );
-        assert_eq!(Place::from(env("off", "/run/lampos-photos")), None);
+        assert_eq!(Place::from(env("off", "/run/pai-photos")), None);
         assert_eq!(Place::from(env("on", "photos")), None);
         assert_eq!(Place::from(|_| None), None);
     }

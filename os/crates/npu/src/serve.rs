@@ -10,8 +10,8 @@
 //! - `{"op":"status"}` → what the service has (`Service::status`).
 //!
 //! The socket is in the service's own runtime folder (0700, `lampos`'s), so
-//! only lamp-control and the lamp's own parts reach it; an app reaches
-//! `pose` only through lamp-control, whose grant check comes first.
+//! only pai-control and the lamp's own parts reach it; an app reaches
+//! `pose` only through pai-control, whose grant check comes first.
 use crate::service::{Conditions, Service};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use pai_msgs::{BoardHeat, HeatLevel};
@@ -80,7 +80,7 @@ pub fn answer(
 }
 
 /// The lamp's privacy and the board's heat, from the bus under `root`:
-/// private when the microphone's privacy lease says so (as lamp-control's
+/// private when the microphone's privacy lease says so (as pai-control's
 /// watch reads `voice/privacy`), or when the bus can't be read; the heat
 /// ok when none is said or it has run out (`BoardHeat`'s own rule).
 pub fn conditions(root: &Path) -> Conditions {

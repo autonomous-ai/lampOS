@@ -1,5 +1,5 @@
-//! The two doors: the admin socket, which only `lamp-cloud.service` may
-//! ask, and the tools' call socket, which only `lamp-voice.service` may
+//! The two doors: the admin socket, which only `pai-cloud.service` may
+//! ask, and the tools' call socket, which only `pai-voice.service` may
 //! call. Each takes one JSON line and answers one, and each refuses any
 //! other peer before reading its line (by `SO_PEERCRED` and its cgroup, as
 //! setup's keys helper does).
@@ -25,7 +25,7 @@ use std::{
 };
 
 /// The admin socket on a lamp.
-pub const ADMIN_SOCKET: &str = "/run/lampos-services/admin.sock";
+pub const ADMIN_SOCKET: &str = "/run/pai-services/admin.sock";
 /// The longest admin line read: a connector's data with its tokens.
 pub const ADMIN_LINE_MOST: usize = 32_768;
 /// The longest tool call line read.
@@ -35,21 +35,21 @@ pub const PEER_WITHIN: Duration = Duration::from_secs(5);
 /// The most connections answered at once.
 pub const AT_ONCE: usize = 8;
 
-/// Where the system's manager puts `lamp-cloud.service`, the admin
-/// socket's one asker (`Slice=lampos-parts.slice`).
-pub const ADMIN_ASKER_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-cloud.service";
-/// Where it puts `lamp-voice.service`, the tools' one caller
-/// (`Slice=lampos-voice.slice`).
-pub const TOOLS_ASKER_CGROUP: &str = "/lampos.slice/lampos-voice.slice/lamp-voice.service";
-/// Where it puts `lamp-skills.service` (`Slice=lampos-parts.slice`): with
-/// `LAMP_SKILL_READS=on`, a second caller of the tools' socket, for a made
+/// Where the system's manager puts `pai-cloud.service`, the admin
+/// socket's one asker (`Slice=pai-parts.slice`).
+pub const ADMIN_ASKER_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
+/// Where it puts `pai-voice.service`, the tools' one caller
+/// (`Slice=pai-voice.slice`).
+pub const TOOLS_ASKER_CGROUP: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
+/// Where it puts `pai-skills.service` (`Slice=pai-parts.slice`): with
+/// `PAI_SKILL_READS=on`, a second caller of the tools' socket, for a made
 /// skill's read alone ([`Services::skill_tool`], #5288).
-pub const SKILLS_ASKER_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-skills.service";
-/// Where it puts `lamp-control.service` (`Slice=lampos-parts.slice`):
+pub const SKILLS_ASKER_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-skills.service";
+/// Where it puts `pai-control.service` (`Slice=pai-parts.slice`):
 /// a third caller of the tools' socket, for a skill
-/// run's read or a write it prepares, under the grants lamp-control holds it
+/// run's read or a write it prepares, under the grants pai-control holds it
 /// to ([`Services::run_tool`], #6432).
-pub const CONTROL_ASKER_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-control.service";
+pub const CONTROL_ASKER_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-control.service";
 /// What a skill run's call to anything but a read or a write is told.
 pub const RUN_READS_AND_WRITES_ONLY: &str =
     "a skill's run may only read a linked service or prepare a write to it";
@@ -86,7 +86,7 @@ pub fn read_back_sha256(read_back: &str) -> String {
 /// the note writes it ([`run_read_back_bytes`]), before the skill's name
 /// (said twice there) and the service's code ([`run_read_back_room`]):
 /// `pai_gemini::wire::MAX_NOTE_BYTES` (1,024) less the note's fixed words,
-/// its 32-character send id and three digits of time left (lamp-voice's
+/// its 32-character send id and three digits of time left (pai-voice's
 /// `run_write_yes::RunWrite::note`, whose test holds it to this exactly).
 /// The voice never cuts a longer one, only says it was too long and sends
 /// nothing, so a run's write over it is refused here, held nowhere, with
@@ -121,7 +121,7 @@ pub const FIXED_RUNS_KEPT: usize = 32;
 /// What a skill run's prepared write tells it: nothing went.
 pub const RUN_HELD: &str = "Nothing is sent. The lamp reads it back to the person and sends it only if they say yes; say nothing of it as sent.";
 /// The most a skill run's whole answer line may be, its line break with
-/// it: lamp-control reads at most 8 KiB of it
+/// it: pai-control reads at most 8 KiB of it
 /// (`pai_control::services::ANSWER_MOST`), and 1 KiB is kept spare. A run
 /// is not the voice, so the voice's 4 KB ([`ANSWER_MOST`]) is not its
 /// bound; a longer read is cut to fit ([`run_read_fitted`]).
@@ -137,7 +137,7 @@ pub const RUN_CUTS_MOST: usize = 256;
 /// What a skill's call to anything but a read is told.
 pub const SKILL_READS_ONLY: &str = "a skill may only read a linked service";
 /// What a skill's call to anything but a read or its approved write is
-/// told, with `LAMP_SKILL_WRITES=on`.
+/// told, with `PAI_SKILL_WRITES=on`.
 pub const SKILL_READS_AND_WRITES_ONLY: &str =
     "a skill may only read a linked service or make its approved write";
 
@@ -197,7 +197,7 @@ pub enum Admin {
     /// The owner's yes to a made skill's writes, from the app (#6066):
     /// `{"skill", "writes": [...]}`, as [`Services::skill_write_approve`].
     ApproveSkillWrites(Value),
-    /// An uploaded skill's keys, from the app (`LAMP_SKILL_SECRETS`):
+    /// An uploaded skill's keys, from the app (`PAI_SKILL_SECRETS`):
     /// listed, one set or unset, or all dropped as it is removed
     /// ([`skill_secrets::Ask`], its value hidden).
     SkillSecrets(skill_secrets::Ask),
@@ -324,10 +324,10 @@ pub struct Services<H, M> {
     pub mail: M,
     /// For refresh; without it an OAuth token is used until it expires.
     pub backend: Option<Backend>,
-    /// `LAMP_SKILL_READS=on`: `lamp-skills` may call the tools' socket, for
+    /// `PAI_SKILL_READS=on`: `pai-skills` may call the tools' socket, for
     /// `service_read` alone ([`Services::skill_tool`]).
     pub skill_reads: bool,
-    /// `LAMP_SKILL_WRITES=on`: `lamp-skills` may make a made skill's
+    /// `PAI_SKILL_WRITES=on`: `pai-skills` may make a made skill's
     /// fixed write the owner said yes to ([`Services::skill_write`]).
     pub skill_writes: bool,
     /// The installed skills, where each one's package hash is read
@@ -350,9 +350,9 @@ pub struct Services<H, M> {
     /// send a run.
     fixed_runs: Mutex<std::collections::VecDeque<String>>,
     pub desk: Desk,
-    /// `LAMP_SKILL_SECRETS=on`: an uploaded skill's keys, in the store's
+    /// `PAI_SKILL_SECRETS=on`: an uploaded skill's keys, in the store's
     /// `skill-secrets` folder, set from the app and asked for by
-    /// lamp-tasks for a run ([`skill_secrets`]); none off.
+    /// pai-tasks for a run ([`skill_secrets`]); none off.
     pub skill_secrets: Option<skill_secrets::Secrets>,
     /// `--run-calls` (the linked-service memory plan, slice 4): the last 64
     /// calls across all skill runs, no content, for the voice's
@@ -500,7 +500,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         }
     }
 
-    /// With `LAMP_SKILL_SECRETS` as `on` gives it: the keys kept in the
+    /// With `PAI_SKILL_SECRETS` as `on` gives it: the keys kept in the
     /// store's own folder, for the skills in [`Self::skills_dir`] (set
     /// first), and those of a skill no longer there dropped now.
     pub fn with_skill_secrets(mut self, on: bool) -> Self {
@@ -512,8 +512,8 @@ impl<H: Http, M: Mail> Services<H, M> {
         self
     }
 
-    /// Whether a peer in `cgroup` is `lamp-tasks` on the tools' door with
-    /// `LAMP_SKILL_SECRETS=on`: then [`skill_secrets::Secrets::run`]
+    /// Whether a peer in `cgroup` is `pai-tasks` on the tools' door with
+    /// `PAI_SKILL_SECRETS=on`: then [`skill_secrets::Secrets::run`]
     /// answers it, and nothing else.
     pub fn secrets_caller(&self, door: Door, cgroup: &str) -> bool {
         door == Door::Tools
@@ -521,19 +521,19 @@ impl<H: Http, M: Mail> Services<H, M> {
             && from_asker(cgroup, skill_secrets::RUN_ASKER_CGROUP)
     }
 
-    /// lamp-tasks' ask for a run's keys, and the journal's line (counts
+    /// pai-tasks' ask for a run's keys, and the journal's line (counts
     /// only).
     pub fn run_secrets(&self, line: &str) -> (Value, String) {
         match &self.skill_secrets {
             Some(secrets) => secrets.run(line),
             None => (
                 json!({"ok": false, "error": skill_secrets::OFF}),
-                "a skill's run asked for keys with LAMP_SKILL_SECRETS off".into(),
+                "a skill's run asked for keys with PAI_SKILL_SECRETS off".into(),
             ),
         }
     }
 
-    /// With `LAMP_SKILL_WRITES` as `on` gives it.
+    /// With `PAI_SKILL_WRITES` as `on` gives it.
     pub fn with_skill_writes(mut self, on: bool) -> Self {
         self.skill_writes = on;
         self
@@ -572,7 +572,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             .is_some_and(|read| read["private"] == true)
     }
 
-    /// Whether a peer in `cgroup` is `lamp-skills` on the tools' door with
+    /// Whether a peer in `cgroup` is `pai-skills` on the tools' door with
     /// a skill's read or write switch on: then [`Self::skill_tool`] answers
     /// it. Any other cgroup is refused at the door.
     pub fn skill_caller(&self, door: Door, cgroup: &str) -> bool {
@@ -588,13 +588,13 @@ impl<H: Http, M: Mail> Services<H, M> {
         self
     }
 
-    /// Whether a peer in `cgroup` is `lamp-control` on the tools' door:
+    /// Whether a peer in `cgroup` is `pai-control` on the tools' door:
     /// then [`Self::run_tool`] answers it.
     pub fn run_caller(&self, door: Door, cgroup: &str) -> bool {
         door == Door::Tools && from_asker(cgroup, CONTROL_ASKER_CGROUP)
     }
 
-    /// A skill run's call, sent on by lamp-control (#6432), which has held
+    /// A skill run's call, sent on by pai-control (#6432), which has held
     /// it to the run's one-run token and its grants (`<service>-read`,
     /// `<service>-write`): `{"op":"call","name","args","skill"}`.
     /// `service_read` is answered as a made skill's read is quoted (a
@@ -613,7 +613,7 @@ impl<H: Http, M: Mail> Services<H, M> {
     }
 
     /// A skill run's call kept for the voice (`--run-calls`): its run (the
-    /// line's `run`, lamp-control's), skill, tool, the catalog code it
+    /// line's `run`, pai-control's), skill, tool, the catalog code it
     /// names, its action (a read's `what`, a write's `action`, kept only as
     /// one of the catalog's words for that service, [`run_calls::action_of`])
     /// and how it was answered. Nothing else of the line or the answer is kept; with
@@ -689,7 +689,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         let Some(skill) = skill else {
             return refused("the call names no skill");
         };
-        // A skill's fixed write run through the lamp's agent: lamp-control
+        // A skill's fixed write run through the lamp's agent: pai-control
         // minted its token for that write and says so with the run's id.
         if let Some(run) = serde_json::from_str::<Value>(line)
             .ok()
@@ -754,7 +754,7 @@ impl<H: Http, M: Mail> Services<H, M> {
 
     /// A skill's fixed write sent by its run on the lamp's agent
     /// (`#6824`, the owner's ruling, 13 Nov): `args` the
-    /// run's `service_write` as lamp-control sends it on (the skill's own
+    /// run's `service_write` as pai-control sends it on (the skill's own
     /// write, held from the mint, when the call named no content of its
     /// own, `pai_control::runs::FixedWrite`; else as asked), which goes
     /// only through [`Self::skill_write`] (the owner's kept yes to that
@@ -784,7 +784,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             if sent.iter().any(|one| one == run) {
-                eprintln!("lamp-services: a skill's write refused: its run sent once already");
+                eprintln!("pai-services: a skill's write refused: its run sent once already");
                 return Err(skill_writes::ONCE_A_RUN.into());
             }
             // Taken as it is tried: a refused try is the run's one too.
@@ -857,7 +857,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         }
     }
 
-    /// With `LAMP_SKILL_READS` as `on` gives it.
+    /// With `PAI_SKILL_READS` as `on` gives it.
     pub fn with_skill_reads(mut self, on: bool) -> Self {
         self.skill_reads = on;
         self
@@ -878,7 +878,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 },
                 None => (
                     refused(skill_secrets::OFF),
-                    "a skill's keys asked with LAMP_SKILL_SECRETS off".into(),
+                    "a skill's keys asked with PAI_SKILL_SECRETS off".into(),
                 ),
             },
             Admin::List => (
@@ -899,7 +899,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 self.desk.forget(None);
                 // A sign-out, an unpairing or a reset: no skill's write
                 // goes until a service is linked again, even if the wipe
-                // fails (`lamp-cloud` asks again while signed out).
+                // fails (`pai-cloud` asks again while signed out).
                 self.signed_out.store(true, Ordering::SeqCst);
                 match self.store.wipe() {
                     Ok(()) => (json!({"ok": true}), "every service unlinked".into()),
@@ -916,7 +916,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                     .revoke_service(&code)
                     .is_err()
                 {
-                    eprintln!("lamp-services: {code}'s skill approvals were not dropped");
+                    eprintln!("pai-services: {code}'s skill approvals were not dropped");
                 }
                 match self.store.remove(&code) {
                     Ok(()) => (json!({"ok": true}), format!("{code} unlinked")),
@@ -1011,7 +1011,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                     Some(calls) => run_calls::after_of(&args).map(|after| calls.since(after)),
                 },
                 // The voice's own: which keys an agent skill needs and has,
-                // names only, before its tool runs (`LAMP_SKILL_SECRETS`).
+                // names only, before its tool runs (`PAI_SKILL_SECRETS`).
                 skill_secrets::NAMES_CALL if asker == Asker::Owner => {
                     let skill = args
                         .get("skill")
@@ -1026,7 +1026,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                             .map_err(str::to_owned),
                     }
                 }
-                // A made skill's write is `lamp-skills`' alone.
+                // A made skill's write is `pai-skills`' alone.
                 _ => Err("no such function".into()),
             },
         };
@@ -1041,7 +1041,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         }
     }
 
-    /// A made skill's call (`lamp-skills`, #5288): `service_read` alone,
+    /// A made skill's call (`pai-skills`, #5288): `service_read` alone,
     /// answered as the voice's read is, with the same allow-lists, quoting
     /// and security filter. Anything else, the list of what is linked too,
     /// is refused and nothing is called; so is a read a skill never makes
@@ -1073,7 +1073,7 @@ impl<H: Http, M: Mail> Services<H, M> {
 
     /// The owner's yes to a made skill's writes (#6066), from the voice's
     /// yes path (the tools socket, its cgroup alone) or the app
-    /// (`lamp-cloud`, the admin socket), never `lamp-skills`; who said yes
+    /// (`pai-cloud`, the admin socket), never `pai-skills`; who said yes
     /// is not checked. `{"skill", "writes": [content, ...], "sha256"?}`,
     /// each content exactly as its skill file has it; `sha256`, when given,
     /// the package the yes was said to, which must be the one installed. Each is checked and its service
@@ -1142,7 +1142,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         }
         skill_writes::Approvals::new(&self.store.0).approve(skill, &package, &approved)?;
         eprintln!(
-            "lamp-services: the owner approved {} write(s) of a made skill",
+            "pai-services: the owner approved {} write(s) of a made skill",
             approved.len()
         );
         Ok(json!({"approved": approved.len(), "public": public}))
@@ -1208,7 +1208,7 @@ impl<H: Http, M: Mail> Services<H, M> {
     /// repeats a value.
     pub async fn skill_write(&self, args: &Value) -> Result<Value, String> {
         let refused = |why: String| {
-            eprintln!("lamp-services: a skill's write refused: {why}");
+            eprintln!("pai-services: a skill's write refused: {why}");
             Err(why)
         };
         if !self.skill_writes {
@@ -1239,7 +1239,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             skill_writes::Found::Other => {
                 let count = self.not_approved.fetch_add(1, Ordering::SeqCst) + 1;
                 eprintln!(
-                    "lamp-services: a skill's write refused: not the approved content ({count} since start)"
+                    "pai-services: a skill's write refused: not the approved content ({count} since start)"
                 );
                 return Err(skill_writes::NOT_APPROVED.into());
             }
@@ -1313,10 +1313,10 @@ impl<H: Http, M: Mail> Services<H, M> {
             to: skill_writes::sent_to(&write),
         };
         if skill_writes::SentLog::new(&self.store.0).add(told).is_err() {
-            eprintln!("lamp-services: the owner's sent-log was not kept");
+            eprintln!("pai-services: the owner's sent-log was not kept");
         }
         eprintln!(
-            "lamp-services: a skill's write to {} was sent ({mine} of {} for it today, {all} of {} for every skill)",
+            "pai-services: a skill's write to {} was sent ({mine} of {} for it today, {all} of {} for every skill)",
             service.code,
             skill_writes::PER_SKILL,
             skill_writes::ALL_SKILLS
@@ -1415,11 +1415,11 @@ impl<H: Http, M: Mail> Services<H, M> {
             match renewed {
                 Ok(next) => {
                     if self.store.keep(&next).is_err() {
-                        eprintln!("lamp-services: {}'s renewed link not kept", service.code);
+                        eprintln!("pai-services: {}'s renewed link not kept", service.code);
                     }
                     entry = next;
                 }
-                Err(why) => eprintln!("lamp-services: {}'s link not renewed: {why}", service.code),
+                Err(why) => eprintln!("pai-services: {}'s link not renewed: {why}", service.code),
             }
         } else if entry.expired(now) {
             let why = if entry.refused {
@@ -1430,7 +1430,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 "it is not marked to be renewed"
             };
             eprintln!(
-                "lamp-services: {}'s link has expired and {why}",
+                "pai-services: {}'s link has expired and {why}",
                 service.code
             );
         }
@@ -1492,10 +1492,10 @@ impl<H: Http, M: Mail> Services<H, M> {
         kept.refused = true;
         match self.store.keep(&kept) {
             Ok(()) => eprintln!(
-                "lamp-services: {} refused its link: kept as expired until it is linked again",
+                "pai-services: {} refused its link: kept as expired until it is linked again",
                 service.code
             ),
-            Err(_) => eprintln!("lamp-services: {}'s refused link not kept", service.code),
+            Err(_) => eprintln!("pai-services: {}'s refused link not kept", service.code),
         }
     }
 
@@ -1531,7 +1531,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         // body.
         if service.code.starts_with("gmail") && !(200..=299).contains(&reply.status) {
             eprintln!(
-                "lamp-services: {} answered HTTP {}",
+                "pai-services: {} answered HTTP {}",
                 service.code, reply.status
             );
         }
@@ -1709,7 +1709,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         // told by `answer`), nothing of a mail.
         if let Err(why) = &read {
             eprintln!(
-                "lamp-services: a Gmail read (sign-in) failed at {}: {why}",
+                "pai-services: a Gmail read (sign-in) failed at {}: {why}",
                 step.get()
             );
         }
@@ -1848,7 +1848,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             .and_then(Value::as_str)
             .and_then(|asked| self.named(asked))
             .map(|service| service.code);
-        eprintln!("lamp-services: {}", read_said(asker, code, args, &read));
+        eprintln!("pai-services: {}", read_said(asker, code, args, &read));
         read.map_err(|(_, why)| why)
     }
 
@@ -2105,7 +2105,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             if args.get("sha256").and_then(Value::as_str)
                 != Some(read_back_sha256(&pending.read_back).as_str())
             {
-                eprintln!("lamp-services: a skill run's write refused: not the one read back");
+                eprintln!("pai-services: a skill run's write refused: not the one read back");
                 return Err(RUN_NOT_SAID.into());
             }
             let taken = {
@@ -2116,14 +2116,14 @@ impl<H: Http, M: Mail> Services<H, M> {
                 skill_writes::Ledger::new(&self.store.0).take(skill, crate::now_secs())
             };
             if let Err(why) = taken {
-                eprintln!("lamp-services: a skill run's write refused: {why}");
+                eprintln!("pai-services: a skill run's write refused: {why}");
                 return Err(format!("not sent: {why}"));
             }
         }
         let answer = self.send(service, &entry, pending).await?;
         if answer["sent"] == true {
             eprintln!(
-                "lamp-services: a confirmed write to {} was sent",
+                "pai-services: a confirmed write to {} was sent",
                 service.code
             );
         }
@@ -2187,7 +2187,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                     .draft(&entry.account(), &app_password(&entry), &out)
                     .await
                     .map_err(|failure| format!("not saved: {}", failure.words()))?;
-                eprintln!("lamp-services: a confirmed draft was saved in Gmail's Drafts");
+                eprintln!("pai-services: a confirmed draft was saved in Gmail's Drafts");
                 answer = json!({"sent": false, "saved": true, "service": service.name});
                 draft_id = uid.map(|uid| format!("{}{uid}", mail::DRAFTS_ID));
             }
@@ -2210,7 +2210,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                         Failure::DraftGone => format!("{not}: {}", writes::DRAFT_GONE),
                         failure => format!("{not}: {}", failure.words()),
                     })?;
-                eprintln!("lamp-services: a confirmed draft in Gmail's Drafts was {done}");
+                eprintln!("pai-services: a confirmed draft in Gmail's Drafts was {done}");
                 answer = if out.is_some() {
                     json!({"sent": false, "saved": true, "service": service.name})
                 } else {
@@ -2584,14 +2584,14 @@ fn answer_one<H: Http, M: Mail>(
     stream.set_read_timeout(Some(PEER_WITHIN))?;
     stream.set_write_timeout(Some(PEER_WITHIN))?;
     // A made skill's read (#5288) or its approved write (#6066):
-    // `lamp-skills`, only with a switch on, and then only `service_read` or
+    // `pai-skills`, only with a switch on, and then only `service_read` or
     // `skill_write`, each with its own switch ([`Services::skill_tool`]).
     let cgroup = peer_cgroup(stream).unwrap_or_default();
     let asker = from_asker(&cgroup, door.asker());
     let skill = !asker && services.skill_caller(door, &cgroup);
-    // A skill's run (#6432): `lamp-control`.
+    // A skill's run (#6432): `pai-control`.
     let run = !asker && !skill && services.run_caller(door, &cgroup);
-    // A run's keys (`LAMP_SKILL_SECRETS`): `lamp-tasks`, for that alone.
+    // A run's keys (`PAI_SKILL_SECRETS`): `pai-tasks`, for that alone.
     let keys = !asker && !skill && !run && services.secrets_caller(door, &cgroup);
     if !asker && !skill && !run && !keys {
         return writeln!(&*stream, "{}", door.refusal());
@@ -2605,14 +2605,14 @@ fn answer_one<H: Http, M: Mail>(
     let answer = match door {
         Door::Admin => {
             let (answer, said) = runtime.block_on(services.admin(&line));
-            eprintln!("lamp-services: {said}");
+            eprintln!("pai-services: {said}");
             answer
         }
         Door::Tools if skill => runtime.block_on(services.skill_tool(&line)),
         Door::Tools if run => runtime.block_on(services.run_tool(&line)),
         Door::Tools if keys => {
             let (answer, said) = services.run_secrets(&line);
-            eprintln!("lamp-services: {said}");
+            eprintln!("pai-services: {said}");
             answer
         }
         Door::Tools => runtime.block_on(services.tool(&line)),
@@ -2639,7 +2639,7 @@ where
         std::thread::spawn(move || {
             if let Err(error) = answer_one(&stream, &services, door) {
                 eprintln!(
-                    "lamp-services: a {door:?} request was not answered: {}",
+                    "pai-services: a {door:?} request was not answered: {}",
                     error.kind()
                 );
             }
@@ -2813,43 +2813,43 @@ mod tests {
     #[test]
     fn askers_are_told_by_their_cgroup() {
         assert!(from_asker(
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
             ADMIN_ASKER_CGROUP
         ));
         assert!(from_asker(
-            "1:name=systemd:/lampos.slice/lampos-voice.slice/lamp-voice.service/x\n",
+            "1:name=systemd:/pai.slice/pai-voice.slice/pai-voice.service/x\n",
             TOOLS_ASKER_CGROUP
         ));
         for refused in [
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service-evil\n",
-            "0::/user.slice/user@1000.service/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
-            "3:cpu:/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
-            "0::/lampos.slice/lampos-voice.slice/lamp-voice.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service-evil\n",
+            "0::/user.slice/user@1000.service/pai.slice/pai-parts.slice/pai-cloud.service\n",
+            "3:cpu:/pai.slice/pai-parts.slice/pai-cloud.service\n",
+            "0::/pai.slice/pai-voice.slice/pai-voice.service\n",
         ] {
             assert!(!from_asker(refused, ADMIN_ASKER_CGROUP), "{refused}");
         }
         assert!(!from_asker(
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service",
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service",
             TOOLS_ASKER_CGROUP
         ));
     }
 
-    /// #5288: a made skill's caller, `lamp-skills.service`, is its own
+    /// #5288: a made skill's caller, `pai-skills.service`, is its own
     /// cgroup, never the voice's or the cloud's.
     #[test]
     fn a_skill_is_told_by_its_own_cgroup() {
         assert!(from_asker(
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
             SKILLS_ASKER_CGROUP
         ));
         for other in [
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
         ] {
             assert!(!from_asker(other, TOOLS_ASKER_CGROUP), "{other}");
         }
         assert!(!from_asker(
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills-manage@1.service\n",
+            "0::/pai.slice/pai-parts.slice/lamp-skills-manage@1.service\n",
             SKILLS_ASKER_CGROUP
         ));
         let dir = tempfile::tempdir().unwrap();
@@ -2858,30 +2858,30 @@ mod tests {
         assert!(services.with_skill_reads(true).skill_reads);
     }
 
-    /// #6432: lamp-control is a caller on the tools' door, by its own
+    /// #6432: pai-control is a caller on the tools' door, by its own
     /// cgroup.
     #[test]
     fn lamp_control_calls_on_the_tools_door_by_its_own_cgroup() {
         let dir = tempfile::tempdir().unwrap();
-        let control = "0::/lampos.slice/lampos-parts.slice/lamp-control.service\n";
+        let control = "0::/pai.slice/pai-parts.slice/pai-control.service\n";
         let on = services(dir.path(), "[]");
         assert!(on.run_caller(Door::Tools, control));
         assert!(!on.run_caller(Door::Admin, control));
         for other in [
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-control.service-evil\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-tasks.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-control.service-evil\n",
+            "0::/pai.slice/pai-parts.slice/pai-tasks.service\n",
         ] {
             assert!(!on.run_caller(Door::Tools, other), "{other}");
         }
-        // Nor does it make lamp-control a made skill's caller.
+        // Nor does it make pai-control a made skill's caller.
         assert!(!on.with_skill_reads(true).skill_caller(Door::Tools, control));
     }
 
-    /// `LAMP_SKILL_SECRETS`: a skill's keys set and listed on the admin
+    /// `PAI_SKILL_SECRETS`: a skill's keys set and listed on the admin
     /// door (names back, the value never in the answer, its journal line
     /// or the request's `Debug`), refused with the switch off; and the run
-    /// door is lamp-tasks' alone, with the switch on.
+    /// door is pai-tasks' alone, with the switch on.
     #[test]
     fn a_skills_keys_go_in_from_the_app_and_out_to_lamp_tasks_alone() {
         let dir = tempfile::tempdir().unwrap();
@@ -2910,15 +2910,15 @@ mod tests {
             listed["result"],
             json!({"skill": "photo-booth", "needed": ["GEMINI_API_KEY"], "set": ["GEMINI_API_KEY"]})
         );
-        let tasks = "0::/lampos.slice/lampos-parts.slice/lamp-tasks.service\n";
+        let tasks = "0::/pai.slice/pai-parts.slice/pai-tasks.service\n";
         assert!(!off.secrets_caller(Door::Tools, tasks));
         assert!(on.secrets_caller(Door::Tools, tasks));
         assert!(!on.secrets_caller(Door::Admin, tasks));
         for other in [
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-control.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-tasks.service-evil\n",
-            "0::/lampos.slice/lampos-voice.slice/lamp-voice.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-control.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-tasks.service-evil\n",
+            "0::/pai.slice/pai-voice.slice/pai-voice.service\n",
         ] {
             assert!(!on.secrets_caller(Door::Tools, other), "{other}");
         }
@@ -2986,12 +2986,12 @@ mod tests {
         assert!(services.mail.sent.lock().unwrap().is_empty());
     }
 
-    /// The most lamp-control reads of a run's answer line, its line break
+    /// The most pai-control reads of a run's answer line, its line break
     /// with it (`pai_control::services::ANSWER_MOST`, less the one byte
     /// that tells it the line is longer).
     const CONTROL_READS: usize = 8 * 1024;
 
-    /// A run's answer line as lamp-services writes it.
+    /// A run's answer line as pai-services writes it.
     fn run_answer_line(result: &Value) -> usize {
         json!({"ok": true, "result": result}).to_string().len() + 1
     }
@@ -3015,7 +3015,7 @@ mod tests {
     }
 
     /// #6432: a run's read over its bound is cut to fit, marked as cut, and
-    /// its answer fits what lamp-control reads; its source and about are
+    /// its answer fits what pai-control reads; its source and about are
     /// kept whole, and a text with escapes is cut to fit too.
     #[test]
     fn a_runs_long_read_is_cut_and_marked() {
@@ -3373,7 +3373,7 @@ mod tests {
     }
 
     /// Who may pull `run_calls_since` (Heron's P2 on #7481), door by door
-    /// with the ring on and a call in it: the run door (lamp-control's
+    /// with the ring on and a call in it: the run door (pai-control's
     /// `run_tool`) and the skill door (`skill_tool`, reads alone or with
     /// writes) each refuse it with their own words, and so does the owner's
     /// call path asked as a skill (the second guard behind the skill door);
@@ -3393,7 +3393,7 @@ mod tests {
             "args":{"service":"gmail","what":"recent"}})
         .to_string();
         assert_eq!(run(on.run_tool(&read))["ok"], true);
-        // The run door, as lamp-control sends a run's line: named skill and run.
+        // The run door, as pai-control sends a run's line: named skill and run.
         let from_run = json!({"op":"call","name":run_calls::CALL,"skill":"mail-count",
             "run":"run-1","args":{"after":0}})
         .to_string();
@@ -3505,7 +3505,7 @@ mod tests {
         let draft = json!({"service":"gmail","action":"send_mail","to":["mom@home.test"],
             "subject":"Dinner","text":"Home by 7"});
         let waiting = json!({"op":"call","name":RUN_WAITING,"args":{}}).to_string();
-        // A run's line as lamp-control forwards it: its run's id, and its
+        // A run's line as pai-control forwards it: its run's id, and its
         // mark only for a run minted for the owner's named ask.
         let line = |mark: Option<&str>| {
             let mut line = json!({"op":"call","name":tools::WRITE,"args":draft,
@@ -3561,7 +3561,7 @@ mod tests {
         }
         assert!(services.mail.sent.lock().unwrap().is_empty());
         assert_eq!(run(services.skill_tool("not json"))["ok"], false);
-        // Thirteen's P2/P3 on #5303: at the door, whatever lamp-skills
+        // Thirteen's P2/P3 on #5303: at the door, whatever pai-skills
         // checked, a free-form read or a whole text is refused unread.
         for (args, why) in [
             (
@@ -4264,7 +4264,7 @@ mod tests {
         on
     }
 
-    /// The app's yes (lamp-cloud's admin door) approves as the voice's
+    /// The app's yes (pai-cloud's admin door) approves as the voice's
     /// does; who said it is not checked.
     #[test]
     fn the_apps_yes_approves_a_skills_writes() {
@@ -4361,7 +4361,7 @@ mod tests {
             told(&ask(&[arrival_mail()], &"0".repeat(64))),
             json!({"on": false, "approved": false})
         );
-        // Never lamp-skills'.
+        // Never pai-skills'.
         let asked = run(on.skill_tool(&ask(&[arrival_mail()], &package)));
         assert_eq!(asked["ok"], false, "{asked}");
         // Gmail unlinked: its approvals are gone.
@@ -4392,7 +4392,7 @@ mod tests {
             run(waiting.skill_tool(&line))["error"],
             skill_writes::WAITING
         );
-        // Only the voice approves: never lamp-skills.
+        // Only the voice approves: never pai-skills.
         assert_eq!(
             run(waiting.skill_tool(&approve_line("arrive-mail", &[arrival_mail()])))["error"],
             SKILL_READS_AND_WRITES_ONLY
@@ -4461,7 +4461,7 @@ mod tests {
         );
     }
 
-    /// `service_write` as lamp-control sends it on for a run whose token
+    /// `service_write` as pai-control sends it on for a run whose token
     /// it minted for a skill's fixed write: the run's id beside it.
     fn fixed_write_line(run_id: &str, write: &Value) -> String {
         json!({"op":"call","name":"service_write","args":write,"skill":"arrive-mail",
@@ -4579,7 +4579,7 @@ mod tests {
             run(off.tool(&approve_line("arrive-mail", &[arrival_mail()])))["error"]
                 .as_str()
                 .unwrap()
-                .contains("LAMP_SKILL_WRITES")
+                .contains("PAI_SKILL_WRITES")
         );
         assert!(off.mail.sent.lock().unwrap().is_empty());
         // Signed out (a wipe): refused, and the approvals are gone with it.
@@ -4592,14 +4592,14 @@ mod tests {
         run(on.admin(&app_password_gmail("me@home.test")));
         assert_eq!(run(on.skill_tool(&line))["error"], skill_writes::WAITING);
         assert!(on.mail.sent.lock().unwrap().is_empty());
-        // Only lamp-skills' own cgroup is a skill's caller, on the tools'
+        // Only pai-skills' own cgroup is a skill's caller, on the tools'
         // door, and only with a skill's switch on.
-        let skills_cgroup = "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n";
+        let skills_cgroup = "0::/pai.slice/pai-parts.slice/pai-skills.service\n";
         assert!(on.skill_caller(Door::Tools, skills_cgroup));
         assert!(!on.skill_caller(Door::Admin, skills_cgroup));
         for other in [
-            "0::/lampos.slice/lampos-parts.slice/lamp-skills-manage@1.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
+            "0::/pai.slice/pai-parts.slice/lamp-skills-manage@1.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
             "0::/user.slice/user-1000.slice/session-1.scope\n",
         ] {
             assert!(!on.skill_caller(Door::Tools, other), "{other}");

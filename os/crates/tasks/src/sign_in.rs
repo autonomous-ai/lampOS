@@ -376,7 +376,7 @@ pub struct Session {
     /// was already signed in (#5198).
     message: Option<String>,
     already_signed_in: bool,
-    /// lamp-cloud's last put of this sign-in's code or question to the
+    /// pai-cloud's last put of this sign-in's code or question to the
     /// backend failed (#5198, [`Session::relayed`]).
     relay_failed: bool,
     /// The code already given by a start or initial claim. A same-code
@@ -687,7 +687,7 @@ impl Session {
         self.pass_on(yes, told_at, now)
     }
 
-    /// lamp-cloud's word on its last put of sign-in `id`'s code or
+    /// pai-cloud's word on its last put of sign-in `id`'s code or
     /// question to the backend (#5198): a change of it is a change, with a
     /// new revision, and the sign-in itself goes on either way.
     pub fn relayed(&mut self, id: u64, delivered: bool) -> Result<(), &'static str> {
@@ -840,7 +840,7 @@ impl Session {
     /// [`Session::app_view`], with the QR link as `qr_url` once per
     /// telling (#5198): the claim of the link, as [`Session::take_code`] is
     /// the voice's of the code. Only the app's start, state and answer
-    /// reads claim it, which lamp-cloud hands to the backend over HTTPS;
+    /// reads claim it, which pai-cloud hands to the backend over HTTPS;
     /// its relay word does not, so a reply nobody hands on never spends it.
     pub fn app_view_claiming(&mut self, now: Instant) -> Value {
         let mut view = self.app_view(now);
@@ -860,7 +860,7 @@ impl Session {
 /// What the app shows for a QR sign-in that ran out of time (#5198).
 pub const QR_EXPIRED: &str = "The QR code ran out of time. Start again for a new one.";
 
-/// What the app shows when lamp-cloud's put of the code or the question
+/// What the app shows when pai-cloud's put of the code or the question
 /// to the backend failed (#5198).
 pub const RELAY_FAILED: &str = "The sign-in code couldn't reach the app. Try again.";
 

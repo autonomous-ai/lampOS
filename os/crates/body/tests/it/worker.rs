@@ -503,7 +503,7 @@ fn audit_fatal_command_emits_monotonic_receipt_times() {
     assert!(r.step().is_err());
     assert!(r.finish().is_err());
     let serialized = serde_json::to_string_pretty(&r.events).unwrap();
-    if let Ok(path) = std::env::var("LAMP_MOTOR_REVIEW_EVENT_TRACE") {
+    if let Ok(path) = std::env::var("PAI_MOTOR_REVIEW_EVENT_TRACE") {
         std::fs::write(path, &serialized).unwrap();
     }
     for pair in r.events.windows(2) {

@@ -277,8 +277,8 @@ mod tests {
                 .unwrap()
                 .to_owned()
         };
-        let product = exec(include_str!("../../../deploy/product/lamp-voice.service"));
-        let generic = exec(include_str!("../../../deploy/units/lamp-voice.service"));
+        let product = exec(include_str!("../../../deploy/product/pai-voice.service"));
+        let generic = exec(include_str!("../../../deploy/units/pai-voice.service"));
         let ceiling = |exec: &str| {
             exec.split_whitespace()
                 .skip_while(|word| *word != "--ring-channel-ceiling")
@@ -295,7 +295,7 @@ mod tests {
     /// Actions' light cap of 24.
     #[test]
     fn the_product_ring_ceiling_is_the_day_default_within_the_contract() {
-        let exec = include_str!("../../../deploy/product/lamp-voice.service")
+        let exec = include_str!("../../../deploy/product/pai-voice.service")
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
@@ -325,8 +325,8 @@ mod tests {
                 .unwrap()
                 .to_owned()
         };
-        let product = exec(include_str!("../../../deploy/product/lamp-voice.service"));
-        let generic = exec(include_str!("../../../deploy/units/lamp-voice.service"));
+        let product = exec(include_str!("../../../deploy/product/pai-voice.service"));
+        let generic = exec(include_str!("../../../deploy/units/pai-voice.service"));
         let value = |exec: &str, flag: &str| {
             exec.split_whitespace()
                 .skip_while(|word| *word != flag)
@@ -379,8 +379,8 @@ mod tests {
 
     #[test]
     fn the_generic_voice_has_the_product_clock_and_session_context() {
-        let product = include_str!("../../../deploy/product/lamp-voice.service");
-        let generic = include_str!("../../../deploy/units/lamp-voice.service");
+        let product = include_str!("../../../deploy/product/pai-voice.service");
+        let generic = include_str!("../../../deploy/units/pai-voice.service");
         for name in CLOCK_AND_SESSION {
             let value = environment(product, name);
             assert_eq!(value.as_deref(), Some("on"), "{name}");
@@ -390,8 +390,8 @@ mod tests {
 
     #[test]
     fn the_generic_voice_answers_whom_the_product_does() {
-        let product = include_str!("../../../deploy/product/lamp-voice.service");
-        let generic = include_str!("../../../deploy/units/lamp-voice.service");
+        let product = include_str!("../../../deploy/product/pai-voice.service");
+        let generic = include_str!("../../../deploy/units/pai-voice.service");
         for name in WHO_IT_ANSWERS {
             let value = environment(product, name);
             assert!(value.is_some(), "the product voice unit sets no {name}");
@@ -450,8 +450,8 @@ mod tests {
             }
         }
         // The faces the name note and the spoken-to rule read reach the bus only when the eyes publish.
-        let product_eyes = include_str!("../../../deploy/product/lamp-eyes.service");
-        let generic_eyes = include_str!("../../../deploy/units/lamp-eyes.service");
+        let product_eyes = include_str!("../../../deploy/product/pai-eyes.service");
+        let generic_eyes = include_str!("../../../deploy/units/pai-eyes.service");
         assert_eq!(environment(product_eyes, "LAMP_BUS").as_deref(), Some("on"));
         assert_eq!(environment(generic_eyes, "LAMP_BUS").as_deref(), Some("on"));
     }
@@ -585,18 +585,18 @@ mod tests {
     #[test]
     fn lamp_4aces_own_units_are_read() {
         // As they are in the repository: what the lamp runs.
-        let voice = program(include_str!("../../../deploy/lamp-4ace/lamp-voice.service")).unwrap();
+        let voice = program(include_str!("../../../deploy/lamp-4ace/pai-voice.service")).unwrap();
         assert_eq!(voice.builds, "/opt/lampOS/releases/");
         assert_eq!(voice.binary, "lamp-voice");
         let controls = program(include_str!(
-            "../../../deploy/lamp-4ace/lamp-controls.service"
+            "../../../deploy/lamp-4ace/pai-controls.service"
         ))
         .unwrap();
         assert_eq!(controls.builds, "/opt/lampOS/controls/");
         assert_eq!(controls.binary, "lamp-controls");
         // A template's placeholder is not a build.
         assert_eq!(
-            program(include_str!("../../../deploy/units/lamp-voice.service")),
+            program(include_str!("../../../deploy/units/pai-voice.service")),
             None
         );
     }

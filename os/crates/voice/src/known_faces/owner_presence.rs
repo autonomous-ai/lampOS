@@ -150,7 +150,7 @@ fn exchange(
                     let standard = stream.into_std().ok()?;
                     let peer = pai_ipc::caller::of_stream(&standard);
                     let trusted =
-                        pai_ipc::caller::is_unit_as(peer.as_ref(), uid, "lamp-eyes.service");
+                        pai_ipc::caller::is_unit_as(peer.as_ref(), uid, "pai-eyes.service");
                     #[cfg(test)]
                     let trusted = trusted || TRUST_TEST_PEER.with(std::cell::Cell::get);
                     if !trusted {

@@ -5,10 +5,10 @@
 //! `/var/lib/alsa/asound.state` is never written. The softvol "Speaker"
 //! control is made fresh at each boot, at 100 %, whatever the person chose.
 //!
-//! So `lamp-actions` keeps the level itself: after each change the person
+//! So `pai-actions` keeps the level itself: after each change the person
 //! asks for (louder, quieter, unmute, the app's slider), once the changes
 //! have stopped for [`QUIET_FOR`], the level is written to [`FILE`] in its
-//! own durable folder (`LAMP_OUTPUT_CAPS_DIR`, which the product reset
+//! own durable folder (`PAI_OUTPUT_CAPS_DIR`, which the product reset
 //! wipes), synced, then renamed into place. At its next start, before it
 //! serves, it sets the control back to that level.
 //!
@@ -107,7 +107,7 @@ impl Keeper {
                 match write(&directory, level) {
                     Ok(()) => written = Some(level),
                     Err(error) => {
-                        eprintln!("lamp-actions: the volume {level} is not kept: {error}")
+                        eprintln!("pai-actions: the volume {level} is not kept: {error}")
                     }
                 }
             }

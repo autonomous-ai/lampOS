@@ -87,7 +87,7 @@ pub struct Hearing {
     /// tail, which the canceller has. Without it such a block says nothing
     /// ([`Heard::Unknown`]) until the render has been quiet
     /// [`Self::clear_after_blocks`], so a pause in the lamp's speech under
-    /// 300 ms gave a yield nothing to hear (#828, `LAMP_LISTEN_GAPS=on`).
+    /// 300 ms gave a yield nothing to hear (#828, `PAI_LISTEN_GAPS=on`).
     pub silence_heard: bool,
 }
 
@@ -315,7 +315,7 @@ pub struct Interruption {
     forced: bool,
     /// The yield in force, or the last one, began so.
     forced_yield: bool,
-    /// `LAMP_BACKCHANNEL_HOLDS=on` (#2939): see [`Self::hold_backchannels`],
+    /// `PAI_BACKCHANNEL_HOLDS=on` (#2939): see [`Self::hold_backchannels`],
     /// with the still blocks after which a yield's words are asked for.
     holds_backchannels: bool,
     words_asked_after_still: u8,
@@ -336,7 +336,7 @@ pub struct Interruption {
     /// The speech in the clear of the yield in force is talk well under the
     /// person the lamp is answering ([`Self::quiet_talk`], #3967).
     quiet_talk: bool,
-    /// `LAMP_CUT_IN_OVER_BED=on` (#4868): see [`Self::over_bed`].
+    /// `PAI_CUT_IN_OVER_BED=on` (#4868): see [`Self::over_bed`].
     over_bed: bool,
     /// The voice's stale onsets, always on: see [`Self::count_unknown_onsets`].
     unknown_onsets: bool,
@@ -414,7 +414,7 @@ impl Interruption {
         self.unknown_onsets = true;
     }
 
-    /// `LAMP_BACKCHANNEL_HOLDS=on` (#2939): while a yield's words are
+    /// `PAI_BACKCHANNEL_HOLDS=on` (#2939): while a yield's words are
     /// awaited ([`Self::await_words`]), its commit is held for them: until
     /// [`BACKCHANNEL_WORDS_WAIT_BLOCKS`] after they are asked for, at
     /// `words_asked_after_still` still blocks, never past the yield's
@@ -504,7 +504,7 @@ impl Interruption {
         }
     }
 
-    /// `LAMP_CUT_IN_NEAR_ASKER=on` (#3967): the speech heard in the clear in
+    /// `PAI_CUT_IN_NEAR_ASKER=on` (#3967): the speech heard in the clear in
     /// the yield in force is talk well under the person the lamp is
     /// answering, the room behind them: it commits nothing, and the yield
     /// resumes on stillness or at its deadline as one that came to nothing.
@@ -514,7 +514,7 @@ impl Interruption {
         self.quiet_talk = quiet && self.yielded();
     }
 
-    /// `LAMP_CUT_IN_OVER_BED=on` (#4868): `on` with `busy`, the room was
+    /// `PAI_CUT_IN_OVER_BED=on` (#4868): `on` with `busy`, the room was
     /// busy as the reply began, and sound alone commits nothing: a bed of
     /// talk never stops. A stop word and a forced yield still commit.
     /// Set before each block.
@@ -1032,7 +1032,7 @@ mod tests {
         assert_eq!(interruption.counts(), (1, 1, 0));
     }
 
-    /// #3967 (`LAMP_CUT_IN_NEAR_ASKER`): talk in the clear well under the
+    /// #3967 (`PAI_CUT_IN_NEAR_ASKER`): talk in the clear well under the
     /// person being answered, the room behind them, commits nothing; the
     /// yield resumes at its deadline as one that came to nothing. A stop
     /// word still commits it, and a new yield starts without the mark.
@@ -1071,7 +1071,7 @@ mod tests {
         assert_eq!(run(&mut room, &[(Heard::Clear, 6)]), [(5, Step::Commit)]);
     }
 
-    /// `LAMP_CUT_IN_OVER_BED` (#4868): blocks heard with the switch `on`
+    /// `PAI_CUT_IN_OVER_BED` (#4868): blocks heard with the switch `on`
     /// and the room `busy` as the reply began, set before each block as the
     /// voice does; each block is (heard, plain, count).
     fn over_bed(

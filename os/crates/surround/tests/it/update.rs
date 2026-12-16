@@ -1116,8 +1116,8 @@ fn first_install_power_cuts_at_every_phase_recover_to_no_installed_set() {
 
 /// #1505: `update.json` as a later build writes it, with a field this build
 /// doesn't know. The worker reads it with `from_slice::<update::State>` at
-/// open, so today it is refused and lamp-surround doesn't start. No fix yet,
-/// and no unit starts lamp-surround on a lamp: whoever makes it read one
+/// open, so today it is refused and pai-surround doesn't start. No fix yet,
+/// and no unit starts pai-surround on a lamp: whoever makes it read one
 /// release forward flips this to a plain test (Tests).
 #[test]
 #[should_panic(expected = "unknown field")]

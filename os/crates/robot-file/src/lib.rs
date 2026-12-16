@@ -7,13 +7,13 @@ use std::{
     path::Path,
 };
 
-pub const ROBOT_PATH: &str = "/etc/lampOS/robot.toml";
+pub const ROBOT_PATH: &str = "/etc/pai/robot.toml";
 
-pub const WORDS_PATH: &str = "/etc/lampOS/ROBOT.md";
+pub const WORDS_PATH: &str = "/etc/pai/ROBOT.md";
 /// Leave 12 KiB of the 16 KiB voice instruction for parts and runtime context.
 pub const MAX_WORDS_BYTES: usize = 4096;
 pub const MAX_ROBOT_BYTES: usize = 64 * 1024;
-pub const PARTS_DIR: &str = "/etc/lampOS/parts";
+pub const PARTS_DIR: &str = "/etc/pai/parts";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]

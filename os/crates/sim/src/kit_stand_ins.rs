@@ -1,4 +1,4 @@
-//! What the kit's programs need on a lamp with no agent and no camera open, for `lamp-sim run DIR --kit` on its own (the native bundle). The
+//! What the kit's programs need on a lamp with no agent and no camera open, for `pai-sim run DIR --kit` on its own (the native bundle). The
 //! container does the same in its entrypoint (tools/virtual-lamp/think-standin.mjs, with these words) and never passes `--kit`.
 //!
 //! - think fast: one fixed line on `DIR/tasks/think.sock`, after the 0.8 s a model takes.
@@ -6,9 +6,9 @@
 //!   plan, so the real bridge publishes its own `think/slow/events`. Not with `--tasks` or `--tasks-outside`, which own `request.sock`.
 //! - who is there: `RUN/lampos-eyes/who.sock` answers as eyes that know nobody (tools/virtual-lamp/who-standin.mjs). Not while
 //!   `--faces=who` recognises: this lamp then keeps faces, and the kit's door, which asks no pairing, is not led to them.
-//! - the camera: with none asked for, `pai sim`'s still test picture ([`test_card`]), which lamp-sim's stand-in eyes say on `camera/image` while
+//! - the camera: with none asked for, `pai sim`'s still test picture ([`test_card`]), which pai-sim's stand-in eyes say on `camera/image` while
 //!   the kit asks for the camera (eyes.rs `Frames::with_card`), so the kit's `camera/jpeg` shows it, and every other reader of the lamp's camera
-//!   (lamp-control's snapshot and stream, the voice's look) gets it too while the kit watches. The host's camera is not opened.
+//!   (pai-control's snapshot and stream, the voice's look) gets it too while the kit watches. The host's camera is not opened.
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -256,10 +256,10 @@ fn card() -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// The test picture's bytes, for lamp-sim's stand-in eyes (eyes.rs `start`): with `--kit` and no camera asked for (no `--camera`,
+/// The test picture's bytes, for pai-sim's stand-in eyes (eyes.rs `start`): with `--kit` and no camera asked for (no `--camera`,
 /// `--camera=always` or MuJoCo head camera; with `--page`, while no page holds a camera), they say it on `camera/image` as their own frame
 /// while the kit asks for the camera, and remove it the moment it stops asking. It is then the simulated lamp's camera picture for every
-/// reader of `camera/image`, lamp-control's snapshot and stream and the voice's look as much as the kit's `camera/jpeg`, while the kit
+/// reader of `camera/image`, pai-control's snapshot and stream and the voice's look as much as the kit's `camera/jpeg`, while the kit
 /// watches; the lamp's own picture file (`DIR/sight.jpg`) stays unwritten, as with its camera off.
 pub fn test_card() -> io::Result<Vec<u8>> {
     card().ok_or_else(|| io::Error::other("the test picture is not readable"))
@@ -322,7 +322,7 @@ mod tests {
     #[test]
     fn the_eyes_stand_in_knows_nobody_and_keeps_nothing() {
         let run = folder("who");
-        fs::create_dir_all(run.join("lampos-eyes")).unwrap();
+        fs::create_dir_all(run.join("pai-eyes")).unwrap();
         who(&run).unwrap();
         let socket = run.join("lampos-eyes/who.sock");
         assert_eq!(ask(&socket, r#"{"who":true}"#), json!({"who": null}));
@@ -343,14 +343,14 @@ mod tests {
     }
 
     /// The card is a frame every reader of `camera/image` takes: a whole JPEG with its size in a baseline frame
-    /// header (lamp-control takes only a sequential one, as a camera's), small enough for any.
+    /// header (pai-control takes only a sequential one, as a camera's), small enough for any.
     #[test]
     fn the_test_card_is_a_whole_baseline_jpeg_with_its_size() {
         let card = test_card().unwrap();
         assert!(card.starts_with(&[0xff, 0xd8]) && card.ends_with(&[0xff, 0xd9]));
         assert!(card.len() < 64 * 1024);
         assert_eq!(pai_eyes::camera_image::jpeg_size(&card), Some((320, 240)));
-        // The frame header's marker, as lamp-control reads it (`camera_topic::sequential`): SOF0 or SOF1.
+        // The frame header's marker, as pai-control reads it (`camera_topic::sequential`): SOF0 or SOF1.
         let mut at = 2usize;
         let marker = loop {
             let &[0xff, marker, high, low] = &card[at..at + 4] else {

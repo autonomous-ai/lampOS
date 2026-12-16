@@ -73,7 +73,7 @@ pub struct Service<G: PinReader, S: StripReader> {
     /// `controls/pet`, declared only with head pads
     /// ([`Self::head_pet`]).
     pets: Option<Publisher>,
-    /// With `LAMP_SHUTDOWN=on`: [`pai_msgs::ShutdownRequest`], which setup's
+    /// With `PAI_SHUTDOWN=on`: [`pai_msgs::ShutdownRequest`], which setup's
     /// watcher acts on (#3697).
     shutdown_requests: Option<Publisher>,
     diagnostic: Publisher,
@@ -267,12 +267,12 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         engine.set_setup_press(setup_press);
         if setup_press {
             eprintln!(
-                "lamp-controls: LAMP_RESET_OPENS_SETUP=on: the reset pinhole released after 1 to 4 s asks for setup's hotspot"
+                "pai-controls: PAI_RESET_OPENS_SETUP=on: the reset pinhole released after 1 to 4 s asks for setup's hotspot"
             );
         }
         if shutdown {
             eprintln!(
-                "lamp-controls: LAMP_SHUTDOWN=on: the primary button released after 5 to 15 s asks to turn the lamp off"
+                "pai-controls: PAI_SHUTDOWN=on: the primary button released after 5 to 15 s asks to turn the lamp off"
             );
         }
         // Preserve the installed Voice receiver's primary-button behavior in
@@ -285,7 +285,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         // install kept must not stop the button and the reset (#1209).
         let legacy_head = wiring.legacy_head && !wiring.head_pads.is_empty();
         if wiring.legacy_head && !legacy_head {
-            eprintln!("lamp-controls: legacy_head ignored: the pins name no head pads");
+            eprintln!("pai-controls: legacy_head ignored: the pins name no head pads");
         }
         let primary = if button.is_some() || legacy_head {
             let state = crate::runtime::state_publisher(bus, clock)?;
@@ -432,7 +432,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         self.head_lines = Some(lines);
     }
 
-    /// The privacy route on a lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`):
+    /// The privacy route on a lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`):
     /// nothing is read, and each `controls/state` says so
     /// (`no_privacy_slide`) at the route's cadence, as when a slide reader is
     /// attached, with a state owner made for it if the pins give none.
@@ -576,7 +576,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
     pub fn step(&mut self, now: impl Fn() -> u64) -> TouchOutput {
         let began = now();
         if let Some(line) = self.pace.step(began) {
-            eprintln!("lamp-controls: {line}");
+            eprintln!("pai-controls: {line}");
         }
         if let Some(privacy) = &mut self.privacy
             && let Some((received, sample)) = privacy.poll(&now)
@@ -669,7 +669,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 && let Some(request) = crate::touch::shutdown_request(event)
             {
                 eprintln!(
-                    "lamp-controls: {}: asking to turn the lamp off",
+                    "pai-controls: {}: asking to turn the lamp off",
                     request.reason
                 );
                 account(&mut self.counts, requests.publish_json(at_us, &request));
@@ -679,7 +679,7 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
             for pet in &output.pets {
                 if pet.petted_us == pet.observed_us {
                     eprintln!(
-                        "lamp-controls: a head pet (contact {}, {} swaps)",
+                        "pai-controls: a head pet (contact {}, {} swaps)",
                         pet.contact_id, pet.swaps
                     );
                 }

@@ -317,7 +317,7 @@ fn missing_optional_notice_still_fails_validation_when_due_work_is_offered() {
 
 #[test]
 fn discovery_is_additive_and_declares_one_latest_topic_with_a_three_second_lifespan() {
-    assert_eq!(ScheduleDue::TYPE, "lamp_msgs/ScheduleDue");
+    assert_eq!(ScheduleDue::TYPE, "pai_msgs/ScheduleDue");
     assert_eq!(ScheduleDue::VERSION, 1);
     assert_eq!(ScheduleDue::TOPIC, "schedule/due");
     let declaration = ScheduleDue::declaration();

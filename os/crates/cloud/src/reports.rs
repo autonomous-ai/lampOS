@@ -1,7 +1,7 @@
 //! Health and crash reports to the company, on unless a person kept a no
 //! (#1683, the product owner on 25 Nov 2026, `docs/cloud.md`, "Health and
 //! crash reports"). Three gates must all be open for anything to go:
-//! `LAMP_CLOUD=on`, `LAMP_REPORTS=on`, and the person's choice, read at
+//! `PAI_CLOUD=on`, `PAI_REPORTS=on`, and the person's choice, read at
 //! each send: a kept yes, or no record at all.
 //!
 //! A report carries numbers, booleans, enums and names from fixed lists
@@ -12,7 +12,7 @@
 //! reach a report, whatever a part writes on the bus or in an exit note; a
 //! canary test plants secrets in every input to show it.
 //!
-//! It rides `lamp-cloud`'s own connection, on `<fd_channel>/report` at
+//! It rides `pai-cloud`'s own connection, on `<fd_channel>/report` at
 //! QoS 1, kept until the broker acknowledges it, with the device's `id` as
 //! `info` carries it. The backend agreed this shape on #1683 (the topic, the
 //! `id`, `sent_at` set once, `stopped` sent until it is through and once
@@ -35,9 +35,9 @@ mod query;
 pub mod skills;
 pub mod updates;
 
-/// `on` sends reports, with `LAMP_CLOUD=on` and the person's yes. Anything
+/// `on` sends reports, with `PAI_CLOUD=on` and the person's yes. Anything
 /// else: nothing of this runs.
-pub const ENVIRONMENT: &str = "LAMP_REPORTS";
+pub const ENVIRONMENT: &str = "PAI_REPORTS";
 /// Where reports go: below the lamp's own reply channel, so they are never
 /// handed to the app's side as a reply (the backend, #1683).
 pub fn topic(fd_channel: &str) -> String {
@@ -68,7 +68,7 @@ pub const GENERATION: &str = crate::wire::GENERATION;
 pub const ASKED: u64 = 1;
 
 /// The parts a report may name: the product's `--expect` list
-/// (`deploy/product/lamp-health.service`) and those `lamp-health show`
+/// (`deploy/product/pai-health.service`) and those `pai-health show`
 /// knows by name, plus this one. Any other is only counted.
 pub const PARTS: &[&str] = &[
     "board",
@@ -114,55 +114,55 @@ pub const SELFTEST_PARTS: &[&str] = &[
 /// The units a report may name: the product's `lamp-*.service` files
 /// (`deploy/product/`). A test holds the two the same.
 pub const UNITS: &[&str] = &[
-    "lamp-actions.service",
-    "lamp-addons.service",
-    "lamp-air-clock.service",
-    "lamp-air.service",
-    "lamp-apps-folders.service",
-    "lamp-apps-manage@.service",
-    "lamp-apps-start.service",
-    "lamp-body-port.service",
-    "lamp-body.service",
-    "lamp-bridge.service",
-    "lamp-cloud.service",
-    "lamp-control.service",
-    "lamp-controls.service",
-    "lamp-ears.service",
-    "lamp-expression.service",
-    "lamp-eyes-camera@.service",
-    "lamp-eyes.service",
-    "lamp-health.service",
-    "lamp-keeper-restart@.service",
-    "lamp-memory.service",
-    "lamp-mood.service",
-    "lamp-name.service",
-    "lamp-npu.service",
-    "lamp-peek.service",
-    "lamp-phonon.service",
-    "lamp-play.service",
-    "lamp-policy.service",
-    "lamp-records.service",
-    "lamp-region.service",
-    "lamp-schedule.service",
-    "lamp-seen.service",
-    "lamp-selftest.service",
-    "lamp-services.service",
-    "lamp-setup-change@.service",
-    "lamp-setup-keys@.service",
-    "lamp-setup-recover.service",
-    "lamp-setup-reset.service",
-    "lamp-setup-wifi-restore.service",
-    "lamp-setup-wifi@.service",
-    "lamp-setup.service",
-    "lamp-skills-manage@.service",
-    "lamp-skills.service",
-    "lamp-tasks.service",
+    "pai-actions.service",
+    "pai-addons.service",
+    "pai-air-clock.service",
+    "pai-air.service",
+    "pai-apps-folders.service",
+    "pai-apps-manage@.service",
+    "pai-apps-start.service",
+    "pai-body-port.service",
+    "pai-body.service",
+    "pai-bridge.service",
+    "pai-cloud.service",
+    "pai-control.service",
+    "pai-controls.service",
+    "pai-ears.service",
+    "pai-expression.service",
+    "pai-eyes-camera@.service",
+    "pai-eyes.service",
+    "pai-health.service",
+    "pai-keeper-restart@.service",
+    "pai-memory.service",
+    "pai-mood.service",
+    "pai-name.service",
+    "pai-npu.service",
+    "pai-peek.service",
+    "pai-phonon.service",
+    "pai-play.service",
+    "pai-policy.service",
+    "pai-records.service",
+    "pai-region.service",
+    "pai-schedule.service",
+    "pai-seen.service",
+    "pai-selftest.service",
+    "pai-services.service",
+    "pai-setup-change@.service",
+    "pai-setup-keys@.service",
+    "pai-setup-recover.service",
+    "pai-setup-reset.service",
+    "pai-setup-wifi-restore.service",
+    "pai-setup-wifi@.service",
+    "pai-setup.service",
+    "pai-skills-manage@.service",
+    "pai-skills.service",
+    "pai-tasks.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
-    "lamp-voice.service",
-    "lamp-waking.service",
-    "lamp-world.service",
+    "pai-voice.service",
+    "pai-waking.service",
+    "pai-world.service",
 ];
 
 /// The signals a crash may name.
@@ -173,7 +173,7 @@ const SIGNALS: [&str; 16] = [
 
 /// A health report every quarter of an hour while the yes stands.
 pub const HEALTH_EVERY: Duration = Duration::from_secs(15 * 60);
-/// And one five minutes after `lamp-cloud` starts, so a lamp that dies
+/// And one five minutes after `pai-cloud` starts, so a lamp that dies
 /// soon after a boot is seen.
 pub const FIRST_HEALTH: Duration = Duration::from_secs(5 * 60);
 /// A part at `error` this long sends a health report at once...
@@ -210,16 +210,16 @@ pub fn switched_on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// [`switched_on`] as the environment says, with `LAMP_CLOUD` too: both
+/// [`switched_on`] as the environment says, with `PAI_CLOUD` too: both
 /// must be `on`.
 pub fn on_from_environment() -> bool {
     gates(
-        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
         pai_env::var(ENVIRONMENT).ok().as_deref(),
     )
 }
 
-/// The two switches' gate: `LAMP_CLOUD` and `LAMP_REPORTS` both `on`.
+/// The two switches' gate: `PAI_CLOUD` and `PAI_REPORTS` both `on`.
 pub fn gates(cloud: Option<&str>, reports: Option<&str>) -> bool {
     switched_on(cloud) && switched_on(reports)
 }
@@ -229,7 +229,7 @@ pub fn gates(cloud: Option<&str>, reports: Option<&str>) -> bool {
 pub struct Places {
     /// Setup's record of the person's answer, root's, 0644.
     pub setup: PathBuf,
-    /// `lamp-cloud`'s own record of a later choice, 0600; it wins.
+    /// `pai-cloud`'s own record of a later choice, 0600; it wins.
     pub own: PathBuf,
     /// The queue of crash reports, and the sequence.
     pub queue: PathBuf,
@@ -240,10 +240,10 @@ pub struct Places {
 }
 
 impl Places {
-    /// The product's, with `lamp-cloud`'s state folder.
+    /// The product's, with `pai-cloud`'s state folder.
     pub fn product(state: &Path) -> Self {
         Self {
-            setup: "/etc/lampOS/setup/reports.json".into(),
+            setup: "/etc/pai/setup/reports.json".into(),
             own: state.join("reports.json"),
             queue: state.join("reports"),
             exits: EXITS.into(),
@@ -253,7 +253,7 @@ impl Places {
 }
 
 /// Where `exit-note` writes.
-pub const EXITS: &str = "/run/lampos-exits";
+pub const EXITS: &str = "/run/pai-exits";
 
 /// A build as `lamp-update` names it, `<sequence>+<commit>`: hex digits and
 /// `+` only, at most 40. Anything else is no build.
@@ -282,7 +282,7 @@ pub fn unit(name: &str) -> Option<&'static str> {
     UNITS.iter().copied().find(|known| *known == name)
 }
 
-/// The part a unit runs, if it is one: `lamp-voice.service` is `voice`.
+/// The part a unit runs, if it is one: `pai-voice.service` is `voice`.
 fn part_of(unit: &str) -> Option<&'static str> {
     part(unit.strip_prefix("lamp-")?.strip_suffix(".service")?)
 }
@@ -365,7 +365,7 @@ pub struct Board {
     pub disk_free: Option<f32>,
     /// The hottest zone's degrees; zones' names are never sent.
     pub hottest_c: Option<f32>,
-    /// Only on the board's own diagnostic, which `lamp-cloud` does not read
+    /// Only on the board's own diagnostic, which `pai-cloud` does not read
     /// in step 1: always null for now.
     pub cpu_c: Option<f32>,
     pub throttled: Option<bool>,
@@ -417,7 +417,7 @@ pub struct HealthBody {
 }
 
 /// The self-update switch, as `lamp-update.service` reads it (#2709). Set
-/// in `lamp-cloud`'s environment too, it asks whether lamp-update waits.
+/// in `pai-cloud`'s environment too, it asks whether lamp-update waits.
 pub const UPDATE_SELF_ENVIRONMENT: &str = "LAMP_UPDATE_SELF";
 /// The armed way back lamp-update requires before it switches itself.
 pub const RECOVERY_TIMER: &str = "lamp-update-back.timer";
@@ -642,7 +642,7 @@ pub fn bounded_output_within(program: &Path, args: &[&str], within: Duration) ->
 /// What the lamp's bus says now, for a health report.
 #[derive(Clone, Debug, Default)]
 pub struct Seen {
-    /// `lamp/health`, and whether it is past its lifespan.
+    /// `robot/health`, and whether it is past its lifespan.
     pub health: Option<(Health, bool)>,
     pub board: Option<BoardState>,
     pub online: Option<Online>,
@@ -870,9 +870,9 @@ enum Choice {
     Object(serde_json::Map<String, Value>),
 }
 
-/// The fields `lamp-cloud`'s own record has (`choose` writes them).
+/// The fields `pai-cloud`'s own record has (`choose` writes them).
 const OWN_FIELDS: [&str; 4] = ["share", "at", "by", "held"];
-/// The fields setup's record has (`lamp-setup`'s `reports_record`).
+/// The fields setup's record has (`pai-setup`'s `reports_record`).
 const SETUP_FIELDS: [&str; 3] = ["share", "asked", "at"];
 
 /// A choice file, read whole: only a JSON object whose `share` is a boolean
@@ -912,7 +912,7 @@ fn unknown_field<'a>(
         .find(|field| !known.contains(field))
 }
 
-/// The person's choice: `lamp-cloud`'s own record when there is one, else
+/// The person's choice: `pai-cloud`'s own record when there is one, else
 /// setup's, else on (`pai_msgs::consent::reports_by_default`, the product
 /// owner on 25 Nov 2026: health and crash reports are on unless a person
 /// kept a no). Only a JSON `true` is a yes, and setup's only for a wording
@@ -1095,7 +1095,7 @@ struct Kept {
     crashes: VecDeque<u64>,
     /// Skills, counted: each day's counts until acknowledged.
     skills: skills::Days,
-    /// A no was given and the parts' own skill counts (`lamp-skills`' runs,
+    /// A no was given and the parts' own skill counts (`pai-skills`' runs,
     /// the voice's made-skill asks) are not yet deleted: asked of the
     /// manage helper until it says done ([`step`]).
     forget_skill_counts: bool,
@@ -1275,7 +1275,7 @@ impl Reports {
         if said.contains(&line) {
             return;
         }
-        eprintln!("lamp-cloud reports: {line}");
+        eprintln!("pai-cloud reports: {line}");
         if said.len() >= SAID_MOST {
             said.pop_front();
         }
@@ -1303,7 +1303,7 @@ impl Reports {
         }
     }
 
-    /// `lamp-cloud`'s own choice, when this build can't read it at all: set
+    /// `pai-cloud`'s own choice, when this build can't read it at all: set
     /// aside whole and an off kept in its place, said once. Off, since
     /// setup's older yes must not come back through the gap (#2052).
     fn own_choice(&self, now_s: u64) {
@@ -1756,7 +1756,7 @@ impl Reports {
         let at = match link {
             counters::Link::Connected(transport) => {
                 self.transport = transport;
-                // The first connection since `lamp-cloud` started is no
+                // The first connection since `pai-cloud` started is no
                 // reconnect.
                 if !std::mem::replace(&mut self.connected_once, true) {
                     return;
@@ -1870,7 +1870,7 @@ impl Reports {
         }
         // Only `<unit>@<at>.json`: `write_whole`'s `.tmp` is not a note yet.
         // A note this build can't read is skipped with a line, once, and
-        // left whole where it is: the folder is root's, which `lamp-cloud`
+        // left whole where it is: the folder is root's, which `pai-cloud`
         // can't write, and `/run` goes at the next boot.
         let mut notes: Vec<ExitNote> = fs::read_dir(&self.places.exits)
             .into_iter()
@@ -2296,9 +2296,9 @@ pub async fn run(shared: Arc<Shared>, mut sources: impl Sources) {
 }
 
 /// The lamp's bus and systemd, as the driver reads them.
-/// The name `lamp-cloud` takes `reports/request` under.
+/// The name `pai-cloud` takes `reports/request` under.
 const REQUESTS_NAME: &str = "cloud_reports";
-/// The name `lamp-cloud` takes `voice/turn_time` under.
+/// The name `pai-cloud` takes `voice/turn_time` under.
 const TURN_TIMES_NAME: &str = "cloud_turn_times";
 
 pub struct Lamp {
@@ -2494,7 +2494,7 @@ impl Sources for Lamp {
                     if !self.requests_refused {
                         self.requests_refused = true;
                         eprintln!(
-                            "lamp-cloud reports: can't take {}: {error}",
+                            "pai-cloud reports: can't take {}: {error}",
                             pai_msgs::ReportsRequest::TOPIC
                         );
                     }
@@ -2549,12 +2549,12 @@ pub(crate) mod tests {
 
         let mixed = format!(
             "{failed}\nId=PRIVATE_FAILED_UNIT\nActiveState=failed\n\n\
-             Id=lamp-voice.service\nNRestarts=7\nActiveState=active\n\n\
-             Id=lamp-eyes.service\nNRestarts=2\nActiveState=failed\n"
+             Id=pai-voice.service\nNRestarts=7\nActiveState=active\n\n\
+             Id=pai-eyes.service\nNRestarts=2\nActiveState=failed\n"
         );
         assert_eq!(
             failed_units(&mixed),
-            ["lamp-eyes.service", "lamp-update.service"]
+            ["pai-eyes.service", "lamp-update.service"]
         );
 
         for ambiguous in [
@@ -2566,7 +2566,7 @@ pub(crate) mod tests {
             format!("{failed}ActiveState=inactive\n"),
             format!("{failed}ActiveState=failed\n"),
             format!("{failed}Id=PRIVATE_FAILED_UNIT\n"),
-            format!("{failed}Id=lamp-eyes.service\n"),
+            format!("{failed}Id=pai-eyes.service\n"),
             format!("{failed}not a property\n"),
             format!("{failed}\n{recovered}"),
             format!("{recovered}\n{failed}"),
@@ -2574,8 +2574,8 @@ pub(crate) mod tests {
         ] {
             assert!(failed_units(&ambiguous).is_empty(), "{ambiguous:?}");
             // A bad record cannot hide an unrelated, unambiguous failure.
-            let with_other = format!("{ambiguous}\nId=lamp-actions.service\nActiveState=failed\n");
-            assert_eq!(failed_units(&with_other), ["lamp-actions.service"]);
+            let with_other = format!("{ambiguous}\nId=pai-actions.service\nActiveState=failed\n");
+            assert_eq!(failed_units(&with_other), ["pai-actions.service"]);
         }
     }
 
@@ -2631,7 +2631,7 @@ pub(crate) mod tests {
         .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
         let failed = "Id=lamp-update.service\nNRestarts=0\nActiveState=failed\n\n\
-                      Id=lamp-voice.service\nNRestarts=7\nActiveState=active\n\n\
+                      Id=pai-voice.service\nNRestarts=7\nActiveState=active\n\n\
                       Id=PRIVATE_FAILED_UNIT\nNRestarts=99\nActiveState=failed\n";
         fs::write(&states, failed).unwrap();
         let mut source = Observation {
@@ -2682,7 +2682,7 @@ pub(crate) mod tests {
         assert_eq!(first[0]["failed_units"], json!(["lamp-update.service"]));
         assert_eq!(
             first[0]["restarts"],
-            json!({"lamp-update.service": 0, "lamp-voice.service": 7})
+            json!({"lamp-update.service": 0, "pai-voice.service": 7})
         );
         assert!(!first[0].to_string().contains("PRIVATE_FAILED_UNIT"));
         shared.with(|reports| reports.acked(first[0]["seq"].as_u64().unwrap()));
@@ -2712,7 +2712,7 @@ pub(crate) mod tests {
         // A command failure is cached too; it does not retain a success
         // or start another process when the second field is read.
         fs::write(&program, format!("#!/bin/sh\n{record_call}exit 7\n")).unwrap();
-        assert_eq!(source.lamp.restarts().get("lamp-voice.service"), Some(&7));
+        assert_eq!(source.lamp.restarts().get("pai-voice.service"), Some(&7));
         source.lamp.units_read.as_mut().unwrap().0 = Instant::now() - Duration::from_secs(61);
         assert!(source.lamp.failed_units().is_empty());
         assert!(source.lamp.restarts().is_empty());
@@ -2728,7 +2728,7 @@ pub(crate) mod tests {
     }
 
     /// #8884: health and crash reports are filed against the build the lamp
-    /// runs at that moment, not the one lamp-cloud started with: a crash
+    /// runs at that moment, not the one pai-cloud started with: a crash
     /// after an update is the new build's.
     #[test]
     fn a_crash_after_an_update_is_filed_against_the_build_that_crashed() {
@@ -2757,7 +2757,7 @@ pub(crate) mod tests {
             reports.acked(1);
             reports.unhand(None);
         });
-        // The update switches the lamp to 813 with lamp-cloud running on.
+        // The update switches the lamp to 813 with pai-cloud running on.
         bus.publisher_declared(
             pai_msgs::UpdateStatus::TOPIC,
             &pai_msgs::UpdateStatus::declaration(),
@@ -2770,7 +2770,7 @@ pub(crate) mod tests {
         )
         .unwrap();
         fs::create_dir_all(&places.exits).unwrap();
-        write_exit_note(&places.exits, &planted_note("lamp-air.service", 5)).unwrap();
+        write_exit_note(&places.exits, &planted_note("pai-air.service", 5)).unwrap();
         step(
             &shared,
             &mut lamp,
@@ -2787,7 +2787,7 @@ pub(crate) mod tests {
     }
 
     /// Through a real bus, as the voice's `reports_stop` sends it: a no on
-    /// `reports/request` reaches `lamp-cloud` (lamp-06c1, 19 Oct: it didn't).
+    /// `reports/request` reaches `pai-cloud` (lamp-06c1, 19 Oct: it didn't).
     #[test]
     fn a_no_on_the_bus_reaches_lamp_cloud() {
         // Short, as `places` is: a Unix socket's path holds 103 bytes on macOS.
@@ -2797,7 +2797,7 @@ pub(crate) mod tests {
         let bus = pai_bus::Bus::new(&root).unwrap();
         let mut lamp = Lamp::new(Some(bus.clone()));
         assert_eq!(lamp.requests(), Vec::new());
-        assert!(lamp.requests.is_some(), "lamp-cloud took reports/request");
+        assert!(lamp.requests.is_some(), "pai-cloud took reports/request");
         let mut out = bus
             .publisher_declared(
                 pai_msgs::ReportsRequest::TOPIC,
@@ -2864,7 +2864,7 @@ pub(crate) mod tests {
                 },
             )
             .unwrap();
-        assert_eq!(sent.delivered, 1, "lamp-cloud is listening");
+        assert_eq!(sent.delivered, 1, "pai-cloud is listening");
         let mut at = first + Duration::from_secs(1);
         for _ in 0..50 {
             step(&shared, &mut lamp, &mut timing, at, NOW + 1);
@@ -2903,7 +2903,7 @@ pub(crate) mod tests {
 
     /// The reports' records kept as fixtures, one folder for each change of a
     /// record's shape, each written by its day's builds: setup's answer
-    /// (lamp-setup's `write_a_reports_answer_fixture`), and lamp-cloud's own
+    /// (pai-setup's `write_a_reports_answer_fixture`), and pai-cloud's own
     /// choice, queue and the exit note its crash came from
     /// ([`write_a_reports_fixture`]). Every later build reads each as it was
     /// kept: the person's yes stands, with who gave it, the queued crash waits
@@ -2959,7 +2959,7 @@ pub(crate) mod tests {
                 "{day}"
             );
             let _ = fs::remove_dir_all(alone.own.parent().unwrap());
-            // With lamp-cloud's own choice and its queue.
+            // With pai-cloud's own choice and its queue.
             let kept = places(&format!("kept-own-{day}"));
             fs::write(&kept.setup, setup).unwrap();
             fs::write(&kept.own, own).unwrap();
@@ -3033,17 +3033,17 @@ pub(crate) mod tests {
         }
     }
 
-    /// Writes lamp-cloud's own reports records to the folder in
-    /// `LAMP_CLOUD_REPORTS_FIXTURE`: the app's yes (`own.json`), the queue
+    /// Writes pai-cloud's own reports records to the folder in
+    /// `PAI_CLOUD_REPORTS_FIXTURE`: the app's yes (`own.json`), the queue
     /// with one crash (`queue/`), and the exit note it was taken from
     /// (`exits/`), as a lamp takes it. Setup's answer beside them comes from
-    /// lamp-setup's own writer. Run by hand when a record's shape changes,
+    /// pai-setup's own writer. Run by hand when a record's shape changes,
     /// keeping the folders kept.
     #[test]
-    #[ignore = "writes a reports fixture: run by hand with LAMP_CLOUD_REPORTS_FIXTURE set"]
+    #[ignore = "writes a reports fixture: run by hand with PAI_CLOUD_REPORTS_FIXTURE set"]
     fn write_a_reports_fixture() {
         let target = PathBuf::from(
-            pai_env::var_os("LAMP_CLOUD_REPORTS_FIXTURE").expect("LAMP_CLOUD_REPORTS_FIXTURE"),
+            pai_env::var_os("PAI_CLOUD_REPORTS_FIXTURE").expect("PAI_CLOUD_REPORTS_FIXTURE"),
         );
         // 21 Oct 2026, 02:40 UTC.
         const AT: u64 = 1_792_550_400;
@@ -3053,7 +3053,7 @@ pub(crate) mod tests {
         // As a lamp takes a crash: the unit's exit note, through `new_notes`.
         let note = write_exit_note(
             &places.exits,
-            &planted_note("lamp-voice.service", 5_521_000_000),
+            &planted_note("pai-voice.service", 5_521_000_000),
         )
         .unwrap();
         let notes = reports.new_notes();
@@ -3073,7 +3073,7 @@ pub(crate) mod tests {
     /// #7767's rule: with the default on, no record at all is a yes nobody
     /// gave; setup's or the lamp's own `false` stays no, and a record that
     /// can't be read stays off, either way. With it off, no record is no.
-    /// The product reads with it on, whatever `LAMP_NOTICING_BY_DEFAULT`
+    /// The product reads with it on, whatever `PAI_NOTICING_BY_DEFAULT`
     /// says (`reports_by_default`, the product owner on 25 Nov 2026).
     #[test]
     fn no_reports_record_is_the_default_and_a_kept_no_stays_off() {
@@ -3590,7 +3590,7 @@ pub(crate) mod tests {
                 lamp: Some("lamp-Alice".into()),
             }),
             restarts: restarts(
-                "Id=lamp-voice.service\nNRestarts=0\n\nId=Alice.service\nNRestarts=4\n\nId=lamp-eyes.service\nNRestarts=1\n",
+                "Id=pai-voice.service\nNRestarts=0\n\nId=Alice.service\nNRestarts=4\n\nId=pai-eyes.service\nNRestarts=1\n",
             ),
             failed_units: vec![
                 "PRIVATE_FAILED_UNIT",
@@ -3649,7 +3649,7 @@ pub(crate) mod tests {
                 "online": true, "down_for_s": null,
                 "selftest": {"verdict": "fail", "failed": ["ring"], "other_failed": 1,
                              "not_checked": 1, "build": null},
-                "restarts": {"lamp-eyes.service": 1, "lamp-voice.service": 0},
+                "restarts": {"pai-eyes.service": 1, "pai-voice.service": 0},
                 "failed_units": ["lamp-update.service"]
             })
         );
@@ -3664,7 +3664,7 @@ pub(crate) mod tests {
         seen.health.as_mut().unwrap().0.items[1].name = "eyes".into();
         reports.look(NOW, &seen);
         reports
-            .crash(NOW + 62, None, &planted_note("lamp-eyes.service", 9))
+            .crash(NOW + 62, None, &planted_note("pai-eyes.service", 9))
             .unwrap();
         let sent = sent(&mut reports);
         assert_eq!(
@@ -3674,19 +3674,19 @@ pub(crate) mod tests {
                 "generation": "lamp-v2", "kind": "crash", "seq": 1,
                 "sent_at": "2026-10-18T04:01:02Z", "clock_synced": null, "build": null,
                 "uptime_s": 0, "dropped": {"queue_full": 0, "over_rate": 0, "too_big": 0},
-                "unit": "lamp-eyes.service", "result": "signal", "exit_code": null,
+                "unit": "pai-eyes.service", "result": "signal", "exit_code": null,
                 "signal": "SIGSEGV", "ran_s": 5520, "restarts_since_boot": 2,
                 "level_before": "warn", "panic": null
             })
         );
         // An exit with a code, and a unit not lampOS's.
-        let mut code = planted_note("lamp-air.service", 10);
+        let mut code = planted_note("pai-air.service", 10);
         code.result = "exit-code".into();
         code.code = "exited".into();
         code.status = "101".into();
         let body = crash_body(&code, None).unwrap();
         assert_eq!((body.exit_code, body.signal), (Some(101), None));
-        let mut theirs = planted_note("lamp-air.service", 11);
+        let mut theirs = planted_note("pai-air.service", 11);
         theirs.unit = "Alice.service".into();
         assert_eq!(crash_body(&theirs, None), None);
     }
@@ -3715,7 +3715,7 @@ pub(crate) mod tests {
         let mut seen = planted();
         seen.skills = skills::read(&skill_places, NOW);
         reports.health(NOW, build.as_ref(), &seen).unwrap();
-        let mut forged = planted_note("lamp-voice.service", 1);
+        let mut forged = planted_note("pai-voice.service", 1);
         forged.result = "Alice said HomeWiFi-5G".into();
         forged.code = "killed".into();
         forged.status = "s3cret at 192.168.1.42".into();
@@ -4074,7 +4074,7 @@ pub(crate) mod tests {
             let mut reports = Reports::open(places.clone());
             assert_eq!(reports.health(NOW, None, &planted()), None, "{setup:?}");
             fs::create_dir_all(&places.exits).unwrap();
-            write_exit_note(&places.exits, &planted_note("lamp-air.service", 5)).unwrap();
+            write_exit_note(&places.exits, &planted_note("pai-air.service", 5)).unwrap();
             for note in reports.new_notes() {
                 assert_eq!(reports.crash(NOW, None, &note), None);
             }
@@ -4103,7 +4103,7 @@ pub(crate) mod tests {
         let mut reports = Reports::open(places.clone());
         reports.health(NOW, None, &planted()).unwrap();
         reports
-            .crash(NOW, None, &planted_note("lamp-air.service", 3))
+            .crash(NOW, None, &planted_note("pai-air.service", 3))
             .unwrap();
         assert!(places.queue.join("2.json").exists());
         reports.stop(NOW + 5, false).unwrap();
@@ -4314,7 +4314,7 @@ pub(crate) mod tests {
 
     /// #7967: a forget the manage helper does not finish is asked at once,
     /// then after 20 s, 40 s, 80 s and so on, never more than 10 minutes
-    /// apart, so `lamp-cloud` never stacks asks on the helper's socket, and
+    /// apart, so `pai-cloud` never stacks asks on the helper's socket, and
     /// once the helper can answer the counts are forgotten within 10
     /// minutes. Done, it is not asked again; a later no starts again from
     /// 20 s.
@@ -4359,7 +4359,7 @@ pub(crate) mod tests {
         assert_eq!(FORGET_MOST, Duration::from_secs(600));
     }
 
-    /// #7967: `lamp-cloud` holds at most one of the manage socket's
+    /// #7967: `pai-cloud` holds at most one of the manage socket's
     /// connections at a time, and none between its asks, so the socket's
     /// other three, and the voice's skill runs on them, are left free while
     /// the forget is asked again. The helper here never answers, as one
@@ -4399,7 +4399,7 @@ pub(crate) mod tests {
         };
         // Each unanswered ask waits its 5 s: 30 s here is two asks.
         drive(&shared, &mut helper, &mut timing, 0..30, |_, _| {
-            // Between asks, none of the socket's connections is lamp-cloud's.
+            // Between asks, none of the socket's connections is pai-cloud's.
             let until = Instant::now() + Duration::from_secs(1);
             while open.load(Ordering::SeqCst) > 0 && Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(10));
@@ -4515,7 +4515,7 @@ pub(crate) mod tests {
         // 12 an hour, then counted.
         for n in 0..14 {
             let at = NOW + n;
-            let got = reports.crash(at, None, &planted_note("lamp-air.service", n + 1));
+            let got = reports.crash(at, None, &planted_note("pai-air.service", n + 1));
             assert_eq!(got.is_some(), n < 12, "{n}");
         }
         assert_eq!(reports.dropped().over_rate, 2);
@@ -4525,7 +4525,7 @@ pub(crate) mod tests {
             for n in 0..12 {
                 let at = NOW + hour * 3_700 + n;
                 if reports
-                    .crash(at, None, &planted_note("lamp-air.service", 100 + at))
+                    .crash(at, None, &planted_note("pai-air.service", 100 + at))
                     .is_some()
                 {
                     taken += 1;
@@ -4544,7 +4544,7 @@ pub(crate) mod tests {
                 .crash(
                     at + n * 400,
                     None,
-                    &planted_note("lamp-air.service", at + n),
+                    &planted_note("pai-air.service", at + n),
                 )
                 .unwrap();
         }
@@ -4608,7 +4608,7 @@ pub(crate) mod tests {
         let mut reports = Reports::open(places);
         reports.health(NOW, None, &planted()).unwrap();
         reports
-            .crash(NOW, None, &planted_note("lamp-air.service", 1))
+            .crash(NOW, None, &planted_note("pai-air.service", 1))
             .unwrap();
         let first: Vec<u64> = reports.due(ID).into_iter().map(|(seq, _)| seq).collect();
         assert_eq!(first, [1, 2]);
@@ -4624,7 +4624,7 @@ pub(crate) mod tests {
         let places = places("notes");
         let none = BTreeMap::new();
         assert_eq!(
-            exit_note("lamp-air.service", "success", "exited", "0", 1, "b", &none),
+            exit_note("pai-air.service", "success", "exited", "0", 1, "b", &none),
             None
         );
         assert_eq!(
@@ -4632,7 +4632,7 @@ pub(crate) mod tests {
             None
         );
         for n in 0..10 {
-            write_exit_note(&places.exits, &planted_note("lamp-air.service", n + 1)).unwrap();
+            write_exit_note(&places.exits, &planted_note("pai-air.service", n + 1)).unwrap();
         }
         let files = fs::read_dir(&places.exits).unwrap().count();
         assert_eq!(files, NOTES_PER_UNIT);
@@ -4641,12 +4641,12 @@ pub(crate) mod tests {
         assert_eq!(notes.len(), NOTES_PER_UNIT);
         assert_eq!(notes[0].at_us, 3);
         assert!(reports.new_notes().is_empty(), "taken once");
-        // Read again after a restart of lamp-cloud: still taken once.
+        // Read again after a restart of pai-cloud: still taken once.
         let mut reports = Reports::open(places.clone());
         assert!(reports.new_notes().is_empty());
         // A new boot starts again.
         fs::write(&places.boot_id, "boot-2\n").unwrap();
-        let mut note = planted_note("lamp-air.service", 100);
+        let mut note = planted_note("pai-air.service", 100);
         note.boot = "boot-2".into();
         write_exit_note(&places.exits, &note).unwrap();
         assert_eq!(reports.new_notes().len(), 1);
@@ -4744,8 +4744,8 @@ pub(crate) mod tests {
         let none = BTreeMap::new();
         for name in [
             "lamp-unlisted@private-instance.service",
-            "lamp-voice@private-instance.service",
-            "lamp-setup-change@.service",
+            "pai-voice@private-instance.service",
+            "pai-setup-change@.service",
             "lamp-setup-change@private-instance.timer",
             "lamp-setup-change@private@instance.service",
             "lamp-setup-change@../private-instance.service",
@@ -4774,7 +4774,7 @@ pub(crate) mod tests {
             exit_note(escaped, "signal", "killed", "SEGV", 1, "b", &none)
                 .unwrap()
                 .unit,
-            "lamp-setup-change@.service"
+            "pai-setup-change@.service"
         );
     }
 
@@ -4825,11 +4825,11 @@ pub(crate) mod tests {
             .filter(|name| name.starts_with("lamp-") && name.ends_with(".service"))
             // The Store apps' two templates are an app's, not a part of the lamp: a third party's program runs
             // there, in a sandbox with no way to the exit-note folder, so no stop of one is reported by Cloud.
-            .filter(|name| !["lamp-app@.service", "lamp-app-net@.service"].contains(&name.as_str()))
+            .filter(|name| !["pai-app@.service", "pai-app-net@.service"].contains(&name.as_str()))
             .collect();
         units.sort();
         assert_eq!(units, UNITS);
-        let health = include_str!("../../../deploy/product/lamp-health.service");
+        let health = include_str!("../../../deploy/product/pai-health.service");
         for word in health.split("--expect ").skip(1) {
             let name = word.split_whitespace().next().unwrap();
             assert!(PARTS.contains(&name), "{name}");
@@ -4847,11 +4847,11 @@ pub(crate) mod tests {
             lines,
             [
                 "[Service]",
-                "ExecStopPost=-+/opt/lampOS/cloud/current/lamp-cloud exit-note %n"
+                "ExecStopPost=-+/opt/pai/cloud/current/pai-cloud exit-note %n"
             ]
         );
-        let unit = include_str!("../../../deploy/product/lamp-cloud.service");
-        assert!(unit.contains("ExecStart=/opt/lampOS/cloud/current/lamp-cloud "));
+        let unit = include_str!("../../../deploy/product/pai-cloud.service");
+        assert!(unit.contains("ExecStart=/opt/pai/cloud/current/pai-cloud "));
     }
 
     #[test]
@@ -4983,7 +4983,7 @@ pub(crate) mod tests {
             assert_eq!(fs::read_to_string(&places.setup).unwrap(), newer);
             assert_eq!(reports.said().len(), 1, "{:?}", reports.said());
         }
-        // Today's records, setup's as `lamp-setup` writes it, read as before
+        // Today's records, setup's as `pai-setup` writes it, read as before
         // and say nothing.
         let places = places("today");
         yes(&places);
@@ -5127,8 +5127,8 @@ pub(crate) mod tests {
         let places = places("notes-forward");
         yes(&places);
         let mut reports = Reports::open(places.clone());
-        write_exit_note(&places.exits, &planted_note("lamp-air.service", 5)).unwrap();
-        let mut newer = serde_json::to_value(planted_note("lamp-eyes.service", 6)).unwrap();
+        write_exit_note(&places.exits, &planted_note("pai-air.service", 5)).unwrap();
+        let mut newer = serde_json::to_value(planted_note("pai-eyes.service", 6)).unwrap();
         newer["core"] = json!(true);
         fs::write(
             places.exits.join("lamp-eyes.service@6.json"),
@@ -5149,7 +5149,7 @@ pub(crate) mod tests {
         fs::write(places.exits.join("lamp-ring.service@9.tmp"), "{").unwrap();
         let notes = reports.new_notes();
         let units: Vec<&str> = notes.iter().map(|note| note.unit.as_str()).collect();
-        assert_eq!(units, ["lamp-air.service", "lamp-eyes.service"]);
+        assert_eq!(units, ["pai-air.service", "pai-eyes.service"]);
         assert_eq!(reports.new_notes(), Vec::new());
         let said = reports.said();
         assert_eq!(said.len(), 2, "each said once: {said:?}");
@@ -5241,7 +5241,7 @@ pub(crate) mod tests {
             &format!(r#"{{"schema":"lamp-report/2","seq":4,"note":"{PLANTED}"}}"#),
         );
         let mut reports = Reports::open(places.clone());
-        let mut note = serde_json::to_value(planted_note("lamp-air.service", 5)).unwrap();
+        let mut note = serde_json::to_value(planted_note("pai-air.service", 5)).unwrap();
         note["at_us"] = json!(PLANTED);
         fs::create_dir_all(&places.exits).unwrap();
         fs::write(

@@ -23,10 +23,10 @@ fn rest() -> Light {
     }
 }
 
-/// At most this many askers are kept at once (lamp-voice `ring_requests.rs` `MOST_SOURCES`).
+/// At most this many askers are kept at once (pai-voice `ring_requests.rs` `MOST_SOURCES`).
 const MOST_SOURCES: usize = 16;
 
-/// One asker's claim: each asker (`claim.source`) has one, its newest, as lamp-voice's ring keeps them (`ring_requests.rs`).
+/// One asker's claim: each asker (`claim.source`) has one, its newest, as pai-voice's ring keeps them (`ring_requests.rs`).
 struct Held {
     request: LightRequest,
     /// The order the claim was taken in: the newest of equal priority is shown, and a renewal keeps its place.
@@ -38,13 +38,13 @@ struct Held {
 }
 
 /// A claim below a person's own gives way to the person's light asked after the claim began (or read in the same look, sent before it); its
-/// asker's renewals do not bring it back, its next claim after it lapsed does (lamp-voice `ring_requests.rs` `given_way`).
+/// asker's renewals do not bring it back, its next claim after it lapsed does (pai-voice `ring_requests.rs` `given_way`).
 fn given_way(held: &Held, person_at_us: Option<u64>) -> bool {
     held.request.claim.priority < Priority::Person
         && (held.before_person || person_at_us.is_some_and(|at| held.began_us < at))
 }
 
-/// The pattern's light as last shown: its cycles count from `since_us`, and a renewal keeps that (`lamp-voice`'s ring does the same,
+/// The pattern's light as last shown: its cycles count from `since_us`, and a renewal keeps that (`pai-voice`'s ring does the same,
 /// ring_light.rs); another asker, light or pattern starts afresh.
 struct Moving {
     source: String,
@@ -111,7 +111,7 @@ impl Ring {
         })
     }
 
-    /// Take a request read at `now` (lamp-voice `ring_requests.rs` `take`): it replaces its asker's earlier one; renewed while that one
+    /// Take a request read at `now` (pai-voice `ring_requests.rs` `take`): it replaces its asker's earlier one; renewed while that one
     /// still holds it is the same claim, from when it began; with a time already passed it gives the light back.
     fn take(&mut self, request: LightRequest, clock_id: &str, now: u64, before_person: bool) {
         if request.check().is_err() || request.claim.clock_id != clock_id {
@@ -316,7 +316,7 @@ const CANDLE_DIP: f32 = 0.2;
 const PULSE_RISE: f32 = 1.35;
 
 /// The 32 pixels of a light moving in `pattern`, `age_us` after it was first
-/// drawn. The shapes, periods and bounds are lamp-voice's own:
+/// drawn. The shapes, periods and bounds are pai-voice's own:
 /// `crates/voice/src/ring_face.rs` `moving` (the sine of a breath from `low`
 /// to the level, a candle's two waves of two and three lobes up to a fifth
 /// under the level, a pulse's arc a sixth of the ring wide, up to 1.35 times

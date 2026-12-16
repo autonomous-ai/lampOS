@@ -1,4 +1,4 @@
-//! #7679 (`LAMP_MAKE_QUEUE`): a make that waited its turn runs with no turn
+//! #7679 (`PAI_MAKE_QUEUE`): a make that waited its turn runs with no turn
 //! once the one before it is done. Its line goes through the say service,
 //! once, as a cut make's does, and the queue is told once it was said.
 use super::run_queued_with;
@@ -243,7 +243,7 @@ fn a_queued_make_that_failed_with_no_line_says_one_through_the_real_path() {
     }
 }
 
-/// The unclear ask with `LAMP_MAKE_NO_ASKS` (`make_no_asks::NOT_ACTED`),
+/// The unclear ask with `PAI_MAKE_NO_ASKS` (`make_no_asks::NOT_ACTED`),
 /// whose real path needs the making model: its answer, run as a waiting
 /// make, says one failed line.
 #[test]
@@ -279,7 +279,7 @@ fn a_queued_make_not_acted_on_says_one_failed_line() {
 /// Twelve's and Heron's HOLD on #7936 (#7912): a remake after a waiting
 /// yes, told "you'll hear when it's ready", that fails with no line of its
 /// own (the part not running; the judge's unclear ask with
-/// `LAMP_MAKE_NO_ASKS`) says why, once, as a queued make's failure is; one
+/// `PAI_MAKE_NO_ASKS`) says why, once, as a queued make's failure is; one
 /// dropped by the person's later no says nothing.
 #[test]
 fn a_remake_that_fails_says_its_line() {

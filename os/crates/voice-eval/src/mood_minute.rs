@@ -1,4 +1,4 @@
-//! `lamp-voice-eval mood-minute DIR`: the numbers of Mood's lamp minute
+//! `pai-voice-eval mood-minute DIR`: the numbers of Mood's lamp minute
 //! (#1670, `docs/mood.md`, "Mood on a lamp"), from the tap files
 //! `tools/mood-minute.sh` writes into `DIR`: `off-body.jsonl` and
 //! `on-body.jsonl` (`expression/body`), `on-mood.jsonl` (`mood/state`), and
@@ -27,7 +27,7 @@ pub const CLAP_WINDOW_US: u64 = 10_000_000;
 /// 2.5 s and the readers' easing back.
 pub const AFTER_STOP_US: u64 = 3_000_000;
 
-/// One tap line: its header and its payload, as `lamp-bus tap` prints them.
+/// One tap line: its header and its payload, as `pai-bus tap` prints them.
 pub fn tap_line(line: &str) -> Option<(Value, Value)> {
     let mut values = serde_json::Deserializer::from_str(line).into_iter::<Value>();
     let header = values.next()?.ok()?;
@@ -306,7 +306,7 @@ mod tests {
             tap_line(r#"{"topic":"mood/state","at_us":5} {"session_id":"s"}"#).unwrap();
         assert_eq!(header["at_us"], 5);
         assert_eq!(body["session_id"], "s");
-        assert!(tap_line("lamp-bus: began again").is_none());
+        assert!(tap_line("pai-bus: began again").is_none());
         assert!(tap_line(r#"{"topic":"x"}"#).is_none());
     }
 

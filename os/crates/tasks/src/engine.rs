@@ -79,7 +79,7 @@ pub const UNTOLD_CLOSE_MS: u64 = 60_000;
 /// as when the Gateway answered the look before `new` and then did not
 /// serve it. The slowest real first prompt seen, times two: on lamp-fc4b
 /// (12 Nov, Harness 0.6.16, signed out) three `new`s answered in 1.8 to
-/// 2.3 s had their first `ask` 65.1 s (the first after lamp-tasks
+/// 2.3 s had their first `ask` 65.1 s (the first after pai-tasks
 /// started), 24.5 s and 18.5 s later. Harness 0.6.41's own reading on a
 /// lamp is still to come (#6577).
 pub const OPENCLAW_BEGIN_WITHIN_MS: u64 = 130_000;
@@ -807,7 +807,7 @@ fn never_began(task: &Task, observation: Observation, now: &Clock) -> Observatio
         accepted.boot_id == now.boot_id
             && now.monotonic_ms.saturating_sub(accepted.monotonic_ms) >= OPENCLAW_BEGIN_WITHIN_MS
     });
-    if task.target_alias != crate::runtime::LAMP_TARGET
+    if task.target_alias != crate::runtime::PAI_TARGET
         || task.launch.target.engine != EngineKind::Openclaw
         || task.dispatch.state != DispatchState::Accepted
         || task.dispatch.joined.is_some()
@@ -877,7 +877,7 @@ fn close_due(task: &Task, now: &Clock) -> bool {
     // computer ("Now make it longer.") is theirs, kept and told or not.
     newest.data.ask == first.data.ask
         && ((newest.data.state == "idle" && settled(&newest.data))
-            || (task.target_alias == crate::runtime::LAMP_TARGET && never_began_kept(&newest.data)))
+            || (task.target_alias == crate::runtime::PAI_TARGET && never_began_kept(&newest.data)))
         && (closes_untold(task, now)
             || match &newest.speech {
                 // A playout under way is not told yet.
@@ -909,7 +909,7 @@ fn close_uncounted(task: &Task, result: &Result<Closed, String>, now: &Clock) ->
 }
 
 /// Whether `task`'s harness is closed though its answer is not told yet
-/// (#6530): one on the lamp's own agent ([`crate::runtime::LAMP_TARGET`],
+/// (#6530): one on the lamp's own agent ([`crate::runtime::PAI_TARGET`],
 /// not joined on a computer) whose newest answer was kept at least
 /// [`UNTOLD_CLOSE_MS`] ago (or in an earlier boot). Told sooner, it is
 /// closed then, as any other. On 52e6 a Hermes chat stayed seven minutes
@@ -922,7 +922,7 @@ fn close_uncounted(task: &Task, result: &Result<Closed, String>, now: &Clock) ->
 /// is never told by the voice, so it is closed as soon as it is done.
 fn closes_untold(task: &Task, now: &Clock) -> bool {
     task.dispatch.joined_on.is_none()
-        && task.target_alias == crate::runtime::LAMP_TARGET
+        && task.target_alias == crate::runtime::PAI_TARGET
         && task.observations.last().is_some_and(|newest| {
             task.no_news
                 || newest.observed.boot_id != now.boot_id
@@ -1008,7 +1008,7 @@ fn given_on(task: &Task) -> bool {
 /// [`WATCH_AT_MOST_MS`] ago, and untold, as [`Engine::launch_told`] reads
 /// told: no telling claimed or the claimed one still playing, and not told
 /// in the voice's own words. The voice lists only an answer kept in this
-/// boot (lamp-voice `newest_settled`), so one from an earlier boot goes.
+/// boot (pai-voice `newest_settled`), so one from an earlier boot goes.
 fn untold_on_join(task: &Task, now: &Clock) -> bool {
     task.observations.last().is_some_and(|newest| {
         newest.data.state == "idle"
@@ -1642,7 +1642,7 @@ impl<P: Persistence> Engine<P> {
         let target = self
             .targets
             .get(computer)
-            .filter(|_| computer != crate::runtime::LAMP_TARGET)
+            .filter(|_| computer != crate::runtime::PAI_TARGET)
             .ok_or_else(|| {
                 err(
                     COMPUTER_UNKNOWN,
@@ -1677,7 +1677,7 @@ impl<P: Persistence> Engine<P> {
     /// or none (#6492; one agent per lamp): the lamp's default, unless its machine is known not to have it,
     /// else the targets file's.
     fn lamp_engine(&self, alias: &str, target: &Target) -> EngineKind {
-        if alias != crate::runtime::LAMP_TARGET {
+        if alias != crate::runtime::PAI_TARGET {
             return target.engine;
         }
         self.lamp_default
@@ -1698,7 +1698,7 @@ impl<P: Persistence> Engine<P> {
     /// computer nothing is known of. Only a `prepare` naming one of them
     /// runs it there; the target's own engine is unchanged.
     fn computer_agents(&self, alias: &str) -> Vec<EngineKind> {
-        if alias == crate::runtime::LAMP_TARGET {
+        if alias == crate::runtime::PAI_TARGET {
             return Vec::new();
         }
         self.readiness
@@ -2182,7 +2182,7 @@ impl<P: Persistence> Engine<P> {
                     };
                     // And every engine of the lamp's, the default first
                     // (#6492), so the voice can name any of them.
-                    if alias == crate::runtime::LAMP_TARGET && !self.lamp_order.is_empty() {
+                    if alias == crate::runtime::PAI_TARGET && !self.lamp_order.is_empty() {
                         told["engines"] = self
                             .lamp_order
                             .iter()
@@ -2195,7 +2195,7 @@ impl<P: Persistence> Engine<P> {
                     // as the make socket picks it): only then does the voice
                     // hand it a make. Absent otherwise, so every other lamp's
                     // answer is as before.
-                    if alias == crate::runtime::LAMP_TARGET
+                    if alias == crate::runtime::PAI_TARGET
                         && matches!(engine, EngineKind::Codex | EngineKind::Claude)
                         && crate::direct::takes_runs(engine, false)
                     {
@@ -2215,7 +2215,7 @@ impl<P: Persistence> Engine<P> {
                             .collect::<Vec<_>>()
                             .into();
                     }
-                    if alias != crate::runtime::LAMP_TARGET {
+                    if alias != crate::runtime::PAI_TARGET {
                         match self.readiness.get(alias).and_then(|known| known.status.as_ref()) {
                             Some(status) if status.value == "offline" => {
                                 told["status"] = "offline".into();
@@ -2242,7 +2242,7 @@ impl<P: Persistence> Engine<P> {
                 if self.hermes_on_lamp
                     && !self.targets.values().any(|target| {
                         target.engine == EngineKind::Hermes
-                            && target.project == crate::runtime::LAMP_PROJECT
+                            && target.project == crate::runtime::PAI_PROJECT
                     })
                 {
                     told["lamp"] = "installing".into();
@@ -2484,7 +2484,7 @@ impl<P: Persistence> Engine<P> {
                 // kept only in its namespace, so Harness's look of the lamp
                 // says it signed out; the session's own fence gate decides
                 // where it runs, and a real logout is learned only at run time.
-                let direct_here = *target == crate::runtime::LAMP_TARGET
+                let direct_here = *target == crate::runtime::PAI_TARGET
                     && matches!(target_value.engine, EngineKind::Codex | EngineKind::Claude)
                     && crate::direct::takes_runs(target_value.engine, false);
                 if let Some((code, message)) = self
@@ -2751,7 +2751,7 @@ impl<P: Persistence> Engine<P> {
             }
             // Still being created by Harness: on the lamp's own agent,
             // never "on your computer".
-            DispatchState::Pending if task.target_alias == crate::runtime::LAMP_TARGET => {
+            DispatchState::Pending if task.target_alias == crate::runtime::PAI_TARGET => {
                 "cannot_stop"
             }
             DispatchState::Pending => "remote",
@@ -2791,7 +2791,7 @@ impl<P: Persistence> Engine<P> {
                     // work, and the lamp cannot stop it: never "on your
                     // computer", never "finished" (the Reviewer's P2 6 on
                     // #8996: a missing direct entry alone is no end).
-                    None if task.target_alias == crate::runtime::LAMP_TARGET => "cannot_stop",
+                    None if task.target_alias == crate::runtime::PAI_TARGET => "cannot_stop",
                     None => "remote",
                 }
             }
@@ -3560,7 +3560,7 @@ impl<P: Persistence> Engine<P> {
                         .filter(|_| task.dispatch.state == DispatchState::Accepted)
                         .map(|agent| (machine_of(task).to_owned(), agent.clone())),
                     // When it was handed over (confirmed, else made), if
-                    // in this boot: a lamp-tasks restart keeps the
+                    // in this boot: a pai-tasks restart keeps the
                     // monotonic clock, so its record keeps its start.
                     started_ago_ms: Some(task.dispatch.confirmed.as_ref().unwrap_or(&task.created))
                         .filter(|at| at.boot_id == now.boot_id)
@@ -4872,7 +4872,7 @@ mod tests {
     }
 
     /// lamp-ee17 task 91: a task settled idle with its answer and told,
-    /// then a lamp-tasks restart, then its run gone read after read (the
+    /// then a pai-tasks restart, then its run gone read after read (the
     /// follow's looks): it stays idle with its answer, is never ended as
     /// failed, and nothing new is kept to be told again.
     #[test]
@@ -5037,7 +5037,7 @@ mod tests {
         }
     }
 
-    /// A task the person said yes to, still queued when lamp-tasks restarts
+    /// A task the person said yes to, still queued when pai-tasks restarts
     /// (an update), ends `invalidated` `restart` with its yes kept and the
     /// end stamped at the restart, never sent: what the voice tells once as
     /// one that did not reach its agent. A second restart leaves it as it
@@ -5651,7 +5651,7 @@ mod tests {
         outcome: LaunchOutcome,
     ) -> (Engine<Memory>, u64) {
         let targets = BTreeMap::from([(
-            crate::runtime::LAMP_TARGET.to_owned(),
+            crate::runtime::PAI_TARGET.to_owned(),
             Target {
                 machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
                 project: "lamp-project".into(),
@@ -5664,7 +5664,7 @@ mod tests {
         let request = Request::Prepare {
             guard: guard(&engine, "prepare"),
             text: "List five fruits that are good when you're sick.".into(),
-            target: crate::runtime::LAMP_TARGET.into(),
+            target: crate::runtime::PAI_TARGET.into(),
             session: session.map(str::to_owned),
             no_news: false,
             engine: None,
@@ -5980,7 +5980,7 @@ mod tests {
     }
 
     /// #7930: a task's work record dates from when it was handed over, by
-    /// the store's own clock, so lamp-tasks opened again in the same boot
+    /// the store's own clock, so pai-tasks opened again in the same boot
     /// gives its record the same start; another boot cannot date it.
     #[test]
     fn a_task_on_the_work_records_is_dated_from_its_hand_over_across_a_restart() {
@@ -6027,7 +6027,7 @@ mod tests {
         board.forget_all();
         board.tasks(&engine.works(&clock(1), Some(&mark)), none, 1_000);
         assert!(board.list(10, 1_000).is_empty());
-        // A fresh lamp-tasks over the same store, the mark read back.
+        // A fresh pai-tasks over the same store, the mark read back.
         drop(engine);
         let mut engine = Engine::open(memory, targets(), STORE, RESTART, &clock(5)).unwrap();
         let mut board = Board::new();
@@ -6371,7 +6371,7 @@ mod tests {
     /// Seen on lamp-c0a4 (openharness#4393): the voice told the first
     /// task's answer while the follow-up was being typed into its session.
     /// The receipt then named the task the follow-up took over; the store
-    /// failed its own check and lamp-tasks exited. The receipt is dropped.
+    /// failed its own check and pai-tasks exited. The receipt is dropped.
     #[test]
     fn a_follow_up_takes_over_a_session_told_while_it_was_typed() {
         let (mut engine, memory) = opened();
@@ -6759,7 +6759,7 @@ mod tests {
         let lamp = |engine: &mut Engine<Memory>| {
             let store_id = engine.state.store_id.clone();
             let task = &mut engine.state.tasks[0];
-            task.target_alias = crate::runtime::LAMP_TARGET.into();
+            task.target_alias = crate::runtime::PAI_TARGET.into();
             task.prepared_digest = digest(&(&store_id, task.id, &task.target_alias, &task.launch));
         };
         let keep = |engine: &mut Engine<Memory>, id, at, state: &str, answer: &str| {
@@ -7547,7 +7547,7 @@ mod tests {
     fn the_targets_are_named_by_alias_and_engine_and_never_by_machine_or_project() {
         let target = |engine| Target {
             machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
-            project: "lamp-tasks".into(),
+            project: "pai-tasks".into(),
             engine,
         };
         let staff = BTreeMap::from([
@@ -7567,7 +7567,7 @@ mod tests {
         );
         assert_eq!(reply["store_id"], STORE);
         assert!(!reply.to_string().contains("bbbbbbbb"));
-        assert!(!reply.to_string().contains("lamp-tasks"));
+        assert!(!reply.to_string().contains("pai-tasks"));
         // A read: nothing is written.
         assert_eq!(engine.revision(), before);
         assert!(reply.get("lamp").is_none(), "switch off: no lamp field");
@@ -7580,10 +7580,10 @@ mod tests {
     fn lamp_engine_rig(order: Vec<EngineKind>, app: Option<EngineKind>) -> Engine<Memory> {
         let targets = BTreeMap::from([
             (
-                crate::runtime::LAMP_TARGET.to_owned(),
+                crate::runtime::PAI_TARGET.to_owned(),
                 Target {
                     machine_id: "cccccccccccccccccccccccccccccccc".into(),
-                    project: crate::runtime::LAMP_PROJECT.into(),
+                    project: crate::runtime::PAI_PROJECT.into(),
                     engine: EngineKind::Openclaw,
                 },
             ),
@@ -7630,10 +7630,10 @@ mod tests {
         assert_eq!(side.reported(), None);
         assert_eq!(lamp_default(&side), None);
         let targets = BTreeMap::from([(
-            crate::runtime::LAMP_TARGET.to_owned(),
+            crate::runtime::PAI_TARGET.to_owned(),
             Target {
                 machine_id: "cccccccccccccccccccccccccccccccc".into(),
-                project: crate::runtime::LAMP_PROJECT.into(),
+                project: crate::runtime::PAI_PROJECT.into(),
                 engine: EngineKind::Claude,
             },
         )]);
@@ -7658,7 +7658,7 @@ mod tests {
         assert_eq!(launched_engine(&engine), Openclaw);
         assert_eq!(
             engine.state.tasks.last().unwrap().launch.target.project,
-            crate::runtime::LAMP_PROJECT
+            crate::runtime::PAI_PROJECT
         );
         // Hermes the default, OpenClaw installed: "openclaw" named, Hermes.
         let mut engine = lamp_engine_rig(vec![Hermes, Openclaw], Some(Hermes));
@@ -7690,7 +7690,7 @@ mod tests {
                 let task = engine.state.tasks.last().unwrap();
                 assert_eq!(
                     task.launch.target.project,
-                    crate::runtime::LAMP_PROJECT,
+                    crate::runtime::PAI_PROJECT,
                     "{named:?}"
                 );
                 assert_eq!(engine.state.tasks.len(), 1, "{named:?}");
@@ -8154,7 +8154,7 @@ mod tests {
         assert_eq!(launched_engine(&engine), Hermes);
         assert_eq!(
             engine.state.tasks.last().unwrap().launch.target.project,
-            crate::runtime::LAMP_PROJECT
+            crate::runtime::PAI_PROJECT
         );
         // Claude the default: work naming none runs on it.
         let mut engine = lamp_engine_rig(vec![Claude, Hermes, Openclaw], Some(Claude));
@@ -8176,12 +8176,12 @@ mod tests {
     fn the_targets_say_the_lamp_is_installing_only_with_the_switch_on_and_no_lamp_hermes() {
         let office = Target {
             machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
-            project: "lamp-tasks".into(),
+            project: "pai-tasks".into(),
             engine: EngineKind::Claude,
         };
         let lamp = Target {
             machine_id: "cccccccccccccccccccccccccccccccc".into(),
-            project: crate::runtime::LAMP_PROJECT.into(),
+            project: crate::runtime::PAI_PROJECT.into(),
             engine: EngineKind::Hermes,
         };
         let answer = |targets: BTreeMap<String, Target>, on: bool| {
@@ -8206,7 +8206,7 @@ mod tests {
         let installed = answer(
             BTreeMap::from([
                 ("office".to_owned(), office),
-                (crate::runtime::LAMP_TARGET.to_owned(), lamp),
+                (crate::runtime::PAI_TARGET.to_owned(), lamp),
             ]),
             true,
         );
@@ -9101,14 +9101,14 @@ mod tests {
     }
 
     /// Writes this build's state, with a task told, one running and one
-    /// still queued, to the path in `LAMP_TASKS_STATE_FIXTURE`. Run by hand
+    /// still queued, to the path in `PAI_TASKS_STATE_FIXTURE`. Run by hand
     /// when the state's shape changes, keeping the fixtures already kept:
     /// each is read by every later build's
     /// [`each_kept_state_reads_with_its_tasks`].
     #[test]
-    #[ignore = "writes a state fixture: run by hand with LAMP_TASKS_STATE_FIXTURE set"]
+    #[ignore = "writes a state fixture: run by hand with PAI_TASKS_STATE_FIXTURE set"]
     fn write_a_state_fixture() {
-        let path = pai_env::var_os("LAMP_TASKS_STATE_FIXTURE").expect("LAMP_TASKS_STATE_FIXTURE");
+        let path = pai_env::var_os("PAI_TASKS_STATE_FIXTURE").expect("PAI_TASKS_STATE_FIXTURE");
         let (mut engine, memory) = opened();
         let told_id = told(&mut engine, "idle", 100);
         let running_id = accepted(&mut engine, 200);

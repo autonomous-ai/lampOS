@@ -94,7 +94,7 @@ fn strict_envelope_rejects_non_logs_and_identity_mismatch() {
             ..original.header.clone()
         },
         Header {
-            type_name: Some("lamp_msgs/Diagnostic".into()),
+            type_name: Some("pai_msgs/Diagnostic".into()),
             ..original.header.clone()
         },
         Header {
@@ -419,7 +419,7 @@ fn startup_refuses_bad_root_names_and_conflicting_declarations() {
         .bus()
         .publisher_declared(
             Log::TOPIC,
-            &Declaration::new("lamp_msgs/Other", 1, Kind::Event),
+            &Declaration::new("pai_msgs/Other", 1, Kind::Event),
             "other",
         )
         .unwrap();

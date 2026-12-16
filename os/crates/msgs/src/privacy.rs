@@ -24,7 +24,7 @@ pub struct MicrophonePrivacy {
     pub permitted: bool,
     /// Unknown is neither permission nor evidence of a deliberate user mute.
     pub physical_muted: Option<bool>,
-    /// A lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`): Controls said
+    /// A lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`): Controls said
     /// so, `observed_us` is that Controls publication, and `physical_muted`
     /// stays unknown. Only Voice's controller (its software mute) closes it.
     /// Absent, and so left out, on a slide lamp, whose lease is byte for
@@ -36,7 +36,7 @@ pub struct MicrophonePrivacy {
 }
 
 impl MicrophonePrivacy {
-    pub const TYPE: &str = "lamp_msgs/MicrophonePrivacy";
+    pub const TYPE: &str = "pai_msgs/MicrophonePrivacy";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/privacy";
 
@@ -153,7 +153,7 @@ pub struct CameraPermit {
 }
 
 impl CameraPermit {
-    pub const TYPE: &str = "lamp_msgs/CameraPermit";
+    pub const TYPE: &str = "pai_msgs/CameraPermit";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/camera_permit";
     /// A yes is said this often while it holds.
@@ -161,12 +161,12 @@ impl CameraPermit {
     /// A yes older than this has run out: the eyes close the camera.
     pub const LIFESPAN: Duration = Duration::from_millis(1_500);
     /// The one unit the eyes take it from: the voice's service run as root
-    /// (`deploy/product/lamp-voice.service`), as the permit socket's caller
+    /// (`deploy/product/pai-voice.service`), as the permit socket's caller
     /// check had it (#10556). Root in another unit, a part run as `lampos`,
     /// a login shell and the voice's name in a login user's own units are
     /// refused.
     pub const WRITERS: &'static [pai_bus::Writer] =
-        &[pai_bus::Writer::new("lamp-voice.service", "root")];
+        &[pai_bus::Writer::new("pai-voice.service", "root")];
 
     /// Kept, said twice a second while it holds, and good for 1.5 s: the
     /// eyes read only its datagrams, never the kept file, which any group
@@ -193,7 +193,7 @@ pub struct CameraClosed {
 }
 
 impl CameraClosed {
-    pub const TYPE: &str = "lamp_msgs/CameraClosed";
+    pub const TYPE: &str = "pai_msgs/CameraClosed";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "eyes/camera_closed";
 

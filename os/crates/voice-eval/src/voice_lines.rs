@@ -5,14 +5,14 @@
 //! journal through this one matcher, so the two can't drift.
 //!
 //! The lines are the voice's own (`crates/voice`):
-//! - the second route's request, `lamp-voice second: request N heard W
+//! - the second route's request, `pai-voice second: request N heard W
 //!   words, the last M ms after the line ended`, and its answer, `request N
 //!   first answer audio M ms after the words were heard`;
-//! - Live's request, any `lamp-voice provider: request N…` line (not a
+//! - Live's request, any `pai-voice provider: request N…` line (not a
 //!   sound's `a sound (request N)`, a reminder's `reminder request N` or a
 //!   picture's `went with request N`, which name it later in the line); its
 //!   answer begun, its first sound (`request N: first sound…`, said only
-//!   with the since-removed `LAMP_NAME_SIGNAL`) or its answer judged played (`request N: its
+//!   with the since-removed `PAI_NAME_SIGNAL`) or its answer judged played (`request N: its
 //!   answer is played: …`, said whenever attention judges); and held back,
 //!   `request N: its answer is held back: …`.
 
@@ -21,13 +21,13 @@ use std::collections::BTreeSet;
 /// The voice route a line is from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Route {
-    /// The second route (Deepgram and the cascade), `lamp-voice second: `.
+    /// The second route (Deepgram and the cascade), `pai-voice second: `.
     Second,
-    /// Gemini Live, `lamp-voice provider: `.
+    /// Gemini Live, `pai-voice provider: `.
     Live,
 }
 
-/// A request: its route, its process (`lamp-voice[PID]`, since numbers start
+/// A request: its route, its process (`pai-voice[PID]`, since numbers start
 /// again when the service does) and its number.
 pub type Request = (Route, u64, u64);
 
@@ -36,17 +36,17 @@ pub type Request = (Route, u64, u64);
 pub struct VoiceLine<'a> {
     pub route: Route,
     pub process: u64,
-    /// The line from `lamp-voice second: ` or `lamp-voice provider: ` on.
+    /// The line from `pai-voice second: ` or `pai-voice provider: ` on.
     pub text: &'a str,
 }
 
-const SECOND: &str = "lamp-voice second: ";
-const LIVE: &str = "lamp-voice provider: ";
+const SECOND: &str = "pai-voice second: ";
+const LIVE: &str = "pai-voice provider: ";
 
 impl<'a> VoiceLine<'a> {
     /// The voice line in a journal line, or `None` for any other.
     pub fn of(line: &'a str) -> Option<Self> {
-        let process = number_after(line, "lamp-voice[").unwrap_or(0);
+        let process = number_after(line, "pai-voice[").unwrap_or(0);
         let (at, route) = match (line.find(SECOND), line.find(LIVE)) {
             (Some(second), Some(live)) if live < second => (live, Route::Live),
             (Some(second), _) => (second, Route::Second),
@@ -160,20 +160,20 @@ mod tests {
         let asked = |line| VoiceLine::of(line).and_then(|line| line.asked());
         assert_eq!(
             asked(
-                "Oct 19 20:31:29 lamp-4ace lamp-voice[12]: lamp-voice provider: request 5 got no answer in 4000 ms; closed as unanswered, connection kept"
+                "Oct 19 20:31:29 lamp-4ace pai-voice[12]: pai-voice provider: request 5 got no answer in 4000 ms; closed as unanswered, connection kept"
             ),
             Some((Route::Live, 12, 5))
         );
         assert_eq!(
             asked(
-                "Oct 19 20:31:01 lamp-4ace lamp-voice[12]: lamp-voice provider: request 3: first sound 300 ms after the model said it heard its name"
+                "Oct 19 20:31:01 lamp-4ace pai-voice[12]: pai-voice provider: request 3: first sound 300 ms after the model said it heard its name"
             ),
             Some((Route::Live, 12, 3))
         );
         for line in [
-            "Oct 19 20:31:30 lamp-4ace lamp-voice[12]: lamp-voice provider: a sound (request 6) got no answer in 900 ms, as a sound should; closed, connection kept",
-            "Oct 19 20:31:31 lamp-4ace lamp-voice[12]: lamp-voice provider: reminder request 7 got no answer in 900 ms; closed, connection kept",
-            "Oct 19 20:31:32 lamp-4ace lamp-voice[12]: lamp-voice provider: sight: a picture of 41230 bytes, 120 ms old, went with request 8 (look 2)",
+            "Oct 19 20:31:30 lamp-4ace pai-voice[12]: pai-voice provider: a sound (request 6) got no answer in 900 ms, as a sound should; closed, connection kept",
+            "Oct 19 20:31:31 lamp-4ace pai-voice[12]: pai-voice provider: reminder request 7 got no answer in 900 ms; closed, connection kept",
+            "Oct 19 20:31:32 lamp-4ace pai-voice[12]: pai-voice provider: sight: a picture of 41230 bytes, 120 ms old, went with request 8 (look 2)",
         ] {
             assert_eq!(asked(line), None, "{line}");
         }

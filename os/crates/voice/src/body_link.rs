@@ -2,14 +2,14 @@
 //! waited for. A body that is absent, slow or stopped changes nothing here,
 //! and nothing comes back.
 //!
-//! The body is a separate process (`lamp-body` in `lamp-body`) that owns the
+//! The body is a separate process (`pai-body` in `pai-body`) that owns the
 //! servo port. This side only names a mood and a voice level; what moves, how
 //! far and whether at all is decided there.
 use crate::ring_wire::RingPhase;
 use std::{io, os::unix::net::UnixDatagram, path::PathBuf};
 
 /// The body's socket, when the service is to tell one. Unset: nothing is sent.
-pub const ENVIRONMENT: &str = "LAMP_BODY_MOOD_SOCKET";
+pub const ENVIRONMENT: &str = "PAI_BODY_MOOD_SOCKET";
 /// A change of mood is told at once; an unchanged one this often, so that
 /// the voice level arrives and the body knows this side is alive.
 const REPEAT_US: u64 = 40_000;
@@ -131,7 +131,7 @@ impl BodyLink {
     /// `{"quiet":false}` once when it ends. A datagram of its own, so a body
     /// built before it drops it and keeps the mood. It says nothing of why,
     /// and goes only to the body's socket, which no skill or app can reach
-    /// or read (lamp-skills, lamp-control and lamp-addons write to it too,
+    /// or read (pai-skills, pai-control and pai-addons write to it too,
     /// never this).
     pub fn quiet(&mut self, on: bool, now_us: u64) {
         let message: &[u8] = if on {
@@ -180,7 +180,7 @@ impl BodyLink {
     }
 
     /// The same for a gesture only an energy level above 1 starts (a
-    /// [`Cue`] fill, #6893): marked so the body drops it while lamp-control
+    /// [`Cue`] fill, #6893): marked so the body drops it while pai-control
     /// holds it.
     pub fn lively_gesture(&mut self, name: &str) {
         let message = format!(r#"{{"gesture":"{name}","lively":true}}"#);
@@ -219,7 +219,7 @@ impl Reply {
             .held_back
             .map_or(String::new(), |name| format!(", was {name}"));
         format!(
-            "lamp-voice: reply gesture: turn {turn} {name} ({}{was})",
+            "pai-voice: reply gesture: turn {turn} {name} ({}{was})",
             self.why
         )
     }
@@ -538,7 +538,7 @@ impl Cue {
 /// the eyes stay shut and the lamp takes no look ([`eyes_named`]). Until
 /// #10152 it was the eyes' permit socket's path; a unit from before that
 /// still names it, and the grant goes on the topic all the same (said once).
-pub const EYES_ENVIRONMENT: &str = "LAMP_EYES_PERMIT_SOCKET";
+pub const EYES_ENVIRONMENT: &str = "PAI_EYES_PERMIT_SOCKET";
 
 /// Whether this voice is given eyes ([`EYES_ENVIRONMENT`] set): the camera
 /// is let open while the microphone is, and a look's picture is taken from
@@ -557,7 +557,7 @@ fn say_old_eyes_setting() {
     if named != pai_msgs::CameraPermit::TOPIC {
         SAID.call_once(|| {
             eprintln!(
-                "lamp-voice: {EYES_ENVIRONMENT} names {named:?}, which is no longer used: the camera's grant is said on {} (#10152)",
+                "pai-voice: {EYES_ENVIRONMENT} names {named:?}, which is no longer used: the camera's grant is said on {} (#10152)",
                 pai_msgs::CameraPermit::TOPIC
             );
         });
@@ -582,7 +582,7 @@ pub(crate) type SaidLog = std::sync::Arc<std::sync::Mutex<Vec<(bool, u64)>>>;
 #[cfg(test)]
 pub(crate) type AskedLog = std::sync::Arc<std::sync::Mutex<Vec<u64>>>;
 
-/// Tells the lamp's eyes (`lamp-eyes`, a separate process that owns the
+/// Tells the lamp's eyes (`pai-eyes`, a separate process that owns the
 /// camera) whether they may be open: they may exactly while the microphone
 /// is permitted. Yes is repeated; no is said at once, and said again twice
 /// 10 ms later unless something newer was said. A voice cycle
@@ -644,7 +644,7 @@ impl Grants {
                 Err(error) => {
                     if !std::mem::replace(&mut self.failed, true) {
                         eprintln!(
-                            "lamp-voice: the camera's grant can't be said on {}: {error}; the eyes stay shut until it can",
+                            "pai-voice: the camera's grant can't be said on {}: {error}; the eyes stay shut until it can",
                             CameraPermit::TOPIC
                         );
                     }
@@ -664,14 +664,14 @@ impl Grants {
             // The bus says a trouble once, not with every message: a root it
             // can't use, or more subscribers than it sends to, which can
             // keep the eyes from hearing (docs/bus.md, "Writers checked").
-            eprintln!("lamp-voice: the camera's grant: {error}");
+            eprintln!("pai-voice: the camera's grant: {error}");
         }
     }
 }
 
 impl EyesLink {
     /// The eyes, when [`EYES_ENVIRONMENT`] names them, on the lamp's bus
-    /// (`LAMP_BUS_ROOT`, else `/run/lampos-bus`), with a look's keeper there.
+    /// (`PAI_BUS_ROOT`, else `/run/pai-bus`), with a look's keeper there.
     pub fn from_environment() -> Option<Self> {
         if !eyes_named() {
             return None;
@@ -802,7 +802,7 @@ impl EyesLink {
     pub fn look_full(&mut self, id: u64, side: Option<u32>) {
         if let Some(side) = side {
             eprintln!(
-                "lamp-voice: a look at {side} across is asked; a look's picture from camera/image is the camera's own size"
+                "pai-voice: a look at {side} across is asked; a look's picture from camera/image is the camera's own size"
             );
         }
         if let Some(topic) = self.topic.as_ref() {
@@ -1318,7 +1318,7 @@ mod tests {
         assert_eq!(nod.gesture, Some(("nod", false)));
         assert_eq!(
             nod.line(1),
-            "lamp-voice: reply gesture: turn 1 nod (opening)"
+            "pai-voice: reply gesture: turn 1 nod (opening)"
         );
         assert_eq!(cue.decide(1, " do that.", true, 0, false), None);
 
@@ -1326,14 +1326,14 @@ mod tests {
         assert_eq!(none.gesture, None);
         assert_eq!(
             none.line(2),
-            "lamp-voice: reply gesture: turn 2 none (no cue)"
+            "pai-voice: reply gesture: turn 2 none (no cue)"
         );
 
         let held = cue.decide(3, "Hello to you.", true, 0, true).unwrap();
         assert_eq!(held.gesture, None);
         assert_eq!(
             held.line(3),
-            "lamp-voice: reply gesture: turn 3 none (care hold, was greeting)"
+            "pai-voice: reply gesture: turn 3 none (care hold, was greeting)"
         );
     }
 

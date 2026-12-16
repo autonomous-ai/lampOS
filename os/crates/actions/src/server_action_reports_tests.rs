@@ -228,7 +228,7 @@ fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
     let caller = Caller {
         pid: std::process::id(),
         uid: 0,
-        unit: Some("lamp-voice.service".into()),
+        unit: Some("pai-voice.service".into()),
     };
     let server =
         Server::bind_private_for_test(&bus, SERVICE, TYPE, "actions", CALLERS, caller).unwrap();

@@ -1,7 +1,7 @@
 //! A person's own model key (#8362, #8420, #8735, `docs/own-keys.md`): which
 //! of the kept keys is the lamp's model, and the endpoint each named service
-//! is asked at. Read here by its three users, root's keys helper (`lamp-setup
-//! keys`, the check), the voice (its chat) and lamp-cloud's forwarder (the
+//! is asked at. Read here by its three users, root's keys helper (`pai-setup
+//! keys`, the check), the voice (its chat) and pai-cloud's forwarder (the
 //! agent's chat), so they never disagree on which key is in use or where it
 //! goes.
 

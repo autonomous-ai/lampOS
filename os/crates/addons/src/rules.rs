@@ -43,8 +43,8 @@ pub const ASLEEP_FRESH_US: u64 = 3_000_000;
 pub struct Situation {
     /// `voice/privacy`: true while the privacy switch closes the microphones.
     pub privacy_closed: Option<Reading<bool>>,
-    /// `lamp/pause`: kept until it changes, so it has no age. Never said is
-    /// not paused: only `lamp-keeper pause` says it, and with nothing said
+    /// `robot/pause`: kept until it changes, so it has no age. Never said is
+    /// not paused: only `pai-keeper pause` says it, and with nothing said
     /// everything runs as before (`docs/keeper.md`).
     pub paused: Option<bool>,
     /// `voice/mute` asleep, or `expression/rest_state` resting.
@@ -152,7 +152,7 @@ pub enum Verdict {
 /// progress news does (`docs/policy.md`).
 pub const SAY_QUIET_US: u64 = 15_000_000;
 /// All add-ons together: this many says kept an hour at most, as
-/// `lamp-skills` lets this many through (`crates/skills/src/addon.rs`).
+/// `pai-skills` lets this many through (`crates/skills/src/addon.rs`).
 pub const SAYS_AN_HOUR: usize = 4;
 /// How long the policy has to answer a say: past it the say is dropped.
 pub const ASK_WAIT_US: u64 = 3_000_000;

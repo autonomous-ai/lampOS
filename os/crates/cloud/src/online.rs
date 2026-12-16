@@ -23,7 +23,7 @@ pub const KEEP_ALIVE: Duration = Duration::from_secs(60);
 /// V1's session expiry.
 pub const SESSION_EXPIRY_S: u32 = 60;
 /// The largest packet taken from the broker, and told it: a `faces.add_photo`
-/// with the largest photo lamp-cloud takes (`crate::photos::MOST_BYTES`, as
+/// with the largest photo pai-cloud takes (`crate::photos::MOST_BYTES`, as
 /// base64), with 1 MiB more for its envelope and for a sender that writes
 /// base64's `/` as `\/` (one character in 64, about 170 KiB on the largest
 /// photo; Reviewer-lead on #2272). rumqttc's own is 10 KiB, which dropped
@@ -35,7 +35,7 @@ pub const MOST_PACKET_BYTES: u32 = (crate::photos::MOST_BYTES.div_ceil(3) * 4 + 
 /// How long the broker waits, after it finds the lamp's connection lost,
 /// before it says the will. The backend marks a lamp offline only 5 to 8 min
 /// after its last ping or `info` (a check every 3 min, a 5 min bound). With
-/// the will, a killed or stopped lamp-cloud shows offline about 30 s after its
+/// the will, a killed or stopped pai-cloud shows offline about 30 s after its
 /// connection closes (it never sends a DISCONNECT), and a lost network or a
 /// power cut within about 2 min (the keepalive's ~90 s, then this). A
 /// reconnect within the delay sends no offline: on lamp-06c1 (23 Oct 09:11)
@@ -79,10 +79,10 @@ fn with_will(mut options: MqttOptions, account: &Account, identity: &Identity) -
     options
 }
 
-/// Where lamp-cloud reads whether the broker is reached over TLS: `on`, and
+/// Where pai-cloud reads whether the broker is reached over TLS: `on`, and
 /// nothing else (`docs/cloud.md`, "Stays on the broker"). The account's
 /// port is then the broker's TLS port.
-pub const TLS_ENVIRONMENT: &str = "LAMP_CLOUD_TLS";
+pub const TLS_ENVIRONMENT: &str = "PAI_CLOUD_TLS";
 
 /// The client's options for `account`, with TLS as the unit says; none
 /// when TLS is asked and cannot be set up, so it never connects in the
@@ -91,7 +91,7 @@ pub fn options(account: &Account) -> Option<MqttOptions> {
     options_with(account, tls_on())
 }
 
-/// Whether this lamp-cloud runs with `LAMP_CLOUD_TLS=on`: the broker over
+/// Whether this pai-cloud runs with `PAI_CLOUD_TLS=on`: the broker over
 /// TLS, and the ping saying so (`mqtt_tls`, #6031).
 pub fn tls_on() -> bool {
     tls_from(pai_env::var(TLS_ENVIRONMENT).ok().as_deref())
@@ -309,7 +309,7 @@ pub fn reply(
                 data["message"] = crate::harness_sign_in::message_for(why).into();
             }
             // The default agent from the app (#6492): plain words beside
-            // lamp-tasks' code.
+            // pai-tasks' code.
             if let Err(why) = &answered
                 && kind == crate::engine_default::KIND
             {
@@ -358,7 +358,7 @@ struct Handed {
     by_packet: HashMap<u16, Tagged>,
     /// Every publish the client sent and the broker has not acknowledged,
     /// by packet, whatever it was: with [`Self::in_order`], what of
-    /// lamp-cloud's own is ahead of a new publish on the session (#2562).
+    /// pai-cloud's own is ahead of a new publish on the session (#2562).
     unacked: HashSet<u16>,
     /// The skills' lines for the phone the broker acknowledged, by skill,
     /// for the journal.
@@ -454,7 +454,7 @@ impl Handed {
         handed
     }
 
-    /// Whether anything of lamp-cloud's own is handed to the client and not
+    /// Whether anything of pai-cloud's own is handed to the client and not
     /// yet acknowledged, so a publish handed now may wait behind it in the
     /// client (a broker's receive maximum): a named text then goes unnamed
     /// (#2562).
@@ -750,7 +750,7 @@ async fn session(
         })
     };
     let Some(options) = made(None) else {
-        say.line("the broker's TLS cannot be set up (LAMP_CLOUD_TLS): not connecting in the clear in its place");
+        say.line("the broker's TLS cannot be set up (PAI_CLOUD_TLS): not connecting in the clear in its place");
         return std::future::pending().await;
     };
     if let Some(line) = plain_port_line(account, tls_on()) {
@@ -809,7 +809,7 @@ async fn session(
         // while texts are taken or skills' lines carried.
         let texting = lamp.texting();
         // Skills' lines (`crate::unasked`): with texts taken, or alone with
-        // `LAMP_SKILL_MESSAGES=on` (#1685), which carries nothing else.
+        // `PAI_SKILL_MESSAGES=on` (#1685), which carries nothing else.
         let skill_lines = texting || lamp.skill_lines();
         // Changes after setup (#1959): their results are looked for on the
         // same tick, only with their switch.
@@ -1096,7 +1096,7 @@ async fn session(
             let Some(options) = made(None) else {
                 drop(client);
                 drop(events);
-                say.line("the broker's TLS cannot be set up (LAMP_CLOUD_TLS): not connecting in the clear in its place");
+                say.line("the broker's TLS cannot be set up (PAI_CLOUD_TLS): not connecting in the clear in its place");
                 return std::future::pending().await;
             };
             (client, events) = AsyncClient::new(options, 64);
@@ -1972,7 +1972,7 @@ mod tests {
     }
 
     /// Mobile on lamp-0c89 (20 Oct): a `faces.add_photo` with the largest
-    /// photo lamp-cloud takes is read on the connection and answered on
+    /// photo pai-cloud takes is read on the connection and answered on
     /// `fd/d-42`, not dropped with it as over rumqttc's 10 KiB, even from a
     /// sender that writes base64's `/` as `\/` (Reviewer-lead on #2272). The
     /// broker is told the same limit.
@@ -2021,7 +2021,7 @@ mod tests {
         );
     }
 
-    /// The first builder, 14 Nov 13:5x: a lamp with `LAMP_CLOUD_TLS` off whose
+    /// The first builder, 14 Nov 13:5x: a lamp with `PAI_CLOUD_TLS` off whose
     /// rotated account names the broker's TLS port spoke plain MQTT to 8883 on
     /// Fourteen's lamp, and the broker's TLS alert (`15 03 03 00 02 02 0a`) was
     /// read as "Promised boundary crossed, contains 768 bytes"; it never came
@@ -2043,7 +2043,7 @@ mod tests {
         assert_eq!(
             plain_port_line(&rotated, false).as_deref(),
             Some(
-                "the account names the broker's TLS port 8883 with LAMP_CLOUD_TLS off: \
+                "the account names the broker's TLS port 8883 with PAI_CLOUD_TLS off: \
                  connecting to its plain port 1883, the account kept as it is"
             )
         );
@@ -2052,7 +2052,7 @@ mod tests {
     }
 
     /// The first builder and Reviewer-lead on #7304, 16 Nov: with
-    /// `LAMP_CLOUD_TLS` on, an account still naming the plain port would get
+    /// `PAI_CLOUD_TLS` on, an account still naming the plain port would get
     /// TLS on 1883 and no link, and the backend hands 8883 out only past a
     /// release gate. With TLS on it is reached on the broker's TLS port, the
     /// same host, the account kept; with TLS off, or any other port, as given.
@@ -2071,7 +2071,7 @@ mod tests {
         assert_eq!(
             plain_port_line(&old, true).as_deref(),
             Some(
-                "the account names the broker's plain port 1883 with LAMP_CLOUD_TLS on: \
+                "the account names the broker's plain port 1883 with PAI_CLOUD_TLS on: \
                  connecting to its TLS port 8883, the account kept as it is"
             )
         );
@@ -2120,7 +2120,7 @@ mod tests {
         assert_eq!(asked[1][0], 0x10, "a CONNECT");
     }
 
-    /// `LAMP_CLOUD_TLS`: on, the broker is reached over TLS; off, as V1's.
+    /// `PAI_CLOUD_TLS`: on, the broker is reached over TLS; off, as V1's.
     #[test]
     fn with_its_switch_the_broker_is_reached_over_tls() {
         let plain = options_with(&account(1883), false).unwrap();
@@ -2325,14 +2325,14 @@ mod tests {
 
     impl JoiningHelper {
         fn join(self) -> std::thread::Result<(std::time::Instant, std::time::Instant, String)> {
-            // The scenario has stopped and awaited lamp-cloud. Keep its
+            // The scenario has stopped and awaited pai-cloud. Keep its
             // helper socket open until then, and preserve any helper panic.
             let _ = self.finish.send(());
             self.thread.join()
         }
     }
 
-    /// A fake `lamp-setup wifi` on `socket`: it proves the new network
+    /// A fake `pai-setup wifi` on `socket`: it proves the new network
     /// `after` its request and says `joined`, then waits for `{"online":
     /// true}`; with `back`, it then goes back and says so. It hands back
     /// when it said `joined` and when it heard `online`, after the scenario
@@ -2359,7 +2359,7 @@ mod tests {
                     .write_all(b"{\"refused\":\"the app did not confirm the new Wi-Fi within 120 s; the lamp is back on its old Wi-Fi\"}\n")
                     .unwrap();
             }
-            // Held open while lamp-cloud waits for the app's confirmation.
+            // Held open while pai-cloud waits for the app's confirmation.
             // A failed scenario drops the sender; a stuck one fails this
             // bound, which exceeds wifi_against's ten-second deadline.
             match finished.recv_timeout(Duration::from_secs(15)) {
@@ -2806,7 +2806,7 @@ mod tests {
             .collect()
     }
 
-    /// With `LAMP_MESSAGES=on`, a skill's line on `messages/out` goes up
+    /// With `PAI_MESSAGES=on`, a skill's line on `messages/out` goes up
     /// through the test broker as the backend reads unasked news (#1722):
     /// a `chat.event` with the lamp's id and no run, a `task_news` event
     /// with its own `id` and `time`, the text whole as its `summary` and
@@ -2899,7 +2899,7 @@ mod tests {
         }
     }
 
-    /// Without `LAMP_MESSAGES=on` nothing of a skill's goes up.
+    /// Without `PAI_MESSAGES=on` nothing of a skill's goes up.
     #[tokio::test]
     async fn without_the_switch_no_skills_line_goes_up() {
         // Online, and six of the texts' ticks after.
@@ -2917,7 +2917,7 @@ mod tests {
         );
     }
 
-    /// #1685: with `LAMP_SKILL_MESSAGES=on` and `LAMP_MESSAGES` unset, a
+    /// #1685: with `PAI_SKILL_MESSAGES=on` and `PAI_MESSAGES` unset, a
     /// skill's line goes up through the test broker as it does with texts
     /// taken, a `task_news` `chat.event` with no run; the voice's task news
     /// the lamp would give from `chat/out` does not, nor does anything else
@@ -3310,7 +3310,7 @@ mod tests {
         );
         let file = dir.path().join(crate::onboarding_done::FILE);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), DONE_AT.to_string());
-        // lamp-cloud restarts: acked already, so nothing more is sent.
+        // pai-cloud restarts: acked already, so nothing more is sent.
         let start = std::time::Instant::now();
         let (seen, _) = lines_against(
             Broker::Takes,
@@ -3455,7 +3455,7 @@ mod tests {
             ["onboarding.step", "onboarding.step", "onboarding.done"],
             "{seen:?}"
         );
-        // lamp-cloud restarts: its steps sent already, nothing more.
+        // pai-cloud restarts: its steps sent already, nothing more.
         let start = std::time::Instant::now();
         let (seen, _) = lines_against(Broker::Takes, lamp_steps(now, Some(dir.path())), |_| {
             start.elapsed() >= Duration::from_millis(1500)
@@ -3612,7 +3612,7 @@ mod tests {
     /// #6284: a round that fetches is told once, as an unasked `data` reply
     /// with its round and builds; acked, a restart mid-round tells it no
     /// more; its end, seen after that restart (the switch restarts
-    /// lamp-cloud), is told once, and a further restart tells nothing.
+    /// pai-cloud), is told once, and a further restart tells nothing.
     #[tokio::test]
     async fn an_updates_start_is_told_once_and_its_end_after_a_restart() {
         let dir = tempfile::tempdir().unwrap();

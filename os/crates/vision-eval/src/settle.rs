@@ -24,7 +24,7 @@ pub const SETTLE_MS: u64 = 5_000;
 /// How long the one clear face must stay where it is, on the looks' clock.
 pub const STEADY_MS: u64 = 2_000;
 /// The least detector score of a clear face: the score the mismatch switch
-/// counts a print clear at (`LAMP_FACE_MISMATCH_LETS_GO`).
+/// counts a print clear at (`PAI_FACE_MISMATCH_LETS_GO`).
 pub const CLEAR_SCORE: f32 = 0.80;
 /// How near the picture's edge a clear face's box may come, as a share of
 /// the picture: a box touching an edge is a face cut by it.

@@ -120,18 +120,18 @@ impl Rig {
         Self::with(name, act, false)
     }
 
-    /// With `gate`, as `lamp-policy --gate`: skills' asks are answered.
+    /// With `gate`, as `pai-policy --gate`: skills' asks are answered.
     fn with(name: &str, act: bool, gate: bool) -> Self {
         Self::all(name, act, gate, false)
     }
 
-    /// With `rules` too, as `lamp-policy --rules`: the people's rules about
+    /// With `rules` too, as `pai-policy --rules`: the people's rules about
     /// speaking first are obeyed.
     fn all(name: &str, act: bool, gate: bool, rules: bool) -> Self {
         Self::every(name, act, gate, rules, false)
     }
 
-    /// Acting, with `to_the_lamp` as `lamp-policy --hello-quiet
+    /// Acting, with `to_the_lamp` as `pai-policy --hello-quiet
     /// to-the-lamp`: the quiet counts only talk to the lamp (#1155).
     fn to_the_lamp(name: &str, to_the_lamp: bool) -> Self {
         Self::every(name, true, false, false, to_the_lamp)
@@ -144,7 +144,7 @@ impl Rig {
     /// With `lease`, the policy's own bus says a topic's source gone after
     /// that long without a word from it, not 3 s. The test's publishers
     /// keep the bus's lease, all but the verdicts'. With `gate_by_rule`, as
-    /// `lamp-policy --gate --gate-by-rule` (#9152).
+    /// `pai-policy --gate --gate-by-rule` (#9152).
     fn leased(
         name: &str,
         act: bool,

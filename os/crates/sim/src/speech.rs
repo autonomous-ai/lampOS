@@ -72,7 +72,7 @@ pub fn serve(listener: TcpListener, token: String, engine: Arc<dyn Engine>) -> i
         let (token, engine, busy) = (token.clone(), engine.clone(), busy.clone());
         std::thread::spawn(move || {
             if let Err(error) = one(&mut stream, &token, engine.as_ref()) {
-                eprintln!("lamp-sim speech: {error}");
+                eprintln!("pai-sim speech: {error}");
             }
             busy.fetch_sub(1, Ordering::SeqCst);
         });
@@ -137,7 +137,7 @@ fn one(stream: &mut TcpStream, token: &str, engine: &dyn Engine) -> io::Result<(
     stream.write_all(b"0\r\n\r\n")?;
     stream.flush()?;
     eprintln!(
-        "lamp-sim speech: {} characters, first bytes after {} ms, {} ms of sound, done after {} ms",
+        "pai-sim speech: {} characters, first bytes after {} ms, {} ms of sound, done after {} ms",
         text.chars().count(),
         first.map_or(0, |at| at.as_millis()),
         bytes as u64 * 1000 / (2 * u64::from(SAMPLE_RATE)),

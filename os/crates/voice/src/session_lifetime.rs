@@ -34,7 +34,7 @@ impl Lifetime {
 /// (`docs/offline.md`, #830): once the microphone is being retained it
 /// keeps listening past the startup budget and becomes ready when the link
 /// comes up. Anything else: the budget covers the link too, as before.
-pub const START_OFFLINE_ENVIRONMENT: &str = "LAMP_START_OFFLINE";
+pub const START_OFFLINE_ENVIRONMENT: &str = "PAI_START_OFFLINE";
 
 /// Whether the environment switches it on. In a test, this thread's
 /// [`set_start_offline_for_test`] decides instead, so parallel tests never
@@ -53,7 +53,7 @@ thread_local! {
         const { std::cell::Cell::new(None) };
 }
 
-/// This thread's `LAMP_START_OFFLINE`, for a test; `None` reads the
+/// This thread's `PAI_START_OFFLINE`, for a test; `None` reads the
 /// environment again.
 #[cfg(test)]
 pub(crate) fn set_start_offline_for_test(on: Option<bool>) {

@@ -22,8 +22,8 @@ use std::{
 };
 
 const NAME: &str = "voice/say";
-const TYPE: &str = "lamp_msgs/Say";
-const CONTROL: &str = "lamp-control.service";
+const TYPE: &str = "pai_msgs/Say";
+const CONTROL: &str = "pai-control.service";
 const POLL: Duration = Duration::from_millis(20);
 
 #[derive(Clone)]
@@ -50,10 +50,10 @@ impl Endpoint {
             &[
                 Writer::new(CONTROL, "pai"),
                 Writer::new(CLOUD_UNIT, "pai"),
-                Writer::new("lamp-body.service", "pai"),
-                Writer::new("lamp-skills.service", "pai"),
-                Writer::new("lamp-seen.service", "pai"),
-                Writer::new("lamp-voice.service", "root"),
+                Writer::new("pai-body.service", "pai"),
+                Writer::new("pai-skills.service", "pai"),
+                Writer::new("pai-seen.service", "pai"),
+                Writer::new("pai-voice.service", "root"),
             ],
         )?;
         Self::serve(server, lines)

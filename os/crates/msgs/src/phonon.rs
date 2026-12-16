@@ -1,7 +1,7 @@
 //! Phonon, the voice that runs on the lamp (#8754, `docs/phonon.md`):
-//! Gradium's Phonon 31m, English only, Apache 2.0, spoken by `lamp-phonon`
+//! Gradium's Phonon 31m, English only, Apache 2.0, spoken by `pai-phonon`
 //! with no key and no cloud. One copy of what its three users share: root's
-//! keys helper (`lamp-setup keys`, which keeps the person's choice), the
+//! keys helper (`pai-setup keys`, which keeps the person's choice), the
 //! service (which fetches, checks and loads the model) and the voice (which
 //! asks it for each sentence over its socket).
 //!
@@ -9,7 +9,7 @@
 //! CC BY-NC 4.0, and nothing here names them.
 
 /// The service's socket, the voice's way in (its unit's `RuntimeDirectory=`).
-pub const SOCKET: &str = "/run/lampos-phonon/phonon.sock";
+pub const SOCKET: &str = "/run/pai-phonon/phonon.sock";
 
 /// The person's choice, one voice name a line, in the keys helper's folder
 /// (`pai_setup::keys::FOLDER`); the voice and the service read it as the

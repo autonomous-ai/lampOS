@@ -1,0 +1,12 @@
+# The lamp as one, on every lamp (lampOS/docs/install.md). Every part is PartOf this target.
+#   systemctl start pai.target / stop / restart
+# Nothing of the lamp starts before setup has finished (#806): setup writes the marker below
+# and starts this target; at every later power-up the marker is there and the lamp starts.
+# Each part carries the same condition: this one holds back none of what the target pulls in.
+[Unit]
+Description=lampOS: the lamp
+After=local-fs.target
+ConditionPathExists=/var/lib/pai-setup/done
+
+[Install]
+WantedBy=multi-user.target

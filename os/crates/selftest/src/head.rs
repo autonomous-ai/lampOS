@@ -2,7 +2,7 @@
 //! factory and when asked, the head's pitch and roll are each asked a few
 //! counts one way and the other through `expression/body`, the way
 //! Expression asks, and `body/joint_states` is watched for the body's goal
-//! to move, the joint to follow it and to come back. `lamp-body` takes such
+//! to move, the joint to follow it and to come back. `pai-body` takes such
 //! a move at rest under `--rest-glance` and cuts it to 50 counts of pitch
 //! and 25 of roll; it never moves the base or the arm for it, and neither
 //! does this check: those three are only read (`listen::joint`).
@@ -47,7 +47,7 @@ pub const QUIET: Duration = Duration::from_secs(60);
 /// A body at least this far up is standing (`standing` in its report).
 pub const STANDING: f64 = 0.95;
 /// The body stops at this temperature reading; a joint this warm is not moved.
-/// The body's own heat stop (lamp-body's `Standing::TEMPERATURE`), 69 since
+/// The body's own heat stop (pai-body's `Standing::TEMPERATURE`), 69 since
 /// #8828.
 pub const WARM: u32 = 69;
 /// The body reports how it is once a second.
@@ -167,7 +167,7 @@ pub fn may_move(before: &Before) -> Result<(), PartResult> {
         return not("never moved at first boot: only at the factory and when asked");
     }
     let Some(body) = &before.body else {
-        return not("lamp-body said nothing on diagnostics: is it running, with LAMP_BUS=on?");
+        return not("pai-body said nothing on diagnostics: is it running, with PAI_BUS=on?");
     };
     if body.warmest >= WARM {
         return not(&format!(
@@ -176,7 +176,7 @@ pub fn may_move(before: &Before) -> Result<(), PartResult> {
         ));
     }
     if body.level != Level::Ok {
-        return not(&format!("lamp-body is not well: {}", body.message));
+        return not(&format!("pai-body is not well: {}", body.message));
     }
     if body.mood != "resting" {
         return not(&format!("the lamp is not at rest: it is {}", body.mood));
@@ -369,7 +369,7 @@ pub fn judge(tried: &[Tried], interrupted: Option<&str>) -> PartResult {
         return PartResult::new(
             PART,
             Verdict::NotChecked,
-            "the body took no move: it runs without LAMP_EXPRESSION_BODY=on, or with --rest-glance off",
+            "the body took no move: it runs without PAI_EXPRESSION_BODY=on, or with --rest-glance off",
         );
     }
     // An axis the body moved under `FITTED_FROM` either way isn't fitted
@@ -483,7 +483,7 @@ fn settled(
             // before a move (the reviewer on #1340).
             if let Some(age) = newest_age(bus).filter(|age| *age > listen::FAST_FRESH) {
                 return Err(format!(
-                    "lamp-body is not publishing {} (newest {:.1} s old)",
+                    "pai-body is not publishing {} (newest {:.1} s old)",
                     JointState::TOPIC,
                     age.as_secs_f64()
                 ));
@@ -703,7 +703,7 @@ fn one_move(
     let age = newest_age(bus);
     if age.is_some_and(|age| age > listen::FAST_FRESH) {
         return Err(format!(
-            "lamp-body is not publishing {} (newest {:.1} s old)",
+            "pai-body is not publishing {} (newest {:.1} s old)",
             JointState::TOPIC,
             age.unwrap_or_default().as_secs_f64()
         ));
@@ -719,7 +719,7 @@ fn one_move(
     let mut last_seq = None;
     let mut met = None;
     // When the body last said its joints anew, on the check's clock: one
-    // that stops during the move ends it `not_checked`, naming lamp-body,
+    // that stops during the move ends it `not_checked`, naming pai-body,
     // not a red fail for a head that may have moved (the reviewer on
     // #1276).
     let mut heard_at = began;
@@ -799,14 +799,14 @@ fn one_move(
     Ok(Moved::NotBack { goal, away })
 }
 
-/// `Err` naming lamp-body once nothing new has come on
+/// `Err` naming pai-body once nothing new has come on
 /// `body/joint_states` for [`listen::FAST_FRESH`] since `heard_at`: the
 /// body stopped during the move.
 fn stopped_saying(clock: &impl Clock, heard_at: Instant) -> Result<(), String> {
     let quiet = since(clock, heard_at);
     if quiet > listen::FAST_FRESH {
         return Err(format!(
-            "lamp-body stopped publishing {} during the move (nothing new for {:.1} s)",
+            "pai-body stopped publishing {} during the move (nothing new for {:.1} s)",
             JointState::TOPIC,
             quiet.as_secs_f64()
         ));
@@ -922,7 +922,7 @@ mod tests {
         let mut first_boot = before(Some(report("resting", 1.0, 40)));
         first_boot.occasion = Occasion::FirstBoot;
         assert!(why(may_move(&first_boot)).contains("first boot"));
-        assert!(why(may_move(&before(None))).contains("lamp-body said nothing"));
+        assert!(why(may_move(&before(None))).contains("pai-body said nothing"));
         assert!(why(may_move(&before(Some(report("speaking", 1.0, 40))))).contains("speaking"));
         assert!(why(may_move(&before(Some(report("resting", 0.0, 40))))).contains("not standing"));
         assert!(why(may_move(&before(Some(report("resting", 1.0, 69))))).contains("warm"));
@@ -1111,7 +1111,7 @@ mod tests {
             .collect();
         let result = judge(&none, None);
         assert_eq!(result.verdict, Verdict::NotChecked);
-        assert!(result.reason.contains("LAMP_EXPRESSION_BODY"));
+        assert!(result.reason.contains("PAI_EXPRESSION_BODY"));
         let pitch_only = [done(Joint::Pitch, -1.0), done(Joint::Pitch, 1.0)];
         assert!(judge(&pitch_only, None).reason.contains("head_roll"));
         // Each asked move is judged: one never taken is not a pass.
@@ -1596,14 +1596,14 @@ mod tests {
         assert!(
             silent
                 .reason
-                .starts_with("stopped: lamp-body is not publishing body/joint_states (newest"),
+                .starts_with("stopped: pai-body is not publishing body/joint_states (newest"),
             "{}",
             silent.reason
         );
     }
 
     /// The reviewer on #1276: a body that stops saying its joints during a
-    /// move ends the check `not_checked`, naming lamp-body, not a red fail
+    /// move ends the check `not_checked`, naming pai-body, not a red fail
     /// for a head that was moving.
     #[cfg(target_os = "linux")]
     #[test]
@@ -1612,7 +1612,7 @@ mod tests {
         assert_eq!(stopped.verdict, Verdict::NotChecked, "{stopped:?}");
         assert!(
             stopped.reason.starts_with(
-                "stopped: lamp-body stopped publishing body/joint_states during the move"
+                "stopped: pai-body stopped publishing body/joint_states during the move"
             ),
             "{}",
             stopped.reason

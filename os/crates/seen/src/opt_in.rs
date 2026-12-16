@@ -1,4 +1,4 @@
-//! The owner's opt-in for `lamp-seen` (#6543, phase 0's first line): off by
+//! The owner's opt-in for `pai-seen` (#6543, phase 0's first line): off by
 //! default, given in the app or by the owner's spoken yes, and off again on
 //! any forget or a redo of setup.
 //!
@@ -8,21 +8,21 @@
 //! present only while the yes stands (Fourteen's design on #6543). It is a
 //! yes only when [`KEY`] is exactly `"yes"`; missing, unreadable, over
 //! `pai_msgs::consent::MOST_BYTES` (4096), not JSON or anything else is
-//! no. With `LAMP_NOTICING_BY_DEFAULT=on` (#7767, off unless set, on in
+//! no. With `PAI_NOTICING_BY_DEFAULT=on` (#7767, off unless set, on in
 //! the product's units) a missing file is a yes nobody gave and a kept
 //! `"no"` stays no. It is read with `pai_msgs::consent::read_or`, the
-//! same rule lamp-ears keeps for `room-sounds.json`, and read again every
-//! [`READ_EVERY`], as lamp-ears asks its yes again every 2 s: once the file is gone, the gate
+//! same rule pai-ears keeps for `room-sounds.json`, and read again every
+//! [`READ_EVERY`], as pai-ears asks its yes again every 2 s: once the file is gone, the gate
 //! closes at the next read.
 //!
-//! `lamp-seen` never writes the consent folder. The voice writes the file
+//! `pai-seen` never writes the consent folder. The voice writes the file
 //! (0640 `root:lampos`, whole, through a temp file and a rename), and the
 //! app's yes goes through root's helper as room sounds' does; any forget and
-//! a redo of setup remove it. `lamp-seen` only reads it, in the `lampos`
+//! a redo of setup remove it. `pai-seen` only reads it, in the `lampos`
 //! group.
 //!
 //! What the lamp last said back (phase 0's seventh line,
-//! [`crate::said_back`]) is kept in `lamp-seen`'s own state folder
+//! [`crate::said_back`]) is kept in `pai-seen`'s own state folder
 //! ([`Record`], [`SAID_FILE`]), never under `consent/`, so a restart says
 //! neither again. A record left over after a removed yes means nothing,
 //! because the yes is what the gate reads.
@@ -38,12 +38,12 @@ pub const KEY: &str = "seen_activity";
 /// The yes's file in the consent folder.
 pub const FILE: &str = "seen-activity.json";
 
-/// How often the kept yes is read again while `lamp-seen` runs.
+/// How often the kept yes is read again while `pai-seen` runs.
 pub const READ_EVERY: Duration = Duration::from_secs(2);
 
-/// `lamp-seen`'s own state folder on the product (systemd's
-/// `StateDirectory=lampos-seen`).
-pub const STATE_FOLDER: &str = "/var/lib/lampos-seen";
+/// `pai-seen`'s own state folder on the product (systemd's
+/// `StateDirectory=pai-seen`).
+pub const STATE_FOLDER: &str = "/var/lib/pai-seen";
 
 /// The said-back record's file in the state folder: on, with the yes's
 /// `at_unix_s` (`null` for a yes with no time) and whether the line said
@@ -117,7 +117,7 @@ pub trait Store {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct File {
     pub path: PathBuf,
-    /// What a missing file reads as (#7767): `LAMP_NOTICING_BY_DEFAULT`
+    /// What a missing file reads as (#7767): `PAI_NOTICING_BY_DEFAULT`
     /// ([`consent::noticing_by_default`]), read once when made.
     pub by_default: bool,
 }
@@ -162,7 +162,7 @@ impl Reader for File {
     }
 }
 
-/// The said-back record, as a file in `lamp-seen`'s own state folder.
+/// The said-back record, as a file in `pai-seen`'s own state folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub path: PathBuf,
@@ -257,13 +257,13 @@ impl Store for Record {
 /// given.
 ///
 /// Forget everything (`memory/forgot`) turns the opt-in off (phase 0's
-/// fifth line). The voice removes the kept yes; `lamp-seen` does not. This
+/// fifth line). The voice removes the kept yes; `pai-seen` does not. This
 /// latch holds it off in the running process from the forget on, however
 /// slow that removal is: a yes whose `at_unix_s` is not later than the
 /// forget is refused, until the file is gone ([`OptIn::gone`]) or replaced
 /// by a later yes. A yes with no time cannot be shown to be later, so it
 /// stays off while the latch holds. The latch holds only an explicit yes
-/// (#7767): the default's (no file at all, with `LAMP_NOTICING_BY_DEFAULT`
+/// (#7767): the default's (no file at all, with `PAI_NOTICING_BY_DEFAULT`
 /// on, read as [`consent::Kept::by_default`], never from a file's text) is
 /// no yes a forget takes back, since a forget never turns noticing off when
 /// nobody turned it on.
@@ -318,7 +318,7 @@ mod tests {
     }
 
     /// #7767: off, a missing file is no, as before; with
-    /// `LAMP_NOTICING_BY_DEFAULT` on it is a yes nobody gave, with no time; a
+    /// `PAI_NOTICING_BY_DEFAULT` on it is a yes nobody gave, with no time; a
     /// kept no and a file that can't be read stay no either way.
     #[test]
     fn a_missing_opt_in_is_the_default_only_with_the_switch() {
@@ -405,7 +405,7 @@ mod tests {
         assert_eq!(File::product().path, Path::new(consent::FOLDER).join(FILE));
         assert_eq!(
             File::product().path,
-            Path::new("/var/lib/lampOS/consent/seen-activity.json")
+            Path::new("/var/lib/pai/consent/seen-activity.json")
         );
         assert_eq!(
             Record::product().path,
@@ -622,7 +622,7 @@ mod tests {
     }
 
     /// #7767: the latch holds only an explicit yes. With
-    /// `LAMP_NOTICING_BY_DEFAULT` on, a missing file (the default's yes) is
+    /// `PAI_NOTICING_BY_DEFAULT` on, a missing file (the default's yes) is
     /// on through a forget, since a forget never turns noticing off that
     /// nobody turned on; a kept yes, the voice's or the app's, is held as
     /// before, and a kept no stays no. Off, a missing file is no either way.

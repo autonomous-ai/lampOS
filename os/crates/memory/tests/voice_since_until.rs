@@ -1,6 +1,6 @@
 //! #2510 take #4: since and until for a corrected fact, through Voice's
 //! production Days client against the real socket and store, with
-//! `LAMP_MEMORY_REPLACES` (and forget-all, to forget by id)
+//! `PAI_MEMORY_REPLACES` (and forget-all, to forget by id)
 //! on for this test process. History only when the person asks about their
 //! own; never the room's. All content is synthetic; no provider,
 //! credentials, hardware or network are involved.

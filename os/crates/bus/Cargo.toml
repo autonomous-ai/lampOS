@@ -10,7 +10,7 @@ publish.workspace = true
 # a publisher sends to each without ever waiting. With any one component gone
 # the others publish and subscribe as before (docs/bus.md).
 [[bin]]
-name = "lamp-bus"
+name = "pai-bus"
 path = "src/main.rs"
 
 [dependencies]

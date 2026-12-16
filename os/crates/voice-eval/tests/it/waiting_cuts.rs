@@ -1,6 +1,6 @@
 //! `waiting-cuts` (#1866) on an invented journal excerpt and two invented
 //! sessions (`tests/data/waiting-cuts/`): the first run on the live route with
-//! the second standing in, `LAMP_WAIT_KEEPS_ANSWER=on`; the second on the
+//! the second standing in, `PAI_WAIT_KEEPS_ANSWER=on`; the second on the
 //! second route only, with `words`. Every count and time on both routes, and
 //! no word of the fixture in what is printed.
 use pai_voice_eval::waiting_cuts::{self, Session};

@@ -3,7 +3,7 @@
 //! opening this line. Unknown or lost control makes the qualification stop.
 //! It reads v1's slide only, once the board is positively v1 (`slide_wiring`,
 //! #9865): until then, and on any other board, it opens no line and says
-//! muted, until lamp-controls owns the slide.
+//! muted, until pai-controls owns the slide.
 use crate::{
     transport::WorkerChannels,
     wire::{Control, WorkerEvent},
@@ -43,19 +43,19 @@ pub fn run(mut channels: WorkerChannels) -> Result<(), Box<dyn std::error::Error
                     );
                     settled = true;
                     if said.is_some() {
-                        eprintln!("lamp-voice: the board is v1: the slide is read");
+                        eprintln!("pai-voice: the board is v1: the slide is read");
                     }
                 }
                 crate::slide_wiring::Board::NotV1(why) => {
                     settled = true;
                     eprintln!(
-                        "lamp-voice: the slide is not v1's ({why}): no line is read and the voice stays muted; lamp-controls reads it with LAMP_PRIVACY_CONTROLS=on"
+                        "pai-voice: the slide is not v1's ({why}): no line is read and the voice stays muted; pai-controls reads it with PAI_PRIVACY_CONTROLS=on"
                     );
                 }
                 crate::slide_wiring::Board::Unknown(why) => {
                     if said.as_ref() != Some(&why) {
                         eprintln!(
-                            "lamp-voice: the board is not yet known ({why}): no line is read and the voice stays muted, asked again every second"
+                            "pai-voice: the board is not yet known ({why}): no line is read and the voice stays muted, asked again every second"
                         );
                         said = Some(why);
                     }

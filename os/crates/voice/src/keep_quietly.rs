@@ -1,4 +1,4 @@
-//! Plain facts kept quietly, and few offers to keep (`LAMP_KEEP_QUIETLY`).
+//! Plain facts kept quietly, and few offers to keep (`PAI_KEEP_QUIETLY`).
 //!
 //! In a long talk on lamp-06c1 (30 Oct, run 3) 8 of the first 23 turns
 //! asked or offered to keep something ("Want me to keep that?", "I can keep
@@ -21,7 +21,7 @@
 //! line's sight, as #5070 gates a service write). A line not seen so stays
 //! ask-first: no note, no limit, and a `remember` it did not ask for, that
 //! is no yes to the lamp's offer, keeps nothing and the model is told to ask
-//! first ([`NOT_SEEN`]). With `LAMP_KEEP_QUIETLY_ONE_FACE` on, the memory
+//! first ([`NOT_SEEN`]). With `PAI_KEEP_QUIETLY_ONE_FACE` on, the memory
 //! owner's call of 17 Nov ("skip the mouth gate for memory": mouth
 //! detection blocks only a forget's yes), their own face the only face in
 //! view through the line, or the line carried in their conversation, with
@@ -39,7 +39,7 @@
 //! - **A quiet keep is their words** ([`unheard`]): a `remember` the line
 //!   did not ask for, and that is no answer to the lamp's offer, is kept
 //!   only when every key word of its sentence was heard in the line
-//!   (`remember::heard::heard_instead`, `LAMP_MEMORY_KEEP_HEARD`'s check,
+//!   (`remember::heard::heard_instead`, `PAI_MEMORY_KEEP_HEARD`'s check,
 //!   whether or not that switch is on). Otherwise nothing is kept: since a
 //!   quiet keep is never said back, a word the model put in ("food" for
 //!   "tea", lamp-06c1, 20 Oct) could never be heard or put right.
@@ -68,7 +68,7 @@ use std::{
 };
 
 /// Only the exact value `on`.
-pub const ENVIRONMENT: &str = "LAMP_KEEP_QUIETLY";
+pub const ENVIRONMENT: &str = "PAI_KEEP_QUIETLY";
 static ON: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
@@ -96,7 +96,7 @@ pub(crate) fn set_on_for_test(on: bool) {
 /// A known person's line counts as theirs for a quiet keep when their face
 /// is the only face in view, or the line is carried in their conversation,
 /// without their mouth seen ([`alone`]). Only the exact value `on`.
-pub const ONE_FACE_ENVIRONMENT: &str = "LAMP_KEEP_QUIETLY_ONE_FACE";
+pub const ONE_FACE_ENVIRONMENT: &str = "PAI_KEEP_QUIETLY_ONE_FACE";
 static ONE_FACE_ON: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
@@ -193,7 +193,7 @@ pub fn saw(
 }
 
 /// Whether a known person's line counts as theirs for a quiet keep without
-/// their mouth seen (`LAMP_KEEP_QUIETLY_ONE_FACE`, the memory owner's call
+/// their mouth seen (`PAI_KEEP_QUIETLY_ONE_FACE`, the memory owner's call
 /// of 17 Nov, restating their single-user ruling of 10 Nov: mouth
 /// detection blocks only a forget's yes). Only with no face seen speaking
 /// it (`speakers` empty: an unknown or another face seen speaking it is
@@ -201,7 +201,7 @@ pub fn saw(
 /// (`no_other_voice`, failing closed with no tracker), and either their own
 /// face the only face in view through it (`only_face`, by the one-face
 /// count: a second face, even silent, is not alone) or the line carried in
-/// their conversation going on (`carried`, `LAMP_CONVERSATION_CARRIES`,
+/// their conversation going on (`carried`, `PAI_CONVERSATION_CARRIES`,
 /// which needs no other face in view). Off: never.
 pub fn alone(speakers: &[String], only_face: bool, carried: bool, no_other_voice: bool) -> bool {
     one_face_on() && speakers.is_empty() && no_other_voice && (only_face || carried)
@@ -258,7 +258,7 @@ pub fn quiet_note(unsure_not_kept: bool) -> &'static str {
 pub const NOT_KEPT: &str = "Nothing was kept: your sentence had words they did not say. To keep it, call remember again with only their own words; do not mention it.";
 
 /// The journal's line for it: no words of it.
-pub const NOT_KEPT_LINE: &str = "lamp-voice second: a remember the line did not ask for had words it did not hear, and was not kept (LAMP_KEEP_QUIETLY)";
+pub const NOT_KEPT_LINE: &str = "pai-voice second: a remember the line did not ask for had words it did not hear, and was not kept (PAI_KEEP_QUIETLY)";
 
 /// What the model is told for a `remember` the line did not ask for, in a
 /// known person's own scope, when they were not seen saying the line: it
@@ -266,7 +266,7 @@ pub const NOT_KEPT_LINE: &str = "lamp-voice second: a remember the line did not 
 pub const NOT_SEEN: &str = "Nothing was kept: you did not see the person you know say this, so it may be someone else's. If it should be kept, ask them first, once.";
 
 /// The journal's line for it: no words of it.
-pub const NOT_SEEN_LINE: &str = "lamp-voice second: a remember the line did not ask for, on a line its person was not seen saying, was not kept: it stays ask-first (LAMP_KEEP_QUIETLY)";
+pub const NOT_SEEN_LINE: &str = "pai-voice second: a remember the line did not ask for, on a line its person was not seen saying, was not kept: it stays ask-first (PAI_KEEP_QUIETLY)";
 
 /// Whether a quiet keep of the model's `model` sentence for the heard
 /// `line` is refused: the line didn't ask to keep (or took a keep back),
@@ -387,7 +387,7 @@ const NOT_KEEPING: &[&str] = &[
 /// The words before a keep word by which the lamp is the keeper ("want me
 /// to keep", "shall I keep", "I can keep"): "do you remember" and "where
 /// do you keep" are not.
-const LAMP_KEEPS: &[&str] = &["i", "i'll", "i'm", "i'd", "me"];
+const PAI_KEEPS: &[&str] = &["i", "i'll", "i'm", "i'd", "me"];
 
 /// The words between the keeper and its keep word by which the lamp says
 /// it does *not* keep ("I can't remember her name", "I don't remember"):
@@ -508,7 +508,7 @@ pub fn offers(sentence: &str) -> bool {
             KEEPS.contains(&word.as_str())
                 && before
                     .iter()
-                    .rposition(|before| LAMP_KEEPS.contains(&before.as_str()))
+                    .rposition(|before| PAI_KEEPS.contains(&before.as_str()))
                     .is_some_and(|keeper| {
                         !before[keeper + 1..]
                             .iter()
@@ -1041,7 +1041,7 @@ impl Quiet {
         let left_out = std::mem::take(&mut self.left_out);
         let first = left_out.first()?;
         Some(format!(
-            "lamp-voice second: request {request}: {} offer(s) to keep not said: {} ({ENVIRONMENT})",
+            "pai-voice second: request {request}: {} offer(s) to keep not said: {} ({ENVIRONMENT})",
             left_out.len(),
             first.why()
         ))
@@ -1469,7 +1469,7 @@ mod tests {
         assert_eq!(note_for(None, request), None);
     }
 
-    /// The memory owner's call of 17 Nov (`LAMP_KEEP_QUIETLY_ONE_FACE`):
+    /// The memory owner's call of 17 Nov (`PAI_KEEP_QUIETLY_ONE_FACE`):
     /// lamp-06c1, build 13706, 13:57:56, the owner's face alone in view (a
     /// face in 34 of 34 looks), none seen speaking it, the line carried in
     /// their conversation: a quiet keep was refused as not seen. With the
@@ -1548,7 +1548,7 @@ mod tests {
         let line = "my favourite tea is jasmine";
         assert!(refused("My favorite food is jasmine.", Some(line), false));
         assert!(!refused("My favourite tea is jasmine.", Some(line), false));
-        // Asked: as before (said back, LAMP_MEMORY_KEEP_HEARD's own).
+        // Asked: as before (said back, PAI_MEMORY_KEEP_HEARD's own).
         assert!(!refused(
             "My favorite food is jasmine.",
             Some("please remember that my favourite tea is jasmine"),

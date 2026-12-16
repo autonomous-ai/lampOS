@@ -20,5 +20,5 @@ tempfile = "3"
 workspace = true
 
 [[bin]]
-name = "lamp-world"
+name = "pai-world"
 path = "src/main.rs"

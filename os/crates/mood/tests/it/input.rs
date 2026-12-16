@@ -173,7 +173,7 @@ fn every_input_requires_the_exact_current_declaration() {
         };
         assert!(!spec.accepts_declaration(&declared));
         declared.kind = spec.kind;
-        declared.type_name = "lamp_msgs/AFutureType".into();
+        declared.type_name = "pai_msgs/AFutureType".into();
         assert!(!spec.accepts_declaration(&declared));
     }
 }
@@ -186,7 +186,7 @@ fn malformed_envelopes_are_rejected_before_payload_parsing() {
         |m| m.header.kind = Kind::Latest,
         |m| m.header.enc = "none".into(),
         |m| m.header.type_name = None,
-        |m| m.header.type_name = Some("lamp_msgs/Speech".into()),
+        |m| m.header.type_name = Some("pai_msgs/Speech".into()),
         |m| m.header.boot = String::new(),
         |m| m.header.boot = "G".repeat(16),
         |m| m.header.boot = "a".repeat(17),

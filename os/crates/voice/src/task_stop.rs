@@ -57,7 +57,7 @@ pub const STOP: &str = "stop_agent_task";
 pub const WHICH: &str = "which";
 /// [`STOP`]'s parameter for the work's id, as its hand-over answered it.
 pub const TASK: &str = "task";
-/// The reason, or code, a task the person stopped ends with (lamp-tasks).
+/// The reason, or code, a task the person stopped ends with (pai-tasks).
 pub const STOPPED_BY_PERSON: &str = "stopped_by_person";
 
 /// The longest the person waits for the stop's answer before the lamp
@@ -565,7 +565,7 @@ pub fn run(
 ) -> (Value, bool) {
     if speaker.is_none() {
         eprintln!(
-            "lamp-voice: tasks: request {request}: {STOP}: the speaker is not known, nothing read"
+            "pai-voice: tasks: request {request}: {STOP}: the speaker is not known, nothing read"
         );
         return (not_known(), true);
     }
@@ -596,7 +596,7 @@ fn run_among(
         return (unreached(place), false);
     };
     if record.get("ok") != Some(&json!(true)) {
-        eprintln!("lamp-voice: tasks: request {request}: {STOP} could not read the work going");
+        eprintln!("pai-voice: tasks: request {request}: {STOP} could not read the work going");
         return (told("refused"), true);
     }
     let store = record["store_id"].as_str().unwrap_or_default().to_owned();
@@ -611,7 +611,7 @@ fn run_among(
     let unread = ids.iter().any(|id| !asks.contains_key(id));
     // Work going whose ask could not be read: never "nothing is running".
     if going.is_empty() && unread {
-        eprintln!("lamp-voice: tasks: request {request}: {STOP} could not read the work going");
+        eprintln!("pai-voice: tasks: request {request}: {STOP} could not read the work going");
         return (told("refused"), true);
     }
     let which = args.get(WHICH).and_then(Value::as_str);
@@ -630,17 +630,17 @@ fn run_among(
         Named::Id(id) if going.iter().any(|work| work.id == id) => Choice::One(id),
         // Not one of the work going (over, a make brief, unread, unknown).
         Named::Id(id) => {
-            eprintln!("lamp-voice: tasks: request {request}: {STOP}: task {id} is not work going");
+            eprintln!("pai-voice: tasks: request {request}: {STOP}: task {id} is not work going");
             ask_instead()
         }
         // Given but no work id at all (the Reviewer's P2 4 on #8996): never
         // taken as no id, so never the only work going in its place.
         Named::Malformed => {
-            eprintln!("lamp-voice: tasks: request {request}: {STOP}: a task that is no work id");
+            eprintln!("pai-voice: tasks: request {request}: {STOP}: a task that is no work id");
             ask_instead()
         }
         Named::Unnamed if which_malformed => {
-            eprintln!("lamp-voice: tasks: request {request}: {STOP}: a which that is no words");
+            eprintln!("pai-voice: tasks: request {request}: {STOP}: a which that is no words");
             ask_instead()
         }
         Named::Unnamed => choose(&going, which),
@@ -652,7 +652,7 @@ fn run_among(
     let choice = match choice {
         Choice::One(id) if unread && named != Named::Id(id) => {
             eprintln!(
-                "lamp-voice: tasks: request {request}: {STOP}: work going whose ask could not be read, asked which"
+                "pai-voice: tasks: request {request}: {STOP}: work going whose ask could not be read, asked which"
             );
             Choice::AskWhich(only_this(id))
         }
@@ -663,7 +663,7 @@ fn run_among(
         Choice::Nothing => return (nothing_running(), true),
         Choice::AskWhich(labels) => {
             eprintln!(
-                "lamp-voice: tasks: request {request}: {STOP}: {} pieces of work going, asked which",
+                "pai-voice: tasks: request {request}: {STOP}: {} pieces of work going, asked which",
                 labels.len()
             );
             return (ask_which(&labels), true);
@@ -680,7 +680,7 @@ fn run_among(
         Ok(flight) => flight,
         Err(outcome) => {
             eprintln!(
-                "lamp-voice: tasks: request {request}: {STOP}: task {id}: a stop already in flight or too many: {outcome}"
+                "pai-voice: tasks: request {request}: {STOP}: task {id}: a stop already in flight or too many: {outcome}"
             );
             return (told(outcome), true);
         }
@@ -695,7 +695,7 @@ fn run_among(
         if !kept_as_asked(outcome) {
             let_go_stopped(&store, id);
         }
-        eprintln!("lamp-voice: tasks: request {request}: {STOP}: task {id}: {outcome}");
+        eprintln!("pai-voice: tasks: request {request}: {STOP}: task {id}: {outcome}");
         drop(flight);
     });
     // Its thread never started, or the trusted socket could not be reached
@@ -716,7 +716,7 @@ fn run_among(
     }
     if outcome == UNSENT {
         eprintln!(
-            "lamp-voice: tasks: request {request}: {STOP}: task {id}: the trusted socket could not be reached, nothing sent"
+            "pai-voice: tasks: request {request}: {STOP}: task {id}: the trusted socket could not be reached, nothing sent"
         );
     }
     (told(&outcome), true)
@@ -1786,7 +1786,7 @@ mod tests {
             {"task":7,"agent":"claude","target":"office","state":"working"},
             {"task":5,"agent":"codex","target":"office","state":"idle"}]});
         let asks = vec![
-            (9, "Write one lamp skill (pai lamp-skills): a timer"),
+            (9, "Write one lamp skill (pai pai-skills): a timer"),
             (7, "Fix the parser"),
             (5, "Write a short poem about tea"),
         ];

@@ -13,7 +13,7 @@ hound.workspace = true
 pai-msgs = { path = "../msgs" }
 pai-bus = { path = "../bus" }
 # The optional room sound classes (`src/classes.rs`, #1669), pinned as in
-# lamp-turn-end and lamp-same-voice.
+# pai-turn-end and pai-same-voice.
 tract-onnx = { version = "=0.23.8", default-features = false }
 rustfft = "=6.4.1"
 sha2.workspace = true
@@ -26,5 +26,5 @@ alsa = "=0.12.1"
 workspace = true
 
 [[bin]]
-name = "lamp-ears"
+name = "pai-ears"
 path = "src/main.rs"

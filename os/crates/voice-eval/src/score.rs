@@ -5,7 +5,7 @@
 //! Only the voice's own lines are read, and of them only their counts,
 //! reasons and times: no words a person said are ever printed.
 //!
-//! The journal is `journalctl -u lamp-voice` in any of its usual forms
+//! The journal is `journalctl -u pai-voice` in any of its usual forms
 //! (`short`, `short-iso`, `short-precise`): a line's time of day is the first
 //! `HH:MM:SS` in it.
 //!
@@ -238,7 +238,7 @@ fn second_only(row: &str) -> bool {
         .contains(&row)
 }
 
-/// A request: its process, from `lamp-voice[PID]`, and its number.
+/// A request: its process, from `pai-voice[PID]`, and its number.
 type Request = (u64, u64);
 
 /// One arm's counts and times.
@@ -259,7 +259,7 @@ struct Tally {
     seen: std::collections::BTreeSet<(&'static str, Request)>,
     /// Requests answered, as `cost` reads them ([`crate::voice_lines`]):
     /// the second route's first answer audio, and Live's begun (its first
-    /// sound, said only with `LAMP_NAME_SIGNAL`, or its verdict played, said
+    /// sound, said only with `PAI_NAME_SIGNAL`, or its verdict played, said
     /// whenever attention judges) and not held back.
     answers: Answers,
     /// Whether the arm's stretch holds the second route's lines, and Live's.
@@ -738,29 +738,29 @@ mod tests {
     use super::*;
 
     const JOURNAL: &str = "\
-Oct 19 20:01:02 lamp-4ace lamp-voice[11]: lamp-voice second: request 7 heard 5 words, the last 610 ms after the line ended
-Oct 19 20:01:02 lamp-4ace lamp-voice[11]: lamp-voice second: request 7: its answer is played: the text shows it was called
-Oct 19 20:01:03 lamp-4ace lamp-voice[11]: lamp-voice second: request 7 chat round 1 first event in 840 ms
-Oct 19 20:01:03 lamp-4ace lamp-voice[11]: lamp-voice second: request 7 first answer audio 1400 ms after the words were heard
-Oct 19 20:02:10 lamp-4ace lamp-voice[11]: lamp-voice second: request 8 heard 0 words, the last 900 ms after the line ended
-Oct 19 20:02:20 lamp-4ace lamp-voice[11]: lamp-voice second: request 9 heard 3 words, the last 700 ms after the line ended
-Oct 19 20:02:20 lamp-4ace lamp-voice[11]: lamp-voice second: request 9: its answer is held back: nobody spoke to the lamp: no name, nobody turned to it, no conversation with it going on
-Oct 19 20:02:30 lamp-4ace lamp-voice[11]: lamp-voice second: request 10: its answer is played: someone is turned to the lamp
-Oct 19 20:02:31 lamp-4ace lamp-voice[11]: lamp-voice second: request 10 chat round 1 called not_for_me
-Oct 19 20:03:00 lamp-4ace lamp-voice[11]: lamp-voice second: request 9 made a sound while its chat had not begun in 1200 ms
-Oct 19 20:03:06 lamp-4ace lamp-voice[11]: lamp-voice second: request 11 chat round 1 had not begun in 6000 ms; the turn ends unanswered
-Oct 19 20:03:10 lamp-4ace lamp-voice[11]: lamp-voice second: request 12 goes on from request 11: the name heard in it counts; its sound is not sent again
-Oct 19 20:03:20 lamp-4ace lamp-voice[11]: lamp-voice second: request 13 goes on from request 12: its 1130 ms of sound go first
-Oct 19 20:31:00 lamp-4ace lamp-voice[12]: lamp-voice provider: request 3: its answer is played: a conversation with the lamp is going on
-Oct 19 20:31:01 lamp-4ace lamp-voice[12]: lamp-voice provider: request 3: first sound 300 ms after the model said it heard its name
-Oct 19 20:31:20 lamp-4ace lamp-voice[12]: lamp-voice provider: request 4: its answer is held back: a busy room, and nothing shows it was called or that anyone is turned to the lamp
-Oct 19 20:31:21 lamp-4ace lamp-voice[12]: lamp-voice provider: request 4: first sound, and the model has not said it heard its name
-Oct 19 20:31:29 lamp-4ace lamp-voice[12]: lamp-voice provider: request 5 got no answer in 4000 ms; closed as unanswered, connection kept
-Oct 19 20:31:29 lamp-4ace lamp-voice[12]: lamp-voice provider: request 5: the service sent something 1000 ms after it was closed as unanswered, and it was dropped (UnownedOutput)
-Oct 19 20:31:30 lamp-4ace lamp-voice[12]: lamp-voice provider: a sound (request 6) got no answer in 900 ms, as a sound should; closed, connection kept
-Oct 19 20:31:31 lamp-4ace lamp-voice[12]: lamp-voice provider: reminder request 7 got no answer in 900 ms; closed, connection kept
-Oct 19 20:31:40 lamp-4ace lamp-voice[12]: lamp-voice provider: request 8: the model said it was not for it
-Oct 19 20:31:45 lamp-4ace lamp-voice[12]: lamp-voice provider: request 9: the model said it was not for it after doing what was asked; not taken
+Oct 19 20:01:02 lamp-4ace pai-voice[11]: pai-voice second: request 7 heard 5 words, the last 610 ms after the line ended
+Oct 19 20:01:02 lamp-4ace pai-voice[11]: pai-voice second: request 7: its answer is played: the text shows it was called
+Oct 19 20:01:03 lamp-4ace pai-voice[11]: pai-voice second: request 7 chat round 1 first event in 840 ms
+Oct 19 20:01:03 lamp-4ace pai-voice[11]: pai-voice second: request 7 first answer audio 1400 ms after the words were heard
+Oct 19 20:02:10 lamp-4ace pai-voice[11]: pai-voice second: request 8 heard 0 words, the last 900 ms after the line ended
+Oct 19 20:02:20 lamp-4ace pai-voice[11]: pai-voice second: request 9 heard 3 words, the last 700 ms after the line ended
+Oct 19 20:02:20 lamp-4ace pai-voice[11]: pai-voice second: request 9: its answer is held back: nobody spoke to the lamp: no name, nobody turned to it, no conversation with it going on
+Oct 19 20:02:30 lamp-4ace pai-voice[11]: pai-voice second: request 10: its answer is played: someone is turned to the lamp
+Oct 19 20:02:31 lamp-4ace pai-voice[11]: pai-voice second: request 10 chat round 1 called not_for_me
+Oct 19 20:03:00 lamp-4ace pai-voice[11]: pai-voice second: request 9 made a sound while its chat had not begun in 1200 ms
+Oct 19 20:03:06 lamp-4ace pai-voice[11]: pai-voice second: request 11 chat round 1 had not begun in 6000 ms; the turn ends unanswered
+Oct 19 20:03:10 lamp-4ace pai-voice[11]: pai-voice second: request 12 goes on from request 11: the name heard in it counts; its sound is not sent again
+Oct 19 20:03:20 lamp-4ace pai-voice[11]: pai-voice second: request 13 goes on from request 12: its 1130 ms of sound go first
+Oct 19 20:31:00 lamp-4ace pai-voice[12]: pai-voice provider: request 3: its answer is played: a conversation with the lamp is going on
+Oct 19 20:31:01 lamp-4ace pai-voice[12]: pai-voice provider: request 3: first sound 300 ms after the model said it heard its name
+Oct 19 20:31:20 lamp-4ace pai-voice[12]: pai-voice provider: request 4: its answer is held back: a busy room, and nothing shows it was called or that anyone is turned to the lamp
+Oct 19 20:31:21 lamp-4ace pai-voice[12]: pai-voice provider: request 4: first sound, and the model has not said it heard its name
+Oct 19 20:31:29 lamp-4ace pai-voice[12]: pai-voice provider: request 5 got no answer in 4000 ms; closed as unanswered, connection kept
+Oct 19 20:31:29 lamp-4ace pai-voice[12]: pai-voice provider: request 5: the service sent something 1000 ms after it was closed as unanswered, and it was dropped (UnownedOutput)
+Oct 19 20:31:30 lamp-4ace pai-voice[12]: pai-voice provider: a sound (request 6) got no answer in 900 ms, as a sound should; closed, connection kept
+Oct 19 20:31:31 lamp-4ace pai-voice[12]: pai-voice provider: reminder request 7 got no answer in 900 ms; closed, connection kept
+Oct 19 20:31:40 lamp-4ace pai-voice[12]: pai-voice provider: request 8: the model said it was not for it
+Oct 19 20:31:45 lamp-4ace pai-voice[12]: pai-voice provider: request 9: the model said it was not for it after doing what was asked; not taken
 Oct 19 20:31:30 lamp-4ace kernel: something else at 20:31:30
 ";
 
@@ -832,17 +832,17 @@ Oct 19 20:31:30 lamp-4ace kernel: something else at 20:31:30
     }
 
     /// The first builder on #1712 (19 Oct 23:29): a Live arm without
-    /// `LAMP_NAME_SIGNAL` has no first-sound lines, and read 0 answered.
+    /// `PAI_NAME_SIGNAL` has no first-sound lines, and read 0 answered.
     /// Its answers judged played count, less those held back, and a request
     /// with both counts once (as `cost` counts them, #1951).
     #[test]
     fn live_answers_count_from_a_played_verdict_without_the_name_signal() {
         let journal = "\
-Oct 19 21:00:01 lamp-4ace lamp-voice[300]: lamp-voice provider: request 1: its answer is played: its name was heard close to the lamp
-Oct 19 21:00:30 lamp-4ace lamp-voice[300]: lamp-voice provider: request 2: its answer is played: a conversation with the lamp is going on
-Oct 19 21:01:00 lamp-4ace lamp-voice[300]: lamp-voice provider: request 3: its answer is held back: nobody spoke to the lamp: no name, nobody turned to it, no conversation with it going on
-Oct 19 21:01:30 lamp-4ace lamp-voice[300]: lamp-voice provider: request 4: first sound, and the model has not said it heard its name
-Oct 19 21:01:31 lamp-4ace lamp-voice[300]: lamp-voice provider: request 4: its answer is played: its name was heard close to the lamp
+Oct 19 21:00:01 lamp-4ace pai-voice[300]: pai-voice provider: request 1: its answer is played: its name was heard close to the lamp
+Oct 19 21:00:30 lamp-4ace pai-voice[300]: pai-voice provider: request 2: its answer is played: a conversation with the lamp is going on
+Oct 19 21:01:00 lamp-4ace pai-voice[300]: pai-voice provider: request 3: its answer is held back: nobody spoke to the lamp: no name, nobody turned to it, no conversation with it going on
+Oct 19 21:01:30 lamp-4ace pai-voice[300]: pai-voice provider: request 4: first sound, and the model has not said it heard its name
+Oct 19 21:01:31 lamp-4ace pai-voice[300]: pai-voice provider: request 4: its answer is played: its name was heard close to the lamp
 ";
         let table = score(journal, &[Arm::parse("live", "21:00", "21:15").unwrap()]);
         assert_eq!(
@@ -861,10 +861,10 @@ Oct 19 21:01:31 lamp-4ace lamp-voice[300]: lamp-voice provider: request 4: its a
     #[test]
     fn a_restart_keeps_requests_apart_and_an_empty_arm_says_so() {
         let journal = "\
-Oct 19 20:01:02 lamp-4ace lamp-voice[11]: lamp-voice second: request 7 heard 5 words, the last 610 ms after the line ended
-Oct 19 20:01:03 lamp-4ace lamp-voice[11]: lamp-voice second: request 7 first answer audio 1400 ms after the words were heard
-Oct 19 20:05:02 lamp-4ace lamp-voice[20]: lamp-voice second: request 7 heard 5 words, the last 900 ms after the line ended
-Oct 19 20:05:03 lamp-4ace lamp-voice[20]: lamp-voice second: request 7 first answer audio 1800 ms after the words were heard
+Oct 19 20:01:02 lamp-4ace pai-voice[11]: pai-voice second: request 7 heard 5 words, the last 610 ms after the line ended
+Oct 19 20:01:03 lamp-4ace pai-voice[11]: pai-voice second: request 7 first answer audio 1400 ms after the words were heard
+Oct 19 20:05:02 lamp-4ace pai-voice[20]: pai-voice second: request 7 heard 5 words, the last 900 ms after the line ended
+Oct 19 20:05:03 lamp-4ace pai-voice[20]: pai-voice second: request 7 first answer audio 1800 ms after the words were heard
 ";
         let arms = [
             Arm::parse("deepgram", "20:00", "20:30").unwrap(),
@@ -892,7 +892,7 @@ Oct 19 20:05:03 lamp-4ace lamp-voice[20]: lamp-voice second: request 7 first ans
 
     #[test]
     fn no_words_said_reach_the_table() {
-        let said = "Oct 19 20:01:02 lamp-4ace lamp-voice[11]: lamp-voice second: request 7: its answer is held back: nobody spoke to the lamp\nOct 19 20:01:02 x: heard secret words";
+        let said = "Oct 19 20:01:02 lamp-4ace pai-voice[11]: pai-voice second: request 7: its answer is held back: nobody spoke to the lamp\nOct 19 20:01:02 x: heard secret words";
         let table = score(said, &[Arm::parse("a", "20:00", "21:00").unwrap()]);
         assert!(!table.contains("secret"));
     }

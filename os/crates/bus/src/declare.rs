@@ -26,7 +26,7 @@ const TRIES: usize = 4;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Declaration {
     /// The type's name: its package, then its own name
-    /// (`lamp_msgs/JointState`).
+    /// (`pai_msgs/JointState`).
     #[serde(rename = "type")]
     pub type_name: String,
     /// Which version of that type the publisher writes. A subscriber is not
@@ -209,18 +209,18 @@ mod tests {
 
     #[test]
     fn a_declaration_is_one_line_of_json_and_says_only_what_is_promised() {
-        let bare = Declaration::new("lamp_msgs/Speech", 1, Kind::Event);
+        let bare = Declaration::new("pai_msgs/Speech", 1, Kind::Event);
         assert_eq!(
             serde_json::to_string(&bare).unwrap(),
-            "{\"type\":\"lamp_msgs/Speech\",\"version\":1,\"kind\":\"event\"}"
+            "{\"type\":\"pai_msgs/Speech\",\"version\":1,\"kind\":\"event\"}"
         );
-        let full = Declaration::new("lamp_msgs/JointState", 2, Kind::Latest)
+        let full = Declaration::new("pai_msgs/JointState", 2, Kind::Latest)
             .every(Duration::from_millis(50))
             .lasting(Duration::from_millis(500));
         let text = serde_json::to_string(&full).unwrap();
         assert_eq!(
             text,
-            "{\"type\":\"lamp_msgs/JointState\",\"version\":2,\"kind\":\"latest\",\
+            "{\"type\":\"pai_msgs/JointState\",\"version\":2,\"kind\":\"latest\",\
              \"period_ms\":50,\"lifespan_ms\":500}"
         );
         assert_eq!(serde_json::from_str::<Declaration>(&text).unwrap(), full);
@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(full.lifespan(), Some(Duration::from_millis(500)));
         assert_eq!((bare.period(), bare.lifespan()), (None, None));
         // A field a later version adds is passed over.
-        let later = "{\"type\":\"lamp_msgs/Speech\",\"version\":3,\"kind\":\"event\",\"depth\":5}";
+        let later = "{\"type\":\"pai_msgs/Speech\",\"version\":3,\"kind\":\"event\",\"depth\":5}";
         assert_eq!(
             serde_json::from_str::<Declaration>(later).unwrap().version,
             3
@@ -238,15 +238,15 @@ mod tests {
     #[test]
     fn a_declaration_needs_a_type_name_and_a_period_that_promises_something() {
         assert!(
-            Declaration::new("lamp_msgs/Speech", 1, Kind::Event)
+            Declaration::new("pai_msgs/Speech", 1, Kind::Event)
                 .check()
                 .is_ok()
         );
-        for name in ["", "Speech", "lamp_msgs/speech", "lamp msgs/Speech"] {
+        for name in ["", "Speech", "pai_msgs/speech", "lamp msgs/Speech"] {
             let error = Declaration::new(name, 1, Kind::Event).check().unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{name:?}");
         }
-        let never = Declaration::new("lamp_msgs/Speech", 1, Kind::Event).every(Duration::ZERO);
+        let never = Declaration::new("pai_msgs/Speech", 1, Kind::Event).every(Duration::ZERO);
         assert!(never.check().unwrap_err().to_string().contains("period"));
     }
 }

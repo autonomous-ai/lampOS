@@ -1,5 +1,5 @@
 //! A stop said over the lamp's answer ends it with one fixed line, never a
-//! question to the model (#3985), off unless `LAMP_SPOKEN_STOP_ENDS=on`.
+//! question to the model (#3985), off unless `PAI_SPOKEN_STOP_ENDS=on`.
 //!
 //! On lamp-29e7 (stable 8001, 28 Oct 09:05) a person cut a long story with
 //! "Stop" (heard as "Stop them."): the cut-in committed and the line went to
@@ -30,7 +30,7 @@
 //! model would have nothing to stop it with.
 
 /// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "LAMP_SPOKEN_STOP_ENDS";
+pub const ENVIRONMENT: &str = "PAI_SPOKEN_STOP_ENDS";
 /// The provider worker's flag for it, right after `--cut-in-told`.
 pub const FLAG: &str = "--spoken-stop-ends";
 /// What the lamp says to a stop said over its answer.

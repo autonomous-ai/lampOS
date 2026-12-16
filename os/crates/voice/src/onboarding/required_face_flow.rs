@@ -229,7 +229,7 @@ impl Socket {
                     let permitted = pai_ipc::caller::is_unit_as(
                         peer.as_ref(),
                         self.eyes_uid,
-                        "lamp-eyes.service",
+                        "pai-eyes.service",
                     );
                     #[cfg(test)]
                     let permitted = self

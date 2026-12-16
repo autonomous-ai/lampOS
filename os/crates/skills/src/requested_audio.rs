@@ -27,7 +27,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_REQUESTED_AUDIO";
+pub const ENVIRONMENT: &str = "PAI_REQUESTED_AUDIO";
 pub const MOST_DEFINITIONS: usize = 16;
 pub const MOST_OFFERS: usize = 16;
 pub const SCAN_FRESH_US: u64 = 3_000_000;

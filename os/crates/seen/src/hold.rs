@@ -1,6 +1,6 @@
 //! The sitting at the desk, held while a close person is seen
 //! (#6543, the owner's rule, c6908160252). Off unless
-//! `LAMP_SEEN_HOLDS_SITTING=on` ([`ENVIRONMENT`]); off, `serve` is as
+//! `PAI_SEEN_HOLDS_SITTING=on` ([`ENVIRONMENT`]); off, `serve` is as
 //! without this module.
 //!
 //! On a live person the face left view while the owner slumped, and brief
@@ -63,14 +63,14 @@
 //!   shoulders as a share of the width), and ended (why, e.g. `another
 //!   face in view than the one it was held for`).
 //!
-//! Without posture (`LAMP_SEEN_POSTURE` off) no pose answer ever comes, so
+//! Without posture (`PAI_SEEN_POSTURE` off) no pose answer ever comes, so
 //! a hold ends when the face is lost, with no wait, and nothing changes.
 use crate::gate::{self, Closed, Inputs};
 use crate::wire::Joint;
 
 /// The switch: `on` exactly holds the sitting; anything else and
 /// `serve` is as without it.
-pub const ENVIRONMENT: &str = "LAMP_SEEN_HOLDS_SITTING";
+pub const ENVIRONMENT: &str = "PAI_SEEN_HOLDS_SITTING";
 
 /// A shoulder counts at or above this confidence: the pose model's own
 /// `confidence_threshold_2d` as the lamp configures it
@@ -162,7 +162,7 @@ fn percent(share: f32) -> u32 {
 }
 
 impl Note {
-    /// The journal's line, without the `lamp-seen: ` prefix.
+    /// The journal's line, without the `pai-seen: ` prefix.
     pub fn line(&self) -> String {
         match *self {
             Note::Began => "held sitting began: the gate open on a face".to_owned(),
@@ -196,7 +196,7 @@ pub struct Now<'a> {
     /// posture's spacing ago (30 s, or 60 s on a hot board before a hold) ([`crate::pose::Pose::recent_answer`]):
     /// a hold beginning this step begins with it.
     pub recent_answer: Option<Option<f32>>,
-    /// Posture's frames go (`LAMP_SEEN_POSTURE`): without it no answer
+    /// Posture's frames go (`PAI_SEEN_POSTURE`): without it no answer
     /// comes, and a lost face ends a hold with no [`FIRST_ANSWER_US`] wait.
     pub posture: bool,
     /// The passing id of the one face in view

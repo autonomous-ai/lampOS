@@ -2,7 +2,7 @@
 //! first builder's yes of 19 Nov 16:45 to App Only's `apps.remember` and
 //! `apps.context`, tracker row C166). One copy of the bounds, the wording
 //! and the ops, read by the door that takes an app's ask, the voice that
-//! writes it for the person, and `lamp-memory`, which keeps and removes it.
+//! writes it for the person, and `pai-memory`, which keeps and removes it.
 //!
 //! - **`apps.remember`:** a kept fact under one known person, marked with
 //!   its source ([`Source`], `app:<id>` or `computer:<id>`) in memory's
@@ -20,13 +20,13 @@
 //! builder's 16:45 point 3); none is this module's own.
 
 //!
-//! No switch here: the door's `apps.remember` (lamp-control) is behind its
-//! own, `LAMP_APP_REMEMBER`, off in the product until the merged all-on
+//! No switch here: the door's `apps.remember` (pai-control) is behind its
+//! own, `PAI_APP_REMEMBER`, off in the product until the merged all-on
 //! memory corpus shows a gain with 0 privacy leaks (the lead, 5 Dec). The door tells the voice on the bus
 //! ([`AppRemember`]); the voice picks the person (the owner's ids, the
 //! face's first, each tried in turn past `not_known`), sends [`REMEMBER_OP`]
 //! to memory and says how it went ([`AppRemembered`]). A removed app's
-//! [`FORGET_OP`] goes from lamp-control to memory's forget socket, kept as a
+//! [`FORGET_OP`] goes from pai-control to memory's forget socket, kept as a
 //! pending mark until memory says it was done.
 
 /// Memory's request that keeps one: `{"op": REMEMBER_OP, "person",
@@ -304,7 +304,7 @@ impl ContextLines {
 }
 
 /// An installed app's fact, checked and tidied at the door, for the voice
-/// to keep for the lamp's known person (`apps/remember`, lamp-control to the
+/// to keep for the lamp's known person (`apps/remember`, pai-control to the
 /// voice). `ask` is the door's own number for the app's request, answered on
 /// [`AppRemembered`]; `app` the app's checked name (its source is
 /// `app:<app>`), `name` its manifest's title, `text` already [`tidy`].
@@ -319,7 +319,7 @@ pub struct AppRemember {
 }
 
 impl AppRemember {
-    pub const TYPE: &str = "lamp_msgs/AppRemember";
+    pub const TYPE: &str = "pai_msgs/AppRemember";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/remember";
 
@@ -346,7 +346,7 @@ impl AppRemember {
     }
 }
 
-/// How an [`AppRemember`] went, the voice to lamp-control
+/// How an [`AppRemember`] went, the voice to pai-control
 /// (`apps/remembered`): `outcome` is [`KEPT`], or why not in one word
 /// (memory's or [`Refused::code`]'s error code, or [`UNAVAILABLE`]).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -363,7 +363,7 @@ pub const KEPT: &str = "kept";
 pub const UNAVAILABLE: &str = "unavailable";
 
 impl AppRemembered {
-    pub const TYPE: &str = "lamp_msgs/AppRemembered";
+    pub const TYPE: &str = "pai_msgs/AppRemembered";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/remembered";
 
@@ -388,7 +388,7 @@ impl AppRemembered {
 
 /// An installed app's live context line, checked and tidied at the door,
 /// for the voice to tell during the app's session (`apps/context`,
-/// lamp-control to the voice; `apps.context`, #7415). `app` is the app's
+/// pai-control to the voice; `apps.context`, #7415). `app` is the app's
 /// checked name (its source is `app:<app>`), `name` its manifest's title as
 /// [`name`], `line` already [`tidy`] to at most [`CONTEXT_MOST_CHARS`],
 /// told for `for_ms` (1 to [`CONTEXT_MOST_MS`]). An empty `line` with
@@ -405,7 +405,7 @@ pub struct AppContext {
 }
 
 impl AppContext {
-    pub const TYPE: &str = "lamp_msgs/AppContext";
+    pub const TYPE: &str = "pai_msgs/AppContext";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/context";
 
@@ -497,11 +497,11 @@ pub fn said_name(title: &str) -> String {
 /// An installed app's exact `say` that played whole (`apps/said`, #8422):
 /// the voice's coordinator, where the line plays, to its second-route
 /// worker, which tells it to the model as a quoted note for 2 minutes. `app`
-/// is the app's checked name (its source `app:<app>`), as lamp-control's app
+/// is the app's checked name (its source `app:<app>`), as pai-control's app
 /// socket named it on the say, never from the app's words; `name` its title
 /// as [`said_name`]; `words` as [`said_words`], at most [`SAID_MOST_CHARS`].
 /// A say cut short is never sent. Never kept: the worker holds it in RAM
-/// only, under its own privacy reading and only with `LAMP_APP_MEMORY` on.
+/// only, under its own privacy reading and only with `PAI_APP_MEMORY` on.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppSaid {
@@ -511,7 +511,7 @@ pub struct AppSaid {
 }
 
 impl AppSaid {
-    pub const TYPE: &str = "lamp_msgs/AppSaid";
+    pub const TYPE: &str = "pai_msgs/AppSaid";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/said";
 

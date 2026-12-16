@@ -1,7 +1,7 @@
 //! Played "Stop." lines over the lamp's own voice, heard by the voice's
-//! speech-to-text stop path (`LAMP_STOP_WORDS=heard-always`, #828, the Stop
+//! speech-to-text stop path (`PAI_STOP_WORDS=heard-always`, #828, the Stop
 //! words row) on each stage of the echo canceller: the speech-to-text
-//! counterpart of `lamp-name`'s `stop_words_replay`, scored the same way.
+//! counterpart of `pai-name`'s `stop_words_replay`, scored the same way.
 //! It runs only when named. Unlike that one it opens a connection: each
 //! source's audio goes, as the voice sends it, to the speech-to-text the
 //! second route's configuration names (the Autonomous relay to Deepgram on
@@ -10,7 +10,7 @@
 //!
 //! ```text
 //! cargo run --release -p pai-voice --example stop_words_stt_replay -- \
-//!     [--second-config /etc/lampOS/voice/second.json] [--sources raw,linear,processed] \
+//!     [--second-config /etc/pai/voice/second.json] [--sources raw,linear,processed] \
 //!     [--after-ms 1000] [--lamp-words TSV] [--all-sounding] [--words] \
 //!     [--keyterm] [--gain-db N] BUNDLE[:PLAYS] ...
 //! ```
@@ -23,12 +23,12 @@
 //!
 //! - `--second-config` is the voice's own second route (default the
 //!   product's, [`pai_voice::second_config::PRODUCT_PATH`]), read as the
-//!   voice and `lamp-voice stt-check` read it, the voice unit's environment
-//!   (`LAMP_SECOND_SPEECH_MODEL`, the key terms) over it. Its
+//!   voice and `pai-voice stt-check` read it, the voice unit's environment
+//!   (`PAI_SECOND_SPEECH_MODEL`, the key terms) over it. Its
 //!   speech-to-text credential is the file it names: `deepgram_credential_file`,
 //!   else `stt_credential_file`, else `llm_credential_file`, an absolute
 //!   path, private. No key is printed: only the host the words are heard at.
-//! - A `BUNDLE` is a `lamp-audio replay-aec … --linear-output` output folder
+//! - A `BUNDLE` is a `pai-audio replay-aec … --linear-output` output folder
 //!   (`operations.jsonl`, `segment-001-<source>.wav`), and `PLAYS` its plays
 //!   file as `stop_words_replay` reads it (`start_us<TAB>duration_us…` on
 //!   the lamp's clock, a header passed over, and with a fourth column only
@@ -92,7 +92,7 @@ const NEAR_US: u64 = 1_000_000;
 /// After the last block, how long results are still waited for.
 const TAIL_US: u64 = 3_000_000;
 /// The lamp's words reach the stop words this long before they play.
-const LAMP_LEAD_US: u64 = 2_000_000;
+const PAI_LEAD_US: u64 = 2_000_000;
 
 const USAGE: &str = "usage: stop_words_stt_replay [--second-config FILE] [--sources raw,linear,processed] [--after-ms MS] [--lamp-words TSV] [--all-sounding] [--words] [--keyterm] [--gain-db N] BUNDLE[:PLAYS] ...";
 
@@ -502,7 +502,7 @@ fn drive(
                 std::thread::sleep(Duration::from_micros(captured_at_us - now));
             }
         }
-        while let Some((at, text)) = said.next_if(|(at, _)| *at <= block.at_us + LAMP_LEAD_US) {
+        while let Some((at, text)) = said.next_if(|(at, _)| *at <= block.at_us + PAI_LEAD_US) {
             words.lamp_said(text, stamp(*at), true);
         }
         let audio = samples

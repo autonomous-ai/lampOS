@@ -1,4 +1,4 @@
-//! `lamp-name`: listen to what the microphone hears, on the bus, for the
+//! `pai-name`: listen to what the microphone hears, on the bus, for the
 //! lamp's name, and say when it was heard. See `docs/name.md`.
 use pai_bus::{Bus, Notice, Publisher};
 use pai_msgs::{Audio, Diagnostic, Level, NameHeard};
@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: lamp-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]\n       lamp-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
+const USAGE: &str = "usage: pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]\n       pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
 const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs/name.md.
 
   --models      a directory holding melspectrogram.onnx, embedding_model.onnx and name.onnx
@@ -28,15 +28,15 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
                 on name/near when it is over, with its highest score; nothing else changes.
   --steps       also say every step's score at this or over, 0.05 to under 1, on name/step
                 as it comes, with the time of its sound: what the voice's words rule reads
-                (LAMP_NAME_WORDS, #9697).
+                (PAI_NAME_WORDS, #9697).
                 Nothing else changes. Off unless set
-  --bus-root    the bus's directory (LAMP_BUS_ROOT, or /run/lampos-bus)
+  --bus-root    the bus's directory (PAI_BUS_ROOT, or /run/pai-bus)
 
 It listens to MICROPHONE/audio and publishes name/rising as each hearing begins,
 name/heard when it is over, name/near with --near, and how it is on diagnostics.
 It keeps no sound and writes none down.
 
-lamp-name check MODELS_DIR FILE... runs the same models over files of sound (16 kHz, one
+pai-name check MODELS_DIR FILE... runs the same models over files of sound (16 kHz, one
 channel, 16 bits, raw or WAV) and prints for each every time it would have said the name
 was heard (seconds into the file, and the score), its highest score and when, and then how
 long a step took: for trying the models where they are installed. It touches no bus.
@@ -164,7 +164,7 @@ fn step_of(value: &str) -> Result<usize, String> {
 /// count, and by its owner's monotonic clock when it sent each, never by
 /// when this process got to them, nor by a wall clock. Timing by arrival would mistake
 /// processing delays for gaps. A lamp with no battery clock has its wall clock
-/// set 30 to 70 s after boot (`lamp-schedule.service`), which would make a
+/// set 30 to 70 s after boot (`pai-schedule.service`), which would make a
 /// gap of nothing or hide a real one. Times count within one publisher (its
 /// name and the boot it picked); a new one is a fresh start.
 #[derive(Default)]
@@ -235,7 +235,7 @@ fn woken_step(wake: Option<f32>, step_ms: usize) -> Result<(), String> {
 /// One line to the journal. Never a score's cause: nothing of the sound
 /// can be in one, because nothing of the sound is kept.
 fn log(line: &str) {
-    let _ = writeln!(io::stderr(), "lamp-name: {line}");
+    let _ = writeln!(io::stderr(), "pai-name: {line}");
 }
 
 /// What is counted between two reports.
@@ -708,7 +708,7 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
     }
     if worked > 0 {
         eprintln!(
-            "lamp-name: {steps} steps of 80 ms, {worked} worked out, {:.2} ms each",
+            "pai-name: {steps} steps of 80 ms, {worked} worked out, {:.2} ms each",
             busy.as_secs_f64() * 1e3 / worked as f64
         );
     }
@@ -771,18 +771,18 @@ fn main() -> ExitCode {
         let options = match check_options(rest) {
             Ok(read) => read,
             Err(why) => {
-                eprintln!("lamp-name: {why}\n{USAGE}");
+                eprintln!("pai-name: {why}\n{USAGE}");
                 return ExitCode::from(2);
             }
         };
         if options.files.is_empty() {
-            eprintln!("lamp-name: check needs a file\n{USAGE}");
+            eprintln!("pai-name: check needs a file\n{USAGE}");
             return ExitCode::from(2);
         }
         return match check(models, &options) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("lamp-name: {error}");
+                eprintln!("pai-name: {error}");
                 ExitCode::FAILURE
             }
         };
@@ -794,14 +794,14 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(why) => {
-            eprintln!("lamp-name: {why}\n{USAGE}");
+            eprintln!("pai-name: {why}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
     match run(&arguments) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("lamp-name: {error}");
+            eprintln!("pai-name: {error}");
             ExitCode::FAILURE
         }
     }
@@ -1018,10 +1018,10 @@ mod tests {
     #[test]
     fn the_options_are_read_and_the_rest_have_their_defaults() {
         assert_eq!(
-            of("--models /opt/lampOS/name/models").unwrap().unwrap(),
+            of("--models /opt/pai/name/models").unwrap().unwrap(),
             Arguments {
                 name_model: None,
-                models: "/opt/lampOS/name/models".into(),
+                models: "/opt/pai/name/models".into(),
                 microphone: "mic2".into(),
                 least: 0.9,
                 step_ms: 80,
@@ -1031,7 +1031,7 @@ mod tests {
             }
         );
         assert_eq!(
-            of("--least 0.999 --microphone mic1 --bus-root /run/lampos-bus --models /m")
+            of("--least 0.999 --microphone mic1 --bus-root /run/pai-bus --models /m")
                 .unwrap()
                 .unwrap(),
             Arguments {
@@ -1042,7 +1042,7 @@ mod tests {
                 step_ms: 80,
                 near: None,
                 steps: None,
-                bus: Some("/run/lampos-bus".into()),
+                bus: Some("/run/pai-bus".into()),
             }
         );
         assert_eq!(of("--help").unwrap(), None);

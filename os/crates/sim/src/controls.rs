@@ -1,19 +1,19 @@
-//! The real `lamp-controls`, started beside the lamp when asked (`lamp-sim run DIR --controls`): it
-//! publishes `controls/state` on the lamp's bus, which a real `lamp-voice`'s privacy route waits
+//! The real `pai-controls`, started beside the lamp when asked (`pai-sim run DIR --controls`): it
+//! publishes `controls/state` on the lamp's bus, which a real `pai-voice`'s privacy route waits
 //! for. No stand-in: on a desktop it runs as it does on a lamp with no slide
-//! (`LAMP_PRIVACY_CONTROLS=no-slide`, no pins file, so it reads no pin and reports its input as
+//! (`PAI_PRIVACY_CONTROLS=no-slide`, no pins file, so it reads no pin and reports its input as
 //! missing) and says `no_privacy_slide` on every state, on this boot's clock, as the voice's
 //! fence requires (`crates/voice/src/privacy_bus.rs`). No button, touch or slide is simulated.
 use std::path::{Path, PathBuf};
 
 /// The flag that starts it; off unless given, because nothing uses it before a real voice does.
 pub const FLAG: &str = "--controls";
-/// The binary, beside `lamp-control` and `lamp-body`.
-pub const PROGRAM: &str = "lamp-controls";
+/// The binary, beside `pai-control` and `pai-body`.
+pub const PROGRAM: &str = "pai-controls";
 /// The route with no slide wired (`crates/controls/src/privacy.rs`).
-pub const ROUTE: (&str, &str) = ("LAMP_PRIVACY_CONTROLS", "no-slide");
+pub const ROUTE: (&str, &str) = ("PAI_PRIVACY_CONTROLS", "no-slide");
 
-/// Whether `--controls` was given to `lamp-sim run`.
+/// Whether `--controls` was given to `pai-sim run`.
 pub fn wanted(args: &[String]) -> bool {
     args.iter().any(|arg| arg == FLAG)
 }
@@ -39,7 +39,7 @@ pub fn present(bin: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// `lamp-controls serve --enable` on the lamp's bus and this boot's clock, with the no-slide route.
+/// `pai-controls serve --enable` on the lamp's bus and this boot's clock, with the no-slide route.
 /// Refused in words when the binary is not beside the others.
 pub fn launch(bin: &Path, bus_root: &Path, boot_id: &str) -> Result<Launch, String> {
     let program = present(bin)?;
@@ -73,10 +73,10 @@ mod tests {
     #[test]
     fn the_flag_is_off_unless_given() {
         let args = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
-        assert!(!wanted(&args(&["lamp-sim", "run", "/d", "--camera"])));
-        assert!(wanted(&args(&["lamp-sim", "run", "/d", "--controls"])));
+        assert!(!wanted(&args(&["pai-sim", "run", "/d", "--camera"])));
+        assert!(wanted(&args(&["pai-sim", "run", "/d", "--controls"])));
         assert!(
-            !wanted(&args(&["lamp-sim", "run", "/d", "--controls=off"])),
+            !wanted(&args(&["pai-sim", "run", "/d", "--controls=off"])),
             "only the exact flag"
         );
     }
@@ -86,7 +86,7 @@ mod tests {
         let dir = folder("missing");
         let refusal = launch(&dir, Path::new("/bus"), "boot").unwrap_err();
         assert!(
-            refusal.contains("--controls needs lamp-controls")
+            refusal.contains("--controls needs pai-controls")
                 && refusal.contains("cargo build --release -p pai-controls"),
             "{refusal}"
         );
@@ -112,7 +112,7 @@ mod tests {
         );
         assert_eq!(
             made.env,
-            [("LAMP_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned())]
+            [("PAI_PRIVACY_CONTROLS".to_owned(), "no-slide".to_owned())]
         );
         assert!(
             !made.args.iter().any(|a| a == "--pins" || a == "--touch"),
@@ -129,7 +129,7 @@ mod tests {
         let dir = folder("fake");
         let record = dir.join("seen");
         let program = dir.join(PROGRAM);
-        std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > {0}\nprintf 'route=%s\\n' \"$LAMP_PRIVACY_CONTROLS\" >> {0}\n", record.display())).unwrap();
+        std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > {0}\nprintf 'route=%s\\n' \"$PAI_PRIVACY_CONTROLS\" >> {0}\n", record.display())).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         let made = launch(&dir, Path::new("/lamp/bus"), "boot-1234").unwrap();
         // Run by the shell: executing a file just written fails ("Text file busy") while another

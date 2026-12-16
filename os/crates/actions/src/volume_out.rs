@@ -1,7 +1,7 @@
 //! The speaker's volume on the bus (`speaker/volume`,
 //! `pai_msgs::SpeakerVolume`): said once it is first read and after each
 //! call that changed it, whoever asked (the voice, the app through
-//! lamp-cloud, a paired computer through lamp-control). This part is the
+//! pai-cloud, a paired computer through pai-control). This part is the
 //! only writer of the speaker's control, so a reader sees every change
 //! without reading the mixer. Nothing is read for it: it says what the last
 //! call read ([`crate::sound::Volume::heard`]).

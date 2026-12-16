@@ -6,7 +6,7 @@
 
 use pai_gemini::{Event, Lineage, Notice};
 
-pub(crate) const ENVIRONMENT: &str = "LAMP_HOLDING_ANSWER";
+pub(crate) const ENVIRONMENT: &str = "PAI_HOLDING_ANSWER";
 pub(crate) const FLAG: &str = "--holding-answer";
 pub(crate) const NOTE: &str = "Go on: you said you would, so say it now.";
 const MAX_TRANSCRIPT_BYTES: usize = 256;

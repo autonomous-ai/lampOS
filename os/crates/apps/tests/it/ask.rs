@@ -24,11 +24,11 @@ fn only_cloud_and_the_voice_may_ask() {
     assert!(is_an_asker(&cg(VOICE)));
     assert!(is_an_asker(&format!("1:name=systemd:{CLOUD}\n")));
     for other in [
-        "/lampos.slice/lampos-parts.slice/lamp-control.service",
-        "/lampos.slice/lampos-apps.slice/lamp-app@alpha.service",
-        "/system.slice/lamp-cloud.service",
-        "/lampos.slice/lampos-parts.slice/lamp-cloud.service.evil",
-        "/lampos.slice/lampos-parts.slice/lamp-cloud.servicex/a",
+        "/pai.slice/pai-parts.slice/pai-control.service",
+        "/pai.slice/pai-apps.slice/pai-app@alpha.service",
+        "/system.slice/pai-cloud.service",
+        "/pai.slice/pai-parts.slice/pai-cloud.service.evil",
+        "/pai.slice/pai-parts.slice/pai-cloud.servicex/a",
         "",
     ] {
         assert!(!is_an_asker(&cg(other)), "{other}");
@@ -306,14 +306,14 @@ fn the_real_companions_place_nothing_and_say_so() {
 
 #[test]
 fn the_staging_owner_is_read_from_passwd() {
-    let passwd = "root:x:0:0:r:/root:/bin/sh\nlampos:x:995:994::/var/lib/lampos:/sbin/nologin\n";
-    assert_eq!(uid_in(passwd, "lampos"), Some(995));
+    let passwd = "root:x:0:0:r:/root:/bin/sh\npai:x:995:994::/var/lib/lampos:/sbin/nologin\n";
+    assert_eq!(uid_in(passwd, "pai"), Some(995));
     assert_eq!(uid_in(passwd, "root"), Some(0));
     assert_eq!(uid_in(passwd, "lampo"), None);
-    assert_eq!(uid_in("lampos:x:abc:1\n", "lampos"), None);
+    assert_eq!(uid_in("pai:x:abc:1\n", "pai"), None);
 }
 
-/// This process's own cgroup path, as the peer test's "lamp-control".
+/// This process's own cgroup path, as the peer test's "pai-control".
 fn own_cgroup() -> String {
     let text = std::fs::read_to_string("/proc/self/cgroup").unwrap();
     text.lines()
@@ -343,11 +343,11 @@ fn an_answer_from_another_peer_than_lamp_control_is_refused() {
         net: false,
         logs: false,
     };
-    // The product's: lamp-control's cgroup. This test process is not in it.
+    // The product's: pai-control's cgroup. This test process is not in it.
     let mut yes = AdminYes::product();
     yes.socket = socket;
     let error = yes.take(&key).unwrap_err();
-    assert!(error.contains("not answered by lamp-control"), "{error}");
+    assert!(error.contains("not answered by pai-control"), "{error}");
     let _ = server.join();
 }
 

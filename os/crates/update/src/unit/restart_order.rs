@@ -263,12 +263,12 @@ mod tests {
     fn the_voice_starts_after_controls_so_it_stops_first() {
         for (voice, controls) in [
             (
-                include_str!("../../../../deploy/product/lamp-voice.service"),
-                include_str!("../../../../deploy/product/lamp-controls.service"),
+                include_str!("../../../../deploy/product/pai-voice.service"),
+                include_str!("../../../../deploy/product/pai-controls.service"),
             ),
             (
-                include_str!("../../../../deploy/units/lamp-voice.service"),
-                include_str!("../../../../deploy/units/lamp-controls.service"),
+                include_str!("../../../../deploy/units/pai-voice.service"),
+                include_str!("../../../../deploy/units/pai-controls.service"),
             ),
         ] {
             let order = start_order([

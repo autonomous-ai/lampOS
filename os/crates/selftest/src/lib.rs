@@ -70,7 +70,7 @@ pub trait Check {
 }
 
 /// The build a self-test program is, from its own path as installed:
-/// `/opt/lampOS/selftest/<build>/lamp-selftest`, where `<build>` is the
+/// `/opt/pai/selftest/<build>/pai-selftest`, where `<build>` is the
 /// folder `current` links to (`current_exe` gives the link's target). Any
 /// other path, a test's or one run by hand, is no build (#1399).
 pub fn build_of(program: &std::path::Path) -> Option<String> {
@@ -85,7 +85,7 @@ pub fn build_of(program: &std::path::Path) -> Option<String> {
     .then(|| build.to_owned())
 }
 
-/// Where the kernel keeps the lamp's host name, as `lamp-cloud`'s `info`
+/// Where the kernel keeps the lamp's host name, as `pai-cloud`'s `info`
 /// reads it (`crates/cloud/src/lamp.rs`, `Real::hostname`).
 pub const HOSTNAME: &str = "/proc/sys/kernel/hostname";
 
@@ -313,21 +313,21 @@ mod tests {
     fn the_build_is_the_programs_own_folder_as_installed() {
         use std::path::Path;
         assert_eq!(
-            build_of(Path::new("/opt/lampOS/selftest/0e8211e769ed/lamp-selftest")).as_deref(),
+            build_of(Path::new("/opt/pai/selftest/0e8211e769ed/pai-selftest")).as_deref(),
             Some("0e8211e769ed")
         );
         for other in [
-            "/opt/lampOS/selftest/current/lamp-selftest",
-            "/home/someone/target/debug/lamp-selftest",
-            "/opt/lampOS/health/0e8211e769ed/lamp-selftest",
-            "lamp-selftest",
+            "/opt/pai/selftest/current/pai-selftest",
+            "/home/someone/target/debug/pai-selftest",
+            "/opt/pai/health/0e8211e769ed/pai-selftest",
+            "pai-selftest",
         ] {
             assert_eq!(build_of(Path::new(other)), None, "{other}");
         }
     }
 
     /// The report names its lamp by the kernel's host name, read as
-    /// `lamp-cloud` reads it; one that cannot be read, or is not a host
+    /// `pai-cloud` reads it; one that cannot be read, or is not a host
     /// name, is no name, and a run checked again keeps its first one.
     #[test]
     fn a_run_names_the_lamp_by_its_host_name() {

@@ -1,4 +1,4 @@
-//! `lamp-addons serve` on a bus of its own: a proposal written as lamp-skills
+//! `pai-addons serve` on a bus of its own: a proposal written as pai-skills
 //! writes it, the lamp's state published as its parts publish it, and what the
 //! judge asks of the ring read back.
 use pai_bus::Bus;
@@ -28,12 +28,12 @@ fn judge(root: &Path, enabled: bool) -> Running {
 
 /// The same, with `more` options.
 fn judge_with(root: &Path, enabled: bool, more: &[&str]) -> Running {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-addons"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-addons"));
     command
         .args(["serve", "--clock-id", "test-boot", "--bus-root"])
         .arg(root)
         .args(more)
-        .env_remove("LAMP_ADDONS")
+        .env_remove("PAI_ADDONS")
         .stdout(Stdio::null())
         // Its journal, kept in the test's folder for a failure to show
         // (Second on #2602, 22:0x: a failure on a Mac said only `[]`).
@@ -118,7 +118,7 @@ impl Drop for Privacy {
 
 /// A calm lamp at rest, freshly said, its privacy said for as long as the
 /// returned [`Privacy`] is kept. `product`: as a product lamp says it,
-/// with no `lamp/pause` (only `lamp-keeper` says one) and no `voice/mute`
+/// with no `robot/pause` (only `pai-keeper` says one) and no `voice/mute`
 /// (only the head's controls say one).
 #[must_use = "privacy is said only while the guard is kept"]
 fn calm(bus: &Bus, persons_light: bool, product: bool) -> Privacy {
@@ -275,7 +275,7 @@ fn run(
     // The judge says its decision on a proposal after the light it asks for
     // it, so once the decision is read the light is there too: waited for,
     // not 1.5 s of quiet from the ring (#1806). A proposal it does not judge
-    // says nothing, so one of lamp-skills' under another name follows it,
+    // says nothing, so one of pai-skills' under another name follows it,
     // is judged after it, and ends the wait. Off, it has ended already.
     if enabled && source != "skills" {
         bus.publisher_declared(
@@ -393,7 +393,7 @@ fn a_product_lamp_with_no_pause_or_mute_said_keeps_a_light() {
     assert_eq!(decisions[0].choice, "kept", "{decisions:?}");
 }
 
-/// Only lamp-skills writes proposals; any other writer's is not judged.
+/// Only pai-skills writes proposals; any other writer's is not judged.
 #[test]
 fn a_proposal_not_from_lamp_skills_is_not_judged() {
     let (requests, decisions) = run(true, false, false, "voice");
@@ -613,7 +613,7 @@ fn over_a_persons_light_that_rests_a_glow_is_asked_briefly() {
 
 #[test]
 fn the_mute_grace_override_is_described_and_bounded_for_tests() {
-    let binary = env!("CARGO_BIN_EXE_lamp-addons");
+    let binary = env!("CARGO_BIN_EXE_pai-addons");
     for args in [vec!["--help"], vec!["serve", "--help"]] {
         let output = Command::new(binary).args(args).output().unwrap();
         assert!(output.status.success());
@@ -625,7 +625,7 @@ fn the_mute_grace_override_is_described_and_bounded_for_tests() {
     for ms in ["0", "3000"] {
         let output = Command::new(binary)
             .args(["serve", "--mute-grace-ms", ms])
-            .env_remove("LAMP_ADDONS")
+            .env_remove("PAI_ADDONS")
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
@@ -640,7 +640,7 @@ fn the_mute_grace_override_is_described_and_bounded_for_tests() {
         let output = Command::new(binary)
             .arg("serve")
             .args(&args)
-            .env_remove("LAMP_ADDONS")
+            .env_remove("PAI_ADDONS")
             .output()
             .unwrap();
         assert!(!output.status.success(), "{args:?}: {output:?}");

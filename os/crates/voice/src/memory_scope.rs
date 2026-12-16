@@ -1,6 +1,6 @@
 //! Caller-owned face observations and immutable per-request memory scope.
 //! No global registry, polling or speaker inference. The one session is the
-//! second route's session person (`LAMP_SESSION_PERSON`,
+//! second route's session person (`PAI_SESSION_PERSON`,
 //! [`crate::session_person`]), which only spares a line the narrow for
 //! another face in view; a lease is only ever narrowed to the room, never
 //! widened. The one late
@@ -50,7 +50,7 @@ pub const GAP: Duration = Duration::from_secs(12);
 /// no forget, correction, rule or yes, and is never the owner present or
 /// alone. Only another known face matched, or a face in view, ends it
 /// sooner. With this policy off, a lost face is not held.
-pub const NO_FACE_HOLD_ENVIRONMENT: &str = "LAMP_FACE_NO_FACE_HOLD";
+pub const NO_FACE_HOLD_ENVIRONMENT: &str = "PAI_FACE_NO_FACE_HOLD";
 
 /// With [`NO_FACE_HOLD_ENVIRONMENT`], how long past a known face's last
 /// fresh sighting it is held with no face in view: the voice's
@@ -106,7 +106,7 @@ pub fn gap_from(var: impl Fn(&str) -> Option<String>) -> Option<Gap> {
 pub enum Naming {
     /// The known file, with no held mark: the eyes match the face now.
     Fresh,
-    /// The eyes' held mark beside it (`LAMP_FACE_STICKY`,
+    /// The eyes' held mark beside it (`PAI_FACE_STICKY`,
     /// `known_faces::held_mark`): the scope is sticky
     /// ([`ScopeSnapshot::sticky`]).
     HeldSticky,
@@ -117,7 +117,7 @@ pub enum Naming {
 
 impl Naming {
     /// How a look beside the eyes' `known` file names, and the file its name
-    /// is read from. With `sticky` (`LAMP_FACE_STICKY` on), the held mark is
+    /// is read from. With `sticky` (`PAI_FACE_STICKY` on), the held mark is
     /// read before the name, so a match's write never reads as held after it.
     pub fn read(known: &std::path::Path, sticky: bool) -> (Self, std::path::PathBuf) {
         let held = sticky && crate::known_faces::held_mark(known);
@@ -148,13 +148,13 @@ pub struct ScopeSnapshot {
     /// first builder's 22:10 and 01:43 on #2265).
     held: bool,
     /// A known face's scope from a name the eyes hold, not match, with a
-    /// face in view (`LAMP_FACE_STICKY`, the eyes' held mark): read and kept
+    /// face in view (`PAI_FACE_STICKY`, the eyes' held mark): read and kept
     /// as theirs, but no forget, correction, rule or yes runs on it
     /// ([`ScopeLease::sticky_held`]).
     sticky: bool,
-    /// The name is one the eyes hold (`LAMP_FACE_STICKY`'s held mark), not
+    /// The name is one the eyes hold (`PAI_FACE_STICKY`'s held mark), not
     /// a fresh match: a guest's face may be in its person's place, so with
-    /// `LAMP_PRIVATE_ROOM` off a turn in it is told no person's note
+    /// `PAI_PRIVATE_ROOM` off a turn in it is told no person's note
     /// ([`Self::note_person`], S5, #9389).
     /// Not every sticky scope: a line the lamp begins itself to its owner is
     /// sticky but no name the eyes hold, and keeps the owner's note.
@@ -178,7 +178,7 @@ impl ScopeSnapshot {
     }
     /// Whose memory note a turn in this scope is told: its person, the
     /// room's for a name the eyes hold (its `eyes_held` field) with
-    /// `LAMP_PRIVATE_ROOM` off. S5 (#9389): a guest's face in the owner's
+    /// `PAI_PRIVATE_ROOM` off. S5 (#9389): a guest's face in the owner's
     /// place, the owner's name held, was told the owner's note and said
     /// their kept secret with no call. The lamp's own lines to its owner,
     /// sticky but not held by the eyes, keep it. With the private room on,
@@ -190,7 +190,7 @@ impl ScopeSnapshot {
             .filter(|_| !self.eyes_held || crate::person::private_room())
     }
     /// The owner's scope for a line the lamp began itself
-    /// (`LAMP_LAMP_LINES_OWNER`, [`crate::lamp_lines_owner`]), `person` their
+    /// (`PAI_LAMP_LINES_OWNER`, [`crate::lamp_lines_owner`]), `person` their
     /// memory id: sticky, so read and kept as theirs, but no forget,
     /// correction, rule or yes runs on it, since no one said it.
     pub fn lamp_line_of(person: &str) -> Self {
@@ -213,7 +213,7 @@ impl ScopeSnapshot {
     }
     /// The owner's scope for a line the lamp began itself, `person` their
     /// memory id, for tests: the shape of #9373's `lamp_line_of`
-    /// (`LAMP_LAMP_LINES_OWNER`), sticky since no one said it, but not a
+    /// (`PAI_LAMP_LINES_OWNER`), sticky since no one said it, but not a
     /// name the eyes hold.
     #[cfg(test)]
     pub fn lamp_line_for_test(person: &str) -> Self {
@@ -488,7 +488,7 @@ impl FaceCache {
     }
 
     /// Revoke cached observations without waiting for I/O or the refresh's
-    /// mutex (the desk's, `LAMP_DESK_OWNER_HOLD`, is held only briefly).
+    /// mutex (the desk's, `PAI_DESK_OWNER_HOLD`, is held only briefly).
     /// This makes old data unusable; it does not promise immediate erasure.
     pub fn invalidate(&self) {
         let _ = self
@@ -612,7 +612,7 @@ impl FaceCache {
 
     /// [`Self::replace_seen`], told how the eyes name the observed face
     /// ([`Naming`]). Any held name is never a naming at the desk (S5). One
-    /// held by the eyes' held mark (`LAMP_FACE_STICKY`,
+    /// held by the eyes' held mark (`PAI_FACE_STICKY`,
     /// [`Naming::HeldSticky`]) is theirs, sticky
     /// ([`ScopeSnapshot::sticky`]): read, kept and journalled as theirs,
     /// with a face in view or none (the plan's accepted risk, the owner's
@@ -681,7 +681,7 @@ impl FaceCache {
             let (whom, at) = answered.filter(|(whom, _)| whom.person == was.scope.person)?;
             // Only a face cached in this generation: one from before a
             // privacy change is never carried into the new one.
-            // The plan's T1 (`LAMP_FACE_NO_FACE_HOLD`, [`Gap::no_face`]): the
+            // The plan's T1 (`PAI_FACE_NO_FACE_HOLD`, [`Gap::no_face`]): the
             // conversation's person held, read, kept and journalled as
             // theirs, but sticky: no forget, correction, rule or yes, never
             // the owner present or alone. the short hold's 12 s: held,
@@ -702,7 +702,7 @@ impl FaceCache {
             })
         };
         let named = next.is_some();
-        // Who is at the desk (`LAMP_DESK_OWNER_HOLD`, #9372), from this same
+        // Who is at the desk (`PAI_DESK_OWNER_HOLD`, #9372), from this same
         // look: the known face named now, if any, and the faces in view. A
         // held name, sticky or unsure, is not matched: never a naming at the
         // desk (S5). A privacy change since `current()` above may have
@@ -842,7 +842,7 @@ struct RequestContext {
     /// `forget_everything` ([`ScopeLease::mark_everything_asked`]).
     everything: AtomicBool,
     /// The id of this request's own new keep that the second route takes
-    /// back on its own doubt (`LAMP_MEMORY_DOUBT_UNDOES`, C37), 0 for none
+    /// back on its own doubt (`PAI_MEMORY_DOUBT_UNDOES`, C37), 0 for none
     /// ([`ScopeLease::mark_own_keep_undone`]).
     own_keep_undone: AtomicU64,
     /// The id of the named forget a one-face line's person agreed to on this
@@ -851,15 +851,15 @@ struct RequestContext {
     forget_agreed: AtomicU64,
     /// The `forget_everything` (bit 1) or `forget_my_face` (bit 2) a line
     /// theirs by their face alone in view agreed to on this line, held for
-    /// that yes (`LAMP_ONE_FACE_FORGETS_ON_YES`), 0 for none
+    /// that yes (`PAI_ONE_FACE_FORGETS_ON_YES`), 0 for none
     /// ([`ScopeLease::mark_held_yes`]).
     held_yes: std::sync::atomic::AtomicU8,
     /// The kept id a correction (`remember` with `replaces`) agreed to on
-    /// this line retires, held for that yes (`LAMP_ONE_FACE_FORGETS_ON_YES`),
+    /// this line retires, held for that yes (`PAI_ONE_FACE_FORGETS_ON_YES`),
     /// 0 for none ([`ScopeLease::mark_held_yes`]).
     correction_agreed: AtomicU64,
     /// The `forget` (its arguments as held) their yes on this line agreed
-    /// to, held for it with `LAMP_ONE_FACE_FORGETS_ON_YES` on a line of
+    /// to, held for it with `PAI_ONE_FACE_FORGETS_ON_YES` on a line of
     /// theirs, by sight or by one face (the memory owner's call of 30 Nov on
     /// #8654), none for none ([`ScopeLease::mark_held_yes`]).
     forget_held: OnceLock<serde_json::Value>,
@@ -871,7 +871,7 @@ struct RequestContext {
     /// name ([`ScopeLease::name_for_reply`]).
     named: AtomicBool,
     /// [`Self::named`] by the one-face count, the mouth not read
-    /// (`LAMP_SECOND_NAME_ONE_FACE`, [`ScopeLease::name_for_reply_by_one_face`]).
+    /// (`PAI_SECOND_NAME_ONE_FACE`, [`ScopeLease::name_for_reply_by_one_face`]).
     named_by_one_face: AtomicBool,
     /// [`Self::named`] by `speaking_faces::named_alone` (no face seen
     /// speaking it, their face alone in view with at least one look of it
@@ -883,7 +883,7 @@ struct RequestContext {
     /// Narrowed to the room for want of a face seen speaking it, no face
     /// seen speaking it at all and the admitted person's own known face the
     /// only face in view: memory's hits alone may still read their scope
-    /// (`LAMP_SECOND_MEMORY_HITS`, the memory owner's accepted risk of 4 Nov,
+    /// (`PAI_SECOND_MEMORY_HITS`, the memory owner's accepted risk of 4 Nov,
     /// [`ScopeLease::hits_by_face`]). Set and cleared under `one_face`'s lock.
     hits_face: AtomicBool,
     /// Carried as a person's conversation going on, no face seen speaking
@@ -895,7 +895,7 @@ struct RequestContext {
     /// theirs, held for their seen yes.
     keep_for: OnceLock<Arc<str>>,
     /// Carried, its keep waits for that conversation's person's yes
-    /// (`LAMP_CONVERSATION_CARRIED_SAVES`, [`ScopeLease::save_carried`]).
+    /// (`PAI_CONVERSATION_CARRIED_SAVES`, [`ScopeLease::save_carried`]).
     carried_saves: AtomicBool,
     /// The heard words of an earlier carried line whose held keep this
     /// request's seen yes released ([`ScopeLease::release_held_keep`]): its
@@ -903,25 +903,25 @@ struct RequestContext {
     released_keep: OnceLock<String>,
     /// The known person (a memory id) whose face was the one face in view
     /// through this line, none seen speaking it, and no other voice heard
-    /// (`LAMP_PERSON_SCOPE_ONE_FACE`, [`ScopeLease::take_by_one_face`]): its
+    /// (`PAI_PERSON_SCOPE_ONE_FACE`, [`ScopeLease::take_by_one_face`]): its
     /// `remember` goes to their scope, and nothing else does. Its reads stay
     /// the room's. Cleared by any narrow after it ([`ScopeLease::narrow_to_room`]).
     one_face: Mutex<Option<Arc<str>>>,
-    /// [`Self::one_face`] taken by `LAMP_PERSON_SCOPE_ONE_FACE_READS`
+    /// [`Self::one_face`] taken by `PAI_PERSON_SCOPE_ONE_FACE_READS`
     /// ([`ScopeLease::read_by_one_face`], [`ScopeLease::keep_for_one_face_recorded`]):
     /// its exchange is journalled in their record, and no forget or yes runs
     /// on it, as nothing saw the mouth say it ([`ScopeLease::forgets_need_mouth`]).
     /// Set under `one_face`'s lock; it counts only while `one_face` is held.
     one_face_reads: AtomicBool,
     /// A carried line read and kept as the carried person's, as a lone known
-    /// face's line is (`LAMP_CONVERSATION_CARRIED_MEMORY`,
+    /// face's line is (`PAI_CONVERSATION_CARRIED_MEMORY`,
     /// [`ScopeLease::read_carried`]): their scope, not held. Set once, with
     /// [`Self::one_face`] and [`Self::one_face_reads`], so no forget, yes or
     /// correction runs on it. Any narrow after it wins.
     carried_reads: OnceLock<ScopeSnapshot>,
     /// The owner (a memory id) a room's line with no face named is kept for,
     /// named at the desk within 5 min and no other face seen since
-    /// (`LAMP_OWNER_AWAY_KEEP`, #9374, [`ScopeLease::keep_for_owner_away`]):
+    /// (`PAI_OWNER_AWAY_KEEP`, #9374, [`ScopeLease::keep_for_owner_away`]):
     /// its keep and journal only. Set under `one_face`'s lock; any narrow
     /// after it ends it.
     owner_away: OnceLock<Arc<str>>,
@@ -969,7 +969,7 @@ pub const REFRESH_EVERY: Duration = Duration::from_millis(200);
 /// How often that wait looks at the cache.
 const KEEPER_POLL: Duration = Duration::from_millis(50);
 /// How much longer than [`KEEPER_WAIT`] a keep waits, with
-/// `LAMP_OWNER_AWAY_KEEP` on, for its line's late look to decide the owner
+/// `PAI_OWNER_AWAY_KEEP` on, for its line's late look to decide the owner
 /// latch (`ScopeLease::keeps_for`): that look ends at the line's end plus
 /// [`KEEPER_WAIT`], and the keep's own wait may give up just before it. The
 /// face evidence's cutoff is unchanged.
@@ -981,7 +981,7 @@ pub const OWNER_AWAY_WAIT: Duration = Duration::from_millis(300);
 /// after the line is over, when its lease is gone, to tell whose kept
 /// things its room exchange may cite (`remember::keeper_cited`). Far more
 /// lines than run at once, each a number, an id, and whether its exchange
-/// is journalled in their record (`LAMP_PERSON_SCOPE_ONE_FACE_READS`,
+/// is journalled in their record (`PAI_PERSON_SCOPE_ONE_FACE_READS`,
 /// [`one_face_record`]).
 static ONE_FACE_LINES: Mutex<std::collections::VecDeque<(u64, String, bool)>> =
     Mutex::new(std::collections::VecDeque::new());
@@ -991,7 +991,7 @@ const ONE_FACE_LINES_MOST: usize = 64;
 /// checks were done ([`mark_said_line`]): their own face seen saying it
 /// (`Seen`), or carried in full for their conversation and read as theirs,
 /// the rule having judged its voice (`ReadCarried`,
-/// `LAMP_CONVERSATION_CARRIED_MEMORY`). A held line answering those words
+/// `PAI_CONVERSATION_CARRIED_MEMORY`). A held line answering those words
 /// in its place, cut short, answers them in that settled scope, never in a
 /// narrower one its own lack of words gave it (lamp-0c4e, 10 Nov).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1047,7 +1047,7 @@ pub fn mark_one_face_line(request: u64, person: Option<&str>) {
 }
 
 /// [`mark_one_face_line`], its exchange also journalled in `person`'s
-/// record (`LAMP_PERSON_SCOPE_ONE_FACE_READS`, [`one_face_record`]).
+/// record (`PAI_PERSON_SCOPE_ONE_FACE_READS`, [`one_face_record`]).
 /// Public for the memory's contract tests, which have no lease.
 pub fn mark_one_face_record(request: u64, person: &str) {
     mark_one_face(request, Some(person), true);
@@ -1077,7 +1077,7 @@ pub fn one_face_line(request: u64) -> Option<String> {
 }
 
 /// Whose record `request`'s exchange is journalled in by the one-face rule
-/// (`LAMP_PERSON_SCOPE_ONE_FACE_READS`, [`mark_one_face_record`]), as last
+/// (`PAI_PERSON_SCOPE_ONE_FACE_READS`, [`mark_one_face_record`]), as last
 /// marked: `None` for a line marked without it, any other line, one a
 /// narrow took off (another voice), or one forgotten past
 /// [`ONE_FACE_LINES_MOST`]. Read by `remember::finished`, after the lease
@@ -1261,7 +1261,7 @@ impl ScopeLease {
             .named_conversation
             .store(false, Ordering::Release);
         // A name by the one-face count is undone by any later narrow, as the
-        // hits fallback is (`LAMP_SECOND_NAME_ONE_FACE`): any sign of
+        // hits fallback is (`PAI_SECOND_NAME_ONE_FACE`): any sign of
         // someone else wins. Taken after the narrow that names it.
         if self.context.named_by_one_face.swap(false, Ordering::AcqRel) {
             self.context.named.store(false, Ordering::Release);
@@ -1277,7 +1277,7 @@ impl ScopeLease {
     /// seen speaking it at all, the admitted person's own known face the only
     /// face in view through it: memory's hits on it may read that person's scope, the
     /// face in view and the person it was admitted for agreeing
-    /// (`LAMP_SECOND_MEMORY_HITS`'s fallback, the memory owner's call on 4
+    /// (`PAI_SECOND_MEMORY_HITS`'s fallback, the memory owner's call on 4
     /// Nov, accepting reviewer-two's off-camera risk on #3371: a voice off
     /// camera while they sit silent is told their hits). Nothing else reads
     /// it: the line's scope, keeps, recall, notes, forgets and yes stay the
@@ -1378,7 +1378,7 @@ impl ScopeLease {
     /// A carried line ([`Self::carry_conversation`]) may save: its
     /// `remember` is held, in memory only, for the carried person's yes,
     /// their own face seen saying it, and then written in their scope, the
-    /// conversation's own (`LAMP_CONVERSATION_CARRIED_SAVES`, #4339,
+    /// conversation's own (`PAI_CONVERSATION_CARRIED_SAVES`, #4339,
     /// approved 30 Oct; the first builder's call on #4508). Nothing is
     /// written or journalled from the carried line itself, and its scope
     /// stays held ([`ScopeSnapshot::held`]): no recall, note or hits, no
@@ -1398,14 +1398,14 @@ impl ScopeLease {
 
     /// A carried line ([`Self::carry_conversation`]) read and kept as the
     /// carried person's, as a lone known face's line is
-    /// ([`Self::read_by_one_face`]; `LAMP_CONVERSATION_CARRIED_MEMORY`, the
+    /// ([`Self::read_by_one_face`]; `PAI_CONVERSATION_CARRIED_MEMORY`, the
     /// memory owner's decision of 9 Nov after lamp-06c1's S14 run: 11 of 14
     /// asks failed on carried lines though the facts were stored). Its
     /// [`Self::scope`] is theirs, not held: recall, hits, the memory note and
     /// their thread; its `remember` is written in their scope at once
     /// ([`Self::kept_by_one_face`]). No forget of any kind, no correction,
     /// rule or yes runs on it ([`Self::forgets_need_mouth`]), but for the
-    /// held face rename's yes behind `LAMP_NAMES_RENAME_YES`, taken only
+    /// held face rename's yes behind `PAI_NAMES_RENAME_YES`, taken only
     /// from its carried person (`second_provider::held_rename`, the memory
     /// owner's OK on #6859, 13 Nov), and it is
     /// still never journalled or summarised ([`Self::reads_carried`]). Who
@@ -1488,7 +1488,7 @@ impl ScopeLease {
     /// mouth read; taken after the narrow, and undone by any later one
     /// ([`Self::narrow_to_room`]): any sign of someone else wins. Named by the
     /// one-face count rather than the
-    /// mouth read (`LAMP_SECOND_NAME_ONE_FACE`, the memory owner's call of 5
+    /// mouth read (`PAI_SECOND_NAME_ONE_FACE`, the memory owner's call of 5
     /// Nov, `speaking_faces::named_one_face`): no face seen speaking it, not
     /// carried, their own known face the one face in view, no other voice
     /// heard. Only [`Self::named_by_one_face_for_reply`] reads it, for the
@@ -1540,7 +1540,7 @@ impl ScopeLease {
     }
 
     /// The admitted person a narrowed line's reply is told by name under
-    /// `LAMP_SECOND_NAME_ONE_FACE` ([`Self::name_for_reply_by_one_face`]),
+    /// `PAI_SECOND_NAME_ONE_FACE` ([`Self::name_for_reply_by_one_face`]),
     /// while the lease is current. Never authority to act.
     pub fn named_by_one_face_for_reply(&self) -> Option<&str> {
         self.context
@@ -1551,7 +1551,7 @@ impl ScopeLease {
     }
 
     /// A line admitted as a known person's, theirs only by the one-face rule
-    /// (`LAMP_PERSON_SCOPE_ONE_FACE`, the launch testers' item 1 on #3997):
+    /// (`PAI_PERSON_SCOPE_ONE_FACE`, the launch testers' item 1 on #3997):
     /// their known face the one face in view, none seen speaking it, and no
     /// other voice heard in the conversation. Narrowed to the room, so every
     /// read (recall, hits, the memory note, the person's context, their
@@ -1584,7 +1584,7 @@ impl ScopeLease {
         self.keep_for_one_face_with(person, false)
     }
 
-    /// [`Self::keep_for_one_face`] with `LAMP_PERSON_SCOPE_ONE_FACE_READS`:
+    /// [`Self::keep_for_one_face`] with `PAI_PERSON_SCOPE_ONE_FACE_READS`:
     /// its reads were told the room's already, but its exchange is
     /// journalled in `person`'s record ([`one_face_record`]) and no forget
     /// or yes runs on it ([`Self::forgets_need_mouth`]).
@@ -1613,7 +1613,7 @@ impl ScopeLease {
         true
     }
 
-    /// [`Self::take_by_one_face`] with `LAMP_PERSON_SCOPE_ONE_FACE_READS`
+    /// [`Self::take_by_one_face`] with `PAI_PERSON_SCOPE_ONE_FACE_READS`
     /// (the memory owner's 16:43 "apply it" on #5385, read by the PM as
     /// saving and recall, not forgetting; #5522): the line is not narrowed,
     /// so it is told and read as the admitted person's ([`Self::scope`]):
@@ -1621,7 +1621,7 @@ impl ScopeLease {
     /// record. Its keep is theirs ([`Self::kept_by_one_face`]). No forget,
     /// and no yes to a held one, runs on it at once
     /// ([`Self::forgets_need_mouth`]): a forget is not undone. With
-    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654; off in the product) it is held
+    /// `PAI_ONE_FACE_FORGETS_ON_YES` (#8654; off in the product) it is held
     /// for their plain yes instead, the mouth never used (the memory owner,
     /// 25 Nov and 27 Nov 14:11, replacing their 16:49 rule); with it off,
     /// it still needs the mouth seen saying it. The known risk: a guest off camera, the
@@ -1651,14 +1651,14 @@ impl ScopeLease {
     }
 
     /// Whether this line is someone's by the one-face rule with
-    /// `LAMP_PERSON_SCOPE_ONE_FACE_READS` ([`Self::read_by_one_face`],
+    /// `PAI_PERSON_SCOPE_ONE_FACE_READS` ([`Self::read_by_one_face`],
     /// [`Self::keep_for_one_face_recorded`]), while current and no narrow
     /// came after: nothing saw the mouth say it, so no forget of any kind
     /// (one thing, everything, a face, a rule) and no yes runs on it at
     /// once, a single-item forget its keep reaches
     /// ([`Self::reached_by_one_face`]) among them (the memory owner, 16:49
     /// on #5385). The name is the old rule's: with
-    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (#8654; off in the product) such a
+    /// `PAI_ONE_FACE_FORGETS_ON_YES` (#8654; off in the product) such a
     /// forget or correction is held for their plain yes and the mouth is
     /// never used (the memory owner, 25 Nov and 27 Nov 14:11).
     pub fn forgets_need_mouth(&self) -> bool {
@@ -1678,7 +1678,7 @@ impl ScopeLease {
     /// and nothing else: not carried in their conversation, not from a name
     /// the eyes hold ([`Self::sticky_held`]), not held by a face's gap, not
     /// narrowed, and not answering words seen said. With
-    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's ruling on #8570),
+    /// `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's ruling on #8570),
     /// such a line's forget or correction is held for their yes, and their
     /// yes on such a line runs it (`second_provider::hold_on_face_yes`).
     pub fn in_view_by_one_face(&self) -> bool {
@@ -1692,7 +1692,7 @@ impl ScopeLease {
 
     /// Whether this line is its known person's for a forget or a
     /// correction held for their yes, and for that yes, with
-    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30 Nov on
+    /// `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30 Nov on
     /// #8654, "keep it simple, single user experience"): no face count and
     /// no mouth check, so by sight or by their face alone in view alike. Not
     /// a carried line, one from a name the eyes hold ([`Self::sticky_held`]),
@@ -1733,7 +1733,7 @@ impl ScopeLease {
     /// lease is current and no narrow came after. Never a read, a forget or
     /// a yes: only a keep reads it, and the done-already note of a yes after
     /// that keep (`remember::done_for_yes_in`, a note only). The one named
-    /// exception is the held face rename behind `LAMP_NAMES_RENAME_YES`,
+    /// exception is the held face rename behind `PAI_NAMES_RENAME_YES`,
     /// whose yes it may take, as a written risk accepted
     /// (`second_provider::held_rename`, docs/eyes.md), on a carried line read
     /// as theirs too ([`Self::read_carried`], #6859).
@@ -1774,7 +1774,7 @@ impl ScopeLease {
     }
 
     /// A room's line with no face named, kept for the `owner` (a memory id)
-    /// away from the eyes (`LAMP_OWNER_AWAY_KEEP`, #9374): the owner named at
+    /// away from the eyes (`PAI_OWNER_AWAY_KEEP`, #9374): the owner named at
     /// the desk within 5 min and no other face, known or not, seen since
     /// (`at_desk::owner_away`). Its plain `remember` goes to their scope
     /// ([`Self::keeps_for`]) and its exchange is journalled in their record
@@ -1825,7 +1825,7 @@ impl ScopeLease {
     /// line with no face seen saying it (`tools`' memory dispatch and its
     /// re-check, `remember::run_one_face_keep`).
     ///
-    /// With `LAMP_OWNER_AWAY_KEEP` on, the away keep is read only once this
+    /// With `PAI_OWNER_AWAY_KEEP` on, the away keep is read only once this
     /// line's late look has recorded its keeper, which comes after the owner
     /// latch is decided (`second_provider`'s late look): waiting at most
     /// [`OWNER_AWAY_WAIT`] past [`Self::keeper_within`]'s own wait, and the
@@ -1906,7 +1906,7 @@ impl ScopeLease {
     }
 
     /// The forget by id `id` that takes back this request's own new keep,
-    /// which this request's next round doubted (`LAMP_MEMORY_DOUBT_UNDOES`,
+    /// which this request's next round doubted (`PAI_MEMORY_DOUBT_UNDOES`,
     /// C37): run on a line its person's by their face alone in view too
     /// ([`Self::forgets_need_mouth`]), as it only undoes what the lamp kept
     /// for them a moment ago. Only the second route makes the
@@ -1931,7 +1931,7 @@ impl ScopeLease {
 
     /// The forget by id `id` their yes on this line agreed to, the lamp
     /// having asked them once about it on a line theirs only by their face
-    /// alone in view (`LAMP_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
+    /// alone in view (`PAI_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
     /// ruling on #5627): it runs on this line though it is theirs by one
     /// face too ([`Self::forgets_need_mouth`]), where the yes was the
     /// private room's. Only the second route makes the
@@ -1979,7 +1979,7 @@ impl ScopeLease {
     /// The `forget_everything`, `forget_my_face` or correction (`remember`
     /// with `replaces`) `name` with `args` that their yes on this line
     /// agreed to, held for it on a line theirs by their face alone in view
-    /// (`LAMP_ONE_FACE_FORGETS_ON_YES`, the memory owner's ruling on #8570),
+    /// (`PAI_ONE_FACE_FORGETS_ON_YES`, the memory owner's ruling on #8570),
     /// or a `set_role` or `end_role` run on the request on such a line (the
     /// memory owner's calls of 27 Nov on #8654):
     /// it runs on this line though it is theirs by one face too
@@ -2050,7 +2050,7 @@ impl ScopeLease {
     }
 
     /// This request's line is the carried person's seen yes to a carried
-    /// line's held keep (`LAMP_CONVERSATION_CARRIED_SAVES`), and `line` is
+    /// line's held keep (`PAI_CONVERSATION_CARRIED_SAVES`), and `line` is
     /// that carried line's heard words: the `remember` its yes runs is a yes
     /// to the lamp's offer about that line, as a yes to an offer made in
     /// their own scope is (lamp-06c1, 6 Nov, C55: the offer was told as the
@@ -2120,7 +2120,7 @@ impl ScopeLease {
     /// [`Self::face_at_end`], where `in_view(person, started)` says whether
     /// `person`'s face was in view as the line was admitted (`started`):
     /// the eyes' passing id beside their known file, tracked then
-    /// (`LAMP_EYES_SPEAKING=on`, [`crate::speaking_faces::SpeakingFaces::known_in_view_since`]).
+    /// (`PAI_EYES_SPEAKING=on`, [`crate::speaking_faces::SpeakingFaces::known_in_view_since`]).
     /// With the eyes' view, an armed line, whether begun cold or gone cold
     /// during it (the eyes' known file also changes when a known person
     /// walks in), keeps only for a face in view at its start: on lamp-c0a4
@@ -2191,7 +2191,7 @@ impl ScopeLease {
     pub fn keeper_within(&self, wait: Duration) -> Option<String> {
         self.context.late.as_ref()?;
         // A carried line's keep is the carried conversation's, never a face
-        // named late (`LAMP_CONVERSATION_CARRIED_SAVES`).
+        // named late (`PAI_CONVERSATION_CARRIED_SAVES`).
         if self.context.carried.get().is_some() && !self.context.narrowed.load(Ordering::Acquire) {
             return None;
         }
@@ -2255,7 +2255,7 @@ mod tests {
         assert!(!lease.carry_conversation(&a_id), "revoked");
         assert_eq!(lease.carried_for(), None, "revoked");
     }
-    /// `LAMP_PERSON_SCOPE_ONE_FACE_READS` (#5522): a line A's by the
+    /// `PAI_PERSON_SCOPE_ONE_FACE_READS` (#5522): a line A's by the
     /// one-face rule with the switch is read and kept as A's, and needs the
     /// mouth for any forget; a narrow after it (another voice) makes it the
     /// room's, keeps and forgets alike. A carried, held, revoked or
@@ -2344,7 +2344,7 @@ mod tests {
         revoked.revoke();
         assert!(!lease.read_by_one_face(), "revoked");
     }
-    /// #8570 (`LAMP_ONE_FACE_FORGETS_ON_YES`): only a line theirs by their
+    /// #8570 (`PAI_ONE_FACE_FORGETS_ON_YES`): only a line theirs by their
     /// own face alone in view is one their forget or correction is held on
     /// and their yes runs on; a carried, sticky, gap-held or narrowed line,
     /// one not read by one face, and the room's never are.
@@ -2386,7 +2386,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_OWNER_AWAY_KEEP` (#9374): a room's line kept for the owner away
+    /// `PAI_OWNER_AWAY_KEEP` (#9374): a room's line kept for the owner away
     /// keeps and journals as the owner's, and its reads stay the room's. It
     /// is no one-face line: no yes, rename or reminder read is theirs by it,
     /// a forget on it reaches the owner's only to be refused there, as on a
@@ -2396,7 +2396,7 @@ mod tests {
     /// deehw's P2 on #9382 (Tests HOLD at 8f8f70036f and 26e87c472f): the
     /// owner-away decision is made beside the turn, after the line's end plus
     /// [`KEEPER_WAIT`], and the keep's own [`ScopeLease::keeper_within`] may
-    /// give up first. With `LAMP_OWNER_AWAY_KEEP` on, the keep then still
+    /// give up first. With `PAI_OWNER_AWAY_KEEP` on, the keep then still
     /// reads the owner latch once that line's record is in, within
     /// [`OWNER_AWAY_WAIT`]; with no record by then it stays the room's.
     #[test]
@@ -2512,7 +2512,7 @@ mod tests {
             "the face named late keeps"
         );
     }
-    /// `LAMP_PERSON_SCOPE_ONE_FACE` (reviewer-three's P1 on #4584, option
+    /// `PAI_PERSON_SCOPE_ONE_FACE` (reviewer-three's P1 on #4584, option
     /// 2): a line A's only by the one-face rule reads the room's, and only
     /// its keep is A's. A narrow after it ends the keep; a revoked line, or
     /// one admitted as nobody's, takes none. A room's line named late keeps
@@ -2577,7 +2577,7 @@ mod tests {
         assert_eq!(lease.kept_by_one_face(), None, "revoked");
         assert!(!lease.take_by_one_face(), "revoked");
     }
-    /// `LAMP_CONVERSATION_CARRIED_SAVES` (#4339): only a carried line may
+    /// `PAI_CONVERSATION_CARRIED_SAVES` (#4339): only a carried line may
     /// save, and only into the carried person's scope; not one narrowed,
     /// revoked, never carried, or admitted held only by a face's gap. A
     /// narrow after it ends the save. A carried line's keep never goes to a
@@ -2615,7 +2615,7 @@ mod tests {
         assert!(lease.save_carried());
         assert_eq!(lease.keeper_within(Duration::ZERO), None);
     }
-    /// `LAMP_CONVERSATION_CARRIED_MEMORY` (the memory owner's decision of 9
+    /// `PAI_CONVERSATION_CARRIED_MEMORY` (the memory owner's decision of 9
     /// Nov): a line carried in full for A is read and kept as A's, as a lone
     /// known face's is, and needs the mouth for any forget; it is never B's,
     /// whoever else was named late, and a narrow after it makes it the
@@ -2961,7 +2961,7 @@ mod tests {
         assert!(lease.scope().is_none());
     }
 
-    /// `LAMP_SECOND_NAME_ONE_FACE` (5 Nov): a narrowed line named by the
+    /// `PAI_SECOND_NAME_ONE_FACE` (5 Nov): a narrowed line named by the
     /// one-face count is named through `named_by_one_face_for_reply` as well
     /// as `named_for_reply`; one named only by the mouth rule
     /// (`name_for_reply`) is not. Its scope stays the room's, a later narrow
@@ -3894,7 +3894,7 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
-    /// [`seen`], the name read with the eyes' held mark (`LAMP_FACE_STICKY`).
+    /// [`seen`], the name read with the eyes' held mark (`PAI_FACE_STICKY`).
     fn seen_held(cache: &FaceCache, name: &str, faces_in_view: Option<usize>) -> Instant {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
@@ -3915,7 +3915,7 @@ mod tests {
         until
     }
 
-    /// S5 (#9374): the face cache feeds the desk (`LAMP_DESK_OWNER_HOLD`) a
+    /// S5 (#9374): the face cache feeds the desk (`PAI_DESK_OWNER_HOLD`) a
     /// sticky name (the eyes' held mark) as no name: the owner's name held on
     /// the one face in view never names the owner, or anyone, at the desk.
     #[test]
@@ -3938,7 +3938,7 @@ mod tests {
     }
 
     /// S5 (#9374): a look names freshly only from the known file with no
-    /// held mark. The eyes' held mark (`LAMP_FACE_STICKY` on) or their
+    /// held mark. The eyes' held mark (`PAI_FACE_STICKY` on) or their
     /// unsure hold's name moved aside (#5738, whatever the sticky switch)
     /// is a name held, never a naming at the desk.
     #[test]
@@ -4011,7 +4011,7 @@ mod tests {
         assert!(scope.person().is_some() && !scope.sticky(), "{scope:?}");
     }
 
-    /// The sticky plan's T1 under `LAMP_FACE_NO_FACE_HOLD` ((a)-(e), the
+    /// The sticky plan's T1 under `PAI_FACE_NO_FACE_HOLD` ((a)-(e), the
     /// owner's call on #7933, 20 Nov 01:55, overruling #7814's held-only
     /// condition): the person is matched and answered, then the eyes have
     /// nobody for 25 s mid-conversation: the line stays theirs, read, kept
@@ -4153,7 +4153,7 @@ mod tests {
         assert!(!lease.sticky_held() && !lease.forgets_need_mouth());
     }
 
-    /// S5 (#9389): a name the eyes hold (`LAMP_FACE_STICKY`'s held mark) is
+    /// S5 (#9389): a name the eyes hold (`PAI_FACE_STICKY`'s held mark) is
     /// told no person's note, with a face in view, none or no view; the
     /// same name freshly matched is told theirs.
     #[test]
@@ -4175,7 +4175,7 @@ mod tests {
         crate::person::set_private_room_for_test(None);
     }
 
-    /// #9389, First's ruling (#7570): with `LAMP_PRIVATE_ROOM` on, whoever
+    /// #9389, First's ruling (#7570): with `PAI_PRIVATE_ROOM` on, whoever
     /// speaks is the owner, so a name the eyes hold keeps its person's note
     /// as before; the S5 rule above holds only with it off.
     #[test]

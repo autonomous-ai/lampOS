@@ -1,7 +1,7 @@
 //! Whether the internet answers between conversations and during outages
-//! (`lamp-health serve --reach-probe on`, #830).
+//! (`pai-health serve --reach-probe on`, #830).
 //!
-//! `lamp/online` follows the voice's link to its speech service. On a
+//! `robot/online` follows the voice's link to its speech service. On a
 //! product lamp that link goes through the company's relay, so a relay
 //! outage (17 Oct, 02:29) would read as no internet, and the lamp would say
 //! so with the internet fine. Health checks connectivity using a TCP

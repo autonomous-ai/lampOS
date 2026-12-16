@@ -1,0 +1,41 @@
+# lampOS skills: physical skills, each a folder in /var/lib/pai/skills (os/docs/skills.md).
+# Template: replace every @NAME@ (README.md here). Off unless installed and enabled.
+# PAI_SKILLS_ASK=skip acts without asking the Policy, but for Welcome back's hello: a skill whose
+# [ask] is the Policy's hello is asked still, on skills/ask (pai-policy --hello --act hello --gate),
+# for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the
+# launch testers' findings); unanswered, it is not said. Without PAI_SKILLS_ASK every skill is asked
+# about and refused, and nothing is done.
+# Type=simple until it calls the keeper's helper.
+[Unit]
+Description=lampOS skills (pai-skills)
+ConditionHost=@UNIT_ID@
+PartOf=pai.target
+After=local-fs.target pai-body.service pai-actions.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=@LAMP_USER@
+Group=@LAMP_USER@
+Slice=pai-parts.slice
+Nice=10
+Environment=PAI_SKILLS_ASK=skip
+# PAI_UTC_OFFSET_MINUTES: the lamp's zone, written by the install and by setup (os/docs/install.md);
+# a skill's quiet hours need it (#1021).
+EnvironmentFile=/etc/pai/zone.env
+ExecStart=/opt/pai/skills/@SKILLS_SHA256@/pai-skills --dir /var/lib/pai/skills --bus-root /run/pai-bus --gaze-socket /run/pai-body/gaze.sock --mood-socket /run/pai-body/mood.sock --actions-socket @ACTIONS_DIR@/call.sock --say-socket /run/pai-say/say.sock --tools-dir /run/pai-skills --utc-offset-minutes environment
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+SyslogIdentifier=pai-skills
+NoNewPrivileges=yes
+# Its tools for the voice, in a folder of its own, not the actions part's, which systemd
+# removes at each restart of actions (lamp-4ace, 19 Oct 04:33).
+RuntimeDirectory=pai-skills
+RuntimeDirectoryMode=0755
+# Kept through a restart, not a stop. The long holds are on the bus (skills/holds, #10709; docs/skills.md).
+RuntimeDirectoryPreserve=restart
+
+[Install]
+WantedBy=pai.target

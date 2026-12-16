@@ -1,9 +1,9 @@
 //! A skill's `do.task` made sure of (#7363): two ways its hand-over to
-//! lamp-tasks ([`crate::task::hand`]) ended with nothing said.
+//! pai-tasks ([`crate::task::hand`]) ended with nothing said.
 //!
-//! - **A run that failed is told** ([`failed_line`]): lamp-tasks' `ok:false`
+//! - **A run that failed is told** ([`failed_line`]): pai-tasks' `ok:false`
 //!   answer, or none, is said to the owner as one short fixed line, never
-//!   the task's words nor lamp-tasks' own. A key
+//!   the task's words nor pai-tasks' own. A key
 //!   not added (`missing_secret`) says what to do in the app; any other
 //!   refusal before its agent began says it couldn't run, and a run that
 //!   began and failed, or whose answer never came, that it didn't finish.
@@ -17,7 +17,7 @@
 //!   (`crate::service_read::tell_news`; the first builder's 21:25 on
 //!   #7363).
 //! - **A run refused `busy` waits its turn** ([`Line`], [`hand_in_turn`]):
-//!   lamp-tasks runs one skill's task at a time and refuses another as
+//!   pai-tasks runs one skill's task at a time and refuses another as
 //!   `busy` (`pai_tasks::skill_task::BUSY`), and the run was taken back off
 //!   the ledger and lost, so of two due at one minute (a morning's mail and
 //!   its calendar, both at 8:00) one never ran. It waits in one line for
@@ -31,7 +31,7 @@
 //!   thread, never the program's loop, and holds nothing while it waits
 //!   (no token, no file; it is counted only as it is handed over, and a
 //!   `busy` try is taken back off the ledger as before), so a stop of
-//!   lamp-skills just ends it.
+//!   pai-skills just ends it.
 use crate::service_write::Unrun;
 use std::{
     collections::VecDeque,
@@ -46,7 +46,7 @@ pub const MOST_WAITING: usize = 4;
 /// The longest a task waits for its turn, from when it began to wait.
 pub const LONGEST_WAIT: Duration = Duration::from_secs(15 * 60);
 /// How often the first in line is handed over again with no end seen, when
-/// lamp-tasks said `busy` with no hand-over of lamp-skills' under way.
+/// pai-tasks said `busy` with no hand-over of pai-skills' under way.
 pub const RETRY_EVERY: Duration = Duration::from_secs(10);
 
 /// A skill's name as said: its dashes and underscores spaces, its first
@@ -60,10 +60,10 @@ pub fn spoken_name(skill: &str) -> String {
     }
 }
 
-/// What is said of `skill`'s run lamp-tasks' answer (`sent`, as
-/// `lamp-skills` read it) says failed, or none for a run that ended well or
+/// What is said of `skill`'s run pai-tasks' answer (`sent`, as
+/// `pai-skills` read it) says failed, or none for a run that ended well or
 /// one refused `busy` (that one waits its turn, [`hand_in_turn`]). One
-/// fixed line a reason, never the task's words nor lamp-tasks' message.
+/// fixed line a reason, never the task's words nor pai-tasks' message.
 pub fn failed_line(skill: &str, sent: &Result<String, Unrun>) -> Option<String> {
     let name = spoken_name(skill);
     let not_run = || Some(format!("{name} couldn't run this time."));
@@ -89,7 +89,7 @@ pub fn failed_line(skill: &str, sent: &Result<String, Unrun>) -> Option<String> 
     // Refused as the lamp's agent never got ready (its OpenClaw Gateway or
     // Harness, `crate::task::NOT_READY_SAID`): nothing began, so said as
     // not started, never "didn't finish" (#6577, lamp-fc4b, 17 Nov). Never
-    // the agent's name, nor lamp-tasks' message.
+    // the agent's name, nor pai-tasks' message.
     let message = answer["message"].as_str().unwrap_or("");
     // OpenClaw's Gateway: still getting ready, whatever the uptime (#8601,
     // the owner's choice), as a spoken task is told.
@@ -128,7 +128,7 @@ pub fn in_asking_conversation(asked_ms: Option<u64>, ready_ms: u64) -> bool {
     asked_ms.is_some_and(|asked| ready_ms >= asked && ready_ms - asked <= within)
 }
 
-/// Whether lamp-tasks refused the run `busy`: another skill's runs.
+/// Whether pai-tasks refused the run `busy`: another skill's runs.
 pub fn is_busy(sent: &Result<String, Unrun>) -> bool {
     sent.as_ref().is_ok_and(|answer| {
         serde_json::from_str::<serde_json::Value>(answer.trim())
@@ -136,7 +136,7 @@ pub fn is_busy(sent: &Result<String, Unrun>) -> bool {
     })
 }
 
-/// What one hand-over try's `send` saw (whether lamp-tasks said `busy`, and
+/// What one hand-over try's `send` saw (whether pai-tasks said `busy`, and
 /// the failed run's line, [`failed_line`]), made afresh at each try
 /// ([`Tried::once`]): a try that returns before its `send` (its folder
 /// unreadable, its yes changed or withdrawn, its bounds spent) never keeps
@@ -149,7 +149,7 @@ pub struct Tried {
 }
 
 impl Tried {
-    /// lamp-tasks' answer to this try (`sent`), as `send` read it.
+    /// pai-tasks' answer to this try (`sent`), as `send` read it.
     pub fn sent(&self, skill: &str, sent: &Result<String, Unrun>) {
         self.busy.set(is_busy(sent));
         self.failed.set(failed_line(skill, sent));
@@ -200,7 +200,7 @@ impl Dropped {
     pub fn words(self) -> String {
         match self {
             Self::Full => format!(
-                "do.task: not handed over: lamp-tasks is busy and {MOST_WAITING} tasks wait already"
+                "do.task: not handed over: pai-tasks is busy and {MOST_WAITING} tasks wait already"
             ),
             Self::Waits => {
                 "do.task: not handed over: its last task waits its turn already".to_string()
@@ -219,7 +219,7 @@ impl Dropped {
     }
 }
 
-/// The tasks waiting for lamp-tasks, in order.
+/// The tasks waiting for pai-tasks, in order.
 struct Waiting {
     places: VecDeque<Waiter>,
     next: u64,
@@ -235,7 +235,7 @@ struct Waiter {
     trying: bool,
 }
 
-/// One line of tasks waiting for their turn at lamp-tasks: at most `most`
+/// One line of tasks waiting for their turn at pai-tasks: at most `most`
 /// in it, one being handed over among them, first in first out, each at most `longest`, the first tried
 /// again on an end or after `every`. The program's is [`LAMP`].
 pub struct Line {
@@ -302,7 +302,7 @@ impl Line {
         })
     }
 
-    /// A hand-over to lamp-tasks ended: the first in line tries now.
+    /// A hand-over to pai-tasks ended: the first in line tries now.
     pub fn ended(&self) {
         let mut waiting = self.lock();
         waiting.ends = waiting.ends.wrapping_add(1);
@@ -328,7 +328,7 @@ pub struct Place<'a> {
 
 impl Place<'_> {
     /// Waits for its turn: first in line, `free` (no hand-over of
-    /// lamp-skills' under way) and, after a `busy`, a hand-over ended since
+    /// pai-skills' under way) and, after a `busy`, a hand-over ended since
     /// or [`Line`]'s `every` past; then it is being handed over. Its wait
     /// past the line's `longest` from when it entered, [`Dropped::Lapsed`].
     pub fn turn(&mut self, free: impl Fn() -> bool) -> Result<(), Dropped> {
@@ -390,9 +390,9 @@ impl Drop for Place<'_> {
 }
 
 /// `skill`'s task handed over through `try_hand` (the journal's line for
-/// the try, and whether lamp-tasks refused it `busy`), in its turn in `line`: behind any task already in line, and
+/// the try, and whether pai-tasks refused it `busy`), in its turn in `line`: behind any task already in line, and
 /// after a `busy`, waiting there until [`Place::turn`] (with `free`, no
-/// hand-over of lamp-skills' under way) and tried again. The last try's
+/// hand-over of pai-skills' under way) and tried again. The last try's
 /// journal line, or why it was let go. `journal` is told each `busy` try
 /// and each wait, never the task's words.
 pub fn hand_in_turn(
@@ -424,7 +424,7 @@ pub fn hand_in_turn(
                 place = Some(entered);
             }
         }
-        journal("do.task: waits its turn, lamp-tasks busy with another skill's");
+        journal("do.task: waits its turn, pai-tasks busy with another skill's");
     }
 }
 
@@ -459,7 +459,7 @@ mod tests {
     /// #6577 (lamp-fc4b, 17 Nov): a run refused because the lamp's agent
     /// never got ready (its OpenClaw Gateway down, or Harness not running)
     /// began nothing, so it is told plainly that it couldn't be started,
-    /// never "didn't finish". Past lamp-tasks' start window this is the
+    /// never "didn't finish". Past pai-tasks' start window this is the
     /// only line the person hears of it (inside it, `task::not_ready_line`
     /// is said instead). It never names the agent nor carries the message.
     #[test]
@@ -499,11 +499,11 @@ mod tests {
     const NOT_STARTED_LINE_FIG: &str =
         "Fig facts couldn't run this time: the lamp couldn't get it started.";
 
-    /// Every way lamp-tasks' answer says a run failed is one fixed line:
+    /// Every way pai-tasks' answer says a run failed is one fixed line:
     /// a key not added says what to do in the app, a refusal before its agent began that it couldn't run, a run begun
     /// and failed (or no answer) that it didn't finish. A run that ended
     /// well, or one refused `busy`, says nothing here; no line carries the
-    /// task's words or lamp-tasks' message.
+    /// task's words or pai-tasks' message.
     #[test]
     fn a_failed_run_is_one_fixed_line_a_reason() {
         assert_eq!(
@@ -655,8 +655,8 @@ mod tests {
         assert_eq!(*order.lock().unwrap(), ["a", "b", "c"]);
     }
 
-    /// A fake lamp-tasks that runs one at a time: each try `busy` while
-    /// one runs, else it runs for `run` and ends, as lamp-skills'
+    /// A fake pai-tasks that runs one at a time: each try `busy` while
+    /// one runs, else it runs for `run` and ends, as pai-skills'
     /// `Handing` counts and [`Line::ended`] tells.
     struct Tasks {
         running: AtomicBool,
@@ -674,7 +674,7 @@ mod tests {
                 .is_err()
             {
                 (
-                    "do.task: lamp-tasks did not take it: busy; not counted".to_owned(),
+                    "do.task: pai-tasks did not take it: busy; not counted".to_owned(),
                     true,
                 )
             } else {
@@ -686,7 +686,7 @@ mod tests {
                     .unwrap()
                     .push((skill.to_owned(), began, Instant::now()));
                 (
-                    "do.task: handed to lamp-tasks: its run ended".to_owned(),
+                    "do.task: handed to pai-tasks: its run ended".to_owned(),
                     false,
                 )
             };
@@ -737,7 +737,7 @@ mod tests {
         );
         assert_eq!(
             second.as_deref(),
-            Ok("do.task: handed to lamp-tasks: its run ended")
+            Ok("do.task: handed to pai-tasks: its run ended")
         );
         assert!(first.join().unwrap().is_ok());
         let ran = tasks.ran.lock().unwrap();
@@ -819,7 +819,7 @@ mod tests {
                             "morning-agenda",
                             &refused("busy", "a skill's task is already running"),
                         );
-                        "do.task: lamp-tasks did not take it: busy; not counted".to_owned()
+                        "do.task: pai-tasks did not take it: busy; not counted".to_owned()
                     } else {
                         crate::task::CHANGED.to_owned()
                     }

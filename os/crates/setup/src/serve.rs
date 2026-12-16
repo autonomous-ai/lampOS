@@ -29,10 +29,10 @@ fn default_hotspot() -> String {
     "192.168.100.1".into()
 }
 fn default_credential() -> PathBuf {
-    "/etc/lampOS/voice/credential".into()
+    "/etc/pai/voice/credential".into()
 }
 fn default_policy_key() -> PathBuf {
-    "/etc/lampOS/policy/jev.key".into()
+    "/etc/pai/policy/jev.key".into()
 }
 fn default_zoneinfo() -> PathBuf {
     "/usr/share/zoneinfo".into()
@@ -44,19 +44,19 @@ fn default_timezone_file() -> PathBuf {
     "/etc/timezone".into()
 }
 fn default_zone_env() -> PathBuf {
-    "/etc/lampOS/zone.env".into()
+    "/etc/pai/zone.env".into()
 }
 fn default_backend() -> PathBuf {
-    "/etc/lampOS/setup/backend.json".into()
+    "/etc/pai/setup/backend.json".into()
 }
 fn default_reports() -> PathBuf {
-    "/etc/lampOS/setup/reports.json".into()
+    "/etc/pai/setup/reports.json".into()
 }
 fn default_display_name() -> PathBuf {
-    "/etc/lampOS/setup/display-name".into()
+    "/etc/pai/setup/display-name".into()
 }
 fn default_language() -> PathBuf {
-    "/etc/lampOS/setup/language".into()
+    "/etc/pai/setup/language".into()
 }
 fn default_own_keys() -> PathBuf {
     crate::keys::FOLDER.into()
@@ -130,7 +130,7 @@ pub struct Config {
     pub localtime: PathBuf,
     #[serde(default = "default_timezone_file")]
     pub timezone_file: PathBuf,
-    /// The zone schedule and skills read (`LAMP_ZONE`, `LAMP_UTC_OFFSET_MINUTES`),
+    /// The zone schedule and skills read (`PAI_ZONE`, `PAI_UTC_OFFSET_MINUTES`),
     /// which install first writes from the image's zone: written again with
     /// the person's (#820). Expression and memory follow `/etc/localtime`.
     #[serde(default = "default_zone_env")]
@@ -138,45 +138,45 @@ pub struct Config {
     /// The backend's link from the setup request (#1396): the MQTT broker, its
     /// credentials, the two channels, the device's id and the backend's base.
     /// The Autonomous app posts them as it does to V1; kept root's, 0600, for
-    /// `lamp-cloud` to bring the lamp online in the app later. Nothing reads
+    /// `pai-cloud` to bring the lamp online in the app later. Nothing reads
     /// it yet; the reset's plan removes it.
     #[serde(default = "default_backend")]
     pub backend: PathBuf,
     /// The person's answer to "Send health reports to Autonomous?" (#1683):
     /// `{"share": bool, "asked": 1, "at": …}`, root's, 0644, for
-    /// `lamp-cloud` to read. Written at every setup, a no included; the
+    /// `pai-cloud` to read. Written at every setup, a no included; the
     /// reset's plan removes it.
     #[serde(default = "default_reports")]
     pub reports: PathBuf,
     /// The lamp's name in the app, changed after setup (`device.rename`,
-    /// #1959, `crate::change`): one line, root's, 0644 for `lamp-cloud` to
+    /// #1959, `crate::change`): one line, root's, 0644 for `pai-cloud` to
     /// read. Setup itself writes none; the reset's plan removes it. It never
     /// changes what the lamp answers to.
     #[serde(default = "default_display_name")]
     pub display_name: PathBuf,
     /// The owner's language (#4473): one of [`LANGUAGES`] on one line,
-    /// root's, 0644, read by the voice at each start (`LAMP_LANGUAGE_FILE`).
+    /// root's, 0644, read by the voice at each start (`PAI_LANGUAGE_FILE`).
     /// Written by setup when the request names one and by `language.set`
     /// (`crate::change`); none is English. A reset keeps it, as the zone.
     #[serde(default = "default_language")]
     pub language: PathBuf,
     /// The folder of the person's own DeepSeek and Deepgram keys (#2094,
-    /// `crate::keys`), with `LAMP_OWN_KEYS=on`: root's, 0700, each key
+    /// `crate::keys`), with `PAI_OWN_KEYS=on`: root's, 0700, each key
     /// 0600, loaded whole by the voice's unit. The reset's plan removes it.
     #[serde(default = "default_own_keys")]
     pub own_keys: PathBuf,
-    /// lamp-control's drop-in, the owner's developer setting from the app
-    /// (`control.set`, `crate::change`): `LAMP_CONTROL=on` while it is
+    /// pai-control's drop-in, the owner's developer setting from the app
+    /// (`control.set`, `crate::change`): `PAI_CONTROL=on` while it is
     /// there, root's, 0644. The reset's plan removes it.
     #[serde(default = "default_control_dropin")]
     pub control_dropin: PathBuf,
-    /// lamp-control's second drop-in, the owner's local agent switch from the
+    /// pai-control's second drop-in, the owner's local agent switch from the
     /// app (`crate::change`): the user, group and folder of the agent's socket
     /// while it is there, root's, 0644. The reset's plan removes it.
     #[serde(default = "default_agent_dropin")]
     pub agent_dropin: PathBuf,
     /// Where the groups are read (`/etc/group`), and the agent's socket folder
-    /// (`/run/lampos-agent`, made by the tmpfiles line the installer writes):
+    /// (`/run/pai-agent`, made by the tmpfiles line the installer writes):
     /// the local agent is turned on only where both are there, since a unit
     /// naming a group or a folder the lamp lacks does not start, and the
     /// developer door with it. Read, never written.
@@ -184,14 +184,14 @@ pub struct Config {
     pub agent_group_file: PathBuf,
     #[serde(default = "default_agent_folder")]
     pub agent_folder: PathBuf,
-    /// lamp-peek's drop-in, the owner's dev monitor from the app
-    /// (`monitor.set`, `crate::change`, #5883): `LAMP_PEEK=monitor` while it
+    /// pai-peek's drop-in, the owner's dev monitor from the app
+    /// (`monitor.set`, `crate::change`, #5883): `PAI_PEEK=monitor` while it
     /// is there, root's, 0644. The reset's plan removes it.
     #[serde(default = "default_monitor_dropin")]
     pub monitor_dropin: PathBuf,
-    /// lamp-peek's kept turns, monitor mode's words (`crate::change`,
-    /// #9211): removed at the owner's Off once lamp-peek stopped, with the
-    /// `.new` beside it. lamp-peek's, 0600 in its 0700 state folder. The
+    /// pai-peek's kept turns, monitor mode's words (`crate::change`,
+    /// #9211): removed at the owner's Off once pai-peek stopped, with the
+    /// `.new` beside it. pai-peek's, 0600 in its 0700 state folder. The
     /// reset's plan wipes the folder.
     #[serde(default = "default_monitor_kept")]
     pub monitor_kept: PathBuf,
@@ -366,21 +366,21 @@ pub struct Status {
     pub runtime_phase: String,
     /// Which lamp this is, beyond V1's fields. The backend keeps one device
     /// type, `lamp`, for both generations, and the Autonomous app learns
-    /// which Lamp it set up from this (#1396, decided 19 Oct); `lamp-cloud`
+    /// which Lamp it set up from this (#1396, decided 19 Oct); `pai-cloud`
     /// says the same on every MQTT reply.
     pub generation: &'static str,
     /// Whether health and crash reports are on as the last setup left them
     /// (#1683), so the app can show it after a reconnect: the person's
     /// answer it kept, or with none given what is kept already, no record
     /// being on ([`kept_share_reports`]). Read only: the app sets it later
-    /// through `lamp-cloud`, not here.
+    /// through `pai-cloud`, not here.
     pub share_reports: bool,
     /// Whether this setup takes a person's own keys (#2094): [`Save::own_keys_on`],
-    /// `LAMP_OWN_KEYS=on`. Always said, so the app asks its own-keys question
+    /// `PAI_OWN_KEYS=on`. Always said, so the app asks its own-keys question
     /// only on a lamp that will use the answer; an older lamp's status has no
     /// such field, which the app reads as false.
     pub takes_own_keys: bool,
-    /// With `LAMP_OWN_KEYS=on` (#2094): for each own key the last setup was
+    /// With `PAI_OWN_KEYS=on` (#2094): for each own key the last setup was
     /// given, by service, `{"code", "answer"}`: `works`, `refused`,
     /// `unreached` or `bad_field`, and the plain words. Never a key; absent
     /// when none was given.
@@ -455,7 +455,7 @@ pub struct SetupRequest {
     #[serde(default, deserialize_with = "only_true")]
     pub share_reports: Option<bool>,
     /// A person's own keys (#2094), each optional, read only with
-    /// `LAMP_OWN_KEYS=on`: DeepSeek's endpoint (absent: DeepSeek's own API)
+    /// `PAI_OWN_KEYS=on`: DeepSeek's endpoint (absent: DeepSeek's own API)
     /// and key, and Deepgram's key.
     #[serde(default, deserialize_with = "text")]
     pub deepseek_api_key: String,
@@ -495,7 +495,7 @@ fn port<'de, D: serde::Deserializer<'de>>(given: D) -> Result<Option<u16>, D::Er
     .filter(|port| *port != 0))
 }
 
-/// The backend's link as setup received it (#1396), written for `lamp-cloud`.
+/// The backend's link as setup received it (#1396), written for `pai-cloud`.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct Backend {
     pub device_id: String,
@@ -684,7 +684,7 @@ pub fn check(request: &SetupRequest, config: &Config) -> Result<Accepted, String
     let language = language(given);
     if language.is_none() && !given.is_empty() {
         eprintln!(
-            "lamp-setup: the request's language is not one of en, vi, ja, zh, ko, fr, da, es; none is written"
+            "pai-setup: the request's language is not one of en, vi, ja, zh, ko, fr, da, es; none is written"
         );
     }
     Ok(Accepted {
@@ -791,7 +791,7 @@ pub trait Save {
     fn reports(&mut self, _share: bool) -> io::Result<()> {
         Ok(())
     }
-    /// The answer on reports kept now, as lamp-cloud reads it: what the
+    /// The answer on reports kept now, as pai-cloud reads it: what the
     /// status says when this setup kept none (no answer given, or one that
     /// could not be written). No record by default, so the reports' default
     /// (`pai_msgs::consent::reports_by_default`): only [`Files`] reads one.
@@ -803,17 +803,17 @@ pub trait Save {
     /// just before the marker: best effort, it never fails setup. Nothing
     /// by default: only [`Files`] sets it, and [`NetworkOnly`] never does.
     fn first_volume(&mut self) {}
-    /// The first update after this setup (#6284, `LAMP_FIRST_UPDATE=on`),
+    /// The first update after this setup (#6284, `PAI_FIRST_UPDATE=on`),
     /// just before the marker: best effort, it never fails setup. Nothing
     /// by default: only [`Files`] writes it, and [`NetworkOnly`] never does.
     fn first_update(&mut self) {}
-    /// Just after the marker: the parts `lampos.target` wants and does not
+    /// Just after the marker: the parts `pai.target` wants and does not
     /// run, started ([`crate::parts`]), so a part skipped at boot before the
     /// marker was there does not wait for the next reboot. Best effort, it
     /// never fails setup. Nothing by default: only [`Files`] starts them,
     /// and [`NetworkOnly`] never does.
     fn start_parts(&mut self) {}
-    /// Whether a person's own keys are taken (#2094, `LAMP_OWN_KEYS=on`).
+    /// Whether a person's own keys are taken (#2094, `PAI_OWN_KEYS=on`).
     /// Off by default: nothing is checked, kept or said.
     fn own_keys_on(&self) -> bool {
         false
@@ -898,8 +898,8 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 pub fn zone_env(zone: &str, offset_minutes: i32) -> String {
     format!(
         "# The lamp's zone, for schedule and skills (docs/install.md).\n\
-         # Written by lamp-setup from the zone the person's phone gave.\n\
-         LAMP_ZONE={zone}\nLAMP_UTC_OFFSET_MINUTES={offset_minutes}\n"
+         # Written by pai-setup from the zone the person's phone gave.\n\
+         PAI_ZONE={zone}\nLAMP_UTC_OFFSET_MINUTES={offset_minutes}\n"
     )
 }
 
@@ -960,11 +960,11 @@ pub fn takes_own_keys_at_start(save: &impl Save, recovering: bool) -> bool {
     !recovering && save.own_keys_on()
 }
 
-/// The answer on reports the last setup kept at `path`, read as lamp-cloud
+/// The answer on reports the last setup kept at `path`, read as pai-cloud
 /// reads setup's record: a yes only with `"share": true` to a wording this
 /// setup knows (`asked` at most [`REPORTS_ASKED`]) and no field but
 /// `share`, `asked` and `at`; unreadable, a later wording or a newer
-/// build's field is a no. A later change in the app is lamp-cloud's own
+/// build's field is a no. A later change in the app is pai-cloud's own
 /// record, not this one (reviewer-two's P3 on #3024). No record is on
 /// (`pai_msgs::consent::reports_by_default`, the product owner on 25 Nov
 /// 2026): reports are on unless a person kept a no.
@@ -972,7 +972,7 @@ pub fn kept_share_reports(path: &Path) -> bool {
     kept_share_reports_or(path, pai_msgs::consent::reports_by_default())
 }
 
-/// [`kept_share_reports`] with the default given, as lamp-cloud reads it:
+/// [`kept_share_reports`] with the default given, as pai-cloud reads it:
 /// no record (not found) is `by_default`; a kept `false`, a record that
 /// can't be read, a later wording or a newer build's field is still no.
 pub fn kept_share_reports_or(path: &Path, by_default: bool) -> bool {
@@ -1027,27 +1027,27 @@ pub fn rfc3339(at: SystemTime) -> String {
 pub struct Files<'a>(pub &'a Config);
 
 impl Files<'_> {
-    /// The lamp's name in the app (#1959): root's, 0644, so `lamp-cloud`
+    /// The lamp's name in the app (#1959): root's, 0644, so `pai-cloud`
     /// (as `lampos`) reads it where it is.
     pub fn display_name(&mut self, name: &str) -> io::Result<()> {
         let temporary = stage(&self.0.display_name, format!("{name}\n").as_bytes(), 0o644)?;
         put_in_place(&temporary, &self.0.display_name)
     }
 
-    /// lamp-control's drop-in (`control.set`), 0644 as systemd's own files
+    /// pai-control's drop-in (`control.set`), 0644 as systemd's own files
     /// are, written beside and renamed into place, its folder made first.
     pub fn control_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
         let temporary = stage(&self.0.control_dropin, bytes, 0o644)?;
         put_in_place(&temporary, &self.0.control_dropin)
     }
 
-    /// lamp-control's second drop-in (the local agent switch), as the first.
+    /// pai-control's second drop-in (the local agent switch), as the first.
     pub fn agent_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
         let temporary = stage(&self.0.agent_dropin, bytes, 0o644)?;
         put_in_place(&temporary, &self.0.agent_dropin)
     }
 
-    /// lamp-peek's drop-in (`monitor.set`, #5883), as lamp-control's.
+    /// pai-peek's drop-in (`monitor.set`, #5883), as pai-control's.
     pub fn monitor_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
         let temporary = stage(&self.0.monitor_dropin, bytes, 0o644)?;
         put_in_place(&temporary, &self.0.monitor_dropin)
@@ -1122,7 +1122,7 @@ impl Save for Files<'_> {
         Ok(())
     }
     fn language(&mut self, code: &str) -> io::Result<()> {
-        // 0644: the voice and `lamp-cloud` run as `lampos` and read it.
+        // 0644: the voice and `pai-cloud` run as `lampos` and read it.
         let temporary = stage(&self.0.language, format!("{code}\n").as_bytes(), 0o644)?;
         put_in_place(&temporary, &self.0.language)
     }
@@ -1135,7 +1135,7 @@ impl Save for Files<'_> {
         let mut bytes = serde_json::to_vec(&reports_record(share, SystemTime::now()))
             .map_err(io::Error::other)?;
         bytes.push(b'\n');
-        // 0644: `lamp-cloud` runs as `lampos` and reads it where it is.
+        // 0644: `pai-cloud` runs as `lampos` and reads it where it is.
         let temporary = stage(&self.0.reports, &bytes, 0o644)?;
         put_in_place(&temporary, &self.0.reports)
     }
@@ -1148,7 +1148,7 @@ impl Save for Files<'_> {
     fn first_volume(&mut self) {
         use crate::first_volume;
         first_volume::apply(crate::reset::run_within, |line| {
-            eprintln!("lamp-setup: {line}");
+            eprintln!("pai-setup: {line}");
         });
     }
     fn first_update(&mut self) {
@@ -1157,11 +1157,11 @@ impl Save for Files<'_> {
             let path = first_update::beside(&self.0.marker);
             match first_update::write(&path, SystemTime::now()) {
                 Ok(()) => eprintln!(
-                    "lamp-setup: the first update is owed: {} written",
+                    "pai-setup: the first update is owed: {} written",
                     path.display()
                 ),
                 Err(error) => eprintln!(
-                    "lamp-setup: the first update's file was not written ({error}): the lamp starts without it"
+                    "pai-setup: the first update's file was not written ({error}): the lamp starts without it"
                 ),
             }
         }
@@ -1170,7 +1170,7 @@ impl Save for Files<'_> {
         crate::parts::start(
             crate::reset::query::read,
             crate::reset::run_within,
-            |line| eprintln!("lamp-setup: {line}"),
+            |line| eprintln!("pai-setup: {line}"),
         );
     }
     fn own_keys_on(&self) -> bool {
@@ -1291,7 +1291,7 @@ pub fn run(
     if crate::wifi_counts::on()
         && let Err(why) = crate::wifi_counts::count(Path::new(crate::wifi_counts::FILE), &joined)
     {
-        eprintln!("lamp-setup: the Wi-Fi join could not be counted ({why})");
+        eprintln!("pai-setup: the Wi-Fi join could not be counted ({why})");
     }
     let failure = match joined {
         Joined::Failed { reason } => Some(reason.detail().to_owned()),
@@ -1320,7 +1320,7 @@ pub fn run(
                     && let Err(why) = save.backend(link)
                 {
                     eprintln!(
-                        "lamp-setup: the backend's link could not be saved ({why}); setup goes on without it"
+                        "pai-setup: the backend's link could not be saved ({why}); setup goes on without it"
                     );
                 }
                 // Best effort too (#1683): an answer that cannot be kept
@@ -1334,7 +1334,7 @@ pub fn run(
                         Err(why) => {
                             reports_kept = save.kept_reports();
                             eprintln!(
-                                "lamp-setup: the answer on reports could not be saved ({why}); reports stay {}, as kept",
+                                "pai-setup: the answer on reports could not be saved ({why}); reports stay {}, as kept",
                                 if reports_kept { "on" } else { "off" }
                             );
                         }
@@ -1364,7 +1364,7 @@ pub fn run(
                         }
                         Err((service, why)) => (*service, "bad_field", (*why).to_owned()),
                     };
-                    eprintln!("lamp-setup: the person's {} key: {words}", service.name());
+                    eprintln!("pai-setup: the person's {} key: {words}", service.name());
                     own_answers.insert(service.id(), json!({"code": code, "answer": words}));
                 }
             })
@@ -1373,7 +1373,7 @@ pub fn run(
             .map(|()| save.first_volume())
             .map(|()| save.first_update())
             .and_then(|()| save.marker())
-            // Just after the marker: what lampos.target wants and does not
+            // Just after the marker: what pai.target wants and does not
             // run, started, since the path's start of a target already
             // active pulls nothing in again (crate::parts).
             .map(|()| save.start_parts());
@@ -1517,11 +1517,11 @@ mod tests {
     #[test]
     fn stage_sets_the_asked_mode_whatever_the_umask() {
         const NAME: &str = "serve::tests::stage_sets_the_asked_mode_whatever_the_umask";
-        if pai_env::var_os("LAMP_STAGE_MODE_CHILD").is_none() {
+        if pai_env::var_os("PAI_STAGE_MODE_CHILD").is_none() {
             let me = std::env::current_exe().unwrap();
             let out = Command::new(me)
                 .args(["--exact", NAME, "--test-threads=1", "--nocapture"])
-                .env("LAMP_STAGE_MODE_CHILD", "1")
+                .env("PAI_STAGE_MODE_CHILD", "1")
                 .output()
                 .unwrap();
             let said = String::from_utf8_lossy(&out.stdout).into_owned()

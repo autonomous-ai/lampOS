@@ -1,5 +1,5 @@
 //! Phonon, the voice that runs on the lamp (#8754, `docs/phonon.md`): each
-//! sentence asked of `lamp-phonon` on its socket, its 24 kHz samples read
+//! sentence asked of `pai-phonon` on its socket, its 24 kHz samples read
 //! as they come, in packets of [`PACKET_SAMPLES`]. No key, no network.
 //! Dropping the speech closes the connection, which stops the sentence in
 //! the service: a barge-in or a stop costs it no more than one piece.
@@ -22,20 +22,20 @@ pub const STALL: Duration = Duration::from_secs(4);
 
 /// How long the service has to send a sentence's first sound. Well inside
 /// the voice's first-sound window (4 s), so a service busy with another
-/// asker (`lamp-phonon` makes one sentence at a time, the speech cache's
+/// asker (`pai-phonon` makes one sentence at a time, the speech cache's
 /// lines too) fails the piece in time for the lamp's one voice to say it
 /// (the Reviewer-lead's P2 on #8754's pull request: at 4 s, as [`STALL`],
 /// it failed just as the window ran out, and the piece went unsaid). The
 /// service's first sound took 158 to 475 ms on a lamp (`docs/phonon.md`).
 pub const FIRST_WITHIN: Duration = Duration::from_millis(1_500);
 
-/// The step a sentence fails at when `lamp-phonon` is not up: its socket
+/// The step a sentence fails at when `pai-phonon` is not up: its socket
 /// not there yet (the service still loading its model, or not started), or
 /// a connection refused (a socket left by a service that stopped). Told
 /// apart by [`PhononTts::not_up`] from a failure of a service that answered.
 const NOT_UP: &str = "the lamp's voice's socket";
 
-/// The step a sentence fails at when `lamp-phonon` took it and sent no
+/// The step a sentence fails at when `pai-phonon` took it and sent no
 /// first sound within [`FIRST_WITHIN`]: busy making another asker's
 /// sentence, as it makes one at a time. Told apart by [`PhononTts::busy`]
 /// from a failure of a service that answered (Fifth's P3 1 on #8768's pull
@@ -46,12 +46,12 @@ const NO_FIRST_SOUND: &str = "the lamp's voice's first sound";
 /// for a short sentence ahead of it made slowly, as the fixed bound was.
 pub const TURN_LEAST: Duration = Duration::from_secs(10);
 /// The most a piece waits for its turn, however much is ahead of it: past
-/// it the lamp's one voice says the piece, so a `lamp-phonon` sending its
+/// it the lamp's one voice says the piece, so a `pai-phonon` sending its
 /// sound slowly still holds back no piece longer.
 pub const TURN_MOST: Duration = Duration::from_secs(30);
 /// The pace a sentence ahead is counted at, for a piece's wait: 12
 /// characters a second, the voice's ~15 a second played with a fifth to
-/// spare, since `lamp-phonon` makes speech at about the speed it plays (a
+/// spare, since `pai-phonon` makes speech at about the speed it plays (a
 /// real-time factor of 0.80 to 0.95 on a lamp, `docs/phonon.md`).
 pub const TURN_CHARS_A_SECOND: usize = 12;
 
@@ -60,7 +60,7 @@ pub const TURN_CHARS_A_SECOND: usize = 12;
 /// request): each sentence's first sound ([`FIRST_WITHIN`]) and its speech
 /// at [`TURN_CHARS_A_SECOND`], at least [`TURN_LEAST`] and at most
 /// [`TURN_MOST`]. Before, a fixed 10 s, which two long sentences ahead of a
-/// piece outran on a healthy `lamp-phonon`.
+/// piece outran on a healthy `pai-phonon`.
 pub fn turn_within(sentences: usize, chars: usize) -> Duration {
     let speech = Duration::from_secs(chars.div_ceil(TURN_CHARS_A_SECOND) as u64);
     (FIRST_WITHIN * sentences as u32 + speech).clamp(TURN_LEAST, TURN_MOST)
@@ -71,7 +71,7 @@ pub fn turn_within(sentences: usize, chars: usize) -> Duration {
 pub struct PhononTts {
     socket: PathBuf,
     voice: &'static str,
-    /// One sentence at a time, as `lamp-phonon` makes them (lamp-6377, 26
+    /// One sentence at a time, as `pai-phonon` makes them (lamp-6377, 26
     /// Nov: the voice asks a reply's pieces together, and a second piece
     /// waiting behind the first's making ran out its first-sound window and
     /// was said in the lamp's voice). A piece takes its turn before its
@@ -85,7 +85,7 @@ pub struct PhononTts {
     refused: Arc<std::sync::atomic::AtomicBool>,
 }
 
-/// A piece's turn at `lamp-phonon` ([`PhononTts::turn`]), and its place
+/// A piece's turn at `pai-phonon` ([`PhononTts::turn`]), and its place
 /// among the sentences ahead of later pieces until it is given back.
 pub struct Turn {
     _held: OwnedMutexGuard<()>,
@@ -130,7 +130,7 @@ impl PhononTts {
         }
     }
 
-    /// Whether `why` is a `lamp-phonon` that is not up ([`NOT_UP`]): no
+    /// Whether `why` is a `pai-phonon` that is not up ([`NOT_UP`]): no
     /// socket, or a connection refused, at once and before any request.
     /// Every other failure is of a service that answered: a refusal, no
     /// first sound within [`FIRST_WITHIN`], a stall or a break mid-answer.
@@ -138,14 +138,14 @@ impl PhononTts {
         *why == Error::Transport(NOT_UP)
     }
 
-    /// Whether `why` is a `lamp-phonon` that took the sentence and sent no
+    /// Whether `why` is a `pai-phonon` that took the sentence and sent no
     /// first sound within [`FIRST_WITHIN`] ([`NO_FIRST_SOUND`]): busy with
     /// another asker's sentence, never a sound begun and then lost.
     pub fn busy(why: &Error) -> bool {
         *why == Error::Timeout(NO_FIRST_SOUND)
     }
 
-    /// Whether `lamp-phonon` is not up, as far as is known without asking
+    /// Whether `pai-phonon` is not up, as far as is known without asking
     /// it: its socket not there (not started, stopped, fetching or loading
     /// its model), or the last connection to it refused (a socket left by a
     /// service that crashed). The lamp's one voice says every piece then,

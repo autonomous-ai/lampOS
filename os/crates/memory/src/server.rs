@@ -59,7 +59,7 @@ pub const PATIENCE: Duration = Duration::from_secs(2);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Door {
     Main,
-    /// The app's and lamp-control's: `forget_person` and an app's
+    /// The app's and pai-control's: `forget_person` and an app's
     /// `forget_app_facts` only.
     Forget,
 }

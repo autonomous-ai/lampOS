@@ -964,7 +964,7 @@ fn developer_kit_upgrade_and_rollback_preserve_the_sole_owner_choice() {
                     ("lamp-eyes.service", eyes_unit()),
                     (
                         developer::BRIDGE,
-                        include_str!("../../../../deploy/product/lamp-bridge.service").into(),
+                        include_str!("../../../../deploy/product/pai-bridge.service").into(),
                     ),
                 ],
             );
@@ -1022,7 +1022,7 @@ fn developer_kit_level_thirteen_climbs_before_the_new_part_is_added() {
             ("lamp-eyes.service", eyes_unit()),
             (
                 developer::BRIDGE,
-                include_str!("../../../../deploy/product/lamp-bridge.service").into(),
+                include_str!("../../../../deploy/product/pai-bridge.service").into(),
             ),
         ],
     );

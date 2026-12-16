@@ -142,7 +142,7 @@ fn open(base: &str, req: &Req<'_>, deadline: Instant) -> Result<TcpStream, HttpE
     let _ = stream.set_nodelay(true);
     let _ = stream.set_write_timeout(Some(wait));
     let mut head = format!(
-        "{} {} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nUser-Agent: lamp-tasks\r\n",
+        "{} {} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nUser-Agent: pai-tasks\r\n",
         req.method, req.path
     );
     for (k, v) in &req.headers {

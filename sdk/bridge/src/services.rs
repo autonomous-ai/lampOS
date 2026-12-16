@@ -7,7 +7,7 @@
 //! `serviceCallFailure` with why, so every client raises it plainly.
 //!
 //! `think/fast` is a thin call too: one JSON line, `{"prompt", "system"?, "persona"?}`,
-//! to lamp-tasks' think socket (`/run/lampos-tasks/think.sock` unless the
+//! to pai-tasks' think socket (`/run/pai-tasks/think.sock` unless the
 //! bridge is told another), answered `{"text"}` or `{"error"}` as it comes.
 //! The bridge never looks for a key, token or relay itself: the lamp side
 //! adds the lamp's own credential. `think/slow` is [`crate::slow`]'s.
@@ -35,7 +35,7 @@ pub const MEMORY_CLOSED: &str = "memory isn't open to the kit yet";
 /// The skill name a say goes under unless the caller gives another.
 const SAY_SKILL: &str = "bridge";
 /// How long a say may wait to be begun unless the caller says: the voice
-/// refuses a say without it, and 30 s is lamp-control's (`SAY_EXPIRES_MS`).
+/// refuses a say without it, and 30 s is pai-control's (`SAY_EXPIRES_MS`).
 const SAY_EXPIRES_MS: u64 = 30_000;
 /// The voice's own longest (`say::LONGEST_EXPIRY_MS`).
 const SAY_LONGEST_EXPIRY_MS: u64 = 3_600_000;
@@ -57,10 +57,10 @@ const DATAGRAM_WITHIN: Duration = Duration::from_secs(1);
 const LINE_WITHIN: Duration = Duration::from_secs(30);
 /// How long `think/fast` may take: the model answers in about a second.
 const THINK_FAST_WITHIN: Duration = Duration::from_secs(30);
-/// `lamp/socket`'s wait for reply lines unless the caller says, and its most.
+/// `robot/socket`'s wait for reply lines unless the caller says, and its most.
 const SOCKET_WITHIN_MS: u64 = 5_000;
 const SOCKET_LONGEST_MS: u64 = 600_000;
-/// The most reply lines `lamp/socket` returns, and bytes any reply may be.
+/// The most reply lines `robot/socket` returns, and bytes any reply may be.
 const MOST_LINES: u64 = 1_000;
 const MOST_REPLY_BYTES: u64 = 1024 * 1024;
 /// The largest `tools.json` read (the voice takes 64 KiB).
@@ -78,18 +78,18 @@ pub struct Sockets {
     pub actions: PathBuf,
     pub skills: PathBuf,
     pub schedule: PathBuf,
-    /// lamp-memory's socket: not asked yet ([`MEMORY_CLOSED`]).
+    /// pai-memory's socket: not asked yet ([`MEMORY_CLOSED`]).
     pub memory: PathBuf,
     /// The eyes' who socket.
     pub who: PathBuf,
     /// The tasks part's folder: `request.sock`.
     pub tasks: PathBuf,
-    /// lamp-tasks' think socket, `think/fast`'s.
+    /// pai-tasks' think socket, `think/fast`'s.
     pub think_fast: PathBuf,
     /// The eyes' folder for `camera/image`'s file, `camera.jpg`: the frame
     /// `camera/jpeg` sends (`crate::camera_topic`).
     pub camera_image: PathBuf,
-    /// Root's skills manage helper (`lamp-skills-manage.socket`): the kit's
+    /// Root's skills manage helper (`pai-skills-manage.socket`): the kit's
     /// skills ([`crate::skills`]).
     pub skills_manage: PathBuf,
 }
@@ -98,22 +98,22 @@ impl Sockets {
     /// Each where the product's units put it, under `run` (`/run` on a lamp).
     pub fn under(run: &Path) -> Self {
         Self {
-            say: run.join("lampos-say/say.sock"),
-            mood: run.join("lampos-body/mood.sock"),
-            gaze: run.join("lampos-body/gaze.sock"),
-            actions: run.join("lampos-actions"),
-            skills: run.join("lampos-skills"),
-            schedule: run.join("lampos-schedule/call.sock"),
-            memory: run.join("lampos-memory/memory.sock"),
-            who: run.join("lampos-eyes/who.sock"),
-            tasks: run.join("lampos-tasks"),
-            think_fast: run.join("lampos-tasks/think.sock"),
+            say: run.join("pai-say/say.sock"),
+            mood: run.join("pai-body/mood.sock"),
+            gaze: run.join("pai-body/gaze.sock"),
+            actions: run.join("pai-actions"),
+            skills: run.join("pai-skills"),
+            schedule: run.join("pai-schedule/call.sock"),
+            memory: run.join("pai-memory/memory.sock"),
+            who: run.join("pai-eyes/who.sock"),
+            tasks: run.join("pai-tasks"),
+            think_fast: run.join("pai-tasks/think.sock"),
             camera_image: run.join(crate::camera_topic::FOLDER),
-            skills_manage: run.join("lampos-skills-manage/manage.sock"),
+            skills_manage: run.join("pai-skills-manage/manage.sock"),
         }
     }
 
-    /// The stream sockets `lamp/socket` may reach: those the kit's own
+    /// The stream sockets `robot/socket` may reach: those the kit's own
     /// services call (voice/say, actions/call, skills/call, schedule/call,
     /// eyes/who, tasks/call, think/fast), each as its line protocol is. No
     /// other socket: the helpers that restart the lamp or change its Wi-Fi,
@@ -209,7 +209,7 @@ impl Service {
             Self::TasksCall => "tasks/call",
             Self::ThinkFast => "think/fast",
             Self::ThinkSlow => "think/slow",
-            Self::LampSocket => "lamp/socket",
+            Self::LampSocket => "robot/socket",
             Self::AppsDeploy => "apps/deploy",
             Self::AppsStart => "apps/start",
             Self::AppsStop => "apps/stop",
@@ -272,7 +272,7 @@ pub(crate) async fn call(
         Service::ScheduleCall => {
             one_line(&sockets.schedule, &Value::Object(request), LINE_WITHIN).await
         }
-        // Not for this cut: lamp-memory's socket is its own user's alone
+        // Not for this cut: pai-memory's socket is its own user's alone
         // (0600), and a developer-mode way in comes later.
         Service::MemoryCall => Err(MEMORY_CLOSED.to_owned()),
         Service::EyesWho => one_line(&sockets.who, &Value::Object(request), LINE_WITHIN).await,
@@ -403,7 +403,7 @@ pub(crate) async fn one_line(
 
 /// `voice/say`: the caller's fields over `{"skill":"bridge"}`, with the
 /// voice's required `expires_in_ms` when none is given, and `text` said
-/// exactly as written (`"exact": true`, lamp-control's default for a
+/// exactly as written (`"exact": true`, pai-control's default for a
 /// computer) unless the caller says `exact` itself: an exact line is
 /// rendered straight to speech, no model, and waits only while the lamp
 /// speaks, someone talks with it, an answer or a reminder is owed. The
@@ -512,7 +512,7 @@ fn matches_stream(requested: &Path, configured: &Path) -> bool {
     })
 }
 
-/// `lamp/socket`: `line` (a JSON value, or a string sent as it is) to one of
+/// `robot/socket`: `line` (a JSON value, or a string sent as it is) to one of
 /// the kit's stream sockets ([`Sockets::streams`], named exactly: any other
 /// path is refused before anything connects), and every reply line until it
 /// closes, `lines` lines came (1,000 at most) or `timeout_ms` passed (5 s
@@ -537,7 +537,7 @@ async fn any_socket(sockets: &Sockets, request: &Map<String, Value>) -> Result<V
             .map(|stream| stream.display().to_string())
             .collect();
         return Err(format!(
-            "{}: lamp/socket reaches only the kit's sockets: {}",
+            "{}: robot/socket reaches only the kit's sockets: {}",
             path.display(),
             named.join(", ")
         ));
@@ -620,7 +620,7 @@ mod tests {
                 "tasks/call",
                 "think/fast",
                 "think/slow",
-                "lamp/socket",
+                "robot/socket",
                 "apps/deploy",
                 "apps/start",
                 "apps/stop",
@@ -654,35 +654,35 @@ mod tests {
     #[test]
     fn the_sockets_are_where_the_product_units_put_them() {
         let sockets = Sockets::default();
-        assert_eq!(sockets.say, Path::new("/run/lampos-say/say.sock"));
-        assert_eq!(sockets.mood, Path::new("/run/lampos-body/mood.sock"));
-        assert_eq!(sockets.gaze, Path::new("/run/lampos-body/gaze.sock"));
+        assert_eq!(sockets.say, Path::new("/run/pai-say/say.sock"));
+        assert_eq!(sockets.mood, Path::new("/run/pai-body/mood.sock"));
+        assert_eq!(sockets.gaze, Path::new("/run/pai-body/gaze.sock"));
         assert_eq!(
             sockets.actions.join("call.sock"),
-            Path::new("/run/lampos-actions/call.sock")
+            Path::new("/run/pai-actions/call.sock")
         );
         assert_eq!(
             sockets.skills.join("tools.json"),
-            Path::new("/run/lampos-skills/tools.json")
+            Path::new("/run/pai-skills/tools.json")
         );
         assert_eq!(
             sockets.schedule,
-            Path::new("/run/lampos-schedule/call.sock")
+            Path::new("/run/pai-schedule/call.sock")
         );
-        assert_eq!(sockets.memory, Path::new("/run/lampos-memory/memory.sock"));
-        assert_eq!(sockets.who, Path::new("/run/lampos-eyes/who.sock"));
+        assert_eq!(sockets.memory, Path::new("/run/pai-memory/memory.sock"));
+        assert_eq!(sockets.who, Path::new("/run/pai-eyes/who.sock"));
         assert_eq!(
             sockets.tasks.join("request.sock"),
-            Path::new("/run/lampos-tasks/request.sock")
+            Path::new("/run/pai-tasks/request.sock")
         );
         assert_eq!(
             sockets.think_fast,
-            Path::new("/run/lampos-tasks/think.sock")
+            Path::new("/run/pai-tasks/think.sock")
         );
-        assert_eq!(sockets.camera_image, Path::new("/run/lampos-eyes-image"));
+        assert_eq!(sockets.camera_image, Path::new("/run/pai-eyes-image"));
         assert_eq!(
             sockets.skills_manage,
-            Path::new("/run/lampos-skills-manage/manage.sock")
+            Path::new("/run/pai-skills-manage/manage.sock")
         );
     }
 }

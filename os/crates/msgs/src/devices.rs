@@ -1,6 +1,6 @@
 //! The owner's desk and Hydrate bottles, reached through the cloud (#7470):
 //! `devices/ask`, `devices/answer` and `devices/event`. The voice puts a
-//! question or a command on `devices/ask`; `lamp-cloud` sends it up on the
+//! question or a command on `devices/ask`; `pai-cloud` sends it up on the
 //! lamp's own cloud link (`devices.list.get`, `devices.state.get`,
 //! `devices.command`), and puts the cloud's reply on `devices/answer`, each
 //! with the `req_id` it was asked by. A device's own news (`hydrate.sip`,
@@ -82,7 +82,7 @@ pub struct DevicesAsk {
 }
 
 impl DevicesAsk {
-    pub const TYPE: &str = "lamp_msgs/DevicesAsk";
+    pub const TYPE: &str = "pai_msgs/DevicesAsk";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "devices/ask";
     /// An ask not taken off the bus this soon is not sent: a desk is never
@@ -205,7 +205,7 @@ pub struct DevicesAnswer {
 }
 
 impl DevicesAnswer {
-    pub const TYPE: &str = "lamp_msgs/DevicesAnswer";
+    pub const TYPE: &str = "pai_msgs/DevicesAnswer";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "devices/answer";
     /// An answer nobody took this long after is for a question long given up.
@@ -252,7 +252,7 @@ pub struct DevicesEvent {
 }
 
 impl DevicesEvent {
-    pub const TYPE: &str = "lamp_msgs/DevicesEvent";
+    pub const TYPE: &str = "pai_msgs/DevicesEvent";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "devices/event";
     /// News older than this is not news.

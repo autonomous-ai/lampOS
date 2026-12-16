@@ -654,7 +654,7 @@ impl Drop for Connection {
 /// looked like: field names and a few schema enumerations, never audio,
 /// text or a handle ([`wire::shape`]). For finding out what a service
 /// really sends; a run of one shape is said once.
-pub const SHAPES_ENVIRONMENT: &str = "LAMP_GEMINI_SHAPES";
+pub const SHAPES_ENVIRONMENT: &str = "PAI_GEMINI_SHAPES";
 
 /// No implicit reconnect, resumption, tools, or hidden agent task.
 pub async fn connect(config: SessionConfig, session: SessionId) -> Result<Connection> {

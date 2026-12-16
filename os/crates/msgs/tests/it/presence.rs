@@ -77,7 +77,7 @@ fn presence_is_two_numbers_and_ignores_fields_added_later() {
 #[test]
 fn the_topic_is_kept_said_each_second_and_good_for_three_apart_from_the_first_topics() {
     let declared = RoomPresence::declaration();
-    assert_eq!(declared.type_name, "lamp_msgs/RoomPresence");
+    assert_eq!(declared.type_name, "pai_msgs/RoomPresence");
     assert_eq!(
         (declared.kind, declared.period(), declared.lifespan()),
         (

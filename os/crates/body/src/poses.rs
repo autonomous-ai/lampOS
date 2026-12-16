@@ -1,8 +1,8 @@
 //! The body's per-lamp poses, as the factory writes them once per lamp
-//! (#1682): `/etc/lampOS/body/lamp.env`'s `BODY_POSES`, which the product's
-//! `lamp-body.service` passes to the body and without which it does not
+//! (#1682): `/etc/pai/body/lamp.env`'s `BODY_POSES`, which the product's
+//! `pai-body.service` passes to the body and without which it does not
 //! start (`deploy/product/README.md`). Made from one read-only inspection
-//! of the lamp at rest with torque off (`lamp-body-inspect`'s plan): nothing
+//! of the lamp at rest with torque off (`pai-body-inspect`'s plan): nothing
 //! here writes a register or moves a joint.
 //!
 //! What a rest read gives, and what it does not (docs/body.md, install.md):
@@ -35,7 +35,7 @@ const PITCH: u8 = 5;
 pub const STAND_PITCH: u16 = 1772;
 pub const STAND_SHOULDER: u16 = 2657;
 pub const STAND_ELBOW: u16 = 2602;
-/// The body's default pitch window (`lamp-body --pitch-window`, lamp-4ace's).
+/// The body's default pitch window (`pai-body --pitch-window`, lamp-4ace's).
 pub const PITCH_WINDOW: (u16, u16) = (1740, 2030);
 /// How far outside the body's home range a rest pitch may read and still be
 /// a head resting on its stop (#2396: lamp-0c89 rests at 1755, five under
@@ -148,7 +148,7 @@ pub fn lamp_env(unit_id: &str, read: &RestRead, measured_at: &str) -> Result<Str
     let mut text = String::new();
     let _ = writeln!(
         text,
-        "# {unit_id}, read at rest with torque off by lamp-body-measure, {measured_at}."
+        "# {unit_id}, read at rest with torque off by pai-body-measure, {measured_at}."
     );
     let _ = writeln!(
         text,
@@ -262,7 +262,7 @@ pub fn seated_lamp_env(
     let mut text = String::new();
     let _ = writeln!(
         text,
-        "# {unit_id}, read at rest with torque off by lamp-body-measure --seated, {measured_at}."
+        "# {unit_id}, read at rest with torque off by pai-body-measure --seated, {measured_at}."
     );
     let _ = writeln!(
         text,
@@ -510,14 +510,14 @@ mod tests {
         }
     }
 
-    const LAMP_06C1: [u16; 5] = [2034, 2050, 2059, 2057, 1772];
+    const PAI_06C1: [u16; 5] = [2034, 2050, 2059, 2057, 1772];
 
     /// #1682: a rest read becomes the file the body takes, matching what was
     /// written by hand for lamp-06c1 (home, folded arm, stand), with the
     /// default window checked and the gaze said to be unmeasured.
     #[test]
     fn a_rest_read_becomes_the_lamps_own_poses() {
-        let read = rest_read(&inspection(LAMP_06C1, None)).unwrap();
+        let read = rest_read(&inspection(PAI_06C1, None)).unwrap();
         assert_eq!(
             read,
             RestRead {
@@ -546,7 +546,7 @@ mod tests {
     /// refused here too.
     #[test]
     fn a_seated_read_holds_only_the_head_and_its_window() {
-        let read = rest_read(&inspection(LAMP_06C1, None)).unwrap();
+        let read = rest_read(&inspection(PAI_06C1, None)).unwrap();
         let text = seated_lamp_env("lamp-06c1", &read, "2026-10-20T08:00Z").unwrap();
         let poses: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
         assert_eq!(
@@ -579,14 +579,14 @@ mod tests {
     #[test]
     fn only_a_complete_read_with_torque_off_is_taken() {
         assert!(
-            rest_read(&inspection(LAMP_06C1, Some(2)))
+            rest_read(&inspection(PAI_06C1, Some(2)))
                 .unwrap_err()
                 .contains("joint 2 has torque on")
         );
-        let mut unfinished = inspection(LAMP_06C1, None);
+        let mut unfinished = inspection(PAI_06C1, None);
         unfinished.completed = false;
         assert!(rest_read(&unfinished).is_err());
-        let mut missing = inspection(LAMP_06C1, None);
+        let mut missing = inspection(PAI_06C1, None);
         missing.transactions[2].replies.pop();
         assert!(rest_read(&missing).unwrap_err().contains("joint 5"));
     }
@@ -596,7 +596,7 @@ mod tests {
     /// cannot stand that far.
     #[test]
     fn poses_the_body_would_refuse_are_refused_with_why() {
-        let read = rest_read(&inspection(LAMP_06C1, None)).unwrap();
+        let read = rest_read(&inspection(PAI_06C1, None)).unwrap();
         let low = RestRead {
             pitch: 1700,
             ..read
@@ -630,7 +630,7 @@ mod tests {
     /// body's home range, so `--home` takes 1760 and the file says both.
     #[test]
     fn a_home_pitch_just_outside_the_body_s_range_is_brought_to_its_edge() {
-        let read = rest_read(&inspection(LAMP_06C1, None)).unwrap();
+        let read = rest_read(&inspection(PAI_06C1, None)).unwrap();
         let under = lamp_env(
             "x",
             &RestRead {
@@ -659,7 +659,7 @@ mod tests {
             over.contains("# home pitch 2040 is over the body's home range 1760..2020: 2020 kept")
         );
         assert!(over.contains("--home 2020,2057,2034 "));
-        // Neither file says --wake: lamp-body wakes unless given off, and the
+        // Neither file says --wake: pai-body wakes unless given off, and the
         // product unit and the factory's stands say --wake themselves, where
         // a second one is refused. Waking is what lets the live 1755 start.
         assert!(!under.contains("--wake") && !over.contains("--wake"));
@@ -668,7 +668,7 @@ mod tests {
     /// More than HOME_PITCH_TOLERANCE outside is a head off its stop.
     #[test]
     fn a_home_pitch_far_outside_the_body_s_range_is_refused() {
-        let read = rest_read(&inspection(LAMP_06C1, None)).unwrap();
+        let read = rest_read(&inspection(PAI_06C1, None)).unwrap();
         let error = lamp_env(
             "x",
             &RestRead {
@@ -703,7 +703,7 @@ mod tests {
     /// which the body wakes it to; lamp-52e6 read 2213 after an SD card swap.
     #[test]
     fn a_home_pitch_moved_by_hand_within_the_wake_reach_keeps_the_edge() {
-        let read = rest_read(&inspection(LAMP_06C1, None)).unwrap();
+        let read = rest_read(&inspection(PAI_06C1, None)).unwrap();
         let text = lamp_env(
             "x",
             &RestRead {
@@ -734,7 +734,7 @@ mod tests {
     /// A rest pitch inside the range, its edges too, is kept as read.
     #[test]
     fn a_home_pitch_inside_the_body_s_range_is_kept_as_read() {
-        let read = rest_read(&inspection(LAMP_06C1, None)).unwrap();
+        let read = rest_read(&inspection(PAI_06C1, None)).unwrap();
         for pitch in [1760, 1772, 2020] {
             let text = lamp_env("x", &RestRead { pitch, ..read }, "t").unwrap();
             assert!(text.contains(&format!("--home {pitch},2057,2034 ")));
@@ -867,19 +867,19 @@ mod tests {
     }
 
     /// #5759: writes the shapes of `lamp.env` this build's own writers give,
-    /// and the first stand's record, into `LAMP_BODY_STORE_FIXTURES` (a
+    /// and the first stand's record, into `PAI_BODY_STORE_FIXTURES` (a
     /// folder), as `tests/fixtures/stores/` keeps them. Run by hand when a
     /// shape changes; every later build's readers are tested on what it
     /// wrote (that folder's README).
     #[test]
-    #[ignore = "writes the store fixtures; run by hand with LAMP_BODY_STORE_FIXTURES"]
+    #[ignore = "writes the store fixtures; run by hand with PAI_BODY_STORE_FIXTURES"]
     fn write_the_store_fixtures() {
         use crate::first_stand::{Outcome, Record, confirmed_lamp_env};
         let folder = std::path::PathBuf::from(
-            pai_env::var_os("LAMP_BODY_STORE_FIXTURES").expect("LAMP_BODY_STORE_FIXTURES"),
+            pai_env::var_os("PAI_BODY_STORE_FIXTURES").expect("PAI_BODY_STORE_FIXTURES"),
         );
         let day = "2026-11-09";
-        let read = rest_read(&inspection(LAMP_06C1, None)).unwrap();
+        let read = rest_read(&inspection(PAI_06C1, None)).unwrap();
         let standing = lamp_env("lamp-06c1", &read, "2026-11-09T02:00Z").unwrap();
         let seated = seated_lamp_env("lamp-06c1", &read, "2026-11-09T02:00Z").unwrap();
         // The first stand's own write over a fresh rest read, then a sweep's line appended.

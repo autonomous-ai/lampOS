@@ -1,7 +1,7 @@
-//! A forget of what was never kept (`LAMP_MEMORY_FORGET_NEVER_KEPT`, #9695's
+//! A forget of what was never kept (`PAI_MEMORY_FORGET_NEVER_KEPT`, #9695's
 //! reason 3, category D).
 //!
-//! With `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, a `remember` about a person while
+//! With `PAI_MEMORY_PERSONAL_NEEDS_FACE`, a `remember` about a person while
 //! nobody is known is refused ([`super::needs_face::NOT_KEPT`]). When the
 //! person then asks to forget that same thing, the forget's heard line is
 //! often one the lamp can't read as naming a kept thing, so it removes
@@ -44,7 +44,7 @@ pub const NOTE: &str = "Nothing was forgotten. What they asked to keep a moment 
 pub const OUTCOME: &str = " never_kept=true means nothing was removed: what they asked to keep a moment ago was not kept, as nobody known was speaking then. Say so in a few words and do not promise to remove it later; only if they meant something kept before that, ask which, once.";
 
 /// The journal's line: no word of the line or of the keep.
-pub const LINE: &str = "lamp-voice provider: a forget of a keep refused earlier was told it was never kept (LAMP_MEMORY_FORGET_NEVER_KEPT)";
+pub const LINE: &str = "pai-voice provider: a forget of a keep refused earlier was told it was never kept (PAI_MEMORY_FORGET_NEVER_KEPT)";
 
 #[cfg(test)]
 thread_local! {

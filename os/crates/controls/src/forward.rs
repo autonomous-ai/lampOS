@@ -243,7 +243,7 @@ mod tests {
     }
 
     fn file() -> &'static Path {
-        Path::new("/etc/lampOS/controls/test.json")
+        Path::new("/etc/pai/controls/test.json")
     }
 
     #[test]
@@ -257,7 +257,7 @@ mod tests {
         assert_eq!(
             line.as_deref(),
             Some(
-                "/etc/lampOS/controls/test.json: fields this build does not read, ignored: pins[1].debounce_ms, reset.held, sway"
+                "/etc/pai/controls/test.json: fields this build does not read, ignored: pins[1].debounce_ms, reset.held, sway"
             )
         );
     }

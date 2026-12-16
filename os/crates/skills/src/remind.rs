@@ -44,7 +44,7 @@ pub const MOST_WORDS_CHARS: usize = 120;
 /// characters, checked here so words the schedule would refuse at run time
 /// refuse the skill when it loads, never later in silence.
 pub const MOST_WORDS_BYTES: usize = pai_schedule::engine::MAX_TEXT_BYTES;
-/// The shortest `every`, as the schedule keeps one (`lamp-schedule`'s
+/// The shortest `every`, as the schedule keeps one (`pai-schedule`'s
 /// `MIN_EVERY_MINUTES`).
 pub const LEAST_EVERY_MINUTES: u32 = 15;
 /// The longest `every`: a day (`MAX_EVERY_MINUTES`).

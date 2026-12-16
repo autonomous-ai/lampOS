@@ -1,4 +1,4 @@
-//! `lamp-bridge`: the lamp's bus and service sockets, opened to a laptop
+//! `pai-bridge`: the lamp's bus and service sockets, opened to a laptop
 //! over Foxglove's WebSocket protocol (`foxglove.websocket.v1`, JSON
 //! encoding), and Mirror, the kit's viewer, on one port (8765, every
 //! interface).
@@ -6,7 +6,7 @@
 //! 2026): fully open ("this is sdk. fully open"): no pairing, grant,
 //! consent step or content filter. Developer mode
 //! on the lamp is the only switch, and it is outside this program: started
-//! by hand, or by a unit behind `LAMP_BRIDGE=on` (none in the product yet).
+//! by hand, or by a unit behind `PAI_BRIDGE=on` (none in the product yet).
 //!
 //! - **Channels** are the bus's topics (`Bus::topics`), read again every 2 s,
 //!   each `json`, its schema name the topic's declared type or `json`, its
@@ -107,7 +107,7 @@ pub struct Config {
     /// no client publishes on it: 10 s, past a deployed app's first
     /// restarts. One declared `latest` stays.
     pub unpublished_for: Duration,
-    /// The lamp's `lamp-skills` and the stage for skills pushed from the
+    /// The lamp's `pai-skills` and the stage for skills pushed from the
     /// kit ([`skills`]).
     pub skills: skills::SkillsConfig,
     /// Whether the kit is on, asked at every look of the camera: the lamp's
@@ -393,7 +393,7 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
             .map(|value| value.to_str().unwrap_or_default());
         if !origin::allowed(from, local, &names) {
             eprintln!(
-                "lamp-bridge: {peer}: a browser page of {} refused",
+                "pai-bridge: {peer}: a browser page of {} refused",
                 from.unwrap_or_default()
             );
             return Err(forbidden());
@@ -406,9 +406,9 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
     )
     .await;
     if let Ok(Ok(socket)) = opened {
-        eprintln!("lamp-bridge: {peer} connected");
+        eprintln!("pai-bridge: {peer} connected");
         client::run(socket, shared.clone(), robot_names).await;
-        eprintln!("lamp-bridge: {peer} left");
+        eprintln!("pai-bridge: {peer} left");
     }
 }
 
@@ -424,7 +424,7 @@ fn forbidden() -> ErrorResponse {
 /// Say the subprotocol back when the client asked for it: a browser closes
 /// a WebSocket whose server names none of those it offered.
 // The signature is tungstenite's handshake callback's, its error type
-// theirs: it can't be boxed here (as lamp-control's `only_v1`).
+// theirs: it can't be boxed here (as pai-control's `only_v1`).
 #[allow(clippy::result_large_err)]
 fn subprotocol(request: &Request, mut response: Response) -> Result<Response, ErrorResponse> {
     let offered = request

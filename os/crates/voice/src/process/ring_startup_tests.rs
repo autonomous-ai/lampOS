@@ -520,7 +520,7 @@ fn child_exit_before_ready_is_optional_but_abnormal_exit_is_retained() {
 /// The reviewer on #1699: the ring is started with a cleared environment,
 /// so the unplug switch has to be handed to it, or it never draws the
 /// asleep picture nor says its receipt. Through the ring's real startup, a
-/// child in its place writes what it got: `LAMP_UNPLUG=on` when the voice
+/// child in its place writes what it got: `PAI_UNPLUG=on` when the voice
 /// has it on, nothing of it otherwise, and never another of the voice's.
 #[test]
 fn the_ring_is_started_with_the_unplug_switch_and_only_when_it_is_on() {
@@ -566,7 +566,7 @@ fn the_ring_is_started_with_the_unplug_switch_and_only_when_it_is_on() {
         await_exit(&mut worker);
         let got = fs::read_to_string(&written).unwrap();
         assert_eq!(
-            got.lines().any(|line| line == "LAMP_UNPLUG=on"),
+            got.lines().any(|line| line == "PAI_UNPLUG=on"),
             expected,
             "{value:?}"
         );

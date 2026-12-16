@@ -1,4 +1,4 @@
-//! The `lamp-bus` binary, run the way a shell runs it, with the test as the
+//! The `pai-bus` binary, run the way a shell runs it, with the test as the
 //! other end of the bus.
 use pai_bus::{Bus, Declaration, Kind, Published};
 use serde_json::{Value, json};
@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const BINARY: &str = env!("CARGO_BIN_EXE_lamp-bus");
+const BINARY: &str = env!("CARGO_BIN_EXE_pai-bus");
 /// Long enough for a process to have started, on a machine doing other
 /// things as well.
 const WAIT: Duration = Duration::from_secs(20);
@@ -74,7 +74,7 @@ impl Drop for Root {
     }
 }
 
-/// A `lamp-bus` still running, killed if the test ends before it does.
+/// A `pai-bus` still running, killed if the test ends before it does.
 struct Running(Option<Child>);
 
 impl Running {
@@ -115,7 +115,7 @@ fn command(root: &Root, arguments: &[&str]) -> Command {
         .arg("--root")
         .arg(&root.0)
         .args(arguments)
-        .env_remove("LAMP_BUS_ROOT");
+        .env_remove("PAI_BUS_ROOT");
     command
 }
 
@@ -308,7 +308,7 @@ fn pub_then_latest_prints_what_was_published_and_a_topic_that_keeps_nothing_is_s
     // The root from the environment when none is given.
     let by_environment = Command::new(BINARY)
         .args(["latest", "servos"])
-        .env("LAMP_BUS_ROOT", &root.0)
+        .env("PAI_BUS_ROOT", &root.0)
         .output()
         .unwrap();
     assert_eq!(by_environment.stdout, latest.stdout);
@@ -819,15 +819,15 @@ fn bad_input_prints_the_usage_and_is_status_2_with_nothing_touched() {
         &["hz", "servos", "--seconds", "soon"],
         &["hz", "servos", "--count", "3"],
         &["pub", "servos", "latest", "1", "--type", "joints"],
-        &["tap", "servos", "--type", "lamp_msgs/JointState"],
+        &["tap", "servos", "--type", "pai_msgs/JointState"],
     ];
     for arguments in cases {
         let output = run(&root, arguments);
         let said = text(&output.stderr);
         assert_eq!(output.status.code(), Some(2), "{arguments:?}: {said}");
-        assert!(said.starts_with("lamp-bus: "), "{arguments:?}: {said}");
+        assert!(said.starts_with("pai-bus: "), "{arguments:?}: {said}");
         assert!(
-            said.contains("usage: lamp-bus [--root PATH] COMMAND"),
+            said.contains("usage: pai-bus [--root PATH] COMMAND"),
             "{arguments:?}"
         );
         assert!(output.stdout.is_empty(), "{arguments:?}");
@@ -843,7 +843,7 @@ fn bad_input_prints_the_usage_and_is_status_2_with_nothing_touched() {
     // Asked for, the usage is the answer and not an error.
     let help = run(&root, &["--help"]);
     assert!(help.status.success() && help.stderr.is_empty());
-    assert!(text(&help.stdout).starts_with("usage: lamp-bus"));
+    assert!(text(&help.stdout).starts_with("usage: pai-bus"));
 }
 
 #[test]
@@ -862,7 +862,7 @@ fn info_says_what_a_topic_carries_who_publishes_it_who_listens_and_how_old_its_v
     );
     assert!(!root.0.exists());
 
-    let joints = Declaration::new("lamp_msgs/JointState", 1, Kind::Latest)
+    let joints = Declaration::new("pai_msgs/JointState", 1, Kind::Latest)
         .every(Duration::from_millis(20))
         .lasting(Duration::from_secs(60));
     let publishing = Publishing::start(
@@ -889,7 +889,7 @@ fn info_says_what_a_topic_carries_who_publishes_it_who_listens_and_how_old_its_v
     assert_eq!(lines[0], "topic body/joint_states");
     assert_eq!(
         lines[1],
-        "declaration type=lamp_msgs/JointState version=1 kind=latest period_ms=20 \
+        "declaration type=pai_msgs/JointState version=1 kind=latest period_ms=20 \
          lifespan_ms=60000"
     );
     let publisher = words(lines[2]);
@@ -920,7 +920,7 @@ fn info_says_what_a_topic_carries_who_publishes_it_who_listens_and_how_old_its_v
         text(&listed.stdout)
     );
     assert!(
-        text(&listed.stdout).ends_with("latest=yes type=lamp_msgs/JointState\n"),
+        text(&listed.stdout).ends_with("latest=yes type=pai_msgs/JointState\n"),
         "{}",
         text(&listed.stdout)
     );
@@ -935,21 +935,21 @@ fn info_says_what_a_topic_carries_who_publishes_it_who_listens_and_how_old_its_v
             "latest",
             "{\"n\":0}",
             "--type",
-            "lamp_msgs/JointState",
+            "pai_msgs/JointState",
         ],
     );
     assert!(joined.status.success(), "{}", text(&joined.stderr));
     assert_eq!(bus.declaration(topic).unwrap(), Some(joints));
     // With another type, or the same as another kind, it is told why not.
     for (kind, type_name) in [
-        ("latest", "lamp_msgs/Faces"),
-        ("event", "lamp_msgs/JointState"),
+        ("latest", "pai_msgs/Faces"),
+        ("event", "pai_msgs/JointState"),
     ] {
         let refused = run(&root, &["pub", topic, kind, "1", "--type", type_name]);
         assert_eq!(refused.status.code(), Some(1), "{kind} {type_name}");
         let why = text(&refused.stderr);
         assert!(
-            why.contains("already declared as lamp_msgs/JointState (latest)")
+            why.contains("already declared as pai_msgs/JointState (latest)")
                 && !why.contains("usage:"),
             "{why}"
         );
@@ -964,7 +964,7 @@ fn info_says_what_a_topic_carries_who_publishes_it_who_listens_and_how_old_its_v
     let said = text(&shown.stdout);
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines.len(), 5, "{said}");
-    assert!(lines[1].starts_with("declaration type=lamp_msgs/JointState "));
+    assert!(lines[1].starts_with("declaration type=pai_msgs/JointState "));
     assert_eq!(lines[2], "publishers none");
     assert_eq!(lines[3], "subscribers none");
     assert!(lines[4].starts_with("latest source="), "{said}");
@@ -979,7 +979,7 @@ fn info_says_what_a_topic_carries_who_publishes_it_who_listens_and_how_old_its_v
             "event",
             "{\"text\":\"lamp\"}",
             "--type",
-            "lamp_msgs/Speech",
+            "pai_msgs/Speech",
         ],
     );
     assert!(said.status.success(), "{}", text(&said.stderr));
@@ -989,7 +989,7 @@ fn info_says_what_a_topic_carries_who_publishes_it_who_listens_and_how_old_its_v
     assert_eq!(
         text(&shown.stdout),
         "topic voice/heard\n\
-         declaration type=lamp_msgs/Speech version=1 kind=event\n\
+         declaration type=pai_msgs/Speech version=1 kind=event\n\
          publishers none\n\
          subscriber ghost.1.0 stale\n\
          latest none\n"
@@ -1086,7 +1086,7 @@ fn a_recording_begins_with_what_its_topic_was_declared_to_carry_and_replay_decla
     let kept = Root::new();
     let bus = root.bus();
     let directory = kept.0.to_str().unwrap();
-    let joints = Declaration::new("lamp_msgs/JointState", 2, Kind::Latest)
+    let joints = Declaration::new("pai_msgs/JointState", 2, Kind::Latest)
         .every(Duration::from_millis(50))
         .lasting(Duration::from_secs(60));
     // One topic is declared before the recorder starts, one after.
@@ -1107,11 +1107,11 @@ fn a_recording_begins_with_what_its_topic_was_declared_to_carry_and_replay_decla
     assert_eq!(
         lines(&joints_file)[0],
         json!({"topic": "body/joint_states", "declaration": {
-            "type": "lamp_msgs/JointState", "version": 2, "kind": "latest",
+            "type": "pai_msgs/JointState", "version": 2, "kind": "latest",
             "period_ms": 50, "lifespan_ms": 60000}})
     );
     assert!(lines(&speech_file).is_empty());
-    let speech = Declaration::new("lamp_msgs/Speech", 1, Kind::Event);
+    let speech = Declaration::new("pai_msgs/Speech", 1, Kind::Event);
     let mut voice = bus
         .publisher_declared("voice/heard", &speech, "voice")
         .unwrap();
@@ -1139,15 +1139,15 @@ fn a_recording_begins_with_what_its_topic_was_declared_to_carry_and_replay_decla
     assert_eq!(
         recorded[0],
         json!({"topic": "voice/heard", "declaration": {
-            "type": "lamp_msgs/Speech", "version": 1, "kind": "event"}})
+            "type": "pai_msgs/Speech", "version": 1, "kind": "event"}})
     );
     for (n, line) in recorded[1..].iter().enumerate() {
         assert_eq!(line["header"]["seq"], n as u64 + 1);
-        assert_eq!(line["header"]["type"], "lamp_msgs/Speech");
+        assert_eq!(line["header"]["type"], "pai_msgs/Speech");
         assert!(line["header"].get("expires_ms").is_none());
     }
     for line in &lines(&joints_file)[1..] {
-        assert_eq!(line["header"]["type"], "lamp_msgs/JointState");
+        assert_eq!(line["header"]["type"], "pai_msgs/JointState");
         assert_eq!(line["header"]["expires_ms"], 60_000);
     }
 
@@ -1156,7 +1156,7 @@ fn a_recording_begins_with_what_its_topic_was_declared_to_carry_and_replay_decla
     let other = Root::new();
     let mut follow = other
         .bus()
-        .subscribe_typed("body/joint_states", "f", "lamp_msgs/JointState")
+        .subscribe_typed("body/joint_states", "f", "pai_msgs/JointState")
         .unwrap();
     assert!(
         other
@@ -1184,7 +1184,7 @@ fn a_recording_begins_with_what_its_topic_was_declared_to_carry_and_replay_decla
         assert_eq!(message.header.source, "replay");
         assert_eq!(
             message.header.type_name.as_deref(),
-            Some("lamp_msgs/JointState")
+            Some("pai_msgs/JointState")
         );
         assert_eq!(message.header.expires_ms, Some(60_000));
         assert_eq!(message.json().unwrap(), json!({"n": n}));
@@ -1197,7 +1197,7 @@ fn a_recording_begins_with_what_its_topic_was_declared_to_carry_and_replay_decla
         .bus()
         .publisher_declared(
             "voice/heard",
-            &Declaration::new("lamp_msgs/Faces", 1, Kind::Event),
+            &Declaration::new("pai_msgs/Faces", 1, Kind::Event),
             "eyes",
         )
         .unwrap();
@@ -1206,7 +1206,7 @@ fn a_recording_begins_with_what_its_topic_was_declared_to_carry_and_replay_decla
     let why = text(&refused.stderr);
     assert!(
         why.contains("voice_heard.jsonl line 1: ")
-            && why.contains("already declared as lamp_msgs/Faces (event)"),
+            && why.contains("already declared as pai_msgs/Faces (event)"),
         "{why}"
     );
     // A line that is neither a message nor a declaration is said to be so.
@@ -1243,20 +1243,20 @@ fn services_and_actions_discover_only_complete_typed_declarations() {
             .unwrap();
     };
     let event = |topic, ty| declare(topic, ty, 1, Kind::Event);
-    event("memory/recall/request", "lamp_msgs/RecallRequest");
-    event("memory/recall/reply", "lamp_msgs/RecallReply");
-    event("memory/remember/request", "lamp_msgs/RememberRequest");
-    event("misc/bad/request", "lamp_msgs/BadRequest");
-    event("misc/bad/reply", "lamp_msgs/OtherReply");
-    event("misc/version/request", "lamp_msgs/OlderRequest");
-    declare("misc/version/reply", "lamp_msgs/OlderReply", 2, Kind::Event);
-    event("misc/kind/request", "lamp_msgs/OtherRequest");
-    declare("misc/kind/reply", "lamp_msgs/OtherReply", 1, Kind::Latest);
-    event("misc/request", "lamp_msgs/Request");
-    event("misc/reply", "lamp_msgs/Reply");
+    event("memory/recall/request", "pai_msgs/RecallRequest");
+    event("memory/recall/reply", "pai_msgs/RecallReply");
+    event("memory/remember/request", "pai_msgs/RememberRequest");
+    event("misc/bad/request", "pai_msgs/BadRequest");
+    event("misc/bad/reply", "pai_msgs/OtherReply");
+    event("misc/version/request", "pai_msgs/OlderRequest");
+    declare("misc/version/reply", "pai_msgs/OlderReply", 2, Kind::Event);
+    event("misc/kind/request", "pai_msgs/OtherRequest");
+    declare("misc/kind/reply", "pai_msgs/OtherReply", 1, Kind::Latest);
+    event("misc/request", "pai_msgs/Request");
+    event("misc/reply", "pai_msgs/Reply");
     // A matching pair or a whole action in another package is unrelated.
-    event("demo/ping/request", "lamp_msgs/other/PingRequest");
-    event("demo/ping/reply", "lamp_msgs/other/PingReply");
+    event("demo/ping/request", "pai_msgs/other/PingRequest");
+    event("demo/ping/reply", "pai_msgs/other/PingReply");
     event("demo/run/goal/request", "other/RunGoalRequest");
     event("demo/run/goal/reply", "other/RunGoalReply");
     event("demo/run/cancel/request", "other/RunCancelRequest");
@@ -1264,30 +1264,30 @@ fn services_and_actions_discover_only_complete_typed_declarations() {
     event("demo/run/feedback", "other/RunFeedback");
     event("demo/run/result", "other/RunResult");
     declare("demo/run/status", "other/RunStatus", 1, Kind::Latest);
-    event("misc/broken/request", "lamp_msgs/BrokenRequest");
-    event("misc/broken/reply", "lamp_msgs/BrokenReply");
+    event("misc/broken/request", "pai_msgs/BrokenRequest");
+    event("misc/broken/reply", "pai_msgs/BrokenReply");
     fs::write(root.0.join("misc/broken/reply/declaration"), "{").unwrap();
-    assert_eq!(list("services"), "memory/recall type=lamp_msgs/Recall\n");
+    assert_eq!(list("services"), "memory/recall type=pai_msgs/Recall\n");
 
-    event("voice/say/goal/request", "lamp_msgs/SayGoalRequest");
-    event("voice/say/goal/reply", "lamp_msgs/SayGoalReply");
-    event("voice/say/cancel/request", "lamp_msgs/SayCancelRequest");
-    event("voice/say/cancel/reply", "lamp_msgs/SayCancelReply");
-    event("voice/say/feedback", "lamp_msgs/SayFeedback");
-    event("voice/say/result", "lamp_msgs/SayResult");
+    event("voice/say/goal/request", "pai_msgs/SayGoalRequest");
+    event("voice/say/goal/reply", "pai_msgs/SayGoalReply");
+    event("voice/say/cancel/request", "pai_msgs/SayCancelRequest");
+    event("voice/say/cancel/reply", "pai_msgs/SayCancelReply");
+    event("voice/say/feedback", "pai_msgs/SayFeedback");
+    event("voice/say/result", "pai_msgs/SayResult");
     assert_eq!(list("actions"), "");
-    declare("voice/say/status", "lamp_msgs/SayStatus", 1, Kind::Latest);
-    assert_eq!(list("actions"), "voice/say type=lamp_msgs/Say\n");
+    declare("voice/say/status", "pai_msgs/SayStatus", 1, Kind::Latest);
+    assert_eq!(list("actions"), "voice/say type=pai_msgs/Say\n");
     assert_eq!(
         list("services"),
-        "memory/recall type=lamp_msgs/Recall\nvoice/say/cancel type=lamp_msgs/SayCancel\nvoice/say/goal type=lamp_msgs/SayGoal\n"
+        "memory/recall type=pai_msgs/Recall\nvoice/say/cancel type=pai_msgs/SayCancel\nvoice/say/goal type=pai_msgs/SayGoal\n"
     );
     // Seven paths alone do not make an action. The status must be
     // latest, and every member must belong to the same action type.
     let status = root.0.join("voice/say/status/declaration");
     for wrong in [
-        Declaration::new("lamp_msgs/SayStatus", 1, Kind::Event),
-        Declaration::new("lamp_msgs/MoveStatus", 1, Kind::Latest),
+        Declaration::new("pai_msgs/SayStatus", 1, Kind::Event),
+        Declaration::new("pai_msgs/MoveStatus", 1, Kind::Latest),
     ] {
         fs::write(&status, serde_json::to_vec(&wrong).unwrap()).unwrap();
         assert_eq!(list("actions"), "");

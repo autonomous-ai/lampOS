@@ -1,5 +1,5 @@
 //! A live figure said with no lookup behind it is never said as it is
-//! (`LAMP_LIVE_FACT_CHECKED`, #7605).
+//! (`PAI_LIVE_FACT_CHECKED`, #7605).
 //!
 //! On lamp-9adf (18 Nov 01:04–01:17, build 13929) "Lamp, what is the gold
 //! price today?" was answered "around $4,050 an ounce" with `calls=none` and
@@ -65,7 +65,7 @@
 //! Off unless the
 //! environment says exactly `on`, and off the turn is as before.
 //!
-//! With `LAMP_LOOK_FIGURES_SEEN=on` too ([`SEEN_ENVIRONMENT`]), nothing in
+//! With `PAI_LOOK_FIGURES_SEEN=on` too ([`SEEN_ENVIRONMENT`]), nothing in
 //! a reply's words backs a figure, but a look turn whose own still is in
 //! the chat asks a held figure again differently: when no held sentence
 //! needs a lookup ([`needs_lookup`]: no live marker but a tag's own "now"
@@ -88,7 +88,7 @@
 use serde_json::Value;
 
 /// Where the second worker reads the switch. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_LIVE_FACT_CHECKED";
+pub const ENVIRONMENT: &str = "PAI_LIVE_FACT_CHECKED";
 
 /// Whether the switch is on in this process's environment.
 pub fn on() -> bool {
@@ -98,7 +98,7 @@ pub fn on() -> bool {
 /// Where the second worker reads whether a look turn's held figures that
 /// need no lookup are asked again from its still ([`PICTURE_NOTE`]). `on`
 /// only, and only with [`ENVIRONMENT`].
-pub const SEEN_ENVIRONMENT: &str = "LAMP_LOOK_FIGURES_SEEN";
+pub const SEEN_ENVIRONMENT: &str = "PAI_LOOK_FIGURES_SEEN";
 
 /// Whether [`SEEN_ENVIRONMENT`] is on in this process's environment.
 pub fn seen_on() -> bool {
@@ -492,7 +492,7 @@ const SEEN_MARKET_PHRASES: [&str; 4] = ["gold at", "gold is", "silver at", "silv
 const GOLD_UNITS: [&str; 4] = ["ounce", "ounces", "tael", "taels"];
 
 /// Whether a held sentence's figure is one only a lookup can give, never
-/// a picture (`LAMP_LOOK_FIGURES_SEEN`): it has a live marker
+/// a picture (`PAI_LOOK_FIGURES_SEEN`): it has a live marker
 /// ([`LIVE_WORDS`], [`LIVE_PHRASES`], [`SEEN_LIVE_WORDS`],
 /// [`SEEN_LIVE_PHRASES`]: today, currently, these days, nowadays, …, but
 /// [`PRINTED_WORDS`]), the weather's own figure (degrees or wind, a
@@ -681,7 +681,7 @@ fn currencies(sentence: &str) -> Vec<&'static str> {
 }
 
 /// A journal line of how the round asked from the picture alone ended
-/// (`LAMP_LOOK_FIGURES_SEEN`), numbers only; kept for tests too
+/// (`PAI_LOOK_FIGURES_SEEN`), numbers only; kept for tests too
 /// ([`READING_JOURNAL`]).
 fn journal_reading(line: String) {
     #[cfg(test)]
@@ -761,7 +761,7 @@ pub const PICTURE_NOTE_OPENS: &str =
     "(For you to know: in this look, your last reply gave a figure";
 
 /// What the model is told when a figure in a look turn was held and needs
-/// no lookup (`LAMP_LOOK_FIGURES_SEEN`): read it off the picture, or say it
+/// no lookup (`PAI_LOOK_FIGURES_SEEN`): read it off the picture, or say it
 /// can't.
 pub const PICTURE_NOTE: &str = "(For you to know: in this look, your last reply gave a figure that nothing in this turn looked up, so it was not said. Say only figures printed and legible in the picture, worded as what is written there, as in \"the tag says …\" or \"the label says …\". If no figure is legible, say plainly that you can't read it. Never estimate a figure or give one you know from elsewhere.)";
 
@@ -779,7 +779,7 @@ pub fn picture_note_after(said: &str) -> String {
 }
 
 /// What the lamp says when the picture-only ask again said nothing or
-/// failed (`LAMP_LOOK_FIGURES_SEEN`): never silence.
+/// failed (`PAI_LOOK_FIGURES_SEEN`): never silence.
 pub const CANT_READ_LINE: &str = "Sorry, I can't read that from here.";
 
 /// Whether held words speak of the weather.
@@ -1170,7 +1170,7 @@ pub(crate) struct Hold {
     /// The reply asked again goes on from the dangling words (their
     /// repeat dropped): no bridge.
     continuing: bool,
-    /// `LAMP_LOOK_FIGURES_SEEN` is on and a look's own still is in the chat
+    /// `PAI_LOOK_FIGURES_SEEN` is on and a look's own still is in the chat
     /// now ([`Self::seeing`], [`Self::unseen`]): a held figure that needs no
     /// lookup is asked again from the picture alone ([`PICTURE_NOTE`]).
     seen: bool,
@@ -1256,7 +1256,7 @@ impl Hold {
         }
         if !std::mem::replace(&mut self.let_through, true) {
             eprintln!(
-                "lamp-voice second: request {}: a live figure in a line that asked none, words already out: said as it is (LAMP_LIVE_FACT_CHECKED)",
+                "pai-voice second: request {}: a live figure in a line that asked none, words already out: said as it is (PAI_LIVE_FACT_CHECKED)",
                 self.request
             );
         }
@@ -1286,7 +1286,7 @@ impl Hold {
     }
 
     /// Whether the turn carries a look's own still in the chat
-    /// (`LAMP_LOOK_FIGURES_SEEN`): a held figure that needs no lookup is then
+    /// (`PAI_LOOK_FIGURES_SEEN`): a held figure that needs no lookup is then
     /// asked again from the picture alone ([`Self::picture_only_due`]).
     pub(crate) fn seeing(mut self, seen: bool) -> Self {
         self.seen = seen;
@@ -1314,7 +1314,7 @@ impl Hold {
     }
 
     /// Whether the round's held figures are asked again from the picture
-    /// alone (`LAMP_LOOK_FIGURES_SEEN`): a look's own still is in the chat,
+    /// alone (`PAI_LOOK_FIGURES_SEEN`): a look's own still is in the chat,
     /// none of them needs a lookup ([`needs_lookup`]), and the turn was asked
     /// again neither so nor for a lookup. Read after [`Self::take`].
     pub(crate) fn picture_only_due(&self) -> bool {
@@ -1352,7 +1352,7 @@ impl Hold {
             "nothing said: can't read"
         };
         journal_reading(format!(
-            "lamp-voice second: request {}: the picture-only ask again ended in {ms} ms: {outcome}, {} figure(s) (LAMP_LOOK_FIGURES_SEEN)",
+            "pai-voice second: request {}: the picture-only ask again ended in {ms} ms: {outcome}, {} figure(s) (PAI_LOOK_FIGURES_SEEN)",
             self.request, self.reading_figures
         ));
         !said_any
@@ -1375,7 +1375,7 @@ impl Hold {
             return;
         };
         journal_reading(format!(
-            "lamp-voice second: request {}: the picture-only ask again ended in {} ms: {held} sentence(s) held for a lookup, {} figure(s) said (LAMP_LOOK_FIGURES_SEEN)",
+            "pai-voice second: request {}: the picture-only ask again ended in {} ms: {held} sentence(s) held for a lookup, {} figure(s) said (PAI_LOOK_FIGURES_SEEN)",
             self.request,
             at.elapsed().as_millis(),
             self.reading_figures
@@ -1391,7 +1391,7 @@ impl Hold {
         }
         let ms = self.reading_ms();
         journal_reading(format!(
-            "lamp-voice second: request {}: the picture-only ask again called {calls} function(s) after {ms} ms, {} figure(s) said (LAMP_LOOK_FIGURES_SEEN)",
+            "pai-voice second: request {}: the picture-only ask again called {calls} function(s) after {ms} ms, {} figure(s) said (PAI_LOOK_FIGURES_SEEN)",
             self.request, self.reading_figures
         ));
     }
@@ -1413,7 +1413,7 @@ impl Hold {
             "can't read"
         };
         journal_reading(format!(
-            "lamp-voice second: request {}: the picture-only ask again {how} {ms} ms: {outcome}, {} figure(s) (LAMP_LOOK_FIGURES_SEEN)",
+            "pai-voice second: request {}: the picture-only ask again {how} {ms} ms: {outcome}, {} figure(s) (PAI_LOOK_FIGURES_SEEN)",
             self.request, self.reading_figures
         ));
     }
@@ -1467,7 +1467,7 @@ impl Hold {
             && sentence.chars().any(char::is_alphanumeric)
         {
             eprintln!(
-                "lamp-voice second: request {}: the live figure's ask again said its first words {} ms after it was asked (LAMP_LIVE_FACT_CHECKED)",
+                "pai-voice second: request {}: the live figure's ask again said its first words {} ms after it was asked (PAI_LIVE_FACT_CHECKED)",
                 self.request,
                 at.elapsed().as_millis()
             );
@@ -1513,7 +1513,7 @@ impl Hold {
         self.bridged = true;
         self.dangling = false;
         eprintln!(
-            "lamp-voice second: request {}: the reply asked again doesn't go on from the words said before its hold: said the bridge (LAMP_LIVE_FACT_CHECKED)",
+            "pai-voice second: request {}: the reply asked again doesn't go on from the words said before its hold: said the bridge (PAI_LIVE_FACT_CHECKED)",
             self.request
         );
     }
@@ -1562,7 +1562,7 @@ impl Hold {
             // It goes on from the said words: no bridge.
             self.continuing = true;
             eprintln!(
-                "lamp-voice second: request {}: the reply asked again began with the {repeated} word(s) already said: not said again (LAMP_LIVE_FACT_CHECKED)",
+                "pai-voice second: request {}: the reply asked again began with the {repeated} word(s) already said: not said again (PAI_LIVE_FACT_CHECKED)",
                 self.request
             );
             let rest = after_words(&sentence, matched);
@@ -1613,7 +1613,7 @@ impl Hold {
         if name == crate::agent_tasks::START {
             if self.on && !self.task_answered {
                 eprintln!(
-                    "lamp-voice second: request {}: start_agent_task answered: the rounds after it are not judged (LAMP_LIVE_FACT_CHECKED, #8556)",
+                    "pai-voice second: request {}: start_agent_task answered: the rounds after it are not judged (PAI_LIVE_FACT_CHECKED, #8556)",
                     self.request
                 );
             }
@@ -1687,7 +1687,7 @@ impl Hold {
     pub(crate) fn could_not(&mut self) {
         if let Some(at) = self.asked_at.take() {
             eprintln!(
-                "lamp-voice second: request {}: the live figure's ask again ended in the line that it couldn't look it up {} ms after it was asked (LAMP_LIVE_FACT_CHECKED)",
+                "pai-voice second: request {}: the live figure's ask again ended in the line that it couldn't look it up {} ms after it was asked (PAI_LIVE_FACT_CHECKED)",
                 self.request,
                 at.elapsed().as_millis()
             );
@@ -1783,7 +1783,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_LOOK_FIGURES_SEEN` (lamp-6baf, 8 Dec, the look set's read-03:
+    /// `PAI_LOOK_FIGURES_SEEN` (lamp-6baf, 8 Dec, the look set's read-03:
     /// "how much is this?" of a price tag, held and asked again with
     /// `web_search` required). No reply's words back a figure, even "the tag
     /// says": in a look turn whose own still is in the chat, a held figure

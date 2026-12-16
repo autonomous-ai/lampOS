@@ -1,4 +1,4 @@
-//! The shared log kept on disk for a next-morning look (`lamp-bus
+//! The shared log kept on disk for a next-morning look (`pai-bus
 //! keep-logs DIR`, #699): one JSON line per log, in files of a bounded size
 //! and a bounded number, so it can never fill the card.
 //!

@@ -1,4 +1,4 @@
-//! `lamp-bus`: the bus from a shell. See `docs/bus.md`.
+//! `pai-bus`: the bus from a shell. See `docs/bus.md`.
 //!
 //! Everything here goes through the library the lamp's processes use, so a
 //! `tap` is an ordinary subscriber and can be as slow as it likes without a
@@ -18,7 +18,7 @@ use std::{
 };
 
 const USAGE: &str = "\
-usage: lamp-bus [--root PATH] COMMAND ...
+usage: pai-bus [--root PATH] COMMAND ...
 
   topics
       The topics under the root, how many listen, whether a value is kept
@@ -75,7 +75,7 @@ usage: lamp-bus [--root PATH] COMMAND ...
       Publish a recording again as replay, X times as fast (0: at once),
       each topic declared as the recording says it was.
 
-The root is --root, else $LAMP_BUS_ROOT, else /run/lampos-bus.
+The root is --root, else $PAI_BUS_ROOT, else /run/pai-bus.
 ";
 
 /// Every option takes one value.
@@ -193,11 +193,11 @@ fn main() -> ExitCode {
     match run(env::args().skip(1)) {
         Ok(status) => status,
         Err(Failure::Usage(why)) => {
-            eprintln!("lamp-bus: {why}\n\n{USAGE}");
+            eprintln!("pai-bus: {why}\n\n{USAGE}");
             ExitCode::from(2)
         }
         Err(Failure::Failed(why)) => {
-            eprintln!("lamp-bus: {why}");
+            eprintln!("pai-bus: {why}");
             ExitCode::FAILURE
         }
     }
@@ -301,7 +301,7 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
                     say(&line(&message));
                     if message.expired {
                         eprintln!(
-                            "lamp-bus: {}: the value expired {} ms ago",
+                            "pai-bus: {}: the value expired {} ms ago",
                             words[0],
                             age_ms(&message.header)
                                 .saturating_sub(message.header.expires_ms.unwrap_or(0))
@@ -445,7 +445,7 @@ fn announce(subscriber: &mut Subscriber) {
             Notice::OnTime => "messages are coming again",
             _ => continue,
         };
-        eprintln!("lamp-bus: {}: {what}", subscriber.topic());
+        eprintln!("pai-bus: {}: {what}", subscriber.topic());
     }
 }
 
@@ -513,7 +513,7 @@ fn endpoints(bus: &Bus, actions: bool) -> Result<ExitCode, Failure> {
         if !name.contains('/')
             || request.kind != Event
             || request.version != 1
-            || !matches!(stem.rsplit_once('/'), Some(("lamp_msgs", ty)) if !ty.is_empty())
+            || !matches!(stem.rsplit_once('/'), Some(("pai_msgs", ty)) if !ty.is_empty())
         {
             continue;
         }
@@ -700,11 +700,11 @@ fn tap(
             continue;
         };
         if message.publisher_restarted {
-            eprintln!("lamp-bus: {} began again", message.header.source);
+            eprintln!("pai-bus: {} began again", message.header.source);
         }
         if message.gap > 0 {
             eprintln!(
-                "lamp-bus: missed {} from {} before seq {}",
+                "pai-bus: missed {} from {} before seq {}",
                 message.gap, message.header.source, message.header.seq
             );
         }
@@ -768,7 +768,7 @@ fn logs(
     }
     let rejected = invalid + subscriber.malformed() + subscriber.wrong_type();
     if rejected > 0 {
-        eprintln!("lamp-bus: logs: passed over {rejected} malformed or non-log messages");
+        eprintln!("pai-bus: logs: passed over {rejected} malformed or non-log messages");
     }
     Ok(if count.is_some_and(|count| printed < count) {
         ExitCode::FAILURE
@@ -787,7 +787,7 @@ fn keep_logs(
 ) -> Result<ExitCode, Failure> {
     let until = lasting.map(|lasting| Instant::now() + lasting);
     eprintln!(
-        "lamp-bus: keep-logs: keeping {} and above in {}",
+        "pai-bus: keep-logs: keeping {} and above in {}",
         level.as_str(),
         kept.path().display()
     );
@@ -795,11 +795,11 @@ fn keep_logs(
     let mut failing = false;
     let said = |result: io::Result<()>, failing: &mut bool| match result {
         Ok(()) if *failing => {
-            eprintln!("lamp-bus: keep-logs: writing again");
+            eprintln!("pai-bus: keep-logs: writing again");
             *failing = false;
         }
         Err(error) if !*failing => {
-            eprintln!("lamp-bus: keep-logs: cannot write, counting what is lost: {error}");
+            eprintln!("pai-bus: keep-logs: cannot write, counting what is lost: {error}");
             *failing = true;
         }
         _ => {}
@@ -822,11 +822,11 @@ fn keep_logs(
         said(result, &mut failing);
     }
     if let Err(error) = kept.sync() {
-        eprintln!("lamp-bus: keep-logs: the last lines may not be on disk: {error}");
+        eprintln!("pai-bus: keep-logs: the last lines may not be on disk: {error}");
     }
     let rejected = invalid + subscriber.malformed() + subscriber.wrong_type();
     eprintln!(
-        "lamp-bus: keep-logs: kept {}, could not write {}, passed over {rejected} malformed or non-log messages",
+        "pai-bus: keep-logs: kept {}, could not write {}, passed over {rejected} malformed or non-log messages",
         kept.lines, kept.lost
     );
     Ok(ExitCode::SUCCESS)
@@ -992,7 +992,7 @@ impl Recording {
                 Ok(true) => ended.messages += 1,
                 Ok(false) => {
                     eprintln!(
-                        "lamp-bus: record: {} has reached {megabytes} MiB: no more of {} is recorded",
+                        "pai-bus: record: {} has reached {megabytes} MiB: no more of {} is recorded",
                         ended.path.display(),
                         ended.topic
                     );
@@ -1061,7 +1061,7 @@ fn record(
             continue;
         };
         eprintln!(
-            "lamp-bus: record: {} of {} in {}, {} missed{}",
+            "pai-bus: record: {} of {} in {}, {} missed{}",
             ended.messages,
             ended.topic,
             ended.path.display(),
@@ -1069,7 +1069,7 @@ fn record(
             if ended.full { ", file full" } else { "" }
         );
         if let Some(why) = ended.failed {
-            eprintln!("lamp-bus: record: {}: {why}", ended.topic);
+            eprintln!("pai-bus: record: {}: {why}", ended.topic);
             failed = true;
         }
     }
@@ -1162,7 +1162,7 @@ fn replay(bus: &Bus, file: &Path, speed: f64) -> Result<ExitCode, Failure> {
         match publisher.publish_bytes(header.at_us, &header.enc, &payload) {
             Ok(_) => sent += 1,
             Err(error) => {
-                eprintln!("lamp-bus: replay: line {}: {error}", index + 1);
+                eprintln!("pai-bus: replay: line {}: {error}", index + 1);
                 refused += 1;
             }
         }
@@ -1174,7 +1174,7 @@ fn replay(bus: &Bus, file: &Path, speed: f64) -> Result<ExitCode, Failure> {
             (delivered + totals.delivered, dropped + totals.dropped)
         });
     eprintln!(
-        "lamp-bus: replay: {sent} messages, {} delivered, {} dropped",
+        "pai-bus: replay: {sent} messages, {} delivered, {} dropped",
         totals.0, totals.1
     );
     Ok(if refused > 0 {

@@ -6,7 +6,7 @@ use tract_onnx::prelude::*;
 
 /// A model file pinned by size and SHA256. It is fetched separately and never
 /// committed; docs/endpoint-detection.md gives the download and the
-/// `lamp-turn-end --check-model` verification.
+/// `pai-turn-end --check-model` verification.
 #[derive(Clone, Copy, Debug)]
 pub struct ModelAsset {
     pub file_name: &'static str,

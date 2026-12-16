@@ -1,5 +1,5 @@
 //! What the owner linked in the app's Connectors, told to the voice's second
-//! route beside the owner's own spoken line (`LAMP_SERVICES_TOLD`, #5523).
+//! route beside the owner's own spoken line (`PAI_SERVICES_TOLD`, #5523).
 //!
 //! A marketing tester linked a service in the app on 6 Nov and asked the
 //! lamp about it: the lamp said that was the app's job and it didn't know.
@@ -11,25 +11,25 @@
 //! them; every other line, a guest's, the room's, a held one or a text, is
 //! told nothing, as `services_connected` tells them nothing (`OWNER_ONLY`).
 //!
-//! What is linked comes from `lamp-services` itself, `services_connected`
+//! What is linked comes from `pai-services` itself, `services_connected`
 //! on its tools socket, asked off the line's path as a line begins
 //! ([`crate::services::Linked`]): the note reads what was last said, never
-//! waits. With nothing linked, or `lamp-services` not telling, nothing is
+//! waits. With nothing linked, or `pai-services` not telling, nothing is
 //! told: the model asks `services_connected`, as before.
 //!
 //! The Live route is told the same note beside the owner's open line, once
 //! a session for each set of names ([`LiveTold`]): its session keeps what
 //! it was told, so a line that says the same again is not told again. As a
 //! session keeps it, a guest later in it would hear the names, so the Live
-//! route is told only in the private room (`LAMP_PRIVATE_ROOM`, every line
+//! route is told only in the private room (`PAI_PRIVATE_ROOM`, every line
 //! the owner's); and a session whose services are all since unlinked is
 //! told so once.
 //!
 //! Off unless the voice's environment says exactly `on`, and only with the
-//! services' folder (`LAMP_SERVICES=on`, `--services-dir`).
+//! services' folder (`PAI_SERVICES=on`, `--services-dir`).
 
 /// Where the second worker reads whether what is linked is told. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SERVICES_TOLD";
+pub const ENVIRONMENT: &str = "PAI_SERVICES_TOLD";
 
 /// Whether the switch `value` is on.
 pub fn on(value: Option<&str>) -> bool {
@@ -42,10 +42,10 @@ pub fn on_from_environment() -> bool {
 }
 
 /// What the model is told of `names`, the services linked now, and where
-/// one not among them is linked: the words `lamp-services` answers a call
+/// one not among them is linked: the words `pai-services` answers a call
 /// to an unlinked service with (`NOT_LINKED`, #6847), for a service of the
 /// lamp's catalogue ([`linkable`]) only; for any other, the lamp can't link
-/// it yet (`CANT_LINK`), as `lamp-services` answers (Thirteen's P2 on
+/// it yet (`CANT_LINK`), as `pai-services` answers (Thirteen's P2 on
 /// #7013: "How do I link my Outlook?" must not be sent to a screen with no
 /// Outlook). Without them the model, asked of a service missing from the
 /// list, never calls `service_read`, so never hears where to link it
@@ -217,7 +217,7 @@ mod tests {
 
     /// #5867: asked of a service not in the list, the model never calls
     /// `service_read`, so the told note and [`UNLINKED_NOTE`] say where one
-    /// is linked themselves, in the words `lamp-services` uses
+    /// is linked themselves, in the words `pai-services` uses
     /// (`NOT_LINKED`), and never the old Connectors section.
     #[test]
     fn the_told_notes_say_where_a_service_is_linked() {

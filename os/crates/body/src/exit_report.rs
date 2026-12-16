@@ -1,5 +1,5 @@
-//! `lamp-body exit-report`: the last exit report the body printed
-//! (`{"port":…,"body":{…}}`, as in `journalctl -u lamp-body`), as a few
+//! `pai-body exit-report`: the last exit report the body printed
+//! (`{"port":…,"body":{…}}`, as in `journalctl -u pai-body`), as a few
 //! plain lines for the morning report. Off the motion path: it only reads.
 
 use crate::Joint;
@@ -220,9 +220,9 @@ mod tests {
     /// and `arm_peak_temperature` are the lamp's; `peak_temperature` and
     /// `goal_writes` were not quoted and are made up. It predates
     /// `temperature_flaps`. A journal line before it is skipped.
-    const LAMP_4ACE_1525: &str = concat!(
-        "2026-10-17T15:25:30+0700 lamp-4ace lamp-body[811]: lamp-body: step 618580 a face is looked at\n",
-        "2026-10-17T15:25:38+0700 lamp-4ace lamp-body[811]: {\"port\":{\"inspection\":null},\"body\":{",
+    const PAI_4ACE_1525: &str = concat!(
+        "2026-10-17T15:25:30+0700 lamp-4ace pai-body[811]: pai-body: step 618580 a face is looked at\n",
+        "2026-10-17T15:25:38+0700 lamp-4ace pai-body[811]: {\"port\":{\"inspection\":null},\"body\":{",
         "\"steps\":618587,\"goal_writes\":618001,\"stood\":true,",
         "\"bad_reads\":[0,0,0,0,0],\"bad_temperatures\":[817,9354,2356,448,323],",
         "\"temperature_settles\":[[2,59,55],[2,61,55],[2,57,53],[2,56,51],[2,56,52],",
@@ -230,10 +230,10 @@ mod tests {
         "\"peak_temperature\":[50,48,47],\"arm_peak_temperature\":[62,58],",
         "\"peak_load\":[120,90,80],",
         "\"stop\":{\"kind\":\"bad_temperature\",\"joint\":2,\"temperature\":55,\"from\":60}}}\n",
-        "2026-10-17T15:25:53+0700 lamp-4ace systemd[1]: lamp-body.service: Scheduled restart job.\n",
+        "2026-10-17T15:25:53+0700 lamp-4ace systemd[1]: pai-body.service: Scheduled restart job.\n",
     );
 
-    const LAMP_4ACE_1525_LINES: &str = "at: 2026-10-17T15:25:38+0700 lamp-4ace lamp-body[811]:\n\
+    const PAI_4ACE_1525_LINES: &str = "at: 2026-10-17T15:25:38+0700 lamp-4ace pai-body[811]:\n\
          stop: base_pitch (joint 2): temperature unreadable; last read 55, last good 60\n\
          stood: yes, steps 618587\n\
          bad_temperatures: base_yaw 817, base_pitch 9354, elbow_pitch 2356, wrist_roll 448, wrist_pitch 323\n\
@@ -247,8 +247,8 @@ mod tests {
     #[test]
     fn lamp_4ace_1525_reads_as_plain_lines() {
         assert_eq!(
-            summary(LAMP_4ACE_1525),
-            Some(Found::Read(LAMP_4ACE_1525_LINES.to_owned()))
+            summary(PAI_4ACE_1525),
+            Some(Found::Read(PAI_4ACE_1525_LINES.to_owned()))
         );
     }
 
@@ -282,7 +282,7 @@ mod tests {
     /// the older one, which follows only labelled as not the newest.
     #[test]
     fn a_truncated_newest_report_is_said_not_replaced_by_an_older_one() {
-        let report = LAMP_4ACE_1525.lines().nth(1).unwrap();
+        let report = PAI_4ACE_1525.lines().nth(1).unwrap();
         let cut = report.replace("15:25:38", "16:00:00");
         let text = format!("{report}\n{}\n", &cut[..cut.len() / 2]);
         let Some(Found::Unreadable(out)) = summary(&text) else {
@@ -293,7 +293,7 @@ mod tests {
             "{out}"
         );
         assert!(
-            out.contains("\nat: 2026-10-17T16:00:00+0700 lamp-4ace lamp-body[811]:\n"),
+            out.contains("\nat: 2026-10-17T16:00:00+0700 lamp-4ace pai-body[811]:\n"),
             "{out}"
         );
         assert!(
@@ -309,12 +309,12 @@ mod tests {
 
     #[test]
     fn the_last_report_wins_and_none_is_none() {
-        let two = LAMP_4ACE_1525.replace("618587", "1") + LAMP_4ACE_1525;
+        let two = PAI_4ACE_1525.replace("618587", "1") + PAI_4ACE_1525;
         assert_eq!(
             summary(&two),
-            Some(Found::Read(LAMP_4ACE_1525_LINES.to_owned()))
+            Some(Found::Read(PAI_4ACE_1525_LINES.to_owned()))
         );
-        assert_eq!(summary("lamp-body: step 1\n"), None);
+        assert_eq!(summary("pai-body: step 1\n"), None);
         assert_eq!(
             summary("{\"port\":{},\"body\":null}"),
             Some(Found::Read(

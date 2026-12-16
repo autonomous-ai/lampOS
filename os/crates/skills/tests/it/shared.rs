@@ -1,5 +1,5 @@
 //! Shared packages (decision 4, "sharing from day one"; Ten on #3504, 28 Oct):
-//! a package its author signs (`lamp-skills pack --key-file KEY --author`)
+//! a package its author signs (`pai-skills pack --key-file KEY --author`)
 //! carries their public key, so any lamp checks it; the push path keeps a
 //! skill's name with that author (`control.md`, "Skills pushed from a
 //! computer"). A package unsigned, signed as the Store signs, changed after

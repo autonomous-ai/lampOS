@@ -22,7 +22,7 @@
 //!   one (the body resends every 2 s, `pai_body::bus_out::WAITING_RESEND`),
 //!   so a body started again and let go again is said again.
 //!
-//! Requires `LAMP_SAY=on` and `LAMP_BUS=on`.
+//! Requires `PAI_SAY=on` and `PAI_BUS=on`.
 use crate::say::{Answer, OwnAsks};
 use pai_bus::Bus;
 use pai_msgs::{Diagnostic, NameHeard};
@@ -119,7 +119,7 @@ impl BodyAsk {
 /// Start the reader when the bus is on. The voice can continue without it.
 pub fn start_from_environment(asks: OwnAsks) {
     if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
-        eprintln!("lamp-voice: the body's ask is not said: the bus is off");
+        eprintln!("pai-voice: the body's ask is not said: the bus is off");
         return;
     }
     let started = Bus::from_environment().and_then(|bus| {
@@ -130,7 +130,7 @@ pub fn start_from_environment(asks: OwnAsks) {
             .spawn(move || run(reports, names, &asks))
     });
     if let Err(error) = started {
-        eprintln!("lamp-voice: the body's ask is not said: {error}");
+        eprintln!("pai-voice: the body's ask is not said: {error}");
     }
 }
 
@@ -181,7 +181,7 @@ fn say(asks: &OwnAsks, line: &str) {
                     Err(_) => break "the voice has gone".into(),
                 }
             };
-            eprintln!("lamp-voice: the body's ask: {outcome}");
+            eprintln!("pai-voice: the body's ask: {outcome}");
         });
 }
 

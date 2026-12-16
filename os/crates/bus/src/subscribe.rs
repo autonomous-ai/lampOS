@@ -239,7 +239,7 @@ impl Subscriber {
             bus,
             "voice/privacy",
             "privacy_record",
-            Some("lamp_msgs/MicrophonePrivacy"),
+            Some("pai_msgs/MicrophonePrivacy"),
             None,
         )?;
         subscriber.history = Some(crate::privacy_recording::CaptureState::default());

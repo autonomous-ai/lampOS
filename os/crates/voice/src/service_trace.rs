@@ -490,7 +490,7 @@ impl ServiceTrace {
             Err(_) => false,
         };
         if !shared {
-            eprintln!("lamp-voice serve: session reader unavailable; metadata remains private");
+            eprintln!("pai-voice serve: session reader unavailable; metadata remains private");
         }
         let mut writer = Self::spawn_with_reader_health(store, !shared)?;
         writer.shared_metadata = shared;
@@ -655,7 +655,7 @@ fn writer_loop(mut queue: Consumer<Packet>, mut store: impl Store, health: &Heal
                 #[cfg(test)]
                 health.progress.mark(progress::Phase::Warning, None);
                 eprintln!(
-                    "lamp-voice serve: metadata events dropped; conversation authority is unaffected"
+                    "pai-voice serve: metadata events dropped; conversation authority is unaffected"
                 );
             }
             #[cfg(test)]
@@ -672,7 +672,7 @@ fn writer_loop(mut queue: Consumer<Packet>, mut store: impl Store, health: &Heal
         // At most one bounded line; stderr backpressure stalls only this worker.
         #[cfg(test)]
         health.progress.mark(progress::Phase::ErrorReport, None);
-        eprintln!("lamp-voice serve: metadata writer failed; conversation authority is unaffected");
+        eprintln!("pai-voice serve: metadata writer failed; conversation authority is unaffected");
     }
     // Includes the queue/store destructors before the outer Returned mark.
     #[cfg(test)]

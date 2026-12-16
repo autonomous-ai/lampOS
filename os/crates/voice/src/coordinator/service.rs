@@ -55,12 +55,12 @@ fn supervise_with_installed_skill(
     trace.onboarding_definition =
         paths.and_then(|_| match crate::onboarding::skill::read_installed(skills) {
             Ok(definition) => {
-                eprintln!("lamp-voice: onboarding skill loaded for this service invocation");
+                eprintln!("pai-voice: onboarding skill loaded for this service invocation");
                 Some(std::sync::Arc::new(definition))
             }
             Err(_) => {
                 eprintln!(
-                    "lamp-voice: onboarding skill unavailable; walk disabled until Voice restarts"
+                    "pai-voice: onboarding skill unavailable; walk disabled until Voice restarts"
                 );
                 None
             }
@@ -314,7 +314,7 @@ fn run_service_loop(
                     checkpoint,
                     "verified_privacy_unavailable_cleanup",
                 );
-                eprintln!("lamp-voice: microphones closed until the switch can be read: {error}");
+                eprintln!("pai-voice: microphones closed until the switch can be read: {error}");
                 // The privacy worker distinguishes timing faults from other failures (#9142).
                 let why = error.to_string();
                 let reason = if why.contains(&format!(
@@ -864,7 +864,7 @@ mod tests {
         assert!(!super::super::asleep_face_allowed(false, true));
     }
 
-    /// A lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`): its wait
+    /// A lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`): its wait
     /// paints no physical-mute indication, so its ring is as with the route
     /// off: the asleep face and the tap face both show.
     /// With a slide (`on`) they stay off, as before.
@@ -999,8 +999,8 @@ mod tests {
         assert_eq!(muted[0]["reason"], "privacy_unreadable");
     }
 
-    /// A tester's lamp, 11 Nov: lamp-cloud's `ready` to the app-make
-    /// socket was refused 205 times over three hours while lamp-voice sat
+    /// A tester's lamp, 11 Nov: pai-cloud's `ready` to the app-make
+    /// socket was refused 205 times over three hours while pai-voice sat
     /// in the privacy wait, the switch unreadable; the socket was bound
     /// only by a run, after the wait. Bound before the first wait (as
     /// `run_source` binds it), it answers through a closed switch, an

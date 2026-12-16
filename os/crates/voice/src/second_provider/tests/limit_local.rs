@@ -12,12 +12,12 @@ fn an_unmatched_line_is_journaled_by_its_word_count_only() {
     let line = limit_local_unmatched_line(7, "Hey Lamp, what's the weather like?");
     assert_eq!(
         line,
-        "lamp-voice second: request 7: limit_local: no plain ask matched (6 words)"
+        "pai-voice second: request 7: limit_local: no plain ask matched (6 words)"
     );
     assert!(!line.to_lowercase().contains("weather"));
 }
 
-/// What lamp-actions answers (`pai_actions::Outcome::line_for`): a done step with its line, a refusal for the
+/// What pai-actions answers (`pai_actions::Outcome::line_for`): a done step with its line, a refusal for the
 /// cooler step.
 fn told(name: &str) -> Value {
     let short = |say: &str| json!({"result": "done", "next": crate::second_provider::probe::tools::SHORT_NEXT, "say": say});
@@ -293,7 +293,7 @@ async fn only_at_the_limit() {
 
 /// The latency (#7346: within about 1 s of the line's end): from the line's
 /// end to its line's first audio on the wall clock, with the speech to text
-/// and the chat's refusal answering at once and lamp-actions taking 300 ms,
+/// and the chat's refusal answering at once and pai-actions taking 300 ms,
 /// as a light step's confirm on a lamp may. What is left of the budget is
 /// for the speech to text and, for the run's first ask only, the relay's
 /// 429.

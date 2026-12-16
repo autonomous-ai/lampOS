@@ -11,7 +11,7 @@ publish.workspace = true
 # file; the binary (`lamp-apps asked`, `lamp-apps start-all`) is run by units
 # that land with piece C.
 [[bin]]
-name = "lamp-apps-manage"
+name = "pai-apps-manage"
 path = "src/main.rs"
 
 [dependencies]

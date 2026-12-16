@@ -22,7 +22,7 @@ pub const MAX_PLAYOUT_FRAMES: usize = 128;
 /// already taken ("input is duplicate or out of order"): a new session starts
 /// the mark's count again but never its time. And one that arrives later than
 /// `voice_stale_us` (500 ms) is stale. Only a voice process 33 sessions old
-/// that is still running could come back, and `lamp-voice.service` (one unit,
+/// that is still running could come back, and `pai-voice.service` (one unit,
 /// `KillMode=mixed`) does not allow that.
 pub const MAX_VOICE_SESSIONS: usize = 32;
 const STREAMS: usize = 21;
@@ -75,7 +75,7 @@ pub enum Input {
         stamp: ClockStamp,
         value: NameHeard,
     },
-    /// A sound that rose suddenly out of the room's quiet (`lamp-ears`).
+    /// A sound that rose suddenly out of the room's quiet (`pai-ears`).
     Sudden {
         stamp: ClockStamp,
         value: SuddenSound,
@@ -492,7 +492,7 @@ impl Engine {
         &self.clock_id
     }
 
-    /// `LAMP_REST_THROUGH_SOUNDS=on` (#1672): asleep for the night, the
+    /// `PAI_REST_THROUGH_SOUNDS=on` (#1672): asleep for the night, the
     /// voice thinking does not wake the lamp, only its own answer does. Its
     /// counted name stirs it (the head rises a little) and it settles back
     /// if no answer comes within 5 s (#4285); a touch and a reminder wake it
@@ -523,7 +523,7 @@ impl Engine {
     /// sleeps by its own schedule again.
     ///
     /// FALLBACK (#940, for one release): no claim, or a stale one, is a
-    /// lamp-skills that is down or older than night-sleep, so the built-in
+    /// pai-skills that is down or older than night-sleep, so the built-in
     /// schedule runs as it did before skills held the night. The release
     /// after removes it.
     pub fn set_sleep_claim(&mut self, now_us: u64, claim: Option<&pai_msgs::ExpressionSleepClaim>) {

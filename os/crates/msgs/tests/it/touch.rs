@@ -133,7 +133,7 @@ fn touch_topics_are_explicit_and_leave_v1_inventory_unchanged() {
     assert_eq!(TouchState::declaration().lifespan_ms, Some(300));
     assert_eq!(HeadPet::declaration().kind, Kind::Event);
     assert_eq!(HeadPet::declaration().lifespan_ms, Some(500));
-    assert_eq!(HeadPet::declaration().type_name, "lamp_msgs/HeadPet");
+    assert_eq!(HeadPet::declaration().type_name, "pai_msgs/HeadPet");
 }
 #[test]
 fn additive_fields_on_events_preserve_requests_without_granting_permission() {
@@ -623,7 +623,7 @@ fn pet() -> HeadPet {
     }
 }
 
-/// #3997: `lamp_msgs/HeadPet` on `controls/pet` writes and reads back, a
+/// #3997: `pai_msgs/HeadPet` on `controls/pet` writes and reads back, a
 /// newer writer's extra field is passed over, and a missing one refuses.
 #[test]
 fn a_head_pet_round_trips_ignores_an_extra_field_and_refuses_a_missing_one() {

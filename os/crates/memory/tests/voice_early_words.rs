@@ -1,5 +1,5 @@
 //! What was said before a lone face was known follows that person (#2176,
-//! 5a): Voice's Days client, with `LAMP_MEMORY_EARLY_WORDS` switched on for
+//! 5a): Voice's Days client, with `PAI_MEMORY_EARLY_WORDS` switched on for
 //! this process, against the real store on a socket. A room exchange and a
 //! thing kept, then the one face known as A, with no other face seen: both
 //! are A's in the store and in A's recall. With a second face seen in the

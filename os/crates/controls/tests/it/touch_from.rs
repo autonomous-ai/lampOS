@@ -22,7 +22,7 @@ use std::{
 };
 
 const CLOCK: &str = "touch-from-test";
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-controls");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-controls");
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// Short: a subscriber's socket path must fit in 103 bytes.
@@ -204,8 +204,8 @@ fn serve_takes_the_flag_with_touch_and_names_the_test_input() {
     let serve = || {
         let mut command = Command::new(PROGRAM);
         command
-            .env_remove("LAMP_PRIVACY_CONTROLS")
-            .env("LAMP_BUS_ROOT", root.0.join("bus"))
+            .env_remove("PAI_PRIVACY_CONTROLS")
+            .env("PAI_BUS_ROOT", root.0.join("bus"))
             .args([
                 "serve",
                 "--clock-id",
@@ -234,7 +234,7 @@ fn serve_takes_the_flag_with_touch_and_names_the_test_input() {
     let said = String::from_utf8_lossy(&on.stderr);
     assert!(on.status.success(), "{said}");
     assert!(
-        said.contains("lamp-controls: head pads from a test input:"),
+        said.contains("pai-controls: head pads from a test input:"),
         "{said}"
     );
     let state: TouchState = Bus::new(root.0.join("bus"))
@@ -277,8 +277,8 @@ fn no_deployed_unit_passes_touch_from() {
     assert!(
         units.iter().any(|unit| unit
             .file_name()
-            .is_some_and(|name| name == "lamp-controls.service")),
-        "no lamp-controls unit found under deploy/"
+            .is_some_and(|name| name == "pai-controls.service")),
+        "no pai-controls unit found under deploy/"
     );
     for unit in &units {
         let text = fs::read_to_string(unit).unwrap();

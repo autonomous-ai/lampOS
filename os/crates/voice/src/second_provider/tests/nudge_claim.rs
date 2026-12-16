@@ -2,7 +2,7 @@
 //! `wellbeing_nudges` that did it (#7878: on lamp-06c1 at 14432, 19 Nov
 //! 10:38, "Lamp, stop the water nudges for today." got no call and "I've
 //! turned off the water nudge for today.", and the nudge came again). With
-//! `LAMP_ACTION_CLAIM_CHECKED` and `LAMP_NUDGE_CLAIM_CHECKED`
+//! `PAI_ACTION_CLAIM_CHECKED` and `PAI_NUDGE_CLAIM_CHECKED`
 //! ([`Engine::checking_nudge_claims`]), such a reply is not said: the model
 //! is asked again once with [`crate::action_claim::NOTE`], and a second
 //! miss is said as [`crate::action_claim::NOT_DONE_LINE`]. A real stop is
@@ -165,7 +165,7 @@ fn a_nudge_stopped_by_its_call_is_said_as_it_is() {
     assert_eq!(went.called, [NUDGE_TOOL], "{went:?}");
 }
 
-/// Off (`LAMP_NUDGE_CLAIM_CHECKED` unset): the claim is said as before,
+/// Off (`PAI_NUDGE_CLAIM_CHECKED` unset): the claim is said as before,
 /// exactly the fault, so the switch is what changes it.
 #[test]
 fn off_the_claim_is_said_as_before() {

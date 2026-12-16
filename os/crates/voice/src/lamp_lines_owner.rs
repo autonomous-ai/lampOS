@@ -1,9 +1,9 @@
-//! The lamp's own lines in its owner's scope (`LAMP_LAMP_LINES_OWNER`,
+//! The lamp's own lines in its owner's scope (`PAI_LAMP_LINES_OWNER`,
 //! #9373): a line the lamp begins itself (a skill's say, a wellbeing nudge,
 //! a reminder, an agent's task news) is said to its owner on a personal
 //! lamp, so it is read and kept as the owner's, not the room's.
 //!
-//! - **The owner's**, with the switch and `LAMP_DESK_OWNER_HOLD` on, an
+//! - **The owner's**, with the switch and `PAI_DESK_OWNER_HOLD` on, an
 //!   owner bound ([`crate::known_faces::owner_snapshot`]'s memory id), and
 //!   nobody else at the desk ([`crate::at_desk`]: the owner or nobody).
 //! - Else **the room's**, as before: no owner, someone known or unknown
@@ -24,7 +24,7 @@ use crate::at_desk::AtDesk;
 use crate::provider_worker::ProviderInput;
 
 /// Only the exact value `on`.
-pub const ENVIRONMENT: &str = "LAMP_LAMP_LINES_OWNER";
+pub const ENVIRONMENT: &str = "PAI_LAMP_LINES_OWNER";
 
 static ON: OnceLock<bool> = OnceLock::new();
 
@@ -76,7 +76,7 @@ fn whose_of(own: bool, owner: Option<String>, desk: AtDesk) -> Option<String> {
 /// before, otherwise. The one rule every keeper of a lamp line asks, so the
 /// thread's note and the answer's scope agree.
 pub fn of(input: &ProviderInput) -> Option<String> {
-    // With `LAMP_DESK_OWNER_HOLD` off the desk always reads nobody, so the
+    // With `PAI_DESK_OWNER_HOLD` off the desk always reads nobody, so the
     // owner's memory would be read whoever is there (the Reviewer-lead's
     // P2 on #9383): the room's, as before.
     if !on() || !crate::at_desk::on() {
@@ -109,7 +109,7 @@ pub fn of(input: &ProviderInput) -> Option<String> {
     whose_of(own, owner, crate::at_desk::now())
 }
 
-/// For tests: `LAMP_DESK_OWNER_HOLD` on for the calling thread, with the
+/// For tests: `PAI_DESK_OWNER_HOLD` on for the calling thread, with the
 /// process-wide desk held and emptied (nobody at it) while the guard lives.
 #[cfg(test)]
 pub(crate) fn desk_held_for_test() -> std::sync::MutexGuard<'static, ()> {
@@ -200,7 +200,7 @@ mod tests {
         crate::at_desk::set_on_for_test(false);
     }
 
-    /// The Reviewer-lead's P2 on #9383: with `LAMP_DESK_OWNER_HOLD` off the
+    /// The Reviewer-lead's P2 on #9383: with `PAI_DESK_OWNER_HOLD` off the
     /// desk can't say who is there, so each kind stays the room's, owner or
     /// not.
     #[test]

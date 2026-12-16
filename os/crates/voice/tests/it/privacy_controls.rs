@@ -181,7 +181,7 @@ fn off_selects_original_worker_and_touches_no_path() {
     }
     assert_eq!(
         selected_root(Some("on"), None).unwrap().unwrap().to_str(),
-        Some("/run/lampos-bus")
+        Some("/run/pai-bus")
     );
     assert!(selected_root(Some("on"), Some("relative")).is_err());
     assert_eq!(
@@ -460,7 +460,7 @@ fn no_slide_selects_the_route_and_reaches_the_worker_only_as_an_argument() {
     let (root, route) = selected(Some("no-slide"), None).unwrap().unwrap();
     assert_eq!(
         (root.to_str(), route),
-        (Some("/run/lampos-bus"), Route::NoSlide)
+        (Some("/run/pai-bus"), Route::NoSlide)
     );
     assert_eq!(
         selected_root(Some("no-slide"), Some("/tmp/b"))

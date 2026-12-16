@@ -124,7 +124,7 @@ pub(crate) fn ensure_through(
     fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
     let temporary = folder.join(format!(".{name}.fetching"));
     eprintln!(
-        "lamp-sim: fetching {name} ({} bytes) from the product's model release, once: {}",
+        "pai-sim: fetching {name} ({} bytes) from the product's model release, once: {}",
         pin.bytes, pin.url
     );
     let fetched = download(&pin.url, &temporary, "=https", CONNECT_S, STALL_S, set)

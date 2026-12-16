@@ -1,4 +1,4 @@
-//! `lamp-voice-eval endpoint` as a played test runs it: a session folder
+//! `pai-voice-eval endpoint` as a played test runs it: a session folder
 //! with its records in `metadata/`, read at any depth and in any file order,
 //! and the exit code saying whether the end of speech worked.
 use std::{fs, path::PathBuf, process::Command};
@@ -15,7 +15,7 @@ fn session(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_lamp-voice-eval"))
+    Command::new(env!("CARGO_BIN_EXE_pai-voice-eval"))
         .arg("endpoint")
         .args(args)
         .output()

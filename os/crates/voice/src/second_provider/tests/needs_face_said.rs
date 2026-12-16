@@ -1,4 +1,4 @@
-//! A keep refused for want of a known face (`LAMP_MEMORY_PERSONAL_NEEDS_FACE`,
+//! A keep refused for want of a known face (`PAI_MEMORY_PERSONAL_NEEDS_FACE`,
 //! #7877): on lamp-e82d, 19 Nov, "remember that …" lines said with nobody
 //! known kept nothing, and the reply was the model's own, which may say "Got
 //! it". A line that only asks to keep, whose every `remember` came back

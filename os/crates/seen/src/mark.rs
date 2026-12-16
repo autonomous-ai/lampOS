@@ -2,7 +2,7 @@
 //! a frame would go out, this part asks the ring for its mark
 //! (`light/mark`, `pai_msgs::RingMark`, asker `lamp_seen`, `camera`, a
 //! `blink`), and a frame may pass only once the ring said it drew it
-//! (`light/mark_drawn`, `pai_msgs::RingMarkDrawn`), as lamp-control's
+//! (`light/mark_drawn`, `pai_msgs::RingMarkDrawn`), as pai-control's
 //! camera does (docs/control.md, "The camera").
 //!
 //! [`Marked`] wraps the frames' [`Sink`] at its boundary, so it holds for
@@ -56,7 +56,7 @@ pub const BLINK_US: u64 = 600_000;
 /// takes no frame older than the time since the draw can be met.
 pub const FRESH_US: u64 = 40_000;
 /// A frame passes only while the ring said it drew the mark this recently,
-/// as lamp-control's `camera::MARK_SHOWN_WITHIN`.
+/// as pai-control's `camera::MARK_SHOWN_WITHIN`.
 pub const SHOWN_WITHIN_US: u64 = 1_000_000;
 /// An ask the ring has not said it drew within this: asked again, and
 /// still no frame.

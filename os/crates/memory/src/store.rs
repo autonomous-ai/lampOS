@@ -742,7 +742,7 @@ impl Store {
         if let Err(TryLockError::WouldBlock) = held.try_lock() {
             return Err(io::Error::new(
                 io::ErrorKind::ResourceBusy,
-                format!("{} is open in another lamp-memory", options.dir.display()),
+                format!("{} is open in another pai-memory", options.dir.display()),
             ));
         }
         // Check under the same directory lock used by the opt-in importer.

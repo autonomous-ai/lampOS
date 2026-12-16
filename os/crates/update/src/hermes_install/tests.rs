@@ -2600,8 +2600,8 @@ fn too_little_free_space_is_no_space_and_nothing_is_made() {
 /// names Hermes's folder.
 #[test]
 fn the_product_units_turn_the_lamps_hermes_on_for_voice_work() {
-    let tasks = include_str!("../../../../deploy/product/lamp-tasks.service");
-    let cloud = include_str!("../../../../deploy/product/lamp-cloud.service");
+    let tasks = include_str!("../../../../deploy/product/pai-tasks.service");
+    let cloud = include_str!("../../../../deploy/product/pai-cloud.service");
     let serve = tasks
         .lines()
         .find(|line| line.starts_with("ExecStart="))
@@ -2921,7 +2921,7 @@ fn a_net_run_shows_the_bridge_brings_lo_up_and_starts_the_relay() {
     // The relay's own program is lamp-tasks.service's, under /opt, which
     // the script never hides.
     let unit = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product/lamp-tasks.service"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product/pai-tasks.service"),
     )
     .unwrap();
     assert!(unit.contains(&format!("ExecStart={RELAY} serve ")));

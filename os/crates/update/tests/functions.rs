@@ -15,7 +15,7 @@
 use pai_update::install;
 use std::process::Command;
 
-const VOICE: &str = include_str!("../../../deploy/product/lamp-voice.service");
+const VOICE: &str = include_str!("../../../deploy/product/pai-voice.service");
 /// Set only for the run in a process of its own: the folder of the
 /// catalogs it reads, there as the product's `LAMP_ACTIONS_DIR`.
 const CATALOGS: &str = "LAMP_TEST_PRODUCT_CATALOGS";
@@ -765,7 +765,7 @@ fn the_generic_voice_declares_the_clock_and_receives_time_and_session_context() 
             command.env_remove(name);
         }
     }
-    for (name, value) in voice_environment(include_str!("../../../deploy/units/lamp-voice.service"))
+    for (name, value) in voice_environment(include_str!("../../../deploy/units/pai-voice.service"))
     {
         command.env(name, value);
     }

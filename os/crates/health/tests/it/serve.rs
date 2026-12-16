@@ -709,7 +709,7 @@ fn the_boards_heat_is_published_with_each_reading_and_a_change_is_said_once() {
         assert_eq!(message.header.source, "health");
         assert_eq!(message.header.expires_ms, Some(15_000));
         // Stamped on the boot clock readers age it by (Twelve's HOLD on
-        // #7927), not on lamp-health's own start: else a lamp-health
+        // #7927), not on pai-health's own start: else a pai-health
         // started more than 15 s after boot reads as expired, so ok.
         let now = pai_bus::monotonic_us();
         assert!(
@@ -983,7 +983,7 @@ fn a_topic_that_cannot_be_published_is_said_once_and_the_rest_goes_on() {
         |_| {},
         None,
         |rig| {
-            // A file where the directory of `lamp/health` would be.
+            // A file where the directory of `robot/health` would be.
             fs::remove_dir_all(rig.root.join("lamp")).unwrap();
             fs::write(rig.root.join("lamp"), b"in the way").unwrap();
         },
@@ -1014,14 +1014,14 @@ fn a_topic_that_cannot_be_published_is_said_once_and_the_rest_goes_on() {
     assert_eq!(
         about[0],
         &Note::NotPublishing {
-            topic: "lamp/health",
+            topic: "robot/health",
             kind: io::ErrorKind::NotADirectory
         }
     );
     let Note::Publishing { topic, unpublished } = about[1] else {
         panic!("{about:?}");
     };
-    assert_eq!(*topic, "lamp/health");
+    assert_eq!(*topic, "robot/health");
     // Every health that went nowhere, and nothing of the other topics.
     assert!(*unpublished >= 1);
     assert_eq!(totals.unpublished, *unpublished);
@@ -1065,11 +1065,11 @@ fn every_note_is_one_line_about_the_program_or_the_lamps_level() {
             message: "voice: has never reported".into(),
         },
         Note::NotPublishing {
-            topic: "lamp/health",
+            topic: "robot/health",
             kind: io::ErrorKind::NotADirectory,
         },
         Note::Publishing {
-            topic: "lamp/health",
+            topic: "robot/health",
             unpublished: 7,
         },
         Note::BoardUnread {
@@ -1098,8 +1098,8 @@ fn every_note_is_one_line_about_the_program_or_the_lamps_level() {
             "health ok -> warn: board: cpul_thermal_zone is at 66 °C: the board slows itself down from 70",
             "health warn -> ok",
             "health stale: voice: has never reported",
-            "lamp/health cannot be published (not a directory): it is tried again each second",
-            "lamp/health is published again; unpublished=7",
+            "robot/health cannot be published (not a directory): it is tried again each second",
+            "robot/health is published again; unpublished=7",
             "the board cannot be read: cpu_load (/proc/loadavg: No such file or directory (os error 2))",
             "the board is read again",
             "a message on diagnostics is not a report: such messages are passed over",
@@ -1107,8 +1107,8 @@ fn every_note_is_one_line_about_the_program_or_the_lamps_level() {
             "diagnostics cannot be received from (permission denied)",
             "diagnostics is received from again",
             "more than 64 parts report: the newcomers are not kept",
-            "lamp/selftest cannot be received from (permission denied): the health goes on without it",
-            "a message on lamp/selftest is not a whole run: it is passed over",
+            "robot/selftest cannot be received from (permission denied): the health goes on without it",
+            "a message on robot/selftest is not a whole run: it is passed over",
         ]
     );
     assert!(lines.iter().all(|line| !line.contains('\n')));
@@ -1212,7 +1212,7 @@ fn selftest(parts: &[(&str, Verdict, &str)]) -> SelfTest {
 }
 
 /// #812: a lamp says a part has failed before its person finds out. A run
-/// that failed a part, kept on `lamp/selftest` before the loop began, makes
+/// that failed a part, kept on `robot/selftest` before the loop began, makes
 /// the lamp `error`, naming the part and why; a message that is no whole run
 /// is passed over and said once; a run that could not check that part
 /// leaves it failed; the next run, where it passed, makes the lamp well
@@ -1307,7 +1307,7 @@ fn a_part_the_selftest_failed_is_in_the_lamps_health_until_a_run_passes() {
     rig.stop();
 }
 
-/// Says the voice's `link`, then waits for `lamp/online` to say `wanted`,
+/// Says the voice's `link`, then waits for `robot/online` to say `wanted`,
 /// from `from`.
 fn link_then_online(
     voice: &mut Publisher,

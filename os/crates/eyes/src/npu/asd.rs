@@ -1,4 +1,4 @@
-//! Light-ASD's two encoders on lamp-npu's faces socket (#9157; the contract,
+//! Light-ASD's two encoders on pai-npu's faces socket (#9157; the contract,
 //! lamp-vision-evals `data/attention-climb-20261208/ASD-CONTRACT.md` §1):
 //! `asd_visual` takes one second of a face's crops, 25 frames of 112 x 112
 //! grey, already normalised as Light-ASD's visual front end does
@@ -162,7 +162,7 @@ mod tests {
         dir
     }
 
-    /// A stand-in lamp-npu: answers one ask with `answer` and `numbers`,
+    /// A stand-in pai-npu: answers one ask with `answer` and `numbers`,
     /// and gives back what it was asked.
     fn stand_in(
         answer: Value,
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_busy_answered_before_the_crops_are_read_is_busy_not_a_failure() {
-        // lamp-npu with three of Light-ASD's asks already waiting answers
+        // pai-npu with three of Light-ASD's asks already waiting answers
         // `busy` from the line alone and closes, the 1.25 MB of crops unread:
         // the write fails, and the answer is still read, so the ask is `busy`
         // (never against the breaker), not a failure.

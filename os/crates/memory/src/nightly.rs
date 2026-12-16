@@ -60,7 +60,7 @@ pub const WITHIN_DAYS: u32 = 60;
 pub const MAX_ITEMS: u64 = 512;
 /// Pending nightly jobs of one person.
 pub const MAX_PENDING: u64 = 8;
-/// Settle (#9682, the voice's `LAMP_MEMORY_NIGHTLY_SETTLE`): the similar
+/// Settle (#9682, the voice's `PAI_MEMORY_NIGHTLY_SETTLE`): the similar
 /// older items one record finds at most, and all a prepare gives at most.
 pub const SETTLE_EACH: usize = 8;
 pub const SETTLE_MOST: usize = 32;
@@ -102,7 +102,7 @@ const LABEL_BYTES: usize = 32;
 pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const JOB_MS: u64 = DAY_MS;
 /// How many days back a day's pass may still run: the voice's
-/// `pai_voice::nightly::DAYS_BACK`, mirrored (lamp-voice never links this
+/// `pai_voice::nightly::DAYS_BACK`, mirrored (pai-voice never links this
 /// crate) and pinned equal by `tests/nightly_days_back.rs`. A forget marks
 /// today and these days before it ([`Days::forget_mark`]).
 pub const DAYS_BACK: u32 = 3;
@@ -1302,7 +1302,7 @@ impl Days {
         tx.commit()?;
         let total_dropped: u64 = dropped.values().sum();
         eprintln!(
-            "lamp-memory: nightly_apply kept {} item(s), dropped {total_dropped}",
+            "pai-memory: nightly_apply kept {} item(s), dropped {total_dropped}",
             ids.len()
         );
         Ok(answer)

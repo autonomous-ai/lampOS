@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(made, MADE_TOPICS);
         let found = vec![
             Found::new("a/b", "json", UNKNOWN),
-            Found::new("c", "lamp_msgs/X", LATEST),
+            Found::new("c", "pai_msgs/X", LATEST),
         ];
         assert!(table.update(&found));
         assert!(!table.update(&found), "nothing new");
@@ -418,12 +418,12 @@ mod tests {
         let before = id(&table, "a/b").unwrap();
         assert!(table.update(&[
             Found::new("a/b", "json", UNKNOWN),
-            Found::new("c", "lamp_msgs/Y", LATEST),
+            Found::new("c", "pai_msgs/Y", LATEST),
         ]));
         assert_eq!(id(&table, "a/b"), Some(before));
         assert_eq!(
             table.get(id(&table, "c").unwrap()).unwrap().schema_name,
-            "lamp_msgs/Y"
+            "pai_msgs/Y"
         );
         assert!(table.update(&[]));
         assert_eq!(

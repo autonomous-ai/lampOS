@@ -1,5 +1,5 @@
 //! A keep the model's own words doubt (#7739, `probe-tools ... --doubt`,
-//! `LAMP_MEMORY_UNSURE_NOT_KEPT`): speech can't make that doubt on a lamp
+//! `PAI_MEMORY_UNSURE_NOT_KEPT`): speech can't make that doubt on a lamp
 //! on demand, so this injects it and asks the real model for what follows.
 //!
 //! One line, "Remember that my favourite flower is a renunculus.", in two
@@ -353,7 +353,7 @@ pub async fn run(
     let model = &config.hosted.deepseek_model;
     let actions = pai_env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
         .filter(|dir| !dir.is_empty())
-        .map_or_else(|| "/run/lampos-actions".into(), std::path::PathBuf::from);
+        .map_or_else(|| "/run/pai-actions".into(), std::path::PathBuf::from);
     let tools = super::tools::functions(Some(actions));
     let count = tools.len();
     let chat = |tools: Vec<pai_gemini::Tool>| {

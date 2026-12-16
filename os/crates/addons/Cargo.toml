@@ -20,5 +20,5 @@ tempfile = "3"
 workspace = true
 
 [[bin]]
-name = "lamp-addons"
+name = "pai-addons"
 path = "src/main.rs"

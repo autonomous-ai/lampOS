@@ -1,0 +1,29 @@
+# lampOS name: hears "Hey Lamp" in what the microphone hears and says so on the bus (os/docs/name.md).
+# It decides nothing. It needs the voice's unit to publish the sound (PAI_BUS_AUDIO=on there).
+# Template: replace every @NAME@ (README.md here).
+# Type=simple until it calls the keeper's helper.
+[Unit]
+Description=lampOS name (pai-name)
+ConditionHost=@UNIT_ID@
+PartOf=pai.target
+After=pai-voice.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=@LAMP_USER@
+Group=@LAMP_USER@
+Slice=pai-parts.slice
+# A little below ordinary, on the board's fast processors (@FAST_CPUS@, for example 4 5).
+Nice=5
+CPUAffinity=@FAST_CPUS@
+ExecStart=/opt/pai/name/@NAME_SHA256@/pai-name --models /opt/pai/name/models --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+SyslogIdentifier=pai-name
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=pai.target

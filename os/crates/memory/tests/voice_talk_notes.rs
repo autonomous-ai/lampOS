@@ -1,5 +1,5 @@
 //! Talk notes (#1693's long-conversation plan, step 3,
-//! `LAMP_CONVERSATION_SUMMARY`): at a conversation's end its running note
+//! `PAI_CONVERSATION_SUMMARY`): at a conversation's end its running note
 //! is kept in its own scope, the room's included, with its day; a recall
 //! finds it, the asker's marked theirs and the room's told as the room's,
 //! another person's never; a forget of the conversation takes it. Through
@@ -326,7 +326,7 @@ fn a_conversations_end_keeps_its_talk_note_in_its_scope_and_recall_finds_it() {
 
 const NEEDS_FACE_TEST: &str = "with_needs_face_a_room_conversation_keeps_no_talk_note";
 
-/// Reviewer-three's P1 on #4479: with `LAMP_MEMORY_PERSONAL_NEEDS_FACE=on`
+/// Reviewer-three's P1 on #4479: with `PAI_MEMORY_PERSONAL_NEEDS_FACE=on`
 /// (in the product), a conversation nobody known was seen in keeps nothing,
 /// no talk note either, while a known person's still keeps theirs. With the
 /// switch off the room's is kept ([`TEST`] above).
@@ -369,7 +369,7 @@ const LOST_TEST: &str = "a_lost_line_keeps_no_talk_note_of_its_own_talk_only";
 
 /// #10058: a line lost in Ana's talk (too long to journal) keeps no talk
 /// note of that talk; Mai's talk after it keeps hers. One loss used to stop
-/// every talk note until lamp-voice restarted.
+/// every talk note until pai-voice restarted.
 #[test]
 fn a_lost_line_keeps_no_talk_note_of_its_own_talk_only() {
     if !in_child(LOST_TEST, &[]) {

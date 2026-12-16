@@ -126,7 +126,7 @@ fn startup_bound(role: &str) -> Duration {
     let bound = readiness_bound(grace);
     if let Some(up) = grace {
         eprintln!(
-            "lamp-voice: {role} was given the young-boot grace (system up {} s): readiness bound {} s",
+            "pai-voice: {role} was given the young-boot grace (system up {} s): readiness bound {} s",
             up.as_secs(),
             bound.as_secs()
         );
@@ -139,7 +139,7 @@ fn startup_bound(role: &str) -> Duration {
 /// `window` ms more, retry `retry` of [`SECOND_READY_RETRIES`] (#7224).
 fn second_retry_line(waited: u128, window: u128, retry: u32) -> String {
     format!(
-        "lamp-voice: second worker not ready after {waited} ms and still running; \
+        "pai-voice: second worker not ready after {waited} ms and still running; \
          waiting up to {window} ms more (retry {retry} of {SECOND_READY_RETRIES}, bound {} ms)",
         SECOND_READY_BOUND.as_millis()
     )
@@ -236,7 +236,7 @@ pub struct Worker {
 
 /// A worker's run of authority renewals refused as a full control socket
 /// (`WouldBlock`, #8204): a worker whose only thread waits (a one-face
-/// forget's listing on a frozen lamp-memory waited up to 1.5 s) stops
+/// forget's listing on a frozen pai-memory waited up to 1.5 s) stops
 /// reading, and the coordinator's 20 ms renewals fill its socket. Each is
 /// a renewal skipped, never an exit: the next tick sends a whole new
 /// snapshot, and the authority the worker holds lapses at its own lease
@@ -269,7 +269,7 @@ impl RenewalStall {
     pub fn skip(&mut self, role: &str, now_us: u64) -> bool {
         let since_us = *self.since_us.get_or_insert_with(|| {
             eprintln!(
-                "lamp-voice: the {role} worker's control socket is full: its authority renewal is skipped, sent again on the next tick (#8204)"
+                "pai-voice: the {role} worker's control socket is full: its authority renewal is skipped, sent again on the next tick (#8204)"
             );
             now_us
         });
@@ -277,7 +277,7 @@ impl RenewalStall {
         let over = now_us.saturating_sub(since_us) > RENEWAL_SKIPS_MOST_US;
         if over {
             eprintln!(
-                "lamp-voice: the {role} worker's control socket stayed full: {} renewals skipped over {} ms, past {} ms: it ends the voice (#8204)",
+                "pai-voice: the {role} worker's control socket stayed full: {} renewals skipped over {} ms, past {} ms: it ends the voice (#8204)",
                 self.skipped,
                 now_us.saturating_sub(since_us) / 1_000,
                 RENEWAL_SKIPS_MOST_US / 1_000
@@ -302,7 +302,7 @@ impl RenewalStall {
             return;
         };
         eprintln!(
-            "lamp-voice: the {role} worker takes its authority again: {} renewals skipped over {} ms (#8204)",
+            "pai-voice: the {role} worker takes its authority again: {} renewals skipped over {} ms (#8204)",
             self.skipped,
             now_us.saturating_sub(since_us) / 1_000
         );
@@ -1199,7 +1199,7 @@ mod fixture_tests {
     fn second_retry_line_says_the_wait() {
         assert_eq!(
             second_retry_line(3000, 3000, 1),
-            "lamp-voice: second worker not ready after 3000 ms and still running; \
+            "pai-voice: second worker not ready after 3000 ms and still running; \
              waiting up to 3000 ms more (retry 1 of 3, bound 12000 ms)"
         );
     }
@@ -1536,7 +1536,7 @@ fn spawn_failed(program: &Path, error: io::Error) -> io::Error {
 /// failure to read it named as that spawn's (#7402).
 pub(crate) fn own_binary() -> io::Result<PathBuf> {
     std::env::current_exe()
-        .map_err(|error| spawn_failed(Path::new("lamp-voice's own binary"), error))
+        .map_err(|error| spawn_failed(Path::new("pai-voice's own binary"), error))
 }
 
 /// Where the running binary was, when `running` (`current_exe()`) reads as
@@ -1553,7 +1553,7 @@ pub(crate) fn refuse_removed_binary(running: &Path) -> io::Result<()> {
         Some(path) => Err(io::Error::new(
             io::ErrorKind::NotFound,
             format!(
-                "its own binary {} was removed while it ran: it cannot start its workers; start lamp-voice again from an installed build",
+                "its own binary {} was removed while it ran: it cannot start its workers; start pai-voice again from an installed build",
                 path.display()
             ),
         )),
@@ -1590,7 +1590,7 @@ fn worker_command(
         .envs(crate::sim_state::passed_on())
         .envs(memory_days_worker_environment(
             role,
-            var("LAMP_MEMORY_DAYS").as_deref(),
+            var("PAI_MEMORY_DAYS").as_deref(),
         ))
         .envs(memory_rules_worker_environment(
             role,
@@ -1953,10 +1953,10 @@ fn memory_days_worker_environment(
     value: Option<&std::ffi::OsStr>,
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some(("LAMP_MEMORY_DAYS", "on"))
+        .then_some(("PAI_MEMORY_DAYS", "on"))
 }
 
-// Desk noticing on by default (#7767, `LAMP_NOTICING_BY_DEFAULT`): the exact
+// Desk noticing on by default (#7767, `PAI_NOTICING_BY_DEFAULT`): the exact
 // `on`, to the two routes whose functions read it in their own process
 // (`seen_yes::tools`, `look_at_my_desk`, the forget's kept nos), through
 // `pai_msgs::consent::noticing_by_default`. Without it the second worker on
@@ -1970,7 +1970,7 @@ fn noticing_by_default_worker_environment(
         .then_some((pai_msgs::consent::NOTICING_BY_DEFAULT, "on"))
 }
 
-// Riding the voice's own stall closed (#5611, `LAMP_PRIVACY_RIDES_STALL`):
+// Riding the voice's own stall closed (#5611, `PAI_PRIVACY_RIDES_STALL`):
 // the exact `on`, to the two workers whose lease lapse it rides, the privacy
 // worker and the second route. Each reads it itself; no other gets it.
 fn rides_stall_worker_environment(
@@ -2005,7 +2005,7 @@ fn skill_writes_worker_environment(
         .then_some((crate::made_skill::WRITES_ENVIRONMENT, "on"))
 }
 
-// The lamp's agent's connectors (`LAMP_AGENT_SERVICES`), passed the same
+// The lamp's agent's connectors (`PAI_AGENT_SERVICES`), passed the same
 // narrow way: the exact `on`, to the two routes whose `make_skill` makes a
 // service skill as a `do.task` and says its service grants back
 // (`made_skill::agent_services_here`).
@@ -2028,7 +2028,7 @@ fn made_scripts_worker_environment(
         .then_some((crate::made_skill::SCRIPTS_ENVIRONMENT, "on"))
 }
 
-// A made skill's code put on at once (`LAMP_MADE_CODE_ON_AT_ONCE`), passed
+// A made skill's code put on at once (`PAI_MADE_CODE_ON_AT_ONCE`), passed
 // the same narrow way: the exact `on`, to the two routes whose
 // `make_skill` makes a skill with code and puts it on
 // (`made_skill::code_on_at_once`).
@@ -2042,8 +2042,8 @@ fn made_code_at_once_worker_environment(
 
 // A question about a skill on the lamp told from its records
 // (`skill_about::on`), passed the same narrow way: the exact `on`, to the
-// two routes whose `make_skill` answers it; and `LAMP_NUDGES_PRESENT`'s
-// exact `on` beside it, so a skill's `[present]` is read as lamp-skills
+// two routes whose `make_skill` answers it; and `PAI_NUDGES_PRESENT`'s
+// exact `on` beside it, so a skill's `[present]` is read as pai-skills
 // reads it.
 fn skill_state_told_worker_environment(
     role: &str,
@@ -2153,7 +2153,7 @@ fn memory_journal_resumes_worker_environment(
         .then_some((crate::remember::JOURNAL_RESUMES_ENVIRONMENT, "on"))
 }
 
-// `LAMP_MEMORY_DAY_LINES_NO_WORD`, the same narrow way: the exact `on`, to
+// `PAI_MEMORY_DAY_LINES_NO_WORD`, the same narrow way: the exact `on`, to
 // the two routes that recall through the Days client.
 fn memory_day_lines_no_word_worker_environment(
     role: &str,
@@ -2280,7 +2280,7 @@ fn service_contacts_worker_environment(
 
 // A write redone from its record (the connector records plan, PR 1d),
 // passed the same narrow way: the exact `on`, to the second route alone.
-// It acts only beside `LAMP_SERVICE_RECORDS` (`service_records::redo::on`).
+// It acts only beside `PAI_SERVICE_RECORDS` (`service_records::redo::on`).
 fn service_redo_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
@@ -2291,7 +2291,7 @@ fn service_redo_worker_environment(
 
 // Harness task rows (the linked-service memory plan, slice 3), passed the
 // same narrow way: the exact `on`, to the second route alone, where the
-// hand-over's yes is heard. It acts only beside `LAMP_SERVICE_RECORDS`
+// hand-over's yes is heard. It acts only beside `PAI_SERVICE_RECORDS`
 // (`service_records::task_rows::on`).
 fn service_records_tasks_worker_environment(
     role: &str,
@@ -2304,7 +2304,7 @@ fn service_records_tasks_worker_environment(
 // Reminder rows (the linked-service memory plan, slice 6), passed the same
 // narrow way: the exact `on`, to the second route alone, where reminders
 // are set and said with their records. It acts only beside
-// `LAMP_SERVICE_RECORDS` (`service_records::reminder_rows::on`).
+// `PAI_SERVICE_RECORDS` (`service_records::reminder_rows::on`).
 fn service_records_reminders_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
@@ -2315,7 +2315,7 @@ fn service_records_reminders_worker_environment(
 
 // A record's source fetched (the linked-service memory plan, slice 7),
 // passed the same narrow way: the exact `on`, to the second route alone,
-// where the records are told. It acts only beside `LAMP_SERVICE_RECORDS`
+// where the records are told. It acts only beside `PAI_SERVICE_RECORDS`
 // (`service_records::source::on`).
 fn service_records_source_worker_environment(
     role: &str,
@@ -2327,7 +2327,7 @@ fn service_records_source_worker_environment(
 
 // Agent rows (the linked-service memory plan, slice 5), passed the same
 // narrow way: the exact `on`, to the second route alone, where a skill
-// run's write is read back. It acts only beside `LAMP_SERVICE_RECORDS`
+// run's write is read back. It acts only beside `PAI_SERVICE_RECORDS`
 // (`service_records::agent_rows::on`).
 fn service_records_agent_worker_environment(
     role: &str,
@@ -2339,7 +2339,7 @@ fn service_records_agent_worker_environment(
 
 // A paired computer's daily notes count (tracker row C157), passed the
 // same narrow way: the exact `on`, to the second route alone. It acts only
-// beside `LAMP_SERVICE_RECORDS` (`service_records::sdk_counts::on`).
+// beside `PAI_SERVICE_RECORDS` (`service_records::sdk_counts::on`).
 fn service_records_sdk_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
@@ -2350,7 +2350,7 @@ fn service_records_sdk_worker_environment(
 
 // Linked records told (the linked-service memory plan, slice 8), passed
 // the same narrow way: the exact `on`, to the second route alone, where
-// the records are told. It acts only beside `LAMP_SERVICE_RECORDS_TOLD`
+// the records are told. It acts only beside `PAI_SERVICE_RECORDS_TOLD`
 // (`service_records::told::linked_on`).
 fn service_records_linked_told_worker_environment(
     role: &str,
@@ -2435,7 +2435,7 @@ fn memory_keep_heard_worker_environment(
         .then_some((crate::remember::heard::ENVIRONMENT, "on"))
 }
 
-// Plain facts kept quietly, few offers to keep (`LAMP_KEEP_QUIETLY`),
+// Plain facts kept quietly, few offers to keep (`PAI_KEEP_QUIETLY`),
 // passed the same narrow way: the exact `on`, to the second route alone,
 // whose turns say the offers and are told the words.
 fn keep_quietly_worker_environment(
@@ -2457,7 +2457,7 @@ fn private_room_worker_environment(
         .then_some((crate::person::PRIVATE_ROOM_ENVIRONMENT, "on"))
 }
 
-// The setup walk's file (`LAMP_ONBOARDING`, `LAMP_ONBOARDING_FILE`), to the
+// The setup walk's file (`PAI_ONBOARDING`, `PAI_ONBOARDING_FILE`), to the
 // second route alone: a held setup face save it drops or takes posts the
 // walk's let-go there (`second_provider::let_the_walk_go`). Cleared like
 // every other switch, it never reached the worker, so on lamp-52e6 the step
@@ -2549,8 +2549,8 @@ fn memory_stable_id_worker_environment(
         .then_some((pai_msgs::known::ENVIRONMENT, "on"))
 }
 
-// A recall's weekly chapters (`LAMP_MEMORY_WEEKLY_CHAPTERS`) and the
-// nightly pass's own switch (`LAMP_MEMORY_NIGHTLY`), each the exact `on`, to
+// A recall's weekly chapters (`PAI_MEMORY_WEEKLY_CHAPTERS`) and the
+// nightly pass's own switch (`PAI_MEMORY_NIGHTLY`), each the exact `on`, to
 // the two routes whose recall runs in their own worker. The worker's
 // `nightly::chapters_from_environment` needs both, as the coordinator's
 // `nightly::chapters_on` does; no other worker gets either.
@@ -2737,7 +2737,7 @@ fn face_no_face_hold_worker_environment(
         .then_some((crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT, "on"))
 }
 
-// The session person (`LAMP_SESSION_PERSON`), to the second route only,
+// The session person (`PAI_SESSION_PERSON`), to the second route only,
 // whose memory scope keeps it; the exact `on`.
 fn session_person_worker_environment(
     role: &str,
@@ -2769,10 +2769,10 @@ fn capture_stages_worker_environment(
         .then_some((crate::stage_cost::ENVIRONMENT, "on"))
 }
 
-// The bus folder (`LAMP_BUS_ROOT`), to the capture and the speaker worker only, as set and only
+// The bus folder (`PAI_BUS_ROOT`), to the capture and the speaker worker only, as set and only
 // when an absolute path: `--microphone-device bus:mic1` and `--speaker-device bus:speaker1` open
-// the bus there, and a worker without it opened `/run/lampos-bus`, never the folder beside
-// lamp-sim.
+// the bus there, and a worker without it opened `/run/pai-bus`, never the folder beside
+// pai-sim.
 fn bus_root_worker_environment(
     role: &str,
     value: Option<std::ffi::OsString>,
@@ -2866,7 +2866,7 @@ fn tasks_told_worker_environment(
         .map(|path| (crate::task_news::TOLD_ENVIRONMENT, path.to_owned()))
 }
 
-// The say socket set for the voice (`LAMP_SAY_SOCKET`), to the two workers
+// The say socket set for the voice (`PAI_SAY_SOCKET`), to the two workers
 // whose task tools ask the 20 s line on it as a client
 // (`hand_wait::check_once`, `say::socket_path`, #8510): the same socket the
 // coordinator binds. A path, passed only when absolute; unset, the workers
@@ -3190,21 +3190,21 @@ mod tests {
     /// there, or only has "deleted" elsewhere in its path, starts as before.
     #[test]
     fn a_removed_own_binary_is_read_from_its_deleted_suffix_and_refused() {
-        let gone = Path::new("/opt/lampos/builds/abc/lamp-voice (deleted)");
+        let gone = Path::new("/opt/lampos/builds/abc/pai-voice (deleted)");
         assert_eq!(
             removed_binary(gone),
-            Some(Path::new("/opt/lampos/builds/abc/lamp-voice"))
+            Some(Path::new("/opt/lampos/builds/abc/pai-voice"))
         );
         let said = refuse_removed_binary(gone).unwrap_err();
         assert_eq!(said.kind(), io::ErrorKind::NotFound);
         assert_eq!(
             said.to_string(),
-            "its own binary /opt/lampos/builds/abc/lamp-voice was removed while it ran: it cannot start its workers; start lamp-voice again from an installed build"
+            "its own binary /opt/lampos/builds/abc/pai-voice was removed while it ran: it cannot start its workers; start pai-voice again from an installed build"
         );
         for there in [
-            "/opt/lampos/builds/abc/lamp-voice",
-            "/opt/lampos/builds/(deleted)/lamp-voice",
-            "/opt/lampos/builds/abc/lamp-voice (deleted) ",
+            "/opt/lampos/builds/abc/pai-voice",
+            "/opt/lampos/builds/(deleted)/pai-voice",
+            "/opt/lampos/builds/abc/pai-voice (deleted) ",
         ] {
             assert_eq!(removed_binary(Path::new(there)), None, "{there}");
             refuse_removed_binary(Path::new(there)).unwrap();
@@ -3232,7 +3232,7 @@ mod tests {
                 ("PULSE_SERVER", "unix:/run/user/1000/pulse/native"),
                 ("PIPEWIRE_RUNTIME_DIR", "/run/user/1000"),
                 ("FOO_TOKEN", "not-for-a-worker"),
-                ("LAMP_BUS", "on"),
+                ("PAI_BUS", "on"),
             ]
             .into_iter()
             .map(|(name, value)| (OsString::from(name), OsString::from(value)))
@@ -3270,15 +3270,15 @@ mod tests {
     #[test]
     fn the_ledger_refence_reaches_both_routes_with_its_directory_only_when_on() {
         use std::ffi::OsStr;
-        let dir = Some(OsStr::new("/var/lib/lamp-voice/delivery"));
+        let dir = Some(OsStr::new("/var/lib/pai-voice/delivery"));
         let given = (
-            "LAMP_SCHEDULE_DELIVERY_DIR",
-            "/var/lib/lamp-voice/delivery".into(),
+            "PAI_SCHEDULE_DELIVERY_DIR",
+            "/var/lib/pai-voice/delivery".into(),
         );
         for role in ["provider", "second"] {
             assert_eq!(
                 ledger_refence_worker_environment(role, Some(OsStr::new("on")), dir),
-                vec![("LAMP_LEDGER_REFENCE", "on".into()), given.clone()]
+                vec![("PAI_LEDGER_REFENCE", "on".into()), given.clone()]
             );
             for off in [None, Some("ON"), Some("1"), Some("")] {
                 assert_eq!(
@@ -3454,7 +3454,7 @@ mod tests {
         }
     }
 
-    /// #2510: on lamp-06c1 `LAMP_MEMORY_REPLACES` never reached a worker,
+    /// #2510: on lamp-06c1 `PAI_MEMORY_REPLACES` never reached a worker,
     /// so `replaces` was never offered. Each switch below, alone, reaches a
     /// started worker of its routes and no other.
     #[test]
@@ -3565,7 +3565,7 @@ mod tests {
     /// only, and only as an absolute path (#2762).
     #[test]
     fn the_told_file_reaches_only_the_workers_that_tell_task_news() {
-        let absolute = std::ffi::OsStr::new("/var/lib/lampOS/voice/tasks-told");
+        let absolute = std::ffi::OsStr::new("/var/lib/pai/voice/tasks-told");
         for role in ["provider", "second"] {
             assert_eq!(
                 tasks_told_worker_environment(role, Some(absolute)),
@@ -3626,7 +3626,7 @@ mod tests {
     /// worker only, and only as an absolute path.
     #[test]
     fn the_units_credentials_reach_only_the_second_route() {
-        let absolute = std::ffi::OsStr::new("/run/credentials/lamp-voice.service");
+        let absolute = std::ffi::OsStr::new("/run/credentials/pai-voice.service");
         assert_eq!(
             credentials_worker_environment("second", Some(absolute)),
             Some(("CREDENTIALS_DIRECTORY", absolute.to_owned()))
@@ -3669,7 +3669,7 @@ mod tests {
         }
     }
 
-    /// #7767: `LAMP_NOTICING_BY_DEFAULT` reaches the Live and second routes'
+    /// #7767: `PAI_NOTICING_BY_DEFAULT` reaches the Live and second routes'
     /// workers, only as the exact `on`: their desk-noticing functions read it
     /// in their own process (lamp-06c1, 26 Nov: the second worker lacked it).
     #[test]
@@ -3723,7 +3723,7 @@ mod tests {
                 Some(OsStr::new("")),
             ] {
                 let output = Command::new("/usr/bin/env")
-                    .env("LAMP_TEST_UNRELATED", "synthetic")
+                    .env("PAI_TEST_UNRELATED", "synthetic")
                     .env_clear()
                     .envs(rides_stall_worker_environment(role, value))
                     .output()
@@ -3731,7 +3731,7 @@ mod tests {
                 assert!(output.status.success());
                 let expected =
                     if matches!(role, "privacy" | "second") && value == Some(OsStr::new("on")) {
-                        "LAMP_PRIVACY_RIDES_STALL=on\n"
+                        "PAI_PRIVACY_RIDES_STALL=on\n"
                     } else {
                         ""
                     };
@@ -3766,279 +3766,279 @@ mod tests {
                 for (pass, name, roles) in [
                     (
                         memory_days_worker_environment as fn(_, _) -> _,
-                        "LAMP_MEMORY_DAYS",
+                        "PAI_MEMORY_DAYS",
                         ["provider", "second"].as_slice(),
                     ),
                     // A made skill's reads reach both routes (#5303).
                     (
                         skill_reads_worker_environment,
-                        "LAMP_SKILL_READS",
+                        "PAI_SKILL_READS",
                         ["provider", "second"].as_slice(),
                     ),
                     // Rules reach both routes too (twelve-P2).
                     (
                         memory_rules_worker_environment,
-                        "LAMP_MEMORY_RULES",
+                        "PAI_MEMORY_RULES",
                         ["provider", "second"].as_slice(),
                     ),
                     // The open threads (#1693 (3)) reach both routes, as the
                     // Days store does (twelve-P2).
                     (
                         memory_threads_worker_environment,
-                        "LAMP_MEMORY_THREADS",
+                        "PAI_MEMORY_THREADS",
                         ["provider", "second"].as_slice(),
                     ),
                     // The dated events (#1693) reach both routes too.
                     (
                         memory_events_worker_environment,
-                        "LAMP_MEMORY_EVENTS",
+                        "PAI_MEMORY_EVENTS",
                         ["provider", "second"].as_slice(),
                     ),
                     (
                         memory_strength_worker_environment,
-                        "LAMP_MEMORY_STRENGTH",
+                        "PAI_MEMORY_STRENGTH",
                         ["provider", "second"].as_slice(),
                     ),
                     // Meaning search (#9388).
                     (
                         memory_semantic_worker_environment,
-                        "LAMP_MEMORY_SEMANTIC",
+                        "PAI_MEMORY_SEMANTIC",
                         ["provider", "second"].as_slice(),
                     ),
                     (
                         memory_day_lines_no_word_worker_environment,
-                        "LAMP_MEMORY_DAY_LINES_NO_WORD",
+                        "PAI_MEMORY_DAY_LINES_NO_WORD",
                         ["provider", "second"].as_slice(),
                     ),
                     (
                         memory_profile_worker_environment,
-                        "LAMP_MEMORY_PROFILE",
+                        "PAI_MEMORY_PROFILE",
                         ["provider", "second"].as_slice(),
                     ),
                     // A rich session note (#9389): both routes.
                     (
                         memory_note_rich_worker_environment,
-                        "LAMP_MEMORY_NOTE_RICH",
+                        "PAI_MEMORY_NOTE_RICH",
                         ["provider", "second"].as_slice(),
                     ),
                     // Its nightly summary (#9395): both routes.
                     (
                         memory_note_nightly_summary_worker_environment,
-                        "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY",
+                        "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY",
                         ["provider", "second"].as_slice(),
                     ),
                     // A person's role: the second route alone.
                     (
                         memory_role_worker_environment,
-                        "LAMP_MEMORY_ROLE",
+                        "PAI_MEMORY_ROLE",
                         ["second"].as_slice(),
                     ),
                     // Service records: the second route alone.
                     (
                         service_records_worker_environment,
-                        "LAMP_SERVICE_RECORDS",
+                        "PAI_SERVICE_RECORDS",
                         ["second"].as_slice(),
                     ),
                     // Told them: the second route alone too.
                     (
                         service_records_told_worker_environment,
-                        "LAMP_SERVICE_RECORDS_TOLD",
+                        "PAI_SERVICE_RECORDS_TOLD",
                         ["second"].as_slice(),
                     ),
                     // Service contacts: the second route alone.
                     (
                         service_contacts_worker_environment,
-                        "LAMP_SERVICE_CONTACTS",
+                        "PAI_SERVICE_CONTACTS",
                         ["second"].as_slice(),
                     ),
                     // Redo from a record: the second route alone.
                     (
                         service_redo_worker_environment,
-                        "LAMP_SERVICE_REDO",
+                        "PAI_SERVICE_REDO",
                         ["second"].as_slice(),
                     ),
                     // Harness task rows: the second route alone.
                     (
                         service_records_tasks_worker_environment,
-                        "LAMP_SERVICE_RECORDS_TASKS",
+                        "PAI_SERVICE_RECORDS_TASKS",
                         ["second"].as_slice(),
                     ),
                     // Reminder rows: the second route alone.
                     (
                         service_records_reminders_worker_environment,
-                        "LAMP_SERVICE_RECORDS_REMINDERS",
+                        "PAI_SERVICE_RECORDS_REMINDERS",
                         ["second"].as_slice(),
                     ),
                     // Linked records told: the second route alone.
                     (
                         service_records_linked_told_worker_environment,
-                        "LAMP_SERVICE_RECORDS_LINKED_TOLD",
+                        "PAI_SERVICE_RECORDS_LINKED_TOLD",
                         ["second"].as_slice(),
                     ),
                     // A record's source fetched: the second route alone.
                     (
                         service_records_source_worker_environment,
-                        "LAMP_SERVICE_RECORDS_SOURCE",
+                        "PAI_SERVICE_RECORDS_SOURCE",
                         ["second"].as_slice(),
                     ),
                     // Agent rows: the second route alone.
                     (
                         service_records_agent_worker_environment,
-                        "LAMP_SERVICE_RECORDS_AGENT",
+                        "PAI_SERVICE_RECORDS_AGENT",
                         ["second"].as_slice(),
                     ),
                     // A computer's daily notes count: the second route alone.
                     (
                         service_records_sdk_worker_environment,
-                        "LAMP_SERVICE_RECORDS_SDK",
+                        "PAI_SERVICE_RECORDS_SDK",
                         ["second"].as_slice(),
                     ),
                     // A read's event ids kept: the second route alone.
                     (
                         service_read_ids_worker_environment,
-                        "LAMP_SERVICE_READ_IDS_KEPT",
+                        "PAI_SERVICE_READ_IDS_KEPT",
                         ["second"].as_slice(),
                     ),
                     // So does keeping a fact as heard (#2176).
                     (
                         memory_keep_heard_worker_environment,
-                        "LAMP_MEMORY_KEEP_HEARD",
+                        "PAI_MEMORY_KEEP_HEARD",
                         ["provider", "second"].as_slice(),
                     ),
                     // Plain facts kept quietly: the second route alone.
                     (
                         keep_quietly_worker_environment,
-                        "LAMP_KEEP_QUIETLY",
+                        "PAI_KEEP_QUIETLY",
                         ["second"].as_slice(),
                     ),
                     // A remember of what is kept already (#2176).
                     (
                         memory_remember_once_worker_environment,
-                        "LAMP_MEMORY_REMEMBER_ONCE",
+                        "PAI_MEMORY_REMEMBER_ONCE",
                         ["provider", "second"].as_slice(),
                     ),
                     // A correction replacing a kept thing (#2510).
                     (
                         memory_replaces_worker_environment,
-                        "LAMP_MEMORY_REPLACES",
+                        "PAI_MEMORY_REPLACES",
                         ["provider", "second"].as_slice(),
                     ),
                     // Memory keyed on the eyes' stable id (#2176).
                     (
                         memory_stable_id_worker_environment,
-                        "LAMP_MEMORY_STABLE_ID",
+                        "PAI_MEMORY_STABLE_ID",
                         ["provider", "second"].as_slice(),
                     ),
                     // The caller's own early lines, the second route alone (#2176).
                     (
                         memory_follows_face_worker_environment,
-                        "LAMP_MEMORY_FOLLOWS_FACE",
+                        "PAI_MEMORY_FOLLOWS_FACE",
                         ["second"].as_slice(),
                     ),
                     // The room's kept things as someone's (#2176): both routes.
                     (
                         memory_room_not_asker_worker_environment,
-                        "LAMP_MEMORY_ROOM_NOT_ASKER",
+                        "PAI_MEMORY_ROOM_NOT_ASKER",
                         ["provider", "second"].as_slice(),
                     ),
                     // Nothing about a person kept while nobody is known: both.
                     (
                         memory_personal_needs_face_worker_environment,
-                        "LAMP_MEMORY_PERSONAL_NEEDS_FACE",
+                        "PAI_MEMORY_PERSONAL_NEEDS_FACE",
                         ["provider", "second"].as_slice(),
                     ),
                     // A plain ask to keep something calls remember: the
                     // second route alone.
                     (
                         memory_keep_asked_worker_environment,
-                        "LAMP_MEMORY_KEEP_ASKED",
+                        "PAI_MEMORY_KEEP_ASKED",
                         ["second"].as_slice(),
                     ),
                     // A plain ask for a timer or a reminder calls the
                     // schedule: the second route alone.
                     (
                         schedule_asked_worker_environment,
-                        "LAMP_SCHEDULE_ASKED",
+                        "PAI_SCHEDULE_ASKED",
                         ["second"].as_slice(),
                     ),
                     // A plain question about the person's reminders calls
                     // list_reminders: the second route alone.
                     (
                         reminders_asked_worker_environment,
-                        "LAMP_REMINDERS_ASKED",
+                        "PAI_REMINDERS_ASKED",
                         ["second"].as_slice(),
                     ),
                     // A plain ask for a light scene or a light show calls
                     // its skill: the second route alone.
                     (
                         skill_asked_worker_environment,
-                        "LAMP_SKILL_ASKED",
+                        "PAI_SKILL_ASKED",
                         ["second"].as_slice(),
                     ),
                     // A plain ask for a skill by its name calls it in code:
                     // the second route alone.
                     (
                         skill_named_worker_environment,
-                        "LAMP_SKILL_NAMED",
+                        "PAI_SKILL_NAMED",
                         ["second"].as_slice(),
                     ),
                     // Its owner's spoken ask of a named skill kept: the
                     // second route alone (#7180).
                     (
                         told_when_asked_worker_environment,
-                        "LAMP_TOLD_WHEN_ASKED",
+                        "PAI_TOLD_WHEN_ASKED",
                         ["second"].as_slice(),
                     ),
                     // A final line that is a running app's trigger told to
                     // it: the second route alone (#7415 piece 6).
                     (
                         app_triggers_worker_environment,
-                        "LAMP_APP_TRIGGERS",
+                        "PAI_APP_TRIGGERS",
                         ["second"].as_slice(),
                     ),
                     // A plain ask to make a skill calls make_skill: the
                     // second route alone (#6835).
                     (
                         make_skill_asked_worker_environment,
-                        "LAMP_MAKE_SKILL_ASKED",
+                        "PAI_MAKE_SKILL_ASKED",
                         ["second"].as_slice(),
                     ),
                     // The observation pass, the route with a model (#1693 (2)).
                     (
                         memory_observe_worker_environment,
-                        "LAMP_MEMORY_OBSERVE",
+                        "PAI_MEMORY_OBSERVE",
                         ["second"].as_slice(),
                     ),
                     // Each fold of the running summary observed too (#9399).
                     (
                         memory_observe_folds_worker_environment,
-                        "LAMP_MEMORY_OBSERVE_FOLDS",
+                        "PAI_MEMORY_OBSERVE_FOLDS",
                         ["second"].as_slice(),
                     ),
                     // The conversation's running summary, the route with a
                     // model (#1693's long-conversation plan, step 3).
                     (
                         conversation_summary_worker_environment,
-                        "LAMP_CONVERSATION_SUMMARY",
+                        "PAI_CONVERSATION_SUMMARY",
                         ["second"].as_slice(),
                     ),
                     // The clock's switch, the two that tell the time.
                     (
                         kernel_clock_worker_environment,
-                        "LAMP_KERNEL_CLOCK",
+                        "PAI_KERNEL_CLOCK",
                         ["provider", "second"].as_slice(),
                     ),
                     // The per-stage line, the capture worker's.
                     (
                         capture_stages_worker_environment,
-                        "LAMP_CAPTURE_STAGES",
+                        "PAI_CAPTURE_STAGES",
                         ["capture"].as_slice(),
                     ),
                 ] {
                     // Observe an actual child's environment without changing this
                     // test process's environment or exposing any inherited values.
                     let output = Command::new("/usr/bin/env")
-                        .env("LAMP_TEST_UNRELATED", "synthetic")
+                        .env("PAI_TEST_UNRELATED", "synthetic")
                         .env_clear()
                         .envs(pass(role, value.as_deref()))
                         .output()
@@ -4074,14 +4074,14 @@ mod tests {
             ] {
                 let got = bus_root_worker_environment(role, value.map(OsString::from));
                 let expected = (passes && matches!(role, "capture" | "speaker"))
-                    .then(|| ("LAMP_BUS_ROOT", OsString::from("/x/bus")));
+                    .then(|| ("PAI_BUS_ROOT", OsString::from("/x/bus")));
                 assert_eq!(got, expected, "role {role}, value {value:?}");
             }
         }
     }
 
     /// Started through `worker_command`, the capture and the speaker worker have
-    /// `LAMP_BUS_ROOT` and no other worker does.
+    /// `PAI_BUS_ROOT` and no other worker does.
     #[test]
     fn the_bus_root_is_in_the_started_capture_and_speaker_workers_environment_alone() {
         use std::os::unix::fs::PermissionsExt;
@@ -4090,7 +4090,7 @@ mod tests {
         std::fs::write(&script, "#!/bin/sh\n/usr/bin/env > \"$3/env-$2.txt\"\n").unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
         let only =
-            |name: &str| (name == "LAMP_BUS_ROOT").then(|| std::ffi::OsString::from("/x/bus"));
+            |name: &str| (name == "PAI_BUS_ROOT").then(|| std::ffi::OsString::from("/x/bus"));
         let boot = new_boot().unwrap();
         for role in BUS_ROOT_ROLES {
             let status = status_of_fresh(&mut worker_command(
@@ -4105,7 +4105,7 @@ mod tests {
             let written =
                 std::fs::read_to_string(home.path.join(format!("env-{role}.txt"))).unwrap();
             assert_eq!(
-                written.lines().any(|line| line == "LAMP_BUS_ROOT=/x/bus"),
+                written.lines().any(|line| line == "PAI_BUS_ROOT=/x/bus"),
                 matches!(role, "capture" | "speaker"),
                 "{role}"
             );
@@ -4121,7 +4121,7 @@ mod tests {
     /// and only as an absolute path (#806, Fourth on #1323).
     #[test]
     fn the_typed_names_file_reaches_only_the_workers_that_tell_the_model() {
-        let absolute = std::ffi::OsStr::new("/etc/lampOS/person/name");
+        let absolute = std::ffi::OsStr::new("/etc/pai/person/name");
         for role in ["provider", "second"] {
             assert_eq!(
                 person_name_worker_environment(role, Some(absolute)),
@@ -4258,9 +4258,9 @@ mod tests {
             Some(std::ffi::OsString::from(
                 if [
                     // Stale paired account settings must reach neither worker (#10573).
-                    "LAMP_HISTORY_SEND",
-                    "LAMP_HISTORY_FORGET",
-                    "LAMP_MEMORY_DAYS",
+                    "PAI_HISTORY_SEND",
+                    "PAI_HISTORY_FORGET",
+                    "PAI_MEMORY_DAYS",
                     crate::rules::ENVIRONMENT,
                     crate::remember::ROOM_NOT_ASKER_ENVIRONMENT,
                     crate::remember::needs_face::ENVIRONMENT,
@@ -4327,7 +4327,7 @@ mod tests {
                 {
                     "on"
                 } else if name == crate::reminders::LEDGER_VARIABLE {
-                    "/var/lib/lampOS/voice/delivery"
+                    "/var/lib/pai/voice/delivery"
                 } else if name == crate::capture_cores::ENVIRONMENT {
                     "6-7"
                 } else if name == crate::remember::NOTE_BYTES_ENVIRONMENT {
@@ -4341,15 +4341,15 @@ mod tests {
                 } else if name == crate::remember::NOTE_ABOUT_MOST_ENVIRONMENT {
                     "640"
                 } else if name == crate::person::ENVIRONMENT {
-                    "/etc/lampOS/person/name"
+                    "/etc/pai/person/name"
                 } else if name == crate::language::FILE_ENVIRONMENT {
-                    "/etc/lampOS/setup/language"
+                    "/etc/pai/setup/language"
                 } else if name == crate::second_provider::REGION_FILE_ENVIRONMENT {
-                    "/var/lib/lampos-cloud/region"
+                    "/var/lib/pai-cloud/region"
                 } else if name == crate::task_news::TOLD_ENVIRONMENT {
-                    "/var/lib/lampOS/voice/tasks-told"
+                    "/var/lib/pai/voice/tasks-told"
                 } else if name == crate::second_config::CREDENTIALS_ENV {
-                    "/run/credentials/lamp-voice.service"
+                    "/run/credentials/pai-voice.service"
                 } else if name == crate::second_config::AGENT_URL_ENV {
                     "http://127.0.0.1:8765/v1"
                 } else if name == crate::second_config::SPEECH_BASE_URL_ENV
@@ -4465,7 +4465,7 @@ mod tests {
                 } else if name == crate::care_line::REGION_ENVIRONMENT {
                     "VN"
                 } else if name == crate::care_line::FILE_ENVIRONMENT {
-                    "/etc/lampOS/voice/care-lines.json"
+                    "/etc/pai/voice/care-lines.json"
                 } else {
                     "a-secret"
                 },
@@ -4503,222 +4503,222 @@ mod tests {
             (
                 "provider",
                 vec![
-                    "LAMP_FACES_AT_DESK_ONLY=on",
-                    "LAMP_FACE_STICKY=on",
-                    "LAMP_KERNEL_CLOCK=on",
-                    "LAMP_LEDGER_REFENCE=on",
-                    "LAMP_MEMORY_DAYS=on",
-                    "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
-                    "LAMP_MEMORY_EVENTS=on",
-                    "LAMP_MEMORY_JOURNAL_RESUMES=on",
-                    "LAMP_MEMORY_KEEP_HEARD=on",
-                    "LAMP_MEMORY_NIGHTLY=on",
-                    "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
-                    "LAMP_MEMORY_NOTE_RICH=on",
-                    "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
-                    "LAMP_MEMORY_PROFILE=on",
-                    "LAMP_MEMORY_REMEMBER_ONCE=on",
-                    "LAMP_MEMORY_REPLACES=on",
-                    "LAMP_MEMORY_ROOM_NOT_ASKER=on",
-                    "LAMP_MEMORY_RULES=on",
-                    "LAMP_MEMORY_SEMANTIC=on",
-                    "LAMP_MEMORY_STABLE_ID=on",
-                    "LAMP_MEMORY_STRENGTH=on",
-                    "LAMP_MEMORY_THREADS=on",
-                    "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
-                    "LAMP_PERSON_NAME=/etc/lampOS/person/name",
-                    "LAMP_PERSON_NAME_OWNER_ONLY=on",
-                    "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
-                    "LAMP_SERVICES_TOLD=on",
-                    "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
-                    "LAMP_TOLD_DATES=on",
+                    "PAI_FACES_AT_DESK_ONLY=on",
+                    "PAI_FACE_STICKY=on",
+                    "PAI_KERNEL_CLOCK=on",
+                    "PAI_LEDGER_REFENCE=on",
+                    "PAI_MEMORY_DAYS=on",
+                    "PAI_MEMORY_DAY_LINES_NO_WORD=on",
+                    "PAI_MEMORY_EVENTS=on",
+                    "PAI_MEMORY_JOURNAL_RESUMES=on",
+                    "PAI_MEMORY_KEEP_HEARD=on",
+                    "PAI_MEMORY_NIGHTLY=on",
+                    "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
+                    "PAI_MEMORY_NOTE_RICH=on",
+                    "PAI_MEMORY_PERSONAL_NEEDS_FACE=on",
+                    "PAI_MEMORY_PROFILE=on",
+                    "PAI_MEMORY_REMEMBER_ONCE=on",
+                    "PAI_MEMORY_REPLACES=on",
+                    "PAI_MEMORY_ROOM_NOT_ASKER=on",
+                    "PAI_MEMORY_RULES=on",
+                    "PAI_MEMORY_SEMANTIC=on",
+                    "PAI_MEMORY_STABLE_ID=on",
+                    "PAI_MEMORY_STRENGTH=on",
+                    "PAI_MEMORY_THREADS=on",
+                    "PAI_MEMORY_WEEKLY_CHAPTERS=on",
+                    "PAI_PERSON_NAME=/etc/pai/person/name",
+                    "PAI_PERSON_NAME_OWNER_ONLY=on",
+                    "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
+                    "PAI_SERVICES_TOLD=on",
+                    "PAI_TASKS_TOLD=/var/lib/pai/voice/tasks-told",
+                    "PAI_TOLD_DATES=on",
                 ],
             ),
             (
                 "second",
                 vec![
-                    "CREDENTIALS_DIRECTORY=/run/credentials/lamp-voice.service",
-                    "LAMP_ACTION_CLAIM_CHECKED=on",
-                    "LAMP_ACTION_CLAIM_DOING=on",
-                    "LAMP_ACTION_CLAIM_WORDED=on",
-                    "LAMP_APP_TRIGGERS=on",
-                    "LAMP_ATTACHMENTS=on",
-                    "LAMP_CARE_LINE=on",
-                    "LAMP_CARE_LINES_FILE=/etc/lampOS/voice/care-lines.json",
-                    "LAMP_CARE_REGION=VN",
-                    "LAMP_CHOSEN_VOICE=on",
-                    "LAMP_CONVERSATION_SUMMARY=on",
-                    "LAMP_CUT_ASK_ANSWERED=on",
-                    "LAMP_CUT_IN_PROMPT_LOG=on",
-                    "LAMP_CUT_IN_WORDLESS_ASKS=on",
-                    "LAMP_DESK_OWNER_HOLD=on",
-                    "LAMP_EYES_SPEAKING=on",
-                    "LAMP_FACES_AT_DESK_ONLY=on",
-                    "LAMP_FACE_NO_FACE_HOLD=on",
-                    "LAMP_FACE_QUESTION_NOT_ASK=on",
-                    "LAMP_FACE_SAVE_KNOWN_ONLY=on",
-                    "LAMP_FACE_STICKY=on",
-                    "LAMP_FIRST_SECONDS_QUIET=on",
-                    "LAMP_FOLLOW_UPS=on",
-                    "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
-                    "LAMP_FORGET_ASKED=off",
-                    "LAMP_JOIN_CUT_WORDS=on",
-                    "LAMP_JOIN_SAME_VOICE=on",
-                    "LAMP_KEEP_CLAIM_WHOLE=on",
-                    "LAMP_KEEP_QUIETLY=on",
-                    "LAMP_KEEP_QUIETLY_ONE_FACE=on",
-                    "LAMP_KERNEL_CLOCK=on",
-                    "LAMP_LAMP_LINES_OWNER=on",
-                    "LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language",
-                    "LAMP_LEDGER_REFENCE=on",
-                    "LAMP_LIGHT_TOLD=on",
-                    "LAMP_LIVE_FACT_CHECKED=on",
-                    "LAMP_LOOK_ANSWER_OUTLASTS=on",
-                    "LAMP_LOOK_ASKED_ABOUT=on",
-                    "LAMP_LOOK_ASKED_FORCED=on",
-                    "LAMP_LOOK_BEFORE_WORDS=on",
-                    "LAMP_LOOK_CARRIES_STILL=on",
-                    "LAMP_LOOK_FIGURES_SEEN=on",
-                    "LAMP_LOOK_KEPT_WITH_ASK=on",
-                    "LAMP_LOOK_ODD_WORDS=on",
-                    "LAMP_LOOK_OUTLASTS_WORDLESS=on",
-                    "LAMP_LOOK_SAYS_AT_ONCE=on",
-                    "LAMP_LOOK_SAYS_CANT_TELL=on",
-                    "LAMP_LOOK_TOLD=on",
-                    "LAMP_LOOK_WAITS_LONGER=on",
-                    "LAMP_MADE_NOT_ON_TOLD=on",
-                    "LAMP_MAKE_AGENT_FIRST=on",
-                    "LAMP_MAKE_AGENT_GUIDE=on",
-                    "LAMP_MAKE_AGENT_ONE_PATH=on",
-                    "LAMP_MAKE_CORE_OFFER=on",
-                    "LAMP_MAKE_NO_CANNOT=on",
-                    "LAMP_MAKE_SKILL=on",
-                    "LAMP_MAKE_SKILL_AGENT=on",
-                    "LAMP_MAKE_SKILL_ASKED=on",
-                    "LAMP_MAKE_STANDING_TOLD=on",
-                    "LAMP_MAKE_WATCH_ON_OPENCLAW=on",
-                    "LAMP_MAKE_WEB_JUDGED=on",
-                    "LAMP_MEMORY_ABOUT_ME_NARROW=on",
-                    "LAMP_MEMORY_ABOUT_ME_TOLD=on",
-                    "LAMP_MEMORY_DAYS=on",
-                    "LAMP_MEMORY_DAY_LINES_NO_WORD=on",
-                    "LAMP_MEMORY_DONE_YES_AGAIN=on",
-                    "LAMP_MEMORY_DONT_KNOW_RECALLS=on",
-                    "LAMP_MEMORY_DONT_KNOW_WITHIN_MS=400",
-                    "LAMP_MEMORY_DOUBT_UNDOES=on",
-                    "LAMP_MEMORY_EVENTS=on",
-                    "LAMP_MEMORY_EXCHANGE_WAIT=on",
-                    "LAMP_MEMORY_FOLLOWS_FACE=on",
-                    "LAMP_MEMORY_GUEST_MARKED=on",
-                    "LAMP_MEMORY_HITS_JOURNAL=on",
-                    "LAMP_MEMORY_HITS_MEANING=on",
-                    "LAMP_MEMORY_HITS_MEANING_MS=250",
-                    "LAMP_MEMORY_HITS_PLACES_20=on",
-                    "LAMP_MEMORY_HITS_TOLD=on",
-                    "LAMP_MEMORY_HITS_WITHIN_MS=150",
-                    "LAMP_MEMORY_JOURNAL_RESUMES=on",
-                    "LAMP_MEMORY_KEEP_ASKED=on",
-                    "LAMP_MEMORY_KEEP_HEARD=on",
-                    "LAMP_MEMORY_LOOKUP_FOCUS=on",
-                    "LAMP_MEMORY_LOOKUP_SALT=on",
-                    "LAMP_MEMORY_NIGHTLY=on",
-                    "LAMP_MEMORY_NOTE_ABOUT_MOST=640",
-                    "LAMP_MEMORY_NOTE_BYTES=4096",
-                    "LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
-                    "LAMP_MEMORY_NOTE_RICH=on",
-                    "LAMP_MEMORY_NOTICED_IN_RANK=on",
-                    "LAMP_MEMORY_OBSERVE=on",
-                    "LAMP_MEMORY_OBSERVE_FOLDS=on",
-                    "LAMP_MEMORY_OVERALL_SPAN=on",
-                    "LAMP_MEMORY_PERSONAL_NEEDS_FACE=on",
-                    "LAMP_MEMORY_PROFILE=on",
-                    "LAMP_MEMORY_REMEMBER_ONCE=on",
-                    "LAMP_MEMORY_RENEW_BEFORE_BOUND=on",
-                    "LAMP_MEMORY_REPLACES=on",
-                    "LAMP_MEMORY_ROLE=on",
-                    "LAMP_MEMORY_ROOM_NOT_ASKER=on",
-                    "LAMP_MEMORY_RULES=on",
-                    "LAMP_MEMORY_SEMANTIC=on",
-                    "LAMP_MEMORY_STABLE_ID=on",
-                    "LAMP_MEMORY_STRENGTH=on",
-                    "LAMP_MEMORY_THREADS=on",
-                    "LAMP_MEMORY_UNSURE_NOT_KEPT=on",
-                    "LAMP_MEMORY_WEEKLY_CHAPTERS=on",
-                    "LAMP_NAMES_RENAME_ASKED=on",
-                    "LAMP_NAMES_RENAME_YES=on",
-                    "LAMP_NAME_LEARN_FIX=on",
-                    "LAMP_NAME_WORDS_BARS=on",
-                    "LAMP_NAME_WORDS_SHADOW=on",
-                    "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",
-                    "LAMP_NOT_FOR_ME_WORDS=on",
-                    "LAMP_NUDGE_CLAIM_CHECKED=on",
-                    "LAMP_ONE_AS_LAMP=on",
-                    "LAMP_ONE_FACE_REMINDERS=on",
-                    "LAMP_OWNER_PLACE=on",
-                    "LAMP_OWN_ELEVENLABS_URL=https://relay.example.invalid/api/v1/ai",
-                    "LAMP_OWN_KEYS=on",
-                    "LAMP_PERSON_NAME=/etc/lampOS/person/name",
-                    "LAMP_PERSON_NAME_BY_DEFAULT=on",
-                    "LAMP_PERSON_NAME_OWNER_ONLY=on",
-                    "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on",
-                    "LAMP_REGION_FILE=/var/lib/lampos-cloud/region",
-                    "LAMP_REMINDERS_ASKED=on",
-                    "LAMP_SAID_TO_ME=on",
-                    "LAMP_SAID_TO_ME_NAME_IN_LINE=on",
-                    "LAMP_SCHEDULE_ASKED=on",
-                    "LAMP_SCHEDULE_DELIVERY_DIR=/var/lib/lampOS/voice/delivery",
-                    "LAMP_SECOND_AGENT_URL=http://127.0.0.1:8765/v1",
-                    "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
-                    "LAMP_SECOND_MEMORY_HITS=on",
-                    "LAMP_SECOND_NAME_CARRIES=on",
-                    "LAMP_SECOND_OWN_ECHO=on",
-                    "LAMP_SECOND_SKILL_LOOK=on",
-                    "LAMP_SECOND_SPEAKING_FACE=on",
-                    "LAMP_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
-                    "LAMP_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
-                    "LAMP_SECOND_UNFINISHED_WAIT=on",
-                    "LAMP_SERVICES_TOLD=on",
-                    "LAMP_SERVICE_CONTACTS=on",
-                    "LAMP_SERVICE_READ_IDS_KEPT=on",
-                    "LAMP_SERVICE_RECORDS=on",
-                    "LAMP_SERVICE_RECORDS_AGENT=on",
-                    "LAMP_SERVICE_RECORDS_LINKED_TOLD=on",
-                    "LAMP_SERVICE_RECORDS_REMINDERS=on",
-                    "LAMP_SERVICE_RECORDS_SDK=on",
-                    "LAMP_SERVICE_RECORDS_SOURCE=on",
-                    "LAMP_SERVICE_RECORDS_TASKS=on",
-                    "LAMP_SERVICE_RECORDS_TOLD=on",
-                    "LAMP_SERVICE_REDO=on",
-                    "LAMP_SESSION_PERSON=on",
-                    "LAMP_SHORT_LINE_TEXT=on",
-                    "LAMP_SIMPLE_CALL=on",
-                    "LAMP_SKILL_ASKED=on",
-                    "LAMP_SKILL_ASK_SPEECH=on",
-                    "LAMP_SKILL_CLAIM_CHECKED=on",
-                    "LAMP_SKILL_KEYTERM=on",
-                    "LAMP_SKILL_NAMED=on",
-                    "LAMP_SKILL_RECURRING_TOLD=on",
-                    "LAMP_SPEAKING_READ_LOOKS=on",
-                    "LAMP_STANDING_MAKE_ASKED=on",
-                    "LAMP_STOP_WORDS_KEYTERM=on",
-                    "LAMP_TASKS_AFTER_NEWS=on",
-                    "LAMP_TASKS_BEHIND=on",
-                    "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
-                    "LAMP_TIMER_ASKS_HOW_LONG=on",
-                    "LAMP_TOLD_DATES=on",
-                    "LAMP_TOLD_WHEN_ASKED=on",
-                    "LAMP_VOICE_DAY_TALLY=on",
-                    "LAMP_VOICE_LOOPBACK_SERVICES=on",
+                    "CREDENTIALS_DIRECTORY=/run/credentials/pai-voice.service",
+                    "PAI_ACTION_CLAIM_CHECKED=on",
+                    "PAI_ACTION_CLAIM_DOING=on",
+                    "PAI_ACTION_CLAIM_WORDED=on",
+                    "PAI_APP_TRIGGERS=on",
+                    "PAI_ATTACHMENTS=on",
+                    "PAI_CARE_LINE=on",
+                    "PAI_CARE_LINES_FILE=/etc/pai/voice/care-lines.json",
+                    "PAI_CARE_REGION=VN",
+                    "PAI_CHOSEN_VOICE=on",
+                    "PAI_CONVERSATION_SUMMARY=on",
+                    "PAI_CUT_ASK_ANSWERED=on",
+                    "PAI_CUT_IN_PROMPT_LOG=on",
+                    "PAI_CUT_IN_WORDLESS_ASKS=on",
+                    "PAI_DESK_OWNER_HOLD=on",
+                    "PAI_EYES_SPEAKING=on",
+                    "PAI_FACES_AT_DESK_ONLY=on",
+                    "PAI_FACE_NO_FACE_HOLD=on",
+                    "PAI_FACE_QUESTION_NOT_ASK=on",
+                    "PAI_FACE_SAVE_KNOWN_ONLY=on",
+                    "PAI_FACE_STICKY=on",
+                    "PAI_FIRST_SECONDS_QUIET=on",
+                    "PAI_FOLLOW_UPS=on",
+                    "PAI_FOLLOW_UPS_AFTER_THE_ANSWER=on",
+                    "PAI_FORGET_ASKED=off",
+                    "PAI_JOIN_CUT_WORDS=on",
+                    "PAI_JOIN_SAME_VOICE=on",
+                    "PAI_KEEP_CLAIM_WHOLE=on",
+                    "PAI_KEEP_QUIETLY=on",
+                    "PAI_KEEP_QUIETLY_ONE_FACE=on",
+                    "PAI_KERNEL_CLOCK=on",
+                    "PAI_LAMP_LINES_OWNER=on",
+                    "PAI_LANGUAGE_FILE=/etc/pai/setup/language",
+                    "PAI_LEDGER_REFENCE=on",
+                    "PAI_LIGHT_TOLD=on",
+                    "PAI_LIVE_FACT_CHECKED=on",
+                    "PAI_LOOK_ANSWER_OUTLASTS=on",
+                    "PAI_LOOK_ASKED_ABOUT=on",
+                    "PAI_LOOK_ASKED_FORCED=on",
+                    "PAI_LOOK_BEFORE_WORDS=on",
+                    "PAI_LOOK_CARRIES_STILL=on",
+                    "PAI_LOOK_FIGURES_SEEN=on",
+                    "PAI_LOOK_KEPT_WITH_ASK=on",
+                    "PAI_LOOK_ODD_WORDS=on",
+                    "PAI_LOOK_OUTLASTS_WORDLESS=on",
+                    "PAI_LOOK_SAYS_AT_ONCE=on",
+                    "PAI_LOOK_SAYS_CANT_TELL=on",
+                    "PAI_LOOK_TOLD=on",
+                    "PAI_LOOK_WAITS_LONGER=on",
+                    "PAI_MADE_NOT_ON_TOLD=on",
+                    "PAI_MAKE_AGENT_FIRST=on",
+                    "PAI_MAKE_AGENT_GUIDE=on",
+                    "PAI_MAKE_AGENT_ONE_PATH=on",
+                    "PAI_MAKE_CORE_OFFER=on",
+                    "PAI_MAKE_NO_CANNOT=on",
+                    "PAI_MAKE_SKILL=on",
+                    "PAI_MAKE_SKILL_AGENT=on",
+                    "PAI_MAKE_SKILL_ASKED=on",
+                    "PAI_MAKE_STANDING_TOLD=on",
+                    "PAI_MAKE_WATCH_ON_OPENCLAW=on",
+                    "PAI_MAKE_WEB_JUDGED=on",
+                    "PAI_MEMORY_ABOUT_ME_NARROW=on",
+                    "PAI_MEMORY_ABOUT_ME_TOLD=on",
+                    "PAI_MEMORY_DAYS=on",
+                    "PAI_MEMORY_DAY_LINES_NO_WORD=on",
+                    "PAI_MEMORY_DONE_YES_AGAIN=on",
+                    "PAI_MEMORY_DONT_KNOW_RECALLS=on",
+                    "PAI_MEMORY_DONT_KNOW_WITHIN_MS=400",
+                    "PAI_MEMORY_DOUBT_UNDOES=on",
+                    "PAI_MEMORY_EVENTS=on",
+                    "PAI_MEMORY_EXCHANGE_WAIT=on",
+                    "PAI_MEMORY_FOLLOWS_FACE=on",
+                    "PAI_MEMORY_GUEST_MARKED=on",
+                    "PAI_MEMORY_HITS_JOURNAL=on",
+                    "PAI_MEMORY_HITS_MEANING=on",
+                    "PAI_MEMORY_HITS_MEANING_MS=250",
+                    "PAI_MEMORY_HITS_PLACES_20=on",
+                    "PAI_MEMORY_HITS_TOLD=on",
+                    "PAI_MEMORY_HITS_WITHIN_MS=150",
+                    "PAI_MEMORY_JOURNAL_RESUMES=on",
+                    "PAI_MEMORY_KEEP_ASKED=on",
+                    "PAI_MEMORY_KEEP_HEARD=on",
+                    "PAI_MEMORY_LOOKUP_FOCUS=on",
+                    "PAI_MEMORY_LOOKUP_SALT=on",
+                    "PAI_MEMORY_NIGHTLY=on",
+                    "PAI_MEMORY_NOTE_ABOUT_MOST=640",
+                    "PAI_MEMORY_NOTE_BYTES=4096",
+                    "PAI_MEMORY_NOTE_NIGHTLY_SUMMARY=on",
+                    "PAI_MEMORY_NOTE_RICH=on",
+                    "PAI_MEMORY_NOTICED_IN_RANK=on",
+                    "PAI_MEMORY_OBSERVE=on",
+                    "PAI_MEMORY_OBSERVE_FOLDS=on",
+                    "PAI_MEMORY_OVERALL_SPAN=on",
+                    "PAI_MEMORY_PERSONAL_NEEDS_FACE=on",
+                    "PAI_MEMORY_PROFILE=on",
+                    "PAI_MEMORY_REMEMBER_ONCE=on",
+                    "PAI_MEMORY_RENEW_BEFORE_BOUND=on",
+                    "PAI_MEMORY_REPLACES=on",
+                    "PAI_MEMORY_ROLE=on",
+                    "PAI_MEMORY_ROOM_NOT_ASKER=on",
+                    "PAI_MEMORY_RULES=on",
+                    "PAI_MEMORY_SEMANTIC=on",
+                    "PAI_MEMORY_STABLE_ID=on",
+                    "PAI_MEMORY_STRENGTH=on",
+                    "PAI_MEMORY_THREADS=on",
+                    "PAI_MEMORY_UNSURE_NOT_KEPT=on",
+                    "PAI_MEMORY_WEEKLY_CHAPTERS=on",
+                    "PAI_NAMES_RENAME_ASKED=on",
+                    "PAI_NAMES_RENAME_YES=on",
+                    "PAI_NAME_LEARN_FIX=on",
+                    "PAI_NAME_WORDS_BARS=on",
+                    "PAI_NAME_WORDS_SHADOW=on",
+                    "PAI_NEXT_WEEKDAY_NEXT_WEEK=on",
+                    "PAI_NOT_FOR_ME_WORDS=on",
+                    "PAI_NUDGE_CLAIM_CHECKED=on",
+                    "PAI_ONE_AS_LAMP=on",
+                    "PAI_ONE_FACE_REMINDERS=on",
+                    "PAI_OWNER_PLACE=on",
+                    "PAI_OWN_ELEVENLABS_URL=https://relay.example.invalid/api/v1/ai",
+                    "PAI_OWN_KEYS=on",
+                    "PAI_PERSON_NAME=/etc/pai/person/name",
+                    "PAI_PERSON_NAME_BY_DEFAULT=on",
+                    "PAI_PERSON_NAME_OWNER_ONLY=on",
+                    "PAI_REFUSED_KEEP_KEEPS_EXCHANGE=on",
+                    "PAI_REGION_FILE=/var/lib/pai-cloud/region",
+                    "PAI_REMINDERS_ASKED=on",
+                    "PAI_SAID_TO_ME=on",
+                    "PAI_SAID_TO_ME_NAME_IN_LINE=on",
+                    "PAI_SCHEDULE_ASKED=on",
+                    "PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/delivery",
+                    "PAI_SECOND_AGENT_URL=http://127.0.0.1:8765/v1",
+                    "PAI_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
+                    "PAI_SECOND_MEMORY_HITS=on",
+                    "PAI_SECOND_NAME_CARRIES=on",
+                    "PAI_SECOND_OWN_ECHO=on",
+                    "PAI_SECOND_SKILL_LOOK=on",
+                    "PAI_SECOND_SPEAKING_FACE=on",
+                    "PAI_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
+                    "PAI_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",
+                    "PAI_SECOND_UNFINISHED_WAIT=on",
+                    "PAI_SERVICES_TOLD=on",
+                    "PAI_SERVICE_CONTACTS=on",
+                    "PAI_SERVICE_READ_IDS_KEPT=on",
+                    "PAI_SERVICE_RECORDS=on",
+                    "PAI_SERVICE_RECORDS_AGENT=on",
+                    "PAI_SERVICE_RECORDS_LINKED_TOLD=on",
+                    "PAI_SERVICE_RECORDS_REMINDERS=on",
+                    "PAI_SERVICE_RECORDS_SDK=on",
+                    "PAI_SERVICE_RECORDS_SOURCE=on",
+                    "PAI_SERVICE_RECORDS_TASKS=on",
+                    "PAI_SERVICE_RECORDS_TOLD=on",
+                    "PAI_SERVICE_REDO=on",
+                    "PAI_SESSION_PERSON=on",
+                    "PAI_SHORT_LINE_TEXT=on",
+                    "PAI_SIMPLE_CALL=on",
+                    "PAI_SKILL_ASKED=on",
+                    "PAI_SKILL_ASK_SPEECH=on",
+                    "PAI_SKILL_CLAIM_CHECKED=on",
+                    "PAI_SKILL_KEYTERM=on",
+                    "PAI_SKILL_NAMED=on",
+                    "PAI_SKILL_RECURRING_TOLD=on",
+                    "PAI_SPEAKING_READ_LOOKS=on",
+                    "PAI_STANDING_MAKE_ASKED=on",
+                    "PAI_STOP_WORDS_KEYTERM=on",
+                    "PAI_TASKS_AFTER_NEWS=on",
+                    "PAI_TASKS_BEHIND=on",
+                    "PAI_TASKS_TOLD=/var/lib/pai/voice/tasks-told",
+                    "PAI_TIMER_ASKS_HOW_LONG=on",
+                    "PAI_TOLD_DATES=on",
+                    "PAI_TOLD_WHEN_ASKED=on",
+                    "PAI_VOICE_DAY_TALLY=on",
+                    "PAI_VOICE_LOOPBACK_SERVICES=on",
                 ],
             ),
-            ("capture", vec!["LAMP_CAPTURE_CORES=6-7"]),
+            ("capture", vec!["PAI_CAPTURE_CORES=6-7"]),
             (
                 "ring",
                 vec![
-                    "LAMP_RESET_OPENS_SETUP=on",
-                    "LAMP_RING_UPDATE=on",
-                    "LAMP_SHUTDOWN=on",
-                    "LAMP_UNPLUG=on",
+                    "PAI_RESET_OPENS_SETUP=on",
+                    "PAI_RING_UPDATE=on",
+                    "PAI_SHUTDOWN=on",
+                    "PAI_UNPLUG=on",
                 ],
             ),
             ("speaker", vec![]),
@@ -4753,7 +4753,7 @@ mod tests {
 
     /// A recall's weekly chapters run in the route's own worker, so both
     /// switches it needs reach the two routes, each as `on` alone: a unit's
-    /// `LAMP_MEMORY_WEEKLY_CHAPTERS=on` cleared on the way would leave the
+    /// `PAI_MEMORY_WEEKLY_CHAPTERS=on` cleared on the way would leave the
     /// worker's `nightly::chapters_on` false.
     #[test]
     fn the_routes_are_given_weekly_chapters_and_the_nightly_switch() {
@@ -4761,7 +4761,7 @@ mod tests {
         let given = |role: &str, nightly: Option<&str>, chapters: Option<&str>| {
             let command = worker_command(
                 Path::new("/bin/true"),
-                Path::new("/run/lampos-voice"),
+                Path::new("/run/pai-voice"),
                 role,
                 (boot, boot),
                 &[],
@@ -4793,18 +4793,18 @@ mod tests {
         for role in ["provider", "second"] {
             assert_eq!(
                 given(role, Some("on"), Some("on")),
-                ["LAMP_MEMORY_NIGHTLY=on", "LAMP_MEMORY_WEEKLY_CHAPTERS=on"],
+                ["PAI_MEMORY_NIGHTLY=on", "PAI_MEMORY_WEEKLY_CHAPTERS=on"],
                 "{role}"
             );
             assert_eq!(
                 given(role, Some("off"), Some("on")),
-                ["LAMP_MEMORY_WEEKLY_CHAPTERS=on"],
+                ["PAI_MEMORY_WEEKLY_CHAPTERS=on"],
                 "{role}"
             );
             for chapters in [None, Some("off"), Some("On"), Some("1")] {
                 assert_eq!(
                     given(role, Some("on"), chapters),
-                    ["LAMP_MEMORY_NIGHTLY=on"],
+                    ["PAI_MEMORY_NIGHTLY=on"],
                     "{role} {chapters:?}"
                 );
             }
@@ -4837,7 +4837,7 @@ mod tests {
             std::fs::read_to_string(home.path.join(format!("env-{role}.txt")))
                 .unwrap()
                 .lines()
-                .any(|line| line == "LAMP_PRIVATE_ROOM=on")
+                .any(|line| line == "PAI_PRIVATE_ROOM=on")
         };
         assert!(given("second", "on"));
         assert!(given("provider", "on"));
@@ -4857,7 +4857,7 @@ mod tests {
         std::fs::write(&script, "#!/bin/sh\n/usr/bin/env > \"$3/env-$2.txt\"\n").unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
         let boot = new_boot().unwrap();
-        let walk = "/var/lib/lamp-voice/onboarding.json";
+        let walk = "/var/lib/pai-voice/onboarding.json";
         let given = |role: &str, switch: &'static str, file: &'static str| -> Vec<String> {
             let status = status_of_fresh(&mut worker_command(
                 &script,
@@ -4879,7 +4879,7 @@ mod tests {
             std::fs::read_to_string(home.path.join(format!("env-{role}.txt")))
                 .unwrap()
                 .lines()
-                .filter(|line| line.starts_with("LAMP_ONBOARDING"))
+                .filter(|line| line.starts_with("PAI_ONBOARDING"))
                 .map(str::to_owned)
                 .collect()
         };
@@ -4888,8 +4888,8 @@ mod tests {
         assert_eq!(
             got,
             [
-                "LAMP_ONBOARDING=on".to_owned(),
-                format!("LAMP_ONBOARDING_FILE={walk}")
+                "PAI_ONBOARDING=on".to_owned(),
+                format!("PAI_ONBOARDING_FILE={walk}")
             ]
         );
         for role in ["provider", "privacy", "ring", "speaker"] {
@@ -4903,7 +4903,7 @@ mod tests {
         assert!(given("second", "on", "").is_empty(), "empty");
     }
 
-    /// `LAMP_PRIVACY_CONTROLS=no-slide`: the privacy worker's environment is
+    /// `PAI_PRIVACY_CONTROLS=no-slide`: the privacy worker's environment is
     /// cleared, so a started worker learns the route from its arguments,
     /// exactly as the voice's own command line reads them back, and never
     /// from the switch, which does not reach it.
@@ -4919,7 +4919,7 @@ mod tests {
         )
         .unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let root = Path::new("/run/lampos-bus");
+        let root = Path::new("/run/pai-bus");
         let extra = worker_arguments(Some((root, Route::NoSlide))).unwrap();
         let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
         let boot = new_boot().unwrap();
@@ -4937,7 +4937,7 @@ mod tests {
             .lines()
             .map(str::to_owned)
             .collect();
-        assert_eq!(given, ["--controls-root", "/run/lampos-bus", "--no-slide"]);
+        assert_eq!(given, ["--controls-root", "/run/pai-bus", "--no-slide"]);
         assert_eq!(
             worker_route(&given).unwrap(),
             (root.into(), Route::NoSlide, false)

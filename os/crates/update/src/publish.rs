@@ -306,7 +306,7 @@ mod tests {
         fs::write(out.join("lamp-bridge"), "bridge").unwrap();
         fs::write(
             deploy.join("product/lamp-bridge.service"),
-            include_str!("../../../deploy/product/lamp-bridge.service"),
+            include_str!("../../../deploy/product/pai-bridge.service"),
         )
         .unwrap();
         let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");

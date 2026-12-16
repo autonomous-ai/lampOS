@@ -20,9 +20,9 @@ pub(crate) fn test_root() -> std::path::PathBuf {
     }
 }
 
-/// This machine's boot id, the one id the ring, lamp-control and lamp-body
+/// This machine's boot id, the one id the ring, pai-control and pai-body
 /// share as the bus's clock id: Linux's `/proc/sys/kernel/random/boot_id`, or
-/// on macOS the boot session uuid (`kern.bootsessionuuid`, as lamp-body reads
+/// on macOS the boot session uuid (`kern.bootsessionuuid`, as pai-body reads
 /// it there, #6953), else one made for this run. The body refuses a lease whose
 /// clock id is not its own, so a made-up id here would refuse every expression
 /// request once the body runs on macOS.
@@ -102,7 +102,7 @@ pub mod who_here;
 #[cfg(test)]
 mod boot_id_tests {
     // The boot id is the system's own where it has one, the same at every ask:
-    // Linux's boot_id, macOS's boot session uuid (what lamp-body reads, #6953).
+    // Linux's boot_id, macOS's boot session uuid (what pai-body reads, #6953).
     #[test]
     fn the_boot_id_is_the_systems_own_and_stays_the_same() {
         let id = super::boot_id();

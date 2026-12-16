@@ -9,7 +9,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-pub(crate) const ENVIRONMENT: &str = "LAMP_SESSION_READ_GROUP";
+pub(crate) const ENVIRONMENT: &str = "PAI_SESSION_READ_GROUP";
 const MAX_GROUP_BYTES: u64 = 1024 * 1024;
 
 /// Read the explicit setting only in continuous startup, before workers. No

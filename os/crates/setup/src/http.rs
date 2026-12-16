@@ -172,7 +172,7 @@ async fn setup(State(shared): State<Arc<Shared>>, body: Bytes) -> Response {
     {
         let line = REFUSALS.lock().unwrap().refused(std::time::Instant::now());
         if let Some(line) = line {
-            eprintln!("lamp-setup: recover: {line}");
+            eprintln!("pai-setup: recover: {line}");
         }
         return json(
             StatusCode::FORBIDDEN,
@@ -189,7 +189,7 @@ async fn setup(State(shared): State<Arc<Shared>>, body: Bytes) -> Response {
         && !fields.is_empty()
     {
         eprintln!(
-            "lamp-setup: the request named a backend link, but {} {} missing or not valid; setup goes on without it",
+            "pai-setup: the request named a backend link, but {} {} missing or not valid; setup goes on without it",
             fields.join(", "),
             if fields.len() == 1 { "is" } else { "are" }
         );

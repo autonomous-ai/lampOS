@@ -26,7 +26,7 @@ const SUBSCRIBER: &str = "second_wordless";
 /// to stop.
 const READ_EVERY: Duration = Duration::from_millis(200);
 
-/// The best score lamp-name heard the name at in a line's window (its first
+/// The best score pai-name heard the name at in a line's window (its first
 /// and last sound's read times, this process's clock), if it heard it.
 pub type BestHeard = Arc<dyn Fn((u64, u64)) -> Option<f32> + Send + Sync>;
 
@@ -111,7 +111,7 @@ fn read(mut heard: pai_bus::Subscriber, kept: &Mutex<VecDeque<(u64, f32)>>, stop
             Err(why) => {
                 if !failing {
                     eprintln!(
-                        "lamp-voice second: lamp-name's hearings cannot be read for a wordless call: {why}; trying again"
+                        "pai-voice second: pai-name's hearings cannot be read for a wordless call: {why}; trying again"
                     );
                     failing = true;
                 }
@@ -203,7 +203,7 @@ mod tests {
         let mut says = says(&root);
         for _ in 0..40 {
             says.publish_json(1, &heard(0.95)).unwrap();
-            // As lamp-name would, a hearing at a time.
+            // As pai-name would, a hearing at a time.
             std::thread::sleep(Duration::from_millis(5));
         }
         // The reader's moment to read the last of them.

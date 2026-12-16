@@ -542,7 +542,7 @@ impl Judge {
 
     /// Whether the sitter check says the sitter is not standing up: a sitter
     /// is followed and no loss of their face was judged a standing up since
-    /// it was last seen (`who::Held::follow_near`, LAMP_FACE_FOLLOW_NEAR_NEW_ID).
+    /// it was last seen (`who::Held::follow_near`, PAI_FACE_FOLLOW_NEAR_NEW_ID).
     /// No sitter: false.
     pub fn not_standing_up(&self) -> bool {
         self.sitter.is_some() && self.leaving.is_none()
@@ -1066,7 +1066,7 @@ mod tests {
         assert_eq!(judge.stood_up(134 * S), None);
     }
 
-    /// LAMP_FACE_FOLLOW_NEAR_NEW_ID reads this: a face lost without rising
+    /// PAI_FACE_FOLLOW_NEAR_NEW_ID reads this: a face lost without rising
     /// is "not standing up"; a face lost rising is not; nobody followed is
     /// not either.
     #[test]

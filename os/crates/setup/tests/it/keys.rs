@@ -344,29 +344,29 @@ fn a_given_key_is_never_shown_by_debug() {
     assert!(!format!("{given:?}").contains(PLANTED));
 }
 
-/// Only `lamp-cloud`'s processes may ask (Third's privacy read): by the
+/// Only `pai-cloud`'s processes may ask (Third's privacy read): by the
 /// cgroup only root can put a process in, never by the user all parts share.
 #[test]
 fn only_lamp_clouds_processes_are_the_asker() {
     for cgroup in [
-        "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
-        "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service/worker\n",
-        "12:cpu:/x\n1:name=systemd:/lampos.slice/lampos-parts.slice/lamp-cloud.service\n0::/\n",
+        "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
+        "0::/pai.slice/pai-parts.slice/pai-cloud.service/worker\n",
+        "12:cpu:/x\n1:name=systemd:/pai.slice/pai-parts.slice/pai-cloud.service\n0::/\n",
     ] {
         assert!(keys::from_asker(cgroup), "{cgroup}");
     }
     for cgroup in [
-        "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
-        "0::/system.slice/lamp-cloud.service.d\n",
+        "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
+        "0::/system.slice/pai-cloud.service.d\n",
         // Only the system's place for it (the reviewer's P3 1 on #2167): not
-        // a lamp-cloud.service a user's own manager made, nor one elsewhere.
-        "0::/user.slice/user-1001.slice/user@1001.service/app.slice/lamp-cloud.service\n",
-        "0::/system.slice/lamp-cloud.service\n",
-        "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service2\n",
-        "0::/lampos.slice/lampos-parts.slice/x.service/lamp-cloud.service\n",
+        // a pai-cloud.service a user's own manager made, nor one elsewhere.
+        "0::/user.slice/user-1001.slice/user@1001.service/app.slice/pai-cloud.service\n",
+        "0::/system.slice/pai-cloud.service\n",
+        "0::/pai.slice/pai-parts.slice/pai-cloud.service2\n",
+        "0::/pai.slice/pai-parts.slice/x.service/pai-cloud.service\n",
         "0::/system.slice/not-lamp-cloud.service\n",
-        "0::/user.slice/user-1000.slice/lamp-cloud.services\n",
-        "4:memory:/system.slice/lamp-cloud.service\n0::/system.slice/lamp-eyes.service\n",
+        "0::/user.slice/user-1000.slice/pai-cloud.services\n",
+        "4:memory:/system.slice/pai-cloud.service\n0::/system.slice/pai-eyes.service\n",
         "",
         "garbage",
     ] {
@@ -374,68 +374,68 @@ fn only_lamp_clouds_processes_are_the_asker() {
     }
 }
 
-/// The language asked out loud: lamp-voice's processes, by
-/// their cgroup only, never lamp-cloud's or lamp-skills' as it.
+/// The language asked out loud: pai-voice's processes, by
+/// their cgroup only, never pai-cloud's or pai-skills' as it.
 #[test]
 fn only_lamp_voices_processes_are_the_voice_asker() {
     for cgroup in [
-        "0::/lampos.slice/lampos-voice.slice/lamp-voice.service\n",
-        "1:name=systemd:/lampos.slice/lampos-voice.slice/lamp-voice.service\n0::/\n",
+        "0::/pai.slice/pai-voice.slice/pai-voice.service\n",
+        "1:name=systemd:/pai.slice/pai-voice.slice/pai-voice.service\n0::/\n",
     ] {
         assert!(keys::from_voice_asker(cgroup), "{cgroup}");
         assert!(!keys::from_asker(cgroup), "{cgroup}");
         assert!(!keys::from_turn_off_asker(cgroup), "{cgroup}");
     }
     for cgroup in [
-        "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
-        "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
-        "0::/system.slice/lamp-voice.service\n",
-        "0::/user.slice/user-1001.slice/user@1001.service/app.slice/lamp-voice.service\n",
-        "0::/lampos.slice/lampos-voice.slice/lamp-voice.service2\n",
+        "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
+        "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
+        "0::/system.slice/pai-voice.service\n",
+        "0::/user.slice/user-1001.slice/user@1001.service/app.slice/pai-voice.service\n",
+        "0::/pai.slice/pai-voice.slice/pai-voice.service2\n",
         "",
     ] {
         assert!(!keys::from_voice_asker(cgroup), "{cgroup}");
     }
-    const UNIT: &str = include_str!("../../../../deploy/product/lamp-voice.service");
-    assert!(UNIT.lines().any(|line| line == "Slice=lampos-voice.slice"));
+    const UNIT: &str = include_str!("../../../../deploy/product/pai-voice.service");
+    assert!(UNIT.lines().any(|line| line == "Slice=pai-voice.slice"));
 }
 
-/// The unplug's turn-off (#5747): lamp-skills' processes are the change
-/// helper's one other peer, by their cgroup only, never lamp-cloud's as
-/// it nor it as lamp-cloud.
+/// The unplug's turn-off (#5747): pai-skills' processes are the change
+/// helper's one other peer, by their cgroup only, never pai-cloud's as
+/// it nor it as pai-cloud.
 #[test]
 fn only_lamp_skills_processes_are_the_turn_off_asker() {
     for cgroup in [
-        "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n",
-        "1:name=systemd:/lampos.slice/lampos-parts.slice/lamp-skills.service\n0::/\n",
+        "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
+        "1:name=systemd:/pai.slice/pai-parts.slice/pai-skills.service\n0::/\n",
     ] {
         assert!(keys::from_turn_off_asker(cgroup), "{cgroup}");
         assert!(!keys::from_asker(cgroup), "{cgroup}");
     }
     for cgroup in [
-        "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
-        "0::/system.slice/lamp-skills.service\n",
-        "0::/user.slice/user-1001.slice/user@1001.service/app.slice/lamp-skills.service\n",
-        "0::/lampos.slice/lampos-parts.slice/lamp-skills.service2\n",
-        "0::/lampos.slice/lampos-voice.slice/lamp-voice.service\n",
+        "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
+        "0::/system.slice/pai-skills.service\n",
+        "0::/user.slice/user-1001.slice/user@1001.service/app.slice/pai-skills.service\n",
+        "0::/pai.slice/pai-parts.slice/pai-skills.service2\n",
+        "0::/pai.slice/pai-voice.slice/pai-voice.service\n",
         "",
     ] {
         assert!(!keys::from_turn_off_asker(cgroup), "{cgroup}");
     }
-    // Where the product unit puts lamp-skills, as for lamp-cloud above.
-    const UNIT: &str = include_str!("../../../../deploy/product/lamp-skills.service");
-    assert!(UNIT.contains("\nSlice=lampos-parts.slice\n"));
+    // Where the product unit puts pai-skills, as for pai-cloud above.
+    const UNIT: &str = include_str!("../../../../deploy/product/pai-skills.service");
+    assert!(UNIT.contains("\nSlice=pai-parts.slice\n"));
     assert_eq!(
         keys::TURN_OFF_CGROUP,
-        format!("/lampos.slice/lampos-parts.slice/{}", keys::TURN_OFF_UNIT)
+        format!("/pai.slice/pai-parts.slice/{}", keys::TURN_OFF_UNIT)
     );
     // It asks on the change helper's socket.
-    let socket = include_str!("../../../../deploy/product/lamp-setup-change.socket");
+    let socket = include_str!("../../../../deploy/product/pai-setup-change.socket");
     let path = socket
         .lines()
         .find_map(|line| line.strip_prefix("ListenStream="))
         .unwrap();
-    assert!(UNIT.contains(&format!("\nEnvironment=LAMP_UNPLUG_OFF_SOCKET={path}\n")));
+    assert!(UNIT.contains(&format!("\nEnvironment=PAI_UNPLUG_OFF_SOCKET={path}\n")));
 }
 
 /// The helper's units: its socket, root with the network for the one
@@ -443,9 +443,9 @@ fn only_lamp_skills_processes_are_the_turn_off_asker() {
 /// and lamp-update's lock.
 #[test]
 fn the_helpers_units_are_as_the_helper_reads_them() {
-    let unit = include_str!("../../../../deploy/product/lamp-setup-keys@.service");
+    let unit = include_str!("../../../../deploy/product/pai-setup-keys@.service");
     assert!(unit.contains(&format!(
-        "lamp-setup keys --folder {} --bus-root /run/lampos-bus --enable\n",
+        "pai-setup keys --folder {} --bus-root /run/pai-bus --enable\n",
         keys::FOLDER
     )));
     assert!(unit.contains("User=root\n"));
@@ -458,38 +458,38 @@ fn the_helpers_units_are_as_the_helper_reads_them() {
     // restart (`change::quiet_and_unlocked`).
     // and the socket's folder, only for the restart owed (`keys::OWED_FILE`).
     assert!(unit.contains(
-        "ReadWritePaths=/run/lampos-bus -/var/lib/lampos-update -/run/lampos-setup-keys\n"
+        "ReadWritePaths=/run/pai-bus -/var/lib/lampos-update -/run/pai-setup-keys\n"
     ));
-    assert!(keys::OWED_FILE.starts_with("/run/lampos-setup-keys/"));
+    assert!(keys::OWED_FILE.starts_with("/run/pai-setup-keys/"));
     assert!(!keys::OWED_FILE.starts_with(keys::FOLDER));
     // Its lock beside it, in the same folder the unit may write.
     assert_eq!(
         keys::owed_lock(std::path::Path::new(keys::OWED_FILE)),
-        std::path::Path::new("/run/lampos-setup-keys/restart-owed.lock")
+        std::path::Path::new("/run/pai-setup-keys/restart-owed.lock")
     );
-    let socket = include_str!("../../../../deploy/product/lamp-setup-keys.socket");
-    assert!(socket.contains("ListenStream=/run/lampos-setup-keys/keys.sock\n"));
+    let socket = include_str!("../../../../deploy/product/pai-setup-keys.socket");
+    assert!(socket.contains("ListenStream=/run/pai-setup-keys/keys.sock\n"));
     assert!(socket.contains("SocketMode=0660\n"));
-    assert_eq!(keys::ASKER_UNIT, "lamp-cloud.service");
+    assert_eq!(keys::ASKER_UNIT, "pai-cloud.service");
 }
 
 /// The reviewer's P3 (15:07): the asker's cgroup is where the product unit
-/// puts `lamp-cloud`. systemd nests a dashed slice under each of its
+/// puts `pai-cloud`. systemd nests a dashed slice under each of its
 /// prefixes, so a moved `Slice=` would refuse every `keys.*` quietly.
 #[test]
 fn the_asker_cgroup_is_the_product_units_slice() {
-    const UNIT: &str = include_str!("../../../../deploy/product/lamp-cloud.service");
+    const UNIT: &str = include_str!("../../../../deploy/product/pai-cloud.service");
     let slice = UNIT
         .lines()
         .find_map(|line| line.strip_prefix("Slice="))
-        .expect("lamp-cloud.service names its slice")
+        .expect("pai-cloud.service names its slice")
         .trim();
     let name = slice.strip_suffix(".slice").unwrap();
     let mut path = String::new();
     for (at, _) in name.match_indices('-').chain([(name.len(), "")]) {
         path.push_str(&format!("/{}.slice", &name[..at]));
     }
-    assert_eq!(format!("{path}/lamp-cloud.service"), keys::ASKER_CGROUP);
+    assert_eq!(format!("{path}/pai-cloud.service"), keys::ASKER_CGROUP);
 }
 
 const VOICE: &str = "PersonVoice8367abcdef";
@@ -952,8 +952,8 @@ fn with_the_switch_off_a_gemini_voice_key_changes_nothing() {
 /// the voice loads whole (`LoadCredential=own:`) and only root's keys helper
 /// writes: no other product unit loads the folder whole or names a voice's
 /// file, so no agent runtime and no other part running as `lampos`
-/// (`lamp-cloud`, `lamp-tasks`, the skills) can read them. Another unit may
-/// load a model service's own files one by one (#8742, lamp-cloud), never a
+/// (`pai-cloud`, `pai-tasks`, the skills) can read them. Another unit may
+/// load a model service's own files one by one (#8742, pai-cloud), never a
 /// voice's.
 #[test]
 fn the_own_voice_keys_are_read_by_the_voice_alone() {
@@ -961,7 +961,7 @@ fn the_own_voice_keys_are_read_by_the_voice_alone() {
         assert!(!service.key_file().contains('/'), "{service:?}");
         assert!(!service.voice_file().unwrap().contains('/'), "{service:?}");
     }
-    assert_eq!(keys::FOLDER, "/etc/lampOS/voice/own");
+    assert_eq!(keys::FOLDER, "/etc/pai/voice/own");
     let product = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     let mut naming = Vec::new();
     for entry in fs::read_dir(&product).unwrap() {
@@ -988,14 +988,14 @@ fn the_own_voice_keys_are_read_by_the_voice_alone() {
         }
         if text.contains("LoadCredential=own:") {
             assert!(
-                ["lamp-voice.service", "own-keys-voice.conf"].contains(&name.as_str()),
+                ["pai-voice.service", "own-keys-voice.conf"].contains(&name.as_str()),
                 "{name} loads the own keys"
             );
         }
     }
     naming.sort();
-    assert_eq!(naming, ["lamp-voice.service", "own-keys-voice.conf"]);
-    let keys_unit = include_str!("../../../../deploy/product/lamp-setup-keys@.service");
+    assert_eq!(naming, ["pai-voice.service", "own-keys-voice.conf"]);
+    let keys_unit = include_str!("../../../../deploy/product/pai-setup-keys@.service");
     assert!(keys_unit.contains("User=root\n"));
     assert!(keys_unit.contains("ConfigurationDirectoryMode=0700\n"));
 }
@@ -1533,7 +1533,7 @@ fn the_agent_uses_an_own_model_key_only_once_it_made_a_tool_call() {
             true,
         );
         never_said(&reply, &None);
-        // Under the 4 096 bytes lamp-cloud reads of a reply.
+        // Under the 4 096 bytes pai-cloud reads of a reply.
         assert!(
             reply.to_string().len() < 4_096,
             "{}",
@@ -1756,7 +1756,7 @@ fn phonon_is_chosen_without_a_key_while_the_lamp_speaks_english() {
 
 /// The Reviewer-lead's must-fix on #8754: one own voice at a time between
 /// Gemini and Phonon too. With a Gemini voice kept, choosing Phonon
-/// removes its key, voice name and check and restarts `lamp-phonon` and the
+/// removes its key, voice name and check and restarts `pai-phonon` and the
 /// voice; `in_use.voice` says `phonon` where it speaks (`tts_only` with no
 /// model key), and nothing on a lamp where it doesn't.
 #[test]
@@ -1808,7 +1808,7 @@ fn choosing_phonon_turns_off_a_kept_gemini_voice() {
 
 /// The Reviewer-lead's must-fix on #8754, the other way: with Phonon
 /// chosen, a Gemini voice that works is kept in its place, Phonon's choice
-/// removed and `lamp-phonon` restarted so it stops, and `in_use.voice` says
+/// removed and `pai-phonon` restarted so it stops, and `in_use.voice` says
 /// `gemini_voice`. A Gemini key Google refuses keeps Phonon. Saving Gemini
 /// again with Phonon already off restarts only the voice.
 #[test]
@@ -1863,7 +1863,7 @@ fn saving_a_gemini_voice_turns_off_phonon() {
     assert!(done.restart_voice && !done.restart_phonon);
 }
 
-/// Phonon is offered and taken only where `lamp-phonon.service` is
+/// Phonon is offered and taken only where `pai-phonon.service` is
 /// installed (the Reviewer-lead's HOLD on #8768): on a lamp without it,
 /// `keys.get` has no Phonon offer and `which` is as before, and
 /// `keys.set` is refused `not_on_this_lamp` with the person's ElevenLabs

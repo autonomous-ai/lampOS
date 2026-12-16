@@ -1,7 +1,7 @@
 //! What the station gives the tool for one run, read strictly: any field
 //! the format does not have is refused, never dropped.
 //!
-//! - [`selftest`]: the lamp's own report (`/var/lib/lamp-selftest/latest.json`,
+//! - [`selftest`]: the lamp's own report (`/var/lib/pai-selftest/latest.json`,
 //!   `pai_msgs::SelfTest`), copied off the lamp by the station.
 //! - [`Answers`]: the station's own account of the run: when it started and
 //!   ended, and each station or manual step with its verdict, its
@@ -175,23 +175,23 @@ pub(crate) mod tests {
     use super::*;
 
     /// lamp-75c9's on-demand run of 2026-10-16, as the lamp wrote it.
-    const LAMP_75C9: &str = include_str!(
+    const PAI_75C9: &str = include_str!(
         "../../../docs/verification/selftest-lamp-75c9-20261016/runs/on-demand/latest.json"
     );
-    const LAMP_75C9_FIRST_BOOT: &str = include_str!(
+    const PAI_75C9_FIRST_BOOT: &str = include_str!(
         "../../../docs/verification/selftest-lamp-75c9-20261016/runs/first-boot/latest.json"
     );
 
     #[test]
     fn a_lamps_own_report_is_read_as_written() {
-        for text in [LAMP_75C9, LAMP_75C9_FIRST_BOOT] {
+        for text in [PAI_75C9, PAI_75C9_FIRST_BOOT] {
             let test = selftest(text).unwrap();
             assert_eq!(test.verdict, Verdict::NotChecked);
             assert!(test.parts.iter().any(|part| part.part == "storage"));
             // Made before reports named their lamp.
             assert_eq!(test.lamp, None);
         }
-        let mut value: serde_json::Value = serde_json::from_str(LAMP_75C9).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(PAI_75C9).unwrap();
         value["lamp"] = "lamp-75c9".into();
         let test = selftest(&value.to_string()).unwrap();
         assert_eq!(test.lamp.as_deref(), Some("lamp-75c9"));
@@ -201,26 +201,26 @@ pub(crate) mod tests {
 
     #[test]
     fn a_report_with_a_field_it_does_not_have_is_refused() {
-        let mut value: serde_json::Value = serde_json::from_str(LAMP_75C9).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(PAI_75C9).unwrap();
         value["device"] = "lamp-75c9".into();
         let why = selftest(&value.to_string()).unwrap_err().0;
         assert!(why.contains("unknown field `device`"), "{why}");
-        let mut value: serde_json::Value = serde_json::from_str(LAMP_75C9).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(PAI_75C9).unwrap();
         value["parts"][0]["limit"] = (-90).into();
         let why = selftest(&value.to_string()).unwrap_err().0;
         assert!(why.contains("unknown field `limit`"), "{why}");
-        let mut value: serde_json::Value = serde_json::from_str(LAMP_75C9).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(PAI_75C9).unwrap();
         value["parts"][0]["values"] = serde_json::json!([{"key": "a", "value": "1", "unit": "x"}]);
         assert!(selftest(&value.to_string()).is_err());
     }
 
     #[test]
     fn a_report_that_fails_its_own_check_is_refused() {
-        let mut value: serde_json::Value = serde_json::from_str(LAMP_75C9).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(PAI_75C9).unwrap();
         value["verdict"] = "pass".into();
         let why = selftest(&value.to_string()).unwrap_err().0;
         assert!(why.contains("worst"), "{why}");
-        let mut value: serde_json::Value = serde_json::from_str(LAMP_75C9).unwrap();
+        let mut value: serde_json::Value = serde_json::from_str(PAI_75C9).unwrap();
         value["verdict"] = "great".into();
         assert!(selftest(&value.to_string()).is_err());
         assert!(selftest("{}").is_err());

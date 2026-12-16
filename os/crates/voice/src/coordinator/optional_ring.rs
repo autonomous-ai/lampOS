@@ -223,7 +223,7 @@ impl OptionalRing {
             if !restart.off_said {
                 restart.off_said = true;
                 eprintln!(
-                    "lamp-voice: the ring faulted again after {RING_RESTARTS} restarts ({}); it stays off this session",
+                    "pai-voice: the ring faulted again after {RING_RESTARTS} restarts ({}); it stays off this session",
                     state.cause
                 );
                 emit(
@@ -239,7 +239,7 @@ impl OptionalRing {
         restart.begun += 1;
         let attempt = restart.begun;
         eprintln!(
-            "lamp-voice: the ring faulted ({}); starting it again, {attempt} of {RING_RESTARTS}",
+            "pai-voice: the ring faulted ({}); starting it again, {attempt} of {RING_RESTARTS}",
             state.cause
         );
         emit(
@@ -290,7 +290,7 @@ impl OptionalRing {
             Ok(RingStartup::Ready(worker)) => {
                 self.worker = Some(*worker);
                 self.degraded = None;
-                eprintln!("lamp-voice: the ring is back ({attempt} of {RING_RESTARTS} restarts)");
+                eprintln!("pai-voice: the ring is back ({attempt} of {RING_RESTARTS} restarts)");
                 emit(
                     json!({"kind":"ring_restarted", "at_us":at_us, "attempt":attempt,
                     "worker_boot":self.worker.as_ref().map(|worker| worker.boot)}),

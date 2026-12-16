@@ -10,7 +10,7 @@ use zune_jpeg::{
 };
 
 /// The longest side of a picture decoded: the camera's largest size is
-/// 1280x720 (lamp-control's `camera::SIZES`), so a picture past 1280 on
+/// 1280x720 (pai-control's `camera::SIZES`), so a picture past 1280 on
 /// either side is refused from its header, before it is decoded (Heron's
 /// P2 5 on #7972: a flat 4096x4096 JPEG fits in 150 KiB and is 48 MiB of
 /// RGB).

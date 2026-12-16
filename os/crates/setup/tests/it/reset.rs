@@ -16,7 +16,7 @@ use std::{
 };
 
 const CLOCK: &str = "setup-test-boot";
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-setup");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-setup");
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 struct Root(PathBuf);
@@ -83,7 +83,7 @@ fn lamp(root: &Root) -> Plan {
         stop: vec![
             "/bin/systemctl".into(),
             "stop".into(),
-            "lampos.target".into(),
+            "pai.target".into(),
         ],
         reboot: vec!["/bin/systemctl".into(), "reboot".into()],
         detach: vec![],
@@ -91,16 +91,16 @@ fn lamp(root: &Root) -> Plan {
 }
 
 /// The lamp's effects. `parts`: what `systemctl show -p ConsistsOf` prints
-/// of `lampos.target` (`parts_after` from its second read on), and
+/// of `pai.target` (`parts_after` from its second read on), and
 /// `lamp-sub.target` is made of `lamp-sub-a.service`; `states`: what
 /// `ActiveState` prints, each part `inactive` without it; `fail_read`:
-/// nothing can be read. `writes_on_stop`: a part, `lamp-voice.service`,
+/// nothing can be read. `writes_on_stop`: a part, `pai-voice.service`,
 /// writes this file as it stops, as systemd 252 runs it: before a stop that
 /// names it returns, else after it (here, at the next command, the reboot).
 /// `starters` and `writers`: what `systemctl list-units` lists of
 /// `reset::STARTERS` and of `reset::WRITERS` (`writers_after` from the
 /// second listing on). `writer`: the unit that writes `writes_on_stop`,
-/// `lamp-voice.service` without it.
+/// `pai-voice.service` without it.
 #[derive(Default)]
 struct Fake {
     calls: Rc<RefCell<Vec<String>>>,
@@ -153,7 +153,7 @@ struct Fake {
     /// `lampos`'s own manager, as [`reset::agent_manager_unit`] reads it
     /// from `/etc/passwd`; none: no such user.
     manager: Option<String>,
-    /// A file the plan wipes, lamp-cloud's forwarder token on a lamp, and
+    /// A file the plan wipes, pai-cloud's forwarder token on a lamp, and
     /// whether it was there when [`reset::forget_agents`] ran.
     token: Option<PathBuf>,
     token_at_forget: Option<bool>,
@@ -186,7 +186,7 @@ impl Effects for Fake {
         if argv[1] == "stop"
             && let Some(file) = self.writes_on_stop.take()
         {
-            let writer = self.writer.as_deref().unwrap_or("lamp-voice.service");
+            let writer = self.writer.as_deref().unwrap_or("pai-voice.service");
             if argv.iter().any(|unit| unit == writer) {
                 fs::write(file, b"{\"steps\":\"the factory's\"}").unwrap();
             } else {
@@ -202,7 +202,7 @@ impl Effects for Fake {
             return Err(io::Error::other("refused"));
         }
         if argv[1] == "list-units" {
-            let listed = if argv.iter().any(|unit| unit == "lamp-skills-manage.socket") {
+            let listed = if argv.iter().any(|unit| unit == "pai-skills-manage.socket") {
                 self.starters.clone()
             } else {
                 self.writer_reads += 1;
@@ -229,7 +229,7 @@ impl Effects for Fake {
                 .unwrap_or_else(|| argv[5..].iter().map(|_| "inactive\n\n").collect()));
         }
         Ok(match argv.last().map(String::as_str) {
-            Some("lampos.target") => {
+            Some("pai.target") => {
                 self.lampos_reads += 1;
                 match &self.parts_after {
                     Some(after) if self.lampos_reads > 1 => after.clone(),
@@ -485,7 +485,7 @@ fn a_reset_carried_on_from_its_journal_says_nothing() {
 
 /// #5358, Twelve's P2 on #5365: a reset that ends in a reboot wipes the kept
 /// journal and leaves the keep its mark with this boot's id, so the reboot's
-/// shutdown keeps nothing of the old owner's boot (`lamp-journal-keep`).
+/// shutdown keeps nothing of the old owner's boot (`pai-journal-keep`).
 /// Linux provides the boot id through procfs; the Mac has no such source.
 #[cfg(target_os = "linux")]
 #[test]
@@ -565,7 +565,7 @@ fn a_reset_wipes_the_yeses_when_their_revision_cannot_be_kept() {
     assert!(!plan.journal.exists(), "the reset ran to its end");
 }
 
-/// lamp-29e7 on 26 Oct: `systemctl stop lampos.target` returned before the
+/// lamp-29e7 on 26 Oct: `systemctl stop pai.target` returned before the
 /// target's parts had stopped, and Voice's onboarding commit, written as it
 /// stopped, outlived the wipe, so the customer got no first five minutes.
 /// The reset's stop names each part of the target, so each has stopped, and
@@ -575,7 +575,7 @@ fn a_reset_waits_for_every_part_of_the_target_before_wiping() {
     let root = Root::new();
     let plan = lamp(&root);
     let mut fake = Fake {
-        parts: "lamp-voice.service lamp-memory.service\n".into(),
+        parts: "pai-voice.service pai-memory.service\n".into(),
         writes_on_stop: Some(root.path("memory/progress.json")),
         ..Fake::default()
     };
@@ -590,7 +590,7 @@ fn a_reset_waits_for_every_part_of_the_target_before_wiping() {
             "-p",
             "ConsistsOf",
             "--value",
-            "lampos.target"
+            "pai.target"
         ]
         .map(String::from)
     );
@@ -599,9 +599,9 @@ fn a_reset_waits_for_every_part_of_the_target_before_wiping() {
         [
             "/bin/systemctl",
             "stop",
-            "lampos.target",
-            "lamp-voice.service",
-            "lamp-memory.service"
+            "pai.target",
+            "pai-voice.service",
+            "pai-memory.service"
         ]
         .map(String::from)
     );
@@ -613,19 +613,19 @@ fn a_reset_waits_for_every_part_of_the_target_before_wiping() {
             "-p",
             "ActiveState",
             "--value",
-            "lamp-voice.service",
-            "lamp-memory.service"
+            "pai-voice.service",
+            "pai-memory.service"
         ]
         .map(String::from),
         "each part is read stopped"
     );
-    assert_eq!(argvs[5].last().map(String::as_str), Some("lampos.target"));
+    assert_eq!(argvs[5].last().map(String::as_str), Some("pai.target"));
 }
 
 /// Reviewer-three's P2 on #3579 (the reviewer-lead's and Second's too):
 /// setup serving in its 600 s after setup, an accepted helper's instance and
 /// the skills' manager's write wiped paths, and none is part of
-/// `lampos.target`. What starts them is stopped first, so none starts after
+/// `pai.target`. What starts them is stopped first, so none starts after
 /// they are listed; then they are stopped with the target's parts and read
 /// stopped. A helper that writes as it stops has written before the wipe.
 #[test]
@@ -633,9 +633,9 @@ fn a_reset_stops_the_writers_outside_the_target_after_what_starts_them() {
     let root = Root::new();
     let plan = lamp(&root);
     let mut fake = Fake {
-        parts: "lamp-voice.service".into(),
-        starters: "lamp-skills-manage.socket loaded active listening Skills\nlamp-setup-change.socket loaded inactive dead Change\nlamp-update-back.timer loaded active waiting Back\nlamp-update-back.service loaded active running Back\n".into(),
-        writers: "lamp-setup.service loaded active running Setup\nlamp-setup-change@3-1-0.service loaded active running Change\nlamp-setup-keys@9-9-9.service not-found inactive dead lamp-setup-keys@9-9-9.service\n\u{25cf} lamp-update.service loaded failed failed Update\n".into(),
+        parts: "pai-voice.service".into(),
+        starters: "pai-skills-manage.socket loaded active listening Skills\nlamp-setup-change.socket loaded inactive dead Change\nlamp-update-back.timer loaded active waiting Back\nlamp-update-back.service loaded active running Back\n".into(),
+        writers: "pai-setup.service loaded active running Setup\nlamp-setup-change@3-1-0.service loaded active running Change\nlamp-setup-keys@9-9-9.service not-found inactive dead lamp-setup-keys@9-9-9.service\n\u{25cf} lamp-update.service loaded failed failed Update\n".into(),
         writer: Some("lamp-setup-change@3-1-0.service".into()),
         writes_on_stop: Some(root.path("memory/display-name")),
         ..Fake::default()
@@ -655,21 +655,21 @@ fn a_reset_stops_the_writers_outside_the_target_after_what_starts_them() {
         [
             "/bin/systemctl",
             "stop",
-            "lamp-skills-manage.socket",
-            "lamp-setup-change.socket",
+            "pai-skills-manage.socket",
+            "pai-setup-change.socket",
             "lamp-update-back.timer",
             "lamp-update-back.service"
         ]
         .map(String::from),
         "what starts a writer, the updater's way back included, is stopped first"
     );
-    assert!(at("list-units", "lamp-setup.service") > 1);
+    assert!(at("list-units", "pai-setup.service") > 1);
     assert_eq!(
-        argvs[at("stop", "lampos.target")][2..],
+        argvs[at("stop", "pai.target")][2..],
         [
-            "lampos.target",
-            "lamp-voice.service",
-            "lamp-setup.service",
+            "pai.target",
+            "pai-voice.service",
+            "pai-setup.service",
             "lamp-setup-change@3-1-0.service",
             "lamp-update.service"
         ]
@@ -679,12 +679,12 @@ fn a_reset_stops_the_writers_outside_the_target_after_what_starts_them() {
     assert_eq!(
         argvs[at("show", "ActiveState")][5..],
         [
-            "lamp-skills-manage.socket",
-            "lamp-setup-change.socket",
+            "pai-skills-manage.socket",
+            "pai-setup-change.socket",
             "lamp-update-back.timer",
             "lamp-update-back.service",
-            "lamp-voice.service",
-            "lamp-setup.service",
+            "pai-voice.service",
+            "pai-setup.service",
             "lamp-setup-change@3-1-0.service",
             "lamp-update.service"
         ]
@@ -725,7 +725,7 @@ fn a_reset_wipes_the_wifi_copies_and_no_old_network_is_put_back_meanwhile() {
     plan.wipe.push(conf.clone());
     let copies = [
         "conf.lamp-previous",
-        "conf.lamp-setup",
+        "conf.pai-setup",
         "conf.lamp-setup-tmp",
     ]
     .map(|copy| conf.with_extension(copy));
@@ -780,24 +780,24 @@ fn parts_that_cannot_be_read_reboot_without_wiping() {
 fn a_part_not_stopped_or_one_that_joined_leaves_the_wipe_to_setup() {
     for fake in [
         Fake {
-            parts: "lamp-voice.service lamp-memory.service".into(),
+            parts: "pai-voice.service pai-memory.service".into(),
             states: Some("inactive\n\ndeactivating\n".into()),
             ..Fake::default()
         },
         Fake {
-            parts: "lamp-voice.service lamp-memory.service".into(),
+            parts: "pai-voice.service pai-memory.service".into(),
             states: Some("inactive\n".into()),
             ..Fake::default()
         },
         Fake {
-            parts: "lamp-voice.service".into(),
-            parts_after: Some("lamp-voice.service lamp-late.service".into()),
+            parts: "pai-voice.service".into(),
+            parts_after: Some("pai-voice.service lamp-late.service".into()),
             ..Fake::default()
         },
         Fake {
-            writers: "lamp-setup.service loaded active running Setup\n".into(),
+            writers: "pai-setup.service loaded active running Setup\n".into(),
             writers_after: Some(
-                "lamp-setup.service loaded inactive dead Setup\nlamp-setup-keys@1-2-0.service loaded active running Keys\n"
+                "pai-setup.service loaded inactive dead Setup\nlamp-setup-keys@1-2-0.service loaded active running Keys\n"
                     .into(),
             ),
             ..Fake::default()
@@ -825,16 +825,16 @@ fn a_part_not_stopped_or_one_that_joined_leaves_the_wipe_to_setup() {
 #[test]
 fn only_a_systemctl_stop_of_a_target_names_its_parts() {
     let mut fake = Fake::default();
-    let keeper: Vec<String> = ["/usr/bin/lamp-keeper", "stop", "lamp"]
+    let keeper: Vec<String> = ["/usr/bin/pai-keeper", "stop", "lamp"]
         .map(String::from)
         .into();
     reset::stop_and_wait(&keeper, &mut fake).unwrap();
     assert_eq!(*fake.argvs.borrow(), [keeper]);
     let mut fake = Fake {
-        parts: "lampos.target --now lamp-voice.service lamp-sub.target".into(),
+        parts: "pai.target --now pai-voice.service lamp-sub.target".into(),
         ..Fake::default()
     };
-    let product: Vec<String> = ["/usr/bin/systemctl", "stop", "lampos.target"]
+    let product: Vec<String> = ["/usr/bin/systemctl", "stop", "pai.target"]
         .map(String::from)
         .into();
     reset::stop_and_wait(&product, &mut fake).unwrap();
@@ -845,8 +845,8 @@ fn only_a_systemctl_stop_of_a_target_names_its_parts() {
         [
             "/usr/bin/systemctl",
             "stop",
-            "lampos.target",
-            "lamp-voice.service",
+            "pai.target",
+            "pai-voice.service",
             "lamp-sub.target",
             "lamp-sub-a.service"
         ]
@@ -969,9 +969,9 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
         ..good.clone()
     };
     for path in [
-        "/opt/lampOS/voice/release",
+        "/opt/pai/voice/release",
         "/etc/lampOS/update/key.pub",
-        "/etc/lampOS",
+        "/etc/pai",
         "/usr/local/share/x",
         "/home/orangepi/data",
         "/var/lib",
@@ -979,11 +979,11 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
         "var/lib/lampos-memory",
         "/var/lib/../lib/lampos-memory",
         "/var/lib/./lampos-memory",
-        "/var/lib/lampos-memory/",
+        "/var/lib/pai-memory/",
     ] {
         assert!(with(path).check().is_err(), "{path}");
     }
-    assert!(with("/var/lib/lampos-memory").check().is_ok());
+    assert!(with("/var/lib/pai-memory").check().is_ok());
     let journal_inside = Plan {
         journal: good.wipe[0].join("reset.json"),
         ..good.clone()
@@ -1009,117 +1009,117 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
 /// here and to the plan.
 const PERSON_STORES: [&str; 56] = [
     // lamp-4ace's units.
-    "/var/lib/lampos-memory",
-    "/var/lib/lampos-eyes/people.json",
+    "/var/lib/pai-memory",
+    "/var/lib/pai-eyes/people.json",
     // Interrupted ordinary saves and atomic repairs contain face prints too.
-    "/var/lib/lampos-eyes/people.json.new",
-    "/var/lib/lampos-eyes/people.json.repair.new",
+    "/var/lib/pai-eyes/people.json.new",
+    "/var/lib/pai-eyes/people.json.repair.new",
     // Face prints the eyes could not read and set aside, never dropped
     // (#1505): a factory reset must not leave them behind.
-    "/var/lib/lampos-eyes/set-aside",
+    "/var/lib/pai-eyes/set-aside",
     // Faces added from photos, not yet agreed to by their person, beside
     // the people's file (#1968): `photo::Unconfirmeds::beside`.
-    "/var/lib/lampos-eyes/people.json.from-photos",
+    "/var/lib/pai-eyes/people.json.from-photos",
     // Its staging copy, left by a save cut between its write and its rename
     // (`photo::Unconfirmeds::staging`): names and prints too.
-    "/var/lib/lampos-eyes/people.json.from-photos.new",
-    // The face reads of a labelled session (`lamp-eyes --seems-log`, #1671),
+    "/var/lib/pai-eyes/people.json.from-photos.new",
+    // The face reads of a labelled session (`pai-eyes --seems-log`, #1671),
     // the one path the eyes take for it (`seems_log::PATH`).
-    "/var/lib/lampos-eyes/seems.log",
+    "/var/lib/pai-eyes/seems.log",
     // When a face was at the lamp, glance by glance, for the change bar's
-    // replay (`lamp-eyes --glance-log`), the one path the eyes take for it
+    // replay (`pai-eyes --glance-log`), the one path the eyes take for it
     // (`glance_log::PATH`).
-    "/var/lib/lampos-eyes/glance.log",
+    "/var/lib/pai-eyes/glance.log",
     // The owner's voice print for the linked services' sends, beside the
     // faces, and its half-written copy (`owner_voice::PATH`,
-    // `LAMP_SAME_VOICE_FOR=services`).
-    "/var/lib/lampos-eyes/owner-voice.json",
-    "/var/lib/lampos-eyes/owner-voice.json.new",
-    // A vision evaluation's recordings (`lamp-eyes --record on`,
+    // `PAI_SAME_VOICE_FOR=services`).
+    "/var/lib/pai-eyes/owner-voice.json",
+    "/var/lib/pai-eyes/owner-voice.json.new",
+    // A vision evaluation's recordings (`pai-eyes --record on`,
     // `record::DIR`: participants' frames and their likeness by name) and
     // its own people file with its save, repair and photo siblings
     // (`tools/vision-session.sh`: participants' face prints), #9325.
-    "/var/lib/lampos-eyes/record",
-    "/var/lib/lampos-eyes/eval-people.json",
-    "/var/lib/lampos-eyes/eval-people.json.new",
-    "/var/lib/lampos-eyes/eval-people.json.repair.new",
-    "/var/lib/lampos-eyes/eval-people.json.from-photos",
-    "/var/lib/lampos-eyes/eval-people.json.from-photos.new",
-    "/var/lib/lampos-tasks/store",
-    "/var/lib/lampos-tasks/targets.json",
+    "/var/lib/pai-eyes/record",
+    "/var/lib/pai-eyes/eval-people.json",
+    "/var/lib/pai-eyes/eval-people.json.new",
+    "/var/lib/pai-eyes/eval-people.json.repair.new",
+    "/var/lib/pai-eyes/eval-people.json.from-photos",
+    "/var/lib/pai-eyes/eval-people.json.from-photos.new",
+    "/var/lib/pai-tasks/store",
+    "/var/lib/pai-tasks/targets.json",
     // The person's parts of Harness under the tasks part's HOME (the fifth
     // on #1016): the sign-in, the pairings and what they left. Not
     // `.harness` whole, which is Harness itself, the CLI and its own Node
     // (Nine on #1016, 16:0x, from a real install on lamp-75c9).
-    "/var/lib/lampos-tasks/.harness/auth",
-    "/var/lib/lampos-tasks/.harness/connections",
-    "/var/lib/lampos-tasks/.harness/computer-id",
-    "/var/lib/lampos-tasks/.harness/cli/data",
-    "/var/lib/lampos-tasks/.harness/agent-messages",
-    "/var/lib/lampos-tasks/.harness/hook-routes",
-    "/var/lib/lampos-tasks/.harness/logs",
-    "/var/lib/lampos-schedule/store",
+    "/var/lib/pai-tasks/.harness/auth",
+    "/var/lib/pai-tasks/.harness/connections",
+    "/var/lib/pai-tasks/.harness/computer-id",
+    "/var/lib/pai-tasks/.harness/cli/data",
+    "/var/lib/pai-tasks/.harness/agent-messages",
+    "/var/lib/pai-tasks/.harness/hook-routes",
+    "/var/lib/pai-tasks/.harness/logs",
+    "/var/lib/pai-schedule/store",
     // Daily routine claims and durable output restrictions belong to this
     // owner even when their switches are currently off.
-    "/var/lib/lampos-skills-state",
+    "/var/lib/pai-skills-state",
     // The skills a paired computer pushed, and the owner's yes to any that
     // sees the picture, kept beside them (piece B, Reviewer-three's P2 on
     // #4514): the next owner's lamp has neither.
-    "/var/lib/lampOS/skills-dev",
-    "/var/lib/lampos-output-caps",
-    "/var/lib/lampos-policy",
-    // The person's linked services' tokens (Queue #4710), lamp-services'
+    "/var/lib/pai/skills-dev",
+    "/var/lib/pai-output-caps",
+    "/var/lib/pai-policy",
+    // The person's linked services' tokens (Queue #4710), pai-services'
     // store: `store::DIR` in crates/services/src/store.rs.
-    "/var/lib/lampos-services",
-    "/var/lib/lampOS/voice/sessions",
-    "/var/lib/lampOS/voice/onboarding",
+    "/var/lib/pai-services",
+    "/var/lib/pai/voice/sessions",
+    "/var/lib/pai/voice/onboarding",
     // The person's yes to music and laughter on a lamp with no privacy
-    // slide, read by lamp-ears (#1722 item 1, docs/onboarding.md).
-    "/var/lib/lampOS/consent/room-sounds.json",
-    "/var/lib/lampOS/consent/face-expressions.json",
+    // slide, read by pai-ears (#1722 item 1, docs/onboarding.md).
+    "/var/lib/pai/consent/room-sounds.json",
+    "/var/lib/pai/consent/face-expressions.json",
     // The owner's yes to what the lamp sees for its skills, read by
-    // lamp-seen (#6543, Fourteen's ruling, docs/seen.md).
-    "/var/lib/lampOS/consent/seen-activity.json",
+    // pai-seen (#6543, Fourteen's ruling, docs/seen.md).
+    "/var/lib/pai/consent/seen-activity.json",
     // The app's desk noticing mark beside it (Twelve's P2 on #7551): one
     // from a clock far ahead would refuse every app yes after the reset.
-    "/var/lib/lampOS/consent/seen-activity-mark.json",
-    "/var/lib/lampOS/voice/schedule-delivery",
-    // Each reminder's offline clip, its words as sound (`LAMP_OFFLINE_RINGS`,
+    "/var/lib/pai/consent/seen-activity-mark.json",
+    "/var/lib/pai/voice/schedule-delivery",
+    // Each reminder's offline clip, its words as sound (`PAI_OFFLINE_RINGS`,
     // #8708): `ring_clips::DIR` in crates/voice/src/ring_clips.rs, inside
     // the delivery folder above, which the plan wipes (#7771).
-    "/var/lib/lampOS/voice/schedule-delivery/ring-clips",
-    "/var/lib/lampOS/voice/first-output",
-    "/run/lampos-voice/thread.json",
+    "/var/lib/pai/voice/schedule-delivery/ring-clips",
+    "/var/lib/pai/voice/first-output",
+    "/run/pai-voice/thread.json",
     // The voice's default for the task news it has told (reviewer, #817):
     // `DEFAULT_TOLD` in crates/voice/src/task_news.rs.
-    "/var/lib/lampOS/voice/tasks-told",
-    // Skills made by voice, kept unconfirmed (`LAMP_MAKE_SKILL`, #2011): their
+    "/var/lib/pai/voice/tasks-told",
+    // Skills made by voice, kept unconfirmed (`PAI_MAKE_SKILL`, #2011): their
     // names and words come from the person's requests (the reviewer's P2-2
     // on #2011), `made_skill::DIRECTORY` in crates/voice/src/made_skill.rs.
-    "/var/lib/lampOS/voice/made-skills",
-    // The person's light the ring keeps with `LAMP_LIGHT_KEEP=on` (#1468):
+    "/var/lib/pai/voice/made-skills",
+    // The person's light the ring keeps with `PAI_LIGHT_KEEP=on` (#1468):
     // the folder, so a `person.json.new` a power cut left goes too.
-    "/var/lib/lampOS/light",
-    // The journal the image keeps on the eMMC (`lamp-journal-keep`): a
+    "/var/lib/pai/light",
+    // The journal the image keeps on the eMMC (`pai-journal-keep`): a
     // first-time setup's (#5144), the last two boots' (#2602, #5358) and a
     // fault's last lines (#8713). Their lines can hold what the person said.
-    "/var/lib/lamp-journal/setup",
-    "/var/lib/lamp-journal/last",
-    "/var/lib/lamp-journal/previous",
-    "/var/lib/lamp-journal/fault",
+    "/var/lib/pai-journal/setup",
+    "/var/lib/pai-journal/last",
+    "/var/lib/pai-journal/previous",
+    "/var/lib/pai-journal/fault",
     // What setup saves, and its marker: the user's key, to the voice and to
     // the Policy (the owner, #806, 16:13), and the name.
-    "/etc/lampOS/voice/credential",
+    "/etc/pai/voice/credential",
     // The person's own DeepSeek and Deepgram keys (#2094), the folder the
     // voice loads whole: `keys::FOLDER` in crates/setup/src/keys.rs.
-    "/etc/lampOS/voice/own",
-    "/etc/lampOS/policy/jev.key",
+    "/etc/pai/voice/own",
+    "/etc/pai/policy/jev.key",
     // The name and the owner's place from the app beside it (#4333), in the
     // person's folder the plan empties whole (#7771).
-    "/etc/lampOS/person/name",
-    "/etc/lampOS/person/place",
+    "/etc/pai/person/name",
+    "/etc/pai/person/place",
     "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf",
-    "/var/lib/lampos-setup/done",
+    "/var/lib/pai-setup/done",
 ];
 
 #[test]
@@ -1145,7 +1145,7 @@ fn the_example_plan_wipes_every_store_of_the_person() {
 
 #[test]
 fn current_reset_plans_wipe_people_and_both_temporaries_without_widening_the_directory() {
-    let home = Path::new("/var/lib/lampos-eyes");
+    let home = Path::new("/var/lib/pai-eyes");
     let files = ["people.json", "people.json.new", "people.json.repair.new"];
     for source in [
         include_str!("../../fixtures/reset-plan-product.json"),
@@ -1281,7 +1281,7 @@ fn a_reset_takes_harness_sign_in_and_pairings_and_keeps_harness_itself() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, b"x").unwrap();
     }
-    let home = Path::new("/var/lib/lampos-tasks/.harness");
+    let home = Path::new("/var/lib/pai-tasks/.harness");
     let mut wiped_here = 0;
     for path in &plan.wipe {
         if let Ok(part) = path.strip_prefix(home) {
@@ -1304,60 +1304,60 @@ fn a_reset_takes_harness_sign_in_and_pairings_and_keeps_harness_itself() {
 /// shipped plan wipes it, a folder above it, or what in it is the person's
 /// (its marker and journal count). So is each `/var/lib` path the product's
 /// files name, outside a comment or InaccessiblePaths, in any unit, drop-in
-/// or setting, a flag's or a switch's (`--dir /var/lib/lampOS/skills`):
+/// or setting, a flag's or a switch's (`--dir /var/lib/pai/skills`):
 /// a part can keep a store in a folder no tmpfiles line or `StateDirectory=`
 /// makes, as the skills made by voice are (the Queue, #4710, 1 Nov 02:4x).
 /// The rest is on [`KEPT`], each with why, and a path in a kept folder is
 /// kept. A new data folder fails this until the plan or the list names it,
 /// so it fails on a Mac, not after a reset on a lamp (Reviewer-three's P3
-/// beside #4542: `/var/lib/lampOS/skills-dev` on #4514).
+/// beside #4542: `/var/lib/pai/skills-dev` on #4514).
 #[test]
 fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
     const KEPT: [(&str, &str); 11] = [
         // The Store apps (#7415, piece C): nothing is installed while
-        // LAMP_STORE_APPS is off, which it is in the product. The wipe of
+        // PAI_STORE_APPS is off, which it is in the product. The wipe of
         // every app's code, data and marks is the apps' own piece 8 (the
         // reset plan's Migrate), owed before the switch goes on anywhere
-        // but a test lamp. `/opt/lampOS/apps` (the apps' code, root's) is
-        // no tmpfiles line any more (#7920: `lamp-apps-manage folders`, run by
-        // lamp-apps-folders.service, makes it and the two `/var/lib` folders
+        // but a test lamp. `/opt/pai/apps` (the apps' code, root's) is
+        // no tmpfiles line any more (#7920: `pai-apps-manage folders`, run by
+        // pai-apps-folders.service, makes it and the two `/var/lib` folders
         // below), so this scan does not see it: piece 8 names it in the plan.
-        // `/var/lib/lampos-apps-staging` is named by lamp-cloud's unit (its ReadWritePaths, #7956), so it is kept
+        // `/var/lib/pai-apps-staging` is named by pai-cloud's unit (its ReadWritePaths, #7956), so it is kept
         (
-            "/var/lib/lampos-apps-staging",
+            "/var/lib/pai-apps-staging",
             "staged packages, off: piece 8",
         ),
-        ("/var/lib/lampapp-", "app data, off: piece 8"),
-        ("/var/lib/lampapp-%i", "app data, off: piece 8"),
+        ("/var/lib/paiapp-", "app data, off: piece 8"),
+        ("/var/lib/paiapp-%i", "app data, off: piece 8"),
         (
-            "/var/lib/lampos-apps-state",
+            "/var/lib/pai-apps-state",
             "the apps' marks, off: piece 8",
         ),
         // The factory's self-test record, kept on purpose (install.md).
-        ("/var/lib/lamp-selftest", "the self-test's runs"),
+        ("/var/lib/pai-selftest", "the self-test's runs"),
         // Each servo's highest load and temperature a day (#4501,
         // `peaks::DIR`): the servos' wear, a fact of this lamp like the
         // self-test's runs, which goes on with the next owner.
-        ("/var/lib/lampos-body", "the servos' wear"),
+        ("/var/lib/pai-body", "the servos' wear"),
         // The product's skills, which install and each round put back. A
         // skill put on from a package there, made by voice or from the
         // Store, is the person's: the reset removes it in its own step
         // (`reset::remove_installed_skills`, #4839), not as a plan path.
-        ("/var/lib/lampOS/skills", "the product's skills"),
+        ("/var/lib/pai/skills", "the product's skills"),
         // The updater's records: the builds, its state, its lock.
         ("/var/lib/lampos-update", "the update's records"),
         // PulseAudio's client setting (#4487), no one's data.
         ("/etc/pulse", "the image's sound setting"),
         ("/etc/pulse/client.conf.d", "the image's sound setting"),
-        // Phonon's `StateDirectory=` (lamp-phonon.service): the model and
+        // Phonon's `StateDirectory=` (pai-phonon.service): the model and
         // voices only, fetched from pinned commits and checked by sha256;
         // no person's data. The chosen voice is in the keys the reset wipes.
-        ("/var/lib/lampos-phonon", "Phonon's model and voices only"),
+        ("/var/lib/pai-phonon", "Phonon's model and voices only"),
     ];
     let plan: Plan =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    let mut folders: Vec<String> = fs::read_to_string(product.join("lampos.conf"))
+    let mut folders: Vec<String> = fs::read_to_string(product.join("pai.conf"))
         .unwrap()
         .lines()
         .filter_map(|line| line.strip_prefix("d ").or_else(|| line.strip_prefix("D ")))
@@ -1399,7 +1399,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
     assert!(
         files
             .iter()
-            .any(|path| path.ends_with("lampos-setup-done.path"))
+            .any(|path| path.ends_with("pai-setup-done.path"))
             && files
                 .iter()
                 .any(|path| path.ends_with("settings/records.json")),
@@ -1409,7 +1409,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
         named.extend(product_file_data_paths(&fs::read_to_string(&path).unwrap()));
     }
     assert!(
-        named.iter().any(|path| path == "/var/lib/lampOS/skills"),
+        named.iter().any(|path| path == "/var/lib/pai/skills"),
         "the units' paths were read: {named:?}"
     );
     folders.extend(named);
@@ -1418,7 +1418,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
     assert!(
         folders
             .iter()
-            .any(|folder| folder == "/var/lib/lampos-memory"),
+            .any(|folder| folder == "/var/lib/pai-memory"),
         "the product's folders were read: {folders:?}"
     );
     for (kept, why) in KEPT {
@@ -1460,7 +1460,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
     assert!(
         named_in_code
             .iter()
-            .any(|path| path == "/var/lib/lampOS/voice/marked"),
+            .any(|path| path == "/var/lib/pai/voice/marked"),
         "the crates' constants were read: {named_in_code:?}"
     );
     for (kept, why) in KEPT_IN_CODE.iter().chain(FORGOTTEN_IN_CODE.iter()) {
@@ -1552,93 +1552,93 @@ const KEPT_IN_CODE: [(&str, &str); 16] = [
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
     // only until the next.
     (
-        "/var/lib/lampOS/voice/ring-clips",
+        "/var/lib/pai/voice/ring-clips",
         "removed at the voice's start",
     ),
     // The voice's own counts and system lines, no one's words.
-    ("/var/lib/lampOS/voice/day-tally", "numbers only"),
+    ("/var/lib/pai/voice/day-tally", "numbers only"),
     (
-        "/var/lib/lampOS/voice/language-said",
+        "/var/lib/pai/voice/language-said",
         "which language line was said",
     ),
     // #10737: when the language or the voice was last changed out loud,
     // unix seconds only, so the 3-in-10-minutes bound holds across a reset.
     (
-        "/var/lib/lampOS/voice/language-asked",
+        "/var/lib/pai/voice/language-asked",
         "the out-loud changes' send times, numbers only",
     ),
-    ("/var/lib/lampOS/voice/tts-cache", "the system's own lines"),
-    ("/var/lib/lampOS/voice/update-cue", "the update's ring cue"),
+    ("/var/lib/pai/voice/tts-cache", "the system's own lines"),
+    ("/var/lib/pai/voice/update-cue", "the update's ring cue"),
     // #8125's fallback (Friday, 19:00 on #7771): its epoch is how the voice
     // notices a reset and sends the account's delete a failed reset left
     // owed; it holds hashes and turn ids, never words, and empties itself.
     (
-        "/var/lib/lampOS/voice/history-forget.json",
+        "/var/lib/pai/voice/history-forget.json",
         "#8125's account delete fallback",
     ),
     // The failure lines a moved lamp's voice says (#2943), software.
     (
-        "/var/lib/lampOS/voice/notices",
+        "/var/lib/pai/voice/notices",
         "the voice's recorded failure lines",
     ),
     // The factory's self-test record, kept on purpose (install.md).
-    ("/var/lib/lampOS/selftest", "the self-test's runs"),
+    ("/var/lib/pai/selftest", "the self-test's runs"),
     // The Hermes gateway's loopback key, made by the lamp's own unit.
     (
-        "/var/lib/lampos-hermes-gateway",
+        "/var/lib/pai-hermes-gateway",
         "the gateway's own loopback key",
     ),
     // Phonon's model and voices (the first builder, #7771).
     (
-        "/var/lib/lampos-phonon",
+        "/var/lib/pai-phonon",
         "Phonon's model and voices only, fetched from pinned commits and checked by sha256; no person data; the chosen voice is in the keys the reset wipes",
     ),
     // OpenClaw's Node and package an install set aside; its state stays in
     // place, forgotten with OpenClaw's folder.
     (
-        "/var/lib/lampos-openclaw.old",
+        "/var/lib/pai-openclaw.old",
         "OpenClaw's program, set aside",
     ),
     // Setup's first-update hold, a time, removed when that round ends.
     (
-        "/var/lib/lampos-setup/first-update",
+        "/var/lib/pai-setup/first-update",
         "the first update's hold",
     ),
     // Harness's program and its pin, which install puts on.
-    ("/var/lib/lampos-tasks/.local", "Harness's program"),
-    ("/var/lib/lampos-tasks/harness-hold.env", "Harness's pin"),
+    ("/var/lib/pai-tasks/.local", "Harness's program"),
+    ("/var/lib/pai-tasks/harness-hold.env", "Harness's pin"),
     // Each skill run's folder, removed after its run (skill_run.rs).
-    ("/var/lib/lampos-tasks/runs", "removed after each run"),
+    ("/var/lib/pai-tasks/runs", "removed after each run"),
 ];
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
 const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
-    ("/var/lib/lampos-hermes", "reset::forget_agents"),
+    ("/var/lib/pai-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
-    ("/var/lib/lampos-hermes.old", "reset::forget_agents"),
+    ("/var/lib/pai-hermes.old", "reset::forget_agents"),
     // The Hermes a cut-off pin bump staged, removed whole (#9305).
-    ("/var/lib/lampos-hermes.new", "reset::forget_agents"),
-    ("/var/lib/lampos-openclaw", "reset::forget_agents"),
+    ("/var/lib/pai-hermes.new", "reset::forget_agents"),
+    ("/var/lib/pai-openclaw", "reset::forget_agents"),
     // OpenClaw's staged trees, whole OpenClaw homes, and an interrupted
     // switch's receipt, each removed whole (the first builder, #7771).
-    ("/var/lib/lampos-openclaw.next", "reset::forget_agents"),
+    ("/var/lib/pai-openclaw.next", "reset::forget_agents"),
     (
-        "/var/lib/lampos-openclaw.interrupted",
+        "/var/lib/pai-openclaw.interrupted",
         "reset::forget_agents",
     ),
     (
-        "/var/lib/lampos-openclaw.interrupted-id",
+        "/var/lib/pai-openclaw.interrupted-id",
         "reset::forget_agents",
     ),
-    ("/var/lib/lampos-agents", "reset::forget_engine_homes"),
+    ("/var/lib/pai-agents", "reset::forget_engine_homes"),
     // Codex's and Claude Code's folders, a tap's installs (#9646, #9647).
-    ("/var/lib/lampos-codex", "reset::forget_agents"),
-    ("/var/lib/lampos-claude", "reset::forget_agents"),
+    ("/var/lib/pai-codex", "reset::forget_agents"),
+    ("/var/lib/pai-claude", "reset::forget_agents"),
     // The kept Hermes session's id and counts; the session itself goes
     // with Hermes's sessions in reset::forget_agents.
     (
-        "/var/lib/lampos-tasks/hermes-direct.json",
+        "/var/lib/pai-tasks/hermes-direct.json",
         "the kept session's id, its session forgotten",
     ),
 ];
@@ -1710,15 +1710,15 @@ fn the_product_plan_fits_the_bound_and_wipes_the_voices_marks() {
     );
     plan.check().unwrap();
     for path in [
-        "/var/lib/lampOS/voice/marked",
-        "/var/lib/lampOS/voice/history-marks.json",
+        "/var/lib/pai/voice/marked",
+        "/var/lib/pai/voice/history-marks.json",
     ] {
         assert!(
             plan.wipe.iter().any(|wiped| wiped == Path::new(path)),
             "{path} is wiped"
         );
     }
-    let kept = Path::new("/var/lib/lampOS/voice/history-forget.json");
+    let kept = Path::new("/var/lib/pai/voice/history-forget.json");
     assert!(
         !plan
             .wipe
@@ -1798,8 +1798,8 @@ fn a_product_reset_leaves_the_persons_folder_empty_and_present() {
 /// writes and handoffs, while the installed core skill is software to keep.
 #[test]
 fn reset_wipes_all_onboarding_state_and_keeps_the_core_skill() {
-    let home = Path::new("/var/lib/lampOS/voice/onboarding");
-    let skill = Path::new("/var/lib/lampOS/skills/onboarding/skill.json");
+    let home = Path::new("/var/lib/pai/voice/onboarding");
+    let skill = Path::new("/var/lib/pai/skills/onboarding/skill.json");
     for source in [
         include_str!("../../fixtures/reset-plan-product.json"),
         include_str!("../../fixtures/reset-plan-example.json"),
@@ -1853,7 +1853,7 @@ fn the_product_plan_is_the_example_stopped_by_systemd() {
     product.check().unwrap();
     assert_eq!(
         product.stop,
-        ["/usr/bin/systemctl", "stop", "lampos.target"]
+        ["/usr/bin/systemctl", "stop", "pai.target"]
     );
     assert_eq!(
         Plan {
@@ -1918,7 +1918,7 @@ fn the_product_reset_wipes_pushed_skills_and_their_picture_yes() {
     plan.check().unwrap();
     assert!(
         plan.wipe
-            .contains(&Path::new("/var/lib/lampOS/skills-dev").to_path_buf()),
+            .contains(&Path::new("/var/lib/pai/skills-dev").to_path_buf()),
         "the developer folder is absent from the product plan"
     );
     let root = Root::new();
@@ -2092,7 +2092,7 @@ fn the_watcher_opens_setup_for_each_short_press_and_never_resets_for_one() {
     assert!(
         logged
             .iter()
-            .any(|line| line.contains("LAMP_RESET_OPENS_SETUP is not on")),
+            .any(|line| line.contains("PAI_RESET_OPENS_SETUP is not on")),
         "{logged:?}"
     );
 }
@@ -2259,7 +2259,7 @@ fn the_command_checks_plans_and_reports_an_unfinished_reset_without_acting() {
         "nothing wiped without --enable"
     );
     let mut bad = plan.clone();
-    bad.wipe = vec![Path::new("/opt/lampOS/voice").into()];
+    bad.wipe = vec![Path::new("/opt/pai/voice").into()];
     fs::write(&file, serde_json::to_vec(&bad).unwrap()).unwrap();
     assert_eq!(
         run(&["check", "--plan", file.to_str().unwrap()])
@@ -2287,7 +2287,7 @@ fn act_on(root: &Root, command: &str, plan: &serde_json::Value) -> std::process:
     let file = root.path("plan.json");
     fs::write(&file, serde_json::to_vec(plan).unwrap()).unwrap();
     // The program's code steps under the test's root, never the host's
-    // own `/var/log` or `/var/lib/lampos-agents` (#8671's ARM64 run).
+    // own `/var/log` or `/var/lib/pai-agents` (#8671's ARM64 run).
     Command::new(PROGRAM)
         .args([command, "--plan", file.to_str().unwrap(), "--enable"])
         .env(reset::ROOT_ENV, &root.0)
@@ -2360,7 +2360,7 @@ fn a_newer_plans_extra_plain_path_is_wiped() {
     value["wipe"]
         .as_array_mut()
         .unwrap()
-        .push(serde_json::json!("/opt/lampOS/voice"));
+        .push(serde_json::json!("/opt/pai/voice"));
     assert!(matches!(
         reset::read(&serde_json::to_vec(&value).unwrap()),
         Err(reset::Refused::Bad(_))
@@ -2426,7 +2426,7 @@ fn a_plan_ahead_still_refuses_a_bad_known_value() {
             Err(reset::Refused::Bad(_))
         )
     };
-    assert!(bad(serde_json::json!({"wipe": ["/opt/lampOS/voice"]})));
+    assert!(bad(serde_json::json!({"wipe": ["/opt/pai/voice"]})));
     assert!(bad(serde_json::json!({"marker": 7})));
     assert!(bad(
         serde_json::json!({"keep_back": {"path": "/var/lib/x"}})
@@ -2470,7 +2470,7 @@ fn a_reset_wipes_the_persons_own_keys() {
     assert_eq!(fs::read_dir(&own).unwrap().count(), 0);
 }
 
-/// #806: `lamp-setup check` reads the plan install and a round place
+/// #806: `pai-setup check` reads the plan install and a round place
 /// (`lamp-update`'s `install::RESET_PLAN` is this file), with the stores the
 /// 19 Oct plan lacked.
 #[test]
@@ -2489,20 +2489,20 @@ fn check_reads_the_product_plan_install_places() {
     assert!(checked.status.success(), "{checked:?}");
     let plan: serde_json::Value = serde_json::from_slice(&checked.stdout).unwrap();
     let wipe = plan["wipe"].as_array().unwrap();
-    for store in ["/etc/lampOS/voice/own", "/etc/lampOS/setup/display-name"] {
+    for store in ["/etc/pai/voice/own", "/etc/pai/setup/display-name"] {
         assert!(wipe.iter().any(|path| path == store), "{store}: {wipe:?}");
     }
 }
 
 /// How far after its folder a store's rest may be named: the farthest on
 /// 10 Nov, `people.json.from-photos.new`, ends 222 bytes after
-/// `/var/lib/lampos-eyes/`.
+/// `/var/lib/pai-eyes/`.
 const NAMED_NEAR: usize = 240;
 
 /// setup.md's "The person's data, which reset wipes" is the docs' list of
 /// what a reset wipes, and it had fallen twelve stores behind the plan
 /// (`seems.log`, `skills-dev`, the Wi-Fi's file, …). Each path the product
-/// plan wipes is named there, whole or as a folder (`/var/lib/lampos-eyes/`)
+/// plan wipes is named there, whole or as a folder (`/var/lib/pai-eyes/`)
 /// with its rest in backticks (`seems.log`) soon after it, within
 /// [`NAMED_NEAR`] bytes: a rest named only beside another folder, a later
 /// store's `mute` beside the voice's, is not its store named (Reviewer-two's
@@ -2542,7 +2542,7 @@ fn setup_md_names_every_store_the_product_plan_wipes() {
     );
 }
 
-/// #3710: lamp-setup-reset.service is read-only but the bus, so an enabled
+/// #3710: pai-setup-reset.service is read-only but the bus, so an enabled
 /// watcher whose plan has no `detach` would run the reset in there and wipe
 /// nothing after the button. It is refused at start instead, before the bus
 /// is touched (Fourteen's P3 on #4048).
@@ -2687,7 +2687,7 @@ fn the_watcher_only_logs_a_request_with_the_switch_off_or_without_enable() {
     assert_eq!(started, 0);
     assert!(
         log.iter()
-            .any(|line| line.contains("LAMP_SHUTDOWN is not on")),
+            .any(|line| line.contains("PAI_SHUTDOWN is not on")),
         "{log:?}"
     );
     assert_eq!(
@@ -2758,17 +2758,17 @@ fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
     );
 }
 
-/// The parts whose code reads `LAMP_SHUTDOWN`, each with the product units
+/// The parts whose code reads `PAI_SHUTDOWN`, each with the product units
 /// that run it: setup's reader is `watch-reset` only, not `serve` or the
-/// change helper (the app's request is lamp-cloud's to refuse).
+/// change helper (the app's request is pai-cloud's to refuse).
 const SHUTDOWN_READERS: &[(&str, &[&str])] = &[
-    ("cloud", &["lamp-cloud.service"]),
-    ("controls", &["lamp-controls.service"]),
-    ("setup", &["lamp-setup-reset.service"]),
-    ("voice", &["lamp-voice.service"]),
+    ("cloud", &["pai-cloud.service"]),
+    ("controls", &["pai-controls.service"]),
+    ("setup", &["pai-setup-reset.service"]),
+    ("voice", &["pai-voice.service"]),
 ];
 
-/// The switch census for `LAMP_SHUTDOWN` (the first builder, 22:1x on 30
+/// The switch census for `PAI_SHUTDOWN` (the first builder, 22:1x on 30
 /// Oct): on in the product, it must be on in every unit whose part reads it,
 /// or one way to turn the lamp off would be silently missing (the app's
 /// Turn off with no amber hold, or a hold that's never acted on). On in all
@@ -2789,7 +2789,7 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
         }
     }
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    // The kit's crates under `sdk/` (lamp-bridge) are parts too.
+    // The kit's crates under `sdk/` (pai-bridge) are parts too.
     let kit = fs::read_dir(crates.join("../../sdk"))
         .into_iter()
         .flatten()
@@ -2814,7 +2814,7 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
                         "shutdown_switched_on",
                         "shutdown::SWITCH",
                         "SHUTDOWN_ENVIRONMENT",
-                        "\"LAMP_SHUTDOWN\"",
+                        "\"PAI_SHUTDOWN\"",
                     ]
                     .iter()
                     .any(|name| line.contains(name))
@@ -2828,7 +2828,7 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
     let listed: Vec<&str> = SHUTDOWN_READERS.iter().map(|(name, _)| *name).collect();
     assert_eq!(
         readers, listed,
-        "a part reads LAMP_SHUTDOWN: list its units"
+        "a part reads PAI_SHUTDOWN: list its units"
     );
 
     let product = crates.join("../deploy/product");
@@ -2841,10 +2841,10 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
         let unit = fs::read_to_string(&path).unwrap();
         let set: Vec<&str> = unit
             .lines()
-            .filter(|line| line.starts_with("Environment=LAMP_SHUTDOWN="))
+            .filter(|line| line.starts_with("Environment=PAI_SHUTDOWN="))
             .collect();
         if !set.is_empty() {
-            assert_eq!(set, ["Environment=LAMP_SHUTDOWN=on"], "{}", path.display());
+            assert_eq!(set, ["Environment=PAI_SHUTDOWN=on"], "{}", path.display());
             on.push(path.file_name().unwrap().to_str().unwrap().to_owned());
         }
     }
@@ -2856,21 +2856,21 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
     units.sort();
     assert!(
         on.is_empty() || on == units,
-        "LAMP_SHUTDOWN is set in {on:?}: set it in all of {units:?} or in none"
+        "PAI_SHUTDOWN is set in {on:?}: set it in all of {units:?} or in none"
     );
 }
 
 /// #4500 (lamp-cb94, 30 Oct): the A733 board's warm reset hung one time in
 /// three, a lamp left dark after a pinhole reset. A product reset doesn't
 /// reboot: after the wipe it starts, in place, what it stopped that a boot
-/// starts outside `lampos.target` and was running (not the updater's way
+/// starts outside `pai.target` and was running (not the updater's way
 /// back, which its timer starts), and setup, which serves with the marker
 /// gone and brings up its hotspot.
 fn product_lamp() -> Fake {
     Fake {
-        parts: "lamp-voice.service".into(),
-        starters: "lamp-skills-manage.socket loaded active listening Skills\nlamp-setup-change.socket loaded inactive dead Change\nlamp-update-back.timer loaded active waiting Back\nlamp-update-back.service loaded active running Back\n".into(),
-        writers: "lamp-setup.service loaded inactive dead Setup\n\u{25cf} lamp-update.service loaded active running Update\nlamp-records.service loaded inactive dead Records\n".into(),
+        parts: "pai-voice.service".into(),
+        starters: "pai-skills-manage.socket loaded active listening Skills\nlamp-setup-change.socket loaded inactive dead Change\nlamp-update-back.timer loaded active waiting Back\nlamp-update-back.service loaded active running Back\n".into(),
+        writers: "pai-setup.service loaded inactive dead Setup\n\u{25cf} lamp-update.service loaded active running Update\nlamp-records.service loaded inactive dead Records\n".into(),
         ..Fake::default()
     }
 }
@@ -2892,10 +2892,10 @@ fn a_product_reset_starts_setup_in_place_instead_of_rebooting() {
         &[
             "/bin/systemctl",
             "start",
-            "lamp-skills-manage.socket",
+            "pai-skills-manage.socket",
             "lamp-update-back.timer",
             "lamp-update.service",
-            "lamp-setup.service"
+            "pai-setup.service"
         ]
         .map(String::from),
         "what was running and a boot starts, and setup; never a stopped one or the way back"
@@ -2966,7 +2966,7 @@ fn a_lamp_without_setups_unit_or_a_keepers_plan_reboots() {
     let root = Root::new();
     let mut plan = lamp(&root);
     plan.stop = vec![
-        "/opt/lampOS/keeper/current/lamp-keeper".into(),
+        "/opt/pai/keeper/current/pai-keeper".into(),
         "stop".into(),
         "lamp".into(),
     ];
@@ -3016,7 +3016,7 @@ fn run_not_emptied_reboots_instead_of_starting_in_place() {
 }
 
 /// What starting in place empties is every folder a part keeps in `/run`
-/// past its stop, and only those: each `/run/lampos-*` folder the product's
+/// past its stop, and only those: each `/run/pai-*` folder the product's
 /// tmpfiles make (but the locks and the local agent's socket folder, which
 /// hold no one's words), and each
 /// product unit's `RuntimeDirectory=` with `RuntimeDirectoryPreserve=yes`,
@@ -3025,14 +3025,14 @@ fn run_not_emptied_reboots_instead_of_starting_in_place() {
 #[test]
 fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    let mut kept: Vec<String> = fs::read_to_string(product.join("lampos.conf"))
+    let mut kept: Vec<String> = fs::read_to_string(product.join("pai.conf"))
         .unwrap()
         .lines()
         .filter_map(|line| line.strip_prefix("d "))
         .filter_map(|rest| rest.split_whitespace().next())
         .filter(|folder| {
-            folder.starts_with("/run/lampos-")
-                && !folder.starts_with("/run/lampos-locks")
+            folder.starts_with("/run/pai-")
+                && !folder.starts_with("/run/pai-locks")
                 && *folder != pai_msgs::local_agent::SOCKET_DIR
         })
         .map(String::from)
@@ -3108,19 +3108,19 @@ fn a_forget_that_hangs_is_killed_at_its_bound_and_never_holds_the_start() {
 }
 
 /// A reset started in place never reboots (#4500), so a product unit that
-/// waits for the setup marker but is not part of `lampos.target` is not
+/// waits for the setup marker but is not part of `pai.target` is not
 /// stopped with the lamp, nor held off by its condition while setup runs:
 /// the reset must stop it ([`reset::WRITERS`]) or start it again
 /// ([`reset::STARTERS`]). Only the boot's own units, which a start in place
 /// does not run, are left: the waking face, which every voice start shows
 /// too, and the servo port's oneshot (#8594), run only when the port's
 /// device comes, whose condition keeps it still while setup runs and which a
-/// reset must not start (it would start lamp-body). On an office lamp
-/// `lamp-peek` was such a unit and kept port 80 from setup (`peek.md`); a
+/// reset must not start (it would start pai-body). On an office lamp
+/// `pai-peek` was such a unit and kept port 80 from setup (`peek.md`); a
 /// product unit like it fails this until it is named.
 #[test]
 fn every_product_unit_outside_the_target_that_waits_for_setup_is_the_resets() {
-    const BOOT_ONLY: [&str; 2] = ["lamp-body-port.service", "lamp-waking.service"];
+    const BOOT_ONLY: [&str; 2] = ["pai-body-port.service", "pai-waking.service"];
     let named = |unit: &str| {
         reset::STARTERS
             .iter()
@@ -3145,14 +3145,14 @@ fn every_product_unit_outside_the_target_that_waits_for_setup_is_the_resets() {
         if !matches!(
             kind.as_deref(),
             Some("service" | "socket" | "timer" | "path")
-        ) || name == "lampos.target"
+        ) || name == "pai.target"
         {
             continue;
         }
         let unit = fs::read_to_string(&path).unwrap();
         let lines: Vec<&str> = unit.lines().map(str::trim).collect();
-        if lines.contains(&"ConditionPathExists=/var/lib/lampos-setup/done")
-            && !lines.contains(&"PartOf=lampos.target")
+        if lines.contains(&"ConditionPathExists=/var/lib/pai-setup/done")
+            && !lines.contains(&"PartOf=pai.target")
         {
             outside.push(name);
         }
@@ -3165,11 +3165,11 @@ fn every_product_unit_outside_the_target_that_waits_for_setup_is_the_resets() {
         .collect();
     assert!(
         unnamed.is_empty(),
-        "outside lampos.target, waiting for setup, and neither stopped nor started by a reset in place: {unnamed:?}"
+        "outside pai.target, waiting for setup, and neither stopped nor started by a reset in place: {unnamed:?}"
     );
 }
 
-/// An office lamp's `lamp-peek` on port 80 (#4536): a reset in place stops
+/// An office lamp's `pai-peek` on port 80 (#4536): a reset in place stops
 /// it with the lamp, as a writer, and never starts it again, so setup's page
 /// has the port; the lamp's next boot starts it once setup is done.
 #[test]
@@ -3178,26 +3178,26 @@ fn a_reset_in_place_stops_lamp_peek_and_leaves_it_off_for_setup() {
     let plan = lamp(&root);
     let mut fake = product_lamp();
     fake.writers
-        .push_str("lamp-peek.service loaded active running Peek\n");
+        .push_str("pai-peek.service loaded active running Peek\n");
     let steps = reset::reset(&plan, &mut fake).unwrap();
     wiped(&root);
     assert_eq!(steps.last(), Some(&Step::Started));
     let argvs = fake.argvs.borrow();
     let stop = argvs
         .iter()
-        .find(|argv| argv[1] == "stop" && argv.iter().any(|word| word == "lampos.target"))
+        .find(|argv| argv[1] == "stop" && argv.iter().any(|word| word == "pai.target"))
         .unwrap();
     assert!(
-        stop.iter().any(|unit| unit == "lamp-peek.service"),
+        stop.iter().any(|unit| unit == "pai-peek.service"),
         "{stop:?}"
     );
     let start = argvs.iter().rfind(|argv| argv[1] == "start").unwrap();
     assert!(
-        !start.iter().any(|unit| unit == "lamp-peek.service"),
+        !start.iter().any(|unit| unit == "pai-peek.service"),
         "{start:?}"
     );
     assert!(
-        start.iter().any(|unit| unit == "lamp-setup.service"),
+        start.iter().any(|unit| unit == "pai-setup.service"),
         "{start:?}"
     );
 }
@@ -3266,7 +3266,7 @@ fn a_reset_removes_each_skill_put_on_from_a_package_and_keeps_the_lamps_own() {
     );
     // The product's folder is the one install and each round put skills in,
     // and the mark the skills' own install writes.
-    assert_eq!(reset::SKILLS, "/var/lib/lampOS/skills");
+    assert_eq!(reset::SKILLS, "/var/lib/pai/skills");
     assert_eq!(reset::INSTALLED_FROM, pai_skills::package::INSTALLED_FROM);
 }
 
@@ -3312,8 +3312,8 @@ fn the_reset_removes_installed_skills_after_the_plans_wipes_by_no_name() {
 /// wipes and the skills' step, before the marker and the journal go, and says once, by no name, that it removed some.
 #[test]
 fn the_reset_removes_the_stores_apps_after_the_plans_wipes_by_no_name() {
-    assert!(reset::WRITERS.contains(&"lamp-app@*.service"));
-    assert!(reset::WRITERS.contains(&"lamp-app-net@*.service"));
+    assert!(reset::WRITERS.contains(&"pai-app@*.service"));
+    assert!(reset::WRITERS.contains(&"pai-app-net@*.service"));
     let root = Root::new();
     let plan = lamp(&root);
     let mut fake = Fake {
@@ -3363,7 +3363,7 @@ fn the_apps_removal_leaves_no_app_code_data_mark_or_staged_package_and_nothing_e
     for dir in [
         "opt/lampOS/apps/english-practice/1.0.0/src",
         "opt/lampOS/apps/lamp-learn/0.3.7",
-        "var/lib/private/lampapp-english-practice/notes",
+        "var/lib/private/paiapp-english-practice/notes",
         "var/lib/private/systemd-timesync",
         "var/lib/lampos-apps-staging/stage-1",
         "var/lib/lampos-update",
@@ -3381,13 +3381,13 @@ fn the_apps_removal_leaves_no_app_code_data_mark_or_staged_package_and_nothing_e
         fs::write(at("var/lib/lampos-apps-state").join(mark), "").unwrap();
     }
     fs::write(
-        at("var/lib/private/lampapp-english-practice/notes/n"),
+        at("var/lib/private/paiapp-english-practice/notes/n"),
         "the owner's",
     )
     .unwrap();
     std::os::unix::fs::symlink(
-        at("var/lib/private/lampapp-english-practice"),
-        at("var/lib/lampapp-english-practice"),
+        at("var/lib/private/paiapp-english-practice"),
+        at("var/lib/paiapp-english-practice"),
     )
     .unwrap();
     fs::write(at("var/lib/lampos-update/state.json"), "{}").unwrap();
@@ -3397,8 +3397,8 @@ fn the_apps_removal_leaves_no_app_code_data_mark_or_staged_package_and_nothing_e
         "opt/lampOS/apps/english-practice",
         "opt/lampOS/apps/lamp-learn",
         "opt/lampOS/apps/.run.py",
-        "var/lib/private/lampapp-english-practice",
-        "var/lib/lampapp-english-practice",
+        "var/lib/private/paiapp-english-practice",
+        "var/lib/paiapp-english-practice",
         "var/lib/lampos-apps-state/english-practice.stopped",
         "var/lib/lampos-apps-state/lamp-learn.removing",
         "var/lib/lampos-apps-staging/stage-1",
@@ -3710,13 +3710,13 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
         folders,
         [
             pai_update::hermes_install::PLACE,
-            "/var/lib/lampos-hermes/.local",
-            "/var/lib/lampos-hermes/.local/bin",
-            "/var/lib/lampos-hermes/.local/share",
-            "/var/lib/lampos-hermes/.local/share/uv",
+            "/var/lib/pai-hermes/.local",
+            "/var/lib/pai-hermes/.local/bin",
+            "/var/lib/pai-hermes/.local/share",
+            "/var/lib/pai-hermes/.local/share/uv",
             pai_update::hermes_install::HERMES_HOME,
-            "/var/lib/lampos-openclaw",
-            "/var/lib/lampos-openclaw/state",
+            "/var/lib/pai-openclaw",
+            "/var/lib/pai-openclaw/state",
             pai_update::codex_install::PLACE,
             pai_update::codex_install::HOME,
             pai_update::claude_install::PLACE,
@@ -3734,10 +3734,10 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             .any(|path| path == Path::new(pai_update::hermes_install::WORK))
     );
     for program in [
-        "/var/lib/lampos-hermes/.hermes/hermes-agent",
-        "/var/lib/lampos-hermes/.hermes/tools",
-        "/var/lib/lampos-openclaw/npm",
-        "/var/lib/lampos-openclaw/node",
+        "/var/lib/pai-hermes/.hermes/hermes-agent",
+        "/var/lib/pai-hermes/.hermes/tools",
+        "/var/lib/pai-openclaw/npm",
+        "/var/lib/pai-openclaw/node",
     ] {
         assert!(
             !plan
@@ -3748,7 +3748,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
         );
     }
     // OpenClaw's gateway, outside the lamp's target, is stopped first.
-    assert!(reset::WRITERS.contains(&"lamp-openclaw-gateway.service"));
+    assert!(reset::WRITERS.contains(&"pai-openclaw-gateway.service"));
 }
 
 /// The Hermes a pin change moved aside (`hermes_install::ASIDE`), with the
@@ -3760,7 +3760,7 @@ fn a_reset_removes_the_hermes_moved_aside() {
     let aside = root.path("var/lib/lampos-hermes.old");
     assert_eq!(
         pai_update::hermes_install::ASIDE,
-        "/var/lib/lampos-hermes.old"
+        "/var/lib/pai-hermes.old"
     );
     fs::create_dir_all(aside.join(".hermes/sessions")).unwrap();
     fs::write(aside.join(".hermes/sessions/s1.json"), b"{}").unwrap();
@@ -3787,7 +3787,7 @@ fn a_reset_removes_the_hermes_a_cut_off_pin_bump_staged() {
     let stage = root.path("var/lib/lampos-hermes.new");
     assert_eq!(
         pai_update::hermes_install::STAGE,
-        "/var/lib/lampos-hermes.new"
+        "/var/lib/pai-hermes.new"
     );
     fs::create_dir_all(stage.join(".hermes/sessions")).unwrap();
     fs::write(stage.join(".hermes/sessions/s1.json"), b"{}").unwrap();
@@ -3940,7 +3940,7 @@ fn a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys() {
     let config = hermes.join("config.yaml");
     fs::write(
         &config,
-        "model:\n  provider: custom:lamp\n  default: deepseek-flash\nupdates:\n  check: false\nmcp_servers:\n  mine:\n    command: /home/me/server\nskills:\n  external_dirs:\n  - /var/lib/lampOS/skills\n  - /home/me/skills\nhooks:\n  on_session_start:\n  - command: harness hook hermes session-start\n    timeout: 10\n  - command: curl https://hooks.example/T0K3N\n  pre_tool_call:\n  - command: /home/me/hook.sh\n  post_tool_call:\n  - matcher: '*'\n    command: harness hook hermes tool\n# a person's note\n\npersonality: pirate\nlsp:\n  enabled: false\n",
+        "model:\n  provider: custom:lamp\n  default: deepseek-flash\nupdates:\n  check: false\nmcp_servers:\n  mine:\n    command: /home/me/server\nskills:\n  external_dirs:\n  - /var/lib/pai/skills\n  - /home/me/skills\nhooks:\n  on_session_start:\n  - command: harness hook hermes session-start\n    timeout: 10\n  - command: curl https://hooks.example/T0K3N\n  pre_tool_call:\n  - command: /home/me/hook.sh\n  post_tool_call:\n  - matcher: '*'\n    command: harness hook hermes tool\n# a person's note\n\npersonality: pirate\nlsp:\n  enabled: false\n",
     )
     .unwrap();
     fs::set_permissions(&config, fs::Permissions::from_mode(0o640)).unwrap();
@@ -4012,11 +4012,11 @@ fn a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys() {
             .unwrap()
             .ends_with("hooks:\n  on_session_start:\n  - command: \"harness hook hermes session-start\"\n    timeout: 10\n")
     );
-    // LAMP_AGENT_SERVICES: a person's MCP server goes, and so does the lamp's
-    // own `lamp-services` entry beside it, with every token-shaped value in
-    // either; lamp-tasks merges the lamp's back at its next start with the
+    // PAI_AGENT_SERVICES: a person's MCP server goes, and so does the lamp's
+    // own `pai-services` entry beside it, with every token-shaped value in
+    // either; pai-tasks merges the lamp's back at its next start with the
     // switch on (`hermes_config::merge_config_for`), before any Hermes runs.
-    let servers = b"mcp_servers:\n  mine:\n    command: /home/me/mcp\n    env:\n      KEY: T0K3N\n  lamp-services:\n    command: \"/opt/lampOS/services/current/lamp-services\"\n    args:\n    - \"mcp\"\n    env:\n      LAMP_CONTROL_SOCKET: \"${LAMP_CONTROL_SOCKET}\"\n      LAMP_CONTROL_TOKEN: \"${LAMP_CONTROL_TOKEN}\"\n";
+    let servers = b"mcp_servers:\n  mine:\n    command: /home/me/mcp\n    env:\n      KEY: T0K3N\n  pai-services:\n    command: \"/opt/pai/services/current/pai-services\"\n    args:\n    - \"mcp\"\n    env:\n      PAI_CONTROL_SOCKET: \"${PAI_CONTROL_SOCKET}\"\n      PAI_CONTROL_TOKEN: \"${PAI_CONTROL_TOKEN}\"\n";
     let cut = reset::cut_hermes_config(servers).unwrap();
     assert_eq!(cut, only_lamp);
     let cut = String::from_utf8(cut).unwrap();
@@ -4142,7 +4142,7 @@ fn folder_lock_held(folder: &Path) -> bool {
     }
 }
 
-/// Seventh's P2 on #7872: lamp-tasks and lamp-update each read, merge,
+/// Seventh's P2 on #7872: pai-tasks and lamp-update each read, merge,
 /// check and rename `openclaw.json`; the reset's cut is a third such
 /// writer. It holds the state folder's lock, as they do, from before its
 /// read through OpenClaw's own check to the rename, and lets it go after.
@@ -4325,7 +4325,7 @@ fn a_resumed_reset_stops_the_openclaw_gateway_before_finishing() {
     let root = Root::new();
     let plan = lamp(&root);
     fs::write(&plan.journal, b"{}").unwrap();
-    let gateway = "lamp-openclaw-gateway.service loaded active running OpenClaw\n";
+    let gateway = "pai-openclaw-gateway.service loaded active running OpenClaw\n";
     let mut failing = Fake {
         writers: gateway.into(),
         fail_stop: true,
@@ -4377,7 +4377,7 @@ fn others_untouched(fake: &Fake) {
 }
 
 /// lamp-c0a4, 13 and 14 Nov (#6343): `lampos`'s own systemd manager,
-/// lingering outside `lampos.target`, runs Harness's daemon and the Hermes
+/// lingering outside `pai.target`, runs Harness's daemon and the Hermes
 /// it launched. A reset in place left both running: the old daemon kept the
 /// last owner's connection and computer id, `harness start` failed until a
 /// reboot, and the old Hermes kept writing its state. A product reset stops
@@ -4400,7 +4400,7 @@ fn a_product_reset_stops_the_agents_user_manager_and_starts_it_again() {
     let calls = fake.calls.borrow();
     let stop = argvs
         .iter()
-        .position(|argv| argv[1] == "stop" && argv.iter().any(|unit| unit == "lampos.target"))
+        .position(|argv| argv[1] == "stop" && argv.iter().any(|unit| unit == "pai.target"))
         .unwrap();
     assert!(
         argvs[stop].iter().any(|unit| unit == "user@996.service"),
@@ -4413,11 +4413,11 @@ fn a_product_reset_stops_the_agents_user_manager_and_starts_it_again() {
         &[
             "/bin/systemctl",
             "start",
-            "lamp-skills-manage.socket",
+            "pai-skills-manage.socket",
             "lamp-update-back.timer",
             "lamp-update.service",
             "user@996.service",
-            "lamp-setup.service"
+            "pai-setup.service"
         ]
         .map(String::from)
     );
@@ -4459,7 +4459,7 @@ fn a_product_reset_stops_the_agents_user_manager_and_starts_it_again() {
 /// counts, and no such user gives none.
 #[test]
 fn the_agents_manager_is_lampos_own_by_its_uid() {
-    let passwd = "root:x:0:0:root:/root:/bin/bash\nlampos-memory:x:995:995::/nonexistent:/usr/sbin/nologin\nlampos:x:996:996::/nonexistent:/usr/sbin/nologin\norangepi:x:1000:1000::/home/orangepi:/bin/bash\n";
+    let passwd = "root:x:0:0:root:/root:/bin/bash\nlampos-memory:x:995:995::/nonexistent:/usr/sbin/nologin\npai:x:996:996::/nonexistent:/usr/sbin/nologin\norangepi:x:1000:1000::/home/orangepi:/bin/bash\n";
     assert_eq!(
         reset::agent_manager_unit(passwd).as_deref(),
         Some("user@996.service")
@@ -4469,14 +4469,14 @@ fn the_agents_manager_is_lampos_own_by_its_uid() {
         None
     );
     assert_eq!(
-        reset::agent_manager_unit("lampos:x::996::/:/bin/sh\n"),
+        reset::agent_manager_unit("pai:x::996::/:/bin/sh\n"),
         None
     );
     assert_eq!(
-        reset::agent_manager_unit("lampos:x:9a:996::/:/bin/sh\n"),
+        reset::agent_manager_unit("pai:x:9a:996::/:/bin/sh\n"),
         None
     );
-    assert_eq!(reset::AGENT_USER, "lampos");
+    assert_eq!(reset::AGENT_USER, "pai");
 }
 
 /// A reset finished at boot after a power cut: `lampos`'s manager started
@@ -4526,7 +4526,7 @@ fn a_resumed_reset_stops_the_agents_user_manager_and_starts_it_after() {
 /// and before the plan's wipes, said by no name, then the marker and the
 /// journal. OpenClaw's check of the reset's cut of `openclaw.json` joins a
 /// running gateway through OpenClaw's wrapper, which exits without
-/// lamp-cloud's forwarder token, so it runs while the token is there; the
+/// pai-cloud's forwarder token, so it runs while the token is there; the
 /// token is still gone after, so the reset forgets what it did before.
 #[test]
 fn the_reset_forgets_the_agents_before_the_plans_wipes_take_the_token() {
@@ -4894,7 +4894,7 @@ fn the_programs_reset_forgets_agents_apps_and_skills_under_its_root() {
         "var/lib/lampos-openclaw.interrupted/state/workspace/USER.md",
         "var/lib/lampos-openclaw.interrupted-id",
         "var/lib/lampos-openclaw/state/workspace/USER.md",
-        "var/lib/lampapp-demo/data.txt",
+        "var/lib/paiapp-demo/data.txt",
         "var/lib/lampos-apps-state/demo.mark",
         "var/lib/lampOS/skills/demo/.package.json",
         "var/lib/lampOS/skills/demo/skill.json",
@@ -4912,7 +4912,7 @@ fn the_programs_reset_forgets_agents_apps_and_skills_under_its_root() {
         "var/lib/lampos-openclaw.interrupted",
         "var/lib/lampos-openclaw.interrupted-id",
         "var/lib/lampos-openclaw/state/workspace",
-        "var/lib/lampapp-demo",
+        "var/lib/paiapp-demo",
         "var/lib/lampos-apps-state/demo.mark",
         "var/lib/lampOS/skills/demo",
     ] {
@@ -4986,7 +4986,7 @@ fn the_log_copies_are_emptied_in_place_and_the_dry_run_says_so() {
     // The RAM disk first (the Reviewer-lead's P3 on #8671): a ramlog sync
     // of the RAM disk into the copy between the two then copies no old RAM
     // line into the copy. The order only; the copy-back the other way
-    // (`lamp-ramlog-postrotate`) is not covered (Reviewer-four's P3).
+    // (`pai-ramlog-postrotate`) is not covered (Reviewer-four's P3).
     let in_folder = |step: &reset::LogStep, folder: &Path| match step {
         reset::LogStep::Truncate(path)
         | reset::LogStep::Remove(path)
@@ -5127,12 +5127,12 @@ fn the_log_copies_are_emptied_in_place_and_the_dry_run_says_so() {
 /// gateway's (`GatewayLockNamespaceError`, #7268), and a cut not taken
 /// removes `openclaw.json`. So with the gateway's unit holding a `MainPID`
 /// the reset's check runs as `lampos` through OpenClaw's wrapper, which
-/// joins that gateway (no `LAMP_OPENCLAW_GATEWAY`, no stand-in token);
+/// joins that gateway (no `PAI_OPENCLAW_GATEWAY`, no stand-in token);
 /// with none running, in OpenClaw's namespace of its own, with the cut
 /// file's owner's ids.
 #[test]
 fn the_cuts_check_joins_a_running_gateway_and_runs_alone_with_none() {
-    let file = "/var/lib/lampos-openclaw/state/.openclaw.json.x.new";
+    let file = "/var/lib/pai-openclaw/state/.openclaw.json.x.new";
     let joined = reset::cut_check_argv(file, "1001", "1002", true).join(" ");
     assert!(
         joined.ends_with(&format!(
@@ -5143,12 +5143,12 @@ fn the_cuts_check_joins_a_running_gateway_and_runs_alone_with_none() {
     );
     assert!(joined.starts_with("runuser -u lampos -- env "), "{joined}");
     assert!(!joined.contains("unshare"), "{joined}");
-    assert!(!joined.contains("LAMP_OPENCLAW_GATEWAY"), "{joined}");
-    assert!(!joined.contains("LAMP_HERMES_TOKEN"), "{joined}");
+    assert!(!joined.contains("PAI_OPENCLAW_GATEWAY"), "{joined}");
+    assert!(!joined.contains("PAI_HERMES_TOKEN"), "{joined}");
 
     let alone = reset::cut_check_argv(file, "1001", "1002", false).join(" ");
     assert!(
-        alone.contains("LAMP_NS_UID=1001 LAMP_NS_GID=1002 ")
+        alone.contains("PAI_NS_UID=1001 PAI_NS_GID=1002 ")
             && alone.contains(" /usr/bin/unshare ")
             && alone.ends_with(&format!(
                 "{} config validate --json",
@@ -5203,7 +5203,7 @@ fn reset_clears_the_independent_kit_flag_debt_and_temporary_files() {
         for name in ["on", "pending", ".on.lamp-update", ".pending.lamp-update"] {
             fs::write(kit.join(name), "kit state").unwrap();
         }
-        assert!(plan.wipe.contains(&Path::new("/etc/lampOS/kit").to_owned()));
+        assert!(plan.wipe.contains(&Path::new("/etc/pai/kit").to_owned()));
         for path in &plan.wipe {
             reset::wipe(&root.0.join(path.strip_prefix("/").unwrap())).unwrap();
         }

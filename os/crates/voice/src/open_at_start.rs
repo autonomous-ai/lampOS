@@ -13,7 +13,7 @@ type Error = dyn std::error::Error + Send + Sync + 'static;
 type Result<T> = std::result::Result<T, Box<Error>>;
 
 /// At start the microphone may still be held for a moment by the voice that
-/// ran before (lamp-52e6, 2026-10-15: `systemctl restart lamp-voice` found it
+/// ran before (lamp-52e6, 2026-10-15: `systemctl restart pai-voice` found it
 /// busy 330 ms after the old process had gone, and after a power cut too).
 /// Its open is tried again for this long before the worker gives up. 8 s,
 /// not the 3 s it was: on lamp-4ace on 2026-10-18 (17:48) PulseAudio's
@@ -76,7 +76,7 @@ impl GoneMidRun {
     pub(crate) fn went(&self, errno: Option<i32>) -> String {
         let errno = errno.map_or_else(String::new, |errno| format!(" (errno {errno})"));
         format!(
-            "lamp-voice: {}: {} went mid-run{errno}: waiting up to {} s for it",
+            "pai-voice: {}: {} went mid-run{errno}: waiting up to {} s for it",
             self.worker,
             self.what,
             GONE_AT_START.as_secs()
@@ -101,7 +101,7 @@ impl GoneMidRun {
     /// The journal's line for it coming back at `now`.
     pub(crate) fn back(&self, now: Instant) -> String {
         format!(
-            "lamp-voice: {}: {} came back after {} ms: the voice goes on",
+            "pai-voice: {}: {} came back after {} ms: the voice goes on",
             self.worker,
             self.what,
             now.duration_since(self.since).as_millis()
@@ -111,7 +111,7 @@ impl GoneMidRun {
     /// The journal's line, and the worker's error, for it not coming back.
     pub(crate) fn not_back(&self) -> String {
         format!(
-            "lamp-voice: {}: {} is not back after {} s: the run ends",
+            "pai-voice: {}: {} is not back after {} s: the run ends",
             self.worker,
             self.what,
             GONE_AT_START.as_secs()
@@ -263,7 +263,7 @@ mod open_at_start_tests {
         let mut wait = GoneMidRun::began("capture", "the microphone", at(0));
         assert_eq!(
             wait.went(Some(19)),
-            "lamp-voice: capture: the microphone went mid-run (errno 19): waiting up to 10 s for it"
+            "pai-voice: capture: the microphone went mid-run (errno 19): waiting up to 10 s for it"
         );
         assert!(!wait.due(at(249)));
         assert!(wait.due(at(250)));
@@ -274,16 +274,16 @@ mod open_at_start_tests {
         assert!(wait.over(at(10_000)));
         assert_eq!(
             wait.back(at(1_250)),
-            "lamp-voice: capture: the microphone came back after 1250 ms: the voice goes on"
+            "pai-voice: capture: the microphone came back after 1250 ms: the voice goes on"
         );
         assert_eq!(
             wait.not_back(),
-            "lamp-voice: capture: the microphone is not back after 10 s: the run ends"
+            "pai-voice: capture: the microphone is not back after 10 s: the run ends"
         );
         let speaker = GoneMidRun::began("speaker", "the speaker", at(0));
         assert_eq!(
             speaker.went(None),
-            "lamp-voice: speaker: the speaker went mid-run: waiting up to 10 s for it"
+            "pai-voice: speaker: the speaker went mid-run: waiting up to 10 s for it"
         );
     }
     use pai_audio::capture::ErrorKind as CaptureErrorKind;

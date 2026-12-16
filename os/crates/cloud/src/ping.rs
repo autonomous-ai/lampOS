@@ -44,7 +44,7 @@ pub struct Payload {
     /// V1 always sends these two.
     pub wakeword_enabled: bool,
     pub voice_input_mode: &'static str,
-    /// `true` when lamp-cloud runs with `LAMP_CLOUD_TLS=on`, so the backend
+    /// `true` when pai-cloud runs with `PAI_CLOUD_TLS=on`, so the backend
     /// can hand this lamp its TLS broker (#6031); left out otherwise, so a
     /// lamp without the switch sends what it sent before.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -84,7 +84,7 @@ pub struct Agent {
 /// out unless lamp-update says it; the default's gateway as
 /// `update.status` gives it (#9210, `crate::engine_default::gateway_of`:
 /// `gateway`, `gateway_reason`, `gateway_at_unix_ms`), left out when
-/// lamp-tasks can't be reached; and `stale: true` while lamp-update's
+/// pai-tasks can't be reached; and `stale: true` while lamp-update's
 /// status is stale or gone, the agents then the last fresh ones sent.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Engines {
@@ -221,9 +221,9 @@ pub struct Reply {
     /// TCP has failed [`crate::wss::FAILURES`] times.
     #[serde(default, deserialize_with = "text")]
     pub mqtt_ws_url: String,
-    /// The burst period the cloud asks of lamp-seen (#7401), kept whole as
+    /// The burst period the cloud asks of pai-seen (#7401), kept whole as
     /// [`SEEN_CLIP_FILE`] for compatibility. Only whole seconds are accepted.
-    /// Current lamp-seen keeps its own one-minute minimum regardless of the request.
+    /// Current pai-seen keeps its own one-minute minimum regardless of the request.
     #[serde(default, deserialize_with = "seen_clip")]
     pub seen_clip: Option<SeenClip>,
 }
@@ -236,8 +236,8 @@ pub struct SeenClip {
     pub until_unix_s: u64,
 }
 
-/// Where `seen_clip` is kept: lamp-cloud's state folder's `seen-clip.json`,
-/// `/var/lib/lampos-cloud/seen-clip.json` on the product.
+/// Where `seen_clip` is kept: pai-cloud's state folder's `seen-clip.json`,
+/// `/var/lib/pai-cloud/seen-clip.json` on the product.
 pub const SEEN_CLIP_FILE: &str = "seen-clip.json";
 
 fn seen_clip<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<SeenClip>, D::Error> {
@@ -266,7 +266,7 @@ fn region_code<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::E
     })
 }
 
-/// The region a ping's reply last said, kept in `region` in lamp-cloud's
+/// The region a ping's reply last said, kept in `region` in pai-cloud's
 /// state folder for the voice to read (#6414): 0644, written whole (a new
 /// file renamed over it), and only when it changes. Kept across boots, so
 /// a start compares with what the last run wrote.
@@ -297,7 +297,7 @@ impl Region {
 
 /// The `seen_clip` a ping's reply last said, kept whole in
 /// [`SEEN_CLIP_FILE`] (0644, a new file renamed over it, only on a change)
-/// and removed when a reply leaves it out, so lamp-seen goes back to a
+/// and removed when a reply leaves it out, so pai-seen goes back to a
 /// minute. Kept across boots, as [`Region`]. The journal says only a new
 /// `every_s` or its end (`main.rs`), not each new `until_unix_s`.
 pub struct SeenClipKept {
@@ -518,7 +518,7 @@ mod tests {
         assert_eq!(reply(b"<html>"), None);
     }
 
-    /// #6031: with `LAMP_CLOUD_TLS=on` the ping says `"mqtt_tls": true`;
+    /// #6031: with `PAI_CLOUD_TLS=on` the ping says `"mqtt_tls": true`;
     /// off, unset or any other value, the key is not there at all, so the
     /// body is byte for byte what it was.
     #[test]

@@ -1,5 +1,5 @@
 //! The capture worker's microphone read off the bus: `--microphone-device bus:mic1`
-//! (`options::MicrophoneDevice`), for a developer's computer beside `lamp-sim
+//! (`options::MicrophoneDevice`), for a developer's computer beside `pai-sim
 //! --microphone`, which publishes the host's microphone on `mic1/audio` as
 //! `pai_msgs::Audio` (20 ms, 320 samples, 16 kHz mono S16LE). Off unless asked for and
 //! in no product unit. It is a [`CaptureDevice`], so the capture loop above it is the
@@ -14,7 +14,7 @@
 //! `read` and `status`, which take in the bus with `recv(Duration::ZERO)`: a non-blocking
 //! receive that finds nothing is an idle tick, not an error (`take_in` returns, `read` then says
 //! `EAGAIN`, not ready, which the loop treats as no sound yet). An idle bus is about 500 such
-//! passes a second, never a busy loop. What that costs a laptop's CPU is for the lamp-sim run that uses it to measure.
+//! passes a second, never a busy loop. What that costs a laptop's CPU is for the pai-sim run that uses it to measure.
 use pai_audio::{
     capture::{CaptureConfig, CaptureFormat},
     device::{CaptureDevice, CaptureStatus, ConfigureError, DeviceFault, DeviceState, errno},
@@ -234,7 +234,7 @@ mod tests {
         }
     }
 
-    /// The developer's `--microphone-device` is for a laptop beside lamp-sim: no unit, deploy
+    /// The developer's `--microphone-device` is for a laptop beside pai-sim: no unit, deploy
     /// file or updater source of the product may name it, or a lamp would read its microphone
     /// off the bus and hear nothing.
     #[test]
@@ -248,8 +248,8 @@ mod tests {
         assert!(
             files
                 .iter()
-                .any(|(path, _)| path.ends_with("units/lamp-voice.service")),
-            "the walk did not find deploy/units/lamp-voice.service ({} files)",
+                .any(|(path, _)| path.ends_with("units/pai-voice.service")),
+            "the walk did not find deploy/units/pai-voice.service ({} files)",
             files.len()
         );
         for (path, text) in &files {

@@ -394,7 +394,7 @@ pub struct Imported {
     pub warnings: Vec<Warning>,
 }
 
-/// A line written by `lamp-bus record`. Declarations are deliberately accepted
+/// A line written by `pai-bus record`. Declarations are deliberately accepted
 /// and checked alongside messages rather than silently treated as events.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -630,7 +630,7 @@ fn typed_input(row: &Captured) -> Result<Input, Error> {
     Ok(input)
 }
 
-/// Import actual `lamp-bus record` files using a timing payload in the named
+/// Import actual `pai-bus record` files using a timing payload in the named
 /// clock as the required wall/shared-clock anchor. The first typed input in
 /// deterministic file/line order supplies that anchor. Private header `at_us`
 /// values are never used. Unknown input clocks are fatal.

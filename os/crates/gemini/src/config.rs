@@ -395,7 +395,7 @@ impl SessionConfig {
     }
     /// A language hint for the service's transcript of what it hears, sent
     /// as `inputAudioTranscription.languageCodes`: set by the voice with
-    /// `LAMP_TRANSCRIPTION_LANGUAGE`, and by the transcript probe (#926:
+    /// `PAI_TRANSCRIPTION_LANGUAGE`, and by the transcript probe (#926:
     /// English said with a Vietnamese accent transcribed in Devanagari).
     pub fn transcription_language(mut self, language_code: &str) -> Result<Self> {
         if !valid_language_code(language_code) {

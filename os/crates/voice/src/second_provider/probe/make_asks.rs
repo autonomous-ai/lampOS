@@ -1,4 +1,4 @@
-//! `lamp-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N]
+//! `pai-voice probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N]
 //! < RELAY.key`: whether the product's chat calls `make_skill` for a spoken
 //! standing ask (#10046), and never for a one-off one.
 //!
@@ -770,7 +770,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     }
     let system = format!("{character}{told}\n\n{}", super::cache::changing(0));
     println!(
-        "make: DeepSeek's {model} {}, thinking off, {count} functions, make_skill's description {} bytes, LAMP_MAKE_STANDING_TOLD {}, {} asks, {runs} runs each",
+        "make: DeepSeek's {model} {}, thinking off, {count} functions, make_skill's description {} bytes, PAI_MAKE_STANDING_TOLD {}, {} asks, {runs} runs each",
         super::super::worker::deepseek_where(&config.hosted),
         described.map_or("absent".to_owned(), |n| n.to_string()),
         if crate::skill_recurring::standing_on() {

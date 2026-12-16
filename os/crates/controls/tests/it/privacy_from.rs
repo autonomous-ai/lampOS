@@ -16,7 +16,7 @@ use std::{
 };
 
 const CLOCK: &str = "privacy-test";
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-controls");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-controls");
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// Short: a subscriber's socket path must fit in 103 bytes.
@@ -139,8 +139,8 @@ fn serve_takes_the_flag_only_with_the_route_and_says_it_is_a_test_input() {
     let serve = || {
         let mut command = Command::new(PROGRAM);
         command
-            .env_remove("LAMP_PRIVACY_CONTROLS")
-            .env("LAMP_BUS_ROOT", root.0.join("bus"))
+            .env_remove("PAI_PRIVACY_CONTROLS")
+            .env("PAI_BUS_ROOT", root.0.join("bus"))
             .args([
                 "serve",
                 "--clock-id",
@@ -157,13 +157,13 @@ fn serve_takes_the_flag_only_with_the_route_and_says_it_is_a_test_input() {
     assert!(!off.status.success());
     assert!(
         String::from_utf8_lossy(&off.stderr)
-            .contains("--privacy-from needs LAMP_PRIVACY_CONTROLS=on"),
+            .contains("--privacy-from needs PAI_PRIVACY_CONTROLS=on"),
         "{}",
         String::from_utf8_lossy(&off.stderr)
     );
     // With it and a privacy section: served from the file, no chip opened.
     let on = serve()
-        .env("LAMP_PRIVACY_CONTROLS", "on")
+        .env("PAI_PRIVACY_CONTROLS", "on")
         .args(["--touch", "--config"])
         .arg(fixture("privacy-controls.json"))
         .arg("--pins")
@@ -173,7 +173,7 @@ fn serve_takes_the_flag_only_with_the_route_and_says_it_is_a_test_input() {
     let said = String::from_utf8_lossy(&on.stderr);
     assert!(on.status.success(), "{said}");
     assert!(
-        said.contains("lamp-controls: privacy from a test input:"),
+        said.contains("pai-controls: privacy from a test input:"),
         "{said}"
     );
 }
@@ -198,12 +198,12 @@ fn no_deployed_unit_passes_privacy_from() {
         .iter()
         .filter(|unit| {
             unit.file_name()
-                .is_some_and(|name| name == "lamp-controls.service")
+                .is_some_and(|name| name == "pai-controls.service")
         })
         .collect();
     assert!(
         !controls.is_empty(),
-        "no lamp-controls unit found under deploy/"
+        "no pai-controls unit found under deploy/"
     );
     for unit in &units {
         let text = fs::read_to_string(unit).unwrap();

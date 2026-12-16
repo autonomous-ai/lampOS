@@ -39,19 +39,19 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
     assert_eq!(
         calls
             .iter()
-            .filter(|c| c.as_str() == "restart lamp-tasks.service")
+            .filter(|c| c.as_str() == "restart pai-tasks.service")
             .count(),
         1
     );
-    assert_eq!(calls.last().unwrap(), "restart lamp-bridge.service");
+    assert_eq!(calls.last().unwrap(), "restart pai-bridge.service");
     calls.clear();
     p.change(true, &mut |args| {
         calls.push(args.join(" "));
         Ok(true)
     })
     .unwrap();
-    assert_eq!(calls, ["active lamp-bridge.service"]);
-    let agent = p.units.join("lamp-control.service.d/agent.conf");
+    assert_eq!(calls, ["active pai-bridge.service"]);
+    let agent = p.units.join("pai-control.service.d/agent.conf");
     fs::create_dir_all(agent.parent().unwrap()).unwrap();
     fs::write(&agent, "local agent").unwrap();
     p.change(false, &mut |args| {
@@ -67,12 +67,12 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
     assert_unwired(&p);
     assert!(!p.needs_reconcile());
     assert!(!agent.exists());
-    assert!(calls.contains(&"restart lamp-control.service".into()));
-    assert!(!calls.contains(&"stop lamp-control.service".into()));
+    assert!(calls.contains(&"restart pai-control.service".into()));
+    assert!(!calls.contains(&"stop pai-control.service".into()));
     assert_eq!(
         calls
             .iter()
-            .filter(|c| c.as_str() == "restart lamp-tasks.service")
+            .filter(|c| c.as_str() == "restart pai-tasks.service")
             .count(),
         1
     );
@@ -82,16 +82,16 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
         Ok(true)
     })
     .unwrap();
-    assert_eq!(calls, ["stop lamp-bridge.service"]);
+    assert_eq!(calls, ["stop pai-bridge.service"]);
 }
 #[test]
 fn developer_upgrade_uses_existing_connect_sdk_choice_and_removes_old_links() {
     for connect_on in [false, true] {
         let (_root, p) = lamp();
-        let control = p.units.join("lamp-control.service.d/developer.conf");
+        let control = p.units.join("pai-control.service.d/developer.conf");
         if connect_on {
             fs::create_dir_all(control.parent().unwrap()).unwrap();
-            fs::write(&control, "[Service]\nEnvironment=LAMP_CONTROL=on\n").unwrap();
+            fs::write(&control, "[Service]\nEnvironment=PAI_CONTROL=on\n").unwrap();
         }
         seed_old_links(&p);
         assert!(p.needs_reconcile());
@@ -109,10 +109,10 @@ fn developer_upgrade_uses_existing_connect_sdk_choice_and_removes_old_links() {
 fn developer_failed_enable_closes_every_reader_and_retry_clears_debt() {
     for fault in [
         "daemon-reload",
-        "restart lamp-eyes.service",
-        "restart lamp-tasks.service",
-        "restart lamp-control.service",
-        "restart lamp-bridge.service",
+        "restart pai-eyes.service",
+        "restart pai-tasks.service",
+        "restart pai-control.service",
+        "restart pai-bridge.service",
     ] {
         let (_root, p) = lamp();
         let mut calls = vec![];
@@ -129,9 +129,9 @@ fn developer_failed_enable_closes_every_reader_and_retry_clears_debt() {
         assert!(!p.flag.exists(), "{fault}");
         assert_unwired(&p);
         assert!(p.pending.exists(), "{fault}");
-        assert!(calls.contains(&"stop lamp-bridge.service".into()));
-        if fault == "restart lamp-tasks.service" {
-            assert!(calls.contains(&"stop lamp-tasks.service".into()));
+        assert!(calls.contains(&"stop pai-bridge.service".into()));
+        if fault == "restart pai-tasks.service" {
+            assert!(calls.contains(&"stop pai-tasks.service".into()));
         }
         p.change(false, &mut |_| Ok(true)).unwrap();
         assert!(!p.pending.exists());
@@ -140,9 +140,9 @@ fn developer_failed_enable_closes_every_reader_and_retry_clears_debt() {
 #[test]
 fn developer_foreign_dropin_is_not_replaced_and_never_reports_on() {
     let (_root, p) = lamp();
-    let path = p.units.join("lamp-tasks.service.d/developer-kit.conf");
+    let path = p.units.join("pai-tasks.service.d/developer-kit.conf");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let foreign = "[Service]\nEnvironment=LAMP_TASKS_THINK=on\n";
+    let foreign = "[Service]\nEnvironment=PAI_TASKS_THINK=on\n";
     fs::write(&path, foreign).unwrap();
     let mut calls = vec![];
     assert!(
@@ -154,8 +154,8 @@ fn developer_foreign_dropin_is_not_replaced_and_never_reports_on() {
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), foreign);
     assert!(!p.flag.exists());
-    assert!(calls.contains(&"stop lamp-tasks.service".into()));
-    assert!(!calls.contains(&"restart lamp-tasks.service".into()));
+    assert!(calls.contains(&"stop pai-tasks.service".into()));
+    assert!(!calls.contains(&"restart pai-tasks.service".into()));
     assert!(p.change(false, &mut |_| Ok(true)).is_err());
     assert!(p.pending.exists());
     fs::remove_file(path).unwrap();
@@ -173,7 +173,7 @@ fn developer_unlink_failure_never_restarts_a_reader_with_the_door_open() {
         })
         .is_err()
     );
-    assert!(!calls.contains(&"restart lamp-control.service".into()));
+    assert!(!calls.contains(&"restart pai-control.service".into()));
     for unit in RESTART {
         assert!(calls.contains(&format!("stop {unit}")));
     }
@@ -183,27 +183,27 @@ fn developer_unlink_failure_never_restarts_a_reader_with_the_door_open() {
 fn developer_product_unit_uses_validated_connect_sdk_setting_and_no_provider_key() {
     let bridge = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../deploy/product/lamp-bridge.service"
+        "/../../deploy/product/pai-bridge.service"
     ));
     assert!(bridge.contains(&format!("ConditionPathExists={FLAG}")));
-    assert!(bridge.lines().any(|line| line == "User=lampos"));
+    assert!(bridge.lines().any(|line| line == "User=pai"));
     // The skills manage helper admits Bridge only in this product slice.
     assert_eq!(
         bridge
             .lines()
             .filter(|line| line.starts_with("Slice="))
             .collect::<Vec<_>>(),
-        ["Slice=lampos-parts.slice"]
+        ["Slice=pai-parts.slice"]
     );
-    assert!(bridge.contains("ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check"));
-    assert!(!bridge.contains("ConditionPathExists=/etc/lampOS/kit/on"));
-    assert!(!bridge.contains("Environment=LAMP_BRIDGE="));
+    assert!(bridge.contains("ExecCondition=/opt/pai/setup/current/pai-setup kit check"));
+    assert!(!bridge.contains("ConditionPathExists=/etc/pai/kit/on"));
+    assert!(!bridge.contains("Environment=PAI_BRIDGE="));
     assert!(!bridge.contains("LoadCredential="));
-    assert!(bridge.contains("StateDirectory=lampos-bridge\n"));
+    assert!(bridge.contains("StateDirectory=pai-bridge\n"));
     assert!(bridge.contains("StateDirectoryMode=0700\n"));
-    assert!(bridge.contains("Environment=LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps\n"));
-    assert!(crate::install::RESET_PLAN.contains("\"/var/lib/lampos-bridge\""));
-    assert!(crate::install::RESET_PLAN.contains("\"/etc/lampOS/kit\""));
+    assert!(bridge.contains("Environment=PAI_BRIDGE_APPS=/var/lib/pai-bridge/apps\n"));
+    assert!(crate::install::RESET_PLAN.contains("\"/var/lib/pai-bridge\""));
+    assert!(crate::install::RESET_PLAN.contains("\"/etc/pai/kit\""));
 }
 
 /// The `[Service]` lines of each product unit (`deploy/product/*.service`),
@@ -256,7 +256,7 @@ fn system_path(path: &str) -> String {
 }
 
 /// What the bridge runs, a program anyone on the lamp's network deploys
-/// included, runs as `lampos`, as lamp-cloud, lamp-control, lamp-tasks and
+/// included, runs as `lampos`, as pai-cloud, pai-control, pai-tasks and
 /// other parts do (#9418). So nothing another part keeps is in its view:
 /// every other product unit's `StateDirectory=`, `ConfigurationDirectory=`,
 /// private `RuntimeDirectory=` (no access for others), credentials (the
@@ -271,25 +271,25 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
     // What the bridge itself uses, and all under it, with why.
     let kept = [
         (
-            "/run/lampos-bus",
+            "/run/pai-bus",
             "the bus: every topic it serves, every publish",
         ),
         (
-            "/run/lampos-tasks",
-            "lamp-tasks' sockets: tasks/call, think/fast and think/slow",
+            "/run/pai-tasks",
+            "pai-tasks' sockets: tasks/call, think/fast and think/slow",
         ),
-        ("/run/lampos-actions", "actions/call and actions/tools"),
-        ("/run/lampos-skills", "skills/call and skills/tools"),
+        ("/run/pai-actions", "actions/call and actions/tools"),
+        ("/run/pai-skills", "skills/call and skills/tools"),
         (
-            "/run/lampos-skills-manage",
+            "/run/pai-skills-manage",
             "skills/push, list and remove: root's skills helper takes the kit's three requests alone, while the kit is on",
         ),
-        ("/run/lampos-say", "voice/say"),
-        ("/run/lampos-schedule", "schedule/call"),
-        ("/run/lampos-body", "body/mood and body/gaze"),
-        ("/run/lampos-eyes", "eyes/who"),
+        ("/run/pai-say", "voice/say"),
+        ("/run/pai-schedule", "schedule/call"),
+        ("/run/pai-body", "body/mood and body/gaze"),
+        ("/run/pai-eyes", "eyes/who"),
         (
-            "/run/lampos-eyes-image",
+            "/run/pai-eyes-image",
             "camera/jpeg: the eyes' newest camera/image frame, read while a client subscribes, the kit is on, the lamp is not private and the ring shows its mark (#10152, c7719145864 ruling 2)",
         ),
         (
@@ -297,16 +297,16 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
             "the units, any user's to read: its condition reads the Connect SDK setting there",
         ),
         (
-            "/var/lib/lampOS/skills",
+            "/var/lib/pai/skills",
             "the lamp's skills, read only: a skill pushed from the kit is checked against them",
         ),
         (
-            "/var/lib/lampOS/skills-dev",
+            "/var/lib/pai/skills-dev",
             "the skills pushed before, read only, for the same check",
         ),
         (
-            "/opt/lampOS",
-            "the lamp's programs, root's and read only: the bridge's own and lamp-setup's",
+            "/opt/pai",
+            "the lamp's programs, root's and read only: the bridge's own and pai-setup's",
         ),
         ("/usr/local/libexec", "programs, root's and read only"),
         (
@@ -316,7 +316,7 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
     ];
     // Folders other parts may write that hold the whole system, not one
     // part's state: only each itself; anything a unit names under one is held.
-    let whole = ["/etc", "/run", "/tmp", "/var/lib/lampOS"];
+    let whole = ["/etc", "/run", "/tmp", "/var/lib/pai"];
 
     let units = product_services();
     let bridge = &units.iter().find(|(name, _)| name == BRIDGE).unwrap().1;
@@ -389,12 +389,12 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
             }
         }
     }
-    let tmpfiles = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product/lampos.conf");
+    let tmpfiles = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product/pai.conf");
     for line in fs::read_to_string(tmpfiles).unwrap().lines() {
         if let ["d", path, mode, ..] = line.split_whitespace().collect::<Vec<_>>()[..]
             && u32::from_str_radix(mode, 8).is_ok_and(|mode| mode & 0o007 == 0)
         {
-            private.push((path.to_owned(), format!("lampos.conf's {mode}")));
+            private.push((path.to_owned(), format!("pai.conf's {mode}")));
         }
     }
     // Each socket unit's door (root's helpers: restart, Wi-Fi, own keys,
@@ -461,18 +461,18 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
     }
     // Read, not given: a walk that found nothing would pass on nothing.
     for known in [
-        "/var/lib/lampos-cloud",
-        "/var/lib/lampos-control",
-        "/var/lib/lampos-tasks",
-        "/run/credentials/lamp-cloud.service",
-        "/etc/lampOS/setup/backend.json",
-        "/run/lampos-photos",
-        "/run/lampos-keeper-restart/restart.sock",
-        "/run/lampos-setup-wifi/wifi.sock",
-        "/run/lampos-setup-keys/keys.sock",
-        "/run/lampos-setup-change/change.sock",
-        "/run/lampos-apps-manage/manage.sock",
-        "/run/lampos-skills-manage/manage.sock",
+        "/var/lib/pai-cloud",
+        "/var/lib/pai-control",
+        "/var/lib/pai-tasks",
+        "/run/credentials/pai-cloud.service",
+        "/etc/pai/setup/backend.json",
+        "/run/pai-photos",
+        "/run/pai-keeper-restart/restart.sock",
+        "/run/pai-setup-wifi/wifi.sock",
+        "/run/pai-setup-keys/keys.sock",
+        "/run/pai-setup-change/change.sock",
+        "/run/pai-apps-manage/manage.sock",
+        "/run/pai-skills-manage/manage.sock",
     ] {
         assert!(private.iter().any(|(path, _)| path == known), "{known}");
     }
@@ -493,7 +493,7 @@ fn the_bridge_and_what_it_runs_are_held_to_limits() {
     let units = product_services();
     let bridge = &units.iter().find(|(name, _)| name == BRIDGE).unwrap().1;
     for set in [
-        "ExecStart=/opt/lampOS/bridge/current/lamp-bridge --app-namespaces",
+        "ExecStart=/opt/pai/bridge/current/pai-bridge --app-namespaces",
         "MemoryMax=1G",
         "OOMPolicy=continue",
         "TasksMax=512",
@@ -517,7 +517,7 @@ fn the_bridge_and_what_it_runs_are_held_to_limits() {
             .collect();
         assert_eq!(found, [set], "{key} once");
     }
-    // RestrictSUIDSGID= would refuse the set-group-ID bit lamp-bus gives each
+    // RestrictSUIDSGID= would refuse the set-group-ID bit pai-bus gives each
     // topic folder it makes, so no client's new topic could be made.
     for unset in [
         "SystemCallFilter=",
@@ -544,7 +544,7 @@ fn developer_already_off_failed_stray_bridge_stop_keeps_retry_debt() {
         Err("stop failed".into())
     });
     assert!(result.is_err());
-    assert_eq!(calls, ["stop lamp-bridge.service"]);
+    assert_eq!(calls, ["stop pai-bridge.service"]);
     assert!(!p.flag.exists());
     assert!(p.pending.exists());
     p.change(false, &mut |_| Ok(true)).unwrap();
@@ -558,9 +558,9 @@ fn developer_retry_restores_only_readers_the_transition_stopped() {
     for retry_on in [false, true] {
         let (_root, p) = lamp();
         let mut active = BTreeMap::from([
-            ("lamp-eyes.service".to_owned(), false),
-            ("lamp-tasks.service".to_owned(), true),
-            ("lamp-control.service".to_owned(), true),
+            ("pai-eyes.service".to_owned(), false),
+            ("pai-tasks.service".to_owned(), true),
+            ("pai-control.service".to_owned(), true),
             (BRIDGE.to_owned(), false),
         ]);
         let mut apply = |on, fail_tasks: bool| {
@@ -571,7 +571,7 @@ fn developer_retry_restores_only_readers_the_transition_stopped() {
                     Ok(true)
                 }
                 ["restart" | "try-restart", unit] => {
-                    if *unit == "lamp-tasks.service" && fail_tasks {
+                    if *unit == "pai-tasks.service" && fail_tasks {
                         active.insert((*unit).into(), false);
                         return Err("failed restart left the reader stopped".into());
                     }
@@ -590,9 +590,9 @@ fn developer_retry_restores_only_readers_the_transition_stopped() {
         assert!(!p.enabled().unwrap());
         apply(retry_on, false).unwrap();
         assert!(!p.pending.exists());
-        assert!(active["lamp-tasks.service"], "retry On={retry_on}");
+        assert!(active["pai-tasks.service"], "retry On={retry_on}");
         assert!(
-            !active["lamp-eyes.service"],
+            !active["pai-eyes.service"],
             "unrelated inactive reader revived"
         );
         assert_eq!(active[BRIDGE], retry_on);
@@ -602,7 +602,7 @@ fn developer_retry_restores_only_readers_the_transition_stopped() {
 
 #[test]
 fn developer_process_cut_during_already_off_stop_keeps_debt() {
-    const CHILD_ROOT: &str = "LAMP_TEST_DEVELOPER_CUT_ROOT";
+    const CHILD_ROOT: &str = "PAI_TEST_DEVELOPER_CUT_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
         let mut p = Paths::under(Path::new(&root));
         p.owner = rustix::process::geteuid().as_raw();
@@ -661,8 +661,8 @@ fn developer_already_off_cleans_old_dangling_wiring_before_reload() {
     assert!(!p.flag.exists());
     assert!(!p.pending.exists());
     assert!(calls.contains(&"daemon-reload".into()));
-    assert!(calls.contains(&"try-restart lamp-eyes.service".into()));
-    assert!(calls.contains(&"try-restart lamp-tasks.service".into()));
+    assert!(calls.contains(&"try-restart pai-eyes.service".into()));
+    assert!(calls.contains(&"try-restart pai-tasks.service".into()));
 }
 
 #[test]
@@ -670,7 +670,7 @@ fn developer_setting_commit_cuts_recover_connect_sdk_and_kit_closed() {
     for committed in [false, true] {
         let (_root, p) = lamp();
         p.keep_debt(&Debt {
-            restore: vec!["lamp-tasks.service".into()],
+            restore: vec!["pai-tasks.service".into()],
         })
         .unwrap();
         if committed {
@@ -690,9 +690,9 @@ fn developer_setting_commit_cuts_recover_connect_sdk_and_kit_closed() {
         assert!(!p.flag.exists());
         assert!(!p.pending.exists());
         assert!(!p.flag.exists());
-        assert!(calls.contains(&"restart lamp-tasks.service".into()));
-        assert!(calls.contains(&"try-restart lamp-eyes.service".into()));
-        assert!(calls.contains(&"restart lamp-control.service".into()));
+        assert!(calls.contains(&"restart pai-tasks.service".into()));
+        assert!(calls.contains(&"try-restart pai-eyes.service".into()));
+        assert!(calls.contains(&"restart pai-control.service".into()));
     }
 }
 
@@ -800,8 +800,8 @@ fn connect_sdk_already_on_but_bridge_stopped_is_reconciled_by_an_on_request() {
             Ok(args != ["active", BRIDGE])
         })
         .unwrap();
-    assert_eq!(calls.first().unwrap(), "active lamp-bridge.service");
-    assert_eq!(calls.last().unwrap(), "restart lamp-bridge.service");
+    assert_eq!(calls.first().unwrap(), "active pai-bridge.service");
+    assert_eq!(calls.last().unwrap(), "restart pai-bridge.service");
     assert!(paths.enabled().unwrap());
     assert!(!paths.pending.exists());
 }
@@ -817,7 +817,7 @@ struct Units {
 impl Units {
     fn running() -> Self {
         Self {
-            active: [BRIDGE, "lamp-eyes.service", "lamp-tasks.service", CONTROL]
+            active: [BRIDGE, "pai-eyes.service", "pai-tasks.service", CONTROL]
                 .map(|unit| (unit.to_owned(), true))
                 .into(),
             ..Self::default()
@@ -845,7 +845,7 @@ impl Units {
     }
     /// Eyes, Tasks and Control run, and none was ever stopped (#9438).
     fn kept(&self, why: &str) {
-        for unit in ["lamp-eyes.service", "lamp-tasks.service", CONTROL] {
+        for unit in ["pai-eyes.service", "pai-tasks.service", CONTROL] {
             assert!(self.active[unit], "{why}: {unit} {:?}", self.calls);
             let stop = format!("stop {unit}");
             assert!(!self.calls.contains(&stop), "{why}: {:?}", self.calls);
@@ -873,9 +873,9 @@ fn developer_update_closure_closes_only_the_kit_and_restarts_control_without_its
     assert_eq!(
         units.calls,
         [
-            "stop lamp-bridge.service",
+            "stop pai-bridge.service",
             "daemon-reload",
-            "restart lamp-control.service"
+            "restart pai-control.service"
         ]
     );
     assert!(!units.active[BRIDGE]);
@@ -889,8 +889,8 @@ fn developer_update_closure_stops_control_only_when_its_door_cannot_be_confirmed
     for fault in [
         "daemon-reload",
         "flag stays",
-        "restart lamp-control.service",
-        "stop lamp-bridge.service",
+        "restart pai-control.service",
+        "stop pai-bridge.service",
     ] {
         let (_root, p) = lamp();
         if fault == "flag stays" {
@@ -906,7 +906,7 @@ fn developer_update_closure_stops_control_only_when_its_door_cannot_be_confirmed
             .unwrap_err();
         assert!(!error.is_empty(), "{fault}");
         // Every step is still attempted; Control keeps running only closed.
-        let closed = fault == "stop lamp-bridge.service";
+        let closed = fault == "stop pai-bridge.service";
         assert_eq!(units.active[BRIDGE], closed, "{fault}");
         assert_eq!(units.active[CONTROL], closed, "{fault}: {:?}", units.calls);
         let stopped = units.calls.contains(&format!("stop {CONTROL}"));
@@ -926,9 +926,9 @@ fn developer_update_closure_restarts_control_unless_this_round_restarted_it_clos
         let mut units = Units::running();
         p.close_for_update(closed, &mut |args| units.run(args))
             .unwrap();
-        let mut expected = vec!["stop lamp-bridge.service"];
+        let mut expected = vec!["stop pai-bridge.service"];
         if !closed {
-            expected.extend(["daemon-reload", "restart lamp-control.service"]);
+            expected.extend(["daemon-reload", "restart pai-control.service"]);
         }
         assert_eq!(units.calls, expected, "closed {closed}");
         units.kept(&format!("closed {closed}"));
@@ -1012,7 +1012,7 @@ fn developer_failed_recovery_round_after_round_leaves_eyes_tasks_and_control_run
         let mut units = Units::running();
         for round in 1..=3 {
             if fault == "tasks restart" {
-                units.refuse.push("restart lamp-tasks.service".into());
+                units.refuse.push("restart pai-tasks.service".into());
             }
             units.calls.clear();
             let (_, closure) = p
@@ -1068,7 +1068,7 @@ fn developer_control_a_failed_rollback_stopped_is_restarted_by_the_closure() {
     closure.unwrap();
     assert_eq!(restarts, 3, "{:?}", units.calls);
     assert!(units.active[CONTROL], "{:?}", units.calls);
-    assert!(units.active["lamp-eyes.service"] && units.active["lamp-tasks.service"]);
+    assert!(units.active["pai-eyes.service"] && units.active["pai-tasks.service"]);
 }
 
 /// Builder #4's reproducer on #9438 (control-closure-probe), through the
@@ -1118,7 +1118,7 @@ fn developer_control_still_open_after_refused_restart_and_stop_is_retried() {
 fn developer_invalid_recovery_record_restores_both_readers_and_is_cleared() {
     for record in [
         "invalid debt",
-        r#"{"restore":["lamp-voice.service"]}"#,
+        r#"{"restore":["pai-voice.service"]}"#,
         r#"{"restore":[],"more":1}"#,
     ] {
         for on in [false, true] {

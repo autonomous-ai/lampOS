@@ -1,4 +1,4 @@
-//! What lamp-control tells the voice of the apps' spoken triggers (#7415,
+//! What pai-control tells the voice of the apps' spoken triggers (#7415,
 //! piece 3b-2b, `docs/apps.md`): each running app's manifest triggers on
 //! `apps/triggers`, and a turn an app took on `apps/took`. It listens on
 //! `apps/trigger`, where the voice says it holds a line that spells one, and
@@ -152,7 +152,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                                 Ok(_) => said = Some((list, now)),
                                 Err(error) => {
                                     eprintln!(
-                                        "lamp-control: the apps' triggers were not told: {error}"
+                                        "pai-control: the apps' triggers were not told: {error}"
                                     )
                                 }
                             }
@@ -161,10 +161,10 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                     }
                 });
             if let Err(error) = spawned {
-                eprintln!("lamp-control: no app triggers are told: {error}");
+                eprintln!("pai-control: no app triggers are told: {error}");
             }
         }
-        Err(error) => eprintln!("lamp-control: no app triggers are told: {error}"),
+        Err(error) => eprintln!("pai-control: no app triggers are told: {error}"),
     }
     match bus.publisher_declared(AppHelps::TOPIC, &AppHelps::declaration(), "control") {
         Ok(mut publisher) => {
@@ -177,16 +177,16 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                         // app installed or removed is told within 5 s.
                         let list = shared.installed_help();
                         if let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), &list) {
-                            eprintln!("lamp-control: the apps' help was not told: {error}");
+                            eprintln!("pai-control: the apps' help was not told: {error}");
                         }
                         std::thread::sleep(SAY_EVERY);
                     }
                 });
             if let Err(error) = spawned {
-                eprintln!("lamp-control: no app help is told: {error}");
+                eprintln!("pai-control: no app help is told: {error}");
             }
         }
-        Err(error) => eprintln!("lamp-control: no app help is told: {error}"),
+        Err(error) => eprintln!("pai-control: no app help is told: {error}"),
     }
     match bus.publisher_declared(
         InstalledApps::TOPIC,
@@ -203,16 +203,16 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                         // app installed or removed is told within 5 s.
                         let list = shared.installed_apps();
                         if let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), &list) {
-                            eprintln!("lamp-control: the installed apps were not told: {error}");
+                            eprintln!("pai-control: the installed apps were not told: {error}");
                         }
                         std::thread::sleep(SAY_EVERY);
                     }
                 });
             if let Err(error) = spawned {
-                eprintln!("lamp-control: no installed apps are told: {error}");
+                eprintln!("pai-control: no installed apps are told: {error}");
             }
         }
-        Err(error) => eprintln!("lamp-control: no installed apps are told: {error}"),
+        Err(error) => eprintln!("pai-control: no installed apps are told: {error}"),
     }
     match bus.publisher_declared(AppTook::TOPIC, &AppTook::declaration(), "control") {
         Ok(publisher) => {
@@ -226,12 +226,12 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                     && let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), &took)
                 {
                     eprintln!(
-                        "lamp-control: {app} took turn {turn}, the voice was not told: {error}"
+                        "pai-control: {app} took turn {turn}, the voice was not told: {error}"
                     );
                 }
             }));
         }
-        Err(error) => eprintln!("lamp-control: no turn taken is told: {error}"),
+        Err(error) => eprintln!("pai-control: no turn taken is told: {error}"),
     }
     match bus.subscribe(AppTrigger::TOPIC, "control") {
         Ok(mut subscriber) => {
@@ -245,7 +245,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                                 Ok(said) if said.check().is_ok() => {
                                     let offered = shared.offer_trigger(&said);
                                     eprintln!(
-                                        "lamp-control: app {}: trigger for turn {}: {}",
+                                        "pai-control: app {}: trigger for turn {}: {}",
                                         said.app,
                                         said.turn,
                                         if offered { "offered" } else { "not offered" }
@@ -256,24 +256,24 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                                     if !unread_said {
                                         unread_said = true;
                                         eprintln!(
-                                            "lamp-control: apps/trigger: a message not read, passed over: {error}"
+                                            "pai-control: apps/trigger: a message not read, passed over: {error}"
                                         );
                                     }
                                 }
                             },
                             Ok(None) => {}
                             Err(error) => {
-                                eprintln!("lamp-control: apps/trigger can't be read: {error}");
+                                eprintln!("pai-control: apps/trigger can't be read: {error}");
                                 std::thread::sleep(Duration::from_secs(1));
                             }
                         }
                     }
                 });
             if let Err(error) = spawned {
-                eprintln!("lamp-control: no trigger is offered to an app: {error}");
+                eprintln!("pai-control: no trigger is offered to an app: {error}");
             }
         }
-        Err(error) => eprintln!("lamp-control: no trigger is offered to an app: {error}"),
+        Err(error) => eprintln!("pai-control: no trigger is offered to an app: {error}"),
     }
 }
 

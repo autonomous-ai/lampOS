@@ -1,5 +1,5 @@
 //! The speaker worker's sound put on the bus: `--speaker-device bus:speaker1`
-//! (`options::SpeakerDevice::BUS_SPEAKER1`), for a developer's computer beside `lamp-sim`, which
+//! (`options::SpeakerDevice::BUS_SPEAKER1`), for a developer's computer beside `pai-sim`, which
 //! plays what the voice says (the mirror of `bus_capture`'s `--microphone-device bus:mic1`). The
 //! speaker is the board's own `pai_audio::pcm::Speaker`, with every privacy, ownership,
 //! authority and underrun rule it has; only the queue below it is another, a
@@ -31,7 +31,7 @@ use std::{
 
 /// What this publisher is called to the bus.
 const NAME: &str = "voice_speaker";
-/// How long a block may wait on the bus before it is stale (as `lamp-control`'s speaker blocks).
+/// How long a block may wait on the bus before it is stale (as `pai-control`'s speaker blocks).
 const BLOCK_LIFETIME: Duration = Duration::from_millis(250);
 
 /// Whether `device` (the speaker worker's device name) is the bus's.
@@ -74,7 +74,7 @@ pub fn framing_sink(
                 let refused = counts.refused.fetch_add(1, Ordering::Relaxed) + 1;
                 if refused == 1 || refused.is_multiple_of(100) {
                     eprintln!(
-                        "lamp-voice speaker: the bus refused a block of the voice's sound ({refused} so far): {error}"
+                        "pai-voice speaker: the bus refused a block of the voice's sound ({refused} so far): {error}"
                     );
                 }
             }
@@ -102,7 +102,7 @@ pub fn queue_on(bus: &Bus) -> io::Result<(SoftPcm, Arc<Counts>)> {
     Ok((SoftPcm::real_time(sink), counts))
 }
 
-/// The speaker, over the bus named by the environment (`LAMP_BUS_ROOT`, passed to the worker as to
+/// The speaker, over the bus named by the environment (`PAI_BUS_ROOT`, passed to the worker as to
 /// the capture worker), in the clock mode the worker uses.
 pub fn open(boot: BootId) -> pai_audio::Result<Speaker> {
     let bus = Bus::from_environment()?;
@@ -203,7 +203,7 @@ mod tests {
     }
 
     /// Through a real bus: what the speaker's queue takes is what a subscriber of `speaker1/play`
-    /// reads, in order, typed as `lamp_msgs/Audio`.
+    /// reads, in order, typed as `pai_msgs/Audio`.
     #[test]
     fn what_the_queue_takes_is_what_a_subscriber_of_the_play_topic_reads() {
         let dir = short_root().join(format!("lbs-{}", std::process::id()));

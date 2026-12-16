@@ -5505,7 +5505,7 @@ fn the_gateway_restarts_with_lamp_control_when_it_shows_its_socket() {
 /// crash loop leaves the gateway at `start-limit-hit` once it is up again.
 #[test]
 fn lamp_control_gives_the_gateway_its_start_count_back() {
-    let control = include_str!("../../../../deploy/product/lamp-control.service");
+    let control = include_str!("../../../../deploy/product/pai-control.service");
     let line =
         format!("ExecStartPost=-+/bin/sh -c '/usr/bin/systemctl reset-failed {UNIT} 2>/dev/null'");
     assert_eq!(
