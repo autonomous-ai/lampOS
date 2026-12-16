@@ -321,6 +321,7 @@ mod tests {
                 search: false,
                 quoted: true,
                 news: false,
+                moment: false,
             }
         ));
         for timer in [false, true] {
@@ -366,6 +367,7 @@ mod tests {
                     search: false,
                     quoted: false,
                     news: false,
+                    moment: false,
                 },
             ] {
                 let chunks = reply

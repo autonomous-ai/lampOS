@@ -108,6 +108,7 @@ async fn spoken(engine: &mut Engine, request: u64) -> Went {
 /// The look's turn the coordinator sends after the spoken line 1.
 fn look_turn(request: u64) -> ProviderInput {
     ProviderInput::Written {
+        moment: false,
         search: false,
         request,
         session: 1,
@@ -515,6 +516,7 @@ async fn a_wordless_line_during_round_1_parks_the_look_and_it_resumes() {
     );
     engine.retire_through(2);
     engine.submit(ProviderInput::Written {
+        moment: false,
         search: false,
         request: 3,
         session: 1,

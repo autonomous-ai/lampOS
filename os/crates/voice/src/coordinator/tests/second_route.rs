@@ -4521,11 +4521,7 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
         let notes: Vec<u64> = sent
             .iter()
             .filter_map(|input| match input {
-                ProviderInput::Written { request, text, .. }
-                    if *text == crate::say::moment_turn(NOTE) =>
-                {
-                    Some(*request)
-                }
+                ProviderInput::Written { request, text, .. } if text == NOTE => Some(*request),
                 _ => None,
             })
             .collect();
@@ -5647,6 +5643,7 @@ fn a_computers_end_and_the_persons_stop_close_the_conversation() {
 #[test]
 fn only_the_lamps_own_words_queued_count_as_it_speaking() {
     let written = ProviderInput::Written {
+        moment: false,
         request: 1,
         session: 1,
         privacy_generation: 1,

@@ -541,14 +541,18 @@ open until then:
   `speak_up::tests::a_face_left_since_an_ask_only_once_gone_a_second`. No
   test runs the whole loop with it.
 - `{"outcome":"unsaid","why":"the brain chose to stay quiet"}` (#10683): a
-  skill's `note` nobody asked for is written as a moment
-  (`say::moment_turn`), and the second route offers the model
-  `stay_quiet` on that turn alone (every other turn leaves it out,
-  `second_provider::withheld`). The model's call of it, never its words,
-  ends the turn after its round; with none of its words out the route
-  tells the coordinator (`ProviderOutput::StayedQuiet`) and the say,
-  already begun, is answered `unsaid` in place of `dropped`. The journal
-  says `the model called stay_quiet: the moment ends here, unsaid`. Tests:
+  `note` asked with `"moment": true` (a note only, else refused;
+  pai-skills marks the note of a skill's own trigger run, never a run a
+  person asked for) is a moment. The coordinator marks its written turn
+  (`ProviderInput::Written`'s `moment`); the second route alone frames it
+  as a moment (`say::moment_turn`) and offers the model `stay_quiet` on
+  that turn (every other turn leaves it out, `second_provider::withheld`).
+  Live and the agent route say it as any note. The model's call, never
+  its words, ends the turn after its round; with none of its words out
+  the route tells the coordinator (`ProviderOutput::StayedQuiet`) and the
+  say, already begun, is answered `unsaid` in place of `dropped`. The
+  journal says `the model called stay_quiet: the moment ends here,
+  unsaid`. Tests: `say::tests::only_a_note_marked_moment_by_its_skill_is_a_moment`,
   `second_provider::tests::a_moment_the_model_leaves_unsaid_ends_unsaid`,
   `coordinator::tests::say::a_moment_the_model_left_unsaid_by_its_call_is_unsaid`.
 

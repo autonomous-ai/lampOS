@@ -161,6 +161,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                     engine.submit(end(request));
                 }
                 Input::Quoted => engine.submit(ProviderInput::Written {
+                    moment: false,
                     search: false,
                     request,
                     session: 1,
@@ -173,6 +174,7 @@ fn turns(setup: Setup, lines: Vec<(&str, Vec<Vec<net::Result<ChatEvent>>>)>) -> 
                 }),
                 Input::Reminder => engine.submit(reminder(request, line)),
                 Input::Look => engine.submit(ProviderInput::Written {
+                    moment: false,
                     search: false,
                     request,
                     session: 1,
