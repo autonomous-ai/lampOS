@@ -862,6 +862,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     use pai_eyes::{
         faces::Detector,
         kept::Presence,
+        picture::Picture,
         sight::{Seen, choose},
         who::{self, Ask, NEAR_ENOUGH, People, Recogniser, Taking, plain_name},
     };
