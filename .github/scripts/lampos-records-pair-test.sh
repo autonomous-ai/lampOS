@@ -96,7 +96,9 @@ reject 'absence does not bypass unified-v2 requirement' empty_v2_group "$TMP/mut
  files:[{name:\"lamp-records\",sha256:\$p[\"lamp-records\"].sha256,size:\$p[\"lamp-records\"].size},
  {name:\"lamp-voice\",sha256:\$p[\"lamp-voice\"].sha256,size:\$p[\"lamp-voice\"].size}]}" > "$TMP/manifest.json"
 accept 'decoded manifest binds fixed source and both payloads' 'manifest("6408")' "$TMP/manifest.json"
-for change in '.commit=("0"*40)' '.sequence=6449' '.files += [.files[0]]' '.files[1].sha256=("0"*64)'; do
+jq '.files_url |= sub("/lampOS/"; "/physical-ai/")' "$TMP/manifest.json" > "$TMP/renamed.json"
+accept 'renamed release at the same sequence' 'manifest("6408")' "$TMP/renamed.json"
+for change in '.files_url |= sub("/lampOS/"; "/other/")' '.commit=("0"*40)' '.sequence=6449' '.files += [.files[0]]' '.files[1].sha256=("0"*64)'; do
   jq "$change" "$TMP/manifest.json" > "$TMP/mutated.json"
   reject 'rehashed wrong decoded binding refused' 'manifest("6408")' "$TMP/mutated.json"
 done

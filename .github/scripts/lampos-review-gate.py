@@ -49,6 +49,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+BASE_BRANCH = "main" if os.environ.get("LAMPOS_BASE_BRANCH") == "main" else "lamp-voice"
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
 README_FILES = ("README.md", "lampOS/dev/README.md")  # not lampOS/README.md (the PM, 10 Dec 20:53)
@@ -213,7 +214,7 @@ def patch_of(sha, cache):
     if sha in cache:
         return cache[sha]
     result = None
-    compare = api(f"repos/{REPO}/compare/lamp-voice...{sha}")
+    compare = api(f"repos/{REPO}/compare/{BASE_BRANCH}...{sha}")
     commits = compare.get("commits") or []
     if commits and len(commits) == compare.get("total_commits") and len(commits) <= MOST_COMMITS:
         result = []
@@ -431,7 +432,7 @@ def settled(number, tries=3):
 
 def trains_listing(number):
     """Open train pull requests (first/train-*) whose body lists #number."""
-    out = subprocess.run(["gh", "pr", "list", "-R", REPO, "--state", "open", "--base", "lamp-voice", "--json",
+    out = subprocess.run(["gh", "pr", "list", "-R", REPO, "--state", "open", "--base", BASE_BRANCH, "--json",
                           "number,headRefName,body,isCrossRepository", "-L", "100"], capture_output=True, text=True)
     if out.returncode:
         raise RuntimeError(f"open pull requests: {out.stderr.strip()}")

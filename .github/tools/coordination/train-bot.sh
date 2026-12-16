@@ -33,7 +33,7 @@ export TOOLS_DIR LAMP_COORD_STATE=$SP PYTHON="${PYTHON:-python3}"
 # the train worktree) stay in $SP; the helper scripts live in $TOOLS_DIR, outside /tmp.
 # 29 Oct 00:3x: the scratchpad's midnight sweep gutted $SP/wt-trainbot (its .git link and old files), so the train
 # worktree lives outside any swept folder now ($WORKTREE).
-R="${REPO_DIR:-$(git -C $TOOLS_DIR rev-parse --show-toplevel)}"; REPO=autonomous-ai/lampOS; W="${WORKTREE:-$SP/wt-trainbot}"
+R="${REPO_DIR:-$(git -C $TOOLS_DIR rev-parse --show-toplevel)}"; W="${WORKTREE:-$SP/wt-trainbot}"
 # 4 Nov (#5212 part 3): the no-crates lane's trains are built in a worktree of their own.
 WNC="${WORKTREE_NC:-$SP/wt-trainbot-nc}"
 # 3 Nov 15:4x (the Reviewer-lead's P3 on #5068): the train worktree gets `checkout -f`, `clean -fdqx` and, on a failure,
@@ -58,7 +58,7 @@ alonef=$SP/train-bot.alone; aloneout=$SP/train-bot.alone-out; touch $alonef $alo
 # head; it keeps its last 5000 lines, kept long so a `stacked` or `conflict` key is not dropped and its PR comment posted twice.
 tell() { print -r -- "$1" >> $told; tail -n 5000 $told > $told.new && mv $told.new $told; }
 # 3 Nov 15:4x: the fetches and the writers list are lib.sh's, shared with still-eligible.sh.
-source $TOOLS_DIR/lib.sh
+source $TOOLS_DIR/lib.sh || exit 1
 # once KEY MSG: say MSG the first time KEY fails, not every round; fine KEY forgets it, so a later failure is said again.
 # Kept in a file: eligible() runs in a subshell, so a variable wouldn't outlive the round.
 said=$SP/train-bot.said; touch $said
@@ -111,7 +111,7 @@ eligible() {
   # A PR whose head is in another repository is never carried (coord_head checks it again).
   # 12 Nov (#6556 C): the list also gives each PR's head and updatedAt, the cache's key.
   local prl=$SP/elig-open.txt
-  gh pr list -R $REPO --base lamp-voice --state open --limit 200 --json number,isDraft,headRefName,isCrossRepository,headRefOid,updatedAt --jq '.[]|select(.isDraft|not)|select(.isCrossRepository|not)|select(.headRefName|startswith("first/train-")|not)|"\(.number) \(.headRefOid) \(.updatedAt)"' > $prl 2>/dev/null
+  gh pr list -R $REPO --base ${COORD_BASE} --state open --limit 200 --json number,isDraft,headRefName,isCrossRepository,headRefOid,updatedAt --jq '.[]|select(.isDraft|not)|select(.isCrossRepository|not)|select(.headRefName|startswith("first/train-")|not)|"\(.number) \(.headRefOid) \(.updatedAt)"' > $prl 2>/dev/null
   # 12 Nov (the Reviewer-lead's P3 on #6586): a sat-out PR closed or pushed since leaves $sitout (only when the list
   # carries heads; the test stand-in's bare numbers don't).
   grep -q ' ' $prl && coord_sitout_trim $sitout $prl
@@ -198,7 +198,7 @@ eligible() {
     # 7 Nov (the second reviewer's HOLD on #5653): the PR's commits, for a Queue ask at an older head of another patch
     # (reads2.py uses them only for Queue asks). 7 Nov (#5653's P3s): when they can't be listed, the PR sits out this
     # round (fail closed): the head alone would miss a Queue ask at an older commit.
-    git rev-list origin/lamp-voice..$head > $SP/pr-commits.txt 2>/dev/null \
+    git rev-list origin/${COORD_BASE}..$head > $SP/pr-commits.txt 2>/dev/null \
       || { once commits$p "#$p left out: its commits can't be listed"; continue; }
     fine commits$p
     # 7 Nov (the PM, after Twelve's table): a Queue READ ASK naming TWO READS asks too (#5647, #5650 merged on one read).
@@ -269,7 +269,7 @@ unstacked() {
   local p q h line ok out
   # 3 Nov 16:4x (Thirteen's P3 on #5068): when gh can't list the open PRs, no PR is carried this round (fail closed);
   # an empty list used to pass every PR as unstacked.
-  out=$(gh pr list -R $REPO --base lamp-voice --state open --limit 200 --json number,headRefOid,headRefName --jq '.[]|select(.headRefName|startswith("first/train-")|not)|"\(.number) \(.headRefOid)"') \
+  out=$(gh pr list -R $REPO --base ${COORD_BASE} --state open --limit 200 --json number,headRefOid,headRefName --jq '.[]|select(.headRefName|startswith("first/train-")|not)|"\(.number) \(.headRefOid)"') \
     || { once unstacked "the open PRs can't be listed for the stacked check: no PR is carried this round"; return; }
   fine unstacked
   local heads=(${(f)out})
@@ -278,10 +278,10 @@ unstacked() {
     for line in $heads; do
       q=${line%% *}; h=${line#* }; [[ $q == $p ]] && continue
       git cat-file -e "$h^{commit}" 2>/dev/null || git fetch -q origin "+refs/pull/$q/head:refs/remotes/pr/$q" 2>/dev/null
-      git merge-base --is-ancestor $h origin/lamp-voice 2>/dev/null && continue
+      git merge-base --is-ancestor $h origin/${COORD_BASE} 2>/dev/null && continue
       if git merge-base --is-ancestor $h refs/remotes/pr/$p 2>/dev/null; then
         ok=0
-        grep -qx "$p stacked $q $h" $told || { say "#$p left out: it carries open #$q's head ${h:0:9}" >&2; [[ ${DRY:-0} == 1 ]] || gh pr comment $p -R $REPO --body "Train bot, $(date +%H:%M): #$p carries open #$q's commits (its head \`${h:0:9}\`), so a train would merge them with it. It is left out until #$q is on lamp-voice; then rebase onto lamp-voice and your READ-OK carries over if the patch is the same." >/dev/null; [[ ${DRY:-0} == 1 ]] || tell "$p stacked $q $h"; }
+        grep -qx "$p stacked $q $h" $told || { say "#$p left out: it carries open #$q's head ${h:0:9}" >&2; [[ ${DRY:-0} == 1 ]] || gh pr comment $p -R $REPO --body "Train bot, $(date +%H:%M): #$p carries open #$q's commits (its head \`${h:0:9}\`), so a train would merge them with it. It is left out until #$q is on ${COORD_BASE}; then rebase onto ${COORD_BASE} and your READ-OK carries over if the patch is the same." >/dev/null; [[ ${DRY:-0} == 1 ]] || tell "$p stacked $q $h"; }
         break
       fi
     done
@@ -374,16 +374,16 @@ build_train() {
   # (only changed files are written) and clean it; add a new one only when it is missing.
   if [[ -e $wt/.git ]]; then
     git -C $wt rebase --abort 2>/dev/null; git -C $wt cherry-pick --abort 2>/dev/null; git -C $wt merge --abort 2>/dev/null
-    { git -C $wt checkout -q -f -B $br origin/lamp-voice && git -C $wt clean -fdqx; } || { say "worktree reuse failed"; git worktree remove --force $wt 2>/dev/null; rm -rf $wt; git worktree prune; return 1; }
+    { git -C $wt checkout -q -f -B $br origin/${COORD_BASE} && git -C $wt clean -fdqx; } || { say "worktree reuse failed"; git worktree remove --force $wt 2>/dev/null; rm -rf $wt; git worktree prune; return 1; }
   else
-    git worktree prune; git worktree add -q -B $br $wt origin/lamp-voice || { say "worktree failed"; return 1; }
+    git worktree prune; git worktree add -q -B $br $wt origin/${COORD_BASE} || { say "worktree failed"; return 1; }
   fi
   carried=()
   # 12 Nov (#6556 B, the Reviewer-lead's P3 on #6586): each carried PR's head as cherry-picked, so a PR a red check
   # sits out is kept out on the head the train carried; one pushed while the train ran comes back on its new head.
   : > $SP/train-carried-$lane.txt
-  if [[ $lane == nc ]]; then body="No-crates train $tn, onto lamp-voice \`$LV\`, built by the train bot (#$COORD_QUEUE_POST, the Queue). Its PRs change no build input, so no ARM64 run: it merges by rebase once the checks that start on it pass.\n"
-  else body="Merge train $n, onto lamp-voice \`$LV\`, built by the train bot (#$COORD_QUEUE_POST, the Queue). One ARM64 run, merged by rebase.\n"; fi
+  if [[ $lane == nc ]]; then body="No-crates train $tn, onto ${COORD_BASE} \`$LV\`, built by the train bot (#$COORD_QUEUE_POST, the Queue). Its PRs change no build input, so no ARM64 run: it merges by rebase once the checks that start on it pass.\n"
+  else body="Merge train $n, onto ${COORD_BASE} \`$LV\`, built by the train bot (#$COORD_QUEUE_POST, the Queue). One ARM64 run, merged by rebase.\n"; fi
   for p in "$@"; do
     head_green $p $(git rev-parse refs/remotes/pr/$p 2>/dev/null) || continue
     own=(${(f)"$(git -C $wt rev-list --reverse --cherry-pick --right-only --no-merges HEAD...refs/remotes/pr/$p)"})
@@ -397,7 +397,7 @@ build_train() {
       # 4 Nov 04:4x: once per PR head, so a rebased head that conflicts again is told (and logged) once more. #5043 was
       # told on 3 Nov; rebased, it conflicted again on switches.md and sat out train 584 with nothing said.
       ph=$(git rev-parse refs/remotes/pr/$p)
-      grep -q "^$p conflict .* $ph\$" $told || { say "#$p left out of train $tn: it conflicts with lamp-voice $LV" >&2; gh pr comment $p -R $REPO --body "Train bot, $(date +%H:%M): #$p conflicts with lamp-voice \`$LV\` and was left out of train $tn. Please rebase onto lamp-voice; your READ-OK carries over if the patch is the same." >/dev/null; tell "$p conflict $LV $ph"; }
+      grep -q "^$p conflict .* $ph\$" $told || { say "#$p left out of train $tn: it conflicts with ${COORD_BASE} $LV" >&2; gh pr comment $p -R $REPO --body "Train bot, $(date +%H:%M): #$p conflicts with ${COORD_BASE} \`$LV\` and was left out of train $tn. Please rebase onto ${COORD_BASE}; your READ-OK carries over if the patch is the same." >/dev/null; tell "$p conflict $LV $ph"; }
     fi
   done
   [[ ${#carried} -gt 0 ]] || { if [[ $lane == nc ]]; then m=$((m-1)); else n=$((n-1)); fi; return 1; }
@@ -410,7 +410,7 @@ build_train() {
   # The crate lane's title keeps "merge train N", which the train number search reads; "no-crates train nc-N" never
   # matches it.
   if [[ $lane == nc ]]; then title="lampOS: no-crates train $tn: $refs"; else title="lampOS: merge train $n: $refs"; fi
-  tp=$(gh pr create -R $REPO --base lamp-voice --head $br --title "$title" --body-file $SP/pr-train$tn.md --label builder:first 2>&1 | grep -oE '[0-9]+$')
+  tp=$(gh pr create -R $REPO --base ${COORD_BASE} --head $br --title "$title" --body-file $SP/pr-train$tn.md --label builder:first 2>&1 | grep -oE '[0-9]+$')
   say "train $tn (#$tp): ${carried[*]} on $LV"
 }
 # run_train LANE: wait for the train built last (tn, tp, carried, refs, h) and merge it, or close it and say why. With
@@ -463,29 +463,29 @@ run_train() {
   fi
   if [[ $rc == 3 ]]; then
     # Green but lamp-voice moved under it (a reviewer merged meanwhile): build again on the new head at once.
-    gh pr close $tp -R $REPO -c "Train bot: closed, lamp-voice moved while it ran; the same PRs go again on the new head." >/dev/null
-    say "train $tn (#$tp) behind lamp-voice: rebuilding"; return
+    gh pr close $tp -R $REPO -c "Train bot: closed, ${COORD_BASE} moved while it ran; the same PRs go again on the new head." >/dev/null
+    say "train $tn (#$tp) behind ${COORD_BASE}: rebuilding"; return
   fi
   if [[ $rc == 0 ]]; then
     [[ $lane == nc ]] && rm -f $SP/train-bot.nc-one
     [[ $lane == nc ]] || echo 0 > $cancf
-    git fetch -q origin lamp-voice; NV=$(git rev-parse --short=9 origin/lamp-voice)
+    git fetch -q origin ${COORD_BASE}; NV=$(git rev-parse --short=9 origin/${COORD_BASE})
     for p in $carried; do
       # 31 Oct 09:4x (Fourth, 09:26): fetch the PR's head again first. A commit pushed while the train ran was never
       # fetched, so the PR closed as if all had landed and the new commit was dropped (#4671's 3673a00dfc, #4703's bb15254fc7).
       git fetch -q origin "+refs/pull/$p/head:refs/remotes/pr/$p" 2>/dev/null
-      left=$(git rev-list --cherry-pick --right-only --no-merges origin/lamp-voice...refs/remotes/pr/$p | wc -l | tr -d ' ')
+      left=$(git rev-list --cherry-pick --right-only --no-merges origin/${COORD_BASE}...refs/remotes/pr/$p | wc -l | tr -d ' ')
       # 24 Oct 13:3x: train 73 rebased #3306 over a neighbour's change, so its patches' context changed and
       # --cherry-pick matched none; it stayed open and was tried again in train 74. Then each of the PR's own
       # commits is looked for by subject among the commits this train added ($LV..lamp-voice).
       if [[ $left != 0 ]]; then
-        added=$(git log --no-merges --format=%s $LV..origin/lamp-voice)
-        left=0; for c in $(git rev-list --no-merges origin/lamp-voice..refs/remotes/pr/$p); do grep -qxF -- "$(git log -1 --format=%s $c)" <<< "$added" || left=$((left+1)); done
+        added=$(git log --no-merges --format=%s $LV..origin/${COORD_BASE})
+        left=0; for c in $(git rev-list --no-merges origin/${COORD_BASE}..refs/remotes/pr/$p); do grep -qxF -- "$(git log -1 --format=%s $c)" <<< "$added" || left=$((left+1)); done
       fi
       # 28 Oct 16:4x: closed with no comment; the Queue's merge line names it (post less).
       [[ $left == 0 ]] && gh pr close $p -R $REPO >/dev/null && say "  closed #$p"
     done
-    queue_post "Train bot, $(date +%H:%M): **train $tn (#$tp) merged** as lamp-voice \`$NV\`: $refs."
+    queue_post "Train bot, $(date +%H:%M): **train $tn (#$tp) merged** as ${COORD_BASE} \`$NV\`: $refs."
     return
   fi
   if [[ $lane == nc ]]; then
@@ -567,14 +567,14 @@ run_train() {
       # the ARM64 and of the clippy workflow). A job a train waits for failed there: no PR is blamed, nothing is kept
       # or posted on the PR, and the bot stops for the first builder, saying so in its one Queue post. A run missing or
       # still going can't say: the PR is left out as below, and the log says there was no run to check.
-      git fetch -q origin lamp-voice 2>/dev/null; lvh=$(git rev-parse -q --verify origin/lamp-voice 2>/dev/null); lvs=$(coord_lv_state $lvh)
+      git fetch -q origin ${COORD_BASE} 2>/dev/null; lvh=$(git rev-parse -q --verify origin/${COORD_BASE} 2>/dev/null); lvs=$(coord_lv_state $lvh)
       if [[ $lvs == red\ * ]]; then
-        say "  lamp-voice itself is red at ${lvh:0:9} in ${lvs#red }: #$p is not left out; stopping for the first builder"
-        queue_post "Train bot, $(date +%H:%M): train $n (#$tp) carried #$p alone and failed to compile or lint in ${ef//,/, }, but lamp-voice itself is red at \`${lvh:0:9}\` in ${lvs#red }, so no PR is blamed; stopped for the first builder."
-        gh pr close $tp -R $REPO -c "Train bot: closed, a compile or lint error in ${(j:, :)${(f)errfiles}}; lamp-voice itself is red at ${lvh:0:9} in ${lvs#red }, so no PR is blamed." >/dev/null
+        say "  ${COORD_BASE} itself is red at ${lvh:0:9} in ${lvs#red }: #$p is not left out; stopping for the first builder"
+        queue_post "Train bot, $(date +%H:%M): train $n (#$tp) carried #$p alone and failed to compile or lint in ${ef//,/, }, but ${COORD_BASE} itself is red at \`${lvh:0:9}\` in ${lvs#red }, so no PR is blamed; stopped for the first builder."
+        gh pr close $tp -R $REPO -c "Train bot: closed, a compile or lint error in ${(j:, :)${(f)errfiles}}; ${COORD_BASE} itself is red at ${lvh:0:9} in ${lvs#red }, so no PR is blamed." >/dev/null
         halt crates
       fi
-      [[ $lvs == ok ]] || say "  lamp-voice's own run at ${${lvh:0:9}:-its head} was not there to check (${lvs#none }): the failure is taken as #$p's"
+      [[ $lvs == ok ]] || say "  ${COORD_BASE}'s own run at ${${lvh:0:9}:-its head} was not there to check (${lvs#none }): the failure is taken as #$p's"
       coord_drop_pr $alonef $p
       for p in ${(f)"$(coord_sit_out $aloneout $SP/train-carried-$lane.txt $told "Train $n (#$tp) carried this PR alone and failed to compile or lint in ${ef//,/, }${err:+ ($err)}." $p)"}; do
         say "  #$p, alone in the train, is left out on the head it carried until a new push${err:+ ($err)}"
@@ -595,7 +595,7 @@ run_train() {
     else
       # Some change the failing files and others don't, or the train's one PR changes them: held, as before.
       for p in $hitp; do
-        gh pr comment $p -R $REPO --body "HOLD train $n: a compile or lint error in a file this PR changes (${(j:, :)${(f)errfiles}}). Train bot, $(date +%H:%M): rebase onto lamp-voice, run clippy with --all-targets, and a reader posts a new READ-OK." >/dev/null; say "  held #$p"
+        gh pr comment $p -R $REPO --body "HOLD train $n: a compile or lint error in a file this PR changes (${(j:, :)${(f)errfiles}}). Train bot, $(date +%H:%M): rebase onto ${COORD_BASE}, run clippy with --all-targets, and a reader posts a new READ-OK." >/dev/null; say "  held #$p"
       done
     fi
     gh pr close $tp -R $REPO -c "Train bot: closed, a compile or lint error in ${(j:, :)${(f)errfiles}}; $note." >/dev/null
@@ -632,7 +632,7 @@ run_train() {
     # first builder as before, and its post now says which check failed.
     other=(${redwfs:#.github/workflows/lampos-arm64.yml}); out=()
     if (( ${#other} && ${#other} == ${#redwfs} )); then
-      for w in $other; do out+=(${(f)"$(coord_prs_taken origin/lamp-voice ${w:t} $carried)"}); done
+      for w in $other; do out+=(${(f)"$(coord_prs_taken origin/${COORD_BASE} ${w:t} $carried)"}); done
       out=(${(u)out})
     fi
     if (( ${#out} )); then
@@ -701,7 +701,7 @@ while true; do
   # A lane in the background stopped the bot (halt): let the other lane's train finish, then stop.
   if [[ -f $SP/train-bot.stop ]]; then (( ${#job} )) && wait; say "stopped for the first builder"; exit 2; fi
   for l in ${(k)job}; do lane_running $l || unset "job[$l]"; done
-  open=(${(f)"$(gh pr list -R $REPO --base lamp-voice --state open --limit 50 --json headRefName --jq '.[]|select(.headRefName|startswith("first/train-"))|.headRefName')"})
+  open=(${(f)"$(gh pr list -R $REPO --base ${COORD_BASE} --state open --limit 50 --json headRefName --jq '.[]|select(.headRefName|startswith("first/train-"))|.headRefName')"})
   # 16 Nov (#7188): a train PR open at the start is not this bot's to run: a stop left it (stop_lanes), or it was built
   # by hand. Its lane waits for it, below, and that is said once, so a wait with nothing behind it shows in the log.
   if (( ! looked )) && [[ ${DRY:-0} != 1 ]]; then
@@ -720,7 +720,7 @@ while true; do
     # Another train still open (one built by hand, or a reviewer's merge in flight): wait, one lane.
     if [[ ${DRY:-0} == 1 ]]; then say "dry: another train is open; a real run would wait for it"; else sleep 60; continue; fi
   fi
-  git fetch -q origin lamp-voice; LV=$(git rev-parse --short=9 origin/lamp-voice)
+  git fetch -q origin ${COORD_BASE}; LV=$(git rev-parse --short=9 origin/${COORD_BASE})
   list=(${(f)"$(eligible)"})
   [[ -n ${list[1]} ]] && list=(${(f)"$(unstacked $list)"})
   # 27 Oct 13:5x (first builder): PRs named in $LAMP_COORD_STATE/train-first.txt go first, in its order, so a ship item isn't
@@ -748,7 +748,7 @@ while true; do
     continue
   fi
   # Two lanes: each PR to exactly one, by its files on its fetched head (eligible() fetched refs/remotes/pr/N).
-  coord_inputs_init origin/lamp-voice
+  coord_inputs_init origin/${COORD_BASE}
   clist=(); nlist=()
   for p in $list; do
     [[ -n $p ]] || continue

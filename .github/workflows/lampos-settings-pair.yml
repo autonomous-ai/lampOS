@@ -5,7 +5,7 @@ name: lampOS published Settings compatibility
 # GPIO/I2C, provider, broker, service or hardware acceptance participates.
 on:
   pull_request:
-    branches: ['lamp-voice']
+    branches: ['lamp-voice', 'main']
     paths:
       - 'lampOS/crates/settings/tests/release_pair*'
       - 'lampOS/crates/settings/tests/release_pair/**'
@@ -100,7 +100,7 @@ jobs:
               6408) asset_id=668607890; bytes=1529624; expected=26079d50d404d1751793519a3179ae86f8a442889a99388e115cfa89f274bd2d ;;
               6498) asset_id=670759896; bytes=1529744; expected=559410666aae9d415ff072fc9a8682a4f1f5837026e4ee535028f4f21fbc648c ;;
             esac
-            url="https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-$release/lamp-settings"
+            url="https://github.com/${{ github.repository == 'autonomous-ai/physical-ai' && 'autonomous-ai/physical-ai' || 'autonomous-ai/lampOS' }}/releases/download/lampos-lamp-voice-$release/lamp-settings"
             curl --fail --location --proto '=https' --proto-redir '=https' \
               --retry 3 --connect-timeout 20 --max-time 180 "$url" --output "$artifact"
             test "$(stat -c '%s' "$artifact")" = "$bytes"

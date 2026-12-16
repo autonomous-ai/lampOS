@@ -6,6 +6,18 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 pub mod github;
 pub mod notes;
 pub const REPO: &str = "autonomous-ai/lampOS";
+const REPOSITORIES: [&str; 2] = [REPO, "autonomous-ai/physical-ai"];
+
+// Only the current workflow name is a write destination. Signed URLs can
+// refer to either era, including the previous stable when promoting.
+pub fn active_repo() -> &'static str {
+    let name = std::env::var("GITHUB_REPOSITORY").unwrap_or_default();
+    REPOSITORIES
+        .into_iter()
+        .find(|&repo| repo == name)
+        .unwrap_or(REPO)
+}
+
 pub const STABLE: &str = "lampos-stable";
 pub const CHANNEL: &str = "lamp-voice";
 pub const WORKFLOW: &str = ".github/workflows/lampos-arm64.yml";
@@ -123,11 +135,21 @@ pub struct Context {
 }
 impl Context {
     pub fn environment(sequence: &str, env: &BTreeMap<String, String>) -> Result<Self> {
+        require(
+            env.get("GITHUB_REPOSITORY")
+                .is_some_and(|v| REPOSITORIES.contains(&v.as_str())),
+            "invalid GITHUB_REPOSITORY",
+        )?;
+        require(
+            matches!(
+                env.get("GITHUB_REF").map(String::as_str),
+                Some("refs/heads/lamp-voice" | "refs/heads/main")
+            ),
+            "invalid GITHUB_REF",
+        )?;
         for (name, expected) in [
             ("GITHUB_ACTIONS", "true"),
-            ("GITHUB_REPOSITORY", REPO),
             ("GITHUB_EVENT_NAME", "workflow_dispatch"),
-            ("GITHUB_REF", "refs/heads/lamp-voice"),
             ("LAMPOS_STABLE_PROMOTION", "on"),
         ] {
             require(
@@ -221,11 +243,13 @@ fn opened(bytes: &[u8], key: &[u8; 32]) -> Result<(Manifest, Vec<u8>)> {
     let (value, payload) = manifest::open(bytes, key).map_err(|e| e.0)?;
     require(value.channel == CHANNEL, "wrong signed channel")?;
     require(
-        value.files_url
-            == format!(
-                "https://github.com/{REPO}/releases/download/lampos-lamp-voice-{}/",
-                value.sequence
-            ),
+        REPOSITORIES.iter().any(|repo| {
+            value.files_url
+                == format!(
+                    "https://github.com/{repo}/releases/download/lampos-lamp-voice-{}/",
+                    value.sequence
+                )
+        }),
         "signed payload URL is not its immutable build",
     )?;
     Ok((value, payload))
@@ -269,12 +293,12 @@ fn candidate(remote: &mut impl Remote, context: &Context) -> Result<Candidate> {
             && run.run_attempt == attempt
             && run.run_number == context.sequence
             && run.head_sha == release.target_commitish
-            && run.head_branch == CHANNEL
+            && matches!(run.head_branch.as_str(), "lamp-voice" | "main")
             && run.path == WORKFLOW
             && run.event == "push"
             && run.status == "completed"
             && run.conclusion.as_deref() == Some("success")
-            && run.repository.full_name == REPO
+            && run.repository.full_name == active_repo()
             && !run.repository.private,
         "source workflow attempt is not a successful lamp-voice push",
     )?;
@@ -386,7 +410,9 @@ fn candidate(remote: &mut impl Remote, context: &Context) -> Result<Candidate> {
 /// Any other place (another host or repository, a `file:///` URL, a query)
 /// is not one the promotion can check, so it is none.
 fn model_asset(url: &str) -> Option<(&str, &str)> {
-    let rest = url.strip_prefix(&format!("https://github.com/{REPO}/releases/download/"))?;
+    let rest = REPOSITORIES.iter().find_map(|repo| {
+        url.strip_prefix(&format!("https://github.com/{repo}/releases/download/"))
+    })?;
     let (tag, name) = rest.split_once('/')?;
     (plain(tag) && plain(name)).then_some((tag, name))
 }
@@ -581,7 +607,7 @@ fn prune(remote: &mut impl Remote, release: u64, sequence: u64) -> Result<usize>
 pub fn promote(remote: &mut impl Remote, context: &Context) -> Result<Receipt> {
     let repo = remote.repository()?;
     require(
-        repo.full_name == REPO && !repo.private,
+        repo.full_name == active_repo() && !repo.private,
         "wrong or inaccessible public repository",
     )?;
     let candidate = candidate(remote, context)?;

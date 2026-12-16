@@ -9,7 +9,7 @@ name: lampOS virtual lamp bundle
 # lamp-voice's bundles are attached to that kit release. Every other run keeps artifacts only.
 on:
   push:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'lampOS/crates/sim/**'
       - 'lampOS/dev/bridge/**'
@@ -19,7 +19,7 @@ on:
       - 'lampOS/tools/mujoco/**'
       - '.github/workflows/lampos-sim-bundle.yml'
   pull_request:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'lampOS/tools/native-sim*.sh'
       - 'lampOS/tools/mujoco/**'
@@ -39,6 +39,9 @@ permissions:
 concurrency:
   group: lampos-sim-bundle-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+
+env:
+  LAMPOS_BASE_BRANCH: ${{ github.event.repository.default_branch }}
 
 jobs:
   bundle:
@@ -139,8 +142,8 @@ jobs:
       - name: only lamp-voice's code goes on a kit release
         run: |
           case $TAG in lampos-kit-*) ;; *) echo "not a kit release: $TAG"; exit 1 ;; esac
-          state=$(gh api "repos/$GH_REPO/compare/lamp-voice...$GITHUB_SHA" -q .status)
-          case $state in identical | behind) ;; *) echo "$GITHUB_SHA is not on lamp-voice ($state)"; exit 1 ;; esac
+          state=$(gh api "repos/$GH_REPO/compare/$LAMPOS_BASE_BRANCH...$GITHUB_SHA" -q .status)
+          case $state in identical | behind) ;; *) echo "$GITHUB_SHA is not on $LAMPOS_BASE_BRANCH ($state)"; exit 1 ;; esac
       - uses: actions/download-artifact@v4
         with:
           pattern: lamp-sim-*

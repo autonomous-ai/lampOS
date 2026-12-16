@@ -170,6 +170,14 @@ class RewriteTests(unittest.TestCase):
         raw = M.pretty(value or manifest())
         return raw, *M.rewrite_manifest(raw, SEQUENCE)
 
+    def test_signed_urls_survive_the_rename(self):
+        for repo in ("autonomous-ai/lampOS", "autonomous-ai/physical-ai"):
+            value = manifest()
+            value["files_url"] = RELEASE.replace(M.REPO, repo)
+            for model in value["models"]:
+                model["url"] = model["url"].replace(M.REPO, repo)
+            self.assertEqual(self.rewrite(value)[1], self.rewrite()[1])
+
     def test_the_files_folder_and_every_model_move_to_the_cdn_and_nothing_else_changes(self):
         raw, new, moved = self.rewrite()
         base = f"https://cdn.autonomous.ai/lampos/stable/{SEQUENCE}/"
@@ -201,7 +209,7 @@ class RewriteTests(unittest.TestCase):
             "files elsewhere": changed(lambda m: m.update(files_url="https://example.invalid/x/")),
             "files at another build": changed(lambda m: m.update(files_url=RELEASE.replace("4242", "4241"))),
             "model elsewhere": changed(lambda m: m["models"][0].update(url="https://example.invalid/a.onnx")),
-            "model in another repository": changed(lambda m: m["models"][0].update(url=MODELS.replace("lampOS", "other") + "a.onnx")),
+            "model in another repository": changed(lambda m: m["models"][0].update(url=MODELS.replace(M.REPO, "autonomous-ai/other") + "a.onnx")),
             "model traversal": changed(lambda m: m["models"][0].update(url=MODELS + "../a.onnx")),
             "model with a query": changed(lambda m: m["models"][0].update(url=MODELS + "a.onnx?x=1")),
             "compact layout": json.dumps(manifest()).encode(),
@@ -292,7 +300,7 @@ class RunTests(unittest.TestCase):
         plain.write_bytes(b"x")
         plain.chmod(0o600)
         for change in ({"LAMPOS_CDN_MIRROR": "off"}, {"LAMPOS_CDN_MIRROR": None}, {"GITHUB_ACTIONS": "false"}, {"GITHUB_REPOSITORY": "x/y"},
-                       {"GITHUB_EVENT_NAME": "pull_request"}, {"GITHUB_EVENT_NAME": "push"}, {"GITHUB_REF": "refs/heads/main"}, {"GITHUB_REF": "refs/tags/v1"},
+                       {"GITHUB_EVENT_NAME": "pull_request"}, {"GITHUB_EVENT_NAME": "push"}, {"GITHUB_REF": "refs/heads/v1"}, {"GITHUB_REF": "refs/tags/v1"},
                        {"PROMOTE_SEQUENCE": ""}, {"PROMOTE_SEQUENCE": "0"}, {"PROMOTE_SEQUENCE": "1x"}, {M.SECRET: None}, {"LAMPOS_UPDATE_PUBLIC_KEY": None},
                        {"LAMPOS_MIRROR_UPDATER": None}, {"LAMPOS_MIRROR_UPDATER": "lamp-update"}, {"LAMPOS_MIRROR_UPDATER": str(self.work / "absent")},
                        {"LAMPOS_MIRROR_UPDATER": str(plain)}, {"LAMPOS_MIRROR_UPDATER": RELEASE + "lamp-update"}):
@@ -368,7 +376,7 @@ class RunOrderTests(unittest.TestCase):
         self.assertTrue(all(words[0] == str(self.updater) for words in self.executed))
 
     def test_an_envelope_naming_a_foreign_files_folder_downloads_and_signs_nothing(self):
-        for files_url in ("https://example.invalid/evil/", RELEASE.replace("4242", "4241"), RELEASE.replace("lampOS", "other")):
+        for files_url in ("https://example.invalid/evil/", RELEASE.replace("4242", "4241"), RELEASE.replace(M.REPO, "autonomous-ai/other")):
             with self.subTest(files_url=files_url):
                 self.downloads, self.executed = [], []
                 value = manifest()
@@ -416,7 +424,7 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual({call[-1] for call in fake.writes()}, {f"gs://{BUCKET}/lampos/_probe/77.txt"})
 
     def test_it_refuses_off_lamp_voice_and_for_a_bad_run_id(self):
-        for env in ({"GITHUB_REPOSITORY": M.REPO, "GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ID": "77"},
+        for env in ({"GITHUB_REPOSITORY": M.REPO, "GITHUB_REF": "refs/heads/v1", "GITHUB_RUN_ID": "77"},
                     {"GITHUB_REPOSITORY": M.REPO, "GITHUB_REF": "refs/heads/lamp-voice", "GITHUB_RUN_ID": "../x"},
                     {"GITHUB_REPOSITORY": "x/y", "GITHUB_REF": "refs/heads/lamp-voice", "GITHUB_RUN_ID": "77"}):
             fake = FakeGcloud()

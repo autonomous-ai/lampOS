@@ -41,7 +41,7 @@ class Decide(unittest.TestCase):
     def test_pull_requests_other_branches_full_and_promotions_never_reach_the_studio(self):
         for e in (env(GITHUB_EVENT_NAME="pull_request", GITHUB_REF="refs/pull/42/merge"),
                   env(GITHUB_EVENT_NAME="pull_request"), env(GITHUB_EVENT_NAME="pull_request_target"),
-                  env(GITHUB_REF="refs/heads/main"), env(GITHUB_REF="refs/heads/devops007/x"),
+                  env(GITHUB_REF="refs/heads/v1"), env(GITHUB_REF="refs/heads/devops007/x"),
                   env(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF="refs/heads/devops007/x"),
                   env(GITHUB_EVENT_NAME="schedule"), env(GITHUB_EVENT_NAME="workflow_dispatch", FULL="true"),
                   env(GITHUB_EVENT_NAME="workflow_dispatch", PROMOTE="7"), {**env(), "GITHUB_REF": None}):

@@ -17,7 +17,10 @@ import sys
 import tempfile
 import time
 
-REPO = "autonomous-ai/lampOS"
+REPOSITORIES = ("autonomous-ai/lampOS", "autonomous-ai/physical-ai")
+REPO = os.environ.get("GITHUB_REPOSITORY", REPOSITORIES[0])
+if REPO not in REPOSITORIES:
+    REPO = REPOSITORIES[0]  # Offline tests on forks. Release guards still require an exact match.
 CHANNEL = "lamp-voice"
 HEAD = "lampos-lamp-voice"
 ENVELOPE = "lampos-manifest.json"
@@ -253,7 +256,7 @@ class Publisher:
         require(self.env.get("GITHUB_ACTIONS") == "true", "not a GitHub Actions run")
         require(self.env.get("GITHUB_REPOSITORY") == REPO, "wrong repository")
         require(self.env.get("GITHUB_EVENT_NAME") == "push", "only a push artifact may publish")
-        require(self.env.get("GITHUB_REF") == "refs/heads/lamp-voice", "wrong branch")
+        require(self.env.get("GITHUB_REF") in ("refs/heads/lamp-voice", "refs/heads/main"), "wrong branch")
         self.sha = self.env.get("GITHUB_SHA", "")
         require(re.fullmatch(r"[0-9a-f]{40}", self.sha), "invalid checkout SHA")
         for name in ("GITHUB_RUN_NUMBER", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"):

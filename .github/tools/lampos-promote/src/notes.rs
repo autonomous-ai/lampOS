@@ -447,7 +447,10 @@ pub fn fill(lamp_os: &Path, sequence: u64, scratch: &Path) -> Result<String, Str
         .map_err(|_| "docs/switches.md cannot be read".to_owned())?;
     let files = product_files(lamp_os).map_err(|_| "the product units cannot be read")?;
     let waiting = waiting(&page, &turned_on(&files));
-    let repo = crate::REPO;
+    let repo = crate::active_repo();
+    if std::env::var("GITHUB_REPOSITORY").is_ok_and(|name| name != repo) {
+        return Err("wrong repository".into());
+    }
     let body = gh(&[
         "release",
         "view",

@@ -251,7 +251,7 @@ class Contracts(unittest.TestCase):
         block = CLIPPY.split("      - name: " + name, 1)[1].split("\n      - ", 1)[0]
         self.assertIn("CARGO_INCREMENTAL: '0'", block)
         self.assertIn("CARGO_PROFILE_TEST_DEBUG: '0'", block)
-        self.assertIn("github.base_ref == 'lamp-voice'", block)
+        self.assertIn("github.base_ref == github.event.repository.default_branch", block)
         self.assertIn("lampos-pr-crates.py --quick", block)
         workflow = ("M", (".github/workflows/lampos-arm64.yml",))
         promote = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))

@@ -7,14 +7,14 @@ name: lampOS private paths
 
 on:
   pull_request:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - "lampOS/crates/**"
       - "lampOS/deploy/**"
       - "lampOS/tools/private-path-check/**"
       - ".github/workflows/lampos-private-paths.yml"
   push:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - "lampOS/crates/**"
       - "lampOS/deploy/**"

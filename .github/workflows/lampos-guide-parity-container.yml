@@ -9,7 +9,7 @@ name: lampOS guide parity (container)
 # lampos-guide-parity.yml runs the same programs on `lm sim`, in minutes.
 on:
   pull_request:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'lampOS/dev/**'
       - 'lampOS/sdk/**'
