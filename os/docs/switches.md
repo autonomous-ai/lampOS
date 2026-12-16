@@ -61,7 +61,7 @@ Reserve `off` for diagnostics and `setting` for configuration values.
   turned down.
 - **Counted as:** `on`, `now`, `until`, `off` or `setting`, for the counts
   (see "The count").
-- Paths, sockets and test hooks (`PAI_*_SOCKET`, `PAI_*_DIR`, `PAI_*_FILE`,
+- Paths, sockets and test hooks (`PAI_*_SOCKET`, `LAMP_APP_SOCKET`, `PAI_*_DIR`, `PAI_*_FILE`,
   `PAI_*_TEST_*`, `PAI_BRIDGE_APPS`, `PAI_BUS`, `PAI_BUS_ROOT`, `LAMP_BUS_ROOT`, `PAI_CLOCK`,
   `PAI_MEMORY_SEMANTIC_MODEL`, `PAI_MEMORY_SEMANTIC_MODEL_SHA256`,
   `PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256`) and tuning numbers
