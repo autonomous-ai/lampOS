@@ -29,7 +29,8 @@ class Cuts(unittest.TestCase):
             old, new = "var/lib/private/lampapp-demo", "var/lib/private/paiapp-demo"
             (root / old).mkdir(parents=True)
             info = (root / old).stat()
-            data = dict(phase="Moving", items=[dict(old=old, new=new, original=[info.st_dev, info.st_ino])])
+            data = dict(phase="Moving", moves=dict(absent=list(c.catalog())),
+                        items=[dict(old=old, new=new, original=[info.st_dev, info.st_ino])])
             c.check_locations(root, data, "move")
             (root / old).rename(root / new)
             data["phase"] = "Verified"
@@ -51,6 +52,37 @@ class Cuts(unittest.TestCase):
             data["phase"] = "Reversed"
             with self.assertRaises(ValueError):
                 c.check_locations(root, data, "move")
+
+    def test_complete_inventory_required_before_credit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            items = []
+            missing = c.catalog()
+            for part in ("memory", "eyes"):
+                old = "var/lib/lampos-" + part
+                (root / old).mkdir(parents=True)
+                info = (root / old).stat()
+                items.append(dict(old=old, new=missing.pop(old), original=[info.st_dev, info.st_ino]))
+            data = dict(phase="Moving", items=items, moves=dict(absent=list(missing)))
+            c.check_locations(root, data, "move")
+            for bad in ([], items[:1], [items[0]]*2, items + items[:1],
+                        [items[0], dict(items[1], new=items[0]["new"])]):
+                with self.assertRaises(ValueError):
+                    c.check_locations(root, dict(data, items=bad), "move")
+            for phase in ("Moving", "Committed", "Restoring", "Withdrawing"):
+                with self.assertRaises(ValueError):
+                    c.check_locations(root, dict(phase=phase, items=[], moves={}), "move")
+            for path in ("var/lib/lampos-tasks", "var/lib/pai-tasks", "var/lib/private/paiapp-demo"):
+                (root / path).mkdir(parents=True)
+                with self.assertRaises(ValueError):
+                    c.check_locations(root, data, "move")
+                (root / path).rmdir()
+            retired = dict(version=2, phase="Reversed", items=[], secret=[0]*32,
+                           moves=dict(absent=[], parents={}, aliases={}, links=dict(entries=[])),
+                           people=dict(scopes={}, days=None, mirror=None, faces=None))
+            c.check_locations(root, retired, "move")
+            with self.assertRaises(ValueError):
+                c.check_locations(root, dict(retired, secret=[1]*32), "move")
 
     def test_cross_product_and_distinct_recovery_orders(self):
         rows = dict(c.cases())
@@ -158,6 +190,10 @@ class Cuts(unittest.TestCase):
             return c.classify(c.DATA, data, PIN, OLD, NEW, True)
         for phase in ("Moving", "Restoring", "Withdrawing"):
             self.assertEqual(classify(phase), phase.lower())
+        self.assertEqual(classify("Restoring", legacy_parents={"etc/lampOS": [0, 0]}), "restoring")
+        self.assertEqual(classify("Restoring", legacy_parents={"etc/lampOS": [3, 9]}), "parents-pinned")
+        with self.assertRaises(ValueError):
+            classify("Restoring", legacy_parents={"etc/lampOS": [3, 9], "etc/lampOS/setup": [0, 0]})
         self.assertEqual(classify("Reversed", items=[{}]), "reversed")
         people = dict(scopes={}, days=None, mirror=None, faces=None)
         self.assertEqual(classify("Reversed", items=[], secret=[0]*32, people=people), "retired")
@@ -266,6 +302,15 @@ class Cuts(unittest.TestCase):
                 self.assertEqual(all(parts.values()), missing is None)
                 if missing in ("time", "publisher"):
                     self.assertFalse(parts["light"])
+
+    def test_idle_voice_still_has_start_intent(self):
+        voice = "lamp-voice.service"
+        job = dict(baseline=dict(enabled=["lampos.target.wants/" + voice]),
+                   running=[voice], before=dict(live=[]))
+        held.check_idle_intent(job)
+        for change in (dict(running=[]), dict(before=dict(live=[voice])), dict(baseline=dict(enabled=[]))):
+            with self.assertRaises(ValueError):
+                held.check_idle_intent(dict(job, **change))
 
     def test_enabled_but_idle_voice(self):
         for enabled, active, pid, ok in ((b"enabled", b"inactive", b"0", True),

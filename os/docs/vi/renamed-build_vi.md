@@ -79,6 +79,13 @@ việc công bố lại và lấy lại quyền trước khi khôi phục kỹ n
 Không tính mốc bị bỏ lỡ. Kiểm thử Rust ngắt riêng tại các lần đổi tên,
 đồng bộ thư mục cha và đổi liên kết Hermes.
 
+Bộ quan sát kiểm kê cả hai tên của từng cặp cố định và quét cả hai tiền tố
+DynamicUser. Mỗi cặp hiện có phải xuất hiện đúng một lần với định danh
+đã ghi. Cả hai đường dẫn của mỗi kho vắng mặt phải trống. Chỉ Reversed
+đã xóa bằng chứng mới được bỏ danh sách. Nếu Restoring ghi nhận thiếu
+thư mục cha, lần ghi kế tiếp phải chốt định danh từng thư mục trước
+Withdrawing. Nếu không thiếu thì không chấp nhận lần ghi thêm này.
+
 Mỗi bản gốc còn có `incomplete-old-state-full`. Dừng sau switch-owned, chạy
 quay lại rồi làm đầy đĩa khi vừa ghi trạng thái cũ. Phải còn biên nhận mở.
 Mọi sự kiện injected, recover và retry ghi `product` gồm trạng thái
@@ -123,7 +130,9 @@ Không gọi hoàn tác thủ công trong lượt này.
 
 Lượt `held-reacquired-idle` trên mỗi bản gốc lặp lại lỗi cơ sở dữ liệu
 không đọc được với Voice đã bật nhưng đang dừng. Kiểm tra trạng thái
-ban đầu và danh sách dịch vụ trong biên nhận trước khi gây lỗi.
+ban đầu và danh sách dịch vụ trong biên nhận trước khi gây lỗi. Voice đã bật
+phải nằm trong danh sách cần chạy nhưng vắng mặt trong nhóm đang chạy
+trước khi chuyển.
 
 Tám trong mười hai trường hợp `held` chỉ chạy bước `cut`. Mỗi bản gốc thử cơ sở dữ
 liệu đang dùng không đọc được, thay đổi nguồn sau khi ghi Restoring và thiếu
