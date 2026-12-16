@@ -823,6 +823,8 @@ impl Run<'_, '_> {
             // before, is put there by the same unit when it differs (#7415).
             Ok(false) => {
                 if crate::writer_swap::holds(&self.config.root, running.bytes())
+                    && (crate::sdk_tree::standalone(&self.config.root)
+                        || crate::sdk_tree::admitted(&self.config.root))
                     && !crate::sdk_tree::present(&self.config.root)
                 {
                     self.writer_op(crate::writer_swap::Op::Sdk, "it differs from this build's");
@@ -864,7 +866,14 @@ impl Run<'_, '_> {
         };
         let folder = self.records.folder().to_owned();
         let ran = crate::writer_swap::request(held, running.bytes(), op, records::unix_ms())
-            .and_then(|()| crate::writer_unit::run(&self.config.root, self.world.systemd));
+            .and_then(|()| {
+                if op == crate::writer_swap::Op::Sdk && crate::sdk_tree::admitted(&self.config.root)
+                {
+                    crate::sdk_unit::run(&self.config.root, self.world.systemd)
+                } else {
+                    crate::writer_unit::run(&self.config.root, self.world.systemd)
+                }
+            });
         let line = match (op, ran) {
             (crate::writer_swap::Op::PutBack, Ok(())) => {
                 format!(
@@ -886,13 +895,17 @@ impl Run<'_, '_> {
             {
                 format!(
                     "the build's lampos SDK is written at {} ({why})",
-                    crate::sdk_tree::DIR
+                    crate::sdk_tree::directory(&self.config.root)
                 )
             }
             (crate::writer_swap::Op::Sdk, Ok(())) => format!(
                 "{} ran, and the build's lampos SDK is still not at {}",
-                crate::writer_unit::UNIT,
-                crate::sdk_tree::DIR
+                if crate::sdk_tree::admitted(&self.config.root) {
+                    crate::sdk_unit::UNIT
+                } else {
+                    crate::writer_unit::UNIT
+                },
+                crate::sdk_tree::directory(&self.config.root)
             ),
             (crate::writer_swap::Op::Sdk, Err(error)) => {
                 crate::writer_swap::forget(&folder);
