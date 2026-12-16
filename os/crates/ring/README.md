@@ -1,13 +1,13 @@
 # Lamp ring driver
 
-`lamp-ring` is a Rust library for the fixed 32-pixel WS2812 ring, not a complete
-runtime or a running ring process. Conversational pixels require an actual
-`lamp-turn-owner` light permit. A separate, narrow physical-mute method can
+`pai-ring` is the Rust library for the fixed 32-pixel WS2812 ring.
+Conversational lighting requires a
+`pai-turn-owner` light permit. A separate, narrow physical-mute method can
 render only a dim red breath under fresh denied authority and a matching
 physical switch observation. Neither path manufactures listening readiness.
 
-`lamp-voice` now supplies an optional supervised writer and a phase policy for
-directed qualification. See [conversation/ring ownership](../../docs/ring-choreography.md)
+The `lamp-voice` program from `pai-voice` supplies an optional supervised
+writer and a phase policy for directed qualification. See [conversation/ring ownership](../../docs/ring-choreography.md)
 for its option, bounded scheduling, cancellation and remaining physical checks.
 
 The codec emits exactly 1,028 bytes: 10 low primer bytes, 32 GRB pixels with
@@ -23,7 +23,7 @@ Legacy boot/shutdown LED services do not honor this lock and must be stopped or
 excluded by deployment. Do not run competing ring writers.
 
 `GuardedRing::show` encodes before checking `BoundaryGuard` with a fresh shared
-`lamp-ipc` monotonic timestamp immediately before a single frame write. It
+`pai-ipc` monotonic timestamp immediately before a single frame write. It
 rechecks authority on return. `install_authority` applies revocations without
 waiting for another paint; `tick` expires the displayed cue when no new work
 arrives. Drain priority control messages before output and call `tick` at least
@@ -82,15 +82,15 @@ writer in its own supervised process and enforce process-health deadlines
 without blocking microphone capture or local speaker interruption. Bytes and
 cleanup attempts are bounded; hard timing and optical response are unproven.
 
-Dependencies are confined to lampOS path crates `lamp-turn-owner` and
-`lamp-ipc`, plus Linux-only external Rust binding `spidev = 0.7.1`. The kernel
-SPI driver, device node and permissions must be provisioned by lampOS. No HAL,
+The library depends on the workspace crates `pai-turn-owner` and
+`pai-ipc`, plus Linux-only external Rust binding `spidev = 0.7.1`. The kernel
+SPI driver, device node and permissions must be provisioned by the OS. No HAL,
 os-server, Python source, or sibling-repository configuration is required.
 
-Validation commands after workspace inclusion:
+Run these checks from `os/`.
 
 ```sh
-cargo fmt --all -- --check
+cargo fmt -p pai-ring --check
 cargo test -p pai-ring
 cargo clippy -p pai-ring --all-targets -- -D warnings
 ```

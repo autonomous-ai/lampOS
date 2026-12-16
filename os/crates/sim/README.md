@@ -1,6 +1,7 @@
-# lamp-sim: the virtual desktop lamp
+# The virtual desktop lamp
 
-A lamp that runs on a desktop. The real `lamp-control` (the protocol door) and
+The `pai-sim` package builds `lamp-sim`, a virtual lamp for the desktop.
+The real `lamp-control` (the protocol door) and
 the real `lamp-body` (the body's limits, gestures and lease) run as they are;
 `lamp-sim` stands in for what they touch: the servos, the ring, the voice, the
 speaker's volume, the camera, the microphone and the eyes' count of who is in
@@ -42,8 +43,8 @@ a real Mac (a CI runner, with no GPU, cannot).
 
 CI (`.github/workflows/lampos-sim-bundle.yml`) packs `lamp-sim`, `lamp-body`, `lamp-control`,
 `lamp-bridge`, `lamp-skills`, `lamp-actions`, `lamp-phonon`, `lamp-ears`, `lamp-name`, `lamp-tasks`, `lamp-schedule`, `lamp-expression` and `lamp-controls`, with the skills a lamp gets, and runs the unpacked bundle. When a kit release (`physical-ai-*`)
-is published, it builds the two bundles from the release's commit, which must be on lamp-voice, and
-attaches them with their `.sha256`; run by hand with a tag, it attaches lamp-voice's to that kit
+is published, it builds the two bundles from the release's commit, which must be on `main`, and
+attaches them with their `.sha256`; run by hand with a tag, it attaches the bundles from `main` to that kit
 release. The script takes the bundle of the highest kit version that has one and checks it against
 that checksum. A release published before this has none: until one does, the script says so. Linux
 x86_64 measured on 10 Dec: 76 MB unpacked, 29 MB to download, up with the kit in about 1.1 s
