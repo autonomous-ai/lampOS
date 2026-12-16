@@ -1,4 +1,5 @@
 """Offline contract tests for the mechanical installed-name pass."""
+from collections import Counter
 import json
 from pathlib import Path
 import runpy
@@ -48,6 +49,22 @@ class Rewrite(unittest.TestCase):
         obj = json.loads(replay.rewrite(path, (tool["ROOT"] / path).read_text()))
         actual = [name for names in obj.values() if isinstance(names, list) for name in names]
         self.assertCountEqual(actual, [*replay.programs.values(), "lamp-update"])
+
+    def test_unit_inventory(self):
+        # Include generated unit text, machine overlays, account arguments,
+        # dependencies and update exceptions from the independent unit checker.
+        units = runpy.run_path(str(Path(__file__).with_name("rename-units.py")))
+        for path, text in units["sources"]("64f4a6417b"):
+            with self.subTest(path=path):
+                change = tool["selected"](path)
+                destination = replay.destination(path) if change else path
+                self.assertEqual(destination, units["mapped"](path))
+                expected = Counter((r["kind"], r["new"]) for r in units["inventory"](path, text))
+                result = replay.rewrite(path, text) if change else text
+                actual = Counter((k, v) for _, k, v in units["references"](destination, result))
+                self.assertEqual(actual, expected)
+                if change:
+                    self.assertEqual(replay.rewrite(destination, result), result)
 
     def test_reapply_and_collision(self):
         with tempfile.TemporaryDirectory() as temp:

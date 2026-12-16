@@ -74,10 +74,12 @@
     "lamp-apps-manage.socket": "pai-apps-manage.socket",
     "lamp-apps-manage@.service": "pai-apps-manage@.service",
     "lamp-apps-start.service": "pai-apps-start.service",
+    "lamp-body-measure.service": "pai-body-measure.service",
     "lamp-body-port.service": "pai-body-port.service",
     "lamp-body.service": "pai-body.service",
     "lamp-bridge.service": "pai-bridge.service",
     "lamp-cloud.service": "pai-cloud.service",
+    "lamp-cmedia-speaker.service": "pai-cmedia-speaker.service",
     "lamp-control.service": "pai-control.service",
     "lamp-controls.service": "pai-controls.service",
     "lamp-ears.service": "pai-ears.service",
@@ -85,17 +87,23 @@
     "lamp-eyes-camera.socket": "pai-eyes-camera.socket",
     "lamp-eyes-camera@.service": "pai-eyes-camera@.service",
     "lamp-eyes.service": "pai-eyes.service",
+    "lamp-first-stand.service": "pai-first-stand.service",
     "lamp-health.service": "pai-health.service",
+    "lamp-hermes-gateway.service": "pai-hermes-gateway.service",
+    "lamp-journal-setup.service": "pai-journal-setup.service",
+    "lamp-journal-setup.timer": "pai-journal-setup.timer",
     "lamp-keeper-restart.socket": "pai-keeper-restart.socket",
     "lamp-keeper-restart@.service": "pai-keeper-restart@.service",
     "lamp-memory.service": "pai-memory.service",
     "lamp-mood.service": "pai-mood.service",
     "lamp-name.service": "pai-name.service",
     "lamp-npu.service": "pai-npu.service",
+    "lamp-openclaw-gateway.service": "pai-openclaw-gateway.service",
     "lamp-peek.service": "pai-peek.service",
     "lamp-phonon.service": "pai-phonon.service",
     "lamp-play.service": "pai-play.service",
     "lamp-policy.service": "pai-policy.service",
+    "lamp-records-report.service": "pai-records-report.service",
     "lamp-records.service": "pai-records.service",
     "lamp-records.timer": "pai-records.timer",
     "lamp-region.path": "pai-region.path",
@@ -115,18 +123,24 @@
     "lamp-setup-wifi.socket": "pai-setup-wifi.socket",
     "lamp-setup-wifi@.service": "pai-setup-wifi@.service",
     "lamp-setup.service": "pai-setup.service",
+    "lamp-skill-start-dir.service": "pai-skill-start-dir.service",
     "lamp-skills-manage.socket": "pai-skills-manage.socket",
     "lamp-skills-manage@.service": "pai-skills-manage@.service",
     "lamp-skills.service": "pai-skills.service",
+    "lamp-surround.service": "pai-surround.service",
     "lamp-tasks.service": "pai-tasks.service",
+    "lamp-voice-pilot@.service": "pai-voice-pilot@.service",
     "lamp-voice.service": "pai-voice.service",
     "lamp-waking.service": "pai-waking.service",
     "lamp-world.service": "pai-world.service",
     "lampos-parts.slice": "pai-parts.slice",
+    "lampos-reachy-media.service": "pai-reachy-media.service",
+    "lampos-reachy-privacy.service": "pai-reachy-privacy.service",
     "lampos-setup-done.path": "pai-setup-done.path",
     "lampos-voice.slice": "pai-voice.slice",
     "lampos.slice": "pai.slice",
-    "lampos.target": "pai.target"
+    "lampos.target": "pai.target",
+    "lampos-apps.slice": "pai-apps.slice"
   },
   "retain": [
     "lampos.slice",
@@ -151,7 +165,9 @@
     "/opt/lampOS": "/opt/pai",
     "/etc/lampOS": "/etc/pai",
     "/var/lib/lampOS": "/var/lib/pai",
-    "/usr/local/lib/lampos": "/usr/local/lib/pai"
+    "/usr/local/lib/lampos": "/usr/local/lib/pai",
+    "/etc/lampos": "/etc/pai",
+    "/var/lib/lamp-journal": "/var/lib/pai-journal"
   },
   "keep_path": [
     "/opt/lampOS/update",
@@ -167,5 +183,11 @@
   },
   "setting_prefix": {
     "LAMP_": "PAI_"
+  },
+  "helper": {
+    "lamp-ramlog-postrotate": "pai-ramlog-postrotate",
+    "lamp-journal-keep": "pai-journal-keep",
+    "lamp-fault-keep.conf": "pai-fault-keep.conf",
+    "lampos.conf": "pai.conf"
   }
 }
