@@ -146,7 +146,7 @@ end was deadline-cancelled after 210 ms; it remains incomplete.
 A separate 15 s check verified iMac microphone capture, explicit speaker playback
 and a fresh camera image while the screen was locked. The exact cached stimulus
 is present in the room WAV. No new permission is pending for that setup.
-See [the current evidence and identities](../coordination/main.md#4ace-restored-real-exchange-and-locked-screen-access).
+See [the current evidence and identities](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/main.md#4ace-restored-real-exchange-and-locked-screen-access).
 The owner requests one stored V1-main benchmark. Existing source identity must
 be checked before reusing an old cohort or starting another baseline run.
 
@@ -333,4 +333,4 @@ in for V1 main. The existing n=1 main pilot is now preserved in the ignored loca
 benchmark archive, byte-verified, without rerunning it. A matched six-prompt main
 cohort is being prepared once, with the same cached questions and current
 iMac observer; it has not run. All attempts remain in their respective cohorts.
-See [source identities, exact intervals and limits](../coordination/main.md#six-varied-turns-on-locked-screen-4ace).
+See [source identities, exact intervals and limits](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/main.md#six-varied-turns-on-locked-screen-4ace).

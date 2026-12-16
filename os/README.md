@@ -1,51 +1,9 @@
 # lampOS
 
-**Building something for your lamp?** Start at the [developer guide](dev/README.md). This page is about
-the runtime that runs on the lamp itself.
-
-A standalone Rust runtime for natural conversation with a physical Lamp beside
-one person at a desk.
-
-**Status, 2026-10-11: six varied Rust conversation turns completed on lamp-4ace,
-with no extra admissions or cancellations. Four playback gaps remain. The
-conservative baseline suppresses overlapping input, so natural interruption is
-not solved. Camera context is integrated but native teardown needs correction;
-motor choreography and continuous service are not yet integrated. Full social
-and embodied interaction qualification remains.**
-
-Lamp-4ace is reachable again and the approved iMac recording/playback setup
-works with the screen locked. The installed legacy runtime remains the
-stationary rollback. The owner deferred V1 benchmarking; current work is V2
-implementation and real-device acceptance. Read the
-[handoff](HANDOFF.md) and [current integration status](coordination/main.md) for
-exact source, evidence, reusable assets and unfinished work.
-
-See [benchmark progress](docs/benchmark-progress.md) for the retained trials and current blockers.
-
-Treat this directory as the repository root. It must build, test, install and
-run after extraction, without source files or services from sibling projects.
-All code comments, documentation and notes are English. Read the
-[project rules](AGENTS.md), [release scope](docs/architecture.md), and
-[hardware port contract](docs/hardware-contract.md), and
-[deferred V1 comparison protocol](docs/comparison-protocol.md).
-The [reuse decisions](docs/reuse-decisions.md) record what we preserve from V1,
-how we design the bus and which existing Rust projects need evaluation.
-
-Startup, configuration, supervision, hardware control and interaction logic
-belong here in Rust. Keep dependency declarations, model asset management,
-board setup, installation and any future UI/update components inside this
-project. External Rust crates, Linux drivers and Gemini remain declared
-infrastructure dependencies. Provision credentials and per-device calibration
-explicitly; never embed secrets or silently depend on a legacy configuration.
-
-The first release is live chat with coordinated voice, head, body and light,
-using camera and sensor observations. Agentic tasks, new long-term memory,
-legacy web UI and fleet management are outside that release scope. The existing
-implementation remains available for validation rollback until V2 qualifies.
-The [architecture](docs/architecture-2026-10.md#future-task-and-memory-boundaries)
-reserves future Harness task and shared-memory boundaries without making them
-runtime dependencies. Suggested team assignments are in
-[team ownership](docs/team-ownership.md).
+This Rust workspace runs the lamp's voice, vision, motion and lighting services.
+The services share observations and requests over the [bus](docs/bus.md).
+The workspace also includes the lamp's skills, simulator and deployment tools.
+To build something for your lamp, start with the [developer guide](dev/README.md).
 
 ## Repository layout
 
