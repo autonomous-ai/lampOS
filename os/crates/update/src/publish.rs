@@ -251,6 +251,11 @@ pub fn make_with(
     {
         min_updater = Some(min_updater.unwrap_or(1).max(manifest::COMPANIONS_UPDATER));
     }
+    let renamed = files.iter().any(|file| file.name.starts_with("pai-"))
+        || units.iter().any(|unit| unit.unit.starts_with("pai-"));
+    if renamed {
+        min_updater = Some(min_updater.unwrap_or(1).max(crate::rollout::LEVEL));
+    }
     if let Some(needed) = min_updater {
         if !files.iter().any(|file| file.name == "lamp-update") {
             return Err(invalid(format!(
@@ -273,6 +278,7 @@ pub fn make_with(
         files,
         units,
         min_updater,
+        rollout_bps: renamed.then_some(crate::rollout::FIRST_WAVE),
         models,
         settings,
         image,

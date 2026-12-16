@@ -45,7 +45,8 @@ pub const SCHEMA: u32 = 1;
 /// parts ([`DEVELOPER_KIT_UPDATER`], #9418). 15: the HAT v2 kit's
 /// lamp-controls privacy drop-in admitted ([`HATV2_DEV_PRIVACY_UPDATER`],
 /// #9865). 16: distinguish missing hardware from broken skills.
-pub const UPDATER: u64 = 16;
+/// 17: authenticated rollout of the renamed product.
+pub const UPDATER: u64 = crate::rollout::LEVEL;
 /// Older updaters can refuse the very build carrying this fix when an
 /// installed skill needs an absent part. Switch lamp-update first.
 pub const SKILL_PARTS_UPDATER: u64 = 16;
@@ -289,6 +290,9 @@ pub struct Manifest {
     /// byte what an updater before the field reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_updater: Option<u64>,
+    /// First product wave in basis points. Absent on legacy releases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollout_bps: Option<u16>,
     /// The models the build's parts read, which no binary carries (#1680):
     /// fetched from their own URL, checked, and switched with the parts.
     /// Left out when there are none, and not written: the manifest is then
@@ -878,6 +882,7 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, Refused> {
 }
 
 fn check(manifest: &Manifest) -> Result<(), Refused> {
+    crate::rollout::check_policy(manifest).map_err(refused)?;
     if manifest.schema != SCHEMA {
         return Err(refused(format!(
             "the manifest is schema {}, and this program reads {SCHEMA}",
@@ -1096,9 +1101,13 @@ pub fn is_token(text: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// A binary of lampOS: `lamp-` and a plain name. Never a path.
+/// A legacy or renamed program. Never a path.
 pub fn is_binary_name(text: &str) -> bool {
+    if crate::rollout::reserved(text) {
+        return false;
+    }
     text.strip_prefix("lamp-")
+        .or_else(|| text.strip_prefix("pai-"))
         .is_some_and(|rest| !rest.is_empty() && is_token(&format!("x{rest}")))
 }
 
@@ -1190,6 +1199,7 @@ mod tests {
                 size: 10,
             }],
             min_updater: None,
+            rollout_bps: None,
             models: Vec::new(),
             settings: Vec::new(),
             image: Vec::new(),

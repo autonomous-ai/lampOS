@@ -344,6 +344,7 @@ impl Publisher {
         source: &str,
         now: impl Fn() -> Instant + Send + Sync + 'static,
     ) -> io::Result<Self> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         name::source(source)?;
         let directory = bus.root.join(topic);
@@ -418,6 +419,9 @@ impl Publisher {
         source: &str,
         now: impl Fn() -> Instant + Send + Sync + 'static,
     ) -> io::Result<Self> {
+        let mut normalized = declaration.clone();
+        crate::compat::normalize(&mut normalized.type_name);
+        let declaration = &normalized;
         declaration.check()?;
         let mut publisher =
             Self::new_with_cadence_clock(bus, topic, declaration.kind, source, now)?;
