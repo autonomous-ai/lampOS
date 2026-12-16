@@ -1547,6 +1547,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     };
     let (mut frames, mut looks, mut with_face, mut unreadable) = (0u32, 0u32, 0u32, 0u32);
     let mut spent = Duration::ZERO;
+    // The loop's pace while the camera is open (`pace`): asleep until the
+    // next frame can be read, woken at once by any grant the voice gives
+    // (`voice/camera_permit` or the `eyes/permit` service).
+    let mut pace = pai_eyes::pace::Pace::new(Duration::from_millis(
+        1_000 / u64::from(pai_eyes::CAMERA_FPS),
+    ));
+    // The turns, and how long after its capture each frame was read, for the
+    // ten-second line.
+    let mut turns = 0u32;
+    let mut read_after_us: Vec<u64> = Vec::new();
     let mut reported_at = Instant::now();
     // How the camera is, for the lamp's health.
     let mut camera = pai_eyes::bus_out::Camera::Closed;
@@ -2259,6 +2269,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     if let Some(full) = arguments.full_look {
                         upgrade.opened((mode.width, mode.height) == full, pai_ipc::monotonic_us());
                     }
+                    // The pace's interval is the mode's own (`pace`).
+                    pace.opened(mode.interval.map(|interval| {
+                        Duration::from_secs_f64(
+                            f64::from(interval.numerator()) / f64::from(interval.denominator()),
+                        )
+                    }));
                     port = Some(opening);
                     camera = pai_eyes::bus_out::Camera::Open;
                     // Open with seeing permitted: the read's ring takes the
@@ -2325,6 +2341,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let newest = got.bytes_used.min(frame.len());
                         latest = Some(newest);
                         latest_us = pai_eyes::photo::frame_us(got.timestamp);
+                        pace.framed(latest_us, pai_ipc::monotonic_us());
+                        if latest_us > 0 && read_after_us.len() < 4_096 {
+                            read_after_us.push(pai_ipc::monotonic_us().saturating_sub(latest_us));
+                        }
                         // The camera stream (`camera/image`, #9416): EVERY
                         // frame as it is read, not only a turn's newest, so a
                         // turn that drains two frames (a look longer than a
@@ -2513,7 +2533,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let frame_unix_ms = pai_eyes::full_look::unix_ms().saturating_sub(age_ms);
                 (joint_history.head_moved_at(frame_unix_ms), age_ms)
             });
-            looked_at = Instant::now();
+            // Held to the cadence: a look begun within one of the old turns
+            // of its due time counts from that time, so a turn's own work
+            // never pushes the looks later (`pace`; four a second while
+            // following, not 3.95 to 3.98). A look that waited longer (for
+            // Light-ASD's read) counts from now.
+            let look_began = Instant::now();
+            looked_at = pai_eyes::pace::look_start(looked_at, every, look_began);
             // Keep the full frame for the known hold and,
             // with `PAI_EYES_MOUTH_FULL_LOOK=on`, `--full-look` and
             // `--mouth-model`, for the mouths' mesh
@@ -3220,7 +3246,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     })
                     .map_err(|error| error.to_string())
             });
-            spent += looked_at.elapsed();
+            spent += look_began.elapsed();
             // With --record on: the name held after this look, then its line.
             if let (Some(recorder), Some(mut record)) = (recorder.as_mut(), look_record.take()) {
                 record.known = who
@@ -3248,16 +3274,40 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
             }
         }
+        turns += 1;
         if reported_at.elapsed() >= REPORT_EVERY {
+            read_after_us.sort_unstable();
+            let at = |share: f64| {
+                read_after_us
+                    .get(((read_after_us.len().saturating_sub(1)) as f64 * share) as usize)
+                    .map_or(0.0, |us| *us as f64 / 1e3)
+            };
             eprintln!(
-                "pai-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look",
+                "pai-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look; {turns} turns, each frame read p50 {:.1} p95 {:.1} ms after its capture",
                 spent.as_secs_f32() * 1e3 / (looks + unreadable).max(1) as f32,
+                at(0.5),
+                at(0.95),
             );
+            turns = 0;
+            read_after_us.clear();
             (frames, looks, with_face, unreadable) = (0, 0, 0, 0);
             spent = Duration::ZERO;
             reported_at = Instant::now();
         }
-        std::thread::sleep(Duration::from_millis(5));
+        // Until the next frame can be read or, with a frame held, the next
+        // look is due; or any grant the voice gives (`voice/camera_permit`
+        // or the `eyes/permit` service); and never past the permission's
+        // life, so one that runs out (the voice gone) closes the camera on
+        // time (`pace`).
+        let now_us = pai_ipc::monotonic_us();
+        let look_due_us = latest.map(|_| {
+            now_us
+                + u64::try_from(every.saturating_sub(looked_at.elapsed()).as_micros()).unwrap_or(0)
+        });
+        let sleep = pace
+            .wait(now_us, look_due_us)
+            .min(permit.remaining().unwrap_or(Duration::ZERO));
+        permit.wait(sleep);
     }
 }
 
