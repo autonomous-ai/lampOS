@@ -92,6 +92,8 @@ enum Act {
     /// The capture peer sends nothing for half a second and then catches
     /// up, as a capture held up by the kernel re-tuning the SD/MMC host.
     CaptureStall,
+    /// A single slow read, with an intact sequence and no device reopen.
+    SlowRead(u64),
     /// The capture worker is held up 400 ms, its authority lapses and its
     /// microphone closes: it says so, and opens it again under a new epoch,
     /// as the worker does after a stall (#784).
@@ -209,6 +211,9 @@ enum PrivacyStart {
     Backwards,
     /// Fresh, then the 40th (200 ms in, the microphone allowed) 60 ms old.
     StaleAfterAllowed,
+    /// After permission, Controls goes silent or reports closed just once.
+    ControlsStall,
+    ControlsClosedOnce,
 }
 
 impl Script {
@@ -360,6 +365,7 @@ struct Run {
     /// When the conversation had returned and its teardown began, on the
     /// scenario clock.
     teardown_began_us: u64,
+    cycle_start_us: u64,
     /// Before the first child was spawned, and after every child was reaped,
     /// on the host clock: real process events, compared across runs.
     started_us: u64,
@@ -776,6 +782,9 @@ impl Peers {
             }
             Act::CaptureUnclocked => self.capture_unclocked = 3,
             Act::CaptureLag => self.capture_lag_us = 30_000,
+            Act::SlowRead(extra_us) => {
+                self.capture.as_mut().unwrap().origin_us += extra_us;
+            }
             Act::CaptureStall => {
                 // The device keeps its own 10 ms schedule (CaptureSchedule);
                 // what it read while the worker was held up comes after.
@@ -1582,9 +1591,15 @@ impl PrivacyPeer {
                 } else {
                     at
                 },
-                muted: self.muted.load(Ordering::SeqCst),
+                muted: self.muted.load(Ordering::SeqCst)
+                    || self.start == PrivacyStart::ControlsClosedOnce && self.sent == 40,
             });
-            self.next = crate::scenario_clock::instant() + Duration::from_millis(5);
+            let interval = if self.start == PrivacyStart::ControlsStall && self.sent == 39 {
+                Duration::from_secs(2)
+            } else {
+                Duration::from_millis(5)
+            };
+            self.next = crate::scenario_clock::instant() + interval;
         }
         Ok(())
     }
@@ -1680,7 +1695,10 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         capture: spawn("capture"),
         provider: spawn("provider"),
         privacy: spawn("privacy"),
-        privacy_controls: false,
+        privacy_controls: matches!(
+            script.privacy_start,
+            PrivacyStart::ControlsStall | PrivacyStart::ControlsClosedOnce
+        ),
         capture_held: false,
         privacy_receipts: false,
         ring: ring.into(),
@@ -1706,6 +1724,7 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
     // barrier. All coordinator and peer timestamps below share this scope;
     // the real watchdog still bounds both the conversation and its cleanup.
     let clock_scope = crate::scenario_clock::Scope::enter(SCENARIO_LIMIT).unwrap();
+    let cycle_start_us = monotonic_us();
     let mut owner = Controller::new(new_boot().unwrap(), now());
     let boot = owner.snapshot(now()).unwrap().boot();
     let mut startup = StartupEvents::default();
@@ -1832,6 +1851,7 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         trace: trace.iter().skip(first_event).cloned().collect(),
         boot,
         teardown_began_us,
+        cycle_start_us,
         started_us,
         finished_us,
         reaped_at,
@@ -2099,6 +2119,56 @@ fn capture_fault_during_output_cancels_the_answer_and_ends_the_run() {
         run.result
     );
     assert_eq!(run.outcomes()[&first(&run)], ["runtime_failed"]);
+}
+
+#[test]
+fn capture_recovers_only_beyond_the_continuity_limit() {
+    let gap = CaptureGap::default();
+    let previous = Some(100_000);
+    assert!(gap.before_frame(previous, 150_000).is_none());
+    assert!(gap.before_frame(previous, 150_001).is_some());
+    // Backward clocks are still for the detector to reject.
+    assert!(gap.before_frame(previous, 99_999).is_none());
+}
+
+/// #9998: a slow read can exceed detector continuity before the input
+/// lease expires. The next complete question must still be answered.
+#[test]
+fn a_slow_capture_read_inside_the_lease_does_not_end_the_voice() {
+    let _one = one_session();
+    let run = run(Script {
+        speech: 80..140,
+        ..Script::question(Answer::Complete(12))
+    }
+    .then(When::Block(30), Act::SlowRead(50_000)));
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    run.assert_invariants();
+    let gaps = run.events("capture_gap");
+    assert_eq!(gaps.len(), 1);
+    assert_eq!(gaps[0]["stalled_us"], 60_000);
+    assert_eq!(run.seen.starts.len(), 1);
+    assert_eq!(run.outcomes()[&first(&run)], ["audio_written_unscored"]);
+}
+
+#[test]
+fn a_slow_capture_read_cuts_the_question_before_any_more_audio_is_admitted() {
+    let _one = one_session();
+    let run = run(Script {
+        speech: 40..150,
+        actions: vec![
+            // 52 ms between frames, before the held turn's 60 ms cut.
+            (When::Block(60), Act::SlowRead(42_000)),
+            (When::Block(300), Act::Mute),
+        ],
+        ..Script::question(Answer::Complete(12))
+    });
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    run.assert_invariants();
+    let cancels = run.events("hand_control_cancel");
+    assert_eq!(cancels.len(), 1);
+    assert_eq!(cancels[0]["reason"], "capture_gap");
+    assert_eq!(run.seen.starts.len(), 1);
+    assert!(run.seen.ends.is_empty());
 }
 
 /// A capture held up for half a second, as the SD/MMC host's re-tune held
@@ -2966,6 +3036,93 @@ fn camera_loss_during_an_answer_revokes_only_sight() {
     let frames: usize = run.accepted(turn).iter().map(|c| c.frames).sum();
     assert_eq!(frames, 12 * PACKET);
     assert_eq!(run.events("listening_ready").len(), 1);
+}
+
+/// #9998. The first cycle has to give up its microphones. Drive the
+/// supervisor's next wait with a fresh gate, then answer on a new rig.
+/// Cycle clocks are independent, so measure from the first fresh open
+/// reading using the gate delay and the second cycle's logical time.
+#[test]
+fn a_controls_stall_or_one_closed_reading_recovers_without_a_tap() {
+    use crate::service_privacy::{self, WaitOutcome};
+    let _one = one_session();
+    for fault in [
+        PrivacyStart::ControlsStall,
+        PrivacyStart::ControlsClosedOnce,
+    ] {
+        let mut trace = SessionState::default();
+        let mut cycle = 0;
+        let delay = std::cell::Cell::new(None);
+        crate::coordinator::service::supervise(
+            &mut trace,
+            &mut None,
+            &Termination::inactive(),
+            |_, _| {
+                let Some(remaining) = delay.get() else {
+                    return Ok(WaitOutcome::Allowed);
+                };
+                let mut gate = crate::privacy::PrivacyGate::default();
+                for at in (0..remaining).step_by(5_000) {
+                    assert!(!gate.allowed(MonoTime::from_micros(at)));
+                }
+                for step in 0..=20 {
+                    let at = MonoTime::from_micros(remaining + step * 5_000);
+                    if gate.observe(step + 1, at, at, false) {
+                        assert_eq!(step * 5_000, crate::privacy::REOPEN_STABLE_US);
+                        return Ok(WaitOutcome::Allowed);
+                    }
+                }
+                panic!("stable open readings did not restore permission");
+            },
+            |trace, _| {
+                cycle += 1;
+                if cycle == 1 {
+                    let run = run_in(
+                        Script {
+                            privacy_start: fault,
+                            ..Script::question(Answer::Hold(12))
+                        },
+                        trace,
+                    );
+                    run.assert_invariants();
+                    let last = run.seen.last_privacy_us.unwrap();
+                    if fault == PrivacyStart::ControlsStall {
+                        assert!(
+                            service_privacy::is_unavailable(
+                                run.result.as_ref().unwrap_err().as_ref()
+                            ),
+                            "{:?}",
+                            run.result
+                        );
+                        delay.set(Some(last + 2_000_000 - run.teardown_began_us));
+                    } else {
+                        assert!(is_mute(&run.result), "{:?}", run.result);
+                        delay.set(Some(0));
+                    }
+                    return run.result;
+                }
+                // A 300 ms question leaves room for V1's 1.2 s trailing
+                // silence inside the two seconds, including both gates.
+                let run = run_in(
+                    Script {
+                        speech: 20..50,
+                        ..Script::question(Answer::Complete(12))
+                    },
+                    trace,
+                );
+                run.assert_invariants();
+                assert!(is_mute(&run.result), "{:?}", run.result);
+                let turn = first(&run);
+                assert_eq!(run.outcomes()[&turn], ["audio_written_unscored"]);
+                let answer = run.accepted(turn)[0].checked_us;
+                let elapsed = answer - run.cycle_start_us + crate::privacy::REOPEN_STABLE_US;
+                assert!(elapsed < 2_000_000, "{fault:?}: answer after {elapsed} us");
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(cycle, 2);
+    }
 }
 
 /// Physical mute during an answer, then privacy reopened at once, through

@@ -180,7 +180,7 @@ pub enum Activity {
 
 /// The longest a frame may come after the one before it, by capture time, and
 /// still be the next one heard.
-const CONTINUITY_US: u64 = 50_000;
+pub(crate) const CONTINUITY_US: u64 = 50_000;
 
 /// The most pauses kept for the shadow between takes ([`TurnDetector::take_pause_shadows`]).
 pub const PAUSE_SHADOWS: usize = 64;

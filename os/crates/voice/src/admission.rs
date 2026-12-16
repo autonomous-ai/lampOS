@@ -698,7 +698,8 @@ impl InputAdmission {
             Phase::Streaming(stream) | Phase::Draining(Some(stream)) => {
                 if stream.last_sequence.checked_add(1) != Some(audio.sequence)
                     || audio.captured_at_us < stream.last_read_at_us
-                    || audio.captured_at_us.saturating_sub(stream.last_read_at_us) > 50_000
+                    || audio.captured_at_us.saturating_sub(stream.last_read_at_us)
+                        > crate::activity::CONTINUITY_US
                     || at_us
                         .checked_sub(audio.captured_at_us)
                         .is_none_or(|age| age >= MAX_EVIDENCE_AGE_US)
@@ -776,7 +777,8 @@ fn validate_prefix(audio: &[ObservedAudio], lead_blocks: usize, at_us: u64) -> i
 fn validate_next(previous: &ObservedAudio, next: &ObservedAudio, at_us: u64) -> io::Result<()> {
     if previous.sequence.checked_add(1) != Some(next.sequence)
         || next.captured_at_us < previous.captured_at_us
-        || next.captured_at_us.saturating_sub(previous.captured_at_us) > 50_000
+        || next.captured_at_us.saturating_sub(previous.captured_at_us)
+            > crate::activity::CONTINUITY_US
         || next.captured_at_us > at_us
     {
         return Err(io::Error::other("candidate capture discontinuity"));
