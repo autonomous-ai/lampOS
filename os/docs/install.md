@@ -3402,7 +3402,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      as `lampos` with `RuntimeDirectory=lampos-skill-start`, 0755, kept
      past a stop, before lamp-tasks) and starts it while the folder is
      missing, so lamp-tasks' skill-start server binds on a lamp that runs
-     neither gateway. Once neither agent is there the unit is taken out;
+     neither gateway. Once no agent of the tap's is there the unit is taken out;
      the empty folder stays until the next boot.
    - **Model route:** lamp-cloud's forwarder,
      `http://127.0.0.1:7741/v1/deepseek`. Each namespace script reads the forwarder's

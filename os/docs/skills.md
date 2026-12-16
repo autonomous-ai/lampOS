@@ -7900,7 +7900,7 @@ the same code for both writers.
   again for a trigger (`ASKED_ONLY`): read as before. The exception is a
   line held as a watch by the #9798 judge, including #8079's asked task
   since #10238. On an OpenClaw
-  lamp (or Codex or Claude Code, #9646, #9647) whose agent does write a web make
+  lamp (or Codex, Claude Code or Gemini CLI, #9646, #9647, #10676) whose agent does write a web make
   as code (`net_code_by`), the watch rule did not hold before #9798
   (Twelve's P3 on #8706). Since #9798 (always on; its ROW PASS on #9851,
   9 Dec) the rule holds there too: an answer held as a watch on
@@ -7947,7 +7947,7 @@ the same code for both writers.
   the internet's route to the middle form's watch (clock/local known,
   90 m, `net`, `tell = "once_while_holding"`), as m1 to m3 were made; but
   on a lamp whose agent writes a web make as code (`net_code_by`,
-  OpenClaw, Codex or Claude Code), where such
+  OpenClaw, Codex, Claude Code or Gemini CLI), where such
   a skill is what it is told to write and is kept as before. m4's own comment says its script
   "only prints the line with the mark", so it likely never fetched: an
   agent's answer is also held when it hands its task back on the clock
