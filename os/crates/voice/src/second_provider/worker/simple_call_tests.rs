@@ -330,6 +330,26 @@ fn simple_call_room_talk_needs_both_faces_throughout_the_line() {
         judge(No, away, 5, false, false, "b", follow),
         Some(SIMPLE_ROOM_TALK)
     );
+    // The same two faces after a long read-back. Its kept prefix cannot
+    // tell us whether the lamp finished with a question.
+    for (ending, expected) in [
+        ("Shall I start it?", None),
+        ("Shall I start it", None),
+        ("It is done.", Some(SIMPLE_ROOM_TALK)),
+    ] {
+        let mut thread = crate::thread::Thread::new();
+        let at = Instant::now() - Duration::from_secs(8);
+        thread.person("Read the plan.", true, at);
+        for _ in 0..12 {
+            thread.lamp(8, "Here is the next step in your plan for tomorrow. ", at);
+        }
+        thread.lamp(8, ending, at);
+        assert!(!thread.lamp_asked(9));
+        *crate::thread::THREAD.lock().unwrap() = thread;
+        let result = judge(No, away, 5, false, false, "b", "Yes.");
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        assert_eq!(result, expected, "{ending}");
+    }
     for (caller, facing, frames, called, asked, boot, words) in [
         (Yes, away, 5, false, false, "b", follow),
         (Unknown, away, 5, false, false, "b", follow),

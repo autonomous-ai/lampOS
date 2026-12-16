@@ -11488,9 +11488,17 @@ impl Heeding {
                 seen.began_us,
                 &seen.heard,
             );
+            // The question can fall beyond the transcript kept in the thread.
+            // Use the same evidence here and when deciding whether to offer tools.
+            let asked = own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
+                && crate::thread::current(self.thread.as_deref(), |thread| {
+                    thread.lamp_asked(request) || thread.lamp_asked_by_its_end(request)
+                })
+                .unwrap_or_default();
             // #10753: only an unnamed continuation can be room talk.
             // An explicit call or a reply to our question keeps priority.
             if own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
+                && !asked
                 && !lamp_asked
                 && !walk_holds
                 && !crate::spoken_stop::is_stop_request(heard)
@@ -11550,12 +11558,7 @@ impl Heeding {
             // the lamp's own question (the First builder on #7570, 7 Dec
             // 12:52): a stray "forty five minutes" must not change a plan.
             let going_on = own == crate::attention::Verdict::Play(SIMPLE_GOING_ON);
-            self.unasked = (going_on
-                && !crate::thread::current(self.thread.as_deref(), |thread| {
-                    thread.lamp_asked(request) || thread.lamp_asked_by_its_end(request)
-                })
-                .unwrap_or_default())
-            .then_some(request);
+            self.unasked = (going_on && !asked).then_some(request);
             if self.unasked.is_some() {
                 eprintln!(
                     "pai-voice second: request {request}: no app's tools offered: begun within 20 s of the lamp's words, which asked nothing, with no \"Hey Lamp\""
