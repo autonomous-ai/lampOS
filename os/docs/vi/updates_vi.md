@@ -53,6 +53,11 @@ trình đóng gói, trình tạo tập lệnh với cả sáu tổ hợp kỹ n�
 GitHub sang CDN. Gói kỹ năng cùng 83 tệp unit đã được đối chiếu với bản kê
 phát hành có chữ ký.
 
+Trên đèn đã cài Codex hoặc Claude từ bản 21365, trình cập nhật nhận diện
+chính xác từng byte của tập lệnh khởi chạy cũ và đưa nó về nội dung bản
+21233 mà không cài lại gói. Nếu người dùng đã chỉnh sửa tập lệnh, trình
+cập nhật không ghi đè.
+
 Hai thay đổi có chủ đích là bỏ tên công tắc cũ khỏi chú thích trong tệp
 cấu hình bổ sung của CDN (#10932) và đổi tiêu đề lược đồ kỹ năng thành
 PhysicalAI (#10971). Mỗi phép thử chỉ áp dụng đúng thay đổi tương ứng lên

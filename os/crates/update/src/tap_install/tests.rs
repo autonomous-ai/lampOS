@@ -913,6 +913,54 @@ fn the_install_writes_the_namespace_and_the_work_folder() {
     }
 }
 
+/// These hashes are from the two WRAPPER_TEXT literals at 6b7e209d35.
+/// A changed path in a comment must neither strand a tap nor authorize edits.
+#[test]
+fn a_21365_tap_refreshes_to_21233_but_an_edited_wrapper_stays_foreign() {
+    for (engine, shipped, stable, digest) in [
+        (
+            &codex_install::ENGINE,
+            include_str!("codex-21365.sh"),
+            include_str!("../../tests/fixtures/21233/codex.fixture"),
+            "d41c315e8dd724c937c1e0f4a732d48fe4dd6883fa51a86cad39c5726e81d0c9",
+        ),
+        (
+            &claude_install::ENGINE,
+            include_str!("claude-21365.sh"),
+            include_str!("../../tests/fixtures/21233/claude.fixture"),
+            "9464123257c23efea350c4a22b34b3f0af219560c20fe90f96624fd3bc5e69d2",
+        ),
+    ] {
+        assert_eq!(crate::manifest::sha256_hex(shipped.as_bytes()), digest);
+        let lamp = Lamp::new();
+        let mut systemd = Fake::default();
+        round(&lamp, engine, true, &mut systemd);
+        one_shot(&lamp, engine, PLENTY, Some("pinned"));
+        let path = lamp.at(engine.wrapper);
+        fs::write(&path, shipped).unwrap();
+        assert!(wrapper_ours(lamp.root(), engine));
+        assert!(!present(lamp.root(), engine, Shown::default()));
+
+        let said = round(&lamp, engine, false, &mut systemd).unwrap();
+        assert_eq!(said.install, "installing");
+        let (said, ran) = one_shot(&lamp, engine, PLENTY, Some("pinned"));
+        assert_eq!(said.unwrap().install, "installed");
+        assert!(!ran.contains(&npm_ci_argv(engine)));
+        assert_eq!(fs::read_to_string(&path).unwrap(), stable);
+        assert!(wrapper_ours(lamp.root(), engine));
+        assert!(present(lamp.root(), engine, Shown::default()));
+
+        let edited = shipped.replace("os/docs/install.md", "local/docs/install.md");
+        fs::write(&path, &edited).unwrap();
+        assert!(!wrapper_ours(lamp.root(), engine));
+        round(&lamp, engine, true, &mut systemd);
+        let (said, ran) = one_shot(&lamp, engine, PLENTY, Some("pinned"));
+        assert_eq!(said.unwrap().error.as_deref(), Some("foreign_wrapper"));
+        assert!(ran.is_empty());
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+    }
+}
+
 /// #9646 #9647: an install of before the namespace (its plain wrapper, no
 /// namespace script) is this installer's: the next round, with no tap,
 /// asks the one-shot again, which writes the entry points alone (no npm

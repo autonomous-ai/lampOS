@@ -50,6 +50,11 @@ of skills, tasks and the shared agent path, the staged Python files, and a
 test migration from the GitHub feed. The published skills bundle and the
 83 published unit files were checked against the signed release manifest.
 
+A lamp may already have installed Codex or Claude from 21365. The updater
+recognizes each exact 21365 wrapper as a previous version and refreshes it to
+the 21233 bytes without reinstalling the package. A locally edited wrapper
+still fails the ownership check and is left alone.
+
 Two changes are deliberate. The CDN migration no longer names the retired
 switch in its drop-in (#10932). The skill schema title says PhysicalAI
 (#10971). Each test applies just that edit to the historical bytes before
