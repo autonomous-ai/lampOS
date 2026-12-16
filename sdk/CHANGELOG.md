@@ -34,6 +34,8 @@ See [the simulator commands](guide/cli.md#sim--a-simulated-lamp-with-no-lamp).
 The topic reference and `pai info` give units and meanings for the robot's senses.
 The catalogs also include `brain/events` and `tasks/engines`.
 
+- The apps guide has a Run your app section: the second install (`lampos`), `app.json`, `pai app check` and a run against `FakeLamp`. When a program entry is missing and the folder contains `app.json` and `src/`, `pai deploy` explains how to try the app with `FakeLamp`.
+
 ## 0.1.113rc4 · release candidate 4
 
 The bridge starts after setup by default. Discovery, setup and connection diagnostics
@@ -47,8 +49,6 @@ For one release, existing names and the new names reach the same stream or servi
 MCP lists `robot_*` tools and accepts existing `lamp_*` calls with the same permissions.
 
 The simulator and bridge set both `PAI_APP` and `LAMP_APP` so `pai.deployed()` works with either name.
-
-- The apps guide has a Run your app section: the second install (`lampos`), `app.json`, `pai app check` and a run against `FakeLamp`. When a program entry is missing and the folder contains `app.json` and `src/`, `pai deploy` explains how to try the app with `FakeLamp`.
 
 ## 0.1.113rc3 · release candidate 3
 
