@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-When your person says **"open the lamp dashboard"**: open `goals/index.html` from this repo in their browser (`open goals/index.html` on a Mac, `xdg-open goals/index.html` on Linux). It reads the newest `goals/Goals.md` by itself; nothing else is needed.
+When your person says **"open the lamp dashboard"**: open `team/goals/index.html` from this repo in their browser (`open team/goals/index.html` on a Mac, `xdg-open team/goals/index.html` on Linux). It reads the newest `team/goals/Goals.md` by itself; nothing else is needed.
 
 A session that opens with "you are <name>" is a lampOS builder's: read `os/docs/joining.md` as it is on `origin/main` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
 
@@ -92,7 +92,7 @@ When the user explicitly says to commit:
 
 **Exception for lampOS builders (the owner, 2026-10-15 19:36: "change it!",
 after being told builders stopped at every commit waiting for a person).** A
-lampOS builder (a session working as a builder named in `builders/`,
+lampOS builder (a session working as a builder named in `team/builders/`,
 as `os/docs/joining.md` describes) **may commit and push its own branches
 without asking**: `<name>/*` and `lamp-<name>`, once the change passes its gate
 (the checks its task and role file name). The rest of this section still
@@ -148,7 +148,7 @@ Rules:
 **Exception for lampOS builders (the owner, 2026-12-11: "don't ask for
 permission for normal work"; 2026-12-13 09:05: "The team should never go to
 me. They should go to you and you approve it.").** A lampOS builder (a session
-working as a builder named in `builders/`, as `os/docs/joining.md`
+working as a builder named in `team/builders/`, as `os/docs/joining.md`
 describes) **does not ask the owner**. It may `ssh` to its team's test lamp
 for its own reviewed work under the lamp's lock, with no one's yes, as
 joining.md's "How we work, every team" says. Anything beyond that (another

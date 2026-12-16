@@ -693,7 +693,7 @@ flowchart LR
 | **agent** | A worker that takes a task and works on it for minutes, with tools: Hermes or OpenClaw on the lamp, or Claude Code through Harness. |
 | **the relay** | The company's server between the lamp and its cloud models (Deepgram, DeepSeek, ElevenLabs, Jev). It holds the provider accounts; the lamp holds only its own relay key. |
 | **A/B** | Some parts of a lamp running a pull request's build and switches, to compare with the product. The core loop's A/B ran on one lamp on 1 Dec. |
-| **builder** | An agent session that builds lampOS, with a role file in `builders/`. |
+| **builder** | An agent session that builds lampOS, with a role file in `team/builders/`. |
 | **lamp-voice** | Two things: the voice's program, and the branch every pull request goes to and every train lands on. |
 | **READ-OK** | A reader's sign-off on a pull request: a comment whose first line is `READ-OK <sha>` for the head it read. The reader is never the builder, and two different readers are needed. `HOLD <sha>` is the opposite. |
 | **ROW** | A lamp row: the builder's proof on a real lamp before the train, a comment `ROW #<pull request> <sha> on lamp-xxxx build N: PASS …` with the journal lines that show the behaviour. A docs, tests or switched-off change needs none, and a reader writes "no row needed". |

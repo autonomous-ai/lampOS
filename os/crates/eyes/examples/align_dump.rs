@@ -1,4 +1,4 @@
-//! The face print's NPU calibration crops (#8964, `training/npu-yunet/`,
+//! The face print's NPU calibration crops (#8964, `models/training/npu-yunet/`,
 //! "The face print"): pictures made into the recogniser's input by the
 //! eyes' own code, `Picture::from_rgb` and `who::align`, so the crops the
 //! converter calibrates on are cut exactly as the eyes cut them.

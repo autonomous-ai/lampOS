@@ -1,7 +1,7 @@
 # The production test cases, version 0: how each check in the coverage
 # matrix is run, by whom, with what, and what it leaves as evidence.
 #
-# The matrix (production/matrix-v0.toml, #1785) says WHAT is checked;
+# The matrix (os/crates/station/production/matrix-v0.toml, #1785) says WHAT is checked;
 # a case here says HOW. Every case names the matrix check ids it covers, so
 # `rtm.py` can build the traceability matrix and find gaps: a check with no
 # case, a case with no script, a limit not set.
@@ -10,7 +10,7 @@
 # HARDWARE LEAD (`approved = false`), as the matrix's are. A changed case is a
 # new version of this file, never an edit made to pass a unit.
 #
-# Who runs a case: a hardware builder (builders/HARDWARE-TEMPLATE.md) runs the
+# Who runs a case: a hardware builder (team/builders/HARDWARE-TEMPLATE.md) runs the
 # `agent` steps and asks its person for the `person` steps. A question the
 # person does not answer is `not_checked`, never a pass. A qualification case
 # can wear or damage a unit: it runs only with the person's yes at the lamp
@@ -38,7 +38,7 @@
 
 [suite]
 version = "0"
-matrix = "production/matrix-v0.toml"
+matrix = "os/crates/station/production/matrix-v0.toml"
 approved = false
 
 # ── Routine: every lamp, every run ──────────────────────────────────────────

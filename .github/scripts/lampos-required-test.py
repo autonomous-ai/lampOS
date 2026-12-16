@@ -39,7 +39,7 @@ class Required(unittest.TestCase):
 
     def test_paths(self):
         self.runs = []
-        self.files = ["os/docs/joining.md", "goals/a.json"]
+        self.files = ["os/docs/joining.md", "team/goals/a.json"]
         self.assertEqual(gate["evaluate"](SHA, 7)[0], "success")
         self.assertEqual(gate["evaluate"](SHA, None)[0], "pending")
         self.files.append("os/crates/a/src/lib.rs")

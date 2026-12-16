@@ -13,7 +13,7 @@ before inference. Keep the default Cargo target directory.
 ```sh
 cargo build --locked --release -p pai-name
 cache="$PWD/.cache/stop"
-(cd training/stop && UV_PROJECT_ENVIRONMENT="$cache/venv" uv sync --locked --python 3.12)
+(cd models/training/stop && UV_PROJECT_ENVIRONMENT="$cache/venv" uv sync --locked --python 3.12)
 mkdir -p "$cache/oww" "$cache/piper"
 for f in melspectrogram.onnx embedding_model.onnx; do
     curl -fLsS "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/$f" -o "$cache/oww/$f"
@@ -26,8 +26,8 @@ done
 ## Run and read the result
 
 ```sh
-sh training/name/run.sh test_quick.py
-sh training/name/run.sh quick "Hey Reachy" --near "Hey Richie" --near "Hey Ricky" \
+sh models/training/name/run.sh test_quick.py
+sh models/training/name/run.sh quick "Hey Reachy" --near "Hey Richie" --near "Hey Ricky" \
     --near "Hey peechy" --near "Hey Rita" --near "Hey Richard"
 ```
 

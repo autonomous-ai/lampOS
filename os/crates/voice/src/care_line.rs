@@ -263,7 +263,7 @@ pub fn country_of_zone(zone: &str) -> Option<&'static str> {
     }
 }
 
-/// The zone the lamp's images ship set to (`scripts/imager`), kept by
+/// The zone the lamp's images ship set to (`robots/lamp/imager`), kept by
 /// setup when the app sends none it knows: it may never have been set.
 pub const IMAGE_ZONE: &str = "America/New_York";
 

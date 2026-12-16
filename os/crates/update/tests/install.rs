@@ -9673,7 +9673,7 @@ fn the_product_carries_guard_modes_texts_alone() {
 }
 
 /// Debian's openresolv file as the V2 image leaves it
-/// (`scripts/imager/build-orangepi-v2.sh`): `name_servers=`, which
+/// (`robots/lamp/imager/build-orangepi-v2.sh`): `name_servers=`, which
 /// openresolv puts before the router's.
 const RESOLVCONF_V2_IMAGE: &str = include_str!("fixtures/resolvconf-v2-image.conf");
 
@@ -9764,7 +9764,7 @@ fn the_v2_image_keeps_cloudflare_and_google_and_never_names_chinas_servers() {
     // Read at run time, not `include_str!`: the script is outside os/,
     // so a lampOS-only copy must still build and run this crate's tests
     // (`repo_file`, #9220): skipped there, failing in CI.
-    let Some(script) = repo_file::path("scripts/imager/build-orangepi-v2.sh") else {
+    let Some(script) = repo_file::path("robots/lamp/imager/build-orangepi-v2.sh") else {
         return;
     };
     let imager = fs::read_to_string(&script).unwrap();

@@ -17,8 +17,8 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// The paths of `docs/…/*.md` and `builders/…` named in strings in `text`'s
-/// code, its line comments left out, from `docs/` or `builders/` on.
+/// The paths of `docs/…/*.md` and `team/builders/…` named in strings in `text`'s
+/// code, its line comments left out, from `docs/` or `team/builders/` on.
 fn named_in(text: &str) -> Vec<String> {
     let mut named = Vec::new();
     for line in text.lines() {
@@ -28,7 +28,7 @@ fn named_in(text: &str) -> Vec<String> {
             if index % 2 == 0 {
                 continue;
             }
-            for start in ["docs/", "builders/"] {
+            for start in ["docs/", "team/builders/"] {
                 let Some(at) = part.find(start) else {
                     continue;
                 };
@@ -39,7 +39,7 @@ fn named_in(text: &str) -> Vec<String> {
                 let plain = path
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || "_./-".contains(c));
-                if plain && (start == "builders/" || path.ends_with(".md")) {
+                if plain && (start == "team/builders/" || path.ends_with(".md")) {
                     named.push(path.to_owned());
                 }
             }
@@ -82,7 +82,7 @@ fn every_doc_a_crate_reads_is_registered_for_review() {
         .unwrap()
         .0;
     for (path, file) in read {
-        let prefix = if path.starts_with("builders/") {
+        let prefix = if path.starts_with("team/builders/") {
             ""
         } else {
             "os/"
@@ -103,7 +103,7 @@ fn the_scan_sees_paths_in_strings_and_not_in_comments_or_prose() {
         let other = fs::read_to_string(root.join("docs/verification/x/README.md"));
         // See docs/memory.md for why.
         #[ignore = "requires the pinned model; see docs/endpoint-pilot.md"]
-        let role = Path::new("../builders/pipeline.md");
+        let role = Path::new("../team/builders/pipeline.md");
         let picture = include_bytes!("../../../docs/verification/x/face.png");
     "#;
     assert_eq!(
@@ -111,7 +111,7 @@ fn the_scan_sees_paths_in_strings_and_not_in_comments_or_prose() {
         [
             "docs/install.md",
             "docs/verification/x/README.md",
-            "builders/pipeline.md"
+            "team/builders/pipeline.md"
         ]
     );
 }

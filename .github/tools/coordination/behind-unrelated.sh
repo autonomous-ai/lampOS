@@ -9,7 +9,7 @@
 #   - the files lamp-voice gained and the files the train changes are disjoint (renames count as both paths), and
 #   - no gained file is a build input: nothing under os/crates/, no Cargo.* anywhere, nothing under
 #     .github/workflows/, and no other file the lampOS ARM64 run takes (lampos-arm64.yml's pull_request paths: os/**
-#     but the docs' Markdown and builders/, with the docs it takes back in, plus its .github scripts and the
+#     but the docs' Markdown and team/builders/, with the docs it takes back in, plus its .github scripts and the
 #     promote tools). The crates' tests read os/deploy, skills, os/etc and those docs, and ci_paths.rs
 #     keeps that list complete, so a gained change there could break the train's tests unseen.
 # Anything else rebuilds, as before. The input test is lib.sh's coord_input, shared with the lanes (part 3); it also

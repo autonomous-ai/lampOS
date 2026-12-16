@@ -16,7 +16,7 @@ use tract_onnx::prelude::*;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-/// `models/blendshapes/SOURCE.md`: made by `training/mouth/make.sh`, never
+/// `models/blendshapes/SOURCE.md`: made by `models/training/mouth/make.sh`, never
 /// committed here.
 pub const MODEL_FILE: &str = "face_blendshapes.onnx";
 pub const MODEL_BYTES: u64 = 1_882_583;
@@ -274,12 +274,12 @@ mod tests {
         assert!(Reader::load(Path::new("/nonexistent/face_blendshapes.onnx")).is_err());
     }
 
-    /// With the model made by `training/mouth/make.sh` in
+    /// With the model made by `models/training/mouth/make.sh` in
     /// `os/.cache/mouth/`: tract runs it, and its scores for set points
     /// are the ones ONNX Runtime gives (`blendshapes_parity.py` compares
     /// that with TFLite).
     #[test]
-    #[ignore = "needs face_blendshapes.onnx from training/mouth/make.sh"]
+    #[ignore = "needs face_blendshapes.onnx from models/training/mouth/make.sh"]
     fn the_pinned_model_scores_52_movements() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.cache/mouth")

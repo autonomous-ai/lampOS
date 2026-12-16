@@ -6,7 +6,7 @@
 
 A pull request passes when:
 - it is open and not a draft;
-- it is text only (Markdown or root goals/ skipped by both build filters), or has a READ-OK
+- it is text only (Markdown or team/goals/ skipped by both build filters), or has a READ-OK
   by a reader other than its author at its head, or at an earlier head with the same patch
   (each commit's own +/- lines identical: a plain rebase keeps a read, joining.md);
 - every HOLD on it is lifted: by a later READ-OK from the HOLD's own writer, or by the PM's recorded lift: a
@@ -315,7 +315,7 @@ def text_only(files, count):
     if not files or len(files) != count:
         return False
     paths = [f["filename"] for f in files] + [f["previous_filename"] for f in files if "previous_filename" in f]
-    if not all(path.endswith(".md") or path.startswith("goals/") for path in paths):
+    if not all(path.endswith(".md") or path.startswith("team/goals/") for path in paths):
         return False
     scripts = Path(__file__).resolve().parent
     # A document embedded by a crate still needs a reader even without a build.

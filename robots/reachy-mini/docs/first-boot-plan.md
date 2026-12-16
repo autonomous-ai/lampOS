@@ -556,7 +556,7 @@ After everything works, update:
 
 The Reachy image build follows the **same pattern lamp/intern-v2 already use**:
 the imager does not build on a stock vendor image — it builds on a base image
-**captured from a known-good device**. See `scripts/imager/README.md`
+**captured from a known-good device**. See `robots/lamp/imager/README.md`
 ("Base image — per device type"). The Pollen GitHub release image
 (`recovery.md` Level D) is a **recovery fallback only**, not the build base.
 
@@ -581,7 +581,7 @@ sudo dd if=/dev/rdiskX bs=8m | xz -T0 -c > reachy-mini-base-v<pollen-ver>.img.xz
 ```
 
 Store it as the imager base, following the lamp/intern layout:
-`scripts/imager/input/reachy-mini/golden-reachy-dev.img.xz`. Optionally mirror it
+`robots/lamp/imager/input/reachy-mini/golden-reachy-dev.img.xz`. Optionally mirror it
 to the Autonomous CDN like the other bases:
 `gs://s3-autonomous-upgrade-3/os/imager/base/golden-reachy-dev.img.xz`.
 
@@ -644,4 +644,4 @@ worth building when shipping multiple Reachy units; for a single dev unit,
 - [Reflash guide](https://huggingface.co/docs/reachy_mini/platforms/reachy_mini/reflash_the_rpi_ISO)
 - [BLE reset](https://wiki.seeedstudio.com/reachymini_platforms_reachy_mini_reset/)
 - [Autonomous setup.sh](../../../scripts/provision/setup.sh)
-- [Autonomous imager](../../../scripts/imager/README.md)
+- [Autonomous imager](../../../robots/lamp/imager/README.md)

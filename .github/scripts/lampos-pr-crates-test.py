@@ -121,7 +121,7 @@ class Planning(unittest.TestCase):
             for workflow in (ARM, CLIPPY):
                 self.assertIn("      - '" + prefix + "**'", workflow)
         with patch.object(selector, "changes", return_value=[("M", ("dev/bridge/src/main.rs",)),
-                                                             ("M", ("production/matrix-v1.toml",))]), patch.object(
+                                                             ("M", ("os/crates/station/production/matrix-v1.toml",))]), patch.object(
                 selector.subprocess, "check_output", return_value=json.dumps(self.meta)):
             self.assertEqual(list(selector.quick_tests([])),
                              [("os", ["-p", "lamp-bridge", "-p", "pai-station"])])
@@ -219,20 +219,20 @@ class Contracts(unittest.TestCase):
             ["git", "ls-files", "-z", "--", "os/crates/**/*.rs"], cwd=ROOT)
         count = len([p for p in paths.split(b"\0") if p])
         lines = subprocess.check_output(
-            ["git", "grep", "-I", "-h", "-e", "docs/", "-e", "builders/", "--",
+            ["git", "grep", "-I", "-h", "-e", "docs/", "-e", "team/builders/", "--",
              "os/crates/**/*.rs", ":(exclude)os/crates/update/tests/it/ci_paths.rs"],
             cwd=ROOT).decode(errors="replace")
         for line in lines.splitlines():
             for literal in line.split("//", 1)[0].split('"')[1::2]:
-                match = re.search(r"(?:^|/)((?:docs|builders)/[A-Za-z0-9_./-]+)$", literal)
-                if match and (match[1].startswith("builders/") or match[1].endswith(".md")):
-                    reads.add(match[1] if match[1].startswith("builders/") else "os/" + match[1])
+                match = re.search(r"(?:^|/)((?:docs|team/builders)/[A-Za-z0-9_./-]+)$", literal)
+                if match and (match[1].startswith("team/builders/") or match[1].endswith(".md")):
+                    reads.add(match[1] if match[1].startswith("team/builders/") else "os/" + match[1])
         self.assertGreater(count, 100)
         self.assertIn("os/docs/switches.md", reads)
         for workflow in (ARM, CLIPPY):
             paths = re.findall(r"^      - '([^']+)'$", workflow.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0], re.M)
             for path in reads:
-                excluded = "!builders/**" if path.startswith("builders/") else "!os/docs/**/*.md"
+                excluded = "!team/builders/**" if path.startswith("team/builders/") else "!os/docs/**/*.md"
                 self.assertIn(excluded, paths)
                 self.assertNotIn(path, paths)
                 self.assertEqual(selector.whole_reason(path), "read-document", path)

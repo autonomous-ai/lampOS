@@ -12,13 +12,13 @@ To build something for your lamp, start with the [developer guide](../dev/README
 | [`os/`](./) | The Rust workspace, runtime services, docs, SDK, tools and deployment files. |
 | [`dev/`](../dev/) and [`examples/`](../examples/) | Developer kit, guides and example projects. |
 | [`skills/`](../skills/) and [`skill-creator/`](../skill-creator/) | Bundled skills and authoring tools. |
-| [`models/`](../models/) and [`training/`](../training/) | Model files and training tools. |
-| [`builders/`](../builders/) | Builder roles. |
-| [`production/`](../production/) | Production station matrices. |
+| [`models/`](../models/) and [`models/training/`](../models/training/) | Model files and training tools. |
+| [`team/builders/`](../team/builders/) | Builder roles. |
+| [`os/crates/station/production/`](../os/crates/station/production/) | Production station matrices. |
 | [`lamp-school/`](../lamp-school/) | The lamp school site. |
 | [`robots/`](../robots/) | Hardware files and instructions for each robot. |
-| [`goals/`](../goals/Goals.md) | Product goals and the measurements used to track them. |
-| [`scripts/imager/`](../scripts/imager/) | The Orange Pi image builder. See the [installation guide](docs/install.md). |
+| [`team/goals/`](../team/goals/Goals.md) | Product goals and the measurements used to track them. |
+| [`robots/lamp/imager/`](../robots/lamp/imager/) | The Orange Pi image builder. See the [installation guide](docs/install.md). |
 
 The planned robot format requires two files per robot.
 
@@ -72,7 +72,7 @@ establish that Linux formatting was checked.
 | `lamp-voice` | Finite directed qualification with separate capture, speaker, physical privacy and provider processes, optional ring and camera workers; continuous service and complete failure isolation remain in progress. |
 | `lamp-observer` | Mac room recording and native microphone permission preflight; explicit cached iMac-speaker playback with delivery/failure evidence. |
 | `lamp-voice-eval` | Event-triggered conversation acceptance runner and evaluator: pre-registered scenarios, append-only attempt ledger, fake runtime, trace import and a prepared physical runner. See [voice evaluation](docs/voice-eval.md). |
-| `lamp-station` | A production test station's record of one run, passes included, and its verdict, from the lamp's self-test, the station's answers and the versioned coverage matrix (`production/`). Runs on the station, never on a lamp. See [production testing](docs/production-testing.md). |
+| `lamp-station` | A production test station's record of one run, passes included, and its verdict, from the lamp's self-test, the station's answers and the versioned coverage matrix (`os/crates/station/production/`). Runs on the station, never on a lamp. See [production testing](docs/production-testing.md). |
 | `lamp-peek` | The owner's [monitor](docs/peek.md) opens on the local network by one-time link from the app. Off by default. Its timeline includes words heard and said. |
 
 See the [directed runtime](docs/live-runtime.md),

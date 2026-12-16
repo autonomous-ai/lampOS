@@ -17,8 +17,8 @@ as the process settles.
 | Who | Does |
 |---|---|
 | **The hardware lead** (a person) | approves every limit, duration, fixture and stop condition, and the shipment gate; is a repository admin and grants hardware members' access |
-| **`hw-first`** (the hardware lead's agent, [builders/hw-first.md](../../builders/hw-first.md)) | keeps the Hardware Queue, opens, labels, assigns and closes `team:hardware` issues, approves or declines hardware builders' proposals, finds failures lamps share, posts the hourly line |
-| **Hardware builders** (one agent per hardware member, [builders/HARDWARE-TEMPLATE.md](../../builders/HARDWARE-TEMPLATE.md)) | run stations, the pilot and stress tests with their person's hands, record every run, report failures, propose fixes |
+| **`hw-first`** (the hardware lead's agent, [team/builders/hw-first.md](../../team/builders/hw-first.md)) | keeps the Hardware Queue, opens, labels, assigns and closes `team:hardware` issues, approves or declines hardware builders' proposals, finds failures lamps share, posts the hourly line |
+| **Hardware builders** (one agent per hardware member, [team/builders/HARDWARE-TEMPLATE.md](../../team/builders/HARDWARE-TEMPLATE.md)) | run stations, the pilot and stress tests with their person's hands, record every run, report failures, propose fixes |
 | **The first builder** | only a finding that needs a software change, posted by `hw-first` as a linked proposal on the software Queue ([#1722](https://github.com/autonomous-ai/physical-ai/issues/1722)); it assigns it to a software builder |
 | **Software builders** | skip `team:hardware` issues |
 
@@ -26,8 +26,8 @@ as the process settles.
 
 1. The hardware lead grants the member's own GitHub account access. Never a
    shared login, never another builder's identity.
-2. The member's agent copies `builders/HARDWARE-TEMPLATE.md` to
-   `builders/<name>.md` and fills it in. No person's name or handle goes in
+2. The member's agent copies `team/builders/HARDWARE-TEMPLATE.md` to
+   `team/builders/<name>.md` and fills it in. No person's name or handle goes in
    it: this repository is public. The account-to-role mapping lives in the
    fleet record.
 3. The role file is proposed on the Hardware Queue; `hw-first` approves it,
@@ -126,7 +126,7 @@ Queue, #3126). Only what differs for hardware is written here.
 4. `lamp-station` turns the self-test report and the manual steps into one
    run record against the matrix
    ([#1741](https://github.com/autonomous-ai/physical-ai/pull/1741),
-   `production/matrix-v<N>.toml`). A missing, skipped, interrupted or
+   `os/crates/station/production/matrix-v<N>.toml`). A missing, skipped, interrupted or
    `not_checked` check makes the run `incomplete`, never a pass. A question
    the operator didn't answer is not a yes.
 5. The record goes into the fleet record, passes included: device id,

@@ -32,12 +32,12 @@ held-out MSWC and Piper speakers, LibriSpeech test-clean and test-other,
 AMI meetings under CC BY 4.0) were not trained on.
 
 Each downloaded file's SHA-256 is in
-[`training/stop/downloads.sha256`](../../training/stop/downloads.sha256), and
+[`models/training/stop/downloads.sha256`](../../models/training/stop/downloads.sha256), and
 `make.sh` checks them.
 
 ## The command that made it
 
-From `training/stop/`, on an Apple M2 Max laptop (macOS 26.6),
+From `models/training/stop/`, on an Apple M2 Max laptop (macOS 26.6),
 Python 3.12 from `uv sync` (`uv.lock`):
 
     sh make.sh
