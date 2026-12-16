@@ -312,8 +312,10 @@ hình và chuyển nhóm dịch vụ. Trình cập nhật phải khởi động 
 quyền gắn kết.
 
 Lần chuyển đầu tiên cần đủ 22 tệp mô hình và thông báo trong danh mục
-đã ký (244.495.855 byte). Trước khi dừng dịch vụ, tác vụ kiểm tra chỗ trống
-cho bản sao cục bộ và đối chiếu kích thước cùng SHA-256 đã ký trong khi
+đã ký (244.495.855 byte). Sau khi tải chương trình và trước khi dừng dịch
+vụ, tác vụ kiểm tra dung lượng trống trên phân vùng `/opt/pai` cho các
+chương trình chính và phụ, mô hình và phần dự phòng đã cấu hình. Tác vụ
+đối chiếu kích thước cùng SHA-256 đã ký trong khi
 sao chép từng tệp từ `/opt/lampOS`. Liên kết nguồn duy nhất được chấp nhận
 là `current` của Voice trỏ đến phiên bản đã duyệt trên 21233 hoặc 21434.
 Tác vụ mở trực tiếp thư mục đó. Ba tệp nằm cạnh chương trình Voice mới

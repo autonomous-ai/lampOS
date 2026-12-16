@@ -4701,8 +4701,10 @@ checks each person's data, installs the settings and switches the service
 graph. The updater must restart with the expected mount permissions.
 
 The first switch requires all 22 model and notice files in the signed
-catalog (244,495,855 bytes). Before stopping services, the job reserves
-space for a local copy and checks each file under `/opt/lampOS` against
+catalog (244,495,855 bytes). After downloading the programs and before
+stopping services, the job checks free space on the `/opt/pai` volume for
+all programs, companions, models and the configured reserve. It checks
+each file under `/opt/lampOS` against
 its signed size and SHA-256 as it copies. The only source link it accepts
 is Voice's `current`, pointing to a reviewed version on 21233 or 21434.
 It opens that directory directly. Three files go beside the candidate

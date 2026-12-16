@@ -118,6 +118,16 @@ impl<'a> Tree<'a> {
         Ok(())
     }
 
+    pub(super) fn required(&self, total: u64) -> Option<u64> {
+        let subtotal = self
+            .files
+            .iter()
+            .try_fold(total, |n, asset| n.checked_add(asset.file.size))?;
+        self.dirs
+            .values()
+            .try_fold(subtotal, |n, dir| dir.required(n))
+    }
+
     pub(super) fn reserve(&self, dir: &File) -> io::Result<()> {
         for (name, child) in &self.dirs {
             child.reserve(&destination(dir, name, true)?)?;
@@ -226,6 +236,22 @@ mod tests {
             m.sha256 = manifest::sha256_hex(m.path.as_bytes());
         }
         (tmp, root, files, build)
+    }
+
+    #[test]
+    fn destination_space_counts_all_models_and_preserves_the_floor() {
+        let (_tmp, _, _, mut build) = super::super::tests::fixture();
+        let binary_bytes = plan(&build)
+            .unwrap()
+            .iter()
+            .try_fold(0, |n, p| p.tree.required(n))
+            .unwrap();
+        build.models = install::models().unwrap();
+        let parts = plan(&build).unwrap();
+        let exact = binary_bytes + 244_495_855 + 4096;
+        capacity(&parts, 4096, exact).unwrap();
+        assert!(capacity(&parts, 4096, exact - 1).is_err());
+        assert!(capacity(&parts, u64::MAX, u64::MAX).is_err());
     }
 
     #[test]

@@ -16,17 +16,13 @@ pub(super) fn fetch(
     reserve: u64,
 ) -> Result<TempDir, String> {
     let files = build.files.iter().filter(|f| f.name != own::BINARY);
-    let reserve = build
-        .models
-        .iter()
-        .try_fold(reserve, |n, m| n.checked_add(m.bytes))
-        .ok_or("model length overflow")?;
+    // The destination has its own check after downloads and before staging.
     let needed = files
         .clone()
-        .try_fold(reserve, |n, f| n.checked_add(f.size)?.checked_add(f.size))
+        .try_fold(reserve, |n, f| n.checked_add(f.size))
         .ok_or("program length overflow")?;
     if Statvfs.free(folder).map_err(|_| "cannot check space")? < needed {
-        return Err("not enough space for programs and staging".into());
+        return Err("not enough space for program downloads".into());
     }
     let dir = tempfile::Builder::new()
         .prefix(".gate-")

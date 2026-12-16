@@ -450,13 +450,13 @@ fn intent(build: &Manifest) -> io::Result<String> {
 
 #[derive(Clone, Copy)]
 enum Step<'a> {
-    Stage(&'a Path),
+    Stage(&'a Path, u64),
     Verify,
     Restore,
 }
 
 fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> io::Result<()> {
-    let create = matches!(step, Step::Stage(_));
+    let create = matches!(step, Step::Stage(..));
     let anchored = anchor(root)?;
     if matches!(step, Step::Restore) && !present(&anchored, "opt")? {
         return Ok(());
@@ -479,9 +479,14 @@ fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> 
             }
         }
         cleanup(&base, parts, &pending, &claim)?;
-        let Step::Stage(files) = step else {
+        let Step::Stage(files, keep_free) = step else {
             return Ok(());
         };
+        // The download may live on a different filesystem. Count each
+        // installed file (including companions) once on its actual volume.
+        let space = at::fstatvfs(&base)?;
+        let available = space.f_bavail.saturating_mul(space.f_frsize);
+        capacity(parts, keep_free, available)?;
         let payload = anchor(files)?;
         fill(&base, parts, &pending, &claim, |work| {
             for part in parts {
@@ -521,14 +526,14 @@ fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> 
         }
         if matches!(
             (step, staged),
-            (Step::Stage(_), true) | (Step::Restore, false)
+            (Step::Stage(..), true) | (Step::Restore, false)
         ) {
             moves.push(part.name.as_str());
         }
     }
     let (from, to) = match step {
         Step::Verify => return Ok(()),
-        Step::Stage(_) => (&work, &base),
+        Step::Stage(..) => (&work, &base),
         Step::Restore => (&base, &work),
     };
     for name in moves {
@@ -541,9 +546,31 @@ fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> 
     Ok(())
 }
 
+fn capacity(parts: &[Part<'_>], keep_free: u64, available: u64) -> io::Result<()> {
+    let required = parts
+        .iter()
+        .try_fold(keep_free, |size, part| part.tree.required(size));
+    if required.is_none_or(|n| n > available) {
+        return Err(io::Error::new(
+            io::ErrorKind::StorageFull,
+            "insufficient destination space for programs and models",
+        ));
+    }
+    Ok(())
+}
+
 /// Caller supplies the directory containing the authenticated release's binaries.
 pub fn stage(root: &Path, build: &Manifest, files: &Path) -> Result<(), String> {
-    replay(root, build, &plan(build)?, Step::Stage(files))
+    stage_with_reserve(root, build, files, 0)
+}
+
+pub(in crate::migration) fn stage_with_reserve(
+    root: &Path,
+    build: &Manifest,
+    files: &Path,
+    keep_free: u64,
+) -> Result<(), String> {
+    replay(root, build, &plan(build)?, Step::Stage(files, keep_free))
         .map_err(|e| format!("stage programs: {e}"))
 }
 
