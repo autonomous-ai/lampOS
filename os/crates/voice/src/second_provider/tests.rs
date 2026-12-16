@@ -18115,6 +18115,71 @@ async fn a_round_cut_by_a_wordless_line_is_answered_from_itself_in_its_place() {
     assert_eq!(said.concat(), "It's ten.");
 }
 
+/// #10730: two sounds before the first token must not start another chat.
+/// The product admission rule let out the original question only.
+#[tokio::test(start_paused = true)]
+async fn two_wordless_cuts_keep_one_pending_answer() {
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("What time is it?".to_owned()),
+                Ok(String::new()),
+                Ok(String::new()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![text("It's ten."), Ok(ChatEvent::Done)],
+                vec![text("Asked again."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        first_event_after: Some(Duration::from_secs(1)),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.taking_simple_calls();
+    for request in 1..=3 {
+        engine.submit(start(request));
+        if request > 1 {
+            engine.retire_through(request - 1);
+        }
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+        if request < 3 {
+            // Let each new owner settle while the first chat is still pending.
+            let until = tokio::time::Instant::now() + Duration::from_millis(300);
+            while !still_holding(&engine.shared, request) || script.asked.lock().unwrap().is_empty()
+            {
+                assert!(
+                    tokio::time::Instant::now() < until,
+                    "request {request} never held the question"
+                );
+                let _ = tokio::time::timeout(Duration::from_millis(10), engine.next()).await;
+            }
+        }
+    }
+    let mut said = String::new();
+    loop {
+        match tokio::time::timeout(Duration::from_secs(3), engine.next())
+            .await
+            .expect("answer completes")
+        {
+            ProviderOutput::Transcript {
+                request: Some(3),
+                text,
+                ..
+            } => said.push_str(&text),
+            ProviderOutput::TurnComplete { request: 3, .. } => break,
+            ProviderOutput::TurnFailed { request: 3, .. } => panic!("lost the pending answer"),
+            _ => {}
+        }
+    }
+    assert_eq!(script.asked.lock().unwrap().len(), 1);
+    assert_eq!(said, "It's ten.");
+}
+
 /// #1712, item 4 (follows on): a line begun soon after the lamp's
 /// words finished is told it may follow on from them, as the Live route
 /// tells it; not when its End marks a sound, nor when it was judged in a
