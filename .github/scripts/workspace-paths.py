@@ -67,6 +67,15 @@ def rewrite(path, line):
             # Relative paths resolved against /etc or a systemd directory.
             if left.endswith('etc.join("') or "configuration_directories," in left:
                 return OLD
+            # Resume rejects old Git paths. Migration fixtures are relative to /var/lib.
+            if (path == Path("os/tools/resume-installed.py") and left.endswith('path.startswith("')
+                    and right.startswith('/")')):
+                return OLD
+            if (path.parent == Path("os/crates/update/src/migration")
+                    and re.match(r'/(?:voice(?:/[^"]*)?|skills|\.private)"', right)):
+                return OLD
+            if path == Path("os/tools/test_rename_units.py") and right.startswith('/voice/own"'):
+                return OLD
             # Device test fixtures use a suffix and a relative spelling of the store.
             if path.name == "hermes_config.rs" and left.endswith('merged.matches("'):
                 return OLD
