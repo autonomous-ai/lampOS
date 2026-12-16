@@ -200,6 +200,17 @@ impl Fence {
         self.release(manager)
     }
 
+    pub(super) fn require_accounts(&self) -> Result<(), String> {
+        transaction::require_accounts(&self.root, self.sequence)
+    }
+
+    pub(super) fn switch_accounts(&self) -> Result<(), String> {
+        if !exists(&self.dir()?.join(MARK), &self.marker)? {
+            return Err("missing account barrier".into());
+        }
+        transaction::accounts(&self.root, self.sequence, true, true)
+    }
+
     pub(super) fn pin_graph(&self, hash: String) -> Result<(), String> {
         transaction::pin_graph(&self.root, self.sequence, hash)
     }
