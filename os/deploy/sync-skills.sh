@@ -26,8 +26,8 @@
 #                     here (the lamp's own shell). LAMP_SSH replaces the ssh command, which is
 #                     `ssh -o BatchMode=yes` (key only): `LAMP_SSH="sshpass -e ssh"` with SSHPASS
 #                     for a lamp reached by password
-#   --dir DIR         the skills folder (default /var/lib/lampOS/skills; another for a test)
-#   --state-dir DIR   lamp-skills' --state-dir, where `on` is (default /var/lib/lampos-skills-state)
+#   --dir DIR         the skills folder (default from the selected product unit)
+#   --state-dir DIR   lamp-skills' --state-dir, where `on` is (default from that unit)
 # After --apply, restart the parts that read the folders at start (lamp-voice, lamp-expression;
 # lamp-skills reloads by itself) and check their journals for "skill.toml: No such file".
 # Runs on bash 3.2 (a Mac's) as well; the lamp's side needs only POSIX sh and its own tools.
@@ -37,7 +37,7 @@ set -euo pipefail
 export COPYFILE_DISABLE=1
 
 usage="usage: sync-skills.sh [--apply] [--rev REV] [--lamp SSH_TARGET] [--dir DIR] [--state-dir DIR]"
-apply=0 rev=HEAD lamp= dir=/var/lib/lampOS/skills state=/var/lib/lampos-skills-state
+apply=0 rev=HEAD lamp= dir= state=
 while [[ $# -gt 0 ]]; do
   case $1 in
     --apply) apply=1 ;;
@@ -49,9 +49,6 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-plain_path='^/[A-Za-z0-9/._-]*$'
-[[ $dir =~ $plain_path && $state =~ $plain_path ]] || { echo "sync-skills: --dir and --state-dir are absolute paths of letters, digits and /._-" >&2; exit 2; }
-
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 commit=$(git -C "$repo" rev-parse --verify "$rev^{commit}")
@@ -68,6 +65,23 @@ workspace=os
 if ! git -C "$repo" cat-file -e "$commit:$workspace/crates/update/src/install.rs" 2>/dev/null; then
   workspace=lampOS
 fi
+# Read defaults from the same revision as the skills, including builds
+# before the product rename. Explicit test or custom paths win.
+if [[ -z $dir || -z $state ]]; then
+  unit=$workspace/deploy/product/pai-skills.service
+  if ! git -C "$repo" cat-file -e "$commit:$unit" 2>/dev/null; then
+    unit=$workspace/deploy/product/lamp-skills.service
+  fi
+  service=$(git -C "$repo" show "$commit:$unit")
+  unit_arg() {
+    awk -v flag="$1" '/^ExecStart=/ { for (i=1; i<NF; i++) if ($i == flag) { print $(i+1); exit } }' <<<"$service"
+  }
+  [[ -n $dir ]] || dir=$(unit_arg --dir)
+  [[ -n $state ]] || state=$(unit_arg --state-dir)
+fi
+plain_path='^/[A-Za-z0-9/._-]*$'
+[[ $dir =~ $plain_path && $state =~ $plain_path ]] || { echo "sync-skills: --dir and --state-dir are absolute paths of letters, digits and /._-" >&2; exit 2; }
+
 source_dir=skills
 if git -C "$repo" cat-file -e "$commit:$workspace/skills" 2>/dev/null; then source_dir=$workspace/skills; fi
 install_path=$workspace/crates/update/src/install.rs
@@ -169,6 +183,14 @@ for skill in "${product[@]}"; do
     echo "kept on: $skill ($why; written as the build's file turned on)"
   fi
 done
+
+# The installer embeds these from outside the skill folders. Use REV's
+# declarations and bytes so a hand sync also satisfies each agent.toml.
+while IFS= read -r skill; do
+  listed "$skill" "${product[@]}" || { echo "sync-skills: unlisted brief $skill" >&2; exit 1; }
+  mkdir -p "$stage/$skill/scripts"
+  git -C "$repo" show "$commit:$workspace/crates/skills/src/core_agent/briefs/$skill.py" >"$stage/$skill/scripts/agent.py"
+done < <(sed -n 's/^ *core_brief!("\([a-z0-9-]*\)"),$/\1/p' "$install_rs")
 
 # What changes.
 adds=0 changes=0 same=0

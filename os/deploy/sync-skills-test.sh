@@ -19,6 +19,28 @@ mkdir -p "$S"
 sync() { "$SYNC" --dir "$D" --state-dir "$S" "$@" 2>&1; }
 OFF_LINE=$'# Installed off until its lamp check (lamp-update\'s install::PRODUCT_SKILLS_OFF).\nenabled = false'
 
+# Independently reconstruct install::SETTINGS for the current build and
+# the last fixture with disabled skills. Compare every path and byte.
+matches_install() {
+  local rev=$1 expected=$T/expected-$1 source=$T/source-$1 file skill kind
+  mkdir -p "$expected" "$source"
+  git -C "$REPO" archive "$rev" skills os/crates/skills/src/core_agent/briefs os/crates/update/src/install.rs \
+    ':(exclude,glob)skills/*/tests/**' | tar -x -C "$source" || return 1
+  while read -r kind skill file; do
+    mkdir -p "$expected/$skill/$(dirname "$file")" || return 1
+    case $kind in
+      core_brief) cp "$source/os/crates/skills/src/core_agent/briefs/$skill.py" "$expected/$skill/$file" || return 1 ;;
+      skill_file_off) { echo "$OFF_LINE"; cat "$source/skills/$skill/$file"; } >"$expected/$skill/$file" || return 1 ;;
+      skill_file) cp "$source/skills/$skill/$file" "$expected/$skill/$file" || return 1 ;;
+    esac
+  done < <(sed -En '
+    s/^ *skill_file!\("([^"]+)", "([^"]+)"\),$/skill_file \1 \2/p
+    s/^ *skill_file_off!\("([^"]+)"\),$/skill_file_off \1 skill.toml/p
+    s/^ *core_brief!\("([^"]+)"\),$/core_brief \1 scripts\/agent.py/p
+  ' "$source/os/crates/update/src/install.rs")
+  diff -r "$expected" "$D"
+}
+
 # A blank lamp, dry run: everything to add, nothing written.
 out=$(sync)
 check "a dry run lists startle and reminders to add" '[[ $out == *"add: startle/skill.toml"* && $out == *"add: reminders/skill.toml"* ]]'
@@ -27,6 +49,7 @@ check "a dry run says so" '[[ $out == *"dry run: nothing written"* ]]'
 
 # Applied: every product skill's files, no tests, no parked skills, 0644 files.
 out=$(sync --apply)
+check "fresh sync matches install including every agent brief" 'matches_install HEAD'
 check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/reminders/SKILL.md && -f $D/welcome-back/lights/warm_glow.toml ]]'
 check "a written file is the repo's own" 'cmp -s "$D/reminders/skill.toml" "$REPO/skills/reminders/skill.toml"'
 check "no tests folder is written" '[[ -z $(find "$D" -path "*/tests*") ]]'
@@ -59,6 +82,7 @@ check "apply never touches a skill the person installed" '[[ $(cat "$D/my-own-sk
 D=$T/legacy
 git -C "$REPO" show 024e83e616:skills/light-out/skill.toml >"$T/legacy-light-out"
 sync --rev 024e83e616 --apply >/dev/null
+check "older sync matches install including every agent brief" 'matches_install 024e83e616'
 check "an off skill gets the off line above its skill.toml" '[[ $(head -n 2 "$D/light-out/skill.toml") == "$OFF_LINE" ]]'
 check "an off skill is otherwise its own file" 'cmp -s <(tail -n +3 "$D/light-out/skill.toml") "$T/legacy-light-out"'
 
@@ -110,6 +134,17 @@ out=$("$SYNC" --rev 06478cdc2^ --dir "$T/older" --state-dir "$S" 2>&1)
 check "--rev takes that build's PRODUCT_SKILLS" '[[ $out != *"startle/"* && $out == *"add: reminders/skill.toml"* ]]'
 "$SYNC" --rev no-such-rev --dir "$T/older" --state-dir "$S" >/dev/null 2>&1; code=$?
 check "an unknown --rev fails and writes nothing" '[[ $code -ne 0 && ! -e $T/older ]]'
+
+# Capture the read probes without touching a real lamp or local defaults.
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$2" >>"$PROBES"' >"$T/probe"
+chmod +x "$T/probe"
+paths() {
+  : >"$T/probes"
+  PROBES="$T/probes" LAMP_SSH="$T/probe" "$SYNC" --lamp fixture --rev "$1" >/dev/null || return 1
+  grep -qF "cd $2 " "$T/probes" && grep -qF "cat $3/on " "$T/probes"
+}
+check "current default paths" 'paths HEAD /var/lib/pai/skills /var/lib/pai-skills-state'
+check "historical default paths" 'paths 43db5a8f15^ /var/lib/lampOS/skills /var/lib/lampos-skills-state'
 
 # --lamp: over stand-in ssh and sudo, password from LAMP_SUDO on sudo's stdin only.
 mkdir -p "$T/bin" "$T/tmp"
@@ -177,7 +212,9 @@ G=$T/repo
 mkdir -p "$G/os/deploy" "$G/os/crates/update/src"
 cp "$SYNC" "$G/os/deploy/"
 cp "$REPO/os/crates/update/src/install.rs" "$G/os/crates/update/src/"
-cp -R "$REPO/skills" "$G/"
+mkdir -p "$G/os/crates/skills/src/core_agent"
+cp -R "$REPO/os/crates/skills/src/core_agent/briefs" "$G/os/crates/skills/src/core_agent/"
+git -C "$REPO" archive HEAD skills ':(exclude,glob)skills/*/tests/**' | tar -x -C "$G"
 echo junk >"$G/skills/startle/._x" && echo junk >"$G/skills/startle/.DS_Store"
 git -C "$G" init -q && git -C "$G" add -A && git -C "$G" -c user.name=t -c user.email=t@t commit -qm t
 # A Mac's tar reads a `._x` entry as metadata for the next file and stops (Fourteen on #3184):

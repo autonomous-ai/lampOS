@@ -276,8 +276,9 @@ product since #5744, asked for by a person only and reached through
 Light out could take the light from a reader looking down (#1677).
 Smoky air lacks false alarm measurements (#1684), and Feelings needs
 an observer trial (#3691). The sensor in the warm base cannot represent
-room temperature or humidity (#9608, [air.md](air.md)). Existing copies
-and personal choices remain on the lamp. Each included
+room temperature or humidity (#9608, [air.md](air.md)). Existing files and the person's stop list remain on the lamp.
+Install and updates prune retired names from the core turn-on record
+under #2585. Each included
 folder is installed whole but for its `tests/`. The voice's own paths still
 give way in the product's `pai-voice.service`: it has no hello of its own
 (#2825), and `PAI_SCHEDULE_SPEAK=skill` and

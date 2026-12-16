@@ -5031,7 +5031,7 @@ fn an_install_puts_a_core_skills_changed_file_back_and_says_so() {
 }
 
 #[test]
-fn reinstall_leaves_an_earlier_local_trial_and_its_choice_alone() {
+fn reinstall_leaves_an_earlier_local_trial_and_prunes_only_its_core_entry() {
     let mut lamp = Lamp::new(196, &[]);
     lamp.install().unwrap();
     let state = lamp.on("/var/lib/pai-skills-state");
@@ -5042,10 +5042,18 @@ fn reinstall_leaves_an_earlier_local_trial_and_its_choice_alone() {
     let toml = folder.join("skill.toml");
     let trial = fs::read(skills_root().join("smoky-air/skill.toml")).unwrap();
     fs::write(&toml, &trial).unwrap();
-    fs::write(state.join("on"), "smoky-air\n").unwrap();
+    fs::write(state.join("on"), "dance\nsmoky-air\n").unwrap();
+    fs::write(state.join("off"), "light-out\n").unwrap();
     lamp.install().unwrap();
     assert_eq!(fs::read(toml).unwrap(), trial);
-    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "smoky-air\n");
+    // #2585 drops a retired name from the core turn-on record. The
+    // installed trial remains enabled and the person's stop list survives.
+    assert!(pai_skills::load(&folder).unwrap().enabled);
+    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "dance\n");
+    assert_eq!(
+        fs::read_to_string(state.join("off")).unwrap(),
+        "light-out\n"
+    );
 }
 
 #[test]
