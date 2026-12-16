@@ -229,9 +229,8 @@ fn no_slide_refuses_a_pins_file_with_a_privacy_section() {
         assert!(!output.status.success(), "{}: {stderr}", pins.display());
         assert!(output.stdout.is_empty());
         assert!(
-            stderr.contains(
-                "PAI_PRIVACY_CONTROLS=no-slide, but the pins file has a privacy section"
-            ),
+            stderr
+                .contains("PAI_PRIVACY_CONTROLS=no-slide, but the pins file has a privacy section"),
             "{stderr}"
         );
     }

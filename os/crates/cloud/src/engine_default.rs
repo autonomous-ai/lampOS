@@ -354,10 +354,7 @@ mod tests {
         }
         assert_eq!(
             *asked.borrow(),
-            [
-                "pai-openclaw-gateway.service",
-                "pai-hermes-gateway.service"
-            ]
+            ["pai-openclaw-gateway.service", "pai-hermes-gateway.service"]
         );
         let ready = json!({"default": "openclaw", "gateway": "ready"});
         assert_eq!(

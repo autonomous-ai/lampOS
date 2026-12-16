@@ -434,10 +434,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     // No frame without the ring's mark: no mark asked for, no frames.
     // The camera is `camera/image`, read as the eyes keep it (#10152).
     let camera = config.camera_image.as_deref().map(|folder| {
-        eprintln!(
-            "pai-seen: frames from camera/image in {}",
-            folder.display()
-        );
+        eprintln!("pai-seen: frames from camera/image in {}", folder.display());
         TopicImage::new(&bus, folder)
     });
     let mut frames: Option<Frames> = match camera {

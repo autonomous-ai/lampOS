@@ -1820,8 +1820,7 @@ mod tests {
         assert_eq!(own.tts_key.expose(), planted);
         assert_eq!(own.tts_voice.as_deref(), Some(voice));
         assert!(
-            lines
-                .contains(&"ElevenLabs: the person's own key and voice (PAI_OWN_KEYS)".to_owned()),
+            lines.contains(&"ElevenLabs: the person's own key and voice (PAI_OWN_KEYS)".to_owned()),
             "{lines:?}"
         );
         for line in &lines {

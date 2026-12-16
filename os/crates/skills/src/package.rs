@@ -1886,9 +1886,7 @@ fn changed_at(
         // One that can't be read is replaced by a revoke of every computer
         // now, so nothing it held is lost.
         let mut record = revoked(dev).unwrap_or_else(|why| {
-            eprintln!(
-                "pai-skills: asked: {REVOKED}: {why}: every computer's older pushes refused"
-            );
+            eprintln!("pai-skills: asked: {REVOKED}: {why}: every computer's older pushes refused");
             Changes {
                 changes: vec![Revoked {
                     client: EVERY_COMPUTER.to_owned(),

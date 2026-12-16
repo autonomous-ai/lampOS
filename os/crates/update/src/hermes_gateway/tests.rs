@@ -1566,8 +1566,9 @@ fn a_cut_off_carry_is_put_back_before_the_keeper_starts_the_gateway() {
     assert_eq!(
         said_by_one_shot
             .iter()
-            .filter(|line| line
-                .contains("put back in /var/lib/pai-hermes before the gateway's start"))
+            .filter(
+                |line| line.contains("put back in /var/lib/pai-hermes before the gateway's start")
+            )
             .count(),
         1,
         "{said_by_one_shot:?}"
@@ -1718,9 +1719,7 @@ fn the_unit_is_skipped_while_hermess_folder_is_marked_as_carrying() {
         let unit = text.split("[Service]").next().unwrap();
         assert_eq!(
             unit.lines()
-                .filter(
-                    |line| *line == "ConditionPathExists=!/var/lib/pai-hermes/.lampos-carrying"
-                )
+                .filter(|line| *line == "ConditionPathExists=!/var/lib/pai-hermes/.lampos-carrying")
                 .count(),
             1,
             "{shown:?}"

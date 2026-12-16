@@ -101,11 +101,7 @@ fn only_lamp_control_asks_the_doors_verbs() {
         !door_ok(61_234, 1000, &cg(CONTROL)),
         "a dynamic user is no door"
     );
-    for other in [
-        CLOUD,
-        VOICE,
-        "/pai.slice/pai-apps.slice/pai-app@a.service",
-    ] {
+    for other in [CLOUD, VOICE, "/pai.slice/pai-apps.slice/pai-app@a.service"] {
         assert!(!is_the_door(&cg(other)), "{other}");
     }
     // pai-control stays no asker of the Store's verbs.

@@ -272,9 +272,7 @@ mod tests {
             SHOW,
             &|program| {
                 let part = program.parent()?.parent()?.file_name()?.to_str()?;
-                Some(PathBuf::from(format!(
-                    "/opt/pai/{part}/{NEW}/lamp-{part}"
-                )))
+                Some(PathBuf::from(format!("/opt/pai/{part}/{NEW}/lamp-{part}")))
             },
             // The body still runs the build before: the eyes the new one.
             &|pid| match pid {
@@ -320,10 +318,7 @@ mod tests {
 
     #[test]
     fn a_folder_that_is_no_hash_names_no_build() {
-        assert_eq!(
-            build_of(Path::new("/opt/pai/body/current/pai-body")),
-            None
-        );
+        assert_eq!(build_of(Path::new("/opt/pai/body/current/pai-body")), None);
         assert_eq!(build_of(Path::new("/usr/bin/pai-body")), None);
         assert_eq!(
             build_of(Path::new(&format!("/opt/pai/releases/{NEW}/pai-body"))).as_deref(),

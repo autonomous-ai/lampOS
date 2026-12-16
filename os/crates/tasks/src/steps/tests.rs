@@ -528,10 +528,7 @@ fn a_link_or_another_schema_is_never_read() {
 
 #[test]
 fn the_root_is_the_wrappers_state_unless_set() {
-    assert_eq!(
-        roots(None),
-        [PathBuf::from("/var/lib/pai-openclaw/state")]
-    );
+    assert_eq!(roots(None), [PathBuf::from("/var/lib/pai-openclaw/state")]);
     assert_eq!(roots(Some("/s")), [PathBuf::from("/s")]);
     assert_eq!(
         roots(Some("rel")),

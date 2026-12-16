@@ -1676,9 +1676,7 @@ impl HandControls {
                                     .take_if(|owed| owed.who == BY_BUTTON.0)
                                     .is_some())
                         {
-                            eprintln!(
-                                "pai-voice: a short press cancels the button's hold's sleep"
-                            );
+                            eprintln!("pai-voice: a short press cancels the button's hold's sleep");
                         }
                         if self.options.stop && effects.stop_requested {
                             observation.stop = true;

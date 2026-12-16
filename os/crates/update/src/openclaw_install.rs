@@ -2198,8 +2198,7 @@ fn steps(
     // when the gateway starts.
     if !pinned_there {
         cutover.tasks_merge_requested = true;
-        if let Err(why) =
-            run(&["systemctl", "try-restart", "pai-tasks.service"].map(str::to_owned))
+        if let Err(why) = run(&["systemctl", "try-restart", "pai-tasks.service"].map(str::to_owned))
         {
             say(&format!("pai-tasks.service not started again: {why}"));
         }

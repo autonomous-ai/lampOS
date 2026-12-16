@@ -142,9 +142,7 @@ pub fn lamp_asked(said_last: &str) -> bool {
     let opening: Vec<String> = past_leading(last).take(5).collect();
     let asks_with = match opening.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["want", "me" | "to", ..] | ["how", "about", ..] => true,
-        [helper, person, ..] if PAI_ASKS_WITH.contains(&helper) && PEOPLE.contains(&person) => {
-            true
-        }
+        [helper, person, ..] if PAI_ASKS_WITH.contains(&helper) && PEOPLE.contains(&person) => true,
         // "is" and "are" only right after it ("What time is it"), not "How
         // nice it is to see you".
         [wh, ref after @ ..] if PAI_ASKS_WH.contains(&wh) => {

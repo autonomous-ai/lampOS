@@ -1129,9 +1129,7 @@ fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std:
             Path::new(pai_setup::recover::TOLD_FILE),
         );
         if hotspot.is_some() && matches!(changed, wifi_change::Changed::NotBack { .. }) {
-            eprintln!(
-                "pai-setup: wifi: recovery is on: the no-Wi-Fi line waits for its hotspot's"
-            );
+            eprintln!("pai-setup: wifi: recovery is on: the no-Wi-Fi line waits for its hotspot's");
         }
         let said = wifi_change::say_after(&mut host, &mut mouth, changed, broker, hotspot);
         eprintln!("pai-setup: wifi: {said} line(s) asked of the voice");

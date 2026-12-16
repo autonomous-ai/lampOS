@@ -767,8 +767,8 @@ impl Lamp for Real {
     /// default), `{"skill":"app","listen":true}` (#9036): answered at once,
     /// `lifted` once asked.
     fn clear_mute(&mut self) -> Result<(), String> {
-        let socket = pai_env::var_os("PAI_SAY_SOCKET")
-            .unwrap_or_else(|| crate::settings::SAY_SOCKET.into());
+        let socket =
+            pai_env::var_os("PAI_SAY_SOCKET").unwrap_or_else(|| crate::settings::SAY_SOCKET.into());
         let mut stream =
             UnixStream::connect(&socket).map_err(|_| "the voice is not running".to_owned())?;
         let bound = Some(Duration::from_secs(2));

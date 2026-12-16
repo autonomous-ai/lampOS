@@ -103,10 +103,7 @@ fn it_starts_says_the_moment_and_stops_cleanly() {
             break message;
         }
         if let Some(status) = world.0.try_wait().unwrap() {
-            panic!(
-                "pai-world ended at its start, {status}: {}",
-                world.stderr()
-            );
+            panic!("pai-world ended at its start, {status}: {}", world.stderr());
         }
         assert!(Instant::now() < deadline, "no world/state in 20 s");
     };

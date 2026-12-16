@@ -804,10 +804,7 @@ fn a_simulated_run_not_taken_is_said() {
     let long = format!("/{}", "a".repeat(200));
     for refused in ["", "run", "/x/../y", long.as_str()] {
         let line = sim_refused_line(root(refused)).expect(refused);
-        assert!(
-            line.starts_with("pai-voice: PAI_SIM_RUN_DIR \""),
-            "{line}"
-        );
+        assert!(line.starts_with("pai-voice: PAI_SIM_RUN_DIR \""), "{line}");
         assert!(
             line.ends_with(&format!(
                 "refused (an absolute folder, no .., its paths at most 200 bytes): \
@@ -951,16 +948,8 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
     assert_eq!(environment_value("", EYES), None);
     // Specifiers and `/var/run` as systemd resolves them for a system unit.
     assert_eq!(
-        inaccessible_paths(
-            "InaccessiblePaths=-%t/pai-eyes-image/ /var/run -%S/x /var/run/x %%t\n"
-        ),
-        [
-            "/run/pai-eyes-image",
-            "/run",
-            "/var/lib/x",
-            "/run/x",
-            "%t"
-        ]
+        inaccessible_paths("InaccessiblePaths=-%t/pai-eyes-image/ /var/run -%S/x /var/run/x %%t\n"),
+        ["/run/pai-eyes-image", "/run", "/var/lib/x", "/run/x", "%t"]
     );
     // A quoted path as systemd unquotes it, the `-` or `+` inside the
     // quotes or before them.

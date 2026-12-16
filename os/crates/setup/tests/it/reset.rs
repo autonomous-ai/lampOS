@@ -80,11 +80,7 @@ fn lamp(root: &Root) -> Plan {
             root.path("thread.json"),
             root.path("schedule"),
         ],
-        stop: vec![
-            "/bin/systemctl".into(),
-            "stop".into(),
-            "pai.target".into(),
-        ],
+        stop: vec!["/bin/systemctl".into(), "stop".into(), "pai.target".into()],
         reboot: vec!["/bin/systemctl".into(), "reboot".into()],
         detach: vec![],
     }
@@ -1368,16 +1364,10 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
         // pai-apps-folders.service, makes it and the two `/var/lib` folders
         // below), so this scan does not see it: piece 8 names it in the plan.
         // `/var/lib/pai-apps-staging` is named by pai-cloud's unit (its ReadWritePaths, #7956), so it is kept
-        (
-            "/var/lib/pai-apps-staging",
-            "staged packages, off: piece 8",
-        ),
+        ("/var/lib/pai-apps-staging", "staged packages, off: piece 8"),
         ("/var/lib/paiapp-", "app data, off: piece 8"),
         ("/var/lib/paiapp-%i", "app data, off: piece 8"),
-        (
-            "/var/lib/pai-apps-state",
-            "the apps' marks, off: piece 8",
-        ),
+        ("/var/lib/pai-apps-state", "the apps' marks, off: piece 8"),
         // The factory's self-test record, kept on purpose (install.md).
         ("/var/lib/pai-selftest", "the self-test's runs"),
         // Each servo's highest load and temperature a day (#4501,
@@ -1492,9 +1482,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
     folders.sort();
     folders.dedup();
     assert!(
-        folders
-            .iter()
-            .any(|folder| folder == "/var/lib/pai-memory"),
+        folders.iter().any(|folder| folder == "/var/lib/pai-memory"),
         "the product's folders were read: {folders:?}"
     );
     for (kept, why) in KEPT {
@@ -1670,10 +1658,7 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
         "Phonon's model and voices only, fetched from pinned commits and checked by sha256; no person data; the chosen voice is in the keys the reset wipes",
     ),
     // Setup's first-update hold, a time, removed when that round ends.
-    (
-        "/var/lib/pai-setup/first-update",
-        "the first update's hold",
-    ),
+    ("/var/lib/pai-setup/first-update", "the first update's hold"),
     // Harness's program and its pin, which install puts on.
     ("/var/lib/pai-tasks/.local", "Harness's program"),
     ("/var/lib/pai-tasks/harness-hold.env", "Harness's pin"),
@@ -1694,10 +1679,7 @@ const FORGOTTEN_IN_CODE: [(&str, &str); 12] = [
     // switch's receipt, each removed whole (the first builder, #7771).
     ("/var/lib/pai-openclaw.old", "reset::forget_agents"),
     ("/var/lib/pai-openclaw.next", "reset::forget_agents"),
-    (
-        "/var/lib/pai-openclaw.interrupted",
-        "reset::forget_agents",
-    ),
+    ("/var/lib/pai-openclaw.interrupted", "reset::forget_agents"),
     (
         "/var/lib/pai-openclaw.interrupted-id",
         "reset::forget_agents",
@@ -1766,15 +1748,18 @@ fn var_lib_constants() -> Vec<String> {
                                 if line.starts_with("const SKILLS_DIR:") =>
                             {
                                 assert!(pai_update::private_stores::valid_pair(
-                                    "var/lib/lampOS/skills", "var/lib/pai/skills"
+                                    "var/lib/lampOS/skills",
+                                    "var/lib/pai/skills"
                                 ));
                                 "/var/lib/pai/skills"
                             }
-                            ("update/src/walk.rs", "/var/lib/lampOS/voice/onboarding/progress.json")
-                                if line.starts_with("pub const PROGRESS:") =>
-                            {
+                            (
+                                "update/src/walk.rs",
+                                "/var/lib/lampOS/voice/onboarding/progress.json",
+                            ) if line.starts_with("pub const PROGRESS:") => {
                                 assert!(pai_update::private_stores::valid_pair(
-                                    "var/lib/lampOS/voice", "var/lib/pai/voice"
+                                    "var/lib/lampOS/voice",
+                                    "var/lib/pai/voice"
                                 ));
                                 "/var/lib/pai/voice/onboarding/progress.json"
                             }
@@ -1983,10 +1968,7 @@ fn the_product_plan_is_the_example_stopped_by_systemd() {
     let product: Plan =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     product.check().unwrap();
-    assert_eq!(
-        product.stop,
-        ["/usr/bin/systemctl", "stop", "pai.target"]
-    );
+    assert_eq!(product.stop, ["/usr/bin/systemctl", "stop", "pai.target"]);
     assert_eq!(
         Plan {
             stop: example.stop.clone(),
@@ -2016,11 +1998,7 @@ fn the_product_reset_wipes_daily_claims_and_caps_but_keeps_service_directories()
         }
     }
     fs::write(root.path("pai-skills-state/daily.json"), b"{}").unwrap();
-    fs::write(
-        root.path("pai-output-caps/schedule.sqlite3"),
-        b"snapshot",
-    )
-    .unwrap();
+    fs::write(root.path("pai-output-caps/schedule.sqlite3"), b"snapshot").unwrap();
     fs::write(root.path("kept-setting"), b"kept").unwrap();
     for store in stores {
         let installed = Path::new("/var/lib").join(store);
@@ -2964,10 +2942,7 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
     }
     readers.sort();
     let listed: Vec<&str> = SHUTDOWN_READERS.iter().map(|(name, _)| *name).collect();
-    assert_eq!(
-        readers, listed,
-        "a part reads PAI_SHUTDOWN: list its units"
-    );
+    assert_eq!(readers, listed, "a part reads PAI_SHUTDOWN: list its units");
 
     let product = crates.join("../deploy/product");
     let mut on = Vec::new();
@@ -3526,11 +3501,7 @@ fn the_apps_removal_leaves_no_app_code_data_mark_or_staged_package_and_nothing_e
     ] {
         fs::create_dir_all(at(dir)).unwrap();
     }
-    fs::write(
-        at("opt/pai/apps/english-practice/1.0.0/src/main.py"),
-        "x",
-    )
-    .unwrap();
+    fs::write(at("opt/pai/apps/english-practice/1.0.0/src/main.py"), "x").unwrap();
     fs::write(at("opt/pai/apps/.run.py"), "launcher").unwrap();
     fs::create_dir_all(at("var/lib/pai-apps-state")).unwrap();
     for mark in ["english-practice.stopped", "lamp-learn.removing"] {
@@ -3647,10 +3618,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
         ("var/lib/pai-hermes/.local/bin/backup.sh", false),
         ("var/lib/pai-hermes/.local/bin/mine", false),
         ("var/lib/pai-hermes/.local/state/x", false),
-        (
-            "var/lib/pai-hermes/.hermes/hermes-agent/run_agent.py",
-            true,
-        ),
+        ("var/lib/pai-hermes/.hermes/hermes-agent/run_agent.py", true),
         ("var/lib/pai-hermes/.hermes/tools/uv", true),
         ("var/lib/pai-hermes/.hermes/tools/ffmpeg", true),
         ("var/lib/pai-hermes/.hermes/installs/x.json", true),
@@ -3697,10 +3665,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             "var/lib/pai-hermes/.hermes/skills/made-by-me/SKILL.md",
             false,
         ),
-        (
-            "var/lib/pai-hermes/.hermes/skills/.bundled_manifest",
-            false,
-        ),
+        ("var/lib/pai-hermes/.hermes/skills/.bundled_manifest", false),
         ("var/lib/pai-hermes/.hermes/kanban.db", false),
         // lamp-c0a4's own names, 14 Nov 15:47 (#6343): Hermes 0.22.2's
         // logins and locks, gone; its dependency record, kept.
@@ -3734,14 +3699,8 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
         ("var/lib/pai-openclaw/state/workspace/.git/HEAD", false),
         ("var/lib/pai-openclaw/state/media/m.png", false),
         ("var/lib/pai-openclaw/state/tmp/t", false),
-        (
-            "var/lib/pai-openclaw/state/plugin-skills/p/SKILL.md",
-            false,
-        ),
-        (
-            "var/lib/pai-openclaw/state/openclaw.json.last-good",
-            false,
-        ),
+        ("var/lib/pai-openclaw/state/plugin-skills/p/SKILL.md", false),
+        ("var/lib/pai-openclaw/state/openclaw.json.last-good", false),
         (
             "var/lib/pai-openclaw/state/config-journal-fingerprint.key",
             false,
@@ -3842,11 +3801,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
     for gone in ["runtime", "cache", "sandboxes"] {
         assert!(!hermes.join(gone).exists(), "{gone}");
     }
-    assert!(
-        !root
-            .path("var/lib/pai-openclaw/state/workspace")
-            .exists()
-    );
+    assert!(!root.path("var/lib/pai-openclaw/state/workspace").exists());
     // Again, and on a lamp with neither agent: nothing left to remove.
     assert_eq!(reset::forget_agents(&root.0).unwrap(), 0);
     assert_eq!(reset::forget_agents(&root.path("none")).unwrap(), 0);
@@ -3914,10 +3869,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
 fn a_reset_removes_the_hermes_moved_aside() {
     let root = Root::new();
     let aside = root.path("var/lib/pai-hermes.old");
-    assert_eq!(
-        pai_update::hermes_install::ASIDE,
-        "/var/lib/pai-hermes.old"
-    );
+    assert_eq!(pai_update::hermes_install::ASIDE, "/var/lib/pai-hermes.old");
     fs::create_dir_all(aside.join(".hermes/sessions")).unwrap();
     fs::write(aside.join(".hermes/sessions/s1.json"), b"{}").unwrap();
     fs::write(aside.join(".hermes/.env"), b"KEY=x").unwrap();
@@ -3941,10 +3893,7 @@ fn a_reset_removes_the_hermes_moved_aside() {
 fn a_reset_removes_the_hermes_a_cut_off_pin_bump_staged() {
     let root = Root::new();
     let stage = root.path("var/lib/pai-hermes.new");
-    assert_eq!(
-        pai_update::hermes_install::STAGE,
-        "/var/lib/pai-hermes.new"
-    );
+    assert_eq!(pai_update::hermes_install::STAGE, "/var/lib/pai-hermes.new");
     fs::create_dir_all(stage.join(".hermes/sessions")).unwrap();
     fs::write(stage.join(".hermes/sessions/s1.json"), b"{}").unwrap();
     assert!(reset::forget_agents(&root.0).unwrap() > 0);
@@ -4361,10 +4310,7 @@ fn the_agents_dry_run_changes_nothing_and_lists_what_the_reset_does() {
             "var/lib/pai-hermes/.bashrc",
             "export GITHUB_TOKEN=ghp_person\n",
         ),
-        (
-            "var/lib/pai-hermes/.hermes/hermes-agent/run_agent.py",
-            "x",
-        ),
+        ("var/lib/pai-hermes/.hermes/hermes-agent/run_agent.py", "x"),
         ("var/lib/pai-hermes/.hermes/.env", "KEY=sk-person"),
         ("var/lib/pai-hermes/.hermes/sessions/s1.json", "{}"),
         (
@@ -4624,14 +4570,8 @@ fn the_agents_manager_is_lampos_own_by_its_uid() {
         reset::agent_manager_unit("root:x:0:0::/root:/bin/sh\n"),
         None
     );
-    assert_eq!(
-        reset::agent_manager_unit("pai:x::996::/:/bin/sh\n"),
-        None
-    );
-    assert_eq!(
-        reset::agent_manager_unit("pai:x:9a:996::/:/bin/sh\n"),
-        None
-    );
+    assert_eq!(reset::agent_manager_unit("pai:x::996::/:/bin/sh\n"), None);
+    assert_eq!(reset::agent_manager_unit("pai:x:9a:996::/:/bin/sh\n"), None);
     assert_eq!(reset::AGENT_USER, "pai");
 }
 
@@ -4842,11 +4782,7 @@ fn the_engines_homes_are_emptied_and_kept_and_the_dry_run_says_so() {
     fs::create_dir_all(linked.path("var/lib")).unwrap();
     fs::create_dir_all(linked.path("elsewhere/claude")).unwrap();
     fs::write(linked.path("elsewhere/claude/x"), b"x").unwrap();
-    symlink(
-        linked.path("elsewhere"),
-        linked.path("var/lib/pai-agents"),
-    )
-    .unwrap();
+    symlink(linked.path("elsewhere"), linked.path("var/lib/pai-agents")).unwrap();
     assert_eq!(reset::forget_engine_homes(&linked.0).unwrap(), 0);
     assert!(linked.path("elsewhere/claude/x").exists());
 

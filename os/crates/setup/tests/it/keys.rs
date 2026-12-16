@@ -457,9 +457,9 @@ fn the_helpers_units_are_as_the_helper_reads_them() {
     // lamp-update's records, only for the lock held through the voice's
     // restart (`change::quiet_and_unlocked`).
     // and the socket's folder, only for the restart owed (`keys::OWED_FILE`).
-    assert!(unit.contains(
-        "ReadWritePaths=/run/pai-bus -/var/lib/lampos-update -/run/pai-setup-keys\n"
-    ));
+    assert!(
+        unit.contains("ReadWritePaths=/run/pai-bus -/var/lib/lampos-update -/run/pai-setup-keys\n")
+    );
     assert!(keys::OWED_FILE.starts_with("/run/pai-setup-keys/"));
     assert!(!keys::OWED_FILE.starts_with(keys::FOLDER));
     // Its lock beside it, in the same folder the unit may write.

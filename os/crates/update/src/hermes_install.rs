@@ -2165,8 +2165,7 @@ fn steps(
         // Before the gateway's start, as OpenClaw's (#9008): a gateway
         // stopped for the swap starts once the merge is in the new config.
         let merging = cut.will_resume() && cutover::tasks_running(run);
-        if let Err(why) =
-            run(&["systemctl", "try-restart", "pai-tasks.service"].map(str::to_owned))
+        if let Err(why) = run(&["systemctl", "try-restart", "pai-tasks.service"].map(str::to_owned))
         {
             say(&format!("pai-tasks.service not started again: {why}"));
         }

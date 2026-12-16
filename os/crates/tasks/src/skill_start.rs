@@ -2068,11 +2068,7 @@ mod tests {
             Some(os(&["task-1"]))
         );
         assert_eq!(
-            invoked_as_launcher(&os(&[
-                "/opt/pai/tasks/current/pai-tasks",
-                NAME,
-                "task-1"
-            ])),
+            invoked_as_launcher(&os(&["/opt/pai/tasks/current/pai-tasks", NAME, "task-1"])),
             Some(os(&["task-1"]))
         );
         assert_eq!(

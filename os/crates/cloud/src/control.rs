@@ -133,9 +133,7 @@ pub fn developer(door: &Door) -> Option<Value> {
 /// `kind`, one of [`KINDS`], with the app's `data`: its reply's `data`, or
 /// the refusal the app shows. What it did goes to the journal.
 pub fn answer(door: &Door, kind: &str, data: &Value) -> Result<Option<Value>, String> {
-    answer_saying(door, kind, data, &mut |line| {
-        eprintln!("pai-cloud: {line}")
-    })
+    answer_saying(door, kind, data, &mut |line| eprintln!("pai-cloud: {line}"))
 }
 
 /// [`answer`], its journal lines handed to `say`.

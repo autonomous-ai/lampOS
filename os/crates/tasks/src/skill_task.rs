@@ -6368,9 +6368,7 @@ mod tests {
             // a path that leaves it.
             Box::new(|v| v["folder"] = json!("/var/lib/pai/skills-dev/other")),
             Box::new(|v| v["folder"] = json!("/var/lib/pai/skills-dev")),
-            Box::new(|v| {
-                v["folder"] = json!("/var/lib/pai/skills-dev/../skills-dev/photo-booth")
-            }),
+            Box::new(|v| v["folder"] = json!("/var/lib/pai/skills-dev/../skills-dev/photo-booth")),
             Box::new(|v| v["folder"] = json!("/var/lib/pai/skills-devx/photo-booth")),
             Box::new(|v| v["folder"] = json!("/var/lib/skills-dev/photo-booth")),
             Box::new(|v| v["folder"] = json!("/var/lib/pai/skills-dev/photo-booth/scripts")),
@@ -7784,10 +7782,7 @@ mod tests {
         }
         let said =
             default_agent_takes_runs(Openclaw, Some(&gateway), Some("#!/bin/sh\n")).unwrap_err();
-        assert!(
-            said.contains("doesn't show pai-control's socket"),
-            "{said}"
-        );
+        assert!(said.contains("doesn't show pai-control's socket"), "{said}");
         let bad = gateway.replacen("#@port 18789", "#@port x", 1);
         let said = default_agent_takes_runs(Openclaw, Some(&bad), Some(&shown)).unwrap_err();
         assert!(said.contains("is a gateway agent's, but"), "{said}");

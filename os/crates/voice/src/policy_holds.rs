@@ -622,8 +622,7 @@ mod tests {
         // A reply to the lamp (#1040): what it sets on the schedule runs,
         // the rest is held, a cancel among them (Fourth on #1054).
         let following = Some(Verdict::StayQuietFollowing);
-        let schedule =
-            crate::tools::Route::Schedule(std::path::PathBuf::from("/run/pai-schedule"));
+        let schedule = crate::tools::Route::Schedule(std::path::PathBuf::from("/run/pai-schedule"));
         for (name, run) in [
             ("set_timer", Gate::Run),
             ("set_reminder", Gate::Run),

@@ -15,15 +15,7 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
     let bus = Bus::from_environment()?;
     let voice = pai_msgs::CameraPermit::WRITERS;
     let identity = who
-        .then(|| {
-            Server::bind_private(
-                &bus,
-                "eyes/who",
-                "pai_msgs/EyesWho",
-                bus_out::SOURCE,
-                voice,
-            )
-        })
+        .then(|| Server::bind_private(&bus, "eyes/who", "pai_msgs/EyesWho", bus_out::SOURCE, voice))
         .transpose()?;
     let mut server = Server::bind(
         &bus,

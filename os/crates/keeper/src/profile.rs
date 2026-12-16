@@ -85,11 +85,7 @@ const SETUP_RESET_PLAN: &str = "/etc/pai/setup/reset-plan.json";
 pub const SETUP_MARKER: &str = "/var/lib/pai-setup/done";
 /// The settings the package carries in `provision/`, where each goes, and its mode.
 const SETTINGS: [(&str, &str, u32); 3] = [
-    (
-        "voice-provider.json",
-        "/etc/pai/voice/provider.json",
-        0o600,
-    ),
+    ("voice-provider.json", "/etc/pai/voice/provider.json", 0o600),
     ("controls.json", "/etc/pai/controls/controls.json", 0o644),
     (
         "controls-pins.json",
@@ -899,8 +895,7 @@ mod tests {
         assert_eq!(mode(PROFILE), 0o644);
         assert_eq!(mode("/etc/pai/voice/provider.json"), 0o600);
         assert_eq!(mode("/var/lib/pai-locks/motor"), 0o700);
-        let pins =
-            fs::read_to_string(on(&lamp.0, "/etc/pai/controls/controls-pins.json")).unwrap();
+        let pins = fs::read_to_string(on(&lamp.0, "/etc/pai/controls/controls-pins.json")).unwrap();
         assert!(
             pins.contains("button")
                 && !pins.contains("reset")

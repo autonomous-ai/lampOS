@@ -1504,10 +1504,7 @@ fn a_subscriber_that_expects_another_type_is_refused_or_passes_its_messages_over
         ONE
     );
     let message = early.recv(WAIT).unwrap().expect("the speech");
-    assert_eq!(
-        message.header.type_name.as_deref(),
-        Some("pai_msgs/Speech")
-    );
+    assert_eq!(message.header.type_name.as_deref(), Some("pai_msgs/Speech"));
     assert_eq!((message.gap, message.publisher_restarted), (0, false));
     assert_eq!(early.declaration(), Some(&speech));
     let statistics = early.statistics();

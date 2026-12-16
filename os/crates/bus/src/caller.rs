@@ -69,9 +69,7 @@ pub fn unit_of(cgroup: &str) -> Option<String> {
             return None;
         }
         let mut parts = path.split('/');
-        if parts.next() != Some("")
-            || !matches!(parts.next(), Some("system.slice" | "pai.slice"))
-        {
+        if parts.next() != Some("") || !matches!(parts.next(), Some("system.slice" | "pai.slice")) {
             return None;
         }
         parts

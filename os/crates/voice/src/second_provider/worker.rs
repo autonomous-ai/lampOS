@@ -5697,9 +5697,9 @@ pub fn serve(
                     }
                 }));
             }
-            Err(error) => eprintln!(
-                "pai-voice second: turns' verdicts are not published on the bus: {error}"
-            ),
+            Err(error) => {
+                eprintln!("pai-voice second: turns' verdicts are not published on the bus: {error}")
+            }
         }
     }
     // Whether the lamp just asked, for a checked sound.
@@ -10974,9 +10974,7 @@ impl Heeding {
                 crate::addressed::like_asker(self.voices.as_mut(), said.request, going_on);
             attention.set_addressed(said.addressed);
             if said.addressed {
-                eprintln!(
-                    "pai-voice second: request {request}: said to the lamp from close to it"
-                );
+                eprintln!("pai-voice second: request {request}: said to the lamp from close to it");
             }
             if let Some(out) = out.as_mut()
                 && let Err(error) = out.tell(&said, now)

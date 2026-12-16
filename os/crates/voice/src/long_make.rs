@@ -617,9 +617,7 @@ pub fn dropped(directory: &Path, now_ms: u64) {
         let before = marks.len();
         marks.retain(|state| !matches!(state, State::Making { .. }));
         if marks.len() != before {
-            eprintln!(
-                "pai-voice: a long make was declined while it ran on: its mark goes, untold"
-            );
+            eprintln!("pai-voice: a long make was declined while it ran on: its mark goes, untold");
             write_all(directory, &marks);
         }
     });

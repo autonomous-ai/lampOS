@@ -1859,8 +1859,7 @@ fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
     // Never recovers in the half hour: the voice paid and struck out once,
     // Phonon alone still owed, the tries bounded.
     fs::write(&kept, "removed again").unwrap();
-    let mut lamp =
-        Lamp::started_on(kept.clone()).failing("pai-phonon.service", u32::MAX, Ok(true));
+    let mut lamp = Lamp::started_on(kept.clone()).failing("pai-phonon.service", u32::MAX, Ok(true));
     let mut ears = resting();
     let said = keys::settle_restarts(
         keys::publish(Some(&phonon_removed()), &owed_file),
@@ -1919,8 +1918,7 @@ fn a_unit_not_on_the_lamp_is_nothing_to_do_but_a_failed_one_stays_owed() {
         let owed_file = folder.join("restart-owed");
         let kept = folder.join("kept");
         fs::write(&kept, "removed").unwrap();
-        let mut lamp =
-            Lamp::started_on(kept).failing("pai-phonon.service", u32::MAX, here.clone());
+        let mut lamp = Lamp::started_on(kept).failing("pai-phonon.service", u32::MAX, here.clone());
         let mut ears = resting();
         let said = keys::settle_restarts(
             keys::publish(Some(&phonon_removed()), &owed_file),

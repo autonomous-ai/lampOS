@@ -79,13 +79,7 @@ fn a_listed_writer_is_taken() {
     let root = Root::new();
     let bus = root.bus();
     let mut eyes = bus
-        .subscribe_from_naming(
-            TOPIC,
-            "eyes",
-            TYPE,
-            VOICE,
-            named_as(0, "pai-voice.service"),
-        )
+        .subscribe_from_naming(TOPIC, "eyes", TYPE, VOICE, named_as(0, "pai-voice.service"))
         .unwrap();
     assert_eq!(eyes.writers(), Some(VOICE));
     let mut voice = bus
@@ -309,13 +303,7 @@ fn a_datagram_longer_than_any_message_is_not_one() {
     let root = Root::new();
     let bus = root.bus();
     let mut eyes = bus
-        .subscribe_from_naming(
-            TOPIC,
-            "eyes",
-            TYPE,
-            VOICE,
-            named_as(0, "pai-voice.service"),
-        )
+        .subscribe_from_naming(TOPIC, "eyes", TYPE, VOICE, named_as(0, "pai-voice.service"))
         .unwrap();
     let subs = root.0.join(TOPIC).join("subs");
     let socket = std::fs::read_dir(&subs)

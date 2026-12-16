@@ -44,8 +44,7 @@ pub const QUIET_AFTER: Duration = Duration::from_secs(2);
 /// Why a stream ended, or was refused, with no sound to give.
 pub const NOT_SHARED: &str = "the lamp's microphone isn't shared here";
 /// Why a stream is refused on a lamp whose owner hasn't switched it on.
-pub const SWITCHED_OFF: &str =
-    "the microphone stream is off on this lamp (PAI_CONTROL_MICROPHONE)";
+pub const SWITCHED_OFF: &str = "the microphone stream is off on this lamp (PAI_CONTROL_MICROPHONE)";
 /// Why a stream is refused, or ends, with more than one person in view: the
 /// door can't tell the owner from anyone else, so a second person is
 /// someone else.

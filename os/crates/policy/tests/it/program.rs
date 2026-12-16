@@ -454,8 +454,7 @@ fn bad_arguments_print_the_usage_and_end_with_status_2() {
         let printed = String::from_utf8(output.stderr).unwrap();
         assert!(printed.starts_with("pai-policy: "), "{printed}");
         assert!(
-            printed
-                .contains("\nusage: pai-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR")
+            printed.contains("\nusage: pai-policy --key-file ABSOLUTE_PATH --log-dir ABSOLUTE_DIR")
         );
         assert!(output.stdout.is_empty());
     }

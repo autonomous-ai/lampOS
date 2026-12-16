@@ -9613,9 +9613,7 @@ fn issue_6691_named_reads_each_sessions_id_name_and_folder_from_one_ps() {
             PsSession {
                 id: AGENT.to_owned(),
                 name: "skill-task-1-2-3".to_owned(),
-                folder: Some(
-                    "/var/lib/pai-tasks/harnesses/pai-tasks/skill-task-1-2-3".to_owned()
-                ),
+                folder: Some("/var/lib/pai-tasks/harnesses/pai-tasks/skill-task-1-2-3".to_owned()),
             },
             PsSession {
                 id: "33333333-3333-4333-8333-333333333333".to_owned(),

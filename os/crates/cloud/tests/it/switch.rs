@@ -94,10 +94,7 @@ fn without_the_switch_it_says_so_and_connects_nowhere() {
         let status =
             status.unwrap_or_else(|| panic!("{switch:?}: still running after 10 s: {said}"));
         assert!(status.success(), "{switch:?}: {status:?}");
-        assert_eq!(
-            said, "pai-cloud: off: PAI_CLOUD is not on\n",
-            "{switch:?}"
-        );
+        assert_eq!(said, "pai-cloud: off: PAI_CLOUD is not on\n", "{switch:?}");
     }
     assert!(!connected(&listener, Duration::from_millis(300)));
     let _ = std::fs::remove_dir_all(dir);
@@ -186,10 +183,7 @@ fn the_photo_folder_the_unit_may_write_is_the_one_made_at_boot() {
         .map(|line| line.split_whitespace().collect::<Vec<_>>())
         .filter(|fields| fields.get(1) == Some(&"/run/pai-photos"))
         .collect();
-    assert_eq!(
-        made,
-        [["d", "/run/pai-photos", "0700", "pai", "pai", "-"]]
-    );
+    assert_eq!(made, [["d", "/run/pai-photos", "0700", "pai", "pai", "-"]]);
     assert!(!UNIT.contains("RuntimeDirectory=pai-photos"));
 }
 
@@ -204,10 +198,7 @@ fn the_attachments_folder_the_unit_may_write_is_the_one_made_at_boot() {
         .flat_map(str::split_whitespace)
         .collect();
     assert_eq!(pai_msgs::AttachRef::DIR, "/run/pai-attachments");
-    assert!(
-        writable.contains(&"-/run/pai-attachments"),
-        "{writable:?}"
-    );
+    assert!(writable.contains(&"-/run/pai-attachments"), "{writable:?}");
     let made: Vec<Vec<&str>> = TMPFILES
         .lines()
         .map(|line| line.split_whitespace().collect::<Vec<_>>())
@@ -215,14 +206,7 @@ fn the_attachments_folder_the_unit_may_write_is_the_one_made_at_boot() {
         .collect();
     assert_eq!(
         made,
-        [[
-            "d",
-            "/run/pai-attachments",
-            "0700",
-            "pai",
-            "pai",
-            "-"
-        ]]
+        [["d", "/run/pai-attachments", "0700", "pai", "pai", "-"]]
     );
     assert!(!UNIT.contains("RuntimeDirectory=pai-attachments"));
     // Off unless set: the product's unit doesn't turn it on.

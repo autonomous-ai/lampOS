@@ -67,24 +67,15 @@ const NOT_PASSED: &[(&str, &str)] = &[
     // `tools::arguments_from_environment`, run by the coordinator: each
     // reaches the Live worker as an argument.
     ("PAI_TOOLS", "the coordinator's, given as an argument"),
-    (
-        "PAI_ACTIONS_DIR",
-        "the coordinator's, given as an argument",
-    ),
+    ("PAI_ACTIONS_DIR", "the coordinator's, given as an argument"),
     ("PAI_SKILLS_DIR", "the coordinator's, given as an argument"),
     (
         "PAI_MEMORY_SOCKET",
         "the coordinator's, given as an argument",
     ),
     ("PAI_CLOCK", "the coordinator's, given as an argument"),
-    (
-        "PAI_SERVICES",
-        "the coordinator's, given as --services-dir",
-    ),
-    (
-        "PAI_TIME_PLACES",
-        "the coordinator's, given as an argument",
-    ),
+    ("PAI_SERVICES", "the coordinator's, given as --services-dir"),
+    ("PAI_TIME_PLACES", "the coordinator's, given as an argument"),
     (
         "PAI_SCHEDULE_TOOLS",
         "the coordinator's, given as an argument",
@@ -126,10 +117,7 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "the coordinator's, given as an argument (--desk-time, #7694)",
     ),
     // `thread::arguments_from_environment`, the same way.
-    (
-        "PAI_THREAD_FILE",
-        "the coordinator's, given as an argument",
-    ),
+    ("PAI_THREAD_FILE", "the coordinator's, given as an argument"),
     // `second_config::load_from_env`, read by the coordinator, which gives
     // the second worker its settings.
     (
@@ -670,10 +658,7 @@ const THROUGH_HELPERS: &[(&str, &str)] = &[
         "PAI_SECOND_SPEAKING_FACE",
         "speaking_faces::from_environment",
     ),
-    (
-        "PAI_EYES_SPEAKING",
-        "speaking_faces::eyes_from_environment",
-    ),
+    ("PAI_EYES_SPEAKING", "speaking_faces::eyes_from_environment"),
     // Another crate's helper (#7767): `seen_yes::tools` and `run_at`, in
     // the worker, read it through `pai_msgs::consent`.
     (

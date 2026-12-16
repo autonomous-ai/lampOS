@@ -782,10 +782,7 @@ mod tests {
             ],
             &[],
         );
-        let shown = text(
-            &seen(Some(muted), Some(board())),
-            Path::new("/run/pai-bus"),
-        );
+        let shown = text(&seen(Some(muted), Some(board())), Path::new("/run/pai-bus"));
         let mut lines = shown.lines();
         assert_eq!(
             lines.next(),
@@ -799,10 +796,7 @@ mod tests {
         );
         // Another part's message is not taken for it.
         let other = health(Level::Ok, "", vec![item(Level::Ok, "air", off, 300)], &[]);
-        let shown = text(
-            &seen(Some(other), Some(board())),
-            Path::new("/run/pai-bus"),
-        );
+        let shown = text(&seen(Some(other), Some(board())), Path::new("/run/pai-bus"));
         assert_eq!(shown.lines().next(), Some("The lamp is well."));
     }
 

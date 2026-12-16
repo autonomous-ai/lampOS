@@ -3083,9 +3083,7 @@ fn admin_answer(
     }
     if asked.get("cancel_code") == Some(&json!(true)) {
         let dropped = shared.door.lock().expect("door").cancel_code();
-        eprintln!(
-            "pai-control: the owner's app dropped the pairing code (one was out: {dropped})"
-        );
+        eprintln!("pai-control: the owner's app dropped the pairing code (one was out: {dropped})");
         return json!({"dropped": dropped});
     }
     if let Some(Value::String(client)) = asked.get("revoke") {
@@ -3201,10 +3199,7 @@ fn said_pin(shared: &Shared, now: u64) -> bool {
             true
         }
         Err(error) => {
-            eprintln!(
-                "pai-control: the pairing check was not said: {}",
-                error.why
-            );
+            eprintln!("pai-control: the pairing check was not said: {}", error.why);
             false
         }
     }

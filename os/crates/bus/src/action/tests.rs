@@ -297,14 +297,8 @@ fn undiscoverable_actions_are_rejected_before_opening_either_service() {
         }
         assert!(!f.0.root().join(name).exists());
     }
-    let _server = Server::bind(
-        &f.0,
-        "demo/nested/ping",
-        "pai_msgs/Ping",
-        "worker",
-        allowed,
-    )
-    .unwrap();
+    let _server =
+        Server::bind(&f.0, "demo/nested/ping", "pai_msgs/Ping", "worker", allowed).unwrap();
     let _client = Client::new(&f.0, "demo/nested/ping", "pai_msgs/Ping", "tester").unwrap();
     assert!(
         f.0.declaration("demo/nested/ping/cancel/request")

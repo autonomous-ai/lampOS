@@ -62,8 +62,7 @@ fn set<P: Persistence>(engine: &mut Engine<P>, text: &str, when: When, at: u64) 
 #[test]
 #[ignore = "writes a state fixture: run by hand with PAI_SCHEDULE_STATE_FIXTURE set"]
 fn write_a_state_fixture() {
-    let path =
-        std::env::var_os("PAI_SCHEDULE_STATE_FIXTURE").expect("PAI_SCHEDULE_STATE_FIXTURE");
+    let path = std::env::var_os("PAI_SCHEDULE_STATE_FIXTURE").expect("PAI_SCHEDULE_STATE_FIXTURE");
     let disk = Memory::default();
     let mut engine = Engine::open(disk.clone(), "Etc/UTC", &now(0), STORE).unwrap();
     set(
@@ -120,8 +119,7 @@ fn write_a_state_fixture() {
 #[test]
 #[ignore = "writes a store fixture: run by hand with PAI_SCHEDULE_STORE_FIXTURE set"]
 fn write_a_store_fixture() {
-    let path =
-        std::env::var_os("PAI_SCHEDULE_STORE_FIXTURE").expect("PAI_SCHEDULE_STORE_FIXTURE");
+    let path = std::env::var_os("PAI_SCHEDULE_STORE_FIXTURE").expect("PAI_SCHEDULE_STORE_FIXTURE");
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("private");
     let mut store = Store::open(&dir).unwrap();

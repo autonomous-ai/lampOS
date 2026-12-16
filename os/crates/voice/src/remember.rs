@@ -3507,12 +3507,12 @@ pub const JOURNAL_RESUMES_ENVIRONMENT: &str = "PAI_MEMORY_JOURNAL_RESUMES";
 pub const END_ALL_FORGOTTEN: &str = "pai-voice provider: memory conversation end had nothing left to observe: every exchange was forgotten";
 
 /// The journal's line when journalling starts again: counts only.
-pub const JOURNAL_RESUMED: &str =
-    "pai-voice provider: memory journal resumes with a fresh session";
+pub const JOURNAL_RESUMED: &str = "pai-voice provider: memory journal resumes with a fresh session";
 
 /// The journal's line when a session for someone known is told one open
 /// thread of theirs to ask about ([`THREADS_ENVIRONMENT`]): no words of it.
-pub const THREAD_TOLD: &str = "pai-voice provider: a session for someone known was told one open thread to ask about (#1693)";
+pub const THREAD_TOLD: &str =
+    "pai-voice provider: a session for someone known was told one open thread to ask about (#1693)";
 
 /// The journal's words when the lamp was heard asking about a follow-up,
 /// dated or not, and the memory was told (`follow_up_asked`, #1693): no words
@@ -21166,9 +21166,7 @@ fn days_writer(
                 && answer["submitted"] == false
                 && answer["reason"] == "model_unconfigured"
         }) {
-            eprintln!(
-                "pai-voice provider: memory conversation end was not acknowledged; no retry"
-            );
+            eprintln!("pai-voice provider: memory conversation end was not acknowledged; no retry");
         }
     };
     // The forgets seen, with [`crate::follows_face`]: a later one drops the

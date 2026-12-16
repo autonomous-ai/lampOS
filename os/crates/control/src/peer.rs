@@ -220,10 +220,7 @@ mod tests {
         // Another unit's cgroup, or a pid below 1: not the voice.
         assert!(!peer_is_voice_with(
             Some(4242),
-            &any_pid(
-                900,
-                "0::/pai.slice/pai-parts.slice/pai-skills.service\n"
-            )
+            &any_pid(900, "0::/pai.slice/pai-parts.slice/pai-skills.service\n")
         ));
         assert!(!peer_is_voice_with(Some(0), &any_pid(900, VOICE_CGROUP)));
         assert!(!peer_is_voice_with(None, &any_pid(900, VOICE_CGROUP)));

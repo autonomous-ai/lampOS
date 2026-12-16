@@ -8847,9 +8847,7 @@ mod tests {
         let place = |name: &str| {
             fs::write(
                 bin.join(name),
-                format!(
-                    "#!/bin/sh\n# lampOS: {name} on the lamp. {PAI_WRAPPER_MARK}\nexec true\n"
-                ),
+                format!("#!/bin/sh\n# lampOS: {name} on the lamp. {PAI_WRAPPER_MARK}\nexec true\n"),
             )
             .unwrap();
             runs(name);

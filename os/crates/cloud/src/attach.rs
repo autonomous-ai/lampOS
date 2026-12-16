@@ -141,10 +141,7 @@ impl Attachments {
                 let began = Instant::now();
                 let result = attachments.run(&id);
                 attachments.busy.store(false, Ordering::Release);
-                eprintln!(
-                    "pai-cloud: {}",
-                    journal_line(&id, &result, began.elapsed())
-                );
+                eprintln!("pai-cloud: {}", journal_line(&id, &result, began.elapsed()));
                 attachments.keep(Outcome {
                     kind,
                     result: result.map(|attach| {

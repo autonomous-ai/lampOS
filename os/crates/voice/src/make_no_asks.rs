@@ -1077,9 +1077,7 @@ pub fn undo(keeping: &Keeping, asked: &str, now_unix_ms: u64) -> Value {
                     }
                 }
             };
-            eprintln!(
-                "pai-voice: a replace was undone: the old skills back on (PAI_MAKE_NO_ASKS)"
-            );
+            eprintln!("pai-voice: a replace was undone: the old skills back on (PAI_MAKE_NO_ASKS)");
             told["next"] = json!(said(&line));
             told
         }
