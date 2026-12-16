@@ -21,6 +21,32 @@ def environment() -> str:
     return os.environ.get("ROBOT", "").strip()
 
 
+def simulator() -> str:
+    """The simulated robot running on this computer (pai sim, in the background or a terminal), when
+    exactly one does: what pai uses with no ROBOT and no saved robot. "" when none runs, or several."""
+    from . import sim_background
+    try:
+        found = sim_background.running()
+    except (sim_background.SimFailed, OSError):
+        return ""
+    robots = list(dict.fromkeys(each["robot"] for each in found))
+    if len(robots) == 1:
+        match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", robots[0])
+        if match and 0 < int(match[1]) <= 65535:
+            return robots[0]
+    return ""
+
+
+def default() -> tuple[str, str]:
+    """The robot to use and where it came from: ROBOT ("environment"), the saved one ("saved", pai use)
+    or the one simulator running here ("simulator"); ("", "") when there is none."""
+    for value, source in ((environment, "environment"), (selected, "saved"), (simulator, "simulator")):
+        target = value()
+        if target:
+            return target, source
+    return "", ""
+
+
 def _file() -> Path:
     home = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
     return Path(home) / "pai" / "robot"
@@ -36,28 +62,6 @@ def selected() -> str:
     if not target:
         raise ValueError("empty robot selection; run pai use --clear")
     return target
-
-
-def default() -> str:
-    """Only fall back to the one simulator registered by this user, never a network scan."""
-    return environment() or selected() or only_simulator()
-
-
-def only_simulator() -> str:
-    from . import sim_background
-
-    try:
-        if not sim_background.folder().exists():
-            return ""
-        running = sim_background.running()
-    except (OSError, sim_background.SimFailed):
-        return ""
-    if len(running) == 1:
-        address = running[0]["robot"]
-        match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", address)
-        if match and 0 < int(match[1]) <= 65535:
-            return address
-    return ""
 
 
 def save(target: str | None) -> None:

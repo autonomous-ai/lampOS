@@ -44,8 +44,9 @@ async function localRobot() {
   try {
     const { stdout } = await promisify(execFile)(env.PAI_PYTHON || "pai", args, { timeout: 3000 });
     const { running } = JSON.parse(stdout);
-    if (Array.isArray(running) && running.length === 1) {
-      const address = running[0].robot;
+    const addresses = new Set(running.map((item) => item.robot));
+    if (addresses.size === 1) {
+      const [address] = addresses;
       const match = /^127\.0\.0\.1:([0-9]{1,5})$/.exec(address);
       if (match && Number(match[1]) > 0 && Number(match[1]) <= 65535) return address;
     }

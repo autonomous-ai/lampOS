@@ -8,6 +8,7 @@ from pai import cli, robots
 from pai.testing import lamp_bridge
 
 
+
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
@@ -71,3 +72,45 @@ def test_invalid_targets_are_usage_errors(argv):
     with pytest.raises(SystemExit) as error:
         cli.main(argv)
     assert error.value.code == 2
+
+
+def test_with_no_robot_named_or_saved_the_one_simulator_here_is_used(monkeypatch, capsys):
+    """The front page's first try: pai sim --background, then pai say with no export ROBOT."""
+    def target(*argv):
+        args = cli._parser().parse_args(list(argv))
+        cli._explicit_target(args)
+        return cli._destination(args)
+
+    monkeypatch.setattr(robots, "simulator", lambda: "127.0.0.1:8765")
+    assert target("ls") == "127.0.0.1:8765"
+    assert "using the simulated robot running here, 127.0.0.1:8765" in capsys.readouterr().err
+    monkeypatch.setenv("ROBOT", "lamp-1a2b.local")  # ROBOT comes first
+    assert target("ls") == "lamp-1a2b.local"
+    monkeypatch.delenv("ROBOT")
+    robots.save("lamp-3c4d.local")  # then the saved robot
+    assert target("ls") == "lamp-3c4d.local"
+    assert "simulated" not in capsys.readouterr().err
+
+
+def test_simulator_is_the_one_running_and_none_when_several_or_none(monkeypatch):
+    from pai import sim_background
+    for running, expected in (
+        ([], ""),
+        ([{"robot": "remote.local:8765", "where": "terminal"}], ""),
+        ([{"robot": "127.0.0.1:8765", "where": "background"}], "127.0.0.1:8765"),
+        ([{"robot": "127.0.0.1:8765", "where": "background"}, {"robot": "127.0.0.1:8765", "where": "terminal"}],
+         "127.0.0.1:8765"),
+        ([{"robot": "127.0.0.1:8765", "where": "background"}, {"robot": "127.0.0.1:8770", "where": "terminal"}], ""),
+    ):
+        monkeypatch.setattr(sim_background, "running", lambda port=None, found=running: found)
+        assert robots.simulator() == expected
+
+    def starting(port=None):
+        raise sim_background.SimFailed("a background pai sim is starting: try again in a moment")
+    monkeypatch.setattr(sim_background, "running", starting)
+    assert robots.simulator() == ""
+
+
+def test_no_robot_anywhere_says_how_to_start_the_simulated_one(capsys):
+    assert cli.main(["ls"]) != 0
+    assert "pai sim --background" in capsys.readouterr().err

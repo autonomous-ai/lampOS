@@ -161,8 +161,8 @@ def test_only_one_live_sim_is_a_default_for_the_cli_and_python(tmp_path, monkeyp
                 pai.connect()
             assert "which robot" in run_cli(tmp_path, "say", "No guessing").stderr
         robots.save("saved.local")
-        assert robots.default() == "saved.local"
+        assert robots.default() == ("saved.local", "saved")
         monkeypatch.setenv("ROBOT", "chosen.local")
-        assert robots.default() == "chosen.local"
+        assert robots.default() == ("chosen.local", "environment")
     finally:
         run_cli(tmp_path, "sim", "stop")

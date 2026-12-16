@@ -126,7 +126,7 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
         from .robots import default
 
         try:
-            host = default()
+            host, _ = default()
         except ValueError as error:
             raise NotConnected(str(error)) from error
         if not host:
