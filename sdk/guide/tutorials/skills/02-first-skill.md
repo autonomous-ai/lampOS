@@ -6,7 +6,7 @@ Say "Hey Lamp, give me a pep talk": the robot nods, warms its light and cheers y
 A Physical Skill is a folder of two files. `SKILL.md` says what it is and when to use it.
 `skill.toml` says how it starts and what it does.
 
-Use a robot or the [full virtual lamp](../../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
+Use a robot or the [full virtual lamp](../../../../os/crates/sim/README.md#without-a-build-or-docker) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
 
 **A real robot:** push, then ask. Simulated: push, then
 `pai call skills/call '{"name":"pep_talk"}'`.

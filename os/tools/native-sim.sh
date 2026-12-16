@@ -20,7 +20,7 @@ repo=autonomous-ai/physical-ai
 kit_versions() {
   local refs
   refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/physical-ai-sdk-") || {
-    echo "native-sim: could not read the kit versions of $repo" >&2; return 1; }
+    echo "native-sim: cannot list kit versions. For the RC2 simulator, append -s -- --from=lampos-kit-0.1.106 to bash" >&2; return 1; }
   printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-sdk-[0-9][0-9.]*(rc[0-9]+)?"' | sed 's/.*physical-ai-sdk-//; s/"$//' \
     | sort -t . -k1,1nr -k2,2nr -k3,3nr || true
 }
@@ -192,7 +192,7 @@ main() { # all of it in a function: a download cut short through `curl | bash` r
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x64 ;;
   Darwin-arm64) platform=macos-arm64 ;;
-  *) echo "native-sim: no bundle for $(uname -s) $(uname -m); run pai sim" >&2; exit 2 ;;
+  *) echo "native-sim: no bundle for $(uname -s) $(uname -m); Physical Skills need Apple silicon or x86-64 Linux. Use pai sim for SDK lessons only." >&2; exit 2 ;;
 esac
 name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
@@ -251,23 +251,25 @@ else
   versions=$(kit_versions)
   mkdir -p "$cache"
   bundle=
-  for version in $(printf '%s\n' "$versions" | head -n 20); do
-    url=https://github.com/$repo/releases/download/physical-ai-sdk-$version/$name.tar.gz
+  # The last pre-rename bundle supports Physical Skills. Try it only after
+  # every newer candidate lacks the platform checksum, never on a network error.
+  for tag in $(printf '%s\n' "$versions" | head -n 20 | sed '/^$/d; s/^/physical-ai-sdk-/') lampos-kit-0.1.106; do
+    url=https://github.com/$repo/releases/download/$tag/$name.tar.gz
     # The checksum is attached with its bundle: a release with none carries no bundle.
     code=$(curl -sSL --retry 3 -o "$cache/sum" -w '%{http_code}' "$url.sha256") || code=failed
     case $code in
-      200) bundle=$cache/$version/$name.tar.gz; break ;;
+      200) bundle=$cache/$tag/$name.tar.gz; break ;;
       404) ;;
-      *) echo "native-sim: could not read physical-ai-sdk-$version from GitHub ($code)" >&2; exit 1 ;;
+      *) echo "native-sim: could not read $tag from GitHub ($code)" >&2; exit 1 ;;
     esac
   done
   [ -n "$bundle" ] || { echo "native-sim: no kit release has a bundle yet" >&2; exit 1; }
-  mkdir -p "$cache/$version"
+  mkdir -p "$cache/$tag"
   mv "$cache/sum" "$bundle.sha256"
   want=$(cut -d' ' -f1 < "$bundle.sha256")
   if [ ! -f "$bundle" ] || [ "$(sum_of "$bundle")" != "$want" ]; then
-    echo "native-sim: downloading the virtual lamp of kit $version" >&2
-    get "$url" "$bundle" || { echo "native-sim: could not download $name.tar.gz of kit $version" >&2; exit 1; }
+    echo "native-sim: downloading the virtual lamp of $tag" >&2
+    get "$url" "$bundle" || { echo "native-sim: could not download $name.tar.gz of $tag" >&2; exit 1; }
     [ "$(sum_of "$bundle")" = "$want" ] \
       || { rm -f "$bundle"; echo "native-sim: $name.tar.gz does not match its .sha256" >&2; exit 1; }
   fi
@@ -275,6 +277,15 @@ fi
 mkdir -p "$cache/bin"
 rm -rf "${cache:?}/bin/$name"
 tar -C "$cache/bin" -xzf "$bundle"
+if [ "$(basename "$(dirname "$bundle")")" = lampos-kit-0.1.106 ]; then
+  tell "Using the 0.1.106 virtual lamp. For pai, replace LAMP with ROBOT in the export line it prints."
+fi
+if [ "$platform" = linux-x64 ] && [ -x "$cache/bin/$name/lamp-ears" ] && command -v ldd >/dev/null; then
+  if ldd "$cache/bin/$name/lamp-ears" 2>&1 | grep -F 'libasound.so.2 => not found' >/dev/null; then
+    echo "native-sim: missing libasound.so.2. Install libasound2 on Debian 12 or libasound2t64 on Ubuntu 24.04." >&2
+    exit 1
+  fi
+fi
 if [ -n "$mujoco" ]; then
   if mujoco_ready "$bundle" "$cache"; then
     set -- "$@" --mujoco-world "$mujoco_world" --mujoco-python "$mujoco_python"

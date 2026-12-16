@@ -5,7 +5,7 @@
 A Proactive Skill: leave your desk late at night, and the robot dims its light and lies down to rest.
 The trigger's `during` sets its hours: 22:30 to 03:00.
 
-Use a robot or the [full virtual lamp](../../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
+Use a robot or the [full virtual lamp](../../../../os/crates/sim/README.md#without-a-build-or-docker) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
 
 **A real robot:** leave at night. Simulated lamp: at night, press **They leave** on its page.
 

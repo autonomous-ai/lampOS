@@ -26,13 +26,30 @@ $BIN/lamp-sim people 1 ~/.lampsim/b                   # someone in view; `hear`,
 
 ## Without a build or Docker
 
+Use Apple silicon or x86-64 Linux for Physical Skills. On Intel Macs, use a supported
+computer or a real lamp. The smaller `pai sim` can check a skill folder but cannot run it.
+
+On a minimal Debian 12 system, install `curl`, `ca-certificates` and `libasound2` first.
+Ubuntu 24.04 calls the sound library `libasound2t64`. Stop any other simulator using
+port 8765. Run this in one terminal and leave it running. The RC2 Python kit uses the
+published 0.1.106 simulator bundle, whose checksum the script verifies.
+
 ```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=lampos-kit-0.1.106
 ```
 
-Linux x86_64 or macOS arm64. In a second terminal, with the kit installed:
-`export ROBOT=127.0.0.1:8765`, then `pai hello`. Open the link it prints and say yes: your browser is the
-lamp's camera, microphone and speaker (`--no-page` for none). Options of `lamp-sim run` go after `bash -s --`.
+Wait for the simulator to print the address. It labels the variable `LAMP`. In a second
+terminal with the [Python kit installed](../../../sdk/README.md#1-set-up), use `ROBOT` instead.
+
+```sh
+export ROBOT=127.0.0.1:8765
+pai hello
+```
+
+A nod confirms the connection. You can now [run a skill](../../../sdk/guide/tutorials/skills/01-on-your-lamp.md).
+Browser camera and microphone access are optional for these commands. Open the page
+the simulator prints only if you want those inputs. For `pai deploy`, use the Python
+kit’s `pai sim` instead. This bundle does not host deployed programs.
 
 `bash -s -- --mujoco` runs the lamp's body in MuJoCo (`tools/mujoco`). The first use downloads the world and its model (about 11 MB), `uv`
 if there is none, and a Python with pinned, hashed packages (about 40 MB), all under `~/.cache/lampos-sim`; if any of it cannot be had the
