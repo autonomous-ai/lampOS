@@ -21,6 +21,9 @@ socket và mã dùng một lần qua `PAI_CONTROL_SOCKET`, `PAI_CONTROL_TOKEN`
 và các tên cũ có tiền tố `LAMP_`. Trợ giúp Python ưu tiên đường dẫn chỉ định,
 rồi biến mới, rồi biến cũ. Mã mới rỗng không dùng lại mã cũ. Nếu chưa cấu hình,
 trợ giúp tìm đường dẫn mới trước đường dẫn cũ và không thử lại khi bị từ chối.
+Trong một phiên bản, tmpfiles liên kết `/run/lampos-agent/agent.sock` tới
+`/run/pai-agent/agent.sock`. Đường dẫn cũ dùng cùng socket và vẫn kiểm tra
+UID. Khi tắt tác nhân, liên kết không còn trỏ tới socket đang hoạt động.
 Tác nhân cục bộ đọc `PAI_AGENT_SOCKET` trước `LAMPOS_AGENT_SOCKET`.
 Cả hai loại ứng dụng nhận `PAI_APP_SOCKET` và `LAMP_APP_SOCKET`.
 Hai đường dẫn chỉ đọc `/run/pai-apps` và `/run/lampos-apps` trong ứng dụng

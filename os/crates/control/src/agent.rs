@@ -7,7 +7,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 /// Where it listens unless `--agent-socket` says another place: a folder of
-/// its own (`RuntimeDirectory=pai-agent`, 0755), since pai-control's own
+/// its own (0755, made by tmpfiles along with the previous socket link),
+/// since pai-control's own
 /// runtime folder is 0700 and no other user could walk into it.
 pub const SOCKET: &str = "/run/pai-agent/agent.sock";
 /// The group of the socket unless `--agent-group` says another: pai-control's
