@@ -142,7 +142,7 @@ RUN mkdir -p /var/lib/lampOS/voice/tts-cache /var/lib/lampOS/consent && chmod 07
 # A skill's `run` step (docs/tasks.md, "No fence in the virtual lamp"): the SDK a script imports, where a lamp keeps it, and lamp-control's
 # runtime folder, a link into the lamp's own folder as the others below.
 COPY os/crates/tasks/script-helper/src/lampos /usr/local/lib/lampos/sdk-python/lampos
-COPY os/deploy/sdk-runtime/websockets /usr/local/lib/lampos/sdk-python/websockets
+COPY os/crates/tasks/script-helper/runtime/websockets /usr/local/lib/lampos/sdk-python/websockets
 RUN ln -s /tmp/lampos-run-control /run/lampos-control
 # The lamp's own zone: its parts read /etc/localtime, never TZ, so the entrypoint points this link at the zone the launcher gave (quiet hours then
 # follow your clock, as on a lamp that was set up).

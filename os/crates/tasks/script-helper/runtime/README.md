@@ -1,4 +1,4 @@
-# sdk-runtime
+# Script helper runtime
 
 The pure-Python `websockets` that the lamp's one copy of the SDK carries (#6507), so a skill's
 script has it whichever Python runs it (`/usr/bin/python3` has none).
