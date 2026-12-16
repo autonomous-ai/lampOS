@@ -63,7 +63,7 @@ pai slow "Plan my evening"     # its agent takes the task
 In Python, install the SDK:
 
 ```sh
-pip install physical-ai-sdk
+pip install physical-ai-sdk==0.1.113rc4
 ```
 
 ```python
@@ -77,7 +77,7 @@ robot.gesture("nod")
 In JavaScript (Node.js 22+), install the SDK:
 
 ```sh
-npm install @autonomous-ai/physical-ai@0.1.113-rc.3
+npm install @autonomous-ai/physical-ai@0.1.113-rc.4
 ```
 
 Using the simulator? Copy the `ROBOT` assignment printed by `pai hello` into your terminal before running this example as `node first.mjs`.
