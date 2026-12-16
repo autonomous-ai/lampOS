@@ -12,7 +12,10 @@ python3 os/tools/private-path-check/check-test.py             # its own tests
 
 It scans every file git tracks under `os/crates` and `os/deploy` (a
 crate's `tests/`, `benches/`, `examples/` and `tests.rs` left out) for every
-`/run/lampos-*` path. Each must be on the list as one of:
+`/run/pai-*` path. Since the installed names' rename (#10966) the old
+spelling, `/run/lampos-*`, is read too and is the same entry: one path, listed
+once under its new name, whichever way the code or an older list spells it.
+Each must be on the list as one of:
 
 - `move`: between two programs, to go onto the bus;
 - `moved`: one that did, now gone from the code;
