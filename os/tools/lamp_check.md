@@ -29,7 +29,10 @@ Share only counts and failure labels. Never post the file or raw journal.
 
 - Enabled and active product units are separate sets. The comparison uses
   [the rename table](rename-installed.json), including template instances and
-  the two old slices the fixed updater still uses. An enabled gateway that
+  the two old slices the fixed updater still uses. The image timer
+  `lamp-journal-setup.timer` keeps its name. An active `lampos-voice.slice`
+  must move to `pai-voice.slice`. Its old slice may remain active only if
+  cgroup v2 confirms it and all descendants are empty. An enabled gateway that
   was stopped must stay stopped. For failures, the checker counts units from
   either side of the rename table, including instances of listed templates,
   plus the fixed updater units. Image setup and unrelated system failures

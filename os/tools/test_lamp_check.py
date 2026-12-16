@@ -17,6 +17,44 @@ MAP = json.loads((check.HERE / "rename-installed.json").read_bytes())
 
 
 class Runtime(unittest.TestCase):
+    def test_migrated_units(self):
+        timer = "lamp-journal-setup.timer"
+        voice = "lampos-voice.slice"
+        before = {"enabled": [timer], "active": [timer, voice]}
+        after = {"enabled": [timer], "active": [timer, "pai-voice.slice"]}
+        self.assertEqual(rt.compare_units(before, after, MAP), [])
+        after["active"].append(voice)
+        self.assertEqual(rt.compare_units(before, after, MAP), ["active extra 1"])
+        after["legacy_voice_empty"] = True
+        self.assertEqual(rt.compare_units(before, after, MAP), [])
+        after["active"].remove("pai-voice.slice")
+        self.assertEqual(rt.compare_units(before, after, MAP), ["active missing 1"])
+        after["enabled"].clear()
+        after["active"].remove(timer)
+        self.assertEqual(
+            rt.compare_units(before, after, MAP),
+            ["enabled missing 1", "active missing 2"],
+        )
+
+    def test_voice_evidence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            events = (
+                root / "sys/fs/cgroup/lampos.slice/lampos-voice.slice/cgroup.events"
+            )
+            self.assertFalse(rt.legacy_voice_empty(root))
+            events.parent.mkdir(parents=True)
+            for data in (
+                "populated 1",
+                "frozen 0",
+                "populated 0\npopulated 1",
+                "populated 00",
+            ):
+                events.write_text(data)
+                self.assertFalse(rt.legacy_voice_empty(root))
+            events.write_text("populated 0\nfrozen 0\n")
+            self.assertTrue(rt.legacy_voice_empty(root))
+
     def test_exact_sets(self):
         before = {
             "enabled": ["lampos.target", "lamp-openclaw-gateway.service"],
@@ -276,6 +314,11 @@ class Runtime(unittest.TestCase):
                     records / "log.jsonl",
                     {"round": True, "at_unix_ms": now - 100, "event": "up-to-date"},
                 )
+                events = (
+                    root / "sys/fs/cgroup/lampos.slice/lampos-voice.slice/cgroup.events"
+                )
+                events.parent.mkdir(parents=True, exist_ok=True)
+                events.write_text("populated 0\nfrozen 0\n")
                 prelude = f"""
 import time, subprocess, json
 now = {now}
@@ -292,6 +335,11 @@ def run(cmd, **kwargs):
             text = chr(10).join(n + ' loaded failed failed' for n in ('run-rpc_pipefs.mount', 'smartmontools.service', 'lamp-resize-once.service'))
         else:
             text = 'lampos.target' if phase == 'before' else 'pai.target'
+            text += chr(10) + 'lamp-journal-setup.timer'
+            if cmd[-1] == '--state=active':
+                text += chr(10) + 'lampos-voice.slice'
+                if phase == 'after':
+                    text += chr(10) + 'pai-voice.slice'
             text += chr(10) + prefix + '-app@private-example.service'
     else:
         assert cmd[0] == 'journalctl'
@@ -334,7 +382,7 @@ subprocess.run = run
                             bytes.fromhex(json.loads(args.file.read_text())["key"]),
                             None,
                         )
-                    receipt["runtime"]["active"] = ["pai.target"]
+                    receipt["runtime"]["active"].remove("pai-voice.slice")
                     with (
                         patch.object(check, "sample", return_value=receipt),
                         contextlib.redirect_stdout(io.StringIO()) as failure,

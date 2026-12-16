@@ -11,6 +11,7 @@ from lamp_people import _database
 
 AGENTS = ("hermes", "openclaw")
 WINDOW = 300_000
+LEGACY_VOICE = "lampos-voice.slice"
 
 
 def run(*args):
@@ -92,13 +93,34 @@ def renamed(name, mapping):
     return mapping.get(name, name)
 
 
+def legacy_voice_empty(root):
+    # cgroup v2 counts descendants too. Require one unambiguous populated row.
+    events = root / "sys/fs/cgroup/lampos.slice" / LEGACY_VOICE / "cgroup.events"
+    try:
+        rows = events.read_bytes().splitlines()
+    except OSError:
+        return False
+    return [row for row in rows if row.split()[:1] == [b"populated"]] == [
+        b"populated 0"
+    ]
+
+
 def compare_units(before, after, manifest):
+    # The image timer is outside the updater's migration catalog.
+    mapping = manifest["unit"].copy()
+    mapping.pop("lamp-journal-setup.timer", None)
     errors = []
     for field in ("enabled", "active"):
-        expected = {renamed(n, manifest["unit"]) for n in before[field]}
+        expected = {renamed(n, mapping) for n in before[field]}
         if field == "active":
             # The fixed updater still uses the old parent slices.
             expected.update(set(before[field]) & set(manifest["retain"]))
+            if (
+                LEGACY_VOICE in before[field]
+                and LEGACY_VOICE in after[field]
+                and after.get("legacy_voice_empty") is True
+            ):
+                expected.add(LEGACY_VOICE)
         actual = set(after[field])
         for label, diff in (
             ("missing", expected - actual),
@@ -219,6 +241,8 @@ def capture(root, phase, key, previous, unit_map):
     prefix = "pai" if after else "lamp"
     target = "pai.target" if after else "lampos.target"
     result = units(key, unit_map)
+    if after and LEGACY_VOICE in result["active"]:
+        result["legacy_voice_empty"] = legacy_voice_empty(root)
     now = time.time_ns() // 1_000_000
     uptime = time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1_000_000
     entered = (
