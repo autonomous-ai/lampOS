@@ -3853,6 +3853,7 @@ dependencies = [
  "pai-skills",
  "pai-voice",
  "ring",
+ "rusqlite",
  "rustix",
  "rustls",
  "serde",

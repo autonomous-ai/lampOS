@@ -64,3 +64,16 @@ PhysicalAI (#10971). Mỗi phép thử chỉ áp dụng đúng thay đổi tươ
 dữ liệu cũ trước khi so sánh. Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
+
+## Kiểm tra dữ liệu riêng tư khi đổi tên
+
+Các hàm sao chép và kiểm tra ngoại tuyến trong `crates/update/src/migration`
+chưa thay đổi quy trình cập nhật đang chạy. Phải dừng các tiến trình ghi và
+dùng thư mục tạm riêng. Các tệp mới phải độc lập, khớp từng byte, chủ sở hữu,
+quyền và thuộc tính mở rộng. Liên kết lạ, tệp đặc biệt hoặc bản sao chưa hoàn
+tất sẽ chặn việc sử dụng bản sao.
+
+Bộ kiểm tra đọc cơ sở dữ liệu hiện có mà không khởi tạo lại, kiểm tra từng
+người, chủ sở hữu từng tầng, khóa dùng khi quên và liên kết khuôn mặt.
+Biên nhận riêng chỉ lưu số lượng và mã băm có khóa. Giữ nguyên dữ liệu gốc.
+Không ghi tên, nội dung, dữ liệu khuôn mặt hoặc khóa vào nhật ký.

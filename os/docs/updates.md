@@ -4455,3 +4455,16 @@ and air includes the sensor clock. Ears, expression and controls each have
 their own marker. Shared services such as actions and policy still run.
 Health reads the same hardware choices when it starts. Install a robot profile
 before starting the product. A condition does not stop a running service.
+
+## Private verification for the product rename
+
+The offline copy and verification routines in `crates/update/src/migration`
+are library code. They do not yet change a running update. They require stopped
+writers and a private staging parent. A copy must have independent files and
+match the original bytes, owners, modes and extended attributes. An unexpected
+link, special file or incomplete copy blocks use of the destination.
+
+The verifier reads the existing memory database without initializing it.
+It checks individual scopes, tier ownership, forget keys and face bindings.
+Only counts and keyed digests belong in the private receipt. Keep the original
+store intact. Never print a person's name, an entry, face data or key material.
