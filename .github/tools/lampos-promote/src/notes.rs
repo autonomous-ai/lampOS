@@ -396,7 +396,7 @@ pub fn product_files(lamp_os: &Path) -> io::Result<BTreeMap<String, String>> {
 /// last part of the path install writes them to. lamp-update's own switch
 /// file (`update.env`) is not written by install but carried by every round
 /// to every lamp, and lamp-update reads it at its start, so it turns a
-/// switch on in the product as a unit does (`LAMP_UPDATE_CDN_FEED`, #7728).
+/// switch on in the product as a unit does (`LAMP_HERMES_GATEWAY`).
 fn installed(name: &str, text: &str) -> bool {
     use pai_update::install::{
         EXIT_NOTE, PRODUCT, SETTINGS, STORE_SETTINGS, TMPFILES, TMPFILES_PATH, UPDATE_SETTING,
