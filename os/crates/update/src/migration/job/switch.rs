@@ -18,6 +18,7 @@ use std::{
 };
 
 pub(in crate::migration) const ACTIVE: &str = "migration-active.json";
+pub(in crate::migration) const HELD: &str = "migration-held.json";
 const KEPT: &str = "migration-kept.json";
 const MAX: u64 = 32 * 1024 * 1024;
 
@@ -32,6 +33,16 @@ enum Phase {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Job {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failure: Option<String>,
+    #[serde(default)]
+    held_units: Vec<String>,
+    #[serde(default)]
+    automatic_retry: bool,
+    #[serde(default)]
+    isolating: bool,
+    #[serde(default)]
+    isolated: Option<Vec<String>>,
     phase: Phase,
     release: String,
     old: State,
@@ -109,7 +120,7 @@ impl Job {
         host::programs::verify(root, build)?;
         drop(files);
         approved(config, channel, records, self.release.as_bytes())?;
-        if self.running != starts::capture(&self.baseline.enabled, manager)? {
+        if self.running != starts::capture(&self.baseline.independent(), manager)? {
             return Err("activation changed while staging".into());
         }
         self.parents.create(root)?;
@@ -133,15 +144,126 @@ impl Job {
         // Commit checks every copy and person again before releasing writers.
         graph.finish(true, manager)?;
         super::mounts::verify(true)?;
-        starts::start(&self.baseline.enabled, &self.running, true, manager)?;
+        starts::start(
+            root,
+            &self.baseline.independent(),
+            &self.running,
+            true,
+            manager,
+        )?;
         health(
-            || host::health::verify(&self.baseline),
+            || host::health::verify(&self.baseline, &self.running),
             Duration::from_secs(120),
         )?;
         finish(records, KEPT)
     }
 
     fn undo(
+        &mut self,
+        root: &std::path::Path,
+        build: &Manifest,
+        records: &Records,
+        manager: &mut dyn Systemd,
+    ) -> Result<(), String> {
+        let why = if self.isolating {
+            self.failure.clone().ok_or("missing hold reason")?
+        } else {
+            match self.reverse(root, build, records, manager) {
+                Ok(()) => return Ok(()),
+                Err(why) => why,
+            }
+        };
+        if super::absent(&record(records, ACTIVE)) {
+            return Err(why);
+        }
+        self.failure = Some(why.clone());
+        if self.phase == Phase::Switch && transaction::held_graph(root, build.sequence).is_ok() {
+            // Once isolation starts, a cut must not resume normal copy-back.
+            self.isolating = true;
+            self.save(records, self.phase)?;
+            let graph = self.baseline.graph(root, build.sequence)?;
+            let prepared = self.isolated.clone();
+            graph.hold_legacy(manager, prepared.as_deref(), |stores| {
+                self.baseline.restore(root, build)?;
+                self.baseline.verify_restored(root)?;
+                let units = self
+                    .baseline
+                    .originals(root)?
+                    .into_keys()
+                    .collect::<Vec<_>>();
+                self.held_units = super::held::install(root, stores, &units)?;
+                self.isolated = Some(stores.to_vec());
+                records
+                    .save_state(&self.old)
+                    .map_err(|_| "cannot restore legacy state")?;
+                self.save(records, self.phase)
+            })?;
+        }
+        let result = self.resume_legacy(root, build, records, manager);
+        self.automatic_retry = result.is_err();
+        self.save(records, self.phase)?;
+        result.map_err(|error| format!("{why}, legacy restart unconfirmed ({error})"))?;
+        finish(records, HELD)?;
+        Err(format!("{why}, legacy target active, migration held"))
+    }
+
+    fn resume_legacy(
+        &self,
+        root: &std::path::Path,
+        build: &Manifest,
+        records: &Records,
+        manager: &mut dyn Systemd,
+    ) -> Result<(), String> {
+        self.baseline.verify_restored(root)?;
+        if records.legacy_state()? != self.old
+            || !super::absent(&root.join("etc/systemd/system/pai.target"))
+        {
+            return Err("legacy state not restored".into());
+        }
+        if self.phase != Phase::Programs {
+            if !self.isolating {
+                let graph = self.baseline.graph(root, build.sequence)?;
+                if self.phase == Phase::Graph
+                    && transaction::before_copy(root, build.sequence).is_ok()
+                {
+                    graph.cancel_partial_fence(manager)?;
+                } else {
+                    graph.release_reversed(manager)?;
+                }
+            }
+            let mut running = self.running.clone();
+            for name in &self.held_units {
+                running.remove(name);
+            }
+            let result =
+                starts::start(root, &self.baseline.independent(), &running, false, manager);
+            if self.isolating {
+                result?;
+                let stopped: Vec<_> = self
+                    .held_units
+                    .iter()
+                    .filter(|name| !name.contains('@'))
+                    .cloned()
+                    .collect();
+                if !stopped.is_empty() {
+                    let states = manager.states(&stopped)?;
+                    for name in stopped {
+                        if states
+                            .iter()
+                            .filter(|s| s.unit == name && s.active == "inactive" && s.pid == 0)
+                            .count()
+                            != 1
+                        {
+                            return Err("held service not confirmed stopped".into());
+                        }
+                    }
+                }
+            }
+        }
+        starts::legacy_only(manager)
+    }
+
+    fn reverse(
         &self,
         root: &std::path::Path,
         build: &Manifest,
@@ -159,7 +281,7 @@ impl Job {
         if self.phase == Phase::Switch && transaction::restore_state(root, sequence).is_ok() {
             // A committed store must never be treated as an unfinished copy.
             // Stop writers and prove both sides before withdrawing anything.
-            graph.restore_verified(manager, settings)?;
+            graph.restore_inner(manager, settings, true)?;
         } else if self.phase == Phase::Graph && transaction::before_copy(root, sequence).is_ok() {
             self.baseline.originals(root)?;
             graph.cancel_partial_fence(manager)?;
@@ -179,10 +301,31 @@ impl Job {
         }
         if self.phase != Phase::Programs {
             super::mounts::verify(false)?;
-            starts::start(&self.baseline.enabled, &self.running, false, manager)?;
+            starts::start(
+                root,
+                &self.baseline.independent(),
+                &self.running,
+                false,
+                manager,
+            )?;
         }
         finish(records, "migration-reversed.json")
     }
+}
+
+/// Expose only operational fields. Never print the signed envelope, private
+/// settings or arbitrary systemctl output from the root-only receipt.
+pub fn held_health(folder: &std::path::Path) -> Result<serde_json::Value, String> {
+    let data =
+        regular_file::read(&folder.join(HELD), MAX).map_err(|_| "no readable held migration")?;
+    let job: Job = serde_json::from_slice(&data).map_err(|_| "invalid held migration")?;
+    if job.automatic_retry || job.failure.is_none() {
+        return Err("inconsistent held migration".into());
+    }
+    Ok(serde_json::json!({
+        "status": "held", "held_units": job.held_units, "automatic_retry": false,
+        "failure": if job.isolating { "private store verification or copy-back failed" } else { "legacy recovery incomplete" }
+    }))
 }
 
 /// The only forward entry. No call from ordinary serve, once, or check.
@@ -194,18 +337,26 @@ pub fn migrate(
 ) -> Result<(), String> {
     let records = Records::new(config.on(&config.records));
     let _lock = records.lock().map_err(|_| "update lock unavailable")?;
-    if !super::absent(&record(&records, ACTIVE)) || !super::absent(&record(&records, KEPT)) {
+    if !super::absent(&record(&records, HELD))
+        || !super::absent(&record(&records, ACTIVE))
+        || !super::absent(&record(&records, KEPT))
+    {
         return Err("migration already recorded".into());
     }
     let (old, build, bytes) = review(config, pin, channel, manager, &records)?;
     super::mounts::verify(false)?;
     let baseline = host::capture(&config.root, &old)?;
-    let running = starts::capture(&baseline.enabled, manager)?;
+    let running = starts::capture(&baseline.independent(), manager)?;
     let mut job = Job {
         parents: host::Parents::capture(&config.root)?,
         running,
         old,
         baseline,
+        failure: None,
+        held_units: vec![],
+        automatic_retry: true,
+        isolating: false,
+        isolated: None,
         phase: Phase::Programs,
         release: String::from_utf8(bytes).map_err(|_| "bad release encoding")?,
     };
@@ -229,7 +380,8 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
     let active = record(&records, ACTIVE);
     let kept = record(&records, KEPT);
     let pending = !super::absent(&active);
-    if pending != super::absent(&kept)
+    if !super::absent(&record(&records, HELD))
+        || pending != super::absent(&kept)
         || !super::absent(&record(&records, "self.json"))
         || !super::absent(&record(&records, "journal.json"))
     {
@@ -237,7 +389,7 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
     }
     let data = regular_file::read(if pending { &active } else { &kept }, MAX)
         .map_err(|_| "unreadable migration job")?;
-    let job: Job = serde_json::from_slice(&data).map_err(|_| "invalid migration job")?;
+    let mut job: Job = serde_json::from_slice(&data).map_err(|_| "invalid migration job")?;
     let bytes = job.release.as_bytes();
     if manifest::sha256_hex(bytes) != pin {
         return Err("wrong migration release".into());
@@ -256,6 +408,9 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
     }
     if !pending {
         transaction::completed(&config.root, build.sequence, true)?;
+        // An optional reversal must not stop a serving product if staging
+        // cannot fit. Capacity is checked again after the writer fence.
+        transaction::preflight_reverse(&config.root, build.sequence)?;
         transaction::publish(&kept, &active)?;
     }
     // A manually requested undo can start after normal maintenance resumed.
@@ -349,6 +504,11 @@ mod tests {
         records.save_state(&old).unwrap();
         let baseline = host::capture(&root, &old).unwrap();
         let mut job = Job {
+            failure: None,
+            held_units: vec![],
+            automatic_retry: true,
+            isolating: false,
+            isolated: None,
             phase: Phase::Programs,
             parents: host::Parents::capture(&root).unwrap(),
             release: "offline test".into(),
@@ -363,7 +523,7 @@ mod tests {
         job.parents.create(&root).unwrap();
         drop(job);
         let saved = regular_file::read(&record(&records, ACTIVE), MAX).unwrap();
-        let prior: Job = serde_json::from_slice(&saved).unwrap();
+        let mut prior: Job = serde_json::from_slice(&saved).unwrap();
         prior
             .undo(&root, &build, &records, &mut Manager::default())
             .unwrap();
@@ -373,6 +533,112 @@ mod tests {
         assert!(!root.join("var/lib/pai-setup").exists());
         assert!(!root.join("opt/pai").exists());
         prior.baseline.verify_restored(&root).unwrap();
+    }
+
+    #[test]
+    fn unreadable_memory_keeps_both_copies_and_restarts_verified_product() {
+        use crate::migration::fence::tests::Manager;
+        use std::os::unix::fs::symlink;
+        let (tmp, mut state, build) = host::tests::stock();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("run/systemd/system")).unwrap();
+        let wants = root.join("etc/systemd/system/lampos.target.wants");
+        fs::create_dir_all(&wants).unwrap();
+        for name in [
+            "lamp-memory.service",
+            "lamp-voice.service",
+            "lamp-expression.service",
+            "lamp-body.service",
+        ] {
+            symlink(format!("../{name}"), wants.join(name)).unwrap();
+        }
+        let old = root.join("var/lib/lampos-memory");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("kept"), b"forgotten").unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let _lock = records.lock().unwrap();
+        let mut manager = Manager::default();
+        let baseline = host::capture(&root, &state).unwrap();
+        let graph = baseline.graph(&root, build.sequence).unwrap();
+        let mut job = Job {
+            phase: Phase::Switch,
+            failure: None,
+            held_units: vec![],
+            automatic_retry: true,
+            isolating: false,
+            isolated: None,
+            running: baseline.independent(),
+            parents: host::Parents::capture(&root).unwrap(),
+            old: state.clone(),
+            release: "offline".into(),
+            baseline,
+        };
+        job.parents.record_units(&root, &graph).unwrap();
+        job.parents.create(&root).unwrap();
+        job.save(&records, Phase::Switch).unwrap();
+        graph
+            .prepare(&job.baseline.originals(&root).unwrap(), 0, &mut manager)
+            .unwrap();
+        job.baseline.install(&root, &build, &mut state).unwrap();
+        graph.finish(true, &mut manager).unwrap();
+        let new = root.join("var/lib/pai-memory");
+        fs::remove_file(new.join("kept")).unwrap();
+        fs::write(new.join("memory-days.sqlite3"), b"unreadable").unwrap();
+        let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
+        assert!(why.contains("migration held"), "{why}");
+        starts::legacy_only(&mut manager).unwrap();
+        assert_eq!(fs::read(old.join("kept")).unwrap(), b"forgotten");
+        assert!(!new.join("kept").exists());
+        assert_eq!(
+            fs::read(new.join("memory-days.sqlite3")).unwrap(),
+            b"unreadable"
+        );
+        assert!(job.held_units.iter().any(|s| s == "lamp-memory.service"));
+        let live = starts::capture(&job.baseline.independent(), &mut manager).unwrap();
+        assert_eq!(live.len(), 3);
+        assert!(!live.contains("lamp-memory.service"));
+        assert_eq!(
+            held_health(records.folder()).unwrap()["automatic_retry"],
+            false
+        );
+    }
+
+    #[test]
+    fn incomplete_cleanup_restarts_only_legacy_and_stops_automatic_recovery() {
+        use crate::migration::{admission, fence::tests::Manager};
+        let (tmp, old, build) = host::tests::fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        let lock = records.lock().unwrap();
+        records.save_state(&old).unwrap();
+        let mut job = Job {
+            failure: None,
+            held_units: vec![],
+            automatic_retry: true,
+            isolating: false,
+            isolated: None,
+            phase: Phase::Graph,
+            parents: host::Parents::capture(&root).unwrap(),
+            release: "offline test".into(),
+            running: Default::default(),
+            baseline: host::capture(&root, &old).unwrap(),
+            old,
+        };
+        job.save(&records, Phase::Graph).unwrap();
+        // Empty program inventory cannot complete withdrawal.
+        let mut manager = Manager::default();
+        let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
+        assert!(why.contains("migration held"), "{why}");
+        starts::legacy_only(&mut manager).unwrap();
+        let saved: Job =
+            serde_json::from_slice(&fs::read(record(&records, HELD)).unwrap()).unwrap();
+        assert!(saved.failure.is_some());
+        let status = held_health(records.folder()).unwrap();
+        assert_eq!(status["automatic_retry"], false);
+        assert!(!status.to_string().contains("offline test"));
+        assert!(admission::settled(&root).is_err());
+        drop(lock);
+        assert_eq!(under_abandoned_lock(&records, || Ok(1)).unwrap(), None);
     }
 
     #[test]

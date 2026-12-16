@@ -353,12 +353,27 @@ impl<'a> Graph<'a> {
         &self,
         forward: bool,
         verify_only: bool,
+        cut: impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.walk_pinned(
+            forward,
+            verify_only,
+            self.fence.check_direction(forward)?,
+            cut,
+        )
+    }
+
+    fn walk_pinned(
+        &self,
+        forward: bool,
+        verify_only: bool,
+        pin: Option<String>,
         mut cut: impl FnMut() -> Result<(), String>,
     ) -> Result<(), String> {
         let dir = self.fence.armed()?;
         plain(&self.work)?;
         let bytes = regular_file::read(&self.work.join(INDEX), 1024 * 1024).map_err(|_| BAD)?;
-        if self.fence.check_direction(forward)?.as_deref() != Some(&manifest::sha256_hex(&bytes)) {
+        if pin.as_deref() != Some(&manifest::sha256_hex(&bytes)) {
             return Err(BAD.into());
         }
         let entries: Vec<Entry> = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
@@ -468,6 +483,15 @@ impl<'a> Graph<'a> {
         manager: &mut dyn Systemd,
         before_release: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
+        self.restore_inner(manager, before_release, false)
+    }
+
+    pub(super) fn restore_inner(
+        &self,
+        manager: &mut dyn Systemd,
+        before_release: impl FnOnce() -> Result<(), String>,
+        copy_current: bool,
+    ) -> Result<(), String> {
         let root = &self.fence.root;
         let sequence = self.fence.sequence;
         let initial = match transaction::restore_state(root, sequence)? {
@@ -484,12 +508,49 @@ impl<'a> Graph<'a> {
             // side effect of testing whether the switch can be undone.
             self.walk(true, true, || Ok(()))?;
         }
+        if initial && copy_current {
+            transaction::reverse::run(root, sequence, self.needs_accounts(), |_| Ok(()))?;
+        }
         transaction::authorize_restore(root, sequence, self.needs_accounts())?;
         self.replay(false, || Ok(()))?;
         manager.reload()?;
         manager.restart(crate::round::OWN_UNIT)?;
         transaction::withdraw(root, sequence, Some(before_release))?;
         self.fence.finish(false, manager)
+    }
+
+    // Exceptional recovery never authorizes withdrawal or retirement.
+    // Restore only the pinned units and accounts. The caller must verify
+    // the original graph and persist store isolation before opening it.
+    pub(super) fn hold_legacy(
+        &self,
+        manager: &mut dyn Systemd,
+        prepared: Option<&[String]>,
+        isolate: impl FnOnce(&[String]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let root = &self.fence.root;
+        let seq = self.fence.sequence;
+        let pin = transaction::held_graph(root, seq)?;
+        self.fence.rearm(manager)?;
+        // Once previously verified writers have resumed, their new writes
+        // must not be mistaken for a change to the isolated inventory.
+        let stores = match prepared {
+            Some(saved) => saved.to_vec(),
+            None => transaction::held_stores(root, seq)?,
+        };
+        self.walk_pinned(false, false, Some(pin), || Ok(()))?;
+        transaction::restore_held_accounts(root, seq, self.needs_accounts())?;
+        isolate(&stores)?;
+        manager.reload()?;
+        manager.restart(crate::round::OWN_UNIT)?;
+        self.fence.release(manager)
+    }
+
+    // Retirement of withdrawn copies may fail after the durable reversal.
+    // Only that decision allows reopening the original graph for service.
+    pub(super) fn release_reversed(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+        transaction::completed(&self.fence.root, self.fence.sequence, false)?;
+        self.fence.release(manager)
     }
 
     /// Only for a job with a recorded, independently rechecked original
@@ -972,6 +1033,60 @@ mod tests {
             assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "local");
             assert!(!dir.join(".lampos-rename-fence").exists());
         }
+    }
+
+    #[test]
+    fn signed_job_carries_new_state_before_releasing_legacy_writers() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        job.finish(true, &mut manager).unwrap();
+        let root = &job.fence.root;
+        let state = root.join("var/lib");
+        fs::write(state.join("pai-control/choice"), b"changed").unwrap();
+        fs::create_dir_all(root.join("etc/pai/setup")).unwrap();
+        fs::write(root.join("etc/pai/setup/display-name"), b"after").unwrap();
+        assert!(!root.join("etc/lampOS/setup").exists());
+        fs::create_dir_all(root.join("opt/pai/apps")).unwrap();
+        fs::write(root.join("opt/pai/apps/example"), b"installed").unwrap();
+        job.fence.rearm(&mut manager).unwrap();
+        let setup = root.join("etc/lampOS/setup");
+        let err = transaction::reverse::run(root, 17, false, |point| {
+            if point == "parent" && setup.exists() {
+                return Err("cut".into());
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(err, "cut");
+        let ino = fs::metadata(&setup).unwrap().ino();
+        assert!(job.fence.armed().is_ok());
+        assert!(!setup.join("display-name").exists());
+        job.restore_inner(
+            &mut manager,
+            || {
+                job.fence.armed()?;
+                assert!(dir.join(VOICE).is_file());
+                assert_eq!(
+                    fs::read(state.join("lampos-control/choice")).unwrap(),
+                    b"changed"
+                );
+                assert_eq!(
+                    fs::read(root.join("opt/lampOS/apps/example")).unwrap(),
+                    b"installed"
+                );
+                assert!(!state.join("pai-control").exists());
+                let meta = fs::metadata(&setup).unwrap();
+                assert_eq!(meta.ino(), ino);
+                assert_eq!(meta.mode() & 0o777, 0o755);
+                assert_eq!(fs::read(setup.join("display-name")).unwrap(), b"after");
+                Ok(())
+            },
+            true,
+        )
+        .unwrap();
+        job.restore_inner(&mut manager, || panic!(), true).unwrap();
+        assert!(job.fence.released().unwrap());
     }
 
     #[test]

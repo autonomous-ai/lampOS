@@ -77,6 +77,19 @@ pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
 }
 
 impl Baseline {
+    // Include target members: a wants link says nothing about the result
+    // of its condition. A manually started gateway may have no link at all.
+    pub fn independent(&self) -> std::collections::BTreeSet<String> {
+        self.enabled
+            .iter()
+            .filter_map(|link| {
+                let (_, name) = link.split_once('/')?;
+                (name != "lampos.target" && !name.ends_with(".slice")).then(|| name.to_owned())
+            })
+            .chain(self.variants.iter().map(|v| v.unit().0.to_owned()))
+            .collect()
+    }
+
     pub fn originals(&self, root: &Path) -> Result<Units, String> {
         let (units, enabled, variants) = inspect(root)?;
         if self.inventory != digest(&units)? || self.enabled != enabled || self.variants != variants

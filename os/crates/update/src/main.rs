@@ -25,6 +25,7 @@ lamp-update check|once|serve --channel-url URL [--channel NAME] [--key-file PATH
                              [--keep-free-mb N] [--root DIR] [--bus-root DIR]
 lamp-update migration-check|migrate --channel-url URL --release-sha256 HEX
 lamp-update migrate-back --release-sha256 HEX
+lamp-update migration-health
 lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
 lamp-update harness-off
 lamp-update harness-on
@@ -211,6 +212,15 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         "check" | "once" | "serve" => return on_the_lamp(command, &options),
+        "migration-health" if options.is_empty() => {
+            match pai_update::migration::job::held_health(Path::new("/var/lib/lampos-update")) {
+                Ok(report) => {
+                    println!("{report}");
+                    return ExitCode::FAILURE;
+                }
+                Err(why) => Err(why),
+            }
+        }
         "migration-check" | "migrate" | "migrate-back" => migration(command, &options),
         "install" => install(&options),
         "region" => region(&options),

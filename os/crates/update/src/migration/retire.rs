@@ -261,6 +261,10 @@ mod tests {
         std::os::unix::fs::symlink("exec", old.join("bin")).unwrap();
         prepare(&root, 17, 0).unwrap();
         put_back(&root, 17).unwrap();
+        // Fence::finish retires the withdrawn generation before a legacy
+        // writer can create another store and change the slot order.
+        withdrawn(&root, 17).unwrap();
+        assert!(!scratch(&root, 17).exists());
         fs::create_dir(root.join("var/lib/lampos-claude")).unwrap();
         prepare(&root, 18, 0).unwrap();
         commit(&root, 18).unwrap();

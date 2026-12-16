@@ -374,7 +374,7 @@ impl Fence {
         self.release(manager)
     }
 
-    fn release(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+    pub(super) fn release(&self, manager: &mut dyn Systemd) -> Result<(), String> {
         let dir = self.dir()?;
         let mark = dir.join(MARK);
         if exists(&mark, &self.marker)? {
@@ -405,6 +405,7 @@ pub(super) mod tests {
     use crate::judge::UnitState;
     #[derive(Default)]
     pub(crate) struct Manager {
+        started: Vec<String>,
         stops: Vec<String>,
         inventories: std::collections::VecDeque<String>,
         inspected: Vec<String>,
@@ -446,7 +447,12 @@ pub(super) mod tests {
                 Ok(())
             }
         }
+        fn start_unit(&mut self, unit: &str) -> Result<(), String> {
+            self.started.push(unit.into());
+            Ok(())
+        }
         fn stop(&mut self, unit: &str) -> Result<(), String> {
+            self.started.retain(|name| name != unit);
             self.stops.push(unit.into());
             if self.fault == 11 && unit.contains('@') {
                 return Err(unit.into());
@@ -462,7 +468,12 @@ pub(super) mod tests {
                 .iter()
                 .map(|unit| UnitState {
                     unit: unit.clone(),
-                    active: "inactive".into(),
+                    active: if self.started.contains(unit) {
+                        "active"
+                    } else {
+                        "inactive"
+                    }
+                    .into(),
                     ..Default::default()
                 })
                 .collect();

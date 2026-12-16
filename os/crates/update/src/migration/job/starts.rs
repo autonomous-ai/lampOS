@@ -1,16 +1,15 @@
-//! Activation outside the product target. Record independent units before
+//! Record both independent units and target members before
 //! fencing. Do not run a dormant device or setup action just because it is enabled.
 use crate::{judge::UnitState, world::Systemd};
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, fs, io, path::Path};
 
-fn independent(enabled: &[String]) -> BTreeSet<String> {
-    enabled
-        .iter()
-        .filter_map(|link| {
-            let (parent, name) = link.split_once('/')?;
-            (parent != "lampos.target.wants" && name != "lampos.target").then(|| name.to_owned())
-        })
-        .collect()
+pub(super) fn legacy_only(manager: &mut dyn Systemd) -> Result<(), String> {
+    let targets = ["lampos.target".to_owned(), "pai.target".to_owned()];
+    let live = active(&targets, manager.states(&targets)?)?;
+    if live != BTreeSet::from([targets[0].clone()]) {
+        return Err("expected only the legacy target active".into());
+    }
+    Ok(())
 }
 
 fn active(names: &[String], states: Vec<UnitState>) -> Result<BTreeSet<String>, String> {
@@ -31,10 +30,10 @@ fn active(names: &[String], states: Vec<UnitState>) -> Result<BTreeSet<String>, 
 }
 
 pub(super) fn capture(
-    enabled: &[String],
+    units: &BTreeSet<String>,
     manager: &mut dyn Systemd,
 ) -> Result<BTreeSet<String>, String> {
-    let names: Vec<_> = independent(enabled).into_iter().collect();
+    let names: Vec<_> = units.iter().cloned().collect();
     if names.is_empty() {
         return Ok(BTreeSet::new());
     }
@@ -42,32 +41,24 @@ pub(super) fn capture(
 }
 
 fn plan(
-    enabled: &[String],
+    units: &BTreeSet<String>,
     running: &BTreeSet<String>,
     forward: bool,
 ) -> Result<Vec<String>, String> {
-    let links = independent(enabled);
-    if !running.is_subset(&links) {
-        return Err("activation receipt differs from enabled links".into());
+    if !running.is_subset(units) {
+        return Err("activation receipt contains unknown units".into());
     }
     let mut units = Vec::new();
-    for old in links {
-        let generated = matches!(
-            old.as_str(),
-            "lamp-skill-start-dir.service"
-                | "lamp-hermes-gateway.service"
-                | "lamp-openclaw-gateway.service"
-        );
-        if running.contains(&old) || forward && generated {
-            let suffix = old
-                .strip_prefix("lamp-")
-                .ok_or("unexpected activation name")?;
-            units.push(if forward {
-                format!("pai-{suffix}")
-            } else {
-                old
-            });
-        }
+    for old in running {
+        let suffix = old
+            .strip_prefix("lamp-")
+            .or_else(|| old.strip_prefix("lampos-"))
+            .ok_or("unexpected activation name")?;
+        units.push(if forward {
+            format!("pai-{suffix}")
+        } else {
+            old.clone()
+        });
     }
     units.push(
         if forward {
@@ -91,17 +82,104 @@ fn plan(
     Ok(units)
 }
 
+// A target starts its wants even when their conditions changed since
+// capture. Keep dormant units in the graph, but make them skip this start.
+// A reboot discards /run. A same-boot reversal also withdraws exact files
+// left by an interrupted forward start. Never edit the enablement links.
+fn condition(root: &Path, name: &str, install: bool) -> Result<(), String> {
+    const BAD: &str = "cannot secure dormant unit condition";
+    if !name
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+    {
+        return Err(BAD.into());
+    }
+    let dir = format!("{name}.d");
+    let drop = "zzzz-lampos-migration-idle.conf";
+    let folder = root.join("run/systemd/system").join(&dir);
+    let path = folder.join(drop);
+    let text = format!("[Unit]\nConditionPathExists=!/run/systemd/system/{dir}/{drop}\n");
+    if install {
+        if !super::absent(&root.join("etc/systemd/system").join(&dir).join(drop)) {
+            return Err(BAD.into());
+        }
+        match fs::create_dir(&folder) {
+            Ok(()) => (),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
+            Err(_) => return Err(BAD.into()),
+        }
+    }
+    match crate::regular_file::read(&path, 512) {
+        Ok(bytes) if bytes == text.as_bytes() => {
+            if !install {
+                fs::remove_file(&path).map_err(|_| BAD)?;
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            if install {
+                crate::records::write_whole(&path, text.as_bytes(), 0o644).map_err(|_| BAD)?;
+            }
+        }
+        _ => return Err(BAD.into()),
+    }
+    Ok(())
+}
+
 pub(super) fn start(
-    enabled: &[String],
+    root: &Path,
+    units: &BTreeSet<String>,
     running: &BTreeSet<String>,
     forward: bool,
     manager: &mut dyn Systemd,
 ) -> Result<(), String> {
-    let names = plan(enabled, running, forward)?;
-    for name in &names {
-        manager.start_unit(name)?;
+    let names = plan(units, running, forward)?;
+    let idle: BTreeSet<_> = units.difference(running).cloned().collect();
+    if idle.is_empty() {
+        return activate(&names, forward, manager);
     }
-    let live = active(&names, manager.states(&names)?)?;
+    let inactive = |direction| -> Result<Vec<String>, String> {
+        let mut list = plan(units, &idle, direction)?;
+        list.retain(|name| !name.ends_with(".target"));
+        Ok(list)
+    };
+    let dormant = inactive(forward)?;
+    let result = (|| {
+        for name in &dormant {
+            condition(root, name, true)?;
+        }
+        manager.reload()?;
+        activate(&names, forward, manager)
+    })();
+    let mut cleanup = Ok(());
+    for name in dormant.iter().chain(&inactive(!forward)?) {
+        if let Err(why) = condition(root, name, false) {
+            cleanup = Err(why);
+        }
+    }
+    manager.reload()?;
+    cleanup?;
+    result?;
+    if !active(&dormant, manager.states(&dormant)?)?.is_empty() {
+        return Err("dormant unit unexpectedly started".into());
+    }
+    Ok(())
+}
+
+fn activate(names: &[String], forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {
+    let mut failure = None;
+    for name in names {
+        if let Err(why) = manager.start_unit(name) {
+            if forward {
+                return Err(why);
+            }
+            // Even a broken auxiliary service must not strand the old target.
+            failure.get_or_insert(why);
+        }
+    }
+    if let Some(why) = failure {
+        return Err(why);
+    }
+    let live = active(names, manager.states(names)?)?;
     if let Some(missing) = names.iter().find(|name| !live.contains(*name)) {
         return Err(format!("required unit did not start: {missing}"));
     }
@@ -112,7 +190,7 @@ pub(super) fn start(
 mod tests {
     use super::*;
     #[derive(Default)]
-    struct Fake(BTreeSet<String>);
+    struct Fake(BTreeSet<String>, Option<std::path::PathBuf>);
 
     impl Systemd for Fake {
         fn states(&mut self, names: &[String]) -> Result<Vec<UnitState>, String> {
@@ -131,6 +209,25 @@ mod tests {
                 .collect())
         }
         fn start_unit(&mut self, name: &str) -> Result<(), String> {
+            if let Some(root) = &self.1
+                && name.ends_with(".target")
+            {
+                let member = if name == "pai.target" {
+                    "pai-control.service"
+                } else {
+                    "lamp-control.service"
+                };
+                let drop = format!("run/systemd/system/{member}.d/zzzz-lampos-migration-idle.conf");
+                if fs::read_to_string(root.join(&drop)).ok()
+                    != Some(format!("[Unit]\nConditionPathExists=!/{drop}\n"))
+                {
+                    // Simulate a condition which was false when captured but is now true.
+                    self.0.insert(member.to_owned());
+                }
+            }
+            if name == "lamp-broken.timer" {
+                return Err("timer unavailable".into());
+            }
             // A condition skip returns success but leaves the service down.
             if name != "pai-hermes-gateway.service" {
                 self.0.insert(name.to_string());
@@ -141,7 +238,7 @@ mod tests {
             unreachable!()
         }
         fn reload(&mut self) -> Result<(), String> {
-            unreachable!()
+            Ok(())
         }
         fn restart(&mut self, _: &str) -> Result<(), String> {
             unreachable!()
@@ -151,37 +248,127 @@ mod tests {
         }
     }
 
+    fn runtime() -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("run/systemd/system")).unwrap();
+        root
+    }
+
+    #[test]
+    fn target_wants_respect_prior_activity_even_after_a_condition_change() {
+        let root = runtime();
+        let (tmp, old, _) = crate::migration::host::tests::fixture();
+        let mut baseline = crate::migration::host::capture(tmp.path(), &old).unwrap();
+        baseline
+            .enabled
+            .push("lampos.target.wants/lamp-control.service".into());
+        let units = baseline.independent();
+        let mut prior = Fake::default();
+        let idle = capture(&units, &mut prior).unwrap();
+        prior.0.insert("lamp-control.service".into());
+        let live = capture(&units, &mut prior).unwrap();
+        assert_ne!(idle, live);
+        for forward in [false, true] {
+            let member = if forward {
+                "pai-control.service"
+            } else {
+                "lamp-control.service"
+            };
+            for running in [&idle, &live] {
+                let mut manager = Fake(BTreeSet::new(), Some(root.path().to_owned()));
+                start(root.path(), &units, running, forward, &mut manager).unwrap();
+                assert_eq!(manager.0.contains(member), running == &live);
+                assert!(
+                    !root
+                        .path()
+                        .join(format!(
+                            "run/systemd/system/{member}.d/zzzz-lampos-migration-idle.conf"
+                        ))
+                        .exists()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn failed_timer_does_not_leave_both_targets_down() {
+        let root = runtime();
+        let mut manager = Fake::default();
+        let units = BTreeSet::from(["lamp-broken.timer".into()]);
+        assert!(legacy_only(&mut manager).is_err());
+        assert!(start(root.path(), &units, &units, false, &mut manager).is_err());
+        legacy_only(&mut manager).unwrap();
+        manager.0.insert("pai.target".into());
+        assert!(legacy_only(&mut manager).is_err());
+    }
+
+    #[test]
+    fn dormant_gateway_and_start_directory_stay_off_in_both_directions() {
+        let root = runtime();
+        let units = [
+            "lamp-openclaw-gateway.service",
+            "lamp-skill-start-dir.service",
+        ]
+        .map(String::from)
+        .into_iter()
+        .collect();
+        for forward in [false, true] {
+            let mut manager = Fake::default();
+            start(root.path(), &units, &BTreeSet::new(), forward, &mut manager).unwrap();
+            assert_eq!(
+                manager.0,
+                BTreeSet::from([if forward {
+                    "pai.target"
+                } else {
+                    "lampos.target"
+                }
+                .into()])
+            );
+            manager.0.insert(
+                if forward {
+                    "pai-openclaw-gateway.service"
+                } else {
+                    "lamp-openclaw-gateway.service"
+                }
+                .into(),
+            );
+            assert!(start(root.path(), &units, &BTreeSet::new(), forward, &mut manager).is_err());
+        }
+    }
+
     #[test]
     fn skipped_selected_gateway_fails_and_restore_restarts_its_original() {
-        let enabled = [
-            "multi-user.target.wants/lamp-hermes-gateway.service",
-            "timers.target.wants/lamp-records.timer",
-        ]
-        .map(String::from);
-        let mut manager = Fake(independent(&enabled));
+        let root = runtime();
+        let enabled = ["lamp-hermes-gateway.service", "lamp-records.timer"]
+            .map(String::from)
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+        let mut manager = Fake(enabled.clone(), None);
         let prior = capture(&enabled, &mut manager).unwrap();
         manager.0.clear();
-        assert!(start(&enabled, &prior, true, &mut manager).is_err());
+        assert!(start(root.path(), &enabled, &prior, true, &mut manager).is_err());
         manager.0.clear();
-        start(&enabled, &prior, false, &mut manager).unwrap();
+        start(root.path(), &enabled, &prior, false, &mut manager).unwrap();
         assert_eq!(capture(&enabled, &mut manager).unwrap(), prior);
     }
 
     #[test]
     fn both_directions_start_independent_units_without_waking_dormant_setup() {
         let enabled = [
-            "sockets.target.wants/lamp-eyes-camera.socket",
-            "timers.target.wants/lamp-records.timer",
-            "multi-user.target.wants/lamp-hermes-gateway.service",
-            "multi-user.target.wants/lamp-skill-start-dir.service",
-            "multi-user.target.wants/lampos.target",
-            "lampos.target.wants/lamp-control.service",
-            "multi-user.target.wants/lamp-setup.service",
+            "lamp-eyes-camera.socket",
+            "lamp-records.timer",
+            "lamp-hermes-gateway.service",
+            "lamp-skill-start-dir.service",
+            "lamp-openclaw-gateway.service",
+            "lamp-setup.service",
         ]
-        .map(String::from);
-        let prior = independent(&enabled)
+        .map(String::from)
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+        let prior = enabled
+            .clone()
             .into_iter()
-            .filter(|name| name != "lamp-setup.service")
+            .filter(|name| name != "lamp-setup.service" && name != "lamp-openclaw-gateway.service")
             .collect();
         assert_eq!(
             plan(&enabled, &prior, true).unwrap(),

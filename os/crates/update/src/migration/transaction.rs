@@ -1,6 +1,6 @@
 //! Private offline copy under the updater lock and a verified writer barrier.
-//! Original data never moves. A prepared transaction owns only its new copies.
-//! Recovery may withdraw those copies before the first write is admitted.
+//! Before commit the originals never move. After writers start, the signed
+//! reverse job first copies their current state back under the old names.
 use super::{copy, inventory, people};
 use crate::{records, regular_file};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -12,8 +12,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[path = "held_stores.rs"]
+mod held;
+pub(super) use held::{held_graph, held_stores, restore_held_accounts};
+pub(super) use reverse::preflight_reverse;
 #[path = "retire.rs"]
 pub mod retire;
+#[path = "reverse.rs"]
+pub(super) mod reverse;
 
 const JOURNAL: &str = "rename-data.json";
 const MAX_RECORD: u64 = 4 * 1024 * 1024;
@@ -30,6 +36,9 @@ enum Phase {
     Reversing,
     Reversed,
     Committed,
+    CopyBack,
+    Replacing,
+    Pruning,
     // Only restore_verified can cross from Committed to Restoring. Keep
     // this distinct from a failed pre-commit switch even during recovery.
     Restoring,
@@ -58,6 +67,10 @@ struct Journal {
     secret: [u8; 32],
     people: people::Proof,
     items: Vec<Item>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prior: Option<Vec<Item>>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    legacy_parents: std::collections::BTreeMap<String, (u64, u64)>,
 }
 
 fn id(path: &Path) -> Result<Option<(u64, u64)>, String> {
@@ -159,7 +172,11 @@ impl Journal {
             serde_json::from_slice(&bytes).map_err(|_| "invalid migration receipt")?;
         if journal.version != 1
             || journal.sequence != sequence
-            || (!journal.retired() && !journal.matches(&inventory::inspect(root, &journal.secret)?))
+            || journal.phase.returning() != journal.prior.is_some()
+            || (journal.phase.returning() && !journal.valid_return())
+            || (!journal.retired()
+                && !journal.phase.returning()
+                && !journal.matches(&inventory::inspect(root, &journal.secret)?))
         {
             return Err("wrong migration receipt".into());
         }
@@ -330,6 +347,8 @@ fn stage_with_space(
         secret,
         people: people_at(root, true, &secret)?,
         items,
+        prior: None,
+        legacy_parents: Default::default(),
     };
     let work = scratch(root, sequence);
     if id(&work)?.is_some() {
@@ -435,9 +454,9 @@ pub(super) fn check_direction(
     let journal = Journal::load(root, sequence)?;
     let phase = journal.phase;
     let allowed = if forward {
-        matches!(phase, Phase::Verified | Phase::Committed)
+        phase.returning() || matches!(phase, Phase::Verified | Phase::Committed)
     } else {
-        phase != Phase::Committed
+        !phase.returning() && phase != Phase::Committed
     };
     allowed
         .then_some(journal.graph)
@@ -489,7 +508,9 @@ pub(super) fn restore_state(root: &Path, sequence: u64) -> Result<Restore, Strin
         return Err("restore requires a pinned graph".into());
     }
     match journal.phase {
-        Phase::Committed => Ok(Restore::Committed),
+        Phase::Committed | Phase::CopyBack | Phase::Replacing | Phase::Pruning => {
+            Ok(Restore::Committed)
+        }
         Phase::Restoring | Phase::Withdrawing => Ok(Restore::Resuming),
         Phase::Reversed => Ok(Restore::Done),
         _ => Err("restore requires a committed switch".into()),
@@ -597,7 +618,7 @@ pub(super) fn withdraw(
     before_release: Option<impl FnOnce() -> Result<(), String>>,
 ) -> Result<(), String> {
     let mut journal = Journal::load(root, sequence)?;
-    if journal.phase == Phase::Committed {
+    if journal.phase.returning() || journal.phase == Phase::Committed {
         return Err("cannot withdraw a committed store".into());
     }
     if journal.phase == Phase::Reversed {

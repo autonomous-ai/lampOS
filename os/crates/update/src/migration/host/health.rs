@@ -389,7 +389,10 @@ fn gateway(
 
 /// One observation after the selected units have started. The caller
 /// owns the startup deadline, repeated samples and recovery decision.
-pub fn verify(baseline: &Baseline) -> Result<(), String> {
+pub fn verify(
+    baseline: &Baseline,
+    running: &std::collections::BTreeSet<String>,
+) -> Result<(), String> {
     lamp()?;
     let list = query(&[
         "list-units",
@@ -427,7 +430,29 @@ pub fn verify(baseline: &Baseline) -> Result<(), String> {
     if !units.contains_key("pai.target") {
         return Err("missing product target".into());
     }
-    let gateways = selected(&baseline.variants, &baseline.enabled)?;
+    let mut idle = std::collections::BTreeSet::new();
+    for old in baseline.independent().difference(running) {
+        let suffix = old
+            .strip_prefix("lamp-")
+            .or_else(|| old.strip_prefix("lampos-"))
+            .ok_or("bad saved activation name")?;
+        idle.insert(format!("pai-{suffix}"));
+    }
+    if list
+        .lines()
+        .filter_map(|row| row.split_whitespace().next())
+        .any(|name| idle.contains(name))
+    {
+        return Err("previously dormant unit is live".into());
+    }
+    let enabled = selected(&baseline.variants, &baseline.enabled)?;
+    let gateways: BTreeMap<_, _> = baseline
+        .variants
+        .iter()
+        .map(|v| v.unit())
+        .filter(|(old, _, _)| old.ends_with("-gateway.service") && running.contains(*old))
+        .map(|(_, name, text)| (name, text))
+        .collect();
     let mut args = vec!["show", "--all", PROPERTIES];
     args.extend(units.keys().chain(gateways.keys()).copied());
     let shown = query(&args)?;
@@ -438,22 +463,30 @@ pub fn verify(baseline: &Baseline) -> Result<(), String> {
             return Err("duplicate or aliased unit".into());
         }
     }
-    for (&name, &text) in &gateways {
+    for &name in enabled.keys() {
         let link = format!("{}multi-user.target.wants/{name}", install::UNITS);
         if !fs::read_link(link).is_ok_and(|p| {
             p == Path::new("..").join(name) || p == Path::new(install::UNITS).join(name)
         }) {
             return Err(format!("{name}: missing or redirected gateway activation"));
         }
+    }
+    for (&name, &text) in &gateways {
         gateway(name, text, rows.get(name).copied(), genuine, ready)
             .map_err(|why| format!("{name}: {why}"))?;
     }
     for (&name, &text) in &units {
-        if let Err(reason) = rows
-            .get(name)
-            .ok_or("not loaded")
-            .and_then(|row| check(name, text, row))
-        {
+        if let Err(reason) = rows.get(name).ok_or("not loaded").and_then(|row| {
+            if idle.contains(name) {
+                loaded(name, text, row, genuine)?;
+                return (field(row, "ActiveState") == Some("inactive")
+                    && field(row, "MainPID").is_none_or(|pid| pid == "0")
+                    && field(row, "Result").is_none_or(|result| result == "success"))
+                .then_some(())
+                .ok_or("dormant member changed state");
+            }
+            check(name, text, row)
+        }) {
             issues.push(format!("{name}: {reason}"));
         }
     }

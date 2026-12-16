@@ -4683,11 +4683,36 @@ bytes in private staging. It records the original settings and service
 inventory, stops both sets of writers, copies the stores under the barrier,
 checks each person's data, installs the settings and switches the service
 graph. The updater must restart with the expected mount permissions.
-The job records active independent units before staging. It starts their
-sockets, timers, paths and start directory before `pai.target`, then the
-selected gateways. It checks active states on forward and reverse startup.
-It retries health checks for up to two minutes,
-including the selected gateways.
+Before staging, the job records activity separately from enablement for
+target members, independent units and installed gateways. Both directions
+start previously active triggers and the start directory before the target,
+then services. Temporary conditions under `/run/systemd/system` prevent
+the target from waking idle members. Enablement links remain unchanged
+apart from the rename. The job checks both active and inactive states and
+retries health checks for up to two minutes. Only previously active gateways
+need a live process and ready endpoint.
+
+A requested reversal checks reverse-copy capacity before stopping the
+serving product and again under the writer fence. If reversal fails after
+commit, the job pins the isolation decision, restores the reviewed legacy
+graph and accounts, and verifies each store against both generations and
+its receipt. Unverified stores stay on disk. Persistent systemd conditions
+hold their programs and service mount restrictions hide both paths from
+other readers. Memory and eyes share a person proof. With eyes held, voice
+runs in private-room mode without the owner voice print. Voice sessions
+use temporary storage if their store is held. Unverified required inputs
+such as the voice provider configuration or body calibration block startup.
+
+Only after isolation is durable can the global barrier open. Recovery
+checks the legacy target is active, the candidate is inactive and held
+programs are stopped. An incomplete cleanup can also leave the verified
+legacy product running. Both outcomes are failures. The private
+`/var/lib/lampos-update/migration-held.json` blocks further migration and
+ordinary maintenance without scheduling another reversal. The command
+`lamp-update migration-health` exits 1 and prints a JSON report with
+`status` set to `held`, `held_units`, `automatic_retry` set to false and a
+nonprivate `failure` description. Never publish the full job receipt.
+If safe startup cannot be confirmed, the active receipt remains for recovery.
 
 Before the first private copy, the job records which parent directories are absent under `/opt/pai`, `/etc/pai`, `/var/lib/pai` and `/var/lib/pai-setup`, including those roots. It creates the missing directories, keeping setup state private (0700). It also records absent systemd drop-in and activation directories for both generations. After withdrawing the temporary conditions and activation links, recovery checks the same unit list and removes only empty directories recorded as absent. A symbolic link in a parent stops the job.
 
@@ -4697,8 +4722,24 @@ wait between rounds. A held lock consumes no attempt. It can request
 independent offline recovery up to three times per service lifetime,
 at least 30 seconds apart. To reverse a kept gate switch, use the same executable with
 `migrate-back --release-sha256 HEX`. Before withdrawal, even on retry, the job checks that the updater service’s current process holds a live lock outside ordinary maintenance. If the job dies before restarting the daemon, the daemon detects the active receipt between rounds and replaces itself to enter recovery. It verifies the recorded signed
-envelope offline. A changed live store prevents withdrawal. Keep both
-copies and the barrier in that case. Never remove the receipt to retry.
+envelope offline. Never remove the receipt to retry.
+
+After commit, both health failure and an authorized reversal stop both
+generations before reading the current stores. If the live data changed,
+the job copies the current inventory to independent staging, including
+created stores and empty directories. It parks the retained roots, publishes
+the copies under the old names and checks both inventories, per-person
+memory, face and reminder proofs before reversing the units. Deleted data
+stays absent. Only the memory and face backups may have changed through
+selective forgetting. Interrupted copies restart from the pinned source.
+A store first created after the switch may need an old parent directory.
+The journal pins each missing parent before publishing it, parent first,
+with mode 0755 (0700 for `/var/lib/lampos-setup`). Retry checks its identity
+and mode. Existing parents retain their permissions.
+Interrupted replacements resume by inode and seal. An unreadable database,
+insufficient space or a changed source during replay keeps the affected stores fenced.
+The job never substitutes an unverified backup. The offline comparison
+drill still requires an exact match to the original receipt.
 
 While the old product target is installed, the new updater can confirm
 itself and take a later signed updater. For older switch records without a

@@ -285,11 +285,37 @@ khi xác nhận. Tác vụ kiểm tra mã chương trình trong vùng riêng, l�
 hình và danh sách dịch vụ ban đầu, dừng cả hai nhóm tiến trình ghi, sao
 chép các kho khi đang chặn ghi, kiểm tra dữ liệu từng người rồi cài cấu
 hình và chuyển nhóm dịch vụ. Trình cập nhật phải khởi động lại với đúng
-quyền gắn kết. Tác vụ ghi nhận các unit độc lập đang chạy, khởi
-động socket, bộ hẹn giờ, trình theo dõi đường dẫn và thư mục khởi chạy
-trước `pai.target`, sau đó khởi động các cổng đã chọn. Tác vụ kiểm tra
-trạng thái hoạt động cả khi chuyển và khi hoàn tác, rồi thử kiểm tra sức khỏe
-trong tối đa hai phút, kể cả các cổng tác nhân đã chọn.
+quyền gắn kết. Trước khi chuẩn bị, tác vụ ghi riêng trạng thái hoạt động và
+liên kết kích hoạt của các thành viên target, unit độc lập và cổng tác nhân
+đã cài. Cả hai chiều đều khởi động các bộ kích hoạt và thư mục khởi chạy đã
+hoạt động trước target, sau đó đến các dịch vụ. Điều kiện tạm thời trong
+`/run/systemd/system` ngăn target đánh thức thành viên đang dừng. Liên kết
+kích hoạt chỉ đổi tên. Tác vụ kiểm tra cả trạng thái chạy và dừng rồi thử
+kiểm tra sức khỏe trong tối đa hai phút. Chỉ các cổng đã chạy mới cần có
+tiến trình và điểm cuối sẵn sàng.
+
+Khi được yêu cầu hoàn tác, tác vụ kiểm tra dung lượng sao chép ngược trước
+khi dừng sản phẩm và kiểm tra lại khi đã chặn ghi. Nếu hoàn tác lỗi sau
+khi xác nhận chuyển đổi, tác vụ lưu quyết định cách ly, khôi phục nhóm dịch
+vụ và tài khoản cũ đã kiểm tra, rồi đối chiếu từng kho với cả hai bản và
+biên nhận. Kho chưa xác minh vẫn nằm trên đĩa. Điều kiện systemd lâu dài
+chặn chương trình liên quan và giới hạn gắn kết che cả hai đường dẫn khỏi
+các dịch vụ khác. Bộ nhớ và nhận diện dùng chung bằng chứng từng người.
+Khi chặn nhận diện, giọng nói chạy ở chế độ phòng riêng, không dùng mẫu
+giọng chủ nhân. Nếu kho phiên thoại bị chặn, phiên dùng vùng lưu tạm.
+Cấu hình nhà cung cấp giọng nói hoặc hiệu chuẩn thân máy chưa xác minh
+sẽ chặn khởi động.
+
+Chỉ gỡ rào chắn chung sau khi lưu bền vững biện pháp cách ly. Tác vụ xác
+nhận target cũ chạy, target mới dừng và chương trình bị chặn không chạy.
+Nếu dọn dẹp chưa xong, sản phẩm cũ đã xác minh cũng có thể tiếp tục chạy.
+Cả hai trường hợp đều là lỗi. Biên nhận riêng
+`/var/lib/lampos-update/migration-held.json` chặn chuyển đổi và bảo trì
+thông thường, không tự hoàn tác lại. Lệnh `lamp-update migration-health`
+thoát với mã 1 và in JSON gồm `status` là `held`, `held_units`,
+`automatic_retry` là false và mô tả lỗi `failure` không chứa dữ liệu riêng.
+Không công bố toàn bộ biên nhận. Nếu chưa xác nhận khởi động an toàn,
+biên nhận đang hoạt động vẫn được giữ để khôi phục.
 
 Trước khi sao chép dữ liệu riêng, tác vụ ghi lại các thư mục cha còn thiếu trong `/opt/pai`, `/etc/pai`, `/var/lib/pai` và `/var/lib/pai-setup`, kể cả bốn thư mục gốc này. Tác vụ tạo các thư mục còn thiếu và giữ trạng thái thiết lập ở chế độ 0700. Tác vụ cũng ghi lại các thư mục cấu hình bổ sung và kích hoạt systemd còn thiếu của cả hai thế hệ. Sau khi gỡ các điều kiện tạm thời và liên kết kích hoạt, tác vụ khôi phục kiểm tra lại cùng danh sách đơn vị và chỉ xóa thư mục trống đã ghi nhận là chưa tồn tại. Tác vụ dừng nếu gặp liên kết tượng trưng trong đường dẫn cha.
 
@@ -300,8 +326,23 @@ yêu cầu khôi phục ngoại tuyến tối đa ba lần trong mỗi phiên ch
 mỗi lần cách nhau ít nhất 30 giây.
 Để hoàn tác sau khi đã giữ bản thử, dùng cùng tệp thực thi với
 `migrate-back --release-sha256 HEX`. Trước khi thu hồi dữ liệu, kể cả khi thử lại, tác vụ kiểm tra tiến trình hiện tại của dịch vụ cập nhật đang giữ khóa và chưa chạy bảo trì thông thường. Nếu tác vụ dừng trước khi khởi động lại dịch vụ, dịch vụ phát hiện biên nhận giữa các vòng và tự chạy lại để vào chế độ khôi phục. Lệnh kiểm tra lại bản ghi đã ký
-ngoại tuyến. Nếu dữ liệu đang dùng đã thay đổi, giữ cả hai bản và hàng
-rào chặn ghi. Không xóa biên nhận để thử lại.
+ngoại tuyến. Không xóa biên nhận để thử lại.
+
+Sau khi chuyển, nếu kiểm tra sức khỏe thất bại hoặc có lệnh hoàn tác hợp lệ,
+tác vụ dừng cả hai nhóm dịch vụ trước khi đọc dữ liệu. Nếu dữ liệu đã đổi,
+tác vụ sao chép các kho hiện tại vào vùng tạm riêng, kể cả kho mới và thư
+mục rỗng. Tác vụ chuyển bản dự phòng sang một bên, đặt bản sao dưới tên cũ
+rồi đối chiếu hai danh mục, bộ nhớ, khuôn mặt và lời nhắc theo từng người
+trước khi đổi lại dịch vụ. Dữ liệu đã xóa vẫn vắng mặt. Chỉ bản dự phòng
+bộ nhớ và khuôn mặt được phép thay đổi khi quên một người. Nếu gián đoạn,
+tác vụ sao chép lại từ nguồn đã xác minh hoặc tiếp tục thay thế theo inode
+và mã kiểm tra. Kho mới có thể cần thư mục cha bên tên cũ. Tác vụ ghi
+định danh thư mục còn thiếu vào nhật ký rồi đặt thư mục cha trước với
+quyền 0755 (0700 cho `/var/lib/lampos-setup`). Khi thử lại, tác vụ kiểm
+tra định danh và quyền, giữ nguyên quyền của thư mục có sẵn.
+Nếu không đọc được cơ sở dữ liệu, thiếu chỗ hoặc nguồn
+thay đổi khi thử lại, tác vụ vẫn chặn ghi vào kho bị ảnh hưởng và không dùng bản dự phòng chưa
+xác minh. Bài kiểm tra ngoại tuyến vẫn đòi hỏi khớp biên nhận ban đầu.
 
 Khi máy còn dùng target cũ, trình cập nhật mới có thể tự xác nhận và nhận
 trình cập nhật mới hơn có chữ ký. Khi hồ sơ cũ thiếu số thứ tự, bản phát

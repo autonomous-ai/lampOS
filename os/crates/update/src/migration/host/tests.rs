@@ -173,13 +173,9 @@ fn unrequested_control_and_occupied_staging_are_refused_before_capture() {
     }
 }
 
-/// Exercise the product graph and settings together without the guest helper's
-/// pre-created directories. Only systemd operations are simulated.
-#[test]
-fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
-    use crate::migration::fence::tests::Manager;
+pub(in crate::migration) fn stock() -> (tempfile::TempDir, State, Manifest) {
     use std::os::unix::fs::PermissionsExt;
-    let (tmp, mut state, build) = fixture();
+    let (tmp, state, build) = fixture();
     let root = tmp.path().canonicalize().unwrap();
     let etc = root.join("etc");
     for name in ["ROBOT.md", "robot.toml"] {
@@ -214,6 +210,17 @@ fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
         fs::write(etc.join(name), bytes).unwrap();
         fs::set_permissions(etc.join(name), fs::Permissions::from_mode(0o600)).unwrap();
     }
+    (tmp, state, build)
+}
+
+/// Exercise the product graph and settings together without the guest helper's
+/// pre-created directories. Only systemd operations are simulated.
+#[test]
+fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
+    use crate::migration::fence::tests::Manager;
+    let (tmp, mut state, build) = stock();
+    let root = tmp.path().canonicalize().unwrap();
+    let etc = root.join("etc");
     let mut manager = Manager::default();
     let baseline = capture(&root, &state).unwrap();
     let mut parents = Parents::capture(&root).unwrap();
