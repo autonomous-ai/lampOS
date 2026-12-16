@@ -2892,8 +2892,26 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     sentence that it stopped without finishing, and its empty harness is
     closed as a told lamp task's is (`close_due`). It is not tried again
     and not moved to Hermes (the lead's rule). Anything asked, answered or
-    used before the bound, a task from an earlier boot, the person's own
-    session, Hermes and the computer's agents are as before.
+    used before the bound, a task from an earlier boot, and the person's
+    own session (joined) are as before.
+  - **Every other agent alike** (#560): Hermes on the lamp and a
+    computer's agents (Claude Code, Codex, OpenCode, Devin, ...; Gemini is
+    no task engine) the same way, with `START_WINDOW_MS` (15 minutes) as
+    the bound (`begin_within`): accepted work its agent never began is
+    told once as stopped. The bound is reused as a generous one, not
+    measured: it is how long a timed-out start is looked for. A computer's
+    harness is not closed for it. The watch keeps no look that is not
+    settled, so this kept `failed` is the only way such work reaches the
+    voice. Not covered, as before: a computer read `offline` is waited out
+    (Twelve's P2 on #8666), and an agent that began (asked) and then sits
+    idle with no answer stays watched. The lamp's default agent's spoken
+    tasks are joined, so this never applies to them: the direct path ends a
+    silent run `failed` after `direct::STUCK_AFTER`, and the one-session
+    pane is replaced when stuck (#7906). Tests:
+    `hermes_never_begun_past_the_start_window_is_failed` and
+    `a_computers_agent_never_begun_past_the_start_window_is_failed_and_told`
+    (`engine.rs`), and the voice's
+    `work_whose_agent_never_answers_after_it_was_accepted_is_told`.
   - **Its run gone, told and ended** (#8601's family, lamp-ee17 task 85,
     read `working` for 3.75 h across restarts, every later hand-over held
     behind it): a task whose reads find its agent's run gone
