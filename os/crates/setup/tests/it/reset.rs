@@ -1738,14 +1738,16 @@ fn var_lib_constants() -> Vec<String> {
                             .take_while(|c| c.is_ascii_alphanumeric() || "_.@*-/".contains(*c))
                             .collect();
                         let store = named.trim_end_matches(['/', '.']);
-                        // The updater also reads the pre-rename units. Only
-                        // their two exact fallback constants refer to the
-                        // retained side. Check the migration pair and feed
-                        // its live counterpart through the normal wipe scan.
+                        // The updater reads pre-rename units and skill receipts.
+                        // Only the exact legacy declarations below map to the
+                        // registered live stores for the normal reset scan.
                         let file = path.strip_prefix(&crates).unwrap().to_str().unwrap();
                         let live = match (file, store) {
-                            ("update/src/round.rs", "/var/lib/lampOS/skills")
-                                if line.starts_with("const SKILLS_DIR:") =>
+                            (_, "/var/lib/lampOS/skills")
+                                if (file == "update/src/round.rs"
+                                    && line.starts_with("const SKILLS_DIR:"))
+                                    || (file == "update/src/migration/job/skills.rs"
+                                        && line.starts_with("const OLD:")) =>
                             {
                                 assert!(pai_update::private_stores::valid_pair(
                                     "var/lib/lampOS/skills",

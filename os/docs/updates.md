@@ -4694,6 +4694,14 @@ changes back. It restores only files that still match what the job wrote,
 so later edits and deletions survive. The job records ownership of staging
 files separately so a retry cannot remove another writer's file.
 
+On the stock Orange Pi image, only `/usr`, `/usr/local`, `/usr/local/bin`
+and `/opt` may pass the parent check with group write permission. The
+updater requires exactly mode `0775`, UID and GID 0, no access or default
+ACL, local account sources (with systemd on a running lamp), and root as
+the only member of group 0. It checks the opened directory against the
+observed inode. The same rule applies to launcher paths, program staging
+and reversal. The updater leaves the image permissions unchanged.
+
 Preflight and the switch require active `lampos.target` and
 `lamp-health.service` with `pai.target` inactive. The job checks again
 after staging, before it stops writers. This avoids waking an idle product

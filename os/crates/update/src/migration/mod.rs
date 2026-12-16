@@ -10,4 +10,5 @@ pub mod host;
 pub mod inventory;
 pub mod job;
 pub mod people;
+mod stock_parent;
 pub mod transaction;

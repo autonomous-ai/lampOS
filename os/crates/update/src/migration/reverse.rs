@@ -54,7 +54,8 @@ impl Journal {
                     if m.is_dir()
                         && m.dev() == volume
                         && m.uid() == owner
-                        && m.mode() & 0o022 == 0 => {}
+                        && (m.mode() & 0o022 == 0
+                            || crate::migration::stock_parent::allowed(root, &parent, &m)) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                     let name = parent.to_str().ok_or(BAD)?;
                     parent_mode(name)?;

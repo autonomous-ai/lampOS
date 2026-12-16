@@ -111,6 +111,15 @@ fn anchor(path: &Path) -> io::Result<File> {
 }
 
 fn destination(parent: &File, name: &str, create: bool) -> io::Result<File> {
+    destination_at(parent, name, create, None)
+}
+
+fn destination_at(
+    parent: &File,
+    name: &str,
+    create: bool,
+    opt_root: Option<&Path>,
+) -> io::Result<File> {
     let dir = match directory(parent, name.as_ref()) {
         Err(e) if create && e.kind() == io::ErrorKind::NotFound => {
             at::mkdirat(parent, name, Mode::RWXU)?;
@@ -123,7 +132,12 @@ fn destination(parent: &File, name: &str, create: bool) -> io::Result<File> {
         other => other?,
     };
     let meta = dir.metadata()?;
-    if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o022 != 0 {
+    if meta.uid() != rustix::process::geteuid().as_raw()
+        || (meta.mode() & 0o022 != 0
+            && !opt_root.is_some_and(|root| {
+                name == "opt" && super::super::stock_parent::allowed(root, Path::new("opt"), &meta)
+            }))
+    {
         return Err(invalid("unsafe program directory"));
     }
     Ok(dir)
@@ -474,11 +488,11 @@ enum Step<'a> {
 
 fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> io::Result<()> {
     let create = matches!(step, Step::Stage(_));
-    let root = anchor(root)?;
-    if matches!(step, Step::Restore) && !present(&root, "opt")? {
+    let anchored = anchor(root)?;
+    if matches!(step, Step::Restore) && !present(&anchored, "opt")? {
         return Ok(());
     }
-    let opt = destination(&root, "opt", create)?;
+    let opt = destination_at(&anchored, "opt", create, Some(root))?;
     if matches!(step, Step::Restore) && !present(&opt, "pai")? {
         return Ok(());
     }

@@ -98,7 +98,15 @@ pub(super) fn path(root: &Path, absolute: &str, create: bool) -> Result<PathBuf,
                 .map_err(|_| BAD)?;
         }
         match fs::symlink_metadata(&dir) {
-            Ok(m) if m.is_dir() && m.uid() == owner.uid() && m.mode() & 0o022 == 0 => (),
+            Ok(m)
+                if m.is_dir()
+                    && m.uid() == owner.uid()
+                    && (m.mode() & 0o022 == 0
+                        || super::super::stock_parent::allowed(
+                            root,
+                            dir.strip_prefix(root).map_err(|_| BAD)?,
+                            &m,
+                        )) => {}
             Err(e) if !create && e.kind() == io::ErrorKind::NotFound => break,
             _ => return Err(BAD.into()),
         }
