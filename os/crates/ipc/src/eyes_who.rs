@@ -13,7 +13,7 @@
 //! this process or another: the eyes keep no answer for a retry, so none is
 //! ever given back to another call.
 use pai_bus::{Bus, service::Client};
-use pai_msgs::known::{KNOWN_SERVICE, KNOWN_TYPE, WHO_TYPE};
+use pai_msgs::known::{KNOWN_SERVICE, KNOWN_TYPE, PHOTO_SERVICE, PHOTO_TYPE, WHO_TYPE};
 use serde_json::Value;
 use std::{
     collections::VecDeque,
@@ -170,6 +170,13 @@ pub fn wait(root: &Path, source: &str, rev: Option<u64>, within: Duration) -> io
     )
 }
 
+/// One call on the eyes' `eyes/photo` (`pai_msgs::known::PHOTO_SERVICE`): a
+/// part of the app's photo, its remember or a cancel, pai-cloud's alone; on
+/// a client of its own, as [`ask`]'s.
+pub fn photo(root: &Path, source: &str, body: &Value, within: Duration) -> io::Result<Value> {
+    ask_at(root, (PHOTO_SERVICE, PHOTO_TYPE), source, body, within)
+}
+
 /// [`ask`] of the eyes serving `service`: `eyes/who`, or a recording
 /// session's `eyes/eval_who` (`pai_msgs::known::EVAL_WHO_SERVICE`), which
 /// only `pai-vision-eval` asks.
@@ -262,6 +269,28 @@ pub fn fake_eyes_by(
     root: &Path,
     unit: &str,
     calls: usize,
+    answer: impl FnMut(&Value) -> Option<Value> + Send + 'static,
+) -> std::thread::JoinHandle<Vec<Value>> {
+    fake_service_by(root, (WHO_SERVICE, WHO_TYPE), unit, calls, answer)
+}
+
+/// [`fake_eyes_by`] on `eyes/photo`, as the eyes take a photo in parts.
+#[cfg(any(test, feature = "test-seam"))]
+pub fn fake_photo_eyes_by(
+    root: &Path,
+    unit: &str,
+    calls: usize,
+    answer: impl FnMut(&Value) -> Option<Value> + Send + 'static,
+) -> std::thread::JoinHandle<Vec<Value>> {
+    fake_service_by(root, (PHOTO_SERVICE, PHOTO_TYPE), unit, calls, answer)
+}
+
+#[cfg(any(test, feature = "test-seam"))]
+fn fake_service_by(
+    root: &Path,
+    (service, type_name): (&'static str, &'static str),
+    unit: &str,
+    calls: usize,
     mut answer: impl FnMut(&Value) -> Option<Value> + Send + 'static,
 ) -> std::thread::JoinHandle<Vec<Value>> {
     use pai_bus::service::{Caller, Server, Writer};
@@ -269,8 +298,8 @@ pub fn fake_eyes_by(
     let listed: &'static str = Box::leak(unit.to_owned().into_boxed_str());
     let mut eyes = Server::bind_private_for_test(
         &bus,
-        WHO_SERVICE,
-        WHO_TYPE,
+        service,
+        type_name,
         "eyes",
         &[Writer::new(listed, "root")],
         Caller {

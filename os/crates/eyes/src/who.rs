@@ -1675,9 +1675,9 @@ pub enum Ask {
         /// Kept only for a face the eyes know (#7704).
         known_only: bool,
     },
-    /// Add the one face in a photo in the eyes' photo folder (`--photo-dir`,
-    /// [`crate::photo`]), unconfirmed until its person says yes: its file
-    /// name.
+    /// The old ask for a face from a photo in a folder shared with
+    /// pai-cloud: answered `photos_off`, since a photo comes in parts on the
+    /// bus's `eyes/photo` ([`crate::photo_parts`], #10152).
     RememberPhoto {
         name: String,
         file: String,
@@ -1698,7 +1698,7 @@ pub enum Ask {
     VisitsNo(String),
     Forget(String),
     List,
-    /// The names, and with `--photo-dir` the faces from photos that wait
+    /// The names, and the faces from photos that wait
     /// for their person's yes: only pai-cloud asks this, for the owner's
     /// page (`face.list`, #2192). The plain list never names those.
     ListWaiting,
@@ -1728,7 +1728,7 @@ pub enum Ask {
 }
 
 pub fn ask_of(line: &[u8]) -> Option<Ask> {
-    // A face from a photo's consent (`--photo-dir`): one of these alone.
+    // A face from a photo's consent (`eyes/photo`): one of these alone.
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Consent {
@@ -6467,7 +6467,8 @@ mod tests {
         assert_eq!(ask_of(br#"{"remember":"A","apart":true}"#), None);
         assert_eq!(ask_of(br#"{"remember":"A","replace":true}"#), None);
         assert_eq!(ask_of(br#"{"forget":"A","one_face":true}"#), None);
-        // From a photo (`--photo-dir`): a name and the photo's file.
+        // The old ask from a photo's file: still read, to be answered
+        // `photos_off`.
         assert_eq!(
             ask_of(br#"{"remember":"A","photo":"a.jpg"}"#),
             Some(Ask::RememberPhoto {

@@ -479,63 +479,38 @@ Pinned in `tests/it/app_contract.rs` with the stand-in helper.
 
 ## A face from the app's photo (#1968, `faces.add_photo`)
 
-Off unless `PAI_PHOTO_FACES=on`, with the photo folder
-(`PAI_EYES_PHOTO_DIR`, the folder given to `pai-eyes --photo-dir`) and a
-bus, where the eyes are asked (`eyes/who`, #10152; their who socket's
-`PAI_EYES_WHO_SOCKET` is no longer read). On in the product
-since 9 Nov (#5750): pai-cloud's, the eyes' and the voice's product units
-set all of it, pinned by `crates/update/tests/install.rs`.
-
-- **The folder is `/run/pai-photos`**, `pai`'s at 0700, made at boot
-  by the product's tmpfiles (`deploy/product/pai.conf`), and pai-cloud's
-  unit may write it (`ReadWritePaths=-/run/pai-photos`). It belongs to
-  neither unit, so it is there before both start, and an eyes or pai-cloud
-  stop, crash or update removes it from under neither (Reviewer-lead on
-  #2263). A folder in the eyes' own `/run/pai-eyes` was made by the eyes
-  after pai-cloud's namespace could be set up, and went with every eyes
-  restart: then read-only to pai-cloud under `ProtectSystem=strict`, and
-  every `faces.add_photo` failed until pai-cloud restarted (reviewer-two
-  and Reviewer-lead on #2263, Mobile on lamp-0c89).
-- **A lamp switching it on** without the product units (a lamp-4ace or a
-  moved lamp) sets both units, each in a drop-in. pai-cloud's takes the
-  two variables:
-
-      [Service]
-      Environment=PAI_PHOTO_FACES=on
-      Environment=PAI_EYES_PHOTO_DIR=/run/pai-photos
-
-  The eyes' unit gives `--photo-dir` on its command line, so its drop-in
-  clears `ExecStart=` and repeats the product's line (`systemctl cat
-  pai-eyes`) with `--photo-dir /run/pai-photos` at its end:
-
-      [Service]
-      ExecStart=
-      ExecStart=/opt/pai/eyes/current/pai-eyes ... --photo-dir /run/pai-photos
-
-  The voice's asking at the lamp is its own switch (`PAI_PHOTO_FACES` on
-  pai-voice, `docs/switches.md`).
-- **On a lamp whose tmpfiles aren't yet the update's**, the folder isn't
-  there: the `-` lets pai-cloud start anyway, the eyes start without photos
-  (they answer `photos_off`, and their camera, presence and recognition run
-  as before), and `systemd-tmpfiles --create /etc/tmpfiles.d/pai.conf`
-  then a restart of pai-cloud makes it work. Run that before setting the
-  eyes' `--photo-dir`.
-
-pai-cloud and the eyes are both `pai`; the eyes refuse a folder open
-to others, and make it at 0700 if it is missing (`photo::ready`).
+Off unless `PAI_PHOTO_FACES=on`, with a bus, where the eyes take the photo
+(their private `eyes/photo`, #10152). On in the product since 9 Nov
+(#5750): pai-cloud's and the voice's product units set it, pinned by
+`crates/update/tests/install.rs`. The eyes take a photo whenever they
+remember faces; the voice's asking at the lamp is its own switch
+(`PAI_PHOTO_FACES` on pai-voice, `docs/switches.md`).
 
 - **Only the lamp's own account:** the kind comes over the lamp's `fa_channel`
   like every other, which only its signed-in account may publish to
   (`crate::online`).
 - **The photo** is checked: a name of 1 to 40 characters, and base64 that
-  decodes to a JPEG (`FF D8`) of at most 8 MiB (`photos::asked`). Then it's
-  written as a **new** file, `app-<ms>.jpg`, at mode 0600 in the folder.
-  The eyes are asked `{"remember":NAME,"photo":FILE}` with a 2 s deadline,
-  kept short because it's waited for on the runtime that keeps the broker's
-  connection alive.
-- **Never kept:** the eyes read it once and remove it. pai-cloud removes it
-  too afterwards, answered or not, so a photo the eyes never took doesn't
-  stay (`photos::add`).
+  decodes to a JPEG (`FF D8`) of at most 8 MiB (`photos::asked`).
+- **It goes to the eyes on the bus, in parts** (`photos::add`,
+  `pai_ipc::eyes_who::photo`): `{"part":{"at":N,"of":TOTAL,"data":BASE64}}`
+  on `eyes/photo`, at most 36 KiB of the photo each (one bus datagram),
+  each where the last ended and answered `{"have":BYTES}`, all within 2 s;
+  then `{"remember":NAME}` within 2 s more (`photos::DEADLINE`), both kept
+  short because they are waited for on the runtime that keeps the
+  broker's connection alive. The eyes take it from `pai-cloud.service` as
+  `pai` alone, hold it in memory only, one photo at a time, and free it
+  once the remember is answered; a part they refuse is their answer, and
+  eyes not answering leave the photo cancelled (`{"cancel":true}`), which
+  they drop after 10 s in any case (`docs/eyes.md`, "A face from a photo").
+- **Why parts and not a file** (#10152, the owner's strict rule: every
+  private path between programs onto the bus): `camera/image` says a
+  frame's path on a topic because a frame is written four times a second
+  for many readers, from the eyes' own folder. A photo is rare, goes to one
+  reader, and was the one file in a folder two programs shared
+  (`/run/pai-photos`, gone from `pai.conf` and every unit with
+  this): carried in the calls, nothing of it is ever on disk.
+- **Never kept:** pai-cloud writes nothing; the eyes keep only the face's
+  print, unconfirmed.
 - **The answer** is the eyes': `added` (unconfirmed) or `remembered`.
   Otherwise their reason in the person's words: no face, more than one
   person, the face too small, not readable, known by another name, a name
@@ -544,12 +519,16 @@ to others, and make it at 0700 if it is missing (`photo::ready`).
 - **Then at the lamp** the voice asks the person once (`PAI_PHOTO_FACES=on`
   in the voice, `docs/eyes.md`, "A face from a photo"). No answer or no
   deletes the face, and so do 30 days unconfirmed.
+- **One build apart:** an older pai-eyes serves no `eyes/photo`, so the
+  app is told the eyes did not answer; a newer pai-eyes answers an older
+  pai-cloud's `{"remember":NAME,"photo":FILE}` `photos_off`.
 
-Tests (`photos.rs`): the switch needs both absolute places; the name and
-the JPEG checked, too long, empty, not base64, not a JPEG and too large
-refused; the photo written 0600 as a new file, the eyes asked for it by
-name, and gone afterwards, also when nobody answers; the eyes' reasons said
-plainly.
+Tests (`photos.rs`): the switch needs a bus; the name and the JPEG checked,
+too long, empty, not base64, not a JPEG and too large refused; the photo
+sent in parts, each where the last ended, then its remember, the eyes
+given back the whole photo; a part refused said; nobody answering said; the
+eyes' reasons said plainly. The eyes' side: `pai_eyes::photo_parts` and
+`services::a_photo_in_parts_goes_whole_to_the_loop_and_its_answer_is_replied`.
 
 ## The faces it knows (#2192, `face.list` and `face.remove`)
 

@@ -1518,7 +1518,7 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 
 /// What a part keeps in `/run` past its own stop: the tmpfiles' folders (the
 /// bus's latest messages, which can say a person's name or words, the app's
-/// photos for the eyes, the app's attachments for the voice, the eyes'
+/// attachments for the voice, the eyes'
 /// sitting kept across a restart, the
 /// folder of `camera/image`'s frame (a picture of the room), and
 /// the apps' socket folder, whose old socket a reset must not leave) and each
@@ -1532,11 +1532,10 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// start and stop). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 11] = [
+pub const VOLATILE: [&str; 10] = [
     // Wipe the real tmpfiles directory. The product name is a symlink.
     pai_update::UPDATE_BUS_ROOT,
     "/run/pai-apps",
-    "/run/pai-photos",
     "/run/pai-attachments",
     "/run/pai-eyes-kept",
     "/run/pai-eyes-image",

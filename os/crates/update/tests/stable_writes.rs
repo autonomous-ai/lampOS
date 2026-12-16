@@ -416,6 +416,70 @@ const EDITED: &[(&str, &str, &str)] = &[
         "Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n",
         "Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
     ),
+    // #10152, the app's photo of a person comes to the eyes in parts on the bus's
+    // eyes/photo, held in their memory only: the folder pai-cloud and the eyes
+    // shared (/run/pai-photos) is gone from tmpfiles and every unit. pai-eyes
+    // takes an old line's --photo-dir once and ignores it; pai-cloud no longer
+    // reads PAI_EYES_PHOTO_DIR.
+    (
+        "pai.conf",
+        "# A face from the app's photo (#1968, docs/cloud.md): pai-cloud writes it, the eyes read and remove\n\
+         # it. Neither unit's own folder, so neither one's stop or restart removes it under the other, and it\n\
+         # is there before both start (Reviewer-lead on #2263). 0700, as the eyes require.\n\
+         d /run/pai-photos 0700 pai pai -\n",
+        "",
+    ),
+    (
+        "product/pai-eyes.service",
+        "# A face from the app's photo (#5750, cloud.md and eyes.md, \"A face from a photo\"): --photo-dir reads the photo\n\
+         # pai-cloud put in /run/pai-photos (made at boot by pai.conf) once, removes it, and keeps its one face's print\n",
+        "# A face from the app's photo (#5750, cloud.md and eyes.md, \"A face from a photo\"): pai-cloud sends it in parts on\n\
+         # the bus's eyes/photo (#10152), held in memory only, and the eyes keep its one face's print\n",
+    ),
+    (
+        "product/pai-eyes.service",
+        " --photo-dir /run/pai-photos",
+        "",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account written as a new 0600 file in the\n\
+         # photo folder, the eyes asked, and the file removed after, answered or not; nothing of a photo leaves the lamp.\n",
+        "# voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account handed to the eyes in parts on the\n\
+         # bus's eyes/photo (#10152), held in their memory only; nothing of a photo leaves the lamp.\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        "Environment=PAI_EYES_PHOTO_DIR=/run/pai-photos\n",
+        "",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# The bus (the microphones, health and the light) and pai-actions' socket (the volume); the\n\
+         # app's photos, for the eyes, with PAI_PHOTO_FACES=on (docs/cloud.md; made by pai.conf at boot);\n",
+        "# The bus (the microphones, health and the light, the app's photos for the eyes) and pai-actions'\n\
+         # socket (the volume);\n",
+    ),
+    (
+        "product/pai-cloud.service",
+        " -/run/pai-photos -/run/pai-attachments",
+        " -/run/pai-attachments",
+    ),
+    (
+        "product/pai-bridge.service",
+        " -/run/pai-records -/run/pai-photos\n",
+        " -/run/pai-records\n",
+    ),
+    (
+        "product/pai-npu.service",
+        " -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control",
+        " -/run/pai-eyes-kept -/var/lib/pai-control",
+    ),
+    (
+        "product/pai-seen.service",
+        " -/run/pai-eyes-kept -/run/pai-photos -/var/lib/pai-control",
+        " -/run/pai-eyes-kept -/var/lib/pai-control",
+    ),
 ];
 
 fn difference(name: &str, actual: &[u8]) -> Option<String> {

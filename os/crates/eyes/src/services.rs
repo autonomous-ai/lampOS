@@ -14,17 +14,35 @@ use pai_bus::{
 use serde_json::{Value, json};
 use std::{
     io,
-    sync::Arc,
+    sync::{
+        Arc,
+        mpsc::{Receiver, SyncSender, TrySendError},
+    },
     time::{Duration, Instant},
 };
 
-/// The bus's who services, both answered by the camera loop: `eyes/who`
-/// (or a recording session's `eyes/eval_who`) and `eyes/known`, the waits.
+/// The bus's who services: `eyes/who` (or a recording session's
+/// `eyes/eval_who`) and `eyes/known`, the waits, both answered by the camera
+/// loop; and the photos sent on `eyes/photo`, taken on a thread of their
+/// own and each whole one handed to the camera loop to remember.
 #[derive(Default)]
 pub struct WhoServices {
     pub who: Option<Server>,
     pub known: Option<Server>,
+    pub photos: Option<Receiver<PhotoAsk>>,
 }
+
+/// A whole photo from `eyes/photo`, to remember under `name`: the camera
+/// loop answers on `answer`, and the bytes go with the ask.
+pub struct PhotoAsk {
+    pub name: String,
+    pub bytes: Vec<u8>,
+    pub answer: SyncSender<Value>,
+}
+
+/// How long `eyes/photo` waits for the camera loop's answer to a remember:
+/// a print takes a few hundred ms on a lamp, between two looks.
+pub const PHOTO_ANSWER_WITHIN: Duration = Duration::from_secs(5);
 
 pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<WhoServices> {
     if pai_env::var(bus_out::ENVIRONMENT).as_deref() != Ok("on") {
@@ -59,6 +77,24 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<WhoServices> {
             )
         })
         .transpose()?;
+    // A face from the app's photo: its bytes in parts, from pai-cloud
+    // alone, never a recording session's.
+    let photos = (who && name == pai_msgs::known::WHO_SERVICE)
+        .then(|| -> io::Result<Receiver<PhotoAsk>> {
+            let mut server = Server::bind_private(
+                &bus,
+                pai_msgs::known::PHOTO_SERVICE,
+                pai_msgs::known::PHOTO_TYPE,
+                bus_out::SOURCE,
+                crate::who_callers::PHOTO_ASKERS,
+            )?;
+            let (asks, taken) = std::sync::mpsc::sync_channel(1);
+            std::thread::Builder::new()
+                .name("bus-photo".into())
+                .spawn(move || serve_photos(&mut server, &asks))?;
+            Ok(taken)
+        })
+        .transpose()?;
     let mut server = Server::bind(
         &bus,
         "eyes/permit",
@@ -78,6 +114,7 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<WhoServices> {
     Ok(WhoServices {
         who: identity,
         known,
+        photos,
     })
 }
 
@@ -115,6 +152,42 @@ pub fn who_service(given: Option<&str>) -> io::Result<&'static str> {
                 "{WHO_SERVICE_ENVIRONMENT}={name:?} is neither {WHO_SERVICE} nor {EVAL_WHO_SERVICE}"
             ),
         )),
+    }
+}
+
+/// `eyes/photo`'s calls, until the bus goes: each part kept or refused
+/// here ([`crate::photo_parts`]), a half-sent photo dropped after its time,
+/// and a whole one handed to the camera loop with its remember, whose
+/// answer is the reply; the loop busy or slow past [`PHOTO_ANSWER_WITHIN`]
+/// is `busy`. No reply is kept for a retry.
+pub fn serve_photos(server: &mut Server, asks: &SyncSender<PhotoAsk>) {
+    use crate::photo_parts::{Parts, Step};
+    let mut parts = Parts::default();
+    while let Ok(call) = server.recv(Duration::from_secs(1)) {
+        let now = Instant::now();
+        let Some(call) = call else {
+            parts.expire(now);
+            continue;
+        };
+        let answer = match parts.take(&call.body, now) {
+            Step::Answer(answer) => answer,
+            Step::Remember(name, bytes) => {
+                let (answer, answered) = std::sync::mpsc::sync_channel(1);
+                match asks.try_send(PhotoAsk {
+                    name,
+                    bytes,
+                    answer,
+                }) {
+                    Ok(()) => answered
+                        .recv_timeout(PHOTO_ANSWER_WITHIN)
+                        .unwrap_or_else(|_| json!({"error": "busy"})),
+                    Err(TrySendError::Full(_)) => json!({"error": "busy"}),
+                    Err(TrySendError::Disconnected(_)) => return,
+                }
+            }
+        };
+        let _ = server.reply(call, Ok(answer));
+        server.forget_kept();
     }
 }
 
@@ -259,6 +332,71 @@ mod tests {
             pid: 1,
             unit: Some("pai-voice.service".into()),
         }
+    }
+
+    /// A photo in parts on `eyes/photo`: each part answered with what is
+    /// held, the whole photo handed to the camera loop with its remember and
+    /// the loop's answer replied; a remember of no photo is `incomplete`,
+    /// and nothing reaches the loop for it.
+    #[test]
+    fn a_photo_in_parts_goes_whole_to_the_loop_and_its_answer_is_replied() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use pai_msgs::known::{PHOTO_PART_BYTES, PHOTO_SERVICE, PHOTO_TYPE};
+        let path = format!("/tmp/eye-photo-{}", std::process::id());
+        let bus = Bus::new(&path).unwrap().boot_id(Some("this-boot"));
+        let cloud = Caller {
+            uid: 0,
+            pid: 1,
+            unit: Some("pai-cloud.service".into()),
+        };
+        // A Mac has no `pai`: the unit as root.
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            PHOTO_SERVICE,
+            PHOTO_TYPE,
+            "eyes",
+            &[pai_bus::Writer::new("pai-cloud.service", "root")],
+            cloud,
+        )
+        .unwrap();
+        let mut client = Client::new_private(&bus, PHOTO_SERVICE, PHOTO_TYPE, "cloud").unwrap();
+        let (asks, taken) = std::sync::mpsc::sync_channel(1);
+        std::thread::spawn(move || serve_photos(&mut server, &asks));
+        let photo: Vec<u8> = (0..PHOTO_PART_BYTES + 7).map(|n| n as u8).collect();
+        let sent = photo.clone();
+        let camera_loop = std::thread::spawn(move || {
+            let ask: PhotoAsk = taken.recv_timeout(WAIT).unwrap();
+            assert_eq!(ask.bytes, sent);
+            ask.answer
+                .send(json!({"added": ask.name, "unconfirmed": true}))
+                .unwrap();
+            // Nothing more comes to the loop.
+            assert!(taken.recv_timeout(Duration::from_millis(300)).is_err());
+        });
+        let mut at = 0;
+        for (n, chunk) in photo.chunks(PHOTO_PART_BYTES).enumerate() {
+            let part =
+                json!({"part": {"at": at, "of": photo.len(), "data": STANDARD.encode(chunk)}});
+            at += chunk.len();
+            assert_eq!(
+                client.call(&format!("p{n}"), &part, WAIT).unwrap(),
+                json!({"have": at})
+            );
+        }
+        assert_eq!(
+            client
+                .call("r1", &json!({"remember": "Lan"}), WAIT)
+                .unwrap(),
+            json!({"added": "Lan", "unconfirmed": true})
+        );
+        assert_eq!(
+            client
+                .call("r2", &json!({"remember": "Lan"}), WAIT)
+                .unwrap(),
+            json!({"error": "incomplete"})
+        );
+        camera_loop.join().unwrap();
+        let _ = std::fs::remove_dir_all(path);
     }
 
     #[test]

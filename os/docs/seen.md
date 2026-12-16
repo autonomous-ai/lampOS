@@ -1187,7 +1187,7 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   `ProtectSystem=strict` with only the bus writable besides its own two
   folders, no capabilities, `AF_INET`, `AF_INET6` and `AF_UNIX` only, and
   the eyes' files kept as the same user (`/run/pai-eyes`,
-  `/var/lib/pai-eyes`, `/run/pai-eyes-kept`, `/run/pai-photos`)
+  `/var/lib/pai-eyes`, `/run/pai-eyes-kept`)
   and pai-control's state made inaccessible.
 - **Its own state**: `/var/lib/pai-seen` (0700, its
   `StateDirectory=`, wiped by the reset plan), for the "said once" record,

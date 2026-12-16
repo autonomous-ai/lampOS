@@ -91,6 +91,10 @@ pub const KNOWN_ASKERS: &[pai_bus::Writer] = &[
     pai_bus::Writer::by_hand(),
 ];
 
+/// The one caller the bus's `eyes/photo` takes a call from: pai-cloud, the
+/// app's photo of a person, as `pai` (#10152).
+pub const PHOTO_ASKERS: &[pai_bus::Writer] = &[pai_bus::Writer::new(CLOUD_UNIT, "pai")];
+
 /// Units whose refusals are counted, and said, each on its own; past this
 /// many the rest are counted together, so no caller can grow the count.
 pub const MOST_UNITS: usize = 16;

@@ -3819,31 +3819,44 @@ same way: before 2026-10-14 it was not given while the camera was not
 permitted, so the eyes read as gone from the bus whenever they were not
 looking.
 
-### A face from a photo (`--photo-dir`, faces from a photo)
+### A face from a photo (`eyes/photo`, faces from a photo)
 
-Off unless `pai-eyes --photo-dir ABSOLUTE_PATH` is given (the product unit
-gives `--photo-dir /run/pai-photos` since 9 Nov, #5750), which needs the
-recogniser (`--recogniser`, `--people`, `--who-socket`). On a lamp the
-folder is `/run/pai-photos` (`pai`'s, 0700), made at boot by the
-product's tmpfiles and belonging to neither the eyes' unit nor pai-cloud's
-(cloud.md, "A face from the app's photo"); the eyes make it at 0700 if they
-can, and refuse one open to others. One that isn't ready stops only photos:
-the eyes start without them, say so once, and check it again at each photo
-asked, answering `photos_off` while it isn't. pai-cloud puts the app's
-photo there (`faces.add_photo`), then asks on the
-`who` socket, as the voice does: `{"remember":"NAME","photo":"FILE"}`.
-`FILE` is a plain file name in the folder: letters, digits, `-`, `_` and
-`.`, not hidden, at most 128 bytes (`photo::plain_file`).
+On whenever the eyes remember faces (`--recogniser`, `--people`,
+`--who-socket`) with the bus (`PAI_BUS=on`). pai-cloud sends the app's
+photo (`faces.add_photo`, cloud.md "A face from the app's photo") in parts
+on the bus's private `eyes/photo` (`pai_msgs/EyesPhoto`,
+`pai_msgs::known::PHOTO_SERVICE`; #10152), taken from `pai-cloud.service`
+as `pai` alone, then asks it remembered:
+
+- **The parts** (`pai_eyes::photo_parts`, on a thread of their own,
+  `services::serve_photos`): `{"part":{"at":N,"of":TOTAL,"data":BASE64}}`,
+  each at most 36 KiB of the photo (`PHOTO_PART_BYTES`, one bus datagram)
+  and only where the last ended, answered `{"have":BYTES}`; at most 8 MiB
+  (`PHOTO_MOST_BYTES`). One photo at a time: a part at 0 starts a new one
+  and drops any other. A part out of order, too large or not base64
+  (`out_of_order`, `too_large`, `bad_part`), a `{"cancel":true}`, or 10 s
+  without a part (`PHOTO_HALF_SENT_FOR`) drops what was held.
+- **The remember:** `{"remember":"NAME"}` hands the whole photo, in memory,
+  to the camera loop, which answers it as below within 5 s
+  (`PHOTO_ANSWER_WITHIN`; past it, `busy`) and frees the bytes with the
+  answer. Half a photo is `incomplete`. No picture is ever written.
+- **Why parts, not a file:** until #10152 pai-cloud wrote the photo into a
+  folder it shared with the eyes (`--photo-dir`), and asked
+  `{"remember":"NAME","photo":"FILE"}` on the who socket. The owner's
+  strict rule moves every private path between programs onto the bus; a
+  photo is rare and has one reader, so it travels in the calls, where
+  `camera/image`'s frames, many a second for many readers, are a file in
+  the eyes' own folder named on a topic. That old ask is now answered
+  `photos_off`, and an older unit's `--photo-dir` is taken once and
+  ignored.
 
 **Only the prints of people who asked are kept, and a photo isn't their
 asking** (the first builder on #1968, 22:12). So a face from a photo is
 kept **unconfirmed**, until its person says yes at the lamp:
 
-- **Read once, then gone:** the file is read (a regular file, not a link,
-  checked to be the entry it opened; at most 8 MiB) and **removed whatever
-  follows**: a refusal, a bad name, a picture with no face. A link is
-  removed, not what it names. No picture is kept, only the print
-  (`photo::take`).
+- **Held in memory only, then gone:** the bytes are freed with the
+  remember's answer whatever it is: a refusal, a bad name, a picture with no
+  face. No picture is kept, only the print.
 - **Its one face:** decoded at the detector's size as a camera frame is,
   its faces found, and the largest taken. It must be at least `NEAR_ENOUGH`
   (0.10) of the picture's height, with no other face half its size or more
@@ -3945,16 +3958,17 @@ socket; `crates/voice/src/photo_faces.rs`):
   `not_here`, and the model is told nothing changed.
 - No answer is the eyes' to let go, at the meeting's end.
 
-**From the app:** pai-cloud's `faces.add_photo` writes the app's photo into
-`--photo-dir` as a new 0600 file and sends the ask, only over the lamp's own
-account channel, and removes the file afterwards ([cloud.md](cloud.md), "A
-face from the app's photo"). The eyes make the folder theirs at 0700 when
-they start, and refuse one open to others (`photo::ready`).
+**From the app:** pai-cloud's `faces.add_photo` sends the app's photo in
+parts on `eyes/photo` and asks it remembered, only over the lamp's own
+account channel, writing nothing ([cloud.md](cloud.md), "A face from the
+app's photo").
 
-Tests (`photo.rs`):
-- the file read once and removed, a second ask finding nothing; one too
-  large refused and removed; a link refused and removed, and what it names
-  kept; a folder left; only plain file names;
+Tests (`photo.rs`, `photo_parts.rs`, `services.rs`):
+- parts in order make the photo and its remember takes it all, nothing held
+  after; a part out of place, too large or not base64, a remember of half a
+  photo and a cancel each drop it; one photo at a time, and a half-sent one
+  goes after 10 s; on the bus, a photo in parts goes whole to the camera
+  loop and its answer is replied;
 - the one face, or `no_face`, `two_faces` or `too_far`, on made-up faces;
 - the unconfirmed store: its own file, 0600, the people's untouched; found
   only by likeness; read back; yes takes it out; no deletes it; asked and
@@ -3964,7 +3978,8 @@ Tests (`photo.rs`):
   length one. That was run here with the two pinned models and NASA's
   public-domain astronaut portrait (scikit-image's sample, never committed).
 
-The asks' parsing is in `who.rs`, `--photo-dir` in `main.rs`, and the reset's
+The asks' parsing is in `who.rs`, the remember from a photo in `main.rs`
+(`remember_photo`), and the reset's
 wipe in `crates/setup/tests/it/reset.rs`. Not run on a lamp.
 
 ### How familiar a remembered person is (`--visits on`, #1670)

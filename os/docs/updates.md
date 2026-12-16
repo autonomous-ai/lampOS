@@ -84,6 +84,17 @@ given `PAI_EYES_WHO_SOCKET` in place of `PAI_SKILLS_KNOWN_FILE`
 one on an older unit, takes the line it does not know or misses one it does
 not need, as updates.md's one-build-apart rule asks.
 
+The app's photo of a person comes to the eyes in parts on the bus's
+`eyes/photo` (#10152): the folder pai-cloud and the eyes shared,
+`/run/pai-photos`, goes from `pai.conf` and from every unit that named
+it (`pai-eyes` drops `--photo-dir` and its comment's words for it,
+`pai-cloud` drops `PAI_EYES_PHOTO_DIR` and the folder from
+`ReadWritePaths=`, `pai-bridge`, `pai-npu` and `pai-seen` drop it from
+`InaccessiblePaths=`). A newer pai-eyes takes an older unit's `--photo-dir`
+once and ignores it; an older pai-eyes on a newer unit takes no photo, and
+the app is told the eyes don't take photos; an older pai-cloud writes into a
+folder that is no longer made and is told the photo could not be handed on.
+
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits
 to the historical units before comparing them. While the Store lacks the

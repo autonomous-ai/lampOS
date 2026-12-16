@@ -121,7 +121,7 @@ From the units (lamp-4ace's and the product's) and the reset plans: memory `/var
 `/var/lib/pai-eyes/people.json`, its exact interrupted-write siblings
 `people.json.new` and `people.json.repair.new` in the same directory, the
 faces from photos not yet confirmed (`people.json.from-photos`, and
-`people.json.from-photos.new` a cut save left, only with `--photo-dir`), what the eyes set aside beside it
+`people.json.from-photos.new` a cut save left), what the eyes set aside beside it
 (`/var/lib/pai-eyes/set-aside`, #1505), a labelled session's face reads
 (`seems.log`), the glance log (`glance.log`) and the owner's voice print for
 the linked services' sends (`owner-voice.json`, and `owner-voice.json.new`
@@ -497,7 +497,7 @@ pai-setup reset-now`). That unit, in this order:
    emptied by being memory, `reset::VOLATILE`: every folder a part keeps in
    `/run` past its stop, the tmpfiles' `/run/lampos-bus` reached through `/run/pai-bus` (the bus's latest
    messages, which can say a person's name or words),
-   `/run/pai-apps` (the apps' socket folder), `/run/pai-photos`,
+   `/run/pai-apps` (the apps' socket folder),
    `/run/pai-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/pai-eyes-kept` (the eyes' sitting kept
    across a restart, eyes.md) and `/run/pai-eyes-image`

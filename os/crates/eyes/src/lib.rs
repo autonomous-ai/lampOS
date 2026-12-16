@@ -66,6 +66,7 @@ pub mod own_speech;
 pub mod pace;
 pub mod permit;
 pub mod photo;
+pub mod photo_parts;
 pub mod picture;
 pub mod read_rt;
 pub mod record;
