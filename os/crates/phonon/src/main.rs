@@ -8,6 +8,7 @@
 //! `pai-phonon bench`: on a lamp with the model kept, the time to first
 //! audio, the real-time factor and the peak memory of three sentences, for
 //! a person measuring the lamp (nothing is played or kept).
+mod speak_action;
 use pai_phonon::{
     STATE, THREADS_ENVIRONMENT, chosen, cores,
     engine::{Phonon, Speaker},
@@ -20,7 +21,7 @@ use std::{
     time::Instant,
 };
 
-const USAGE: &str = "usage: pai-phonon serve [--socket PATH] [--state DIR]\n\
+const USAGE: &str = "usage: pai-phonon serve [--bus-root DIR] [--socket PATH] [--state DIR]\n\
      \x20      pai-phonon bench [--state DIR] [--voice NAME] [--pin big|all]\n\
      PAI_PHONON_THREADS (1-4, default 1), PAI_PHONON_PIN (big, the default, or all)";
 
@@ -47,6 +48,7 @@ fn main() {
         Some("serve") => serve_chosen(
             flag("--socket").unwrap_or_else(|| pai_msgs::phonon::SOCKET.to_owned()),
             &state,
+            flag("--bus-root"),
             threads,
         ),
         Some("bench") => bench(&state, threads, flag("--voice").as_deref()),
@@ -67,7 +69,12 @@ fn chosen_voice() -> Option<pai_msgs::phonon::Voice> {
     chosen(text.as_deref())
 }
 
-fn serve_chosen(socket: String, state: &std::path::Path, threads: usize) -> Result<(), String> {
+fn serve_chosen(
+    socket: String,
+    state: &std::path::Path,
+    bus_root: Option<String>,
+    threads: usize,
+) -> Result<(), String> {
     let Some(voice) = chosen_voice() else {
         eprintln!("pai-phonon: not chosen; idle (no socket, no file, no network)");
         loop {
@@ -96,7 +103,16 @@ fn serve_chosen(socket: String, state: &std::path::Path, threads: usize) -> Resu
     let listener = UnixListener::bind(&socket).map_err(|e| format!("{socket}: {e}"))?;
     std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))
         .map_err(|e| format!("{socket}: {e}"))?;
-    serve::serve(listener, Arc::new(phonon)).map_err(|e| e.to_string())
+    let speaker: Arc<dyn Speaker> = Arc::new(phonon);
+    let turn = Arc::new(std::sync::Mutex::new(()));
+    if let Some(root) = bus_root {
+        let folder = std::path::Path::new(&socket)
+            .parent()
+            .ok_or("no socket parent")?;
+        speak_action::start(root, folder, speaker.clone(), turn.clone())
+            .map_err(|e| e.to_string())?;
+    }
+    serve::serve_with_turn(listener, speaker, turn).map_err(|e| e.to_string())
 }
 
 /// Three sentences, as the first builder's bars are measured (#8754).

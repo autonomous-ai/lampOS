@@ -2981,6 +2981,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "libc",
+ "pai-bus",
  "pai-env",
  "pai-skills",
  "pai-update",
@@ -3461,11 +3462,13 @@ dependencies = [
 name = "pai-phonon"
 version = "0.1.0"
 dependencies = [
+ "pai-bus",
  "pai-env",
  "pai-msgs",
  "pai-update",
  "ptts",
  "rustix",
+ "serde_json",
  "sha2",
  "tempfile",
  "xn",
@@ -3659,6 +3662,7 @@ dependencies = [
  "serde",
  "serde_json",
  "subtle",
+ "tempfile",
  "tokio",
  "tower",
  "webpki-roots 1.0.9",

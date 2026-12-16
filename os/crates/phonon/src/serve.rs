@@ -22,7 +22,15 @@ pub const STALL: Duration = Duration::from_secs(5);
 
 /// Serves `listener` with `speaker` until it fails.
 pub fn serve(listener: UnixListener, speaker: Arc<dyn Speaker>) -> std::io::Result<()> {
-    let one_at_a_time = Arc::new(Mutex::new(()));
+    serve_with_turn(listener, speaker, Arc::new(Mutex::new(())))
+}
+
+/// Both transports take the same turn before running the model.
+pub fn serve_with_turn(
+    listener: UnixListener,
+    speaker: Arc<dyn Speaker>,
+    one_at_a_time: Arc<Mutex<()>>,
+) -> std::io::Result<()> {
     let open = Arc::new(AtomicUsize::new(0));
     for connection in listener.incoming() {
         let connection = connection?;

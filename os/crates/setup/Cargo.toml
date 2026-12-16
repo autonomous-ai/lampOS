@@ -55,6 +55,8 @@ ring = "0.17"
 subtle = "2"
 
 [dev-dependencies]
+pai-bus = { path = "../bus", features = ["test-seam"] }
+tempfile = "3"
 # Only for reset's package-install and naming-contract tests: the reset itself
 # stays without the skills crate and the voice it brings (Third, 1 Nov 11:30).
 pai-skills = { path = "../skills" }

@@ -2877,6 +2877,10 @@ fn forget_app_op(
 /// skill's notes deleted.
 pub const NOTES_FORGET_SKILLS: &str = "notes_forget_skills";
 
+#[path = "admin_service.rs"]
+mod admin_service;
+pub use admin_service::start as admin_service;
+
 fn admin_answer(
     shared: &Shared,
     line: &str,

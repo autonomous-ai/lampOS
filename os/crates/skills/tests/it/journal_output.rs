@@ -275,7 +275,7 @@ fn a_normal_cli_usage_error_reaches_stderr_before_skills_exits() {
     assert!(said.contains("pai-skills test SKILL_DIR...\n"), "{said:?}");
     assert!(
         said.ends_with(
-            "pai-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
+            "pai-skills asked|manage-service [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
              [--kit-dir DIR] [--kit-flag FILE]\n"
         ),
         "{said:?}"
