@@ -25,6 +25,8 @@ pub struct Baseline {
     variants: Vec<generated::Variant>,
     settings: settings::Settings,
     helpers: helpers::Helpers,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    original_launcher: Option<String>,
 }
 
 type Units = BTreeMap<String, String>;
@@ -73,6 +75,7 @@ pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
         inventory: digest(&approved)?,
         settings,
         helpers,
+        original_launcher: None,
     })
 }
 
@@ -142,6 +145,26 @@ impl Baseline {
     pub fn install(&self, root: &Path, build: &Manifest, next: &mut State) -> Result<(), String> {
         self.settings.install(root, build, next, &self.rules)?;
         self.helpers.install(root, build)
+    }
+
+    pub(super) fn save_launcher(&mut self, root: &Path) -> Result<(), String> {
+        if self.helpers.harness {
+            self.original_launcher = Some(helpers::harness::snapshot(root)?);
+        }
+        Ok(())
+    }
+
+    // The store is already at its new name in both directions. Run only
+    // after proving the move or before sealing the live reverse inventory.
+    pub(super) fn launcher(&self, root: &Path, forward: bool) -> Result<(), String> {
+        if self.helpers.harness {
+            let original = self
+                .original_launcher
+                .as_deref()
+                .ok_or("missing Harness launcher receipt")?;
+            helpers::harness::launcher(root, original, forward)?;
+        }
+        Ok(())
     }
 
     /// Also safe before the first install or after a cut between files.

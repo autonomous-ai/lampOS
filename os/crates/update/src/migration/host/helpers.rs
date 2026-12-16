@@ -18,6 +18,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(super) mod harness;
+
 const BAD: &str = "unverified agent entry point";
 const LAUNCHER: &str = "skill-start";
 // Names and destinations are compiled in. No pathname in a saved receipt
@@ -338,6 +340,8 @@ impl<'a> Slot<'a> {
 #[serde(deny_unknown_fields)]
 pub struct Helpers {
     installed: BTreeMap<String, String>,
+    #[serde(default)]
+    pub(super) harness: bool,
 }
 impl Helpers {
     pub fn capture(root: &Path) -> Result<Self, String> {
@@ -363,7 +367,10 @@ impl Helpers {
                 }
             }
         }
-        Ok(Self { installed })
+        Ok(Self {
+            installed,
+            harness: harness::capture(root)?,
+        })
     }
     pub(super) fn gateway_ready(&self, name: &str) -> bool {
         let has = |key: &str| self.installed.contains_key(key);
@@ -382,9 +389,10 @@ impl Helpers {
                 Slot::new(root, name, dest, true)?.switch(build, old, true)?;
             }
         }
-        Ok(())
+        harness::switch(root, self.harness, true)
     }
     pub fn restore(&self, root: &Path, build: &Manifest) -> Result<(), String> {
+        harness::switch(root, self.harness, false)?;
         for &(name, dest) in FILES.iter().rev() {
             if let Some(old) = self.installed.get(name) {
                 Slot::new(root, name, dest, false)?.switch(build, old, false)?;

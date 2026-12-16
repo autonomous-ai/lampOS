@@ -184,6 +184,7 @@ impl Job {
         host::programs::verify(root, build)?;
         approved(config, channel, records, self.release.as_bytes())?;
         let (steps, backs) = super::skills::plan(root, &bundle, &mut next)?;
+        self.baseline.save_launcher(root)?;
         self.skills = backs;
         self.skill_scratch_owned = true;
         self.save(records, Phase::Switch)?;
@@ -192,6 +193,7 @@ impl Job {
         let cut = pai_bus::monotonic_us();
         graph.finish_with(true, manager, || {
             super::runtime::apply(root, true, &self.baseline.rules)?;
+            self.baseline.launcher(root, true)?;
             super::skills::install(root, &steps, &bundle, &next)?;
             self.skill_scratch_owned = false;
             self.save(records, Phase::Switch)?;
@@ -370,6 +372,7 @@ impl Job {
                     self.skill_scratch_owned = true;
                     self.save(records, Phase::Switch)?;
                 }
+                baseline.launcher(root, false)?;
                 super::skills::restore(root, &self.skills)
             };
             graph.restore_with_runtime(manager, settings, Some(&mut prepare), || {

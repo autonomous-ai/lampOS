@@ -282,3 +282,75 @@ fn capture_covers_product_wants_even_without_enablement_links() {
         expected
     );
 }
+
+#[test]
+fn tasks_link_and_absolute_launcher_follow_live_store_both_ways() {
+    launcher_return(true);
+}
+
+#[test]
+fn launcher_cut_before_activation_reopens_the_private_receipt() {
+    launcher_return(false);
+}
+
+fn launcher_return(invoked: bool) {
+    use crate::migration::fence::tests::Manager;
+    let (tmp, mut state, build) = stock();
+    let root = tmp.path().canonicalize().unwrap();
+    let old = "/var/lib/lampos-tasks/.local/bin/harness";
+    let new = "/var/lib/pai-tasks/.local/bin/harness";
+    let path = |name: &str| root.join(&name[1..]);
+    let text = "#!/bin/sh\nexport ADAPTER_DATA_DIR=/var/lib/lampos-tasks/.harness/cli/data\nexec /var/lib/lampos-tasks/.harness/runtime/bin/grid \"$@\"\n";
+    let public = helpers::path(&root, install::HARNESS, true).unwrap();
+    symlink(old, &public).unwrap();
+    fs::create_dir_all(path(old).parent().unwrap()).unwrap();
+    records::write_whole(&path(old), text.as_bytes(), 0o755).unwrap();
+    let mut baseline = capture(&root, &state).unwrap();
+    let mut parents = Parents::capture(&root).unwrap();
+    let graph = baseline.graph(&root, build.sequence).unwrap();
+    parents.record_units(&root, &graph).unwrap();
+    parents.create(&root).unwrap();
+    let mut manager = Manager::default();
+    graph
+        .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
+        .unwrap();
+    baseline.install(&root, &build, &mut state).unwrap();
+    baseline.save_launcher(&root).unwrap();
+    let receipt = serde_json::to_vec(&baseline).unwrap();
+    let result = graph.finish_with(true, &mut manager, || {
+        baseline.launcher(&root, true)?;
+        if invoked { Ok(()) } else { Err("cut".into()) }
+    });
+    if invoked {
+        result.unwrap();
+    } else {
+        assert_eq!(result.unwrap_err(), "cut");
+    }
+    let baseline: Baseline = serde_json::from_slice(&receipt).unwrap();
+    assert_eq!(fs::read_link(&public).unwrap(), Path::new(new));
+    let live = text.replace("lampos-tasks", "pai-tasks");
+    assert_eq!(fs::read_to_string(path(new)).unwrap(), live);
+    if invoked {
+        fs::write(path(new), format!("{live}# updated\n")).unwrap();
+        fs::write(root.join("var/lib/pai-tasks/later"), b"live").unwrap();
+    }
+    graph
+        .restore_inner(
+            &mut manager,
+            || baseline.restore(&root, &build),
+            Some(&mut || {
+                baseline.launcher(&root, false)?;
+                baseline.launcher(&root, false)
+            }),
+        )
+        .unwrap();
+    assert_eq!(fs::read_link(public).unwrap(), Path::new(old));
+    assert_eq!(fs::read_to_string(path(old)).unwrap(), text);
+    if invoked {
+        assert_eq!(
+            fs::read(root.join("var/lib/lampos-tasks/later")).unwrap(),
+            b"live"
+        );
+    }
+    assert!(!path(new).exists());
+}

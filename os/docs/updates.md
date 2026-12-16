@@ -4661,6 +4661,16 @@ the same `/var/lib/pai-*` homes and `/run/pai-*` sockets as Tasks. The
 Harness installer prepares `/usr/local/lib/pai` for scripts. The fixed SDK writer still uses its original path.
 The updater still reads `LAMP_HERMES_GATEWAY` from its own settings.
 
+With writers stopped, the switch retargets the installed public link
+`/usr/local/bin/harness` from `/var/lib/lampos-tasks/.local/bin/harness` to
+`/var/lib/pai-tasks/.local/bin/harness`. A missing link stays absent. A
+different target or an unexpected file blocks the switch. The private job
+receipt saves the original launcher (at most 64 KiB). After verifying the
+move, the updater rewrites absolute Tasks paths before starting Tasks.
+Even a version probe can rewrite the launcher. Undo restores its saved bytes
+before sealing the reverse inventory and restores the original link. Other
+Tasks writes survive and a deleted launcher stays absent.
+
 Install checks the new Controls pins against all four shipped readers
 before writing anything. Ordinary updates select the reader family from
 Controls and keep its pins, drop-ins, bus defaults and calibration paths

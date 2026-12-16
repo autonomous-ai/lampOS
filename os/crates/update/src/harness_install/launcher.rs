@@ -164,6 +164,15 @@ pub fn unpin(launcher: &Path) -> Result<Pinned, String> {
 }
 
 fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, String> {
+    let data = format!("{HARNESS_HOME}/{HARNESS_DATA}");
+    rewrite(launcher, |text| shaped(text, env_file, &data))
+}
+
+/// Reuse the bounded, descriptor-relative launcher writer for a fenced home move.
+pub(crate) fn rewrite(
+    launcher: &Path,
+    shape: impl FnOnce(&str) -> Option<String>,
+) -> Result<Pinned, String> {
     let said = |error: &dyn std::fmt::Display| format!("{}: {error}", launcher.display());
     let home = launcher
         .ancestors()
@@ -213,8 +222,10 @@ fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, Strin
         return Err(said(&why));
     }
     drop(file);
-    let data = format!("{HARNESS_HOME}/{HARNESS_DATA}");
-    let pinned = shaped(&text, env_file, &data).ok_or_else(|| said(&"no exec line"))?;
+    let pinned = shape(&text).ok_or_else(|| said(&"no exec line"))?;
+    if let Some(why) = too_big(pinned.len() as u64) {
+        return Err(said(&why));
+    }
     if pinned == text {
         return Ok(Pinned::Kept);
     }
@@ -224,6 +235,7 @@ fn write_shaped(launcher: &Path, env_file: Option<&str>) -> Result<Pinned, Strin
         let _ = rfs::unlinkat(&dir, NEXT, AtFlags::empty());
         return Err(said(&error));
     }
+    rfs::fsync(&dir).map_err(|error| said(&error))?;
     Ok(Pinned::Written)
 }
 
@@ -249,7 +261,7 @@ fn too_big(bytes: u64) -> Option<String> {
 fn bin_folder(home: &Path) -> io::Result<OwnedFd> {
     let mut dir = rfs::open(
         home,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )?;
     for part in BIN {
