@@ -481,8 +481,18 @@ fn ask_command(command: &str, args: &[String]) -> Result<(), String> {
     // A caller the service doesn't take is closed before its line is read:
     // its write may be cut short, and its answer is none.
     let wrote = writeln!(stream, "{line}");
+    let answer = read_answer(&socket, wrote, BufReader::new(stream))?;
+    print!("{answer}");
+    Ok(())
+}
+
+fn read_answer(
+    socket: &std::path::Path,
+    wrote: std::io::Result<()>,
+    mut reader: impl BufRead,
+) -> Result<String, String> {
     let mut answer = String::new();
-    let read = BufReader::new(stream).read_line(&mut answer);
+    let read = reader.read_line(&mut answer);
     if answer.trim().is_empty() {
         let why = match (wrote, read) {
             (Err(error), _) | (_, Err(error)) => format!(" ({error})"),
@@ -494,6 +504,56 @@ fn ask_command(command: &str, args: &[String]) -> Result<(), String> {
             serve::CONTROL_UNIT
         ));
     }
-    print!("{answer}");
-    Ok(())
+    // read_line can leave a valid UTF-8 prefix in the buffer on failure.
+    wrote.and(read).map_err(|error| error.to_string())?;
+    Ok(answer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_answer;
+    use std::io::{self, BufReader, Read};
+    use std::path::Path;
+
+    const SOCKET: &str = "/run/pai-npu/npu.sock";
+
+    #[test]
+    fn a_partial_line_then_a_read_error_is_not_an_answer() {
+        struct Failed;
+        impl Read for Failed {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("read failed"))
+            }
+        }
+        let reader = BufReader::new(br#"{"ok":"#.as_slice().chain(Failed));
+        assert_eq!(
+            read_answer(Path::new(SOCKET), Ok(()), reader).unwrap_err(),
+            "read failed"
+        );
+    }
+
+    #[test]
+    fn a_reply_does_not_hide_a_failed_write() {
+        let wrote = Err(io::Error::other("write failed"));
+        assert_eq!(
+            read_answer(Path::new(SOCKET), wrote, "reply\n".as_bytes()).unwrap_err(),
+            "write failed"
+        );
+    }
+
+    #[test]
+    fn an_empty_refusal_names_the_allowed_caller() {
+        let error = read_answer(Path::new(SOCKET), Ok(()), io::empty()).unwrap_err();
+        assert!(error.contains("no answer"));
+        assert!(error.contains("pai-control.service"));
+    }
+
+    #[test]
+    fn a_complete_reply_keeps_its_newline() {
+        let reply = "{\"ok\":true}\n";
+        assert_eq!(
+            read_answer(Path::new(SOCKET), Ok(()), reply.as_bytes()).unwrap(),
+            reply
+        );
+    }
 }
