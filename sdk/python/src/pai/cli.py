@@ -247,7 +247,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     sim.add_argument("--port", type=int, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
     sim.add_argument("--background", action="store_true",
-                     help="start it and return: it outlives this terminal, until pai sim stop (macOS, Linux)")
+                     help="start it and return: it outlives this terminal, until pai sim stop (macOS, Linux, Windows)")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
@@ -1085,12 +1085,14 @@ def _sim(args: argparse.Namespace) -> int:
         signal.signal(signal.SIGTERM, signal.default_int_handler)  # pai sim stop ends it as Ctrl-C does
     try:
         # Noted for pai sim stop; the background one is held by its own lock, so not noted twice.
-        note = contextlib.nullcontext() if os.environ.get("LAMP_SIM_BACKGROUND") else sim_background.foreground(at)
-        with note:
+        with sim_background.session(at) as stop:
             if args.json:
-                _print_json({"robot": at})
+                ready = {"robot": at}
+                if os.name == "nt" and os.environ.get("LAMP_SIM_BACKGROUND"):
+                    ready["pid"] = os.getpid()  # a venv launcher may have its own PID
+                _print_json(ready)
             else:
-                print(f"export ROBOT={at}", flush=True)
+                print(_robot_line(at), flush=True)
                 print(f"pai: the simulated robot at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
                       "body/limits), the ring's word on lights, think fast and slow, pai deploy's programs, "
                       + ("at once" if args.fast else "in a robot's time")
@@ -1101,8 +1103,9 @@ def _sim(args: argparse.Namespace) -> int:
                 if taken:
                     print(_port_taken(bridge.port), file=sys.stderr, flush=True)
             sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
-            while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated robot's threads (macOS),
+            while stop is None or not stop.exists():  # in slices: Ctrl-C's SIGINT may come to any of the simulated robot's threads (macOS),
                 time.sleep(0.25)  # and Python acts on it only when the main thread runs
+        return OK
     except KeyboardInterrupt:  # how it ends
         return OK
     finally:
@@ -1172,7 +1175,7 @@ def _sim_background(args: argparse.Namespace) -> int:
     if args.json:
         _print_json(said)
     else:
-        print(f"export ROBOT={said['robot']}", flush=True)
+        print(_robot_line(said["robot"]), flush=True)
         how = "runs in the background" if started else "was running already (its options are as it was started)"
         print(f"pai: the simulated robot {how}: pai sim stop ends it; its lines are in {said['log']}",
               file=sys.stderr)
@@ -1182,9 +1185,14 @@ def _sim_background(args: argparse.Namespace) -> int:
     return OK
 
 
+def _robot_line(address: str) -> str:
+    return f'$env:ROBOT = "{address}"' if os.name == "nt" else f"export ROBOT={address}"
+
+
 def _port_taken(now: int) -> str:
+    command = "$env:ROBOT" if os.name == "nt" else "export ROBOT"
     return (f"pai: port {client.DEFAULT_PORT} is in use (another pai sim, or another program), so this "
-            f"simulated robot is on port {now}: use the export ROBOT line above")
+            f"simulated robot is on port {now}: use the {command} line above")
 
 
 def _mcp(args: argparse.Namespace) -> int:
