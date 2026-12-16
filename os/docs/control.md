@@ -34,6 +34,10 @@ which:
 
 What is decided is marked as such; the open questions are at the end.
 
+During the installed-name migration, the body accepts `control:<client>`,
+`lamp-control/control:<client>` and `pai-control/control:<client>` for
+motion replacement. Other sources cannot use this prefix check to interrupt a motion.
+
 ## What it is for
 
 The owner's words (#3504): "a protocol that's convenient for everyone to

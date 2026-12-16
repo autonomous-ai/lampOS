@@ -19253,7 +19253,12 @@ fn a_replace_that_would_tip_from_the_pose_it_begins_in_is_refused() {
 fn only_lamp_controls_replace_interrupts_and_any_other_askers_is_as_before() {
     let ms = Duration::from_millis;
     for arbitration in [true, false] {
-        for source in ["control:c_1", "lamp-control/control:c_1"] {
+        // Construct both installed spellings so rename replay still exercises both.
+        for source in [
+            "control:c_1",
+            concat!("lamp", "-control/control:c_1"),
+            "pai-control/control:c_1",
+        ] {
             let asks = vec![
                 (ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None),
                 (
@@ -19276,7 +19281,14 @@ fn only_lamp_controls_replace_interrupts_and_any_other_askers_is_as_before() {
         } else {
             "dropped: another gesture plays"
         };
-        for source in ["skill:foo", "voice", "unknown/control:c_1"] {
+        for source in [
+            "skill:foo",
+            "voice",
+            "unknown/control:c_1",
+            "pai-controls/control:c_1",
+            "pai-control/skill:c_1",
+            "pai-pai-control/control:c_1",
+        ] {
             let asks = vec![
                 (ms(8_000), &crate::clips::STRETCHING, Priority::Skill, None),
                 (

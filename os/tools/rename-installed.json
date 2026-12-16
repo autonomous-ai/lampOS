@@ -146,6 +146,14 @@
     "lampos.slice",
     "lampos-parts.slice"
   ],
+  "label": {
+    "lamp-controls-mpr121-{}-{:02x}.lock": "pai-controls-mpr121-{}-{:02x}.lock",
+    "lamp-first-stand": "pai-first-stand",
+    "lampOS-controls": "pai-controls",
+    "lampOS-controls-privacy": "pai-controls-privacy",
+    "lampOS-controls-probe": "pai-controls-probe",
+    "lamp_seen": "pai_seen"
+  },
   "topic": {
     "lamp/did": "robot/did",
     "lamp/health": "robot/health",

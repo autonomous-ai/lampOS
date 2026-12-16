@@ -50,6 +50,10 @@ class Replay:
                 self.names[old] = new
         if self.names.keys() & set(self.names.values()):
             raise ValueError("chained rules are not replayable")
+        # A GPIO consumer label can share its destination with a binary.
+        # It must not become a second executable or change Cargo inventory.
+        self.labels = data["label"]
+        self.label_match = tokens(self.labels)
         self.match = tokens(self.names)
         self.accounts = data["account"]
         self.roots = data["path"]
@@ -102,6 +106,12 @@ class Replay:
             if path.endswith("/lampos.conf"):
                 text = re.sub(r"(?<= )lampos(?:-memory)?(?= )",
                               lambda m: self.accounts[m[0]], text)
+        if path.startswith(("os/crates/body/", "os/crates/npu/")) and path.endswith(".rs"):
+            # Match the peer UID lookup and bus Writer accounts, not URL segments.
+            text = text.replace('"lampos"', f'"{self.accounts["lampos"]}"')
+        if path.startswith(("os/crates/body/", "os/crates/controls/", "os/crates/eyes/",
+                            "os/crates/msgs/", "os/crates/seen/")) and path.endswith(".rs"):
+            text = self.label_match.sub(lambda m: self.labels[m[0]], text)
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)

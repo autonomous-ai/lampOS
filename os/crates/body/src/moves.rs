@@ -200,11 +200,14 @@ pub fn busy(holder: Priority) -> &'static str {
 pub const PERSON_USING: &str = "dropped: the person is using the lamp";
 
 /// Whether an asker's name is lamp-control's, for a paired computer:
-/// `control:<client>` as it sends it, or `lamp-control/control:<client>`
-/// for compatibility with unit-prefixed sources. Only such an
-/// ask's `replace` is honoured.
+/// Only the paired control source can replace a motion. During migration
+/// accept either installed prefix, with exactly the same control suffix.
 pub fn from_control(source: &str) -> bool {
-    source.starts_with("control:") || source.starts_with("lamp-control/control:")
+    source.starts_with("control:")
+        || source
+            .strip_prefix("pai-")
+            .or_else(|| source.strip_prefix("lamp-"))
+            .is_some_and(|rest| rest.starts_with("control/control:"))
 }
 
 /// Why a gesture playing was ended for a `replace` one: it eases out from

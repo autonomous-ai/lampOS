@@ -981,7 +981,7 @@ fn slumped_now(glimpse: &pai_body::body::Glimpse) -> bool {
 }
 
 /// Who may hold the body by `--lease-socket`: `lamp-control.service` run
-/// as `lampos`, or root, as the kernel names them (#3504, phase 0); and,
+/// as the service user, or root, as the kernel names them (#3504, phase 0); and,
 /// only when `--lease-holder-uid` is given (the virtual lamp), any caller
 /// running as `extra`.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
@@ -1725,7 +1725,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         Some(path) => {
             let lampos = pai_ipc::caller::uid_named("lampos");
             eprintln!(
-                "lamp-body: the body may be held by lamp-control at {} (lampos {lampos:?})",
+                "lamp-body: the body may be held by lamp-control at {} (service uid {lampos:?})",
                 path.display()
             );
             let extra = arguments.lease_holder_uid;
@@ -3723,7 +3723,7 @@ mod tests {
         }
     }
 
-    /// Only lamp-control, run as lampos, or root may hold the body.
+    /// Only lamp-control, run as the service user, or root may hold the body.
     #[test]
     fn only_lamp_control_or_root_may_hold_the_body() {
         use pai_ipc::caller::Caller;

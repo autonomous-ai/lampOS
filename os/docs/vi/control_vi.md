@@ -17,6 +17,11 @@ xoá ghi chú của mọi kỹ năng tự tạo khi chủ đèn nói "quên hế
 socket cho skill run. Cả hai đều tắt thì nó báo vậy
 và thoát với mã 0.
 
+Trong khi đổi tên chương trình trên thiết bị, thân đèn chấp nhận
+`control:<client>`, `lamp-control/control:<client>` và
+`pai-control/control:<client>` để thay thế chuyển động đang chạy.
+Các nguồn khác không được phép ngắt chuyển động qua kiểm tra tiền tố này.
+
 ## Bốn quyết định
 
 1. **Nhà phát triển trước.** API trực tiếp, SDK Python và JavaScript và một
