@@ -21,7 +21,7 @@ from move_clock import PausedMoveTime
 # elapsed time there only (the library's tests do the same, python/tests/conftest.py).
 STALL = 2.0 if sys.platform == "darwin" else 0.0
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON_SOURCE = Path(os.environ.get("LAMP_PYTHON_SOURCE", ROOT.parent.parent / "python"))
+PYTHON_SOURCE = Path(os.environ.get("PAI_PYTHON_SOURCE", ROOT.parent.parent / "python"))
 sys.path.insert(0, str(PYTHON_SOURCE / "tests"))
 SPEC = importlib.util.spec_from_file_location("tutorial_library_fixtures", PYTHON_SOURCE / "tests/conftest.py")
 fixtures = importlib.util.module_from_spec(SPEC)
