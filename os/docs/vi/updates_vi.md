@@ -97,7 +97,10 @@ giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
 Sau khi dừng tiến trình ghi và giữ khóa cập nhật, thư viện kiểm kê các kho
-được hỗ trợ trong `/var/lib`. Thư mục `lampos-update` giữ nguyên vị trí.
+riêng trong `/var/lib`, `/etc` và `/opt`. Khi khôi phục, nhật ký kiểm tra
+cùng danh sách, gồm chủ sở hữu lời nhắc, thư mục riêng của ứng dụng và
+`/etc/lampOS/body/lamp.env`. Trong thư mục trạng thái thiết lập, chỉ sao
+chép dấu hoàn tất và dấu cập nhật lần đầu. Thư mục `lampos-update` giữ nguyên vị trí.
 Kho lạ, liên kết chưa phân loại hoặc dữ liệu DynamicUser chưa xử lý sẽ chặn
 bước chuẩn bị. Ngoài dung lượng bản cài đặt và hai lần ghi nhật ký có giới
 hạn, cần đủ chỗ cho bản sao đầy đủ và một bản nữa để khôi phục.
