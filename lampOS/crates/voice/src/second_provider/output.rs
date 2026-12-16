@@ -473,7 +473,6 @@ pub(super) struct Playback<'a> {
     pub(super) answered: &'a AtomicBool,
     pub(super) words_out: &'a AtomicUsize,
     pub(super) first_reply_ms: &'a Mutex<Option<u32>>,
-    pub(super) carrying: Option<&'a Carrying<'a>>,
 }
 
 impl Playback<'_> {
@@ -493,7 +492,6 @@ impl Playback<'_> {
             answered,
             words_out,
             first_reply_ms,
-            carrying,
             agent,
         } = *self;
         let mut after = false;
@@ -587,14 +585,6 @@ impl Playback<'_> {
                     {
                         in_flight.take_if(|carried| carried.request == request);
                     }
-                    // A carried look ends with this line, told before its
-                    // answer's first audio (`LAMP_LOOK_CARRIES_STILL`).
-                    if answering
-                        && !answered.load(Ordering::Relaxed)
-                        && let Some(carrying) = carrying
-                    {
-                        carrying.ended();
-                    }
                     if !shared.emit(audio).await {
                         return Err(Stop::Gone);
                     }
@@ -605,8 +595,6 @@ impl Playback<'_> {
                         if let Ok(mut last) = shared.answered_request.lock() {
                             *last = Some(request);
                         }
-                        // Answered: a put-back it owed is never told.
-                        shared.line_answered(request);
                         // The air's note, if this request was given it, is
                         // spent now its answer is heard.
                         if let Some((_, heard)) = &shared.air {

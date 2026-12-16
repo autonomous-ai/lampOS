@@ -29,7 +29,7 @@ All code comments, documentation and notes are English. Read the
 [hardware port contract](docs/hardware-contract.md), and
 [deferred V1 comparison protocol](docs/comparison-protocol.md).
 The [reuse decisions](docs/reuse-decisions.md) record what we preserve from V1,
-what we borrow from ROS 2 and which existing Rust projects need evaluation.
+how we design the bus and which existing Rust projects need evaluation.
 
 Startup, configuration, supervision, hardware control and interaction logic
 belong here in Rust. Keep dependency declarations, model asset management,

@@ -2714,9 +2714,6 @@ fn second_route_worker_environment(
         crate::attention::ONE_AS_LAMP_ENVIRONMENT,
         // A short line's heard words journaled, test lamps only (#9784).
         crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
-        // A call's heard words past the name judged as words (#8073).
-        crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
-        // The name said as a sentence of its own, with the near hearing (#5277).
         // A plain light or volume ask done at the usage limit (#7346).
         // #8570's two: a yes said again after a done yes, and the room's hits
         // never as the asker's.
@@ -2758,7 +2755,6 @@ fn second_route_worker_environment(
         // A cut-in's prompt journaled, a debug switch (#6218).
         crate::cut_in_prompt_log::ENVIRONMENT,
         // An ask cut by a line let out that only declines is answered (#5961).
-        crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
         crate::remember::HITS_ENVIRONMENT,
         // A keep the round after it doubts is taken back for their yes (C37).
         // An unsure line is not kept, and nothing is asked (#7739).
@@ -2766,7 +2762,6 @@ fn second_route_worker_environment(
         crate::remember::guest::ENVIRONMENT,
         // A remember that kept nothing gives its line back to the journal.
         crate::tools::REFUSED_KEEP_ENVIRONMENT,
-        crate::second_provider::SKILL_LOOK_ENVIRONMENT,
         // A skill made by this worker's own chat (Fourteen's proposal on #4710),
         // the only maker since 3 Nov.
         crate::made_skill::ENVIRONMENT,
@@ -2784,9 +2779,7 @@ fn second_route_worker_environment(
         crate::make_skill_local::AGENT_FIRST_ENVIRONMENT,
         // A web watch on OpenClaw made the middle form's watch (#9798).
         crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT,
-        // An answer that may open the talk further (#5194).
         crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
-        crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
         // Read by the second worker, which tells the coordinator (#3026).
         // Read by the second route's same-voice check (#2602).
         // A one-face line read as its person's, forgets refused (#5522).
@@ -2800,15 +2793,6 @@ fn second_route_worker_environment(
         // question in the asker's scope.
         crate::look_told::TOLD_ENVIRONMENT,
         crate::look_told::KEPT_ENVIRONMENT,
-        // Nothing after "Let me look." is said before the picture.
-        crate::look_first::ENVIRONMENT,
-        crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
-        crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
-        crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-        // A forced look's phrase is said as its round is asked.
-        crate::look_at_once::ENVIRONMENT,
-        // A picture round says it is still looking at 5 s and waits to 12 s.
-        crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
         crate::speaking_faces::ENVIRONMENT,
         crate::speaking_faces::EYES_ENVIRONMENT,
         crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
@@ -3042,10 +3026,8 @@ mod tests {
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
             crate::cut_in_prompt_log::ENVIRONMENT,
-            crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT,
             crate::remember::guest::ENVIRONMENT,
             crate::tools::REFUSED_KEEP_ENVIRONMENT,
-            crate::second_provider::SKILL_LOOK_ENVIRONMENT,
             crate::made_skill::ENVIRONMENT,
             crate::skill_named::SPEECH_ENVIRONMENT,
             crate::second_provider::net::key_terms::SKILL_ENVIRONMENT,
@@ -3053,9 +3035,7 @@ mod tests {
             crate::make_skill_agent::GUIDE_ENVIRONMENT,
             crate::make_skill_agent::ONE_PATH_ENVIRONMENT,
             crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT,
-            crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT,
             crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT,
-            crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT,
             crate::remember::LOOKUP_SALT_ENVIRONMENT,
             crate::remember::HITS_JOURNAL_ENVIRONMENT,
             crate::remember::HITS_TOLD_ENVIRONMENT,
@@ -3074,12 +3054,6 @@ mod tests {
             crate::person::BY_DEFAULT_ENVIRONMENT,
             crate::look_told::TOLD_ENVIRONMENT,
             crate::look_told::KEPT_ENVIRONMENT,
-            crate::look_first::ENVIRONMENT,
-            crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT,
-            crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT,
-            crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT,
-            crate::look_at_once::ENVIRONMENT,
-            crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT,
             crate::speaking_faces::ENVIRONMENT,
             crate::speaking_faces::EYES_ENVIRONMENT,
             crate::speaking_faces::READ_LOOKS_ENVIRONMENT,
@@ -3892,11 +3866,9 @@ mod tests {
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
                     || name == crate::cut_in_prompt_log::ENVIRONMENT
-                    || name == crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT
                     || name == crate::remember::HITS_ENVIRONMENT
                     || name == crate::remember::guest::ENVIRONMENT
                     || name == crate::tools::REFUSED_KEEP_ENVIRONMENT
-                    || name == crate::second_provider::SKILL_LOOK_ENVIRONMENT
                     || name == crate::made_skill::ENVIRONMENT
                     || name == crate::skill_named::SPEECH_ENVIRONMENT
                     || name == crate::second_provider::net::key_terms::SKILL_ENVIRONMENT
@@ -3906,9 +3878,7 @@ mod tests {
                     || name == crate::make_skill_local::AGENT_FIRST_ENVIRONMENT
                     || name == crate::make_skill_local::WATCH_ON_OPENCLAW_ENVIRONMENT
                     || name == crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT
-                    || name == crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT
                     || name == crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT
-                    || name == crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT
                     || name == crate::remember::LOOKUP_SALT_ENVIRONMENT
                     || name == crate::remember::HITS_JOURNAL_ENVIRONMENT
                     || name == crate::remember::HITS_TOLD_ENVIRONMENT
@@ -3925,12 +3895,6 @@ mod tests {
                     || name == crate::person::BY_DEFAULT_ENVIRONMENT
                     || name == crate::look_told::TOLD_ENVIRONMENT
                     || name == crate::look_told::KEPT_ENVIRONMENT
-                    || name == crate::look_first::ENVIRONMENT
-                    || name == crate::sight::LOOK_OUTLASTS_WORDLESS_ENVIRONMENT
-                    || name == crate::sight::LOOK_CARRIES_STILL_ENVIRONMENT
-                    || name == crate::sight::LOOK_ANSWER_OUTLASTS_ENVIRONMENT
-                    || name == crate::look_at_once::ENVIRONMENT
-                    || name == crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT
                     || name == crate::speaking_faces::ENVIRONMENT
                     || name == crate::speaking_faces::EYES_ENVIRONMENT
                     || name == crate::speaking_faces::READ_LOOKS_ENVIRONMENT
@@ -4027,7 +3991,6 @@ mod tests {
                     "LAMP_CARE_REGION=VN",
                     "LAMP_CHOSEN_VOICE=on",
                     "LAMP_CONVERSATION_SUMMARY=on",
-                    "LAMP_CUT_ASK_ANSWERED=on",
                     "LAMP_CUT_IN_PROMPT_LOG=on",
                     "LAMP_DESK_OWNER_HOLD=on",
                     "LAMP_EYES_SPEAKING=on",
@@ -4035,21 +3998,14 @@ mod tests {
                     "LAMP_FACE_NO_FACE_HOLD=on",
                     "LAMP_FACE_SAVE_KNOWN_ONLY=on",
                     "LAMP_FACE_STICKY=on",
-                    "LAMP_FIRST_SECONDS_QUIET=on",
                     "LAMP_FOLLOW_UPS=on",
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
                     "LAMP_JOIN_CUT_WORDS=on",
-                    "LAMP_JOIN_SAME_VOICE=on",
                     "LAMP_KERNEL_CLOCK=on",
                     "LAMP_LAMP_LINES_OWNER=on",
                     "LAMP_LANGUAGE_FILE=/etc/lampOS/setup/language",
                     "LAMP_LEDGER_REFENCE=on",
-                    "LAMP_LOOK_ANSWER_OUTLASTS=on",
-                    "LAMP_LOOK_BEFORE_WORDS=on",
-                    "LAMP_LOOK_CARRIES_STILL=on",
                     "LAMP_LOOK_KEPT_WITH_ASK=on",
-                    "LAMP_LOOK_OUTLASTS_WORDLESS=on",
-                    "LAMP_LOOK_SAYS_AT_ONCE=on",
                     "LAMP_LOOK_TOLD=on",
                     "LAMP_MAKE_AGENT_FIRST=on",
                     "LAMP_MAKE_AGENT_GUIDE=on",
@@ -4098,7 +4054,6 @@ mod tests {
                     "LAMP_NAME_WORDS_BARS=on",
                     "LAMP_NAME_WORDS_SHADOW=on",
                     "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",
-                    "LAMP_NOT_FOR_ME_WORDS=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_OWNER_PLACE=on",
@@ -4115,7 +4070,6 @@ mod tests {
                     "LAMP_SECOND_AGENT_URL=http://127.0.0.1:8765/v1",
                     "LAMP_SECOND_LISTENING_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_MEMORY_HITS=on",
-                    "LAMP_SECOND_SKILL_LOOK=on",
                     "LAMP_SECOND_SPEAKING_FACE=on",
                     "LAMP_SECOND_SPEECH_BASE_URL=https://near.example.invalid/ai",
                     "LAMP_SECOND_SPEECH_MODEL=gemini-3.8-flash-lite-tts",

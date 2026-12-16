@@ -116,7 +116,7 @@ No autonomous room search or stock spoken waiting fillers. The body's own small 
 
 ## Rust and reuse
 
-The [V1 / ROS 2 reuse decisions](reuse-decisions.md) identify useful contracts,
+The [V1 and robotics interface reuse decisions](reuse-decisions.md) identify useful contracts,
 legacy hazards and existing Rust candidates. Read that evidence before building
 a new subsystem; source inspection and upstream benchmarks are not Lamp results.
 

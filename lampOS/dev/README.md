@@ -64,17 +64,12 @@ LAMP_RELAY_KEY=your-key
 
 ## How your lamp works
 
-Your lamp is a set of programs: `lamp-eyes` sees, `lamp-ears` hears, `lamp-voice` talks,
-`lamp-body` moves, `lamp-tasks` thinks. Yours is one more. They talk through **topics** (one program
-tells, any listens) and **services** (one asks, another answers), from your laptop over Wi-Fi.
+[See the diagrams for topics, services and actions, and how to build for your lamp](../docs/bus.md#services-and-actions).
 
-- **Any language:** Python has the library; others talk to the bridge directly ([WebSocket, JSON](reference/wire.md)).
-- **Moves and gestures:** the body plays them and says when each is done.
-- **Light:** borrow the ring for a while, then give it back.
-- **Think fast:** a quick line from the lamp's chat model, in its character.
-- **Think slow:** a task for the lamp's agent (OpenClaw or Hermes); by voice, also Claude Code, Codex or OpenCode.
-
-More in [Concepts](concepts.md).
+- Use Python or talk to the bridge directly over [WebSocket with JSON](reference/wire.md).
+- Play moves and gestures, or borrow the light ring and give it back.
+- Ask the lamp’s chat model for a quick reply in character.
+- Give longer tasks to the lamp’s agent (OpenClaw or Hermes). By voice, you can also use Claude Code, Codex or OpenCode.
 
 ## Part 1: CLI
 
@@ -146,12 +141,12 @@ It runs on the lamp, no laptop needed.
 
 ## Concepts
 
-[How a lamp program fits together](concepts.md): body, senses, brains, topics and services.
+[How a lamp program fits together](concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-lamp-works).
 
 ## Reference
 
 - [The Python library](python/README.md): every call.
 - [The `lm` command](cli.md): every command.
 - [For coding agents](AGENTS.md): one page for an AI coding agent.
-- [Topics and services](reference/): every one, with its fields and an example.
+- [Bridge topics and services](reference/) and [on-lamp topics, services and actions](../docs/bus.md#services-and-actions).
 - [Any language](reference/wire.md): the bridge's wire, with a whole program in Node.

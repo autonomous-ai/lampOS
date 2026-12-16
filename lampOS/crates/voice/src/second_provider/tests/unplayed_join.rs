@@ -206,32 +206,13 @@ async fn an_answer_cut_after_it_began_playing_keeps_its_words() {
     }
 }
 
-/// Reviewer-three's P3 on #3129: words answered in a held line's place, not
-/// joined (#1712's carry), had none of their answer played either. With the
-/// unsaying, the model is asked London again with no partial answer in the
-/// history; without it (as before), "Twenty past eight" was the lamp's words
-/// there, after which London was asked again.
 #[tokio::test]
-async fn words_carried_into_a_held_line_leave_their_unplayed_answer() {
-    let chats = chats_after_a_cut(ANSWER, ANSWER, true, true).await;
-    assert_eq!(chats.len(), 2, "London answered in the held line's place");
-    let asked = chats.last().unwrap();
-    assert_eq!(asked.last().unwrap(), &Message::user(LONDON), "{asked:?}");
-    assert!(
-        !format!("{asked:?}").contains("Twenty past eight"),
-        "{asked:?}"
-    );
-    assert!(
-        !format!("{asked:?}").contains(SAIGON),
-        "the held line's words are not asked: {asked:?}"
-    );
-    let before = chats_after_a_cut(ANSWER, ANSWER, false, true).await;
-    let before = before.last().unwrap();
-    assert_eq!(before.last().unwrap(), &Message::user(LONDON), "{before:?}");
-    assert!(
-        before.contains(&Message::assistant(ANSWER)),
-        "without it the unplayed text was history: {before:?}"
-    );
+async fn a_held_line_does_not_replay_an_unplayed_answer() {
+    for unsay in [true, false] {
+        let chats = chats_after_a_cut(ANSWER, ANSWER, unsay, true).await;
+        assert_eq!(chats.len(), 1);
+        assert_eq!(chats[0].last(), Some(&Message::user(LONDON)));
+    }
 }
 
 /// An answer that began playing is never carried: a held line after it

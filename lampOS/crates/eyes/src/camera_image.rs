@@ -1,4 +1,4 @@
-//! The camera stream for any program on the lamp, as a ROS image topic
+//! The camera stream for any program on the lamp, published on one topic
 //! (`camera/image`, #9416): always, whenever the eyes' bus is on
 //! (`LAMP_BUS=on`, as every product lamp has it). It had a switch of its own,
 //! `LAMP_EYES_CAMERA_IMAGE`, off by default; the owner had it taken out
@@ -316,36 +316,10 @@ impl CameraImage {
     }
 }
 
-/// A JPEG's width and height from its frame header (a SOF segment), looked
-/// for up to the start of its scan; none without one or with no pixels.
-pub fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
-    if !jpeg.starts_with(&[0xff, 0xd8]) {
-        return None;
-    }
-    let mut at = 2usize;
-    // Segments: marker, length, contents.
-    while let Some(&[0xff, marker, high, low]) = jpeg.get(at..at + 4) {
-        // A frame header is SOF0 to SOF15, but for DHT, JPG and DAC: its
-        // precision, then its height and width.
-        if (0xc0..=0xcf).contains(&marker) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
-            let &[height_high, height_low, width_high, width_low] = jpeg.get(at + 5..at + 9)?
-            else {
-                return None;
-            };
-            let height = u32::from(u16::from_be_bytes([height_high, height_low]));
-            let width = u32::from(u16::from_be_bytes([width_high, width_low]));
-            return (width > 0 && height > 0).then_some((width, height));
-        }
-        if marker == 0xda {
-            return None;
-        }
-        at += 2 + usize::from(u16::from_be_bytes([high, low]));
-    }
-    None
-}
+pub use lamp_camera::jpeg_size;
 
 /// When a frame captured at `captured_us` by the monotonic clock was, in
-/// seconds since 1970 (ROS's stamp): the wall clock now less the frame's
+/// seconds since 1970: the wall clock now less the frame's
 /// age. A frame with no capture time (0), or one ahead of now, is now.
 pub fn stamp(captured_us: u64, now_us: u64, now_unix_us: u64) -> f64 {
     let age_us = if captured_us == 0 {

@@ -19,9 +19,35 @@ toward one as far as its yaw reach goes (250 counts) with the face still at
 the head turns. How the model gets a picture is under "What the model
 sees".
 
+## Reachy Mini and the Pi camera
+
+In the installed `/etc/lampOS/robot.toml`, use this table for the CSI camera.
+
+```toml
+[eyes]
+driver = "rpicam"
+```
+
+Leave out `eyes.usb` and `--device`. Release Pollen's camera before starting
+`lamp-eyes.service`. The unit needs access to the sensor and
+`/usr/bin/rpicam-vid`. Its legacy `--usb` and `--camera-helper` defaults
+are ignored on CSI. This mode never searches USB, resets a USB device or
+falls back to a second camera. It requests 1280 by 720 at 15 frames per
+second, with the usual working-size fallback. Readers share the frame
+on `camera/image` and do not change the capture size.
+The pipe carries neither exposure timestamps nor a measured frame rate.
+The camera image topic uses the host publication clock for undated frames.
+
+Install `robot.toml` and `ROBOT.md` together. A robot file without an eyes
+table cannot start the eyes. With neither file, the existing USB command
+line still applies. With an eyes table
+and no driver or `driver = "uvc"`, use the table's `usb` identity or the
+command line's identity. An explicitly pinned port must agree with the
+robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
+
 ## What it does and does not do
 
-- One process owns the camera. It opens it through `lamp-camera`'s Linux
+- On a lamp, one process owns the USB camera. It opens it through `lamp-camera`'s Linux
   port, which checks the device against the USB identity given (vendor,
   product and port) and takes the camera's lock before the first frame:
   320 by 240 MJPG at ten frames a second.
@@ -2649,10 +2675,10 @@ process, shows there before any trial waits for it. For each face:
 
 ### The camera stream: `camera/image` (always on with the bus, #9416)
 
-So that any program on the lamp can follow what the camera sees, the way a
-ROS program follows an image topic, without opening the camera the eyes
-own: a new vision program, a recorder, or the developer kit's bridge (to
-come), which streams the file to a laptop as `camera/jpeg`. Always on
+Any program on the lamp can subscribe to `camera/image` without opening
+the camera the eyes own. Subscribers can include a vision program, a
+recorder or the developer kit's planned bridge, which streams the file
+to a laptop as `camera/jpeg`. The topic is on
 whenever the eyes' bus is (`LAMP_BUS=on`, which every eyes unit sets): it
 had a switch of its own, `LAMP_EYES_CAMERA_IMAGE`, off by default, and the
 owner had it taken out on 11 Dec ("It should always be on"). With the bus

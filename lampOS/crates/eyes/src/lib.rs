@@ -20,7 +20,7 @@
 //! answer begins, for the body to turn to while it lasts (#1810). With the
 //! bus on (always, no switch of its own), [`camera_image`] keeps the camera's newest
 //! frame in a file the `lampos` group may read and says it on
-//! `camera/image`, as ROS programs follow an image topic (#9416). With
+//! `camera/image`, where subscribers can find it (#9416). With
 //! `LAMP_EYES_NPU=shadow` or `on`, [`npu`] sends each look's 320x256
 //! picture to lamp-npu's `faces` socket for YuNet on the NPU, kept by
 //! neither side past the ask (#8964). With `LAMP_EYES_SPEECH_OWN=on`,

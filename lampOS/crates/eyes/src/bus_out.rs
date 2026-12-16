@@ -72,7 +72,7 @@ pub const LASTS: Duration = Duration::from_secs(2);
 const SAME_OVERLAP: f32 = 0.2;
 const SAME_WITHIN_US: u64 = 1_500_000;
 
-/// Passing ids for faces, as ROS4HRI has them: the same for as long as a
+/// A temporary face id stays the same for as long as a
 /// face stays in view, nobody's once it has gone, and never a person's
 /// name. A face is followed by where its box is, one look to the next.
 #[derive(Debug, Default)]

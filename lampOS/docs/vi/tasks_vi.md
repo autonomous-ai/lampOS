@@ -659,8 +659,8 @@ lần chạy, và được trả lời khi lần chạy kết thúc
     theo `/etc/lampOS/update.env`). Một cách chạy kỹ năng cho mọi agent trong
     Harness của đèn: không có code riêng cho từng agent và không có tên
     engine nào trong đường chạy. lamp-tasks đọc engine mặc định của đèn ở
-    mỗi lần chạy (`runtime::lamp_default`, lựa chọn trong app trước; trước
-    khi Harness báo, thứ tự của bản build, #7019) và kiểm tra một lần, như nhau
+    mỗi lần chạy (`runtime::lamp_default`, ưu tiên lựa chọn trong app, rồi
+    cấu hình robot và thứ tự của bản build, #7019) và kiểm tra một lần, như nhau
     cho mọi engine (`skill_task::default_agent_takes_runs`):
     - agent chạy trên cloud của nhà làm ra nó (`EngineKind::cloud`, Devin
       Cloud) không bao giờ chạy trên đèn;
@@ -1494,8 +1494,7 @@ sudo nsenter -t "$P" -n curl -sS -m 5 -o /dev/null -w '%{http_code}\n' https://e
   `control.sock`, và lần tạo vẫn kết thúc với câu trả lời qua relay mô hình.
   Sau đó xóa drop-in.
 
-**Wrapper của mọi engine (#6510 phần 1, bước 1, tắt trừ khi
-`LAMP_AGENT_NS=on`):** wrapper chung của lamp-update cho mọi engine
+**Wrapper dùng chung (#6510).** Mẫu wrapper của lamp-update
 (docs/install.md, "One agent namespace for every engine") mang cùng các
 dòng nhận lần chạy như của Hermes (bước 2): khởi động trong
 `/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run-id>`, nó đọc
@@ -1504,14 +1503,10 @@ dòng nhận lần chạy như của Hermes (bước 2): khởi động trong
 trường, kèm `LAMP_NS_NET=run`; `LAMP_RUN_ID` tạm thời đã bỏ. `HOME` của
 engine là thư mục riêng `/var/lib/lampos-agents/<engine>`. Một engine chỉ
 được coi là có khi login shell của `lampos` tìm thấy wrapper trước (không
-phải chương trình của chính nó trong `~/.local/bin`). Khi unit riêng của
-lamp-update có `LAMP_AGENT_NS=on`, mỗi vòng ghi
-nó cho mọi engine mà Harness báo đã cài, trừ Hermes và OpenClaw, và gỡ
-wrapper do nó ghi (đúng y văn bản của nó, không gì khác) khi Harness không
-còn báo engine đó đã cài hoặc không còn chương trình riêng nào của engine
-trên `PATH` đăng nhập của `lampos` (lần tìm thất bại thì giữ lại); một dòng
-vẫn đúng qua nhiều vòng chỉ được ghi log một lần. Lần chạy của kỹ năng vẫn
-chỉ tới Hermes (`HarnessRunner`, ở trên).
+phải chương trình của chính nó trong `~/.local/bin`). Trình cài đặt của
+từng engine quản lý wrapper của mình. Việc Harness báo một engine đã
+cài hoặc không còn trên máy không tự động cài hay gỡ wrapper. Khi bật
+`LAMP_SKILL_DEFAULT_AGENT`, kỹ năng dùng tác nhân mặc định của robot.
 
 ### Lần chạy thử của kỹ năng được tạo (`make_try`, #8157)
 
@@ -1589,7 +1584,7 @@ Kiểm thử: `a_run_step_tries_its_script_and_a_task_each_of_its_scripts`,
 `a_try_is_given_every_grant_its_draft_declares`,
 `a_try_granted_net_camera_and_microphone_gets_each_with_no_yes`,
 `a_tried_runs_fence_is_a_run_steps_with_no_admin_socket_and_its_caps`; của
-bước run trong lamp-tasks `a_net_run_step_gets_its_egress_socket_with_no_yes`,
+bước run trong lamp-tasks `a_net_run_step_gets_its_egress_socket_only_as_control_agrees`,
 `a_run_steps_script_has_its_own_memory_and_cpu_caps`
 và, trên Linux,
 `a_script_past_its_process_cap_fails_its_run_while_another_task_answers`;
@@ -1597,8 +1592,8 @@ của lamp-control
 `a_tried_runs_ops_are_live_within_its_grants`,
 `a_tried_runs_write_is_sent_live_as_a_runs`,
 `a_tried_runs_notes_are_kept_after_its_end`,
-`a_runs_says_are_counted_to_its_end`,
-`a_runs_says_are_counted_and_a_tried_run_is_marked`,
+`a_say_said_whole_is_counted_for_its_client_until_taken`,
+`a_tried_runs_say_alone_is_answered_at_once_not_sent_to_the_voice`,
 `a_tried_runs_grants_are_the_drafts_own` và
 `a_tried_run_is_minted_the_drafts_grants_and_its_end_tells_its_says`.
 
@@ -2693,7 +2688,7 @@ một byte (`crates/tasks/src/one_session.rs`).
   `handed_on`): không bao giờ được đọc, theo dõi, đẩy hay đóng nữa, và
   một `observe` cho nó bị từ chối, vì phiên giờ là của việc sau. Giọng
   nói vẫn liệt kê nó và nói nó một lần, như mọi câu trả lời đã xong mới
-  nhất (lamp-voice `read_once_with`, khoá `<store>:<task>:<observation>`).
+  nhất (lamp-voice `task_news::read_once`, khoá `<store>:<task>:<observation>`).
   Khi đã nói, lần vào phiên kế tiếp xoá nó như trước; việc từ lần khởi
   động trước cũng bị xoá. Nó được tính trong 16 việc của store, và khi
   store đầy thì việc đã xong cũ nhất nhường chỗ, như trước. Ghi journal `tasks: task
@@ -3580,8 +3575,8 @@ nó là engine mặc định của đèn (`direct::serves_now`, engine đầu ti
 `lamp_order`, đọc trực tiếp nên lựa chọn trong app có hiệu lực ngay), vì
 lamp-update mỗi lúc chỉ chạy gateway của một agent, agent mặc định. Mỗi đèn một
 agent: Hermes và OpenClaw có cùng vai trò trên đèn và thay thế nhau; engine mặc
-định là lựa chọn của người dùng trong app, là Hermes khi chưa chọn (mặc định
-của bản build, `runtime::lamp_default`). Mọi việc cho target riêng của đèn đều
+định được chọn theo thứ tự ưu tiên trong app, cấu hình robot rồi bản
+dựng (`runtime::lamp_default`). Mọi việc cho target riêng của đèn đều
 được chuẩn bị trên engine mặc định đó, bất kể nêu engine nào (voice gửi agent
 không phải mặc định tới máy tính có nó, hoặc nói nó không có sẵn, không bao giờ
 tới đèn), nên đây chỉ là chốt chặn cho một lần giao việc được chuẩn bị ngay
@@ -4735,14 +4730,14 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
 đọc lại sau 5 s, 10 s, 20 s, 40 s, 1, 2, 5, 10 và 12 phút
 (`OPENCLAW_VERSION_AGAIN`), ghi journal một lần khi đọc được hoặc khi hết lượt.
 
-- **Engine nào:** `LAMP_LAMP_ENGINE` là `openclaw` hoặc `hermes`, không đặt
-  thì `hermes`, mặc định (#6498; #6226 từng là `openclaw`). Target
-  của đèn vẫn là `lamp`, với engine đó; khi engine được chọn chưa cài mà
-  engine kia đã cài, dùng engine kia.
+- **Chọn engine.** Target của đèn vẫn là `lamp`. Trong các engine đủ
+  điều kiện, ưu tiên lựa chọn trong app, rồi cấu hình robot, thứ tự
+  của bản dựng và cuối cùng là engine đầu tiên còn lại.
 - **Đèn còn đang chuẩn bị.** Một lần giao việc kết thúc `not_sent` với
   `openclaw_gateway_not_ready` (Gateway của OpenClaw không trả lời trong
-  60 s; khi bật `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT`, không phục vụ trong
-  480 s mà lần giao việc được giữ trong hàng đợi, #8105; việc trong hàng
+  60 s. Khi lamp-update đã hỏi engine mặc định để chọn gateway theo
+  `LAMP_HERMES_GATEWAY`, việc chờ gateway khởi động trong hàng đợi
+  tối đa 480 s trước bước này, #8105. Việc trong hàng
   đợi sống qua hết lần giữ đó, `QUEUED_MS`, #8601) hoặc `harness_not_running` (#7282) được Task news kể bằng lời
   `failed_not_ready`, "I'm still getting ready. Give me a minute and ask me
   again.", không phải là việc "did not reach" agent.
@@ -4819,16 +4814,15 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   báo gì (chưa có lần xem nào về, hoặc CLI của Harness không trả lời; Kai,
   13/12: mọi lệnh `harness` đều `executable_changed`). Engine mặc định đứng
   đầu, rồi mọi engine khác theo thứ tự của Harness (`lamp_order`): lựa chọn
-  của chủ trong app khi nó nằm trong số
-  đó, nếu không thì của `LAMP_LAMP_ENGINE` (tên bất kỳ engine nào), nếu
-  không thì của bản build (engine đầu tiên đang bật của `lamp_engines`),
+  của chủ trong app nếu đủ điều kiện, rồi đến `[agent].default` của robot,
+  tiếp theo là thứ tự của bản dựng (`lamp_engines`),
   nếu không thì engine đầu tiên trong số đó. Engine mặc định vẫn như vậy
   trước mọi lần xem (`lamp_default`, #7019): sau khi khởi động, khi lần xem
   đầu chưa về (khoảng 30 s) hoặc bị hết giờ, việc không nêu engine chạy
-  trên nó (Hermes trước, theo thứ tự của bản build), không bao giờ trên
+  trên engine mặc định đó, không bao giờ trên
   engine của target `lamp` còn lại trong file targets; engine đó chỉ dùng
-  khi đèn không có engine nào của riêng nó, hoặc khi lựa chọn của chủ (của
-  app, nếu không thì của `LAMP_LAMP_ENGINE`) là một engine ngoài thứ tự
+  khi đèn không có engine nào của riêng nó, hoặc khi lựa chọn của chủ
+  trong app là một engine ngoài thứ tự
   đang bật, như một engine thứ ba Harness báo trên đèn: điều đó không kiểm
   tra được trước một lần xem, nên engine của file targets, do lần xem trước
   ghi từ lựa chọn đó, được giữ, trừ một engine trực tiếp (`LampSide::direct`)
@@ -4842,8 +4836,8 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   `"engine"` với tên bất kỳ engine nào (không có thì không ghi), nhưng nó
   không được đọc: mỗi đèn một agent (thiết kế của chủ sở hữu: Hermes và
   OpenClaw có cùng vai trò và thay thế nhau), nên việc cho target `lamp` luôn
-  chạy trên engine mặc định của đèn (lựa chọn của người dùng trong app, là
-  Hermes khi chưa chọn), bất kể nêu engine
+  chạy trên engine mặc định của đèn (ưu tiên app, rồi cấu hình robot và
+  thứ tự bản dựng), bất kể nêu engine
   nào, đã cài hay chưa, rỗng hay không biết; tên không bao giờ bị từ chối
   (`engine_not_here` không còn được trả về) và không bao giờ chuyển việc của
   đèn sang engine khác, sang Harness hay sang máy tính. Target khác chạy
@@ -5052,8 +5046,8 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   ("Open Claw"). Nêu một engine của đèn: `where` `lamp` và `who` là agent đó,
   bất kể model gửi gì; `prepare` cho đèn không bao giờ mang `engine`: mỗi đèn một
   agent, engine mặc định của đèn làm việc đó, và câu đọc lại nói "the lamp", không
-  bao giờ nêu tên engine mặc định (lựa chọn trong app, là Hermes khi chưa
-  chọn). Các quy tắc dưới đây áp dụng như nhau theo cả hai chiều ("OpenClaw"
+  bao giờ nêu tên engine mặc định (ưu tiên app, rồi cấu hình robot và thứ tự
+  bản dựng). Các quy tắc dưới đây áp dụng như nhau theo cả hai chiều ("OpenClaw"
   trên đèn Hermes, "Hermes" trên đèn OpenClaw).
   Đường đi do code quyết định, không phải model (chủ sở hữu, 25/11):
   `start_agent_task` không khai báo `engine`; model chỉ báo điều được nói
@@ -5857,9 +5851,9 @@ có `--targets-from-machines`:
   đèn: `lamp`, engine đó, `~/harnesses/lamp-tasks/lamp`, dưới id của máy này.
   Target của các máy tính ghi trước đó bị bỏ, vì chưa đăng nhập thì không tới
   được. Chưa cài thì target ghi kiểu này trước đó bị xoá; file khác giữ
-  nguyên. Engine là engine đầu tiên theo `lamp_order` (đang bật, theo
-  `LAMP_LAMP_ENGINE`: Hermes trước nếu không đặt, #6498; bỏ OpenClaw khi Harness
-  quá cũ) mà đã cài ở đây; không ghi cứng Hermes hay OpenClaw.
+  nguyên. Chọn engine đã cài đầu tiên theo `lamp_order`. Ưu tiên lựa chọn
+  trong app, rồi cấu hình robot và thứ tự của bản dựng. Bỏ qua OpenClaw
+  khi Harness quá cũ.
 - **Không xem danh sách máy, không `--machine`.** Target mang id của máy này
   được giao không cần `machines --json` trước, và mọi lệnh cho việc của nó
   (`new`, `show`, `ps`, `wait`, `watch`, `reply`, `resume`, `close`, `route`)
@@ -6606,9 +6600,8 @@ cuối, không bao giờ là lời `about`). Một tác vụ có mặt trong b�
 định, bị huỷ hay không gửi được trong lần boot này.
 
 **Các bước, khi được đọc.** Trình đọc transcript (`steps.rs`, mục "Các
-bước của agent" bên dưới) đọc khi lamp-peek ở chế độ monitor (`peek/monitor`) hoặc với
-`LAMP_TASKS_STEPS=on` (#9211; trước đó chỉ với công tắc, #7930:
-`steps::switched`, `no_steps_read_with_the_switch_off_and_peek_not_in_monitor_mode`).
+bước của agent" bên dưới) chỉ đọc khi lamp-peek ở chế độ monitor
+(`peek/monitor`, kiểm thử `steps_are_read_only_while_peek_is_in_monitor_mode`).
 Khi không đọc, `step` của bản ghi để trống và `tools` chỉ lấy từ `harness
 show`. Khi đọc, mỗi lần gọi tool của OpenClaw đọc được cũng vào bản ghi của tác
 vụ đó (`steps::deliver`): chỉ số thứ tự của lần gọi và tên tool, không bao
@@ -6636,7 +6629,7 @@ Một bước đọc lại (kết quả của nó) hoặc một bước cũ hơn
 | `updated_ms` | Lúc bản ghi đổi lần cuối, theo Unix ms |
 | `elapsed_s` | Từ `started_ms` đến giờ, hoặc đến lúc lần đầu thấy nó kết thúc |
 | `last_active_ms` | Lúc Harness thấy agent hoạt động lần cuối, theo Unix ms (từ `ps`); null khi không biết |
-| `tools` | Số tool agent đã dùng: số lớn hơn giữa số đếm của `harness show` và số lần gọi tool đọc từ transcript (chỉ khi các bước được đọc: lamp-peek ở chế độ monitor (`peek/monitor`), hoặc `LAMP_TASKS_STEPS=on`) |
+| `tools` | Số tool agent đã dùng: số lớn hơn giữa số đếm của `harness show` và số lần gọi tool đọc từ transcript (chỉ khi các bước được đọc: lamp-peek ở chế độ monitor (`peek/monitor`)) |
 | `step` | Lần gọi tool mới nhất, `{"n","tool"}`: chỉ số bước và tên tool, không bao giờ là đối số hay kết quả; null khi chưa đọc được (luôn null khi các bước không được đọc) |
 | `done` | Việc đã kết thúc chưa (`stopped`, `failed`, `done`, `timed_out`, `cancelled`) |
 | `waiting` | Chưa được giao cho agent dù `state` đọc `working`: true khi lần đọc của watch là `starting` hoặc `installing` (lượt OpenClaw direct xếp hàng trên một gateway khởi động lạnh; agent Harness trên máy tính còn đang khởi động, `ps` của nó được đọc ngay sau lần giao) và store không có trạng thái riêng; nếu không thì false (#8510). Trường này không làm đổi `state` |
@@ -6730,19 +6723,15 @@ trong khi các binary test đã thay vào file cài đặt vẫn còn, nên hãy
 `--lock-session`, hoặc `LAMP_LOCK_HOLDER` và `LAMP_LOCK_SESSION`):
 [tools/played/README.md](../../tools/played/README.md#the-work-records-row-7930-part-1).
 
-## Các bước của agent (`tasks/step`, #7267, khi lamp-peek ở chế độ monitor (`peek/monitor`) hoặc `LAMP_TASKS_STEPS=on`)
+## Các bước của agent (`tasks/step`, #7267, khi lamp-peek ở chế độ monitor (`peek/monitor`))
 
 Khi một việc do lamp-tasks giao cho OpenClaw của chính đèn đang được theo
 dõi, lamp-tasks đọc transcript của phiên đó mỗi giây một lần và đưa từng
 bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
 
 - **Khi nào đọc (#9211):** khi lamp-peek nói chế độ monitor bật trên `peek/monitor` (`steps::wanted`, `lamp_ipc::monitor::on`), xem lại ở
-  mỗi vòng của phần lưu trữ và mỗi 100 ms của luồng các bước (một `lstat`,
-  không giữ lại), vì lời của bước chỉ đi tới socket của peek ở chế độ
-  monitor. Công tắc `LAMP_TASKS_STEPS`, đúng chữ `on`, đọc bất kể cờ: bật
-  cưỡng bức cho dev. Tắt nếu không đặt, và tắt trong unit sản phẩm (dòng
-  trong `deploy/product/lamp-tasks.service` để ở dạng comment). Không có cả
-  hai thì không đọc gì, phần lưu trữ không chuyển danh sách việc đang theo
+  mỗi vòng của phần lưu trữ và mỗi 100 ms của luồng các bước. Khi tắt
+  chế độ monitor, phần lưu trữ không chuyển danh sách việc đang theo
   dõi sang, luồng các bước buông mọi việc, và `step` của bản ghi công việc
   để trống (mục "Bản ghi công việc" ở trên, #7930). Topic được khai báo ở bước
   đầu tiên, nên đèn không bao giờ đọc bước thì không bao giờ tạo topic.

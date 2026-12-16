@@ -3975,63 +3975,24 @@ pub fn serve(
             );
             engine = engine.keeping_looks_with_their_ask(true);
         }
-        // Nothing the model writes after its "Let me look." is said before
-        // the picture (`LAMP_LOOK_BEFORE_WORDS`, lamp-6baf's look run of
-        // 4 Dec: 12 of 76 described a picture not yet taken).
-        if crate::look_first::on(
-            std::env::var(crate::look_first::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ) {
-            eprintln!(
-                "lamp-voice second: once an answer says it will look, nothing more of its round is said before the picture, and the round ends in the look (LAMP_LOOK_BEFORE_WORDS)"
-            );
-            engine = engine.looking_before_words(true);
-        }
-        if crate::sight::look_outlasts_wordless_on() {
-            eprintln!(
-                "lamp-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (LAMP_LOOK_OUTLASTS_WORDLESS)"
-            );
-            engine = engine.parking_looks_for_wordless_lines(true);
-            if crate::sight::look_answer_outlasts_on() {
-                eprintln!(
-                    "lamp-voice second: a look turn a newer line cuts while it is answered parks its ask and its picture's note, to go on only if the coordinator sends that look's turn again (LAMP_LOOK_ANSWER_OUTLASTS)"
-                );
-                engine = engine.parking_cut_look_answers(true);
-            }
-        } else if crate::sight::look_answer_outlasts_on() {
-            eprintln!(
-                "lamp-voice second: LAMP_LOOK_ANSWER_OUTLASTS does nothing without LAMP_LOOK_OUTLASTS_WORDLESS"
-            );
-        }
+        engine = engine.looking_before_words(true).saying_looks_at_once(true);
     }
-    // A skill's answer that asks for a look takes the turn's full look, as
-    // on the Live route (`LAMP_SECOND_SKILL_LOOK=on`, #941): only where the
-    // model can look at all.
-    let skill_look = std::env::var(crate::second_provider::SKILL_LOOK_ENVIRONMENT).ok();
-    let skill_look = skill_look.as_deref();
     // A push on the body ends a skill's search here too, as lamp-skills
     // ends it (`body/hand`, #2904): only with the bus (`LAMP_BUS=on`), read
     // while this worker runs.
-    let hand_reader = takes_skill_looks(skill_look, look_by_call)
+    let hand_reader = look_by_call
         .then_some(files.bus_root.as_deref())
         .flatten()
         .and_then(|root| {
             let pushed = Arc::new(Mutex::new(crate::search_pushed::SearchPushed::default()));
             crate::search_pushed::read_from(pushed.clone(), root).map(|reader| (pushed, reader))
         });
-    if !agent && takes_skill_looks(skill_look, look_by_call) {
-        eprintln!(
-            "lamp-voice second: a skill's answer that asks for a look takes the turn's full look (LAMP_SECOND_SKILL_LOOK)"
-        );
+    if !agent && look_by_call {
+        eprintln!("lamp-voice second: a skill can request the current turn’s full look");
         engine = engine.looking_for_skills(skill_call(skill_settings));
         if let Some((pushed, _)) = &hand_reader {
             engine = engine.stopping_searches_by_hand(pushed.clone());
         }
-    } else if skill_look == Some("on") {
-        eprintln!(
-            "lamp-voice second: LAMP_SECOND_SKILL_LOOK is on, but there is no full look (no eyes: LAMP_EYES_PERMIT_SOCKET): a skill's look is not taken"
-        );
     }
     // The next line's speech to text kept connected (#1712), and the first
     // line's opened before it (#2135).
@@ -4137,45 +4098,6 @@ pub fn serve(
         } else {
             (Duration::from_secs(1), lamp_gemini::MAX_IMAGE_BYTES)
         };
-        // A look parked by a spoken line with words goes with that line, its
-        // still read with the same bounds and its age, to tell it is the
-        // look's own (`LAMP_LOOK_CARRIES_STILL`, only with
-        // `LAMP_LOOK_OUTLASTS_WORDLESS`).
-        if crate::sight::look_carries_still_on() {
-            if !crate::sight::look_outlasts_wordless_on() {
-                eprintln!(
-                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but LAMP_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
-                );
-            } else if !files.look_full {
-                // Without a full look there is no look's still: nothing is
-                // carried (the review's P3 on #9756).
-                eprintln!(
-                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but there is no full look (no eyes: LAMP_EYES_PERMIT_SOCKET): no still is carried"
-                );
-            } else {
-                eprintln!(
-                    "lamp-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, the one the coordinator still holds, and the look is answered there (LAMP_LOOK_CARRIES_STILL)"
-                );
-                let path = path.clone();
-                engine = engine.carrying_parked_looks(Arc::new(move || {
-                    crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
-                        .map(|(jpeg, _)| jpeg)
-                }));
-            }
-        }
-        // A look's turn sent on for its cut answer takes the still that
-        // look took, older by as long as since its turn first read it
-        // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P2 and P3 on #9896).
-        if files.look_full
-            && crate::sight::look_outlasts_wordless_on()
-            && crate::sight::look_answer_outlasts_on()
-        {
-            let path = path.clone();
-            engine = engine.looking_again(Arc::new(move |within| {
-                crate::sight::fresh_up_to(&path, SystemTime::now(), within, most)
-                    .map(|(jpeg, _)| jpeg)
-            }));
-        }
         engine = engine.looking(Arc::new(move || {
             crate::sight::fresh_up_to(&path, SystemTime::now(), within, most).map(|(jpeg, _)| jpeg)
         }));
@@ -5144,12 +5066,6 @@ pub(crate) fn answered_here(
     search: Option<Arc<Search>>,
 ) -> crate::second_provider::policy::AnsweredHere {
     Arc::new(move |name| name == MORE || search.as_ref().is_some_and(|search| search.answers(name)))
-}
-
-/// Whether a skill's look is taken on this route: `LAMP_SECOND_SKILL_LOOK`
-/// exactly `on`, and a full look to take it with.
-fn takes_skill_looks(switch: Option<&str>, look_by_call: bool) -> bool {
-    switch == Some("on") && look_by_call
 }
 
 /// Whether a call of a name goes to the skills, in either of their folders
@@ -12537,22 +12453,26 @@ pub(super) fn keep_heard(
     let ProviderInput::Start {
         request,
         heard_of_cut: Some(cut),
+        session,
         ..
     } = command
     else {
         return;
     };
-    let Some((said, sent)) = engine.said_as_heard(*cut) else {
+    let Ok(pieces) = engine.shared.said.lock() else {
         return;
     };
-    // The engine's own played words never go round `leaving`: a sign-in's
-    // are its one line, and any other's are scrubbed (Jarvis's P2 2 on
-    // #2137).
-    let said = if crate::sign_in::marked(cut.request) {
-        crate::sign_in::SAID_LINE.to_owned()
-    } else {
-        crate::sign_in::scrub_piece(&said)
+    let Some((said, sent)) = engine.boundary.consume(
+        engine.begun_last,
+        *session,
+        *request,
+        *cut,
+        pieces.0,
+        &pieces.1,
+    ) else {
+        return;
     };
+    drop(pieces);
     thread.heard_only(cut.request, &said);
     eprintln!(
         "lamp-voice second: request {}: {} of its answer's {sent} words were played, {} ms of it, before it was cut; request {request} is asked with only those as the lamp's",
@@ -13592,17 +13512,6 @@ mod tests {
         crate::person::set_private_room_for_test(None);
         crate::person::set_for_test(None);
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// The reviewer on #2218 (P3 2): a skill's look is taken only with the
-    /// switch exactly `on` and a full look; nothing else turns it on.
-    #[test]
-    fn a_skills_look_needs_the_switch_on_and_a_full_look() {
-        assert!(super::takes_skill_looks(Some("on"), true));
-        for switch in [None, Some(""), Some("On"), Some("1"), Some("off")] {
-            assert!(!super::takes_skill_looks(switch, true), "{switch:?}");
-        }
-        assert!(!super::takes_skill_looks(Some("on"), false));
     }
 
     /// #1712's map, item 6: the air's note is due after ten minutes of a
@@ -26623,10 +26532,17 @@ mod tests {
             alone,
             "no eyes, a room not known to be quiet"
         );
-        assert_eq!(
-            asked_after_a_cut(lines, soon, rule("r", [Some(1), Some(1)], Quiet), true).await,
-            Message::user("What's the weather like"),
-            "held: the cut words alone, in its place"
+        use crate::second_provider::tests::{Comes, asked_after};
+        assert!(
+            asked_after(
+                lines,
+                soon,
+                rule("r", [Some(1), Some(1)], Quiet),
+                true,
+                Comes::Cut
+            )
+            .await
+            .is_none()
         );
         assert_eq!(
             asked_after_a_cut(

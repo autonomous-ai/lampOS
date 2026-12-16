@@ -17,7 +17,7 @@ comparison are in [memory-days.md](memory-days.md) and
 [memory-evaluation.md](memory-evaluation.md).
 
 Health reporting reuses the existing `Diagnostic` message and its one-second
-cadence, following Actions and ROS diagnostics. It keeps V1 telemetry's
+cadence, as Actions does. It keeps V1 telemetry's
 separation of delivery failures from component failures, with one worker
 instead of synchronous publication in the request loop. The source review is
 in [reuse-decisions.md](reuse-decisions.md#memory-health-task-28-2026-10-14).
@@ -35,6 +35,35 @@ existing Memory socket. The coordinator forwards only that exact switch
 value to the provider role; the complete gate remains pending. Its Mac client
 timings are in [the task 29 evidence](verification/memory-voice-host-20261014/README.md).
 See [the client contract and played scenes](memory-days.md#opt-in-voice-client-task-29).
+
+## Memory services
+
+With `--bus-root`, lamp-memory serves three bus names alongside the existing
+sockets. The same loop owns the store, health counters and `memory/forgot`
+notifications. Callers that still use sockets need no changes.
+
+| Service | Type stem | Allowed unit and user | Body |
+|---|---|---|---|
+| `memory/remember` | `lamp_msgs/Remember` | lamp-voice.service as root | A private `remember` request |
+| `memory/recall` | `lamp_msgs/Recall` | lamp-voice.service as root | A private `recall` request |
+| `memory/forget` | `lamp_msgs/Forget` | lamp-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
+| `memory/forget` | same | lamp-cloud.service as lampos | Only `forget_person` with a known person ID |
+| `memory/forget` | same | lamp-control.service as lampos | Only `forget_app_facts` with an installed app source |
+
+Use the socket request fields inside the service body. For the two private
+services, `op` may be omitted and must match the service if present. Only
+the server receives these requests and replies go directly to the caller.
+Public `done` receipts contain no memory text. The ordinary forget service
+requires an explicit `op`. Send identifiers only. Its reply omits history
+continuation tokens. Cloud and Control use the same strict two-field checks
+as the narrow socket, each for its own operation.
+
+Use a fresh opaque `call_id` per call and reuse it on retries. Within the bus
+server's retained history a repeated write returns the previous outcome
+without another mutation or notification. The cache is local to the running
+server. Socket requests and bus writes invalidate retained recall replies so
+a retry cannot recover text that was forgotten. A failed call returns an
+error code. The caller's unit and UID come from the kernel.
 
 ## The process
 

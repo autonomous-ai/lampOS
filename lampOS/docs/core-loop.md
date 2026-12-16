@@ -59,7 +59,7 @@ a pause → POLICY: yes → the lamp says the reminder → the 20 s window opens
 
 ## Communication: topics and direct calls
 
-The lamp uses both, as ROS does: **topics for what is happening, direct calls
+The lamp uses both: **topics for what is happening, direct calls
 for "do this"**. The product owner agreed this split on 30 Nov.
 
 - About 20 programs. On lamp-dbda: 110 topics, 19 publishing programs, about 40
