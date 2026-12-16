@@ -20,6 +20,11 @@ M = dict(channel="lamp-voice", sequence=1, commit="a" * 40,
                    dict(path="/etc/lampOS/update.env", sha256=HASH)])
 
 
+def single(m, before, after, digests):
+    baseline = (m, before, digests)
+    return S["report"](baseline, baseline, before, after)
+
+
 class StableInstall(unittest.TestCase):
     def test_only_matching_open_pr_and_fork_fallback(self):
         targets = S["targets"]
@@ -71,14 +76,32 @@ class StableInstall(unittest.TestCase):
         self.assertEqual(dict(S["signed_files"](M)), {UNIT: HASH, CONF: HASH, ENV: HASH})
         before = dict.fromkeys([UNIT, CONF, ENV], "old")
         after = {UNIT: "comment-only", ENV: "new", "deploy/product/`\n@x.socket": "added"}
-        text = S["report"](M, before, after, {"old": HASH})
-        self.assertIn("modified `os/" + UNIT, text)
-        self.assertIn("removed `os/" + CONF, text)
-        self.assertIn("modified `os/" + ENV, text)
-        self.assertIn("added `os/deploy/product/%60%0A@x.socket", text)
-        self.assertNotIn("modified", S["report"](M, before, before, {"old": HASH}))
+        text = single(M, before, after, {"old": HASH})
+        self.assertIn("`os/" + UNIT + "` | modified", text)
+        self.assertIn("`os/" + CONF + "` | removed", text)
+        self.assertIn("`os/" + ENV + "` | modified", text)
+        self.assertIn("`os/deploy/product/%60%0A@x.socket` | added", text)
+        self.assertNotIn("modified", single(M, before, before, {"old": HASH}))
         with self.assertRaises(ValueError):
-            S["report"](M, before, after, {"old": "different"})
+            single(M, before, after, {"old": "different"})
+
+    def test_published_main_inherited_changes_and_pr_revert(self):
+        stable = dict.fromkeys([UNIT, CONF, ENV], "old")
+        main = {**stable, UNIT: "new"}
+        base = {**main, CONF: "unpublished", ENV: "unpublished"}
+        after = {**base, ENV: "old"}
+        a = M, stable, {"old": HASH}
+        b = dict(M, sequence=2), main, {"old": HASH, "new": HASH}
+        text = S["report"](a, b, base, after)
+        self.assertIn("Stable **1** · 2/3", text)
+        self.assertIn("Main **2** · 1/3", text)
+        self.assertIn(UNIT + "` | modified | — | —", text)
+        self.assertIn(CONF + "` | modified | modified | —", text)
+        self.assertIn(ENV + "` | — | — | changed", text)
+        self.assertLess(text.index(ENV), text.index(CONF))
+        self.assertLess(text.index(CONF), text.index(UNIT))
+        with self.assertRaisesRegex(ValueError, "setup"):
+            S["report"](a, (b[0], main, {"old": HASH, "new": "wrong"}), base, after)
 
     def test_tmpfiles_source_follows_the_signed_tree(self):
         renamed = "deploy/product/pai.conf"
@@ -86,10 +109,10 @@ class StableInstall(unittest.TestCase):
             manifest = dict(M, settings=[dict(path=dest, sha256=HASH)])
             before = {UNIT: "unit", renamed: "source"}
             after = {UNIT: "unit", CONF: "other"}
-            text = S["report"](manifest, before, after, {"unit": HASH, "source": HASH})
-            self.assertIn("removed `os/" + renamed, text)
+            text = single(manifest, before, after, {"unit": HASH, "source": HASH})
+            self.assertIn("`os/" + renamed + "` | removed", text)
             with self.assertRaises(ValueError):
-                S["report"](manifest, before, after, {"unit": HASH, "source": "wrong"})
+                single(manifest, before, after, {"unit": HASH, "source": "wrong"})
         both = {CONF: "old", renamed: "new"}
         self.assertIn(CONF, dict(S["signed_files"](M, both)))
 
@@ -101,12 +124,12 @@ class StableInstall(unittest.TestCase):
         after = {UNIT: "unit", "deploy/product/settings" + dest: "key"}
         self.assertEqual(dict(S["signed_files"](manifest, before)), {UNIT: HASH, source: HASH})
         digests = {"unit": HASH, "key": HASH}
-        text = S["report"](manifest, before, after, digests)
-        self.assertIn("removed `os/" + source, text)
+        text = single(manifest, before, after, digests)
+        self.assertIn("`os/" + source + "` | removed", text)
         with self.assertRaisesRegex(ValueError, "store-key"):
-            S["report"](manifest, before, before, dict(digests, key="wrong"))
+            single(manifest, before, before, dict(digests, key="wrong"))
         with self.assertRaisesRegex(ValueError, "store-key"):
-            S["report"](manifest, after, before, digests)
+            single(manifest, after, before, digests)
 
     def test_store_file_and_reset_plan(self):
         store = "/var/lib/lampOS/skills/store-key.pub"
