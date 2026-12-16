@@ -6270,7 +6270,10 @@ after a take-over, but now for every turn:
   `the lone face's pose skipped: another voice`; the Reviewer-lead's HOLD
   on #7726: an off-camera follow-up is not held by the pose of someone
   head down in view), and the line's pose is the
-  median `pitch` and the most-read `looking` over its looks, so one level
+  median `pitch` and the most-read `looking` over its looks (`looking` is
+  not read: the eyes fill it since #10529, and until a line held on it is
+  measured per line on a lamp against the voice's goals, its own change,
+  every pose here has none, as before), so one level
   look among many down is still down
   (`SpeakingFaces::speaker_pose_between`); the eyes' lost marks (pitch 90
   degrees, `said_to_me::LOST_DEG`) are no pitch, and a pose unread lets the
