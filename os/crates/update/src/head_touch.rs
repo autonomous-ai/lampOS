@@ -26,10 +26,92 @@ const EXPRESSION: &str = "lamp-expression.service";
 const BODY: &str = "lamp-body.service";
 const BODY_ENV: &str = "/etc/lampOS/body/lamp.env";
 
+pub(crate) const NEW_PINS: &str = "/etc/pai/controls/controls-pins.json";
+
+#[derive(Clone, Copy)]
+pub(crate) struct Layout {
+    controls: &'static str,
+    voice: &'static str,
+    expression: &'static str,
+    body: &'static str,
+    pins: &'static str,
+    touch: &'static str,
+    privacy: &'static str,
+    bus: &'static str,
+    default_bus: &'static str,
+    calibration: [&'static str; 2],
+    prefix: &'static str,
+    media: &'static str,
+}
+
+const ORIGINAL: Layout = Layout {
+    controls: CONTROLS,
+    voice: VOICE,
+    expression: EXPRESSION,
+    body: BODY,
+    pins: PINS,
+    touch: "LAMP_HEAD_TOUCH",
+    privacy: "LAMP_PRIVACY_CONTROLS",
+    bus: "LAMP_BUS_ROOT",
+    default_bus: "/run/lampos-bus",
+    calibration: [BODY_ENV, "/var/lib/lampos-body/measured.env"],
+    prefix: "lamp-.service.d",
+    media: "etc/systemd/system/lampos-reachy-media.service",
+};
+const PRODUCT: Layout = Layout {
+    controls: "pai-controls.service",
+    voice: "pai-voice.service",
+    expression: "pai-expression.service",
+    body: "pai-body.service",
+    pins: NEW_PINS,
+    touch: "PAI_HEAD_TOUCH",
+    privacy: "PAI_PRIVACY_CONTROLS",
+    bus: "PAI_BUS_ROOT",
+    default_bus: "/run/pai-bus",
+    calibration: ["/etc/pai/body/lamp.env", "/var/lib/pai-body/measured.env"],
+    prefix: "pai-.service.d",
+    media: "etc/systemd/system/pai-reachy-media.service",
+};
+
+pub(crate) fn is_pins(path: &str) -> bool {
+    matches!(path, PINS | NEW_PINS)
+}
+
+struct Live(Layout);
+
+impl Live {
+    fn select(units: &Path, carried: &BTreeMap<String, String>) -> Result<Self, String> {
+        let new = carried.contains_key(PRODUCT.controls)
+            || units
+                .join(PRODUCT.controls)
+                .try_exists()
+                .map_err(|_| "cannot inspect Controls reader")?;
+        if new && carried.contains_key(CONTROLS) {
+            return Err("mixed Controls reader generations".into());
+        }
+        Ok(Self(if new { PRODUCT } else { ORIGINAL }))
+    }
+}
+
+impl HeadInputs for Live {
+    fn layout(&self) -> Layout {
+        self.0
+    }
+    fn text(&mut self, path: &Path) -> Result<Option<String>, String> {
+        OrdinaryInputs.text(path)
+    }
+    fn entries(&mut self, dir: &Path) -> Result<Option<ConfEntries>, String> {
+        OrdinaryInputs.entries(dir)
+    }
+}
+
 /// Read dependencies of the existing head-pair policy. A closed implementation
 /// must distinguish a captured absence from an uncaptured key. This interface
 /// supplies no authentication, exclusion, freshness or write authority.
 pub(crate) trait HeadInputs {
+    fn layout(&self) -> Layout {
+        ORIGINAL
+    }
     fn text(&mut self, path: &Path) -> Result<Option<String>, String>;
     fn entries(&mut self, directory: &Path) -> Result<Option<ConfEntries>, String>;
 }
@@ -285,6 +367,7 @@ fn no_mode_overrides(
     name: &str,
     carried: &BTreeMap<String, String>,
 ) -> Result<(), String> {
+    let layout = inputs.layout();
     // The installed unit, read only once a drop-in of it is found, so a lamp
     // without one reads exactly what it read before.
     let mut installed: Option<Option<String>> = None;
@@ -295,11 +378,17 @@ fn no_mode_overrides(
         "usr/lib/systemd/system",
         "lib/systemd/system",
     ] {
-        for folder in [
+        let mut folders = vec![
             "service.d".to_owned(),
-            "lamp-.service.d".to_owned(),
+            layout.prefix.to_owned(),
             format!("{name}.d"),
-        ] {
+        ];
+        // systemd loads alias drop-ins too. Check even before the graph
+        // installs its aliases. Legacy captures still read only old names.
+        if let Some(part) = name.strip_prefix("pai-") {
+            folders.extend([ORIGINAL.prefix.to_owned(), format!("lamp-{part}.d")]);
+        }
+        for folder in folders {
             let entries = match inputs.entries(&root.join(base).join(&folder))? {
                 Some(entries) => entries,
                 None => continue,
@@ -312,28 +401,27 @@ fn no_mode_overrides(
                 let text = inputs.text(&path)?.unwrap_or_default();
                 // The no-slide route still needs fresh controls/state and a
                 // persistent mute. Never accept a generic privacy override.
-                if name == VOICE
+                if name == layout.voice
                     && base == "etc/systemd/system"
-                    && folder == format!("{VOICE}.d")
+                    && folder == format!("{name}.d")
                     && path.file_name() == Some("reachy-privacy.conf".as_ref())
                     && text == include_str!("../../../deploy/robots/reachy-mini/privacy.conf")
-                    && inputs
-                        .text(&root.join("etc/systemd/system/lampos-reachy-media.service"))?
-                        .is_some()
+                    && inputs.text(&root.join(layout.media))?.is_some()
                 {
                     continue;
                 }
                 // Only where the round moves it aside from (sim-2's P2 on
                 // #7950): lamp-body's own folder under /etc.
-                if name == BODY && base == "etc/systemd/system" && folder == format!("{BODY}.d") {
+                if name == layout.body
+                    && base == "etc/systemd/system"
+                    && folder == format!("{name}.d")
+                {
                     // Reachy has no head pads. Only this exact product override,
                     // gated on the media unit, body marker and absent controls,
                     // can substitute its Python body for the serial driver.
                     if path.file_name() == Some("reachy.conf".as_ref())
                         && text == include_str!("../../../deploy/robots/reachy-mini/body.conf")
-                        && inputs
-                            .text(&root.join("etc/systemd/system/lampos-reachy-media.service"))?
-                            .is_some()
+                        && inputs.text(&root.join(layout.media))?.is_some()
                     {
                         continue;
                     }
@@ -351,9 +439,9 @@ fn no_mode_overrides(
                 // Only where the kit wrote it: lamp-controls' own folder
                 // under /etc. The build's unit, when this switch carries
                 // one, must still be the command the drop-in runs.
-                if name == CONTROLS
+                if name == layout.controls
                     && base == "etc/systemd/system"
-                    && folder == format!("{CONTROLS}.d")
+                    && folder == format!("{name}.d")
                 {
                     if installed.is_none() {
                         installed = Some(inputs.text(&root.join("etc/systemd/system").join(name))?);
@@ -377,9 +465,9 @@ fn no_mode_overrides(
                         || line.starts_with("PassEnvironment=")
                         || line.starts_with("UnsetEnvironment=")
                         || (line.starts_with("Environment=")
-                            && (line.contains("LAMP_HEAD_TOUCH")
-                                || line.contains("LAMP_BUS_ROOT")
-                                || line.contains("LAMP_PRIVACY_CONTROLS")
+                            && (line.contains(layout.touch)
+                                || line.contains(layout.bus)
+                                || line.contains(layout.privacy)
                                 || line.contains('\\')))
                 }) {
                     return Err(format!(
@@ -410,6 +498,7 @@ fn reader(
     carried: &BTreeMap<String, String>,
     name: &str,
 ) -> Result<Option<String>, String> {
+    let layout = inputs.layout();
     no_mode_overrides(inputs, root, name, carried)?;
     let text = match carried.get(name) {
         Some(text) => text.clone(),
@@ -435,7 +524,7 @@ fn reader(
             || (line.starts_with("Environment=")
                 && (line.contains('\\') || !line.matches('"').count().is_multiple_of(2)))
             || (line.starts_with("Environment=")
-                && ["LAMP_HEAD_TOUCH", "LAMP_BUS_ROOT", "LAMP_PRIVACY_CONTROLS"]
+                && [layout.touch, layout.bus, layout.privacy]
                     .iter()
                     .any(|key| line.contains(key))
                 && line.contains(['\'', '\t', '%']))
@@ -485,7 +574,7 @@ pub(crate) fn active_pins(
     units: &Path,
     carried: &BTreeMap<String, String>,
 ) -> Result<Option<String>, String> {
-    active_pins_with(&mut OrdinaryInputs, root, units, carried)
+    active_pins_with(&mut Live::select(units, carried)?, root, units, carried)
 }
 
 fn active_pins_with(
@@ -494,7 +583,8 @@ fn active_pins_with(
     units: &Path,
     carried: &BTreeMap<String, String>,
 ) -> Result<Option<String>, String> {
-    let Some(text) = reader(inputs, root, units, carried, CONTROLS)? else {
+    let controls = inputs.layout().controls;
+    let Some(text) = reader(inputs, root, units, carried, controls)? else {
         return Ok(None);
     };
     let Some(path) = argument(&text, "--pins")? else {
@@ -506,16 +596,21 @@ fn active_pins_with(
     Ok(Some(path.into()))
 }
 
-fn bus_root(text: &str, flag: Option<&str>, empty_is_default: bool) -> Result<String, String> {
+fn bus_root(
+    layout: Layout,
+    text: &str,
+    flag: Option<&str>,
+    empty_is_default: bool,
+) -> Result<String, String> {
     let explicit = flag.map(|flag| argument(text, flag)).transpose()?.flatten();
-    let environment = unit::environment(text, "LAMP_BUS_ROOT");
+    let environment = unit::environment(text, layout.bus);
     let root = explicit
         .or_else(|| {
             environment
                 .as_deref()
                 .filter(|root| !empty_is_default || !root.is_empty())
         })
-        .unwrap_or("/run/lampos-bus");
+        .unwrap_or(layout.default_bus);
     if !Path::new(root).is_absolute() {
         return Err("head touch needs an absolute bus root".into());
     }
@@ -533,10 +628,11 @@ fn body_reader(
     units: &Path,
     carried: &BTreeMap<String, String>,
 ) -> Result<String, String> {
-    let text = match carried.get(BODY) {
+    let layout = inputs.layout();
+    let text = match carried.get(layout.body) {
         Some(text) => text.clone(),
         None => inputs
-            .text(&units.join(BODY))?
+            .text(&units.join(layout.body))?
             .ok_or("head touch needs installed lamp-body.service")?,
     };
     let mut normalized = Vec::new();
@@ -545,7 +641,7 @@ fn body_reader(
         let calibration_path = line
             .strip_prefix("EnvironmentFile=")
             .map(|path| path.strip_prefix('-').unwrap_or(path))
-            .filter(|path| matches!(*path, BODY_ENV | "/var/lib/lampos-body/measured.env"));
+            .filter(|path| layout.calibration.contains(path));
         if let Some(path) = calibration_path {
             let calibration = inputs.text(&root.join(path.trim_start_matches('/')))?;
             // A new lamp may not have measured poses yet. The required file
@@ -584,10 +680,10 @@ fn body_reader(
         return Err("head touch needs one literal Body ExecStart".into());
     }
     let normalized = BTreeMap::from([(
-        BODY.to_owned(),
+        layout.body.to_owned(),
         format!("[Service]\n{}", normalized.join("\n")),
     )]);
-    reader(inputs, root, units, &normalized, BODY)?
+    reader(inputs, root, units, &normalized, layout.body)?
         .ok_or("head touch needs installed lamp-body.service".into())
 }
 
@@ -597,14 +693,15 @@ fn legacy(
     units: &Path,
     carried: &BTreeMap<String, String>,
 ) -> Result<bool, String> {
+    let layout = inputs.layout();
     let mut texts = Vec::new();
-    for name in [VOICE, EXPRESSION, CONTROLS] {
+    for name in [layout.voice, layout.expression, layout.controls] {
         texts.push(
             reader(inputs, root, units, carried, name)?
                 .ok_or_else(|| format!("head touch needs installed {name}"))?,
         );
     }
-    let voice = unit::environment(&texts[0], "LAMP_HEAD_TOUCH").as_deref() == Some("on");
+    let voice = unit::environment(&texts[0], layout.touch).as_deref() == Some("on");
     let expression = flag(&texts[1], "--head-touch");
     let mute = argument(&texts[0], "--controls-mute")?
         .is_some_and(|path| Path::new(path).is_absolute() && Path::new(path).file_name().is_some());
@@ -613,21 +710,25 @@ fn legacy(
             "head touch needs Voice, its --controls-mute and Expression enabled together".into(),
         );
     }
-    let controls = bus_root(&texts[2], Some("--bus-root"), true)?;
-    let expression_root = bus_root(&texts[1], Some("--bus-root"), true)?;
-    let privacy = unit::environment(&texts[0], "LAMP_PRIVACY_CONTROLS");
+    let controls = bus_root(layout, &texts[2], Some("--bus-root"), true)?;
+    let expression_root = bus_root(layout, &texts[1], Some("--bus-root"), true)?;
+    let privacy = unit::environment(&texts[0], layout.privacy);
     let privacy_matches = !matches!(privacy.as_deref(), Some("on" | "no-slide"))
-        || Path::new(&bus_root(&texts[0], None, false)?) == Path::new(&controls);
+        || Path::new(&bus_root(layout, &texts[0], None, false)?) == Path::new(&controls);
     let voice_matches = !voice
-        || Path::new(&bus_root(&texts[0], Some("--controls-bus-root"), false)?)
-            == Path::new(&controls);
+        || Path::new(&bus_root(
+            layout,
+            &texts[0],
+            Some("--controls-bus-root"),
+            false,
+        )?) == Path::new(&controls);
     if Path::new(&expression_root) != Path::new(&controls) || !privacy_matches || !voice_matches {
         return Err("head touch needs its enabled readers and Controls on the same bus, including the enabled privacy reader".into());
     }
     if voice {
         let body = body_reader(inputs, root, units, carried)?;
-        if unit::environment(&body, "LAMP_HEAD_TOUCH").as_deref() != Some("on")
-            || Path::new(&bus_root(&body, None, true)?) != Path::new(&controls)
+        if unit::environment(&body, layout.touch).as_deref() != Some("on")
+            || Path::new(&bus_root(layout, &body, None, true)?) != Path::new(&controls)
         {
             return Err("head touch needs Body's sleep reader enabled on the same bus as Voice and Controls".into());
         }
@@ -657,7 +758,7 @@ pub(crate) fn preflight_install(
 ) -> Result<(), String> {
     let text = settings
         .iter()
-        .find_map(|(path, text)| (*path == PINS).then_some(*text))
+        .find_map(|(path, text)| (*path == NEW_PINS).then_some(*text))
         .ok_or("install has no product Controls pins")?;
     let Some(object) = pins(text)? else {
         return Ok(());
@@ -666,7 +767,7 @@ pub(crate) fn preflight_install(
         .iter()
         .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
         .collect();
-    let wanted = legacy(&mut OrdinaryInputs, root, units, &carried)?;
+    let wanted = legacy(&mut Live(PRODUCT), root, units, &carried)?;
     let configured = object
         .get("legacy_head")
         .and_then(|value| value.as_bool())
@@ -685,7 +786,14 @@ pub(crate) fn project(
     settings: &[Setting],
     steps: &mut Vec<Step>,
 ) -> Result<(), String> {
-    project_with(&mut OrdinaryInputs, root, units, carried, settings, steps)
+    project_with(
+        &mut Live::select(units, carried)?,
+        root,
+        units,
+        carried,
+        settings,
+        steps,
+    )
 }
 
 pub(crate) fn project_with(
@@ -715,12 +823,13 @@ fn project_with_formatter(
     steps: &mut Vec<Step>,
     serialize: fn(&serde_json::Map<String, serde_json::Value>) -> Result<String, String>,
 ) -> Result<(), String> {
-    if active_pins_with(inputs, root, units, carried)?.as_deref() != Some(PINS) {
+    let pins_path = inputs.layout().pins;
+    if active_pins_with(inputs, root, units, carried)?.as_deref() != Some(pins_path) {
         return Ok(());
     }
     let Some(setting) = settings
         .iter()
-        .find(|setting| setting.path == PINS && !setting.removed)
+        .find(|setting| setting.path == pins_path && !setting.removed)
     else {
         return Ok(());
     };
@@ -739,12 +848,12 @@ fn project_with_formatter(
     {
         return Ok(());
     }
-    let at = match steps.iter().position(|step| step.setting.path == PINS) {
+    let at = match steps.iter().position(|step| step.setting.path == pins_path) {
         Some(at) if matches!(steps[at].act, Act::Write | Act::Record) => at,
         Some(_) => return Ok(()),
         None => {
             // plan omits an already-recorded exact copy of the signed input.
-            let Some(current) = inputs.text(&root.join(PINS.trim_start_matches('/')))? else {
+            let Some(current) = inputs.text(&root.join(pins_path.trim_start_matches('/')))? else {
                 return Ok(());
             };
             if Some(manifest::sha256_hex(current.as_bytes())) != setting.sha256 {
@@ -762,7 +871,7 @@ fn project_with_formatter(
     steps[at].setting.text = Some(text.clone());
     steps[at].setting.sha256 = Some(manifest::sha256_hex(text.as_bytes()));
     steps[at].act = if inputs
-        .text(&root.join(PINS.trim_start_matches('/')))?
+        .text(&root.join(pins_path.trim_start_matches('/')))?
         .as_deref()
         == Some(text.as_str())
     {
@@ -781,7 +890,13 @@ pub(crate) fn verify(
     carried: &BTreeMap<String, String>,
     steps: &[Step],
 ) -> Result<(), String> {
-    verify_with(&mut OrdinaryInputs, root, units, carried, steps)
+    verify_with(
+        &mut Live::select(units, carried)?,
+        root,
+        units,
+        carried,
+        steps,
+    )
 }
 
 pub(crate) fn verify_with(
@@ -820,6 +935,46 @@ pub(crate) fn verify_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installed_product_requires_agreement_of_all_renamed_head_readers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let units = root.join("etc/systemd/system");
+        let check = || {
+            preflight_install(
+                root,
+                &units,
+                crate::install::PRODUCT,
+                crate::install::SETTINGS,
+            )
+        };
+        check().unwrap();
+        fs::create_dir_all(&units).unwrap();
+        fs::write(
+            units.join("pai-voice.service"),
+            include_str!("../../../deploy/product/pai-voice.service"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink("pai-voice.service", units.join("lamp-voice.service")).unwrap();
+        check().unwrap();
+        for dir in [
+            "lamp-voice.service.d",
+            "lamp-.service.d",
+            "pai-.service.d",
+            "pai-body.service.d",
+            "pai-voice.service.d",
+            "pai-controls.service.d",
+        ] {
+            let folder = units.join(dir);
+            fs::create_dir_all(&folder).unwrap();
+            let path = folder.join("local.conf");
+            fs::write(&path, "[Service]\nEnvironment=PAI_HEAD_TOUCH=off\n").unwrap();
+            assert!(check().is_err(), "{dir}");
+            fs::remove_file(path).unwrap();
+        }
+        check().unwrap();
+    }
 
     #[test]
     fn null_masks_do_not_admit_other_character_devices() {
