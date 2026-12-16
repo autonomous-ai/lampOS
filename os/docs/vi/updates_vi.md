@@ -291,7 +291,7 @@ trước `pai.target`, sau đó khởi động các cổng đã chọn. Tác v�
 trạng thái hoạt động cả khi chuyển và khi hoàn tác, rồi thử kiểm tra sức khỏe
 trong tối đa hai phút, kể cả các cổng tác nhân đã chọn.
 
-Trước khi sao chép dữ liệu riêng, tác vụ ghi lại các thư mục cha còn thiếu trong `/opt/pai`, `/etc/pai`, `/var/lib/pai` và `/var/lib/pai-setup`, kể cả bốn thư mục gốc này. Tác vụ tạo các thư mục còn thiếu và giữ trạng thái thiết lập ở chế độ 0700. Khi khôi phục, tác vụ chỉ xóa thư mục trống đã ghi nhận là chưa tồn tại. Tác vụ dừng nếu gặp liên kết tượng trưng trong đường dẫn cha.
+Trước khi sao chép dữ liệu riêng, tác vụ ghi lại các thư mục cha còn thiếu trong `/opt/pai`, `/etc/pai`, `/var/lib/pai` và `/var/lib/pai-setup`, kể cả bốn thư mục gốc này. Tác vụ tạo các thư mục còn thiếu và giữ trạng thái thiết lập ở chế độ 0700. Tác vụ cũng ghi lại các thư mục cấu hình bổ sung và kích hoạt systemd còn thiếu của cả hai thế hệ. Sau khi gỡ các điều kiện tạm thời và liên kết kích hoạt, tác vụ khôi phục kiểm tra lại cùng danh sách đơn vị và chỉ xóa thư mục trống đã ghi nhận là chưa tồn tại. Tác vụ dừng nếu gặp liên kết tượng trưng trong đường dẫn cha.
 
 Khi còn `migration-active.json`, hệ thống tạm dừng bảo trì thông thường.
 Nếu lỗi, tác vụ cố khôi phục sản phẩm cũ. Khi chờ giữa các vòng, trình cập nhật kiểm tra tác vụ bị gián đoạn

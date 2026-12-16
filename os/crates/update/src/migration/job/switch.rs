@@ -103,6 +103,7 @@ impl Job {
         let approved_units = self.baseline.originals(root)?;
         let files = payload::fetch(records.folder(), build, channel, config.keep_free)?;
         approved(config, channel, records, self.release.as_bytes())?;
+        self.parents.record_units(root, &graph)?;
         self.save(records, Phase::Programs)?;
         host::programs::stage(root, build, files.path())?;
         host::programs::verify(root, build)?;
@@ -170,6 +171,7 @@ impl Job {
             graph.finish(false, manager)?;
         }
         host::programs::restore(root, build)?;
+        self.parents.undo_units(root, &graph)?;
         self.parents.undo(root)?;
         self.baseline.verify_restored(root)?;
         if records.legacy_state()? != self.old {

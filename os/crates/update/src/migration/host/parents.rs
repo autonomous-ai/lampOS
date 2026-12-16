@@ -1,6 +1,6 @@
 //! Private-store leaves are published by the transaction. Only the fixed
 //! empty product parents below can be missing on a stock legacy installation.
-use super::helpers::path;
+use super::{Graph, helpers::path};
 use crate::records;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -71,16 +71,45 @@ impl Parents {
         Ok(())
     }
 
+    pub(in crate::migration) fn record_units(
+        &mut self,
+        root: &Path,
+        graph: &Graph<'_>,
+    ) -> Result<(), String> {
+        for dir in graph.unit_dirs() {
+            if missing(root, &dir)? {
+                self.0.insert(dir);
+            }
+        }
+        Ok(())
+    }
+
+    pub(in crate::migration) fn undo_units(
+        &self,
+        root: &Path,
+        graph: &Graph<'_>,
+    ) -> Result<(), String> {
+        for dir in graph.unit_dirs() {
+            self.remove_empty(root, &dir)?;
+        }
+        Ok(())
+    }
+
     pub(in crate::migration) fn undo(&self, root: &Path) -> Result<(), String> {
         // Only compiled paths, never a path supplied by the receipt.
         for dir in DIRS.iter().rev().map(|&(dir, _)| dir).chain([PROGRAMS]) {
-            if self.0.contains(dir) && !missing(root, dir)? {
-                let folder = path(root, dir, false)?;
-                match fs::remove_dir(&folder) {
-                    Ok(()) => records::sync_parent(&folder).map_err(|_| BAD)?,
-                    Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => (),
-                    Err(_) => return Err(BAD.into()),
-                }
+            self.remove_empty(root, dir)?;
+        }
+        Ok(())
+    }
+
+    fn remove_empty(&self, root: &Path, dir: &str) -> Result<(), String> {
+        if self.0.contains(dir) && !missing(root, dir)? {
+            let folder = path(root, dir, false)?;
+            match fs::remove_dir(&folder) {
+                Ok(()) => records::sync_parent(&folder).map_err(|_| BAD)?,
+                Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => (),
+                Err(_) => return Err(BAD.into()),
             }
         }
         Ok(())

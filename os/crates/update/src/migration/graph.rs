@@ -96,6 +96,18 @@ pub struct Graph<'a> {
 }
 
 impl<'a> Graph<'a> {
+    // Fence conditions and published activation links can both need parents.
+    // Reconstruct this set from the reviewed graph on every recovery.
+    pub(super) fn unit_dirs(&self) -> std::collections::BTreeSet<String> {
+        self.fence
+            .dropin_dirs()
+            .chain(self.actions.iter().filter_map(|(name, _)| {
+                let (dir, _) = name.split_once('/')?;
+                Some(format!("/etc/systemd/system/{dir}"))
+            }))
+            .collect()
+    }
+
     pub fn new(
         root: &Path,
         sequence: u64,

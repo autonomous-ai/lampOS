@@ -172,3 +172,79 @@ fn unrequested_control_and_occupied_staging_are_refused_before_capture() {
         fs::remove_file(file).unwrap();
     }
 }
+
+/// Exercise the product graph and settings together without the guest helper's
+/// pre-created directories. Only systemd operations are simulated.
+#[test]
+fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
+    use crate::migration::fence::tests::Manager;
+    use std::os::unix::fs::PermissionsExt;
+    let (tmp, mut state, build) = fixture();
+    let root = tmp.path().canonicalize().unwrap();
+    let etc = root.join("etc");
+    for name in ["ROBOT.md", "robot.toml"] {
+        fs::remove_file(etc.join("pai").join(name)).unwrap();
+    }
+    fs::remove_dir(etc.join("pai")).unwrap();
+    for name in [
+        "opt/pai",
+        "usr/local/lib",
+        "var/lib/lampos-update",
+        "var/lib/lampos-skills-state",
+        "var/lib/lampOS/skills",
+    ] {
+        fs::create_dir_all(root.join(name)).unwrap();
+    }
+    fs::write(etc.join("nsswitch.conf"), "passwd: files\ngroup: files\n").unwrap();
+    for (name, bytes) in [
+        (
+            "passwd",
+            "lampos:x:996:990::/nonexistent:/bin/false\nlampos-memory:x:995:991::/nonexistent:/bin/false\n",
+        ),
+        (
+            "group",
+            "lampos:x:990:lampos-memory\nlampos-memory:x:991:\n",
+        ),
+        (
+            "shadow",
+            "lampos:!:21100::::::\nlampos-memory:*:21100::::::\n",
+        ),
+        ("gshadow", "lampos:!::lampos-memory\nlampos-memory:!::\n"),
+    ] {
+        fs::write(etc.join(name), bytes).unwrap();
+        fs::set_permissions(etc.join(name), fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let mut manager = Manager::default();
+    let baseline = capture(&root, &state).unwrap();
+    let mut parents = Parents::capture(&root).unwrap();
+    let graph = baseline.graph(&root, build.sequence).unwrap();
+    let kept = etc.join("systemd/system/lamp-voice.service.d");
+    fs::create_dir(&kept).unwrap();
+    let before = || {
+        graph
+            .unit_dirs()
+            .into_iter()
+            .filter(|dir| root.join(&dir[1..]).is_dir())
+            .collect::<Vec<_>>()
+    };
+    let original_dirs = before();
+    parents.record_units(&root, &graph).unwrap();
+    let units = baseline.originals(&root).unwrap();
+    parents.create(&root).unwrap();
+    graph.prepare(&units, 0, &mut manager).unwrap();
+    baseline.install(&root, &build, &mut state).unwrap();
+    graph.finish(true, &mut manager).unwrap();
+    assert!(root.join("var/lib/pai-setup/done").is_file());
+    graph
+        .restore_verified(&mut manager, || baseline.restore(&root, &build))
+        .unwrap();
+    assert!(before().len() > original_dirs.len());
+    parents.undo_units(&root, &graph).unwrap();
+    parents.undo_units(&root, &graph).unwrap();
+    assert_eq!(before(), original_dirs);
+    assert!(kept.is_dir());
+    parents.undo(&root).unwrap();
+    baseline.verify_restored(&root).unwrap();
+    assert!(!root.join("var/lib/pai-setup").exists());
+    assert!(!etc.join("pai").exists());
+}

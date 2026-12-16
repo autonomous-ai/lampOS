@@ -99,6 +99,10 @@ impl Fence {
         })
     }
 
+    pub(super) fn dropin_dirs(&self) -> impl Iterator<Item = String> + '_ {
+        self.units.iter().map(|unit| format!("/{DIR}/{unit}.d"))
+    }
+
     fn dir(&self) -> Result<PathBuf, String> {
         let mut path = self.root.clone();
         for part in DIR.split('/') {

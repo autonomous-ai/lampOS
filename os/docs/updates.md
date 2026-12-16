@@ -4689,7 +4689,7 @@ selected gateways. It checks active states on forward and reverse startup.
 It retries health checks for up to two minutes,
 including the selected gateways.
 
-Before the first private copy, the job records which parent directories are absent under `/opt/pai`, `/etc/pai`, `/var/lib/pai` and `/var/lib/pai-setup`, including those roots. It creates the missing directories, keeping setup state private (0700). Recovery removes only empty directories recorded as absent. A symbolic link in a parent stops the job.
+Before the first private copy, the job records which parent directories are absent under `/opt/pai`, `/etc/pai`, `/var/lib/pai` and `/var/lib/pai-setup`, including those roots. It creates the missing directories, keeping setup state private (0700). It also records absent systemd drop-in and activation directories for both generations. After withdrawing the temporary conditions and activation links, recovery checks the same unit list and removes only empty directories recorded as absent. A symbolic link in a parent stops the job.
 
 An active `migration-active.json` blocks ordinary maintenance. On failure
 the job attempts to restore the original product. The updater checks for abandonment every two seconds during the
