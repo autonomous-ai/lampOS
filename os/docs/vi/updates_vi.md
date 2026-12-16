@@ -350,7 +350,9 @@ Khi thư mục cũ còn tồn tại, từng dịch vụ nhận diện và bộ n
 trong bản sao lưu trước khi báo thành công ở kho đang dùng. Thao tác chỉ
 xóa khuôn mặt tác động đến hai danh sách khuôn mặt. Thao tác xóa toàn bộ
 còn gửi mã người đó cho bộ nhớ. Danh sách cũ dùng mã ổn định kể cả khi
-tên thay đổi. Bộ nhớ xóa dữ liệu Days, quy tắc, tệp cũ, cơ sở dữ liệu
+tên thay đổi. Thao tác quên cũng kiểm tra các đặc trưng khuôn mặt từ ảnh
+chờ xác nhận và các bản ghi đã tách riêng. Nếu không đọc được ảnh chờ xác
+nhận hoặc không phân biệt được danh tính, dịch vụ báo lỗi. Bộ nhớ xóa dữ liệu Days, quy tắc, tệp cũ, cơ sở dữ liệu
 phân tầng, khóa và các mục đồng bộ của người đó. Dịch vụ bộ nhớ được ghi
 vào thư mục bộ nhớ cũ nếu có, với cùng mã người dùng như trước.
 
