@@ -37,12 +37,13 @@ are CC BY-NC-SA (non-commercial).
 - **Why int16.** It is about float and 3.3 MB. uint8 is half the size, but its error (about 1.3° at p95) moved 2
   samples in 140 across the line.
 
-**Eye squares at 1.8, the demo's.** The eyes cut each square 1.8 times the corners' distance across, as Intel's
-demo does, and the pinned `.nb` was calibrated on 1.8 crops.
-- **1.6 does not ship.** On lamp-9e5f's re-record, 1.6 read better (86.4% with the vote, against 81.6% at 1.8).
-  But it was chosen on frames of MPIIFaceGaze photos, so it is a number fitted on non-commercial data, which the
-  ruling on #10797 (c7760478993) keeps out of the product. It stays an evaluated variant only.
-- **The pinned int16 on 1.6 crops,** checked in case a clean source later picks it (`SCALE=1.6
+**Eye squares at 1.6.** The eyes cut each square 1.6 times the corners' distance across; Intel's demo uses 1.8.
+- **Where 1.6 comes from.** It was chosen held out by person on lamp-9e5f's re-record: all 15 folds picked it, and
+  with the vote it read 86.4% against 81.6% at 1.8.
+- **It is fitted on MPIIFaceGaze material.** The re-record was frames of MPIIFaceGaze photos (CC BY-NC-SA 4.0),
+  used under the product owner's 16 Dec ruling to ignore the licence for now. A clean-up would choose it again on
+  data the product may use, such as the consented sessions, or go back to the demo's 1.8.
+- **The pinned int16 was calibrated on 1.8 crops,** so it was checked again on 1.6 crops (`SCALE=1.6
   make_gaze_adas_sets.py`, `WORK=` a fresh folder):
 
 | Check, 140 held-out faces | Gaze against float | Crossed the 15° line |
@@ -58,6 +59,8 @@ about 1,920 a run. It ran with the float ONNX on the Mac, on the lamp's frames, 
 |---|---|---|
 | Intel at 1.8, the 15° line | 81.9% | 81.3% |
 | **Intel at 1.8, with the held vote** (#10797's stack) | **83.2%** | **81.6%** |
+| Intel at 1.6, the 15° line | not recorded | 83.7% |
+| **Intel at 1.6, with the held vote** | not recorded | **86.4%** (per person 67-100%) |
 | The stable product's `facing` | 52.3% | 51.7% |
 
 - Per person, Intel at 1.8 runs from 44% to 100%.
@@ -223,7 +226,8 @@ The eyes port `frame_pose`, `demo_box` and `demo_eye`, then build `one`'s input
 - **Float references for the held-out samples:** `float_3in.tsv`,
   `float_eyes.npy`, `float_eyes_head.npy` and, from `../make_gaze_adas_one_set.py`,
   `float_one.tsv`. `../compare_gaze_adas.py` compares a simulation against them.
-- **The eye squares' scale:** `SCALE` (default 1.8, Intel's demo; the pinned `.nb`).
+- **The eye squares' scale:** `SCALE`. The default 1.6 was chosen on MPIIFaceGaze material (above). Intel's demo,
+  and the pinned `.nb`'s calibration, use 1.8.
 - **Size:** about 144 MB. Generated faces only; no picture of a real person.
 
 ## Proxy numbers (float, the Mac; MPIIFaceGaze only evaluates, nothing is fitted on it)
@@ -281,7 +285,8 @@ python -I models/training/npu-yunet/make_gaze_adas_one_set.py <sets dir> <onnx d
 
 - The first command reads the FP32 IR, writes the four ONNX graphs (the full one, `one`, `eyes`, `3in`) and the
   tail, and checks them.
-- The second writes `<sets dir>/{calib,heldout}` at the demo's 1.8 squares, as the pinned `.nb` was made.
+- The second writes `<sets dir>/{calib,heldout}`. `SCALE=1.8` rebuilds the pinned `.nb`'s sets; the default is
+  1.6.
 - The third adds the `one` inputs and `heldout/float_one.tsv`.
 
 **On the x86-64 host.** Copy `gaze_adas_one.onnx`, `gaze_adas_eyes.onnx`,
@@ -336,6 +341,16 @@ models/training/npu-yunet/convert_gaze_adas.sh <work dir> <onnx dir> <sets dir>
   - glasses, low light and closed eyes. The demo runs an eye-state network and
     skips closed eyes; this port does not.
 - **The eye square's scale:** Face Mesh's corners are not Intel's landmark
-  model's. 1.6 read better than 1.8 on MPIIFaceGaze material, so the ship stays
-  at the demo's 1.8 until data the product may use (the consented sessions)
-  chooses otherwise.
+  model's. 1.6 was chosen on MPIIFaceGaze material (above); the consented
+  sessions should choose it again.
+
+## Datasets and licences (for a later clean-up)
+
+Under the product owner's 16 Dec ruling, the licence is ignored for now. Recorded here so the clean-up knows what to
+replace:
+
+| What | Where it is used | Licence |
+|---|---|---|
+| Intel's gaze-estimation-adas-0002 (weights) | the model | Apache-2.0 (Open Model Zoo); training data: Intel's internal set, by inference |
+| `strangers-big` (generated faces) | calibration and held-out sets | most likely thispersondoesnotexist.com (StyleGAN2 trained on FFHQ, CC BY-NC-SA 4.0); source not written down (above) |
+| MPIIFaceGaze | the proxy numbers, the re-records' photos, and the choice of the 1.6 scale | CC BY-NC-SA 4.0, non-commercial scientific use |

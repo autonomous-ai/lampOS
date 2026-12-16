@@ -41,9 +41,10 @@ from lampface import Face  # noqa: E402
 from gaze_adas_common import IntelGaze  # noqa: E402
 
 face = Face(models)
-# The eye squares' side as the eyes cut them: SCALE times the corners' distance, Intel's demo's 1.8 (the pinned .nb).
-# 1.6 read better on lamp-9e5f's re-record, but that is MPIIFaceGaze material: a variant only, never the default.
-SCALE = float(os.environ.get('SCALE', '1.8'))
+# The eye squares' side as the eyes cut them: SCALE times the corners' distance. 1.6, chosen held out by person on
+# lamp-9e5f's re-record of MPIIFaceGaze photos (non-commercial material, used under the product owner's 16 Dec "ignore
+# the licence for now"); Intel's demo uses 1.8, which made the pinned .nb's calibration (it holds at 1.6: README).
+SCALE = float(os.environ.get('SCALE', '1.6'))
 gaze = IntelGaze(os.path.join(onnx_dir, 'gaze-estimation-adas-0002.onnx'), scale=SCALE)
 eyes_net = ort.InferenceSession(os.path.join(onnx_dir, 'gaze_adas_eyes.onnx'), providers=['CPUExecutionProvider'])
 rng = np.random.default_rng(20261216)
