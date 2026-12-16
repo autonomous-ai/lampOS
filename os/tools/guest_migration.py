@@ -119,19 +119,30 @@ def restore(pin):
     print(json.dumps(dict(leg="S6", restored=old["sequence"], envelope_sha256=pin)))
 
 
-def migrate(leg, pin):
+def switch(pin, manifest, host, expected=None):
     # These local checks catch staging mistakes. Only the installed updater
     # verifies signatures, lease, confirmed self and eligibility under its lock.
-    manifest, host = inputs(pin)
     state = RECORDS / "state.json"
     before = digest(state)
-    prior = read(state)["installed"]
+    current = read(state)
+    prior = current["installed"]
+    # The cut runner reserves stdout for one machine-readable receipt.
+    options = {}
+    if expected is not None:
+        require(current == expected, "restored state changed before retry")
+        options["stdout"] = sys.stderr
     args = ["--channel-url", CHANNEL, "--release-sha256", pin]
-    subprocess.run([str(UPDATER), "migration-check", *args], check=True)
+    subprocess.run([str(UPDATER), "migration-check", *args], check=True, **options)
     require(digest(state) == before, "installed state changed during admission")
     check_scope(manifest, host, pin)
-    subprocess.run([str(UPDATER), "migrate", *args], check=True)
+    subprocess.run([str(UPDATER), "migrate", *args], check=True, **options)
     require(committed(manifest, pin) == prior, "unexpected migration baseline")
+    return prior
+
+
+def migrate(leg, pin):
+    manifest, host = inputs(pin)
+    prior = switch(pin, manifest, host)
     print(json.dumps(dict(leg=leg, baseline=prior["sequence"], sequence=manifest["sequence"],
                           envelope_sha256=pin, phase="Committed")))
 

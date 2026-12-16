@@ -329,6 +329,16 @@ Công cụ gọi `migration-check` rồi `migrate` với cùng tham số, kiểm
 nhận của trình cập nhật và chỉ in thông tin bản dựng. Lưu cùng kết quả.
 Phải so sánh độc lập trước và sau khi chuyển.
 
+Với mỗi lỗi, máy chủ phải xác minh điểm ngắt, danh tính bản sao và toàn bộ
+dữ liệu đã phục hồi trước khi khởi động lại chính máy khách đó để thử lại.
+Đặt `guest_retry.py` cạnh `guest_migration.py` trên đĩa mồi. Tạo lại dấu máy
+thử và gắn cùng bản dựng đã ký. Chạy
+`python3 /media/seed/guest_retry.py "$BASELINE" "$PIN" "$CASE_ID"`.
+Dùng 21233 hoặc 21434 và mã gồm chữ thường ASCII, chữ số hoặc dấu gạch nối.
+Tách stdout khỏi stderr. Chỉ nhận một biên nhận JSON khớp với `ok` bằng
+true khi mã thoát bằng 0. Thiếu biên nhận hoàn tác hoặc trạng thái thay đổi
+sẽ chặn lần thử lại. Lưu bằng chứng của máy chủ cùng biên nhận.
+
 - S1 so sánh sức khỏe cùng thời điểm sau khi khởi động lại, tác nhân và quyền ghi.
 - S2 tạo dữ liệu trước rồi so sánh số lượng, mã băm và liên kết khuôn mặt từng người ở cả hai cây.
 - S3 dùng bản sao sau khi chuyển. Trên máy ký ngoại tuyến chạy

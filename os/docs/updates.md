@@ -4705,6 +4705,16 @@ with identical arguments. It checks the production receipt and prints only
 build metadata. Keep the output with the leg results. A commit alone does
 not pass a leg. Preserve independent before and after checks.
 
+For each fault case, the host must verify the cut, clone identity and full
+restored inventory before rebooting the same guest for retry. Include
+`guest_retry.py` beside `guest_migration.py` on the seed. Recreate the
+synthetic marker and mount the same signed build. Run
+`python3 /media/seed/guest_retry.py "$BASELINE" "$PIN" "$CASE_ID"`.
+Use 21233 or 21434 and a lowercase case ID with letters, digits or hyphens.
+Keep stdout separate from diagnostics on stderr. Accept one matching JSON
+receipt with `ok` true only after a zero exit. A missing reversal or a changed
+state blocks retry. Keep the host evidence alongside the receipt.
+
 - S1 compares matched reboot health, agents and mount permissions.
 - S2 seeds people first and compares per-person digests, counts and face links in both trees.
 - S3 uses a kept clone. On the offline signer run
