@@ -1,7 +1,7 @@
 //! How the person at the lamp seems from their face (`humans/seems`, #1671,
 //! `docs/eyes.md`): a kind and a confidence, and with the expression read a
-//! mood (happy, sad, stressed, tired or none). No name, no face, no picture;
-//! the topic stays on the lamp (`crate::STAYS_ON_THE_LAMP`).
+//! mood (happy, sad, stressed, tired, focused or none). No name, no face, no
+//! picture; the topic stays on the lamp (`crate::STAYS_ON_THE_LAMP`).
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -35,7 +35,8 @@ pub enum SeemsReader {
 }
 
 /// How the near face seems as a mood (#1671): `happy`, `sad`, `stressed`
-/// (angry, afraid, disgusted or contemptuous), `tired` (a yawn) or `none`
+/// (angry, afraid or disgusted), `tired` (a yawn, or heavy eyes for most of
+/// a minute), `focused` (steady, calm and quiet for half a minute) or `none`
 /// (calm, or not sure). A read on the lamp only, never said as a label.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -44,6 +45,7 @@ pub enum SeemsMood {
     Sad,
     Stressed,
     Tired,
+    Focused,
     None,
 }
 
@@ -63,10 +65,12 @@ pub struct HumanSeems {
     pub confidence: f32,
     #[serde(default)]
     pub from: SeemsReader,
-    /// The mood this read names (#1671), said by the product's readers;
-    /// absent from FER+'s and from an older eyes'. `kind` stays as it was:
-    /// `positive` for happy, `negative` for sad or stressed, `unsure` for
-    /// tired or none, so a reader of `kind` reads on unchanged.
+    /// The mood (#1671), said by the product's readers; absent from FER+'s
+    /// and from an older eyes'. With the expression read it is what the
+    /// sitting's last seconds of reads name together (the eyes' `friend`),
+    /// `none` until three reads; `kind` and `confidence` stay this read's
+    /// own: `positive` for happy, `negative` for sad or stressed, `unsure`
+    /// for tired, focused or none, so a reader of `kind` reads on unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mood: Option<SeemsMood>,
 }
@@ -145,6 +149,7 @@ mod tests {
             (SeemsMood::Sad, "sad"),
             (SeemsMood::Stressed, "stressed"),
             (SeemsMood::Tired, "tired"),
+            (SeemsMood::Focused, "focused"),
             (SeemsMood::None, "none"),
         ] {
             assert_eq!(serde_json::to_value(mood).unwrap(), word);
