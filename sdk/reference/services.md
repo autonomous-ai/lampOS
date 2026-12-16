@@ -69,7 +69,7 @@ pai.call("voice/say", {"text": "Hello", "priority": 9})
 
 ## `body/mood`
 
-Ask the body for a gesture, a mood or a move, as one datagram. Choose one request form. Gesture and move outcomes come on `body/gesture`; setting a mood has no completion receipt there. [The body contract](../../os/docs/body.md) gives the move format, bounds and caller restrictions.
+Ask the body for a gesture, a mood or a move, as one datagram. Choose one request form. Gesture and move outcomes come on `body/gesture`; setting a mood has no completion receipt there. [The body contract](../../os/docs/body.md) gives the move format, bounds and caller restrictions. On a lamp the body takes the datagram because the bridge's unit, `pai-bridge.service`, is one it lets in: a mood, a named gesture and a whole move all pass.
 
 Socket: `/run/pai-body/mood.sock`
 
