@@ -2432,7 +2432,7 @@ async fn serve_with_visual<C: Connect>(
     // When the name was last heard plainly enough to count as a call.
     let mut sure_name_us: Option<u64> = None;
     unanswered_requests().store(0, std::sync::atomic::Ordering::Relaxed);
-    // With PAI_STALLS=on, a tick's work or a late tick of 50 ms or more is
+    // A tick's work or a late tick of 50 ms or more is
     // recorded with what held it (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("provider");
     loop {

@@ -741,7 +741,7 @@ fn capture_loop<D: CaptureDevice>(
     let mut reopen_hold = crate::unstarted_frames::ReopenHold::default();
     let mut last_tick = Instant::now();
     channels.control.send(WorkerEvent::Ready)?;
-    // With PAI_STALLS=on, a pass or an overrun wait of 50 ms or more is
+    // A pass or an overrun wait of 50 ms or more is
     // recorded with what held it (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("capture");
     // With PAI_CAPTURE_STAGES=on, each stage's thread CPU time, a line a
@@ -2032,7 +2032,7 @@ fn speaker_loop(
         ending: false,
     };
     channels.control.send(WorkerEvent::Ready)?;
-    // With PAI_STALLS=on, a pass or an overrun wait of 50 ms or more is
+    // A pass or an overrun wait of 50 ms or more is
     // recorded with what held it (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("speaker");
     loop {

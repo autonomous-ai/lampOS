@@ -486,7 +486,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   A look whose gate takes 50 ms or more after the switch has been read
   still finds its readings stale and ends that wait as unreadable, closed,
   read again after 1 s with a fresh worker, as before; only the lapse that
-  ended the voice is gone. With `PAI_STALLS=on` each look is timed in
+  ended the voice is gone. Each look is timed in
   `stalls-wait.log` and each check in its own `stalls-wait-<check>.log`
   (`reminders`, `say`, `light`, `controls`, `owed`, `health`, `state`), so
   the next slow boot names the slow one. A cold boot of lamp-06c1 with that
@@ -667,8 +667,8 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   is granted there (the microphone stays denied until the loop allows it),
   and no lease length or expiry rule changed: a single setup step held past
   250 ms still lapses them, and the privacy worker then ends closed unless
-  it rides that lapse (`DeniedLapse`, above). With
-  `PAI_STALLS=on` the coordinator's stall recorder now starts with the
+  it rides that lapse (`DeniedLapse`, above). The
+  coordinator's stall recorder starts with the
   setup, so a slow stretch of it is a gap line in `stalls-coordinator.log`.
   The privacy worker's observations queue up through the setup, each older
   than its 50 ms freshness when the loop reads them, so the voice's 1 s start
