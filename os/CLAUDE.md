@@ -11,7 +11,7 @@ motor inhibit. Commit and push only with the authorization AGENTS.md names: a
 lampOS builder's is standing for its own branches (`<name>/*`, `lamp-<name>`), so
 it commits, pushes and opens its pull request once its gate passes, without
 asking (the owner, 11 Dec: "don't ask for permission for normal work",
-`docs/joining.md`). Never push to `lamp-voice` or `main`.
+`docs/joining.md`). Never push to `main` or `v1`.
 
 ## Communication Language
 

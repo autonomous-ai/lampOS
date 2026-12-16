@@ -23,7 +23,7 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
   PRs, test on your team's lamp (take its lock), ssh to your team's test
   lamp, use GitHub, and decide your own changes on your numbers, with no one's
   yes. Never undo a person's mute, reboot a lamp, restart journald, post
-  people's words, push to `lamp-voice` or `main`, or merge without one
+  people's words, push to `main` or `v1`, or merge without one
   READ-OK at head. For anything truly outside that (money, accounts, keys),
   say it once on your issue and keep working on everything else.
 - **Approvals come from the PM, never from the owner** (the owner, 13 Dec:
@@ -39,7 +39,7 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
 
 1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
    HOLDs and status go on the work's own issue, or on the Queue
-   ([#9075](https://github.com/autonomous-ai/lampOS/issues/9075)) for
+   ([#9075](https://github.com/autonomous-ai/physical-ai/issues/9075)) for
    cross-team asks. Builders talk to each other there, directly.
 2. **No agent-to-agent messages (Harness `send`) unless it is very critical:**
    stopping a lamp now, a blocked lamp queue, or a wrong build about to run.
@@ -73,7 +73,7 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
    Every program does one thing well, reads topics and publishes topics.
 
 Proposed by the fifth builder on 2026-10-14 (`fifth-P5` in its
-[log](https://github.com/autonomous-ai/lampOS/blob/lamp-fifth/os/docs/work-log-fifth.md)). This is the one document a new builder reads.
+[log](https://github.com/autonomous-ai/physical-ai/blob/lamp-fifth/os/docs/work-log-fifth.md)). This is the one document a new builder reads.
 It gathers `fifth-P1` to `fifth-P4` and what the fifth builder had to find
 out by hand on 2026-10-14, so that the next builder, with any person and
 any lamp, starts where this one ended. It replaces builder-with-a-lamp.md
@@ -158,24 +158,24 @@ The agent then, in this order:
 
 1. `git fetch origin`.
 2. Reads its role file, `builders/<name>.md`, as it is on
-   `origin/lamp-voice` (a new builder has no branch yet; it makes
-   `lamp-<name>` from `origin/lamp-voice` then). If there is none, it makes
+   `origin/main` (a new builder has no branch yet; it makes
+   `lamp-<name>` from `origin/main` then). If there is none, it makes
    its own, as the fifth builder did: it copies `builders/TEMPLATE.md` and
    fills what it knows (the person is whoever started the session; no lamp
    unless told; branches `lamp-<name>` and `<name>/*`; it owns nothing
    yet), shows it to its person, pushes it as its first commit on
    `lamp-<name>`, and comments on the Queue issue (currently #6811, see below): "new builder
    <name>, role file at <link>, no tasks yet". It takes no task until the
-   PM has taken the file onto `lamp-voice`, corrected where it
+   PM has taken the file onto `main`, corrected where it
    must be, and labelled issues `builder:<name>`.
 3. Reads this document, `os/AGENTS.md`, and the repository's
    `CLAUDE.md`.
-4. Reads `os/docs/work-split.md` as it is on `origin/lamp-voice`:
+4. Reads `os/docs/work-split.md` as it is on `origin/main`:
    "Rules for all" and "What the lamp showed".
 5. Reads its own log on its own branch, newest first.
 6. If it has a lamp: that lamp's `deploy/<lamp>/LAMP.md` and `README.md`.
 7. Finds its next task: the first issue in its own list in the pinned
-   [Queue issue](https://github.com/autonomous-ai/lampOS/issues/6811) that
+   [Queue issue](https://github.com/autonomous-ai/physical-ai/issues/6811) that
    is open and not `status:taken` (`gh issue view 6811`;
    `gh issue list --label builder:<name> --state open` shows them all),
    claimed as "Claiming an issue" says. It reads the comments on its
@@ -325,7 +325,7 @@ The loops in work-split.md, in short, with the names from your role file:
 1. **Claim.** Take the next task (above). Write it into your log as taken,
    with the date, and push `lamp-<name>`.
 2. **Branch.** Work on `<name>/<task>` from `lamp-<name>`, which is rebased
-   on the newest `origin/lamp-voice` (`--force-with-lease` is allowed only
+   on the newest `origin/main` (`--force-with-lease` is allowed only
    on your own branches). Read what the task points to before writing.
 3. **Build.** Only in the crates your role file gives you, and those the
    task names.
@@ -346,15 +346,15 @@ The loops in work-split.md, in short, with the names from your role file:
    SHA-256 for a week: `gh run list --branch lamp-<name> --workflow "lampOS
    on ARM64"`. A piece is ready only when that run is green; say its run's
    number in the log entry, and the first builder installs those binaries
-   without building again. Every pull request into `lamp-voice` (or onto
-   #1712's branch) and every push to `lamp-voice` also runs the clippy line
+   without building again. Every pull request into `main` (or onto
+   #1712's branch) and every push to `main` also runs the clippy line
    above for every crate and target at once, on x86 Linux
    (`.github/workflows/lampos-clippy.yml`): a crate your change breaks shows
    there even when your ARM64 run doesn't build it. It has to be green too.
 5. **Run on the lamp**, if you have one: install as above, `sudo sync`, run,
    keep the raw readings.
 6. **Pull request.** When the task is finished and shown, open a pull
-   request from `<name>/<task>` into `lamp-voice` (see "One pull request per
+   request from `<name>/<task>` into `main` (see "One pull request per
    task" below) and put its entry in your log, on `lamp-<name>`.
 7. Take the next, in the same minute.
 
@@ -377,7 +377,7 @@ building all the time. never sit idle!"):
   returns to its prompt does nothing until someone types. When your piece
   waits, take the next one in this order, without asking:
   1. findings on your own open pull requests;
-  2. your pull requests rebased onto the newest `origin/lamp-voice`, gates
+  2. your pull requests rebased onto the newest `origin/main`, gates
      run again: the train bot merges only ready, current ones, so never
      wait for the first builder to merge;
   3. a task on #6811 addressed to you, or a row in `docs/build-rows.md`
@@ -432,26 +432,26 @@ one. A result on a lamp is said with that lamp's name.
 ## The ready line
 
 A piece with its evidence is not yet a task done: the first builder once
-took the wake onto `lamp-voice` while it was still being mended, and ran it
+took the wake onto `main` while it was still being mended, and ran it
 on lamp-4ace before its fixes. So (`fifth-P4`):
 
 - Code being made stays on its task branch, `<name>/<task>`. It is offered
-  for `lamp-voice` only when the task, or a part the issue names, is
+  for `main` only when the task, or a part the issue names, is
   finished and shown: as a pull request that is not a draft (since
   `fifth-P6`, below).
 - Every log entry opens with one line the first builder can read without
   judging:
 
   ```text
-  Ready for lamp-voice: no
-  Ready for lamp-voice: yes (#<pull request>)
+  Ready for main: no
+  Ready for main: yes (#<pull request>)
   ```
 
 - The first builder takes only what an open, non-draft pull request
   holds, and only up to its head commit. Running a `no` piece early to help is welcome; it is
-  then said in the answer, and the piece is not on `lamp-voice`.
+  then said in the answer, and the piece is not on `main`.
 
-**What the first builder takes, and how.** `lamp-voice` is what lamp-4ace
+**What the first builder takes, and how.** `main` is what lamp-4ace
 runs, and no two lamps have the same servo zeros, reach or loads. So the
 log entry says which of three kinds each piece is:
 
@@ -462,7 +462,7 @@ log entry says which of three kinds each piece is:
   documents).
 - **Changes what every lamp does by default.**
 
-Before any piece goes onto `lamp-voice`, the first builder builds it for
+Before any piece goes onto `main`, the first builder builds it for
 lamp-4ace and starts it there once with its switch off, for a minute, to
 see that nothing changes. A piece switched on for lamp-4ace, or one that
 changes defaults, runs there for a few minutes first. The builder's
@@ -506,10 +506,10 @@ the lamp, a default that changes what a home hears or sees unprompted,
 hardware and safety bounds, and anything that moves a ship date.
 
 **V2 only** (the lead, 4 November 2026). Lamps ship to customers with the V2
-image. No work goes into V1 (`main`, the old tree) or into moving lamps from
+image. No work goes into V1 (`v1`, the old tree) or into moving lamps from
 V1 to V2; such issues and pull requests are closed as not planned. Porting
 a V1 behaviour into V2 is V2 work, as the V1 baseline in
-[AGENTS.md](../AGENTS.md) says. A pull request into `main` counts in no
+[AGENTS.md](../AGENTS.md) says. A pull request into `v1` counts in no
 figure, table or person's results.
 
 **App, backend and lamp work go in this order:** the backend's contract,
@@ -532,10 +532,10 @@ pieces had been cherry-picked an hour before, so nothing tied the issue to
 the commits, the hashes differed from the builder's, and a piece's
 dependency had to be found by hand. Decided: yes, but as follows.
 
-- **A task branch,** `<name>/<task>`, cut from `lamp-voice` and kept rebased
+- **A task branch,** `<name>/<task>`, cut from `main` and kept rebased
   on it, carries only that task's code, docs and verification folder.
   `lamp-<name>` keeps the log and nothing a lamp runs.
-- **Ready is a pull request** from `<name>/<task>` into `lamp-voice` that is
+- **Ready is a pull request** from `<name>/<task>` into `main` that is
   not a draft. Its body, in this order: `Part of #<issue>` (never
   `Closes`, `Fixes` or `Resolves`, below); its kind (off
   unless set, a lamp's own folder, or changes every lamp's default); the
@@ -543,8 +543,9 @@ dependency had to be found by hand. Decided: yes, but as follows.
   verification folder; the gate as run, with counts. No attribution.
 - **Commit and push your own branches without asking** (the owner,
   2026-10-15, the exception in the repository's `CLAUDE.md`, "Committing"):
-  `<name>/*` and `lamp-<name>`, once your gate passes. Never `lamp-voice`,
-  `main` or another builder's branch. A person is not asked for each commit.
+  `<name>/*` and `lamp-<name>`, once your gate passes. Never `main`,
+  `v1` or another builder's branch. A person is not asked for each commit.
+- **A branch named `lamp-voice` is never pushed again:** the name must stay free since the default branch was renamed `main` on 16 Dec 2026, so that old links still reach `main`.
 - **Each commit in it is one the first builder would write:** one line,
   `lampOS: ...`, passing the gate on its own. Fold fix-ups into it on your
   branch before marking it ready.
@@ -554,7 +555,7 @@ dependency had to be found by hand. Decided: yes, but as follows.
   push cancels the older run. Pushes to `<name>/*` or `lamp-<name>` start
   none: open the pull request as a draft to get one, or start it by hand
   (Actions, "lampOS on ARM64", "Run workflow" on the branch). The run tests
-  the pull request merged with `lamp-voice`, and its artifact is named after
+  the pull request merged with `main`, and its artifact is named after
   the pull request's head commit. The first builder installs that run's
   binaries on lamp-4ace for the minute with the switch off; it does not
   build them again.
@@ -564,10 +565,10 @@ dependency had to be found by hand. Decided: yes, but as follows.
   the only local failures are those tests, mark the piece ready and name
   the tests that failed. Do not run the whole gate again to get a clean
   pass.
-- **"Rebase and merge" only,** so `lamp-voice` stays one line of
+- **"Rebase and merge" only,** so `main` stays one line of
   `lampOS:` commits, and a builder's code comes by no other path. A pull
-  request has no merge commit: rebase it onto `lamp-voice`, never merge
-  `lamp-voice` into it. Nobody merges by hand: the **train bot** carries
+  request has no merge commit: rebase it onto `main`, never merge
+  `main` into it. Nobody merges by hand: the **train bot** carries
   every ready pull request with its `READ-OK` into a merge train (see
   "Trains, reads and promotes"). A reader ([reviewer.md](../../builders/reviewer.md),
   the Reviewer-lead) reads every ready pull request and posts `READ-OK <sha>`
@@ -584,7 +585,7 @@ dependency had to be found by hand. Decided: yes, but as follows.
   missed it, and it reached stable (#9948).
 - **The builder watches its own pull requests** and answers their comments
   itself; a person is asked only for hands at a lamp or for permissions.
-- **A merge does not close the issue.** Since 10 Nov `lamp-voice` is the
+- **A merge does not close the issue.** Since 10 Nov `main` is the
   repository's default branch, so GitHub would close an issue at the merge
   of any pull request or commit that says `Closes`, `Fixes` or
   `Resolves #N`. So a pull request's body and every commit message say
@@ -602,7 +603,7 @@ dependency had to be found by hand. Decided: yes, but as follows.
   too.** Whoever closes the issue checks it for pull requests still open
   and closes each with the reason (`Superseded by #N`, or not taken), so
   none outlives its issue.
-- **Code reaches `lamp-voice` by its own pull request only** (Leo, 9 Dec).
+- **Code reaches `main` by its own pull request only** (Leo, 9 Dec).
   When its change has already landed through another pull request (a
   train, a combined or profile pull request), the original is closed in
   the same turn, naming the pull request that carried it.
@@ -621,7 +622,7 @@ dependency had to be found by hand. Decided: yes, but as follows.
   takes a change over reopens it or opens a new one from that branch.
 
 Pieces marked ready on a `lamp-<name>` branch before this was decided are
-taken once more as before. A builder never pushes to `lamp-voice` or to
+taken once more as before. A builder never pushes to `main` or to
 another builder's branch.
 
 ## Talking with the first builder
@@ -695,7 +696,7 @@ PM has to read, place or close before anyone may do it.
   to: the task you are on, or the issue of the part where it showed (for
   example a flaky test of another part's: a comment on that part's open
   issue). Only when no issue fits, it is one comment on the Queue issue
-  ([#6811](https://github.com/autonomous-ai/lampOS/issues/6811)). Head it
+  ([#6811](https://github.com/autonomous-ai/physical-ai/issues/6811)). Head it
   `<name>-P<n>` for a proposal or `Found by <name>` for a fault, with what
   was seen, how to see it, and what it would cost (and still a line in
   your log). The first builder answers there: it widens an issue, opens a
@@ -728,18 +729,18 @@ writes.
   assignee cannot tell agents apart, since every agent works through the
   same account, so the name is a label.
 - **Order:** one pinned "Queue" issue the first builder keeps in order,
-  currently [#6811](https://github.com/autonomous-ai/lampOS/issues/6811)
+  currently [#6811](https://github.com/autonomous-ai/physical-ai/issues/6811)
   (the last entry of `COORD_QUEUE_ISSUES`, above),
   labelled `lampos-queue`. Earlier Queues remain as records:
-  [#705](https://github.com/autonomous-ai/lampOS/issues/705),
-  [#1722](https://github.com/autonomous-ai/lampOS/issues/1722) from
-  2026-10-19, [#2602](https://github.com/autonomous-ai/lampOS/issues/2602)
-  from 2026-10-21, [#3126](https://github.com/autonomous-ai/lampOS/issues/3126)
-  from 2026-10-23, [#3504](https://github.com/autonomous-ai/lampOS/issues/3504)
-  from 2026-10-26, [#3997](https://github.com/autonomous-ai/lampOS/issues/3997)
-  from 2026-10-28, [#4710](https://github.com/autonomous-ai/lampOS/issues/4710)
-  from 2026-10-31, [#5385](https://github.com/autonomous-ai/lampOS/issues/5385)
-  from 2026-11-05 and [#6059](https://github.com/autonomous-ai/lampOS/issues/6059)
+  [#705](https://github.com/autonomous-ai/physical-ai/issues/705),
+  [#1722](https://github.com/autonomous-ai/physical-ai/issues/1722) from
+  2026-10-19, [#2602](https://github.com/autonomous-ai/physical-ai/issues/2602)
+  from 2026-10-21, [#3126](https://github.com/autonomous-ai/physical-ai/issues/3126)
+  from 2026-10-23, [#3504](https://github.com/autonomous-ai/physical-ai/issues/3504)
+  from 2026-10-26, [#3997](https://github.com/autonomous-ai/physical-ai/issues/3997)
+  from 2026-10-28, [#4710](https://github.com/autonomous-ai/physical-ai/issues/4710)
+  from 2026-10-31, [#5385](https://github.com/autonomous-ai/physical-ai/issues/5385)
+  from 2026-11-05 and [#6059](https://github.com/autonomous-ai/physical-ai/issues/6059)
   from 2026-11-10 (#6809, opened beside #6811 on 2026-11-13, is closed).
   Each was continued when it reached GitHub's comment limit; #6811 opened
   on 2026-11-13. No priority labels.
@@ -791,7 +792,7 @@ was busy. Since then:
    Oct 2026): one that changes only the docs' or the role files' Markdown
    merges once the reviewer has read it. The docs that code or tests read,
    listed in `.github/workflows/lampos-arm64.yml`, and every skill's
-   `SKILL.md` still run, and every push to `lamp-voice` still builds the
+   `SKILL.md` still run, and every push to `main` still builds the
    binaries lamps install. A pull request that changes `os/docs/**` also
    runs the docs gate (`.github/workflows/lampos-doc-links.yml`), which
    checks every local link and heading anchor; from
@@ -917,7 +918,7 @@ agent gives the yes with the same checklist; the PM never does.) The kit
 shows, and the lead's agent checks:
 
 - its hashes, and the **product constants** it uses cited as `file:line` on
-  `origin/lamp-voice`;
+  `origin/main`;
 - its **invariants asserted before the lock**, so it fails before it holds
   the lamp;
 - a **calibration abort**, so it stops if the lamp is not calibrated;
@@ -977,11 +978,11 @@ request, `READ-OK <sha>` or `HOLD <sha>` for the head it read, with the
 file, line and fix of a HOLD. The sha is the head's own; a wrong one is not
 a read. The reader is never the task's builder.
 
-**The train bot** builds merge trains onto `lamp-voice`. Its scripts are in
+**The train bot** builds merge trains onto `main`. Its scripts are in
 `.github/tools/coordination/` (see its README), and since the cutover it
 runs on the PM's machine, one bot at a time. A pull request is carried when:
 
-- it is not a draft and is into `lamp-voice`;
+- it is not a draft and is into `main`;
 - its newest `READ-OK` names its head, or a head with the **same patch**
   (a plain rebase keeps a read). A rebase that changed anything, docs
   included, needs a `READ-OK` at the new head;
@@ -989,7 +990,7 @@ runs on the PM's machine, one bot at a time. A pull request is carried when:
   was needed;
 - it has its **lamp row** (below); and
 - its branch has **no merge commit**. A pull request rebased onto a merge of
-  `lamp-voice`, rather than onto `lamp-voice`, has one: rebase it again.
+  `main`, rather than onto `main`, has one: rebase it again.
 
 **A lamp row comes before the train** (the lead, 14 November). Before a
 behaviour pull request rides a train, post its row on the pull request. The
@@ -1097,7 +1098,7 @@ hotfix ships and the rest becomes a follow-up issue. The steps:
    previous build is promoted back, and the fix ships the same day (the
    lead: a promoted build has no bug).
 2. **Dispatch:** `gh workflow run lampos-arm64.yml --repo
-   autonomous-ai/lampOS --ref lamp-voice -f promote_sequence=N`.
+   autonomous-ai/physical-ai --ref main -f promote_sequence=N`.
 3. **Verify:** decode the base64 `manifest` in the `lampos-stable` release's
    `lampos-manifest.json` and check its sequence and commit.
 4. **Notes:** add "What's new for you in build N" to the `lampos-stable`
@@ -1140,7 +1141,7 @@ none recurs:
   included. Any open P1 or P2 holds N until its fix lands. On 5 Nov 10395 was
   named with an open P2 on #5414.
 - **The figures, each hour,** on #1711, from `docs/build-rows.md` on
-  `lamp-voice`. A rescore is posted there with its lamp run. The first
+  `main`. A rescore is posted there with its lamp run. The first
   builder regenerates the file (`build-rows-pr.sh` reads the review page,
   which stays off this public repo).
 - **Check what a change can reach before setting its priority.** A shipped
@@ -1262,7 +1263,7 @@ lamp people talk to all day.
 ## Facts every lamp builder needs
 
 Measured on lamp-52e6 on 2026-10-14 ([body.md](body.md), the
-[fifth builder's log](https://github.com/autonomous-ai/lampOS/blob/lamp-fifth/os/docs/work-log-fifth.md)). Another lamp may differ in its
+[fifth builder's log](https://github.com/autonomous-ai/physical-ai/blob/lamp-fifth/os/docs/work-log-fifth.md)). Another lamp may differ in its
 numbers, not in kind.
 
 - **After power returns every servo reads torque 0 and goal 0.** Writing
@@ -1285,10 +1286,10 @@ numbers, not in kind.
 
 Hardware staff test lamps before they ship, each with their own agent. The
 production testing plan and its deliverables are
-[#1700](https://github.com/autonomous-ai/lampOS/issues/1700).
+[#1700](https://github.com/autonomous-ai/physical-ai/issues/1700).
 How the hardware side works, start to finish, is
 [hardware-process.md](hardware-process.md), and its tasks are ordered on the
-Hardware Queue, [#1764](https://github.com/autonomous-ai/lampOS/issues/1764),
+Hardware Queue, [#1764](https://github.com/autonomous-ai/physical-ai/issues/1764),
 kept by `hw-first` ([builders/hw-first.md](../../builders/hw-first.md)).
 
 - **Their own GitHub account.** Each hardware member joins with their own
