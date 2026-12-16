@@ -13,6 +13,11 @@ def run(*args, data=None):
     return subprocess.check_output(args, input=data, timeout=100)
 
 
+# Loaded from the trusted default branch before entering any temporary Git
+# repository. Never accept a key from the release or the PR merge tree.
+TRUST_FILE = Path(__file__).resolve().parents[2] / "os/crates/update/stable-update.pub"
+
+
 def verified(envelope, public):
     key = base64.b64decode(public.strip(), validate=True)
     if (len(key) != 32 or envelope["format"] != "lampos-update/1"
@@ -139,9 +144,7 @@ def compare(repo, pr, sha):
     api = f"repos/{repo}/issues/{pr}/comments"
     envelope = run("gh", "release", "download", "lampos-stable", "-R", repo,
                    "-p", "lampos-manifest.json", "-O", "-")
-    if not os.environ.get("VERIFY_KEY"):
-        raise ValueError("Missing repository variable LAMPOS_UPDATE_PUBLIC_KEY")
-    m = verified(json.loads(envelope), os.environ["VERIFY_KEY"])
+    m = verified(json.loads(envelope), TRUST_FILE.read_bytes())
     # Fetch only data into a bare repository. Never run a PR action, file or hook.
     with tempfile.TemporaryDirectory() as tmp:
         run("git", "init", "-q", "--bare", tmp)

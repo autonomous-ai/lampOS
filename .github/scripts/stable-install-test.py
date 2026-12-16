@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import runpy
 import subprocess
-import tempfile
+import os
 import unittest
 from unittest.mock import patch
 
@@ -37,23 +37,35 @@ class StableInstall(unittest.TestCase):
         with patch.dict(targets.__globals__, run=lambda *args: next(replies)):
             self.assertEqual(list(targets("repo", dict(event, pull_requests=[]))), [8])
 
-    def test_signature_over_exact_bytes(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            key, raw = Path(tmp, "key"), Path(tmp, "payload")
-            raw.write_bytes(json.dumps(M).encode())
-            run = S["run"]
-            run("openssl", "genpkey", "-algorithm", "ED25519", "-out", key)
-            public = run("openssl", "pkey", "-in", key, "-pubout", "-outform", "DER")[-32:]
-            sig = run("openssl", "pkeyutl", "-sign", "-rawin", "-inkey", key, "-in", raw)
-            encode = base64.b64encode
-            envelope = dict(format="lampos-update/1", key=hashlib.sha256(public).hexdigest()[:16],
-                            signature=encode(sig), manifest=encode(raw.read_bytes()))
-            self.assertEqual(S["verified"](envelope, encode(public)), M)
-            envelope["manifest"] = encode(raw.read_bytes() + b" ")
+    def test_no_pr_or_environment_trust_source(self):
+        self.assertEqual(S["TRUST_FILE"], Path(__file__).resolve().parents[2] / "os/crates/update/stable-update.pub")
+        workflow = Path(__file__).parents[1] / "workflows/stable-install.yml"
+        if workflow.exists():
+            text = workflow.read_text()
+            self.assertIn("ref: ${{ github.event.repository.default_branch }}", text)
+            self.assertNotIn("LAMPOS_UPDATE_PUBLIC_KEY", text)
+            self.assertNotIn("environment:", text)
+
+    def test_pinned_provisioning_identity(self):
+        key = base64.b64decode(S["TRUST_FILE"].read_bytes().strip(), validate=True)
+        self.assertEqual(len(key), 32)
+        self.assertEqual(hashlib.sha256(key).hexdigest()[:16], "54213f8d3aa2f241")
+
+    @unittest.skipUnless(os.environ.get("CHECK_RELEASES") == "1", "explicit network check")
+    def test_signed_releases(self):
+        public = S["TRUST_FILE"].read_bytes()
+        for sequence, commit in ((21233, "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261"),
+                                 (21434, "64f4a6417b372f9798561444a19a1a70c3ed590d")):
+            envelope = json.loads(S["run"]("gh", "release", "download", f"lampos-lamp-voice-{sequence}",
+                                           "-R", "autonomous-ai/physical-ai", "-p", "lampos-manifest.json",
+                                           "-O", "-"))
+            manifest = S["verified"](envelope, public)
+            self.assertEqual((manifest["sequence"], manifest["commit"]), (sequence, commit))
+            envelope["manifest"] = base64.b64encode(base64.b64decode(envelope["manifest"]) + b" ")
             with self.assertRaises(subprocess.CalledProcessError):
-                S["verified"](envelope, encode(public))
+                S["verified"](envelope, public)
             with self.assertRaises(ValueError):
-                S["verified"](envelope, encode(bytes(32)))
+                S["verified"](envelope, base64.b64encode(bytes(32)))
 
     def test_comment_change_removal_addition_and_escaped_name(self):
         self.assertEqual(dict(S["signed_files"](M)), {UNIT: HASH, CONF: HASH, ENV: HASH})
