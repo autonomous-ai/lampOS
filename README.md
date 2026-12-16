@@ -73,9 +73,9 @@ Not found on a Mac? Allow your terminal in System Settings > Privacy & Security 
 then reopen it.
 
 **No hardware?** Run `pai sim` in a second terminal with the same environment active.
-With no `ROBOT` or saved choice, the CLI, Python and Node use the only local simulator on macOS or Linux.
-If you have several, copy the `export ROBOT=…` line from the one you want. Run `pai doctor` to check.
-Open `pai mirror`, then run `pai say "Hello, world"`. Read the words there or turn on **Read aloud** if available.
+Copy the printed `export ROBOT=…` line into the first terminal, then run `pai doctor`.
+Keep the simulator running. Open `pai mirror` to see the simulated lamp in 3D.
+`pai robots` lists network devices. A local simulator uses the address it prints.
 `pai find` omits the port when it is the default, 8765.
 
 **Choose a simulator.** Use `pai sim` for sample data and Python programs. Publish events from another terminal.
