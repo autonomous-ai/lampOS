@@ -41,7 +41,7 @@ Phần bên dưới lưu lý do của cách chia nhóm cũ, không phải palett
 
 Bảng trên là palette gốc trong `hal/presets.py`. Trên lamp nó bị override, vì ở mức sáng chỉ báo thì palette đó không còn không gian màu dùng được.
 
-Đo trên lamp-0c89 (19/08/2026): 22 emotion dồn vào ba cụm hue, và **12 cái nằm giữa hue 20° và 44°** — caring 20, headshake 20, shy 21, greeting 26, goodbye 26, confused 28, music_chill 34, idle 38, laugh 38, nod 38, curious 40, happy 44. Có cái không chỉ gần nhau mà trùng khít từng byte: `idle` = `laugh` = `nod` = `[12, 8, 1]`, và `greeting` = `goodbye` = `[12, 8, 5]`. Ở peak 12–16 thì mỗi channel chỉ còn 12–16 mức thay vì 255, nên chênh 1–4° hue là mắt thường không phân biệt nổi.
+Đo trên lamp-yyyy (19/08/2026): 22 emotion dồn vào ba cụm hue, và **12 cái nằm giữa hue 20° và 44°** — caring 20, headshake 20, shy 21, greeting 26, goodbye 26, confused 28, music_chill 34, idle 38, laugh 38, nod 38, curious 40, happy 44. Có cái không chỉ gần nhau mà trùng khít từng byte: `idle` = `laugh` = `nod` = `[12, 8, 1]`, và `greeting` = `goodbye` = `[12, 8, 5]`. Ở peak 12–16 thì mỗi channel chỉ còn 12–16 mức thay vì 255, nên chênh 1–4° hue là mắt thường không phân biệt nổi.
 
 Đây là hệ quả của đợt hạ sáng. Trước 18/08 preset chạy peak cao — greeting/goodbye `[255, 180, 100]`, caring `[255, 160, 120]`, music_chill `[252, 136, 3]`, acknowledge `[51, 230, 70]`, listening `[51, 121, 230]` — ở biên độ đó 22 màu khác nhau đọc rất rõ. User phàn nàn chói ("như flash máy ảnh chiếu vào mặt": greeting chạy full 255 trên cả 64 pixel đúng lúc có người bước tới gần đèn), nên tất cả bị kéo xuống 12–16. Việc đó chữa được chói và làm sập luôn không gian màu.
 
@@ -61,7 +61,7 @@ Trong bản test chống chói hiện tại, mọi channel RGB trong overlay lam
 | alarm | trắng dịu | `[2, 2, 2]` | `shock` |
 | sleep | tắt | `[0, 0, 0]` | `sleepy` (giữ nguyên) |
 
-**`processing` nằm ở 320°, không phải 120° xanh lá như slot ban đầu của nó** (25/08/2026, user báo bằng mắt trên lamp-0c89). Xanh lá bị kêu chói ở `[0, 4, 0]`, vốn đã là đáy của tier xanh: `intensity` 0.7 biến nó thành `[0, 2, 0]` khi ra strip, và hạ thêm một bậc là `[0, 1, 0]` — chỗ mà breathing/pulse truncate mỗi frame và chu kỳ giật cấp thấy rõ. Nhóm này giờ được hạ thêm xuống `[3, 0, 2]`, vẫn giữ sắc tím mà không kích die xanh lá. Nguyên nhân nằm ở con die chứ không ở biên độ — die xanh lá của WS2812 sáng hơn die đỏ ở cùng giá trị, đúng cái phát hiện đã đẩy tier xanh xuống 4 trong khi mọi tier khác là 5 — nên *mọi* hue green-dominant, từ 60° tới 180°, đều dính, và hạ số bao nhiêu cũng không thoát. Đưa nhóm này ra khỏi vùng xanh là cách chữa duy nhất mà vẫn giữ được nguyên vòng ring sáng (lối "bật ít pixel đi" đã bị loại — xem `led-control.md`).
+**`processing` nằm ở 320°, không phải 120° xanh lá như slot ban đầu của nó** (25/08/2026, user báo bằng mắt trên lamp-yyyy). Xanh lá bị kêu chói ở `[0, 4, 0]`, vốn đã là đáy của tier xanh: `intensity` 0.7 biến nó thành `[0, 2, 0]` khi ra strip, và hạ thêm một bậc là `[0, 1, 0]` — chỗ mà breathing/pulse truncate mỗi frame và chu kỳ giật cấp thấy rõ. Nhóm này giờ được hạ thêm xuống `[3, 0, 2]`, vẫn giữ sắc tím mà không kích die xanh lá. Nguyên nhân nằm ở con die chứ không ở biên độ — die xanh lá của WS2812 sáng hơn die đỏ ở cùng giá trị, đúng cái phát hiện đã đẩy tier xanh xuống 4 trong khi mọi tier khác là 5 — nên *mọi* hue green-dominant, từ 60° tới 180°, đều dính, và hạ số bao nhiêu cũng không thoát. Đưa nhóm này ra khỏi vùng xanh là cách chữa duy nhất mà vẫn giữ được nguyên vòng ring sáng (lối "bật ít pixel đi" đã bị loại — xem `led-control.md`).
 
 Mix `[3, 0, 2]` tối hơn đưa processing nghiêng về tím mà vẫn giữ ràng buộc không dùng green. Peak đỏ giảm 40% so với mix `[5, 0, 2]` trước đó.
 
@@ -73,7 +73,7 @@ Ba điểm là cố ý:
 
 Nói thẳng cái đánh đổi: 22 emotion giờ dùng chung 6 màu. Nhìn màu chỉ đọc ra **nhóm**, không đọc ra emotion cụ thể. Chấp nhận được, vì cái nó thay thế là trạng thái nhìn màu chẳng đọc ra gì cả.
 
-Ngày 24/08/2026 peak bị hạ ba lượt trong cùng một ngày, mỗi lượt đều đo bằng mắt trên lamp-0c89. Lượt 1 chia đôi toàn bộ (16/12/8 → 8/6/4) vì mức cũ vẫn bị báo là chói. Lượt 2 chỉ hạ nhóm green-dominant 6 → 4: xanh ở peak 6 vẫn bị báo chói trong khi đỏ ở peak 8 nhìn ổn — die xanh của WS2812 sáng hơn die đỏ ở cùng giá trị, nhiều hơn mức luật 12-vs-16 bù được. Lượt 3 hạ nốt nhóm low-green 8 → 5. Mọi lượt đều scale tỉ lệ nên sáu hue không đổi, chỉ biên độ giảm. Cần nhớ thêm: emotion còn bị nhân `intensity` (mặc định 0.7) trước khi ra strip, nên `listening` khai `[0, 0, 5]` thực tế chỉ còn `[0, 0, 3]`, `idle` `[4, 2, 0]` còn `[2, 1, 0]` — bằng hoặc dưới sàn peak 8 ghi trong `hal/presets.py`. Ở mức đó `breathing`/`pulse` truncate mỗi frame (`int(c * brightness)`) nên cả chu kỳ chỉ còn rất ít mức sáng; thứ cần soi tiếp là giật cấp, không phải chói.
+Ngày 24/08/2026 peak bị hạ ba lượt trong cùng một ngày, mỗi lượt đều đo bằng mắt trên lamp-yyyy. Lượt 1 chia đôi toàn bộ (16/12/8 → 8/6/4) vì mức cũ vẫn bị báo là chói. Lượt 2 chỉ hạ nhóm green-dominant 6 → 4: xanh ở peak 6 vẫn bị báo chói trong khi đỏ ở peak 8 nhìn ổn — die xanh của WS2812 sáng hơn die đỏ ở cùng giá trị, nhiều hơn mức luật 12-vs-16 bù được. Lượt 3 hạ nốt nhóm low-green 8 → 5. Mọi lượt đều scale tỉ lệ nên sáu hue không đổi, chỉ biên độ giảm. Cần nhớ thêm: emotion còn bị nhân `intensity` (mặc định 0.7) trước khi ra strip, nên `listening` khai `[0, 0, 5]` thực tế chỉ còn `[0, 0, 3]`, `idle` `[4, 2, 0]` còn `[2, 1, 0]` — bằng hoặc dưới sàn peak 8 ghi trong `hal/presets.py`. Ở mức đó `breathing`/`pulse` truncate mỗi frame (`int(c * brightness)`) nên cả chu kỳ chỉ còn rất ít mức sáng; thứ cần soi tiếp là giật cấp, không phải chói.
 
 Ghi chú kỹ thuật:
 
@@ -103,7 +103,7 @@ Vì vậy `listening` khai `"start_at_peak": True` (`hal/presets.py`): arc mở 
 
 Mở màn ở đỉnh chữa được độ trễ nhưng lòi ra thứ nằm dưới: ở peak hiệu dụng 2 thì chỉ với tới được 0, 1 và 2, mức đỉnh sống đúng một frame, và cả strip nằm ở đen tuyệt đối suốt một phần ba mỗi chu kỳ. Trên máy nó đọc thành chớp một cái rồi tắt — mà tắt chính là thứ comment của preset đã loại ("stays lit for as long as the user is talking; pulse's dark gap between beats reads as an alert").
 
-Đã thử nâng peak trước, vì thông thường muốn thêm nấc thì phải có thêm biên độ: chạy thang 4 / 6 / 8 / 12 hiệu dụng trên lamp-0c89 ngày 28/08/2026 và bị **bác vì chói**, đúng như mọi lần thử trước đó. Thử tiếp trôi hue ở độ sáng không đổi thì nhìn ra giật cấp, vì kênh xanh lá ở mức này cũng chỉ lượng tử hoá thành 3 giá trị y như độ sáng.
+Đã thử nâng peak trước, vì thông thường muốn thêm nấc thì phải có thêm biên độ: chạy thang 4 / 6 / 8 / 12 hiệu dụng trên lamp-yyyy ngày 28/08/2026 và bị **bác vì chói**, đúng như mọi lần thử trước đó. Thử tiếp trôi hue ở độ sáng không đổi thì nhìn ra giật cấp, vì kênh xanh lá ở mức này cũng chỉ lượng tử hoá thành 3 giá trị y như độ sáng.
 
 Nên `listening` chạy `breathing_fine` (`hal/drivers/rgb/effects.py`): nhịp thở đi giữa `color` và một nấc dưới nó, còn phần lẻ ở giữa được thể hiện bằng cách nâng MỘT SỐ trong 32 pixel, rải theo bước nguyên tố cùng nhau với số pixel để strip đọc thành một vòng ở mức trung gian chứ không thành một cung sáng. Mắt gộp cả ring lại nên cue có thêm ~32 nấc nhỏ mỗi đơn vị. Peak không đổi, hue không đổi (kênh đang 0 thì vẫn 0), và không pixel nào tối — độ phân giải lấy từ 32 pixel thay vì từ 8 bit màu.
 
@@ -135,7 +135,7 @@ Hai chốt chặn kèm theo:
 - **Clear thinking khi câu trả lời nói xong** (`_clear_thinking_after_reply` trong `hal/app_state.py`, gọi từ `_on_tts_speak_end`): phần chờ kết thúc khi máy ngừng nói, nên đó là lúc tắt mặt `thinking` — không phải chờ agent nhả emotion marker. Có gate `tts_service.realtime_feedback` (cờ chỉ reply của runtime mới set), nên filler và system notice phát *trong lúc* chờ không kết thúc cue.
 - **Auto-reset thinking sau 25s** (`HAL_EMOTION_THINKING_RESET_S`, `0` = tắt) — lưới cho các turn không hề nói. `thinking` là mặt duy nhất không có ai tự tắt — nó được bật khi bắt đầu chờ và bị thay bởi emotion mà câu trả lời express, nên turn chết trước khi express (realtime exception, delegate mà agent trả lời không kèm marker) để nó cháy mãi, không có input người dùng thì không thoát ra được. Sau ngần ấy giây thinking LIÊN TỤC, route bỏ `_thinking_cue_active`, express `idle` và restore LED user state. Bất kỳ emotion nào khác huỷ timer; `thinking` mới arm lại. Con số này là đo, không phải đoán: trên máy, realtime clear cue trong 0.4-8.6s và turn delegate chạy 6-22s.
 
-Đo trên lamp-0c89: sau `listening`, 5 góc servo đứng nguyên ở T+2s / T+5s / T+8s, tới ~T+13s idle chạy lại; `happy` gửi giữa lúc halt thì phát bình thường.
+Đo trên lamp-yyyy: sau `listening`, 5 góc servo đứng nguyên ở T+2s / T+5s / T+8s, tới ~T+13s idle chạy lại; `happy` gửi giữa lúc halt thì phát bình thường.
 
 ## Ngân sách độ sáng (peak budget)
 
