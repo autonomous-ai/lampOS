@@ -293,7 +293,11 @@ def plan(argv, evidence):
 
 def main(argv):
     if argv[:1] == ["--quick"]:
-        targets = list(quick_tests(argv[1:]))
+        try:
+            targets = list(quick_tests(argv[1:]))
+        except UnsafePlan as error:
+            print(f"::warning::Skipping x86 package tests ({error}). ARM64 uses the full suite for unsafe plans.")
+            return
         if not targets:
             print("No changed package. Shared inputs are tested on ARM64.")
         if any(cwd == "os" for cwd, _ in targets):

@@ -287,6 +287,24 @@ class Contracts(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 selector.main(["--quick"])
 
+    def test_unsafe_quick_plan_warns_without_running_partial_targets(self):
+        def partial(_):
+            yield "os", ["-p", "pai-bus"]
+            raise selector.UnsafePlan("unknown-status")
+
+        with patch.object(selector, "quick_tests", partial), patch.object(
+                selector.subprocess, "run") as run, patch("builtins.print") as notice:
+            selector.main(["--quick"])
+        run.assert_not_called()
+        notice.assert_called_once()
+        self.assertIn("::warning::Skipping x86 package tests (unknown-status)", notice.call_args.args[0])
+
+    def test_quick_test_failures_still_fail_the_job(self):
+        with patch.object(selector, "quick_tests", return_value=[("os", ["-p", "pai-bus"])]), patch.object(
+                selector.subprocess, "run", side_effect=[None, subprocess.CalledProcessError(1, "cargo test")]):
+            with self.assertRaises(subprocess.CalledProcessError):
+                selector.main(["--quick"])
+
     def test_quick_voice_only_links_while_mixed_owners_still_run(self):
         voice = ("M", ("os/crates/voice/src/lib.rs",))
         bus = ("M", ("os/crates/bus/src/lib.rs",))
