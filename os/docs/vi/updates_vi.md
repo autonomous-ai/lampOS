@@ -646,7 +646,14 @@ Bản ghi không chứa thông báo trạng thái, giá trị môi trường hay
 Mỗi dòng ghi tên và trạng thái unit cũ, tên và trạng thái unit mới rồi
 kết quả. Các trường lần lượt là trạng thái nạp, hoạt động, trạng thái con,
 kết quả, điều kiện và mã thoát. Với mẫu unit chỉ kiểm tra tệp. So sánh 61
-unit đổi tên và bốn unit cập nhật giữ nguyên. Có thể chấp nhận cùng lỗi
+unit đổi tên và sáu unit phải giữ nguyên tên và nội dung tệp. Trình cập nhật
+giữ `lamp-update.service`, `lamp-update-apply.service`,
+`lamp-update-back.service` và `lamp-update-back.timer`. Trên bản 21233 và
+21434, cấu hình bổ sung của ramlog vẫn yêu cầu `lamp-journal-setup.timer`.
+Bộ hẹn giờ này khởi chạy `lamp-journal-setup.service`. Cả hai unit đều
+thuộc ảnh hệ thống đã cài.
+
+Có thể chấp nhận cùng lỗi
 cài đặt có sẵn nếu tệp khớp từng bản và systemd không yêu cầu nạp lại.
 Thiếu unit, lỗi mới, tăng số lần khởi động lại hoặc mất chẩn đoán đều
 không đạt. Vẫn kiểm tra bản sao lưu và dữ liệu từng người. Dùng `verify`

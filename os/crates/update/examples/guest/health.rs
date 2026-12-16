@@ -26,16 +26,7 @@ fn query(args: &[&str]) -> Result<String, String> {
 fn legacy(list: &str) -> bool {
     list.lines()
         .filter_map(|line| line.split_whitespace().next())
-        .any(|id| {
-            (id.starts_with("lamp-") || id == "lampos.target")
-                && !matches!(
-                    id,
-                    "lamp-update.service"
-                        | "lamp-update-apply.service"
-                        | "lamp-update-back.service"
-                        | "lamp-update-back.timer"
-                )
-        })
+        .any(|id| (id.starts_with("lamp-") || id == "lampos.target") && !delta::FIXED.contains(&id))
 }
 
 fn lamp() -> Result<(), String> {
@@ -346,9 +337,16 @@ mod tests {
     const DEAD: &str = "Id=pai-waking.service\nActiveState=inactive\nSubState=dead\nMainPID=0\nConditionResult=yes\nResult=success\nNRestarts=0\nExecMainStatus=0";
 
     #[test]
-    fn only_the_fixed_chain_can_keep_legacy_ids() {
+    fn only_fixed_updater_and_image_units_can_keep_legacy_ids() {
         assert!(!legacy(
             "pai-body.service loaded active running\nlamp-update.service loaded active running\nlamp-update-back.timer loaded active waiting"
+        ));
+        assert!(!legacy("lamp-journal-setup.timer loaded active waiting"));
+        assert!(!legacy(
+            "lamp-journal-setup.service loaded activating start"
+        ));
+        assert!(legacy(
+            "lamp-journal-setup-extra.timer loaded active waiting"
         ));
         assert!(legacy("  lamp-body.service loaded active running"));
         assert!(legacy("lamp-update-fake.service loaded active running"));

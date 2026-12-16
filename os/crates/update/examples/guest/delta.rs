@@ -28,11 +28,14 @@ struct State {
     issue: Option<String>,
 }
 
-const FIXED: [&str; 4] = [
+pub(super) const FIXED: [&str; 6] = [
     "lamp-update.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update-back.timer",
+    // The installed ramlog drop-in still requests this image-owned pair.
+    "lamp-journal-setup.timer",
+    "lamp-journal-setup.service",
 ];
 
 fn fixed(texts: &mut Map<String>) -> Result<Map<String>, String> {
@@ -406,7 +409,10 @@ fn identical_hardware_failure_is_allowed_but_stale_and_lost_units_fail() {
         assert!(worse(&failed, &state(&failed.runtime, false, Some(reason))));
     }
     let units: BTreeMap<_, _> = pairs().collect();
-    assert_eq!(units.len(), 65);
+    assert_eq!(units.len(), 67);
+    for name in FIXED {
+        assert_eq!(units[name], name);
+    }
     assert_eq!(units["lamp-policy.service"], "pai-policy.service");
     assert_eq!(units["lamp-seen.service"], "pai-seen.service");
     assert_eq!(units["lampos-setup-done.path"], "pai-setup-done.path");

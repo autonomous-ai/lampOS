@@ -5001,7 +5001,13 @@ messages, environment values or proof secrets.
 Read each row as old unit and state, new unit and state, then verdict.
 The runtime fields are load, active, substate, result, condition and exit
 status. Templates have file checks only. The comparison covers the 61
-renamed units and the four fixed updater units. A matching failure such as
+renamed units and six units whose names and file contents must stay unchanged.
+The updater keeps `lamp-update.service`, `lamp-update-apply.service`,
+`lamp-update-back.service` and `lamp-update-back.timer`. On 21233 and 21434
+the installed ramlog drop-in still requests `lamp-journal-setup.timer`,
+which starts `lamp-journal-setup.service`. Both belong to the installed image.
+
+A matching failure such as
 a guest's unsupported unit setting may persist if both fragments match
 their own build and systemd needs no reload. A missing twin, a new failure,
 more restarts or a lost diagnostic fails the comparison. The original
