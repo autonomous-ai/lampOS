@@ -106,8 +106,56 @@ fn tasks(dir: &Path, write: bool) {
     );
 }
 
+mod snapshot_cases;
+
+fn snapshots() {
+    use pai_schedule::time::ClockSample;
+    use pai_tasks::engine::Clock;
+    let root = std::env::current_dir().unwrap();
+    let mut count = 0;
+    for part in ["schedule", "tasks"] {
+        for (case, raw, expected) in snapshot_cases::cases(part) {
+            let path = root.join(format!("case-{count}"));
+            fs::create_dir(&path).unwrap();
+            let accepted = if part == "schedule" {
+                let mut store = pai_schedule::store::Store::open(&path).unwrap();
+                store.commit(raw.as_bytes()).unwrap();
+                let now = ClockSample {
+                    unix_ms: NOW as i64,
+                    boot_ms: 1000,
+                    boot_id: "fixture".into(),
+                    wall_trusted: true,
+                };
+                pai_schedule::engine::Engine::open(store, "UTC", &now, ID)
+                    .is_ok_and(|e| e.set_aside().is_none())
+            } else {
+                let mut store = pai_tasks::store::Store::open(&path).unwrap();
+                store.commit(raw.as_bytes()).unwrap();
+                let now = Clock {
+                    boot_id: "fixture".into(),
+                    monotonic_ms: 1000,
+                };
+                pai_tasks::engine::Engine::open(
+                    store,
+                    Default::default(),
+                    ID,
+                    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    &now,
+                )
+                .is_ok_and(|e| e.set_aside().is_none())
+            };
+            assert_eq!(accepted, expected, "{part} {case}");
+            count += 1;
+        }
+    }
+    println!("released reader matched {count} snapshot cases");
+}
+
 fn main() {
     let mode = std::env::args().nth(1).unwrap();
+    if mode == "snapshots" {
+        return snapshots();
+    }
     #[cfg(feature = "guard")]
     if mode == "guard" {
         pai_update::migration::transaction::move_links::verify_readers(

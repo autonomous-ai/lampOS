@@ -19,6 +19,7 @@ def build(work, version, tree, prefix):
     pkg.mkdir(exist_ok=True)
     shutil.copy(tree / "Cargo.lock", pkg)
     shutil.copy(Path(__file__).with_name("reader.rs"), pkg)
+    shutil.copy(OS / "crates/update/src/migration/snapshot_cases.rs", pkg)
     name = "reader-" + version
     manifest = f"""[workspace]
 [package]
@@ -67,6 +68,7 @@ def exercise(root, old, current):
             if os.path.lexists(src) or not os.path.samestat(identity, dst.stat()):
                 raise RuntimeError("fixture did not move intact")
 
+    run(old, "snapshots")
     run(old, "seed")
     move("lampos", "pai", ("memory", "eyes"))
     # These two stores first appear under the new programs.

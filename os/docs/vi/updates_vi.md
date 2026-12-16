@@ -543,13 +543,17 @@ dẫn gốc cho liên kết còn tồn tại và chưa thay đổi. Khi thử l�
 liên kết tạm trước khi dùng. Đối chiếu cây thư mục và dữ liệu từng người
 với bản kiểm kê hiện tại lập khi đang khóa. Trước khi cho chương trình cũ
 đọc, kiểm tra ở chế độ chỉ đọc định dạng bộ nhớ, danh sách khuôn mặt và
-phiên bản dữ liệu lịch và tác vụ. Các bước này không chạy dịch vụ hay sửa
-dữ liệu.
+dữ liệu lịch và tác vụ trực tiếp từ các byte đã lưu. Kiểm tra các trường
+bắt buộc, mã định danh, bộ đếm, thông tin ghi tác vụ và phiên bản lược đồ.
+Từ chối trường trạng thái đã biết bị lặp, cho phép các mục và biên nhận
+thử lại chưa biết. Dịch vụ kiểm tra ý nghĩa từng mục. Bước này không khởi
+động dịch vụ hay sửa dữ liệu.
 
 Chạy `python3 os/tools/return-readers/check.py` từ gốc kho mã khi đã có
 hai bản mã 21233 và 21434 cùng các phụ thuộc Cargo trong bộ nhớ đệm.
 Bài kiểm tra biên dịch trình đọc của từng bản trong thư mục làm việc tạm,
-tạo hai người giả lập, di chuyển dữ liệu, quên một người rồi thêm một ký
+thử cùng các mẫu hợp lệ và lỗi dùng trong kiểm thử bước kiểm tra dữ liệu,
+rồi tạo hai người giả lập, di chuyển dữ liệu, quên một người và thêm một ký
 ức cho người còn lại. Chương trình hiện tại cũng tạo lời nhắc và chuẩn bị
 một tác vụ nhưng không chạy tác vụ. Sau khi chuyển về, bài kiểm tra đối
 chiếu mã băm của từng tệp và mở từng kho hai lần bằng mã đã phát hành.
