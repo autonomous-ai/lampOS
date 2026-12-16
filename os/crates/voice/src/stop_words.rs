@@ -4063,3 +4063,82 @@ mod tests {
         );
     }
 }
+
+/// Run each layout in a fresh process. The owner setting is read once and
+/// changing process-wide environment variables would race other voice tests.
+#[test]
+fn installed_voice_settings_follow_the_active_prefix() {
+    use crate::{agent_tasks, attachments, lamp_lines_owner, marked, task_news};
+    use std::{env, path::Path, process::Command};
+
+    if let Ok(layout) = env::var("TEST_VOICE_LAYOUT") {
+        let old = layout == "legacy";
+        let enabled = layout != "both";
+        assert_eq!(source(), if old { Source::Raw } else { Source::Linear });
+        assert_eq!(
+            counts_path().as_deref(),
+            enabled.then_some(Path::new("/counts"))
+        );
+        assert_eq!(lamp_lines_owner::on(), enabled);
+        assert_eq!(attachments::on(), enabled);
+        assert_eq!(
+            pai_bus::Bus::from_environment().unwrap().root(),
+            Path::new(if old { "/old-bus" } else { "/new-bus" })
+        );
+        assert_eq!(
+            task_news::progress_on(
+                pai_env::var(task_news::PROGRESS_ENVIRONMENT)
+                    .ok()
+                    .as_deref()
+            ),
+            enabled
+        );
+        let args = agent_tasks::arguments_from_environment();
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == [agent_tasks::TARGET_FLAG, if old { "desk" } else { "lamp" }])
+        );
+        let session = Path::new("/session");
+        marked::session_opened(session);
+        assert_eq!(!marked::arguments_from_environment().is_empty(), enabled);
+        return;
+    }
+
+    let name = std::thread::current().name().unwrap().to_owned();
+    for layout in ["legacy", "current", "both"] {
+        let mut child = Command::new(env::current_exe().unwrap());
+        child
+            .env_clear()
+            .args(["--exact", &name])
+            .env("TEST_VOICE_LAYOUT", layout);
+        for (suffix, legacy, current) in [
+            ("STOP_WORDS_SOURCE", "raw", "linear"),
+            ("STOP_WORDS_COUNTS", "/counts", ""),
+            ("BUS_ROOT", "/old-bus", "/new-bus"),
+            ("TASKS_DIR", "/tasks", "/tasks"),
+            ("TASKS_TARGET", "desk", "lamp"),
+            (concat!("LAMP", "_LINES_OWNER"), "on", "off"),
+            ("ATTACHMENTS", "on", "off"),
+            ("MARK_WEIRD", "on", "off"),
+            ("PROGRESS_NEWS", "on", "off"),
+        ] {
+            if layout != "current" {
+                child.env(format!("LAMP_{suffix}"), legacy);
+            }
+            if layout != "legacy" {
+                let value = if layout == "current" && matches!(current, "" | "off") {
+                    legacy
+                } else {
+                    current
+                };
+                child.env(format!("PAI_{suffix}"), value);
+            }
+        }
+        let output = child.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{layout}: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+    }
+}

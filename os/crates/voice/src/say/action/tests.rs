@@ -215,3 +215,26 @@ fn a_cancelled_waiting_line_never_gets_a_ticket() {
         ResultKind::Cancelled
     );
 }
+
+#[test]
+fn installed_say_types_match_the_live_action() {
+    use pai_bus::Kind::{Event, Latest};
+    let fixture = Fixture::new();
+    let bus = Bus::new(&fixture._root.0).unwrap();
+    assert_eq!(TYPE, "pai_msgs/Say");
+    for (path, expected, kind) in [
+        ("goal/request", "pai_msgs/SayGoalRequest", Event),
+        ("goal/reply", "pai_msgs/SayGoalReply", Event),
+        ("cancel/request", "pai_msgs/SayCancelRequest", Event),
+        ("cancel/reply", "pai_msgs/SayCancelReply", Event),
+        ("feedback", "pai_msgs/SayFeedback", Event),
+        ("result", "pai_msgs/SayResult", Event),
+        ("status", "pai_msgs/SayStatus", Latest),
+    ] {
+        let topic = format!("voice/say/{path}");
+        let actual = bus.declaration(&topic).unwrap().unwrap();
+        assert_eq!(actual.type_name, expected, "{topic}");
+        assert_eq!(actual.version, 1, "{topic}");
+        assert_eq!(actual.kind, kind, "{topic}");
+    }
+}
