@@ -814,7 +814,7 @@ fn expected_refusal(f: &Finding) -> bool {
                 "declaration",
                 "room.state",
                 "light.wanted",
-                "lamp-body/pose",
+                "pai-body/pose",
                 "2d/pose",
             ]
             .contains(&value)
@@ -825,18 +825,7 @@ fn expected_refusal(f: &Finding) -> bool {
             "invalid_topic_and_subscriber_names_are_refused_before_anything_is_created",
             Role::Subscriber | Role::Source,
         ) => {
-            [
-                "",
-                "a.b",
-                "a/b",
-                "../x",
-                "A",
-                "a b",
-                "lamp-body",
-                "_a",
-                "2a",
-            ]
-            .contains(&value)
+            ["", "a.b", "a/b", "../x", "A", "a b", "pai-body", "_a", "2a"].contains(&value)
                 || value == "n".repeat(33)
         }
         (
@@ -868,7 +857,7 @@ fn expected_refusal(f: &Finding) -> bool {
             "crates/world/tests/program.rs",
             "the_old_publisher_name_is_refused_by_the_bus",
             Role::Source,
-        ) => value == "lamp-world",
+        ) => value == "pai-world",
         _ => false,
     }
 }

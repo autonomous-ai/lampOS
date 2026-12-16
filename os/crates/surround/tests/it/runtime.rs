@@ -23,6 +23,10 @@ fn fixture() -> serde_json::Value {
 #[test]
 fn sample_is_disabled_and_no_board_fact_is_invented() {
     let config = Config::parse(include_bytes!("../../fixtures/surround.json")).unwrap();
+    assert_eq!(
+        config.socket,
+        std::path::Path::new("/run/pai-surround/operator.sock")
+    );
     assert!(!config.enabled);
     assert!(config.owner_socket.is_none());
     assert!(config.network.is_none());
