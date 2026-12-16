@@ -354,3 +354,44 @@ fn launcher_return(invoked: bool) {
     }
     assert!(!path(new).exists());
 }
+
+#[test]
+fn launcher_return_after_short_write_or_sync_leaves_no_candidate() {
+    use crate::harness_install::launcher::MOVE_NEXT;
+    let (tmp, state, _) = stock();
+    let root = tmp.path().canonicalize().unwrap();
+    let old = "/var/lib/lampos-tasks/.local/bin/harness";
+    let new = root.join("var/lib/pai-tasks/.local/bin/harness");
+    symlink(old, helpers::path(&root, install::HARNESS, true).unwrap()).unwrap();
+    let mut baseline = capture(&root, &state).unwrap();
+    let dir = new.parent().unwrap();
+    fs::create_dir_all(dir).unwrap();
+    let scratch = dir.join(MOVE_NEXT);
+    let installer = dir.join(".harness.lampos-pin");
+    let original = b"exec /var/lib/lampos-tasks/bin/grid\n";
+    let candidate = b"exec /var/lib/pai-tasks/bin/grid\n";
+    fs::write(&installer, b"prior").unwrap();
+    fs::write(&new, original).unwrap();
+    fs::write(&scratch, b"prior").unwrap();
+    assert!(baseline.save_launcher(&root).is_err());
+    assert_eq!(fs::read(&scratch).unwrap(), b"prior");
+    fs::remove_file(&scratch).unwrap();
+    baseline.save_launcher(&root).unwrap();
+    let receipt = serde_json::to_vec(&baseline).unwrap();
+    for cut in [0, 18, candidate.len()] {
+        let mut f = fs::File::create(&scratch).unwrap();
+        std::io::Write::write_all(&mut f, &candidate[..cut]).unwrap();
+        f.sync_all().unwrap();
+        drop(f);
+        for _ in 0..2 {
+            let recovered: Baseline = serde_json::from_slice(&receipt).unwrap();
+            recovered.launcher(&root, false).unwrap();
+            assert_eq!(fs::read(&new).unwrap(), original);
+            assert_eq!(fs::read(&installer).unwrap(), b"prior");
+            assert_eq!(fs::read_dir(dir).unwrap().count(), 2);
+        }
+    }
+    fs::write(&scratch, b"unrelated").unwrap();
+    assert!(baseline.launcher(&root, false).is_err());
+    assert_eq!(fs::read(&scratch).unwrap(), b"unrelated");
+}
