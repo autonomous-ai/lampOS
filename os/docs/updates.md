@@ -1573,19 +1573,26 @@ host name, bus `LAMP_BUS_ROOT` or `/run/lampos-bus`.
 
 The unit is [`deploy/units/lamp-update.service`](../deploy/units/lamp-update.service),
 and on a product lamp [`deploy/product/lamp-update.service`](../deploy/product/lamp-update.service):
-root (it writes `/opt/pai` and `/etc/systemd/system` and restarts
-units), `ProtectSystem=strict` with only those two, the product skills'
-folder (`-/var/lib/pai/skills`), the bus and its records writable, and
-on the product also pai-skills' state (`-/var/lib/pai-skills-state`).
-It runs with `Nice=10` and idle I/O, and is not part of `pai.target`.
-No round switches this unit (`round::OWN_UNIT`), so a lamp's round runs
-in the sandbox its image installed: on the shipped lamps, 7071's, which
-has today's lines. What a round needs written outside it goes through a
-one-shot unit of its own, as the settings writer's (below) and
-`lamp-update-apply.service` do. Widening this line never reaches a lamp
-already in a home. A test pins the product unit's sandbox to 7071's and
-each folder a round writes itself to inside it (`own_unit_line_tests` in
-`main.rs`, #4540). The feed changes through a drop-in beside this unit that moves a lamp on the
+the updater runs as root with `Nice=10`, idle I/O and `ProtectSystem=strict`.
+It stays outside the product target. The installed 7071 product unit keeps
+its original grants for `/opt/lampOS`, `/etc/systemd/system`, the old skills
+and skills state folders, the old bus and its own records. No ordinary round
+replaces that unit. The settings writer and `lamp-update-apply.service`
+still handle writes outside the updater's sandbox.
+
+The offline rename job holds the update lock independently of the updater.
+It checks that each new writable directory exists without symlinks and
+publishes `lamp-update.service.d/90-pai-product.conf` last in the unit
+transaction. This adds only `/opt/pai`, `/var/lib/pai/skills` and
+`/var/lib/pai-skills-state`. The optional path prefixes let the updater
+start for recovery even if product storage is missing. Reversal withdraws
+the drop-in first. Before releasing the barrier in either direction, the job
+reloads systemd and restarts the updater to replace its mount namespace.
+A failed restart keeps the barrier up. The base unit and recovery units
+retain their installed bytes. The sandbox tests in `own_unit_line_tests`
+check the original and effective grants.
+
+The feed changes through a drop-in beside this unit that moves a lamp on the
 GitHub stable feed to the CDN feed, its `ExecStart` otherwise the same and
 the unit file untouched ("Moving a lamp to the CDN feed", above).
 

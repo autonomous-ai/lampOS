@@ -14,6 +14,22 @@ use std::{
 
 const BAD: &str = "unit migration state disagrees with the reviewed graph";
 const INDEX: &str = "entries.json";
+const GRANT: &str = "lamp-update.service.d/90-pai-product.conf";
+/// Add to the installed sandbox. Missing product storage must never prevent
+/// the updater itself starting for recovery.
+pub const PRODUCT_GRANT: &str =
+    "[Service]\nReadWritePaths=-/opt/pai -/var/lib/pai/skills -/var/lib/pai-skills-state\n";
+
+fn grant_roots(root: &Path) -> Result<(), String> {
+    for path in ["opt/pai", "var/lib/pai/skills", "var/lib/pai-skills-state"] {
+        let mut dir = root.to_owned();
+        for component in path.split('/') {
+            dir.push(component);
+            plain(&dir)?;
+        }
+    }
+    Ok(())
+}
 
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +118,9 @@ impl<'a> Graph<'a> {
         for (path, target) in links.enable {
             actions.push((path, Action::Link(target)));
         }
+        // Publish last and withdraw first. Never replace the base service
+        // or another drop-in (including the installed feed selection).
+        actions.push((GRANT.into(), Action::File(PRODUCT_GRANT)));
         Ok(Self {
             fence,
             work,
@@ -115,11 +134,12 @@ impl<'a> Graph<'a> {
         let dir = self.fence.armed()?;
         let pending = self.work.with_extension("pending");
         create(&pending, 0o700)?;
+        grant_roots(&self.fence.root)?;
         let mut entries = Vec::new();
         for (i, (name, action)) in self.actions.iter().enumerate() {
             let live = dir.join(name);
             let parent = live.parent().ok_or(BAD)?;
-            if let Action::Link(_) = action
+            if matches!(action, Action::Link(_) | Action::File(_))
                 && !parent.try_exists().map_err(|_| BAD)?
             {
                 create(parent, 0o755)?;
@@ -205,6 +225,9 @@ impl<'a> Graph<'a> {
         let entries: Vec<Entry> = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
         if entries.len() != self.actions.len() {
             return Err(BAD.into());
+        }
+        if forward {
+            grant_roots(&self.fence.root)?;
         }
         for offset in 0..entries.len() {
             let i = if forward {
@@ -295,6 +318,8 @@ impl<'a> Graph<'a> {
         manager.reload()
     }
 
+    /// Run from the independent migration job holding the update lock.
+    /// Reload alone leaves the running updater in its old mount namespace.
     pub fn finish(&self, forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {
         if self.fence.released()? {
             return self.fence.finish(forward, manager);
@@ -311,6 +336,7 @@ impl<'a> Graph<'a> {
             }
             self.replay(forward, || Ok(()))?;
             manager.reload()?;
+            manager.restart(crate::round::OWN_UNIT)?;
         } else if forward {
             return Err(BAD.into());
         }
@@ -338,6 +364,9 @@ mod tests {
         fs::create_dir_all(dir.join("lampos.target.wants")).unwrap();
         fs::create_dir_all(root.join("var/lib/lampos-update")).unwrap();
         fs::create_dir_all(root.join("var/lib/lampos-control")).unwrap();
+        fs::create_dir_all(root.join("opt/pai")).unwrap();
+        fs::create_dir_all(root.join("var/lib/lampOS/skills")).unwrap();
+        fs::create_dir_all(root.join("var/lib/lampos-skills-state")).unwrap();
         let mut approved = BTreeMap::new();
         for name in ["lampos.target", VOICE, "lamp-control.service"] {
             fs::write(dir.join(name), name).unwrap();
@@ -445,7 +474,60 @@ mod tests {
                 "fixed"
             );
             assert!(!dir.join("pai-voice.service").exists());
+            assert!(!dir.join(GRANT).exists());
             assert!(fs::symlink_metadata(dir.join(NEW_LINK)).is_err());
+        }
+    }
+
+    #[test]
+    fn updater_mounts_follow_the_graph_before_the_barrier_opens() {
+        for forward in [true, false] {
+            let (_tmp, job, approved, dir) = fixture();
+            let feed = dir.join("lamp-update.service.d/10-feed.conf");
+            fs::create_dir(feed.parent().unwrap()).unwrap();
+            fs::write(&feed, "original feed").unwrap();
+            let mut manager = Manager::default();
+            job.prepare(&approved, 0, &mut manager).unwrap();
+            assert_eq!(fs::read_to_string(dir.join(GRANT)).unwrap(), PRODUCT_GRANT);
+            manager.fail_restart = true;
+            assert!(job.finish(forward, &mut manager).is_err());
+            assert!(!job.fence.released().unwrap());
+            assert_eq!(dir.join(GRANT).exists(), forward);
+            manager.fail_restart = false;
+            job.finish(forward, &mut manager).unwrap();
+            job.finish(forward, &mut manager).unwrap();
+            assert!(job.fence.released().unwrap());
+            assert_eq!(manager.restarts, ["lamp-update.service"; 2]);
+            assert_eq!(fs::read_to_string(feed).unwrap(), "original feed");
+            assert_eq!(
+                fs::read_to_string(dir.join("lamp-update.service")).unwrap(),
+                "fixed"
+            );
+        }
+    }
+
+    #[test]
+    fn updater_grant_refuses_local_files_and_linked_storage() {
+        for linked in [true, false] {
+            let (_tmp, job, approved, dir) = fixture();
+            let product = job.fence.root.join("opt/pai");
+            let grant = dir.join(GRANT);
+            if linked {
+                fs::remove_dir(&product).unwrap();
+                symlink("/", &product).unwrap();
+            } else {
+                fs::create_dir(grant.parent().unwrap()).unwrap();
+                fs::write(&grant, "local").unwrap();
+            }
+            let mut manager = Manager::default();
+            assert!(job.prepare(&approved, 0, &mut manager).is_err());
+            job.finish(false, &mut manager).unwrap();
+            if linked {
+                assert!(!grant.exists());
+            } else {
+                assert_eq!(fs::read_to_string(grant).unwrap(), "local");
+            }
+            assert!(manager.restarts.is_empty());
         }
     }
 

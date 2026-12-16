@@ -275,14 +275,20 @@ pub(super) mod tests {
     #[derive(Default)]
     pub(crate) struct Manager {
         stops: Vec<String>,
+        pub(crate) restarts: Vec<String>,
+        pub(crate) fail_restart: bool,
         fault: u8,
     }
     impl Systemd for Manager {
         fn self_recovery_ready(&mut self) -> Result<(), String> {
             unreachable!()
         }
-        fn restart(&mut self, _: &str) -> Result<(), String> {
-            unreachable!()
+        fn restart(&mut self, unit: &str) -> Result<(), String> {
+            self.restarts.push(unit.to_owned());
+            if self.fail_restart {
+                return Err("restart failed".into());
+            }
+            Ok(())
         }
         fn last_line(&mut self, _: &str) -> Option<String> {
             None
