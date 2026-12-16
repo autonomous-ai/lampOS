@@ -512,6 +512,8 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         microphone: hearing.is_some() && microphone,
         speaker: speaker_for_door.is_some() && speaker_switch,
     };
+    // `pose`, asked of pai-npu on the bus's npu/infer, only with a bus.
+    let npu = bus.as_ref().map(pai_control::npu::Npu::new);
     let shared = server::Shared::new_with(door, identity.pin.clone(), move |events| {
         let lamp = parts::Lamp::new(body, light, say, clock_id, events)
             .watching(watching)
@@ -530,12 +532,12 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         if let Some(actions) = actions {
             lamp = lamp.volume_through(actions);
         }
-        if let Some(bus) = &bus {
+        if let Some(npu) = npu {
             eprintln!(
                 "pai-control: poses are asked of pai-npu on the bus's {}",
                 pai_msgs::NpuInfer::NAME
             );
-            lamp = lamp.posing(pai_control::npu::Npu::new(bus));
+            lamp = lamp.posing(npu);
         }
         let on_demand = arguments.iter().any(|a| a == "--camera-opens-on-demand");
         let lamp = match camera {
