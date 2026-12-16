@@ -58,6 +58,7 @@ pub mod reset_hold;
 pub mod rollout;
 pub mod round;
 pub mod sdk_tree;
+mod sdk_unit;
 mod setup_lifecycle;
 pub mod status;
 pub mod switches;

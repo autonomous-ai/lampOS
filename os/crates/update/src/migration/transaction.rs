@@ -355,10 +355,14 @@ pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
 }
 
 pub(super) fn require_accounts(root: &Path, sequence: u64) -> Result<(), String> {
-    Journal::load(root, sequence)?
-        .accounts
-        .ok_or("missing account seal")?;
-    Ok(())
+    let journal = Journal::load(root, sequence)?;
+    journal.accounts.ok_or("missing account seal")?;
+    if journal.phase == Phase::Committed {
+        return Ok(());
+    }
+    // A cut can leave only the seal, or a prefix of the four replacements.
+    // Complete and verify them before the graph publishes any new service.
+    accounts(root, sequence, true, false)
 }
 
 // The first write can happen only after a complete verified private copy

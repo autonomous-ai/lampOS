@@ -1156,6 +1156,25 @@ fn lamp_06c1_uses_the_product_reset_plan() {
         serde_json::from_str(include_str!("../../../../deploy/lamp-06c1/provider.json")).unwrap();
     let plan: Plan = serde_json::from_str(plan).unwrap();
     assert_eq!(plan.marker, serve.marker);
+    assert_eq!(serve.marker, Path::new("/var/lib/pai-setup/done"));
+    assert_eq!(serve.credential, Path::new("/etc/pai/voice/credential"));
+    assert_eq!(serve.name, Path::new("/etc/pai/person/name"));
+    // A reset clears the owner's volume override, keeping the factory pin,
+    // bench record and the report written by the factory's step 4.
+    let speaker = Path::new("/etc/systemd/system/pai-cmedia-speaker.service.d");
+    assert!(plan.wipe.contains(&speaker.join("zzz-loudness-boost.conf")));
+    for kept in [
+        PathBuf::from("/var/lib/lamp-test"),
+        PathBuf::from("/var/lib/pai/selftest"),
+        speaker.join("zz-factory-speaker.conf"),
+    ] {
+        for wiped in &plan.wipe {
+            assert!(
+                !kept.starts_with(wiped) && !wiped.starts_with(&kept),
+                "{wiped:?} overlaps {kept:?}"
+            );
+        }
+    }
     assert_eq!(
         serve.credential,
         Path::new(provider["credential_file"].as_str().unwrap())
