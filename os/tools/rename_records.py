@@ -31,6 +31,8 @@ TREES = (
 )
 FILES = {
     "os/crates/voice/src/onboarding/skill/before_3769.toml",
+    "os/crates/update/src/tap_install/claude-21365.sh",
+    "os/crates/update/src/tap_install/codex-21365.sh",
     "os/crates/controls/fixtures/strip-711-README.md",
     "os/crates/tasks/tests/fixtures/openclaw-session-research.jsonl",
     "os/crates/tasks/tests/fixtures/openclaw-event-over-64k.zst",
