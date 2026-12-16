@@ -88,6 +88,15 @@ pub(super) fn require_store_defaults(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// After reboot require the precise cloud override if and only if the
+/// retained setting calls for it. Verify both consumers' shipped bytes.
+pub fn verify_store_override(root: &Path, loaded: bool) -> Result<(), String> {
+    if check_store(root, true)? != loaded {
+        return Err("unexpected or missing Store override".into());
+    }
+    require_store_defaults(root)
+}
+
 pub fn preflight(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
     let plan = inspect(root, secret)?;
     check_store(root, true)?;

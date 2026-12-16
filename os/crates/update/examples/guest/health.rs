@@ -169,6 +169,38 @@ fn genuine(path: &str, text: &str) -> bool {
         && fs::read(path).is_ok_and(|b| b == text.as_bytes())
 }
 
+fn check_overrides(root: &Path, name: &str, row: &str) -> Result<(), &'static str> {
+    let path = format!("{}{name}", install::UNITS);
+    // systemd also reads drop-ins under a compatibility alias. Accept
+    // only the very same product exit hook there, never a new command.
+    let mut store = false;
+    let old = name.replacen("pai-", "lamp-", 1);
+    for dropin in field(row, "DropInPaths")
+        .ok_or("unknown overrides")?
+        .split_whitespace()
+    {
+        if name == "pai-cloud.service"
+            && !store
+            && dropin == format!("{path}.d/90-legacy-store.conf")
+        {
+            store = true;
+            continue;
+        }
+        if !install::EXIT_NOTE_UNITS.contains(&name)
+            || (dropin != format!("{path}.d/exit-note.conf")
+                && dropin != format!("{}{old}.d/exit-note.conf", install::UNITS))
+            || !genuine(dropin, install::EXIT_NOTE)
+        {
+            return Err("unverified override");
+        }
+    }
+    if name == "pai-cloud.service" {
+        pai_update::migration::inventory::verify_store_override(root, store)
+            .map_err(|_| "unverified Store override")?;
+    }
+    Ok(())
+}
+
 fn check(name: &str, text: &str, row: &str) -> Result<(), &'static str> {
     let path = format!("{}{name}", install::UNITS);
     if field(row, "Id") != Some(name)
@@ -179,21 +211,7 @@ fn check(name: &str, text: &str, row: &str) -> Result<(), &'static str> {
     {
         return Err("missing, changed or stale unit");
     }
-    // systemd also reads drop-ins under a compatibility alias. Accept
-    // only the very same product exit hook there, never a new command.
-    let old = name.replacen("pai-", "lamp-", 1);
-    for dropin in field(row, "DropInPaths")
-        .ok_or("unknown overrides")?
-        .split_whitespace()
-    {
-        if !install::EXIT_NOTE_UNITS.contains(&name)
-            || (dropin != format!("{path}.d/exit-note.conf")
-                && dropin != format!("{}{old}.d/exit-note.conf", install::UNITS))
-            || !genuine(dropin, install::EXIT_NOTE)
-        {
-            return Err("unverified override");
-        }
-    }
+    check_overrides(Path::new("/"), name, row)?;
     let pid = decision(row, text, optional(text)?)?;
     if pid != 0 {
         let program = unit::linked_program(text, Path::new("/")).ok_or("missing product link")?;
@@ -333,6 +351,32 @@ mod tests {
         assert!(legacy("  lamp-body.service loaded active running"));
         assert!(legacy("lamp-update-fake.service loaded active running"));
         assert!(legacy("lampos.target loaded active active"));
+    }
+
+    #[test]
+    fn only_the_required_exact_cloud_store_override_is_accepted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let source = root.join("etc/lampOS/skills/store.env");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        let cloud = "pai-cloud.service";
+        let row = "DropInPaths=/etc/systemd/system/pai-cloud.service.d/90-legacy-store.conf";
+        let file =
+            |name: &str| root.join(format!("etc/systemd/system/{name}.d/90-legacy-store.conf"));
+        for name in [cloud, "pai-skills-manage@.service"] {
+            let path = file(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "[Service]\nEnvironment=PAI_SKILLS_STORE=off\n").unwrap();
+        }
+        assert!(check_overrides(&root, cloud, row).is_err());
+        fs::write(&source, "LAMP_SKILLS_STORE=off\n").unwrap();
+        check_overrides(&root, cloud, row).unwrap();
+        assert!(check_overrides(&root, cloud, "DropInPaths=").is_err());
+        assert!(check_overrides(&root, "pai-body.service", row).is_err());
+        assert!(check_overrides(&root, cloud, &row.replace("pai-cloud", "lamp-cloud")).is_err());
+        assert!(check_overrides(&root, cloud, &format!("{row} /tmp/other.conf")).is_err());
+        fs::write(file(cloud), "edited").unwrap();
+        assert!(check_overrides(&root, cloud, row).is_err());
     }
 
     #[test]
