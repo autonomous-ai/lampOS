@@ -915,7 +915,7 @@ impl Run<'_, '_> {
             &back.text,
             after,
         ) && self.world.systemd.setup_unit_properties(&back.unit)
-            .as_deref().is_some_and(|text| crate::setup_lifecycle::manager_matches(&back.unit, text))
+            .as_deref().is_some_and(|text| crate::setup_lifecycle::manager_matches(&self.config.root, &back.unit, text))
             // The bounded manager query can take time; reset may have removed
             // completion meanwhile. This last observation is not a reset lock.
             && crate::setup_lifecycle::done(&self.config.root)

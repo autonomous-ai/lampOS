@@ -351,30 +351,30 @@ mod tests {
     /// The product's "who it answers" switches, and the bus they read the
     /// name and the faces from: the generic voice unit carries each, so a
     /// lamp moved from V1 answers only when spoken to (Migrate on #2602,
-    /// 22 Oct). Not `LAMP_NAMES`: it needs the eyes' who socket, which the
+    /// 22 Oct). Not `PAI_NAMES`: it needs the eyes' who socket, which the
     /// generic eyes unit does not serve.
     const WHO_IT_ANSWERS: [&str; 11] = [
-        "LAMP_BUS",
-        "LAMP_BUS_AUDIO",
-        "LAMP_ATTENTION",
-        "LAMP_ROOM_FACTS",
-        "LAMP_SPOKEN_TO",
-        "LAMP_ONE_AS_LAMP",
-        "LAMP_NAME_IN_PASSING",
-        "LAMP_NAME_NOTE",
-        "LAMP_NAME_NOTE_BUSY",
-        "LAMP_CUT_KEEPS_NAME",
-        "LAMP_SHORT_SOUNDS",
+        "PAI_BUS",
+        "PAI_BUS_AUDIO",
+        "PAI_ATTENTION",
+        "PAI_ROOM_FACTS",
+        "PAI_SPOKEN_TO",
+        "PAI_ONE_AS_LAMP",
+        "PAI_NAME_IN_PASSING",
+        "PAI_NAME_NOTE",
+        "PAI_NAME_NOTE_BUSY",
+        "PAI_CUT_KEEPS_NAME",
+        "PAI_SHORT_SOUNDS",
     ];
 
     /// The clock and opening context need no per-lamp provider file: use
     /// the same local clock, zone database and session fact as the product.
     const CLOCK_AND_SESSION: [&str; 5] = [
-        "LAMP_TOOLS",
-        "LAMP_CLOCK",
-        "LAMP_TIME_PLACES",
-        "LAMP_KERNEL_CLOCK",
-        "LAMP_SESSION_FACT",
+        "PAI_TOOLS",
+        "PAI_CLOCK",
+        "PAI_TIME_PLACES",
+        "PAI_KERNEL_CLOCK",
+        "PAI_SESSION_FACT",
     ];
 
     #[test]
@@ -403,30 +403,30 @@ mod tests {
         // own pins and its try (#1362); a moved lamp's controls carry no head lines yet.
         // Reports decide nothing about whom the voice answers: a held line naming reports
         // gets one round for `reports_stop`, the product's only (#2862). The product's voice
-        // print is for the linked services alone (`LAMP_SAME_VOICE_FOR=services`): no rule on
-        // whom the voice answers reads it but `LAMP_FOLLOW_UPS`'s window, inert without
-        // `LAMP_SAID_TO_ME`, which a moved lamp's voice does not carry (docs/same-voice.md,
+        // print is for the linked services alone (`PAI_SAME_VOICE_FOR=services`): no rule on
+        // whom the voice answers reads it but `PAI_FOLLOW_UPS`'s window, inert without
+        // `PAI_SAID_TO_ME`, which a moved lamp's voice does not carry (docs/same-voice.md,
         // "For the services only").
-        // `LAMP_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
+        // `PAI_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
         const NOT_THE_GROUP: [&str; 10] = [
-            "LAMP_FIRST_OUTPUT",
-            "LAMP_HEAD_TOUCH",
-            "LAMP_PROVIDER_PATIENCE",
-            "LAMP_REPORTS",
-            "LAMP_SAME_VOICE_FOR",
-            "LAMP_SAME_VOICE_MODEL",
-            "LAMP_SECOND_LOOK",
-            "LAMP_TASKS_AFTER_NEWS",
-            "LAMP_THREAD_FILE",
-            "LAMP_VOICE_ROUTE",
+            "PAI_FIRST_OUTPUT",
+            "PAI_HEAD_TOUCH",
+            "PAI_PROVIDER_PATIENCE",
+            "PAI_REPORTS",
+            "PAI_SAME_VOICE_FOR",
+            "PAI_SAME_VOICE_MODEL",
+            "PAI_SECOND_LOOK",
+            "PAI_TASKS_AFTER_NEWS",
+            "PAI_THREAD_FILE",
+            "PAI_VOICE_ROUTE",
         ];
         let attention = include_str!("../../../docs/attention.md");
-        // The one simple rule (`LAMP_SIMPLE_CALL`) is the second route's, which a moved lamp's
-        // voice does not run (`LAMP_VOICE_ROUTE` is left out: no second.json there). On its route
+        // The one simple rule (`PAI_SIMPLE_CALL`) is the second route's, which a moved lamp's
+        // voice does not run (`PAI_VOICE_ROUTE` is left out: no second.json there). On its route
         // the switch would only lift the coordinator's floor hold, short-sound drop and talk over
         // the lamp's own line, with no rule to judge the lines they let through (#8892).
-        const SECOND_ROUTE_ONLY: [&str; 1] = ["LAMP_SIMPLE_CALL"];
+        const SECOND_ROUTE_ONLY: [&str; 1] = ["PAI_SIMPLE_CALL"];
         for line in product.lines() {
             let Some(name) = line
                 .strip_prefix("Environment=")
@@ -452,8 +452,8 @@ mod tests {
         // The faces the name note and the spoken-to rule read reach the bus only when the eyes publish.
         let product_eyes = include_str!("../../../deploy/product/pai-eyes.service");
         let generic_eyes = include_str!("../../../deploy/units/pai-eyes.service");
-        assert_eq!(environment(product_eyes, "LAMP_BUS").as_deref(), Some("on"));
-        assert_eq!(environment(generic_eyes, "LAMP_BUS").as_deref(), Some("on"));
+        assert_eq!(environment(product_eyes, "PAI_BUS").as_deref(), Some("on"));
+        assert_eq!(environment(generic_eyes, "PAI_BUS").as_deref(), Some("on"));
     }
 
     /// Setup's product units a lamp moved from V1 does not get yet, and why
@@ -586,14 +586,14 @@ mod tests {
     fn lamp_4aces_own_units_are_read() {
         // As they are in the repository: what the lamp runs.
         let voice = program(include_str!("../../../deploy/lamp-4ace/pai-voice.service")).unwrap();
-        assert_eq!(voice.builds, "/opt/lampOS/releases/");
-        assert_eq!(voice.binary, "lamp-voice");
+        assert_eq!(voice.builds, "/opt/pai/releases/");
+        assert_eq!(voice.binary, "pai-voice");
         let controls = program(include_str!(
             "../../../deploy/lamp-4ace/pai-controls.service"
         ))
         .unwrap();
-        assert_eq!(controls.builds, "/opt/lampOS/controls/");
-        assert_eq!(controls.binary, "lamp-controls");
+        assert_eq!(controls.builds, "/opt/pai/controls/");
+        assert_eq!(controls.binary, "pai-controls");
         // A template's placeholder is not a build.
         assert_eq!(
             program(include_str!("../../../deploy/units/pai-voice.service")),

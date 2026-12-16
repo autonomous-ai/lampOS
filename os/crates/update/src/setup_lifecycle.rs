@@ -104,7 +104,12 @@ pub(crate) fn completed(root: &Path, units: &Path, name: &str, before: &str, aft
                 _ => return false,
             }
         }
-        for folder in ["service.d", prefix, local] {
+        let inherited =
+            (name == "pai-setup.service").then_some(["lamp-.service.d", "lamp-setup.service.d"]);
+        for folder in ["service.d", prefix, local]
+            .into_iter()
+            .chain(inherited.into_iter().flatten())
+        {
             let relative = Path::new(base).join(folder);
             if !plain(root, &relative) {
                 return false;
@@ -169,7 +174,15 @@ pub(crate) fn done(root: &Path) -> bool {
 
 /// A fixed-property query, not a systemd unit parser. Loaded aliases may
 /// survive filesystem changes; their drop-ins must not escape the file check.
-pub(crate) fn manager_matches(name: &str, text: &str) -> bool {
+pub(crate) fn manager_matches(root: &Path, name: &str, text: &str) -> bool {
+    let alias = root.join(UNIT_DIR).join(SETUP);
+    let migrated = name == "pai-setup.service"
+        && plain(root, Path::new(UNIT_DIR))
+        && fs::read_link(alias).is_ok_and(|to| to == Path::new(name));
+    properties_match(name, text, migrated)
+}
+
+fn properties_match(name: &str, text: &str, migrated: bool) -> bool {
     if text.len() > MOST_BYTES as usize {
         return false;
     }
@@ -182,7 +195,16 @@ pub(crate) fn manager_matches(name: &str, text: &str) -> bool {
             return false;
         }
         let matches = match key {
-            "Id" | "Names" => value == name,
+            "Id" => value == name,
+            "Names" => {
+                value == name
+                    || (migrated
+                        && matches!(
+                            value,
+                            "pai-setup.service lamp-setup.service"
+                                | "lamp-setup.service pai-setup.service"
+                        ))
+            }
             "LoadState" => value == "loaded",
             "FragmentPath" => value == format!("/etc/systemd/system/{name}"),
             "DropInPaths" => {
@@ -203,13 +225,70 @@ mod tests {
     const PROPERTIES: &str = "Id=lamp-setup.service\nNames=lamp-setup.service\nLoadState=loaded\nFragmentPath=/etc/systemd/system/lamp-setup.service\nDropInPaths=\n";
 
     #[test]
-    fn manager_identity_requires_the_exact_loaded_product_with_known_dropins() {
-        assert!(manager_matches(SETUP, PROPERTIES));
-        let renamed = PROPERTIES.replace("lamp-", "pai-");
-        assert!(manager_matches("pai-setup.service", &renamed));
-        assert!(!manager_matches("pai-setup.service", PROPERTIES));
-        assert!(!manager_matches(SETUP, &renamed));
+    fn migrated_setup_accepts_only_the_verified_alias_and_checks_inherited_overrides() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let units = root.join(UNIT_DIR);
+        let setup = "pai-setup.service";
+        fs::create_dir_all(&units).unwrap();
+        fs::write(units.join(setup), PRODUCT).unwrap();
+        fs::write(units.join("pai.target"), "").unwrap();
+        fs::create_dir_all(root.join("var/lib/pai-setup")).unwrap();
+        fs::write(root.join("var/lib/pai-setup/done"), "").unwrap();
+        let props = |names: &str| {
+            PROPERTIES
+                .replace("lamp-", "pai-")
+                .replace("Names=pai-setup.service", &format!("Names={names}"))
+        };
+        let pair = props("pai-setup.service lamp-setup.service");
+        assert!(!manager_matches(root, setup, &pair));
+        std::os::unix::fs::symlink("other.service", units.join(SETUP)).unwrap();
+        assert!(!manager_matches(root, setup, &pair));
+        fs::remove_file(units.join(SETUP)).unwrap();
+        std::os::unix::fs::symlink(setup, units.join(SETUP)).unwrap();
+        assert!(manager_matches(root, setup, &pair));
         assert!(manager_matches(
+            root,
+            setup,
+            &props("lamp-setup.service pai-setup.service")
+        ));
+        assert!(!manager_matches(
+            root,
+            setup,
+            &props("lamp-setup.service pai-setup.service extra.service")
+        ));
+        assert!(!manager_matches(
+            root,
+            setup,
+            &pair.replace("Id=pai-", "Id=lamp-")
+        ));
+        assert!(!manager_matches(
+            root,
+            setup,
+            &pair.replace("DropInPaths=", "DropInPaths=/custom.conf")
+        ));
+        for folder in ["lamp-.service.d", "lamp-setup.service.d"] {
+            assert!(completed(root, &units, setup, PRODUCT, PRODUCT));
+            fs::create_dir_all(units.join(folder)).unwrap();
+            let extra = units.join(folder).join("override.conf");
+            fs::write(&extra, "[Unit]\nConditionPathExists=\n").unwrap();
+            assert!(!completed(root, &units, setup, PRODUCT, PRODUCT));
+            fs::remove_file(extra).unwrap();
+        }
+    }
+
+    fn without_alias(name: &str, text: &str) -> bool {
+        properties_match(name, text, false)
+    }
+
+    #[test]
+    fn manager_identity_requires_the_exact_loaded_product_with_known_dropins() {
+        assert!(without_alias(SETUP, PROPERTIES));
+        let renamed = PROPERTIES.replace("lamp-", "pai-");
+        assert!(without_alias("pai-setup.service", &renamed));
+        assert!(!without_alias("pai-setup.service", PROPERTIES));
+        assert!(!without_alias(SETUP, &renamed));
+        assert!(without_alias(
             SETUP,
             &PROPERTIES.replace(
                 "DropInPaths=",
@@ -238,7 +317,7 @@ mod tests {
             ("Names=lamp-setup.service", "Names=lamp-setup\\x2eservice"),
         ] {
             assert!(
-                !manager_matches(SETUP, &PROPERTIES.replace(old, new)),
+                !without_alias(SETUP, &PROPERTIES.replace(old, new)),
                 "{new}"
             );
         }
@@ -246,23 +325,20 @@ mod tests {
 
     #[test]
     fn incomplete_duplicate_or_malformed_manager_records_are_unknown() {
-        assert!(!manager_matches(SETUP, ""));
+        assert!(!without_alias(SETUP, ""));
         for line in PROPERTIES.lines() {
-            assert!(!manager_matches(
+            assert!(!without_alias(
                 SETUP,
                 &PROPERTIES.replace(&format!("{line}\n"), "")
             ));
-            assert!(!manager_matches(SETUP, &format!("{PROPERTIES}{line}\n")));
+            assert!(!without_alias(SETUP, &format!("{PROPERTIES}{line}\n")));
         }
-        assert!(!manager_matches(
-            SETUP,
-            &format!("{PROPERTIES}Future=yes\n")
-        ));
-        assert!(!manager_matches(
+        assert!(!without_alias(SETUP, &format!("{PROPERTIES}Future=yes\n")));
+        assert!(!without_alias(
             SETUP,
             &format!("{PROPERTIES}not a property\n")
         ));
-        assert!(!manager_matches(
+        assert!(!without_alias(
             SETUP,
             &format!("{PROPERTIES}\n{PROPERTIES}")
         ));
