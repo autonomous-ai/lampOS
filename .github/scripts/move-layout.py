@@ -209,7 +209,17 @@ def tools(name, text):
     return text
 
 
+# The original recorded command must retain its historical checkout path.
+RECORDED_SHOWCASE = "{recorded_workspace}/dev/showcase/"
+
+
 def developer(before, name, text):
+    if name == "os/tools/guide-parity/run.py":
+        return RECORDED_SHOWCASE.join(developer_paths(before, name, part) for part in text.split(RECORDED_SHOWCASE))
+    return developer_paths(before, name, text)
+
+
+def developer_paths(before, name, text):
     if name.endswith(".md"):
         text = different_links(before, name, text)
     if name.startswith(".github/"):
@@ -345,6 +355,8 @@ def main():
                 Path(name).write_bytes(out.encode("utf8", "surrogateescape"))
                 changed.append(name)
         else:
+            if name == "os/tools/guide-parity/run.py":
+                text = text.replace(RECORDED_SHOWCASE, "")
             if name in ("os/tools/virtual-lamp.sh", "os/tools/native-sim-bundle.sh") and tools(name, text) != text:
                 print(name, "stale simulator kit inputs")
                 changed.append(name)
