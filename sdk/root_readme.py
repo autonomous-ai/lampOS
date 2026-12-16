@@ -48,9 +48,9 @@ ROBOTS = """<p align="center"><b>Runs on these robots</b> · <a href="robots/_te
 <table align="center">
   <tr>
     <td align="center"><a href="robots/lamp"><img src="robots/lamp/images/lamp-white.webp" alt="Lamp, a white desk lamp on a jointed arm" height="160"><br><b>Lamp</b></a><br>available</td>
+    <td align="center"><img src="sdk/media/intern.webp" alt="Intern, a black pyramid with a glowing tip" height="160"><br><b>Intern</b><br>coming</td>
     <td align="center"><a href="robots/reachy-mini"><img src="robots/reachy-mini/images/reachy-mini.webp" alt="Reachy Mini, a small white robot with two antennas" height="160"><br><b>Reachy Mini</b></a><br>preview</td>
     <td align="center"><a href="robots/unitree-go2w"><img src="robots/unitree-go2w/images/go2-w-tile.webp" alt="Unitree Go2-W, a four-legged robot on wheels" height="160"><br><b>Unitree Go2-W</b></a><br>in development</td>
-    <td align="center"><img src="sdk/media/intern.webp" alt="Intern, a black pyramid with a glowing tip" height="160"><br><b>Intern</b><br>coming</td>
   </tr>
 </table>
 """
