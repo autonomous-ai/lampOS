@@ -1,8 +1,12 @@
 # Return checks for #10966
 
 Bench only. Use disposable isolated ARM64 guests with the synthetic marker
-and hostname checked by guest-people. Keep the observer's health checks
-and external signature verification. These fixtures never install a build,
+and hostname checked by guest-people. Both tools require the bench VM
+check (`systemd-detect-virt --vm --quiet`), only loopback, a nonempty
+regular `/opt/pai-bench/receipt.json` and the synthetic marker
+`/run/pai-guest-rollback` readable by the fixture user on each boot.
+Only the original test host and the 21615 stock guest identity are accepted.
+Keep the observer's health checks and external signature verification. These fixtures never install a build,
 edit updater receipts or sign a grant. Run each leg on separate fresh clones
 of both baselines. Keep all evidence private except counts and keyed digests.
 
@@ -46,7 +50,10 @@ dependencies. Only score forget on a build carrying #11190, and reversal
 on a build carrying #11216. Run the fixture with the memory and eyes
 writers stopped during each store operation. Restore their prior active
 set before invoking the updater. Use pristine 0700 store directories owned
-by the respective service users and no existing gallery. Never replace a
+by the respective service users and no existing gallery. On a dedicated
+21615 clone, substitute this seed for sample.py and its matching personal
+data observer. Keep the stock setup and updater checks. Do not run both
+seed routines. The ordinary update clone uses the standard seed unchanged. Never replace a
 gallery. Discard the clone on any error. Run actions as the numeric owner
 of the corresponding directory, for example from the bench folder as root.
 

@@ -116,12 +116,23 @@ fn snapshot(base: &Path, prefix: &str, key: &[u8; 32]) -> Result<Value> {
     Ok(json!(rows))
 }
 
+fn isolated(host: &str, interfaces: &[String], receipt: bool) -> bool {
+    matches!(host, "m3-trusted-test" | "lamp-f3a7") && interfaces == ["lo"] && receipt
+}
+
 fn run() -> Result<()> {
     if !cfg!(all(target_os = "linux", target_arch = "aarch64"))
-        || fs::read_to_string("/proc/sys/kernel/hostname")?.trim() != "m3-trusted-test"
+        || !isolated(
+            fs::read_to_string("/proc/sys/kernel/hostname")?.trim(),
+            &fs::read_dir("/sys/class/net")?
+                .map(|entry| entry.map(|e| e.file_name().to_string_lossy().into_owned()))
+                .collect::<std::io::Result<Vec<_>>>()?,
+            fs::symlink_metadata("/opt/pai-bench/receipt.json")
+                .is_ok_and(|m| m.is_file() && m.len() > 0),
+        )
         || fs::read_to_string("/run/pai-guest-rollback")?.trim() != "synthetic stores only"
         || !Command::new("systemd-detect-virt")
-            .arg("--quiet")
+            .args(["--vm", "--quiet"])
             .status()?
             .success()
     {
@@ -205,4 +216,14 @@ fn two_scopes_one_deleted_one_extended() -> Result<()> {
     assert_ne!(live[1][2], before[1][2]);
     assert_eq!(after, get("lampos")?);
     Ok(())
+}
+
+#[test]
+fn synthetic_identity_requires_a_receipt_and_only_loopback() {
+    for host in ["lamp-f3a7", "m3-trusted-test"] {
+        assert!(isolated(host, &["lo".into()], true));
+        assert!(!isolated(host, &["lo".into(), "eth0".into()], true));
+        assert!(!isolated(host, &["lo".into()], false));
+    }
+    assert!(!isolated("other", &["lo".into()], true));
 }

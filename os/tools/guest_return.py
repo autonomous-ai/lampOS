@@ -132,10 +132,14 @@ def people(before, live, kept, forgot, backup, written, retained, restored):
 def main(mode, *args):
     if mode == "capture":
         folder, pin = args
-        require(os.uname().nodename == "m3-trusted-test"
+        receipt = Path("/opt/pai-bench/receipt.json")
+        require(sys.platform == "linux" and os.uname().machine == "aarch64"
+                and os.uname().nodename in ("m3-trusted-test", "lamp-f3a7")
+                and os.listdir("/sys/class/net") == ["lo"]
+                and receipt.is_file() and not receipt.is_symlink() and receipt.stat().st_size > 0
                 and Path("/run/pai-guest-rollback").read_text().strip() == "synthetic stores only",
                 "wrong guest")
-        subprocess.run(["systemd-detect-virt", "--quiet"], check=True)
+        subprocess.run(["systemd-detect-virt", "--vm", "--quiet"], check=True)
         units = subprocess.check_output(["systemctl", "list-units", "--state=active", "--no-legend",
                                          "--plain", "--no-pager", "pai-*.service", "pai.target",
                                          "lampos.target"], text=True, timeout=15)
