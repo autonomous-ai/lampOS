@@ -37,9 +37,7 @@ uv pip install physical-ai-sdk==0.1.113rc3
 
 Other ways to get Python 3.10+: [Python setup](../../sdk/guide/python-setup.md).
 
-**2. Turn it on:** in the app, open your lamp → `</>` → **Connect SDK**.
-
-**3. If you have a lamp, find it by the name on its label:**
+**2. With a lamp:** in the app, open your lamp → `</>` → **Connect SDK**, then find it by the name on its label:
 
 <!-- checked: read-only -->
 ```sh
@@ -56,7 +54,7 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**4. No lamp?** In a second terminal, run:
+**3. Without a lamp:** in a second terminal, run:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
@@ -65,11 +63,11 @@ curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/t
 It starts a simulated lamp on your computer. Then paste the `export ROBOT=…` line it prints into your
 first terminal. `pai mirror` shows it in 3D. Port taken? End with `| bash -s -- --kit=PORT`.
 
-Or own one from our website, [autonomous.ai/lamp](https://www.autonomous.ai/lamp), and go back to step 3.
+Or own one from our website, [autonomous.ai/lamp](https://www.autonomous.ai/lamp), and go back to step 2.
 
 **For the simulated lamp, to hear and talk, get a key** at https://www.autonomous.ai/api-keys/lamp-hackathon: your
 email, the link it sends you, **Get my key**. Copy it; it shows once. Put it in a `.env` file in the folder you
-run step 4 from (the virtual lamp of kit 0.1.99 and newer; a real lamp needs no `.env`):
+run step 3 from (the virtual lamp of kit 0.1.99 and newer; a real lamp needs no `.env`):
 
 ```text
 LAMP_RELAY_KEY=your-key
