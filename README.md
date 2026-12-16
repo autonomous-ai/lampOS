@@ -134,7 +134,7 @@ Python, JavaScript or [any language](sdk/reference/wire.md) over WebSocket.
 
 ### Part 1: CLI
 
-No code: the `pai` command, about 5 minutes a step. Lessons use the desk lamp or the simulator. On a robot without an arm or a light ring, skip those steps.
+Control your robot from the terminal. No code.
 
 1. [At a glance](sdk/guide/tutorials/cli/01-at-a-glance.md): find your robot, see what it has.
 2. [Topics](sdk/guide/tutorials/cli/02-topics.md): read what the robot senses, live.
@@ -147,8 +147,7 @@ No code: the `pai` command, about 5 minutes a step. Lessons use the desk lamp or
 
 ### Part 2: Physical Skills
 
-Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
-two small files, no code. Try them on the [full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) first.
+Make your robot move, light up and speak with two small files. No code. No robot? Use the [virtual lamp](os/crates/sim/README.md#without-a-build-or-docker).
 
 1. [Physical Skills on your robot](sdk/guide/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](sdk/guide/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
@@ -159,7 +158,7 @@ two small files, no code. Try them on the [full virtual lamp](os/crates/sim/READ
 
 ### Part 3: Code your robot
 
-Each step does in Python what its Part 1 twin did. [Other languages](sdk/reference/wire.md) talk to the bridge directly.
+The same steps in Python. [Other languages](sdk/reference/wire.md).
 
 1. [Connect](sdk/guide/tutorials/01-connect.md): your first program.
 2. [Topics](sdk/guide/tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -173,9 +172,7 @@ Each step does in Python what its Part 1 twin did. [Other languages](sdk/referen
 
 ### Part 4: Build full programs
 
-Complete programs, simple to advanced, in [examples/](sdk/examples/).
-Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai sim`,
-[play the room yourself](sdk/guide/concepts.md#real-lamp-and-simulated-lamp-pai-sim).
+Complete programs in [examples/](sdk/examples/), simple to advanced.
 
 1. [Hello nod](sdk/examples/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](sdk/examples/new_gesture.py): a gesture of your own.
@@ -193,7 +190,7 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai s
 
 ### Deploy on your robot
 
-Runs on the robot, no laptop needed.
+Run it on the robot, no laptop needed.
 
 1. **A Physical Skill:** `pai skill push pep-talk` ([Part 2](#part-2-physical-skills)).
 2. **A program:** `pai deploy my_program.py`. Then `pai logs my_program` and `pai stop my_program` ([guide](sdk/guide/cli.md#deploy--put-a-program-on-the-lamp)).
