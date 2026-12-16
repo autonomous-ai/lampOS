@@ -43,7 +43,7 @@ uv pip install physical-ai-sdk==0.1.113rc3
 
 Other ways to get Python 3.10+: [Python setup](../../sdk/guide/python-setup.md).
 
-**2. With a lamp:** in the app, open your lamp → `</>` → **Connect SDK**, then find it by the name on its label:
+**2. Start with a real lamp:** in the app, open your lamp → `</>` → **Connect SDK**, then find it by the name on its label:
 
 <!-- checked: read-only -->
 ```sh
