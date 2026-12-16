@@ -62,3 +62,13 @@ and the caller's cgroup, read as the call arrives, is exactly
 suits a tool run by hand, such as the eyes' `eyes/who`. A subscriber's
 writer list never admits it. A test names such a caller by the unit
 `service::TEST_BY_HAND`.
+
+## A developer's own user
+
+`Writer::same_user()` admits any process of the user the server runs as,
+whatever its unit: for a developer's stand-in alone, such as the
+simulator's eyes, never a product service. On Linux the kernel names the
+uid. Off Linux, where it names nobody, a private server that lists it takes
+the caller its reply socket names, owned by the same user: compiled only
+off Linux (`service::GUESSES_SAME_USER_CALLERS`, bus.md "On a developer's
+machine").

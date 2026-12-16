@@ -941,10 +941,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         );
         // A model that cannot be had (no network on the first run, a stalled one, a full disk) leaves the lamp running with its stand-in
         // face: real faces are an extra, and the rest of the lamp does not wait for them.
-        match pai_sim::faces::Eyes::start(&sight, &folder, switches, dir) {
+        match pai_sim::faces::Eyes::start(&sight, &folder, switches, dir, &bus_root) {
             Err(why) => {
                 eprintln!("{}", pai_sim::faces::off_line(&why, &folder, switches.who));
-                // Nothing serves the eyes' socket now, so the voice (not started yet) is not told of it, at this start or a later one.
+                // Nothing serves the eyes' who service now, so the voice (not started yet) is not told of eyes, at this start or a later one.
                 if let Some(plan) = &mut voice_plan {
                     plan.who_socket = None;
                 }
@@ -1352,7 +1352,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 }
             );
         }
-        if !recognising && let Err(error) = pai_sim::kit_stand_ins::who(&run) {
+        if !recognising && let Err(error) = pai_sim::kit_stand_ins::who(&run, &bus_root) {
             eprintln!("pai-sim: eyes/who has no stand-in: {error}");
         }
         kit = Some(

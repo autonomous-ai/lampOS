@@ -798,3 +798,33 @@ fn a_looks_round_trip_on_a_stream_and_on_a_private_call() {
         "  of which: the call with nothing attached p50 {c50:.3} ms p95 {c95:.3} ms max {cmax:.3} ms; the two files alone, made, sealed and read, p50 {f50:.3} ms p95 {f95:.3} ms max {fmax:.3} ms"
     );
 }
+
+/// The guess is never built for Linux, where the kernel names every caller
+/// and every product runs: a Linux test build that had it fails to compile.
+#[cfg(target_os = "linux")]
+const _: () = assert!(!GUESSES_SAME_USER_CALLERS);
+
+/// A private service listing `Writer::same_user` takes a call from a process
+/// of its own user, with no unit (on Linux as the kernel names it; off Linux
+/// as its reply socket names it, `GUESSES_SAME_USER_CALLERS`). One listing
+/// only units refuses the same call, there and here.
+#[test]
+fn a_same_user_service_takes_its_own_users_call_and_no_other_does() {
+    let root = Root::new();
+    let mut server =
+        Server::bind_private(&root.0, NAME, TY, "memory", &[Writer::same_user()]).unwrap();
+    let task = call(root.client(true), "mine");
+    let req = server.recv(WAIT).unwrap().unwrap();
+    assert_eq!(req.caller.uid, rustix::process::geteuid().as_raw());
+    assert_eq!(req.body, json!("secret"));
+    server.reply(req, Ok(json!("answered"))).unwrap();
+    assert_eq!(task.join().unwrap().unwrap(), json!("answered"));
+    drop(server);
+    let root = Root::new();
+    let mut server = Server::bind_private(&root.0, NAME, TY, "memory", ALLOWED).unwrap();
+    let task = call(root.client(true), "theirs");
+    assert!(server.recv(WAIT).unwrap().is_none());
+    // Refused on Linux (`not allowed`); off Linux, no caller named, never
+    // answered.
+    assert!(task.join().unwrap().is_err());
+}

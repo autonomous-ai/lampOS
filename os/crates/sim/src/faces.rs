@@ -118,7 +118,11 @@ struct Worker {
 }
 
 impl Worker {
-    fn load(folder: &Path, switches: Switches, who_dir: Option<&Path>) -> Result<Worker, String> {
+    fn load(
+        folder: &Path,
+        switches: Switches,
+        who_dir: Option<(&Path, &Path)>,
+    ) -> Result<Worker, String> {
         let detector = Detector::load(&models::ensure(folder, models::DETECTOR)?)
             .map_err(|error| format!("the face detector: {error}"))?;
         let mesh = if switches.mouth {
@@ -138,10 +142,10 @@ impl Worker {
             None
         };
         let who = match who_dir.filter(|_| switches.who) {
-            Some(dir) => Some((
+            Some((dir, bus_root)) => Some((
                 Recogniser::load(&models::ensure(folder, models::SFACE)?)
                     .map_err(|error| format!("the face recogniser: {error}"))?,
-                Recognition::open(dir)?,
+                Recognition::open(dir, bus_root)?,
             )),
             None => None,
         };
@@ -247,14 +251,16 @@ pub struct Eyes {
 }
 
 impl Eyes {
-    /// Loads the models (fetching the missing ones, once) and starts looking at `sight`. An error says what is missing and how to have it.
+    /// Loads the models (fetching the missing ones, once) and starts looking at `sight`; with `who`, recognition answers the voice on
+    /// the run's bus at `bus_root`. An error says what is missing and how to have it.
     pub fn start(
         sight: &Path,
         models_folder: &Path,
         switches: Switches,
         lamp_dir: &Path,
+        bus_root: &Path,
     ) -> Result<Eyes, String> {
-        let mut worker = Worker::load(models_folder, switches, Some(lamp_dir))?;
+        let mut worker = Worker::load(models_folder, switches, Some((lamp_dir, bus_root)))?;
         let latest = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
         let (sight, shared, flag) = (sight.to_owned(), Arc::clone(&latest), Arc::clone(&stop));

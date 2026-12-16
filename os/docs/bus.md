@@ -801,6 +801,21 @@ was not timed apart. The call with nothing attached takes 0.106 ms at p50. A
 Mac number says nothing about a lamp: its temporary files and its descriptor
 passing are far slower than a memory file.
 
+### On a developer's machine
+
+A private service takes a call only from the callers it lists, as the
+kernel names each one (`SCM_CREDENTIALS` and the caller's cgroup). Only
+Linux names callers. For a developer's own stand-in, the simulator's eyes
+under `make sim` for instance, a service may list `Writer::same_user()`:
+any process of the user it runs as, whatever its unit. On Linux that is
+the uid the kernel names. Off Linux (a Mac), where the kernel names nobody,
+such a service takes the caller its reply socket names (the one
+`rpc.<pid>.<boot>.sock` for the request's boot, which must be owned by the
+same user). That guess is **dev-only**: it is compiled only off Linux
+(`#[cfg(not(target_os = "linux"))]`, `service::GUESSES_SAME_USER_CALLERS`,
+and a Linux test build that had it would not compile), and no product service lists
+`Writer::same_user()`. Every lamp runs Linux, where it does not exist.
+
 ### Moving from sockets
 
 Programs add bus endpoints alongside existing sockets. Each caller moves

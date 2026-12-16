@@ -2256,12 +2256,14 @@ goes.
     `pai`) is gone: the bus checks only that a private service is one
     uid's, so any program running as `pai` could serve `eyes/who` while
     the eyes are stopped. The eyes answer those frames `disabled` today.
-  - **The laptop simulator** (`pai-sim --faces=who`) still serves the
-    socket, which the voice no longer asks: a private bus service needs the
-    kernel to name each caller, which only Linux does
-    (`SCM_CREDENTIALS`), so on a Mac no call to the eyes can be answered.
-    Until the bus has a way for a developer's machine, `--faces=who`
-    remembers no face for the voice.
+  - **The laptop simulator** (`pai-sim --faces=who`) serves `eyes/who`
+    and `eyes/known` on the run's bus, taking the developer's own
+    processes (`pai_bus::Writer::same_user`). Only Linux names a caller
+    (`SCM_CREDENTIALS`); on a Mac the bus takes such a service's caller by
+    its reply socket, owned by the same user, compiled only off Linux
+    (bus.md "On a developer's machine"), so `--faces=who` remembers faces
+    for the voice on both. The kit's stand-in (`--kit` without `who`)
+    answers `eyes/who` on the bus too, knowing nobody.
 
 ### Held through a miss
 
