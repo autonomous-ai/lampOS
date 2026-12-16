@@ -56,6 +56,37 @@ các đơn vị cổng và tập lệnh hỗ trợ đã cài. Nếu đơn vị �
 không xác định hoặc đích đã có dữ liệu, tác vụ dừng lại. Tác vụ không chạy
 trình cài đặt tác nhân.
 
+### Di chuyển dữ liệu riêng
+
+Trước khi chuyển dữ liệu sang tên mới hoặc trả về tên cũ, tác vụ chặn ghi,
+dừng các nguồn kích hoạt rồi liệt kê các dịch vụ đã nạp. Với cả tên cũ và
+tên mới, tác vụ dừng các dịch vụ đang chạy hoặc đang chuyển trạng thái thuộc
+các mẫu đã duyệt, kể cả ứng dụng và yêu cầu quản lý kỹ năng đã tiếp nhận.
+Tác vụ kiểm tra tên, trạng thái và cả hai mã tiến trình của từng phiên bản
+rồi liệt kê lại dịch vụ. Tác vụ tiếp tục chặn ghi nếu có dịch vụ theo mẫu
+lạ đang chạy, thiếu bằng chứng hoặc có tiến trình ghi xuất hiện muộn.
+Thông báo lỗi không ghi tên từng phiên bản.
+
+Trình cập nhật đổi tên từng kho dữ liệu trên cùng một hệ thống tệp.
+Ví dụ, thư mục `/var/lib/lampos-memory` trở thành `/var/lib/pai-memory`
+và giữ nguyên inode. Chỉ có một kho bộ nhớ. Đường dẫn cũ không giữ
+bản sao dự phòng. Nếu đích đã tồn tại hoặc hai đường dẫn nằm trên hai
+điểm gắn kết khác nhau, tác vụ dừng lại.
+
+Trước khi đổi tên, trình cập nhật ghi hướng di chuyển, mã thiết bị và
+inode của từng kho vào nhật ký. Sau mỗi lần đổi tên, trình cập nhật đồng bộ
+cả hai thư mục cha. Khi khôi phục sau khi mất điện, trình cập nhật kiểm tra
+cả đường dẫn cũ lẫn đường dẫn mới. Mỗi kho đã ghi trong nhật ký phải nằm
+ở đúng một trong hai vị trí và khớp với mã thiết bị và inode đã ghi.
+Nếu không, tác vụ dừng để kiểm tra.
+
+Khi quay lại phiên bản cũ sau khi đã chuyển xong, trình cập nhật kiểm kê
+lại dữ liệu hiện có rồi di chuyển các kho về đường dẫn cũ theo thứ tự
+ngược lại. Nhờ vậy, những thay đổi đã lưu sau khi chuyển vẫn còn và
+các mục đã xóa không xuất hiện trở lại.
+
+### Cài đặt và khôi phục chương trình
+
 Khi các tiến trình ghi đã dừng, tác vụ kiểm tra chương trình đã ký và tệp đi
 kèm, giữ lại quy tắc khởi động và tập lệnh cũ, rồi đổi tên biến và đường dẫn
 socket trong hai tệp cấu hình bổ sung của Control. Đơn vị, lựa chọn bản phát
@@ -68,8 +99,9 @@ nội bộ qua cổng 18789. Các cổng đã tắt không cần chạy.
 
 Khi khôi phục, tác vụ giữ cùng khóa và dùng bản ghi ban đầu để thu hồi chương
 trình mới, phục hồi cấu hình và tập lệnh cũ, rồi kiểm tra danh sách đơn vị và
-liên kết kích hoạt ban đầu. Nếu tệp đã thay đổi, quá trình tự động dừng để
-kiểm tra. Không sửa biên nhận hoặc tự gỡ chặn.
+liên kết kích hoạt ban đầu. Nếu tệp chương trình đã chuẩn bị có thay đổi ngoài
+dự kiến, quá trình khôi phục tự động dừng để kiểm tra. Không sửa biên nhận
+hoặc tự gỡ chặn.
 
 Trước khi sao chép chương trình, tác vụ dành một thư mục riêng cho bản dựng
 đã ký và ghi lại mã thiết bị cùng inode của từng tệp rỗng. Khi khôi phục,
@@ -79,12 +111,3 @@ Với cấu hình và trình khởi chạy, tác vụ chỉ xóa tệp tạm ở
 dành sẵn nếu chủ sở hữu, quyền và các byte đầu đều khớp. Thư mục cấu hình
 chỉ bị xóa khi rỗng và chưa tồn tại trước lúc chuyển. Nếu có mục lạ hoặc
 tệp chương trình bị thay thế, cần kiểm tra trước khi tiếp tục.
-
-Trước khi sao chép hoặc chuyển ngược, tác vụ đặt rào chắn, dừng các nguồn
-kích hoạt rồi liệt kê dịch vụ đã nạp. Với cả tên cũ và tên mới, tác vụ
-dừng các phiên bản dịch vụ đang chạy hoặc đang chuyển trạng thái thuộc
-các mẫu đã duyệt, kể cả ứng dụng và yêu cầu quản lý kỹ năng đã tiếp nhận.
-Tác vụ kiểm tra tên, trạng thái và cả hai mã tiến trình của từng phiên bản
-rồi liệt kê lại dịch vụ. Rào chắn vẫn giữ nguyên nếu có dịch vụ theo mẫu
-lạ đang chạy, thiếu bằng chứng hoặc có tiến trình ghi xuất hiện muộn.
-Thông báo lỗi không ghi tên từng phiên bản.
