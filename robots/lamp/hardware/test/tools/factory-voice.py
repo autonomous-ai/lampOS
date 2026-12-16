@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# factory-voice.py — the factory steps (lampOS/deploy/factory/steps.sh) with
+# factory-voice.py — the factory steps (os/deploy/factory/steps.sh) with
 # each step told to the person at the lamp on the lamp's own speaker, so the
 # prompt reaches them as it is needed, not on a console across the bench
 # (#3576; on #3530 the self-test's 20 s touch window closed four times before

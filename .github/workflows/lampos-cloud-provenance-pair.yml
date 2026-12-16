@@ -6,11 +6,11 @@ on:
   pull_request:
     branches: ['lamp-voice']
     paths:
-      - 'lampOS/crates/cloud/tests/release_pair*'
-      - 'lampOS/crates/cloud/tests/release_pair/**'
-      - 'lampOS/crates/cloud/Cargo.toml'
-      - 'lampOS/Cargo.toml'
-      - 'lampOS/Cargo.lock'
+      - 'os/crates/cloud/tests/release_pair*'
+      - 'os/crates/cloud/tests/release_pair/**'
+      - 'os/crates/cloud/Cargo.toml'
+      - 'os/Cargo.toml'
+      - 'os/Cargo.lock'
       - '.github/workflows/lampos-cloud-provenance-pair.yml'
   workflow_dispatch:
 
@@ -64,13 +64,13 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            lampOS/target
+            os/target
           key: lampos-cloud-provenance-pair-${{ github.sha }}
           restore-keys: |
-            lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
+            lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
             lampos-arm64-u2204-
       - name: build and select the exact integration-test artifact
-        working-directory: lampOS
+        working-directory: os
         shell: bash
         run: |
           set -euo pipefail
@@ -97,7 +97,7 @@ jobs:
           test_binary=$(jq -er .executable "$PAIR_HOST/evidence/selected-artifact.json")
           test -f "$test_binary" && test ! -L "$test_binary" && test -x "$test_binary"
           case "$(realpath "$test_binary")" in
-            "$GITHUB_WORKSPACE"/lampOS/target/release/deps/*) ;;
+            "$GITHUB_WORKSPACE"/os/target/release/deps/*) ;;
             *) echo 'test artifact is outside the selected release target' >&2; exit 1 ;;
           esac
           install -m 0555 "$test_binary" "$PAIR_HOST/input/cloud-release-pair"

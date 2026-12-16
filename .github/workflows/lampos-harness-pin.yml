@@ -8,7 +8,7 @@ name: lampOS Harness pin
 # than the build's pin (`product::VERSION`), it:
 #   1. copies the CLI manifest, Harness's installer and the four manifests the
 #      installer reads (the Node runtime, tmux, grid and hn) into
-#      `lampOS/deploy/harness/`, after checking every file they name for a
+#      `os/deploy/harness/`, after checking every file they name for a
 #      lamp (the CLI's files, each manifest's linux-arm64 build) against its
 #      sha256 (and size, where the manifest gives one). A lamp downloads those
 #      files from the host the copy names, and some lamps cannot reach
@@ -37,7 +37,7 @@ name: lampOS Harness pin
 #
 # A dispatch with `proof: true` proves that token and nothing else: it skips
 # Harness's manifests and the open-PR check, and opens a DRAFT PR from
-# `ci/pin-proof-<run id>` that adds one note under lampOS/docs/ (so the doc
+# `ci/pin-proof-<run id>` that adds one note under os/docs/ (so the doc
 # links check starts on it). It never touches a `ci/harness-pin-*` branch or
 # closes a pin PR. Close the draft, with its branch, once its checks started.
 #   gh workflow run lampos-harness-pin.yml --ref lamp-voice -f proof=true
@@ -81,7 +81,7 @@ jobs:
           python3 -I - <<'PY'
           import datetime, hashlib, json, os, pathlib, re, sys, urllib.error, urllib.request
 
-          ROOT = pathlib.Path("lampOS")
+          ROOT = pathlib.Path("os")
           PRODUCT = ROOT / "crates/update/src/harness_install/product.rs"
           INSTALL_RS = ROOT / "crates/update/src/install.rs"
           DEPLOY = ROOT / "deploy/harness"
@@ -314,7 +314,7 @@ jobs:
 
       - name: lamp-update's harness_install tests
         if: steps.pin.outputs.changed == 'true'
-        working-directory: lampOS
+        working-directory: os
         run: cargo test --locked -p lamp-update --lib harness_install
 
       - uses: docker/setup-qemu-action@v3
@@ -330,7 +330,7 @@ jobs:
           NEWEST: ${{ steps.pin.outputs.newest }}
         run: |
           set -eu
-          python3 -I -m http.server 8765 --bind 127.0.0.1 --directory lampOS/deploy/harness \
+          python3 -I -m http.server 8765 --bind 127.0.0.1 --directory os/deploy/harness \
             >/dev/null 2>&1 &
           server=$!
           trap 'kill "$server"' EXIT
@@ -341,7 +341,7 @@ jobs:
           # As a lamp's one-shot runs it: `sh <file>`, unattended, no terminal.
           # shellcheck disable=SC2086
           docker run --rm --platform linux/arm64 --network host \
-            -v "$PWD/lampOS/deploy/harness:/kit:ro" $envs \
+            -v "$PWD/os/deploy/harness:/kit:ro" $envs \
             -e INSTALLER="$INSTALLER" -e NEWEST="$NEWEST" \
             ubuntu:24.04 sh -euc '
               apt-get update -qq
@@ -390,14 +390,14 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$branch"
-          git add -A lampOS/deploy/harness lampOS/crates/update/src/harness_install/product.rs \
-            lampOS/docs/install.md
+          git add -A os/deploy/harness os/crates/update/src/harness_install/product.rs \
+            os/docs/install.md
           git commit -q -m "lampOS: the Harness pin moves to $NEWEST, copied by CI (#5957)"
           git push -q "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$branch"
           body=$(cat <<EOF
           The Harness pin moves from $PINNED to $NEWEST, copied by \`lampos-harness-pin.yml\` (#5957 part 1).
 
-          **Copied:** Harness's CLI manifest, its installer and the four manifests the installer reads, into \`lampOS/deploy/harness/\`, with \`harness_install/product.rs\`'s paths and SHA-256s and the pinned version's lines in \`docs/install.md\`.
+          **Copied:** Harness's CLI manifest, its installer and the four manifests the installer reads, into \`os/deploy/harness/\`, with \`harness_install/product.rs\`'s paths and SHA-256s and the pinned version's lines in \`docs/install.md\`.
 
           **Checked in the workflow's run** ($RUN):
           - every file those manifests name for a lamp (the CLI's files, each linux-arm64 build), against its sha256 (and size);
@@ -438,7 +438,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$branch"
-          note=lampOS/docs/harness-pin-proof.md
+          note=os/docs/harness-pin-proof.md
           printf '# Harness pin proof\n\nOpened by %s to show that a PR opened with the pin App token starts its own checks (#5957). Not for merging.\n' "$RUN" > "$note"
           git add "$note"
           git commit -q -m "lampOS CI: a proof that the pin App's PR starts its own checks (#5957)"

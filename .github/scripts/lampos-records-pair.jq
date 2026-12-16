@@ -72,9 +72,9 @@ def selected($root): . as $rows
   | [$rows[]|select(.reason=="compiler-artifact" and .target.name=="release_pair_systemd")]
   | must(length==1; "ambiguous/missing current test executable") | .[0]
   | must(.target.kind==["test"] and .profile.test==true
-      and .target.src_path==($root+"/lampOS/crates/records/tests/release_pair_systemd.rs")
+      and .target.src_path==($root+"/os/crates/records/tests/release_pair_systemd.rs")
       and (.executable|type)=="string"; "wrong test source/profile")
   | .executable as $exe
-  | must(($exe|startswith($root+"/lampOS/target/debug/deps/release_pair_systemd-"))
-      and ($exe|ltrimstr($root+"/lampOS/target/debug/deps/")|test("^release_pair_systemd-[a-f0-9]+$"))
+  | must(($exe|startswith($root+"/os/target/debug/deps/release_pair_systemd-"))
+      and ($exe|ltrimstr($root+"/os/target/debug/deps/")|test("^release_pair_systemd-[a-f0-9]+$"))
       and (.filenames|index($exe))!=null; "wrong Cargo executable path") | $exe;

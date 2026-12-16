@@ -14,6 +14,6 @@ print(int(manifest["sequence"]), manifest["commit"])' "$work/lampos-manifest.jso
 tagged=$(gh api "repos/$repo/git/ref/tags/lampos-lamp-voice-$sequence" --jq .object.sha)
 [ "$tagged" = "$commit" ] || { echo "the stable manifest says $commit, the tag of build $sequence says $tagged" >&2; exit 1; }
 ready=false
-gh api "repos/$repo/contents/lampOS/tools/virtual-lamp/Dockerfile?ref=$commit" -H 'Accept: application/vnd.github.raw' > "$work/Dockerfile"
+gh api "repos/$repo/contents/os/tools/virtual-lamp/Dockerfile?ref=$commit" -H 'Accept: application/vnd.github.raw' > "$work/Dockerfile"
 if grep -q '^FROM common AS lite' "$work/Dockerfile" && grep -q '^FROM common AS full' "$work/Dockerfile"; then ready=true; fi
 printf 'sequence=%s\ncommit=%s\nready=%s\n' "$sequence" "$commit" "$ready"

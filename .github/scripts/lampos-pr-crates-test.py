@@ -28,7 +28,7 @@ def metadata():
         deps = {"user": [("leaf", None)], "build-user": [("user", "build")],
                 "dev-user": [("build-user", "dev")], "leaf": [("dev-user", None)]}.get(name, [])
         packages.append(dict(id=name + "-id", name=name,
-                             manifest_path=str(ROOT / "lampOS/crates" / name / "Cargo.toml"),
+                             manifest_path=str(ROOT / "os/crates" / name / "Cargo.toml"),
                              dependencies=[dict(name=n, kind=k, rename="alias") for n, k in deps]))
     return dict(packages=packages, workspace_members=[p["id"] for p in packages])
 
@@ -54,7 +54,7 @@ class Planning(unittest.TestCase):
     def tearDown(self):
         os.chdir(self.previous)
 
-    def run_plan(self, diff=b"M\0lampOS/crates/leaf/src/lib.rs\0", meta=None,
+    def run_plan(self, diff=b"M\0os/crates/leaf/src/lib.rs\0", meta=None,
                  git_error=False, cargo_error=False, parents=True, argv=(), raw_metadata=None):
         def git(*args):
             if git_error:
@@ -95,16 +95,16 @@ class Planning(unittest.TestCase):
         cases = [
             b"", b"M\0", b"M\0x", b"Q\0x\0", b"R100\0old\0",
             b"M\0\0", b"M\0../escape\0", b"M\0/a\0",
-            b"D\0lampOS/crates/leaf/gone.rs\0",
-            b"R100\0lampOS/crates/leaf/a\0lampOS/crates/user/a\0",
-            b"C75\0lampOS/crates/leaf/a\0lampOS/crates/user/a\0",
-            b"T\0lampOS/crates/leaf/a\0",
+            b"D\0os/crates/leaf/gone.rs\0",
+            b"R100\0os/crates/leaf/a\0os/crates/user/a\0",
+            b"C75\0os/crates/leaf/a\0os/crates/user/a\0",
+            b"T\0os/crates/leaf/a\0",
         ]
         cases += [b"M\0" + p.encode() + b"\0" for p in [
-            "lampOS/Cargo.lock", "lampOS/crates/leaf/Cargo.toml", "lampOS/.config/nextest.toml",
-            "lampOS/deploy/product/a", "lampOS/skills/x/SKILL.md", "outside.rs",
-            "lampOS/crates/msgs/a", "lampOS/crates/bus/a", "lampOS/crates/ipc/a",
-            "lampOS/dev/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
+            "os/Cargo.lock", "os/crates/leaf/Cargo.toml", "os/.config/nextest.toml",
+            "os/deploy/product/a", "os/skills/x/SKILL.md", "outside.rs",
+            "os/crates/msgs/a", "os/crates/bus/a", "os/crates/ipc/a",
+            "os/dev/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
         for diff in cases:
             with self.subTest(diff=diff):
                 result, _, calls = self.run_plan(diff=diff)
@@ -112,17 +112,17 @@ class Planning(unittest.TestCase):
                 self.assertEqual(calls, 0)
 
     def test_status_diagnostics_keep_both_paths(self):
-        _, evidence, _ = self.run_plan(b"R100\0lampOS/crates/leaf/a\0lampOS/crates/user/b\0")
-        self.assertEqual(evidence["changes"], [("R100", ("lampOS/crates/leaf/a", "lampOS/crates/user/b"))])
+        _, evidence, _ = self.run_plan(b"R100\0os/crates/leaf/a\0os/crates/user/b\0")
+        self.assertEqual(evidence["changes"], [("R100", ("os/crates/leaf/a", "os/crates/user/b"))])
 
     def test_unknown_owner(self):
-        result, evidence, _ = self.run_plan(b"M\0lampOS/crates/unknown/a.rs\0")
+        result, evidence, _ = self.run_plan(b"M\0os/crates/unknown/a.rs\0")
         self.assertEqual(result, selector.full())
         self.assertEqual(evidence["reason"], "unknown-owner")
 
     def test_spaces_controls_and_determinism(self):
-        a = b"M\0lampOS/crates/leaf/space \t\n\xff.rs\0"
-        b = b"A\0lampOS/crates/user/new.rs\0"
+        a = b"M\0os/crates/leaf/space \t\n\xff.rs\0"
+        b = b"A\0os/crates/user/new.rs\0"
         first = self.run_plan(a + b)
         self.meta["packages"].reverse()
         self.meta["workspace_members"].reverse()
@@ -132,7 +132,7 @@ class Planning(unittest.TestCase):
         self.assertIn("\\n", json.dumps(first[1], ensure_ascii=True))
 
     def test_docs_only_is_never_empty(self):
-        result, _, _ = self.run_plan(b"M\0lampOS/docs/unread.md\0")
+        result, _, _ = self.run_plan(b"M\0os/docs/unread.md\0")
         self.assertEqual(result["args"], selector.selected(selector.ALWAYS, selector.ALWAYS)["args"])
 
     def test_missing_history_and_command_failures(self):
@@ -192,23 +192,23 @@ class Contracts(unittest.TestCase):
         # enumerates tracked sources and reads matching lines from the worktree;
         # dynamic joins still require explicit registration in both contracts.
         paths = subprocess.check_output(
-            ["git", "ls-files", "-z", "--", "lampOS/crates/**/*.rs"], cwd=ROOT)
+            ["git", "ls-files", "-z", "--", "os/crates/**/*.rs"], cwd=ROOT)
         count = len([p for p in paths.split(b"\0") if p])
         lines = subprocess.check_output(
             ["git", "grep", "-I", "-h", "-e", "docs/", "-e", "builders/", "--",
-             "lampOS/crates/**/*.rs", ":(exclude)lampOS/crates/update/tests/it/ci_paths.rs"],
+             "os/crates/**/*.rs", ":(exclude)os/crates/update/tests/it/ci_paths.rs"],
             cwd=ROOT).decode(errors="replace")
         for line in lines.splitlines():
             for literal in line.split("//", 1)[0].split('"')[1::2]:
                 match = re.search(r"(?:^|/)((?:docs|builders)/[A-Za-z0-9_./-]+)$", literal)
                 if match and (match[1].startswith("builders/") or match[1].endswith(".md")):
-                    reads.add("lampOS/" + match[1])
+                    reads.add("os/" + match[1])
         self.assertGreater(count, 100)
-        self.assertIn("lampOS/docs/switches.md", reads)
+        self.assertIn("os/docs/switches.md", reads)
         for workflow in (ARM, CLIPPY):
             paths = re.findall(r"^      - '([^']+)'$", workflow.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0], re.M)
             for path in reads:
-                excluded = "!lampOS/builders/**" if "/builders/" in path else "!lampOS/docs/**/*.md"
+                excluded = "!os/builders/**" if "/builders/" in path else "!os/docs/**/*.md"
                 self.assertIn(excluded, paths)
                 self.assertNotIn(path, paths)
                 self.assertEqual(selector.whole_reason(path), "read-document", path)
@@ -246,8 +246,8 @@ class Contracts(unittest.TestCase):
         self.assertIn("lampos-pr-crates.py --quick", block)
         workflow = ("M", (".github/workflows/lampos-arm64.yml",))
         promote = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
-        leaf = ("M", ("lampOS/crates/leaf/Cargo.toml",))
-        move = ("R100", ("lampOS/crates/user/a.rs", "lampOS/crates/leaf/a.rs"))
+        leaf = ("M", ("os/crates/leaf/Cargo.toml",))
+        move = ("R100", ("os/crates/user/a.rs", "os/crates/leaf/a.rs"))
         tool = (".", ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"])
         with patch.object(selector, "changes") as changes, patch.object(
                 selector.subprocess, "check_output", return_value=json.dumps(metadata())) as cargo:
@@ -258,14 +258,14 @@ class Contracts(unittest.TestCase):
             cargo.assert_not_called()
             changes.return_value = [workflow, promote, leaf, move]
             self.assertEqual(list(selector.quick_tests([])),
-                             [("lampOS", ["-p", "leaf", "-p", "user"]), tool])
+                             [("os", ["-p", "leaf", "-p", "user"]), tool])
             cargo.side_effect = subprocess.CalledProcessError(1, "cargo")
             with self.assertRaises(subprocess.CalledProcessError):
                 selector.main(["--quick"])
 
     def test_quick_voice_only_links_while_mixed_owners_still_run(self):
-        voice = ("M", ("lampOS/crates/voice/src/lib.rs",))
-        bus = ("M", ("lampOS/crates/bus/src/lib.rs",))
+        voice = ("M", ("os/crates/voice/src/lib.rs",))
+        bus = ("M", ("os/crates/bus/src/lib.rs",))
         tool = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
         owners = {"crates/voice": "lamp-voice", "crates/bus": "lamp-bus"}
         with patch.object(selector, "changes") as changes, patch.object(
@@ -274,7 +274,7 @@ class Contracts(unittest.TestCase):
                 selector.subprocess, "run") as run:
             changes.return_value = [voice]
             self.assertEqual(list(selector.quick_tests([])),
-                             [("lampOS", ["-p", "lamp-voice", "--no-run"])])
+                             [("os", ["-p", "lamp-voice", "--no-run"])])
             changes.return_value = [voice, bus, tool]
             selector.main(["--quick"])
         self.assertEqual([c.args[0] for c in run.call_args_list], [
@@ -287,14 +287,14 @@ class Contracts(unittest.TestCase):
 
     def test_quick_commands_keep_workspace_config_and_tool_manifest(self):
         tool = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
-        targets = [("lampOS", ["-p", "lamp-bus"]), (".", tool)]
+        targets = [("os", ["-p", "lamp-bus"]), (".", tool)]
         with patch.object(selector, "quick_tests", return_value=targets), patch.object(
                 selector.subprocess, "run") as run:
             selector.main(["--quick"])
         self.assertEqual([(c.args[0], c.kwargs) for c in run.call_args_list], [
-            (["cargo", "clean", "--profile", "dev"], dict(cwd="lampOS", check=True)),
+            (["cargo", "clean", "--profile", "dev"], dict(cwd="os", check=True)),
             (["cargo", "test", "--locked", "-p", "lamp-bus", "--", "--test-threads=1"],
-             dict(cwd="lampOS", check=True)),
+             dict(cwd="os", check=True)),
             (["cargo", "test", "--locked", *tool, "--", "--test-threads=1"],
              dict(cwd=".", check=True)),
         ])
@@ -314,14 +314,14 @@ class Contracts(unittest.TestCase):
                 env = {**os.environ, "PATH": str(tmp) + os.pathsep + os.environ["PATH"],
                        "RUNNER_TEMP": str(tmp), "PROBE": str(tmp / "args")}
                 env.update({"PICKED_" + k.upper(): v for k, v in plan.items()})
-                result = subprocess.run(["bash", "-e", "-c", script], cwd=ROOT / "lampOS",
+                result = subprocess.run(["bash", "-e", "-c", script], cwd=ROOT / "os",
                                         env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 args = json.loads((tmp / "args").read_text())
                 self.assertEqual(args[args.index("-E") + 1],
                                  base + " & (" + selector.validate(plan)["filter"] + ")")
                 env["FAIL"] = "7"
-                self.assertEqual(subprocess.run(["bash", "-e", "-c", script], cwd=ROOT / "lampOS",
+                self.assertEqual(subprocess.run(["bash", "-e", "-c", script], cwd=ROOT / "os",
                                                env=env, capture_output=True).returncode, 7)
 
     def test_planner_crash_discards_partial_output(self):
@@ -345,7 +345,7 @@ class Contracts(unittest.TestCase):
         base = "not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process))"
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
-            (tmp / "lampOS").mkdir()
+            (tmp / "os").mkdir()
             scripts = tmp / ".github/scripts"
             scripts.mkdir(parents=True)
             validator = scripts / "lampos-pr-crates.py"
@@ -366,7 +366,7 @@ class Contracts(unittest.TestCase):
                 for exit_code in (0, 7):
                     with self.subTest(failure=failure, nextest_exit=exit_code):
                         (tmp / "args").unlink(missing_ok=True)
-                        result = subprocess.run(["bash", "-e", "-c", script], cwd=tmp / "lampOS",
+                        result = subprocess.run(["bash", "-e", "-c", script], cwd=tmp / "os",
                                                 env={**env, "FAIL": str(exit_code)},
                                                 capture_output=True, text=True, timeout=30)
                         self.assertEqual(result.returncode, exit_code, result.stderr)
@@ -393,8 +393,8 @@ class RealGit(unittest.TestCase):
                     cwd=tmp, env=env, check=True, capture_output=True, timeout=30).stdout
             git("init", "--template=", "--initial-branch=fixture")
             git("config", "diff.renames", "copies" if kind == "copy" else "true")
-            old_path = "lampOS/crates/leaf/src/old name.rs"
-            new_path = "lampOS/crates/user/src/new name.rs"
+            old_path = "os/crates/leaf/src/old name.rs"
+            new_path = "os/crates/user/src/new name.rs"
             old, new = tmp / old_path, tmp / new_path
             old.parent.mkdir(parents=True)
             new.parent.mkdir(parents=True)

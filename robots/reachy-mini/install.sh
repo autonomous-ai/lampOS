@@ -86,7 +86,7 @@ if [[ ! -e $etc/update/key.pub ]]; then install -m644 "$key" "$etc/update/key.pu
 install -m644 "$here"/reachy/{media.py,asound.conf} "$home/"
 # The media unit also identifies this Pollen-managed host to lamp-update.
 install -m644 "$here"/reachy/lampos-reachy-{media,privacy}.service "$units/"
-deploy=$here/../../lampOS/deploy/robots/reachy-mini
+deploy=$here/../../os/deploy/robots/reachy-mini
 dropin() {
     install -d "$units/$1.d"
     local dest="$units/$1.d/${2:-reachy}.conf"

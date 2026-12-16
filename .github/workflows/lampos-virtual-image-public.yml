@@ -2,7 +2,7 @@ name: lampOS virtual lamp image (public)
 
 # The virtual lamp anyone can pull (the first builder's yes, 8 Dec, on #9075): ghcr.io/<owner>/lampos-virtual-lamp, tags `stable` (lite) and `stable-full`,
 # built ONLY from the commit of the build the trains last promoted to the stable feed (.github/scripts/lampos-virtual-promoted.sh), each checked to hold no key,
-# token or credential (lampOS/tools/virtual-lamp/no-keys-check.sh, as the nightly's). A package of its own: the nightly CI images (lampos-virtual) are not
+# token or credential (os/tools/virtual-lamp/no-keys-check.sh, as the nightly's). A package of its own: the nightly CI images (lampos-virtual) are not
 # promoted builds and stay private. Published at 22:00 GMT+7 (the promote window closes at 21:00), only on the schedule on lamp-voice. `stable-<sha10>` and
 # `stable-full-<sha10>` name the same images by commit. A pull request that changes this file only reads which commit is promoted.
 on:
@@ -86,11 +86,11 @@ jobs:
           lfs: true
       - uses: docker/setup-buildx-action@v3
       - name: build the promoted commit's image (release, native)
-        run: docker buildx build --load --target "${{ matrix.flavour }}" -f promoted/lampOS/tools/virtual-lamp/Dockerfile -t lampos-virtual:test --build-arg JOBS=4 promoted
+        run: docker buildx build --load --target "${{ matrix.flavour }}" -f promoted/os/tools/virtual-lamp/Dockerfile -t lampos-virtual:test --build-arg JOBS=4 promoted
       - name: smoke test
-        run: bash promoted/lampOS/tools/virtual-lamp/smoke.sh lampos-virtual:test
+        run: bash promoted/os/tools/virtual-lamp/smoke.sh lampos-virtual:test
       - name: the image holds no key, token or credential
-        run: bash head/lampOS/tools/virtual-lamp/no-keys-check.sh lampos-virtual:test
+        run: bash head/os/tools/virtual-lamp/no-keys-check.sh lampos-virtual:test
       - run: docker save lampos-virtual:test | gzip > "$RUNNER_TEMP/image.tar.gz"
       - uses: actions/upload-artifact@v4
         with:

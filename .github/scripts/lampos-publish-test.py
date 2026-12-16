@@ -596,7 +596,7 @@ class PublicationTests(unittest.TestCase):
             (self.artifact / name).write_bytes((name + " fixture").encode())
         (self.artifact / "lamp-update").chmod(0o600)
         self.checksums()
-        self.classification = self.root / "lampOS/deploy/package-binaries.json"
+        self.classification = self.root / "os/deploy/package-binaries.json"
         self.classification.parent.mkdir(parents=True)
         self.classification.write_text(json.dumps(fixture_classification()))
         self.env = {P.ENABLE: "on", P.BOOTSTRAP: "off", P.SECRET: "not-a-real-key", "GH_TOKEN": "release-authorization-fixture", "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": P.REPO, "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/lamp-voice", "GITHUB_SHA": SHA, "GITHUB_RUN_NUMBER": "10", "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "1"}
@@ -657,7 +657,7 @@ class PublicationTests(unittest.TestCase):
         made = [call for call in self.fake.updater_calls if call[1] == "manifest"]
         self.assertEqual(len(made), 1)
         options = dict(zip(made[0][2::2], made[0][3::2]))
-        self.assertEqual(Path(options["--models"]), self.root.resolve() / "lampOS/deploy/product/models.json")
+        self.assertEqual(Path(options["--models"]), self.root.resolve() / "os/deploy/product/models.json")
 
     def test_excluded_bytes_are_verified_before_any_updater_execution(self):
         for name in sorted(EXCLUDED):

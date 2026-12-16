@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [lamp-voice]
     paths:
-      - 'lampOS/docs/**'
+      - 'os/docs/**'
       - '.github/scripts/docs-links/**'
       - '.github/workflows/lampos-doc-links.yml'
 

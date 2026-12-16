@@ -7,7 +7,7 @@ publish = false
 default-run = "lampos-promote"
 
 [dependencies]
-lamp-update = { path = "../../../lampOS/crates/update" }
+lamp-update = { path = "../../../os/crates/update" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ring = "0.17"

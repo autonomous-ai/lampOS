@@ -45,7 +45,7 @@ controls = Path("/opt/lampOS/controls/current")
 controls.mkdir(parents=True, exist_ok=True)
 shutil.copy("/bin/true", controls / "lamp-controls")
 for pattern in ("*.service", "*.target", "*.slice", "*.socket"):
-    for unit in Path("/src/lampOS/deploy/product").glob(pattern):
+    for unit in Path("/src/os/deploy/product").glob(pattern):
         shutil.copy(unit, "/etc/systemd/system")
 PY
 cat >/tmp/tools/systemctl <<'SH'
@@ -115,7 +115,7 @@ touch /tmp/fail
 if run; then exit 1; fi
 [[ $(tail -1 /tmp/calls) == 'stop lampos.target' ]]
 mkdir -p /tmp/robots/reachy-mini
-ln -s /src/lampOS /tmp/lampOS
+ln -s /src/os /tmp/os
 cp -R install.sh reachy /tmp/robots/reachy-mini/
 cd /tmp/robots/reachy-mini
 printf 'id="reachy-mini"\nname="Reachy"\n[voice]\n[agent]\ndefault="codex"\n' >robot.toml

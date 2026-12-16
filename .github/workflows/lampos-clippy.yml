@@ -3,7 +3,7 @@ name: lampOS clippy
 # Clippy over the whole lampOS workspace, every target, warnings as errors, on
 # x86 Linux, for every pull request into lamp-voice (and #1712's branch) and
 # every push to lamp-voice (the first builder, #1722, 20 Oct 2026 05:35). It is
-# the builders' gate (lampOS/docs/joining.md) for every crate at once. On 19
+# the builders' gate (os/docs/joining.md) for every crate at once. On 19
 # and 20 Oct two breaks passed unseen: a dead copy on lamp-voice (#2008), and
 # #1944's break of lamp-voice's tests on #1712, which ARM64 caught only on the
 # next pull request. ARM64 now builds the whole workspace and selects affected
@@ -25,13 +25,13 @@ name: lampOS clippy
 on:
   push:
     branches: ['lamp-voice']
-    paths: ['lampOS/**', '!lampOS/docs/**/*.md', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
+    paths: ['os/**', '!os/docs/**/*.md', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
   pull_request:
     branches: ['lamp-voice', 'first/voice-cascade-gemini']
     paths:
-      - 'lampOS/**'
-      - '!lampOS/docs/**/*.md'
-      - '!lampOS/builders/**'
+      - 'os/**'
+      - '!os/docs/**/*.md'
+      - '!os/builders/**'
       - '.github/workflows/lampos-clippy.yml'
       # The ARM64 workflow too: a pull request (or a train) of that file alone
       # otherwise starts ARM64 and no clippy, and the train bot waits for one
@@ -99,7 +99,7 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: bus names accepted by the product validator
-        working-directory: lampOS/tools/bus-name-check
+        working-directory: os/tools/bus-name-check
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/lamp-bus-name-check
         run: |
@@ -112,7 +112,7 @@ jobs:
           cargo fmt --manifest-path .github/tools/lampos-promote/Cargo.toml --check
           cargo clippy --locked --manifest-path .github/tools/lampos-promote/Cargo.toml --all-targets -- -D warnings
       - name: formatting (whole workspace, pinned Rust)
-        working-directory: lampOS
+        working-directory: os
         run: cargo +1.96.0 fmt --all --check
       - name: restore the cache
         id: cache
@@ -121,14 +121,14 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            lampOS/target
-          key: lampos-clippy-u2204-${{ hashFiles('lampOS/Cargo.lock') }}
+            os/target
+          key: lampos-clippy-u2204-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: |
             lampos-clippy-u2204-
       - name: unchanged source files get the cached build's times back
         run: python3 -I .github/scripts/lampos-source-times.py
       - name: clippy (every crate and target, warnings as errors)
-        working-directory: lampOS
+        working-directory: os
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: test affected crates on ordinary pull requests
         if: github.event_name == 'pull_request' && github.base_ref == 'lamp-voice' && !startsWith(github.head_ref, 'first/train-')
@@ -146,5 +146,5 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            lampOS/target
+            os/target
           key: ${{ steps.cache.outputs.cache-primary-key }}

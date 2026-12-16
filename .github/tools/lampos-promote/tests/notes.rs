@@ -246,7 +246,7 @@ fn the_list_is_in_plain_words_and_the_names_and_rows_are_for_developers() {
 /// one the product turns on is never listed, and the page's tables are read.
 #[test]
 fn on_this_repository_each_listed_switch_is_off_in_every_product_file() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let files = notes::product_files(&lamp_os).unwrap();
     assert!(files.contains_key("lamp-voice.service") && files.contains_key("store.env"));
@@ -299,7 +299,7 @@ fn on_this_repository_each_listed_switch_is_off_in_every_product_file() {
 /// (Second on #3976, 30 Oct 02:0x).
 #[test]
 fn on_this_repository_a_switch_on_by_default_is_not_listed() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let on = turned_on(&notes::product_files(&lamp_os).unwrap());
     let found = waiting(&page, &on);
@@ -321,7 +321,7 @@ fn on_this_repository_a_switch_on_by_default_is_not_listed() {
 /// product's own units (#8367), with the keys helper they place.
 #[test]
 fn on_this_repository_a_file_install_never_places_turns_nothing_on() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     assert!(lamp_os.join("deploy/product/own-keys-voice.conf").is_file());
     let files = notes::product_files(&lamp_os).unwrap();
@@ -345,7 +345,7 @@ fn on_this_repository_a_file_install_never_places_turns_nothing_on() {
 /// there (`LAMP_UPDATE_CDN_FEED`, #7728) counts as on, not as waiting.
 #[test]
 fn on_this_repository_the_carried_update_switch_file_turns_switches_on() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let files = notes::product_files(&lamp_os).unwrap();
     assert!(files.contains_key("update.env"), "update.env is not read");
@@ -366,7 +366,7 @@ fn on_this_repository_the_carried_update_switch_file_turns_switches_on() {
 /// (Second's P3 on #4666).
 #[test]
 fn a_file_with_an_installed_text_under_another_name_is_not_read() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let voice = std::fs::read_to_string(lamp_os.join("deploy/product/lamp-voice.service")).unwrap();
     let copy = tempfile::tempdir().unwrap();
     let product = copy.path().join("deploy/product");
@@ -383,7 +383,7 @@ fn a_file_with_an_installed_text_under_another_name_is_not_read() {
 /// counts of what waits are what's off (Reviewer-two's P3 on #4662).
 #[test]
 fn on_this_repository_no_switch_the_product_turns_on_is_counted_waiting() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let on = turned_on(&notes::product_files(&lamp_os).unwrap());
     let counted_waiting: Vec<String> = waiting(&page, &BTreeMap::new())
@@ -408,7 +408,7 @@ fn on_this_repository_no_switch_the_product_turns_on_is_counted_waiting() {
 /// with no unit setting it (#4735).
 #[test]
 fn on_this_repository_each_switch_is_counted_as_the_product_has_it() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let on = turned_on(&notes::product_files(&lamp_os).unwrap());
     let rows = notes::rows(&page);
@@ -467,7 +467,7 @@ fn proposed_wait_is_recognized_even_when_the_product_has_none() {
 /// six rows were, the voice-asked stand among them (Second's #4787).
 #[test]
 fn on_this_repository_no_switch_waiting_on_a_check_is_counted_off() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let rows = notes::rows(&page);
     for row in &rows {
@@ -498,7 +498,7 @@ fn on_this_repository_no_switch_waiting_on_a_check_is_counted_off() {
 /// `lamp-update.service` with no row (Tests-P1, #4755).
 #[test]
 fn on_this_repository_each_switch_a_product_file_turns_on_has_a_row() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     let list = page
         .split_once("Paths, sockets and test hooks (")
@@ -554,7 +554,7 @@ fn matches(pattern: &str, name: &str) -> bool {
 /// name, flag or code (the first builder on #3976, 29 Oct 23:4x).
 #[test]
 fn on_this_repository_each_listed_switch_has_a_plain_line() {
-    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     let page = std::fs::read_to_string(lamp_os.join("docs/switches.md")).unwrap();
     assert!(page.contains(&format!("\n{PLAIN}\n")));
     // Each row of the table is exactly two cells: a `|` inside a line would
@@ -615,7 +615,7 @@ fn visits_needs_the_producer_and_the_eyes_reading_its_file() {
 
 #[test]
 fn installed_service_settings_are_in_the_service_section() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lampOS");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
     for (unit, text) in notes::product_files(&root).unwrap() {
         if !unit.ends_with(".service") {
             continue;

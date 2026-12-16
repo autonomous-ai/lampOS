@@ -1,6 +1,6 @@
 # Codex trên Reachy Mini Wireless
 
-[English](README.md) · [Trình cài đặt](../../../lampOS/docs/install.md) · [Giao việc](../../../lampOS/docs/tasks.md)
+[English](README.md) · [Trình cài đặt](../../../os/docs/install.md) · [Giao việc](../../../os/docs/tasks.md)
 
 Chỉ thực hiện bước tùy chọn này sau khi cài bản lampOS có chữ ký cho Reachy,
 thiết lập chủ sở hữu và kiểm tra riêng giọng nói, camera, âm thanh. Giữ

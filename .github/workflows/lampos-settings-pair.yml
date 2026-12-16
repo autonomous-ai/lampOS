@@ -7,8 +7,8 @@ on:
   pull_request:
     branches: ['lamp-voice']
     paths:
-      - 'lampOS/crates/settings/tests/release_pair*'
-      - 'lampOS/crates/settings/tests/release_pair/**'
+      - 'os/crates/settings/tests/release_pair*'
+      - 'os/crates/settings/tests/release_pair/**'
       - '.github/workflows/lampos-settings-pair.yml'
   workflow_dispatch:
 
@@ -83,10 +83,10 @@ jobs:
           path: |
             /github/home/.cargo/registry
             /github/home/.cargo/git
-            lampOS/target
+            os/target
           key: lampos-settings-pair-${{ github.sha }}
           restore-keys: |
-            lampos-arm64-u2204-${{ hashFiles('lampOS/Cargo.lock') }}-
+            lampos-arm64-u2204-${{ hashFiles('os/Cargo.lock') }}-
             lampos-arm64-u2204-
       - name: fetch and verify the exact published Settings artifacts
         shell: bash
@@ -116,7 +116,7 @@ jobs:
             > /tmp/settings-pair-output/downloaded.sha256
           chmod 0555 /tmp/settings-pair-artifacts/{6408,6498} /tmp/settings-pair-artifacts
       - name: execute exactly two released Settings pair cases
-        working-directory: lampOS
+        working-directory: os
         shell: bash
         env:
           LAMP_COMPAT_OUTPUT: /tmp/settings-pair-output

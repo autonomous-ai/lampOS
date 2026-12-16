@@ -7,9 +7,9 @@ on:
   pull_request:
     branches: ['lamp-voice']
     paths:
-      - 'lampOS/crates/records/tests/release_pair_systemd*'
-      - 'lampOS/crates/records/tests/release_pair_systemd/**'
-      - 'lampOS/crates/records/tests/support/release_pair/**'
+      - 'os/crates/records/tests/release_pair_systemd*'
+      - 'os/crates/records/tests/release_pair_systemd/**'
+      - 'os/crates/records/tests/support/release_pair/**'
       - '.github/workflows/lampos-records-pair.yml'
       - '.github/scripts/lampos-records-pair*.sh'
       - '.github/scripts/lampos-records-pair*.jq'
@@ -31,7 +31,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_BUILD_JOBS: '2'
       CARGO_TERM_COLOR: never
-      CARGO_TARGET_DIR: ${{ github.workspace }}/lampOS/target
+      CARGO_TARGET_DIR: ${{ github.workspace }}/os/target
       PAIR_ROOT_OUTPUT: /run/lamp-records-pair-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
@@ -111,7 +111,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: lampos-records-pair-registry-${{ hashFiles('lampOS/Cargo.lock') }}
+          key: lampos-records-pair-registry-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: |
             lampos-records-pair-registry-
       - name: verify acquisition and selection guards offline
@@ -124,7 +124,7 @@ jobs:
             --artifacts "$PAIR_ARTIFACTS" --evidence "$PAIR_EVIDENCE"
       - name: compile only the Records systemd test executable as the ordinary runner
         timeout-minutes: 10
-        working-directory: lampOS
+        working-directory: os
         shell: bash
         run: |
           set -euo pipefail
