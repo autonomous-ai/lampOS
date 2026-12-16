@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 // Mirror's browser check (`npm run test:e2e`), against the fake bridge (dev/fake_bridge.py), which serves the built page
-// (dist/: `npm run build` first) and the protocol on one port, as lamp-bridge does. It runs in the Chrome on this
+// (dist/: `npm run build` first) and the protocol on one port, as pai-bridge does. It runs in the Chrome on this
 // computer, as lamp-school's tests do (no browser is downloaded), and draws WebGL in software with these arguments.
 // Screenshots go to MIRROR_SHOTS, by default ~/lamp-tools/lamp-sdk/viewer-shots.
 const port = Number(process.env.MIRROR_TEST_PORT) || 8797;

@@ -1,4 +1,4 @@
-// Mirror: the lamp's own page, served by lamp-bridge at http://<lamp>:8765/ (~/lamp-tools/lamp-sdk/DESIGN.md). Open it
+// Mirror: the lamp's own page, served by pai-bridge at http://<lamp>:8765/ (~/lamp-tools/lamp-sdk/DESIGN.md). Open it
 // in any browser on the lamp's network, with nothing to install, and the lamp is there live:
 //   the lamp       lamp-school's 3D lamp, posed from body/joint_states, its ring from light/state (lamp.ts)
 //   the camera     the bridge's camera/jpeg channel (foxglove.CompressedImage, a base64 JPEG)
@@ -276,7 +276,7 @@ const showCamera = () => {
   cameraSimulated.hidden = !(stopCamera && simulated);
   cameraSimulated.textContent = window.parent !== window
     ? "Simulated camera. Use your webcam: press Camera in the lamp's page"
-    : "Simulated camera (test card). For your webcam, start the lamp with its page (lamp-sim --page) and press Camera there";
+    : "Simulated camera (test card). For your webcam, start the lamp with its page (pai-sim --page) and press Camera there";
   cameraNote.textContent = !stopCamera ? 'camera/jpeg · closed: not read'
     : !link.channelOf('camera/jpeg') ? `camera/jpeg · not advertised${when}${last}` : `camera/jpeg · ${rateOf('camera/jpeg')}${size}${when}${last}`;
 };
@@ -290,7 +290,7 @@ const listen = $<HTMLButtonElement>('#listen');
 const audioTopic = $<HTMLSelectElement>('#audio-topic');
 const audioNote = $('#audio-note');
 const meter = $('#meter').querySelector('i')!;
-const isSound = (channel: Channel) => channel.schemaName === 'lamp_msgs/Audio' || /(^|\/)(audio|sleep_audio|play)$/.test(channel.topic);
+const isSound = (channel: Channel) => /^(pai|lamp)_msgs\/Audio$/.test(channel.schemaName) || /(^|\/)(audio|sleep_audio|play)$/.test(channel.topic);
 const showListening = () => {
   listen.textContent = listening.phase === 'off' ? 'Listen' : 'Stop';
   listen.setAttribute('aria-pressed', String(listening.phase !== 'off'));
