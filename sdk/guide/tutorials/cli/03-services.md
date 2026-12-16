@@ -17,7 +17,9 @@ It prints:
 {"outcome": "spoken"}
 ```
 
-On a lamp, clear the space around it and run `pai doctor` before asking for a nod.
+With `pai sim`, skip the app and height checks and go straight to the nod command.
+
+On a real lamp, clear the space around it and run `pai doctor` before asking for a nod.
 Check the height in the app. Two messages can appear together.
 
 - **Folded** describes the lamp’s current position. The first gesture unfolds it, which can take about 10 seconds.

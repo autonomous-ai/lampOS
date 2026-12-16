@@ -5,6 +5,12 @@ senses and two brains. Programs reach it through its bridge (WebSocket, port 876
 laptop or deployed on the lamp. The examples use `physical-ai-sdk` 0.1.113rc3 on
 `pai sim`. The guide for people is [README.md](README.md).
 
+## Choose an agent integration
+
+- The [agent skill](agent-skill/README.md) gives a coding agent instructions and examples.
+- The kit includes `pai mcp` for generic topics and services. After connecting below, run `pai mcp --try` to list its eight default tools.
+- The separate [lamp-mcp server](mcp/README.md) offers 37 named tools such as `lamp_state`. Its guide includes a read-only simulator test.
+
 ## Install and connect
 
 Use Python 3.10 or newer. A stock Mac's `python3` is 3.9. With Homebrew, install a newer one:
@@ -198,7 +204,7 @@ pai stop heartbeat          # pai start heartbeat, pai rm heartbeat
 
 Its name is the file's or folder's (`heartbeat.py`: `heartbeat`); `--name` changes it. It runs on the
 lamp with `ROBOT` set, so `pai.connect()` needs no host. Deployed programs get Python's standard
-library and `lamp`, not the packages you installed on your laptop. Use `urllib.request` for web APIs.
+library and `pai`. Packages installed on your laptop are not copied. Use `urllib.request` for web APIs.
 Exit 0 is `finished`; a failure restarts it after 1 s, 2, 4, up to 30.
 `pai deploy --always` restarts after any exit, for
 a program that should run all day. A deploy under the same name replaces the program. On

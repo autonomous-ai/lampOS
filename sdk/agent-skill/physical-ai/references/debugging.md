@@ -20,4 +20,4 @@ server, configure the client to start the installed `pai` executable with
 argument `mcp` and pass `ROBOT` in its environment. Test the default
 tool list with `pai mcp --try`. Leave `--allow-actions` and `--allow-private`
 off unless the user specifically needs and authorizes those capabilities.
-See the [CLI reference](https://github.com/autonomous-ai/physical-ai/blob/main/sdk/cli.md).
+See the [CLI reference](https://github.com/autonomous-ai/physical-ai/blob/main/sdk/guide/cli.md).
