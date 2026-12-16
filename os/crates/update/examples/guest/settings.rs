@@ -113,13 +113,8 @@ pub fn install(
     if !state.settings.contains_key(NEW) {
         return Err("candidate lacks tmpfiles".into());
     }
-    for &(path, text) in install::SETUP_SETTINGS
-        .iter()
-        .chain(install::STORE_SETTINGS)
-    {
-        if path != manifest::STORE_ENV {
-            put(root, path, text.as_bytes())?
-        }
+    for &(path, text) in install::SETUP_SETTINGS {
+        put(root, path, text.as_bytes())?;
     }
     move_rules(root, OLD, BACK, original)
 }
