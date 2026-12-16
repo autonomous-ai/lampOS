@@ -14,7 +14,7 @@ The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
 7. [Think slow](cli/07-think-slow.md): a task for the robot's agent.
 8. [Mirror](cli/08-mirror.md): watch the robot live in your browser.
 
-## Part 2: Physical Skills
+## Build a physical skill (no coding required)
 
 1. [Physical Skills on your robot](skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](skills/02-first-skill.md): a pep talk with a nod and a warm light.
@@ -23,7 +23,7 @@ The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
 5. [Goodnight](skills/05-goodnight.md): you leave late at night; it dims and rests.
 6. [Plan my evening](skills/06-plan-my-evening.md): its agent plans your evening.
 
-## Part 3: Code your robot
+## Part 2: Code your robot
 
 1. [Connect](01-connect.md): your first program.
 2. [Topics](02-topics.md): listen to the joints, read a kept value.
@@ -35,4 +35,4 @@ The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
 8. [Think fast](08-think-fast.md): a line from the robot's chat model.
 9. [Think slow](09-think-slow.md): a task for the robot's agent, followed to its answer.
 
-Then [Part 4: Build full programs](../../README.md#part-4-build-full-programs).
+Then [Part 3: Build full programs](../../README.md#part-3-build-full-programs).

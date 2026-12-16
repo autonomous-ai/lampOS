@@ -147,25 +147,58 @@ def test_every_output_block_says_it_is_what_the_command_prints():
     assert not unlabelled, unlabelled
 
 
-def test_the_repository_front_page_is_this_start_page():
-    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the robot's video.
+def front_page() -> tuple[Any, str]:
+    """The front page's generator (root_readme.py, beside the start page) and the page as it is kept."""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("root_readme", GUIDE.parent / "root_readme.py")
     front = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(front)
-    page = (GUIDE.parents[1] / "README.md").read_text()
+    return front, (GUIDE.parents[1] / "README.md").read_text()
+
+
+def test_the_repository_front_page_is_this_start_page():
+    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the robot's video.
+    front, page = front_page()
     assert page == front.build(GUIDE.read_text()), "the front page is behind the start page: run python3 sdk/root_readme.py"
-    # The top, since 16 Dec 2026: the project's name, one paragraph, then the robots' video. Its
-    # bare address stands alone on a line, between blank ones, where GitHub puts a player.
+    # The top, in the product owner's order of 16 Dec 2026: the robots' video before all else, its bare
+    # address alone on the first line, where GitHub puts a player; then the project's name and one paragraph.
     top = page.split("\n")[:6]
-    assert top[0] == "# PhysicalAI" and top[2].startswith('**The "Android" for physical AI agents.**')
-    assert top[4] == front.VIDEO and top[1] == top[3] == top[5] == ""
+    assert top[0] == front.VIDEO and top[2] == "# PhysicalAI"
+    assert top[4].startswith('**The "Android" for physical AI agents.**') and top[1] == top[3] == top[5] == ""
     assert front.VIDEO.startswith("https://github.com/user-attachments/assets/")
     # The banner before it, a GIF, stays in the repository.
     assert (GUIDE.parents[1] / front.GIF).stat().st_size < 10_000_000
     for target in re.findall(r"\]\((sdk/[^)#]*)", page):
         assert (GUIDE.parents[1] / target).exists(), target
+
+
+def test_the_front_page_names_the_agents_and_the_robots_then_has_two_sections():
+    # The product owner's front page, 16 Dec 2026: under the paragraph, the agents it works with and the
+    # robots it runs on in the order he gave, each robot a photo over its name and how far its support is today; then two
+    # sections, a Physical Skill with no code and the SDK, whose parts are numbered 1 to 4.
+    front, page = front_page()
+    root = GUIDE.parents[1]
+    for block in (front.AGENTS, front.ROBOTS):  # an HTML block ends at a blank line: one before and after, none inside
+        assert f"\n\n{block}\n" in page and "\n\n" not in block and block.endswith(">\n")
+    assert re.findall(r">([^<>]+)</a>", front.AGENTS) == ["Claude Code", "Codex", "OpenClaw", "Hermes"]
+    assert re.findall(r"<b>([^<]+)</b>(?:</a>)?<br>([a-z ]+)</td>", front.ROBOTS) == [
+        ("Lamp", "available"), ("Intern", "coming"), ("Reachy Mini", "preview"), ("Unitree Go2-W", "in development")]
+    photos = re.findall(r'<td align="center">(?:<a href="[^"]+">)?<img src="([^"]+)" alt="[^"]+" height="(\d+)"><br>', front.ROBOTS)
+    assert len(photos) == 4 and len({height for _, height in photos}) == 1, photos
+    folders = re.findall(r'<a href="(robots/[^"]+)">', front.ROBOTS)
+    assert folders == ["robots/_template", "robots/lamp", "robots/reachy-mini", "robots/unitree-go2w"]
+    # Each photo and folder is in the repository. CI tests an export of it that has no robots/
+    # (lampos-dev.yml), so there only Intern's photo, kept beside the banner, is looked for.
+    for path in [photo for photo, _ in photos] + folders:
+        assert (root / path).exists() or not (root / path.split("/")[0]).is_dir(), path
+    prose = re.sub(r"^```.*?^```$", "", page, flags=re.S | re.M)  # a "#" line in a code block is a comment
+    headings = [line for line in prose.split("\n") if line.startswith("#")]
+    assert [line for line in headings if not line.startswith("###")] == [
+        "# PhysicalAI", "## Build a physical skill (no coding required)", "## Build with the PhysicalAI SDK"]
+    assert [line[4:] for line in headings if line.startswith("### ")] == [
+        "Set up (5 minutes)", "How your robot works", "Part 1: CLI", "Part 2: Code your robot",
+        "Part 3: Build full programs", "Part 4: Deploy on your robot", "Concepts", "Reference"]
 
 
 def test_every_console_block_says_how_it_is_checked():
