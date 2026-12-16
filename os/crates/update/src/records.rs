@@ -713,8 +713,7 @@ impl Records {
                 outcome: event.into(),
                 sequence,
                 at_unix_ms: unix_ms(),
-                cause: (event == "self-put-back")
-                    .then_some(pai_msgs::UpdateCause::SelfUnconfirmed),
+                cause: (event == "self-put-back").then_some(pai_msgs::UpdateCause::SelfUnconfirmed),
                 reason: None,
                 started_at_unix_ms: None,
             },

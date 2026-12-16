@@ -1,7 +1,7 @@
 //! Failures observed on update/status since the broker's last acknowledgement.
 //! The existing report identity lets the fleet count distinct lamps separately
 //! from attempts. No device identity, event time or diagnostic goes in a row.
-use lamp_msgs::{UpdateCause, UpdateResult};
+use pai_msgs::{UpdateCause, UpdateResult};
 use serde::{Deserialize, Serialize};
 
 const MAX_ROWS: usize = 8;
