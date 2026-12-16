@@ -1,24 +1,30 @@
 #!/bin/bash
 # Intel's gaze-estimation-adas-0002 (Open Model Zoo, Apache-2.0; gaze-adas/README.md) -> A733 NPU network binaries,
 # target VIP9000NANODI_PID0X1000003B, each graph as uint8 asymmetric affine and as int16 dynamic fixed point. The
-# two graphs come from gaze_adas_onnx.py (Intel ships IR only; that script rebuilds it as ONNX and cuts these):
+# graphs come from gaze_adas_onnx.py (Intel ships IR only; that script rebuilds it as ONNX and cuts these):
+#   one   gaze_adas_one.onnx, the whole network on ONE input `eyes_head` [1, 3, 60, 121]: the two 60x60 eye squares
+#         side by side in columns 0-119 and the head's yaw, pitch and roll as bytes (whole degrees + 128) in column
+#         120's top row, B, G, R planes through a pass-through pre-process node -> gaze_vector [1, 3, 1, 1]. Nothing
+#         on the CPU; the one pinned (int16).
 #   eyes  gaze_adas_eyes.onnx, ONE input [1, 3, 60, 120]: the left and right 60x60 eye squares side by side, B, G, R
 #         planes, as bytes through a pass-through pre-process node (IMAGE_RGB888_PLANAR, mean 0, scale 1, no channel
 #         swap) -> eye_features [1, 512, 1, 1]. The head angles and the three small fully connected layers (0.19
-#         MMAC) run on the CPU from gaze_adas_tail.npz. The one lamp-npu can load as it is: vip.rs takes one input.
+#         MMAC) run on the CPU from gaze_adas_tail.npz.
 #   3in   gaze_adas_3in.onnx, the whole network, THREE inputs: left_eye_image and right_eye_image [1, 3, 60, 60] (each
 #         through its own pass-through u8 planar pre-process node) and head_pose_angles [1, 3, 1, 1] float (degrees;
 #         no pre-process node, so ACUITY picks its type: read it in the .nbg_meta.json) -> gaze_vector [1, 3, 1, 1].
 #         Needs a vip.rs that takes three inputs.
-# ACUITY's ONNX import should take both: they hold only Conv, Add, Mul, Relu, Concat (and two Slice in `eyes`); the
+# ACUITY's ONNX import takes them: they hold only Conv, Add, Mul, Relu, Concat and Slice; the
 # IR's Reshape/Unsqueeze/StridedSlice/Squeeze detour around the head angles is cut out (gaze_adas_onnx.py).
 # The same host, container and rules as convert_sface.sh (convert_yunet.sh made <SN>). Inputs are generated faces
-# only (make_gaze_adas_sets.py on the Mac): <sets>/{calib,heldout}/{left,right,head,eyes}/*.npy, float32, the eye
-# planes in whole numbers 0..255, with samples_3in.txt / samples_eyes.txt listing them (one sample per line; a
-# multi-input sample lists its files on one line, separated by spaces, in the input meta's port order).
+# only (make_gaze_adas_sets.py, then make_gaze_adas_one_set.py, on the Mac):
+# <sets>/{calib,heldout}/{left,right,head,eyes,one}/*.npy, float32, the eye planes in whole numbers 0..255, with
+# samples_one.txt / samples_3in.txt / samples_eyes.txt listing them (one sample per line; a multi-input sample lists
+# its files on one line, separated by spaces, in the input meta's port order).
 #
-# Usage: [VARIANTS="eyes 3in"] [TYPES="u8 i16"] convert_gaze_adas.sh <SN> <onnx dir> <sets dir>
-#   <onnx dir>: gaze_adas_onnx.py's output (gaze_adas_eyes.onnx, gaze_adas_3in.onnx, gaze_adas_tail.npz)
+# Usage: [VARIANTS="one eyes 3in"] [TYPES="u8 i16"] [WORK=gaze_adas] convert_gaze_adas.sh <SN> <onnx dir> <sets dir>
+#   <onnx dir>: gaze_adas_onnx.py's output (gaze_adas_one.onnx, gaze_adas_eyes.onnx, gaze_adas_3in.onnx,
+#   gaze_adas_tail.npz); each variant asked needs its graph there
 # Results: <SN>/work/run/$WORK/out/ (gaze_adas/out/ by default): per variant and type the .nb, its .nbg_meta.json and .quantize, the
 # simulation's check against the float model (<variant>_<type>_compare.txt, from compare_gaze_adas.py), SHA256SUMS,
 # and gaze_adas_tail.npz (the CPU tail the eyes .nb needs).

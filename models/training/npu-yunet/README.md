@@ -381,9 +381,10 @@ when recorded.
 
 ## Intel's gaze (`gaze-adas`, converted, not yet on a lamp)
 
-Intel's `gaze-estimation-adas-0002` from the Open Model Zoo is under Apache-2.0 and was trained on Intel's own
-data. It is the gaze model a sold lamp may use for "is the person looking at the lamp". It replaces the ETH-XGaze
-ResNet-18 (`gaze/`), whose training data is CC BY-NC-SA.
+Intel's `gaze-estimation-adas-0002` from the Open Model Zoo is under Apache-2.0. Intel describes only its
+validation set (60 people, internal); that it was trained on Intel's own data is our inference. It is the gaze
+model a sold lamp may use for "is the person looking at the lamp". It replaces the ETH-XGaze ResNet-18 (#10797's
+`gaze/`), whose training data is CC BY-NC-SA.
 
 How the conversion is set up:
 - **No ONNX from Intel.** Intel ships OpenVINO IR only. `gaze_adas_onnx.py` rebuilds that IR as ONNX op for op;
