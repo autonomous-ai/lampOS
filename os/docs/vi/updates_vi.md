@@ -101,6 +101,14 @@ giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
 
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
+Khi đặt lại thiết bị, tiến trình thiết lập riêng chạy `lamp-update retire-rename`
+sau khi dừng các dịch vụ ghi và gỡ dấu hoàn tất, trước bước xóa thông thường.
+Trình cập nhật giữ khóa, kiểm tra nhật ký đặt lại tương ứng, xóa bản gốc đã
+sao lưu sau khi chuyển thành công và các bản sao tạm hoặc đã thu hồi. Sau
+khi hoàn tác, bản gốc đang dùng sẽ do bước xóa thông thường xử lý. Biên nhận
+chuyển đổi cùng khóa kiểm chứng riêng được xóa cuối cùng. Nếu chưa xong,
+phải giữ nhật ký và thử lại trước khi đăng ký chủ mới.
+
 Tác vụ chuyển đổi chặn cả tên cũ và tên mới của từng đơn vị sản phẩm trong
 danh sách, kể cả sau khi khởi động lại. Tác vụ dừng nguồn kích hoạt trước
 dịch vụ và chỉ sao chép khi đã xác nhận tất cả đều dừng. Có thể hủy trước

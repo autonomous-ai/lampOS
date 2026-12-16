@@ -12,6 +12,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[path = "retire.rs"]
+pub mod retire;
+
 const JOURNAL: &str = "rename-data.json";
 const MAX_RECORD: u64 = 4 * 1024 * 1024;
 const BASE: &str = "var/lib";
@@ -381,7 +384,7 @@ mod tests {
     use super::*;
     use std::os::unix::fs::MetadataExt;
 
-    fn image() -> (tempfile::TempDir, PathBuf) {
+    pub(super) fn image() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         for name in [
