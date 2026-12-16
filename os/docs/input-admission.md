@@ -1,6 +1,6 @@
 # Input candidates before interruption
 
-`lamp-voice::admission` separates detected speech from permission to replace a
+`pai-voice::admission` separates detected speech from permission to replace a
 turn. The directed coordinator now passes each `TurnDetector` onset through
 this boundary before cancelling a reply, clearing pending output, admitting a
 new owner or sending Gemini `activityStart`. This is a retention and ordering

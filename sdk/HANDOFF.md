@@ -2,7 +2,7 @@
 
 The Python library `lamp`, its command `pai`, deploy's laptop side, and the start page, handed to
 the team builder `eighth`, who owns the pull request (#9427) and upkeep from here. Branch
-`first/kit-python`, from `lamp-voice` 6ec9b1353. The contract is dev's DESIGN
+`first/kit-python`, from `pai-voice` 6ec9b1353. The contract is dev's DESIGN
 (`~/lamp-tools/lamp-sdk/DESIGN.md`), with the coordinator's changes since. The tutorials are the
 Tests builder's (#9436): a draft of nine pages, a runner and a fake bridge that acts like a lamp
 is on the local branch `first/kit-tutorials-draft` (dd4246a6f). The concepts page and `pai`'s
@@ -31,7 +31,7 @@ reference are Builder #3's.
     server side from the spec, quiet about a plain TCP probe (pai doctor's, pai mirror's: websockets
     said its handshake failed, with a traceback; a request sent and broken is still said);
     `lamp_bridge()` with a lamp's topics and voice/say, body/mood, think/fast (which refuses a
-    request without a prompt, as lamp-tasks does, before any model). As the bridge (0.1.35,
+    request without a prompt, as pai-tasks does, before any model). As the bridge (0.1.35,
     Builder #4's P2s on #9506): a plain publish on a topic declared latest keeps its value
     (client.rs at 9df893894e); a topic a client made goes 10 s after its last publisher left, at
     a 2 s rescan (`unpublished_for`, `rescan`, `rescan_once()`), unless latest, which stays with
@@ -77,7 +77,7 @@ reference are Builder #3's.
 
 - 386 pytest pass on Python 3.12 with websockets 16.1.1 (`python/.venv`) and on the floor, Python
   3.10 with websockets 15.0.1. The vendored copy runs under Python 3.11, the lamp's.
-- Against the real lamp-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
+- Against the real pai-bridge on a lamp, read-only, through a tunnel: the library (118 topics,
   14 services; presence, joints, air, camera, microphone) and `pai ls`, `echo`, `hz`, `doctor`.
   Nothing that speaks, moves, publishes or deploys was run on it.
 - Fixed with a test each: #9423's two P2s; on #9427, Reviewer-three's two P2s, the Reviewer's
@@ -136,9 +136,9 @@ reference are Builder #3's.
   coefficient at once, CMYK, YCCK, RGB, 12-bit, a quantisation step of 0, over 16 megapixels,
   a broken file) is a ValueError, never another error or a wrong picture; tested
   on pictures made block by block and on every cut and byte change of six small JPEGs. `think_slow` returns a SlowAnswer, a `str` with `.task_id`
-  and `.store`. `pai.deployed()` reads `LAMP_APP`, which the bridge sets for what it runs from
+  and `.store`. `pai.deployed()` reads `PAI_APP`, which the bridge sets for what it runs from
   #9447 (first/kit-deploy) on; under an older bridge it is None on the lamp too. A program's
-  moves are named after `LAMP_APP`, else its folder when its file is `main.py`, else its file.
+  moves are named after `PAI_APP`, else its folder when its file is `main.py`, else its file.
   Each light a program asks for without a source has its own, `skill:NAME`, then
   `skill:NAME#2` and on (the ring keeps one light a source: one glow's release took another's,
   the second reader's P2 on #9479); a light given a source another of the program's holds
@@ -206,7 +206,7 @@ reference are Builder #3's.
   `pai.gesture(name)` plays one of the body's own, as its `body/limits` names them (#9484),
   else the six (`GESTURES`), refusing another at once with the name near it; one sent anyway
   is dropped at once, "not a gesture this body has". A program's moves are named after
-  `LAMP_APP` on the lamp, else its folder when its file is `main.py`, else its file (`move`
+  `PAI_APP` on the lamp, else its folder when its file is `main.py`, else its file (`move`
   for `pai`), never anew each run: the body keeps 64 names until it restarts. The body's events
   carry no request id, so the reader numbers each message as it receives it (before it does
   anything with it), and the writer marks the request's write with that count, just before and
@@ -261,7 +261,7 @@ reference are Builder #3's.
 - **Mac 3 test drivers (0.1.50, 3 Dec night):** pai sim's body drops a gesture it doesn't have, with
   the body's reason. Its voice refuses a say as the voice does: exactly one of note, text, from,
   sound, clip, recording and cue; text 1 to 900 bytes. Its bridge answers an unknown channel, a
-  subscription id in use and an unknown service in lamp-bridge's words. `pai echo --seconds` ends
+  subscription id in use and an unknown service in pai-bridge's words. `pai echo --seconds` ends
   after that long. `pai sim --drop` drops every gesture and move, to test a program's
   `except pai.ServiceError`.
 - **Deploy takes this library along (0.1.46, build 17853's bridge carries 0.1.23):** when the
@@ -307,14 +307,14 @@ reference are Builder #3's.
   noted; None, "an older bridge", until the bridge says them. `think_slow(..., wait=False)`
   returns a SlowTask at once, followed on a thread: `.status()` (queued, starting, working, then
   its end), `.answer(timeout)`, `.done`; no cancel, as the bridge's think/slow has none and
-  lamp-tasks' cancel holds only before the hand-over. `pai pub` on a topic it makes, without
+  pai-tasks' cancel holds only before the hand-over. `pai pub` on a topic it makes, without
   `--latest`, says that a listener who comes later won't get the message, and its help says
   `--latest` keeps it for them (the Mac 1 team's missed one-shot). `pai sim` takes `pai deploy`:
   `pai.testing.SimApps` serves apps/deploy, start, stop, remove, list and logs as
   sdk/bridge/src/apps.rs does (its name rule, 5 MiB, plain relative paths, the entry among the
   files, restart on-failure or always, the last 200 lines, a failed program again after 1 s
   doubling to 30 s, a finished one kept so), each
-  program run for real as `python -I -u` with ROBOT the simulated lamp's and LAMP_APP its name,
+  program run for real as `python -I -u` with ROBOT the simulated lamp's and PAI_APP its name,
   its lines and the bridge's on apps/<name>/log, all ended with the simulated lamp. However a
   program ends (a stop, a removal, a redeploy, the simulated lamp's end or its own exit), all of
   its process group ends with it, as the bridge's end_group: SIGTERM, SIGKILL 2 s later to what
@@ -327,7 +327,7 @@ reference are Builder #3's.
   (`check_skill`, `push_skill`, `list_skills`, `remove_skill`), in modules of their own
   (`skills.py`, `skill_cli.py`) with one registration in `cli.py`. A folder's files are read
   once, here (512 files, 1 MiB), and sent to the bridge's `skills/check` and `skills/push`,
-  which run the lamp's own `lamp-skills check` and its manage helper; `ls` lists only what the
+  which run the lamp's own `pai-skills check` and its manage helper; `ls` lists only what the
   kit pushed, with why under its table for one the lamp doesn't load now. The lamp takes them
   only while the kit is on (Connect SDK), says so plainly otherwise, and `pai sim` has no
   skills/* services yet: Part 2's pages need a real lamp.
@@ -338,7 +338,7 @@ reference are Builder #3's.
   and, to upgrade, the install line of the lamp's version, its release's wheel on GitHub; it notes, without failing, a lamp asleep, asked to stand low (`body/stand_asked`
   under 100) or folded, a hand the body feels (`body/hand` pushed: moves dropped until it lets
   go), and whether think fast runs (a `think/fast` call of `{}`, no prompt: the bridge passes it
-  on as it came, and lamp-tasks' think socket refuses it, `invalid_request`, before any model is
+  on as it came, and pai-tasks' think socket refuses it, `invalid_request`, before any model is
   asked; the bridge says "no such socket" when that socket isn't there). Both try
   every address a name resolves to, in turn, as connecting does; `pai find` says an address
   given once. `pai mirror` exits 3 only for a name that doesn't resolve: where Python can't
@@ -351,7 +351,7 @@ reference are Builder #3's.
   command line argparse refuses `{"error", "exit"}`. `pai call voice/say` fails (exit 1) a say
   the lamp didn't make (dropped, refused, muted, expired), its answer printed first. A closed
   port's fix is the one way to turn the kit on, the app's Connect SDK (the owner, 3 Dec: the
-  lamp → `</>` → Connect SDK; `sudo lamp-setup kit on` is an organiser's fallback). The first program connects to `ROBOT`, as the guide's step 2 exports it,
+  lamp → `</>` → Connect SDK; `sudo pai-setup kit on` is an organiser's fallback). The first program connects to `ROBOT`, as the guide's step 2 exports it,
   and says its hello word for word (`pai.say`).
 - **Streams reconnect:** `pai echo`, `pai hz` and `pai logs -f` connect again when the connection is
   lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,
@@ -366,7 +366,7 @@ reference are Builder #3's.
    `PYTHONPATH` DESIGN gives is never read, and it leaves the program's own folder off
    `sys.path`, so a program of several files can't import its own modules either. What works,
    still isolated (`test_a_deployed_program_needs_no_host_and_reaches_its_lamp`):
-   `python3 -I -c "import runpy, sys; sys.path[:0] = [APP, LAMP_SRC, VENDOR]; runpy.run_path('main.py', run_name='__main__')"`,
+   `python3 -I -c "import runpy, sys; sys.path[:0] = [APP, PAI_SRC, VENDOR]; runpy.run_path('main.py', run_name='__main__')"`,
    with the program's folder as cwd and `ROBOT=127.0.0.1:8765`.
 2. **A log line's shape:** `pai logs` reads `{"stream", "line", "ts"}` (a plain string works too),
    and `apps/logs` `{name}` → `{lines}` for the kept tail (done on first/kit-deploy).

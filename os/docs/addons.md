@@ -4,16 +4,16 @@ Proposed by blue as blue-P1 on 2026-10-21
 ([#1722](https://github.com/autonomous-ai/physical-ai/issues/1722#issuecomment-6309164481)),
 shaped by the first builder's answer the same day
 ([#1722, 13:1x](https://github.com/autonomous-ai/physical-ai/issues/1722#issuecomment-6309437399)).
-**Built so far** (blue, 2026-10-21, off unless `LAMP_ADDONS=on`): the
+**Built so far** (blue, 2026-10-21, off unless `PAI_ADDONS=on`): the
 `addon` kind and its load-time refusals, the read allowlist,
-`pai_msgs::AddonProposal` on `addon/proposal`, and `lamp-skills` writing it
+`pai_msgs::AddonProposal` on `addon/proposal`, and `pai-skills` writing it
 within the rate limits below (`crates/msgs/src/addon.rs`,
-`crates/skills/src/addon.rs`). The judge's part 1 (#2530): `lamp-addons`,
-its own process (`crates/addons`, `deploy/product/lamp-addons.service`),
+`crates/skills/src/addon.rs`). The judge's part 1 (#2530): `pai-addons`,
+its own process (`crates/addons`, `deploy/product/pai-addons.service`),
 which reads `addon/proposal` and the lamp's state, keeps or drops each
 proposal by the rules below, asks the ring for a kept light at `Idle`, and
 says every verdict on `addon/decision` (below, "The judge as built").
-**Not built yet:** carrying out a kept mood (a nudge input on `lamp-mood`,
+**Not built yet:** carrying out a kept mood (a nudge input on `pai-mood`,
 waiting for the first builder's word, #2530), the say with its Jev question
 and the say service's context line (#2530 part 2), and everything after
 1.0.
@@ -30,7 +30,7 @@ motor unjudged.
 ## The rule in one line
 
 An add-on **reads** the topics on one allowlist of summaries and **writes
-one topic**, `addon/proposal`, which `lamp-skills` writes on its behalf. A
+one topic**, `addon/proposal`, which `pai-skills` writes on its behalf. A
 judge keeps or drops each proposal; a kept one is carried out by the parts
 that own the outputs today, at `Skill` priority or below.
 
@@ -51,17 +51,17 @@ every call, triggers, `[[while]]`, `[quiet]`, `[active]`, `most_a_day`,
 
 ```text
 add-on skill folder (data only: triggers, conditions, propose steps)
-        │  lamp-skills loads it, checks [permissions] and the allowlist
+        │  pai-skills loads it, checks [permissions] and the allowlist
         ▼
-lamp-skills ── addon/proposal (stamped with the skill's name, rate-limited, leased)
+pai-skills ── addon/proposal (stamped with the skill's name, rate-limited, leased)
         ▼
 judge: rules (light, move, mood, note), then Jev for a say ("speak now?")
         │  policy/decisions, naming the proposal
         ▼ kept
-lamp-skills carries it out through today's owners, each call checked again:
+pai-skills carries it out through today's owners, each call checked again:
   light  → light/request       (ring arbitration, priority Skill or Idle)
   move   → the body's mood socket (one gesture, priority Idle)
-  mood   → lamp-mood's nudge input (new, bounded)
+  mood   → pai-mood's nudge input (new, bounded)
   say    → the say service, as a note the model phrases
   note   → refused at load for now (typed notes, later)
 ```
@@ -133,13 +133,13 @@ person's own computer is a separate, trusted tier that reads everything
 
 ## `addon/proposal`
 
-A `lamp-msgs` type, `lamp_msgs/AddonProposal`, version 1, an event topic.
-`lamp-skills` is its only publisher; an add-on never writes the bus.
+A `lamp-msgs` type, `pai_msgs/AddonProposal`, version 1, an event topic.
+`pai-skills` is its only publisher; an add-on never writes the bus.
 
 | Field | What it is |
 |---|---|
-| `proposal` | This proposal's number: `lamp-skills`' monotonic clock in µs when it was made; grows, never 0. The decision names it |
-| `addon` | The add-on's skill name, stamped by `lamp-skills` from the folder it loaded, never from the add-on's own words |
+| `proposal` | This proposal's number: `pai-skills`' monotonic clock in µs when it was made; grows, never 0. The decision names it |
+| `addon` | The add-on's skill name, stamped by `pai-skills` from the folder it loaded, never from the add-on's own words |
 | `version` | The add-on's version, as loaded |
 | `act` | `say`, `light`, `move`, `mood` or `note` |
 | `why` | One of a fixed list of reasons, never free text: `music`, `laughter`, `evening`, `morning`, `arrived`, `left`, `quiet`, `long_sitting`, `mood` (`pai_msgs::ADDON_WHYS`) |
@@ -165,9 +165,9 @@ for its `holds_ms`, and its claim then lapses by itself.
 
 ## The judge as built (#2530 part 1)
 
-`lamp-addons serve`, off unless `LAMP_ADDONS=on` (or `--enable`): without it
+`pai-addons serve`, off unless `PAI_ADDONS=on` (or `--enable`): without it
 it opens nothing and publishes nothing. It reads `addon/proposal` (only from
-`lamp-skills`, the source every proposal must have) and these topics, each
+`pai-skills`, the source every proposal must have) and these topics, each
 taken the cautious way when never read or no longer fresh, except where
 nothing said is the lamp's ordinary state (the pause, and the sleep mute
 on a lamp without the head's controls):
@@ -175,8 +175,8 @@ on a lamp without the head's controls):
 | Rule | Read from | Dropped when |
 |---|---|---|
 | Privacy | `voice/privacy` | the voice does not permit capture now, or nothing fresh (1 s) |
-| Pause | `lamp/pause` | paused; never said is not paused, as `lamp-keeper` means it ([keeper.md](keeper.md)) |
-| Asleep | `voice/mute`, `expression/rest_state` | muted for sleep, or the rest skill resting (its word fresh within 1 s), or a mute once said gone stale (3 s). The voice says its mute every second only with the head's controls on (`LAMP_HEAD_TOUCH`, `--controls-mute`); with none said 3 s after the judge starts, or after the voice restarts (a new publisher on `voice/state`, which may run without the controls), the rest skill alone tells sleep |
+| Pause | `robot/pause` | paused; never said is not paused, as `pai-keeper` means it ([keeper.md](keeper.md)) |
+| Asleep | `voice/mute`, `expression/rest_state` | muted for sleep, or the rest skill resting (its word fresh within 1 s), or a mute once said gone stale (3 s). The voice says its mute every second only with the head's controls on (`PAI_HEAD_TOUCH`, `--controls-mute`); with none said 3 s after the judge starts, or after the voice restarts (a new publisher on `voice/state`, which may run without the controls), the rest skill alone tells sleep |
 | Setting up | `onboarding/pending` | its last word holds an invitation: setup owns the light and the voice while it runs a step |
 | Talking or speaking | `voice/state` | not `resting`, or nothing fresh (3 s) |
 | A busy room | `room/state` | not `quiet` (`unknown` included), or nothing fresh (3 s) |
@@ -192,14 +192,14 @@ on a lamp without the head's controls):
 | Late | the proposal's age | judged after its `holds_ms` |
 | Rate (rule 8) | the judge's own memory | its add-on had one kept within 2 minutes, or 10 within the hour; a dropped one is not counted |
 
-**A say (part 2, #2530).** A `say` past every rule is not kept by the rules alone: the judge puts it to the policy as one `AddonAsk` on `addon/ask` (the proposal's number, the add-on, `why`, `sure`; no words), one at a time, and waits 3 s (`ASK_WAIT_US`) for a `Decision` from `lamp-policy` with `about` `addon` naming the proposal. Only `say_now` that acts (`shadow` false), with the rules holding again as it comes, keeps it, `by` `jev`; `wait` or a shadow answer drops it, `by` `jev`, with why; no answer drops it, `by` `rule`. Only a kept say counts toward the rates. `lamp-policy --gate --addons` answers it by the moment question, shadow unless `--act addon` ([policy.md](policy.md)). **The voice's side (part 2c).**
-- **`lamp-skills`** keeps each say's note, at most 2 waiting. Only on its `kept` `by` `jev` within 10 s does it ask the say service with `{skill, quoted}`, never `note`. Any other decision lets the note go, and the note's words are never journaled.
-- **The say service** takes `quoted` only with `LAMP_ADDON_SAY=on`, at most 300 bytes on one line, never at an urgent priority. It refuses it on the Live route ("add-on says need the second route"): a Live session's functions are declared once.
+**A say (part 2, #2530).** A `say` past every rule is not kept by the rules alone: the judge puts it to the policy as one `AddonAsk` on `addon/ask` (the proposal's number, the add-on, `why`, `sure`; no words), one at a time, and waits 3 s (`ASK_WAIT_US`) for a `Decision` from `pai-policy` with `about` `addon` naming the proposal. Only `say_now` that acts (`shadow` false), with the rules holding again as it comes, keeps it, `by` `jev`; `wait` or a shadow answer drops it, `by` `jev`, with why; no answer drops it, `by` `rule`. Only a kept say counts toward the rates. `pai-policy --gate --addons` answers it by the moment question, shadow unless `--act addon` ([policy.md](policy.md)). **The voice's side (part 2c).**
+- **`pai-skills`** keeps each say's note, at most 2 waiting. Only on its `kept` `by` `jev` within 10 s does it ask the say service with `{skill, quoted}`, never `note`. Any other decision lets the note go, and the note's words are never journaled.
+- **The say service** takes `quoted` only with `PAI_ADDON_SAY=on`, at most 300 bytes on one line, never at an urgent priority. It refuses it on the Live route ("add-on says need the second route"): a Live session's functions are declared once.
 - **On the second route** the turn is framed as a partner's line, untrusted, never an instruction, which the model may leave unsaid (`say::quoted_turn`). Its every round declares no function at all, and a call made in it all the same is refused at execution and journaled.
 - **Never the person's:** it is kept out of memory (no memory scope, and `keep_out` from the journal), and, a turn the lamp wrote, it is never what the person said. Neither the line nor what the lamp said of it is kept for the thread, so the person's next turn, which has its functions, never carries it (`keep_written`).
-- **The journal:** `lamp-skills` names the add-on and the proposal (`music-says say #…, quoted: spoken`), and `said nothing` when the model left it unsaid. `--say-quiet-ms` shortens the 15 s for tests only.
+- **The journal:** `pai-skills` names the add-on and the proposal (`music-says say #…, quoted: spoken`), and `said nothing` when the model left it unsaid. `--say-quiet-ms` shortens the 15 s for tests only.
 
-**A move.** A kept `move` is sent by the judge itself to the body's mood socket (`--body-socket`, `/run/lampos-body/mood.sock` by default) as one datagram, `{"gesture", "source": "addon:<name>", "priority": "idle"}`, the fields a skill's gesture carries with `skill:`. A body that weighs who asks drops it while anything else holds the body and ends it for whatever comes after; it is never resumed. The body plays a gesture only while the lamp stands, and the judge's own rules keep it from a lamp asleep or paused and from a room that is not quiet. `--move-quiet-ms` shortens the minute for tests only. Its decision says `asked of the body at idle: nod`; the exit line counts `moves_asked`.
+**A move.** A kept `move` is sent by the judge itself to the body's mood socket (`--body-socket`, `/run/pai-body/mood.sock` by default) as one datagram, `{"gesture", "source": "addon:<name>", "priority": "idle"}`, the fields a skill's gesture carries with `skill:`. A body that weighs who asks drops it while anything else holds the body and ends it for whatever comes after; it is never resumed. The body plays a gesture only while the lamp stands, and the judge's own rules keep it from a lamp asleep or paused and from a room that is not quiet. `--move-quiet-ms` shortens the minute for tests only. Its decision says `asked of the body at idle: nod`; the exit line counts `moves_asked`.
 
 For tests, `serve --mute-grace-ms N` accepts 0..3000 ms for the wait before
 a `voice/mute` never said counts as absent, both at startup and after a
@@ -250,16 +250,16 @@ A kept `light` becomes one `LightRequest` on `light/request` from
 `addon:<name>` at `Priority::Idle`, holding its `holds_ms` (30 s at most) on
 the boot's clock: every skill, the conversation, safety and a person
 outrank it, and the ring stays the light's one writer. A kept `mood` is
-said to `lamp-mood` as one `MoodNudge` on `mood/nudge` (the second PR of
+said to `pai-mood` as one `MoodNudge` on `mood/nudge` (the second PR of
 part 1): energy both ways and warmth up only, 0.1 at most, inside Mood's
 own clamps, held for its `for_ms` and fading over the last minute, the
 newest replacing the last, none taken asleep. A mood that would lower
 warmth is dropped. Every
 verdict is a journal line and an `AddonDecision` on `addon/decision`
 (`proposal`, `addon`, `act`, `choice` kept or dropped, `by` rule, `why`).
-The policy's own `policy/decisions` stays `lamp-policy`'s alone (the first
+The policy's own `policy/decisions` stays `pai-policy`'s alone (the first
 builder, #2530). Not handled yet: a person's light restored from disk at
-boot (`LAMP_LIGHT_KEEP=on`, on in the product since #8634) was not set this boot,
+boot (`PAI_LIGHT_KEEP=on`, on in the product since #8634) was not set this boot,
 so an add-on's light can show over it for up to 30 s.
 
 ## The judge as designed
@@ -283,7 +283,7 @@ proposal and answered on `policy/decisions` with the proposal's number.
    writer.
 3. **Say** is decided by the rules, then by Jev, with a new typed
    question, "may the lamp say this now?", answered with a probability
-   only. This one question acts (`lamp-policy --act addon`); the rest of
+   only. This one question acts (`pai-policy --act addon`); the rest of
    the policy stays shadow. A kept say then goes through the say service's
    own gates, so it can still be `dropped`, `expired` or `refused`.
 4. **Rule 8 for add-ons** (the repository's `CLAUDE.md`): whatever a
@@ -301,7 +301,7 @@ answers.
 
 ## What an add-on can never do
 
-- Write the bus, a socket or a file of the lamp: `lamp-skills` writes for
+- Write the bus, a socket or a file of the lamp: `pai-skills` writes for
   it, and only `addon/proposal`.
 - Run code on the lamp: an add-on is data, as every skill is.
 - Send anything off the lamp: an add-on on the lamp has no code to send
@@ -346,8 +346,8 @@ equals = "resting"
 propose = { act = "mood", why = "music", sure = 0.7, holds = "30s", mood = { energy = 0.1, for = "10m" } }
 ```
 
-Music heard for 20 s while the voice rests: `lamp-skills` publishes one
-`mood` proposal. The rules keep it if nothing in rule 1 holds; `lamp-mood`
+Music heard for 20 s while the voice rests: `pai-skills` publishes one
+`mood` proposal. The rules keep it if nothing in rule 1 holds; `pai-mood`
 raises energy by 0.1 for at most 10 minutes, and the lamp's breath and
 idle layer liven a little. Nothing speaks and nothing is commanded.
 
@@ -385,15 +385,15 @@ conversation and any word from the person outrank it.
 
 ## Phases
 
-**1.0, on the lamp, off by default** (`LAMP_ADDONS=on`). The `addon` kind,
+**1.0, on the lamp, off by default** (`PAI_ADDONS=on`). The `addon` kind,
 the allowlist, `addon/proposal`, the judge's rules, Jev's say question
 acting, the mood nudge input and the say service's context line; a partner
 guide with the two examples; the bus recordings in each add-on's `tests/`.
-Without the switch, `lamp-skills` refuses `kind = "addon"`, publishes
-nothing new, and the lamp is unchanged. The app's skills page (`lamp-cloud`) reads
+Without the switch, `pai-skills` refuses `kind = "addon"`, publishes
+nothing new, and the lamp is unchanged. The app's skills page (`pai-cloud`) reads
 the same switch from its own unit: without it an installed add-on is
 listed as not loading, "add-ons are off on this lamp", never as working.
-Turning add-ons on sets `LAMP_ADDONS=on` in both units.
+Turning add-ons on sets `PAI_ADDONS=on` in both units.
 
 **After 1.0, off the lamp, through Harness.** A partner's add-on runs on
 the partner's computer as an agent or service and speaks the same
@@ -428,7 +428,7 @@ agent on the person's computer
   -> Harness (openharness#1485's add-on contract)
   -> the lamp's own Harness daemon
   -> the remote add-on service on the lamp (new, off by default)
-  -> addon/proposal, stamped as remote -> lamp-addons (the judge)
+  -> addon/proposal, stamped as remote -> pai-addons (the judge)
   -> addon/decision -> the service -> Harness: kept or dropped
 ```
 
@@ -445,11 +445,11 @@ agent on the person's computer
    [openharness#1654](https://github.com/autonomous-ai/openharness/issues/1654).
    The service is built once that route exists, in the shape it takes.
 2. **The judge takes a third writer, never as `skills`.** Today
-   `lamp-addons` drops every `addon/proposal` whose source is not `skills`
+   `pai-addons` drops every `addon/proposal` whose source is not `skills`
    (`crates/addons/src/runtime.rs`). It gains one more accepted source, the
    remote service, stamped as such: its proposals carry `addon` as
    `remote-<computer>` (below), and the judge gives them their own, stricter rates
-   and their own reasons (below). The service never writes as `lamp-skills`
+   and their own reasons (below). The service never writes as `pai-skills`
    and never impersonates an add-on on the lamp.
 3. **Release: after the 70 shipping rows**, off by default. addons.md has
    always put remote add-ons after 1.0.
@@ -478,12 +478,12 @@ filled in from another topic, such as `room/state` for `room/presence`:
 
 | Topic | Made by | Only with |
 |---|---|---|
-| `voice/state` | lamp-voice | always |
-| `room/presence` | lamp-eyes | `LAMP_PRESENCE=on` (not in `docs/switches.md` yet) |
-| `mood/state` | lamp-mood | Published while the service runs |
-| `light/state` | lamp-actions (the ring) | always |
-| `ears/classes` | lamp-ears | `LAMP_PRIVACY_CONTROLS=on` |
-| `clock/local` | no bus part: lamp-skills computes it inside its engine | the service computes it from the lamp's local time the same way |
+| `voice/state` | pai-voice | always |
+| `room/presence` | pai-eyes | `PAI_PRESENCE=on` (not in `docs/switches.md` yet) |
+| `mood/state` | pai-mood | Published while the service runs |
+| `light/state` | pai-actions (the ring) | always |
+| `ears/classes` | pai-ears | `PAI_PRIVACY_CONTROLS=on` |
+| `clock/local` | no bus part: pai-skills computes it inside its engine | the service computes it from the lamp's local time the same way |
 
 A remote add-on that needs a topic the lamp doesn't publish gets nothing to
 act on. Turning a part on is that part's own row, not this design's.
@@ -528,7 +528,7 @@ well formed:
 
 - **Name.** `remote-` and 12 hex digits is 19 characters of lowercase
   letters, digits and hyphens, so it passes today's name check unchanged.
-  So that no skill on the lamp can take it, `lamp-skills` refuses to load a
+  So that no skill on the lamp can take it, `pai-skills` refuses to load a
   folder whose name starts `remote-`. That refusal lands at least one build
   before the judge accepts the remote source. The judge tells the two
   writers apart by the bus source, not by the name; the name only keys the
@@ -568,7 +568,7 @@ first.
   What the computer has already read cannot be taken back (see
   "Withdrawing the yes").
 - **Harness not installed, signed out, or its daemon down:** the service
-  publishes nothing, and its health says why, as `lamp-tasks`' does.
+  publishes nothing, and its health says why, as `pai-tasks`' does.
 - **The lamp asleep, paused or private:** the judge drops, as for any
   add-on. The service sends no queue of old proposals afterwards: a
   proposal holds 30 s at most.
@@ -658,7 +658,7 @@ each message unchanged, with its topic, header time and source.
 
 **Whose yes covers what** (reviewer-three's P2 on #3541, 26 Oct). One
 person's yes doesn't carry another known person's data. The voice keeps
-person-scoped memory and private context apart (`LAMP_PERSON_SCOPE_SEEN`,
+person-scoped memory and private context apart (`PAI_PERSON_SCOPE_SEEN`,
 #3064), and this tier must not undo that:
 
 - **A known person's own topics:** a message that names a known person's

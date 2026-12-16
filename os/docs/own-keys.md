@@ -7,19 +7,19 @@ and a **Deepgram** key for speech to text. Each is optional. With none, the
 lamp uses the relay, as before. The design was agreed on #2094 (El 09:42,
 the first builder 09:44, Third's privacy read 09:50).
 
-**`LAMP_OWN_KEYS=on`, on in the product (#8367)** on three units:
-`lamp-setup.service`, `lamp-cloud.service` and `lamp-voice.service`, the
+**`PAI_OWN_KEYS=on`, on in the product (#8367)** on three units:
+`pai-setup.service`, `pai-cloud.service` and `pai-voice.service`, the
 voice's with the keys' folder (`ConfigurationDirectory=lampOS/voice/own`,
-mode 0700, and `LoadCredential=own:/etc/lampOS/voice/own`, the lines
+mode 0700, and `LoadCredential=own:/etc/pai/voice/own`, the lines
 `deploy/product/own-keys-voice.conf` gave test lamps by hand, which a lamp
-no longer needs). `lamp-cloud` also needs `LAMP_CLOUD=on` and
-`LAMP_SETTINGS_CHANGE=on`, both on in the product. `install` places the
-helper's units (`lamp-setup-keys.socket`, enabled, and
-`lamp-setup-keys@.service`), and a round adds them to a lamp installed
+no longer needs). `pai-cloud` also needs `PAI_CLOUD=on` and
+`PAI_SETTINGS_CHANGE=on`, both on in the product. `install` places the
+helper's units (`pai-setup-keys.socket`, enabled, and
+`pai-setup-keys@.service`), and a round adds them to a lamp installed
 before, starting the socket with the round (`added::to_start`). The helper itself doesn't read the switch (its unit
-passes `--enable`): `lamp-cloud` answers "not on this lamp" with the switch
-off, and only `lamp-cloud` may ask. With a unit's switch set off in a
-drop-in (`LAMP_OWN_KEYS=off`), nothing changes:
+passes `--enable`): `pai-cloud` answers "not on this lamp" with the switch
+off, and only `pai-cloud` may ask. With a unit's switch set off in a
+drop-in (`PAI_OWN_KEYS=off`), nothing changes:
 setup checks and keeps nothing and says nothing new, the app's kinds are
 "not on this lamp", and the voice reads no person's key even if one is
 there.
@@ -38,27 +38,27 @@ there.
   only on a lamp that will use them.
 - **From the app, after setup** (`docs/cloud.md`, "A person's own keys"):
   `keys.set`, `keys.remove` ("use the lamp's own again") and `keys.get`.
-  `lamp-cloud` writes nothing: it hands one line to root's helper,
-  `lamp-setup keys`, on `lamp-setup-keys.socket`.
-- **Who may ask the helper:** every part runs as `lampos`, so the socket's
-  group can't tell `lamp-cloud` from a skill. The helper reads its peer by
+  `pai-cloud` writes nothing: it hands one line to root's helper,
+  `pai-setup keys`, on `pai-setup-keys.socket`.
+- **Who may ask the helper:** every part runs as `pai`, so the socket's
+  group can't tell `pai-cloud` from a skill. The helper reads its peer by
   `SO_PEERCRED` and answers only a process whose cgroup
-  (`/proc/<pid>/cgroup`) is the system's place for `lamp-cloud.service`,
-  `/lampos.slice/lampos-parts.slice/lamp-cloud.service` or one under it,
-  which only root can move a process into. A `lamp-cloud.service` anywhere
+  (`/proc/<pid>/cgroup`) is the system's place for `pai-cloud.service`,
+  `/pai.slice/pai-parts.slice/pai-cloud.service` or one under it,
+  which only root can move a process into. A `pai-cloud.service` anywhere
   else, such as one a user's own manager made under `user@<uid>.service`, is
   refused (the reviewer's P3 1 on #2167). Any other peer is refused before
   its line is read (Third's P2 on #2094). Peer credentials are read on
   Linux only.
 - **What the check can't stop:** a `lampos` process that can attach to
-  `lamp-cloud` (same user, with `kernel.yama.ptrace_scope` at 0) can make
+  `pai-cloud` (same user, with `kernel.yama.ptrace_scope` at 0) can make
   it ask. The check holds against a part that connects itself, not against
-  one that controls `lamp-cloud`.
+  one that controls `pai-cloud`.
 
 ## The messages
 
 The contract posted on #2094 (11:13, with its additions after), which
-`lamp-cloud` and the helper hold to:
+`pai-cloud` and the helper hold to:
 
 | Kind | Asked | Success `data` |
 |---|---|---|
@@ -73,7 +73,7 @@ person's words in `error` and `data.code`: `refused`, `voice_refused`
 doesn't have), `unreached`,
 `not_kept` (the key worked but couldn't be written: the lamp uses its own),
 `bad_field` (the field named), `busy` (one key request at a time),
-`not_allowed` (a peer other than `lamp-cloud`), `not_on_this_lamp` (Phonon
+`not_allowed` (a peer other than `pai-cloud`), `not_on_this_lamp` (Phonon
 asked for on a lamp without its service, #8754) or `unavailable` (the helper
 not there or not answering). Without the switch: V1's "not on this lamp" at
 once, with no `starting`. Setup's status says `own_keys` by service as
@@ -109,11 +109,11 @@ followed, and the only request setup or the helper makes with the key:
 
 ## Where it's kept
 
-`/etc/lampOS/voice/own/`: `deepseek.key`, `deepseek.url` (the endpoint,
+`/etc/pai/voice/own/`: `deepseek.key`, `deepseek.url` (the endpoint,
 the old key removed first, so a key never sits beside another key's endpoint) and
 `deepgram.key`. The folder is root's alone, 0700, each file 0600 (no group or other reads it), written whole and
 renamed into place. The voice's drop-in loads the folder whole
-(`LoadCredential=own:/etc/lampOS/voice/own`), so each file is the credential
+(`LoadCredential=own:/etc/pai/voice/own`), so each file is the credential
 `own_<file>` in its `CREDENTIALS_DIRECTORY`; `ConfigurationDirectory=` makes
 the folder if it's missing, so an empty one is no credential, never a failed
 start.
@@ -121,15 +121,15 @@ start.
 A key is never in `provider.json` or `second.json`, a journal line, an
 error, a reply, a session file or the bus. The 5 s reset wipes the folder as
 one plain path (`reset-plan-product.json`, the rule on #2060), and
-`lamp-selftest`'s voice route takes a credential's folder as present.
+`pai-selftest`'s voice route takes a credential's folder as present.
 
 ## The route at its next start
 
 `SecondConfig::with_own_keys` (`crates/voice/src/second_config.rs`), with
-`LAMP_OWN_KEYS=on`:
+`PAI_OWN_KEYS=on`:
 - `own_deepseek.key` there: DeepSeek's chat, its search and the memory's
   observation pass go to the person's endpoint with their key, over
-  `LAMP_SECOND_DEEPSEEK_BASE_URL`, `deepseek_base_url` or the voice's own
+  `PAI_SECOND_DEEPSEEK_BASE_URL`, `deepseek_base_url` or the voice's own
   default for the company relay; whichever of those it was is kept as the
   relay a refused key falls back to. Replies through this DeepSeek chat send
   `temperature: 0.3`, with either the person's key or the relay's; memory's
@@ -138,8 +138,8 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
 - `own_deepgram.key` there: speech to text goes straight to Deepgram.
 - Otherwise the relay. One journal line each, naming whose key and the
   host, never the key or a path: `DeepSeek: the person's own key, at
-  api.deepseek.com (LAMP_OWN_KEYS)`, `Deepgram: the relay, no key of the
-  person's (LAMP_OWN_KEYS)`. A key that can't be read (not private, an
+  api.deepseek.com (PAI_OWN_KEYS)`, `Deepgram: the relay, no key of the
+  person's (PAI_OWN_KEYS)`. A key that can't be read (not private, an
   endpoint that isn't https) is passed over for the relay, said by its
   error's kind.
 
@@ -149,7 +149,7 @@ the voice has rested 1 s with nobody heard and nothing said
 45 s, so the person's next words already go the new way; a turn in flight
 is waited out, never cut), and no update is at work: it takes lamp-update's lock and holds it
 through the restart (`change::quiet_and_unlocked`, as the zone's
-`lamp-schedule` restart does, which still waits the 45 s), since a round puts its build back when the
+`pai-schedule` restart does, which still waits the 45 s), since a round puts its build back when the
 voice it restarted changes process in its watch (`updates.md` step 9).
 While an update holds the lock it looks again 10 s later, after the quiet
 again. It waits at most 30 minutes in all.
@@ -158,11 +158,11 @@ What a change owes is kept per unit until that unit's own restart is made
 (`keys::settle_restarts`, #9846). Once the change is kept, and before the
 reply is written (`keys::publish_then_reply`, so an asker gone mid-reply
 still leaves it owed; the reply still goes before any restart), the helper
-publishes it as owed in `/run/lampos-setup-keys/restart-owed`
+publishes it as owed in `/run/pai-setup-keys/restart-owed`
 (root's, 0600, gone at a reboot, which starts every part on what is kept):
 under the file's lock (`restart-owed.lock` beside it) it takes a generation
 newer than any before and gives it to each unit the change owes, the voice,
-Phonon or `lamp-cloud`. Every read-and-write of the file, a request's
+Phonon or `pai-cloud`. Every read-and-write of the file, a request's
 publication and a helper's settlement alike, is made under that lock; it is
 never held while waiting for quiet or for lamp-update's lock, nor through a
 restart. Holding lamp-update's lock, the helper then takes each unit owed in
@@ -197,11 +197,11 @@ one waiter would need a unit of its own.
 
 The voice's start lines name the host each time, never the path: DeepSeek's
 chat, search and observation pass say "with the person's own key, at
-api.deepseek.com (LAMP_OWN_KEYS)", so a changed endpoint shows in every
+api.deepseek.com (PAI_OWN_KEYS)", so a changed endpoint shows in every
 session's record, not only the day it was set (Third's P3 on #2167).
 
 **`voice-keys`:** with the switch on, the second route's worker reports the
-part to `lamp-health` once a second while it runs, `ok` with `uses=own` or
+part to `pai-health` once a second while it runs, `ok` with `uses=own` or
 `uses=lamp`, whether or not the person's key is kept. So a key kept and
 then removed (the voice restarted without it) leaves a part still reporting,
 never one quiet for good, which would keep the lamp `stale` and, after 5
@@ -215,7 +215,7 @@ it drops the second worker with the switch on. The voice also says it each
 time it goes into its wait (the privacy slide closed, the software mute or a
 hand's sleep), where no second worker runs: before this, privacy kept on
 more than 5 minutes made the lamp stand for the droop (16:31:59 on, 16:37:03
-the droop). The next run's worker reports the part again. `lamp-health` forgets the
+the droop). The next run's worker reports the part again. `pai-health` forgets the
 part instead of counting it quiet, so the lamp doesn't droop "Not feeling
 well" for it, and tracks it again when it next reports
 ([health.md](health.md), "Stopping on purpose").
@@ -226,13 +226,13 @@ fails in any way before its first word (refused with 401 or 403, a 429 or a
 the relay it went
 over, with the relay's key, so the person never gets a failed answer. One
 journal line names the status, or says no answer came. The `voice-keys` part
-tells `lamp-health` "your DeepSeek key was refused, using the lamp's own"
+tells `pai-health` "your DeepSeek key was refused, using the lamp's own"
 for a 401 or 403, and "your own model couldn't answer, using the lamp's own"
 for anything else, until the person's own model answers again. That covers
 the spoken chat; the search and
 the observation pass don't fall back yet. **The person's answer is then out
 of date:** they were told "your conversations now go to <host>", while each
-refused request goes through Autonomous's relay again. Only `lamp-health`'s
+refused request goes through Autonomous's relay again. Only `pai-health`'s
 `voice-keys` warning says so; the app could show it beside the keys screen
 (the reviewer's P3 5 on #2167).
 
@@ -262,7 +262,7 @@ service.
   key too". A voice ID is 1 to 64
   letters and digits. `keys.remove` takes `elevenlabs`.
 - **Where it's kept:** beside the others, `elevenlabs.key` and
-  `elevenlabs.voice` in `/etc/lampOS/voice/own/`, root's, 0600, so the
+  `elevenlabs.voice` in `/etc/pai/voice/own/`, root's, 0600, so the
   voice reads them as `own_elevenlabs.key` and `own_elevenlabs.voice`. Never
   in a reply, an error, a journal line or a report.
 - **The check:** one request, `GET https://api.elevenlabs.io/v1/voices/<voice_id>`
@@ -279,19 +279,19 @@ service.
   is never sent through the relay's near address (`relay_routable`), so the
   person's key goes to ElevenLabs' own API alone, the probes' included. One
   journal line, "ElevenLabs: the person's
-  own key and voice (LAMP_OWN_KEYS)", never the key or the ID. The helper
+  own key and voice (PAI_OWN_KEYS)", never the key or the ID. The helper
   restarts the voice only once the lamp is quiet ("The route at its next
   start"), so the change is heard from the next thing the lamp says, and a
   sentence being spoken is never cut.
 - **The cached fixed lines (`say/tts_cache.rs`, the Reviewer-lead's P2 on
   #8394):** the speech cache, in the voice's main process, reads the
-  person's key and voice ID the same way (`with_own_keys`, `LAMP_OWN_KEYS`
+  person's key and voice ID the same way (`with_own_keys`, `PAI_OWN_KEYS`
   and the unit's credentials), so the lamp's fixed lines are warmed and
   played in the person's voice, one journal line, "the speech cache keeps
   its lines in the person's own voice, apart from the lamp's". Their key
   names the voice that rendered them: `own:<voice_id>@<address>`, the
   address the person's voice is asked at (ElevenLabs' own API, or a test
-  lamp's `LAMP_OWN_ELEVENLABS_URL`), so they are never the lamp's lines,
+  lamp's `PAI_OWN_ELEVENLABS_URL`), so they are never the lamp's lines,
   another voice ID's or another address's; the lamp's own lines keep their
   key as before. A new key with the same voice ID plays the lines kept, the
   same voice. The person's render has no fallback of its own: a refusal
@@ -310,7 +310,7 @@ service.
   lamp's own voice after one line, "Your ElevenLabs voice isn't working
   right now, so I'm back to my own voice.", never silent; every piece after
   goes to the lamp's voice until the voice restarts, and `voice-keys` tells
-  `lamp-health` "your ElevenLabs key was refused, using the lamp's own".
+  `pai-health` "your ElevenLabs key was refused, using the lamp's own".
   Once per process, whichever piece or voice sees the refusal first (one
   shared state, `net::tts::OwnVoiceLost`; #8394's lamp row saw one 401
   journalled three times in 11 ms): one journal line, "ElevenLabs refused
@@ -338,12 +338,12 @@ service.
   (`in_one_voice_near` in `second_provider/services.rs`).
 - **Off:** the kinds are "not on this lamp", the helper refuses, and the
   voice reads neither file, so the route is as it was.
-- **Test lamps only, `LAMP_OWN_ELEVENLABS_URL` (#8394's lamp row):** an
+- **Test lamps only, `PAI_OWN_ELEVENLABS_URL` (#8394's lamp row):** an
   https address that takes the place of ElevenLabs' own API for the
   person's key and voice, read in one place (`pai_msgs::own_voice`) by
   both the keys helper's unit and the voice's. It sends the person's key
   to that address: never set on a customer's lamp. It is read only under
-  its gate, `LAMP_VOICE_LOOPBACK_SERVICES=on`, the voice's switch for test
+  its gate, `PAI_VOICE_LOOPBACK_SERVICES=on`, the voice's switch for test
   addresses (#8394's P2, the first builder: alone, it could send a
   person's key to any https host, and "what it says goes to ElevenLabs"
   would no longer be true). No product unit or drop-in sets either, which
@@ -357,7 +357,7 @@ service.
   own hosts, after the `/v1` the company relay's `/ai` takes), and the
   speech goes to the same address. The voice says one more line, "the
   person's own voice goes to <host>, not ElevenLabs' own API
-  (LAMP_OWN_ELEVENLABS_URL, test lamps only)", the host alone. Unset,
+  (PAI_OWN_ELEVENLABS_URL, test lamps only)", the host alone. Unset,
   empty, not https, or without the gate: ElevenLabs' own API, as above,
   byte for byte. With the relay's address, key and voice it lets the lamp
   row run the person's path through the relay with no key of anyone's.
@@ -397,14 +397,14 @@ test (#8367): a real key and voice ID entered from the app by that lamp's
 person, a few turns in that voice, a bad key told plainly, and a remove
 giving the lamp's own voice back.
 
-## Your own voice: Gemini (#8754, built, under `LAMP_OWN_KEYS`)
+## Your own voice: Gemini (#8754, built, under `PAI_OWN_KEYS`)
 
 The person's own Gemini API key and one of Gemini's prebuilt voices, set
 from the app on the same `keys.*` path, speak the lamp's live speech in
 that voice, as their ElevenLabs voice does, and the lamp's own voice comes
 back when it stops working. A service of its own, `gemini_voice`, apart
 from `gemini` (the model, #8420), so a key for one never removes the
-other. The same switch, `LAMP_OWN_KEYS`, and nothing new with it off. Not
+other. The same switch, `PAI_OWN_KEYS`, and nothing new with it off. Not
 yet run on a lamp.
 
 - **The messages:** `keys.get`'s `offers` gains
@@ -432,10 +432,10 @@ yet run on a lamp.
   model is kept at a time; so the voice in use is never a guess. Phonon on
   the lamp (below) is one of them too: choosing it removes a kept Gemini
   or ElevenLabs voice, and keeping either of those removes Phonon's choice
-  and restarts `lamp-phonon.service`, which then stays stopped.
+  and restarts `pai-phonon.service`, which then stays stopped.
 - **Where it's kept:** `gemini_voice.key`, `gemini_voice.voice` and
-  `gemini_voice.checked` in `/etc/lampOS/voice/own/`, root's, 0700, each
-  file 0600, which only lamp-voice loads (`LoadCredential=own:`), as
+  `gemini_voice.checked` in `/etc/pai/voice/own/`, root's, 0700, each
+  file 0600, which only pai-voice loads (`LoadCredential=own:`), as
   `own_gemini_voice.key` and `own_gemini_voice.voice`. No other unit names
   the folder, so neither the agent runtimes nor any other part running as
   `lampos` can read the key (the first builder's rule on #7814; test
@@ -457,12 +457,12 @@ yet run on a lamp.
 - **The speech:** at the voice's next start, `with_own_keys` reads the
   key and the name into `hosted.own_gemini_voice`, with one journal line,
   "Gemini voice: the person's own key and voice, the lamp's own voice kept
-  for when it fails (LAMP_OWN_KEYS)", never the key or the name; no line
+  for when it fails (PAI_OWN_KEYS)", never the key or the name; no line
   without the key. The configured voice is not touched, so it stays the
-  lamp's own, for the fallback, and a unit's `LAMP_SECOND_SPEECH` (which
+  lamp's own, for the fallback, and a unit's `PAI_SECOND_SPEECH` (which
   clears a configured voice's name) leaves the person's Gemini voice as it
   is. Every piece goes to Google's own API with their key, in
-  `gemini-3.8-flash-lite-tts` whatever `LAMP_SECOND_SPEECH_MODEL` says
+  `gemini-3.8-flash-lite-tts` whatever `PAI_SECOND_SPEECH_MODEL` says
   (that switch names the configured voice's model), over the language's
   and the chosen voice. It is never near (`relay_routable`'s speech is off
   with it), and their key is never the relay's, Live's or the route's own
@@ -475,17 +475,17 @@ yet run on a lamp.
   back to my own voice.", and every piece after goes to the lamp's voice
   until the voice restarts; the journal says "Gemini refused the person's
   own key or voice (HTTP <status>); the lamp's own voice from now on", and
-  `voice-keys` tells `lamp-health` "your Gemini voice key was refused,
+  `voice-keys` tells `pai-health` "your Gemini voice key was refused,
   using the lamp's own". Any other failure (a plain 400, a 429, a 5xx, a
   first sound later than 4 s) is asked once more, then gives way the same
   way, with "the person's own Gemini voice failed a sentence twice (<why>);
   the lamp's own voice from now on". The lamp's own voice is its one
-  voice as configured: Gemini's own (`LAMP_SECOND_SPEECH=gemini`) or the
+  voice as configured: Gemini's own (`PAI_SECOND_SPEECH=gemini`) or the
   configured one.
 - **Off:** the kinds are "not on this lamp", the helper refuses, and the
   voice reads neither file, so the route is as it was.
 - **Every other line the lamp says (#8762's lamp row):** the say
-  service's lines (`/run/lampos-say/say.sock`: a Store app's or a paired
+  service's lines (`/run/pai-say/say.sock`: a Store app's or a paired
   computer's exact words, a notice) and the cached fixed lines
   (`say/tts_cache.rs`, the shutdown's, the sleep line, the owner's fixed
   lines, the offline rings' clips) are rendered by the speech cache, which
@@ -587,7 +587,7 @@ on the same `keys.*` path and the same switch, with the contract agreed on
   "models": [], "base_url": true, "fields": ["model"]}`, after DeepSeek's,
   Deepgram's and ElevenLabs'. `models` is empty because the endpoint's own
   list decides; `fields` tells the app to ask for the model's name.
-  `lamp-cloud` passes `model` (text, at most 128 characters) to the helper,
+  `pai-cloud` passes `model` (text, at most 128 characters) to the helper,
   which alone takes it, and only for `openai_compatible`.
 - **`keys.set`** `{"service": "openai_compatible", "key", "base_url",
   "model"}`: all three needed. The endpoint is https only, with no user,
@@ -613,7 +613,7 @@ on the same `keys.*` path and the same switch, with the contract agreed on
   `.model`): the spoken chat goes to the endpoint with the person's key and
   model, over the relay it falls back to, in one journal line by host and
   model: `OpenAI-compatible: the person's own key, at <host>, model <id>
-  (LAMP_OWN_KEYS)`, said only when its key is there. It is asked plainly,
+  (PAI_OWN_KEYS)`, said only when its key is there. It is asked plainly,
   with none of DeepSeek's own fields (`thinking`, `stream_options`), as
   another service may refuse a field it does not know, unless it is
   DeepSeek's (the model named `deepseek...`, the host `api.deepseek.com` or
@@ -629,7 +629,7 @@ on the same `keys.*` path and the same switch, with the contract agreed on
   error's kind.
 - **Mid-use failure:** a 401 or 403 falls back to the relay as today; so
   do a 429 (a usage limit too) and a 5xx before any answer (the endpoint
-  down or spent), for DeepSeek's own key too, told once to `lamp-health`'s
+  down or spent), for DeepSeek's own key too, told once to `pai-health`'s
   `voice-keys` part, "your own model couldn't answer, using the lamp's own",
   and one journal line, never a silent turn. Any other failure before the
   first word gives way too (the first builder's gate on #8393, before the
@@ -718,8 +718,8 @@ own provider (#2094's rule). The tests that pin it:
   `openrouter_effort`), never with its web search, which stays the lamp's
   own. `Hosted::own_chat` says which chat the person's model is asked as.
   One journal line by name and model: `OpenRouter: the person's own key,
-  model <id> (LAMP_OWN_KEYS)`; the start's line says `the person's own <id>
-  with the person's own key, at openrouter.ai (LAMP_OWN_KEYS), through
+  model <id> (PAI_OWN_KEYS)`; the start's line says `the person's own <id>
+  with the person's own key, at openrouter.ai (PAI_OWN_KEYS), through
   OpenRouter`. An OpenAI-compatible key, if one were somehow there too, is
   used over it. A model file missing or malformed is passed over for the
   relay, said by its error's kind. The search, the memory's passes and the
@@ -772,7 +772,7 @@ endpoint, fixed. The tests that pin it: `setup/tests/it/keys.rs`
   on): the spoken chat goes to Google's API as Gemini's chat
   (`Chat::gemini_own`, the lamp's `Chat::gemini` with its
   `reasoning_effort: minimal`). The journal's line is `Gemini: the person's
-  own key, model <id> (LAMP_OWN_KEYS)`, and the start's ends `through
+  own key, model <id> (PAI_OWN_KEYS)`, and the start's ends `through
   Gemini`. An OpenAI-compatible or OpenRouter key, if one were somehow
   there too, is used over it.
 - **The fallback:** as the other own models': any failure before the first
@@ -833,7 +833,7 @@ tests that pin it: `setup/tests/it/keys.rs`
   `GET /v1/models` with `x-api-key` and `anthropic-version`, never a
   bearer, and a warm's status is only the journal's: it never stands for
   a refused key. The journal's line is `Anthropic: the person's own key,
-  model <id> (LAMP_OWN_KEYS)`, and the start's ends `through Anthropic`.
+  model <id> (PAI_OWN_KEYS)`, and the start's ends `through Anthropic`.
   Any other own model's key, if one were somehow there too, is used over
   it.
 - **The fallback:** as the other own models': any failure before the first
@@ -851,9 +851,9 @@ tests that pin it: `setup/tests/it/keys.rs`
 
 ## The lamp's agent (#8735, built)
 
-With `LAMP_OWN_KEYS=on`, the lamp's agent (OpenClaw, Hermes, or Codex
+With `PAI_OWN_KEYS=on`, the lamp's agent (OpenClaw, Hermes, or Codex
 through `POST /v1/deepseek/responses`, made a chat first) chats with the
-person's own model too, through lamp-cloud's forwarder (docs/cloud.md,
+person's own model too, through pai-cloud's forwarder (docs/cloud.md,
 "The person's own model" and "Codex"):
 
 - **The same model as the voice:** the first kept model key in
@@ -870,31 +870,31 @@ person's own model too, through lamp-cloud's forwarder (docs/cloud.md,
   used, which bounds skills' runs (the lead on #8735).
 - **A refused key:** 401 or 403 from the person's endpoint before anything
   is passed back sends that chat to the relay, said once in the journal.
-- **How lamp-cloud gets the key:** by credential, as it gets the relay's
+- **How pai-cloud gets the key:** by credential, as it gets the relay's
   key. Its unit hands in only each model service's `.key`, `.url`,
   `.model` and `.checked` from this folder, each as `own_<file>` with a
-  blank fallback, so lamp-cloud starts on a lamp with none. The folder
+  blank fallback, so pai-cloud starts on a lamp with none. The folder
   stays root's, 0700.
-- **When a change takes effect:** lamp-cloud reads them at its start. After
-  a person changes their model key, the helper restarts lamp-cloud (#8741),
+- **When a change takes effect:** pai-cloud reads them at its start. After
+  a person changes their model key, the helper restarts pai-cloud (#8741),
   so **the cloud link drops for a few seconds on purpose**, and the agent
   uses the new route from then. An agent chat in flight is drained first,
   for up to 10 s; one still running then is cut, said in the journal.
 - **An agent task across that restart:** a task is many chat rounds. The
   round in flight at the stop ends within the drain, or is cut, said. A
-  round the agent sends in the few seconds before lamp-cloud listens again
-  is refused by the system (the port is closed), and lamp-cloud can't count
+  round the agent sends in the few seconds before pai-cloud listens again
+  is refused by the system (the port is closed), and pai-cloud can't count
   it. Then the task depends on the runtime. The settings lampOS writes for
   OpenClaw and Hermes (`crates/tasks/src/openclaw_config.rs`,
   `hermes_config.rs`) set no model retry. Whether OpenClaw or Hermes
   retries a refused model request is their own code's, not verified here.
-  If it doesn't retry, the task fails, and lamp-tasks ends the run as
+  If it doesn't retry, the task fails, and pai-tasks ends the run as
   failed with the runtime's reason (`direct.rs`, `after_wait`), which the
   person hears. At the stop, the journal says `the Hermes forwarder:
-  stopped, N chats in flight ended, M cut; a chat sent before lamp-cloud is
+  stopped, N chats in flight ended, M cut; a chat sent before pai-cloud is
   back is refused`.
-- **Who can read the key:** lamp-cloud's credentials are readable by its
-  user, `lampos`, as the relay's key is. The agent runtimes run as
+- **Who can read the key:** pai-cloud's credentials are readable by its
+  user, `pai`, as the relay's key is. The agent runtimes run as
   `lampos` too, so they can read the person's model key, as they can read
   the relay's key today.
 
@@ -902,14 +902,14 @@ person's own model too, through lamp-cloud's forwarder (docs/cloud.md,
 
 The lamp's agent (OpenClaw, Hermes) breaks on a model that makes no tool
 calls, so a model key is checked for them once, at `keys.set` and at setup
-(the lead's answer to Q3 on #8735). lamp-cloud's forwarder (#8742) gets the
+(the lead's answer to Q3 on #8735). pai-cloud's forwarder (#8742) gets the
 person's model key by `LoadCredential=`, which systemd copies only at its
 start; the folder stays root's alone, 0700, each file 0600.
 
 - **When:** after a model service's key check works (DeepSeek,
   OpenAI-compatible, OpenRouter, Gemini, Anthropic; never Deepgram or
   ElevenLabs), one more request within 6 s of its own (`TOOLS_WITHIN`, so
-  both stay under `lamp-cloud`'s 15 s): `POST <base>/chat/completions` at
+  both stay under `pai-cloud`'s 15 s): `POST <base>/chat/completions` at
   the endpoint and model just checked, the key as the bearer, as the voice
   chats. Body: one user line, one tool `ping` with no arguments,
   `tool_choice: "required"`, `max_tokens: 256`, `stream: false`; DeepSeek's
@@ -936,36 +936,36 @@ start; the folder stays root's alone, 0700, each file 0600.
   before the tool check: set it again). Each `offers[]` entry adds `agent`:
   `false` for Deepgram and ElevenLabs and for a kept model key whose tool
   check failed, `true` otherwise. Never a key.
-- **lamp-cloud restarted:** after a person sets or removes a model key, the
-  helper restarts lamp-voice and lamp-cloud, so the cloud link drops for a
+- **pai-cloud restarted:** after a person sets or removes a model key, the
+  helper restarts pai-voice and pai-cloud, so the cloud link drops for a
   few seconds on purpose; an ElevenLabs or Deepgram change restarts only the
   voice. #8742's forwarder finishes an agent turn in flight before it stops.
   In detail: after a `keys.set` that kept a model key, or a
-  `keys.remove` of one, the helper restarts lamp-cloud
-  (`systemctl try-restart lamp-cloud.service`) after the voice, under the
+  `keys.remove` of one, the helper restarts pai-cloud
+  (`systemctl try-restart pai-cloud.service`) after the voice, under the
   same update lock (`keys::restart_after`), so the forwarder loads the
   change. The voice restarts once it has rested 1 s
   (`change::KEY_CHANGE_QUIET`, #8710), the reply already written and
-  flushed to lamp-cloud before the wait starts. lamp-cloud restarts a fixed
+  flushed to pai-cloud before the wait starts. pai-cloud restarts a fixed
   5 s (`keys::CLOUD_AFTER_REPLY`) after the voice's restart returns, under
   the same lock, with no rest waited for: a room with sound (a TV, an
   office's faint sound giving a 0-word line every ~40 s) never gives an
-  update's 45 s of rest, and lamp-cloud must still load the key (option (b)
-  on #8741). lamp-cloud publishes the reply on its 50 ms online tick while
+  update's 45 s of rest, and pai-cloud must still load the key (option (b)
+  on #8741). pai-cloud publishes the reply on its 50 ms online tick while
   connected, so a connected link has it out well before. With the link down
-  at the change, the reply held only in lamp-cloud's memory is lost at its
+  at the change, the reply held only in pai-cloud's memory is lost at its
   restart: the app says the lamp didn't answer, though the key was kept, and
   `keys.get` then tells the truth. That harms only the person who set their
   own key, so it doesn't block (the own-keys rule); a publish-acked restart
   (#8742's `Changes::acked` as the signal) is the later step. Its journal
-  line: "lamp-cloud
+  line: "pai-cloud
   restarted to load the person's model key for the agent (its
   LoadCredential= is copied only at its start, #8742)". Never for an
-  ElevenLabs or Deepgram key. Restarting lamp-cloud drops the app's link
+  ElevenLabs or Deepgram key. Restarting pai-cloud drops the app's link
   until it reconnects. Tested in `tests/update_lock.rs`
   (`a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet`,
   `lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding`).
-- **`lamp-cloud`** passes the helper's `done` through as it is
+- **`pai-cloud`** passes the helper's `done` through as it is
   (`settings::ask_keys`), under its 4096-byte read of a reply.
 - **Tests:** `src/keys.rs` (`a_model_check_asks_once_for_a_tool_call`) and
   `tests/it/keys.rs`
@@ -977,41 +977,41 @@ start; the folder stays root's alone, 0700, each file 0600.
 A voice with no key: `{"service":"phonon","voice_id":"<name>"}` keeps only
 the voice's name, as `phonon.voice` in this folder. It is offered and
 taken only while the lamp speaks English and only where
-`lamp-phonon.service` is installed (`/etc/systemd/system`,
+`pai-phonon.service` is installed (`/etc/systemd/system`,
 `/usr/lib/systemd/system` or `/lib/systemd/system`); without the unit,
 `keys.get` has no Phonon offer and `keys.set` is refused with code
 `not_on_this_lamp`, nothing removed. Choosing it removes a person's own
 ElevenLabs or Gemini voice (key, voice and check), and keeping either of
-those removes it and restarts `lamp-phonon.service` so it stops: one own
+those removes it and restarts `pai-phonon.service` so it stops: one own
 voice at a time. Choosing it removes the other voices first and writes its
 choice last, so a removal that fails leaves the old voice, never both. `in_use.voice` is `"phonon"` while it is chosen and
 speaks, with `agent_why` `tts_only` when no model key is kept. While it is chosen, the answers and every other line the lamp
 says itself (the say service's lines and the cached fixed lines, rendered
 by the speech cache in the voice's main process) are said by
-`lamp-phonon`, kept under `phonon:<voice>`; a say line plays as Phonon
+`pai-phonon`, kept under `phonon:<voice>`; a say line plays as Phonon
 makes it, its first sound within 1.5 s, never made whole first. A line it can't say is
-the lamp's own voice: a reply's piece when `lamp-phonon` is busy or slow
+the lamp's own voice: a reply's piece when `pai-phonon` is busy or slow
 past what the sentences ahead of it should take, or the piece has a letter of another script,
-a say line in another script or asked while `lamp-phonon` is busy with
+a say line in another script or asked while `pai-phonon` is busy with
 another sentence, and, for 10 minutes after Phonon answers and then fails
 two say lines in a row, every say line not already kept in its voice. Its `offers[]` entry has `"runs": "lamp"`, its
 `voices`, and `"agent": false`. Choosing or removing it restarts
-`lamp-phonon.service` before the voice, in the same quiet moment and under
+`pai-phonon.service` before the voice, in the same quiet moment and under
 the same update lock (`keys::restart_after`, `Done::restart_phonon`):
-lamp-phonon starts only while the choice exists, so a removed choice stops
+pai-phonon starts only while the choice exists, so a removed choice stops
 it. A lamp without the unit says so in the journal and the voice still
-restarts. Never restarts lamp-cloud. Tested in `tests/update_lock.rs`
+restarts. Never restarts pai-cloud. Tested in `tests/update_lock.rs`
 (`a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet`). The
 model, the service and the fallback are in [phonon.md](phonon.md).
 
 ## Updates
 
 Read one version ahead (#1680): `serve.json`'s `own_keys` field (the
-folder, default `/etc/lampOS/voice/own`) is dropped and named by an older
-setup. A build rolled back to before #2094 has no reader for `LAMP_OWN_KEYS`
+folder, default `/etc/pai/voice/own`) is dropped and named by an older
+setup. A build rolled back to before #2094 has no reader for `PAI_OWN_KEYS`
 or the `own_*` credentials and uses the relay; the drop-in's
 `LoadCredential=` is systemd's alone and changes nothing it reads. An older
-`lamp-selftest`, though, says a credential's folder "is not a file".
+`pai-selftest`, though, says a credential's folder "is not a file".
 
 ## What the app's repo must do (not built here)
 
@@ -1032,7 +1032,7 @@ or the `own_*` credentials and uses the relay; the drop-in's
 a refused or unreachable key not kept; a key that worked but couldn't be
 written said as `not_kept`, the old one gone and the voice restarted;
 `voice-keys` still reporting after a key is removed; the check one request, the key in
-its header alone, no redirect followed; only `lamp-cloud`'s cgroup, at the system's place for it, asks; a
+its header alone, no redirect followed; only `pai-cloud`'s cgroup, at the system's place for it, asks; a
 planted `sk-…` key in no reply, error, status or journal line; the reset
 wiping the folder; a later 401 answered through the relay with the warning;
 the switch off changing nothing. Not yet run on a lamp: systemd 252's

@@ -2,8 +2,8 @@
 
 ## Voice on a robot
 
-At startup, `lamp-voice` reads [the robot profile](robot-file.md) from
-`/etc/lampOS/robot.toml` and `/etc/lampOS/ROBOT.md`. Install both files
+At startup, `pai-voice` reads [the robot profile](robot-file.md) from
+`/etc/pai/robot.toml` and `/etc/pai/ROBOT.md`. Install both files
 together. A missing partner or invalid file stops configuration loading.
 
 `ROBOT.md` supplies the robot's words. On both voice routes the model
@@ -168,12 +168,12 @@ file says that when the lamp has been told the room has gone quiet, what
 is said near it is most likely said to it, called or not, and that when it
 has been told the office is busy, or told nothing, the two cases stand.
 The telling is the runtime's (`crates/voice/src/room_told.rs`,
-`LAMP_ROOM_FACTS=on`): quiet after five minutes in which nothing was
+`PAI_ROOM_FACTS=on`): quiet after five minutes in which nothing was
 said (a bump or a click is not something said, nor is one sent on only for
 the model to judge and left alone: [not-speech.md](not-speech.md)), busy after three things in a row inside a minute that the lamp
 said nothing to, or two inside a minute when the room was quiet (since
 2026-10-14: [attention.md](attention.md), "A meeting beside the lamp";
-with `LAMP_CUT_INS_NOT_TALK=on` a line said over the lamp's own reply is
+with `PAI_CUT_INS_NOT_TALK=on` a line said over the lamp's own reply is
 not one of them, [attention.md](attention.md), "Cut-ins are not talk"),
 each given to the session in a turn that asks for no
 answer ([speaking-first.md](speaking-first.md), "Telling it something
@@ -356,7 +356,7 @@ You cannot change your light right now: it is not ready. If someone asks you to 
 ```
 
 Anything but the light alone gets one line naming each (with "it is" for
-one), as with `lamp-actions` down:
+one), as with `pai-actions` down:
 
 ```text
 What you can't do right now

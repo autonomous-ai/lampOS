@@ -83,7 +83,7 @@ not established by those tests. See [the contract](conversation-thread.md) and
 ## Developer fast completion reuses the local cloud forwarder (#9419, 2026-12-02)
 
 Reuse Tasks' existing `hermes_config::TOKEN_PATH`, token validation and private
-Unix-socket binding; reuse lamp-cloud's authenticated loopback DeepSeek route
+Unix-socket binding; reuse pai-cloud's authenticated loopback DeepSeek route
 and its own-key/relay choice. The bridge has no credential file access.
 The V1/old SDK dispatcher is not a dependency of this owner-approved separate
 LAN kit. Existing locked reqwest/Tokio provide cancellation, bounded async I/O
@@ -100,7 +100,7 @@ head is [`6640ffee2c2089e86e61c41f50aeab25a3092915`](https://github.com/autonomo
 `mobile/8871-walk-lamp`: the implementation begins at
 `90dfdf3a9c175b5cfcf5c994fbeb6704c3d72101`, with warm-line changes at
 `ba79b31a9a1f6585576be05938eede84e88deffc`. Keep its existing
-`LAMP_ONBOARDING_WALK_V2`, step order/counter, walk-owned skill evidence and
+`PAI_ONBOARDING_WALK_V2`, step order/counter, walk-owned skill evidence and
 progress reporting. The inspected phase-2 head is
 [`cf9619d84e2d74c73bd73a69da9db5926ce04c7d`](https://github.com/autonomous-ai/physical-ai/commit/cf9619d84e2d74c73bd73a69da9db5926ce04c7d),
 `mobile/8871-walk-lamp-2`; its `voice/src/onboarding/{walk_v2,in_language}.rs`
@@ -397,7 +397,7 @@ fake is independent of the filesystem classifier; unknown metadata is no
 exception. There is no general systemd condition interpreter or new dependency.
 
 The synthetic regression on unchanged code produced both the new-build and
-fallback `lamp-setup.service stopped` errors. It models successful
+fallback `pai-setup.service stopped` errors. It models successful
 `systemctl restart` with an unmet start condition independently of the
 classifier. Controls cover completion after the activity snapshot, reset,
 ordinary failure/rollback, recovery and bounded override inputs. These
@@ -708,8 +708,8 @@ intent, terminal episode history and a separate planning receipt keep an
 old skill or owner from resuming cancelled work. The morning Say hum waits
 for the planned wake to finish because Say itself changes the Voice owner.
 
-Reuse `lamp-local-time` for local windows and `lamp-schedule::store::Store`
-for durable caps. Reuse `lamp-schedule::client::exchange` for the bounded
+Reuse `lamp-local-time` for local windows and `pai-schedule::store::Store`
+for durable caps. Reuse `pai-schedule::client::exchange` for the bounded
 nonblocking private Actions hop, including connect and the complete exchange.
 Reuse light requests for the evening glow and the ring/Volume owners for
 ceilings. Min composition and release without restoration preserve a person's
@@ -774,7 +774,7 @@ two streams do not share a clock ([said-to-whom.md](said-to-whom.md),
 published studies in said-to-whom.md do not transfer to this lamp, and a
 combination needs this lamp's labelled recordings, asked for on #753.
 Publish both signs per request on `attention/addressed` so the Policy can
-fit them later. Off unless `LAMP_ADDRESSED=on`. See [attention.md](attention.md).
+fit them later. Off unless `PAI_ADDRESSED=on`. See [attention.md](attention.md).
 
 ## Speech-backed name wake, task 47 (#749, 2026-10-15)
 
@@ -2039,7 +2039,7 @@ What was taken and what was not:
 | #681, Phonon | Not taken: weights under NDA installed by hand, a Python worker, English only, a 350 MB model. Since #8754 the open-weight Phonon 31m (Apache 2.0) runs in Rust instead: see "Phonon on the lamp" below. |
 | V1's configuration field names | `llm_base_url`, `llm_model`, `stt_base_url`, `stt_language`, `tts_base_url`, `tts_provider`, `tts_voice` as in `system/domain/device.go` and `hal/models.py`, with V1's fallback (empty STT or TTS URL or key is the LLM's). Each `*_api_key` becomes a mode-0600 `*_credential_file`, as `provider.json` has it, so a V1 `config.json` with inline keys is converted by whatever carries V1's data over. |
 | V1's protocols | Deepgram's websocket with V1's nova query (`hal/drivers/voice/stt/{deepgram,autonomous}.py`), streamed `/chat/completions`, OpenAI `tts-1` and ElevenLabs PCM as `hal/drivers/voice/tts/{openai,elevenlabs}.py` ask, the proxy's `/ai` to `/ai/v1` rule (`_ensure_openai_v1`) and the ElevenLabs voice names (`VOICE_IDS_BY_LANG`). V1's Deepgram default, `flux-general-en`, is not used. |
-| Dependencies added to `lamp-voice` | `tokio-tungstenite` 0.30.0, `futures-util` 0.3.34, `rustls` 0.23 (ring, tls12), `webpki-roots` 1 and `reqwest` 0.13 with `default-features = false` and `rustls-no-provider`, so no OpenSSL on the lamp. All were already in `Cargo.lock` through `lamp-gemini` and `lamp-surround`; the lock gains no package. `tokio` gains the `net`, `sync` and `io-util` features. |
+| Dependencies added to `pai-voice` | `tokio-tungstenite` 0.30.0, `futures-util` 0.3.34, `rustls` 0.23 (ring, tls12), `webpki-roots` 1 and `reqwest` 0.13 with `default-features = false` and `rustls-no-provider`, so no OpenSSL on the lamp. All were already in `Cargo.lock` through `lamp-gemini` and `pai-surround`; the lock gains no package. `tokio` gains the `net`, `sync` and `io-util` features. |
 
 ## One lost spoken line retried (#705, Step B, 2026-10-18)
 
@@ -2076,7 +2076,7 @@ one stage after 10 minutes instead of two, faded over 30 s by the ring
 ember, never dark. Drop: the announcement. The signal is one topic,
 `room/presence`, said by the eyes for every reader (the light and #1673's
 Messages), never "nobody" while the eyes are not looking. Off unless
-`LAMP_PRESENCE=on`; not run on a lamp. See [presence.md](presence.md).
+`PAI_PRESENCE=on`; not run on a lamp. See [presence.md](presence.md).
 
 ## A dedicated reader of service events (#2789, 2026-10-23)
 
@@ -2491,7 +2491,7 @@ performed for this carry.
 
 ## V1's perception encryption in Rust (#6543)
 
-`lamp-seen` ([seen.md](seen.md)) keeps V1's encryption for the perception
+`pai-seen` ([seen.md](seen.md)) keeps V1's encryption for the perception
 service so the server is unchanged: RSA-OAEP (SHA-256, MGF1-SHA-256, no
 label) for a random AES-256-GCM session key, a random 12-byte nonce per
 message, tag after the ciphertext, standard Base64, V1's JSON envelopes.
@@ -2510,7 +2510,7 @@ crate sent. Memory: one session key and one cipher per connection; no
 buffer grows with use. Platform: pure Rust, no C; built and tested on the
 Mac, the ARM64 build is the pull request's ARM64 run.
 
-Activity's bursts (phase 2) add no package: `lamp-seen` takes the socket and
+Activity's bursts (phase 2) add no package: `pai-seen` takes the socket and
 TLS crates the other clients already pin, `tokio` =1.53.1,
 `tokio-tungstenite` =0.30.0 (`connect`, `handshake`,
 `rustls-tls-webpki-roots`, as `lamp-gemini`), `futures-util` =0.3.34,
@@ -2531,8 +2531,8 @@ caller opening it; the model is not in the image but fetched and checked.
 Reuse: the Store's signature check and keys (`pai_skills::package::
 check_signature`, `store_keys`), so a model is trusted exactly as an app's
 package; `pai_update::fetch` for HTTPS; `zune-jpeg` =0.4.21 for the JPEG,
-as the eyes; `board/heat` and `voice/privacy` as lamp-health and
-lamp-control say them. The lock gains no package. MoveNet's head ports the
+as the eyes; `board/heat` and `voice/privacy` as pai-health and
+pai-control say them. The lock gains no package. MoveNet's head ports the
 reference decode the NPU conversion was measured with (`mn.py`: the four
 raw maps the `.nb` gives, the centre weights, the crop around the person
 from the MoveNet tutorial), checked against fixtures it made. Proof: unit
@@ -2554,9 +2554,9 @@ Sterling and Toby.
 |---|---|
 | Kept from #681 | Its own long-lived process, so a crash or hang restarts it and never takes the voice down; a warm-up before serving; barge-in cancelling generation; a fallback to the lamp's voice for a voice the model lacks. |
 | Changed | The open-weight `gradium/phonon-31m-en` (Apache 2.0) in place of the NDA weights, fetched once on the person's choice and checked against pinned SHA-256s, never installed by hand. Gradium's own Rust runtime, `ptts` 0.7.1 (MIT OR Apache-2.0, pure Rust on `xn`), in place of Python: lampOS stays Rust only. Phonon 40m and 40m multilingual are CC BY-NC 4.0 and not taken. |
-| Not an ONNX runtime in `lamp-voice` | Phonon ships no ONNX export, and a model in the voice's process would share its cores and memory with capture and interruption. |
+| Not an ONNX runtime in `pai-voice` | Phonon ships no ONNX export, and a model in the voice's process would share its cores and memory with capture and interruption. |
 | Not a port | `ptts` is already Rust; porting it would rewrite what Gradium maintains. |
-| Dependencies added (in `lamp-phonon` only) | `ptts` =0.7.1 and `xn` =0.2.15, with `tokenizers` (no default features), `rayon` and the `xn-gemm` kernels: 68 packages new to `Cargo.lock`, none with a C or C++ build. `lamp-voice` gains none: it reads frames from a socket. |
+| Dependencies added (in `pai-phonon` only) | `ptts` =0.7.1 and `xn` =0.2.15, with `tokenizers` (no default features), `rayon` and the `xn-gemm` kernels: 68 packages new to `Cargo.lock`, none with a C or C++ build. `pai-voice` gains none: it reads frames from a socket. |
 
 Measured on a Mac only (`docs/phonon.md`); the lamp's figures are still to
 come.
@@ -2579,7 +2579,7 @@ playback already supply stronger boundaries. See the [item-by-item record](setup
 ## Observe direct calls without changing them (#9145, 2026-11-30)
 
 Keep the current Actions, Body, Tasks, Say and Control parsers, authorization,
-execution and replies as the behavior baseline. Reuse `lamp-bus` event
+execution and replies as the behavior baseline. Reuse `pai-bus` event
 publication and the bounded worker pattern in `bus::logging`; share the new
 content-free schema in Msgs and the queue/clock/caller handling in IPC. The
 existing stream/SCM credential boundaries identify only fixed caller classes.
@@ -2629,7 +2629,7 @@ is deliberately unused because that operation prunes old leases.
 V1's `readHALUptime` (`system/server/health/delivery/http/handler.go`) reads
 systemd's activation timestamp and returns zero on failure. Keep this as an
 uptime measure; it cannot supply input acceptance or current-publisher proof.
-Likewise, `lamp/health`'s aggregate level and `voice/state` do not carry the
+Likewise, `robot/health`'s aggregate level and `voice/state` do not carry the
 input leases. No duplicate readiness publisher or product policy is added.
 The example uses bounded fixed-property systemctl reads plus a documented
 outer timeout. Synthetic tests establish parser and observation behavior;

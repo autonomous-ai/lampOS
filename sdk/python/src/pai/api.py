@@ -152,16 +152,6 @@ class topics:
     """How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (lamp-seen's: the oldest kept sample's age plus 30…"""
     humans_seems = Topic("humans/seems")
     """How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1."""
-    lamp_health = Topic("lamp/health")
-    """How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported"""
-    lamp_online = Topic("lamp/online")
-    """`online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline"""
-    lamp_pause = Topic("lamp/pause")
-    """Whether the lamp is paused, as `lamp-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, 'Named states and the pause')"""
-    lamp_selftest = Topic("lamp/selftest")
-    """The self-test's newest run, kept until the next (selftest.md)"""
-    lamp_shutdown_request = Topic("lamp/shutdown_request")
-    """Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`."""
     light_command = Topic("light/command")
     """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`)."""
     light_drawn = Topic("light/drawn")
@@ -226,6 +216,21 @@ class topics:
     """Whether reports are being sent (`share`: the switch on and the person's choice, on unless they kept a no), how many wait (`queued`), and how the newest choice was made: `by` (`voice`, `app`, `setup`…"""
     ring_unplug_state = Topic("ring/unplug_state")
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
+    robot_health = Topic("robot/health")
+    """How the whole lamp is: the worst level, one sentence, every part that has reported with its level, message and age, worst first, and the parts that are expected and never reported"""
+    lamp_health = robot_health
+    robot_online = Topic("robot/online")
+    """`online` true, false or absent (nobody knows), `from` the part whose link said so, `down_for_s` while offline"""
+    lamp_online = robot_online
+    robot_pause = Topic("robot/pause")
+    """Whether the lamp is paused, as `lamp-keeper pause` or `resume` last said; kept until the next, read with `latest` by each part that honours it (keeper.md, 'Named states and the pause')"""
+    lamp_pause = robot_pause
+    robot_selftest = Topic("robot/selftest")
+    """The self-test's newest run, kept until the next (selftest.md)"""
+    lamp_selftest = robot_selftest
+    robot_shutdown_request = Topic("robot/shutdown_request")
+    """Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`."""
+    lamp_shutdown_request = robot_shutdown_request
     room_activity = Topic("room/activity")
     """What the face at the desk shows, against the person's own sitting (#1678, eyes.md): `state` (`away`, `at_desk`, `leaning_in`, `head_down`; `leaning_back` and `sitting_low` were dropped after lamp-7…"""
     room_presence = Topic("room/presence")
@@ -345,10 +350,11 @@ class services:
     """Ask the body for a gesture, a mood or a move, as one datagram."""
     eyes_who = Service("eyes/who")
     """Ask the eyes about faces they know."""
-    lamp_socket = Service("lamp/socket")
-    """One line to one of the kit's own stream sockets, and every line it answers."""
     memory_call = Service("memory/call")
     """Not open to the kit yet: memory's socket is its own user's alone."""
+    robot_socket = Service("robot/socket")
+    """One line to one of the kit's own stream sockets, and every line it answers."""
+    lamp_socket = robot_socket
     schedule_call = Service("schedule/call")
     """Ask the schedule (timers and reminders), one line and its answer."""
     skills_call = Service("skills/call")

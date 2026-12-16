@@ -16,7 +16,7 @@ the same process (capture what is wanted, draft, test, iterate), taught the
 lamp's topics and services, `skill.toml`, tests on the lamp's own bus
 recordings and installing to a lamp. V1's Python evaluation scripts are left
 out. The Rust runtime tests a lamp skill by replaying the lamp’s
-recordings (`lamp-skills`, #938).
+recordings (`pai-skills`, #938).
 
 ## Making one yourself, without Claude Code
 
@@ -35,18 +35,18 @@ references are the whole of it; read them in this order.
 3. **Its tests:** [references/testing.md](references/testing.md). That is
    cases in `tests/`, each with recordings and `expect.toml`. Build the
    runtime from this repository and run them. From `os/`,
-   `cargo build -p pai-skills` puts it at `target/debug/lamp-skills`; put
+   `cargo build -p pai-skills` puts it at `target/debug/pai-skills`; put
    that on your `PATH`, or give its path, for the commands below.
 
    ```sh
-   lamp-skills test my-skill
+   pai-skills test my-skill
    # my-skill: 9 cases pass, 0 have no recording yet
    ```
 
 4. **A package** for another lamp or the Skills Store:
 
    ```sh
-   lamp-skills pack --out . my-skill
+   pai-skills pack --out . my-skill
    # packed ./my-skill-1.0.0.tar
    ```
 
@@ -58,9 +58,9 @@ references are the whole of it; read them in this order.
    you make yourself is unsigned. How a package is sent to the Store and
    reviewed is the Store's side (#2802), not this repository's.
 5. **On a lamp:** [references/installing.md](references/installing.md). That
-   means `lamp-skills install` with the folder or the `.tar`, by key over
-   ssh, and `lamp-skills list` to see it there. It is live within 2 s, with
-   nothing restarted, and `lamp-skills remove NAME` takes it off. A package
+   means `pai-skills install` with the folder or the `.tar`, by key over
+   ssh, and `pai-skills list` to see it there. It is live within 2 s, with
+   nothing restarted, and `pai-skills remove NAME` takes it off. A package
    installed by hand from a file is not held to a signature, and `install`
    says so.
 
@@ -69,7 +69,7 @@ your own with `--dir`:
 
 ```sh
 mkdir -p try
-lamp-skills install --dir try my-skill-1.0.0.tar
-lamp-skills list --dir try
-lamp-skills remove --dir try my-skill
+pai-skills install --dir try my-skill-1.0.0.tar
+pai-skills list --dir try
+pai-skills remove --dir try my-skill
 ```

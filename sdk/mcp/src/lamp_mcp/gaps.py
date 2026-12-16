@@ -14,11 +14,11 @@ def register(server):
         return server.tool(description=f"Not available on the kit yet. Needs {piece}.")
 
     @missing("a calibrated head target service")
-    def lamp_look(at: str | None = None, yaw: float | None = None, pitch: float | None = None):
+    def robot_look(at: str | None = None, yaw: float | None = None, pitch: float | None = None):
         unavailable("calibrated head targets (body/gaze accepts only face observations)")
 
     @missing("an owned joint pose")
-    def lamp_joints(
+    def robot_joints(
         within_ms: int = 1000,
         pitch: float | None = None,
         roll: float | None = None,
@@ -29,65 +29,65 @@ def register(server):
         unavailable("an owned joint pose with a deadline")
 
     @missing("a clip store")
-    def lamp_upload_sound(name: str, path: str):
+    def robot_upload_sound(name: str, path: str):
         unavailable("a per-computer sound store")
 
     @missing("a clip store")
-    def lamp_sounds():
+    def robot_sounds():
         unavailable("a per-computer sound store")
 
     @missing("a clip store")
-    def lamp_remove_sound(name: str):
+    def robot_remove_sound(name: str):
         unavailable("a per-computer sound store")
 
     @missing("a speaker input stream")
-    def lamp_play_audio(wav_path: str):
+    def robot_play_audio(wav_path: str):
         unavailable("a granted speaker input stream")
 
     @missing("private notes")
-    def lamp_notes_set(key: str, value: Any):
+    def robot_notes_set(key: str, value: Any):
         unavailable("persistent per-computer notes")
 
     @missing("private notes")
-    def lamp_notes_get(key: str):
+    def robot_notes_get(key: str):
         unavailable("persistent per-computer notes")
 
     @missing("private notes")
-    def lamp_notes_list(prefix: str = ""):
+    def robot_notes_list(prefix: str = ""):
         unavailable("persistent per-computer notes")
 
     @missing("private notes")
-    def lamp_notes_delete(key: str):
+    def robot_notes_delete(key: str):
         unavailable("persistent per-computer notes")
 
     @missing("Store package installation")
-    def lamp_app_push(package: str):
+    def robot_app_push(package: str):
         unavailable("Store app installation with grants (apps/deploy runs a kit program)")
 
     @missing("Store app inventory")
-    def lamp_apps():
+    def robot_apps():
         unavailable("Store app inventory (apps/list lists kit programs)")
 
     @missing("Store package removal")
-    def lamp_app_remove(name: str):
+    def robot_app_remove(name: str):
         unavailable("Store app removal with ownership checks")
 
     @missing("a caller-owned voice turn")
-    def lamp_start_turn(prompt: str | None = None, wait: bool = False):
+    def robot_start_turn(prompt: str | None = None, wait: bool = False):
         unavailable("caller-owned voice turn start")
 
     @missing("a caller-owned voice turn")
-    def lamp_end_turn():
+    def robot_end_turn():
         unavailable("caller-owned voice turn end")
 
     @missing("per-computer mute")
-    def lamp_set_listening(on: bool):
+    def robot_set_listening(on: bool):
         unavailable("per-computer microphone mute")
 
     @missing("a hand follow controller")
-    def lamp_follow_hand(seconds: float = 10):
+    def robot_follow_hand(seconds: float = 10):
         unavailable("hand following with a bounded hold")
 
     @missing("a hand follow controller")
-    def lamp_follow_stop():
+    def robot_follow_stop():
         unavailable("hand following with release")

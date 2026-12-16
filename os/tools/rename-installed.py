@@ -80,6 +80,12 @@ class Replay:
             # must still point to actual files in the new source checkout.
             return re.sub(r"(deploy/(?:product|units|lamp-[0-9a-f]{4})/)([\w@.-]+)",
                           lambda m: m[1] + self.names.get(m[2], m[2]), text)
+        text = re.sub(r"\bCARGO_BIN_EXE_(lamp-[\w-]+)",
+                      lambda m: "CARGO_BIN_EXE_" + self.programs.get(m[1], m[1]), text)
+        # Release pairs drive published binaries with their original settings,
+        # paths and workflow keys. Only local Cargo selectors track this checkout.
+        if re.fullmatch(r"os/crates/[^/]+/tests/(?:support/)?release_pair(?:/.*|_systemd)?\.rs", path):
+            return text
         if path == "sdk/bridge/Cargo.toml":
             # Keep the package and library selector stable. Only its binary is installed.
             before, sep, after = text.partition("[[bin]]")
@@ -115,10 +121,12 @@ class Replay:
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
-        text = re.sub(r"\bCARGO_BIN_EXE_(lamp-[\w-]+)",
-                      lambda m: "CARGO_BIN_EXE_" + self.programs.get(m[1], m[1]), text)
 
         def replace(m):
+            # A persisted exit is keyed by the unit at the time of the crash.
+            if (path == "os/crates/cloud/src/reports.rs" and m[0].endswith(".service")
+                    and re.match(r"@\d+\.json", text[m.end():m.end()+32])):
+                return m[0]
             if m[0] == "lamp-voice" and re.search(
                     r'(?:--channel|\bchannel|CHANNEL)["\x27]?[:=,\s"\x27]*$',
                     text[max(0, m.start()-64):m.start()]):
@@ -136,7 +144,7 @@ def selected(path):
         return False
     if path.startswith("robots/"):
         return path.endswith(UNIT_SUFFIXES + ("/lamp-journal-keep", "/lamp-ramlog-postrotate"))
-    if path.startswith(("os/crates/", "sdk/bridge/")):
+    if path.startswith(("os/crates/", "sdk/bridge/", "sdk/product/")):
         return path.endswith((".rs", "/Cargo.toml", ".service", ".socket", ".timer"))
     return path.startswith("os/deploy/") and path.endswith(
         (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf", ".env", "/package-binaries.json"))

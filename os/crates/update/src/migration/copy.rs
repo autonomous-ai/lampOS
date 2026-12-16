@@ -27,6 +27,20 @@ pub fn footprint(source: &Path) -> Result<u64, String> {
         .map_err(|_| "cannot size a private store safely".into())
 }
 
+/// Pin the initial tree even if both copies later change in the same way.
+/// Only the keyed value can leave this module.
+pub(crate) fn seal(path: &Path, key: &ring::hmac::Key) -> Result<(u64, ring::hmac::Tag), String> {
+    let tree = scan(path, None, true).map_err(|_| "cannot seal private store".to_owned())?;
+    Ok((tree.space, ring::hmac::sign(key, &tree.digest)))
+}
+
+/// The journal uses the same store seal, encoded for its private receipt.
+pub(super) fn receipt(path: &Path, secret: &[u8; 32]) -> Result<String, String> {
+    use ring::hmac;
+    let (_, tag) = seal(path, &hmac::Key::new(hmac::HMAC_SHA256, secret))?;
+    Ok(crate::manifest::hex(tag.as_ref()))
+}
+
 /// Create a new, independent copy and check both ends again from disk.
 pub fn duplicate(source: &Path, destination: &Path) -> Result<(), String> {
     distinct(source, destination)?;

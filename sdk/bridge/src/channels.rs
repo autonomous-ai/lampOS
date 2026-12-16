@@ -277,6 +277,8 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     Some(
         topics
             .into_iter()
+            // Ignore a stale alias directory, including any private topic in it.
+            .filter(|topic| pai_bus::compat::native(&topic.name) == topic.name)
             .filter(|topic| !MADE_TOPICS.contains(&topic.name.as_str()))
             // What stays on the lamp is never a channel, so no client reads
             // it, switched on or not (#7685, #7757).

@@ -1,5 +1,11 @@
 # Cập nhật mô hình qua CDN
 
+Trên bản đã đổi tên, dịch vụ giọng nói là `pai-voice.service`.
+Kênh phát hành đã ký vẫn là `lamp-voice`. Trình cập nhật giữ tên
+`lamp-update.service` và các đường dẫn `/opt/lampOS/update/`,
+`/etc/lampOS/update/key.pub` và `/usr/local/lib/lampos/lamp-update-back`.
+Không tự đổi tên thư mục cha. Trình cập nhật cần dữ liệu gốc để khôi phục.
+
 Khi cài mới, địa chỉ phát hành thuộc `autonomous-ai/lampOS` hoặc
 `autonomous-ai/physical-ai` đều dùng cùng bản sao trên `cdn.autonomous.ai`.
 Tên thẻ và tệp phải hợp lệ. Đèn thử `/lampos/models/<tag>/<file>` trước,
@@ -20,7 +26,7 @@ Nếu một dịch vụ đang chạy trước khi cập nhật gặp lỗi lúc 
 systemd tự khởi động lại dịch vụ trước khi thấy nó chạy, đèn khôi phục bản cũ.
 Chỉ khi đã khôi phục đủ tệp và bản cũ qua kiểm tra, đèn mới cho phép thử
 thêm một lần trong kỳ cập nhật bình thường. Hai lần khởi động nội bộ của
-`lamp-body` vẫn chỉ tính là một lần cài đặt.
+`pai-body` vẫn chỉ tính là một lần cài đặt.
 
 Đèn giữ nguyên bản ghi từ chối. Kênh, số thứ tự, mã commit và bản cũ phải
 khớp. Trước khi tải và trước khi chuyển bản, các dịch vụ đã khôi phục phải
@@ -77,3 +83,38 @@ Bộ kiểm tra đọc cơ sở dữ liệu hiện có mà không khởi tạo l
 người, chủ sở hữu từng tầng, khóa dùng khi quên và liên kết khuôn mặt.
 Biên nhận riêng chỉ lưu số lượng và mã băm có khóa. Giữ nguyên dữ liệu gốc.
 Không ghi tên, nội dung, dữ liệu khuôn mặt hoặc khóa vào nhật ký.
+
+Sau khi dừng các tiến trình ghi, `private_stores::Plan::inspect` tạo mã kiểm
+tra cho các vùng dữ liệu riêng và đếm lời nhắc, lịch sử đã đọc và mục quá
+hạn theo từng người. Các mục chưa gán được giữ riêng. Bên gọi dự trù dung
+lượng bản sao, thư mục cha, vùng phục hồi và phần dự phòng, rồi tạo các thư
+mục cha riêng theo đường dẫn đích tương đối. `duplicate` từ chối đích đã tồn
+tại. `verify` đối chiếu cả hai bản với kết quả ban đầu, kể cả thư mục vắng
+mặt, bộ nhớ, liên kết khuôn mặt và dữ liệu riêng của ứng dụng. Để systemd
+tạo lại liên kết công khai của ứng dụng. Giữ khóa trên máy và chỉ dùng trong
+giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
+
+### Chuẩn bị và hoàn tác dữ liệu riêng
+
+Sau khi dừng tiến trình ghi và giữ khóa cập nhật, thư viện kiểm kê các kho
+được hỗ trợ trong `/var/lib`. Thư mục `lampos-update` giữ nguyên vị trí.
+Kho lạ, liên kết chưa phân loại hoặc dữ liệu DynamicUser chưa xử lý sẽ chặn
+bước chuẩn bị. Ngoài dung lượng bản cài đặt và hai lần ghi nhật ký có giới
+hạn, cần đủ chỗ cho bản sao đầy đủ và một bản nữa để khôi phục.
+
+Tệp riêng `rename-data.json` lưu định danh nguồn, khóa giao dịch, mã băm có
+khóa và kết quả so sánh từng người. Thư mục tạm tách bản sao chưa hoàn chỉnh
+khỏi dịch vụ. Không ghi đè đích. Trước khi xác nhận chỉ được rút đúng những
+bản sao đã nhận diện. Lần thử lại đọc lại bản gốc hiện tại. Sau khi xác nhận,
+không được rút dữ liệu đang dùng. Việc chặn tiến trình ghi qua systemd và
+khôi phục sau khi xác nhận là hai yêu cầu riêng.
+
+## Cập nhật theo từng đợt có chữ ký
+
+Sản phẩm đổi tên yêu cầu trình cập nhật cấp 17, tệp `lamp-update` và
+`rollout_bps=1000` trong bản kê có chữ ký. Bản cũ có thể nhận riêng trình
+cập nhật. Bước kiểm tra chỉ đọc có thể xác nhận nó trước khi mở đợt cập nhật.
+Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng cho hai
+mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
+đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
+tra lại quyền trước khi chuyển bản.

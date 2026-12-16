@@ -15,7 +15,7 @@ ghi được đọc lại đầy đủ và chỉ gửi khi người đó nói "s
 lúc 14:11 ngày 3 Nov 2026):
 
 - **Thông tin xác thực nằm trên đèn**, trong một kho chỉ root đọc được, do
-  một tiến trình duy nhất đọc và ghi, `lamp-services`. Token không bao giờ
+  một tiến trình duy nhất đọc và ghi, `pai-services`. Token không bao giờ
   đến log, journal, bus, luồng hội thoại hay mô hình.
 - **Đọc cho mọi dịch vụ V1**, chỉ-đọc do chính đèn giữ: một danh sách cho
   phép các lệnh đọc cho từng dịch vụ, chỉ truy vấn GraphQL, hộp thư Gmail
@@ -35,7 +35,7 @@ lúc 14:11 ngày 3 Nov 2026):
   dịch vụ ("Ai dùng được chúng", bên dưới); token chỉ đi đến các host của
   chính dịch vụ của nó, qua HTTPS, không theo chuyển hướng; các lượt chạy
   theo lịch không chạm đến dịch vụ nào, và các kỹ năng tự tạo cũng không, trừ
-  khi `LAMP_SKILL_READS` cho một kỹ năng đọc một dịch vụ liên kết cho bạn lúc
+  khi `PAI_SKILL_READS` cho một kỹ năng đọc một dịch vụ liên kết cho bạn lúc
   bạn ở một mình với đèn ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới); lời từ một thư,
   một trang hay một giọng khác không bao giờ trở thành một lần ghi hay bất kỳ
   hành động nào khác; mã dùng một lần và nội dung bảo mật không bao giờ được
@@ -47,7 +47,7 @@ lúc 14:11 ngày 3 Nov 2026):
 
 ## Ai dùng được chúng
 
-**Trong sản phẩm hôm nay, bất kỳ ai nói với đèn** (`LAMP_PRIVATE_ROOM=on`,
+**Trong sản phẩm hôm nay, bất kỳ ai nói với đèn** (`PAI_PRIVATE_ROOM=on`,
 quyết định của chủ đèn ngày 6/11). Đèn là một căn phòng riêng giữa nó và chủ
 của nó, nên ai nói cũng là chủ đèn, và không có kiểm tra quyền sở hữu nào
 chạy: việc nhận ra ai đang nói chưa đủ tin cậy, và đèn đã từ chối chính chủ
@@ -62,12 +62,12 @@ khi không có ai trong tầm nhìn. Nên một TV, một cuộc gọi video hay
 phần đọc lại và một câu trả lời nói ra sau đó. Chủ dự án chọn điều này thay vì
 bất kỳ luật cần-thấy-mặt nào, để đèn không từ chối.
 
-Khi công tắc bật, không câu nào được so với một giọng: một lần đọc được nói đầy đủ mà không hỏi giọng nào ở tuyến thứ hai và không chờ dấu giọng (`services::run`), và tuyến thứ hai không tạo dấu giọng nào cho các dịch vụ, nên `LAMP_SAME_VOICE_FOR=services` không khởi động tiến trình con cùng giọng nào ở đó (`checking_the_voice_for`). Trên tuyến Live một lần đọc cũng được nói đầy đủ, nên chữ "không bao giờ đầy đủ" của nó bên dưới không còn đúng khi công tắc bật; tuyến này vẫn không bao giờ chuẩn bị hay gửi một lần ghi (`NO_SEND_HERE`), dù công tắc bật hay tắt. Một lần đọc của kỹ năng tự tạo cũng ở trong căn phòng riêng: `lamp-skills.service` đặt `LAMP_PRIVATE_ROOM=on`, và khi đó cổng của nó không cần tên chủ đèn hay khuôn mặt quen, còn hai khuôn mặt trong tầm nhìn vẫn giữ nó lại ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới).
+Khi công tắc bật, không câu nào được so với một giọng: một lần đọc được nói đầy đủ mà không hỏi giọng nào ở tuyến thứ hai và không chờ dấu giọng (`services::run`), và tuyến thứ hai không tạo dấu giọng nào cho các dịch vụ, nên `PAI_SAME_VOICE_FOR=services` không khởi động tiến trình con cùng giọng nào ở đó (`checking_the_voice_for`). Trên tuyến Live một lần đọc cũng được nói đầy đủ, nên chữ "không bao giờ đầy đủ" của nó bên dưới không còn đúng khi công tắc bật; tuyến này vẫn không bao giờ chuẩn bị hay gửi một lần ghi (`NO_SEND_HERE`), dù công tắc bật hay tắt. Một lần đọc của kỹ năng tự tạo cũng ở trong căn phòng riêng: `pai-skills.service` đặt `PAI_PRIVATE_ROOM=on`, và khi đó cổng của nó không cần tên chủ đèn hay khuôn mặt quen, còn hai khuôn mặt trong tầm nhìn vẫn giữ nó lại ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới).
 
 Các quy tắc bên dưới là những gì áp dụng khi công tắc tắt; chúng vẫn nằm trong mã cho một tính năng sau này.
 
 Chỉ chủ của đèn: người có khuôn mặt quen được giữ dưới tên gõ lúc setup
-(`LAMP_PERSON_NAME`) hoặc dưới tên mà `who_you_are` lưu cùng khuôn mặt của họ
+(`PAI_PERSON_NAME`) hoặc dưới tên mà `who_you_are` lưu cùng khuôn mặt của họ
 (`known_faces::owner_now`, được làm mới khi dịch vụ bật),
 `person::owner_ids`. Giọng nói kiểm tra điều này ở mọi lệnh gọi dịch vụ
 (`services::run`) bằng phạm vi bộ nhớ của yêu cầu, cùng lease mà việc đọc bộ
@@ -75,7 +75,7 @@ nhớ tuân theo (`memory_scope::ScopeLease::scope`): câu nói phải được 
 của khuôn mặt quen của chủ đèn, không được giữ bởi khoảng trống của một khuôn
 mặt hay được mang theo như một cuộc trò chuyện đang tiếp diễn, và không bị thu
 hẹp về cả phòng (một khuôn mặt khác được thấy đang nói nó), cũng không phải
-của chủ đèn chỉ vì mặt họ một mình trong khung (`LAMP_PERSON_SCOPE_ONE_FACE_READS`,
+của chủ đèn chỉ vì mặt họ một mình trong khung (`PAI_PERSON_SCOPE_ONE_FACE_READS`,
 `ScopeLease::forgets_need_mouth`: điều đó chỉ tính cho việc lưu và nhớ lại,
 không bao giờ cho việc làm thay họ, nên câu «read my mail» của một vị khách
 ngoài khung hình khi chủ đèn ngồi im một mình trong khung không đọc gì). Câu
@@ -93,7 +93,7 @@ nào được lấy dữ liệu.
 Một đèn được thiết lập trước khi onboarding giữ `owner` chỉ có tên gõ lúc
 setup làm chủ: khi khuôn mặt của chủ đèn được giữ dưới một tên khác, câu nói
 của chính họ bị coi là «của khách» ở đây, và ngoài phòng riêng không gì được
-đọc hay ghi cho họ. Với `LAMP_OWNER_LINK=on` (tắt trừ khi được bật, #7501),
+đọc hay ghi cho họ. Với `PAI_OWNER_LINK=on` (tắt trừ khi được bật, #7501),
 câu «I'm <tên đã gõ>» của chính họ, khi chỉ có một mình trong khung và được
 thấy đang nói, liên kết khuôn mặt đó làm chủ đèn, và `person::owner_ids` giữ
 cả hai id ([memory.md](../memory.md), "The owner's face and typed name").
@@ -104,22 +104,22 @@ vậy một câu chỉ được tính là của chủ đèn cho một lần ghi 
 đủ khi có bằng chứng rõ ràng: khuôn mặt của chủ đèn được thấy đang nói qua câu
 đó (`speaking_faces::line_seen`, khuôn mặt quen duy nhất được thấy nói nó theo
 `remember::speaker_of`, và không khuôn mặt nào khác được thấy nói nó;
-`services::seen_saying_owner`), việc này cần `LAMP_SECOND_SPEAKING_FACE=on` và
-`LAMP_EYES_SPEAKING=on`; khi một trong hai tắt, hay chủ đèn ở ngoài khung
+`services::seen_saying_owner`), việc này cần `PAI_SECOND_SPEAKING_FACE=on` và
+`PAI_EYES_SPEAKING=on`; khi một trong hai tắt, hay chủ đèn ở ngoài khung
 hình, câu đó không bao giờ được tính. Kết quả đọc đó được giữ cho câu ngay khi
 câu được nhận vào phạm vi của chủ đèn, trước khi cuộc trò chuyện bắt đầu, mỗi
-khi `LAMP_SERVICES=on` (`Engine::keeping_sight_for_services`; worker của
+khi `PAI_SERVICES=on` (`Engine::keeping_sight_for_services`; worker của
 tuyến thứ hai biết điều đó qua thư mục dịch vụ nó được giao, `--services-dir`,
 không qua môi trường của chính nó), bất kể
 người nói của căn phòng ra sao. Ngay cả khi đó, một lần đọc chỉ được nói
 đầy đủ trên tuyến thứ hai, khi mắt đếm
 được đúng một khuôn mặt trong tầm nhìn (`known_faces::most_faces_lately`,
-được đếm mỗi khi `LAMP_SERVICES=on` ở đó) và câu nói ở giọng của cuộc trò
+được đếm mỗi khi `PAI_SERVICES=on` ở đó) và câu nói ở giọng của cuộc trò
 chuyện (`same_voice::Voices::likeness_so_far` từ `same_voice::SERVICES_SAME_FROM`,
 0.55, trở lên; `services::read_in_full`). Các dịch vụ hỏi phép kiểm tra cùng
 giọng của tuyến thứ hai qua `services::judging_voices`, chờ tối đa 800 ms
-cho một dấu giọng. Với `LAMP_SAME_VOICE_MODEL` và
-`LAMP_SAME_VOICE_FOR=services`, tuyến thứ hai chỉ tạo dấu giọng cho các phán
+cho một dấu giọng. Với `PAI_SAME_VOICE_MODEL` và
+`PAI_SAME_VOICE_FOR=services`, tuyến thứ hai chỉ tạo dấu giọng cho các phán
 đoán này, và chỉ khi các dịch vụ đang bật và có ít nhất một dịch vụ đã liên
 kết (một câu nghe được khi chưa liên kết gì thì không bao giờ được tạo dấu
 giọng, dù của khách hay của chủ đèn): khi đó mọi quy tắc hội thoại không
@@ -150,67 +150,67 @@ dịch vụ.
 
 | Công tắc | Được đọc bởi | Tắt (mặc định) |
 |---|---|---|
-| `LAMP_SERVICES=on` | `lamp-cloud` (với `LAMP_CLOUD=on`), `lamp-voice` và `lamp-services` | `lamp-cloud` trả lời `connector.*` và `services.list` của ứng dụng bằng câu của V1 "not on this lamp: <kind>" và không ghi gì vào `can`; giọng nói không khai báo hàm nào trong ba hàm và không định tuyến hàm nào; `lamp-services` không mở socket nào và thoát |
-| `LAMP_SERVICES_TOLD=on` (#5523) | hai tuyến của `lamp-voice`, với `LAMP_SERVICES=on` | Câu của chủ đèn không được báo gì về các dịch vụ đã liên kết: mô hình chỉ biết ba hàm và chỉ hỏi `services_connected` khi nó nghĩ tới ("Giọng nói được báo những gì đã liên kết", bên dưới) |
-| `LAMP_SKILL_WRITES=on` (#6066; bật trong bốn unit của sản phẩm từ 11/11) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không ghi vào dịch vụ nào: kỹ năng có bước `write` hay quyền `"write"` không được nạp, `lamp-services` từ chối `skill_write` và `skill_write_approve`, và giọng nói không tạo kỹ năng như vậy ("I can't do that yet: sending or writing on its own") cũng không nhận lời đồng ý ("Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) |
-| `LAMP_SKILL_READS=on` (bật trong bốn unit của sản phẩm) | `lamp-services`, `lamp-skills` (và helper `lamp-skills-manage@` của nó) và `lamp-voice` | Kỹ năng tự tạo không chạm đến dịch vụ nào: `lamp-services` từ chối `lamp-skills` trên socket tools của nó, bước `read` của một kỹ năng không làm gì lúc chạy ("not made: LAMP_SKILL_READS is not on"), và mô hình tạo kỹ năng được dặn trả lời `cannot:` cho một yêu cầu tạo kỹ năng nêu một dịch vụ ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới) |
-| `lamp-services --run-calls` (kế hoạch bộ nhớ dịch vụ liên kết, phần 4; trong `lamp-services.service` từ 19/11) | `lamp-services` | Không lệnh gọi nào của lượt chạy kỹ năng được giữ và lệnh `run_calls_since` của giọng nói bị từ chối ("Giữ 64 lệnh gọi gần nhất của mọi lượt chạy", bên dưới) |
-| `LAMP_SERVICE_READ_IDS_KEPT=on` (dòng C132 của bảng theo dõi; bật trong unit lamp-voice của sản phẩm, cùng #6410) | tuyến thứ hai của `lamp-voice`, với `LAMP_SERVICES=on` | Một lần đọc lịch không giữ gì: dời hay huỷ một sự kiện từ cuộc nói chuyện trước sẽ đọc trong mỗi yêu cầu và bị quy tắc sau khi đọc từ chối ở đó ("Sau một lần đọc", bên dưới) |
+| `PAI_SERVICES=on` | `pai-cloud` (với `PAI_CLOUD=on`), `pai-voice` và `pai-services` | `pai-cloud` trả lời `connector.*` và `services.list` của ứng dụng bằng câu của V1 "not on this lamp: <kind>" và không ghi gì vào `can`; giọng nói không khai báo hàm nào trong ba hàm và không định tuyến hàm nào; `pai-services` không mở socket nào và thoát |
+| `PAI_SERVICES_TOLD=on` (#5523) | hai tuyến của `pai-voice`, với `PAI_SERVICES=on` | Câu của chủ đèn không được báo gì về các dịch vụ đã liên kết: mô hình chỉ biết ba hàm và chỉ hỏi `services_connected` khi nó nghĩ tới ("Giọng nói được báo những gì đã liên kết", bên dưới) |
+| `PAI_SKILL_WRITES=on` (#6066; bật trong bốn unit của sản phẩm từ 11/11) | `pai-services`, `pai-skills` (và helper `lamp-skills-manage@` của nó) và `pai-voice` | Kỹ năng tự tạo không ghi vào dịch vụ nào: kỹ năng có bước `write` hay quyền `"write"` không được nạp, `pai-services` từ chối `skill_write` và `skill_write_approve`, và giọng nói không tạo kỹ năng như vậy ("I can't do that yet: sending or writing on its own") cũng không nhận lời đồng ý ("Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) |
+| `PAI_SKILL_READS=on` (bật trong bốn unit của sản phẩm) | `pai-services`, `pai-skills` (và helper `lamp-skills-manage@` của nó) và `pai-voice` | Kỹ năng tự tạo không chạm đến dịch vụ nào: `pai-services` từ chối `pai-skills` trên socket tools của nó, bước `read` của một kỹ năng không làm gì lúc chạy ("not made: PAI_SKILL_READS is not on"), và mô hình tạo kỹ năng được dặn trả lời `cannot:` cho một yêu cầu tạo kỹ năng nêu một dịch vụ ("Một kỹ năng tự tạo đọc dịch vụ", bên dưới) |
+| `pai-services --run-calls` (kế hoạch bộ nhớ dịch vụ liên kết, phần 4; trong `pai-services.service` từ 19/11) | `pai-services` | Không lệnh gọi nào của lượt chạy kỹ năng được giữ và lệnh `run_calls_since` của giọng nói bị từ chối ("Giữ 64 lệnh gọi gần nhất của mọi lượt chạy", bên dưới) |
+| `PAI_SERVICE_READ_IDS_KEPT=on` (dòng C132 của bảng theo dõi; bật trong unit pai-voice của sản phẩm, cùng #6410) | tuyến thứ hai của `pai-voice`, với `PAI_SERVICES=on` | Một lần đọc lịch không giữ gì: dời hay huỷ một sự kiện từ cuộc nói chuyện trước sẽ đọc trong mỗi yêu cầu và bị quy tắc sau khi đọc từ chối ở đó ("Sau một lần đọc", bên dưới) |
 
 Một lần ghi, và một lần đọc được nói đầy đủ, còn cần khuôn mặt của chủ đèn
-được thấy đang nói câu đó, nên cần `LAMP_SECOND_SPEAKING_FACE=on` và
-`LAMP_EYES_SPEAKING=on` trong `lamp-voice` ("Ai dùng được chúng", ở trên):
+được thấy đang nói câu đó, nên cần `PAI_SECOND_SPEAKING_FACE=on` và
+`PAI_EYES_SPEAKING=on` trong `pai-voice` ("Ai dùng được chúng", ở trên):
 khi một trong hai tắt, mọi lần ghi bị từ chối và mọi lần đọc đều ngắn gọn.
 
-`lamp-services.service` nằm trong danh sách của `lamp-update install` và được
-bật trên mọi đèn, như `lamp-addons.service`, nhưng `lamp-services` không mở
-socket nào trừ khi `LAMP_SERVICES=on` có trong môi trường của nó (hoặc nó được
+`pai-services.service` nằm trong danh sách của `lamp-update install` và được
+bật trên mọi đèn, như `pai-addons.service`, nhưng `pai-services` không mở
+socket nào trừ khi `PAI_SERVICES=on` có trong môi trường của nó (hoặc nó được
 khởi động với `--enable`, mà unit của nó không truyền vào): khi tắt, nó ghi
 một dòng và thoát 0 ngay, nên unit ở trạng thái inactive và không bị khởi động
 lại. Nó chỉ khởi động khi setup đã xong và đã có tài khoản của setup
-(`/etc/lampOS/setup/backend.json`) cùng khoá của giọng nói
-(`/etc/lampOS/voice/credential`), như `lamp-cloud`: systemd làm hỏng một unit
+(`/etc/pai/setup/backend.json`) cùng khoá của giọng nói
+(`/etc/pai/voice/credential`), như `pai-cloud`: systemd làm hỏng một unit
 có file `LoadCredential=` bị thiếu, và trên lamp-75c9, một đèn dev chưa từng
 được setup từ ứng dụng, nó đã hỏng lặp lại ngày 4/11. Thiếu chúng, unit bị bỏ
-qua và ở trạng thái inactive. Ba unit sản phẩm, `lamp-services.service`, `lamp-cloud.service` và
-`lamp-voice.service`, mỗi unit đặt `LAMP_SERVICES=on`: đã đọc thử trên
+qua và ở trạng thái inactive. Ba unit sản phẩm, `pai-services.service`, `pai-cloud.service` và
+`pai-voice.service`, mỗi unit đặt `PAI_SERVICES=on`: đã đọc thử trên
 lamp-9adf bằng chính các binary của bản 9928 ngày 4/11. Một drop-in đặt
-`LAMP_SERVICES=off` sẽ tắt chúng. Từ ngày 4/11 `lamp-services.service` còn đặt
-`lamp-voice.service` đặt `LAMP_SAME_VOICE_MODEL`
+`PAI_SERVICES=off` sẽ tắt chúng. Từ ngày 4/11 `pai-services.service` còn đặt
+`pai-voice.service` đặt `PAI_SAME_VOICE_MODEL`
 (CAM++, được ghim trong `deploy/product/models.json`) cùng
-`LAMP_SAME_VOICE_FOR=services`, nên một lệnh "send" và một lần đọc đầy đủ có
+`PAI_SAME_VOICE_FOR=services`, nên một lệnh "send" và một lần đọc đầy đủ có
 mẫu giọng, chỉ được tạo cho các dịch vụ; mọi luật của cuộc trò chuyện không
 đọc mẫu giọng nào. Một câu nghe được chỉ được tạo mẫu giọng khi có một dịch
-vụ đã liên kết: giọng nói hỏi `lamp-services` những gì đã liên kết khi một câu
+vụ đã liên kết: giọng nói hỏi `pai-services` những gì đã liên kết khi một câu
 bắt đầu, nhiều nhất một lần mỗi giây, nên một chiếc đèn chưa liên kết gì không
 tạo mẫu giọng của ai, và sau khi một dịch vụ được liên kết, câu kế tiếp được
 tạo mẫu giọng mà không cần khởi động lại ([same-voice.md](../same-voice.md), "For the services only"). Trước đó,
 khi không có mẫu giọng, mọi lần gửi trên lamp-9adf
 đều bị từ chối vì giọng ([switches.md](../switches.md)). Khi thư mục của giọng
-nói thiếu mô hình hoặc `lamp-same-voice`, phần kiểm tra tắt sau ba lần khởi
+nói thiếu mô hình hoặc `pai-same-voice`, phần kiểm tra tắt sau ba lần khởi
 động (`MOST_UNREADY`), và mọi lần gửi bị từ chối, mọi lần đọc đều ngắn gọn,
 như trước.  Một đèn được cập nhật bởi một `lamp-update`
-cũ hơn bản cài `lamp-services` sẽ chưa có thư mục tools cho tới lần chuyển bản
+cũ hơn bản cài `pai-services` sẽ chưa có thư mục tools cho tới lần chuyển bản
 kế tiếp, và khi đó giọng nói không khai báo hàm nào của dịch vụ.
 
 ## Ba phần và các socket của chúng
 
 | Phần | Chạy dưới quyền | Việc nó làm ở đây |
 |---|---|---|
-| `lamp-services` (`crates/services`, package và binary `lamp-services`) | root không có capability nào (`CapabilityBoundingSet=`), `Group=lampos`, `lamp-services.service`, được phép dùng mạng, hệ thống chỉ-đọc trừ hai thư mục của nó, kernel, đồng hồ, hostname và control group được bảo vệ, không namespace, realtime, set-id hay bộ nhớ vừa ghi vừa chạy, system call giới hạn ở `@system-service` trừ `@privileged` và `@resources` (trả lại `setrlimit` và `prlimit64`, cho giới hạn bộ nhớ của bộ đọc PDF) | Giữ các token; thực hiện mọi lệnh gọi đến một dịch vụ; giữ một lần ghi đã chuẩn bị chờ "send" của nó |
-| `lamp-cloud` (`crates/cloud/src/services.rs`) | `lampos` | Nhận các kind của ứng dụng, lấy dữ liệu của một liên kết từ backend và chuyển tiếp; xoá khi đăng xuất |
-| `lamp-voice` (`crates/voice/src/services.rs`) | root | Khai báo ba hàm cho mô hình và giữ cổng gửi |
+| `pai-services` (`crates/services`, package và binary `pai-services`) | root không có capability nào (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, được phép dùng mạng, hệ thống chỉ-đọc trừ hai thư mục của nó, kernel, đồng hồ, hostname và control group được bảo vệ, không namespace, realtime, set-id hay bộ nhớ vừa ghi vừa chạy, system call giới hạn ở `@system-service` trừ `@privileged` và `@resources` (trả lại `setrlimit` và `prlimit64`, cho giới hạn bộ nhớ của bộ đọc PDF) | Giữ các token; thực hiện mọi lệnh gọi đến một dịch vụ; giữ một lần ghi đã chuẩn bị chờ "send" của nó |
+| `pai-cloud` (`crates/cloud/src/services.rs`) | `lampos` | Nhận các kind của ứng dụng, lấy dữ liệu của một liên kết từ backend và chuyển tiếp; xoá khi đăng xuất |
+| `pai-voice` (`crates/voice/src/services.rs`) | root | Khai báo ba hàm cho mô hình và giữ cổng gửi |
 
-`lamp-services` có hai cửa dưới `/run/lampos-services`
-(`RuntimeDirectory=`, `root:lampos` 0750). Mỗi cửa nhận một dòng JSON và trả
+`pai-services` có hai cửa dưới `/run/pai-services`
+(`RuntimeDirectory=`, `root:pai` 0750). Mỗi cửa nhận một dòng JSON và trả
 lời một dòng, và mỗi cửa từ chối mọi peer khác trước khi đọc dòng của nó,
 bằng `SO_PEERCRED` và cgroup của peer (`/proc/<pid>/cgroup`), như helper
 khoá của setup làm ([own-keys.md](../own-keys.md), "Who may ask the helper"),
-vì nhóm của socket không phân biệt được `lamp-cloud` với một tiến trình
+vì nhóm của socket không phân biệt được `pai-cloud` với một tiến trình
 `lampos` khác:
 
 - **`admin.sock`** (0660): chỉ một tiến trình tại
-  `/lampos.slice/lampos-parts.slice/lamp-cloud.service` (hoặc bên dưới nó).
+  `/pai.slice/pai-parts.slice/pai-cloud.service` (hoặc bên dưới nó).
   Mọi tiến trình khác nhận `{"ok":false,"error":"only the app's link may change the lamp's
   services"}`. Các dòng tối đa 32 KB:
 
@@ -220,12 +220,12 @@ vì nhóm của socket không phân biệt được `lamp-cloud` với một ti�
   | `{"op":"remove","code":"gmail"}` | `{"ok":true}` |
   | `{"op":"wipe"}` | `{"ok":true}` |
   | `{"op":"list"}` | `{"ok":true,"connected":[{"code":"gmail","account":"a@b.c","expired":false}]}` |
-  | `{"op":"skill_write_approve","skill":"<name>","writes":[...],"sha256"?}`, để dành cho lời đồng ý của ứng dụng với các lần ghi của kỹ năng tự tạo, điều chưa gì gửi: `lamp-cloud` không có kind đó và ứng dụng không có lời đồng ý nào (với `LAMP_SKILL_WRITES=on`; `sha256`, không bắt buộc, là package được nói lại, bị từ chối nếu không phải package đang cài; "Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) | `{"ok":true,"result":{"approved":N,"public":["owner/name"]}}` |
+  | `{"op":"skill_write_approve","skill":"<name>","writes":[...],"sha256"?}`, để dành cho lời đồng ý của ứng dụng với các lần ghi của kỹ năng tự tạo, điều chưa gì gửi: `pai-cloud` không có kind đó và ứng dụng không có lời đồng ý nào (với `PAI_SKILL_WRITES=on`; `sha256`, không bắt buộc, là package được nói lại, bị từ chối nếu không phải package đang cài; "Một kỹ năng tự tạo ghi vào dịch vụ", bên dưới) | `{"ok":true,"result":{"approved":N,"public":["owner/name"]}}` |
 
   Một dòng có trường mà op của nó không nhận, hoặc một code mà danh mục không
   biết, bị từ chối mà không lặp lại nó.
 - **`tools/`** (0755): `tools.json` (0644, ghi trọn một lần lúc khởi động) và
-  `call.sock` (0660), được phục vụ như cách `lamp-skills --tools-dir` phục vụ
+  `call.sock` (0660), được phục vụ như cách `pai-skills --tools-dir` phục vụ
   thư mục của nó ([tools.md](../tools.md)): `{"op":"call","name":...,"args":{...}}`
   vào, tối đa 8 KB, và `{"ok":true,"result":...}` hoặc
   `{"ok":false,"error":"..."}` trả về trong một dòng dưới 4 KB
@@ -235,12 +235,12 @@ vì nhóm của socket không phân biệt được `lamp-cloud` với một ti�
   4 đến 8 KB trên lamp-9adf (4/11, 23:23) đến được giọng nói nhưng bị báo với
   người dùng là "not running right now". Một danh sách được cắt cho vừa, kèm
   số mục bị bỏ ra. Chỉ một tiến trình tại
-  `/lampos.slice/lampos-voice.slice/lamp-voice.service` được gọi; mọi tiến
+  `/pai.slice/pai-voice.slice/pai-voice.service` được gọi; mọi tiến
   trình khác nhận "only the voice may use the lamp's services". Với
-  `LAMP_SKILL_READS=on`, một tiến trình tại
-  `/lampos.slice/lampos-parts.slice/lamp-skills.service` cũng được gọi, nhưng
+  `PAI_SKILL_READS=on`, một tiến trình tại
+  `/pai.slice/pai-parts.slice/pai-skills.service` cũng được gọi, nhưng
   chỉ `service_read`: mọi tên khác nhận "a skill may only read a linked
-  service" (`serve::Services::skill_tool`). Với `LAMP_SKILL_WRITES=on` nó
+  service" (`serve::Services::skill_tool`). Với `PAI_SKILL_WRITES=on` nó
   còn được gọi `skill_write`, lần ghi của kỹ năng tự tạo mà chủ đèn đã đồng
   ý, và chỉ giọng nói được gọi `skill_write_approve`, `skill_writes_sent`
   và `skill_writes_approved` ("Một kỹ năng tự tạo ghi vào dịch vụ", bên
@@ -252,11 +252,11 @@ không kích hoạt bằng socket: một lần ghi đã chuẩn bị chờ trong
 cho đến "send".
 
 **Điều mà kiểm tra không chặn được:** cũng như với helper khoá, một tiến trình
-có thể gắn vào `lamp-cloud` hoặc `lamp-voice` có thể khiến nó gửi yêu cầu.
+có thể gắn vào `pai-cloud` hoặc `pai-voice` có thể khiến nó gửi yêu cầu.
 
 ## Token được giữ ở đâu, và khi nào bị xoá
 
-`/var/lib/lampos-services/<code>.json`, mỗi dịch vụ một file, của root, 0600,
+`/var/lib/pai-services/<code>.json`, mỗi dịch vụ một file, của root, 0600,
 trong một thư mục 0700 (`StateDirectory=`, `UMask=0077`), mỗi file được ghi
 trọn (bên cạnh dưới tên `.<code>.json.new`, sync, đổi tên đè lên, thư mục được
 sync). Một code không bao giờ là một đường dẫn: chỉ một code trong danh mục
@@ -276,15 +276,15 @@ Bị xoá khi:
 - **Gỡ:** `connector.remove.<code>` của ứng dụng → `{"op":"remove"}`: file
   đó (và mọi `.new` ghi dở) bị xoá, và một lần ghi đang chờ cho dịch vụ đó bị
   quên.
-- **Dấu giọng của chủ đèn** (`/var/lib/lampos-eyes/owner-voice.json`,
+- **Dấu giọng của chủ đèn** (`/var/lib/pai-eyes/owner-voice.json`,
   same-voice.md, "The owner's voice print") không phải token: nó bị xoá bởi
   kế hoạch reset, bởi "quên mọi thứ" của chủ đèn và bởi việc đăng xuất, không
   bao giờ bởi việc gỡ một dịch vụ.
-- **Khôi phục cài đặt gốc:** `/var/lib/lampos-services` là một trong các đường
+- **Khôi phục cài đặt gốc:** `/var/lib/pai-services` là một trong các đường
   dẫn của kế hoạch reset (`crates/setup/fixtures/reset-plan-product.json`,
   hash được thêm vào `RESET_PLAN_SHIPPED`; [setup.md](../setup.md)).
-- **Đăng xuất:** mỗi khi `LAMP_SERVICES=on`,
-  `lamp-cloud` đếm các câu trả lời của ping để phát hiện đăng xuất
+- **Đăng xuất:** mỗi khi `PAI_SERVICES=on`,
+  `pai-cloud` đếm các câu trả lời của ping để phát hiện đăng xuất
   và báo việc đó trên `account/state`. Một khi nó thấy
   đèn đã đăng xuất
   ([cloud.md](../cloud.md), "Signed out"), nó yêu cầu `{"op":"wipe"}`: mọi
@@ -698,7 +698,7 @@ với cả hai loại liên kết `gmail`:
   - một PDF được mã hoá (`/Encrypt`) không được phân tích: "can't read this
     PDF";
   - việc phân tích không bao giờ chạy trong dịch vụ: chính binary của nó
-    được chạy lại thành một tiến trình con, `lamp-services --pdf-text`
+    được chạy lại thành một tiến trình con, `pai-services --pdf-text`
     (`/proc/self/exe`, vẫn là bản đang chạy sau một lần cập nhật), PDF vào
     đầu vào chuẩn và nội dung ra đầu ra chuẩn, đầu ra lỗi bỏ đi (thông điệp
     panic có thể trích tệp), panic hook im lặng và việc phân tích nằm trong
@@ -742,7 +742,7 @@ với cả hai loại liên kết `gmail`:
   kèm `note`, không bao giờ được đọc. Đo trên một laptop (aarch64-darwin,
   release): một PDF một trang đọc qua tiến trình con trong khoảng 15 ms, lần
   đầu và lần lặp; một tiến trình con không bao giờ kết thúc bị giết ở 2.0 s.
-  Thời gian trên đèn chưa được đo. Kích thước binary: `lamp-services` release
+  Thời gian trên đèn chưa được đo. Kích thước binary: `pai-services` release
   tăng từ 1.35 MB lên 2.95 MB trên máy đó (1.14 MB lên 2.56 MB khi strip),
   khoảng 1.5 MB là của `lopdf`, mà phần giải mã của nó không bỏ được bằng
   feature; `pdf-extract` thêm khoảng 60 KB.
@@ -880,7 +880,7 @@ mọi câu trả lời (mọi cách viết, thuần hay mã hoá URL).
 
 Mỗi `service_read` có một dòng nhật ký (`serve::read_said`, #5826): ai hỏi,
 mã dịch vụ và loại đọc, và kết quả ra sao, như
-"lamp-services: the voice's service_read of gmail search: found 2". Loại
+"pai-services: the voice's service_read of gmail search: found 2". Loại
 đọc là chính `what` khi nó là một trong các loại đọc của dịch vụ
 (`reads::kinds`; khi không biết dịch vụ, của bất kỳ dịch vụ nào), "no what"
 khi không có, nếu không thì chỉ hình dạng của nó (#7498): "a what of 16
@@ -1091,7 +1091,7 @@ dung mà `message` đọc, được nói với mọi đường dẫn và mã đ�
   hơn bị cắt ở đó ("…", và nội dung đó được đọc theo cách chặt); các lần
   quét mã chỉ có giới hạn nhờ các mức trần này.
 
-Lần đọc của một kỹ năng tự tạo (`lamp-skills`, "Một kỹ năng tự tạo đọc dịch
+Lần đọc của một kỹ năng tự tạo (`pai-skills`, "Một kỹ năng tự tạo đọc dịch
 vụ", bên dưới) giữ luật bên trên: một thư bảo mật vẫn là "a security mail,
 left out". Mọi dịch vụ khác cũng vậy.
 
@@ -1328,7 +1328,7 @@ Dòng C132 của bảng theo dõi. Một sự kiện được tạo trong một 
 trước không có `event_id` trong cuộc nói chuyện, nên "huỷ lịch nha sĩ của
 tôi" phải đọc lịch trước, mà một lần đọc `events` của Calendar không nhận từ
 nào: nó liệt kê các sự kiện kế tiếp từ lúc bắt đầu, nhiều nhất 10, và
-`LAMP_SERVICE_READ_IDS_KEPT` chỉ giữ 5 cái đầu. Một sự kiện cách vài tuần,
+`PAI_SERVICE_READ_IDS_KEPT` chỉ giữ 5 cái đầu. Một sự kiện cách vài tuần,
 hay nằm sau một ngày bận, không bao giờ có trong danh sách.
 
 Một lần đọc `events` của Google Calendar có thể mang `query`, lời
@@ -1350,7 +1350,7 @@ Drive), được hỏi bằng `q` của chính Calendar (`reads::plan`):
 - **Mọi thứ khác giữ nguyên.** Lần đọc là một lần đọc: chỉ của chủ đèn như
   mọi lần đọc dịch vụ, được trích như dữ liệu, và quy tắc sau khi đọc ("Sau
   một lần đọc", bên dưới) vẫn từ chối một lần ghi trong chính yêu cầu đó.
-  Khi bật `LAMP_SERVICE_READ_IDS_KEPT`, các sự kiện nó tìm thấy được giữ cho
+  Khi bật `PAI_SERVICE_READ_IDS_KEPT`, các sự kiện nó tìm thấy được giữ cho
   yêu cầu kế tiếp của người hỏi (id, lịch, tiêu đề, thời gian, 5 cái đầu),
   nên "ừ, huỷ đi" nêu sự kiện bằng id của nó, và thay đổi được đọc từ
   Google, đọc lại và gửi khi nghe đồng ý như ở trên. `q` của Calendar cũng
@@ -1374,13 +1374,13 @@ Calendar được nêu trong mô tả của `event_id`.
   `draft<UID>`, một id chỉ lần lưu của chính đèn (`draft_id` trong câu trả
   lời của nó, từ `APPENDUID`) hoặc một lần đọc `drafts` đưa ra. Mô hình có
   nó từ câu trả lời của lần lưu, từ lần đọc nháp, hoặc từ bản ghi dịch vụ
-  của lần lưu, vốn giữ nó làm id kết quả (`LAMP_SERVICE_RECORDS_TOLD` báo nó
+  của lần lưu, vốn giữ nó làm id kết quả (`PAI_SERVICE_RECORDS_TOLD` báo nó
   cùng bản ghi, như `event_id` của một sự kiện đã tạo). Mọi id khác (`41`
   của hộp thư đến, `all41` của All Mail, id API riêng của Gmail) bị từ chối
   trước khi bất cứ gì được đọc hay giữ, `writes::NOT_A_DRAFT`: "draft_id
   names no draft in Gmail's Drafts: use the draft_id a save_draft or a
   drafts read gave, like draft12", nên không hộp thư nào khác bị đụng tới.
-  Làm lại một bản nháp đã lưu từ bản ghi của nó (`LAMP_SERVICE_REDO`) bị từ
+  Làm lại một bản nháp đã lưu từ bản ghi của nó (`PAI_SERVICE_REDO`) bị từ
   chối kèm cách đổi nó (`redo::DRAFT_DONE`), không bao giờ lưu thêm một bản
   bên cạnh; `update_draft` hoặc `delete_draft` với `from_record` chỉ đến
   bản ghi đó được điền `draft_id` từ bản ghi ("Làm lại hay sửa từ một bản
@@ -1478,13 +1478,13 @@ ngày 9 tháng 11, "Draft a new email for me" bị từ chối mà không có l�
 ("I cannot touch your mail") và, khi được hỏi tại sao, "Because I'm a lamp.";
 luật không nói gì về nháp, cũng không nói lý do của một lời từ chối đến từ
 đâu. Toàn bộ luật cùng luật chung là 975 trong 1,024 byte của mô tả, chừa 48
-byte cho lời riêng của `lamp-services` cho hàm ghi: chỉ những câu trọn vẹn,
+byte cho lời riêng của `pai-services` cho hàm ghi: chỉ những câu trọn vẹn,
 nên danh sách "action, by service: …" của nó được nói trên tham số `action`.
 
 ### Cổng gửi của giọng nói
 
 `crates/voice/src/services.rs` giữ các luật riêng của nó, bất kể
-`lamp-services` hay mô hình nói gì (`gate`, `answered`). **Chủ đèn, 10/11:
+`pai-services` hay mô hình nói gì (`gate`, `answered`). **Chủ đèn, 10/11:
 người nói đã xác nhận hay huỷ là do mô hình xét ("quăng cho deepseek hết đi,
 đừng if else"), cho mọi connector.** Không còn danh sách từ, phép thử đồng ý
 hay so khớp câu huỷ trơn nào trong đèn quyết định việc đó (`agrees_to_send`,
@@ -1544,7 +1544,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   bắt đầu đè lên nó (bên dưới).
 - **Lần gửi là lệnh gọi của mô hình có `send_id`.** Ghi chú chờ của mỗi lượt
   sau đưa cho mô hình `send_id` của lần ghi (ở dưới), vì lịch sử không bao
-  giờ giữ câu trả lời của một lần ghi: với `LAMP_HISTORY_KEEPS_CALLS`, một
+  giờ giữ câu trả lời của một lần ghi: với `PAI_HISTORY_KEEPS_CALLS`, một
   `service_write` trước đó được kể như một lệnh gọi chỉ với `service`,
   `action` và `send_id` cùng trạng thái của nó (đã chuẩn bị, đã làm hoặc
   không làm), không bao giờ có lời đọc lại, người nhận, tiêu đề hay nội dung
@@ -1588,7 +1588,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   giọng đèn hoặc trong vòng 1,5 s (`own_echo::TAIL_US`) sau khi lời mới nhất
   của đèn lẽ ra đã phát hết, và có chung ít nhất một từ với lời đó
   (`own_echo::in_tail_with_its_words`, được xét trên tuyến thứ hai khi lời của
-  câu đến, dù `LAMP_SECOND_OWN_ECHO` bật hay không, và được giữ cùng lần ghi
+  câu đến, dù `PAI_SECOND_OWN_ECHO` bật hay không, và được giữ cùng lần ghi
   đang chờ: `services::line_in_echo_tail`, `Pending.echo_tail`,
   `Turn.in_echo_tail`), có thể là chính lời của đèn vọng lại, dù ngắn đến đâu:
   câu "Yes, send it." của một người có chung "send it" với câu "Shall I send
@@ -1605,15 +1605,15 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   asked for it. Say it was not sent." Khi chưa có bản in (câu quá ngắn), lần
   gửi vẫn đi khi thấy chính khuôn mặt của người yêu cầu nói câu đó và không
   thấy khuôn mặt nào khác nói (`Turn.asker_seen`,
-  `services::seen_saying_owner`, với `LAMP_SECOND_SPEAKING_FACE` và
-  `LAMP_EYES_SPEAKING`): trên đèn của một người thử ngày 11/11, một tiếng
+  `services::seen_saying_owner`, với `PAI_SECOND_SPEAKING_FACE` và
+  `PAI_EYES_SPEAKING`): trên đèn của một người thử ngày 11/11, một tiếng
   "Yes" nhanh ngay sau phần đọc lại không có bản in. Nhật ký ghi "a send in
   the echo tail with no print: the asker's face seen saying it: sent". Chỉ
   có khuôn mặt của họ trong khung hình mà không thấy ai nói (dấu của luật
   một khuôn mặt) thì không đủ: nó không phân biệt được câu đồng ý của họ với
   chính câu "Shall I send it?" của đèn vọng lại khi họ ngồi im (P1 của
   Reviewer-lead trên #6367), nên không câu đồng ý nào chạy trên một câu như
-  thế, như `LAMP_PERSON_SCOPE_ONE_FACE_READS` nói. Nếu không, lần
+  thế, như `PAI_PERSON_SCOPE_ONE_FACE_READS` nói. Nếu không, lần
   ghi chờ thêm một lần thử, chỉ một lần: mô hình được báo `NO_PRINT_YET`,
   "Not sent yet: I couldn't hear whose voice that was.", kèm `SAY_IT_LONGER`
   là điều cần nói tiếp (nhờ họ nói "go ahead and send it", và chỉ gửi lại nếu
@@ -1651,7 +1651,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   "không" trơn, các chữ đó được tính là đã nói khi lệnh ghi còn chờ
   (`second_provider::answer_on_the_way`, docs/not-speech.md): "Wait, not
   that one." rồi "Okay." không phải câu trả lời. Mọi chữ khác trên đường đi
-  bị bỏ và được đếm trong journal, trừ khi lamp-name nghe thấy câu đó được
+  bị bỏ và được đếm trong journal, trừ khi pai-name nghe thấy câu đó được
   gọi ngay ở đầu câu: khi đó đèn trả lời theo các chữ ấy (#9697,
   docs/not-speech.md). Với một câu bắt đầu khi đèn im, các chữ
   đó cũng được đọc (`unfinished_words`, luôn bật). Trên lamp-9adf ngày 13/11
@@ -1664,7 +1664,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   một câu "go ahead" hay "cancel that" là lượt của mô hình, được nói lệnh ghi
   đang chờ (ở dưới). Nó gửi bằng `send_id`, hoặc nói đã huỷ và không gửi;
   lần ghi đang chờ khi đó hết hạn sau 2 phút hoặc bị bỏ bởi lệnh gọi khác kế
-  tiếp, và `lamp-services` để bản riêng của nó hết hạn sau 2 phút. Một lần
+  tiếp, và `pai-services` để bản riêng của nó hết hạn sau 2 phút. Một lần
   quên (của luồng, bằng giọng; `memory/forgot` của bộ nhớ cho bất kỳ ai, dù
   bản tóm tắt đang chạy bật hay tắt: tắt thì là bộ đọc riêng của worker,
   `memory_forgot_waiting`) hoặc một thay đổi quyền riêng tư của camera hay
@@ -1714,7 +1714,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   ghi, và mô hình chuẩn bị lại. Lần gửi của chính yêu cầu đó, sau những lời
   như "Sure, sending it now.", vẫn đi. Một câu không có từ nào (một tiếng
   ồn), hoặc một câu mà câu trả lời chỉ từ chối nên những lời nó cắt ngang
-  được trả lời thay cho nó (`LAMP_CUT_ASK_ANSWERED`), không phải là câu trả
+  được trả lời thay cho nó (`PAI_CUT_ASK_ANSWERED`), không phải là câu trả
   lời như thế (`services::answered_in_place`, `Pending.in_place`, như lời
   đèn hỏi lại cũng không phải): trên đèn của một người thử ngày 11/11, một
   tiếng ồn 0 từ đã cắt câu trả lời của đèn cho câu đồng ý, được trả lời thay
@@ -1729,7 +1729,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   trả lời như tên, và câu "Yes." duy nhất sau đó thấy thư đã bị bỏ (#6363).
   Một câu chỉ có tên của đèn ("Hey Lamp", được báo cho mô hình là chỉ có tên
   và được trả lời như một lời gọi, có hay không có
-  `LAMP_SECOND_NAME_CARRIES`) cũng vậy, trừ khi nó được nói bởi cái tên ngay
+  `PAI_SECOND_NAME_CARRIES`) cũng vậy, trừ khi nó được nói bởi cái tên ngay
   trước đó: nó được trả lời, và câu đồng ý sau nó vẫn gửi. Chỉ tính khi
   câu chỉ có tên: một lời gọi có thêm một từ sau tên ("Hey Lamp, no.") hoặc
   một từ được hỏi như cái tên ("No.") vẫn bỏ lệnh ghi, để một câu "Yes."
@@ -1818,7 +1818,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   dịch vụ đã làm tới với chính lần thử đó (`send_state`, giữ trong `run`
   trước mọi hàng rào của tuyến theo mã lần thử của tuyến thứ hai, được thêm
   vào tham số của mỗi lần gửi là `lamp_send_attempt` và được `run` bỏ ra
-  trước khi cổng hay `lamp-services` thấy: đã hỏi khi qua cổng, rồi câu trả
+  trước khi cổng hay `pai-services` thấy: đã hỏi khi qua cổng, rồi câu trả
   lời của dịch vụ hay lời từ chối của cổng. Biên nhận của mỗi lần thử là của
   riêng nó, nên một lần thử bị từ chối không bao giờ nhận thành công của lần
   khác, và một lần gửi chậm của yêu cầu cũ xong muộn hơn không bao giờ ghi
@@ -1826,7 +1826,7 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   trước), được báo là lần ghi đã gửi trừ khi bị từ chối, và không chạy
   `service_write` nào trong lượt đó
   ([second-voice.md](../second-voice.md), các vòng được mang theo của
-  `LAMP_JOIN_CUT_WORDS`).
+  `PAI_JOIN_CUT_WORDS`).
 
 Nháp: một bản nháp Gmail (`save_draft`, ở trên) được lưu theo cùng cách: lệnh
 gọi của mô hình với `send_id` của nó mang lời đồng ý, bằng bất kỳ lời nào.
@@ -1853,14 +1853,14 @@ bị bỏ cùng `says_send`), và nó được lưu, không bao giờ được g
   "(read from a linked service; not kept)" cho lời của đèn
   (`thread::Thread::private_for`, `PRIVATE_SAID`), dù đèn nói trước hay sau
   câu trả lời, và bị loại khỏi bản tóm tắt đang chạy
-  (`LAMP_CONVERSATION_SUMMARY`), nên không gì của một thư, một sự kiện hay
+  (`PAI_CONVERSATION_SUMMARY`), nên không gì của một thư, một sự kiện hay
   một trang đến được file luồng hội thoại, một phiên sau, journal của bộ nhớ
   hay một ghi chú cuộc nói chuyện. Lời của chính người đó trong yêu cầu vẫn
   được giữ như mọi khi. Trên tuyến Live lần đọc vẫn nằm trong ngữ cảnh riêng
   của phiên Live đó, mà mô hình giữ đến hết phiên; chỉ luồng hội thoại và
   những gì dựng từ nó là không có nó.
 - **Mã sự kiện của một lần đọc lịch, giữ cho yêu cầu kế tiếp
-  (`LAMP_SERVICE_READ_IDS_KEPT`, tắt trừ khi bật; bật trong sản phẩm từ
+  (`PAI_SERVICE_READ_IDS_KEPT`, tắt trừ khi bật; bật trong sản phẩm từ
   khi qua kiểm tra trên đèn, lần huỷ 2/2 của Fourteen trên #6410; dòng C132
   của bảng theo dõi).** Trên
   lamp-06c1 ngày 12/11 (dòng X1) một sự kiện tạo từ cuộc nói chuyện trước
@@ -1879,7 +1879,7 @@ bị bỏ cùng `says_send`), và nó được lưu, không bao giờ được g
   tiếp gọi sự kiện bằng mã, và lệnh ghi được chuẩn bị (lịch được điền khi
   lệnh gọi không cho, `service_read_ids::check_write` trong
   `services::gate`), đọc lại và gửi khi đồng ý như mọi lần sửa lịch.
-  `lamp-services` nhận mã đó như mọi mã của Google (`writes::event_named`:
+  `pai-services` nhận mã đó như mọi mã của Google (`writes::event_named`:
   chỉ khoá bản ghi bị từ chối, `RECORD_KEY_NOT_EVENT`; lần đọc của chính
   Google trước lời đọc lại quyết định, `event_read`, `EVENT_NOT_FOUND`).
   Giữ 5 phút (`KEPT_FOR`) hoặc đến khi cuộc nói chuyện được đóng
@@ -1896,10 +1896,10 @@ bị bỏ cùng `says_send`), và nó được lưu, không bao giờ được g
 
 Một lần ghi đang chờ được dùng chung cho cả hai tuyến giọng nói. Một lệnh gọi
 dịch vụ được giữ chờ quyết định của Policy như các lệnh của executive, với
-`LAMP_POLICY_HOLDS_ACTIONS=on` (`policy_holds::holds`). Khi `LAMP_SKILL_READS`
+`PAI_POLICY_HOLDS_ACTIONS=on` (`policy_holds::holds`). Khi `PAI_SKILL_READS`
 tắt (mặc định; sản phẩm bật nó), kỹ năng tự tạo không chạm đến dịch vụ nào cả: một bước của kỹ năng tự tạo nêu một hàm dịch vụ
 không bao giờ được nói thẳng ra, và một hàm riêng cùng tên của kỹ năng tự tạo
-bị từ chối (`made_skill::plainly`, `made_skill::capped`). Không danh sách từ nào trong `lamp-voice` quyết định một yêu cầu tạo kỹ năng
+bị từ chối (`made_skill::plainly`, `made_skill::capped`). Không danh sách từ nào trong `pai-voice` quyết định một yêu cầu tạo kỹ năng
 có nêu dịch vụ liên kết hay không (chủ đèn, 10/11: "quăng cho deepseek hết
 đi, đừng if else"): system prompt của mô hình tạo kỹ năng
 (`make_skill_local::services`) nói một kỹ năng chưa dùng được thư, lịch hay
@@ -1936,22 +1936,22 @@ toàn chữ cái, chữ số, khoảng trắng, `-` hoặc `_`; mọi tên khác
 tên, được nói là "that service". Mô tả của `services_connected` nêu các dịch
 vụ đèn liên kết được ("Ba hàm của giọng nói").
 
-## Một kỹ năng tự tạo đọc dịch vụ (đề xuất #5288, `LAMP_SKILL_READS`, bật trong sản phẩm)
+## Một kỹ năng tự tạo đọc dịch vụ (đề xuất #5288, `PAI_SKILL_READS`, bật trong sản phẩm)
 
 Nửa "đọc" của đề xuất #5288: một kỹ năng tự tạo có thể đọc một dịch vụ liên
 kết của chủ đèn, bất kỳ dịch vụ nào có thứ để đọc, khi chủ đèn ở một mình với
-đèn. Nó không bao giờ ghi. Tất cả đều tắt trừ khi `LAMP_SKILL_READS=on` (đúng
-`on`) có trong môi trường của `lamp-services`, `lamp-skills`,
-`lamp-skills-manage@` và `lamp-voice`; cả bốn unit sản phẩm đặt nó từ
+đèn. Nó không bao giờ ghi. Tất cả đều tắt trừ khi `PAI_SKILL_READS=on` (đúng
+`on`) có trong môi trường của `pai-services`, `pai-skills`,
+`lamp-skills-manage@` và `pai-voice`; cả bốn unit sản phẩm đặt nó từ
 5/11 (bài kiểm tra cài đặt của `lamp-update`
 `the_product_lets_a_made_skill_read_a_linked_service`), và một drop-in với
-`LAMP_SKILL_READS=off` trên mỗi unit sẽ tắt nó.
+`PAI_SKILL_READS=off` trên mỗi unit sẽ tắt nó.
 
-**Ai đọc.** Chính `lamp-skills`, như một bên gọi riêng của socket tools của
-`lamp-services` (`/run/lampos-services/tools/call.sock`, hoặc
-`LAMP_SKILLS_SERVICES_SOCKET`): `lamp-services` nhận ra nó qua cgroup và chỉ
+**Ai đọc.** Chính `pai-skills`, như một bên gọi riêng của socket tools của
+`pai-services` (`/run/pai-services/tools/call.sock`, hoặc
+`PAI_SKILLS_SERVICES_SOCKET`): `pai-services` nhận ra nó qua cgroup và chỉ
 nhận `service_read` từ nó ("Ba phần và các socket của chúng", bên trên). Những
-gì dịch vụ trả về không đến mô hình ngôn ngữ nào: `lamp-skills` nói nó như văn bản
+gì dịch vụ trả về không đến mô hình ngôn ngữ nào: `pai-skills` nói nó như văn bản
 chính xác qua socket say của giọng nói (không bao giờ là một lượt của mô hình,
 chờ khi có người đang nói với đèn, bị từ chối khi đèn tạm dừng hay tắt tiếng),
 nên nó vẫn là dữ liệu trích dẫn và không gì hành động theo nó được, đúng như
@@ -1970,7 +1970,7 @@ và không dịch vụ nào chỉ gửi (`pai_services::spoken::not_readable`):
 tool của chúng, và `ahrefs` chỉ qua một đường dẫn bất kỳ (`get`), nên chưa
 dịch vụ nào trong số đó được kỹ năng tự tạo đọc ("... which a made skill
 can't read yet"), cho đến khi mỗi dịch vụ có một việc đọc cố định. Dịch vụ có được liên kết hay không là câu trả lời của
-chính `lamp-services` lúc chạy (`NOT_LINKED`), ghi vào journal là "not read:
+chính `pai-services` lúc chạy (`NOT_LINKED`), ghi vào journal là "not read:
 ...". Một lần đọc trả về toàn văn của một mục không bao giờ là của kỹ năng
 (`spoken::WHOLE_TEXTS`): `message` và `attachment` của `gmail`, `text` của `google_drive`,
 và `comments` của `figma` và `figma-api`. Một việc đọc
@@ -1978,9 +1978,9 @@ dạng tự do cũng không, vì người hỏi viết hình dạng của nó v�
 bất kỳ văn bản nào vào chỗ của tiêu đề (`spoken::FREE_FORM`, P2 của Thirteen
 trên #5303): `query` GraphQL (`github`, `linear`), `get` (đường dẫn bất kỳ) và
 `call` của MCP. Vậy `github` đọc `notifications`, `issues`, `pulls` và
-`repos`, còn `linear` đọc `my_issues`. `lamp-services` giữ cả hai quy tắc ở
+`repos`, còn `linear` đọc `my_issues`. `pai-services` giữ cả hai quy tắc ở
 chính cửa của nó: `Services::skill_tool` từ chối một việc đọc như vậy từ
-`lamp-skills` trước khi gọi bất cứ gì (`spoken::skill_read_refused`), bất kể
+`pai-skills` trước khi gọi bất cứ gì (`spoken::skill_read_refused`), bất kể
 bên hỏi đã kiểm tra gì.
 
 **Bước.** Trong `skill.toml` ([skills.md](../skills.md)):
@@ -2016,7 +2016,7 @@ thư cũng mới nhất trước, nên một lần đọc những tệp mới nh
 một thứ tự hay chỉ "mới nhất" ("order by modifiedTime desc", "newest") bị
 từ chối (`service_read::ordering`, sau khi một kỹ năng được tạo trên một
 đèn đọc ra 0 tệp với một thứ tự như vậy, 5/11) ở nơi một kỹ năng được tạo
-hay mới đến đèn: `lamp-skills pack` (bước kiểm khi tạo), và việc cài từ
+hay mới đến đèn: `pai-skills pack` (bước kiểm khi tạo), và việc cài từ
 Store, ứng dụng hay một máy tính (`Skill::made_refuses`,
 `QUERY_NOT_AN_ORDER`). Một kỹ năng đã có trên đèn vẫn nạp, thứ tự của nó
 được đọc như không có `query`, nên nó đọc những gì mới nhất đúng như ý
@@ -2024,7 +2024,7 @@ Store, ứng dụng hay một máy tính (`Skill::made_refuses`,
 `query`, thành `recent` (việc đọc duy nhất của kỹ năng cần `query`; mọi việc
 đọc khác không dùng nó). Một `query` gồm từ tìm kiếm có lẫn một thứ tự
 ("budget sorted by date") bị bỏ cả, nên kỹ năng đó đọc rộng hơn, bất kỳ tệp
-hay thư mới nhất nào, dưới cùng quyền. lamp-skills ghi điều đó vào journal
+hay thư mới nhất nào, dưới cùng quyền. pai-skills ghi điều đó vào journal
 một lần cho mỗi kỹ năng, khi nạp nó lần đầu, theo tên kỹ năng. Nếu bị từ
 chối lúc nạp, đèn bị kẹt: vòng cập nhật của bản build 10300 trên
 lamp-9adf (5/11) không chuyển, vì lamp-skills của nó không nạp một kỹ năng
@@ -2036,21 +2036,21 @@ hai lần bị mô hình trả về thành thêm một khóa bên trong, bị t�
 `unknown field` (lamp-9adf, 5/11 12:59).
 `events` của lịch lấy `day = "today"` hoặc `"tomorrow"` (ngày địa phương, tối
 đa 10 sự kiện) và không có `count`; `day` không dùng cho gì khác.
-`lamp-services` giữ lần đọc trong danh sách cho phép như với giọng nói.
+`pai-services` giữ lần đọc trong danh sách cho phép như với giọng nói.
 
 **Cổng** (`service_read::judge`), đọc từ những gì đèn đã công bố, mỗi 250 ms:
 
 | Đạt khi | Đọc từ | Nếu không |
 |---|---|---|
-| Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt (`LAMP_SKILLS_OWNER_FILE`; `lamp-skills.service` của sản phẩm cho nó là `%d/owner`, `LoadCredential=owner:/etc/lampOS/person/name` với `SetCredential=owner:\n` làm giá trị trống dự phòng, nên một đèn không có tên bỏ qua việc đọc mà unit vẫn khởi động; một dấu xuống dòng, không bao giờ rỗng, vì systemd 252 làm hỏng bước CREDENTIALS khi `SetCredential=` rỗng mà thiếu tệp hoặc thư mục của nó, lamp-75c9, 5 Nov) và tệp known của mắt | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
+| Đã đăng ký khuôn mặt chủ đèn | Tên chủ đèn gõ lúc cài đặt (`PAI_SKILLS_OWNER_FILE`; `pai-skills.service` của sản phẩm cho nó là `%d/owner`, `LoadCredential=owner:/etc/pai/person/name` với `SetCredential=owner:\n` làm giá trị trống dự phòng, nên một đèn không có tên bỏ qua việc đọc mà unit vẫn khởi động; một dấu xuống dòng, không bao giờ rỗng, vì systemd 252 làm hỏng bước CREDENTIALS khi `SetCredential=` rỗng mà thiếu tệp hoặc thư mục của nó, lamp-75c9, 5 Nov) và tệp known của mắt | "no owner's face enrolled": bỏ qua ngay (cả khi tên rỗng) |
 | Không riêng tư: micro được biết là mở, đèn không ngủ hay tắt tiếng | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
-| Không tạm dừng (thay cho chế độ không làm phiền) | `lamp/pause` | "paused" |
+| Không tạm dừng (thay cho chế độ không làm phiền) | `robot/pause` | "paused" |
 | Không trong giờ yên lặng: giờ chủ đèn đặt trong app (mặc định tắt), hoặc `[quiet]` của kỹ năng; giờ địa phương không rõ thì tính là yên lặng khi một trong hai được đặt | `pai_local_time::quiet_hours` | "quiet hours" |
 | Tối đa một khuôn mặt trong tầm nhìn (`faces_at_most = 1`) | `humans/faces/tracked`, mới trong 3 s | "not alone" |
 | Khuôn mặt đó là khuôn mặt quen của chủ đèn | Tệp known của mắt (mới trong 2 s), tên là tên chủ đèn, không phân biệt hoa thường | "not the owner" / "the owner not in view" |
-| Không nghe giọng nào trong một phút qua | Mỗi dòng trên `voice/heard`, được một luồng riêng của `lamp-skills` đánh dấu khi đến (topic này là event: bus không giữ bản mới nhất, nên trước bản sửa này dòng này chưa từng giữ lại lần đọc nào; lamp-9adf, 5/11) | "a voice heard" |
+| Không nghe giọng nào trong một phút qua | Mỗi dòng trên `voice/heard`, được một luồng riêng của `pai-skills` đánh dấu khi đến (topic này là event: bus không giữ bản mới nhất, nên trước bản sửa này dòng này chưa từng giữ lại lần đọc nào; lamp-9adf, 5/11) | "a voice heard" |
 
-Trong căn phòng riêng (`LAMP_PRIVATE_ROOM=on`, đặt trong `lamp-skills.service`
+Trong căn phòng riêng (`PAI_PRIVATE_ROOM=on`, đặt trong `pai-skills.service`
 của sản phẩm và được đọc như giọng nói đọc nó,
 `pai_voice::person::private_room`, vào `Seen::private_room`) không có kiểm
 tra quyền sở hữu nào chạy: các dòng về khuôn mặt chủ đèn đã đăng ký và khuôn
@@ -2087,7 +2087,7 @@ chỉ bị giữ khi đèn riêng tư hoặc tạm dừng, và chỉ chờ lư�
 đang nói, không chờ khoảng một phút; nó trả lượt khi kết thúc, nên lượt đọc
 theo lịch vẫn chờ một phút sau nó. Câu trả lời cho lời hỏi của người khác
 vẫn giữ cổng này sau một câu ngắn, còn lần chạy không ai hỏi giữ nguyên cổng. Mỗi kỹ năng đọc một lần
-mỗi ngày địa phương (giữ trong bộ nhớ của `lamp-skills`, nên khởi động lại thì
+mỗi ngày địa phương (giữ trong bộ nhớ của `pai-skills`, nên khởi động lại thì
 quên và có thể cho phép đọc lại trong ngày đó). Trong lúc lượt chạy chờ cổng, và sau khi đến hạn cho tới nửa đêm địa
 phương, trigger của kỹ năng không được ghi là triggered hay hỏi Policy mỗi
 lần nó giữ: cơ hội bị bỏ với một dòng journal mỗi lần giữ, `<skill> not run:
@@ -2108,7 +2108,7 @@ một lần say chính xác riêng:
 | Mọi dịch vụ và việc đọc khác (mặc định) | "Nothing from Google Drive." / "One item from GitHub." / "3 items from Asana.", rồi tiêu đề hoặc tên của từng mục, khoá đầu tiên nó có trong `title`, `name`, `subject` và `full_name` (dạng văn bản, hoặc `title` hay `name` của một object); mục không có khoá nào thì được đếm mà không được nói |
 
 Không bao giờ nói phần thân, nội dung tin nhắn, nội dung tệp hay bình luận.
-Thư bảo mật và mã dùng một lần bị `lamp-services` bỏ ra trước khi câu trả lời
+Thư bảo mật và mã dùng một lần bị `pai-services` bỏ ra trước khi câu trả lời
 rời nó ("Thư bảo mật và mã", bên trên) và không được nói cũng không được đếm.
 Một tiêu đề, người gửi hay chủ đề bị cắt còn 100 ký tự. Cổng được xét lại
 trước mỗi dòng. Nếu có người đến (khuôn mặt thứ hai, một khuôn mặt khác, một
@@ -2126,7 +2126,7 @@ nào. Mọi lý do khác đóng cổng ngay.
 someone came in, 2 of 5 read", "not read: <lỗi rõ ràng của dịch vụ>", không
 bao giờ một tiêu đề, người gửi hay chủ đề.
 
-**Chưa liên kết lúc chạy** (`lamp-skills`, cùng `--state-dir` của nó). Một lần đọc
+**Chưa liên kết lúc chạy** (`pai-skills`, cùng `--state-dir` của nó). Một lần đọc
 bị từ chối vì dịch vụ chưa liên kết (`NOT_LINKED`; không bao giờ "couldn't
 be reached" hay một lời từ chối khác) được nói một lần, như lời chính xác qua
 socket nói sau khi cổng được xét lại: "Gmail isn't linked to this lamp yet.
@@ -2137,7 +2137,7 @@ mất về sau được báo thêm một lần. Dòng "not read" của journal t
 once", "not told: <kết quả của cổng>" hoặc "not told (<lý do>)". Tắt, một lần
 đọc bị từ chối không nói gì, như trước.
 
-**Tạo bằng giọng nói.** Khi bật công tắc trong `lamp-voice` (nó truyền đúng
+**Tạo bằng giọng nói.** Khi bật công tắc trong `pai-voice` (nó truyền đúng
 `on` cho các worker của hai route, `provider` và `second`, nơi `make_skill`
 soạn và kiểm tra skill: môi trường của chúng vốn bị xoá sạch, và thiếu nó thì
 công tắc ở đó là tắt trên lamp-9adf ngày 4/11),
@@ -2175,7 +2175,7 @@ việc đọc dịch vụ không liệt kê) làm kỹ năng bị từ chối. P
 
 **Chưa liên kết lúc tạo** (`made_skill::needs_link`, không có công tắc: nó
 chỉ thêm một trường và một lời dặn cho mô hình). Khi một kỹ năng tự tạo có đọc một dịch vụ
-đã được giữ, `lamp-voice` hỏi `lamp-services` `services_connected` trên
+đã được giữ, `pai-voice` hỏi `pai-services` `services_connected` trên
 socket tools (`services::linked_codes`, tối đa 500 ms; kỹ năng không đọc gì
 thì không hỏi gì). Mỗi code Gmail được tính là đã liên kết cho code kia,
 như việc đọc đến được nó, và một liên kết đã hết hạn vẫn là đã liên kết.
@@ -2192,11 +2192,11 @@ hỏi như trước, và:
   `needs_link: [{"code": "gmail", "name": "Gmail"}]`, `[]` khi không thiếu
   gì.
 
-Khi `lamp-services` không trả lời được (không có socket, không trả lời kịp,
+Khi `pai-services` không trả lời được (không có socket, không trả lời kịp,
 bị từ chối), `needs_link` bị bỏ ra và không nói gì; việc tạo không bao giờ
 hỏng vì nó.
 
-## Một kỹ năng tự tạo ghi vào dịch vụ (#6066, `LAMP_SKILL_WRITES`, bật trong sản phẩm)
+## Một kỹ năng tự tạo ghi vào dịch vụ (#6066, `PAI_SKILL_WRITES`, bật trong sản phẩm)
 
 Chủ đèn đã bỏ quy tắc (b) của #6066 vào ngày 10/11: một kỹ năng tự tạo tự
 khởi động có thể gửi một thư, thêm một sự kiện lịch, hoặc mở một issue, một
@@ -2204,11 +2204,11 @@ task hay một bình luận trên một dịch vụ đã liên kết, dù lúc �
 cầu. Nửa runtime là `pai_services::skill_writes` và
 `pai_skills::service_write`; việc tạo, câu nói lại, lời đồng ý và "I sent
 …" của giọng nói ở bên dưới ("Phía giọng nói"). Mọi
-thứ đều tắt trừ khi `LAMP_SKILL_WRITES=on` (đúng `on`) có trong môi trường
-của `lamp-services`, `lamp-skills` và `lamp-skills-manage@`, nơi nạp kỹ
-năng khi cài nó, và của `lamp-voice`, nơi chuyển nó cho cả hai route. Bốn
+thứ đều tắt trừ khi `PAI_SKILL_WRITES=on` (đúng `on`) có trong môi trường
+của `pai-services`, `pai-skills` và `lamp-skills-manage@`, nơi nạp kỹ
+năng khi cài nó, và của `pai-voice`, nơi chuyển nó cho cả hai route. Bốn
 unit sản phẩm bật nó từ 11/11 (chủ đèn yêu cầu, để người thử dùng được
-#6142 và #6066); một drop-in với `LAMP_SKILL_WRITES=off` tắt nó.
+#6142 và #6066); một drop-in với `PAI_SKILL_WRITES=off` tắt nó.
 
 **Bước.** Trong `skill.toml` ([skills.md](../skills.md)):
 
@@ -2243,7 +2243,7 @@ khoá của bước. Lần ghi là bước duy nhất của kỹ năng, đứng 
 kỹ năng do trigger khởi động, không có `each` và không có tool. Nó cần
 `[permissions] services = { <code> = "write" }`, và quyền `"write"` chỉ
 được nhận khi công tắc bật và với dịch vụ có trong bảng. Khi công tắc tắt
-trong `lamp-skills`, kỹ năng như vậy không được nạp.
+trong `pai-skills`, kỹ năng như vậy không được nạp.
 
 **Cài đặt không duyệt gì cả.** Việc bật một kỹ năng tự tạo, bằng
 `install_made` hay cách nào khác, không ghi lại sự đồng ý nào. Cho đến khi
@@ -2251,22 +2251,22 @@ chủ đèn đồng ý, mỗi lần chạy bị từ chối với "not sent: wai
 owner's yes".
 
 **Sự đồng ý của chủ đèn** (`skill_write_approve`). Nó chỉ đến từ đường đồng ý
-của giọng nói, không bao giờ từ `lamp-skills`; ứng dụng không có lời đồng
+của giọng nói, không bao giờ từ `pai-skills`; ứng dụng không có lời đồng
 ý nào cho nó ("Chưa làm", bên dưới). Trên socket
-tools chỉ cgroup của `lamp-voice.service` tới được nó. Nó không có trong
+tools chỉ cgroup của `pai-voice.service` tới được nó. Nó không có trong
 `tools.json` và không nằm trong ba hàm giọng nói đưa cho mô hình
 (`services::NAMES`), nên mô hình không bao giờ gọi được nó. Trên socket
 admin, nó là op `{"op": "skill_write_approve", "skill", "writes"}` của
-`lamp-cloud`, để dành cho lời đồng ý của ứng dụng mà `lamp-cloud` chưa
+`pai-cloud`, để dành cho lời đồng ý của ứng dụng mà `pai-cloud` chưa
 gửi. Không kiểm tra ai đã đồng ý (chủ đèn, 10/11:
 không kiểm tra khuôn mặt, dấu giọng hay chủ đèn; ở phòng riêng, ai đang ở
 bên đèn là chủ của nó). Dòng của giọng nói là
 `{"skill": "<name>", "writes": [<content>, ...]}`, mỗi nội dung là đúng
 các trường của bước cùng `service` và `action`. Mỗi nội dung được kiểm tra
-như lúc nạp, và dịch vụ của nó phải đang được liên kết. `lamp-services` giữ
+như lúc nạp, và dịch vụ của nó phải đang được liên kết. `pai-services` giữ
 trong thư mục kho của chính nó
-(`/var/lib/lampos-services/skill-writes-approved.json`, của root, 0600
-trong thư mục 0700, nơi `lamp-skills` không tới được) SHA-256 của mỗi nội
+(`/var/lib/pai-services/skill-writes-approved.json`, của root, 0600
+trong thư mục 0700, nơi `pai-skills` không tới được) SHA-256 của mỗi nội
 dung, tính trên một dòng JSON có khoá được sắp xếp
 (`skill_writes::canonical`, cùng các byte ở cả hai phía), tên kỹ năng, dịch
 vụ, và liên kết mà nó được duyệt dưới đó (`skill_writes::link_of`). Liên
@@ -2279,8 +2279,8 @@ lần ghi được duyệt.
 
 Lời đồng ý là cho cả kỹ năng như khi nó được bật, không chỉ cho lần ghi:
 mỗi phê duyệt còn giữ SHA-256 của gói đã cài của kỹ năng, do
-`lamp-services` đọc từ `.package.json` của kỹ năng trong
-`/var/lib/lampOS/skills` (của root, do bộ cài ghi;
+`pai-services` đọc từ `.package.json` của kỹ năng trong
+`/var/lib/pai/skills` (của root, do bộ cài ghi;
 `skill_writes::installed_package`). Gói chứa trigger và cách cư xử của kỹ
 năng cùng lần ghi của nó. Kỹ năng không được bật dưới dạng gói (đặt vào
 bằng tay, bản đẩy của nhà phát triển) không bao giờ được duyệt: "the skill
@@ -2290,7 +2290,7 @@ gói mới), bị gỡ, hoặc bị thay bằng một gói khác cùng tên thì
 trên #6123).
 
 **Repository GitHub ai cũng thấy được** được phép (chủ đèn trên #6123),
-nhưng lời đồng ý phải nói rõ. Lúc đồng ý, `lamp-services` đọc repository
+nhưng lời đồng ý phải nói rõ. Lúc đồng ý, `pai-services` đọc repository
 bằng token của liên kết (`GET /repos/<owner>/<name>`, có trong danh sách
 đọc của GitHub) và giữ việc nó có công khai không; repository không đọc
 được thì tính là công khai. Câu trả lời của lời đồng ý là
@@ -2300,19 +2300,19 @@ tư thì được đọc lại ở mỗi lần gửi: nếu đã thành công kh
 được, lần ghi chờ lời đồng ý mới (`WAITING`), vì lời đồng ý không bao gồm
 công khai.
 
-**Ai gửi.** Chính `lamp-skills`, như với việc đọc: `lamp-services` nhận
-cgroup của `lamp-skills.service` trên socket tools khi `LAMP_SKILL_READS`
-hoặc `LAMP_SKILL_WRITES` bật, và khi đó chỉ nhận `service_read` (khi đọc
+**Ai gửi.** Chính `pai-skills`, như với việc đọc: `pai-services` nhận
+cgroup của `pai-skills.service` trên socket tools khi `PAI_SKILL_READS`
+hoặc `PAI_SKILL_WRITES` bật, và khi đó chỉ nhận `service_read` (khi đọc
 bật) hoặc `skill_write` (khi ghi bật). Tên khác nhận "a skill may only read
 a linked service or make its approved write". Mọi cgroup khác
-(`lamp-skills-manage@`, `lamp-cloud`, một shell đăng nhập) bị từ chối ở cửa
+(`lamp-skills-manage@`, `pai-cloud`, một shell đăng nhập) bị từ chối ở cửa
 (`Services::skill_caller`). Dòng của lần chạy là
 `{"op":"call","name":"skill_write","args":{"skill","write"}}`.
 
-**Những gì `lamp-services` kiểm tra,** theo thứ tự. Lời từ chối không nêu
+**Những gì `pai-services` kiểm tra,** theo thứ tự. Lời từ chối không nêu
 người nhận hay nội dung:
 
-1. `LAMP_SKILL_WRITES=on`.
+1. `PAI_SKILL_WRITES=on`.
 2. Không bị đăng xuất: sau một lần xoá (đăng xuất, huỷ ghép đôi hay đặt
    lại), không lần ghi nào của kỹ năng được gửi cho đến khi một dịch vụ được
    liên kết lại, kể cả khi việc xoá thất bại. Điều này được giữ trong bộ
@@ -2331,7 +2331,7 @@ người nhận hay nội dung:
    mọi phê duyệt cho nó (P2-1 của App Only trên #6123), nên cùng tài khoản
    liên kết lại sẽ chờ lời đồng ý mới. Liên kết đè bằng tài khoản khác (liên
    kết mới mà không huỷ) bị từ chối dạng `STOPPED` ("stopped: the Gmail link
-   changed since the owner's yes; nothing was sent"), và `lamp-skills` dừng
+   changed since the owner's yes; nothing was sent"), và `pai-skills` dừng
    các lần ghi của kỹ năng đó cho đến khi nó khởi động lại. Liên kết hết
    hạn, hoặc có phạm vi không cho phép lần ghi (`writes::scope_missing`), bị
    từ chối như với giọng nói. Repository GitHub được duyệt là riêng tư mà
@@ -2354,7 +2354,7 @@ qua cùng bộ chặn và danh sách ghi.
 **Journal** chỉ giữ số đếm và kết quả. "a skill's write to gmail was sent
 (2 of 10 for it today, 5 of 30 for every skill)", "a skill's write refused:
 not the approved content (3 since start)", hoặc lời từ chối. Không bao giờ
-có người nhận, chủ đề hay nội dung. `lamp-skills` ghi kết quả của lần chạy:
+có người nhận, chủ đề hay nội dung. `pai-skills` ghi kết quả của lần chạy:
 "sent to gmail", hoặc lời từ chối.
 
 **Nhật ký đã gửi cho chủ đèn** (`skill-writes-sent.json` trong thư mục
@@ -2374,7 +2374,7 @@ giọng nói, để đọc lại một kỹ năng đang chờ). `{"skill", "writ
 năng được cài đúng package đó, `approved` khi nội dung của mọi lần ghi đều
 được đồng ý cho package đó và dịch vụ của nó hiện vẫn được liên kết dưới
 đúng liên kết đã đồng ý, như lúc gửi kiểm tra. Nó không đồng ý gì (các lần
-đồng ý của một package đã đổi bị bỏ, như lúc gửi); `lamp-skills` bị từ chối
+đồng ý của một package đã đổi bị bỏ, như lúc gửi); `pai-skills` bị từ chối
 (`SKILL_READS_AND_WRITES_ONLY`), và khi công tắc tắt thì bị từ chối. Kiểm thử
 `whether_a_skills_writes_are_approved_is_told_to_the_voice_alone`. Giọng
 nói chỉ hỏi nó cho một lần đọc lại đầy đủ: trong phòng riêng, hoặc ngoài
@@ -2411,7 +2411,7 @@ toàn bộ):
   lời, như đã phát và không bị cắt, đã có trọn câu nói lại của mỗi lần ghi
   (nếu không thì nói lại và tiếp tục chờ). Khi đó chính giọng nói gọi
   `skill_write_approve` (`services::skill_write_approve`), với `sha256`
-  của package đã được nói lại: `lamp-services` từ chối "the skill on the
+  của package đã được nói lại: `pai-services` từ chối "the skill on the
   lamp is not the one said back" khi một package khác đang được cài. Các
   repository
   `public` trong câu trả lời được nói là "anyone can see" những gì nó
@@ -2429,7 +2429,7 @@ toàn bộ):
 
 **Chưa làm:**
 
-- Lời đồng ý từ ứng dụng: `lamp-cloud` chưa có kind cho
+- Lời đồng ý từ ứng dụng: `pai-cloud` chưa có kind cho
   `skill_write_approve`, và ứng dụng không có lời đồng ý nào. Nên giọng
   nói không bao giờ bảo ai vào ứng dụng để đồng ý: một lời đồng ý bị từ
   chối được bảo hỏi đèn kỹ năng đó gửi gì ("what does my … skill send?")
@@ -2448,18 +2448,18 @@ toàn bộ):
 Quyết định của chủ đèn (13/11, trong cuộc trò chuyện này; việc do first
 builder mở, hỏi trên Queue #6809): mọi thứ chạm vào một dịch vụ đã liên kết
 đều chạy qua tác tử của đèn. Khi
-`LAMP_AGENT_SERVICES=on`, lệnh ghi cố định của một kỹ năng tự tạo được gửi
+`PAI_AGENT_SERVICES=on`, lệnh ghi cố định của một kỹ năng tự tạo được gửi
 bởi một lượt chạy của kỹ năng trên Hermes của đèn, không phải bởi
-`lamp-skills`:
+`pai-skills`:
 
-- **lamp-skills** không bao giờ gọi chương trình này cho lệnh ghi đó. Nó
-  trao lệnh ghi cho lamp-tasks qua socket của `do.task` dưới dạng
+- **pai-skills** không bao giờ gọi chương trình này cho lệnh ghi đó. Nó
+  trao lệnh ghi cho pai-tasks qua socket của `do.task` dưới dạng
   `{"op":"skill_write","skill","folder","grants":["<code>-write"],"write":<đúng nội dung>}`
   (`service_write::hand`), một quyền duy nhất, `-write` của dịch vụ đó
   (`skill_writes::run_grant`, `gmail-app` là `gmail`).
-- **lamp-tasks** kiểm tra dòng như của một task (kỹ năng, thư mục, một quyền
+- **pai-tasks** kiểm tra dòng như của một task (kỹ năng, thư mục, một quyền
   khớp với dịch vụ của lệnh ghi, nội dung tối đa 8 KiB) và chạy nó như một
-  task (`skill_task::WriteHandOver`): token do lamp-control cấp, giữ đúng một
+  task (`skill_task::WriteHandOver`): token do pai-control cấp, giữ đúng một
   quyền đó, và Hermes được bảo, kèm tên kỹ năng và id của lượt chạy, gọi
   `service_write` một lần chỉ nêu dịch vụ và action của lệnh ghi
   (`{"service":"gmail-app","action":"send_mail"}`). **Không bao giờ có nội
@@ -2468,7 +2468,7 @@ bởi một lượt chạy của kỹ năng trên Hermes của đèn, không ph�
   đọc được trong `/proc/<pid>/cmdline`) và transcript của Harness, nên không
   người nhận, tiêu đề hay nội dung nào có trong đó. `Debug` của `SkillRun`
   chỉ in độ dài của lời nhắc.
-- **lamp-control** cấp cho một kỹ năng không có lời đồng ý task nào mà bước
+- **pai-control** cấp cho một kỹ năng không có lời đồng ý task nào mà bước
   `[[do]]` duy nhất là một lệnh ghi cố định
   (`service_write::fixed_write_of`) một quyền `-write` của nó
   (`task_yes::KeptYes::fixed_write_grant`) và đánh dấu lượt chạy là của một
@@ -2482,7 +2482,7 @@ bởi một lượt chạy của kỹ năng trên Hermes của đèn, không ph�
   đi đúng như đã hỏi và bị từ chối ở đây, như dưới. Ở đó không đọc lời đồng
   ý nào: lời đồng ý của chủ cho lệnh ghi là của chương trình này.
 - **Ở đây**, một lệnh gọi mang `fixed_write_run` chỉ đi qua cùng
-  `skill_write` như lệnh gọi của `lamp-skills`
+  `skill_write` như lệnh gọi của `pai-skills`
   (`serve::Services::run_fixed_write`): lời đồng ý đã giữ của chủ khớp đúng
   nội dung đó (lượt chạy đổi một trường nào bị từ chối "not sent: this write
   is not the one the owner said yes to", không bao giờ bị giữ chờ lời đồng ý
@@ -2494,11 +2494,11 @@ bởi một lượt chạy của kỹ năng trên Hermes của đèn, không ph�
   như vậy bị từ chối và không gì được gửi.
 - **Gửi thẳng vẫn là đường dự phòng** (quyết định của first builder trên
   #6823: không đèn nào mất một lần gửi nó có hôm nay). Khi tác tử không nhận
-  được lệnh ghi, `lamp-skills` gửi thẳng tới chương trình này như khi công
+  được lệnh ghi, `pai-skills` gửi thẳng tới chương trình này như khi công
   tắc tắt, với mọi bước kiểm ở trên, và ghi một dòng journal: "the lamp's
-  agent couldn't take its write (…), so it goes straight to lamp-services".
+  agent couldn't take its write (…), so it goes straight to pai-services".
   Tức là: không biết thư mục hay không có `--tasks-socket`, không kết nối
-  được lamp-tasks, hoặc lamp-tasks từ chối trước khi tác tử bắt đầu (`off`,
+  được pai-tasks, hoặc pai-tasks từ chối trước khi tác tử bắt đầu (`off`,
   `bad_request`, `too_long`, `no_token`, `busy`, hoặc `not_started`: Harness
   đã đăng xuất hoặc chưa cài, không có target Hermes, một lần launch Harness
   chưa hề gửi; `service_write::NOT_TAKEN`). **Không bao giờ gửi hai lần:**
@@ -2513,8 +2513,8 @@ bởi một lượt chạy của kỹ năng trên Hermes của đèn, không ph�
   lệnh ghi cho tới khi lượt chạy đi được mà không cần Harness (PR 3 của
   #6685).
 
-Đặt nó như nhau trong lamp-skills, lamp-tasks, lamp-control và
-lamp-services. Test:
+Đặt nó như nhau trong pai-skills, pai-tasks, pai-control và
+pai-services. Test:
 `a_fixed_write_is_handed_to_lamp_tasks_with_its_one_grant`,
 `a_write_the_agent_couldnt_take_is_sent_straight_once`,
 `no_straight_send_once_the_agents_run_began`,
@@ -2529,18 +2529,18 @@ lamp-services. Test:
 
 Một kỹ năng dùng một dịch vụ đã liên kết được Hermes của đèn chạy với dịch
 vụ đó làm một công cụ, như ở V1: một lượt chạy `do.task` (#6417,
-lamp-tasks) giữ một **token một lượt** (#6408, `control.sock` của
-lamp-control), và chỉ chạm đến dịch vụ qua lamp-control rồi qua chương
-trình này. Không token dịch vụ nào rời khỏi kho của root: cả lamp-control
+pai-tasks) giữ một **token một lượt** (#6408, `control.sock` của
+pai-control), và chỉ chạm đến dịch vụ qua pai-control rồi qua chương
+trình này. Không token dịch vụ nào rời khỏi kho của root: cả pai-control
 lẫn lượt chạy đều không giữ token nào.
 
 - **Các quyền.** Mỗi dịch vụ và mỗi loại một quyền, `<code>-read` và
   `<code>-write` (`pai_control::protocol::SERVICE_CODES`, một
-  `Grant::Service` trong danh sách quyền của lamp-control). Mã là mã của
+  `Grant::Service` trong danh sách quyền của pai-control). Mã là mã của
   catalog, mã người dùng thấy, mỗi cặp mã của cùng một dịch vụ gộp về mã
   đầu: `gmail-read` gồm cả `gmail` và `gmail-app`, `figma-write` gồm cả
   `figma` và `figma-api`. Ví dụ `gmail-read`, `google_calendar-write`,
-  `github-read`; mọi tên đều qua phép kiểm của lamp-tasks (`a-z 0-9 - _`,
+  `github-read`; mọi tên đều qua phép kiểm của pai-tasks (`a-z 0-9 - _`,
   tối đa 64). Một test giữ danh sách khớp với `catalog::SERVICES`. Quyền
   dịch vụ chỉ dành cho lượt chạy của kỹ năng: ứng dụng của chủ đèn không
   thể cấp nó cho một máy tính đã ghép đôi (`code` và `set_grants` từ chối,
@@ -2552,7 +2552,7 @@ lẫn lượt chạy đều không giữ token nào.
   `args` đúng như `service_read` và `service_write` của giọng nói nhận,
   `service` nằm bên cạnh (không bao giờ ở trong). Một dịch vụ đèn không có
   quyền cho nó, `service` nằm trong `args`, hay một lần ghi có `send_id`
-  hoặc `said` đều là `bad_request`. lamp-control kiểm rằng token của lượt
+  hoặc `said` đều là `bad_request`. pai-control kiểm rằng token của lượt
   chạy có đúng quyền tương ứng (nếu không thì `no_grant` "missing grant:
   gmail-write": quyền đọc không phải quyền ghi, và quyền của dịch vụ khác
   không phải của dịch vụ này), rằng kết nối đến qua socket lượt chạy và
@@ -2562,26 +2562,26 @@ lẫn lượt chạy đều không giữ token nào.
   Trả lời là `{"re":N,"ok":true,"result":...}`, hoặc lời từ chối của chương
   trình này bằng chính lời của nó, dưới mã `refused`.
 - **Ai được gọi.** Cgroup
-  `lamp-control.service` (`CONTROL_ASKER_CGROUP`) là bên gọi thứ ba của
+  `pai-control.service` (`CONTROL_ASKER_CGROUP`) là bên gọi thứ ba của
   socket tools, chỉ được `Services::run_tool` trả lời: `service_read` và
   `service_write`, không gì khác (`services_connected`, các lời gọi của kỹ
   năng tự tạo và các lời gọi đồng ý của chủ đèn đều bị từ chối, "a skill's
   run may only read a linked service or prepare a write to it"). Lời gọi
-  phải nêu một kỹ năng (`a-z 0-9 -`, như lamp-skills đặt tên) và dịch vụ
+  phải nêu một kỹ năng (`a-z 0-9 -`, như pai-skills đặt tên) và dịch vụ
   bằng đúng mã của nó (một tên như "Gmail" bị từ chối). Một mã thuộc một cặp
   (`gmail` và `gmail-app`, `figma` và `figma-api`, mỗi cặp một quyền) đi đến
   mã nào trong cặp đang được liên kết, ưu tiên mã trùng tên đã gộp (`gmail`,
-  `figma`) khi cả hai đều được liên kết (`Services::run_code`). lamp-control gửi các
+  `figma`) khi cả hai đều được liên kết (`Services::run_code`). pai-control gửi các
   lời gọi này tới socket tools (`--services-socket` dời socket khỏi
-  `/run/lampos-services/tools/call.sock`); cửa dựng không có socket thì trả
+  `/run/pai-services/tools/call.sock`); cửa dựng không có socket thì trả
   lời `off`, "a skill's linked services are off on this lamp".
 - **Một lần đọc** chỉ cần quyền, được trích như lần đọc của kỹ năng tự tạo
   (`Asker::Skill`: thư bảo mật bị bỏ ra, không bao giờ chỉ che), với cùng
   danh sách cho phép. Khác với lần đọc cố định của kỹ năng tự tạo, một lượt
   chạy được đọc nguyên văn bản hay một lần đọc tự do, như mô hình của giọng
   nói, vì Hermes tóm tắt những gì nó đọc. Không có cổng danh tính:
-  `LAMP_PRIVATE_ROOM` coi bất kỳ ai nói là chủ đèn. Dòng trả lời cho lượt
-  chạy luôn dưới 7 KiB (`serve::RUN_ANSWER_MOST`, vì lamp-control chỉ đọc
+  `PAI_PRIVATE_ROOM` coi bất kỳ ai nói là chủ đèn. Dòng trả lời cho lượt
+  chạy luôn dưới 7 KiB (`serve::RUN_ANSWER_MOST`, vì pai-control chỉ đọc
   tối đa 8 KiB): một lần đọc dài hơn, như văn bản của một thư dài, bị cắt
   các văn bản dài nhất tại ranh giới ký tự với "…" ở cuối mỗi đoạn, và kết
   quả có thêm `"cut":"the rest is longer than a run can read"`
@@ -2593,7 +2593,7 @@ lẫn lượt chạy đều không giữ token nào.
   giọng nói, đọc lại và giữ 2 phút (`writes::HOLD`), mỗi lúc một lần. Lượt
   chạy nhận `read_back`, `sent: false`, `held: true` và một `next` nói rằng
   chưa gì được gửi, và **không có `send_id`**: không gì gửi được nó từ lượt
-  chạy, và lamp-control từ chối `send_id` hay `said` trước khi chúng đến đây
+  chạy, và pai-control từ chối `send_id` hay `said` trước khi chúng đến đây
   (chương trình này cũng vậy). Một lần ghi của lượt chạy trong khi một lần
   ghi khác đang chờ lời đồng ý bị từ chối ("another write waits for the
   person's yes"), nên nó không bao giờ làm rơi lần ghi của chính người
@@ -2630,7 +2630,7 @@ lẫn lượt chạy đều không giữ token nào.
   (`run_write_read_back`), dưới các cổng của tin công việc: có người ở đèn,
   khoảng lặng đầu tiên sau bất kỳ lượt nào (người đang nói dở, hay đèn, thì
   được chờ cho xong), không nợ câu trả lời nào, phòng không bận, và, khi
-  `LAMP_PRIVATE_ROOM` tắt, chỉ khi chủ đèn được thấy một mình (khuôn mặt
+  `PAI_PRIVATE_ROOM` tắt, chỉ khi chủ đèn được thấy một mình (khuôn mặt
   quen mà mắt nhận ra là của chủ đèn, chỉ một khuôn mặt trong tầm nhìn,
   `services::owner_sees_alone`, như một lần đọc đầy đủ; nếu không thì không
   nói và việc giữ lặng lẽ hết hạn); không bao giờ trong giờ yên lặng của đèn (`pai_local_time::quiet_hours`; giờ
@@ -2656,7 +2656,7 @@ lẫn lượt chạy đều không giữ token nào.
   hai phút của nó tính từ lúc chương trình này giữ. Vì vậy cổng của giọng
   nói giữ nó (`services::gate`): nghe trực tiếp, một request sau, lời đọc
   lại không bị cắt, trong thời gian giữ, kiểm tra giọng ở đuôi tiếng vọng,
-  chỉ tuyến thứ hai. Nó theo `LAMP_PRIVATE_ROOM` như một lần ghi do người
+  chỉ tuyến thứ hai. Nó theo `PAI_PRIVATE_ROOM` như một lần ghi do người
   dùng chuẩn bị: bật thì ai trả lời cũng được (mọi câu nghe được là của chủ
   đèn, `owner_seen_saying`); tắt thì chỉ lời đồng ý của chủ đèn, thấy khuôn
   mặt họ nói, hoặc giọng họ đạt `same_voice::SERVICES_SAME_FROM` (0.55) trở
@@ -2677,7 +2677,7 @@ lẫn lượt chạy đều không giữ token nào.
   hình chỉ được báo "đã gửi" từ câu trả lời `sent: true` của chương trình
   này (`services::answered`); vượt giới hạn của kỹ năng hay bị từ chối thì
   "chưa gửi".
-- **Chưa làm (nói ra để không ai đọc code thành nhiều hơn):** lamp-control
+- **Chưa làm (nói ra để không ai đọc code thành nhiều hơn):** pai-control
   chưa giữ lời đồng ý cho kỹ năng nào (`SkillYes` của #6408; #6509 thêm nó),
   nên chưa token nào được tạo; một lời từ
   chối bằng những từ khác ngoài lời từ chối đơn giản chỉ bỏ lần ghi đang
@@ -2691,7 +2691,7 @@ lẫn lượt chạy đều không giữ token nào.
   trong giọng nói, `run_write_yes::tests` (nói kèm tên kỹ năng, một lời đồng
   ý đơn giản gửi nó, một lời từ chối bỏ nó, một lời từ chối nói ra bỏ việc giữ ngay, công tắc
   tắt thì bỏ qua, không
-  nói "đã gửi" khi chưa xong); trong lamp-control, `session::tests` (công tắc
+  nói "đã gửi" khi chưa xong); trong pai-control, `session::tests` (công tắc
   tắt, không có quyền, sai loại, một máy tính đã ghép đôi, một lần đọc được
   cấp quyền) và `protocol::tests`.
 
@@ -2703,7 +2703,7 @@ bên dưới). Unit của sản phẩm truyền cờ này từ 19/11, theo quy t
 
 - **Những gì được giữ** (`run_calls.rs`). Với `--run-calls`, mỗi
   `service_read` và `service_write` mà lượt chạy của kỹ năng gọi qua
-  lamp-control (`Services::run_tool`) được giữ đúng như lúc được trả lời:
+  pai-control (`Services::run_tool`) được giữ đúng như lúc được trả lời:
   `n` (từ 1, tăng một cho mỗi lệnh gọi được giữ từ lúc khởi động), `run`,
   `skill`, `tool`, `service` (mã danh mục mà nó nêu, `null` với một tên đèn
   không liên kết được), `action` (`what` của lần đọc, `action` của lần ghi,
@@ -2715,16 +2715,16 @@ bên dưới). Unit của sản phẩm truyền cờ này từ 19/11, theo quy t
   tử, `refused`) và `at_unix_ms`. **Không bao giờ giữ nội dung:** không truy
   vấn, văn bản, người nhận, tiêu đề, id hay kết quả. Một dòng không nêu
   lượt chạy (hoặc dài hơn 64 byte, hoặc không chỉ gồm chữ, số, `-`, `_` và
-  `.`, như `runs::plain` của lamp-control nhận một id lượt chạy), hay một
+  `.`, như `runs::plain` của pai-control nhận một id lượt chạy), hay một
   lệnh gọi không phải đọc hoặc ghi, không giữ gì. Giữ 64 lệnh gọi gần nhất
   của mọi lượt chạy, một vòng đệm chung, chỉ trong bộ nhớ, bỏ cái cũ nhất
   trước: một lượt chạy bận đẩy lệnh gọi của lượt khác ra, và điều đó chỉ
   hiện qua `missed`. Khởi động lại thì bắt đầu rỗng. Giữ một lệnh gọi chỉ cần khoá của vòng đệm, không chờ gì khác,
   nên câu trả lời cho lượt chạy không bị chậm.
-- **Id của lượt chạy.** lamp-control giờ đặt id lượt chạy của nó bên cạnh
+- **Id của lượt chạy.** pai-control giờ đặt id lượt chạy của nó bên cạnh
   mỗi lệnh gọi nó chuyển tiếp (`"run"`,
   `pai_control::services::Services::line`), cùng với kỹ năng. Một
-  lamp-services cũ hơn bỏ qua nó.
+  pai-services cũ hơn bỏ qua nó.
 - **Lệnh gọi của giọng nói** (của riêng nó trên socket tools, không bao giờ
   đưa cho mô hình, từ chối với lượt chạy, kỹ năng tự tạo và bất kỳ ai khác):
   `{"op":"call","name":"run_calls_since","args":{"after":N}}` trả lời
@@ -2741,8 +2741,8 @@ bên dưới). Unit của sản phẩm truyền cờ này từ 19/11, theo quy t
   nói kéo vòng đệm này và tự gọi tên người của mỗi lượt chạy; không cần dòng
   việc `t-`.
 - **Quay lui.** Một bản cũ hơn: không giữ gì và lệnh gọi là "no such
-  function". Trường `run` thêm của lamp-control bị bỏ qua. Trường `run`
-  đó có trên mọi dòng dịch vụ lamp-control gửi.
+  function". Trường `run` thêm của pai-control bị bỏ qua. Trường `run`
+  đó có trên mọi dòng dịch vụ pai-control gửi.
 - **Kiểm thử.** `run_calls::tests` (giữ 64 cái gần nhất và `missed` của một
   lần kéo muộn, không có trường nội dung và từ tự do thành `other`, giữ một
   id lượt chạy có dấu chấm, chỉ giữ từ của danh mục cho công cụ và dịch vụ,
@@ -2754,19 +2754,19 @@ bên dưới). Unit của sản phẩm truyền cờ này từ 19/11, theo quy t
   lượt chạy hay kỹ năng tự tạo không kéo được) và
   `serve::tests::only_the_voice_pulls_run_calls` (cửa lượt chạy và cửa kỹ
   năng mỗi cửa từ chối bằng lời riêng, đường gọi của chủ khi hỏi với tư cách
-  kỹ năng cũng vậy; chủ nhận được vòng đệm); trong lamp-control,
+  kỹ năng cũng vậy; chủ nhận được vòng đệm); trong pai-control,
   `services::tests` và `session::tests` (id của lượt chạy trên dòng).
 
-### Các lệnh gọi của lượt chạy kỹ năng trong bộ nhớ của người đó (`LAMP_SERVICE_RECORDS_AGENT`, phần 5 của kế hoạch bộ nhớ dịch vụ liên kết, bật trong sản phẩm)
+### Các lệnh gọi của lượt chạy kỹ năng trong bộ nhớ của người đó (`PAI_SERVICE_RECORDS_AGENT`, phần 5 của kế hoạch bộ nhớ dịch vụ liên kết, bật trong sản phẩm)
 
 Phía giọng nói của vòng đệm ở trên: mỗi lệnh gọi của lượt chạy kỹ năng, đọc
 hay ghi, được giữ thành một bản ghi `agent` trong bộ nhớ Days của người mà
-giọng nói gọi tên được cho lượt chạy đó (`lamp-voice`
+giọng nói gọi tên được cho lượt chạy đó (`pai-voice`
 `service_records::agent_rows`), qua hộp thư liên kết của giọng nói
 (memory-days.md, "The voice's linked outbox").
 
 - **Của ai: lượt chạy được gọi tên bằng lần đọc lại lần ghi đang giữ của
-  nó.** Lời đồng ý lamp-control giữ cho một kỹ năng không có người nào, và
+  nó.** Lời đồng ý pai-control giữ cho một kỹ năng không có người nào, và
   lượt chạy kỹ năng không phải việc giọng nói giao, nên lúc duy nhất giọng
   nói biết lượt chạy là của ai là khi nó đọc lại lần ghi đang giữ của lượt
   chạy (`services::wait_for_run_yes`, cho chủ của các dịch vụ). Lần đọc lại
@@ -2784,13 +2784,13 @@ giọng nói gọi tên được cho lượt chạy đó (`lamp-voice`
   đã gọi tên còn có thể gọi. Một lệnh gọi đã kéo không bao giờ được giữ hai
   lần (`after`, trừ khi `restarted`). Giữ tối đa 64 lệnh gọi, 8 lần đọc lại
   (mỗi cái 3 phút để khớp) và 8 lượt chạy đã gọi tên (mỗi cái 30 phút, giới
-  hạn của chính lamp-control); cái cũ nhất bị bỏ trước. Chỉ trong bộ nhớ.
+  hạn của chính pai-control); cái cũ nhất bị bỏ trước. Chỉ trong bộ nhớ.
 - **Bản ghi.** Khoá `a-<run>-<n>`, dịch vụ là mã danh mục, hành động là từ
   của chính lệnh gọi, `source_kind` `agent`, `source_ref`
-  `{service:"lamp-services", id:"<run>:<n>", session:"<run>"}` (lượt chạy ở
+  `{service:"pai-services", id:"<run>:<n>", session:"<run>"}` (lượt chạy ở
   lại trong tác tử: chỉ là con trỏ), tóm tắt chỉ dựng từ các trường đó
   ("Your mail-count skill: gmail send_mail"), không bao giờ có nội dung, thứ
-  lamp-services chưa từng giữ. Thời điểm việc và thời điểm hỏi: của chính
+  pai-services chưa từng giữ. Thời điểm việc và thời điểm hỏi: của chính
   lệnh gọi, nên một lệnh quên sau lệnh gọi cũng thắng trong bộ nhớ. Lần đọc
   là `done`, lệnh gọi bị từ chối là `refused`, lần ghi cố định của kỹ năng
   đã gửi là `done`.
@@ -2804,14 +2804,14 @@ giọng nói gọi tên được cho lượt chạy đó (`lamp-voice`
   chạy đó, các lệnh gọi và lần đọc lại của nó trước khi gửi, như của hộp thư
   liên kết.
 - **Chưa làm ở đây.** Không có dòng việc `t-`: lượt chạy kỹ năng do
-  lamp-skills bắt đầu theo lời đồng ý đã giữ, không bao giờ qua việc giao
+  pai-skills bắt đầu theo lời đồng ý đã giữ, không bao giờ qua việc giao
   Harness của giọng nói, nên nó không có dòng việc cho kiểm tra chủ của
   `linked_record` (memory-days.md, "Linked records"). Các dòng
   này đi qua socket của chính giọng nói, với người mà giọng nói đã gọi tên,
   và không liên kết với gì. Lượt chạy chỉ đọc thì không được gọi tên.
-- **Tắt.** Trừ khi `LAMP_SERVICE_RECORDS_AGENT=on` bên cạnh
-  `LAMP_SERVICE_RECORDS=on`, trên tuyến thứ hai
-  (`process::service_records_agent_worker_environment`), và lamp-services
+- **Tắt.** Trừ khi `PAI_SERVICE_RECORDS_AGENT=on` bên cạnh
+  `PAI_SERVICE_RECORDS=on`, trên tuyến thứ hai
+  (`process::service_records_agent_worker_environment`), và pai-services
   được truyền `--run-calls`: không giữ gì, và không bao giờ hỏi
   `run_calls_since`. Thiếu cờ thì việc kéo bị từ chối và không ghi gì.
 - **Quay lui.** Bỏ công tắc: giọng nói không kéo gì; các dòng đã giữ ở lại
@@ -2824,7 +2824,7 @@ giọng nói gọi tên được cho lượt chạy đó (`lamp-voice`
   lệnh gọi bị từ chối và đã gửi, lệnh gọi không đúng dạng bị bỏ qua, lệnh
   quên, các giới hạn, tắt.
 
-## Các kết nối của tác tử trên đèn (`LAMP_AGENT_SERVICES`, bật trong sản phẩm)
+## Các kết nối của tác tử trên đèn (`PAI_AGENT_SERVICES`, bật trong sản phẩm)
 
 Yêu cầu của chủ (12/11): tác tử của đèn có được các dịch vụ chủ đã liên kết
 trong ứng dụng, để một việc cần lời soạn lúc chạy ("tóm tắt thư sáng nay rồi
@@ -2833,42 +2833,42 @@ dựng đầu tiên: tác tử chỉ tới một dịch vụ **qua token một l
 kỹ năng** và các quyền `<code>-read` / `<code>-write` của nó, không bao giờ
 qua một socket mở.
 
-- **Máy chủ.** `lamp-services mcp` (`crates/services/src/mcp_server.rs`),
+- **Máy chủ.** `pai-services mcp` (`crates/services/src/mcp_server.rs`),
   một máy chủ MCP cục bộ qua stdio: JSON-RPC 2.0, mỗi dòng một thông điệp,
   `initialize`, `notifications/initialized`, `ping`, `tools/list` và
   `tools/call`. Nó không giữ token dịch vụ nào và không mở socket riêng. Ba
   công cụ giống của giọng nói về tên và tham số: `services_connected` (các
   dịch vụ lượt chạy này được cấp, lấy từ `hello` của token), `service_read`
   và `service_write`, lệnh ghi không có `send_id` hay `said`.
-- **Hermes nhận nó thế nào.** Với `LAMP_AGENT_SERVICES=on` trong môi trường
-  của lamp-tasks, bước gộp `config.yaml` của Hermes
+- **Hermes nhận nó thế nào.** Với `PAI_AGENT_SERVICES=on` trong môi trường
+  của pai-tasks, bước gộp `config.yaml` của Hermes
   (`hermes_config::merge_config_for`, lúc khởi động) đặt
-  `mcp_servers.lamp-services`: `command` là
-  `/opt/lampOS/services/current/lamp-services`, `args` `["mcp"]`, và `env`
-  `LAMP_CONTROL_SOCKET: "${LAMP_CONTROL_SOCKET}"`,
-  `LAMP_CONTROL_TOKEN: "${LAMP_CONTROL_TOKEN}"`, do Hermes điền từ môi
+  `mcp_servers.pai-services`: `command` là
+  `/opt/pai/services/current/pai-services`, `args` `["mcp"]`, và `env`
+  `PAI_CONTROL_SOCKET: "${PAI_CONTROL_SOCKET}"`,
+  `PAI_CONTROL_TOKEN: "${PAI_CONTROL_TOKEN}"`, do Hermes điền từ môi
   trường của chính nó khi khởi động máy chủ. Tắt thì `mcp_servers` chỉ bị
   đụng tới khi nó là một khối có mục đó: mục đó bị bỏ, các máy chủ của người
   dùng được giữ, và khóa chỉ bị bỏ khi bên trong không còn gì. Mọi dạng khác
   (flow mapping, danh sách, anchor, thụt lề không đều) là của người dùng và
   được giữ nguyên từng byte, dù bật hay tắt (bật thì không thêm mục của
   đèn), và không bao giờ chặn phần còn lại của bước gộp, nên các dòng
-  provider vẫn được ghi. Đặt công tắc giống nhau trong lamp-tasks,
-  lamp-skills, lamp-skills-manage@, lamp-voice và lamp-control: lamp-voice
+  provider vẫn được ghi. Đặt công tắc giống nhau trong pai-tasks,
+  pai-skills, lamp-skills-manage@, pai-voice và pai-control: pai-voice
   làm kỹ năng kết nối thành một `do.task` ([skills_vi.md](skills_vi.md)),
-  lamp-skills và lamp-skills-manage@ nhận quyền dịch vụ của nó khi nạp và
-  cài, và lamp-control giữ chúng trong lời đồng ý và token. Cả năm unit sản phẩm đặt
-  `LAMP_AGENT_SERVICES=on` từ 13/11 (yêu cầu của chủ, test
+  pai-skills và lamp-skills-manage@ nhận quyền dịch vụ của nó khi nạp và
+  cài, và pai-control giữ chúng trong lời đồng ý và token. Cả năm unit sản phẩm đặt
+  `PAI_AGENT_SERVICES=on` từ 13/11 (yêu cầu của chủ, test
   `the_product_gives_the_lamps_agent_the_linked_services`); một drop-in
-  với `LAMP_AGENT_SERVICES=off` trong cả năm unit thì tắt nó.
-- **Token và quyền.** Một lượt `do.task` của kỹ năng (lamp-tasks,
-  `skill_task`) được chạy với `LAMP_CONTROL_SOCKET` và token một lượt
-  `LAMP_CONTROL_TOKEN`, do lamp-control tạo từ lời đồng ý đã lưu của chủ cho
+  với `PAI_AGENT_SERVICES=off` trong cả năm unit thì tắt nó.
+- **Token và quyền.** Một lượt `do.task` của kỹ năng (pai-tasks,
+  `skill_task`) được chạy với `PAI_CONTROL_SOCKET` và token một lượt
+  `PAI_CONTROL_TOKEN`, do pai-control tạo từ lời đồng ý đã lưu của chủ cho
   thư mục kỹ năng đó (`task_yes`): đúng các quyền lời đồng ý đã nêu, như
   `gmail-read` hay `gmail-write`. Lượt chạy bị tách khỏi mạng
-  (`LAMP_NS_NET=run`), chỉ thấy `control.sock`. Mỗi lần gọi công cụ là một
+  (`PAI_NS_NET=run`), chỉ thấy `control.sock`. Mỗi lần gọi công cụ là một
   kết nối tới socket đó: lời chào, `hello` với token, rồi
-  `{"op":"service.read"|"service.write","service","args"}`, lamp-control đối
+  `{"op":"service.read"|"service.write","service","args"}`, pai-control đối
   chiếu với quyền của token ("missing grant: gmail-write" nếu thiếu) và
   chuyển tới socket công cụ của chương trình này như lời gọi của lượt chạy
   ("Lượt chạy của một kỹ năng trên Hermes của đèn", ở trên). Hermes chạy theo
@@ -2882,7 +2882,7 @@ qua một socket mở.
   viết thành `\u003c` (vẫn là cùng JSON), nên một lần đọc không bao giờ đóng
   được dấu và nói ra ngoài nó; mô tả công cụ đọc cũng nói vậy.
 - **Một lệnh ghi không bao giờ được gửi theo lời của tác tử.** Nó chỉ được
-  soạn và giữ, như của lượt chạy kỹ năng: lamp-control từ chối `send_id` hay
+  soạn và giữ, như của lượt chạy kỹ năng: pai-control từ chối `send_id` hay
   `said`, và máy chủ bỏ chúng ra trước. Tác tử được báo ngay "Waiting for the
   owner's yes: nothing is sent". Giọng nói đọc lại lệnh ghi đang giữ
   (`run_write_yes`, "Your <skill> skill wants to send: …") và chờ lời đồng ý
@@ -2897,7 +2897,7 @@ qua một socket mở.
   tiêu đề.
 - **Chưa làm (nói rõ để không đọc mã thành nhiều hơn):** một yêu cầu giọng
   nói giao cho tác tử (`agent_tasks`) không có token, nên chưa dùng được dịch
-  vụ: cần lamp-control tạo token từ một yêu cầu nói, điều nó chưa làm.
+  vụ: cần pai-control tạo token từ một yêu cầu nói, điều nó chưa làm.
   OpenClaw cố ý không được thêm mục nào: bản đã ghim (2026.11.2) nhận máy
   chủ MCP (`mcp.servers` trong `openclaw.json`, với `command`, `args`,
   `env`), nhưng khởi động chúng từ Gateway chạy lâu dài, môi trường của nó
@@ -2910,8 +2910,8 @@ qua một socket mở.
   `do.write` vẫn nạp và chạy như trước; không kỹ năng nào bị chuyển sang
   `do.task`. Kiểm thử: `mcp_server::tests`, `tests/agent_mcp.rs`,
   `hermes_config::tests::the_lamps_mcp_server_*` và
-  `the_settings_written_follow_the_switch` của lamp-tasks, và
-  `a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys` của lamp-setup.
+  `the_settings_written_follow_the_switch` của pai-tasks, và
+  `a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys` của pai-setup.
 
 ## Làm mới
 
@@ -2921,8 +2921,8 @@ với `{"connector", "refresh_token"}`, khoá của đèn làm bearer và id c�
 trong `X-Device-ID`. Không có client secret nào trên đèn. `<base>` là
 `llm_base_url` trong `backend.json` của setup với `/v1` bị cắt bỏ (chỉ
 https), và khoá là thông tin xác thực của giọng nói, cả hai do unit đưa vào
-(`LoadCredential=account:/etc/lampOS/setup/backend.json`,
-`LoadCredential=key:/etc/lampOS/voice/credential`) chỉ cho việc này. Không có
+(`LoadCredential=account:/etc/pai/setup/backend.json`,
+`LoadCredential=key:/etc/pai/voice/credential`) chỉ cho việc này. Không có
 chúng thì journal ghi "no backend link: OAuth links are used until they
 expire, never renewed".
 
@@ -2966,7 +2966,7 @@ expired until it is linked again"): `list` và `services_connected` hiện nó
 expired: link it again in the app" mà không hỏi dịch vụ. Một 403, một lời từ
 chối scope hay mọi lỗi khác không đánh dấu gì. Liên kết lại trong ứng dụng
 ghi một mục mới, dấu bị xoá. Gỡ nó trong ứng dụng thì xoá nó, và một lần
-khôi phục cài đặt gốc cũng vậy: reset plan xoá `/var/lib/lampos-services`
+khôi phục cài đặt gốc cũng vậy: reset plan xoá `/var/lib/pai-services`
 (`store::DIR`; `crates/setup/fixtures/reset-plan-product.json`), mọi liên
 kết và dấu của nó cùng đi, nên sau một lần reset mỗi dịch vụ được liên kết
 lại trong ứng dụng. Cả hai đều không thu hồi gì ở dịch vụ ([Những gì việc gỡ
@@ -2983,10 +2983,10 @@ hạn.
 
 ## Các kind của ứng dụng
 
-Trong `lamp-cloud`, với `LAMP_CLOUD=on`, `LAMP_SERVICES=on`, base của tài
+Trong `pai-cloud`, với `PAI_CLOUD=on`, `PAI_SERVICES=on`, base của tài
 khoản và khoá của đèn ([cloud.md](../cloud.md), "A person's linked services"):
 
-| Kind | Việc `lamp-cloud` làm | Trả lời |
+| Kind | Việc `pai-cloud` làm | Trả lời |
 |---|---|---|
 | `connector.set.<code>` | Loại "privacy" của V1: tin nhắn không mang token. Nó lấy `GET <base>/devices/get-message?kind=connector.set.<code>` với khoá của đèn làm bearer và `X-Device-ID` (`privacy_fetch.go` của V1, 30 s, không theo chuyển hướng, tối đa 256 KB), lấy `data` bên trong của `{status: 1, data: {kind, data}}`, kiểm tra nó nêu `connector` (code này) và `auth_type`, và đưa nó cho `{"op":"set"}` | `starting` ngay; rồi `success` với `{"connector", "scopes"}`, hoặc `failure` kèm lý do |
 | `connector.remove.<code>` | `{"op":"remove"}`; không lấy gì | `starting`; rồi `success` với `{"connector"}`, hoặc `failure` |
@@ -3004,14 +3004,14 @@ services are not running", "the lamp's services did not answer in time",
 "fetch privacy data: http <status>" / "backend rejected: …" / "backend
 response missing data block", "connector is required", "auth_type is
 required", "the connector fetched is not <code>'s", hoặc lý do riêng của
-`lamp-services`. Dữ liệu lấy về chỉ đi vào dòng admin và không nơi nào khác:
+`pai-services`. Dữ liệu lấy về chỉ đi vào dòng admin và không nơi nào khác:
 không bao giờ vào một câu trả lời, một lỗi, một dòng journal (chỉ ghi kind và
 trạng thái của nó) hay một `Debug`.
 
 ## Ba hàm của giọng nói
 
-Với `LAMP_SERVICES=on`, bộ điều phối của giọng nói đưa cho worker của
-provider `--services-dir /run/lampos-services/tools`; ba hàm được khai báo khi
+Với `PAI_SERVICES=on`, bộ điều phối của giọng nói đưa cho worker của
+provider `--services-dir /run/pai-services/tools`; ba hàm được khai báo khi
 `tools.json` của thư mục đó có mặt (thay đổi trong nó được nhận như các thư
 mục kỹ năng), được định tuyến đến `call.sock` của nó và không nơi nào khác, và
 không bao giờ lấy từ thư mục của executive hay của một kỹ năng.
@@ -3044,7 +3044,7 @@ không bao giờ lấy từ thư mục của executive hay của một kỹ năn
   việc gì khi chủ đèn có thể không ở một mình. Một lần đọc đầy đủ còn cần câu
   nói bằng giọng của cuộc trò chuyện (`read_in_full`, độ giống từ 0.55 trở
   lên), từ các mẫu giọng mà sản phẩm chỉ tạo cho các dịch vụ
-  (`LAMP_SAME_VOICE_MODEL` cùng `LAMP_SAME_VOICE_FOR=services`); khi không có
+  (`PAI_SAME_VOICE_MODEL` cùng `PAI_SAME_VOICE_FOR=services`); khi không có
   mẫu giọng, lần đọc bị rút gọn (`BRIEF_NOTE`): bao nhiêu, ai gửi và về việc
   gì, không bao giờ nội dung của một mail hay một sự kiện. Mô tả của nó bảo mô
   hình: 'Never say "let me look" for it.', vì câu "Let me look." của chính đèn
@@ -3052,7 +3052,7 @@ không bao giờ lấy từ thư mục của executive hay của một kỹ năn
   đọc lịch sau câu đó bị theo sau bởi một lời tả căn phòng không ai hỏi. Mọi
   trường thời gian (`from`, `to`, `start`, `end`) nói nó là RFC 3339 với độ
   lệch UTC của chính đèn này, ví dụ của nó theo độ lệch của đèn lúc
-  lamp-services ghi `tools.json` (`tools::time_field`, từ múi giờ hệ thống;
+  pai-services ghi `tools.json` (`tools::time_field`, từ múi giờ hệ thống;
   "+HH:MM" không có số khi không biết múi giờ), để mô hình chép ví dụ không
   bao giờ đặt sự kiện lệch nhiều giờ trên đèn ngoài UTC+7 (lần đọc thứ hai
   của #5287). Một thời điểm không có múi giờ bị từ chối với "… is a time with
@@ -3066,7 +3066,7 @@ verification code or a password reset link. It can take a few seconds: say a
 few words such as "Let me check." before you call it, never "Let me look.""
 (và, với hàm ghi, luật
 riêng của nó trước), rồi đến nhiều câu trọn vẹn nhất có thể từ lời riêng của
-`lamp-services` vừa trong 1,024 byte. Câu của dịch vụ liệt kê mỗi dịch vụ
+`pai-services` vừa trong 1,024 byte. Câu của dịch vụ liệt kê mỗi dịch vụ
 nhận gì ("what, by service: …" cho hàm đọc, "action, by service: …" cho hàm
 ghi), khi mô tả không còn chỗ cho nó, được nói trong mô tả riêng của tham số
 đó thay vào (`list_in_parameter`, trong 4,096 byte của phần tham số), để mô
@@ -3085,9 +3085,9 @@ căn phòng cho một lần đọc lịch (lamp-9adf, 4/11 21:45: "Let me look."
 `service_read`, rồi "I see a laptop screen…" không ai hỏi). Cái nhìn của một
 kỹ năng trong cùng lượt vẫn giữ.
 
-## Bản ghi dịch vụ (`LAMP_SERVICE_RECORDS`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
+## Bản ghi dịch vụ (`PAI_SERVICE_RECORDS`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
 
-Với `LAMP_SERVICE_RECORDS=on` (chỉ tuyến thứ hai, cùng bộ nhớ Days; PR 1a
+Với `PAI_SERVICE_RECORDS=on` (chỉ tuyến thứ hai, cùng bộ nhớ Days; PR 1a
 của kế hoạch bản ghi connector), mỗi kết quả của `service_read` hoặc
 `service_write` được ghi vào bộ nhớ Days thành một bản ghi, giữ đến khi bị
 quên: `prepared` khi đọc lại; rồi `done` (kèm id của dịch vụ), `failed`,
@@ -3108,7 +3108,7 @@ không có "send"); một lần đọc là `done` hoặc `no_result`.
 - Không làm chậm câu trả lời: hàng đợi tối đa 32, luồng riêng; bộ nhớ ngừng
   thì chờ và thử lại, ghi một dòng nhật ký. Mỗi thay đổi một dòng nhật ký,
   không có chữ nào của thư.
-- Quên tất cả và quên về một việc xóa bản ghi, dù `LAMP_SERVICE_RECORDS`
+- Quên tất cả và quên về một việc xóa bản ghi, dù `PAI_SERVICE_RECORDS`
   đang bật hay tắt, nên bản ghi giữ lúc còn bật không bị bỏ lại; không hoàn
   tác gì ở dịch vụ. Quên về một việc xóa bản ghi và liên hệ thư dưới cùng
   id chủ đã dùng khi lưu (`services::owner_of`; trong phòng riêng là id chủ
@@ -3124,7 +3124,7 @@ không có "send"); một lần đọc là `done` hoặc `no_result`.
   Quên một liên hệ thư ("forget Octavia's address") cũng xóa, trong cùng lần
   quên, mọi bản ghi gửi tới địa chỉ đó (`to`, `cc` hay `bcc`), dù chữ của
   bản ghi là gì, ở memory và bản sao trong voice, nên một thư `done` được kể
-  cho mô hình (`LAMP_SERVICE_RECORDS_TOLD`) không đưa địa chỉ trở lại; bản
+  cho mô hình (`PAI_SERVICE_RECORDS_TOLD`) không đưa địa chỉ trở lại; bản
   ghi đang gửi từ trước bị từ chối. Chúng được đếm cùng các bản ghi đã quên.
   Mỗi lần quên, các thay đổi còn chờ đều bị bỏ: của người đó (hoặc khớp với
   việc đó) rời hàng đợi trước khi lệnh quên được gửi, nên luồng ghi đang chờ
@@ -3136,8 +3136,8 @@ không có "send"); một lần đọc là `done` hoặc `no_result`.
 
 ### Báo lại các bản ghi (`LAMP_SERVICE_RECORDS_TOLD`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, rồi tắt lại ngay đêm đó: khi báo các bản ghi, lamp-9adf tự nói lời đọc lại và nói đã dời lịch, đã gửi thư mà không gọi `service_write`; bật lại ngày 12/11, nguyên nhân đã được #6453 sửa và các dòng kiểm tra trên lamp-06c1 đã đạt)
 
-Khi bật thêm `LAMP_SERVICE_RECORDS_TOLD=on` (chỉ tuyến thứ hai; chỉ có tác
-dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b,
+Khi bật thêm `PAI_SERVICE_RECORDS_TOLD=on` (chỉ tuyến thứ hai; chỉ có tác
+dụng khi `PAI_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b,
 `crates/voice/src/service_records/told.rs`), đèn biết mình đã làm gì:
 
 - **Ghi chú.** Mỗi câu nói qua kiểm tra chủ (`owner_of`, như `OWNER_ONLY`;
@@ -3153,7 +3153,7 @@ dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b
   trước, và nói bỏ bao nhiêu ("and N more not shown: recall finds them").
   Trên lamp-06c1 ngày 11/11, các lần đọc lịch mới hơn và một lần hủy thất
   bại đẩy sự kiện đã tạo ra khỏi 5 bản mới nhất, nên đèn nói không có gì
-  được lưu. Khi bật `LAMP_SERVICE_REDO`, dòng của mỗi lệnh ghi kết thúc bằng
+  được lưu. Khi bật `PAI_SERVICE_REDO`, dòng của mỗi lệnh ghi kết thúc bằng
   khóa bản ghi (`· key v1794373881497-2`), recall trả nó ở `key`, và ghi chú
   thêm "To redo a write listed here, call service_write with from_record
   set to its key, giving only what changed. To move or cancel an event
@@ -3179,7 +3179,7 @@ dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b
   đó được đáp "It's moved", cũng không lệnh gọi, nên không gì được gửi:
   luồng hội thoại giữ các câu đọc lại và câu "done" trước đó của đèn bằng
   lời nhưng không bao giờ giữ lệnh gọi `service_write` của chúng
-  (`LAMP_HISTORY_KEEPS_CALLS` không giữ lệnh gọi có tham số), và các bản ghi
+  (`PAI_HISTORY_KEEPS_CALLS` không giữ lệnh gọi có tham số), và các bản ghi
   nói những lần ghi đó đã `done`. Chưa có kiểm tra câu trả lời nào chặn một
   câu đọc lại hay một câu "done" nói ra khi lượt không gọi dịch vụ
   (bước kiểm tra lời nhận đã làm chỉ phủ đèn, âm lượng, Schedule và quên). Đọc từ những gì voice giữ, không bao giờ chờ; sau
@@ -3199,7 +3199,7 @@ dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b
   có) từ 0,55 trở lên, hỏi một lần và không bao giờ chờ. Thiếu hay chưa
   biết bất kỳ điều nào, ghi chú và recall chỉ nói dịch vụ, trạng thái và
   thời điểm của mỗi bản ghi, không bao giờ nội dung, lý do hay những gì lần
-  đọc tìm thấy. Trong phòng riêng (`LAMP_PRIVATE_ROOM`) luôn đầy đủ, như các
+  đọc tìm thấy. Trong phòng riêng (`PAI_PRIVATE_ROOM`) luôn đầy đủ, như các
   lần đọc.
 - **Dữ liệu được trích.** Những gì lần đọc tìm thấy luôn là dữ liệu của dịch
   vụ: tiêu đề đầu tiên được đánh dấu «…» trong ghi chú cùng `DATA_NOTE`, và
@@ -3213,9 +3213,9 @@ dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b
   trước. Tác dụng của quy tắc lên lời model nói vẫn cần đo trên model thật
   trên lamp-06c1.
 
-## Danh bạ dịch vụ (`LAMP_SERVICE_CONTACTS`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
+## Danh bạ dịch vụ (`PAI_SERVICE_CONTACTS`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
 
-Với `LAMP_SERVICE_CONTACTS=on` và `LAMP_SERVICE_RECORDS=on` (chỉ tuyến thứ
+Với `PAI_SERVICE_CONTACTS=on` và `PAI_SERVICE_RECORDS=on` (chỉ tuyến thứ
 hai, cùng bộ nhớ Days; PR 1c của kế hoạch bản ghi connector), địa chỉ của
 các thư Gmail của chủ đèn được lưu thành danh bạ, mỗi tên một địa chỉ, giữ
 đến khi bị quên (`crates/voice/src/service_contacts.rs`; phía kho ở
@@ -3262,12 +3262,12 @@ có địa chỉ nào cho người bạn ấy.
   bản ghi ở trên). Lỗ hổng đã biết: trên lamp-06c1 (11/11), "gửi lại cho họ"
   khi liên hệ còn giữ thì đọc lại đúng địa chỉ nhưng không chuẩn bị gì (bước
   5b, một phần).
-- **Tắt** (hoặc khi `LAMP_SERVICE_RECORDS` tắt), không có gì được lưu, tra
+- **Tắt** (hoặc khi `PAI_SERVICE_RECORDS` tắt), không có gì được lưu, tra
   hay điền vào, và một thư được chuẩn bị đúng như trước.
 
-### Làm lại hay sửa từ một bản ghi (`LAMP_SERVICE_REDO`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
+### Làm lại hay sửa từ một bản ghi (`PAI_SERVICE_REDO`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
 
-Với `LAMP_SERVICE_REDO=on` cùng `LAMP_SERVICE_RECORDS=on` (chỉ tuyến thứ
+Với `PAI_SERVICE_REDO=on` cùng `PAI_SERVICE_RECORDS=on` (chỉ tuyến thứ
 hai; riêng nó thì không làm gì; kế hoạch bản ghi connector, PR 1d),
 `service_write` nhận `from_record`, khóa của một bản ghi dịch vụ (`key`
 mà ghi chú bản ghi và recall hiện kèm mỗi lệnh ghi), nên câu
@@ -3292,7 +3292,7 @@ mà ghi chú bản ghi và recall hiện kèm mỗi lệnh ghi), nên câu
   key" thay vào đó (`redo::EVENT_DONE`). Mô tả của `event_id` trong
   `tools.json` cũng nói như vậy. Một bản nháp Gmail `done` (`save_draft` hay
   `update_draft`) không bao giờ được lưu thêm một bản bên cạnh bản cũ. Khi
-  `tools.json` của lamp-services liệt kê `update_draft`
+  `tools.json` của pai-services liệt kê `update_draft`
   (như khi Gmail được liên kết, nên voice
   đọc nó từ chính lời mô tả của hàm ghi mỗi lần đọc các hàm), nó bị từ chối
   kèm cách đổi nó, `redo::DRAFT_DONE`: "call service_write with action
@@ -3339,13 +3339,13 @@ mà ghi chú bản ghi và recall hiện kèm mỗi lệnh ghi), nên câu
 - **Tắt** (bất kỳ công tắc nào), `from_record` không được đưa ra, và lệnh
   ghi được nhận đúng như đã yêu cầu.
 
-## Giọng nói được báo những gì đã liên kết (`LAMP_SERVICES_TOLD`, #5523, tắt trừ khi bật)
+## Giọng nói được báo những gì đã liên kết (`PAI_SERVICES_TOLD`, #5523, tắt trừ khi bật)
 
 Ngày 6/11 một người thử của nhóm marketing liên kết một dịch vụ trong mục
 Connectors của ứng dụng rồi hỏi đèn về nó: đèn nói đó là việc của ứng dụng và
 nó không biết. Ba hàm vẫn có, nhưng không gì báo cho mô hình những gì đã liên
 kết, và phần tính cách dặn nó đừng giả vờ làm được việc nó không với tới. Với
-`LAMP_SERVICES_TOLD=on` (chỉ truyền cho worker của hai tuyến), ở tuyến thứ hai một câu nói
+`PAI_SERVICES_TOLD=on` (chỉ truyền cho worker của hai tuyến), ở tuyến thứ hai một câu nói
 được nhận là của chủ đèn (`services::owner_of`) được báo, cạnh lời của nó, các dịch vụ đang liên kết theo tên,
 mỗi cái một lần, và rằng đèn tự dùng chúng: "(For you to know, not to answer:
 the lamp's owner linked these services to you in the app's Linked accounts:
@@ -3363,23 +3363,23 @@ service the lamp can't link yet: say so. The services it can link are in
 the app: open this lamp, then Settings, then Linked accounts.)"
 (`services_told::note`). Các tên liên kết được là tên trong danh mục
 (`services_told::linkable`: mỗi dịch vụ một lần, theo tên người nghe), và
-hai câu sau chúng chính là `NOT_LINKED` và `CANT_LINK` của `lamp-services`,
+hai câu sau chúng chính là `NOT_LINKED` và `CANT_LINK` của `pai-services`,
 nên một dịch vụ trong danh mục mà không có trong danh sách được trả lời kèm
 chỗ liên kết nó (#5867), còn một dịch vụ ngoài danh mục, như Outlook, được
 trả lời là "đèn chưa liên kết được", không bao giờ bị chỉ tới một màn hình
 không có Outlook (P2 của Thirteen trên #7013). Các
-tên là những gì `lamp-services` nói lần gần nhất qua `services_connected`
+tên là những gì `pai-services` nói lần gần nhất qua `services_connected`
 (`name` của nó, không có thì mã; cả liên kết đã hết hạn, vì một lần đọc sẽ
 làm mới nó), được hỏi ngoài đường đi của câu khi mỗi câu bắt đầu
 (`services::Linked`, nhiều nhất mỗi giây một lần, tối đa 500 ms) và sau mỗi
 lần báo, nên lời báo không bao giờ phải chờ; không có lần hỏi lúc câu bắt đầu
 của quy tắc attention thì một liên kết mới được báo trễ một câu. Câu của người
 khác, của căn phòng, câu bị giữ, tin nhắn chữ, không có gì liên kết hoặc
-`lamp-services` không trả lời (lần hỏi gần nhất bị lỗi, bận hoặc không có trả
+`pai-services` không trả lời (lần hỏi gần nhất bị lỗi, bận hoặc không có trả
 lời, nên một liên kết vừa gỡ không bao giờ được báo; `services::names_after`,
 #5598): không báo gì, như trước. Nhật ký chỉ ghi số lượng, không ghi tên.
 
-**Câu nào là của chủ đèn.** Với `LAMP_PRIVATE_ROOM=on`, như trong sản phẩm,
+**Câu nào là của chủ đèn.** Với `PAI_PRIVATE_ROOM=on`, như trong sản phẩm,
 mọi câu nói đều là của chủ đèn (`person::private_room`, #5553), nên mọi câu
 nói đều được báo các tên: cả câu của khách, của một giọng lạ, của TV và câu
 bị giữ. Đó là quyết định (a) của PM trên #5523. Khi tắt, chỉ câu mà lease
@@ -3389,7 +3389,7 @@ giờ được báo.
 
 Tuyến Live được báo cùng lời đó cạnh câu đang mở của chủ đèn (lease của nó,
 `services::owner_of`), đọc hai lần mỗi giây khi câu còn mở, mỗi phiên một lần
-cho mỗi bộ tên (`services_told::LiveTold`), và chỉ khi `LAMP_PRIVATE_ROOM=on`:
+cho mỗi bộ tên (`services_told::LiveTold`), và chỉ khi `PAI_PRIVATE_ROOM=on`:
 phiên của nó giữ những gì đã được báo, nên khi tắt căn phòng riêng, một người
 khách nói sau trong phiên sẽ nghe được các tên (#5598), vì vậy khi đó tuyến
 Live không được báo gì. Nó được báo lại khi có liên kết được thêm hay gỡ, hoặc
@@ -3402,14 +3402,14 @@ không phải của chủ đèn vẫn bị từ chối (`OWNER_ONLY`).
 ## Những gì chưa làm
 
 - **Việc đọc của kỹ năng tự tạo đã bật trong sản phẩm, chưa chạy trên một
-  đèn sản phẩm.** Sau `LAMP_SKILL_READS` (bật trong bốn unit sản phẩm từ
+  đèn sản phẩm.** Sau `PAI_SKILL_READS` (bật trong bốn unit sản phẩm từ
   5/11): chỉ thư và lịch có lời nói riêng, mọi dịch vụ
   khác nói tiêu đề hoặc tên theo những khoá mà một mục có thể không có (mục
   không có khoá nào thì được đếm, không được nói); các dịch vụ MCP và Ahrefs
   không có việc đọc cố định nên không kỹ năng tự tạo nào đọc chúng; chủ đèn chỉ là tên gõ lúc cài đặt, nên một khuôn mặt
   được `who_you_are` lưu dưới tên khác không bao giờ được tính; "một lần mỗi
   ngày" giữ trong bộ nhớ và mất khi khởi động lại; tên chủ đèn là credential
-  được chép lúc `lamp-skills` khởi động, nên một lần đổi tên hay "quên hết"
+  được chép lúc `pai-skills` khởi động, nên một lần đổi tên hay "quên hết"
   sau đó để lại tên cũ cho đến lần khởi động lại, và điều đó đóng an toàn:
   tệp known của mắt không còn hiện tên đó, nên việc đọc dừng ở "not the
   owner". Việc ghi từ một kỹ năng tự tạo chưa được xây.
@@ -3437,7 +3437,7 @@ không phải của chủ đèn vẫn bị từ chối (`OWNER_ONLY`).
 - **Các host MCP còn phải xác nhận với Backend2**: rằng `mcp_url` của backend
   cho Slack, monday.com, HubSpot và Amplitude nằm trên các host đã ghim ở
   trên; một liên kết trên host khác bị từ chối.
-- `lamp-services.service` đã được cài nhưng tắt trên mọi đèn, và chưa phần
+- `pai-services.service` đã được cài nhưng tắt trên mọi đèn, và chưa phần
   nào ở đây chạy trên một đèn: các kiểm tra cgroup dưới socket
   thật, các trao đổi IMAP và SMTP với Gmail (trong đó có `APPEND` của một bản nháp), REST API của Gmail với một đăng
   nhập Google (và các scope mà đăng nhập Gmail của backend yêu cầu),
@@ -3511,7 +3511,7 @@ mới giống V1; người hỏi được nhận biết qua cgroup của họ. `
 backend được đọc như V1 đọc, connector lấy về được kiểm tra và không bao giờ
 nói ra, `starting` ngay và kết quả sau đó không có token của nó, gỡ, liệt kê
 và xoá yêu cầu đúng op của chúng, một code không biết bị từ chối ngay, đăng
-xuất xoá một lần mỗi đợt, việc đăng xuất được theo dõi chỉ với `LAMP_SERVICES`
+xuất xoá một lần mỗi đợt, việc đăng xuất được theo dõi chỉ với `PAI_SERVICES`
 (`main.rs`), `can`. `-p pai-services` cũng có: một mã trong một mục Slack,
 GitHub hay lịch bị bỏ ra, một mã chia qua hai khối của một trang, tin nhắn
 Slack hay mảnh MCP bị bỏ ra cùng cả hai, nhãn của Gmail và của dịch vụ khác,
@@ -3555,7 +3555,7 @@ phòng, một câu bị giữ hay thu hẹp, không có phạm vi và một lư�
 lịch đều bị từ chối, cả đọc lẫn ghi), không gì khác chạy sau một lần đọc
 trong cùng yêu cầu, một lần đọc rút gọn còn ai gửi và về việc gì khi có thể có
 người khác, lời của một lần đọc không được giữ ở đâu trong luồng hay bản tóm
-tắt, một kỹ năng tự tạo không bao giờ chạm đến dịch vụ khi `LAMP_SKILL_READS`
+tắt, một kỹ năng tự tạo không bao giờ chạm đến dịch vụ khi `PAI_SKILL_READS`
 tắt, và khi bật thì một lần đọc lịch, thư hay Drive được đưa vào brief (Notion, dịch vụ MCP
 từ #5308, thì không)
 (không bao giờ liệt kê toàn văn), bị giữ ở một lần đọc một dịch vụ và được nói
@@ -3577,7 +3577,7 @@ bỏ qua sau 60 phút, dừng trước một lời, dừng với "I'll tell you 
 later." khi có người đến, và các dòng được nói; mỗi lần một lượt đọc (hai
 lượt cùng đến hạn được nói lần lượt, cách nhau một phút; một lượt xếp hàng sau
 lượt khác bỏ qua khi hết giờ của chính nó). `-p pai-update` (unit được
-cài với `LAMP_SERVICES=on` trong đó, như trong `lamp-cloud.service` và
-`lamp-voice.service`,  `LAMP_SAME_VOICE_FOR=services` cạnh mô hình được ghim
-trong `lamp-voice.service`, không có `--enable`, hash của kế hoạch reset) và `-p pai-setup`
+cài với `PAI_SERVICES=on` trong đó, như trong `pai-cloud.service` và
+`pai-voice.service`,  `PAI_SAME_VOICE_FOR=services` cạnh mô hình được ghim
+trong `pai-voice.service`, không có `--enable`, hash của kế hoạch reset) và `-p pai-setup`
 (`tests/it/reset.rs`).

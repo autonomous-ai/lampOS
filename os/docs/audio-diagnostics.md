@@ -114,7 +114,7 @@ a block is recorded with the cursor of the step that handed it on, so
 step whose block is still held is kept as a PCM-free `reference_step` record
 (`ReferenceStepMeta`: the capture, DSP and privacy identity, the waiting
 block's `frame_sequence`, the step's time and its `ReferenceMeta`), so
-`lamp-audio replay-aec` takes those steps as the lamp did and stays bit for
+`pai-audio replay-aec` takes those steps as the lamp did and stays bit for
 bit (#828). A recording made before these records existed has its hold
 worked out from the first block's count (at most eight, the voice's bound):
 the held steps are timed evenly between that block's read and its cursor, and

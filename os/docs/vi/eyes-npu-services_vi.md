@@ -1,15 +1,15 @@
 # Dịch vụ camera và suy luận
 
 Các socket vẫn hoạt động. Ứng dụng không tự đổi kênh. Bảng ghi dịch vụ,
-tên kiểu dưới `lamp_msgs/`, đơn vị và người dùng do nhân hệ điều hành
+tên kiểu dưới `pai_msgs/`, đơn vị và người dùng do nhân hệ điều hành
 xác nhận, cùng nội dung JSON của yêu cầu.
 
 | Dịch vụ | Kiểu | Bên gọi | Nội dung |
 |---|---|---|---|
-| eyes/who | EyesWho | lamp-voice.service chạy bằng root | `{"who":true}` |
-| eyes/permit | EyesPermit | lamp-voice.service chạy bằng root | `{"camera":true}`, `{"camera":false}` hoặc `{"allowed":false,"close_receipt":7}` |
-| npu/infer | NpuInfer | lamp-control.service chạy bằng lampos | `{"op":"status"}` hoặc `{"op":"pose","client":"app","image":REF}` |
-| npu/faces | NpuFaces | lamp-eyes.service chạy bằng lampos | `{"op":"faces","image":REF}` |
+| eyes/who | EyesWho | pai-voice.service chạy bằng root | `{"who":true}` |
+| eyes/permit | EyesPermit | pai-voice.service chạy bằng root | `{"camera":true}`, `{"camera":false}` hoặc `{"allowed":false,"close_receipt":7}` |
+| npu/infer | NpuInfer | pai-control.service chạy bằng lampos | `{"op":"status"}` hoặc `{"op":"pose","client":"app","image":REF}` |
+| npu/faces | NpuFaces | pai-eyes.service chạy bằng lampos | `{"op":"faces","image":REF}` |
 
 Khi bật bus của mắt, dịch vụ riêng who chạy cùng socket nhận diện. Nếu
 camera còn quyền và kết quả dưới ba giây, chỉ bên gọi nhận who và likeness.

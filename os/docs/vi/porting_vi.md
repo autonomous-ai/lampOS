@@ -1,4 +1,4 @@
-# Thêm robot mới vào lampOS
+# Thêm robot mới vào pai
 
 Sao chép hai tệp trong [mẫu chỉ có giọng nói](https://github.com/autonomous-ai/physical-ai/tree/main/robots/_template)
 vào thư mục mới theo [hướng dẫn chuyển nền tảng](../porting.md#2-write-both-files).
@@ -11,5 +11,5 @@ tối đa 4.096 byte và kết thúc bằng `See robot.toml for my parts.`
 Từ thư mục gốc của kho mã, chạy kiểm tra trước khi cài đặt.
 
 ```sh
-(cd os && cargo test --locked -p pai-selftest --test robots --bin lamp-selftest)
+(cd os && cargo test --locked -p pai-selftest --test robots --bin pai-selftest)
 ```

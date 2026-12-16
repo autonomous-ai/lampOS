@@ -7,7 +7,7 @@ Scope: `crates/voice/src/attention.rs` and its use in the provider worker
 ## Calling another robot
 
 At startup, voice reads [the installed profile](robot-file.md) from
-`/etc/lampOS/robot.toml` and its companion `ROBOT.md`. The existing
+`/etc/pai/robot.toml` and its companion `ROBOT.md`. The existing
 Lamp rules apply when both files are absent or `id = "lamp"`, even if
 the display name is longer.
 
@@ -90,7 +90,7 @@ If it were not done, a person who asks to stop sharing and is held would
 have to ask twice. The first builder ruled at 16:44 on the cost of one
 report not sent. Asked again at the real cost (Third's read of #1880,
 18:39), the first builder kept it at 18:44 and made it visible: the stop is
-kept by `lamp-cloud` as the voice's, held, and when; the app's reports row
+kept by `pai-cloud` as the voice's, held, and when; the app's reports row
 shows it; and the voice says it only when asked about reports
 (`reports_state`, [tools.md](tools.md)), never unasked. Turning reports
 back on is the app's ([cloud.md](cloud.md), "The person's choice").
@@ -103,7 +103,7 @@ withdrawn)`. Every other call, the light, the volume, the schedule, memory,
 skills, stays held as before. A call that adds to what leaves the lamp is
 never put on the list.
 
-On the second route, with `LAMP_REPORTS=on`, a held line is asked one
+On the second route, with `PAI_REPORTS=on`, a held line is asked one
 round for a `reports_stop` (`attention::DONE_THOUGH_HELD`,
 [second-voice.md](second-voice.md)) only when its heard words name
 reports, sharing or sending: one of `report`, `reports`, `sharing`,
@@ -257,7 +257,7 @@ told from the lamp.
 often: 27 of the played lines on lamp-4ace from 22 to 25 October, each said
 as "Lamp" or "Hey Lamp". 15 of those were held, 11 as said to someone it
 calls by name ("Louvre, what did I just ask you?" five times of five).
-lamp-name heard none of those five, so the near rule
+pai-name heard none of those five, so the near rule
 ([second-voice.md](second-voice.md), a first word like the name heard near)
 could not take it. "We went to the
 Louvre in May" is no call.
@@ -279,7 +279,7 @@ were held six times as said to someone it calls by name. Such a word is
 not counted as the lamp's call either: the line is judged as any line
 without the name (`a_spelling_one_letter_from_lamp_is_no_ones_name`).
 
-"One" joins them with `LAMP_ONE_AS_LAMP=on` only (#4710; off by default,
+"One" joins them with `PAI_ONE_AS_LAMP=on` only (#4710; off by default,
 on in the product since 3 Nov, [switches.md](switches.md)). On lamp-3e83 on 2 Nov a tester's "Lamp, …"
 came back mostly as "One, …" ("One, how do I make a pour over coffee?",
 "One, what should I eat for lunch?") and each was held as said to someone it
@@ -341,7 +341,7 @@ name had heard it both times, with a score of 1.000.
 
 So the lamp now tells the model what its own ears heard
 (`crates/voice/src/second_look.rs`, switched on with
-`LAMP_SECOND_LOOK=on` in the voice unit, with the bus on). When a request
+`PAI_SECOND_LOOK=on` in the voice unit, with the bus on). When a request
 that was heard ends with nothing said, and the name began to be heard in
 the sound no more than 1.5 s before that request began or at any time
 until its sound ended (with a score of 0.98 or more at first; any hearing
@@ -385,7 +385,7 @@ What the model then says is spoken like any answer. The trace has
   wait for an answer has run out, four seconds after the person stopped
   (`no_reply_after_ms`, lamp-4ace's provider file). The answer comes a
   second or so after that. On a product lamp the wait is the 8 s that
-  `LAMP_PROVIDER_PATIENCE` fills in, so the second look comes about 9 s
+  `PAI_PROVIDER_PATIENCE` fills in, so the second look comes about 9 s
   after the person stopped; before it, a silent request there ended at 30 s
   with its connection and the second look was dropped (the reviewer on
   #1394).
@@ -438,7 +438,7 @@ the mend went on it.
 A note in that place was new to the service, which had closed the link on
 a note with no sound beside it ([speaking-first.md](speaking-first.md)).
 So before it went back on it was tried without a sound, on lamp-4ace
-through its relay at 08:50 (`lamp-voice provider-check CONFIG
+through its relay at 08:50 (`pai-voice provider-check CONFIG
 --note-in-speech NOTE SOUND`: a recorded question sent as if heard, the
 note offered half a second in, nothing captured or played). Three
 questions in a synthetic voice, one session each:
@@ -454,7 +454,7 @@ a request's sound, three times of three, and answers. Not shown: the same
 through the lamp's microphones (nothing is played while people are in),
 and a request given up on the lamp with a note in it, which the scripted
 tests cover and nothing on the lamp has yet. It is
-switched on with `LAMP_NAME_NOTE=on` in the voice unit, which the voice
+switched on with `PAI_NAME_NOTE=on` in the voice unit, which the voice
 hands to the worker as `--name-note` (the worker is started with an empty
 environment; the first build read the switch there and never sent a
 note). The log has `the model is told the lamp's name was heard`.
@@ -553,13 +553,13 @@ the part that decides whom the lamp answers is being built to use.
 
 One more thing was tried and is not used. The model was asked to say when
 it heard its name, through a function of the silent kind
-(`LAMP_NAME_SIGNAL`). It did hear it: on 6 of 7 called questions on a
+(`PAI_NAME_SIGNAL`). It did hear it: on 6 of 7 called questions on a
 running session, and on none of the talk between two people. But having
 made that sign it said nothing else: 1 of those 7 questions was answered.
 A function of the ordinary kind would let it answer, about 0.7 s later.
 Neither is acceptable, and the switch, never on in the product, was
 removed on 11 December as measured worse: the voice no longer reads
-`LAMP_NAME_SIGNAL`, and the Live route no longer offers the function. The
+`PAI_NAME_SIGNAL`, and the Live route no longer offers the function. The
 second route's worker still holds its side of it (offered as a function of
 the ordinary kind, whose call costs the answer a chat round), but nothing
 turns it on ([second-voice.md](second-voice.md)).
@@ -579,7 +579,7 @@ its sentence-end model.
 
 The same night both were run on what the lamp's own microphone heard.
 Six finite sessions of the voice with its recording switched on
-(`lamp-voice directed ... --diagnostics`, the only way the voice writes
+(`pai-voice directed ... --diagnostics`, the only way the voice writes
 sound down), 86 s each, nobody in the office, 44 lines played from a
 loudspeaker in eleven synthetic voices: twenty "Hey Lamp" calls, ten
 lines to a similar name ("Hey Lan", "Hey Liam", "Hey Lance", "Hey Mom"),
@@ -712,12 +712,12 @@ What was changed, each behind a switch, 1 to 5 on lamp-4ace since 11:52 the same
 
 | | Change | Switch |
 |---|---|---|
-| 1 | A quiet room becomes busy at two things left unanswered inside a minute, not three | `LAMP_ROOM_FACTS=on`, as before |
-| 2 | When the room changes and no quiet moment comes, it is told inside the request being heard, beside what is said, as the name is; a request's name and room go as one note | `LAMP_ROOM_FACTS=on`, as before |
-| 3 | In a busy room the name note is given only when the eyes' newest look, under two seconds old, has a face turned to the lamp (`humans/faces/tracked`, [eyes.md](eyes.md)); otherwise it is held and the journal says why | `LAMP_NAME_NOTE_BUSY=face`, beside `LAMP_NAME_NOTE=on` |
-| 4 | The model asks the lamp's clock for the time ([tools.md](tools.md), "`the_time`") | `LAMP_CLOCK=on` |
-| 6 | The rule is decided at a call for something to be done, too, and a held request's call is answered and not run, except a call that withdraws consent, today only `reports_stop`, which is done though its answer stays held ("What happens to an answer that is held back", since `90c66e1bf`): at 11:57, with the busy form on, the model asked for the light during the table's talk and the light was switched on while the answer's sound was held. On the lamp since 12:10 (`46403ffbd`) | `LAMP_ATTENTION=on` or `busy` |
-| 5 | The rule's busy form: in a busy room every answer is held, not only a new session's first two, unless a conversation with the lamp is going on, the text shows it was called, or the eyes' newest fresh look has someone turned to the lamp; the name heard in the sound counts only with someone turned to it | `LAMP_ATTENTION=busy` in place of `on` |
+| 1 | A quiet room becomes busy at two things left unanswered inside a minute, not three | `PAI_ROOM_FACTS=on`, as before |
+| 2 | When the room changes and no quiet moment comes, it is told inside the request being heard, beside what is said, as the name is; a request's name and room go as one note | `PAI_ROOM_FACTS=on`, as before |
+| 3 | In a busy room the name note is given only when the eyes' newest look, under two seconds old, has a face turned to the lamp (`humans/faces/tracked`, [eyes.md](eyes.md)); otherwise it is held and the journal says why | `PAI_NAME_NOTE_BUSY=face`, beside `PAI_NAME_NOTE=on` |
+| 4 | The model asks the lamp's clock for the time ([tools.md](tools.md), "`the_time`") | `PAI_CLOCK=on` |
+| 6 | The rule is decided at a call for something to be done, too, and a held request's call is answered and not run, except a call that withdraws consent, today only `reports_stop`, which is done though its answer stays held ("What happens to an answer that is held back", since `90c66e1bf`): at 11:57, with the busy form on, the model asked for the light during the table's talk and the light was switched on while the answer's sound was held. On the lamp since 12:10 (`46403ffbd`) | `PAI_ATTENTION=on` or `busy` |
+| 5 | The rule's busy form: in a busy room every answer is held, not only a new session's first two, unless a conversation with the lamp is going on, the text shows it was called, or the eyes' newest fresh look has someone turned to the lamp; the name heard in the sound counts only with someone turned to it | `PAI_ATTENTION=busy` in place of `on` |
 
 Against this meeting, by its records: with 1 the room would have been busy
 from 11:10:02, before the first answer, and with 2 told inside the next
@@ -798,7 +798,7 @@ over 24 so a loud talker isn't left with a raised voice as the only way in.
 No bar is set, and the rule keeps 18, with fewer than three tries or when
 they spread over more than 10 dB.
 
-Only numbers are kept, never sound: `/var/lib/lampOS/voice/near-call.json`
+Only numbers are kept, never sound: `/var/lib/pai/voice/near-call.json`
 (0600, written whole), `{"near_rise_db", "tries": [{"rise_db", "score"}],
 "at_unix_s"}`. A file whose bar its own tries don't make is not used, nor
 one with a try no step could have accepted (a score outside 0.95 to 1, or
@@ -807,13 +807,13 @@ Setup's `how_you_sound` step (#1803, [onboarding.md](onboarding.md)) takes
 the tries, with the prompt's end read from the Unix clock when its playback is
 whole, and writes the file on onboarding's storage worker.
 
-**The rule reads it with `LAMP_ATTENTION_NEAR_CALIBRATED=on`** (off unless
+**The rule reads it with `PAI_ATTENTION_NEAR_CALIBRATED=on`** (off unless
 set), on both routes: the Live worker's busy-near rule and `--addressed`
 judgement, the second route's heeding, and the coordinator's room floor. Each
 takes the bar from `attention::near_rise_db()`, which looks at the file at
 most every 10 s and reads it only when it has changed, so a new measurement is
 used without a restart. A missing or unfit file keeps 18 dB. Each process's
-journal says the bar in use when it changes: "lamp-voice: the near rule's
+journal says the bar in use when it changes: "pai-voice: the near rule's
 bar is 19.4 dB over the room's quiet (this home's, measured at setup)", or
 "(the default: no measurement that fits)". The switch goes to the two
 routes' workers alone (`process.rs`). The reset wipes the file
@@ -841,8 +841,8 @@ nothing and the name was heard, and in this meeting it never came.
 ## Said to the lamp from close to it (#753)
 
 On both voice routes: the second route judges it as the Live worker does
-([second-voice.md](second-voice.md)). Off unless `LAMP_ADDRESSED=on`, and only with `LAMP_ATTENTION` set, since
-the rule is what follows each request, and `LAMP_BUS=on`, since the ears,
+([second-voice.md](second-voice.md)). Off unless `PAI_ADDRESSED=on`, and only with `PAI_ATTENTION` set, since
+the rule is what follows each request, and `PAI_BUS=on`, since the ears,
 the eyes and the topic are reached through the bus's root, which the
 coordinator gives the worker only then (`--bus-root`, `crates/voice/src/bus_out.rs`).
 Without the bus every sign is unknown, nothing is addressed and nothing is
@@ -885,8 +885,8 @@ What it does:
    A turn the lamp wrote itself (a hello, a look) is not told, nor a
    request cancelled before either.
 
-   With the same-voice check (`LAMP_SAME_VOICE_MODEL`), unless its prints
-   are for the linked services alone (`LAMP_SAME_VOICE_FOR=services`, as in
+   With the same-voice check (`PAI_SAME_VOICE_MODEL`), unless its prints
+   are for the linked services alone (`PAI_SAME_VOICE_FOR=services`, as in
    the product), it also says `like_asker` (#4306): how alike the request's voice is to the voice of
    the person the lamp is in conversation with, the one who said the line
    that began the conversation. It is the cosine of the two lines' voice
@@ -911,14 +911,14 @@ What it does:
    eyes' newest look when the answer begins, which may come after the
    person has looked away, and any face in view; this one is the looks
    while they spoke, and only a close face.
-3. **In the record.** With `LAMP_FIRST_OUTPUT` set, the judgement is the
+3. **In the record.** With `PAI_FIRST_OUTPUT` set, the judgement is the
    line's `addressed` field beside the decision. Without the switch the
    line is as before.
 
 The voice microphone's own level is not used: its processing evens out its
 level, the two microphones' streams have clocks of their own
 ([microphone-topology.md](microphone-topology.md)), and `mic2/audio` is on
-the bus only with `LAMP_BUS_AUDIO`.
+the bus only with `PAI_BUS_AUDIO`.
 
 The cost: at most 300 rises and 200 looks are kept (the last 30 s); with
 the switch on, the eyes' newest look is read every 100 ms beside the ears.
@@ -936,7 +936,7 @@ levels and looks, and a real bus in a temporary directory.
 
 ## A cut keeps its name (#782)
 
-Off unless `LAMP_CUT_KEEPS_NAME=on` in the voice's environment (built by the
+Off unless `PAI_CUT_KEEPS_NAME=on` in the voice's environment (built by the
 fourth builder on 15 October 2026). The fast early end (`--endpoint
 smart-turn-fast`) ends a turn at a pause the person then goes on after, and
 the rest is admitted as a new request. It continues the first in two ways:
@@ -959,7 +959,7 @@ With the switch, the coordinator says so in that request's Start
 worker begins the request with what the rule knew of the
 first part: the name, heard surely or not and how surely, the text heard so
 far, whether it was close, whether it was said to the lamp from close to it
-(`LAMP_ADDRESSED`, above), and the window from where the first part began
+(`PAI_ADDRESSED`, above), and the window from where the first part began
 (`Attention::continued_at`). A request on another session keeps nothing.
 Without the switch the Start is the line it always was, and every request
 begins afresh, as before.
@@ -1002,8 +1002,8 @@ end, and speech over a played answer).
 
 ## A tap on its head is a call (#711)
 
-Off unless `LAMP_HEAD_TOUCH=on` in the voice's environment, and only with
-`LAMP_BUS=on`, as the name heard: the provider worker reads the head's taps
+Off unless `PAI_HEAD_TOUCH=on` in the voice's environment, and only with
+`PAI_BUS=on`, as the name heard: the provider worker reads the head's taps
 from `--touch` Controls on the bus (`controls/touch`, `bus_out::TapsIn`).
 A tap is a touch on the head let go between 0.12 and 0.5 s
 ([controls.md](controls.md)): the owner's "tap its head while it is quiet:
@@ -1023,7 +1023,7 @@ button `Tap` on `controls/touch`, let go under 2 s (`bus_out::is_tap`). It
 stops the lamp's speech by its own Stop, so a press whose hand came while the
 lamp was speaking is no call, as a head tap is not; pressed while it is quiet,
 the next line within 8 s of its release is let in with no "Hey Lamp", under
-`LAMP_SIMPLE_CALL` too. A press on a sleeping lamp wakes it (#9036) and is a
+`PAI_SIMPLE_CALL` too. A press on a sleeping lamp wakes it (#9036) and is a
 call as a head tap there is. Its holds (the sleep from 2 s, the shutdown from
 5 s) are `Hold`s and never calls; a double press is two taps. It gets no
 "hm?" and no listening face: those follow the head's tap only.
@@ -1039,7 +1039,7 @@ turned to the lamp". Now a request that begins within 3 s
 every room and every form of the rule, on the Live route. The second
 route drops `ProviderInput::Called`, so there it is judged as before,
 except for the line after a name held back at night: with
-`LAMP_REST_THROUGH_SOUNDS=on`, the lamp asleep for the night, the name
+`PAI_REST_THROUGH_SOUNDS=on`, the lamp asleep for the night, the name
 alone only stirs it, and a line the same person begins within the stir's
 hold (5 s, `NIGHT_NAME_CARRIES_FOR`) is said by that name and answered
 ([second-voice.md](second-voice.md), [alive.md](alive.md), #4285).
@@ -1048,7 +1048,7 @@ It counts only if the call itself showed the lamp was called, as the busy
 room judges any request (`Attention::call_shown`):
 - its name heard at 0.999 (`SURE_SCORE`), or at 0.95 close to the lamp
   (`NEAR_SCORE`, the room microphone 18 dB up), but by day with
-  `LAMP_SPOKEN_TO=day-and-night` close is not enough on its own, as for a
+  `PAI_SPOKEN_TO=day-and-night` close is not enough on its own, as for a
   request (the 17:09 sign below; the reviewer on #1158). The eyes are not
   read for a bare call, so then only its words or a sure hearing show it;
 - or its text a call by name (`called_by_name`: "Lamp?", "Hey Lamp.");
@@ -1130,7 +1130,7 @@ hum and no face (First on #705, 17 Oct 07:26). The tap is still a call for
 the attention rule.
 
 **A hand's sleep: a sigh, and the "hm?" as it wakes** (#1362, the first
-builder on #1362, 21 Oct 09:21 and 10:35). With `LAMP_HEAD_TOUCH=on` and
+builder on #1362, 21 Oct 09:21 and 10:35). With `PAI_HEAD_TOUCH=on` and
 `--controls-mute`, a hand held on the head puts the lamp to sleep at 3 s.
 Two quiet sounds of the lamp's own let the person hear that it worked; no
 chime, never a beep:
@@ -1191,7 +1191,7 @@ and the tap to the "hm?". Both follow `head_sleep_breath_first_write` and
 
 ## The record of whom it answered
 
-Off unless set: `LAMP_FIRST_OUTPUT=/absolute/private/directory` in the
+Off unless set: `PAI_FIRST_OUTPUT=/absolute/private/directory` in the
 voice's unit, passed to the provider worker as `--first-output-log DIR`
 (`crates/voice/src/first_output.rs`, built 2026-10-14 evening for #700,
 after the fourth builder's proposed contract in
@@ -1215,7 +1215,7 @@ when the call reached the worker (`called_us`), when our answer was handed to
 the connection (`sent_us`), whether whoever was asked answered and whether
 the connection took it. No arguments and no answer. The run's last line then
 also counts them (`tool_calls`); a run without calls ends as before.
-`lamp-voice turn-times` reads them beside the session records
+`pai-voice turn-times` reads them beside the session records
 ([tools.md](tools.md#where-a-turn-with-a-function-call-spends-its-time-799)).
 
 Its first build (`8ae7b8868`) failed on lamp-4ace on 2026-10-14 at 20:42:
@@ -1227,14 +1227,14 @@ voice, then the build before it was put back. The hash is now taken on the
 record's own thread and written as the file's first line (`capture_start`),
 with the machine, the boot and the run; a test checks that opening the
 record is quick. That build (`bf01f7e6d`) is on lamp-4ace since 20:48 with
-`LAMP_FIRST_OUTPUT=/var/lib/lampOS/voice/first-output`: a minute with no
+`PAI_FIRST_OUTPUT=/var/lib/pai/voice/first-output`: a minute with no
 restart, then two played lines at 20:50. "Hey Lamp, what is the capital of
 Italy?" gave one line (played; "the room is not known to be busy", as the
 voice had just started; the seven fields as heard; 11 µs from reading the
 inputs to the decision), and "Tom, did you finish the slides for
 tomorrow?", which the model did not answer, gave none, as it should.
 
-With `LAMP_ADDRESSED=on` each line also has `addressed`: the request's
+With `PAI_ADDRESSED=on` each line also has `addressed`: the request's
 `attention/addressed` judgement (above), if it was judged.
 
 Each line also has `lamp_asked`: whether the lamp's own last line before the
@@ -1249,7 +1249,7 @@ which transcript, name and eyes messages the rule read.
 
 ## A short sound let through in a quiet room (#800)
 
-With `LAMP_SHORT_SOUNDS=quiet-room-checked` ([not-speech.md](not-speech.md#a-room-sound-let-through-and-answered-800))
+With `PAI_SHORT_SOUNDS=quiet-room-checked` ([not-speech.md](not-speech.md#a-room-sound-let-through-and-answered-800))
 the rule has one more case, before the busy-room ones: a request whose end
 came marked as a short sound let through is played only when what was heard
 is a short word said to the lamp, it was said close to the lamp (the room
@@ -1269,9 +1269,9 @@ the call was answered and not run, and nothing was said. A short sound is
 now played, with the reason "a short sound with a word in it, right after
 the lamp's own question, in a conversation going on", when all three hold:
 - what was heard has a letter or a digit in it;
-- a conversation is going on. With `LAMP_SPOKEN_TO=on` it must also not be
+- a conversation is going on. With `PAI_SPOKEN_TO=on` it must also not be
   someone else's (#829: a reply to someone just called by name, a line
-  calling someone else). The product's `lamp-voice.service` sets that
+  calling someone else). The product's `pai-voice.service` sets that
   switch; without it a colleague's or a TV's short line in the window ("Sí,
   bien") is played too, and the model judges it (the reviewer on #1355);
 - the lamp's own last line before the request ended in a question
@@ -1319,7 +1319,7 @@ not after it, not a line that asks nothing).
 
 ## The lamp spoken of is not a call (#829)
 
-Off unless `LAMP_NAME_IN_PASSING=ignored` in the voice's environment (built
+Off unless `PAI_NAME_IN_PASSING=ignored` in the voice's environment (built
 by the fourth builder on 15 October 2026; the coordinator passes the worker
 `--name-in-passing-ignored`, right after `--attention-near`).
 
@@ -1357,9 +1357,9 @@ lamp while facing someone else is still calling it.
 
 ## The Policy holds the lamp's actions (#800)
 
-Off unless `LAMP_POLICY_HOLDS_ACTIONS=on` in the voice's environment (the
+Off unless `PAI_POLICY_HOLDS_ACTIONS=on` in the voice's environment (the
 coordinator passes the worker `--policy-holds-actions`, right after
-`--sounds-checked`), and nothing without `LAMP_BUS=on`.
+`--sounds-checked`), and nothing without `PAI_BUS=on`.
 
 On lamp-4ace on 15 October at 14:49 the lamp heard "Thailand" in a busy
 office, ran `volume_up` and stayed 7 dB louder for eleven hours. The
@@ -1425,9 +1425,9 @@ not held (the first builder, 05:57), nor is any other call:
   (and a cancel in such a turn held),
   `provider_worker::tests::policy_holds::a_timer_in_a_turn_after_a_line_the_lamp_left_unanswered_is_held`,
   `attention::tests::a_request_after_a_line_the_lamp_left_unanswered_follows_that_line`.
-- **With `LAMP_FOLLOWS_RUN=on`, a reply to the lamp runs its light and its
+- **With `PAI_FOLLOWS_RUN=on`, a reply to the lamp runs its light and its
   volume** (#1465), off unless set, and only with
-  `LAMP_POLICY_HOLDS_ACTIONS`. The same reply as above (`follows_lamp` 0.6
+  `PAI_POLICY_HOLDS_ACTIONS`. The same reply as above (`follows_lamp` 0.6
   or more, in conversation, not after a line the lamp left unanswered)
   runs the light's tools (`light_*`) and `volume_up`, `volume_down` and
   `volume_unmute` (`policy_holds::REPLY_VOLUME`), as well as the schedule's
@@ -1453,7 +1453,7 @@ not held (the first builder, 05:57), nor is any other call:
   0.5), `provider_worker::tests::policy_holds::follows_run_is_read_right_after_policy_holds`.
 - **The turn's decision** is an attention decision the Policy publishes
   for real (`policy/decisions`, `about` `attention`, `shadow` false:
-  `lamp-policy --act attention`) about the turn **by its number**
+  `pai-policy --act attention`) about the turn **by its number**
   (`Decision.request`). The voice tells each piece of what it heard on
   `voice/heard` with the number of the turn whose input began last before
   the piece came (`crates/voice/src/bus_out.rs`), the same turn the
@@ -1470,7 +1470,7 @@ not held (the first builder, 05:57), nor is any other call:
   turn's input began is the next turn's, here as in the voice's own rule.
 - **`stay_quiet`, and the lamp's name not heard** in the turn (a hearing of
   0.9 or more on `name/heard`, as the Policy counts it; known here only with
-  `LAMP_ATTENTION`, which follows the turn, and without it the Policy's
+  `PAI_ATTENTION`, which follows the turn, and without it the Policy's
   decision alone, which weighs the name itself): the action is not run. The model is told `{"done": false, "next": "Not done: it was not
   clear that was said to you. Do not call it again for this request. Say
   nothing at all."}` (`policy_holds::HELD`), and none of the turn's sound
@@ -1550,11 +1550,11 @@ together 2 ms at a time by the rig's `tick`. The ten take about 1.7 s, not
 
 ### On the second route (#1712)
 
-With the same switches the second route (`LAMP_VOICE_ROUTE=second`,
+With the same switches the second route (`PAI_VOICE_ROUTE=second`,
 [second-voice.md](second-voice.md)) holds the same calls of a spoken turn
 by the same gate (`policy_holds::gate`, `for_turn`, `runs_on_a_reply`),
 in `crates/voice/src/second_provider/policy.rs`. The journal lines are
-Live's word for word, `lamp-voice second:` for `lamp-voice provider:`, so
+Live's word for word, `pai-voice second:` for `pai-voice provider:`, so
 the battery's counters read both routes alike.
 - **Its turns are the Policy's by number.** The engine's `Started` for a
   turn comes before the turn's heard words, and the coordinator tells
@@ -1565,7 +1565,7 @@ the battery's counters read both routes alike.
 - **One reader of the Policy's decisions.** The rule keeps the route's
   one subscriber on `policy/decisions` (`Heeding::reading_the_policy`).
   The gate reads each decision by request (`Heeding::policy_verdict`).
-- **The turn's facts come from the route's own rule** (`LAMP_ATTENTION`),
+- **The turn's facts come from the route's own rule** (`PAI_ATTENTION`),
   as the line is judged (`Heeding::policy_turn`):
   - the name heard at 0.9 or more;
   - a line someone said and the lamp left unanswered just before;
@@ -1606,7 +1606,7 @@ the battery's counters read both routes alike.
   for that round's calls: said once they ran and back it, never when one
   stays held, and never once a forget among them dropped the context it
   was written in (Reviewer-three's P1 on #9003). Under
-  `LAMP_SIMPLE_CALL` no line is let out only as the conversation going on,
+  `PAI_SIMPLE_CALL` no line is let out only as the conversation going on,
   so the rule holds none of these.
 - **The wait is in the turn's own task.** The call looks for its decision
   every 20 ms (`policy::LOOK_EVERY`) for at most 2 s, and nothing else
@@ -1630,7 +1630,7 @@ the battery's counters read both routes alike.
   before a held call; the turn ends here, and nothing more is said`. If
   the battery shows such words on held turns, the fix is to hold the
   words back only once a call the Policy holds is in the round.
-- **A line the model declines, with `LAMP_DECLINE_SILENT=on`** (#3945):
+- **A line the model declines, with `PAI_DECLINE_SILENT=on`** (#3945):
   on a spoken line not said by name, judged in a busy room or with a
   second voice or face (#3945), round 1's words wait for the round's
   end, so words written before `not_for_me` are never said, and the rule
@@ -1655,7 +1655,7 @@ the battery's counters read both routes alike.
   - `second_provider::policy::tests`: the gate on a bus of the test's
     own; `stay_quiet` held, `answer` and `look_up` run, no decision run
     after 2 s, another turn's never counted, the name run at once, a reply
-    to the lamp with and without `LAMP_FOLLOWS_RUN`, and the route's own
+    to the lamp with and without `PAI_FOLLOWS_RUN`, and the route's own
     calls never held;
   - `second_provider::tests::policy`: through the engine. It covers the
     turn's numbers, a held call ending the turn in silence with its
@@ -1667,7 +1667,7 @@ the battery's counters read both routes alike.
   - `the_lamps_actions_and_a_line_going_on_read_one_reader_of_the_policy`;
   - `policy_holds::tests::why_a_call_ran_and_a_reply_to_the_lamp_are_one_for_both_routes`.
 
-**Needs the Policy's side:** `lamp-policy --act attention`, which publishes
+**Needs the Policy's side:** `pai-policy --act attention`, which publishes
 its attention decisions with `shadow: false` ([policy.md](policy.md#acting-on-the-lamps-actions---act-attention-800)).
 Without it every call the switch holds waits 2 s and runs (one in a turn
 where the lamp's name was heard runs at once, as always), so the switch is
@@ -1676,7 +1676,7 @@ on only with it. On lamp-4ace both are on since 16 October 07:25 (the first buil
 
 ## The lamp speaks when spoken to (#829, step 2)
 
-Off unless `LAMP_SPOKEN_TO=on` in the voice's environment (built by the
+Off unless `PAI_SPOKEN_TO=on` in the voice's environment (built by the
 fourth builder on 16 October 2026, from the first builder's judgement on
 #829 at 22:13 on 15 October; the coordinator passes the worker
 `--spoken-to`, right after `--name-in-passing-ignored`). `day-and-night`
@@ -1684,7 +1684,7 @@ is the switch with the day's own bars as well (below; the worker's
 `--spoken-to-by-day`, right after `--spoken-to`).
 
 **On in the product since 17 October (#828, #1378).** With
-`LAMP_ATTENTION=busy-near` and no face seen (the camera saw the floor),
+`PAI_ATTENTION=busy-near` and no face seen (the camera saw the floor),
 the battery that evening on `460a1a1aa` answered 6 of 12 day lines without
 the switch and 11 of 12 with it. Without it a busy room holds every line
 nobody calls the lamp in, its name heard too, and a held line gets no
@@ -1711,8 +1711,8 @@ Second's colleagues 120 s after the news, held with the switch and without;
 within 45 s a conversation going on either way; a reply about nothing held
 in a busy room and taken in a quiet one).
 
-With `LAMP_NEWS_REPLY_HEEDS_HELD=on` (#8383, off unless set, on in the
-product's `lamp-voice`), on the second
+With `PAI_NEWS_REPLY_HEEDS_HELD=on` (#8383, off unless set, on in the
+product's `pai-voice`), on the second
 route a line `said_to_me` held as not said to the lamp is not taken as the
 news's reply (`AFTER_NEWS`) in a quiet room either: on lamp-74ff on 23 Nov
 at 08:40:35 a 2-word line, 0 looks, 0 faces, was answered so 13 s after
@@ -1728,9 +1728,9 @@ in it is handed over as any other (`worker::AFTER_NEWS_NOTE`, #8701:
 "plan a simple three-day trip to Hoi An …", right after the news, was
 answered by the lamp itself 2 times in 5; [second-voice.md](second-voice.md)).
 A first line after the news let out by another rule is marked too, and so
-gets the note and, with `LAMP_TASKS_AFTER_NEWS`, the forced round: a head
+gets the note and, with `PAI_TASKS_AFTER_NEWS`, the forced round: a head
 tap, a turn a paired computer opened or a wake by the name (each a call,
-judged before the news is weighed), or `LAMP_SIMPLE_CALL`'s own verdict
+judged before the news is weighed), or `PAI_SIMPLE_CALL`'s own verdict
 (`Attention::let_out_after_news`, First's hold on #8809). Tests:
 `a_line_another_rule_lets_out_right_after_the_news_is_marked`,
 `a_line_a_computer_opened_right_after_the_news_earns_the_after_news_note`.
@@ -1775,12 +1775,12 @@ for 11 hours.
 With the switch, in every room, an answer is played only when something
 shows the lamp was spoken to:
 - its name: in the text (`called`, or `called_by_name` with
-  `LAMP_NAME_IN_PASSING=ignored`), or heard by `lamp-name` in the request's
+  `PAI_NAME_IN_PASSING=ignored`), or heard by `pai-name` in the request's
   sound;
 - a face turned to the lamp (the eyes are read for every answer, not only
   in a busy room);
 - a conversation with the lamp going on (`going_on`, as above);
-- someone close to the lamp and turned to it spoke (`LAMP_ADDRESSED=on`);
+- someone close to the lamp and turned to it spoke (`PAI_ADDRESSED=on`);
 - the lamp began the turn itself.
 
 Otherwise it is held, for the reason "nobody spoke to the lamp: no name,
@@ -1826,7 +1826,7 @@ the sound and nobody was turned to the lamp. With the switch, a request
 with the name heard in its sound is played in a busy room too, without a
 face: nobody faces the lamp at night. With `on` that holds by day too.
 
-**The day's own bars, `LAMP_SPOKEN_TO=day-and-night`:** the switch, and
+**The day's own bars, `PAI_SPOKEN_TO=day-and-night`:** the switch, and
 by day the name needs more (the next two paragraphs). It is its own value
 because no lamp has played it by day, and by day it lets out fewer desk
 calls than `on`, or than `busy-near` without the switch (the reviewer on
@@ -1836,11 +1836,11 @@ tells the time (`local_time::night_here`), read once a request as its
 sound ends, off the way to its first output, and only with
 `day-and-night`. A zone
 that can't be read is day, and so is any time while the clock is known not
-to be set (`LAMP_KERNEL_CLOCK=on`, no time client yet): the lamp has no
+to be set (`PAI_KERNEL_CLOCK=on`, no time client yet): the lamp has no
 battery clock and shows the last time it saved, so one switched off at
 22:00 and on at 09:00 where NTP is blocked would read night in the
 morning (the reviewer on #1083; Expression does the same, `offline.md`).
-The voice passes `LAMP_KERNEL_CLOCK` on to its provider and second
+The voice passes `PAI_KERNEL_CLOCK` on to its provider and second
 workers, which start with a cleared environment; it never reached them
 before (Ten on #1158). The hours are the same for every lamp: they fit
 an office, and a home desk at 22:00 can be someone working late, so they
@@ -1849,12 +1849,12 @@ are to be looked at again with home use.
 By day that cost too much (the first builder at 15:23 on 16 October). In
 the busy office the name heard alone let the lamp answer office talk three
 times in 25 minutes: 0.932 (talk in Vietnamese), 0.933 and 0.997 (both
-heard as Spanish). `lamp-name` had heard its name 227 times since 07:00,
+heard as Spanish). `pai-name` had heard its name 227 times since 07:00,
 at a median of 0.998. So by day, in a busy room with nobody turned to the
 lamp, the name alone counts with `day-and-night` only heard surely
 (`SURE_SCORE`, 0.999), close to the lamp or not (the next paragraph).
 With a face turned, in a room not known to be busy, or at night, a
-hearing at `lamp-name`'s 0.9 floor still counts. With `on`, all seven of
+hearing at `pai-name`'s 0.9 floor still counts. With `on`, all seven of
 that day's answers are let out, the three to office talk too: no score
 separates them (0.996 for a call, 0.997 for talk).
 
@@ -1941,7 +1941,7 @@ cases are now that person's, with the switch:
 The lamp's name still lets the answer out in both. Any timer or reminder
 it would set is held with it, before the Policy's hold (#1054) is asked.
 
-With `LAMP_ONE_AS_LAMP=on` (#4710), a line that mostly repeats the one held
+With `PAI_ONE_AS_LAMP=on` (#4710), a line that mostly repeats the one held
 as said to someone by name is its speaker trying again, not that someone's
 reply, and is judged on its own (`attention::retries`). Each line's words
 are read lower case, split as `called` splits them, without the opening word
@@ -1986,9 +1986,9 @@ played.
 
 The first line of that talk, Samantha's "Anyway, …", came before any line
 was left alone, and rode on Daniel's conversation. With a voice model
-(`LAMP_SAME_VOICE_MODEL`, [same-voice.md](same-voice.md), "In the voice"),
+(`PAI_SAME_VOICE_MODEL`, [same-voice.md](same-voice.md), "In the voice"),
 not for the linked services alone as in the product
-(`LAMP_SAME_VOICE_FOR=services`), a line of 1.5 s or more, said with the lamp quiet, in a voice plainly not
+(`PAI_SAME_VOICE_FOR=services`), a line of 1.5 s or more, said with the lamp quiet, in a voice plainly not
 the conversation's, is no part of it. A line held as another voice ends
 the conversation: whoever speaks next needs the name or a face, until the
 lamp speaks again (the battery's scene 3, 17 October; same-voice.md). The
@@ -2003,14 +2003,14 @@ What it would have cost (lamp-4ace's first-output records of 15 October,
 13:01 to 16:07, 69 decisions; [the evidence](verification/spoken-to-20261016/README.md)):
 4 of the 25 answers that played had none of those signs. Two were one-word
 sounds in a room not known to be busy. Two were the rest of a call the
-lamp had cut at its comma (#782); with `LAMP_CUT_KEEPS_NAME=on` the rest
+lamp had cut at its comma (#782); with `PAI_CUT_KEEPS_NAME=on` the rest
 keeps the call's text and is played.
 
 **Its cost: "Lamp, ..." from someone not facing the lamp.** The service
 seldom writes the name. Of the calls played to the lamps from 12 to 16
 October, the text of what was heard showed the call for 84 of 769
 "Lamp, ..." and 242 of 1,415 "Hey Lamp, ..." (most often it begins with
-the words after the name). `lamp-name` hears "Hey Lamp, ..." (12 of 12
+the words after the name). `pai-name` hears "Hey Lamp, ..." (12 of 12
 with the lamp quiet, #828), but not "Lamp," alone, which it was not
 trained on. So with the switch, "Lamp, ..." said with nobody turned to the
 lamp, and no conversation going on, is held about nine times in ten.
@@ -2055,7 +2055,7 @@ record's `sampled_start_us` and `sampled_end_us`, and the record's
 
 ## Cut-ins are not talk (#828)
 
-Off unless `LAMP_CUT_INS_NOT_TALK=on` in the voice's environment (the
+Off unless `PAI_CUT_INS_NOT_TALK=on` in the voice's environment (the
 worker's `--cut-ins-not-talk`, right after `--room-facts`; #828, the first
 builder at 09:27 and 10:14 on 17 October 2026).
 
@@ -2105,8 +2105,8 @@ the flag's place for both workers).
 
 ## The room after a restart (#1465)
 
-Off unless `LAMP_ROOM_FILE` names a file (the worker's `--room-file PATH`,
-right after `--cut-ins-not-talk`), as the thread's `LAMP_THREAD_FILE` does.
+Off unless `PAI_ROOM_FILE` names a file (the worker's `--room-file PATH`,
+right after `--cut-ins-not-talk`), as the thread's `PAI_THREAD_FILE` does.
 
 **Why:** the room is judged in the provider worker's process
 (`room_told.rs`) and starts unknown in each new one. Quiet is known only
@@ -2121,7 +2121,7 @@ The Policy read the room as `unknown` and held its `volume_up` (#1465).
   every 30 s besides: the room, when quiet began to be watched, when
   watching began, the last talk and the last sound, on the shared
   monotonic clock, with the machine's boot
-  (`/proc/sys/kernel/random/boot_id`, as `lamp-schedule` reads it). Never
+  (`/proc/sys/kernel/random/boot_id`, as `pai-schedule` reads it). Never
   the voice's session id, which is drawn afresh for each session: keyed on
   that, no worker would ever take back the room of the one before (the
   reviewer on #1487). Where the boot can't be read, no room is kept, with
@@ -2178,7 +2178,7 @@ shorter window (`RoomTold::end_busy_sooner` and
 
 See `room_told::tests` and `second_provider::worker::tests`.
 
-## At a desk, the name or a follow-up (`LAMP_NAME_OR_FOLLOW_UP`)
+## At a desk, the name or a follow-up (`PAI_NAME_OR_FOLLOW_UP`)
 
 At the owner's desk on lamp-4ace on 22 October, the owner talked to a
 colleague and the lamp kept answering: of its 18 answers, the journal gave 8
@@ -2189,7 +2189,7 @@ lamp was never checked with real people (above). The room was never judged
 busy either, since the lamp answered everything, so the weak reasons (the
 room not known to be busy, a trusted session) went out with the face as
 their sign, and each answer's window let the next lines of the talk in. With
-`LAMP_NAME_OR_FOLLOW_UP=on` (the worker's `--name-or-follow-up`, right after
+`PAI_NAME_OR_FOLLOW_UP=on` (the worker's `--name-or-follow-up`, right after
 `--live-scoped-session`, on both routes), in a busy room a face turned to the
 lamp is never a reason on its own and only confirms the name heard in the
 sound, and a line is in the conversation going on when it began while the
@@ -2205,7 +2205,7 @@ with the busy-room rule everywhere, the owner said at 18:0x that a person
 alone with the lamp does not say its name a thousand times a day. So the room
 turns busy from the talk the lamp holds: there a line held as said to someone
 else by name, or as said to nobody with someone in view and turned away, is
-talk even with `LAMP_SPOKEN_TO`, never a lone voice's held lines with nobody
+talk even with `PAI_SPOKEN_TO`, never a lone voice's held lines with nobody
 in view (that evening one unseen person's misheard call and the lines after it
 turned the room busy, and the scene was lost), and two faces in the
 eyes' newest look, or a line in another voice, make it busy at once
@@ -2219,13 +2219,13 @@ a colleague off camera, with no voice model, while the person faces the lamp,
 until a line is held. And a face on a screen or in a photo keeps the room
 busy, so a person alone with it needs the name.
 
-## A line said to a person is no call by its start (`LAMP_NAME_SAID_TO_A_PERSON`, #3945)
+## A line said to a person is no call by its start (`PAI_NAME_SAID_TO_A_PERSON`, #3945)
 
 On c0a4 a real "Ma'am, could you pass me the salt please?", said to a
-person, was heard by `lamp-name` at 0.95 to 0.99 at the line's start, and
+person, was heard by `pai-name` at 0.95 to 0.99 at the line's start, and
 the lamp answered it: with the product's second sign of the name asked a
 hearing at the line's start is its own second sign (second-voice.md). With
-`LAMP_NAME_SAID_TO_A_PERSON=on` as well, on the second route, it is not
+`PAI_NAME_SAID_TO_A_PERSON=on` as well, on the second route, it is not
 when the line's first word, set off as a name is (past a greeting, followed
 by a comma or a stop, or the whole line), is one said to a person
 (`attention::SAID_TO_A_PERSON`): ma'am, madam, sir, mum, dad, honey,
@@ -2238,7 +2238,7 @@ for a start it held, a conversation with the lamp going on
 line a conversation going on is no second sign, as #1722 has it. Held, the line is judged as one with no
 name, and the journal says `its first word, set off, is said to a person
 ("ma'am"), and nothing else shows it was called: not counted
-(LAMP_NAME_SAID_TO_A_PERSON)`, with the word from the list and where the
+(PAI_NAME_SAID_TO_A_PERSON)`, with the word from the list and where the
 hearing began, never the rest of the line. The lamp's name, "lamb", a word
 written for it (`STAND_INS`, `STAND_ALONE_INS`, `HEARD_FOR_THE_NAME`), a
 person's name of its shape (`NAMES_OF_ITS_SHAPE`) and a word that isn't
@@ -2267,92 +2267,92 @@ they don't call the lamp
 is still answered): they are let go, and the journal says
 `request N's words, cut short, are let go: they or request M open with
 "ma'am", said to a person; their unplayed answers are not kept as the
-lamp's words (1 requests, LAMP_NAME_SAID_TO_A_PERSON)`, and those answers
+lamp's words (1 requests, PAI_NAME_SAID_TO_A_PERSON)`, and those answers
 leave the thread (`Engine::unsaying_joined`), so they open no conversation
 (`second_provider::cut_said_to_a_person`, #3945's c0a4 run 2 on 29 Oct: a
 cut "Ma'am, could … you pass me the salt", let out as a conversation going
 on, was answered in place of a held "Sir, what time is this?"). Words cut
 short and joined into a line let out are left as they were. Lamp
 check on c0a4 (28 Oct, a person speaking, turned away): the one "Ma'am, …"
-lamp-name heard as the name (1.00, begun 0.9 s in) was held, the other
+pai-name heard as the name (1.00, begun 0.9 s in) was held, the other
 "Ma'am, …" lines had no hearing and were left alone; "Lamp, what time is it in
 London?" and "Hey Lamp, are you there?" said to the lamp were answered. Off
 unless set.
 
-The former `LAMP_NAME_AS_A_SENTENCE` rule was removed with near-name
+The former `PAI_NAME_AS_A_SENTENCE` rule was removed with near-name
 substitution. A separate opening word is no longer rewritten as the name.
 
 ## Switch
 
-`LAMP_ATTENTION=on` in the voice unit (the worker's `--attention`). Off by
+`PAI_ATTENTION=on` in the voice unit (the worker's `--attention`). Off by
 default. On on lamp-4ace since 22:15 on 2026-10-13.
 
-`LAMP_ATTENTION=busy` (the worker's `--attention --attention-busy`): the
+`PAI_ATTENTION=busy` (the worker's `--attention --attention-busy`): the
 rule's busy form, 5 above. On lamp-4ace since 11:52 on 2026-10-14.
 
-`LAMP_ATTENTION=busy-near` (the worker's `--attention --attention-busy
+`PAI_ATTENTION=busy-near` (the worker's `--attention --attention-busy
 --attention-near`): the busy form, and a name heard at 0.95 or more close
 to the lamp counts as a call (above). Needs the ears running. Off by
 default; not yet on lamp-4ace.
 
-`LAMP_ADDRESSED=on` (the worker's `--addressed`, right after the attention
-flags; nothing without `LAMP_ATTENTION`, and nothing heard, seen or
+`PAI_ADDRESSED=on` (the worker's `--addressed`, right after the attention
+flags; nothing without `PAI_ATTENTION`, and nothing heard, seen or
 published without `LAMP_BUS=on`, which lamp-4ace has): each request is judged said to
 the lamp from close to it, published on `attention/addressed`, and in a
 busy room lets out an answer the rule would hold (above). Off by default;
 not on any lamp.
 
-`LAMP_CUT_KEEPS_NAME=on` (in the coordinator's environment; no worker
+`PAI_CUT_KEEPS_NAME=on` (in the coordinator's environment; no worker
 flag): a request that goes on within a second of the turn the lamp just
 ended, or after an end sent early, keeps what the rule knew of it (above). Off by default; not on any lamp.
 
-`LAMP_NAME_NOTE_BUSY=face` (the worker's `--name-note-busy-face`, right
-after `--name-note`; nothing without `LAMP_NAME_NOTE=on`): in a busy room
+`PAI_NAME_NOTE_BUSY=face` (the worker's `--name-note-busy-face`, right
+after `--name-note`; nothing without `PAI_NAME_NOTE=on`): in a busy room
 the name note waits for a face turned to the lamp. Off by default. On
 lamp-4ace since 11:52 on 2026-10-14.
 
-`LAMP_NAME_NOTE_HEARD_AS=on` (the worker's `--name-note-heard-as`, right
-after the name note's flags; nothing without `LAMP_NAME_NOTE=on`): the name
+`PAI_NAME_NOTE_HEARD_AS=on` (the worker's `--name-note-heard-as`, right
+after the name note's flags; nothing without `PAI_NAME_NOTE=on`): the name
 note says the name may have sounded like another word ("even if it sounded
 to you like another word, such as "Mom", "man" or "ma'am"",
 `called::NOTE_HEARD_AS`). On lamp-4ace on 19 October, Samantha's "Hey Lamp,
 tell me a story about a brave little robot…" came back in ten takes as "Hey
 man" 4 times, "Hey Mom" twice, "Hey ma'am" once, and with no greeting 3
-times. lamp-name heard the name each time, and four "Hey Mom" requests in
+times. pai-name heard the name each time, and four "Hey Mom" requests in
 one arm went unanswered (#829, the first builder at 04:00 and 05:22): the
 model's own ears heard someone else's name. Off by default; not on any
 lamp. Tests:
 `provider_worker::tests::review_2026_10_14::review_sound_with_the_heard_as_line_the_name_note_says_it_may_sound_like_another_word`
 and `called::tests::the_heard_as_line_is_passed_only_with_the_note_and_only_for_on`.
 
-`LAMP_NAME_IN_PASSING=ignored` (the worker's `--name-in-passing-ignored`,
-right after `--attention-near`; nothing without `LAMP_ATTENTION`): "the
+`PAI_NAME_IN_PASSING=ignored` (the worker's `--name-in-passing-ignored`,
+right after `--attention-near`; nothing without `PAI_ATTENTION`): "the
 lamp" spoken of in what was heard is no call (above). Off by default; not
 on any lamp.
 
-`LAMP_POLICY_HOLDS_ACTIONS=on` (the worker's `--policy-holds-actions`,
-right after `--sounds-checked`; nothing without `LAMP_BUS=on`): the lamp's
+`PAI_POLICY_HOLDS_ACTIONS=on` (the worker's `--policy-holds-actions`,
+right after `--sounds-checked`; nothing without `PAI_BUS=on`): the lamp's
 actions wait up to 2 s for the Policy's attention decision and are not run
 on a `stay_quiet` without the name (above). Off by default; on lamp-4ace
-since 16 October; needs `lamp-policy --act attention`.
-`LAMP_SPOKEN_TO=on` (the worker's `--spoken-to`, right after
-`--name-in-passing-ignored`; nothing without `LAMP_ATTENTION`, and no eyes
-or name from the sound without `LAMP_BUS=on`): in every room, an answer is
+since 16 October; needs `pai-policy --act attention`.
+`PAI_SPOKEN_TO=on` (the worker's `--spoken-to`, right after
+`--name-in-passing-ignored`; nothing without `PAI_ATTENTION`, and no eyes
+or name from the sound without `PAI_BUS=on`): in every room, an answer is
 played only when the lamp was spoken to (above). `day-and-night` adds the
 day's own bars (the worker's `--spoken-to-by-day`, right after
 `--spoken-to`). Off by default; on in the product unit since 17 October
 (#1378), and on lamp-4ace by its drop-in.
 
-`LAMP_CUT_INS_NOT_TALK=on` (the worker's `--cut-ins-not-talk`, right
+`PAI_CUT_INS_NOT_TALK=on` (the worker's `--cut-ins-not-talk`, right
 after `--room-facts`): a line said while the lamp's answer could be heard,
 and left unanswered, is not counted toward a busy room (above). Off by default; not
 on any lamp.
 
-`LAMP_ROOM_FILE=/run/lampos-voice/room.json` (the worker's `--room-file
+`PAI_ROOM_FILE=/run/pai-voice/room.json` (the worker's `--room-file
 PATH`, right after `--cut-ins-not-talk`): the room is kept across a
 restart of under five minutes (above). Off by default; not on any lamp.
 
-`LAMP_VAD_INPUT=linear-gated` (passed to the capture worker only): the
+`PAI_VAD_INPUT=linear-gated` (passed to the capture worker only): the
 speech detector reads the echo canceller's linear output, which keeps a
 "Stop." said over the lamp that the suppressor takes out, but only where
 speech would plainly be a person, the room clear or at most 20 % explained
@@ -2362,11 +2362,11 @@ and is not scored as speech for whom the lamp answers, a busy room or a
 turn's start, as it was with `linear`. Replayed on the #828 tables it yielded
 to 10 of 19 lines said over the lamp, as processed, against 14 with `linear`
 (false yields: 2 with this, 1 processed, 12 with `linear`); with
-`LAMP_LISTEN_GAPS=on` a gap of the lamp's silence stays on the processed
+`PAI_LISTEN_GAPS=on` a gap of the lamp's silence stays on the processed
 block ([serve-runtime.md](serve-runtime.md)). Off by default; not on any lamp.
 
-`LAMP_HEAD_TOUCH=on` (the worker's `--head-touch`, right after the name
-note's flags; nothing without `LAMP_BUS=on` and Controls run with
+`PAI_HEAD_TOUCH=on` (the worker's `--head-touch`, right after the name
+note's flags; nothing without `PAI_BUS=on` and Controls run with
 `--touch`): a head tap is a call for 8 s (above). Off by default; not on any
 lamp.
 

@@ -34,7 +34,7 @@ or proof of obstacle clearance.
 
 Create a new owned mode-0700 channel directory. Start the same-host Rust
 `head_qualification_operator` example first; it binds `operator.sock`. Start a
-finite `lamp-voice directed` session with all existing explicit settings plus:
+finite `pai-voice directed` session with all existing explicit settings plus:
 
 ```text
 --camera-config ABS_PRIVATE_CAMERA_CONFIG

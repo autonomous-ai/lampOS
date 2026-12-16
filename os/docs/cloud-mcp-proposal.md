@@ -18,15 +18,15 @@ An agent that isn't on the person's network, such as fo or Devin Cloud, can:
 ## The shape
 
 ```
-agent ──MCP over HTTPS──▶ backend ──MQTT (lamp-cloud's channel)──▶ lamp-cloud ──local socket──▶ lamp-control ──▶ the parts
+agent ──MCP over HTTPS──▶ backend ──MQTT (pai-cloud's channel)──▶ pai-cloud ──local socket──▶ pai-control ──▶ the parts
 ```
 
 1. **No new door on the lamp.** The backend serves each added agent an MCP
    endpoint with lamp-mcp's own tools. A call goes to the lamp over the device
-   channel lamp-cloud already keeps (cloud.md, "The device API"), as a new kind,
-   `agent.call`. lamp-cloud hands it to lamp-control on a local Unix socket, as
+   channel pai-cloud already keeps (cloud.md, "The device API"), as a new kind,
+   `agent.call`. pai-cloud hands it to pai-control on a local Unix socket, as
    a client of kind `cloud`. Nothing listens on the network that doesn't today.
-2. **One vocabulary.** Behind lamp-control, an agent's call is the same op as
+2. **One vocabulary.** Behind pai-control, an agent's call is the same op as
    a paired computer's. So it gets the same grants, leases, rates, quiet hours,
    "the person always wins", and journal line (control.md, "The journal"),
    naming the agent's id. The body's limits are the body's own, as for every
@@ -46,7 +46,7 @@ agent ──MCP over HTTPS──▶ backend ──MQTT (lamp-cloud's channel)─
   the lamp it was issued for, and a call for any other lamp is refused at
   the endpoint, before anything reaches a broker.
 - **The lamp still checks for itself.** `agent.call` carries the agent's id,
-  and lamp-control checks every call against its own grant record for that
+  and pai-control checks every call against its own grant record for that
   agent. One the lamp holds no record for, or has revoked, is refused, whatever
   the backend passed on.
 - **Rates are each agent's own**, the same table as a computer's (control.md,
@@ -82,7 +82,7 @@ agent ──MCP over HTTPS──▶ backend ──MQTT (lamp-cloud's channel)─
   - never the camera's picture, audio, transcripts, or who someone is (as for
     lamp-mcp today).
 - **Signed.** The manifest is signed with an author key, the same scheme the
-  lamp already checks for a shared skill package (`lamp-skills pack
+  lamp already checks for a shared skill package (`pai-skills pack
   --author`, #3931 and #3938). An update with
   another key is refused until the agent is removed. A signature says whose
   bytes these are; what the agent may do is still only what the person allowed.
@@ -113,19 +113,19 @@ owner to choose between:
 
 | | through the backend (above) | through Harness |
 |---|---|---|
-| path | agent → backend's MCP endpoint → MQTT → lamp-cloud → lamp-control | cloud harness → Harness machine link → the lamp's Harness daemon → lamp-control's local socket |
+| path | agent → backend's MCP endpoint → MQTT → pai-cloud → pai-control | cloud harness → Harness machine link → the lamp's Harness daemon → pai-control's local socket |
 | credential | a new one for each agent and lamp | none new: the person's Harness account already binds agent and lamp |
 | the person's yes | the app's *Agents* list | Harness's owner prompt for the link, then the lamp's own grant record |
-| lamps it reaches | every lamp, through lamp-cloud | only lamps with Harness on and signed in: not yet every home lamp (#3693) |
+| lamps it reaches | every lamp, through pai-cloud | only lamps with Harness on and signed in: not yet every home lamp (#3693) |
 | agents it reaches | any agent the backend lists | only agents that run as Harness harnesses |
 | who builds the path | the backend team | the Harness team: relaying a cloud harness's call to a machine's local socket |
 
 **What this page recommends.** Through Harness first, if the Harness team
-can relay a cloud harness's call to the lamp's lamp-control socket. It adds no
+can relay a cloud harness's call to the lamp's pai-control socket. It adds no
 credential, and it keeps to that Harness rule. Through the backend only
 for what Harness can't reach: a lamp without Harness, or an agent that isn't a
 harness. Either way:
-- lamp-control's side is the same: a `cloud` client kind on a local socket,
+- pai-control's side is the same: a `cloud` client kind on a local socket,
   checked against the lamp's own grant record;
 - the person's yes, the narrow default, the named first line and the journal
   are as above.
@@ -146,7 +146,7 @@ fits their machine link.
 |---|---|---|
 | `cloud` client kind on a local socket, the grant record, the name on first speech | `crates/control` | Nine (its owner), Eighth |
 | the new `presence` grant, and a gesture-only `body` grant for cloud clients (a paired computer's `body` grant stays as it is): a protocol change, so control.md's grants table, the schema's `grant` enum (all three copies), both SDKs' grant lists and fakes, lamp-mcp's tool offering and its tests, and the debug log's field sets | `crates/control`, `docs/control.schema.json`, `sdk/` | Nine, with the `cloud` client kind; blue for the SDKs |
-| `agent.call` and `agent.event` kinds, the hand-over to lamp-control | `crates/cloud` | Eighth |
+| `agent.call` and `agent.event` kinds, the hand-over to pai-control | `crates/cloud` | Eighth |
 | the MCP endpoint per agent, the consent record, the manifest check | the backend | the backend team |
 | the *Agents* list and the Allow screen | the app | unowned (#7570) |
 | fo's and Devin's sides: an MCP client pointed at the endpoint | theirs | coordinated by the first builder |

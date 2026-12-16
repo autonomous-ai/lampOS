@@ -1,3 +1,6 @@
 //! Offline copies and private verification for the one-time product rename.
+pub mod accounts;
 pub mod copy;
+pub mod inventory;
 pub mod people;
+pub mod transaction;

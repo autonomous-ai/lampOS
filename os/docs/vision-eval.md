@@ -186,7 +186,7 @@ the runner did, by one rule: a step during which the seat passes to or from
 the generated face (`screen`) has it empty from the step's start; on the
 runner's new timelines this changes nothing. `--as-stamped` reads the seats
 as the timeline stamps them. Checked on the exam session of 3 December
-(`LAMP_FACE_MISMATCH_LETS_GO=on` replayed): the rule's labels and the ones
+(`PAI_FACE_MISMATCH_LETS_GO=on` replayed): the rule's labels and the ones
 emptied by hand from each `screen_N` and `back_N` start agree in 1,714 of
 1,741 seconds, and every rubric row is the same but wrong name, 0 events by
 the rule against 1 event (8 s) by hand: the 27 seconds that differ are the
@@ -226,12 +226,12 @@ with the room as it is then: the "Ghosts" row is read from it.
 
 ## Tools
 
-- **The eyes' recording mode** (`lamp-eyes --record on`, built): each
+- **The eyes' recording mode** (`pai-eyes --record on`, built): each
   look's camera frame, and one line per look with the faces (box, detector
   score), the near face, a recognition check's likeness to each known
   person, the path the check took, and the name held after the look. See
   [eyes.md](eyes.md), "Recording looks for measuring".
-- **`lamp-vision-eval`** (`crates/vision-eval`, built):
+- **`pai-vision-eval`** (`crates/vision-eval`, built):
   - `session --people PA:enrolled:glasses,PB:enrolled,SA:stranger
     [--remember] [--day 2] [--from STEP] [--who-socket PATH]` runs the
     script on the lamp beside a recording: it shows each step, waits its
@@ -261,8 +261,8 @@ with the room as it is then: the "Ghosts" row is read from it.
 - **The lamp's answer**, as scored, is the name held after the last look in
   each second, none while the last check left it unsure (the voice takes
   no name then). A look line during enrolment says no name.
-- **Replay** (`lamp-eyes-replay`, in the eyes crate, built):
-  `lamp-eyes-replay --recording DIR --people FILE --models DIR [--unit
+- **Replay** (`pai-eyes-replay`, in the eyes crate, built):
+  `pai-eyes-replay --recording DIR --people FILE --models DIR [--unit
   FILE] [--out DIR]` runs a recording through the eyes' own code on a
   laptop: each look's frame decoded and its faces found, their passing ids
   and the sitter's judge kept as the bus keeps them (recomputed from the
@@ -272,7 +272,7 @@ with the room as it is then: the "Ghosts" row is read from it.
   `pai_eyes::identity::check` ([eyes.md](eyes.md), "The identity
   decision"). Clocks come from each look's `at_us`; checks are made where
   the recording has them, so the agreement measures the decision, not the
-  loop's cadence. The switches (`LAMP_FACE_STICKY` and the rest) come from
+  loop's cadence. The switches (`PAI_FACE_STICKY` and the rest) come from
   `--unit`'s `Environment=` lines, the product's unit by default in use.
   Enrolment is not replayed: `--people` is the session's file after it,
   and nobody is known until the look after the last one taking prints.
@@ -282,7 +282,7 @@ with the room as it is then: the "Ghosts" row is read from it.
   `checks.jsonl`: per check, the near face's detector score, eye distance,
   turn and tilt, its likeness and path, for tuning. `--gate
   after=K,below=L,score=S,eyes=PX,turn=DEG,tilt=DEG,any=N,anyscore=S,anyeyes=PX,anyturn=DEG,awayms=MS`
-  turns `LAMP_FACE_MISMATCH_LETS_GO` on with other limits than the product's (a
+  turns `PAI_FACE_MISMATCH_LETS_GO` on with other limits than the product's (a
   unit with the switch on uses the product's); "The mismatch switch"
   below. `--bars same=L,rematch=L,hold=L,sticky=S` sets other bars than
   the product's (the match, T7's rematch, the hold's and the mismatch's
@@ -291,7 +291,7 @@ with the room as it is then: the "Ghosts" row is read from it.
   there, so a setting replays in under a second: "The bars and the hold
   time" below. Give each replay its own `--out` when others replay the
   same recording.
-- **`lamp-vision-eval agree DIR [--replayed DIR]`** compares the replay with
+- **`pai-vision-eval agree DIR [--replayed DIR]`** compares the replay with
   what the lamp decided, over the session's looks: the faces (boxes within
   0.01 of the picture), the near face, the likeness (within 0.01), the path
   and the name held, each look counted where it first differs; and per
@@ -306,19 +306,19 @@ with the room as it is then: the "Ghosts" row is read from it.
 
 ## Running a session on a lamp
 
-1. Install the test builds under `/opt/lampOS/eyes/<sha256>/` and
-   `/opt/lampOS/vision-eval/<sha256>/`, then `sudo sync`.
-2. `sudo tools/vision-session.sh start /opt/lampOS/eyes/<sha256>/lamp-eyes`
-   points `lamp-eyes.service` at the test build with a drop-in that keeps
+1. Install the test builds under `/opt/pai/eyes/<sha256>/` and
+   `/opt/pai/vision-eval/<sha256>/`, then `sudo sync`.
+2. `sudo tools/vision-session.sh start /opt/pai/eyes/<sha256>/pai-eyes`
+   points `pai-eyes.service` at the test build with a drop-in that keeps
    the product's arguments and environment and changes three: `--record
-   on` added, `--people /var/lib/lampos-eyes/eval-people.json` and
-   `--who-socket /run/lampos-eyes/eval-who.sock` in place of the lamp's
+   on` added, `--people /var/lib/pai-eyes/eval-people.json` and
+   `--who-socket /run/pai-eyes/eval-who.sock` in place of the lamp's
    own, and `--known-file` left out so the voice is told no participant's
    name. It restarts the eyes and waits for the journal to say they are
    recording (`vision-session-test.sh` checks it with stand-ins).
 3. Run the session as the eyes' user, so it can reach the socket and the
-   folder: `sudo -u lampos lamp-vision-eval session --people … --who-socket
-   /run/lampos-eyes/eval-who.sock` (with `--remember` on day 1).
+   folder: `sudo -u pai pai-vision-eval session --people … --who-socket
+   /run/pai-eyes/eval-who.sock` (with `--remember` on day 1).
 4. `sudo tools/vision-session.sh stop` removes the drop-in and restarts the
    eyes: the product build is back, and it warns while recordings or the
    session's people file are still on the lamp. `status` says which runs
@@ -372,7 +372,7 @@ What it found, and what changed:
   290 checks: looks recorded after a session's end, the time the person was
   away, were read too. They are left out now; a hand count agreed.)
 
-## The mismatch switch (`LAMP_FACE_MISMATCH_LETS_GO`), tuned 2 December 2026
+## The mismatch switch (`PAI_FACE_MISMATCH_LETS_GO`), tuned 2 December 2026
 
 The first identity fix measured on the replay (scholes-P1; eyes.md, "The
 identity decision"; switches.md). **Tuning data only**: one person (PA, in
@@ -507,8 +507,8 @@ the look on all three recordings).
 **Tuning data only:** one real person (PA, in glasses), the solo session
 and the dry run's two parts, and generated strangers: 43 people files, the
 eyes' 20-person limit each, 22 with PA and 19 strangers (`a-`), 21 with 20
-strangers and PA removed (`b-`). `LAMP_FACE_MISMATCH_LETS_GO` on with the
-product's limits throughout. Replayed with `lamp-eyes-replay --bars`, each
+strangers and PA removed (`b-`). `PAI_FACE_MISMATCH_LETS_GO` on with the
+product's limits throughout. Replayed with `pai-eyes-replay --bars`, each
 setting on every file from each recording's `--cache` (the faces and
 prints once per recording, 0.3 s a replay after that; the cached replay
 equals the frames' to the look). Counted: (i) PA's own file, the rubric
@@ -553,7 +553,7 @@ under the bar. It is not built into the product: only the replay sets
 bars. The next step is a switch for it and an exam recording with real
 people, other light and someone without glasses.
 
-## The strict match switch (`LAMP_FACE_STRICT_MATCH`), checked on the exam, 4 December 2026
+## The strict match switch (`PAI_FACE_STRICT_MATCH`), checked on the exam, 4 December 2026
 
 The bars recommended above (a match at 0.45, the hold's and the mismatch's
 bar at 0.36; T7's rematch and the sticky hold as they are), made a switch
@@ -563,11 +563,11 @@ faces g21 to g23 on paper, 5,752 looks; with the replay at product
 settings, 1,741 of 1,741 seconds agree with the lamp). Scored on its
 hand-refined labels (`replay-on-refined/timeline.jsonl` beside it: the
 seat empty from the start of each `screen_N` and `back_N` step to its
-Enter). `LAMP_FACE_MISMATCH_LETS_GO` on in both columns; the strict
+Enter). `PAI_FACE_MISMATCH_LETS_GO` on in both columns; the strict
 switch turned on through the unit gives the same numbers as `--bars
 same=0.45,hold=0.36`, on the exam and on the tuning data.
 
-| The exam | Today's bars | `LAMP_FACE_STRICT_MATCH=on` |
+| The exam | Today's bars | `PAI_FACE_STRICT_MATCH=on` |
 |---|---|---|
 | Wrong name | 1 event, 8 s | 1 event, 8 s |
 | Held facing / turned or covered / work | 100 / 100 / 100 % | 100 / 100 / 100 % |
@@ -585,7 +585,7 @@ and a stranger named from 1,755 s to 307 s, PA's rows unchanged. The
 exam's a-files' remaining names came while the generated face sat in the
 seat (291 s) or on the empty seat (50 s), never on PA.
 
-**Re-measured on 4 December** under `LAMP_FACE_MISMATCH_LETS_GO` as it is
+**Re-measured on 4 December** under `PAI_FACE_MISMATCH_LETS_GO` as it is
 now (clear prints at 0.80, cut-off faces left out, the slow rule at 6):
 on the exam today's bars let all three fakes go at once and leave PA named
 a stranger 31 s (b-files) and a stranger named 1,220 s (a-files); the

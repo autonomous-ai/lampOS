@@ -21,7 +21,7 @@ Everything below works there, except what this table marks. The full list, with 
 | step | on a customer lamp (stable 11450) |
 |---|---|
 | The fake lamp, the SDKs, `lamp-mcp`, `lamp skill check` | on your computer; the SDKs aren't on PyPI or npm yet, so install from a checkout |
-| lamp-control on the lamp | on every lamp, off until the owner turns developer access on in the app |
+| pai-control on the lamp | on every lamp, off until the owner turns developer access on in the app |
 | Pairing through the app | works; pass the lamp's address with `--host` (no lamp announces itself by mDNS yet) |
 | Events, states, `light`, `say`, `sound`, `volume`, `express`, `gesture`, `move` | works. A motion asked while another plays replaces it (10824 and older refused it `busy` with `retry_ms`). A head tap or pet is a `touch` event. `wait=True` on `gesture`, `move` and `express` returns when the lamp takes the motion; the next build ends it at the body's `done` |
 | `look` at `ahead`, an angle or a `hand`, under a body lease | works; on a resting lamp a look ends `finished` or `clamped` with where the head stopped (on 10824 it could end `cut_short`) |
@@ -55,7 +55,7 @@ simulated lamp (the real parts; Linux x86_64 or Apple-silicon Mac, no build):
 ```sh
 curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
 # in another terminal:
-sim=$(echo ~/.cache/lampos-sim/bin/lamp-sim-*/lamp-sim)
+sim=$(echo ~/.cache/lampos-sim/bin/lamp-sim-*/pai-sim)
 $sim code ~/.lampsim/native                  # a code and a pin
 lamp pair CODE --pin PIN --host 127.0.0.1
 ```
@@ -81,7 +81,7 @@ and `sound` (`hum`, the lamp's own short hum) with `{"to": "voice"}` and
 their `done`. `look` at `ahead`, `hand` or an angle is taken, and `joints`
 naming only `yaw` and `pitch`, as stable 10824 took them.
 `play`, and `joints` naming `roll`, `shoulder` or `elbow`, are refused in
-lamp-control's own words ("not routed yet: waits for …").
+pai-control's own words ("not routed yet: waits for …").
 `--everything` answers every op instead.
 
 ## 2. Your first program (3 minutes)
@@ -222,7 +222,7 @@ For JavaScript use the [developer kit](../../sdk/js/README.md) with the bridge. 
 
 ## 3. Your lamp (2 minutes)
 
-**Turn the door on.** `lamp-control` serves the protocol on
+**Turn the door on.** `pai-control` serves the protocol on
 `wss://<lamp>.local:7731/v1` ([control.md](control.md), "Running the
 door"). It is on every lamp, and nothing listens until the owner turns
 developer access on in the app, which starts it within moments. Turning it
@@ -238,7 +238,7 @@ address, its name (`lamp-xxxx.local`) or its IP address. A step-by-step
 walkthrough is in [the connection guide](guides/connect-your-computer.md).
 
 On a test lamp without the app, its keeper can make a code as root:
-`lamp-control code --grants body,light,speak,look`. It prints the code and
+`pai-control code --grants body,light,speak,look`. It prints the code and
 the pin.
 
 ```sh
@@ -344,12 +344,12 @@ It checks the front matter, the shape against the format's schema, the
 moves and the sounds, and refuses any script. It says
 `desk-hello: ok, format 2`, and reads `look = true` as the lamp does: in
 format 2 that is presence (someone there, how near), never the picture.
-`lamp-skills install` says the same: "It may use: light, body, look".
+`pai-skills install` says the same: "It may use: light, body, look".
 
 ## 6. Push it, sign it, share it (not in this release)
 
 **Push works on the developer's own lamp from stable 11091 on** (the product
-lamp-control is started with `--manage-socket`); on 10824 and older every
+pai-control is started with `--manage-socket`); on 10824 and older every
 push, list and remove is refused, "skill push is not on this lamp". There is
 no route to the Store from the SDK yet (`lamp skill submit` waits for it). Signing waits on blue's
 `blue/sdk-skill-sign` in the SDK. Push, list and remove run against the fake
@@ -408,7 +408,7 @@ granted, and the picture still waits for the owner's yes.
 
 Each line says what was tried (2 Dec, on the virtual lamp) and what is read from the code and was not tried.
 
-**What changes on a lamp the backend places in mainland China** (its region file, `/var/lib/lampos-cloud/region`, says `CN`):
+**What changes on a lamp the backend places in mainland China** (its region file, `/var/lib/pai-cloud/region`, says `CN`):
 - **The voice runs its second route alone** (speech to text, a text model, speech out, through the Autonomous relay); Gemini Live is never used. *Tried 2 Dec on the virtual lamp (lampos-virtual:try): the voice said "the voice route is second only ... Gemini Live is not used"; no Google key is involved.*
 - **A first round may begin later:** 5 s, or 4 s after the wait's sound, instead of 3 s and 3 s. *Tried 2 Dec on the virtual lamp with the region file set to `CN` before the voice's second worker started: the worker said `region CN: a first round may begin as late as 5000 ms, 4000 ms after the wait's sound`. The limits were not timed on a spoken turn (the container has no microphone).*
 - **Name servers and time:** after the router's, AliDNS (223.5.5.5) and DNSPod (119.29.29.29), then 1.1.1.1 and 8.8.8.8; time from ntp.aliyun.com, ntp.tencent.com, cn.pool.ntp.org and Debian's pool. *From the code (`crates/update/src/install.rs`), not tried: the container has no name-server or time setup, and 75c9's region file says `VN`.*

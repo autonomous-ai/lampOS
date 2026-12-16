@@ -6,13 +6,13 @@ khác nhau, bản tiếng Anh đúng. Các thông điệp nằm trong
 được sinh ra từ đó.
 
 **Chưa được xây dựng.** Hôm nay chưa có phần nào phục vụ giao thức này.
-`lamp-control` là phần sẽ làm việc đó, tắt cho đến khi chủ đèn bật quyền truy
+`pai-control` là phần sẽ làm việc đó, tắt cho đến khi chủ đèn bật quyền truy
 cập cho nhà phát triển trong ứng dụng.
 
-Khi `LAMP_CONTROL` không bật, `lamp-control` vẫn
+Khi `PAI_CONTROL` không bật, `pai-control` vẫn
 chạy nhưng không có cửa: không lắng nghe TCP, không TLS, không ghép đôi. Nó
 chỉ phục vụ phía chủ đèn (`--admin-socket`: lời đồng ý của voice, việc cấp
-token của lamp-tasks, và `{"notes_forget_skills": true}` → `{"forgot": N}`:
+token của pai-tasks, và `{"notes_forget_skills": true}` → `{"forgot": N}`:
 xoá ghi chú của mọi kỹ năng tự tạo khi chủ đèn nói "quên hết", #7245) và
 socket cho skill run. Cả hai đều tắt thì nó báo vậy
 và thoát với mã 0.
@@ -29,7 +29,7 @@ Các nguồn khác không được phép ngắt chuyển động qua kiểm tra 
    đến sau.
 2. **Chỉ trong mạng nhà.** Việc điều khiển không đi qua đám mây.
 3. **Mở, trong giới hạn của thân đèn.** Một máy đã ghép đôi có thể cử động
-   thân đèn trong các giới hạn mà `lamp-body` giữ cho mọi bên gửi. Máy chưa
+   thân đèn trong các giới hạn mà `pai-body` giữ cho mọi bên gửi. Máy chưa
    ghép đôi không được gì.
 4. **Chia sẻ từ ngày đầu.** Kỹ năng lên Store có chữ ký, và khi cài sẽ thấy
    quyền trước.
@@ -40,7 +40,7 @@ Các nguồn khác không được phép ngắt chuyển động qua kiểm tra 
   `person.facing`, `phrase.heard` (chỉ cụm từ đã đăng ký khớp, **không bao
   giờ** là lời đã nói; so với chữ của bộ nhận dạng: chữ thường, bỏ dấu nháy,
   từ viết liền hay tách đều khớp ("goodnight" / "good night"), và từ cuối
-  nghe được có thể thêm một "s" ("lamps" khớp "lamp"); lamp-control chỉ ghi
+  nghe được có thể thêm một "s" ("lamps" khớp "lamp"); pai-control chỉ ghi
   số đếm vào nhật ký, không ghi lời), `name.heard`, `sound.heard`, `touch`, `button`,
   `time`, `lamp.changed`.
 - **`touch`:** một cú chạm đầu (`tap`, nhả nhanh) từ `controls/touch` và một
@@ -77,12 +77,12 @@ Các nguồn khác không được phép ngắt chuyển động qua kiểm tra 
 
 ## Token cho skill run
 
-Khi cấp token (`mint`, #6304, `task_yes::KeptYes`), `lamp-control` tự băm
-thư mục `/var/lib/lampOS/skills/<skill>`, hoặc, với tên không có ở đó, thư
-mục của skill được đẩy lên `/var/lib/lampOS/skills-dev/<skill>`
+Khi cấp token (`mint`, #6304, `task_yes::KeptYes`), `pai-control` tự băm
+thư mục `/var/lib/pai/skills/<skill>`, hoặc, với tên không có ở đó, thư
+mục của skill được đẩy lên `/var/lib/pai/skills-dev/<skill>`
 (`task_yes::folder_of`). Chỉ cần có bất cứ thứ gì mang tên đó trong
 `skills/` (thư mục, tệp hay liên kết) là skill được đẩy lên không bao giờ
-thay chỗ nó; lamp-skills và lamp-tasks giữ cùng quy tắc đó. Một thư mục là
+thay chỗ nó; pai-skills và pai-tasks giữ cùng quy tắc đó. Một thư mục là
 liên kết thì không bao giờ được băm. Token chỉ nêu các quyền khi
 `task-yes.json` giữ lời đồng ý của chủ đèn cho đúng mã SHA-256 đó và các
 quyền đó. Không có lời đồng ý, hay thư mục đã đổi từ khi đồng ý, thì bị từ
@@ -93,7 +93,7 @@ chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `n
 
 ### Lần chạy thử của một lần tạo
 
-(#8157, #8180) `{"mint": {"try": [QUYỀN...], "run": RUN_ID}}` cấp token cho bản nháp trước khi được giữ, dưới tên skill `make-try`, đánh dấu là chạy thử. Quyền là của chính bản nháp, mỗi quyền một lần, trong đó có camera và microphone (#8180: lượt thử có các quyền đã khai báo, như lần chạy thật); `net` bị bỏ (không phải quyền của token: lamp-tasks cho lượt thử đường ra ngoài riêng), còn `skills` làm việc cấp token bị từ chối (`task_yes::try_grants_of`). Mỗi thao tác của lượt thử được làm thật trong phạm vi quyền của nó, đúng như lần chạy của một skill, trừ `say`: không thao tác nào bị trả lời từ bản giả hay bị từ chối vì là lượt thử, `service.write` được gửi tới lamp-services (tắt khi dịch vụ liên kết tắt, như mọi lần chạy), và ghi chú nó giữ vẫn còn sau khi nó kết thúc. `say` của nó (nguyên văn hay diễn đạt lại) là thao tác duy nhất không được gửi đi: giọng giữ lượt của một lần tạo bằng giọng nói cho tới khi lần tạo trả lời, và lần tạo chờ lượt thử, nên một câu gửi tới giọng sẽ tự chờ chính nó cho tới khi lượt thử bị dừng sau 30 s. Lời của câu được kiểm như mọi `say` (có chữ, không ký tự điều khiển, tối đa `SAY_MAX_BYTES`, bằng `MOST_WORDS_BYTES` của giọng), nên câu giọng sẽ từ chối thì bị từ chối và không được đếm; câu được nhận thì được trả lời ngay, `{"to": "make"}`, với `done` là `finished`, và được đếm kèm lời của nó (`Parts::say_tried`), để người dùng nghe lời đó sau lần tạo, trong câu báo đã thử. Vì không bao giờ được nói trực tiếp, nó không bị giữ bởi giờ yên lặng của đèn (#9899); `sound` và `turn.start` của lượt thử thì có. Khi lần chạy kết thúc, `{"end": {"run": RUN_ID}}` trả lời `{"ended": BOOL, "said": N, "said_first": TEXT}`: `said_first` là lời của câu `say` đầu tiên được nói trọn của client lần chạy, trên một dòng, tối đa 120 ký tự (`parts::SAID_FIRST_CHARS`, `Parts::said_take_first`, #8180: điều lượt thử báo cho người dùng là nó đã làm), bỏ đi khi không có câu nào.
+(#8157, #8180) `{"mint": {"try": [QUYỀN...], "run": RUN_ID}}` cấp token cho bản nháp trước khi được giữ, dưới tên skill `make-try`, đánh dấu là chạy thử. Quyền là của chính bản nháp, mỗi quyền một lần, trong đó có camera và microphone (#8180: lượt thử có các quyền đã khai báo, như lần chạy thật); `net` bị bỏ (không phải quyền của token: pai-tasks cho lượt thử đường ra ngoài riêng), còn `skills` làm việc cấp token bị từ chối (`task_yes::try_grants_of`). Mỗi thao tác của lượt thử được làm thật trong phạm vi quyền của nó, đúng như lần chạy của một skill, trừ `say`: không thao tác nào bị trả lời từ bản giả hay bị từ chối vì là lượt thử, `service.write` được gửi tới pai-services (tắt khi dịch vụ liên kết tắt, như mọi lần chạy), và ghi chú nó giữ vẫn còn sau khi nó kết thúc. `say` của nó (nguyên văn hay diễn đạt lại) là thao tác duy nhất không được gửi đi: giọng giữ lượt của một lần tạo bằng giọng nói cho tới khi lần tạo trả lời, và lần tạo chờ lượt thử, nên một câu gửi tới giọng sẽ tự chờ chính nó cho tới khi lượt thử bị dừng sau 30 s. Lời của câu được kiểm như mọi `say` (có chữ, không ký tự điều khiển, tối đa `SAY_MAX_BYTES`, bằng `MOST_WORDS_BYTES` của giọng), nên câu giọng sẽ từ chối thì bị từ chối và không được đếm; câu được nhận thì được trả lời ngay, `{"to": "make"}`, với `done` là `finished`, và được đếm kèm lời của nó (`Parts::say_tried`), để người dùng nghe lời đó sau lần tạo, trong câu báo đã thử. Vì không bao giờ được nói trực tiếp, nó không bị giữ bởi giờ yên lặng của đèn (#9899); `sound` và `turn.start` của lượt thử thì có. Khi lần chạy kết thúc, `{"end": {"run": RUN_ID}}` trả lời `{"ended": BOOL, "said": N, "said_first": TEXT}`: `said_first` là lời của câu `say` đầu tiên được nói trọn của client lần chạy, trên một dòng, tối đa 120 ký tự (`parts::SAID_FIRST_CHARS`, `Parts::said_take_first`, #8180: điều lượt thử báo cho người dùng là nó đã làm), bỏ đi khi không có câu nào.
 
 ### Token cho skill run: lệnh ghi cố định
 
@@ -106,16 +106,16 @@ nêu một quyền duy nhất, `-write` của dịch vụ của lệnh ghi
 lệnh ghi đó như tệp của skill ghi trong suốt lượt chạy
 (`runs::Run::fixed_write`, một `runs::FixedWrite`, `Debug` của nó không bao
 giờ hiện nội dung). Ở đây không đọc lời đồng ý nào: lời đồng ý của chủ cho
-lệnh ghi là của lamp-services, khớp đúng nội dung lúc gửi. `service.write`
+lệnh ghi là của pai-services, khớp đúng nội dung lúc gửi. `service.write`
 của lượt chạy đó mang `"fixed_write_run": "<run id>"` bên cạnh
-(`services::Services::fixed_write`), nên lamp-services chỉ gửi như lời đồng
+(`services::Services::fixed_write`), nên pai-services chỉ gửi như lời đồng
 ý đó, một lần mỗi lượt chạy, không bao giờ giữ chờ. Tác tử của lượt chạy
 không bao giờ được cho biết lệnh ghi (lời nhắc của nó là argv và transcript
 của Harness; P2 của Reviewer-lead trên #6824): một `service.write` không nêu
 nội dung riêng nào (không trường nào, hoặc chỉ các trường bằng đúng của lệnh
 ghi đã giữ, như `action`; `FixedWrite::covers`) được đưa lệnh ghi đã giữ, và
 một lệnh nêu bất kỳ nội dung nào khác được chuyển tiếp đúng như đã hỏi, để
-lamp-services từ chối. Tắt thì việc cấp token cho skill như vậy là "the
+pai-services từ chối. Tắt thì việc cấp token cho skill như vậy là "the
 owner hasn't said yes to this skill's task", như trước. Test:
 `a_fixed_writes_run_is_minted_its_one_write_grant`,
 `a_fixed_writes_run_names_its_run_to_lamp_services`,
@@ -125,25 +125,25 @@ owner hasn't said yes to this skill's task", như trước. Test:
 
 Với quyền `camera`, máy tính thấy những gì camera của đèn thấy. Chỉ mắt mở
 camera; khi camera mở, mắt nói từng khung hình nó tạo ra trên topic
-`camera/image` của bus (nguồn `eyes`, tệp `/run/lampos-eyes-image/camera.jpg`,
-25 khung hình một giây, 1280x960 trên sản phẩm). lamp-control chỉ lấy ảnh từ
+`camera/image` của bus (nguồn `eyes`, tệp `/run/pai-eyes-image/camera.jpg`,
+25 khung hình một giây, 1280x960 trên sản phẩm). pai-control chỉ lấy ảnh từ
 topic đó, không theo đường nào khác (quy tắc topic, #10152), và đọc tệp trong
 thư mục của mắt, `--camera-image-folder PATH|off` (mặc định
-`/run/lampos-eyes-image`; `off`: không có camera). Tệp ảnh nhìn (sight file)
-của mắt, `/run/lampos-eyes/sight.jpg`, mà snapshot và luồng không nhị phân
-từng đọc, đã bị bỏ, cùng cờ `--sight-file` của lamp-control; lamp-control tìm
+`/run/pai-eyes-image`; `off`: không có camera). Tệp ảnh nhìn (sight file)
+của mắt, `/run/pai-eyes/sight.jpg`, mà snapshot và luồng không nhị phân
+từng đọc, đã bị bỏ, cùng cờ `--sight-file` của pai-control; pai-control tìm
 cờ theo tên, nên dòng lệnh cũ còn truyền `--sight-file` thì cờ đó bị bỏ qua.
-Socket riêng của mắt `/run/lampos-eyes/frames.sock`, phần "tap" của mắt và
-công tắc `LAMP_EYES_FAST_STREAM` cũng đã bị bỏ.
+Socket riêng của mắt `/run/pai-eyes/frames.sock`, phần "tap" của mắt và
+công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
 
-- Nơi lamp-control không thấy thư mục đó (unit ẩn nó đi) thì không có camera:
-  cả hai thao tác bị từ chối ("the camera is not reachable from lamp-control
+- Nơi pai-control không thấy thư mục đó (unit ẩn nó đi) thì không có camera:
+  cả hai thao tác bị từ chối ("the camera is not reachable from pai-control
   here"), `features` báo `camera: false`, và nhật ký nói vậy lúc khởi động.
 - `camera.snapshot`: khung hình mới nhất mà bus giữ trên `camera/image`
   (`Topic::latest`, không đăng ký), qua cùng các bước kiểm như luồng nhanh
   (bên dưới), và được gửi nguyên như camera tạo ra: 1280x960 trên sản phẩm,
   khoảng 104 đến 136 kB, trong khi tệp sight trước #10152 là 320x240 và 12
-  đến 20 kB. lamp-control không giải mã hay mã hoá lại ảnh nào: thu nhỏ từng
+  đến 20 kB. pai-control không giải mã hay mã hoá lại ảnh nào: thu nhỏ từng
   khung ở đó tốn nhiều CPU ở tốc độ của camera (bên dưới). Câu trả lời vẫn là `jpeg`, `bytes`,
   `age_ms`. Khung bị thay hoặc chưa trọn khi đang đọc được thử lại trong tối
   đa 100 ms (ở 25 khung một giây, lần đọc có thể rơi vào giữa lúc mắt đổi tên
@@ -163,37 +163,37 @@ công tắc `LAMP_EYES_FAST_STREAM` cũng đã bị bỏ.
   tối đa 512 KiB, một JPEG trọn vẹn có kích thước đúng như tin nhắn.
 - Camera chạy ở một kích thước cho mọi bên đọc. Cả hai `size`, `640x480`
   (mặc định) và `1280x720`, đều nhận khung hình gốc của camera, 1280x960 trên
-  sản phẩm: lamp-control không giải mã hay mã hoá lại ảnh nào. Phần đầu mỗi
+  sản phẩm: pai-control không giải mã hay mã hoá lại ảnh nào. Phần đầu mỗi
   khung hình cho biết `width`, `height` thật và `age_ms` (từ lúc chụp đến
   lúc gửi).
 - Camera mở khi được hỏi (`--camera-opens-on-demand`, đèn bàn ảo của
-  lamp-sim): khi chưa có khung nào, lamp-control vẫn xin dấu trên vòng đèn để
+  pai-sim): khi chưa có khung nào, pai-control vẫn xin dấu trên vòng đèn để
   camera mở, ở cả hai kiểu luồng; snapshot chờ tối đa 3 s cho khung đầu tiên.
-- **Cái giá về riêng tư.** Để đọc tệp này, unit `lamp-control.service` của
-  sản phẩm không ẩn thư mục `/run/lampos-eyes-image` như unit của mọi phần
-  khác trừ mắt, lamp-seen và voice (PM đã đồng ý: Queue c7688637392, quyết định 1).
-  lamp-control chạy với user `lampos`, nên unit này có thể đọc mọi khung hình
-  mắt ghi khi camera mở, không chỉ khi có luồng. lamp-control chỉ đăng ký
+- **Cái giá về riêng tư.** Để đọc tệp này, unit `pai-control.service` của
+  sản phẩm không ẩn thư mục `/run/pai-eyes-image` như unit của mọi phần
+  khác trừ mắt, pai-seen và voice (PM đã đồng ý: Queue c7688637392, quyết định 1).
+  pai-control chạy với user `pai`, nên unit này có thể đọc mọi khung hình
+  mắt ghi khi camera mở, không chỉ khi có luồng. pai-control chỉ đăng ký
   `camera/image` khi một máy có quyền `camera` đang mở luồng, và chỉ đọc tệp
   cho một snapshot (một khung, khung mới nhất bus giữ) hoặc khi luồng đó đang
   chạy, luôn cần quyền `camera` và không bao giờ khi đèn ở chế độ riêng tư
   (`camera::tests::camera_image_is_read_only_for_a_snapshot_or_while_a_stream_runs`).
-  Điều kiện của quyết định là lamp-control chỉ đọc tệp khi một luồng có quyền
+  Điều kiện của quyết định là pai-control chỉ đọc tệp khi một luồng có quyền
   `camera` đang mở; lần đọc một khung của snapshot nằm ngoài câu chữ đó, nên
   việc này còn chờ quyết định của PM, đã hỏi trên pull request. Trước đây nó
   cũng có thể xin mọi khung hình từ socket của mắt bất cứ lúc nào; khi đó mắt
   ghi nhật ký từng bên đọc, còn việc đọc tệp này thì không được ghi nhật ký.
-- Khi cập nhật, các phần được đổi lần lượt từng phần: lamp-control mới với
-  mắt cũ vẫn chạy (mắt cũ cũng nói `camera/image`); lamp-control cũ với mắt
+- Khi cập nhật, các phần được đổi lần lượt từng phần: pai-control mới với
+  mắt cũ vẫn chạy (mắt cũ cũng nói `camera/image`); pai-control cũ với mắt
   mới (không còn tệp sight) từ chối mọi snapshot và mọi luồng không nhị phân
   là "the camera is closed" cho đến khi nó cũng được cập nhật.
-- Việc thu nhỏ mỗi khung hình xuống 640x480 trong lamp-control đã được thử
+- Việc thu nhỏ mỗi khung hình xuống 640x480 trong pai-control đã được thử
   rồi bỏ: trên lamp-6baf, ở 24 khung hình một giây, nó tốn 41,5% một lõi
   CPU, so với 4,4% của socket cũ của mắt và 7,0% khi gửi nguyên khung hình
   (kiểm tra trên đèn của #10547, 15/12; số đo trên máy Mac được giữ trong
   [kiểm chứng](../verification/control-camera-topic-20261214/README.md)).
   Ảnh nhỏ hơn sẽ đến từ chế độ 640x480 của chính camera, không phải từ
-  lamp-control.
+  pai-control.
 
 ## Ai thắng
 
@@ -204,7 +204,7 @@ bàn tay hay "stop" chấm dứt nó.
 
 ## Giới hạn
 
-Mọi cử động đi qua các giới hạn của `lamp-body`, không bên gửi nào nâng được;
+Mọi cử động đi qua các giới hạn của `pai-body`, không bên gửi nào nâng được;
 không có truy cập servo trực tiếp. Tốc độ cho mỗi máy khách: `joints` 20 lần
 một giây, `gesture`/`move`/`play`/`look` một lần mỗi 2 giây, `light` 5 lần
 một giây, `say`/`sound` 6 lần một phút và 60 lần một giờ, `express` một lần
@@ -213,9 +213,9 @@ một phút, tối đa 16 cụm từ, mỗi cụm tối đa 64 ký tự.
 **Giờ yên lặng cho skill run (#7625):** `say` (trừ `say` của lượt chạy thử của một lần tạo, xem
 dưới), `sound` và `turn.start` của một skill run trên run socket bị từ chối `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a
 skill's run", theo khung chủ đèn đặt) trong đúng khung giờ yên lặng mà
-lamp-skills và đường "told" đọc (`pai_local_time::quiet_window`, giờ yên
-lặng chủ đèn đặt trong app, `/etc/lampOS/setup/quiet-hours`, đọc lại mỗi
-lần), không bao giờ là khung riêng của lamp-control, và cả khi chưa biết giờ
+pai-skills và đường "told" đọc (`pai_local_time::quiet_window`, giờ yên
+lặng chủ đèn đặt trong app, `/etc/pai/setup/quiet-hours`, đọc lại mỗi
+lần), không bao giờ là khung riêng của pai-control, và cả khi chưa biết giờ
 địa phương của đèn. Khi chủ đèn tắt giờ yên lặng (mặc định) thì run không bao
 giờ bị từ chối vì nó, ở bất kỳ giờ nào, kể cả khi chưa biết giờ của đèn. Một run do trigger hay lịch hẹn không thể
 nói lúc nửa đêm, và `say` của chính run ngay sau một yêu cầu bằng giọng nói
@@ -231,7 +231,7 @@ lúc hỏi ([tasks.md](../tasks.md)). Lời `hello` của run nói khung giờ t
 
 ## Số lần đổi ghi chú cho bộ nhớ của chủ nhân (C157)
 
-lamp-control đếm mỗi `notes.set` hay `notes.delete` đã giữ của từng máy tính
+pai-control đếm mỗi `notes.set` hay `notes.delete` đã giữ của từng máy tính
 (ô 15 phút, 25 giờ gần nhất, chỉ trong bộ nhớ, chỉ con số và thời điểm lần đổi
 cuối, không bao giờ là khóa nào); thu hồi máy tính thì xóa con số. Socket của
 chủ nhân trả lời `{"note_changes": {"since_unix_ms": N}}` cho riêng voice, chỉ
@@ -239,10 +239,10 @@ cho các máy tính mà tệp phụ `<state-dir>/paired-by.json` đánh dấu l�
 từ app của chủ nhân: `{"v": 1, "clients": {"c_…": {"by": "app", "paired_at":
 <giây Unix>}}}`, tệp thường (không phải link), tối đa 64 KiB, 0600. Chỉ
 `"by": "app"` được tính, và chỉ khi `paired_at` trùng với của máy tính trong
-`clients.json`; mã `lamp-control code` của người giữ máy là `"keeper"` hoặc
+`clients.json`; mã `pai-control code` của người giữ máy là `"keeper"` hoặc
 không có trong tệp. Bản dựng này chỉ đọc tệp; phía ghép đôi ghi nó, và bên ghi
 chưa được làm, nên trên đèn sản phẩm chưa máy tính nào được đếm cho đến khi nó
-có. `LAMP_SERVICE_RECORDS_SDK` của voice bật trong bản sản phẩm từ 27/11. Chi
+có. `PAI_SERVICE_RECORDS_SDK` của voice bật trong bản sản phẩm từ 27/11. Chi
 tiết ở [control.md](../control.md), "Notes", và memory-days.md.
 
 ## Công cụ của app (`app.call`, #8406)
@@ -250,7 +250,7 @@ tiết ở [control.md](../control.md), "Notes", và memory-days.md.
 `hello` trên socket của app trả thêm `"tools": true`. Lệnh gọi của model tới một công cụ của app
 đến dưới dạng sự kiện `{"ev":"app.call","call","name","args"}`; app trả lời bằng op `app.answer` (`{"call", "result"}`, một
 object JSON tối đa 2.048 byte, hoặc `{"call", "error"}`, một dòng tối đa 200 ký tự), được đáp `{"ok":true,"taken":bool}`.
-Sau 4,5 s không có trả lời, lamp-control gửi `{"ev":"app.call.stopped","call","why":"timeout"}`. Schema
+Sau 4,5 s không có trả lời, pai-control gửi `{"ev":"app.call.stopped","call","why":"timeout"}`. Schema
 (`control.schema.json`: `app_event`, `app_request`, `tools` và `taken` của reply) liệt kê chúng, nên hai SDK nhận
 `lamp.on("app.call")`, `lamp.answer(...)` và `lamp.tools` ([control.md](../control.md), [apps.md](../apps.md)).
 

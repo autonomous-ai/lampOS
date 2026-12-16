@@ -26,6 +26,13 @@ class Coverage(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 check["verify"](TEXT.replace("|A|", f"|{key}|"), PIN, {SHA})
 
+    def test_replay_map_growth(self):
+        data = {"version": 1, "unit": {"one": "renamed"}, "retain": ["two"]}
+        self.assertEqual(check["verify"](TEXT, PIN, {SHA}, check["map_names"](data)), 2)
+        data["helper"] = {"other": "different"}
+        with self.assertRaisesRegex(ValueError, "missing replay names: other"):
+            check["verify"](TEXT, PIN, {SHA}, check["map_names"](data))
+
     def test_wrong_branch(self):
         with self.assertRaises(ValueError):
             check["verify"](TEXT, PIN, {"2" * 40})

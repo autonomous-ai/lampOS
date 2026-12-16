@@ -3,19 +3,19 @@
 Sau khi robot khởi động và đang thức, chạy lệnh sau.
 
 ```sh
-lamp-selftest --check-parts --bus-root /run/lampos-bus
+pai-selftest --check-parts --bus-root /run/pai-bus
 ```
 
 Chế độ này chỉ in một kết quả. Robot không di chuyển, không phát âm thanh,
-không ghi đè báo cáo và không gửi lên `lamp/selftest`. Quy trình tự kiểm tra
+không ghi đè báo cáo và không gửi lên `robot/selftest`. Quy trình tự kiểm tra
 thông thường vẫn giữ nguyên.
 
-- [Bộ đọc cấu hình](../robot-file.md) cần cả `/etc/lampOS/robot.toml` và
-  `/etc/lampOS/ROBOT.md`. Bản tin
-  `lamp/health` mới nhất từ `health` phải còn hạn. Từng bộ phận đã khai báo
+- [Bộ đọc cấu hình](../robot-file.md) cần cả `/etc/pai/robot.toml` và
+  `/etc/pai/ROBOT.md`. Bản tin
+  `robot/health` mới nhất từ `health` phải còn hạn. Từng bộ phận đã khai báo
   phải có báo cáo. Kiểm tra thất bại nếu thiếu báo cáo, báo cáo bị đánh dấu
   đã cũ hoặc đã đủ năm giây khi tổng hợp. Cảnh báo hay lỗi mới vẫn được tính
-  là có báo cáo. Dùng `lamp-health show` để xem lỗi.
+  là có báo cáo. Dùng `pai-health show` để xem lỗi.
 - Đèn dùng chung dịch vụ giọng nói. Cần cả báo cáo của `voice` và bản tin
   `light/state` hợp lệ không quá ba giây. Khi ngủ, đèn có thể ngừng gửi
   trạng thái. Hãy kiểm tra lại khi robot thức.
@@ -29,7 +29,7 @@ bus, 3 là thiếu dữ liệu để kiểm tra, kể cả bản cũ chưa có t
 
 Trong thư mục `lampOS` của kho mã đầy đủ, chạy
 `cargo test --locked -p pai-robot-file` và
-`cargo test --locked -p pai-selftest --test robots --bin lamp-selftest`.
+`cargo test --locked -p pai-selftest --test robots --bin pai-selftest`.
 CI dùng bộ đọc của sản phẩm cho mọi `robots/*/robot.toml` cùng `ROBOT.md`
 trong cùng thư mục và so sánh từng byte của cả hai tệp với bản đèn độc lập.
 Hướng dẫn trong `ROBOT.md` phải nhắc đến `robot.toml` và không vượt quá

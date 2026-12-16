@@ -13,6 +13,55 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_release_pair_protocol(self):
+        for path, protocol in (
+            ("memory/tests/release_pair.rs", "LAMP_PAIR_CURRENT_MEMORY"),
+            ("voice/tests/release_pair/fixture.rs", "LAMP_COMPAT_OUTPUT LAMP_BUS_ROOT lamp-voice"),
+            ("cloud/tests/release_pair/support.rs", "/var/lib/lampOS /var/lib/lampos-skills-state"),
+            ("records/tests/support/release_pair/artifacts.rs", "LAMP_PAIR_6408_VOICE lamp-voice"),
+        ):
+            self.assertEqual(replay.rewrite("os/crates/" + path, protocol), protocol)
+        for name in ("controls", "settings", "surround"):
+            path = f"os/crates/{name}/tests/release_pair/fixture.rs"
+            old = f'LAMP_COMPAT_OUTPUT env!("CARGO_BIN_EXE_lamp-{name}")'
+            expected = old.replace("EXE_lamp-", "EXE_pai-")
+            self.assertEqual(replay.rewrite(path, old), expected)
+            self.assertEqual(replay.rewrite(path, expected), expected)
+        self.assertEqual(replay.rewrite("os/crates/voice/tests/live.rs", "LAMP_BUS_ROOT lamp-voice"),
+                         "PAI_BUS_ROOT pai-voice")
+
+    def test_peek_history_guard_after_replay(self):
+        # Execute the actual guard with systemd's dollar escaping removed.
+        # A double rewrite would discard an old monitor's retained history.
+        for name in ("os/deploy/product/lamp-peek.service", "os/crates/peek/lamp-peek.service"):
+            path = tool["ROOT"] / name
+            if not path.exists():
+                path = tool["ROOT"] / replay.destination(name)
+            unit = replay.rewrite(name, path.read_text())
+            self.assertEqual(replay.rewrite(replay.destination(name), unit), unit)
+            prefix = "ExecStartPre=-/bin/sh -c '"
+            guard, = [line for line in unit.splitlines() if line.startswith(prefix)]
+            self.assertTrue(guard.endswith("'"))
+            script = guard[len(prefix):-1].replace("$$", "$")
+            with tempfile.TemporaryDirectory() as state:
+                files = [Path(state) / leaf for leaf in ("turns.jsonl", "turns.jsonl.new")]
+                for current in (None, "", "monitor", "off", "monitor "):
+                    for legacy in (None, "", "monitor", "off"):
+                        with self.subTest(unit=name, current=current, legacy=legacy):
+                            for file in files:
+                                file.write_text("sample")
+                            env = {"STATE_DIRECTORY": state}
+                            if current is not None:
+                                env["PAI_PEEK"] = current
+                            if legacy is not None:
+                                env["LAMP_PEEK"] = legacy
+                            subprocess.run(["/bin/sh", "-c", script], env=env, check=True)
+                            keep = (legacy if current is None else current) == "monitor"
+                            for file in files:
+                                self.assertEqual(file.exists(), keep)
+                                if keep:
+                                    self.assertEqual(file.read_text(), "sample")
+
     def test_mixed_product_and_recovery(self):
         old = ("User=lampos-memory\nGroup=lampos\nSlice=lampos-parts.slice\n"
                "After=lamp-update.service lamp-body.service\n"
@@ -43,6 +92,20 @@ class Rewrite(unittest.TestCase):
                      "os/crates/msgs/src/harness_hold.rs", "os/deploy/product/settings/update.env",
                      "os/deploy/product/lamp-update.service", "os/docs/verification/example.rs"):
             self.assertFalse(tool["selected"](path))
+
+    def test_historical_cloud_exit_and_live_service(self):
+        path = "os/crates/cloud/src/reports.rs"
+        source = (tool["ROOT"] / path).read_text()
+        result = replay.rewrite(path, source)
+        self.assertEqual(result.count("lamp-voice.service@5521000000.json"), 2)
+        self.assertEqual(replay.rewrite(path, "lamp-voice.service"), "pai-voice.service")
+
+    def test_product_lifecycle_included_by_updater(self):
+        for name in ("sdk/product/lifecycle.rs", "sdk/product/tests.rs"):
+            self.assertTrue(tool["selected"](name))
+            result = replay.rewrite(name, (tool["ROOT"] / name).read_text())
+            self.assertIn("pai-bridge.service", result)
+            self.assertNotIn("lamp-bridge.service", result)
 
     def test_one_layout_matches_cargo_inventory(self):
         path = "os/deploy/package-binaries.json"

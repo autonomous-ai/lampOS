@@ -1,6 +1,6 @@
 # Finite Rust motor control contract
 
-This batch extends `lamp-body` with a concrete serialized control core. It
+This batch extends `pai-body` with a concrete serialized control core. It
 encodes and executes STS3215 read transactions and five-joint position broadcasts
 through one owned nonblocking `BusPort`. The existing Linux inspection executable
 remains read-only. An explicit Linux motion adapter now reuses the same serial

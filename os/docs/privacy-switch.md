@@ -1,6 +1,6 @@
 # Microphone privacy switch (#755)
 
-This route is selected by `LAMP_PRIVACY_CONTROLS=on` in **Controls, Voice and
+This route is selected by `PAI_PRIVACY_CONTROLS=on` in **Controls, Voice and
 Ears together**. It is initially off for First's comparison minute. Once First
 accepts it on lamp-4ace, the default promotion belongs to First under
 [joining.md](joining.md#the-ready-line). Unset/off preserves the existing
@@ -16,8 +16,8 @@ section is refused, as it was before the section existed.
 lead on #1711, 20 Oct 09:33; on lamp-52e6 Fifth saw the line follow it, with
 the camera and the microphone closing). So `deploy/product`'s pins file has
 the `privacy` section, and its Controls, Voice and Ears units set
-`LAMP_PRIVACY_CONTROLS=on`. With the route off, the switch closes only the
-voice's microphone, and lamp-ears keeps reading the room microphone for
+`PAI_PRIVACY_CONTROLS=on`. With the route off, the switch closes only the
+voice's microphone, and pai-ears keeps reading the room microphone for
 `ears/levels` and `ears/sudden`. With it on, Ears captures only under the
 voice's lease, which a closed switch withdraws. The first builder turns it on
 by default once lamp-52e6 has run it for an hour. A lamp's own pins file
@@ -28,7 +28,7 @@ units would select the route with no switch evidence, and the lamp would
 never hear. New lamps keep the section through the factory's steps, which
 change only the head pads or calibrate through the typed profile. The voice
 starts after Controls and so, at a shutdown or reboot, stops before it
-(`After=lamp-controls.service` and `Wants=` in the voice's unit; #3697:
+(`After=pai-controls.service` and `Wants=` in the voice's unit; #3697:
 with the old order, Controls after the voice, every reboot stopped Controls
 first, the voice saw the switch go unreadable, ended with 1, and the lamp
 came back muted by the restart guard). An update's round still restarts
@@ -74,7 +74,7 @@ and the worker judge both by `at_us` (CLOCK_MONOTONIC), so chrony stepping
 the wall clock neither expires a state in flight, nor makes a silence, nor
 keeps an old state live longer. A header of another clock has expired. A
 state without `clock`, from a Controls build before it, is still read by
-the wall clock and is said once in the journal (`lamp-voice: privacy: the
+the wall clock and is said once in the journal (`pai-voice: privacy: the
 Controls state of publisher … says no clock`), not refused, since an update
 round can mix builds (queue #3997, C; [bus.md](bus.md)). The boot id is Linux's
 `/proc/sys/kernel/random/boot_id`, and on a Mac the boot session uuid
@@ -184,7 +184,7 @@ grant. A new worker and current owner authority are required.
 mute set, the voice runs no session and opens no audio; until #1371 nothing
 said how it was, so `lamp-health` took it for a voice gone quiet (lamp-06c1
 read `stale` for 2 h 25 min on 17 Oct). Every look of the wait now says its
-health on `diagnostics` (with `LAMP_BUS=on`), a little more often than once
+health on `diagnostics` (with `PAI_BUS=on`), a little more often than once
 a second and at once when why changes (`bus_out::WaitHealth`), the worst
 reason first:
 - `ok` "the microphones are off (the privacy switch)": closed, or open but
@@ -207,15 +207,15 @@ adds "; a reminder is owed, to be said when they open" and the fact
 do, since every start of the voice passes through them. It is said at once
 when one comes due or is cancelled (#1545, schedule.md).
 
-`lamp-health show` says it on its first line, `The lamp is well; the
+`pai-health show` says it on its first line, `The lamp is well; the
 microphones are off (the privacy switch).` A muted voice is no longer stale,
-so `lamp-keeper --act` (error or stale for 30 s) no longer restarts a voice
+so `pai-keeper --act` (error or stale for 30 s) no longer restarts a voice
 that was only muted.
 
 ## The second microphone
 
 Ears owns MIC1; Voice normally owns MIC2. `voice/privacy`
-(`lamp_msgs/MicrophonePrivacy`, version 1) is Voice's short permission lease
+(`pai_msgs/MicrophonePrivacy`, version 1) is Voice's short permission lease
 for Ears, with this structure:
 
 | Field | Meaning |
@@ -252,7 +252,7 @@ The privacy worker rides a lapse of a lease that grants nothing
 expired, or one comes already expired from its queue, and that snapshot has
 the microphones and the camera both Denied and no turn, the worker skips it
 and publishes nothing until a fresh authority comes. The journal then says
-`lamp-voice: privacy worker re-armed its denied lease after <N> ms lapsed
+`pai-voice: privacy worker re-armed its denied lease after <N> ms lapsed
 (microphones and camera stayed closed)`, once per lapse. Each pass looks at
 its authority twice: before its Bus I/O, and again after it at the stamp the
 lease would take, and it publishes only on that second look, so a lease that
@@ -264,7 +264,7 @@ grants the microphones or the camera, or leaves either Unknown. No authority
 at all by 250 ms after the worker's start (`FIRST_AUTHORITY_US`) grants
 nothing either, so it is ridden the same way from that point, with nothing
 published, for at most 1.5 s more, and the journal says once
-`lamp-voice: privacy worker has had no authority 250 ms after its start,
+`pai-voice: privacy worker has had no authority 250 ms after its start,
 riding it up to 1500 ms (microphones and camera stay closed)`. On lamp-06c1's
 cold boot (boot 6) the voice's main thread stalled about 0.67 s before the
 first authority reached the worker, the worker ended at 250 ms, and the
@@ -278,7 +278,7 @@ gone or late, ends the worker as before, unless the gap ride takes it
 still ends the wait with an error that is not an unreadable switch, so the
 voice exits and the restart guard counts it.
 
-With `LAMP_PRIVACY_RIDES_STALL=on` (#5611; off unless set, only exactly `on`,
+With `PAI_PRIVACY_RIDES_STALL=on` (#5611; off unless set, only exactly `on`,
 on in the product unit (#5611),
 passed to the privacy worker and the second worker in their cleared
 environments) a lapse of a lease that grants the microphones or the camera is
@@ -297,7 +297,7 @@ switch on:
   hold on their own monotonic clocks meanwhile: every `voice/privacy` lease
   ends 50 ms after its stamp at the latest, capture closes on
   `AuthorityExpired`, and the speaker goes silent on its own lapse. The
-  journal says `lamp-voice: privacy worker re-armed its lease after <N> ms
+  journal says `pai-voice: privacy worker re-armed its lease after <N> ms
   lapsed in a stall (nothing was published meanwhile; microphones and camera
   stayed closed)`. The re-armed lease is judged on the switch and the mute as
   they are then: a slide closed or a software mute in the stall grants
@@ -332,7 +332,7 @@ switch on:
   newer owner or an ownerless snapshot, such as the gap snapshot queued
   during a stall of the whole board) is dropped unread before any
   listening or generation check, so a line queued before the stall no
-  longer ends the route; the journal says `lamp-voice second: input of
+  longer ends the route; the journal says `pai-voice second: input of
   retired turn <N> dropped unread` once per turn (#7224). Input of a live
   turn keeps every check.
 - The coordinator treats a freshness loss seen in a pass held up by its own
@@ -400,7 +400,7 @@ and starts a fresh worker. No separate setting is needed. The three cases
 below require intact publisher, clock, session and ordering.
 
 - **A granting authority lapsed in the worker's queue** that the rides leave
-  (`LAMP_PRIVACY_RIDES_STALL` off): before, `authority snapshot has expired`,
+  (`PAI_PRIVACY_RIDES_STALL` off): before, `authority snapshot has expired`,
   a plain error, and the voice exited. Now
   `privacy_late: authority snapshot has expired`. The lapsed authority is
   never installed.
@@ -504,12 +504,12 @@ line 9, not active-low, pulled up (slide position 2 is muted). The line must
 rest at its muted level when nothing drives it: a section with no pull, or not
 active-low and pulled down, is refused.
 
-The voice's own reader (without `LAMP_PRIVACY_CONTROLS=on`,
+The voice's own reader (without `PAI_PRIVACY_CONTROLS=on`,
 `crates/voice/src/physical_privacy.rs`) reads v1's slide only, and only once
 the board is positively v1 (`crates/voice/src/slide_wiring.rs`): v1's speaker
 (C-Media `0d8c:0014`) among the board's USB devices, no HAT v2 speaker
 (ReSpeaker Lite `2886:0019`), and the lamp's own pins file
-(`/etc/lampOS/controls/controls-pins.json`) absent or with v1's privacy
+(`/etc/pai/controls/controls-pins.json`) absent or with v1's privacy
 section. Until then it opens no line, reports muted every 5 ms and asks again
 every second. On a HAT v2 speaker, a privacy section other than v1's, or a
 pins file that does not parse, it settles: no line is ever read, the journal
@@ -521,7 +521,7 @@ On a board with no slide fitted, the pins file has no `privacy` section, so
 with `on` the voice fails closed for good ("Controls has no selected privacy
 source") and the microphones never open. Every lamp built to the hardware
 contract has the slide (chip 1 line 9), and an update gives its own pins file
-the section (#2143), so this is for a board without one. `LAMP_PRIVACY_CONTROLS=no-slide`, set in Controls,
+the section (#2143), so this is for a board without one. `PAI_PRIVACY_CONTROLS=no-slide`, set in Controls,
 Voice and Ears together, runs the same route on a lamp with no slide.
 
 **What grants.** Controls reads no line, and its start line says `privacy
@@ -567,7 +567,7 @@ observation only.
 
 **The ring.** Only a verified physical LOW paints the red breath, and a
 no-slide lamp has none, so its ring is as with the route off: the asleep face
-(`LAMP_RING_ASLEEP=on`) and the tap face are allowed, and
+(`PAI_RING_ASLEEP=on`) and the tap face are allowed, and
 the wait never starts the muted indicator worker (`worker ring --privacy`), so
 the ring keeps one writer. With a slide, a hand's sleep still shows the
 asleep face while the slide is open, and gives the ring to the red breath
@@ -575,35 +575,35 @@ when the slide closes ([ring-choreography.md](ring-choreography.md), "A
 hand's sleep", #1362). Controls never opens microphones or clears a
 software mute.
 
-**Expression's head touch.** `lamp-expression serve --head-touch` reads
+**Expression's head touch.** `pai-expression serve --head-touch` reads
 `voice/privacy` and counts a valid lease as the switch open when it says
 `physical_muted: false`, or `no_slide` (`runtime::privacy_muted_in`): a lamp
 with no slide has no switch to close, so a head tap looks up as on a lamp
 without the route, muted by software or not. The unknown lease, with the
 Controls word stale, still counts as closed.
 
-**Classes stay off without a yes.** lamp-ears' room sound classes (#1923)
+**Classes stay off without a yes.** pai-ears' room sound classes (#1923)
 start on `on`, a lamp with a slide, as built. With
 `no-slide` they start only with the person's stored yes from setup, or
 from the app (#5500) (the
 lead's decision, #1711, 07:33 on #1722): `classes::start` reads
-`/var/lib/lampOS/consent/room-sounds.json` (Seventh's #2110, `root:lampos`
-0640) as lamp-ears starts, and only a JSON object whose `room_sounds` is
+`/var/lib/pai/consent/room-sounds.json` (Seventh's #2110, `root:pai`
+0640) as pai-ears starts, and only a JSON object whose `room_sounds` is
 exactly `"yes"` counts (`by`, who gave it, is not read). Missing, unreadable, over 4096 bytes or anything else
 is no; then no classifier runs, whatever the switch says, and the journal
-says so once. A yes from the app restarts lamp-ears through root's change
-helper, since the classifier starts only with lamp-ears. While it runs, the classifier reads the yes again every 2 s
+says so once. A yes from the app restarts pai-ears through root's change
+helper, since the classifier starts only with pai-ears. While it runs, the classifier reads the yes again every 2 s
 (`YES_EVERY_US`): once a forget or a redo of setup has removed it, the
 window is dropped, `ears/classes` says `privacy`, the journal says so once
-and the classifier stays stopped until lamp-ears starts again.
+and the classifier stays stopped until pai-ears starts again.
 
-**Face reads stay off without a yes.** lamp-eyes' read of how the near
+**Face reads stay off without a yes.** pai-eyes' read of how the near
 face seems (`--seems-blendshapes` in the product's unit, `--seems` for our
 own lamps' measure; `humans/seems`, eyes.md) is gated the same way, on every
 lamp, slide or not (the reviewer-lead's P2 on #2872): when a read is due,
-`seems::due` reads `/var/lib/lampOS/consent/face-expressions.json`, beside
-the room sounds' yes and kept the same way (`root:lampos` 0640 in the 0750
-folder lamp-eyes, in group `lampos`, can traverse), and only a JSON object
+`seems::due` reads `/var/lib/pai/consent/face-expressions.json`, beside
+the room sounds' yes and kept the same way (`root:pai` 0640 in the 0750
+folder pai-eyes, in group `pai`, can traverse), and only a JSON object
 whose `face_expressions` is exactly `"yes"` counts. Missing, unreadable,
 over 4096 bytes or anything else is no: no face is read and nothing goes on
 `humans/seems`. The yes is read again every 2 s while
@@ -612,7 +612,7 @@ already running. The journal says once each time the yes comes or goes. The
 eyes still look: the camera, the gaze, presence, who is there and the
 speaking read are unchanged. Current eyes omit gaze and pitch estimates. Skills, which
 can send what they read off the lamp, see neither `looking` nor `pitch`
-without the yes: `lamp-skills` takes both out of `humans/faces/tracked`
+without the yes: `pai-skills` takes both out of `humans/faces/tracked`
 before any skill sees it unless the yes file holds a yes (missing or
 unreadable is no; `Faces::for_skills`, the Reviewer-lead's P2 on #7450).
 The lamp's own parts, such as the voice deciding whether a line was said
@@ -627,7 +627,7 @@ the app"). Existing revocation and reset paths still apply.
 and room-sounds files above and seen activity's (seen.md) are all read by
 one rule, `pai_msgs::consent::allowed`: exactly `"yes"` is on, exactly
 `"no"` is off, a file that can't be read, over 4096 bytes or not JSON is
-off, and a missing file is off unless `LAMP_NOTICING_BY_DEFAULT=on`
+off, and a missing file is off unless `PAI_NOTICING_BY_DEFAULT=on`
 (switches.md, off unless set, on in the product units). Health and crash reports'
 `share` (cloud.md) keeps the same rule with its own default: no record is
 on (the product owner, 25 Nov 2026). With the switch on, a missing
@@ -645,7 +645,7 @@ start and every progress write of setup's walk leave a kept no in place,
 and a "no" in the walk keeps one where it would remove the file
 ([onboarding.md](onboarding.md), "Room sounds"). A no from before
 the switch, whose file was removed (a walk's "no", or for seen activity
-the app's mark beside no yes), is kept as a no once by lamp-voice's start
+the app's mark beside no yes), is kept as a no once by pai-voice's start
 with the switch on, and until its done mark `noticing-old-nos.done` is in
 the consent folder every reader reads a missing file as no, so a person
 who declined face expressions, room sounds or seen activity never reads as
@@ -692,7 +692,7 @@ own fresh reading (`privacy::Source::health`, the first builder on #2143).
 Its message is `open` or `closed`. Until the switch has changed since
 Controls started, it adds `, not moved since Controls started`, and
 `changes` counts each change of the level read, so a lamp whose switch
-never moves is noticed on `lamp/health` and in `lamp-health show`. Either
+never moves is noticed on `robot/health` and in `pai-health show`. Either
 is well (`ok`): a still switch is not a fault, and a warning would mark the
 whole lamp all day. A reading that can't be had is `warn`, `unknown:` with
 its fault; Controls' own item already says the route is closed then.
@@ -704,7 +704,7 @@ Each change of the level Controls reads writes one journal line
 closed from one that chattered:
 
 ```text
-lamp-controls: privacy slide closed, at_us 3500000, change 1, open for 2500 ms
+pai-controls: privacy slide closed, at_us 3500000, change 1, open for 2500 ms
 ```
 
 The new level, the reading's `at_us`, the change's number since Controls
@@ -714,7 +714,7 @@ reading is no edge, a reading at the same level writes nothing, and an
 unreadable reading leaves the last level as it was. A bouncing slide writes
 a burst of lines a few ms apart. The burst is bounded: past 20 edge lines in
 one second the rest are only counted, and once that second is over the next
-reading writes `lamp-controls: privacy slide: N more edges in the last
+reading writes `pai-controls: privacy slide: N more edges in the last
 second, at_us …`. So chatter writes at most 20 edge lines and one count line
 a second. The line changes nothing the switch does. Tests: `edge_log_tests`
 in `crates/controls/src/privacy.rs`.
@@ -736,7 +736,7 @@ must have stopped first; a shutdown black-write receipt **and** process exit
 are required before its replacement starts. SPI stays outside the privacy and
 audio owner loops. See [service privacy](service-privacy.md).
 
-**The person's look (#8696).** With `LAMP_PRIVACY_LIGHT=on` the indication
+**The person's look (#8696).** With `PAI_PRIVACY_LIGHT=on` the indication
 is red (this breath, the default), a dimmer red (the same breath at red 1–4)
 or off (dark), as the person chose in the app; see
 [ring choreography](ring-choreography.md#the-persons-look-8696) for the frames,
@@ -843,5 +843,5 @@ physical facts separately. No lamp or acoustic result is asserted here.
 ## Faces kept with nothing asked
 
 This switch closes the microphones and the camera; it does not decide whose face is kept. A face kept with nothing
-asked (`LAMP_FACE_NO_ASK=on`, off unless set) is biometric, and at the lamp is kept only with the speaker's own "I'm X"
+asked (`PAI_FACE_NO_ASK=on`, off unless set) is biometric, and at the lamp is kept only with the speaker's own "I'm X"
 proof, the face the eyes saw saying that line ([eyes.md](eyes.md), "A new face with nothing asked").

@@ -1,6 +1,6 @@
 # Offline microphone processing experiments
 
-The `lamp-audio replay-aec` command compares the existing Sonora AEC3 processor
+The `pai-audio replay-aec` command compares the existing Sonora AEC3 processor
 with noise suppression disabled and enabled, using exactly the same recorded
 microphone samples, accepted speaker reference, and recorded AEC delay. It opens
 no audio devices and makes no network requests. It does not alter the live
@@ -165,7 +165,7 @@ status, and limitations before using the comparison.
 
 ## One WAV through the mic2 chain (`process-wav`)
 
-`lamp-audio process-wav` runs a 16 kHz, mono, 16-bit PCM WAV through the
+`pai-audio process-wav` runs a 16 kHz, mono, 16-bit PCM WAV through the
 processor the voice's capture worker gives mic2, with noise suppression on or
 off, and writes the result as a WAV of the same length (#5540):
 
@@ -219,7 +219,7 @@ CPU behavior, or end-to-end speech latency.
 
 ## Finite cached-reply interruption fixture
 
-`lamp-voice directed-fixture` replaces only the cloud provider with one preloaded
+`pai-voice directed-fixture` replaces only the cloud provider with one preloaded
 local reply. It still uses the directed coordinator, physical privacy worker,
 real admitted microphone input, immutable turn ownership, ordinary speaker
 permits, actual accepted render reference, and normal local cancellation. It
@@ -230,7 +230,7 @@ existing exclusive-owner check still refuses active legacy services.
 On Linux, after explicit device-test authorization:
 
 ```sh
-lamp-voice directed-fixture /absolute/cache/reply.wav WAV_SHA256 25 NEW_OUTPUT \
+pai-voice directed-fixture /absolute/cache/reply.wav WAV_SHA256 25 NEW_OUTPUT \
   --diagnostics --noise-suppression on --cue-socket /private/session/cues.sock
 ```
 
@@ -332,7 +332,7 @@ completion acknowledgement plus durable marker or independent room recording.
 
 Use the same cached initial question to trigger the fixture, then vary only the
 secondary iMac input: none, a directed interruption, or unrelated dialogue.
-`lamp-observer play --output 'iMac Speakers' --wav CACHED.wav --out NEW_DIR`
+`pai-observer play --output 'iMac Speakers' --wav CACHED.wav --out NEW_DIR`
 already supplies an explicit output route and bounded cached playback. Its
 stream-open/preparation delay is not an exact scheduling guarantee; retain every
 attempt and use room waveforms to verify actual overlap and boundaries. A missed

@@ -20,7 +20,7 @@ may speak. Explicit speech requests retain the one-time old-parser fallback.
 Use Python 3.10+ and a virtual environment. The laptop and lamp must share a
 network. Turn on **Connect SDK** in the app: in v1 that switch also enables the
 kit. Teams do not need shell access. The organiser's fallback is
-`sudo lamp-setup kit on` on the lamp.
+`sudo pai-setup kit on` on the lamp.
 
 Install the library with the one line in [the start page](README.md#1-set-up),
 using its virtual environment setup. In that active environment:
@@ -70,7 +70,7 @@ pai start team
 
 Deploy accepts a Python file or a folder whose default entry is `main.py`, up
 to 5 MiB. A program can use `pai.connect()` without a host: its `ROBOT` points
-to the local lamp. `pai.deployed()` returns its app name from `LAMP_APP`.
+to the local lamp. `pai.deployed()` returns its app name from `PAI_APP`.
 
 An exit 0 means **finished** and stops automatic restarts in the current bridge
 session. After the bridge saves the finished record, that state survives restart

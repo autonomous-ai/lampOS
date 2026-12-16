@@ -11,7 +11,7 @@ First builder phụ trách cầu nối dashboard và mũi tên Executive → Act
 
 ## Socket và công tắc
 
-Chỉ `LAMP_ACTIONS_DONE=on` bật báo cáo. Không đặt, `off`, `ON` hoặc giá trị
+Chỉ `PAI_ACTIONS_DONE=on` bật báo cáo. Không đặt, `off`, `ON` hoặc giá trị
 khác đều tắt. Không sửa unit sản phẩm. Mỗi socket tạo một bộ báo cáo bên ngoài
 vòng xử lý lệnh, dùng chung cho các luồng phục vụ hiện có. Khi tắt, không tạo
 publisher, luồng hay hàng đợi và không tra cứu thêm danh tính tiến trình.
@@ -35,7 +35,7 @@ không đi qua socket không được tính thành lời gọi socket.
 ## Hợp đồng công khai
 
 [`ActionDone`](../../crates/msgs/src/action_done.rs) khai báo `actions/done`,
-kiểu `lamp_msgs/ActionDone`, phiên bản 1, JSON, `Kind::Event`, tối đa 512 byte
+kiểu `pai_msgs/ActionDone`, phiên bản 1, JSON, `Kind::Event`, tối đa 512 byte
 payload. Không giữ giá trị mới nhất, không cam kết tần suất.
 `action_done_topics()` và `declaration_of()` tìm được chủ đề; danh mục chủ đề
 ban đầu không đổi.
@@ -74,7 +74,7 @@ tên skill, nhãn máy tính, source do bên gọi tự khai hay ID chuỗi tùy
 ID mới không đổi giao thức riêng. Thứ tự hoàn thành có thể khác thứ tự cấp ID;
 luôn giữ bộ `(source, boot, request_id)`, không coi là ID toàn hệ thống.
 
-`lamp-voice-eval export` đếm các bản tin `actions/done` bị bỏ qua theo tên
+`pai-voice-eval export` đếm các bản tin `actions/done` bị bỏ qua theo tên
 topic cố định trong `left-out.json`. Không xuất trường payload nào và không
 tạo replay biên nhận, kể cả khi bản ghi có trường bổ sung.
 
@@ -145,19 +145,19 @@ không in payload, giá trị lạ hay nội dung lỗi parser. Khi ứng viên 
 umask 077
 evidence=$(mktemp -d /tmp/actions-done-9145.XXXXXX) || exit 2
 command -v pidstat > /dev/null || { printf 'cpu_unmeasured=pidstat_missing\n' > "$evidence/status.txt"; exit 2; }
-systemctl show -p Id -p MainPID lamp-actions lamp-body lamp-tasks lamp-voice lamp-control > "$evidence/pids-before.txt"
+systemctl show -p Id -p MainPID pai-actions pai-body pai-tasks pai-voice pai-control > "$evidence/pids-before.txt"
 pids=$(sed -n 's/^MainPID=//p' "$evidence/pids-before.txt" | awk '$1 > 0' | paste -sd, -)
 test "$(printf '%s\n' "$pids" | awk -F, '{print NF}')" = 5 || { printf 'coverage_incomplete=service_missing\n' > "$evidence/status.txt"; exit 2; }
-lamp-bus info actions/done > "$evidence/topic-before.txt"
-lamp-bus drops actions/done > "$evidence/drops-before.txt"
+pai-bus info actions/done > "$evidence/topic-before.txt"
+pai-bus drops actions/done > "$evidence/drops-before.txt"
 pidstat -u -t -p "$pids" 1 3600 > "$evidence/cpu.txt" &
 cpu_job=$!
 /path/to/reviewed/action_receipts --seconds 3600 > "$evidence/audit.json"
 audit_status=$?
 wait "$cpu_job"
 cpu_status=$?
-lamp-bus drops actions/done > "$evidence/drops-after.txt"
-systemctl show -p Id -p MainPID lamp-actions lamp-body lamp-tasks lamp-voice lamp-control > "$evidence/pids-after.txt"
+pai-bus drops actions/done > "$evidence/drops-after.txt"
+systemctl show -p Id -p MainPID pai-actions pai-body pai-tasks pai-voice pai-control > "$evidence/pids-after.txt"
 printf 'audit_exit=%s cpu_exit=%s\n' "$audit_status" "$cpu_status" > "$evidence/status.txt"
 sha256sum "$evidence"/*.txt "$evidence/audit.json" > "$evidence/SHA256SUMS"
 printf 'Evidence: %s\n' "$evidence"
@@ -203,7 +203,7 @@ Phần v2 mặc định tắt được xếp trên v1 ở #9168. Biên nhận l�
 cấu trúc và ý nghĩa. Một bản ghi có nhãn riêng trên `actions/done` mô tả
 quan sát của thành phần sở hữu tác động; không tạo lời gọi socket giả cho
 đầu vào vật lý, thay đổi giới hạn âm lượng tự động hay khôi phục lúc khởi động.
-Khai báo topic vẫn là `lamp_msgs/ActionDone` v1 để publisher cũ/mới cùng tồn
+Khai báo topic vẫn là `pai_msgs/ActionDone` v1 để publisher cũ/mới cùng tồn
 tại. `ActionDoneV2` đọc cấu trúc `record`/`v2`; bộ đọc `ActionDone` cũ từ chối
 an toàn cấu trúc mới, còn bộ đọc mới vẫn nhận biên nhận cũ. Giới hạn payload
 **512 byte**, Event không giữ giá trị mới nhất vẫn như trước.
@@ -286,7 +286,7 @@ chưa đo.
 
 ### Đóng độ phủ mà không tạo mẫu số giả
 
-`actions/coverage` là `lamp_msgs/ActionCoverage` v1 tùy chọn, JSON Event,
+`actions/coverage` là `pai_msgs/ActionCoverage` v1 tùy chọn, JSON Event,
 không giữ giá trị, tối đa **768 byte**. `version=2` trong payload chỉ hợp đồng
 quan sát này. Mỗi reporter sở hữu có hàng đợi **64 mục** và một worker phát
 quan sát/độ phủ; không thêm I/O bus/filesystem vào bên gọi. Worker thử phát
@@ -343,6 +343,6 @@ chứng minh âm học, chuyển động, CPU bo mạch hay độ trễ đầu-c
 phần này. Consumer #9184 của Tests phụ trách tích hợp chỉ có số đếm và xác minh
 các khoảng.
 
-`lamp-voice-eval export` đếm cả `actions/done` và `actions/coverage` là topic
+`pai-voice-eval export` đếm cả `actions/done` và `actions/coverage` là topic
 bị bỏ; không xuất payload, ID quan sát, định danh độ phủ, trường bổ sung hay
 tệp replay. Ghi bus thô là tùy chọn cục bộ riêng và giữ nguyên gói thô.

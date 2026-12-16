@@ -8,14 +8,14 @@ separate. Software qualification does not establish audible behavior on a lamp.
 A person speaking to the lamp can ask a skill to play one fixed local
 recording. Voice says a short confirmation, waits for its confirmed speaker
 retirement, then plays the recording under the same live spoken owner.
-`LAMP_REQUESTED_AUDIO=on` is required in **Voice, Skills and Actions**.
+`PAI_REQUESTED_AUDIO=on` is required in **Voice, Skills and Actions**.
 Only the exact value `on` enables it; it is off unless set. The product's
-`lamp-voice`, `lamp-skills` and `lamp-actions` units set it since #5749
+`pai-voice`, `pai-skills` and `pai-actions` units set it since #5749
 (11 Nov); the repository's per-lamp units do not. Installing a skill does not
 enable playback, and with the switch on nothing plays until a requested-audio
 skill such as relaxing-music is installed (from the Skills Store).
 
-Voice also requires an explicit absolute `LAMP_SKILLS_DIR` for the existing
+Voice also requires an explicit absolute `PAI_SKILLS_DIR` for the existing
 Skills socket. Missing or invalid optional playback configuration disables
 requested audio while ordinary Voice continues.
 
@@ -178,7 +178,7 @@ check is in code, so a skill's "only when explicitly asked" text is no longer
 the only check. On lamp-52e6 on 9 Nov, "Lamp, I listened to some relaxing music on
 the train this morning, it was really nice." got a `use_skill` call and the
 relaxing-music offer; it is refused now. It sits behind
-`LAMP_REQUESTED_AUDIO` with no switch of its own. The check is a word list:
+`PAI_REQUESTED_AUDIO` with no switch of its own. The check is a word list:
 an ask in other words or another language is refused, and the person can say
 it plainly. The Live route has no line text when a call arrives and does not
 run this check yet.
@@ -300,7 +300,7 @@ revocation's own: the recording stops and the voice goes on. On lamp-52e6
 on 10 Nov a mute 10 s into relaxing music ended the voice that way.
 
 The second route says the confirmation with the call and, with
-`LAMP_SECOND_SAID_ONCE`, nothing after its result, so a short confirmation
+`PAI_SECOND_SAID_ONCE`, nothing after its result, so a short confirmation
 can retire before the offer reaches the coordinator. That retirement still
 counts: accepting the offer keeps it. Any provider audio after it clears it,
 so newer words must retire before the recording starts. Before #5764 the
@@ -354,7 +354,7 @@ test covers that coordinator boundary, not a live provider reconnect.
 
 ## Definition revocation and speaker mute
 
-With `LAMP_OUTPUT_CAPS=on`, a rejected volume argument that never touches the
+With `PAI_OUTPUT_CAPS=on`, a rejected volume argument that never touches the
 mixer leaves an already-confirmed restriction confirmed. Actual mixer reads
 and writes still update the cap observation. This behavior also applies when
 requested audio is off; it is governed by the caps switch.
@@ -425,7 +425,7 @@ an existing lease can last up to another 500 ms. The fixed read budgets are
 resource bounds, not measured disk or scheduling latency.
 
 With the switch on, Actions publishes optional `speaker/state` as
-`lamp_msgs/SpeakerState`, `Latest`, every second with a three-second lifespan.
+`pai_msgs/SpeakerState`, `Latest`, every second with a three-second lifespan.
 It carries a host `ClockStamp`, publisher `session_id`, `mute_generation`,
 optional `volume_raw` from 0 to 100, and `muted`. Unknown volume never grants
 sound. A valid explicit mute intent advances the generation and attempts to publish
@@ -525,7 +525,7 @@ Generated WAVs, staged packages and disposable installs live under ignored
 is not placed in live `skills/`.
 
 From the `lampOS` root, the example README gives rendering, packaging and
-disposable host installation commands. They reuse `lamp-skills pack/install`
+disposable host installation commands. They reuse `pai-skills pack/install`
 and the existing size/SHA-256 package format. They do not deploy to a device
 or enable the feature.
 
