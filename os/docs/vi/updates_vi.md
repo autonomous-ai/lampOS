@@ -67,10 +67,15 @@ chính xác từng byte của tập lệnh khởi chạy cũ và đưa nó về 
 21233 mà không cài lại gói. Nếu người dùng đã chỉnh sửa tập lệnh, trình
 cập nhật không ghi đè.
 
-Hai thay đổi có chủ đích là bỏ tên công tắc cũ khỏi chú thích trong tệp
-cấu hình bổ sung của CDN (#10932) và đổi tiêu đề lược đồ kỹ năng thành
-PhysicalAI (#10971). Mỗi phép thử chỉ áp dụng đúng thay đổi tương ứng lên
-dữ liệu cũ trước khi so sánh. Khi cần đổi nội dung, hãy rà soát phần khác
+Ba thay đổi có chủ đích là bỏ tên công tắc cũ khỏi chú thích trong tệp
+cấu hình bổ sung của CDN (#10932), đổi tiêu đề lược đồ kỹ năng thành
+PhysicalAI (#10971), và thêm `,gaze` vào `PAI_EYES_NPU` trong
+`pai-eyes.service` và `pai-npu.service` của sản phẩm, mỗi tệp kèm một dòng
+chú thích (#10797). Mỗi phép thử chỉ áp dụng đúng thay đổi tương ứng lên
+dữ liệu cũ trước khi so sánh. Tác động của thay đổi `,gaze`: có nó, pai-npu
+xin thư mục `gaze/` từ Store (hiện chưa phát hành), thử lại sau 30 giây, thời
+gian chờ nhân đôi tới tối đa 30 phút, trong lúc mắt chỉ đọc bằng lưới mặt; khi
+đưa về 21233, các unit của 21233 được ghi lại, không có `,gaze`. Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
 
