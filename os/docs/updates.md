@@ -4641,3 +4641,18 @@ renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
 `/opt/lampOS/update`. A trigger and its owner must use the same layout.
 Startup dependencies recognize the old and new spelling of one owner, and
 reject a graph containing both owners or a cycle across their names.
+
+### Forced rollback in the disposable ARM64 guest
+
+The `guest-rollback` Cargo example is a bench tool. It is never installed by
+the updater. Build it with `GUEST_ENVELOPE_SHA256` set to the independently
+reviewed digest of the signed local envelope. Use a fresh, isolated
+`m3-trusted-test` systemd guest with synthetic stores, the recovery timer
+armed, the updater already climbed and running, and the guest release and
+public key under `/opt/pai-bench`. Only in that guest, mark
+`/run/pai-guest-rollback` with `synthetic stores only`. Run the example
+outside the updater service. It checks the signed grant under the update
+lock, prepares the fenced graph and copies, checks per-person proofs and
+the updater's mount permissions, then forces withdrawal before commit.
+Discard the guest after each attempt. This does not test product startup,
+a successful commit, or a customer rollout.
