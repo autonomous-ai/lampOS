@@ -63,6 +63,8 @@ PrivateTmp=yes
 # have fails nothing. lamp-update's test the_bridge_reaches_no_other_parts_state_config_or_credentials holds every
 # product unit's paths, the private tmpfiles folders and the reset's to this list.
 # The lamp's settings and keys, its Wi-Fi, and every part's credentials (systemd's copies, one folder a unit).
+# The updater still uses the old roots. The bridge runs from /opt/pai.
+InaccessiblePaths=-/etc/lampOS -/opt/lampOS -/var/lib/lampOS -/var/lib/lampos-skills-state
 InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials
 # Each part's state. The eyes' is written %S/pai-eyes (%S is /var/lib), as pai-seen writes it, so no file names
 # that folder whole (the voice's nothing_but_the_reset_names_the_print).
