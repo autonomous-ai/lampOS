@@ -34,7 +34,9 @@ def release(folder, pin):
     return manifest, skills
 
 
+# CLI exit codes differ from pai_msgs::Level::rank.
 LEVELS = ("ok", "warn", "error", "stale")
+RANK = {"ok": 0, "stale": 1, "warn": 2, "error": 3}
 
 
 def healthy_parts(data, status):
@@ -42,16 +44,27 @@ def healthy_parts(data, status):
     health = json.loads(data)["health"]
     require(isinstance(health, dict) and status in range(len(LEVELS))
             and health["level"] == LEVELS[status], "missing or invalid health report")
-    parts = {}
-    for item in health["items"]:
-        name = item["name"]
-        require(isinstance(name, str) and name and name not in parts
-                and item["level"] in LEVELS, "invalid health item")
-        parts[name] = item["level"]
     missing = health["missing"]
-    require(isinstance(missing, list) and (parts or missing)
-            and not parts.keys() & set(missing), "invalid missing parts")
-    return {name for name, level in parts.items() if level == "ok"}
+    items = health["items"]
+    require(isinstance(missing, list) and isinstance(items, list) and (items or missing)
+            and all(isinstance(name, str) and name for name in missing)
+            and len(set(missing)) == len(missing), "invalid missing parts")
+    seen = set(missing)
+    healthy = set()
+    ranks = []
+    for item in items:
+        name, level, age = item["name"], item["level"], item.get("age_ms")
+        require(isinstance(name, str) and name and name not in seen and level in LEVELS
+                and type(age) is int and 0 <= age < 2**64, "invalid health item")
+        seen.add(name)
+        ranks.append(RANK[level])
+        # Selftest reports time since its run, not the age of a heartbeat.
+        if level == "ok" and (name == "selftest" or age <= 5000):
+            healthy.add(name)
+    require(ranks == sorted(ranks, reverse=True)
+            and RANK[health["level"]] == max(ranks + [RANK["stale"] if missing else 0]),
+            "inconsistent health report")
+    return healthy
 
 
 # The installer embeds paths, slices and the target independently of the
@@ -62,7 +75,7 @@ EXTRA_UNITS = {
     "pai-hermes-gateway.service", "pai-openclaw-gateway.service",
     "pai-skill-start-dir.service",
 }
-UNIT_INVENTORY = "product-paths-slices-v1"
+UNIT_INVENTORY = "product-paths-slices-v2"
 
 
 def observe():

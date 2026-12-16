@@ -44,7 +44,11 @@ must match its installed bytes and the updater's recorded ownership hash.
 Each capture requires pai.target alone and a running, enabled Health service
 wanted by that target. Capture fresh evidence on all three builds. Each active
 product unit and each OK health part must remain so at the next step.
-A previously failing part may recover. A missing report invalidates the
+As in the S1 check, an OK heartbeat counts through 5,000 ms inclusive.
+The selftest age measures time since its last run, so its reported level
+counts regardless of age. The containing report still has to be fresh.
+The checker rejects duplicate names, missing ages and inconsistent levels.
+Use fresh v2 captures for every stage. A previously failing part may recover. A missing report invalidates the
 capture. Only names of healthy parts are saved, never diagnostic text.
 The check covers signed product units, generated gateways, the skill start
 unit, pai.target, pai-setup-done.path, pai-region.path, pai.slice,

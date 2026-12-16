@@ -126,8 +126,8 @@ class ReturnTests(unittest.TestCase):
 
     def test_guest_observation(self):
         report = json.dumps(dict(health=dict(level="warn", missing=[], items=[
-            dict(name="body", level="warn", message="private"),
-            dict(name="voice", level="ok")])))
+            dict(name="body", level="warn", age_ms=20, message="private"),
+            dict(name="voice", level="ok", age_ms=20)])))
         with patch("guest_return.subprocess.check_output", side_effect=[
             "pai.target loaded active active Lamp\npai-health.service loaded active running Health",
             "pai-health.service enabled enabled", "pai-health.service pai.slice network.target"
@@ -139,16 +139,33 @@ class ReturnTests(unittest.TestCase):
                 self.assertIn("pai-*", call.args[0])
 
     def test_only_healthy_names_are_kept(self):
-        items = [dict(name="voice", level="ok", message="private"),
-                 dict(name="body", level="error")]
-        data = json.dumps(dict(health=dict(items=items, missing=["air"], level="stale")))
-        self.assertEqual(healthy_parts(data, 3), {"voice"})
-        for bad in (dict(health=None), dict(health=dict(level="ok", items=[], missing=[])),
-                    dict(health=dict(level="ok", items=items*2, missing=[]))):
+        items = [dict(name="body", level="error", age_ms=5),
+                 dict(name="voice", level="ok", age_ms=75, message="private")]
+        report = dict(items=items, missing=["air"], level="error")
+        data = json.dumps(dict(health=report))
+        self.assertEqual(healthy_parts(data, 2), {"voice"})
+        for bad in (None, dict(level="error", items=[], missing=[]),
+                    dict(report, items=items[::-1]), dict(report, items=items[:1]*2),
+                    dict(report, missing=["air", "air"]), dict(report, missing=["voice"]),
+                    dict(report, items=items[1:])):
             with self.assertRaises(ValueError):
-                healthy_parts(json.dumps(bad), 0)
+                healthy_parts(json.dumps(dict(health=bad)), 2)
         with self.assertRaises(ValueError):
             healthy_parts(data, 0)
+
+    def test_heartbeat_boundary_and_selftest(self):
+        def read(name, age, level="ok"):
+            item = dict(name=name, level=level, age_ms=age)
+            report = dict(level=level, items=[item], missing=[])
+            return healthy_parts(json.dumps(dict(health=report)), 0 if level == "ok" else 2)
+
+        self.assertEqual(read("voice", 5000), {"voice"})
+        self.assertEqual(read("voice", 5001), set())
+        self.assertEqual(read("selftest", 65000), {"selftest"})
+        self.assertEqual(read("selftest", 65000, "error"), set())
+        for age in (-1, None, True, 2**64):
+            with self.assertRaises(ValueError):
+                read("voice", age)
 
     def test_return(self):
         a, b, c = self.stage(1, "old"), self.stage(2, "new"), self.stage(3, "old")

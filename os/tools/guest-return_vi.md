@@ -5,6 +5,11 @@ chỉ dùng dữ liệu giả lập. Chụp lại bằng cùng phiên bản côn
 bản A (sau di chuyển), B (bản cập nhật) và C (phát hành lại nội dung A với
 số thứ tự lớn hơn). Kiểm tra chữ ký và tình trạng dịch vụ riêng trên từng bản.
 
+Chụp lại cả ba bước bằng phiên bản v2. Như S1, tín hiệu OK chỉ được
+tính khi tuổi tín hiệu không quá 5.000 ms. Riêng selftest tính thời gian từ
+lần chạy cuối nên dùng mức đã báo bất kể tuổi. Báo cáo tổng thể vẫn phải
+còn hạn. Tên trùng, thiếu tuổi hoặc mức không nhất quán đều bị từ chối.
+
 Lệnh `guest_return.py capture` yêu cầu pai.target hoạt động, lampos.target
 không hoạt động và pai-health.service đang chạy, được bật và nằm trong
 Wants của pai.target. Báo cáo sức khỏe phải có dữ liệu. Chỉ lưu tên thành
