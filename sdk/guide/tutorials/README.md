@@ -25,6 +25,8 @@ Three tracks, each a few minutes a step, on a robot or a simulated one.
 
 ## Part 2: Code your robot
 
+Start with the [JavaScript and TypeScript examples](../../js/README.md) or follow the Python lessons below.
+
 1. [Connect](01-connect.md): your first program.
 2. [Topics](02-topics.md): listen to the joints, read a kept value.
 3. [Services](03-services.md): say one word, request one nod.
