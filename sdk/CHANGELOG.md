@@ -48,7 +48,7 @@ MCP lists `robot_*` tools and accepts existing `lamp_*` calls with the same perm
 
 The simulator and bridge set both `PAI_APP` and `LAMP_APP` so `pai.deployed()` works with either name.
 
-- The apps guide has a Run your app section: the second install (`lampos`), `app.json`, `pai app check` and a run against `FakeLamp`. `pai deploy` of an app's folder is refused, saying the simulator runs no apps.
+- The apps guide has a Run your app section: the second install (`lampos`), `app.json`, `pai app check` and a run against `FakeLamp`. When a program entry is missing and the folder contains `app.json` and `src/`, `pai deploy` explains how to try the app with `FakeLamp`.
 
 ## 0.1.113rc3 · release candidate 3
 
