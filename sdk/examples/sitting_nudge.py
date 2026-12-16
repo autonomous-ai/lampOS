@@ -7,6 +7,16 @@ import time
 
 import pai
 
+HELD_S = 20  # someone ends 5 s after the last sight once the room is seen empty; a leaving waits 20 s
+
+
+def present(message, held):
+    """Someone at the lamp, held through a pause: a leaving is nobody_s 20 or more."""
+    if not isinstance(message, dict):
+        return False
+    nobody_s = message.get("nobody_s")
+    return message.get("someone") is True or (held and isinstance(nobody_s, int) and nobody_s < HELD_S)
+
 
 def main(address=None, minutes=50):
     if not math.isfinite(minutes) or minutes <= 0:
@@ -22,7 +32,7 @@ def main(address=None, minutes=50):
                     if messages.dropped != dropped or (previous is not None and now - previous >= 3):
                         since = None
                     previous, dropped = now, messages.dropped
-                    if not isinstance(message, dict) or message.get("someone") is not True:
+                    if not present(message, since is not None):
                         since = None
                         continue
                     since = now if since is None else since
@@ -35,7 +45,7 @@ def main(address=None, minutes=50):
                         raise RuntimeError(f"Nod was not sent: {body!r}")
                     fresh = next(messages, None)  # Recheck after the possibly slow nod reply.
                     if (messages.dropped != dropped or time.monotonic() - previous >= 3
-                            or not isinstance(fresh, dict) or fresh.get("someone") is not True):
+                            or not present(fresh, True)):
                         print("Presence changed or became unknown; no speech submitted.")
                         return
                     reply = pai.call("voice/say", {"skill": "kit-demo", "text": "How about a quick stretch?",
