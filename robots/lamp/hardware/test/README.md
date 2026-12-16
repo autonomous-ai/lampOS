@@ -138,7 +138,7 @@ the lamp) and says every step on its speaker. The Mac only starts runs and
 collects results, so one person keeps several lamps going at once:
 
 ```bash
-export LAMP_PASS=<lamp password> STEPS=<steps.sh from lamp-voice> STEPS_SHA=<its sha256> PROMPTS=prompts
+export LAMP_PASS=<lamp password> STEPS=<steps.sh from main> STEPS_SHA=<its sha256> PROMPTS=prompts
 tools/factory-lamp.sh start 3e83 29e7 75c9     # unset lamps: ~20 s each over its hotspot, then the next
 tools/factory-lamp.sh follow 3e83              # optional: watch one lamp's run
 # … set every lamp up from the app (iPhone Auto-Join off) …

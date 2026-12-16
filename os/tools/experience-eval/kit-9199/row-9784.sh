@@ -46,7 +46,7 @@ set -u
 NAME=row-9784 ISSUE=9784 HOLDER=seventh MACVOL=70
 KIT_HOME=${KIT_HOME:-$HOME/lamp-rows/seventh-9784}   # YES file, frozen copies, out-*, posts.txt: never in a repo
 LOCK_SHA=4595f83830aa   # lamp-lock-keep.sh (Sixth 8 Dec 17:53): lamp-lock.sh + KEEP in run mode
-# Or the repository's own os/tools/lamp-lock.sh as on lamp-voice (Core Loop, 11 Dec, #10173): the kit uses only its
+# Or the repository's own os/tools/lamp-lock.sh as on main (Core Loop, 11 Dec, #10173): the kit uses only its
 # status/try/renew/release, which the two share (KEEP is only lamp-lock-keep.sh's run mode), for a Mac without Seventh's copy.
 LOCK_SHA_REPO=a55b878c0665
 # ---- AB=1's arm B, pinned (this file is in the kit sha: an edit is a new kit and a new YES). One line a unit:
@@ -129,7 +129,7 @@ case ${AB_ARM:-9861} in
     AB_B=( "lamp-voice 7282f6fa1d65b45f6b44f8147ca755123ad42bb0e31210cbda6d978337007e15 LAMP_NAME_ALONE_LOOKS=on LAMP_NAME_ALONE_GREETED=on LAMP_CALLED_NAME_JOINS=on" )
     [[ -n ${AB:-} ]] && SCENES=${SCENES:-B,G} ;;
   # coreb (11 Dec, Core Loop, #10173, the PM 11:17): the core loop's fixes on together, on build 19326's source
-  # (7e3298cebc) + #9941's look and #10037's greeted name (16 commits from lamp-voice) + #10108's join + a test: branch
+  # (7e3298cebc) + #9941's look and #10037's greeted name (16 commits from main) + #10108's join + a test: branch
   # core-loop/name-look-joins-19326. B = the look, the greeted name, the join, and #9922's and #9957's going-on declines
   # (in 19326's source). Every scene, so the bare-name row and every lane's scene-hour total come from one run.
   # Run with PAIRS=2 (about 2 h 45 min).

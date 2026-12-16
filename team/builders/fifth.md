@@ -14,10 +14,10 @@ the owner chose; it is not a place in a line.
 
 ## Branches it may push
 
-- `lamp-fifth`: finished work, rebased on `origin/lamp-voice`.
+- `lamp-fifth`: finished work, rebased on `origin/main`.
 - `fifth/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -42,7 +42,7 @@ Never `lamp-voice`, and never another builder's branch.
 ## It may not
 
 - Touch lamp-4ace, another builder's branch, or another crate unless a
-  task says so; push to `lamp-voice`.
+  task says so; push to `main`.
 - Cut lamp-52e6's power, or move it without first saying what will move.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the

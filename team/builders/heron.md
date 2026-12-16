@@ -17,10 +17,10 @@ it where it must be.
 
 ## Branches it may push
 
-- `lamp-heron`: its log, rebased on `origin/lamp-voice`.
+- `lamp-heron`: its log, rebased on `origin/main`.
 - `heron/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -45,8 +45,8 @@ Never `lamp-voice`, and never another builder's branch.
 ## It may not
 
 - Touch any lamp but `lamp-fc4b`, or that one before the first builder has
-  taken this file onto `lamp-voice`; another builder's branch or crates;
-  push to `lamp-voice`.
+  taken this file onto `main`; another builder's branch or crates;
+  push to `main`.
 - Stop, replace or install a part or service on `lamp-fc4b` without first
   writing down what it runs and backing it up, as "Setting up a lamp" says.
 - Cut `lamp-fc4b`'s power, or move it without first saying what will move.

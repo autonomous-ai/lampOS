@@ -18,10 +18,10 @@ not a place in a line. The first builder corrects it where it must be.
 
 ## Branches it may push
 
-- `lamp-backend`: its log, rebased on `origin/lamp-voice`.
+- `lamp-backend`: its log, rebased on `origin/main`.
 - `backend/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -73,7 +73,7 @@ The cloud side of what a lamp says and what it costs.
 - Touch any lamp until one is named here, or a lamp's owner and its person say yes for that one action.
 - Cut a lamp's power, or move it without first saying what will move.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Copy anything from the private backend or app repositories into this
   public repository: no code, hosts, collections, credentials, message-link
   details or keys. Field names and their meanings only.

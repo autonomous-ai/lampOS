@@ -36,10 +36,10 @@ behaviour.
 
 ## Branches it may push
 
-- `lamp-seventh`: finished work, rebased on `origin/lamp-voice`.
+- `lamp-seventh`: finished work, rebased on `origin/main`.
 - `seventh/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -70,7 +70,7 @@ Never `lamp-voice`, and never another builder's branch.
   Tests on lamp-52e6 follow the loan rules above; never any other lamp.
 - Cut a lamp's power, or move it without first saying what will move.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the
   owner's yes.

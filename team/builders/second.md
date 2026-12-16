@@ -21,10 +21,10 @@ by Fri 11 Dec 18:00 ([#9658](https://github.com/autonomous-ai/physical-ai/issues
 
 ## Branches it may push
 
-- `lamp-second`: finished work, rebased on `origin/lamp-voice`.
+- `lamp-second`: finished work, rebased on `origin/main`.
 - `second/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -51,7 +51,7 @@ Its earlier work: the end-of-turn model's speed (1), the stop listener (3), the 
   builder, who runs it on lamp-dbda (joining.md, "The ready line" and
   "One pull request per task").
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the
   owner's yes.

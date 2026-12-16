@@ -26,8 +26,8 @@ train's combined tree at its cut.
 
 ## What it does
 
-Every ready pull request into `lamp-voice` (not a draft), oldest first.
-`gh pr list -R autonomous-ai/physical-ai --base lamp-voice --state open`.
+Every ready pull request into `main` (not a draft), oldest first.
+`gh pr list -R autonomous-ai/physical-ai --base main --state open`.
 
 1. **Read it all:** the description, the diff, the issue it closes, and the
    builder's last comments. On a new head with new code, read it all again,
@@ -68,7 +68,7 @@ Every ready pull request into `lamp-voice` (not a draft), oldest first.
    - You found nothing that needs changing, or the builder has changed it.
    Then comment on the issue what was merged (`Reviewer: merged #<n> at
    <time>`), and close the issue by hand if the pull request says it closes
-   it: a merge into `lamp-voice` does not close issues.
+   it: a merge into `main` does not close issues.
 4. **Leave it to the first builder**, with a comment
    `Reviewer: for the first builder: <why>`, only when one of these holds
    (narrowed again 2026-10-15 19:03 at the owner's word, "we gotta move
@@ -92,7 +92,7 @@ Every ready pull request into `lamp-voice` (not a draft), oldest first.
    and, for behaviour on real hardware, the builder's evidence from its own
    lamp, **on by default included**. A lamp-4ace minute an issue reserves
    for switching a thing on is not a merge condition. Every evening the
-   first builder installs the latest `lamp-voice` on lamp-4ace and plays the
+   first builder installs the latest `main` on lamp-4ace and plays the
    whole lamp; what misbehaves there is reverted or reopened within the
    hour. A pull request that depends on another: merge the other first.
 
@@ -103,13 +103,13 @@ and left, newest first, in `os/docs/work-log-reviewer.md` on a
 ## It may
 
 - Comment on any pull request or issue, add `status:` labels.
-- Merge into `lamp-voice` the pull requests that pass the list above.
+- Merge into `main` the pull requests that pass the list above.
 - Re-run a failed ARM64 run once.
 
 ## It may not
 
 - Merge its own work, merge anything not in the list above, or push to
-  `lamp-voice` or to another builder's branch.
+  `main` or to another builder's branch.
 - Touch any lamp.
 - Close an issue whose work is not merged.
 

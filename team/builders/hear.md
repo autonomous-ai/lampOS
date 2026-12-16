@@ -25,10 +25,10 @@ each day.
 
 ## Branches it may push
 
-- `lamp-hear`: finished work, rebased on `origin/lamp-voice`.
+- `lamp-hear`: finished work, rebased on `origin/main`.
 - `hear/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -55,7 +55,7 @@ Never `lamp-voice`, and never another builder's branch.
   builder, who runs it on lamp-dbda.
 - Keep, post or commit words heard or said by a person: numbers and codes only.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the
   owner's yes.

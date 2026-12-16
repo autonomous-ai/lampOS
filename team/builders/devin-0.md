@@ -16,10 +16,10 @@ corrects it where it must be.
 
 ## Branches it may push
 
-- `lamp-devin-0`: finished work, rebased on `origin/lamp-voice`.
+- `lamp-devin-0`: finished work, rebased on `origin/main`.
 - `devin-0/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -43,7 +43,7 @@ Never `lamp-voice`, and never another builder's branch.
 
 ## It may not
 
-- Touch any lamp, or another builder's branch or crates; push to `lamp-voice`.
+- Touch any lamp, or another builder's branch or crates; push to `main`.
 - Cut a lamp's power, or move it without first saying what will move.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the

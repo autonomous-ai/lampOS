@@ -16,10 +16,10 @@ corrects it where it must be.
 
 ## Branches it may push
 
-- `lamp-eighth`: finished work, rebased on `origin/lamp-voice`.
+- `lamp-eighth`: finished work, rebased on `origin/main`.
 - `eighth/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -50,7 +50,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Touch a lamp outside a slot the lead's `[slot]` post gives it.
 - Cut a lamp's power, or move it without first saying what will move.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the
   owner's yes.

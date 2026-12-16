@@ -12,7 +12,7 @@ const WORKFLOW=384179159;
 const ZONE='Asia/Ho_Chi_Minh';
 const JOB='lampOS — promote a tested release to the stable feed';
 const STEP='verify the published release and replace the stable envelope';
-const QUERY=`${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&branch=lamp-voice&per_page=100`;
+const QUERY=`${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&branch=main&per_page=100`;
 const MAX_BYTES=4*1024*1024, MAX_SCAN_MS=120000, MAX_READS=100;
 // These pin the receipt and workflow contract, not the safety of a release.
 export const CONTRACT_HASHES=Object.freeze({
@@ -65,7 +65,7 @@ export function parseReceipt(log,run,attempt,step) {
 }
 
 function runRow(value) {
-  requireThat(value.workflow_id===WORKFLOW&&value.event==='workflow_dispatch'&&value.head_branch==='lamp-voice');
+  requireThat(value.workflow_id===WORKFLOW&&value.event==='workflow_dispatch'&&value.head_branch==='main');
   requireThat(value.repository?.full_name==='autonomous-ai/physical-ai'&&value.head_repository?.full_name==='autonomous-ai/physical-ai');
   requireThat(value.status==='completed'&&CONCLUSIONS.has(value.conclusion),'unsettled');
   const created=stamp(value.created_at),updated=stamp(value.updated_at);

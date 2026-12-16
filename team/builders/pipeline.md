@@ -63,7 +63,7 @@ from the last ten runs (`gh run view <id> --log`). Then, for example:
   crates, still one test at a time inside a job, as on a lamp's few cores);
 - keep a build cache that survives between runs;
 - test what a pull request changes and what depends on it, while a full run
-  on every merge into `lamp-voice` and every night keeps everything
+  on every merge into `main` and every night keeps everything
   covered.
 
 Show the before and after on three real pull requests, and that no test was
@@ -80,7 +80,7 @@ dropped: compare the list of tests run.
 
 - Change what any product code does, or what a test checks.
 - Review or merge other builders' pull requests: reviews are the reviewers'.
-- Push to `lamp-voice` or another builder's branch. Its work goes as pull
+- Push to `main` or another builder's branch. Its work goes as pull
   requests, which the reviewer or the first builder merges.
 - Spend money or change the repository's settings without the owner's yes.
 

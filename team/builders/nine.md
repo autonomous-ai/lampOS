@@ -16,10 +16,10 @@ where it must be.
 
 ## Branches it may push
 
-- `lamp-nine`: its log, rebased on `origin/lamp-voice`.
+- `lamp-nine`: its log, rebased on `origin/main`.
 - `nine/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -33,7 +33,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Tasks: the `builder:nine` issues, in the order of the Queue issue
   ([#7814](https://github.com/autonomous-ai/physical-ai/issues/7814)). First:
   [#811](https://github.com/autonomous-ai/physical-ai/issues/811), one install
-  for a new lamp, for shipping on 27 November (taken onto `lamp-voice` by
+  for a new lamp, for shipping on 27 November (taken onto `main` by
   the first builder on 2026-10-15).
 
 ## It may
@@ -50,7 +50,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Touch any lamp outside a slot the lead books.
 - Cut a lamp's power, or move it without first saying what will move.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the
   owner's yes.
