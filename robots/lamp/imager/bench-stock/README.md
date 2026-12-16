@@ -16,6 +16,8 @@ a previously seeded root or a private signing key.
    guest channel at /opt/pai-bench and the observer only. Run
    `python3 -IB /media/seed/observe.py seed` once, then capture the
    per-person proof with the migration observer before normal boot.
+   Seeding waits up to 30 seconds for the live memory service to open
+   its socket, then stops the writer before the baseline.
    Discard a failed seed and restart from the clean stock copy.
 4. On normal boot run `python3 -IB /media/seed/observe.py boot` before
    the updater handoff. After a successful authorized migration use
