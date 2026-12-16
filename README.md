@@ -26,7 +26,9 @@ Welcome to the age of agentic robotics.
 
 ## Set up your robot
 
-Install the CLI:
+On Windows, open PowerShell in the cloned repository and run `python -m pip install ./sdk/python` with Python 3.10 or newer.
+
+On macOS or Linux, install the CLI:
 
 ```sh
 curl -LsSf https://autonomous.ai/pai | sh
@@ -72,11 +74,13 @@ robot.say("Hello, world")
 robot.gesture("nod")
 ```
 
-In JavaScript, install the SDK:
+In JavaScript (Node.js 22+), install the SDK:
 
 ```sh
 npm install @autonomous-ai/physical-ai@0.1.113-rc.3
 ```
+
+Using the simulator? Copy the `ROBOT` assignment printed by `pai hello` into your terminal before running this example as `node first.mjs`.
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
