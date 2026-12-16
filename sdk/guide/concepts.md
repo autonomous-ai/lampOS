@@ -261,3 +261,40 @@ senses yourself, in a second terminal with its printed `export ROBOT=…` line
 pai pub room/presence '{"someone": false, "nobody_s": 90}'
 pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
+
+### Play the room yourself
+
+Use only the address printed by `pai sim`. Start one program at a time. In another terminal with
+the same environment and `ROBOT`, run the matching block. Watch the simulator terminal for the result.
+Press Ctrl-C in the program terminal before trying the next one.
+
+**Light that listens** or **A little dance**. Send ten seconds of music with a beat.
+Look for light levels 1, 2 and 3 or wait for the dance program to print `danced`.
+
+```sh
+python - <<'PY'
+import time, pai
+with pai.connect():
+    for i in range(100):
+        if i % 5 == 0:
+            pai.publish("ears/classes", {"scores": {"music": 0.9}})
+        pai.publish("ears/level", {"level_db": -12 if i % 6 == 0 else -36,
+                                  "floor_db": -60, "own_voice": False})
+        time.sleep(0.1)
+PY
+```
+
+**Look this way**. The simulated body follows a face only while listening or speaking.
+Put it in a listening pose and show the same face several times. Look for `looks at the face`.
+
+```sh
+python - <<'PY'
+import time, pai
+face = dict(id="demo", xmin=.1, xmax=.3, ymin=.2, ymax=.6, confidence=.9)
+with pai.connect():
+    print(pai.call("body/mood", {"mood": "listening", "level": 128}))
+    for _ in range(6):
+        pai.publish("humans/faces/tracked", {"faces": [face]})
+        time.sleep(.15)
+PY
+```
