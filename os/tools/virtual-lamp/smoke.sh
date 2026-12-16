@@ -67,12 +67,12 @@ echo "smoke: paired the way a real lamp is: the printed command, run on the host
 LAMPOS_HOME="$FOLDER/sdk" node --input-type=module -e "
 import { Lamp } from '$HERE/sdk/js/src/index.js';
 const lamp = await Lamp.connect();
-console.log('smoke: connected, grants:', [...(pai.grants ?? [])].join(',') || '(listed by hello)');
-await pai.gesture('nod', { wait: true });
+console.log('smoke: connected, grants:', [...(lamp.grants ?? [])].join(',') || '(listed by hello)');
+await lamp.gesture('nod', { wait: true });
 console.log('smoke: gesture nod played');
-await pai.withLease(['body'], () => pai.movePoses([{ pitch: 6, yaw: 8 }, { pitch: 4, roll: 8 }], { wait: true }));
+await lamp.withLease(['body'], () => lamp.movePoses([{ pitch: 6, yaw: 8 }, { pitch: 4, roll: 8 }], { wait: true }));
 console.log('smoke: movePoses played');
-await pai.close?.();
+await lamp.close?.();
 process.exit(0);
 " || fail "the host SDK could not drive the lamp"
 # With NO key the same lamp takes a program of yours (a second container, the kit's door only).
