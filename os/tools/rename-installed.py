@@ -118,6 +118,12 @@ class Replay:
             text = re.sub(r' lamp-apps \(development\).*? lamp-bridge \(core\)',
                           ' lamp-bridge (optional)', text)
         text = self.paths.sub(lambda m: self.roots.get(m[0], m[0]), text)
+        # The fixed updater's sandbox can write only the original bus.
+        # Keep that directory real and give the product one root alias.
+        # On replay, normalize just these two rows before the ordinary pass.
+        bus_file = path in (PRODUCT + "lampos.conf", PRODUCT + "pai.conf")
+        if bus_file:
+            text = text.replace("L /run/pai-bus - - - - /run/lampos-bus\n", "")
         text = re.sub(r"(/run/|/var/lib/|%S/|(?:Runtime|State)Directory=)lampos-(?!update\b)",
                       r"\1pai-", text)
         text = re.sub(r"(?<![\w-])lampapp-", "paiapp-", text)
@@ -147,6 +153,12 @@ class Replay:
             if path.endswith("/lampos.conf"):
                 text = re.sub(r"(?<= )lampos(?:-memory)?(?= )",
                               lambda m: self.accounts[m[0]], text)
+        if bus_file:
+            row = "d /run/pai-bus 2770 root pai -\n"
+            if text.count(row) != 1:
+                raise ValueError(f"{path}: expected one bus root")
+            text = text.replace(row, "d /run/lampos-bus 2770 root pai -\n"
+                                     "L /run/pai-bus - - - - /run/lampos-bus\n")
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
