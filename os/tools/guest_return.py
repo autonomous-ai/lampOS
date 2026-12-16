@@ -84,6 +84,31 @@ def observe():
     return active, enabled, wanted, healthy_parts(report.stdout, report.returncode)
 
 
+def manifest_hashes(manifest):
+    parts = dict(manifest)
+    del parts["sequence"]
+    payload = sha(json.dumps(parts, sort_keys=True).encode())
+    parts["files"] = [f for f in parts["files"] if f["name"] != BUNDLE]
+    parts["units"] = [u for u in parts["units"]
+                      if (u["lamp"], u["unit"]) != ("product", "pai-health.service")]
+    return payload, sha(json.dumps(parts, sort_keys=True).encode())
+
+
+def checked_capture(path, folder, pin):
+    # The pin comes from the signer, never from the captured guest evidence.
+    sample = json.loads(Path(path).read_bytes())
+    manifest, skills = release(Path(folder), pin)
+    require(sample["pin"] == pin and sample["installed"] ==
+            {key: manifest[key] for key in ("sequence", "commit")}, "wrong signed build")
+    require([unit["sha256"] for unit in manifest["units"]
+             if unit["lamp"] == "product" and unit["unit"] == "pai-health.service"]
+            == [sample["health"]], "wrong signed health unit")
+    require(sample["skills"] == skills, "wrong signed skill digest")
+    require((sample["payload"], sample["unchanged"]) == manifest_hashes(manifest),
+            "wrong signed payload")
+    return sample
+
+
 def capture(folder, pin, root, active, enabled, wanted, healthy):
     manifest, skills = release(folder, pin)
     # Observe deployed units, excluding transient instances and outside services.
@@ -123,21 +148,17 @@ def capture(folder, pin, root, active, enabled, wanted, healthy):
         require(path.resolve().is_relative_to((root / SKILLS[1:]).resolve())
                 and not path.is_symlink() and sha(path.read_bytes()) == digest
                 and state["settings"].get(name) == digest, "skill bytes or ownership hash differs")
-    parts = dict(manifest)
-    del parts["sequence"]
-    payload = sha(json.dumps(parts, sort_keys=True).encode())
-    parts["files"] = [f for f in parts["files"] if f["name"] != BUNDLE]
-    parts["units"] = [u for u in parts["units"]
-                      if (u["lamp"], u["unit"]) != ("product", unit.name)]
+    payload, unchanged = manifest_hashes(manifest)
     return dict(pin=pin, installed=installed, previous=state.get("previous"),
                 unit_inventory=UNIT_INVENTORY,
                 migration=rename["sequence"], active=sorted(active), skills=skills,
                 enabled=sorted(enabled), wanted=sorted(wanted), healthy=sorted(healthy),
                 health=sha(health), health_body=body, payload=payload,
-                unchanged=sha(json.dumps(parts, sort_keys=True).encode()))
+                unchanged=unchanged)
 
 
 def compare(a, b, c, *, skills_only=False):
+    """Structural check only. The host CLI first verifies all three exports."""
     require(all(stage.get("unit_inventory") == UNIT_INVENTORY for stage in (a, b, c)),
             "incomplete unit inventory, recapture all stages")
     first, second, third = [x["installed"]["sequence"] for x in (a, b, c)]
@@ -209,9 +230,11 @@ def main(mode, *args):
                 "wrong guest")
         subprocess.run(["systemd-detect-virt", "--vm", "--quiet"], check=True)
         return capture(Path(folder), pin, Path("/"), *observe())
-    files = [json.loads(Path(p).read_bytes()) for p in args]
     if mode in ("update", "skills-only"):
-        return {mode: compare(*files, skills_only=mode == "skills-only")}
+        require(len(args) == 9, "expected three capture, export and pin triples")
+        stages = [checked_capture(*args[i:i+3]) for i in (0, 3, 6)]
+        return {mode: compare(*stages, skills_only=mode == "skills-only")}
+    files = [json.loads(Path(p).read_bytes()) for p in args]
     if mode == "restore":
         return restore(*files)
     if mode == "people":

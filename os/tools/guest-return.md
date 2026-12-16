@@ -24,7 +24,19 @@ umask 077
 python3 guest_return.py capture /opt/pai-bench/build "$PIN" > A.json
 ```
 
-On the host run `python3 guest_return.py update A.json B.json C.json`.
+On the host use the three independently verified public exports and the
+signer's envelope SHA-256 values. Never take these pins from guest captures.
+Each export needs lampos-manifest.json and lamp-product-skills.
+
+```sh
+python3 guest_return.py update A.json "$A_EXPORT" "$A_PIN" \
+  B.json "$B_EXPORT" "$B_PIN" C.json "$C_EXPORT" "$C_PIN"
+```
+
+The command checks every capture against its export before comparing
+stages, including the sequence and commit, envelope hash, Health unit hash
+and every skill digest. Calling the Python compare function alone only checks
+relationships among captures. Keep independent signature verification.
 It requires exact predecessor receipts, B and C grant pins, the same
 migration sequence, enabled product units and pai.target wants, the same A and C
 manifest payload, and one changed document on B. Every bundled skill
@@ -47,7 +59,7 @@ comparison alone cannot establish service health or signature validity.
 
 For the earlier skills-only exports (21612–21614), the ordinary updater
 advances installed without replacing previous. Run
-`python3 guest_return.py skills-only A.json B.json C.json` for this diagnostic.
+the same command with `skills-only` in place of `update` for this diagnostic.
 It requires an unchanged health unit and unchanged previous throughout.
 It cannot satisfy the service switch check. Both modes report sequence,
 envelope hash, installed health unit hash and installed skill hash per stage.

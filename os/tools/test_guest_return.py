@@ -1,12 +1,13 @@
 import base64
 import json
+import shutil
 import tempfile
 import unittest
 from subprocess import CompletedProcess
 from unittest.mock import patch
 from pathlib import Path
 
-from guest_return import BUNDLE, SKILLS, capture, compare, healthy_parts, observe, people, sha
+from guest_return import BUNDLE, SKILLS, capture, compare, healthy_parts, main, observe, people, sha
 
 
 class ReturnTests(unittest.TestCase):
@@ -47,6 +48,39 @@ class ReturnTests(unittest.TestCase):
         intent = {"pai-health.service", "pai-body.service", "pai-voice.service"}
         return capture(self.root, sha(data), self.root, {"pai.target", "pai-health.service",
                        "pai-voice.service"}, intent, intent, {"voice"})
+
+    def test_host_requires_independent_export_for_every_capture(self):
+        args = []
+        for seq, text in enumerate(("old", "new", "old"), 1):
+            sample = self.stage(seq, text)
+            folder = self.root / str(seq)
+            folder.mkdir()
+            for name in ("lampos-manifest.json", BUNDLE):
+                shutil.copy(self.root / name, folder)
+            path = folder / "capture.json"
+            path.write_text(json.dumps(sample))
+            args.extend((path, folder, sample["pin"]))
+        self.assertEqual(len(main("update", *args)["update"]), 3)
+        with self.assertRaises(ValueError):
+            main("update", *args[::3])
+        for offset in (0, 3, 6):
+            path = args[offset]
+            original = json.loads(path.read_bytes())
+            for key, wrong in (("skills", {SKILLS+"one/SKILL.md": "0"*64}),
+                               ("health", "0"*64), ("pin", "0"*64),
+                               ("installed", dict(original["installed"], sequence=99)),
+                               ("unchanged", "0"*64), ("payload", "0"*64)):
+                path.write_text(json.dumps(dict(original, **{key: wrong})))
+                with self.assertRaisesRegex(ValueError, "wrong signed"):
+                    main("update", *args)
+            path.write_text(json.dumps(original))
+            wrong_pin = list(args)
+            wrong_pin[offset+2] = "0"*64
+            with self.assertRaisesRegex(ValueError, "envelope pin mismatch"):
+                main("update", *wrong_pin)
+        (args[4] / BUNDLE).write_text("substituted")
+        with self.assertRaisesRegex(ValueError, "wrong product skills bundle"):
+            main("update", *args)
 
     def test_recovery_and_regression(self):
         a, b, c = self.stage(1, "old"), self.stage(2, "new"), self.stage(3, "old")

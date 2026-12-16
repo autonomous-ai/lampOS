@@ -10,7 +10,12 @@ không hoạt động và pai-health.service đang chạy, được bật và n�
 Wants của pai.target. Báo cáo sức khỏe phải có dữ liệu. Chỉ lưu tên thành
 phần đạt mức OK, không ghi thông báo chẩn đoán.
 
-Lệnh `guest_return.py update A.json B.json C.json` so sánh từng bước.
+Trên máy chủ, chạy lệnh trong [hướng dẫn](guest-return.md) với ba bộ
+tham số. Mỗi bộ gồm tệp JSON thu từ máy ảo, thư mục phát hành công khai
+đã xác minh và mã SHA-256 do bên ký cung cấp độc lập. Không lấy mã từ
+máy ảo. Lệnh kiểm tra số thứ tự, mã commit, mã băm gói phát hành, tệp
+dịch vụ Health và từng tệp kỹ năng trước khi so sánh các bước. Vẫn phải
+xác minh chữ ký riêng. Hàm compare chỉ so sánh giữa các bước.
 Giữ nguyên danh sách đơn vị sản phẩm được bật và danh sách Wants của
 pai.target trong phạm vi sản phẩm. Mỗi đơn vị đang hoạt động và mỗi thành
 phần OK phải tiếp tục như vậy ở bước sau. Thành phần lỗi được phép phục hồi.
