@@ -11,6 +11,16 @@ từ 7 đến 50 đơn vị, bộ điều khiển giữ mục tiêu mới trong 
 đây không phải lần kẹt lặp lại ở cùng vị trí. Quy tắc này áp dụng cả
 khi khớp kẹt ngay trước lúc tay gập xong (#8659).
 
+Điểm tựa được giữ có thể chỉ là một bàn tay hoặc vật đã được lấy đi, nên
+sau 3 phút, rồi cứ 5 phút một lần, bộ điều khiển thử gập lại: mục tiêu hạ
+10 đơn vị mỗi giây và không bao giờ thấp hơn khớp quá 12 đơn vị. Nếu khớp
+đi theo, tay hạ xuống vị trí gập; nếu khớp đứng yên nửa giây, điểm tựa
+được giữ nguyên.
+
+Khi đứng: nếu việc nới mục tiêu đứng không làm giảm tải và khớp vẫn thiếu
+hơn 20 (tối đa 80) đơn vị với tải trên 150 thêm 60 giây, bộ bảo vệ tải coi
+đó là quá tải: đèn ngồi xuống và thả lỏng tay sau khi gập.
+
 Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ trước đó sau
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 

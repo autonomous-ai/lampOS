@@ -1251,6 +1251,12 @@ elbow holds 3 short at 24 and is left as it is.
   its measured stand and is not eased again that run, said once: `elbow_pitch
   eased stand did not lower its load: goal 2565, held at 2525, load 172
   (over 150); back to its stand goal 2600, not eased again this run`.
+- With the strain guard, a joint still more than 20 counts (and at most 80)
+  short of that measured stand at a load over 150 for another 60 s of
+  counted steps is a strain (#8659): the lamp sits down, `sat down:
+  elbow_pitch pushed short of its stand, load 172, after its ease did not
+  help`, its arm is let go once down, and it counts toward the seat like
+  any strained sit-down.
   lamp-74ff on 13508 (19:57 to 20:05) eased 2,562 to 2,527 to 2,494 and
   drooped ~40 under each at the same load of 164 to 172: an ease that
   doesn't lower the load only lowers the lamp. The strain guard and the
@@ -3786,7 +3792,12 @@ the joint was aiming at its measured fold, and the stall was neither a
 hand carrying the joint away nor a repeated stop at the same position
 (#8659). This also covers a stall just before the fold ends. The saved
 pose stays unchanged. A joint lifted by hand still returns toward its
-previous resting goal after the hold and yields again if necessary. On lamp-52e6 on
+previous resting goal after the hold and yields again if necessary. A stop
+kept this way may have been a hand or something since taken away, so three
+minutes on, and then every five, the fold is tried again: the goal goes down
+10 counts a second and never more than 12 under the joint. A joint that
+follows comes down onto its fold; one that does not move for half a second
+keeps its stop. On lamp-52e6 on
 2026-10-15 a hand lifted the folded elbow 103 counts; held there for good,
 the next start found it 99 counts off its way and the lamp would not
 stand. Otherwise it is held there
