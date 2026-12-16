@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+modprobe isofs
+mkdir -p /run/systemd/system/multi-user.target.wants
+cp /bench-observe /run/bench-observe
+cat >/run/systemd/system/bench-observer.service <<'UNIT'
+[Unit]
+Description=Offline Orange Pi bench
+After=local-fs.target
+[Service]
+Type=simple
+ExecStart=/bin/bash /run/bench-observe
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/hvc0
+UNIT
+ln -s ../bench-observer.service /run/systemd/system/multi-user.target.wants/bench-observer.service
