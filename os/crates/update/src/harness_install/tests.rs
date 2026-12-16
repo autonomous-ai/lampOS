@@ -73,7 +73,7 @@ impl Lamp {
     }
     /// Harness's link and the file it names, both under the root.
     fn harness_there(&self) {
-        let target = self.root.path().join("var/lib/lampos-tasks/.local/bin");
+        let target = self.root.path().join("var/lib/pai-tasks/.local/bin");
         fs::create_dir_all(&target).unwrap();
         fs::write(target.join("harness"), "").unwrap();
         self.harness_link();
@@ -81,7 +81,7 @@ impl Lamp {
     /// Harness's link alone: dangling unless its target is there too.
     fn harness_link(&self) {
         symlink(
-            "/var/lib/lampos-tasks/.local/bin/harness",
+            "/var/lib/pai-tasks/.local/bin/harness",
             self.root.path().join("usr/local/bin/harness"),
         )
         .unwrap();
@@ -186,7 +186,7 @@ fn the_switch_off_changes_nothing_and_says_no_harness() {
 
 /// Missing: `absent` at start (revision 1), then a round starts the one-shot
 /// without waiting and says `installing`; a round soon after starts no
-/// second; the one-shot installs, reads the version and starts lamp-tasks.
+/// second; the one-shot installs, reads the version and starts pai-tasks.
 /// No Harness at boot and no daemon: no `service install`, no `start`.
 #[test]
 fn the_switch_on_installs_harness_when_missing_and_never_starts_its_daemon() {
@@ -255,13 +255,13 @@ fn the_switch_on_installs_harness_when_missing_and_never_starts_its_daemon() {
         .iter()
         .find(|line| line.contains(install::HARNESS_INSTALLER))
         .unwrap();
-    assert!(installer.starts_with("runuser -u lampos -- env HOME=/var/lib/lampos-tasks"));
+    assert!(installer.starts_with("runuser -u pai -- env HOME=/var/lib/pai-tasks"));
     assert!(!installer.contains("HARNESS_METADATA_URL"), "{installer}");
     assert!(
         log.iter().any(|line| line
-            == "ln -sfn /var/lib/lampos-tasks/.local/bin/harness /usr/local/bin/harness")
+            == "ln -sfn /var/lib/pai-tasks/.local/bin/harness /usr/local/bin/harness")
     );
-    assert_eq!(log.last().unwrap(), "systemctl restart lamp-tasks.service");
+    assert_eq!(log.last().unwrap(), "systemctl restart pai-tasks.service");
     for never in ["service install", "harness start", "enable-linger"] {
         assert!(!runs.ran(never), "{never}: {log:?}");
     }
@@ -354,7 +354,7 @@ fn a_failed_install_is_recorded_without_blocking_and_tried_again() {
         ("failed", Some("installer"))
     );
     assert!(!runs.ran("ln -sfn"), "no link to nothing");
-    assert!(!runs.ran("lamp-tasks.service"));
+    assert!(!runs.ran("pai-tasks.service"));
     let text = fs::read_to_string(lamp.records().join(RECORD)).unwrap();
     assert!(!text.contains("/var/lib/x"), "{text}");
     let status = crate::status::status(&lamp.records(), "idle", None, None);
@@ -442,7 +442,7 @@ fn a_failed_install_is_recorded_without_blocking_and_tried_again() {
         ),
         (
             Runs {
-                id: Err("id -u lampos: no such user".into()),
+                id: Err("id -u pai: no such user".into()),
                 ..Runs::new()
             },
             "no_user",
@@ -478,7 +478,7 @@ fn a_deterministic_failure_waits_out_its_backoff() {
         ),
         (
             Runs {
-                id: Err("id -u lampos: no such user".into()),
+                id: Err("id -u pai: no such user".into()),
                 ..Runs::new()
             },
             "no_user",
@@ -831,7 +831,7 @@ fn a_pinned_install_runs_the_builds_installer_from_a_file_with_every_manifest_on
             .unwrap();
         assert!(
             line.starts_with(
-                "runuser -u lampos -- env -u HARNESS_INSTALL_ATTENDED HOME=/var/lib/lampos-tasks "
+                "runuser -u pai -- env -u HARNESS_INSTALL_ATTENDED HOME=/var/lib/pai-tasks "
             ),
             "{line}"
         );
@@ -898,7 +898,7 @@ fn an_unpinned_install_still_pipes_the_cdn_installer() {
     assert_eq!(
         installer.join(" "),
         format!(
-            "runuser -u lampos -- env HOME=/var/lib/lampos-tasks XDG_RUNTIME_DIR=/run/user/990 ADAPTER_DATA_DIR=/var/lib/lampos-tasks/.harness/cli/data PATH=/usr/local/bin:/usr/bin:/bin SHELL=/bin/sh sh -c curl -fsSL --proto =https --tlsv1.2 {} | sh",
+            "runuser -u pai -- env HOME=/var/lib/pai-tasks XDG_RUNTIME_DIR=/run/user/990 ADAPTER_DATA_DIR=/var/lib/pai-tasks/.harness/cli/data PATH=/usr/local/bin:/usr/bin:/bin SHELL=/bin/sh sh -c curl -fsSL --proto =https --tlsv1.2 {} | sh",
             install::HARNESS_INSTALLER
         )
     );
@@ -934,7 +934,7 @@ fn harnesss_home_folder_is_made_before_the_installer() {
         let made = log
             .iter()
             .position(|line| {
-                line == "runuser -u lampos -- mkdir -p -m 0700 /var/lib/lampos-tasks/.harness"
+                line == "runuser -u pai -- mkdir -p -m 0700 /var/lib/pai-tasks/.harness"
             })
             .unwrap_or_else(|| panic!("{pinned}: {log:?}"));
         let installer = log
@@ -1154,11 +1154,11 @@ fn a_pinned_install_reporting_another_version_records_version() {
 }
 
 /// Harness's launcher as its installer writes it without `--no-updates`.
-const UNPINNED: &str = "#!/bin/sh\nexec \"/var/lib/lampos-tasks/.local/share/harness/node/bin/node\" \"/var/lib/lampos-tasks/.local/share/harness/cli/0.5.39/cli.js\" \"$@\"\n";
+const UNPINNED: &str = "#!/bin/sh\nexec \"/var/lib/pai-tasks/.local/share/harness/node/bin/node\" \"/var/lib/pai-tasks/.local/share/harness/cli/0.5.39/cli.js\" \"$@\"\n";
 /// The same in Harness's pinned shape (#5493).
-const PINNED: &str = "#!/bin/sh\nexport ADAPTER_UPDATE_DISABLE=true\nexport HARNESS_ENV_FILE=/var/lib/lampos-tasks/harness-hold.env\ncase \"${1-}\" in update) echo \"harness: this lamp keeps Harness at its pinned version and updates it itself; nothing was changed\" >&2; exit 1 ;; esac\nexport ADAPTER_DATA_DIR=/var/lib/lampos-tasks/.harness/cli/data\nexec \"/var/lib/lampos-tasks/.local/share/harness/node/bin/node\" \"/var/lib/lampos-tasks/.local/share/harness/cli/0.5.39/cli.js\" \"$@\"\n";
+const PINNED: &str = "#!/bin/sh\nexport ADAPTER_UPDATE_DISABLE=true\nexport HARNESS_ENV_FILE=/var/lib/pai-tasks/harness-hold.env\ncase \"${1-}\" in update) echo \"harness: this lamp keeps Harness at its pinned version and updates it itself; nothing was changed\" >&2; exit 1 ;; esac\nexport ADAPTER_DATA_DIR=/var/lib/pai-tasks/.harness/cli/data\nexec \"/var/lib/pai-tasks/.local/share/harness/node/bin/node\" \"/var/lib/pai-tasks/.local/share/harness/cli/0.5.39/cli.js\" \"$@\"\n";
 /// Harness's data folder on the lamp (#7906).
-const DATA_AT: &str = "/var/lib/lampos-tasks/.harness/cli/data";
+const DATA_AT: &str = "/var/lib/pai-tasks/.harness/cli/data";
 /// [`UNPINNED`] as the canary keeps it: only the data folder exported.
 fn lifted() -> String {
     UNPINNED.replace(
@@ -1170,7 +1170,7 @@ fn lifted() -> String {
 /// The launcher the (fake) installer left, with no link at Harness's
 /// place yet, so the one-shot installs.
 fn launcher_left(lamp: &Lamp, text: &str) -> PathBuf {
-    let bin = lamp.root().join("var/lib/lampos-tasks/.local/bin");
+    let bin = lamp.root().join("var/lib/pai-tasks/.local/bin");
     fs::create_dir_all(&bin).unwrap();
     let launcher = bin.join("harness");
     fs::write(&launcher, text).unwrap();
@@ -1192,8 +1192,8 @@ fn asked_for_install(lamp: &Lamp) {
     .unwrap();
 }
 
-/// With lamp-tasks holding Harness's updates, the install writes Harness's
-/// launcher in its pinned shape before lamp-tasks starts, keeping its exec
+/// With pai-tasks holding Harness's updates, the install writes Harness's
+/// launcher in its pinned shape before pai-tasks starts, keeping its exec
 /// line and its mode; a second install keeps it byte for byte.
 #[test]
 fn with_the_hold_on_the_install_pins_harnesss_launcher_once() {
@@ -1230,12 +1230,12 @@ fn with_the_hold_on_the_install_pins_harnesss_launcher_once() {
         .iter()
         .position(|line| line.starts_with("systemctl show lamp-update.service"))
         .unwrap();
-    assert!(shown < log.len() - 1, "before lamp-tasks starts: {log:?}");
-    assert_eq!(log.last().unwrap(), "systemctl restart lamp-tasks.service");
+    assert!(shown < log.len() - 1, "before pai-tasks starts: {log:?}");
+    assert_eq!(log.last().unwrap(), "systemctl restart pai-tasks.service");
 
     // Pinned already: the same bytes, no second preamble.
     assert_eq!(
-        launcher::pin(&launcher, "/var/lib/lampos-tasks/harness-hold.env"),
+        launcher::pin(&launcher, "/var/lib/pai-tasks/harness-hold.env"),
         Ok(launcher::Pinned::Kept)
     );
     let mut run = runs.runner();
@@ -1253,7 +1253,7 @@ fn with_the_hold_on_the_install_pins_harnesss_launcher_once() {
 fn the_launchers_own_exec_line_is_kept() {
     let updated = UNPINNED.replace("0.5.39", "0.5.57");
     let pinned =
-        launcher::pinned_launcher(&updated, "/var/lib/lampos-tasks/harness-hold.env", DATA_AT)
+        launcher::pinned_launcher(&updated, "/var/lib/pai-tasks/harness-hold.env", DATA_AT)
             .unwrap();
     assert_eq!(pinned, PINNED.replace("0.5.39", "0.5.57"));
     assert_eq!(pinned.lines().last(), updated.lines().last());
@@ -1373,10 +1373,10 @@ fn a_missing_launcher_is_not_made() {
     }
     assert!(
         lines.iter().any(|line| line
-            == "no Harness launcher at /var/lib/lampos-tasks/.local/bin/harness: left alone"),
+            == "no Harness launcher at /var/lib/pai-tasks/.local/bin/harness: left alone"),
         "{lines:?}"
     );
-    assert!(!lamp.root().join("var/lib/lampos-tasks/.local").exists());
+    assert!(!lamp.root().join("var/lib/pai-tasks/.local").exists());
 }
 
 /// A link planted at the temporary name (the tasks user owns the bin
@@ -1392,7 +1392,7 @@ fn a_link_at_the_temporary_name_is_not_followed() {
     fs::set_permissions(&victim, fs::Permissions::from_mode(0o640)).unwrap();
     let next = launcher.with_file_name(".harness.lampos-pin");
     symlink(&victim, &next).unwrap();
-    let env_file = "/var/lib/lampos-tasks/harness-hold.env";
+    let env_file = "/var/lib/pai-tasks/harness-hold.env";
 
     assert_eq!(
         launcher::pin(&launcher, env_file),
@@ -1428,7 +1428,7 @@ fn a_link_at_the_temporary_name_is_not_followed() {
 #[test]
 fn a_launcher_that_is_a_link_is_left_alone() {
     let lamp = Lamp::new();
-    let bin = lamp.root().join("var/lib/lampos-tasks/.local/bin");
+    let bin = lamp.root().join("var/lib/pai-tasks/.local/bin");
     fs::create_dir_all(&bin).unwrap();
     let target = lamp.root().join("elsewhere");
     fs::write(&target, UNPINNED).unwrap();
@@ -1465,7 +1465,7 @@ fn a_link_in_place_of_the_bin_folder_is_not_followed() {
     let elsewhere = lamp.root().join("elsewhere-bin");
     fs::create_dir_all(&elsewhere).unwrap();
     fs::write(elsewhere.join("harness"), UNPINNED).unwrap();
-    let local = lamp.root().join("var/lib/lampos-tasks/.local");
+    let local = lamp.root().join("var/lib/pai-tasks/.local");
     fs::create_dir_all(&local).unwrap();
     symlink(&elsewhere, local.join("bin")).unwrap();
     let launcher = local.join("bin/harness");
@@ -1835,7 +1835,7 @@ fn asked_to_move(lamp: &Lamp, from: &str) {
 /// #5957: the one-shot moves the Harness there to the pin, not "already
 /// at": the daemon stopped, the Harness there kept as `lampos`, the pinned
 /// installer from loopback, the version checked, the kept copy let go, and
-/// lamp-tasks started again.
+/// pai-tasks started again.
 #[test]
 fn the_one_shot_moves_an_older_harness_to_the_pin() {
     let lamp = Lamp::new();
@@ -1860,9 +1860,9 @@ fn the_one_shot_moves_an_older_harness_to_the_pin() {
             .position(|line| line.contains(part))
             .unwrap_or_else(|| panic!("{part}: {log:?}"))
     };
-    let stop_tasks = at("systemctl stop lamp-tasks.service");
+    let stop_tasks = at("systemctl stop pai-tasks.service");
     let stop = at("/usr/local/bin/harness stop");
-    assert!(stop_tasks < stop, "lamp-tasks is stopped first: {log:?}");
+    assert!(stop_tasks < stop, "pai-tasks is stopped first: {log:?}");
     let keep = log.iter().position(|line| line.ends_with(KEEP)).unwrap();
     let installer = log
         .iter()
@@ -1873,9 +1873,9 @@ fn the_one_shot_moves_an_older_harness_to_the_pin() {
         stop < keep && keep < installer && installer < let_go,
         "{log:?}"
     );
-    assert!(log[keep].starts_with("runuser -u lampos -- env HOME=/var/lib/lampos-tasks "));
+    assert!(log[keep].starts_with("runuser -u pai -- env HOME=/var/lib/pai-tasks "));
     assert!(!log.iter().any(|line| line.ends_with(PUT_BACK)), "{log:?}");
-    assert_eq!(log.last().unwrap(), "systemctl restart lamp-tasks.service");
+    assert_eq!(log.last().unwrap(), "systemctl restart pai-tasks.service");
     assert!(
         lines.iter().any(|line| line
             == &format!(
@@ -1961,7 +1961,7 @@ fn a_failed_move_puts_the_older_harness_back() {
             .unwrap();
         assert!(
             log[back..].iter().any(|line| line
-                == "ln -sfn /var/lib/lampos-tasks/.local/bin/harness /usr/local/bin/harness"),
+                == "ln -sfn /var/lib/pai-tasks/.local/bin/harness /usr/local/bin/harness"),
             "Harness is linked again: {log:?}"
         );
         assert!(
@@ -1972,7 +1972,7 @@ fn a_failed_move_puts_the_older_harness_back() {
             lines.iter().any(|line| line == "Harness 0.4.25 put back"),
             "{lines:?}"
         );
-        assert_eq!(log.last().unwrap(), "systemctl restart lamp-tasks.service");
+        assert_eq!(log.last().unwrap(), "systemctl restart pai-tasks.service");
 
         let mut systemd = Fake::default();
         let pin = Ok(Some(product::built_in()));
@@ -2022,7 +2022,7 @@ fn a_failed_move_puts_the_older_harness_back() {
 }
 
 /// #5957: a copy that cannot be kept installs nothing: `upgrade`, Harness
-/// as it was, lamp-tasks started again.
+/// as it was, pai-tasks started again.
 #[test]
 fn a_move_whose_copy_cannot_be_kept_installs_nothing() {
     let lamp = Lamp::new();
@@ -2048,7 +2048,7 @@ fn a_move_whose_copy_cannot_be_kept_installs_nothing() {
         !log.iter().any(|line| line.ends_with(LET_GO)),
         "a copy already there is never let go: {log:?}"
     );
-    assert_eq!(log.last().unwrap(), "systemctl restart lamp-tasks.service");
+    assert_eq!(log.last().unwrap(), "systemctl restart pai-tasks.service");
 }
 
 /// #5957: an env pin's version is read once fetched, so the round asks
@@ -2659,7 +2659,7 @@ fn the_one_shot_waits_while_harness_is_in_use() {
         ("installed", Some("0.4.25"), None)
     );
     let log = log.borrow().clone();
-    for never in ["stop", "HARNESS_METADATA_URL", "restart lamp-tasks"] {
+    for never in ["stop", "HARNESS_METADATA_URL", "restart pai-tasks"] {
         assert!(
             !log.iter().any(|line| line.contains(never)),
             "{never}: {log:?}"
@@ -2684,13 +2684,13 @@ fn the_one_shot_waits_while_harness_is_in_use() {
     assert_eq!(again.unwrap().from_version.as_deref(), Some("0.4.25"));
 }
 
-/// #5957 (pre-review P2-4b/c): lamp-tasks or Harness's daemon not stopped
+/// #5957 (pre-review P2-4b/c): pai-tasks or Harness's daemon not stopped
 /// is "not now": nothing kept or installed, `installed` as it was, and
-/// lamp-tasks started again.
+/// pai-tasks started again.
 #[test]
 fn a_harness_not_stopped_is_moved_at_a_later_round() {
     for failing in [
-        "systemctl stop lamp-tasks.service",
+        "systemctl stop pai-tasks.service",
         "/usr/local/bin/harness stop",
     ] {
         let lamp = Lamp::new();
@@ -2713,7 +2713,7 @@ fn a_harness_not_stopped_is_moved_at_a_later_round() {
         let log = log.borrow().clone();
         assert!(!log.iter().any(|line| line.ends_with(KEEP)), "{log:?}");
         assert!(!log.iter().any(|line| line.contains("HARNESS_METADATA_URL")));
-        assert_eq!(log.last().unwrap(), "systemctl start lamp-tasks.service");
+        assert_eq!(log.last().unwrap(), "systemctl start pai-tasks.service");
         if failing.starts_with("systemctl") {
             assert!(
                 !log.iter().any(|line| line.ends_with("harness stop")),
@@ -2758,8 +2758,8 @@ fn the_move_names_the_version_harness_says_not_the_record() {
     );
 }
 
-/// #5957 (a re-read's P3): `id -u` failing at the stop leaves lamp-tasks
-/// never stopped: nothing stopped or kept, and lamp-tasks only started
+/// #5957 (a re-read's P3): `id -u` failing at the stop leaves pai-tasks
+/// never stopped: nothing stopped or kept, and pai-tasks only started
 /// (`start`, a running one left as it is), never restarted.
 #[test]
 fn a_user_id_not_read_at_the_stop_never_stops_lamp_tasks() {
@@ -2787,7 +2787,7 @@ fn a_user_id_not_read_at_the_stop_never_stops_lamp_tasks() {
     assert!(!log.iter().any(|line| line.contains(" stop")), "{log:?}");
     assert!(!log.iter().any(|line| line.contains("restart")), "{log:?}");
     assert!(!log.iter().any(|line| line.ends_with(KEEP)));
-    assert_eq!(log.last().unwrap(), "systemctl start lamp-tasks.service");
+    assert_eq!(log.last().unwrap(), "systemctl start pai-tasks.service");
 }
 
 /// #5957 (a re-read's P3): a kept copy already there is looked at before
@@ -2797,7 +2797,7 @@ fn a_user_id_not_read_at_the_stop_never_stops_lamp_tasks() {
 fn a_kept_copy_already_there_stops_nothing() {
     let lamp = Lamp::new();
     asked_to_move(&lamp, "0.4.25");
-    let kept = lamp.root().join("var/lib/lampos-tasks").join(KEPT);
+    let kept = lamp.root().join("var/lib/pai-tasks").join(KEPT);
     fs::create_dir_all(&kept).unwrap();
     fs::write(kept.join("keep-me"), "").unwrap();
     let log: Rc<RefCell<Vec<String>>> = Rc::default();
@@ -2822,7 +2822,7 @@ fn a_kept_copy_already_there_stops_nothing() {
     assert!(kept.join("keep-me").exists());
     assert!(
         lines.iter().any(|line| line
-            == "a kept copy waits at /var/lib/lampos-tasks/.harness/lampos-upgrade-from; Harness is not moved until it is cleared"),
+            == "a kept copy waits at /var/lib/pai-tasks/.harness/lampos-upgrade-from; Harness is not moved until it is cleared"),
         "{lines:?}"
     );
 }
@@ -3013,7 +3013,7 @@ fn a_move_with_the_lock_held_stays_installing_for_its_holder() {
     assert_eq!(lamp.said().unwrap().install, "installing");
 }
 
-/// The one-shot makes `/usr/local/lib/lampos` itself, before its sandbox (#6507): a lamp that took lamp-update from
+/// The one-shot makes `/usr/local/lib/pai` itself, before its sandbox (#6507): a lamp that took lamp-update from
 /// the channel never ran the installer that makes it, and the `-` of `ReadWritePaths` skips a missing folder, so the
 /// namespace scripts and the SDK could not be written on read-only `/usr`.
 #[test]
@@ -3021,7 +3021,7 @@ fn the_one_shot_makes_the_folder_of_its_entry_points_before_its_sandbox() {
     let make = TEXT
         .lines()
         .position(|line| {
-            line == "ExecStartPre=+/usr/bin/install -d -m 0755 -o root -g root /usr/local/lib/lampos"
+            line == "ExecStartPre=+/usr/bin/install -d -m 0755 -o root -g root /usr/local/lib/pai"
         })
         .expect("the folder is made by a `+` line");
     let start = TEXT
@@ -3029,7 +3029,7 @@ fn the_one_shot_makes_the_folder_of_its_entry_points_before_its_sandbox() {
         .position(|line| line.starts_with("ExecStart="))
         .unwrap();
     assert!(make < start);
-    assert!(TEXT.contains("ReadWritePaths=/usr/local/bin -/usr/local/lib/lampos"));
+    assert!(TEXT.contains("ReadWritePaths=/usr/local/bin -/usr/local/lib/pai"));
 }
 
 /// #7906: after an install, a Harness home moved to the XDG folders after
@@ -3039,7 +3039,7 @@ fn the_one_shot_makes_the_folder_of_its_entry_points_before_its_sandbox() {
 fn a_home_moved_to_xdg_is_said_after_an_install() {
     let lamp = Lamp::new();
     launcher_left(&lamp, UNPINNED);
-    let home = lamp.root().join("var/lib/lampos-tasks");
+    let home = lamp.root().join("var/lib/pai-tasks");
     fs::create_dir_all(home.join(".harness/runtime")).unwrap();
     let said = |lamp: &Lamp| {
         let runs = Runs::new();
@@ -3060,16 +3060,16 @@ fn a_home_moved_to_xdg_is_said_after_an_install() {
 }
 
 /// #7906 (the reboot gap): after an install or a move, lamp-update itself
-/// puts Harness's data folder in the `harness-hold.env` an older lamp-tasks
-/// wrote, every other line kept, with lamp-tasks' own line, so a daemon
-/// started from it after a reboot, before the new lamp-tasks writes it,
+/// puts Harness's data folder in the `harness-hold.env` an older pai-tasks
+/// wrote, every other line kept, with pai-tasks' own line, so a daemon
+/// started from it after a reboot, before the new pai-tasks writes it,
 /// still keeps Harness's home in `~/.harness`. Once only; a missing file is
 /// not made.
 #[test]
 fn an_install_puts_the_data_folder_in_the_hold_file_lamp_tasks_wrote() {
     let lamp = Lamp::new();
     launcher_left(&lamp, UNPINNED);
-    let home = lamp.root().join("var/lib/lampos-tasks");
+    let home = lamp.root().join("var/lib/pai-tasks");
     let file = home.join(launcher::HOLD_FILE);
     let after = |lamp: &Lamp| {
         let runs = Runs::new();
@@ -3083,7 +3083,7 @@ fn an_install_puts_the_data_folder_in_the_hold_file_lamp_tasks_wrote() {
     after(&lamp);
     assert!(!file.exists());
     let older =
-        "ADAPTER_UPDATE_DISABLE=true\nHERMES_HOME=/var/lib/lampos-hermes/.hermes\nSHELL=/bin/sh\n";
+        "ADAPTER_UPDATE_DISABLE=true\nHERMES_HOME=/var/lib/pai-hermes/.hermes\nSHELL=/bin/sh\n";
     write_whole(&file, older.as_bytes(), 0o600).unwrap();
     let said = after(&lamp);
     assert_eq!(

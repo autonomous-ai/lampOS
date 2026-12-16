@@ -4549,6 +4549,11 @@ leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
 
+The agent templates and wrappers use `PAI_NS_*`, the `pai` account and
+the same `/var/lib/pai-*` homes and `/run/pai-*` sockets as Tasks. The
+Harness installer prepares `/usr/local/lib/pai` for scripts. The fixed SDK writer still uses its original path.
+The updater still reads `LAMP_HERMES_GATEWAY` from its own settings.
+
 The installer writes the setup page and reset plan under `/etc/pai/setup`.
 Both use `/var/lib/pai-setup/done`. Reset stops `pai.target` before wiping
 the renamed stores. During cutover the updater checks both setup journals.

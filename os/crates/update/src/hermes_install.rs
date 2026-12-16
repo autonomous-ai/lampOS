@@ -12,28 +12,28 @@
 //! **As `lampos`, in a namespace.** Hermes runs as `lampos`, Harness's own
 //! user, so Harness's hooks and its reading of Hermes's sessions work.
 //! Hermes runs shell commands the model chooses, and as plain `lampos` they
-//! could reach every lamp service that runs as `lampos`: lamp-cloud's relay
+//! could reach every lamp service that runs as `lampos`: pai-cloud's relay
 //! key, the eyes' sockets (the camera on) and face prints, the body's
 //! motors, the person's tasks, and the camera, mic and serial ports through
 //! `lampos`'s groups. So [`WRAPPER`] never starts Hermes but through
 //! `unshare --map-root-user --mount --pid --kill-child --mount-proc` (its
-//! own PID namespace and `/proc`, so no lamp process, lamp-cloud's
+//! own PID namespace and `/proc`, so no lamp process, pai-cloud's
 //! `/proc/<pid>/root` among them, is visible) and [`NS`], which shows
 //! Hermes, by an allow-list, only [`ALLOWED`] (its own folder, its work
 //! folder and the skills) over empty read-only tmpfs on each of
-//! [`OVERLAID`] (`/run`, `/var/lib`, `/etc/lampOS`), gives it its own
+//! [`OVERLAID`] (`/run`, `/var/lib`, `/etc/pai`), gives it its own
 //! [`PRIVATE`] (`/tmp`), binds `/dev/null` over the devices of [`DEVICES`],
 //! and then drops back to the caller's own ids in a nested user namespace,
-//! where those mounts are locked. Hermes is given only lamp-cloud's local
+//! where those mounts are locked. Hermes is given only pai-cloud's local
 //! forwarder token ([`TOKEN`], as [`TOKEN_ENV`]), never the relay key.
 //!
 //! **The lamp's skills, behind their own switch** (#6128). With
 //! [`SKILLS_SWITCH`] (`LAMP_HERMES_SKILLS` in lamp-update's own unit, on
 //! by default on a product lamp, the product owner's decision: a person has
 //! no way to turn it on; `off` there turns it off) the namespace script is written as [`ns_text`]`(true)`,
-//! which also shows Hermes [`SKILLS_SOCKET`] (lamp-skills' `tools.json`
-//! and `call.sock`), read-only, so `lamp-tasks skill call NAME` reaches the
-//! lamp as the voice's model does: through lamp-skills, which applies its
+//! which also shows Hermes [`SKILLS_SOCKET`] (pai-skills' `tools.json`
+//! and `call.sock`), read-only, so `pai-tasks skill call NAME` reaches the
+//! lamp as the voice's model does: through pai-skills, which applies its
 //! cooldowns, pause and policy, takes no requested-audio context from any
 //! peer but the voice, and refuses another peer's call while the lamp is
 //! private. Off, it is [`NS_TEXT`], and nothing under `/run` is shown. The
@@ -101,13 +101,13 @@ use std::{
 pub const SKILLS_SWITCH: &str = "LAMP_HERMES_SKILLS";
 /// Whether a lamp installed as the product shows Hermes the skills' socket
 /// with [`SKILLS_SWITCH`] unset: on, the product owner's decision (11 Nov),
-/// as a person has no way to turn it on; lamp-skills' caller check (no
+/// as a person has no way to turn it on; pai-skills' caller check (no
 /// requested-audio context or audio op from any peer but the voice, no
 /// other peer's call while the lamp is private) is what makes that safe.
 /// `off` turns it off; any other lamp with it unset is off.
 pub const SKILLS_PRODUCT_DEFAULT: bool = true;
 /// What [`NS`] shows Hermes beyond [`ALLOWED`], each by its own switch:
-/// lamp-skills' socket folder ([`SKILLS_SWITCH`]) and lamp-control's
+/// pai-skills' socket folder ([`SKILLS_SWITCH`]) and pai-control's
 /// control socket (`tasks`). Both off is [`NS_TEXT`]. And
 /// whether every agent runs by the one run path ([`Shown::one_path`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -145,85 +145,85 @@ pub const RETRY_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Hermes's folder: `lampos`'s, 0700, the `HOME` its installer runs with.
 /// Its checkout, its `uv`, its Python and its own home are all under it.
-pub const PLACE: &str = "/var/lib/lampos-hermes";
+pub const PLACE: &str = "/var/lib/pai-hermes";
 /// Where a Hermes of another commit found in [`PLACE`] is moved before an
 /// install, and removed from once the new one runs.
-pub const ASIDE: &str = "/var/lib/lampos-hermes.old";
+pub const ASIDE: &str = "/var/lib/pai-hermes.old";
 /// Where a pin bump over a Hermes folder installs the new Hermes, beside
 /// [`PLACE`] on the same file system, under a private bind mount on
 /// [`PLACE`] ([`in_stage`]); renamed to [`PLACE`] once verified.
-pub const STAGE: &str = "/var/lib/lampos-hermes.new";
+pub const STAGE: &str = "/var/lib/pai-hermes.new";
 /// Hermes's own home (`HERMES_HOME`): its config, its sessions, its
-/// checkout ([`CHECKOUT`]). lamp-tasks' `runtime::HERMES_HOME` and
+/// checkout ([`CHECKOUT`]). pai-tasks' `runtime::HERMES_HOME` and
 /// Harness's hold file name the same folder.
-pub const HERMES_HOME: &str = "/var/lib/lampos-hermes/.hermes";
+pub const HERMES_HOME: &str = "/var/lib/pai-hermes/.hermes";
 /// The installer's checkout (`$HERMES_HOME/hermes-agent`).
-pub const CHECKOUT: &str = "/var/lib/lampos-hermes/.hermes/hermes-agent";
+pub const CHECKOUT: &str = "/var/lib/pai-hermes/.hermes/hermes-agent";
 /// The `hermes` command the installer publishes, in [`PLACE`]'s
 /// `.local/bin`. Never on any `PATH`: only [`NS`] runs it.
-pub const HERMES: &str = "/var/lib/lampos-hermes/.local/bin/hermes";
+pub const HERMES: &str = "/var/lib/pai-hermes/.local/bin/hermes";
 /// The `hermes` Harness finds on `lampos`'s login `PATH`:
 /// [`WRAPPER_TEXT`], root's, 0755.
 pub const WRAPPER: &str = "/usr/local/bin/hermes";
 /// The script [`WRAPPER`] runs inside its first namespace: [`NS_TEXT`],
 /// root's, 0755, beside lamp-update's own fixed files.
-pub const NS: &str = "/usr/local/lib/lampos/hermes-ns";
-/// lamp-cloud's local token for its Hermes forwarder
+pub const NS: &str = "/usr/local/lib/pai/hermes-ns";
+/// pai-cloud's local token for its Hermes forwarder
 /// (`pai_cloud::hermes_llm::TOKEN_FILE` in its state folder, `lampos`'s,
 /// 0600). The only secret Hermes is given.
-pub const TOKEN: &str = "/var/lib/lampos-cloud/hermes-token";
+pub const TOKEN: &str = "/var/lib/pai-cloud/hermes-token";
 /// The variable Hermes reads its forwarder key from: Hermes's
-/// `providers.lamp.key_env`, as lamp-tasks' `hermes_config::TOKEN_ENV`
+/// `providers.lamp.key_env`, as pai-tasks' `hermes_config::TOKEN_ENV`
 /// writes it.
-pub const TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";
+pub const TOKEN_ENV: &str = "PAI_HERMES_TOKEN";
 /// The folder Harness starts Hermes in, and every folder Harness may make
-/// beside it: Harness's project `~/harnesses/lamp-tasks` in its home
+/// beside it: Harness's project `~/harnesses/pai-tasks` in its home
 /// (`pai_tasks::runtime::MACHINES_PROJECT` under
-/// [`crate::install::HARNESS_HOME`]). lamp-tasks makes its `lamp`
+/// [`crate::install::HARNESS_HOME`]). pai-tasks makes its `lamp`
 /// subfolder (with `AGENTS.md`) and Harness starts Hermes there; the
 /// project, not only `lamp`, is shown because Harness names the project
 /// and may start a task in another folder of it. Nothing else of
-/// lamp-tasks' state folder (its `store`, Harness's own files) is.
-pub const WORK: &str = "/var/lib/lampos-tasks/harnesses/lamp-tasks";
+/// pai-tasks' state folder (its `store`, Harness's own files) is.
+pub const WORK: &str = "/var/lib/pai-tasks/harnesses/pai-tasks";
 /// The lamp's skills, which Hermes reads in place: shown read-only.
-pub const SKILLS: &str = "/var/lib/lampOS/skills";
+pub const SKILLS: &str = "/var/lib/pai/skills";
 /// The skills the owner's own computer pushed (`pai_skills::PUSHED_DIR`):
 /// with `tasks`, shown read-only to a skill's run alone
 /// ([`NET_ENV`] `run`), when it is there, so a pushed skill's task finds
 /// its script (`pai_tasks::skill_task::PUSHED`).
-pub const PUSHED: &str = "/var/lib/lampOS/skills-dev";
-/// lamp-skills' tools folder (`tools.json` and `call.sock`), the voice's
-/// `LAMP_SKILLS_DIR`: with [`SKILLS_SWITCH`] on, the one folder under
+pub const PUSHED: &str = "/var/lib/pai/skills-dev";
+/// pai-skills' tools folder (`tools.json` and `call.sock`), the voice's
+/// `PAI_SKILLS_DIR`: with [`SKILLS_SWITCH`] on, the one folder under
 /// `/run` [`ns_text`] shows Hermes, read-only (a unix socket still
 /// connects on a read-only mount), when it is there. Off, it is hidden as
 /// every other lamp service's folder is.
-pub const SKILLS_SOCKET: &str = "/run/lampos-skills";
-/// lamp-control's socket a skill's run reaches with its one-run token
+pub const SKILLS_SOCKET: &str = "/run/pai-skills";
+/// pai-control's socket a skill's run reaches with its one-run token
 /// (`pai_tasks::skill_task::CONTROL_SOCKET`): with `tasks`,
-/// the one file under `/run/lampos-control` [`ns_text`] shows Hermes,
-/// read-only, when it is there. Never the folder, so lamp-control's
+/// the one file under `/run/pai-control` [`ns_text`] shows Hermes,
+/// read-only, when it is there. Never the folder, so pai-control's
 /// owner socket (`admin.sock`) beside it stays hidden.
-pub const CONTROL_SOCKET: &str = "/run/lampos-control/control.sock";
+pub const CONTROL_SOCKET: &str = "/run/pai-control/control.sock";
 /// The variable a skill's run is started with (`run` exactly, set by
-/// lamp-tasks' `skill_task::HermesRunner`, `pai_tasks::skill_task::NET_ENV`)
+/// pai-tasks' `skill_task::HermesRunner`, `pai_tasks::skill_task::NET_ENV`)
 /// to have a network namespace of its own: with `tasks`,
 /// [`wrapper_text`] then adds `--net` to its first `unshare`, and [`NS`]
 /// shows [`MODEL_SOCKET`] and starts [`RELAY`] in it. Opting in only takes
 /// access away. Any other value, or unset, is the network as before:
 /// Hermes started by Harness's panes never sets it.
-pub const NET_ENV: &str = "LAMP_NS_NET";
-/// lamp-tasks' bridge to lamp-cloud's model forwarder
+pub const NET_ENV: &str = "PAI_NS_NET";
+/// pai-tasks' bridge to pai-cloud's model forwarder
 /// (`pai_tasks::net_bridge::MODEL_SOCKET`, `lampos`'s, 0600 in its 0700
 /// runtime folder): with [`NET_ENV`] `run`, the one file under
-/// `/run/lampos-tasks` [`NS`] shows, read-only.
-pub const MODEL_SOCKET: &str = "/run/lampos-tasks/model.sock";
+/// `/run/pai-tasks` [`NS`] shows, read-only.
+pub const MODEL_SOCKET: &str = "/run/pai-tasks/model.sock";
 /// The variable a run granted `net` is started with too (with [`NET_ENV`]
-/// `run`, set by lamp-tasks' `skill_make::net_runner`,
+/// `run`, set by pai-tasks' `skill_make::net_runner`,
 /// `pai_tasks::egress::EGRESS_ENV`): its own folder's name, `make-<run
 /// id>`; or, on the one run path, `skill-<run id>`, set by the wrapper
-/// itself for a run whose egress socket lamp-tasks made
+/// itself for a run whose egress socket pai-tasks made
 /// ([`agent_ns::wrapper::ONE_PATH_EGRESS_LINES`]), as Harness passes the
-/// wrapper none of lamp-tasks' variables (plain, at most 80 bytes, else
+/// wrapper none of pai-tasks' variables (plain, at most 80 bytes, else
 /// the run ends). [`NS`] then shows
 /// [`EGRESS_DIR`]`/<name>.sock` alone, read-only (missing, the run ends),
 /// lowers `net.ipv4.ip_unprivileged_port_start` to 53 in the run's own
@@ -231,12 +231,12 @@ pub const MODEL_SOCKET: &str = "/run/lampos-tasks/model.sock";
 /// lamp's network), binds a `resolv.conf` naming `127.0.0.1` over the
 /// lamp's, starts [`RELAY`] with `--egress` (its web proxy on
 /// `127.0.0.1:3128` and DNS on `127.0.0.1:53`, both piped to that socket,
-/// where lamp-tasks lets out only the public web on ports 80 and 443) and
+/// where pai-tasks lets out only the public web on ports 80 and 443) and
 /// gives the run `HTTPS_PROXY`, `HTTP_PROXY` (both cases), `NO_PROXY` and
 /// `NODE_USE_ENV_PROXY=1`. Without it, a held run is as before.
-pub const EGRESS_ENV: &str = "LAMP_NS_EGRESS";
-/// lamp-tasks' egress sockets' folder (`pai_tasks::egress::EGRESS_DIR`).
-pub const EGRESS_DIR: &str = "/run/lampos-tasks/egress";
+pub const EGRESS_ENV: &str = "PAI_NS_EGRESS";
+/// pai-tasks' egress sockets' folder (`pai_tasks::egress::EGRESS_DIR`).
+pub const EGRESS_DIR: &str = "/run/pai-tasks/egress";
 
 /// The lines [`NS`] runs, with `tasks`, before it stages the
 /// work folder and the skills: a run granted `net` ([`NET_ENV`] `run` and
@@ -245,7 +245,7 @@ pub const EGRESS_DIR: &str = "/run/lampos-tasks/egress";
 /// nothing another run left there can be read and sent (Heron's P2 at
 /// `2533a4f02b`); and only its own skill's folder of [`SKILLS`] and
 /// [`PUSHED`], never another skill's (Heron's P3 on #7590, made required
-/// by the first builder). lamp-tasks names that folder, one line, beside the run's
+/// by the first builder). pai-tasks names that folder, one line, beside the run's
 /// egress socket in its private folder, [`EGRESS_DIR`]`/<name>.folder`
 /// (`pai_tasks::egress::OWN_SKILL_FILE`, 0600, made with the socket and
 /// removed with it), which no run can see or write (Heron's P3 at
@@ -258,13 +258,13 @@ pub const EGRESS_DIR: &str = "/run/lampos-tasks/egress";
 macro_rules! own_skill_lines {
     () => {
         "Z=\n\
-         if [ \"${LAMP_NS_NET-}\" = run ] && [ -n \"${LAMP_NS_EGRESS-}\" ]; then\n\
-         \x20 case $LAMP_NS_EGRESS in skill-?*|make-?*) ;; *) fail \"LAMP_NS_EGRESS is not a run's folder\" ;; esac\n\
-         \x20 case $LAMP_NS_EGRESS in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail \"LAMP_NS_EGRESS is not a run's folder\" ;; esac\n\
+         if [ \"${PAI_NS_NET-}\" = run ] && [ -n \"${PAI_NS_EGRESS-}\" ]; then\n\
+         \x20 case $PAI_NS_EGRESS in skill-?*|make-?*) ;; *) fail \"PAI_NS_EGRESS is not a run's folder\" ;; esac\n\
+         \x20 case $PAI_NS_EGRESS in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail \"PAI_NS_EGRESS is not a run's folder\" ;; esac\n\
          \x20 [ -n \"$W\" ] || fail \"a run granted net has no work folder\"\n\
-         \x20 Z=$W/lamp/make-${LAMP_NS_EGRESS#*-}\n\
+         \x20 Z=$W/lamp/make-${PAI_NS_EGRESS#*-}\n\
          \x20 [ -d \"$Z\" ] && [ ! -L \"$Z\" ] && [ ! -L \"$W/lamp\" ] || fail \"a run granted net has no folder of its own\"\n\
-         \x20 O=/run/lampos-tasks/egress/$LAMP_NS_EGRESS.folder N=\n\
+         \x20 O=/run/pai-tasks/egress/$PAI_NS_EGRESS.folder N=\n\
          \x20 [ -f \"$O\" ] && [ ! -L \"$O\" ] && [ ! -L \"${O%/*}\" ] && read -r N < \"$O\" || fail \"a run granted net names no skill folder of its own\"\n\
          \x20 case ${N##*/} in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789_-]*) fail \"a run granted net names no plain skill folder\" ;; esac\n\
          \x20 case $N in\n\
@@ -281,11 +281,11 @@ macro_rules! own_skill_lines {
 pub const OWN_SKILL_LINES: &str = own_skill_lines!();
 /// What [`NS`] starts inside a skill run's network namespace, in the
 /// background before Hermes, as the caller's own ids in a nested user
-/// namespace of its own: lamp-tasks' `net-relay`, listening on
-/// lamp-cloud's forwarder address (`pai_cloud::hermes_llm::PORT`) and
+/// namespace of its own: pai-tasks' `net-relay`, listening on
+/// pai-cloud's forwarder address (`pai_cloud::hermes_llm::PORT`) and
 /// piping each connection to [`MODEL_SOCKET`]. `/opt` is not hidden, and
-/// this is lamp-tasks.service's own `ExecStart` program.
-pub const RELAY: &str = "/opt/lampOS/tasks/current/lamp-tasks";
+/// this is pai-tasks.service's own `ExecStart` program.
+pub const RELAY: &str = "/opt/pai/tasks/current/pai-tasks";
 /// The address [`RELAY`] listens on: where Hermes's model calls go
 /// (`http://127.0.0.1:7741/v1/deepseek`).
 pub const RELAY_LISTEN: &str = "127.0.0.1:7741";
@@ -299,9 +299,9 @@ pub const RELAY_LISTEN: &str = "127.0.0.1:7741";
 pub const ALLOWED: [&str; 3] = [PLACE, WORK, SKILLS];
 /// What [`NS`] lays an empty read-only tmpfs over, with the entries above
 /// put back: every lamp service's sockets and runtime files, systemd's
-/// credentials (lamp-cloud's relay key), every state folder (lamp-cloud's,
+/// credentials (pai-cloud's relay key), every state folder (pai-cloud's,
 /// with [`TOKEN`], among them) and the lamp's own settings.
-pub const OVERLAID: [&str; 3] = ["/run", "/var/lib", "/etc/lampOS"];
+pub const OVERLAID: [&str; 3] = ["/run", "/var/lib", "/etc/pai"];
 /// Shared on the lamp, so [`NS`] gives Hermes an empty writable tmpfs of
 /// its own on each.
 pub const PRIVATE: [&str; 3] = ["/tmp", "/var/tmp", "/dev/shm"];
@@ -310,7 +310,7 @@ pub const PRIVATE: [&str; 3] = ["/tmp", "/var/tmp", "/dev/shm"];
 /// `/dev/null` over each character device these match: cameras, the
 /// microphone and speaker, the servo and other serial ports, I2C, SPI,
 /// GPIO, HID, the display and the NPU (`/dev/vipcore`, `video`'s by
-/// `99-lamp-device.rules`; lamp-npu is the only process that opens it).
+/// `99-lamp-device.rules`; pai-npu is the only process that opens it).
 pub const DEVICES: [&str; 15] = [
     "/dev/video*",
     "/dev/media*",
@@ -345,8 +345,8 @@ pub const INSTALL_PATH: &str = "/usr/bin:/bin";
 /// [`WRAPPER`]: reads the token, fails closed without it, and runs [`NS`]
 /// in a new user, mount and PID namespace with its own `/proc`
 /// (`--kill-child` forks, and killing the wrapper kills Hermes). Hermes
-/// shares `lampos`'s uid with lamp-cloud, so with the lamp's `/proc` it
-/// could open lamp-cloud's `/proc/<pid>/root` (its own mount view, the
+/// shares `lampos`'s uid with pai-cloud, so with the lamp's `/proc` it
+/// could open pai-cloud's `/proc/<pid>/root` (its own mount view, the
 /// credentials there), `environ` and `fd`; in its own PID namespace no
 /// lamp process is there. Nothing else of the caller's changes, but
 /// `HERMES_YOLO_MODE` is unset: Hermes asks its approvals (#6684); with
@@ -355,54 +355,54 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: Hermes on the lamp (#5978; lampOS/docs/install.md, "Hermes on the lamp"). Written by lamp-update.
 # Hermes runs as its caller (lampos, Harness's user), in a user, mount and PID namespace with its own /proc, where it
 # sees only its own folder, its work folder and the skills, no lamp service's files or sockets, no camera, mic or
-# serial device and no lamp process; it is given only lamp-cloud's local forwarder token. It is never run any other way.
-T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "hermes: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
+# serial device and no lamp process; it is given only pai-cloud's local forwarder token. It is never run any other way.
+T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+  echo "hermes: no forwarder token at /var/lib/pai-cloud/hermes-token; pai-cloud makes it" >&2
   exit 1
 }
-LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
-export LAMP_HERMES_TOKEN="$T" HERMES_HOME=/var/lib/lampos-hermes/.hermes LAMP_NS_UID LAMP_NS_GID
+PAI_NS_UID=$(id -u) && PAI_NS_GID=$(id -g) || exit 1
+export PAI_HERMES_TOKEN="$T" HERMES_HOME=/var/lib/pai-hermes/.hermes PAI_NS_UID PAI_NS_GID
 unset T HERMES_YOLO_MODE
-exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/hermes-ns "$@"
+exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/hermes-ns "$@"
 "#;
 
 /// The folder a skill's run starts in, as `<RUN_FOLDERS>/skill-<run-id>`
-/// (#6510 Part 1 step 2): lamp-tasks' Harness project [`WORK`], where
-/// lamp-tasks makes the run's folder (0700) and has Harness start the
+/// (#6510 Part 1 step 2): pai-tasks' Harness project [`WORK`], where
+/// pai-tasks makes the run's folder (0700) and has Harness start the
 /// engine (`pai_tasks::skill_task::HarnessRunner`).
 pub const RUN_FOLDERS: &str = WORK;
-/// Where lamp-tasks leaves a run's one-run token, as `<run-id>`
+/// Where pai-tasks leaves a run's one-run token, as `<run-id>`
 /// (`pai_tasks::run_token_file::RUNS_DIR`: tmpfs, 0600 in `lampos`'s
 /// 0700 folder; the wrapper runs as `lampos` too).
-pub const RUNS: &str = "/run/lampos-tasks/runs";
+pub const RUNS: &str = "/run/pai-tasks/runs";
 /// The lampos SDK a skill's script imports (`crate::sdk_tree::DIR`,
 /// `pai_tasks::skill_task::SDK_PYTHONPATH`): a run's `PYTHONPATH`.
-pub const SDK_PYTHONPATH: &str = "/usr/local/lib/lampos/sdk-python";
+pub const SDK_PYTHONPATH: &str = "/usr/local/lib/pai/sdk-python";
 
 /// The file Hermes's terminal sources before its session's login snapshot
-/// (`terminal.shell_init_files`, written there by lamp-tasks'
+/// (`terminal.shell_init_files`, written there by pai-tasks'
 /// `hermes_config::RUN_ENV`, #6684): Hermes's own launcher replaces the
 /// `PYTHONPATH` it is started with, so a skill run's [`SDK_PYTHONPATH`]
 /// never reaches its commands any other way. Root's, 0644: Hermes reads it
 /// and cannot change it.
-pub const RUN_ENV: &str = "/usr/local/lib/lampos/hermes-run-env.sh";
+pub const RUN_ENV: &str = "/usr/local/lib/pai/hermes-run-env.sh";
 
 /// [`RUN_ENV`]'s text: [`SDK_PYTHONPATH`] put first on `PYTHONPATH` only
-/// when `LAMP_CONTROL_SOCKET` is set, which only a skill run's start sets
+/// when `PAI_CONTROL_SOCKET` is set, which only a skill run's start sets
 /// (the wrapper's run lines); a person's own Hermes, or a spoken task,
 /// gets nothing. Already first, it is not added again.
 pub const RUN_ENV_TEXT: &str = "\
 # lampOS: a skill run's lampos SDK on PYTHONPATH (lamp-update writes this file).
-case ${LAMP_CONTROL_SOCKET-} in ?*)
-  case ${PYTHONPATH-} in /usr/local/lib/lampos/sdk-python|/usr/local/lib/lampos/sdk-python:*) ;;
-  *) PYTHONPATH=/usr/local/lib/lampos/sdk-python${PYTHONPATH:+:$PYTHONPATH}; export PYTHONPATH ;;
+case ${PAI_CONTROL_SOCKET-} in ?*)
+  case ${PYTHONPATH-} in /usr/local/lib/pai/sdk-python|/usr/local/lib/pai/sdk-python:*) ;;
+  *) PYTHONPATH=/usr/local/lib/pai/sdk-python${PYTHONPATH:+:$PYTHONPATH}; export PYTHONPATH ;;
   esac ;;
 esac
 ";
 
 /// The lines a wrapper finds a skill's run by (#6510 Part 1 step 2), as
 /// text for `concat!`: Harness passes an engine no variable of
-/// lamp-tasks', so the run is named by its folder. Only when `pwd -P` is
+/// pai-tasks', so the run is named by its folder. Only when `pwd -P` is
 /// exactly [`RUN_FOLDERS`]`/skill-<run-id>` with a plain run id (`a-z`,
 /// `0-9`, `-`, at most 64 bytes) is it a run: then [`RUNS`]`/<run-id>`
 /// is read once if it is a regular file (never through a link) and
@@ -411,7 +411,7 @@ esac
 /// folder (a Harness relaunch, `resume`) gets none. A run's environment
 /// then has the token ([`agent_ns::wrapper::TOKEN_ENV`]),
 /// [`CONTROL_SOCKET`], [`SDK_PYTHONPATH`] and [`NET_ENV`] `run` (its own
-/// network namespace), as lamp-tasks' `HermesRunner` gives them; the
+/// network namespace), as pai-tasks' `HermesRunner` gives them; the
 /// token is assigned and exported, never a command's argument. Any other
 /// folder: nothing here changes. These are the lines that find the run
 /// ([`run_lines_read`] reads its token); [`run_lines`] and
@@ -421,11 +421,11 @@ esac
 /// carry.
 macro_rules! run_lines_find {
     () => {
-        r#"# A skill's run (#6510): started by lamp-tasks through Harness in /var/lib/lampos-tasks/harnesses/lamp-tasks/skill-<run-id>,
-# it gets its one-run token from /run/lampos-tasks/runs/<run-id>, read once and deleted, in its environment only.
+        r#"# A skill's run (#6510): started by pai-tasks through Harness in /var/lib/pai-tasks/harnesses/pai-tasks/skill-<run-id>,
+# it gets its one-run token from /run/pai-tasks/runs/<run-id>, read once and deleted, in its environment only.
 P=$(pwd -P 2>/dev/null) || P=
 R=
-case $P in /var/lib/lampos-tasks/harnesses/lamp-tasks/skill-?*) R=${P#/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-} ;; esac
+case $P in /var/lib/pai-tasks/harnesses/pai-tasks/skill-?*) R=${P#/var/lib/pai-tasks/harnesses/pai-tasks/skill-} ;; esac
 case $R in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) R= ;; esac
 [ ${#R} -le 64 ] || R=
 "#
@@ -438,14 +438,14 @@ pub(crate) use run_lines_find;
 macro_rules! run_lines_read {
     () => {
         r#"if [ -n "$R" ]; then
-  F=/run/lampos-tasks/runs/$R
+  F=/run/pai-tasks/runs/$R
   C=
   if [ -f "$F" ] && [ ! -L "$F" ]; then C=$(cat -- "$F") || C=; fi
   rm -f -- "$F" || { echo "${0##*/}: the token file of run $R is not deleted" >&2; exit 1; }
   [ -n "$C" ] || { echo "${0##*/}: no token for run $R" >&2; exit 1; }
-  LAMP_CONTROL_TOKEN=$C LAMP_CONTROL_SOCKET=/run/lampos-control/control.sock PYTHONPATH=/usr/local/lib/lampos/sdk-python LAMP_NS_NET=run
+  PAI_CONTROL_TOKEN=$C PAI_CONTROL_SOCKET=/run/pai-control/control.sock PYTHONPATH=/usr/local/lib/pai/sdk-python PAI_NS_NET=run
   unset C
-  export LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET PYTHONPATH LAMP_NS_NET
+  export PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET PYTHONPATH PAI_NS_NET
 "#
     };
 }
@@ -491,14 +491,14 @@ pub const ONE_RUN_LINES: &str = one_run_lines!();
 /// on, each found exactly once (a test holds it): [`RUN_LINES`] first, so
 /// a skill's run started by Harness in its own folder has its token file
 /// read and deleted before anything else; then with [`NET_ENV`] `run`
-/// exactly (set by [`RUN_LINES`], or by lamp-tasks' `HermesRunner`),
+/// exactly (set by [`RUN_LINES`], or by pai-tasks' `HermesRunner`),
 /// `--net` is added to the first `unshare`, so the new network
 /// namespace is owned by the new user namespace (one `unshare(2)` with
 /// `CLONE_NEWUSER`), and the variable passed on to [`NS`]; any other
 /// value is unset, so [`NS`] never sees `run` without `--net`.
 /// Where a voice make's own home may be (`pai_tasks::skill_make`, #6643,
 /// the first builder's 19:14 ruling): a fresh, empty folder in the make's
-/// folder in lamp-tasks' work folder, removed after. With `tasks`
+/// folder in pai-tasks' work folder, removed after. With `tasks`
 /// on, [`wrapper_text`] takes [`HOME_ENV`] only when it names one of these
 /// (never with `..`), and [`ns_text`] then makes it Hermes's `HOME`, with
 /// `HERMES_HOME` under it. For a make it also hides Hermes's lasting home
@@ -522,58 +522,58 @@ pub const ONE_RUN_LINES: &str = one_run_lines!();
 /// [`WORK`] read-only; and hides the rest of `WORK/lamp` under another,
 /// showing only the make's own folder there, read-write. Any other value
 /// is unset: Hermes started any other way is as before.
-pub const MAKE_HOME_GLOB: &str = "/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-*/home";
+pub const MAKE_HOME_GLOB: &str = "/var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-*/home";
 /// The variable a voice make's run names its own home in ([`MAKE_HOME_GLOB`]).
-pub const HOME_ENV: &str = "LAMP_NS_HOME";
+pub const HOME_ENV: &str = "PAI_NS_HOME";
 /// The line [`wrapper_text`] adds for [`HOME_ENV`], after the token is
-/// exported: lamp-tasks checks it is there before it starts a make.
-pub const WRAPPER_HOME_LINE: &str = "case ${LAMP_NS_HOME-} in *..*) unset LAMP_NS_HOME ;; /var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-*/home) export HERMES_HOME=\"$LAMP_NS_HOME/.hermes\" LAMP_NS_HOME ;; *) unset LAMP_NS_HOME ;; esac\n";
+/// exported: pai-tasks checks it is there before it starts a make.
+pub const WRAPPER_HOME_LINE: &str = "case ${PAI_NS_HOME-} in *..*) unset PAI_NS_HOME ;; /var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-*/home) export HERMES_HOME=\"$PAI_NS_HOME/.hermes\" PAI_NS_HOME ;; *) unset PAI_NS_HOME ;; esac\n";
 /// The lines [`ns_text`] adds for [`HOME_ENV`], before the ids are
 /// dropped (see [`MAKE_HOME_GLOB`]); any step failing ends it before
-/// Hermes runs. lamp-tasks checks they are there before it starts a make.
-pub const NS_HOME_LINE: &str = "if [ -n \"${LAMP_NS_HOME-}\" ]; then\n  F=${LAMP_NS_HOME%/home} X=/tmp/.lampos-mk\n  [ -d \"$LAMP_NS_HOME\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $LAMP_NS_HOME\"\n  mkdir -m 0700 \"$X\" \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$X/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$X/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$X/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$X/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$X/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$X/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$X/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$X/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" \"$X\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$LAMP_NS_HOME\nfi\nunset LAMP_NS_HOME F X k p g r s\n";
+/// Hermes runs. pai-tasks checks they are there before it starts a make.
+pub const NS_HOME_LINE: &str = "if [ -n \"${PAI_NS_HOME-}\" ]; then\n  F=${PAI_NS_HOME%/home} X=/tmp/.lampos-mk\n  [ -d \"$PAI_NS_HOME\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $PAI_NS_HOME\"\n  mkdir -m 0700 \"$X\" \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$X/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$X/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$X/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$X/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$X/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$X/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$X/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$X/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" \"$X\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$PAI_NS_HOME\nfi\nunset PAI_NS_HOME F X k p g r s\n";
 
 /// With the one run path (#6685, `LAMP_SKILL_DEFAULT_AGENT` on), the
 /// variable Hermes's wrapper data hands a make's home on in to
 /// [`agent_ns::wrapper::NS`]: the run path itself sets [`HOME_ENV`] to the
 /// agent's own home there, so a make's home needs a name of its own.
-pub const MAKE_ENV: &str = "LAMP_NS_MAKE";
+pub const MAKE_ENV: &str = "PAI_NS_MAKE";
 /// [`WRAPPER_HOME_LINE`]'s semantics in Hermes's one run path data
 /// ([`agent`]'s `env`, after [`AGENT_ENV`]): a make's home in
 /// [`MAKE_HOME_GLOB`] (never with `..`) is passed on as [`MAKE_ENV`],
 /// with `HERMES_HOME` under it; any other value leaves [`MAKE_ENV`] unset.
-/// lamp-tasks checks it is there before it starts a make with the one run
+/// pai-tasks checks it is there before it starts a make with the one run
 /// path.
-pub const ONE_PATH_HOME_LINE: &str = "  case ${LAMP_NS_HOME-} in *..*) unset LAMP_NS_MAKE ;; /var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-*/home) LAMP_NS_MAKE=$LAMP_NS_HOME HERMES_HOME=\"$LAMP_NS_HOME/.hermes\"; export LAMP_NS_MAKE HERMES_HOME ;; *) unset LAMP_NS_MAKE ;; esac\n";
+pub const ONE_PATH_HOME_LINE: &str = "  case ${PAI_NS_HOME-} in *..*) unset PAI_NS_MAKE ;; /var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-*/home) PAI_NS_MAKE=$PAI_NS_HOME HERMES_HOME=\"$PAI_NS_HOME/.hermes\"; export PAI_NS_MAKE HERMES_HOME ;; *) unset PAI_NS_MAKE ;; esac\n";
 /// [`NS_HOME_LINE`]'s make lines as Hermes's data in
 /// [`agent_ns::wrapper::NS`] ([`agent_ns::wrapper::MAKE_HOMES`]), run
 /// only for a [`MAKE_ENV`] that names a make's home for Hermes: the same
 /// steps, with the home in [`MAKE_ENV`] and the staging folder in `Y`
-/// (`X` there is the agent's program). lamp-tasks checks they are there
+/// (`X` there is the agent's program). pai-tasks checks they are there
 /// before it starts a make with the one run path.
-pub const ONE_PATH_NS_MAKE_LINES: &str = "  F=${LAMP_NS_MAKE%/home} Y=/tmp/.lampos-mk\n  [ -d \"$LAMP_NS_MAKE\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $LAMP_NS_MAKE\"\n  mkdir -m 0700 \"$Y\" \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$Y/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$Y/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$Y/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$Y/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$Y/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$Y/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$Y/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$Y/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" \"$Y\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$LAMP_NS_MAKE\n  unset F Y k p g r s\n";
+pub const ONE_PATH_NS_MAKE_LINES: &str = "  F=${PAI_NS_MAKE%/home} Y=/tmp/.lampos-mk\n  [ -d \"$PAI_NS_MAKE\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $PAI_NS_MAKE\"\n  mkdir -m 0700 \"$Y\" \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$Y/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$Y/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$Y/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$Y/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$Y/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$Y/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$Y/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$Y/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" \"$Y\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$PAI_NS_MAKE\n  unset F Y k p g r s\n";
 
 const WRAPPER_TASKS_EDITS: [(&str, &str); 3] = [
     (
-        "# serial device and no lamp process; it is given only lamp-cloud's local forwarder token. It is never run any other way.\n",
+        "# serial device and no lamp process; it is given only pai-cloud's local forwarder token. It is never run any other way.\n",
         concat!(
-            "# serial device and no lamp process; it is given only lamp-cloud's local forwarder token. It is never run any other way.\n\
-             # (#6306): a skill's run, started with LAMP_NS_NET=run, also gets a network namespace of its own,\n\
-             # with only lo: out only to control.sock and lamp-cloud's model forwarder, through lamp-tasks' bridge socket.\n",
+            "# serial device and no lamp process; it is given only pai-cloud's local forwarder token. It is never run any other way.\n\
+             # (#6306): a skill's run, started with PAI_NS_NET=run, also gets a network namespace of its own,\n\
+             # with only lo: out only to control.sock and pai-cloud's model forwarder, through pai-tasks' bridge socket.\n",
             run_lines!()
         ),
     ),
     (
         "unset T HERMES_YOLO_MODE\nexec /usr/bin/unshare --map-root-user --mount ",
         "unset T\n\
-         if [ \"${LAMP_NS_NET-}\" = run ]; then N=--net; else N=; unset LAMP_NS_NET; fi\n\
+         if [ \"${PAI_NS_NET-}\" = run ]; then N=--net; else N=; unset PAI_NS_NET; fi\n\
          exec /usr/bin/unshare --map-root-user $N --mount ",
     ),
     (
-        "LAMP_NS_UID LAMP_NS_GID\nunset T",
+        "PAI_NS_UID PAI_NS_GID\nunset T",
         concat!(
-            "LAMP_NS_UID LAMP_NS_GID\n",
-            "case ${LAMP_NS_HOME-} in *..*) unset LAMP_NS_HOME ;; /var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-*/home) export HERMES_HOME=\"$LAMP_NS_HOME/.hermes\" LAMP_NS_HOME ;; *) unset LAMP_NS_HOME ;; esac\n",
+            "PAI_NS_UID PAI_NS_GID\n",
+            "case ${PAI_NS_HOME-} in *..*) unset PAI_NS_HOME ;; /var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-*/home) export HERMES_HOME=\"$PAI_NS_HOME/.hermes\" PAI_NS_HOME ;; *) unset PAI_NS_HOME ;; esac\n",
             "unset T"
         ),
     ),
@@ -598,9 +598,9 @@ pub fn wrapper_text(tasks: bool) -> String {
 /// it, as in [`WRAPPER_TEXT`]) and given as [`TOKEN_ENV`] with its
 /// [`HERMES_HOME`], and `HERMES_YOLO_MODE` unset, so Hermes asks its
 /// approvals. Data of Hermes's: only in its wrapper's data block.
-pub const AGENT_ENV: &str = r#"  T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || fail "no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it"
-  LAMP_HERMES_TOKEN=$T HERMES_HOME=/var/lib/lampos-hermes/.hermes
-  export LAMP_HERMES_TOKEN HERMES_HOME
+pub const AGENT_ENV: &str = r#"  T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || fail "no forwarder token at /var/lib/pai-cloud/hermes-token; pai-cloud makes it"
+  PAI_HERMES_TOKEN=$T HERMES_HOME=/var/lib/pai-hermes/.hermes
+  export PAI_HERMES_TOKEN HERMES_HOME
   unset T HERMES_YOLO_MODE
 "#;
 /// Hermes's own lines in a skill's run only (#6684): nobody answers a
@@ -611,11 +611,11 @@ pub const AGENT_RUN_ENV: &str = "  # Nobody answers a skill's run: Hermes asks n
   export HERMES_YOLO_MODE
 ";
 
-/// How Hermes takes a skill's run lamp-tasks starts with no Harness
+/// How Hermes takes a skill's run pai-tasks starts with no Harness
 /// (#6685, the one run path's `agent_task`, `$1` the run's task file): the
 /// task's words read whole (none ends it) and given to `chat -q`, one turn
 /// then its end, as Harness starts the lamp's Hermes with a first prompt
-/// and as lamp-tasks' `skill_task::HermesRunner` (`HERMES_ARGS`) starts
+/// and as pai-tasks' `skill_task::HermesRunner` (`HERMES_ARGS`) starts
 /// it for a make. Data of Hermes's: only in its wrapper's data block.
 pub const AGENT_TASK: &str = r#"  M=$(cat -- "$1") && [ -n "$M" ] || fail "no task in $1"
   agent_start chat -q "$M"
@@ -664,7 +664,7 @@ pub fn ns_for(shown: Shown) -> (&'static str, String) {
 ///    stays visible is staged: [`ALLOWED`] bound there (the work folder
 ///    and the skills only when there) and the file `/etc/resolv.conf`
 ///    resolves to when it is under `/run`, plus the installed robot pair;
-/// 2. an empty tmpfs over each of [`OVERLAID`] (`/etc/lampOS` when there),
+/// 2. an empty tmpfs over each of [`OVERLAID`] (`/etc/pai` when there),
 ///    the mount points made in it and the staged mounts moved back; the
 ///    skills, robot files and `resolv.conf` remounted read-only (with the flags they
 ///    had, as a user namespace may only add flags), then each overlay;
@@ -680,13 +680,13 @@ pub fn ns_for(shown: Shown) -> (&'static str, String) {
 pub const NS_TEXT: &str = r#"#!/bin/sh
 # lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; lampOS/docs/install.md,
 # "Hermes on the lamp"). Written by lamp-update. Root here only: it shows Hermes only its own folder, its work folder,
-# the skills (read-only) and resolv.conf over empty read-only /run, /var/lib and /etc/lampOS, gives it its own /tmp,
+# the skills (read-only) and resolv.conf over empty read-only /run, /var/lib and /etc/pai, gives it its own /tmp,
 # hides the camera, mic and serial devices, then drops back to the caller's own ids in a nested user namespace,
 # where these mounts are locked. Any step failing ends it before Hermes runs.
 read -r _ _ count < /proc/self/uid_map || exit 1
 [ "$count" != 4294967295 ] || { echo "hermes-ns: only inside the namespace /usr/local/bin/hermes makes" >&2; exit 1; }
-[ -n "${LAMP_NS_UID-}" ] && [ -n "${LAMP_NS_GID-}" ] || exit 1
-H=/var/lib/lampos-hermes W=/var/lib/lampos-tasks/harnesses/lamp-tasks K=/var/lib/lampOS/skills S=/tmp/.lampos-ns
+[ -n "${PAI_NS_UID-}" ] && [ -n "${PAI_NS_GID-}" ] || exit 1
+H=/var/lib/pai-hermes W=/var/lib/pai-tasks/harnesses/pai-tasks K=/var/lib/pai/skills S=/tmp/.lampos-ns
 D=$(pwd -P) || exit 1
 R=$(readlink -f /etc/resolv.conf) || R=
 case $R in /run/?*) [ -f "$R" ] || R= ;; *) R= ;; esac
@@ -700,25 +700,25 @@ mount --bind "$H" "$S/h" || fail "no $H"
 if [ -d "$W" ]; then mount --bind "$W" "$S/w" || fail "no $W"; else W=; fi
 if [ -d "$K" ]; then mount --bind "$K" "$S/k" || fail "no $K"; else K=; fi
 if [ -n "$R" ]; then touch "$S/r" && mount --bind "$R" "$S/r" || fail "no $R"; fi
-# Stage only the installed robot pair. Keep the rest of /etc/lampOS hidden.
+# Stage only the installed robot pair. Keep the rest of /etc/pai hidden.
 robot_files=
-if [ -e /etc/lampOS/robot.toml ] || [ -e /etc/lampOS/ROBOT.md ]; then
-  [ ! -L /etc/lampOS ] || fail "linked robot folder"
+if [ -e /etc/pai/robot.toml ] || [ -e /etc/pai/ROBOT.md ]; then
+  [ ! -L /etc/pai ] || fail "linked robot folder"
   robot_files="robot.toml ROBOT.md"
   for file in $robot_files; do
-    [ -f "/etc/lampOS/$file" ] && [ ! -L "/etc/lampOS/$file" ] || fail "invalid $file"
-    touch "$S/$file" && mount --bind "/etc/lampOS/$file" "$S/$file" || fail "no $file"
+    [ -f "/etc/pai/$file" ] && [ ! -L "/etc/pai/$file" ] || fail "invalid $file"
+    touch "$S/$file" && mount --bind "/etc/pai/$file" "$S/$file" || fail "no $file"
   done
 fi
 mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /run || fail "/run not hidden"
 mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /var/lib || fail "/var/lib not hidden"
 if [ -n "$robot_files" ]; then
-  mount -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"
+  mount -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none /etc/pai || fail "/etc/pai not hidden"
   for file in $robot_files; do
-    touch "/etc/lampOS/$file" && mount --move "$S/$file" "/etc/lampOS/$file" && ro "/etc/lampOS/$file" && rm -f "$S/$file" || fail "$file not shown"
+    touch "/etc/pai/$file" && mount --move "$S/$file" "/etc/pai/$file" && ro "/etc/pai/$file" && rm -f "$S/$file" || fail "$file not shown"
   done
   unset file
-elif [ -d /etc/lampOS ]; then mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"; fi
+elif [ -d /etc/pai ]; then mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec none /etc/pai || fail "/etc/pai not hidden"; fi
 unset robot_files
 mkdir -p "$H" && mount --move "$S/h" "$H" || fail "$H not shown"
 if [ -n "$W" ]; then mkdir -p "$W" && mount --move "$S/w" "$W" || fail "$W not shown"; fi
@@ -727,16 +727,16 @@ if [ -n "$R" ]; then mkdir -p "${R%/*}" && touch "$R" && mount --move "$S/r" "$R
 rm -f "$S/r" && rmdir "$S/h" "$S/w" "$S/k" "$S" || fail "staging left"
 mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail "/run not read-only"
 mount -o remount,bind,ro,nosuid,nodev,noexec /var/lib || fail "/var/lib not read-only"
-if [ -d /etc/lampOS ]; then mount -o remount,bind,ro,nosuid,nodev,noexec /etc/lampOS || fail "/etc/lampOS not read-only"; fi
+if [ -d /etc/pai ]; then mount -o remount,bind,ro,nosuid,nodev,noexec /etc/pai || fail "/etc/pai not read-only"; fi
 for d in /dev/video* /dev/media* /dev/v4l-subdev* /dev/snd/* /dev/ttyACM* /dev/ttyUSB* /dev/ttyS* /dev/ttyAMA* /dev/i2c-* /dev/spidev* /dev/gpiochip* /dev/hidraw* /dev/fb* /dev/dri/* /dev/vipcore; do
   [ -c "$d" ] || continue
   mount --bind /dev/null "$d" || fail "$d not hidden"
 done
 cd "$D" 2>/dev/null || { echo "hermes-ns: $D is not visible to Hermes; it starts in $H" >&2; cd "$H" 2>/dev/null; } || fail "neither $D nor $H is visible to Hermes"
-U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=$H
-unset LAMP_NS_UID LAMP_NS_GID
+U=$PAI_NS_UID G=$PAI_NS_GID HOME=$H
+unset PAI_NS_UID PAI_NS_GID
 export HOME
-exec /usr/bin/unshare --user --map-user="$U" --map-group="$G" /var/lib/lampos-hermes/.local/bin/hermes "$@"
+exec /usr/bin/unshare --user --map-user="$U" --map-group="$G" /var/lib/pai-hermes/.local/bin/hermes "$@"
 "#;
 
 /// What [`ns_text`] changes in [`NS_TEXT`] with [`SKILLS_SWITCH`] on, each
@@ -747,12 +747,12 @@ const SKILLS_EDITS: [(&str, &str); 6] = [
     (
         "# where these mounts are locked. Any step failing ends it before Hermes runs.\n",
         "# where these mounts are locked. Any step failing ends it before Hermes runs.\n\
-         # LAMP_HERMES_SKILLS=on (#6128): it also shows lamp-skills' socket folder /run/lampos-skills, read-only, so Hermes\n\
-         # reaches the lamp only through lamp-skills, as the voice does.\n",
+         # LAMP_HERMES_SKILLS=on (#6128): it also shows pai-skills' socket folder /run/pai-skills, read-only, so Hermes\n\
+         # reaches the lamp only through pai-skills, as the voice does.\n",
     ),
     (
-        "K=/var/lib/lampOS/skills S=/tmp/.lampos-ns\n",
-        "K=/var/lib/lampOS/skills C=/run/lampos-skills S=/tmp/.lampos-ns\n",
+        "K=/var/lib/pai/skills S=/tmp/.lampos-ns\n",
+        "K=/var/lib/pai/skills C=/run/pai-skills S=/tmp/.lampos-ns\n",
     ),
     (
         "mkdir -m 0700 \"$S\" \"$S/h\" \"$S/w\" \"$S/k\" || fail \"no staging\"\n",
@@ -778,7 +778,7 @@ const SKILLS_EDITS: [(&str, &str); 6] = [
 /// [`SKILLS_EDITS`] (if any), each found exactly once either way (a test
 /// holds it): [`CONTROL_SOCKET`], the file alone, staged with the rest
 /// before `/run` is hidden (skipped when no socket is there), moved back
-/// into an otherwise empty `/run/lampos-control` and remounted read-only,
+/// into an otherwise empty `/run/pai-control` and remounted read-only,
 /// and its staging file removed. `admin.sock` is never named.
 ///
 /// With [`NET_ENV`] `run` (a skill's run, in its own network namespace from
@@ -799,41 +799,41 @@ const TASKS_EDITS: [(&str, &str); 9] = [
     (
         "# where these mounts are locked. Any step failing ends it before Hermes runs.\n",
         "# where these mounts are locked. Any step failing ends it before Hermes runs.\n\
-         # (#6306): it also shows lamp-control's socket /run/lampos-control/control.sock alone, read-only,\n\
-         # so a skill's run reaches the lamp with its one-run token; nothing else of lamp-control's folder is shown.\n\
-         # With LAMP_NS_NET=run (a skill's run, its own network namespace) it shows lamp-tasks' model.sock alone, read-only,\n\
-         # brings lo up and starts lamp-tasks net-relay on 127.0.0.1:7741 to it: the run's only other way out.\n\
-         # With LAMP_NS_EGRESS=make-<run> or skill-<run> too (a run granted net), it shows that run's egress socket alone,\n\
+         # (#6306): it also shows pai-control's socket /run/pai-control/control.sock alone, read-only,\n\
+         # so a skill's run reaches the lamp with its one-run token; nothing else of pai-control's folder is shown.\n\
+         # With PAI_NS_NET=run (a skill's run, its own network namespace) it shows pai-tasks' model.sock alone, read-only,\n\
+         # brings lo up and starts pai-tasks net-relay on 127.0.0.1:7741 to it: the run's only other way out.\n\
+         # With PAI_NS_EGRESS=make-<run> or skill-<run> too (a run granted net), it shows that run's egress socket alone,\n\
          # read-only, opens port 53 in the run's own network, names 127.0.0.1 in resolv.conf and starts the relay with a web\n\
-         # proxy on 127.0.0.1:3128 and DNS on 127.0.0.1:53 through it: lamp-tasks lets out only the public web on 80 and 443.\n\
-         # It also shows the skills the owner's computer pushed, /var/lib/lampOS/skills-dev, read-only, when there.\n\
+         # proxy on 127.0.0.1:3128 and DNS on 127.0.0.1:53 through it: pai-tasks lets out only the public web on 80 and 443.\n\
+         # It also shows the skills the owner's computer pushed, /var/lib/pai/skills-dev, read-only, when there.\n\
          # A run granted net sees only its own skill's folder of those and the skills, named beside its egress socket,\n\
          # and only its own run's folder of the work folder, over an empty tmpfs.\n",
     ),
     (
         " S=/tmp/.lampos-ns\n",
-        " L=/run/lampos-control/control.sock B=/run/lampos-tasks/model.sock P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns\n",
+        " L=/run/pai-control/control.sock B=/run/pai-tasks/model.sock P=/var/lib/pai/skills-dev S=/tmp/.lampos-ns\n",
     ),
     (
         "if [ -n \"$R\" ]; then touch \"$S/r\" && mount --bind \"$R\" \"$S/r\" || fail \"no $R\"; fi\n",
         "if [ -n \"$R\" ]; then touch \"$S/r\" && mount --bind \"$R\" \"$S/r\" || fail \"no $R\"; fi\n\
          if [ -S \"$L\" ]; then touch \"$S/l\" && mount --bind \"$L\" \"$S/l\" || fail \"no $L\"; else L=; fi\n\
-         if [ \"${LAMP_NS_NET-}\" = run ]; then [ -S \"$B\" ] && touch \"$S/b\" && mount --bind \"$B\" \"$S/b\" || fail \"no $B\"; fi\n\
+         if [ \"${PAI_NS_NET-}\" = run ]; then [ -S \"$B\" ] && touch \"$S/b\" && mount --bind \"$B\" \"$S/b\" || fail \"no $B\"; fi\n\
          V=\n\
-         if [ \"${LAMP_NS_NET-}\" = run ] && [ -n \"${LAMP_NS_EGRESS-}\" ]; then\n\
-         \x20 case $LAMP_NS_EGRESS in make-?*|skill-?*) ;; *) fail \"LAMP_NS_EGRESS is not a run's folder\" ;; esac\n\
-         \x20 case $LAMP_NS_EGRESS in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail \"LAMP_NS_EGRESS is not a run's folder\" ;; esac\n\
-         \x20 [ ${#LAMP_NS_EGRESS} -le 80 ] || fail \"LAMP_NS_EGRESS is not a run's folder\"\n\
-         \x20 V=/run/lampos-tasks/egress/$LAMP_NS_EGRESS.sock\n\
+         if [ \"${PAI_NS_NET-}\" = run ] && [ -n \"${PAI_NS_EGRESS-}\" ]; then\n\
+         \x20 case $PAI_NS_EGRESS in make-?*|skill-?*) ;; *) fail \"PAI_NS_EGRESS is not a run's folder\" ;; esac\n\
+         \x20 case $PAI_NS_EGRESS in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail \"PAI_NS_EGRESS is not a run's folder\" ;; esac\n\
+         \x20 [ ${#PAI_NS_EGRESS} -le 80 ] || fail \"PAI_NS_EGRESS is not a run's folder\"\n\
+         \x20 V=/run/pai-tasks/egress/$PAI_NS_EGRESS.sock\n\
          \x20 [ -S \"$V\" ] && [ ! -L \"$V\" ] && touch \"$S/v\" && mount --bind \"$V\" \"$S/v\" || fail \"no $V\"\n\
          fi\n\
-         if [ \"${LAMP_NS_NET-}\" = run ] && [ -d \"$P\" ]; then mkdir -m 0700 \"$S/p\" && mount --bind \"$P\" \"$S/p\" || fail \"no $P\"; else P=; fi\n",
+         if [ \"${PAI_NS_NET-}\" = run ] && [ -d \"$P\" ]; then mkdir -m 0700 \"$S/p\" && mount --bind \"$P\" \"$S/p\" || fail \"no $P\"; else P=; fi\n",
     ),
     (
         "&& mount --move \"$S/r\" \"$R\" && ro \"$R\" || fail \"$R not shown\"; fi\n",
         "&& mount --move \"$S/r\" \"$R\" && ro \"$R\" || fail \"$R not shown\"; fi\n\
          if [ -n \"$L\" ]; then mkdir -p \"${L%/*}\" && touch \"$L\" && mount --move \"$S/l\" \"$L\" && ro \"$L\" || fail \"$L not shown\"; fi\n\
-         if [ \"${LAMP_NS_NET-}\" = run ]; then mkdir -p \"${B%/*}\" && touch \"$B\" && mount --move \"$S/b\" \"$B\" && ro \"$B\" || fail \"$B not shown\"; fi\n\
+         if [ \"${PAI_NS_NET-}\" = run ]; then mkdir -p \"${B%/*}\" && touch \"$B\" && mount --move \"$S/b\" \"$B\" && ro \"$B\" || fail \"$B not shown\"; fi\n\
          if [ -n \"$V\" ]; then mkdir -p \"${V%/*}\" && touch \"$V\" && mount --move \"$S/v\" \"$V\" && ro \"$V\" || fail \"$V not shown\"; fi\n\
          if [ -n \"$P\" ]; then mkdir -p \"$P\" && mount --move \"$S/p\" \"$P\" && ro \"$P\" || fail \"$P not shown\"; fi\n",
     ),
@@ -842,9 +842,9 @@ const TASKS_EDITS: [(&str, &str); 9] = [
         "rm -f \"$S/r\" \"$S/l\" \"$S/b\" && { [ -z \"$P\" ] || rmdir \"$S/p\"; } && { [ -z \"$V\" ] || rm -f \"$S/v\"; } &&",
     ),
     (
-        "unset LAMP_NS_UID LAMP_NS_GID\nexport HOME\n",
-        "unset LAMP_NS_UID LAMP_NS_GID\nexport HOME\n\
-         if [ \"${LAMP_NS_NET-}\" = run ]; then\n\
+        "unset PAI_NS_UID PAI_NS_GID\nexport HOME\n",
+        "unset PAI_NS_UID PAI_NS_GID\nexport HOME\n\
+         if [ \"${PAI_NS_NET-}\" = run ]; then\n\
          \x20 I=; for p in /usr/sbin/ip /sbin/ip; do if [ -x \"$p\" ]; then I=$p; break; fi; done\n\
          \x20 [ -n \"$I\" ] || fail \"no ip: lo not up, the run has no way out\"\n\
          \x20 \"$I\" link set lo up || fail \"lo not up\"\n\
@@ -853,23 +853,23 @@ const TASKS_EDITS: [(&str, &str); 9] = [
          \x20   echo 53 > /proc/sys/net/ipv4/ip_unprivileged_port_start || fail \"port 53 not opened in the run's own network: a run granted net is refused\"\n\
          \x20   Q=$(readlink -f /etc/resolv.conf) || Q=/etc/resolv.conf\n\
          \x20   [ -f \"$Q\" ] && printf 'nameserver 127.0.0.1\\n' > /tmp/.lampos-dns && mount --bind /tmp/.lampos-dns \"$Q\" && mount -o remount,bind,ro,nosuid,nodev,noexec \"$Q\" && rm -f /tmp/.lampos-dns || fail \"resolv.conf not named 127.0.0.1: a run granted net is refused\"\n\
-         \x20   M=$(/usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /opt/lampOS/tasks/current/lamp-tasks net-relay --listen 127.0.0.1:7741 --to \"$B\" --egress \"$V\" &)\n\
+         \x20   M=$(/usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /opt/pai/tasks/current/pai-tasks net-relay --listen 127.0.0.1:7741 --to \"$B\" --egress \"$V\" &)\n\
          \x20   [ \"$M\" = ready ] || fail \"no relay on 127.0.0.1:7741, 127.0.0.1:3128 and 127.0.0.1:53: a run granted net is refused\"\n\
          \x20   HTTPS_PROXY=http://127.0.0.1:3128 HTTP_PROXY=http://127.0.0.1:3128 https_proxy=http://127.0.0.1:3128 http_proxy=http://127.0.0.1:3128\n\
          \x20   NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost NODE_USE_ENV_PROXY=1\n\
          \x20   export HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy NODE_USE_ENV_PROXY\n\
          \x20 else\n\
-         \x20   M=$(/usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /opt/lampOS/tasks/current/lamp-tasks net-relay --listen 127.0.0.1:7741 --to \"$B\" &)\n\
+         \x20   M=$(/usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /opt/pai/tasks/current/pai-tasks net-relay --listen 127.0.0.1:7741 --to \"$B\" &)\n\
          \x20   [ \"$M\" = ready ] || fail \"no model relay on 127.0.0.1:7741\"\n\
          \x20 fi\n\
          fi\n\
-         unset LAMP_NS_NET LAMP_NS_EGRESS V Q\n",
+         unset PAI_NS_NET PAI_NS_EGRESS V Q\n",
     ),
     (
-        "U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=$H\n",
+        "U=$PAI_NS_UID G=$PAI_NS_GID HOME=$H\n",
         concat!(
-            "U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=$H\n",
-            "if [ -n \"${LAMP_NS_HOME-}\" ]; then\n  F=${LAMP_NS_HOME%/home} X=/tmp/.lampos-mk\n  [ -d \"$LAMP_NS_HOME\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $LAMP_NS_HOME\"\n  mkdir -m 0700 \"$X\" \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$X/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$X/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$X/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$X/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$X/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$X/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$X/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$X/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" \"$X\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$LAMP_NS_HOME\nfi\nunset LAMP_NS_HOME F X k p g r s\n"
+            "U=$PAI_NS_UID G=$PAI_NS_GID HOME=$H\n",
+            "if [ -n \"${PAI_NS_HOME-}\" ]; then\n  F=${PAI_NS_HOME%/home} X=/tmp/.lampos-mk\n  [ -d \"$PAI_NS_HOME\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $PAI_NS_HOME\"\n  mkdir -m 0700 \"$X\" \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$X/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$X/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$X/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$X/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$X/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$X/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$X/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$X/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" \"$X\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$PAI_NS_HOME\nfi\nunset PAI_NS_HOME F X k p g r s\n"
         ),
     ),
     (
@@ -1883,7 +1883,7 @@ pub(crate) const NS_SCRIPTS: [&str; 3] = [NS, crate::openclaw_install::NS, agent
 /// `lampos` stage by stage, its `hermes` looked for and the checkout's
 /// commit read. Then Hermes's [`CONFIG`] set, `hermes --version` run, the
 /// namespace script and the wrapper written (the wrapper last), [`ASIDE`]
-/// removed, and, after a new install, lamp-tasks started again if it runs,
+/// removed, and, after a new install, pai-tasks started again if it runs,
 /// so it merges Hermes's settings at its start. Before a Hermes of another
 /// commit is moved aside, a running gateway is stopped ([`cutover`]).
 #[allow(clippy::too_many_arguments)]
@@ -2159,15 +2159,15 @@ fn steps(
         return fail("entry", why, say);
     }
     if !pinned_there {
-        // lamp-tasks merges Hermes's settings (its forwarder, its skills) at
+        // pai-tasks merges Hermes's settings (its forwarder, its skills) at
         // its start: started again now if it runs, never started otherwise.
         // Before the gateway's start, as OpenClaw's (#9008): a gateway
         // stopped for the swap starts once the merge is in the new config.
         let merging = cut.will_resume() && cutover::tasks_running(run);
         if let Err(why) =
-            run(&["systemctl", "try-restart", "lamp-tasks.service"].map(str::to_owned))
+            run(&["systemctl", "try-restart", "pai-tasks.service"].map(str::to_owned))
         {
-            say(&format!("lamp-tasks.service not started again: {why}"));
+            say(&format!("pai-tasks.service not started again: {why}"));
         }
         if merging {
             cutover::await_merge(root, say, &mut || std::thread::sleep(cutover::MERGE_EVERY));
@@ -2178,10 +2178,10 @@ fn steps(
     remove_aside(root, say);
     let shown = match (shown.skills, shown.tasks) {
         (false, false) => "its own folder, its work folder and the skills",
-        (true, false) => "its own folder, its work folder, the skills and lamp-skills' socket",
-        (false, true) => "its own folder, its work folder, the skills and lamp-control's socket",
+        (true, false) => "its own folder, its work folder, the skills and pai-skills' socket",
+        (false, true) => "its own folder, its work folder, the skills and pai-control's socket",
         (true, true) => {
-            "its own folder, its work folder, the skills, lamp-skills' socket and lamp-control's socket"
+            "its own folder, its work folder, the skills, pai-skills' socket and pai-control's socket"
         }
     };
     say(&format!(

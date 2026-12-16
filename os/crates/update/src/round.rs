@@ -2975,7 +2975,7 @@ impl Run<'_, '_> {
                 .and_then(|()| fs::remove_file(&path))
                 .map_err(|error| format!("{} cannot be moved aside: {error}", aside.path))?;
             self.say(&format!(
-                "{} is moved aside to {}, the build's lamp-body taking the servo's own acceleration cap (#7946)",
+                "{} is moved aside to {}, the build's pai-body taking the servo's own acceleration cap (#7946)",
                 aside.path,
                 kept.join(&name).display()
             ));
@@ -3591,7 +3591,7 @@ impl Run<'_, '_> {
             done => return done,
         };
         self.say(&format!(
-            "lamp-body's restart was refused ({why}); tried once more after {} s, its let-go",
+            "pai-body's restart was refused ({why}); tried once more after {} s, its let-go",
             BODY_LET_GO.as_secs()
         ));
         self.listen(BODY_LET_GO);
@@ -3601,16 +3601,16 @@ impl Run<'_, '_> {
         // body down at start-limit-hit (Twelve's P1 on #7073). Cleared first,
         // the retry spends no more of it than a refused restart did before.
         if let Err(why) = self.world.systemd.reset_failed(unit) {
-            self.say(&format!("lamp-body's start count is not reset: {why}"));
+            self.say(&format!("pai-body's start count is not reset: {why}"));
         }
         match self.world.systemd.restart(unit) {
             Ok(()) => {
-                self.say("lamp-body's restart tried once more: it stands");
+                self.say("pai-body's restart tried once more: it stands");
                 Ok(())
             }
             Err(again) => {
                 self.say(&format!(
-                    "lamp-body's restart tried once more: refused again ({again})"
+                    "pai-body's restart tried once more: refused again ({again})"
                 ));
                 Err(format!("{why}; tried once more: {again}"))
             }

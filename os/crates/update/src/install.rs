@@ -943,7 +943,8 @@ pub fn body_port(
 // networking, time and accounting on this host, including on a later boot,
 // update round or reinstall with no explicit robot argument.
 fn pollen_host(root: &Path) -> bool {
-    on(root, "/etc/systemd/system/lampos-reachy-media.service").exists()
+    on(root, "/etc/systemd/system/pai-reachy-media.service").exists()
+        || on(root, "/etc/systemd/system/lampos-reachy-media.service").exists()
 }
 
 /// The name and time servers for the region the backend places the lamp

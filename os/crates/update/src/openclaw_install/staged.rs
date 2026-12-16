@@ -4,8 +4,8 @@ use super::*;
 use crate::records::sync_parent;
 
 /// A sibling of the live home, on the same filesystem and outside its namespace.
-pub(super) const STAGE: &str = "/var/lib/lampos-openclaw.next";
-const INTERRUPTED: &str = "/var/lib/lampos-openclaw.interrupted";
+pub(super) const STAGE: &str = "/var/lib/pai-openclaw.next";
+const INTERRUPTED: &str = "/var/lib/pai-openclaw.interrupted";
 
 pub(super) struct Staged {
     pub(super) path: PathBuf,

@@ -149,6 +149,11 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Các mẫu và tập lệnh chạy tác tử dùng `PAI_NS_*`, tài khoản `pai`, thư mục
+`/var/lib/pai-*` và socket `/run/pai-*` như Tasks. Trình cài Harness chuẩn
+bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường dẫn cũ. Trình cập nhật vẫn đọc
+`LAMP_HERMES_GATEWAY` từ cấu hình riêng.
+
 Trình cài đặt ghi trang thiết lập và kế hoạch đặt lại vào `/etc/pai/setup`.
 Cả hai dùng dấu `/var/lib/pai-setup/done`. Khi đặt lại, hệ thống dừng
 `pai.target` trước khi xóa dữ liệu ở các kho mới. Trong lúc chuyển đổi,

@@ -1,5 +1,5 @@
 //! Harness's launcher written in Harness's own pinned shape after an
-//! install, while lamp-tasks holds Harness's updates (#5493; docs/tasks.md,
+//! install, while pai-tasks holds Harness's updates (#5493; docs/tasks.md,
 //! "Harness held at its pinned version").
 //!
 //! From Harness's maintainers: self-update is read only from the process's
@@ -8,13 +8,13 @@
 //! the daemon from the caller's environment. Harness's installer with
 //! `--no-updates` exports the hold before the launcher's `exec` line, and
 //! Harness's own updates rewrite only that line, so the preamble stays. A
-//! Harness command run by hand then holds its updates too. lamp-tasks writes
+//! Harness command run by hand then holds its updates too. pai-tasks writes
 //! the same at its start, for lamps installed before this
 //! (crates/tasks/src/hold.rs, `pin_at_start`).
 //!
 //! On a lamp whose updater follows the lamp-voice feed (a dev or beta lamp,
 //! the canary for Harness's releases, #6300) the hold is lifted: the
-//! launcher's preamble is taken out instead, as lamp-tasks does at its
+//! launcher's preamble is taken out instead, as pai-tasks does at its
 //! start. Which lamp that is, is decided in `pai_msgs::harness_hold`, for
 //! both.
 use crate::install::{HARNESS_HOME, Runner};
@@ -42,7 +42,7 @@ const DISABLE: &str = "ADAPTER_UPDATE_DISABLE";
 const ENV_FILE: &str = "HARNESS_ENV_FILE";
 /// Harness's launcher, under Harness's home.
 pub const LAUNCHER: &str = ".local/bin/harness";
-/// The file lamp-tasks writes the hold in, in Harness's home.
+/// The file pai-tasks writes the hold in, in Harness's home.
 pub const HOLD_FILE: &str = "harness-hold.env";
 /// The temporary file the launcher is written through, beside it.
 const NEXT: &str = ".harness.lampos-pin";
@@ -70,14 +70,14 @@ pub fn own_exec_start(run: &mut Runner) -> Option<String> {
 /// before it, that line taken out first too. The `exec` line and every
 /// other line are kept as they are, so a launcher already pinned comes back
 /// byte for byte. `None` when there is no `exec` line. The same text as
-/// lamp-tasks' own.
+/// pai-tasks' own.
 pub fn pinned_launcher(text: &str, env_file: &str, data: &str) -> Option<String> {
     shaped(text, Some(env_file), data)
 }
 
 /// `text`, a Harness launcher, with the hold taken out (#6300): the same
 /// lines as [`pinned_launcher`] takes out, none put back. `None` when there
-/// is no `exec` line. The same text as lamp-tasks' own.
+/// is no `exec` line. The same text as pai-tasks' own.
 pub fn unpinned_launcher(text: &str, data: &str) -> Option<String> {
     shaped(text, None, data)
 }
@@ -323,11 +323,11 @@ pub enum HoldFile {
 }
 
 /// `ADAPTER_DATA_DIR=<HARNESS_HOME>/.harness/cli/data` ensured in the
-/// `harness-hold.env` lamp-tasks wrote in `home` (#7906), every other line
-/// kept, with lamp-tasks' own line (`pai_msgs::harness_hold::with_data_line`),
-/// so a daemon started from that file before the new lamp-tasks writes it
+/// `harness-hold.env` pai-tasks wrote in `home` (#7906), every other line
+/// kept, with pai-tasks' own line (`pai_msgs::harness_hold::with_data_line`),
+/// so a daemon started from that file before the new pai-tasks writes it
 /// again (a reboot right after an install of Harness 0.6.72) still skips
-/// the move of `~/.harness`. A missing file is not made: lamp-tasks writes
+/// the move of `~/.harness`. A missing file is not made: pai-tasks writes
 /// it whole at its start. Root writing in a folder Harness's user owns, it
 /// is done as [`pin`] writes the launcher: nothing opened through a link,
 /// a plain file of one name owned by the folder's owner and under
@@ -396,8 +396,8 @@ pub fn after_install(root: &Path, run: &mut Runner, say: &mut dyn FnMut(&str)) {
     if let Some(line) = home_moved_line(&root.join(HARNESS_HOME.trim_start_matches('/'))) {
         say(&line);
     }
-    // Harness's data folder in the env file lamp-tasks wrote (#7906), held
-    // or not, so a daemon started from it before lamp-tasks starts again
+    // Harness's data folder in the env file pai-tasks wrote (#7906), held
+    // or not, so a daemon started from it before pai-tasks starts again
     // keeps Harness's home in `~/.harness`.
     let home = root.join(HARNESS_HOME.trim_start_matches('/'));
     match data_line_in_hold_file(&home) {
