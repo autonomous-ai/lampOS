@@ -70,6 +70,36 @@ PRODUCT = [
 
 
 class SanitizeTests(unittest.TestCase):
+    def test_both_call_messages_through_counts_and_scoring(self):
+        for service, prefix in (("pai-voice", "PAI"), ("lamp-voice", "LAMP")):
+            for why in ("said by a called name held with the look",
+                        "after a called name held with the look, within the call's carry"):
+                with self.subTest(service=service, why=why):
+                    msg = f"{service} second: request 2: {why}: the call's line, let out ({prefix}_NAME_ALONE_LOOKS)"
+                    line = f"1700000000.1 host {service}[1]: {msg}"
+                    kept = journal_counts.sanitize(raw(1700000000.1, service, msg))
+                    for entry in (line, kept):
+                        q, = ev.requests(ev.parse([entry])).values()
+                        self.assertEqual(q["verdicts"][0][1:], ("answered", "call"))
+                    self.assertEqual(journal_counts.sanitize(kept), kept)
+                    private = " PRIVATE_PAI_NAME_ALONE_LOOKS"
+                    self.assertFalse(ev.requests(ev.parse([line + private])))
+                    self.assertTrue(ev.parse([line + private])[0][-1].endswith(private))
+                    self.assertNotIn("PRIVATE", journal_counts.sanitize(raw(1700000000.1, service, msg + private)))
+
+    def test_current_and_recorded_services_give_identical_counts(self):
+        for unit, message, _ in PRODUCT:
+            current = raw(1796000000.25, unit, message).replace('lamp-', 'pai-').replace('LAMP_', 'PAI_')
+            kept = journal_counts.sanitize(current)
+            self.assertEqual(journal_counts.sanitize(kept), kept)
+            self.assertEqual(kept.replace('PAI_', 'LAMP_'),
+                             journal_counts.sanitize(raw(1796000000.25, unit, message)))
+        line = "1796000000.250000 h pai-voice[42]: pai-voice second: request 7 heard 3 words"
+        self.assertEqual(ev.parse([line]), ev.parse([line.replace('pai-', 'lamp-')]))
+        tag = journal_counts.held_kept("PRIVATE_CANARY (PAI_EXAMPLE)")
+        self.assertEqual(tag, "held (PAI_EXAMPLE)")
+        self.assertEqual(ev.HELD_BY.search(tag)[1], "PAI_EXAMPLE")
+
     def test_product_lines_are_kept_count_only_and_idempotent(self):
         for unit, message, fixed in PRODUCT:
             with self.subTest(message=message):
