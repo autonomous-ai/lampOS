@@ -114,3 +114,21 @@ list includes descendant services, so a PID can appear in both parent and
 child lists. Null means the cgroup was absent, [] means present but empty.
 Keep numeric PIDs private. Report the slice names, activity and member
 counts. This diagnostic complements the separate reboot observations.
+
+## Review saved operation receipts
+
+Keep the original full calibration plan for each baseline separately. Compare
+its sequence and envelope digest with the independently signed release.
+On the host, supply that plan and the independent pin, then one or more
+disjoint results directories from the same calibration.
+
+```sh
+python3 -B guest_move_review.py plan.json "$PIN" smoke-results remaining-results
+```
+
+Do not use a single row's requested.json as the full plan. The review
+rechecks each event pair and rejects repeated cases, nonces or disks across
+batches. A partial set reports the first missing row and exits 1. A complete
+set covers only the supplied operation plan. Verify the host's power-loss
+record separately. This command cannot authenticate the host or prove that
+a calibration covered the intended layout.

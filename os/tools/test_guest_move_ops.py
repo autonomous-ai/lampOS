@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, Mock, patch
 import guest_move_gdb as probe
 import guest_move_matrix as host
 import guest_move_ops as ops
+from guest_move_review import review
 
 PIN = "a" * 64
 NONCE = "b" * 32
@@ -381,12 +382,50 @@ pai-unrelated.slice loaded active active Other
         with self.assertRaisesRegex(ValueError, "membership changing"):
             host.settled_slices()
 
-    def test_require_real_reboot_same_disk_and_fixture(self):
+    @staticmethod
+    def evidence():
         evidence = [[dict(boot=NONCE, stores=PIN, both_agents=True, sequence=21642, syscall="fsync", edge="after"),
                      dict(stage="cut", disk=PIN, offline=True, fresh=True, power_cut=True)],
                     [dict(boot="c"*32, stores=PIN, ok=True, people=True, baseline=21233, slices=[[], []],
                           product=dict(legacy="active", candidate="inactive", pending=False)),
                      dict(stage="recover", disk=PIN, offline=True)]]
+        return evidence
+
+    def test_review_disjoint_batches_against_full_plan(self):
+        other = CASE.replace("store-0", "store-1")
+        plan = dict(rows=[CASE, other], shape=PIN, sequence=21642, envelope_sha256=PIN)
+        with tempfile.TemporaryDirectory() as tmp:
+            folders = [Path(tmp) / str(i) for i in range(2)]
+            for i, (folder, case) in enumerate(zip(folders, plan["rows"])):
+                path = folder / case
+                path.mkdir(parents=True)
+                (folder / "requested.json").write_text(json.dumps(dict(plan, rows=[case])))
+                cut, recovery = self.evidence()
+                cut[0]["shape"] = PIN
+                for record, name in zip(cut + recovery, ("boundary", "host", "recover", "host")):
+                    record.update(event=name, case=case, nonce=str(i) * 32, envelope_sha256=PIN)
+                cut[1]["disk"] = recovery[1]["disk"] = str(i) * 64
+                (path / "cut.json").write_text(json.dumps(cut))
+                (path / "recover.json").write_text(json.dumps(recovery))
+            self.assertEqual(review(plan, PIN, folders[:1]), [other])
+            self.assertEqual(review(plan, PIN, folders), [])
+            with self.assertRaises(ValueError):
+                review(plan, PIN, folders * 2)
+            for field, value in (("shape", "0"*64), ("sequence", 21643), ("event", "host"),
+                                 ("nonce", "0"*32), ("case", CASE), ("envelope_sha256", "0"*64)):
+                altered = deepcopy(cut)
+                altered[0][field] = value
+                (path / "cut.json").write_text(json.dumps(altered))
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    review(plan, PIN, folders)
+            cut[1]["disk"] = recovery[1]["disk"] = "0"*64
+            (path / "cut.json").write_text(json.dumps(cut))
+            (path / "recover.json").write_text(json.dumps(recovery))
+            with self.assertRaisesRegex(ValueError, "wrong clone"):
+                review(plan, PIN, folders)
+
+    def test_require_real_reboot_same_disk_and_fixture(self):
+        evidence = self.evidence()
         # An active slice alone does not prove a running product service.
         observed = deepcopy(evidence)
         observed[1][0]["slices"] = [["pai.slice"], ["pai.slice"]]

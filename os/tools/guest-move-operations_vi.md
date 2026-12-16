@@ -101,3 +101,21 @@ và in các slice đã thay đổi. Danh sách gồm cả tiến trình trong nh
 nên một PID có thể xuất hiện ở cả nhóm cha và con. Null là không có nhóm,
 [] là nhóm trống. Giữ kín PID, chỉ báo tên slice, trạng thái và số tiến
 trình. Phép kiểm tra này bổ sung cho lần đo sau khi khởi động lại.
+
+## Kiểm tra các biên nhận đã lưu
+
+Giữ riêng kế hoạch hiệu chuẩn đầy đủ ban đầu cho từng bản nền. Đối chiếu
+số thứ tự và mã băm của phong bì với bản phát hành đã ký độc lập. Trên
+máy chủ, truyền kế hoạch đó, mã băm độc lập và các thư mục kết quả không
+trùng nhau của cùng một lần hiệu chuẩn.
+
+```sh
+python3 -B guest_move_review.py plan.json "$PIN" smoke-results remaining-results
+```
+
+Không dùng requested.json của một hàng thay cho kế hoạch đầy đủ. Công cụ
+kiểm tra lại từng cặp sự kiện và từ chối hàng, nonce hoặc ổ đĩa bị dùng lại
+giữa các đợt. Nếu chưa đủ, công cụ báo hàng đầu tiên còn thiếu và thoát
+với mã 1. Kết quả đầy đủ chỉ áp dụng cho kế hoạch đã cung cấp. Kiểm tra
+riêng bằng chứng ngắt điện của máy chủ. Lệnh này không xác thực máy chủ
+hay chứng minh lần hiệu chuẩn đã bao quát đúng bố cục dự kiến.
