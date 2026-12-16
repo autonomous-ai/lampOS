@@ -31,7 +31,14 @@ def prepare(sequence, release, output):
     binary = (release / "lamp-update").read_bytes()
     if len(binary) != updater["size"] or sha(binary) != updater["sha256"]:
         raise ValueError("wrong updater")
+    skills, = [f for f in manifest["files"] if f["name"] == "lamp-product-skills"]
+    bundle = (release / "lamp-product-skills").read_bytes()
+    if len(bundle) != skills["size"] or sha(bundle) != skills["sha256"]:
+        raise ValueError("wrong skills")
     output.mkdir(mode=0o700)
+    (output / "lamp-product-skills").write_bytes(bundle)
+    shutil.copyfile(REPO / "os/crates/memory/src/days.sql", output / "days.sql")
+    shutil.copyfile(HERE / "observe.py", output / "observe.py")
     (output / "key.pub").write_bytes(public)
     (output / "lampos-manifest.json").write_bytes(envelope)
     (output / "lamp-update").write_bytes(binary)

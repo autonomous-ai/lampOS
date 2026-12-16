@@ -1,0 +1,24 @@
+# Stock migration guest
+
+Run only in disposable ARM64 VMs. Prepare separate clones of the verified
+Orange Pi 20876 ext4 root for 21233 and 21434. Never use a live device,
+a previously seeded root or a private signing key.
+
+1. On the host run `python3 -B prepare.py 21434 RELEASE NEW` from this
+   folder. Repeat with 21233 and a new output directory. RELEASE needs
+   `lampos-manifest.json`, `lamp-update` and `lamp-product-skills` from
+   the matching public release. The verifier uses the repository public key.
+2. In the network-filtered builder mount NEW read-only at /media/seed
+   and attach the expanded unmounted partition clone as /dev/vdc.
+   Run `bash /media/seed/install.sh`. Stock install uses the signed
+   HTTPS payload URLs. Keep only a successfully unmounted image.
+3. Boot a private copy offline as lamp-f3a7 with the same seed, a verified
+   guest channel at /opt/pai-bench and the observer only. Run
+   `python3 -IB /media/seed/observe.py seed` once, then capture the
+   per-person proof with the migration observer before normal boot.
+   Discard a failed seed and restart from the clean stock copy.
+4. On normal boot run `python3 -IB /media/seed/observe.py boot` before
+   the updater handoff. After a successful authorized migration use
+   `python3 -IB /media/seed/observe.py switched` on the same candidate
+   channel. These checks complement the signed release, activation,
+   fresh health and per-person proofs. They do not authorize a switch.
