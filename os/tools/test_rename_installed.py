@@ -13,6 +13,17 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_agent_generators_keep_old_bytes_and_updater_switches(self):
+        for agent in ("codex", "claude"):
+            path = f"os/crates/update/src/{agent}_install.rs"
+            switch = f"LAMP_{agent.upper()}_ON_LAMP"
+            legacy = 'pub const OLD_WRAPPER_TEXT: &str = r#"lamp-tasks LAMP_HERMES_TOKEN"#;'
+            live = f"/usr/local/lib/lampos/{agent}-ns LAMP_CONTROL_TOKEN"
+            source = f"{switch} {legacy} {live}"
+            expected = f"{switch} {legacy} /usr/local/lib/pai/{agent}-ns PAI_CONTROL_TOKEN"
+            self.assertEqual(replay.rewrite(path, source), expected)
+            self.assertEqual(replay.rewrite(path, expected), expected)
+
     def test_service_json_inputs(self):
         for path, field in (
             ("os/crates/records/records.example.json", None),

@@ -15,7 +15,8 @@ ROOT = HERE.parents[2]
 MAP = HERE.with_suffix(".json")
 PRODUCT = "os/deploy/product/"
 UPDATE = "os/crates/update/"
-GENERATORS = {UPDATE + "src/" + stem + ".rs" for stem in (
+TAP_AGENTS = {UPDATE + "src/" + name + "_install.rs" for name in ("codex", "claude")}
+GENERATORS = TAP_AGENTS | {UPDATE + "src/tap_install/tests.rs"} | {UPDATE + "src/" + stem + ".rs" for stem in (
     "tap_install", "hermes_gateway", "openclaw_install")}
 UNIT_SUFFIXES = (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf")
 FROZEN = ("robots/lamp/rootfs/etc/systemd/system/sysinit.target.wants/led-boot.service",
@@ -92,6 +93,14 @@ class Replay:
         return text
 
     def rewrite(self, path, text):
+        if path in TAP_AGENTS:
+            # Keep the exact pre-namespace wrapper accepted on upgrade.
+            before, marker, tail = text.partition('pub const OLD_WRAPPER_TEXT: &str = r#"')
+            if marker:
+                old, end, after = tail.partition('"#;')
+                if not end:
+                    raise ValueError(f"{path}: incomplete legacy wrapper")
+                return self.rewrite(path, before) + marker + old + end + self.rewrite(path, after)
         if path.startswith(UPDATE) and path not in GENERATORS:
             # Keep old-layout behavior in the updater. Its compile-time inputs
             # must still point to actual files in the new source checkout.
@@ -168,6 +177,14 @@ class Replay:
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
+
+        if path in TAP_AGENTS or path == UPDATE + "src/tap_install/tests.rs":
+            # These switches belong to the unchanged lamp-update service.
+            text = re.sub(r"PAI_(CODEX|CLAUDE)_ON_LAMP", r"LAMP_\1_ON_LAMP", text)
+            text = text.replace('"lampos-skill-start"', '"pai-skill-start"')
+            text = text.replace('"var/lib/lampos-openclaw/', '"var/lib/pai-openclaw/')
+        if path == "os/crates/tasks/src/direct/tests.rs":
+            text = text.replace('"usr/local/lib/lampos"', '"usr/local/lib/pai"')
 
         def replace(m):
             # A persisted exit is keyed by the unit at the time of the crash.
