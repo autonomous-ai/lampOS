@@ -1,6 +1,7 @@
 //! Read-only proof of the switched lamp on this boot. Never replace hardware
 //! units or quote status text, journal lines, or bus messages in the report.
-use crate::{install, judge, regular_file, unit, world};
+use super::{Baseline, generated::Variant};
+use crate::{hermes_gateway, install, judge, openclaw_install, regular_file, unit, world};
 use pai_bus::Bus;
 use pai_msgs::{Health, Level};
 use pai_robot_file::{PARTS_DIR, Part, RobotFile};
@@ -211,7 +212,12 @@ fn bridge_off(row: &str) -> bool {
         )
 }
 
-fn check(name: &str, text: &str, row: &str) -> Result<(), &'static str> {
+fn loaded(
+    name: &str,
+    text: &str,
+    row: &str,
+    genuine: impl FnOnce(&str, &str) -> bool,
+) -> Result<(), &'static str> {
     let path = format!("{}{name}", install::UNITS);
     if field(row, "Id") != Some(name)
         || field(row, "LoadState") != Some("loaded")
@@ -229,6 +235,11 @@ fn check(name: &str, text: &str, row: &str) -> Result<(), &'static str> {
             return Err("unverified override");
         }
     }
+    Ok(())
+}
+
+fn check(name: &str, text: &str, row: &str) -> Result<(), &'static str> {
+    loaded(name, text, row, genuine)?;
     if name == "pai-bridge.service" {
         let flag = Path::new(pai_msgs::kit::FLAG);
         if flag
@@ -303,9 +314,82 @@ fn health(text: &str) -> Result<(), String> {
     diagnostics(&message.parse().map_err(|_| "invalid robot/health")?, text)
 }
 
+// A skipped gateway never appears in list-units --state=failed. Select
+// from the saved links, never from what happens to be running now.
+fn selected(
+    variants: &[Variant],
+    enabled: &[String],
+) -> Result<BTreeMap<&'static str, &'static str>, String> {
+    let mut gateways = BTreeMap::new();
+    for link in enabled {
+        let Some(old) = link.strip_prefix("multi-user.target.wants/") else {
+            continue;
+        };
+        if !matches!(
+            old,
+            "lamp-hermes-gateway.service" | "lamp-openclaw-gateway.service"
+        ) {
+            continue;
+        }
+        let (_, name, text) = variants
+            .iter()
+            .map(|v| v.unit())
+            .find(|v| v.0 == old)
+            .ok_or("missing saved gateway variant")?;
+        gateways.insert(name, text);
+    }
+    Ok(gateways)
+}
+
+fn ready(name: &str) -> bool {
+    match name {
+        hermes_gateway::UNIT => {
+            // The same probe as ExecStartPost, with no proxy or curl config.
+            world::output_within(
+                Command::new("/usr/bin/curl").args([
+                    "-q",
+                    "--noproxy",
+                    "*",
+                    "-fs",
+                    "-m",
+                    "2",
+                    "-o",
+                    "/dev/null",
+                    "-w",
+                    "%{http_code}",
+                    hermes_gateway::HEALTH_URL,
+                ]),
+                Duration::from_secs(3),
+            )
+            .is_some_and(|s| s == "200")
+        }
+        openclaw_install::UNIT => std::net::TcpStream::connect_timeout(
+            &([127, 0, 0, 1], openclaw_install::PORT).into(),
+            Duration::from_secs(2),
+        )
+        .is_ok(),
+        _ => false,
+    }
+}
+
+fn gateway(
+    name: &str,
+    text: &str,
+    row: Option<&str>,
+    matches: impl FnOnce(&str, &str) -> bool,
+    probe: impl FnOnce(&str) -> bool,
+) -> Result<(), &'static str> {
+    let row = row.ok_or("selected gateway absent")?;
+    loaded(name, text, row, matches)?;
+    if decision(row, text, false)? <= 1 || !probe(name) {
+        return Err("selected gateway not ready");
+    }
+    Ok(())
+}
+
 /// One observation after the selected units have started. The caller
 /// owns the startup deadline, repeated samples and recovery decision.
-pub fn verify() -> Result<(), String> {
+pub fn verify(baseline: &Baseline) -> Result<(), String> {
     lamp()?;
     let list = query(&[
         "list-units",
@@ -343,8 +427,9 @@ pub fn verify() -> Result<(), String> {
     if !units.contains_key("pai.target") {
         return Err("missing product target".into());
     }
+    let gateways = selected(&baseline.variants, &baseline.enabled)?;
     let mut args = vec!["show", "--all", PROPERTIES];
-    args.extend(units.keys().copied());
+    args.extend(units.keys().chain(gateways.keys()).copied());
     let shown = query(&args)?;
     let mut rows = BTreeMap::new();
     for row in shown.trim().split("\n\n") {
@@ -352,6 +437,16 @@ pub fn verify() -> Result<(), String> {
         if rows.insert(id, row).is_some() {
             return Err("duplicate or aliased unit".into());
         }
+    }
+    for (&name, &text) in &gateways {
+        let link = format!("{}multi-user.target.wants/{name}", install::UNITS);
+        if !fs::read_link(link).is_ok_and(|p| {
+            p == Path::new("..").join(name) || p == Path::new(install::UNITS).join(name)
+        }) {
+            return Err(format!("{name}: missing or redirected gateway activation"));
+        }
+        gateway(name, text, rows.get(name).copied(), genuine, ready)
+            .map_err(|why| format!("{name}: {why}"))?;
     }
     for (&name, &text) in &units {
         if let Err(reason) = rows
@@ -383,6 +478,55 @@ mod tests {
 
     const RUN: &str = "Id=pai-body.service\nActiveState=active\nSubState=running\nMainPID=32\nConditionResult=yes\nResult=success\nNRestarts=0";
     const DEAD: &str = "Id=pai-waking.service\nActiveState=inactive\nSubState=dead\nMainPID=0\nConditionResult=yes\nResult=success\nNRestarts=0\nExecMainStatus=0";
+
+    #[test]
+    fn selected_gateway_requires_its_loaded_variant_live_pid_and_ready_endpoint() {
+        let variants = [Variant::Hermes(true), Variant::OnePath(true)];
+        for variant in variants {
+            let (old, name, text) = variant.unit();
+            let links = [format!("multi-user.target.wants/{old}")];
+            let required = selected(&variants, &links).unwrap();
+            assert_eq!(required.len(), 1);
+            assert_eq!(required[name], text);
+            let run = format!(
+                "Id={name}\nActiveState=active\nSubState=running\nMainPID=42\nConditionResult=yes\nResult=success\nNRestarts=0\nLoadState=loaded\nFragmentPath=/etc/systemd/system/{name}\nNeedDaemonReload=no\nDropInPaths="
+            );
+            let test = |row: Option<&str>, ok: bool| {
+                gateway(
+                    name,
+                    text,
+                    row,
+                    |_, actual| actual == text,
+                    |n| n == name && ok,
+                )
+            };
+            assert!(test(None, true).is_err());
+            let skipped = run
+                .replace("active", "inactive")
+                .replace("running", "dead")
+                .replace("=42", "=0")
+                .replace("=yes", "=no");
+            assert!(test(Some(&skipped), true).is_err());
+            assert!(test(Some(&run.replace("loaded", "not-found")), true).is_err());
+            assert!(test(Some(&run), false).is_err());
+            assert!(gateway(name, text, Some(&run), |_, _| false, |_| true).is_err());
+            test(Some(&run), true).unwrap();
+        }
+    }
+
+    #[test]
+    fn installed_but_disabled_gateway_does_not_have_to_run() {
+        let variants = [Variant::Hermes(false), Variant::OpenClaw, Variant::Start];
+        let links = ["multi-user.target.wants/lamp-skill-start-dir.service".into()];
+        assert!(selected(&variants, &links).unwrap().is_empty());
+        assert!(
+            selected(
+                &[],
+                &["multi-user.target.wants/lamp-hermes-gateway.service".into()]
+            )
+            .is_err()
+        );
+    }
 
     #[test]
     fn only_the_fixed_chain_can_keep_legacy_ids() {

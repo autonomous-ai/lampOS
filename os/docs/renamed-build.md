@@ -44,7 +44,10 @@ preserves the old boot rules and wrappers, and translates the two Control
 drop-ins to the new variable and socket names. The updater's own unit, release
 selection and recovery files stay in place. Device health requires the real
 product units and a fresh health report. An explicit SDK Off can leave the
-bridge inactive.
+bridge inactive. For each gateway enabled before the switch, the job
+checks the new activation link, exact unit, running process and local endpoint.
+Hermes must return HTTP 200 on its health endpoint and OpenClaw must accept
+a loopback connection on port 18789. Disabled gateways need not run.
 
 Recovery uses the saved baseline under the same lock. It withdraws the staged
 programs, restores the old settings and wrappers, then checks the original
