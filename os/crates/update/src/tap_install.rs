@@ -2,7 +2,7 @@
 //! Code, part 2, #10676 Gemini CLI, #10734 Grok; docs/install.md, "Codex
 //! and Claude Code on the lamp", "Gemini CLI on the lamp" and "Grok on the
 //! lamp"): what [`crate::codex_install`], [`crate::claude_install`],
-//! [`crate::gemini_install`] and [`crate::grok_install`] share, each an
+//! [`crate::gemini_install`], [`crate::grok_install`] and [`crate::opencode_install`] share, each an
 //! [`Engine`] of constants.
 //! Shaped like [`crate::openclaw_install`] (#6226), with three differences:
 //!
@@ -11,7 +11,7 @@
 //!   (crate::switches::update_switches, the environment winning), is off
 //!   unless [`TAP`] exactly; the product's unit and that file set it `tap`
 //!   (after the #9646/#9647 ROW), and `PRODUCT_DEFAULT` (unset) is false;
-//!   Gemini CLI and Grok have none ([`switched_on`], #10584): a tap alone. With it
+//!   Gemini CLI, Grok and OpenCode have none ([`switched_on`], #10584): a tap alone. With it
 //!   `tap`, a round never installs the agent on its own: only the app's `update/engine_install` for it
 //!   (`crate::engines::Asks`, marking it pending) has the next round's
 //!   step ([`after_round`]) ask Harness's one-shot, in
@@ -133,7 +133,7 @@ impl Binary {
 }
 
 /// One agent installed on the tap: everything that differs between Codex,
-/// Claude Code, Gemini CLI and Grok.
+/// Claude Code, Gemini CLI, Grok and OpenCode.
 pub struct Engine {
     /// Its name among the engines, as the app reads it and Harness's engine
     /// id: also the command the wrapper is.
@@ -142,7 +142,7 @@ pub struct Engine {
     pub title: &'static str,
     /// Its switch, in lamp-update's environment or its carried switch file
     /// (crate::switches::update_switches): [`TAP`] exactly, else off. `""`
-    /// for none (Gemini CLI, #10676; Grok, #10734): always on ([`switched_on`]), so only
+    /// for none (Gemini CLI, #10676; Grok, #10734; OpenCode, #10733): always on ([`switched_on`]), so only
     /// the person's tap installs it, and it is taken out only on a `serve`
     /// with no Harness (`PAI_HARNESS_AT_ONBOARDING` off), which is what
     /// turns OpenClaw off there.
@@ -506,9 +506,14 @@ pub fn fresh_home_lines(engine: &Engine) -> String {
     // Direct runs start outside the lamp project. Write the engine's own
     // instruction file in its fresh config directory, never in a past run.
     let file = engine.guidance;
+    // A file in a folder of the home (OpenCode's) gets that folder first.
+    let dir = file
+        .rsplit_once('/')
+        .map(|(dir, _)| format!("  mkdir -p {home}/{dir} || fail \"no {home}/{dir}\"\n"))
+        .unwrap_or_default();
     lines += &format!(
         r#"if [ -f /etc/pai/ROBOT.md ] && [ -f /etc/pai/robot.toml ]; then
-  cat /etc/pai/ROBOT.md > {home}/{file} && printf '\n%s\n' '{ROBOT_POINTER}' >> {home}/{file} || fail "no {file}"
+{dir}  cat /etc/pai/ROBOT.md > {home}/{file} && printf '\n%s\n' '{ROBOT_POINTER}' >> {home}/{file} || fail "no {file}"
   mount --bind {home}/{file} {home}/{file} && ro {home}/{file} || fail "{file} not read-only"
 fi
 "#
@@ -664,18 +669,19 @@ pub fn stopped(records: &Path, engine: &Engine, error: &str, now_unix_ms: u64) -
 }
 
 /// The tap agents this build has, in the order the one-shot installs them.
-pub const ENGINES: [&Engine; 4] = [
+pub const ENGINES: [&Engine; 5] = [
     &crate::codex_install::ENGINE,
     &crate::claude_install::ENGINE,
     &crate::gemini_install::ENGINE,
     &crate::grok_install::ENGINE,
+    &crate::opencode_install::ENGINE,
 ];
 
 /// Each of [`ENGINES`] on as far as its switch goes: `switched`
 /// (crate::switches::UpdateSwitches::taps) for one with a switch, always
-/// for one with none (Gemini CLI, #10676, and Grok, #10734: the person's
+/// for one with none (Gemini CLI, #10676, Grok, #10734, and OpenCode, #10733: the person's
 /// tap is its only gate, under the owner's no-new-flags rule, #10584).
-pub fn switched_on(switched: [bool; 4]) -> [bool; 4] {
+pub fn switched_on(switched: [bool; 5]) -> [bool; 5] {
     std::array::from_fn(|at| ENGINES[at].switch.is_empty() || switched[at])
 }
 

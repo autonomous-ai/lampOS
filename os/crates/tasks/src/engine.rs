@@ -2205,8 +2205,8 @@ impl<P: Persistence> Engine<P> {
                             .collect::<Vec<_>>()
                             .into();
                     }
-                    // The lamp's Codex, Claude Code, Gemini CLI or Grok taking a make on its
-                    // direct path (#9646, #9647, #10676, #10734, `crate::direct::takes_runs`,
+                    // The lamp's Codex, Claude Code, Gemini CLI, Grok or OpenCode taking a make on its
+                    // direct path (#9646, #9647, #10676, #10734, #10733, `crate::direct::takes_runs`,
                     // as the make socket picks it): only then does the voice
                     // hand it a make. Absent otherwise, so every other lamp's
                     // answer is as before.
@@ -2494,8 +2494,8 @@ impl<P: Persistence> Engine<P> {
                 // why, rather than after the person's yes. A session the
                 // person named is already running there (#5535): its
                 // engine's sign-in is not asked about. Nor is it for the
-                // lamp's own Codex, Claude Code, Gemini CLI or Grok on its direct session
-                // (#9646, #9647, #10676, #10734): installed by the app's tap, its login is
+                // lamp's own Codex, Claude Code, Gemini CLI, Grok or OpenCode on its direct session
+                // (#9646, #9647, #10676, #10734, #10733): installed by the app's tap, its login is
                 // kept only in its namespace, so Harness's look of the lamp
                 // says it signed out; the session's own fence gate decides
                 // where it runs, and a real logout is learned only at run time.

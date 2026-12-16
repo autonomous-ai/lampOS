@@ -58,7 +58,7 @@
 //!
 //! The one run path is always on (#7245): a make goes to the lamp's agent
 //! when it is one the
-//! one run path takes ([`ONE_PATH_ENGINES`]: Hermes, OpenClaw, Codex or Claude Code), and its
+//! one run path takes ([`ONE_PATH_ENGINES`]: Hermes, OpenClaw, Codex, Claude Code, Gemini CLI, Grok or OpenCode), and its
 //! line carries `"one_path":true` so pai-tasks' make socket picks its
 //! runner by `default_agent_takes_runs` (#7133's `HarnessRunner` for a
 //! gateway agent). A `cannot:` answer is passed on verbatim, as before (#7234). It is
@@ -478,7 +478,7 @@ const MOST_ANSWER_BYTES: usize = 20 * 1024;
 /// pai-tasks' refusals that mean no make run can be had here.
 /// `no_namespace`: the wrapper or the namespace script has no make-home
 /// line yet (an older lamp-update round).
-/// `not_taken`: the lamp's default agent (Codex, Claude Code, Gemini CLI, Grok) takes no
+/// `not_taken`: the lamp's default agent (Codex, Claude Code, Gemini CLI, Grok, OpenCode) takes no
 /// make here, off its direct path or outside its namespace
 /// (`pai_tasks::skill_make::NOT_TAKEN`, #9646, #9647).
 const NOT_HELD_OFF_CODES: [&str; 4] = ["off", "not_held_off", "no_namespace", "not_taken"];
@@ -493,22 +493,24 @@ pub const MAKE_ENGINE: &str = "Hermes";
 pub const ONE_PATH_ENVIRONMENT: &str = "PAI_MAKE_AGENT_ONE_PATH";
 /// The engines a make is handed to on the one run path:
 /// pai-tasks takes each through the one run path (#7133), Codex, Claude
-/// Code, Gemini CLI and Grok on their direct path only while their program is lamp-update's
+/// Code, Gemini CLI, Grok and OpenCode on their direct path only while their program is lamp-update's
 /// namespaced one, as its targets answer says ([`DIRECT_ONLY_ENGINES`]),
-/// refused there otherwise (#9646, #9647, #10676, #10734).
-pub const ONE_PATH_ENGINES: [&str; 6] = [
+/// refused there otherwise (#9646, #9647, #10676, #10734, #10733).
+pub const ONE_PATH_ENGINES: [&str; 7] = [
     MAKE_ENGINE,
     "OpenClaw",
     "Codex",
     "Claude Code",
     "Gemini CLI",
     "Grok",
+    "OpenCode",
 ];
 /// Of [`ONE_PATH_ENGINES`], those handed a make only while pai-tasks says
 /// it takes theirs on their direct path (the targets answer's
 /// `"direct":true`, [`Agent::takes`]): off, as before this path (#9646,
 /// #9647).
-pub const DIRECT_ONLY_ENGINES: [&str; 4] = ["Codex", "Claude Code", "Gemini CLI", "Grok"];
+pub const DIRECT_ONLY_ENGINES: [&str; 5] =
+    ["Codex", "Claude Code", "Gemini CLI", "Grok", "OpenCode"];
 
 /// Hermes's lasting settings on the lamp (`HERMES_HOME`'s `config.yaml`),
 /// where pai-tasks merges the lamp's provider in at its start
@@ -1049,8 +1051,8 @@ impl Agent {
     /// gave it with `direct`: so a make asks the tasks part once, and tells a lamp with
     /// no agent ([`Agent::engine`] none) from one whose agent isn't taken.
     /// Hermes with no AI provider ([`hermes_has_no_provider`]) is never
-    /// handed a make: DeepSeek makes it alone, with its repairs. Codex and
-    /// Claude Code ([`DIRECT_ONLY_ENGINES`]) only with `direct`: pai-tasks
+    /// handed a make: DeepSeek makes it alone, with its repairs. Codex,
+    /// Claude Code, Gemini CLI, Grok and OpenCode ([`DIRECT_ONLY_ENGINES`]) only with `direct`: pai-tasks
     /// takes their make on their direct path alone, so without it the make
     /// is as before (#9646, #9647, P2 on #9947).
     pub fn takes(&self, engine: &'static str, direct: bool) -> Option<&'static str> {
@@ -1468,10 +1470,10 @@ pub(crate) mod tests {
                                     engine => engine,
                                 };
                                 let mut lamp = json!({"alias":"lamp","engine":engine});
-                                // pai-tasks' Codex or Claude Code on its
-                                // direct path (#9646, #9647); not so with
-                                // its direct switch off.
-                                if matches!(engine, "codex" | "claude")
+                                // pai-tasks' Codex, Claude Code, Gemini CLI, Grok or OpenCode
+                                // on its direct path (#9646, #9647, #10733);
+                                // not so with its direct switch off.
+                                if matches!(engine, "codex" | "claude" | "opencode")
                                     && engine_was != Some(CODEX_NOT_DIRECT)
                                 {
                                     lamp["direct"] = json!(true);
@@ -2092,6 +2094,11 @@ pub(crate) mod tests {
                 "Claude Code",
                 crate::made_skill::MadeWith::ClaudeCode,
             ),
+            (
+                "opencode",
+                "OpenCode",
+                crate::made_skill::MadeWith::OpenCode,
+            ),
         ] {
             let tasks = stub(Some(engine), Arc::new(|_: &str| Some("x".to_owned())));
             assert_eq!(tasks.agent().hermes(), None, "{engine}");
@@ -2156,7 +2163,8 @@ pub(crate) mod tests {
                 "Codex",
                 "Claude Code",
                 "Gemini CLI",
-                "Grok"
+                "Grok",
+                "OpenCode"
             ]
         );
     }

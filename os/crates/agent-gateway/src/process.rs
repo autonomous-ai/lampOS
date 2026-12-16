@@ -1,5 +1,5 @@
 //! [`Session`]: the [`AgentSession`] for an agent with no gateway of its
-//! own (Codex, Claude Code, Gemini CLI, Grok; #9646, #9647, #10676, #10734): each turn is one process of the
+//! own (Codex, Claude Code, Gemini CLI, Grok and OpenCode; #9646, #9647, #10676, #10734, #10733): each turn is one process of the
 //! agent's CLI, started in its turn's own folder (a spoken turn in a fresh
 //! folder under the work root, removed when it ends; a skill's run in its
 //! `skill-*` run folder; a make in its `make-` folder) through
@@ -23,7 +23,10 @@
 //!   `tool.started`, `tool.completed`, `run.completed`, `run.failed`), so
 //!   a run moves exactly as a Hermes run does (`hermes::runs`).
 //! - Done: the stream's terminal event; the process ending without one
-//!   fails the run with the last error it said.
+//!   fails the run with the last error it said. Its exit is handed to the
+//!   engine's [`Translate`] first as one more line ([`EXITED`]), for an
+//!   engine whose stream says no end of its own (OpenCode, #10733).
+//!   Codex's and Claude Code's say nothing of it.
 //! - Stop: SIGTERM to the run's process group, then SIGKILL after
 //!   [`Config::grace`]; the run ends aborted (confirmed) once the process
 //!   is gone, as Hermes's `cancelled`.
@@ -55,10 +58,10 @@ pub const CODEX_WORK: &str = "/var/lib/pai-codex/work";
 /// Claude Code's work root, as [`CODEX_WORK`].
 pub const CLAUDE_WORK: &str = "/var/lib/pai-claude/work";
 
-/// The work root of the agent `name` (`codex`, `claude`, `gemini`, `grok`):
+/// The work root of the agent `name` (`codex`, `claude`, `gemini`, `grok`, `opencode`):
 /// [`CODEX_WORK`], [`CLAUDE_WORK`], else `/var/lib/pai-<name>/work`
-/// (Gemini CLI's and Grok's, lamp-update's `gemini_install::WORK` and
-/// `grok_install::WORK`).
+/// (Gemini CLI's, Grok's and OpenCode's, lamp-update's `gemini_install::WORK`,
+/// `grok_install::WORK` and `opencode_install::WORK`).
 pub fn work_of(name: &str) -> PathBuf {
     match name {
         crate::codex::NAME => PathBuf::from(CODEX_WORK),
@@ -75,6 +78,11 @@ pub type Args = fn(&str, crate::TurnKind) -> Vec<String>;
 /// What one engine's CLI line says, in Hermes's run events, given what the
 /// run's stream said before ([`Seen`]).
 pub type Translate = fn(&Value, &mut Seen) -> Vec<Value>;
+
+/// The `type` of the line [`Translate`] is handed once the stream ended
+/// and the process exited, with the run not yet ended: `{"type": EXITED,
+/// "ok": <exit 0>}`. Not a type any agent's CLI says.
+pub const EXITED: &str = "lampos.exited";
 
 /// What a run's stream said so far, for the events that need it.
 #[derive(Debug, Default)]
@@ -226,6 +234,12 @@ fn follow(
     // The turn's folder goes with its process, before its end is told.
     drop(folder);
     let mut runs = shared.lock();
+    if runs.is_open(&run) && !stopping.load(Ordering::Acquire) {
+        let ok = status.as_ref().is_ok_and(std::process::ExitStatus::success);
+        for evt in translate(&serde_json::json!({"type": EXITED, "ok": ok}), &mut seen) {
+            runs.on_event(&run, &evt);
+        }
+    }
     if runs.is_open(&run) {
         if stopping.load(Ordering::Acquire) {
             runs.abort(&run, true);

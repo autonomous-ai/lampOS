@@ -1,0 +1,2 @@
+{"type":"step_start","timestamp":1765766460000,"sessionID":"ses_0a9b8c7d6e5f","part":{"id":"prt_11","sessionID":"ses_0a9b8c7d6e5f","messageID":"msg_12","type":"step-start"}}
+{"type":"error","timestamp":1765766460400,"sessionID":"ses_0a9b8c7d6e5f","error":{"name":"APIError","data":{"message":"Unauthorized: the forwarder token was refused","statusCode":401,"isRetryable":false}}}

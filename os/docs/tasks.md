@@ -13,10 +13,10 @@ unchanged by this crate.
 
 Hermes and OpenClaw read the installed `/etc/pai/ROBOT.md` text in the
 project’s `AGENTS.md`, after their usual guidance. Direct Codex, Claude
-Code, Gemini CLI and Grok runs get the same text in their fresh
-configuration directories, in `AGENTS.md`, `CLAUDE.md`, `.gemini/GEMINI.md`
-and `AGENTS.md` (Grok's global rules file in its `GROK_HOME`)
-respectively. Each instruction points to
+Code, Gemini CLI, Grok and OpenCode runs get the same text in their fresh
+configuration directories, in `AGENTS.md`, `CLAUDE.md`, `.gemini/GEMINI.md`,
+`AGENTS.md` (Grok's global rules file in its `GROK_HOME`)
+and `.config/opencode/AGENTS.md` respectively. Each instruction points to
 `/etc/pai/robot.toml` for parts and limits. The agent sees only this
 pair of files under `/etc/pai`, both read-only. On a lamp with neither
 file, the existing instructions stay unchanged.
@@ -1845,9 +1845,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     (an explicit `installed: false`, from an older Harness or the raw
     probe) is `engine_missing`; known `signedIn: false` (Claude Code and
     Codex only) is `engine_not_signed_in`, in that order. The lamp's own
-    Codex, Claude Code, Gemini CLI or Grok on its direct session (its switch on,
-    Gemini CLI and Grok having none, and its program lamp-update's namespaced one,
-    `pai_tasks::direct::takes_runs`; #9646, #9647, #10676, #10734) is never refused `engine_not_signed_in`: installed by the
+    Codex, Claude Code, Gemini CLI, Grok or OpenCode on its direct session (its switch on,
+    Gemini CLI, Grok and OpenCode having none, and its program lamp-update's namespaced one,
+    `pai_tasks::direct::takes_runs`; #9646, #9647, #10676, #10734, #10733) is never refused `engine_not_signed_in`: installed by the
     app's tap, its login is kept only in its namespace, so Harness's look of
     the lamp reads it signed out; the session's own fence gate decides where
     it runs, and a real logout is learned only at run time. Test:
@@ -2707,8 +2707,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     offered and the app can't make it the default (`engine_not_installed`),
     whatever Harness reports. Before a look has reported (or signed out,
     #6407), the lamp's engines are Hermes and OpenClaw, as before. Either
-    way, Codex, Claude Code, Gemini CLI and Grok
-    (`LampSide::direct`, #9646, #9647, #10676, #10734) are among them while their wrapper
+    way, Codex, Claude Code, Gemini CLI, Grok and OpenCode
+    (`LampSide::direct`, #9646, #9647, #10676, #10734, #10733) are among them while their wrapper
     is there, even when Harness has not reported them yet, after the
     others: pai-tasks runs them itself, so an agent the app's tap
     installed a moment ago can be made the default at once, not at
@@ -7110,7 +7110,7 @@ reads such an agent signed out (its login lives only in its namespace), so a
 spoken task's `prepare` for the lamp never refuses it `engine_not_signed_in`
 while its direct session takes runs (above, "Refused at `prepare`").
 
-A skill's `do.task` and a make on Codex, Claude Code, Gemini CLI or Grok, the lamp's default,
+A skill's `do.task` and a make on Codex, Claude Code, Gemini CLI, Grok or OpenCode, the lamp's default,
 take the same path as a skill run or make on Hermes's direct session
 (`skill_turn`: the run's skill-start grant, its prompt naming the launcher
 `/usr/local/lib/pai/skill-start <run-id>`, the answer kept only when the
@@ -7124,17 +7124,17 @@ PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET PAI_NS_NET`, and as its last line
 `exec /usr/bin/unshare ... /usr/local/lib/pai/<engine>-ns "$@"`, whose
 script shows the skill-start folder (`Q=/run/pai-skill-start`). A wrapper
 without those lines (#9671's first, plain one, or any other) is refused, so a
-skill's run or a make on Codex, Claude Code, Gemini CLI or Grok is refused as before and nothing
+skill's run or a make on Codex, Claude Code, Gemini CLI, Grok or OpenCode is refused as before and nothing
 is started: the switch
 never puts an agent outside a namespace on a skill's run. A make the
-pai-tasks of a Codex, Claude Code, Gemini CLI or Grok lamp takes none for (its direct session
+pai-tasks of a Codex, Claude Code, Gemini CLI, Grok or OpenCode lamp takes none for (its direct session
 off, or its wrapper not the namespaced one) is refused `not_taken`
 (`pai_tasks::skill_make::NOT_TAKEN`), which pai-voice takes as no make run:
 it makes the skill with its own model, as before (docs/skills.md). So that the
 voice hands such a lamp no make at all, the targets answer's `lamp` target
-carries `"direct":true` only while its Codex, Claude Code, Gemini CLI or Grok takes a make
+carries `"direct":true` only while its Codex, Claude Code, Gemini CLI, Grok or OpenCode takes a make
 there (`crate::direct::takes_runs`, as the make socket picks it), absent on
-every other lamp; pai-voice hands a make to Codex, Claude Code, Gemini CLI or Grok only with
+every other lamp; pai-voice hands a make to Codex, Claude Code, Gemini CLI, Grok or OpenCode only with
 it (`make_skill_agent::Agent::takes`), so with the switch off the make is
 as before (test:
 `the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Each turn's
@@ -7246,6 +7246,65 @@ store aside (`tasks.sqlite3.newer-11-<secs>`), not only the Grok tasks,
 exactly as Gemini CLI's schema 10 above. Tests:
 `engine::tests::a_store_holding_a_grok_task_is_written_as_schema_11`,
 `direct::tests::grok_is_a_direct_per_turn_engine`.
+
+#### OpenCode runs directly (#10733)
+
+OpenCode, installed on the app's tap (lamp-update's `opencode_install`,
+docs/install.md, "OpenCode on the lamp"), takes the same direct path on the
+lamp as Codex and Claude Code above, with no switch (the owner's
+no-new-flags rule, #10584): its session (`pai_agent_gateway::opencode`,
+`direct::OPENCODE_LAMP`) is built on every lamp and is ready only while
+`/usr/local/bin/opencode` is lamp-update's namespaced wrapper (the same
+`fence_gate`, `# lampOS: opencode in its own namespace ...`) and its work
+root `/var/lib/pai-opencode/work` is there. So it is one of the lamp's
+engines, and the app may make it the default (`engines.default`,
+`app_engine_default`), exactly while that wrapper is there, as Codex and
+Claude Code are (`LampSide::direct`, `lamp_order`, `direct::per_turn`, the
+one rule every per-turn engine check reads: `skill_words`, `takes_runs`, the
+targets answer's `"direct"`, `prepare`'s sign-in check, the make socket's
+runner and the skill run's one path). On a computer OpenCode stays a Harness
+target as before (the Lead on #10733); only the lamp's own target runs it
+here.
+
+Each turn is one `opencode run --format json [kind's arguments] -- <words>`
+in the turn's own folder, the words one argument per space-separated piece
+after `--` (OpenCode joins its message's arguments with spaces and quotes
+any that holds one, so the pieces give the words back unchanged, and none
+is read as an option); no `--continue` or `--session`, so each task starts
+fresh. A spoken task runs in OpenCode's default permissions, less what the
+lamp's config denies: its shell, reads and edits allowed (held in by the
+namespace: of the lamp's own folders only the turn's is writable; its HOME
+and `/tmp` are fresh tmpfs dropped at the run's end), `webfetch`, `websearch`,
+`skill`, `grep` and `glob` denied, and anything that would ask
+(`external_directory`, `doom_loop`) refused, as no one answers a run; a
+skill's run starts as the
+config's `lamp-skill` agent (`--agent lamp-skill`: every tool denied but the
+shell, and the shell only for `/usr/local/lib/pai/skill-start`); a make
+runs with `--auto` (every permission not denied granted), held in by the
+agent's own namespace. A skill's run is told to run the launcher in the
+foreground, and its shell's commands are bounded at 30 min
+(`OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS`, OpenCode's own default 2
+min). Its JSON lines are read as a Hermes run's events: `step_start` started, a
+`text` part the words (the last since the last tool the answer), a
+`tool_use` (said only once the tool ended) a tool's start and end, an
+`error` kept as the failure's words. OpenCode says no end of its own: `run`
+exits once its session is idle, 0 unless an error was said. So the end is
+the process's exit, handed to the stream's reader as one more line
+(`pai_agent_gateway::process::EXITED`): exit 0 with words and no error is
+answered with those words; anything else fails with the error said, or as
+any process gone with no end. Codex's and Claude Code's readers say nothing
+of that line. As OpenCode says a tool only at its end, a tool it runs is
+never seen running, so its run is judged stuck only at a running tool's
+limit, `TOOL_QUIET_TIMES` × the stuck limit (`Direct::quiet_of`). It signs in through the lamp's forwarder on the chat route
+Hermes uses, with no personal key: pai-tasks gives it nothing, its
+namespace (`opencode-ns`) reads the forwarder token as Codex's does and its
+config names it as its one provider's key, so a run through Harness signs in
+the same way. `opencode` was a stored engine value already (a computer
+target), so the store's `SCHEMA` is unchanged. Tests:
+`direct::tests::opencode_is_a_direct_per_turn_engine`,
+`runtime::tests::opencode_is_offered_as_the_default_once_its_namespaced_wrapper_is_here`,
+`process::tests::an_opencode_answer_is_its_words_at_a_clean_exit`,
+`opencode::tests`.
 
 #### A person's stop of a running task (`stop`)
 

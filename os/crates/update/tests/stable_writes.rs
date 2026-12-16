@@ -11,7 +11,7 @@ use pai_update::{
     install, openclaw_install, sdk_tree, tap_install, writer_unit,
 };
 
-// The tap agents 21233 shipped; later ones (#10676 Gemini CLI) have no stable bytes.
+// Build 21233 shipped only Codex and Claude Code as tap agents.
 const TAP_21233: [&str; 2] = ["codex", "claude"];
 
 // Use the installers' final output, including edits applied to the templates.

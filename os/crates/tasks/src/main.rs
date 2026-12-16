@@ -231,6 +231,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         pai_tasks::harness::EngineKind::Claude,
                         pai_tasks::harness::EngineKind::Gemini,
                         pai_tasks::harness::EngineKind::Grok,
+                        pai_tasks::harness::EngineKind::Opencode,
                     ],
                     ..side
                 },

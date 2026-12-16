@@ -10,10 +10,10 @@ nhau, bản tiếng Anh đúng.
 
 Hermes và OpenClaw đọc nội dung của `/etc/pai/ROBOT.md` trong tệp
 `AGENTS.md` của dự án, sau phần hướng dẫn thông thường. Khi chạy trực tiếp,
-Codex, Claude Code, Gemini CLI và Grok nhận cùng nội dung trong thư mục cấu
+Codex, Claude Code, Gemini CLI, Grok và OpenCode nhận cùng nội dung trong thư mục cấu
 hình mới của mỗi lần chạy, lần lượt trong `AGENTS.md`, `CLAUDE.md`,
-`.gemini/GEMINI.md` và `AGENTS.md` (tệp quy tắc chung của Grok trong
-`GROK_HOME`). Mỗi hướng dẫn đều chỉ
+`.gemini/GEMINI.md`, `AGENTS.md` (tệp quy tắc chung của Grok trong
+`GROK_HOME`) và `.config/opencode/AGENTS.md`. Mỗi hướng dẫn đều chỉ
 đến `/etc/pai/robot.toml` để đọc các bộ phận và giới hạn. Trong thư mục
 `/etc/pai`, tác tử chỉ thấy hai tệp này và chỉ có quyền đọc. Đèn chưa
 cài cả hai tệp vẫn dùng nguyên hướng dẫn cũ.
@@ -3818,7 +3818,7 @@ phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nh�
 chạy. Test:
 `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`.
 
-`do.task` của một skill và một make trên Codex, Claude Code, Gemini CLI hoặc Grok, agent mặc
+`do.task` của một skill và một make trên Codex, Claude Code, Gemini CLI, Grok hoặc OpenCode, agent mặc
 định của đèn, đi cùng đường như skill run hay make trên phiên trực tiếp của
 Hermes (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
 `/usr/local/lib/pai/skill-start <run-id>`, câu trả lời chỉ được giữ khi
@@ -3833,16 +3833,16 @@ PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET PAI_NS_NET`, và dòng cuối
 namespace cho thấy thư mục skill-start (`Q=/run/pai-skill-start`). Wrapper
 không có những dòng đó (bản thường đầu tiên của #9671, hay bất kỳ bản nào
 khác) bị từ chối, nên với nó skill run hay make
-trên Codex, Claude Code, Gemini CLI hoặc Grok bị từ chối như trước và không gì được chạy: công
+trên Codex, Claude Code, Gemini CLI, Grok hoặc OpenCode bị từ chối như trước và không gì được chạy: công
 tắc không bao giờ đưa một agent ngoài namespace vào skill run. Một make mà
 pai-tasks của đèn Codex, Claude Code, Gemini CLI hay Grok không nhận (công tắc trực tiếp tắt,
 hoặc wrapper không phải bản có namespace) bị từ chối `not_taken`
 (`pai_tasks::skill_make::NOT_TAKEN`), pai-voice coi như không có make run:
 nó tự làm skill bằng model riêng, như trước (docs/skills.md). Để giọng nói
 không giao make nào cho đèn như vậy, target `lamp` trong câu trả lời targets
-chỉ có `"direct":true` khi Codex, Claude Code, Gemini CLI hoặc Grok của nó nhận make ở đó
+chỉ có `"direct":true` khi Codex, Claude Code, Gemini CLI, Grok hoặc OpenCode của nó nhận make ở đó
 (`crate::direct::takes_runs`, đúng như socket make chọn), không có trên mọi
-đèn khác; pai-voice chỉ giao make cho Codex, Claude Code, Gemini CLI hoặc Grok khi có trường
+đèn khác; pai-voice chỉ giao make cho Codex, Claude Code, Gemini CLI, Grok hoặc OpenCode khi có trường
 này (`make_skill_agent::Agent::takes`), nên khi công tắc tắt lần tạo vẫn như
 trước (test:
 `the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Tham số mỗi
@@ -3952,6 +3952,65 @@ sau khi đã lưu bất kỳ việc nào của Grok sẽ để CẢ store sang m
 10 của Gemini CLI ở trên. Test:
 `engine::tests::a_store_holding_a_grok_task_is_written_as_schema_11`,
 `direct::tests::grok_is_a_direct_per_turn_engine`.
+
+#### OpenCode chạy trực tiếp (#10733)
+
+OpenCode, được cài bằng nút bấm trong app (`opencode_install` của
+lamp-update, docs/install.md, "OpenCode on the lamp"), đi cùng đường trực
+tiếp trên đèn như Codex và Claude Code ở trên, không có công tắc riêng (luật
+không thêm cờ của chủ, #10584): session của nó (`pai_agent_gateway::opencode`,
+`direct::OPENCODE_LAMP`) được dựng trên mọi đèn và chỉ sẵn sàng khi
+`/usr/local/bin/opencode` là wrapper có namespace của lamp-update (cùng
+`fence_gate`, `# lampOS: opencode in its own namespace ...`) và thư mục làm
+việc `/var/lib/pai-opencode/work` có ở đó. Vì vậy nó là một engine của
+đèn, và app có thể đặt nó làm mặc định (`engines.default`,
+`app_engine_default`), đúng khi wrapper đó có ở đó, như Codex và Claude Code
+(`LampSide::direct`, `lamp_order`, `direct::per_turn`, luật chung mà mọi kiểm
+tra engine chạy theo lượt đọc: `skill_words`, `takes_runs`, trường `"direct"`
+của câu trả lời targets, kiểm tra đăng nhập của `prepare`, runner của socket
+make và đường một lần của skill run). Trên máy tính, OpenCode vẫn là target
+qua Harness như trước (Lead trên #10733); chỉ target của chính đèn chạy nó ở
+đây.
+
+Mỗi lượt là một lần `opencode run --format json [tham số theo loại] -- <lời>`
+trong thư mục riêng của lượt, lời được tách thành từng đoạn theo dấu cách,
+mỗi đoạn một tham số sau `--` (OpenCode nối các tham số của tin nhắn bằng dấu
+cách và đặt trong ngoặc kép tham số nào có dấu cách, nên các đoạn cho lại
+đúng lời ban đầu, và không đoạn nào bị đọc thành tuỳ chọn); không dùng
+`--continue` hay `--session`, nên mỗi việc bắt đầu mới. Việc nói chạy với quyền
+mặc định của OpenCode, trừ những gì cấu hình của đèn chặn: shell, đọc và sửa
+file được phép (namespace giữ lại: trong các thư mục của đèn chỉ thư mục
+của lượt là ghi được; HOME và `/tmp` là tmpfs mới, bỏ đi khi lần chạy kết
+thúc),
+`webfetch`, `websearch`, `skill`, `grep` và `glob` bị chặn, và gì cần hỏi
+(`external_directory`, `doom_loop`) đều bị từ chối, vì không ai trả lời một
+lần chạy; skill run bắt đầu bằng agent `lamp-skill` trong cấu hình
+(`--agent lamp-skill`: chặn mọi công cụ trừ shell, và shell chỉ cho
+`/usr/local/lib/pai/skill-start`); make chạy với `--auto` (cấp mọi quyền
+không bị chặn), được namespace của agent giữ lại. Skill run được dặn chạy
+launcher ở foreground, và lệnh shell của nó được giới hạn 30 phút
+(`OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS`, mặc định của OpenCode là 2
+phút). Các dòng JSON được đọc như sự kiện của một run Hermes:
+`step_start` là bắt đầu, phần `text` là lời (phần cuối sau công cụ cuối là câu
+trả lời), `tool_use` (chỉ báo khi công cụ đã xong) là bắt đầu và kết thúc
+một công cụ, `error` được giữ làm lời lỗi. OpenCode không tự báo kết thúc:
+`run` thoát khi phiên rảnh, mã 0 trừ khi đã báo lỗi. Vì vậy kết thúc là lúc
+tiến trình thoát, được đưa cho bộ đọc luồng như thêm một dòng
+(`pai_agent_gateway::process::EXITED`): thoát 0 có lời và không lỗi thì được
+trả lời bằng lời đó; ngoài ra là thất bại với lỗi đã báo, hoặc như mọi tiến
+trình kết thúc mà không báo xong. Bộ đọc của Codex và Claude Code bỏ qua dòng
+đó. Vì OpenCode chỉ báo công cụ khi nó đã xong, công cụ đang chạy không bao
+giờ được thấy, nên run của nó chỉ bị coi là kẹt ở giới hạn của một công cụ
+đang chạy, `TOOL_QUIET_TIMES` × giới hạn kẹt (`Direct::quiet_of`). Nó đăng nhập qua forwarder của đèn trên route chat mà Hermes dùng, không
+cần key cá nhân: pai-tasks không đưa gì cho nó, namespace của nó
+(`opencode-ns`) đọc token của forwarder như của Codex và cấu hình của nó dùng
+token đó làm khoá của nhà cung cấp duy nhất, nên một lần chạy qua Harness
+cũng đăng nhập như vậy. `opencode` vốn đã là một giá trị engine được lưu (một
+target máy tính), nên `SCHEMA` của store không đổi. Test:
+`direct::tests::opencode_is_a_direct_per_turn_engine`,
+`runtime::tests::opencode_is_offered_as_the_default_once_its_namespaced_wrapper_is_here`,
+`process::tests::an_opencode_answer_is_its_words_at_a_clean_exit`,
+`opencode::tests`.
 
 #### Người dùng dừng một việc đang chạy (`stop`)
 
@@ -4909,8 +4968,8 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   (hoặc khi đăng xuất, #6407), các engine của đèn là những engine đang bật,
   như trước. Dù thế nào, Codex và Claude Code có công tắc trực tiếp đang bật
   (`PAI_TASKS_CODEX_DIRECT`, `PAI_TASKS_CLAUDE_DIRECT`,
-  `LampSide::direct`, #9646, #9647), và Gemini CLI cùng Grok, không có công tắc
-  (#10676, #10734), nằm trong số đó khi wrapper của chúng có
+  `LampSide::direct`, #9646, #9647), và Gemini CLI, Grok và OpenCode, không có công tắc
+  (#10676, #10734, #10733), nằm trong số đó khi wrapper của chúng có
   ở đó, kể cả khi Harness chưa báo, sau các engine kia: pai-tasks tự
   chạy chúng, nên agent vừa được cài bằng nút bấm trong app có thể đặt làm
   mặc định ngay, không phải chờ lần xem sau của Harness (khoảng 5 phút; Finn,

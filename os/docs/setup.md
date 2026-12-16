@@ -412,7 +412,12 @@ pai-setup reset-now`). That unit, in this order:
    #10734) the same: `bin` (its one binary) and `home` kept, `home` only
    with its `config.toml` written again as the install's text (no xAI key
    or sign-in is kept: it signs in with the forwarder token its namespace
-   gives it), `work` kept, emptied. The Hermes a pin
+   gives it), `work` kept, emptied. OpenCode’s
+   (`/var/lib/pai-opencode`, #10733) the same, `home` keeping only its
+   config `opencode.json`, written again as the install's text (no sign-in
+   is kept there: OpenCode signs in with the forwarder token its namespace
+   gives it, and its home is a fresh tmpfs each run; anything else under
+   `home` goes). The Hermes a pin
    change moved aside (`/var/lib/pai-hermes.old`,
    `hermes_install::ASIDE`), with the old Hermes's sessions, memories and
    keys, is removed whole, and so is the Hermes a pin bump cut off before

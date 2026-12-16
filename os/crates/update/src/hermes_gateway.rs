@@ -241,7 +241,7 @@ pub fn ns_text(shown: Shown) -> String {
 /// script with `shown`'s skills and tasks switches, and with the tasks
 /// switch on, no voice make's home, the pushed skills shown whenever they
 /// are there, and the wait for pai-control's socket. Shared with the
-/// namespace of Codex, Claude Code, Gemini CLI and Grok installed on the
+/// namespace of Codex, Claude Code, Gemini CLI, Grok and OpenCode installed on the
 /// app's tap ([`crate::tap_install::ns_text`], #9646 #9647 #10676 #10734), so a direct agent's
 /// namespace shows the lamp's sockets by the same switches as this one.
 pub fn base_text(shown: Shown) -> String {

@@ -10,7 +10,7 @@
 //! an engine is named. An engine whose switch is off keeps today's path.
 //! Codex (`PAI_TASKS_CODEX_DIRECT`, #9646) and Claude Code
 //! (`PAI_TASKS_CLAUDE_DIRECT`, #9647) have no gateway, nor have Gemini
-//! CLI (#10676) and Grok (#10734) (no switch of their own: on wherever the app's tap installed them,
+//! CLI (#10676), Grok (#10734) and OpenCode (#10733) (no switch of their own: on wherever the app's tap installed them,
 //! the owner's no-new-flags rule of #10584): their session runs
 //! one process of the agent's CLI per turn
 //! ([`pai_agent_gateway::process`]) and is ready only once lamp-update
@@ -129,27 +129,33 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 /// The engines with a direct path, all of them always direct (Hermes's with
-/// lamp-update's `PAI_HERMES_GATEWAY`; Gemini CLI's, #10676, and Grok's,
-/// #10734, ready only once the app's tap installed it in its namespace,
+/// lamp-update's `PAI_HERMES_GATEWAY`; Gemini CLI's, #10676, Grok's,
+/// #10734, and OpenCode’s, #10733, ready only once the app's tap installed it in its namespace,
 /// [`fence_gate`]).
-pub const ENGINES: [EngineKind; 6] = [
+/// OpenCode is also a computer target through Harness.
+pub const ENGINES: [EngineKind; 7] = [
     EngineKind::Openclaw,
     EngineKind::Hermes,
     EngineKind::Codex,
     EngineKind::Claude,
     EngineKind::Gemini,
     EngineKind::Grok,
+    EngineKind::Opencode,
 ];
 
 /// Whether `engine` has no gateway: each turn is one process of its CLI
 /// ([`pai_agent_gateway::process`]) through lamp-update's namespaced
-/// wrapper ([`fence_gate`]): Codex, Claude Code, Gemini CLI and Grok
-/// (#9646, #9647, #10676, #10734). The one rule every per-turn engine check
+/// wrapper ([`fence_gate`]): Codex, Claude Code, Gemini CLI, Grok and OpenCode
+/// (#9646, #9647, #10676, #10734, #10733). The one rule every per-turn engine check
 /// reads.
 pub fn per_turn(engine: EngineKind) -> bool {
     matches!(
         engine,
-        EngineKind::Codex | EngineKind::Claude | EngineKind::Gemini | EngineKind::Grok
+        EngineKind::Codex
+            | EngineKind::Claude
+            | EngineKind::Gemini
+            | EngineKind::Grok
+            | EngineKind::Opencode
     )
 }
 
@@ -167,6 +173,8 @@ pub static CLAUDE_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
 pub static GEMINI_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
 /// The lamp's direct Grok session, the same, with no switch.
 pub static GROK_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
+/// The lamp's direct OpenCode session, the same, with no switch.
+pub static OPENCODE_LAMP: OnceLock<Arc<Direct>> = OnceLock::new();
 
 /// Where `engine`'s direct session is set; `None` for an engine with no
 /// direct path.
@@ -178,6 +186,7 @@ pub fn slot(engine: EngineKind) -> Option<&'static OnceLock<Arc<Direct>>> {
         EngineKind::Claude => Some(&CLAUDE_LAMP),
         EngineKind::Gemini => Some(&GEMINI_LAMP),
         EngineKind::Grok => Some(&GROK_LAMP),
+        EngineKind::Opencode => Some(&OPENCODE_LAMP),
         _ => None,
     }
 }
@@ -191,6 +200,7 @@ pub fn engine_kind(engine: pai_agent_gateway::Engine) -> EngineKind {
         pai_agent_gateway::Engine::Claude => EngineKind::Claude,
         pai_agent_gateway::Engine::Gemini => EngineKind::Gemini,
         pai_agent_gateway::Engine::Grok => EngineKind::Grok,
+        pai_agent_gateway::Engine::Opencode => EngineKind::Opencode,
     }
 }
 
@@ -203,6 +213,7 @@ pub fn label(engine: EngineKind) -> &'static str {
         EngineKind::Claude => "Claude Code",
         EngineKind::Gemini => "Gemini CLI",
         EngineKind::Grok => "Grok",
+        EngineKind::Opencode => "OpenCode",
         _ => "the agent",
     }
 }
@@ -283,11 +294,12 @@ impl DirectSession for pai_agent_gateway::hermes::Session {
     }
 }
 
-/// Codex, Claude Code, Gemini CLI and Grok have no gateway and no kept conversation: each
+/// Codex, Claude Code, Gemini CLI, Grok and OpenCode have no gateway and no kept conversation: each
 /// turn is its own process ([`pai_agent_gateway::process`]). No exec
 /// allow-list to read or put back (a skill's run, [`takes_runs`], gets its
 /// rules in its arguments, Claude Code's `--allowedTools` naming the
-/// launcher alone, inside the agent's namespace) and no size to read, so a
+/// launcher alone, OpenCode's `--agent lamp-skill` its config's agent that
+/// may run it alone, inside the agent's namespace) and no size to read, so a
 /// rotation's reset is a no-op.
 impl DirectSession for pai_agent_gateway::process::Session {
     fn skill_start_allowed(&mut self) -> Result<bool, Error> {
@@ -382,11 +394,14 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             .map(|cfg| Box::new(pai_agent_gateway::gemini::session(cfg)) as Box<dyn DirectSession>),
         EngineKind::Grok => process_config(engine)
             .map(|cfg| Box::new(pai_agent_gateway::grok::session(cfg)) as Box<dyn DirectSession>),
+        EngineKind::Opencode => process_config(engine).map(|cfg| {
+            Box::new(pai_agent_gateway::opencode::session(cfg)) as Box<dyn DirectSession>
+        }),
         _ => None,
     }
 }
 
-/// The lamp's Codex, Claude Code, Gemini CLI or Grok session's process config
+/// The lamp's Codex, Claude Code, Gemini CLI, Grok or OpenCode session's process config
 /// ([`lamp_session`]): its `gate` is [`fence_gate`], so every turn waits
 /// until the agent's program is lamp-update's namespaced one. Other
 /// engines have none.
@@ -403,6 +418,9 @@ pub fn process_config(engine: EngineKind) -> Option<pai_agent_gateway::process::
         }),
         EngineKind::Grok => (pai_agent_gateway::grok::NAME, || {
             fence_gate(EngineKind::Grok)
+        }),
+        EngineKind::Opencode => (pai_agent_gateway::opencode::NAME, || {
+            fence_gate(EngineKind::Opencode)
         }),
         _ => return None,
     };
@@ -592,7 +610,7 @@ pub fn near_limit(
 /// it, and the run would end before its script.
 pub const HERMES_FOREGROUND_MOST_S: u64 = 600;
 
-/// The line after a skill run's words for Codex, Claude Code, Gemini CLI and Grok
+/// The line after a skill run's words for Codex, Claude Code, Gemini CLI, Grok and OpenCode
 /// ([`skill_words`]).
 pub const FOREGROUND_WORDS: &str = "Run it with your shell tool, in the foreground, never in the background, and wait for it to end.";
 
@@ -606,7 +624,7 @@ pub const FOREGROUND_WORDS: &str = "Run it with your shell tool, in the foregrou
 /// takes its `PATH` from a login shell's snapshot (`/etc/profile`), not
 /// from the gateway's, so a bare `skill-start` is not found there (ee17,
 /// 24 Nov 02:51: `skill-start: command not found`, exit 127).
-/// Codex, Claude Code, Gemini CLI and Grok (#9646, #9647, #10676, #10734) are told to run it with their
+/// Codex, Claude Code, Gemini CLI, Grok and OpenCode (#9646, #9647, #10676, #10734, #10733) are told to run it with their
 /// shell in the foreground and wait for its end ([`FOREGROUND_WORDS`]);
 /// their program gives the shell the run's time (#9671's wrapper).
 /// OpenClaw's are `prompt` as it is.
@@ -1290,9 +1308,9 @@ impl Direct {
                     (waited, progress, stuck)
                 };
                 if stuck {
-                    let limit = progress.as_ref().map_or(self.stuck_after, |progress| {
-                        quiet_limit(self.stuck_after, progress)
-                    });
+                    let limit = progress
+                        .as_ref()
+                        .map_or(self.stuck_after, |progress| self.quiet_of(progress));
                     eprintln!(
                         "tasks: direct: run {} had no event in {} s and is stuck; ended, the next turn goes on",
                         run.0,
@@ -2083,7 +2101,22 @@ impl Direct {
     /// Whether a run, its last event `progress`, is stuck: quiet past its
     /// [`quiet_limit`] (V1's busyTTL).
     fn is_stuck(&self, progress: Option<&Progress>) -> bool {
-        progress.is_some_and(|progress| quiet_past(self.stuck_after, progress, SystemTime::now()))
+        progress.is_some_and(|progress| {
+            SystemTime::now()
+                .duration_since(progress.updated_at)
+                .is_ok_and(|quiet| quiet >= self.quiet_of(progress))
+        })
+    }
+
+    /// [`quiet_limit`] for this session's engine. OpenCode (#10733) says a
+    /// tool only once it ended, never at its start, so a tool it runs is
+    /// never seen running: its every quiet is a tool's,
+    /// [`TOOL_QUIET_TIMES`] × `stuck_after`.
+    fn quiet_of(&self, progress: &Progress) -> Duration {
+        match self.engine {
+            EngineKind::Opencode => self.stuck_after.saturating_mul(TOOL_QUIET_TIMES),
+            _ => quiet_limit(self.stuck_after, progress),
+        }
     }
 
     fn after_wait(&self, agent: &str, waited: Result<Outcome, Error>, progress: Option<Progress>) {
@@ -3072,7 +3105,7 @@ fn default_is(engine: EngineKind) -> bool {
 }
 
 /// The lamp's direct sessions, OpenClaw's first ([`LAMP`], [`HERMES_LAMP`],
-/// [`CODEX_LAMP`], [`CLAUDE_LAMP`], [`GEMINI_LAMP`], [`GROK_LAMP`]);
+/// [`CODEX_LAMP`], [`CLAUDE_LAMP`], [`GEMINI_LAMP`], [`GROK_LAMP`], [`OPENCODE_LAMP`]);
 /// in the crate's tests, the one the test set on its own thread
 /// ([`set_test_lamp`]), if any.
 pub fn lamps() -> Vec<Arc<Direct>> {
@@ -3087,6 +3120,7 @@ pub fn lamps() -> Vec<Arc<Direct>> {
         &CLAUDE_LAMP,
         &GEMINI_LAMP,
         &GROK_LAMP,
+        &OPENCODE_LAMP,
     ]
     .into_iter()
     .filter_map(|slot| slot.get().cloned())
@@ -3102,7 +3136,7 @@ pub fn lamp_for(engine: EngineKind) -> Option<Arc<Direct>> {
 /// (`gateway`: a gateway agent by its wrapper's data) goes to its direct
 /// session ([`skill_turn`]): OpenClaw as a gateway agent with its switch
 /// on; the lamp's Hermes with its switch on, whatever its wrapper; Codex,
-/// Claude Code, Gemini CLI and Grok ([`per_turn`]) with their session on and only while their program is
+/// Claude Code, Gemini CLI, Grok and OpenCode ([`per_turn`]) with their session on and only while their program is
 /// lamp-update's namespaced one ([`fenced_here`]), never the plain tap
 /// wrapper, so no run ever goes to an agent outside a namespace.
 pub fn takes_runs(engine: EngineKind, gateway: bool) -> bool {
@@ -3115,7 +3149,7 @@ pub fn takes_runs(engine: EngineKind, gateway: bool) -> bool {
 }
 
 /// The second line of lamp-update's namespaced wrapper for Codex, Claude
-/// Code, Gemini CLI or Grok (`/usr/local/bin/<engine>`, #9671, #10676, #10734), `@E@` the engine.
+/// Code, Gemini CLI, Grok or OpenCode (`/usr/local/bin/<engine>`, #9671, #10676, #10734, #10733), `@E@` the engine.
 pub const FENCED_MARK: &str = "# lampOS: @E@ in its own namespace for pai-tasks' direct runs (#9646 #9647). Written by lamp-update.\n";
 /// A line that wrapper has: no caller's token, socket or run network
 /// reaches the agent.

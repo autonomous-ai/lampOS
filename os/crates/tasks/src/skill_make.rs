@@ -1562,7 +1562,7 @@ impl MakeGateway {
                 {
                     Ok(MakeAgent::Gateway(engine))
                 }
-                // Codex, Claude Code, Gemini CLI and Grok (#9646, #9647, #10676, #10734): a make only on
+                // Codex, Claude Code, Gemini CLI, Grok and OpenCode (#9646, #9647, #10676, #10734, #10733): a make only on
                 // their direct path, only while their
                 // program is lamp-update's namespaced one
                 // (`crate::direct::takes_runs`).

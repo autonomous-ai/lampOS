@@ -1865,8 +1865,9 @@ pub(crate) fn lamp_target_in(answer: &Value) -> Option<&'static str> {
 }
 
 /// Whether the targets answer says the lamp's own target takes a make on
-/// its direct path (`"direct":true`, pai-tasks' Codex or Claude Code with
-/// its direct switch on and its namespaced wrapper here, #9646, #9647).
+/// its direct path (`"direct":true`, pai-tasks' Codex, Claude Code, Gemini CLI,
+/// Grok or OpenCode with its direct session on and its namespaced wrapper here,
+/// #9646, #9647, #10733).
 pub(crate) fn lamp_direct_in(answer: &Value) -> bool {
     answer.get("ok") == Some(&json!(true))
         && answer["targets"].as_array().is_some_and(|targets| {

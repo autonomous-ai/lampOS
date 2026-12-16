@@ -3784,7 +3784,7 @@ cả hai người viết.
     đường direct, nơi một lần chạy có `net` đi qua đúng hàng rào đó
     (`gateway_way_out` của `skill_task`), nên chúng cũng được bảo
     `net_code_told` và việc theo dõi web của chúng được giữ là của chúng
-    (`made_with` codex, claude, gemini hoặc grok), không bao giờ bị #8079 giữ lại thành
+    (`made_with` codex, claude, gemini, grok hoặc opencode), không bao giờ bị #8079 giữ lại thành
     dòng `internet:` để DeepSeek làm lại (trước đó Claude Code được bảo
     `net_told`, in ra dòng đó, `the agent's (Claude Code) wasn't kept`, và
     DeepSeek làm lại). Hermes vẫn như trước. Chỉ khi wrapper có namespace
@@ -3887,8 +3887,8 @@ cả hai người viết.
   trên đèn OpenClaw được giao cho OpenClaw như lần tạo bằng giọng nói;
   trước đây lần tạo từ app chỉ giao cho Hermes. Lần tạo được giao cho agent của đèn mỗi khi pai-tasks
   báo agent đó nhận lần chạy, Hermes, OpenClaw, Codex, Claude Code, Gemini
-  CLI hay Grok (`make_skill_agent::ONE_PATH_ENGINES`; Codex, Claude Code, Gemini CLI
-  và Grok (#10676, #10734) đi đường trực
+  CLI hay Grok (`make_skill_agent::ONE_PATH_ENGINES`; Codex, Claude Code, Gemini CLI,
+  Grok và OpenCode (#10676, #10734, #10733) đi đường trực
   tiếp, chỉ qua wrapper có namespace của lamp-update, docs/tasks.md; make mà
   pai-tasks không nhận ở đó trả lời `not_taken`, giọng nói coi như không có
   make run nên DeepSeek làm skill như trước), và dòng của nó mang
@@ -4191,7 +4191,7 @@ cả hai người viết.
   gì và không bao giờ bị hỏi lại để có trigger (`ASKED_ONLY`): được đọc
   như trước. Ngoại lệ là một dòng được bộ đánh giá #9798 giữ làm watch,
   kể cả asked task của #8079 từ #10238. Trên đèn
-  OpenClaw (hoặc Codex, Claude Code, Gemini CLI, Grok, #9646, #9647, #10676, #10734) mà agent viết make web thành code (`net_code_by`:
+  OpenClaw (hoặc Codex, Claude Code, Gemini CLI, Grok, OpenCode, #9646, #9647, #10676, #10734, #10733) mà agent viết make web thành code (`net_code_by`:
   `PAI_TASK_NET_GATEWAY` bật,
   như trong sản phẩm), quy tắc theo dõi không áp dụng trước #9798 (P3 của
   Twelve trên #8706); nay nó áp dụng cả ở đó: một câu trả lời bị giữ lại
@@ -5202,7 +5202,7 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   phần tasks) thì kỹ năng được giữ mà không thử. Không áp cho kỹ năng thêm
   từ tệp.
 - **Ai đã viết nó** luôn có trên thẻ và trong mục `made.json`:
-  `made_with: openclaw`, `hermes`, `codex`, `claude`, `gemini`, `grok` (engine phần
+  `made_with: openclaw`, `hermes`, `codex`, `claude`, `gemini`, `grok`, `opencode` (engine phần
   tasks báo cho lần tạo; Codex và Claude Code #9646, #9647, Gemini CLI
   #10676, Grok #10734) hoặc `deepseek` (model
   riêng của đèn).

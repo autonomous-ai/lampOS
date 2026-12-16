@@ -8,7 +8,7 @@
 //! OpenClaw's gateway WebSocket (`ws://127.0.0.1:18789`, token auth, as V1's
 //! `runtimes/openclaw` does). [`hermes`] implements it over Hermes' own API
 //! server, its Runs API (`http://127.0.0.1:8642`, Bearer key). [`codex`],
-//! [`claude`], [`gemini`] and [`grok`] have no gateway: each task is one process of
+//! [`claude`], [`gemini`], [`grok`] and [`opencode`] have no gateway: each task is one process of
 //! the agent's own CLI (`codex exec --json`, `claude -p --output-format
 //! stream-json`, `gemini --output-format stream-json -p`, `grok -p
 //! --output-format streaming-messages-json`) run by
@@ -27,6 +27,7 @@ pub mod gemini;
 pub mod grok;
 pub mod hermes;
 pub mod openclaw;
+pub mod opencode;
 pub mod process;
 
 /// Why a run ended by a drop (a gateway restart, a crash, a lost
@@ -45,6 +46,7 @@ pub enum Engine {
     Claude,
     Gemini,
     Grok,
+    Opencode,
 }
 
 /// What pai-tasks hands over: one task, or one make, into the kept session.

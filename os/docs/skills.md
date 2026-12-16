@@ -7393,7 +7393,7 @@ the same code for both writers.
   direct path, where a run granted `net` goes through that same fence
   (`skill_task`'s `gateway_way_out`), so they are told `net_code_told` too
   and their web watch is kept as their own (`made_with` codex, claude,
-  gemini or grok),
+  gemini, grok or opencode),
   never held by #8079 as an `internet:` line for DeepSeek to remake
   (before, Claude Code was told `net_told`, printed the line, `the agent's
   (Claude Code) wasn't kept`, and DeepSeek remade it). Hermes stays as
@@ -7589,9 +7589,9 @@ the same code for both writers.
   The app's MAKE IT takes it too (`Agent::for_app`), so a make typed in the app on an
   OpenClaw lamp goes to OpenClaw as a spoken one does; before, the app's
   make went to Hermes only. The make is handed to the lamp's agent whenever pai-tasks says
-  it takes runs, Hermes, OpenClaw, Codex, Claude Code, Gemini CLI or Grok
-  (`make_skill_agent::ONE_PATH_ENGINES`; Codex, Claude Code, Gemini CLI and Grok
-  (#10676, #10734) on their
+  it takes runs, Hermes, OpenClaw, Codex, Claude Code, Gemini CLI, Grok or OpenCode
+  (`make_skill_agent::ONE_PATH_ENGINES`; Codex, Claude Code, Gemini CLI, Grok and OpenCode
+  (#10676, #10734, #10733) on their
   direct path, only through lamp-update's namespaced wrapper, docs/tasks.md;
   one pai-tasks takes none for there answers `not_taken`, which the voice
   reads as no make run, so DeepSeek makes the skill as before),
@@ -7902,7 +7902,7 @@ the same code for both writers.
   again for a trigger (`ASKED_ONLY`): read as before. The exception is a
   line held as a watch by the #9798 judge, including #8079's asked task
   since #10238. On an OpenClaw
-  lamp (or Codex, Claude Code, Gemini CLI or Grok, #9646, #9647, #10676, #10734) whose agent does write a web make
+  lamp (or Codex, Claude Code, Gemini CLI, Grok or OpenCode, #9646, #9647, #10676, #10734, #10733) whose agent does write a web make
   as code (`net_code_by`), the watch rule did not hold before #9798
   (Twelve's P3 on #8706). Since #9798 (always on; its ROW PASS on #9851,
   9 Dec) the rule holds there too: an answer held as a watch on
@@ -7949,7 +7949,7 @@ the same code for both writers.
   the internet's route to the middle form's watch (clock/local known,
   90 m, `net`, `tell = "once_while_holding"`), as m1 to m3 were made; but
   on a lamp whose agent writes a web make as code (`net_code_by`,
-  OpenClaw, Codex, Claude Code, Gemini CLI or Grok), where such
+  OpenClaw, Codex, Claude Code, Gemini CLI, Grok or OpenCode), where such
   a skill is what it is told to write and is kept as before. m4's own comment says its script
   "only prints the line with the mark", so it likely never fetched: an
   agent's answer is also held when it hands its task back on the clock
@@ -9026,7 +9026,7 @@ forces one), a skill it makes is made whole, with everything a run needs:
   voice with no tasks folder at all (`PAI_TASKS_DIR` unset, no tasks
   part) keeps it untried. Not for a skill added from a file.
 - **Who wrote it** is always on its card and in its `made.json` entry:
-  `made_with: openclaw`, `hermes`, `codex`, `claude`, `gemini`, `grok` (the engine
+  `made_with: openclaw`, `hermes`, `codex`, `claude`, `gemini`, `grok`, `opencode` (the engine
   the tasks part named for the make; Codex and Claude Code #9646, #9647,
   Gemini CLI #10676, Grok #10734) or
   `deepseek` (the lamp's own model). `made_by` stays who asked
