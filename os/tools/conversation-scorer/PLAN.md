@@ -31,7 +31,7 @@ sends only a fixed schema through `log.send`. It holds `turns`,
 ## Shapes (Ten's design on #8726, 12:52)
 
 `tests/fake_ops.py` holds them in one place; it is the app's only copy of
-lamp-control's side until Ten's ops exist.
+pai-control's side until Ten's ops exist.
 
 - **Grants** (an app's socket only): `turns`, `conversation`, `model`
   (`model.ask`), `report` (`log.send`). Never `net` with `conversation`.
@@ -69,7 +69,7 @@ lamp-control's side until Ten's ops exist.
 
 1. Code to make the tests pass (score, report, diagnose, app).
 2. `app.json` and `lamp app check` / `pack`.
-3. Run it on the virtual lamp (lamp-sim), then on one lamp.
+3. Run it on the virtual lamp (pai-sim), then on one lamp.
 
 ## On this laptop, before the lamp's grants exist
 

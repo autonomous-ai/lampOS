@@ -68,9 +68,9 @@ establish that Linux formatting was checked.
 
 ## Current components
 
-Cargo packages under `os/crates/` use `pai-`. For now, the programs a lamp
-runs keep their `lamp-` names. For example, `cargo build -p pai-voice`
-produces `target/debug/lamp-voice`.
+Cargo packages and programs under `os/crates/` generally use `pai-`.
+For example, `cargo build -p pai-voice` produces `target/debug/pai-voice`.
+The `pai-update` package still builds `lamp-update`.
 
 | Package | Responsibility |
 | --- | --- |
@@ -106,7 +106,7 @@ Run these commands from `os/`.
 ```sh
 cargo run -p pai-sound-fixtures -- render .cache/acoustic .cache/render-first.json
 cargo run -p pai-sound-fixtures -- verify .cache/acoustic
-cargo run --release -p pai-ipc --bin lamp-ipc-probe -- --samples 1000
+cargo run --release -p pai-ipc --bin pai-ipc-probe -- --samples 1000
 cargo run --release -p pai-audio -- bench-aec 6000
 cargo run -p pai-voice-eval -- fake-run --out NEW_RUN_DIRECTORY
 ```

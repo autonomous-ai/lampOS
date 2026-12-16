@@ -404,7 +404,7 @@ below, with the day it left.
 | 2.6 | `pai-voice` | `coordinator::tests::pilot_faults::sigterm_while_metadata_storage_is_stalled_stops_cleanly_and_reports_the_loss` |
 | 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::camera_loss_during_an_answer_revokes_only_sight` |
 | 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::control_one_question_is_answered_once_then_mute_ends_the_run` |
-| 2.5 | `lamp-voice` | `coordinator::tests::pilot_faults::readiness_publishes_the_link_state_it_was_validated_against` |
+| 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::readiness_publishes_the_link_state_it_was_validated_against` |
 | 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::ring_fault_during_an_answer_keeps_the_conversation_and_cleans_up` |
 | 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::duplex_control_answers_once` |
 | 2.5 | `pai-voice` | `coordinator::tests::pilot_faults::ring_lost_without_blanking_keeps_the_answer_but_cleanup_fails_truthfully` |

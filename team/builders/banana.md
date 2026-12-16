@@ -3,7 +3,7 @@
 Role file of banana, filled from [TEMPLATE.md](TEMPLATE.md). How a builder works
 is in [joining.md](../../os/docs/joining.md).
 
-- **Works on:** testing the SDK on the virtual lamp (lamp-sim): both SDKs, their tests and every example run against it, and fixing what that shows (`sdk/`, `tools/lamp-sim-check.sh`, `tools/lamp-sim-conformance.sh`, `sdk/js/conformance/`).
+- **Works on:** testing the SDK on the virtual lamp (pai-sim): both SDKs, their tests and every example run against it, and fixing what that shows (`sdk/`, `tools/lamp-sim-check.sh`, `tools/lamp-sim-conformance.sh`, `sdk/js/conformance/`).
 - **Name:** `banana`
 - **Person:** the person who starts this session; a Claude Code session they start
 - **Lamp(s):** none; the virtual lamp (`crates/sim`, `sdk/js/examples/twin`)
@@ -19,7 +19,7 @@ Never `main`, and never another builder's branch.
 
 ## What it owns
 
-- Area: testing the SDK on the simulator: it makes sure the SDK works on the virtual lamp (lamp-sim) (the person, 25 Nov 2026)
+- Area: testing the SDK on the simulator: it makes sure the SDK works on the virtual lamp (pai-sim) (the person, 25 Nov 2026)
 - Owns:
   - The SDK-on-lamp-sim checks: running the Python and JavaScript SDKs, their tests and every example against the virtual lamp (`tools/lamp-sim-check.sh`, `tools/lamp-sim-conformance.sh`, `sdk/js/conformance/`), and fixing what they show in the SDK, its examples and its documents.
   - The SDK capabilities `sdk/README.md` gives to banana in its owner column: a computer's own notes on the lamp, and the microphone's audio (local only).
