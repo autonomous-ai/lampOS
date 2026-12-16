@@ -19,6 +19,7 @@ class RenameRecords(unittest.TestCase):
             "os/crates/update/src/tap_install/codex-21365.sh",
             "os/crates/body/tests/fixtures/stores/lamp-env-06c1-by-hand-2026-10-16",
             "os/crates/agent-gateway/tests/fixtures/claude-2.1.293/failed.jsonl",
+            "os/crates/voice/tests/replay/read-back-yes.json",
             "os/tools/guide-parity/real/py07.json",
             "sdk/tests/phonon-sim-run-2026-12-10/container_check.py",
             "sdk/guide/tutorials/evidence/yaw-sim-20261202.json",
