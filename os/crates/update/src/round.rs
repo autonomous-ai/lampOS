@@ -458,7 +458,19 @@ pub fn round_with_result(
     world: &mut World,
     result: &mut Option<pai_msgs::UpdateResult>,
 ) -> Outcome {
+    observed_round(config, world, result, &mut None)
+}
+
+/// Report the exact signed release seen in this dry round, without a second
+/// fetch that could race the publisher. The caller still checks the outcome.
+pub(crate) fn observed_round(
+    config: &Config,
+    world: &mut World,
+    result: &mut Option<pai_msgs::UpdateResult>,
+    observed: &mut Option<(u64, String)>,
+) -> Outcome {
     *result = None;
+    *observed = None;
     let records = Records::new(config.on(&config.records));
     let quiet = Quiet::new(world.clock.now_ms());
     let mut run = Run {
@@ -493,7 +505,14 @@ pub fn round_with_result(
     if !config.apply {
         // A dry round: the state is only looked at, never kept.
         let mut state = run.records.peek_state();
-        return match run.look(&mut state) {
+        let looked = run.look(&mut state);
+        if let Some(build) = &run.seen
+            && crate::rollout::renamed(build)
+            && let Some(file) = build.files.iter().find(|f| f.name == own::BINARY)
+        {
+            *observed = Some((build.sequence, file.sha256.clone()));
+        }
+        return match looked {
             Ok((manifest, changes, placing))
                 if changes.is_empty()
                     && run.placings.is_empty()
@@ -1262,6 +1281,18 @@ impl Run<'_, '_> {
                 .installed
                 .is_some_and(|old| build.sequence > old.sequence)
         {
+            let link = self.config.on(own::CURRENT);
+            if let Some(file) = build.files.iter().find(|f| f.name == own::BINARY)
+                && fs::read_link(&link).is_ok_and(|t| t == Path::new(&file.sha256))
+                && file_sha256(&link.join(own::BINARY)).is_ok_and(|sha| sha == file.sha256)
+            {
+                // A later signed build can carry exactly the same updater.
+                // Advance the replay floor without re-exec or product writes.
+                if let Err(why) = own::remember(self.records.folder(), build.sequence) {
+                    return Outcome::Refused(why);
+                }
+                return Outcome::Refused("first product rename requires the migration job".into());
+            }
             match self.own_switch(&build) {
                 Ok(Some(switched)) => return switched,
                 Ok(None) => (),

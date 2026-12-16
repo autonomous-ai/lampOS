@@ -249,7 +249,10 @@ cấu hình, kế hoạch đặt lại và mô hình theo tên trong bản phát
 chỉ ghi theo bố cục đã cài. Kênh, khóa, hồ sơ và đường dẫn trình cập nhật giữ nguyên.
 
 Khi máy còn dùng target cũ, trình cập nhật mới có thể tự xác nhận và nhận
-trình cập nhật mới hơn có chữ ký. Nó lưu số thứ tự đã xác nhận trong
+trình cập nhật mới hơn có chữ ký. Khi hồ sơ cũ thiếu số thứ tự, bản phát
+hành có chữ ký phải khớp với trình cập nhật đang chạy và liên kết hiện tại.
+Nếu mã trình cập nhật không đổi, bản mới có chữ ký tăng số thứ tự mà
+không cần khởi động lại. Nó lưu số thứ tự đã xác nhận trong
 `self-confirmed-sequence` cạnh biên nhận tự cập nhật. Biên nhận sản phẩm,
 các unit, trình khởi chạy và hồ sơ cài đặt tác nhân vẫn giữ nguyên. Dịch vụ
 bỏ qua việc bảo trì khi khởi động và chạy nền, kể cả Harness. Các lệnh
