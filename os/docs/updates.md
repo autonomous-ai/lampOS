@@ -4521,6 +4521,8 @@ before starting the product. A condition does not stop a running service.
 
 The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration copies the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
+Historical helper-only drill, excluded from S6.
+
 On a fresh disposable committed clone before writers start, run
 `guest-forward restore-cut`. Require exit 86 after both boot rule renames,
 the fence still armed and the candidate still recorded. Run
@@ -4677,6 +4679,49 @@ renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
 `/opt/lampOS/update`. A trigger and its owner must use the same layout.
 Startup dependencies recognize the old and new spelling of one owner, and
 reject a graph containing both owners or a cycle across their names.
+
+### S1–S7 through the installed updater
+
+Run only inside a fresh isolated ARM64 systemd VM with synthetic stores. Keep
+the private key on the offline signer. Before the normal updater climb, set
+the guest hostname and /etc/hostname to `lamp-f3a7`, install the disposable
+public key at `/etc/lampOS/update/key.pub` and complete setup. Confirm the
+new updater and recovery timer. Mount the bench build with its signed
+`lampos-manifest.json` and single-guest Gate `lampos-rollout.json` under
+`/opt/pai-bench/build/`. Never use a customer image, release key or 21525.
+
+Put both Python files from `os/tools` on the read-only seed. In check.sh as
+root outside the updater service, use the independently reviewed envelope
+SHA-256 as PIN. Run one leg per fresh guest. Stop on any failure.
+
+```sh
+set -eu
+printf '%s\n' 'synthetic stores only' > /run/pai-guest-rollback
+python3 /media/seed/guest_migration.py "$LEG" --channel-url file:///opt/pai-bench/build/ --release-sha256 "$PIN"
+```
+
+The runner calls `migration-check` then `migrate` on the installed updater
+with identical arguments. It checks the production receipt and prints only
+build metadata. Keep the output with the leg results. A commit alone does
+not pass a leg. Preserve independent before and after checks.
+
+- S1 compares matched reboot health, agents and mount permissions.
+- S2 seeds people first and compares per-person digests, counts and face links in both trees.
+- S3 uses a kept clone. On the offline signer run
+  `python3 os/tools/guest_s3.py build S1_DIR "$PIN" GUEST_KEY lamp-f3a7 NEW_DIR LAMP_UPDATE`.
+  Mount NEW_DIR at `/opt/pai-bench/s3`. Run
+  `python3 /media/seed/guest_s3.py guest "$PIN" "$SECOND_PIN"` on the clone
+  for the ordinary second update. Use the new envelope digest as SECOND_PIN.
+- S4 uses independent clones for reset and selective forget. Check both copies and retry.
+- S5 seeds links and apps before switching and compares launches and retained files.
+- S6 runs `python3 /media/seed/guest_migration.py S6-back --release-sha256 "$PIN"`
+  offline on the switched guest. Check restored data after reboot. Use separate
+  clones for interruption and later writes. A refusal leaves recovery open.
+- S7 starts separately from 8474, 9980, 17946 and 20631. Record any refusal.
+  Support for 21233 and 21434 alone cannot pass S7.
+
+The examples below are historical diagnostics only. Never substitute them
+for a failed production entry or count them as S1–S7 evidence.
 
 ### Forced rollback in the disposable ARM64 guest
 
