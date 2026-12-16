@@ -1,11 +1,11 @@
-// A lamp program without the library: Node 22 or newer, no packages.
-//   LAMP=lamp-xxxx.local node hello.mjs
+// A robot program without the library: Node 22 or newer, no packages.
+//   ROBOT=lamp-xxxx.local node hello.mjs
 // It lists topics and services, reads room/presence, says hello, nods, and
 // publishes its own topic and reads it back: exit 0 once all of that is done,
 // else 1 and why, a connection closed first included. The wire is in
 // ../reference/wire.md.
-const lamp = process.env.LAMP ?? "lamp-xxxx.local";
-const url = `ws://${/:\d+$/.test(lamp) ? lamp : lamp + ":8765"}`;
+const robot = process.env.ROBOT ?? "lamp-xxxx.local";
+const url = `ws://${/:\d+$/.test(robot) ? robot : robot + ":8765"}`;
 const ws = new WebSocket(url, "foxglove.websocket.v1");
 ws.binaryType = "arraybuffer";
 
@@ -18,14 +18,14 @@ let ids = 0, opened = false, finished = false;
 const send = (message) => ws.send(JSON.stringify(message));
 
 function listen(topic, heard) {
-  if (!topics.has(topic)) throw new Error(`no topic ${topic} on this lamp`);
+  if (!topics.has(topic)) throw new Error(`no topic ${topic} on this robot`);
   const id = ++ids;
   listeners.set(id, heard);
   send({ op: "subscribe", subscriptions: [{ id, channelId: topics.get(topic) }] });
 }
 
 function call(service, request) {
-  if (!services.has(service)) throw new Error(`no service ${service} on this lamp`);
+  if (!services.has(service)) throw new Error(`no service ${service} on this robot`);
   const encoding = utf8.encode("json"), body = utf8.encode(JSON.stringify(request));
   const frame = new Uint8Array(13 + encoding.length + body.length);
   const view = new DataView(frame.buffer), callId = ++ids;
@@ -60,7 +60,7 @@ async function main() {
 
   // A nod is asked of the service body/mood, which answers at once; what became
   // of it comes on the topic body/gesture, so listen there before asking.
-  // listen() checks body/gesture is there before the nod is asked, so a lamp without it moves not at all.
+  // listen() checks body/gesture is there before the nod is asked, so a robot without it moves not at all.
   // Only an "over" after this nod's own "began" counts: a nod already playing may end first.
   // The topic names no caller, so a nod another program asks at the same moment can't be told apart.
   let nod, began = false;
@@ -126,8 +126,8 @@ ws.onmessage = ({ data }) => {
   }
 };
 ws.onopen = () => (opened = true);
-ws.onerror = () => {                              // never opened: no lamp answers there
-  if (!opened) { console.error(`no lamp at ${url}: run lm doctor`); process.exit(1); }
+ws.onerror = () => {                              // never opened: no robot answers there
+  if (!opened) { console.error(`no robot at ${url}: run pai doctor`); process.exit(1); }
 };
 ws.onclose = ({ code, reason }) => {              // closed before it was done: what it waited for never comes
   if (finished) return;

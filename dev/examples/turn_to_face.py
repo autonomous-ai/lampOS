@@ -1,9 +1,9 @@
 # Follow one stable face gently; the native gaze owns limits and awake state.
 # Listen: humans/faces/tracked. Call: body/gaze (sent is not motion completion).
-# Run: python turn_to_face.py HOST (or set LAMP); Ctrl-C clears the face.
+# Run: python turn_to_face.py HOST (or set ROBOT); Ctrl-C clears the face.
 import sys
 from time import monotonic
-import lamp
+import pai
 
 def valid(face):
     return (isinstance(face, dict) and isinstance(face.get("id"), str) and face["id"]
@@ -14,16 +14,16 @@ def valid(face):
 
 
 def gaze(face):
-    reply = lamp.call("body/gaze", {"face": face}, timeout=.5)
+    reply = pai.call("body/gaze", {"face": face}, timeout=.5)
     if not isinstance(reply, dict) or reply.get("sent") is not True or reply.get("error"):
         raise RuntimeError(f"Gaze was not sent: {reply}")
 
 
 def main(address=None):
     chosen, count, last, active = None, 0, float("-inf"), False
-    with lamp.connect(address) as connection:
+    with pai.connect(address) as connection:
         try:
-            with lamp.listen("humans/faces/tracked", queue_size=1, timeout=2) as faces:
+            with pai.listen("humans/faces/tracked", queue_size=1, timeout=2) as faces:
                 next(faces, None)  # A kept snapshot is not a new observation.
                 dropped = faces.dropped
                 for message in faces:
@@ -56,4 +56,4 @@ def main(address=None):
                 gaze(None)
 
 if __name__ == "__main__":  # Ctrl-C ends it quietly (exit 130), after the finally above
-    lamp.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))
+    pai.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))

@@ -3,7 +3,7 @@
 ## Background
 
 Your program can publish its own topics, for other programs and Mirror to read.
-Use your own prefix, never a lamp's sensor topics.
+Use your own prefix, never a robot's sensor topics.
 
 ## Before you start
 
@@ -16,14 +16,14 @@ Save as `04-publish.py`; run `python 04-publish.py`.
 ```python
 import secrets
 import time
-import lamp
+import pai
 
 topic = "tutorial/hello/run_" + secrets.token_hex(4)
-with lamp.connect(timeout=5):
-    lamp.publish(topic, {"stage": "ready"})
-    with lamp.listen(topic, timeout=5, queue_size=8) as messages:
+with pai.connect(timeout=5):
+    pai.publish(topic, {"stage": "ready"})
+    with pai.listen(topic, timeout=5, queue_size=8) as messages:
         wanted = {"stage": "hello", "nonce": secrets.token_hex(8)}
-        lamp.publish(topic, wanted)
+        pai.publish(topic, wanted)
         deadline = time.monotonic() + 5
         for message in messages:
             if time.monotonic() > deadline:
@@ -46,6 +46,6 @@ Topic: tutorial/hello/run_<random>
 Publish once before you listen: the first publish makes the topic.
 
 For a value that stays, publish with `latest=True` every time, from the first:
-`lamp.publish(topic, value, latest=True)`.
+`pai.publish(topic, value, latest=True)`.
 
 Next → [A reflex](05-reflex.md)

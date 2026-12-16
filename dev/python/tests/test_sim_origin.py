@@ -1,4 +1,4 @@
-"""The simulated lamp takes a browser's page as lamp-bridge does (dev/bridge/src/origin.rs): from
+"""The simulated robot takes a browser's page as lamp-bridge does (dev/bridge/src/origin.rs): from
 this computer or its own, and no other site."""
 
 import socket
@@ -7,7 +7,7 @@ import pytest
 from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
 
-from lamp.testing import SUBPROTOCOL, FakeBridge, page_allowed
+from pai.testing import SUBPROTOCOL, FakeBridge, page_allowed
 
 ON_LAN = ("192.0.2.20", 8765)
 

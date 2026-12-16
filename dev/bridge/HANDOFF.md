@@ -149,7 +149,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   an app's first restarts: unadvertised, or gone); then it is left out of the
   channels, `unadvertise` to every client, though the bus still lists it, until
   a client advertises it again. One declared `latest` never goes: a
-  program's state keeps its channel and kept value (a tester's `lm pub
+  program's state keeps its channel and kept value (a tester's `pai pub
   --latest` value was gone 12 s after its publisher left); only an `event`
   or undeclared one goes. One that was on the bus before, or that something
   besides this bridge publishes, never goes either; the bridge remembers
@@ -249,10 +249,10 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
     stopped in place) or are ended after 1 s, and only then is every app
     stopped, so nothing starts after the bridge has stopped.
   - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
-    app's folder, `LAMP=127.0.0.1:<the bridge's port>` and `LAMP_APP=<name>`
+    app's folder, `ROBOT=127.0.0.1:<the bridge's port>` and `LAMP_APP=<name>`
     (so a program can tell it is deployed), in a process group of its own; BOOT puts the app's folder and then the library on `sys.path` and
     runs the entry as `__main__` (`runpy`), the folders and entry as arguments,
-    never in the code. The library is `dev/python/src/lamp/` and
+    never in the code. The library is `dev/python/src/pai/` and
     `dev/python/vendor/websockets/` (first/kit-python, websockets 15.0.1 with its
     BSD licence), built in by `build.rs` like Mirror and unpacked into
     `<apps>/.python` at start (or at the first deploy into a new folder). Not
@@ -297,17 +297,17 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
     process given the pid is left alone, and so is init's group and the
     bridge's own. A removal or redeploy ends what is left too. The pidfile
     goes once none of the group is left.
-- **Versions** (`src/version.rs`, for `lm doctor` and the developer agents,
+- **Versions** (`src/version.rs`, for `pai doctor` and the developer agents,
   RD-12): `serverInfo`'s `metadata` has, beside `bus_root`, `bridge_version`
   (the crate's, the workspace's `0.1.0`), `bridge_commit` (`LAMP_BRIDGE_COMMIT`
   at build time, else git's `HEAD` to 10 hex digits, else `unknown`; `build.rs`
   reads git again after a checkout or a commit), and with the library built in
   `library` and `library_version`, its distribution's name and version as
-  `dev/python/pyproject.toml` gives them at build time: `lm doctor` says from
+  `dev/python/pyproject.toml` gives them at build time: `pai doctor` says from
   them which GitHub release line of the library matches the lamp. Every value
   a string, as Foxglove's metadata is; a Foxglove client passes the extras by.
   `GET /version` answers the same fields as JSON (`application/json`), e.g.
-  `{"bridge_commit":"a48690e17f","bridge_version":"0.1.0","library":"lampos-kit","library_version":"0.1.32"}`.
+  `{"bridge_commit":"a48690e17f","bridge_version":"0.1.0","library":"physical-ai","library_version":"0.1.32"}`.
   The startup line names them too: `lamp-bridge 0.1.0 (a48690e17f): serving …`.
   No wheels and no `/pip/`: installing the library from the lamp was dropped.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
@@ -317,7 +317,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   upgrade gets the protocol, `Sec-WebSocket-Protocol: foxglove.websocket.v1`
   said back when offered (browsers require it). The bridge takes browser
   connections only from its own pages and local tools (`src/origin.rs`): an
-  upgrade with no `Origin` (`lm`, the Python library, Foxglove's desktop app)
+  upgrade with no `Origin` (`pai`, the Python library, Foxglove's desktop app)
   is always taken; one with an `Origin` only when it is the bridge's own page
   (the address the connection reached, or the machine's host name or `.local`
   name, at the bridge's port: Mirror by address or by name) or on loopback
@@ -471,7 +471,7 @@ comes back or runs. It failed on the reviewed head (the earlier bridge's
 version came back and ran) and passes here; a unit test checks a removal
 takes those versions and no other app's, and fails, its notes gone first,
 when the apps' folder refuses it. One more test deploys a
-program that does `import lamp`, `lamp.connect()` and `lamp.publish()` with the
+program that does `import pai`, `pai.connect()` and `pai.publish()` with the
 real library built in: it runs only when `dev/python` is there at build time.
 It passed here with first/kit-python 16a9db483's `dev/python` put in place for
 the run (57 files built in) and taken out again: not committed on this branch.
@@ -643,7 +643,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
   means of the two recordings,
   `docs/verification/control-camera-topic-20261214/frame-bytes.txt`), where
   320 across was 11 to 17.5 kB, so at 5 a second `camera/jpeg` is about
-  0.7 to 0.9 MB/s of base64 to the developer's computer. `lamp.thumbnail` decodes
+  0.7 to 0.9 MB/s of base64 to the developer's computer. `pai.thumbnail` decodes
   more data, so it costs more on the developer's side. An agent's
   `"picture": true` gets the full frame. The lamp still reads, base64-encodes
   and sends each frame, now of about 8 to 9 times the bytes, but decodes and

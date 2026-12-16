@@ -1,6 +1,6 @@
 ---
 name: evening-plan
-description: Call when the person asks you to plan their evening ("plan my evening", "plan my night"). The lamp's agent makes a three-step plan, and the lamp tells it when it is ready, a minute or so later. Say only that you'll think it over; never make the plan yourself. Only when asked.
+description: Call when the person asks you to plan their evening ("plan my evening", "plan my night"). The robot's agent makes a three-step plan, and the robot tells it when it is ready, a minute or so later. Say only that you'll think it over; never make the plan yourself. Only when asked.
 when: When the person asks you to plan their evening or tonight. Only when asked, never on your own.
 ---
 

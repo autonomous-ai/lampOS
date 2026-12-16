@@ -4,7 +4,7 @@ Seven programs, one idea each.
 
 ## Run one
 
-[Set up](../README.md#1-set-up) and set `LAMP`. Run one program at a time from this folder, on an
+[Set up](../README.md#1-set-up) and set `ROBOT`. Run one program at a time from this folder, on an
 awake, standing lamp with clear space around it.
 Sending a program's output to a file or a pipe? Run it with `python -u`, or its lines wait until it ends.
 
@@ -30,10 +30,10 @@ from Node 22 or newer with no packages: `node hello.mjs`.
   `demo/replay/`, never on the original topics. Watch them in Mirror.
 - **Silence:** the face follower and room-loudness program stop when their input goes silent.
 
-Try Knock for a thought on `lm sim`. With the program running, send a knock from another terminal (venv on, same `LAMP`):
+Try Knock for a thought on `pai sim`. With the program running, send a knock from another terminal (venv on, same `ROBOT`):
 
 ```sh
-lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
 Other sharp sounds can count as knocks. The light gives way to the lamp's conversation.

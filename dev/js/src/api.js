@@ -56,6 +56,8 @@ export const topics = Object.freeze({
   board_heat: new Topic("board/heat"),
   /** The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked */
   board_state: new Topic("board/state"),
+  /** body/gaze_command */
+  body_gaze_command: new Topic("body/gaze_command"),
   /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`… */
   body_gesture: new Topic("body/gesture"),
   /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step lamp-body passes on t… */
@@ -64,6 +66,8 @@ export const topics = Object.freeze({
   body_joint_states: new Topic("body/joint_states"),
   /** What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg… */
   body_limits: new Topic("body/limits"),
+  /** body/mood_command */
+  body_mood_command: new Topic("body/mood_command"),
   /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   body_stand_asked: new Topic("body/stand_asked"),
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
@@ -156,9 +160,9 @@ export const topics = Object.freeze({
   lamp_selftest: new Topic("lamp/selftest"),
   /** Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`. */
   lamp_shutdown_request: new Topic("lamp/shutdown_request"),
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   light_command: new Topic("light/command"),
-  /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `lamp.light()` included, which shows here only. */
+  /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
   light_drawn: new Topic("light/drawn"),
   /** A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr`… */
   light_mark: new Topic("light/mark"),
@@ -170,12 +174,14 @@ export const topics = Object.freeze({
   light_reached: new Topic("light/reached"),
   /** A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t… */
   light_request: new Topic("light/request"),
-  /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `lamp.light()` doesn't show here, only in `light/drawn`. */
+  /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   light_state: new Topic("light/state"),
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   light_test: new Topic("light/test"),
   /** One bounded operational summary. */
   logs: new Topic("logs"),
+  /** One completed request on the restricted forget socket. */
+  memory_forget_calls: new Topic("memory/forget_calls"),
   /** Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). */
   memory_forgot: new Topic("memory/forgot"),
   /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
@@ -236,8 +242,12 @@ export const topics = Object.freeze({
   skills_ask: new Topic("skills/ask"),
   /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… */
   skills_events: new Topic("skills/events"),
+  /** `lamp-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no ho… */
+  skills_holds: new Topic("skills/holds"),
   /** A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. */
   skills_tasks: new Topic("skills/tasks"),
+  /** Where `lamp-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. */
+  skills_tools: new Topic("skills/tools"),
   /** A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. */
   speaker_audio: new Topic("speaker/audio"),
   /** The mixer's owning Actions process reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants n… */

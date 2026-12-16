@@ -6,7 +6,7 @@ import importlib.util
 from pathlib import Path
 from unittest.mock import create_autospec
 
-import lamp
+import pai
 import pytest
 
 
@@ -89,8 +89,8 @@ def load(monkeypatch):
     def prepare(name, events, state=None):
         fake = FakeLamp(events, state)
         for method in ("connect", "listen", "call", "latest", "publish"):
-            checked = create_autospec(getattr(lamp, method), side_effect=getattr(fake, method))
-            monkeypatch.setattr(lamp, method, checked)
+            checked = create_autospec(getattr(pai, method), side_effect=getattr(fake, method))
+            monkeypatch.setattr(pai, method, checked)
         module = load_example(name)
         monkeypatch.setattr(module, "monotonic", lambda: fake.now)
         return module, fake
@@ -99,11 +99,11 @@ def load(monkeypatch):
 
 
 def test_real_connection_and_listener_support_cleanup_contract():
-    assert isinstance(lamp.Lamp.closed, property)
-    assert isinstance(lamp.Listener.dropped, property)
-    for cls in (lamp.Lamp, lamp.Listener):
+    assert isinstance(pai.Lamp.closed, property)
+    assert isinstance(pai.Listener.dropped, property)
+    for cls in (pai.Lamp, pai.Listener):
         assert callable(cls.__enter__) and callable(cls.__exit__)
-    assert callable(lamp.Listener.__next__)
+    assert callable(pai.Listener.__next__)
 
 
 def face(track="a", **changes):
@@ -274,7 +274,7 @@ def test_face_slow_service_does_not_queue_or_retry(load, monkeypatch):
         result = fake.call(service, request, **options)
         fake.now += .4
         return result
-    monkeypatch.setattr(module.lamp, "call", slow)
+    monkeypatch.setattr(module.pai, "call", slow)
     module.main()
     assert [at for at, _ in moves(fake)] == [.3, 1.2]
 
@@ -296,20 +296,20 @@ def running_example(name):
     try:
         yield future
     finally:
-        lamp.close()
+        pai.close()
         executor.shutdown(wait=True)
 
 
 def observe_listener(monkeypatch):
     received = []
-    real_next = lamp.Listener.__next__
+    real_next = pai.Listener.__next__
 
     def observe(listener):
         message = real_next(listener)
         received.append(message)
         return message
 
-    monkeypatch.setattr(lamp.Listener, "__next__", observe)
+    monkeypatch.setattr(pai.Listener, "__next__", observe)
     return received
 
 
@@ -327,7 +327,7 @@ def test_face_real_client_calls_gaze_and_clears_on_timeout(bridge, monkeypatch):
         assert bridge.calls[0][0] == "body/gaze"
         assert bridge.calls[0][1]["face"] == pytest.approx(
             {"x": .6, "y": -.2, "size": .4, "turned": 0})
-        with pytest.raises(lamp.Timeout):
+        with pytest.raises(pai.Timeout):
             future.result(timeout=4)
     assert bridge.calls[-1] == ("body/gaze", {"face": None})
     assert not bridge.violations
@@ -344,9 +344,9 @@ def test_sound_real_client_publishes_and_restores_on_timeout(bridge, monkeypatch
         bridge.wait_for(lambda: bool(bridge.published))
         command = {"on": True, "colour": "warm", "level": 1}
         assert bridge.published == [("light/command", command)]
-        # Simulate the lamp applying the lasting command to its state topic.
+        # Simulate the robot applying the lasting command to its state topic.
         bridge.emit("light/state", command, keep=True)
-        with pytest.raises(lamp.Timeout):
+        with pytest.raises(pai.Timeout):
             future.result(timeout=3)
     assert bridge.published[-1] == ("light/command", LIGHT)
     assert not bridge.violations

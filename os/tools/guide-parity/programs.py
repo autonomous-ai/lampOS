@@ -11,7 +11,7 @@ DEV = Path(__file__).resolve().parents[3] / "dev"
 @dataclass(frozen=True)
 class Program:
     id: str
-    path: str  # under dev: a .py file, a lesson (its first Python block) or a CLI page (its lm lines)
+    path: str  # under dev: a .py file, a lesson (its first Python block) or a CLI page (its pai lines)
     timeout: float = 30.0  # then it is ended, as Ctrl-C ends it
     scenario: str | None = None
     args: tuple[str, ...] = ()
@@ -25,7 +25,7 @@ class Program:
 
 
 # CLI lines not run: one finds a lamp by its name on the network, one opens a browser (its --no-open twin runs).
-NOT_RUN = ("lm find lamp-1a2b", "lm mirror")
+NOT_RUN = ("pai find", "pai mirror")
 
 
 # Part 3: the lessons.
@@ -64,10 +64,10 @@ PROGRAMS = [
     Program("p4-focus-buddy", "showcase/focus-buddy/main.py", timeout=175, scenario="round", tick=1.0),
 ]
 
-# Rows `lm sim` is known to differ on, each with why. Listed in every report; they do not fail an lm sim run.
+# Rows `pai sim` is known to differ on, each with why. Listed in every report; they do not fail an pai sim run.
 KNOWN: dict[str, str] = {
-    "py07": "lm sim has no camera or microphone",
-    "p4-turn-to-face": "lm sim has no body/gaze service",
+    "py07": "pai sim has no camera or microphone",
+    "p4-turn-to-face": "pai sim has no body/gaze service",
 }
 
 # Differences the container is known to show now and then: a row's difference that begins as one of these does

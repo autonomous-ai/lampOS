@@ -3,7 +3,7 @@ app, read its review, and ask for it to go public (#7415; Backend3's spec of
 20 Nov). Every host, path and error code the SDK knows is in this file's
 constants, so a change on the Store's side is a change here only.
 
-    store = Store.signed_in()               # the token `lm login` kept
+    store = Store.signed_in()               # the token `pai login` kept
     app = store.submit(package.data, title="Gym coach")
     store.app(app["id"])["review_status"]   # pending, approved or rejected
 
@@ -69,13 +69,13 @@ MOST_DESCRIPTION = 1000
 
 # Every error code the Store's spec lists, with what the developer can do.
 ERRORS: dict[str, str] = {
-    "authentication_error": "not signed in, or the sign-in ran out: run `lm login` again",
-    "device_key_refused": "that is a lamp's key, not a developer's sign-in: run `lm login` with your Autonomous account",
-    "developer_app_only": "this is a skill (format 1): a skill goes on through the lamp (`lm skill push`), not the Store's app upload",
+    "authentication_error": "not signed in, or the sign-in ran out: run `pai login` again",
+    "device_key_refused": "that is a robot's key, not a developer's sign-in: run `pai login` with your Autonomous account",
+    "developer_app_only": "this is a skill (format 1): a skill goes on through the robot (`pai skill push`), not the Store's app upload",
     "lampos_package_invalid": "the Store's check refused the package",
     "skill_name_exists": "that app name belongs to another account: change `name` in app.json",
     "skill_version_exists": "that version is in the Store with other bytes: raise `version` in app.json",
-    "skill_name_reserved": "that name is a lampOS built-in's: change `name` in app.json",
+    "skill_name_reserved": "that name is reserved by a built-in skill: change `name` in app.json",
     "listing_invalid": "the title or description is too long, or holds markup or a control character: fix it (`--title`, `--description`)",
     "skill_media_invalid": "the icon or cover is not a PNG of the right size (icon 1024x1024, cover 1600x900, each 2 MB at most): fix it",
     "developer_upload_in_progress": "this account is already sending an upload: wait for it, then try again",
@@ -91,11 +91,11 @@ ERRORS: dict[str, str] = {
 
 
 def home() -> Path:
-    """The SDK's folder (lampos.keys.home), so `lm login` and the SDK's `lamp login` keep one sign-in."""
+    """The SDK's folder (lampos.keys.home), so `pai login` and the SDK's `lamp login` keep one sign-in."""
     return Path(os.environ.get("LAMPOS_HOME") or Path.home() / ".config" / "lampos")
 
 
-NOT_SIGNED_IN = "not signed in to the Store: run `lm login` (or set LAMP_STORE_TOKEN)"
+NOT_SIGNED_IN = "not signed in to the Store: run `pai login` (or set LAMP_STORE_TOKEN)"
 
 
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
@@ -181,7 +181,7 @@ def forget_token(where: Endpoints) -> bool:
 
 def kept_token(where: Endpoints) -> tuple[str | None, str | None]:
     """The token for `where` and the email it is for: LAMP_STORE_TOKEN, or
-    the one `lm login` kept for that account host."""
+    the one `pai login` kept for that account host."""
     if os.environ.get(ENV_TOKEN):
         return os.environ[ENV_TOKEN], None
     entry = _tokens().get(where.account)
@@ -245,7 +245,7 @@ class Store:
         return cls(token, where=where, timeout=timeout)
 
     def _call(self, method: str, url: str, *, body: bytes | None = None, kind: str | None = None, auth: bool = True) -> Any:
-        headers = {"Accept": "application/json", "Location": LOCATION, "User-Agent": "lampos-kit"}
+        headers = {"Accept": "application/json", "Location": LOCATION, "User-Agent": "physical-ai"}
         if kind:
             headers["Content-Type"] = kind
         if auth:

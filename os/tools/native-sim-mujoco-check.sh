@@ -29,7 +29,7 @@ expect 'the servos follow the MuJoCo world'
 # own sight.jpg, which its stand-in eyes say on camera/image, where the bridge reads it).
 PYTHONPATH="$tools/../../dev/python/src:$tools/../../dev/python/vendor" python3 - <<'PY' || { cat "$log"; echo "no head camera picture through the kit" >&2; exit 1; }
 import threading
-from lamp import Lamp
+from pai import Lamp
 with Lamp("ws://127.0.0.1:8797") as lamp:
     got = threading.Event()
     lamp.subscribe("camera/jpeg", lambda _: got.set())

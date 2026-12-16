@@ -23,7 +23,7 @@ def test_it_thinks_visibly_then_says_the_answer_and_nods(fake, run):
     assert program.ends() == 0, "\n".join(program.lines)
     assert calls(fake, "think/slow") == [{"task": "Plan my evening in two short sentences.", "say": False}]  # it says it itself
     assert program.said("step 1: call web_search") and program.said("step 3: reply")  # each step, no words
-    lights = published(fake, "light/request")  # a warm glow on the lamp's clock, then given back
+    lights = published(fake, "light/request")  # a warm glow on the robot's clock, then given back
     assert lights[0]["light"] == {"on": True, "colour": "warm", "level": 3}
     assert lights[0]["claim"]["clock_id"] == fake.clock_id and lights[0]["claim"]["source"].startswith("skill:plan-evening#")
     assert lights[-1]["claim"]["until_us"] <= (time.monotonic() - fake.boot) * 1e6  # already passed
@@ -83,7 +83,7 @@ def test_a_say_not_made_in_time_is_tried_again(fake, run):
 
 
 def test_no_nod_for_an_answer_the_voice_refused(fake, run):
-    fake.say_outcome = {"outcome": "refused", "why": "the lamp is muted"}
+    fake.say_outcome = {"outcome": "refused", "why": "the robot is muted"}
     program = run("plan-evening")
     assert program.ends() == 1, program.lines  # not done: nobody heard it
     assert calls(fake, "voice/say") and program.said("refused")

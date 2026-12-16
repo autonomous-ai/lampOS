@@ -7,8 +7,8 @@ Read one of each.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). A simulated lamp uses your browser's: turn both on, on its page.
-With either off, the program ends with `Timeout`.
+Finish [Topics](02-topics.md). Use a robot with a camera and microphone or the [full virtual lamp](../../os/crates/sim/README.md#without-a-build-or-docker).
+Enable both inputs on its browser page. The Python kit’s `pai sim` sends a still image but no microphone samples.
 
 ## Read one frame and one block
 
@@ -16,13 +16,13 @@ Save as `07-camera-and-mic.py`; run `python 07-camera-and-mic.py`.
 
 ```python
 import base64
-import lamp
+import pai
 
-with lamp.connect(timeout=5):
-    names = {item["topic"] for item in lamp.topics()}
+with pai.connect(timeout=5):
+    names = {item["topic"] for item in pai.topics()}
     if "camera/jpeg" not in names:
         raise RuntimeError("camera/jpeg is not advertised")
-    with lamp.listen("camera/jpeg", timeout=3, queue_size=1) as frames:
+    with pai.listen("camera/jpeg", timeout=3, queue_size=1) as frames:
         frame = next(frames)
     if frame.get("format") != "jpeg":
         raise RuntimeError("Expected JPEG")
@@ -31,22 +31,28 @@ with lamp.connect(timeout=5):
     candidates = [name for name in ("mic2/audio", "mic1/audio") if name in names]
     if not candidates:
         raise RuntimeError("No microphone topic advertised")
-    topic = candidates[0]
-    with lamp.listen(topic, timeout=3, queue_size=4) as blocks:
-        block = next(blocks)
-    header = block["audio"]
-    if header["sample_format"] != "S16LE":
-        raise RuntimeError("Expected S16LE audio")
-    pcm = base64.b64decode(block["pcm_b64"], validate=True)
-    print("Audio topic:", topic)
-    print("Sample rate:", header["sample_rate"])
-    print("Channels:", header["channels"])
-    print("PCM bytes:", len(pcm))
+    for topic in candidates:
+        try:
+            with pai.listen(topic, timeout=3, queue_size=4) as blocks:
+                block = next(blocks)
+        except pai.Timeout:
+            continue
+        header = block["audio"]
+        if header["sample_format"] != "S16LE":
+            raise RuntimeError("Expected S16LE audio")
+        pcm = base64.b64decode(block["pcm_b64"], validate=True)
+        print("Audio topic:", topic)
+        print("Sample rate:", header["sample_rate"])
+        print("Channels:", header["channels"])
+        print("PCM bytes:", len(pcm))
+        break
+    else:
+        print("No microphone samples. Check your input or use the full virtual lamp.")
 ```
 
 ## Check
 
-Simulated, the audio topic is `mic1/audio`.
+The full virtual lamp sends `mic1/audio`. The program tries that topic if `mic2/audio` is silent.
 
 ```text
 JPEG bytes: <positive count>

@@ -186,7 +186,7 @@ pub fn serve_say(path: &Path, bus: &Bus, for_expression: bool) -> std::io::Resul
 /// Tells a word-for-word line on `voice/line`, as the real voice does when it
 /// begins to play (`SaidLine`, docs/msgs.md): the words, `source` `exact`, and
 /// `by` `computer` with the computer's id as `app` for lamp-control's say, or
-/// `by` `skill` with the skill's name (`lm say` is `bridge`). Nothing else is
+/// `by` `skill` with the skill's name (`pai say` is `bridge`). Nothing else is
 /// told: lamp-control's line without `by` is a written turn for the model
 /// (there is none here), a cue has no words, and an empty line is none.
 fn tell(lines: &Mutex<Publisher>, asked: &Value) {
@@ -975,7 +975,7 @@ mod tests {
             }
         );
         assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
-        // Told: a skill's exact line, the kit's `lm say` among them (`bridge`), under the skill's name.
+        // Told: a skill's exact line, the kit's `pai say` among them (`bridge`), under the skill's name.
         tell(
             &lines,
             &json!({"skill": "bridge", "text": "From a program.", "exact": true}),

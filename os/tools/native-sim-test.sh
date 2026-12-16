@@ -19,16 +19,16 @@ cat > "$work/bin/curl" <<'CURL'
 # sum (good|bad|down).
 to=; url=; code=
 while [ $# -gt 0 ]; do case $1 in -o) to=$2; shift ;; -w) code=yes; shift ;; -*) ;; *) url=$1 ;; esac; shift; done
-version=${url#*lampos-kit-}; version=${version%%/*}; file=${url##*/}
+version=${url#*physical-ai-}; version=${version%%/*}; file=${url##*/}
 case $url in
   */git/matching-refs/*)
-    while read -r v; do printf '  { "ref": "refs/tags/lampos-kit-%s", "url": "x" },\n' "$v"; done < "$FAKE/tags" ;;
+    while read -r v; do printf '  { "ref": "refs/tags/physical-ai-%s", "url": "x" },\n' "$v"; done < "$FAKE/tags" ;;
   *.tar.gz.sha256)
     [ "$(cat "$FAKE/sum")" != down ] || { printf 504; exit 0; }
     grep -qx "$version" "$FAKE/released" || { printf 404; exit 0; }
     name=${file%.tar.gz.sha256}
     mkdir -p "$FAKE/../made/$name" # a part beside the bundle (voice, full) is made as it is asked for
-    echo "lampos-kit-$version" > "$FAKE/../made/$name/from"
+    echo "physical-ai-$version" > "$FAKE/../made/$name/from"
     tar -C "$FAKE/../made" -czf "$FAKE/$name.tar.gz" "$name"
     if [ "$(cat "$FAKE/sum")" = good ]; then
       { sha256sum "$FAKE/$name.tar.gz" 2>/dev/null || shasum -a 256 "$FAKE/$name.tar.gz"; } > "$to"
@@ -59,7 +59,7 @@ printf '0.1.10\n0.1.11\n0.1.8\n0.1.9\n' > "$work/fake/tags"
 printf '0.1.8\n0.1.9\n0.1.10\n' > "$work/fake/released"
 ran() { printf '%s\n' "$1" | tail -1; }
 said=$(fetch good) || fail "the highest release with a bundle" "$said"
-[ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release" "$said"
+[ "$(ran "$said")" = "ran the bundle of physical-ai-0.1.10" ] || fail "which release" "$said"
 # The browser page is on unless turned off; --no-page is the script's own and lamp-sim is not given it.
 given() { printf '%s\n' "$1" | sed -n 's/^given run [^ ]* --log [^ ]* //p'; }
 [ "$(given "$said")" = "--kit --page" ] || fail "the page by default" "$said"
@@ -68,7 +68,7 @@ said=$(fetch good --no-page --listen "127.0.0.1:1 x") || fail "--no-page" "$said
 # A download that dies is tried again, five times in all, and never run half.
 echo 4 > "$work/fake/drops"
 said=$(fetch good) || fail "a download that died four times" "$said"
-[ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.10" ] || fail "which release after retries" "$said"
+[ "$(ran "$said")" = "ran the bundle of physical-ai-0.1.10" ] || fail "which release after retries" "$said"
 echo 5 > "$work/fake/drops"
 said=$(fetch good) && fail "a download that never finished was run" "$said"
 case $said in *"could not download"*) ;; *) fail "download never finished" "$said" ;; esac
@@ -182,7 +182,7 @@ mkdir "$work/other"
 printf '#!/bin/sh\ncase $1 in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n' > "$work/other/uname"
 chmod +x "$work/other/uname"
 said=$(PATH="$work/other:$PATH" fetch good) && fail "a computer with no bundle ran one" "$said"
-[ "$said" = "native-sim: no bundle for Darwin x86_64; run lm sim" ] || fail "no bundle for this computer" "$said"
+[ "$said" = "native-sim: no bundle for Darwin x86_64; run pai sim" ] || fail "no bundle for this computer" "$said"
 # `--mujoco` with no world to be had says so and starts the lamp without it; a bare `--mujoco` never reaches lamp-sim.
 printf '0.1.10\n' > "$work/fake/tags"; printf '0.1.10\n' > "$work/fake/released"
 printf '#!/bin/sh\necho "options: $*"\n' > "$work/made/$name/lamp-sim"

@@ -21,7 +21,7 @@ test('only a picture with the simulated-camera comment is the test card', () => 
 });
 
 test("the python kit's own card is the test card", () => {
-  const source = readFileSync(new URL('../../../python/src/lamp/sim_senses.py', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../../../python/src/pai/sim_senses.py', import.meta.url), 'utf8');
   const body = source.split('\nCARD = (')[1]!.split('\n)')[0]!;
   const data = [...body.matchAll(/"([^"]+)"/g)].map((m) => m[1]).join('');
   assert.equal(isTestPicture(data), true);

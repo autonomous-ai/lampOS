@@ -1,9 +1,9 @@
-"""Run a showcase program against the fake lamp, as a developer runs it: python main.py, with LAMP set.
+"""Run a showcase program against the fake lamp, as a developer runs it: python main.py, with ROBOT set.
 
 The programs are the showcase's own folders (showcase/<name>/main.py). Every program a test starts must
 not have crashed: a traceback in its output fails the test, whatever the test asserted; nor asked a joint
-past where it reaches on a product lamp (the kit's warning, "past its reach on this lamp"). The fake lamp
-takes a lamp's time, as lm sim does; a test marked ``fast`` has it take none."""
+past where it reaches on a product lamp (the kit's warning, "past its reach on this robot"). The fake lamp
+takes a robot's time, as pai sim does; a test marked ``fast`` has it take none."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class Program:
             assert tmp is not None
             source = tmp / f"{name}.py"
             source.write_text(text)
-        env = dict(os.environ, LAMP=lamp.address, PYTHONUNBUFFERED="1")
+        env = dict(os.environ, ROBOT=lamp.address, PYTHONUNBUFFERED="1")
         self.name = name
         self.lamp = lamp
         self.process = subprocess.Popen([sys.executable, str(source), *args], env=env, stdout=subprocess.PIPE,

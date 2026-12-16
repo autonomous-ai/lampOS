@@ -6,7 +6,7 @@
 //! it was deployed with, and `.lamp-app.json`, the bridge's note of its entry,
 //! whether it was stopped or finished, and when it restarts. It runs as the
 //! bridge's own user: `python3 -I -u`, in its folder, with
-//! `LAMP=127.0.0.1:<port>` and `LAMP_APP=<name>`, its own
+//! `ROBOT=127.0.0.1:<port>` and `LAMP_APP=<name>`, its own
 //! folder and then the lamp library first on its path (the library and its
 //! `websockets` built into the bridge, unpacked into `<apps>/.python` at
 //! start). `-I` leaves out every `PYTHON*` variable, `PYTHONPATH` too, and
@@ -180,7 +180,7 @@ mod built {
 }
 
 /// The lamp library built into this binary: each file's path under the
-/// library's folder (`lamp/…`, `websockets/…`) and its bytes.
+/// library's folder (`pai/…`, `websockets/…`) and its bytes.
 pub fn built_library() -> Vec<(String, Vec<u8>)> {
     built::FILES
         .iter()
@@ -1729,7 +1729,7 @@ fn command(config: &AppsConfig, name: &str, entry: &str) -> Command {
 
 fn spawn(shared: &Shared, name: &str, entry: &str) -> io::Result<Child> {
     command(&shared.config.apps, name, entry)
-        .env("LAMP", shared.lamp_address())
+        .env("ROBOT", shared.lamp_address())
         .env("LAMP_APP", name)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

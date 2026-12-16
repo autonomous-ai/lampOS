@@ -2,10 +2,12 @@
 
 ## Background
 
-A Physical Skill that thinks slow: it hands a task to the lamp's agent, which runs the skill's script.
-A minute or so later, the lamp tells you the plan.
+A Physical Skill that thinks slow: it hands a task to the robot's agent, which runs the skill's script.
+A minute or so later, the robot tells you the plan.
 
-**A real lamp** makes the plan. The simulated one hands no task out: no plan.
+Use a robot or the [full virtual lamp](../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
+
+**A real robot** makes the plan. The simulated one hands no task out: no plan.
 
 Make a folder named `evening-plan` with these two files and a small script.
 
@@ -14,7 +16,7 @@ Make a folder named `evening-plan` with these two files and a small script.
 ```markdown
 ---
 name: evening-plan
-description: Call when the person asks you to plan their evening ("plan my evening", "plan my night"). The lamp's agent makes a three-step plan, and the lamp tells it when it is ready, a minute or so later. Say only that you'll think it over; never make the plan yourself. Only when asked.
+description: Call when the person asks you to plan their evening ("plan my evening", "plan my night"). The robot's agent makes a three-step plan, and the robot tells it when it is ready, a minute or so later. Say only that you'll think it over; never make the plan yourself. Only when asked.
 when: When the person asks you to plan their evening or tonight. Only when asked, never on your own.
 ---
 
@@ -82,17 +84,17 @@ for kind, choices in IDEAS.items():
 Check and push it:
 
 ```sh
-lm skill check evening-plan
+pai skill check evening-plan
 ```
 
 It prints:
 
 ```text
-evening-plan 1.0.0: ready to push. It may use: speak, light. The voice's model may call it in a conversation, as its function evening_plan. It hands one task to the lamp's agent, "Plan my evening in three short steps", running scripts/main.py, and the lamp tells the agent's answer when it is ready.
+evening-plan 1.0.0: ready to push. It may use: speak, light. The voice's model may call it in a conversation, as its function evening_plan. It hands one task to the robot's agent, "Plan my evening in three short steps", running scripts/main.py, and the robot tells the agent's answer when it is ready.
 ```
 
 ```sh
-lm skill push evening-plan
+pai skill push evening-plan
 ```
 
 It prints:
@@ -102,6 +104,6 @@ pushed evening-plan 1.0.0 (on)
   it changes the light; speaks and plays sounds
 ```
 
-Say **"Hey Lamp, plan my evening."** In the lamp's quiet hours, the plan waits until they end.
+Say **"Hey Lamp, plan my evening."** In the robot's quiet hours, the plan waits until they end.
 
-Next → [Part 3: Code your lamp](../01-connect.md)
+Next → [Part 3: Code your robot](../01-connect.md)

@@ -1,11 +1,11 @@
 # One stretch invitation after observed presence (a proxy, not posture).
 # Topic: room/presence; services: body/mood, voice/say.
-# Run: python sitting_nudge.py [address] [--minutes 50]; or set LAMP.
+# Run: python sitting_nudge.py [address] [--minutes 50]; or set ROBOT.
 import argparse
 import math
 import time
 
-import lamp
+import pai
 
 
 def main(address=None, minutes=50):
@@ -14,8 +14,8 @@ def main(address=None, minutes=50):
     since = previous = None
     dropped = 0
     try:
-        with lamp.connect(address):
-            with lamp.listen("room/presence", timeout=3, queue_size=1) as messages:
+        with pai.connect(address):
+            with pai.listen("room/presence", timeout=3, queue_size=1) as messages:
                 next(messages, None)  # Retained startup state is not elapsed presence.
                 for message in messages:
                     now = time.monotonic()
@@ -28,7 +28,7 @@ def main(address=None, minutes=50):
                     since = now if since is None else since
                     if now - since < minutes * 60:
                         continue
-                    body = lamp.call("body/mood", {"gesture": "nod", "source": "skill:kit-demo",
+                    body = pai.call("body/mood", {"gesture": "nod", "source": "skill:kit-demo",
                                                  "priority": "skill", "lively": False}, timeout=3)
                     print("body/mood:", body)  # sent means dispatch, not motion completion.
                     if not isinstance(body, dict) or body.get("sent") is not True or body.get("error"):
@@ -38,7 +38,7 @@ def main(address=None, minutes=50):
                             or not isinstance(fresh, dict) or fresh.get("someone") is not True):
                         print("Presence changed or became unknown; no speech submitted.")
                         return
-                    reply = lamp.call("voice/say", {"skill": "kit-demo", "text": "How about a quick stretch?",
+                    reply = pai.call("voice/say", {"skill": "kit-demo", "text": "How about a quick stretch?",
                                       "exact": True, "quiet": True, "expires_in_ms": 20000}, timeout=30)
                     print("voice/say:", reply)
                     if not isinstance(reply, dict) or reply.get("outcome") != "spoken" or reply.get("error"):

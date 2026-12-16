@@ -1,6 +1,6 @@
 # A little dance
 
-**Level 3 · Intermediate · `lamp.move`** · `little-dance/main.py`, 89 lines
+**Level 3 · Intermediate · `pai.move`** · `little-dance/main.py`, 89 lines
 
 ## What you'll see the lamp do
 
@@ -8,7 +8,7 @@ Play music near the lamp; a laptop speaker a metre away is enough. After about 1
 
 ## Features it uses
 
-`lamp.subscribe` (`ears/classes`, `ears/level`, `voice/state`), `lamp.move`.
+`pai.subscribe` (`ears/classes`, `ears/level`, `voice/state`), `pai.move`.
 
 ## Run it
 
@@ -18,7 +18,7 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On the virtual lamp, press **Music** about once a second for 10 seconds. It prints `dancing: a beat of …`
+On the full virtual lamp (the controls are absent in `pai sim`), press **Music** about once a second for 10 seconds. It prints `dancing: a beat of …`
 and then `danced`.
 
 ## The code
@@ -31,7 +31,7 @@ import random
 import time
 from collections import deque
 
-import lamp
+import pai
 
 loud = deque(maxlen=100)         # (when, dB over the room's quiet), 10 a second
 music = deque(maxlen=24)         # (when, music or not), about twice a second
@@ -81,10 +81,10 @@ def sway(beat, size):
 
 
 def dance_when_it_fits():
-    lamp.connect()
-    lamp.subscribe("ears/level", hear)
-    lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.3)))
-    lamp.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
+    pai.connect()
+    pai.subscribe("ears/level", hear)
+    pai.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.3)))
+    pai.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
     moves, rest_until = 0, 0.0                       # moves danced to this song; resting until
     while True:
         time.sleep(0.5)
@@ -102,9 +102,9 @@ def dance_when_it_fits():
         frames, step_ms = sway(beat, size)
         print(f"dancing: a beat of {beat:.2f} s ({60 / beat:.0f} a minute), size {size:.2f}, {len(frames)} frames")
         try:                                         # a skill's: it gives way the moment someone talks
-            lamp.move(frames, step_ms=step_ms, name="little-dance", source="skill:little-dance", priority="skill")
+            pai.move(frames, step_ms=step_ms, name="little-dance", source="skill:little-dance", priority="skill")
             print("  danced")
-        except lamp.LampError as e:                  # the body dropped it, and says why: the dance stops there
+        except pai.LampError as e:                  # the body dropped it, and says why: the dance stops there
             print("  the dance stopped:", e)
         moves, rest_until = moves + 1, time.monotonic() + random.uniform(15, 35)
 
@@ -119,7 +119,7 @@ except KeyboardInterrupt:                            # Ctrl-C: a quiet end
 
 - It dances when `ears/classes` heard music in 40% of the last 8 s and the voice is resting.
 - The beat is how often loudness rises in `ears/level`. Louder music sways wider: 12 to 20 degrees.
-- Each dance is one `lamp.move` of 9.5 s at most, asked as a skill's (`source`, `priority`).
+- Each dance is one `pai.move` of 9.5 s at most, asked as a skill's (`source`, `priority`).
 
 ## Try changing
 

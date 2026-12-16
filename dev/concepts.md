@@ -7,15 +7,15 @@ Save it before running the commands.
 
 ## One bridge, several ways in
 
-`lamp.connect("lamp-xxxx.local")` reaches the lamp's bridge at `ws://lamp-xxxx.local:8765`.
-Connected means the bridge answers, not that every part behind it is ready: `lamp.topics()` and
-`lamp.services()` say what is there now.
+`pai.connect("lamp-xxxx.local")` reaches the lamp's bridge at `ws://lamp-xxxx.local:8765`.
+Connected means the bridge answers, not that every part behind it is ready: `pai.topics()` and
+`pai.services()` say what is there now.
 
 ```text
-  Python (import lamp) ──┐
-  lm (terminal)        ──┤
-  Mirror (browser)     ──┼──▶ ws://lamp-xxxx.local:8765 ──▶ BRIDGE ──┬──▶ TOPICS    lamp.topics()
-  any other language   ──┘        WebSocket, JSON                    └──▶ SERVICES  lamp.services()
+  Python (import pai) ──┐
+  pai (terminal)        ──┤
+  Mirror (browser)     ──┼──▶ ws://lamp-xxxx.local:8765 ──▶ BRIDGE ──┬──▶ TOPICS    pai.topics()
+  any other language   ──┘        WebSocket, JSON                    └──▶ SERVICES  pai.services()
 
   CONNECTED: the bridge answers. The eyes, voice or body behind it may still be off or busy.
 ```
@@ -31,19 +31,19 @@ the request. It does not prove the body accepted or played it. A say is said onl
   TOPICS: one program tells, any program listens; nobody answers
 
      lamp-eyes ──▶ room/presence ──┬──▶ lamp-body, lamp-skills
-                                   └──▶ your program: lamp.listen("room/presence")
+                                   └──▶ your program: pai.listen("room/presence")
      your program ──▶ my/score ──▶ nobody, until a program reads my/score
 
   SERVICES: you ask, one program does it and answers; read what the answer proves
 
-     lamp.call("body/mood", {"gesture": "nod"}) ──▶ bridge sends to body ──▶ {"sent": true}
-     lamp.call("voice/say", {"text": "Hi"})     ──▶ lamp-voice ──▶ {"outcome": "spoken"}: said
+     pai.call("body/mood", {"gesture": "nod"}) ──▶ bridge sends to body ──▶ {"sent": true}
+     pai.call("voice/say", {"text": "Hi"})     ──▶ lamp-voice ──▶ {"outcome": "spoken"}: said
 ```
 
 ## Kept values are not event history
 
 A `latest` topic gives a new listener its newest value at once; an `event` topic only what comes
-next, so listen first: `lamp.latest()` of an event topic is `None`. Yours is an event unless
+next, so listen first: `pai.latest()` of an event topic is `None`. Yours is an event unless
 `latest=True`; an event topic of yours leaves the bridge about 10 s after its last publisher.
 Which kind each topic is: the [reference](reference/topics.md).
 
@@ -52,8 +52,8 @@ Which kind each topic is: the [reference](reference/topics.md).
   LATEST  room/presence       a ──── b ──── c ───────────┼──▶ c at once, then d, e …
   EVENT   body/gesture        a ──── b ──── c ───────────┼──▶ d, e … only
 
-  YOURS   lamp.publish("my/state", {"ready": True}, latest=True)  kept, after you've gone too
-          lamp.publish("my/tap", {"n": 1})                        an event: for listeners now
+  YOURS   pai.publish("my/state", {"ready": True}, latest=True)  kept, after you've gone too
+          pai.publish("my/tap", {"n": 1})                        an event: for listeners now
 ```
 
 ## A received value is not proof of freshness
@@ -67,38 +67,38 @@ Treat no fresh presence as unknown, never as nobody.
      {"someone": true}   {"someone": true}   ╳ the eyes stop looking: nothing more is said
                                              │ ten minutes go by
                                              ▼
-  lamp.latest("room/presence") ──▶ {"someone": true}   kept, not now
+  pai.latest("room/presence") ──▶ {"someone": true}   kept, not now
 
-  FRESH:    new ones keep coming. lamp.listen("room/presence", timeout=3) raises Timeout if not
+  FRESH:    new ones keep coming. pai.listen("room/presence", timeout=3) raises Timeout if not
   STAMPED:  where a message has a stamp (room/presence has none): its stamp.at_us against
             expression/state's, the lamp's clock now
 ```
 
 ## Motion and refusal
 
-`lamp.gesture()` and `lamp.move()` wait for the body's word: what it says, not a measurement. A
+`pai.gesture()` and `pai.move()` wait for the body's word: what it says, not a measurement. A
 refusal is final: a longer timeout won't change it, so never retry by yourself or work around the
 body's guards. Reuse a move's name: new frames under it replace the move.
 
 ```text
-  lamp.gesture("nod") ── body/mood ──▶ bridge sends ──▶ {"sent": true}; wait=False ends here
+  pai.gesture("nod") ── body/mood ──▶ bridge sends ──▶ {"sent": true}; wait=False ends here
                                            │
                                            │ then the body's word, on body/gesture (an event):
-                                           ├──▶ began ──▶ over     played: lamp.gesture returns
+                                           ├──▶ began ──▶ over     played: pai.gesture returns
                                            └──▶ dropped, and why   asleep, busy, a hand holds it,
                                                                    a higher ask: ServiceError
 ```
 
 ## The light
 
-Borrow the ring with `lamp.light()` and give it back; one never given back lapses about 10 s
+Borrow the ring with `pai.light()` and give it back; one never given back lapses about 10 s
 after your program ends. `Glow.shown` is the ring's word when you asked, not kept up after, and
 `None` when the ring said nothing, as while the lamp talks. Two programs asking alike: the newest
 shows, and the older comes back when it ends. `light/drawn` is what the ring shows; `light/state` is the person's own light.
 
 ```text
   your program                                THE RING
-  lamp.light("warm", 3) ── light/request ──▶  shows the highest priority held:
+  pai.light("warm", 3) ── light/request ──▶  shows the highest priority held:
     claim: priority "skill",                    idle < skill < conversation < safety < person
     until the lamp's clock + 10 s,            with none held, the person's own (light/state)
     asked again every 4 s while held
@@ -110,18 +110,18 @@ shows, and the older comes back when it ends. `light/drawn` is what the ring sho
 ## Python helpers
 
 Every helper is a topic or a service underneath: any language can do the same through the bridge.
-`lamp.thumbnail()` runs on your side; `lamp.deployed()` is the app's name on the lamp, else `None`.
+`pai.thumbnail()` runs on your side; `pai.deployed()` is the app's name on the lamp, else `None`.
 
 ```text
   PYTHON                           UNDERNEATH, the same from any language
-  lamp.say("Hi")              ──▶  voice/say {"text": "Hi", "exact": true}
-  lamp.gesture("nod")         ──▶  body/mood {"gesture": "nod"}, then body/gesture
-  lamp.move(frames)           ──▶  body/mood {"move": …}, then body/gesture
-  lamp.light("warm", 3)       ──▶  light/request, asked again while held
-  lamp.think_fast("…")        ──▶  think/fast
-  lamp.think_slow("…")        ──▶  subscribe to think/slow/events, then call think/slow
-  lamp.deploy("heartbeat.py") ──▶  apps/deploy (apps/start only if deploy did not start it)
-  lamp.thumbnail(frame)            on your side: a camera/jpeg frame as 30 rows of 40 greys
+  pai.say("Hi")              ──▶  voice/say {"text": "Hi", "exact": true}
+  pai.gesture("nod")         ──▶  body/mood {"gesture": "nod"}, then body/gesture
+  pai.move(frames)           ──▶  body/mood {"move": …}, then body/gesture
+  pai.light("warm", 3)       ──▶  light/request, asked again while held
+  pai.think_fast("…")        ──▶  think/fast
+  pai.think_slow("…")        ──▶  subscribe to think/slow/events, then call think/slow
+  pai.deploy("heartbeat.py") ──▶  apps/deploy (apps/start only if deploy did not start it)
+  pai.thumbnail(frame)            on your side: a camera/jpeg frame as 30 rows of 40 greys
 ```
 
 ## Body, senses and brains
@@ -131,9 +131,9 @@ instant: give feedback first (a nod, a glow), then think.
 
 ```text
   SENSES (topics)                  YOUR CODE                       BODY, LIGHT AND VOICE
-  room/presence  someone here? ──┐                             ┌──▶ lamp.gesture("nod")
-  ears/sudden    a sharp sound ──┼──▶ a REFLEX: when this,  ───┼──▶ lamp.light("warm", 3)
-  voice/heard    words said    ──┘    do that, at once         └──▶ lamp.say("Welcome back")
+  room/presence  someone here? ──┐                             ┌──▶ pai.gesture("nod")
+  ears/sudden    a sharp sound ──┼──▶ a REFLEX: when this,  ───┼──▶ pai.light("warm", 3)
+  voice/heard    words said    ──┘    do that, at once         └──▶ pai.say("Welcome back")
                                            │       ▲
                                            ▼       │
                                   BRAINS, when words or a plan help:
@@ -167,7 +167,7 @@ warns before sending the task.
 Stopping your program ends your wait. Accepted motion, speech or tasks may continue.
 
 ```text
-  YOU STOP                                       THE LAMP GOES ON WITH
+  YOU STOP                                       THE ROBOT GOES ON WITH
   Ctrl-C, or a timeout ── ends your wait ──╳     a nod, a say or a task it already took
   closing the connection ──────────────────╳     an accepted think slow task
 
@@ -188,8 +188,8 @@ Two files and no code, written on your laptop and pushed to the lamp
   topic trigger), not only when asked by voice.
 
 ```text
-  YOUR LAPTOP                                                  YOUR LAMP
-  pep-talk/SKILL.md     what it does, and when  ── lm skill push ──▶  lamp-skills runs it,
+  YOUR LAPTOP                                                  YOUR ROBOT
+  pep-talk/SKILL.md     what it does, and when  ── pai skill push ──▶  lamp-skills runs it,
   pep-talk/skill.toml   how it starts, its steps                      laptop closed or not
 
   A Physical Skill moves, lights up and speaks in the room. It starts when
@@ -207,57 +207,57 @@ Deployed programs get Python's standard library and `lamp`, not your laptop's in
 Use `urllib.request` for web APIs.
 
 ```text
-  YOUR LAPTOP                                            YOUR LAMP
-  heartbeat.py ── lm deploy heartbeat.py ─────────────▶  the bridge keeps it and runs it:
-                                                         python3, with LAMP set to this lamp
-  pep-talk/    ── lm skill check pep-talk ────────────▶  the lamp checks it; nothing installed
-               ── lm skill push pep-talk ─────────────▶  lamp-skills has it within 2 s
+  YOUR LAPTOP                                            YOUR ROBOT
+  heartbeat.py ── pai deploy heartbeat.py ─────────────▶  the bridge keeps it and runs it:
+                                                         python3, with ROBOT set to this lamp
+  pep-talk/    ── pai skill check pep-talk ────────────▶  the lamp checks it; nothing installed
+               ── pai skill push pep-talk ─────────────▶  lamp-skills has it within 2 s
 ```
 
 ## Laptop program or lamp app?
 
 On your laptop, a program lives while your laptop runs it. Deployed, the bridge runs it and keeps
-it running: `lm apps` says how it is, `lm logs NAME -f` what it prints. With `lm deploy --always`,
+it running: `pai apps` says how it is, `pai logs NAME -f` what it prints. With `pai deploy --always`,
 an exit 0 starts it again too. More in the [CLI guide](cli.md).
 
 ```text
   ON YOUR LAPTOP   python heartbeat.py      runs while your laptop does
-  ON YOUR LAMP     lm deploy heartbeat.py
+  ON YOUR ROBOT     pai deploy heartbeat.py
                      │
                      ▼
-                   running ── exits 0 ──▶ finished ── lm start, or deploy again ──▶ running
+                   running ── exits 0 ──▶ finished ── pai start, or deploy again ──▶ running
                      │
                      ├── fails: an exit code, a signal ──▶ restarting, after 1 s, 2, 4 … 30 s
-                     ├── lm stop ──▶ stopped, and stays stopped when the lamp starts again
-                     └── lm rm ──▶ gone, files and all
+                     ├── pai stop ──▶ stopped, and stays stopped when the lamp starts again
+                     └── pai rm ──▶ gone, files and all
 ```
 
-<a id="real-lamp-and-simulated-lamp-lm-sim"></a>
+<a id="real-lamp-and-simulated-lamp-pai-sim"></a>
 
 ## Real lamp and simulated lamp
 
 With a lamp, everything here is that lamp. Without one, the simulated lamp runs the lamp's own
 control and body programs on your computer ([start it](README.md#1-set-up); Apple silicon Mac or
-x86_64 Linux, no Docker). Neither your programs nor `lm` change: only `LAMP` does.
+x86_64 Linux, no Docker). Neither your programs nor `pai` change: only `ROBOT` does.
 
 ```text
-  THE SIMULATED LAMP
+  THE SIMULATED ROBOT
      senses   your browser's camera and microphone; its page also plays the room: someone comes or
               leaves, a wave, sounds, touch, air, words said to it
-     does     speaks, moves in 3D (lm mirror), takes light requests, runs Physical Skills
+     does     speaks, moves in 3D (pai mirror), takes light requests, runs Physical Skills
      thinks   think fast and think slow answer with stand-in lines; with your relay key, think slow
               is a real agent
-     not      a real servo or ring; lm deploy (a real lamp only)
+     not      a real servo or ring; pai deploy (a real lamp only)
 ```
 
 It can't tell you about real sensing, motion or timing: try those on a lamp. More:
 [what is in it](../os/crates/sim/README.md#without-a-build-or-docker).
 
-For tests with no browser or download, `lm sim` is a lighter stand-in in the kit: you publish its
-senses yourself, in a second terminal with its printed `export LAMP=…` line
+For tests with no browser or download, `pai sim` is a lighter stand-in in the kit: you publish its
+senses yourself, in a second terminal with its printed `export ROBOT=…` line
 ([cli.md](cli.md#sim--a-simulated-lamp-with-no-lamp)):
 
 ```sh
-lm pub room/presence '{"someone": false, "nobody_s": 90}'
-lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+pai pub room/presence '{"someone": false, "nobody_s": 90}'
+pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```

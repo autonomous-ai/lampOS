@@ -1,5 +1,5 @@
 """Which kit `start.sh` installs: the checkout's when it is run as a file from one, the release when
-it is piped from curl. With a stand-in `uv` and `lm`: nothing is downloaded or installed."""
+it is piped from curl. With a stand-in `uv` and `pai`: nothing is downloaded or installed."""
 
 import os
 import shutil
@@ -10,7 +10,7 @@ import pytest
 
 DEV = Path(__file__).resolve().parents[2]
 START = DEV / "start.sh"
-RELEASE = "https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-"
+RELEASE = "https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-"
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="start.sh is a Mac and Linux script")
 
 
@@ -21,7 +21,7 @@ def run(tmp_path):
     log = tmp_path / "log"
     for name, text in (
         ("uv", f'#!/bin/sh\necho "$*" >>"{log}"\n[ "$2" != dir ] || echo "{tools}"\n'),
-        ("lm", "#!/bin/sh\n"),
+        ("pai", "#!/bin/sh\n"),
     ):
         (tools / name).write_text(text)
         (tools / name).chmod(0o755)
@@ -51,7 +51,7 @@ def version():
 def test_run_from_a_checkout_it_installs_the_checkouts_kit_built_again(run, command, cwd):
     out, install = run(*command, **({"cwd": cwd} if cwd else {}))
     assert install.endswith(f" {DEV / 'python'}")
-    assert "--reinstall-package lampos-kit" in install
+    assert "--reinstall-package physical-ai" in install
     assert f"kit {version()} from this checkout" in out
 
 
@@ -90,9 +90,9 @@ def test_one_line_about_node_only_when_there_is_none_or_js_asks(run, tmp_path, n
     # A node of the test's own first on PATH; "none" is one that fails, whatever the machine has.
     (tmp_path / "bin" / "node").write_text(f"#!/bin/sh\necho {node}\n" if node else "#!/bin/sh\nexit 127\n")
     (tmp_path / "bin" / "node").chmod(0o755)
-    (tmp_path / "bin" / "lm").write_text(f'#!/bin/sh\necho "$*" >"{tmp_path}/asked"\n')
+    (tmp_path / "bin" / "pai").write_text(f'#!/bin/sh\necho "$*" >"{tmp_path}/asked"\n')
     out, _ = run(str(START), *flags, "lamp-1a2b")
     said = [l for l in out.splitlines() if l.startswith("JavaScript")]
     assert [l[: len(line)] for l in said] == [line] if line else said == []
     assert ("&& . ~/.nvm/nvm.sh && nvm install 22" in out) == bool(line and "needs Node" in line)  # the line to paste
-    assert (tmp_path / "asked").read_text() == "hello lamp-1a2b\n"  # --js never reaches lm
+    assert (tmp_path / "asked").read_text() == "hello lamp-1a2b\n"  # --js never reaches pai

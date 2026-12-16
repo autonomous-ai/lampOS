@@ -1,4 +1,4 @@
-"""``lm sim``'s lines of what the simulated lamp does, since nothing moves or speaks: a gesture or
+"""``pai sim``'s lines of what the simulated robot does, since nothing moves or speaks: a gesture or
 move it plays or drops, what it says, and its light as it changes. Devx round 3 (8 Dec): three
 developers could not see it nod."""
 
@@ -20,7 +20,7 @@ GESTURES = {
 # A move frame's joints in order, as words for a positive and a negative offset.
 JOINT_WORDS = (("looks up", "looks down"), ("tilts", "tilts back"), ("turns right", "turns left"),
                ("shoulder +", "shoulder -"), ("elbow +", "elbow -"))
-LINES = 100  # waiting to be written; more are lost, so a reader who stopped never stops the lamp
+LINES = 100  # waiting to be written; more are lost, so a reader who stopped never stops the robot
 
 
 def _plain(value: Any) -> str:
@@ -44,7 +44,7 @@ def _moves(move: Any) -> str:
         seconds = (len(frames) - 1) * step_ms / 1000
         said = []
         for joint, (more, less) in enumerate(JOINT_WORDS):
-            degrees = [_MOVE_WAY[joint] * frame[joint] * 360 / 4096 for frame in frames]  # as lm move's
+            degrees = [_MOVE_WAY[joint] * frame[joint] * 360 / 4096 for frame in frames]  # as pai move's
             most = ((more, round(max(degrees))), (less, round(-min(degrees))))
             ways = [f"{words}{'' if words[-1] in '+-' else ' '}{far}°" for words, far in most if far > 0]
             if ways:
@@ -55,7 +55,7 @@ def _moves(move: Any) -> str:
 
 
 def show(bridge: FakeBridge, out: TextIO) -> None:
-    """Writes a line to ``out`` for each thing the lamp on ``bridge`` does from now on. Call once
+    """Writes a line to ``out`` for each thing the robot on ``bridge`` does from now on. Call once
     its body and ring are there."""
     waiting: queue.Queue[str] = queue.Queue(LINES)
 
@@ -65,7 +65,7 @@ def show(bridge: FakeBridge, out: TextIO) -> None:
             with contextlib.suppress(OSError, ValueError):  # closed: nobody reads
                 print(f"sim: {line}", file=out, flush=True)
 
-    threading.Thread(target=write, name="simulated lamp's lines", daemon=True).start()
+    threading.Thread(target=write, name="simulated robot's lines", daemon=True).start()
 
     def say(line: str) -> None:
         with contextlib.suppress(queue.Full):
@@ -164,7 +164,7 @@ def _saying(answer: Any, say: Any) -> Any:
                 if words is None:
                     continue
                 if field in ("note", "text") and isinstance(words, str):
-                    # As it starts, not once said: a lamp's time later reads as nothing happening.
+                    # As it starts, not once said: a robot's time later reads as nothing happening.
                     if words.strip() and len(words.encode()) <= 900:
                         say(f"says: {_plain(words)}")
                 else:

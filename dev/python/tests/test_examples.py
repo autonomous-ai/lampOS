@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-import lamp
-from lamp.testing import ANSWER, JOINTS, FakeAgent, FakeBody
+import pai
+from pai.testing import ANSWER, JOINTS, FakeAgent, FakeBody
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 NAMES = sorted(path.stem for path in EXAMPLES.glob("*.py"))
@@ -34,14 +34,14 @@ def test_each_example_imports_cleanly(name):
 
 @pytest.fixture
 def reached(bridge, monkeypatch):
-    """lamp.connect(address) in an example reaches the fake bridge's port."""
-    real = lamp.connect
-    monkeypatch.setattr(lamp, "connect", lambda address, **options: real(address, bridge.port, **options))
+    """pai.connect(address) in an example reaches the fake bridge's port."""
+    real = pai.connect
+    monkeypatch.setattr(pai, "connect", lambda address, **options: real(address, bridge.port, **options))
     return bridge
 
 
 def test_sitting_nudge_stretches_and_speaks_after_the_sitting_time(reached, monkeypatch):
-    # The second Mac 3 team: it called body/mood and voice/say by hand; lamp.gesture and lamp.say now.
+    # The second Mac 3 team: it called body/mood and voice/say by hand; pai.gesture and pai.say now.
     FakeBody(reached)
     nudge = load("sitting_nudge")
     monkeypatch.setattr(nudge, "SIT_S", 0.2)
@@ -58,15 +58,15 @@ def test_sitting_nudge_stretches_and_speaks_after_the_sitting_time(reached, monk
     ]
     reached.drop_clients()
     thread.join(3)
-    assert isinstance(ended[0], lamp.NotConnected)
+    assert isinstance(ended[0], pai.NotConnected)
 
 
 def test_think_fast_says_the_line(reached, capsys):
     load("think_fast").main("127.0.0.1")
     assert [service for service, _ in reached.calls] == ["think/fast", "voice/say"]
     assert reached.calls[0][1] == {"prompt": "Say something kind to someone who has worked all afternoon.", "system": "Answer in one short sentence."}
-    assert reached.calls[1][1] == {"text": "This is a stand-in answer: no model runs on the simulated lamp.", "exact": True}
-    assert "This is a stand-in answer: no model runs on the simulated lamp." in capsys.readouterr().out
+    assert reached.calls[1][1] == {"text": "This is a stand-in answer: no model runs on the simulated robot.", "exact": True}
+    assert "This is a stand-in answer: no model runs on the simulated robot." in capsys.readouterr().out
 
 
 def test_think_slow_shows_the_steps_and_says_the_answer(reached, capsys):

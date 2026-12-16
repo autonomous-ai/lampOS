@@ -2,24 +2,24 @@
 
 ## Background
 
-`lamp.connect()` connects your program to the lamp's bridge.
-`LAMP` names it, real or simulated.
+`pai.connect()` connects your program to the robot's bridge.
+`ROBOT` names it, real or simulated.
 
 ## Before you start
 
-[Set up](../README.md#1-set-up). Keep that terminal's environment and `LAMP`.
+[Set up](../README.md#1-set-up). Keep that terminal's environment and `ROBOT`.
 
 ## Your first program
 
 Save as `01-connect.py`; run `python 01-connect.py`.
 
 ```python
-import lamp
+import pai
 
-with lamp.connect(timeout=5):
+with pai.connect(timeout=5):
     print("Connected")
-    print("Topics:", len(lamp.topics()))
-    print("Services:", len(lamp.services()))
+    print("Topics:", len(pai.topics()))
+    print("Services:", len(pai.services()))
 print("Closed")
 ```
 

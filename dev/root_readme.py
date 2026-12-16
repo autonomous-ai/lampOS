@@ -63,15 +63,15 @@ BUS_OVERVIEW = """```text
 ### How you build for it
 
 ```text
-  YOUR LAPTOP                                 YOUR LAMP
+  YOUR LAPTOP                                 YOUR ROBOT
  ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
  │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
- │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
+ │  pai           (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
  │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
  └────────────────────────────┘              └────────────────────────────┘
                │                                            ▲
-               └──────────────── lm deploy ─────────────────┘
-                     your program then runs on the lamp, no laptop needed
+               └─────────────── pai deploy ─────────────────┘
+                     your program then runs on the robot, no laptop needed
 ```
 """
 
@@ -85,10 +85,10 @@ def build(guide: str) -> str:
         return f"](dev/{target})"
 
     body = LINK.sub(root_link, guide)
-    heading = "## How your lamp works\n\n"
+    heading = "## How your robot works\n\n"
     body = body.replace(heading, heading + BUS_OVERVIEW, 1)
     # The diagrams stand above this link on the front page, so here it only leads on to the rest.
-    see = "[See the diagrams for topics, services and actions, and how to build for your lamp]("
+    see = "[See the diagrams for topics, services and actions, and how to build for your robot]("
     if body.count(see) != 1:
         raise ValueError(f"the start page links {see[1:-2]!r} {body.count(see)} times, not once")
     body = body.replace(see, "[More about topics, services and actions](")

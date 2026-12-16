@@ -1,4 +1,4 @@
-"""lm's own of `lm app` and `lm login`: --json, exit codes, and the sign-in the SDK reads too."""
+"""pai's own of `pai app` and `pai login`: --json, exit codes, and the sign-in the SDK reads too."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from test_store import OTP, TOKEN, fake, make_app  # noqa: F401 - fake is a fixture
 
-from lamp.cli import main
-from lamp.store import client as stores
+from pai.cli import main
+from pai.store import client as stores
 
 SDK = Path(__file__).resolve().parents[3] / "os" / "sdk" / "python" / "src"
 
@@ -35,13 +35,13 @@ def test_pack_with_json_says_its_tar(tmp_path, capsys):
 @pytest.mark.parametrize("where", ["no/such/folder.tar", "."])
 def test_a_pack_that_cannot_be_written_says_so(tmp_path, capsys, where):
     assert main(["app", "pack", str(make_app(tmp_path)), "-o", str(tmp_path / where)]) == 1
-    assert capsys.readouterr().err.startswith("lm: can't write ")
+    assert capsys.readouterr().err.startswith("pai: can't write ")
 
 
 def test_a_pack_the_check_refuses_fails_in_the_sdks_words(tmp_path, capsys):
     assert main(["app", "pack", str(make_app(tmp_path, min_build=0))]) == 1
     err = capsys.readouterr().err
-    assert err.startswith("lm: bad_request: ") and "min_build" in err
+    assert err.startswith("pai: bad_request: ") and "min_build" in err
 
 
 def test_app_with_no_verb_is_usage(capsys):

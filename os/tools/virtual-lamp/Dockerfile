@@ -67,7 +67,7 @@ COPY models/policy/local-weights.json /src/models/policy/local-weights.json
 COPY dev/bridge /src/dev/bridge
 COPY dev/mirror/dist /src/dev/mirror/dist
 COPY dev/python/pyproject.toml /src/dev/python/pyproject.toml
-COPY dev/python/src/lamp /src/dev/python/src/lamp
+COPY dev/python/src/pai /src/dev/python/src/pai
 COPY dev/python/vendor/websockets /src/dev/python/vendor/websockets
 # lamp-update's lib includes dev/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
 COPY dev/product /src/dev/product

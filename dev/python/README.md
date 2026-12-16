@@ -1,22 +1,22 @@
 # The Python library
 
-`import lamp`: [Set up](../README.md#1-set-up), with a lamp or a simulated one.
+`import pai`: [Set up](../README.md#1-set-up), with a lamp or a simulated one.
 
 ## A first program
 
 Save as `hello.py`; run `python hello.py`:
 
 ```python
-import lamp
+import pai
 
 try:
-    with lamp.connect():                                # your lamp: LAMP, from Set up
-        print(lamp.latest("room/presence"))             # is someone at the desk?
-        lamp.gesture("nod")                             # a nod, waited for until it has played
-        with lamp.light("warm", 3) as glow:             # the ring warm while this block runs
+    with pai.connect():                                # your lamp: ROBOT, from Set up
+        print(pai.latest("room/presence"))             # is someone at the desk?
+        pai.gesture("nod")                             # a nod, waited for until it has played
+        with pai.light("warm", 3) as glow:             # the ring warm while this block runs
             print("the ring shows it:", glow.shown)
-            print(lamp.say("Hello from my laptop!"))    # said word for word; its outcome
-except lamp.LampError as error:                         # no lamp, a nod dropped, no word in time
+            print(pai.say("Hello from my laptop!"))    # said word for word; its outcome
+except pai.LampError as error:                         # no lamp, a nod dropped, no word in time
     raise SystemExit(f"no hello: {error}")
 ```
 
@@ -27,9 +27,9 @@ the ring shows it: True
 ```
 
 - A simulated lamp sends no light receipt: `glow.shown` is `None`.
-- `lamp.connect()` uses `LAMP`, or the name you give; the `with` block closes it. A connection is
+- `pai.connect()` uses `ROBOT`, or the name you give; the `with` block closes it. A connection is
   the process's that made it: a process forked from that one (multiprocessing, `os.fork`) calls
-  `lamp.connect()` for its own, and its lights take claims of their own.
+  `pai.connect()` for its own, and its lights take claims of their own.
 - `room/presence` is `{"someone", "nobody_s", "by"}`: someone is true from a face seen or a voice
   heard until 20 s after the last; `nobody_s` counts the seconds since; `by` is `face` or `voice`.
 - Asleep, it drops requests (`the body dropped nod: the lamp is asleep`): say "Hey Lamp".
@@ -38,37 +38,37 @@ the ring shows it: True
 
 | Call | What it does |
 |---|---|
-| `lamp.connect()` | Connects to the lamp in `LAMP`, or the one named; `with` closes it |
-| `lamp.gesture("nod")` | One of the body's own gestures, waited for until played |
-| `lamp.move(frames, step_ms=600)` | A move of your own, in degrees from standing, waited for until played (`wait=False` only sends) |
-| `lamp.light(colour, level, seconds=None)` | The ring's light, levels 1 to 5, given back after; `glow.shown`. Colours: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm` |
-| `lamp.say(text)` | Words aloud, as written; returns the outcome |
-| `lamp.think_fast(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said unless `say=True`, which has the lamp say it too; `persona=False` for a plain model call |
-| `lamp.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes where the lamp sends them (a lamp as shipped doesn't), then its answer; `say=True` has the lamp say the answer, at a quiet moment; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
-| `lamp.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `lamp.subscribe(topic, fn)` calls `fn` with each |
-| `lamp.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
-| `lamp.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |
-| `lamp.flush()` | Waits until all published so far has gone out |
-| `lamp.deploy(path, always=False)` | Runs your program on a real lamp, as `lm deploy`, with this library if its own is older (`["library"]` says) |
-| `lamp.call(service, request)` | Any service, with its answer |
-| `lamp.topics()`, `lamp.services()` | What this lamp has; `lamp.features()`, what its bridge says it does |
-| `lamp.run(main)` | Runs your program's `main()` and exits as it returns; Ctrl-C ends it quietly, with 130 |
-| `lamp.thumbnail(frame)` | A camera frame as a small grey picture, 30 rows of 40, pure Python |
+| `pai.connect()` | Connects to the lamp in `ROBOT`, or the one named; `with` closes it |
+| `pai.gesture("nod")` | One of the body's own gestures, waited for until played |
+| `pai.move(frames, step_ms=600)` | A move of your own, in degrees from standing, waited for until played (`wait=False` only sends) |
+| `pai.light(colour, level, seconds=None)` | The ring's light, levels 1 to 5, given back after; `glow.shown`. Colours: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm` |
+| `pai.say(text)` | Words aloud, as written; returns the outcome |
+| `pai.think_fast(prompt, system=None)` | A line from the lamp's chat model, returned as text: nothing is said unless `say=True`, which has the lamp say it too; `persona=False` for a plain model call |
+| `pai.think_slow(task, on_step=print)` | A task for the lamp's agent: its steps as it goes where the lamp sends them (a lamp as shipped doesn't), then its answer; `say=True` has the lamp say the answer, at a quiet moment; `wait=False` returns a task at once, with `.status()` and `.answer()` (no cancel: a task the agent has can't be stopped from here) |
+| `pai.listen(topic, seconds=None, timeout=None)` | Each message on a topic as it comes; one not there yet is waited for. `pai.subscribe(topic, fn)` calls `fn` with each |
+| `pai.latest(topic)` | A topic's kept value; `None` for an event topic, which keeps none |
+| `pai.publish(topic, message, latest=False)` | Your own message on the lamp's bus; `latest=True` keeps the newest for who listens later |
+| `pai.flush()` | Waits until all published so far has gone out |
+| `pai.deploy(path, always=False)` | Runs your program on a real lamp, as `pai deploy`, with this library if its own is older (`["library"]` says) |
+| `pai.call(service, request)` | Any service, with its answer |
+| `pai.topics()`, `pai.services()` | What this lamp has; `pai.features()`, what its bridge says it does |
+| `pai.run(main)` | Runs your program's `main()` and exits as it returns; Ctrl-C ends it quietly, with 130 |
+| `pai.thumbnail(frame)` | A camera frame as a small grey picture, 30 rows of 40, pure Python |
 
 ## What raises, what returns
 
 | When | You get |
 |---|---|
-| the body drops a move or a gesture, or a light can't be asked for | `lamp.ServiceError`, saying why |
-| `lamp.say(text)` isn't spoken | its outcome, returned: `{"outcome": "dropped", "why": ...}` (or `expired`, `refused`, `unsaid`) |
+| the body drops a move or a gesture, or a light can't be asked for | `pai.ServiceError`, saying why |
+| `pai.say(text)` isn't spoken | its outcome, returned: `{"outcome": "dropped", "why": ...}` (or `expired`, `refused`, `unsaid`) |
 | a gesture the body hasn't, a colour or level the ring hasn't, a move that doesn't begin and end at 0 | `ValueError` at once, nothing sent |
 | a frame that isn't five numbers, a request that isn't a dict | `TypeError` at once, nothing sent |
 | a frame past a joint's reach | a warning, and the joint goes only as far as it reaches; `ValueError` where `body/limits` gives the joint a `reach` |
 | a lamp that says no clock (no `expression/state`) | `light` raises `ServiceError` |
-| a topic or service this lamp hasn't | `lamp.UnknownTopic` or `lamp.UnknownService`, with the name near it |
-| no word in time | `lamp.Timeout`; no lamp, or a lost connection, `lamp.NotConnected` |
+| a topic or service this lamp hasn't | `pai.UnknownTopic` or `pai.UnknownService`, with the name near it |
+| no word in time | `pai.Timeout`; no lamp, or a lost connection, `pai.NotConnected` |
 
-All of them but `ValueError` and `TypeError` are a `lamp.LampError`.
+All of them but `ValueError` and `TypeError` are a `pai.LampError`.
 
 ## Moves and gestures
 
@@ -82,7 +82,7 @@ All of them but `ValueError` and `TypeError` are a `lamp.LampError`.
 The body keeps each joint within its reach; this lamp's is in `body/limits`. A frame past it
 plays only as far as the joint reaches, with a warning; where `body/limits` gives a joint a
 `reach`, such a frame is refused before anything is sent. To give way to talk, ask as a skill:
-`lamp.move(frames, priority="skill", source="skill:my-show")`.
+`pai.move(frames, priority="skill", source="skill:my-show")`.
 
 | Gesture | About | What it looks like |
 |---|---|---|
@@ -97,8 +97,8 @@ A folded lamp may drop its first request ("a hand holds it"): stand it up; don't
 
 ## Light
 
-`with lamp.light("warm", 3):` holds a light until the block ends. `seconds=3` gives it back after
-three seconds. To release it yourself, keep `glow = lamp.light("warm", 3)` and call `glow.release()`.
+`with pai.light("warm", 3):` holds a light until the block ends. `seconds=3` gives it back after
+three seconds. To release it yourself, keep `glow = pai.light("warm", 3)` and call `glow.release()`.
 `wait=False` returns without waiting for the ring's receipt; `glow.shown` is `None`.
 Use it to ask for light before slow work.
 Of two lights of the same priority, yours or another program's, the newest shows, and the older
@@ -108,6 +108,6 @@ shows; `light/state` is the person's own setting.
 
 ## Your own topics
 
-`lamp.publish` queues and returns; `lamp.flush()` waits until it has gone out (before a readback,
+`pai.publish` queues and returns; `pai.flush()` waits until it has gone out (before a readback,
 or ending at once). `latest=True` keeps the newest value for whoever listens later, and the topic
 stays after your program ends; an event topic leaves about 10 s after its last publisher.

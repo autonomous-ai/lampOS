@@ -1,4 +1,4 @@
-"""`lm info <name>`: what the reference says of one topic or service (catalog.json), with no lamp."""
+"""`pai info <name>`: what the reference says of one topic or service (catalog.json), with no robot."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from ._version import __version__
 
 
 def add(command: Callable[[str, Callable[[argparse.Namespace], int], str], argparse.ArgumentParser]) -> None:
-    """Add `lm info` to lm: ``command`` is lm's own maker of a command."""
-    info = command("info", _info, "what a topic or a service is: its type, fields and an example (no lamp needed)")
+    """Add `pai info` to pai: ``command`` is pai's own maker of a command."""
+    info = command("info", _info, "what a topic or a service is: its type, fields and an example (no robot needed)")
     info.add_argument("name", help="its whole name, such as body/joint_states or voice/say")
 
 
@@ -30,8 +30,8 @@ def _info(args: argparse.Namespace) -> int:
         close = difflib.get_close_matches(name, [*topics, *services], n=3)
         return _fail(
             FAILED,
-            f"no topic or service named {name} in the reference of lampos-kit {__version__}"
-            + (f"; did you mean {', '.join(close)}?" if close else "; lm ls lists what your lamp has"),
+            f"no topic or service named {name} in the reference of physical-ai {__version__}"
+            + (f"; did you mean {', '.join(close)}?" if close else "; pai ls lists what your robot has"),
             args.json,
         )
     if args.json:

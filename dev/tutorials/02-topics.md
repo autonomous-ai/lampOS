@@ -14,16 +14,16 @@ Finish [Connect](01-connect.md). Either lamp does.
 Save as `02-topics.py`; run `python 02-topics.py`.
 
 ```python
-import lamp
+import pai
 
-with lamp.connect(timeout=5):
-    topics = lamp.topics()
+with pai.connect(timeout=5):
+    topics = pai.topics()
     print("Joint topic:", any(t["topic"] == "body/joint_states" for t in topics))
-    with lamp.listen("body/joint_states", timeout=3, queue_size=8) as messages:
+    with pai.listen("body/joint_states", timeout=3, queue_size=8) as messages:
         for number in range(1, 4):
             message = next(messages)
             print("Sample", number, "joints:", len(message["position"]))
-    newest = lamp.latest("body/joint_states", timeout=2)
+    newest = pai.latest("body/joint_states", timeout=2)
     print("Latest available:", newest is not None)
 ```
 
@@ -40,6 +40,6 @@ Latest available: True
 A wrong name raises `UnknownTopic`. A silent topic raises `Timeout`.
 
 `position`: radians from each encoder's middle, ordered as `name`.
-`lamp.move` takes degrees from standing.
+`pai.move` takes degrees from standing.
 
 Next → [Services](03-services.md)

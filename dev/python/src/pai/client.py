@@ -1,10 +1,10 @@
-"""The connection to a lamp's bridge (lamp-bridge): Foxglove's WebSocket protocol v1 with JSON
+"""The connection to a robot's bridge (lamp-bridge): Foxglove's WebSocket protocol v1 with JSON
 payloads, the contract in dev's DESIGN.
 
 One thread reads everything the bridge sends and one writes everything this client sends, in order.
 Messages wait for their reader in a bounded queue per listener, so a slow reader never holds up the
 connection, and callbacks run on threads of their own, never the reading one, so a callback may call
-the lamp.
+the robot.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ from . import wire
 from ._version import DISTRIBUTION, __version__ as _OWN_VERSION
 from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
-log = logging.getLogger("lamp")
+log = logging.getLogger("pai")
 
 DEFAULT_PORT = 8765
 
@@ -83,7 +83,7 @@ _THINK_SLOW_EVENTS = "think/slow/events"
 # on such a bridge, whose lamp says every finished answer.
 _SLOW_SHAPE = "expected {task: string}"
 _SAYS_IT_ANYWAY = (
-    "this lamp is from before think slow's say (the 3 Dec evening build): it says every finished answer "
+    "this robot is from before think slow's say (the 3 Dec evening build): it says every finished answer "
     "aloud, so it will say this one too; the task goes to it as before"
 )
 # The states of a task on its way that think_slow() says as they change, and how often it says a
@@ -98,7 +98,7 @@ _FOLDER_NAMES = frozenset({"subs", "latest", "pubs", "declaration"})
 _MOST_TOPIC_BYTES = 96
 _TOPIC_RULE = "tokens of [a-z][a-z0-9_]{0,31} joined by /, 96 bytes at most, none of them subs, latest, pubs or declaration"
 
-# A program to run on the lamp (DESIGN, "Deploy"): its name, and all its files at most 5 MiB.
+# A program to run on the robot (DESIGN, "Deploy"): its name, and all its files at most 5 MiB.
 _APP_NAME = re.compile(r"[a-z0-9-]{1,32}")
 _MOST_APP_BYTES = 5 * 1024 * 1024
 
@@ -128,7 +128,7 @@ COLOURS = ("yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink",
 # whose body/limits names none (before #9484, which names its own there).
 GESTURES = ("nod", "headshake", "greeting", "laugh", "shy", "stretching")
 _BRIGHTEST = 5
-# A light/request holds 30 s at most past the lamp's now (Claim::MOST_US): one held longer is
+# A light/request holds 30 s at most past the robot's now (Claim::MOST_US): one held longer is
 # asked again, each time for _LIGHT_HOLD, every _LIGHT_RENEW, so it lapses soon after a program ends.
 _LIGHT_HOLD = 10.0
 _LIGHT_RENEW = 4.0
@@ -147,7 +147,7 @@ class _Process:
     at 3a32103ada, two processes both said skill:move, and one's give-back took the other's light);
     its open connections, for one owner of a light per program (Lamp._held_elsewhere), with the
     lock that makes a connection's check of an owner and its taking it one step (Builder #4's P2 on
-    #9506 at 27b9bbe718); and the lock lamp.connect() takes its default connection under.
+    #9506 at 27b9bbe718); and the lock pai.connect() takes its default connection under.
 
     A process forked from one that used the library makes its own at its first use, found by its
     pid: a nonce of its own, its count from 1, and locks no other process ever held. So two
@@ -218,7 +218,7 @@ def _warn(message: str) -> None:
 def _not_here(what: str, pid: int) -> NotConnected:
     return NotConnected(
         f"{what} is the process's that made it (pid {pid}), not this one's (pid {os.getpid()}), forked from "
-        "it: connect again in this process, with lamp.connect() or lamp.Lamp(url)"
+        "it: connect again in this process, with pai.connect() or pai.Lamp(url)"
     )
 # The words for each way a joint goes, positive first; the others are said with a sign.
 _WAYS = {"head_pitch": ("up", "down"), "base_yaw": ("right", "left")}
@@ -235,12 +235,12 @@ _NAME_IS_KEPT = (
 )
 # Which way each joint's degrees go against its encoder counts, the body's own signs (docs/control.md,
 # "One convention for every joint's degrees"; lamp-school's body.ts WAY): the head's pitch is positive
-# up, which is fewer counts; the roll, the base's yaw (to the lamp's right), the shoulder and the
+# up, which is fewer counts; the roll, the base's yaw (to the robot's right), the shoulder and the
 # elbow are positive with more.
 _MOVE_WAY = (-1, 1, 1, 1, 1)
 # Degrees a count: a servo counts 4,096 to a turn.
 _DEGREES_A_COUNT = 360 / 4096
-# What the simulated lamp's bridge (lm sim, lamp.testing) calls itself in its serverInfo.
+# What the simulated robot's bridge (pai sim, pai.testing) calls itself in its serverInfo.
 SIMULATED_BRIDGE = "simulated lamp-bridge"
 
 # A message as it waits for its reader: (topic, encoding, payload).
@@ -248,10 +248,10 @@ Item = tuple[str, str, bytes]
 
 
 def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
-    """Connect to the bridge on the lamp at ``host``: ws://host:8765.
+    """Connect to the bridge on the robot at ``host``: ws://host:8765.
 
-    ``timeout`` bounds the start: reaching the lamp, the WebSocket handshake and the bridge's
-    serverInfo. Raises NotConnected when the lamp can't be reached or doesn't answer as a bridge,
+    ``timeout`` bounds the start: reaching the robot, the WebSocket handshake and the bridge's
+    serverInfo. Raises NotConnected when the robot can't be reached or doesn't answer as a bridge,
     and ValueError for a ``host`` that is no name or address.
     """
     return Lamp(_url(host, port), timeout=timeout)
@@ -259,10 +259,10 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lam
 
 @_this_process_only
 class Lamp:
-    """A connection to one lamp's bridge. Use it in a ``with`` block, or close() it when done.
+    """A connection to one robot's bridge. Use it in a ``with`` block, or close() it when done.
 
     It is the process's that made it: in a process forked from that one, using it fails at once
-    (NotConnected, saying so; lamp.connect() there makes that process's own), ``closed`` is True,
+    (NotConnected, saying so; pai.connect() there makes that process's own), ``closed`` is True,
     and close() lets go of that process's copy of its socket only, sending nothing on it."""
 
     _ITS_OWN = ("close", "closed")
@@ -321,25 +321,25 @@ class Lamp:
                 close_timeout=2,
                 max_size=_MAX_MESSAGE,
                 compression=None,
-                proxy=None,  # the lamp is on this network: never through a proxy
+                proxy=None,  # the robot is on this network: never through a proxy
             )
-        except _LookupTookAll as e:  # nothing was asked of the lamp: its address is quicker
+        except _LookupTookAll as e:  # nothing was asked of the robot: its address is quicker
             raise NotConnected(f"{e}: connect by its address, {e.found[0]}, which needs no lookup") from e
         except TimeoutError as e:
             raise NotConnected(
-                f"no answer from {url} within {timeout:g} s: is the lamp on, on this network, "
+                f"no answer from {url} within {timeout:g} s: is the robot on, on this network, "
                 "and its bridge started?"
             ) from e
         except (OSError, WebSocketException, ValueError) as e:
             raise NotConnected(
-                f"could not connect to the lamp's bridge at {url}: {e}; "
-                "check LAMP, then run lm doctor with the same address; "
-                "for lm sim, keep it running and copy its export LAMP line"
+                f"could not connect to the robot's bridge at {url}: {e}; "
+                "check ROBOT, then run pai doctor with the same address; "
+                "for pai sim, keep it running and copy its export ROBOT line"
             ) from e
         if self._ws.subprotocol != wire.SUBPROTOCOL:
             self._ws.close()
             raise NotConnected(
-                f"{url} answered, but not as a lamp's bridge: it did not take the "
+                f"{url} answered, but not as a robot's bridge: it did not take the "
                 f"{wire.SUBPROTOCOL} subprotocol"
             )
         self._reader = threading.Thread(target=self._read, name="lamp reader", daemon=True)
@@ -354,7 +354,7 @@ class Lamp:
             self.close()
             if why is not None:
                 raise _fresh(why)
-            raise NotConnected(f"{url} sent no serverInfo within {timeout:g} s: is it a lamp's bridge?")
+            raise NotConnected(f"{url} sent no serverInfo within {timeout:g} s: is it a robot's bridge?")
         # The bridge advertises its topics and services right after its serverInfo: wait for them, so
         # topics() and services() are whole at once. A server that never sends them costs _SETTLE.
         with self._cond:
@@ -389,7 +389,7 @@ class Lamp:
             return dict(self._info or {})
 
     def topics(self) -> list[dict[str, str]]:
-        """Every topic on the lamp now, with its type: [{"topic": "room/presence", "type": ...}]."""
+        """Every topic on the robot now, with its type: [{"topic": "room/presence", "type": ...}]."""
         with self._cond:
             self._check_open()
             found = [
@@ -399,7 +399,7 @@ class Lamp:
         return sorted(found, key=lambda each: each["topic"])
 
     def services(self) -> list[str]:
-        """Every service on the lamp now, by name: ["voice/say", ...]."""
+        """Every service on the robot now, by name: ["voice/say", ...]."""
         with self._cond:
             self._check_open()
             return sorted(self._service_of)
@@ -436,7 +436,7 @@ class Lamp:
     ) -> Subscription:
         """Call ``fn(message)`` for each message on ``topic``, oldest first, on a thread of its own.
 
-        ``fn`` may call the lamp. An exception in it is logged and the next message still comes.
+        ``fn`` may call the robot. An exception in it is logged and the next message still comes.
         A topic the bridge hasn't advertised yet is waited for: without ``timeout``, until it
         comes, saying once a name near it there is, as listen() does; with one, up to it, then
         UnknownTopic. Returns a Subscription; close() it to stop.
@@ -458,7 +458,7 @@ class Lamp:
             near = [] if topic in self._channel_of else difflib.get_close_matches(topic, list(self._channel_of), n=3, cutoff=0.6)
         if near:
             log.warning(
-                "lamp: no topic %r on this lamp yet, waiting for it; did you mean %s?", topic, " or ".join(repr(each) for each in near)
+                "lamp: no topic %r on this robot yet, waiting for it; did you mean %s?", topic, " or ".join(repr(each) for each in near)
             )
         return self._attach((topic,), size, must_exist=False)
 
@@ -492,9 +492,9 @@ class Lamp:
         return None if item is None else _decode(item)
 
     def publish(self, topic: str, msg: Any, *, latest: bool = False) -> None:
-        """Send ``msg`` (a dict, or any JSON value) on ``topic``, as the lamp's own programs publish.
+        """Send ``msg`` (a dict, or any JSON value) on ``topic``, as the robot's own programs publish.
 
-        The bridge puts it on the lamp's bus as source ``bridge``. Any topic is made, if its name
+        The bridge puts it on the robot's bus as source ``bridge``. Any topic is made, if its name
         keeps the bus's rule (lower-case tokens joined by /), checked here first: ValueError
         otherwise. A topic a program makes is an event, kept nowhere; ``latest=True`` makes it keep
         its newest message, as a program's state, given at once to one that listens later (the
@@ -548,7 +548,7 @@ class Lamp:
         if number is None:
             raise Timeout(
                 f"the message on {topic} waited {_ROOM_WITHIN:g} s for room to go out, and wasn't sent: the "
-                "connection is backed up (has the lamp stopped reading? its Wi-Fi?)"
+                "connection is backed up (has the robot stopped reading? its Wi-Fi?)"
             )
         if not number:
             raise self._gone()
@@ -574,7 +574,7 @@ class Lamp:
             raise self._gone()
 
     def features(self) -> frozenset[str] | None:
-        """What this lamp's bridge says it does, by name, as its serverInfo's metadata
+        """What this robot's bridge says it does, by name, as its serverInfo's metadata
         ``features`` lists them (deploy.restart_policy, topics.lamp_kind ...); None from a bridge
         that says none, an older one, whose features are unknown. Read once, as it connected."""
         metadata = self.server_info.get("metadata")
@@ -627,7 +627,7 @@ class Lamp:
             self._require("services", "offers no services")
             service_id = self._service_of.get(service)
             if service_id is None:
-                raise UnknownService(_unknown("service", service, self._service_of, "lamp.services()"))
+                raise UnknownService(_unknown("service", service, self._service_of, "pai.services()"))
             encoding = _request_encoding(self._services[service_id])
             if encoding != "json":
                 raise LampError(f"{service} takes {encoding}; this library speaks JSON")
@@ -652,7 +652,7 @@ class Lamp:
                     withdrawn = self._outbox.withdraw(number)
                     raise Timeout(
                         f"{service}'s {len(frame):,} bytes didn't go out within {allowance:.0f} s: "
-                        "the network is too slow, or the lamp went away"
+                        "the network is too slow, or the robot went away"
                         + ("; it was never sent, so nothing was done" if withdrawn else "")
                     )
                 if not gone_out:
@@ -680,10 +680,10 @@ class Lamp:
         priority: str = "skill",
         wait: bool = True,
     ) -> Glow:
-        """Light the lamp's ring: ``colour``, one of yellow, red, green, blue, cyan, purple, orange,
+        """Light the robot's ring: ``colour``, one of yellow, red, green, blue, cyan, purple, orange,
         pink, white and warm, at ``level`` 1 (the dimmest) to 5, for ``seconds`` (None: until
         released). It is asked for on light/request as the body's arbitration reads it (a claim:
-        who asks, how much it matters, until when on the lamp's own clock, read from
+        who asks, how much it matters, until when on the robot's own clock, read from
         expression/state); a claim holds 30 s at most, so one held longer is asked again while
         held, and lapses a few seconds after the program ends. ``source`` names the light's owner
         and ``priority`` how much it matters, one of idle, skill, conversation, safety and
@@ -698,19 +698,19 @@ class Lamp:
         on #9506). ``source`` is its owner here: unless given, each light is its own; a
         light given an owner another light of this connection holds replaces that one, which is
         given back once this one is asked; one another connection of this program holds is a
-        ValueError: one owner per program. The ring keeps 16 sources at once, the lamp's own
+        ValueError: one owner per program. The ring keeps 16 sources at once, the robot's own
         skills' among them.
 
         It waits, 2 s at most, for the ring's word on it, as a move waits for the body's: its
         Glow's ``shown`` is True once the ring shows it (light/reached, said after 350 ms shown),
         False when it holds it under another (light/outranked; ``outranked_by`` names that one,
-        or person: the person's own light), and None when the ring said neither (while the lamp
-        talks it says nothing; a lamp before #1146 has neither topic). Only a word naming this
+        or person: the person's own light), and None when the ring said neither (while the robot
+        talks it says nothing; a robot before #1146 has neither topic). Only a word naming this
         light's own claim that comes after its request went out counts, light/reached only when
         it names this light. ``wait=False`` asks and returns at once, ``shown`` None.
 
         Returns a Glow: ``.release()``, or leaving its ``with`` block, gives the light back to
-        what it was. ValueError for another colour or level; ServiceError on a lamp that says no
+        what it was. ValueError for another colour or level; ServiceError on a robot that says no
         clock (no expression/state)."""
         if colour not in COLOURS:
             raise ValueError(f"a colour is one of {', '.join(COLOURS)}; not {colour!r}")
@@ -824,14 +824,14 @@ class Lamp:
                 del self._glows[glow._owner]
 
     def _lamp_now(self) -> tuple[str, int]:
-        """The lamp's own clock now, (clock_id, microseconds), from expression/state's stamp, a
+        """The robot's own clock now, (clock_id, microseconds), from expression/state's stamp, a
         moment old at most (said every 200 ms) and moved on by the time since it came."""
         received = time.monotonic()
         state = self._kept("expression/state")
         stamp = state.get("stamp") if isinstance(state, dict) else None
         clock, at = (stamp.get("clock_id"), stamp.get("at_us")) if isinstance(stamp, dict) else (None, None)
         if not isinstance(clock, str) or not _whole(at):
-            raise ServiceError("this lamp says no clock (no expression/state stamp), so its light can't be asked for")
+            raise ServiceError("this robot says no clock (no expression/state stamp), so its light can't be asked for")
         return clock, at + int((time.monotonic() - received) * 1e6)
 
     def say(self, text: str, *, retries: int = 1, timeout: float | None = _SAY_WITHIN) -> Any:
@@ -865,18 +865,18 @@ class Lamp:
     ) -> str:
         """Think fast: the voice's own chat model answers ``prompt`` in about a second (think/fast).
 
-        It answers as the lamp: the lamp's own character first, then ``system`` (add your own
+        It answers as the robot: the robot's own character first, then ``system`` (add your own
         instructions there), then the prompt. ``persona=False`` makes it a plain model call, for
         JSON or labels: only ``system`` and the prompt. It returns the text and says nothing,
-        unless ``say=True``: then the lamp also says it, word for word, as say() does, before it
-        is returned; a say the lamp didn't make is logged as a warning, with why, and the text is
+        unless ``say=True``: then the robot also says it, word for word, as say() does, before it
+        is returned; a say the robot didn't make is logged as a warning, with why, and the text is
         returned all the same.
         """
         _check_sentence(prompt, "a prompt", "A warm one-line hello")
         if not isinstance(persona, bool):
-            raise TypeError(f"persona is True (answer as the lamp) or False (a plain model call), not {persona!r}")
+            raise TypeError(f"persona is True (answer as the robot) or False (a plain model call), not {persona!r}")
         if not isinstance(say, bool):
-            raise TypeError(f"say is True (the lamp says the answer too) or False (text only), not {say!r}")
+            raise TypeError(f"say is True (the robot says the answer too) or False (text only), not {say!r}")
         request: dict[str, Any] = {"prompt": prompt}
         if system is not None:
             request["system"] = system
@@ -903,7 +903,7 @@ class Lamp:
         wait: bool = True,
         say: bool = False,
     ) -> Any:
-        """Think slow: hand ``task`` to the lamp's agent (think/slow) and wait for its answer.
+        """Think slow: hand ``task`` to the robot's agent (think/slow) and wait for its answer.
 
         It listens to the bridge's ``think/slow/events`` before handing
         the task over, then follows its own task's events, matched by both ``task_id`` and
@@ -914,18 +914,18 @@ class Lamp:
         The answer comes with the ``finished`` event. Returns the answer, the
         agent's own words (untrusted text), or None when it finished without any. Raises
         ServiceError when the task failed, was stopped, stopped to ask for more, or was lost track
-        of (it may still run on the lamp: don't hand it over again), and Timeout after ``timeout``
-        seconds, while the task goes on on the lamp. ``on_state(state, seconds)`` is called as the
+        of (it may still run on the robot: don't hand it over again), and Timeout after ``timeout``
+        seconds, while the task goes on on the robot. ``on_state(state, seconds)`` is called as the
         task's state changes (queued, starting, working) and every 10 s it stays one, with the
         seconds since it was handed over: a job of minutes is never silent.
 
         The answer is a ``str`` (a SlowAnswer) that also says which task it was, ``.task_id`` and
-        ``.store``. ``say=True`` has the lamp say the finished answer aloud, as its own task news
+        ``.store``. ``say=True`` has the robot say the finished answer aloud, as its own task news
         says things (a quiet moment, someone in the room: the bridge's {task, say} of #9418, 3
-        Dec); by default it says nothing, and asks so (say false). A lamp from before that refuses
+        Dec); by default it says nothing, and asks so (say false). A robot from before that refuses
         ``say`` either way, before anything is handed over, and says every answer anyway: the
         task is then asked again without it, and when the answer wasn't to be said, a LampWarning
-        says first that this lamp will say it.
+        says first that this robot will say it.
 
         ``wait=False`` returns once the agent has the task: a SlowTask, followed here as it goes,
         whose ``.status()`` is its state now and ``.answer()`` waits for its end. It has no
@@ -933,7 +933,7 @@ class Lamp:
         """
         _check_sentence(task, "a task", "Check tomorrow's weather")
         if not isinstance(say, bool):
-            raise TypeError(f"say is True (the lamp says the answer) or False (it doesn't), not {say!r}")
+            raise TypeError(f"say is True (the robot says the answer) or False (it doesn't), not {say!r}")
         deadline = None if timeout is None else time.monotonic() + timeout
         # Listen before the task is handed over: the events are a stream the bridge keeps nothing
         # of, and a task can be queued, or done, the moment it is taken. The bridge makes the
@@ -949,12 +949,12 @@ class Lamp:
                     f"{_THINK_SLOW_EVENTS} wasn't there within {timeout:g} s; nothing was handed over"
                 ) from None
             raise ServiceError(
-                f"this lamp's bridge has no {_THINK_SLOW_EVENTS}, so think slow can't be followed on it"
+                f"this robot's bridge has no {_THINK_SLOW_EVENTS}, so think slow can't be followed on it"
             ) from None
         following = False
         try:
             # say, either way: a bridge before {task, say} refuses even say false, so a silent task
-            # is never handed, unsaid, to a lamp that says every answer (Tests' HOLD on #9566).
+            # is never handed, unsaid, to a robot that says every answer (Tests' HOLD on #9566).
             request: dict[str, Any] = {"task": task, "say": say}
             try:
                 started = self.call("think/slow", request, timeout=max(0.0, _left(deadline, cap=30.0)))
@@ -1014,13 +1014,13 @@ class Lamp:
                 raise ServiceError(
                     f"lost track of task {task_id}: {inbox.dropped} of think slow's events were lost before "
                     "they could be read (a slow on_step, or a busy lamp), so how it ended can't be known here; "
-                    "it may have finished on the lamp: don't hand it over again"
+                    "it may have finished on the robot: don't hand it over again"
                 )
             left = _left(deadline)
             if left is not None and left <= 0:
                 raise Timeout(
-                    f"the lamp's agent did not finish task {task_id} within {timeout:g} s; "
-                    "it goes on on the lamp"
+                    f"the robot's agent did not finish task {task_id} within {timeout:g} s; "
+                    "it goes on on the robot"
                 )
             wait = left
             if on_state is not None and state_said is not None:  # its next "still at it"
@@ -1067,12 +1067,12 @@ class Lamp:
     ) -> Any:
         """Play a move of your own: ``frames`` of the five joints' degrees from the pose a standing
         lamp is in (head pitch, head roll, base yaw, shoulder, elbow; the pitch positive up, the yaw
-        to the lamp's right), ``step_ms`` apart, and wait until it has played, as ``lm move`` does.
+        to the robot's right), ``step_ms`` apart, and wait until it has played, as ``pai move`` does.
 
         Sent to body/mood in the body's encoder counts. The body plays a move only as it plays its own gestures: one
         that begins and ends standing ([0, 0, 0, 0, 0]), lasts 1.5 to 10 s, has frames 40 to 1,000
         ms apart and a name not one of its own gestures (1 to 32 of a-z, 0-9, - and _), all
-        checked here first (ValueError); each joint's speed the body judges. Where this lamp's
+        checked here first (ValueError); each joint's speed the body judges. Where this robot's
         body/limits say how far a move may take a joint (its ``reach``), a frame past that is
         refused here too (ValueError, naming the joint and the degrees), as the body would refuse
         it; a frame past a joint's least or most (body/limits) is logged as a warning: the joint
@@ -1081,12 +1081,12 @@ class Lamp:
         A move's name is like a file name: reuse it; changing the frames under the same name
         replaces the move. The body keeps one move a name, and 64 names until it restarts, past
         which it drops each new one: ``name``, unless given, is this program's, the same each run
-        (``program_move_name()``): its app's name on the lamp (LAMP_APP), else its folder's when
+        (``program_move_name()``): its app's name on the robot (LAMP_APP), else its folder's when
         its file is main.py (moth/main.py: moth), else its file's (peek.py: peek), else "move".
 
         It waits for the body's word on body/gesture and returns it once
         the move is over ({"name": ..., "state": "over"}); ServiceError when the body dropped it,
-        saying why (the lamp asleep, busy, held by a hand), or when its word can't be told from an
+        saying why (the robot asleep, busy, held by a hand), or when its word can't be told from an
         earlier send's ("not sure whether ... played"), and Timeout when the body said nothing of
         it within ``timeout``. The body may drop a move seconds after taking it. ``wait=False``
         sends it and returns body/mood's answer, {"sent": true}, which says only that the body
@@ -1129,7 +1129,7 @@ class Lamp:
         known = self._gestures(deadline)
         if not isinstance(name, str) or name not in known:
             near = difflib.get_close_matches(name, known, n=1, cutoff=0.6) if isinstance(name, str) else []
-            hint = f"; did you mean {near[0]!r}?" if near else "; a move of your own is lamp.move()"
+            hint = f"; did you mean {near[0]!r}?" if near else "; a move of your own is pai.move()"
             raise ValueError(f"the body's gestures are {_listed(known)}, not {name!r}{hint}")
         if priority is not None and priority not in PRIORITIES:
             raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
@@ -1148,7 +1148,7 @@ class Lamp:
         return self._played(request, name, timeout, deadline=deadline)
 
     def _gestures(self, deadline: float | None = None) -> tuple[str, ...]:
-        """The names this lamp's body plays as gestures: its body/limits' ``gestures`` (its clips
+        """The names this robot's body plays as gestures: its body/limits' ``gestures`` (its clips
         and its --moves, #9484), else this product's six (GESTURES), from a body before it. Read
         within a second, never past ``deadline``: with no time left, the six."""
         within = _left(deadline, cap=1.0)
@@ -1199,7 +1199,7 @@ class Lamp:
             inbox = self._attach((_GESTURES,), _GESTURE_EVENTS, appear_by=appear_by, numbered=True)
         except UnknownTopic:
             raise ServiceError(
-                f"this lamp says nothing of its gestures (no {_GESTURES}), so whether {name} played can't "
+                f"this robot says nothing of its gestures (no {_GESTURES}), so whether {name} played can't "
                 "be known: send it without waiting"
             ) from None
         assert isinstance(inbox, _NumberedInbox)
@@ -1275,7 +1275,7 @@ class Lamp:
         it", "paused", "asleep", "a move this body cannot play: ..."), else its ``why`` (a move it
         refused, #8999; the rest only under its arbitration, #940). "asleep" is said with the
         skill that holds the nights, and a name refused past the body's 64 with what to do. With
-        neither, whether the lamp sleeps, else that it gave none; for a move, only then, that its
+        neither, whether the robot sleeps, else that it gave none; for a move, only then, that its
         name may be one past the 64 the body keeps (a guess, said as one: a body before #9484
         said nothing of that drop)."""
         restarted = "reuse a move's name, or restart the body (a restarted body starts folded, and stands for its first gesture)"
@@ -1287,7 +1287,7 @@ class Lamp:
             said = said[len("dropped: "):] if said.startswith("dropped: ") else said
             said = _in_degrees(said)
             if said == "asleep":
-                return self._asleep(deadline) or "the lamp is asleep"
+                return self._asleep(deadline) or "the robot is asleep"
             if not move and said.endswith("gesture this body has"):  # which ones it does have
                 return f"{said}; its gestures are {_listed(self._gestures(deadline))}"
             return f"{said}: {restarted}" if "until the body restarts" in said else said
@@ -1302,9 +1302,9 @@ class Lamp:
         return "the body gave no reason"
 
     def _asleep(self, deadline: float | None = None) -> str | None:
-        """Whether the lamp sleeps now according to Expression (expression/state:
+        """Whether the robot sleeps now according to Expression (expression/state:
         enabled and asleep), said with the skill that holds its nights (expression/sleep_claim);
-        None while awake, or on a lamp that doesn't say. Each read takes a second at most, and
+        None while awake, or on a robot that doesn't say. Each read takes a second at most, and
         nothing past ``deadline``: with no time left, it isn't asked."""
 
         def within() -> float | None:
@@ -1318,10 +1318,10 @@ class Lamp:
         wait = within()
         claim = self._kept("expression/sleep_claim", wait) if wait is not None else None
         skill = claim.get("skill") if isinstance(claim, dict) and claim.get("on") is True else None
-        return f"the lamp is asleep ({skill} holds the body)" if isinstance(skill, str) and skill else "the lamp is asleep"
+        return f"the robot is asleep ({skill} holds the body)" if isinstance(skill, str) and skill else "the robot is asleep"
 
     def _stance(self) -> list[tuple[str, str]]:
-        """Notes on how the lamp stands now, each with what to do: asked by voice to stand lower
+        """Notes on how the robot stands now, each with what to do: asked by voice to stand lower
         than made (body/stand_asked's share under 100: its moves play low, and some are dropped),
         or folded (its shoulder by its fold, in body/joint_states against body/limits: it stands
         for its first gesture or move)."""
@@ -1330,7 +1330,7 @@ class Lamp:
         share = asked.get("share") if isinstance(asked, dict) else None
         if _whole(share) and 0 < share < 100:
             notes.append((
-                f"your lamp was asked to stand at {share}% of its height: its moves play low, and it may drop some",
+                f"your robot was asked to stand at {share}% of its height: its moves play low, and it may drop some",
                 "ask it to stand up tall again, by voice",
             ))
         limits = self._kept("body/limits")
@@ -1343,11 +1343,11 @@ class Lamp:
             if isinstance(at, (int, float)) and _whole(folded) and _whole(stand) and stand != folded:
                 counted = 2048 + at * 4096 / (2 * math.pi)
                 if abs(counted - folded) < abs(stand - folded) / 4:
-                    notes.append(("your lamp is folded: it stands up for its first gesture or move, which takes a moment", ""))
+                    notes.append(("your robot is folded: it stands up for its first gesture or move, which takes a moment", ""))
         return notes
 
     def _kept(self, topic: str, within: float = 1.0) -> Any:
-        """A topic's kept value; None, at once, on a lamp without the topic."""
+        """A topic's kept value; None, at once, on a robot without the topic."""
         with self._cond:
             self._check_open()
             there = topic in self._channel_of
@@ -1359,13 +1359,13 @@ class Lamp:
             return None
 
     def _reach_notes(self, counts: list[list[int]], deadline: float | None = None) -> list[str]:
-        """What a move (in the body's counts) asks past a joint's reach on this lamp, by its
+        """What a move (in the body's counts) asks past a joint's reach on this robot, by its
         body/limits. Where a joint says how far a move may take it (its ``reach``, counts each side
         of standing, ``low`` toward fewer: #9484's body, which holds a move to it), a frame past
         that is refused here, ValueError naming the joint and the degrees, as the body would refuse
         the move. Past a joint's least or most (``min`` and ``max``, around the pose its degrees
         count from: the head's and base's home, the arm's stand), warnings, since the body goes
-        only as far as a joint reaches. Only a joint a frame drives past its reach: a lamp at rest
+        only as far as a joint reaches. Only a joint a frame drives past its reach: a robot at rest
         may sit outside a joint's window (folded), and moves from there as usual (the team's run,
         3 Dec)."""
         def within() -> float:  # each read a second at most, never past the caller's deadline
@@ -1391,7 +1391,7 @@ class Lamp:
                     frame, offset = max(past, key=lambda each: max(-fewer - each[1], each[1] - more))
                     refused.append(
                         f"frame {frame} asks {joint} for {_said(joint, offset)}, farther than a move may take it on "
-                        f"this lamp ({_said_range(joint, -fewer, more)} from standing)"
+                        f"this robot ({_said_range(joint, -fewer, more)} from standing)"
                     )
                     continue
             zero = each.get("home") if each.get("home") is not None else each.get("stand")
@@ -1402,12 +1402,12 @@ class Lamp:
             past = [(frame, offset) for frame, offset in enumerate(asked) if not low - _PAST_REACH <= zero + offset <= high + _PAST_REACH]
             if past:
                 frame, offset = max(past, key=lambda each: max(low - zero - each[1], each[1] - (high - zero)))
-                notes.append(f"frame {frame} asks {joint} for {_said(joint, offset)}, past its reach on this lamp ({window}): it goes only as far as it reaches")
+                notes.append(f"frame {frame} asks {joint} for {_said(joint, offset)}, past its reach on this robot ({window}): it goes only as far as it reaches")
         if refused:
             raise ValueError("; ".join(refused) + ": the body refuses such a move, so it wasn't sent")
         return notes
 
-    # Programs on the lamp (DESIGN, "Deploy"): the bridge keeps them and runs them, supervised.
+    # Programs on the robot (DESIGN, "Deploy"): the bridge keeps them and runs them, supervised.
 
     def deploy(
         self,
@@ -1418,12 +1418,12 @@ class Lamp:
         timeout: float | None = 60.0,
         always: bool = False,
     ) -> dict[str, Any]:
-        """Run a program on the lamp: a file, or a folder with its entry (main.py), 5 MiB at most.
+        """Run a program on the robot: a file, or a folder with its entry (main.py), 5 MiB at most.
 
         Its files go to the bridge (apps/deploy), which keeps them and starts it, once (apps/start
         only when its answer doesn't say it started, as a bridge that doesn't start on deploy):
-        Python 3 on the lamp, with ``lamp`` importable and LAMP set, so ``lamp.connect()`` with no
-        host reaches the lamp it runs on, and LAMP_APP its name (``deployed()``). It is started
+        Python 3 on the robot, with ``lamp`` importable and ROBOT set, so ``pai.connect()`` with no
+        host reaches the robot it runs on, and LAMP_APP its name (``deployed()``). It is started
         again after a failure (an exit code other than 0, a signal); an exit 0 is the program done
         (ask, speak, exit): "finished", not started again until ``start_app(name)`` or another
         deploy. With ``always``, for a program that should keep running, it is started again after
@@ -1466,18 +1466,18 @@ class Lamp:
                 "library": library, "deployed": deployed, "started": started}
 
     def _library_for(self, files: dict[str, str], size: int) -> dict[str, Any]:
-        """The library a program deployed here runs with: the lamp's own (its bridge carries one,
+        """The library a program deployed here runs with: the robot's own (its bridge carries one,
         and says which, lamps_library), unless that is older than this one. Then this library's
         package and the websockets it runs on go with the program, in its folder, which the
         bridge's bootstrap puts on sys.path before the library it carries (apps.rs, BOOT): the
-        program imports them. Not with a program that has a lamp or websockets folder of its own,
-        nor past the 5 MiB. {"lamp": its version or None, "shipped": this version or None, "why"
+        program imports them. Not with a program that has a robot or websockets folder of its own,
+        nor past the 5 MiB. {"robot": its version or None, "shipped": this version or None, "why"
         when it is older and wasn't shipped}; with "files" to send when shipped."""
         lamps = lamps_library(self.server_info.get("metadata") or {}, urlsplit(self.url).netloc)
-        said: dict[str, Any] = {"lamp": lamps, "shipped": None}
+        said: dict[str, Any] = {"robot": lamps, "shipped": None}
         if not _older(lamps, _OWN_VERSION):
             return said
-        if any(path.split("/", 1)[0] in ("lamp", "websockets") for path in files):
+        if any(path.split("/", 1)[0] in ("pai", "websockets") for path in files):
             said["why"] = "the program has its own lamp or websockets folder"
             return said
         own = _own_library()
@@ -1490,7 +1490,7 @@ class Lamp:
         return said
 
     def apps(self, *, timeout: float | None = 30.0) -> Any:
-        """The programs on the lamp: [{name, state, pid, started, restarts, last_exit}], each
+        """The programs on the robot: [{name, state, pid, started, restarts, last_exit}], each
         ``state`` starting, running, stopping, restarting, finished (it ended with exit 0, and
         waits for a start) or stopped."""
         return self.call("apps/list", {}, timeout=timeout)
@@ -1498,7 +1498,7 @@ class Lamp:
     def logs(self, name: str, *, follow: bool = False, timeout: float | None = None) -> Listener:
         """A program's output, oldest first, a line a message: {"stream": "stdout", "stderr" or
         "bridge" (the bridge's own: started, exited, restarting), "line", "ts"} (seconds since 1970,
-        by the lamp's clock).
+        by the robot's clock).
 
         It begins with the last 200 lines the bridge keeps (apps/logs) and ends there, like
         ``docker logs``; with ``follow`` it goes on with each new line as it comes, until closed,
@@ -1542,7 +1542,7 @@ class Lamp:
             if follow:
                 return []
             raise UnknownService(
-                "this lamp's bridge keeps no lines of its programs (it has no apps/logs); "
+                "this robot's bridge keeps no lines of its programs (it has no apps/logs); "
                 "logs(name, follow=True) gives each new one"
             )
         answer = self.call("apps/logs", {"name": name})
@@ -1552,15 +1552,15 @@ class Lamp:
         return lines
 
     def start_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
-        """Start a program deployed on the lamp (apps/start): a stopped one, or one finished."""
+        """Start a program deployed on the robot (apps/start): a stopped one, or one finished."""
         return self.call("apps/start", {"name": name}, timeout=timeout)
 
     def stop_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
-        """Stop a program on the lamp; it stays deployed (apps/stop)."""
+        """Stop a program on the robot; it stays deployed (apps/stop)."""
         return self.call("apps/stop", {"name": name}, timeout=timeout)
 
     def remove_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
-        """Stop a program on the lamp and remove it, files and all (apps/remove)."""
+        """Stop a program on the robot and remove it, files and all (apps/remove)."""
         return self.call("apps/remove", {"name": name}, timeout=timeout)
 
     def close(self) -> None:
@@ -1596,7 +1596,7 @@ class Lamp:
         self.close()
 
     def __repr__(self) -> str:
-        return f"<lamp.Lamp {self.url} {'closed' if self.closed else 'open'}>"
+        return f"<pai.Lamp {self.url} {'closed' if self.closed else 'open'}>"
 
     # Listening: one bridge subscription per topic, shared by everything here that listens to it.
 
@@ -1646,7 +1646,7 @@ class Lamp:
         self._check_open()
         for topic in topics:
             if topic not in self._channel_of:
-                raise UnknownTopic(_unknown("topic", topic, self._channel_of, "lamp.topics()"))
+                raise UnknownTopic(_unknown("topic", topic, self._channel_of, "pai.topics()"))
 
     def _mark(self) -> int:
         """The number the next message the reader receives will have."""
@@ -1723,7 +1723,7 @@ class Lamp:
 
     def _close_socket(self) -> None:
         """Close the WebSocket, and always return: its closing handshake waits for the writer,
-        which a lamp that stopped reading (Wi-Fi gone) can leave stuck in sendall for ever; past
+        which a robot that stopped reading (Wi-Fi gone) can leave stuck in sendall for ever; past
         a few seconds the socket itself is shut, which ends that send, and the reader."""
 
         def handshake() -> None:
@@ -1754,7 +1754,7 @@ class Lamp:
             try:
                 self._ws.send(frame)
             except ConnectionClosedOK:
-                self._lost(NotConnected(f"the lamp's bridge at {self.url} closed the connection"))
+                self._lost(NotConnected(f"the robot's bridge at {self.url} closed the connection"))
                 return
             except ConnectionClosed as e:
                 self._lost(NotConnected(f"the connection to {self.url} was lost ({e})"))
@@ -1791,9 +1791,9 @@ class Lamp:
                     else:
                         self._on_binary(data, number)
                 except Exception:  # one bad message must not end the session
-                    log.exception("lamp: could not read a message from the lamp")
+                    log.exception("lamp: could not read a message from the robot")
         except ConnectionClosedOK:
-            why = NotConnected(f"the lamp's bridge at {self.url} closed the connection")
+            why = NotConnected(f"the robot's bridge at {self.url} closed the connection")
         except ConnectionClosed as e:
             why = NotConnected(f"the connection to {self.url} was lost ({e})")
         except Exception as e:
@@ -1803,11 +1803,11 @@ class Lamp:
     def _on_text(self, text: str) -> None:
         message = json.loads(text)
         if not isinstance(message, dict):
-            log.warning("lamp: the lamp sent text that is not a JSON object")
+            log.warning("lamp: the robot sent text that is not a JSON object")
             return
         handle = self._ops.get(message.get("op"))
         if handle is None:  # parameters, the connection graph, and ops newer than this client
-            log.debug("lamp: ignoring %r from the lamp", message.get("op"))
+            log.debug("lamp: ignoring %r from the robot", message.get("op"))
             return
         handle(message)
 
@@ -1822,7 +1822,7 @@ class Lamp:
         elif data[0] == wire.TIME:
             wire.server_time(data)  # a server clock: this library keeps none
         else:  # a fetched asset's answer, or an opcode newer than this client
-            log.debug("lamp: ignoring binary opcode %d from the lamp", data[0])
+            log.debug("lamp: ignoring binary opcode %d from the robot", data[0])
 
     def _on_server_info(self, message: dict[str, Any]) -> None:
         with self._cond:
@@ -1832,7 +1832,7 @@ class Lamp:
     def _on_status(self, message: dict[str, Any]) -> None:
         level = _LEVELS.get(message.get("level"), logging.WARNING)  # type: ignore[arg-type]
         text = str(message.get("message", ""))
-        log.log(level, "the lamp says: %s", text)
+        log.log(level, "the robot says: %s", text)
         with self._cond:
             self._said.append((time.monotonic(), level, text))
             self._cond.notify_all()
@@ -1843,7 +1843,7 @@ class Lamp:
             return [text for at, said_level, text in self._said if at >= since and said_level >= level]
 
     def _on_remove_status(self, message: dict[str, Any]) -> None:
-        log.debug("lamp: the lamp took back statuses %s", message.get("statusIds"))
+        log.debug("lamp: the robot took back statuses %s", message.get("statusIds"))
 
     def _on_advertise(self, message: dict[str, Any]) -> None:
         with self._cond:
@@ -2013,10 +2013,10 @@ class Lamp:
 
     def _require(self, capability: str, missing: str) -> None:
         if not self._offers(capability):
-            raise LampError(f"this lamp's bridge {missing} (no {capability} capability)")
+            raise LampError(f"this robot's bridge {missing} (no {capability} capability)")
         encodings = (self._info or {}).get("supportedEncodings")
         if encodings is not None and "json" not in encodings:
-            raise LampError(f"this lamp's bridge takes {', '.join(map(str, encodings))}; this library speaks JSON")
+            raise LampError(f"this robot's bridge takes {', '.join(map(str, encodings))}; this library speaks JSON")
 
     def _wait(self, ready: Callable[[], bool], deadline: float | None) -> bool:
         """Wait, holding self._cond, until ready(), the connection ends, or the deadline."""
@@ -2137,7 +2137,7 @@ class Subscription:
             try:
                 item = self._inbox.take(None)
             except LampError:
-                return  # the connection ended; the lamp logged why
+                return  # the connection ended; the robot logged why
             if item is None:
                 return
             try:
@@ -2536,7 +2536,7 @@ class _Call:
         return self._answer
 
 
-# What a topic a lamp's bridge advertises may be named: its bus's (topic_problem) and its own,
+# What a topic a robot's bridge advertises may be named: its bus's (topic_problem) and its own,
 # apps/<a program's name>/log among them (a-z, 0-9 and -, a digit first too).
 _ANY_TOPIC = re.compile(r"[a-z0-9_-]+(/[a-z0-9_-]+)*")
 
@@ -2565,7 +2565,7 @@ def _listed(names: Sequence[str]) -> str:
 
 
 def _check_topic(name: Any) -> None:
-    """Refuse at once a name no topic on a lamp can have, which would be waited for in vain: one
+    """Refuse at once a name no topic on a robot can have, which would be waited for in vain: one
     with a space or a capital, or not a name (the RC1 developer's run: listen("Bad Topic"))."""
     if not isinstance(name, str):
         raise TypeError(f"a topic is a name such as 'room/presence', not {type(name).__name__}")
@@ -2614,9 +2614,9 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
         if "app.json" in found and any(each.startswith("src/") for each in found):
             raise ValueError(
                 f"{str(path)!r} is an app's folder (app.json and src/), and deploy takes programs. "
-                f"An app goes on your lamp with the SDK's command: lamp app push {path}"
+                f"An app goes on your robot with the SDK's command: lamp app push {path}"
             )
-        raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or lm deploy --entry)")
+        raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or pai deploy --entry)")
     files: dict[str, str] = {}
     size = 0
     for each, file in found.items():
@@ -2626,16 +2626,16 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
         size += len(data)
         files[each] = base64.b64encode(data).decode("ascii")
     if entry not in files:
-        raise ValueError(f"{entry!r} is no longer a plain file: say which to run (entry=, or lm deploy --entry)")
+        raise ValueError(f"{entry!r} is no longer a plain file: say which to run (entry=, or pai deploy --entry)")
     return files, entry, size
 
 
 def lamps_library(metadata: Mapping[str, Any], at: str) -> str | None:
-    """The library version a lamp's bridge carries for the programs it runs: as its serverInfo's
+    """The library version a robot's bridge carries for the programs it runs: as its serverInfo's
     metadata says it (``library_version``, with ``library`` its distribution, as the bridge's
     version.rs gives them; an earlier draft's ``lamp_library`` after), or as the wheel it serves at
     http://<at>/pip/ is named (a bridge from before it said its version); None when it says none
-    of these (lm sim, a fake)."""
+    of these (pai sim, a fake)."""
     named, said = metadata.get("library"), metadata.get("library_version")
     if isinstance(said, str) and said and named in (None, DISTRIBUTION):
         return said
@@ -2644,21 +2644,24 @@ def lamps_library(metadata: Mapping[str, Any], at: str) -> str | None:
         return said
     import urllib.request
 
-    try:  # never through a proxy: the lamp is on this network
+    try:  # never through a proxy: the robot is on this network
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(f"http://{at}/pip/", timeout=3) as page:
             text = page.read(65536).decode("utf-8", "replace")
     except Exception:  # no such page, an older bridge: it says nothing
         return None
-    wheel = re.search(rf"{DISTRIBUTION.replace('-', '_')}-(\d+(?:\.\d+)*)-py3-none-any\.whl", text)
+    wheel = re.search(rf"{DISTRIBUTION.replace('-', '_')}-(\d+(?:\.\d+)*(?:rc\d+)?)-py3-none-any\.whl", text)
     return wheel.group(1) if wheel else None
 
 
 def _older(version: str | None, than: str) -> bool:
     """Whether ``version`` (as 0.1.23) is older than ``than``; False when either isn't one."""
     def parts(text: str | None) -> tuple[int, ...] | None:
-        pieces = text.split(".") if isinstance(text, str) else []
-        return tuple(int(piece) for piece in pieces) if pieces and all(piece.isdigit() for piece in pieces) else None
+        match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?", text or "") if isinstance(text, str) else None
+        if not match:
+            return None
+        major, minor, patch, rc = match.groups()
+        return int(major), int(minor), int(patch), int(rc is None), int(rc or 0)
 
     mine, theirs = parts(than), parts(version)
     return mine is not None and theirs is not None and theirs < mine
@@ -2666,7 +2669,7 @@ def _older(version: str | None, than: str) -> bool:
 
 def _own_library() -> dict[str, bytes]:
     """This library's package and the websockets it runs on, as files in a program's folder
-    ({lamp/…, websockets/…: bytes}): their Python files and py.typed, never compiled ones (the lamp
+    ({pai/…, websockets/…: bytes}): their Python files and py.typed, never compiled ones (the robot
     is another machine), nor caches."""
     import websockets
 
@@ -2707,7 +2710,7 @@ def app_name(path: str | os.PathLike[str]) -> str:
     base = place.stem if place.is_file() else place.resolve().name
     name = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:32].strip("-")
     if not name:
-        raise ValueError("give the program a name (name=, or lm deploy --name)")
+        raise ValueError("give the program a name (name=, or pai deploy --name)")
     return name
 
 
@@ -2770,7 +2773,7 @@ def move_request(
     """The body/mood request of a move, {"move": {name, step_ms, frames}} in the body's counts,
     with who asks when given ("source", "priority", as the body reads them), once it keeps what
     the body asks of every move it plays (check_reach in the body's moves.rs), but each joint's
-    reach and speed, which only the lamp knows: ValueError or TypeError, in the body's own words
+    reach and speed, which only the robot knows: ValueError or TypeError, in the body's own words
     where it has them, before anything is sent."""
     if priority is not None and priority not in PRIORITIES:
         raise ValueError(f"a priority is one of {', '.join(PRIORITIES)}, lowest first; not {priority!r}")
@@ -2803,7 +2806,7 @@ def move_request(
 
 def program_move_name() -> str:
     """The name this program's moves have when it gives none, the same each run, as a-z, 0-9, -
-    and _: its name as an app on the lamp (LAMP_APP, which the bridge sets from #9447 on); else its file's
+    and _: its name as an app on the robot (LAMP_APP, which the bridge sets from #9447 on); else its file's
     (peek.py: peek), or its folder's when the file is main.py (moth/main.py: moth), as every
     deployed folder's is; "move" where there is none (python -c, a prompt, a notebook)."""
 
@@ -2848,7 +2851,7 @@ def _said(joint: str, counts: float) -> str:
 
 
 # The body's refusals of a move, in encoder counts with joints by number (the body's moves.rs).
-_TOO_FAR = re.compile(r"takes joint ([0-4]) (-?\d+) counts, farther than (\d+)(, this lamp's (?:yaw )?reach)(?: \(--reach\))?")
+_TOO_FAR = re.compile(r"takes joint ([0-4]) (-?\d+) counts, farther than (\d+)(, this robot's (?:yaw )?reach)(?: \(--reach\))?")
 _TOO_FAST = re.compile(r"asks joint ([0-4]) for (\d+) counts a second, faster than (\d+(?:\.\d+)?)")
 _TOO_SHORT_OR_LONG = re.compile(r"(it lasts \d+ ms, not 1500 to 10000)")
 
@@ -2907,9 +2910,9 @@ def _check_source(source: Any) -> None:
 
 
 def deployed() -> str | None:
-    """The name this program runs under as an app deployed on the lamp (LAMP_APP, which the
+    """The name this program runs under as an app deployed on the robot (LAMP_APP, which the
     bridge sets for what it runs from #9447, first/kit-deploy, on); None anywhere else, such as on
-    a laptop, and on a lamp whose bridge is older: there, a deployed program can't tell (the
+    a laptop, and on a robot whose bridge is older: there, a deployed program can't tell (the
     second reader's P2 on #9479), though its moves are still named after its folder or file."""
     return os.environ.get("LAMP_APP") or None
 
@@ -2929,7 +2932,7 @@ class SlowAnswer(str):
 
 @_this_process_only
 class SlowTask:
-    """think_slow(wait=False)'s task: handed to the lamp's agent, and followed as it goes.
+    """think_slow(wait=False)'s task: handed to the robot's agent, and followed as it goes.
 
     ``status()`` is its state now, as think/slow/events says it: queued, starting, working, then
     finished, failed, stopped, needs_input or unknown. ``answer(timeout=None)`` waits for its end
@@ -2956,7 +2959,7 @@ class SlowTask:
 
     def answer(self, timeout: float | None = None) -> SlowAnswer | None:
         if not self._done.wait(timeout):
-            raise Timeout(f"task {self.task_id} hasn't ended within {timeout:g} s; it goes on on the lamp")
+            raise Timeout(f"task {self.task_id} hasn't ended within {timeout:g} s; it goes on on the robot")
         if self._error is not None:
             raise self._error
         return self._answer
@@ -2970,7 +2973,7 @@ class SlowTask:
             raise _not_here(f"think_slow's task {self.task_id}", self._pid)
 
     def __repr__(self) -> str:
-        return f"<lamp.SlowTask {self.task_id} {self._state}>"
+        return f"<pai.SlowTask {self.task_id} {self._state}>"
 
 
 @_this_process_only
@@ -3021,7 +3024,7 @@ class Glow:
         while not self._done.wait(_LIGHT_RENEW):
             try:
                 self._ask()
-            except LampError as error:  # the lamp gone: the light lapses by itself
+            except LampError as error:  # the robot gone: the light lapses by itself
                 if not self._lamp._closing:  # a program that closed it knows (the reader's P3 on #9479)
                     log.warning("lamp: the light couldn't be asked for again: %s", error)
                 return
@@ -3050,7 +3053,7 @@ class Glow:
                 try:
                     clock, now = self._lamp._lamp_now()
                     self._lamp._publish(_LIGHT, {"claim": dict(self._claim, clock_id=clock, until_us=now), "light": self._light})
-                except LampError as error:  # the lamp gone: what was asked lapses by itself
+                except LampError as error:  # the robot gone: what was asked lapses by itself
                     log.warning("lamp: the light couldn't be given back at once; it lapses by itself: %s", error)
         self._lamp._forget_glow(self)
 
@@ -3075,7 +3078,7 @@ def _canonical(payload: bytes) -> str | None:
 
 
 def _stamp(payload: bytes) -> float | None:
-    """A program's line's "ts", seconds since 1970 by the lamp's clock; None for one without."""
+    """A program's line's "ts", seconds since 1970 by the robot's clock; None for one without."""
     try:
         stamp = json.loads(payload).get("ts")
     except (ValueError, AttributeError):
@@ -3091,7 +3094,7 @@ def _round_half_up(x: float) -> int:
 
 class _LookupTookAll(TimeoutError):
     """A name's lookup took all the time given: it found addresses, and none could be tried. Not
-    the lamp's silence (nothing was asked of it), and not a name that doesn't resolve."""
+    the robot's silence (nothing was asked of it), and not a name that doesn't resolve."""
 
     def __init__(self, host: str, found: list[str], looked: float) -> None:
         self.host, self.found, self.looked = host, found, looked
@@ -3099,14 +3102,14 @@ class _LookupTookAll(TimeoutError):
 
 
 def _ipv4_first(url: str, deadline: float) -> socket.socket | None:
-    """For a lamp's .local name, a connection by its IPv4 address, asked for alone: the lamp
+    """For a robot's .local name, a connection by its IPv4 address, asked for alone: the robot
     answers mDNS's A question but not AAAA, and a system asking both waits 5 s for the second
     (the laptop run of 3 Dec). None for any other host, or when that fails: then the usual way,
     while time is left. Each address gets what is left of ``deadline`` (time.monotonic()), never
     a fresh timeout; the name lookup itself can't be cut short. With the time spent, a lookup
     that failed is said as it failed (the name doesn't resolve: on a Mac an unanswered name
     takes about 5 s), and one that found addresses too late raises _LookupTookAll, never a
-    silence of the lamp's (the second reader's P2 on #9468 at 0f3be47d99)."""
+    silence of the robot's (the second reader's P2 on #9468 at 0f3be47d99)."""
     parts = urlsplit(url)
     host, port = parts.hostname or "", parts.port or DEFAULT_PORT
     if not host.lower().endswith(".local"):
@@ -3136,12 +3139,12 @@ def _ipv4_first(url: str, deadline: float) -> socket.socket | None:
 
 
 def _url(host: str, port: int) -> str:
-    """ws://host:port from a lamp's name or address: "lamp-xxxx.local", "192.168.1.42",
+    """ws://host:port from a robot's name or address: "lamp-xxxx.local", "192.168.1.42",
     "127.0.0.1:18765" (a port of its own), "[::1]:8765", "::1", a whole ws:// URL, or Mirror's
-    own, http://host:8765/, as a browser shows it (the RC1 developer's run: --lamp with it exited
+    own, http://host:8765/, as a browser shows it (the RC1 developer's run: --robot with it exited
     3). ValueError for what is none of these."""
     host = str(host).strip()
-    wrong = ValueError(f"{host!r} is not a lamp's address: use a name or an IP, with :port if it has its own")
+    wrong = ValueError(f"{host!r} is not a robot's address: use a name or an IP, with :port if it has its own")
     if "://" in host:
         try:
             parts = urlsplit(host)
@@ -3153,7 +3156,7 @@ def _url(host: str, port: int) -> str:
                 raise wrong
         except ValueError:
             raise wrong from None
-        if parts.scheme in ("http", "https") and parts.hostname:  # the lamp's page: its bridge, by WebSocket
+        if parts.scheme in ("http", "https") and parts.hostname:  # the robot's page: its bridge, by WebSocket
             netloc = parts.netloc if parts.port else f"{parts.netloc}:{int(port)}"
             return f"{'ws' if parts.scheme == 'http' else 'wss'}://{netloc}"
         return host
@@ -3214,19 +3217,19 @@ def _request_encoding(service: dict[str, Any]) -> str:
 def _unknown(kind: str, name: Any, known: Iterable[str], lister: str) -> str:
     near = difflib.get_close_matches(str(name), list(known), n=3, cutoff=0.6)
     hint = f"did you mean {' or '.join(repr(each) for each in near)}?" if near else f"{lister} lists them"
-    return f"no {kind} {name!r} on this lamp; {hint}"
+    return f"no {kind} {name!r} on this robot; {hint}"
 
 
-# What a page of the kit leans on, by the bridge's own feature names, and what a lamp without one
-# does instead, in plain words (lm doctor --features).
+# What a page of the kit leans on, by the bridge's own feature names, and what a robot without one
+# does instead, in plain words (pai doctor --features).
 FEATURES = {
     "deploy.restart_policy": (
         "a program that exits 0 is finished, started again only after a failure (or any exit, with --always)",
-        "this lamp's bridge restarts every exit: a program that ends is started again, and --always changes nothing",
+        "this robot's bridge restarts every exit: a program that ends is started again, and --always changes nothing",
     ),
     "topics.lamp_kind": (
-        "publish(latest=True) and lm pub --latest make a topic that keeps its newest message",
-        "this lamp's bridge makes every topic you publish an event: publish(latest=True) keeps nothing",
+        "publish(latest=True) and pai pub --latest make a topic that keeps its newest message",
+        "this robot's bridge makes every topic you publish an event: publish(latest=True) keeps nothing",
     ),
 }
 
@@ -3268,12 +3271,12 @@ def _think_slow_end(event: dict[str, Any], task_id: str) -> tuple[bool, str | No
     if state == "finished":
         return True, _text(event.get("answer"))
     if state in ("failed", "stopped"):
-        raise ServiceError(f"the lamp's agent {state} on task {task_id}{said}")
+        raise ServiceError(f"the robot's agent {state} on task {task_id}{said}")
     if state == "needs_input":
-        raise ServiceError(f"the lamp's agent stopped on task {task_id} to ask for more, which think slow can't answer yet")
+        raise ServiceError(f"the robot's agent stopped on task {task_id} to ask for more, which think slow can't answer yet")
     if state == "unknown" and said:
         raise ServiceError(
-            f"think slow lost track of task {task_id}{said}; it may still run on the lamp, so don't hand it over again"
+            f"think slow lost track of task {task_id}{said}; it may still run on the robot, so don't hand it over again"
         )
     return False, None
 

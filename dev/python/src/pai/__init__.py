@@ -1,36 +1,36 @@
-"""lamp: develop for your lamp from your laptop.
+"""lamp: develop for your robot from your laptop.
 
-    import lamp
+    import pai
 
-    lamp.connect("lamp-xxxx.local")              # or set LAMP=lamp-xxxx.local and call lamp.connect()
-    lamp.topics()                                # [{"topic": ..., "type": ...}, ...]
-    lamp.services()                              # ["voice/say", ...]
-    for presence in lamp.listen("room/presence"):  # a blocking iterator of payload dicts
+    pai.connect("lamp-xxxx.local")              # or set ROBOT=lamp-xxxx.local and call pai.connect()
+    pai.topics()                                # [{"topic": ..., "type": ...}, ...]
+    pai.services()                              # ["voice/say", ...]
+    for presence in pai.listen("room/presence"):  # a blocking iterator of payload dicts
         ...
-    lamp.subscribe("body/joint_states", print)   # or a function called with each message
-    lamp.latest("air/state")                     # the kept value, or None
-    lamp.publish("my/topic", {"x": 1})            # queued: lamp.flush() waits until it has gone out
-    lamp.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
-    lamp.say("Hello")                            # the same, word for word, tried again if not made in time
-    with lamp.light("warm", 3):                  # the ring warm at level 3, given back at the block's end
+    pai.subscribe("body/joint_states", print)   # or a function called with each message
+    pai.latest("air/state")                     # the kept value, or None
+    pai.publish("my/topic", {"x": 1})            # queued: pai.flush() waits until it has gone out
+    pai.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
+    pai.say("Hello")                            # the same, word for word, tried again if not made in time
+    with pai.light("warm", 3):                  # the ring warm at level 3, given back at the block's end
         ...
-    lamp.thumbnail(frame)                        # a camera frame as 30 rows of 40 greys, pure Python
-    lamp.deployed()                              # this app's name, when it runs on the lamp; else None
-    lamp.__version__                             # this library's version, as lm --version says it
-    lamp.think_fast("A warm one-line hello")     # answers as the lamp, about 1 s (persona=False: a plain model call)
-    lamp.think_slow("Check tomorrow's weather", on_step=print)  # the lamp's agent
-    task = lamp.think_slow("Plan my evening", wait=False)  # at once: task.status(), task.answer()
-    lamp.features()                              # what the lamp's bridge says it does; None from an older one
-    lamp.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]])
+    pai.thumbnail(frame)                        # a camera frame as 30 rows of 40 greys, pure Python
+    pai.deployed()                              # this app's name, when it runs on the robot; else None
+    pai.__version__                             # this library's version, as pai --version says it
+    pai.think_fast("A warm one-line hello")     # answers as the robot, about 1 s (persona=False: a plain model call)
+    pai.think_slow("Check tomorrow's weather", on_step=print)  # the robot's agent
+    task = pai.think_slow("Plan my evening", wait=False)  # at once: task.status(), task.answer()
+    pai.features()                              # what the robot's bridge says it does; None from an older one
+    pai.move([[0, 0, 0, 0, 0], [3, 0, 15, 0, 0], [0, 0, 0, 0, 0], [3, 0, -15, 0, 0], [0, 0, 0, 0, 0]])
                                                  # degrees from standing: a look right, then left; played
-    lamp.gesture("nod")                          # one of the body's own (GESTURES), waited for as a move
-    other = lamp.connect("lamp-yyyy.local")      # a second lamp: a Lamp with the same methods
-    lamp.close()
+    pai.gesture("nod")                          # one of the body's own (GESTURES), waited for as a move
+    other = pai.connect("lamp-yyyy.local")      # a second lamp: a Lamp with the same methods
+    pai.close()
 
-    lamp.run(main)                               # a program's main(): exits as it returns, 130 on Ctrl-C, quietly
+    pai.run(main)                               # a program's main(): exits as it returns, 130 on Ctrl-C, quietly
 
 The first connection open is the default one, which the module's functions use; a connection is
-also a Lamp object with the same methods. The lamp's bridge speaks Foxglove's WebSocket protocol v1
+also a Lamp object with the same methods. The robot's bridge speaks Foxglove's WebSocket protocol v1
 with JSON payloads, on port 8765.
 """
 
@@ -112,20 +112,21 @@ _default: Lamp | None = None
 
 
 def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
-    """Connect to the bridge on the lamp at ``host`` (ws://host:8765), or at $LAMP when no host is
+    """Connect to the bridge on the robot at ``host`` (ws://host:8765), or at $ROBOT when no host is
     given, and return the connection.
 
-    The first connection open becomes the default one, which lamp.listen(), lamp.call() and the
+    The first connection open becomes the default one, which robot.listen(), pai.call() and the
     module's other functions use; connect again for a second lamp, and use the Lamp it returns.
     In a process forked from one that had a default, the first connect() there makes that
     process's own: the parent's stays the parent's, and using it there fails, saying so.
-    Raises NotConnected when the lamp can't be reached or doesn't answer as a bridge.
+    Raises NotConnected when the robot can't be reached or doesn't answer as a bridge.
     """
     global _default
     if host is None:
-        host = os.environ.get("LAMP", "").strip()
+        from .robots import environment
+        host = environment()
         if not host:
-            raise NotConnected('which lamp? lamp.connect("lamp-xxxx.local"), or set LAMP=lamp-xxxx.local')
+            raise NotConnected('which robot? pai.connect("lamp-xxxx.local"), or set ROBOT=lamp-xxxx.local')
     connection = client.connect(host, port, timeout=timeout)
     with client._this_process().default_lock:  # this process's own: never one a parent held as it forked
         if _default is None or _default.closed:  # a parent's is closed here, untouched
@@ -136,7 +137,7 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
 def _the_lamp() -> Lamp:
     connection = _default
     if connection is None:
-        raise NotConnected('no lamp connected: call lamp.connect("lamp-xxxx.local") first')
+        raise NotConnected('no robot connected: call pai.connect("lamp-xxxx.local") first')
     return connection
 
 
@@ -215,7 +216,7 @@ def features() -> frozenset[str] | None:
 
 
 def run(main: Callable[[], Any]) -> NoReturn:
-    """Run a program's ``main()``, as `if __name__ == "__main__": lamp.run(main)`, and exit as a
+    """Run a program's ``main()``, as `if __name__ == "__main__": pai.run(main)`, and exit as a
     command does: with what it returns (None: 0), and quietly with 130 on Ctrl-C, without a
     traceback. The module's connection is closed either way."""
     try:

@@ -1,4 +1,4 @@
-// The simulated lamp's test card (`lm sim`, `lamp-sim --kit`) carries the JPEG comment "simulated camera" right after its header, so a
+// The simulated lamp's test card (`pai sim`, `lamp-sim --kit`) carries the JPEG comment "simulated camera" right after its header, so a
 // picture that is only that card can say so. A real camera's picture has no such comment.
 
 /** Whether a base64 JPEG is the simulated lamp's test card: its comment is in the first 40 bytes. */

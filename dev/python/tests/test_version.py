@@ -1,8 +1,8 @@
 """The library's version moves with it (FT-5, the first-timer's run on 2 Dec: the start page's own
 install command kept an old copy, as the version never changed, and the new first program failed).
 
-Every change to a build's files takes the next version, in src/lamp/_version.py and pyproject.toml
-(where the lamp's bridge reads it), and this BUILD renewed: the test says what to write.
+Every change to a build's files takes the next version, in src/pai/_version.py and pyproject.toml
+(where the robot's bridge reads it), and this BUILD renewed: the test says what to write.
 """
 
 from __future__ import annotations
@@ -13,20 +13,20 @@ from pathlib import Path
 
 import pytest
 
-import lamp
-from lamp import _version
+import pai
+from pai import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.113", "f66ee8d180911b14")
+BUILD = ("0.1.113rc1", "5a9f152bcee647a5")
 
 
 def build_files() -> list[Path]:
     """What a build is made of: the library's own files (but _version.py, which names the build),
-    its pyproject.toml and setup.py, the websockets the lamp's bridge builds in beside it, and
-    Mirror's pages, which the wheel carries for lm sim."""
+    its pyproject.toml and setup.py, the websockets the robot's bridge builds in beside it, and
+    Mirror's pages, which the wheel carries for pai sim."""
     found = [HERE / "pyproject.toml", HERE / "setup.py"]
-    for folder in (HERE / "src" / "lamp", HERE / "vendor", HERE.parent / "mirror" / "dist"):
+    for folder in (HERE / "src" / "pai", HERE / "vendor", HERE.parent / "mirror" / "dist"):
         found += [
             path
             for path in folder.rglob("*")
@@ -49,49 +49,49 @@ def digest() -> str:
 
 def following(version: str) -> str:
     major, minor, build = version.split(".")
-    return f"{major}.{minor}.{int(build) + 1}"
+    return f"{major}.{minor}.{int(build.split('rc')[0]) + 1}"
 
 
 def test_each_change_to_the_library_takes_the_next_version():
     version, recorded = BUILD
     now = digest()
-    if now == recorded and lamp.__version__ == version:
+    if now == recorded and pai.__version__ == version:
         return
-    if lamp.__version__ == version:  # the files changed; the version didn't
+    if pai.__version__ == version:  # the files changed; the version didn't
         nxt = following(version)
         pytest.fail(
-            f"the library changed since {version}: set __version__ = {nxt!r} in src/lamp/_version.py and "
+            f"the library changed since {version}: set __version__ = {nxt!r} in src/pai/_version.py and "
             f"version = {nxt!r} in pyproject.toml, and BUILD = ({nxt!r}, {now!r}) in tests/test_version.py"
         )
-    pytest.fail(f"record this build in tests/test_version.py: BUILD = ({lamp.__version__!r}, {now!r})")
+    pytest.fail(f"record this build in tests/test_version.py: BUILD = ({pai.__version__!r}, {now!r})")
 
 
 def test_pyproject_says_the_same_version_and_the_bridges_name_for_it():
     project = (HERE / "pyproject.toml").read_text()
     section = project.split("[project]", 1)[1].split("\n[", 1)[0]
-    assert re.search(rf'^version = "{re.escape(lamp.__version__)}"$', section, re.M), "pyproject.toml's version differs"
+    assert re.search(rf'^version = "{re.escape(pai.__version__)}"$', section, re.M), "pyproject.toml's version differs"
     assert re.search(rf'^name = "{_version.DISTRIBUTION}"$', section, re.M)
-    assert re.fullmatch(r"0\.1\.\d+", lamp.__version__)
+    assert re.fullmatch(r"0\.1\.\d+(?:rc\d+)?", pai.__version__)
 
 
 def test_the_install_line_is_a_releases_wheel_on_github():
-    # The owner (3 Dec): one line, the library's wheel on its GitHub release; never the lamp's
+    # The owner (3 Dec): one line, the library's wheel on its GitHub release; never the robot's
     # /pip/, nor a branch's archive (some 600 MB a laptop).
     assert _version.install_line() == (
-        f"pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-{lamp.__version__}/"
-        f"lampos_kit-{lamp.__version__}-py3-none-any.whl"
+        f"pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-{pai.__version__}/"
+        f"physical_ai-{pai.__version__}-py3-none-any.whl"
     )
     assert _version.install_line("0.1.40") == (
-        "pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.40/"
-        "lampos_kit-0.1.40-py3-none-any.whl"
+        "pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-0.1.40/"
+        "physical_ai-0.1.40-py3-none-any.whl"
     )
 
 
 def test_the_changelog_names_this_version_and_what_the_start_page_installs():
     dev = Path(__file__).resolve().parents[2]
     log = (dev / "CHANGELOG.md").read_text()
-    assert f"\n## {lamp.__version__} " in log, "say what this version has in dev/CHANGELOG.md"
-    pinned = re.search(r"lampos-kit-(0\.1\.\d+)/", (dev / "README.md").read_text()).group(1)
+    assert f"\n## {pai.__version__} " in log, "say what this version has in dev/CHANGELOG.md"
+    pinned = re.search(r"physical-ai-(0\.1\.\d+(?:rc\d+)?)/", (dev / "README.md").read_text()).group(1)
     heading = next(line for line in log.splitlines() if line.startswith("## ") and pinned in line)
     assert "not released" not in heading, f"the start page installs {pinned}: it is released, say so"
 
@@ -99,19 +99,18 @@ def test_the_changelog_names_this_version_and_what_the_start_page_installs():
 def test_every_install_line_and_the_start_script_name_one_kit():
     # A release moves all of them at once, or the start script installs another kit than the pages name.
     dev = HERE.parent
-    wheel = r"lampos-kit-(0\.1\.\d+)/"
+    wheel = r"physical-ai-(0\.1\.\d+(?:rc\d+)?)/"
     found = {
         "README.md": re.findall(wheel, (dev.parent / "README.md").read_text()),
         "dev/README.md": re.findall(wheel, (dev / "README.md").read_text()),
-        "dev/AGENTS.md": re.findall(wheel + r"|`lampos-kit` (0\.1\.\d+) on", (dev / "AGENTS.md").read_text()),
-        "dev/start.sh": re.findall(r"^ +version=(0\.1\.\d+)$", (dev / "start.sh").read_text(), re.M),
+        "dev/AGENTS.md": re.findall(wheel + r"|`physical-ai` (0\.1\.\d+(?:rc\d+)?) on", (dev / "AGENTS.md").read_text()),
+        "dev/start.sh": re.findall(r"^ +version=(0\.1\.\d+(?:rc\d+)?)$", (dev / "start.sh").read_text(), re.M),
     }
     assert all(found.values()), found
     versions = {v for hits in found.values() for hit in hits for v in ([hit] if isinstance(hit, str) else hit) if v}
     assert len(versions) == 1, found
 
 
-def test_all_three_console_scripts_start_the_same_cli():
+def test_pai_is_the_only_console_script():
     scripts = (HERE / "pyproject.toml").read_text().split("[project.scripts]", 1)[1].split("\n[", 1)[0]
-    for name in ("pai", "lm", "lampctl"):
-        assert f'{name} = "lamp.cli:main"' in scripts.splitlines()
+    assert scripts.strip() == 'pai = "pai.cli:main"'

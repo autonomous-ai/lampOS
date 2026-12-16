@@ -8,7 +8,7 @@ Add your own topics under a prefix of yours, such as `demo/team`.
 Open Mirror, publish a value, then read it back:
 
 ```sh
-lm mirror
+pai mirror
 ```
 
 It prints:
@@ -18,7 +18,7 @@ http://192.168.1.42:8765/
 ```
 
 ```sh
-lm pub demo/team '{"ready":true}' --latest
+pai pub demo/team '{"ready":true}' --latest
 ```
 
 It prints:
@@ -28,7 +28,7 @@ sent on demo/team
 ```
 
 ```sh
-lm echo demo/team --once --timeout 2 --json
+pai echo demo/team --once --timeout 2 --json
 ```
 
 It prints:
@@ -39,11 +39,11 @@ It prints:
 
 Find `demo/team` in Mirror's topic list.
 
-For an event, first run `lm echo demo/team_event` in a second terminal. It waits for the topic.
+For an event, first run `pai echo demo/team_event` in a second terminal. It waits for the topic.
 Publish twice: the first publish makes the topic, and the listener may miss it.
 
 ```sh
-lm pub demo/team_event '{"button":"pressed"}'
+pai pub demo/team_event '{"button":"pressed"}'
 ```
 
 It prints:
@@ -53,7 +53,7 @@ sent on demo/team_event
 ```
 
 ```sh
-lm pub demo/team_event '{"button":"pressed"}'
+pai pub demo/team_event '{"button":"pressed"}'
 ```
 
 It prints:

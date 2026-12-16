@@ -1,4 +1,4 @@
-"""``lm mcp``: what an agent is offered under each flag, what is refused, and the stdio side."""
+"""``pai mcp``: what an agent is offered under each flag, what is refused, and the stdio side."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from lamp import cli, mcp_server
-from lamp._catalog import catalog
-from lamp.mcp_server import Server
-from lamp.testing import FakeBody
+from pai import cli, mcp_server
+from pai._catalog import catalog
+from pai.mcp_server import Server
+from pai.testing import FakeBody
 
 SRC = Path(__file__).parent.parent / "src"
 LOOKING = {"lamp_topics", "lamp_describe", "lamp_read", "actions_tools", "apps_list", "skills_check", "skills_list", "skills_tools"}
@@ -79,7 +79,7 @@ def test_with_no_flag_only_looking_is_offered_and_each_says_so():
 def test_with_actions_each_one_says_what_it_does():
     tools = {each["name"]: each for each in Server("lamp-1a2b.local", actions=True).tools()}
     assert tools["voice_say"]["description"].startswith("Speaks aloud")
-    assert tools["body_mood"]["description"].startswith("Moves the lamp")
+    assert tools["body_mood"]["description"].startswith("Moves the robot")
     assert tools["apps_deploy"]["description"].startswith("Deploys")
     assert tools["apps_deploy"]["annotations"] == {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}
     assert not tools["voice_say"]["annotations"]["readOnlyHint"]
@@ -197,7 +197,7 @@ def test_a_long_answer_is_cut(bridge):
 def lm_mcp(*flags: str, lines: list[object]) -> list[dict]:
     env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1"}
     sent = b"".join((line if isinstance(line, bytes) else json.dumps(line).encode()) + b"\n" for line in lines)
-    done = subprocess.run([sys.executable, "-m", "lamp", "mcp", *flags], input=sent, capture_output=True, timeout=30, env=env)
+    done = subprocess.run([sys.executable, "-m", "pai", "mcp", *flags], input=sent, capture_output=True, timeout=30, env=env)
     assert done.returncode == 0, done.stderr.decode()
     return [json.loads(line) for line in done.stdout.splitlines()]
 
@@ -208,7 +208,7 @@ def request(ident: int, method: str, **params):
 
 def test_stdio_answers_each_request_once_and_nothing_else(bridge):
     replies = lm_mcp(
-        "--lamp", f"127.0.0.1:{bridge.port}",
+        "--robot", f"127.0.0.1:{bridge.port}",
         lines=[
             request(1, "initialize", protocolVersion="2025-06-18", capabilities={}),
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
@@ -241,7 +241,7 @@ def test_the_official_client_speaks_with_it(bridge):
     async def talk():
         params = StdioServerParameters(
             command=sys.executable,
-            args=["-m", "lamp", "mcp", "--lamp", f"127.0.0.1:{bridge.port}", "--allow-actions"],
+            args=["-m", "pai", "mcp", "--robot", f"127.0.0.1:{bridge.port}", "--allow-actions"],
             env={**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1"},
         )
         async with stdio_client(params) as (reading, writing), ClientSession(reading, writing) as session:
@@ -253,7 +253,7 @@ def test_the_official_client_speaks_with_it(bridge):
             return hello, tools, read, moved
 
     hello, tools, read, moved = asyncio.run(asyncio.wait_for(talk(), 30))
-    assert hello.serverInfo.name == "lm-mcp"
+    assert hello.serverInfo.name == "pai-mcp"
     assert "voice_say" in {tool.name for tool in tools}
     assert not read.isError and json.loads(read.content[0].text)["messages"] == [{"co2_ppm": 612}]
     assert not moved.isError and json.loads(moved.content[0].text) == {"sent": True}
@@ -349,14 +349,14 @@ def test_a_gesture_the_body_drops_is_the_tools_error_and_one_it_plays_is_not(bri
 
 def test_try_calls_one_tool_and_lays_its_answer_out(bridge, capsys):
     bridge.add_service("apps/stop", lambda request: {"name": request["name"], "state": "stopped"})
-    at = ["mcp", "--lamp", f"127.0.0.1:{bridge.port}"]
+    at = ["mcp", "--robot", f"127.0.0.1:{bridge.port}"]
     assert cli.main([*at, "--try", "apps_stop", '{"name": "gym"}', "--allow-actions"]) == 0
     assert capsys.readouterr().out == '{\n  "name": "gym",\n  "state": "stopped"\n}\n'
     assert cli.main([*at, "--try", "apps_stop", '{"name": "gym"}']) == 1  # the flag still holds
-    assert capsys.readouterr().err.startswith("lm: apps_stop: ")
+    assert capsys.readouterr().err.startswith("pai: apps_stop: ")
     assert cli.main([*at, "--try"]) == 0
     assert set(capsys.readouterr().out.split()) == LOOKING
     assert cli.main([*at, "--try", "no_such_tool"]) == 2
-    assert "lm mcp --try lists them" in capsys.readouterr().err
+    assert "pai mcp --try lists them" in capsys.readouterr().err
     assert cli.main([*at, "--try", "apps_stop", "gym"]) == 2
     assert "aren't JSON" in capsys.readouterr().err

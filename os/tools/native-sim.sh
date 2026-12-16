@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
 # The virtual lamp on this computer with no Docker and no build:
 #
-#     curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/os/tools/native-sim.sh | bash
+#     curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
 #     os/tools/native-sim.sh [BUNDLE.tar.gz] [lamp-sim run options...]
 #     ... | bash -s -- --from=TAG    the bundle on that release instead: a build to try, which no default ever picks
 #
 # With no bundle named, it fetches the one on the highest kit version's release that has this
 # computer's (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
-# 127.0.0.1:8765: `export LAMP=127.0.0.1:8765`, then `lm hello`. For the lamp's camera, microphone
+# 127.0.0.1:8765: `export ROBOT=127.0.0.1:8765`, then `pai hello`. For the lamp's camera, microphone
 # and speaker, open the link it prints in your browser and say yes (--no-page for none of the three).
 #
 # The lamp's agent answers with a stand-in until you give it your relay key (`LAMP_RELAY_KEY=...` in a .env beside where you start it; an older bundle's lamp-sim reads no .env: `lamp-sim keys set relay`):
 # then the next start fetches OpenClaw and its Node once and runs the real one, with no command or file tool.
 set -euo pipefail
-repo=autonomous-ai/lampOS
+repo=autonomous-ai/physical-ai
 
 # Every kit version tagged, highest first. The tags, not the releases' list: that list is by date
 # (an older line's release may be the newer one), comes in pages, and weighs 16 MB a page.
 kit_versions() {
   local refs
-  refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/lampos-kit-") || {
+  refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/physical-ai-") || {
     echo "native-sim: could not read the kit versions of $repo" >&2; return 1; }
-  printf '%s\n' "$refs" | grep -o 'refs/tags/lampos-kit-[0-9][0-9.]*"' | sed 's/.*lampos-kit-//; s/"$//' \
+  printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-[0-9][0-9.]*(rc[0-9]+)?"' | sed 's/.*physical-ai-//; s/"$//' \
     | sort -t . -k1,1nr -k2,2nr -k3,3nr || true
 }
 sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
@@ -129,7 +129,7 @@ release_of() {
   case $1 in
     "$2"/*)
       from=$(basename "$(dirname "$1")")
-      case $from in [0-9]*) from=lampos-kit-$from ;; esac
+      case $from in [0-9]*) from=physical-ai-$from ;; esac
       echo "https://github.com/$repo/releases/download/$from" ;;
   esac
 }
@@ -192,7 +192,7 @@ main() { # all of it in a function: a download cut short through `curl | bash` r
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) platform=linux-x64 ;;
   Darwin-arm64) platform=macos-arm64 ;;
-  *) echo "native-sim: no bundle for $(uname -s) $(uname -m); run lm sim" >&2; exit 2 ;;
+  *) echo "native-sim: no bundle for $(uname -s) $(uname -m); run pai sim" >&2; exit 2 ;;
 esac
 name=lamp-sim-$platform
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim
@@ -252,13 +252,13 @@ else
   mkdir -p "$cache"
   bundle=
   for version in $(printf '%s\n' "$versions" | head -n 20); do
-    url=https://github.com/$repo/releases/download/lampos-kit-$version/$name.tar.gz
+    url=https://github.com/$repo/releases/download/physical-ai-$version/$name.tar.gz
     # The checksum is attached with its bundle: a release with none carries no bundle.
     code=$(curl -sSL --retry 3 -o "$cache/sum" -w '%{http_code}' "$url.sha256") || code=failed
     case $code in
       200) bundle=$cache/$version/$name.tar.gz; break ;;
       404) ;;
-      *) echo "native-sim: could not read lampos-kit-$version from GitHub ($code)" >&2; exit 1 ;;
+      *) echo "native-sim: could not read physical-ai-$version from GitHub ($code)" >&2; exit 1 ;;
     esac
   done
   [ -n "$bundle" ] || { echo "native-sim: no kit release has a bundle yet" >&2; exit 1; }

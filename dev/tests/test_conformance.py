@@ -1,4 +1,4 @@
-"""Negative controls for the conformance verdict, without a lamp or payload logs."""
+"""Negative controls for the conformance verdict, without a robot or payload logs."""
 import copy
 import importlib.util
 import json

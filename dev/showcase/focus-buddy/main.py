@@ -4,14 +4,14 @@
 - Take a break and come back: a small, proud wiggle and a warm glow. Then the next round.
 It never speaks, and its moves give way the moment someone talks to the lamp. When the connection to the
 lamp is lost it ends (exit code 3), and a deployed program is started again.
-Start a round now from your laptop: lm pub focus/start '{"minutes": 25}'
-Deploy it from the repository root: lm deploy dev/showcase/focus-buddy, then lm apps and
-lm logs focus-buddy -f."""
+Start a round now from your laptop: pai pub focus/start '{"minutes": 25}'
+Deploy it from the repository root: pai deploy dev/showcase/focus-buddy, then pai apps and
+pai logs focus-buddy -f."""
 import math
 import sys
 import time
 
-import lamp
+import pai
 
 SETTLE_MIN, FOCUS_MIN, BREAK_MIN = 2, 25, 2                  # settling in, a round of focus, a real break
 BREAK_WAIT_MIN, LONG_AWAY_MIN, GONE_S = 10, 45, 120           # no break taken; a new start; unseen = gone
@@ -47,20 +47,20 @@ def glow(colour, step, seconds):
     if not person or not person.get("on"):
         return
     try:
-        lamp.light(colour or person["colour"], min(5, max(1, person["level"] + step)), seconds, wait=False)
-    except lamp.NotConnected:
+        pai.light(colour or person["colour"], min(5, max(1, person["level"] + step)), seconds, wait=False)
+    except pai.NotConnected:
         raise
-    except lamp.LampError as e:                           # a lamp without a clock for its light, say
+    except pai.LampError as e:                           # a lamp without a clock for its light, say
         print("  no light:", e, flush=True)
 
 
 def move(frames, step_ms):
     """A move of ours, asked as a skill's, waited for: the body ends it the moment someone talks, and says why."""
     try:
-        lamp.move(frames, step_ms=step_ms, name="focus-buddy", source="skill:focus-buddy", priority="skill")
-    except lamp.NotConnected:
+        pai.move(frames, step_ms=step_ms, name="focus-buddy", source="skill:focus-buddy", priority="skill")
+    except pai.NotConnected:
         raise
-    except lamp.LampError as e:                           # dropped (someone talking, the lamp asleep), or no word
+    except pai.LampError as e:                           # dropped (someone talking, the lamp asleep), or no word
         print("  the body:", e, flush=True)
 
 
@@ -77,18 +77,18 @@ def ask(message):
 
 def tell(phase, **more):
     print(time.strftime("%H:%M:%S"), phase, *(f"{k}={v}" for k, v in more.items()), flush=True)
-    lamp.publish("focus/state", dict(phase=phase, **more))
+    pai.publish("focus/state", dict(phase=phase, **more))
 
 
 def main():
-    conn = lamp.connect()
+    conn = pai.connect()
     for name in ("room/activity", "room/presence", "light/state", "expression/state", "voice/state"):
         try:
-            lamp.subscribe(name, lambda m, name=name: seen.update({name: (m, time.monotonic())}))
-        except lamp.UnknownTopic:                         # a lamp (or the sim) without it: do without
+            pai.subscribe(name, lambda m, name=name: seen.update({name: (m, time.monotonic())}))
+        except pai.UnknownTopic:                         # a lamp (or the sim) without it: do without
             print("this lamp has no", name, flush=True)
-    lamp.publish("focus/start", {"ready": True})          # makes our command topic, then listens to it
-    lamp.subscribe("focus/start", ask, timeout=5)
+    pai.publish("focus/start", {"ready": True})          # makes our command topic, then listens to it
+    pai.subscribe("focus/start", ask, timeout=5)
     phase, since, last_here, here_since, focus_min, by_ask = "away", time.monotonic(), 0.0, None, FOCUS_MIN, False
     tell(phase)
     while not conn.closed:                                # its senses stop coming when the connection goes
@@ -131,17 +131,17 @@ def main():
             elif phase == "on break" and gone > LONG_AWAY_MIN * 60:
                 phase = "away"
                 tell(phase, long_break=True)
-        except lamp.NotConnected:
+        except pai.NotConnected:
             raise
-        except lamp.LampError as e:                       # a publish the bridge refused, say
+        except pai.LampError as e:                       # a publish the bridge refused, say
             print("could not:", e, flush=True)
 
 
 try:
     main()
-    print("the connection to the lamp was lost: ending, to be started again", flush=True)
-except lamp.NotConnected as e:                            # lost while it asked for something
-    print("the connection to the lamp was lost: ending, to be started again:", e, flush=True)
+    print("the connection to the robot was lost: ending, to be started again", flush=True)
+except pai.NotConnected as e:                            # lost while it asked for something
+    print("the connection to the robot was lost: ending, to be started again:", e, flush=True)
 except KeyboardInterrupt:                                 # Ctrl-C: a quiet end
     sys.exit(0)
 sys.exit(3)                                               # the lamp starts a deployed program that ended so

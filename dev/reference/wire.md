@@ -6,7 +6,7 @@ Node 22 or newer with no packages. From `dev`, use your lamp's name, or
 `127.0.0.1:8765` for the [virtual lamp](../../os/sdk/README.md#try-it-without-a-lamp-the-virtual-lamp):
 
 ```sh
-export LAMP=lamp-1a2b.local
+export ROBOT=lamp-1a2b.local
 node examples/hello.mjs
 ```
 

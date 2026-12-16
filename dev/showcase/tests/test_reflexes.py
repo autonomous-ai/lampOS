@@ -1,5 +1,5 @@
 """hello-nod and clap-light on the fake lamp: the nod, its glow and a nod the body drops; claps in pairs, heard
-as ears/sudden says them (a loud clap, a knock, lm sim's) and in the room's level, where talk and the lamp's own
+as ears/sudden says them (a loud clap, a knock, pai sim's) and in the room's level, where talk and the robot's own
 voice are no claps, and a clap heard both ways counts once."""
 
 import time
@@ -21,7 +21,7 @@ def test_hello_nod_greets_a_face_back_after_a_minute(fake, run):
     assert glow["claim"]["clock_id"] == fake.clock_id and glow["claim"]["priority"] == "skill"
     assert glow["claim"]["source"].startswith("skill:hello-nod#")  # the program's own claim on the ring
     lamp_now_us = (time.monotonic() - fake.boot) * 1e6
-    assert 7e6 < glow["claim"]["until_us"] - lamp_now_us <= 10e6  # about 10 s, on the lamp's clock
+    assert 7e6 < glow["claim"]["until_us"] - lamp_now_us <= 10e6  # about 10 s, on the robot's clock
     program.wait_for(lambda: program.said("welcome back"), timeout=6, what="the nod played (3.1 s)")
     time.sleep(2)
     assert len(calls(fake, "body/mood")) == 1 and len(published(fake, "light/request")) == 1  # once, not every second
@@ -29,12 +29,12 @@ def test_hello_nod_greets_a_face_back_after_a_minute(fake, run):
 
 
 def test_hello_nod_says_why_the_body_dropped_its_nod(fake, run):
-    fake.drop_why = "dropped: the lamp is asleep"
+    fake.drop_why = "dropped: the robot is asleep"
     program = run("hello-nod")
     time.sleep(2.5)
     fake.arrive("face")
     program.wait_for(lambda: program.said("no nod:"), timeout=5, what="the drop said")
-    assert program.said("the lamp is asleep") and not program.said("welcome back")
+    assert program.said("the robot is asleep") and not program.said("welcome back")
     assert published(fake, "light/request")  # the glow still asked: a light is no move
     assert program.alive()
 
@@ -81,7 +81,7 @@ def test_clap_light_toggles_on_a_pair_of_sudden_claps_only(fake, run):
 
 
 def test_clap_light_hears_claps_in_the_rooms_level(fake, run):
-    # The lead's walk on a real lamp, 3 Dec: claps beside it never reached ears/sudden's 30 dB in 20 ms. In the
+    # The lead's walk on a real robot, 3 Dec: claps beside it never reached ears/sudden's 30 dB in 20 ms. In the
     # room's level, 10 a second, a clap is a tenth well over the quiet with quiet on both sides.
     program = run("clap-light")
     time.sleep(2)  # listening
@@ -101,11 +101,11 @@ def test_clap_light_hears_claps_in_the_rooms_level(fake, run):
 def test_talk_the_lamps_own_voice_and_lone_or_soft_claps_switch_nothing(fake, run):
     program = run("clap-light")
     time.sleep(2)
-    fake.talk(5)  # five seconds of talk beside the lamp: loud tenths, never quiet between them
+    fake.talk(5)  # five seconds of talk beside the robot: loud tenths, never quiet between them
     time.sleep(5.5)
-    fake.talk(3, own_voice=True)  # the lamp's own voice, louder
+    fake.talk(3, own_voice=True)  # the robot's own voice, louder
     time.sleep(3.5)
-    for _ in range(2):  # clap-like tenths in the lamp's own voice
+    for _ in range(2):  # clap-like tenths in the robot's own voice
         fake.clap_level(22, own_voice=True)
         time.sleep(0.5)
     time.sleep(1)

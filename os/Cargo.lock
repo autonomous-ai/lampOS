@@ -2224,6 +2224,7 @@ dependencies = [
  "libc",
  "pai-bus",
  "pai-msgs",
+ "pai-robot-file",
  "rustix",
  "serde",
  "serde_json",

@@ -2,22 +2,22 @@
 
 ## Background
 
-`lamp.think_fast` asks the lamp's chat model for one quick answer, in the lamp's character.
-It returns text. With `say=True`, the lamp says it too.
+`pai.think_fast` asks the robot's chat model for one quick answer, in the robot's character.
+It returns text. With `say=True`, the robot says it too.
 
 ## Before you start
 
-Finish [Services](03-services.md). `lm doctor` says whether think fast is on.
+Finish [Services](03-services.md). `pai doctor` says whether think fast is on.
 
 ## Ask for one word
 
 Save as `08-think-fast.py`; run `python 08-think-fast.py`.
 
 ```python
-import lamp
+import pai
 
-with lamp.connect(timeout=5):
-    answer = lamp.think_fast(
+with pai.connect(timeout=5):
+    answer = pai.think_fast(
         "Reply with the single word Hello.",
         system="Answer in plain text. Do not request tools or actions.",
         timeout=10,
@@ -33,9 +33,9 @@ with lamp.connect(timeout=5):
 Answer: Hello
 ```
 
-A simulated lamp has no model: `Answer: Time for a short walk.`
+With `pai sim`, expect `Answer: This is a stand-in answer: no model runs on the simulated robot.`
 Add `persona=False` for a plain model answer.
-A real lamp needs time for the model. Ask for light first with
-`lamp.light("purple", 3, seconds=5, wait=False)`. Don't call think fast for every message.
+A real robot needs time for the model. Ask for light first with
+`pai.light("purple", 3, seconds=5, wait=False)`. Don't call think fast for every message.
 
 Next → [Think slow](09-think-slow.md)

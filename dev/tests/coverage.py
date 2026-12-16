@@ -1,6 +1,6 @@
-"""How much of the reference a lamp serves, by group: python coverage.py ADDRESS.
+"""How much of the reference a robot serves, by group: python coverage.py ADDRESS.
 
-ADDRESS is any lamp the kit can reach: a lamp, the virtual lamp or `lm sim` (the line it prints).
+ADDRESS is any robot the kit can reach: a robot, the virtual lamp or `pai sim` (the line it prints).
 It only lists and listens: nothing is published or called, and no message is printed or kept,
 only which topics spoke and the names of fields the reference does not document. Sound,
 pictures, and what carries people's words, faces or memory (``personal``) are not listened to:
@@ -13,8 +13,8 @@ import argparse
 import sys
 import time
 
-import lamp
-from lamp._catalog import catalog
+import pai
+from pai._catalog import catalog
 
 MEDIA = ("lamp_msgs/Audio", "foxglove.CompressedImage", "lamp_msgs/ImageRef")
 # By the start of the name: what a person said, looks like, does or had remembered.
@@ -99,12 +99,12 @@ def lines(found: dict) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("address", help="host or host:port of the lamp's bridge")
+    parser.add_argument("address", help="host or host:port of the robot's bridge")
     parser.add_argument("--seconds", type=float, default=5.0, help="how long to listen")
     arguments = parser.parse_args(argv)
     try:
-        client = lamp.connect(arguments.address)
-    except lamp.LampError as error:
+        client = pai.connect(arguments.address)
+    except pai.LampError as error:
         print(f"coverage: {error}", file=sys.stderr)
         return 1
     with client:

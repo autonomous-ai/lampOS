@@ -11,10 +11,10 @@ import sys
 import threading
 import time
 
-import lamp
+import pai
 import pytest
 
-from lamp import client
+from pai import client
 from move_clock import PausedMoveTime
 
 # GitHub's hosted macOS runner holds a thread up for as long as 2 s: added to upper bounds on
@@ -39,9 +39,9 @@ def program(slug):
 
 @pytest.fixture(autouse=True)
 def run_in_place(monkeypatch):
-    """A page that ends with lamp.run(main) runs main in place here, for the test to see what it
-    does; lamp.run's own exit (what main returns, 130 on Ctrl-C) is the library's to test."""
-    monkeypatch.setattr(lamp, "run", lambda main: main())
+    """A page that ends with pai.run(main) runs main in place here, for the test to see what it
+    does; pai.run's own exit (what main returns, 130 on Ctrl-C) is the library's to test."""
+    monkeypatch.setattr(pai, "run", lambda main: main())
 
 
 @pytest.fixture
@@ -53,9 +53,9 @@ def bridge(monkeypatch):
     server.remove_service("think/fast")
     server.add_service("think/fast", lambda request: {"text": "Hello"})
     fixtures.FakeAgent(server, answer="Take a short stretch break.")
-    monkeypatch.setenv("LAMP", f"127.0.0.1:{server.port}")
-    lamp.close()
-    lamp._default = None
+    monkeypatch.setenv("ROBOT", f"127.0.0.1:{server.port}")
+    pai.close()
+    pai._default = None
     stop = threading.Event()
     errors = []
     sent_presence = []
@@ -86,8 +86,8 @@ def bridge(monkeypatch):
     worker = threading.Thread(target=produce, daemon=True)
     worker.start()
     yield server
-    lamp.close()
-    lamp._default = None
+    pai.close()
+    pai._default = None
     stop.set()
     worker.join(2)
     server.close()
@@ -108,7 +108,7 @@ def test_exact_program(page, bridge, capsys):
     pattern = "".join(r"[^\n]+" if part.startswith("<") else re.escape(part)
                       for part in re.split(r"(<[^>]+>)", wanted))
     assert re.fullmatch(pattern, output), (wanted, output)
-    assert lamp._default.closed
+    assert pai._default.closed
     assert all(not c.subscriptions for c in bridge.clients)
     if page.stem.startswith("01"):
         assert "Connected\n" in output and output.endswith("Closed\n")
@@ -145,7 +145,7 @@ def test_exact_program(page, bridge, capsys):
 @pytest.mark.parametrize("outcome", ["dropped", "silent"])
 def test_move_does_not_report_success_or_retry_without_completion(bridge, monkeypatch, capsys, outcome):
     fixtures.FakeBody(bridge, drop=outcome == "dropped", silent=outcome == "silent", why="held by a hand")
-    original = lamp.move
+    original = pai.move
 
     def bounded_move(*args, **kwargs):
         kwargs["timeout"] = 0.2
@@ -158,13 +158,13 @@ def test_move_does_not_report_success_or_retry_without_completion(bridge, monkey
                 return original(*args, **kwargs)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(lamp, "move", bounded_move)
-    error = lamp.ServiceError if outcome == "dropped" else lamp.Timeout
+    monkeypatch.setattr(pai, "move", bounded_move)
+    error = pai.ServiceError if outcome == "dropped" else pai.Timeout
     with pytest.raises(error):
         exec(program("06-move"), {"__name__": "__main__"})
     assert capsys.readouterr().out == ""
     assert len(bridge.calls) == 1 and bridge.calls[0][0] == "body/mood"
-    assert lamp._default.closed
+    assert pai._default.closed
 
 
 def test_delayed_move_refusal_uses_the_same_error_path(bridge, monkeypatch, capsys):
@@ -190,7 +190,7 @@ def test_slow_displays_reported_progress_text(bridge, monkeypatch, capsys):
         "Final: Take a short stretch break.\n"
     )
     assert [name for name, _ in bridge.calls] == ["think/slow"]
-    assert not bridge.published and lamp._default.closed
+    assert not bridge.published and pai._default.closed
 
 
 def test_refused_speech_does_not_nod_or_retry(bridge):
@@ -199,7 +199,7 @@ def test_refused_speech_does_not_nod_or_retry(bridge):
     with pytest.raises(RuntimeError, match="Speech did not complete"):
         exec(program("03-services"), {})
     assert [name for name, _ in bridge.calls] == ["voice/say"]
-    assert lamp._default.closed
+    assert pai._default.closed
 
 
 def test_camera_missing_never_enables_or_publishes(bridge):
@@ -207,26 +207,26 @@ def test_camera_missing_never_enables_or_publishes(bridge):
     with pytest.raises(RuntimeError, match="not advertised"):
         exec(program("07-camera-and-mic"), {})
     assert not bridge.calls and not bridge.published
-    assert lamp._default.closed
+    assert pai._default.closed
 
 
 def test_silent_camera_times_out_without_mutation(bridge):
     bridge.tutorial_camera = False
     started = time.monotonic()
-    with pytest.raises(lamp.Timeout):
+    with pytest.raises(pai.Timeout):
         exec(program("07-camera-and-mic"), {})
     assert 2.8 <= time.monotonic() - started < 4 + STALL
     assert not bridge.calls and not bridge.published
-    assert lamp._default.closed
+    assert pai._default.closed
 
 
 def test_fast_error_never_speaks(bridge):
     bridge.remove_service("think/fast")
     bridge.add_service("think/fast", lambda request: {"error": "fixture unavailable"})
-    with pytest.raises(lamp.ServiceError):
+    with pytest.raises(pai.ServiceError):
         exec(program("08-think-fast"), {})
     assert [name for name, _ in bridge.calls] == ["think/fast"]
-    assert lamp._default.closed
+    assert pai._default.closed
 
 
 def test_pages_have_short_background_next_link_and_valid_shell():
@@ -261,14 +261,14 @@ def test_readonly_runner(bridge):
     assert not bridge.calls and not bridge.published
 
 
-@pytest.mark.parametrize("receiver", ["lamp", "connection"])
+@pytest.mark.parametrize("receiver", ["pai", "connection"])
 @pytest.mark.parametrize("operation", ["call", "publish", "move", "think_fast", "think_slow"])
 def test_readonly_guard_refuses_accidental_mutating_page(bridge, monkeypatch, tmp_path, receiver, operation):
     module = readonly_module()
     monkeypatch.setattr(module, "ROOT", tmp_path)
     for name in module.READ_ONLY:
         # No arguments deliberately: patched deny must run before argument validation/transport.
-        (tmp_path / name).write_text("```python\nimport lamp\nwith lamp.connect() as connection:\n    " + receiver + "." + operation + "()\n```\n")
+        (tmp_path / name).write_text("```python\nimport pai\nwith pai.connect() as connection:\n    " + receiver + "." + operation + "()\n```\n")
     result = module.run(f"127.0.0.1:{bridge.port}")
     assert not result["passed"]
     assert all(row["error"] == "RuntimeError" for row in result["rows"])
@@ -287,10 +287,10 @@ def test_readonly_existing_report_is_not_overwritten(monkeypatch, tmp_path):
 
 def test_kept_occupied_presence_alone_does_not_nod(bridge):
     bridge.tutorial_presence = False
-    with pytest.raises(lamp.Timeout):
+    with pytest.raises(pai.Timeout):
         exec(program("05-reflex"), {})
     assert not bridge.calls and not bridge.published
-    assert lamp._default.closed
+    assert pai._default.closed
 
 
 def test_reflex_dispatch_latency(bridge, record_property):

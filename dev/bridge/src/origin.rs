@@ -1,7 +1,7 @@
 //! Which browser pages may open the bridge's WebSocket: the bridge takes
 //! browser connections only from its own pages and local tools.
 //!
-//! A native client (`lm`, the Python library, Foxglove's desktop app) sends
+//! A native client (`pai`, the Python library, Foxglove's desktop app) sends
 //! no `Origin`, and is always taken. A browser always sends one: its page is
 //! taken when it is the bridge's own, served from the bridge's address (the
 //! one the connection reached) or its name (the machine's host name or

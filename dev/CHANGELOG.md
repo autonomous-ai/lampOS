@@ -1,12 +1,12 @@
 # Versions: which kit, which lamp, which has what
 
-**The kit on your computer.** `lm --version` says yours. The one command on the
+**The kit on your computer.** `pai --version` says yours. The one command on the
 [start page](README.md#1-set-up) installs the release its script names, and the step-by-step `pip`
 line names the same one. The pages on a branch can describe a newer kit than that: the table says
 which version first has a thing.
 
 **Your lamp.** The kit names no lowest lamp build: it needs **Connect SDK** in the lamp's app.
-`lm doctor` compares your kit with the library on your lamp, and `lm deploy` takes yours along when
+`pai doctor` compares your kit with the library on your lamp, and `pai deploy` takes yours along when
 the lamp's is older.
 
 **An app's `min_build`** (in `app.json`) is the oldest lamp build your app runs on, not something the
@@ -15,38 +15,38 @@ kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
 | You want | First published kit |
 |---|---|
 | world/state's `quiet_hours` as the owner's quiet hours from the app | 0.1.89 |
-| `lm sim --background` and `lm sim stop`; `lm sim` writes what the lamp does | 0.1.87 |
-| `lm echo --count`; `lm login` with no one to type | 0.1.87 |
-| `lm ros2` | removed in 0.1.94 |
-| `lm mcp` (the lamp as tools for an agent) | 0.1.58 |
-| `lm app`, `lm login`, `lm logout` | 0.1.56 |
-| `lm info`, `lamp.api`, every topic and service in `lm sim` | 0.1.54 |
-| `lm hello`, `start.sh` | 0.1.53 |
-| `lm echo --seconds`, `lm mirror` on `lm sim` | 0.1.50 |
+| `pai sim --background` and `pai sim stop`; `pai sim` writes what the lamp does | 0.1.87 |
+| `pai echo --count`; `pai login` with no one to type | 0.1.87 |
+| `pai ros2` | removed in 0.1.94 |
+| `pai mcp` (the lamp as tools for an agent) | 0.1.58 |
+| `pai app`, `pai login`, `pai logout` | 0.1.56 |
+| `pai info`, `pai.api`, every topic and service in `pai sim` | 0.1.54 |
+| `pai hello`, `start.sh` | 0.1.53 |
+| `pai echo --seconds`, `pai mirror` on `pai sim` | 0.1.50 |
 | `say` for think fast and think slow | 0.1.48 |
-| `lm deploy` takes the library along to an older lamp | 0.1.46 |
+| `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113 · not released
+## 0.1.113rc1 · release candidate
 
-- Move the developer kit to `dev/` at the repository root.
+- Install `physical-ai`, import `pai` and use `pai robots` to find a robot. Select it with `pai use NAME`, `ROBOT` or `--robot NAME`.
 
 ## 0.1.112 · not released
 
-- Update source links for the move to `os/`.
+- Move the developer kit to `dev/` at the repository root.
 
 ## 0.1.111 · not released
 
-- Run the kit with `pai`. The existing `lm` and `lampctl` commands still work.
+- Run the kit with `pai`.
 
 ## 0.1.110 · not released
 
 - Both SDK catalogs list `voice/camera_permit`, the voice's grant to the eyes (#10152): readable, and only the
-  lamp's voice service may write it; `lm mcp` treats publishing there as a permission, as for `privacy/`.
+  lamp's voice service may write it; `pai mcp` treats publishing there as a permission, as for `privacy/`.
 - The `eyes/camera_closed` description names the close's token on `voice/camera_permit`, not the eyes' old socket.
 
 ## 0.1.109 · not released
 
-- `camera/jpeg` sends the camera's own frame (1280 x 960 on the product), not a 320 x 240 one: `lamp.thumbnail`'s notes say so, and that a larger frame takes longer.
+- `camera/jpeg` sends the camera's own frame (1280 x 960 on the product), not a 320 x 240 one: `pai.thumbnail`'s notes say so, and that a larger frame takes longer.
 
 ## 0.1.108 · not released
 
@@ -69,7 +69,7 @@ kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
 
 0.1.103 shipped inside 0.1.104 (it was never tagged).
 
-- `lm sim`'s Mirror says when the camera picture is the simulated test card, and how to use a webcam.
+- `pai sim`'s Mirror says when the camera picture is the simulated test card, and how to use a webcam.
 - A move sent to the simulated lamp's `body/mood` no longer takes `queue`: the real lamp's move queue is gone.
 - The `room/activity` `yawns` field is documented as always 0 now: the eyes no longer count yawns.
 
@@ -87,10 +87,10 @@ kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
 
 ## 0.1.98 · 13 December 2026
 
-- `lm sim`'s lamp now stands as a recorded lamp stands: its joint angles in `body/joint_states` are
+- `pai sim`'s lamp now stands as a recorded lamp stands: its joint angles in `body/joint_states` are
   within 1.4 degrees of that lamp's (they were 4 to 10 degrees off). Yours may stand a little
   differently.
-- `lm sim`'s light starts warm white at level 1, as a lamp does before anyone sets one (it was
+- `pai sim`'s light starts warm white at level 1, as a lamp does before anyone sets one (it was
   orange, level 2).
 
 ## 0.1.97 · 13 December 2026 (shipped inside 0.1.98)
@@ -103,11 +103,11 @@ kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
 
 ## 0.1.95 · 11 December 2026
 
-- Mirror asks for the lamp's 3D model up to 5 times, so one request dropped while a lamp or `lm sim` starts no longer leaves the page with no lamp.
+- Mirror asks for the lamp's 3D model up to 5 times, so one request dropped while a lamp or `pai sim` starts no longer leaves the page with no lamp.
 
 ## 0.1.94 · 11 December 2026
 
-- `lm ros2` is removed, with its adapter package and page: the lamp's interface is its topics and services.
+- `pai ros2` is removed, with its adapter package and page: the lamp's interface is its topics and services.
 
 ## 0.1.93 · 11 December 2026
 
@@ -115,8 +115,8 @@ kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
 
 ## 0.1.92 · 11 December 2026
 
-- `lm hello` with no name moves nothing: it names the lamp it finds (`lm hello lamp-1a2b` nods it).
-- `lm deploy` on an app's folder says it is an app and names `lamp app push`.
+- `pai hello` with no name moves nothing: it names the lamp it finds (`pai hello lamp-1a2b` nods it).
+- `pai deploy` on an app's folder says it is an app and names `lamp app push`.
 
 ## 0.1.89 · 10 December 2026
 
@@ -131,60 +131,60 @@ kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
 
 ## 0.1.87 · 9 December 2026
 
-- Nothing new here: it is the kit of 0.1.59 to 0.1.85 (those entries below) without `lm app check`'s code warnings and its `bus` grant,
+- Nothing new here: it is the kit of 0.1.59 to 0.1.85 (those entries below) without `pai app check`'s code warnings and its `bus` grant,
   which need the lamp's external middleware bridge, not being built now.
 
 ## 0.1.85 · not released yet
 
-- `lm sim status`: your simulated lamps that run, and where. The dance in the start page sets
-  `LAMP` from `lm sim --background` itself, not from a fixed port.
+- `pai sim status`: your simulated lamps that run, and where. The dance in the start page sets
+  `ROBOT` from `pai sim --background` itself, not from a fixed port.
 
 ## 0.1.84 · not released yet
 
-- `lm` with no command lists the commands.
+- `pai` with no command lists the commands.
 
 ## 0.1.83 · not released yet
 
-- `lm ros2`: a service request that is not JSON is refused saying what arrived.
+- `pai ros2`: a service request that is not JSON is refused saying what arrived.
 
 ## 0.1.82 · not released yet
 
-- `lm mirror` over SSH prints its `ssh -L` line before the address.
+- `pai mirror` over SSH prints its `ssh -L` line before the address.
 
 ## 0.1.80 · not released yet
 
-- `lm mcp --try TOOL JSON`: call one MCP tool yourself and read its answer, with no agent.
+- `pai mcp --try TOOL JSON`: call one MCP tool yourself and read its answer, with no agent.
 
 ## 0.1.78 · not released yet
 
-- `lm light`, `lm mood` and `lm gesture`, which are not commands, say the one that does it.
+- `pai light`, `pai mood` and `pai gesture`, which are not commands, say the one that does it.
 
 ## 0.1.77 · not released yet
 
-- `start.sh` ends with the Python line too (`. …/lampos-kit/bin/activate`), and with no lamp shows
-  what `lm sim`'s line looks like.
+- `start.sh` ends with the Python line too (`. …/physical-ai/bin/activate`), and with no lamp shows
+  what `pai sim`'s line looks like.
 
 ## 0.1.76 · not released yet
 
-- `lm mirror` over SSH: where the address SSH came to is only this computer's own, its `ssh -L`
+- `pai mirror` over SSH: where the address SSH came to is only this computer's own, its `ssh -L`
   line says `<this-host>`.
 
 ## 0.1.75 · not released yet
 
-- `lm app pack -o` to a path that cannot be written says so, with no traceback.
-- `lm sim`, given a movement as a `mood`, points to `gesture`.
+- `pai app pack -o` to a path that cannot be written says so, with no traceback.
+- `pai sim`, given a movement as a `mood`, points to `gesture`.
 
 ## 0.1.74 · not released yet
 
-- **`lm ros2` changes a type:** `/lamp/body/joint_states` is now a `sensor_msgs/JointState`, no longer a
+- **`pai ros2` changes a type:** `/lamp/body/joint_states` is now a `sensor_msgs/JointState`, no longer a
   `std_msgs/String` of JSON. A node that subscribed to it as a String receives nothing until it
   subscribes as a `JointState`.
 - New: `/lamp/body/commanded` (`sensor_msgs/JointState`), where each joint was last asked to be.
 
 ## 0.1.73 · not released yet
 
-- `lm sim` says `ears/level` (a quiet room, until you publish your own) and `light/state` at a
-  lamp's rates. Over SSH, `lm mirror` gives the `ssh -L` line for your own computer.
+- `pai sim` says `ears/level` (a quiet room, until you publish your own) and `light/state` at a
+  lamp's rates. Over SSH, `pai mirror` gives the `ssh -L` line for your own computer.
 
 ## 0.1.72 · not released yet
 
@@ -197,98 +197,98 @@ kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
 
 ## 0.1.70 · not released yet
 
-- `lm sim` takes a browser page only from this computer or its own, as a lamp does.
+- `pai sim` takes a browser page only from this computer or its own, as a lamp does.
 
 ## 0.1.69 · not released yet
 
-- `lm sim`: its joints follow a mood and, while listening or speaking, a face; `camera/jpeg` is a
-  test picture; `lm sim stop` also ends a simulated lamp running in a terminal.
+- `pai sim`: its joints follow a mood and, while listening or speaking, a face; `camera/jpeg` is a
+  test picture; `pai sim stop` also ends a simulated lamp running in a terminal.
 
 ## 0.1.68 · not released yet
 
-- When port 8765 is in use, `lm sim` says what it did: which port it took, and which line to use.
+- When port 8765 is in use, `pai sim` says what it did: which port it took, and which line to use.
 
 ## 0.1.67 · not released yet
 
-- `lm ros2`: a gesture or move the body drops answers `ok: false`, not `sent`.
+- `pai ros2`: a gesture or move the body drops answers `ok: false`, not `sent`.
 
 ## 0.1.66 · not released yet
 
-- `lm sim` says how far a move takes each joint and how long a gesture takes, and points to
-  `lm mirror`. A new example: clap, and the lamp dances.
+- `pai sim` says how far a move takes each joint and how long a gesture takes, and points to
+  `pai mirror`. A new example: clap, and the lamp dances.
 
 ## 0.1.65 · not released yet
 
-- `lm ros2` says `ready:` once its topics and services are made.
+- `pai ros2` says `ready:` once its topics and services are made.
 
 ## 0.1.64 · not released yet
 
-- `lm say 'words'`.
-- `lm mcp`: a gesture or move the body drops is the tool's error, not `sent`.
-- `lm app check` warns of a source file Python cannot read.
+- `pai say 'words'`.
+- `pai mcp`: a gesture or move the body drops is the tool's error, not `sent`.
+- `pai app check` warns of a source file Python cannot read.
 
 ## 0.1.63 · not released yet
 
-- `lm sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.
+- `pai sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.
 - JavaScript: `close()` ends a `for await` over `listen` instead of throwing `NotConnected`, as in Python.
 
 ## 0.1.62 · not released yet
 
-- `lm sim` writes what the lamp does, and refuses a `body/mood` or `body/gaze` the body would drop.
+- `pai sim` writes what the lamp does, and refuses a `body/mood` or `body/gaze` the body would drop.
 
 ## 0.1.61 · not released yet
 
-- `lm sim --background` and `lm sim stop`, on a fixed port.
-- The simulated lamp takes `light/command` and is at rest for `lm doctor`.
+- `pai sim --background` and `pai sim stop`, on a fixed port.
+- The simulated lamp takes `light/command` and is at rest for `pai doctor`.
 
 ## 0.1.60 · not released yet
 
-- `lm echo --count N` ends after N messages.
-- `lm login` with no one to type the email or the code says what to give, with no traceback.
+- `pai echo --count N` ends after N messages.
+- `pai login` with no one to type the email or the code says what to give, with no traceback.
 - A move or call that cannot be read says what it takes, and the body's refusals of a move are in degrees by joint.
 - JavaScript: `close()` ends a `for await` over `listen` instead of throwing `NotConnected`, as in Python.
-- `lm sim --background` and `lm sim stop`, on a fixed port.
-- `lm sim` writes what the lamp does, takes `light/command`, is at rest for `lm doctor`, and refuses a
+- `pai sim --background` and `pai sim stop`, on a fixed port.
+- `pai sim` writes what the lamp does, takes `light/command`, is at rest for `pai doctor`, and refuses a
   `body/mood` or `body/gaze` the body would drop.
-- `lm app check` of a folder names `app.json`, not `lamp-skill.json`.
-- `lm say 'words'`.
-- `lm mcp`: a gesture or move the body drops is the tool's error, not `sent`.
-- `lm sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.
+- `pai app check` of a folder names `app.json`, not `lamp-skill.json`.
+- `pai say 'words'`.
+- `pai mcp`: a gesture or move the body drops is the tool's error, not `sent`.
+- `pai sim`'s think slow answers a plan about as long as a lamp's, said to be a stand-in.
 
 ## 0.1.59 · not released yet
 
-- `lm ros2`: the lamp's topics and services through the local adapter, on this computer only unless `--lan`.
+- `pai ros2`: the lamp's topics and services through the local adapter, on this computer only unless `--lan`.
 
 ## 0.1.58 · 8 December 2026
 
-- `lm mcp`: the lamp as MCP tools, looking only unless allowed.
+- `pai mcp`: the lamp as MCP tools, looking only unless allowed.
 
 ## 0.1.57 · 8 December 2026
 
-- `lm info` and the coverage tool name the fields a message has.
+- `pai info` and the coverage tool name the fields a message has.
 
 ## 0.1.56 · 8 December 2026
 
-- `lm app`, `lm login` and `lm logout`: your app to the Store (made as 0.1.55, which was not published).
+- `pai app`, `pai login` and `pai logout`: your app to the Store (made as 0.1.55, which was not published).
 - The catalog keeps its backticks.
 
 ## 0.1.54 · 7 December 2026
 
-- A generated catalog of every topic and service: `lm info NAME`, `lamp.api`.
-- `lm sim` has every topic and answers every service.
+- A generated catalog of every topic and service: `pai info NAME`, `pai.api`.
+- `pai sim` has every topic and answers every service.
 
 ## 0.1.53 · 7 December 2026
 
-- `lm hello` finds your lamp on the network and nods it; `start.sh` gets there from nothing.
+- `pai hello` finds your lamp on the network and nods it; `start.sh` gets there from nothing.
 
 ## 0.1.50 and 0.1.51 · 3 December 2026
 
-- Mirror comes with the kit, so `lm mirror` shows `lm sim` in 3D; `lm echo --seconds`.
+- Mirror comes with the kit, so `pai mirror` shows `pai sim` in 3D; `pai echo --seconds`.
 
 ## 0.1.46 to 0.1.49 · 3 December 2026
 
-- `lm deploy` takes the library along to a lamp whose library is older (0.1.46).
+- `pai deploy` takes the library along to a lamp whose library is older (0.1.46).
 - Think fast and think slow say the answer only with `say`; the lamp as a plain argument (0.1.48).
-- `lm sim` holds moves to the lamp's reach and runs a deployed program with the library alone (0.1.49).
+- `pai sim` holds moves to the lamp's reach and runs a deployed program with the library alone (0.1.49).
 
 Earlier: see the repository's history.

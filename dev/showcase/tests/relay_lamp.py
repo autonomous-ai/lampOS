@@ -1,9 +1,9 @@
-"""A relay for testing a program on the real lamp when its trigger can't happen (nobody at the desk at
+"""A relay for testing a program on the real robot when its trigger can't happen (nobody at the desk at
 night): the program connects here, and gets the REAL lamp for everything (its services, its light, its
 clock, body/gesture, voice/state, every publish forwarded), except the senses a scenario scripts:
-room/presence, room/activity and room/stood_up. Nothing scripted ever reaches the real lamp's bus.
+room/presence, room/activity and room/stood_up. Nothing scripted ever reaches the real robot's bus.
 
-usage: LAMP=<your lamp> python tests/relay_lamp.py SCENARIO [--lamp <your lamp>]  (prints PORT n: the port to use as LAMP)
+usage: ROBOT=<your robot> python tests/relay_lamp.py SCENARIO [--robot <your robot>]  (prints PORT n: the port to use as ROBOT)
 scenarios: claps (two clap pairs on ears/sudden, at 3 s and 8 s; ears/sudden scripted), present (a face at the desk all along), arrive (empty desk 10 min, a face at 6 s), round (a face at the desk from the start; it
 leaves at FOCUS+20 s for 8 s and comes back), leave (a 50-minute sitting ends at 6 s, to the left)."""
 
@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import lamp  # noqa: E402
+import pai  # noqa: E402
 from fake_lamp import FakeBridge  # noqa: E402  (the kit's own fake bridge)
 
 SCRIPTED = {"room/presence": "lamp_msgs/RoomPresence", "room/activity": "lamp_msgs/RoomActivity",
@@ -30,8 +30,8 @@ SERVICES = ("body/mood", "body/gaze", "voice/say", "think/fast", "think/slow")
 class Relay(FakeBridge):
     def __init__(self, real: str, scripted_sounds: bool = False, fast: str | None = None) -> None:
         super().__init__()
-        self.real = lamp.connect(real)
-        if scripted_sounds:  # the sudden sounds come from the scenario, not the lamp's ears
+        self.real = pai.connect(real)
+        if scripted_sounds:  # the sudden sounds come from the scenario, not the robot's ears
             self.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
         for topic, schema in SCRIPTED.items():
             self.add_topic(topic, schema, kind="event" if topic == "room/stood_up" else "latest")
@@ -39,16 +39,16 @@ class Relay(FakeBridge):
             self.add_topic(topic, "json", kind="event" if topic in ("body/gesture", "ears/sudden", "think/slow/events") else "latest")
             try:
                 self.real.subscribe(topic, lambda m, topic=topic: self.emit(topic, m, keep=True))
-            except lamp.UnknownTopic:
+            except pai.UnknownTopic:
                 pass
         for service in SERVICES:
-            if service == "think/fast" and fast is not None:  # the lamp has no think.sock yet: a fixed line
+            if service == "think/fast" and fast is not None:  # the robot has no think.sock yet: a fixed line
                 self.add_service(service, lambda request: {"text": fast})
                 continue
             self.add_service(service, lambda request, service=service: self.real.call(service, request, timeout=120))
 
     def forward_published(self) -> None:
-        """Every message the program publishes goes on to the real lamp (light/request, its own topics)."""
+        """Every message the program publishes goes on to the real robot (light/request, its own topics)."""
         done = 0
         while True:
             time.sleep(0.05)
@@ -119,15 +119,15 @@ def scenario_leave(relay: Relay) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("scenario", choices=("claps", "present", "arrive", "round", "leave"))
-    parser.add_argument("--lamp", default=os.environ.get("LAMP"), help="the real lamp (default: $LAMP)")
-    parser.add_argument("--fast", help="answer think/fast here with this line (the lamp has none yet)")
+    parser.add_argument("--robot", default=os.environ.get("ROBOT"), help="the real robot (default: $ROBOT)")
+    parser.add_argument("--fast", help="answer think/fast here with this line (the robot has none yet)")
     parser.add_argument("--leave-at", type=float, default=40)
     parser.add_argument("--back-at", type=float, default=48)
     args = parser.parse_args()
     if not args.lamp:
-        parser.error("which lamp? set LAMP or give --lamp")
+        parser.error("which robot? set ROBOT or give --robot")
     relay = Relay(args.lamp, scripted_sounds=args.scenario == "claps", fast=args.fast)
-    print(f"relay: on port {relay.port}, the real lamp at {args.lamp}, scenario {args.scenario}", flush=True)
+    print(f"relay: on port {relay.port}, the real robot at {args.lamp}, scenario {args.scenario}", flush=True)
     print(f"PORT {relay.port}", flush=True)
     threading.Thread(target=relay.forward_published, daemon=True).start()
     if args.scenario == "claps":

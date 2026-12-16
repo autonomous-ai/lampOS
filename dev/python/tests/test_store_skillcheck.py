@@ -1,5 +1,5 @@
-"""The offline skill check `lm app check` runs on an app's skills (lamp.store.skillcheck, the SDK's
-`lamp skill check`): the repo's own skills pass it, and each thing the format refuses off the lamp
+"""The offline skill check `pai app check` runs on an app's skills (pai.store.skillcheck, the SDK's
+`lamp skill check`): the repo's own skills pass it, and each thing the format refuses off the robot
 is refused, with a line that says where. The SDK's tests (os/sdk/python/tests/test_skillcheck.py)
 for the kit, but its command's and its push's, which are the SDK's own."""
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from lamp.store.skillcheck import check
+from pai.store.skillcheck import check
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -82,7 +82,7 @@ def test_a_script_is_refused(tmp_path):
 
 
 def plays(*names: str) -> str:
-    """Rules whose `[[do]]` play these moves: the lamp loads them with the
+    """Rules whose `[[do]]` play these moves: the robot loads them with the
     skill, so a move that fails refuses the skill."""
     return 'version = "0.1.0"\n[permissions]\nlight = true\n' + "".join(f'[[do]]\nbody = {{ move = "{name}" }}\n' for name in names)
 
@@ -113,11 +113,11 @@ def test_the_packaged_format_schema_is_the_repositorys():
     docs = REPO / "os" / "docs" / "skill-format.schema.json"
     if not docs.is_file():
         pytest.skip("not in the repository")
-    packaged = Path(__file__).resolve().parents[1] / "src" / "lamp" / "store" / "skill-format.schema.json"
+    packaged = Path(__file__).resolve().parents[1] / "src" / "pai" / "store" / "skill-format.schema.json"
     assert packaged.read_bytes() == docs.read_bytes()
 
 
-# The lamp's own front-matter reading (lamp-skills' `front_matter`): what it
+# The robot's own front-matter reading (lamp-skills' `front_matter`): what it
 # refuses is refused here, never a false pass (the reviewer-lead's P2 on #3840).
 @pytest.mark.parametrize(
     "md, says",
@@ -144,7 +144,7 @@ def test_nothing_in_a_folder_makes_the_check_raise(tmp_path):
     (folder / "sounds" / "dir.wav").mkdir()
     errors = check(folder).errors
     assert "SKILL.md: not UTF-8 text (saved as UTF-16, say)" in errors
-    assert "moves/gone.json: a link; the lamp never reads through one" in errors
+    assert "moves/gone.json: a link; the robot never reads through one" in errors
     assert "sounds/dir.wav: not a file" in errors
     bom = skill(tmp_path / "bom", md="\ufeff---\nname: bom\ndescription: A.\n---\n")
     assert any("byte-order mark" in line for line in check(bom).errors)
@@ -192,7 +192,7 @@ def test_moves_are_held_as_the_body_holds_them(tmp_path):
 
 
 def test_a_recorded_move_the_skill_does_not_play_is_a_warning_never_stricter_than_the_lamp(tmp_path):
-    """The lamp installs a skill whose unplayed moves/ files fail the body's
+    """The robot installs a skill whose unplayed moves/ files fail the body's
     check and leaves them out of `play`: the check says so, and goes on."""
     folder = skill(tmp_path / "recorded")
     (folder / "moves").mkdir()
@@ -205,7 +205,7 @@ def test_a_recorded_move_the_skill_does_not_play_is_a_warning_never_stricter_tha
     assert not [line for line in report.warnings if line.startswith("moves/ok.json")]
     # Played by the skill's own rules, the same file refuses the skill.
     played = check(skill(tmp_path / "played", rules=plays("far")))
-    assert played.ok  # no file: the rule's move is missing is the lamp's load to say
+    assert played.ok  # no file: the rule's move is missing is the robot's load to say
     (tmp_path / "played" / "moves").mkdir()
     (tmp_path / "played" / "moves" / "far.json").write_text(json.dumps(move("far", frames=[[0] * 5, [300, 0, 0, 0, 0], [0] * 5, [0] * 5, [0] * 5])))
     assert any(line.startswith("moves/far.json") and "farther than" in line for line in check(tmp_path / "played").errors)
@@ -231,7 +231,7 @@ def test_links_the_lamp_reads_are_refused_and_others_warned(tmp_path):
     (folder / "skill.toml").write_text('version = "1.0.0"\n')
     (folder / "notes.md").symlink_to(source / "SKILL.md")
     report = check(folder)
-    assert "SKILL.md: a link; the lamp never reads through one" in report.errors
+    assert "SKILL.md: a link; the robot never reads through one" in report.errors
     assert any(line.startswith("notes.md: a link") for line in report.warnings)
 
 
@@ -241,7 +241,7 @@ def test_an_unknown_top_level_key_is_named_plainly(tmp_path):
 
 
 def test_the_first_name_line_is_the_name_even_empty(tmp_path):
-    # The lamp's `find_map` stops at the first `name:` line.
+    # The robot's `find_map` stops at the first `name:` line.
     report = check(skill(tmp_path / "e", md="---\nname:\nname: e\ndescription: A.\n---\n"))
     assert any("has no name" in line for line in report.errors), report.errors
 
@@ -280,14 +280,14 @@ def test_a_look_step_needs_the_picture_as_the_lamp_reads_it(tmp_path):
 def test_a_format_the_lamp_doesnt_read_is_refused_by_name(tmp_path):
     report = check(skill(tmp_path / "f3", rules='format = 3\nversion = "1.0.0"\n'))
     assert any("format 3" in line for line in report.errors), report.errors
-    # The lamp reads format as a u32: 2.0 is "invalid type: floating point" there (Fourteen's P3).
+    # The robot reads format as a u32: 2.0 is "invalid type: floating point" there (Fourteen's P3).
     float_two = check(skill(tmp_path / "f20", rules='format = 2.0\nversion = "1.0.0"\n'))
     assert any("format 2.0" in line for line in float_two.errors), float_two.errors
 
 
-# A skill whose task hands a script to the lamp's agent (`do.task`, format 2): the lamp takes it from a pushed
-# package (a lamp on 13 Nov, stable 12587: `blue-task`, asks light, on), so the check off the lamp must never
-# refuse what the lamp accepts, and must refuse what the lamp refuses in the lamp's own words
+# A skill whose task hands a script to the robot's agent (`do.task`, format 2): the robot takes it from a pushed
+# package (a robot on 13 Nov, stable 12587: `blue-task`, asks light, on), so the check off the robot must never
+# refuse what the robot accepts, and must refuse what the robot refuses in the robot's own words
 # (crates/skills lib.rs `do.task` rules, task.rs `run_ok` and `grants_of`).
 TASK_RULES = (
     'format = 2\nversion = "1.0.0"\ngrants = ["light"]\ntool = "blue_task"\n\n[permissions]\nlight = true\n\n'
@@ -349,7 +349,7 @@ def test_a_script_with_no_task_is_still_refused(tmp_path):
     "rules, says",
     [
         (TASK_RULES + '[[do]]\ntask = { task = "again", run = "scripts/main.py" }\n', "one task"),
-        (TASK_RULES.replace('grants = ["light"]\n', ""), None),  # no grants listed: the lamp takes a task with none
+        (TASK_RULES.replace('grants = ["light"]\n', ""), None),  # no grants listed: the robot takes a task with none
         ('version = "1.0.0"\ngrants = ["light"]\n[[do]]\nsay = "Hi."\n', "only beside one"),
         (TASK_RULES.replace('["light"]', '["skills"]'), "never a script's"),
         (TASK_RULES.replace('["light"]', '["telepathy"]'), "is not a grant"),
@@ -396,7 +396,7 @@ MORNING_MAIL = (
 
 @pytest.mark.parametrize("run", ["scripts//main.py", "scripts/./main.py", "scripts/main.py/"])
 def test_a_run_the_lamp_folds_to_a_plain_path_passes(tmp_path, run):
-    # Rust's Path::components drops empty and "." parts, so the lamp takes these as scripts/main.py.
+    # Rust's Path::components drops empty and "." parts, so the robot takes these as scripts/main.py.
     report = check(task_skill(tmp_path / "blue-task", rules=TASK_RULES.replace("scripts/main.py", run)))
     assert report.ok, report.errors
 

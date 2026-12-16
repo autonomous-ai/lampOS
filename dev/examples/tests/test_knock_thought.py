@@ -7,8 +7,8 @@ import sys
 import threading
 import time
 
-import lamp
-from lamp.testing import FakeBody, FakeRing, lamp_bridge
+import pai
+from pai.testing import FakeBody, FakeRing, lamp_bridge
 import pytest
 
 # GitHub's hosted macOS runner holds a thread up for as long as 2 s (python/tests/conftest.py).
@@ -30,7 +30,7 @@ def running():
     def start():
         process = subprocess.Popen(
             [sys.executable, str(SOURCE)],
-            env=dict(os.environ, LAMP=f"127.0.0.1:{bridge.port}"),
+            env=dict(os.environ, ROBOT=f"127.0.0.1:{bridge.port}"),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )
         processes.append(process)
@@ -126,7 +126,7 @@ def test_callback_keeps_one_knock_without_blocking(load):
     assert example.knocks.qsize() == 1
 
 
-@pytest.mark.parametrize("answer", ["", " \n ", lamp.Timeout("slow"), lamp.ServiceError("off")])
+@pytest.mark.parametrize("answer", ["", " \n ", pai.Timeout("slow"), pai.ServiceError("off")])
 def test_empty_or_failed_model_uses_one_fallback(load, monkeypatch, answer):
     example = load("knock_thought")
 
@@ -136,5 +136,5 @@ def test_empty_or_failed_model_uses_one_fallback(load, monkeypatch, answer):
             raise answer
         return answer
 
-    monkeypatch.setattr(lamp, "think_fast", model)
+    monkeypatch.setattr(pai, "think_fast", model)
     assert example.thought() == "Knock heard. Carry on, you are doing fine."

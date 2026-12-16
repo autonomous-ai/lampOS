@@ -711,7 +711,7 @@ async fn a_topic_on_the_bus_before_stays_when_its_client_goes() {
 }
 
 /// A topic a program made and declared `latest` is its state: its channel
-/// and kept value stay once its last publisher goes (a tester's `lm pub
+/// and kept value stay once its last publisher goes (a tester's `pai pub
 /// --latest` value was gone 12 s after). One declared `event` still goes,
 /// as an undeclared one does.
 #[tokio::test]
@@ -1727,9 +1727,9 @@ async fn the_bridge_says_what_it_is_in_server_info_and_on_get_version() {
     let lamp = Lamp::start_configured(
         |_, _| {},
         |config| {
-            config.apps.library = vec![("lamp/__init__.py".into(), Vec::new())];
+            config.apps.library = vec![("pai/__init__.py".into(), Vec::new())];
             config.apps.pyproject =
-                Some(b"[project]\nname = \"lampos-kit\"\nversion = \"0.1.0\"\n".to_vec());
+                Some(b"[project]\nname = \"physical-ai\"\nversion = \"0.1.0\"\n".to_vec());
         },
     )
     .await;
@@ -1737,7 +1737,7 @@ async fn the_bridge_says_what_it_is_in_server_info_and_on_get_version() {
     let fields = json!({
         "bridge_version": version,
         "bridge_commit": commit,
-        "library": "lampos-kit",
+        "library": "physical-ai",
         "library_version": "0.1.0",
     });
     // In serverInfo's metadata, beside the bus's root, every value a string.
@@ -1951,7 +1951,7 @@ async fn only_a_topic_that_keeps_its_value_gives_one_on_subscribe() {
 }
 
 /// A lamp library of the standard library alone, for the tests: `connect()`
-/// reads `LAMP`, `publish()` advertises a channel and sends on it, as the
+/// reads `ROBOT`, `publish()` advertises a channel and sends on it, as the
 /// real library does (`dev/python`).
 const FAKE_LAMP: &str = r#"
 import base64, json, os, socket, struct
@@ -1987,11 +1987,11 @@ class Lamp:
         self._send(2, struct.pack("<BI", 1, self.channels[topic]) + json.dumps(value).encode())
 
 def connect(address=None):
-    return Lamp(address or os.environ["LAMP"])
+    return Lamp(address or os.environ["ROBOT"])
 "#;
 
 fn fake_library() -> Vec<(String, Vec<u8>)> {
-    vec![("lamp/__init__.py".into(), FAKE_LAMP.as_bytes().to_vec())]
+    vec![("pai/__init__.py".into(), FAKE_LAMP.as_bytes().to_vec())]
 }
 
 /// `apps/deploy`'s request for `files`, each as base64.
@@ -2092,9 +2092,9 @@ async fn a_deployed_program_runs_publishes_and_logs() {
     let mut client = Client::connect(&lamp).await;
     let main = r#"
 import time
-import lamp
+import pai
 from helper import greeting
-me = lamp.connect()
+me = pai.connect()
 n = 0
 while True:
     me.publish("kit/hello", {"n": n})
@@ -2210,7 +2210,7 @@ async fn a_program_in_namespaces_of_its_own_sees_only_its_own_processes() {
     let main = format!(
         r#"
 import os, signal, time
-import lamp
+import pai
 # This fixture accepts TERM even when util-linux 2.37's unshare passes on
 # SIG_IGN. Keep the stop deadline and namespace assertions exercised there.
 signal.signal(signal.SIGTERM, signal.SIG_DFL)
@@ -2221,7 +2221,7 @@ try:
 except OSError:
     reached = False
 print("pids", pids, "reached", reached, flush=True)
-me = lamp.connect()
+me = pai.connect()
 while True:
     me.publish("kit/seen", {{"pids": pids, "me": os.getpid(), "reached": reached}})
     time.sleep(0.1)
@@ -2646,7 +2646,7 @@ async fn a_deployed_program_with_the_real_lamp_library_publishes() {
     let lamp = Lamp::start_with(|_, _| {}, None).await;
     let mut heard = lamp.bus.subscribe("kit/real", "fixture").unwrap();
     let mut client = Client::connect(&lamp).await;
-    let main = "import time\nimport lamp\nlamp.connect()\nn = 0\nwhile True:\n    lamp.publish('kit/real', {'n': n})\n    n += 1\n    time.sleep(0.1)\n";
+    let main = "import time\nimport pai\npai.connect()\nn = 0\nwhile True:\n    pai.publish('kit/real', {'n': n})\n    n += 1\n    time.sleep(0.1)\n";
     client
         .call(
             "apps/deploy",

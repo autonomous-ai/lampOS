@@ -9,12 +9,12 @@ import time
 
 import pytest
 
-import lamp
-from lamp.client import _Outbox
+import pai
+from pai.client import _Outbox
 from conftest import STALL
 
 
-def stall(conn: lamp.Lamp) -> threading.Event:
+def stall(conn: pai.Lamp) -> threading.Event:
     """The writer stalls on its next frame, as on a stalled network, until the event is set."""
     release = threading.Event()
     real_send = conn._ws.send
@@ -35,13 +35,13 @@ def until(ready, timeout: float = 3.0) -> None:
 
 
 def test_a_call_timeout_bounds_its_wait_to_be_sent(bridge, monkeypatch):
-    monkeypatch.setattr(lamp.client, "_OUTBOX", 1)  # one data frame may wait
-    conn = lamp.connect("127.0.0.1", bridge.port)
+    monkeypatch.setattr(pai.client, "_OUTBOX", 1)  # one data frame may wait
+    conn = pai.connect("127.0.0.1", bridge.port)
     release = stall(conn)
     conn.publish("my/topic", {"n": 0})  # its advertise stalls the writer; the message fills the room
     until(lambda: conn._outbox._sending)
     started = time.monotonic()
-    with pytest.raises(lamp.Timeout, match="voice/say could not be sent within 0.05 s"):
+    with pytest.raises(pai.Timeout, match="voice/say could not be sent within 0.05 s"):
         conn.call("voice/say", {"text": "Hi"}, timeout=0.05)
     assert time.monotonic() - started < 0.3 + STALL
     assert conn._calls == {}  # the call that was never sent is gone
@@ -53,10 +53,10 @@ def test_a_call_timeout_bounds_its_wait_to_be_sent(bridge, monkeypatch):
 
 
 def test_a_call_timeout_still_bounds_the_answer(bridge):
-    conn = lamp.connect("127.0.0.1", bridge.port)
+    conn = pai.connect("127.0.0.1", bridge.port)
     release = stall(conn)
     started = time.monotonic()
-    with pytest.raises(lamp.Timeout, match="voice/say did not answer within 0.05 s"):
+    with pytest.raises(pai.Timeout, match="voice/say did not answer within 0.05 s"):
         conn.call("voice/say", {"text": "Hi"}, timeout=0.05)  # sent at once; its answer can't come
     assert time.monotonic() - started < 0.3 + STALL
     assert conn._calls == {}
@@ -104,24 +104,24 @@ def test_a_deadline_spent_while_waiting_for_the_lock_is_not_admitted():
 
 def test_a_call_whose_deadline_passes_while_it_is_made_is_never_sent(bridge, monkeypatch):
     # Variant 3: slow encoding spends the budget before the frame is queued.
-    real_encode = lamp.client._encode
+    real_encode = pai.client._encode
 
     def slow_encode(value, what):
         time.sleep(0.1)
         return real_encode(value, what)
 
-    conn = lamp.connect("127.0.0.1", bridge.port)
-    monkeypatch.setattr(lamp.client, "_encode", slow_encode)
-    with pytest.raises(lamp.Timeout, match="voice/say could not be sent within 0.05 s"):
+    conn = pai.connect("127.0.0.1", bridge.port)
+    monkeypatch.setattr(pai.client, "_encode", slow_encode)
+    with pytest.raises(pai.Timeout, match="voice/say could not be sent within 0.05 s"):
         conn.call("voice/say", {"text": "too late"}, timeout=0.05)
-    monkeypatch.setattr(lamp.client, "_encode", real_encode)
+    monkeypatch.setattr(pai.client, "_encode", real_encode)
     assert conn.call("voice/say", {"text": "in time"}) == {"outcome": "spoken"}
     assert bridge.calls == [("voice/say", {"text": "in time"})]  # the late one never went out
     conn.close()
 
 
 def test_with_a_stalled_writer_a_listen_loop_does_not_grow_the_queue(bridge):
-    conn = lamp.connect("127.0.0.1", bridge.port)
+    conn = pai.connect("127.0.0.1", bridge.port)
     release = stall(conn)
     first = conn.listen("voice/heard")
     # Wait until the writer has its subscribe: an unsubscribe takes back one still queued, and
@@ -139,24 +139,24 @@ def test_with_a_stalled_writer_a_listen_loop_does_not_grow_the_queue(bridge):
 
 
 def test_a_full_control_queue_ends_the_connection_and_says_why(bridge, monkeypatch):
-    monkeypatch.setattr(lamp.client, "_CONTROLS", 2)
-    conn = lamp.connect("127.0.0.1", bridge.port)
+    monkeypatch.setattr(pai.client, "_CONTROLS", 2)
+    conn = pai.connect("127.0.0.1", bridge.port)
     release = stall(conn)
     conn.listen("voice/heard")  # its subscribe stalls the writer
     until(lambda: conn._outbox._sending)
     conn.listen("room/presence")
     conn.listen("body/joint_states")  # the control queue is full now
-    with pytest.raises(lamp.NotConnected, match="fell behind: 2 subscription changes waited"):
+    with pytest.raises(pai.NotConnected, match="fell behind: 2 subscription changes waited"):
         conn.listen("air/state")
     until(lambda: conn.closed)
-    with pytest.raises(lamp.NotConnected, match="fell behind"):
+    with pytest.raises(pai.NotConnected, match="fell behind"):
         conn.call("voice/say", {"text": "Hi"})
     release.set()
 
 
 def test_queue_size_1_keeps_the_newest_without_a_warning(caplog):
     """A guide drive, 3 Dec: the Stretch reminder, which asks for the newest only, warned of drops."""
-    from lamp.client import _Inbox
+    from pai.client import _Inbox
 
     for size, warned in ((1, False), (2, True)):
         caplog.clear()

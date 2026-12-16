@@ -1,5 +1,5 @@
 """A package's tar entries byte for byte as lamp-skills writes them, from the SDK's lampos.push
-(`MANIFEST`, `_entry`), so one folder packs to one SHA-256 with lm, the SDK and lamp-skills."""
+(`MANIFEST`, `_entry`), so one folder packs to one SHA-256 with pai, the SDK and lamp-skills."""
 
 from __future__ import annotations
 

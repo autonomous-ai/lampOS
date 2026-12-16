@@ -13,7 +13,7 @@ import re
 import time
 from unittest.mock import patch
 
-import lamp
+import pai
 
 ROOT = Path(__file__).resolve().parent
 READ_ONLY = ("01-connect.md", "02-topics.md", "07-camera-and-mic.md")
@@ -26,11 +26,11 @@ def deny(*args, **kwargs):
 def run(host):
     rows = []
     with contextlib.ExitStack() as guard:
-        guard.enter_context(patch.dict(os.environ, {"LAMP": host}))
-        guard.enter_context(patch.object(logging.getLogger("lamp"), "disabled", True))
+        guard.enter_context(patch.dict(os.environ, {"ROBOT": host}))
+        guard.enter_context(patch.object(logging.getLogger("pai"), "disabled", True))
         for name in ("call", "publish", "move", "think_fast", "think_slow"):
-            guard.enter_context(patch.object(lamp, name, deny))
-            guard.enter_context(patch.object(lamp.Lamp, name, deny))
+            guard.enter_context(patch.object(pai, name, deny))
+            guard.enter_context(patch.object(pai.Lamp, name, deny))
         for name in READ_ONLY:
             source = (ROOT / name).read_bytes()
             blocks = re.findall(r"^```python\n(.*?)^```", source.decode(), re.M | re.S)
@@ -46,7 +46,7 @@ def run(host):
             except Exception as error:
                 row.update(status="FAIL", error=type(error).__name__)
             finally:
-                lamp.close()
+                pai.close()
             row.update(elapsed_ms=round((time.monotonic() - started) * 1000, 3), output=output.getvalue().splitlines())
             rows.append(row)
     return {"schema": "lamp-tutorial-readonly/1", "passed": all(r["status"] == "PASS" for r in rows), "rows": rows}

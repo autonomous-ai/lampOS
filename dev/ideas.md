@@ -2,11 +2,11 @@
 
 Each one moves, lights up or talks in the room. Pick one, start from the page it names and make it
 yours. Each says what it uses: a Physical Skill's steps, or topics and services from the
-[reference](reference/). In Python, `lamp.gesture` and `lamp.move` are `body/mood`, `lamp.light`
-is `light/request` and `lamp.say` is `voice/say` ([all the helpers](concepts.md#python-helpers)).
+[reference](reference/). In Python, `pai.gesture` and `pai.move` are `body/mood`, `pai.light`
+is `light/request` and `pai.say` is `voice/say` ([all the helpers](concepts.md#python-helpers)).
 
 All but 11 also run on the [simulated lamp](README.md#1-set-up), where the brains answer fixed lines and you
-call a skill with `lm call skills/call`. `lm deploy` (18) needs a real lamp.
+call a skill with `pai call skills/call`. `pai deploy` (18) needs a real lamp.
 
 ## No code: Physical Skills
 
@@ -25,7 +25,7 @@ call a skill with `lm call skills/call`. `lm deploy` (18) needs a real lamp.
 10. **Red light, green light:** it glows green and turns away while you creep closer, then turns back glowing red; move now and it shakes its head: "I saw you!" `light/request`, `body/mood`, `humans/faces/tracked`, `voice/say`. Start from [Look this way](examples/turn_to_face.py).
 11. **Boop:** push it gently and let go; it shakes it off and laughs. `body/hand`, `body/mood` (`headshake`, `laugh`). Start from [Hello nod](showcase/hello-nod/README.md).
 12. **Puppet show:** your keyboard plays it: the arrows look left, right and up, the space bar nods. `body/mood`, `body/gesture`. Start from [A curious look](examples/new_gesture.py).
-13. **Terminal portrait:** smile; it counts "three, two, one" as its ring steps down, then your face appears in the terminal in grey characters, saved nowhere. `camera/jpeg` with `lamp.thumbnail`, `light/request`, `voice/say`. Start from [Camera and microphone](tutorials/07-camera-and-mic.md).
+13. **Terminal portrait:** smile; it counts "three, two, one" as its ring steps down, then your face appears in the terminal in grey characters, saved nowhere. `camera/jpeg` with `pai.thumbnail`, `light/request`, `voice/say`. Start from [Camera and microphone](tutorials/07-camera-and-mic.md).
 
 ## With a brain: think fast and think slow
 
@@ -41,4 +41,4 @@ call a skill with `lm call skills/call`. `lm deploy` (18) needs a real lamp.
 
 ## Two lamps
 
-20. **Lamp telephone:** pet your lamp's head, and your teammate's lamp across the room nods and glows in your colour. `controls/pet` on one lamp; `body/mood` and `light/request` on the other, each lamp with its own `lamp.connect`. Start from [Connect](tutorials/01-connect.md).
+20. **Lamp telephone:** pet your lamp's head, and your teammate's lamp across the room nods and glows in your colour. `controls/pet` on one lamp; `body/mood` and `light/request` on the other, each lamp with its own `pai.connect`. Start from [Connect](tutorials/01-connect.md).

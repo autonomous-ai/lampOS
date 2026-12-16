@@ -1,6 +1,6 @@
 name: lampOS guide parity
 
-# The guide's programs (dev) on the virtual lamp (`lm sim`), compared with the real lamp's
+# The guide's programs (dev) on the virtual lamp (`pai sim`), compared with the real lamp's
 # recordings kept in os/tools/guide-parity/real/. No lamp, no Rust build.
 #
 # The split with the kit's own CI (lampos-dev.yml, #9430), so no test runs twice: that one runs the
@@ -43,5 +43,5 @@ jobs:
         run: python -m pip install -e dev/python pytest
       - name: the recorder's and comparer's tests
         run: python -m pytest -q -p no:cacheprovider os/tools/guide-parity
-      - name: every program on lm sim, against the real lamp's recordings
+      - name: every program on pai sim, against the real lamp's recordings
         run: python os/tools/guide-parity/run.py

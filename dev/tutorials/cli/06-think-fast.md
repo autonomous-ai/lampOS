@@ -2,22 +2,22 @@
 
 ## Background
 
-Think fast gets one quick line from the lamp's chat model, in the lamp's character.
+Think fast gets one quick line from the robot's chat model, in the robot's character.
 Nothing is spoken, and no tools run.
 
 ```sh
-lm fast 'Give me one short desk-break tip.'
+pai fast 'Give me one short desk-break tip.'
 ```
 
 It prints:
 
 ```text
-Time for a short walk.
+This is a stand-in answer: no model runs on the simulated robot.
 ```
 
-A real lamp writes its own.
+This is the output of `pai sim`. A real robot writes its own.
 
-`--say` has the lamp say it too. `--no-persona` drops the lamp's character.
-`lm doctor` says whether think fast is on.
+`--say` has the robot say it too. `--no-persona` drops the robot's character.
+`pai doctor` says whether think fast is on.
 
 Next → [Think slow](07-think-slow.md)

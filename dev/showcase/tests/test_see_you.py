@@ -1,4 +1,4 @@
-"""see-you on the fake lamp: think fast's line for the moment, said word for word as the lamp looks their way
+"""see-you on the fake lamp: think fast's line for the moment, said word for word as the robot looks their way
 (a look asked as a skill's, its head lifting), once; a plain goodbye when think fast writes nothing; the
 goodbye still said when the body drops the look."""
 
@@ -19,7 +19,7 @@ def test_now_thinks_a_line_turns_and_says_it(fake, run):
     assert "50 minutes" in prompt["prompt"] and "stuffy" in prompt["prompt"] and "system" in prompt
     assert fake.says == [fake.think_fast_text]
     assert calls(fake, "voice/say")[0] == {"text": fake.think_fast_text, "exact": True, "expires_in_ms": 8000}
-    assert moves(fake, "see-you")[0]["frames"][1][2] < 0  # toward the left: base yaw to the lamp's left
+    assert moves(fake, "see-you")[0]["frames"][1][2] < 0  # toward the left: base yaw to the robot's left
     request = requests(fake, "see-you")[0]
     assert (request["source"], request["priority"]) == ("skill:see-you", "skill")
     assert "over" in states(fake, "see-you")  # the look, played whole before it ended
@@ -61,12 +61,12 @@ def test_it_says_goodbye_once_after_a_long_sitting_only(fake, run):
 
 
 def test_the_goodbye_can_begin_before_it_expires(fake, run):
-    # The lead's walk on a lamp, 3 Dec: --now printed "See you later. {'outcome': 'expired'}". Asked
+    # The lead's walk on a robot, 3 Dec: --now printed "See you later. {'outcome': 'expired'}". Asked
     # quiet, under priority 8, it waited for the voice's 15 s quiet gate, past its own 8 s to begin.
     program = run("see-you", "--now")
     assert program.ends(20) == 0, program.lines
     request = calls(fake, "voice/say")[0]
-    gate = 0  # not quiet: an exact line waits only while someone talks with the lamp
+    gate = 0  # not quiet: an exact line waits only while someone talks with the robot
     if request.get("quiet"):
         gate = URGENT_QUIET_GATE_MS if request.get("priority", NORMAL_PRIORITY) >= URGENT_FROM else QUIET_GATE_MS
     assert request["expires_in_ms"] > gate, request

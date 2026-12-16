@@ -20,13 +20,13 @@ def test_six_pages_each_short_with_a_real_lamp_and_a_next_link():
         opening = re.match(r"^# [^\n]+\n\n## Background\n\n(.*?)\n\n", text, re.S)
         assert opening, f"{name}: the title, then Background"
         assert 2 <= len(opening.group(1).splitlines()) <= 3, name
-        assert "**A real lamp" in text and re.search(r"skills/call|They leave|no plan", text), name
+        assert "**A real robot" in text and re.search(r"skills/call|They leave|no plan", text), name
         next_link = re.search(r"^Next → \[.+\]\(([^)]+)\)\s*$", text, re.M)
         assert next_link and text.rstrip().endswith(next_link.group(0).strip()), name
         assert (SKILLS / next_link.group(1)).is_file(), name
         for block in re.findall(r"^```sh\n(.*?)^```$", text, re.S | re.M):
             for command in filter(str.strip, block.splitlines()):
-                assert command.startswith("lm "), f"{name}: {command}"
+                assert command.startswith("pai "), f"{name}: {command}"
         assert "\n$ " not in text and "```console" not in text, f"{name}: a command a reader can't paste as it stands"
 
 

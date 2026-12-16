@@ -5,7 +5,7 @@ import random
 import time
 from collections import deque
 
-import lamp
+import pai
 
 loud = deque(maxlen=100)         # (when, dB over the room's quiet), 10 a second
 music = deque(maxlen=24)         # (when, music or not), about twice a second
@@ -55,10 +55,10 @@ def sway(beat, size):
 
 
 def dance_when_it_fits():
-    lamp.connect()
-    lamp.subscribe("ears/level", hear)
-    lamp.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.3)))
-    lamp.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
+    pai.connect()
+    pai.subscribe("ears/level", hear)
+    pai.subscribe("ears/classes", lambda m: music.append((time.monotonic(), m.get("scores", {}).get("music", 0) >= 0.3)))
+    pai.subscribe("voice/state", lambda m: seen.update(voice=(m, time.monotonic())))
     moves, rest_until = 0, 0.0                       # moves danced to this song; resting until
     while True:
         time.sleep(0.5)
@@ -76,9 +76,9 @@ def dance_when_it_fits():
         frames, step_ms = sway(beat, size)
         print(f"dancing: a beat of {beat:.2f} s ({60 / beat:.0f} a minute), size {size:.2f}, {len(frames)} frames")
         try:                                         # a skill's: it gives way the moment someone talks
-            lamp.move(frames, step_ms=step_ms, name="little-dance", source="skill:little-dance", priority="skill")
+            pai.move(frames, step_ms=step_ms, name="little-dance", source="skill:little-dance", priority="skill")
             print("  danced")
-        except lamp.LampError as e:                  # the body dropped it, and says why: the dance stops there
+        except pai.LampError as e:                  # the body dropped it, and says why: the dance stops there
             print("  the dance stopped:", e)
         moves, rest_until = moves + 1, time.monotonic() + random.uniform(15, 35)
 

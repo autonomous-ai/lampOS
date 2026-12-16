@@ -244,7 +244,7 @@ def bounded_seconds(value):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog=
         "Speaks Hello and product help, asks for one nod, clears one gaze sample, and runs short model/agent prompts. "
-        "Run only in the lamp holder's test window. No payloads are printed or saved.")
+        "Run only in the robot holder's test window. No payloads are printed or saved.")
     parser.add_argument("host", help="lamp-xxxx.local (or a loopback fake bridge)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--observe-seconds", type=bounded_seconds, default=3.0)

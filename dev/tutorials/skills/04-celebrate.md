@@ -2,10 +2,12 @@
 
 ## Background
 
-Say "I did it!" and the lamp cheers with you:
+Say "I did it!" and the robot cheers with you:
 a happy move, a bright light and one joyful line.
 
-**A real lamp:** say it. Simulated lamp: `lm call skills/call '{"name":"celebrate"}'`.
+Use a robot or the [full virtual lamp](../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
+
+**A real robot:** say it. Simulated lamp: `pai call skills/call '{"name":"celebrate"}'`.
 
 Make a folder named `celebrate` with these two files.
 
@@ -14,7 +16,7 @@ Make a folder named `celebrate` with these two files.
 ```markdown
 ---
 name: celebrate
-description: Call when the person tells you they did something they're proud of ("I did it!", "I finished it", "we won"). The lamp cheers with a happy move and a bright light, and you cheer them on yourself, in one short joyful line, in this same turn.
+description: Call when the person tells you they did something they're proud of ("I did it!", "I finished it", "we won"). The robot cheers with a happy move and a bright light, and you cheer them on yourself, in one short joyful line, in this same turn.
 when: When the person says they did something they're proud of. Only then.
 ---
 
@@ -46,7 +48,7 @@ say = "Cheer them on in one short, joyful line about what they just did. Then st
 Check and push it:
 
 ```sh
-lm skill check celebrate
+pai skill check celebrate
 ```
 
 It prints:
@@ -56,14 +58,14 @@ celebrate 1.0.0: ready to push. It may use: speak, light, body. The voice's mode
 ```
 
 ```sh
-lm skill push celebrate
+pai skill push celebrate
 ```
 
 It prints:
 
 ```text
 pushed celebrate 1.0.0 (on)
-  it moves the lamp's body; changes the light; speaks and plays sounds
+  it moves the robot's body; changes the light; speaks and plays sounds
 ```
 
 Say **"Hey Lamp, I did it!"**
