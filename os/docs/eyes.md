@@ -3165,10 +3165,22 @@ off nothing is declared, written or said. Code:
   was written under a hold, in place or beside, said or not, even before
   the stream's first frame was said, goes at the first turn after that
   hold ends or changes.
-- **Its cost.** No decode and no encode: a header read, one write of the
-  frame into memory (tmpfs), a mode set, a rename, and one small message,
-  25 times a second, every frame the camera makes. The looks are
-  unchanged.
+- **Its cost.** No decode and no encode: a header read, the frame's
+  SHA-256 for the message (#10823), one write of the frame into memory
+  (tmpfs), a mode set, a rename, and one small message, 25 times a second,
+  every frame the camera makes. The looks are unchanged. The digest runs on
+  the CPU's own SHA-256 instructions (ARMv8's SHA2 on the lamp's A55 and
+  A76), found at run time: the workspace's `sha2` has its `asm` feature on,
+  which on aarch64 turns on sha2's own code for them.
+  Without it the crate's portable code hashed each frame. On the test lamp
+  (lamp-9e5f, 16 Dec, `shabench`, 106,496 bytes, p50 of 500, three rounds)
+  a frame's digest took 1,044 µs on an A55 against 194 µs with the
+  instructions, 2.13 points of a core saved at 25 frames a second, and
+  530 µs against 97 µs on an A76, 1.08 points. The digest is the same
+  either way (`camera_image`'s tests hold it to SHA-256 written out). The
+  eyes' start line says whether the CPU has them, the CPU's ability and not
+  the build's: `camera/image said on the bus: ...; this CPU has SHA-256
+  instructions: yes` (`no` on a CPU without them, such as a Raspberry Pi 4).
 - **Who reads it.** pai-seen (#10393), and the voice (#10242): subscribed
   as `voice_look` only while a look waits for its frame (the eyes then keep
   their camera as it is), it takes a look's picture from the topic, never
