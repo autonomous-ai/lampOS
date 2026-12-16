@@ -1,6 +1,6 @@
 """catalog.json, which `sdk/reference/gen.py` writes beside this: every topic and service of the
 reference by name, each with what it is, its fields and an example. What stays on the lamp is
-not in it (only how many: `stays_on_the_lamp`)."""
+not in it (only how many: `stays_on_the_robot`)."""
 
 from __future__ import annotations
 

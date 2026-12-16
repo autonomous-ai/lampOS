@@ -1,9 +1,9 @@
-// Every topic and service by name, for an editor to complete: lampos-kit's `api`.
+// Every topic and service by name, for an editor to complete: `api` from @autonomous-ai/physical-ai.
 //
-//   import * as lamp from "lampos-kit";
-//   await lamp.connect("lamp-xxxx.local");
-//   console.log(await lamp.api.topics.room_presence.latest());
-//   console.log(await lamp.api.services.voice_say.call({ text: "Hello" }));
+//   import * as pai from "@autonomous-ai/physical-ai";
+//   await pai.connect("lamp-xxxx.local");
+//   console.log(await pai.api.topics.room_presence.latest());
+//   console.log(await pai.api.services.voice_say.call({ text: "Hello" }));
 //
 // Made by sdk/reference/gen.py from the same sources as the reference; do not edit by hand.
 

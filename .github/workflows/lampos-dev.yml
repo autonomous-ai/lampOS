@@ -242,14 +242,14 @@ jobs:
           git archive HEAD README.md os skills sdk models team/builders | tar -x -C "$RUNNER_TEMP/kit-source"
           echo "KIT_ROOT=$RUNNER_TEMP/kit-source" >> "$GITHUB_ENV"
           python -m venv "$RUNNER_TEMP/kit-venv"
-          echo "LAMP_PYTHON=$RUNNER_TEMP/kit-venv/bin/python" >> "$GITHUB_ENV"
-      # The simulated lamp the tests run against is the kit's own pai sim, from its wheel.
+          echo "PAI_PYTHON=$RUNNER_TEMP/kit-venv/bin/python" >> "$GITHUB_ENV"
+      # The simulated robot the tests run against is the kit's own pai sim, from its wheel.
       - name: Install the kit's wheel for pai sim
         run: |
           cd "$KIT_ROOT"
-          "$LAMP_PYTHON" -m pip install build
-          "$LAMP_PYTHON" -m build --wheel sdk/python --outdir "$RUNNER_TEMP/kit-dist"
-          "$LAMP_PYTHON" -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
+          "$PAI_PYTHON" -m pip install build
+          "$PAI_PYTHON" -m build --wheel sdk/python --outdir "$RUNNER_TEMP/kit-dist"
+          "$PAI_PYTHON" -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
       - name: Every topic and service by name against pai sim, and the two libraries together
         run: |
           cd "$KIT_ROOT/sdk/js"
@@ -269,14 +269,17 @@ jobs:
           npm pack --pack-destination "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/js-install" && cd "$RUNNER_TEMP/js-install"
           npm init -y >/dev/null
-          npm install --no-audit --no-fund "$RUNNER_TEMP"/lampos-kit-*.tgz
-          test -z "$(ls node_modules | grep -v '^lampos-kit$')"
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/autonomous-ai-physical-ai-*.tgz
+          test "$(ls node_modules)" = "@autonomous-ai"
+          test "$(ls node_modules/@autonomous-ai)" = "physical-ai"
           node --input-type=module -e '
-            import * as lamp from "lampos-kit";
-            for (const name of ["connect", "topicProblem", "LampError", "NotConnected", "ServiceError", "Timeout", "UnknownService", "UnknownTopic"]) {
-              if (!lamp[name]) throw new Error(`lampos-kit exports no ${name}`);
+            import * as pai from "@autonomous-ai/physical-ai";
+            import { SUBPROTOCOL } from "@autonomous-ai/physical-ai/wire";
+            if (SUBPROTOCOL !== "foxglove.websocket.v1") throw new Error("wrong bridge protocol");
+            for (const name of ["connect", "topicProblem", "Robot", "theRobot", "RobotError", "NotConnected", "ServiceError", "Timeout", "UnknownService", "UnknownTopic"]) {
+              if (!pai[name]) throw new Error(`@autonomous-ai/physical-ai exports no ${name}`);
             }
-            console.log("lampos-kit installs and imports");'
+            console.log("@autonomous-ai/physical-ai installs and imports");'
       - name: The generated types hold what a program writes (tsc, strict)
         run: |
           cd "$RUNNER_TEMP/js-install"

@@ -1,10 +1,10 @@
-// Every service of the catalog answers on the simulated lamp, from JavaScript, in the shape of its
+// Every service of the catalog answers on the simulated robot, from JavaScript, in the shape of its
 // reference example, or refuses as the reference says it does: ten's
-// sdk/python/tests/test_sim_services.py, here. A fresh simulated lamp for each, as there.
+// sdk/python/tests/test_sim_services.py, here. A fresh simulated robot for each, as there.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import * as lamp from "../src/index.js";
+import * as pai from "../src/index.js";
 import { startSim } from "./sim.js";
 import { SERVICES } from "./catalog.js";
 
@@ -18,7 +18,7 @@ const REFUSED = Object.keys(SERVICES).filter((name) => "refused" in SERVICES[nam
 
 async function withSim(fn) {
   const sim = await startSim();
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   try {
     await fn(conn);
   } finally {
@@ -58,7 +58,7 @@ for (const name of ANSWERED) {
 for (const name of REFUSED) {
   test(`service ${name} refuses by design, saying why`, () => withSim(async (conn) => {
     const why = SERVICES[name].refused;
-    await assert.rejects(conn.call(name, REQUESTS[name]), (error) => error instanceof lamp.ServiceError && error.message.includes(why));
+    await assert.rejects(conn.call(name, REQUESTS[name]), (error) => error instanceof pai.ServiceError && error.message.includes(why));
   }));
 }
 

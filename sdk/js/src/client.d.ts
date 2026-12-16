@@ -24,14 +24,14 @@ export interface ListenOptions {
   queueSize?: number;
 }
 
-/** Connect to the bridge at `host` (ws://host:8765), or at $LAMP. */
-export declare function connect(host?: string, options?: ConnectOptions): Promise<Lamp>;
+/** Connect to the bridge at `host` (ws://host:8765), or at $ROBOT. */
+export declare function connect(host?: string, options?: ConnectOptions): Promise<Robot>;
 /** The connection last made, still open; NotConnected otherwise. */
-export declare function theLamp(): Lamp;
+export declare function theRobot(): Robot;
 /** Why `name` can't be a bus topic a program publishes, or null when it can. */
 export declare function topicProblem(name: unknown): string | null;
 
-export declare class Lamp {
+export declare class Robot {
   readonly url: string;
   readonly serverInfo: Record<string, unknown> | null;
   readonly closed: boolean;

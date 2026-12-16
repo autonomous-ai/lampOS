@@ -3,7 +3,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 
-import * as lamp from "../src/index.js";
+import * as pai from "../src/index.js";
 import { startSim } from "./sim.js";
 import { TOPICS } from "./catalog.js";
 
@@ -12,7 +12,7 @@ before(async () => { sim = await startSim(); });
 after(async () => { await sim?.stop(); });
 
 test("a name no topic can have is refused at once", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   try {
     assert.throws(() => conn.listen("Bad Topic"), RangeError);
     await assert.rejects(conn.latest("room presence"), RangeError);
@@ -25,7 +25,7 @@ test("a name no topic can have is refused at once", async () => {
 
 test("an event topic keeps nothing: latest is null at once", async () => {
   const name = Object.keys(TOPICS).find((topic) => TOPICS[topic].kind === "event");
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   try {
     const began = Date.now();
     assert.equal(await conn.latest(name, { timeout: 3 }), null);
@@ -36,22 +36,22 @@ test("an event topic keeps nothing: latest is null at once", async () => {
 });
 
 test("a topic not there in time is UnknownTopic, with a near name", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   try {
-    await assert.rejects(conn.latest("room/presenc", { timeout: 0.3 }), (e) => e instanceof lamp.UnknownTopic && /room\/presence/.test(e.message));
+    await assert.rejects(conn.latest("room/presenc", { timeout: 0.3 }), (e) => e instanceof pai.UnknownTopic && /room\/presence/.test(e.message));
     const heard = conn.listen("nobody/says_this", { timeout: 0.3 });
-    await assert.rejects(heard.next(), lamp.UnknownTopic);
+    await assert.rejects(heard.next(), pai.UnknownTopic);
   } finally {
     conn.close();
   }
 });
 
 test("listening with a timeout ends in Timeout when nothing comes; seconds ends it quietly", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   try {
     conn.publish("demo/quiet", { once: true });
     const heard = conn.listen("demo/quiet", { timeout: 0.5 });
-    await assert.rejects((async () => { for (;;) await heard.next(); })(), lamp.Timeout);
+    await assert.rejects((async () => { for (;;) await heard.next(); })(), pai.Timeout);
     const brief = conn.listen("demo/quiet", { seconds: 0.3 });
     const got = [];
     for await (const message of brief) got.push(message);
@@ -62,26 +62,26 @@ test("listening with a timeout ends in Timeout when nothing comes; seconds ends 
 });
 
 test("closing the connection rejects a call under way with NotConnected, and ends a listener", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   const heard = conn.listen("demo/never");
   const waiting = heard.next();
   const calling = conn.call("think/slow", { prompt: "take your time" }, { timeout: 30 });
   conn.close();
-  await assert.rejects(calling, lamp.NotConnected);
+  await assert.rejects(calling, pai.NotConnected);
   assert.deepEqual(await waiting, { done: true, value: undefined });
-  assert.throws(() => conn.publish("demo/after", {}), lamp.NotConnected);
+  assert.throws(() => conn.publish("demo/after", {}), pai.NotConnected);
 });
 
 test("close() during a call rejects it, naming the service and the line that called", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   const said = conn.call("voice/say", { text: "hi" });
   conn.close();
-  await assert.rejects(said, (e) => e instanceof lamp.NotConnected
+  await assert.rejects(said, (e) => e instanceof pai.NotConnected
     && e.message === "this connection was closed before voice/say answered" && /errors\.test\.js/.test(e.stack));
 });
 
 test("close() while a loop listens ends the loop, for a topic that is there and one that is not", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   const loop = async (topic, options) => {
     for await (const message of conn.listen(topic, options));
     return "ended";
@@ -92,7 +92,7 @@ test("close() while a loop listens ends the loop, for a topic that is there and 
 });
 
 test("a call request that is not an object is a TypeError", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   try {
     await assert.rejects(conn.call("voice/say", "Hello"), TypeError);
   } finally {
@@ -102,11 +102,11 @@ test("a call request that is not an object is a TypeError", async () => {
 
 test("nothing listening on the port is NotConnected; something not a bridge is Timeout", async () => {
   const unused = await new Promise((resolve) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
-  await assert.rejects(lamp.connect(`127.0.0.1:${unused}`, { timeout: 2 }), lamp.NotConnected);
+  await assert.rejects(pai.connect(`127.0.0.1:${unused}`, { timeout: 2 }), pai.NotConnected);
   const silent = createServer((socket) => socket.on("error", () => {})).listen(0, "127.0.0.1");
   await new Promise((resolve) => silent.once("listening", resolve));
   try {
-    await assert.rejects(lamp.connect(`127.0.0.1:${silent.address().port}`, { timeout: 0.5 }), lamp.Timeout);
+    await assert.rejects(pai.connect(`127.0.0.1:${silent.address().port}`, { timeout: 0.5 }), pai.Timeout);
   } finally {
     silent.close();
   }

@@ -40,15 +40,15 @@ def sim(whole):
         yield whole
 
 
-def test_the_catalog_is_the_reference_but_what_stays_on_the_lamp():
+def test_the_catalog_is_the_reference_but_what_stays_on_the_robot():
     named = headings("topics.md", "###")
     kept_home = named - set(TOPICS)
     assert set(TOPICS) <= named
-    assert len(kept_home) == catalog()["stays_on_the_lamp"] == 2
+    assert len(kept_home) == catalog()["stays_on_the_robot"] == 2
     assert set(catalog()["services"]) == headings("services.md", "##")
 
 
-def test_the_sim_does_not_serve_what_stays_on_the_lamp(sim):
+def test_the_sim_does_not_serve_what_stays_on_the_robot(sim):
     kept_home = headings("topics.md", "###") - set(TOPICS)
     assert not kept_home & {channel["topic"] for channel in sim.channels.values()}
 
