@@ -1,4 +1,4 @@
-use lamp_surround::{atomic, setup::*};
+use pai_surround::{atomic, setup::*};
 use std::{fs, net::IpAddr, os::unix::fs::PermissionsExt};
 
 fn private_dir() -> tempfile::TempDir {

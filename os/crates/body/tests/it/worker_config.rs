@@ -1,5 +1,5 @@
-use lamp_body::runtime::{channel::Channels, config::*, wire::Control};
-use lamp_turn_owner::{BootId, MonoTime};
+use pai_body::runtime::{channel::Channels, config::*, wire::Control};
+use pai_turn_owner::{BootId, MonoTime};
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
 fn config() -> Config {
     Config {
@@ -119,8 +119,8 @@ fn provisioning_rejects_hidden_defaults_unqualified_limits_and_narrowing() {
 fn bounded_private_file_is_required_before_any_device_open() {
     let path = PathBuf::from("/tmp").join(format!(
         "motor-config-{}",
-        lamp_body::runtime::supervisor::boot_text(
-            lamp_body::runtime::supervisor::new_boot().unwrap()
+        pai_body::runtime::supervisor::boot_text(
+            pai_body::runtime::supervisor::new_boot().unwrap()
         )
     ));
     let bytes = serde_json::to_vec(&config()).unwrap();
@@ -218,11 +218,11 @@ fn oversized_serialization_does_not_consume_the_next_channel_sequence() {
 }
 
 fn matched_registers(
-    joint: lamp_body::Joint,
-    window: lamp_body::protocol::ReadWindow,
+    joint: pai_body::Joint,
+    window: pai_body::protocol::ReadWindow,
     bytes: &[u8],
-) -> lamp_body::protocol::MatchedReply {
-    use lamp_body::protocol::{ReadOnlyRequest, StatusParser};
+) -> pai_body::protocol::MatchedReply {
+    use pai_body::protocol::{ReadOnlyRequest, StatusParser};
     let mut frame = vec![255, 255, joint.id(), bytes.len() as u8 + 2, 0];
     frame.extend(bytes);
     frame.push(!frame[2..].iter().fold(0u8, |a, b| a.wrapping_add(*b)));
@@ -237,7 +237,7 @@ fn matched_registers(
 
 #[test]
 fn observed_4ace_shared_normalization_and_eeprom_are_distinct_explicit_inputs() {
-    use lamp_body::{Joint, protocol::ReadWindow, units::EncoderCounts};
+    use pai_body::{Joint, protocol::ReadWindow, units::EncoderCounts};
     // Recorded read-only on 4ace, 2026-10-11 23:44 UTC; no profile, travel,
     // velocity, acceleration, placement or mechanical safety claim follows.
     let shared = [(847, 3275), (0, 4095), (0, 4095), (621, 3254), (1464, 3071)];

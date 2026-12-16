@@ -155,7 +155,7 @@ export declare const topics: {
   readonly lamp_selftest: Topic<"lamp/selftest", SelfTest>;
   /** Turn the lamp off (#3697): `stamp` (the asker's boot clock), `source` (`button` from `controls`, the only one: the app asks through setup's change helper) and `reason`. */
   readonly lamp_shutdown_request: Topic<"lamp/shutdown_request", ShutdownRequest>;
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
   readonly light_drawn: Topic<"light/drawn", Light>;
@@ -171,7 +171,7 @@ export declare const topics: {
   readonly light_request: Topic<"light/request", LightRequest>;
   /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   readonly light_state: Topic<"light/state", Light>;
-  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). */
+  /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). */
   readonly light_test: Topic<"light/test", unknown>;
   /** One bounded operational summary. */
   readonly logs: Topic<"logs", Log>;

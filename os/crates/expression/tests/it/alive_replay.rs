@@ -2,9 +2,9 @@
 //! (task 36, #714): an hour replayed, touch and reminders imported, and the
 //! local time of day told.
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use lamp_bus::Bus;
-use lamp_expression::{Catalogue, Engine, Input, replay, runtime};
-use lamp_msgs::{
+use pai_bus::Bus;
+use pai_expression::{Catalogue, Engine, Input, replay, runtime};
+use pai_msgs::{
     ClockStamp, ControlGesture, ControlIntent, ControlSource, Faces, Gesture, JointState, Light,
     Room, RoomState, ScheduleDue, ScheduleNotice, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
 };

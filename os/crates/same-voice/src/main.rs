@@ -4,8 +4,8 @@
 //! each clip's length and how long its embedding took. Local files only.
 //!
 //! `lamp-same-voice serve MODEL.onnx`: the voice's child (#829), a print for
-//! each request on standard input, as [`lamp_same_voice::serve`] describes.
-use lamp_same_voice::{RATE, Voice, cosine, read_wav};
+//! each request on standard input, as [`pai_same_voice::serve`] describes.
+use pai_same_voice::{RATE, Voice, cosine, read_wav};
 use std::{path::Path, process::ExitCode, time::Instant};
 
 const USAGE: &str =
@@ -35,12 +35,12 @@ fn main() -> ExitCode {
 fn serve(model: &Path) -> Result<(), String> {
     // Before the model loads: never at the voice's real-time priority
     // (#1445). A child that cannot leave it ends, and the check is off.
-    lamp_same_voice::ordinary_priority()
+    pai_same_voice::ordinary_priority()
         .map_err(|error| format!("the ordinary priority could not be taken: {error}"))?;
     let loaded = Instant::now();
     let voice = Voice::load(model)?;
     let loaded_ms = loaded.elapsed().as_millis();
-    lamp_same_voice::serve(
+    pai_same_voice::serve(
         &mut std::io::stdin().lock(),
         &mut std::io::stdout().lock(),
         loaded_ms,

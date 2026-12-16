@@ -39,7 +39,7 @@
 mod recent_turn;
 use recent_turn::RecentTurn;
 
-use lamp_gemini::{Attempt, Connect, Dialer, ResumptionHandle, SessionConfig, SessionId};
+use pai_gemini::{Attempt, Connect, Dialer, ResumptionHandle, SessionConfig, SessionId};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
@@ -2918,7 +2918,7 @@ impl Recalling {
     /// come and go with the executive. One the link would refuse is left
     /// out, the rest are kept, and the journal says which and why (#799):
     /// no setting leaves a session without functions, or says nothing.
-    fn equipped_with(&self, config: SessionConfig, tools: Vec<lamp_gemini::Tool>) -> SessionConfig {
+    fn equipped_with(&self, config: SessionConfig, tools: Vec<pai_gemini::Tool>) -> SessionConfig {
         // What this session is given, against which a changed catalog is
         // told apart, and the journal's line for it (#1472).
         if let Some(given) = &self.given {
@@ -2996,7 +2996,7 @@ impl Recalling {
         // keeps leave it; a time too long to add leaves the session as it
         // always was.
         let room =
-            lamp_gemini::MAX_INSTRUCTION_BYTES.saturating_sub(written.len() + time.len() + keep);
+            pai_gemini::MAX_INSTRUCTION_BYTES.saturating_sub(written.len() + time.len() + keep);
         thread
             .recall(now, room)
             .and_then(|thread| told(&format!("{time}{thread}")))
@@ -3130,13 +3130,13 @@ mod tests {
     fn a_session_is_opened_with_the_functions_the_model_may_call_now() {
         let config = || {
             SessionConfig::new(
-                lamp_gemini::GOOGLE_ENDPOINT,
-                lamp_gemini::Credential::api_key("test-only").unwrap(),
+                pai_gemini::GOOGLE_ENDPOINT,
+                pai_gemini::Credential::api_key("test-only").unwrap(),
             )
             .unwrap()
         };
         let setup = |recalling: &Recalling| -> serde_json::Value {
-            let text = lamp_gemini::wire::encode_setup(&recalling.equipped(config())).unwrap();
+            let text = pai_gemini::wire::encode_setup(&recalling.equipped(config())).unwrap();
             serde_json::from_str(&text).unwrap()
         };
         let plain = Recalling::new(config());
@@ -3177,8 +3177,8 @@ mod tests {
         };
         let recalling = Recalling::new(
             SessionConfig::new(
-                lamp_gemini::GOOGLE_ENDPOINT,
-                lamp_gemini::Credential::api_key("test-only").unwrap(),
+                pai_gemini::GOOGLE_ENDPOINT,
+                pai_gemini::Credential::api_key("test-only").unwrap(),
             )
             .unwrap(),
         )
@@ -3188,7 +3188,7 @@ mod tests {
         });
         let declared = |recalling: &Recalling| -> Vec<String> {
             let config = recalling.equipped(recalling.config.clone());
-            let text = lamp_gemini::wire::encode_setup(&config).unwrap();
+            let text = pai_gemini::wire::encode_setup(&config).unwrap();
             let setup: serde_json::Value = serde_json::from_str(&text).unwrap();
             setup["setup"]["tools"][0]["functionDeclarations"]
                 .as_array()
@@ -3231,8 +3231,8 @@ mod tests {
         )
         .unwrap();
         let config = SessionConfig::new(
-            lamp_gemini::GOOGLE_ENDPOINT,
-            lamp_gemini::Credential::api_key("test-only").unwrap(),
+            pai_gemini::GOOGLE_ENDPOINT,
+            pai_gemini::Credential::api_key("test-only").unwrap(),
         )
         .unwrap()
         .instruction("You are a lamp.")
@@ -3304,8 +3304,8 @@ mod tests {
             .unwrap();
         };
         let config = SessionConfig::new(
-            lamp_gemini::GOOGLE_ENDPOINT,
-            lamp_gemini::Credential::api_key("test-only").unwrap(),
+            pai_gemini::GOOGLE_ENDPOINT,
+            pai_gemini::Credential::api_key("test-only").unwrap(),
         )
         .unwrap()
         .instruction("You are a lamp.")
@@ -3356,7 +3356,7 @@ mod tests {
         thread.lamp(3, "Nice to meet you, Sam.", now);
         let recall = thread.recall(now, usize::MAX).unwrap().len();
         let long = "x".repeat(
-            lamp_gemini::MAX_INSTRUCTION_BYTES
+            pai_gemini::MAX_INSTRUCTION_BYTES
                 - crate::session_tools::NO_LIGHT.len()
                 - none.len()
                 - recall
@@ -3387,7 +3387,7 @@ mod tests {
         std::fs::remove_file(folder.join(crate::tools::CATALOG_FILE)).unwrap();
         let line = crate::session_tools::told_after(&[], &near_full.tools).unwrap();
         assert!(line.len() > crate::session_tools::NO_LIGHT.len() + none.len());
-        let longer = "x".repeat(lamp_gemini::MAX_INSTRUCTION_BYTES - line.len() - recall + 20);
+        let longer = "x".repeat(pai_gemini::MAX_INSTRUCTION_BYTES - line.len() - recall + 20);
         let near_full_longer = Recalling::new(
             recalling.config.clone().instruction(&longer).unwrap(),
         )
@@ -3424,8 +3424,8 @@ mod tests {
         let given = std::sync::Arc::new(crate::session_tools::Given::default());
         let mut recalling = Recalling::new(
             SessionConfig::new(
-                lamp_gemini::GOOGLE_ENDPOINT,
-                lamp_gemini::Credential::api_key("test-only").unwrap(),
+                pai_gemini::GOOGLE_ENDPOINT,
+                pai_gemini::Credential::api_key("test-only").unwrap(),
             )
             .unwrap(),
         )
@@ -3470,8 +3470,8 @@ mod tests {
         let given = std::sync::Arc::new(crate::session_tools::Given::default());
         let mut recalling = Recalling::new(
             SessionConfig::new(
-                lamp_gemini::GOOGLE_ENDPOINT,
-                lamp_gemini::Credential::api_key("test-only").unwrap(),
+                pai_gemini::GOOGLE_ENDPOINT,
+                pai_gemini::Credential::api_key("test-only").unwrap(),
             )
             .unwrap()
             .instruction("You are a lamp.")
@@ -4309,7 +4309,7 @@ mod tests {
     /// the file from bringing it back.
     #[test]
     fn a_thread_another_route_wrote_while_this_one_was_away_is_told_again() {
-        use lamp_gemini::{Credential, GOOGLE_ENDPOINT};
+        use pai_gemini::{Credential, GOOGLE_ENDPOINT};
         let directory = std::env::temp_dir().join(format!(
             "lamp-voice-thread-reload-{}-{:?}",
             std::process::id(),
@@ -4373,7 +4373,7 @@ mod tests {
 
     #[test]
     fn a_new_session_is_told_the_thread_and_an_empty_one_changes_nothing() {
-        use lamp_gemini::{Credential, GOOGLE_ENDPOINT};
+        use pai_gemini::{Credential, GOOGLE_ENDPOINT};
         let config = SessionConfig::new(GOOGLE_ENDPOINT, Credential::api_key("test-only").unwrap())
             .unwrap()
             .instruction("You are a lamp.")
@@ -4400,7 +4400,7 @@ mod tests {
                 .starts_with("You are a lamp.\n\nThe time\nNoon.\n\nA moment ago\n")
         );
         // A thread with no room left leaves the time; a time too long, nothing.
-        let long = "x".repeat(lamp_gemini::MAX_INSTRUCTION_BYTES - 200);
+        let long = "x".repeat(pai_gemini::MAX_INSTRUCTION_BYTES - 200);
         let full = Recalling::new(recalling.config.clone().instruction(&long).unwrap());
         assert_eq!(
             full.recalled(&thread, now, Some("\n\nThe time\nNoon."))
@@ -4428,7 +4428,7 @@ mod tests {
     #[test]
     fn a_session_is_told_only_the_thread_of_the_person_it_is_opened_for() {
         use crate::known_faces::{GONE_AFTER, Presence};
-        use lamp_gemini::{Credential, GOOGLE_ENDPOINT};
+        use pai_gemini::{Credential, GOOGLE_ENDPOINT};
         let config = SessionConfig::new(GOOGLE_ENDPOINT, Credential::api_key("test-only").unwrap())
             .unwrap()
             .instruction("You are a lamp.")
@@ -5622,7 +5622,7 @@ mod tests {
     }
 
     /// #7694: a wellbeing nudge's note, with the sitting lamp-skills put
-    /// first in it (`LAMP_DESK_TIME=on`, `lamp_skills::SITTING_SLOT`), is
+    /// first in it (`LAMP_DESK_TIME=on`, `pai_skills::SITTING_SLOT`), is
     /// kept whole with its answer, so the follow-up "how long have I been
     /// at my desk?" has the minutes the nudge was about.
     #[test]

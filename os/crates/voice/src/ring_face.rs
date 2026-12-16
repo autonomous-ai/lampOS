@@ -9,8 +9,8 @@
 //! they counted clockwise as a person facing the lamp sees them (pixels 8,
 //! 16 and 24 at three, six and nine o'clock), and every angle here is
 //! counted that way.
-use lamp_msgs::{LightPattern, PatternKind};
-use lamp_ring::{PIXEL_COUNT, Rgb};
+use pai_msgs::{LightPattern, PatternKind};
+use pai_ring::{PIXEL_COUNT, Rgb};
 use std::f32::consts::{PI, TAU};
 
 /// What the lamp is doing, as far as its face is concerned.
@@ -138,8 +138,8 @@ const WHOLE_STEP: f32 = 0.015;
 const AMBER: [f32; 3] = [1.0, 0.55, 0.0];
 
 impl Lit {
-    /// The ten colours by name, as [`lamp_msgs::Light::TINTS`] has them.
-    const TINTS: [(&'static str, [f32; 3]); 10] = lamp_msgs::Light::TINTS;
+    /// The ten colours by name, as [`pai_msgs::Light::TINTS`] has them.
+    const TINTS: [(&'static str, [f32; 3]); 10] = pai_msgs::Light::TINTS;
 
     /// A light of this colour and level, or `None` for a colour there is
     /// not or a level outside 1 to [`LEVELS`].
@@ -834,7 +834,7 @@ impl Face {
 /// at the lamp's one breath's phase where Mood keeps it (#1670,
 /// [`Face::breath`]), else the boot clock's seconds within the hour over
 /// 5.2 s, as it always was. Expression's head takes the same
-/// (`lamp_expression::Breath::share_at`), so the two breathe as one.
+/// (`pai_expression::Breath::share_at`), so the two breathe as one.
 pub fn resting_breath(breath: Option<(f64, f32)>, now_us: u64) -> f32 {
     match breath {
         Some((phase, _)) => 0.5 - 0.5 * (TAU * phase as f32).cos(),
@@ -1642,7 +1642,7 @@ mod tests {
         }
         // And they are the ten the message can name.
         let mut named = Lit::colours();
-        let mut messaged = lamp_msgs::Light::COLOURS;
+        let mut messaged = pai_msgs::Light::COLOURS;
         named.sort_unstable();
         messaged.sort_unstable();
         assert_eq!(named, messaged);
@@ -2199,7 +2199,7 @@ mod tests {
             .map(|frame| {
                 let at = 1_000 + frame * 20_000;
                 face.breath(pace.map(|pace| {
-                    let turns = at as f64 / lamp_msgs::MOOD_BREATH_US as f64 * f64::from(pace);
+                    let turns = at as f64 / pai_msgs::MOOD_BREATH_US as f64 * f64::from(pace);
                     (turns.fract(), pace)
                 }));
                 brightness(&face.render(Mood::Resting, 0, at, 48))
@@ -2231,9 +2231,9 @@ mod tests {
         let unset = breaths(None, frames);
         assert!((11..=12).contains(&unset), "{unset}");
         assert_eq!(breaths(Some(1.0), frames), unset);
-        let quick = breaths(Some(lamp_msgs::MOOD_PACE_QUICKEST), frames);
+        let quick = breaths(Some(pai_msgs::MOOD_PACE_QUICKEST), frames);
         assert!((14..=15).contains(&quick), "{quick}");
-        let slow = breaths(Some(lamp_msgs::MOOD_PACE_SLOWEST), frames);
+        let slow = breaths(Some(pai_msgs::MOOD_PACE_SLOWEST), frames);
         assert!((8..=9).contains(&slow), "{slow}");
     }
 
@@ -2279,9 +2279,9 @@ mod tests {
     #[test]
     fn at_rest_the_eye_blinks_at_the_lamps_pace() {
         let (slow, plain, quick) = (
-            blinks(lamp_msgs::MOOD_PACE_SLOWEST),
+            blinks(pai_msgs::MOOD_PACE_SLOWEST),
             blinks(1.0),
-            blinks(lamp_msgs::MOOD_PACE_QUICKEST),
+            blinks(pai_msgs::MOOD_PACE_QUICKEST),
         );
         assert!(slow < plain && plain < quick, "{slow} {plain} {quick}");
     }
@@ -2289,9 +2289,9 @@ mod tests {
     /// The ring refuses a speaking frame after the privacy switch closes.
     #[test]
     fn a_speaking_frame_is_refused_once_the_privacy_switch_closes() {
-        use lamp_ipc::monotonic_us;
-        use lamp_ring::{ChannelCeiling, FrameSink, GuardedRing};
-        use lamp_turn_owner::{
+        use pai_ipc::monotonic_us;
+        use pai_ring::{ChannelCeiling, FrameSink, GuardedRing};
+        use pai_turn_owner::{
             AdmissionState, CaptureState, Controller, MonoTime, OutputKind, Permission,
         };
         let now = || MonoTime::from_micros(monotonic_us());
@@ -2308,7 +2308,7 @@ mod tests {
             .set_admission(now(), AdmissionState::OpenUntil(until))
             .unwrap();
         let owner = controller
-            .admit(now(), lamp_turn_owner::AdmittedInput::NewTurn)
+            .admit(now(), pai_turn_owner::AdmittedInput::NewTurn)
             .unwrap();
         controller.input_ended(now(), owner).unwrap();
         let plan = controller
@@ -2317,7 +2317,7 @@ mod tests {
         let permit = controller.issue_output(now(), plan, 100_000).unwrap();
         struct Counted(std::sync::Arc<std::sync::atomic::AtomicUsize>);
         impl FrameSink for Counted {
-            fn write_frame(&mut self, _: &lamp_ring::EncodedFrame) -> std::io::Result<()> {
+            fn write_frame(&mut self, _: &pai_ring::EncodedFrame) -> std::io::Result<()> {
                 self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 Ok(())
             }
@@ -2341,7 +2341,7 @@ mod tests {
         assert!(ring.show(&pixels, ceiling, permit).is_err());
         // Refused: no speaking frame is written (only the guard's own black,
         // if it blanks the ring as the switch closes).
-        let tinted = pixels.map(|pixel| pixel != lamp_ring::Rgb::BLACK);
+        let tinted = pixels.map(|pixel| pixel != pai_ring::Rgb::BLACK);
         assert!(tinted.iter().any(|lit| *lit));
         assert!(
             writes.load(std::sync::atomic::Ordering::SeqCst) <= written + 1,

@@ -1,6 +1,6 @@
 use super::*;
-use lamp_gemini::testing::{FakeService, audio, pair};
-use lamp_gemini::{Credential, GOOGLE_ENDPOINT};
+use pai_gemini::testing::{FakeService, audio, pair};
+use pai_gemini::{Credential, GOOGLE_ENDPOINT};
 
 fn offline() -> SessionConfig {
     SessionConfig::new(
@@ -259,14 +259,14 @@ fn event_and_text_storage_is_bounded_without_synthesizing_success() {
     for _ in 0..MAX_EVENTS {
         seen.event(Event::Discarded {
             session: SessionId::new(1).unwrap(),
-            reason: lamp_gemini::Discard::LateTerminal,
+            reason: pai_gemini::Discard::LateTerminal,
         })
         .unwrap();
     }
     assert_eq!(
         seen.event(Event::Discarded {
             session: SessionId::new(1).unwrap(),
-            reason: lamp_gemini::Discard::LateTerminal
+            reason: pai_gemini::Discard::LateTerminal
         }),
         Err("event_or_text_limit")
     );

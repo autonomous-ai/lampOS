@@ -53,7 +53,7 @@ The proposed message carries:
 - Whether the lamp's voice or its 500 ms tail touched the window, and whether
   that evidence was fresh. Unknown own-voice state is not evidence of silence.
 
-The typed contract is `lamp_msgs::SoundClasses` (`TYPE=lamp_msgs/SoundClasses`,
+The typed contract is `pai_msgs::SoundClasses` (`TYPE=lamp_msgs/SoundClasses`,
 version 1). Its JSON is either:
 
 ```json
@@ -145,7 +145,7 @@ lamp playback, music with vocals, instrumental music and laughter as separate
 labelled conditions. Training/calibration and held-out evaluation recordings
 must not overlap. A zero observation duration is unmeasured, not zero false rate.
 
-**Off the lamp** (#1669): `cargo run --release -p lamp-ears --example
+**Off the lamp** (#1669): `cargo run --release -p pai-ears --example
 score_wav -- yamnet.onnx FILE.wav...` scores 16 kHz mono files through this
 publisher's own frontend and pinned model, every 500 ms, and says per file how
 many windows clear Music sway's and Laugh glance's bars and how long music
@@ -421,7 +421,7 @@ and streamed patches' features equal the offline frontend's over the whole
 signal. Not measured: ARM64 inference time and CPU on a lamp, Linux ALSA
 timing, onset latency on real sounds, and any accuracy or false rate.
 
-Host tests (`cargo test -p lamp-ears classes`) cover the switch, frontend
+Host tests (`cargo test -p pai-ears classes`) cover the switch, frontend
 bounds and values, the handoff cost and a full queue, unauthorized blocks,
 streamed windows against the offline features, gap, mute, epoch, fence and
 age purges, the worker's scores then `privacy` with the pump's recheck, and

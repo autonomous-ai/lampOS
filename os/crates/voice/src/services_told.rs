@@ -54,10 +54,10 @@ pub fn note(names: &[String]) -> String {
     format!(
         "(For you to know, not to answer: the lamp's owner linked these services to you in the app's Linked accounts: {}. They are yours to use for the owner: read from one with service_read, and send, post or create with service_write, when they ask. Asked about one, use it, or say plainly what you can do with it; never say it is the app's job or that you don't know it. OpenClaw, Hermes, Claude Code, Codex or another agent {} A service the lamp can link ({}) but not in this list {} Any other service the lamp can't link yet: say so. {})",
         names.join(", "),
-        lamp_services::serve::AGENT_NOT_LINKED,
+        pai_services::serve::AGENT_NOT_LINKED,
         linkable(),
-        lamp_services::serve::NOT_LINKED,
-        lamp_services::serve::CANT_LINK
+        pai_services::serve::NOT_LINKED,
+        pai_services::serve::CANT_LINK
     )
 }
 
@@ -66,7 +66,7 @@ pub fn note(names: &[String]) -> String {
 /// Google sign-in", Figma's two codes) is said by its first name.
 pub fn linkable() -> String {
     let mut said: Vec<&str> = Vec::new();
-    for service in lamp_services::catalog::SERVICES {
+    for service in pai_services::catalog::SERVICES {
         if !said.iter().any(|name| service.name.starts_with(name)) {
             said.push(service.name);
         }
@@ -221,12 +221,12 @@ mod tests {
     /// (`NOT_LINKED`), and never the old Connectors section.
     #[test]
     fn the_told_notes_say_where_a_service_is_linked() {
-        let not_linked = lamp_services::serve::NOT_LINKED;
+        let not_linked = pai_services::serve::NOT_LINKED;
         let (_, path) = not_linked
             .split_once("in the app: ")
             .expect("NOT_LINKED says where in the app");
         assert_eq!(path, "open this lamp, then Settings, then Linked accounts.");
-        let cant_link = lamp_services::serve::CANT_LINK;
+        let cant_link = pai_services::serve::CANT_LINK;
         assert!(
             cant_link.ends_with(&format!("in the app: {path}")),
             "{cant_link}"
@@ -243,7 +243,7 @@ mod tests {
         assert!(
             told.contains(&format!(
                 "OpenClaw, Hermes, Claude Code, Codex or another agent {}",
-                lamp_services::serve::AGENT_NOT_LINKED
+                pai_services::serve::AGENT_NOT_LINKED
             )),
             "{told}"
         );

@@ -48,7 +48,7 @@ pub fn control_flag(dir: &Path) -> io::Result<PathBuf> {
     for path in [&switch, &folder] {
         fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
     }
-    fs::write(&flag, lamp_msgs::kit::ON)?;
+    fs::write(&flag, pai_msgs::kit::ON)?;
     fs::set_permissions(&flag, fs::Permissions::from_mode(0o644))?;
     Ok(flag)
 }
@@ -212,8 +212,8 @@ mod tests {
         let given = push(&temp, &dir).unwrap();
         let owner = fs::metadata(&dir).unwrap().uid();
         // Read as the manage helper reads it, and again on a second start.
-        assert!(lamp_msgs::kit::read(&given.flag, owner).unwrap());
-        assert!(lamp_msgs::kit::read(&push(&temp, &dir).unwrap().flag, owner).unwrap());
+        assert!(pai_msgs::kit::read(&given.flag, owner).unwrap());
+        assert!(pai_msgs::kit::read(&push(&temp, &dir).unwrap().flag, owner).unwrap());
         assert!(given.bridge.iter().all(|(_, path)| path.starts_with(&temp)));
         let unit = fs::read_to_string(dir.join("skills-units/lamp-skills.service")).unwrap();
         assert!(unit.contains("Environment=LAMP_SKILL_READS=on\n"), "{unit}");

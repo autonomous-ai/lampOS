@@ -6,12 +6,12 @@ use crate::{
     BLOCK, RATE,
     privacy::{Permit, PublicationGate},
 };
-use lamp_msgs::Audio;
+use pai_msgs::Audio;
 use std::{io, sync::Mutex};
 
 /// Only Ears mic1 expires after 50 ms. The Bus receiver additionally applies
 /// its existing 50 ms transport grace; this is not strict 50 ms delivery.
-pub fn audio_publisher(bus: &lamp_bus::Bus, source: &str) -> io::Result<lamp_bus::Publisher> {
+pub fn audio_publisher(bus: &pai_bus::Bus, source: &str) -> io::Result<pai_bus::Publisher> {
     let lifetime = std::time::Duration::from_millis(50);
     let mut publisher = bus.publisher_declared(
         Audio::TOPICS[0],

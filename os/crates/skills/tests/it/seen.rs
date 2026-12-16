@@ -11,7 +11,7 @@
 //! hours, so a remark at night is said as normal; one function stops them;
 //! and nothing they see leaves the lamp through them.
 use crate::skills::seen_more_yes;
-use lamp_skills::{Call, Engine, Permissions, Run, Skill, SkillKind, load, tools_file};
+use pai_skills::{Call, Engine, Permissions, Run, Skill, SkillKind, load, tools_file};
 use std::path::{Path, PathBuf};
 
 const SEEN: [&str; 4] = ["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"];
@@ -282,7 +282,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
     ]) {
         assert!(about.contains(word), "{word}: {about}");
     }
-    assert!(about.ends_with(lamp_skills::STOP_KIND_LEAD), "{about}");
+    assert!(about.ends_with(pai_skills::STOP_KIND_LEAD), "{about}");
     let functions: std::collections::BTreeSet<String> = ["seen_remarks".to_owned()].into();
     for kind in SEEN {
         let mut engine = Engine::new(seen(&SEEN), true);
@@ -298,7 +298,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
         }
         let hidden = SEEN.iter().map(|name| (*name).to_owned()).collect();
         for event in &run.events {
-            let line = lamp_skills::journal::redact(
+            let line = pai_skills::journal::redact(
                 &format!("lamp-skills: {} Triggered: {}", event.skill, event.why),
                 &hidden,
                 &functions,
@@ -325,7 +325,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
             .err()
             .unwrap();
         assert!(why.starts_with("Nothing changed"), "{why}");
-        let line = lamp_skills::journal::redact(
+        let line = pai_skills::journal::redact(
             &format!("lamp-skills: seen_remarks with {args} not run: {why}"),
             &hidden,
             &functions,
@@ -356,7 +356,7 @@ fn the_seen_remarks_stop_says_what_they_are_and_stops_one_kind() {
         }
         for event in &run.events {
             assert!(!event.why.contains(variant), "{}", event.why);
-            let line = lamp_skills::journal::redact(
+            let line = pai_skills::journal::redact(
                 &format!("lamp-skills: {} Triggered: {}", event.skill, event.why),
                 &hidden,
                 &functions,
@@ -988,8 +988,8 @@ fn the_desk_noticing_yes_covers_the_four_with_no_seen_more_line() {
 
     // Each keeps its own off: seen-drink off, the other three speak.
     let state = tempfile::tempdir().unwrap();
-    lamp_skills::keep_names(
-        &state.path().join(lamp_skills::OFF_FILE),
+    pai_skills::keep_names(
+        &state.path().join(pai_skills::OFF_FILE),
         &["seen-drink".to_owned()].into_iter().collect(),
     )
     .unwrap();
@@ -1016,8 +1016,8 @@ fn a_skill_not_among_the_four_still_needs_its_own_seen_more_yes() {
         let name = skill.name.clone();
         let mut engine = Engine::new(vec![skill.clone()], true);
         // Named in no journal line with LAMP_SEEN_JOURNAL_LABELS off: it
-        // names humans/doing_more (lamp_skills::journal).
-        assert!(lamp_skills::journal::hidden_now().contains(&name), "{name}");
+        // names humans/doing_more (pai_skills::journal).
+        assert!(pai_skills::journal::hidden_now().contains(&name), "{name}");
         let _state = seen_more_yes(&mut engine, &[]);
         engine.set_desk_noticing(true);
         assert!(!engine.hears_more(&name), "{name}");
@@ -1063,15 +1063,15 @@ fn skills_loaded_by_replace_hide_their_function_in_the_journal() {
     drink[0].stop.as_mut().unwrap().tool = ONLY_HERE.to_owned();
     let mut engine = Engine::new(Vec::new(), true);
     engine.replace(drink);
-    let hidden = lamp_skills::journal::hidden_now();
-    let functions = lamp_skills::journal::functions_of(&hidden);
+    let hidden = pai_skills::journal::hidden_now();
+    let functions = pai_skills::journal::functions_of(&hidden);
     assert!(functions.contains(ONLY_HERE), "{functions:?}");
     engine.replace(seen(&SEEN));
-    let functions = lamp_skills::journal::functions_of(&hidden);
+    let functions = pai_skills::journal::functions_of(&hidden);
     assert!(functions.contains("seen_remarks"), "{functions:?}");
     let args = serde_json::json!({"how": "stop", "kind": "tired"});
     let why = engine.tool("seen_remarks", &args, 0).err().unwrap();
-    let line = lamp_skills::journal::redact(
+    let line = pai_skills::journal::redact(
         &format!("lamp-skills: seen_remarks with {args} not run: {why}"),
         &hidden,
         &functions,

@@ -55,8 +55,8 @@ pub const NAME: &str = "name";
 pub const REQUEST: &str = "request";
 
 /// [`FUNCTION`], offered with `make_skill`.
-pub fn tool() -> lamp_gemini::Tool {
-    lamp_gemini::Tool {
+pub fn tool() -> pai_gemini::Tool {
+    pai_gemini::Tool {
         name: FUNCTION.into(),
         description: "Change a skill the person made, when they ask to change it (its time, \
                       its words, what it does): changed in place, never made as a new skill \

@@ -500,14 +500,14 @@ Commands, from the exported `lampOS` root (Rust 1.96.0):
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --locked --offline -j2 --target aarch64-unknown-linux-gnu -p lamp-voice -p lamp-audio --all-targets -- -D warnings
-cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p lamp-voice --lib coordinator:: -- --test-threads=1
-cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p lamp-voice --lib options:: -- --test-threads=1
-cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p lamp-voice --lib playback:: -- --test-threads=1
-cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p lamp-voice --lib fixture_provider:: -- --test-threads=1
-cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p lamp-audio --test it notice:: -- --test-threads=1
-cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p lamp-voice --test it -- process:: privacy_state:: --test-threads=1
-cargo build --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p lamp-voice --bin lamp-voice
+cargo clippy --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice -p pai-audio --all-targets -- -D warnings
+cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --lib coordinator:: -- --test-threads=1
+cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --lib options:: -- --test-threads=1
+cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --lib playback:: -- --test-threads=1
+cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --lib fixture_provider:: -- --test-threads=1
+cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-audio --test it notice:: -- --test-threads=1
+cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --test it -- process:: privacy_state:: --test-threads=1
+cargo build --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --bin lamp-voice
 ```
 
 The 407-file source manifest is

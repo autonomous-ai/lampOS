@@ -1,5 +1,5 @@
 //! Replays historical glance files offline and scores the change
-//! bar's rules on them: `cargo run -q -p lamp-eyes --example glance_replay
+//! bar's rules on them: `cargo run -q -p pai-eyes --example glance_replay
 //! LOG...`. For each log: the glances, the share of empty-room glances each
 //! rule would skip, and, if a face was found, how many looks after the first
 //! glance with a face the rule would have run the detector (0 or 1 is within

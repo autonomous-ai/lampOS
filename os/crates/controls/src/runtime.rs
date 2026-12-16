@@ -3,8 +3,8 @@ use crate::{
     input::{InputError, PinReader},
     pace::Pace,
 };
-use lamp_bus::{Bus, Published, Publisher};
-use lamp_msgs::{ControlFault, ControlGesture, ControlsState, Diagnostic, Level};
+use pai_bus::{Bus, Published, Publisher};
+use pai_msgs::{ControlFault, ControlGesture, ControlsState, Diagnostic, Level};
 use serde::Serialize;
 use std::{
     fs::{self, File, OpenOptions},
@@ -57,13 +57,13 @@ fn boot_identity() -> io::Result<String> {
     Ok(text.trim().to_owned())
 }
 
-/// Off Linux there is no `/proc`: the bus's boot id (`lamp_bus::kernel_boot_id`), which on macOS is the
+/// Off Linux there is no `/proc`: the bus's boot id (`pai_bus::kernel_boot_id`), which on macOS is the
 /// boot session uuid (`kern.bootsessionuuid`), the id lamp-body and lamp-sim use there too. One
 /// source, so the id Controls stamps and the one the bus judges it by cannot drift apart. None
 /// where the id could not be read: then the start says so, as it did.
 #[cfg(not(target_os = "linux"))]
 fn boot_identity() -> io::Result<String> {
-    lamp_bus::kernel_boot_id()
+    pai_bus::kernel_boot_id()
         .map(str::to_owned)
         .ok_or_else(|| io::Error::other("the boot session id is unavailable"))
 }
@@ -134,10 +134,10 @@ pub struct Service<R: PinReader> {
 
 #[derive(PartialEq, Eq)]
 struct Feedback {
-    buttons: Vec<(bool, bool, lamp_msgs::HoldTier)>,
+    buttons: Vec<(bool, bool, pai_msgs::HoldTier)>,
     head_active: bool,
     base_ready: bool,
-    base_tier: lamp_msgs::HoldTier,
+    base_tier: pai_msgs::HoldTier,
     privacy: Option<(Option<bool>, Option<ControlFault>, String)>,
 }
 
@@ -186,13 +186,11 @@ impl<R: PinReader> Service<R> {
         let mut engine =
             Engine::new(config, clock, state.boot()).map_err(|e| invalid(e.to_string()))?;
         if engine.config().enabled && !engine.config().buttons.is_empty() {
-            engine.attach_action_evidence(
-                lamp_ipc::action_evidence::Reporter::from_environment_at(
-                    lamp_msgs::ActionServer::Controls,
-                    &[lamp_msgs::ActionCapability::ButtonGestures],
-                    Some(bus.root()),
-                ),
-            );
+            engine.attach_action_evidence(pai_ipc::action_evidence::Reporter::from_environment_at(
+                pai_msgs::ActionServer::Controls,
+                &[pai_msgs::ActionCapability::ButtonGestures],
+                Some(bus.root()),
+            ));
         }
         Ok(Self {
             reader,
@@ -546,7 +544,7 @@ mod clock_id_tests {
     fn on_a_mac_controls_clock_id_is_the_buss_boot_id() {
         assert_eq!(
             Some(clock_id(None).unwrap().as_str()),
-            lamp_bus::kernel_boot_id()
+            pai_bus::kernel_boot_id()
         );
     }
 }

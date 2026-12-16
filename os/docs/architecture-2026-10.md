@@ -410,10 +410,10 @@ creates assets; a future runner must observe and execute those triggers.
 From `os/`:
 
 ```sh
-cargo run -p lamp-sound-fixtures -- list
-cargo run -p lamp-sound-fixtures -- render .cache/acoustic .cache/render-first.json
-cargo run -p lamp-sound-fixtures -- render .cache/acoustic .cache/render-repeat.json
-cargo run -p lamp-sound-fixtures -- verify .cache/acoustic
+cargo run -p pai-sound-fixtures -- list
+cargo run -p pai-sound-fixtures -- render .cache/acoustic .cache/render-first.json
+cargo run -p pai-sound-fixtures -- render .cache/acoustic .cache/render-repeat.json
+cargo run -p pai-sound-fixtures -- verify .cache/acoustic
 ```
 
 The ignored `.cache/acoustic/` directory keeps rendered PCM and asset manifests

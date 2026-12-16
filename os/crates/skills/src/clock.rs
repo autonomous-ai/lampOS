@@ -54,7 +54,7 @@ pub fn skip(by: Duration) -> Result<(), String> {
                     Instant::now()
                         .checked_add(Duration::from_micros(*total))
                         .is_some()
-                        && lamp_ipc::monotonic_us().checked_add(*total).is_some()
+                        && pai_ipc::monotonic_us().checked_add(*total).is_some()
                 })
         })
         .map(|_| ())
@@ -78,7 +78,7 @@ pub fn now() -> Instant {
 
 /// Now in µs, on the host's monotonic clock and what was skipped.
 pub fn now_us() -> u64 {
-    lamp_ipc::monotonic_us().saturating_add(SKIPPED_US.load(Ordering::SeqCst))
+    pai_ipc::monotonic_us().saturating_add(SKIPPED_US.load(Ordering::SeqCst))
 }
 
 /// How long a poll for something else waits: no longer than a slice while

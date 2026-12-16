@@ -176,7 +176,7 @@ fn the_package_is_the_skills_own_files_and_not_made_here_on_another_lamp() {
     assert_eq!(file_name, "water-1.0.0.tar");
     let at = scratch.join("read.tar");
     fs::write(&at, &tar).unwrap();
-    let package = lamp_skills::package::read_package(&at).unwrap();
+    let package = pai_skills::package::read_package(&at).unwrap();
     fs::remove_file(&at).unwrap();
     assert_eq!(package.manifest.name, "water");
     assert_eq!(package.signature, None);
@@ -905,7 +905,7 @@ fn the_share_kinds_are_the_four_and_visibility_is_the_one_that_says_the_field_is
 /// told-only previews.
 #[test]
 fn a_kept_trigger_skill_that_would_speak_is_refused_in_a_plain_line() {
-    lamp_skills::task::set_made_here(Some(true));
+    pai_skills::task::set_made_here(Some(true));
     let places = places("share-told-only");
     let timed = |name: &str, grants: &str| {
         let dir = places.folder.join(name);
@@ -930,11 +930,11 @@ fn a_kept_trigger_skill_that_would_speak_is_refused_in_a_plain_line() {
         fs::write(dir.join("scripts/main.py"), "print('news')\n").unwrap();
         // Kept by the manage helper as a made package, not from the Store.
         fs::write(
-            dir.join(lamp_skills::package::INSTALLED_FROM),
-            serde_json::to_vec(&lamp_skills::package::Installed {
+            dir.join(pai_skills::package::INSTALLED_FROM),
+            serde_json::to_vec(&pai_skills::package::Installed {
                 sha256: "ab".repeat(32),
-                manifest: lamp_skills::package::Manifest {
-                    format: lamp_skills::package::FORMAT,
+                manifest: pai_skills::package::Manifest {
+                    format: pai_skills::package::FORMAT,
                     name: name.into(),
                     version: "1.0.0".into(),
                     files: Vec::new(),
@@ -973,13 +973,13 @@ fn a_kept_trigger_skill_that_would_speak_is_refused_in_a_plain_line() {
     }
     assert!(sent.try_recv().is_err(), "nothing was sent");
     // The repair text stays the agent's, from `lamp-skills pack` itself.
-    let why = lamp_skills::package::pack(&speaks, &scratch("told-agent").join("out")).unwrap_err();
+    let why = pai_skills::package::pack(&speaks, &scratch("told-agent").join("out")).unwrap_err();
     assert!(
-        why.contains(lamp_voice::made_skill::TOLD_ONLY_SHAPE),
+        why.contains(pai_voice::made_skill::TOLD_ONLY_SHAPE),
         "{why}"
     );
     assert_eq!(previewed(&places, "told", "told-ok").len(), 64);
-    lamp_skills::task::set_made_here(None);
+    pai_skills::task::set_made_here(None);
 }
 
 /// #8629 (the owner on lamp-9adf: a voice-made skill's files read "not
@@ -990,7 +990,7 @@ fn a_kept_trigger_skill_that_would_speak_is_refused_in_a_plain_line() {
 /// says why in `pack_refused` with no `sha256`, and a send still refuses.
 #[test]
 fn a_preview_of_a_made_skill_started_by_its_words_shows_its_files_and_the_send_still_refuses() {
-    lamp_voice::made_skill::set_asks_here(Some(true));
+    pai_voice::made_skill::set_asks_here(Some(true));
     let places = places("share-asks");
     let dir = places.folder.join("brief");
     fs::create_dir_all(&dir).unwrap();
@@ -1040,7 +1040,7 @@ fn a_preview_of_a_made_skill_started_by_its_words_shows_its_files_and_the_send_s
     .unwrap_err();
     assert!(refused.starts_with("not packed:"), "{refused}");
     assert!(sent.try_recv().is_err(), "nothing was sent");
-    lamp_voice::made_skill::set_asks_here(None);
+    pai_voice::made_skill::set_asks_here(None);
 }
 
 /// The Reviewer-lead on #8670 (27 Nov): a package the packer wrote that
@@ -1087,7 +1087,7 @@ const ASKS_ONLY: &str = "kind = \"installable\"\nversion = \"1.0.0\"\nasks = [\"
 /// line as before. The files and `"sha256": null` either way.
 #[test]
 fn a_preview_says_pack_refused_in_vietnamese_for_vi_and_the_packers_line_otherwise() {
-    lamp_voice::made_skill::set_asks_here(Some(true));
+    pai_voice::made_skill::set_asks_here(Some(true));
     let places = places("share-asks-vi");
     let dir = places.folder.join("brief");
     fs::create_dir_all(&dir).unwrap();
@@ -1125,7 +1125,7 @@ fn a_preview_says_pack_refused_in_vietnamese_for_vi_and_the_packers_line_otherwi
         );
         assert_eq!(other["sha256"], Value::Null);
     }
-    lamp_voice::made_skill::set_asks_here(None);
+    pai_voice::made_skill::set_asks_here(None);
 }
 
 /// A skill folder `name` under `root`, made here, with `toml` and the files
@@ -1147,7 +1147,7 @@ fn made(root: &Path, name: &str, toml: &str, more: &[(&str, &str)]) -> PathBuf {
     dir
 }
 
-/// Every refusal the packer (`lamp_skills::package::pack`) gives a
+/// Every refusal the packer (`pai_skills::package::pack`) gives a
 /// preview's copy (#8629), as the line given, the English it must be and
 /// its Vietnamese. The packer's own line wherever a folder makes it; else
 /// the line as `package.rs` words it, with a path or a system error made
@@ -1242,7 +1242,7 @@ fn refusals(at: &str) -> Vec<(String, &'static str, &'static str)> {
     );
     let linked = made(&root, "linked", &packable("linked"), &[]);
     let crowded = made(&root, "crowded", &packable("crowded"), &[]);
-    for n in 0..lamp_skills::package::MOST_FILES {
+    for n in 0..pai_skills::package::MOST_FILES {
         fs::write(crowded.join(format!("f{n}.md")), "x").unwrap();
     }
     vec![

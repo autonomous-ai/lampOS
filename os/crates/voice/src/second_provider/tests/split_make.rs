@@ -451,7 +451,7 @@ async fn a_split_line_keeps_in_the_rooms_scope() {
             remember(),
             move |engine| {
                 let mut engine = engine.with_memory_scope(
-                    lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+                    pai_turn_owner::BootId::new([9; 16]).unwrap(),
                     cache.clone(),
                     runner,
                     None,

@@ -4,8 +4,8 @@
 //! not looked for longer than its bound is taken to have been held up, as by
 //! the kernel re-tuning lamp-4ace's SD/MMC hosts, and what queued meanwhile
 //! is in order and still carries its own deadlines.
-use lamp_ipc::monotonic_us;
-use lamp_voice::{
+use pai_ipc::monotonic_us;
+use pai_voice::{
     process::{SessionDirectory, new_boot},
     transport::WorkerChannels,
     wire::WorkerEvent,

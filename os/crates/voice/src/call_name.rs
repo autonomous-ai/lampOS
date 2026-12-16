@@ -1,6 +1,6 @@
 //! Text calls for an installed robot. The acoustic detector is independent.
 //! No robot or id "lamp" leaves all of the lamp's language and alias rules in charge.
-use lamp_robot_file::RobotFile;
+use pai_robot_file::RobotFile;
 use std::sync::OnceLock;
 
 worker_global! {

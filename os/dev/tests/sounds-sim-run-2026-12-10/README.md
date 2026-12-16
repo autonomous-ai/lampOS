@@ -10,8 +10,8 @@ file the run keeps is the developer's yes, in its own temporary folder, and is d
 
 Command (release build, x86-64 laptop, 3 runs, files `synthetic-run-N.txt`):
 
-    cargo build --release -p lamp-ears -p lamp-name
-    cargo build --release -p lamp-sim --example sounds_check
+    cargo build --release -p pai-ears -p pai-name
+    cargo build --release -p pai-sim --example sounds_check
     target/release/examples/sounds_check target/release 30
 
 | n = 3 runs | run 1 | run 2 | run 3 |

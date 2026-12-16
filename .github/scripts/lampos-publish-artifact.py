@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 
-EXAMPLES = {"schedule_check": "lamp-schedule", "replay_cost": "lamp-expression"}
+EXAMPLES = {"schedule_check": "pai-schedule", "replay_cost": "pai-expression"}
 BINARY = re.compile(r"lamp-[a-z0-9-]{1,39}\Z")
 
 

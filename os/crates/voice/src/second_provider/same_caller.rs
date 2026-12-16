@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
+use pai_ipc::monotonic_us;
 
 /// Historical comparison point for the journal only.
 pub const BAR: f32 = crate::same_voice::DIFFERENT_BELOW;
@@ -57,7 +57,7 @@ pub struct Voiced {
 
 impl Voiced {
     pub fn voiced_ms(&self) -> u32 {
-        self.blocks.saturating_mul(lamp_audio::BLOCK_MS)
+        self.blocks.saturating_mul(pai_audio::BLOCK_MS)
     }
 
     /// The voiced share of the line's span; a span of none is all voiced.
@@ -112,7 +112,7 @@ impl Gate {
         if self.readings.is_some() {
             return;
         }
-        let Ok(bus) = lamp_bus::Bus::new(root) else {
+        let Ok(bus) = pai_bus::Bus::new(root) else {
             return;
         };
         let readings: Readings = Arc::default();
@@ -125,11 +125,11 @@ impl Gate {
                     let now_us = monotonic_us();
                     let now_ms = unix_ms(SystemTime::now());
                     let moving = bus
-                        .latest(lamp_msgs::JointState::TOPIC)
+                        .latest(pai_msgs::JointState::TOPIC)
                         .ok()
                         .flatten()
                         .filter(|message| now_ms.saturating_sub(message.header.at_unix_ms) < 1_000)
-                        .and_then(|message| message.parse::<lamp_msgs::JointState>().ok())
+                        .and_then(|message| message.parse::<pai_msgs::JointState>().ok())
                         .is_some_and(|joints| {
                             joints
                                 .velocity
@@ -137,7 +137,7 @@ impl Gate {
                                 .any(|speed| speed.abs() >= MOVING_RAD_S)
                         });
                     let sounding = bus
-                        .latest(lamp_msgs::VoiceSound::TOPIC)
+                        .latest(pai_msgs::VoiceSound::TOPIC)
                         .ok()
                         .flatten()
                         .is_some_and(|message| {

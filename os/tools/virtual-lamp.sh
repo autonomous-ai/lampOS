@@ -56,7 +56,7 @@ if [ -z "$bin" ]; then
       src="$cache/src"
       if [ ! -d "$src/.git" ] && [ ! -f "$src/.git" ]; then git -C "$here" worktree add -q --detach "$src" "$commit"; else git -C "$src" checkout -q --detach "$commit"; fi
       root="$src"; [ -d "$src/os" ] && root="$src/os"
-      (cd "$root" && CARGO_TARGET_DIR="$cache/target" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_DEBUG=0 cargo build -q --release -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills)
+      (cd "$root" && CARGO_TARGET_DIR="$cache/target" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_DEBUG=0 cargo build -q --release -p pai-sim -p pai-body -p pai-control -p pai-skills)
       mkdir -p "$bin"
       for part in lamp-sim lamp-body lamp-control lamp-skills; do cp "$cache/target/release/$part" "$bin/$part.new" && mv "$bin/$part.new" "$bin/$part"; done
       # The build folder is the big part (gigabytes); the four binaries are all that is kept.

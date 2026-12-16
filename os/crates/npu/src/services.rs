@@ -4,17 +4,17 @@ use crate::{
     faces, image, serve,
     service::{Conditions, Service},
 };
-use lamp_bus::{
+use pai_bus::{
     Bus, files,
     service::{Server, Writer},
 };
-use lamp_eyes::{
+use pai_eyes::{
     bus_out,
     camera_image::{self, PublishedFrame},
     npu,
     picture::Picture,
 };
-use lamp_msgs::ImageRef;
+use pai_msgs::ImageRef;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -55,7 +55,7 @@ fn read(bus: &Bus, want: &Reference, path: &Path) -> Option<Vec<u8>> {
         || h.boot != want.boot
         || h.seq != want.seq
         || h.type_name.as_deref() != Some(ImageRef::TYPE)
-        || h.kind != lamp_bus::Kind::Latest
+        || h.kind != pai_bus::Kind::Latest
     {
         return None;
     }
@@ -93,7 +93,7 @@ pub fn detect(faces: &faces::Faces, jpeg: &[u8], check: &dyn Fn() -> Conditions)
         .map_err(|e| e.code)?;
     let tensors = answer.line["tensors"].as_array().ok_or("bad_output")?;
     let outputs = npu::outputs_of(tensors, &answer.bytes).map_err(|_| "bad_output")?;
-    let found = lamp_eyes::faces::decode(&outputs, lamp_eyes::faces::LEAST_SCORE)
+    let found = pai_eyes::faces::decode(&outputs, pai_eyes::faces::LEAST_SCORE)
         .map_err(|_| "bad_output")?;
     // Keep the reply well inside one datagram, even for malformed model output.
     if found.len() > 128 {
@@ -207,7 +207,7 @@ mod tests {
         let endpoint = Endpoint::Infer(service);
         let private = || Conditions {
             private: true,
-            heat: lamp_msgs::HeatLevel::Ok,
+            heat: pai_msgs::HeatLevel::Ok,
         };
         let status = endpoint
             .answer(&bus, &json!({"op":"status"}), &private)
@@ -237,7 +237,7 @@ mod tests {
         jpeg_encoder::Encoder::new(&mut jpeg, 80)
             .encode(&[90; 16 * 16 * 3], 16, 16, jpeg_encoder::ColorType::Rgb)
             .unwrap();
-        assert!(camera.frame(&jpeg, lamp_bus::monotonic_us(), 1, &|| Some(1)));
+        assert!(camera.frame(&jpeg, pai_bus::monotonic_us(), 1, &|| Some(1)));
         let header = bus.latest(ImageRef::TOPIC).unwrap().unwrap().header;
         let mut r = Reference {
             topic: header.topic,

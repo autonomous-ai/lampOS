@@ -11,8 +11,8 @@
 //! requests sound. Prints one line of JSON when each move begins, is at
 //! its farthest and is over, with the machine's clock, to set beside what
 //! the joints did (`lamp-bus record … body/joint_states`).
-use lamp_bus::Bus;
-use lamp_msgs::{BodyOffsets, EXPRESSION_LEASE_US, ExpressionBody, ExpressionLease};
+use pai_bus::Bus;
+use pai_msgs::{BodyOffsets, EXPRESSION_LEASE_US, ExpressionBody, ExpressionLease};
 use std::{f64::consts::PI, path::PathBuf, thread, time::Duration};
 
 const COUNTS_A_RADIAN: f64 = 4096.0 / (2.0 * PI);
@@ -52,12 +52,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let clock_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?
         .trim()
         .to_owned();
-    let session_id = format!("trial-{}-{}", std::process::id(), lamp_ipc::monotonic_us());
+    let session_id = format!("trial-{}-{}", std::process::id(), pai_ipc::monotonic_us());
     let (out_us, hold_us, back_us) = (out_ms * 1_000, hold_ms * 1_000, back_ms * 1_000);
     let lasts = out_us + hold_us + back_us;
     let mut sequence = 0u64;
     for time in 0..times {
-        let began = lamp_ipc::monotonic_us();
+        let began = pai_ipc::monotonic_us();
         println!(
             "{}",
             serde_json::json!({"move": time + 1, "began_us": began, "farthest_us": began + out_us,
@@ -65,8 +65,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         // A quarter of a second of nothing after the move, so that the
         // last request says so and the body is not left with half of it.
-        while lamp_ipc::monotonic_us() < began + lasts + 250_000 {
-            let now = lamp_ipc::monotonic_us();
+        while pai_ipc::monotonic_us() < began + lasts + 250_000 {
+            let now = pai_ipc::monotonic_us();
             let at = now - began;
             let ease = |share: f64| 0.5 - 0.5 * (PI * share.clamp(0.0, 1.0)).cos();
             let share = if at < out_us {
@@ -101,7 +101,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             request.check().map_err(|why| format!("{why:?}"))?;
             says.publish_json(now, &request)?;
-            let spent = lamp_ipc::monotonic_us() - now;
+            let spent = pai_ipc::monotonic_us() - now;
             thread::sleep(Duration::from_micros(STEP_US.saturating_sub(spent)));
         }
         if time + 1 < times {

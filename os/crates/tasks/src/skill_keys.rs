@@ -7,7 +7,7 @@
 //!   ([`SOCKET`]), which answers lamp-tasks.service alone,
 //!   `{"op":"run_secrets","skill"}` answered with the set values of the
 //!   names the skill's `skill.toml` needs and the names missing
-//!   (`lamp_services::skill_secrets`). lamp-tasks never keeps them.
+//!   (`pai_services::skill_secrets`). lamp-tasks never keeps them.
 //! - **A name missing, no run** ([`MISSING`]): the run is refused before
 //!   its token is minted, in plain words naming what to add in the app.
 //! - **The environment file** ([`write_env_file`]): `.run-env` in the run's
@@ -33,9 +33,9 @@ use std::time::Duration;
 /// lamp-skills read it.
 pub const SWITCH: &str = "LAMP_SKILL_SECRETS";
 /// lamp-services' tools socket, where lamp-tasks.service alone may ask a
-/// run's keys (`lamp_services::skill_secrets::RUN_ASKER_CGROUP`).
+/// run's keys (`pai_services::skill_secrets::RUN_ASKER_CGROUP`).
 pub const SOCKET: &str = "/run/lampos-services/tools/call.sock";
-/// The ask's `op` (`lamp_services::skill_secrets::RUN_OP`).
+/// The ask's `op` (`pai_services::skill_secrets::RUN_OP`).
 pub const RUN_OP: &str = "run_secrets";
 /// How long the ask may take, each way: a small file read.
 pub const WAIT: Duration = Duration::from_secs(2);
@@ -43,9 +43,9 @@ pub const WAIT: Duration = Duration::from_secs(2);
 const MOST_ANSWER_BYTES: u64 = 512 * 1024;
 /// The environment file's name in the run's own folder.
 pub const ENV_FILE: &str = ".run-env";
-/// The most names a skill needs (`lamp_services::skill_secrets::MOST_NAMES`).
+/// The most names a skill needs (`pai_services::skill_secrets::MOST_NAMES`).
 pub const MOST_NAMES: usize = 16;
-/// The most bytes of one value (`lamp_services::skill_secrets::MOST_VALUE_BYTES`).
+/// The most bytes of one value (`pai_services::skill_secrets::MOST_VALUE_BYTES`).
 pub const MOST_VALUE_BYTES: usize = 4_096;
 /// What the shell the run is started through does with its first
 /// argument, the environment file: read it once, delete it whatever came

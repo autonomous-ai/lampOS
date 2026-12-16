@@ -1,5 +1,5 @@
 [package]
-name = "lamp-controls"
+name = "pai-controls"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,9 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-lamp-msgs = { path = "../msgs" }
-lamp-bus = { path = "../bus" }
-lamp-ipc = { path = "../ipc" }
+pai-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-ipc = { path = "../ipc" }
 signal-hook = { version = "=0.4.4", default-features = false }
 rustix = { version = "=1.1.5", features = ["fs", "process", "time"] }
 
@@ -26,3 +26,7 @@ sha2.workspace = true
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-controls"
+path = "src/main.rs"

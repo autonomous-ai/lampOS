@@ -12,7 +12,7 @@ one is picked at each run. Re-recording a case on lamp-06c1, at its lamp
 check, replaces the written one.
 
 **Run** with `lamp-skills test os/skills/head-pat` (or `cargo test
--p lamp-skills`, which runs every skill's cases).
+-p pai-skills`, which runs every skill's cases).
 
 | Case | What it holds | Result (lamp-skills, #3997) |
 |---|---|---|

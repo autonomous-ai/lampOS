@@ -1,11 +1,11 @@
 #![cfg(target_os = "linux")]
 //! These tests address only ALSA's software `null` plugin, never a microphone.
-use lamp_audio::{
+use pai_audio::{
     CAPTURE_SAMPLES,
     capture::{CaptureConfig, Discontinuity, ErrorKind, Microphone},
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, Permission,
 };
 
@@ -45,7 +45,7 @@ fn a_failed_open_names_alsas_own_call() {
         .unwrap();
     let error = microphone.prepare().unwrap_err();
     let fault = error.device_error.expect("a device error");
-    assert_eq!(fault.call, lamp_audio::device::OPEN_CALL, "{error}");
+    assert_eq!(fault.call, pai_audio::device::OPEN_CALL, "{error}");
     assert!(!microphone.is_open());
 }
 

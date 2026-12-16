@@ -12,7 +12,7 @@ are away, and the voice resting. Each case's local time is its
 yes, replaces the written one.
 
 **Run** with `lamp-skills test os/skills/comfort-break` (or `cargo test
--p lamp-skills`, which runs every skill's cases). That it never names a
+-p pai-skills`, which runs every skill's cases). That it never names a
 place or a need is `a_comfort_break_never_names_the_bathroom` in
 `crates/skills/tests/it/skills.rs`.
 

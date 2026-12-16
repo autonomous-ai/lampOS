@@ -3,7 +3,7 @@
 //! Devanagari, and the lamp held it as heard in another script).
 //!
 //! ```sh
-//! cargo run --locked -p lamp-gemini --example transcript_probe -- \
+//! cargo run --locked -p pai-gemini --example transcript_probe -- \
 //!     /absolute/private/provider.json /path/to/clip.wav [LANGUAGE]
 //! ```
 //!
@@ -15,7 +15,7 @@
 //! counted as Latin or not, and the model's answer. It prints the transcript
 //! and the answer, so speak only words fit to appear in a log. It prints no
 //! credential and opens no microphone or speaker.
-use lamp_gemini::{Event, RequestId, Resumption, SessionConfig, SessionId};
+use pai_gemini::{Event, RequestId, Resumption, SessionConfig, SessionId};
 use std::{
     error::Error,
     path::Path,
@@ -37,7 +37,7 @@ fn latin(c: char) -> bool {
 
 async fn spoken(config: SessionConfig, clip: &[i16], hint: &str) -> serde_json::Value {
     let started = Instant::now();
-    let mut connection = match lamp_gemini::connect(
+    let mut connection = match pai_gemini::connect(
         config.resumption(Resumption::Retain),
         SessionId::new(1).unwrap(),
     )

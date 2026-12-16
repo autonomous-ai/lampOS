@@ -274,7 +274,7 @@ impl Apps {
     /// The installed apps, each as the Apps page draws it.
     pub fn list(&self) -> Value {
         let mut names = self.backend.names();
-        names.retain(|name| lamp_apps::name::app_name_ok(name));
+        names.retain(|name| pai_apps::name::app_name_ok(name));
         names.sort();
         let apps: Vec<Value> = names.iter().filter_map(|name| self.row(name)).collect();
         json!({ "apps": apps })
@@ -420,7 +420,7 @@ impl Apps {
         let name = data
             .get("id")
             .and_then(Value::as_str)
-            .filter(|name| lamp_apps::name::app_name_ok(name))
+            .filter(|name| pai_apps::name::app_name_ok(name))
             .ok_or(NOT_A_NAME)?;
         if !self.backend.names().iter().any(|have| have == name) {
             return Err(NOT_INSTALLED.into());
@@ -543,20 +543,20 @@ impl Asked {
                 .ok_or_else(|| format!("{key} must be a string"))
         };
         let id = text("id")?;
-        if !lamp_apps::name::app_name_ok(&id) {
+        if !pai_apps::name::app_name_ok(&id) {
             return Err(NOT_A_NAME.into());
         }
         let url = text("url")?;
-        if !lamp_skills::package::store_url_ok(&url) {
-            return Err(lamp_skills::package::NOT_A_STORE_URL.into());
+        if !pai_skills::package::store_url_ok(&url) {
+            return Err(pai_skills::package::NOT_A_STORE_URL.into());
         }
         let sha256 = text("sha256")?.to_ascii_lowercase();
-        if !lamp_skills::package::sha256_ok(&sha256) {
-            return Err(lamp_skills::package::NOT_A_SHA256.into());
+        if !pai_skills::package::sha256_ok(&sha256) {
+            return Err(pai_skills::package::NOT_A_SHA256.into());
         }
         let version = text("version")?;
         if !version_ok(&version) {
-            return Err(lamp_skills::package::NOT_A_VERSION.into());
+            return Err(pai_skills::package::NOT_A_VERSION.into());
         }
         let request_id = object
             .get("request_id")
@@ -593,7 +593,7 @@ fn manifest_of(bytes: &[u8]) -> Result<Value, String> {
     let entries = archive.entries().map_err(|_| NOT_AN_APP)?;
     for entry in entries {
         let mut entry = entry.map_err(|_| NOT_AN_APP.to_owned())?;
-        if entry.path_bytes().as_ref() != lamp_skills::package::MANIFEST.as_bytes() {
+        if entry.path_bytes().as_ref() != pai_skills::package::MANIFEST.as_bytes() {
             continue;
         }
         if entry.size() > MOST_MANIFEST {
@@ -716,7 +716,7 @@ pub fn look(backend: &dyn Backend, watching: &Mutex<Watch>, now: Instant) -> Vec
     // A late install's staged file does not stay past the owner's yes.
     backend.unstage_older(STAGED_FOR);
     let mut names = backend.names();
-    names.retain(|name| lamp_apps::name::app_name_ok(name));
+    names.retain(|name| pai_apps::name::app_name_ok(name));
     let mut pushes = Vec::new();
     // Gather with no lock held: the backend's calls may take seconds.
     let gathered: Vec<(String, &'static str, Option<u64>)> = names
@@ -778,9 +778,9 @@ fn push(kind: &str, data: Value) -> Outcome {
 
 /// The install, whole, on its thread: what it says at the end.
 fn install_run(backend: &dyn Backend, asked: &Asked) -> Result<Value, String> {
-    let bytes = backend.download(&asked.url, lamp_apps::staging::MOST_STAGED)?;
+    let bytes = backend.download(&asked.url, pai_apps::staging::MOST_STAGED)?;
     // What was fetched is what the owner was shown.
-    if lamp_skills::package::sha256_hex(&bytes) != asked.sha256 {
+    if pai_skills::package::sha256_hex(&bytes) != asked.sha256 {
         return Err(MISMATCH.into());
     }
     let manifest = manifest_of(&bytes)?;
@@ -859,7 +859,7 @@ fn install_run(backend: &dyn Backend, asked: &Asked) -> Result<Value, String> {
 
 /// The product's files, systemd and sockets.
 pub struct Real {
-    pub layout: lamp_apps::layout::Layout,
+    pub layout: pai_apps::layout::Layout,
     pub helper: PathBuf,
     pub control: PathBuf,
 }
@@ -867,7 +867,7 @@ pub struct Real {
 impl Real {
     pub fn product() -> Self {
         Self {
-            layout: lamp_apps::layout::Layout::product(),
+            layout: pai_apps::layout::Layout::product(),
             helper: HELPER_SOCKET.into(),
             control: CONTROL_SOCKET.into(),
         }
@@ -949,7 +949,7 @@ impl Backend for Real {
             .flatten()
             .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
             .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter(|name| lamp_apps::name::app_name_ok(name))
+            .filter(|name| pai_apps::name::app_name_ok(name))
             .collect()
     }
 
@@ -966,7 +966,7 @@ impl Backend for Real {
     }
 
     fn marks(&self, name: &str) -> Marks {
-        use lamp_apps::state::{Mark, has};
+        use pai_apps::state::{Mark, has};
         Marks {
             installing: has(&self.layout.state, name, Mark::Installing),
             removing: has(&self.layout.state, name, Mark::Removing),
@@ -977,11 +977,11 @@ impl Backend for Real {
     fn unit(&self, name: &str) -> Unit {
         let mut unit = Unit::default();
         for variant in [
-            lamp_apps::name::plain_unit(name),
-            lamp_apps::name::net_unit(name),
+            pai_apps::name::plain_unit(name),
+            pai_apps::name::net_unit(name),
         ] {
             let Some(text) = output_within(
-                lamp_apps::effects::SYSTEMCTL,
+                pai_apps::effects::SYSTEMCTL,
                 &["show", "--property=ActiveState,Result", "--", &variant],
                 SYSTEMCTL_WAIT,
             ) else {
@@ -1584,7 +1584,7 @@ pub mod tests {
             .append_data(&mut header, "lamp-skill.json", text.as_bytes())
             .unwrap();
         let bytes = builder.into_inner().unwrap();
-        let sha256 = lamp_skills::package::sha256_hex(&bytes);
+        let sha256 = pai_skills::package::sha256_hex(&bytes);
         (bytes, sha256)
     }
 
@@ -1792,7 +1792,7 @@ pub mod tests {
         }
         let (junk, sha) = {
             let bytes = b"not a tar".to_vec();
-            let sha = lamp_skills::package::sha256_hex(&bytes);
+            let sha = pai_skills::package::sha256_hex(&bytes);
             (bytes, sha)
         };
         let fake = Arc::new(Fake {
@@ -2202,7 +2202,7 @@ pub mod tests {
             )
         };
         let real = Real {
-            layout: lamp_apps::layout::Layout {
+            layout: pai_apps::layout::Layout {
                 code: dir.path().to_owned(),
                 data: dir.path().to_owned(),
                 private: dir.path().to_owned(),
@@ -2239,7 +2239,7 @@ pub mod tests {
     fn staged_files_older_than_the_yes_window_go_and_newer_ones_and_others_stay() {
         let dir = tempfile::tempdir().unwrap();
         let real = Real {
-            layout: lamp_apps::layout::Layout {
+            layout: pai_apps::layout::Layout {
                 code: dir.path().to_owned(),
                 data: dir.path().to_owned(),
                 private: dir.path().to_owned(),

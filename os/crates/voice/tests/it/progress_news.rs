@@ -3,16 +3,16 @@
 //! `say_now` and acts, and the voice's task news offers one note to tell,
 //! with the words fetched from a stand-in tasks socket. No model, no Harness,
 //! no lamp: the policy's judge is a stand-in that answers at once.
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     AgentState, Decision, Sign, TaskProgress, TaskSettled, TaskStatus, Voice, VoiceState,
 };
-use lamp_policy::{
+use pai_policy::{
     decide::{Answer, Asked, Decider, Failed, Question},
     policy::{self, Options},
     progress,
 };
-use lamp_voice::task_news::{BootClock, News, Progress, Still, TaskNews, progress_on};
+use pai_voice::task_news::{BootClock, News, Progress, Still, TaskNews, progress_on};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -396,7 +396,7 @@ fn a_change_then_a_say_now_from_the_acting_policy_then_one_note_to_tell() {
     ] {
         assert!(note.contains(part), "{part:?} not in {note}");
     }
-    lamp_gemini::wire::encode_written_turn(note, None).unwrap();
+    pai_gemini::wire::encode_written_turn(note, None).unwrap();
     assert!(told.until.is_some());
     // Told once: taken, kept as told, and nothing more offered.
     assert_eq!(news.tell().map(|told| told.key), Some(told.key.clone()));

@@ -18,8 +18,8 @@ use crate::{
     ring_wire::{RingBlankReason, RingFeedback, RingFrame},
     wire::{CaptureTiming, ReferenceTiming},
 };
-use lamp_audio::ownership::PlaybackCursor;
-use lamp_turn_owner::BoundaryGuard;
+use pai_audio::ownership::PlaybackCursor;
+use pai_turn_owner::BoundaryGuard;
 use std::{
     collections::BTreeMap,
     sync::{
@@ -1427,7 +1427,7 @@ impl Peers {
         let data = &mut self.peers[index].channels.data;
         let _ = data.send(CameraEvent::Opening {
             at_us: opened,
-            deadline_us: opened + lamp_camera::START_BUDGET_US,
+            deadline_us: opened + pai_camera::START_BUDGET_US,
         });
         let at = monotonic_us();
         let _ = data.send(CameraEvent::Started {
@@ -1461,7 +1461,7 @@ impl Peers {
             at_us: revoked,
             worker,
             reason: StopReason::Requested,
-            teardown_deadline_us: revoked + lamp_camera::DRIVER_TEARDOWN_BUDGET_US,
+            teardown_deadline_us: revoked + pai_camera::DRIVER_TEARDOWN_BUDGET_US,
             error: None,
             timestamp_rejection: None,
             startup_discards: None,
@@ -1622,7 +1622,7 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
     // Spawn and reap are real process events: on the host clock even in a
     // stepped run, whose logical time is its own and not comparable across
     // runs (scenario_clock.rs).
-    let started_us = lamp_ipc::monotonic_us();
+    let started_us = pai_ipc::monotonic_us();
     let cleanup_fails = script.cleanup_fails;
     let teardown_held_steps = script.teardown_held_steps;
     let notices = if script.notices {
@@ -1823,7 +1823,7 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         exits.push(("camera", matches!(camera.worker.try_exit(), Ok(Some(_)))));
     }
     let reaped_at = Instant::now();
-    let finished_us = lamp_ipc::monotonic_us();
+    let finished_us = pai_ipc::monotonic_us();
     drop(clock_scope);
     assert!(reply.is_none(), "an answer outlived its run");
     let seen = std::mem::take(&mut *seen.lock().unwrap());
@@ -3502,12 +3502,12 @@ fn held_onboarding_storage_at(near_call: bool) -> (SessionState, HeldOnboardingS
         std::thread::yield_now();
     }
     let held = if near_call {
-        let tries = [22.4, 25.0, 23.1].map(|rise_db| lamp_near_call::Try {
+        let tries = [22.4, 25.0, 23.1].map(|rise_db| pai_near_call::Try {
             rise_db,
             score: Some(0.98),
-            heard_by: lamp_near_call::HeardBy::Name,
+            heard_by: pai_near_call::HeardBy::Name,
         });
-        client.near_call(lamp_near_call::Calibrated::of(tries.to_vec(), 1))
+        client.near_call(pai_near_call::Calibrated::of(tries.to_vec(), 1))
     } else {
         client.commit(crate::onboarding::Progress::default(), false)
     };

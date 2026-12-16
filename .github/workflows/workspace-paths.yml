@@ -10,4 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/workspace-paths-test.py
+      - run: python3 -I .github/scripts/workspace-paths-ci-test.py
       - run: python3 .github/scripts/workspace-paths.py
+      - run: python3 -I .github/scripts/ci-packages-test.py
+      - run: python3 -I .github/scripts/ci-packages.py

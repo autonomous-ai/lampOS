@@ -551,7 +551,7 @@ fn audio(request: u64, sequence: u64) -> ProviderInput {
         privacy_generation: 1,
         sequence,
         read_completed_at_us: 1,
-        samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+        samples: vec![0; pai_audio::CAPTURE_SAMPLES],
     }
 }
 fn end(request: u64) -> ProviderInput {
@@ -880,7 +880,7 @@ async fn a_spoken_turn_is_heard_then_said_sentence_by_sentence_in_order() {
     );
     assert_eq!(
         script.samples_heard.load(Ordering::Relaxed),
-        3 * lamp_audio::CAPTURE_SAMPLES
+        3 * pai_audio::CAPTURE_SAMPLES
     );
     assert_eq!(
         script.asked.lock().unwrap()[0],
@@ -2218,13 +2218,13 @@ fn the_owners_place_is_told_beside_a_place_question_alone() {
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory).unwrap();
     let file = directory.join("place");
-    let place = lamp_msgs::owner_place::Place {
+    let place = pai_msgs::owner_place::Place {
         name: "Thao Dien, Thu Duc".into(),
         lat: 10.8,
         lon: 106.74,
         set_at: "2026-10-29T08:30:00Z".into(),
     };
-    std::fs::write(&file, lamp_msgs::owner_place::text(&place)).unwrap();
+    std::fs::write(&file, pai_msgs::owner_place::text(&place)).unwrap();
     let asked = |heard: &str, noted: bool| -> Vec<Message> {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(heard.to_owned())].into()),
@@ -3189,7 +3189,7 @@ async fn words_the_heed_holds_end_the_turn_unanswered() {
 }
 
 /// Each judged turn's verdict, as the engine tells it (#1155).
-type TurnsTold = Arc<Mutex<Vec<(u64, lamp_msgs::TurnVerdict)>>>;
+type TurnsTold = Arc<Mutex<Vec<(u64, pai_msgs::TurnVerdict)>>>;
 
 fn telling(engine: Engine) -> (Engine, TurnsTold) {
     let told: TurnsTold = Arc::default();
@@ -3219,7 +3219,7 @@ async fn a_turn_the_heed_holds_is_told_held_back() {
     );
     assert_eq!(
         *told.lock().unwrap(),
-        [(1, lamp_msgs::TurnVerdict::HeldBack)]
+        [(1, pai_msgs::TurnVerdict::HeldBack)]
     );
 }
 
@@ -3254,7 +3254,7 @@ async fn a_line_the_model_declines_is_told_held_back() {
         );
         assert_eq!(
             *told.lock().unwrap(),
-            [(1, lamp_msgs::TurnVerdict::HeldBack)]
+            [(1, pai_msgs::TurnVerdict::HeldBack)]
         );
     }
 }
@@ -3309,7 +3309,7 @@ async fn a_line_declined_after_a_tool_ran_is_not_told_held_back() {
 /// Second on #1782: the verdict is told before the turn's words leave the
 /// engine. When it is told, the turn's start, its words and its end are all
 /// still waiting to be taken, so the policy can hear the verdict before the
-/// words, and keeps it for them (`lamp_policy::hello::Hello::verdict`).
+/// words, and keeps it for them (`pai_policy::hello::Hello::verdict`).
 #[tokio::test]
 async fn a_held_verdict_is_told_before_its_words_are_taken() {
     let script = Arc::new(Script {
@@ -3333,7 +3333,7 @@ async fn a_held_verdict_is_told_before_its_words_are_taken() {
         .await
         .expect("the verdict is told with nothing taken")
         .unwrap();
-    assert_eq!(verdict, (1, lamp_msgs::TurnVerdict::HeldBack));
+    assert_eq!(verdict, (1, pai_msgs::TurnVerdict::HeldBack));
     assert_eq!(
         turn(&mut engine).await,
         ["started:1", "heard:Me.", "complete"]
@@ -3370,7 +3370,7 @@ async fn a_turn_the_heed_lets_out_is_told_answered_and_one_not_judged_is_not_tol
                 "{labels:?}"
             );
         }
-        let answered = [(1, lamp_msgs::TurnVerdict::Answered)];
+        let answered = [(1, pai_msgs::TurnVerdict::Answered)];
         let expected: &[_] = if heed { &answered } else { &[] };
         assert_eq!(*told.lock().unwrap(), expected, "with a heed: {heed}");
     }
@@ -3488,7 +3488,7 @@ async fn a_later_decline_keeps_an_executed_scoped_requested_audio_call() {
             ..Script::default()
         });
         let (engine, legacy_calls, _) = scripted(script.clone());
-        let boot = lamp_turn_owner::BootId::new([13; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([13; 16]).unwrap();
         let executed: Arc<Mutex<Vec<crate::memory_scope::ScopeLease>>> = Arc::default();
         let seen = executed.clone();
         let audio_runner: RequestedAudioRunner = Arc::new(move |context, call, scope| {
@@ -3503,7 +3503,7 @@ async fn a_later_decline_keeps_an_executed_scoped_requested_audio_call() {
                 crate::tools::ToolAnswer {
                     sleep: false,
                     told: json!({"next":"Confirm."}),
-                    requested_audio: Some(lamp_msgs::RequestedAudioOffer {
+                    requested_audio: Some(pai_msgs::RequestedAudioOffer {
                         skills_boot: "skills-test".into(),
                         definition_generation: 1,
                         offer_id: 1,
@@ -3512,9 +3512,9 @@ async fn a_later_decline_keeps_an_executed_scoped_requested_audio_call() {
                         sha256: "a".repeat(64),
                         frames: 24_000,
                         issued_us: context.issued_us,
-                        start_before_us: context.issued_us + lamp_msgs::REQUESTED_AUDIO_START_US,
+                        start_before_us: context.issued_us + pai_msgs::REQUESTED_AUDIO_START_US,
                         finish_before_us: context.issued_us
-                            + lamp_msgs::REQUESTED_AUDIO_START_US
+                            + pai_msgs::REQUESTED_AUDIO_START_US
                             + 1_000_000,
                         context,
                     }),
@@ -3650,7 +3650,7 @@ async fn an_unacted_mixed_requested_audio_and_decline_is_held_back() {
             ..Script::default()
         });
         let (engine, legacy_calls, _) = scripted(script.clone());
-        let boot = lamp_turn_owner::BootId::new([14; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([14; 16]).unwrap();
         let scoped: ScopedToolRunner =
             Arc::new(|_, _, _, _, _| panic!("the mixed list dispatches no calls"));
         let audio_runner: RequestedAudioRunner =
@@ -4049,10 +4049,10 @@ async fn the_owners_ten_lines_are_let_out_though_each_answer_was_cut_by_the_next
         room.count_only_talk(true);
         // Three lines of the room's talk left alone a moment ago: busy.
         for request in 201..=203 {
-            room.unanswered(request, lamp_ipc::monotonic_us());
+            room.unanswered(request, pai_ipc::monotonic_us());
         }
         assert_eq!(
-            room.at(lamp_ipc::monotonic_us()),
+            room.at(pai_ipc::monotonic_us()),
             crate::room_told::Room::Busy
         );
     }
@@ -4306,11 +4306,11 @@ async fn a_weather_turn_says_it_was_answered_with_weather() {
     // With its first answer audio's time, as the journal says it.
     assert!(decided[0].first_reply_ms.is_some(), "{decided:?}");
     assert_eq!(
-        lamp_msgs::VoiceDecision {
+        pai_msgs::VoiceDecision {
             first_reply_ms: None,
             ..decided[0].clone()
         },
-        lamp_msgs::VoiceDecision::answered(1, ["weather"])
+        pai_msgs::VoiceDecision::answered(1, ["weather"])
     );
 }
 
@@ -4335,7 +4335,7 @@ async fn a_failed_turn_says_its_fault_as_an_error_code() {
     turn(&mut engine).await;
     let decided = decided.lock().unwrap().clone();
     assert_eq!(decided.len(), 1, "{decided:?}");
-    assert_eq!(decided[0].kind, lamp_msgs::DecisionKind::Error);
+    assert_eq!(decided[0].kind, pai_msgs::DecisionKind::Error);
     assert!(decided[0].check().is_ok(), "{decided:?}");
 }
 
@@ -4588,7 +4588,7 @@ async fn a_pause_asks_the_lines_listener_for_its_words_so_far() {
     assert_eq!(script.flushed.load(Ordering::Relaxed), 1);
     assert_eq!(
         script.samples_heard.load(Ordering::Relaxed),
-        2 * lamp_audio::CAPTURE_SAMPLES,
+        2 * pai_audio::CAPTURE_SAMPLES,
         "the sound after the pause still went"
     );
     spoken_turn_as(&mut engine, 3);
@@ -5827,7 +5827,7 @@ async fn a_speech_to_text_stream_lost_mid_line_fails_that_turn_and_the_next_is_a
             .into(),
         ),
         chats: Mutex::new([vec![text("It is noon."), Ok(ChatEvent::Done)]].into()),
-        drops_after: Mutex::new([Some(lamp_audio::CAPTURE_SAMPLES), None].into()),
+        drops_after: Mutex::new([Some(pai_audio::CAPTURE_SAMPLES), None].into()),
         ..Script::default()
     });
     let (mut engine, _, _) = scripted(script.clone());
@@ -5936,7 +5936,7 @@ async fn the_lamps_own_lines_are_admitted_in_the_owners_scope() {
         let runner: ScopedToolRunner =
             Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
         let mut engine = engine.saying_reminders(true).with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            pai_turn_owner::BootId::new([9; 16]).unwrap(),
             Arc::new(FaceCache::default()),
             runner,
             None,
@@ -6468,7 +6468,7 @@ async fn with_simple_call_a_short_reply_is_judged_by_the_simple_window_not_the_t
             privacy_generation: 1,
             sequence: 1,
             read_completed_at_us: began_us,
-            samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+            samples: vec![0; pai_audio::CAPTURE_SAMPLES],
         });
         engine.submit(ProviderInput::End {
             request,
@@ -6766,7 +6766,7 @@ async fn a_known_others_cancel_or_go_ahead_of_the_owners_write_is_the_models() {
         let runner: ScopedToolRunner =
             Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
         let mut engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            pai_turn_owner::BootId::new([9; 16]).unwrap(),
             cache.clone(),
             runner,
             None,
@@ -7451,7 +7451,7 @@ async fn a_line_with_no_words_is_never_told_as_the_steps_call() {
 /// begins within `CARRY_AFTER_END` of it or is marked continuing.
 #[tokio::test]
 async fn the_sentences_sound_is_not_carried_into_the_next_line() {
-    let frame = lamp_audio::CAPTURE_SAMPLES;
+    let frame = pai_audio::CAPTURE_SAMPLES;
     for continues in [false, true] {
         let script = Arc::new(Script {
             heard: Mutex::new(
@@ -8541,7 +8541,7 @@ async fn lines_left_unanswered_make_the_routes_room_busy_and_an_answer_is_speaki
         crate::room_told::room()
             .lock()
             .unwrap()
-            .at(lamp_ipc::monotonic_us())
+            .at(pai_ipc::monotonic_us())
     };
     assert_eq!(room_now(), crate::room_told::Room::Unknown);
     for request in 1..=3 {
@@ -8944,12 +8944,12 @@ async fn the_end_of_the_lamps_words_is_told_as_they_are_sent() {
             seen.lock().unwrap().push(until_us);
         }
     }));
-    let before = lamp_ipc::monotonic_us();
+    let before = pai_ipc::monotonic_us();
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
     assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-    let after = lamp_ipc::monotonic_us();
+    let after = pai_ipc::monotonic_us();
     let said = said.lock().unwrap().clone();
     // Each of the script's packets is 1,500 samples: 62.5 ms at 24 kHz,
     // played after the one before, though all are sent at once.
@@ -9738,7 +9738,7 @@ async fn a_look_is_told_what_was_asked_and_goes_on_in_the_askers_scope() {
         let hit = hits.clone();
         let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
             .with_memory_scope(
-                lamp_turn_owner::BootId::new([15; 16]).unwrap(),
+                pai_turn_owner::BootId::new([15; 16]).unwrap(),
                 cache.clone(),
                 runner,
                 Some(Arc::new(|lease: &ScopeLease| {
@@ -9908,7 +9908,7 @@ async fn a_look_that_finds_someone_else_is_the_rooms_and_a_dropped_one_lets_its_
     let hit = hits.clone();
     let mut engine = skill_looking(script.clone(), r#"{"ok":true}"#)
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([17; 16]).unwrap(),
+            pai_turn_owner::BootId::new([17; 16]).unwrap(),
             cache.clone(),
             runner,
             Some(Arc::new(|lease: &ScopeLease| {
@@ -10024,7 +10024,7 @@ async fn a_look_that_finds_someone_else_is_the_rooms_and_a_dropped_one_lets_its_
 fn a_looks_asker_is_alone_only_with_no_one_else_in_view() {
     use crate::memory_scope::ScopeSnapshot;
     use crate::speaking_faces::SpeakingFaces;
-    let face = |id: &str| lamp_msgs::Face {
+    let face = |id: &str| pai_msgs::Face {
         pitch: None,
         looking: None,
         id: id.to_owned(),
@@ -10063,7 +10063,7 @@ fn a_looks_asker_is_alone_only_with_no_one_else_in_view() {
         Instant::now(),
         Some((
             ("b", 1),
-            &lamp_msgs::Faces {
+            &pai_msgs::Faces {
                 faces: vec![face("f1")],
             },
         )),
@@ -10085,7 +10085,7 @@ fn a_looks_asker_is_alone_only_with_no_one_else_in_view() {
         Instant::now(),
         Some((
             ("b", 2),
-            &lamp_msgs::Faces {
+            &pai_msgs::Faces {
                 faces: vec![face("f1"), face("f9")],
             },
         )),
@@ -10104,7 +10104,7 @@ fn a_looks_asker_is_alone_only_with_no_one_else_in_view() {
     let from = Instant::now();
     eyes.look(
         Instant::now(),
-        Some((("b", 1), &lamp_msgs::Faces { faces: vec![] })),
+        Some((("b", 1), &pai_msgs::Faces { faces: vec![] })),
     );
     let to = Instant::now();
     assert!(asker_still_alone(&a, &held, Some((&eyes, None)), from, to));
@@ -10112,7 +10112,7 @@ fn a_looks_asker_is_alone_only_with_no_one_else_in_view() {
         Instant::now(),
         Some((
             ("b", 2),
-            &lamp_msgs::Faces {
+            &pai_msgs::Faces {
                 faces: vec![face("f9")],
             },
         )),
@@ -10152,7 +10152,7 @@ fn a_look_in_the_session_with_a_passerby_in_view_is_kept_under_the_asker() {
     // The asking line, a session line: read as theirs, not narrowed.
     let asking = RequestScope::new(
         RequestKey {
-            worker: lamp_turn_owner::BootId::new([83; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([83; 16]).unwrap(),
             session: 1,
             request: 8_401_001,
         },
@@ -10172,7 +10172,7 @@ fn a_look_in_the_session_with_a_passerby_in_view_is_kept_under_the_asker() {
         "its hits are read in A's scope"
     );
     // As the look begins: A and a silent passer-by in view.
-    let face = |id: &str| lamp_msgs::Face {
+    let face = |id: &str| pai_msgs::Face {
         pitch: None,
         looking: None,
         id: id.to_owned(),
@@ -10192,7 +10192,7 @@ fn a_look_in_the_session_with_a_passerby_in_view_is_kept_under_the_asker() {
         Instant::now(),
         Some((
             ("b", 1),
-            &lamp_msgs::Faces {
+            &pai_msgs::Faces {
                 faces: vec![face("f1"), face("f9")],
             },
         )),
@@ -10222,7 +10222,7 @@ fn a_look_in_the_session_with_a_passerby_in_view_is_kept_under_the_asker() {
 fn a_looks_scope_and_hits_follow_the_asker_held_ones_get_none() {
     use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
     let key = RequestKey {
-        worker: lamp_turn_owner::BootId::new([16; 16]).unwrap(),
+        worker: pai_turn_owner::BootId::new([16; 16]).unwrap(),
         session: 1,
         request: 1,
     };
@@ -10522,7 +10522,7 @@ async fn only_a_turn_the_lamp_answered_aloud_marks_whom_it_was_talking_with() {
         let runner: ScopedToolRunner =
             Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
         let mut engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            pai_turn_owner::BootId::new([9; 16]).unwrap(),
             cache.clone(),
             runner,
             None,
@@ -10582,7 +10582,7 @@ async fn a_request_of_no_words_neither_starts_nor_uses_up_a_held_gap() {
     let runner: ScopedToolRunner =
         Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
     let mut engine = engine.with_memory_scope(
-        lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+        pai_turn_owner::BootId::new([9; 16]).unwrap(),
         cache.clone(),
         runner,
         None,
@@ -10661,7 +10661,7 @@ async fn a_line_held_only_by_a_gap_is_told_no_memory_reads_or_hits() {
             Some("A hit.".to_owned())
         }))
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            pai_turn_owner::BootId::new([9; 16]).unwrap(),
             cache.clone(),
             runner,
             None,
@@ -11052,7 +11052,7 @@ async fn asked_with_the_note_ahead(
         Arc::new(Instant::now),
     )
     .with_memory_scope(
-        lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+        pai_turn_owner::BootId::new([9; 16]).unwrap(),
         cache.clone(),
         runner,
         Some(scoped),
@@ -11202,7 +11202,7 @@ async fn a_gap_held_greeting_is_not_asked_for_a_dated_follow_up_s_line() {
             Arc::new(|| None),
         )
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            pai_turn_owner::BootId::new([9; 16]).unwrap(),
             cache.clone(),
             runner,
             None,
@@ -11273,7 +11273,7 @@ async fn a_memory_call_on_a_gap_held_line_runs_for_no_one() {
             Box::pin(async { json!({"ok":true}) })
         });
         let mut engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            pai_turn_owner::BootId::new([9; 16]).unwrap(),
             cache.clone(),
             runner,
             None,
@@ -11353,7 +11353,7 @@ async fn a_held_lines_yes_runs_for_no_one_though_the_face_is_back_before_the_cal
             Box::pin(async { json!({"ok":true}) })
         });
         let mut engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            pai_turn_owner::BootId::new([9; 16]).unwrap(),
             cache.clone(),
             runner,
             None,
@@ -11421,10 +11421,10 @@ async fn a_bare_yes_or_no_after_the_photo_question_is_its_answer_in_a_busy_room(
             *room = crate::room_told::RoomTold::new();
             room.count_only_talk(true);
             for request in 201..=203 {
-                room.unanswered(request, lamp_ipc::monotonic_us());
+                room.unanswered(request, pai_ipc::monotonic_us());
             }
             assert_eq!(
-                room.at(lamp_ipc::monotonic_us()),
+                room.at(pai_ipc::monotonic_us()),
                 crate::room_told::Room::Busy
             );
         }
@@ -11678,7 +11678,7 @@ async fn memory_scope_is_bound_before_answer_and_revoked_with_the_turn() {
     let runner: ScopedToolRunner =
         Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
     let mut engine = engine.with_memory_scope(
-        lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+        pai_turn_owner::BootId::new([9; 16]).unwrap(),
         cache.clone(),
         runner,
         Some(Arc::new(|_: &crate::memory_scope::ScopeLease| {
@@ -11748,7 +11748,7 @@ async fn dropping_engine_revokes_memory_scope_even_when_task_holds_a_lease() {
     let (engine, _, _) = scripted(Arc::new(Script::default()));
     let runner: ScopedToolRunner = Arc::new(|_, _, _, _, _| Box::pin(async { json!({"ok":true}) }));
     let mut engine = engine.with_memory_scope(
-        lamp_turn_owner::BootId::new([10; 16]).unwrap(),
+        pai_turn_owner::BootId::new([10; 16]).unwrap(),
         Arc::default(),
         runner,
         Some(Arc::new(|_: &crate::memory_scope::ScopeLease| {
@@ -11801,7 +11801,7 @@ async fn revoked_tool_result_is_not_sent_to_another_chat_round() {
         let (engine, _, _) = scripted(script.clone());
         let mut engine = engine
             .with_memory_scope(
-                lamp_turn_owner::BootId::new([11; 16]).unwrap(),
+                pai_turn_owner::BootId::new([11; 16]).unwrap(),
                 Arc::default(),
                 runner,
                 Some(Arc::new(|_: &crate::memory_scope::ScopeLease| {
@@ -12083,7 +12083,7 @@ async fn a_carried_write(said: &str, first: ToolCall, gap: bool, requested: bool
                 Box::pin(async { json!({"ok":true}) })
             });
         engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+            pai_turn_owner::BootId::new([7; 16]).unwrap(),
             cache.clone(),
             scoped,
             None,
@@ -12094,8 +12094,7 @@ async fn a_carried_write(said: &str, first: ToolCall, gap: bool, requested: bool
                 counted.fetch_add(1, Ordering::SeqCst);
                 Box::pin(async { crate::tools::ToolAnswer::plain(json!({"ok":true})) })
             });
-            engine =
-                engine.requesting_audio(lamp_turn_owner::BootId::new([7; 16]).unwrap(), runner);
+            engine = engine.requesting_audio(pai_turn_owner::BootId::new([7; 16]).unwrap(), runner);
         }
         engine.memory_camera(true, 1);
         // Maya answered, then gone from view: her next line is held by the
@@ -12605,7 +12604,7 @@ async fn a_held_forget_their_yes_runs_owns_the_yes_words_writes() {
     )
     .announcing(false)
     .with_memory_scope(
-        lamp_turn_owner::BootId::new([8; 16]).unwrap(),
+        pai_turn_owner::BootId::new([8; 16]).unwrap(),
         cache.clone(),
         scoped,
         None,
@@ -15885,7 +15884,7 @@ fn audio_at(request: u64, sequence: u64, at_us: u64) -> ProviderInput {
         privacy_generation: 1,
         sequence,
         read_completed_at_us: at_us,
-        samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+        samples: vec![0; pai_audio::CAPTURE_SAMPLES],
     }
 }
 
@@ -15898,7 +15897,7 @@ fn audio_at(request: u64, sequence: u64, at_us: u64) -> ProviderInput {
 /// after 2 s, and not after a line that was answered.
 #[tokio::test]
 async fn a_line_going_on_from_one_unanswered_hears_its_sound_first() {
-    let frame = lamp_audio::CAPTURE_SAMPLES;
+    let frame = pai_audio::CAPTURE_SAMPLES;
     let run = |first: &'static str, gap: Duration| async move {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(first.to_owned()), Ok("what's the weather?".to_owned())].into()),
@@ -16006,7 +16005,7 @@ async fn each_spoken_line_is_asked_with_its_call_note() {
 /// last 1.5 s alone.
 #[tokio::test]
 async fn only_a_wordless_piece_carries_and_only_its_last_moments() {
-    let frame = lamp_audio::CAPTURE_SAMPLES;
+    let frame = pai_audio::CAPTURE_SAMPLES;
     let run = |first: &'static str, frames: u64| async move {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(first.to_owned()), Ok("what's the weather?".to_owned())].into()),
@@ -16059,7 +16058,7 @@ thread_local! {
 /// either way, so a heard line costs the same.
 #[tokio::test]
 async fn a_chain_of_wordless_pieces_keeps_its_opening_only_with_the_switch() {
-    let frame = lamp_audio::CAPTURE_SAMPLES;
+    let frame = pai_audio::CAPTURE_SAMPLES;
     // Two wordless pieces of 4 s, then the line that is answered, with the
     // words of the second back or not.
     let run = |long: bool, second: &'static str| async move {
@@ -16141,7 +16140,7 @@ fn the_kept_sound_is_bounded_and_keeps_the_newest() {
 /// line's. A piece with other words still carries nothing.
 #[tokio::test]
 async fn the_name_cut_off_by_a_pause_begins_the_next_line_with_the_listener_kept_ready() {
-    let frame = lamp_audio::CAPTURE_SAMPLES;
+    let frame = pai_audio::CAPTURE_SAMPLES;
     let run = |first: &'static str| async move {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(first.to_owned()), Ok("what time is it?".to_owned())].into()),
@@ -16213,7 +16212,7 @@ async fn the_name_cut_off_by_a_pause_begins_the_next_line_with_the_listener_kept
 /// sound goes again for speech to text to find it.
 #[tokio::test]
 async fn a_wordless_piece_with_the_name_heard_lends_its_time_not_its_sound() {
-    let frame = lamp_audio::CAPTURE_SAMPLES;
+    let frame = pai_audio::CAPTURE_SAMPLES;
     let run = |name_heard: bool| async move {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(String::new()), Ok("what's the weather?".to_owned())].into()),
@@ -16297,7 +16296,7 @@ async fn scoped_system_is_built_for_the_admitted_scope_not_the_face_in_view() {
         Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([12; 16]).unwrap(),
+            pai_turn_owner::BootId::new([12; 16]).unwrap(),
             cache.clone(),
             runner,
             Some(Arc::new(|lease: &ScopeLease| {
@@ -16765,12 +16764,12 @@ async fn told_at_a_spoken_stop(
     let mut engine = built
         .ending_spoken_stops(true)
         .telling_what_it_did(Arc::new(move |did| {
-            seen.lock().unwrap().push((did, lamp_ipc::monotonic_us()));
+            seen.lock().unwrap().push((did, pai_ipc::monotonic_us()));
             if let Some(rule) = &forward {
                 rule.lock().unwrap().lamp_did(did);
             }
         }));
-    let before = lamp_ipc::monotonic_us();
+    let before = pai_ipc::monotonic_us();
     // The long answer's words sent so far, as the route and the rule keep
     // them: 40 s of them from its start 5 s ago.
     let sent_until = before.saturating_sub(5 * S) + 40 * S;
@@ -16785,7 +16784,7 @@ async fn told_at_a_spoken_stop(
     engine.submit(audio(2, 1));
     engine.submit(end(2));
     let out = turn(&mut engine).await;
-    let after = lamp_ipc::monotonic_us();
+    let after = pai_ipc::monotonic_us();
     assert!(
         out.contains(&format!("said:{}", crate::spoken_stop::LINE)),
         "{words}, {simple}: {out:?}"
@@ -16822,7 +16821,7 @@ async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
     let mut engine = built
         .taking_simple_calls()
         .telling_what_it_did(Arc::new(move |did| forward.lock().unwrap().lamp_did(did)));
-    let before = lamp_ipc::monotonic_us();
+    let before = pai_ipc::monotonic_us();
     // The lamp's last words heard ended a second ago.
     rule.lock()
         .unwrap()
@@ -16856,7 +16855,7 @@ async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
     engine.submit(audio(3, 1));
     engine.submit(end(3));
     let _ = turn(&mut engine).await;
-    let after = lamp_ipc::monotonic_us();
+    let after = pai_ipc::monotonic_us();
     // Whatever request 3's own answer told since, the lamp's words end by
     // now and that answer's few samples: never at request 2's unplayed end.
     let ended = rule.lock().unwrap().said_ended_ago(after + S);
@@ -17080,7 +17079,7 @@ async fn with_simple_call_a_line_begun_over_the_lamps_voice_ends_its_words() {
         } else {
             built
         };
-        let before = lamp_ipc::monotonic_us();
+        let before = pai_ipc::monotonic_us();
         let sent_until = before.saturating_sub(5 * S) + 40 * S;
         engine
             .shared
@@ -17095,7 +17094,7 @@ async fn with_simple_call_a_line_begun_over_the_lamps_voice_ends_its_words() {
         );
         // Begun over the lamp's voice: cut.
         engine.submit(start_marked(3, true, false, false));
-        let after = lamp_ipc::monotonic_us();
+        let after = pai_ipc::monotonic_us();
         let until = engine.shared.said_until_us.load(Ordering::Relaxed);
         if simple {
             assert!(
@@ -17194,7 +17193,7 @@ async fn room_line_after_a_hand_stop(
                 .unwrap()
                 .heed_led(request, said, heard, from, lead)
         }));
-    let stopped_at = lamp_ipc::monotonic_us();
+    let stopped_at = pai_ipc::monotonic_us();
     let sent_until = stopped_at + 40 * S;
     engine
         .shared
@@ -17203,7 +17202,7 @@ async fn room_line_after_a_hand_stop(
     rule.lock().unwrap().lamp_did(Did::Said(1, sent_until));
     // The stop, as the authority with no owner delivers it.
     engine.stop_through(1);
-    let delivered = lamp_ipc::monotonic_us();
+    let delivered = pai_ipc::monotonic_us();
     let route_until = engine.shared.said_until_us.load(Ordering::Relaxed);
     // Read 1 s on: ended by the stop, they ended at least 1 s before.
     let rule_ended = rule.lock().unwrap().said_ended_ago(delivered + S);
@@ -17214,7 +17213,7 @@ async fn room_line_after_a_hand_stop(
         privacy_generation: 1,
         sequence: 1,
         read_completed_at_us: began,
-        samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+        samples: vec![0; pai_audio::CAPTURE_SAMPLES],
     });
     engine.submit(end(2));
     turn(&mut engine).await;
@@ -17361,7 +17360,7 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
             privacy_generation: 1,
             sequence: 1,
             read_completed_at_us: BEGAN_US,
-            samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+            samples: vec![0; pai_audio::CAPTURE_SAMPLES],
         });
         engine.submit(end(1));
         let labels = turn(&mut engine).await;
@@ -17439,7 +17438,7 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
             privacy_generation: 1,
             sequence: 1,
             read_completed_at_us: BEGAN_US,
-            samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+            samples: vec![0; pai_audio::CAPTURE_SAMPLES],
         });
         engine.submit(end(1));
         let out = turn(&mut engine).await;
@@ -17556,13 +17555,13 @@ async fn a_wordless_cut_in_that_ended_the_answer_asks_one_short_question() {
 /// switch off, asks as before.
 #[tokio::test]
 async fn a_wordless_cut_in_no_face_was_seen_speaking_is_not_asked() {
-    use lamp_msgs::SpeakingState::{No, Unknown, Yes};
+    use pai_msgs::SpeakingState::{No, Unknown, Yes};
     let said = format!("said:{}", crate::cut_in_wordless::LINE);
     async fn wordless(
         engine: &mut Engine,
         eyes: &crate::speaking_faces::SpeakingFaces,
         request: u64,
-        mouth: lamp_msgs::SpeakingState,
+        mouth: pai_msgs::SpeakingState,
     ) -> Vec<String> {
         engine.submit(start_marked(request, true, false, false));
         engine.submit(audio(request, 1));
@@ -17570,8 +17569,8 @@ async fn a_wordless_cut_in_no_face_was_seen_speaking_is_not_asked() {
         for _ in 0..10 {
             tokio::task::yield_now().await;
         }
-        let faces = lamp_msgs::Faces {
-            faces: vec![lamp_msgs::Face {
+        let faces = pai_msgs::Faces {
+            faces: vec![pai_msgs::Face {
                 id: "f1".into(),
                 xmin: 0.4,
                 ymin: 0.3,
@@ -17582,7 +17581,7 @@ async fn a_wordless_cut_in_no_face_was_seen_speaking_is_not_asked() {
                 facing: Some(true),
                 pitch: None,
                 looking: None,
-                speaking: Some(lamp_msgs::Speaking {
+                speaking: Some(pai_msgs::Speaking {
                     state: mouth,
                     score: 0.0,
                     from: None,
@@ -18219,7 +18218,7 @@ async fn a_wordless_call_between_a_read_back_and_its_yes_keeps_the_write() {
         seen_owner: true,
         ..Turn::default()
     };
-    let send = lamp_gemini::ToolCall {
+    let send = pai_gemini::ToolCall {
         id: "c1".to_owned(),
         name: WRITE.to_owned(),
         args: json!({"service": "gmail", "send_id": "s1"}),
@@ -18296,7 +18295,7 @@ async fn a_name_only_line_between_a_read_back_and_its_yes_keeps_the_write() {
         seen_owner: true,
         ..Turn::default()
     };
-    let send = lamp_gemini::ToolCall {
+    let send = pai_gemini::ToolCall {
         id: "c1".to_owned(),
         name: WRITE.to_owned(),
         args: json!({"service": "google_calendar", "send_id": "s1"}),
@@ -18479,7 +18478,7 @@ async fn b_first_line_after_a_reaches_the_memory_as_bs() {
     });
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([13; 16]).unwrap(),
+            pai_turn_owner::BootId::new([13; 16]).unwrap(),
             cache.clone(),
             runner,
             Some(Arc::new(|lease: &ScopeLease| {
@@ -18578,7 +18577,7 @@ async fn a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs
     let eyes = Arc::new(SpeakingFaces::default());
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([14; 16]).unwrap(),
+            pai_turn_owner::BootId::new([14; 16]).unwrap(),
             cache.clone(),
             runner,
             Some(Arc::new(|lease: &ScopeLease| {
@@ -18609,9 +18608,9 @@ async fn a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs
             std::thread::spawn(move || {
                 let mut frame = 0u64;
                 while !done.load(Ordering::Acquire) {
-                    let faces = lamp_msgs::Faces {
+                    let faces = pai_msgs::Faces {
                         faces: ["f1", "f2"]
-                            .map(|id| lamp_msgs::Face {
+                            .map(|id| pai_msgs::Face {
                                 pitch: None,
                                 looking: None,
                                 id: id.to_owned(),
@@ -18622,11 +18621,11 @@ async fn a_line_another_face_spoke_is_the_rooms_and_the_known_faces_stays_theirs
                                 confidence: 1.0,
                                 yaw: None,
                                 facing: None,
-                                speaking: Some(lamp_msgs::Speaking {
+                                speaking: Some(pai_msgs::Speaking {
                                     state: if speaking.contains(&id) {
-                                        lamp_msgs::SpeakingState::Yes
+                                        pai_msgs::SpeakingState::Yes
                                     } else {
-                                        lamp_msgs::SpeakingState::No
+                                        pai_msgs::SpeakingState::No
                                     },
                                     score: 0.9,
                                     from: None,
@@ -18713,7 +18712,7 @@ async fn without_the_switch_a_line_another_face_spoke_stays_the_known_persons() 
     });
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([17; 16]).unwrap(),
+            pai_turn_owner::BootId::new([17; 16]).unwrap(),
             cache.clone(),
             runner,
             Some(Arc::new(|lease: &ScopeLease| {
@@ -18728,8 +18727,8 @@ async fn without_the_switch_a_line_another_face_spoke_stays_the_known_persons() 
     );
     // The eyes see f2 speaking all through the line; nothing reads them.
     let eyes = SpeakingFaces::default();
-    let speaking = lamp_msgs::Faces {
-        faces: vec![lamp_msgs::Face {
+    let speaking = pai_msgs::Faces {
+        faces: vec![pai_msgs::Face {
             pitch: None,
             looking: None,
             id: "f2".into(),
@@ -18740,8 +18739,8 @@ async fn without_the_switch_a_line_another_face_spoke_stays_the_known_persons() 
             confidence: 1.0,
             yaw: None,
             facing: None,
-            speaking: Some(lamp_msgs::Speaking {
-                state: lamp_msgs::SpeakingState::Yes,
+            speaking: Some(pai_msgs::Speaking {
+                state: pai_msgs::SpeakingState::Yes,
                 score: 0.9,
                 from: None,
             }),
@@ -18777,7 +18776,7 @@ fn seeing_who_speaks_needs_the_scoped_context() {
         Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }))
     };
     let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-    let boot = lamp_turn_owner::BootId::new([15; 16]).unwrap();
+    let boot = pai_turn_owner::BootId::new([15; 16]).unwrap();
     let (engine, _, _) = scripted(Arc::new(Script::default()));
     let engine = engine
         .with_memory_scope(boot, Arc::new(FaceCache::default()), runner(), None)
@@ -19948,7 +19947,7 @@ async fn called_fallback_does_not_supply_words_for_a_music_identity() {
             ordinary_calls.fetch_add(1, Ordering::Relaxed);
             Box::pin(async { json!({"next":"Answer the name."}) })
         });
-        let contexts: Arc<Mutex<Vec<lamp_msgs::RequestedAudioContext>>> = Arc::default();
+        let contexts: Arc<Mutex<Vec<pai_msgs::RequestedAudioContext>>> = Arc::default();
         let seen = contexts.clone();
         let audio_runner: RequestedAudioRunner = Arc::new(move |context, call, scope| {
             assert!(authorized, "synthetic name words cannot authorize Music");
@@ -19965,7 +19964,7 @@ async fn called_fallback_does_not_supply_words_for_a_music_identity() {
                 }
             })
         });
-        let boot = lamp_turn_owner::BootId::new([37; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([37; 16]).unwrap();
         let mut engine = engine
             .with_memory_scope(boot, Arc::default(), scoped, None)
             .requesting_audio(boot, audio_runner)
@@ -19980,7 +19979,7 @@ async fn called_fallback_does_not_supply_words_for_a_music_identity() {
         let outputs = music_outputs(&mut engine).await;
         assert_eq!(
             script.samples_heard.load(Ordering::Relaxed),
-            lamp_audio::CAPTURE_SAMPLES
+            pai_audio::CAPTURE_SAMPLES
         );
         assert_eq!(ordinary.load(Ordering::Relaxed), usize::from(!authorized));
         assert!(legacy.lock().unwrap().is_empty());
@@ -20099,7 +20098,7 @@ async fn requested_music_through_the_installed_runner_keeps_its_offer_private() 
             ),
             ..Default::default()
         });
-        let boot = lamp_turn_owner::BootId::new([31; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([31; 16]).unwrap();
         let cache = Arc::new(crate::memory_scope::FaceCache::default());
         let face = directory.path.join("face");
         let observe = |name: &str| {
@@ -20278,7 +20277,7 @@ async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() 
             ),
             ..Default::default()
         });
-        let boot = lamp_turn_owner::BootId::new([32; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([32; 16]).unwrap();
         let mut engine = Engine::new(
             script.clone(),
             Told::default,
@@ -20421,7 +20420,7 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
             ..Default::default()
         });
         let (engine, ordinary, _) = scripted(script.clone());
-        let boot = lamp_turn_owner::BootId::new([33; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([33; 16]).unwrap();
         let calls = Arc::new(AtomicUsize::new(0));
         let executed = calls.clone();
         let audio_runner: RequestedAudioRunner = Arc::new(move |context, call, scope| {
@@ -20653,7 +20652,7 @@ async fn carried_words_answered_for_a_held_request_have_no_new_music_identity() 
             ..Default::default()
         });
         let (engine, legacy, _) = scripted(script.clone());
-        let boot = lamp_turn_owner::BootId::new([34; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([34; 16]).unwrap();
         let entered = Arc::new(tokio::sync::Notify::new());
         let entered_call = entered.clone();
         let audio_runner: RequestedAudioRunner = Arc::new(move |context, call, scope| {
@@ -20794,7 +20793,7 @@ async fn carried_sound_alone_does_not_authorize_music_for_the_successor() {
             ..Default::default()
         });
         let (engine, legacy, _) = scripted(script.clone());
-        let boot = lamp_turn_owner::BootId::new([35; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([35; 16]).unwrap();
         let scoped_calls = Arc::new(AtomicUsize::new(0));
         let seen = scoped_calls.clone();
         let scoped: ScopedToolRunner = Arc::new(move |request, heard, _, _, _| {
@@ -20830,7 +20829,7 @@ async fn carried_sound_alone_does_not_authorize_music_for_the_successor() {
         let outputs = music_outputs(&mut engine).await;
         assert_eq!(
             script.samples_heard.load(Ordering::Relaxed),
-            lamp_audio::CAPTURE_SAMPLES * (2 + usize::from(fresh_audio))
+            pai_audio::CAPTURE_SAMPLES * (2 + usize::from(fresh_audio))
         );
         assert_eq!(
             scoped_calls.load(Ordering::Relaxed),
@@ -20887,7 +20886,7 @@ async fn more_then_decline_remains_unanswered_with_requested_audio_off_or_on() {
             requested_audio,
             ..Default::default()
         };
-        let boot = lamp_turn_owner::BootId::new([36; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([36; 16]).unwrap();
         let mut engine = Engine::new(
             script.clone(),
             Told::default,
@@ -20984,7 +20983,7 @@ async fn skipped_music_confirmation_has_no_audio_but_a_later_sentence_can_still_
             ..Default::default()
         });
         let (engine, ordinary, _) = scripted(script.clone());
-        let boot = lamp_turn_owner::BootId::new([36; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([36; 16]).unwrap();
         let mut engine = engine
             .with_memory_scope(
                 boot,
@@ -21024,7 +21023,7 @@ async fn skipped_music_confirmation_has_no_audio_but_a_later_sentence_can_still_
         assert_eq!(offers[0].issued_us, offers[0].context.issued_us);
         assert_eq!(
             offers[0].start_before_us - offers[0].issued_us,
-            lamp_msgs::REQUESTED_AUDIO_START_US
+            pai_msgs::REQUESTED_AUDIO_START_US
         );
         let samples: Vec<_> = outputs
             .iter()
@@ -21194,7 +21193,7 @@ impl WarmScript {
     }
 }
 
-type WarmContexts = Arc<Mutex<Vec<lamp_msgs::RequestedAudioContext>>>;
+type WarmContexts = Arc<Mutex<Vec<pai_msgs::RequestedAudioContext>>>;
 type WarmOrdinaryCalls = Arc<Mutex<Vec<(u64, bool)>>>;
 
 fn warm_music_engine(script: Arc<WarmScript>) -> (Engine, WarmContexts, WarmOrdinaryCalls) {
@@ -21202,7 +21201,7 @@ fn warm_music_engine(script: Arc<WarmScript>) -> (Engine, WarmContexts, WarmOrdi
     let captured = contexts.clone();
     let ordinary: WarmOrdinaryCalls = Arc::default();
     let ordinary_seen = ordinary.clone();
-    let boot = lamp_turn_owner::BootId::new([37; 16]).unwrap();
+    let boot = pai_turn_owner::BootId::new([37; 16]).unwrap();
     let engine = Engine::new(
         script,
         Told::default,
@@ -21263,7 +21262,7 @@ fn warm_audio(request: u64, generation: u64, marker: i16) -> ProviderInput {
         privacy_generation: generation,
         sequence: 1,
         read_completed_at_us: 1,
-        samples: vec![marker; lamp_audio::CAPTURE_SAMPLES],
+        samples: vec![marker; pai_audio::CAPTURE_SAMPLES],
     }
 }
 
@@ -21371,7 +21370,7 @@ async fn warm_listeners_keep_exact_words_and_distinct_music_request_identities()
             );
             assert_eq!(
                 *listener.packets.lock().unwrap(),
-                [vec![marker; lamp_audio::CAPTURE_SAMPLES]]
+                [vec![marker; pai_audio::CAPTURE_SAMPLES]]
             );
             assert_eq!(
                 script.script.asked.lock().unwrap()[index * 2].last(),
@@ -21451,7 +21450,7 @@ async fn replaced_warm_listeners_hear_current_words_and_current_music_identity()
         );
         assert_eq!(
             *script.listener(2).packets.lock().unwrap(),
-            [vec![22; lamp_audio::CAPTURE_SAMPLES]],
+            [vec![22; pai_audio::CAPTURE_SAMPLES]],
             "{replacement}"
         );
         assert!(script.listener(3).packets.lock().unwrap().is_empty());
@@ -22011,7 +22010,7 @@ async fn carried_music_after_unclear_handoff_cancels_pending_call_without_anothe
     });
     let asked_again = Arc::new(AtomicUsize::new(0));
     let queried = asked_again.clone();
-    let boot = lamp_turn_owner::BootId::new([38; 16]).unwrap();
+    let boot = pai_turn_owner::BootId::new([38; 16]).unwrap();
     let mut engine = engine
         .with_memory_scope(boot, Arc::default(), scoped, None)
         .requesting_audio(boot, audio_runner)
@@ -22384,7 +22383,7 @@ async fn the_lamps_own_send_phrase_heard_back_never_agrees_for_the_person() {
             privacy_generation: 1,
             sequence: 1,
             read_completed_at_us: BEGAN_US,
-            samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+            samples: vec![0; pai_audio::CAPTURE_SAMPLES],
         });
         engine.submit(end(2));
         let labels = turn(&mut engine).await;
@@ -22403,7 +22402,7 @@ async fn the_lamps_own_send_phrase_heard_back_never_agrees_for_the_person() {
         let in_echo_tail = pending.as_ref().is_some_and(|kept| kept.in_echo_tail(2));
         assert_eq!(in_echo_tail, marked, "{why}");
         let send_on = |mut pending: Option<crate::services::Pending>, alike, request| {
-            let send = lamp_gemini::ToolCall {
+            let send = pai_gemini::ToolCall {
                 id: "c".to_owned(),
                 name: crate::services::WRITE.to_owned(),
                 args: json!({"service": "gmail", "send_id": "s1"}),
@@ -22543,7 +22542,7 @@ async fn a_read_backs_own_words_in_its_tail_are_held_and_never_sent() {
             privacy_generation: 1,
             sequence: 1,
             read_completed_at_us: BEGAN_US,
-            samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+            samples: vec![0; pai_audio::CAPTURE_SAMPLES],
         });
         engine.submit(end(2));
         let labels = turn(&mut engine).await;
@@ -22870,7 +22869,7 @@ async fn the_first_line_after_a_restart_keeps_for_the_face_the_eyes_name_later()
         let system: Option<ScopedSystem> = scoped
             .then(|| Arc::new(|_: &ScopeLease| Told::from("SYSTEM".to_owned())) as ScopedSystem);
         let mut engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            pai_turn_owner::BootId::new([9; 16]).unwrap(),
             cache.clone(),
             runner,
             system,
@@ -23075,7 +23074,7 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
         let eyes = Arc::new(SpeakingFaces::default());
         let mut engine = engine
             .with_memory_scope(
-                lamp_turn_owner::BootId::new([28; 16]).unwrap(),
+                pai_turn_owner::BootId::new([28; 16]).unwrap(),
                 cache.clone(),
                 runner,
                 Some(Arc::new(|lease: &ScopeLease| {
@@ -23161,11 +23160,11 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
                 while !done.load(Ordering::Acquire) {
                     // A's face (`f1`) in view only once it is.
                     let in_view = a_in_view.load(Ordering::Acquire);
-                    let faces = lamp_msgs::Faces {
+                    let faces = pai_msgs::Faces {
                         faces: ["f1", "f2"]
                             .into_iter()
                             .filter(|id| in_view || *id != "f1")
-                            .map(|id| lamp_msgs::Face {
+                            .map(|id| pai_msgs::Face {
                                 pitch: None,
                                 looking: None,
                                 id: id.to_owned(),
@@ -23176,11 +23175,11 @@ async fn a_late_looks_keeper_is_the_face_seen_speaking_by_the_lines_end() {
                                 confidence: 1.0,
                                 yaw: None,
                                 facing: None,
-                                speaking: Some(lamp_msgs::Speaking {
+                                speaking: Some(pai_msgs::Speaking {
                                     state: if id == speaking {
-                                        lamp_msgs::SpeakingState::Yes
+                                        pai_msgs::SpeakingState::Yes
                                     } else {
-                                        lamp_msgs::SpeakingState::No
+                                        pai_msgs::SpeakingState::No
                                     },
                                     score: 0.9,
                                     from: None,
@@ -23290,7 +23289,7 @@ async fn a_keep_its_own_round_doubts_is_not_run() {
             Box::pin(async { json!({"remembered":true}) })
         });
         let mut engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            pai_turn_owner::BootId::new([9; 16]).unwrap(),
             Arc::new(FaceCache::default()),
             runner,
             None,
@@ -25907,7 +25906,7 @@ async fn a_look_sent_on_for_its_cut_answer_takes_its_older_still() {
                     &path,
                     std::time::SystemTime::now(),
                     within,
-                    lamp_gemini::MAX_LOOK_IMAGE_BYTES,
+                    pai_gemini::MAX_LOOK_IMAGE_BYTES,
                 )
                 .map(|(jpeg, _)| jpeg)
             })
@@ -26913,7 +26912,7 @@ async fn with_simple_call_a_line_let_out_never_takes_the_sound_of_a_line_the_rul
         .expect("the second line was heard");
     assert_eq!(
         took,
-        lamp_audio::CAPTURE_SAMPLES,
+        pai_audio::CAPTURE_SAMPLES,
         "the second line's stream took the held line's sound first"
     );
 }
@@ -26952,7 +26951,7 @@ async fn a_cut_fragment_and_its_question_need_only_one_call() {
         .expect("the second line was heard");
     assert_eq!(
         took,
-        2 * lamp_audio::CAPTURE_SAMPLES,
+        2 * pai_audio::CAPTURE_SAMPLES,
         "the called line's sound went first"
     );
 }
@@ -26988,7 +26987,7 @@ async fn agent_held_turn_never_prepares_a_chat_or_acts_on_early_words() {
     );
     assert_eq!(
         *told.lock().unwrap(),
-        [(1, lamp_msgs::TurnVerdict::HeldBack)]
+        [(1, pai_msgs::TurnVerdict::HeldBack)]
     );
     assert!(script.asked.lock().unwrap().is_empty());
     assert!(calls.lock().unwrap().is_empty());

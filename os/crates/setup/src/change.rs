@@ -20,7 +20,7 @@
 //!   already set keep the zone they were set in;
 //! - the owner's approximate place (`/etc/lampOS/person/place`, beside the
 //!   name, #4333, `docs/owner-place.md`): rounded here again to about a
-//!   kilometre ([`lamp_msgs::owner_place::fit`]) and kept root's, 0600; the
+//!   kilometre ([`pai_msgs::owner_place::fit`]) and kept root's, 0600; the
 //!   voice reads it again for each question that needs a place, so nothing
 //!   restarts and a clear holds from the next question. `lamp-cloud` sends
 //!   it only with `LAMP_OWNER_PLACE=on`;
@@ -42,14 +42,14 @@
 //!   the monitor's ask;
 //! - the owner's chosen voice and character words (`voice` and `character`
 //!   beside the language, #5394, `docs/chosen-voice.md`): one line each,
-//!   root's, 0644, checked by [`lamp_msgs::chosen_voice`]'s rules; an empty
+//!   root's, 0644, checked by [`pai_msgs::chosen_voice`]'s rules; an empty
 //!   one removes the file. The voice reads them at start, so it restarts as
 //!   for a new language. The reset's plan wipes both. `lamp-cloud` sends
 //!   them only with `LAMP_CHOSEN_VOICE=on`;
 //! - the owner's two yeses from the app (`consent`, #5500,
 //!   `docs/onboarding.md`): face expressions for lamp-eyes and room sounds
 //!   for lamp-ears, each a file in [`Config::consent`] as the voice's
-//!   onboarding keeps it, with `"by":"app"` ([`lamp_msgs::consent`]),
+//!   onboarding keeps it, with `"by":"app"` ([`pai_msgs::consent`]),
 //!   `root:lampos` 0640 (the folder's group; 0600 with none). Off removes
 //!   it, or keeps a no where a missing file is on (#7767, slice 6:
 //!   `LAMP_NOTICING_BY_DEFAULT=on`, or the old nos kept, [`apply_or`]).
@@ -59,11 +59,11 @@
 //!   followed within 2 s as it is. `lamp-cloud` sends them only with
 //!   the app's `consent.set`, room sounds only on a lamp with no slide. Each
 //!   is a compare-and-set: it names the key's revision the app last saw
-//!   (`if`, [`lamp_msgs::consent::rev`]), and applies only while that is
+//!   (`if`, [`pai_msgs::consent::rev`]), and applies only while that is
 //!   still the key's revision, holding the folder
-//!   ([`lamp_msgs::consent::hold`]); each change, here, at the voice or by
+//!   ([`pai_msgs::consent::hold`]); each change, here, at the voice or by
 //!   the reset, writes a fresh revision into the state
-//!   ([`lamp_msgs::consent::STATE_FILE`]) before the yes or the no, so a
+//!   ([`pai_msgs::consent::STATE_FILE`]) before the yes or the no, so a
 //!   retry of an old tap, or one made before a later "no" at the lamp,
 //!   changes nothing and answers what the lamp keeps now (`stale`). The
 //!   reset's plan, a forget of everything and a redo of setup remove both
@@ -72,24 +72,24 @@
 //!   `docs/cloud.md`, "Desk noticing from the app"): seen activity's yes as
 //!   `consent`'s, with the app's `request_id` (its send time in Unix ms).
 //!   A yes is kept only with an id above the mark beside it
-//!   ([`lamp_msgs::consent::SEEN_ACTIVITY_MARK`]), so a resent or late yes
+//!   ([`pai_msgs::consent::SEEN_ACTIVITY_MARK`]), so a resent or late yes
 //!   never lands after a later "no"; each request taken raises the mark to
 //!   its id, and the voice's stop and any forget raise it to the lamp's now.
 //!   An off is never refused. The check and the write are made under the
-//!   mark's lock ([`lamp_msgs::consent::lock_mark`]), as the voice's stop
+//!   mark's lock ([`pai_msgs::consent::lock_mark`]), as the voice's stop
 //!   raises and removes under it, so no yes checked before a stop lands
 //!   after it. A `request_id` more than a day past the lamp's now
-//!   ([`lamp_msgs::consent::REQUEST_AHEAD_MOST_MS`]) is no send time: a yes
+//!   ([`pai_msgs::consent::REQUEST_AHEAD_MOST_MS`]) is no send time: a yes
 //!   is refused, an off raises the mark only to the lamp's now. `lamp-cloud`
 //!   sends it. With
-//!   `LAMP_NOTICING_BY_DEFAULT=on` (#7767, `lamp_msgs::consent`), where a
+//!   `LAMP_NOTICING_BY_DEFAULT=on` (#7767, `pai_msgs::consent`), where a
 //!   missing file is on, an off keeps a no (`"by":"app"`) in place of the
 //!   removal, under the same lock and mark ([`apply_or`]). Each write
 //!   holds the consent folder too, after the mark's lock, with a fresh
 //!   revision first, as `consent`'s;
 //! - the privacy light's look (`privacy_light`, #8696,
 //!   `docs/ring-choreography.md`, "The person's look"): red, dim or off, kept
-//!   whole in [`Config::privacy_light`] (`lamp_msgs::privacy_light::PATH`),
+//!   whole in [`Config::privacy_light`] (`pai_msgs::privacy_light::PATH`),
 //!   root's, 0600, in the light folder that stays 0700; and read back with
 //!   `{"privacy_light_get": true}`, since `lamp-cloud` cannot read that
 //!   folder. The voice's privacy ring worker looks at the file every 100 ms,
@@ -98,14 +98,14 @@
 //!   reset's plan wipes the folder, so a reset gives red. `lamp-cloud` sends
 //!   them only with `LAMP_PRIVACY_LIGHT=on` on a lamp with a slide;
 //! - the owner's Loudness boost (`speaker_boost`,
-//!   `docs/setup.md`): [`lamp_msgs::speaker_boost::DROPIN`] on the image's
+//!   `docs/setup.md`): [`pai_msgs::speaker_boost::DROPIN`] on the image's
 //!   speaker unit, root's, 0644, exactly its text, written or removed as
 //!   lamp-peek's drop-in is; once answered, lamp-update's lock, then
 //!   `daemon-reload` and a `start` of the unit, so the card takes its level
 //!   at once ([`follow_speaker_boost_when_unlocked`]). The pins run at each
 //!   boot and each return of the card. The reset's plan removes it.
 use crate::serve::{Config, Files, Save, write_private};
-use lamp_update::quiet::{Heard, QUIET, Quiet};
+use pai_update::quiet::{Heard, QUIET, Quiet};
 use serde_json::{Value, json};
 use std::{fs, io, path::Path, time::Duration};
 
@@ -136,7 +136,7 @@ pub const CONTROL_UNIT: &str = "lamp-control.service";
 /// lamp-control's drop-in while developer access is on.
 pub const CONTROL_DROPIN: &str = "/etc/systemd/system/lamp-control.service.d/developer.conf";
 /// One authoritative setting for Connect SDK and the kit.
-pub const CONTROL_DROPIN_TEXT: &str = lamp_msgs::kit::ON;
+pub const CONTROL_DROPIN_TEXT: &str = pai_msgs::kit::ON;
 /// The unit started and stopped with the owner's dev monitor (#5883).
 pub const PEEK_UNIT: &str = "lamp-peek.service";
 /// lamp-peek's drop-in while the dev monitor is on.
@@ -154,7 +154,7 @@ pub const MONITOR_KEPT_STAYS: &str =
 
 /// lamp-control's second drop-in, while the owner's local agent switch is on:
 /// the one user the lamp's coding agents run as, and the group and folder its
-/// socket needs. Its text is [`lamp_msgs::local_agent::DROPIN_TEXT`], fixed:
+/// socket needs. Its text is [`pai_msgs::local_agent::DROPIN_TEXT`], fixed:
 /// no request names a user.
 pub const AGENT_DROPIN: &str = "/etc/systemd/system/lamp-control.service.d/agent.conf";
 
@@ -168,7 +168,7 @@ pub enum Change {
     /// An IANA zone the lamp's zone data and the parts' both have.
     Zone(String),
     /// The owner's place, rounded; `None` clears it.
-    OwnerPlace(Option<lamp_msgs::owner_place::Place>),
+    OwnerPlace(Option<pai_msgs::owner_place::Place>),
     /// The owner's language: one of [`crate::serve::LANGUAGES`].
     Language(&'static str),
     /// The owner's developer setting: lamp-control on or off.
@@ -186,8 +186,8 @@ pub enum Change {
     SpeakerBoost(bool),
     /// The owner's quiet hours from the app: a window kept, or `None` for
     /// off, the file removed. Nothing restarts: every part reads it at
-    /// each check (`lamp_local_time::quiet_window`).
-    QuietHours(Option<lamp_local_time::QuietWindow>),
+    /// each check (`pai_local_time::quiet_window`).
+    QuietHours(Option<pai_local_time::QuietWindow>),
     /// The owner's chosen voice's name; `None` goes back to the default.
     Voice(Option<String>),
     /// The owner's words for the character; `None` clears them, and the
@@ -200,16 +200,16 @@ pub enum Change {
     /// words.
     Energy(u8),
     /// One of the owner's yeses from the app (a key of
-    /// [`lamp_msgs::consent::FILES`]): kept, or removed, only while the
+    /// [`pai_msgs::consent::FILES`]): kept, or removed, only while the
     /// key's revision is the one the app saw (`if`,
-    /// [`lamp_msgs::consent::fit_rev`]).
+    /// [`pai_msgs::consent::fit_rev`]).
     Consent(&'static str, bool, String),
     /// The owner's desk noticing switch from the app (#6543): seen
     /// activity's yes kept or removed, with the app's `request_id`, checked
     /// against the mark when a yes.
     DeskNoticing(bool, u64),
     /// The privacy light's look from the app (#8696): kept.
-    PrivacyLight(lamp_msgs::privacy_light::Look),
+    PrivacyLight(pai_msgs::privacy_light::Look),
     /// The privacy light's look, read back for the app (#8696).
     PrivacyLightGet,
 }
@@ -262,8 +262,8 @@ pub const QUIET_HOURS_REFUSED: &str =
 /// The owner's quiet hours as the app reads them, `{"on", "from", "to"}`:
 /// off says the window the app offers (22:00 to 07:00), so a switch turned
 /// on starts there.
-pub fn quiet_hours_data(window: Option<lamp_local_time::QuietWindow>) -> Value {
-    let shown = window.unwrap_or(lamp_local_time::QuietWindow::DEFAULT);
+pub fn quiet_hours_data(window: Option<pai_local_time::QuietWindow>) -> Value {
+    let shown = window.unwrap_or(pai_local_time::QuietWindow::DEFAULT);
     json!({"on": window.is_some(), "from": shown.from_hhmm(), "to": shown.to_hhmm()})
 }
 
@@ -274,7 +274,7 @@ pub const DESK_OLDER: &str = "this request was sent before the lamp's last chang
 pub const DESK_MARK_UNREAD: &str =
     "the lamp's last change could not be read: turn desk noticing off, then on";
 /// A desk noticing yes whose `request_id` is more than
-/// [`lamp_msgs::consent::REQUEST_AHEAD_MOST_MS`] past the lamp's now.
+/// [`pai_msgs::consent::REQUEST_AHEAD_MOST_MS`] past the lamp's now.
 pub const DESK_AHEAD: &str = "request_id is more than a day ahead of the lamp's clock: send the app's time in Unix milliseconds";
 
 /// A change refused under its lock, after `parse` let it through: said back
@@ -291,9 +291,9 @@ impl std::fmt::Display for Refused {
 impl std::error::Error for Refused {}
 
 /// Why a desk noticing yes with `id` is refused against `mark` (as
-/// [`lamp_msgs::consent::read_mark`] read it), or none.
+/// [`pai_msgs::consent::read_mark`] read it), or none.
 fn desk_refused(id: u64, mark: Option<u64>) -> Option<&'static str> {
-    if lamp_msgs::consent::too_far_ahead(id) {
+    if pai_msgs::consent::too_far_ahead(id) {
         return Some(DESK_AHEAD);
     }
     match mark {
@@ -335,7 +335,7 @@ pub fn fit_name(name: &str) -> Result<String, &'static str> {
 /// `{"character": {"energy": 1..5}}` alone, the words kept, #7566), or `{"owner_place": {"name", "lat", "lon", "set_at"}}`
 /// (`null` clears it), or `{"control": bool}`, `{"local_agent": bool}`, `{"monitor": bool}`,
 /// `{"auto_update": bool}` (#8769), `{"speaker_boost": bool}`, or `{"consent": {KEY: bool}, "if": REV}`
-/// with exactly one key of [`lamp_msgs::consent::FILES`] and the revision
+/// with exactly one key of [`pai_msgs::consent::FILES`] and the revision
 /// the app saw (`if` goes with `consent` alone), or
 /// `{"desk_noticing": {"allow": bool, "request_id": N}}` (N a positive
 /// integer, the app's send time in Unix ms).
@@ -372,7 +372,7 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
         "timezone" => {
             let zone = text.ok_or("timezone must be text")?.trim();
             if !crate::serve::zone_known(zone, &config.zoneinfo)
-                || lamp_local_time::LocalTime::zone(zone).is_err()
+                || pai_local_time::LocalTime::zone(zone).is_err()
             {
                 return Err(
                     "timezone must be a zone the lamp knows, such as Asia/Ho_Chi_Minh".into(),
@@ -384,7 +384,7 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
             .map(Change::Language)
             .ok_or_else(|| crate::serve::LANGUAGE_REFUSED.into()),
         // Checked again here, whatever lamp-cloud sent (#5394).
-        "voice" => lamp_msgs::chosen_voice::fit_voice(text.ok_or("voice must be text")?)
+        "voice" => pai_msgs::chosen_voice::fit_voice(text.ok_or("voice must be text")?)
             .map(Change::Voice)
             .map_err(Into::into),
         // `{"text", "energy"?}` (#6893), or the words alone as an older
@@ -393,27 +393,25 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
             // The level alone, no `text` (#7566): the words are kept.
             if let Some(asked) = given.as_object()
                 && matches!(asked.get("text"), None | Some(Value::Null))
-                && let Some(energy) = lamp_msgs::chosen_voice::energy_in(given)?
+                && let Some(energy) = pai_msgs::chosen_voice::energy_in(given)?
             {
                 return Ok(Change::Energy(energy));
             }
             let (words, energy) = match given.as_object() {
                 Some(asked) => (
                     asked.get("text").and_then(Value::as_str),
-                    lamp_msgs::chosen_voice::energy_in(given)?,
+                    pai_msgs::chosen_voice::energy_in(given)?,
                 ),
                 None => (text, None),
             };
             let words =
-                lamp_msgs::chosen_voice::fit_character(words.ok_or("character must be text")?)?;
+                pai_msgs::chosen_voice::fit_character(words.ok_or("character must be text")?)?;
             Ok(Change::Character(words, energy))
         }
         // Rounded again here, whatever lamp-cloud sent: root's copy of the
         // rule is the one that writes.
         "owner_place" if given.is_null() => Ok(Change::OwnerPlace(None)),
-        "owner_place" => Ok(Change::OwnerPlace(Some(lamp_msgs::owner_place::fit(
-            given,
-        )?))),
+        "owner_place" => Ok(Change::OwnerPlace(Some(pai_msgs::owner_place::fit(given)?))),
         "control" => Ok(Change::Control(
             given.as_bool().ok_or("control must be true or false")?,
         )),
@@ -442,7 +440,7 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
                 .ok_or("speaker_boost must be true or false")?,
         )),
         // Checked again here, whatever lamp-cloud sent.
-        "quiet_hours" => lamp_local_time::QuietWindow::parse(text.ok_or(QUIET_HOURS_REFUSED)?)
+        "quiet_hours" => pai_local_time::QuietWindow::parse(text.ok_or(QUIET_HOURS_REFUSED)?)
             .map(Change::QuietHours)
             .map_err(|_| QUIET_HOURS_REFUSED.into()),
         // Checked again here, whatever lamp-cloud sent (#5500).
@@ -453,13 +451,13 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
                 .filter(|asked| asked.len() == 1)
                 .ok_or(why)?;
             let (key, yes) = asked.iter().next().ok_or(why)?;
-            let key = lamp_msgs::consent::FILES
+            let key = pai_msgs::consent::FILES
                 .iter()
                 .map(|(known, _)| *known)
                 .find(|known| known == key)
                 .ok_or(why)?;
             let yes = yes.as_bool().ok_or(why)?;
-            let rev = lamp_msgs::consent::fit_rev(rev)?;
+            let rev = pai_msgs::consent::fit_rev(rev)?;
             Ok(Change::Consent(key, yes, rev.to_owned()))
         }
         // Checked again here, whatever lamp-cloud sent (#6543): a yes only
@@ -480,7 +478,7 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
                 .ok_or(why)?;
             if allow {
                 let mark =
-                    lamp_msgs::consent::read_mark(&lamp_msgs::consent::mark_in(&config.consent));
+                    pai_msgs::consent::read_mark(&pai_msgs::consent::mark_in(&config.consent));
                 if let Some(why) = desk_refused(id, mark) {
                     return Err(why.into());
                 }
@@ -489,7 +487,7 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
         }
         // Checked again here, whatever lamp-cloud sent (#8696).
         "privacy_light" => text
-            .and_then(lamp_msgs::privacy_light::Look::named)
+            .and_then(pai_msgs::privacy_light::Look::named)
             .map(Change::PrivacyLight)
             .ok_or_else(|| PRIVACY_LIGHT_REFUSED.into()),
         "privacy_light_get" if given == &Value::Bool(true) => Ok(Change::PrivacyLightGet),
@@ -535,13 +533,13 @@ fn remove(path: &Path) -> io::Result<()> {
 
 /// Make `change` with setup's writers on the files `config` names.
 pub fn apply(change: &Change, config: &Config) -> io::Result<Done> {
-    apply_or(change, config, lamp_msgs::consent::noticing_by_default())
+    apply_or(change, config, pai_msgs::consent::noticing_by_default())
 }
 
 /// [`apply`] with `LAMP_NOTICING_BY_DEFAULT` given (#7767): `by_default`
 /// changes only the app's yeses (`consent` and desk noticing), whose off
 /// then keeps a no (`"by":"app"`), as it does with the switch off once the
-/// old nos are kept ([`lamp_msgs::consent::OLD_NOS_DONE`], slice 6), and
+/// old nos are kept ([`pai_msgs::consent::OLD_NOS_DONE`], slice 6), and
 /// whose yes with no file, on by default already, writes nothing.
 pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Result<Done> {
     let mut files = Files(config);
@@ -610,8 +608,8 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         // The journal says only that it changed: never the name or where.
         Change::OwnerPlace(Some(place)) => {
             write_private(
-                &lamp_msgs::owner_place::beside_name(&config.name),
-                lamp_msgs::owner_place::text(place).as_bytes(),
+                &pai_msgs::owner_place::beside_name(&config.name),
+                pai_msgs::owner_place::text(place).as_bytes(),
             )?;
             Ok(Done {
                 data: json!(place),
@@ -665,7 +663,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         // restarts nothing.
         Change::LocalAgent(on) => {
             let path = &config.agent_dropin;
-            let text = lamp_msgs::local_agent::DROPIN_TEXT.as_bytes();
+            let text = pai_msgs::local_agent::DROPIN_TEXT.as_bytes();
             let changed = if *on {
                 let there = fs::read(path).ok();
                 if there.as_deref() != Some(text) {
@@ -740,7 +738,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             let changed = follow_dropin(
                 &config.speaker_boost_dropin,
                 *on,
-                lamp_msgs::speaker_boost::DROPIN_TEXT,
+                pai_msgs::speaker_boost::DROPIN_TEXT,
                 |text| files.speaker_boost_dropin(text),
             )?;
             Ok(Done {
@@ -804,11 +802,11 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         // #7566), and empty words still clear both.
         Change::Character(text, chosen) => {
             let path = beside_language(config, "character");
-            let kept = lamp_msgs::chosen_voice::energy_kept(&beside_language(config, "energy"));
+            let kept = pai_msgs::chosen_voice::energy_kept(&beside_language(config, "energy"));
             let level = text.as_deref().map(|words| match chosen {
                 Some(level) => (*level, true),
                 None if kept.chosen => (kept.level, true),
-                None => (lamp_msgs::chosen_voice::energy_of(words), false),
+                None => (pai_msgs::chosen_voice::energy_of(words), false),
             });
             // Publish the privacy decision before replacing the words. A failed
             // choice must never expose new words under the previous derived level.
@@ -817,7 +815,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             let changed = if let Some((level, chosen)) = level {
                 keep_line(
                     &energy,
-                    Some(&lamp_msgs::chosen_voice::energy_line(level, chosen)),
+                    Some(&pai_msgs::chosen_voice::energy_line(level, chosen)),
                 )?;
                 keep_line(&path, text.as_deref())?
             } else {
@@ -855,7 +853,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 .filter(|words| !words.is_empty());
             keep_line(
                 &beside_language(config, "energy"),
-                Some(lamp_msgs::chosen_voice::energy_line(*level, true).as_str()),
+                Some(pai_msgs::chosen_voice::energy_line(*level, true).as_str()),
             )?;
             Ok(Done {
                 data: json!({
@@ -872,7 +870,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             })
         }
         Change::Consent(key, yes, seen) => {
-            use lamp_msgs::consent;
+            use pai_msgs::consent;
             let path = consent::file_in(&config.consent, key)
                 .ok_or_else(|| io::Error::other("no such yes"))?;
             let words = match *key {
@@ -958,15 +956,15 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         // after an off is made, so a failed write never leaves a yes without
         // its mark; an off's id past a day ahead raises it only to now.
         Change::DeskNoticing(yes, id) => {
-            let key = lamp_msgs::consent::SEEN_ACTIVITY;
-            let path = lamp_msgs::consent::file_in(&config.consent, key)
+            let key = pai_msgs::consent::SEEN_ACTIVITY;
+            let path = pai_msgs::consent::file_in(&config.consent, key)
                 .ok_or_else(|| io::Error::other("no such yes"))?;
-            let lock = lamp_msgs::consent::lock_mark(&config.consent)?;
+            let lock = pai_msgs::consent::lock_mark(&config.consent)?;
             // The folder held after the mark's lock, never before (#5500):
             // each write keeps a fresh revision first, so a `consent.set`
             // of seen activity made before it is stale after.
-            let held = lamp_msgs::consent::hold(&config.consent)?;
-            let before = lamp_msgs::consent::read_or(&path, key, by_default).yes;
+            let held = pai_msgs::consent::hold(&config.consent)?;
+            let before = pai_msgs::consent::read_or(&path, key, by_default).yes;
             let at = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_secs());
@@ -976,16 +974,16 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                 }
                 lock.raise(*id)?;
                 if !before {
-                    held.keep_yes(key, at, lamp_msgs::consent::BY_APP)?;
+                    held.keep_yes(key, at, pai_msgs::consent::BY_APP)?;
                 }
             } else {
                 if keeps_no(config, by_default) {
-                    held.keep_no(key, at, lamp_msgs::consent::BY_APP)?;
+                    held.keep_no(key, at, pai_msgs::consent::BY_APP)?;
                 } else {
                     held.take_back(key)?;
                 }
-                let id = if lamp_msgs::consent::too_far_ahead(*id) {
-                    lamp_msgs::consent::now_unix_ms()
+                let id = if pai_msgs::consent::too_far_ahead(*id) {
+                    pai_msgs::consent::now_unix_ms()
                 } else {
                     *id
                 };
@@ -1022,9 +1020,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                     .create(folder)?;
             }
             let temporary =
-                crate::serve::stage(path, &lamp_msgs::privacy_light::bytes(*look), 0o600)?;
+                crate::serve::stage(path, &pai_msgs::privacy_light::bytes(*look), 0o600)?;
             crate::serve::put_in_place(&temporary, path)?;
-            let kept = lamp_msgs::privacy_light::read(path);
+            let kept = pai_msgs::privacy_light::read(path);
             Ok(Done {
                 data: json!({"look": kept.name()}),
                 restart_schedule: false,
@@ -1037,7 +1035,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             })
         }
         Change::PrivacyLightGet => Ok(Done {
-            data: json!({"look": lamp_msgs::privacy_light::read(&config.privacy_light).name()}),
+            data: json!({"look": pai_msgs::privacy_light::read(&config.privacy_light).name()}),
             restart_schedule: false,
             restart_voice: false,
             restart_control: false,
@@ -1047,7 +1045,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             said: "the privacy light was read".into(),
         }),
         Change::OwnerPlace(None) => {
-            remove(&lamp_msgs::owner_place::beside_name(&config.name))?;
+            remove(&pai_msgs::owner_place::beside_name(&config.name))?;
             Ok(Done {
                 data: json!({"cleared": true}),
                 restart_schedule: false,
@@ -1066,7 +1064,7 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
 /// the switch on, and once the old nos are kept with it off too, so on, off,
 /// on still reads it as no, as the voice's stop.
 fn keeps_no(config: &Config, by_default: bool) -> bool {
-    by_default || lamp_msgs::consent::old_nos_done(&config.consent)
+    by_default || pai_msgs::consent::old_nos_done(&config.consent)
 }
 
 /// A drop-in at `path` made to follow `on`: written with `write` when it
@@ -1110,12 +1108,12 @@ fn keep_line(path: &Path, line: Option<&str>) -> io::Result<bool> {
 }
 
 /// The consent folder's revisions put in place if missing or unreadable
-/// ([`lamp_msgs::consent::Held::revs`], #5500), on each connection before
+/// ([`pai_msgs::consent::Held::revs`], #5500), on each connection before
 /// its request is read, so a `consent.get` after any change helper start
 /// gives a real revision; a folder that is not there is left so. Why it
 /// failed, for the journal.
 pub fn consent_boundary(config: &Config) -> Result<(), String> {
-    match lamp_msgs::consent::hold(&config.consent).and_then(|held| held.revs()) {
+    match pai_msgs::consent::hold(&config.consent).and_then(|held| held.revs()) {
         Ok(_) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(format!(
@@ -1171,9 +1169,9 @@ pub fn answer_holding(
     line: &str,
     config: &Config,
     enabled: bool,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     ears: &mut impl Ears,
-) -> (Value, Option<Done>, Option<lamp_update::records::Lock>) {
+) -> (Value, Option<Done>, Option<pai_update::records::Lock>) {
     // The chosen voice and character restart the voice too (#5394).
     let language = enabled
         && matches!(
@@ -1200,9 +1198,9 @@ pub fn answer_holding(
 }
 
 /// The app's restart and shutdown (`system.reboot`, `system.shutdown`;
-/// #2193, #3697): `lamp_keeper::restart`'s requests, answers and update
+/// #2193, #3697): `pai_keeper::restart`'s requests, answers and update
 /// lock, the keeper's own.
-pub use lamp_keeper::restart::Power;
+pub use pai_keeper::restart::Power;
 
 /// How long a restart from the app waits for the voice to rest between
 /// turns before it restarts all the same: the keeper's own bound.
@@ -1245,13 +1243,13 @@ pub fn voice_asker_may(line: &str) -> bool {
 pub fn power(
     line: &str,
     enabled: bool,
-    records: &lamp_update::records::Records,
-) -> Option<(Power, Value, Option<lamp_update::records::Lock>)> {
+    records: &pai_update::records::Records,
+) -> Option<(Power, Value, Option<pai_update::records::Lock>)> {
     let power = Power::of(line)?;
     if !enabled {
         return Some((power, json!({ "refused": OFF }), None));
     }
-    let lock = lamp_keeper::restart::update_lock(records);
+    let lock = pai_keeper::restart::update_lock(records);
     let (reply, go) = power.reply(lock.as_ref().map(|_| ()).map_err(Clone::clone));
     Some((power, reply, lock.ok().filter(|_| go)))
 }
@@ -1274,7 +1272,7 @@ pub fn when_rested(
     unit: &str,
     restart: impl FnOnce() -> Result<(), String>,
 ) -> String {
-    let waited = match wait_for_rest(ears, lamp_update::quiet::BETWEEN_TURNS, REST_MOST) {
+    let waited = match wait_for_rest(ears, pai_update::quiet::BETWEEN_TURNS, REST_MOST) {
         Ok(()) => "the voice rested".to_owned(),
         Err(why) => format!(
             "the voice did not rest within {} s ({why})",
@@ -1296,7 +1294,7 @@ pub trait Ears {
 }
 
 /// Wait until the lamp is quiet as an update judges it before it restarts
-/// the voice (`lamp_update::quiet`): the voice resting, nobody heard and
+/// the voice (`pai_update::quiet`): the voice resting, nobody heard and
 /// nothing said for 45 s. At most `most`; why not, when it never was.
 pub fn wait_for_quiet(ears: &mut impl Ears, most: Duration) -> Result<(), String> {
     wait_for_rest(ears, QUIET, most)
@@ -1318,10 +1316,10 @@ pub const UPDATE_LOOK_EVERY: Duration = Duration::from_secs(10);
 /// first. At most `most` in all; why not.
 pub fn quiet_and_unlocked(
     ears: &mut impl Ears,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     rest: Duration,
     most: Duration,
-) -> Result<lamp_update::records::Lock, String> {
+) -> Result<pai_update::records::Lock, String> {
     let started = ears.now_ms();
     let mut installing = false;
     loop {
@@ -1353,10 +1351,10 @@ pub fn quiet_and_unlocked(
 /// every `every`, at most `most`; why not.
 pub fn unlocked(
     ears: &mut impl Ears,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     every: Duration,
     most: Duration,
-) -> Result<lamp_update::records::Lock, String> {
+) -> Result<pai_update::records::Lock, String> {
     let started = ears.now_ms();
     loop {
         match records.lock() {
@@ -1376,7 +1374,7 @@ pub const STILL_HELD: &str = "an update was installing all along";
 
 /// How long turning developer access off, and a change that restarts the
 /// voice, wait for lamp-update's lock before they refuse: under
-/// lamp-cloud's 10 s wait for this helper (`lamp_cloud::settings::WAIT`),
+/// lamp-cloud's 10 s wait for this helper (`pai_cloud::settings::WAIT`),
 /// so the app hears the result, never a timeout.
 pub const CLOSE_LOCK_MOST: Duration = Duration::from_secs(8);
 /// How often it looks for the lock meanwhile.
@@ -1403,7 +1401,7 @@ pub const AGENT_NOT_READY: &str =
 /// Whether the agent's group is in the group file and its socket folder is
 /// there.
 fn agent_ready(config: &Config) -> bool {
-    let group = lamp_msgs::local_agent::GROUP;
+    let group = pai_msgs::local_agent::GROUP;
     fs::read_to_string(&config.agent_group_file).is_ok_and(|text| {
         text.lines()
             .any(|line| line.split(':').next() == Some(group))
@@ -1492,7 +1490,7 @@ impl Accounts for System {
 /// The local agent turned on (`{"local_agent": true}`) with developer access
 /// on, on a lamp that has not had the installer's step (the group, the user
 /// or the socket's folder missing): the owner's tap makes them first, from the
-/// fixed names of `lamp_msgs::local_agent` and nothing from the request, under
+/// fixed names of `pai_msgs::local_agent` and nothing from the request, under
 /// lamp-update's lock (at most [`CLOSE_LOCK_MOST`]); then [`answer`] writes the
 /// drop-in as for any lamp. `None`: nothing to make (the request is another, or
 /// all is there already, or developer access is off, which [`parse`] refuses in
@@ -1501,7 +1499,7 @@ pub fn make_agent_account(
     line: &str,
     config: &Config,
     enabled: bool,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     ears: &mut impl Ears,
     accounts: &mut impl Accounts,
 ) -> Option<Value> {
@@ -1516,7 +1514,7 @@ pub fn make_agent_account(
     if fs::symlink_metadata(&config.control_dropin).is_err() {
         return None;
     }
-    let (group, user) = (lamp_msgs::local_agent::GROUP, lamp_msgs::local_agent::USER);
+    let (group, user) = (pai_msgs::local_agent::GROUP, pai_msgs::local_agent::USER);
     let missing =
         !accounts.has_group(group) || !accounts.has_user(user) || !config.agent_folder.is_dir();
     if !missing {
@@ -1658,7 +1656,7 @@ pub fn close_before_answer(
     line: &str,
     config: &Config,
     enabled: bool,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     ears: &mut impl Ears,
     systemd: &mut impl Systemd,
 ) -> Option<(Value, Option<Done>)> {
@@ -1678,7 +1676,7 @@ pub fn close_before_answer(
         None
     };
     if let Ok(Change::Control(on)) = &parsed {
-        let developer = lamp_update::developer::Paths::new(&config.control_dropin);
+        let developer = pai_update::developer::Paths::new(&config.control_dropin);
         if developer.installed() {
             return Some(
                 match developer.change(*on, &mut |args| match args {
@@ -1858,7 +1856,7 @@ pub fn close_before_answer(
 /// enabled unit that exited off starts). What happened, for the journal.
 pub fn restart_control_when_unlocked(
     ears: &mut impl Ears,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     systemd: &mut impl Systemd,
 ) -> String {
     let _held = match unlocked(ears, records, UPDATE_LOOK_EVERY, QUIET_MOST) {
@@ -1884,7 +1882,7 @@ pub fn restart_control_when_unlocked(
 /// the journal.
 pub fn restart_peek_when_unlocked(
     ears: &mut impl Ears,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     systemd: &mut impl Systemd,
 ) -> String {
     let _held = match unlocked(ears, records, UPDATE_LOOK_EVERY, QUIET_MOST) {
@@ -1912,7 +1910,7 @@ pub fn restart_peek_when_unlocked(
 /// drop-in is there). What happened, for the journal.
 pub fn follow_speaker_boost_when_unlocked(
     ears: &mut impl Ears,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     systemd: &mut impl Systemd,
 ) -> String {
     let _held = match unlocked(ears, records, UPDATE_LOOK_EVERY, QUIET_MOST) {
@@ -1924,7 +1922,7 @@ pub fn follow_speaker_boost_when_unlocked(
             );
         }
     };
-    let unit = lamp_msgs::speaker_boost::UNIT;
+    let unit = pai_msgs::speaker_boost::UNIT;
     match systemd
         .systemctl(&["daemon-reload"])
         .and_then(|()| systemd.systemctl(&["start", unit]))
@@ -1942,7 +1940,7 @@ pub fn follow_speaker_boost_when_unlocked(
 /// reads the yes when it next starts. What happened, for the journal.
 pub fn restart_ears_when_unlocked(
     ears: &mut impl Ears,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     systemd: &mut impl Systemd,
 ) -> String {
     let _held = match unlocked(ears, records, UPDATE_LOOK_EVERY, QUIET_MOST) {
@@ -1989,16 +1987,16 @@ pub const SUBSCRIBER: &str = "setup_change";
 
 /// The real bus: `voice/state`, `voice/heard` and `voice/said`.
 pub struct BusEars {
-    state: Option<lamp_bus::Subscriber>,
-    speech: Vec<lamp_bus::Subscriber>,
+    state: Option<pai_bus::Subscriber>,
+    speech: Vec<pai_bus::Subscriber>,
     started: std::time::Instant,
 }
 
 impl BusEars {
     /// Subscribes under [`SUBSCRIBER`]; a topic that can't be subscribed to
     /// is said and left out, and quiet then cannot be judged.
-    pub fn new(bus: &lamp_bus::Bus, say: &mut dyn FnMut(&str)) -> Self {
-        use lamp_msgs::{Speech, VoiceState};
+    pub fn new(bus: &pai_bus::Bus, say: &mut dyn FnMut(&str)) -> Self {
+        use pai_msgs::{Speech, VoiceState};
         let mut subscribe = |topic: &str, type_name: &str| match bus
             .subscribe_typed(topic, SUBSCRIBER, type_name)
         {
@@ -2035,8 +2033,8 @@ impl Ears for BusEars {
                             .map_or(0, |since| since.as_millis() as u64);
                         // The kept value of a voice that stopped says nothing of now.
                         if now.saturating_sub(message.header.at_unix_ms)
-                            <= lamp_update::quiet::STATE_LASTS.as_millis() as u64
-                            && let Ok(said) = message.parse::<lamp_msgs::VoiceState>()
+                            <= pai_update::quiet::STATE_LASTS.as_millis() as u64
+                            && let Ok(said) = message.parse::<pai_msgs::VoiceState>()
                         {
                             heard.push(Heard::State(said.state));
                         }

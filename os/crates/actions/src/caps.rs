@@ -7,7 +7,7 @@
 //! on its release, is kept here too ([`Controller::keep_given_back`]), so a
 //! restart under the cap still gives it back (#6479).
 
-use lamp_schedule::store::Store;
+use pai_schedule::store::Store;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, fmt, io, path::Path};
 

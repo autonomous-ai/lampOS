@@ -5,7 +5,7 @@
 //! messages; the door never opens the speaker. The voice owns it: lamp-control
 //! asks the voice for a stream on the say socket ([`Voice`]), and then
 //! publishes each block on the bus topic `speaker/audio`
-//! (`lamp_msgs::Audio`, 24 kHz mono S16LE), which the voice reads only while
+//! (`pai_msgs::Audio`, 24 kHz mono S16LE), which the voice reads only while
 //! it holds that stream, so the echo canceller's reference, the person's
 //! volume and the voice's own gates are the ones every sound meets.
 //!
@@ -38,7 +38,7 @@ use crate::parts::Events;
 use crate::protocol::{Error, ErrorCode, SPEAKER_RATE_DEFAULT};
 
 /// The speaker path's sample rate, the only one on `speaker/audio`.
-pub const RATE: u32 = lamp_msgs::Audio::SPEAKER_SAMPLE_RATE;
+pub const RATE: u32 = pai_msgs::Audio::SPEAKER_SAMPLE_RATE;
 /// The most bytes of samples one frame carries: 100 ms at 24 kHz is 4,800.
 pub const FRAME_MAX_BYTES: usize = 9_600;
 /// The most bytes a frame's JSON header takes (`{"ev":"speaker.audio","sequence":N}`
@@ -107,7 +107,7 @@ pub trait Voice: Send + Sync {
     fn open(&self, by: &str) -> Result<Box<dyn Stream>, Error>;
 }
 
-/// Sends a block's payload (`lamp_msgs::Audio::block`) on `speaker/audio`.
+/// Sends a block's payload (`pai_msgs::Audio::block`) on `speaker/audio`.
 pub type Publish = Arc<dyn Fn(&[u8]) -> io::Result<()> + Send + Sync>;
 
 /// Whether the speaker is muted now (the person's volume mute).
@@ -559,10 +559,10 @@ impl Run {
                         sequence += 1;
                         continue;
                     }
-                    let header = lamp_msgs::Audio {
+                    let header = pai_msgs::Audio {
                         sample_rate: RATE,
                         channels: 1,
-                        sample_format: lamp_msgs::Audio::S16LE.into(),
+                        sample_format: pai_msgs::Audio::S16LE.into(),
                         sequence,
                     };
                     sequence += 1;
@@ -645,10 +645,10 @@ impl Run {
 const BLOCK_LIFETIME: Duration = Duration::from_millis(250);
 
 /// `speaker/audio` on the bus, published as `control`.
-pub fn on_bus(bus: &lamp_bus::Bus) -> io::Result<Publish> {
+pub fn on_bus(bus: &pai_bus::Bus) -> io::Result<Publish> {
     let mut publisher = bus.publisher_declared(
-        lamp_msgs::Audio::SPEAKER_TOPIC,
-        &lamp_msgs::Audio::speaker_declaration().lasting(BLOCK_LIFETIME),
+        pai_msgs::Audio::SPEAKER_TOPIC,
+        &pai_msgs::Audio::speaker_declaration().lasting(BLOCK_LIFETIME),
         "control",
     )?;
     publisher.expires_after(Some(BLOCK_LIFETIME));
@@ -657,11 +657,7 @@ pub fn on_bus(bus: &lamp_bus::Bus) -> io::Result<Publish> {
         publisher
             .lock()
             .map_err(|_| io::Error::other("the speaker publisher is poisoned"))?
-            .publish_bytes(
-                lamp_ipc::monotonic_us(),
-                lamp_msgs::Audio::ENCODING,
-                payload,
-            )
+            .publish_bytes(pai_ipc::monotonic_us(), pai_msgs::Audio::ENCODING, payload)
             .map(|_| ())
     }))
 }
@@ -1142,13 +1138,13 @@ mod tests {
         rig.speaker.frame(1, &framed(&pcm(480)));
         assert!(wait(|| rig.blocks.lock().unwrap().len() == 2));
         let blocks = rig.blocks.lock().unwrap();
-        let (first, samples) = lamp_msgs::Audio::split(&blocks[0]).unwrap();
+        let (first, samples) = pai_msgs::Audio::split(&blocks[0]).unwrap();
         assert_eq!(
             (first.sample_rate, first.channels, first.sequence),
             (24_000, 1, 0)
         );
         assert_eq!(samples, &pcm(480)[..], "24 kHz goes as it came");
-        assert_eq!(lamp_msgs::Audio::split(&blocks[1]).unwrap().0.sequence, 1);
+        assert_eq!(pai_msgs::Audio::split(&blocks[1]).unwrap().0.sequence, 1);
     }
 
     #[test]
@@ -1161,7 +1157,7 @@ mod tests {
         let blocks = rig.blocks.lock().unwrap();
         let sizes: Vec<usize> = blocks
             .iter()
-            .map(|block| lamp_msgs::Audio::split(block).unwrap().1.len() / 2)
+            .map(|block| pai_msgs::Audio::split(block).unwrap().1.len() / 2)
             .collect();
         assert_eq!(
             sizes.iter().sum::<usize>(),
@@ -1262,7 +1258,7 @@ mod tests {
         ));
         assert!(wait(|| rig.blocks.lock().unwrap().len() == 1));
         let blocks = rig.blocks.lock().unwrap();
-        let (_, samples) = lamp_msgs::Audio::split(&blocks[0]).unwrap();
+        let (_, samples) = pai_msgs::Audio::split(&blocks[0]).unwrap();
         assert_eq!(samples, &sound[..], "the header is not played as sound");
         drop(blocks);
         assert!(wait(|| {

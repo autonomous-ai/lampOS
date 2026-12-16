@@ -73,7 +73,7 @@ It cannot pass validation without explicit provisioning and fresh verification.
 After provisioning, the offline-only preflight command is:
 
 ```sh
-cargo run --locked --offline -p lamp-body --example head_plan -- \
+cargo run --locked --offline -p pai-body --example head_plan -- \
   --dry-run /ABS/PRIVATE/worker.json /ABS/PRIVATE/head-plan.json
 ```
 

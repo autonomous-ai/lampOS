@@ -4,8 +4,8 @@ use crate::{
     provider_worker::{ProviderInput, ProviderOutput},
     transport::WorkerChannels,
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::BootId;
+use pai_ipc::monotonic_us;
+use pai_turn_owner::BootId;
 use std::{collections::VecDeque, thread, time::Duration};
 
 /// Every normal counter state in this fixture is reached through public flow

@@ -15,11 +15,11 @@
 //! Staging is not durable completion or authorization to commit. The future
 //! exclusive writer must recheck authority, target/gallery revisions and the
 //! staged digest at its final boundary, atomically committing identity + receipt.
-use lamp_msgs::required_face::{
+use pai_msgs::required_face::{
     self as shared, Anchor, Authority, Binding, Capture, Competitor, Distance, Gate, MAX_ANCHORS,
     MIN_ANCHORS, PRINT_INTERVAL_US, Proof, Rejection, Verification, Yaw,
 };
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use sha2::{Digest, Sha256};
 
 pub mod gallery;

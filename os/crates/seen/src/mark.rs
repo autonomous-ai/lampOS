@@ -1,8 +1,8 @@
 //! The ring's mark before any frame (phase 0's second line, #6543): whenever
 //! a frame would go out, this part asks the ring for its mark
-//! (`light/mark`, `lamp_msgs::RingMark`, asker `lamp_seen`, `camera`, a
+//! (`light/mark`, `pai_msgs::RingMark`, asker `lamp_seen`, `camera`, a
 //! `blink`), and a frame may pass only once the ring said it drew it
-//! (`light/mark_drawn`, `lamp_msgs::RingMarkDrawn`), as lamp-control's
+//! (`light/mark_drawn`, `pai_msgs::RingMarkDrawn`), as lamp-control's
 //! camera does (docs/control.md, "The camera").
 //!
 //! [`Marked`] wraps the frames' [`Sink`] at its boundary, so it holds for
@@ -41,8 +41,8 @@
 //!   letting go is not asking again.
 use crate::frames::Frame;
 use crate::frames::Sink;
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{Claim, MarkKind, Priority, RingMark, RingMarkDrawn};
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{Claim, MarkKind, Priority, RingMark, RingMarkDrawn};
 use std::{io, time::Duration};
 
 /// A mark's claim holds this far ahead (`RingMark::MOST_US` at most); the

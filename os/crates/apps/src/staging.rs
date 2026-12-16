@@ -12,7 +12,7 @@ use std::{
 };
 
 /// The most a staged package is: the Store's own cap, 16 MiB of files and the
-/// tar's headers (`lamp_skills::package::MOST_PACKAGE_BYTES`).
+/// tar's headers (`pai_skills::package::MOST_PACKAGE_BYTES`).
 pub const MOST_STAGED: u64 = 18 * 1024 * 1024;
 const MOST_FILE_NAME: usize = 128;
 

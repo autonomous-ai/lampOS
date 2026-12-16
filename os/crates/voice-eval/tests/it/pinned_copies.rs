@@ -11,7 +11,7 @@
 #[test]
 fn the_policys_follows_from_is_the_voices() {
     assert_eq!(
-        lamp_policy::replay::FOLLOWS_FROM,
-        lamp_voice::policy_holds::FOLLOWS_FROM
+        pai_policy::replay::FOLLOWS_FROM,
+        pai_voice::policy_holds::FOLLOWS_FROM
     );
 }

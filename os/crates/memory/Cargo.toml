@@ -1,5 +1,5 @@
 [package]
-name = "lamp-memory"
+name = "pai-memory"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,13 +20,13 @@ path = "src/bin/lamp-memory-fixture.rs"
 test = false
 
 [dependencies]
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
-lamp-ipc = { path = "../ipc" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+pai-ipc = { path = "../ipc" }
 # The day's boundary across daylight saving (#820).
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 # The tiered store, mirrored only with LAMP_MEMORY_TIERS (#4746, docs/memory-design.md).
-lamp-memory-tiers = { path = "../memory-tiers", default-features = false }
+pai-memory-tiers = { path = "../memory-tiers", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -44,8 +44,8 @@ tokenizers = { version = "=0.23.2", default-features = false, features = ["fancy
 workspace = true
 
 [dev-dependencies]
-lamp-bus = { path = "../bus", features = ["test-seam"] }
+pai-bus = { path = "../bus", features = ["test-seam"] }
 # Exercise Voice's actual client through this process's real temporary store.
 # Runtime ownership stays separate; Memory does not link Voice in production.
-lamp-voice = { path = "../voice" }
-lamp-gemini = { path = "../gemini" }
+pai-voice = { path = "../voice" }
+pai-gemini = { path = "../gemini" }

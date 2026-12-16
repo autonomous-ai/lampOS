@@ -29,7 +29,7 @@ const LINKS: [(&str, &str); 7] = [
     ("lampos-actions", "actions"),
     ("lampos-skills", "skills-tools"),
 ];
-/// The eyes' folder for `camera/image`'s file under the bridge's `/run`, as a lamp's (`lamp_eyes::camera_image::PATH`'s folder): a link to the
+/// The eyes' folder for `camera/image`'s file under the bridge's `/run`, as a lamp's (`pai_eyes::camera_image::PATH`'s folder): a link to the
 /// stand-in eyes' (eyes.rs `image_folder`), so the bridge's `camera/jpeg`, which takes a frame only from this folder, reads their frames.
 const IMAGE_FOLDER: &str = "lampos-eyes-image";
 /// The eyes' own runtime folder under the bridge's `/run`, where `eyes/who` asks (kit_stand_ins.rs `who`).
@@ -242,7 +242,7 @@ mod tests {
         // and no picture file of its own; their own folder is there for `eyes/who`.
         assert_eq!(
             Path::new("/run").join(IMAGE_FOLDER),
-            Path::new(lamp_eyes::camera_image::PATH).parent().unwrap()
+            Path::new(pai_eyes::camera_image::PATH).parent().unwrap()
         );
         assert_eq!(
             std::fs::read_link(run.join(IMAGE_FOLDER)).unwrap(),

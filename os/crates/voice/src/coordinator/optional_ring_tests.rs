@@ -976,7 +976,7 @@ fn a_faulted_ring_starts_again_off_the_loop_and_a_stop_after_it_is_clean() {
                 peer.control.send(WorkerEvent::Ready).unwrap();
             }
         }
-        if restart_tick_at(&mut rig, &mut trace, lamp_ipc::monotonic_us) {
+        if restart_tick_at(&mut rig, &mut trace, pai_ipc::monotonic_us) {
             break true;
         }
         std::thread::sleep(Duration::from_millis(2));
@@ -989,7 +989,7 @@ fn a_faulted_ring_starts_again_off_the_loop_and_a_stop_after_it_is_clean() {
     // The current authority reaches it, the privacy switch's included.
     let mut owner = Controller::new(new_boot().unwrap(), now());
     owner
-        .set_microphone_permission(now(), lamp_turn_owner::Permission::Denied)
+        .set_microphone_permission(now(), pai_turn_owner::Permission::Denied)
         .unwrap();
     let snapshot = owner.snapshot(now()).unwrap();
     rig.ring.publish(snapshot);
@@ -1002,7 +1002,7 @@ fn a_faulted_ring_starts_again_off_the_loop_and_a_stop_after_it_is_clean() {
     rig.ring.iter_mut().next().unwrap().on_stop(move || {
         let mut second = peer.lock().unwrap();
         assert!(matches!(second.control.receive()?, Some(Control::Stop)));
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         second.control.send(WorkerEvent::Ring {
             report: RingFeedback::Blanked {
                 reason: RingBlankReason::Shutdown,
@@ -1100,7 +1100,7 @@ fn a_stop_during_a_restart_waits_for_it_and_ends_clean() {
                 }
                 std::thread::sleep(Duration::from_millis(1));
             }
-            let at = lamp_ipc::monotonic_us();
+            let at = pai_ipc::monotonic_us();
             second
                 .control
                 .send(WorkerEvent::Ring {

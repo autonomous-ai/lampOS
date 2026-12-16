@@ -1,7 +1,7 @@
 //! `room/activity` and `room/stood_up` (#1678): what the face at the desk
 //! shows, and someone standing up to leave.
-use lamp_bus::Kind;
-use lamp_msgs::{
+use pai_bus::Kind;
+use pai_msgs::{
     Activity, RoomActivity, Side, StoodUp, activity_topics, declaration_of, first_topics,
 };
 use std::time::Duration;

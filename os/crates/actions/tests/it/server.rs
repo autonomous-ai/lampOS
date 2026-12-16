@@ -1,5 +1,5 @@
 //! The executive as the voice meets it: a directory, a list, a socket.
-use lamp_actions::{
+use pai_actions::{
     Executive,
     light::{BusLight, Light, STATE},
     server::{
@@ -36,10 +36,10 @@ impl Light for NoLight {
     fn there(&mut self) -> bool {
         false
     }
-    fn shown(&mut self) -> Option<lamp_msgs::Light> {
+    fn shown(&mut self) -> Option<pai_msgs::Light> {
         None
     }
-    fn ask(&mut self, _: &lamp_msgs::Light) -> bool {
+    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
         false
     }
 }
@@ -117,7 +117,7 @@ fn the_list_is_there_a_call_changes_the_control_and_anything_else_is_refused_in_
             &home,
             b"{\"op\":\"call\",\"name\":\"volume_up\",\"args\":{}}\n"
         ),
-        json!({"ok":true,"result":{"result":"My volume is now 70 out of 100; it was 50.","next":lamp_actions::SHORT_NEXT,"say":"Louder."}})
+        json!({"ok":true,"result":{"result":"My volume is now 70 out of 100; it was 50.","next":pai_actions::SHORT_NEXT,"say":"Louder."}})
     );
     assert_eq!(level.load(Ordering::Acquire), 70);
     assert_eq!(
@@ -262,7 +262,7 @@ fn a_volume_change_is_answered_short_and_nothing_else_is() {
         ),
         json!({"ok":true,"result":{
             "result":"My volume is now 70 out of 100; it was 50.",
-            "next":lamp_actions::SHORT_NEXT,
+            "next":pai_actions::SHORT_NEXT,
             "say":"Louder."
         }})
     );
@@ -286,7 +286,7 @@ fn a_volume_change_is_answered_short_and_nothing_else_is() {
         json!({"ok":true,"result":{
             "result":"My speaker is already as loud as it is allowed to go.",
             "already":true,
-            "next":lamp_actions::SHORT_ALREADY_NEXT,
+            "next":pai_actions::SHORT_ALREADY_NEXT,
             "say":"I'm already as loud as I go."
         }})
     );
@@ -312,7 +312,7 @@ fn a_volume_change_is_answered_short_and_nothing_else_is() {
 
 /// Whether what the ring's owner last said still holds by the bus's clock.
 /// Expired here, it is past what the executive allows it as well.
-fn owner_says(bus: &lamp_bus::Bus) -> bool {
+fn owner_says(bus: &pai_bus::Bus) -> bool {
     bus.latest(STATE)
         .unwrap()
         .is_some_and(|state| !state.expired)
@@ -340,7 +340,7 @@ fn the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes() {
         std::thread::spawn(move || {
             // A short grace on the wall clock, which the test does not move:
             // what the owner said expires 600 ms after it stops, longer.
-            let bus = lamp_bus::Bus::new(&root).unwrap();
+            let bus = pai_bus::Bus::new(&root).unwrap();
             let mut executive = Executive {
                 sound: None::<Volume<Shared>>,
                 light: Some(BusLight::graced(bus, Duration::from_millis(300)).unwrap()),
@@ -352,7 +352,7 @@ fn the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes() {
     let look_again = || {
         ahead_ms.fetch_add(2_000, Ordering::AcqRel);
     };
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     until("ready", || home.join(READY_FILE).exists());
     assert!(names(&home).is_empty());
     assert_eq!(
@@ -366,17 +366,17 @@ fn the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes() {
     let owner = {
         let (root, owner_stop) = (root.clone(), owner_stop.clone());
         std::thread::spawn(move || {
-            let bus = lamp_bus::Bus::new(&root).unwrap();
+            let bus = pai_bus::Bus::new(&root).unwrap();
             let mut state = bus
-                .publisher_declared(STATE, &lamp_msgs::Light::declaration(), "ring")
+                .publisher_declared(STATE, &pai_msgs::Light::declaration(), "ring")
                 .unwrap();
             state.expires_after(Some(Duration::from_millis(600)));
             // A lamp that was left off, purple, at its third level.
-            let mut shown = lamp_msgs::Light::new(false, "purple", 3).unwrap();
+            let mut shown = pai_msgs::Light::new(false, "purple", 3).unwrap();
             let mut tick = 0u64;
             while !owner_stop.load(Ordering::Acquire) {
-                if let Ok(Some(wanted)) = bus.latest(lamp_actions::light::WANTED)
-                    && let Ok(wanted) = wanted.parse::<lamp_msgs::Light>()
+                if let Ok(Some(wanted)) = bus.latest(pai_actions::light::WANTED)
+                    && let Ok(wanted) = wanted.parse::<pai_msgs::Light>()
                 {
                     shown = wanted;
                 }
@@ -391,7 +391,7 @@ fn the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes() {
     until("the light is offered", || names(&home).len() == 7);
     assert_eq!(
         ask(&home, b"{\"op\":\"call\",\"name\":\"light_on\"}\n"),
-        json!({"ok":true,"result":{"result":"My light is on, purple.","next":lamp_actions::SHORT_NEXT,"say":"Done."}})
+        json!({"ok":true,"result":{"result":"My light is on, purple.","next":pai_actions::SHORT_NEXT,"say":"Done."}})
     );
     assert_eq!(
         ask(
@@ -435,14 +435,14 @@ fn the_light_is_offered_when_its_owner_appears_and_withdrawn_when_it_goes() {
         "My light is a step dimmer, at level 2 of 5."
     );
     // What is on the bus is the light by name, as the ring's owner reads it.
-    let asked: lamp_msgs::Light = lamp_bus::Bus::new(&root)
+    let asked: pai_msgs::Light = pai_bus::Bus::new(&root)
         .unwrap()
-        .latest(lamp_actions::light::WANTED)
+        .latest(pai_actions::light::WANTED)
         .unwrap()
         .unwrap()
         .parse()
         .unwrap();
-    assert_eq!(asked, lamp_msgs::Light::new(true, "blue", 2).unwrap());
+    assert_eq!(asked, pai_msgs::Light::new(true, "blue", 2).unwrap());
     // The owner goes. What it last said goes stale, and after the grace
     // (`LIGHT_GRACE`, here 300 ms) the list empties.
     owner_stop.store(true, Ordering::Release);
@@ -495,10 +495,10 @@ fn one_executive_to_a_directory() {
 /// answered, for the lamp's health.
 #[test]
 fn its_report_says_what_it_can_do_and_how_much_it_did() {
-    use lamp_actions::server::report;
+    use pai_actions::server::report;
     let none = report(&[], 0);
-    assert_eq!(none.level, lamp_msgs::Level::Ok);
-    let value = |d: &lamp_msgs::Diagnostic, key: &str| {
+    assert_eq!(none.level, pai_msgs::Level::Ok);
+    let value = |d: &pai_msgs::Diagnostic, key: &str| {
         d.values
             .iter()
             .find(|fact| fact.key == key)
@@ -516,23 +516,23 @@ fn its_report_says_what_it_can_do_and_how_much_it_did() {
 /// report and its stop flag.
 #[test]
 fn a_caller_is_answered_at_once_and_an_idle_server_still_reports_and_stops() {
-    use lamp_actions::server::{IDLE, REPORT_EVERY};
+    use pai_actions::server::{IDLE, REPORT_EVERY};
     let home = directory("idle");
     // A short root: a Unix socket's address holds 103 bytes.
     let root = PathBuf::from(format!("/tmp/la-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut heard = bus
         .subscribe_typed(
-            lamp_msgs::Diagnostic::TOPIC,
+            pai_msgs::Diagnostic::TOPIC,
             "test",
-            lamp_msgs::Diagnostic::TYPE,
+            pai_msgs::Diagnostic::TYPE,
         )
         .unwrap();
     let health = bus
         .publisher_declared(
-            lamp_msgs::Diagnostic::TOPIC,
-            &lamp_msgs::Diagnostic::declaration(),
+            pai_msgs::Diagnostic::TOPIC,
+            &pai_msgs::Diagnostic::declaration(),
             "actions",
         )
         .unwrap();
@@ -554,7 +554,7 @@ fn a_caller_is_answered_at_once_and_an_idle_server_still_reports_and_stops() {
         })
     };
     until("ready", || home.join(READY_FILE).exists());
-    let report = |heard: &mut lamp_bus::Subscriber| -> lamp_msgs::Diagnostic {
+    let report = |heard: &mut pai_bus::Subscriber| -> pai_msgs::Diagnostic {
         heard
             .recv(Duration::from_secs(5))
             .unwrap()
@@ -562,7 +562,7 @@ fn a_caller_is_answered_at_once_and_an_idle_server_still_reports_and_stops() {
             .parse()
             .unwrap()
     };
-    let answered = |report: &lamp_msgs::Diagnostic| {
+    let answered = |report: &pai_msgs::Diagnostic| {
         report
             .values
             .iter()
@@ -621,7 +621,7 @@ fn a_caller_is_answered_at_once_and_an_idle_server_still_reports_and_stops() {
 /// `held_back`, and the part's health is a warning that says why.
 #[test]
 fn caps_held_back_leave_the_server_serving_with_a_warning() {
-    use lamp_actions::caps_service::{Config, Moment, Service};
+    use pai_actions::caps_service::{Config, Moment, Service};
     let home = directory("held-back");
     // A short root: a Unix socket's address holds 103 bytes.
     let root = PathBuf::from(format!("/tmp/lah-{}", std::process::id()));
@@ -632,8 +632,8 @@ fn caps_held_back_leave_the_server_serving_with_a_warning() {
         bus_root: root.join("bus"),
     };
     // A store a later build wrote, in the caps' own folder.
-    drop(lamp_actions::caps::Controller::open(&config.directory, Some(1_800_000_000_000)).unwrap());
-    lamp_schedule::store::Store::open(&config.directory)
+    drop(pai_actions::caps::Controller::open(&config.directory, Some(1_800_000_000_000)).unwrap());
+    pai_schedule::store::Store::open(&config.directory)
         .unwrap()
         .commit(b"{\"schema\":2}")
         .unwrap();
@@ -643,18 +643,18 @@ fn caps_held_back_leave_the_server_serving_with_a_warning() {
     })
     .unwrap();
     let why = service.held_back().unwrap().to_owned();
-    let bus = lamp_bus::Bus::new(&config.bus_root).unwrap();
+    let bus = pai_bus::Bus::new(&config.bus_root).unwrap();
     let mut heard = bus
         .subscribe_typed(
-            lamp_msgs::Diagnostic::TOPIC,
+            pai_msgs::Diagnostic::TOPIC,
             "test",
-            lamp_msgs::Diagnostic::TYPE,
+            pai_msgs::Diagnostic::TYPE,
         )
         .unwrap();
     let health = bus
         .publisher_declared(
-            lamp_msgs::Diagnostic::TOPIC,
-            &lamp_msgs::Diagnostic::declaration(),
+            pai_msgs::Diagnostic::TOPIC,
+            &pai_msgs::Diagnostic::declaration(),
             "actions",
         )
         .unwrap();
@@ -678,7 +678,7 @@ fn caps_held_back_leave_the_server_serving_with_a_warning() {
         })
     };
     until("ready", || home.join(READY_FILE).exists());
-    let report: lamp_msgs::Diagnostic = heard
+    let report: pai_msgs::Diagnostic = heard
         .recv(Duration::from_secs(5))
         .unwrap()
         .expect("a health report")
@@ -686,14 +686,14 @@ fn caps_held_back_leave_the_server_serving_with_a_warning() {
         .unwrap();
     assert_eq!(
         (report.level, report.message.as_str()),
-        (lamp_msgs::Level::Warn, why.as_str())
+        (pai_msgs::Level::Warn, why.as_str())
     );
     let answer = ask(&home, b"{\"op\":\"call\",\"name\":\"volume_up\"}\n");
     assert_eq!(answer["ok"], true, "{answer}");
     let refused = ask(&home, b"{\"op\":\"caps_get\"}\n");
     assert_eq!(refused["code"], "held_back", "{refused}");
-    let snapshot: lamp_msgs::OutputCaps = bus
-        .latest(lamp_msgs::OutputCaps::TOPIC)
+    let snapshot: pai_msgs::OutputCaps = bus
+        .latest(pai_msgs::OutputCaps::TOPIC)
         .unwrap()
         .expect("an empty snapshot for the ring")
         .parse()

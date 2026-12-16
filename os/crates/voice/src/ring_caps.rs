@@ -1,8 +1,8 @@
 //! Optional output ceilings, separate from light requests and their priorities.
 //! One accepted Actions snapshot is retained through bus silence; receipt of a
 //! frame never refreshes it. These restrictions grant no output authority.
-use lamp_bus::{Bus, Message};
-use lamp_msgs::OutputCaps;
+use pai_bus::{Bus, Message};
+use pai_msgs::OutputCaps;
 use std::{
     io,
     path::Path,
@@ -124,7 +124,7 @@ impl RingCaps {
                 while !reading.stop.load(Ordering::Acquire) {
                     let message = bus.latest(OutputCaps::TOPIC).ok().flatten();
                     let wall = initialized_unix_ms();
-                    let at_us = lamp_ipc::monotonic_us();
+                    let at_us = pai_ipc::monotonic_us();
                     if let Some(message) = message {
                         caps.accept(&message, at_us, wall.unwrap_or(0));
                     }
@@ -171,7 +171,7 @@ impl RingCaps {
             .clock
             .and_then(|(at_us, wall)| {
                 let age = now_us.checked_sub(at_us)?;
-                (age < lamp_msgs::OUTPUT_CAPS_FRESH_US).then_some(())?;
+                (age < pai_msgs::OUTPUT_CAPS_FRESH_US).then_some(())?;
                 wall.checked_add(age / 1_000)
             })
             .unwrap_or(0);
@@ -190,14 +190,14 @@ impl Drop for RingCaps {
 fn initialized_unix_ms() -> Option<u64> {
     let wall = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
     let wall = u64::try_from(wall.as_millis()).ok()?;
-    lamp_msgs::output_caps_clock_known(wall).then_some(wall)
+    pai_msgs::output_caps_clock_known(wall).then_some(wall)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::{Header, Kind};
-    use lamp_msgs::{ClockStamp, OUTPUT_CAPS_FRESH_US, OutputCap};
+    use pai_bus::{Header, Kind};
+    use pai_msgs::{ClockStamp, OUTPUT_CAPS_FRESH_US, OutputCap};
 
     const WALL: u64 = 1_767_225_600_000;
     const HOST: &str = "host-boot";
@@ -231,7 +231,7 @@ mod tests {
             header: Header {
                 topic: OutputCaps::TOPIC.into(),
                 kind: Kind::Latest,
-                enc: lamp_bus::JSON.into(),
+                enc: pai_bus::JSON.into(),
                 type_name: Some(OutputCaps::TYPE.into()),
                 source: OutputCaps::SOURCE.into(),
                 boot: value.session_id.clone(),
@@ -377,7 +377,7 @@ mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let bus = Bus::new(&directory.path).unwrap();
         let mut reader = RingCaps::on(&directory.path, HOST).unwrap();
-        assert_eq!(reader.tick(lamp_ipc::monotonic_us()), 0);
+        assert_eq!(reader.tick(pai_ipc::monotonic_us()), 0);
         let mut publisher = bus
             .publisher_declared(
                 OutputCaps::TOPIC,
@@ -386,7 +386,7 @@ mod tests {
             )
             .unwrap();
         let wall = initialized_unix_ms().unwrap();
-        let mut value = snapshot(3, 1, lamp_ipc::monotonic_us(), Some(12));
+        let mut value = snapshot(3, 1, pai_ipc::monotonic_us(), Some(12));
         value.session_id = publisher.boot().into();
         value.entries[0].issued_unix_ms = wall;
         value.entries[0].valid_until_unix_ms = wall + 60_000;
@@ -394,7 +394,7 @@ mod tests {
         let wait = |reader: &mut RingCaps, wanted| {
             let until = std::time::Instant::now() + Duration::from_secs(1);
             loop {
-                if reader.tick(lamp_ipc::monotonic_us()) == wanted {
+                if reader.tick(pai_ipc::monotonic_us()) == wanted {
                     break;
                 }
                 assert!(
@@ -408,7 +408,7 @@ mod tests {
         drop(publisher);
         std::fs::remove_file(directory.path.join(OutputCaps::TOPIC).join("latest")).unwrap();
         thread::sleep(Duration::from_millis(2 * LOOK_EVERY_US / 1_000));
-        assert_eq!(reader.tick(lamp_ipc::monotonic_us()), 12);
+        assert_eq!(reader.tick(pai_ipc::monotonic_us()), 12);
         let mut next = bus
             .publisher_declared(
                 OutputCaps::TOPIC,
@@ -416,7 +416,7 @@ mod tests {
                 OutputCaps::SOURCE,
             )
             .unwrap();
-        let mut release = snapshot(4, 1, lamp_ipc::monotonic_us(), None);
+        let mut release = snapshot(4, 1, pai_ipc::monotonic_us(), None);
         release.session_id = next.boot().into();
         next.publish_json(release.stamp.at_us, &release).unwrap();
         wait(&mut reader, 120);
@@ -429,7 +429,7 @@ mod tests {
     #[test]
     fn a_glad_breath_at_the_persons_brightest_draws_nothing_over_a_cap() {
         use crate::ring_face::{Face, Lit, Mood};
-        use lamp_msgs::{LightPattern, PatternKind};
+        use pai_msgs::{LightPattern, PatternKind};
         let mut caps = Caps::new(HOST);
         assert!(caps.accept(&message(&snapshot(1, 1, 100, Some(24))), 100, WALL));
         let ceiling = u8::try_from(caps.ceiling(120, WALL)).unwrap();

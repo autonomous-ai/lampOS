@@ -21,7 +21,7 @@
 //!
 //! Off unless the service's environment says `on`; the product's unit
 //! says it (`deploy/product/lamp-voice.service`, `LAMP_AIR_FACTS=on`).
-use lamp_msgs::Health;
+use pai_msgs::Health;
 use std::time::Duration;
 
 /// Where the coordinator reads whether the air is told. `on` only.
@@ -54,7 +54,7 @@ pub const NOW_FRESH_FOR: Duration = Duration::from_secs(15);
 const STUFFY_OVER_PPM: u16 = 1_000;
 const DUSTY_OVER: f32 = 35.0;
 /// What `lamp-air` says in `lamp/health` on a lamp with no air sensor
-/// (`lamp_air::watch::NOT_FITTED`, at `ok`), as lamp-cloud reads it.
+/// (`pai_air::watch::NOT_FITTED`, at `ok`), as lamp-cloud reads it.
 const NOT_FITTED: &str = "not fitted";
 
 /// What the provider worker knows of the air, from `air/state`.
@@ -65,7 +65,7 @@ pub struct AirTold {
     told_at_us: Option<u64>,
     /// The newest `air/state` and when it was taken (ms since 1970), for
     /// [`Self::now_line`].
-    now: Option<(lamp_msgs::AirState, u64)>,
+    now: Option<(pai_msgs::AirState, u64)>,
     /// `lamp/health` says this lamp has no air sensor.
     not_fitted: bool,
 }
@@ -107,10 +107,7 @@ impl AirTold {
 
     /// The newest `air/state` with when it was taken, and the lamp's
     /// health (#9608), as [`read_now`] reads them.
-    pub fn now_read(
-        &mut self,
-        (now, health): (Option<(lamp_msgs::AirState, u64)>, Option<Health>),
-    ) {
+    pub fn now_read(&mut self, (now, health): (Option<(pai_msgs::AirState, u64)>, Option<Health>)) {
         self.now = now;
         self.not_fitted = health.is_some_and(|health| {
             health
@@ -156,14 +153,14 @@ const NO_SENSOR_LINE: &str = "(For you to know, not to answer: this lamp has no 
 /// The newest `air/state` the bus keeps, with when it was taken, and the
 /// lamp's health if fresh (#9608): one read of each kept value, which never
 /// waits for a publisher.
-pub fn read_now(bus: &lamp_bus::Bus) -> (Option<(lamp_msgs::AirState, u64)>, Option<Health>) {
+pub fn read_now(bus: &pai_bus::Bus) -> (Option<(pai_msgs::AirState, u64)>, Option<Health>) {
     let air = bus
-        .latest(lamp_msgs::AirState::TOPIC)
+        .latest(pai_msgs::AirState::TOPIC)
         .ok()
         .flatten()
         .and_then(|message| {
             let at = message.header.at_unix_ms;
-            Some((message.parse::<lamp_msgs::AirState>().ok()?, at))
+            Some((message.parse::<pai_msgs::AirState>().ok()?, at))
         });
     (air, crate::health_told::read(bus))
 }
@@ -266,8 +263,8 @@ mod tests {
     const AT_MS: u64 = 1_800_000_000_000;
 
     /// A reading at the desk: `co2` ppm and `pm2_5` µg/m³.
-    fn reading(co2: Option<u16>, pm2_5: Option<f32>) -> lamp_msgs::AirState {
-        lamp_msgs::AirState {
+    fn reading(co2: Option<u16>, pm2_5: Option<f32>) -> pai_msgs::AirState {
+        pai_msgs::AirState {
             pm1_0: pm2_5,
             pm2_5,
             pm4_0: pm2_5,
@@ -275,7 +272,7 @@ mod tests {
             humidity: Some(40.0),
             temperature: Some(36.0),
             co2_ppm: co2,
-            feel: lamp_msgs::AirFeel::of_co2(co2),
+            feel: pai_msgs::AirFeel::of_co2(co2),
         }
     }
 
@@ -289,11 +286,11 @@ mod tests {
     /// The health `lamp-air` gives on a lamp without the sensor.
     fn not_fitted() -> Health {
         Health {
-            level: lamp_msgs::Level::Ok,
+            level: pai_msgs::Level::Ok,
             message: String::new(),
-            items: vec![lamp_msgs::HealthItem {
+            items: vec![pai_msgs::HealthItem {
                 name: "air".into(),
-                level: lamp_msgs::Level::Ok,
+                level: pai_msgs::Level::Ok,
                 message: "not fitted: no air sensor has answered since start".into(),
                 age_ms: 400,
             }],

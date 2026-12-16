@@ -29,7 +29,7 @@ lamp-skills`, which runs every skill's cases).
 that real dust is not made for this skill. Smoke, dust, a cooking spike and
 a slow rise, made by hand inside the sensor's range and at its 5 s period,
 are in `os/crates/skills/tests/fixtures/air-traces/` (its README has
-their numbers), and `cargo test -p lamp-skills air_traces` replays them
+their numbers), and `cargo test -p pai-skills air_traces` replays them
 through this skill as it ships, from 10:00: the smoke, the dust and the
 slow rise each speak once, 5 minutes after the air passed 35 (485, 645 and
 1,055 s in); the cooking spike, over 35 for 250 s, says nothing.

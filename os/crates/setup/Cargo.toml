@@ -1,5 +1,5 @@
 [package]
-name = "lamp-setup"
+name = "pai-setup"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,23 +14,23 @@ name = "lamp-setup"
 path = "src/main.rs"
 
 [dependencies]
-lamp-ipc = { path = "../ipc" }
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
+pai-ipc = { path = "../ipc" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
 # The setup light (src/light.rs): the ring's own setup writer, no permit.
-lamp-ring = { path = "../ring" }
+pai-ring = { path = "../ring" }
 # The person's zone's offset for zone.env (#820), from the zone data schedule uses.
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 # The quiet an update waits for before it restarts the voice: a zone changed
 # after setup restarts lamp-schedule only then (src/change.rs, #1959).
-lamp-update = { path = "../update" }
+pai-update = { path = "../update" }
 # The app's restart and shutdown (src/change.rs, #3697): their requests,
 # answers and the update lock they are refused under, one copy with the
 # keeper's.
-lamp-keeper = { path = "../keeper" }
+pai-keeper = { path = "../keeper" }
 # The one checked replace of a settings file (#7868): the reset's cut of
 # OpenClaw's openclaw.json checked by OpenClaw before the rename.
-lamp-checked-replace = { path = "../checked-replace" }
+pai-checked-replace = { path = "../checked-replace" }
 serde.workspace = true
 serde_json.workspace = true
 # `net`: the keys helper's peer, by SO_PEERCRED (src/keys.rs, #2094).
@@ -56,7 +56,7 @@ subtle = "2"
 [dev-dependencies]
 # Only for reset's package-install and naming-contract tests: the reset itself
 # stays without the skills crate and the voice it brings (Third, 1 Nov 11:30).
-lamp-skills = { path = "../skills" }
+pai-skills = { path = "../skills" }
 tower = { version = "0.5", features = ["util"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 

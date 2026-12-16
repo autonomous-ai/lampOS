@@ -4,7 +4,7 @@
 //! states only: no words, no names, no face ids and no pictures, so no field
 //! here is free text.
 use crate::{Invalid, Room};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -81,7 +81,7 @@ pub struct WorldState {
     /// The voice's own mute (`voice/mute`), apart from the slide.
     pub muted: bool,
     /// The lamp's quiet hours (the owner's quiet hours from the app, off by
-    /// default, in its own zone, `lamp_local_time::quiet_hours`).
+    /// default, in its own zone, `pai_local_time::quiet_hours`).
     pub quiet_hours: bool,
     pub room: Room,
     /// When the snapshot was made, in ms of the lamp's monotonic clock.

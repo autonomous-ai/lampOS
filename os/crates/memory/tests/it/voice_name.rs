@@ -17,14 +17,14 @@
 //! tells the model the known face's name (the Live route does, with
 //! `known_faces::note`), so a name kept only with `remember_my_face`, in the
 //! eyes, is never told here.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Server,
     days::Days,
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_voice::remember::{DaysClient, RECALL, REMEMBER, person_id};
+use pai_voice::remember::{DaysClient, RECALL, REMEMBER, person_id};
 use serde_json::{Value, json};
 use std::{
     fs::{self, DirBuilder},
@@ -127,7 +127,7 @@ fn serve(root: &Path, now: u64, name: &str) -> (PathBuf, Receiver<Value>, Stoppe
         Options {
             dir: root.join("store"),
             keep_days: 30,
-            local: lamp_memory::store::LocalTime::Offset(0),
+            local: pai_memory::store::LocalTime::Offset(0),
         },
         now,
     )

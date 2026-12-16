@@ -9,10 +9,10 @@ Everything comes from the lamp's own sources, read fresh each run:
 
 - the declarations: every `*_topics()` catalogue in `crates/msgs`, and every
   type there with a `TOPIC` and a `declaration()` outside them, evaluated by
-  compiling a small Rust program against `lamp-msgs` itself (type, kind,
+  compiling a small Rust program against `pai-msgs` itself (type, kind,
   version, period, lifespan exactly as the code has them);
 - the fields: the message types' Rust definitions in `crates/msgs` (and
-  `lamp_bus::logging` for `Log`), with their doc comments;
+  `pai_bus::logging` for `Log`), with their doc comments;
 - what each topic means: the tables in `docs/msgs.md`;
 - who publishes and who listens: the tables in `docs/bus.md`;
 - the services: `dev/bridge/src/services.rs` (names, sockets, limits);
@@ -21,7 +21,7 @@ Everything comes from the lamp's own sources, read fresh each run:
   called, the camera is never read) and redacted as it is captured.
 
 Every example shown, real or made up, is read back as its Rust type by a
-program built against `lamp-msgs`: one that is not stops the run. The same
+program built against `pai-msgs`: one that is not stops the run. The same
 checks, but those of what stays on the lamp, are written to
 `dev/bridge/tests/reference_examples.rs`, which CI runs, so a type the
 examples no longer fit fails CI. CI doesn't run `gen.py --check`: a page left
@@ -351,7 +351,7 @@ class Rust:
             if path.name.endswith("_tests.rs"):
                 continue
             self._read(path, self._module_of(path))
-        self._read(BUS_LOGGING, "lamp_bus::logging")
+        self._read(BUS_LOGGING, "pai_bus::logging")
         need(self.catalogues, "no *_topics() catalogue found in crates/msgs")
         # The body's own words (its joints' names) are machine words too.
         for path in sorted((LAMPOS / "crates/body/src").rglob("*.rs")):
@@ -372,7 +372,7 @@ class Rust:
             if reexports[m.group(1)] is not None:
                 reexports[m.group(1)] |= names
         public = set(re.findall(r"^pub mod (\w+);", lib, re.M))
-        need(reexports, "lib.rs of lamp-msgs re-exports no module")
+        need(reexports, "lib.rs of pai-msgs re-exports no module")
         return reexports, public
 
     @staticmethod
@@ -387,15 +387,15 @@ class Rust:
 
     def path_of(self, module: str, name: str) -> str | None:
         """How a program outside the crate names `name` of `module`."""
-        if module == "lamp_bus::logging":
-            return f"lamp_msgs::{name}" if name in ("Log", "LogLevel") else None
+        if module == "pai_bus::logging":
+            return f"pai_msgs::{name}" if name in ("Log", "LogLevel") else None
         if module == "":
-            return f"lamp_msgs::{name}"
+            return f"pai_msgs::{name}"
         top = module.split("::")[0]
         if top in self.reexports and (self.reexports[top] is None or name in self.reexports[top]):
-            return f"lamp_msgs::{name}"
+            return f"pai_msgs::{name}"
         if top in self.public_mods and "::" not in module:
-            return f"lamp_msgs::{module}::{name}"
+            return f"pai_msgs::{module}::{name}"
         return None
 
     def _read(self, path: Path, module: str) -> None:
@@ -410,11 +410,11 @@ class Rust:
             or re.fullmatch(r"[A-Za-z0-9_.:+-]{1,64}/[A-Za-z0-9_./:+-]{1,64}", v)
             or re.fullmatch(r"[A-Z0-9_]{2,16}", v)
         )
-        for m in re.finditer(r"pub fn (\w+_topics)\(\)\s*->\s*Vec<\(&'static str,\s*(?:lamp_bus::)?Declaration\)>", text):
+        for m in re.finditer(r"pub fn (\w+_topics)\(\)\s*->\s*Vec<\(&'static str,\s*(?:pai_bus::)?Declaration\)>", text):
             if not mask[m.start()]:
                 continue
             call = self.path_of(module, m.group(1))
-            need(call, f"{rel(path)}: {m.group(1)}() is not reachable from outside lamp-msgs")
+            need(call, f"{rel(path)}: {m.group(1)}() is not reachable from outside pai-msgs")
             self.catalogues.append((call, m.group(1)))
         lines_all = text.split("\n")
         starts = [0]
@@ -553,7 +553,7 @@ class Rust:
                     topic_doc, _ = doc_before(body_lines, index)
                     if topic_doc:
                         self.topic_docs.setdefault(own.group(2), topic_doc)
-            if re.search(r"pub fn declaration\(\)\s*->\s*(?:lamp_bus::)?Declaration", body):
+            if re.search(r"pub fn declaration\(\)\s*->\s*(?:pai_bus::)?Declaration", body):
                 info.has_declaration = True
             if tm or topic or topics or info.has_declaration:
                 self.types[m.group(1)] = info
@@ -573,12 +573,12 @@ class Rust:
 
     def find(self, name: str, module: str | None = None) -> Struct | Enum | None:
         """The type `name` as code in `module` means it: its own module's
-        first, else the one of that name, else the one lamp-msgs exports."""
+        first, else the one of that name, else the one pai-msgs exports."""
         if module and f"{module}::{name}" in self.qualified:
             return self.qualified[f"{module}::{name}"]
         keys = self.by_name.get(name, [])
         for key in keys:
-            if self.path_of(self.qualified[key].module, name) == f"lamp_msgs::{name}" or len(keys) == 1:
+            if self.path_of(self.qualified[key].module, name) == f"pai_msgs::{name}" or len(keys) == 1:
                 return self.qualified[key]
         return self.qualified[keys[0]] if keys else None
 
@@ -588,12 +588,12 @@ class Rust:
         return obj.name if len(self.by_name.get(obj.name, [])) <= 1 else f"{obj.module}::{obj.name}"
 
     def rust_path(self, obj: Struct | Enum) -> str | None:
-        """How code outside lamp-msgs names `obj`, when it can."""
+        """How code outside pai-msgs names `obj`, when it can."""
         return self.path_of(obj.module, obj.name)
 
 
 # ---------------------------------------------------------------------------
-# The declarations, as lamp-msgs itself evaluates them.
+# The declarations, as pai-msgs itself evaluates them.
 # ---------------------------------------------------------------------------
 
 
@@ -607,7 +607,7 @@ BUILD: list[Path] = []
 
 
 def build_folder() -> Path:
-    """Where the small programs that read lamp-msgs are built:
+    """Where the small programs that read pai-msgs are built:
     `LAMP_REFERENCE_BUILD`, else a folder of this run's own, removed when the
     run ends, never a fixed one in the shared temporary folder."""
     if not BUILD:
@@ -621,14 +621,14 @@ def build_folder() -> Path:
 
 
 def rust_program(name: str, body: list[str]) -> str:
-    """What a small program built against lamp-msgs, `body` its `main.rs`,
+    """What a small program built against pai-msgs, `body` its `main.rs`,
     prints. What it builds is kept in this checkout's own `target/`, so the
-    next run builds lamp-msgs only once it changed."""
+    next run builds pai-msgs only once it changed."""
     work = build_folder()
     (work / "src/bin").mkdir(parents=True, exist_ok=True)
     manifest = (
         "[package]\nname = \"lamp-reference-dump\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n"
-        f"[dependencies]\nlamp-msgs = {{ path = {json.dumps(str(LAMPOS / 'crates/msgs'))} }}\n"
+        f"[dependencies]\npai-msgs = {{ path = {json.dumps(str(LAMPOS / 'crates/msgs'))} }}\n"
         "serde = \"1\"\nserde_json = \"1\"\n\n[workspace]\n"
     )
     if not (work / "Cargo.toml").exists() or (work / "Cargo.toml").read_text() != manifest:
@@ -646,7 +646,7 @@ def rust_program(name: str, body: list[str]) -> str:
         text=True,
         env={**os.environ, "CARGO_TARGET_DIR": str(LAMPOS / "target" / "lamp-reference")},
     )
-    need(run.returncode == 0, f"the program that reads lamp-msgs ({name}) did not build or run:\n" + run.stderr[-3000:])
+    need(run.returncode == 0, f"the program that reads pai-msgs ({name}) did not build or run:\n" + run.stderr[-3000:])
     return run.stdout
 
 
@@ -678,7 +678,7 @@ CHECK_FN = [
 
 def check_examples(checks: list[tuple[str, str, object]]) -> None:
     """Every example read back as its Rust type, by a program built against
-    lamp-msgs: one that isn't stops the run, saying which and why."""
+    pai-msgs: one that isn't stops the run, saying which and why."""
     out = rust_program("check", CHECK_FN + ["", "fn main() {", "    let mut failed: Vec<String> = Vec::new();"]
                        + check_calls(checks, "    ") + ['    for line in &failed {', '        println!("{line}");', "    }", "}"])
     failed = [line for line in out.split("\n") if line.strip()]
@@ -729,7 +729,7 @@ def reference_test(checks: list[tuple[str, str, object]]) -> str:
 
 def declarations(rust: Rust) -> list[dict]:
     """Every catalogued topic, and every typed topic outside the catalogues,
-    with its declaration, from a program built against lamp-msgs."""
+    with its declaration, from a program built against pai-msgs."""
     extra = []
     for info in sorted(rust.types.values(), key=lambda i: i.rust):
         if info.topics and info.has_declaration:
@@ -750,7 +750,7 @@ def declarations(rust: Rust) -> list[dict]:
             )
     lines += ['    println!("{}", serde_json::Value::Array(out));', "}"]
     found = json.loads(rust_program("declarations", lines))
-    need(found, "lamp-msgs declares no topic")
+    need(found, "pai-msgs declares no topic")
     return found
 
 
@@ -1214,7 +1214,7 @@ class Page:
         self.rust = rust
         self.shared: dict[str, None] = {}
         # Every example shown, to be read back as its Rust type: where it is
-        # shown, the type's path from outside lamp-msgs, and the value.
+        # shown, the type's path from outside pai-msgs, and the value.
         self.checks: list[tuple[str, str, object]] = []
 
     def anchor_of(self, obj: Struct | Enum) -> str:
@@ -1502,7 +1502,7 @@ TOPIC_NOTES: dict[str, str] = {
 # (a confirmed fold turns the product lamp off, which clears the bus); on a lamp at build 18890, 9 Dec,
 # only `body/unplug_state` was listed. Declared by their parts, in `crates/body/src/unplug.rs`,
 # `crates/expression/src/unplug.rs`, `crates/voice/src/ring_unplug.rs` and `crates/skills/src/unplug.rs`,
-# not in `lamp-msgs`' catalogues, so written here; each entry is read from those files. None is a
+# not in `pai-msgs`' catalogues, so written here; each entry is read from those files. None is a
 # program's to publish (`_UNPLUG_WARNING`): the bridge lets a client publish or declare them, and the
 # readers take a message of any source (the body's `startup`, Expression, the skill's `begin`, the
 # ring), so a client's message is not harmless.
@@ -1681,7 +1681,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                      f"**Rate** {RATE_NOTES.get(topic) or (m or {}).get('rate') or rate_text(d)}",
                      f"**Seen** off on a product lamp: {off[2]}" if off else f"**Seen** {measured_text(s)}"]
             if d is None and m is None:
-                facts.append("**Declared** by its publisher outside `lamp-msgs`' catalogues" if type_name not in ("json", "") else "**Declared** nowhere: the bus names no type")
+                facts.append("**Declared** by its publisher outside `pai-msgs`' catalogues" if type_name not in ("json", "") else "**Declared** nowhere: the bus names no type")
             lines.append(" · ".join(facts))
             meaning = meanings.get(topic) or (m or {}).get("meaning") or "; ".join((who.get(topic) or {}).get("carries", []))
             if topic in MEANING_FIXES:
@@ -1911,7 +1911,7 @@ SERVICES = {
     },
     "think/slow": {
         "socket": None,
-        "does": "Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once lamp-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields. At most 16 jobs are watched at once, for up to 30 minutes; disconnecting does not cancel an admitted task.\n\n**Speech contract (requires [#9461](https://github.com/autonomous-ai/lampOS/pull/9461)).** With that bridge and Tasks build, jobs are text only by default. `say: true` opts into normal task news, which waits for presence and quiet; admission or an answer event is not proof of playback. An older bridge rejects the `say` field and may speak task news when it is omitted: omission is not a silence guarantee on that build. A new bridge with older Tasks refuses a silent job if Tasks cannot store `no_news`; only an explicit `say: true` permits the one legacy retry. Use matching builds when silence matters.",
+        "does": "Hand a job to the lamp's agent (OpenClaw or Hermes), through lamp-tasks (`dev/bridge/src/slow.rs`). The call is its admission, not its completion: it answers once lamp-tasks has taken the job, and the job's progress and its answer come on the bridge's own `think/slow/events`, each naming the job's `task_id` and `store`. Subscribe to `think/slow/events` before calling, and match both fields. At most 16 jobs are watched at once, for up to 30 minutes; disconnecting does not cancel an admitted task.\n\n**Speech contract (requires [#9461](https://github.com/autonomous-ai/physical-ai/pull/9461)).** With that bridge and Tasks build, jobs are text only by default. `say: true` opts into normal task news, which waits for presence and quiet; admission or an answer event is not proof of playback. An older bridge rejects the `say` field and may speak task news when it is omitted: omission is not a silence guarantee on that build. A new bridge with older Tasks refuses a silent job if Tasks cannot store `no_news`; only an explicit `say: true` permits the one legacy retry. Use matching builds when silence matters.",
         "request": [("task", "string", "Required, nonblank, at most 3,000 UTF-8 bytes; no control characters except newline, carriage return and tab."), ("say", "boolean", "Optional with #9461, `false` by default: text only. `true` permits task news through the lamp's usual speech path. An older bridge refuses this field.")],
         "response": "`{\"task_id\":\"42\",\"store\":\"<32 lowercase hex characters>\"}`, the job's number and its store.",
         "example": ({"task": "Check tomorrow's weather"}, {"task_id": "42", "store": "0123456789abcdef0123456789abcdef"}),
@@ -2348,7 +2348,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "## How these pages are made",
         "",
         "Both pages are made by `gen.py` from the lamp's own sources, read fresh each run: the declarations in "
-        "`crates/msgs` (evaluated by a small Rust program built against `lamp-msgs`), the message types and their doc "
+        "`crates/msgs` (evaluated by a small Rust program built against `pai-msgs`), the message types and their doc "
         "comments, `docs/msgs.md`, the publisher and reader tables in `docs/bus.md`, and the bridge's "
         "`dev/bridge/src/services.rs`. A source that changed shape stops the run with why. Each service's request, "
         "response and example are curated by hand in `gen.py`'s `SERVICES` table, and checked against the bridge's "

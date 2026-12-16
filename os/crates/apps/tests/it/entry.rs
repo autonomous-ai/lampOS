@@ -1,4 +1,4 @@
-use lamp_apps::entry::{entry_env, entry_ok};
+use pai_apps::entry::{entry_env, entry_ok};
 
 #[test]
 fn a_dotted_module_path_is_an_entry() {

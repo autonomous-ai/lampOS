@@ -1,10 +1,8 @@
 //! Finite, read-only arithmetic check. This example has no actuator connection.
 
-use lamp_expression::Catalogue;
-use lamp_lean::{
-    Angles, Clip, Geometry, Measurement, Model, MovementCheck, OffsetFrame, PoseCheck,
-};
-use lamp_msgs::Voice;
+use pai_expression::Catalogue;
+use pai_lean::{Angles, Clip, Geometry, Measurement, Model, MovementCheck, OffsetFrame, PoseCheck};
+use pai_msgs::Voice;
 use serde::Serialize;
 use std::{
     env,

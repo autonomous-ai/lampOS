@@ -1,5 +1,5 @@
-use lamp_gemini::ToolCall;
-use lamp_voice::remember::{self, DaysClient, role};
+use pai_gemini::ToolCall;
+use pai_voice::remember::{self, DaysClient, role};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -164,7 +164,7 @@ fn role_cache_child() {
     remember::start(socket.clone(), None);
     assert!(role::on());
     let client = Arc::new(DaysClient::new(socket).unwrap());
-    let person = lamp_msgs::known::person_id("Synthetic Role Person");
+    let person = pai_msgs::known::person_id("Synthetic Role Person");
     assert!(client.open_session_within(1, WAIT, Some(&person)).is_some());
     assert_eq!(role::cached(&person).as_deref(), Some("Harry Potter"));
     let reading = {

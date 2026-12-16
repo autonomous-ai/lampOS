@@ -82,7 +82,7 @@ pub fn lock(dir: BorrowedFd<'_>, within: Duration) -> io::Result<()> {
 /// join, and fails closed.
 pub const NO_GATEWAY: &str = "is not running in its own namespaces";
 /// What it says joining a gateway just started whose namespace does not
-/// show Node yet (re-exported as `lamp_update::openclaw_install::NODE_NOT_READY`).
+/// show Node yet (re-exported as `pai_update::openclaw_install::NODE_NOT_READY`).
 pub const NODE_NOT_READY: &str = "'node': No such file or directory";
 /// What OpenClaw 2026.11.2 says to a check in a namespace of its own while
 /// its gateway runs (#7268): a gateway that started between a writer

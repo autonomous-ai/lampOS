@@ -1,7 +1,7 @@
 //! Deterministic tests of the production observation/decision/commit functions.
 use super::*;
 use crate::{activity::START_BLOCKS, turn_taking::TAIL_US};
-use lamp_audio::ownership::PlaybackCursor;
+use pai_audio::ownership::PlaybackCursor;
 use std::{cell::RefCell, rc::Rc};
 
 thread_local! {
@@ -111,8 +111,8 @@ impl Harness {
             down_line_said: false,
             make_waiting: false,
             last_provider_audio_at_us: None,
-            start: lamp_audio::playout::StartGate::new(0),
-            need: lamp_audio::playout::StartNeed::default(),
+            start: pai_audio::playout::StartGate::new(0),
+            need: pai_audio::playout::StartNeed::default(),
             handed: 0,
             sounded: false,
         };
@@ -1000,7 +1000,7 @@ fn actual_reset_receipt_preserves_old_mask_then_accepts_fresh_successor_epoch() 
     // record exists, but successful stop still reports its exact old range.
     peer.control
         .send(WorkerEvent::PlaybackClockReset {
-            previous: lamp_audio::ownership::QueuedRange {
+            previous: pai_audio::ownership::QueuedRange {
                 epoch: 1,
                 retired_through: 720,
                 accepted_through: 720,

@@ -8,8 +8,8 @@
 //! At first boot it only listens to `light/state`, which says what the
 //! owner took, not what it drew, so that is at best `not_checked`.
 use crate::{Check, Clock, Host};
-use lamp_bus::Bus;
-use lamp_msgs::{Light, MuteReason, PartResult, Verdict, VoiceMute};
+use pai_bus::Bus;
+use pai_msgs::{Light, MuteReason, PartResult, Verdict, VoiceMute};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Where a test colour is asked for, and where what was drawn is said.

@@ -1,8 +1,8 @@
 //! Passive bring-up check. Do not issue any commands to a robot or
 //! overwrite the last complete factory or field report.
-use lamp_bus::Bus;
-use lamp_msgs::{Health, Level, Light, PartResult, Verdict};
-use lamp_robot_file::{Part, RobotFile};
+use pai_bus::Bus;
+use pai_msgs::{Health, Level, Light, PartResult, Verdict};
+use pai_robot_file::{Part, RobotFile};
 use std::{
     process::Command,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -47,7 +47,7 @@ fn snapshot(bus: &Bus, robot: &RobotFile, units: &[String]) -> Result<Vec<String
                 && m.header.source == "ring"
                 && now
                     .checked_sub(Duration::from_millis(m.header.at_unix_ms))
-                    .is_some_and(|age| age <= lamp_selftest::ring::STATE_FRESH)
+                    .is_some_and(|age| age <= pai_selftest::ring::STATE_FRESH)
                 && m.parse::<Light>().is_ok_and(|state| state.check().is_ok())
         }) {
             errors.push("light has no fresh light/state".into());
@@ -133,7 +133,7 @@ fn compare(robot: &RobotFile, health: &Health, units: &[String]) -> Vec<String> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::HealthItem;
+    use pai_msgs::HealthItem;
 
     fn reports(parts: &[&str]) -> Health {
         Health {
@@ -227,7 +227,7 @@ mod tests {
         ring.publish_json(2, &Light::new(true, "warm", 3).unwrap())
             .unwrap();
         assert!(snapshot(&bus, &robot, &[]).unwrap().is_empty());
-        assert!(bus.latest(lamp_msgs::SelfTest::TOPIC).unwrap().is_none());
+        assert!(bus.latest(pai_msgs::SelfTest::TOPIC).unwrap().is_none());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

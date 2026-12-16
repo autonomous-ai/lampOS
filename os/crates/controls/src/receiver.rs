@@ -1,7 +1,7 @@
 //! Optional integration helper for the owners. Accepting a request is not
 //! evidence that sound stopped, motion stopped, or input permission changed.
 use crate::mute::MuteRecord;
-use lamp_msgs::{CONTROL_EVENT_TTL_US, ControlGesture, ControlIntent, ControlsState};
+use pai_msgs::{CONTROL_EVENT_TTL_US, ControlGesture, ControlIntent, ControlsState};
 use std::{
     collections::BTreeSet,
     io,

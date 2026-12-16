@@ -1,17 +1,17 @@
 //! Scripted local executable fixtures. No installed Harness, daemon, account,
 //! remote agent, credentials or provider is invoked by these tests.
-use lamp_tasks::harness::{
+use pai_tasks::harness::{
     AccountMachine, CLOSE_BUDGET, CLOSE_READ_TIMEOUT, Cli, CliConfig, Closed, Ended, EngineKind,
     EngineRow, JoinedOn, Launch, LaunchOutcome, Listed, MOST_ABOUT_BYTES, MOST_LISTED, MOST_WAITED,
     PS_STDOUT_LIMIT, PsSession, SessionMachines, SignIn, Target, WATCH_LINE_LIMIT, WatchEnd,
     WatchEvent, WatchLine, iso_unix_ms, parse_auth_here, parse_auth_status, parse_daemon_here,
     parse_engines, parse_machines, parse_ps, parse_wait, parse_watch_line, this_computer,
 };
-use lamp_tasks::runtime::{
+use pai_tasks::runtime::{
     HarnessSwitches, NEW_FOLDER_FILE, SESSION_INDEX_FILE, targets_from_machines,
 };
-use lamp_tasks::session_index;
-use lamp_tasks::skill_task::{
+use pai_tasks::session_index;
+use pai_tasks::skill_task::{
     self, HarnessHere, HarnessRunner, NoHarness, Runner, SkillHarness, SkillHarnessSlot, SkillRun,
 };
 use serde_json::{Value, json};
@@ -486,7 +486,7 @@ fn openclaw_rig(launch_timeout: Duration, rows: Option<&str>) -> (Rig, Launch) {
     rig.config.launch_timeout = launch_timeout;
     let state = rig.root.path().join("openclaw-state");
     if let Some(rows) = rows {
-        let db = lamp_tasks::harness::openclaw_record_path(&state);
+        let db = pai_tasks::harness::openclaw_record_path(&state);
         fs::create_dir_all(db.parent().unwrap()).unwrap();
         let connection = rusqlite::Connection::open(&db).unwrap();
         connection
@@ -538,7 +538,7 @@ fn the_kept_sessions_gateway_record_says_held_or_gone() {
 /// row's role; none for no node. Matched by the session key exactly.
 #[test]
 fn the_kept_sessions_gateway_record_says_where_its_turn_is() {
-    use lamp_tasks::harness::TurnRecord;
+    use pai_tasks::harness::TurnRecord;
     let key = format!("agent:main:harness-{AGENT}");
     let (rig, _) = openclaw_rig(Duration::from_secs(10), Some(&openclaw_user_row(AGENT)));
     assert_eq!(
@@ -1555,7 +1555,7 @@ fn with_resume_closed_a_closed_named_session_is_reopened_once_and_typed_into() {
     };
     let joined = |resumed: bool| LaunchOutcome::Joined {
         agent_id: AGENT.into(),
-        session: Some(lamp_tasks::harness::JoinedSession {
+        session: Some(pai_tasks::harness::JoinedSession {
             name: Some("Docs-Update".into()),
             ask: None,
             resumed: Some(resumed),
@@ -1943,7 +1943,7 @@ fn a_stopped_session_is_found_by_its_last_ask_and_reopened_with_the_switch() {
         outcome,
         LaunchOutcome::Joined {
             agent_id: AGENT.into(),
-            session: Some(lamp_tasks::harness::JoinedSession {
+            session: Some(pai_tasks::harness::JoinedSession {
                 name: None,
                 ask: Some("Write a short poem about the moon".into()),
                 resumed: Some(true),
@@ -2287,10 +2287,10 @@ fn every_engines_bus_name_passes_the_status_check() {
         EngineKind::Hermes,
         EngineKind::Openclaw,
     ] {
-        let settled = lamp_msgs::TaskSettled {
+        let settled = pai_msgs::TaskSettled {
             task: 1,
             engine: engine.bus_name(),
-            state: lamp_msgs::AgentState::Idle,
+            state: pai_msgs::AgentState::Idle,
             settled: true,
             at_unix_ms: 1_791_964_900_000,
         };
@@ -2445,7 +2445,7 @@ fn input_limits_and_parser_ambiguity_are_refused_before_any_process() {
         "".into(),
         "--mode full".into(),
         "a\0b".into(),
-        "é".repeat(lamp_tasks::harness::MAX_PROMPT_BYTES / 2 + 1),
+        "é".repeat(pai_tasks::harness::MAX_PROMPT_BYTES / 2 + 1),
     ] {
         let mut request = launch();
         request.prompt = prompt;
@@ -2492,12 +2492,12 @@ fn a_held_lamps_whole_environment_is_taken() {
     std::fs::create_dir_all(grid.parent().unwrap()).unwrap();
     std::fs::write(&grid, "#!/bin/sh\n").unwrap();
     std::fs::write(
-        rig.root.path().join(lamp_tasks::hold::CURRENT_GRID),
+        rig.root.path().join(pai_tasks::hold::CURRENT_GRID),
         format!("{}\n", grid.display()),
     )
     .unwrap();
     let engines = rig.root.path().join("engines");
-    lamp_tasks::hold::env_file(
+    pai_tasks::hold::env_file(
         &mut config.environment,
         true,
         Some(&engines),
@@ -2505,12 +2505,12 @@ fn a_held_lamps_whole_environment_is_taken() {
     )
     .unwrap();
     for name in [
-        lamp_tasks::hold::ENV_FILE,
-        lamp_tasks::hold::DISABLE,
-        lamp_tasks::hold::GRID_BIN,
-        lamp_tasks::hold::HERMES_HOME,
-        lamp_tasks::hold::OPENCLAW_STATE_DIR,
-        lamp_tasks::hold::SHELL,
+        pai_tasks::hold::ENV_FILE,
+        pai_tasks::hold::DISABLE,
+        pai_tasks::hold::GRID_BIN,
+        pai_tasks::hold::HERMES_HOME,
+        pai_tasks::hold::OPENCLAW_STATE_DIR,
+        pai_tasks::hold::SHELL,
     ] {
         assert!(config.environment.contains_key(name), "{name}");
     }
@@ -2885,7 +2885,7 @@ fn a_new_whose_stderr_line_holds_not_running_words_among_others_is_not_that_answ
 /// `new` once more; twice not running is returned, never a third `new`.
 #[test]
 fn daemon_once_waits_for_a_start_under_way_and_tries_new_once_more() {
-    use lamp_tasks::harness::{DaemonGate, DaemonOnce};
+    use pai_tasks::harness::{DaemonGate, DaemonOnce};
     use std::sync::atomic::{AtomicUsize, Ordering};
     let order = Arc::new(Mutex::new(Vec::<&str>::new()));
     // A start under way: `new` waits for it, and no second start.
@@ -3967,18 +3967,18 @@ fn status_is_one_ps_of_the_full_machine_id_bounded_and_never_retried() {
 
 /// The sign-in's lines as they come, up to its end, for at most `within`.
 fn sign_in_lines(
-    link: &mut dyn lamp_tasks::sign_in::Link,
+    link: &mut dyn pai_tasks::sign_in::Link,
     within: Duration,
     until_end: bool,
-) -> Vec<Result<lamp_tasks::sign_in::Event, &'static str>> {
+) -> Vec<Result<pai_tasks::sign_in::Event, &'static str>> {
     let until = Instant::now() + within;
     let mut lines = Vec::new();
     while Instant::now() < until {
         match link.poll() {
             Some(read) => {
                 let ended = read.is_err()
-                    || matches!(read, Ok(lamp_tasks::sign_in::Event::Confirm { .. })) && !until_end
-                    || matches!(read, Ok(lamp_tasks::sign_in::Event::Result(_)));
+                    || matches!(read, Ok(pai_tasks::sign_in::Event::Confirm { .. })) && !until_end
+                    || matches!(read, Ok(pai_tasks::sign_in::Event::Result(_)));
                 lines.push(read);
                 if ended {
                     break;
@@ -3996,7 +3996,7 @@ fn sign_in_lines(
 /// read after it.
 #[test]
 fn the_sign_in_by_code_reads_harness_lines_and_writes_the_answer() {
-    use lamp_tasks::sign_in::{Done, Event};
+    use pai_tasks::sign_in::{Done, Event};
     for (yes, done) in [
         (
             true,
@@ -4055,7 +4055,7 @@ fn the_sign_in_by_code_reads_harness_lines_and_writes_the_answer() {
 /// the only thing said until the file appears, then asks as before.
 #[test]
 fn the_stand_ins_code_is_held_until_its_release_file_appears() {
-    use lamp_tasks::sign_in::Event;
+    use pai_tasks::sign_in::Event;
     let rig = Rig::new();
     let release = rig.root.path().join("release");
     rig.plan(json!({"login":{"code_flow":true,"code_hold_until":release.to_str().unwrap()}}));
@@ -4095,7 +4095,7 @@ fn the_stand_ins_code_is_held_until_its_release_file_appears() {
 /// question, answer and result.
 #[test]
 fn the_qr_sign_in_runs_login_qr_and_reads_its_link() {
-    use lamp_tasks::sign_in::{Done, Event, Method};
+    use pai_tasks::sign_in::{Done, Event, Method};
     let rig = Rig::new();
     rig.plan(json!({"login":{"code_flow":true}}));
     let mut link = rig.cli().sign_in(Method::Qr).unwrap();
@@ -5578,7 +5578,7 @@ fn a_close_is_given_only_what_is_left_of_its_budget() {
 /// runtime folder and its bus when they exist, and never overrides a set one.
 #[test]
 fn every_harness_call_is_given_the_service_users_own_bus() {
-    use lamp_tasks::harness::with_user_bus;
+    use pai_tasks::harness::with_user_bus;
     use std::path::Path;
     let root = Path::new("/run/user");
     let base: BTreeMap<String, OsString> = [
@@ -6219,7 +6219,7 @@ fn the_session_machines_come_from_the_targets() {
 /// 0.6.2 is refused, and a version not read is no version.
 #[test]
 fn the_harness_version_is_read_for_openclaw() {
-    use lamp_tasks::harness::{OPENCLAW_HARNESS, harness_version};
+    use pai_tasks::harness::{OPENCLAW_HARNESS, harness_version};
     assert_eq!(harness_version(b"0.6.12_cli\n"), Some((0, 6, 12)));
     assert_eq!(harness_version(b"harness v0.6.11\n"), Some((0, 6, 11)));
     assert_eq!(harness_version(b"0.6.2\n"), Some((0, 6, 2)));
@@ -6253,7 +6253,7 @@ fn openclaw_is_offered_only_by_a_harness_from_0_6_11() {
 /// answering yet at a boot), so lamp-tasks reads it again instead.
 #[test]
 fn the_harness_version_says_runs_too_old_or_nothing() {
-    use lamp_tasks::harness::OpenclawHarness;
+    use pai_tasks::harness::OpenclawHarness;
     for (version, want) in [
         (json!({"stdout":"0.6.11\n"}), OpenclawHarness::Runs),
         (
@@ -6549,7 +6549,7 @@ fn a_named_session_is_looked_at_to_open_or_say_how_it_is_with_nothing_typed() {
 
 /// #6274, the first builder's ruling of 11 Nov: the sessions the lamp
 /// itself started or handed work to, kept in an index of their id, name
-/// and last use only (`lamp_tasks::session_index`), in the tasks folder.
+/// and last use only (`pai_tasks::session_index`), in the tasks folder.
 fn indexed(rig: &mut Rig) -> PathBuf {
     let file = rig.root.path().join(SESSION_INDEX_FILE);
     rig.config.session_index = Some(file.clone());
@@ -7016,10 +7016,10 @@ fn skill_runner_with(
         starts: Default::default(),
         one_session: None,
         // Agent main's exec allow-list has the launcher.
-        skill_start_allowed: lamp_tasks::gateway::SkillStartAllowed::new(
+        skill_start_allowed: pai_tasks::gateway::SkillStartAllowed::new(
             Box::new(|| {
                 Ok(json!({"file":{"agents":{"main":{"allowlist":[
-                    {"pattern":lamp_tasks::skill_start::LAUNCHER}
+                    {"pattern":pai_tasks::skill_start::LAUNCHER}
                 ]}}}})
                 .to_string())
             }),
@@ -7819,7 +7819,7 @@ fn openclaw_gateway_wrapper(ns: &std::path::Path) -> String {
         .to_owned();
     format!(
         "#!/bin/sh\n{}{}{}",
-        lamp_tasks::gateway::GATEWAY_MARK,
+        pai_tasks::gateway::GATEWAY_MARK,
         data.replacen(&format!("#@ns {at}"), &format!("#@ns {}", ns.display()), 1),
         own.strip_prefix("#!/bin/sh\n").unwrap()
     )
@@ -7848,9 +7848,9 @@ struct LauncherPeer;
 
 const TEST_LAUNCHER: &str = "/test/skill-start";
 
-impl lamp_tasks::skill_start::Peers for LauncherPeer {
-    fn peer(&self, _: &std::os::unix::net::UnixStream) -> Option<lamp_tasks::skill_start::Peer> {
-        Some(lamp_tasks::skill_start::Peer {
+impl pai_tasks::skill_start::Peers for LauncherPeer {
+    fn peer(&self, _: &std::os::unix::net::UnixStream) -> Option<pai_tasks::skill_start::Peer> {
+        Some(pai_tasks::skill_start::Peer {
             pid: 7133,
             uid: 990,
         })
@@ -7858,10 +7858,10 @@ impl lamp_tasks::skill_start::Peers for LauncherPeer {
     fn exe_link(&self, _: u32) -> std::io::Result<PathBuf> {
         Ok(TEST_LAUNCHER.into())
     }
-    fn exe_file(&self, _: u32) -> std::io::Result<lamp_tasks::skill_start::FileSeen> {
+    fn exe_file(&self, _: u32) -> std::io::Result<pai_tasks::skill_start::FileSeen> {
         Ok(launcher_seen())
     }
-    fn file(&self, _: &std::path::Path) -> std::io::Result<lamp_tasks::skill_start::FileSeen> {
+    fn file(&self, _: &std::path::Path) -> std::io::Result<pai_tasks::skill_start::FileSeen> {
         Ok(launcher_seen())
     }
     fn environ(&self, _: u32) -> std::io::Result<Vec<u8>> {
@@ -7902,8 +7902,8 @@ impl lamp_tasks::skill_start::Peers for LauncherPeer {
     }
 }
 
-fn launcher_seen() -> lamp_tasks::skill_start::FileSeen {
-    lamp_tasks::skill_start::FileSeen {
+fn launcher_seen() -> pai_tasks::skill_start::FileSeen {
+    pai_tasks::skill_start::FileSeen {
         file: true,
         uid: 0,
         mode: 0o100755,
@@ -7926,7 +7926,7 @@ struct Claimed {
 /// off, only waits to see it live. `None` when it never was live.
 fn launch_start(
     rig: &Rig,
-    starts: &lamp_tasks::skill_start::Starts,
+    starts: &pai_tasks::skill_start::Starts,
     claim: bool,
     then: Option<&'static str>,
 ) -> thread::JoinHandle<Option<Claimed>> {
@@ -7952,7 +7952,7 @@ fn launch_start(
                     });
                 }
                 let (near, far) = std::os::unix::net::UnixStream::pair().unwrap();
-                let server = lamp_tasks::skill_start::Server {
+                let server = pai_tasks::skill_start::Server {
                     socket: PathBuf::from("/unused"),
                     starts: starts.clone(),
                     peers: Arc::new(LauncherPeer),
@@ -7973,12 +7973,12 @@ fn launch_start(
                 let mut answer = read_answer();
                 // `checked <nonce>`: the launcher's `ready` echoes it (#7133).
                 if let Some(nonce) = answer
-                    .strip_prefix(lamp_tasks::skill_start::CHECKED)
+                    .strip_prefix(pai_tasks::skill_start::CHECKED)
                     .and_then(|rest| rest.strip_prefix(' '))
                 {
                     (&near)
                         .write_all(
-                            format!("{} {nonce}\n", lamp_tasks::skill_start::READY).as_bytes(),
+                            format!("{} {nonce}\n", pai_tasks::skill_start::READY).as_bytes(),
                         )
                         .unwrap();
                     answer = read_answer();
@@ -8020,7 +8020,7 @@ fn an_openclaw_gateway_default_runs_through_harness_new_like_hermes() {
         )
         .unwrap();
         let wrapper = openclaw_gateway_wrapper(&gateway_ns);
-        assert!(lamp_tasks::gateway::GatewayAgent::of(&wrapper).is_some_and(|data| data.is_ok()));
+        assert!(pai_tasks::gateway::GatewayAgent::of(&wrapper).is_some_and(|data| data.is_ok()));
         // The agent namespace shows nothing: the gateway's own is what counts.
         let runner = one_path_runner(
             &rig,
@@ -8054,7 +8054,7 @@ fn an_openclaw_gateway_default_runs_through_harness_new_like_hermes() {
             Vec::<String>::new(),
             "no token or start in WORK"
         );
-        let grant = lamp_tasks::skill_start::parse_answer(&claimed.answer).unwrap();
+        let grant = pai_tasks::skill_start::parse_answer(&claimed.answer).unwrap();
         assert_eq!(grant.token, RUN_SECRET);
         assert_eq!(grant.interpreter, "python3");
         assert_eq!(
@@ -8142,7 +8142,7 @@ fn signed_out_a_gateway_default_is_taken_through_harness_not_refused() {
         .expect("a new");
     assert_eq!(new["args"][1], "openclaw");
     let claimed = launched.join().unwrap().expect("live before it ended");
-    let grant = lamp_tasks::skill_start::parse_answer(&claimed.answer).unwrap();
+    let grant = pai_tasks::skill_start::parse_answer(&claimed.answer).unwrap();
     assert_eq!(grant.token, RUN_SECRET);
     assert!(!runner.starts.is_live("task-1"), "not live after its end");
     assert_eq!(openclaw_json_under(rig.root.path()), Vec::<PathBuf>::new());
@@ -8264,10 +8264,10 @@ fn ns_with_net_runs() -> String {
     format!(
         "{}{}\n  {} fail ;; esac\n  {}\n{}",
         ns_with_runs(),
-        lamp_tasks::egress::NS_LINE,
-        lamp_tasks::egress::NS_SKILL_LINE,
-        lamp_tasks::egress::NS_OWN_SKILL_LINE,
-        lamp_tasks::skill_make::ONE_PATH_NS_MAKE_LINES
+        pai_tasks::egress::NS_LINE,
+        pai_tasks::egress::NS_SKILL_LINE,
+        pai_tasks::egress::NS_OWN_SKILL_LINE,
+        pai_tasks::skill_make::ONE_PATH_NS_MAKE_LINES
     )
 }
 
@@ -8281,9 +8281,9 @@ fn ns_with_net_runs() -> String {
 /// socket and no token file.
 #[test]
 fn a_net_run_by_the_one_run_path_gets_its_egress_socket_before_harness_new() {
-    let egress_of = |rig: &Rig| lamp_tasks::egress::Grant {
+    let egress_of = |rig: &Rig| pai_tasks::egress::Grant {
         dir: rig.root.path().join("egress"),
-        ..lamp_tasks::egress::Grant::lamp()
+        ..pai_tasks::egress::Grant::lamp()
     };
     let net_run = || {
         let mut run = skill_run(Duration::from_secs(20));
@@ -8446,9 +8446,9 @@ fn a_net_run_by_the_one_run_path_gets_its_egress_socket_before_harness_new() {
 /// the refusal is the one before #7742.
 #[test]
 fn a_gateway_net_run_gets_its_egress_socket_named_in_its_fence_grant() {
-    let egress_of = |rig: &Rig| lamp_tasks::egress::Grant {
+    let egress_of = |rig: &Rig| pai_tasks::egress::Grant {
         dir: rig.root.path().join("egress"),
-        ..lamp_tasks::egress::Grant::lamp()
+        ..pai_tasks::egress::Grant::lamp()
     };
     let net_run = || {
         let mut run = skill_run(Duration::from_secs(20));
@@ -8480,7 +8480,7 @@ fn a_gateway_net_run_gets_its_egress_socket_named_in_its_fence_grant() {
     skill_ok_plan(&rig, "stopped");
     let runner = gateway_runner(
         &rig,
-        Some(&format!("ELF...{}...", lamp_tasks::gateway::FENCE_NET_LINE)),
+        Some(&format!("ELF...{}...", pai_tasks::gateway::FENCE_NET_LINE)),
     );
     let socket = rig.root.path().join("egress/skill-task-1.sock");
     // The launcher's claim, taken straight from the run's live starts: its
@@ -8504,7 +8504,7 @@ fn a_gateway_net_run_gets_its_egress_socket_named_in_its_fence_grant() {
     });
     // No fence here says it started: the run ends as one whose fence failed.
     let ran = runner.run(&net_run(), &|| {});
-    assert_eq!(ran, Err(lamp_tasks::gateway::FENCE_FAILED.to_owned()));
+    assert_eq!(ran, Err(pai_tasks::gateway::FENCE_FAILED.to_owned()));
     let (grant, there) = claimed.join().unwrap().expect("live");
     assert!(there, "the egress socket was there at the claim");
     assert_eq!(grant.egress.as_deref(), Some(socket.as_path()));
@@ -8552,13 +8552,13 @@ fn a_gateway_net_run_gets_its_egress_socket_named_in_its_fence_grant() {
     // No egress in lamp-tasks (LAMP_TASK_NET off there), the switch on.
     let rig = Rig::new();
     skill_ok_plan(&rig, "stopped");
-    let mut runner = gateway_runner(&rig, Some(lamp_tasks::gateway::FENCE_NET_LINE));
+    let mut runner = gateway_runner(&rig, Some(pai_tasks::gateway::FENCE_NET_LINE));
     runner.egress = None;
     refused(runner, &rig, "LAMP_TASK_NET is off in lamp-tasks");
 }
 
 /// LAMP_SKILL_SECRETS with a run granted `net`: through
-/// [`lamp_tasks::skill_make::NetRunner`] by the one run path, a run given its
+/// [`pai_tasks::skill_make::NetRunner`] by the one run path, a run given its
 /// keys goes through Harness as every run, its keys file left in its own
 /// folder, `make-<run id>/.run-env`, where lamp-update's wrapper reads it
 /// once by the run's id: the wrapper's own key lines, run on that file as
@@ -8571,19 +8571,17 @@ fn a_gateway_net_run_gets_its_egress_socket_named_in_its_fence_grant() {
 #[test]
 fn a_keyed_net_run_by_the_one_run_path_gives_its_keys_through_the_wrapper_alone() {
     const VALUE: &str = "k3y-v4lue-0123456789";
-    let egress_of = |rig: &Rig| lamp_tasks::egress::Grant {
+    let egress_of = |rig: &Rig| pai_tasks::egress::Grant {
         dir: rig.root.path().join("egress"),
-        ..lamp_tasks::egress::Grant::lamp()
+        ..pai_tasks::egress::Grant::lamp()
     };
     // The run's own folder, as lamp-tasks makes it, with its keys file.
     let keyed_run = |rig: &Rig, net: bool| {
         let folder = rig.root.path().join("work/make-task-1");
         fs::create_dir_all(folder.join("home")).unwrap();
-        let file = lamp_tasks::skill_keys::write_env_file(
-            &folder,
-            &[("WEB_API_KEY".into(), VALUE.into())],
-        )
-        .unwrap();
+        let file =
+            pai_tasks::skill_keys::write_env_file(&folder, &[("WEB_API_KEY".into(), VALUE.into())])
+                .unwrap();
         let mut run = skill_run(Duration::from_secs(20));
         run.net = net;
         run.start_in = Some(folder);
@@ -8615,8 +8613,8 @@ fn a_keyed_net_run_by_the_one_run_path_gives_its_keys_through_the_wrapper_alone(
         Some(&ns_with_net_runs()),
     );
     harness.egress = Some(egress_of(&rig));
-    let runner = lamp_tasks::skill_make::NetRunner {
-        make: lamp_tasks::skill_make::net_runner(rig.root.path()),
+    let runner = pai_tasks::skill_make::NetRunner {
+        make: pai_tasks::skill_make::net_runner(rig.root.path()),
         one_path: Some(Arc::new(harness)),
     };
     let (run, file) = keyed_run(&rig, true);
@@ -8723,7 +8721,7 @@ fn a_keyed_net_run_by_the_one_run_path_gives_its_keys_through_the_wrapper_alone(
     let elsewhere = rig.root.path().join("work/make-task-2");
     fs::create_dir_all(&elsewhere).unwrap();
     run.env_file = Some(
-        lamp_tasks::skill_keys::write_env_file(&elsewhere, &[("WEB_API_KEY".into(), VALUE.into())])
+        pai_tasks::skill_keys::write_env_file(&elsewhere, &[("WEB_API_KEY".into(), VALUE.into())])
             .unwrap(),
     );
     refused(
@@ -8803,7 +8801,7 @@ struct SkillProbe {
     ready_from: Option<usize>,
     looks: Arc<Mutex<Vec<bool>>>,
 }
-impl lamp_tasks::gateway::Probe for SkillProbe {
+impl pai_tasks::gateway::Probe for SkillProbe {
     fn ready(&mut self) -> bool {
         let asked_new = fs::read_to_string(&self.calls).is_ok_and(|text| {
             text.lines()
@@ -8842,7 +8840,7 @@ fn with_gateway(
         )
         .with_default_engine(Box::new(move || Some(default)))
         .with_gateway(Box::new(move || {
-            Some(lamp_tasks::gateway::Gateway::with_bounds(
+            Some(pai_tasks::gateway::Gateway::with_bounds(
                 Box::new(SkillProbe {
                     calls: calls.clone(),
                     ready_from,
@@ -8884,7 +8882,7 @@ fn an_openclaw_skill_run_waits_for_the_allowlist_add_in_flight() {
         Duration::from_secs(10),
     );
     let watched = launch_start(&rig, &runner.starts, true, Some("started"));
-    let landed = lamp_tasks::gateway::hold_add_for_tests(Duration::from_millis(1500));
+    let landed = pai_tasks::gateway::hold_add_for_tests(Duration::from_millis(1500));
     let calls = rig.root.path().join("calls.jsonl");
     let done = Arc::new(AtomicBool::new(false));
     let ended = done.clone();
@@ -8989,7 +8987,7 @@ fn an_openclaw_default_skill_run_waits_for_the_gateway_before_new() {
     let said = runner.run(&run, &|| {}).unwrap_err();
     assert!(began.elapsed() >= within, "waited the bound");
     assert!(
-        said.contains(lamp_tasks::gateway::NOT_READY),
+        said.contains(pai_tasks::gateway::NOT_READY),
         "refused with spoken tasks' code: {said}"
     );
     assert!(looks.lock().unwrap().len() >= 2, "looked at again");
@@ -9655,7 +9653,7 @@ fn one_session_runner(rig: &Rig) -> HarnessRunner {
         Some("#!/bin/sh\n"),
     );
     runner.one_session = Some(Arc::new(
-        lamp_tasks::one_session::OneSession::new(
+        pai_tasks::one_session::OneSession::new(
             Duration::from_secs(5),
             Duration::from_millis(20),
             Duration::from_secs(5),
@@ -9703,7 +9701,7 @@ fn with_one_session_on_runs_share_one_pane_and_it_is_never_closed() {
             Some("Took the photo.")
         );
         let claimed = launched.join().unwrap().expect("live before it ended");
-        let grant = lamp_tasks::skill_start::parse_answer(&claimed.answer).unwrap();
+        let grant = pai_tasks::skill_start::parse_answer(&claimed.answer).unwrap();
         assert_eq!(grant.token, RUN_SECRET);
         assert!(!runner.starts.is_live("task-1"), "not live after its end");
         nothing_left(&rig);
@@ -9985,7 +9983,7 @@ fn make_gateway(
     rig: &Rig,
     default: EngineKind,
     gateway: bool,
-) -> lamp_tasks::skill_make::MakeGateway {
+) -> pai_tasks::skill_make::MakeGateway {
     let gateway_ns = rig.root.path().join("openclaw-ns");
     fs::write(
         &gateway_ns,
@@ -10001,7 +9999,7 @@ fn make_gateway(
     // A make is on the one run path whatever lamp-tasks' own switch.
     runner.default_agent = false;
     runner.makes = true;
-    lamp_tasks::skill_make::MakeGateway::of(Arc::new(runner))
+    pai_tasks::skill_make::MakeGateway::of(Arc::new(runner))
 }
 
 /// A stand-in for the lamp's Hermes in its namespace (`MakeHermes`): it
@@ -10063,7 +10061,7 @@ fn a_gateway_make_with_a_slow_hand_over_still_gets_its_whole_time() {
     let work = make_work(&rig);
     let gateway = make_gateway(&rig, EngineKind::Openclaw, true);
     let hermes = MakeHermesStandIn::default();
-    let answered = lamp_tasks::skill_make::answer_with(
+    let answered = pai_tasks::skill_make::answer_with(
         &make_line(Some(true), 3_000),
         &work,
         &hermes,
@@ -10098,7 +10096,7 @@ fn a_one_path_make_on_a_gateway_default_is_one_harness_new_then_closed_and_gone(
     let gateway = make_gateway(&rig, EngineKind::Openclaw, true);
     let hermes = MakeHermesStandIn::default();
     let mut told = 0;
-    let answered = lamp_tasks::skill_make::answer_with(
+    let answered = pai_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
         &work,
         &hermes,
@@ -10182,7 +10180,7 @@ fn a_one_path_gateway_make_ending_in_an_error_or_its_deadline_is_closed_and_gone
         let gateway = make_gateway(&rig, EngineKind::Openclaw, true);
         let hermes = MakeHermesStandIn::default();
         let began = Instant::now();
-        let answered = lamp_tasks::skill_make::answer_with(
+        let answered = pai_tasks::skill_make::answer_with(
             &make_line(Some(true), if timeout { 1_000 } else { 20_000 }),
             &work,
             &hermes,
@@ -10216,7 +10214,7 @@ fn a_one_path_gateway_make_ending_in_an_error_or_its_deadline_is_closed_and_gone
         let folder = work.join("make-direct");
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("rules.md"), "R").unwrap();
-        let run = lamp_tasks::skill_make::gateway_run(
+        let run = pai_tasks::skill_make::gateway_run(
             &folder,
             Duration::from_millis(if timeout { 1_000 } else { 20_000 }),
             false,
@@ -10244,7 +10242,7 @@ fn a_make_without_one_path_or_on_hermes_goes_to_the_lamps_hermes() {
         let work = make_work(&rig);
         let gateway = make_gateway(&rig, default, default == EngineKind::Openclaw);
         let hermes = MakeHermesStandIn::default();
-        let answered = lamp_tasks::skill_make::answer_with(
+        let answered = pai_tasks::skill_make::answer_with(
             &make_line(one_path, 20_000),
             &work,
             &hermes,
@@ -10266,7 +10264,7 @@ fn a_make_without_one_path_or_on_hermes_goes_to_the_lamps_hermes() {
     let work = make_work(&rig);
     let gateway = make_gateway(&rig, EngineKind::Openclaw, false);
     let hermes = MakeHermesStandIn::default();
-    let answered = lamp_tasks::skill_make::answer_with(
+    let answered = pai_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
         &work,
         &hermes,
@@ -10298,9 +10296,9 @@ fn a_one_path_make_with_no_harness_set_up_goes_to_the_lamps_hermes() {
     runner.harness = SkillHarnessSlot::default();
     runner.default_agent = false;
     runner.makes = true;
-    let gateway = lamp_tasks::skill_make::MakeGateway::of(Arc::new(runner));
+    let gateway = pai_tasks::skill_make::MakeGateway::of(Arc::new(runner));
     let hermes = MakeHermesStandIn::default();
-    let answered = lamp_tasks::skill_make::answer_with(
+    let answered = pai_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
         &work,
         &hermes,
@@ -10324,12 +10322,12 @@ fn a_one_path_make_on_openclaw_with_no_lamp_target_yet_is_not_ready() {
     runner.harness = SkillHarnessSlot::default();
     runner.default_agent = false;
     runner.makes = true;
-    let gateway = lamp_tasks::skill_make::MakeGateway::of(Arc::new(runner));
+    let gateway = pai_tasks::skill_make::MakeGateway::of(Arc::new(runner));
     let hermes = MakeHermesStandIn::default();
     let mut line: serde_json::Value =
         serde_json::from_slice(&make_line(Some(true), 20_000)).unwrap();
     line["engine"] = json!("OpenClaw");
-    let answered = lamp_tasks::skill_make::answer_with(
+    let answered = pai_tasks::skill_make::answer_with(
         &serde_json::to_vec(&line).unwrap(),
         &work,
         &hermes,
@@ -10337,10 +10335,10 @@ fn a_one_path_make_on_openclaw_with_no_lamp_target_yet_is_not_ready() {
         &mut || {},
     );
     assert_eq!(answered["ok"], json!(false));
-    assert_eq!(answered["error"], json!(lamp_tasks::skill_make::NOT_READY));
+    assert_eq!(answered["error"], json!(pai_tasks::skill_make::NOT_READY));
     assert_eq!(
         answered["message"],
-        json!(lamp_tasks::skill_make::NOT_READY_LINE)
+        json!(pai_tasks::skill_make::NOT_READY_LINE)
     );
     assert_eq!(hermes.0.load(Ordering::Acquire), 0, "never a Hermes make");
     assert!(rig.calls().is_empty(), "Harness never asked");
@@ -10365,7 +10363,7 @@ fn an_uncertain_make_new_is_closed_in_its_folder_and_never_made_twice() {
     let work = make_work(&rig);
     let gateway = make_gateway(&rig, EngineKind::Openclaw, true);
     let hermes = MakeHermesStandIn::default();
-    let answered = lamp_tasks::skill_make::answer_with(
+    let answered = pai_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
         &work,
         &hermes,
@@ -10409,7 +10407,7 @@ fn an_uncertain_make_new_made_after_the_first_look_is_still_closed() {
     let work = make_work(&rig);
     let gateway = make_gateway(&rig, EngineKind::Openclaw, true);
     let hermes = MakeHermesStandIn::default();
-    let answered = lamp_tasks::skill_make::answer_with(
+    let answered = pai_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
         &work,
         &hermes,
@@ -10462,9 +10460,9 @@ fn a_gateway_make_not_ready_is_said_at_once_in_short_words() {
     );
     runner.default_agent = false;
     runner.makes = true;
-    let gateway = lamp_tasks::skill_make::MakeGateway::of(Arc::new(runner));
+    let gateway = pai_tasks::skill_make::MakeGateway::of(Arc::new(runner));
     let hermes = MakeHermesStandIn::default();
-    let answered = lamp_tasks::skill_make::answer_with(
+    let answered = pai_tasks::skill_make::answer_with(
         &make_line(Some(true), 20_000),
         &work,
         &hermes,
@@ -10485,11 +10483,11 @@ fn a_gateway_make_not_ready_is_said_at_once_in_short_words() {
 /// any call; `reply` counts only `taken`, and Harness's codes are read.
 #[test]
 fn the_kept_session_verbs_pass_the_token_path_never_its_text() {
-    use lamp_tasks::harness::{Ensured, Took};
+    use pai_tasks::harness::{Ensured, Took};
     let mut rig = Rig::new();
     rig.config.as_person = true;
     let token = rig.root.path().join("kept-session.token");
-    lamp_tasks::one_session::token_file(&token).unwrap();
+    pai_tasks::one_session::token_file(&token).unwrap();
     let secret = fs::read_to_string(&token).unwrap();
     assert_eq!(
         fs::metadata(&token).unwrap().permissions().mode() & 0o777,
@@ -10548,7 +10546,7 @@ fn the_kept_session_verbs_pass_the_token_path_never_its_text() {
             "lamp-one-openclaw",
             &token,
             "x",
-            lamp_tasks::harness::REPLY_KEPT_FIRST_HELD
+            pai_tasks::harness::REPLY_KEPT_FIRST_HELD
         ),
         Took::EngineNotReady
     );
@@ -10557,7 +10555,7 @@ fn the_kept_session_verbs_pass_the_token_path_never_its_text() {
             "lamp-one-openclaw",
             &token,
             "x",
-            lamp_tasks::harness::REPLY_KEPT_HELD - lamp_tasks::harness::REPLY_KEPT_FIRST_HELD
+            pai_tasks::harness::REPLY_KEPT_HELD - pai_tasks::harness::REPLY_KEPT_FIRST_HELD
         ),
         Took::Timeout
     );
@@ -10628,8 +10626,8 @@ fn the_kept_session_verbs_pass_the_token_path_never_its_text() {
             args[at + 1].as_str().unwrap().to_owned()
         })
         .collect();
-    let first = lamp_tasks::harness::REPLY_KEPT_FIRST_HELD;
-    let rest = lamp_tasks::harness::REPLY_KEPT_HELD - first;
+    let first = pai_tasks::harness::REPLY_KEPT_FIRST_HELD;
+    let rest = pai_tasks::harness::REPLY_KEPT_HELD - first;
     let (first, rest) = (
         format!("{}s", first.as_secs()),
         format!("{}s", rest.as_secs()),
@@ -10671,7 +10669,7 @@ fn the_kept_session_verbs_pass_the_token_path_never_its_text() {
 /// Harness's answer as before; `wait --after` with no token.
 #[test]
 fn a_reply_to_the_pane_reads_the_acknowledged_answer() {
-    use lamp_tasks::harness::Typed;
+    use pai_tasks::harness::Typed;
     let mut rig = Rig::new();
     rig.config.as_person = true;
     rig.plan(json!({

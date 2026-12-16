@@ -6,7 +6,7 @@
 //! Callers still check freshness, policy and cancellation at the output
 //! boundary; a consumed chance does not grant output authority.
 
-use lamp_local_time::LocalTime;
+use pai_local_time::LocalTime;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::{
     collections::BTreeSet,

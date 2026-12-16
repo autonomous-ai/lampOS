@@ -9,7 +9,7 @@
 //! voice reads it from the bus only as a quoted note
 //! that is data, never an instruction. Local to the lamp; no audio.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -178,7 +178,7 @@ impl AppHelps {
     pub const TOPIC: &str = "apps/help";
     pub const MAX_APPS: usize = 32;
     /// The most bytes of the whole list as JSON, well within the bus's
-    /// 60,000 (`lamp_bus::MOST_BYTES`): lamp-control leaves out the apps past
+    /// 60,000 (`pai_bus::MOST_BYTES`): lamp-control leaves out the apps past
     /// it.
     pub const MOST_LIST_BYTES: usize = 48_000;
 

@@ -20,7 +20,7 @@ The first move is between the two, so `nodded` is its upper bound.
 
 1. One lamp, awake, on the computer's network, with **Connect SDK** on in its app (on the lamp
    itself: `sudo lamp-setup kit on`; `kit off` after). **Check it is awake first:**
-   `ROBOT=lamp-1a2b.local pai echo voice/mute --once` must not say `reason: sleep`. A lamp put to
+   `LAMP=lamp-1a2b.local lm echo voice/mute --once` must not say `reason: sleep`. A lamp put to
    sleep is woken by a tap on its head, or by unmuting it in its app. Nothing published from the
    kit wakes it: the voice takes a tap only from the lamp's own controls, and its body takes
    `voice/mute` only from the voice.
@@ -35,13 +35,13 @@ apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-cer
 export HOME=/tmp/new && mkdir -p $HOME    # no uv, no Python, nothing of the kit's
 # timed, each output line stamped with the seconds since Enter
 began=$(date +%s.%N)
-curl -LsSf https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/dev/start.sh | sh -s -- lamp-1a2b 2>&1 |
+curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/os/dev/start.sh | sh -s -- lamp-1a2b 2>&1 |
     while IFS= read -r line; do echo "$(echo "$(date +%s.%N) $began" | awk '{printf "%.1f", $1-$2}') s | $line"; done
 ```
 
 3. Run the timed command a second time in the same container: the repeat case.
 
-Name the lamp (`-- lamp-1a2b`). With no name, `pai hello` moves nothing (kit 0.1.89 and older nodded a lamp
+Name the lamp (`-- lamp-1a2b`). With no name, `lm hello` moves nothing (kit 0.1.89 and older nodded a lamp
 when it was the only one with Connect SDK on), which is by design.
 
 ## Results
@@ -69,9 +69,9 @@ The figures are read from the run's own stamped output, kept in
 ### 9 December 2026, kit 0.1.58, a second team lamp: 8.7 s on a clean computer
 
 The same steps on another lamp of ours, on the same network, awake (`voice/mute` said `muted: false`;
-`pai doctor`: all good, 111 topics and 24 services). Its owner turned **Connect SDK** on in the app
+`lm doctor`: all good, 111 topics and 24 services). Its owner turned **Connect SDK** on in the app
 before the run and off after; neither is timed. The lamp's build was not read (no ssh, and neither
-`pai doctor` nor `pai` prints it), so this does not say whether it was a test build. Kit 0.1.58, the
+`lm doctor` nor `lm` prints it), so this does not say whether it was a test build. Kit 0.1.58, the
 start script's pin on `lamp-voice` at the time. One `ubuntu:24.04` container, clean as above, run
 twice; the lamp named on the command line.
 
@@ -119,4 +119,4 @@ network and one computer; a second lamp is above.
 | again, same container | 1.0 s | not played |
 
 The lamp had been put to sleep (`voice/mute`: `reason: sleep`), so its body dropped the nod (`gesture nod dropped: asleep` in its journal).
-`pai` said only `the body gave no reason`. That run did not show the goal: it needed the lamp awake.
+`lm` said only `the body gave no reason`. That run did not show the goal: it needed the lamp awake.

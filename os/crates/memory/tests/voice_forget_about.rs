@@ -2,8 +2,8 @@
 //! the real socket and store, with forget-about on for this
 //! test process. All content is synthetic; no provider, credentials,
 //! hardware or network are involved.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Server,
     days::Days,
     days_protocol,
@@ -12,7 +12,7 @@ use lamp_memory::{
     store::Person,
     tidy::{Category, Output, Proposal},
 };
-use lamp_voice::remember::{DaysClient, FORGET, RECALL, REMEMBER, switch_forget_about};
+use pai_voice::remember::{DaysClient, FORGET, RECALL, REMEMBER, switch_forget_about};
 use serde_json::{Value, json};
 use std::{
     fs::{self, DirBuilder},
@@ -58,7 +58,7 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(0),
+                local: pai_memory::store::LocalTime::Offset(0),
             },
             now,
         )
@@ -124,7 +124,7 @@ fn an_unknown_guests_room_observation_is_forgettable() {
         "{told}"
     );
     let db = rusqlite::Connection::open_with_flags(
-        fixture.root.join("store").join(lamp_memory::days::DATABASE),
+        fixture.root.join("store").join(pai_memory::days::DATABASE),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .unwrap();
@@ -256,7 +256,7 @@ fn a_one_face_forget_about_takes_the_room_line_that_says_their_keep() {
     );
     // Line 2 is Henry's keep by the one-face rule, as its lease marks it;
     // line 3, a guest's, another voice heard, is no one's.
-    lamp_voice::memory_scope::mark_one_face_line(2, Some(HENRY));
+    pai_voice::memory_scope::mark_one_face_line(2, Some(HENRY));
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -277,7 +277,7 @@ fn a_one_face_forget_about_takes_the_room_line_that_says_their_keep() {
     ));
     let rows = |person: &str| -> u64 {
         let db = rusqlite::Connection::open_with_flags(
-            fixture.root.join("store").join(lamp_memory::days::DATABASE),
+            fixture.root.join("store").join(pai_memory::days::DATABASE),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .unwrap();
@@ -342,7 +342,7 @@ fn a_topic_forget_that_matched_nothing_keeps_the_night_off_that_days_lines() {
                 &[],
             )
             .unwrap();
-        day = lamp_memory::store::Day::at(now, &lamp_memory::store::LocalTime::Offset(0))
+        day = pai_memory::store::Day::at(now, &pai_memory::store::LocalTime::Offset(0))
             .unwrap()
             .to_string();
     });
@@ -434,7 +434,7 @@ fn forget_about_takes_that_persons_talk_about_it_from_recall() {
 /// nothing of the picture is in it. A made-up toy.
 #[test]
 fn a_look_kept_with_its_question_goes_with_a_forget_about_it() {
-    use lamp_voice::thread::Thread;
+    use pai_voice::thread::Thread;
     use std::time::Instant;
     assert!(switch_forget_about(true));
     let start = Instant::now();

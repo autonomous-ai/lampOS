@@ -3,7 +3,7 @@
 use super::*;
 
 /// What lamp-actions tells the voice of each call here, as its socket
-/// answers (`lamp_actions::Outcome::line_for`): a done
+/// answers (`pai_actions::Outcome::line_for`): a done
 /// change with `"next"` and `"say"`, a refusal, an "already", and anyone
 /// else's call.
 fn told(name: &str) -> Value {
@@ -724,7 +724,7 @@ fn an_already_said_at_once_is_said_once() {
 fn the_recorded_warmer_line_can_end_after_its_already_answer() {
     fn already_warm(name: &str) -> Value {
         if name == "light_warmer" {
-            lamp_actions::Outcome::Already(
+            pai_actions::Outcome::Already(
                 "My light is already as warm as it goes, orange.".to_owned(),
             )
             .line_for(name)["result"]

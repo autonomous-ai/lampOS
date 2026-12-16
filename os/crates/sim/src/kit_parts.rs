@@ -170,7 +170,7 @@ pub fn parts(
         "--boot-id",
         boot_id,
     ]);
-    // Only Linux's kernel says whether the clock is set (`lamp_ipc::clock_synced`); elsewhere the developer's clock is taken.
+    // Only Linux's kernel says whether the clock is set (`pai_ipc::clock_synced`); elsewhere the developer's clock is taken.
     if !cfg!(target_os = "linux") {
         schedule.push("--trust-clock".to_owned());
     }

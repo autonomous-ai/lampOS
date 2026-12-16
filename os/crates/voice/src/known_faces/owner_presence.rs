@@ -2,7 +2,7 @@
 //! All disk/socket work runs on keep_owner_fresh's single background thread.
 use super::*;
 use crate::onboarding::{Progress, required_face::Checkpoint};
-use lamp_msgs::required_face::{self as wire, Authority, Reply, Request};
+use pai_msgs::required_face::{self as wire, Authority, Reply, Request};
 use std::{
     cell::RefCell,
     io::{self, Read},
@@ -140,7 +140,7 @@ fn exchange(
 ) -> Option<Vec<u8>> {
     // The production identity check is identical to required-face maintenance.
     let uid = authenticate
-        .then(|| lamp_ipc::caller::uid_named("lampos"))
+        .then(|| pai_ipc::caller::uid_named("lampos"))
         .flatten();
     RUNTIME.with(|runtime| {
         runtime.as_ref()?.block_on(async {
@@ -148,9 +148,9 @@ fn exchange(
                 let mut stream = tokio::net::UnixStream::connect(socket).await.ok()?;
                 if authenticate {
                     let standard = stream.into_std().ok()?;
-                    let peer = lamp_ipc::caller::of_stream(&standard);
+                    let peer = pai_ipc::caller::of_stream(&standard);
                     let trusted =
-                        lamp_ipc::caller::is_unit_as(peer.as_ref(), uid, "lamp-eyes.service");
+                        pai_ipc::caller::is_unit_as(peer.as_ref(), uid, "lamp-eyes.service");
                     #[cfg(test)]
                     let trusted = trusted || TRUST_TEST_PEER.with(std::cell::Cell::get);
                     if !trusted {

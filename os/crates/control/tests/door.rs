@@ -8,7 +8,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use futures_util::{SinkExt as _, StreamExt as _};
-use lamp_control::{cert, pairing, server, session};
+use pai_control::{cert, pairing, server, session};
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
@@ -42,7 +42,7 @@ async fn lamp_built(
 /// tell later (a motion's `done`) reaches the computer.
 async fn lamp_made(
     name: &str,
-    parts: impl FnOnce(lamp_control::parts::Events) -> Box<dyn session::Parts + Send>,
+    parts: impl FnOnce(pai_control::parts::Events) -> Box<dyn session::Parts + Send>,
     build: impl FnOnce(session::Door, &std::path::Path) -> session::Door,
 ) -> Lamp {
     let dir = std::env::temp_dir().join(format!("lamp-control-door-{name}-{}", std::process::id()));
@@ -536,7 +536,7 @@ async fn the_admin_socket_changes_a_computers_grants() {
     // The words for every grant, once per answer, for an app that has no label of its own.
     assert_eq!(
         listed["shown"]["camera"],
-        lamp_control::protocol::Grant::Camera.shown()
+        pai_control::protocol::Grant::Camera.shown()
     );
     // The whole list is asked for: a request with no `grants` changes nothing.
     let missing = admin(&lamp, json!({"set_grants": {"client": client}})).await;
@@ -561,7 +561,7 @@ async fn the_admin_socket_changes_a_computers_grants() {
     assert_eq!(set["saved"], true, "{set}");
     assert_eq!(
         set["shown"]["microphone"],
-        lamp_control::protocol::Grant::Microphone.shown()
+        pai_control::protocol::Grant::Microphone.shown()
     );
     let listed = admin(&lamp, json!({"clients": true})).await;
     assert_eq!(listed["clients"][0]["grants"], json!(["light", "camera"]));
@@ -698,12 +698,12 @@ impl session::Parts for Stops {
         &mut self,
         _: &str,
         _: u64,
-        _: &lamp_control::protocol::Op,
+        _: &pai_control::protocol::Op,
         _: u64,
-    ) -> Result<Value, lamp_control::protocol::Error> {
+    ) -> Result<Value, pai_control::protocol::Error> {
         Ok(Value::Null)
     }
-    fn state(&self, _: lamp_control::protocol::StateKind) -> Value {
+    fn state(&self, _: pai_control::protocol::StateKind) -> Value {
         Value::Null
     }
     fn stop(&mut self, client: &str, _: u64) {
@@ -747,8 +747,8 @@ async fn the_last_connection_closing_or_a_revoke_stops_its_actions() {
 
 #[tokio::test]
 async fn the_bus_reaches_a_subscriber_as_events_phrases_only_and_lease_signals() {
-    use lamp_control::protocol::{EventKind, LeaseWhy};
-    use lamp_control::watch::Out;
+    use pai_control::protocol::{EventKind, LeaseWhy};
+    use pai_control::watch::Out;
     let lamp = lamp("events").await;
     let mut socket = paired(&lamp, json!(["look", "hear", "light"]), 4).await;
     let subscribed = send(
@@ -813,7 +813,7 @@ async fn the_bus_reaches_a_subscriber_as_events_phrases_only_and_lease_signals()
 /// the journal keeps the kind, never the words.
 #[tokio::test]
 async fn what_the_lamp_says_reaches_only_a_computer_holding_speech() {
-    use lamp_control::watch::{Out, SaidTo};
+    use pai_control::watch::{Out, SaidTo};
     let lamp = lamp("said").await;
     // Without the grant the subscription itself is refused.
     let mut plain = paired(&lamp, json!(["look"]), 7).await;
@@ -872,8 +872,8 @@ async fn what_the_lamp_says_reaches_only_a_computer_holding_speech() {
 /// (the lead's 4-lamp show, 10 Nov 16:50: no_lease on about 1 turn in 6).
 #[tokio::test]
 async fn an_op_under_a_suspended_body_lease_says_suspended_not_no_lease() {
-    use lamp_control::protocol::LeaseWhy;
-    use lamp_control::watch::Out;
+    use pai_control::protocol::LeaseWhy;
+    use pai_control::watch::Out;
     let lamp = lamp("suspended-look").await;
     let mut socket = paired(&lamp, json!(["body", "look"]), 5).await;
     let take = send(
@@ -911,7 +911,7 @@ async fn a_body_lease_holds_the_body_and_the_bodys_end_is_told() {
     let lamp = lamp("body-lease").await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
-    tokio::spawn(lamp_control::body_lease::hold(
+    tokio::spawn(pai_control::body_lease::hold(
         path.clone(),
         lamp.shared.clone(),
         Arc::default(),
@@ -965,13 +965,12 @@ async fn a_body_lease_holds_the_body_and_the_bodys_end_is_told() {
 async fn a_look_goes_on_the_bodys_lease_and_its_end_is_the_computers_done() {
     use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
     let (looks, looked) = tokio::sync::mpsc::unbounded_channel();
-    let parts =
-        lamp_control::parts::Lamp::new(None, None, None, "boot".into(), Arc::new(|_, _| {}))
-            .looking(looks);
+    let parts = pai_control::parts::Lamp::new(None, None, None, "boot".into(), Arc::new(|_, _| {}))
+        .looking(looks);
     let lamp = lamp_with("body-look", Box::new(parts)).await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
-    tokio::spawn(lamp_control::body_lease::hold(
+    tokio::spawn(pai_control::body_lease::hold(
         path.clone(),
         lamp.shared.clone(),
         Arc::default(),
@@ -1050,13 +1049,12 @@ async fn a_look_goes_on_the_bodys_lease_and_its_end_is_the_computers_done() {
 async fn a_waiting_look_ends_with_its_lease_and_never_goes_under_the_next() {
     use tokio::io::AsyncBufReadExt as _;
     let (looks, looked) = tokio::sync::mpsc::unbounded_channel();
-    let parts =
-        lamp_control::parts::Lamp::new(None, None, None, "boot".into(), Arc::new(|_, _| {}))
-            .looking(looks);
+    let parts = pai_control::parts::Lamp::new(None, None, None, "boot".into(), Arc::new(|_, _| {}))
+        .looking(looks);
     let lamp = lamp_with("body-look-ended", Box::new(parts)).await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
-    tokio::spawn(lamp_control::body_lease::hold(
+    tokio::spawn(pai_control::body_lease::hold(
         path.clone(),
         lamp.shared.clone(),
         Arc::default(),
@@ -1113,17 +1111,17 @@ async fn a_waiting_look_ends_with_its_lease_and_never_goes_under_the_next() {
 /// that.
 #[tokio::test]
 async fn a_hand_on_the_bus_is_told_and_a_look_at_it_has_the_body_follow() {
-    let follow = lamp_control::body_lease::Follower::default();
-    let events: lamp_control::parts::Events = Arc::new(|_: &str, _: Value| {});
-    let parts = lamp_control::parts::Lamp::new(None, None, None, "boot".into(), events)
+    let follow = pai_control::body_lease::Follower::default();
+    let events: pai_control::parts::Events = Arc::new(|_: &str, _: Value| {});
+    let parts = pai_control::parts::Lamp::new(None, None, None, "boot".into(), events)
         .following(follow.clone());
     let lamp = lamp_with("hand", Box::new(parts)).await;
-    let bus = lamp_bus::Bus::new(lamp.dir.join("bus")).unwrap();
-    let watch = Arc::new(std::sync::Mutex::new(lamp_control::watch::Watch::new()));
+    let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
+    let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
     server::watch_bus(&bus, watch, lamp.shared.clone()).unwrap();
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
-    tokio::spawn(lamp_control::body_lease::hold(
+    tokio::spawn(pai_control::body_lease::hold(
         path.clone(),
         lamp.shared.clone(),
         follow,
@@ -1138,7 +1136,7 @@ async fn a_hand_on_the_bus_is_told_and_a_look_at_it_has_the_body_follow() {
     .await;
     assert_eq!(subscribed["ok"], true, "{subscribed}");
     let mut hands = bus
-        .publisher("humans/hands/tracked", lamp_bus::Kind::Event, "eyes")
+        .publisher("humans/hands/tracked", pai_bus::Kind::Event, "eyes")
         .unwrap();
     let seen =
         json!({"x": 0.42, "y": 0.61, "size": 0.18, "open": true, "confidence": 0.93, "t": 1});
@@ -1214,24 +1212,24 @@ async fn a_hand_on_the_bus_is_told_and_a_look_at_it_has_the_body_follow() {
 /// shown within a few of them, never held at an old one.
 #[tokio::test]
 async fn get_body_follows_the_joint_states_on_the_bus() {
-    let watch = Arc::new(std::sync::Mutex::new(lamp_control::watch::Watch::new()));
-    let events: lamp_control::parts::Events = Arc::new(|_: &str, _: Value| {});
-    let parts = lamp_control::parts::Lamp::new(None, None, None, "boot".into(), events)
+    let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
+    let events: pai_control::parts::Events = Arc::new(|_: &str, _: Value| {});
+    let parts = pai_control::parts::Lamp::new(None, None, None, "boot".into(), events)
         .watching(watch.clone());
     let lamp = lamp_with("joints", Box::new(parts)).await;
-    let bus = lamp_bus::Bus::new(lamp.dir.join("bus")).unwrap();
+    let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
     server::watch_bus(&bus, watch, lamp.shared.clone()).unwrap();
     let mut limits = bus
         .publisher_declared(
-            lamp_msgs::BodyLimits::TOPIC,
-            &lamp_msgs::BodyLimits::declaration(),
+            pai_msgs::BodyLimits::TOPIC,
+            &pai_msgs::BodyLimits::declaration(),
             "body",
         )
         .unwrap();
     let mut states = bus
         .publisher_declared(
-            lamp_msgs::JointState::TOPIC,
-            &lamp_msgs::JointState::declaration(),
+            pai_msgs::JointState::TOPIC,
+            &pai_msgs::JointState::declaration(),
             "body",
         )
         .unwrap();
@@ -1279,14 +1277,14 @@ async fn get_body_follows_the_joint_states_on_the_bus() {
 /// or B took the body before a check saw it free.
 #[tokio::test]
 async fn a_follow_ends_with_its_clients_lease_and_never_passes_to_the_next_holder() {
-    let follow = lamp_control::body_lease::Follower::default();
-    let events: lamp_control::parts::Events = Arc::new(|_: &str, _: Value| {});
-    let parts = lamp_control::parts::Lamp::new(None, None, None, "boot".into(), events)
+    let follow = pai_control::body_lease::Follower::default();
+    let events: pai_control::parts::Events = Arc::new(|_: &str, _: Value| {});
+    let parts = pai_control::parts::Lamp::new(None, None, None, "boot".into(), events)
         .following(follow.clone());
     let lamp = lamp_with("hand-next", Box::new(parts)).await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
-    tokio::spawn(lamp_control::body_lease::hold(
+    tokio::spawn(pai_control::body_lease::hold(
         path.clone(),
         lamp.shared.clone(),
         follow,
@@ -1358,7 +1356,7 @@ async fn a_restarted_body_is_held_again_at_once_and_a_refused_hold_is_told() {
     let lamp = lamp("body-lease-again").await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
-    tokio::spawn(lamp_control::body_lease::hold(
+    tokio::spawn(pai_control::body_lease::hold(
         path.clone(),
         lamp.shared.clone(),
         Arc::default(),
@@ -1416,7 +1414,7 @@ async fn a_late_line_from_a_dropped_body_connection_never_ends_a_newer_lease() {
     let lamp = lamp("body-lease-late").await;
     let path = lamp.dir.join("lease.sock");
     let body = tokio::net::UnixListener::bind(&path).unwrap();
-    tokio::spawn(lamp_control::body_lease::hold(
+    tokio::spawn(pai_control::body_lease::hold(
         path.clone(),
         lamp.shared.clone(),
         Arc::default(),
@@ -1732,7 +1730,7 @@ async fn a_recorded_move_of_a_pushed_skill_is_played_as_a_move_and_goes_with_its
     std::fs::create_dir_all(&dir).unwrap();
     let mood = std::os::unix::net::UnixDatagram::bind(dir.join("mood.sock")).unwrap();
     mood.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    let parts = lamp_control::parts::Lamp::new(
+    let parts = pai_control::parts::Lamp::new(
         Some(dir.join("mood.sock")),
         None,
         None,
@@ -2212,16 +2210,16 @@ async fn a_motion_is_told_finished_or_dropped_as_the_body_says() {
     std::fs::create_dir_all(&dir).unwrap();
     let mood = dir.join("mood.sock");
     let body = std::os::unix::net::UnixDatagram::bind(&mood).unwrap();
-    let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+    let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
     let gestures = bus.subscribe("body/gesture", "control").unwrap();
     let mut said = bus
-        .publisher("body/gesture", lamp_bus::Kind::Event, "body")
+        .publisher("body/gesture", pai_bus::Kind::Event, "body")
         .unwrap();
     let told = lamp_made(
         "motion-done",
         move |events| {
             Box::new(
-                lamp_control::parts::Lamp::new(Some(mood), None, None, "boot".into(), events)
+                pai_control::parts::Lamp::new(Some(mood), None, None, "boot".into(), events)
                     .telling_motions(gestures),
             )
         },
@@ -2331,16 +2329,16 @@ async fn a_motions_done_goes_to_the_connection_that_asked_it_alone() {
     std::fs::create_dir_all(&dir).unwrap();
     let mood = dir.join("mood.sock");
     let body = std::os::unix::net::UnixDatagram::bind(&mood).unwrap();
-    let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+    let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
     let gestures = bus.subscribe("body/gesture", "control").unwrap();
     let mut said = bus
-        .publisher("body/gesture", lamp_bus::Kind::Event, "body")
+        .publisher("body/gesture", pai_bus::Kind::Event, "body")
         .unwrap();
     let told = lamp_made(
         "motion-two",
         move |events| {
             Box::new(
-                lamp_control::parts::Lamp::new(Some(mood), None, None, "boot".into(), events)
+                pai_control::parts::Lamp::new(Some(mood), None, None, "boot".into(), events)
                     .telling_motions(gestures),
             )
         },
@@ -2388,7 +2386,7 @@ async fn a_computers_mute_is_held_while_it_is_here_and_let_go_when_it_goes() {
     let path = dir.join("say.sock");
     let voice = tokio::net::UnixListener::bind(&path).unwrap();
     let parts =
-        lamp_control::parts::Lamp::new(None, None, Some(path), "boot".into(), Arc::new(|_, _| {}));
+        pai_control::parts::Lamp::new(None, None, Some(path), "boot".into(), Arc::new(|_, _| {}));
     let lamp = lamp_with("mute", Box::new(parts)).await;
     // A line from the door, and the connection kept to answer on.
     async fn asked(voice: &tokio::net::UnixListener) -> (tokio::net::UnixStream, Value) {
@@ -2464,10 +2462,10 @@ impl session::Parts for Says {
         &mut self,
         client: &str,
         _: u64,
-        op: &lamp_control::protocol::Op,
+        op: &pai_control::protocol::Op,
         _: u64,
-    ) -> Result<Value, lamp_control::protocol::Error> {
-        if let lamp_control::protocol::Op::Say { text, .. } = op {
+    ) -> Result<Value, pai_control::protocol::Error> {
+        if let pai_control::protocol::Op::Say { text, .. } = op {
             self.0
                 .lock()
                 .unwrap()
@@ -2475,7 +2473,7 @@ impl session::Parts for Says {
         }
         Ok(json!({"to": "voice"}))
     }
-    fn state(&self, _: lamp_control::protocol::StateKind) -> Value {
+    fn state(&self, _: pai_control::protocol::StateKind) -> Value {
         Value::Null
     }
     fn stop(&mut self, _: &str, _: u64) {}
@@ -2604,8 +2602,8 @@ async fn the_owner_takes_the_lamp_back_and_the_computers_stay_paired() {
 #[tokio::test]
 async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
     let lamp = lamp("phrase-bus").await;
-    let bus = lamp_bus::Bus::new(lamp.dir.join("bus")).unwrap();
-    let watch = Arc::new(std::sync::Mutex::new(lamp_control::watch::Watch::new()));
+    let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
+    let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
     server::watch_bus(&bus, watch, lamp.shared.clone()).unwrap();
     let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 43).await;
     let subscribed = send(
@@ -2615,9 +2613,9 @@ async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
     .await;
     assert_eq!(subscribed["ok"], true, "{subscribed}");
     let mut heard = bus
-        .publisher_declared("voice/heard", &lamp_msgs::Speech::declaration(), "voice")
+        .publisher_declared("voice/heard", &pai_msgs::Speech::declaration(), "voice")
         .unwrap();
-    let line = lamp_msgs::Speech {
+    let line = pai_msgs::Speech {
         text: "Lamp. Good night lamp.".into(),
         finished: true,
         locale: None,
@@ -2640,8 +2638,8 @@ async fn a_phrase_heard_on_the_bus_reaches_its_subscriber() {
 #[tokio::test]
 async fn a_computers_sixteen_phrases_are_each_heard_on_the_bus() {
     let lamp = lamp("phrase-sixteen").await;
-    let bus = lamp_bus::Bus::new(lamp.dir.join("bus")).unwrap();
-    let watch = Arc::new(std::sync::Mutex::new(lamp_control::watch::Watch::new()));
+    let bus = pai_bus::Bus::new(lamp.dir.join("bus")).unwrap();
+    let watch = Arc::new(std::sync::Mutex::new(pai_control::watch::Watch::new()));
     server::watch_bus(&bus, watch, lamp.shared.clone()).unwrap();
     let mut socket = paired(&lamp, json!(["body", "light", "look", "hear"]), 44).await;
     let mut phrases: Vec<String> = [
@@ -2674,10 +2672,10 @@ async fn a_computers_sixteen_phrases_are_each_heard_on_the_bus() {
     .await;
     assert_eq!(subscribed["ok"], true, "{subscribed}");
     let mut heard = bus
-        .publisher_declared("voice/heard", &lamp_msgs::Speech::declaration(), "voice")
+        .publisher_declared("voice/heard", &pai_msgs::Speech::declaration(), "voice")
         .unwrap();
     for (n, phrase) in phrases.iter().enumerate() {
-        let line = lamp_msgs::Speech {
+        let line = pai_msgs::Speech {
             text: format!("Lamp. {phrase}."),
             finished: true,
             locale: None,
@@ -2879,15 +2877,15 @@ async fn a_revoke_leaves_the_local_agent_nothing_and_a_restart_does_not_give_it_
 struct FakeYes(
     std::collections::BTreeMap<
         &'static str,
-        Result<Vec<lamp_control::protocol::Grant>, &'static str>,
+        Result<Vec<pai_control::protocol::Grant>, &'static str>,
     >,
 );
 
-impl lamp_control::runs::SkillYes for FakeYes {
+impl pai_control::runs::SkillYes for FakeYes {
     fn grants(
         &self,
         skill: &str,
-    ) -> Result<std::collections::BTreeSet<lamp_control::protocol::Grant>, String> {
+    ) -> Result<std::collections::BTreeSet<pai_control::protocol::Grant>, String> {
         match self.0.get(skill) {
             Some(Ok(grants)) => Ok(grants.iter().copied().collect()),
             Some(Err(why)) => Err((*why).to_owned()),
@@ -2898,15 +2896,15 @@ impl lamp_control::runs::SkillYes for FakeYes {
     fn try_grants(
         &self,
         asked: &[String],
-    ) -> Result<std::collections::BTreeSet<lamp_control::protocol::Grant>, String> {
-        lamp_control::task_yes::try_grants_of(asked)
+    ) -> Result<std::collections::BTreeSet<pai_control::protocol::Grant>, String> {
+        pai_control::task_yes::try_grants_of(asked)
     }
 }
 
 fn the_owners_yes() -> Arc<FakeYes> {
     Arc::new(FakeYes(
         [
-            ("booth", Ok(vec![lamp_control::protocol::Grant::Light])),
+            ("booth", Ok(vec![pai_control::protocol::Grant::Light])),
             (
                 "changed",
                 Err("the skill changed since the owner said yes: ask again"),
@@ -3075,7 +3073,7 @@ async fn a_tried_runs_say_is_answered_at_once_while_the_voice_holds_its_turn() {
     let lamp = lamp_made(
         "run-try-say",
         move |events| {
-            Box::new(lamp_control::parts::Lamp::new(
+            Box::new(pai_control::parts::Lamp::new(
                 None,
                 None,
                 Some(say),
@@ -3131,8 +3129,8 @@ async fn a_tried_runs_say_is_answered_at_once_while_the_voice_holds_its_turn() {
 /// fails (lamp-tasks' `SAID_NOTHING`). The bound is the voice's own.
 #[tokio::test]
 async fn a_tried_runs_say_the_voice_would_refuse_fails_the_try() {
-    let most = lamp_voice::say::MOST_WORDS_BYTES;
-    assert_eq!(lamp_control::protocol::SAY_MAX_BYTES, most);
+    let most = pai_voice::say::MOST_WORDS_BYTES;
+    assert_eq!(pai_control::protocol::SAY_MAX_BYTES, most);
     // The line lamp-control sends the voice for a computer's exact say.
     let line = |text: &str| {
         json!({"skill": "control", "text": text, "expires_in_ms": 30000, "exact": true, "by": "c_1"})
@@ -3140,13 +3138,13 @@ async fn a_tried_runs_say_the_voice_would_refuse_fails_the_try() {
     };
     let refused = ["", "   ", &"a".repeat(most + 1), "one\ntwo"];
     for text in refused {
-        assert!(lamp_voice::say::parse(&line(text)).is_err(), "{text:?}");
+        assert!(pai_voice::say::parse(&line(text)).is_err(), "{text:?}");
     }
-    assert!(lamp_voice::say::parse(&line(&"a".repeat(most))).is_ok());
+    assert!(pai_voice::say::parse(&line(&"a".repeat(most))).is_ok());
     let lamp = lamp_made(
         "run-try-say-refused",
         |events| {
-            Box::new(lamp_control::parts::Lamp::new(
+            Box::new(pai_control::parts::Lamp::new(
                 None,
                 None,
                 None,
@@ -3461,14 +3459,14 @@ async fn a_runs_connection_says_why_it_closed() {
         .to_owned();
     assert_eq!(
         closed(one).await.as_deref(),
-        Some(lamp_control::runs::CLOSED_AGAIN)
+        Some(pai_control::runs::CLOSED_AGAIN)
     );
     let mut two = agent_connect(&path).await.unwrap();
     assert_eq!(run_hello(&mut two, Some(&second)).await["ok"], true);
     admin(&lamp, json!({"end": {"run": "r1"}})).await;
     assert_eq!(
         closed(two).await.as_deref(),
-        Some(lamp_control::runs::CLOSED_ENDED)
+        Some(pai_control::runs::CLOSED_ENDED)
     );
 }
 
@@ -3499,8 +3497,8 @@ fn a_local_record_that_could_not_be_kept_is_not_left_in_memory() {
 /// Parts that route only `speaker.stream`, to a real speaker with a fake voice
 /// and publisher: what the door does with a computer's binary messages.
 struct Speaking {
-    speaker: Arc<lamp_control::speaker::Speaker>,
-    events: lamp_control::parts::Events,
+    speaker: Arc<pai_control::speaker::Speaker>,
+    events: pai_control::parts::Events,
     asking: Option<u64>,
 }
 
@@ -3509,11 +3507,11 @@ impl session::Parts for Speaking {
         &mut self,
         client: &str,
         _: u64,
-        op: &lamp_control::protocol::Op,
+        op: &pai_control::protocol::Op,
         _: u64,
-    ) -> Result<Value, lamp_control::protocol::Error> {
+    ) -> Result<Value, pai_control::protocol::Error> {
         match op {
-            lamp_control::protocol::Op::SpeakerStream { on, sample_rate } => self.speaker.stream(
+            pai_control::protocol::Op::SpeakerStream { on, sample_rate } => self.speaker.stream(
                 self.asking.expect("a connection"),
                 client,
                 client,
@@ -3521,13 +3519,13 @@ impl session::Parts for Speaking {
                 *sample_rate,
                 self.events.clone(),
             ),
-            _ => Err(lamp_control::protocol::Error::new(
-                lamp_control::protocol::ErrorCode::BadRequest,
+            _ => Err(pai_control::protocol::Error::new(
+                pai_control::protocol::ErrorCode::BadRequest,
                 "not an action",
             )),
         }
     }
-    fn state(&self, _: lamp_control::protocol::StateKind) -> Value {
+    fn state(&self, _: pai_control::protocol::StateKind) -> Value {
         Value::Null
     }
     fn stop(&mut self, client: &str, _: u64) {
@@ -3546,8 +3544,8 @@ static CUT: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 struct OpenStream(String);
 
-impl lamp_control::speaker::Stream for OpenStream {
-    fn poll(&mut self) -> Option<lamp_control::speaker::Note> {
+impl pai_control::speaker::Stream for OpenStream {
+    fn poll(&mut self) -> Option<pai_control::speaker::Note> {
         None
     }
     fn cancel(&mut self) {
@@ -3555,11 +3553,11 @@ impl lamp_control::speaker::Stream for OpenStream {
     }
 }
 
-impl lamp_control::speaker::Voice for OpenVoice {
+impl pai_control::speaker::Voice for OpenVoice {
     fn open(
         &self,
         by: &str,
-    ) -> Result<Box<dyn lamp_control::speaker::Stream>, lamp_control::protocol::Error> {
+    ) -> Result<Box<dyn pai_control::speaker::Stream>, pai_control::protocol::Error> {
         Ok(Box::new(OpenStream(by.to_owned())))
     }
 }
@@ -3570,7 +3568,7 @@ async fn speaking_lamp(
 ) -> (
     Lamp,
     Arc<std::sync::Mutex<Vec<Vec<u8>>>>,
-    Arc<lamp_control::speaker::Speaker>,
+    Arc<pai_control::speaker::Speaker>,
 ) {
     speaking_lamp_switched(name, true).await
 }
@@ -3582,12 +3580,12 @@ async fn speaking_lamp_switched(
 ) -> (
     Lamp,
     Arc<std::sync::Mutex<Vec<Vec<u8>>>>,
-    Arc<lamp_control::speaker::Speaker>,
+    Arc<pai_control::speaker::Speaker>,
 ) {
     let blocks = Arc::new(std::sync::Mutex::new(Vec::<Vec<u8>>::new()));
     let kept = blocks.clone();
     let speaker = Arc::new(
-        lamp_control::speaker::Speaker::new(Arc::new(|| false), Arc::new(|| false))
+        pai_control::speaker::Speaker::new(Arc::new(|| false), Arc::new(|| false))
             .playing(
                 Arc::new(OpenVoice),
                 Arc::new(move |payload| {
@@ -3669,7 +3667,7 @@ async fn a_computers_binary_messages_play_through_its_own_stream_and_nothing_els
     // are not sound (the Reviewer-lead's P2 on S2).
     {
         let blocks = blocks.lock().unwrap();
-        let (_, played) = lamp_msgs::Audio::split(&blocks[0]).unwrap();
+        let (_, played) = pai_msgs::Audio::split(&blocks[0]).unwrap();
         assert_eq!(played, &samples(480)[..], "the header is not played");
     }
     // A message with no header of ours is stray, whatever its size: bare
@@ -3732,7 +3730,7 @@ async fn the_speaker_stream_is_refused_without_its_grant_and_with_the_switch_off
     assert_eq!(off["ok"], false, "{off}");
     assert_eq!(
         off["error"]["why"],
-        lamp_control::speaker::SWITCHED_OFF,
+        pai_control::speaker::SWITCHED_OFF,
         "{off}"
     );
     socket.send(Message::binary(vec![0u8; 960])).await.unwrap();
@@ -3973,7 +3971,7 @@ async fn an_app_hellos_with_its_manifests_grants_and_uses_the_ops_only_it_has() 
     assert_eq!(set["ok"], true, "{set}");
     assert_eq!(set["phrases"], 1, "{set}");
     assert!(set.get("events").is_none(), "{set}");
-    lamp.shared.deliver(vec![lamp_control::watch::Out::Heard(
+    lamp.shared.deliver(vec![pai_control::watch::Out::Heard(
         "ok start the lesson now please".into(),
     )]);
     let heard = agent_next(&mut socket).await.unwrap();
@@ -4002,7 +4000,7 @@ async fn an_app_hellos_with_its_manifests_grants_and_uses_the_ops_only_it_has() 
     )
     .await;
     assert_eq!(none["phrases"], 0, "{none}");
-    lamp.shared.deliver(vec![lamp_control::watch::Out::Heard(
+    lamp.shared.deliver(vec![pai_control::watch::Out::Heard(
         "start the lesson".into(),
     )]);
     assert!(agent_next(&mut socket).await.is_none());
@@ -4040,7 +4038,7 @@ async fn an_apps_say_takes_a_trigger_only_when_the_door_accepts_it() {
     assert_eq!(welcome["ev"], "welcome");
     let hello = json!({"id": 1, "op": "hello", "client": "c_0", "sig": STANDARD.encode([0u8; 64])});
     assert_eq!(app_ask(&mut socket, hello).await["ok"], true);
-    let said = |turn: u64| lamp_msgs::AppTrigger {
+    let said = |turn: u64| pai_msgs::AppTrigger {
         turn,
         app: "demo".into(),
         trigger: "start english practice".into(),
@@ -4083,7 +4081,7 @@ async fn app_memory_writes_are_off_even_with_the_grant() {
     assert_eq!(app_ask(&mut socket, hello()).await["ok"], true);
     let fact = json!({"id": 2, "op": "apps.remember", "text": "squats 3x10"});
     let none = app_ask(&mut socket, fact.clone()).await;
-    assert_eq!(none["error"]["why"], lamp_control::app_remember::OFF);
+    assert_eq!(none["error"]["why"], pai_control::app_remember::OFF);
     drop(socket);
     // With it (the manifest read at each connection).
     install_app(
@@ -4097,7 +4095,7 @@ async fn app_memory_writes_are_off_even_with_the_grant() {
     let grants: Vec<String> = serde_json::from_value(said["grants"].clone()).unwrap();
     assert!(grants.contains(&"remember".to_owned()), "{said}");
     let denied = app_ask(&mut socket, fact).await;
-    assert_eq!(denied["error"]["why"], lamp_control::app_remember::OFF);
+    assert_eq!(denied["error"]["why"], pai_control::app_remember::OFF);
 }
 
 #[tokio::test]
@@ -4417,12 +4415,12 @@ async fn until_apps_asked(helper: &std::sync::Mutex<AppsHelper>, request: &Value
 /// Waits until nothing is owed the apps' helper at `owed`, within 3 s.
 async fn until_owed_none(owed: &std::path::Path) {
     for _ in 0..150 {
-        if lamp_control::apps_owed::owed(owed).is_empty() {
+        if pai_control::apps_owed::owed(owed).is_empty() {
             return;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    panic!("still owed: {:?}", lamp_control::apps_owed::owed(owed));
+    panic!("still owed: {:?}", pai_control::apps_owed::owed(owed));
 }
 
 /// An owed-changes file of its own for `name`, outside any lamp's folder, so
@@ -4431,7 +4429,7 @@ fn owed_file(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("lamp-control-owed-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    dir.join(lamp_control::apps_owed::OWED)
+    dir.join(pai_control::apps_owed::OWED)
 }
 
 async fn first_client(lamp: &Lamp) -> String {
@@ -4506,7 +4504,7 @@ async fn a_revoke_the_apps_helper_never_heard_is_told_after_a_restart() {
     );
     let off = json!({"off_pushed_by": client});
     assert_eq!(
-        lamp_control::apps_owed::owed(&owed),
+        pai_control::apps_owed::owed(&owed),
         std::slice::from_ref(&off)
     );
     // lamp-control again, the same state folder, the helper up.
@@ -4624,7 +4622,7 @@ async fn app_push_needs_the_helper() {
     let refused = send(&mut socket, json!({"id": 3, "op": "app.list"})).await;
     assert_eq!(
         refused["error"],
-        json!({"code": "refused", "why": lamp_control::app_push::NOT_HERE})
+        json!({"code": "refused", "why": pai_control::app_push::NOT_HERE})
     );
 }
 
@@ -4651,9 +4649,8 @@ async fn a_task_waiting_on_lamp_tasks_never_holds_another_computers_light() {
             drop(stream);
         }
     });
-    let parts =
-        lamp_control::parts::Lamp::new(None, None, None, "boot".into(), Arc::new(|_, _| {}))
-            .telling_tasks(tasks.clone(), Vec::new());
+    let parts = pai_control::parts::Lamp::new(None, None, None, "boot".into(), Arc::new(|_, _| {}))
+        .telling_tasks(tasks.clone(), Vec::new());
     let lamp = lamp_with("slow-task", Box::new(parts)).await;
     let mut asker = paired(&lamp, json!(["agent"]), 31).await;
     // One pairing try a second.
@@ -4774,14 +4771,14 @@ async fn a_key_paired_again_without_agent_gets_no_confirm_and_no_task_news() {
     let _ = std::fs::remove_dir_all(&tasks);
     std::fs::create_dir_all(&tasks).unwrap();
     let (asked, release) = held_lamp_tasks(&tasks);
-    let news: Arc<std::sync::Mutex<Option<lamp_control::parts::Events>>> = Arc::default();
+    let news: Arc<std::sync::Mutex<Option<pai_control::parts::Events>>> = Arc::default();
     let (kept, dir) = (news.clone(), tasks.clone());
     let lamp = lamp_made(
         "repair-no-agent",
         move |events| {
             *kept.lock().unwrap() = Some(events.clone());
             Box::new(
-                lamp_control::parts::Lamp::new(None, None, None, "boot".into(), events)
+                pai_control::parts::Lamp::new(None, None, None, "boot".into(), events)
                     .telling_tasks(dir, Vec::new()),
             )
         },

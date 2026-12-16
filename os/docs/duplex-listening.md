@@ -786,7 +786,7 @@ mode only:
 
 The duplex column was 700 ms, 1.1 s, 70, 114 and 115 until the yield was
 lengthened on 2026-10-12. The transport's bound on the age of input audio,
-`lamp_gemini::MAX_INPUT_AGE`, went from 1 s to 2.5 s with it: a request
+`pai_gemini::MAX_INPUT_AGE`, went from 1 s to 2.5 s with it: a request
 accepted at the end of its budget brings audio up to 1.6 s old, and at 1 s
 the older bound was already under the 1.1 s this mode could retain.
 
@@ -884,7 +884,7 @@ No recorded session is long enough to have shown it.
 
 `--reference-clock capture` puts accepted render frames in a bounded ring
 and reads one block out per capture block at a rate within 500 ppm of one
-frame per frame (`lamp_audio::drift`). The rate follows how full the ring
+frame per frame (`pai_audio::drift`). The rate follows how full the ring
 is, slowly: a clock difference is slow and steady and is absorbed; loss is
 fast and is not.
 
@@ -1143,7 +1143,7 @@ With the switch, a yield's request begins at the person's first words:
 - At the commit, first words older than 2.0 s (`FIRST_WORDS_AGE_US`) are
   dropped from the front, and the drop is recorded as
   `input_prefix_sanitized`, reason `first_words_too_old`. The provider
-  refuses audio older than 2.5 s (`lamp_gemini::MAX_INPUT_AGE`), which
+  refuses audio older than 2.5 s (`pai_gemini::MAX_INPUT_AGE`), which
   leaves 0.5 s for the handoff. Only the lead is dropped, never the usual
   pre-roll or the onset, and what is sent keeps its own capture times. The
   reviewer on #936 found a late but legal decision committing a lead 2.52 s
@@ -1360,9 +1360,9 @@ a gap of 250 ms, silence heard).
 Deterministic, no device, no recording:
 
 ```sh
-cargo test --locked -p lamp-audio --lib -- drift duplex evidence
-cargo test --locked -p lamp-voice --lib -- reference turn_taking admission options coordinator::tests::duplex
-cargo test --locked --release -p lamp-voice --lib -- four_virtual_hours
+cargo test --locked -p pai-audio --lib -- drift duplex evidence
+cargo test --locked -p pai-voice --lib -- reference turn_taking admission options coordinator::tests::duplex
+cargo test --locked --release -p pai-voice --lib -- four_virtual_hours
 ```
 
 What the production-path tests in `coordinator/tests/duplex.rs` hold,
@@ -1434,11 +1434,11 @@ On `bc2f1a7df`, each from a source-only export of that commit.
 | Host, x86_64 macOS | `cargo fmt --all -- --check` | clean |
 | Host | `cargo clippy --locked --offline --workspace --all-targets -- -D warnings` | clean |
 | Host | `cargo test --locked --offline --workspace --no-fail-fast -- --test-threads=1` | 1,374 passed, 0 failed, 6 ignored |
-| Host | `cargo build --locked --offline --release -p lamp-voice -p lamp-voice-eval` | built |
-| Emulated Linux/ARM64 | `cargo clippy --locked --offline -p lamp-audio -p lamp-voice --all-targets --target aarch64-unknown-linux-gnu -- -D warnings` | clean |
-| Emulated | `cargo test ... --release -p lamp-audio --lib -- drift duplex evidence --test-threads=1` | 21 passed |
-| Emulated | `cargo test ... --release -p lamp-voice --lib -- reference turn_taking admission options coordinator::tests::duplex --test-threads=1` | 100 passed, 1 ignored |
-| Emulated | `cargo build ... --release -p lamp-voice --bins --examples`, then `file` | `lamp-voice`, `reference_pace` and `duplex_lab` are aarch64 ELF |
+| Host | `cargo build --locked --offline --release -p pai-voice -p pai-voice-eval` | built |
+| Emulated Linux/ARM64 | `cargo clippy --locked --offline -p pai-audio -p pai-voice --all-targets --target aarch64-unknown-linux-gnu -- -D warnings` | clean |
+| Emulated | `cargo test ... --release -p pai-audio --lib -- drift duplex evidence --test-threads=1` | 21 passed |
+| Emulated | `cargo test ... --release -p pai-voice --lib -- reference turn_taking admission options coordinator::tests::duplex --test-threads=1` | 100 passed, 1 ignored |
+| Emulated | `cargo build ... --release -p pai-voice --bins --examples`, then `file` | `lamp-voice`, `reference_pace` and `duplex_lab` are aarch64 ELF |
 
 The four-hour test ran on the host in a release build at `b09f69767`;
 `reference.rs` and `drift.rs` are the same in `bc2f1a7df`.

@@ -229,7 +229,7 @@ fn a_held_person_change_cannot_leave_the_previous_persons_note_cached() {
 fn scope() -> RequestScope {
     RequestScope::new(
         RequestKey {
-            worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
             session: 1,
             request: 1,
         },
@@ -433,7 +433,7 @@ fn a_kept_name_recovers_after_a_failed_refresh_without_another_keep() {
         note
     };
     assert!(!sessions.frozen(false, start, ask).contains("Pippa"));
-    let call = lamp_gemini::ToolCall {
+    let call = pai_gemini::ToolCall {
         id: "kept-name".into(),
         name: crate::remember::REMEMBER.into(),
         args: json!({"text":"My name is Pippa"}),
@@ -686,7 +686,7 @@ fn a_non_held_person_change_bypasses_the_failed_persons_backoff() {
     let make_scope = |request, name| {
         RequestScope::new(
             RequestKey {
-                worker: lamp_turn_owner::BootId::new([8; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([8; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -1041,7 +1041,7 @@ impl Drop for Turns {
 fn scoped(request: u64, snapshot: ScopeSnapshot) -> RequestScope {
     RequestScope::new(
         RequestKey {
-            worker: lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
             session: 1,
             request,
         },

@@ -134,7 +134,7 @@ fn a_chunk_refused_on_a_lapse_cuts_the_answer_and_any_other_refusal_fails() {
     let refused = |answer: &Answer, lapsed: bool| WorkerEvent::PlaybackRejected {
         turn: answer.affected.turn(),
         sequence: 7,
-        reason: lamp_turn_owner::Error::ExpiredState.to_string(),
+        reason: pai_turn_owner::Error::ExpiredState.to_string(),
         lapsed,
     };
     let mut answer = Answer::new();

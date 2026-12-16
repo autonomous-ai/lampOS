@@ -4,7 +4,7 @@
 //! opens no device and no connection, and the sound never leaves the Mac.
 //!
 //! ```text
-//! cargo run --release -p lamp-name --example stop_words_replay -- \
+//! cargo run --release -p pai-name --example stop_words_replay -- \
 //!     --models MODELS_DIR [--stop-least 0.5[,0.9…]] [--after-ms 1000] \
 //!     [--lamp-audio BIN] [--workspace DIR] BUNDLE[:PLAYS] ...
 //! ```
@@ -41,7 +41,7 @@
 //!   line starts: neither a catch nor false.
 //! - **A false stop:** one outside every line's window, and a second or more
 //!   before every line's start.
-use lamp_name::{
+use pai_name::{
     hear::{Hearer, STEP, WINDOW},
     quiet::{LEAD, Models, Quiet},
     said::Stops,
@@ -623,7 +623,7 @@ mod tests {
     //! them, and the counting; not what `stop.onnx` hears, which needs the
     //! models (not in the repository) and a recording.
     use super::*;
-    use lamp_name::hear::Score;
+    use pai_name::hear::Score;
 
     /// Scores each step by its loudest sample: 0.99 for a burst, else 0.01.
     #[derive(Default)]

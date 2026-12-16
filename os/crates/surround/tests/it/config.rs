@@ -1,4 +1,4 @@
-use lamp_surround::{atomic, config::*};
+use pai_surround::{atomic, config::*};
 use std::{
     fs,
     os::unix::fs::{PermissionsExt, symlink},
@@ -64,7 +64,7 @@ fn unknown_fields_and_versions_fail_without_echoing_private_input() {
 #[test]
 fn provider_validation_reuses_known_thinking_and_context_constraints() {
     let mut p = payload();
-    p.thinking_level = Some(lamp_gemini::ThinkingLevel::Low);
+    p.thinking_level = Some(pai_gemini::ThinkingLevel::Low);
     assert!(p.validate().is_err());
     p.thinking_level = None;
     p.thinking_budget = Some(32_769);

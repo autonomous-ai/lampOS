@@ -3,7 +3,7 @@
 //!
 //! The door never opens the microphone. The ears own it, and with
 //! `LAMP_BUS_AUDIO=on` they publish what it hears on `mic1/audio`
-//! (`lamp_msgs::Audio`: mono 16 kHz S16LE, one 320-sample block every
+//! (`pai_msgs::Audio`: mono 16 kHz S16LE, one 320-sample block every
 //! 20 ms). The door subscribes to that topic only while a stream is on, on
 //! one thread for every stream, and lets the subscription go when the last
 //! one ends, so an idle door costs nothing. Each block goes to each stream
@@ -61,12 +61,12 @@ const PRIVATE: &str = "the lamp is private";
 const LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// Where the sound comes from: each block's payload as the ears made it
-/// (`lamp_msgs::Audio::block`), or none within `wait`.
+/// (`pai_msgs::Audio::block`), or none within `wait`.
 pub trait Heard: Send {
     fn next(&mut self, wait: Duration) -> io::Result<Option<Vec<u8>>>;
 }
 
-impl Heard for lamp_bus::Subscriber {
+impl Heard for pai_bus::Subscriber {
     fn next(&mut self, wait: Duration) -> io::Result<Option<Vec<u8>>> {
         Ok(self.recv(wait)?.map(|message| message.payload))
     }
@@ -76,7 +76,7 @@ impl Heard for lamp_bus::Subscriber {
 pub type Listen = Arc<dyn Fn() -> io::Result<Box<dyn Heard>> + Send + Sync>;
 
 /// [`TOPIC`] on the bus, subscribed as `control`.
-pub fn on_bus(bus: lamp_bus::Bus) -> Listen {
+pub fn on_bus(bus: pai_bus::Bus) -> Listen {
     Arc::new(move || {
         let subscriber = bus.subscribe(TOPIC, "control")?;
         Ok(Box::new(subscriber) as Box<dyn Heard>)
@@ -327,7 +327,7 @@ fn listen(
             return end_all(why);
         }
         let block = match heard.next(LOOK_EVERY) {
-            Ok(Some(payload)) => lamp_msgs::Audio::split(&payload)
+            Ok(Some(payload)) => pai_msgs::Audio::split(&payload)
                 .ok()
                 .map(|(audio, samples)| (audio, samples.to_vec())),
             Ok(None) => None,
@@ -493,10 +493,10 @@ mod tests {
     }
 
     fn block(sequence: u64) -> Vec<u8> {
-        lamp_msgs::Audio {
+        pai_msgs::Audio {
             sample_rate: 16_000,
             channels: 1,
-            sample_format: lamp_msgs::Audio::S16LE.to_owned(),
+            sample_format: pai_msgs::Audio::S16LE.to_owned(),
             sequence,
         }
         .block(&[7u8; 640])

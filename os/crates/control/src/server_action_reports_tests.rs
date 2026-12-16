@@ -2,8 +2,8 @@
 use super::*;
 use crate::protocol::{Error, ErrorCode, StateKind};
 use crate::session::{Pending, Reply};
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::{ActionDone, ActionOutcome, ActionReason};
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{ActionDone, ActionOutcome, ActionReason};
 use std::collections::VecDeque;
 use std::os::unix::fs::MetadataExt as _;
 

@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use lamp_vision_eval::{
+use pai_vision_eval::{
     agree::{self, Agreement},
     bands::{self, Bands},
     input::{Input, STOP},
@@ -96,7 +96,7 @@ impl Timeline {
     }
 
     fn now() -> (u64, u64) {
-        (unix_ms(), lamp_ipc::monotonic_us())
+        (unix_ms(), pai_ipc::monotonic_us())
     }
 
     /// A step began for `person`.

@@ -28,8 +28,8 @@
 //! words socket in monitor mode ([`crate::words`], [`Timeline::take_words`]),
 //! and are kept only with words on.
 use crate::{history::Counts, watch::plain};
-use lamp_bus::Message;
-use lamp_msgs::{
+use pai_bus::Message;
+use pai_msgs::{
     AgentState, DecisionKind, HandStage, Light, LineBy, SaidLine, SkillEvent, SkillStage,
     SkillTask, SkillTaskStage, Speech, StepKind, TASK_STEP_MOST_ANSWER_BYTES, TaskStatus, TaskStep,
     TurnVerdict, VoiceDecision, VoiceExchange, VoiceTurn, cut_whole_chars,
@@ -868,7 +868,7 @@ impl Timeline {
     /// the bus with no words and from the words socket with them, in
     /// either order: the one with words stays.
     pub fn exchanged(&mut self, mut exchange: VoiceExchange, at: u64) {
-        exchange.calls.truncate(lamp_msgs::EXCHANGE_MOST_CALLS);
+        exchange.calls.truncate(pai_msgs::EXCHANGE_MOST_CALLS);
         for call in &mut exchange.calls {
             call.name = plain(&call.name);
         }
@@ -1132,7 +1132,7 @@ mod tests {
         SaidLine {
             text: text.into(),
             by,
-            source: lamp_msgs::LineSource::Reply,
+            source: pai_msgs::LineSource::Reply,
             app: None,
             request,
             cut: false,
@@ -1214,7 +1214,7 @@ mod tests {
         let (sender, kept) = std::sync::mpsc::sync_channel(crate::history::QUEUE);
         let mut timeline = Timeline::new(false);
         timeline.keep_history(sender, Vec::new(), Arc::default());
-        let progress = lamp_msgs::TaskProgress {
+        let progress = pai_msgs::TaskProgress {
             task: 102,
             engine: "hermes".into(),
             state: AgentState::Working,
@@ -1269,7 +1269,7 @@ mod tests {
         // Task 102 settles: its card is over, and kept.
         timeline.task_status(
             TaskStatus {
-                settled: vec![lamp_msgs::TaskSettled {
+                settled: vec![pai_msgs::TaskSettled {
                     task: 102,
                     engine: "hermes".into(),
                     state: AgentState::Idle,
@@ -1300,7 +1300,7 @@ mod tests {
             run: 1,
             tasks: Vec::new(),
             unread: Vec::new(),
-            settled: vec![lamp_msgs::TaskSettled {
+            settled: vec![pai_msgs::TaskSettled {
                 task,
                 engine: "openclaw".into(),
                 state: AgentState::Idle,
@@ -1324,7 +1324,7 @@ mod tests {
                 1,
                 5,
                 Some("openclaw"),
-                lamp_msgs::HandStage::Started,
+                pai_msgs::HandStage::Started,
             )),
         );
         timeline.add(1, 1_200, Step::Said(None));
@@ -1348,7 +1348,7 @@ mod tests {
                     request,
                     request + 1_000,
                     Some("openclaw"),
-                    lamp_msgs::HandStage::Started,
+                    pai_msgs::HandStage::Started,
                 )),
             );
             timeline.task_status(settled(request + 1_000, at), at);
@@ -1378,10 +1378,10 @@ mod tests {
     }
 
     fn exchange(request: u64, words: bool) -> VoiceExchange {
-        let of = lamp_msgs::ExchangeWords::of;
+        let of = pai_msgs::ExchangeWords::of;
         let exchange = VoiceExchange {
             request,
-            calls: vec![lamp_msgs::ExchangeCall {
+            calls: vec![pai_msgs::ExchangeCall {
                 name: "weather".into(),
                 args: Some(of("{}")),
                 result: Some(of("Warm")),

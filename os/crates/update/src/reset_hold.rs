@@ -28,7 +28,7 @@ use std::{
 };
 
 /// lamp-setup's reset journal: there from the reset's start until its wipe is done
-/// (`lamp_setup::reset::PRODUCT_JOURNAL`).
+/// (`pai_setup::reset::PRODUCT_JOURNAL`).
 pub const JOURNAL: &str = "/var/lib/lampos-setup/reset.json";
 /// A journal this young is a reset begun now, whatever the marker says.
 pub const JOURNAL_FRESH_S: u64 = 60;

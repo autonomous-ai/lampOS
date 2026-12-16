@@ -4,7 +4,7 @@
 //! the lamp's daily log jobs began, on an "authority snapshot has expired".
 //! Every loop of the voice that holds an authority renews it against a lease
 //! of 250 ms, 100 ms during a turn, so some loop was held past that. Log lines
-//! cannot be it: they go through [`lamp_ipc::log_relay`] and never wait. This
+//! cannot be it: they go through [`pai_ipc::log_relay`] and never wait. This
 //! says which loop it was, and what held it.
 //!
 //! Each timed loop wraps a pass in [`Stalls::begin`]. A pass's own work of
@@ -304,7 +304,7 @@ impl<C: Counters> Stalls<C> {
             if gap >= OVER {
                 on.send(Record {
                     kind: Kind::Gap,
-                    began_us: lamp_ipc::monotonic_us().saturating_sub(gap.as_micros() as u64),
+                    began_us: pai_ipc::monotonic_us().saturating_sub(gap.as_micros() as u64),
                     took: gap,
                     thread: thread.since(before),
                     lost_before: 0,
@@ -313,7 +313,7 @@ impl<C: Counters> Stalls<C> {
         }
         Pass {
             stalls: self,
-            began: Some((now, thread, lamp_ipc::monotonic_us())),
+            began: Some((now, thread, pai_ipc::monotonic_us())),
         }
     }
 }
@@ -427,7 +427,7 @@ fn record(role: &'static str, path: &Path, records: Receiver<Record>, mut system
                     if samples.len() == SAMPLES {
                         samples.pop_front();
                     }
-                    samples.push_back((lamp_ipc::monotonic_us(), now));
+                    samples.push_back((pai_ipc::monotonic_us(), now));
                 }
                 continue;
             }

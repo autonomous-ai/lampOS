@@ -1,4 +1,4 @@
-use lamp_surround::startup::*;
+use pai_surround::startup::*;
 
 fn spec(component: Component) -> ComponentConfig {
     ComponentConfig {

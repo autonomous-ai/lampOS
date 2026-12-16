@@ -1,11 +1,11 @@
 //! Optional direct camera context. One attempt per submitted input, one frame
 //! buffer, no waiting for vision on the audio path, and no reconnect replay.
 use crate::{camera_config::CameraConfig, camera_worker::FRAME_SOCKET, process::parse_boot};
-use lamp_camera::frames::{FrameClient, FrameMeta, Role};
-use lamp_gemini::{
+use pai_camera::frames::{FrameClient, FrameMeta, Role};
+use pai_gemini::{
     Connect, ImageOffer, ImageRefusal, ImageRevocation, RequestId, SessionId, Supervisor,
 };
-use lamp_turn_owner::{BootId, BoundaryGuard, CameraGrant, MonoTime};
+use pai_turn_owner::{BootId, BoundaryGuard, CameraGrant, MonoTime};
 use serde::{Deserialize, Serialize};
 use std::{
     io,
@@ -76,7 +76,7 @@ impl Source {
             height.parse().map_err(|_| invalid())?,
             size.parse().map_err(|_| invalid())?,
         );
-        lamp_camera::SourceId::new(source).map_err(io::Error::other)?;
+        pai_camera::SourceId::new(source).map_err(io::Error::other)?;
         if !(1..=640).contains(&width)
             || !(1..=480).contains(&height)
             || !(4..=1024 * 1024).contains(&max_frame_bytes)
@@ -305,9 +305,9 @@ impl ContextDelivery {
     pub fn export(&mut self, turn: Option<Turn>, guard: &mut BoundaryGuard, sink: &impl ImageSink) {
         // Sampling Instant between host samples permits a conservative mapping:
         // subtract age from the *later* host sample, never make the frame newer.
-        let before = lamp_ipc::monotonic_us();
+        let before = pai_ipc::monotonic_us();
         let instant = Instant::now();
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         self.export_at(turn, guard, sink, before, at, instant);
     }
 
@@ -335,7 +335,7 @@ impl ContextDelivery {
             Some(Outcome::Expired)
         } else if !sink.connected_for(attempt.turn.request) {
             Some(Outcome::ConnectionChanged)
-        } else if self.jpeg.len() > lamp_gemini::MAX_IMAGE_BYTES {
+        } else if self.jpeg.len() > pai_gemini::MAX_IMAGE_BYTES {
             Some(Outcome::Oversize)
         } else if self.grant != Some(frame.grant)
             || frame.camera_worker != self.source.camera

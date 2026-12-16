@@ -1,5 +1,5 @@
 //! The end-of-speech wait is the caller's explicit choice, within bounds.
-use lamp_voice::activity::{Activity, ObservedAudio, TurnDetector};
+use pai_voice::activity::{Activity, ObservedAudio, TurnDetector};
 
 fn frame(sequence: u64) -> ObservedAudio {
     ObservedAudio {

@@ -6,7 +6,7 @@
 //! hour from the run.
 //!
 //! - **The words are the skill's**, fixed when it loads, with the limits a
-//!   made skill's say has (`lamp_voice::made_skill::say_text`): at most
+//!   made skill's say has (`pai_voice::made_skill::say_text`): at most
 //!   [`MOST_WORDS_CHARS`] characters, one or two sentences, no web address,
 //!   no quotes, braces or backticks, and no control or format character.
 //!   Never a model's words at run time.
@@ -34,16 +34,16 @@ pub const MOST_A_DAY: usize = 3;
 /// The window [`MOST_A_DAY`] counts in.
 pub const DAY_US: u64 = 86_400_000_000;
 /// The longest reminder's words, in characters: 120, a made skill's say's
-/// bound when #6066 set it (`lamp_voice::made_skill::MOST_SAY_TEXT_CHARS`,
+/// bound when #6066 set it (`pai_voice::made_skill::MOST_SAY_TEXT_CHARS`,
 /// 300 since #7245). Not raised with it: the schedule keeps a reminder's
 /// text in at most [`MOST_WORDS_BYTES`] bytes, which 120 Vietnamese
 /// letters, under 2.5 bytes each as written, stay within.
 pub const MOST_WORDS_CHARS: usize = 120;
 /// The schedule's own bound on a reminder's text, in bytes
-/// (`lamp_schedule::engine::MAX_TEXT_BYTES`): the one wire bound under the
+/// (`pai_schedule::engine::MAX_TEXT_BYTES`): the one wire bound under the
 /// characters, checked here so words the schedule would refuse at run time
 /// refuse the skill when it loads, never later in silence.
-pub const MOST_WORDS_BYTES: usize = lamp_schedule::engine::MAX_TEXT_BYTES;
+pub const MOST_WORDS_BYTES: usize = pai_schedule::engine::MAX_TEXT_BYTES;
 /// The shortest `every`, as the schedule keeps one (`lamp-schedule`'s
 /// `MIN_EVERY_MINUTES`).
 pub const LEAST_EVERY_MINUTES: u32 = 15;
@@ -227,7 +227,7 @@ fn is_format(c: char) -> bool {
 
 /// A reminder's words, trimmed, if they are plain text a person hears as
 /// written: the rules of a made skill's say
-/// (`lamp_voice::made_skill::say_text`).
+/// (`pai_voice::made_skill::say_text`).
 pub fn plain_words(text: &str) -> Option<String> {
     let text = text.trim();
     let lower = text.to_lowercase();
@@ -429,11 +429,11 @@ mod tests {
         // bounds (#7977).
         assert_eq!(
             MOST_WORDS_CHARS,
-            lamp_voice::made_skill::MOST_REMIND_WORDS_CHARS
+            pai_voice::made_skill::MOST_REMIND_WORDS_CHARS
         );
         assert_eq!(
             MOST_WORDS_BYTES,
-            lamp_voice::made_skill::MOST_REMIND_WORDS_BYTES
+            pai_voice::made_skill::MOST_REMIND_WORDS_BYTES
         );
     }
 

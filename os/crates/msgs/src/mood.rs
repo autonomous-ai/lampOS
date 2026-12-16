@@ -1,7 +1,7 @@
 //! The creature's temporary inner state. These values describe manner only;
 //! they never grant microphone, camera, speech, motion or listening authority.
 use crate::{ClockStamp, Invalid};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -239,14 +239,14 @@ impl MoodState {
     /// The breath at `now_us` in a bus message: only from source `mood`,
     /// unexpired, checked, and as [`Self::breath_at`] says. Every reader of
     /// the breath takes it here, so none reads it differently.
-    pub fn breath_in(message: &lamp_bus::Message, now_us: u64) -> Option<(f64, f32)> {
+    pub fn breath_in(message: &pai_bus::Message, now_us: u64) -> Option<(f64, f32)> {
         Self::fresh_in(message, now_us)?.breath_at(now_us)
     }
 
     /// The state in a bus message if it holds at `now_us`: from source
     /// `mood`, unexpired, checked, stamped no later than now and within its
     /// [`MOOD_STATE_TTL_US`]. Every reader takes Mood's state here.
-    pub fn fresh_in(message: &lamp_bus::Message, now_us: u64) -> Option<Self> {
+    pub fn fresh_in(message: &pai_bus::Message, now_us: u64) -> Option<Self> {
         if message.expired || message.header.source != "mood" {
             return None;
         }

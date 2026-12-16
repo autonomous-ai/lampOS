@@ -290,7 +290,7 @@ and none of the skills' own (`crate::use_skill`):
   the cascade (`LAMP_VOICE_ROUTE=second`) tells it in each turn's system
   message.
 - **`when` lines** (#6218). The tools file gives a `when` beside its tools
-  (`lamp_skills::tools_file`): by tool, a line of at most 200 bytes. It comes
+  (`pai_skills::tools_file`): by tool, a line of at most 200 bytes. It comes
   from `SKILL.md`'s `when:`, a `[stop]`'s `when`, or `stay_plugged_in`'s own
   line, and says when to call the skill and when not. It also keeps what the
   lamp says or doesn't say as it calls (the first builder's ruling: a realtime
@@ -760,9 +760,9 @@ neither is `reports_stop` nor any of the actions part's (the first builder,
 on #2644): the cut takes the second route's fetch, then its time
 elsewhere, then `reports_state` (reading reports' state is rare), then the
 skills' functions that are not a core skill's, the last first (the skills'
-tools file lists them by name, `lamp_skills::tools_file`), then the
+tools file lists them by name, `pai_skills::tools_file`), then the
 weather, then the search (`chat_cut`). A Live session's bound is 32
-(`lamp_gemini::MAX_TOOLS`); the second route's chat requests have their
+(`pai_gemini::MAX_TOOLS`); the second route's chat requests have their
 own, 64 (`second_provider::MAX_TOOLS`, 48 from 22 Oct, when Live's bound
 had left out the time, the light scenes and the search on lamp-4ace, until
 #7433, when a product lamp's 52 were past it). On the product's
@@ -823,7 +823,7 @@ or `{"error":"My clock could not be read just now."}`. Unlike
 
 With `LAMP_KERNEL_CLOCK=on` as well (#830, [offline.md](offline.md)) the
 voice first asks the kernel whether the clock is set
-(`lamp_ipc::clock_synced`, as `timedatectl`'s `NTPSynchronized`). While it
+(`pai_ipc::clock_synced`, as `timedatectl`'s `NTPSynchronized`). While it
 is not, `the_time` answers `{"error":"My clock has not been set yet, so I do
 not know the time or the date right now."}` and a new session is told that
 its clock has not been set, that it does not know the time or the date, and
@@ -1084,7 +1084,7 @@ and made up what became of the work. Two causes, both mended:
   every function of the voice's own with all its switches on.
   **Each route has its own bound for a description (#8756, the first
   builder's ruling).** Gemini Live keeps 1,024 bytes
-  (`lamp_gemini::MOST_DESCRIPTION_BYTES`, `Tool::validate`): in a Live
+  (`pai_gemini::MOST_DESCRIPTION_BYTES`, `Tool::validate`): in a Live
   session one longer is left out, with its line at start, as above. The
   second route, the product's since 19 Oct, tells DeepSeek through the relay
   the descriptions as they are (`second_provider::net::chat`), held to its

@@ -11,7 +11,7 @@ fn consent(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         std::env::temp_dir().join(format!("live-desk-noticing-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join(lamp_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
+    std::fs::write(folder.join(pai_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
     let path = crate::onboarding::seen_activity_beside(&folder.join("room-sounds.json"));
     (folder, path)
 }
@@ -90,15 +90,15 @@ async fn a_heard_line_naming_the_looking_is_told_the_state_before_its_end() {
     assert_eq!(on, crate::seen_yes::state_note_at(&path, true));
     assert!(on.contains("on by default"), "{on}");
     for (key, file) in [
-        (lamp_msgs::consent::SEEN_ACTIVITY, path.clone()),
+        (pai_msgs::consent::SEEN_ACTIVITY, path.clone()),
         (
-            lamp_msgs::consent::FACE_EXPRESSIONS,
+            pai_msgs::consent::FACE_EXPRESSIONS,
             crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json")),
         ),
     ] {
         std::fs::write(
             file,
-            lamp_msgs::consent::no_bytes(key, 5, lamp_msgs::consent::BY_VOICE),
+            pai_msgs::consent::no_bytes(key, 5, pai_msgs::consent::BY_VOICE),
         )
         .unwrap();
     }
@@ -147,7 +147,7 @@ async fn a_written_turn_is_told_nothing() {
     let mut dial = rig.ready().await;
     let owner = rig
         .owner
-        .admit(real_time(), lamp_turn_owner::AdmittedInput::NewTurn)
+        .admit(real_time(), pai_turn_owner::AdmittedInput::NewTurn)
         .unwrap();
     let news = owner.turn();
     rig.publish();

@@ -873,7 +873,7 @@ pub const APP_CALLER_USER: &str = "lampos";
 /// [`APP_CALLER_UNIT`] run as `cloud_uid`, the uid of [`APP_CALLER_USER`]
 /// (the voice runs as root, so never its own uid: Thirteen's P1 on #5985);
 /// a caller whose unit can't be read, or no such user, is refused.
-pub fn app_caller_may(caller: Option<&lamp_ipc::caller::Caller>, cloud_uid: Option<u32>) -> bool {
+pub fn app_caller_may(caller: Option<&pai_ipc::caller::Caller>, cloud_uid: Option<u32>) -> bool {
     caller.is_some_and(|caller| {
         Some(caller.uid) == cloud_uid && caller.unit.as_deref() == Some(APP_CALLER_UNIT)
     })
@@ -881,8 +881,8 @@ pub fn app_caller_may(caller: Option<&lamp_ipc::caller::Caller>, cloud_uid: Opti
 
 /// [`app_caller_may`] with [`APP_CALLER_USER`]'s uid read now: the
 /// socket's check on a lamp.
-pub fn app_caller_is_lamp_cloud(caller: Option<&lamp_ipc::caller::Caller>) -> bool {
-    app_caller_may(caller, lamp_ipc::caller::uid_named(APP_CALLER_USER))
+pub fn app_caller_is_lamp_cloud(caller: Option<&pai_ipc::caller::Caller>) -> bool {
+    app_caller_may(caller, pai_ipc::caller::uid_named(APP_CALLER_USER))
 }
 
 /// Listen at `path`, opened to `group` if given, on a thread of its own,
@@ -895,7 +895,7 @@ pub fn serve(
     keeping: made_skill::Keeping,
     asks: Option<crate::say::OwnAsks>,
     chat: ChatFrom,
-    caller_may: fn(Option<&lamp_ipc::caller::Caller>) -> bool,
+    caller_may: fn(Option<&pai_ipc::caller::Caller>) -> bool,
 ) -> io::Result<()> {
     // Before any ask is taken: none made now is this process's.
     cut_by_restart(&keeping.directory);
@@ -914,7 +914,7 @@ fn accept(
     keeping: &made_skill::Keeping,
     asks: Option<&crate::say::OwnAsks>,
     chat: ChatFrom,
-    caller_may: fn(Option<&lamp_ipc::caller::Caller>) -> bool,
+    caller_may: fn(Option<&pai_ipc::caller::Caller>) -> bool,
 ) {
     // A skill added from a file (`LAMP_SKILL_UPLOAD=on`), on this socket.
     let upload = crate::upload_skill::from_environment();
@@ -926,7 +926,7 @@ fn accept(
         // Only lamp-cloud, for the app (App Only's P2 on #5985): with no
         // spoken yes, any other part in the socket's group could put a
         // skill on with no person; closed with no answer.
-        let caller = lamp_ipc::caller::of_stream(&stream);
+        let caller = pai_ipc::caller::of_stream(&stream);
         if !caller_may(caller.as_ref()) {
             eprintln!(
                 "lamp-voice: the app-make socket refused a caller that isn't {APP_CALLER_UNIT}"
@@ -1003,14 +1003,14 @@ mod tests {
     /// other part, another user or a caller not read is refused.
     #[test]
     fn only_lamp_cloud_may_ask_the_app_make_socket() {
-        let caller = |unit: Option<&str>, uid| lamp_ipc::caller::Caller {
+        let caller = |unit: Option<&str>, uid| pai_ipc::caller::Caller {
             pid: 1,
             uid,
             unit: unit.map(str::to_owned),
         };
         // lamp-cloud runs as `lampos` (990 here), the voice as root (0):
         // taken by lampos's uid, never the voice's own (Thirteen's P1).
-        let lampos = lamp_ipc::caller::uid_in_passwd(
+        let lampos = pai_ipc::caller::uid_in_passwd(
             "root:x:0:0::/root:/bin/sh\nlampos:x:990:990::/var/lib/lampos:/usr/sbin/nologin\n",
             APP_CALLER_USER,
         );

@@ -1,8 +1,8 @@
-use lamp_msgs::{Log, LogLevel, declaration_of, first_topics, logging_topics};
+use pai_msgs::{Log, LogLevel, declaration_of, first_topics, logging_topics};
 
 #[test]
 fn logging_reexports_the_canonical_type_without_changing_the_original_catalogue() {
-    let log: lamp_bus::logging::Log = Log {
+    let log: pai_bus::logging::Log = Log {
         part: "body".into(),
         level: LogLevel::Info,
         code: "ready".into(),

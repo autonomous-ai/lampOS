@@ -1,6 +1,6 @@
-use lamp_audio::{EchoProcessor, ownership::QueuedRange};
-use lamp_ipc::monotonic_us;
-use lamp_voice::{
+use pai_audio::{EchoProcessor, ownership::QueuedRange};
+use pai_ipc::monotonic_us;
+use pai_voice::{
     process::{SessionDirectory, new_boot},
     reference::{PRIME_FRAMES, PrimeBarrier, ReferenceAssembly},
     transport::ReferenceChannels,

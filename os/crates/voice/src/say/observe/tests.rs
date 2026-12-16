@@ -1,7 +1,7 @@
 use super::*;
 use crate::say::{self, Answer, Asked, Folders, Recordings};
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::{ActionCaller, ActionDone, ActionServer};
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{ActionCaller, ActionDone, ActionServer};
 use serde_json::{Value, json};
 use std::{
     fs,

@@ -330,7 +330,7 @@ async fn a_light_gone_and_back_three_times_in_a_conversation_renews_once() {
 /// happens to land in.
 #[tokio::test]
 async fn the_light_back_renews_at_the_first_short_gap_between_owned_turns() {
-    use lamp_turn_owner::AdmittedInput;
+    use pai_turn_owner::AdmittedInput;
     let _clock = logical_clock();
     let folder = Folder::new("short-gap");
     let (mut rig, given) = rig_looking(&folder, talking, Duration::from_millis(500));

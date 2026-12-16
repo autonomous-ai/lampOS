@@ -8,8 +8,8 @@
 //! It answers lamp-control's requests as lamp-tasks does, on
 //! `DIR/tasks/request.sock` (`status`, `targets`) and `DIR/tasks/app.sock`
 //! (`prepare`, `confirm`), one JSON line each way.
-use lamp_bus::Bus;
-use lamp_msgs::{StepKind, TaskSettled, TaskStatus, TaskStep};
+use pai_bus::Bus;
+use pai_msgs::{StepKind, TaskSettled, TaskStatus, TaskStep};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{self, BufRead as _, BufReader, Write as _};
@@ -93,8 +93,8 @@ fn answer(
     stream: UnixStream,
     on_app: bool,
     store: &Mutex<Store>,
-    steps: &Arc<Mutex<lamp_bus::Publisher>>,
-    status: &Arc<Mutex<lamp_bus::Publisher>>,
+    steps: &Arc<Mutex<pai_bus::Publisher>>,
+    status: &Arc<Mutex<pai_bus::Publisher>>,
 ) -> io::Result<()> {
     stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
@@ -166,8 +166,8 @@ fn reply(
 fn tell(
     task: u64,
     text: String,
-    steps: Arc<Mutex<lamp_bus::Publisher>>,
-    status: Arc<Mutex<lamp_bus::Publisher>>,
+    steps: Arc<Mutex<pai_bus::Publisher>>,
+    status: Arc<Mutex<pai_bus::Publisher>>,
 ) {
     std::thread::spawn(move || {
         let now_ms = || {
@@ -191,7 +191,7 @@ fn tell(
         };
         std::thread::sleep(Duration::from_secs(1));
         let _ = steps.lock().expect("steps").publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &step(
                 1,
                 StepKind::Call,
@@ -202,7 +202,7 @@ fn tell(
         );
         std::thread::sleep(Duration::from_secs(1));
         let _ = steps.lock().expect("steps").publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &step(
                 2,
                 StepKind::Reply,
@@ -213,7 +213,7 @@ fn tell(
         );
         std::thread::sleep(Duration::from_secs(1));
         let _ = status.lock().expect("status").publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &TaskStatus {
                 store_id: STORE.to_owned(),
                 run: 1,
@@ -222,7 +222,7 @@ fn tell(
                 settled: vec![TaskSettled {
                     task,
                     engine: "openclaw".to_owned(),
-                    state: lamp_msgs::AgentState::Idle,
+                    state: pai_msgs::AgentState::Idle,
                     settled: true,
                     at_unix_ms: now_ms(),
                 }],

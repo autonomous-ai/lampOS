@@ -1,7 +1,7 @@
 //! Content-free command receipts, emitted only after the final reply attempt.
 use super::{Outcome, Request, Words};
-use lamp_ipc::actions_done::{Call, Reporter};
-use lamp_msgs::{ActionOutcome, ActionReason};
+use pai_ipc::actions_done::{Call, Reporter};
+use pai_msgs::{ActionOutcome, ActionReason};
 use std::{io::Write, os::unix::net::UnixStream};
 
 type Result = (ActionOutcome, Option<ActionReason>);

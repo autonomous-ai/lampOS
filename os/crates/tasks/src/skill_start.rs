@@ -389,7 +389,7 @@ pub struct Kernel;
 
 impl Peers for Kernel {
     fn peer(&self, stream: &UnixStream) -> Option<Peer> {
-        lamp_ipc::caller::of_stream(stream).map(|caller| Peer {
+        pai_ipc::caller::of_stream(stream).map(|caller| Peer {
             pid: caller.pid,
             uid: caller.uid,
         })

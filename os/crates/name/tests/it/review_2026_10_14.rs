@@ -1,12 +1,12 @@
 //! Review of what changed on the night of 2026-10-14
 //! (`docs/voice-review-2026-10-14.md`): tests only.
 //!
-//! When a run of scores is one hearing of the name (`lamp_name::said`),
+//! When a run of scores is one hearing of the name (`pai_name::said`),
 //! with the clock passed in.
 //!
 //! The tests whose names begin `review_` show a fault and fail today. The
 //! ones that begin `review_sound_` are edges that were tried and held.
-use lamp_name::said::{GAP, Hearings};
+use pai_name::said::{GAP, Hearings};
 use std::time::{Duration, Instant};
 
 fn ms(n: u64) -> Duration {

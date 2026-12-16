@@ -3,7 +3,7 @@
 //! Bus snapshots and nested entries accept additive fields. Private socket
 //! commands use separate strict types in Actions.
 use crate::{ClockStamp, Invalid};
-use lamp_bus::{Declaration, Kind, Message};
+use pai_bus::{Declaration, Kind, Message};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, time::Duration};
 
@@ -129,13 +129,13 @@ impl OutputCaps {
             || header.source != Self::SOURCE
             || header.type_name.as_deref() != Some(Self::TYPE)
             || header.kind != Kind::Latest
-            || header.enc != lamp_bus::JSON
+            || header.enc != pai_bus::JSON
             || header.expires_ms != Some(OUTPUT_CAPS_FRESH_US / 1_000)
             || message.payload.len() > OUTPUT_CAPS_MAX_BYTES
             || (output_caps_clock_known(now_unix_ms)
                 && (message.expired
                     || header.expired_at(now_unix_ms)
-                    || header.at_unix_ms > now_unix_ms.saturating_add(lamp_bus::EXPIRY_GRACE_MS)))
+                    || header.at_unix_ms > now_unix_ms.saturating_add(pai_bus::EXPIRY_GRACE_MS)))
         {
             return Err(Invalid("invalid output caps envelope".into()));
         }

@@ -1,12 +1,12 @@
 //! Nine's FORMAT 2 reader through the helper's own: a package made and signed
 //! here with a TEST key (no file is committed), read, mapped and installed.
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lamp_apps::install::install;
-use lamp_apps::layout::Layout;
-use lamp_apps::package::{PackageReader, sha256_hex};
-use lamp_apps::skills_reader::SkillsReader;
-use lamp_apps::testing::{FakeCompanions, FakeEffects, FakeYes};
-use lamp_apps::yes::{Op, YesKey};
+use pai_apps::install::install;
+use pai_apps::layout::Layout;
+use pai_apps::package::{PackageReader, sha256_hex};
+use pai_apps::skills_reader::SkillsReader;
+use pai_apps::testing::{FakeCompanions, FakeEffects, FakeYes};
+use pai_apps::yes::{Op, YesKey};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
 const APP: &[u8] = b"print('hello')\n";
@@ -56,7 +56,7 @@ fn package_built(signer: &Ed25519KeyPair, skills: &[&str], extra: serde_json::Va
     }
     let manifest = serde_json::to_vec_pretty(&value).unwrap();
     let signature = serde_json::to_vec(&serde_json::json!({
-        "key": lamp_update::manifest::fingerprint(&public(signer)),
+        "key": pai_update::manifest::fingerprint(&public(signer)),
         "signature": STANDARD.encode(signer.sign(&manifest).as_ref()),
     }))
     .unwrap();
@@ -99,8 +99,8 @@ fn a_signed_sample_is_read_and_mapped() {
     assert!(package.skills.is_empty());
     assert!(package.files.contains_key("src/store_test_app.py"));
     assert!(package.files.contains_key("lamp-skill.json"));
-    lamp_apps::package::paths_ok(&package).unwrap();
-    lamp_apps::facts::check(&package.app, Some(200)).unwrap();
+    pai_apps::package::paths_ok(&package).unwrap();
+    pai_apps::facts::check(&package.app, Some(200)).unwrap();
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn a_package_with_views_is_read_by_the_same_rules_as_the_reader_and_a_bad_one_is
         .read(&package_built(&key(1), &[], views.clone()))
         .unwrap();
     assert_eq!(package.app.name, "store-test");
-    lamp_apps::facts::check(&package.app, Some(200)).unwrap();
+    pai_apps::facts::check(&package.app, Some(200)).unwrap();
     for (what, change, words) in [
         (
             "an op no view's own",
@@ -262,7 +262,7 @@ fn package_with_tools(signer: &Ed25519KeyPair) -> Vec<u8> {
     });
     let manifest = serde_json::to_vec_pretty(&value).unwrap();
     let signature = serde_json::to_vec(&serde_json::json!({
-        "key": lamp_update::manifest::fingerprint(&public(signer)),
+        "key": pai_update::manifest::fingerprint(&public(signer)),
         "signature": STANDARD.encode(signer.sign(&manifest).as_ref()),
     }))
     .unwrap();

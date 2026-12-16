@@ -20,7 +20,7 @@
 //! before or after and never part of either.
 
 /// Where the lamp is in time (#820).
-pub use lamp_local_time::LocalTime;
+pub use pai_local_time::LocalTime;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     cmp::Reverse,

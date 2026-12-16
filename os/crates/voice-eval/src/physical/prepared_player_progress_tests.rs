@@ -144,7 +144,7 @@ fn real_ready_grant_consumption_and_room_delivery_finish_at_one_parent_instant()
     assert_eq!(prepared.ready["ready_monotonic_ns"], START_US * 1000);
     assert_eq!(
         prepared.ready["source_sha256"],
-        lamp_sound_fixtures::hash(&fs::read(&fixture.source).unwrap())
+        pai_sound_fixtures::hash(&fs::read(&fixture.source).unwrap())
     );
     assert_eq!(prepared.ready["max_wait_ms"], GRANT_WAIT_MS);
     assert_eq!(controller.successful_sends(), 0);

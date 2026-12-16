@@ -172,7 +172,7 @@ pub static SEEN: Mutex<Seen> = Mutex::new(Seen {
 /// With the switch, one look into [`SEEN`]: the camera allowed, the eyes'
 /// newest faces on the bus (none when it has no bus), and the memory id the
 /// known file names. Never waits on anything but the bus's file.
-pub fn look(camera: bool, bus: Option<&lamp_bus::Bus>, named: Option<String>, now: Instant) {
+pub fn look(camera: bool, bus: Option<&pai_bus::Bus>, named: Option<String>, now: Instant) {
     if !on() {
         return;
     }
@@ -186,12 +186,12 @@ pub fn look(camera: bool, bus: Option<&lamp_bus::Bus>, named: Option<String>, no
 
 /// Each face's track id in the eyes' newest fresh look, `None` without one;
 /// a face that fails its check or has an empty id has no readable id.
-fn faces_now(bus: &lamp_bus::Bus, now_unix_ms: u64) -> Option<Vec<Option<String>>> {
-    let message = bus.latest(lamp_msgs::Faces::TOPIC).ok()??;
+fn faces_now(bus: &pai_bus::Bus, now_unix_ms: u64) -> Option<Vec<Option<String>>> {
+    let message = bus.latest(pai_msgs::Faces::TOPIC).ok()??;
     if message.expired || now_unix_ms.saturating_sub(message.header.at_unix_ms) > FRESH_MS {
         return None;
     }
-    let faces = message.parse::<lamp_msgs::Faces>().ok()?;
+    let faces = message.parse::<pai_msgs::Faces>().ok()?;
     Some(
         faces
             .faces

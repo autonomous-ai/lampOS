@@ -244,7 +244,7 @@ smoke, dust, a cooking spike and a slow rise, in
 numbers, what is assumed, and where the sensor's range comes from. They are
 not recordings.
 
-**In the tests** (`cargo test -p lamp-skills air_traces`) each is replayed
+**In the tests** (`cargo test -p pai-skills air_traces`) each is replayed
 through both shipped skills in virtual time. With the present numbers:
 
 | Trace | Smoky air | Dusty air |

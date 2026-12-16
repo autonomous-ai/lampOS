@@ -1,9 +1,9 @@
 //! The policy's loop on a real bus, in a directory of the test's own, with
 //! a stand-in for the decision model: the test plays the voice, and reads
 //! what the policy publishes, writes down and says about itself.
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{Addressed, Decision, Diagnostic, Level, NameHeard, Speech, Voice, VoiceState};
-use lamp_policy::{
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{Addressed, Decision, Diagnostic, Level, NameHeard, Speech, Voice, VoiceState};
+use pai_policy::{
     attention::{self, Context, Room},
     decide::{Answer, Asked, Connection, Decider, Failed, Question, Usage},
     policy::{self, Beside, Note, Options, Timing, Totals},
@@ -180,7 +180,7 @@ impl Rig {
         let beside = move || Beside {
             rule_decides: kinds
                 .iter()
-                .map(|kind| lamp_policy::replay::Kind::parse(kind).unwrap())
+                .map(|kind| pai_policy::replay::Kind::parse(kind).unwrap())
                 .collect(),
             ..Beside::default()
         };
@@ -222,10 +222,10 @@ impl Rig {
         fs::create_dir_all(&root).unwrap();
         // Publishers look for new subscribers every 20 ms, not 200.
         let bus = Bus::new(&root).unwrap().rescan_every(ms(20));
-        let bus = bus.lease(lease.unwrap_or(lamp_bus::DEFAULT_LEASE));
+        let bus = bus.lease(lease.unwrap_or(pai_bus::DEFAULT_LEASE));
         let [heard, said] = Speech::TOPICS;
         // As the voice publishes: each topic declared with its type.
-        let publisher = |topic: &str, declaration: lamp_bus::Declaration| match lease {
+        let publisher = |topic: &str, declaration: pai_bus::Declaration| match lease {
             None => bus
                 .publisher_declared(topic, &declaration, "voice")
                 .unwrap(),
@@ -303,7 +303,7 @@ impl Rig {
     }
 
     fn hear_as(&mut self, text: &str, finished: bool, request: Option<u64>) {
-        self.hear_at(text, finished, request, lamp_ipc::monotonic_us());
+        self.hear_at(text, finished, request, pai_ipc::monotonic_us());
     }
 
     /// Heard, with the stamp `at_us` the voice sent it with (#1652).
@@ -325,7 +325,7 @@ impl Rig {
 
     /// The lamp said `text` in answer to `request`.
     fn say(&mut self, text: &str, request: u64) {
-        self.say_sent(text, request, lamp_ipc::monotonic_us());
+        self.say_sent(text, request, pai_ipc::monotonic_us());
     }
 
     /// The same, with the stamp `at_us` it was sent with (#1652).
@@ -342,7 +342,7 @@ impl Rig {
 
     /// The voice's state, stamped as the voice stamps it: now.
     fn voice(&mut self, state: Voice) {
-        self.voice_sent(state, lamp_ipc::monotonic_us());
+        self.voice_sent(state, pai_ipc::monotonic_us());
     }
 
     /// The voice's state, with the stamp `at_us` it was sent with (#1652).
@@ -1182,7 +1182,7 @@ fn a_piece_taken_up_after_the_lamps_sound_but_sent_before_it_is_answered_by_it()
     });
     rig.voice(Voice::Listening);
     rig.voice(Voice::Thinking);
-    let heard_at = lamp_ipc::monotonic_us();
+    let heard_at = pai_ipc::monotonic_us();
     thread::sleep(ms(150));
     rig.say("It is noon.", 8);
     rig.voice(Voice::Speaking);
@@ -1209,7 +1209,7 @@ fn a_sound_stamped_before_what_was_heard_is_no_answer_to_it() {
     let mut rig = Rig::new("outcome-old-sound", |_| Ok(asked(SEVEN)));
     rig.voice(Voice::Listening);
     rig.voice(Voice::Thinking);
-    let heard_at = lamp_ipc::monotonic_us();
+    let heard_at = pai_ipc::monotonic_us();
     rig.hear("What time is it?");
     rig.decision();
     // After the decision: a sound stamped 2 s before what was heard.
@@ -1236,7 +1236,7 @@ fn a_session_stamped_minutes_ago_is_timed_by_its_taking_up() {
         thread::sleep(ms(300));
         Ok(asked(SEVEN))
     });
-    let recorded = || lamp_ipc::monotonic_us() - 180_000_000;
+    let recorded = || pai_ipc::monotonic_us() - 180_000_000;
     rig.voice_sent(Voice::Listening, recorded());
     rig.voice_sent(Voice::Thinking, recorded());
     rig.hear_sent("What time is it?", recorded());
@@ -1416,7 +1416,7 @@ fn with_attention_next_a_second_judgement_is_written_beside_and_nothing_publishe
 
 #[test]
 fn how_the_room_is_and_who_the_eyes_see_are_taken_from_the_bus() {
-    use lamp_msgs::{Face, Faces, RoomState};
+    use pai_msgs::{Face, Faces, RoomState};
     let mut rig = Rig::quick("room", |_| Ok(asked(SEVEN)));
     // Before anything has been said of the room it is not known, and the
     // eyes have said nothing.
@@ -1438,7 +1438,7 @@ fn how_the_room_is_and_who_the_eyes_see_are_taken_from_the_bus() {
     room.publish_json(
         0,
         &RoomState {
-            state: lamp_msgs::Room::Quiet,
+            state: pai_msgs::Room::Quiet,
             another_voice: None,
         },
     )

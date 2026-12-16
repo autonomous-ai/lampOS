@@ -2,7 +2,7 @@
 //! a durable delivery record nor permission to speak; the owner serves the
 //! exact notice over its private socket and records completion there.
 use crate::{ClockStamp, Invalid};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

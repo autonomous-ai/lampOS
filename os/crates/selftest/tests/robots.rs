@@ -1,5 +1,5 @@
 //! Check every v2 robot through the same reader used at install time.
-use lamp_robot_file::{MAX_WORDS_BYTES, Part, RobotFile};
+use pai_robot_file::{MAX_WORDS_BYTES, Part, RobotFile};
 use std::{fs, path::Path};
 
 #[test]

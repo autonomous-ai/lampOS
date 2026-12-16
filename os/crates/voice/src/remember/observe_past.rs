@@ -21,7 +21,7 @@ use super::{
     conversation_end, day_name, events_on, for_person, local_day, needs_face, observe_job,
     observe_on, replaces_on,
 };
-use lamp_local_time::LocalTime;
+use pai_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
     io,
@@ -69,7 +69,7 @@ impl Asked {
         }
         Some(Self {
             socket: socket.filter(|socket: &PathBuf| socket.is_absolute())?,
-            person: person.filter(|person: &String| lamp_msgs::known::is_person_id(person))?,
+            person: person.filter(|person: &String| pai_msgs::known::is_person_id(person))?,
             day: day?,
         })
     }

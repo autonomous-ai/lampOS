@@ -17,8 +17,8 @@
 //! at the lamp, so news held for a person is told once one is there
 //! (`voice/src/task_news.rs` `someone_there`).
 use crate::faces::Eyes;
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{EyesNear, Face, Faces, HumanSeems, RoomPresence, SeenBy, Speech};
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{EyesNear, Face, Faces, HumanSeems, RoomPresence, SeenBy, Speech};
 use std::{io, path::Path, time::Duration};
 
 /// The size the stand-in's face is said at: its height in the picture (`Face` `ymin` 0.2 to `ymax` 0.8), near by the voice's
@@ -58,7 +58,7 @@ impl People {
             file: dir.join("people"),
             presence,
             heard: bus.subscribe_typed(Speech::TOPICS[0], "sim_presence", Speech::TYPE)?,
-            began_us: lamp_ipc::monotonic_us(),
+            began_us: pai_ipc::monotonic_us(),
             last: None,
             said: None,
             near: bus.publisher_declared(EyesNear::TOPIC, &EyesNear::declaration(), "eyes")?,
@@ -91,7 +91,7 @@ impl People {
 
     /// Says `room/presence` once a second, and at once when someone comes or goes.
     pub fn say_presence(&mut self) -> io::Result<()> {
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         // Each line heard counts from when the voice heard it, never later than now: lines that waited are as old as
         // they are, as the eyes take them (`eyes/src/bus_out.rs`).
         while let Some(line) = self.heard.recv(Duration::ZERO)? {
@@ -145,23 +145,23 @@ impl People {
         if count > 0 {
             let size = look.as_ref().map_or(FACE_SIZE, |look| look.near);
             self.near
-                .publish_json(lamp_ipc::monotonic_us(), &EyesNear { size })?;
+                .publish_json(pai_ipc::monotonic_us(), &EyesNear { size })?;
         }
         if let (Some(real), Some(look)) = (self.real.as_mut(), look.as_ref()) {
             if let (Some(seems), Some(read)) = (real.seems.as_mut(), look.seems)
                 && look.seq != real.said_seq
             {
-                seems.publish_json(lamp_ipc::monotonic_us(), &read)?;
+                seems.publish_json(pai_ipc::monotonic_us(), &read)?;
             }
             real.said_seq = look.seq;
             self.faces
-                .publish_json(lamp_ipc::monotonic_us(), &look.faces)?;
+                .publish_json(pai_ipc::monotonic_us(), &look.faces)?;
             return Ok(());
         }
         if eyes_decide {
             // The eyes see nobody: an empty list, as the stand-in's no-one.
             self.faces
-                .publish_json(lamp_ipc::monotonic_us(), &Faces { faces: Vec::new() })?;
+                .publish_json(pai_ipc::monotonic_us(), &Faces { faces: Vec::new() })?;
             return Ok(());
         }
         let faces = (0..count)
@@ -181,7 +181,7 @@ impl People {
             })
             .collect();
         self.faces
-            .publish_json(lamp_ipc::monotonic_us(), &Faces { faces })?;
+            .publish_json(pai_ipc::monotonic_us(), &Faces { faces })?;
         Ok(())
     }
 }
@@ -211,7 +211,7 @@ pub fn presence_at(now_us: u64, began_us: u64, last: Option<(u64, SeenBy)>) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{Voice, VoiceState};
+    use pai_msgs::{Voice, VoiceState};
 
     const S: u64 = 1_000_000;
 
@@ -273,7 +273,7 @@ mod tests {
                 .unwrap();
             voice
                 .publish_json(
-                    lamp_ipc::monotonic_us(),
+                    pai_ipc::monotonic_us(),
                     &VoiceState {
                         state: Voice::Speaking,
                     },
@@ -289,7 +289,7 @@ mod tests {
         let mut lines = bus
             .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
             .unwrap();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         lines
             .publish_json(now.saturating_sub(30 * S), &heard("an old line"))
             .unwrap();
@@ -300,7 +300,7 @@ mod tests {
         assert!(old.nobody_s >= 29, "{old:?}");
         // A line heard now: someone, by voice, and still with no further line until 20 s after it.
         lines
-            .publish_json(lamp_ipc::monotonic_us(), &heard("hello lamp"))
+            .publish_json(pai_ipc::monotonic_us(), &heard("hello lamp"))
             .unwrap();
         people.said = None;
         people.say_presence().unwrap();

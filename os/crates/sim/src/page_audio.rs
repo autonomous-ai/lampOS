@@ -6,7 +6,7 @@
 //!
 //! Frames, both ways: one byte of kind, four bytes of length (little endian), the payload. At most [`MOST_PAYLOAD`] bytes.
 //! - kind 1, page to lamp: microphone sound, S16LE mono at 16 kHz, any whole number of samples. lamp-sim cuts it into the
-//!   20 ms blocks of `mic1/audio` (`lamp_msgs::Audio`, as the host's microphone makes them, `mic.rs`). A page that sends
+//!   20 ms blocks of `mic1/audio` (`pai_msgs::Audio`, as the host's microphone makes them, `mic.rs`). A page that sends
 //!   faster than real time is not waited for: sound past 200 ms ahead of the clock is dropped and counted, so a stuck
 //!   page cannot flood the bus.
 //! - kind 2, lamp to page: the voice's sound from `speaker1/play`, S16LE mono at 24 kHz, as the voice writes it (10 ms
@@ -15,8 +15,8 @@
 //! One page at a time: a new connection replaces the old one. When no page is connected the microphone is silent (the feed's silence, `mic_feed.rs`) and the speaker's sound goes nowhere, as a lamp with its microphone off and its speaker unplugged.
 use crate::keys::wipe_bytes;
 use crate::mic_feed::Feed;
-use lamp_bus::Bus;
-use lamp_msgs::Audio;
+use pai_bus::Bus;
+use pai_msgs::Audio;
 use std::{
     io::{self, Read, Write},
     os::unix::{fs::PermissionsExt, net::UnixListener, net::UnixStream},
@@ -382,14 +382,14 @@ mod tests {
         while got.is_none() && Instant::now() < until + Duration::from_secs(3) {
             voice
                 .publish_bytes(
-                    lamp_ipc::monotonic_us(),
+                    pai_ipc::monotonic_us(),
                     Audio::ENCODING,
                     &speaker_block(0, 0),
                 )
                 .unwrap();
             voice
                 .publish_bytes(
-                    lamp_ipc::monotonic_us(),
+                    pai_ipc::monotonic_us(),
                     Audio::ENCODING,
                     &speaker_block(1, 5),
                 )

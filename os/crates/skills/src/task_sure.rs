@@ -8,7 +8,7 @@
 //!   refusal before its agent began says it couldn't run, and a run that
 //!   began and failed, or whose answer never came, that it didn't finish.
 //!   Before, only the journal had it, even after the voice said "<skill>
-//!   is running now" (`lamp_voice::made_run`). A run the owner asked for
+//!   is running now" (`pai_voice::made_run`). A run the owner asked for
 //!   by voice whose line is ready within the conversation that asked
 //!   ([`in_asking_conversation`]) is said then, as that conversation's
 //!   answer, with no read's gate (`crate::service_read::tell_failed`);
@@ -18,7 +18,7 @@
 //!   #7363).
 //! - **A run refused `busy` waits its turn** ([`Line`], [`hand_in_turn`]):
 //!   lamp-tasks runs one skill's task at a time and refuses another as
-//!   `busy` (`lamp_tasks::skill_task::BUSY`), and the run was taken back off
+//!   `busy` (`pai_tasks::skill_task::BUSY`), and the run was taken back off
 //!   the ledger and lost, so of two due at one minute (a morning's mail and
 //!   its calendar, both at 8:00) one never ran. It waits in one line for
 //!   the lamp, at most [`MOST_WAITING`] in it (one being handed over from
@@ -120,11 +120,11 @@ pub fn failed_line(skill: &str, sent: &Result<String, Unrun>) -> Option<String> 
 /// in the conversation that asked for it (the first builder's 21:25 on
 /// #7363): the owner asked by voice at `asked_ms` (a run now,
 /// `crate::task::asked_by_voice`) within
-/// [`lamp_voice::made_run::ANSWERS_WITHIN`] before, as "<skill> is running
+/// [`pai_voice::made_run::ANSWERS_WITHIN`] before, as "<skill> is running
 /// now" was said. Not asked by voice, or later: it is news
 /// (`crate::service_read::tell_news`). Unix ms both.
 pub fn in_asking_conversation(asked_ms: Option<u64>, ready_ms: u64) -> bool {
-    let within = lamp_voice::made_run::ANSWERS_WITHIN.as_millis() as u64;
+    let within = pai_voice::made_run::ANSWERS_WITHIN.as_millis() as u64;
     asked_ms.is_some_and(|asked| ready_ms >= asked && ready_ms - asked <= within)
 }
 

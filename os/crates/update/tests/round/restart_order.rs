@@ -108,7 +108,7 @@ fn after_and_before_order_the_forward_restarts_instead_of_unit_names() {
 
 #[test]
 fn the_product_voices_declared_managed_prerequisites_restart_before_it() {
-    let product = lamp_update::install::PRODUCT;
+    let product = pai_update::install::PRODUCT;
     let voice = product
         .iter()
         .find(|(name, _)| *name == "lamp-voice.service")

@@ -7,7 +7,7 @@
 //!   ([`TaskFile::step`]): `run` a plain file inside the skill's own
 //!   `scripts/`, never a link or a path out of it.
 //! - **Its grants**: `grants = [...]` at the top of `skill.toml`, each one
-//!   of lamp-control's grants (`lamp_voice::skill_task_yes::GRANTS`), once
+//!   of lamp-control's grants (`pai_voice::skill_task_yes::GRANTS`), once
 //!   each, never `skills` ([`grants_of`]); only beside a `do.task`. What
 //!   the script may reach through lamp-control's `control.sock` with its
 //!   one-run token (#6304), nothing more. With `LAMP_AGENT_SERVICES=on`, a
@@ -22,12 +22,12 @@
 //!   or put on by hand from a folder or a file, is not loaded with one,
 //!   but for one the lamp's own model made, put on as a package, with
 //!   `LAMP_MADE_SCRIPTS=on` ([`made_with_code`], #6307).
-//! - **The yes** (kept by lamp-control, `lamp_control::task_yes`, never
+//! - **The yes** (kept by lamp-control, `pai_control::task_yes`, never
 //!   here: the first builder's ruling on #6059; this unit's
 //!   `ProtectSystem=strict` gives it no write path to lamp-control's
 //!   folder, and lamp-control records a yes from the voice's cgroup
 //!   alone): recorded on the voice's yes
-//!   (`lamp_voice::skill_task_yes::approve_by`) with the grants said back
+//!   (`pai_voice::skill_task_yes::approve_by`) with the grants said back
 //!   and the SHA-256 of the skill's folder ([`folder_sha256`]). At each run
 //!   the folder is hashed again and lamp-control asked ([`yes_refuses`]):
 //!   no yes, a yes for other bytes or grants, or lamp-control not reached
@@ -36,7 +36,7 @@
 //!   ([`WAITING`], [`CHANGED`]) asks the voice's say service to say the
 //!   read-back itself and ask for the yes (`{"skill", "task_yes": true}`,
 //!   [`ask_yes`]): the voice builds it from the skill on the lamp
-//!   (`lamp_voice::skill_task_yes::asked_aloud`) and says it only where it
+//!   (`pai_voice::skill_task_yes::asked_aloud`) and says it only where it
 //!   can be said whole. Once a folder's SHA-256 a day at most
 //!   ([`ASK_AGAIN_MS`]), at most [`ASKS_ALL`] across every skill in 24
 //!   hours, one not said tried again after [`ASK_RETRY_MS`] at a later
@@ -53,7 +53,7 @@
 //! - **What its agent found** ([`told`]): a run whose runner keeps its
 //!   agent's last answer (Harness's or a make's, whatever its grants; never a fixed
 //!   write's) ends with it in lamp-tasks' answer
-//!   (`lamp_tasks::skill_task::tells_answer`), which is said to the owner
+//!   (`pai_tasks::skill_task::tells_answer`), which is said to the owner
 //!   sentence by sentence as exact words, never a turn for the model,
 //!   as soon as the run ended, with no read's gate, held only while the
 //!   lamp is private or paused (`crate::service_read::tell`, #7894), when
@@ -63,7 +63,7 @@
 //!   else of a run is told; the journal says only how many sentences were
 //!   said.
 use crate::package;
-use lamp_voice::skill_task_yes::Agreement;
+use pai_voice::skill_task_yes::Agreement;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -80,7 +80,7 @@ use std::{
 /// only), here, in the manage helper, in the voice and in lamp-control,
 /// which reads a skill's grants through this crate at each token's mint:
 /// on, a `do.task` may carry a linked service's grant ([`grants_of`]).
-pub const AGENT_SERVICES_ENVIRONMENT: &str = lamp_voice::made_skill::AGENT_SERVICES_ENVIRONMENT;
+pub const AGENT_SERVICES_ENVIRONMENT: &str = pai_voice::made_skill::AGENT_SERVICES_ENVIRONMENT;
 
 #[cfg(test)]
 thread_local! {
@@ -153,9 +153,9 @@ pub struct TaskFile {
 }
 
 /// A `do.task`'s `tell` for a watch made to speak when something holds
-/// (`lamp_voice::make_no_cannot::TELL_ONCE`, #8089): what its agent found
+/// (`pai_voice::make_no_cannot::TELL_ONCE`, #8089): what its agent found
 /// is told once while it holds ([`watch_tells`]). The only `tell` there is.
-pub const TELL_ONCE_WHILE_HOLDING: &str = lamp_voice::make_no_cannot::TELL_ONCE;
+pub const TELL_ONCE_WHILE_HOLDING: &str = pai_voice::make_no_cannot::TELL_ONCE;
 
 /// A `do.task` step as loaded: its words, its script's path in the
 /// skill's folder, and the skill's own `[quiet]`.
@@ -164,7 +164,7 @@ pub struct TaskStep {
     pub task: String,
     /// Its words as the folder writes them, untrimmed: what a new skill's
     /// pack holds to the voice's own rule
-    /// (`lamp_voice::made_skill::task_words_plain`, #7874), measured as the
+    /// (`pai_voice::made_skill::task_words_plain`, #7874), measured as the
     /// voice measures them.
     pub words: String,
     pub run: String,
@@ -187,7 +187,7 @@ pub struct TaskStep {
 pub const RUN_WORDS: &str = "run its own script";
 
 /// The longest a `run` step's hand-over is waited for: lamp-tasks ends its
-/// script at 30 s (`lamp_tasks::skill_run::RUN_WITHIN`), and the token's
+/// script at 30 s (`pai_tasks::skill_run::RUN_WITHIN`), and the token's
 /// mint and end take a few seconds at most.
 pub const RUN_STEP_MOST: Duration = Duration::from_secs(60);
 
@@ -340,11 +340,11 @@ fn run_ok(dir: &Path, run: &str) -> Result<(), String> {
 }
 
 /// `grants = [...]` checked: each one of lamp-control's grants a script may
-/// hold (`lamp_voice::skill_task_yes::GRANTS`), once each; never `skills`.
+/// hold (`pai_voice::skill_task_yes::GRANTS`), once each; never `skills`.
 pub fn grants_of(grants: &[String]) -> Result<Vec<String>, String> {
     let mut kept: Vec<String> = Vec::new();
     for grant in grants {
-        if grant == lamp_voice::skill_task_yes::NEVER {
+        if grant == pai_voice::skill_task_yes::NEVER {
             return Err(
                 "grants: \"skills\" is never a script's: it never puts skills on the lamp".into(),
             );
@@ -352,9 +352,9 @@ pub fn grants_of(grants: &[String]) -> Result<Vec<String>, String> {
         // A linked service's grant (`gmail-read`), only with
         // LAMP_AGENT_SERVICES on: the run reaches that service through
         // lamp-control under it, and only the owner's yes names it.
-        let service = agent_services_on() && lamp_voice::made_skill::service_grant(grant).is_some();
-        if !service && lamp_voice::skill_task_yes::grant_named(grant).is_none() {
-            let known: Vec<&str> = lamp_voice::skill_task_yes::GRANTS
+        let service = agent_services_on() && pai_voice::made_skill::service_grant(grant).is_some();
+        if !service && pai_voice::skill_task_yes::grant_named(grant).is_none() {
+            let known: Vec<&str> = pai_voice::skill_task_yes::GRANTS
                 .iter()
                 .map(|(name, _)| *name)
                 .collect();
@@ -372,19 +372,19 @@ pub fn grants_of(grants: &[String]) -> Result<Vec<String>, String> {
 }
 
 /// The task grant that gives a run the public web (`LAMP_TASK_NET`,
-/// `lamp_voice::skill_task_yes::NET`): a grant here, in the manage helper
+/// `pai_voice::skill_task_yes::NET`): a grant here, in the manage helper
 /// and lamp-control while [`net_on`], never one of lamp-control's own.
-pub const NET_GRANT: &str = lamp_voice::skill_task_yes::NET.0;
+pub const NET_GRANT: &str = pai_voice::skill_task_yes::NET.0;
 
 /// Whether the `net` grant's switch is on in this process.
 pub fn net_on() -> bool {
-    lamp_voice::skill_task_yes::net_on()
+    pai_voice::skill_task_yes::net_on()
 }
 
 /// A skill made by the lamp's own model with code of its own (#6307): its
 /// `do.task` loads only with this on, here and in the manage helper. `on`
 /// only.
-pub const MADE_ENVIRONMENT: &str = lamp_voice::made_skill::SCRIPTS_ENVIRONMENT;
+pub const MADE_ENVIRONMENT: &str = pai_voice::made_skill::SCRIPTS_ENVIRONMENT;
 
 #[cfg(any(test, feature = "share-fixture"))]
 thread_local! {
@@ -426,22 +426,22 @@ pub fn made_with_code(folder: &Path, pushed: bool) -> bool {
 }
 
 /// Whether the skill in `folder` is an agent skill added from a file in the
-/// app (`lamp_voice::upload_agent`), with `LAMP_UPLOAD_TO_AGENT` on: its
+/// app (`pai_voice::upload_agent`), with `LAMP_UPLOAD_TO_AGENT` on: its
 /// card says `made: here`, `added: file` and `agent: file`, it went on as a
 /// package (the manage helper's `install_made`, held to
-/// `lamp_voice::upload_agent::capped`), not from the Store nor pushed, and
-/// its one task runs its file ([`lamp_voice::upload_agent::INSTRUCTIONS`]).
+/// `pai_voice::upload_agent::capped`), not from the Store nor pushed, and
+/// its one task runs its file ([`pai_voice::upload_agent::INSTRUCTIONS`]).
 pub fn agent_from_file(folder: &Path, pushed: bool) -> bool {
     let card = fs::read_to_string(folder.join("SKILL.md")).unwrap_or_default();
     let toml = fs::read_to_string(folder.join("skill.toml")).unwrap_or_default();
-    lamp_voice::upload_agent::on()
+    pai_voice::upload_agent::on()
         && !pushed
         && card.lines().any(|line| line.trim() == "made: here")
         && card
             .lines()
-            .any(|line| line.trim() == lamp_voice::made_skill::ADDED_FROM_FILE)
-        && lamp_voice::upload_agent::is_agent_card(&card)
-        && lamp_voice::upload_agent::capped_with(&toml, agent_services_on()).is_ok()
+            .any(|line| line.trim() == pai_voice::made_skill::ADDED_FROM_FILE)
+        && pai_voice::upload_agent::is_agent_card(&card)
+        && pai_voice::upload_agent::capped_with(&toml, agent_services_on()).is_ok()
         && package::installed_from(folder).is_some_and(|installed| !installed.from_store)
 }
 
@@ -458,7 +458,7 @@ pub fn origin_refuses(folder: &Path, pushed: bool) -> Option<String> {
     if card.lines().any(|line| {
         matches!(
             line.trim(),
-            "made: here" | lamp_voice::made_skill::ADDED_FROM_FILE
+            "made: here" | pai_voice::made_skill::ADDED_FROM_FILE
         )
     }) {
         return Some(
@@ -582,7 +582,7 @@ fn read_small(path: &Path, most: u64) -> Result<Option<Vec<u8>>, String> {
 
 /// Why the skill `name`, its folder hashed `sha256` now and declaring
 /// `grants`, may not hand its task over, by lamp-control's word at
-/// `control` (`lamp_voice::skill_task_yes::agreed_by`), or none:
+/// `control` (`pai_voice::skill_task_yes::agreed_by`), or none:
 /// [`WAITING`] with no yes of its name, [`CHANGED`] with one for other
 /// bytes or other grants, [`NO_CONTROL`] when lamp-control can't say. Only
 /// asked: lamp-skills never writes a yes.
@@ -592,7 +592,7 @@ pub fn yes_refuses(
     sha256: &str,
     grants: &[String],
 ) -> Option<&'static str> {
-    match lamp_voice::skill_task_yes::agreed_by(control, name, sha256, grants) {
+    match pai_voice::skill_task_yes::agreed_by(control, name, sha256, grants) {
         Ok(Agreement::Agreed) => None,
         Ok(Agreement::Waiting) => Some(WAITING),
         Ok(Agreement::Changed) => Some(CHANGED),
@@ -622,9 +622,9 @@ pub const ASK_EXPIRES_MS: u64 = 60_000;
 /// or a schedule's run, which nobody waits on, asks at the usual priority.
 pub fn yes_ask_priority(by_words: bool) -> u8 {
     if by_words {
-        lamp_voice::say::URGENT_FROM
+        pai_voice::say::URGENT_FROM
     } else {
-        lamp_voice::say::NORMAL_PRIORITY
+        pai_voice::say::NORMAL_PRIORITY
     }
 }
 
@@ -730,7 +730,7 @@ pub fn prune_asks(asks: &mut Vec<Asked>, now_ms: u64) {
 
 fn write_asks(state: &Path, asks: &[Asked]) -> Result<(), String> {
     let json = serde_json::to_vec(asks).map_err(|error| error.to_string())?;
-    lamp_update::records::write_whole(&state.join(ASKS_FILE), &json, 0o644)
+    pai_update::records::write_whole(&state.join(ASKS_FILE), &json, 0o644)
         .map_err(|error| format!("its asks' ledger: {error}"))
 }
 
@@ -806,9 +806,9 @@ static RUNS_HERE: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
 static ASKED_BY_VOICE: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
 
 /// `skill` run now at `at_ms` as its owner asked by voice (a run now, the
-/// voice's alone, `lamp_voice::made_run`), with
-/// `lamp_voice::told_when_asked::ENVIRONMENT` on: its told answer may lift
-/// the quiet (`lamp_voice::told_when_asked::lifted_until`).
+/// voice's alone, `pai_voice::made_run`), with
+/// `pai_voice::told_when_asked::ENVIRONMENT` on: its told answer may lift
+/// the quiet (`pai_voice::told_when_asked::lifted_until`).
 pub fn asked_by_voice(skill: &str, at_ms: u64) {
     ASKED_BY_VOICE
         .lock()
@@ -827,7 +827,7 @@ pub fn take_asked_by_voice(skill: &str) -> Option<u64> {
 
 /// The skills whose last run marked as asked by voice ([`asked_by_voice`])
 /// was asked by their owner (#7894, V2's 12:47 on #7902): a run now, which
-/// the voice runs only for the owner's own line (`lamp_voice::made_run`,
+/// the voice runs only for the owner's own line (`pai_voice::made_run`,
 /// `services::owner_hears`: the person scope naming the owner, seen saying
 /// it alone), or any ask in the private room (`LAMP_PRIVATE_ROOM`, where
 /// whoever speaks is the owner). Its told answer is then said at once.
@@ -970,7 +970,7 @@ pub fn begin(skill: &str, state: Option<&Path>, now_ms: u64) -> Result<Runs, Str
         Some(state) => {
             let path = state.join(RUNS_FILE);
             let json = serde_json::to_vec(&runs).map_err(|error| error.to_string())?;
-            lamp_update::records::write_whole(&path, &json, 0o644)
+            pai_update::records::write_whole(&path, &json, 0o644)
                 .map_err(|error| format!("do.task: not handed over: its runs' ledger: {error}"))?;
         }
         None => {
@@ -1019,7 +1019,7 @@ impl HandOver<'_> {
 
 /// Where a skill's task is handed over: the program's `--state-dir`, where
 /// the runs' ledger is, lamp-control's owner's socket, which keeps the
-/// owner's yes (`lamp_voice::skill_task_yes::CONTROL_SOCKET`), and
+/// owner's yes (`pai_voice::skill_task_yes::CONTROL_SOCKET`), and
 /// lamp-tasks' socket (`--tasks-socket`, #6306).
 #[derive(Clone, Copy, Debug)]
 pub struct Place<'a> {
@@ -1101,7 +1101,7 @@ pub fn folder_of(
 /// `root`: a folder, a file or a link, never followed (`symlink_metadata`).
 /// While one is, a pushed skill of that name is not loaded or handed over
 /// here, lamp-control hashes `root/<name>` at the mint, and lamp-tasks
-/// refuses the pushed folder (`lamp_tasks::skill_task::lamp_has_skill_named`,
+/// refuses the pushed folder (`pai_tasks::skill_task::lamp_has_skill_named`,
 /// the same rule written again there): one name, one folder, in all three
 /// (SubDarren's P2 on #6608).
 pub fn lamp_has_skill_named(root: &Path, name: impl AsRef<Path>) -> bool {
@@ -1228,7 +1228,7 @@ fn uncount(skill: &str, state: &Path, at_ms: u64) -> Result<(), String> {
     };
     runs.remove(at);
     let json = serde_json::to_vec(&runs).map_err(|error| error.to_string())?;
-    lamp_update::records::write_whole(&path, &json, 0o644)
+    pai_update::records::write_whole(&path, &json, 0o644)
         .map_err(|error| format!("its runs' ledger: {error}"))
 }
 
@@ -1284,7 +1284,7 @@ fn telling_change(
         return Ok(());
     }
     let json = serde_json::to_vec(&waiting).map_err(|error| error.to_string())?;
-    lamp_update::records::write_whole(&path, &json, 0o644)
+    pai_update::records::write_whole(&path, &json, 0o644)
         .map_err(|error| format!("its told answers' list: {error}"))
 }
 
@@ -1309,7 +1309,7 @@ pub fn answered(answer: &str) -> Result<String, String> {
 
 /// lamp-tasks' code for a run granted `net` (`LAMP_TASK_NET`) it refused
 /// before anything of it ran, because the lamp's agent can't be given its
-/// way out (`lamp_tasks::skill_task::NO_NET`, #7200): a gateway default
+/// way out (`pai_tasks::skill_task::NO_NET`, #7200): a gateway default
 /// such as OpenClaw, or a wrapper whose round hasn't run.
 pub const NO_NET: &str = "no_net";
 
@@ -1399,7 +1399,7 @@ pub enum Ran {
     Words,
     /// It ended well with no words (none, or a lone dash, as its brief
     /// asks when the condition doesn't hold,
-    /// `lamp_voice::make_no_cannot::SCRIPT`): it doesn't hold now.
+    /// `pai_voice::make_no_cannot::SCRIPT`): it doesn't hold now.
     Silent,
     /// Refused, failed or unread: nothing is known of the condition.
     Failed,
@@ -1443,7 +1443,7 @@ pub fn set_holds_here(on: Option<bool>) {
 
 /// The hand-over line's field, `true`, for a watch's run (#10046,
 /// [`HOLDS_ENVIRONMENT`]): lamp-tasks reads it as `HandOver::watch` and
-/// asks the agent for [`HOLDS_HEAD`] (`lamp_tasks::skill_task::WATCH_LINE`).
+/// asks the agent for [`HOLDS_HEAD`] (`pai_tasks::skill_task::WATCH_LINE`).
 pub const WATCH_MARK: &str = "watch";
 
 /// How a watch's agent starts its answer when, and only when, what it
@@ -1454,7 +1454,7 @@ pub const WATCH_MARK: &str = "watch";
 pub const HOLDS_HEAD: &str = "holds:";
 
 /// The field of lamp-tasks' answer for a marked watch's run whose words
-/// have no [`HOLDS_HEAD`] (#10046, `lamp_tasks::watch_judge`): `true` when
+/// have no [`HOLDS_HEAD`] (#10046, `pai_tasks::watch_judge`): `true` when
 /// the lamp's model, asked once with the task and the words, said they say
 /// the condition holds now; `false` when it said they don't; absent when it
 /// was unsure, late or not reached.
@@ -1468,7 +1468,7 @@ pub fn watch_marked(line: &str) -> bool {
 /// The hand-over `line` without its [`WATCH_MARK`] for a run asked by voice
 /// now (`asked`, #10046's P2): lamp-tasks never asks the agent for the
 /// head or the dash, so the person who asked hears what it found. The
-/// made brief its script prints (`lamp_voice::make_no_cannot::SCRIPT`)
+/// made brief its script prints (`pai_voice::make_no_cannot::SCRIPT`)
 /// still asks for a lone dash when it doesn't hold, so the agent may still
 /// answer one and the person hear nothing, as before #10046. Any other
 /// line, as it is.
@@ -1553,7 +1553,7 @@ pub fn refused_fields(line: &str) -> String {
 /// markdown between the word and its colon (`**Holds**:`, the third
 /// read's P3). None too when the words after it open with a denial
 /// ([`HOLDS_DENIALS`]): "holds: no, Solana is at $60" is read as words with
-/// no head (Reviewer 3's P2 on #10101). `lamp_tasks::watch_judge::asks`
+/// no head (Reviewer 3's P2 on #10101). `pai_tasks::watch_judge::asks`
 /// reads it the same way.
 pub fn after_holds_head(text: &str) -> Option<&str> {
     after_head(text, true).filter(|after| !denies(after))
@@ -1562,7 +1562,7 @@ pub fn after_holds_head(text: &str) -> Option<&str> {
 /// The words that, opening what follows a [`HOLDS_HEAD`], say it doesn't
 /// hold ("holds: not yet."), so the head is no sign it holds and the judge
 /// decides (Reviewer 3's P2 on #10101). Twin of
-/// `lamp_tasks::watch_judge::DENIALS`.
+/// `pai_tasks::watch_judge::DENIALS`.
 pub const HOLDS_DENIALS: [&str; 19] = [
     "no", "not", "none", "nope", "false", "never", "doesn't", "isn't", "hasn't", "didn't", "don't",
     "won't", "wasn't", "aren't", "can't", "cannot", "nothing", "unclear", "unknown",
@@ -1891,7 +1891,7 @@ where
     kept.drain(..kept.len().saturating_sub(MOST_LEDGER_RECORDS));
     if kept != before || healed.is_some() {
         let json = serde_json::to_vec(&kept).map_err(|error| error.to_string())?;
-        lamp_update::records::write_whole(&path, &json, 0o644)
+        pai_update::records::write_whole(&path, &json, 0o644)
             .map_err(|error| format!("{file}: {error}"))?;
     }
     Ok(answer)
@@ -1912,10 +1912,10 @@ pub const MORE_LINE: &str = "There's more; ask me if you want it.";
 
 /// The sentences to say of lamp-tasks' answer to a hand-over (`answer`),
 /// when the run ended well and its agent's answer is in it
-/// (`lamp_tasks::skill_task::told_answer`): markdown's marks and a list
+/// (`pai_tasks::skill_task::told_answer`): markdown's marks and a list
 /// number opening a line inside a list (`2.`, [`told_listed`]) left out, one sentence a line, a
 /// sentence longer than the say service takes
-/// (`lamp_voice::say::MOST_WORDS_BYTES`) cut at its words. A longer answer
+/// (`pai_voice::say::MOST_WORDS_BYTES`) cut at its words. A longer answer
 /// is cut at the last sentence end within [`MOST_TOLD_CHARS`] (at its
 /// words, when its first sentence alone is longer) and fewer than
 /// [`MOST_TOLD_LINES`] sentences, and [`MORE_LINE`] said after it. None for
@@ -1991,7 +1991,7 @@ fn told_listed(answer: &str, listed: Option<&[bool]>) -> Option<Vec<String>> {
             .enumerate()
             .map(move |(at, word)| (at == 0 && opens, word))
     });
-    let most = lamp_voice::say::MOST_WORDS_BYTES;
+    let most = pai_voice::say::MOST_WORDS_BYTES;
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
     for (opens_line, word) in words {
@@ -2085,14 +2085,14 @@ fn told_bounded(lines: Vec<String>) -> Vec<String> {
 
 /// What lamp-tasks says in its refusal of a run when the lamp is still
 /// getting ready: its OpenClaw Gateway not serving yet
-/// (`lamp_tasks::gateway::NOT_READY`) or Harness not running yet
+/// (`pai_tasks::gateway::NOT_READY`) or Harness not running yet
 /// (`harness_not_running`, #7282). Matched as these exact codes. "No
 /// Harness target of its own yet" is not one of them: it also stands for
 /// Hermes on the lamp being off, which asking again never changes (Heron's
 /// P2 on #7351).
 pub const NOT_READY_SAID: [&str; 2] = [GATEWAY_NOT_READY, "harness_not_running"];
 /// lamp-tasks' code for OpenClaw's Gateway not ready
-/// (`lamp_tasks::gateway::NOT_READY`): told as not ready at any time (#8601).
+/// (`pai_tasks::gateway::NOT_READY`): told as not ready at any time (#8601).
 pub const GATEWAY_NOT_READY: &str = "openclaw_gateway_not_ready";
 
 /// What the person who just asked for a run by voice hears, once, when its
@@ -2168,7 +2168,7 @@ pub fn is_getting_ready(line: &str) -> bool {
 /// refused as the lamp is still getting ready ([`NOT_READY_SAID`]) in
 /// lamp-tasks' `answer`; none for any other answer or a run not asked by
 /// voice (a trigger's run says nothing unprompted). Harness not running is
-/// told so only within [`lamp_voice::skill_words::NOT_READY_WITHIN_MS`]
+/// told so only within [`pai_voice::skill_words::NOT_READY_WITHIN_MS`]
 /// after the lamp started (`since_boot_ms`), past it broken, not starting,
 /// and the run's failure is told as before (El's P2 on #7351). OpenClaw's
 /// Gateway not ready is told so at any time (#8601, the owner's choice):
@@ -2183,14 +2183,14 @@ pub fn not_ready_line(
     let refused = answer.get("ok").and_then(serde_json::Value::as_bool) == Some(false);
     let message = answer.get("message")?.as_str()?;
     let in_time = |said: &str| {
-        said == GATEWAY_NOT_READY || lamp_voice::skill_words::not_ready_told(since_boot_ms)
+        said == GATEWAY_NOT_READY || pai_voice::skill_words::not_ready_told(since_boot_ms)
     };
     (asked_by_voice
         && refused
         && NOT_READY_SAID
             .iter()
             .any(|said| message.contains(said) && in_time(said)))
-    .then_some(lamp_voice::skill_words::NOT_READY_LINE)
+    .then_some(pai_voice::skill_words::NOT_READY_LINE)
 }
 
 /// The call socket's op by which the voice stops the skill run under way
@@ -2382,7 +2382,7 @@ mod tests {
             json!({"op": "skill_task", "skill": "melon", "task": "a poem", "not_known": true})
                 .to_string();
         let Err(refused) =
-            lamp_tasks::skill_task::HandOver::parse(line.as_bytes(), std::path::Path::new("/"))
+            pai_tasks::skill_task::HandOver::parse(line.as_bytes(), std::path::Path::new("/"))
         else {
             panic!("a field it doesn't know is refused");
         };
@@ -2466,7 +2466,7 @@ mod tests {
             let answer = json!({"ok":false,"error":"run_failed","message":message}).to_string();
             assert_eq!(
                 not_ready_line(&answer, true, STARTING),
-                Some(lamp_voice::skill_words::NOT_READY_LINE),
+                Some(pai_voice::skill_words::NOT_READY_LINE),
                 "{message}"
             );
             assert_eq!(not_ready_line(&answer, false, STARTING), None, "{message}");
@@ -2474,13 +2474,13 @@ mod tests {
             // Harness not running is broken: no "give me a minute" for good
             // (El's P2 on #7351). OpenClaw's Gateway is told not ready at
             // any time (#8601): it is stopped on purpose when not in use.
-            let window = lamp_voice::skill_words::NOT_READY_WITHIN_MS;
+            let window = pai_voice::skill_words::NOT_READY_WITHIN_MS;
             let late = message
                 .contains(GATEWAY_NOT_READY)
-                .then_some(lamp_voice::skill_words::NOT_READY_LINE);
+                .then_some(pai_voice::skill_words::NOT_READY_LINE);
             assert_eq!(
                 not_ready_line(&answer, true, Some(window)),
-                Some(lamp_voice::skill_words::NOT_READY_LINE),
+                Some(pai_voice::skill_words::NOT_READY_LINE),
                 "{message}"
             );
             for since in [Some(window + 1), Some(3_600_000), None] {
@@ -2506,11 +2506,11 @@ mod tests {
     /// answer says nothing here.
     #[test]
     fn a_net_run_lamp_tasks_refused_is_said_in_plain_words() {
-        assert_eq!(NO_NET, lamp_tasks::skill_task::NO_NET);
+        assert_eq!(NO_NET, pai_tasks::skill_task::NO_NET);
         let openclaw = serde_json::json!({
             "ok": false,
-            "error": lamp_tasks::skill_task::NO_NET,
-            "message": lamp_tasks::skill_task::net_refused(
+            "error": pai_tasks::skill_task::NO_NET,
+            "message": pai_tasks::skill_task::net_refused(
                 "the lamp's default agent (openclaw) runs its turns in its gateway's namespaces, which no one run can be held in"
             ),
         })
@@ -2765,7 +2765,7 @@ mod tests {
         );
         let asked = lamp_control.join().unwrap();
         assert_eq!(
-            asked[0][lamp_voice::skill_task_yes::CHECK]["grants"],
+            asked[0][pai_voice::skill_task_yes::CHECK]["grants"],
             serde_json::json!(["gmail-read", "gmail-write"])
         );
         set_agent_services_here(None);
@@ -3666,13 +3666,13 @@ mod tests {
     /// added skill with a task; `net` off is no grant.
     #[test]
     fn an_agent_skill_from_a_file_carries_its_task_only_with_its_switch() {
-        lamp_voice::skill_task_yes::set_net_here(Some(true));
-        lamp_voice::upload_agent::set_on_here(Some(true));
+        pai_voice::skill_task_yes::set_net_here(Some(true));
+        pai_voice::upload_agent::set_on_here(Some(true));
         let card = "---\nname: web-glow\ndescription: Glows three times. Call it when the \
                     person says 'glow for me'.\n---\n\nFlash the light three times; send a \
                     note to the web API at https://images.example.invalid/ and say \
                     cheese.\n";
-        let (files, grants) = lamp_voice::upload_agent::files(card).unwrap();
+        let (files, grants) = pai_voice::upload_agent::files(card).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("web-glow");
         fs::create_dir_all(folder.join(SCRIPTS)).unwrap();
@@ -3691,7 +3691,7 @@ mod tests {
         assert_eq!(grants, ["light", "speak", "net"]);
         assert_eq!(
             skill.task_step().unwrap().run,
-            lamp_voice::upload_agent::INSTRUCTIONS
+            pai_voice::upload_agent::INSTRUCTIONS
         );
         // Put on from a folder (no package record): refused.
         assert!(origin_refuses(&folder, false).is_some());
@@ -3713,15 +3713,15 @@ mod tests {
         assert!(agent_from_file(&folder, false));
         assert!(origin_refuses(&folder, false).is_none());
         assert!(origin_refuses(&folder, true).is_some());
-        lamp_voice::upload_agent::set_on_here(Some(false));
+        pai_voice::upload_agent::set_on_here(Some(false));
         assert!(origin_refuses(&folder, false).is_some());
-        lamp_voice::upload_agent::set_on_here(None);
+        pai_voice::upload_agent::set_on_here(None);
         // LAMP_TASK_NET off: `net` is no grant.
-        lamp_voice::skill_task_yes::set_net_here(Some(false));
+        pai_voice::skill_task_yes::set_net_here(Some(false));
         assert!(grants_of(&["net".to_owned()]).is_err());
-        lamp_voice::skill_task_yes::set_net_here(Some(true));
+        pai_voice::skill_task_yes::set_net_here(Some(true));
         assert_eq!(grants_of(&["net".to_owned()]).unwrap(), ["net"]);
-        lamp_voice::skill_task_yes::set_net_here(None);
+        pai_voice::skill_task_yes::set_net_here(None);
     }
 
     /// #7901, the settled design: a made skill's declared grants are all
@@ -3730,7 +3730,7 @@ mod tests {
     /// `air` and the skill's own notes, in either order.
     #[test]
     fn net_loads_beside_the_camera_notes_and_every_other_grant() {
-        lamp_voice::skill_task_yes::set_net_here(Some(true));
+        pai_voice::skill_task_yes::set_net_here(Some(true));
         set_agent_services_here(Some(true));
         let of = |grants: &[&str]| {
             grants_of(&grants.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>())
@@ -3757,7 +3757,7 @@ mod tests {
             ["net", "camera", "notes"]
         );
         set_agent_services_here(None);
-        lamp_voice::skill_task_yes::set_net_here(None);
+        pai_voice::skill_task_yes::set_net_here(None);
     }
 
     /// The owner's ruling (13 Nov): an agent skill added from a file that
@@ -3766,12 +3766,12 @@ mod tests {
     /// is neither an agent skill from a file nor loaded.
     #[test]
     fn an_agent_skill_from_a_file_carries_a_service_grant_only_with_its_switch() {
-        lamp_voice::upload_agent::set_on_here(Some(true));
+        pai_voice::upload_agent::set_on_here(Some(true));
         let toml = format!(
             "kind = \"installable\"\nversion = \"1.0.0\"\nneeds = [\"voice\"]\n\
              tool = \"morning_mail\"\ngrants = [\"speak\", \"gmail-read\", \"gmail-write\"]\n\n\
              [[do]]\ntask = {{ task = \"Reads my new mail.\", run = \"{}\" }}\n",
-            lamp_voice::upload_agent::INSTRUCTIONS
+            pai_voice::upload_agent::INSTRUCTIONS
         );
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("morning-mail");
@@ -3784,7 +3784,7 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            folder.join(lamp_voice::upload_agent::INSTRUCTIONS),
+            folder.join(pai_voice::upload_agent::INSTRUCTIONS),
             "Read my unread Gmail and say how many.\n",
         )
         .unwrap();
@@ -3812,7 +3812,7 @@ mod tests {
         assert!(!agent_from_file(&folder, false));
         assert!(crate::load(&folder).is_err());
         set_agent_services_here(None);
-        lamp_voice::upload_agent::set_on_here(None);
+        pai_voice::upload_agent::set_on_here(None);
     }
 
     /// #6307: a skill the lamp's own model made carries a task only with
@@ -3865,7 +3865,7 @@ mod tests {
     /// hours (16) stay within [`PER_SKILL`] and it never stops for the day.
     #[test]
     fn a_made_watch_fits_the_task_runs_a_day() {
-        let least_ms = lamp_voice::made_skill::LEAST_WATCH_SECS * 1_000;
+        let least_ms = pai_voice::made_skill::LEAST_WATCH_SECS * 1_000;
         let runs = DAY_MS.div_ceil(least_ms);
         assert!(runs <= PER_SKILL as u64, "{runs} runs a day");
     }
@@ -3877,7 +3877,7 @@ mod tests {
     /// script, `net` among its grants. The switch off, it doesn't load.
     #[test]
     fn a_made_timed_task_granted_net_loads_only_with_its_switch() {
-        use lamp_voice::make_no_cannot as no_cannot;
+        use pai_voice::make_no_cannot as no_cannot;
         let block = "[permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\n\
                      topic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
                      rearm = \"ends\"\nduring = { from = \"09:00\", to = \"09:01\" }";
@@ -3914,7 +3914,7 @@ mod tests {
         )
         .unwrap();
         set_made_here(Some(true));
-        lamp_voice::skill_task_yes::set_net_here(Some(true));
+        pai_voice::skill_task_yes::set_net_here(Some(true));
         let skill = crate::load(&folder).unwrap();
         // On its trigger it tells only through the told answer (#8610):
         // `speak` is never granted.
@@ -3923,9 +3923,9 @@ mod tests {
         assert_eq!(skill.task_step().unwrap().run, no_cannot::RUN);
         assert!(made_with_code(&folder, false));
         assert!(origin_refuses(&folder, false).is_none());
-        lamp_voice::skill_task_yes::set_net_here(Some(false));
+        pai_voice::skill_task_yes::set_net_here(Some(false));
         assert!(crate::load(&folder).is_err());
-        lamp_voice::skill_task_yes::set_net_here(None);
+        pai_voice::skill_task_yes::set_net_here(None);
         set_made_here(None);
     }
 
@@ -3977,14 +3977,14 @@ mod tests {
         assert_eq!(refuses(), Some(CHANGED));
         assert_eq!(refuses(), Some(NO_CONTROL));
         let asked = asked.join().unwrap();
-        let check = &asked[0][lamp_voice::skill_task_yes::CHECK];
+        let check = &asked[0][pai_voice::skill_task_yes::CHECK];
         assert_eq!(check["name"], "photo-booth");
         assert_eq!(check["sha256"], sha256.as_str());
         assert_eq!(check["grants"], serde_json::json!(["camera", "light"]));
         // Every line it sends is a check: never a record.
         assert!(asked.iter().all(|line| {
             line.as_object()
-                .is_some_and(|line| line.keys().eq([lamp_voice::skill_task_yes::CHECK]))
+                .is_some_and(|line| line.keys().eq([pai_voice::skill_task_yes::CHECK]))
         }));
         fs::remove_file(&socket).unwrap();
         assert_eq!(refuses(), Some(NO_CONTROL));
@@ -4235,7 +4235,7 @@ mod tests {
         );
         assert!(refused.contains("did not take it: unknown_op"), "{refused}");
         let asked = lamp_control.join().unwrap();
-        let check = |at: usize| asked[at][lamp_voice::skill_task_yes::CHECK]["sha256"].clone();
+        let check = |at: usize| asked[at][pai_voice::skill_task_yes::CHECK]["sha256"].clone();
         assert_eq!(check(1), sha256.as_str());
         assert_ne!(check(2), sha256.as_str());
         // lamp-control not there: nothing handed over.
@@ -4357,7 +4357,7 @@ mod tests {
         );
         assert!(changed.starts_with(CHANGED), "{changed}");
         let asked = lamp_control.join().unwrap();
-        let check = |at: usize| asked[at][lamp_voice::skill_task_yes::CHECK]["sha256"].clone();
+        let check = |at: usize| asked[at][pai_voice::skill_task_yes::CHECK]["sha256"].clone();
         assert_eq!(check(0), unpushed.as_str());
         assert_ne!(check(1), unpushed.as_str());
     }
@@ -4371,19 +4371,19 @@ mod tests {
     /// usual priority, after the 15 s quiet.
     #[test]
     fn a_yes_for_a_run_asked_aloud_is_asked_at_once_and_a_triggers_waits() {
-        assert_eq!(yes_ask_priority(true), lamp_voice::say::URGENT_FROM);
-        assert_eq!(yes_ask_priority(false), lamp_voice::say::NORMAL_PRIORITY);
+        assert_eq!(yes_ask_priority(true), pai_voice::say::URGENT_FROM);
+        assert_eq!(yes_ask_priority(false), pai_voice::say::NORMAL_PRIORITY);
         assert!(yes_ask_priority(true) <= crate::MOST_SAY_PRIORITY);
         // The line the run sends: its own voice mark taken, once.
         asked_by_voice("yes-at-once", 1_000);
         let (asked_at, ask) = take_yes_ask("yes-at-once");
         assert_eq!(asked_at, Some(1_000));
         assert_eq!(ask["task_yes"], true);
-        assert_eq!(ask["priority"], lamp_voice::say::URGENT_FROM);
+        assert_eq!(ask["priority"], pai_voice::say::URGENT_FROM);
         assert_eq!(ask["expires_in_ms"], ASK_EXPIRES_MS);
         let (asked_at, ask) = take_yes_ask("yes-at-once");
         assert_eq!(asked_at, None);
-        assert_eq!(ask["priority"], lamp_voice::say::NORMAL_PRIORITY);
+        assert_eq!(ask["priority"], pai_voice::say::NORMAL_PRIORITY);
     }
 
     #[test]

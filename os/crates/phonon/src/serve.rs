@@ -1,10 +1,10 @@
 //! The socket (#8754): one request line a connection, the speech back as
-//! frames ([`lamp_msgs::phonon::frame`]) as the model makes it, then the
+//! frames ([`pai_msgs::phonon::frame`]) as the model makes it, then the
 //! end. One sentence is made at a time; a connection waiting its turn
 //! starts when the one before ends. The voice closing its connection stops
 //! that sentence at the next piece, which is how a barge-in stops speech.
 use crate::engine::Speaker;
-use lamp_msgs::phonon::{END, FAIL, LINE_MOST, frame, parse_request, to_i16};
+use pai_msgs::phonon::{END, FAIL, LINE_MOST, frame, parse_request, to_i16};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
@@ -58,7 +58,7 @@ pub fn answer(
     let mut gone = false;
     let said = speaker.speak(&text, voice.name, &mut |pcm| {
         // At most one second a frame.
-        for piece in pcm.chunks(lamp_msgs::phonon::FRAME_MOST as usize) {
+        for piece in pcm.chunks(pai_msgs::phonon::FRAME_MOST as usize) {
             if connection.write_all(&frame(&to_i16(piece))).is_err() {
                 gone = true;
                 return false;
@@ -78,7 +78,7 @@ pub fn answer(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::phonon::{Head, head, request};
+    use pai_msgs::phonon::{Head, head, request};
     use std::sync::atomic::AtomicBool;
 
     /// Says `pieces` pieces of 960 samples of 0.5, noting how many it made

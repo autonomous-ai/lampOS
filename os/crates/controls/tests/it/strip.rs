@@ -1,4 +1,4 @@
-use lamp_controls::base::strip::{
+use pai_controls::base::strip::{
     FRESH_US, MAX_DISTANCE, MAX_EFFECTS, MAX_SPEED, RELEASE_US, SLEEP_US, SPEED_WINDOW_US,
     StripDirection, StripEffect, StripEffectKind, StripError, StripRecognizer, StripState,
 };

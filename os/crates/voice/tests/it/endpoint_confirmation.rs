@@ -1,11 +1,9 @@
 //! Model-confirmed endpoint policy with a scripted classifier: deterministic,
 //! no model, no audio device. Each pushed block is 10 ms of capture.
-use lamp_turn_end_wire::{
+use pai_turn_end_wire::{
     Availability, Classifier, Outcome, Submit, Token, Verdict, WINDOW_SAMPLES,
 };
-use lamp_voice::activity::{
-    Activity, ConfirmPolicy, EndpointDecision, ObservedAudio, TurnDetector,
-};
+use pai_voice::activity::{Activity, ConfirmPolicy, EndpointDecision, ObservedAudio, TurnDetector};
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},

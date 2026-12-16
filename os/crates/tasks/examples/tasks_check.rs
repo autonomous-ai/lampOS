@@ -4,7 +4,7 @@
 #[path = "../tests/fixtures/harness_cli.rs"]
 mod scripted;
 
-use lamp_tasks::{
+use pai_tasks::{
     harness::{Cli, CliConfig, EngineKind, Target},
     runtime::{Config, REPORT_EVERY, SystemClock, request, serve_with_adapter},
 };
@@ -81,9 +81,9 @@ impl Running {
             set_up_later: None,
             sign_in_by_code: false,
             app_socket: None,
-            app_caller: lamp_tasks::runtime::app_caller_is_lamp_cloud,
+            app_caller: pai_tasks::runtime::app_caller_is_lamp_cloud,
             report_every: REPORT_EVERY,
-            daemon_retry_after: lamp_tasks::runtime::DAEMON_RETRY_AFTER,
+            daemon_retry_after: pai_tasks::runtime::DAEMON_RETRY_AFTER,
         };
         let mut running = Self {
             config,
@@ -424,7 +424,7 @@ fn qualify() -> io::Result<()> {
     let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
     let root = parent.join(format!("tasks-check-{suffix}"));
     require(
-        root.join("c100/r/p").as_os_str().len() <= lamp_bus::MOST_SOCKET_PATH_BYTES,
+        root.join("c100/r/p").as_os_str().len() <= pai_bus::MOST_SOCKET_PATH_BYTES,
         "scratch parent is too long for Unix sockets",
     )?;
     private_dir(&root)?;

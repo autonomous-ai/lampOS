@@ -1,7 +1,7 @@
 use super::*;
 use crate::frames::{Sink, Step, Taker};
 use crate::gate::Closed;
-use lamp_bus::Publisher;
+use pai_bus::Publisher;
 use std::fs;
 
 /// A short bus root (a socket's path must be short) and the eyes' folder.

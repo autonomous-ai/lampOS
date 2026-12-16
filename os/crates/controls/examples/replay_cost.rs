@@ -1,5 +1,5 @@
 //! Local replay cost, not input-to-silence latency or a device benchmark.
-use lamp_controls::{engine::Config, replay};
+use pai_controls::{engine::Config, replay};
 use std::time::Instant;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

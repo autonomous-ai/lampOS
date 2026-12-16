@@ -453,7 +453,7 @@ sends no speech. It establishes only that setup was accepted, not that a complet
 answer or account quota will succeed.
 
 ```sh
-cargo build --locked --release -p lamp-voice
+cargo build --locked --release -p pai-voice
 target/release/lamp-voice provider-check /absolute/private/provider.json
 target/release/lamp-voice directed /absolute/private/provider.json 60 /new/private/run-directory
 target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/diagnostic-run --diagnostics

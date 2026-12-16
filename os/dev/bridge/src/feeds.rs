@@ -17,8 +17,8 @@
 //! falls between the two and none comes twice or out of order.
 use crate::{camera_topic, channels};
 use base64::Engine as _;
-use lamp_bus::{Bus, Header, Kind, Message, Now, Publisher, Subscriber};
-use lamp_msgs::{Claim, MarkKind, MicrophonePrivacy, Priority, RingMark, RingMarkDrawn};
+use pai_bus::{Bus, Header, Kind, Message, Now, Publisher, Subscriber};
+use pai_msgs::{Claim, MarkKind, MicrophonePrivacy, Priority, RingMark, RingMarkDrawn};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -448,7 +448,7 @@ impl Camera {
 
 /// Whether the developer kit is on now: the app's Connect SDK switch, which
 /// the organiser CLI writes too, validated as lamp-control and lamp-setup
-/// validate it (`lamp_msgs::kit`). Read at every look of the camera, so a
+/// validate it (`pai_msgs::kit`). Read at every look of the camera, so a
 /// switch turned off stops `camera/jpeg` within a look, whatever the unit
 /// does.
 #[derive(Clone)]
@@ -462,17 +462,17 @@ impl KitGate {
 
     /// The lamp's own switch, root's
     /// `/etc/systemd/system/lamp-control.service.d/developer.conf`
-    /// (`lamp_msgs::kit::on`): what the product's unit reads.
+    /// (`pai_msgs::kit::on`): what the product's unit reads.
     pub fn lamp() -> Self {
-        Self::new(lamp_msgs::kit::on)
+        Self::new(pai_msgs::kit::on)
     }
 
     /// The switch in the file `flag` (`--kit-flag`), validated as the lamp's
     /// is but owned by this process's user, as lamp-control reads a
-    /// simulator's (`lamp_msgs::kit::read`).
+    /// simulator's (`pai_msgs::kit::read`).
     pub fn flag(flag: PathBuf) -> Self {
         Self::new(move || {
-            lamp_msgs::kit::read(&flag, rustix::process::geteuid().as_raw()).unwrap_or(false)
+            pai_msgs::kit::read(&flag, rustix::process::geteuid().as_raw()).unwrap_or(false)
         })
     }
 
@@ -529,7 +529,7 @@ pub const MARK_SHOWN_WITHIN: Duration = Duration::from_secs(1);
 const MOST_WORDS: usize = 64;
 
 /// The ring's mark while `camera/jpeg` runs, on the bus, as lamp-control asks
-/// it for a computer's camera stream: `light/mark` (`lamp_msgs::RingMark`,
+/// it for a computer's camera stream: `light/mark` (`pai_msgs::RingMark`,
 /// kind camera, [`MARK_SOURCE`], priority skill) every [`MARK_EVERY`],
 /// [`MARK_HOLDS`] ahead; and `light/mark_drawn`, the ring's word that it
 /// drew it. It fails closed, as lamp-control's does: no word from the ring
@@ -662,7 +662,7 @@ fn look(camera: &Camera, mark: &mut Mark, last: &mut Option<u64>) -> Option<Fram
     if let Some(wanted) = &camera.wanted {
         let _ = fs::write(wanted, b"");
     }
-    let now_us = lamp_bus::monotonic_us();
+    let now_us = pai_bus::monotonic_us();
     mark.ask(now_us);
     if !mark.shown(now_us) {
         return None;
@@ -681,7 +681,7 @@ fn look(camera: &Camera, mark: &mut Mark, last: &mut Option<u64>) -> Option<Fram
 fn newest(camera: &Camera, last: &mut Option<u64>) -> Result<Frame, String> {
     let kept = camera
         .bus
-        .latest(lamp_msgs::ImageRef::TOPIC)
+        .latest(pai_msgs::ImageRef::TOPIC)
         .map_err(|error| error.to_string())?
         .ok_or("no message")?;
     if kept.expired {
@@ -736,7 +736,7 @@ pub fn now_ns() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::Declaration;
+    use pai_bus::Declaration;
     use std::{path::Path, time::Instant};
 
     /// The boot's clock id the tests' marks and the ring's words are on.
@@ -927,17 +927,17 @@ mod tests {
         }
     }
 
-    fn eyes(bus: &Bus, source: &str) -> lamp_bus::Publisher {
+    fn eyes(bus: &Bus, source: &str) -> pai_bus::Publisher {
         bus.publisher_declared(
-            lamp_msgs::ImageRef::TOPIC,
-            &lamp_msgs::ImageRef::declaration(),
+            pai_msgs::ImageRef::TOPIC,
+            &pai_msgs::ImageRef::declaration(),
             source,
         )
         .unwrap()
     }
 
     /// `camera/image` said now for `path`, captured 5 ms before: its stamp.
-    fn say(publisher: &mut lamp_bus::Publisher, path: &Path, size: (u32, u32)) -> f64 {
+    fn say(publisher: &mut pai_bus::Publisher, path: &Path, size: (u32, u32)) -> f64 {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -945,8 +945,8 @@ mod tests {
             - 0.005;
         publisher
             .publish_json(
-                lamp_bus::monotonic_us(),
-                &lamp_msgs::ImageRef {
+                pai_bus::monotonic_us(),
+                &pai_msgs::ImageRef {
                     path: path.display().to_string(),
                     width: size.0,
                     height: size.1,
@@ -1156,7 +1156,7 @@ mod tests {
                                 ));
                             }
                         }
-                        let now_us = lamp_bus::monotonic_us();
+                        let now_us = pai_bus::monotonic_us();
                         held.retain(|_, until| *until > now_us);
                         if draws.load(Ordering::Acquire) && now_us - said_us >= 100_000 {
                             said_us = now_us;
@@ -1256,7 +1256,7 @@ mod tests {
                 let stop = stop.clone();
                 move || {
                     while !stop.load(Ordering::Acquire) {
-                        say_lease(&mut publisher, lamp_bus::monotonic_us(), permitted);
+                        say_lease(&mut publisher, pai_bus::monotonic_us(), permitted);
                         thread::sleep(Duration::from_millis(10));
                     }
                 }
@@ -1277,7 +1277,7 @@ mod tests {
         }
     }
 
-    fn lease_publisher(bus: &Bus) -> lamp_bus::Publisher {
+    fn lease_publisher(bus: &Bus) -> pai_bus::Publisher {
         bus.publisher_declared(
             MicrophonePrivacy::TOPIC,
             &MicrophonePrivacy::declaration(),
@@ -1288,7 +1288,7 @@ mod tests {
 
     /// One lease said at `at_us`, shaped as `MicrophonePrivacy` is where the
     /// gate reads it.
-    fn say_lease(publisher: &mut lamp_bus::Publisher, at_us: u64, permitted: bool) {
+    fn say_lease(publisher: &mut pai_bus::Publisher, at_us: u64, permitted: bool) {
         publisher
             .publish_json(
                 at_us,
@@ -1370,7 +1370,7 @@ mod tests {
         let flag = folder.join("developer.conf");
         let gate = KitGate::flag(flag.clone());
         assert!(!gate.on(), "no file");
-        fs::write(&flag, lamp_msgs::kit::ON).unwrap();
+        fs::write(&flag, pai_msgs::kit::ON).unwrap();
         fs::set_permissions(&flag, fs::Permissions::from_mode(0o644)).unwrap();
         assert!(gate.on());
         fs::write(&flag, "[Service]\nEnvironment=LAMP_CONTROL=off\n").unwrap();
@@ -1413,7 +1413,7 @@ mod tests {
         drop(lease);
         say_lease(
             &mut lease_publisher(&bus),
-            lamp_bus::monotonic_us() - 2_000_000,
+            pai_bus::monotonic_us() - 2_000_000,
             true,
         );
         assert!(private(&bus));
@@ -1504,7 +1504,7 @@ mod tests {
         let root = Root::new("words");
         let bus = root.bus();
         let mut mark = Mark::on(&bus, CLOCK.to_owned()).unwrap();
-        let now_us = lamp_bus::monotonic_us();
+        let now_us = pai_bus::monotonic_us();
         mark.ask(now_us);
         let word = |source: &str, clock_id: &str| RingMarkDrawn {
             source: source.to_owned(),

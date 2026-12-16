@@ -13,9 +13,9 @@ use crate::{
     plan::{FakeContinuation, LoadedPlan},
     stimulus::{SceneTiming, StimulusCatalog},
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{BootId, MonoTime};
-use lamp_voice::fixture_provider::CueSink;
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{BootId, MonoTime};
+use pai_voice::fixture_provider::CueSink;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -474,7 +474,7 @@ fn run_inner(
 /// readiness like the room recorder, records nothing, then fails after MS
 /// without `metadata.json`. A recording-failure control only.
 pub fn room_recorder(arguments: &[String]) -> Result<i32> {
-    room_recorder_with_clock_and_wait(arguments, lamp_ipc::monotonic_ns, |duration, _| {
+    room_recorder_with_clock_and_wait(arguments, pai_ipc::monotonic_ns, |duration, _| {
         thread::sleep(duration);
         Ok(())
     })

@@ -13,7 +13,7 @@ const RUNS: usize = 200;
 fn a_part_that_ends_after_its_error_says_every_line() {
     if std::env::var_os(CHILD).is_some() {
         {
-            let _log = lamp_ipc::log_relay::guard();
+            let _log = pai_ipc::log_relay::guard();
             eprint!("{SAID}");
         }
         std::process::exit(2);

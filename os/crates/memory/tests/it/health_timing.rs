@@ -1,7 +1,7 @@
 //! Synthetic host measurements, not lamp qualification. Run alone in release:
-//! `cargo test -p lamp-memory --release --test it health_timing:: --offline -- --ignored --nocapture`
-use lamp_bus::Bus;
-use lamp_memory::{
+//! `cargo test -p pai-memory --release --test it health_timing:: --offline -- --ignored --nocapture`
+use pai_bus::Bus;
+use pai_memory::{
     Options, Server, Store,
     days::Days,
     health::{CountSource, Reporter, State},
@@ -9,7 +9,7 @@ use lamp_memory::{
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_msgs::{Diagnostic, Level};
+use pai_msgs::{Diagnostic, Level};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -70,7 +70,7 @@ impl Scratch {
         Options {
             dir: self.0.join("store"),
             keep_days: 30,
-            local: lamp_memory::store::LocalTime::Offset(0),
+            local: pai_memory::store::LocalTime::Offset(0),
         }
     }
 }

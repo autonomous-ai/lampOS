@@ -204,7 +204,7 @@ fn run() -> io::Result<()> {
         || !Path::new("examples/relaxing-music/score.rs").is_file()
     {
         return Err(io::Error::other(
-            "run from the lampOS root: cargo run -p lamp-skills --release --example render_relaxing_music (no arguments)",
+            "run from the lampOS root: cargo run -p pai-skills --release --example render_relaxing_music (no arguments)",
         ));
     }
     for folder in [

@@ -100,7 +100,7 @@ impl Web {
     /// The real channel with its own bounds: `connect` to one address,
     /// `stall` for one read or write to make progress, `whole` for a whole
     /// file. A skill's package from the Store is fetched within a shorter
-    /// whole than a build's binaries (`lamp_skills::package`).
+    /// whole than a build's binaries (`pai_skills::package`).
     pub fn within(connect: Duration, stall: Duration, whole: Duration) -> io::Result<Self> {
         let roots = rustls::RootCertStore {
             roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
@@ -1025,7 +1025,7 @@ mod tests {
 
     /// The real path a lamp takes: GitHub's release download, its redirect
     /// and TLS, for a small file of this repository's own releases. Needs
-    /// the network: `cargo test -p lamp-update -- --ignored`.
+    /// the network: `cargo test -p pai-update -- --ignored`.
     #[test]
     #[ignore]
     fn a_release_file_from_github() {

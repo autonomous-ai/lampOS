@@ -110,7 +110,7 @@ One datagram: a line of JSON, a line end, then the payload's bytes untouched.
     {"name":["yaw"],"position":[0.12]}
 
 `enc` says how to read the payload: `json`, `none` (there is none), or
-`json+pcm` for sound (`lamp_msgs::Audio::ENCODING`): a JSON `Audio` header
+`json+pcm` for sound (`pai_msgs::Audio::ENCODING`): a JSON `Audio` header
 line, then the samples. `type` (optional) says what
 the payload is, by the name its publisher declared for the topic; a publisher
 that declared nothing leaves it out, and so does a recording made before
@@ -308,7 +308,7 @@ so its publisher says it, and only with what identifies the subscriber,
 never a payload:
 
 - **A line on standard error** (the part's journal through
-  `lamp_ipc::log_relay`) at the subscriber's first drop, then at most one a
+  `pai_ipc::log_relay`) at the subscriber's first drop, then at most one a
   minute for that subscriber by the publisher's cadence clock:
 
       lamp-bus: drops topic=mic2/audio publisher=ears subscriber=voice.420.0 dropped=37 total=412 (dropped since this subscriber's last line; at most one line a minute)
@@ -357,8 +357,8 @@ features that carry the vision sockets onto topics, F1):
   `/system.slice/` or `/lampos.slice/`, so a login user's own unit of that
   name is not it). A writer is a unit and the user it runs as, both
   (`Writer::new(unit, user)`, the user's uid read from `/etc/passwd` as the
-  subscriber is made, root's 0). This is `lamp_bus::caller`, which moved
-  here from `lamp-ipc` (`lamp_ipc::caller` is the same module).
+  subscriber is made, root's 0). This is `pai_bus::caller`, which moved
+  here from `lamp-ipc` (`pai_ipc::caller` is the same module).
 - **Anyone else's datagram is passed over before it is parsed**, and
   counted (`Subscriber::refused`). The first from each sender, by unit and
   uid, up to 16 senders, is said once on standard error, a unit's name and
@@ -377,7 +377,7 @@ features that carry the vision sockets onto topics, F1):
   subscribed without a writer list (`subscribe`, `subscribe_typed`) is as it
   always was, nothing read or refused.
 - **The lists are compiled in** by the subscriber (a type's
-  `lamp_msgs::...::WRITERS`), never read from the topic's folder, which any
+  `pai_msgs::...::WRITERS`), never read from the topic's folder, which any
   group member can write.
 - **Linux only.** Elsewhere the kernel names no sender, so such a subscriber
   takes nothing. A test names each sender itself in the kernel's place
@@ -435,7 +435,7 @@ on who sent a message treats `None` as nobody it knows and drops it.
 
 ## Actions
 
-Use `lamp_bus::action` for work that can outlive the first answer. One
+Use `pai_bus::action` for work that can outlive the first answer. One
 server owns both services. For an action with stem `lamp_msgs/Work`, all
 declarations use version 1. Clients and servers check the action name
 and type before opening either service. Use at least two path components
@@ -755,7 +755,7 @@ of each, and its kind and period as a declaration, are in
 | `voice/state` | Resting, listening, thinking or speaking; with `LAMP_SIMPLE_CALL=on`, a person's line is said resting until a call may make it the lamp's (#8875, second-voice.md) | latched | Voice | When it changes, and once a second |
 | `voice/turn` | A turn's verdict: its request, and whether it was `answered` or its answer `held_back` as not said to the lamp, as the voice's journal says it (#1155, [policy.md](policy.md#the-quiet-counts-talk-to-the-lamp-1155)) | stream | Voice, on the bus as `room/state` is | Once for each turn the rule judged, as its answer is let out or held back; again, `held_back`, when the model declines the line (`not_for_me`) |
 | `voice/decision` | What the lamp decided on a turn (#7267, `VoiceDecision`): `answered` with the functions it called (names only, at most 8, each at most 40 bytes); `handed` with the task's number, the engine it goes to (always named, 1..32 lowercase letters, digits or `_`), and its stage (`prepared`, `started`, `declined`); `held_back`; or `error` with a short code name. With `first_reply_ms` (words heard to first answer audio) and `host_request` (the earlier request it steers or joins) when known; a request may have several, the latest per request wins. Names and numbers only, never words | stream | The second voice, on the bus as `voice/turn` is | `answered` once a turn its model finished (or declined after a tool ran), with that turn's tools; `held_back` as `voice/turn` says it; `handed` once at each step of a hand-over: prepared, started (the yes taken in code, or the model's confirm), declined (the person's no, or a corrected ask replacing it); a turn that handed work over then ends as that hand-over with its tools and time added, never `answered`, so the latest per request still shows it |
-| `voice/exchange` | A turn's exchange with the second voice's model (#9211, `VoiceExchange`): its request, each tool it called in the order called (names only on the bus, at most 16), and its stages' times as the session's `answer_stages` has them (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`). Never words on the bus: the line sent, the reply and each call's arguments and result (each at most 2,048 bytes, cut on a whole character, saying so) go only to lamp-peek's words socket, `/run/lampos-peek/words.sock`, while it is in monitor mode (`peek/monitor`, read before each hand-over), to a listener the kernel names `lamp-peek.service` as `lampos` (`SO_PEERCRED` and its cgroup, as the eyes' frames go to lamp-control alone, `lamp_ipc::monitor`), and only for a turn the lamp answered. The Gemini Live route has none: its words heard and said are `voice/heard` and `voice/said` | stream | The second voice, with the bus on | Once a turn the lamp answered or that failed on its way, as it ends; none for a line held back or declined |
+| `voice/exchange` | A turn's exchange with the second voice's model (#9211, `VoiceExchange`): its request, each tool it called in the order called (names only on the bus, at most 16), and its stages' times as the session's `answer_stages` has them (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`). Never words on the bus: the line sent, the reply and each call's arguments and result (each at most 2,048 bytes, cut on a whole character, saying so) go only to lamp-peek's words socket, `/run/lampos-peek/words.sock`, while it is in monitor mode (`peek/monitor`, read before each hand-over), to a listener the kernel names `lamp-peek.service` as `lampos` (`SO_PEERCRED` and its cgroup, as the eyes' frames go to lamp-control alone, `pai_ipc::monitor`), and only for a turn the lamp answered. The Gemini Live route has none: its words heard and said are `voice/heard` and `voice/said` | stream | The second voice, with the bus on | Once a turn the lamp answered or that failed on its way, as it ends; none for a line held back or declined |
 | `voice/tone` | How a line sounded against the person's own way of speaking: its request, its arousal (calm -1 to lively +1, from its prosody), how sure, and its valence (down -1 to glad +1, from its words, when a word says it). Numbers only | stream | Legacy topic, no current publisher | No scheduled events |
 | `memory/forgot` | Memory has forgotten everything under a person, asked by the app or by voice: their id only, or none for every person ([memory.md](memory.md#forgets-told-on-the-bus-memoryforgot)) | event | Memory, with `--bus-root` | Once a forget |
 | `voice/link` | Whether the provider can be reached | latched | Voice, with `LAMP_BUS=on` (#830): unavailable once down for 5 s, reason `transport` | Once a second |
@@ -836,8 +836,8 @@ that owns it:
 | `room/state` | the voice's provider worker, on each change and once a second | the policy, and Expression |
 | `room/presence` | the eyes, with `LAMP_PRESENCE=on`, from their looks and `voice/heard` ([presence.md](presence.md)) | `lamp-skills` (Light out when you leave; Who was here's record, #1685); Messages (#1673) |
 | `room/activity`, `room/stood_up` | the eyes, with `LAMP_ACTIVITY=on`, from their looks ([eyes.md](eyes.md)) | `lamp-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `LAMP_DESK_TIME=on`, the wellbeing notes' `{sitting}` and the voice's `desk_time`, the current sitting only, told only when asked (#7694, second-voice.md) |
-| `humans/doing`, `humans/doing_seen`, `humans/posture` | `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet | memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use ([cloud.md](cloud.md)) |
-| `humans/doing_more` | `lamp-seen` (`lamp_seen`), only with `LAMP_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `lamp_msgs::doing_topics()` | nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` ([cloud.md](cloud.md)) |
+| `humans/doing`, `humans/doing_seen`, `humans/posture` | `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet | memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use ([cloud.md](cloud.md)) |
+| `humans/doing_more` | `lamp-seen` (`lamp_seen`), only with `LAMP_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()` | nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` ([cloud.md](cloud.md)) |
 | `voice/timing`, `voice/activity`, `voice/playout` | the voice, with `LAMP_EXPRESSION_OUT=on` ([expression.md](expression.md), "What the voice says, as built") | Expression |
 | `expression/rest_request` | `lamp-skills`, with an enabled routine | Expression |
 | `expression/rest_state` | `lamp-expression` | Skills' routine manager |
@@ -1168,7 +1168,7 @@ words. The voice keeps no action history.
 
 [`TurnRecord`](msgs.md): the turn's number, its time in whole minutes, heard to first sound in milliseconds, its outcome, counts (tool calls, timeouts, errors, words heard and said), yes/no signals, each failed call as a case (what it was to, how it failed, the HTTP status or the voice's fault category, the milliseconds waited, the request number) and the route and build. Every string in it is a name from a fixed list: it has no field for a word anyone said, a name or a speaker. The voice counts the words of its transcriptions as they pass and keeps none (`crates/voice/src/turn_ledger.rs`). The topic is made when the first turn finishes with the switch on, and nothing reads it unless an installed, running app holds `turns`. The failed calls of a turn happen in the second worker, a process of its own, which sends them to the coordinator as `ProviderOutput::Cases` just before the request's `TurnComplete`; the coordinator's ledger takes them into the record.
 
-Version 2 (#8830) is for the lamp's recorder, and lamp-control tells an app version 1's fields only (`TurnRecord::APP_FIELDS`). Its key is `(epoch, seq)`: a random epoch drawn as the ledger starts, and a sequence from 1 for every record finalized, told or not, so a gap is a loss; a new epoch is drawn when the sequence runs out, never reusing a key. Unknown stays unknown: `terminal` is `completed` only when the provider's audio was written to the speaker (`speaker_first_write`), the output settled and the request completed, never from the legacy `audio_written*` outcome's name, which `had_audio` sets when the provider's audio arrives. A cancel's reason reads through one map (`turn_ledger::CANCEL_REASONS`, one reason not on it reads `cancelled_other`); there is no assertion at run time, because tests pass arbitrary reasons to `cancel_reply`. Tests list every reason passed at a call site of `cancel_reply`, `cancel_lapsed_reply` and `record_cancelled_reply`, the constants the receipts name, and the reasons both say guards cut with (the unplug proof's and `owner_not_alone`, all `cancelled_privacy`); a reason that reaches them through a variable and is on none of those lists is not seen by a test. Each sound turn's origin comes from its basis (`turn_ledger::SOUND_ORIGINS`): an app's or a computer's say, stream or skill sound is `app`, an offline timer or reminder ring is `task`, the lamp's own cues are `system`. The clock's trust is `lamp_ipc::clock_synced()` read once as the record is finalized; the build and its id are read once by the publishing thread from `lamp-update`'s `state.json`. No value says the answer was right or that anyone heard it.
+Version 2 (#8830) is for the lamp's recorder, and lamp-control tells an app version 1's fields only (`TurnRecord::APP_FIELDS`). Its key is `(epoch, seq)`: a random epoch drawn as the ledger starts, and a sequence from 1 for every record finalized, told or not, so a gap is a loss; a new epoch is drawn when the sequence runs out, never reusing a key. Unknown stays unknown: `terminal` is `completed` only when the provider's audio was written to the speaker (`speaker_first_write`), the output settled and the request completed, never from the legacy `audio_written*` outcome's name, which `had_audio` sets when the provider's audio arrives. A cancel's reason reads through one map (`turn_ledger::CANCEL_REASONS`, one reason not on it reads `cancelled_other`); there is no assertion at run time, because tests pass arbitrary reasons to `cancel_reply`. Tests list every reason passed at a call site of `cancel_reply`, `cancel_lapsed_reply` and `record_cancelled_reply`, the constants the receipts name, and the reasons both say guards cut with (the unplug proof's and `owner_not_alone`, all `cancelled_privacy`); a reason that reaches them through a variable and is on none of those lists is not seen by a test. Each sound turn's origin comes from its basis (`turn_ledger::SOUND_ORIGINS`): an app's or a computer's say, stream or skill sound is `app`, an offline timer or reminder ring is `task`, the lamp's own cues are `system`. The clock's trust is `pai_ipc::clock_synced()` read once as the record is finalized; the build and its id are read once by the publishing thread from `lamp-update`'s `state.json`. No value says the answer was right or that anyone heard it.
 
 ## `voice/turn_accounting`: the voice's account of its turn records (#8830)
 

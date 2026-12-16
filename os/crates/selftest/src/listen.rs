@@ -4,8 +4,8 @@
 //! Each check is a judge, a plain function from what was heard to a
 //! [`PartResult`], and [`Listen`], which reads the bus for it.
 use crate::Check;
-use lamp_bus::Bus;
-use lamp_msgs::{
+use pai_bus::Bus;
+use pai_msgs::{
     AirState, BoardState, ControlsState, Faces, Health, JointState, Level, PartResult, RoomSound,
     TouchState, Verdict,
 };
@@ -113,14 +113,14 @@ pub fn air(heard: &Heard<AirState>) -> PartResult {
 
 /// What `lamp-air` says when the sensor never gave a reading this boot
 /// (the bus lives under `/run`, so `air/state` starts empty at each boot),
-/// in `lamp-air`'s own words (`lamp_air::watch`). A sensor that never
+/// in `lamp-air`'s own words (`pai_air::watch`). A sensor that never
 /// answered since `lamp-air` started counts absent after three looks,
-/// [`lamp_air::watch::ABSENT`]: then it is `not_fitted`, as on
+/// [`pai_air::watch::ABSENT`]: then it is `not_fitted`, as on
 /// lamp-06c1 and lamp-cb94, where the sensor is optional and not fitted
 /// (the first builder, 17 Oct 13:57 and 14:50). Before that, "the sensor
 /// does not answer", it is still being looked for: `not_checked`. Any other
 /// warning fails, as [`owner_says`] does: one that answered and gives no
-/// reading ([`lamp_air::watch::NO_READING`], lamp-4ace after a reboot, the
+/// reading ([`pai_air::watch::NO_READING`], lamp-4ace after a reboot, the
 /// Seventh and the reviewer on #1324), or a bus that cannot be opened. A
 /// sensor that gave a reading this boot is judged by its reading, so one
 /// that answered and then fails (lamp-4ace) is a `fail`.
@@ -129,8 +129,8 @@ pub fn air_silent(health: &Heard<Health>) -> Option<PartResult> {
         return None;
     };
     let item = seen.value.items.iter().find(|item| item.name == "air")?;
-    if item.message.starts_with(lamp_air::watch::NOT_FITTED)
-        || item.message.starts_with(lamp_air::watch::ABSENT)
+    if item.message.starts_with(pai_air::watch::NOT_FITTED)
+        || item.message.starts_with(pai_air::watch::ABSENT)
     {
         return Some(PartResult::new(
             "air",
@@ -141,7 +141,7 @@ pub fn air_silent(health: &Heard<Health>) -> Option<PartResult> {
             ),
         ));
     }
-    if item.message.starts_with(lamp_air::watch::LOOKING) {
+    if item.message.starts_with(pai_air::watch::LOOKING) {
         return Some(PartResult::new(
             "air",
             Verdict::NotChecked,
@@ -243,7 +243,7 @@ pub fn touch(heard: &Heard<TouchState>, head: Option<&crate::hand::HeadUnread>) 
     let has_head = state
         .sources
         .iter()
-        .any(|source| source.source == lamp_msgs::TouchSource::Head);
+        .any(|source| source.source == pai_msgs::TouchSource::Head);
     if let Some(head) = head.filter(|head| has_head && head.fault) {
         return PartResult::new(part, Verdict::Fail, &format!("head: {}", head.why));
     }
@@ -533,7 +533,7 @@ pub fn checks(bus: &Bus) -> Vec<Box<dyn Check + '_>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::AirFeel;
+    use pai_msgs::AirFeel;
     use std::collections::BTreeMap;
 
     fn seen<T>(age_ms: u64, value: T) -> Heard<T> {
@@ -661,7 +661,7 @@ mod tests {
 
     fn health_with(eyes: Option<(Level, &str)>) -> Health {
         let items: Vec<_> = eyes
-            .map(|(level, message)| lamp_msgs::HealthItem {
+            .map(|(level, message)| pai_msgs::HealthItem {
                 name: "eyes".into(),
                 level,
                 message: message.into(),
@@ -703,7 +703,7 @@ mod tests {
         Health {
             level,
             message: String::new(),
-            items: vec![lamp_msgs::HealthItem {
+            items: vec![pai_msgs::HealthItem {
                 name: name.into(),
                 level,
                 message: message.into(),
@@ -764,7 +764,7 @@ mod tests {
         // lamp-air's own report now says it at `ok` (the first builder, 15:36).
         let ok_absent = air_silent(&seen(
             1_000,
-            health_of("air", Level::Ok, lamp_air::watch::NOT_FITTED),
+            health_of("air", Level::Ok, pai_air::watch::NOT_FITTED),
         ))
         .unwrap();
         assert_eq!(ok_absent.verdict, Verdict::NotFitted, "{ok_absent:?}");
@@ -775,7 +775,7 @@ mod tests {
                 Level::Warn,
                 &format!(
                     "{} on I2C bus 0 (word 0 fails its CRC)",
-                    lamp_air::watch::NO_READING
+                    pai_air::watch::NO_READING
                 ),
             ),
         ))
@@ -818,7 +818,7 @@ mod tests {
     /// answers its name and never reads, and each report it says is judged.
     #[test]
     fn lamp_airs_own_reports_judge_a_missing_sensor_not_fitted_and_a_silent_one_failed() {
-        use lamp_air::watch::{Clock, Missing, Say, Sensor, run};
+        use pai_air::watch::{Clock, Missing, Say, Sensor, run};
         struct Bench {
             answers: bool,
             garbled: bool,
@@ -856,10 +856,10 @@ mod tests {
             }
         }
         #[derive(Default)]
-        struct Heard(Vec<(Duration, lamp_msgs::Diagnostic)>, Duration);
+        struct Heard(Vec<(Duration, pai_msgs::Diagnostic)>, Duration);
         impl Say for Heard {
             fn air(&mut self, _: &AirState) {}
-            fn health(&mut self, report: &lamp_msgs::Diagnostic) {
+            fn health(&mut self, report: &pai_msgs::Diagnostic) {
                 self.0.push((self.1, report.clone()));
             }
             fn log(&mut self, _: &str) {}
@@ -878,7 +878,7 @@ mod tests {
             said.0
                 .iter()
                 .map(|(_, report)| {
-                    let item = lamp_msgs::HealthItem {
+                    let item = pai_msgs::HealthItem {
                         name: "air".into(),
                         level: report.level,
                         message: report.message.clone(),
@@ -1050,7 +1050,7 @@ mod tests {
                 "head_pitch"
             ]
         );
-        let test = crate::run(lamp_msgs::Occasion::OnDemand, &mut checks, crate::BUDGET);
+        let test = crate::run(pai_msgs::Occasion::OnDemand, &mut checks, crate::BUDGET);
         assert!(
             test.parts.iter().all(|p| p.verdict == Verdict::NotChecked),
             "{test:?}"

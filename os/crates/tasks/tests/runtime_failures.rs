@@ -1,8 +1,8 @@
 //! Local failure fixtures. Injected stalls and authored deadlines do not prove
 //! lamp storage latency, installed Harness interoperability or acoustic timing.
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::{Diagnostic, Level};
-use lamp_tasks::{
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{Diagnostic, Level};
+use pai_tasks::{
     engine::Clock as Sample,
     harness::{EngineKind, Launch, LaunchOutcome, Observation, Target},
     runtime::{Adapter, Clock, Config, REQUEST_DEADLINE, request, serve_with_adapter},
@@ -63,7 +63,7 @@ fn config(root: &Path) -> Config {
         // a fraction of a second (#1128).
         sign_in_by_code: false,
         app_socket: None,
-        app_caller: lamp_tasks::runtime::app_caller_is_lamp_cloud,
+        app_caller: pai_tasks::runtime::app_caller_is_lamp_cloud,
         report_every: Duration::from_millis(50),
         daemon_retry_after: Duration::from_millis(50),
     }

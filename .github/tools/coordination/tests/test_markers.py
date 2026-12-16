@@ -350,7 +350,7 @@ class Reviews(unittest.TestCase):
                 f.write('#!/bin/sh\ncase "$2" in\n*/comments*) cat "$STUB/comments";;\n'
                         '*/reviews*) [ -n "$FAIL_REVIEWS" ] && exit 1; cat "$STUB/reviews";;\nesac\n')
             os.chmod(gh, 0o755)
-            env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"], STUB=d, TOOLS_DIR=HERE, SP=d, PYTHON=sys.executable)
+            env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"], STUB=d, REPO_DIR=d, TOOLS_DIR=HERE, SP=d, PYTHON=sys.executable)
             out = os.path.join(d, "out")
             cmd = ["zsh", "-c", 'source $TOOLS_DIR/lib.sh; coord_pr_comments 5080 "$1"', "x", out]
             self.assertEqual(subprocess.run(cmd, env=env).returncode, 0)
@@ -537,7 +537,7 @@ class HoldsHanded(unittest.TestCase):
                     'case "$p" in\n*/comments*) jq -c "$q" "$STUB/comments.json";;\n'
                     '*/reviews*) jq -c "$q" "$STUB/reviews.json";;\n*) exit 1;;\nesac\n')
         os.chmod(gh, 0o755)
-        env = dict(os.environ, PATH=self.tmp + os.pathsep + os.environ["PATH"], STUB=self.tmp, TOOLS_DIR=HERE, SP=self.tmp,
+        env = dict(os.environ, PATH=self.tmp + os.pathsep + os.environ["PATH"], STUB=self.tmp, REPO_DIR=self.tmp, TOOLS_DIR=HERE, SP=self.tmp,
                    PYTHON=sys.executable)
         out = os.path.join(self.tmp, "out")
         cmd = ["zsh", "-c", 'source $TOOLS_DIR/lib.sh; coord_pr_comments 1234 "$1"', "x", out]

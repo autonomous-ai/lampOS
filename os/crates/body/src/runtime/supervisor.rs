@@ -6,7 +6,7 @@ use super::{
     wire::{Command as MotorCommand, Control, Event},
 };
 use crate::control::Clock;
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use std::{
     fs,
     io::{self, Read},
@@ -354,7 +354,7 @@ impl<C: Clock + Copy> Supervisor<C> {
         &self.directory.path
     }
     /// The instant on this Supervisor's clock.
-    pub fn now(&self) -> lamp_turn_owner::MonoTime {
+    pub fn now(&self) -> pai_turn_owner::MonoTime {
         self.clock.now()
     }
     pub fn is_ready(&self) -> bool {
@@ -419,8 +419,8 @@ impl<C: Clock + Copy> Supervisor<C> {
             && snapshot.boot() == self.parent
             && snapshot.issued_at() <= n
             && n < snapshot.expires_at()
-            && (snapshot.microphone_permission() == lamp_turn_owner::Permission::Denied
-                || snapshot.camera_permission() == lamp_turn_owner::Permission::Denied)
+            && (snapshot.microphone_permission() == pai_turn_owner::Permission::Denied
+                || snapshot.camera_permission() == pai_turn_owner::Permission::Denied)
         {
             self.sent_privacy
                 .get_or_insert((snapshot.revision(), n.as_micros()));

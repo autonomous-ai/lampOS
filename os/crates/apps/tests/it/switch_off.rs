@@ -1,10 +1,10 @@
 //! With `LAMP_STORE_APPS` not `on`, nothing of the apps acts (the first
 //! builder's call on #7813: the socket and the boot start are enabled and
 //! their folders made whatever the switch says, so each must do nothing off).
-use lamp_apps::ask::{OFF, Parts, answer};
-use lamp_apps::layout::Layout;
-use lamp_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
-use lamp_apps::{package::AppPackage, package::AppSpec};
+use pai_apps::ask::{OFF, Parts, answer};
+use pai_apps::layout::Layout;
+use pai_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
+use pai_apps::{package::AppPackage, package::AppSpec};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::process::Command;

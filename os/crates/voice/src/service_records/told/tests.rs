@@ -5,7 +5,7 @@
 use super::super::{Record, Status, forgot, held, kept, on_for_test as records_on, read};
 use super::*;
 use crate::services::{NOTHING_WAITING, READ, Turn, WRITE, answered, began_in, gate, said_in};
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use serde_json::json;
 use std::time::{Duration, Instant};
 

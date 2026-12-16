@@ -1,8 +1,8 @@
 //! The actual Skills sender and presentation wiring, with real bus transport
 //! and fake Expression/Say owners. No body, mixer or speaker is opened.
-use lamp_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
-use lamp_ipc::monotonic_us;
-use lamp_msgs::{
+use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
+use pai_ipc::monotonic_us;
+use pai_msgs::{
     ClockStamp, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
     ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionState, SkillEvent,
     SkillStage, Voice, VoiceState,

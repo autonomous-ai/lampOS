@@ -2,7 +2,7 @@
 //! Existing plan bytes, and so their hashes, stay unchanged.
 use crate::common;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     plan::{DEFAULT_PLAN, LoadedPlan, MAX_STEPS, SERVE_PLAN, TriggerEvent},
     stimulus::StimulusCatalog,
 };

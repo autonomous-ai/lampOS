@@ -6,7 +6,7 @@
 //! and nothing keeps it (docs/ears.md, "Body sounds"). This type grants no
 //! authority to react: the voice never answers a cough as if spoken to.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

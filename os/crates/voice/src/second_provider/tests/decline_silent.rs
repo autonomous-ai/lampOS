@@ -8,7 +8,7 @@ const TALK: &str = "That lamp is cute, where did you get it?";
 
 /// What a turn did: its labels, the verdicts told, and the requests the
 /// worker was told declined ([`Did::Declined`]).
-type Answered = (Vec<String>, Vec<(u64, lamp_msgs::TurnVerdict)>, Vec<u64>);
+type Answered = (Vec<String>, Vec<(u64, pai_msgs::TurnVerdict)>, Vec<u64>);
 
 /// One spoken line, told `note` (`worker::DECLINE_NOTE`,
 /// `worker::CONVERSATION_ALONE` or `worker::BY_NAME_NOTE`), answered with
@@ -99,7 +99,7 @@ fn silent(on: bool) -> Answered {
             format!("heard:{TALK}"),
             "complete".to_owned(),
         ],
-        vec![(1, lamp_msgs::TurnVerdict::HeldBack)],
+        vec![(1, pai_msgs::TurnVerdict::HeldBack)],
         if on { vec![1] } else { Vec::new() },
     )
 }
@@ -122,7 +122,7 @@ async fn a_decline_with_words_streamed_before_the_call_says_nothing() {
             // Off, its first words are said, as before.
             let (labels, told, declined) = answered(false, note, reply(words, true)).await;
             assert!(!spoken(&labels).is_empty(), "{words}: {labels:?}");
-            assert_eq!(told, [(1, lamp_msgs::TurnVerdict::HeldBack)]);
+            assert_eq!(told, [(1, pai_msgs::TurnVerdict::HeldBack)]);
             assert!(declined.is_empty());
         }
     }

@@ -28,14 +28,14 @@ pub(crate) struct Paths {
     pub progress: PathBuf,
     pub checkpoint: PathBuf,
     pub mailbox: PathBuf,
-    /// This home's near-call bar (`lamp_near_call::FILE` in the product).
+    /// This home's near-call bar (`pai_near_call::FILE` in the product).
     pub near_call: PathBuf,
     /// The room sounds yes for lamp-ears ([`super::ROOM_SOUNDS_PATH`] on a
     /// lamp), and the group that may read it: `None` keeps it root's alone.
     pub room_sounds: PathBuf,
     pub room_sounds_group: Option<u32>,
     /// `LAMP_NOTICING_BY_DEFAULT` (#7767,
-    /// `lamp_msgs::consent::noticing_by_default`), where a missing yes file
+    /// `pai_msgs::consent::noticing_by_default`), where a missing yes file
     /// is on once the old nos are kept ([`keep_old_nos`], run at each start
     /// with it on until done): a kept no is then left alone, and a "no" at
     /// the lamp is kept as one in place of the removal ([`keeps_nos`]).
@@ -58,7 +58,7 @@ pub(crate) struct Snapshot {
     pub revision: u64,
     pub ready: bool,
     pub busy: bool,
-    pub face_scrub: Option<lamp_turn_owner::BootId>,
+    pub face_scrub: Option<pai_turn_owner::BootId>,
     pub progress: Option<Progress>,
     pub checkpoint: Option<Vec<u8>>,
     pub mailbox: Option<(u64, String)>,
@@ -72,7 +72,7 @@ enum Operation {
     Invalidate(Option<Progress>),
     Mailbox,
     /// Keep a measured bar, or remove any bar when the measurement made none.
-    NearCall(Option<lamp_near_call::Calibrated>),
+    NearCall(Option<pai_near_call::Calibrated>),
 }
 struct Job {
     tag: Tag,
@@ -250,7 +250,7 @@ impl Client {
     pub(crate) fn begin_face_scrub(
         &self,
         before: &Progress,
-        token: lamp_turn_owner::BootId,
+        token: pai_turn_owner::BootId,
         target: Option<[u8; 32]>,
     ) -> io::Result<Option<u64>> {
         let mut shared = self.lock()?;
@@ -282,7 +282,7 @@ impl Client {
     }
     pub(crate) fn finish_face_scrub(
         &self,
-        token: lamp_turn_owner::BootId,
+        token: pai_turn_owner::BootId,
         epoch: u64,
         result: Result<Progress, ()>,
         target: Option<[u8; 32]>,
@@ -340,7 +340,7 @@ impl Client {
     /// write and fsync never run on the interaction loop (#1803).
     pub(crate) fn near_call(
         &self,
-        calibrated: Option<lamp_near_call::Calibrated>,
+        calibrated: Option<pai_near_call::Calibrated>,
     ) -> io::Result<Submit> {
         if calibrated.as_ref().is_some_and(|kept| !kept.fits()) {
             return Err(io::Error::new(
@@ -616,14 +616,14 @@ fn atomic_progress(paths: &Paths, progress: &Progress, owed: &mut Owed) -> io::R
 /// or redo leaves an app yes given after it. The consent folder is synced
 /// after a removal, so the take-back is on disk before the progress that
 /// keeps the "no". Each is made holding the consent folder, a fresh
-/// revision kept first (`lamp_msgs::consent::Held`, #5500), so a
+/// revision kept first (`pai_msgs::consent::Held`, #5500), so a
 /// `consent.set` from before it never applies after. The first error is
 /// returned, after every step is tried; a file that failed to go is added
 /// to `owed` for the worker to retry.
 ///
 /// With [`keeps_nos`] (#7767, Twelve's HOLD on #7928: the switch on, or the
 /// old nos done), a step whose progress holds the "no" keeps a
-/// no at its file (`lamp_msgs::consent::no_bytes`, `"by":"voice"`, at the
+/// no at its file (`pai_msgs::consent::no_bytes`, `"by":"voice"`, at the
 /// "no"'s time) in place of the removal, and a redo leaves a kept no as it
 /// is (its revision renewed all the same; any other file is removed, as
 /// before). A no that fails to be kept fails the write, so the next write
@@ -653,7 +653,7 @@ fn take_back(
         // What the file held is read holding the folder, before anything
         // changes: a retry removes only that yes, never a newer one given
         // after this take-back failed and the folder was let go.
-        let mut withdraw = |path: PathBuf| match lamp_msgs::consent::withdraw_at(&path, step) {
+        let mut withdraw = |path: PathBuf| match pai_msgs::consent::withdraw_at(&path, step) {
             Ok(()) => Ok(()),
             Err(refused) => {
                 if let Some(held) = refused.held {
@@ -666,8 +666,8 @@ fn take_back(
         if keeps_nos(paths) {
             let result = if let Some(at) = no(progress, step) {
                 keep_no(&path, step, at, paths.room_sounds_group)
-            } else if lamp_msgs::consent::kept_no(&path, step) {
-                lamp_msgs::consent::renew_holding(&path, step).map(|_| ())
+            } else if pai_msgs::consent::kept_no(&path, step) {
+                pai_msgs::consent::renew_holding(&path, step).map(|_| ())
             } else {
                 withdraw(path)
             };
@@ -704,7 +704,7 @@ fn retry_take_backs(owed: &mut Owed) {
         let Some(folder) = path.parent() else {
             return false;
         };
-        let Ok(holding) = lamp_msgs::consent::hold(folder) else {
+        let Ok(holding) = pai_msgs::consent::hold(folder) else {
             return true;
         };
         match read_bounded(path, MAX_PROGRESS) {
@@ -760,7 +760,7 @@ fn kept_yes(progress: &Progress, step: &str) -> Option<u64> {
 /// first written ([`take_back`]), never by comparing times. With no time,
 /// it doesn't stand.
 fn app_yes_stands(path: &Path, step: &str) -> bool {
-    let kept = lamp_msgs::consent::read(path, step);
+    let kept = pai_msgs::consent::read(path, step);
     kept.yes && kept.by_app() && kept.at_unix_s.is_some()
 }
 
@@ -788,9 +788,9 @@ fn consent(paths: &Paths, progress: &Progress, step: &str, new: bool) -> io::Res
         }
         // Read and removed holding the folder, a fresh revision first
         // (#5500), so the app's set can't come between.
-        let held = lamp_msgs::consent::hold(folder)?;
+        let held = pai_msgs::consent::hold(folder)?;
         if app_yes_stands(path, step)
-            || (keeps_nos(paths) && lamp_msgs::consent::kept_no(path, step))
+            || (keeps_nos(paths) && pai_msgs::consent::kept_no(path, step))
         {
             return Ok(());
         }
@@ -816,22 +816,22 @@ fn consent(paths: &Paths, progress: &Progress, step: &str, new: bool) -> io::Res
 /// (`crate::seen_yes`, #6543) alike. A write that fails leaves no yes.
 ///
 /// Kept holding the consent folder, a fresh revision first and the yes
-/// with it (`lamp_msgs::consent::keep_yes_holding`, #5500), so the app's
+/// with it (`pai_msgs::consent::keep_yes_holding`, #5500), so the app's
 /// `consent.set` made before it is stale after. A caller holding the mark's
 /// lock takes it first.
 pub(crate) fn keep_yes(path: &Path, key: &str, at: u64, group: Option<u32>) -> io::Result<()> {
-    lamp_msgs::consent::keep_yes_holding(path, key, at, lamp_msgs::consent::BY_VOICE, group)
+    pai_msgs::consent::keep_yes_holding(path, key, at, pai_msgs::consent::BY_VOICE, group)
         .map(|_| ())
 }
 
 /// `key`'s no kept at `path` as [`keep_yes`] keeps a yes, given by voice at
 /// `at`: `{"version":1,KEY:"no","at_unix_s":AT,"by":"voice"}`
-/// (`lamp_msgs::consent::no_bytes`, #7767), so that with
+/// (`pai_msgs::consent::no_bytes`, #7767), so that with
 /// `LAMP_NOTICING_BY_DEFAULT` on a stop is never read as the default.
 /// Kept as [`keep_yes`] keeps a yes: holding the folder, a fresh revision
-/// first (`lamp_msgs::consent::keep_no_holding`, #5500).
+/// first (`pai_msgs::consent::keep_no_holding`, #5500).
 pub(crate) fn keep_no(path: &Path, key: &str, at: u64, group: Option<u32>) -> io::Result<()> {
-    lamp_msgs::consent::keep_no_holding(path, key, at, lamp_msgs::consent::BY_VOICE, group)
+    pai_msgs::consent::keep_no_holding(path, key, at, pai_msgs::consent::BY_VOICE, group)
         .map(|_| ())
 }
 
@@ -870,10 +870,10 @@ fn consent_folder(paths: &Paths) -> Option<&Path> {
     paths.room_sounds.parent()
 }
 
-/// Where [`keep_old_nos`] marks itself done: `lamp_msgs::consent::OLD_NOS_DONE`
+/// Where [`keep_old_nos`] marks itself done: `pai_msgs::consent::OLD_NOS_DONE`
 /// in the consent folder, where every reader looks for it.
 fn old_nos_mark(paths: &Paths) -> Option<PathBuf> {
-    consent_folder(paths).map(|folder| folder.join(lamp_msgs::consent::OLD_NOS_DONE))
+    consent_folder(paths).map(|folder| folder.join(pai_msgs::consent::OLD_NOS_DONE))
 }
 
 /// Whether a no at the lamp is kept as one, not removed: with
@@ -881,13 +881,13 @@ fn old_nos_mark(paths: &Paths) -> Option<PathBuf> {
 /// lamp switched on, then off, then on: a no said while off is still a no
 /// at the next on, Heron's P3 on #7940).
 fn keeps_nos(paths: &Paths) -> bool {
-    paths.noticing_by_default || consent_folder(paths).is_some_and(lamp_msgs::consent::old_nos_done)
+    paths.noticing_by_default || consent_folder(paths).is_some_and(pai_msgs::consent::old_nos_done)
 }
 
 /// The nos a person gave before `LAMP_NOTICING_BY_DEFAULT`, kept as nos
 /// (#7767, the first builder's c7002724376 and c7003588081): with
 /// [`Paths::noticing_by_default`] on, at each start until done, before the
-/// readers take any default (`lamp_msgs::consent::read_or` reads a missing
+/// readers take any default (`pai_msgs::consent::read_or` reads a missing
 /// file as no until the done mark is there).
 ///
 /// - Each step in [`YES_STEPS`] whose walk progress holds the "no"
@@ -905,7 +905,7 @@ fn keeps_nos(paths: &Paths) -> bool {
 /// is there a later yes is never turned back into a no. One journal line,
 /// the keys only.
 fn keep_old_nos(paths: &Paths, progress: &Progress) {
-    use lamp_msgs::consent::{SEEN_ACTIVITY, file_in, lock_mark, mark_in};
+    use pai_msgs::consent::{SEEN_ACTIVITY, file_in, lock_mark, mark_in};
     let (Some(folder), Some(mark)) = (consent_folder(paths), old_nos_mark(paths)) else {
         return;
     };
@@ -1008,7 +1008,7 @@ fn run(paths: &Paths, operation: Operation, owed: &mut Owed) -> io::Result<Updat
             // `consent.get` gives a real one (#5500). Not kept: the app's
             // sets read stale until it is, the safe side.
             if let Some(folder) = paths.room_sounds.parent()
-                && let Err(error) = lamp_msgs::consent::hold(folder).and_then(|held| held.revs())
+                && let Err(error) = pai_msgs::consent::hold(folder).and_then(|held| held.revs())
                 && error.kind() != io::ErrorKind::NotFound
             {
                 eprintln!("lamp-voice: the consent revisions were not kept: {error}");
@@ -1076,7 +1076,7 @@ fn run(paths: &Paths, operation: Operation, owed: &mut Owed) -> io::Result<Updat
             update.mailbox = Some(text);
         }
         Operation::NearCall(Some(calibrated)) => {
-            lamp_near_call::write(&paths.near_call, &calibrated)?;
+            pai_near_call::write(&paths.near_call, &calibrated)?;
         }
         Operation::NearCall(None) => match fs::remove_file(&paths.near_call) {
             Ok(()) => {}
@@ -1170,7 +1170,7 @@ mod tests {
         }
     }
     fn candidate(paths: &Paths) -> privacy::Checkpoint {
-        use lamp_msgs::{ClockStamp, PrivacySwitch};
+        use pai_msgs::{ClockStamp, PrivacySwitch};
         let sample = |sequence, at_us, muted| privacy::Acquisition {
             controls_session: "0123456789abcdef".into(),
             physical: PrivacySwitch {
@@ -1190,7 +1190,7 @@ mod tests {
                 clock_id: "test-clock".into(),
             },
             privacy::Invitation {
-                voice_boot: lamp_turn_owner::BootId::new([1; 16]).unwrap(),
+                voice_boot: pai_turn_owner::BootId::new([1; 16]).unwrap(),
                 turn: 1,
                 delivered_at_us: 100,
             },
@@ -1238,24 +1238,24 @@ mod tests {
         assert_eq!(kept.permissions().mode() & 0o777, 0o640);
         assert_eq!(kept.gid(), group);
         // With the fresh revision kept for it first (#5500).
-        let rev = lamp_msgs::consent::read(&paths.room_sounds, "room_sounds")
+        let rev = pai_msgs::consent::read(&paths.room_sounds, "room_sounds")
             .rev
             .unwrap();
         assert_eq!(
             fs::read(&paths.room_sounds).unwrap(),
-            lamp_msgs::consent::bytes_with_rev("room_sounds", 7, "voice", &rev)
+            pai_msgs::consent::bytes_with_rev("room_sounds", 7, "voice", &rev)
         );
         // The face expressions yes, kept the same way for lamp-eyes.
         let kept = fs::metadata(&face).unwrap();
         assert_eq!(kept.permissions().mode() & 0o777, 0o640);
         assert_eq!(kept.gid(), group);
         // With the fresh revision kept for it first (#5500).
-        let rev = lamp_msgs::consent::read(&face, "face_expressions")
+        let rev = pai_msgs::consent::read(&face, "face_expressions")
             .rev
             .unwrap();
         assert_eq!(
             fs::read(&face).unwrap(),
-            lamp_msgs::consent::bytes_with_rev("face_expressions", 7, "voice", &rev)
+            pai_msgs::consent::bytes_with_rev("face_expressions", 7, "voice", &rev)
         );
         fs::remove_file(&paths.room_sounds).unwrap();
         fs::remove_file(&face).unwrap();
@@ -1290,7 +1290,7 @@ mod tests {
         let paths = files.paths();
         let face = super::super::face_expressions_beside(&paths.room_sounds);
         let app = |path: &Path, step: &str, at| {
-            fs::write(path, lamp_msgs::consent::bytes(step, at, "app")).unwrap();
+            fs::write(path, pai_msgs::consent::bytes(step, at, "app")).unwrap();
         };
         let with = |step: &str, outcome, at_unix_s| {
             let mut progress = Progress::default();
@@ -1324,7 +1324,7 @@ mod tests {
         // The voice's own yes with no `done` behind it goes, as before.
         fs::write(
             &face,
-            lamp_msgs::consent::bytes("face_expressions", 100, "voice"),
+            pai_msgs::consent::bytes("face_expressions", 100, "voice"),
         )
         .unwrap();
         execute(&paths, Operation::Initialize).unwrap();
@@ -1363,7 +1363,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            lamp_msgs::consent::read(&face, "face_expressions")
+            pai_msgs::consent::read(&face, "face_expressions")
                 .by
                 .as_deref(),
             Some("voice")
@@ -1378,7 +1378,7 @@ mod tests {
     #[test]
     fn with_the_switch_on_a_kept_no_stays_and_a_walk_no_keeps_one() {
         use super::super::Outcome;
-        use lamp_msgs::consent::{BY_APP, BY_VOICE, allowed, kept_no, no_bytes};
+        use pai_msgs::consent::{BY_APP, BY_VOICE, allowed, kept_no, no_bytes};
         let files = Files::new();
         let mut paths = files.paths();
         paths.noticing_by_default = true;
@@ -1446,7 +1446,7 @@ mod tests {
     #[test]
     fn with_the_switch_on_an_old_walk_no_is_kept_as_a_no_once() {
         use super::super::Outcome;
-        use lamp_msgs::consent::{BY_APP, BY_VOICE, allowed, bytes, no_bytes};
+        use pai_msgs::consent::{BY_APP, BY_VOICE, allowed, bytes, no_bytes};
         for (step, other) in [
             ("face_expressions", "room_sounds"),
             ("room_sounds", "face_expressions"),
@@ -1508,11 +1508,11 @@ mod tests {
     /// default) is a no, kept once at the mark's time; a yes there is left.
     #[test]
     fn with_the_switch_on_a_mark_beside_no_seen_activity_yes_keeps_a_no() {
-        use lamp_msgs::consent::{BY_APP, BY_VOICE, SEEN_ACTIVITY, allowed, bytes, mark_in};
+        use pai_msgs::consent::{BY_APP, BY_VOICE, SEEN_ACTIVITY, allowed, bytes, mark_in};
         let files = Files::new();
         let mut paths = files.paths();
         let folder = paths.room_sounds.parent().unwrap().to_path_buf();
-        let seen = lamp_msgs::consent::file_in(&folder, SEEN_ACTIVITY).unwrap();
+        let seen = pai_msgs::consent::file_in(&folder, SEEN_ACTIVITY).unwrap();
         fs::write(mark_in(&folder), br#"{"version":1,"after_unix_ms":9000}"#).unwrap();
         paths.noticing_by_default = false;
         execute(&paths, Operation::Initialize).unwrap();
@@ -1521,7 +1521,7 @@ mod tests {
         execute(&paths, Operation::Initialize).unwrap();
         assert_eq!(
             sans_rev(&seen),
-            lamp_msgs::consent::no_bytes(SEEN_ACTIVITY, 9, BY_VOICE)
+            pai_msgs::consent::no_bytes(SEEN_ACTIVITY, 9, BY_VOICE)
         );
         assert!(!allowed(&seen, SEEN_ACTIVITY, true));
         // An app's yes beside its mark stands.
@@ -1529,7 +1529,7 @@ mod tests {
         let mut paths = files.paths();
         paths.noticing_by_default = true;
         let folder = paths.room_sounds.parent().unwrap().to_path_buf();
-        let seen = lamp_msgs::consent::file_in(&folder, SEEN_ACTIVITY).unwrap();
+        let seen = pai_msgs::consent::file_in(&folder, SEEN_ACTIVITY).unwrap();
         fs::write(mark_in(&folder), br#"{"version":1,"after_unix_ms":9000}"#).unwrap();
         let yes = bytes(SEEN_ACTIVITY, 9, BY_APP);
         fs::write(&seen, &yes).unwrap();
@@ -1540,7 +1540,7 @@ mod tests {
         let mut paths = files.paths();
         paths.noticing_by_default = true;
         let folder = paths.room_sounds.parent().unwrap().to_path_buf();
-        let seen = lamp_msgs::consent::file_in(&folder, SEEN_ACTIVITY).unwrap();
+        let seen = pai_msgs::consent::file_in(&folder, SEEN_ACTIVITY).unwrap();
         assert!(!allowed(&seen, SEEN_ACTIVITY, true), "before the migration");
         execute(&paths, Operation::Initialize).unwrap();
         assert!(!seen.exists());
@@ -1553,7 +1553,7 @@ mod tests {
     #[test]
     fn a_failed_migration_writes_no_done_mark_and_is_tried_again() {
         use super::super::Outcome;
-        use lamp_msgs::consent::{SEEN_ACTIVITY_LOCK, read};
+        use pai_msgs::consent::{SEEN_ACTIVITY_LOCK, read};
         let files = Files::new();
         let mut paths = files.paths();
         paths.noticing_by_default = true;
@@ -1575,12 +1575,12 @@ mod tests {
         fs::remove_dir(folder.join(SEEN_ACTIVITY_LOCK)).unwrap();
         // The face no can't be written (a folder where it is written
         // beside): room sounds kept, no done mark.
-        // A held write's temporary (`lamp_msgs::consent::keep_with_group`).
+        // A held write's temporary (`pai_msgs::consent::keep_with_group`).
         let next = face.with_extension("change-next");
         fs::create_dir(&next).unwrap();
         execute(&paths, Operation::Initialize).unwrap();
         assert!(!face.exists());
-        assert!(lamp_msgs::consent::kept_no(
+        assert!(pai_msgs::consent::kept_no(
             &paths.room_sounds,
             "room_sounds"
         ));
@@ -1604,7 +1604,7 @@ mod tests {
     #[test]
     fn once_done_a_walk_no_said_off_is_still_a_no_at_the_next_on() {
         use super::super::Outcome;
-        use lamp_msgs::consent::allowed;
+        use pai_msgs::consent::allowed;
         let files = Files::new();
         let mut paths = files.paths();
         let face = super::super::face_expressions_beside(&paths.room_sounds);
@@ -1618,7 +1618,7 @@ mod tests {
         )
         .unwrap();
         execute(&paths, Operation::Initialize).unwrap();
-        assert!(lamp_msgs::consent::kept_no(&face, "face_expressions"));
+        assert!(pai_msgs::consent::kept_no(&face, "face_expressions"));
         paths.noticing_by_default = true;
         execute(&paths, Operation::Initialize).unwrap();
         assert!(!allowed(&face, "face_expressions", true));
@@ -1682,7 +1682,7 @@ mod tests {
         let paths = files.paths();
         let face = super::super::face_expressions_beside(&paths.room_sounds);
         let app = |path: &Path, step: &str, at| {
-            fs::write(path, lamp_msgs::consent::bytes(step, at, "app")).unwrap();
+            fs::write(path, pai_msgs::consent::bytes(step, at, "app")).unwrap();
         };
         app(&face, "face_expressions", 1_000);
         execute(
@@ -1712,7 +1712,7 @@ mod tests {
         let paths = files.paths();
         let face = super::super::face_expressions_beside(&paths.room_sounds);
         let app = |path: &Path, step: &str, at| {
-            fs::write(path, lamp_msgs::consent::bytes(step, at, "app")).unwrap();
+            fs::write(path, pai_msgs::consent::bytes(step, at, "app")).unwrap();
         };
         let no = kept("face_expressions", Outcome::Skipped, 500);
         execute(&paths, Operation::Commit(no.clone(), false)).unwrap();
@@ -1768,7 +1768,7 @@ mod tests {
         let face = super::super::face_expressions_beside(&paths.room_sounds);
         fs::write(
             &face,
-            lamp_msgs::consent::bytes("face_expressions", 100, "app"),
+            pai_msgs::consent::bytes("face_expressions", 100, "app"),
         )
         .unwrap();
         let mode = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
@@ -1787,7 +1787,7 @@ mod tests {
         execute(&paths, Operation::Commit(no.clone(), false)).unwrap();
         execute(&paths, Operation::Initialize).unwrap();
         assert!(
-            !lamp_msgs::consent::read(&face, "face_expressions").yes,
+            !pai_msgs::consent::read(&face, "face_expressions").yes,
             "the app's yes stands after the owner's no"
         );
         let kept_no = read_bounded(&paths.progress, MAX_PROGRESS)
@@ -1812,7 +1812,7 @@ mod tests {
         let face = super::super::face_expressions_beside(&paths.room_sounds);
         fs::write(
             &face,
-            lamp_msgs::consent::bytes("face_expressions", 100, "app"),
+            pai_msgs::consent::bytes("face_expressions", 100, "app"),
         )
         .unwrap();
         let mut owner = ServiceStorage::start(paths).unwrap();
@@ -1846,9 +1846,9 @@ mod tests {
         }
         // Taken back through a fresh revision (#5500): an app's set from
         // before the "no" is stale.
-        let revs = lamp_msgs::consent::Revs::read(&folder);
+        let revs = pai_msgs::consent::Revs::read(&folder);
         assert!(
-            lamp_msgs::consent::rev(&folder, "face_expressions", &revs).starts_with("gone-"),
+            pai_msgs::consent::rev(&folder, "face_expressions", &revs).starts_with("gone-"),
             "{revs:?}"
         );
         assert_eq!(
@@ -1871,7 +1871,7 @@ mod tests {
         paths.room_sounds = folder.join("room-sounds.json");
         let face = super::super::face_expressions_beside(&paths.room_sounds);
         let app = |at| {
-            lamp_msgs::consent::hold(&folder)
+            pai_msgs::consent::hold(&folder)
                 .unwrap()
                 .keep_yes("face_expressions", at, "app")
                 .unwrap()
@@ -1906,16 +1906,16 @@ mod tests {
         let paths = files.paths();
         let folder = paths.room_sounds.parent().unwrap().to_path_buf();
         let rev = || {
-            lamp_msgs::consent::rev(
+            pai_msgs::consent::rev(
                 &folder,
                 "face_expressions",
-                &lamp_msgs::consent::Revs::read(&folder),
+                &pai_msgs::consent::Revs::read(&folder),
             )
         };
-        assert_eq!(rev(), lamp_msgs::consent::REV_UNKNOWN);
+        assert_eq!(rev(), pai_msgs::consent::REV_UNKNOWN);
         execute(&paths, Operation::Initialize).unwrap();
         let first = rev();
-        assert!(first.starts_with(lamp_msgs::consent::GONE), "{first}");
+        assert!(first.starts_with(pai_msgs::consent::GONE), "{first}");
         // A later start leaves them as they are.
         execute(&paths, Operation::Initialize).unwrap();
         assert_eq!(rev(), first);
@@ -1931,7 +1931,7 @@ mod tests {
         let app = || {
             fs::write(
                 &paths.room_sounds,
-                lamp_msgs::consent::bytes("room_sounds", 120, "app"),
+                pai_msgs::consent::bytes("room_sounds", 120, "app"),
             )
             .unwrap();
         };
@@ -2162,7 +2162,7 @@ mod tests {
                 ended_at_unix_ms: None,
             },
         );
-        done.privacy_done_attempt = Some(lamp_turn_owner::BootId::new([7; 16]).unwrap());
+        done.privacy_done_attempt = Some(pai_turn_owner::BootId::new([7; 16]).unwrap());
         client.commit(done, false).unwrap();
         entered.recv_timeout(Duration::from_secs(2)).unwrap();
         let barrier = client.fence(Some(Progress::default())).unwrap();
@@ -2209,14 +2209,14 @@ mod tests {
         .unwrap();
         let client = owner.client();
         idle(&client);
-        let tries = [22.4, 25.0, 23.1].map(|rise_db| lamp_near_call::Try {
+        let tries = [22.4, 25.0, 23.1].map(|rise_db| pai_near_call::Try {
             rise_db,
             score: Some(0.98),
-            heard_by: lamp_near_call::HeardBy::Name,
+            heard_by: pai_near_call::HeardBy::Name,
         });
-        let bar = lamp_near_call::Calibrated::of(tries.to_vec(), 7).unwrap();
+        let bar = pai_near_call::Calibrated::of(tries.to_vec(), 7).unwrap();
         // A bar its tries don't make is refused before it reaches the worker.
-        let edited = lamp_near_call::Calibrated {
+        let edited = pai_near_call::Calibrated {
             near_rise_db: 30.0,
             ..bar.clone()
         };
@@ -2226,7 +2226,7 @@ mod tests {
             Submit::Queued(_)
         ));
         assert!(idle(&client).failed.is_none());
-        assert_eq!(lamp_near_call::read(&paths.near_call), Some(19.4));
+        assert_eq!(pai_near_call::read(&paths.near_call), Some(19.4));
         assert!(matches!(client.near_call(None).unwrap(), Submit::Queued(_)));
         idle(&client);
         assert!(!paths.near_call.exists());

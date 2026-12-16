@@ -8,11 +8,11 @@ A simulated lamp has no such setting: the one-line simulator starts with the kit
 
 The sole stored choice is
 `/etc/systemd/system/lamp-control.service.d/developer.conf`, containing exactly
-`[Service]\nEnvironment=LAMP_CONTROL=on\n`. The shared `lamp_msgs::kit::on()`
+`[Service]\nEnvironment=LAMP_CONTROL=on\n`. The shared `pai_msgs::kit::on()`
 checks this one file: root-owned, regular, mode0644, in a root-owned0755
 folder, with a non-writable traversable systemd parent. Missing, unreadable,
 symlinked, wrong-owner/mode or malformed settings fail closed.
-`lamp_update::developer::on()` uses the same check. The former
+`pai_update::developer::on()` uses the same check. The former
 `/etc/lampOS/kit/on` and environment opt-ins no longer enable the kit.
 
 With the kit installed, the app and organiser command enter the same
@@ -74,7 +74,7 @@ conditions Bridge holds at every look of the camera, in this order
 
 - **The kit on.** Asked before anything else: the Connect SDK switch,
   developer.conf, validated as lamp-control and the Setup check validate it
-  (`lamp_msgs::kit`). Off, Bridge reads nothing (neither `camera/image`'s
+  (`pai_msgs::kit`). Off, Bridge reads nothing (neither `camera/image`'s
   message nor its file), sends nothing and asks no mark. A simulator names its
   own switch with `--kit-flag FILE` (a file of Bridge's own user, as lamp-sim
   writes it for its lamp-control); the product's unit never passes it.
@@ -186,7 +186,7 @@ not grant a camera permit or create a second camera owner.
 
 Skills from the kit: while Connect SDK is on, the skills manage helper also
 takes Bridge's three kit requests (install_kit, list_kit, remove_kit). It
-checks `lamp_msgs::kit::on()` at each request and refuses them while the kit is
+checks `pai_msgs::kit::on()` at each request and refuses them while the kit is
 off. Bridge checks and packs a skill with exactly the environment of the
 product's lamp-skills.service and stages each package in
 /var/lib/lampos-bridge/skills. Kit skills stay installed and keep running when

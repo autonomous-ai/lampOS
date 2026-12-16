@@ -1,7 +1,7 @@
-//! The Hermes/OpenClaw model forwarder alone (`lamp_cloud::hermes_llm`), for a desk or a container with no lamp:
+//! The Hermes/OpenClaw model forwarder alone (`pai_cloud::hermes_llm`), for a desk or a container with no lamp:
 //! 127.0.0.1:7741, the company relay's DeepSeek with the relay key, the agent's own local token.
 //!
-//! `LAMP_RELAY_KEY=... cargo run --release -p lamp-cloud --example forwarder -- --state DIR [--second-json FILE] [--relay-base URL] [--port N]`
+//! `LAMP_RELAY_KEY=... cargo run --release -p pai-cloud --example forwarder -- --state DIR [--second-json FILE] [--relay-base URL] [--port N]`
 //!
 //! - `--state DIR`: a folder this may write (made 0700 if missing); it keeps `hermes-token` and `search-token` there
 //!   (0600, made once). The agent (OpenClaw) sends the first as `Authorization: Bearer <token>`.
@@ -24,7 +24,7 @@ async fn main() -> ExitCode {
     let mut state: Option<PathBuf> = None;
     let mut second: Option<PathBuf> = None;
     let mut relay_base: Option<String> = None;
-    let mut port = lamp_cloud::hermes_llm::PORT;
+    let mut port = pai_cloud::hermes_llm::PORT;
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
         match (argument.as_str(), arguments.next()) {
@@ -93,7 +93,7 @@ async fn main() -> ExitCode {
         }
     };
     let mut said = |line: &str| eprintln!("forwarder: {line}");
-    lamp_cloud::hermes_llm::serve_at(
+    pai_cloud::hermes_llm::serve_at(
         relay_base.as_deref(),
         port,
         Some(&state),

@@ -1,4 +1,4 @@
-use lamp_controls::mute::MuteRecord;
+use pai_controls::mute::MuteRecord;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,

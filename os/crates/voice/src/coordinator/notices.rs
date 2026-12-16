@@ -1,8 +1,8 @@
 //! One local notice for a still-owned failed reply. No provider or device I/O.
 use super::*;
 use crate::options::NoticeOptions;
-use lamp_audio::notice::{Approval, Missing, NoticeInfo, NoticeKind, Notices};
-use lamp_audio::ownership::PlaybackCursor;
+use pai_audio::notice::{Approval, Missing, NoticeInfo, NoticeKind, Notices};
+use pai_audio::ownership::PlaybackCursor;
 use std::sync::Arc;
 
 /// Preloaded once, before any audio worker is started. The selected recording

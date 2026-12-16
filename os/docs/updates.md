@@ -152,7 +152,7 @@ gh workflow run lampos-arm64.yml --repo autonomous-ai/lampOS \
 The tool accepts only the public repository's `lamp-voice` manual workflow
 context. It verifies the selected immutable release, its recorded original
 ARM64 run and attempt, the successful build/publication jobs and source commit.
-It uses `lamp_update::manifest` to verify the signature with the trusted
+It uses `pai_update::manifest` to verify the signature with the trusted
 public key, schema and supported manifest fields, then checks the sequence,
 commit, immutable payload URL, plain manifest bytes and declared asset hashes
 and sizes. An unsupported manifest, updater level or enum value is refused.
@@ -1010,7 +1010,7 @@ each under the quiet rule. A round
    is not fetched while the person is being walked through onboarding.
    Under way means setup is done (`/var/lib/lampos-setup/done`) and the
    voice's onboarding file has no outcome for one of
-   `lamp_msgs::ONBOARDING_STEPS`, the voice's nine step ids, the same since
+   `pai_msgs::ONBOARDING_STEPS`, the voice's nine step ids, the same since
    the 7071 image. The file is the one the installed `lamp-voice.service`
    names in `LAMP_ONBOARDING_FILE`, else
    `/var/lib/lampOS/voice/onboarding/progress.json`. A `later` step has an
@@ -1554,7 +1554,7 @@ journal (`journalctl -u lamp-update`).
 
 The records stay root's alone. What a part may know of them is said on the
 bus instead: a round that acts says `update/status` (#2194,
-`lamp_update::status`) as each phase begins (`checking`, `fetching`,
+`pai_update::status`) as each phase begins (`checking`, `fetching`,
 `switching`, `watching`, and `restoring` for a rollback's put-back) and
 `idle` with its outcome's name and build when it ends, with the build
 `state.json` says the lamp runs and no reason text. For a round that refused,
@@ -1774,8 +1774,8 @@ product units of setup and the voice set `LAMP_FIRST_UPDATE=on`, after runs
 on lamp-e82d on 11 Nov.
 
 1. With its done marker, setup writes `/var/lib/lampos-setup/first-update`,
-   `{"at_unix_ms": <ms>}` (`lamp_msgs::FIRST_UPDATE_FILE`). It is owed for
-   20 minutes from `at_unix_ms` (`lamp_msgs::FirstUpdate::owed`), and the
+   `{"at_unix_ms": <ms>}` (`pai_msgs::FIRST_UPDATE_FILE`). It is owed for
+   20 minutes from `at_unix_ms` (`pai_msgs::FirstUpdate::owed`), and the
    voice holds the walk's beginning while it is there.
 2. A `serve` with `--apply on` looks for the file at each second of its
    wait between rounds (`first_update.rs`, the same looks as the app's
@@ -1890,7 +1890,7 @@ update** switch, on by default. With `LAMP_UPDATE_AUTO` on (unset: on on a
 product lamp, `auto::PRODUCT_DEFAULT`, as `LAMP_FIRST_UPDATE` is, since
 lamp-update's own unit is never carried by a round; `off` turns it off),
 each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
-(`lamp_msgs::AUTO_UPDATE_OFF`), before its switch:
+(`pai_msgs::AUTO_UPDATE_OFF`), before its switch:
 
 - **No mark (on, the default, and after a reset):** the round waits for no
   quiet moment and for no one to stop speaking. It gives the voice its
@@ -1911,7 +1911,7 @@ each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
   is done." once, in the owner's language, and the ring is back to normal.
   A done line not said within 5 minutes, or by the quiet hours, is dropped.
   In the lamp's quiet hours (the owner's setting from the app, off by
-  default, `lamp_local_time::quiet_hours`) nothing is said before or after and the
+  default, `pai_local_time::quiet_hours`) nothing is said before or after and the
   ring shows nothing; only someone who speaks during the round (a turn
   under way, or speech since the voice saw the round) is told it is
   updating, and a line heard during the give-way is answered with the same
@@ -2132,7 +2132,7 @@ round. The selected, retained old/new and fixed fallback executables are
 checked separately. No runtime hook, quiet-window change or retry shortcut is
 added. The record lock must be released by process death itself.
 
-Run `cargo test -p lamp-update --test self-process-cuts -- --nocapture` on
+Run `cargo test -p pai-update --test self-process-cuts -- --nocapture` on
 Linux 5.3 or newer, little-endian ARM64 or x86-64, with ptrace permitted for
 owned children (Podman needs its tracing capability/seccomp allowance).
 The custom driver exposes one libtest-compatible named case to nextest and
@@ -2153,7 +2153,7 @@ The candidate's actual main must confirm exactly once; its next ordinary
 round must remain at the installed sequence. A self-switch-off control exits
 successfully at that same sequence but must be rejected for missing candidate
 exec. One named nextest case contains both paths; Mac reports it ignored.
-Run `cargo test -p lamp-update --test self-cli-exec -- --nocapture` on Linux
+Run `cargo test -p pai-update --test self-cli-exec -- --nocapture` on Linux
 ARM64 or x86-64 with owned-child ptrace permitted. Child waits are bounded
 by 30 seconds within a 120-second case budget, and failure cleanup by five
 seconds. Systemctl is an exact fixture, not a real service. This does not
@@ -2180,7 +2180,7 @@ Run them explicitly with the release files:
 ```sh
 LAMP_COMPAT_6408=/path/to/release-6408/lamp-update \
 LAMP_COMPAT_6449=/path/to/release-6449/lamp-update \
-cargo +1.96.0 test -p lamp-update --test release_pair -- --ignored --nocapture --test-threads=1
+cargo +1.96.0 test -p pai-update --test release_pair -- --ignored --nocapture --test-threads=1
 ```
 
 Execution uses a disposable network-disabled container, without host mounts,
@@ -3234,7 +3234,7 @@ never restarted or signalled: its drop-in is read at the next boot. A second rou
 
 On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
 
-- `cargo test -p lamp-update -- --test-threads=1`: 29 unit tests and 15
+- `cargo test -p pai-update -- --test-threads=1`: 29 unit tests and 15
   rounds on a lamp made of files (`tests/round.rs`), passed; one test
   against the network ignored.
 - The rounds, with a channel, systemd, bus and clock of the test's own:
@@ -3273,7 +3273,7 @@ On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
   30 s (`VERSION_WITHIN`; past it, the Harness there is kept as not
   known, never installed over); one that stalls or leaves a child holding its pipes is an
   error naming it and the bound, a failed one says its trimmed stderr.
-- With product parts (task #811, `cargo test -p lamp-update --test round`,
+- With product parts (task #811, `cargo test -p pai-update --test round`,
   19 rounds): a lamp with both kinds switched in one round, the voice by its
   unit and the eyes by their link, the eyes' unit byte for byte the same; a
   product part that dies put back by its link, the lamp byte for byte as
@@ -3459,12 +3459,12 @@ committed, never the owner's real key). `L` is the runbook's SSH alias.
 
    ```sh
    umask 077; openssl genpkey -algorithm ed25519 -outform DER | base64 > ~/lampos-update-test.key
-   cargo run -q -p lamp-update -- public-key --key-file ~/lampos-update-test.key > ~/lampos-update-test.pub
+   cargo run -q -p pai-update -- public-key --key-file ~/lampos-update-test.key > ~/lampos-update-test.pub
    gh run download B -R autonomous-ai/lampOS -n lampos-arm64-<sha of B> -D ~/lampos-channel
-   cargo run -q -p lamp-update -- manifest --binaries ~/lampos-channel --deploy deploy --skills skills \
+   cargo run -q -p pai-update -- manifest --binaries ~/lampos-channel --deploy deploy --skills skills \
      --channel lamp-voice --sequence <run number of B> --commit <sha of B> \
      --files-url file:///var/tmp/lampos-channel/
-   cargo run -q -p lamp-update -- sign --key-file ~/lampos-update-test.key \
+   cargo run -q -p pai-update -- sign --key-file ~/lampos-update-test.key \
      --manifest ~/lampos-channel/manifest.json --out ~/lampos-channel/lampos-manifest.json
    ```
 

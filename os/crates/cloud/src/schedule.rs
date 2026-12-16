@@ -5,12 +5,12 @@
 //! own user only). `schedule.list` reads them a page at a time, and
 //! `schedule.cancel` cancels one, through the same client the voice's
 //! `list_reminders` and `cancel_reminder` go through
-//! (`lamp_actions::schedule::Adapter`): it reads the store's identity
+//! (`pai_actions::schedule::Adapter`): it reads the store's identity
 //! before a change, checks every page, and its failures are fixed sentences
 //! that never carry a reminder's words. The reminders are the household's,
 //! as anyone at the lamp can list or cancel them by voice; with the switch
 //! the owner's app can too, and their words pass through the broker to it.
-use lamp_actions::schedule::Adapter;
+use pai_actions::schedule::Adapter;
 use serde_json::{Value, json};
 use std::ffi::OsStr;
 use std::path::Path;
@@ -87,7 +87,7 @@ mod tests {
         let adapter = super::client(None).expect("a client");
         assert_eq!(
             adapter.socket(),
-            std::path::Path::new(lamp_actions::schedule::DEFAULT_SOCKET)
+            std::path::Path::new(pai_actions::schedule::DEFAULT_SOCKET)
         );
     }
 }

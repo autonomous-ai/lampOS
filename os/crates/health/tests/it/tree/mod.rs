@@ -3,7 +3,7 @@
 // Each test file uses its own part of this.
 #![allow(dead_code)]
 
-use lamp_health::board::Places;
+use pai_health::board::Places;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -146,7 +146,7 @@ impl Tree {
             run: self.path("run"),
             disk: self.path("disk"),
             judged: Vec::new(),
-            clock: lamp_health::board::ClockSource::Timesync,
+            clock: pai_health::board::ClockSource::Timesync,
         }
     }
 }

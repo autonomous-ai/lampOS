@@ -8,7 +8,7 @@
 //! marker starts the lamp, and the voice must find the ring free.
 
 use crate::serve::{Phase, Save, Status};
-use lamp_ring::{
+use pai_ring::{
     FrameSink,
     setup::{SetupLook, SetupRing},
 };
@@ -174,7 +174,7 @@ pub struct Light {
 
 impl Light {
     /// Start painting what `status` says. `open` opens the ring (on a lamp,
-    /// `lamp_ring::linux::open_setup`); a ring that cannot be opened or
+    /// `pai_ring::linux::open_setup`); a ring that cannot be opened or
     /// written is tried again after [`RETRY`], and said once each time it
     /// starts to fail.
     pub fn spawn<S, O, L>(status: Arc<Mutex<Status>>, open: O, log: L) -> Self

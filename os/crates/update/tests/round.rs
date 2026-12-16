@@ -6,8 +6,8 @@
 //! that is not a part, and lamp-update's own. A part's "binary" is a line
 //! of text: one with `crash` in it dies whenever it is started, and one
 //! with `unwell` says it is in error in the lamp's health.
-use lamp_msgs::{Health, HealthItem, Level, Voice};
-use lamp_update::{
+use pai_msgs::{Health, HealthItem, Level, Voice};
+use pai_update::{
     Config, Outcome, World, apply,
     fetch::{Channel, Fetch},
     judge::UnitState,
@@ -542,7 +542,7 @@ impl Systemd for FakeSystemd {
         }
         Ok(format!(
             "Id={unit}\nLoadState=loaded\nFragmentPath=/etc/systemd/system/{unit}\nDropInPaths=\nUnitFileState=static\n",
-            unit = lamp_update::writer_unit::UNIT
+            unit = pai_update::writer_unit::UNIT
         ))
     }
 
@@ -554,7 +554,7 @@ impl Systemd for FakeSystemd {
     fn start_writer_unit(&mut self) -> Result<(), String> {
         self.calls
             .borrow_mut()
-            .push(format!("start {}", lamp_update::writer_unit::UNIT));
+            .push(format!("start {}", pai_update::writer_unit::UNIT));
         match self.writer.as_mut() {
             Some(writer) => writer(),
             None => Err("this systemd cannot start the writer's unit".into()),
@@ -876,7 +876,7 @@ impl Lamp {
         let phases = &mut self.phases;
         let mut phase = |now: &'static str| phases.push(now);
         let targets = &mut self.targets;
-        let mut target = |build: &lamp_update::records::Build| targets.push(build.sequence);
+        let mut target = |build: &pai_update::records::Build| targets.push(build.sequence);
         let mut world = World {
             channel: &mut self.channel,
             systemd: &mut self.systemd,
@@ -959,7 +959,7 @@ fn build_two(lamp: &mut Lamp) -> Manifest {
 /// install) copy V1's key, which may be the previous owner's.
 #[test]
 fn a_round_that_sets_damaged_records_aside_keeps_the_keys_marked() {
-    use lamp_update::install;
+    use pai_update::install;
     const V1_KEY: &str = "previous-owners-key-0123456789";
     let prepare = |root: &Path| {
         let _no_fork = no_fork();
@@ -1101,7 +1101,7 @@ fn a_round_removes_sysstats_kept_files_and_a_second_runs_nothing() {
     assert_eq!(lamp.round(), Outcome::Switched(2));
     let folder = lamp
         .root
-        .join(lamp_update::install::SYSSTAT_KEPT.trim_start_matches('/'));
+        .join(pai_update::install::SYSSTAT_KEPT.trim_start_matches('/'));
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("sa18"), vec![0u8; 146_028]).unwrap();
     fs::write(folder.join("notes"), "not sysstat's").unwrap();
@@ -3039,7 +3039,7 @@ fn a_skill_the_build_removes_leaves_the_turned_on_record_with_one_line() {
 fn app_turns(lamp: &Lamp, way: &str, name: &str) -> String {
     let skills = lamp.root.join(PRODUCT_SKILLS);
     let mut answer = Vec::new();
-    lamp_skills::package::asked(
+    pai_skills::package::asked(
         &skills,
         &skills.join("no-made"),
         &lamp.root.join("var/lib/lampos-skills-state"),
@@ -3060,9 +3060,9 @@ fn app_turns(lamp: &Lamp, way: &str, name: &str) -> String {
 /// lamp-skills started again over this lamp's folders: the skills it runs,
 /// and the ones it holds turned off.
 fn restarted(lamp: &Lamp) -> (Vec<String>, Vec<String>) {
-    let (skills, errors) = lamp_skills::load_all(&lamp.root.join(PRODUCT_SKILLS));
+    let (skills, errors) = pai_skills::load_all(&lamp.root.join(PRODUCT_SKILLS));
     assert!(errors.is_empty(), "{errors:?}");
-    let mut engine = lamp_skills::Engine::new(skills, true);
+    let mut engine = pai_skills::Engine::new(skills, true);
     let off = engine
         .keep_off_in(&lamp.root.join("var/lib/lampos-skills-state"))
         .unwrap();
@@ -3091,7 +3091,7 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
         .unwrap()
     };
     let dance_on = repo("dance/skill.toml");
-    let dance_off = format!("{}{dance_on}", lamp_update::install::OFF_LINE);
+    let dance_off = format!("{}{dance_on}", pai_update::install::OFF_LINE);
     let files = [
         ("dance/skill.toml", dance_off.clone()),
         ("dance/SKILL.md", repo("dance/SKILL.md")),
@@ -3164,7 +3164,7 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
         )
         .unwrap()
     };
-    let off = |text: &str| format!("{}{text}", lamp_update::install::OFF_LINE);
+    let off = |text: &str| format!("{}{text}", pai_update::install::OFF_LINE);
     let (dance_on, reminders_on) = (repo("dance/skill.toml"), repo("reminders/skill.toml"));
     let (dance_off, reminders_off) = (off(&dance_on), off(&reminders_on));
     let (dance_md, reminders_md) = (repo("dance/SKILL.md"), repo("reminders/SKILL.md"));
@@ -3427,7 +3427,7 @@ fn product_skills_go_only_into_installs_folder_and_only_when_it_can_be_written()
 /// users go into the root's /etc/passwd, and nothing else is done.
 struct InstallHost(PathBuf);
 
-impl lamp_update::install::Host for InstallHost {
+impl pai_update::install::Host for InstallHost {
     fn add_user(&mut self, name: &str, _: &[String]) -> Result<(), String> {
         let passwd = self.0.join("etc/passwd");
         let mut text = fs::read_to_string(&passwd).unwrap_or_default();
@@ -3499,7 +3499,7 @@ impl lamp_update::install::Host for InstallHost {
 /// `<name> <sequence>`; lamp-skills a script that lists the folders, since
 /// a round runs it before a switch.
 fn product_build(lamp: &mut Lamp, sequence: u64) -> Manifest {
-    let texts: Vec<(String, String)> = lamp_update::install::parts()
+    let texts: Vec<(String, String)> = pai_update::install::parts()
         .into_iter()
         .map(|part| part.binary)
         .chain(["lamp-turn-end".to_owned()])
@@ -3546,7 +3546,7 @@ impl Lamp {
         .unwrap();
         fs::write(lamp.root.join("etc/timezone"), "Asia/Ho_Chi_Minh\n").unwrap();
         product_build_with_updater(&mut lamp, 1, updater);
-        let config = lamp_update::install::Install {
+        let config = pai_update::install::Install {
             root: lamp.root.clone(),
             channel: "lamp-voice".into(),
             channel_url: CHANNEL.into(),
@@ -3557,7 +3557,7 @@ impl Lamp {
         };
         let mut host = InstallHost(lamp.root.clone());
         let no_fork = no_fork();
-        lamp_update::install::install(&config, &mut lamp.channel, &mut host, &mut |_| {}).unwrap();
+        pai_update::install::install(&config, &mut lamp.channel, &mut host, &mut |_| {}).unwrap();
         drop(no_fork);
         lamp.systemd.units.clear();
         for entry in fs::read_dir(lamp.root.join("etc/systemd/system")).unwrap() {
@@ -3602,7 +3602,7 @@ fn a_round_after_install_keeps_lamp_updates_own_folder() {
 /// comes up on it.
 #[test]
 fn a_round_places_second_json_before_a_voice_unit_that_needs_it() {
-    use lamp_update::install;
+    use pai_update::install;
     use std::os::unix::fs::PermissionsExt;
     let mut lamp = Lamp::new();
     assert!(!lamp.exists(install::SECOND_PATH));
@@ -3648,12 +3648,12 @@ fn a_round_places_second_json_before_a_voice_unit_that_needs_it() {
 /// pinned, so the relay's near addresses may route its chat.
 #[test]
 fn a_round_keeping_second_json_still_reaches_deepseek_through_the_relay() {
-    use lamp_update::install;
+    use pai_update::install;
     let product = include_str!("../../../deploy/product/lamp-voice.service");
     assert!(!product.contains("Environment=LAMP_SECOND_DEEPSEEK_BASE_URL"));
     let mut lamp = Lamp::installed();
     let kept = lamp.read(install::SECOND_PATH);
-    let texts: Vec<(String, String)> = lamp_update::install::parts()
+    let texts: Vec<(String, String)> = pai_update::install::parts()
         .into_iter()
         .map(|part| part.binary)
         .chain(["lamp-turn-end".to_owned()])
@@ -3694,7 +3694,7 @@ fn a_round_keeping_second_json_still_reaches_deepseek_through_the_relay() {
         &read,
         &kept.replace("/etc/lampOS/voice/credential", &key.display().to_string()),
     );
-    let config = lamp_voice::second_config::load_from_path(&read)
+    let config = pai_voice::second_config::load_from_path(&read)
         .unwrap()
         .with_environment(|name| environment.get(name).cloned())
         .unwrap();
@@ -3710,7 +3710,7 @@ fn a_round_keeping_second_json_still_reaches_deepseek_through_the_relay() {
 /// restarted, so the voice that runs keeps running.
 #[test]
 fn a_round_that_cannot_place_second_json_writes_no_unit() {
-    use lamp_update::install;
+    use pai_update::install;
     let mut lamp = Lamp::new();
     std::fs::create_dir_all(lamp.root.join(install::SECOND_PATH.trim_start_matches('/'))).unwrap();
     let second = format!(
@@ -3740,7 +3740,7 @@ fn a_round_that_cannot_place_second_json_writes_no_unit() {
 
 /// Build `sequence` of the product, with lamp-update's own binary `updater`.
 fn product_build_with_updater(lamp: &mut Lamp, sequence: u64, updater: &str) -> Manifest {
-    let texts: Vec<(String, String)> = lamp_update::install::parts()
+    let texts: Vec<(String, String)> = pai_update::install::parts()
         .into_iter()
         .map(|part| part.binary)
         .chain(["lamp-turn-end".to_owned()])
@@ -3878,7 +3878,7 @@ fn a_new_updater_that_confirms_keeps_its_switch() {
     // A round's end, so `update/status` says it when the new updater
     // starts telling (#1683's update alerts), with the build the dry round
     // found the lamp on.
-    let told = lamp_update::status::last_in_records(&lamp.records()).unwrap();
+    let told = pai_update::status::last_in_records(&lamp.records()).unwrap();
     assert_eq!(
         (told.outcome.as_str(), told.sequence),
         ("self-confirmed", Some(2))
@@ -3929,7 +3929,7 @@ fn a_new_updater_that_exits_at_once_is_put_back() {
     assert_eq!(own::refused(&lamp.records()), vec![new.clone()]);
     // A round's end, so `update/status` says it when the old updater
     // starts telling again (#1683's update alerts).
-    let told = lamp_update::status::last_in_records(&lamp.records()).unwrap();
+    let told = pai_update::status::last_in_records(&lamp.records()).unwrap();
     assert_eq!(
         (told.outcome.as_str(), told.sequence),
         ("self-put-back", None)
@@ -3988,7 +3988,7 @@ fn no_second_round_begins_while_lamp_updates_own_switch_waits() {
     // While another holds the lock, none of them acts.
     let held = {
         let _no_fork = no_fork();
-        lamp_update::records::Records::new(lamp.records())
+        pai_update::records::Records::new(lamp.records())
             .lock()
             .unwrap()
     };
@@ -4086,7 +4086,7 @@ fn install_writes_the_fallback_and_no_round_touches_it() {
 
 /// Now, on the clock the records keep their times by.
 fn records_now() -> u64 {
-    lamp_update::records::unix_ms()
+    pai_update::records::unix_ms()
 }
 
 /// #1680, the first builder at 11:40: a new lamp-update that starts but
@@ -4727,7 +4727,7 @@ impl Lamp {
         let at = self.root.join(path.trim_start_matches('/'));
         fs::create_dir_all(at.parent().unwrap()).unwrap();
         let _ = fs::remove_file(&at);
-        std::os::unix::fs::symlink(lamp_update::models::target(path, &sha(text)), &at).unwrap();
+        std::os::unix::fs::symlink(pai_update::models::target(path, &sha(text)), &at).unwrap();
     }
 
     /// A switch to build 2 cut short after its models moved: the eyes' unit
@@ -5583,11 +5583,11 @@ fn a_product_lamp_without_a_tmpfiles_record_takes_the_builds_tmpfiles() {
     let (mut lamp, tmpfiles) = lamp_with_settings();
     let at = lamp.root.join(TMPFILES_CONF.trim_start_matches('/'));
     fs::create_dir_all(at.parent().unwrap()).unwrap();
-    fs::write(&at, lamp_update::install::TMPFILES).unwrap();
+    fs::write(&at, pai_update::install::TMPFILES).unwrap();
     assert!(lamp.state()["settings"].get(TMPFILES_CONF).is_none());
     let new = format!(
         "{}d /run/lampos-new 0755 root root -\n",
-        lamp_update::install::TMPFILES
+        pai_update::install::TMPFILES
     );
     publish_settings(&mut lamp, 2, vec![Setting::new(TMPFILES_CONF, &new)]);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
@@ -5604,19 +5604,19 @@ fn a_product_lamp_without_a_tmpfiles_record_takes_the_builds_tmpfiles() {
 /// itself again (`switches::restart_for`), with no reboot.
 #[test]
 fn a_round_writes_update_env_after_the_writer_refresh_and_the_switches_turn_on() {
-    use lamp_update::switches::{UpdateSwitches, restart_for, update_switches};
+    use pai_update::switches::{UpdateSwitches, restart_for, update_switches};
     let (mut lamp, _) = lamp_with_settings();
     let unset = |_: &str| None;
     let started = update_switches(&lamp.root, true, unset);
     assert_eq!(started, UpdateSwitches::default());
-    let on = lamp_update::install::UPDATE_SETTING.1;
+    let on = pai_update::install::UPDATE_SETTING.1;
     publish_settings(&mut lamp, 2, vec![Setting::new(manifest::UPDATE_ENV, on)]);
     let back = lamp
         .root
-        .join(lamp_update::own::BACK.trim_start_matches('/'));
+        .join(pai_update::own::BACK.trim_start_matches('/'));
     fs::create_dir_all(back.parent().unwrap()).unwrap();
     fs::write(&back, "old writer").unwrap();
-    lamp.config.writer_from = Some(lamp_update::writer_swap::Running::new(
+    lamp.config.writer_from = Some(pai_update::writer_swap::Running::new(
         b"lamp-update 1".to_vec(),
     ));
     let waits = lamp.round();
@@ -5655,7 +5655,7 @@ fn a_round_writes_update_env_after_the_writer_refresh_and_the_switches_turn_on()
 /// on the lamp, said.
 #[test]
 fn a_round_writes_the_builds_store_env_over_installs_and_keeps_the_lamps_own() {
-    let off = lamp_update::install::STORE_SETTINGS
+    let off = pai_update::install::STORE_SETTINGS
         .iter()
         .find(|(path, _)| *path == manifest::STORE_ENV)
         .unwrap()
@@ -5695,10 +5695,10 @@ fn a_round_writes_the_builds_store_env_over_installs_and_keeps_the_lamps_own() {
         if !edited {
             let back = lamp
                 .root
-                .join(lamp_update::own::BACK.trim_start_matches('/'));
+                .join(pai_update::own::BACK.trim_start_matches('/'));
             fs::create_dir_all(back.parent().unwrap()).unwrap();
             fs::write(&back, "old writer").unwrap();
-            lamp.config.writer_from = Some(lamp_update::writer_swap::Running::new(
+            lamp.config.writer_from = Some(pai_update::writer_swap::Running::new(
                 b"lamp-update 1".to_vec(),
             ));
             let waits = lamp.round();
@@ -6326,7 +6326,7 @@ fn lamp_update_back_puts_back_an_unreadable_self_json() {
     assert_eq!(lamp.own_build(), old);
     assert_eq!(own::refused(&lamp.records()), vec![new]);
     assert_eq!(lamp.set_aside("self.json").len(), 1);
-    let told = lamp_update::status::last_in_records(&lamp.records()).unwrap();
+    let told = pai_update::status::last_in_records(&lamp.records()).unwrap();
     assert_eq!(told.outcome, "self-put-back");
     assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
 }
@@ -6409,7 +6409,7 @@ fn a_cut_inside_the_put_back_of_an_unreadable_self_json_never_turns_it_around() 
     assert!(matches!(lamp.round(), Outcome::SelfSwitched { .. }));
     lamp.spoil_pending(Duration::from_secs(60));
     fs::write(lamp.records().join("self-refused"), format!("{new}\n")).unwrap();
-    lamp_update::records::replace_link(&lamp.root.join("opt/lampOS/update/current"), &old).unwrap();
+    pai_update::records::replace_link(&lamp.root.join("opt/lampOS/update/current"), &old).unwrap();
     assert_eq!(
         lamp.back(update_unit("failed", "failed"), records_now()),
         own::Back::Unreadable(own::Unreadable::PutBack {
@@ -6515,7 +6515,7 @@ fn publish_with_plan(lamp: &mut Lamp, sequence: u64, controls: &str) -> Vec<u8> 
     );
     manifest.min_updater = Some(manifest::RESET_PLAN_UPDATER);
     manifest.settings = vec![Setting::new(CONTROLS_JSON, controls)];
-    manifest.reset_plan = Some(Box::new(lamp_update::install::reset_plan_setting()));
+    manifest.reset_plan = Some(Box::new(pai_update::install::reset_plan_setting()));
     let bytes = serde_json::to_vec(&manifest).unwrap();
     let envelope = manifest::seal(&bytes, &lamp.key).unwrap();
     lamp.channel
@@ -6545,14 +6545,14 @@ fn a_lamp_with_an_old_reset_plan_updated_by_a_round_ends_with_the_builds_and_a_b
         assert!(lamp.state()["settings"].get(RESET_PLAN).is_none());
         publish_with_plan(&mut lamp, 2, "controls 2");
         assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-        assert_eq!(lamp.read(RESET_PLAN), lamp_update::install::RESET_PLAN);
+        assert_eq!(lamp.read(RESET_PLAN), pai_update::install::RESET_PLAN);
         assert_eq!(
             lamp.read("/var/lib/lampos-update/reset-plan.json.before-2"),
             old
         );
         assert_eq!(
             lamp.state()["settings"][RESET_PLAN],
-            sha(lamp_update::install::RESET_PLAN)
+            sha(pai_update::install::RESET_PLAN)
         );
         assert_eq!(lamp.read(CONTROLS_JSON), "controls 2");
         assert!(
@@ -6585,7 +6585,7 @@ fn a_reset_plan_changed_on_the_lamp_is_replaced_by_a_round_never_kept() {
     put_plan(&lamp, "{\"the lamp's own\": true}\n");
     publish_with_plan(&mut lamp, 2, "controls 2");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(lamp.read(RESET_PLAN), lamp_update::install::RESET_PLAN);
+    assert_eq!(lamp.read(RESET_PLAN), pai_update::install::RESET_PLAN);
     assert_eq!(
         lamp.read("/var/lib/lampos-update/reset-plan.json.before-2"),
         "{\"the lamp's own\": true}\n"

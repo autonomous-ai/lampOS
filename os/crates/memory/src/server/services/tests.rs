@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Options, days::Days, forgot::ForgotOut, store::LocalTime};
-use lamp_bus::service::{Caller, Client};
-use lamp_msgs::MemoryForgot;
+use pai_bus::service::{Caller, Client};
+use pai_msgs::MemoryForgot;
 use serde_json::json;
 use std::{
     fs,

@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-/// lamp-npu's socket (`lamp_npu::SOCKET`).
+/// lamp-npu's socket (`pai_npu::SOCKET`).
 pub const SOCKET: &str = "/run/lampos-npu/npu.sock";
 /// How long one pose may take: a run is tens of ms, a first load under a
 /// second.

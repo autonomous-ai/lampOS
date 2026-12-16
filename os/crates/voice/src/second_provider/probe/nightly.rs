@@ -28,7 +28,7 @@
 //! what it keeps would land in a real person's memory beside what the
 //! lamp's own nights kept.
 use crate::nightly::{self, KINDS, Lamp, Memory, Model, Night, Relay, Step, Switches};
-use lamp_local_time::LocalTime;
+use pai_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
     io,
@@ -378,7 +378,7 @@ impl Past {
         }
         Some(Self {
             socket: socket.filter(|socket| socket.is_absolute())?,
-            person: person.filter(|person| lamp_msgs::known::is_person_id(person))?,
+            person: person.filter(|person| pai_msgs::known::is_person_id(person))?,
             day,
             week,
         })
@@ -544,7 +544,7 @@ mod tests {
 
     #[test]
     fn the_made_up_day_is_the_test_persons_and_a_known_id() {
-        assert!(lamp_msgs::known::is_person_id(PERSON));
+        assert!(pai_msgs::known::is_person_id(PERSON));
         let mut counting = Counting {
             at: 1_000,
             ..Counting::default()

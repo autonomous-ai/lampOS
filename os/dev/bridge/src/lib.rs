@@ -53,7 +53,7 @@ pub use apps::{
 pub use feeds::{KitGate, MARK_SOURCE};
 pub use services::{Service, Sockets};
 
-use lamp_bus::Bus;
+use pai_bus::Bus;
 use std::{
     future::Future,
     io,
@@ -114,7 +114,7 @@ pub struct Config {
     /// own switch ([`KitGate::lamp`]), or the file `--kit-flag` names.
     pub kit: KitGate,
     /// The boot's monotonic clock the ring's camera mark is asked on:
-    /// `/proc/sys/kernel/random/boot_id` (`lamp_bus::kernel_boot_id`), or
+    /// `/proc/sys/kernel/random/boot_id` (`pai_bus::kernel_boot_id`), or
     /// `--boot-id`. None to read: empty, and the ring never draws a mark on
     /// it, so `camera/jpeg` sends nothing.
     pub clock_id: String,
@@ -132,7 +132,7 @@ impl Config {
             unpublished_for: Duration::from_secs(10),
             skills: skills::SkillsConfig::default(),
             kit: KitGate::lamp(),
-            clock_id: lamp_bus::kernel_boot_id().unwrap_or_default().to_owned(),
+            clock_id: pai_bus::kernel_boot_id().unwrap_or_default().to_owned(),
         }
     }
 }

@@ -174,7 +174,7 @@ fn gateway_unit(engine: &str) -> Option<&'static str> {
 /// [`crate::apps::SYSTEMCTL_WAIT`]; no answer in time is not failed.
 fn unit_failed(unit: &str) -> bool {
     crate::apps::output_within(
-        lamp_apps::effects::SYSTEMCTL,
+        pai_apps::effects::SYSTEMCTL,
         &["is-failed", "--", unit],
         crate::apps::SYSTEMCTL_WAIT,
     )
@@ -384,7 +384,7 @@ mod tests {
     /// lamp-update's `engines` tell it.
     #[test]
     fn a_switch_to_an_installed_agent_with_an_absent_record_is_switching() {
-        use lamp_update::{engines::Engines, hermes_install, openclaw_install};
+        use pai_update::{engines::Engines, hermes_install, openclaw_install};
         let root = tempfile::tempdir().unwrap();
         let records = tempfile::tempdir().unwrap();
         for command in [hermes_install::HERMES, openclaw_install::OPENCLAW] {
@@ -393,10 +393,7 @@ mod tests {
             std::fs::write(at, "").unwrap();
         }
         let absent = json!({"install": "absent", "revision": 1, "at_unix_ms": 1});
-        for name in [
-            hermes_install::RECORD,
-            lamp_update::engines::OPENCLAW_RECORD,
-        ] {
+        for name in [hermes_install::RECORD, pai_update::engines::OPENCLAW_RECORD] {
             std::fs::write(records.path().join(name), absent.to_string()).unwrap();
         }
         assert_eq!(

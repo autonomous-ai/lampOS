@@ -13,7 +13,7 @@
 //! start and an end of image) whose header says the width and height its
 //! message says, and still the frame its message named (written no later
 //! than the message was said, [`WRITTEN_BY_US`]). These are the voice's
-//! checks for a look's picture (`lamp_voice::look_topic`, #10242).
+//! checks for a look's picture (`pai_voice::look_topic`, #10242).
 //!
 //! The camera runs at one size whoever reads it (1280 by 960 on the
 //! product, `lamp-eyes --full-look`), and a stream sends each frame as the
@@ -37,17 +37,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::ImageRef;
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::ImageRef;
 
 /// The eyes' folder for `camera/image`'s file on the product
-/// (`lamp_eyes::camera_image::PATH`'s), made by the product's tmpfiles
+/// (`pai_eyes::camera_image::PATH`'s), made by the product's tmpfiles
 /// (`lampos.conf`), `lampos`'s, 0700, and hidden from every unit that does
 /// not read the camera.
 pub const FOLDER: &str = "/run/lampos-eyes-image";
 /// The one file in it a `camera/image` message may name for a stream.
 pub const FILE: &str = "camera.jpg";
-/// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
+/// The eyes' name on the bus (`pai_eyes::bus_out::SOURCE`).
 pub const EYES_SOURCE: &str = "eyes";
 /// lamp-control's name as a subscriber of `camera/image`, while a stream
 /// runs.

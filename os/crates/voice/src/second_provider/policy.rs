@@ -186,7 +186,7 @@ mod tests {
     /// the executive's and the schedule's calls routed as on a lamp.
     struct Bench {
         dir: std::path::PathBuf,
-        decisions: lamp_bus::Publisher,
+        decisions: pai_bus::Publisher,
     }
 
     impl Bench {
@@ -195,11 +195,11 @@ mod tests {
             let dir = std::path::PathBuf::from(format!("/tmp/lsp-{tag}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
-            let decisions = lamp_bus::Bus::new(&dir)
+            let decisions = pai_bus::Bus::new(&dir)
                 .unwrap()
                 .publisher_declared(
-                    lamp_msgs::Decision::TOPIC,
-                    &lamp_msgs::Decision::declaration(),
+                    pai_msgs::Decision::TOPIC,
+                    &pai_msgs::Decision::declaration(),
                     "policy",
                 )
                 .unwrap();

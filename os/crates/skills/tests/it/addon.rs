@@ -1,9 +1,9 @@
 //! Add-ons (`docs/addons.md`): a skill of kind `addon` loads only as one that
 //! proposes, and the program writes its proposals on `addon/proposal` with
 //! `LAMP_ADDONS=on`, and nothing without it.
-use lamp_bus::Bus;
-use lamp_msgs::{AddonProposal, SkillEvent, SkillStage, VoiceState};
-use lamp_skills::{SkillKind, load};
+use pai_bus::Bus;
+use pai_msgs::{AddonProposal, SkillEvent, SkillStage, VoiceState};
+use pai_skills::{SkillKind, load};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -251,7 +251,7 @@ fn the_loader_refuses_an_add_on_anything_but_proposing() {
         error.contains("a move is nod, curious or stretching"),
         "{error}"
     );
-    for allowed in lamp_msgs::ADDON_GESTURES {
+    for allowed in pai_msgs::ADDON_GESTURES {
         let moves = gesture.replace("\"backflip\"", &format!("\"{allowed}\""));
         load(&addon_with(dir.path(), &format!("moves-{allowed}"), &moves))
             .unwrap_or_else(|error| panic!("{allowed}: {error}"));
@@ -366,10 +366,10 @@ fn the_program(on: bool) -> (Vec<AddonProposal>, Vec<SkillEvent>, bool) {
     }
     command
         .env_remove("LAMP_SKILLS_ASK")
-        .env_remove(lamp_skills::ADDONS_ENVIRONMENT)
+        .env_remove(pai_skills::ADDONS_ENVIRONMENT)
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     if on {
-        command.env(lamp_skills::ADDONS_ENVIRONMENT, "on");
+        command.env(pai_skills::ADDONS_ENVIRONMENT, "on");
     }
     if let Some(clock) = &clock {
         command.args(clock.args());
@@ -539,7 +539,7 @@ fn a_say_decided_told(
     }
     command
         .env_remove("LAMP_SKILLS_ASK")
-        .env(lamp_skills::ADDONS_ENVIRONMENT, "on")
+        .env(pai_skills::ADDONS_ENVIRONMENT, "on")
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     let mut running = Running(command.spawn().unwrap());
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -559,14 +559,14 @@ fn a_say_decided_told(
         .parse()
         .unwrap();
     bus.publisher_declared(
-        lamp_msgs::AddonDecision::TOPIC,
-        &lamp_msgs::AddonDecision::declaration(),
+        pai_msgs::AddonDecision::TOPIC,
+        &pai_msgs::AddonDecision::declaration(),
         "addons",
     )
     .unwrap()
     .publish_json(
         1,
-        &lamp_msgs::AddonDecision {
+        &pai_msgs::AddonDecision {
             proposal: proposal.proposal,
             addon: proposal.addon.clone(),
             act: "say".into(),
@@ -757,14 +757,14 @@ fn a_fifth_say(drop_the_four: bool) -> String {
     }
     command
         .env_remove("LAMP_SKILLS_ASK")
-        .env(lamp_skills::ADDONS_ENVIRONMENT, "on")
+        .env(pai_skills::ADDONS_ENVIRONMENT, "on")
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     let mut running = Running(command.spawn().unwrap());
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline
         && (bus.subscribers(VoiceState::TOPIC).unwrap().is_empty()
             || bus
-                .subscribers(lamp_msgs::AddonDecision::TOPIC)
+                .subscribers(pai_msgs::AddonDecision::TOPIC)
                 .unwrap()
                 .is_empty())
     {
@@ -859,8 +859,8 @@ fn a_fifth_say(drop_the_four: bool) -> String {
     if drop_the_four {
         let mut judge = bus
             .publisher_declared(
-                lamp_msgs::AddonDecision::TOPIC,
-                &lamp_msgs::AddonDecision::declaration(),
+                pai_msgs::AddonDecision::TOPIC,
+                &pai_msgs::AddonDecision::declaration(),
                 "addons",
             )
             .unwrap();
@@ -868,7 +868,7 @@ fn a_fifth_say(drop_the_four: bool) -> String {
             judge
                 .publish_json(
                     1,
-                    &lamp_msgs::AddonDecision {
+                    &pai_msgs::AddonDecision {
                         proposal: proposal.proposal,
                         addon: proposal.addon.clone(),
                         act: "say".into(),

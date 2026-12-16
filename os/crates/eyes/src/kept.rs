@@ -173,21 +173,21 @@ fn removed(path: &Path) -> bool {
 }
 
 /// How large the near face is, said on `eyes/near` after each look that finds
-/// one ([`lamp_msgs::EyesNear`], #10152: once a file the voice read, `present`
+/// one ([`pai_msgs::EyesNear`], #10152: once a file the voice read, `present`
 /// in the eyes' runtime folder): how the voice knows someone has come to sit in
 /// front of the lamp. No picture, no place, no identity: a number between 0 and
 /// 1, the face's height as a share of the picture's. Nothing said for a second
 /// and a half means nobody.
 pub struct Presence {
-    out: lamp_bus::Publisher,
+    out: pai_bus::Publisher,
 }
 
 impl Presence {
     /// On `bus`, declaring `eyes/near`.
-    pub fn on(bus: &lamp_bus::Bus) -> io::Result<Self> {
+    pub fn on(bus: &pai_bus::Bus) -> io::Result<Self> {
         let out = bus.publisher_declared(
-            lamp_msgs::EyesNear::TOPIC,
-            &lamp_msgs::EyesNear::declaration(),
+            pai_msgs::EyesNear::TOPIC,
+            &pai_msgs::EyesNear::declaration(),
             crate::bus_out::SOURCE,
         )?;
         Ok(Self { out })
@@ -199,12 +199,12 @@ impl Presence {
         if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        lamp_bus::Bus::from_environment()
+        pai_bus::Bus::from_environment()
             .and_then(|bus| Self::on(&bus))
             .map_err(|error| {
                 eprintln!(
                     "lamp-eyes: {} is not said: {error}",
-                    lamp_msgs::EyesNear::TOPIC
+                    pai_msgs::EyesNear::TOPIC
                 )
             })
             .ok()
@@ -212,11 +212,11 @@ impl Presence {
 
     /// There is a face this large in the look just made.
     pub fn there(&mut self, size: f32) -> io::Result<()> {
-        let near = lamp_msgs::EyesNear {
+        let near = pai_msgs::EyesNear {
             size: size.clamp(0.0, 1.0),
         };
         self.out
-            .publish_json(lamp_ipc::monotonic_us(), &near)
+            .publish_json(pai_ipc::monotonic_us(), &near)
             .map(|_| ())
     }
 
@@ -413,10 +413,9 @@ mod tests {
         assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
         // The near face's size, said on eyes/near (#10152): clamped to 0..1, and
         // nothing said when the camera closes (the last word runs out).
-        let bus = lamp_bus::Bus::new(directory.join("bus")).unwrap();
-        let said = || {
-            lamp_msgs::EyesNear::size_in(bus.latest(lamp_msgs::EyesNear::TOPIC).unwrap().as_ref())
-        };
+        let bus = pai_bus::Bus::new(directory.join("bus")).unwrap();
+        let said =
+            || pai_msgs::EyesNear::size_in(bus.latest(pai_msgs::EyesNear::TOPIC).unwrap().as_ref());
         let mut presence = Presence::on(&bus).unwrap();
         presence.gone();
         assert_eq!(said(), None);

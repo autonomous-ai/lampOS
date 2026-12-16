@@ -101,7 +101,7 @@ pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now_us(&mut self) -> u64 {
-        lamp_ipc::monotonic_us()
+        pai_ipc::monotonic_us()
     }
     fn sleep_us(&mut self, microseconds: u64) {
         std::thread::sleep(std::time::Duration::from_micros(microseconds));

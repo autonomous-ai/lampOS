@@ -1,10 +1,10 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     aging::{self, Scenario},
     corpus::{self, Persona, Profile},
     files, hash,
     protocol::EventKind,
 };
-fn fixture() -> (lamp_memory_bench::corpus::Corpus, Scenario) {
+fn fixture() -> (pai_memory_bench::corpus::Corpus, Scenario) {
     let p: Persona = serde_json::from_str(include_str!(
         "../../../fixtures/memory-bench/development/persona.json"
     ))

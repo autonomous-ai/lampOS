@@ -35,7 +35,7 @@ pub fn live_sessions(
 #[cfg(any(target_os = "linux", test))]
 mod implementation {
     use crate::{ProcessObservations, ProcessSkipReason};
-    use lamp_voice_processes::{Command as VoiceCommand, HELPERS, WorkerRole};
+    use pai_voice_processes::{Command as VoiceCommand, HELPERS, WorkerRole};
     use rustix::fs::{Dir, Mode, OFlags, openat, readlinkat_raw};
     use std::{
         collections::{BTreeMap, BTreeSet},

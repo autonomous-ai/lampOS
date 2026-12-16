@@ -1,6 +1,6 @@
 use super::*;
-use lamp_bus::{Header, Kind};
-use lamp_msgs::ClockStamp;
+use pai_bus::{Header, Kind};
+use pai_msgs::ClockStamp;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -34,7 +34,7 @@ fn envelope(lease: MicrophonePrivacy) -> Message {
         header: Header {
             topic: MicrophonePrivacy::TOPIC.into(),
             kind: Kind::Latest,
-            enc: lamp_bus::JSON.into(),
+            enc: pai_bus::JSON.into(),
             type_name: Some(MicrophonePrivacy::TYPE.into()),
             source: "voice".into(),
             boot: lease.session_id.clone(),

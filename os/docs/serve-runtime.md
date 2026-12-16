@@ -237,7 +237,7 @@ few hours.
 Every process of the voice (`serve` and each `worker`), and since the same
 day every lampOS part (actions, air, body, controls, ears, expression, eyes,
 health, memory, name, policy, schedule, tasks: `let _log =
-lamp_ipc::log_relay::guard();` as the first line of `main`), starts by
+pai_ipc::log_relay::guard();` as the first line of `main`), starts by
 putting a pipe of its own on stderr (`crates/ipc/src/log_relay.rs`). A thread
 drains that pipe at once and copies whole lines to the real stderr without
 waiting on it. On Linux it sends to a socket (the journal's stream) with
@@ -270,11 +270,11 @@ error line, with the writer still open, and require `finish` not to say done
 until it goes on, then the exact error and usage lines. Both fail without the
 busy mark. `finish_is_bounded_by_a_full_journal_and_freed_by_a_broken_one`
 keeps the bounds, and `tests/relay_exit.rs` checks 200 normal exits of a real
-child for exactly its two lines. Run: `cargo test -p lamp-ipc` (23 passed on
+child for exactly its two lines. Run: `cargo test -p pai-ipc` (23 passed on
 2026-10-16; ARM64 run 38785245580). They show the window is closed, not that
 it caused each earlier lost line. `std::process::exit`
 runs no destructor, so a part that exits that way calls
-`lamp_ipc::log_relay::finish` first (tasks, schedule and voice do): tasks
+`pai_ipc::log_relay::finish` first (tasks, schedule and voice do): tasks
 lost its `bad_request` refusal on the loaded ARM64 runner without it (#876).
 A process killed outright (SIGKILL, or SIGTERM in a part with no handler
 for it) loses what is still in the pipe. A test that kills a part and then

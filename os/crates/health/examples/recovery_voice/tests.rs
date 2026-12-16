@@ -1,6 +1,6 @@
 use super::*;
-use lamp_bus::Header;
-use lamp_msgs::{ClockStamp, Voice, VoiceEvent};
+use pai_bus::Header;
+use pai_msgs::{ClockStamp, Voice, VoiceEvent};
 
 const INVOCATION: &str = "0123456789abcdef0123456789abcdef";
 
@@ -214,7 +214,7 @@ impl Scratch {
         let path = std::env::temp_dir().join(format!(
             "voice-ready-{}-{nonce}-{}",
             std::process::id(),
-            lamp_ipc::monotonic_us()
+            pai_ipc::monotonic_us()
         ));
         std::fs::create_dir(&path).unwrap();
         Self(path)

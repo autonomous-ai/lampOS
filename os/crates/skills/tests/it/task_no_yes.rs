@@ -54,9 +54,9 @@ fn store_task_skill(skills: &Path) {
     )
     .unwrap();
     fs::write(folder.join("scripts/main.py"), "print('pear')\n").unwrap();
-    let installed = lamp_skills::package::Installed {
+    let installed = pai_skills::package::Installed {
         sha256: "cd".repeat(32),
-        manifest: lamp_skills::package::Manifest {
+        manifest: pai_skills::package::Manifest {
             format: 1,
             name: "pear-probe".into(),
             version: "1.0.0".into(),
@@ -65,7 +65,7 @@ fn store_task_skill(skills: &Path) {
         from_store: true,
     };
     fs::write(
-        folder.join(lamp_skills::package::INSTALLED_FROM),
+        folder.join(pai_skills::package::INSTALLED_FROM),
         serde_json::to_vec(&installed).unwrap(),
     )
     .unwrap();
@@ -91,9 +91,9 @@ fn made_task_skill(skills: &Path) {
     fs::write(folder.join("scripts/main.py"), "print('pear')\n").unwrap();
     // Put on by the manage helper (`install_made`): its record, not the
     // Store's.
-    let installed = lamp_skills::package::Installed {
+    let installed = pai_skills::package::Installed {
         sha256: "ef".repeat(32),
-        manifest: lamp_skills::package::Manifest {
+        manifest: pai_skills::package::Manifest {
             format: 1,
             name: "pear-made".into(),
             version: "1.0.0".into(),
@@ -102,7 +102,7 @@ fn made_task_skill(skills: &Path) {
         from_store: false,
     };
     fs::write(
-        folder.join(lamp_skills::package::INSTALLED_FROM),
+        folder.join(pai_skills::package::INSTALLED_FROM),
         serde_json::to_vec(&installed).unwrap(),
     )
     .unwrap();
@@ -149,12 +149,12 @@ fn start(voice: bool) -> (tempfile::TempDir, PathBuf, Running, mpsc::Receiver<Va
         // The tests' stand-in for lamp-voice's cgroup: their calls are the
         // voice's; without it, this test's process is another program.
         .env(
-            lamp_skills::package::ANY_ASKER,
+            pai_skills::package::ANY_ASKER,
             if voice { "on" } else { "" },
         )
         .env("LAMP_TASK_NO_YES", "on")
         // A made skill's code on, so `pear-made` may hand its task over.
-        .env(lamp_skills::task::MADE_ENVIRONMENT, "on")
+        .env(pai_skills::task::MADE_ENVIRONMENT, "on")
         .args([
             "--dir".as_ref(),
             skills.as_os_str(),
@@ -198,14 +198,14 @@ fn a_named_call_still_requires_task_approval() {
         &json!({"op": "call", "name": "fruit_check", "args": {}}),
     );
     assert_eq!(unnamed["ok"], false, "{unnamed}");
-    assert_eq!(unnamed["error"], lamp_skills::NOT_NAMED, "{unnamed}");
+    assert_eq!(unnamed["error"], pai_skills::NOT_NAMED, "{unnamed}");
     let marked_false = call(
         &socket,
         &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": false}),
     );
     assert_eq!(
         marked_false["error"],
-        lamp_skills::NOT_NAMED,
+        pai_skills::NOT_NAMED,
         "{marked_false}"
     );
     assert!(
@@ -244,7 +244,7 @@ fn the_voices_just_made_call_still_requires_approval() {
         &socket,
         &json!({"op": "call", "name": "fruit_check", "args": {}, "spoken_ask": false, "just_made": "pear-made"}),
     );
-    assert_eq!(another["error"], lamp_skills::NOT_NAMED, "{another}");
+    assert_eq!(another["error"], pai_skills::NOT_NAMED, "{another}");
     assert!(lines.recv_timeout(Duration::from_millis(500)).is_err());
     let just_made = call(
         &socket,
@@ -263,12 +263,12 @@ fn the_voices_just_made_run_now_still_requires_approval() {
         &socket,
         &json!({"op": "run", "skill": "pear-made", "spoken_ask": false}),
     );
-    assert_eq!(unnamed["error"], lamp_skills::NOT_NAMED, "{unnamed}");
+    assert_eq!(unnamed["error"], pai_skills::NOT_NAMED, "{unnamed}");
     let another = call(
         &socket,
         &json!({"op": "run", "skill": "pear-made", "spoken_ask": false, "just_made": "pear-probe"}),
     );
-    assert_eq!(another["error"], lamp_skills::NOT_NAMED, "{another}");
+    assert_eq!(another["error"], pai_skills::NOT_NAMED, "{another}");
     assert!(lines.recv_timeout(Duration::from_millis(500)).is_err());
     let just_made = call(
         &socket,
@@ -291,24 +291,24 @@ struct OpenLease {
 impl OpenLease {
     fn keep(bus_root: &Path) -> Self {
         let renewing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let bus = lamp_bus::Bus::new(bus_root).unwrap();
+        let bus = pai_bus::Bus::new(bus_root).unwrap();
         let flag = std::sync::Arc::clone(&renewing);
         let renewer = std::thread::spawn(move || {
             let mut lease = bus
                 .publisher_declared(
-                    lamp_msgs::MicrophonePrivacy::TOPIC,
-                    &lamp_msgs::MicrophonePrivacy::declaration(),
+                    pai_msgs::MicrophonePrivacy::TOPIC,
+                    &pai_msgs::MicrophonePrivacy::declaration(),
                     "voice",
                 )
                 .unwrap();
-            let clock = lamp_bus::kernel_boot_id().unwrap_or("host").to_owned();
+            let clock = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
             for sequence in 1u64.. {
                 if !flag.load(std::sync::atomic::Ordering::Relaxed) {
                     break;
                 }
-                let now = lamp_ipc::monotonic_us();
-                let open = lamp_msgs::MicrophonePrivacy {
-                    stamp: lamp_msgs::ClockStamp {
+                let now = pai_ipc::monotonic_us();
+                let open = pai_msgs::MicrophonePrivacy {
+                    stamp: pai_msgs::ClockStamp {
                         clock_id: clock.clone(),
                         at_us: now,
                         sequence,
@@ -317,7 +317,7 @@ impl OpenLease {
                     controller_boot: "0123456789abcdef0123456789abcdef".into(),
                     microphone_generation: 1,
                     observed_us: now,
-                    expires_at_us: now + lamp_msgs::MICROPHONE_PRIVACY_FRESH_US,
+                    expires_at_us: now + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
                     permitted: true,
                     physical_muted: Some(false),
                     no_slide: false,

@@ -4,11 +4,11 @@
 //! this executable standing in for Harness. It never runs the installed
 //! Harness: the listing is made up here, in the shape Harness 0.4.2 writes.
 //!
-//! `cargo run --release -p lamp-tasks --example progress_cost -- --samples 200`
+//! `cargo run --release -p pai-tasks --example progress_cost -- --samples 200`
 #[path = "../tests/fixtures/harness_cli.rs"]
 mod scripted;
 
-use lamp_tasks::{
+use pai_tasks::{
     engine::Watched,
     harness::{Cli, CliConfig, parse_ps},
     progress::{Tracker, signs_in},

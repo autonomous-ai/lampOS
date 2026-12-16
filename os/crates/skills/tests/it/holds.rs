@@ -3,7 +3,7 @@
 //! update restarts the program, and a 50-minute sitting began again at
 //! every one. A restart is a new [`Engine`] reading what the old one kept on
 //! the bus (`skills/holds`), as the program's start does.
-use lamp_skills::{Engine, holds, load};
+use pai_skills::{Engine, holds, load};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -17,7 +17,7 @@ const HOLDS: &str = "bus";
 /// minutes after its last run while it holds: the present water nudge's
 /// shape, on a topic a test can say. `more` is added to the trigger, or,
 /// as `COOLDOWN|more`, its cooldown is that.
-fn skill(dir: &Path, more: &str) -> lamp_skills::Skill {
+fn skill(dir: &Path, more: &str) -> pai_skills::Skill {
     let (cooldown, more) = more.split_once('|').unwrap_or(("50m", more));
     let folder = dir.join("sip");
     fs::create_dir_all(&folder).unwrap();
@@ -52,12 +52,12 @@ fn stuffy(engine: &mut Engine, from_s: u64, to_s: u64) -> Vec<u64> {
     ran
 }
 
-fn keeping(dir: &Path, skill: lamp_skills::Skill) -> (Engine, PathBuf) {
+fn keeping(dir: &Path, skill: pai_skills::Skill) -> (Engine, PathBuf) {
     let file = dir.join(HOLDS);
     let mut engine = Engine::new(vec![skill], true);
     engine
         .keep_holds_on(
-            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
             BOOT.into(),
             0,
         )
@@ -66,11 +66,11 @@ fn keeping(dir: &Path, skill: lamp_skills::Skill) -> (Engine, PathBuf) {
 }
 
 /// A new program on `boot` at `at_s`, reading what the last one kept.
-fn restarted(skill: lamp_skills::Skill, file: &Path, boot: &str, at_s: u64) -> (Engine, usize) {
+fn restarted(skill: pai_skills::Skill, file: &Path, boot: &str, at_s: u64) -> (Engine, usize) {
     let mut engine = Engine::new(vec![skill], true);
     let read = engine
         .keep_holds_on(
-            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
             boot.into(),
             at_s * 1_000_000,
         )
@@ -195,7 +195,7 @@ fn a_just_drank_rest_keeps_its_chance_across_a_restart() {
 /// A wellbeing-shaped nudge on stuffy air: `name`, after `for_m` minutes,
 /// again `cooldown_m` after its run, in the group `wellbeing` (two an
 /// hour, 30 minutes apart), `top` added before its trigger.
-fn member(dir: &Path, name: &str, top: &str, for_m: u32, cooldown_m: u32) -> lamp_skills::Skill {
+fn member(dir: &Path, name: &str, top: &str, for_m: u32, cooldown_m: u32) -> pai_skills::Skill {
     let folder = dir.join(name);
     fs::create_dir_all(&folder).unwrap();
     fs::write(
@@ -218,7 +218,7 @@ fn member(dir: &Path, name: &str, top: &str, for_m: u32, cooldown_m: u32) -> lam
 }
 
 /// Rest-your-eyes (45 minutes) and a sip (50), both of the wellbeing group.
-fn wellbeing(dir: &Path) -> Vec<lamp_skills::Skill> {
+fn wellbeing(dir: &Path) -> Vec<pai_skills::Skill> {
     vec![
         member(dir, "rest-your-eyes", "", 45, 60),
         member(dir, "sip", "", 50, 50),
@@ -239,12 +239,12 @@ fn stuffy_runs(engine: &mut Engine, from_s: u64, to_s: u64) -> Vec<(u64, String)
     ran
 }
 
-fn keeping_all(dir: &Path, skills: Vec<lamp_skills::Skill>) -> (Engine, PathBuf) {
+fn keeping_all(dir: &Path, skills: Vec<pai_skills::Skill>) -> (Engine, PathBuf) {
     let file = dir.join(HOLDS);
     let mut engine = Engine::new(skills, true);
     engine
         .keep_holds_on(
-            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
             BOOT.into(),
             0,
         )
@@ -253,7 +253,7 @@ fn keeping_all(dir: &Path, skills: Vec<lamp_skills::Skill>) -> (Engine, PathBuf)
 }
 
 fn restarted_all(
-    skills: Vec<lamp_skills::Skill>,
+    skills: Vec<pai_skills::Skill>,
     file: &Path,
     boot: &str,
     at_s: u64,
@@ -261,7 +261,7 @@ fn restarted_all(
     let mut engine = Engine::new(skills, true);
     let read = engine
         .keep_holds_on(
-            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
             boot.into(),
             at_s * 1_000_000,
         )
@@ -311,7 +311,7 @@ fn a_member_waiting_out_the_group_gap_is_written_on_the_cadence() {
         engine.keep_holds(at * 1_000_000);
         if at >= 3_100 {
             turns += 1;
-            let now = holds::kept_on(&lamp_bus::Bus::new(file.to_path_buf()).unwrap());
+            let now = holds::kept_on(&pai_bus::Bus::new(file.to_path_buf()).unwrap());
             if now != last {
                 writes += 1;
                 last = now;
@@ -366,7 +366,7 @@ fn another_days_count_is_dropped() {
         engine.clock(0, 0, LATE_MS);
         let read = engine
             .keep_holds_on(
-                &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+                &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
                 BOOT.into(),
                 boot_at_s * 1_000_000,
             )
@@ -387,7 +387,7 @@ fn another_days_count_is_dropped() {
     // Stopped at 23:59:50, the file written last before midnight.
     assert_eq!(stuffy_runs(&mut engine, 0, 3_590).len(), 1);
     let kept: serde_json::Value =
-        holds::kept_on(&lamp_bus::Bus::new(file.to_path_buf()).unwrap()).unwrap();
+        holds::kept_on(&pai_bus::Bus::new(file.to_path_buf()).unwrap()).unwrap();
     assert_eq!(
         kept["limits"]["skills"]["sip"]["day"][1], 1,
         "today's count"
@@ -398,7 +398,7 @@ fn another_days_count_is_dropped() {
     assert_eq!(read, 1);
     assert!(stuffy_runs(&mut engine, 3_610, 3_800).is_empty());
     let kept: serde_json::Value =
-        holds::kept_on(&lamp_bus::Bus::new(file.to_path_buf()).unwrap()).unwrap();
+        holds::kept_on(&pai_bus::Bus::new(file.to_path_buf()).unwrap()).unwrap();
     assert!(
         kept["limits"]["skills"]["sip"]["day"].is_null(),
         "yesterday's count not written again: {kept}"
@@ -412,7 +412,7 @@ fn another_days_count_is_dropped() {
 
 /// A read of a linked service (#5288) after someone has been here 2
 /// minutes: its once a day is in memory only, as a snooze is.
-fn reader(dir: &Path) -> lamp_skills::Skill {
+fn reader(dir: &Path) -> pai_skills::Skill {
     let folder = dir.join("evening-calendar");
     fs::create_dir_all(&folder).unwrap();
     fs::write(
@@ -461,7 +461,7 @@ fn a_reads_hold_is_not_kept_once_its_read_came_due_today() {
     engine.clock(0, 0, MORNING_MS);
     engine
         .keep_holds_on(
-            &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+            &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
             BOOT.into(),
             0,
         )
@@ -560,7 +560,7 @@ fn a_kept_folders_tools_list_is_written_again_at_the_start() {
 /// A wellbeing-shaped nudge on stuffy air in the wellbeing `[stop]`, 10
 /// minutes apart from any member's line, its own included (#9053), after
 /// `for_m` minutes.
-fn apart_member(dir: &Path, name: &str, for_m: u32) -> lamp_skills::Skill {
+fn apart_member(dir: &Path, name: &str, for_m: u32) -> pai_skills::Skill {
     let folder = dir.join(name);
     fs::create_dir_all(&folder).unwrap();
     fs::write(
@@ -582,7 +582,7 @@ fn apart_member(dir: &Path, name: &str, for_m: u32) -> lamp_skills::Skill {
     load(&folder).unwrap()
 }
 
-fn apart_pair(dir: &Path) -> Vec<lamp_skills::Skill> {
+fn apart_pair(dir: &Path) -> Vec<pai_skills::Skill> {
     vec![
         apart_member(dir, "rest-your-eyes", 30),
         apart_member(dir, "sip", 33),
@@ -646,7 +646,7 @@ fn the_minute_after_a_talk_is_kept_across_a_restart() {
 /// A wellbeing-shaped nudge on stuffy air in the wellbeing `[stop]`, a
 /// minute apart and at most `per_day` a local day (#9053), after a minute,
 /// again each 5 minutes while it holds.
-fn day_member(dir: &Path, per_day: u32) -> lamp_skills::Skill {
+fn day_member(dir: &Path, per_day: u32) -> pai_skills::Skill {
     let folder = dir.join("sip");
     fs::create_dir_all(&folder).unwrap();
     fs::write(
@@ -702,7 +702,7 @@ fn the_wellbeing_days_count_is_kept_across_a_restart() {
 
 /// A nudge on stuffy air in the `[budget]` group `wellbeing`, at most one
 /// a local day, after a minute, again each 5 minutes while it holds.
-fn budget_member(dir: &Path) -> lamp_skills::Skill {
+fn budget_member(dir: &Path) -> pai_skills::Skill {
     let folder = dir.join("nap");
     fs::create_dir_all(&folder).unwrap();
     fs::write(

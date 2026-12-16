@@ -37,12 +37,12 @@
 //! microphone a few times in a reply) is not applied. Nothing is decided
 //! here: yields and stops are counted from the table. A replay of more than
 //! one segment is refused.
-use lamp_audio::{
+use pai_audio::{
     CAPTURE_SAMPLES, CaptureBlock,
     duplex::{Confirmation, Heard, Hearing, Interruption},
     evidence::EchoEvidence,
 };
-use lamp_voice::activity::{DetectorInput, SpeechProbability, detector_input, linear_admitted};
+use pai_voice::activity::{DetectorInput, SpeechProbability, detector_input, linear_admitted};
 use serde_json::Value;
 use std::{
     fs,

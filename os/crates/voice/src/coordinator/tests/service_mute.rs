@@ -645,11 +645,11 @@ fn a_queued_unreadable_fault_with_a_clean_exit_is_no_failed_shutdown() {
 /// next session's ring worker begins with the one asked for.
 #[test]
 fn the_persons_light_is_said_and_taken_while_the_switch_is_closed() {
-    use lamp_msgs::Light;
+    use pai_msgs::Light;
     let root = std::path::PathBuf::from(format!("/tmp/lv-muted-light-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut asks = bus
         .publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
         .unwrap();

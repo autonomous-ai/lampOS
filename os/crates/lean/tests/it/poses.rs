@@ -1,6 +1,6 @@
 //! Analytic stand-ins, not measured lamp geometry or qualified hardware poses.
 
-use lamp_lean::{Angles, Base, Geometry, Joint, Link, Measurement, Model};
+use pai_lean::{Angles, Base, Geometry, Joint, Link, Measurement, Model};
 use serde_json::Value;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 

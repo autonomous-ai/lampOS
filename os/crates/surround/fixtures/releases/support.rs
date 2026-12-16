@@ -1,5 +1,5 @@
 use ed25519_dalek::{Signer, SigningKey};
-use lamp_surround::{atomic, release::*};
+use pai_surround::{atomic, release::*};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

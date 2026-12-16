@@ -6,7 +6,7 @@
 //! Lasting settings, such as the person's own light on `light/command`,
 //! carry no lease and are what is shown once every request has lapsed.
 use crate::{Invalid, Light};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// The order requests give way in, lowest first.
@@ -419,7 +419,7 @@ pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 7] = [
     ("lamp-expression.service", RunsAs::Lampos, Priority::Idle),
 ];
 
-/// The most a caller may ask at, as the kernel named it (`lamp_ipc::caller`):
+/// The most a caller may ask at, as the kernel named it (`pai_ipc::caller`):
 /// its unit's in [`MOST_BY_UNIT`], only while it runs as that unit's user
 /// (`lampos`: that user's uid, if known); `None`, no bound, for root's own
 /// helpers, which keep what they ask; and idle for anyone else, a known

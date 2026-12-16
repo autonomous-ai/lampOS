@@ -1,12 +1,12 @@
 //! Offline only: the body's own anti-tip arithmetic for poses read from stdin,
 //! so a tool that models it (`tools/reach/body.py`) can be checked against it.
 //!
-//!     cargo run -q -p lamp-body --example cog_eval < poses.txt
+//!     cargo run -q -p pai-body --example cog_eval < poses.txt
 //!
 //! Each line in: five counts by servo id (base yaw, shoulder, elbow, head roll,
 //! head pitch), separated by spaces. Each line out: `cog::off_axis_mm` and
 //! `cog::lean_back_mm` for it, separated by a space.
-use lamp_body::cog;
+use pai_body::cog;
 use std::io::{self, BufRead, Write};
 
 fn main() -> io::Result<()> {

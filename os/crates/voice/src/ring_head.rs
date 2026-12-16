@@ -15,8 +15,8 @@
 //! The bus is read by a thread of its own, never by the ring's loop, so a
 //! slow bus never stands between the loop and its Stop, Authority and
 //! expiry (#849 review). The loop only reads what the thread last found.
-use lamp_bus::{Bus, Message};
-use lamp_msgs::{TOUCH_STATE_TTL_US, TouchSource, TouchState};
+use pai_bus::{Bus, Message};
+use pai_msgs::{TOUCH_STATE_TTL_US, TouchSource, TouchState};
 use std::{
     io,
     path::Path,
@@ -177,7 +177,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let mut head = RingHead::on(&root).unwrap();
-        assert_eq!(head.tick(lamp_ipc::monotonic_us()), None);
+        assert_eq!(head.tick(pai_ipc::monotonic_us()), None);
         let mut said = bus
             .publisher_declared(TouchState::TOPIC, &TouchState::declaration(), "controls")
             .unwrap();
@@ -196,7 +196,7 @@ mod tests {
             );
             // The hand's last 10 ms tick is 30 ms after `touched`: stamped now.
             let (state, _) =
-                crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us() - 30_000);
+                crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us() - 30_000);
             let held_us = state.sources[0].held_us;
             assert!(held_us.is_some());
             let sent = std::time::Instant::now();
@@ -232,7 +232,7 @@ mod tests {
             .publisher_declared(TouchState::TOPIC, &TouchState::declaration(), "replay")
             .unwrap();
         other.publish_json(2, &state).unwrap();
-        soon(None, || head.tick(lamp_ipc::monotonic_us()));
+        soon(None, || head.tick(pai_ipc::monotonic_us()));
         drop((said, other));
         std::fs::remove_dir_all(root).unwrap();
     }

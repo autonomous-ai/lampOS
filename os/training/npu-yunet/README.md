@@ -20,7 +20,7 @@ the network: the toolkit itself, and the Python packages.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|
-| `yunet_2023mar_320x256_int16.nb`, pinned by `lamp_npu::faces` | 208,480 | `b51681db39c65ca83d9ca0539713b66292011e8bac146affe692ed5610cae291` |
+| `yunet_2023mar_320x256_int16.nb`, pinned by `pai_npu::faces` | 208,480 | `b51681db39c65ca83d9ca0539713b66292011e8bac146affe692ed5610cae291` |
 | `yunet_2023mar_320x256_uint8.nb`, the 8-bit control (not used) | 134,536 | `537e65ceaba485fbe030bef16324c82d2ebdee686ad8a343238a287033b32fb3` |
 | `yunet_2023mar_320x256_cut.onnx`, the float graph converted | 230,644 | `a2eb38808c63e9ec2795097426402d4927cb0bde9415a95b130574da91ba0507` |
 
@@ -197,7 +197,7 @@ training/npu-yunet/convert_mesh_hard.sh <work dir> face_detection_yunet_2023mar.
   - What is left: Conv 104, PRelu 69, Add 34, MaxPool 6 and Pad 3.
   - Checked against the original: difference 0.
 - **The crops** (`make_mesh_set.py`, `mesh_common.py`) are cut as
-  `lamp_eyes::mesh::crop` cuts them: turned to the eye line, the box widened
+  `pai_eyes::mesh::crop` cuts them: turned to the eye line, the box widened
   by a quarter, bilinear, 256 square. The Python port matches the eyes'
   Rust to 1.4e-5. They come from `make_set.py`'s pictures, with faces found
   by the float YuNet.
@@ -213,7 +213,7 @@ training/npu-yunet/convert_mesh_hard.sh <work dir> face_detection_yunet_2023mar.
 - **The model.** int16 dynamic fixed point, `--algorithm normal`:
   `face_mesh_v2_256_int16_hard.nb`, 2,087,360 bytes, SHA-256
   `da9102e9a7227314c8308ae71f9275449a3b390713bc5b265d14e3a3ad5c3352`, pinned
-  by `lamp_npu::faces`.
+  by `pai_npu::faces`.
   - **Input:** u8 `[1, 256, 256, 3]`, the crop × 255, rounded.
   - **Output:** int16 at fl 7.
   - **uint8 (per-tensor):** puts landmarks 21 px off on average, so it is
@@ -251,7 +251,7 @@ same host and toolkit, from crops made on the Mac by the eyes' own code.
 **The crops.** Run `make_print_sets.sh` on the Mac:
 
 ```sh
-cargo build --release -p lamp-eyes --example align_dump
+cargo build --release -p pai-eyes --example align_dump
 training/npu-yunet/make_print_sets.sh <work dir> <align_dump> face_detection_yunet_2023mar.onnx <faces dir> <backgrounds dir>
 ```
 
@@ -286,7 +286,7 @@ INPUT=i16 convert_sface.sh <work dir> sface_cut_raw.onnx <sets dir>
   With no pre-process node, ACUITY leaves the input unquantised, float16:
   the Sub after it is its first int16 layer.
 - **The result:** `face_recognition_sface_112_int16_f16in.nb`, 16,334,640
-  bytes, SHA-256 `d1697617…5041c`, pinned by `lamp_npu::faces`.
+  bytes, SHA-256 `d1697617…5041c`, pinned by `pai_npu::faces`.
 - **The u8 control:** without `INPUT=i16` the cut drops the scaling and a
   u8 planar pre-process node does it. That makes the u8-input `.nb`.
 

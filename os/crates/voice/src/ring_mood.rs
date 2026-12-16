@@ -4,7 +4,7 @@
 //! its pace: a little quicker with energy, slower as the lamp dozes, the
 //! slowest asleep, and the plain 5.2 s when calm and awake. The ring's resting
 //! breath and Expression's head (`alive.rs`) both take their phase from it
-//! ([`lamp_msgs::MoodState::breath_in`]), so the lamp breathes as one; with
+//! ([`pai_msgs::MoodState::breath_in`]), so the lamp breathes as one; with
 //! no fresh mood both breathe the plain breath on the boot clock, as before.
 //! Listening, thinking, speaking and muted are fixed and never take it.
 //!
@@ -12,8 +12,8 @@
 //! anything. As with the
 //! head's hand ([`crate::ring_head`]), the bus is read by a thread of its
 //! own, never by the ring's loop.
-use lamp_bus::{Bus, Message};
-use lamp_msgs::{MOOD_STATE_TTL_US, MoodState};
+use pai_bus::{Bus, Message};
+use pai_msgs::{MOOD_STATE_TTL_US, MoodState};
 use std::{
     io,
     path::Path,
@@ -42,8 +42,8 @@ struct Found {
 
 pub struct RingMood {
     found: Arc<Found>,
-    /// The pace last said in the journal (`lamp_msgs::MoodTaken`).
-    said: lamp_msgs::MoodTaken,
+    /// The pace last said in the journal (`pai_msgs::MoodTaken`).
+    said: pai_msgs::MoodTaken,
 }
 
 impl RingMood {
@@ -67,7 +67,7 @@ impl RingMood {
             })?;
         Ok(Self {
             found,
-            said: lamp_msgs::MoodTaken::default(),
+            said: pai_msgs::MoodTaken::default(),
         })
     }
 
@@ -90,9 +90,9 @@ impl RingMood {
 }
 
 /// The journal's line when the ring takes Mood's pace: only for a fresh
-/// state, so with Mood off it says nothing (`lamp_msgs::MoodTaken`).
+/// state, so with Mood off it says nothing (`pai_msgs::MoodTaken`).
 fn taken_line(
-    said: &mut lamp_msgs::MoodTaken,
+    said: &mut pai_msgs::MoodTaken,
     breath: Option<(f64, f32)>,
     now_us: u64,
 ) -> Option<String> {
@@ -115,7 +115,7 @@ impl Drop for RingMood {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{
+    use pai_msgs::{
         ClockStamp, Familiarity, MOOD_BREATH_US, MOOD_PACE_QUICKEST, MOOD_PACE_SLOWEST, MoodBreath,
         mood_pace,
     };
@@ -144,7 +144,7 @@ mod tests {
     /// nothing with no fresh mood: Mood off writes nothing new.
     #[test]
     fn the_ring_says_the_pace_it_takes_and_nothing_with_mood_off() {
-        let mut said = lamp_msgs::MoodTaken::default();
+        let mut said = pai_msgs::MoodTaken::default();
         for at in [0, 60_000_000, 600_000_000] {
             assert_eq!(taken_line(&mut said, None, at), None);
         }
@@ -186,7 +186,7 @@ mod tests {
     /// asleep.
     #[test]
     fn the_liveliness_agrees_with_the_pace() {
-        use lamp_msgs::mood_liveliness;
+        use pai_msgs::mood_liveliness;
         assert_eq!(mood_liveliness(0.70, 0.30, false), 0.0);
         assert_eq!(mood_liveliness(0.85, 0.70, false), 0.5);
         assert_eq!(mood_liveliness(0.0, 0.30, false), -0.5);
@@ -228,11 +228,11 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut mood = RingMood::on(&root).unwrap();
         // Nothing said yet: the plain breath.
-        assert_eq!(mood.tick(lamp_ipc::monotonic_us()), None);
+        assert_eq!(mood.tick(pai_ipc::monotonic_us()), None);
         let mut said = bus
             .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
             .unwrap();
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         said.publish_json(1, &stamped(0.25, MOOD_PACE_QUICKEST, at, 1))
             .unwrap();
         soon(true, || mood.tick(at).is_some());
@@ -246,14 +246,14 @@ mod tests {
         assert!(mood.tick(at + LASTS_US - 1).is_some());
         assert_eq!(mood.tick(at + LASTS_US), None);
         // A breath out of its bounds is no mood.
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         said.publish_json(2, &stamped(0.25, 3.0, at, 2)).unwrap();
         soon(None, || mood.tick(at));
         // Not from anyone but Mood.
         let mut other = bus
             .publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "replay")
             .unwrap();
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         other.publish_json(3, &stamped(0.25, 1.0, at, 3)).unwrap();
         soon(None, || mood.tick(at));
         drop((said, other));

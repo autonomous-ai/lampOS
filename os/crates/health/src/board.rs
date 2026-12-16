@@ -14,7 +14,7 @@
 //! Nothing here fails. A number that cannot be read is not there, and for
 //! those the lamp cannot do without ([`Reading::unread`]) the report says
 //! which.
-use lamp_msgs::{BoardState, Diagnostic, KeyValue, Level};
+use pai_msgs::{BoardState, Diagnostic, KeyValue, Level};
 use std::{
     fs,
     io::{self, Read},
@@ -760,9 +760,9 @@ fn clock_synced(run: &Path, source: ClockSource) -> Option<bool> {
     }
 }
 
-/// The kernel's answer ([`lamp_ipc::clock_synced`]).
+/// The kernel's answer ([`pai_ipc::clock_synced`]).
 pub fn kernel_clock_synced() -> Option<bool> {
-    lamp_ipc::clock_synced()
+    pai_ipc::clock_synced()
 }
 
 /// A file of one whole number of thousandths of a degree.

@@ -87,10 +87,10 @@ pub(super) async fn answer(
         first_reply_ms: &Mutex::new(None),
         carrying: None,
     };
-    let monitor = shared.exchanges.is_some() && lamp_ipc::monitor::on();
+    let monitor = shared.exchanges.is_some() && pai_ipc::monitor::on();
     let tools = Mutex::new(TurnTools {
         words: monitor,
-        sent: monitor.then(|| lamp_msgs::ExchangeWords::of(&said)),
+        sent: monitor.then(|| pai_msgs::ExchangeWords::of(&said)),
         remember_offered: Some(false),
         ..TurnTools::default()
     });

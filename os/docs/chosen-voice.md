@@ -17,7 +17,7 @@ each answered `starting` at once, then `success` or `failure`, as
 
 | Kind | Data | `success` data |
 |---|---|---|
-| `voice.set` | V1's `tts.set` shape: `{"provider"?, "voice", "language"?, "speed"?}`. `provider` absent or `"elevenlabs"`. `voice` is a name from Backend2's `lamp-2-tts-catalog`; every name there is in the lamp's own table (`lamp_msgs::chosen_voice::ELEVENLABS_VOICES`), which is what is checked. `""` goes back to the default. `language` and `speed` are taken and left alone: the language stays `language.set`'s, the speed 1.0 | `{"provider": "elevenlabs", "voice", "speed": 1.0}` |
+| `voice.set` | V1's `tts.set` shape: `{"provider"?, "voice", "language"?, "speed"?}`. `provider` absent or `"elevenlabs"`. `voice` is a name from Backend2's `lamp-2-tts-catalog`; every name there is in the lamp's own table (`pai_msgs::chosen_voice::ELEVENLABS_VOICES`), which is what is checked. `""` goes back to the default. `language` and `speed` are taken and left alone: the language stays `language.set`'s, the speed 1.0 | `{"provider": "elevenlabs", "voice", "speed": 1.0}` |
 | `character.set` | `{"text", "energy"?}`: the owner's own words, plain text on one line, at most 200 characters. `""` clears them. `energy` (#6893), a whole number 1 to 5, is how lively the lamp moves; absent or `null`, it is worked out from the words ("Energy" below). **`{"energy"}` alone** (no `text`, or `text: null`, #7566): the kept words stay as they are and the level is kept as chosen, words or none, so the app's picker sets it in one tap. 0, 6 or anything else is refused, and so is neither text nor energy | `{"text", "energy"}`: the level kept, 1 when the words were cleared |
 | `voice.get` | `{}`: answered at once, nothing written; `lamp-cloud` reads the files as it reads the language | `{"provider": "elevenlabs", "voice", "text", "energy"}`: `""` for none kept, and for a kept value that does not fit the rules (as the voice takes it: the default voice, no words); `energy` 1 when none is kept |
 
@@ -44,7 +44,7 @@ pick always wins. **A picked level stays until the owner picks another or clears
 the words** (#7566, the first builder's 18:36): a save of new words with no
 `energy` keeps a `chosen` level as it is, for every client and app version.
 Otherwise root's helper works it out from the words once, when
-they are kept (`lamp_msgs::chosen_voice::energy_of`, kept as `derived`), from a
+they are kept (`pai_msgs::chosen_voice::energy_of`, kept as `derived`), from a
 fixed table, no model asked: start at 1, add each word's weight found as a whole
 word or phrase (lowercase), hold to 1 to 5. This stored level remains available
 when the relay client cannot be constructed (#7314).
@@ -101,13 +101,13 @@ plays each cut clip for all of its V1 recording, its swing at most V1's
 The words are refused, never rewritten, when they hold a line break or any
 control character, a line or paragraph separator, a mark that turns the
 text's direction, or any of `<` `>` `[` `]` `{` `}` `` ` ``,
-or are longer than 200 characters (`lamp_msgs::chosen_voice::fit_character`,
+or are longer than 200 characters (`pai_msgs::chosen_voice::fit_character`,
 checked by `lamp-cloud`, again by root's helper, and again by the voice when
 it reads the file). So the words stay one plain sentence and cannot open a
 new section, a role or a tag in the prompt. The voice tells them after the
 lamp's own character (and after the language's rule), in quotes, as a wish
 about its manner that never changes the rules above it
-(`lamp_msgs::chosen_voice::told`).
+(`pai_msgs::chosen_voice::told`).
 
 ## Asked out loud at the lamp
 

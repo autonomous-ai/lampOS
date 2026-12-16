@@ -6,7 +6,7 @@
 //! ([`crate::Catalogue::from_json_naming`] drops it): there is no other
 //! startle than the skill's.
 use crate::{Behaviour, Error, Keyframe, Trigger};
-use lamp_msgs::Voice;
+use pai_msgs::Voice;
 use serde::Deserialize;
 use std::{fs::File, io::Read, path::Path};
 

@@ -14,7 +14,7 @@
 //! (`crates/expression/src/alive.rs`, `EYES_QUIET_US`). When looks come back
 //! after that, the count of nobody begins again from then: what happened
 //! while the eyes were shut is not known.
-use lamp_msgs::{RoomPresence, SeenBy};
+use pai_msgs::{RoomPresence, SeenBy};
 
 /// No look for this long: the eyes are not looking.
 pub const BLIND_AFTER_US: u64 = 5_000_000;

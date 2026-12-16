@@ -1,5 +1,5 @@
 //! Thread scheduling for background work such as code locking.
-use lamp_voice_processes::Scheduling;
+use pai_voice_processes::Scheduling;
 use std::io;
 
 /// Sets `scheduling` on the calling thread, and checks it took.
@@ -67,7 +67,7 @@ pub fn take(_scheduling: Scheduling) -> io::Result<()> {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::take;
-    use lamp_voice_processes::Scheduling;
+    use pai_voice_processes::Scheduling;
     use thread_priority::{
         NormalThreadSchedulePolicy, ThreadPriority, ThreadSchedulePolicy,
         set_thread_priority_and_policy, thread_native_id, thread_schedule_policy_param,

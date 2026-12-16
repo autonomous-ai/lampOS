@@ -15,7 +15,7 @@ use crate::{
     engine::{Settled, WATCH_EARLY_FOR_MS, WATCH_EARLY_MS, WATCH_LATER_MS, Watched},
     harness::Listed,
 };
-use lamp_msgs::{AgentState, Sign, TaskProgress, TaskSettled, TaskStatus};
+use pai_msgs::{AgentState, Sign, TaskProgress, TaskSettled, TaskStatus};
 
 /// How long a task whose agent settled stays on `tasks/status` after the
 /// watch let it go (#1021): long enough for a skill that triggers on it to
@@ -373,7 +373,7 @@ impl Tracker {
             .collect();
         now.sort_by_key(|settled| settled.task);
         now.dedup_by_key(|settled| settled.task);
-        now.truncate(lamp_msgs::TASK_STATUS_MOST_TASKS);
+        now.truncate(pai_msgs::TASK_STATUS_MOST_TASKS);
         if now != self.settled {
             self.settled = now;
             self.fresh = true;

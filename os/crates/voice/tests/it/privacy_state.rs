@@ -1,5 +1,5 @@
-use lamp_turn_owner::MonoTime;
-use lamp_voice::privacy::{PRIVACY_FRESH_US, PrivacyGate, PrivacyState, REOPEN_STABLE_US};
+use pai_turn_owner::MonoTime;
+use pai_voice::privacy::{PRIVACY_FRESH_US, PrivacyGate, PrivacyState, REOPEN_STABLE_US};
 
 fn t(us: u64) -> MonoTime {
     MonoTime::from_micros(us)

@@ -21,9 +21,9 @@
 //! With `spin` both wait by reading the clock instead, each on a core of
 //! its own: the pacing and the two processes are as real, and the host's
 //! timers are out of the measurement. Run it both ways.
-use lamp_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES};
-use lamp_ipc::{Endpoint, MAX_DATAGRAM_BYTES, monotonic_us};
-use lamp_voice::{
+use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES};
+use pai_ipc::{Endpoint, MAX_DATAGRAM_BYTES, monotonic_us};
+use pai_voice::{
     process::SessionDirectory,
     reference::{PRIME_FRAMES, ReferenceAssembly},
     wire::{ClockPrimed, ReferenceFault, RenderPayload, RenderReference},

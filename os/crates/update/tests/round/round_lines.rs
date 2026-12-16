@@ -59,7 +59,7 @@ fn a_round_that_switched_keeps_what_it_said_and_a_quiet_one_does_not() {
     let at = |pred: &dyn Fn(&serde_json::Value) -> bool| entries.iter().position(pred).unwrap();
     assert!(at(&|e| e.get("lines").is_some()) < at(&|e| e["round"] == true));
     assert_eq!(
-        lamp_update::records::Records::new(lamp.records())
+        pai_update::records::Records::new(lamp.records())
             .last_round()
             .map(|round| round.0),
         Some("switched".to_owned())
@@ -105,7 +105,7 @@ fn a_round_that_put_a_build_back_keeps_what_it_said_and_a_refusal_said_again_doe
 /// that says something else keeps its lines again.
 #[test]
 fn a_failure_that_repeats_the_same_lines_keeps_them_once() {
-    use lamp_update::install;
+    use pai_update::install;
     let mut lamp = Lamp::new();
     std::fs::create_dir_all(lamp.root.join(install::SECOND_PATH.trim_start_matches('/'))).unwrap();
     let second = format!(

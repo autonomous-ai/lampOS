@@ -14,8 +14,8 @@
 //! only when the person asks about reports (the first builder on #1722,
 //! 18:44, on Third's read of #1880): a stop from a line whose answer was
 //! held is then found, and never announced unasked.
-use lamp_gemini::Tool;
-use lamp_msgs::{ReportsRequest, ReportsState};
+use pai_gemini::Tool;
+use pai_msgs::{ReportsRequest, ReportsState};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -91,7 +91,7 @@ pub trait Reports {
 }
 
 /// The lamp's bus.
-pub struct Bus(pub Option<lamp_bus::Bus>);
+pub struct Bus(pub Option<pai_bus::Bus>);
 
 /// A bus of a test's own, in place of the lamp's, for the worker's tests
 /// that run the call through its loop.
@@ -104,9 +104,9 @@ impl Bus {
     pub fn of_the_lamp() -> Self {
         #[cfg(test)]
         if let Some(root) = TEST_ROOT.lock().ok().and_then(|root| root.clone()) {
-            return Self(lamp_bus::Bus::new(root).ok());
+            return Self(pai_bus::Bus::new(root).ok());
         }
-        Self(lamp_bus::Bus::from_environment().ok())
+        Self(pai_bus::Bus::from_environment().ok())
     }
 }
 
@@ -121,7 +121,7 @@ impl Reports for Bus {
             )
             .ok()?;
         out.publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &ReportsRequest { share: false, held },
         )
         .ok()
@@ -183,7 +183,7 @@ pub fn run(reports: &mut impl Reports, heard: bool, held: bool, within: Duration
 /// (`offset_s` east of UTC). Turning them back on is the app's: the voice
 /// can only turn them off (#1683, #1755).
 pub fn told(state: Option<&ReportsState>, now_s: u64, offset_s: i32) -> Value {
-    use lamp_msgs::ReportsBy;
+    use pai_msgs::ReportsBy;
     let Some(state) = state else {
         return json!({"error": "The part of me that sends reports is not running, so nothing is being sent now."});
     };
@@ -358,7 +358,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("lvrs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut taking = bus
             .subscribe_typed(ReportsRequest::TOPIC, "cloud", ReportsRequest::TYPE)
             .unwrap();
@@ -402,7 +402,7 @@ mod tests {
     /// turned back on in the app (the voice can only turn them off).
     #[test]
     fn asked_about_reports_it_says_who_stopped_them_and_when() {
-        use lamp_msgs::ReportsBy;
+        use pai_msgs::ReportsBy;
         // 2026-10-19 08:04 UTC, 15:04 at +07.
         let at = 1_792_397_040;
         let seven = 7 * 3_600;

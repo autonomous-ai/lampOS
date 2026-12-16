@@ -1335,7 +1335,7 @@ mod tests {
             })
             .collect();
         let line = json!({"ok": true, "result": tools_quoted(&endpoint, &listed)}).to_string();
-        // The voice carries at most 4 KB to its model (`lamp_gemini::MAX_TOOL_JSON_BYTES`).
+        // The voice carries at most 4 KB to its model (`pai_gemini::MAX_TOOL_JSON_BYTES`).
         assert!(line.len() < 4_096, "{}", line.len());
     }
 

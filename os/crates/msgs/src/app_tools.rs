@@ -12,7 +12,7 @@
 //! subset, which [`check_args`] holds each call to before anything is sent.
 use crate::Invalid;
 use crate::app_triggers::name_ok;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::time::Duration;
@@ -38,7 +38,7 @@ pub const ARGS_MOST_BYTES: usize = 2_048;
 /// An answer's `error`, in characters.
 pub const ERROR_MOST: usize = 200;
 /// The app's name with `-` as `_`, `_`, and the tool's: the link's bound
-/// on a function's name (`lamp_gemini::Tool`: 48 bytes).
+/// on a function's name (`pai_gemini::Tool`: 48 bytes).
 pub const FUNCTION_MOST: usize = 48;
 /// An app's title, as shown, in bytes.
 pub const TITLE_MOST_BYTES: usize = 64;

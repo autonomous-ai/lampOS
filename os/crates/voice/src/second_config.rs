@@ -80,7 +80,7 @@ struct Raw {
 }
 
 /// OpenRouter's OpenAI-compatible API.
-pub const OPENROUTER_BASE_URL: &str = lamp_msgs::own_model::OPENROUTER_API;
+pub const OPENROUTER_BASE_URL: &str = pai_msgs::own_model::OPENROUTER_API;
 /// The owner's pick (19 Oct): DeepSeek V4.1 Flash, its dated 17 October
 /// snapshot, pinned by OpenRouter's own slug for it, read from
 /// `GET https://openrouter.ai/api/v1/models` on 19 Oct (text and image in,
@@ -93,7 +93,7 @@ pub const OPENROUTER_SECOND_MODEL: &str = "google/gemini-3.6-flash";
 /// `/v1/tools/search`, `/v1/tools/fetch`). Its peak hours, 01:00 to 04:00
 /// and 06:00 to 10:00 UTC on weekdays, cost double (DeepSeek's pricing page,
 /// 19 Oct); there is no switch for them.
-pub const DEEPSEEK_BASE_URL: &str = lamp_msgs::own_model::DEEPSEEK_API;
+pub const DEEPSEEK_BASE_URL: &str = pai_msgs::own_model::DEEPSEEK_API;
 /// The company relay's host: a route whose `llm_base_url` is on it reaches
 /// DeepSeek through it too, with no `deepseek_base_url` ([`relay_deepseek`]).
 pub(crate) const COMPANY_RELAY_HOST: &str = "campaign-api.autonomous.ai";
@@ -217,14 +217,14 @@ pub struct SearchService {
 }
 
 /// Google's Gemini API, called directly.
-pub const GEMINI_BASE_URL: &str = lamp_msgs::own_model::GEMINI_API;
+pub const GEMINI_BASE_URL: &str = pai_msgs::own_model::GEMINI_API;
 /// The text model `LAMP_SECOND_CHAT=gemini` asks, with thinking at its
 /// floor (the research of 19 Oct: the fastest first token among the
 /// sub-second models with the higher score).
 pub const GEMINI_CHAT_MODEL: &str = "gemini-3.6-flash";
 /// The voice `LAMP_SECOND_SPEECH=gemini` asks: half ElevenLabs Flash's
 /// price a minute of speech, rated above it (the research of 19 Oct).
-pub const GEMINI_SPEECH_MODEL: &str = lamp_msgs::own_voice::GEMINI_SPEECH_MODEL;
+pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The agent adapter is local to this lamp, independent of the cloud relay.
 pub const AGENT_URL_ENV: &str = "LAMP_SECOND_AGENT_URL";
 
@@ -672,10 +672,10 @@ pub const OWN_ANTHROPIC_KEY: &str = "own_anthropic.key";
 pub const OWN_ANTHROPIC_MODEL: &str = "own_anthropic.model";
 /// Anthropic's API, whose OpenAI-compatible chat the person's own
 /// Anthropic model is asked at (#8420).
-pub const ANTHROPIC_BASE_URL: &str = lamp_msgs::own_model::ANTHROPIC_API;
+pub const ANTHROPIC_BASE_URL: &str = pai_msgs::own_model::ANTHROPIC_API;
 
-/// A model's name as it goes in a request's body (`lamp_msgs::own_model`).
-use lamp_msgs::own_model::fits_model;
+/// A model's name as it goes in a request's body (`pai_msgs::own_model`).
+use pai_msgs::own_model::fits_model;
 
 impl SecondConfig {
     /// The route as it is without the person's own OpenAI-compatible model:
@@ -721,12 +721,12 @@ impl SecondConfig {
         on: bool,
         credentials: Option<&std::ffi::OsStr>,
     ) -> (Self, Vec<String>) {
-        let switched = lamp_msgs::own_voice::switched_from_environment();
+        let switched = pai_msgs::own_voice::switched_from_environment();
         self.with_own_keys_at(on, credentials, switched.as_deref())
     }
 
     /// [`Self::with_own_keys`] with a test lamp's `LAMP_OWN_ELEVENLABS_URL`
-    /// given (`switched`, `lamp_msgs::own_voice::switched`, read only under
+    /// given (`switched`, `pai_msgs::own_voice::switched`, read only under
     /// its gate, [`LOOPBACK_SERVICES_ENV`] `on`, #8394's P2): the person's
     /// ElevenLabs voice goes there in place of [`ELEVENLABS_API`], and one
     /// more journal line names its host.
@@ -776,11 +776,11 @@ impl SecondConfig {
         };
         let (chat, found) = match compatible {
             // The first named provider with a key, in the order every user of
-            // the person's keys takes (`lamp_msgs::own_model::PRECEDENCE`).
-            Ok(None) => lamp_msgs::own_model::PRECEDENCE
+            // the person's keys takes (`pai_msgs::own_model::PRECEDENCE`).
+            Ok(None) => pai_msgs::own_model::PRECEDENCE
                 .into_iter()
                 .filter_map(|service| {
-                    use lamp_msgs::own_model::Model;
+                    use pai_msgs::own_model::Model;
                     let chat = match service {
                         Model::OpenRouter => OwnChat::OpenRouter,
                         Model::Gemini => OwnChat::Gemini,
@@ -1070,7 +1070,7 @@ impl SecondConfig {
 /// base URLs be plain `http://127.0.0.1:PORT` or `http://[::1]:PORT` (a local
 /// service, lamp-sim's, reached by the real voice). Off unless it is exactly
 /// `on`; no product unit sets it (a test reads the units). Also the gate of
-/// a test lamp's `LAMP_OWN_ELEVENLABS_URL` (`lamp_msgs::own_voice::GATE`,
+/// a test lamp's `LAMP_OWN_ELEVENLABS_URL` (`pai_msgs::own_voice::GATE`,
 /// #8394's P2), read under it by the voice and the keys helper alike.
 pub const LOOPBACK_SERVICES_ENV: &str = "LAMP_VOICE_LOOPBACK_SERVICES";
 
@@ -1138,7 +1138,7 @@ fn checked_service_url_with(url: String, loopback_on: bool) -> io::Result<String
 /// A service URL as the file's are taken: https, a host, no `?`, `#` or `@`,
 /// at most 2048 bytes; the relay's near addresses are checked the same (#2882).
 pub(crate) fn checked_url(url: String) -> io::Result<String> {
-    if !lamp_msgs::own_model::https_url(&url) {
+    if !pai_msgs::own_model::https_url(&url) {
         return Err(invalid(
             io::ErrorKind::InvalidInput,
             "service URL must be https with a host",
@@ -1771,7 +1771,7 @@ mod tests {
     /// a test lamp's, the address it names, as before.
     #[test]
     fn without_its_gate_the_switch_leaves_the_persons_voice_at_elevenlabs() {
-        assert_eq!(lamp_msgs::own_voice::GATE, LOOPBACK_SERVICES_ENV);
+        assert_eq!(pai_msgs::own_voice::GATE, LOOPBACK_SERVICES_ENV);
         let (_, config) = written("own-voice-ungated", r#","tts_provider":"elevenlabs""#);
         let relay = load_from_path(&config).unwrap();
         let units = directory("own-voice-ungated-units");
@@ -1782,9 +1782,9 @@ mod tests {
         // The address read from a unit that sets the switch, and the gate
         // as `gate` gives it.
         let unit = |gate: Option<&str>| {
-            lamp_msgs::own_voice::switched(|name| match name {
-                lamp_msgs::own_voice::ENVIRONMENT => Some(at.to_owned()),
-                lamp_msgs::own_voice::GATE => gate.map(str::to_owned),
+            pai_msgs::own_voice::switched(|name| match name {
+                pai_msgs::own_voice::ENVIRONMENT => Some(at.to_owned()),
+                pai_msgs::own_voice::GATE => gate.map(str::to_owned),
                 _ => None,
             })
         };
@@ -1797,7 +1797,7 @@ mod tests {
             assert!(
                 !lines
                     .iter()
-                    .any(|line| line.contains(lamp_msgs::own_voice::ENVIRONMENT)),
+                    .any(|line| line.contains(pai_msgs::own_voice::ENVIRONMENT)),
                 "{gate:?}: {lines:?}"
             );
         }
@@ -1932,7 +1932,7 @@ mod tests {
         assert!(own.hosted.own_gemini_voice.is_some());
         assert_eq!(own.hosted.lamps_voice, None);
         assert_eq!(own.tts_key, relay.tts_key);
-        assert_eq!(GEMINI_BASE_URL, lamp_msgs::own_voice::GEMINI_API);
+        assert_eq!(GEMINI_BASE_URL, pai_msgs::own_voice::GEMINI_API);
         assert_eq!(GEMINI_SPEECH_MODEL, "gemini-3.8-flash-lite-tts");
     }
 
@@ -2613,15 +2613,15 @@ mod loopback_tests {
 
     /// #8394's P2: no product unit or drop-in sets the test lamps' address
     /// for the person's own ElevenLabs voice either, which the loopback
-    /// switch gates (`lamp_msgs::own_voice`).
+    /// switch gates (`pai_msgs::own_voice`).
     #[test]
     fn no_product_unit_sets_the_own_elevenlabs_url() {
         for (path, text) in product_units() {
             assert!(
-                !text.contains(lamp_msgs::own_voice::ENVIRONMENT),
+                !text.contains(pai_msgs::own_voice::ENVIRONMENT),
                 "{} sets {}: test lamps only, never a product's",
                 path.display(),
-                lamp_msgs::own_voice::ENVIRONMENT
+                pai_msgs::own_voice::ENVIRONMENT
             );
         }
     }

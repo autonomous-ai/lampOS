@@ -1,7 +1,7 @@
 //! Opt-in local PCM evidence, independent of audio authority and cloud transport.
 //! A durable completion marker AND a successful finish acknowledgement are required.
 use crate::options::SoftwareProcessing;
-use lamp_turn_owner::{BootId, TurnOwner};
+use pai_turn_owner::{BootId, TurnOwner};
 use rtrb::{Consumer, Producer, RingBuffer};
 use serde::Serialize;
 use serde_json::json;
@@ -323,7 +323,7 @@ impl Recorder {
                 "diagnostic limits require 1..600 seconds and 16 KiB..160 MiB",
             ));
         }
-        let started_at_us = lamp_ipc::monotonic_us();
+        let started_at_us = pai_ipc::monotonic_us();
         let storage = Storage::create(&config, started_at_us)?;
         let shared = Arc::new(Shared::default());
         let (mut producer, mut consumer) = RingBuffer::new(QUEUE_RECORDS);
@@ -1128,7 +1128,7 @@ fn run_writer(
     let mut state = Validation::default();
     let mut error = None;
     loop {
-        if lamp_ipc::monotonic_us().saturating_sub(started_at_us)
+        if pai_ipc::monotonic_us().saturating_sub(started_at_us)
             > u64::from(config.max_seconds) * 1_000_000
         {
             shared.faults.fetch_or(DURATION_LIMIT, Ordering::Release);
@@ -1203,7 +1203,7 @@ fn run_writer(
         stream: config.stream,
         software_processing: config.software_processing,
         started_at_us,
-        finalized_at_us: lamp_ipc::monotonic_us(),
+        finalized_at_us: pai_ipc::monotonic_us(),
         faults: shared.faults.load(Ordering::Acquire),
         records_queued: shared.queued.load(Ordering::Acquire),
         records_written: state.written,
@@ -1293,7 +1293,7 @@ mod tests {
             let path = std::env::temp_dir().join(format!(
                 "lamp-diag-writer-test-{}-{}-{}",
                 std::process::id(),
-                lamp_ipc::monotonic_ns(),
+                pai_ipc::monotonic_ns(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir(&path).unwrap();
@@ -1574,7 +1574,7 @@ mod tests {
         let temp = Private::new();
         let mut config = temp.config();
         config.max_bytes = 2 * FINAL_RESERVE;
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         let storage = Storage::create(&config, at).unwrap();
         let (mut producer, consumer) = RingBuffer::new(QUEUE_RECORDS);
         producer

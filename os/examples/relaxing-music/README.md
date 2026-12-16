@@ -17,8 +17,8 @@ Run from the `lampOS` workspace root, using the same source revision as the
 requested-audio implementation:
 
 ```sh
-cargo test -p lamp-skills --example render_relaxing_music
-cargo run -p lamp-skills --release --example render_relaxing_music
+cargo test -p pai-skills --example render_relaxing_music
+cargo run -p pai-skills --release --example render_relaxing_music
 ```
 
 The renderer writes `relaxing.wav`, `skill.toml`, `SKILL.md`, `README.md`,
@@ -55,7 +55,7 @@ Its second `[[do]]` step has `after = "say"` and
 `requested_audio = "relaxing.wav"` after the first step's short confirmation.
 
 ```sh
-cargo run -p lamp-skills --bin lamp-skills -- pack \
+cargo run -p pai-skills --bin lamp-skills -- pack \
   --out artifacts/skills/relaxing-music/packages \
   artifacts/skills/relaxing-music/staged/relaxing-music
 ```
@@ -70,7 +70,7 @@ For a host-only installation check, use a disposable directory:
 
 ```sh
 mkdir -p artifacts/skills/relaxing-music/installed
-cargo run -p lamp-skills --bin lamp-skills -- install \
+cargo run -p pai-skills --bin lamp-skills -- install \
   --dir artifacts/skills/relaxing-music/installed \
   artifacts/skills/relaxing-music/packages/relaxing-music-1.0.0.tar
 ```

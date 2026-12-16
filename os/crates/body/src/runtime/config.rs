@@ -6,7 +6,7 @@ use crate::{
     trajectory::{JointEnvelope, RawProfile},
     units::NormalizedPosition,
 };
-use lamp_turn_owner::{BootId, MonoTime};
+use pai_turn_owner::{BootId, MonoTime};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,

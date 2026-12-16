@@ -1,6 +1,6 @@
 //! Finite read-only diagnostic, never a motion controller or daemon.
 
-use lamp_body::calibration::UnitId;
+use pai_body::calibration::UnitId;
 use std::{ffi::OsString, path::PathBuf};
 
 const USAGE: &str = "lamp-body-inspect --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--status-faults abort|report]\n\nRead-only Linux inspection: five pings and five five-servo register reads.\nNo register writes or torque/motion commands. Stop all foreign bus owners first.\nA reply with a status fault flag ends the plan (abort, the default) or is recorded with its flags while the plan goes on (report).\nThe lock directory must already exist as 0700 under trusted non-writable ancestors.\nOpening an unqualified serial adapter may change modem lines. Hardware review is required.\n";
@@ -107,8 +107,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
 
 #[cfg(unix)]
 fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_body::linux::{InspectionConfig, inspect_once, inspect_once_reporting_faults};
-    use lamp_body::stop_signal::StopSignal;
+    use pai_body::linux::{InspectionConfig, inspect_once, inspect_once_reporting_faults};
+    use pai_body::stop_signal::StopSignal;
     use std::io::Write;
 
     // This finite CLI is single-threaded. Mask restoration follows device close.

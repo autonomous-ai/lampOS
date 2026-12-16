@@ -19,7 +19,7 @@ const TWO: &str = "Lamp, make me a skill that when I say apple file. Has an agen
 fn chat(make: bool) -> Chat {
     let declare: Declare = Arc::new(move || {
         let mut tools = crate::remember::tools_with(false);
-        tools.push(lamp_gemini::Tool {
+        tools.push(pai_gemini::Tool {
             name: crate::agent_tasks::START.into(),
             description: "Hand work to an agent.".into(),
             parameters: None,

@@ -21,7 +21,7 @@ cargo test --workspace --locked
 ```
 
 For a focused check, replace `--workspace` with a package selector such as
-`-p lamp-body` in build, Clippy and test commands. Report the checks run and
+`-p pai-body` in build, Clippy and test commands. Report the checks run and
 any skipped coverage. Portable tests on macOS leave Linux ARM64 and physical
 interaction checks to the appropriate runners and devices.
 

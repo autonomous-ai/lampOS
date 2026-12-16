@@ -3,7 +3,7 @@
 //! fixed face (people.rs).
 //!
 //! - the faces: the eyes' YuNet detector (CPU, pure Rust ONNX), passing ids, yaw and `facing` from the five marks, as `humans/faces/tracked`
-//!   says them on a lamp (`lamp_eyes::bus_out::message`, the same function);
+//!   says them on a lamp (`pai_eyes::bus_out::message`, the same function);
 //! - `mouth` (the default, with the faces): Face Mesh V2 on the largest face, whose inner lips the speaking judge reads (`speaking` on each face);
 //! - `seems`: Blendshape V2 on the near face's mesh, said on `humans/seems` at most every 2 s, as the eyes do. Off unless asked for: it reads a person's
 //!   expression, which a lamp reads only on its owner's yes (consent/face-expressions.json); here the yes is the developer's own flag.
@@ -16,7 +16,7 @@
 //! The stand-ins stay the default: without the flag nothing here runs and people.rs says what it always did.
 use crate::models;
 use crate::who_here::{Recognition, Seen};
-use lamp_eyes::{
+use pai_eyes::{
     blendshapes,
     bus_out::{self, Ids},
     faces::{Detector, Face as Found},
@@ -25,7 +25,7 @@ use lamp_eyes::{
     speaking::Mouths,
     who::{Recogniser, align},
 };
-use lamp_msgs::{Faces, HumanSeems};
+use pai_msgs::{Faces, HumanSeems};
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -283,7 +283,7 @@ impl Eyes {
                         worker.idle(true);
                         continue;
                     };
-                    match worker.look(&jpeg, lamp_ipc::monotonic_us()) {
+                    match worker.look(&jpeg, pai_ipc::monotonic_us()) {
                         Ok(looked) => *lock(&shared) = Some(looked),
                         Err(error) => eprintln!("lamp-sim: faces: {error}"),
                     }

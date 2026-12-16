@@ -24,12 +24,12 @@ use crate::{
     runner::{AttemptContext, Backend, Begin, Finished, Injection},
     stimulus::{AssetIndex, SceneTiming, StimulusCatalog},
 };
-use lamp_voice::activity::{Activity, ObservedAudio, SpeechProbability, TurnDetector};
+use pai_voice::activity::{Activity, ObservedAudio, SpeechProbability, TurnDetector};
 use serde_json::{Value, json};
 use std::{collections::VecDeque, sync::Arc};
 
 pub const TICK_US: u64 = 10_000;
-const SAMPLES: usize = lamp_audio::CAPTURE_SAMPLES;
+const SAMPLES: usize = pai_audio::CAPTURE_SAMPLES;
 
 struct Source {
     start_us: u64,
@@ -815,7 +815,7 @@ impl Backend for FakeBackend<'_> {
             "profile": self.profile_id,
             "profile_parameters": self.profile,
             "speech_probability": if self.assets.is_some() {"lamp-voice VAD on cached digital mixes"} else {"declared stimulus intervals"},
-            "policy_source": "lamp-voice directed coordinator at 64529dee, re-implemented; detector is lamp_voice::activity::TurnDetector",
+            "policy_source": "lamp-voice directed coordinator at 64529dee, re-implemented; detector is pai_voice::activity::TurnDetector",
             "host_numerics": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
         })
     }
@@ -935,7 +935,7 @@ impl Backend for FakeBackend<'_> {
     }
     fn reproduce(&self, context: &AttemptContext) -> String {
         format!(
-            "cargo run -p lamp-voice-eval -- fake-run --profile {} --scenario {} --attempt-seed {} --out NEW_DIR{}",
+            "cargo run -p pai-voice-eval -- fake-run --profile {} --scenario {} --attempt-seed {} --out NEW_DIR{}",
             self.profile_id,
             context.scenario.id,
             context.seed,

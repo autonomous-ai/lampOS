@@ -41,8 +41,8 @@ Never `lamp-voice`, `main`, or another builder's branch.
 ## Gates
 
 - `cargo fmt --all --check`.
-- `cargo clippy -p lamp-memory-tiers --all-targets -- -D warnings`.
-- `cargo test -p lamp-memory-tiers`.
+- `cargo clippy -p pai-memory-tiers --all-targets -- -D warnings`.
+- `cargo test -p pai-memory-tiers`.
 - `cargo build --workspace`.
 - Green native Linux ARM64 and strict clippy runs on the pull request head.
 - Bench and live model evidence are separate from deterministic host tests;

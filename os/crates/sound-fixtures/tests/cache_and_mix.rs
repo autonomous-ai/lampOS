@@ -1,4 +1,4 @@
-use lamp_sound_fixtures::{
+use pai_sound_fixtures::{
     Cache, Catalog, Clip, Noise, NoiseKind, RATE, Result, Scene, Speech, Synthesizer, Trigger,
     catalog, hash, mix, read_wave, render, save_report, write_wave,
 };

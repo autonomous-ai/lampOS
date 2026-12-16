@@ -6,7 +6,7 @@ use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
 
 fn key(request: u64) -> RequestKey {
     RequestKey {
-        worker: lamp_turn_owner::BootId::new([61; 16]).unwrap(),
+        worker: pai_turn_owner::BootId::new([61; 16]).unwrap(),
         session: 1,
         request,
     }

@@ -1,5 +1,5 @@
-use lamp_bus::Kind;
-use lamp_msgs::*;
+use pai_bus::Kind;
+use pai_msgs::*;
 use serde_json::{Value, json};
 
 fn progress() -> VoiceProgress {

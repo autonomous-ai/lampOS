@@ -1,7 +1,7 @@
 //! #2510: the shape of the paraphrase recall set that
 //! `training/memory-embed/bench.py` reads now and the lamp's own Rust bench
 //! will read later. It only loads the file; nothing is embedded or sent.
-use lamp_memory::store::TEXT_BYTES;
+use pai_memory::store::TEXT_BYTES;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 

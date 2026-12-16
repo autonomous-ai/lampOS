@@ -1,4 +1,4 @@
-use lamp_apps::LAUNCHER;
+use pai_apps::LAUNCHER;
 use std::fs;
 use std::process::Command;
 
@@ -104,7 +104,7 @@ fn a_crash_inside_the_app_is_not_a_refusal() {
 
 #[test]
 fn the_helper_puts_its_launcher_in_place_once_and_replaces_a_changed_one() {
-    use lamp_apps::{LAUNCHER, launcher::ensure, layout::Layout};
+    use pai_apps::{LAUNCHER, launcher::ensure, layout::Layout};
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     let layout = Layout::under(root.path());
@@ -120,14 +120,14 @@ fn the_helper_puts_its_launcher_in_place_once_and_replaces_a_changed_one() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), LAUNCHER);
     assert!(!layout.code.join(".run.py.new").exists());
     // It is no app: the list does not see it.
-    assert!(lamp_apps::manage::list(&layout).is_empty());
+    assert!(pai_apps::manage::list(&layout).is_empty());
 }
 
 #[test]
 fn the_name_is_the_units_argument_and_a_bad_one_exits_78() {
     let dir = tempfile::tempdir().unwrap();
     let run = dir.path().join("run.py");
-    std::fs::write(&run, lamp_apps::LAUNCHER).unwrap();
+    std::fs::write(&run, pai_apps::LAUNCHER).unwrap();
     let status = std::process::Command::new("python3")
         .arg("-I")
         .arg(&run)
@@ -172,7 +172,7 @@ fn the_net_resolver_is_public_by_address_against_the_net_units_own_deny_list() {
         .collect();
     assert!(deny.len() >= 10, "{deny:?}");
     let mut servers = 0;
-    for line in lamp_apps::RESOLV.lines().map(str::trim) {
+    for line in pai_apps::RESOLV.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') || line.starts_with("options ") {
             continue;
         }
@@ -193,10 +193,10 @@ fn the_net_resolver_is_public_by_address_against_the_net_units_own_deny_list() {
 fn the_helper_writes_the_resolver_beside_the_launcher_and_again_when_it_differs() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    let layout = lamp_apps::layout::Layout::under(dir.path());
-    lamp_apps::launcher::ensure(&layout).unwrap();
+    let layout = pai_apps::layout::Layout::under(dir.path());
+    pai_apps::launcher::ensure(&layout).unwrap();
     let path = layout.resolver();
-    assert_eq!(fs::read_to_string(&path).unwrap(), lamp_apps::RESOLV);
+    assert_eq!(fs::read_to_string(&path).unwrap(), pai_apps::RESOLV);
     assert_eq!(
         fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o644
@@ -204,8 +204,8 @@ fn the_helper_writes_the_resolver_beside_the_launcher_and_again_when_it_differs(
     assert_eq!(fs::read_to_string(layout.launcher()).unwrap(), LAUNCHER);
     // Another file there is replaced by this build's.
     fs::write(&path, "nameserver 192.168.1.1\n").unwrap();
-    lamp_apps::launcher::ensure(&layout).unwrap();
-    assert_eq!(fs::read_to_string(&path).unwrap(), lamp_apps::RESOLV);
+    pai_apps::launcher::ensure(&layout).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), pai_apps::RESOLV);
     // No temporary file is left, and neither name is an app.
     assert!(!layout.code.join(".resolv.conf.new").exists());
 }

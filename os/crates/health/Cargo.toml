@@ -1,5 +1,5 @@
 [package]
-name = "lamp-health"
+name = "pai-health"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,14 +14,14 @@ name = "lamp-health"
 path = "src/main.rs"
 
 [dependencies]
-lamp-ipc = { path = "../ipc" }
+pai-ipc = { path = "../ipc" }
 serde.workspace = true
 serde_json.workspace = true
 # How much of the disk is free (statvfs), which the standard library cannot
 # ask. The same version as the other crates.
 rustix = { version = "=1.1.5", features = ["fs"] }
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
 
 [lints]
 workspace = true

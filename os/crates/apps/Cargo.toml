@@ -1,5 +1,5 @@
 [package]
-name = "lamp-apps"
+name = "pai-apps"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,7 +17,7 @@ path = "src/main.rs"
 [dependencies]
 libc = "0.2"
 # Nine's FORMAT 2 reader (piece 1): the signature and every file checked there.
-lamp-skills = { path = "../skills" }
+pai-skills = { path = "../skills" }
 rustix = { version = "=1.1.5", features = ["net", "process", "fs"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -25,7 +25,7 @@ sha2.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
-lamp-update = { path = "../update" }
+pai-update = { path = "../update" }
 ring = "0.17"
 tar = { version = "0.4", default-features = false }
 base64 = "0.22"

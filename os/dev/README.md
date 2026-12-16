@@ -72,18 +72,18 @@ No code: the `pai` command, about 5 minutes a step.
 3. [Services](tutorials/cli/03-services.md): make it speak and nod.
 4. [Your topic](tutorials/cli/04-your-topic.md): publish your own messages.
 5. [Move and light](tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
-6. [Think fast](tutorials/cli/06-think-fast.md): a quick line from the lamp's chat model.
-7. [Think slow](tutorials/cli/07-think-slow.md): a task for the lamp's agent, and the brains a lamp can use.
-8. [Mirror](tutorials/cli/08-mirror.md): watch the lamp live in your browser.
+6. [Think fast](tutorials/cli/06-think-fast.md): a quick line from your robot's chat model.
+7. [Think slow](tutorials/cli/07-think-slow.md): a task for your robot's agent, and the available models.
+8. [Mirror](tutorials/cli/08-mirror.md): watch the simulated lamp in your browser.
 
 ## Part 2: Physical Skills
 
-Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
-two small files, no code. Runs on either lamp.
+Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
+two small files, no code. Try them in the simulator first.
 
 1. [Physical Skills on your robot](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
-3. [Proactive Skills](tutorials/skills/03-proactive-skills.md): they start themselves when the lamp notices something, like you arriving.
+3. [Proactive Skills](tutorials/skills/03-proactive-skills.md): they start themselves when the robot notices something, like you arriving.
 4. [Celebrate](tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
 5. [Goodnight](tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
 6. [Plan my evening](tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
@@ -99,8 +99,8 @@ Each step does in Python what its Part 1 twin did. [Other languages](reference/w
 5. [A reflex](tutorials/05-reflex.md): a nod when someone sits down.
 6. [A move](tutorials/06-move.md): three poses, in degrees from standing.
 7. [Camera and microphone](tutorials/07-camera-and-mic.md): frames and sound, without recording.
-8. [Think fast](tutorials/08-think-fast.md): a line from the lamp's chat model.
-9. [Think slow](tutorials/09-think-slow.md): a task for the lamp's agent, followed to its answer.
+8. [Think fast](tutorials/08-think-fast.md): a line from your robot's chat model.
+9. [Think slow](tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
 
 ## Part 4: Build full programs
 

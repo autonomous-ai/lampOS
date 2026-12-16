@@ -2,8 +2,8 @@
 //! A ticket follows its terminal reply through the existing outbox; request
 //! IDs never index tickets, so duplicate wire IDs remain independent calls.
 use futures_util::{Sink, SinkExt as _};
-use lamp_ipc::actions_done::{Call, Reporter};
-use lamp_msgs::{ActionCaller, ActionOutcome, ActionReason, ActionServer};
+use pai_ipc::actions_done::{Call, Reporter};
+use pai_msgs::{ActionCaller, ActionOutcome, ActionReason, ActionServer};
 use serde_json::Value;
 use tokio_tungstenite::tungstenite::Message;
 

@@ -2,11 +2,11 @@
 //! no output authority and never fabricates render coverage: callers report only
 //! actual accepted writes after final-boundary checks and before a later reset.
 use crate::wire::{PlaybackGap, PlaybackGapPhase, WorkerEvent};
-use lamp_audio::{
+use pai_audio::{
     RENDER_SAMPLES,
     ownership::{PlaybackCursor, QueuedRange},
 };
-use lamp_turn_owner::{MonoTime, Snapshot, TurnOwner};
+use pai_turn_owner::{MonoTime, Snapshot, TurnOwner};
 use std::io;
 
 #[derive(Clone, Copy, Debug)]
@@ -198,8 +198,8 @@ mod tests {
         reference::ReferenceAssembly,
         wire::{ClockPrimed, RenderPayload, RenderReference},
     };
-    use lamp_audio::{EchoProcessor, ownership::PlaybackOwnership};
-    use lamp_turn_owner::{
+    use pai_audio::{EchoProcessor, ownership::PlaybackOwnership};
+    use pai_turn_owner::{
         AdmissionState, AdmittedInput, BootId, BoundaryGuard, CaptureState, Controller, Error,
         MonoTime, OutputKind, OutputPermit, Permission,
     };

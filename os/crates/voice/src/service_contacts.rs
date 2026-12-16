@@ -250,7 +250,7 @@ fn saved(person: &str, name: &str) -> Result<Option<(String, String)>, ()> {
 /// names filled in, with their addresses; or what the model is told when
 /// one has none saved, or the memory did not answer.
 pub fn fill(owner: Option<&str>, args: &mut Value) -> Result<Vec<Planned>, Value> {
-    let Some(owner) = owner.filter(|owner| lamp_msgs::known::is_person_id(owner)) else {
+    let Some(owner) = owner.filter(|owner| pai_msgs::known::is_person_id(owner)) else {
         return Ok(Vec::new());
     };
     if !on() || !is_mail(args) {
@@ -458,7 +458,7 @@ pub fn plan(
     lines: &[String],
     told: &mut Value,
 ) {
-    let Some(owner) = owner.filter(|owner| lamp_msgs::known::is_person_id(owner)) else {
+    let Some(owner) = owner.filter(|owner| pai_msgs::known::is_person_id(owner)) else {
         return;
     };
     if !on() || !is_mail(args) {
@@ -479,7 +479,7 @@ pub fn plan(
         .iter()
         .flat_map(|key| entries(args, key))
         .map(|one| one.to_lowercase())
-        .filter(|one| lamp_services::mail::address_ok(one))
+        .filter(|one| pai_services::mail::address_ok(one))
         .collect();
     let greeting = args.get("text").and_then(Value::as_str).and_then(greeted);
     let said = said_names(lines);

@@ -40,7 +40,7 @@ const FILE_MOST: u64 = 64;
 
 /// The character's own rule this replaces, in both built-in characters and
 /// `deploy/character/lamp.txt`.
-use lamp_msgs::persona::ENGLISH_RULE;
+use pai_msgs::persona::ENGLISH_RULE;
 
 /// The words said when the lamp goes back to English.
 pub const ENGLISH_CHANGED: &str = "Okay, I'll speak English from now on.";
@@ -96,7 +96,7 @@ impl Language {
 
     /// The character's rule, as [`ENGLISH_RULE`] is worded.
     fn rule(self) -> &'static str {
-        lamp_msgs::persona::language_rule(self.code())
+        pai_msgs::persona::language_rule(self.code())
             .expect("every Voice language has a shared rule")
     }
 
@@ -317,7 +317,7 @@ pub(crate) fn reminder_cue(language: Option<Language>, again: bool) -> &'static 
 /// speech cache in the owner's language, English where a line is not kept.
 const FIXED_LINES: &[(&str, [&str; 7])] = &[
     (
-        lamp_msgs::GOING_TO_SLEEP,
+        pai_msgs::GOING_TO_SLEEP,
         [
             "Mình đi ngủ đây. Khi đèn chuyển sang màu xanh lá thì rút điện cho mình nhé.",
             "おやすみなさい。ライトが緑になったら、プラグを抜いてね。",
@@ -329,7 +329,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        lamp_msgs::SLEEP_LINE,
+        pai_msgs::SLEEP_LINE,
         [
             "Mình ngủ đây. Chạm vào đầu mình để đánh thức nhé.",
             "おやすみ。頭をタップしたら起きるよ。",
@@ -341,7 +341,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        lamp_msgs::RESET_STARTING,
+        pai_msgs::RESET_STARTING,
         [
             "Bắt đầu khôi phục cài đặt gốc.",
             "初期化を始めます。",
@@ -353,7 +353,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        lamp_msgs::SETUP_OPENED,
+        pai_msgs::SETUP_OPENED,
         [
             "Mình đã mở chế độ cài đặt. Bạn cài lại Wi-Fi cho mình trong ứng dụng nhé.",
             "セットアップを開いたよ。アプリでWi-Fiを設定し直してね。",
@@ -812,7 +812,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
     // text (Fourth's finding on #4710). In another language than English it
     // asks for the touch alone, never the spoken yes.
     (
-        lamp_body::first_stand::ASK_TOUCH_ONLY,
+        pai_body::first_stand::ASK_TOUCH_ONLY,
         [
             "Mình muốn vươn vai lần đầu tiên. Khi nào bạn sẵn sàng thì đặt tay lên đầu mình nhé.",
             "はじめて体を伸ばしてみたいな。準備ができたら、頭に手をのせてね。",
@@ -824,7 +824,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        lamp_body::first_stand::GOING,
+        pai_body::first_stand::GOING,
         [
             "Được rồi, mình bắt đầu đây.",
             "よし、いくよ。",
@@ -837,7 +837,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
     ),
     // A seated lamp's one line, sent by lamp-body as exact words (#7281).
     (
-        lamp_body::seat_say::RESTS,
+        pai_body::seat_say::RESTS,
         [
             "Mình hơi nóng, nên mình nghỉ một lúc nhé.",
             "ちょっと熱くなっちゃった。少し休むね。",
@@ -849,7 +849,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     (
-        lamp_body::seat_say::WAITS,
+        pai_body::seat_say::WAITS,
         [
             "Mình cần nghỉ một chút. Khi nào muốn mình dậy, giữ đầu mình một giây nhé.",
             "ちょっと休ませてね。起きてほしいときは、頭を1秒おさえてね。",
@@ -1537,8 +1537,8 @@ mod tests {
         ));
         assert!(is_fixed("Hehe, that tickles."));
         // A seated lamp's lines (#7281).
-        assert!(is_fixed(lamp_body::seat_say::RESTS));
-        assert!(is_fixed(lamp_body::seat_say::WAITS));
+        assert!(is_fixed(pai_body::seat_say::RESTS));
+        assert!(is_fixed(pai_body::seat_say::WAITS));
         assert!(!is_fixed("My pairing check is 3 F 9 A, 0 B 2 C."));
         assert!(!is_fixed("Two new mails, from the bakery."));
     }
@@ -1615,12 +1615,12 @@ mod tests {
         }
         // The reset's line (#5929), warmed in English and the owner's language.
         assert_eq!(
-            Language::Vietnamese.fixed(lamp_msgs::RESET_STARTING),
+            Language::Vietnamese.fixed(pai_msgs::RESET_STARTING),
             Some("Bắt đầu khôi phục cài đặt gốc.")
         );
-        assert!(crate::say::tts_cache::WARM.contains(&lamp_msgs::RESET_STARTING));
+        assert!(crate::say::tts_cache::WARM.contains(&pai_msgs::RESET_STARTING));
         assert_eq!(
-            Language::Vietnamese.fixed(lamp_msgs::SLEEP_LINE),
+            Language::Vietnamese.fixed(pai_msgs::SLEEP_LINE),
             Some("Mình ngủ đây. Chạm vào đầu mình để đánh thức nhé.")
         );
         // The second route's look and search lines (#4707's P2).
@@ -1634,12 +1634,12 @@ mod tests {
         );
         // The first stand's ask and "here I go" (#4710).
         assert_eq!(
-            fixed_in(Some(Language::Korean), lamp_body::first_stand::GOING),
+            fixed_in(Some(Language::Korean), pai_body::first_stand::GOING),
             "좋아요, 시작할게요."
         );
         assert_eq!(
-            fixed_in(None, lamp_body::first_stand::ASK_TOUCH_ONLY),
-            lamp_body::first_stand::ASK_TOUCH_ONLY
+            fixed_in(None, pai_body::first_stand::ASK_TOUCH_ONLY),
+            pai_body::first_stand::ASK_TOUCH_ONLY
         );
     }
 
@@ -1647,7 +1647,7 @@ mod tests {
     /// as not English exactly where the voice does.
     #[test]
     fn the_first_stand_reads_the_language_as_the_voice_does() {
-        use lamp_body::first_stand::{LANGUAGE_FILE, speaks_other_than_english};
+        use pai_body::first_stand::{LANGUAGE_FILE, speaks_other_than_english};
         assert_eq!(LANGUAGE_FILE, FILE_ENVIRONMENT);
         for text in [
             "", "en", "vi", "ja\n", "zh", " ko ", "fr", "da\n", "es", "de", "JA",

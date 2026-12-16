@@ -15,8 +15,8 @@
 //! the package as one file, `<sha256>.tar`; and asks root's skills manage
 //! helper on its socket `{"install_kit": SHA256}`. The helper takes the
 //! bridge only while the kit is on (the app's Connect SDK, as
-//! `lamp_msgs::kit` reads it), reads that one file, and puts the
-//! skill into the developer folder (`lamp_skills::package::install_kit_at`).
+//! `pai_msgs::kit` reads it), reads that one file, and puts the
+//! skill into the developer folder (`pai_skills::package::install_kit_at`).
 //! `skills/list` and `skills/remove` are the helper's `list_kit` and
 //! `remove_kit`. One check or push at a time; what a cut one left in the
 //! stage is cleared by the next.
@@ -35,7 +35,7 @@ use std::{
 };
 
 /// The most files, and bytes in all, of a skill folder: a pushed package's
-/// own bounds (`lamp_skills::package::MOST_PUSHED_BYTES`).
+/// own bounds (`pai_skills::package::MOST_PUSHED_BYTES`).
 pub const MOST_FILES: usize = 512;
 pub const MOST_BYTES: usize = 1024 * 1024;
 /// How long `lamp-skills check` or `pack` may take.
@@ -53,7 +53,7 @@ pub struct SkillsConfig {
     /// The lamp's `lamp-skills`, as its product unit runs it.
     pub program: PathBuf,
     /// The bridge's stage for checks and pushes: its state folder's
-    /// `skills/` (`lamp_skills::package::KIT_DIR`), which the manage helper
+    /// `skills/` (`pai_skills::package::KIT_DIR`), which the manage helper
     /// reads a package from.
     pub stage: PathBuf,
     /// The lamp's own skills folder, for `check`'s rule that a push never

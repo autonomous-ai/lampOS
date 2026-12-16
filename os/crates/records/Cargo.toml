@@ -1,5 +1,5 @@
 [package]
-name = "lamp-records"
+name = "pai-records"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,9 +16,13 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 rustix = { version = "=1.1.5", features = ["fs", "process", "pipe", "event"] }
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
-lamp-voice-processes = { path = "../voice-processes" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+pai-voice-processes = { path = "../voice-processes" }
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-records"
+path = "src/main.rs"

@@ -10,8 +10,8 @@ use crate::{
     touch_pins::TouchPinsConfig,
     touch_replay::{Input, Record},
 };
-use lamp_bus::{Bus, Message, Published, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Message, Published, Publisher};
+use pai_msgs::{
     ControlFault, ControlGesture, ControlsState, Diagnostic, Hand, HeadPet, Level, TouchEvent,
     TouchState,
 };
@@ -73,7 +73,7 @@ pub struct Service<G: PinReader, S: StripReader> {
     /// `controls/pet`, declared only with head pads
     /// ([`Self::head_pet`]).
     pets: Option<Publisher>,
-    /// With `LAMP_SHUTDOWN=on`: [`lamp_msgs::ShutdownRequest`], which setup's
+    /// With `LAMP_SHUTDOWN=on`: [`pai_msgs::ShutdownRequest`], which setup's
     /// watcher acts on (#3697).
     shutdown_requests: Option<Publisher>,
     diagnostic: Publisher,
@@ -239,8 +239,8 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
         if engine.config().enabled {
             let scope = |active, capability| {
                 if active {
-                    lamp_ipc::action_evidence::Reporter::from_environment_at(
-                        lamp_msgs::ActionServer::Controls,
+                    pai_ipc::action_evidence::Reporter::from_environment_at(
+                        pai_msgs::ActionServer::Controls,
                         &[capability],
                         Some(bus.root()),
                     )
@@ -251,19 +251,19 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
             engine.attach_action_evidence(
                 scope(
                     !engine.config().head_pads.is_empty(),
-                    lamp_msgs::ActionCapability::HeadGestures,
+                    pai_msgs::ActionCapability::HeadGestures,
                 ),
                 scope(
                     engine.config().strip_pads.is_some(),
-                    lamp_msgs::ActionCapability::StripGestures,
+                    pai_msgs::ActionCapability::StripGestures,
                 ),
             );
         }
         // The primary button held 5 to 15 s turns the lamp off (#3697).
-        let shutdown = lamp_msgs::shutdown_switched_on();
+        let shutdown = pai_msgs::shutdown_switched_on();
         engine.set_shutdown(shutdown);
         // The reset pinhole's short press opens setup's hotspot (docs/setup.md).
-        let setup_press = lamp_msgs::setup_press_switched_on();
+        let setup_press = pai_msgs::setup_press_switched_on();
         engine.set_setup_press(setup_press);
         if setup_press {
             eprintln!(
@@ -311,9 +311,9 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
             legacy.set_shutdown(shutdown);
             if config.enabled && button.is_some() {
                 legacy.attach_action_evidence(
-                    lamp_ipc::action_evidence::Reporter::from_environment_at(
-                        lamp_msgs::ActionServer::Controls,
-                        &[lamp_msgs::ActionCapability::ButtonGestures],
+                    pai_ipc::action_evidence::Reporter::from_environment_at(
+                        pai_msgs::ActionServer::Controls,
+                        &[pai_msgs::ActionCapability::ButtonGestures],
                         Some(bus.root()),
                     ),
                 );
@@ -348,8 +348,8 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
             shutdown_requests: shutdown
                 .then(|| {
                     bus.publisher_declared(
-                        lamp_msgs::ShutdownRequest::TOPIC,
-                        &lamp_msgs::ShutdownRequest::declaration(),
+                        pai_msgs::ShutdownRequest::TOPIC,
+                        &pai_msgs::ShutdownRequest::declaration(),
                         "controls",
                     )
                 })

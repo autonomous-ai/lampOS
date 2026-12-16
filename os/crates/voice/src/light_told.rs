@@ -18,8 +18,8 @@
 //! there is, or none at all, says nothing: never a guess.
 //!
 //! Off unless the service's environment says exactly `on`.
-use lamp_bus::Bus;
-use lamp_msgs::Light;
+use pai_bus::Bus;
+use pai_msgs::Light;
 
 /// Where the second worker reads whether the light is told. `on` only.
 pub const ENVIRONMENT: &str = "LAMP_LIGHT_TOLD";
@@ -111,7 +111,7 @@ mod tests {
             .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
             .unwrap();
         ring.expires_after(lasting);
-        ring.publish_json(lamp_ipc::monotonic_us(), light).unwrap();
+        ring.publish_json(pai_ipc::monotonic_us(), light).unwrap();
         bus
     }
 

@@ -1,7 +1,7 @@
 //! What the physical skills did and why (`skills/events`, `docs/skills.md`).
 //! Published by `lamp-skills` at each stage of a skill's run.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// A stage of one run of a skill, in the order they come.
@@ -167,7 +167,7 @@ impl SkillTask {
 
 /// `lamp-skills`' long held triggers and the nudges' limits kept across a
 /// short restart of it (`skills/holds`, #10709; before, `holds.json` in its
-/// runtime folder): the kept value is `lamp_skills::holds`' own record,
+/// runtime folder): the kept value is `pai_skills::holds`' own record,
 /// `{"version", "boot", "written_us", "holds", "limits"}`, read back by
 /// `lamp-skills` at its start on the same boot and by the voice for a
 /// skill's snooze, rest and last run. When the holds can't be kept (too
@@ -182,7 +182,7 @@ impl SkillHolds {
     pub const TOPIC: &str = "skills/holds";
     /// The most bytes of the payload: the bus's cap less room for the
     /// header.
-    pub const PAYLOAD_MOST: usize = lamp_bus::MOST_BYTES - 1_000;
+    pub const PAYLOAD_MOST: usize = pai_bus::MOST_BYTES - 1_000;
 
     /// Said at a change and every 30 s while a hold is kept; never stale.
     pub fn declaration() -> Declaration {

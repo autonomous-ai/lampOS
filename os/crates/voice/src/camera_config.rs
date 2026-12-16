@@ -1,5 +1,5 @@
 //! Explicit, bounded camera provisioning. Loading never opens a device.
-use lamp_camera::{CaptureConfig, FrameInterval, SourceId};
+use pai_camera::{CaptureConfig, FrameInterval, SourceId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -166,14 +166,14 @@ impl CameraConfig {
         Ok((config, digest))
     }
     #[cfg(target_os = "linux")]
-    pub fn linux(&self) -> io::Result<lamp_camera::linux::LinuxConfig> {
+    pub fn linux(&self) -> io::Result<pai_camera::linux::LinuxConfig> {
         let capture = self.capture()?;
         let usb = &self.expected_usb;
-        lamp_camera::linux::LinuxConfig::new(
+        pai_camera::linux::LinuxConfig::new(
             self.device.clone(),
             self.lock_directory.clone(),
             capture.source,
-            lamp_camera::linux::UsbIdentity {
+            pai_camera::linux::UsbIdentity {
                 vendor: usb.vendor,
                 product: usb.product,
                 topology: usb.topology.clone(),

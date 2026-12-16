@@ -1,6 +1,6 @@
 //! A file the voice reads in a folder another part of the lamp writes (the eyes', the cloud's, the skills', the
 //! actions', Hermes's): read through its folder's handle, the file opened once without following a link or waiting
-//! on what is there, nothing but a regular file, and at most a bound the caller names (`lamp_bus::files`).
+//! on what is there, nothing but a regular file, and at most a bound the caller names (`pai_bus::files`).
 //! `None` when it isn't there; anything else read is an error, and every caller takes an error as nothing.
 use std::ffi::OsStr;
 use std::io;
@@ -20,9 +20,9 @@ fn place(path: &Path) -> io::Result<Option<(std::os::fd::OwnedFd, &OsStr)>> {
     };
     let opened = match (folder.parent(), folder.file_name()) {
         (Some(above), Some(last)) if !above.as_os_str().is_empty() => {
-            lamp_bus::files::dir(above).and_then(|above| lamp_bus::files::dir_at(&above, last))
+            pai_bus::files::dir(above).and_then(|above| pai_bus::files::dir_at(&above, last))
         }
-        _ => lamp_bus::files::dir(folder),
+        _ => pai_bus::files::dir(folder),
     };
     match opened {
         Ok(handle) => Ok(Some((handle, name))),
@@ -45,11 +45,11 @@ pub(crate) fn read_up_to(path: &Path, most: u64) -> io::Result<Option<Vec<u8>>> 
     let Some((folder, name)) = place(path)? else {
         return Ok(None);
     };
-    lamp_bus::files::read_regular_at(&folder, name, most)
+    pai_bus::files::read_regular_at(&folder, name, most)
 }
 
 fn read_in(folder: &std::os::fd::OwnedFd, name: &OsStr, most: u64) -> io::Result<Option<Vec<u8>>> {
-    match lamp_bus::files::read_regular_at(folder, name, most)? {
+    match pai_bus::files::read_regular_at(folder, name, most)? {
         Some(bytes) if bytes.len() as u64 > most => Err(io::Error::new(
             io::ErrorKind::InvalidData,
             format!("{}: over {most} bytes", name.to_string_lossy()),

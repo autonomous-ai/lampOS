@@ -1,8 +1,8 @@
 //! Real local Unix-bus transport with injected planner and wall clocks.
 //! The times below are authored and do not measure device scheduling or DACs.
-use lamp_bus::{Bus, Header, Kind, Message};
-use lamp_expression::{Catalogue, Engine, Input, replay::Record, runtime};
-use lamp_msgs::{
+use pai_bus::{Bus, Header, Kind, Message};
+use pai_expression::{Catalogue, Engine, Input, replay::Record, runtime};
+use pai_msgs::{
     ClockStamp, ExpressionBody, ExpressionLight, JointState, Light, RoomState, Voice, VoiceEvent,
     VoicePlayout, VoiceTiming,
 };

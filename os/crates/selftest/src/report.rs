@@ -2,7 +2,7 @@
 //! named by when it started, and `latest.json` and `latest.txt` (one line a
 //! part) for the newest. Each file is written whole and then renamed, so a
 //! reader or a power cut never finds half a report.
-use lamp_msgs::SelfTest;
+use pai_msgs::SelfTest;
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -68,7 +68,7 @@ fn prune(dir: &Path, keep: usize) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{Occasion, PartResult, Verdict};
+    use pai_msgs::{Occasion, PartResult, Verdict};
 
     fn test_at(started: f64) -> SelfTest {
         let parts = vec![

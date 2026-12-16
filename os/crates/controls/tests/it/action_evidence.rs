@@ -1,13 +1,13 @@
 //! Real-bus owner observations, separate from retained gesture delivery.
-use lamp_bus::{Bus, Subscriber};
-use lamp_controls::{
+use pai_bus::{Bus, Subscriber};
+use pai_controls::{
     engine::{Config, Engine},
     input::{Level, Observation},
     privacy::Monitor,
     touch::{GpioSample, StripSample, TouchConfig, TouchEngine},
 };
-use lamp_ipc::action_evidence::Reporter;
-use lamp_msgs::{
+use pai_ipc::action_evidence::Reporter;
+use pai_msgs::{
     ActionCapability, ActionCoverage, ActionDone, ActionDoneV2, ActionEffectKind as Kind,
     ActionEffectResult, ActionOrigin, ActionServer, ActionSpeechContext, ActionStopPhase,
     ClockStamp, ControlFault, PrivacySwitch, TouchGesture,
@@ -420,26 +420,26 @@ fn runtime_switch_child() {
         })
         .collect();
     struct Counted {
-        pins: lamp_controls::input::ScriptedPins,
+        pins: pai_controls::input::ScriptedPins,
         reads: std::rc::Rc<std::cell::Cell<usize>>,
     }
-    impl lamp_controls::input::PinReader for Counted {
+    impl pai_controls::input::PinReader for Counted {
         fn read(
             &mut self,
             now: u64,
-        ) -> Result<Option<Observation>, lamp_controls::input::InputError> {
+        ) -> Result<Option<Observation>, pai_controls::input::InputError> {
             self.reads.set(self.reads.get() + 1);
             self.pins.read(now)
         }
     }
     let reads = std::rc::Rc::new(std::cell::Cell::new(0));
     let pins = Counted {
-        pins: lamp_controls::input::ScriptedPins::new(samples).unwrap(),
+        pins: pai_controls::input::ScriptedPins::new(samples).unwrap(),
         reads: reads.clone(),
     };
     if mode == "legacy" {
         let mut service =
-            lamp_controls::runtime::Service::new(&rig.bus, config, pins, "boot").unwrap();
+            pai_controls::runtime::Service::new(&rig.bus, config, pins, "boot").unwrap();
         for at in [1, 10_001, 40_001] {
             service.step(|| at);
         }
@@ -449,8 +449,8 @@ fn runtime_switch_child() {
             "chip":"/dev/gpiochip0", "buttons":[{"name":"button","line":99,"active_low":true,"pull":"up"}],
             "head_pads":[], "every_ms":10
         })).unwrap();
-        let strip: Option<lamp_controls::strip_worker::Worker> = None;
-        let mut service = lamp_controls::touch_runtime::Service::new(
+        let strip: Option<pai_controls::strip_worker::Worker> = None;
+        let mut service = pai_controls::touch_runtime::Service::new(
             &rig.bus, config, wiring, pins, strip, "boot",
         )
         .unwrap();

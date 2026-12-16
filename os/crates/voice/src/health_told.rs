@@ -6,7 +6,7 @@
 //! does not announce it, but if asked how it is it can say what is wrong.
 //! So the model is told, beside something a person is saying to the lamp,
 //! which parts are not working right, by the names a person knows them by
-//! (`lamp_health::show::known_as`, and the self-test's own names), and to
+//! (`pai_health::show::known_as`, and the self-test's own names), and to
 //! say so only if asked. Told once a session for each set of parts; when
 //! the set empties after it was told, it is told that all is well again.
 //!
@@ -21,7 +21,7 @@
 //! and a turn never waits for it.
 //!
 //! Off unless the service's environment says `on`.
-use lamp_msgs::{Health, HealthItem, Level};
+use pai_msgs::{Health, HealthItem, Level};
 use std::{collections::BTreeMap, time::Duration};
 
 /// Where the coordinator reads whether the lamp's health is told. `on`
@@ -163,8 +163,8 @@ pub fn note(parts: &[String]) -> String {
 
 /// The names a person knows a part by. The self-test's item names the
 /// parts it found failed in its message (`N parts failing: the SD card
-/// (REASON), …`), by `lamp_health::parts::part_known_as`; any other part
-/// is named by `lamp_health::show::known_as`.
+/// (REASON), …`), by `pai_health::parts::part_known_as`; any other part
+/// is named by `pai_health::show::known_as`.
 fn names_of(item: &HealthItem) -> Vec<String> {
     if item.name == SELFTEST {
         let failed = failed_in(&item.message);
@@ -172,7 +172,7 @@ fn names_of(item: &HealthItem) -> Vec<String> {
             return failed;
         }
     }
-    vec![lamp_health::show::known_as(&item.name).to_owned()]
+    vec![pai_health::show::known_as(&item.name).to_owned()]
 }
 
 /// The parts named after `failing: ` in the self-test's message, each up
@@ -202,7 +202,7 @@ fn failed_in(message: &str) -> Vec<String> {
 /// The lamp's health as the bus keeps it, if it is fresh: one read of the
 /// kept value, which never waits for a publisher. An old value, none, or
 /// one that can't be read is `None`.
-pub fn read(bus: &lamp_bus::Bus) -> Option<Health> {
+pub fn read(bus: &pai_bus::Bus) -> Option<Health> {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64);
@@ -210,7 +210,7 @@ pub fn read(bus: &lamp_bus::Bus) -> Option<Health> {
 }
 
 /// [`read`] at `now_ms` by the wall clock.
-fn read_at(bus: &lamp_bus::Bus, now_ms: u64) -> Option<Health> {
+fn read_at(bus: &pai_bus::Bus, now_ms: u64) -> Option<Health> {
     bus.latest(Health::TOPIC)
         .ok()
         .flatten()
@@ -230,7 +230,7 @@ pub const READ_EVERY: Duration = Duration::from_secs(5);
 /// ([`HealthTold::now`]) and never reads the bus itself. If the thread
 /// can't be started, nothing is ever told.
 pub fn watch(
-    bus: lamp_bus::Bus,
+    bus: pai_bus::Bus,
     every: Duration,
 ) -> std::sync::Arc<std::sync::Mutex<HealthTold<()>>> {
     let told = std::sync::Arc::new(std::sync::Mutex::new(HealthTold::default()));
@@ -452,7 +452,7 @@ mod tests {
     fn the_note_comes_from_what_was_last_read_and_never_from_the_bus() {
         let root = std::path::PathBuf::from(format!("/tmp/lht-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         assert_eq!(read(&bus), None, "nothing kept yet");
         let broken = health(vec![item("eyes", Level::Error, "no frames", 0)], 0);
         let mut says = bus
@@ -527,7 +527,7 @@ mod tests {
     fn the_second_routes_watch_keeps_it_from_the_bus_on_its_own_thread() {
         let root = std::path::PathBuf::from(format!("/tmp/lhw-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut says = bus
             .publisher_declared(Health::TOPIC, &Health::declaration(), "health")
             .unwrap();
@@ -535,10 +535,7 @@ mod tests {
         // at once.
         let stopped = health(vec![item("ears", Level::Stale, "", 300_000)], 300_000);
         says.publish_json(0, &stopped).unwrap();
-        let watched = watch(
-            lamp_bus::Bus::new(&root).unwrap(),
-            Duration::from_millis(10),
-        );
+        let watched = watch(pai_bus::Bus::new(&root).unwrap(), Duration::from_millis(10));
         let started = std::time::Instant::now();
         let line = loop {
             if let Some(line) = watched.lock().unwrap().now() {
@@ -587,7 +584,7 @@ mod tests {
                     Level::Error,
                     &format!(
                         "1 part failing: {} (the second route's drop-in is missing)",
-                        lamp_health::parts::part_known_as("voice_route")
+                        pai_health::parts::part_known_as("voice_route")
                     ),
                     90_000,
                 ),

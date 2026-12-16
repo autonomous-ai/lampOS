@@ -111,7 +111,7 @@ fresh joints and a quiet room. It starts 240 ms into that pause, rises to a
 offset through 650 ms, and returns to zero at 1.2 seconds. The start-to-start
 cooldown is four seconds; an energy level above 1
 shortens it to 3.75 down to 3 s at level 5, never longer than the catalogue's
-(`lamp_body::energy::pause_cooldown_us`, #6893, [body.md](body.md)). The shape changes only head pitch and has no light
+(`pai_body::energy::pause_cooldown_us`, #6893, [body.md](body.md)). The shape changes only head pitch and has no light
 modulation.
 
 `Behaviour.continue_in` defaults to `[]`. Its only permitted extension is
@@ -467,7 +467,7 @@ and recent intervals separately before changing the window. See the
 
 ## Clock and input contract
 
-All new payload times use `lamp_ipc::monotonic_us()` (`CLOCK_MONOTONIC`) in
+All new payload times use `pai_ipc::monotonic_us()` (`CLOCK_MONOTONIC`) in
 microseconds, shared by processes on one host. `clock_id` names that host's
 boot, normally `/proc/sys/kernel/random/boot_id` on Linux. It is separate
 from `session_id`, which changes every time Voice starts, and from increasing
@@ -746,7 +746,7 @@ listening to its end with its first sound foretold, the repeats, the three
 endings, the listening after a cut-off, nothing a reader would refuse, the
 person's speech and pauses, the stretches of sound, the dating of a write),
 and one test that passes twelve made-up seconds of the voice's loop through
-`Timing` into `lamp_expression::Engine` as the bus would
+`Timing` into `pai_expression::Engine` as the bus would
 (`crates/voice/tests/it/expression_out.rs`): 155 timing, 39 activity and 70
 playout messages, none refused and no warning, and the planner planned
 the nod in the pause (120 ms into it), the glance while the answer was
@@ -827,12 +827,12 @@ trajectory are measured. Never hold speech to make an animation finish.
 Run from the standalone `os/` directory:
 
 ```sh
-cargo run -p lamp-expression -- catalogue
-cargo run -p lamp-expression -- clock --clock-id development
-cargo run -p lamp-expression -- serve --clock-id development --bus-root /tmp/expression-bus --seconds 5
-cargo run -p lamp-expression -- replay --input crates/expression/fixtures/five-behaviours.jsonl --clock-id written-scenario --enable --until-us 2000000 --output /tmp/expression-plan.jsonl
-cargo run --offline -p lamp-expression -- replay --input crates/expression/fixtures/held-resumed.jsonl --clock-id expression-rest-fixture --catalogue crates/expression/rest-behaviours.json --enable
-cargo run --offline -p lamp-expression -- replay --input crates/expression/fixtures/recent-playout.jsonl --clock-id recent-playout-fixture --catalogue crates/expression/playout-behaviours.json --enable --until-us 400000
+cargo run -p pai-expression -- catalogue
+cargo run -p pai-expression -- clock --clock-id development
+cargo run -p pai-expression -- serve --clock-id development --bus-root /tmp/expression-bus --seconds 5
+cargo run -p pai-expression -- replay --input crates/expression/fixtures/five-behaviours.jsonl --clock-id written-scenario --enable --until-us 2000000 --output /tmp/expression-plan.jsonl
+cargo run --offline -p pai-expression -- replay --input crates/expression/fixtures/held-resumed.jsonl --clock-id expression-rest-fixture --catalogue crates/expression/rest-behaviours.json --enable
+cargo run --offline -p pai-expression -- replay --input crates/expression/fixtures/recent-playout.jsonl --clock-id recent-playout-fixture --catalogue crates/expression/playout-behaviours.json --enable --until-us 400000
 ```
 
 The server above is shadow-only. `serve --enable` enables planner output,
@@ -922,7 +922,7 @@ The zero-level report then takes precedence; future sound begins at its
 committed time, and the last recent level expires at 320,000 us even though
 Voice heartbeats continue. These are exact injected-clock assertions.
 
-`cargo run --offline --release --locked -p lamp-expression --example recent_playout_cost`
+`cargo run --offline --release --locked -p pai-expression --example recent_playout_cost`
 runs one first iteration and 100 warm iterations per mode on the same
 15-record, 21-tick authored trace. It compares strict mode with the optional
 100 ms window in this build, in that order. Timing includes catalogue clone,
@@ -977,7 +977,7 @@ Expression/message checks, including a doctest. The initial parallel run's
 Voice failures and the successful serial rerun are retained in the
 [host evidence](verification/expression-host-20261014/results.json).
 
-`cargo run --offline --release -p lamp-expression --example replay_cost -- 100`
+`cargo run --offline --release -p pai-expression --example replay_cost -- 100`
 measured construction, parsing, 101 planned ticks over two simulated seconds
 and serialization to a sink for the 42-record written fixture. In the final
 100-run series, the first iteration took 0.284349 ms, the median 0.192103 ms
@@ -987,7 +987,7 @@ disk recording, scheduler jitter and physical response. Both 100-run series
 are retained in the evidence; no lamp or before/after improvement is claimed.
 
 For the new catalogue, run
-`cargo run --release --locked -p lamp-expression --example rest_cost -- 100`.
+`cargo run --release --locked -p pai-expression --example rest_cost -- 100`.
 It measures one first run and 100 warm runs of each held/resumed and finishing
 nod fixture: Engine construction, JSONL parsing, injected-clock planning and
 JSON serialization to a sink. Catalogue parsing, I/O, hardware and physical

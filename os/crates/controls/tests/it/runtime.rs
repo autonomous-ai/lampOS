@@ -1,5 +1,5 @@
-use lamp_bus::{Bus, Kind};
-use lamp_controls::{
+use pai_bus::{Bus, Kind};
+use pai_controls::{
     engine::Config,
     input::{InputError, Level as PinLevel, Observation, PinReader, ScriptedPins},
     mute::MuteRecord,
@@ -7,7 +7,7 @@ use lamp_controls::{
     replay,
     runtime::{DRAIN_LIMIT, MissingPins, Service},
 };
-use lamp_msgs::{
+use pai_msgs::{
     ClockStamp, ControlFault, ControlGesture, ControlsState, Diagnostic, Gesture, HoldTier, Level,
 };
 use std::{

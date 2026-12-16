@@ -444,7 +444,7 @@ fn publish_newer(lamp: &mut Lamp, unit: (&str, String)) {
 fn a_product_unit_the_running_updater_does_not_list_is_added_in_the_round_that_switches_to_its_build()
  {
     assert!(
-        !lamp_update::install::PRODUCT
+        !pai_update::install::PRODUCT
             .iter()
             .any(|(name, _)| *name == NEWER),
         "the test needs a unit the updater does not list"
@@ -855,7 +855,7 @@ fn a_build_put_back_takes_away_a_unit_of_lamp_updates_own_and_leaves_its_folder(
 /// systemd is reloaded after the notes are written.
 #[test]
 fn a_listed_unit_without_its_exit_note_gets_installs_and_one_the_lamp_has_is_kept() {
-    use lamp_update::install::EXIT_NOTE;
+    use pai_update::install::EXIT_NOTE;
     let mut lamp = product_lamp();
     fs::write(
         lamp.root.join("etc/systemd/system/lamp-tasks.service"),
@@ -897,7 +897,7 @@ fn a_listed_unit_without_its_exit_note_gets_installs_and_one_the_lamp_has_is_kep
 /// units get theirs, and the switch does not list it as one it wrote.
 #[test]
 fn an_exit_note_that_cannot_be_written_is_said_and_the_round_still_switches() {
-    use lamp_update::install::EXIT_NOTE;
+    use pai_update::install::EXIT_NOTE;
     let mut lamp = product_lamp();
     fs::write(
         lamp.root.join("etc/systemd/system/lamp-tasks.service"),
@@ -942,7 +942,7 @@ fn an_exit_note_that_cannot_be_written_is_said_and_the_round_still_switches() {
 
 #[test]
 fn developer_kit_upgrade_and_rollback_preserve_the_sole_owner_choice() {
-    use lamp_update::developer;
+    use pai_update::developer;
     for on in [false, true] {
         for crashes in [false, true] {
             let mut lamp = product_lamp();
@@ -1000,7 +1000,7 @@ fn developer_kit_upgrade_and_rollback_preserve_the_sole_owner_choice() {
 
 #[test]
 fn developer_kit_level_thirteen_climbs_before_the_new_part_is_added() {
-    use lamp_update::developer;
+    use pai_update::developer;
     use std::os::unix::fs::PermissionsExt;
     let mut lamp = product_lamp();
     lamp.config.updater = 13;
@@ -1064,7 +1064,7 @@ fn kit_parts_kept(lamp: &Lamp, calls: &[String], why: &str) {
 
 /// Counts Control's restarts while either developer choice was still there:
 /// that Control would keep its old network door or local agent.
-fn control_restarted_open(lamp: &mut Lamp, paths: &lamp_update::developer::Paths) -> Rc<Cell<u32>> {
+fn control_restarted_open(lamp: &mut Lamp, paths: &pai_update::developer::Paths) -> Rc<Cell<u32>> {
     let open = Rc::new(Cell::new(0));
     let (flag, seen) = (paths.flag.clone(), Rc::clone(&open));
     let agent = flag.with_file_name("agent.conf");
@@ -1079,7 +1079,7 @@ fn control_restarted_open(lamp: &mut Lamp, paths: &lamp_update::developer::Paths
 
 #[test]
 fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_allows_a_fix() {
-    use lamp_update::developer;
+    use pai_update::developer;
     for fault in ["none", "restart", "invalid debt"] {
         // A record not valid is read as both readers stopped, and recovers.
         let fails = fault == "restart";
@@ -1159,7 +1159,7 @@ fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_allows_a
 /// When the fault clears, an up-to-date round recovers.
 #[test]
 fn developer_kit_recovery_failing_round_after_round_never_strands_eyes_tasks_or_control() {
-    use lamp_update::developer;
+    use pai_update::developer;
     for fault in ["restart", "unreadable debt"] {
         let mut lamp = product_lamp();
         let paths = developer::Paths::under(&lamp.root);

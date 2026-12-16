@@ -1,7 +1,7 @@
 //! Host-only computational cost of a fixed two-second written scenario.
 //! This includes engine construction, input JSON parsing and output JSON
 //! serialization to a sink. It does not measure transport or physical latency.
-use lamp_expression::{Catalogue, Engine, replay};
+use pai_expression::{Catalogue, Engine, replay};
 use std::{io, time::Instant};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

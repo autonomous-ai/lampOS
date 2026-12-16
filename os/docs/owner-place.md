@@ -54,7 +54,7 @@ set since 3 Nov (the lead's yes on #4333, city level only).
 
 ## The rounding
 
-`lamp_msgs::owner_place::rounded`, run by `lamp-cloud` before the line
+`pai_msgs::owner_place::rounded`, run by `lamp-cloud` before the line
 leaves it, again by root's helper before it writes, and again by every
 reader:
 

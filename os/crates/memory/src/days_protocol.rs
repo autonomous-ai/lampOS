@@ -538,17 +538,17 @@ enum Extra {
         token: Option<String>,
     },
     /// The store's epoch for the account's history ids (#7771,
-    /// [`lamp_msgs::history_turn_id`]).
+    /// [`pai_msgs::history_turn_id`]).
     HistoryEpoch {},
     /// What forgets asked with `history_unsent` removed and the voice has
     /// not said done, after `after`, oldest first
-    /// ([`lamp_msgs::MEMORY_HISTORY_UNSENT_OP`], `crate::history_unsent`).
+    /// ([`pai_msgs::MEMORY_HISTORY_UNSENT_OP`], `crate::history_unsent`).
     HistoryUnsent {
         #[serde(default)]
         after: u64,
     },
     /// Those rows `from` to `to` let go: the voice has them on its queue
-    /// ([`lamp_msgs::MEMORY_HISTORY_UNSENT_DONE_OP`]).
+    /// ([`pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP`]).
     HistoryUnsentDone {
         #[serde(default)]
         from: u64,
@@ -556,7 +556,7 @@ enum Extra {
     },
     /// What a Store app or a paired computer told, kept as the lamp's known
     /// person's fact marked with its source (#7415,
-    /// `lamp_msgs::app_fact::REMEMBER_OP`, `Days::remember_app_fact`).
+    /// `pai_msgs::app_fact::REMEMBER_OP`, `Days::remember_app_fact`).
     RememberAppFact {
         person: String,
         source: String,
@@ -566,7 +566,7 @@ enum Extra {
         text: String,
     },
     /// Every fact of one source, by its mark (#7415,
-    /// `lamp_msgs::app_fact::FORGET_OP`, `Days::forget_app_facts`).
+    /// `pai_msgs::app_fact::FORGET_OP`, `Days::forget_app_facts`).
     ForgetAppFacts { source: String },
     /// A forget about a thing's subjects: a known person's own exchanges
     /// that have them forgotten (`Days::exchanges_forget`).
@@ -763,7 +763,7 @@ fn value(response: Response) -> Value {
 /// guest's entry is as before.
 fn said_by_guest(entry: &mut Value, guests: &std::collections::BTreeSet<u64>, id: u64) {
     if guests.contains(&id) {
-        entry["said_by"] = json!(lamp_msgs::known::GUEST_SPEAKER);
+        entry["said_by"] = json!(pai_msgs::known::GUEST_SPEAKER);
     }
 }
 
@@ -1061,7 +1061,7 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
         // one transaction (`Days::forget_person`). Counts only.
         Request::ForgetPerson { person } => {
             let person = match person {
-                Who::Id(id) if lamp_msgs::known::is_person_id(&id) => one(Who::Id(id))?,
+                Who::Id(id) if pai_msgs::known::is_person_id(&id) => one(Who::Id(id))?,
                 _ => {
                     return Err(Error::new(
                         "bad_person",
@@ -1846,7 +1846,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
 
 /// The most exchange ids a forget's answer names (#7771), so it stays
 /// inside the voice's 8 KiB at the longest turn id (about 65 bytes told,
-/// [`lamp_msgs::history_turn_id`] of a 32-character scope): the rest wait
+/// [`pai_msgs::history_turn_id`] of a 32-character scope): the rest wait
 /// in memory, paged by
 /// `forgot_exchanges` ([`MOST_PAGED_EXCHANGES`] a page), and the answer
 /// says `"exchanges_more":true`. Every removed id is told: none is ever
@@ -1859,7 +1859,7 @@ pub const MOST_PAGED_EXCHANGES: usize = 900;
 /// Removed exchanges.
 type Gone = Vec<crate::days::Forgot>;
 
-/// `gone` by scope, each its turn id ([`lamp_msgs::history_turn_id`]) in
+/// `gone` by scope, each its turn id ([`pai_msgs::history_turn_id`]) in
 /// id order, as an answer's `exchanges`.
 pub(crate) fn exchanges_value(gone: &[crate::days::Forgot]) -> Value {
     let mut scopes: std::collections::BTreeMap<&str, Vec<(u64, &str)>> = Default::default();
@@ -1912,10 +1912,10 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         let unsent_asked = parsed
             .get("op")
             .and_then(Value::as_str)
-            .is_some_and(|op| lamp_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
+            .is_some_and(|op| pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
             && parsed
                 .as_object_mut()
-                .and_then(|fields| fields.remove(lamp_msgs::MEMORY_HISTORY_UNSENT_FIELD))
+                .and_then(|fields| fields.remove(pai_msgs::MEMORY_HISTORY_UNSENT_FIELD))
                 .is_some_and(|asked| asked == true);
         let parsed = parsed;
         let name = parsed
@@ -1960,12 +1960,12 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
             "service_contacts",
             "service_contacts_forget",
             "exchanges_forget",
-            lamp_msgs::app_fact::REMEMBER_OP,
-            lamp_msgs::app_fact::FORGET_OP,
-            lamp_msgs::MEMORY_FORGOT_EXCHANGES_OP,
-            lamp_msgs::MEMORY_HISTORY_EPOCH_OP,
-            lamp_msgs::MEMORY_HISTORY_UNSENT_OP,
-            lamp_msgs::MEMORY_HISTORY_UNSENT_DONE_OP,
+            pai_msgs::app_fact::REMEMBER_OP,
+            pai_msgs::app_fact::FORGET_OP,
+            pai_msgs::MEMORY_FORGOT_EXCHANGES_OP,
+            pai_msgs::MEMORY_HISTORY_EPOCH_OP,
+            pai_msgs::MEMORY_HISTORY_UNSENT_OP,
+            pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP,
             crate::history_store::ISSUED_OP,
             "exchanges_after",
         ];
@@ -2032,13 +2032,13 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
     let gone = store.take_forgot();
     let unsent = store.take_unsent();
     let result = result.map(|mut response| {
-        if lamp_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op.as_str())
+        if pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op.as_str())
             && response["ok"] == true
             && who != "*"
         {
             // A known person's forget everything is told whole by the
             // voice; the room's is told by its ids, as any other forget.
-            let except = if op == "forget_all" && lamp_msgs::known::is_person_id(&who) {
+            let except = if op == "forget_all" && pai_msgs::known::is_person_id(&who) {
                 who.as_str()
             } else {
                 ""
@@ -2197,7 +2197,7 @@ mod tests {
         }
         let turns: Vec<String> = coffee
             .iter()
-            .map(|id| lamp_msgs::history_turn_id(store.history_epoch(), minh, *id))
+            .map(|id| pai_msgs::history_turn_id(store.history_epoch(), minh, *id))
             .collect();
         let mut sorted = told.clone();
         sorted.sort_unstable();
@@ -2289,7 +2289,7 @@ mod tests {
         // A forget by id: that exchange, and nothing else.
         let forgot = send(&mut store, json!({"op":"forget","person":minh,"id":first}));
         let turn =
-            |store: &Days, id: u64| lamp_msgs::history_turn_id(store.history_epoch(), minh, id);
+            |store: &Days, id: u64| pai_msgs::history_turn_id(store.history_epoch(), minh, id);
         assert_eq!(
             forgot["exchanges"],
             json!({ minh: [turn(&store, first)] }),
@@ -2336,7 +2336,7 @@ mod tests {
             told["epoch"].as_str().unwrap().to_owned()
         };
         let first = epoch(&mut store);
-        assert!(lamp_msgs::is_history_epoch(&first), "{first}");
+        assert!(pai_msgs::is_history_epoch(&first), "{first}");
         assert_eq!(store.history_epoch(), first);
         drop(store);
         let mut store = scratch.open();
@@ -2354,7 +2354,7 @@ mod tests {
         let wiped = send(&mut store, json!({"op":"forget_all","person":null}));
         assert_eq!(wiped["ok"], true, "{wiped}");
         let second = epoch(&mut store);
-        assert!(lamp_msgs::is_history_epoch(&second), "{second}");
+        assert!(pai_msgs::is_history_epoch(&second), "{second}");
         assert_ne!(second, first, "a wipe mints a new epoch");
         drop(store);
         let mut store = scratch.open();
@@ -2386,7 +2386,7 @@ mod tests {
                 .unwrap()
                 .to_owned();
             assert_eq!(
-                lamp_msgs::history_turn_scope(&told),
+                pai_msgs::history_turn_scope(&told),
                 Some("everyone"),
                 "{told}"
             );
@@ -2418,7 +2418,7 @@ mod tests {
             .unwrap();
         let store = scratch.open();
         let minted = store.history_epoch().to_owned();
-        assert!(lamp_msgs::is_history_epoch(&minted), "{minted}");
+        assert!(pai_msgs::is_history_epoch(&minted), "{minted}");
         drop(store);
         assert_eq!(scratch.open().history_epoch(), minted);
     }
@@ -2528,7 +2528,7 @@ mod tests {
             vec![crate::days::Forgot {
                 scope: "everyone".into(),
                 id: 1,
-                turn: lamp_msgs::history_turn_id("0a1b2c3d", "everyone", 1),
+                turn: pai_msgs::history_turn_id("0a1b2c3d", "everyone", 1),
             }]
         };
         let first = scratch.open().keep_forgot_rest(one_rest()).unwrap();
@@ -2549,7 +2549,7 @@ mod tests {
         let forgot = |n: u64| crate::days::Forgot {
             scope: "everyone".into(),
             id: n,
-            turn: lamp_msgs::history_turn_id("0a1b2c3d", "everyone", n),
+            turn: pai_msgs::history_turn_id("0a1b2c3d", "everyone", n),
         };
         let tokens: Vec<String> = (0..=crate::days::FORGOT_RESTS_KEPT as u64)
             .map(|n| store.keep_forgot_rest(vec![forgot(n)]).unwrap())
@@ -3645,7 +3645,7 @@ mod tests {
                 forgot,
                 format!(
                     r#"{{"exchanges":{{"everyone":["{}"]}},"ok":true,"removed":1}}"#,
-                    lamp_msgs::history_turn_id(store.history_epoch(), "everyone", id)
+                    pai_msgs::history_turn_id(store.history_epoch(), "everyone", id)
                 )
             );
         }

@@ -18,7 +18,7 @@
 //! #2704): then `old=y`; else `old=n`, and the count is of the words not
 //! heard.
 use super::{DaysClient, REMEMBER, content_words, days_client, person_now};
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use serde_json::Value;
 use std::{cell::RefCell, path::Path, sync::atomic::Ordering};
 

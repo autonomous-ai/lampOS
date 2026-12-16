@@ -1,5 +1,5 @@
-use lamp_bus::Bus;
-use lamp_msgs::{ExpressionBody, ExpressionLight, ExpressionState};
+use pai_bus::Bus;
+use pai_msgs::{ExpressionBody, ExpressionLight, ExpressionState};
 use std::{
     fs,
     io::Read,
@@ -188,13 +188,13 @@ fn bus_not_started(root: &Root) -> bool {
 fn catalogue_and_clock_commands_need_no_bus_or_hardware() {
     let catalogue = Command::new(PROGRAM).arg("catalogue").output().unwrap();
     assert!(catalogue.status.success());
-    lamp_expression::Catalogue::from_json(std::str::from_utf8(&catalogue.stdout).unwrap()).unwrap();
-    let before = lamp_ipc::monotonic_us();
+    pai_expression::Catalogue::from_json(std::str::from_utf8(&catalogue.stdout).unwrap()).unwrap();
+    let before = pai_ipc::monotonic_us();
     let clock = Command::new(PROGRAM)
         .args(["clock", "--clock-id", "host_test"])
         .output()
         .unwrap();
-    let after = lamp_ipc::monotonic_us();
+    let after = pai_ipc::monotonic_us();
     assert!(clock.status.success());
     let value: serde_json::Value = serde_json::from_slice(&clock.stdout).unwrap();
     assert_eq!(value["clock_id"], "host_test");

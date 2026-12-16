@@ -214,7 +214,7 @@ pub fn events_of(told: &Value, calendar: &str) -> Vec<Event> {
                         .unwrap_or_default(),
                     TITLE_BYTES,
                 ))
-                .filter(|title| !lamp_services::mail::has_code_shape(title))
+                .filter(|title| !pai_services::mail::has_code_shape(title))
                 .unwrap_or_default(),
                 start: time_of(item, "start"),
                 end: time_of(item, "end"),

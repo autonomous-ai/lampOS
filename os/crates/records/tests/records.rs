@@ -3,7 +3,7 @@ mod openat2;
 #[path = "support/records_control.rs"]
 mod records_control;
 
-use lamp_records::{
+use pai_records::{
     Disk, RootReport, RunReport,
     config::Config,
     json_file, plan,
@@ -367,9 +367,9 @@ fn real_cli_runs_on_a_newer_builds_config_one_release_ahead() {
 #[test]
 fn diagnostic_is_delivered_over_the_real_local_bus_without_record_contents() {
     let tree = Tree::new();
-    let bus = lamp_bus::Bus::new(tree.0.join("bus")).unwrap();
+    let bus = pai_bus::Bus::new(tree.0.join("bus")).unwrap();
     let mut listener = bus
-        .subscribe_typed("diagnostics", "test", lamp_msgs::Diagnostic::TYPE)
+        .subscribe_typed("diagnostics", "test", pai_msgs::Diagnostic::TYPE)
         .unwrap();
     let mut reporter = Reporter::new(bus.root()).unwrap();
     let report = diagnostic(None, 10);
@@ -378,15 +378,15 @@ fn diagnostic_is_delivered_over_the_real_local_bus_without_record_contents() {
         .recv(Duration::from_secs(1))
         .unwrap()
         .expect("one local diagnostic");
-    let value: lamp_msgs::Diagnostic = serde_json::from_value(received.json().unwrap()).unwrap();
+    let value: pai_msgs::Diagnostic = serde_json::from_value(received.json().unwrap()).unwrap();
     assert_eq!(value.name, "records");
-    assert_eq!(value.level, lamp_msgs::Level::Error);
+    assert_eq!(value.level, pai_msgs::Level::Error);
     assert!(value.message.contains("no cleanup"));
 }
 
 #[test]
 fn real_reporter_reloads_switch_and_policy_and_requires_a_matching_receipt() {
-    use lamp_msgs::{Diagnostic, Level};
+    use pai_msgs::{Diagnostic, Level};
     use records_control::{RunningReporter, Window};
 
     fn field<'a>(diagnostic: &'a Diagnostic, key: &str) -> Option<&'a str> {
@@ -398,7 +398,7 @@ fn real_reporter_reloads_switch_and_policy_and_requires_a_matching_receipt() {
     }
 
     fn expect_status(
-        listener: &mut lamp_bus::Subscriber,
+        listener: &mut pai_bus::Subscriber,
         reporter: &mut RunningReporter,
         level: Level,
         enabled: bool,
@@ -451,7 +451,7 @@ fn real_reporter_reloads_switch_and_policy_and_requires_a_matching_receipt() {
                 planned: vec![],
                 removed: vec![],
                 refused: vec![],
-                processes: lamp_records::ProcessObservations::default(),
+                processes: pai_records::ProcessObservations::default(),
                 // Injected fixture counters, never this host's free-space data.
                 disk: Some(Disk {
                     total_bytes: 1_000,
@@ -484,7 +484,7 @@ fn real_reporter_reloads_switch_and_policy_and_requires_a_matching_receipt() {
     let config_path = tree.0.join("records.json");
     let result_path = tree.0.join("last.json");
     json_file::write(&config_path, &config).unwrap();
-    let bus = lamp_bus::Bus::new(&config.bus_root).unwrap();
+    let bus = pai_bus::Bus::new(&config.bus_root).unwrap();
     // Subscribe before starting the binary so its first publication is visible.
     let mut listener = bus
         .subscribe_typed(Diagnostic::TOPIC, "reload", Diagnostic::TYPE)

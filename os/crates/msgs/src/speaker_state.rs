@@ -1,6 +1,6 @@
 //! The sole mixer owner's observation and irreversible audio-revocation counter.
 use crate::{ClockStamp, Invalid};
-use lamp_bus::{Declaration, Kind, Message};
+use pai_bus::{Declaration, Kind, Message};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -70,12 +70,12 @@ impl SpeakerState {
             || header.source != Self::SOURCE
             || header.type_name.as_deref() != Some(Self::TYPE)
             || header.kind != Kind::Latest
-            || header.enc != lamp_bus::JSON
+            || header.enc != pai_bus::JSON
             || header.seq == 0
             || header.expires_ms != Some(SPEAKER_STATE_FRESH_US / 1_000)
             || message.expired
             || header.expired_at(now_unix_ms)
-            || header.at_unix_ms > now_unix_ms.saturating_add(lamp_bus::EXPIRY_GRACE_MS)
+            || header.at_unix_ms > now_unix_ms.saturating_add(pai_bus::EXPIRY_GRACE_MS)
         {
             return Err(Invalid("invalid speaker state envelope".into()));
         }
@@ -188,10 +188,10 @@ mod tests {
     fn host_and_session_identity_and_exact_monotonic_expiry_are_checked() {
         let state = state();
         let mut message = Message {
-            header: lamp_bus::Header {
+            header: pai_bus::Header {
                 topic: SpeakerState::TOPIC.into(),
                 kind: Kind::Latest,
-                enc: lamp_bus::JSON.into(),
+                enc: pai_bus::JSON.into(),
                 type_name: Some(SpeakerState::TYPE.into()),
                 source: SpeakerState::SOURCE.into(),
                 boot: state.session_id.clone(),

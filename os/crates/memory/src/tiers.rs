@@ -41,7 +41,7 @@ use crate::{
     store::{LocalTime, Person, private_dir},
     tiers_log::{Change, Held},
 };
-use lamp_memory_tiers::{
+use pai_memory_tiers::{
     Access, Arm, Cues, FactKind, Incoming, PassKind, RECALL_BUDGET, RecallQuery, SleepInput,
     Speaker, Store, Strength,
 };
@@ -154,7 +154,7 @@ impl Mode {
 }
 
 /// The nightly sleep's model in this process: the tiered store's bounded
-/// input in, its proposal JSON out ([`lamp_memory_tiers::SleepProposal`]).
+/// input in, its proposal JSON out ([`pai_memory_tiers::SleepProposal`]).
 /// The product runs none (lamp-memory has no network): without one each
 /// night is a job for the voice ([`TAKE_OP`], [`GIVE_OP`]). Tests and the
 /// bench give one.
@@ -1244,7 +1244,7 @@ impl Worker {
             self.reset(scope);
             return;
         };
-        let result = (|| -> lamp_memory_tiers::Result<(usize, BTreeSet<i64>)> {
+        let result = (|| -> pai_memory_tiers::Result<(usize, BTreeSet<i64>)> {
             let present: BTreeSet<i64> = store
                 .records(Access::OWNER_ALONE)?
                 .iter()
@@ -1683,7 +1683,7 @@ impl Worker {
         job.lease_until = now.saturating_add(JOB_LEASE.as_millis() as u64);
         let given = json!({
             "id": job.id,
-            "system": lamp_memory_tiers::model::PROMPT,
+            "system": pai_memory_tiers::model::PROMPT,
             "input": job.json,
         });
         add(&self.tally, |t| t.jobs_taken += 1);
@@ -1768,7 +1768,7 @@ impl Worker {
                             "applied"
                         }
                         Ok(_) => "applied",
-                        Err(lamp_memory_tiers::Error::Stale) => "stale",
+                        Err(pai_memory_tiers::Error::Stale) => "stale",
                         Err(_) => "invalid",
                     }
                 }

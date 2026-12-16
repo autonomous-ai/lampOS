@@ -31,7 +31,7 @@ bridge makes the folder itself, mode 0700, on first use when it is missing.
 simulator writes it (lamp-sim's `DIR/kit-switch/on/developer.conf`, the one its
 lamp-control reads with the same flag); without it the bridge reads the lamp's
 own, root's `/etc/systemd/system/lamp-control.service.d/developer.conf`
-(`lamp_msgs::kit::on`), and the product's unit never passes it. Either is read
+(`pai_msgs::kit::on`), and the product's unit never passes it. Either is read
 at every look of the camera ("The camera", below). `--boot-id` names the boot's
 clock the ring's camera mark is asked on, else
 `/proc/sys/kernel/random/boot_id` (macOS's boot session uuid); lamp-sim passes
@@ -67,7 +67,7 @@ See the [lifecycle boundary](../../docs/developer-kit-product.md).
 ## What is done
 
 - **Channels**: every bus topic (`Bus::topics`), read again every 2 s, but
-  those that stay on the lamp (`lamp_msgs::STAYS_ON_THE_LAMP`: a person's body
+  those that stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`: a person's body
   sounds, #7685, and what the lamp did, #7757), never channels, so no client
   reads one, switched on or not; schema
   name the declared type or `json`; schema `{"type":"object"}` (any object:
@@ -121,7 +121,7 @@ See the [lifecycle boundary](../../docs/developer-kit-product.md).
   undeclare), so the other kind asked later is refused. A topic that was the
   lamp's is never declared here, so none of its programs is refused over a
   client's kind, nor is one of the lamp's own catalogue
-  (`lamp_msgs::declaration_of`) that isn't on the bus yet, after a boot or
+  (`pai_msgs::declaration_of`) that isn't on the bus yet, after a boot or
   with its part off; one asked without `lamp_kind` stays undeclared. Each
   `clientMessageData` must be JSON
   and is published with the monotonic clock stamped, its publisher reading
@@ -139,7 +139,7 @@ See the [lifecycle boundary](../../docs/developer-kit-product.md).
   `listen` begins a median 24 ms after its first publish (200 runs here;
   0.8 to 1.8 s on a lamp before). Any topic but
   `camera/image`, the eyes' own (what it names is a file the bridge reads),
-  and what stays on the lamp (`lamp_msgs::STAYS_ON_THE_LAMP`, `… stays on the
+  and what stays on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`, `… stays on the
   lamp: no client publishes on it`: one a client wrote would be taken as the
   lamp's own) refused; at most 128 channels per client.
 - **Client topics go away** (the rc1 developer run: a lamp went from 118 to
@@ -180,7 +180,7 @@ See the [lifecycle boundary](../../docs/developer-kit-product.md).
   what the product's `lamp-skills.service` sets (`lamp-skills environment`
   reads the unit and its drop-ins), then asked of
   root's skills manage helper, which takes the bridge only while the kit is on
-  (the app's Connect SDK, as `lamp_msgs::kit` reads it);
+  (the app's Connect SDK, as `pai_msgs::kit` reads it);
   `os/dev/tutorials/skills/`; `LAMP_BRIDGE_SKILLS_PROGRAM`,
   `LAMP_BRIDGE_SKILLS_UNITS`, `LAMP_BRIDGE_SKILLS_STAGE` and
   `LAMP_BRIDGE_LAMP_SKILLS` move its program, the units, the stage and the
@@ -590,13 +590,13 @@ the run (57 files built in) and taken out again: not committed on this branch.
   its own message. Each frame goes once, by its capture stamp, at most 5 a
   second, its timestamp the capture's (never later than its message). These
   are lamp-control's checks for its fast stream (`src/camera_topic.rs`, from
-  `lamp_control::camera_topic`). The eyes say `camera/image` only while the
+  `pai_control::camera_topic`). The eyes say `camera/image` only while the
   camera is open, and remove the file when it closes, which they do for the
   privacy switch.
 - Each look holds to the PM's three conditions for the lift (Queue/PR comment
   c7719145864, ruling 2), in this order (`src/feeds.rs`, `look`):
   - **The kit on**, asked before anything else (`KitGate`): the Connect SDK
-    switch, validated as lamp-control validates it (`lamp_msgs::kit`), the
+    switch, validated as lamp-control validates it (`pai_msgs::kit`), the
     lamp's own or the file `--kit-flag` names. Off, nothing is read
     (`camera/image`'s message or its file), nothing sent and no mark asked.
     Test: `with_the_kit_off_no_frame_is_opened_or_sent_and_no_mark_asked_until_it_is_on`
@@ -610,7 +610,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
     one that can't be read is. Test:
     `a_private_or_stale_lease_opens_and_sends_nothing_and_no_lease_is_not_private`.
   - **The ring's mark**, as lamp-control asks it for a computer's camera
-    stream (`feeds::Mark`): `light/mark` (`lamp_msgs::RingMark`, declared as
+    stream (`feeds::Mark`): `light/mark` (`pai_msgs::RingMark`, declared as
     lamp-control declares it, source `bridge`), kind `camera`, claim source
     `bridge:camera`, priority skill, until 2 s on, each second while the feed
     runs; and a frame is read and sent only within 1 s of the ring's

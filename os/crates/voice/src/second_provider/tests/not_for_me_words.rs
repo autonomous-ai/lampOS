@@ -12,7 +12,7 @@ async fn answered(
     on: bool,
     alone: bool,
     events: Vec<net::Result<ChatEvent>>,
-) -> (Vec<String>, Vec<(u64, lamp_msgs::TurnVerdict)>) {
+) -> (Vec<String>, Vec<(u64, pai_msgs::TurnVerdict)>) {
     answered_tagged(on, alone, None, events).await
 }
 
@@ -22,7 +22,7 @@ async fn answered_tagged(
     alone: bool,
     tags: Option<bool>,
     events: Vec<net::Result<ChatEvent>>,
-) -> (Vec<String>, Vec<(u64, lamp_msgs::TurnVerdict)>) {
+) -> (Vec<String>, Vec<(u64, pai_msgs::TurnVerdict)>) {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(CUTE.to_owned())].into()),
         chats: Mutex::new([events].into()),
@@ -88,7 +88,7 @@ async fn not_for_me_written_as_words_alone_is_the_decline() {
             "complete".to_owned()
         ]
     );
-    assert_eq!(called_told, [(1, lamp_msgs::TurnVerdict::HeldBack)]);
+    assert_eq!(called_told, [(1, pai_msgs::TurnVerdict::HeldBack)]);
     for cut in [
         &["Not for me \u{2014} that's about me, not to me."][..],
         &[
@@ -209,7 +209,7 @@ async fn words_then_the_not_for_me_call_are_unchanged() {
                 ],
                 "{words}: on {on}, alone {alone}"
             );
-            assert_eq!(told, [(1, lamp_msgs::TurnVerdict::HeldBack)]);
+            assert_eq!(told, [(1, pai_msgs::TurnVerdict::HeldBack)]);
         }
     }
 }

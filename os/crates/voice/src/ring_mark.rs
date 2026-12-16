@@ -1,5 +1,5 @@
 //! The ring's mark while a computer sees or hears through the lamp
-//! (`light/mark`, `lamp_msgs::RingMark`; docs/control.md, "The camera").
+//! (`light/mark`, `pai_msgs::RingMark`; docs/control.md, "The camera").
 //!
 //! lamp-control asks for it while a computer streams the camera (later the
 //! microphone), renewing it each second at most 3 s ahead, and once as a
@@ -14,9 +14,9 @@
 //! Never over the shutdown's warning. After each frame shown with it, the
 //! ring says so on `light/mark_drawn` ([`Marks::drew`]): lamp-control sends
 //! no picture without that word.
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{RingMark, RingMarkDrawn};
-use lamp_ring::{PIXEL_COUNT, Rgb};
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{RingMark, RingMarkDrawn};
+use pai_ring::{PIXEL_COUNT, Rgb};
 use std::{io, path::Path, time::Duration};
 
 /// The pixel the mark takes: the ring's first, at the top.
@@ -149,7 +149,7 @@ impl Marks {
 /// is a dot a person can see: not black after the cap. At ceiling 0 (the
 /// cap's first reading not in yet, or the policy at 0) the dot is written
 /// black, and the ring says nothing of it (Thirteen on #4521).
-pub fn visible(pixels: &[Rgb; PIXEL_COUNT], ceiling: lamp_ring::ChannelCeiling) -> bool {
+pub fn visible(pixels: &[Rgb; PIXEL_COUNT], ceiling: pai_ring::ChannelCeiling) -> bool {
     pixels[MARK_PIXEL].capped(ceiling) != Rgb::BLACK
 }
 
@@ -191,7 +191,7 @@ pub fn marked_apart(pixels: [Rgb; PIXEL_COUNT]) -> [Rgb; PIXEL_COUNT] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{Claim, MarkKind, Priority};
+    use pai_msgs::{Claim, MarkKind, Priority};
 
     fn mark(source: &str, until_us: u64, blink: bool) -> RingMark {
         RingMark {
@@ -229,7 +229,7 @@ mod tests {
     /// dark ring's dim dot under a low ceiling still shows.
     #[test]
     fn a_mark_capped_to_black_is_not_visible() {
-        let ceiling = |value| lamp_ring::ChannelCeiling::new(value).unwrap();
+        let ceiling = |value| pai_ring::ChannelCeiling::new(value).unwrap();
         let lit = marked([Rgb::new(100, 100, 100); PIXEL_COUNT]);
         let dark = marked([Rgb::BLACK; PIXEL_COUNT]);
         assert!(visible(&lit, ceiling(120)));

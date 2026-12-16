@@ -7,11 +7,11 @@ hay yêu cầu người dùng SSH. Ban tổ chức có thể dùng root chạy
 
 Lựa chọn duy nhất nằm ở
 `/etc/systemd/system/lamp-control.service.d/developer.conf`, nội dung chính xác
-`[Service]\nEnvironment=LAMP_CONTROL=on\n`. `lamp_msgs::kit::on()` kiểm tra
+`[Service]\nEnvironment=LAMP_CONTROL=on\n`. `pai_msgs::kit::on()` kiểm tra
 một tệp này: tệp thường thuộc root, quyền0644, thư mục thuộc root quyền0755,
 thư mục systemd cha không cho người khác ghi và có thể đi qua. Thiếu tệp,
 không đọc được, symlink, sai chủ sở hữu/quyền hoặc nội dung đều là tắt.
-`lamp_update::developer::on()` dùng cùng kiểm tra. Cờ cũ `/etc/lampOS/kit/on`
+`pai_update::developer::on()` dùng cùng kiểm tra. Cờ cũ `/etc/lampOS/kit/on`
 và biến môi trường không còn bật kit.
 
 Khi đã cài kit, ứng dụng và lệnh của ban tổ chức dùng chung thao tác dưới
@@ -72,7 +72,7 @@ mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
 (`dev/bridge/src/feeds.rs`; chú thích của unit nêu tên các test):
 
 - **Kit bật.** Được hỏi trước mọi thứ: công tắc Connect SDK, developer.conf,
-  được kiểm như lamp-control và bước kiểm của Setup kiểm (`lamp_msgs::kit`).
+  được kiểm như lamp-control và bước kiểm của Setup kiểm (`pai_msgs::kit`).
   Khi tắt, Bridge không đọc gì (cả tin nhắn `camera/image` lẫn file của nó),
   không gửi gì và không xin dấu nào. Một trình mô phỏng chỉ công tắc riêng
   bằng `--kit-flag FILE` (file của chính user chạy Bridge, như lamp-sim ghi
@@ -184,7 +184,7 @@ quyền camera hoặc tạo chủ sở hữu camera thứ hai.
 
 Skill từ kit: khi Connect SDK bật, helper quản lý skill (skills manage helper)
 cũng nhận ba yêu cầu kit của Bridge (install_kit, list_kit, remove_kit). Helper
-kiểm tra `lamp_msgs::kit::on()` ở mỗi yêu cầu và từ chối khi kit tắt. Bridge
+kiểm tra `pai_msgs::kit::on()` ở mỗi yêu cầu và từ chối khi kit tắt. Bridge
 kiểm tra và đóng gói skill với đúng môi trường của lamp-skills.service sản phẩm,
 và đặt mỗi gói vào /var/lib/lampos-bridge/skills. Skill từ kit vẫn được cài và
 tiếp tục chạy khi tắt kit; ứng dụng gỡ được chúng, như `lm skill rm` khi kit

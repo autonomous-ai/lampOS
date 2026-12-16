@@ -33,7 +33,7 @@ pub fn present(bin: &Path) -> Result<PathBuf, String> {
         Ok(program)
     } else {
         Err(format!(
-            "--controls needs {PROGRAM} in {} (build it: cargo build --release -p lamp-controls)",
+            "--controls needs {PROGRAM} in {} (build it: cargo build --release -p pai-controls)",
             bin.display()
         ))
     }
@@ -87,7 +87,7 @@ mod tests {
         let refusal = launch(&dir, Path::new("/bus"), "boot").unwrap_err();
         assert!(
             refusal.contains("--controls needs lamp-controls")
-                && refusal.contains("cargo build --release -p lamp-controls"),
+                && refusal.contains("cargo build --release -p pai-controls"),
             "{refusal}"
         );
         let _ = std::fs::remove_dir_all(&dir);

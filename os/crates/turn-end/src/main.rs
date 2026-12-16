@@ -7,7 +7,7 @@
 //! (fast against exact verdicts on labelled speech)
 //!
 //! Serves Smart Turn v3.2 verdicts for one interaction core over stdin and
-//! stdout (see `lamp_turn_end_wire::frame`). It verifies the pinned model, runs
+//! stdout (see `pai_turn_end_wire::frame`). It verifies the pinned model, runs
 //! one cold inference, reports `Ready` and then answers one request at a time.
 //! It writes no files. After each request it zeroes its request and
 //! feature-extraction buffers; freed allocations and the inference runtime's
@@ -23,11 +23,11 @@
 //! worker unless `--runtime` names another copy of it.
 mod commands;
 
-use lamp_turn_end::{
+use pai_turn_end::{
     FAST_THREADS, FastTurn, FeatureExtractor, Network, SMART_TURN_V3_2, SmartTurn, classify, cores,
     fast, reference,
 };
-use lamp_turn_end_wire::serve;
+use pai_turn_end_wire::serve;
 use std::{
     ffi::OsString,
     io,
@@ -562,7 +562,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let sha256 = lamp_turn_end_wire::sha256_bytes(SMART_TURN_V3_2.sha256);
+    let sha256 = pai_turn_end_wire::sha256_bytes(SMART_TURN_V3_2.sha256);
     if serve::ready(&mut output, load_us, cold, sha256).is_err() {
         return ExitCode::from(5);
     }

@@ -18,7 +18,7 @@ use crate::{
     engine::Config,
     input::{InputError, Level, Observation, PinReader},
 };
-use lamp_msgs::{CONTROL_MAX_BUTTONS, CONTROL_MAX_HEAD_PADS, ClockStamp, ControlFault};
+use pai_msgs::{CONTROL_MAX_BUTTONS, CONTROL_MAX_HEAD_PADS, ClockStamp, ControlFault};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, io};
 

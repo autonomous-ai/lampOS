@@ -1,7 +1,7 @@
 //! The app told once that the lamp's setup is done (#5812, the design on
 //! #1711): one unasked `data` reply on `fd_channel`, kind [`KIND`], data
 //! `{"at": <unix ms>}`, as `harness.sign_in.state` is pushed. `at` is the
-//! walk's own date (`lamp_msgs::OnboardingPending::done_at_unix_ms`, kept
+//! walk's own date (`pai_msgs::OnboardingPending::done_at_unix_ms`, kept
 //! through a redo, gone with a factory reset) and the app's dedupe key.
 //!
 //! Read off the voice's `onboarding/pending` heartbeat every [`EVERY`], sent
@@ -57,11 +57,7 @@ pub fn data(at: u64) -> Value {
 /// `later`, `skipped` or `not_available`), only for the steps in `walk`
 /// that ended. No names and no words. With `walk` empty (the voice's switch
 /// off), [`data`] itself, so an app reads the same shape as before.
-pub fn data_with_steps(
-    at: u64,
-    walk: &[String],
-    ended: &[lamp_msgs::OnboardingStepEnded],
-) -> Value {
+pub fn data_with_steps(at: u64, walk: &[String], ended: &[pai_msgs::OnboardingStepEnded]) -> Value {
     let mut told = data(at);
     if walk.is_empty() {
         return told;
@@ -146,13 +142,13 @@ mod tests {
     #[test]
     fn the_walks_outcomes_only_add_a_field() {
         let ended = vec![
-            lamp_msgs::OnboardingStepEnded {
+            pai_msgs::OnboardingStepEnded {
                 step: "touch".into(),
                 outcome: "later".into(),
                 at: 3,
                 tries: None,
             },
-            lamp_msgs::OnboardingStepEnded {
+            pai_msgs::OnboardingStepEnded {
                 step: "make_skill".into(),
                 outcome: "done".into(),
                 at: 4,

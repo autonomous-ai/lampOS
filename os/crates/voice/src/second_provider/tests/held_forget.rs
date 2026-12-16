@@ -214,7 +214,7 @@ async fn run_full(
     let carries = CARRIES.with(|on| on.replace(false));
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([12; 16]).unwrap(),
+            pai_turn_owner::BootId::new([12; 16]).unwrap(),
             cache.clone(),
             runner,
             Some(Arc::new(|_: &crate::memory_scope::ScopeLease| Told {
@@ -240,7 +240,7 @@ async fn run_full(
     // tied to the boot whose frames were read before it was written.
     eyes.look(
         Instant::now(),
-        Some((("eyes", 0), &lamp_msgs::Faces { faces: Vec::new() })),
+        Some((("eyes", 0), &pai_msgs::Faces { faces: Vec::new() })),
     );
     // Strictly after it, beyond a coarse file clock's tick.
     std::thread::sleep(Duration::from_millis(20));
@@ -275,9 +275,9 @@ async fn run_full(
                 std::thread::spawn(move || {
                     let mut looked = Some(looked);
                     while !done.load(Ordering::Acquire) {
-                        let faces = lamp_msgs::Faces {
+                        let faces = pai_msgs::Faces {
                             faces: ["f1", "f2"]
-                                .map(|id| lamp_msgs::Face {
+                                .map(|id| pai_msgs::Face {
                                     pitch: None,
                                     looking: None,
                                     id: id.to_owned(),
@@ -288,11 +288,11 @@ async fn run_full(
                                     confidence: 1.0,
                                     yaw: None,
                                     facing: None,
-                                    speaking: Some(lamp_msgs::Speaking {
+                                    speaking: Some(pai_msgs::Speaking {
                                         state: if speaking.contains(&id) {
-                                            lamp_msgs::SpeakingState::Yes
+                                            pai_msgs::SpeakingState::Yes
                                         } else {
-                                            lamp_msgs::SpeakingState::No
+                                            pai_msgs::SpeakingState::No
                                         },
                                         score: 0.9,
                                         from: None,
@@ -926,19 +926,19 @@ async fn a_refusal_now_outweighs_an_ask_before_and_a_held_yes() {
 /// with the model told it ran and not to call it again.
 #[tokio::test]
 async fn the_forget_descriptions_and_the_hold_agree() {
-    let face = lamp_gemini::Tool {
+    let face = pai_gemini::Tool {
         name: FACE.into(),
         description: "Forget their face.".into(),
         parameters: None,
         silent: false,
     };
-    let everything = lamp_gemini::Tool {
+    let everything = pai_gemini::Tool {
         name: EVERYTHING.into(),
         description: "Ask them to say \"forget everything\"; a yes alone forgets nothing.".into(),
         parameters: None,
         silent: false,
     };
-    let other = lamp_gemini::Tool {
+    let other = pai_gemini::Tool {
         name: "remember".into(),
         description: "Keep it.".into(),
         parameters: None,
@@ -1984,7 +1984,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
         std::fs::write(&path, "A").unwrap();
         let cache = Arc::new(FaceCache::default());
         engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([43; 16]).unwrap(),
+            pai_turn_owner::BootId::new([43; 16]).unwrap(),
             cache.clone(),
             Arc::new(move |request, heard, name, args, _| {
                 scoped_runner(request, heard, name, args)

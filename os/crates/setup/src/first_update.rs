@@ -1,11 +1,11 @@
 //! The first update after a setup (#6284, `LAMP_FIRST_UPDATE`, off unless
 //! set): just before its marker starts the lamp, setup writes
-//! [`lamp_msgs::FIRST_UPDATE_FILE`], beside the marker, holding when it was
+//! [`pai_msgs::FIRST_UPDATE_FILE`], beside the marker, holding when it was
 //! written. While it is there, lamp-update starts a round at once and the
 //! voice holds the walk's beginning, so a new lamp's first five minutes run
 //! on the current build; lamp-update removes it when that round ends, and it
 //! counts as gone for everyone twenty minutes after it was written
-//! ([`lamp_msgs::FIRST_UPDATE_WITHIN_MS`]).
+//! ([`pai_msgs::FIRST_UPDATE_WITHIN_MS`]).
 //!
 //! Best effort: a write that fails is a line in the log, never a failed
 //! setup; the lamp then starts as it did before this switch. Recovery's
@@ -27,9 +27,9 @@ pub fn on(var: Option<&str>) -> bool {
 }
 
 /// Where the file goes for a setup whose marker is `marker`: beside it, under
-/// the name the product's [`lamp_msgs::FIRST_UPDATE_FILE`] has.
+/// the name the product's [`pai_msgs::FIRST_UPDATE_FILE`] has.
 pub fn beside(marker: &Path) -> PathBuf {
-    let name = Path::new(lamp_msgs::FIRST_UPDATE_FILE)
+    let name = Path::new(pai_msgs::FIRST_UPDATE_FILE)
         .file_name()
         .expect("the first update's file has a name");
     marker.with_file_name(name)
@@ -40,9 +40,9 @@ pub fn body(now: SystemTime) -> Vec<u8> {
     let at_unix_ms = now.duration_since(UNIX_EPOCH).map_or(0, |since| {
         u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
     });
-    let mut bytes = serde_json::to_vec(&lamp_msgs::FirstUpdate {
+    let mut bytes = serde_json::to_vec(&pai_msgs::FirstUpdate {
         at_unix_ms,
-        boot: lamp_msgs::BootClock::now(),
+        boot: pai_msgs::BootClock::now(),
     })
     .expect("a number serializes");
     bytes.push(b'\n');
@@ -83,7 +83,7 @@ mod tests {
     fn the_file_sits_beside_the_marker_under_the_products_name() {
         assert_eq!(
             beside(Path::new("/var/lib/lampos-setup/done")),
-            Path::new(lamp_msgs::FIRST_UPDATE_FILE)
+            Path::new(pai_msgs::FIRST_UPDATE_FILE)
         );
         assert_eq!(
             beside(Path::new("/tmp/x/done")),
@@ -99,7 +99,7 @@ mod tests {
         let path = folder.join("first-update");
         let now = UNIX_EPOCH + Duration::from_millis(1_794_000_000_000);
         write(&path, now).unwrap();
-        let read = lamp_msgs::FirstUpdate::read(&path).unwrap();
+        let read = pai_msgs::FirstUpdate::read(&path).unwrap();
         assert_eq!(read.at_unix_ms, 1_794_000_000_000);
         assert!(read.owed_at(1_794_000_000_000 + 1_199_999, None));
         assert!(!read.owed_at(1_794_000_000_000 + 1_200_000, None));

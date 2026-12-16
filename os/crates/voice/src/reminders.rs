@@ -2,8 +2,8 @@
 //! isolated in one child. The coordinator polls only bounded local datagrams.
 //! A prepared delivery is not permission to speak; a final Voice owner decides.
 use crate::going_on_asks::{names_a_schedule_item, names_the_schedule};
-use lamp_schedule::delivery::{PreparedToken, QualifiedCompletion, QualifiedRetirement};
-use lamp_turn_owner::TurnOwner;
+use pai_schedule::delivery::{PreparedToken, QualifiedCompletion, QualifiedRetirement};
+use pai_turn_owner::TurnOwner;
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, io, path::PathBuf, rc::Rc, time::Instant};
 
@@ -22,7 +22,7 @@ fn cut_by_a_line(settlement: &ToWorker) -> Option<&PreparedToken> {
         ToWorker::Retire { token, proof, .. }
             if matches!(
                 proof.basis,
-                lamp_schedule::delivery::RetirementBasis::OwnerFenced { .. }
+                pai_schedule::delivery::RetirementBasis::OwnerFenced { .. }
             ) =>
         {
             Some(token)
@@ -112,7 +112,7 @@ pub(crate) fn cannot_ring(
 ) -> Option<serde_json::Value> {
     // A move sets the one moved again (#8840).
     let sets = matches!(name, "set_timer" | "set_reminder" | "repeat_reminder")
-        || name == lamp_actions::schedule::MOVE;
+        || name == pai_actions::schedule::MOVE;
     let dir = var(LEDGER_VARIABLE).map(PathBuf::from)?;
     let fresh = || {
         std::fs::metadata(dir.join(CANNOT_RING_FILE))
@@ -124,7 +124,7 @@ pub(crate) fn cannot_ring(
 
 #[cfg(test)]
 thread_local! {
-    /// [`lamp_actions::schedule::ASKS_HOW_LONG_SWITCH`] as a test of this
+    /// [`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`] as a test of this
     /// thread sets it.
     static ASKS_HERE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
@@ -171,13 +171,13 @@ fn asked_before(request: u64) -> Option<(String, String)> {
     Some((lines, thread.lamp_question_said(request)?.to_owned()))
 }
 
-/// Whether [`lamp_actions::schedule::ASKS_HOW_LONG_SWITCH`] is on here.
+/// Whether [`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`] is on here.
 fn asks_how_long() -> bool {
     #[cfg(test)]
     if let Some(on) = ASKS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    lamp_actions::schedule::asks_how_long_from_environment()
+    pai_actions::schedule::asks_how_long_from_environment()
 }
 
 /// The words that state a length or a clock time when no digit does:
@@ -256,14 +256,14 @@ fn gives_when(heard: &str) -> bool {
 /// [`crate::going_on_asks::names_a_schedule_item`], Sixth's P3 on #8321),
 /// while one that only says "remind" or the lamp ("Remind me to take my
 /// pills.") still lends (the Reviewer-lead's P2 on #8274). With
-/// [`lamp_actions::schedule::ASKS_HOW_LONG_SWITCH`]
+/// [`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`]
 /// on, in English only (the words are English), and only for a line a
 /// person said: a typed text, or a line not known, checks nothing.
 pub(crate) fn when_not_heard(name: &str, request: u64, heard: bool) -> Option<serde_json::Value> {
     let ask = match name {
         "set_timer" => "For how long?",
         // A move's new time is the person's too (#8840), never the model's.
-        "set_reminder" | lamp_actions::schedule::MOVE => "What time?",
+        "set_reminder" | pai_actions::schedule::MOVE => "What time?",
         _ => return None,
     };
     if !asks_how_long()
@@ -466,11 +466,11 @@ pub(crate) struct Offer {
 }
 impl Offer {
     /// Said late enough to be kept as said and to wait for a pause in the
-    /// talk: late by [`lamp_schedule::engine::SAID_LATE_MS`] or more, or by
+    /// talk: late by [`pai_schedule::engine::SAID_LATE_MS`] or more, or by
     /// an unknown amount.
     pub fn late_line(&self) -> bool {
         self.late_by_ms
-            .is_none_or(|ms| self.late && ms >= lamp_schedule::engine::SAID_LATE_MS)
+            .is_none_or(|ms| self.late && ms >= pai_schedule::engine::SAID_LATE_MS)
     }
     /// The texts of the others said with it.
     pub fn also_texts(&self) -> Vec<String> {
@@ -563,7 +563,7 @@ pub(crate) enum ToWorker {
         stopped: bool,
     },
     /// Someone said a line after a reminder was said (29e7, 2 Nov): one
-    /// said late is noticed ([`lamp_schedule::protocol::Request::Noticed`]).
+    /// said late is noticed ([`pai_schedule::protocol::Request::Noticed`]).
     Noticed {},
     /// The person's line that cut the ring `token` was a stop (the second
     /// route answered it "Okay, I'll stop there"): it is held, not rung once
@@ -647,7 +647,7 @@ impl Progress {
         let proof = QualifiedRetirement {
             correlation: self.token.correlation.clone(),
             retired_by_session: self.token.correlation.consumer_session.clone(),
-            basis: lamp_schedule::delivery::RetirementBasis::OwnerFenced {
+            basis: pai_schedule::delivery::RetirementBasis::OwnerFenced {
                 owner_boot: self.owner.boot().bytes(),
                 turn: self.owner.turn(),
                 microphone_generation: self.privacy,
@@ -856,13 +856,13 @@ pub(crate) fn receipt_for_test(owner: TurnOwner, privacy: u64, session: u64) -> 
     let state = Rc::new(RefCell::new(Progress {
         joined: false,
         token: PreparedToken {
-            key: lamp_schedule::delivery::DeliveryKey {
+            key: pai_schedule::delivery::DeliveryKey {
                 store_id: "0123456789abcdef0123456789abcdef".into(),
                 id: 1,
                 delivery: 1,
             },
             attempt: 1,
-            correlation: lamp_schedule::delivery::Correlation {
+            correlation: pai_schedule::delivery::Correlation {
                 consumer_session: "test-consumer".into(),
                 sequence: 1,
             },
@@ -1044,7 +1044,7 @@ impl Reminders {
                             proof: QualifiedRetirement {
                                 correlation: token.correlation.clone(),
                                 retired_by_session: token.correlation.consumer_session.clone(),
-                                basis: lamp_schedule::delivery::RetirementBasis::NeverAdmitted {},
+                                basis: pai_schedule::delivery::RetirementBasis::NeverAdmitted {},
                             },
                             token,
                             heard_some: false,
@@ -1247,8 +1247,8 @@ pub fn run_consumer() -> io::Result<()> {
     let socket = std::env::var_os("LAMP_SCHEDULE_SOCKET")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/lampos-schedule/call.sock"));
-    let root = std::env::var_os(lamp_bus::ROOT_VARIABLE)
+    let root = std::env::var_os(pai_bus::ROOT_VARIABLE)
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(lamp_bus::DEFAULT_ROOT));
+        .unwrap_or_else(|| PathBuf::from(pai_bus::DEFAULT_ROOT));
     consumer::run(&ledger, &socket, &root)
 }

@@ -3,11 +3,11 @@
 //! lamp's envelope, and the cloud's reply, as `online::reply` takes it, comes
 //! back on `devices/answer` under the same `req_id`. A fake cloud answers as
 //! Backend2 and Backend3 posted it on #7470; no desk is touched.
-use lamp_bus::Bus;
-use lamp_cloud::answer::Lamp;
-use lamp_cloud::lamp::{Places, Real, Ring, Texts, Wifi};
-use lamp_cloud::wire::Identity;
-use lamp_msgs::{
+use pai_bus::Bus;
+use pai_cloud::answer::Lamp;
+use pai_cloud::lamp::{Places, Real, Ring, Texts, Wifi};
+use pai_cloud::wire::Identity;
+use pai_msgs::{
     DeviceAnswer, DeviceAsk, DeviceCommand, DeviceStatus, DevicesAnswer, DevicesAsk, NoAnswer,
 };
 use serde_json::{Value, json};
@@ -84,14 +84,14 @@ fn down(kind: &str, data: Value) -> Vec<u8> {
 /// does it within 50 ms of starting, long before the voice asks).
 fn listening(lamp: &mut Real) {
     assert!(
-        lamp.devices(lamp_cloud::chat::now_ms(), true)
+        lamp.devices(pai_cloud::chat::now_ms(), true)
             .sends
             .is_empty()
     );
 }
 
-fn voice_ask(voice: &mut lamp_bus::Publisher, ask: &DevicesAsk) {
-    voice.publish_json(lamp_ipc::monotonic_us(), ask).unwrap();
+fn voice_ask(voice: &mut pai_bus::Publisher, ask: &DevicesAsk) {
+    voice.publish_json(pai_ipc::monotonic_us(), ask).unwrap();
 }
 
 /// What the lamp puts on its channel within a second, until `enough`.
@@ -99,7 +99,7 @@ fn sent_until(lamp: &mut Real, enough: usize) -> Vec<(String, Value)> {
     let until = Instant::now() + Duration::from_secs(1);
     let mut sent = Vec::new();
     while sent.len() < enough && Instant::now() < until {
-        let polled = lamp.devices(lamp_cloud::chat::now_ms(), true);
+        let polled = lamp.devices(pai_cloud::chat::now_ms(), true);
         for send in polled.sends {
             let wire = me().data("2026-11-18T03:00:00Z", send.kind, &Ok(Some(send.data)));
             sent.push((wire["kind"].as_str().unwrap().to_owned(), wire));
@@ -109,7 +109,7 @@ fn sent_until(lamp: &mut Real, enough: usize) -> Vec<(String, Value)> {
     sent
 }
 
-fn answer_on_bus(heard: &mut lamp_bus::Subscriber) -> DevicesAnswer {
+fn answer_on_bus(heard: &mut pai_bus::Subscriber) -> DevicesAnswer {
     heard
         .recv(Duration::from_secs(1))
         .unwrap()
@@ -131,7 +131,7 @@ fn a_list_a_move_and_a_stop_go_up_in_the_lamps_envelope_and_the_answers_come_bac
     listening(&mut lamp);
     let identity = me();
     let cloud_says = |lamp: &mut Real, kind: &str, data: Value| {
-        lamp_cloud::online::reply(&identity, lamp, &down(kind, data), "t")
+        pai_cloud::online::reply(&identity, lamp, &down(kind, data), "t")
     };
 
     voice_ask(
@@ -253,7 +253,7 @@ fn an_ask_from_anyone_but_the_voice_is_not_sent_and_off_takes_nothing() {
     );
     assert!(!off.devices_on());
     assert!(sent_until(&mut off, 1).is_empty());
-    let refused = lamp_cloud::online::reply(
+    let refused = pai_cloud::online::reply(
         &me(),
         &mut off,
         &down("devices.list", json!({"req_id": "y", "devices": []})),
@@ -287,7 +287,7 @@ fn a_broker_away_is_answered_away_on_the_bus() {
         },
     );
     assert!(
-        lamp.devices(lamp_cloud::chat::now_ms(), false)
+        lamp.devices(pai_cloud::chat::now_ms(), false)
             .sends
             .is_empty()
     );

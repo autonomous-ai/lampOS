@@ -2,11 +2,11 @@
 //! and says it on `world/state`, at once on a change and once a second
 //! (`docs/world.md`, #9154). It runs until SIGTERM or SIGINT, and then says
 //! that it stops on purpose.
-use lamp_bus::{Bus, kernel_boot_id, monotonic_us};
-use lamp_local_time::{LocalTime, quiet_hours};
-use lamp_msgs::{Diagnostic, Level, WorldState};
-use lamp_world::read::{Counts, Input, look, unix_ms};
-use lamp_world::{Cadence, PUBLISHER, SUBSCRIBER, World};
+use pai_bus::{Bus, kernel_boot_id, monotonic_us};
+use pai_local_time::{LocalTime, quiet_hours};
+use pai_msgs::{Diagnostic, Level, WorldState};
+use pai_world::read::{Counts, Input, look, unix_ms};
+use pai_world::{Cadence, PUBLISHER, SUBSCRIBER, World};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;

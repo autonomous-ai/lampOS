@@ -75,7 +75,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 
 **Type** `lamp_msgs/BodyGesture` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dropped` (asked and dropped before it began, the anti-tip rule's refusal and #1239's `busy` and `held by a hand` included, or ended for a higher ask, so no `over` follows). Said by lamp-body with `LAMP_BUS=on` where its journal says the same (body.md, "On the bus"). Under `lamp-body --arbitration on` (#940), a drop or an end also carries optional `source` (whose it was), `why` (the journal's reason) and `by` (who holds the body instead, a skill or the conversation that named itself), each left out when not known, so the message is unchanged without the switch. A move refused as it was read (`dropped`, why `dropped: a move this body cannot play: …`, #8999) also carries optional `mark`, its datagram's FNV-1a hash as 16 hex digits (`lamp_body::moves::mark`), with or without the switch, so lamp-control knows which of its sends it was. Read-only. `body_topics()` lists it
+What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dropped` (asked and dropped before it began, the anti-tip rule's refusal and #1239's `busy` and `held by a hand` included, or ended for a higher ask, so no `over` follows). Said by lamp-body with `LAMP_BUS=on` where its journal says the same (body.md, "On the bus"). Under `lamp-body --arbitration on` (#940), a drop or an end also carries optional `source` (whose it was), `why` (the journal's reason) and `by` (who holds the body instead, a skill or the conversation that named itself), each left out when not known, so the message is unchanged without the switch. A move refused as it was read (`dropped`, why `dropped: a move this body cannot play: …`, #8999) also carries optional `mark`, its datagram's FNV-1a hash as 16 hex digits (`pai_body::moves::mark`), with or without the switch, so lamp-control knows which of its sends it was. Read-only. `body_topics()` lists it
 
 Fields of `BodyGesture` (`crates/msgs/src/lib.rs`):
 
@@ -86,7 +86,7 @@ Fields of `BodyGesture` (`crates/msgs/src/lib.rs`):
 | `source` | string (may be absent) | — | Who asked for it, as its datagram's `source` said (`skill:dance`). |
 | `why` | string (may be absent) | — | Why it was dropped or ended, as lamp-body's journal says it (`dropped: busy, skill`, `ended: by conversation`). |
 | `by` | string (may be absent) | — | Who holds the body instead, when an asker that named itself does: a skill or the conversation, never a hand. |
-| `mark` | string (may be absent) | — | For a move refused as it was read, its datagram's mark (`lamp_body::moves::mark`), so its sender knows which send it was (#8999). |
+| `mark` | string (may be absent) | — | For a move refused as it was read, its datagram's mark (`pai_body::moves::mark`), so its sender knows which send it was (#8999). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -314,7 +314,7 @@ The person is unplugging the lamp: fold and hold still. `{request}`, an id of up
 
 ### `body/unplug_state`
 
-**Type** `lamp_body/UnplugState` · **Kind** latest · **Rate** — · **Seen** none in 4 s · **Declared** by its publisher outside `lamp-msgs`' catalogues
+**Type** `lamp_body/UnplugState` · **Kind** latest · **Rate** — · **Seen** none in 4 s · **Declared** by its publisher outside `pai-msgs`' catalogues
 
 —
 
@@ -1616,7 +1616,7 @@ Who is at the desk, what they are doing, and how the room is.
 
 What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, eating or a stretch was seen (with `LAMP_SEEN_BREAK_IS_STANDING=on`, `break_s_ago` is since their return from a stand-up, and `last` is never `break`; seen.md); `last`, `drinking`, `eating`, `break` or `none` (nothing seen yet); `confidence`, 0 to 1, of the read behind `last` (0 with `none`). The three timers are always said: with nothing seen (or no frames going out), each counts from the desk arrival, so it is the sitting's length and a skill's `[[while]]` `above` on it still holds, as on the clock alone. Read a timer as "not seen doing it for at least this long". Only this sitting: begun again on `room/stood_up`. Never a raw label, a count or a name. Producer: `lamp-seen` (`lamp_seen`), coming with #6543 phases 2 and 3; nothing publishes it yet. `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (seen.md, #6543 phase 2); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
+- **Published by:** `lamp-seen` (seen.md, #6543 phase 2); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
 - **Listened to by:** memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `HumanDoing` (`crates/msgs/src/doing.rs`):
@@ -1649,7 +1649,7 @@ Example values (made up from the type, not from a lamp):
 
 The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on `humans/doing`), `tired_seen` (how many times tiredness was newly seen this sitting), `yawn_seen` with `yawn_s_ago` and `stretch_seen` with `stretch_s_ago` (#8123: a yawn and a stretch of an arm or a leg apart, each counted as `tired_seen` is; a burst that newly saw both counts only the surer; read as 0 when absent, from an older `lamp-seen`), `drank_seen` and `ate_seen` (how many drinks and how much eating were newly seen this sitting: the sightings `humans/doing_seen` says, 0 before any), `desk_work_s_ago` with `desk_work`, a coarse kind (`computer`, `phone`, `reading`, `writing`, or `none` before any; never the raw label), `desk_s` (this sitting's desk-work time in seconds: the time between two bursts in a row that both saw desk work, each gap counted up to the burst period, 60 s, so a missed burst never counts a long gap; a burst without desk work ends the run; 0 before any; read as 0 when absent, from an older `lamp-seen`), and `celebrate_seen` (how many times celebrating, clapping or applauding was newly seen this sitting, counted as `tired_seen` is, #7401; 0 before any; read as 0 when absent, from an older `lamp-seen`, whose `celebrate_s_ago` is passed over). Each count is of a move newly seen: one seen in two bursts in a row that answered is one. Every field always said, each timer counting from the desk arrival until its kind is seen. None of them sets `HumanDoing`'s `last` or says `humans/doing_seen`; laughing, crying and singing are never said. A skill reads it only by naming it, the `seen_more` use the owner agrees to (cloud.md). Producer: `lamp-seen`, only with `LAMP_SEEN_MORE_DOINGS=on` (off, the topic is not declared); read by Tired glow and the four seen reactions (skills.md). `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (`lamp_seen`), only with `LAMP_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `lamp_msgs::doing_topics()`
+- **Published by:** `lamp-seen` (`lamp_seen`), only with `LAMP_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()`
 - **Listened to by:** nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` (cloud.md)
 
 Fields of `HumanDoingMore` (`crates/msgs/src/doing.rs`):
@@ -1696,7 +1696,7 @@ Example values (made up from the type, not from a lamp):
 
 One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. Said once for each, for Policy and logs. It lasts 5 s (`DoingSeen::LASTS`, `expires_ms`), as `room/stood_up`. Producer: `lamp-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (seen.md, #6543 phase 2); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
+- **Published by:** `lamp-seen` (seen.md, #6543 phase 2); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
 - **Listened to by:** memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `DoingSeen` (`crates/msgs/src/doing.rs`):
@@ -1850,7 +1850,7 @@ Example values (made up from the type, not from a lamp):
 
 How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (lamp-seen's: the oldest kept sample's age plus 30 s, at most 60), `bad_share`, the share of its samples read as bad, 0 to 1, and `region`, the one most often bad: `neck`, `trunk`, `upper_arm`, `lower_arm` or `general` (bad by the overall RULA risk, `risk_level` 2 or more, with no one region high (the neck's subscore 3 or more, any other's 4 or more), or no bad sample yet; `none` until the owner's call of 27 Nov on #8377, read as nothing wrong, and still read as `general` by a typed reader so a value said before it keeps its meaning, never written; two paths are left uncovered across an update, each for at most one 90 s life of a value: a skill's predicates compare the raw text, so a kept `none` matches no region rule until the next value 30 s on, and an older typed reader refuses a new `general`; `wrist` is left out: the server fixes it at 1). Not said while the window holds fewer than 2 samples (frames not going out: the opt-in off, the slide shut, the server busy, no body found, the sitting just begun, a privacy or sleep wipe), so the topic runs out and a skill with `unknown = "holds_stale"` runs as it did; a `bad_share` of 0 is said only over at least 2 samples. lamp-seen's window is its newest two samples, a check every 30 s, so it says `window_s` 60, a full minute (the owner, #8377). Never a picture or a keypoint. Producer: `lamp-seen`, coming with #6543 phases 2 and 3. `doing_topics()` lists it
 
-- **Published by:** `lamp-seen` (seen.md, #6543 phase 3; off unless `LAMP_SEEN_POSTURE=on`); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `lamp_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
+- **Published by:** `lamp-seen` (seen.md, #6543 phase 3; off unless `LAMP_SEEN_POSTURE=on`); `lamp-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `lamp-seen` from phase 2, `humans/posture` by nobody yet
 - **Listened to by:** memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use (cloud.md)
 
 Fields of `HumanPosture` (`crates/msgs/src/doing.rs`):
@@ -2384,7 +2384,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/VoiceExchange` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool called in the order called (at most 16, `EXCHANGE_MOST_CALLS`), its `name` (1..40 bytes of lowercase letters, digits and `_`) and, in the words copy only, its `args` and `result`; the stages as the session's `answer_stages` has them, `words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`, each when known; and, in the words copy only, `sent` (round 1's person's line as sent to the model) and `reply` (the model's whole reply). Each piece of words is `{text, cut}`, at most 2,048 bytes (`EXCHANGE_MOST_BYTES`), cut on a whole character, `cut: true` when it was. On the bus it never carries words (`without_words()`): the words copy goes only to lamp-peek's words socket, while it is in monitor mode (`peek/monitor`), to a listener the kernel names `lamp-peek.service` (`lamp_ipc::monitor`, peek.md). No skill may read it (`lamp-skills` `NEVER_READ`). `turn_topics()` lists it
+A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool called in the order called (at most 16, `EXCHANGE_MOST_CALLS`), its `name` (1..40 bytes of lowercase letters, digits and `_`) and, in the words copy only, its `args` and `result`; the stages as the session's `answer_stages` has them, `words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`, each when known; and, in the words copy only, `sent` (round 1's person's line as sent to the model) and `reply` (the model's whole reply). Each piece of words is `{text, cut}`, at most 2,048 bytes (`EXCHANGE_MOST_BYTES`), cut on a whole character, `cut: true` when it was. On the bus it never carries words (`without_words()`): the words copy goes only to lamp-peek's words socket, while it is in monitor mode (`peek/monitor`), to a listener the kernel names `lamp-peek.service` (`pai_ipc::monitor`, peek.md). No skill may read it (`lamp-skills` `NEVER_READ`). `turn_topics()` lists it
 
 - **Published by:** The second voice, with the bus on
 - **Listened to by:** not said in docs/bus.md
@@ -3024,7 +3024,7 @@ Fields of `TurnRecord` (`crates/msgs/src/doctor.rs`):
 | `provider_complete` | one of `yes`, `no`, `unknown` (may be absent) | — | The provider's request reached its complete end. |
 | `playback_gaps` | integer (may be absent) | — | — |
 | `build_id` | string (may be absent) | — | The build's commit, 12 lowercase hex characters, read with `build`; none when it can't be read or is not of that form. |
-| `clock_set` | one of `yes`, `no`, `unknown` (may be absent) | — | The kernel's clock was kept by a time client when the turn finished (`lamp_ipc::clock_synced`), read with `at_min`. |
+| `clock_set` | one of `yes`, `no`, `unknown` (may be absent) | — | The kernel's clock was kept by a time client when the turn finished (`pai_ipc::clock_synced`), read with `at_min`. |
 | `cases_truncated` | integer (may be absent) | — | Failed calls and proofs the 16-a-turn cap left out. |
 | `proofs_truncated` | integer (may be absent) | — | — |
 | `signals_measured` | boolean (may be absent) | — | Whether `heard_wrongly`, `name_missed` and `held_then_repeated` were worked out; while false they mean nothing. |
@@ -3111,7 +3111,7 @@ The ring: the light asked for, the light shown, and who outranks whom.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
-| [`light/command`](#topic-light-command) | `lamp_msgs/Light` | latest | at least every 1 s | 1 in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). |
+| [`light/command`](#topic-light-command) | `lamp_msgs/Light` | latest | at least every 1 s | 1 in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). |
 | [`light/drawn`](#topic-light-drawn) | `lamp_msgs/Light` | latest | — | 1.2 a second | What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. |
 | [`light/mark`](#topic-light-mark) | `lamp_msgs/RingMark` | event | as it happens | none in 4 s | A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr`… |
 | [`light/mark_drawn`](#topic-light-mark_drawn) | `lamp_msgs/RingMarkDrawn` | event | as it happens | none in 4 s | The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. |
@@ -3119,7 +3119,7 @@ The ring: the light asked for, the light shown, and who outranks whom.
 | [`light/reached`](#topic-light-reached) | `lamp_msgs/LightReached` | event | as it happens | none in 4 s | A light asked for on `light/request` that the ring has shown on resting frames for 350 ms, said then and again after each renewal while it is shown: its `source` (the request's `claim.source`) and… |
 | [`light/request`](#topic-light-request) | `lamp_msgs/LightRequest` | event | as it happens | none in 4 s | A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t… |
 | [`light/state`](#topic-light-state) | `lamp_msgs/Light` | latest | at least every 1 s | 1.2 a second | The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. |
-| [`light/test`](#topic-light-test) | `json` | unknown | — | none in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). |
+| [`light/test`](#topic-light-test) | `json` | unknown | — | none in 4 s | `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). |
 | [`output/caps`](#topic-output-caps) | `lamp_msgs/OutputCaps` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Actions session, persisted revision and up to eight source-owned light/volume ceilings |
 | [`ring/unplug_state`](#topic-ring-unplug_state) | `json` | latest | while the ring shows it: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 
@@ -3129,7 +3129,7 @@ The ring: the light asked for, the light shown, and who outranks whom.
 
 **Type** `lamp_msgs/Light` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** 1 in 4 s
 
-`Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
+`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
 
 - **Published by:** The executive and `lamp-cloud` (the app's Light row); the ring's owner; the actions program (actions.md); `lamp-cloud`, the app's Light row (cloud.md)
 - **Listened to by:** the voice's ring worker; `lamp-peek`'s timeline, a change only (peek.md)
@@ -3156,11 +3156,11 @@ Example, as a lamp sent it (redacted):
 
 ### `light/drawn`
 
-**Type** `lamp_msgs/Light` · **Kind** latest · **Rate** — · **Seen** 1.2 a second · **Declared** by its publisher outside `lamp-msgs`' catalogues
+**Type** `lamp_msgs/Light` · **Kind** latest · **Rate** — · **Seen** 1.2 a second · **Declared** by its publisher outside `pai-msgs`' catalogues
 
 What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only.
 
-`Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
+`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
 
 - **Published by:** The self-test; the ring's owner; the voice's ring worker, from its own write receipts (ring-choreography.md, "The lamp's own light")
 - **Listened to by:** the self-test
@@ -3351,7 +3351,7 @@ Example values (made up from the type, not from a lamp):
 
 The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`.
 
-`Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
+`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
 
 - **Published by:** The executive and `lamp-cloud` (the app's Light row); the ring's owner; the voice's ring worker (ring-choreography.md, "The lamp's own light")
 - **Listened to by:** the actions program; `lamp-cloud`; `lamp-peek`'s overview
@@ -3380,7 +3380,7 @@ Example, as a lamp sent it (redacted):
 
 **Type** `json` · **Kind** unknown · **Rate** — · **Seen** none in 4 s · **Declared** nowhere: the bus names no type
 
-`Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
+`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`). On or off, one of ten colours by name, a level from 1 to 5; `Light::TINTS` is each colour as the ring draws it, which `lamp-cloud` also tells the app (cloud.md)
 
 - **Published by:** The self-test; the ring's owner; the self-test (#812)
 - **Listened to by:** the voice's ring worker
@@ -3846,7 +3846,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/AppRemember` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); lamp-control to the voice, which keeps it with memory's `remember_app_fact` (`lamp_msgs::app_fact`, #7415 C166, apps.md)
+An installed app's fact for the lamp's known person, checked and tidied at the door (`ask`, `app`, `name`, `text`, `at_unix_ms`); lamp-control to the voice, which keeps it with memory's `remember_app_fact` (`pai_msgs::app_fact`, #7415 C166, apps.md)
 
 Fields of `AppRemember` (`crates/msgs/src/app_fact.rs`):
 
@@ -4832,7 +4832,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `lamp_msgs/TaskStep` v2 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), when the engine wrote it (the prompt: when it was handed over), its `kind` (`call`, `reply`, `error`, or `prompt` for step 0 and only it; `VERSION` 2 since #9211), the tool called (at most 40 bytes), the start of its `args` (at most 120 bytes) and of its `result` (at most 120 bytes for a call or an error, 4,096 for a reply, the agent's answer, or a prompt, `TASK_STEP_MOST_ANSWER_BYTES`), each cut on a whole character (`cut_whole_chars`), `ok` when the transcript says, and `store_id`, the task's store (32 lowercase hex; absent from a lamp-tasks before #9130, and a reader that routes a step privately takes one without it as no task's). On the bus `args` and `result` are always empty (`without_words()`, #9211): the words go only to lamp-peek's words socket in monitor mode (`lamp_ipc::monitor`, peek.md). Its publisher, `lamp-tasks`, reads steps while lamp-peek is in monitor mode (`peek/monitor`) or with `LAMP_TASKS_STEPS=on`, off unless set (#9211) (tasks.md, "An agent's steps"). No skill may read it (`lamp-skills` `NEVER_READ`). `tasks_topics()` lists it
+One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), when the engine wrote it (the prompt: when it was handed over), its `kind` (`call`, `reply`, `error`, or `prompt` for step 0 and only it; `VERSION` 2 since #9211), the tool called (at most 40 bytes), the start of its `args` (at most 120 bytes) and of its `result` (at most 120 bytes for a call or an error, 4,096 for a reply, the agent's answer, or a prompt, `TASK_STEP_MOST_ANSWER_BYTES`), each cut on a whole character (`cut_whole_chars`), `ok` when the transcript says, and `store_id`, the task's store (32 lowercase hex; absent from a lamp-tasks before #9130, and a reader that routes a step privately takes one without it as no task's). On the bus `args` and `result` are always empty (`without_words()`, #9211): the words go only to lamp-peek's words socket in monitor mode (`pai_ipc::monitor`, peek.md). Its publisher, `lamp-tasks`, reads steps while lamp-peek is in monitor mode (`peek/monitor`) or with `LAMP_TASKS_STEPS=on`, off unless set (#9211) (tasks.md, "An agent's steps"). No skill may read it (`lamp-skills` `NEVER_READ`). `tasks_topics()` lists it
 
 - **Published by:** `lamp-tasks serve` while lamp-peek is in monitor mode (`peek/monitor`), or with `LAMP_TASKS_STEPS=on` (off unless set, off in the product; #9211): a watched OpenClaw task's prompt as handed over (step 0, `prompt`, once a run, #9211) and its steps read from its session in OpenClaw's SQLite (read-only) every second, from its own `seq` on; a call twice, running then with its result, the latest per `(task, n)` winning; at most 50 a task; never a skill's to read (tasks.md, "An agent's steps", #7267)
 - **Listened to by:** `lamp-peek`, in every mode. Never words on the bus since #9211: a step's arguments, result, reply (the agent's answer, up to 4,096 bytes) and prompt (up to 4,096) go only to lamp-peek's words socket in monitor mode, as `voice/exchange`'s do
@@ -4905,7 +4905,7 @@ Fields of `WorldState` (`crates/msgs/src/world.rs`):
 | `tasks_running` | integer | — | Agent tasks working, starting or installing now. |
 | `privacy` | one of `open`, `closed`, `unknown` | — | — |
 | `muted` | boolean | — | The voice's own mute (`voice/mute`), apart from the slide. |
-| `quiet_hours` | boolean | — | The lamp's quiet hours (the owner's quiet hours from the app, off by default, in its own zone, `lamp_local_time::quiet_hours`). |
+| `quiet_hours` | boolean | — | The lamp's quiet hours (the owner's quiet hours from the app, off by default, in its own zone, `pai_local_time::quiet_hours`). |
 | `room` | one of `unknown`, `quiet`, `busy` | — | — |
 | `at_ms` | integer | ms | When the snapshot was made, in ms of the lamp's monotonic clock. |
 | `seq` | integer | — | The snapshot's number since lamp-world began, from 1. |

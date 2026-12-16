@@ -57,7 +57,7 @@ pub trait CaptureDevice: Sized {
 
 ## The scripted device
 
-`lamp_audio::testing::{CaptureControl, ScriptedCapture}`. A test registers a
+`pai_audio::testing::{CaptureControl, ScriptedCapture}`. A test registers a
 name, opens a `MicrophoneOn<ScriptedCapture>` on it through the same `open`
 the boundary always uses, and then decides what the device holds and when it
 fails: push samples, fail the next call of a given name with a given `errno`,
@@ -346,7 +346,7 @@ instead of ALSA:
   runs unchanged. It never reports an xrun. `discard` and `prepare` empty it.
 - What a write accepts is handed once to a sink that
   (`crates/voice/src/bus_speaker.rs`) publishes it on `Audio::PLAY_TOPIC`
-  (`speaker1/play`) as one `lamp_msgs::Audio` message: 24 kHz mono S16LE,
+  (`speaker1/play`) as one `pai_msgs::Audio` message: 24 kHz mono S16LE,
   up to 10 ms a block (shorter if the queue had room for only part), the
   sequence rising by one a block. It is paced by the voice's clock; the
   subscriber gets no back-pressure.
@@ -405,9 +405,9 @@ bus one. `LAMP_PRIVACY_CONTROLS=no-slide` with `LAMP_BUS_ROOT` is the route a la
 the head pads are still refused). That route needs lamp-controls' no-slide `controls/state` fresh on
 the bus; with no publisher the privacy worker reports its source expired and the run ends closed (run
 on a Linux laptop: "privacy switch unreadable: physical privacy source expired", exit 1). Off Linux
-`lamp_controls::runtime::clock_id(None)` is the macOS boot session uuid (`kern.bootsessionuuid`, the
+`pai_controls::runtime::clock_id(None)` is the macOS boot session uuid (`kern.bootsessionuuid`, the
 id lamp-sim and lamp-body use there), where it read `/proc` before and ended the start with a bare
-"No such file or directory"; it and the bus's own boot id (`lamp_bus::kernel_boot_id`) are now the
+"No such file or directory"; it and the bus's own boot id (`pai_bus::kernel_boot_id`) are now the
 one read, so on a Mac the Controls state is judged by CLOCK_MONOTONIC, not by the wall clock, which
 on a slow runner had lost its 50 ms freshness ("privacy switch unreadable") after `listening_ready`
 ([privacy-switch.md](privacy-switch.md)).

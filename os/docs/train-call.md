@@ -11,7 +11,7 @@ assets already exist, skip their downloads. The job checks their SHA-256
 before inference. Keep the default Cargo target directory.
 
 ```sh
-cargo build --locked --release -p lamp-name
+cargo build --locked --release -p pai-name
 cache="$PWD/.cache/stop"
 (cd training/stop && UV_PROJECT_ENVIRONMENT="$cache/venv" uv sync --locked --python 3.12)
 mkdir -p "$cache/oww" "$cache/piper"

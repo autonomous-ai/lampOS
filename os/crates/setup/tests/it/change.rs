@@ -1,10 +1,10 @@
 //! Names and the time zone changed after setup (#1959): root's helper,
 //! `lamp-setup change`, against files in a folder of the test's own.
 use crate::change_rig::{Root, S, Script};
-use lamp_msgs::Voice;
-use lamp_setup::change::{self, Change, answer, parse, wait_for_quiet};
-use lamp_setup::serve::Config;
-use lamp_update::quiet::Heard;
+use pai_msgs::Voice;
+use pai_setup::change::{self, Change, answer, parse, wait_for_quiet};
+use pai_setup::serve::Config;
+use pai_update::quiet::Heard;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -68,7 +68,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     let root = Root::new();
     let config = root.config();
     let energy = change::beside_language(&config, "energy");
-    let kept = || lamp_msgs::chosen_voice::energy_kept(&energy);
+    let kept = || pai_msgs::chosen_voice::energy_kept(&energy);
 
     let (reply, done) = answer(r#"{"character": "energetic and playful"}"#, &config, true);
     assert_eq!(
@@ -91,7 +91,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     );
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: 2,
             chosen: true
         }
@@ -107,7 +107,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     }
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: 2,
             chosen: true
         }
@@ -120,7 +120,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     assert_eq!(reply["done"]["energy"], 2);
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: 2,
             chosen: true
         }
@@ -130,7 +130,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     assert_eq!(reply["done"]["energy"], 1);
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: 1,
             chosen: false
         }
@@ -155,9 +155,9 @@ fn a_chosen_level_stays_through_a_save_of_words_alone() {
     let config = root.config();
     let words = change::beside_language(&config, "character");
     let energy = change::beside_language(&config, "energy");
-    let kept = || lamp_msgs::chosen_voice::energy_kept(&energy);
+    let kept = || pai_msgs::chosen_voice::energy_kept(&energy);
     let lively = "energetic, bouncy and playful";
-    let derived = lamp_msgs::chosen_voice::energy_of(lively);
+    let derived = pai_msgs::chosen_voice::energy_of(lively);
     assert_ne!(derived, 2, "the test's words derive a level other than 2");
 
     // Derived: new words alone derive it again.
@@ -175,7 +175,7 @@ fn a_chosen_level_stays_through_a_save_of_words_alone() {
     assert_eq!(reply, json!({"done": {"text": lively, "energy": derived}}));
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: derived,
             chosen: false
         }
@@ -191,7 +191,7 @@ fn a_chosen_level_stays_through_a_save_of_words_alone() {
     assert_eq!(reply, json!({"done": {"text": lively, "energy": 2}}));
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: 2,
             chosen: true
         }
@@ -205,7 +205,7 @@ fn a_chosen_level_stays_through_a_save_of_words_alone() {
     );
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: 3,
             chosen: true
         }
@@ -222,7 +222,7 @@ fn a_chosen_level_stays_through_a_save_of_words_alone() {
     );
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: derived,
             chosen: false
         }
@@ -235,7 +235,7 @@ fn the_movement_level_alone_keeps_the_words() {
     let config = root.config();
     let words = change::beside_language(&config, "character");
     let energy = change::beside_language(&config, "energy");
-    let kept = || lamp_msgs::chosen_voice::energy_kept(&energy);
+    let kept = || pai_msgs::chosen_voice::energy_kept(&energy);
 
     // No words yet: the level is kept all the same.
     let (reply, done) = answer(r#"{"character": {"energy": 4}}"#, &config, true);
@@ -247,7 +247,7 @@ fn the_movement_level_alone_keeps_the_words() {
     assert!(!words.exists());
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: 4,
             chosen: true
         }
@@ -272,7 +272,7 @@ fn the_movement_level_alone_keeps_the_words() {
     assert_eq!(fs::read_to_string(&words).unwrap().trim(), "calm and quiet");
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: 5,
             chosen: true
         }
@@ -289,7 +289,7 @@ fn the_movement_level_alone_keeps_the_words() {
     }
     assert_eq!(
         kept(),
-        lamp_msgs::Energy {
+        pai_msgs::Energy {
             level: 5,
             chosen: true
         }
@@ -375,7 +375,7 @@ fn the_chosen_voice_and_character_are_kept_beside_the_language() {
 fn the_owners_place_is_kept_rounded_beside_the_name_and_null_clears_it() {
     let root = Root::new();
     let config = root.config();
-    let place = lamp_msgs::owner_place::beside_name(&config.name);
+    let place = pai_msgs::owner_place::beside_name(&config.name);
     assert_eq!(place, root.0.join("etc/person/place"));
     let line = json!({"owner_place": {
         "name": "Ba Dinh, Hanoi", "lat": 21.035_123, "lon": 105.834_987,
@@ -392,7 +392,7 @@ fn the_owners_place_is_kept_rounded_beside_the_name_and_null_clears_it() {
     assert_eq!(mode(&place), 0o600);
     // The voice reads it as kept.
     assert_eq!(
-        lamp_msgs::owner_place::read(&place).map(|place| (place.lat, place.lon)),
+        pai_msgs::owner_place::read(&place).map(|place| (place.lat, place.lon)),
         Some((21.04, 105.83))
     );
     // Refused without echoing it, and nothing changed.
@@ -470,7 +470,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
     let (reply, done) = answer(r#"{"local_agent": true}"#, &config, true);
     assert_eq!(
         reply,
-        json!({"refused": lamp_setup::change::AGENT_NOT_READY})
+        json!({"refused": pai_setup::change::AGENT_NOT_READY})
     );
     assert!(done.is_none() && !agent.exists());
     // The group alone is not enough, nor the folder alone.
@@ -478,14 +478,14 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
     let (reply, _) = answer(r#"{"local_agent": true}"#, &config, true);
     assert_eq!(
         reply,
-        json!({"refused": lamp_setup::change::AGENT_NOT_READY})
+        json!({"refused": pai_setup::change::AGENT_NOT_READY})
     );
     fs::write(root.0.join("etc/group"), "root:x:0:\n").unwrap();
     fs::create_dir_all(root.0.join("run/lampos-agent")).unwrap();
     let (reply, _) = answer(r#"{"local_agent": true}"#, &config, true);
     assert_eq!(
         reply,
-        json!({"refused": lamp_setup::change::AGENT_NOT_READY})
+        json!({"refused": pai_setup::change::AGENT_NOT_READY})
     );
     assert!(!agent.exists());
     // Another group by a name that merely contains it is not it.
@@ -493,7 +493,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
     let (reply, _) = answer(r#"{"local_agent": true}"#, &config, true);
     assert_eq!(
         reply,
-        json!({"refused": lamp_setup::change::AGENT_NOT_READY})
+        json!({"refused": pai_setup::change::AGENT_NOT_READY})
     );
     // Both there: written.
     root.agent_ready();
@@ -503,7 +503,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
     assert!(done.restart_control);
     assert_eq!(done.said, "the local agent is on");
     let text = fs::read_to_string(agent).unwrap();
-    assert_eq!(text, lamp_msgs::local_agent::DROPIN_TEXT);
+    assert_eq!(text, pai_msgs::local_agent::DROPIN_TEXT);
     // Fixed: the user, the group and the folder are the constants, nothing else.
     assert_eq!(
         text,
@@ -524,7 +524,7 @@ fn the_local_agent_switch_writes_a_fixed_drop_in_only_while_developer_access_is_
     assert!(done.unwrap().restart_control);
     assert_eq!(
         fs::read_to_string(agent).unwrap(),
-        lamp_msgs::local_agent::DROPIN_TEXT
+        pai_msgs::local_agent::DROPIN_TEXT
     );
     // A user named in the request is no change this lamp makes.
     for line in [
@@ -743,7 +743,7 @@ fn the_loudness_boost_writes_the_speakers_drop_in_and_the_reset_forgets_it() {
     assert_eq!(done.said, "Loudness boost is on");
     assert_eq!(
         fs::read_to_string(dropin).unwrap(),
-        lamp_msgs::speaker_boost::DROPIN_TEXT
+        pai_msgs::speaker_boost::DROPIN_TEXT
     );
     assert_eq!(mode(dropin), 0o644);
     assert_eq!(fs::read_dir(dropin.parent().unwrap()).unwrap().count(), 1);
@@ -769,7 +769,7 @@ fn the_loudness_boost_writes_the_speakers_drop_in_and_the_reset_forgets_it() {
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
         own.speaker_boost_dropin,
-        std::path::Path::new(lamp_msgs::speaker_boost::DROPIN)
+        std::path::Path::new(pai_msgs::speaker_boost::DROPIN)
     );
     for plan in [
         include_str!("../../fixtures/reset-plan-product.json"),
@@ -781,7 +781,7 @@ fn the_loudness_boost_writes_the_speakers_drop_in_and_the_reset_forgets_it() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|w| w == lamp_msgs::speaker_boost::DROPIN)
+                .any(|w| w == pai_msgs::speaker_boost::DROPIN)
         );
     }
 }
@@ -829,7 +829,7 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
         own.auto_update_off,
-        std::path::Path::new(lamp_msgs::AUTO_UPDATE_OFF)
+        std::path::Path::new(pai_msgs::AUTO_UPDATE_OFF)
     );
     let plan: Value =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
@@ -838,7 +838,7 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|w| w == lamp_msgs::AUTO_UPDATE_OFF)
+            .any(|w| w == pai_msgs::AUTO_UPDATE_OFF)
     );
 }
 
@@ -875,8 +875,8 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
     assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
     assert_eq!(mode(file), 0o644);
     assert_eq!(
-        lamp_local_time::quiet_window_in(file),
-        Some(lamp_local_time::QuietWindow {
+        pai_local_time::quiet_window_in(file),
+        Some(pai_local_time::QuietWindow {
             from: 1410,
             to: 375
         })
@@ -908,7 +908,7 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
         own.quiet_hours,
-        std::path::Path::new(lamp_local_time::QUIET_HOURS_FILE)
+        std::path::Path::new(pai_local_time::QUIET_HOURS_FILE)
     );
     let plan: Value =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
@@ -917,7 +917,7 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|w| w == lamp_local_time::QUIET_HOURS_FILE)
+            .any(|w| w == pai_local_time::QUIET_HOURS_FILE)
     );
 }
 
@@ -1408,10 +1408,10 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
     // folder the plan empties whole (#7771).
     assert!(wiped("/etc/lampOS/person"));
     // The chosen voice and character words, beside the language (#5394).
-    assert!(wiped(lamp_msgs::chosen_voice::VOICE_FILE));
-    assert!(wiped(lamp_msgs::chosen_voice::CHARACTER_FILE));
+    assert!(wiped(pai_msgs::chosen_voice::VOICE_FILE));
+    assert!(wiped(pai_msgs::chosen_voice::CHARACTER_FILE));
     // And the energy kept with the words (#6893).
-    assert!(wiped(lamp_msgs::chosen_voice::ENERGY_FILE));
+    assert!(wiped(pai_msgs::chosen_voice::ENERGY_FILE));
     // The owner's language is kept, as the zone is (#4473), and with it the
     // voice's record of the language it last announced, so the first start
     // after a reset announces no change it did not make.
@@ -1434,8 +1434,8 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
     let own: Config =
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
-        lamp_msgs::owner_place::beside_name(&own.name),
-        std::path::Path::new(lamp_msgs::owner_place::FILE)
+        pai_msgs::owner_place::beside_name(&own.name),
+        std::path::Path::new(pai_msgs::owner_place::FILE)
     );
     assert_eq!(
         own.display_name,
@@ -1449,15 +1449,15 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
     // Where the voice reads the chosen voice and character (#5394).
     assert_eq!(
         change::beside_language(&own, "voice"),
-        std::path::Path::new(lamp_msgs::chosen_voice::VOICE_FILE)
+        std::path::Path::new(pai_msgs::chosen_voice::VOICE_FILE)
     );
     assert_eq!(
         change::beside_language(&own, "character"),
-        std::path::Path::new(lamp_msgs::chosen_voice::CHARACTER_FILE)
+        std::path::Path::new(pai_msgs::chosen_voice::CHARACTER_FILE)
     );
     assert_eq!(
         change::beside_language(&own, "energy"),
-        std::path::Path::new(lamp_msgs::chosen_voice::ENERGY_FILE)
+        std::path::Path::new(pai_msgs::chosen_voice::ENERGY_FILE)
     );
     assert!(
         include_str!("../../../../deploy/product/lamp-voice.service")
@@ -1509,7 +1509,7 @@ fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     let rev = kept["rev"].as_str().unwrap();
     assert_eq!(rev_now(folder, "seen_activity"), rev);
     let voice =
-        lamp_msgs::consent::bytes_with_rev("seen_activity", at, lamp_msgs::consent::BY_VOICE, rev);
+        pai_msgs::consent::bytes_with_rev("seen_activity", at, pai_msgs::consent::BY_VOICE, rev);
     assert_eq!(
         text,
         String::from_utf8(voice)
@@ -1518,14 +1518,14 @@ fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     );
     let group = std::os::unix::fs::MetadataExt::gid(&fs::metadata(folder).unwrap());
     assert_eq!(mode(&file), if group == 0 { 0o600 } else { 0o640 });
-    let mark = lamp_msgs::consent::mark_in(folder);
+    let mark = pai_msgs::consent::mark_in(folder);
     assert_eq!(mode(&mark), mode(&file));
     let (_, done) = desk(false, 20);
     assert!(!done.unwrap().restart_ears && !file.exists());
     // The voice's yes: kept by an app yes, removed by an app off.
     fs::write(
         &file,
-        lamp_msgs::consent::bytes("seen_activity", 5, lamp_msgs::consent::BY_VOICE),
+        pai_msgs::consent::bytes("seen_activity", 5, pai_msgs::consent::BY_VOICE),
     )
     .unwrap();
     let (_, done) = desk(true, 30);
@@ -1552,9 +1552,9 @@ fn with_the_switch_on_the_apps_desk_off_keeps_a_no() {
     fs::create_dir_all(folder).unwrap();
     // A lamp whose earlier nos are kept (#7767, c7003588081): only then is
     // a missing file the default.
-    fs::write(folder.join(lamp_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
+    fs::write(folder.join(pai_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
     let file = folder.join("seen-activity.json");
-    let key = lamp_msgs::consent::SEEN_ACTIVITY;
+    let key = pai_msgs::consent::SEEN_ACTIVITY;
     let desk = |allow: bool, id: u64, by_default: bool| {
         // A yes at or below the mark is refused in `parse` already.
         parse(
@@ -1580,22 +1580,22 @@ fn with_the_switch_on_the_apps_desk_off_keeps_a_no() {
     assert_eq!(rev_now(folder, key), format!("gone-{rev}"));
     assert_eq!(
         text.into_bytes(),
-        lamp_msgs::consent::no_bytes_with_rev(key, at, lamp_msgs::consent::BY_APP, rev)
+        pai_msgs::consent::no_bytes_with_rev(key, at, pai_msgs::consent::BY_APP, rev)
     );
-    assert!(!lamp_msgs::consent::allowed(&file, key, true));
+    assert!(!pai_msgs::consent::allowed(&file, key, true));
     assert_eq!(
-        lamp_msgs::consent::read_mark(&lamp_msgs::consent::mark_in(folder)),
+        pai_msgs::consent::read_mark(&pai_msgs::consent::mark_in(folder)),
         Some(100)
     );
     // A late yes, sent before the off, still loses; a later one lands.
     assert!(desk(true, 50, true).is_err());
-    assert!(!lamp_msgs::consent::allowed(&file, key, true));
+    assert!(!pai_msgs::consent::allowed(&file, key, true));
     let done = desk(true, 200, true).unwrap();
     assert!(!done.said.ends_with("already"));
-    assert!(lamp_msgs::consent::read(&file, key).yes);
+    assert!(pai_msgs::consent::read(&file, key).yes);
     // An off again: a no, never a removal.
     desk(false, 300, true).unwrap();
-    assert!(file.exists() && !lamp_msgs::consent::allowed(&file, key, true));
+    assert!(file.exists() && !pai_msgs::consent::allowed(&file, key, true));
     // A yes with no file, on by default already: nothing written.
     fs::remove_file(&file).unwrap();
     assert!(desk(true, 400, true).unwrap().said.ends_with("already"));
@@ -1603,11 +1603,11 @@ fn with_the_switch_on_the_apps_desk_off_keeps_a_no() {
     // Off, once the old nos are kept (on, off, on; slice 6): an off is
     // still a kept no, so the next on reads it as no, as the voice's stop.
     desk(true, 500, false).unwrap();
-    assert!(lamp_msgs::consent::read(&file, key).yes);
+    assert!(pai_msgs::consent::read(&file, key).yes);
     desk(false, 600, false).unwrap();
-    assert!(lamp_msgs::consent::kept_no(&file, key));
+    assert!(pai_msgs::consent::kept_no(&file, key));
     // Off with no done mark: the off removes the file, as before.
-    fs::remove_file(folder.join(lamp_msgs::consent::OLD_NOS_DONE)).unwrap();
+    fs::remove_file(folder.join(pai_msgs::consent::OLD_NOS_DONE)).unwrap();
     desk(true, 700, false).unwrap();
     assert!(file.exists());
     desk(false, 800, false).unwrap();
@@ -1628,20 +1628,20 @@ fn with_the_switch_on_the_apps_consent_off_keeps_a_no() {
     // Each tap made against the key's revision now (#5500), the boundary
     // put in place first as a root writer's start does.
     let set = |key: &'static str, yes: bool, by_default: bool| {
-        let seen = lamp_msgs::consent::hold(folder).unwrap().rev(key).unwrap();
+        let seen = pai_msgs::consent::hold(folder).unwrap().rev(key).unwrap();
         change::apply_or(&Change::Consent(key, yes, seen), &config, by_default).unwrap()
     };
     for key in [
-        lamp_msgs::consent::FACE_EXPRESSIONS,
-        lamp_msgs::consent::ROOM_SOUNDS,
-        lamp_msgs::consent::SEEN_ACTIVITY,
+        pai_msgs::consent::FACE_EXPRESSIONS,
+        pai_msgs::consent::ROOM_SOUNDS,
+        pai_msgs::consent::SEEN_ACTIVITY,
     ] {
-        let file = lamp_msgs::consent::file_in(folder, key).unwrap();
+        let file = pai_msgs::consent::file_in(folder, key).unwrap();
         // No done mark: an off removes with the switch off, as before, and
         // keeps a no with it on (a missing file is no there anyway).
         for (by_default, kept) in [(false, false), (true, true)] {
             set(key, true, by_default);
-            assert!(lamp_msgs::consent::read(&file, key).yes, "{key}");
+            assert!(pai_msgs::consent::read(&file, key).yes, "{key}");
             assert_eq!(
                 set(key, false, by_default).data["done"],
                 json!({key: false})
@@ -1649,7 +1649,7 @@ fn with_the_switch_on_the_apps_consent_off_keeps_a_no() {
             assert_eq!(file.exists(), kept, "{key} {by_default}");
             let _ = fs::remove_file(&file);
         }
-        fs::write(folder.join(lamp_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
+        fs::write(folder.join(pai_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
         // On by default with no file: an off is the app's kept no.
         let done = set(key, false, true);
         assert!(!done.said.ends_with("already"), "{key}: {}", done.said);
@@ -1661,15 +1661,15 @@ fn with_the_switch_on_the_apps_consent_off_keeps_a_no() {
         assert_eq!(done.data["rev"][key], format!("gone-{rev}"), "{key}");
         assert_eq!(
             text.into_bytes(),
-            lamp_msgs::consent::no_bytes_with_rev(key, at, lamp_msgs::consent::BY_APP, &rev),
+            pai_msgs::consent::no_bytes_with_rev(key, at, pai_msgs::consent::BY_APP, &rev),
             "{key}"
         );
-        assert!(!lamp_msgs::consent::allowed(&file, key, true));
+        assert!(!pai_msgs::consent::allowed(&file, key, true));
         // A yes over it keeps a yes; an off again, a no, never a removal.
         assert!(!set(key, true, true).said.ends_with("already"));
-        assert!(lamp_msgs::consent::read(&file, key).yes, "{key}");
+        assert!(pai_msgs::consent::read(&file, key).yes, "{key}");
         set(key, false, true);
-        assert!(lamp_msgs::consent::kept_no(&file, key), "{key}");
+        assert!(pai_msgs::consent::kept_no(&file, key), "{key}");
         // A yes with no file, on by default already: nothing written, and
         // lamp-ears, already hearing by default, is not restarted.
         fs::remove_file(&file).unwrap();
@@ -1679,9 +1679,9 @@ fn with_the_switch_on_the_apps_consent_off_keeps_a_no() {
         assert!(!file.exists());
         // The switch since turned off, the old nos kept: still a no.
         set(key, false, false);
-        assert!(lamp_msgs::consent::kept_no(&file, key), "{key}");
+        assert!(pai_msgs::consent::kept_no(&file, key), "{key}");
         fs::remove_file(&file).unwrap();
-        fs::remove_file(folder.join(lamp_msgs::consent::OLD_NOS_DONE)).unwrap();
+        fs::remove_file(folder.join(pai_msgs::consent::OLD_NOS_DONE)).unwrap();
     }
 }
 
@@ -1695,30 +1695,30 @@ fn a_lamp_no_with_the_default_on_makes_an_older_yes_stale() {
     let config = root.config();
     let folder = &config.consent;
     fs::create_dir_all(folder).unwrap();
-    fs::write(folder.join(lamp_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
+    fs::write(folder.join(pai_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
     change::consent_boundary(&config).unwrap();
-    let key = lamp_msgs::consent::FACE_EXPRESSIONS;
-    let face = lamp_msgs::consent::file_in(folder, key).unwrap();
+    let key = pai_msgs::consent::FACE_EXPRESSIONS;
+    let face = pai_msgs::consent::file_in(folder, key).unwrap();
     // No record: on by default, and its revision the boundary's.
-    assert!(lamp_msgs::consent::allowed(&face, key, true));
+    assert!(pai_msgs::consent::allowed(&face, key, true));
     let seen = rev_now(folder, key);
     assert!(seen.starts_with("gone-"), "{seen}");
     // The lamp hears "no": the voice keeps a no, holding the folder.
-    lamp_msgs::consent::keep_no_holding(&face, key, 7, lamp_msgs::consent::BY_VOICE, None).unwrap();
+    pai_msgs::consent::keep_no_holding(&face, key, 7, pai_msgs::consent::BY_VOICE, None).unwrap();
     assert_ne!(rev_now(folder, key), seen);
-    assert!(!lamp_msgs::consent::allowed(&face, key, true));
+    assert!(!pai_msgs::consent::allowed(&face, key, true));
     // The app's yes with the revision from before the no: stale.
     let line = consent_line(key, true, &seen);
     let done = change::apply_or(&parse(&line, &config).unwrap(), &config, true).unwrap();
     assert_eq!(done.data["stale"], json!({key: false}), "{}", done.data);
     assert_eq!(done.data["rev"][key], rev_now(folder, key));
-    assert!(lamp_msgs::consent::kept_no(&face, key));
+    assert!(pai_msgs::consent::kept_no(&face, key));
     // A tap after a get applies.
     let fresh = rev_now(folder, key);
     let line = consent_line(key, true, &fresh);
     let done = change::apply_or(&parse(&line, &config).unwrap(), &config, true).unwrap();
     assert_eq!(done.data["done"], json!({key: true}), "{}", done.data);
-    assert!(lamp_msgs::consent::read(&face, key).yes);
+    assert!(pai_msgs::consent::read(&face, key).yes);
 }
 
 /// #6543 meets #5500: desk noticing changes seen activity's file, which
@@ -1732,8 +1732,8 @@ fn a_desk_noticing_change_makes_an_older_consent_set_stale() {
     let folder = &config.consent;
     fs::create_dir_all(folder).unwrap();
     change::consent_boundary(&config).unwrap();
-    let key = lamp_msgs::consent::SEEN_ACTIVITY;
-    let file = lamp_msgs::consent::file_in(folder, key).unwrap();
+    let key = pai_msgs::consent::SEEN_ACTIVITY;
+    let file = pai_msgs::consent::file_in(folder, key).unwrap();
     let seen = rev_now(folder, key);
     let desk = |allow: bool, id: u64| {
         answer(
@@ -1760,7 +1760,7 @@ fn a_desk_noticing_off_alone_makes_an_older_consent_set_stale() {
     let folder = &config.consent;
     fs::create_dir_all(folder).unwrap();
     change::consent_boundary(&config).unwrap();
-    let key = lamp_msgs::consent::SEEN_ACTIVITY;
+    let key = pai_msgs::consent::SEEN_ACTIVITY;
     let seen = rev_now(folder, key);
     let (reply, _) = answer(
         &json!({"desk_noticing": {"allow": false, "request_id": 10}}).to_string(),
@@ -1771,7 +1771,7 @@ fn a_desk_noticing_off_alone_makes_an_older_consent_set_stale() {
     assert_ne!(rev_now(folder, key), seen);
     let (reply, _) = answer(&consent_line(key, true, &seen), &config, true);
     assert_eq!(reply["stale"], json!({key: false}), "{reply}");
-    assert!(!lamp_msgs::consent::file_in(folder, key).unwrap().exists());
+    assert!(!pai_msgs::consent::file_in(folder, key).unwrap().exists());
 }
 
 /// #6543, Heron's P2 on #7551: a desk noticing yes lands only with a
@@ -1787,7 +1787,7 @@ fn a_desk_noticing_yes_older_than_the_last_no_is_refused() {
     let folder = &config.consent;
     fs::create_dir_all(folder).unwrap();
     let file = folder.join("seen-activity.json");
-    let mark = lamp_msgs::consent::mark_in(folder);
+    let mark = pai_msgs::consent::mark_in(folder);
     let desk = |allow: bool, id: u64| {
         answer(
             &json!({"desk_noticing": {"allow": allow, "request_id": id}}).to_string(),
@@ -1796,7 +1796,7 @@ fn a_desk_noticing_yes_older_than_the_last_no_is_refused() {
         )
         .0
     };
-    let refused = json!({"refused": lamp_setup::change::DESK_OLDER});
+    let refused = json!({"refused": pai_setup::change::DESK_OLDER});
     // A yes, then an off: the yes resent (a QoS 1 resend) stays off.
     assert_eq!(desk(true, 100), json!({"done": {"seen_activity": true}}));
     assert_eq!(desk(false, 200), json!({"done": {"seen_activity": false}}));
@@ -1806,12 +1806,12 @@ fn a_desk_noticing_yes_older_than_the_last_no_is_refused() {
     // An off older than the mark still turns it off, and never lowers it.
     assert_eq!(desk(true, 300), json!({"done": {"seen_activity": true}}));
     assert_eq!(desk(false, 150), json!({"done": {"seen_activity": false}}));
-    assert_eq!(lamp_msgs::consent::read_mark(&mark), Some(300));
+    assert_eq!(pai_msgs::consent::read_mark(&mark), Some(300));
     assert_eq!(desk(true, 250), refused);
     // The lamp's own "no" (the voice's stop raises the mark to its now): a
     // yes the app sent before it is refused; one sent after it lands.
-    let stop = lamp_msgs::consent::now_unix_ms();
-    lamp_msgs::consent::raise_mark(&mark, stop).unwrap();
+    let stop = pai_msgs::consent::now_unix_ms();
+    pai_msgs::consent::raise_mark(&mark, stop).unwrap();
     assert_eq!(desk(true, stop - 1_000), refused);
     assert_eq!(desk(true, stop), refused);
     assert!(!file.exists());
@@ -1842,11 +1842,11 @@ fn a_desk_noticing_yes_older_than_the_last_no_is_refused() {
         desk(false, stop + 2),
         json!({"done": {"seen_activity": false}})
     );
-    assert_eq!(lamp_msgs::consent::read_mark(&mark), Some(stop + 2));
+    assert_eq!(pai_msgs::consent::read_mark(&mark), Some(stop + 2));
     fs::write(&mark, "garbled").unwrap();
     assert_eq!(
         desk(true, stop + 9),
-        json!({"refused": lamp_setup::change::DESK_MARK_UNREAD})
+        json!({"refused": pai_setup::change::DESK_MARK_UNREAD})
     );
     assert!(!file.exists());
 }
@@ -1862,12 +1862,12 @@ fn a_desk_noticing_yes_checked_before_a_stop_never_lands_after_it() {
     let folder = &config.consent;
     fs::create_dir_all(folder).unwrap();
     let file = folder.join("seen-activity.json");
-    let id = lamp_msgs::consent::now_unix_ms();
+    let id = pai_msgs::consent::now_unix_ms();
     let line = json!({"desk_noticing": {"allow": true, "request_id": id}}).to_string();
     let change = parse(&line, &config).unwrap();
     assert!(matches!(change, Change::DeskNoticing(true, checked) if checked == id));
     // The stop by voice, as `seen_yes` makes it.
-    let stop = lamp_msgs::consent::lock_mark(folder).unwrap();
+    let stop = pai_msgs::consent::lock_mark(folder).unwrap();
     stop.raise(id + 5).unwrap();
     let _ = fs::remove_file(&file);
     drop(stop);
@@ -1875,7 +1875,7 @@ fn a_desk_noticing_yes_checked_before_a_stop_never_lands_after_it() {
     assert_eq!(error.to_string(), change::DESK_OLDER);
     assert!(!file.exists());
     // A yes while the stop holds the lock waits, then is refused.
-    let held = lamp_msgs::consent::lock_mark(folder).unwrap();
+    let held = pai_msgs::consent::lock_mark(folder).unwrap();
     let line = json!({"desk_noticing": {"allow": true, "request_id": id + 10}}).to_string();
     std::thread::scope(|scope| {
         let yes = scope.spawn(|| answer(&line, &config, true).0);
@@ -1908,7 +1908,7 @@ fn a_desk_noticing_request_id_a_day_ahead_is_refused() {
     let folder = &config.consent;
     fs::create_dir_all(folder).unwrap();
     let file = folder.join("seen-activity.json");
-    let mark = lamp_msgs::consent::mark_in(folder);
+    let mark = pai_msgs::consent::mark_in(folder);
     let desk = |allow: bool, id: u64| {
         answer(
             &json!({"desk_noticing": {"allow": allow, "request_id": id}}).to_string(),
@@ -1917,8 +1917,8 @@ fn a_desk_noticing_request_id_a_day_ahead_is_refused() {
         )
         .0
     };
-    let now = lamp_msgs::consent::now_unix_ms();
-    let day = lamp_msgs::consent::REQUEST_AHEAD_MOST_MS;
+    let now = pai_msgs::consent::now_unix_ms();
+    let day = pai_msgs::consent::REQUEST_AHEAD_MOST_MS;
     assert_eq!(day, 86_400_000);
     // Microseconds, not milliseconds; a phone two days ahead.
     for ahead in [now * 1000, now + 2 * day] {
@@ -1928,31 +1928,31 @@ fn a_desk_noticing_request_id_a_day_ahead_is_refused() {
     // An off a day ahead still turns it off, the mark only to the lamp's now.
     fs::write(
         &file,
-        lamp_msgs::consent::bytes("seen_activity", 5, lamp_msgs::consent::BY_VOICE),
+        pai_msgs::consent::bytes("seen_activity", 5, pai_msgs::consent::BY_VOICE),
     )
     .unwrap();
-    let before = lamp_msgs::consent::now_unix_ms();
+    let before = pai_msgs::consent::now_unix_ms();
     assert_eq!(
         desk(false, now * 1000),
         json!({"done": {"seen_activity": false}})
     );
     assert!(!file.exists());
-    let raised = lamp_msgs::consent::read_mark(&mark).unwrap();
-    assert!(raised >= before && raised <= lamp_msgs::consent::now_unix_ms());
+    let raised = pai_msgs::consent::read_mark(&mark).unwrap();
+    assert!(raised >= before && raised <= pai_msgs::consent::now_unix_ms());
     // So a yes sent after it lands, and one within the day ahead too.
     assert_eq!(
         desk(true, raised + 1),
         json!({"done": {"seen_activity": true}})
     );
     assert_eq!(
-        desk(true, lamp_msgs::consent::now_unix_ms() + day - 60_000),
+        desk(true, pai_msgs::consent::now_unix_ms() + day - 60_000),
         json!({"done": {"seen_activity": true}})
     );
 }
 
 /// The consent folder's revision of `key`, as `consent.get` says it.
 fn rev_now(folder: &std::path::Path, key: &str) -> String {
-    lamp_msgs::consent::rev(folder, key, &lamp_msgs::consent::Revs::read(folder))
+    pai_msgs::consent::rev(folder, key, &pai_msgs::consent::Revs::read(folder))
 }
 
 /// A `consent.set` line from the app, as lamp-cloud hands it on.
@@ -2022,7 +2022,7 @@ fn a_corrupt_state_makes_every_old_rev_stale_and_a_fresh_get_works() {
     change::consent_boundary(&config).unwrap();
     let t0 = rev_now(folder, "face_expressions");
     let face = folder.join("face-expressions.json");
-    let state = folder.join(lamp_msgs::consent::STATE_FILE);
+    let state = folder.join(pai_msgs::consent::STATE_FILE);
     let (reply, _) = answer(&consent_line("face_expressions", true, &t0), &config, true);
     let t1 = rev_in(&reply, "face_expressions");
     fs::remove_file(&face).unwrap();
@@ -2049,7 +2049,7 @@ fn a_corrupt_state_makes_every_old_rev_stale_and_a_fresh_get_works() {
         true,
     );
     assert_eq!(reply["done"], json!({"face_expressions": true}));
-    assert!(lamp_msgs::consent::read(&face, "face_expressions").yes);
+    assert!(pai_msgs::consent::read(&face, "face_expressions").yes);
 }
 
 /// #5500, the reviewer's case 3: the state's fresh revision is kept before
@@ -2109,7 +2109,7 @@ fn a_retried_tap_is_stale_and_a_tap_after_a_get_applies() {
         done.unwrap().said,
         "the face expressions yes is on from the app"
     );
-    let kept = lamp_msgs::consent::read(&face, "face_expressions");
+    let kept = pai_msgs::consent::read(&face, "face_expressions");
     assert!(kept.yes && kept.by_app() && kept.rev.as_deref() == Some(r1.as_str()));
     let before = fs::read(&face).unwrap();
     let (reply, done) = answer(&consent_line("face_expressions", true, &t0), &config, true);
@@ -2123,7 +2123,7 @@ fn a_retried_tap_is_stale_and_a_tap_after_a_get_applies() {
     );
     assert_eq!(fs::read(&face).unwrap(), before);
     // A "no" at the lamp, through the shared take-back.
-    let gone = lamp_msgs::consent::hold(folder)
+    let gone = pai_msgs::consent::hold(folder)
         .unwrap()
         .take_back("face_expressions")
         .unwrap();
@@ -2155,14 +2155,14 @@ fn a_yes_and_a_no_at_the_lamp_after_a_get_make_its_rev_stale() {
     let t0 = rev_now(folder, "face_expressions");
     let (reply, _) = answer(&consent_line("face_expressions", true, &t0), &config, true);
     assert!(reply.get("done").is_some());
-    lamp_msgs::consent::hold(folder)
+    pai_msgs::consent::hold(folder)
         .unwrap()
         .take_back("face_expressions")
         .unwrap();
     let held_by_app = rev_now(folder, "face_expressions");
     {
-        let held = lamp_msgs::consent::hold(folder).unwrap();
-        held.keep_yes("face_expressions", 100, lamp_msgs::consent::BY_VOICE)
+        let held = pai_msgs::consent::hold(folder).unwrap();
+        held.keep_yes("face_expressions", 100, pai_msgs::consent::BY_VOICE)
             .unwrap();
         held.take_back("face_expressions").unwrap();
     }
@@ -2215,7 +2215,7 @@ fn a_no_while_already_off_still_makes_an_older_yes_stale() {
         json!({"stale": {"face_expressions": false}, "rev": {"face_expressions": after}})
     );
     // A replay of that off: stale, and nothing written.
-    let state = fs::read(folder.join(lamp_msgs::consent::STATE_FILE)).unwrap();
+    let state = fs::read(folder.join(pai_msgs::consent::STATE_FILE)).unwrap();
     let (reply, _) = answer(
         &consent_line("face_expressions", false, &pending),
         &config,
@@ -2223,12 +2223,12 @@ fn a_no_while_already_off_still_makes_an_older_yes_stale() {
     );
     assert!(reply.get("stale").is_some(), "{reply}");
     assert_eq!(
-        fs::read(folder.join(lamp_msgs::consent::STATE_FILE)).unwrap(),
+        fs::read(folder.join(pai_msgs::consent::STATE_FILE)).unwrap(),
         state
     );
     // A "no" at the lamp (the voice's shared take-back), already off.
     let pending = rev_now(folder, "face_expressions");
-    lamp_msgs::consent::take_back_at(&face, "face_expressions").unwrap();
+    pai_msgs::consent::take_back_at(&face, "face_expressions").unwrap();
     assert_ne!(rev_now(folder, "face_expressions"), pending);
     let (reply, _) = answer(
         &consent_line("face_expressions", true, &pending),
@@ -2250,7 +2250,7 @@ fn a_removed_state_never_lets_an_old_yes_apply() {
     let folder = &config.consent;
     fs::create_dir_all(folder).unwrap();
     change::consent_boundary(&config).unwrap();
-    let state = folder.join(lamp_msgs::consent::STATE_FILE);
+    let state = folder.join(pai_msgs::consent::STATE_FILE);
     let face = folder.join("face-expressions.json");
     // The reviewer's sequence: a get, a yes sent, a take-back held at the
     // lamp, the state removed, the yes replayed.
@@ -2261,7 +2261,7 @@ fn a_removed_state_never_lets_an_old_yes_apply() {
         true,
     );
     assert_eq!(reply["done"], json!({"face_expressions": true}));
-    lamp_msgs::consent::take_back_at(&face, "face_expressions").unwrap();
+    pai_msgs::consent::take_back_at(&face, "face_expressions").unwrap();
     fs::remove_file(&state).unwrap();
     assert_eq!(rev_now(folder, "face_expressions"), "unknown");
     for old in [seen.as_str(), "unknown", "none"] {
@@ -2330,7 +2330,7 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
     assert!(kept["at_unix_s"].as_u64().unwrap() > 1_700_000_000);
     // The folder's group, when it is not root's; 0600 when it is.
     let group = fs::metadata(folder).unwrap().gid();
-    let state = folder.join(lamp_msgs::consent::STATE_FILE);
+    let state = folder.join(pai_msgs::consent::STATE_FILE);
     for file in [&face, &state] {
         assert_eq!(mode(file), if group == 0 { 0o600 } else { 0o640 });
         if group != 0 {
@@ -2406,7 +2406,7 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
         &config,
         true,
     );
-    assert_eq!(reply, json!({"refused": lamp_msgs::consent::REV_REFUSED}));
+    assert_eq!(reply, json!({"refused": pai_msgs::consent::REV_REFUSED}));
     assert_eq!(fs::read_dir(folder).unwrap().count(), 0);
     // Off, refused as every change is.
     let (reply, _) = answer(
@@ -2419,10 +2419,7 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
     // Where the product keeps them, and the unit may write there.
     let own: Config =
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
-    assert_eq!(
-        own.consent,
-        std::path::Path::new(lamp_msgs::consent::FOLDER)
-    );
+    assert_eq!(own.consent, std::path::Path::new(pai_msgs::consent::FOLDER));
     let unit = include_str!("../../../../deploy/product/lamp-setup-change@.service");
     assert!(
         unit.lines().any(|line| line.starts_with("ReadWritePaths=")
@@ -2432,12 +2429,12 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     // The app's desk noticing mark too (Twelve's P2 on #7551): kept, a
     // mark from a clock far ahead would refuse every yes after a reset.
-    let names = lamp_msgs::consent::FILES
+    let names = pai_msgs::consent::FILES
         .map(|(_, name)| name)
         .into_iter()
-        .chain([lamp_msgs::consent::SEEN_ACTIVITY_MARK]);
+        .chain([pai_msgs::consent::SEEN_ACTIVITY_MARK]);
     for name in names {
-        let path = format!("{}/{name}", lamp_msgs::consent::FOLDER);
+        let path = format!("{}/{name}", pai_msgs::consent::FOLDER);
         assert!(
             plan["wipe"].as_array().unwrap().iter().any(|w| *w == path),
             "{path} is not wiped"
@@ -2480,7 +2477,7 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
         assert_eq!(mode(&path), 0o600);
         assert_eq!(mode(path.parent().unwrap()), 0o700);
         assert_eq!(
-            lamp_msgs::privacy_light::read(&path).name(),
+            pai_msgs::privacy_light::read(&path).name(),
             look,
             "the readers' own reader agrees"
         );
@@ -2520,7 +2517,7 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
         own.privacy_light,
-        std::path::Path::new(lamp_msgs::privacy_light::PATH)
+        std::path::Path::new(pai_msgs::privacy_light::PATH)
     );
     let unit = include_str!("../../../../deploy/product/lamp-setup-change@.service");
     assert!(unit.lines().any(
@@ -2543,7 +2540,7 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
 /// by hand (standard input not a socket) may, as for every change.
 #[test]
 fn only_lamp_clouds_own_process_may_ask_the_privacy_light() {
-    use lamp_setup::keys::Peer;
+    use pai_setup::keys::Peer;
     const LAMPOS: u32 = 990;
     let peer = |uid, cgroup: &str| Peer {
         uid,

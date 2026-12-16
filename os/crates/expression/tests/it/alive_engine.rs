@@ -1,7 +1,7 @@
 //! The idle layer, sleep and waking (task 36, #714), through the engine,
 //! with the catalogue offered for lamp-4ace (`alive-behaviours.json`).
-use lamp_expression::{Catalogue, Engine, Input, LEAN, Output};
-use lamp_msgs::{
+use pai_expression::{Catalogue, Engine, Input, LEAN, Output};
+use pai_msgs::{
     BodyOffsets, ClockStamp, ControlGesture, ControlIntent, ControlSource, Face, Faces, Gesture,
     JointState, Light, NameHeard, PersonActivity, Room, RoomState, ScheduleDue, ScheduleNotice,
     Speech, SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
@@ -1546,7 +1546,7 @@ fn successful_first_and_repeated_name_wakes_need_only_the_next_planner_tick() {
 /// The head (#711): what `--touch` Controls says of a hand on it.
 mod head {
     use super::*;
-    use lamp_msgs::{
+    use pai_msgs::{
         MuteReason, TouchEvent, TouchGesture, TouchIntent, TouchSource, TouchSourceState,
         TouchState, VoiceMute,
     };
@@ -1699,7 +1699,7 @@ mod head {
         for _ in 0..30 {
             let now = asked(&stroked.with_hand(None, TICK)).head_roll;
             // The easing is at most 1.5 times as steep as a straight line.
-            let most = 1.5 * LEAN.head_roll * TICK as f64 / lamp_expression::LEAN_OUT_US as f64;
+            let most = 1.5 * LEAN.head_roll * TICK as f64 / pai_expression::LEAN_OUT_US as f64;
             assert!(roll - now <= most + 1e-12, "{roll} {now}");
             roll = now;
         }
@@ -1908,7 +1908,7 @@ mod head {
     fn a_tap_on_an_awake_lamp_looks_up_at_once_for_two_seconds_and_settles_slowly() {
         let (mut tapped, mut plain) = twins(vec![]);
         tapped.head(TouchGesture::Tap, 5, 200_000);
-        let pitch = lamp_expression::LOOK_UP.head_pitch;
+        let pitch = pai_expression::LOOK_UP.head_pitch;
         // Up within the moment of the hum: all the way by 160 ms.
         let first = looks(&mut tapped, &mut plain, 8);
         assert!(first.iter().all(|(_, _, named)| *named));
@@ -1944,7 +1944,7 @@ mod head {
         // A face near the top of the picture (its centre at -0.8).
         let (mut tapped, mut plain) = twins(vec![face(0.4, 0.0, 0.2)]);
         tapped.head(TouchGesture::Tap, 5, 200_000);
-        let wanted = lamp_expression::LOOK_UP.head_pitch - 0.8 * lamp_expression::LOOK_UP_TOWARD;
+        let wanted = pai_expression::LOOK_UP.head_pitch - 0.8 * pai_expression::LOOK_UP_TOWARD;
         let up = limited(&mut tapped, &mut plain, 20, wanted);
         assert!((up[19].0 - up[19].1).abs() < 1e-6, "{up:?}");
         assert!(up.iter().all(|(_, _, yaw, _)| *yaw == 0.0));
@@ -1969,7 +1969,7 @@ mod head {
         }
         let thinking = looks(&mut tapped, &mut plain, 30);
         // Thinking: it eases down at once and is level within half a second.
-        assert!(thinking[0].0 > lamp_expression::LOOK_UP.head_pitch);
+        assert!(thinking[0].0 > pai_expression::LOOK_UP.head_pitch);
         assert!(thinking[29].0.abs() < 1e-9 && !thinking[29].2);
     }
 
@@ -2004,7 +2004,7 @@ mod head {
     fn a_touch_on_the_head_looks_up_within_300_ms_and_a_kept_hand_lets_it_go() {
         let (mut tapped, mut plain) = twins(vec![]);
         tapped.head(TouchGesture::Touch, 5, 20_000);
-        let pitch = lamp_expression::LOOK_UP.head_pitch;
+        let pitch = pai_expression::LOOK_UP.head_pitch;
         let first = looks(&mut tapped, &mut plain, 8);
         assert!(first.iter().all(|(_, _, named)| *named), "{first:?}");
         assert!((first[7].0 - pitch).abs() < 1e-9, "{first:?}");
@@ -2032,7 +2032,7 @@ mod head {
         for lamp in [&mut tapped, &mut plain] {
             lamp.voice(Voice::Listening);
         }
-        let pitch = lamp_expression::LOOK_UP.head_pitch;
+        let pitch = pai_expression::LOOK_UP.head_pitch;
         let up = limited(&mut tapped, &mut plain, 8, pitch);
         assert!(up.iter().all(|(_, _, _, named)| *named), "{up:?}");
         assert!((up[7].0 - up[7].1).abs() < 1e-9, "{up:?}");

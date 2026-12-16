@@ -633,7 +633,7 @@ pub(crate) fn set_installed_here(here: Option<std::path::PathBuf>) {
 /// [`Conversations::of`] gives them), the one skill a model's run in
 /// `request` may be taken as named by (#10046, gap U2, the owner's yes on
 /// #9961: right after a make, "Run that new skill now" was refused
-/// `lamp_skills::NOT_NAMED`, as the heard words named no skill in full,
+/// `pai_skills::NOT_NAMED`, as the heard words named no skill in full,
 /// #8475). No words are matched: within the window, any model's run of it
 /// on a heard line of the owner counts ([`run_named_here`]). None with
 /// nothing made, and none when the newest make was made in `request`

@@ -15,7 +15,7 @@ use std::io::{BufRead, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
-use lamp_body::moves::Move;
+use pai_body::moves::Move;
 use serde::Deserialize;
 
 /// The folder in the state folder the computers' moves are kept in.
@@ -313,7 +313,7 @@ mod tests {
     use super::*;
 
     /// What the door holds a computer's move to today.
-    const CHECK: fn(&Move) -> Result<(), String> = lamp_body::moves::check;
+    const CHECK: fn(&Move) -> Result<(), String> = pai_body::moves::check;
 
     fn tar_of(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut builder = tar::Builder::new(Vec::new());

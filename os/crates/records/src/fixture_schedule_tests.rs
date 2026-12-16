@@ -3,7 +3,7 @@ use crate::{
     fixture_protocol::{Bootstrap, Channel, Checked, HOST_WAIT, Outcome, PERIOD_NS, Step, VERSION},
     fixture_schedule::Schedule,
 };
-use lamp_msgs::Diagnostic;
+use pai_msgs::Diagnostic;
 use std::{
     fs::{self, File},
     io::Read,
@@ -279,12 +279,12 @@ fn zero_wait_and_changed_host_lifetime_cannot_acknowledge_a_cycle() {
 fn actual_first_and_due_factories_must_finish_before_checked_or_event() {
     let scratch = Scratch::new();
     let (path, mut config) = scratch.config();
-    let bus = lamp_bus::Bus::new(&config.bus_root).unwrap();
+    let bus = pai_bus::Bus::new(&config.bus_root).unwrap();
     let mut first = bus
         .subscribe_typed(Diagnostic::TOPIC, "first", Diagnostic::TYPE)
         .unwrap();
     let second_root = scratch.0.join("other");
-    let second_bus = lamp_bus::Bus::new(&second_root).unwrap();
+    let second_bus = pai_bus::Bus::new(&second_root).unwrap();
     let mut second = second_bus
         .subscribe_typed(Diagnostic::TOPIC, "next", Diagnostic::TYPE)
         .unwrap();
@@ -345,7 +345,7 @@ fn actual_first_and_due_factories_must_finish_before_checked_or_event() {
 fn real_construction_failure_can_only_recover_on_the_original_next_due() {
     let scratch = Scratch::new();
     let (path, config) = scratch.config();
-    let bus = lamp_bus::Bus::new(&config.bus_root).unwrap();
+    let bus = pai_bus::Bus::new(&config.bus_root).unwrap();
     let mut listener = bus
         .subscribe_typed(Diagnostic::TOPIC, "recover", Diagnostic::TYPE)
         .unwrap();

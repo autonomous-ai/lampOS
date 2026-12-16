@@ -1,4 +1,4 @@
-use lamp_surround::{configuration::Generation, owner::*, reset, setup, startup, update};
+use pai_surround::{configuration::Generation, owner::*, reset, setup, startup, update};
 use std::{
     fs,
     os::unix::fs::{PermissionsExt, symlink},

@@ -4,12 +4,12 @@
 //! before its end (4,113 asks),
 //! the joints read at the ask and then every 50 ms as the eyes read them, a
 //! frame every 33 ms. Counts the waits that reach the 2 s cap.
-//! `FULL_LOOK_REPLAY=1 cargo test -p lamp-eyes --test full_look_replay -- --nocapture`
+//! `FULL_LOOK_REPLAY=1 cargo test -p pai-eyes --test full_look_replay -- --nocapture`
 //! also prints every ask's wait. lamp-06c1's V1 roll
 //! (`v1-moves-lamp-06c1-20261016`) is replayed the same way.
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lamp_eyes::full_look::{Head, SETTLE_AT_MOST_US, Wanted, head_of};
-use lamp_msgs::JointState;
+use pai_eyes::full_look::{Head, SETTLE_AT_MOST_US, Wanted, head_of};
+use pai_msgs::JointState;
 
 const LAMP_52E6: &str = "look-at-name-lamp-52e6-20261014/body_joint_states.jsonl";
 const LAMP_06C1: &str = "v1-moves-lamp-06c1-20261016/roll-body_joint_states.jsonl";

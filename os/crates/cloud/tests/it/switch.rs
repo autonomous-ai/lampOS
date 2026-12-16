@@ -195,7 +195,7 @@ fn the_photo_folder_the_unit_may_write_is_the_one_made_at_boot() {
 
 /// #7659: the attachments folder lamp-cloud's unit may write is the one the
 /// product's tmpfiles makes at boot (tmpfs, `lampos`'s at 0700), the one
-/// `lamp_msgs::AttachRef::DIR` names, and no unit's own runtime folder.
+/// `pai_msgs::AttachRef::DIR` names, and no unit's own runtime folder.
 #[test]
 fn the_attachments_folder_the_unit_may_write_is_the_one_made_at_boot() {
     let writable: Vec<&str> = UNIT
@@ -203,7 +203,7 @@ fn the_attachments_folder_the_unit_may_write_is_the_one_made_at_boot() {
         .filter_map(|line| line.strip_prefix("ReadWritePaths="))
         .flat_map(str::split_whitespace)
         .collect();
-    assert_eq!(lamp_msgs::AttachRef::DIR, "/run/lampos-attachments");
+    assert_eq!(pai_msgs::AttachRef::DIR, "/run/lampos-attachments");
     assert!(
         writable.contains(&"-/run/lampos-attachments"),
         "{writable:?}"
@@ -256,7 +256,7 @@ fn the_unit_may_reach_lamp_voices_app_make_socket() {
         .collect();
     assert!(writable.contains(&"-/run/lampos-app-make"), "{writable:?}");
     assert_eq!(
-        std::path::Path::new(lamp_cloud::make_skill::SOCKET).parent(),
+        std::path::Path::new(pai_cloud::make_skill::SOCKET).parent(),
         Some(std::path::Path::new("/run/lampos-app-make"))
     );
 }
@@ -311,12 +311,12 @@ fn the_unit_names_memorys_forget_socket_for_its_own_group() {
     let socket = flag("--forget-socket").expect("memory opens no forget socket");
     let given = format!(
         "Environment={}={socket}",
-        lamp_cloud::faces::MEMORY_ENVIRONMENT
+        pai_cloud::faces::MEMORY_ENVIRONMENT
     );
     assert!(UNIT.lines().any(|line| line == given), "{given}");
     let group = flag("--forget-group").unwrap();
     assert!(UNIT.lines().any(|line| line == format!("Group={group}")));
-    let eyes = lamp_cloud::faces::Eyes::from(|name| match name {
+    let eyes = pai_cloud::faces::Eyes::from(|name| match name {
         "LAMP_EYES_WHO_SOCKET" => Some("/run/lampos-eyes/who.sock".to_owned()),
         "LAMP_MEMORY_FORGET_SOCKET" => Some(socket.clone()),
         _ => None,

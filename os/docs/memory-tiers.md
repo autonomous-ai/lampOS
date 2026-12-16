@@ -207,7 +207,7 @@ runner; a library cannot erase bytes copied by a caller.
 Build the isolated adapter from the repository root with its exact revision:
 
 ```sh
-LAMP_MEMORY_TIERS_REVISION=$(git rev-parse HEAD) cargo build --manifest-path os/Cargo.toml -p lamp-memory-tiers --bin lamp-memory-tiers-arm
+LAMP_MEMORY_TIERS_REVISION=$(git rev-parse HEAD) cargo build --manifest-path os/Cargo.toml -p pai-memory-tiers --bin lamp-memory-tiers-arm
 ```
 
 A source-only build can set the same variable from its recorded source manifest.
@@ -311,8 +311,8 @@ Run from `os/`:
 
 ```sh
 cargo fmt --all --check
-cargo clippy -p lamp-memory-tiers --all-targets -- -D warnings
-cargo test -p lamp-memory-tiers
+cargo clippy -p pai-memory-tiers --all-targets -- -D warnings
+cargo test -p pai-memory-tiers
 cargo build --workspace
 ```
 

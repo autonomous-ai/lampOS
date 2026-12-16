@@ -180,7 +180,7 @@ fn a_queued_make_that_failed_with_no_line_says_one_through_the_real_path() {
     if crate::person::private_room() {
         return;
     }
-    let make = |request: &str| lamp_gemini::ToolCall {
+    let make = |request: &str| pai_gemini::ToolCall {
         id: "c1".into(),
         name: crate::made_skill::MAKE.into(),
         args: serde_json::json!({ "request": request, "label": "gold price" }),

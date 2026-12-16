@@ -1,11 +1,11 @@
 //! An app's live context line, told to the voice (#7415, App Only's part of
 //! the first builder's 16:45 split; the lines themselves are #8068's
-//! [`lamp_msgs::app_fact::ContextLines`]).
+//! [`pai_msgs::app_fact::ContextLines`]).
 //!
 //! A Store app or a paired computer may give Lamp one short live line while
 //! its session runs ("set 2 of 3, 7 squats"). The voice tells it beside the
 //! person's line, as #7900's short-lived Apple Health note is told: a
-//! quoted note with its source ([`lamp_msgs::app_fact::context_note`]),
+//! quoted note with its source ([`pai_msgs::app_fact::context_note`]),
 //! never the lamp's own instructions, so an app's words can't call a tool
 //! or change a setting by themselves.
 //!
@@ -22,7 +22,7 @@
 //! The writer is lamp-control's `apps.context` (`docs/apps.md`): the door
 //! checks the app's grant, its words, the privacy switch and the rate, and
 //! tells each line, or its clear, on `apps/context`
-//! ([`lamp_msgs::app_fact::AppContext`]); [`start`] reads it here and calls
+//! ([`pai_msgs::app_fact::AppContext`]); [`start`] reads it here and calls
 //! [`set`] or [`clear`]. The door tells a clear when the app's last
 //! connection closes (it stopped, was updated or removed).
 //!
@@ -39,13 +39,13 @@
 //! The say plays in the coordinator and the model runs in the second-route
 //! worker, another process (#8422, Second's finding on #6000): the
 //! coordinator keeps nothing itself and publishes each say played whole on
-//! `apps/said` ([`played`], [`lamp_msgs::app_fact::AppSaid`]); the worker's
+//! `apps/said` ([`played`], [`pai_msgs::app_fact::AppSaid`]); the worker's
 //! [`start_telling`] reads it and keeps it ([`said`]) under its own privacy
 //! reading. A say cut short is never published.
 //!
 //! Off unless the service's environment says `LAMP_APP_MEMORY=on`. With it
 //! off nothing is told, kept or refused here, and nothing reads the bus.
-use lamp_msgs::app_fact::{AppContext, AppSaid, ContextLines, Refused, Source};
+use pai_msgs::app_fact::{AppContext, AppSaid, ContextLines, Refused, Source};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -85,7 +85,7 @@ pub const SAID_FOR_MS: u64 = 2 * 60 * 1000;
 /// The most of an app's spoken line told, in characters; a longer one is
 /// cut at a word and ends in "…" (`apps/said`'s bound, one copy in
 /// `lamp-msgs`).
-pub const SAID_MOST_CHARS: usize = lamp_msgs::app_fact::SAID_MOST_CHARS;
+pub const SAID_MOST_CHARS: usize = pai_msgs::app_fact::SAID_MOST_CHARS;
 
 /// What each app said last: its name, its words, told until when (Unix ms).
 static SAID: Mutex<std::collections::BTreeMap<Source, (String, String, u64)>> =
@@ -107,15 +107,15 @@ pub fn said(source: Source, name: &str, words: &str, now: u64, private: bool) {
         return;
     }
     // Tidied and bounded again, as the bus's check holds them
-    // ([`lamp_msgs::app_fact::said_words`], at most [`SAID_MOST_CHARS`]).
-    let words = lamp_msgs::app_fact::said_words(words);
+    // ([`pai_msgs::app_fact::said_words`], at most [`SAID_MOST_CHARS`]).
+    let words = pai_msgs::app_fact::said_words(words);
     if words.is_empty() {
         return;
     }
     // The title is the installed manifest's, but outside the quotes: tidied
     // as the words are, so that holds by code too (the first builder's P3 on
     // #8422).
-    let name = lamp_msgs::app_fact::said_name(name);
+    let name = pai_msgs::app_fact::said_name(name);
     if let Ok(mut said) = SAID.lock() {
         said.insert(source, (name, words, now.saturating_add(SAID_FOR_MS)));
     }
@@ -123,7 +123,7 @@ pub fn said(source: Source, name: &str, words: &str, now: u64, private: bool) {
 
 /// `apps/said`'s publisher in the coordinator, with the bus root it was made
 /// on: made at the first say played, none while the bus can't be reached.
-static OUT: Mutex<Option<(std::path::PathBuf, lamp_bus::Publisher)>> = Mutex::new(None);
+static OUT: Mutex<Option<(std::path::PathBuf, pai_bus::Publisher)>> = Mutex::new(None);
 
 #[cfg(test)]
 thread_local! {
@@ -166,8 +166,8 @@ pub fn played(source: &Source, name: &str, words: &str) {
     };
     let line = AppSaid {
         app: app.to_owned(),
-        name: lamp_msgs::app_fact::said_name(name),
-        words: lamp_msgs::app_fact::said_words(words),
+        name: pai_msgs::app_fact::said_name(name),
+        words: pai_msgs::app_fact::said_words(words),
     };
     if line.check().is_err() {
         return;
@@ -179,7 +179,7 @@ pub fn played(source: &Source, name: &str, words: &str) {
         return;
     };
     if out.as_ref().is_none_or(|(made_on, _)| *made_on != root) {
-        *out = match lamp_bus::Bus::new(&root).and_then(|bus| {
+        *out = match pai_bus::Bus::new(&root).and_then(|bus| {
             bus.publisher_declared(AppSaid::TOPIC, &AppSaid::declaration(), "voice")
         }) {
             Ok(publisher) => Some((root, publisher)),
@@ -190,7 +190,7 @@ pub fn played(source: &Source, name: &str, words: &str) {
         };
     }
     if let Some((_, publisher)) = out.as_mut() {
-        match publisher.publish_json(lamp_ipc::monotonic_us(), &line) {
+        match publisher.publish_json(pai_ipc::monotonic_us(), &line) {
             Ok(_) => eprintln!(
                 "lamp-voice: app {}: a spoken line told to the worker",
                 line.app
@@ -303,7 +303,7 @@ pub fn apply(line: &AppContext, now: u64, private: bool) -> Result<(), Refused> 
 /// Reads `apps/context` on the bus at `root` on a thread of its own and
 /// hands each well-formed line to `told`. A part that can't start is said.
 pub fn start(root: &Path, told: impl Fn(&AppContext) + Send + 'static) {
-    let Ok(bus) = lamp_bus::Bus::new(root) else {
+    let Ok(bus) = pai_bus::Bus::new(root) else {
         eprintln!("lamp-voice: no app's context line is told: the bus can't be reached");
         return;
     };
@@ -343,7 +343,7 @@ pub fn start(root: &Path, told: impl Fn(&AppContext) + Send + 'static) {
 /// each well-formed line to `told`, as [`start`] does `apps/context`.
 /// `false`: it didn't start (said), and may be tried again.
 pub fn start_said(root: &Path, told: impl Fn(&AppSaid) + Send + 'static) -> bool {
-    let Ok(bus) = lamp_bus::Bus::new(root) else {
+    let Ok(bus) = pai_bus::Bus::new(root) else {
         eprintln!("lamp-voice: no app's spoken line is told yet: the bus can't be reached");
         return false;
     };
@@ -625,7 +625,7 @@ pub const NOT_KEPT_LINE: &str =
 /// In place of running `call`: a `remember` whose `text` carries a live
 /// line's words is refused, so a "remember that" keeps only the person's
 /// own words. `None`: run it.
-pub fn keeps_a_line(call: &lamp_gemini::ToolCall, now: u64) -> Option<serde_json::Value> {
+pub fn keeps_a_line(call: &pai_gemini::ToolCall, now: u64) -> Option<serde_json::Value> {
     if !on() || call.name != crate::remember::REMEMBER {
         return None;
     }
@@ -680,8 +680,8 @@ mod tests {
         set(coach(), "Gym Coach", line, for_ms, now, false).unwrap();
     }
 
-    fn remember(text: &str) -> lamp_gemini::ToolCall {
-        lamp_gemini::ToolCall {
+    fn remember(text: &str) -> pai_gemini::ToolCall {
+        pai_gemini::ToolCall {
             id: String::new(),
             name: crate::remember::REMEMBER.into(),
             args: json!({"text": text}),
@@ -977,7 +977,7 @@ mod tests {
         start(&base.join("bus"), move |line| {
             let _ = heard.send(line.clone());
         });
-        let bus = lamp_bus::Bus::new(base.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(base.join("bus")).unwrap();
         let mut door = bus
             .publisher_declared(AppContext::TOPIC, &AppContext::declaration(), "control")
             .unwrap();
@@ -985,7 +985,7 @@ mod tests {
         let begun = std::time::Instant::now();
         let line = loop {
             let at = std::time::Instant::now();
-            door.publish_json(lamp_ipc::monotonic_us(), &sent).unwrap();
+            door.publish_json(pai_ipc::monotonic_us(), &sent).unwrap();
             if let Ok(line) = lines.recv_timeout(Duration::from_millis(200)) {
                 eprintln!("apps/context to the voice's writer: {:?}", at.elapsed());
                 assert!(at.elapsed() < Duration::from_millis(100));
@@ -1015,7 +1015,7 @@ mod tests {
         let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let root = std::path::PathBuf::from(format!("/tmp/lvsaid-{}-{mode}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        lamp_bus::Bus::new(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",

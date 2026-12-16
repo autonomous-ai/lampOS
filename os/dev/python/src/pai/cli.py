@@ -64,7 +64,7 @@ _ONCE_WITHIN = 5.0
 # it refused it.
 _OUT_WITHIN = 5.0
 _REFUSAL_WITHIN = 0.5
-# A robot's own name, as its label says and avahi announces it (lampOS docs/setup.md).
+# A robot's own name, as its label says and avahi announces it (PhysicalAI docs/setup.md).
 _LAMP_NAME = re.compile(r"lamp-[0-9a-z]{4}")
 _NO_NAME = (
     "Use the name on your robot's label or run pai robots. "

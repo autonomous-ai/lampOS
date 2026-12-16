@@ -1,12 +1,12 @@
 //! Every skill folder in `os/skills/` against its own recordings, the
 //! loader's refusals, and the program on a real bus with the body's and the
 //! actions part's sockets stood in for.
-use lamp_bus::Bus;
-use lamp_msgs::{
+use pai_bus::Bus;
+use pai_msgs::{
     BodyGesture, Faces, GestureState, Hand, Light, LightPattern, LightRequest, PatternKind,
     Priority, SkillEvent, SkillStage, Speech, VoiceState,
 };
-use lamp_skills::{
+use pai_skills::{
     Admission, BODY_STEP_US, CLIP_GAP_US, Call, Engine, Permissions, SkillKind, clip_us, load,
     load_all, read_recordings, run_tests, run_tests_at, tools_file,
 };
@@ -329,7 +329,7 @@ fn repo_skill_with(dir: &Path, name: &str, from: &str, to: &str) -> PathBuf {
 /// as each pet ends and still going as head pat's line begins.
 #[test]
 fn head_pat_wiggle_is_small_quick_and_the_bases_alone() {
-    use lamp_body::moves::{FARTHEST, FASTEST, check, read};
+    use pai_body::moves::{FARTHEST, FASTEST, check, read};
     let skill = skills_root().join("head-pat-wiggle");
     assert_eq!(load(&skill).unwrap().kind, SkillKind::Core);
     let wiggle = read(&skill.join("moves/pat-wiggle.json")).unwrap();
@@ -495,7 +495,7 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     for name in names {
         copy(&skills_root().join(name), &root.path().join(name));
     }
-    let (installed, errors) = lamp_skills::load_all(root.path());
+    let (installed, errors) = pai_skills::load_all(root.path());
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(installed.len(), names.len());
     for name in names {
@@ -511,7 +511,7 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
         &skills_root().join("sit-back"),
         &root.path().join("sit-back"),
     );
-    let (live, errors) = lamp_skills::load_all(root.path());
+    let (live, errors) = pai_skills::load_all(root.path());
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(
         live.iter()
@@ -523,7 +523,7 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
 
 #[test]
 fn every_skill_folder_says_its_kind_and_version() {
-    let skills: Vec<_> = lamp_skills::load_each(&skills_root())
+    let skills: Vec<_> = pai_skills::load_each(&skills_root())
         .into_iter()
         .map(|(folder, skill)| skill.unwrap_or_else(|why| panic!("{}: {why}", folder.display())))
         .collect();
@@ -890,7 +890,7 @@ fn a_read_step_reads_only_what_its_permissions_list() {
             .map(String::as_str),
         Some("read")
     );
-    let step = lamp_skills::service_read::ReadStep {
+    let step = pai_skills::service_read::ReadStep {
         service: "google_calendar".into(),
         what: "events".into(),
         day: Some("tomorrow".into()),
@@ -1311,7 +1311,7 @@ fn a_tool_is_one_skills_a_core_skills_first() {
         "dance"
     );
     // The list says so too, as the program loads them.
-    let listed = lamp_skills::package::list(&skills).unwrap();
+    let listed = pai_skills::package::list(&skills).unwrap();
     let line = listed
         .lines()
         .find(|line| line.starts_with("a-dance "))
@@ -1336,7 +1336,7 @@ fn a_tool_is_one_skills_a_core_skills_first() {
         ["b-wiggle"]
     );
     assert_eq!(errors.len(), 2);
-    let inventory = lamp_skills::load_each(&skills);
+    let inventory = pai_skills::load_each(&skills);
     assert!(inventory.iter().any(|(_, result)| {
         result
             .as_ref()
@@ -1443,7 +1443,7 @@ fn the_permissions_refuse_every_call_and_action_they_do_not_give() {
         ),
         (Call::Say("Hello.".into()), "speak"),
         (
-            Call::Words(lamp_skills::Words {
+            Call::Words(pai_skills::Words {
                 words: "Hello.".into(),
                 exact: true,
                 priority: 8,
@@ -1455,7 +1455,7 @@ fn the_permissions_refuse_every_call_and_action_they_do_not_give() {
             "speak",
         ),
         (Call::Cue, "speak"),
-        (Call::SayFrom(lamp_skills::Source::Tasks, Some(3)), "speak"),
+        (Call::SayFrom(pai_skills::Source::Tasks, Some(3)), "speak"),
         (
             Call::Sound {
                 name: "ding".into(),
@@ -1465,24 +1465,24 @@ fn the_permissions_refuse_every_call_and_action_they_do_not_give() {
         ),
         (Call::Look, "camera"),
         (
-            Call::Rest(lamp_skills::routine::Rest {
-                op: lamp_msgs::ExpressionRestOp::Rest,
+            Call::Rest(pai_skills::routine::Rest {
+                op: pai_msgs::ExpressionRestOp::Rest,
                 resettle: None,
-                during: Some(lamp_skills::daily::Window::parse("22:00", "06:00").unwrap()),
+                during: Some(pai_skills::daily::Window::parse("22:00", "06:00").unwrap()),
             }),
             "body",
         ),
         (
-            Call::Rest(lamp_skills::routine::Rest {
-                op: lamp_msgs::ExpressionRestOp::Wake,
+            Call::Rest(pai_skills::routine::Rest {
+                op: pai_msgs::ExpressionRestOp::Wake,
                 resettle: None,
                 during: None,
             }),
             "body",
         ),
         (
-            Call::Rest(lamp_skills::routine::Rest {
-                op: lamp_msgs::ExpressionRestOp::Cancel,
+            Call::Rest(pai_skills::routine::Rest {
+                op: pai_msgs::ExpressionRestOp::Cancel,
                 resettle: None,
                 during: None,
             }),
@@ -1517,7 +1517,7 @@ fn the_permissions_refuse_every_call_and_action_they_do_not_give() {
     };
     assert_eq!(lit.refuses_reading("voice/state"), None);
     assert!(lit.refuses_reading("voice/heard").is_some());
-    for name in lamp_skills::LIGHT_ACTIONS {
+    for name in pai_skills::LIGHT_ACTIONS {
         assert!(none.refuses_action(name).unwrap().contains("light = true"));
         assert_eq!(lit.refuses_action(name), None);
     }
@@ -2271,7 +2271,7 @@ fn with_the_switch_a_skills_light_is_asked_of_the_ring_and_the_persons_never_tou
     );
     assert_eq!(asked.light, Light::new(true, "warm", 5).unwrap());
     assert_eq!(back.light, asked.light);
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     assert!(!back.claim.holds_at("boot-test", now), "{back:?}");
     assert!(asked.claim.until_us > back.claim.until_us);
 
@@ -2980,7 +2980,7 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
         &with(&format!("above = 7199\nsooner = [{drank}]"), all),
     ))
     .unwrap();
-    let allowed = |skill: &lamp_skills::Skill, drank_seen: u32| {
+    let allowed = |skill: &pai_skills::Skill, drank_seen: u32| {
         let mut engine = Engine::new(vec![skill.clone()], true);
         let _yes = seen_more_yes(&mut engine, &["comfort"]);
         engine.observe(
@@ -4175,12 +4175,12 @@ fn through_and_broken_by_are_refused_where_they_mean_nothing() {
         assert!(error.contains(why), "{test}: {error}");
     }
     assert_eq!(
-        lamp_skills::BROKEN_BY,
+        pai_skills::BROKEN_BY,
         [
-            lamp_msgs::Speech::TOPICS[0],
-            lamp_msgs::NameHeard::TOPIC,
-            lamp_msgs::Hand::TOPIC,
-            lamp_msgs::TouchEvent::TOPIC
+            pai_msgs::Speech::TOPICS[0],
+            pai_msgs::NameHeard::TOPIC,
+            pai_msgs::Hand::TOPIC,
+            pai_msgs::TouchEvent::TOPIC
         ]
     );
 }
@@ -4869,7 +4869,7 @@ fn one_action_reply(
         match listener.accept() {
             Ok((stream, _)) => break stream,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                lamp_ipc::readable(&listener, left.min(SLICE))?;
+                pai_ipc::readable(&listener, left.min(SLICE))?;
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(error),
@@ -5440,11 +5440,7 @@ fn asking_with_env(
 /// and `leave`: gone again at once. When the face was published: just
 /// before, for a lower bound (the program may ask before the publish
 /// returns), and just after, for an upper one.
-fn a_face_appears(
-    eyes: &mut lamp_bus::Publisher,
-    clock: &Clock,
-    leave: bool,
-) -> (Instant, Instant) {
+fn a_face_appears(eyes: &mut pai_bus::Publisher, clock: &Clock, leave: bool) -> (Instant, Instant) {
     eyes.publish_json(1, &serde_json::json!({"faces": []}))
         .unwrap();
     clock.skip(Duration::from_millis(1_300));
@@ -5460,7 +5456,7 @@ fn a_face_appears(
 }
 
 /// The next `answered` event, within `deadline`.
-fn next_answer(events: &mut lamp_bus::Subscriber, deadline: Instant) -> SkillEvent {
+fn next_answer(events: &mut pai_bus::Subscriber, deadline: Instant) -> SkillEvent {
     while Instant::now() < deadline {
         if let Some(message) = events.recv(Duration::from_millis(100)).unwrap() {
             let event: SkillEvent = message.parse().unwrap();
@@ -5509,7 +5505,7 @@ fn asking_the_policy_a_skill_acts_only_on_a_say_now_that_names_its_ask() {
         let mut decisions = policy
             .publisher_declared(
                 "policy/decisions",
-                &lamp_msgs::Decision::declaration(),
+                &pai_msgs::Decision::declaration(),
                 "policy",
             )
             .unwrap();
@@ -5614,7 +5610,7 @@ fn skipping_the_ask_a_hello_is_still_asked_of_the_policy() {
     let mut decisions = bus
         .publisher_declared(
             "policy/decisions",
-            &lamp_msgs::Decision::declaration(),
+            &pai_msgs::Decision::declaration(),
             "policy",
         )
         .unwrap();
@@ -5653,7 +5649,7 @@ fn skipping_the_ask_a_hello_is_still_asked_of_the_policy() {
     );
     assert_eq!(
         put[0]["person"].as_str(),
-        Some(lamp_msgs::known::person_id("Alpha").as_str()),
+        Some(pai_msgs::known::person_id("Alpha").as_str()),
         "{put:?}"
     );
     assert!(
@@ -5703,7 +5699,7 @@ fn skipping_the_ask_any_other_skill_acts_at_once() {
 }
 
 /// The next ask on `skills/ask`, within `wait`.
-fn next_ask(asks: &mut lamp_bus::Subscriber, wait: Duration) -> Option<serde_json::Value> {
+fn next_ask(asks: &mut pai_bus::Subscriber, wait: Duration) -> Option<serde_json::Value> {
     let deadline = Instant::now() + wait;
     while Instant::now() < deadline {
         if let Some(message) = asks.recv(Duration::from_millis(50)).unwrap() {
@@ -5733,7 +5729,7 @@ fn asking_the_policy_a_hello_made_and_not_noticed_rests() {
         let mut decisions = bus
             .publisher_declared(
                 "policy/decisions",
-                &lamp_msgs::Decision::declaration(),
+                &pai_msgs::Decision::declaration(),
                 "policy",
             )
             .unwrap();
@@ -5795,7 +5791,7 @@ fn asking_the_policy_on_the_hosts_clock_gives_up_after_its_wait() {
         let mut decisions = policy
             .publisher_declared(
                 "policy/decisions",
-                &lamp_msgs::Decision::declaration(),
+                &pai_msgs::Decision::declaration(),
                 "policy",
             )
             .unwrap();
@@ -5918,7 +5914,7 @@ fn a_held_dim_asked_of_the_policy(moved: bool) -> (SkillEvent, Option<SkillEvent
         let mut decisions = policy
             .publisher_declared(
                 "policy/decisions",
-                &lamp_msgs::Decision::declaration(),
+                &pai_msgs::Decision::declaration(),
                 "policy",
             )
             .unwrap();
@@ -5941,7 +5937,7 @@ fn a_held_dim_asked_of_the_policy(moved: bool) -> (SkillEvent, Option<SkillEvent
     });
     let clock = Clock::at(root);
     let (_running, bus, _said) = asking_the_policy_in(root, &clock);
-    let air = lamp_bus::Declaration::new("test/Air", 1, lamp_bus::Kind::Latest);
+    let air = pai_bus::Declaration::new("test/Air", 1, pai_bus::Kind::Latest);
     let mut state = bus.publisher_declared("air/state", &air, "air").unwrap();
     let mut indoor = bus.publisher_declared("air/indoor", &air, "air").unwrap();
     let stuffy = "[trigger]\ntopic = \"air/state\"\nfield = \"co2_ppm\"\nabove = 1200\ncooldown = \"10m\"\n\
@@ -6088,7 +6084,7 @@ fn a_skills_own_move_loads_as_the_body_takes_it_and_a_bad_one_is_refused_with_wh
     );
     // What the program sends the mood socket is a move the body plays.
     let datagram = serde_json::json!({ "move": clip }).to_string();
-    let played = lamp_body::moves::Sent::default()
+    let played = pai_body::moves::Sent::default()
         .take(datagram.as_bytes())
         .unwrap()
         .unwrap();
@@ -6294,7 +6290,7 @@ fn the_loader_refuses_a_clip_it_does_not_have_and_arguments_it_cannot_use() {
         "nod",
         "stretching",
     ] {
-        assert!(lamp_skills::gesture_known(clip), "{clip}");
+        assert!(pai_skills::gesture_known(clip), "{clip}");
     }
 }
 
@@ -7376,7 +7372,7 @@ fn a_dim_until_it_ends_asked_of_the_ring_is_given_back_when_the_trigger_ends() {
     let (asked, back) = (&seen.requests[0], seen.requests.last().unwrap());
     assert_eq!(asked.light, Light::new(true, "blue", 2).unwrap());
     assert!(
-        !back.claim.holds_at("boot-test", lamp_ipc::monotonic_us()),
+        !back.claim.holds_at("boot-test", pai_ipc::monotonic_us()),
         "{back:?}"
     );
 }
@@ -7423,7 +7419,7 @@ fn the_light_going_out_is_asked_of_the_ring_with_its_fade_and_given_back_when_th
     assert!(asked.check().is_ok(), "{asked:?}");
     assert_eq!(back.light, asked.light);
     assert!(
-        !back.claim.holds_at("boot-test", lamp_ipc::monotonic_us()),
+        !back.claim.holds_at("boot-test", pai_ipc::monotonic_us()),
         "{back:?}"
     );
 }
@@ -7676,7 +7672,7 @@ fn a_breath_until_it_ends_is_asked_of_the_ring_and_given_back_when_the_trigger_e
     assert!(asked.check().is_ok(), "{asked:?}");
     assert_eq!(back.light, asked.light);
     assert!(
-        !back.claim.holds_at("boot-test", lamp_ipc::monotonic_us()),
+        !back.claim.holds_at("boot-test", pai_ipc::monotonic_us()),
         "{back:?}"
     );
 }
@@ -8159,7 +8155,7 @@ fn each_item_of_a_list_on_its_own_and_steps_by_the_trigger_that_fired() {
     let done = |task| {
         vec![
             nod.clone(),
-            Call::SayFrom(lamp_skills::Source::Tasks, Some(task)),
+            Call::SayFrom(pai_skills::Source::Tasks, Some(task)),
         ]
     };
     let failed = vec![
@@ -8380,7 +8376,7 @@ fn an_items_run_asked_of_the_policy_goes_ahead_only_while_its_item_holds() {
     let done = vec![
         Call::Gesture("nod".into()),
         // Made again from the run's item: it still names task 1 (#1237).
-        Call::SayFrom(lamp_skills::Source::Tasks, Some(1)),
+        Call::SayFrom(pai_skills::Source::Tasks, Some(1)),
     ];
     assert_eq!(engine.still(run, 3), Some(done));
     // Task 1 working again, or gone: nothing is done.
@@ -8519,8 +8515,8 @@ fn the_program_with_items(
     }
     let mut status = bus
         .publisher_declared(
-            lamp_msgs::TaskStatus::TOPIC,
-            &lamp_msgs::TaskStatus::declaration(),
+            pai_msgs::TaskStatus::TOPIC,
+            &pai_msgs::TaskStatus::declaration(),
             "tasks",
         )
         .unwrap();
@@ -8599,7 +8595,7 @@ fn a_queued_run_whose_item_left_is_let_go_and_the_next_still_starts() {
 fn stuffy_droops_in(
     skill: &Path,
     air: &[(u64, u32)],
-    local: &lamp_local_time::LocalTime,
+    local: &pai_local_time::LocalTime,
     unix_ms: u64,
 ) -> usize {
     let mut engine = Engine::new(vec![load(skill).unwrap()], true);
@@ -8628,8 +8624,8 @@ fn quiet_hours_keep_their_clock_hours_across_summer_time_in_the_lamps_zone() {
     // after the start, and it has cleared before 08:00 from 07:15.
     let mut air = co2(0, 30, 1300);
     air.extend(co2(30, 35, 800));
-    let new_york = lamp_local_time::LocalTime::zone("America/New_York").unwrap();
-    let setup_day = lamp_local_time::LocalTime::Offset(-240);
+    let new_york = pai_local_time::LocalTime::zone("America/New_York").unwrap();
+    let setup_day = pai_local_time::LocalTime::Offset(-240);
     // 31 Oct, 07:15 summer time (11:15 UTC): quiet either way.
     const SUMMER_0715: u64 = 1_793_445_300_000;
     assert_eq!(stuffy_droops_in(&skill, &air, &new_york, SUMMER_0715), 0);
@@ -8835,10 +8831,10 @@ fn humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes() {
     .unwrap();
     let skills = vec![resting, noticing, plain];
     let state = tempfile::tempdir().unwrap();
-    let kept = state.path().join(lamp_skills::SEEN_MORE_FILE);
+    let kept = state.path().join(pai_skills::SEEN_MORE_FILE);
     let keep = |names: &[&str]| {
         let names = names.iter().map(|name| (*name).to_owned()).collect();
-        lamp_skills::keep_names(&kept, &names).unwrap();
+        pai_skills::keep_names(&kept, &names).unwrap();
     };
     const S: u64 = 1_000_000;
     let mut at = 0;
@@ -8874,10 +8870,10 @@ fn humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes() {
     assert!(engine.reread_seen_more().is_none(), "unchanged");
 
     // The yes given: read again, both hear it. The tools file is the same.
-    let tools = lamp_skills::tools_file(engine.skills());
+    let tools = pai_skills::tools_file(engine.skills());
     keep(&["rest-now", "tired-glow"]);
     assert_eq!(engine.reread_seen_more().map(|ends| ends.len()), Some(0));
-    assert_eq!(lamp_skills::tools_file(engine.skills()), tools);
+    assert_eq!(pai_skills::tools_file(engine.skills()), tools);
     assert!(engine.hears_more("rest-now") && engine.hears_more("tired-glow"));
     assert_eq!(tired_now(&mut engine, 0), (false, false));
     assert_eq!(tired_now(&mut engine, 1), (true, true), "with the yes");
@@ -8908,7 +8904,7 @@ fn humans_doing_more_reaches_a_skill_only_with_the_owners_seen_more_yes() {
 pub(crate) fn seen_more_yes(engine: &mut Engine, names: &[&str]) -> tempfile::TempDir {
     let state = tempfile::tempdir().unwrap();
     let names = names.iter().map(|name| (*name).to_owned()).collect();
-    lamp_skills::keep_names(&state.path().join(lamp_skills::SEEN_MORE_FILE), &names).unwrap();
+    pai_skills::keep_names(&state.path().join(pai_skills::SEEN_MORE_FILE), &names).unwrap();
     engine.keep_off_in(state.path()).unwrap();
     state
 }
@@ -8920,7 +8916,7 @@ fn camera_yes(root: &Path, names: &[&str]) -> PathBuf {
     let state = root.join("state");
     fs::create_dir_all(&state).unwrap();
     let names = names.iter().map(|name| (*name).to_owned()).collect();
-    lamp_skills::keep_names(&state.join(lamp_skills::CAMERA_FILE), &names).unwrap();
+    pai_skills::keep_names(&state.join(pai_skills::CAMERA_FILE), &names).unwrap();
     state
 }
 
@@ -8935,10 +8931,10 @@ struct ToolProgram {
     mood: UnixDatagram,
     /// Each call to the actions part, in order.
     lights: mpsc::Receiver<String>,
-    voice: lamp_bus::Publisher,
+    voice: pai_bus::Publisher,
     /// The voice's `voice/heard` publisher: one voice boot until
     /// [`ToolProgram::restart_voice`].
-    heard: std::sync::Mutex<Option<lamp_bus::Publisher>>,
+    heard: std::sync::Mutex<Option<pai_bus::Publisher>>,
     _running: Running,
     /// The body's gaze socket, bound as lamp-body binds it with a measured
     /// `--gaze`; `None` for a body whose gaze is not measured (#5766's P2).
@@ -8964,15 +8960,15 @@ impl ToolProgram {
                     .unwrap()
                     .rescan_every(Duration::ZERO)
                     .publisher_declared(
-                        lamp_msgs::Speech::TOPICS[0],
-                        &lamp_msgs::Speech::declaration(),
+                        pai_msgs::Speech::TOPICS[0],
+                        &pai_msgs::Speech::declaration(),
                         "voice",
                     )
                     .unwrap()
             })
             .publish_json(
                 1,
-                &lamp_msgs::Speech {
+                &pai_msgs::Speech {
                     text: text.into(),
                     finished: true,
                     locale: None,
@@ -9317,7 +9313,7 @@ body = { mood = "reading", for = "10s", toward = -0.5 }
     let turned = r#"{"level":0,"mood":"reading","toward":-0.5}"#;
     let left = program.call("point_light", r#"{"toward":"left"}"#);
     assert_eq!(left["ok"], false, "{left}");
-    assert_eq!(left["error"], lamp_skills::CANNOT_TURN, "{left}");
+    assert_eq!(left["error"], pai_skills::CANNOT_TURN, "{left}");
     let after = program.poses(Duration::from_secs(2));
     assert!(after.iter().all(|pose| pose != turned), "{after:?}");
 }
@@ -9356,15 +9352,15 @@ body = { look_at = "face" }
         .unwrap();
     let mut health = bus
         .publisher_declared(
-            lamp_msgs::Health::TOPIC,
-            &lamp_msgs::Health::declaration(),
+            pai_msgs::Health::TOPIC,
+            &pai_msgs::Health::declaration(),
             "health",
         )
         .unwrap();
-    let body = |level| lamp_msgs::Health {
+    let body = |level| pai_msgs::Health {
         level,
         message: "body: stopped; down for 5 s".into(),
-        items: vec![lamp_msgs::HealthItem {
+        items: vec![pai_msgs::HealthItem {
             name: "body".into(),
             level,
             message: "stopped; down for 5 s".into(),
@@ -9377,16 +9373,16 @@ body = { look_at = "face" }
         "xmax": 0.75, "ymax": 0.5, "confidence": 0.9}]});
     eyes.publish_json(1, &face).unwrap();
     health
-        .publish_json(1, &body(lamp_msgs::Level::Error))
+        .publish_json(1, &body(pai_msgs::Level::Error))
         .unwrap();
     std::thread::sleep(Duration::from_millis(200));
     let answer = program.call("face_me", "{}");
     assert_eq!(answer["ok"], false, "{answer}");
     let error = answer["error"].as_str().unwrap_or_default();
-    assert!(error.starts_with(lamp_skills::CANNOT_MOVE), "{answer}");
+    assert!(error.starts_with(pai_skills::CANNOT_MOVE), "{answer}");
     assert!(error.contains("my body has stopped."), "{answer}");
     // Up again, the face still in view: the look is made.
-    health.publish_json(2, &body(lamp_msgs::Level::Ok)).unwrap();
+    health.publish_json(2, &body(pai_msgs::Level::Ok)).unwrap();
     eyes.publish_json(2, &face).unwrap();
     std::thread::sleep(Duration::from_millis(200));
     let answer = program.call("face_me", "{}");
@@ -9411,22 +9407,22 @@ body = { gesture = "nod" }
     let bus = Bus::new(program._dir.path().join("bus")).unwrap();
     let mut health = bus
         .publisher_declared(
-            lamp_msgs::Health::TOPIC,
-            &lamp_msgs::Health::declaration(),
+            pai_msgs::Health::TOPIC,
+            &pai_msgs::Health::declaration(),
             "health",
         )
         .unwrap();
     let mut limits = bus
         .publisher_declared(
-            lamp_msgs::BodyLimits::TOPIC,
-            &lamp_msgs::BodyLimits::declaration(),
+            pai_msgs::BodyLimits::TOPIC,
+            &pai_msgs::BodyLimits::declaration(),
             "body",
         )
         .unwrap();
-    let body = |level, message: &str| lamp_msgs::Health {
+    let body = |level, message: &str| pai_msgs::Health {
         level,
         message: format!("body: {message}"),
-        items: vec![lamp_msgs::HealthItem {
+        items: vec![pai_msgs::HealthItem {
             name: "body".into(),
             level,
             message: message.into(),
@@ -9435,7 +9431,7 @@ body = { gesture = "nod" }
         missing: Vec::new(),
         quiet_ms: 0,
     };
-    let stands = |stands| lamp_msgs::BodyLimits {
+    let stands = |stands| pai_msgs::BodyLimits {
         joints: Vec::new(),
         speed: 50.0,
         acceleration: 400.0,
@@ -9449,19 +9445,19 @@ body = { gesture = "nod" }
         let answer = program.call("jive", "{}");
         assert_eq!(answer["ok"], false, "{answer}");
         let error = answer["error"].as_str().unwrap_or_default().to_owned();
-        assert!(error.starts_with(lamp_skills::CANNOT_MOVE), "{answer}");
+        assert!(error.starts_with(pai_skills::CANNOT_MOVE), "{answer}");
         assert!(program.said().iter().all(|said| !said.contains("nod")));
         error
     };
     // Let go and asking for a hand: refused, with what it asks.
     health
-        .publish_json(1, &body(lamp_msgs::Level::Error, ask))
+        .publish_json(1, &body(pai_msgs::Level::Error, ask))
         .unwrap();
     limits.publish_json(1, &stands(true)).unwrap();
     assert!(refused(&program).contains(ask));
     // Up, but not standing this run: refused.
     health
-        .publish_json(2, &body(lamp_msgs::Level::Ok, ""))
+        .publish_json(2, &body(pai_msgs::Level::Ok, ""))
         .unwrap();
     limits.publish_json(2, &stands(false)).unwrap();
     refused(&program);
@@ -9578,7 +9574,7 @@ fn a_stand_is_published_to_the_body() {
     let stand = |program: &ToolProgram| {
         Bus::new(program._dir.path().join("bus"))
             .unwrap()
-            .latest(lamp_msgs::StandAsked::TOPIC)
+            .latest(pai_msgs::StandAsked::TOPIC)
             .unwrap()
     };
     let on = ToolProgram::with_env("pose", skill, &[], &[]);
@@ -9593,8 +9589,8 @@ fn a_stand_is_published_to_the_body() {
     };
     assert_eq!(kept.header.source, "skills");
     assert_eq!(
-        kept.parse::<lamp_msgs::StandAsked>().unwrap(),
-        lamp_msgs::StandAsked { share: 60 }
+        kept.parse::<pai_msgs::StandAsked>().unwrap(),
+        pai_msgs::StandAsked { share: 60 }
     );
 }
 
@@ -9647,7 +9643,7 @@ show = "short"
         .publish_json(
             1,
             &VoiceState {
-                state: lamp_msgs::Voice::Listening,
+                state: pai_msgs::Voice::Listening,
             },
         )
         .unwrap();
@@ -9684,7 +9680,7 @@ show = "short"
         .publish_json(
             1,
             &VoiceState {
-                state: lamp_msgs::Voice::Listening,
+                state: pai_msgs::Voice::Listening,
             },
         )
         .unwrap();
@@ -9784,7 +9780,7 @@ enum AfterCut {
 
 impl ToolProgram {
     /// The voice now `state`.
-    fn voice_is(&mut self, state: lamp_msgs::Voice) {
+    fn voice_is(&mut self, state: pai_msgs::Voice) {
         self.voice.publish_json(1, &VoiceState { state }).unwrap();
         // The program looks at the voice every 20 ms.
         std::thread::sleep(Duration::from_millis(100));
@@ -9793,7 +9789,7 @@ impl ToolProgram {
     /// The call of `tool`, asked in turn 30, with its line cut as `how`:
     /// the colours asked for after it, and the run's done event.
     fn cut_after(&mut self, tool: &str, how: AfterCut) -> (Vec<String>, SkillEvent) {
-        use lamp_msgs::Voice::{Listening, Resting, Speaking};
+        use pai_msgs::Voice::{Listening, Resting, Speaking};
         let bus = Bus::new(self._dir.path().join("bus")).unwrap();
         let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
         self.heard_in("lamp, can you do it", Some(30));
@@ -9845,7 +9841,7 @@ impl ToolProgram {
                             .unwrap();
                     }
                     AfterCut::ThinkingWhileSaidAgain => {
-                        self.voice_is(lamp_msgs::Voice::Thinking);
+                        self.voice_is(pai_msgs::Voice::Thinking);
                         self.clock.skip(Duration::from_secs(5));
                     }
                     AfterCut::SpeakingTimeoutWhileSaidAgain => {
@@ -9959,7 +9955,7 @@ fn words_heard_after_the_line_is_said_again_still_cancel() {
 #[test]
 #[ignore = "manual host latency diagnostic"]
 fn resumed_say_unknown_state_first_and_repeated_cancellation_latency() {
-    use lamp_msgs::Voice::{Listening, Speaking};
+    use pai_msgs::Voice::{Listening, Speaking};
     let mut program = ToolProgram::with("show", SHOW_AFTER_SAY, &[("short", SHORT_SHOW)]);
     let bus = Bus::new(program._dir.path().join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "latency").unwrap();
@@ -10340,7 +10336,7 @@ fn a_found_with_no_look_held_is_refused() {
     let program = ToolProgram::with("look", &search_with_found(), &[]);
     let first = program.call("look_for", r#"{"place":"found"}"#);
     assert_eq!(first["ok"], false, "{first}");
-    assert_eq!(first["error"], lamp_skills::FOUND_BEFORE_A_LOOK);
+    assert_eq!(first["error"], pai_skills::FOUND_BEFORE_A_LOOK);
     assert!(program.poses(Duration::from_secs(1)).is_empty());
     assert_eq!(program.call("look_for", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["white"]);
@@ -10352,7 +10348,7 @@ fn a_found_with_no_look_held_is_refused() {
     );
     let after = program.call("look_for", r#"{"place":"found"}"#);
     assert_eq!(after["ok"], false, "{after}");
-    assert_eq!(after["error"], lamp_skills::FOUND_BEFORE_A_LOOK);
+    assert_eq!(after["error"], pai_skills::FOUND_BEFORE_A_LOOK);
 }
 
 /// #1871: `found` is told only of a call with the choice `found`, in a
@@ -10371,7 +10367,7 @@ fn a_searchs_found_is_held_to_its_rules() {
     let mut engine = Engine::new(vec![with.clone()], true);
     assert_eq!(
         engine.tool("look_for", &found, 1_000_000).err().as_deref(),
-        Some(lamp_skills::FOUND_BEFORE_A_LOOK)
+        Some(pai_skills::FOUND_BEFORE_A_LOOK)
     );
     let without = load(&skill_with(dir.path(), "plain", SEARCH)).unwrap();
     assert_eq!(without.search_found(&found), None);
@@ -10469,8 +10465,8 @@ fn a_format_2_presence_skill_needs_no_camera_yes() {
         ._dir
         .path()
         .join("state")
-        .join(lamp_skills::CAMERA_FILE);
-    lamp_skills::keep_names(&camera, &Default::default()).unwrap();
+        .join(pai_skills::CAMERA_FILE);
+    pai_skills::keep_names(&camera, &Default::default()).unwrap();
     let skill = load(&program._dir.path().join("skills").join("glow")).unwrap();
     assert!(skill.permissions.look && !skill.permissions.sees_picture());
     assert!(!skill.looks());
@@ -10489,13 +10485,13 @@ fn picture_waits_for_the_yes(toml: &str) {
         ._dir
         .path()
         .join("state")
-        .join(lamp_skills::CAMERA_FILE);
+        .join(pai_skills::CAMERA_FILE);
     let desk = r#"{"level":0,"mood":"reading"}"#;
     let refused = |answer: serde_json::Value| {
         assert_eq!(answer["ok"], false, "{answer}");
-        assert_eq!(answer["error"], lamp_skills::CAMERA_NOT_ALLOWED, "{answer}");
+        assert_eq!(answer["error"], pai_skills::CAMERA_NOT_ALLOWED, "{answer}");
     };
-    lamp_skills::keep_names(&camera, &Default::default()).unwrap();
+    pai_skills::keep_names(&camera, &Default::default()).unwrap();
     refused(program.call("look_for", "{}"));
     assert_eq!(program.poses(Duration::from_secs(1)), Vec::<String>::new());
     assert_eq!(
@@ -10503,20 +10499,20 @@ fn picture_waits_for_the_yes(toml: &str) {
         Vec::<String>::new()
     );
     let found = program.call("look_for", r#"{"place":"found"}"#);
-    assert_eq!(found["error"], lamp_skills::FOUND_BEFORE_A_LOOK, "{found}");
+    assert_eq!(found["error"], pai_skills::FOUND_BEFORE_A_LOOK, "{found}");
 
-    lamp_skills::keep_names(&camera, &["look".to_owned()].into()).unwrap();
+    pai_skills::keep_names(&camera, &["look".to_owned()].into()).unwrap();
     let first = program.call("look_for", "{}");
     assert_eq!(first["result"]["look"], true, "{first}");
     assert_eq!(program.colours(1), ["white"]);
-    lamp_skills::keep_names(&camera, &Default::default()).unwrap();
+    pai_skills::keep_names(&camera, &Default::default()).unwrap();
     refused(program.call("look_for", r#"{"place":"right"}"#));
     let held = program.poses(Duration::from_secs(1));
     assert!(
         !held.is_empty() && held.iter().all(|pose| pose == desk),
         "{held:?}"
     );
-    lamp_skills::keep_names(&camera, &["look".to_owned()].into()).unwrap();
+    pai_skills::keep_names(&camera, &["look".to_owned()].into()).unwrap();
     let again = program.call("look_for", r#"{"place":"left"}"#);
     assert_eq!(again["result"]["look"], true, "{again}");
 }
@@ -10539,7 +10535,7 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
         .publish_json(
             1,
             &VoiceState {
-                state: lamp_msgs::Voice::Listening,
+                state: pai_msgs::Voice::Listening,
             },
         )
         .unwrap();
@@ -10558,7 +10554,7 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
         .publish_json(
             1,
             &VoiceState {
-                state: lamp_msgs::Voice::Resting,
+                state: pai_msgs::Voice::Resting,
             },
         )
         .unwrap();
@@ -10593,7 +10589,7 @@ fn a_line_with_no_words_does_not_end_a_search() {
         .publish_json(
             1,
             &VoiceState {
-                state: lamp_msgs::Voice::Listening,
+                state: pai_msgs::Voice::Listening,
             },
         )
         .unwrap();
@@ -10676,13 +10672,13 @@ fn a_pause_ends_a_search_its_pose_and_its_light() {
     let bus = Bus::new(program._dir.path().join("bus")).unwrap();
     let mut pause = bus
         .publisher_declared(
-            lamp_msgs::Pause::TOPIC,
-            &lamp_msgs::Pause::declaration(),
+            pai_msgs::Pause::TOPIC,
+            &pai_msgs::Pause::declaration(),
             "voice",
         )
         .unwrap();
     pause
-        .publish_json(1, &lamp_msgs::Pause { paused: true })
+        .publish_json(1, &pai_msgs::Pause { paused: true })
         .unwrap();
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
@@ -10715,7 +10711,7 @@ fn a_search_is_held_to_its_rules_and_its_looks_are_counted() {
         "Say kindly you can't see it from here."
     );
     // Its poses end when someone speaks; another skill's do not.
-    let poses = |skill: &lamp_skills::Skill| -> Vec<serde_json::Value> {
+    let poses = |skill: &pai_skills::Skill| -> Vec<serde_json::Value> {
         let mut engine = Engine::new(vec![skill.clone()], true);
         engine
             .tool(skill.tool.as_deref().unwrap(), &left, 1_000_000)
@@ -10875,12 +10871,12 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
     if paused {
         let bus = Bus::new(program._dir.path().join("bus")).unwrap();
         bus.publisher_declared(
-            lamp_msgs::Pause::TOPIC,
-            &lamp_msgs::Pause::declaration(),
+            pai_msgs::Pause::TOPIC,
+            &pai_msgs::Pause::declaration(),
             "voice",
         )
         .unwrap()
-        .publish_json(1, &lamp_msgs::Pause { paused: true })
+        .publish_json(1, &pai_msgs::Pause { paused: true })
         .unwrap();
     } else {
         program
@@ -10888,7 +10884,7 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
             .publish_json(
                 1,
                 &VoiceState {
-                    state: lamp_msgs::Voice::Listening,
+                    state: pai_msgs::Voice::Listening,
                 },
             )
             .unwrap();
@@ -11374,9 +11370,9 @@ fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
         // It still waits for the room's quiet its priority buys, as a say.
         assert_eq!(asked["quiet"], true, "{name}: {asked}");
         // The voice's own reading of the ask: the exact path, no chat turn.
-        let request = lamp_voice::say::parse_from(&wire, lamp_voice::say::Caller::Other).unwrap();
+        let request = pai_voice::say::parse_from(&wire, pai_voice::say::Caller::Other).unwrap();
         if asked["exact"] == true
-            && request.words == lamp_voice::say::Words::Exact(text.into())
+            && request.words == pai_voice::say::Words::Exact(text.into())
             && request.quiet
             && request.words.turn().is_none()
         {
@@ -11384,7 +11380,7 @@ fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
         }
         fixed_lines += lines
             .iter()
-            .filter(|line| lamp_voice::language::is_fixed(line))
+            .filter(|line| pai_voice::language::is_fixed(line))
             .count();
     }
     assert_eq!((exact_asks, fixed_lines), (2, 8));
@@ -11392,7 +11388,7 @@ fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
 
 /// A nudge started by a stuffy room, as the nudges' limits are tested with
 /// (#1685): `top` is the limits, `trigger` added to the trigger.
-fn nudge_skill(dir: &Path, name: &str, top: &str, trigger: &str) -> lamp_skills::Skill {
+fn nudge_skill(dir: &Path, name: &str, top: &str, trigger: &str) -> pai_skills::Skill {
     load(&skill_with(
         dir,
         name,
@@ -11601,7 +11597,7 @@ fn heard(engine: &mut Engine, at_ms: u64, text: &str) {
 
 /// A resting nudge every 20 s, its while 10 s, resting after `after`
 /// unnoticed.
-fn resting_skill(dir: &Path, after: u32) -> lamp_skills::Skill {
+fn resting_skill(dir: &Path, after: u32) -> pai_skills::Skill {
     nudge_skill(
         dir,
         "sip",
@@ -11841,9 +11837,9 @@ fn the_nudge_limits_are_held_to_their_rules() {
     assert_eq!(good.budget, Some(("wellbeing-2".to_owned(), 6)));
     assert_eq!(
         good.rest,
-        Some(lamp_skills::Rest {
+        Some(pai_skills::Rest {
             after_ignored: 5,
-            within_us: lamp_skills::NOTICED_WITHIN_US
+            within_us: pai_skills::NOTICED_WITHIN_US
         })
     );
     let edges = nudge_skill(
@@ -11883,7 +11879,7 @@ fn stop(engine: &mut Engine, how: &str, at_s: u64) -> Result<String, String> {
             at_s * 1_000_000,
         )
         .map(|run| {
-            lamp_skills::told(&run.calls)["next"]
+            pai_skills::told(&run.calls)["next"]
                 .as_str()
                 .unwrap()
                 .to_owned()
@@ -12087,7 +12083,7 @@ fn off_is_kept_as_one_line_a_skill_and_a_snooze_is_not() {
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let skill = load(&stoppable(dir.path())).unwrap();
-    let off = state.path().join(lamp_skills::OFF_FILE);
+    let off = state.path().join(pai_skills::OFF_FILE);
     let mut engine = Engine::new(vec![skill.clone()], true);
     assert!(engine.keep_off_in(state.path()).unwrap().is_empty());
     stop(&mut engine, "snooze", 0).unwrap();
@@ -12141,7 +12137,7 @@ fn each_kept_off_file_keeps_its_skills_off() {
     let skill = load(&stoppable(dir.path())).unwrap();
     for (day, text) in kept {
         let state = tempfile::tempdir().unwrap();
-        fs::write(state.path().join(lamp_skills::OFF_FILE), text).unwrap();
+        fs::write(state.path().join(pai_skills::OFF_FILE), text).unwrap();
         let mut engine = Engine::new(vec![skill.clone()], true);
         assert_eq!(engine.keep_off_in(state.path()).unwrap(), ["sip"], "{day}");
         assert!(engine.stopped("sip", 0), "{day}");
@@ -12160,7 +12156,7 @@ fn write_an_off_fixture() {
     let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()], true);
     engine.keep_off_in(state.path()).unwrap();
     stop(&mut engine, "off", 1).unwrap();
-    fs::copy(state.path().join(lamp_skills::OFF_FILE), target).unwrap();
+    fs::copy(state.path().join(pai_skills::OFF_FILE), target).unwrap();
 }
 
 /// The program on the host's clock with the skills in `root/skills` and
@@ -12213,13 +12209,13 @@ fn call_stop(tools: &Path, how: &str) -> serde_json::Value {
 /// The air part and the skills' events, on one program's bus: one
 /// publisher a start, so each reading is newer than the last.
 struct Air {
-    indoor: lamp_bus::Publisher,
-    events: lamp_bus::Subscriber,
+    indoor: pai_bus::Publisher,
+    events: pai_bus::Subscriber,
 }
 
 impl Air {
     fn on(bus: &Bus) -> Self {
-        let air = lamp_bus::Declaration::new("test/Air", 1, lamp_bus::Kind::Latest);
+        let air = pai_bus::Declaration::new("test/Air", 1, pai_bus::Kind::Latest);
         Self {
             indoor: bus.publisher_declared("air/indoor", &air, "air").unwrap(),
             events: bus.subscribe(SkillEvent::TOPIC, "test").unwrap(),
@@ -12345,32 +12341,29 @@ fn guard_modes_new_words_come_only_with_their_switch() {
             .cloned()
             .unwrap()
     };
-    let new = lamp_skills::tools_file_with_requested_audio(&skills, false);
+    let new = pai_skills::tools_file_with_requested_audio(&skills, false);
     let tool = find(&new, "keep_watch");
-    assert_eq!(
-        tool["description"],
-        lamp_skills::watch::WORDS_V2_DESCRIPTION
-    );
+    assert_eq!(tool["description"], pai_skills::watch::WORDS_V2_DESCRIPTION);
     assert_eq!(
         tool["parameters"]["properties"]["turn"]["description"],
-        lamp_skills::watch::WORDS_V2_TURN
+        pai_skills::watch::WORDS_V2_TURN
     );
     assert_eq!(
         tool["parameters"]["properties"]["turn"]["enum"],
         serde_json::json!(["on", "off"])
     );
-    assert!(lamp_skills::watch::WORDS_V2_DESCRIPTION.starts_with(
+    assert!(pai_skills::watch::WORDS_V2_DESCRIPTION.starts_with(
         "Keeps an eye on the desk while the person is out and texts them once if someone comes to it. Call keep_watch with turn off"
     ));
     assert!(
-        lamp_skills::watch::WORDS_V2_DESCRIPTION
+        pai_skills::watch::WORDS_V2_DESCRIPTION
             .contains("\"I'm back, you can stop keeping an eye on things\"")
     );
-    assert!(lamp_skills::watch::WORDS_V2_TURN.starts_with("off: "));
+    assert!(pai_skills::watch::WORDS_V2_TURN.starts_with("off: "));
     // A visitor who asks is told of the person who's out (#1685's played
     // row, 7 Nov 15:36), with the new words and the old.
     let visitor = "Asked about it by someone else, say it's on while the person who turned it on is out, never \"while you're out\".";
-    assert!(lamp_skills::watch::WORDS_V2_DESCRIPTION.ends_with(visitor));
+    assert!(pai_skills::watch::WORDS_V2_DESCRIPTION.ends_with(visitor));
     assert!(
         std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -12379,8 +12372,8 @@ fn guard_modes_new_words_come_only_with_their_switch() {
         .unwrap()
         .contains(visitor)
     );
-    assert!(lamp_skills::watch::WORDS_V2_DESCRIPTION.len() <= 1_024);
-    assert!(lamp_skills::watch::WORDS_V2_TURN.len() <= 256);
+    assert!(pai_skills::watch::WORDS_V2_DESCRIPTION.len() <= 1_024);
+    assert!(pai_skills::watch::WORDS_V2_TURN.len() <= 256);
 }
 
 /// Guard mode is a watch (#1685): turned on only by its tool, never by a
@@ -12511,7 +12504,7 @@ fn given_back_and_asked(asked: &[LightRequest], now: u64) -> bool {
 
 /// A watch's actual state transition, bounded independently of unrelated events.
 /// Clock skips acknowledge their own work before the main loop reads the ring.
-fn watch_said(events: &mut lamp_bus::Subscriber, why: &str, boundary: &str) {
+fn watch_said(events: &mut pai_bus::Subscriber, why: &str, boundary: &str) {
     let until = Instant::now() + Duration::from_secs(5);
     while Instant::now() < until {
         let Some(message) = events
@@ -12529,15 +12522,15 @@ fn watch_said(events: &mut lamp_bus::Subscriber, why: &str, boundary: &str) {
 }
 
 fn still_shows(
-    reached: &mut lamp_bus::Publisher,
+    reached: &mut pai_bus::Publisher,
     mark: &LightRequest,
-    events: &mut lamp_bus::Subscriber,
+    events: &mut pai_bus::Subscriber,
     boundary: &str,
 ) {
     reached
         .publish_json(
             1,
-            &lamp_msgs::LightReached {
+            &pai_msgs::LightReached {
                 source: mark.claim.source.clone(),
                 light: mark.light.clone(),
             },
@@ -12550,13 +12543,13 @@ fn still_shows(
 /// Observe that transition before refreshing, so the ring's new word must
 /// produce a new shown event even if the loop has not yet looked since the skip.
 fn shows_again_after_expiry(
-    reached: &mut lamp_bus::Publisher,
+    reached: &mut pai_bus::Publisher,
     mark: &LightRequest,
-    events: &mut lamp_bus::Subscriber,
+    events: &mut pai_bus::Subscriber,
 ) {
     watch_said(
         events,
-        lamp_skills::watch::UNCONFIRMED,
+        pai_skills::watch::UNCONFIRMED,
         "expiry before refresh",
     );
     still_shows(reached, mark, events, "refresh after expiry");
@@ -12570,7 +12563,7 @@ fn shows_again_after_expiry(
 /// through the voice's say service (#2562).
 #[test]
 fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
-    use lamp_msgs::{LightReached, MessageOut, RoomPresence};
+    use pai_msgs::{LightReached, MessageOut, RoomPresence};
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("gm")
@@ -12653,21 +12646,21 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         BufReader::new(&stream).read_line(&mut line).unwrap();
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     };
-    let say = |presence: &mut lamp_bus::Publisher, someone: bool| {
+    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
         presence
             .publish_json(
                 1,
                 &RoomPresence {
                     someone,
                     nobody_s: if someone { 0 } else { 20 },
-                    by: someone.then_some(lamp_msgs::SeenBy::Voice),
+                    by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
             .unwrap();
         // Taken in before the clock moves on.
         clock.skip(Duration::ZERO);
     };
-    let next = |subscriber: &mut lamp_bus::Subscriber, within: Duration| {
+    let next = |subscriber: &mut pai_bus::Subscriber, within: Duration| {
         let until = Instant::now() + within;
         loop {
             if let Some(message) = subscriber.recv(Duration::from_millis(50)).unwrap() {
@@ -12763,7 +12756,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
             continue;
         };
         let asked: LightRequest = message.parse().unwrap();
-        if !asked.claim.holds_at("boot-test", lamp_ipc::monotonic_us()) {
+        if !asked.claim.holds_at("boot-test", pai_ipc::monotonic_us()) {
             back = Some(asked);
         }
     }
@@ -12877,7 +12870,7 @@ fn a_run_is_noticed_by_the_eyes_activity_changing_or_a_stand_up() {
 /// shown, the next visit is.
 #[test]
 fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
-    use lamp_msgs::{LightOutranked, LightReached, MessageOut, RoomPresence};
+    use pai_msgs::{LightOutranked, LightReached, MessageOut, RoomPresence};
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("gs")
@@ -12937,7 +12930,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let next = |subscriber: &mut lamp_bus::Subscriber, within: Duration| {
+    let next = |subscriber: &mut pai_bus::Subscriber, within: Duration| {
         let until = Instant::now() + within;
         loop {
             if let Some(message) = subscriber.recv(Duration::from_millis(50)).unwrap() {
@@ -12948,21 +12941,21 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
             }
         }
     };
-    let say = |presence: &mut lamp_bus::Publisher, someone: bool| {
+    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
         presence
             .publish_json(
                 1,
                 &RoomPresence {
                     someone,
                     nobody_s: if someone { 0 } else { 20 },
-                    by: someone.then_some(lamp_msgs::SeenBy::Voice),
+                    by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
             .unwrap();
         clock.skip(Duration::ZERO);
     };
     // A visit: they leave, someone comes for two minutes and goes.
-    let visit = |presence: &mut lamp_bus::Publisher| {
+    let visit = |presence: &mut pai_bus::Publisher| {
         say(presence, false);
         say(presence, true);
         clock.skip(Duration::from_secs(120));
@@ -12999,9 +12992,9 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     let source = mark.claim.source.clone();
     assert_eq!(source, "skill:guard-mode");
     // A visit while the ring goes on saying the mark shows.
-    let shown_visit = |presence: &mut lamp_bus::Publisher,
-                       reached: &mut lamp_bus::Publisher,
-                       events: &mut lamp_bus::Subscriber| {
+    let shown_visit = |presence: &mut pai_bus::Publisher,
+                       reached: &mut pai_bus::Publisher,
+                       events: &mut pai_bus::Subscriber| {
         say(presence, false);
         say(presence, true);
         clock.skip(Duration::from_secs(120));
@@ -13028,7 +13021,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     // Read until both have come, not until 2 s of quiet.
     let until = Instant::now() + Duration::from_secs(5);
     let mut asked = Vec::new();
-    while !given_back_and_asked(&asked, lamp_ipc::monotonic_us())
+    while !given_back_and_asked(&asked, pai_ipc::monotonic_us())
         && let Some(message) = next(
             &mut requests,
             until.saturating_duration_since(Instant::now()),
@@ -13037,7 +13030,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
         asked.push(message.parse::<LightRequest>().unwrap());
     }
     assert!(
-        given_back_and_asked(&asked, lamp_ipc::monotonic_us())
+        given_back_and_asked(&asked, pai_ipc::monotonic_us())
             && asked.last().is_some_and(|last| last.light == mark.light),
         "given back and asked again: {asked:?}"
     );
@@ -13077,7 +13070,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
 /// mark given back and asked for anew, and counting once the ring shows it.
 #[test]
 fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
-    use lamp_msgs::{LightOutranked, LightReached, MessageOut, RoomPresence};
+    use pai_msgs::{LightOutranked, LightReached, MessageOut, RoomPresence};
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("gp")
@@ -13140,7 +13133,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let next = |subscriber: &mut lamp_bus::Subscriber, within: Duration| {
+    let next = |subscriber: &mut pai_bus::Subscriber, within: Duration| {
         let until = Instant::now() + within;
         loop {
             if let Some(message) = subscriber.recv(Duration::from_millis(50)).unwrap() {
@@ -13151,28 +13144,28 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
             }
         }
     };
-    let say = |presence: &mut lamp_bus::Publisher, someone: bool| {
+    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
         presence
             .publish_json(
                 1,
                 &RoomPresence {
                     someone,
                     nobody_s: if someone { 0 } else { 20 },
-                    by: someone.then_some(lamp_msgs::SeenBy::Voice),
+                    by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
             .unwrap();
         clock.skip(Duration::ZERO);
     };
     // A visit: they leave, someone comes for two minutes and goes.
-    let visit = |presence: &mut lamp_bus::Publisher| {
+    let visit = |presence: &mut pai_bus::Publisher| {
         say(presence, false);
         say(presence, true);
         clock.skip(Duration::from_secs(120));
         say(presence, true);
         say(presence, false);
     };
-    let speak = |heard: &mut lamp_bus::Publisher| {
+    let speak = |heard: &mut pai_bus::Publisher| {
         let asked = heard
             .publish_json(
                 1,
@@ -13207,9 +13200,9 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         .unwrap();
     let source = mark.claim.source.clone();
     // A visit while the ring goes on saying the mark shows.
-    let shown_visit = |presence: &mut lamp_bus::Publisher,
-                       reached: &mut lamp_bus::Publisher,
-                       events: &mut lamp_bus::Subscriber| {
+    let shown_visit = |presence: &mut pai_bus::Publisher,
+                       reached: &mut pai_bus::Publisher,
+                       events: &mut pai_bus::Subscriber| {
         say(presence, false);
         say(presence, true);
         clock.skip(Duration::from_secs(120));
@@ -13256,7 +13249,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         .map(|message| message.parse().unwrap())
         .collect();
     // Only the old claim's renewals: nothing given back, so no new claim.
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     assert!(
         since
             .iter()
@@ -13270,7 +13263,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
     // Read until both have come, not until 2 s of quiet.
     let until = Instant::now() + Duration::from_secs(5);
     let mut asked = Vec::new();
-    while !given_back_and_asked(&asked, lamp_ipc::monotonic_us())
+    while !given_back_and_asked(&asked, pai_ipc::monotonic_us())
         && let Some(message) = next(
             &mut requests,
             until.saturating_duration_since(Instant::now()),
@@ -13279,7 +13272,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
         asked.push(message.parse::<LightRequest>().unwrap());
     }
     assert!(
-        given_back_and_asked(&asked, lamp_ipc::monotonic_us()),
+        given_back_and_asked(&asked, pai_ipc::monotonic_us()),
         "given back and asked anew: {asked:?}"
     );
     reached
@@ -13315,7 +13308,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
 /// ring's next word counts again.
 #[test]
 fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s() {
-    use lamp_msgs::{LightReached, MessageOut, RoomPresence};
+    use pai_msgs::{LightReached, MessageOut, RoomPresence};
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("gq")
@@ -13368,7 +13361,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
         assert!(Instant::now() < deadline, "guard mode was never loaded");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let next = |subscriber: &mut lamp_bus::Subscriber, within: Duration| {
+    let next = |subscriber: &mut pai_bus::Subscriber, within: Duration| {
         let until = Instant::now() + within;
         loop {
             if let Some(message) = subscriber.recv(Duration::from_millis(50)).unwrap() {
@@ -13379,14 +13372,14 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
             }
         }
     };
-    let say = |presence: &mut lamp_bus::Publisher, someone: bool| {
+    let say = |presence: &mut pai_bus::Publisher, someone: bool| {
         presence
             .publish_json(
                 1,
                 &RoomPresence {
                     someone,
                     nobody_s: if someone { 0 } else { 20 },
-                    by: someone.then_some(lamp_msgs::SeenBy::Voice),
+                    by: someone.then_some(pai_msgs::SeenBy::Voice),
                 },
             )
             .unwrap();
@@ -13433,7 +13426,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
             let asked: LightRequest = message.parse().unwrap();
             assert!(
                 asked.light == mark.light
-                    && asked.claim.holds_at("boot-test", lamp_ipc::monotonic_us()),
+                    && asked.claim.holds_at("boot-test", pai_ipc::monotonic_us()),
                 "a renewal: {asked:?}"
             );
             renewals += 1;
@@ -13462,7 +13455,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
 
 /// A haze at the desk, for the other member of a group: `air/state`'s
 /// PM2.5 above 100.
-fn hazy_skill(dir: &Path, name: &str, top: &str) -> lamp_skills::Skill {
+fn hazy_skill(dir: &Path, name: &str, top: &str) -> pai_skills::Skill {
     load(&skill_with(
         dir,
         name,
@@ -13539,7 +13532,7 @@ fn the_wellbeing_nudges_have_no_budget_cap_hours_or_others_in_view() {
     ];
     for name in names {
         for present in [true, false] {
-            let skill = lamp_skills::load_with(&skills_root().join(name), present).unwrap();
+            let skill = pai_skills::load_with(&skills_root().join(name), present).unwrap();
             assert_eq!(skill.budget, None, "{name} {present}");
             assert_eq!(skill.most_a_day, None, "{name} {present}");
             assert_eq!(skill.rest, None, "{name} {present}");
@@ -13610,14 +13603,14 @@ fn the_wellbeing_nudges_have_no_budget_cap_hours_or_others_in_view() {
 #[test]
 fn two_wellbeing_nudges_within_minutes_both_speak() {
     for present in [true, false] {
-        let skills: Vec<lamp_skills::Skill> = [
+        let skills: Vec<pai_skills::Skill> = [
             "rest-your-eyes",
             "sip-of-water",
             "stretch-break",
             "stand-up",
         ]
         .iter()
-        .map(|name| lamp_skills::load_with(&skills_root().join(name), present).unwrap())
+        .map(|name| pai_skills::load_with(&skills_root().join(name), present).unwrap())
         .collect();
         let mut engine = Engine::new(skills, true);
         // 10:00 local at 0 s.
@@ -13689,7 +13682,7 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
 /// counting the same sitting.
 #[test]
 fn with_the_switch_a_sip_comes_at_30_minutes_and_again_an_hour_later() {
-    let sip = lamp_skills::load_with(&skills_root().join("sip-of-water"), true).unwrap();
+    let sip = pai_skills::load_with(&skills_root().join("sip-of-water"), true).unwrap();
     let mut engine = Engine::new(vec![sip], true);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
@@ -13735,7 +13728,7 @@ fn with_the_switch_a_sip_comes_at_30_minutes_and_again_an_hour_later() {
 #[test]
 fn with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while_they_stay() {
     for unheard in [true, false] {
-        let skill = lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
+        let skill = pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
         let mut engine = Engine::new(vec![skill], true);
         // 10:00 local at 0 s.
         engine.clock(0, 0, 36_000_000);
@@ -13784,7 +13777,7 @@ fn with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while
 /// every face message.
 #[test]
 fn an_unheard_nudge_retries_no_sooner_than_30_s() {
-    let skill = lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
+    let skill = pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
     let mut engine = Engine::new(vec![skill], true);
     engine.clock(0, 0, 36_000_000);
     let mut tries: Vec<u64> = Vec::new();
@@ -13824,9 +13817,9 @@ fn an_unheard_nudge_retries_no_sooner_than_30_s() {
 /// nudge's own tries are 30 s apart at the soonest.
 #[test]
 fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
-    let skills: Vec<lamp_skills::Skill> = ["rest-your-eyes", "sip-of-water", "stretch-break"]
+    let skills: Vec<pai_skills::Skill> = ["rest-your-eyes", "sip-of-water", "stretch-break"]
         .iter()
-        .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
+        .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
         .collect();
     let mut engine = Engine::new(skills, true);
     // 10:00 local at 0 s.
@@ -13899,8 +13892,8 @@ fn a_group_member_with_no_apart_of_its_own_is_never_held_a_minute() {
         .collect();
     fs::write(sip.join("skill.toml"), toml).unwrap();
     let skills = vec![
-        lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap(),
-        lamp_skills::load_with(&sip, true).unwrap(),
+        pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap(),
+        pai_skills::load_with(&sip, true).unwrap(),
     ];
     assert_eq!(skills[1].stop.as_ref().map(|stop| stop.apart_us), Some(0));
     let mut engine = Engine::new(skills, true);
@@ -13963,7 +13956,7 @@ const WELLBEING_APART: [&str; 14] = [
 fn every_wellbeing_line_shares_one_hour_gap_and_six_a_day() {
     for name in WELLBEING_APART {
         for present in [true, false] {
-            let skill = lamp_skills::load_with(&skills_root().join(name), present).unwrap();
+            let skill = pai_skills::load_with(&skills_root().join(name), present).unwrap();
             assert_eq!(
                 skill.apart,
                 Some(("wellbeing".to_owned(), 60 * 60_000_000)),
@@ -14064,7 +14057,7 @@ fn apart_is_refused_beside_a_budget_a_stop_apart_or_out_of_range() {
 /// skill that said a line, at its second. With `posture_from_s`, a neck
 /// bad over the whole window from then, each 30 s.
 fn wellbeing_sitting(
-    skills: Vec<lamp_skills::Skill>,
+    skills: Vec<pai_skills::Skill>,
     minutes: u64,
     drank_at_s: u64,
     posture_from_s: Option<u64>,
@@ -14117,7 +14110,7 @@ fn wellbeing_sitting(
 #[test]
 fn two_wellbeing_kinds_due_3_minutes_apart_come_an_hour_apart() {
     let skills = ["rest-your-eyes", "sip-of-water"]
-        .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
+        .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
         .to_vec();
     let said = wellbeing_sitting(skills, 104, 180, None);
     assert_eq!(said.len(), 2, "{said:?}");
@@ -14135,7 +14128,7 @@ fn two_wellbeing_kinds_due_3_minutes_apart_come_an_hour_apart() {
 #[test]
 fn a_posture_line_and_a_sip_due_together_come_an_hour_apart() {
     let skills = ["posture", "sip-of-water"]
-        .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
+        .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
         .to_vec();
     let said = wellbeing_sitting(skills, 104, 0, Some(30 * 60));
     assert_eq!(said.len(), 2, "{said:?}");
@@ -14155,7 +14148,7 @@ fn eyes_through_a_talk(
     voice: impl Fn(u64) -> &'static str,
     refused: impl Fn(u64) -> bool,
 ) -> Vec<u64> {
-    let skill = lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
+    let skill = pai_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
     let mut engine = Engine::new(vec![skill], true);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
@@ -14232,9 +14225,9 @@ fn an_unheard_wellbeing_line_is_not_tried_again_in_the_talk() {
 /// the same skill's included.
 #[test]
 fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
-    let skills: Vec<lamp_skills::Skill> = ["sip-of-water", "rest-your-eyes", "sit-back"]
+    let skills: Vec<pai_skills::Skill> = ["sip-of-water", "rest-your-eyes", "sit-back"]
         .iter()
-        .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
+        .map(|name| pai_skills::load_with(&skills_root().join(name), true).unwrap())
         .collect();
     let mut engine = Engine::new(skills, true);
     // 10:00 local at 0 s.
@@ -14274,7 +14267,7 @@ fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
 }
 
 // Exercise generic follows accounting independently of product nudges.
-fn skill_with_test_follow_up() -> lamp_skills::Skill {
+fn skill_with_test_follow_up() -> pai_skills::Skill {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("sit-back");
     fs::create_dir(&folder).unwrap();
@@ -14299,7 +14292,7 @@ say = "Test follow-up."
 "#,
     );
     fs::write(folder.join("skill.toml"), spec).unwrap();
-    lamp_skills::load_with(&folder, true).unwrap()
+    pai_skills::load_with(&folder, true).unwrap()
 }
 
 /// Thirteen's P2-1 on #9062: Sit back's warm word (a `follows` word, never
@@ -14527,7 +14520,7 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
         "stretch-break",
         "wind-down",
     ];
-    let skills: Vec<lamp_skills::Skill> = names
+    let skills: Vec<pai_skills::Skill> = names
         .iter()
         .map(|name| load(&skills_root().join(name)).unwrap())
         .collect();
@@ -14609,8 +14602,8 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
         ]
     );
     // "Not today": the one that came last of the four.
-    let told = |run: lamp_skills::Run| {
-        lamp_skills::told(&run.calls)["next"]
+    let told = |run: pai_skills::Run| {
+        pai_skills::told(&run.calls)["next"]
             .as_str()
             .unwrap()
             .to_owned()
@@ -14731,7 +14724,7 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
         "stand-up",
         "wind-down",
     ];
-    let skills: Vec<lamp_skills::Skill> = names
+    let skills: Vec<pai_skills::Skill> = names
         .iter()
         .map(|name| load(&skills_root().join(name)).unwrap())
         .collect();
@@ -14762,7 +14755,7 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
     // The model sees the shared `when`
     // first. Keep it accurate even without the optional water skill, in every
     // wellbeing skill alike, whichever is first in folder order.
-    let summary = lamp_skills::tools_file_with_requested_audio(&skills, false);
+    let summary = pai_skills::tools_file_with_requested_audio(&skills, false);
     let when = summary["when"]["wellbeing_nudges"].as_str().unwrap();
     assert!(when.contains("already did what it suggested"), "{when}");
     assert!(!when.contains("drink") && !when.contains("water"), "{when}");
@@ -14823,7 +14816,7 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
 /// without `all`, and a longer snooze is kept, and spends as a snooze.
 #[test]
 fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
-    let skills = |names: &[&str]| -> Vec<lamp_skills::Skill> {
+    let skills = |names: &[&str]| -> Vec<pai_skills::Skill> {
         names
             .iter()
             .map(|name| load(&skills_root().join(name)).unwrap())
@@ -14850,7 +14843,7 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
         )
         .unwrap();
     assert!(
-        lamp_skills::told(&told.calls)["next"]
+        pai_skills::told(&told.calls)["next"]
             .as_str()
             .unwrap()
             .contains("no sip of water nudge for the next 30 minutes"),
@@ -14962,7 +14955,7 @@ fn a_shared_stop_is_one_groups_only() {
 
 /// #6543: three skills of one group sharing `nudges`, `drink` and `eat`
 /// declaring a `[stop] kind`, `tired` named by its name.
-fn kinded_stops(dir: &Path) -> Vec<lamp_skills::Skill> {
+fn kinded_stops(dir: &Path) -> Vec<pai_skills::Skill> {
     for (name, kind) in [("drink", "drinks"), ("eat", "meals"), ("tired", "")] {
         let kind = if kind.is_empty() {
             String::new()
@@ -15097,7 +15090,7 @@ fn a_shared_stop_named_with_a_kind_stops_only_that_kind() {
     // name it ("stop the water nudge"), and `all` is for "the nudges".
     assert_eq!(
         tools["tools"][0]["description"],
-        format!("When. {}", lamp_skills::STOP_KIND_LEAD),
+        format!("When. {}", pai_skills::STOP_KIND_LEAD),
         "{tools}"
     );
     let words = kind["description"].as_str().unwrap();
@@ -15107,8 +15100,8 @@ fn a_shared_stop_named_with_a_kind_stops_only_that_kind() {
         .unwrap();
     assert!(all.contains("'the nudges', plural"), "{all}");
     assert!(all.contains("'that one'"), "{all}");
-    let told = |run: lamp_skills::Run| {
-        lamp_skills::told(&run.calls)["next"]
+    let told = |run: pai_skills::Run| {
+        pai_skills::told(&run.calls)["next"]
             .as_str()
             .unwrap()
             .to_owned()
@@ -15539,7 +15532,7 @@ fn onboarding_pending_snapshot_is_asked_once_and_retry_is_an_explicit_edge() {
     let send = |engine: &mut Engine, at, text: String| {
         engine
             .observe(
-                lamp_msgs::OnboardingPending::TOPIC,
+                pai_msgs::OnboardingPending::TOPIC,
                 at,
                 text.as_bytes(),
                 None,
@@ -15548,7 +15541,7 @@ fn onboarding_pending_snapshot_is_asked_once_and_retry_is_an_explicit_edge() {
             .flat_map(|run| run.calls)
             .collect::<Vec<_>>()
     };
-    let expected = vec![Call::SayFrom(lamp_skills::Source::Onboarding, Some(81))];
+    let expected = vec![Call::SayFrom(pai_skills::Source::Onboarding, Some(81))];
     assert_eq!(send(&mut engine, 1, message(81, true)), expected);
     assert!(send(&mut engine, 2, message(81, true)).is_empty());
     assert!(send(&mut engine, 2, "{\"invitations\":[{}]}".into()).is_empty());
@@ -15566,7 +15559,7 @@ fn onboarding_pending_snapshot_is_asked_once_and_retry_is_an_explicit_edge() {
     assert!(send(&mut restarted, 8, message(81, true)).is_empty());
     assert_eq!(
         send(&mut restarted, 9, message(82, true)),
-        vec![Call::SayFrom(lamp_skills::Source::Onboarding, Some(82))]
+        vec![Call::SayFrom(pai_skills::Source::Onboarding, Some(82))]
     );
     // A step a newer voice names is still asked: the say service decides
     // (the reviewer on #1964).
@@ -15576,7 +15569,7 @@ fn onboarding_pending_snapshot_is_asked_once_and_retry_is_an_explicit_edge() {
             10,
             message(83, true).replace("privacy", "giving_way")
         ),
-        vec![Call::SayFrom(lamp_skills::Source::Onboarding, Some(83))]
+        vec![Call::SayFrom(pai_skills::Source::Onboarding, Some(83))]
     );
 }
 
@@ -15620,7 +15613,7 @@ fn onboarding_refuses_wrong_kind_wrong_trigger_and_unbounded_pending_identity() 
         assert!(
             engine
                 .observe(
-                    lamp_msgs::OnboardingPending::TOPIC,
+                    pai_msgs::OnboardingPending::TOPIC,
                     1,
                     bad.to_string().as_bytes(),
                     None
@@ -15637,7 +15630,7 @@ fn onboarding_request_names_invitation_and_has_no_extra_tool_or_authority() {
     assert_eq!(skill.kind, SkillKind::Core);
     assert_eq!(
         skill.permissions.topics,
-        [lamp_msgs::OnboardingPending::TOPIC]
+        [pai_msgs::OnboardingPending::TOPIC]
     );
     assert!(skill.permissions.speak);
     assert!(
@@ -15647,7 +15640,7 @@ fn onboarding_request_names_invitation_and_has_no_extra_tool_or_authority() {
             && !skill.permissions.camera
     );
     assert!(skill.permissions.actions.is_empty());
-    let call = Call::SayFrom(lamp_skills::Source::Onboarding, Some(81));
+    let call = Call::SayFrom(pai_skills::Source::Onboarding, Some(81));
     assert_eq!(
         call.named(),
         (
@@ -15891,7 +15884,7 @@ light = { dim = 1, until = "ends" }
     let journal = dir.path().join("daily.json");
     let mut engine =
         Engine::new(vec![daily.clone()], true).with_daily_journal(crate::journal(&journal));
-    let local = lamp_local_time::LocalTime::Offset(0);
+    let local = pai_local_time::LocalTime::Offset(0);
     engine.clock_in_with_trust(&local, 0, MORNING, false);
     assert!(
         engine
@@ -15910,7 +15903,7 @@ light = { dim = 1, until = "ends" }
 
     engine.clock_in_with_trust(&local, 2, MORNING, false);
     // The held watch's reset is said in the journal; the end is its own run.
-    let (said, ended): (Vec<lamp_skills::Run>, Vec<lamp_skills::Run>) = engine
+    let (said, ended): (Vec<pai_skills::Run>, Vec<pai_skills::Run>) = engine
         .tick(2)
         .into_iter()
         .partition(|run| run.calls.is_empty());
@@ -16010,7 +16003,7 @@ fn unplug_is_only_an_explicit_single_step_and_admission_is_never_readiness() {
         .tool("prepare_to_unplug", &serde_json::json!({}), 1)
         .unwrap();
     assert_eq!(run.calls, [Call::PrepareUnplug]);
-    assert_eq!(lamp_skills::told(&run.calls)["ready"], false);
+    assert_eq!(pai_skills::told(&run.calls)["ready"], false);
     for (name, text) in [
         (
             "false",
@@ -16138,11 +16131,8 @@ fn unplug_words_are_the_granted_skills_own() {
     ))
     .unwrap();
     assert_eq!(older.unplug, None);
-    let (words, said) = lamp_skills::unplug_words(&[older, skill.clone()]);
-    assert_eq!(
-        words["prepare-unplug"],
-        lamp_skills::UnplugLines::built_in()
-    );
+    let (words, said) = pai_skills::unplug_words(&[older, skill.clone()]);
+    assert_eq!(words["prepare-unplug"], pai_skills::UnplugLines::built_in());
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains("for this release only"), "{said:?}");
     // Words without the grant, in a skill with no fold.
@@ -16187,12 +16177,12 @@ fn a_watch_from_before_its_words_says_the_built_in_ones_for_one_release() {
     let own = load(&skill_with(dir.path(), "guard-mode", toml)).unwrap();
     let own = own.watch.unwrap();
     assert!(!own.built_in_words);
-    assert_eq!(own.words, lamp_skills::watch::Words::built_in());
+    assert_eq!(own.words, pai_skills::watch::Words::built_in());
     let older = &toml[..toml.find("\n# What it says (#940)").unwrap()];
     let older = load(&skill_with(&dir.path().join("older"), "guard-mode", older)).unwrap();
     let older = older.watch.unwrap();
     assert!(older.built_in_words);
-    assert_eq!(older.words, lamp_skills::watch::Words::built_in());
+    assert_eq!(older.words, pai_skills::watch::Words::built_in());
 }
 
 /// #940's third move: who was here's words are its own `[history.words]`.
@@ -16206,7 +16196,7 @@ fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
     let own = load(&skill_with(dir.path(), "who-was-here", toml)).unwrap();
     let own = own.history.unwrap();
     assert!(!own.built_in_words);
-    assert_eq!(own.words, lamp_skills::visits::Words::built_in());
+    assert_eq!(own.words, pai_skills::visits::Words::built_in());
     let older = &toml[..toml.find("\n# What it says (#940)").unwrap()];
     let older = load(&skill_with(
         &dir.path().join("older"),
@@ -16216,7 +16206,7 @@ fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
     .unwrap();
     let older = older.history.unwrap();
     assert!(older.built_in_words);
-    assert_eq!(older.words, lamp_skills::visits::Words::built_in());
+    assert_eq!(older.words, pai_skills::visits::Words::built_in());
     let bad = toml.replace("someone = \"someone\"", "someone = \"{who}\"");
     assert_ne!(bad, toml);
     let why = load(&skill_with(&dir.path().join("bad"), "who-was-here", &bad)).unwrap_err();
@@ -16290,7 +16280,7 @@ fn an_installable_or_addon_declaring_a_core_grant_is_refused() {
         );
         let installed = dir.path().join("installed");
         fs::create_dir_all(&installed).unwrap();
-        assert!(lamp_skills::package::install(&installed, None, &source).is_err());
+        assert!(pai_skills::package::install(&installed, None, &source).is_err());
         assert!(!installed.join("greeter").exists());
     }
 }
@@ -16329,7 +16319,7 @@ fn unplug_requires_core_kind_and_each_declared_permission() {
         let why = load(&skill_with(&root, "prepare-unplug", &text)).unwrap_err();
         assert!(why.contains("not permitted"), "{why}");
     }
-    for topic in lamp_skills::unplug::READ_TOPICS {
+    for topic in pai_skills::unplug::READ_TOPICS {
         let text = valid.replace(topic, "unused/state");
         let why = load(&skill_with(&root, "prepare-unplug", &text)).unwrap_err();
         assert!(
@@ -16340,11 +16330,11 @@ fn unplug_requires_core_kind_and_each_declared_permission() {
     let source = skill_with(&root, "prepare-unplug", valid);
     let installed = dir.path().join("installed");
     fs::create_dir(&installed).unwrap();
-    let why = lamp_skills::package::install(&installed, None, &source).unwrap_err();
+    let why = pai_skills::package::install(&installed, None, &source).unwrap_err();
     assert!(why.contains("core"), "{why}");
     copy(&source, &installed.join("prepare-unplug"));
     assert!(
-        lamp_skills::package::remove(&installed, None, "prepare-unplug")
+        pai_skills::package::remove(&installed, None, "prepare-unplug")
             .unwrap_err()
             .contains("core")
     );
@@ -16353,7 +16343,7 @@ fn unplug_requires_core_kind_and_each_declared_permission() {
 
 #[test]
 fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
-    use lamp_body::unplug::Request;
+    use pai_body::unplug::Request;
     let dir = tempfile::Builder::new()
         .prefix("uo")
         .tempdir_in("/tmp")
@@ -16417,8 +16407,8 @@ fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
 
 #[test]
 fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt() {
-    use lamp_body::unplug::{Phase, Request, State};
-    use lamp_bus::Kind;
+    use pai_body::unplug::{Phase, Request, State};
+    use pai_bus::Kind;
     use serde_json::{Value, json};
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
@@ -16487,14 +16477,14 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
         .unwrap();
     let mut expression = bus
         .publisher(
-            lamp_skills::unplug::EXPRESSION_TOPIC,
+            pai_skills::unplug::EXPRESSION_TOPIC,
             Kind::Latest,
             "expression",
         )
         .unwrap();
     expression.expires_after(Some(Duration::from_millis(500)));
     let mut ring = bus
-        .publisher(lamp_skills::unplug::RING_TOPIC, Kind::Latest, "ring")
+        .publisher(pai_skills::unplug::RING_TOPIC, Kind::Latest, "ring")
         .unwrap();
     ring.expires_after(Some(Duration::from_millis(500)));
     let state = State {
@@ -16505,7 +16495,7 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     let asleep = json!({"request":request.request,"asleep":true});
     // A published plan without a rendered frame must not become speech.
     for _ in 0..5 {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         body.publish_json(now, &state).unwrap();
         expression.publish_json(now, &asleep).unwrap();
         assert!(
@@ -16515,7 +16505,7 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
         std::thread::sleep(Duration::from_millis(20));
     }
     let mut connection = loop {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         body.publish_json(now, &state).unwrap();
         expression.publish_json(now, &asleep).unwrap();
         ring.publish_json(now, &asleep).unwrap();
@@ -16574,8 +16564,8 @@ fn unplug_with_turn_off(
     busy: bool,
     for_s: u64,
 ) -> (Vec<String>, Vec<serde_json::Value>, bool) {
-    use lamp_body::unplug::{Phase, Request, State};
-    use lamp_bus::Kind;
+    use pai_body::unplug::{Phase, Request, State};
+    use pai_bus::Kind;
     use serde_json::{Value, json};
     let dir = tempfile::Builder::new()
         .prefix("uf")
@@ -16609,7 +16599,7 @@ fn unplug_with_turn_off(
                 say_socket.as_os_str(),
             ])
             .env("LAMP_UNPLUG", "on")
-            .env(lamp_skills::unplug::OFF_SOCKET_ENVIRONMENT, &off_socket)
+            .env(pai_skills::unplug::OFF_SOCKET_ENVIRONMENT, &off_socket)
             .spawn()
             .unwrap(),
     );
@@ -16623,16 +16613,16 @@ fn unplug_with_turn_off(
         .unwrap();
     let mut room = bus
         .publisher_declared(
-            lamp_msgs::RoomState::TOPIC,
-            &lamp_msgs::RoomState::declaration(),
+            pai_msgs::RoomState::TOPIC,
+            &pai_msgs::RoomState::declaration(),
             "voice",
         )
         .unwrap();
     if busy {
         room.publish_json(
-            lamp_ipc::monotonic_us(),
-            &lamp_msgs::RoomState {
-                state: lamp_msgs::Room::Busy,
+            pai_ipc::monotonic_us(),
+            &pai_msgs::RoomState {
+                state: pai_msgs::Room::Busy,
                 another_voice: None,
             },
         )
@@ -16664,14 +16654,14 @@ fn unplug_with_turn_off(
         .unwrap();
     let mut expression = bus
         .publisher(
-            lamp_skills::unplug::EXPRESSION_TOPIC,
+            pai_skills::unplug::EXPRESSION_TOPIC,
             Kind::Latest,
             "expression",
         )
         .unwrap();
     expression.expires_after(Some(Duration::from_millis(500)));
     let mut ring = bus
-        .publisher(lamp_skills::unplug::RING_TOPIC, Kind::Latest, "ring")
+        .publisher(pai_skills::unplug::RING_TOPIC, Kind::Latest, "ring")
         .unwrap();
     ring.expires_after(Some(Duration::from_millis(500)));
     let state = State {
@@ -16687,10 +16677,10 @@ fn unplug_with_turn_off(
     // Every say asked and every helper line, answered, for `for_s` s of proof.
     let until = Instant::now() + Duration::from_secs(for_s);
     while Instant::now() < until {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         // The body keeps its proof until a cancel stands it up.
         if bus
-            .latest(lamp_body::unplug::CANCEL_TOPIC)
+            .latest(pai_body::unplug::CANCEL_TOPIC)
             .unwrap()
             .is_none()
         {
@@ -16743,7 +16733,7 @@ fn unplug_with_turn_off(
             heard_at = None;
             voice
                 .publish_json(
-                    lamp_ipc::monotonic_us(),
+                    pai_ipc::monotonic_us(),
                     &Speech {
                         text: text.into(),
                         finished: true,
@@ -16756,7 +16746,7 @@ fn unplug_with_turn_off(
         std::thread::sleep(Duration::from_millis(10));
     }
     let stood = bus
-        .latest(lamp_body::unplug::CANCEL_TOPIC)
+        .latest(pai_body::unplug::CANCEL_TOPIC)
         .unwrap()
         .is_some();
     (asked, said, stood)
@@ -16931,7 +16921,7 @@ fn onboarding_consent_clauses_cannot_be_removed_when_loading_or_packaging() {
                 fs::write(folder.join("skill.toml"), text).unwrap();
                 assert!(load(&folder).is_err(), "loaded {step}/{mode}/{replacement}");
                 let error =
-                    lamp_skills::package::pack(&folder, &dir.path().join("bad")).unwrap_err();
+                    pai_skills::package::pack(&folder, &dir.path().join("bad")).unwrap_err();
                 assert!(error.contains("clear-yes consent clause"), "{error}");
             }
         }
@@ -16940,7 +16930,7 @@ fn onboarding_consent_clauses_cannot_be_removed_when_loading_or_packaging() {
     assert!(load(&folder).is_ok());
     // Core skills ship with the product: after valid data passes loading,
     // packaging still refuses them for that existing, separate reason.
-    let error = lamp_skills::package::pack(&folder, &dir.path().join("good")).unwrap_err();
+    let error = pai_skills::package::pack(&folder, &dir.path().join("good")).unwrap_err();
     assert!(error.contains("is a core skill"), "{error}");
 }
 
@@ -16964,7 +16954,7 @@ fn onboarding_data_is_required_and_checked_before_a_skill_loads() {
             "accepted invalid onboarding data {i}"
         );
         assert!(
-            lamp_skills::package::pack(&folder, &dir.path().join(format!("bad-{i}"))).is_err(),
+            pai_skills::package::pack(&folder, &dir.path().join(format!("bad-{i}"))).is_err(),
             "packaged invalid onboarding data {i}"
         );
     }
@@ -17177,7 +17167,7 @@ fn resting_a_budget_queue_and_a_while_without_a_wait_say_why_not_run() {
 // existing requirement that Voice begin the say before the body moves.
 mod reminder_pending {
     use super::*;
-    use lamp_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
+    use pai_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
 
     fn report(pending: u32, ready: bool, enabled: bool) -> ScheduleDue {
         ScheduleDue {
@@ -17207,7 +17197,7 @@ mod reminder_pending {
         at_us: u64,
         mut due: ScheduleDue,
         expires_ms: u64,
-    ) -> Vec<lamp_skills::Run> {
+    ) -> Vec<pai_skills::Run> {
         due.stamp.at_us = at_us;
         due.stamp.sequence = at_us + 1;
         due.check().unwrap();
@@ -17224,7 +17214,7 @@ mod reminder_pending {
         second: u64,
         due: ScheduleDue,
         voice: &str,
-    ) -> Vec<lamp_skills::Run> {
+    ) -> Vec<pai_skills::Run> {
         let at_us = second * 1_000_000;
         assert!(
             engine
@@ -17251,11 +17241,11 @@ mod reminder_pending {
         ready: bool,
         enabled: bool,
         voice: &str,
-    ) -> Vec<lamp_skills::Run> {
+    ) -> Vec<pai_skills::Run> {
         heartbeat_due(engine, second, report(pending, ready, enabled), voice)
     }
 
-    fn one_chance(runs: Vec<lamp_skills::Run>) {
+    fn one_chance(runs: Vec<pai_skills::Run>) {
         assert_eq!(runs.len(), 1, "{runs:?}");
         assert!(!runs[0].queue, "ordinary triggers do not queue more runs");
         assert_eq!(
@@ -17640,7 +17630,7 @@ light = { colour = "warm" }
         condition_topic: &str,
         condition_field: &str,
         mode: &str,
-    ) -> Result<lamp_skills::Skill, String> {
+    ) -> Result<pai_skills::Skill, String> {
         let selection = if mode == "changes" {
             format!("changes = [\"{selected}\"]\n")
         } else {
@@ -17742,7 +17732,7 @@ light = { colour = "warm" }
         let mut engine = Engine::new(vec![load(&path).unwrap()], true);
         let observe = |engine: &mut Engine, at, value: &serde_json::Value, expires| {
             engine.observe(
-                lamp_msgs::Faces::TOPIC,
+                pai_msgs::Faces::TOPIC,
                 at,
                 &serde_json::to_vec(value).unwrap(),
                 Some(expires),
@@ -17771,8 +17761,8 @@ light = { colour = "warm" }
     #[test]
     fn existing_trigger_modes_keep_their_heartbeat_behavior() {
         for (mode, expected) in [
-            (lamp_skills::When::Appears, 1),
-            (lamp_skills::When::Present, 3),
+            (pai_skills::When::Appears, 1),
+            (pai_skills::When::Present, 3),
         ] {
             let mut skill = load(&skills_root().join("reminders")).unwrap();
             skill.triggers[0].when = mode;
@@ -17939,7 +17929,7 @@ light = { colour = "warm" }
 /// `stay_plugged_in`'s.
 #[test]
 fn the_when_lines_map_exactly_the_tools_that_have_one() {
-    use lamp_skills::{WHEN_MOST_BYTES, tools_file_with_requested_audio, unplug};
+    use pai_skills::{WHEN_MOST_BYTES, tools_file_with_requested_audio, unplug};
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     // A comfort break ships off and `load_all` leaves it out; the water
@@ -17985,11 +17975,11 @@ fn the_when_lines_map_exactly_the_tools_that_have_one() {
 }
 
 /// Every product skill's `when` and every `[stop]` `when` is at most
-/// [`lamp_skills::WHEN_MOST_BYTES`], and the wellbeing skills say the same.
+/// [`pai_skills::WHEN_MOST_BYTES`], and the wellbeing skills say the same.
 #[test]
 fn every_when_in_the_repo_is_within_its_bound() {
     // Every skill, a disabled one too (a comfort break ships off).
-    let loaded: Vec<lamp_skills::Skill> = lamp_skills::load_each(&skills_root())
+    let loaded: Vec<pai_skills::Skill> = pai_skills::load_each(&skills_root())
         .into_iter()
         .map(|(folder, skill)| skill.unwrap_or_else(|why| panic!("{}: {why}", folder.display())))
         .collect();
@@ -17998,7 +17988,7 @@ fn every_when_in_the_repo_is_within_its_bound() {
         let stop = skill.stop.as_ref().and_then(|stop| stop.when.as_deref());
         for line in skill.when.iter().map(String::as_str).chain(stop) {
             assert!(
-                line.len() <= lamp_skills::WHEN_MOST_BYTES,
+                line.len() <= pai_skills::WHEN_MOST_BYTES,
                 "{}: {line}",
                 skill.name
             );
@@ -18026,13 +18016,13 @@ fn every_when_in_the_repo_is_within_its_bound() {
     assert!(stops.iter().all(Option::is_some));
 }
 
-/// A `when` over [`lamp_skills::WHEN_MOST_BYTES`] is left out at load, in
+/// A `when` over [`pai_skills::WHEN_MOST_BYTES`] is left out at load, in
 /// `SKILL.md` or in `[stop]`, and the skill loads as without one (Twelve's
 /// P3 on #6521: never a refusal, so the switch off changes nothing); one
 /// at the bound is kept.
 #[test]
 fn a_when_over_its_bound_is_left_out() {
-    let most = lamp_skills::WHEN_MOST_BYTES;
+    let most = pai_skills::WHEN_MOST_BYTES;
     let dir = tempfile::tempdir().unwrap();
     let skill = skill_with(
         dir.path(),
@@ -18157,7 +18147,7 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
 #[test]
 fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
     for unheard in [true, false] {
-        let skill = lamp_skills::load(&skills_root().join("posture")).unwrap();
+        let skill = pai_skills::load(&skills_root().join("posture")).unwrap();
         let mut engine = Engine::new(vec![skill], true);
         // 10:00 local at 0 s.
         engine.clock(0, 0, 36_000_000);
@@ -18215,7 +18205,7 @@ fn a_held_reminder_is_not_asked_again() {
         let mut decisions = policy
             .publisher_declared(
                 "policy/decisions",
-                &lamp_msgs::Decision::declaration(),
+                &pai_msgs::Decision::declaration(),
                 "policy",
             )
             .unwrap();

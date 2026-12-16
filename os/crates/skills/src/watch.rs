@@ -61,7 +61,7 @@
 //! name read there is kept in the program only to tell the person who asked
 //! from anyone else. A visit never includes their name.
 use crate::{Call, LightFile, Skill, Words as SayWords, duration_us, light_call, words};
-use lamp_msgs::{Faces, OwnVoiceEvidence, SoundClasses, Voice, VoiceState};
+use pai_msgs::{Faces, OwnVoiceEvidence, SoundClasses, Voice, VoiceState};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -353,7 +353,7 @@ fn built_in_and() -> String {
 /// Each line of a skill's own words is checked as the voice checks its
 /// own skills' words (#940): one checker, so a line lamp-skills loads is
 /// one the voice reads.
-pub(crate) use lamp_voice::skill_words::checked_words;
+pub(crate) use pai_voice::skill_words::checked_words;
 
 /// A watch as loaded.
 #[derive(Clone, Debug, PartialEq)]
@@ -627,10 +627,10 @@ impl On {
 pub fn text_message(
     skill: &str,
     out: Out,
-) -> Option<Result<lamp_msgs::MessageOut, lamp_msgs::Invalid>> {
+) -> Option<Result<pai_msgs::MessageOut, pai_msgs::Invalid>> {
     let from: String = format!("skill:{skill}").chars().take(64).collect();
     let message = match out {
-        Out::Text(text) => lamp_msgs::MessageOut {
+        Out::Text(text) => pai_msgs::MessageOut {
             from,
             text,
             unnamed: None,
@@ -1290,7 +1290,7 @@ impl Watches {
     /// it or shows it ([`Self::mark_shown`]). As the program takes the
     /// ring's word at `now_us`, and a case's recording.
     pub fn ring_said(&mut self, skill: &str, shown: bool, by: Option<&str>, now_us: u64) -> Outs {
-        if !shown && by == Some(lamp_msgs::LightOutranked::PERSON) {
+        if !shown && by == Some(pai_msgs::LightOutranked::PERSON) {
             return self.paused_by_person(skill);
         }
         self.mark_shown(skill, shown, by, now_us)
@@ -2307,10 +2307,10 @@ mod tests {
 
     #[test]
     fn the_topics_are_the_messages_own() {
-        assert_eq!(LISTENS[0], lamp_msgs::RoomPresence::TOPIC);
+        assert_eq!(LISTENS[0], pai_msgs::RoomPresence::TOPIC);
         assert_eq!(LISTENS[1], Faces::TOPIC);
-        assert_eq!(LISTENS[2], lamp_msgs::Speech::TOPICS[0]);
-        assert_eq!(PRIVACY, lamp_msgs::MicrophonePrivacy::TOPIC);
+        assert_eq!(LISTENS[2], pai_msgs::Speech::TOPICS[0]);
+        assert_eq!(PRIVACY, pai_msgs::MicrophonePrivacy::TOPIC);
         assert_eq!(SOUNDS, SoundClasses::TOPIC);
         assert_eq!(VOICE, VoiceState::TOPIC);
     }

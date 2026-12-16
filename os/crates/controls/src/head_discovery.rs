@@ -304,17 +304,17 @@ pub fn run(
         }
         None => open_chip()?,
     };
-    let started = lamp_ipc::monotonic_us();
+    let started = pai_ipc::monotonic_us();
     let mut discovery = Discovery::with_rest(started, probes, rest_seconds * 1_000_000)?;
-    while lamp_ipc::monotonic_us() - started < seconds * 1_000_000 {
-        let before = lamp_ipc::monotonic_us();
+    while pai_ipc::monotonic_us() - started < seconds * 1_000_000 {
+        let before = pai_ipc::monotonic_us();
         let mut mask = 0;
         for (index, line) in HEAD_CANDIDATES.iter().enumerate() {
             if lines.high(*line)? {
                 mask |= 1 << index;
             }
         }
-        if lamp_ipc::monotonic_us() - before >= FRESH_US {
+        if pai_ipc::monotonic_us() - before >= FRESH_US {
             return Err(io::Error::other(
                 "head discovery GPIO read took at least 100 ms",
             ));

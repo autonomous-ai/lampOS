@@ -4,7 +4,7 @@
 use super::client::{Address, Client, Failure};
 use super::mock::{Mock, Reply, Seen, public};
 use super::*;
-use lamp_msgs::PostureRegion;
+use pai_msgs::PostureRegion;
 use serde_json::{Value, json};
 use std::time::Instant;
 
@@ -536,7 +536,7 @@ fn said_while_the_gate_is_open_and_not_after() {
 struct Served {
     plan: crate::keep::Plan,
     posture: Option<HumanPosture>,
-    doing: Option<lamp_msgs::HumanDoing>,
+    doing: Option<pai_msgs::HumanDoing>,
 }
 
 /// One step of `serve` at `now` (`main.rs`): the keep, posture
@@ -624,8 +624,8 @@ fn sat_and_drank(
         settle(&mut pose, at, Ok(()));
     }
     assert_eq!(pose.samples(), 2);
-    let drink = lamp_msgs::DoingSeen {
-        what: lamp_msgs::Doing::Drinking,
+    let drink = pai_msgs::DoingSeen {
+        what: pai_msgs::Doing::Drinking,
         confidence: 0.9,
     };
     sitting.as_mut().unwrap().saw(&[drink], 60 * S);
@@ -1028,7 +1028,7 @@ fn the_newest_answer_is_recent_for_30_s_from_its_frame() {
 #[test]
 fn a_hot_board_sends_posture_one_frame_a_minute() {
     use crate::heat::Pace;
-    use lamp_msgs::HeatLevel;
+    use pai_msgs::HeatLevel;
     let mock = Mock::start(vec![Reply::Ergo(Some(good()))]);
     let mut pose = pose(&mock);
     pose.set_every_us(Pace::at(HeatLevel::Hot).posture_every_us);
@@ -1047,7 +1047,7 @@ fn a_hot_board_sends_posture_one_frame_a_minute() {
 #[test]
 fn a_gate_closed_on_a_hot_board_still_stops_the_request() {
     use crate::heat::Pace;
-    use lamp_msgs::HeatLevel;
+    use pai_msgs::HeatLevel;
     let mock = Mock::start(vec![Reply::Silent]);
     let mut pose = pose(&mock);
     pose.set_every_us(Pace::at(HeatLevel::Hot).posture_every_us);

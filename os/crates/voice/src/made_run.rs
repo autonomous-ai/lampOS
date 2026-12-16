@@ -21,7 +21,7 @@
 //!   waits for its yes (`skill_task_yes::asks_by`), is said so and nothing
 //!   runs. Otherwise lamp-skills is asked, on its call socket's `run` op
 //!   ([`OP`], the voice's alone), to run it once now as its trigger would
-//!   (`lamp_skills::Engine::run_now`): a task's runs in 24 hours
+//!   (`pai_skills::Engine::run_now`): a task's runs in 24 hours
 //!   (`PER_SKILL`, `ALL_SKILLS`), one at a time, a read's once a day, a
 //!   write stopped, each refused there in plain words before anything is
 //!   made, and each step still held to the real gate where it is made (the
@@ -78,7 +78,7 @@ pub fn speaks_itself(told: &Value) -> bool {
 /// answer to that conversation (the say service's `answers`), is said as
 /// one: the conversation still going on (`crate::thread::GOING_ON_FOR`).
 /// lamp-skills asks it so only within this of the ask
-/// (`lamp_skills::task_sure`, the first builder's 21:25 on #7363).
+/// (`pai_skills::task_sure`, the first builder's 21:25 on #7363).
 pub const ANSWERS_WITHIN: std::time::Duration = crate::thread::GOING_ON_FOR;
 
 /// The made skills run now by the owner's voice, each with when: the say
@@ -503,7 +503,7 @@ pub fn answers_now(skill: &str, now: std::time::Instant) -> bool {
 const NAMED_MOST: usize = 3;
 
 /// What lamp-skills answers a run now of a skill turned off or snoozed
-/// (`lamp_skills::Engine::run_now`), word for word.
+/// (`pai_skills::Engine::run_now`), word for word.
 pub const STOPPED: &str = "it is turned off or snoozed";
 
 /// Whether a run's answer `told` is lamp-skills' refusal of a skill turned
@@ -850,7 +850,7 @@ pub fn off_named(
 /// on for the ask, run, and said with its undo (turned off again if the run
 /// fails). None otherwise, and with the switch off: the refusal as before.
 pub fn use_skill_off_here(
-    call: &lamp_gemini::ToolCall,
+    call: &pai_gemini::ToolCall,
     request: u64,
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
@@ -1744,7 +1744,7 @@ mod tests {
             off_named("space facts", &keeping, &Default::default()),
             None
         );
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "1".into(),
             name: crate::use_skill::NAME.into(),
             args: json!({"skill": "space_facts"}),

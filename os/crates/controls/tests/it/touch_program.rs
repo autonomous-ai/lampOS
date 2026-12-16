@@ -1,5 +1,5 @@
-use lamp_controls::touch_replay::{Frame, Summary};
-use lamp_msgs::{ControlFault, TouchGesture, TouchIntent};
+use pai_controls::touch_replay::{Frame, Summary};
+use pai_msgs::{ControlFault, TouchGesture, TouchIntent};
 use serde_json::Value;
 use std::{
     cell::Cell,

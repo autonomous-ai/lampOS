@@ -20,7 +20,7 @@ async fn a_similar_opening_is_never_replaced_with_the_lamps_name() {
             privacy_generation: 1,
             sequence: 1,
             read_completed_at_us: 5_000_000,
-            samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+            samples: vec![0; pai_audio::CAPTURE_SAMPLES],
         });
         engine.submit(end(1));
         assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");

@@ -1,5 +1,5 @@
 //! Explicit host arithmetic measurement; never an acoustic or lamp result.
-use lamp_policy::{
+use pai_policy::{
     attention,
     decide::Decider,
     policy::local::{Cues, Local, RoomCue, Weights},

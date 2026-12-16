@@ -1,5 +1,5 @@
 //! `lamp-apps-manage run NAME` (#7956): what the two app templates start.
-use lamp_apps::{layout::Layout, run::argv};
+use pai_apps::{layout::Layout, run::argv};
 use std::process::Command;
 
 #[test]

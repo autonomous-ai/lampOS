@@ -15,10 +15,10 @@
 //! On a lamp whose updater follows the lamp-voice feed (a dev or beta lamp,
 //! the canary for Harness's releases, #6300) the hold is lifted: the
 //! launcher's preamble is taken out instead, as lamp-tasks does at its
-//! start. Which lamp that is, is decided in `lamp_msgs::harness_hold`, for
+//! start. Which lamp that is, is decided in `pai_msgs::harness_hold`, for
 //! both.
 use crate::install::{HARNESS_HOME, Runner};
-use lamp_msgs::harness_hold::{
+use pai_msgs::harness_hold::{
     DATA_DIR, HARNESS_DATA, HarnessHold, REFUSE_UPDATE, harness_hold, home_moved_line,
     with_data_line,
 };
@@ -48,7 +48,7 @@ pub const HOLD_FILE: &str = "harness-hold.env";
 const NEXT: &str = ".harness.lampos-pin";
 
 /// lamp-update's own `ExecStart`, as systemd has it loaded, which names
-/// the feed this lamp follows (`lamp_msgs::harness_hold::feed`): one
+/// the feed this lamp follows (`pai_msgs::harness_hold::feed`): one
 /// `systemctl show` through `run`. `None` (the hold kept) when it fails.
 pub fn own_exec_start(run: &mut Runner) -> Option<String> {
     let argv = [
@@ -324,7 +324,7 @@ pub enum HoldFile {
 
 /// `ADAPTER_DATA_DIR=<HARNESS_HOME>/.harness/cli/data` ensured in the
 /// `harness-hold.env` lamp-tasks wrote in `home` (#7906), every other line
-/// kept, with lamp-tasks' own line (`lamp_msgs::harness_hold::with_data_line`),
+/// kept, with lamp-tasks' own line (`pai_msgs::harness_hold::with_data_line`),
 /// so a daemon started from that file before the new lamp-tasks writes it
 /// again (a reboot right after an install of Harness 0.6.72) still skips
 /// the move of `~/.harness`. A missing file is not made: lamp-tasks writes

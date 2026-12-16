@@ -15,7 +15,7 @@ fn new_id() -> String {
     format!(
         "{}-{}-{}",
         std::process::id(),
-        lamp_ipc::monotonic_ns(),
+        pai_ipc::monotonic_ns(),
         ID_SEQUENCE.fetch_add(1, Ordering::Relaxed)
     )
 }
@@ -58,7 +58,7 @@ impl Attempt {
         let initial = json!({
             "schema_version": 1, "attempt_id": id, "event": "attempt_created",
             "status": "pending", "valid": false, "requested": requested,
-            "host_monotonic_ns": lamp_ipc::monotonic_ns(),
+            "host_monotonic_ns": pai_ipc::monotonic_ns(),
             "unix_time_ns": SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos(),
             "warning": "Only metadata.json may declare final capture integrity; absent final metadata is incomplete."
         });

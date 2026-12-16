@@ -33,7 +33,7 @@
 //! `onboarding.done`'s state folder, with
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
-use lamp_msgs::{Light, SkillEvent, SkillStage};
+use pai_msgs::{Light, SkillEvent, SkillStage};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;

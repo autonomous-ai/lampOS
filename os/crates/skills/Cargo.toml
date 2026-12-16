@@ -1,5 +1,5 @@
 [package]
-name = "lamp-skills"
+name = "pai-skills"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -24,27 +24,27 @@ share-fixture = []
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
-lamp-ipc = { path = "../ipc" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+pai-ipc = { path = "../ipc" }
 # The lamp's zone for quiet hours (`--zone`, #1384), as memory and Expression take it.
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 # Reuse the bounded nonblocking local JSON client for private output caps.
-lamp-schedule = { path = "../schedule" }
-# A skill's moves are held to the body's own check (`lamp_body::moves`), a
+pai-schedule = { path = "../schedule" }
+# A skill's moves are held to the body's own check (`pai_body::moves`), a
 # gesture to its clip table, and a clip's length is how long a run waits
 # before the next.
-lamp-body = { path = "../body" }
-# The voice's own check of a skill's sound (`lamp_voice::say::read_sound`),
+pai-body = { path = "../body" }
+# The voice's own check of a skill's sound (`pai_voice::say::read_sound`),
 # so that what loads is what the voice plays.
-lamp-voice = { path = "../voice" }
+pai-voice = { path = "../voice" }
 # A read step (#5288): the services a skill may read and what of each is
-# said, from lamp-services' own catalogue (`lamp_services::spoken`).
-lamp-services = { path = "../services" }
+# said, from lamp-services' own catalogue (`pai_services::spoken`).
+pai-services = { path = "../services" }
 # The startle's `[startle]` (#2822), held to Expression's own check, so that
 # what loads is what Expression plays. Night sleep's replay
 # (`tests/it/night_sleep.rs`, #940) tests against its planner too.
-lamp-expression = { path = "../expression" }
+pai-expression = { path = "../expression" }
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 # A skill's package for the Skills Store (src/package.rs): a tar of its
 # folder and a manifest of each file's SHA-256, checked on install.
@@ -59,7 +59,7 @@ libc = "0.2"
 # package fetched over HTTPS by lamp-update's own client (only https, at most
 # five redirects, each to https, within a bound). The same versions as
 # lamp-update's, so nothing new is built.
-lamp-update = { path = "../update" }
+pai-update = { path = "../update" }
 ring = "0.17"
 base64 = "0.22"
 # The main loop's one wait on every topic's socket and its wake pipe
@@ -76,7 +76,7 @@ regex = "1"
 # A voice make's run as lamp-tasks starts it (tests/it/make_check.rs,
 # Heron's P2 on #6768): the guide's check packs what the voice's packs.
 # Tested against, never linked.
-lamp-tasks = { path = "../tasks" }
+pai-tasks = { path = "../tasks" }
 
 [lints]
 workspace = true

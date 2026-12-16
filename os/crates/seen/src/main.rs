@@ -10,14 +10,14 @@
 //! the pose model and `humans/posture` is said while someone sits (phase 3).
 //!
 //! `lamp-seen visits`, run by the product unit before `serve`, keeps the
-//! eyes' visits file ([`lamp_seen::visits`]) with the switch on, and
+//! eyes' visits file ([`pai_seen::visits`]) with the switch on, and
 //! nothing else.
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{
     Diagnostic, DoingSeen, ExpressionState, Faces, HumanDoing, HumanDoingMore, HumanPosture, Level,
     MemoryForgot, MicrophonePrivacy, RoomActivity, RoomPresence, StoodUp,
 };
-use lamp_seen::{
+use pai_seen::{
     BUS_NAME, HEALTH_NAME,
     activity::{self, Activity},
     burst::Pace,
@@ -80,8 +80,8 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
     if args.next().as_deref() != Some("serve") {
         return Err(USAGE.into());
     }
-    let mut bus_root = PathBuf::from(lamp_bus::DEFAULT_ROOT);
-    let mut opt_in_folder = PathBuf::from(lamp_msgs::consent::FOLDER);
+    let mut bus_root = PathBuf::from(pai_bus::DEFAULT_ROOT);
+    let mut opt_in_folder = PathBuf::from(pai_msgs::consent::FOLDER);
     let mut state_folder = PathBuf::from(opt_in::STATE_FOLDER);
     let mut camera_image = None;
     let mut say_socket = std::env::var_os("LAMP_SAY_SOCKET")
@@ -367,8 +367,8 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         bus.publisher_declared(DoingSeen::TOPIC, &DoingSeen::declaration(), BUS_NAME)?;
     // Tiredness, desk work and celebrating, on a topic of their own: off,
     // it is not even declared.
-    let more_doings = lamp_seen::sitting::more(
-        std::env::var(lamp_seen::sitting::ENVIRONMENT)
+    let more_doings = pai_seen::sitting::more(
+        std::env::var(pai_seen::sitting::ENVIRONMENT)
             .ok()
             .as_deref(),
     );
@@ -383,7 +383,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     };
     let opt_in_file = opt_in::File::in_folder(&config.opt_in_folder);
     let record = opt_in::Record::in_folder(&config.state_folder);
-    let mut kept = lamp_msgs::consent::Kept::default();
+    let mut kept = pai_msgs::consent::Kept::default();
     let mut read_at: Option<Instant> = None;
     let mut latch = opt_in::OptIn::default();
     let mut readings = Readings::default();
@@ -483,17 +483,17 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     }
     // What the journal may name of what was seen: counts and outcomes only
     // unless the diagnostics switch is on.
-    let labels = switched_on(std::env::var(lamp_seen::JOURNAL_LABELS).ok().as_deref());
+    let labels = switched_on(std::env::var(pai_seen::JOURNAL_LABELS).ok().as_deref());
     if labels {
         eprintln!(
             "lamp-seen: {}=on: the journal names each label and score",
-            lamp_seen::JOURNAL_LABELS
+            pai_seen::JOURNAL_LABELS
         );
     }
     // The board's heat (#7879): read at most once a second, and the bursts
     // and posture frames spaced out on a warm or hot board.
-    let mut heat_in = lamp_seen::heat::HeatIn::on(bus.clone());
-    let mut paced = lamp_seen::heat::Pace::FULL;
+    let mut heat_in = pai_seen::heat::HeatIn::on(bus.clone());
+    let mut paced = pai_seen::heat::Pace::FULL;
     let mut doing_said: Option<Instant> = None;
     let started = Instant::now();
     let mut said_at: Option<Instant> = None;
@@ -655,7 +655,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
             // next burst and posture frame only, never the frames within a
             // burst or any gate.
             let level = heat_in.level();
-            let pace = lamp_seen::heat::Pace::at(level)
+            let pace = pai_seen::heat::Pace::at(level)
                 .holding(holds.as_ref().is_some_and(hold::Hold::held));
             if pace != paced {
                 eprintln!("lamp-seen: {}", pace.line(level));
@@ -814,12 +814,12 @@ mod tests {
         let beat = Instant::now().checked_sub(HumanDoing::EVERY);
         assert!(beat.is_none() || doing_due(beat, false), "the beat");
         // In `serve`'s tick: the counts before and after the answer.
-        let mut sitting = lamp_seen::sitting::Sitting::with_more(0, true);
+        let mut sitting = pai_seen::sitting::Sitting::with_more(0, true);
         let before = sitting.counts();
-        let answer = lamp_seen::activity::Finished {
-            outcome: lamp_seen::burst::Outcome::Answered,
+        let answer = pai_seen::activity::Finished {
+            outcome: pai_seen::burst::Outcome::Answered,
             seen: Vec::new(),
-            more: lamp_seen::sitting::More {
+            more: pai_seen::sitting::More {
                 tired: true,
                 ..Default::default()
             },
@@ -891,10 +891,10 @@ mod tests {
     #[test]
     fn the_command_line() {
         let config = parse(args("serve")).unwrap();
-        assert_eq!(config.bus_root, PathBuf::from(lamp_bus::DEFAULT_ROOT));
+        assert_eq!(config.bus_root, PathBuf::from(pai_bus::DEFAULT_ROOT));
         assert_eq!(
             config.opt_in_folder,
-            PathBuf::from(lamp_msgs::consent::FOLDER)
+            PathBuf::from(pai_msgs::consent::FOLDER)
         );
         assert_eq!(config.state_folder, PathBuf::from("/var/lib/lampos-seen"));
         assert!(config.camera_image.is_none());

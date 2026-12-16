@@ -28,7 +28,7 @@ pub const KIND: &str = "app";
 /// The deepest path in an app package, parts inside its folder.
 pub const MOST_DEPTH: usize = 8;
 /// The grants an app may ask: the door's plain grants
-/// (`lamp_control::protocol`'s), then [`REMEMBER_GRANT`], an app's own. `net`
+/// (`pai_control::protocol`'s), then [`REMEMBER_GRANT`], an app's own. `net`
 /// and `logs` are manifest booleans, never grants, and a service's grant is
 /// never an app's own.
 pub const GRANTS: [&str; 18] = [
@@ -167,7 +167,7 @@ pub struct AppManifest {
     /// The app's tools file for Lamp's model (#8386, `docs/app-tools.md`):
     /// a path inside the app's folder, `tools.json` at its top or a file
     /// under `src/`. The file's contents are lamp-control's to check when the app runs
-    /// (`lamp_control::app_tools`): a bad one leaves the app with no tools
+    /// (`pai_control::app_tools`): a bad one leaves the app with no tools
     /// and never stops its install. Optional, and left out when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<String>,
@@ -175,7 +175,7 @@ pub struct AppManifest {
     pub phrases: Vec<String>,
     pub triggers: Vec<String>,
     /// How the app is used, by language (`{"en": "...", "vi": "..."}`):
-    /// the production Store's rules exactly (`lamp_msgs::app_help::help_ok`:
+    /// the production Store's rules exactly (`pai_msgs::app_help::help_ok`:
     /// `en` required, at most 8 language keys, 1 to 300 bytes and 3 lines). Told to the voice as a quoted note
     /// for `app_help` (#7415); absent is none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -517,7 +517,7 @@ pub fn check_manifest(manifest: &AppManifest) -> Result<(), String> {
             "{MANIFEST}: phrases and triggers need the hear grant"
         ));
     }
-    lamp_msgs::app_help::help_ok(&manifest.help).map_err(|why| format!("{MANIFEST}: {why}"))?;
+    pai_msgs::app_help::help_ok(&manifest.help).map_err(|why| format!("{MANIFEST}: {why}"))?;
     if manifest.settings.len() > MOST_SETTINGS {
         return Err(format!("{MANIFEST}: at most {MOST_SETTINGS} settings"));
     }
@@ -673,7 +673,7 @@ fn read_app_package(bytes: &[u8], keys: Option<&[[u8; 32]]>) -> Result<AppPackag
         ));
     }
     for asset in &manifest.assets {
-        lamp_voice::say::decode_sound_with_limit(&files[asset.as_str()], ASSET_MOST_FRAMES)
+        pai_voice::say::decode_sound_with_limit(&files[asset.as_str()], ASSET_MOST_FRAMES)
             .map_err(|why| format!("{asset}: {why}"))?;
     }
     // The companion skills: `skills` names exactly the folders under skills/,

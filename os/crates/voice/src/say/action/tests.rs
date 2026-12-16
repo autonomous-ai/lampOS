@@ -1,6 +1,6 @@
 use super::*;
 use crate::say::{AS_WRITTEN, Says, Ticket};
-use lamp_bus::{action::Client, service::Caller as Peer};
+use pai_bus::{action::Client, service::Caller as Peer};
 use std::{fs, path::PathBuf, time::Instant};
 
 const WAIT: Duration = Duration::from_secs(4);
@@ -80,14 +80,14 @@ impl Fixture {
     fn start(&mut self) -> String {
         let id = self.client.goal("one", &goal(), WAIT).unwrap().unwrap();
         until(|| {
-            self.says.poll(lamp_ipc::monotonic_us());
+            self.says.poll(pai_ipc::monotonic_us());
             self.says.waiting() == 1
         });
         id
     }
 
     fn take(&mut self) -> Ticket {
-        let (turn, priority, ticket, quoted) = self.says.take(lamp_ipc::monotonic_us()).unwrap();
+        let (turn, priority, ticket, quoted) = self.says.take(pai_ipc::monotonic_us()).unwrap();
         assert_eq!(turn, format!("{AS_WRITTEN} Synthetic line."));
         assert_eq!(priority, 6);
         assert!(!quoted);
@@ -112,7 +112,7 @@ fn private_goal_uses_one_ticket_and_only_timing_and_outcome_are_public() {
     assert_eq!(result.outcome, ResultKind::Succeeded);
     assert_eq!(result.body, json!({"outcome":"spoken"}));
     until(|| f.client.status().unwrap().is_empty());
-    f.says.poll(lamp_ipc::monotonic_us());
+    f.says.poll(pai_ipc::monotonic_us());
     assert_eq!(f.says.waiting(), 0);
     assert!(
         f.client
@@ -174,7 +174,7 @@ fn controls_media_and_forged_caller_fields_never_reach_the_queue() {
                 .is_err()
         );
     }
-    f.says.poll(lamp_ipc::monotonic_us());
+    f.says.poll(pai_ipc::monotonic_us());
     assert_eq!(f.says.waiting(), 0);
     assert!(f.client.status().unwrap().is_empty());
 }
@@ -204,12 +204,12 @@ fn a_cancelled_waiting_line_never_gets_a_ticket() {
     thread::scope(|scope| {
         let cancel = scope.spawn(|| f.client.cancel("stop", &id, WAIT));
         until(|| {
-            f.says.poll(lamp_ipc::monotonic_us());
+            f.says.poll(pai_ipc::monotonic_us());
             f.says.waiting() == 0
         });
         cancel.join().unwrap().unwrap();
     });
-    assert!(f.says.take(lamp_ipc::monotonic_us()).is_none());
+    assert!(f.says.take(pai_ipc::monotonic_us()).is_none());
     assert_eq!(
         f.client.result(WAIT).unwrap().unwrap().outcome,
         ResultKind::Cancelled

@@ -115,7 +115,7 @@ CREATE TEMP TRIGGER IF NOT EXISTS semantic_gone_kept AFTER DELETE ON main.entrie
 BEGIN INSERT INTO semantic_gone(person,id) VALUES(old.person,old.id); END;";
 
 fn known(person: &Person) -> bool {
-    lamp_msgs::known::is_person_id(person.as_str())
+    pai_msgs::known::is_person_id(person.as_str())
 }
 
 /// [`Days::add`](crate::days::Days)'s call: a known person's kept thing (or,

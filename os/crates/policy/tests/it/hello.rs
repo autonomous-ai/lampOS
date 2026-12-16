@@ -2,12 +2,12 @@
 //! own, with stand-ins for the decision models: the test plays the voice
 //! and the eyes, and reads what the policy publishes and writes down. No
 //! real model is asked.
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{
     Decision, Diagnostic, Face, Faces, GoalSet, GoalWindow, Goals, Room, RoomState, Rules,
     SkillAsk, Speech, TurnVerdict, Unprompted, Voice, VoiceArrival, VoiceState, VoiceTurn,
 };
-use lamp_policy::{
+use pai_policy::{
     attention,
     decide::{Answer, Asked, Decider, Failed, Question},
     hello::{self, Hello},

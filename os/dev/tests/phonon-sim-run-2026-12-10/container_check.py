@@ -15,7 +15,7 @@ t0 = time.time()
 psock = one("/home/lamp/run/**/phonon/phonon.sock")
 out("phonon socket is up")
 D = os.path.dirname(one("/home/lamp/run/**/say.sock")); page_path = one("/home/lamp/run/**/page-audio.sock")
-time.sleep(5)  # let the robot settle
+time.sleep(5)  # let the lamp settle
 pid = [int(d) for d in os.listdir("/proc") if d.isdigit() and open(f"/proc/{d}/comm").read().strip() == "lamp-phonon"][0]
 def status(key): return [int(l.split()[1]) for l in open(f"/proc/{pid}/status") if l.startswith(key)][0]
 page = socket.socket(socket.AF_UNIX); page.connect(page_path)
@@ -35,7 +35,7 @@ def read_page():
     except Exception: pass
 threading.Thread(target=read_page, daemon=True).start()
 time.sleep(0.5)
-for label, text in (("short", "Hello from a robot with no key."), ("long", "Hello there, I am the robot, and I can talk with you with no key at all, and no cloud.")):
+for label, text in (("short", "Hello from a lamp with no key."), ("long", "Hello there, I am the lamp, and I can talk with you with no key at all, and no cloud.")):
     blocks.clear()
     sy = socket.socket(socket.AF_UNIX); sy.connect(D + "/say.sock"); sy.settimeout(40)
     s = time.time(); sy.sendall((json.dumps({"text": text, "exact": True}) + "\n").encode())

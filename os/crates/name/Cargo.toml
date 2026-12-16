@@ -1,5 +1,5 @@
 [package]
-name = "lamp-name"
+name = "pai-name"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,9 +15,9 @@ name = "lamp-name"
 path = "src/main.rs"
 
 [dependencies]
-lamp-ipc = { path = "../ipc" }
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
+pai-ipc = { path = "../ipc" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
 # Pure Rust ONNX inference, pinned as in lamp-turn-end and lamp-eyes.
 # Default features pull an unused transformer layer.
 tract-onnx = { version = "=0.23.8", default-features = false }

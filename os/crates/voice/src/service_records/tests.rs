@@ -7,7 +7,7 @@ use crate::services::{
     self, CANCELLED, NOT_HEARD, NOT_READ_BACK, NOTHING_WAITING, OTHER_VOICE, Pending, READ, Turn,
     WRITE, answered, began_in, gate, said_in,
 };
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use serde_json::json;
 use std::time::{Duration, Instant};
 

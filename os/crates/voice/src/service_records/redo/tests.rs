@@ -9,7 +9,7 @@ use crate::services::{
     NOTHING_WAITING, OWNER_ONLY, Pending, READ_BACK_NEXT, Turn, WRITE, answered, began_in, gate,
     said_in,
 };
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use std::time::{Duration, Instant};
 
 const OWNER: &str = "p-0123456789abcdef";
@@ -589,10 +589,10 @@ fn the_field_names_draft_edits_only_when_listed() {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        lamp_services::tools::write(&dir).unwrap();
+        pai_services::tools::write(&dir).unwrap();
         // Simulate an older catalog with no draft edits.
         if !drafts {
-            let path = dir.join(lamp_services::tools::CATALOG_FILE);
+            let path = dir.join(pai_services::tools::CATALOG_FILE);
             let catalog = std::fs::read_to_string(&path).unwrap();
             std::fs::write(path, catalog.replace("update_draft", "older_action")).unwrap();
         }
@@ -617,7 +617,7 @@ fn the_field_names_draft_edits_only_when_listed() {
             assert!(!said.contains("update_draft"), "{said}");
         }
         names_no_draft_function(said);
-        assert!(parameters.to_string().len() <= lamp_gemini::MAX_TOOL_JSON_BYTES);
+        assert!(parameters.to_string().len() <= pai_gemini::MAX_TOOL_JSON_BYTES);
     }
 }
 
@@ -699,7 +699,7 @@ fn nothing_changes_with_the_switch_off() {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        lamp_services::tools::write(&dir).unwrap();
+        pai_services::tools::write(&dir).unwrap();
         let offered = crate::services::tools(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         let write = offered.iter().find(|tool| tool.name == WRITE).unwrap();
@@ -714,7 +714,7 @@ fn on_the_field_is_offered() {
     let dir = std::env::temp_dir().join(format!("lamp-services-redo-on-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    lamp_services::tools::write(&dir).unwrap();
+    pai_services::tools::write(&dir).unwrap();
     let offered = crate::services::tools(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
     let write = offered.iter().find(|tool| tool.name == WRITE).unwrap();
@@ -727,7 +727,7 @@ fn on_the_field_is_offered() {
         description.contains(super::DRAFT_NOTE) && description.ends_with(super::TOLD_LAST),
         "{description}"
     );
-    assert!(parameters.to_string().len() <= lamp_gemini::MAX_TOOL_JSON_BYTES);
+    assert!(parameters.to_string().len() <= pai_gemini::MAX_TOOL_JSON_BYTES);
 }
 
 /// A record made before the voice started is read from the memory for the

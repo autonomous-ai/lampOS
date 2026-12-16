@@ -5,8 +5,8 @@ use crate::{
     receipt_history::ReceiptHistory,
     service_trace::{self, ServiceTrace},
 };
-use lamp_audio::{duplex::Heard, evidence::EchoEvidence};
-use lamp_turn_owner::TurnOwner;
+use pai_audio::{duplex::Heard, evidence::EchoEvidence};
+use pai_turn_owner::TurnOwner;
 use serde_json::{Value, json};
 use std::{
     io,
@@ -407,7 +407,7 @@ impl SessionState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_audio::evidence::{EchoMatch, Level};
+    use pai_audio::evidence::{EchoMatch, Level};
 
     fn evidence(explained: u8, floor: u8) -> EchoEvidence {
         let level = Level::from_tenths_of_db(-200);

@@ -2215,1054 +2215,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "lamp-actions"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "lamp-bus",
- "lamp-ipc",
- "lamp-msgs",
- "lamp-schedule",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
-]
-
-[[package]]
-name = "lamp-addons"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-ipc",
- "lamp-msgs",
- "serde_json",
- "signal-hook",
- "tempfile",
-]
-
-[[package]]
-name = "lamp-agent-gateway"
-version = "0.1.0"
-dependencies = [
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tungstenite",
-]
-
-[[package]]
-name = "lamp-air"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-ipc",
- "lamp-msgs",
- "rustix",
- "serde_json",
-]
-
-[[package]]
-name = "lamp-apps"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "lamp-skills",
- "lamp-update",
- "libc",
- "ring",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tempfile",
-]
-
-[[package]]
-name = "lamp-audio"
-version = "0.1.0"
-dependencies = [
- "alsa",
- "hound",
- "lamp-ipc",
- "lamp-turn-owner",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "sonora",
-]
-
-[[package]]
-name = "lamp-body"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-ipc",
- "lamp-keeper",
- "lamp-lean",
- "lamp-local-time",
- "lamp-msgs",
- "lamp-turn-owner",
- "nix 0.29.0",
- "rustix",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "lamp-bridge"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
  "jpeg-encoder",
- "lamp-bus",
- "lamp-msgs",
- "lamp-robot-file",
  "libc",
+ "pai-bus",
+ "pai-msgs",
+ "pai-robot-file",
  "rustix",
  "serde",
  "serde_json",
  "sha2",
  "tokio",
  "tokio-tungstenite",
-]
-
-[[package]]
-name = "lamp-bus"
-version = "0.1.0"
-dependencies = [
- "libc",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lamp-camera"
-version = "0.1.0"
-dependencies = [
- "lamp-ipc",
- "lamp-turn-owner",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "v4l2r",
-]
-
-[[package]]
-name = "lamp-checked-replace"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "rustix",
-]
-
-[[package]]
-name = "lamp-cloud"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "curve25519-dalek",
- "futures-util",
- "jiff-tzdb",
- "lamp-actions",
- "lamp-apps",
- "lamp-bus",
- "lamp-ipc",
- "lamp-keeper",
- "lamp-local-time",
- "lamp-msgs",
- "lamp-schedule",
- "lamp-services",
- "lamp-setup",
- "lamp-skills",
- "lamp-update",
- "lamp-voice",
- "reqwest",
- "ring",
- "rumqttc",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "tar",
- "tempfile",
- "tokio",
- "tokio-tungstenite",
- "toml",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "lamp-control"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "futures-util",
- "hound",
- "jpeg-encoder",
- "lamp-body",
- "lamp-bus",
- "lamp-ipc",
- "lamp-local-time",
- "lamp-msgs",
- "lamp-services",
- "lamp-skills",
- "lamp-voice",
- "libc",
- "rcgen",
- "ring",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
- "toml",
-]
-
-[[package]]
-name = "lamp-controls"
-version = "0.1.0"
-dependencies = [
- "gpiocdev",
- "i2cdev",
- "lamp-bus",
- "lamp-ipc",
- "lamp-msgs",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
-]
-
-[[package]]
-name = "lamp-ears"
-version = "0.1.0"
-dependencies = [
- "alsa",
- "hound",
- "lamp-bus",
- "lamp-ipc",
- "lamp-msgs",
- "rustfft",
- "serde_json",
- "sha2",
- "tract-onnx",
-]
-
-[[package]]
-name = "lamp-environment"
-version = "0.1.0"
-dependencies = [
- "lamp-turn-owner",
-]
-
-[[package]]
-name = "lamp-expression"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "jiff",
- "lamp-body",
- "lamp-bus",
- "lamp-ipc",
- "lamp-local-time",
- "lamp-msgs",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "lamp-eyes"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "getrandom 0.4.3",
- "jpeg-encoder",
- "lamp-bus",
- "lamp-camera",
- "lamp-ipc",
- "lamp-local-time",
- "lamp-msgs",
- "lamp-robot-file",
- "lamp-turn-end",
- "lamp-turn-owner",
- "libc",
- "mozjpeg-sys",
- "ort",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "tract-onnx",
- "zune-jpeg",
-]
-
-[[package]]
-name = "lamp-gemini"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "futures-util",
- "log",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-tungstenite",
-]
-
-[[package]]
-name = "lamp-health"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-ipc",
- "lamp-msgs",
- "rustix",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lamp-ipc"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-msgs",
- "libc",
- "nix 0.29.0",
- "rustix",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lamp-keeper"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-msgs",
- "lamp-update",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lamp-lean"
-version = "0.1.0"
-dependencies = [
- "glam",
- "lamp-expression",
- "lamp-msgs",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lamp-local-time"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "jiff-tzdb",
- "tempfile",
-]
-
-[[package]]
-name = "lamp-memory"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-gemini",
- "lamp-ipc",
- "lamp-local-time",
- "lamp-memory-tiers",
- "lamp-msgs",
- "lamp-voice",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "tokenizers",
- "tract-onnx",
- "unicode-normalization",
-]
-
-[[package]]
-name = "lamp-memory-bench"
-version = "0.1.0"
-dependencies = [
- "futures-util",
- "hmac",
- "jiff",
- "lamp-memory",
- "nix 0.29.0",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-tungstenite",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "lamp-memory-tiers"
-version = "0.1.0"
-dependencies = [
- "hmac",
- "jiff",
- "lamp-local-time",
- "reqwest",
- "rusqlite",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "tokio",
- "unicode-normalization",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "lamp-mood"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "lamp-bus",
- "lamp-local-time",
- "lamp-msgs",
- "rustix",
- "serde",
- "serde_json",
- "signal-hook",
- "tempfile",
-]
-
-[[package]]
-name = "lamp-msgs"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-turn-owner",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lamp-name"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-ipc",
- "lamp-msgs",
- "serde_json",
- "sha2",
- "tract-onnx",
-]
-
-[[package]]
-name = "lamp-near-call"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "lamp-npu"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "jpeg-encoder",
- "lamp-bus",
- "lamp-eyes",
- "lamp-ipc",
- "lamp-msgs",
- "lamp-skills",
- "lamp-update",
- "libloading 0.9.0",
- "ring",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "zune-jpeg",
-]
-
-[[package]]
-name = "lamp-observer"
-version = "0.1.0"
-dependencies = [
- "block2",
- "cpal",
- "hound",
- "lamp-ipc",
- "objc2",
- "objc2-av-foundation",
- "objc2-foundation",
- "rtrb",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lamp-peek"
-version = "0.1.0"
-dependencies = [
- "axum",
- "futures-util",
- "lamp-bus",
- "lamp-ipc",
- "lamp-keeper",
- "lamp-msgs",
- "libc",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "lamp-phonon"
-version = "0.1.0"
-dependencies = [
- "lamp-msgs",
- "lamp-update",
- "ptts",
- "rustix",
- "sha2",
- "tempfile",
- "xn",
-]
-
-[[package]]
-name = "lamp-play"
-version = "0.1.0"
-
-[[package]]
-name = "lamp-policy"
-version = "0.1.0"
-dependencies = [
- "httparse",
- "lamp-bus",
- "lamp-ipc",
- "lamp-local-time",
- "lamp-msgs",
- "rustls",
- "serde",
- "serde_json",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "lamp-records"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-msgs",
- "lamp-voice-processes",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lamp-ring"
-version = "0.1.0"
-dependencies = [
- "lamp-ipc",
- "lamp-turn-owner",
- "spidev",
-]
-
-[[package]]
-name = "lamp-robot-file"
-version = "0.1.0"
-dependencies = [
- "rustix",
- "serde",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "lamp-same-voice"
-version = "0.1.0"
-dependencies = [
- "hound",
- "libc",
- "rustfft",
- "tract-onnx",
-]
-
-[[package]]
-name = "lamp-schedule"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "jiff",
- "jiff-tzdb",
- "lamp-bus",
- "lamp-ipc",
- "lamp-local-time",
- "lamp-msgs",
- "rusqlite",
- "rustix",
- "serde",
- "serde_json",
- "signal-hook",
- "tempfile",
-]
-
-[[package]]
-name = "lamp-seen"
-version = "0.1.0"
-dependencies = [
- "aes-gcm",
- "base64 0.22.1",
- "futures-util",
- "jpeg-encoder",
- "lamp-bus",
- "lamp-camera",
- "lamp-msgs",
- "rand_core 0.6.4",
- "reqwest",
- "rsa",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
- "tokio",
- "tokio-tungstenite",
- "tungstenite",
- "webpki-roots 1.0.9",
- "zeroize",
- "zune-jpeg",
-]
-
-[[package]]
-name = "lamp-selftest"
-version = "0.1.0"
-dependencies = [
- "lamp-air",
- "lamp-bus",
- "lamp-controls",
- "lamp-ipc",
- "lamp-msgs",
- "lamp-robot-file",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lamp-services"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "flate2",
- "futures-util",
- "jiff",
- "lamp-local-time",
- "pdf-extract",
- "reqwest",
- "ring",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
- "toml",
- "unicode-normalization",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "lamp-settings"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "lamp-bus",
- "lamp-msgs",
- "lamp-records",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
- "tempfile",
-]
-
-[[package]]
-name = "lamp-setup"
-version = "0.1.0"
-dependencies = [
- "axum",
- "lamp-bus",
- "lamp-checked-replace",
- "lamp-ipc",
- "lamp-keeper",
- "lamp-local-time",
- "lamp-msgs",
- "lamp-ring",
- "lamp-skills",
- "lamp-update",
- "reqwest",
- "ring",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "subtle",
- "tokio",
- "tower",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "lamp-sim"
-version = "0.1.0"
-dependencies = [
- "block2",
- "getrandom 0.4.3",
- "jpeg-encoder",
- "lamp-bus",
- "lamp-eyes",
- "lamp-ipc",
- "lamp-msgs",
- "lamp-tasks",
- "lamp-voice",
- "objc2",
- "objc2-avf-audio",
- "objc2-foundation",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
- "toml",
- "tungstenite",
- "zune-jpeg",
-]
-
-[[package]]
-name = "lamp-skills"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "hound",
- "lamp-body",
- "lamp-bus",
- "lamp-expression",
- "lamp-ipc",
- "lamp-local-time",
- "lamp-msgs",
- "lamp-schedule",
- "lamp-services",
- "lamp-tasks",
- "lamp-update",
- "lamp-voice",
- "libc",
- "regex",
- "ring",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "lamp-sound-fixtures"
-version = "0.1.0"
-dependencies = [
- "hound",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lamp-station"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "lamp-msgs",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "lamp-surround"
-version = "0.1.0"
-dependencies = [
- "axum",
- "ed25519-dalek",
- "futures-util",
- "getrandom 0.4.3",
- "hex",
- "jiff",
- "lamp-bus",
- "lamp-gemini",
- "lamp-ipc",
- "lamp-msgs",
- "reqwest",
- "rustix",
- "rustls",
- "rustls-platform-verifier",
- "serde",
- "serde_json",
- "sha2",
- "subtle",
- "tempfile",
- "tokio",
- "tough",
- "tower",
- "url",
- "zbus",
- "zeroize",
-]
-
-[[package]]
-name = "lamp-tasks"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "lamp-agent-gateway",
- "lamp-bus",
- "lamp-checked-replace",
- "lamp-ipc",
- "lamp-msgs",
- "lamp-robot-file",
- "lamp-update",
- "nix 0.29.0",
- "reqwest",
- "rusqlite",
- "rustix",
- "rustls",
- "ruzstd",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
- "tempfile",
- "tokio",
- "toml",
-]
-
-[[package]]
-name = "lamp-turn-end"
-version = "0.1.0"
-dependencies = [
- "hound",
- "lamp-turn-end-wire",
- "nix 0.29.0",
- "ort",
- "prost",
- "rustfft",
- "rustix",
- "serde_json",
- "sha2",
- "thread-priority",
- "tract-onnx",
-]
-
-[[package]]
-name = "lamp-turn-end-wire"
-version = "0.1.0"
-dependencies = [
- "lamp-ipc",
- "rustix",
-]
-
-[[package]]
-name = "lamp-turn-owner"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lamp-update"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "httparse",
- "lamp-actions",
- "lamp-bus",
- "lamp-checked-replace",
- "lamp-controls",
- "lamp-gemini",
- "lamp-local-time",
- "lamp-msgs",
- "lamp-robot-file",
- "lamp-skills",
- "lamp-voice",
- "libc",
- "ring",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "tempfile",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "lamp-vision-eval"
-version = "0.1.0"
-dependencies = [
- "lamp-ipc",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lamp-voice"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "flate2",
- "futures-util",
- "gpiocdev",
- "hound",
- "hyper-util",
- "jpeg-encoder",
- "lamp-actions",
- "lamp-audio",
- "lamp-body",
- "lamp-bus",
- "lamp-camera",
- "lamp-controls",
- "lamp-ears",
- "lamp-expression",
- "lamp-eyes",
- "lamp-gemini",
- "lamp-health",
- "lamp-ipc",
- "lamp-local-time",
- "lamp-memory",
- "lamp-msgs",
- "lamp-near-call",
- "lamp-policy",
- "lamp-ring",
- "lamp-robot-file",
- "lamp-schedule",
- "lamp-services",
- "lamp-tasks",
- "lamp-turn-end-wire",
- "lamp-turn-owner",
- "lamp-voice-processes",
- "lamp-weather-skill",
- "nix 0.29.0",
- "reqwest",
- "rtrb",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
- "sonora-agc2",
- "sonora-simd",
- "thread-priority",
- "tokio",
- "tokio-tungstenite",
- "toml",
- "tower-layer",
- "tower-service",
- "unicode-normalization",
- "webpki-roots 1.0.9",
- "zune-jpeg",
-]
-
-[[package]]
-name = "lamp-voice-eval"
-version = "0.1.0"
-dependencies = [
- "hound",
- "lamp-audio",
- "lamp-expression",
- "lamp-ipc",
- "lamp-local-time",
- "lamp-memory",
- "lamp-msgs",
- "lamp-observer",
- "lamp-policy",
- "lamp-same-voice",
- "lamp-skills",
- "lamp-sound-fixtures",
- "lamp-turn-end",
- "lamp-turn-end-wire",
- "lamp-turn-owner",
- "lamp-voice",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "signal-hook",
-]
-
-[[package]]
-name = "lamp-voice-processes"
-version = "0.1.0"
-
-[[package]]
-name = "lamp-weather-skill"
-version = "0.1.0"
-dependencies = [
- "lamp-local-time",
- "serde_json",
-]
-
-[[package]]
-name = "lamp-world"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-local-time",
- "lamp-msgs",
- "serde_json",
- "signal-hook",
- "tempfile",
 ]
 
 [[package]]
@@ -3950,6 +2918,1038 @@ name = "ort-sys"
 version = "2.0.0-rc.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4af4763e553f916650b0bfe4b8d217d61c28607f6117e48b8ab5584d1138f22f"
+
+[[package]]
+name = "pai-actions"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "pai-bus",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-schedule",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-addons"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-ipc",
+ "pai-msgs",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-agent-gateway"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tungstenite",
+]
+
+[[package]]
+name = "pai-air"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-ipc",
+ "pai-msgs",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
+name = "pai-apps"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "pai-skills",
+ "pai-update",
+ "ring",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-audio"
+version = "0.1.0"
+dependencies = [
+ "alsa",
+ "hound",
+ "pai-ipc",
+ "pai-turn-owner",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sonora",
+]
+
+[[package]]
+name = "pai-body"
+version = "0.1.0"
+dependencies = [
+ "nix 0.29.0",
+ "pai-bus",
+ "pai-ipc",
+ "pai-keeper",
+ "pai-lean",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-turn-owner",
+ "rustix",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pai-bus"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "pai-camera"
+version = "0.1.0"
+dependencies = [
+ "pai-ipc",
+ "pai-turn-owner",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "v4l2r",
+]
+
+[[package]]
+name = "pai-checked-replace"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "rustix",
+]
+
+[[package]]
+name = "pai-cloud"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "curve25519-dalek",
+ "futures-util",
+ "jiff-tzdb",
+ "pai-actions",
+ "pai-apps",
+ "pai-bus",
+ "pai-ipc",
+ "pai-keeper",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-schedule",
+ "pai-services",
+ "pai-setup",
+ "pai-skills",
+ "pai-update",
+ "pai-voice",
+ "reqwest",
+ "ring",
+ "rumqttc",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "toml",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-control"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "hound",
+ "jpeg-encoder",
+ "libc",
+ "pai-body",
+ "pai-bus",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-services",
+ "pai-skills",
+ "pai-voice",
+ "rcgen",
+ "ring",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "toml",
+]
+
+[[package]]
+name = "pai-controls"
+version = "0.1.0"
+dependencies = [
+ "gpiocdev",
+ "i2cdev",
+ "pai-bus",
+ "pai-ipc",
+ "pai-msgs",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+]
+
+[[package]]
+name = "pai-ears"
+version = "0.1.0"
+dependencies = [
+ "alsa",
+ "hound",
+ "pai-bus",
+ "pai-ipc",
+ "pai-msgs",
+ "rustfft",
+ "serde_json",
+ "sha2",
+ "tract-onnx",
+]
+
+[[package]]
+name = "pai-environment"
+version = "0.1.0"
+dependencies = [
+ "pai-turn-owner",
+]
+
+[[package]]
+name = "pai-expression"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "jiff",
+ "pai-body",
+ "pai-bus",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "pai-eyes"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+ "jpeg-encoder",
+ "libc",
+ "mozjpeg-sys",
+ "ort",
+ "pai-bus",
+ "pai-camera",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-robot-file",
+ "pai-turn-end",
+ "pai-turn-owner",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tract-onnx",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "pai-gemini"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "log",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
+name = "pai-health"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-ipc",
+ "pai-msgs",
+ "rustix",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pai-ipc"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "nix 0.29.0",
+ "pai-bus",
+ "pai-msgs",
+ "rustix",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "pai-keeper"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-msgs",
+ "pai-update",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "pai-lean"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "pai-expression",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pai-local-time"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "jiff-tzdb",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-memory"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-gemini",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-memory-tiers",
+ "pai-msgs",
+ "pai-voice",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokenizers",
+ "tract-onnx",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "pai-memory-bench"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "hmac",
+ "jiff",
+ "nix 0.29.0",
+ "pai-memory",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-tungstenite",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-memory-tiers"
+version = "0.1.0"
+dependencies = [
+ "hmac",
+ "jiff",
+ "pai-local-time",
+ "reqwest",
+ "rusqlite",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "unicode-normalization",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-mood"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "pai-bus",
+ "pai-local-time",
+ "pai-msgs",
+ "rustix",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-msgs"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-turn-owner",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "pai-name"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-ipc",
+ "pai-msgs",
+ "serde_json",
+ "sha2",
+ "tract-onnx",
+]
+
+[[package]]
+name = "pai-near-call"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-npu"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "jpeg-encoder",
+ "libloading 0.9.0",
+ "pai-bus",
+ "pai-eyes",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-skills",
+ "pai-update",
+ "ring",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "pai-observer"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "cpal",
+ "hound",
+ "objc2",
+ "objc2-av-foundation",
+ "objc2-foundation",
+ "pai-ipc",
+ "rtrb",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "pai-peek"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "libc",
+ "pai-bus",
+ "pai-ipc",
+ "pai-keeper",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "pai-phonon"
+version = "0.1.0"
+dependencies = [
+ "pai-msgs",
+ "pai-update",
+ "ptts",
+ "rustix",
+ "sha2",
+ "tempfile",
+ "xn",
+]
+
+[[package]]
+name = "pai-play"
+version = "0.1.0"
+
+[[package]]
+name = "pai-policy"
+version = "0.1.0"
+dependencies = [
+ "httparse",
+ "pai-bus",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-msgs",
+ "rustls",
+ "serde",
+ "serde_json",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-records"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-msgs",
+ "pai-voice-processes",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "pai-ring"
+version = "0.1.0"
+dependencies = [
+ "pai-ipc",
+ "pai-turn-owner",
+ "spidev",
+]
+
+[[package]]
+name = "pai-robot-file"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "pai-same-voice"
+version = "0.1.0"
+dependencies = [
+ "hound",
+ "libc",
+ "rustfft",
+ "tract-onnx",
+]
+
+[[package]]
+name = "pai-schedule"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "jiff",
+ "jiff-tzdb",
+ "pai-bus",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-msgs",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-seen"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "base64 0.22.1",
+ "futures-util",
+ "jpeg-encoder",
+ "pai-bus",
+ "pai-camera",
+ "pai-msgs",
+ "rand_core 0.6.4",
+ "reqwest",
+ "rsa",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "tokio",
+ "tokio-tungstenite",
+ "tungstenite",
+ "webpki-roots 1.0.9",
+ "zeroize",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "pai-selftest"
+version = "0.1.0"
+dependencies = [
+ "pai-air",
+ "pai-bus",
+ "pai-controls",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-robot-file",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pai-services"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "futures-util",
+ "jiff",
+ "pai-local-time",
+ "pdf-extract",
+ "reqwest",
+ "ring",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "toml",
+ "unicode-normalization",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-settings"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "pai-bus",
+ "pai-msgs",
+ "pai-records",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "tempfile",
+]
+
+[[package]]
+name = "pai-setup"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "pai-bus",
+ "pai-checked-replace",
+ "pai-ipc",
+ "pai-keeper",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-ring",
+ "pai-skills",
+ "pai-update",
+ "reqwest",
+ "ring",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tokio",
+ "tower",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-sim"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "getrandom 0.4.3",
+ "jpeg-encoder",
+ "objc2",
+ "objc2-avf-audio",
+ "objc2-foundation",
+ "pai-bus",
+ "pai-eyes",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-tasks",
+ "pai-voice",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "toml",
+ "tungstenite",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "pai-skills"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "hound",
+ "libc",
+ "pai-body",
+ "pai-bus",
+ "pai-expression",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-schedule",
+ "pai-services",
+ "pai-tasks",
+ "pai-update",
+ "pai-voice",
+ "regex",
+ "ring",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "pai-sound-fixtures"
+version = "0.1.0"
+dependencies = [
+ "hound",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "pai-station"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "pai-surround"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "ed25519-dalek",
+ "futures-util",
+ "getrandom 0.4.3",
+ "hex",
+ "jiff",
+ "pai-bus",
+ "pai-gemini",
+ "pai-ipc",
+ "pai-msgs",
+ "reqwest",
+ "rustix",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "tough",
+ "tower",
+ "url",
+ "zbus",
+ "zeroize",
+]
+
+[[package]]
+name = "pai-tasks"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "nix 0.29.0",
+ "pai-agent-gateway",
+ "pai-bus",
+ "pai-checked-replace",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-robot-file",
+ "pai-update",
+ "reqwest",
+ "rusqlite",
+ "rustix",
+ "rustls",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "pai-turn-end"
+version = "0.1.0"
+dependencies = [
+ "hound",
+ "nix 0.29.0",
+ "ort",
+ "pai-turn-end-wire",
+ "prost",
+ "rustfft",
+ "rustix",
+ "serde_json",
+ "sha2",
+ "thread-priority",
+ "tract-onnx",
+]
+
+[[package]]
+name = "pai-turn-end-wire"
+version = "0.1.0"
+dependencies = [
+ "pai-ipc",
+ "rustix",
+]
+
+[[package]]
+name = "pai-turn-owner"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pai-update"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "httparse",
+ "libc",
+ "pai-actions",
+ "pai-bus",
+ "pai-checked-replace",
+ "pai-controls",
+ "pai-gemini",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-robot-file",
+ "pai-skills",
+ "pai-voice",
+ "ring",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-vision-eval"
+version = "0.1.0"
+dependencies = [
+ "pai-ipc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pai-voice"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "futures-util",
+ "gpiocdev",
+ "hound",
+ "hyper-util",
+ "jpeg-encoder",
+ "nix 0.29.0",
+ "pai-actions",
+ "pai-audio",
+ "pai-body",
+ "pai-bus",
+ "pai-camera",
+ "pai-controls",
+ "pai-ears",
+ "pai-expression",
+ "pai-eyes",
+ "pai-gemini",
+ "pai-health",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-memory",
+ "pai-msgs",
+ "pai-near-call",
+ "pai-policy",
+ "pai-ring",
+ "pai-robot-file",
+ "pai-schedule",
+ "pai-services",
+ "pai-tasks",
+ "pai-turn-end-wire",
+ "pai-turn-owner",
+ "pai-voice-processes",
+ "pai-weather-skill",
+ "reqwest",
+ "rtrb",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+ "sonora-agc2",
+ "sonora-simd",
+ "thread-priority",
+ "tokio",
+ "tokio-tungstenite",
+ "toml",
+ "tower-layer",
+ "tower-service",
+ "unicode-normalization",
+ "webpki-roots 1.0.9",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "pai-voice-eval"
+version = "0.1.0"
+dependencies = [
+ "hound",
+ "pai-audio",
+ "pai-expression",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-memory",
+ "pai-msgs",
+ "pai-observer",
+ "pai-policy",
+ "pai-same-voice",
+ "pai-skills",
+ "pai-sound-fixtures",
+ "pai-turn-end",
+ "pai-turn-end-wire",
+ "pai-turn-owner",
+ "pai-voice",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook",
+]
+
+[[package]]
+name = "pai-voice-processes"
+version = "0.1.0"
+
+[[package]]
+name = "pai-weather-skill"
+version = "0.1.0"
+dependencies = [
+ "pai-local-time",
+ "serde_json",
+]
+
+[[package]]
+name = "pai-world"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-local-time",
+ "pai-msgs",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+]
 
 [[package]]
 name = "parking"

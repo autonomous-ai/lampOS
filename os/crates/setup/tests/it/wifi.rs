@@ -1,4 +1,4 @@
-use lamp_setup::wifi::{
+use pai_setup::wifi::{
     Host, Joined, Observation, Reach, Reason, Refused, WRONG_KEY_STOP, classify, decode_wpa, join,
     wpa_conf, wrong_key_failures,
 };
@@ -144,7 +144,7 @@ fn the_file_is_v1s_with_the_name_in_hex_and_nothing_can_add_a_line_to_it() {
         "{quoted}"
     );
     // A password holding `"` is its PSK (#2617's P3 7); a `\` alone is raw.
-    let psk = lamp_setup::wifi::psk(r#"My "Home" \ net"#, r#"pa"ss\word"#);
+    let psk = pai_setup::wifi::psk(r#"My "Home" \ net"#, r#"pa"ss\word"#);
     assert!(quoted.contains(&format!("\tpsk={psk}\n")), "{quoted}");
     assert!(
         wpa_conf("US", "Home", r"pass\word")
@@ -519,9 +519,9 @@ fn never_answers_shared(_: &str) -> io::Result<Vec<SocketAddr>> {
 fn a_lookup_left_by_one_setup_attempt_is_the_next_attempts_never_a_second() {
     // #845: each attempt makes its own host and check; the slot is the
     // service's, so a lookup that outlived a failed join is not doubled.
-    let slot = lamp_setup::wifi::LookupSlot::default();
+    let slot = pai_setup::wifi::LookupSlot::default();
     for _ in 0..3 {
-        let mut attempt = lamp_setup::wifi::Reach::with_lookup_in(
+        let mut attempt = pai_setup::wifi::Reach::with_lookup_in(
             "lamp-setup-shared.invalid:443",
             Duration::from_millis(200),
             never_answers_shared,
@@ -531,7 +531,7 @@ fn a_lookup_left_by_one_setup_attempt_is_the_next_attempts_never_a_second() {
     }
     assert_eq!(SHARED_LOOKUPS.load(Ordering::SeqCst), 1);
     // Nor for another name while that one is out.
-    let mut other = lamp_setup::wifi::Reach::with_lookup_in(
+    let mut other = pai_setup::wifi::Reach::with_lookup_in(
         "lamp-setup-other.invalid:443",
         Duration::from_millis(200),
         never_answers_shared,
@@ -564,7 +564,7 @@ fn a_name_that_is_not_found_in_time_is_waited_for_once_and_never_twice() {
 #[test]
 fn the_internet_checks_tls_with_the_backend_setup_was_given_not_gemini() {
     // #6256: Gemini is blocked in China; the product's relay is not.
-    use lamp_setup::wifi::{DEFAULT_REACH, reach_address};
+    use pai_setup::wifi::{DEFAULT_REACH, reach_address};
     for (given, address) in [
         (
             "https://campaign-api.autonomous.ai/api/v1/ai/v1",
@@ -599,7 +599,7 @@ fn a_hanging_lookup_fails_the_check_at_5_s_not_3_s() {
     let began = Instant::now();
     let reached = Reach::with_lookup(
         "lamp-setup-hangs.invalid:443",
-        lamp_setup::wifi::REACH_TIMEOUT,
+        pai_setup::wifi::REACH_TIMEOUT,
         hangs,
     )
     .check();
@@ -616,11 +616,11 @@ fn a_hanging_lookup_fails_the_check_at_5_s_not_3_s() {
 #[test]
 fn p3_7_a_password_with_a_quote_then_a_hash_is_written_as_its_psk() {
     assert_eq!(
-        lamp_setup::wifi::psk("IEEE", "password"),
+        pai_setup::wifi::psk("IEEE", "password"),
         "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e"
     );
     let conf = wpa_conf("US", "Home", r#"pa"ss#word"#).unwrap();
-    let psk = lamp_setup::wifi::psk("Home", r#"pa"ss#word"#);
+    let psk = pai_setup::wifi::psk("Home", r#"pa"ss#word"#);
     assert!(conf.contains(&format!("\tpsk={psk}\n")), "{conf}");
     assert!(!conf.contains('#'), "{conf}");
     // Without a quote, the passphrase as before.
@@ -639,7 +639,7 @@ fn p3_6_a_command_whose_child_keeps_its_output_open_is_not_waited_on() {
     let mut command = std::process::Command::new("sh");
     command.args(["-c", "sleep 20 & echo OK"]);
     let (status, out) =
-        lamp_setup::wifi::within(&mut command, std::time::Duration::from_secs(3)).unwrap();
+        pai_setup::wifi::within(&mut command, std::time::Duration::from_secs(3)).unwrap();
     assert!(status.success());
     assert_eq!(out, b"OK\n");
     assert!(
@@ -653,5 +653,5 @@ fn p3_6_a_command_whose_child_keeps_its_output_open_is_not_waited_on() {
 /// hostapd: `device-ap-mode` restarts it twice, each up to systemd's 90 s.
 #[test]
 fn p3_6_the_hotspot_script_has_room_for_two_slow_hostapd_restarts() {
-    assert!(lamp_setup::wifi::HOTSPOT_TIMEOUT >= std::time::Duration::from_secs(2 * 90 + 30));
+    assert!(pai_setup::wifi::HOTSPOT_TIMEOUT >= std::time::Duration::from_secs(2 * 90 + 30));
 }

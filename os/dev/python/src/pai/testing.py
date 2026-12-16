@@ -683,7 +683,7 @@ def lamp_bridge(**options: Any) -> FakeBridge:
 
 
 def mirror_pages() -> Path | None:
-    """Mirror's built pages for pai sim: the wheel's pai/mirror, else a lampOS checkout's
+    """Mirror's built pages for pai sim: the wheel's pai/mirror, else a PhysicalAI checkout's
     dev/mirror/dist; None when neither is here."""
     here = Path(__file__).resolve().parent
     for pages in (here / "mirror", here.parents[2] / "mirror" / "dist"):
@@ -845,7 +845,7 @@ def _mood_wrong(request: Any, gestures: Sequence[str] = GESTURES) -> str | None:
 
 
 class FakeBody:
-    """The body behind the bridge's body/mood (lampOS crates/body; DESIGN: "returns {"sent":true}
+    """The body behind the bridge's body/mood (PhysicalAI crates/body; DESIGN: "returns {"sent":true}
     (the result shows on body/gesture)"): a gesture ({"gesture": "nod"}) or a move ({"move":
     {"name", ...}}) is answered {"sent": true}, and the body's word on it follows on body/gesture,
     an event: began, then over; or dropped, as a robot asleep drops it seconds later, with "why"

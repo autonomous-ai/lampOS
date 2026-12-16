@@ -1,4 +1,4 @@
-use lamp_audio::{
+use pai_audio::{
     Result,
     qualification::{benchmark, benchmark_fixture, export_fixture, write_report_new},
 };
@@ -16,7 +16,7 @@ fn run() -> Result<()> {
     match args.next().as_deref() {
         #[cfg(unix)]
         Some("replay-aec") => {
-            use lamp_audio::replay::{HistoricalProcessing, ReplayOptions, replay};
+            use pai_audio::replay::{HistoricalProcessing, ReplayOptions, replay};
             let input = args
                 .next()
                 .ok_or_else(|| usage("missing diagnostic run directory"))?;
@@ -27,10 +27,10 @@ fn run() -> Result<()> {
             while let Some(flag) = args.next() {
                 match flag.as_str() {
                     "--steady-reference" if options.reference.is_none() => {
-                        options.reference = Some(lamp_audio::Reference::Steady)
+                        options.reference = Some(pai_audio::Reference::Steady)
                     }
                     "--as-given-reference" if options.reference.is_none() => {
-                        options.reference = Some(lamp_audio::Reference::AsGiven)
+                        options.reference = Some(pai_audio::Reference::AsGiven)
                     }
                     "--exploratory-prefix" if !options.exploratory_prefix => {
                         options.exploratory_prefix = true
@@ -67,7 +67,7 @@ fn run() -> Result<()> {
         }
         #[cfg(unix)]
         Some("notices") => {
-            use lamp_audio::notice::{Approval, Notices};
+            use pai_audio::notice::{Approval, Notices};
             let directory = args
                 .next()
                 .ok_or_else(|| usage("missing notice directory"))?;
@@ -101,7 +101,7 @@ fn run() -> Result<()> {
             }
             let noise_suppression =
                 noise_suppression.ok_or_else(|| usage("process-wav needs --ns on|off"))?;
-            let done = lamp_audio::process_wav::process(
+            let done = pai_audio::process_wav::process(
                 Path::new(&input),
                 Path::new(&output),
                 noise_suppression,

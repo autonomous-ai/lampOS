@@ -40,11 +40,11 @@ mod welcome_stuck;
 /// the locked folder's too (#1569 row 59, as rows 27 and 57). So "already
 /// owned" is tried again for up to 5 s. The product opens its journal once a
 /// process, and a second owner's refusal is `src/daily.rs`'s own tests'.
-pub fn journal(path: impl AsRef<std::path::Path>) -> lamp_skills::daily::Journal {
+pub fn journal(path: impl AsRef<std::path::Path>) -> pai_skills::daily::Journal {
     let path = path.as_ref();
     let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
-        match lamp_skills::daily::Journal::open(path) {
+        match pai_skills::daily::Journal::open(path) {
             Ok(journal) => return journal,
             Err(error)
                 if error.kind() == std::io::ErrorKind::WouldBlock

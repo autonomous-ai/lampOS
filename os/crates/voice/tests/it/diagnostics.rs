@@ -3,9 +3,9 @@
 //! worker's 500 ms finish policy. Their real file syncs can pass 500 ms on a
 //! busy host (#3315: 6 of 100 module runs on the office Mac, none at 1 s), as
 //! #3989 found for the sequence case. Production's waits are unchanged.
-use lamp_turn_owner::BootId;
-use lamp_voice::diagnostics::*;
-use lamp_voice::options::NoiseSuppression;
+use pai_turn_owner::BootId;
+use pai_voice::diagnostics::*;
+use pai_voice::options::NoiseSuppression;
 use sha2::{Digest, Sha256};
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 
@@ -18,7 +18,7 @@ impl Private {
         let root = std::env::temp_dir().join(format!(
             "lamp-diag-test-{}-{}-{}",
             std::process::id(),
-            lamp_ipc::monotonic_ns(),
+            pai_ipc::monotonic_ns(),
             NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         fs::create_dir(&root).unwrap();
@@ -63,7 +63,7 @@ fn render(at: u64, first: u64, count: u64) -> RenderMeta {
 }
 fn end(after: u64) -> EndMeta {
     EndMeta {
-        at_us: lamp_ipc::monotonic_us().max(after),
+        at_us: pai_ipc::monotonic_us().max(after),
         reason: EndReason::Completed,
     }
 }

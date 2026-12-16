@@ -14,7 +14,7 @@
 //! `service_read` ([`READ_TOLD`]). The model judges what was meant (the
 //! owner's rule, 13 Nov): nothing here matches the person's words. Off,
 //! every description is as it was.
-use lamp_gemini::Tool;
+use pai_gemini::Tool;
 
 /// Only the exact value `on`; off unless set.
 pub const ENVIRONMENT: &str = "LAMP_SKILL_RECURRING_TOLD";
@@ -204,7 +204,7 @@ const REMINDERS: [&str; 2] = ["set_reminder", "repeat_reminder"];
 
 /// Live's most for a description, which the tests hold a told reminder to.
 #[cfg(test)]
-const MOST_DESCRIPTION_BYTES: usize = lamp_gemini::MOST_DESCRIPTION_BYTES;
+const MOST_DESCRIPTION_BYTES: usize = pai_gemini::MOST_DESCRIPTION_BYTES;
 
 /// Each of `tools`' reminders told [`REMINDER_TOLD`] after its own words,
 /// when the two still fit `most`, the route's bound for a description
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn the_executives_reminders_fit_once_told() {
         for every in [false, true] {
-            let mut tools: Vec<Tool> = lamp_actions::schedule::catalog_with(every)
+            let mut tools: Vec<Tool> = pai_actions::schedule::catalog_with(every)
                 .into_iter()
                 .map(|function| tool(function.name, function.description))
                 .collect();

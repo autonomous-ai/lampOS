@@ -1,4 +1,4 @@
-use lamp_apps::staging::{MOST_STAGED, read_staged, staged_path};
+use pai_apps::staging::{MOST_STAGED, read_staged, staged_path};
 use std::fs;
 use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::Path;

@@ -3,8 +3,8 @@
 //! it passes or fails on a time: run it where the answer matters and read
 //! what it prints.
 //!
-//! `cargo test -p lamp-memory --test it timing:: -- --ignored --nocapture --skip days_timing --skip health_timing --skip voice_timing`
-use lamp_memory::{Options, Server, Store};
+//! `cargo test -p pai-memory --test it timing:: -- --ignored --nocapture --skip days_timing --skip health_timing --skip voice_timing`
+use pai_memory::{Options, Server, Store};
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
@@ -93,7 +93,7 @@ fn how_long_each_request_takes_with_a_month_of_talk_behind_it() {
     let options = Options {
         dir: scratch.join("store"),
         keep_days: 30,
-        local: lamp_memory::store::LocalTime::Offset(0),
+        local: pai_memory::store::LocalTime::Offset(0),
     };
     let mut store = Store::open(options, NOON).unwrap();
     report("opening the store", vec![began.elapsed()], 0);

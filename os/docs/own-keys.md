@@ -340,7 +340,7 @@ service.
   voice reads neither file, so the route is as it was.
 - **Test lamps only, `LAMP_OWN_ELEVENLABS_URL` (#8394's lamp row):** an
   https address that takes the place of ElevenLabs' own API for the
-  person's key and voice, read in one place (`lamp_msgs::own_voice`) by
+  person's key and voice, read in one place (`pai_msgs::own_voice`) by
   both the keys helper's unit and the voice's. It sends the person's key
   to that address: never set on a customer's lamp. It is read only under
   its gate, `LAMP_VOICE_LOOPBACK_SERVICES=on`, the voice's switch for test
@@ -414,7 +414,7 @@ yet run on a lamp.
   Leda, Orus, Aoede, Callirrhoe, Autonoe, Enceladus, Iapetus, Umbriel,
   Algieba, Despina, Erinome, Algenib, Rasalgethi, Laomedeia, Achernar,
   Alnilam, Schedar, Gacrux, Pulcherrima, Achird, Zubenelgenubi,
-  Vindemiatrix, Sadachbia, Sadaltager, Sulafat; `lamp_msgs::own_voice::GEMINI_VOICES`).
+  Vindemiatrix, Sadachbia, Sadaltager, Sulafat; `pai_msgs::own_voice::GEMINI_VOICES`).
   ElevenLabs' offer is as it was, with no `voices`. It also gains
   `"gemini_voice": "own" | "lamp"`, `since.gemini_voice`,
   `voice_id.gemini_voice` (the name, not a secret) and `in_use.voice`
@@ -445,7 +445,7 @@ yet run on a lamp.
   `POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent`
   with `x-goog-api-key: <key>`, "Hi." said in the voice named
   (`generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName`),
-  in the speech model the voice speaks in (`lamp_msgs::own_voice::GEMINI_SPEECH_MODEL`,
+  in the speech model the voice speaks in (`pai_msgs::own_voice::GEMINI_SPEECH_MODEL`,
   shared by the helper and the voice). 2xx: kept, "that key and voice work:
   the lamp now speaks in your Gemini voice, and what it says goes to
   Google's Gemini API under your account and its terms"; its audio is
@@ -857,7 +857,7 @@ person's own model too, through lamp-cloud's forwarder (docs/cloud.md,
 "The person's own model" and "Codex"):
 
 - **The same model as the voice:** the first kept model key in
-  `lamp_msgs::own_model::PRECEDENCE`, the one order the keys helper, the
+  `pai_msgs::own_model::PRECEDENCE`, the one order the keys helper, the
   voice and the forwarder all read: OpenAI-compatible, OpenRouter, Gemini,
   Anthropic, then DeepSeek. Each named service's endpoint is kept there
   once, too.
@@ -1025,10 +1025,10 @@ or the `own_*` credentials and uses the relay; the drop-in's
 
 ## Tests
 
-`cargo test -p lamp-setup` (`tests/it/keys.rs`, `tests/it/serve.rs`,
-`tests/it/reset.rs`, `src/keys.rs`), `-p lamp-voice` (`second_config`,
-`second_provider::worker`), `-p lamp-cloud` (`settings`, `online`) and
-`-p lamp-selftest`: a key absent, present and removed (relay, own, relay);
+`cargo test -p pai-setup` (`tests/it/keys.rs`, `tests/it/serve.rs`,
+`tests/it/reset.rs`, `src/keys.rs`), `-p pai-voice` (`second_config`,
+`second_provider::worker`), `-p pai-cloud` (`settings`, `online`) and
+`-p pai-selftest`: a key absent, present and removed (relay, own, relay);
 a refused or unreachable key not kept; a key that worked but couldn't be
 written said as `not_kept`, the old one gone and the voice restarted;
 `voice-keys` still reporting after a key is removed; the check one request, the key in

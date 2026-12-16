@@ -2,7 +2,7 @@
 
 [Tiếng Việt](vi/bus-services_vi.md)
 
-Use `lamp_bus::service` for a short request with one answer. For example,
+Use `pai_bus::service` for a short request with one answer. For example,
 `memory/recall` with type stem `lamp_msgs/Recall` declares two version 1
 events, `memory/recall/request` of type `lamp_msgs/RecallRequest` and
 `memory/recall/reply` of type `lamp_msgs/RecallReply`. Each datagram,

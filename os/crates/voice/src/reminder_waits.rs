@@ -17,7 +17,7 @@
 //! - lamp-skills asks the Policy again about a reminder it holds.
 //! - The Policy holds a reminder only while the voice listens, thinks or
 //!   speaks, or within 3 s after it stopped or a line was heard
-//!   (`lamp_policy::moment::REMINDER_QUIET`).
+//!   (`pai_policy::moment::REMINDER_QUIET`).
 //! - The voice reads the reminder skill's asks (`skills/ask`, `act`
 //!   `reminder`) and the Policy's answers to them (`policy/decisions`).
 //!   While the Policy's last answer to one is `wait`, and fresh (given
@@ -30,8 +30,8 @@
 //! With no live Policy (nothing asked, nothing answered, or no `wait` for
 //! [`HOLD_LIVES_US`]), the 10 s stand: a reminder never waits on a part being
 //! up, and a person's reminder is never dropped.
-use lamp_bus::{Bus, Header, Now, StampClock, Subscriber};
-use lamp_msgs::{Decision, SkillAsk};
+use pai_bus::{Bus, Header, Now, StampClock, Subscriber};
+use pai_msgs::{Decision, SkillAsk};
 use std::collections::VecDeque;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -62,7 +62,7 @@ pub const GRANT_GRACE_US: u64 = 5_000_000;
 /// The reminder asks remembered, newest last.
 const ASKS_KEPT: usize = 16;
 
-/// A skill's ask to say a reminder the person set (`lamp_msgs::ACTS`).
+/// A skill's ask to say a reminder the person set (`pai_msgs::ACTS`).
 const REMINDER: &str = "reminder";
 
 /// The most messages read from either topic in one pass.
@@ -345,7 +345,7 @@ mod tests {
             .boot_id(boot)
             .clocks(
                 move || wall_ms().saturating_sub(late_ms),
-                lamp_bus::monotonic_us,
+                pai_bus::monotonic_us,
             );
         let mut asks = past
             .publisher_declared(SkillAsk::TOPIC, &SkillAsk::declaration(), "skills")
@@ -409,9 +409,9 @@ mod tests {
                 .rescan_every(Duration::ZERO)
                 .boot_id(boot);
             let mut watch = Watch::open(&bus).unwrap();
-            let at_us = lamp_bus::monotonic_us() - back_us;
+            let at_us = pai_bus::monotonic_us() - back_us;
             ask_and_wait(&root, late_ms, at_us, boot);
-            let now = lamp_bus::monotonic_us();
+            let now = pai_bus::monotonic_us();
             watch.read(now);
             assert_eq!(watch.holds(now), holds, "{case}");
             drop((watch, bus));
@@ -425,8 +425,8 @@ mod tests {
     fn an_answer_is_dated_by_its_own_stamp() {
         let header = |at_us: u64, at_unix_ms: u64, clock: Option<&str>| Header {
             topic: Decision::TOPIC.into(),
-            kind: lamp_bus::Kind::Event,
-            enc: lamp_bus::JSON.into(),
+            kind: pai_bus::Kind::Event,
+            enc: pai_bus::JSON.into(),
             type_name: None,
             source: "policy".into(),
             boot: "0123456789abcdef".into(),

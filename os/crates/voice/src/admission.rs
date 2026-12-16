@@ -4,7 +4,7 @@
 //! directed harness explicitly accepts VAD-only evidence. No provider event or
 //! session-scoped transcript is converted into a candidate decision here.
 use crate::activity::{Activity, ObservedAudio, PRE_ROLL_BLOCKS, REACH_BACK_BLOCKS, START_BLOCKS};
-use lamp_turn_owner::{BootId, MonoTime, Snapshot, TurnOwner};
+use pai_turn_owner::{BootId, MonoTime, Snapshot, TurnOwner};
 use serde::Serialize;
 use std::io;
 
@@ -13,12 +13,12 @@ pub const MAX_RETAINED_AGE_US: u64 = 600_000;
 pub const MAX_EVIDENCE_AGE_US: u64 = 100_000;
 pub const MAX_DECISION_BLOCKS: usize = 20;
 /// The oldest a yield's first words may be when it is committed (#828):
-/// the provider refuses audio older than [`lamp_gemini::MAX_INPUT_AGE`]
+/// the provider refuses audio older than [`pai_gemini::MAX_INPUT_AGE`]
 /// (2.5 s), and this leaves 0.5 s for the handoff. On a late but legal
 /// decision the reviewer on #936 saw a lead 2.52 s old, and the provider
 /// worker ended on it. Without first words kept nothing retained comes
 /// near it.
-pub const FIRST_WORDS_AGE_US: u64 = lamp_gemini::MAX_INPUT_AGE.as_micros() as u64 - 500_000;
+pub const FIRST_WORDS_AGE_US: u64 = pai_gemini::MAX_INPUT_AGE.as_micros() as u64 - 500_000;
 pub const MAX_CANDIDATE_BLOCKS: usize = PRE_ROLL_BLOCKS + MAX_DECISION_BLOCKS;
 
 /// How long a candidate may wait for its decision, and how much it may hold.
@@ -788,7 +788,7 @@ fn validate_next(previous: &ObservedAudio, next: &ObservedAudio, at_us: u64) -> 
 mod outage_drain_tests {
     use super::*;
     use crate::activity::{END_SILENCE_BLOCKS, START_BLOCKS, TurnDetector};
-    use lamp_turn_owner::{AdmissionState, CaptureState, Controller, Permission};
+    use pai_turn_owner::{AdmissionState, CaptureState, Controller, Permission};
 
     const START: u64 = 1_000_000;
 
@@ -861,7 +861,7 @@ mod outage_drain_tests {
         ObservedAudio {
             sequence,
             captured_at_us: now,
-            samples: [7; lamp_audio::CAPTURE_SAMPLES],
+            samples: [7; pai_audio::CAPTURE_SAMPLES],
         }
     }
 
@@ -1401,7 +1401,7 @@ mod outage_drain_tests {
             panic!("no candidate");
         };
         assert_eq!(usual.lead_older_than(candidate.id, at + 10_000_000), None);
-        assert!(FIRST_WORDS_AGE_US < lamp_gemini::MAX_INPUT_AGE.as_micros() as u64);
+        assert!(FIRST_WORDS_AGE_US < pai_gemini::MAX_INPUT_AGE.as_micros() as u64);
     }
 
     #[test]
@@ -1576,7 +1576,7 @@ mod outage_drain_tests {
                 2 => {
                     local
                         .controller
-                        .admit(at(when), lamp_turn_owner::AdmittedInput::NewTurn)
+                        .admit(at(when), pai_turn_owner::AdmittedInput::NewTurn)
                         .unwrap();
                     context.authority = local.controller.snapshot(at(when)).unwrap();
                     RejectReason::AuthorityChanged

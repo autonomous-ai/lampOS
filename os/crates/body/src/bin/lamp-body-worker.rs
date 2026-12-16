@@ -1,6 +1,6 @@
 //! Private supervised entry point. No interactive motion commands or defaults.
-use lamp_body::runtime::{config::Config, supervisor::parse_boot};
-use lamp_turn_owner::BootId;
+use pai_body::runtime::{config::Config, supervisor::parse_boot};
+use pai_turn_owner::BootId;
 use std::{io, path::PathBuf};
 struct Args {
     config: PathBuf,
@@ -46,13 +46,13 @@ fn main() -> std::process::ExitCode {
 #[cfg(unix)]
 fn run(args: Args) -> io::Result<()> {
     let config = Config::read(&args.config)?;
-    let channels = lamp_body::runtime::channel::Channels::bind(
+    let channels = pai_body::runtime::channel::Channels::bind(
         &args.directory,
         args.parent,
         args.worker,
         true,
     )?;
-    lamp_body::runtime::native::run(config, channels, args.parent, args.worker, args.parent_pid)
+    pai_body::runtime::native::run(config, channels, args.parent, args.worker, args.parent_pid)
 }
 #[cfg(not(unix))]
 fn run(args: Args) -> io::Result<()> {

@@ -1,4 +1,4 @@
-use lamp_voice_eval::{
+use pai_voice_eval::{
     Result,
     annotations::{self, Annotations},
     canary::{self, CanaryResult},
@@ -100,7 +100,7 @@ fn cost(all: &[String]) -> Result<i32> {
                     .ok_or_else(|| {
                         invalid(&format!("--voice-estimate {voice} {per_token:?}: no number of characters above 0"))
                     })?;
-                estimate = Some(lamp_voice_eval::cost::VoiceEstimate {
+                estimate = Some(pai_voice_eval::cost::VoiceEstimate {
                     voice: voice.clone(),
                     chars_per_token,
                 });
@@ -108,7 +108,7 @@ fn cost(all: &[String]) -> Result<i32> {
             }
             [flag, name, from, to, more @ ..] if flag == "--arm" => {
                 arms.push(
-                    lamp_voice_eval::cost::Arm::parse(name, from, to)
+                    pai_voice_eval::cost::Arm::parse(name, from, to)
                         .map_err(|why| invalid(&why))?,
                 );
                 rest = more;
@@ -117,7 +117,7 @@ fn cost(all: &[String]) -> Result<i32> {
                 let text =
                     std::fs::read(file).map_err(|error| invalid(&format!("{file}: {error}")))?;
                 prices = Some(
-                    serde_json::from_slice::<lamp_voice_eval::cost::Prices>(&text)
+                    serde_json::from_slice::<pai_voice_eval::cost::Prices>(&text)
                         .map_err(|error| invalid(&format!("{file}: {error}")))?,
                 );
                 rest = more;
@@ -132,7 +132,7 @@ fn cost(all: &[String]) -> Result<i32> {
         return Err(invalid(USAGE));
     }
     let text = std::fs::read(journal).map_err(|error| invalid(&format!("{journal}: {error}")))?;
-    let table = lamp_voice_eval::cost::cost(
+    let table = pai_voice_eval::cost::cost(
         &String::from_utf8_lossy(&text),
         &arms,
         &prices,
@@ -309,7 +309,7 @@ fn endpoint(all: &[String]) -> Result<i32> {
         ));
         lines.push('\n');
     }
-    let summary = lamp_voice_eval::endpoint::summarize(lines.lines(), since_us);
+    let summary = pai_voice_eval::endpoint::summarize(lines.lines(), since_us);
     print!("{summary}");
     Ok(if summary.faults().is_empty() { 0 } else { 1 })
 }
@@ -346,7 +346,7 @@ fn score(all: &[String]) -> Result<i32> {
         match rest {
             [flag, name, from, to, more @ ..] if flag == "--arm" => {
                 arms.push(
-                    lamp_voice_eval::score::Arm::parse(name, from, to)
+                    pai_voice_eval::score::Arm::parse(name, from, to)
                         .map_err(|why| invalid(&why))?,
                 );
                 rest = more;
@@ -357,7 +357,7 @@ fn score(all: &[String]) -> Result<i32> {
             }
             [flag, value, more @ ..] if flag == "--date" => {
                 day = Some(
-                    lamp_voice_eval::score::day(value)
+                    pai_voice_eval::score::day(value)
                         .ok_or_else(|| invalid("--date is YYYY-MM-DD"))?,
                 );
                 rest = more;
@@ -389,7 +389,7 @@ fn score(all: &[String]) -> Result<i32> {
         ));
     }
     let offset = offset.unwrap_or(0);
-    let mut files = lamp_voice_eval::score::Files {
+    let mut files = pai_voice_eval::score::Files {
         offset,
         day,
         ..Default::default()
@@ -417,13 +417,13 @@ fn score(all: &[String]) -> Result<i32> {
     let text = std::fs::read(journal).map_err(named(Path::new(journal)))?;
     print!(
         "{}",
-        lamp_voice_eval::score::score_with(&String::from_utf8_lossy(&text), &arms, &files)
+        pai_voice_eval::score::score_with(&String::from_utf8_lossy(&text), &arms, &files)
     );
     Ok(0)
 }
 
 fn answer_gaps(all: &[String]) -> Result<i32> {
-    use lamp_voice_eval::answer_gaps::{THRESHOLD_MS, read_file, render};
+    use pai_voice_eval::answer_gaps::{THRESHOLD_MS, read_file, render};
     let mut files = Vec::new();
     let mut as_json = false;
     let mut positional = false;
@@ -446,7 +446,7 @@ fn answer_gaps(all: &[String]) -> Result<i32> {
         println!(
             "{}",
             serde_json::to_string_pretty(&json!({
-                "sample_rate_hz": lamp_audio::RENDER_RATE,
+                "sample_rate_hz": pai_audio::RENDER_RATE,
                 "threshold_ms": THRESHOLD_MS,
                 "threshold_comparison": "strictly_greater",
                 "files": reports,
@@ -455,7 +455,7 @@ fn answer_gaps(all: &[String]) -> Result<i32> {
     } else {
         println!(
             "Accepted zero PCM at {} Hz; final gap duration strictly >{THRESHOLD_MS} ms.",
-            lamp_audio::RENDER_RATE
+            pai_audio::RENDER_RATE
         );
         for report in &reports {
             print!("{}", render(report));
@@ -497,7 +497,7 @@ fn run() -> Result<i32> {
     let mut args = Args { values: all };
     match command.as_str() {
         "motion-voice" => {
-            use lamp_voice_eval::motion_voice;
+            use pai_voice_eval::motion_voice;
             let mut plays = Vec::new();
             for file in args.take_all("--plays")? {
                 plays.push(fs::read_to_string(&file)?);
@@ -534,11 +534,11 @@ fn run() -> Result<i32> {
         "mood-minute" => {
             let dir = PathBuf::from(args.positional()?);
             args.done()?;
-            lamp_voice_eval::mood_minute::run(&dir)?;
+            pai_voice_eval::mood_minute::run(&dir)?;
             return Ok(0);
         }
         "export" => {
-            let options = lamp_voice_eval::export::ExportOptions {
+            let options = pai_voice_eval::export::ExportOptions {
                 since: args.take("--since")?.ok_or_else(|| invalid(USAGE))?,
                 until: args.take("--until")?.ok_or_else(|| invalid(USAGE))?,
                 date: args.take("--date")?,
@@ -557,11 +557,11 @@ fn run() -> Result<i32> {
                 out: PathBuf::from(args.take("--out")?.ok_or_else(|| invalid(USAGE))?),
             };
             args.done()?;
-            let summary = lamp_voice_eval::export::export(&options)?;
+            let summary = pai_voice_eval::export::export(&options)?;
             println!("{summary}");
         }
         "waiting-cuts" => {
-            use lamp_voice_eval::waiting_cuts;
+            use pai_voice_eval::waiting_cuts;
             let bound = |text: Option<String>| {
                 text.map(|text| {
                     waiting_cuts::wall_bound(&text)
@@ -815,13 +815,13 @@ fn run() -> Result<i32> {
                 return Err(invalid("use a new report path for every render"));
             }
             let catalog = StimulusCatalog::load()?;
-            let cache = lamp_sound_fixtures::Cache::new(cache)?;
-            let report = lamp_sound_fixtures::render(
+            let cache = pai_sound_fixtures::Cache::new(cache)?;
+            let report = pai_sound_fixtures::render(
                 &catalog.catalog,
                 &cache,
-                &mut lamp_sound_fixtures::MacSay,
+                &mut pai_sound_fixtures::MacSay,
             )?;
-            lamp_sound_fixtures::save_report(&manifest, &report)?;
+            pai_sound_fixtures::save_report(&manifest, &report)?;
             println!(
                 "{}",
                 json!({"generated_speech": report.generated_speech, "reused_speech": report.reused_speech,
@@ -847,7 +847,7 @@ fn run() -> Result<i32> {
             let config = file.into_config()?;
             let mut backend = PhysicalBackend::new(config.0, &assets, config.1);
             if !execute {
-                use lamp_voice_eval::runner::Backend;
+                use pai_voice_eval::runner::Backend;
                 let order = attempt_order(&plan, &options)?;
                 let rows: Vec<Value> = order
                     .iter()
@@ -993,7 +993,7 @@ fn run() -> Result<i32> {
                 room_independent: false,
                 allowance_seconds: 10,
                 ring_channel_ceiling: None,
-                stimulus_source: lamp_voice_eval::record::StimulusSource::LoudspeakerSynthetic,
+                stimulus_source: pai_voice_eval::record::StimulusSource::LoudspeakerSynthetic,
                 runtime_flags: Default::default(),
             };
             let player = FakePreparedRoomPlayer {
@@ -1185,7 +1185,7 @@ impl PhysicalFile {
                 let output_device = self
                     .output_device
                     .ok_or_else(|| invalid("loudspeaker replay needs output_device"))?;
-                lamp_observer::playback::validate_output_name(&output_device)?;
+                pai_observer::playback::validate_output_name(&output_device)?;
                 Box::new(ObserverPlayer { output_device })
             }
             StimulusSource::DirectHuman => Box::new(HumanPrompter {
@@ -1318,7 +1318,7 @@ fn write_evaluation(
     let attempts = directory.join("attempts");
     create_run_directory(&attempts)?;
     for (record, score) in records.iter().zip(scores) {
-        let mut file = lamp_voice_eval::ledger::new_private_file(
+        let mut file = pai_voice_eval::ledger::new_private_file(
             &attempts.join(format!("{}.md", record.attempt_id)),
         )?;
         std::io::Write::write_all(
@@ -1327,7 +1327,7 @@ fn write_evaluation(
         )?;
     }
     let markdown = report::markdown(&report, &plan.plan.targets);
-    let mut file = lamp_voice_eval::ledger::new_private_file(&directory.join("report.md"))?;
+    let mut file = pai_voice_eval::ledger::new_private_file(&directory.join("report.md"))?;
     std::io::Write::write_all(&mut file, markdown.as_bytes())?;
     Ok(directory)
 }

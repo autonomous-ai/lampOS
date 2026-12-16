@@ -328,10 +328,10 @@ fn ids(entries: &[Value]) -> BTreeSet<u64> {
 }
 
 fn pair(writer: &str, reader: &str) {
-    assert!(lamp_msgs::known::is_person_id(A));
-    assert!(lamp_msgs::known::is_person_id(B));
+    assert!(pai_msgs::known::is_person_id(A));
+    assert!(pai_msgs::known::is_person_id(B));
     assert_eq!(
-        lamp_memory::store::Person::new(A)
+        pai_memory::store::Person::new(A)
             .unwrap()
             .rules()
             .unwrap()

@@ -8,8 +8,8 @@ Với thời hạn 250 ms, 250 ms được nhận, 251 ms bị từ chối. Khô
 50 ms dung sai của bus. Cùng lần khởi động thì dùng đồng hồ đơn điệu,
 khác lần khởi động thì từ chối, thiếu mốc chung thì dùng giờ hệ thống.
 Khai báo bằng
-`lamp_body::gaze::Seen::declaration()` và
-`lamp_body::targets::MoodCommand::declaration()`.
+`pai_body::gaze::Seen::declaration()` và
+`pai_body::targets::MoodCommand::declaration()`.
 
 | Chủ đề và kiểu | Ví dụ | Tác dụng |
 |---|---|---|

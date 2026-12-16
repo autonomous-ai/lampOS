@@ -618,7 +618,7 @@ fn seat_desk_time_goes_on_across_a_carry() {
     // carry keeps the sitting, so its desk time goes on; a wipe would
     // begin a new one at 0.
     use crate::sitting::More;
-    use lamp_msgs::DeskWork;
+    use pai_msgs::DeskWork;
     let desk = More {
         desk_work: Some(DeskWork::Computer),
         ..More::default()

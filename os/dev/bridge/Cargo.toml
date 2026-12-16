@@ -17,10 +17,10 @@ name = "lamp-bridge"
 path = "src/main.rs"
 
 [dependencies]
-lamp-robot-file = { path = "../../crates/robot-file" }
-lamp-bus = { path = "../../crates/bus" }
+pai-robot-file = { path = "../../crates/robot-file" }
+pai-bus = { path = "../../crates/bus" }
 # `Audio::ENCODING` and `ImageRef` (`camera/image`), one definition.
-lamp-msgs = { path = "../../crates/msgs" }
+pai-msgs = { path = "../../crates/msgs" }
 serde.workspace = true
 serde_json.workspace = true
 # The camera's JPEG and a block of sound in JSON, as lamp-control encodes them.

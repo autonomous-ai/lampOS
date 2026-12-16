@@ -41,8 +41,8 @@ const STANDBY_SLICE: usize = 16;
 /// The audio a line keeps from before its request was admitted: the
 /// activity detector's pre-roll, 300 ms.
 const LEAD_IN_US: u64 =
-    crate::activity::PRE_ROLL_BLOCKS as u64 * lamp_audio::CAPTURE_SAMPLES as u64 * 1_000_000
-        / lamp_audio::CAPTURE_RATE as u64;
+    crate::activity::PRE_ROLL_BLOCKS as u64 * pai_audio::CAPTURE_SAMPLES as u64 * 1_000_000
+        / pai_audio::CAPTURE_RATE as u64;
 /// Room for the detector's own delay before admission and for the replay's
 /// first block to reach Gemini's link.
 const HOLD_MARGIN_US: u64 = 300_000;
@@ -53,10 +53,10 @@ const HOLD_MARGIN_US: u64 = 300_000;
 /// lead-in and a margin, 1.9 s: a line held longer would replay a block
 /// Gemini's worker refuses as stale, which ends the worker (lampOS#892).
 pub(super) const STARTUP_HOLD_US: u64 =
-    lamp_gemini::MAX_INPUT_AGE.as_micros() as u64 - LEAD_IN_US - HOLD_MARGIN_US;
+    pai_gemini::MAX_INPUT_AGE.as_micros() as u64 - LEAD_IN_US - HOLD_MARGIN_US;
 /// Commands of a replay sent to Gemini per coordinator tick (2 ms): about
 /// ten times the pace of speech. Its link takes input into a queue of
-/// [`lamp_gemini::INPUT_QUEUE_CAPACITY`] and gives the connection up when
+/// [`pai_gemini::INPUT_QUEUE_CAPACITY`] and gives the connection up when
 /// that is full; a held line of 1.9 s sent at the ordinary eight per tick
 /// overran it 37 ms after Gemini's first Ready on lamp-52e6 (lampOS#892).
 /// A write that stalls still fills the queue at this pace; the provider
@@ -2000,7 +2000,7 @@ mod tests {
             !bench.route().second_active,
             "the line went to the second route"
         );
-        let bound = lamp_gemini::MAX_INPUT_AGE.as_micros() as u64;
+        let bound = pai_gemini::MAX_INPUT_AGE.as_micros() as u64;
         let mut sent = 0;
         while !bench.route().replay.is_empty() {
             bench.flush(&mut reply, &mut queue);
@@ -2067,7 +2067,7 @@ mod tests {
             bench.flush(&mut reply, &mut queue);
             waiting.extend(received(&mut bench.gemini));
             assert!(
-                waiting.len() <= lamp_gemini::INPUT_QUEUE_CAPACITY,
+                waiting.len() <= pai_gemini::INPUT_QUEUE_CAPACITY,
                 "{} commands waiting on Gemini's link",
                 waiting.len()
             );

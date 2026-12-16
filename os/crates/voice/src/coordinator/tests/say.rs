@@ -6,7 +6,7 @@
 //! authored, not acoustic evidence.
 use super::*;
 use crate::say::{Answer, Outcome};
-use lamp_audio::ownership::PlaybackCursor;
+use pai_audio::ownership::PlaybackCursor;
 use std::sync::mpsc;
 
 struct Speaker {
@@ -1810,7 +1810,7 @@ fn a_skill_sound_is_refused_while_a_reply_or_a_candidate_is_open() {
             Activity::Start(vec![ObservedAudio {
                 sequence: 1,
                 captured_at_us: at,
-                samples: [7; lamp_audio::CAPTURE_SAMPLES],
+                samples: [7; pai_audio::CAPTURE_SAMPLES],
             }]),
             AdmissionContext {
                 capture: CaptureLineage {
@@ -1995,7 +1995,7 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let folder =
         std::env::temp_dir().join(format!("lamp-voice-exact-state-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
-    let bus = lamp_bus::Bus::new(&folder).unwrap();
+    let bus = pai_bus::Bus::new(&folder).unwrap();
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
     tell_voice_of_turn(
         &mut out,
@@ -2005,10 +2005,10 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
         false,
         monotonic_us(),
     );
-    let message = bus.latest(lamp_msgs::VoiceState::TOPIC).unwrap().unwrap();
+    let message = bus.latest(pai_msgs::VoiceState::TOPIC).unwrap().unwrap();
     assert_eq!(
-        message.parse::<lamp_msgs::VoiceState>().unwrap().state,
-        lamp_msgs::Voice::Resting
+        message.parse::<pai_msgs::VoiceState>().unwrap().state,
+        pai_msgs::Voice::Resting
     );
     let _ = std::fs::remove_dir_all(&folder);
     // Told as the loop tells it: a frame, and another later in the line.
@@ -2028,7 +2028,7 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
 fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
     let folder = std::env::temp_dir().join(format!("lamp-voice-quiet-line-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
-    let bus = lamp_bus::Bus::new(&folder).unwrap();
+    let bus = pai_bus::Bus::new(&folder).unwrap();
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
     let mut owner = resting_owner();
     let turn = owner.admit(now(), AdmittedInput::NewTurn).unwrap().turn();
@@ -2041,10 +2041,10 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
                     snapshot: Snapshot| {
         let held = quiet.holds(simple, Some(turn), signs, monotonic_us());
         tell_voice_of_turn(&mut out, snapshot, None, held, false, monotonic_us());
-        bus.latest(lamp_msgs::VoiceState::TOPIC)
+        bus.latest(pai_msgs::VoiceState::TOPIC)
             .unwrap()
             .unwrap()
-            .parse::<lamp_msgs::VoiceState>()
+            .parse::<pai_msgs::VoiceState>()
             .unwrap()
             .state
     };
@@ -2053,15 +2053,15 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
     let none = quiet_line::Signs::default();
     assert_eq!(
         said(&mut quiet, false, none, listening),
-        lamp_msgs::Voice::Listening
+        pai_msgs::Voice::Listening
     );
     assert_eq!(
         said(&mut quiet, true, none, listening),
-        lamp_msgs::Voice::Resting
+        pai_msgs::Voice::Resting
     );
     assert_eq!(
         said(&mut quiet, true, none, listening),
-        lamp_msgs::Voice::Resting
+        pai_msgs::Voice::Resting
     );
     let named = quiet_line::Signs {
         name_began_us: Some(began + 300_000),
@@ -2069,11 +2069,11 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
     };
     assert_eq!(
         said(&mut quiet, true, named, listening),
-        lamp_msgs::Voice::Listening
+        pai_msgs::Voice::Listening
     );
     assert_eq!(
         said(&mut quiet, true, none, listening),
-        lamp_msgs::Voice::Listening
+        pai_msgs::Voice::Listening
     );
     let _ = std::fs::remove_dir_all(&folder);
     // The ring as the loop tells it: no frame for a held line, the
@@ -2326,8 +2326,8 @@ fn at_its_cap_a_sleep_is_asked_only_if_its_line_has_sounded() {
 /// it then reports, a discard or a retired cancelled tail, handled as the
 /// loop handles it.
 struct LedgerSpeaker {
-    guard: lamp_turn_owner::BoundaryGuard,
-    ledger: lamp_audio::ownership::PlaybackOwnership,
+    guard: pai_turn_owner::BoundaryGuard,
+    ledger: pai_audio::ownership::PlaybackOwnership,
 }
 
 impl LedgerSpeaker {
@@ -2339,11 +2339,11 @@ impl LedgerSpeaker {
         // (`FutureState`, 2 of 11 runs on a Mac, and #4607's ARM64;
         // Seventh's 19:01 on #3997).
         let at = now();
-        let mut guard = lamp_turn_owner::BoundaryGuard::new(boot, at);
+        let mut guard = pai_turn_owner::BoundaryGuard::new(boot, at);
         guard.install(at, owner.snapshot(at).unwrap()).unwrap();
         Self {
             guard,
-            ledger: lamp_audio::ownership::PlaybackOwnership::new(),
+            ledger: pai_audio::ownership::PlaybackOwnership::new(),
         }
     }
 

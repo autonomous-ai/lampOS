@@ -3,7 +3,7 @@
 //! `info` carries it, and `sent_at` set once and kept on every send again,
 //! since the backend drops a duplicate by `(device, seq, sent_at)`. A field
 //! renamed or retyped here is `lamp-report/2`.
-use lamp_cloud::reports::{
+use pai_cloud::reports::{
     ID_MOST, Lamp, MOST_BYTES, Places, RECOVERY_NOT_READY, Reports, Seen, Sources, UNITS, topic,
 };
 use serde_json::{Value, json};
@@ -157,10 +157,10 @@ fn failed_units_are_canonical_in_schema_one_and_kept_on_retransmit() {
 /// hides its row on, worded as every kind this lamp lacks.
 #[test]
 fn the_apps_switch_reads_the_agreed_reply_and_its_refusal() {
-    use lamp_cloud::answer::answer;
-    use lamp_cloud::lamp::{Places as LampPlaces, Real, Ring, Texts, Wifi};
-    use lamp_cloud::reports::Shared;
-    use lamp_cloud::wire::{Identity, not_here};
+    use pai_cloud::answer::answer;
+    use pai_cloud::lamp::{Places as LampPlaces, Real, Ring, Texts, Wifi};
+    use pai_cloud::reports::Shared;
+    use pai_cloud::wire::{Identity, not_here};
     use serde_json::json;
     let me = Identity {
         device: "lamp".into(),
@@ -294,7 +294,7 @@ fn a_lamp_with_the_armed_way_back_or_the_switch_off_says_nothing_waits() {
 /// word on #4710, left out when the skills weren't read.
 #[test]
 fn the_skills_field_is_added_under_schema_one_and_left_out_when_unread() {
-    use lamp_cloud::reports::skills::{Reading, Source};
+    use pai_cloud::reports::skills::{Reading, Source};
     let mut reports = Reports::open(places("skills"));
     reports
         .health(1_792_382_400, None, &Seen::default())

@@ -11,7 +11,7 @@
 //! lamp-dbda (stable 16443) 21 lines were answered as "someone is turned to
 //! the lamp" between 15:02 and 15:42 that day, with no "Hey Lamp".
 use super::*;
-use lamp_msgs::SpeakingState::{No, Yes};
+use pai_msgs::SpeakingState::{No, Yes};
 
 const S: u64 = 1_000_000;
 
@@ -31,8 +31,8 @@ fn heeding(simple: bool, ended_ago_s: Option<u64>) -> Heeding {
 
 /// The eyes seeing one face turned to the lamp, facing and looking at it,
 /// its mouth read as `speaking` in five looks through the line.
-fn one_face(heeding: &mut Heeding, speaking: lamp_msgs::SpeakingState) {
-    use lamp_msgs::{Face, Faces, Speaking};
+fn one_face(heeding: &mut Heeding, speaking: pai_msgs::SpeakingState) {
+    use pai_msgs::{Face, Faces, Speaking};
     let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
     let now = Instant::now();
     for look in 0..5u64 {
@@ -477,13 +477,13 @@ fn simple_call_a_computers_turn_and_a_tap_are_calls() {
 /// not, and is kept for the line after it.
 #[test]
 fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
-    use lamp_msgs::{TouchEvent, TouchGesture, TouchIntent};
+    use pai_msgs::{TouchEvent, TouchGesture, TouchIntent};
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
     let root = std::path::PathBuf::from(format!("/tmp/lvb-second-taps-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     // Both take the same tap: each reads the bus on its own.
     let mut soon = heeding(true, None);
     soon.hearing_taps(&root);
@@ -497,7 +497,7 @@ fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
         .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
         .unwrap();
     let (_, touches) =
-        crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us() - 400_000);
+        crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us() - 400_000);
     let mut tap = touches[0].clone();
     tap.gesture = TouchGesture::Tap;
     (tap.when_speaking, tap.when_quiet) = (TouchIntent::Attend, TouchIntent::Attend);
@@ -551,11 +551,11 @@ fn simple_call_a_head_tap_from_the_bus_calls_the_line_after_it() {
 fn simple_call_a_button_press_from_the_bus_calls_the_line_after_it() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
-    use lamp_msgs::TouchEvent;
+    use pai_msgs::TouchEvent;
     let root = std::path::PathBuf::from(format!("/tmp/lvb-second-button-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut soon = heeding(true, None);
     soon.hearing_taps(&root);
     let mut late = heeding(true, None);
@@ -563,7 +563,7 @@ fn simple_call_a_button_press_from_the_bus_calls_the_line_after_it() {
     let mut says = bus
         .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
         .unwrap();
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let press = crate::bus_out::test_button_press(now - 300_000, 150_000, 1);
     says.publish_json(1, &press).unwrap();
     let released = press.released_us.unwrap();
@@ -599,11 +599,11 @@ fn simple_call_a_button_press_from_the_bus_calls_the_line_after_it() {
     std::fs::create_dir_all(&hold_root).unwrap();
     let mut after_hold = heeding(true, None);
     after_hold.hearing_taps(&hold_root);
-    let mut says = lamp_bus::Bus::new(&hold_root)
+    let mut says = pai_bus::Bus::new(&hold_root)
         .unwrap()
         .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
         .unwrap();
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let hold = crate::bus_out::test_button_press(now - 2_600_000, 2_500_000, 2);
     says.publish_json(1, &hold).unwrap();
     std::thread::sleep(Duration::from_millis(200));

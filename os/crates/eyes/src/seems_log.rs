@@ -1,5 +1,5 @@
 //! Score historical expression reads against a labelled session (#1671).
-use lamp_msgs::{SeemsKind, SeemsReader};
+use pai_msgs::{SeemsKind, SeemsReader};
 use serde::Deserialize;
 
 /// A read counts against a label at most this far from it, either side.

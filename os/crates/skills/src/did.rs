@@ -1,13 +1,13 @@
 //! lamp-skills' side of `lamp/did` (#7757): each run
 //! that does an outward thing (a say, a light, a motion, a task) is told with
-//! the facts it fired on, as one [`lamp_msgs::LampDid`] for each kind of thing
+//! the facts it fired on, as one [`pai_msgs::LampDid`] for each kind of thing
 //! it did. The reason is built here from what the lamp itself measured
 //! ("room/activity has held for 2820 s") and never from a message's words: a
 //! trigger held on `voice/heard`, a list item's name or a model's call
 //! arguments gives a plain generic reason, so no word a person said is ever
 //! on `lamp/did`.
 use crate::Call;
-use lamp_msgs::{DidOutcome, DidWhat, LampDid};
+use pai_msgs::{DidOutcome, DidWhat, LampDid};
 use std::collections::HashMap;
 
 /// A bus topic as the skills name it: lower case, digits, `_` and `/`.

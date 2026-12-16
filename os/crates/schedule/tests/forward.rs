@@ -1,5 +1,5 @@
 //! Forward reads preserve committed work, not a future request's meaning.
-use lamp_schedule::{
+use pai_schedule::{
     delivery::{Correlation, DeliveryLedger, PendingEvidence},
     engine::{Engine, Persistence},
     protocol::{Guard, Request},

@@ -4,7 +4,7 @@
 //! never leaves a lamp's reminders behind (the build row "Updates cover the
 //! whole lamp, V3 to V5"). The ignored writers make a new day's file from
 //! this build's own code.
-use lamp_schedule::{
+use pai_schedule::{
     engine::{Engine, Persistence},
     protocol::{Guard, Request},
     store::Store,

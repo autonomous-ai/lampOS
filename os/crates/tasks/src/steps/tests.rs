@@ -922,7 +922,7 @@ fn direct_lamp() -> (
     lamp.db
         .execute(
             "INSERT INTO session_nodes VALUES (?1, 'k1', '{}', 1)",
-            params![lamp_agent_gateway::openclaw::SESSION_KEY],
+            params![pai_agent_gateway::openclaw::SESSION_KEY],
         )
         .unwrap();
     let runs = std::sync::Arc::new(std::sync::Mutex::new(BTreeMap::new()));

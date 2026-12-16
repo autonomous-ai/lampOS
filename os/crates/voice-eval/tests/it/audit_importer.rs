@@ -5,8 +5,8 @@
 //! no audio device or transport is opened.
 use crate::common;
 
-use lamp_sound_fixtures::hash;
-use lamp_voice_eval::{
+use pai_sound_fixtures::hash;
+use pai_voice_eval::{
     annotations::{Annotations, AttemptAnnotation, StepAnnotation},
     import::{ImportOptions, import_trace, receipt_room_evidence, verify_room_evidence},
     plan::LoadedPlan,
@@ -256,7 +256,7 @@ fn import(f: &Fixture) -> AttemptRecord {
     let catalog = StimulusCatalog::load().unwrap();
     let plan = LoadedPlan::default_plan(&catalog).unwrap();
     let out = f.dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&out).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&out).unwrap();
     import_trace(
         &plan,
         &catalog,
@@ -283,7 +283,7 @@ fn an_imported_trace_with_a_receipt_is_annotated_and_scored_only_after_listening
     // No diagnostics beside this trace: target audio is unverified, not adapted.
     assert_eq!(record.evidence["target_audio"]["render"]["verified"], false);
     let template =
-        lamp_voice_eval::annotations::template(&record.run_id, std::slice::from_ref(&record));
+        pai_voice_eval::annotations::template(&record.run_id, std::slice::from_ref(&record));
     let entry = &template.attempts[&record.attempt_id];
     assert_eq!(
         entry.room_recording_sha256.as_deref(),
@@ -333,7 +333,7 @@ fn an_invalid_receipt_keeps_the_attempt_with_unmeasured_acoustics() {
     assert_eq!(record.status, AttemptStatus::Completed);
     assert_eq!(record.evidence["room_audio"]["valid"], false);
     let template =
-        lamp_voice_eval::annotations::template(&record.run_id, std::slice::from_ref(&record));
+        pai_voice_eval::annotations::template(&record.run_id, std::slice::from_ref(&record));
     let annotations = Annotations {
         schema: 1,
         run_id: record.run_id.clone(),
@@ -420,7 +420,7 @@ fn audit_missing_receipt_is_retained_as_unmeasured_evidence() {
     let record = import(&f);
     assert_eq!(record.evidence["room_audio"]["valid"], false);
     let annotations =
-        lamp_voice_eval::annotations::template(&record.run_id, std::slice::from_ref(&record));
+        pai_voice_eval::annotations::template(&record.run_id, std::slice::from_ref(&record));
     assert!(
         annotations
             .score(&record)

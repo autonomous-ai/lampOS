@@ -2,8 +2,8 @@
 //! itself started with its switch on and stopped as systemd stops it
 //! (#9161, Reviewer-three: `lamp-world` as a publisher name was refused, so
 //! it could not start, and the tests of its parts never started it).
-use lamp_bus::Bus;
-use lamp_msgs::{Diagnostic, WorldState};
+use pai_bus::Bus;
+use pai_msgs::{Diagnostic, WorldState};
 use std::io::{self, Read};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -25,14 +25,14 @@ fn root(prefix: &str) -> tempfile::TempDir {
 fn every_name_lamp_world_takes_on_the_bus_is_one_the_bus_takes() {
     let root = root("wbn");
     let bus = Bus::new(root.path()).unwrap();
-    for name in lamp_world::PUBLISHERS {
+    for name in pai_world::PUBLISHERS {
         if let Err(error) =
             bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), name)
         {
             panic!("the bus refuses publisher {name:?}: {error}");
         }
     }
-    for name in lamp_world::SUBSCRIBERS {
+    for name in pai_world::SUBSCRIBERS {
         if let Err(error) = bus.subscribe_typed(WorldState::TOPIC, name, WorldState::TYPE) {
             panic!("the bus refuses subscriber {name:?}: {error}");
         }
@@ -110,7 +110,7 @@ fn it_starts_says_the_moment_and_stops_cleanly() {
         }
         assert!(Instant::now() < deadline, "no world/state in 20 s");
     };
-    assert_eq!(first.header.source, lamp_world::PUBLISHER);
+    assert_eq!(first.header.source, pai_world::PUBLISHER);
     let moment: WorldState = first.parse().unwrap();
     assert!(moment.check().is_ok(), "{moment:?}");
 
@@ -134,7 +134,7 @@ fn it_starts_says_the_moment_and_stops_cleanly() {
     // Its reports: well while it ran, and stopping on purpose last.
     let mut said = Vec::new();
     while let Some(message) = reports.recv(Duration::from_millis(200)).unwrap() {
-        if message.header.source == lamp_world::PUBLISHER {
+        if message.header.source == pai_world::PUBLISHER {
             said.push(message.parse::<Diagnostic>().unwrap());
         }
     }

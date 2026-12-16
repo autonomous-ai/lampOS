@@ -4,7 +4,7 @@
 //! `serverInfo`'s `metadata` (an extra a Foxglove client passes by) and come
 //! as JSON on `GET /version`, each a string:
 //!
-//! - `bridge_version`: the crate's version (the lampOS workspace's);
+//! - `bridge_version`: the crate's version (the PhysicalAI workspace's);
 //! - `bridge_commit`: the commit it was built from, `LAMP_BRIDGE_COMMIT` when
 //!   the build gives it, else git's `HEAD` (10 hex digits), else `unknown`
 //!   (`build.rs`);
@@ -30,7 +30,7 @@ pub fn fields(apps: &AppsConfig) -> Map<String, Value> {
     // Read the installed profile once, never its instructions into the reply.
     static KIND: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     let kind = KIND.get_or_init(|| {
-        lamp_robot_file::RobotFile::installed()
+        pai_robot_file::RobotFile::installed()
             .ok()
             .flatten()
             .map(|robot| robot.id)

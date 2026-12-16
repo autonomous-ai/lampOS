@@ -10,7 +10,7 @@ use crate::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use futures_util::{SinkExt, StreamExt};
-use lamp_msgs::Doing;
+use pai_msgs::Doing;
 use rsa::{BigUint, Oaep, RsaPrivateKey};
 use serde_json::{Value, json};
 use std::{
@@ -630,7 +630,7 @@ fn an_answer_with_nothing_counted_names_nothing_off() {
 #[test]
 fn a_hot_board_spaces_the_next_burst_and_ok_brings_it_back() {
     use crate::heat::Pace;
-    use lamp_msgs::HeatLevel;
+    use pai_msgs::HeatLevel;
     let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![]); 8])]);
     let mut activity = Activity::new(mock.endpoint(), pace());
     activity.set_every_us(Pace::at(HeatLevel::Hot).burst_every_us);
@@ -652,7 +652,7 @@ fn a_hot_board_spaces_the_next_burst_and_ok_brings_it_back() {
 #[test]
 fn a_stop_still_aborts_the_burst_on_a_hot_board() {
     use crate::heat::Pace;
-    use lamp_msgs::HeatLevel;
+    use pai_msgs::HeatLevel;
     let mock = Mock::start(vec![Script::Answer(vec![Reply::Labels(vec![(
         "drinking", 0.9,
     )])])]);

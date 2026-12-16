@@ -3,7 +3,7 @@
 //! own words stay in the tasks part, which hands them over on its socket
 //! when the lamp is about to say them, and never put them on the bus.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// No more tasks than the tasks part keeps (`lamp-tasks`, `MAX_TASKS`).
@@ -291,7 +291,7 @@ pub const TASK_STEP_MOST_ANSWER_BYTES: usize = 4_096;
 /// is the agent's answer (#9211). Published by `lamp-tasks` with
 /// lamp-peek in monitor mode (#7267, `docs/tasks.md`). On the bus `args` and
 /// `result` are always empty ([`TaskStep::without_words`], #9211): the
-/// words go only to lamp-peek's words socket, while it is in monitor mode (`lamp_ipc::monitor`).
+/// words go only to lamp-peek's words socket, while it is in monitor mode (`pai_ipc::monitor`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskStep {
     /// The task's number, as `tasks/status` and `voice/decision` give it.

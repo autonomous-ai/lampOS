@@ -1,5 +1,5 @@
-use lamp_turn_owner::{BootId, MonoTime};
-use lamp_voice::{
+use pai_turn_owner::{BootId, MonoTime};
+use pai_voice::{
     activity::{Activity, ObservedAudio, TurnDetector},
     privacy::PrivacyGate,
     wire::{Control, Envelope, ReceiveOrder, decode, encode},

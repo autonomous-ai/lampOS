@@ -1,6 +1,6 @@
 //! The host's microphone as the ears' sound: 20 ms blocks of 16 kHz mono
 //! S16LE given to the microphone feed (`mic_feed.rs`), which puts them on `mic1/audio`
-//! as `lamp_msgs::Audio` carries them. The host's
+//! as `pai_msgs::Audio` carries them. The host's
 //! microphone is opened by `ffmpeg` (PulseAudio on Linux, AVFoundation
 //! on macOS; `LAMP_SIM_MIC` names another device), under a shell that closes
 //! it when lamp-sim ends, even killed.

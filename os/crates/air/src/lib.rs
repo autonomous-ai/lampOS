@@ -1,6 +1,6 @@
 //! The SEN63C's words, checked and read: particles, humidity, temperature
 //! and carbon dioxide. No I/O here. See `docs/air.md`.
-use lamp_msgs::{AirFeel, AirState};
+use pai_msgs::{AirFeel, AirState};
 
 pub mod clock;
 pub mod watch;

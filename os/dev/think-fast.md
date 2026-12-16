@@ -1,7 +1,7 @@
 # Developer think/fast endpoint
 
 `lamp-tasks serve` offers `/run/lampos-tasks/think.sock` only when Tasks is
-enabled and the shared `lamp_msgs::kit::on()` check accepts the app's Connect
+enabled and the shared `pai_msgs::kit::on()` check accepts the app's Connect
 SDK setting: `/etc/systemd/system/lamp-control.service.d/developer.conf`, a
 root-owned regular0644 file containing exactly
 `[Service]\nEnvironment=LAMP_CONTROL=on\n`, in a root-owned0755 folder.
@@ -132,7 +132,7 @@ client threads, unbounded channels or blocking network calls are used.
 
 ## Verification scope
 
-`cargo test --locked --offline -p lamp-tasks --lib think::tests -- --nocapture`
+`cargo test --locked --offline -p pai-tasks --lib think::tests -- --nocapture`
 uses only local HTTP stubs and synthetic tokens. It checks exact-off behavior,
 input and response bounds, malformed/partial input, missing/unsafe tokens,
 default/bare message order, exclusion of configured owner names, safe bounded setup reads,

@@ -1,5 +1,5 @@
 use super::*;
-use lamp_msgs::ClockStamp;
+use pai_msgs::ClockStamp;
 
 /// A made-up photo with no face in it, in a folder of the test's own.
 fn photo_file(name: &str) -> (std::path::PathBuf, Vec<u8>) {
@@ -285,7 +285,7 @@ fn a_forget_a_closed_privacy_lease_and_30_min_let_it_go() {
 fn only_lamp_clouds_message_for_a_file_in_its_folder_is_taken() {
     let root = std::env::temp_dir().join(format!("voice-attach-bus-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut heard = bus
         .subscribe_typed(AttachRef::TOPIC, SOURCE, AttachRef::TYPE)
         .unwrap();
@@ -298,7 +298,7 @@ fn only_lamp_clouds_message_for_a_file_in_its_folder_is_taken() {
         let mut out = bus
             .publisher_declared(AttachRef::TOPIC, &AttachRef::declaration(), source)
             .unwrap();
-        out.publish_json(lamp_ipc::monotonic_us(), &attach(path, "photo"))
+        out.publish_json(pai_ipc::monotonic_us(), &attach(path, "photo"))
             .unwrap();
         let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
         assert_eq!(taken(&message).is_some(), taken_it, "{source} {path:?}");

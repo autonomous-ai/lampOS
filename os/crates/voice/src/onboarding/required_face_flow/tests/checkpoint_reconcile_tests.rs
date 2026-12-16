@@ -5,7 +5,7 @@ use std::os::unix::{fs::OpenOptionsExt, net::UnixListener};
 // This fixture runs the real app erase dispatcher/writer with a closed camera.
 // The existing Voice worker fixture supplies the completed enrollment receipt.
 fn app_erased_owner_refresh(named: bool, idle: bool) {
-    use lamp_eyes::required_face::runtime::{Dispatch, Runtime};
+    use pai_eyes::required_face::runtime::{Dispatch, Runtime};
     let mut f = Fixture::new();
     let person = wire::PersonId::new("p-0123456789abcdef").unwrap();
     let people = f.root.join("people.json");
@@ -26,12 +26,12 @@ fn app_erased_owner_refresh(named: bool, idle: bool) {
     let mut eyes = Runtime::start(people, Arc::new(|| None)).unwrap();
     let until = Instant::now() + Duration::from_secs(5);
     while eyes.person_for_forget(person.as_str()).is_none() {
-        eyes.poll(lamp_ipc::monotonic_us());
+        eyes.poll(pai_ipc::monotonic_us());
         assert!(Instant::now() < until, "Eyes durable inventory not ready");
         std::thread::park_timeout(Duration::from_millis(1));
     }
     let Dispatch::Immediate(Reply::Authority { authority }) =
-        eyes.dispatch(Request::State, lamp_ipc::monotonic_us())
+        eyes.dispatch(Request::State, pai_ipc::monotonic_us())
     else {
         panic!("Eyes authority unavailable")
     };
@@ -63,18 +63,17 @@ fn app_erased_owner_refresh(named: bool, idle: bool) {
     let (mut accepted, _) = listener.accept().unwrap();
     let mut line = String::new();
     BufReader::new(&accepted).read_line(&mut line).unwrap();
-    let Some(lamp_eyes::who::Ask::Forget(id)) = lamp_eyes::who::ask_of(line.trim().as_bytes())
-    else {
+    let Some(pai_eyes::who::Ask::Forget(id)) = pai_eyes::who::ask_of(line.trim().as_bytes()) else {
         panic!("app request parser");
     };
-    let (dispatch, metadata) = eyes.forget_named(&id, lamp_ipc::monotonic_us()).unwrap();
+    let (dispatch, metadata) = eyes.forget_named(&id, pai_ipc::monotonic_us()).unwrap();
     let Dispatch::Pending(pending) = dispatch else {
         panic!("app erase not queued")
     };
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         if let Some((_, reply)) = eyes
-            .poll(lamp_ipc::monotonic_us())
+            .poll(pai_ipc::monotonic_us())
             .into_iter()
             .find(|(id, _)| *id == pending)
         {
@@ -146,12 +145,12 @@ fn app_erased_owner_refresh(named: bool, idle: bool) {
                         continue;
                     }
                     let request = wire::decode_request(line.trim().as_bytes()).unwrap();
-                    let dispatch = eyes.dispatch(request, lamp_ipc::monotonic_us());
+                    let dispatch = eyes.dispatch(request, pai_ipc::monotonic_us());
                     let reply = match dispatch {
                         Dispatch::Immediate(reply) => reply,
                         Dispatch::Pending(id) => loop {
                             if let Some((_, reply)) = eyes
-                                .poll(lamp_ipc::monotonic_us())
+                                .poll(pai_ipc::monotonic_us())
                                 .into_iter()
                                 .find(|(seen, _)| *seen == id)
                             {
@@ -267,7 +266,7 @@ fn completed_for_scrub() -> (Fixture, crate::onboarding::reconcile::Scrub) {
     walk.desired.walk_id = Some(17);
     walk.desired.walk_v2_evidence_generation = 1;
     walk.desired.owner = Some("Generated Private Owner".into());
-    walk.desired.face_again_names = vec![lamp_msgs::known::person_id("Generated Private Owner")];
+    walk.desired.face_again_names = vec![pai_msgs::known::person_id("Generated Private Owner")];
     walk.desired.near_call_prompts = 1;
     walk.save();
     walk.drain_storage_for_test(f.now);
@@ -473,13 +472,13 @@ fn inspection_socket_refuses_unqualified_host_peer_before_transmitting() {
         (9, None, Some(9), false),
         (9, Some("lamp-eyes.service"), None, false),
     ] {
-        let peer = lamp_ipc::caller::Caller {
+        let peer = pai_ipc::caller::Caller {
             pid: 42,
             uid,
             unit: unit.map(str::to_owned),
         };
         assert_eq!(
-            lamp_ipc::caller::is_unit_as(Some(&peer), expected, "lamp-eyes.service"),
+            pai_ipc::caller::is_unit_as(Some(&peer), expected, "lamp-eyes.service"),
             allowed
         );
     }

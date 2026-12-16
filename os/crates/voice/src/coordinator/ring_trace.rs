@@ -8,7 +8,7 @@
 //! between them without a summary.
 use super::{Result, SessionState, record};
 use crate::ring_wire::{RingFeedback, RingFrame};
-use lamp_turn_owner::{BoundaryGuard, MonoTime, OutputKind};
+use pai_turn_owner::{BoundaryGuard, MonoTime, OutputKind};
 use serde_json::{Value, json};
 use std::io;
 

@@ -97,7 +97,7 @@ admission/startup. The requested move itself is still two one-second intervals.
 No success line is printed on a delayed drop or missing completion; no automatic
 retry is introduced. Body-reported completion remains distinct from independent
 physical observation. Lesson 7 adds the reported folded-lamp limitation of
-`body/gaze`, without making its read-only example stand or move the robot.
+`body/gaze`, without making its read-only example stand or move the lamp.
 
 Two regression controls failed against the old program (it returned without
 raising on a dropped or silent body; 2 failed/0.15s). With the revised program,
@@ -168,7 +168,7 @@ LAMP_PYTHON_SOURCE=/tmp/9445-progress-021/source/os/dev/python \
   --junitxml=/tmp/9445-progress-021/tests.xml
 ```
 
-These are host fixture checks, not real-agent progress evidence. No robot was
+These are host fixture checks, not real-agent progress evidence. No lamp was
 accessed for this change. Live step coverage remains **WAIT** pending the
 #9465 rollout and a separate check after the reserved 00:30–01:15 lamp slot.
 The eight other programs and all expected-output blocks remain unchanged;
@@ -222,11 +222,11 @@ the ARM64 binary hash.
   substitution, installed into a **fresh Python 3.12 venv** in **0.965s**
   (pip subprocess only; venv creation was a separate2.741s). It used
   `--no-index --find-links http://127.0.0.1:18765/pip/
-  --trusted-host 127.0.0.1 --upgrade lampos-kit` and installed the robot's
+  --trusted-host 127.0.0.1 --upgrade lampos-kit` and installed the lamp's
   `lampos-kit 0.1.17` plus `websockets 15.0.1`. Both served wheel SHA256 hashes
   were independently checked against the find-links page.
-- `pip check`, `import lamp`, `pai --help`, `lampctl --help` and entry-point
-  ownership passed. `ROBOT=127.0.0.1:18765 pai doctor` exited0 and reported the
+- `pip check`, `import lamp`, `lm --help`, `lampctl --help` and entry-point
+  ownership passed. `LAMP=127.0.0.1:18765 lm doctor` exited0 and reported the
   matching0.1.17 library,127 topics and20 services. It also emitted the bounded
   `expression/state` queue-size-one oldest-message-drop notice; that notice is
   retained in the receipt rather than calling stderr empty.
@@ -255,10 +255,10 @@ this receipt.
 
 ## Lamp-served package migration after the 23:22 rename
 
-Lesson 1 now installs `lampos-kit` from the robot's `/pip/` endpoint with
+Lesson 1 now installs `lampos-kit` from the lamp's `/pip/` endpoint with
 `--no-index`, `--trusted-host` and `--upgrade`. The no-lamp fallback uses the
 integration-branch ZIP with `--upgrade`. Both commands stay in the learner's
-`.venv`; `import lamp`, `pai` and the nine tutorial Python programs are unchanged.
+`.venv`; `import lamp`, `lm` and the nine tutorial Python programs are unchanged.
 Lesson 6 explains reusing `tutorial-turn` as a stable move name.
 
 - Exported the exact Python source at
@@ -277,7 +277,7 @@ Lesson 6 explains reusing `tutorial-turn` as a stable move name.
 - The same no-index/find-links/trusted-host/upgrade flags installed the locally
   built 0.1.15 wheel and its websockets dependency through a private loopback
   HTTP wheelhouse into a second fresh venv. `pip check`, `import lamp` and
-  `pai`/`lampctl` entry-point ownership passed. This validates the command shape,
+  `lm`/`lampctl` entry-point ownership passed. This validates the command shape,
   not lamp-bridge's wheel generator or its shipped dependency wheel. Probe and
   metadata: `/tmp/9445-http-install-check.py` and
   `/tmp/9445 lampos kit/http-install.json`; no wheel is committed.
@@ -300,7 +300,7 @@ The historical paragraphs below retain their original check boundaries.
 
 Tutorial 6 now requests one **three-degree base-yaw** turn and return, named
 `tutorial-turn`; other joints stay at zero. The earlier pitch-only program
-reported delivery/began/over on the real robot but showed no pitch movement
+reported delivery/began/over on the real lamp but showed no pitch movement
 (FT-10/RD-12). That old physical failure remains open evidence, not a pass
 transferred to this new example. Three yaw degrees encode as34counts, inside
 the40-count default yaw reach described by the body. The page requires a
@@ -407,7 +407,7 @@ and its printed output. Results:
 
 These are elapsed durations for each complete Python block, not acoustic or motor
 latencies. Byte counts vary. Frames/PCM were decoded in memory and discarded;
-none were printed, saved, played or uploaded. No robot speech, movement, topic
+none were printed, saved, played or uploaded. No lamp speech, movement, topic
 write, model/agent call, installation, SSH, restart or privacy change was made
 for these tutorial checks. The holder's bridge/tunnel were left as found.
 
@@ -421,7 +421,7 @@ A reader/holder with a browser should follow this read-only checklist:
 1. Open the holder's Mirror URL. Confirm the **connected** label and the Lamp,
    Camera, Topics, Publish and Call a service panels named in page 1.
 2. Filter `body/joint_states`; expand the row and verify values update. Do not
-   physically reposition the robot or submit Publish/Call requests.
+   physically reposition the lamp or submit Publish/Call requests.
 3. Check the camera pane while keeping Sound **Listen** off. No image/audio
    recording or screenshot containing room data is needed for the receipt.
 4. Record the actual browser/version, bridge/Mirror identities, time, outcome and

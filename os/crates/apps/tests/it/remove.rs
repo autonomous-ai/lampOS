@@ -1,7 +1,7 @@
-use lamp_apps::layout::Layout;
-use lamp_apps::remove::{NOT_INSTALLED, Removed, remove};
-use lamp_apps::state::{Mark, has, set};
-use lamp_apps::testing::{FakeCompanions, FakeEffects};
+use pai_apps::layout::Layout;
+use pai_apps::remove::{NOT_INSTALLED, Removed, remove};
+use pai_apps::state::{Mark, has, set};
+use pai_apps::testing::{FakeCompanions, FakeEffects};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
@@ -261,7 +261,7 @@ fn a_crash_at_any_step_then_a_retry_ends_clean() {
 
 #[test]
 fn argv_is_absolute_with_the_double_dash_before_the_name() {
-    use lamp_apps::effects::{Verb, argv};
+    use pai_apps::effects::{Verb, argv};
     assert_eq!(
         argv(Verb::Stop, "lamp-app@x.service"),
         ["/usr/bin/systemctl", "stop", "--", "lamp-app@x.service"]
@@ -273,7 +273,7 @@ fn argv_is_absolute_with_the_double_dash_before_the_name() {
 
 #[test]
 fn a_unit_that_is_already_gone_is_done_not_an_error() {
-    use lamp_apps::effects::{Verb, judge_status};
+    use pai_apps::effects::{Verb, judge_status};
     // 5 is systemctl's "not loaded" for a stop; a reset of the failed state and a clean say it with exit 1 and
     // their own words (systemd 255, 0c89, 20 Nov): either is the unit being gone, however it is worded.
     for verb in [Verb::Stop, Verb::ResetFailed, Verb::Clean] {
@@ -352,7 +352,7 @@ fn a_remove_of_an_app_whose_units_are_already_unloaded_runs_to_the_end() {
 /// sweep finishes it (and so does the owner asking again, with no second yes).
 #[test]
 fn a_cut_remove_is_finished_by_the_next_start_up_sweep() {
-    use lamp_apps::sweep::sweep;
+    use pai_apps::sweep::sweep;
     let (_root, layout) = rig();
     installed(&layout, "x");
     let mut cut = FakeEffects::cleaning(&layout);
@@ -407,7 +407,7 @@ fn the_data_is_systemds_to_remove_and_the_helper_deletes_none_of_it() {
 
 #[test]
 fn the_clean_line_is_state_only_and_the_source_deletes_no_data() {
-    use lamp_apps::effects::{Verb, argv};
+    use pai_apps::effects::{Verb, argv};
     assert_eq!(
         argv(Verb::Clean, "lamp-app@x.service"),
         [

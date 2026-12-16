@@ -75,7 +75,7 @@ ERRORS: dict[str, str] = {
     "lampos_package_invalid": "the Store's check refused the package",
     "skill_name_exists": "that app name belongs to another account: change `name` in app.json",
     "skill_version_exists": "that version is in the Store with other bytes: raise `version` in app.json",
-    "skill_name_reserved": "that name is a lampOS built-in's: change `name` in app.json",
+    "skill_name_reserved": "that name is reserved by a built-in skill: change `name` in app.json",
     "listing_invalid": "the title or description is too long, or holds markup or a control character: fix it (`--title`, `--description`)",
     "skill_media_invalid": "the icon or cover is not a PNG of the right size (icon 1024x1024, cover 1600x900, each 2 MB at most): fix it",
     "developer_upload_in_progress": "this account is already sending an upload: wait for it, then try again",

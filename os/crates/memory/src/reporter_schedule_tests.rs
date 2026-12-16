@@ -401,7 +401,7 @@ fn successful_publication_is_not_a_receipt_and_the_shared_bus_clock_rescans_real
     trace.cycle(first, PublicationOutcome::ReturnedOk);
     trace.wait_at(first, first);
     // The actual Event publication returned successfully with no subscriber.
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut subscriber = bus
         .subscribe_typed(Diagnostic::TOPIC, "fixture", Diagnostic::TYPE)
         .unwrap();
@@ -415,7 +415,7 @@ fn successful_publication_is_not_a_receipt_and_the_shared_bus_clock_rescans_real
     let report = message.parse::<Diagnostic>().unwrap();
     assert_eq!(report.name, "memory");
     assert_eq!(report.level, Level::Ok);
-    assert_eq!(message.header.kind, lamp_bus::Kind::Event);
+    assert_eq!(message.header.kind, pai_bus::Kind::Event);
     assert_eq!(message.header.seq, 2);
     assert!(subscriber.recv(Duration::ZERO).unwrap().is_none());
     reporter.finish(false);

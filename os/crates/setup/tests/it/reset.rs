@@ -1,6 +1,6 @@
-use lamp_bus::Bus;
-use lamp_msgs::{ClockStamp, TouchEvent, TouchGesture, TouchIntent, TouchSource};
-use lamp_setup::{
+use pai_bus::Bus;
+use pai_msgs::{ClockStamp, TouchEvent, TouchGesture, TouchIntent, TouchSource};
+use pai_setup::{
     Watched,
     reset::{self, Effects, Plan, Step, accept},
 };
@@ -449,7 +449,7 @@ fn a_voice_that_never_answers_does_not_hold_the_reset() {
     let steps = reset::said_then_reset(
         &plan,
         &mut Fake::default(),
-        |line, within| lamp_setup::shutdown::say_through(&socket, line, within),
+        |line, within| pai_setup::shutdown::say_through(&socket, line, within),
         |line| lines.push(line.to_owned()),
     )
     .unwrap();
@@ -512,7 +512,7 @@ fn a_reset_marks_this_boot_so_its_shutdown_keeps_no_journal() {
 /// matches after it.
 #[test]
 fn a_reset_leaves_a_fresh_consent_boundary() {
-    use lamp_msgs::consent;
+    use pai_msgs::consent;
     let root = Root::new();
     let mut plan = lamp(&root);
     let folder = root.path("consent");
@@ -543,7 +543,7 @@ fn a_reset_leaves_a_fresh_consent_boundary() {
 /// each yes is wiped, and the reset goes on to its end.
 #[test]
 fn a_reset_wipes_the_yeses_when_their_revision_cannot_be_kept() {
-    use lamp_msgs::consent;
+    use pai_msgs::consent;
     let root = Root::new();
     let mut plan = lamp(&root);
     let folder = root.path("consent");
@@ -2060,7 +2060,7 @@ fn press_and_watch(opens: bool, events: Vec<TouchEvent>) -> (Watched, usize, usi
     };
     let reset = std::cell::Cell::new(0);
     let logged = RefCell::new(Vec::new());
-    let watched = lamp_setup::watch(
+    let watched = pai_setup::watch(
         &mut touch,
         CLOCK,
         true,
@@ -2129,7 +2129,7 @@ fn publish_and_watch_as(refused: bool, enabled: bool, events: Vec<TouchEvent>) -
     let until = Some(Instant::now() + Duration::from_millis(600));
     let log = |line: &str| logged.borrow_mut().push(line.to_owned());
     let watched = if refused {
-        lamp_setup::watch_refused(
+        pai_setup::watch_refused(
             &mut touch,
             CLOCK,
             enabled,
@@ -2143,7 +2143,7 @@ fn publish_and_watch_as(refused: bool, enabled: bool, events: Vec<TouchEvent>) -
             },
         )
     } else {
-        lamp_setup::watch(
+        pai_setup::watch(
             &mut touch,
             CLOCK,
             enabled,
@@ -2457,7 +2457,7 @@ fn the_plan_reader_knows_every_field_of_the_plan() {
 fn a_reset_wipes_the_persons_own_keys() {
     let product: Plan =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
-    let folder = Path::new(lamp_setup::keys::FOLDER);
+    let folder = Path::new(pai_setup::keys::FOLDER);
     assert!(product.wipe.iter().any(|path| path == folder));
     let root = Root::new();
     let own = root.path("own");
@@ -2570,8 +2570,8 @@ fn an_enabled_watcher_refuses_a_plan_without_detach_at_its_start() {
 }
 
 /// A request to turn the lamp off, from `source`, stamped `at_us`.
-fn request(at_us: u64, source: lamp_msgs::ShutdownSource) -> lamp_msgs::ShutdownRequest {
-    lamp_msgs::ShutdownRequest {
+fn request(at_us: u64, source: pai_msgs::ShutdownSource) -> pai_msgs::ShutdownRequest {
+    pai_msgs::ShutdownRequest {
         stamp: ClockStamp {
             clock_id: CLOCK.into(),
             at_us,
@@ -2589,7 +2589,7 @@ fn request(at_us: u64, source: lamp_msgs::ShutdownSource) -> lamp_msgs::Shutdown
 fn watch_requests(
     on: bool,
     enabled: bool,
-    requests: Vec<(&str, lamp_msgs::ShutdownRequest)>,
+    requests: Vec<(&str, pai_msgs::ShutdownRequest)>,
 ) -> (usize, Vec<String>) {
     watch_requests_taken(on, enabled, true, requests)
 }
@@ -2600,9 +2600,9 @@ fn watch_requests_taken(
     on: bool,
     enabled: bool,
     taken: bool,
-    requests: Vec<(&str, lamp_msgs::ShutdownRequest)>,
+    requests: Vec<(&str, pai_msgs::ShutdownRequest)>,
 ) -> (usize, Vec<String>) {
-    use lamp_msgs::ShutdownRequest;
+    use pai_msgs::ShutdownRequest;
     let root = PathBuf::from(format!(
         "/tmp/ls-{}-{}",
         std::process::id(),
@@ -2639,14 +2639,14 @@ fn watch_requests_taken(
     };
     let mut running = || taken && started.get() > 0;
     let logged = RefCell::new(Vec::new());
-    lamp_setup::watch(
+    pai_setup::watch(
         &mut touch,
         CLOCK,
         enabled,
         Some(Instant::now() + Duration::from_millis(600)),
         || now,
         |line: &str| logged.borrow_mut().push(line.to_owned()),
-        Some(lamp_setup::ShutdownWatch {
+        Some(pai_setup::ShutdownWatch {
             requests: &mut asked,
             start: on.then_some(&mut start as &mut dyn FnMut() -> io::Result<()>),
             running: &mut running,
@@ -2662,7 +2662,7 @@ fn watch_requests_taken(
 // real watcher for its 600 ms, so seven in one test took 4.5 s on ARM64.
 #[test]
 fn the_watcher_starts_the_shutdown_once_for_two_valid_requests() {
-    use lamp_msgs::ShutdownSource::Button;
+    use pai_msgs::ShutdownSource::Button;
     let at = 50_000_000;
     let (started, log) = watch_requests(
         true,
@@ -2681,7 +2681,7 @@ fn the_watcher_starts_the_shutdown_once_for_two_valid_requests() {
 
 #[test]
 fn the_watcher_only_logs_a_request_with_the_switch_off_or_without_enable() {
-    use lamp_msgs::ShutdownSource::Button;
+    use pai_msgs::ShutdownSource::Button;
     let at = 50_000_000;
     let (started, log) = watch_requests(false, true, vec![("controls", request(at, Button))]);
     assert_eq!(started, 0);
@@ -2698,7 +2698,7 @@ fn the_watcher_only_logs_a_request_with_the_switch_off_or_without_enable() {
 
 #[test]
 fn the_watcher_starts_no_shutdown_for_a_stale_request_or_one_from_another_boot() {
-    use lamp_msgs::ShutdownSource::Button;
+    use pai_msgs::ShutdownSource::Button;
     let at = 50_000_000;
     let (started, log) = watch_requests(
         true,
@@ -2718,7 +2718,7 @@ fn the_watcher_starts_no_shutdown_for_a_stale_request_or_one_from_another_boot()
 
 #[test]
 fn the_watcher_starts_no_shutdown_for_a_request_not_from_its_sources_publisher() {
-    use lamp_msgs::ShutdownSource::Button;
+    use pai_msgs::ShutdownSource::Button;
     let at = 50_000_000;
     let (started, log) = watch_requests(true, true, vec![("cloud", request(at, Button))]);
     assert_eq!(started, 0);
@@ -2740,7 +2740,7 @@ fn the_watcher_starts_no_shutdown_for_a_request_not_from_its_sources_publisher()
 /// hold, once the update is done, turns the lamp off.
 #[test]
 fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
-    use lamp_msgs::ShutdownSource::Button;
+    use pai_msgs::ShutdownSource::Button;
     let at = 50_000_000;
     let (started, log) = watch_requests_taken(
         true,
@@ -3033,7 +3033,7 @@ fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
         .filter(|folder| {
             folder.starts_with("/run/lampos-")
                 && !folder.starts_with("/run/lampos-locks")
-                && *folder != lamp_msgs::local_agent::SOCKET_DIR
+                && *folder != pai_msgs::local_agent::SOCKET_DIR
         })
         .map(String::from)
         .collect();
@@ -3267,7 +3267,7 @@ fn a_reset_removes_each_skill_put_on_from_a_package_and_keeps_the_lamps_own() {
     // The product's folder is the one install and each round put skills in,
     // and the mark the skills' own install writes.
     assert_eq!(reset::SKILLS, "/var/lib/lampOS/skills");
-    assert_eq!(reset::INSTALLED_FROM, lamp_skills::package::INSTALLED_FROM);
+    assert_eq!(reset::INSTALLED_FROM, pai_skills::package::INSTALLED_FROM);
 }
 
 /// The reset's last wipe, before the marker and the journal go, so a reset
@@ -3451,14 +3451,14 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
         &root.path("tutor/desk-tutor"),
     );
     let package =
-        lamp_skills::package::pack(&root.path("tutor/desk-tutor"), &root.path("tutor")).unwrap();
-    lamp_skills::package::install(&skills, None, &package).unwrap();
-    assert!(lamp_skills::package::installed_from(&skills.join("desk-tutor")).is_some());
+        pai_skills::package::pack(&root.path("tutor/desk-tutor"), &root.path("tutor")).unwrap();
+    pai_skills::package::install(&skills, None, &package).unwrap();
+    assert!(pai_skills::package::installed_from(&skills.join("desk-tutor")).is_some());
 
     let removed = reset::remove_installed_skills(&skills).unwrap();
     assert_eq!(removed, [skills.join("desk-tutor")]);
     assert!(!skills.join("desk-tutor").exists());
-    assert!(lamp_skills::load(&skills.join("onboarding")).is_ok());
+    assert!(pai_skills::load(&skills.join("onboarding")).is_ok());
 }
 
 /// Hermes's and OpenClaw's real layouts on lamp-c0a4 (Hermes 0.22.2,
@@ -3661,7 +3661,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             "{shell}"
         );
     }
-    let installer = std::str::from_utf8(lamp_update::hermes_install::INSTALLER).unwrap();
+    let installer = std::str::from_utf8(pai_update::hermes_install::INSTALLER).unwrap();
     let line = reset::HERMES_SHELL_TEXT
         .trim()
         .strip_prefix("# Hermes Agent command\n")
@@ -3670,7 +3670,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
     assert!(installer.contains("printf '\\n# Hermes Agent command\\n%s\\n' \"$line\" >> \"$rc\""));
     // The one command the installer publishes is the one kept.
     assert_eq!(
-        Path::new(lamp_update::hermes_install::HERMES).file_name(),
+        Path::new(pai_update::hermes_install::HERMES).file_name(),
         Some(reset::HERMES_COMMAND.as_ref())
     );
     assert_eq!(
@@ -3680,7 +3680,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
     );
     // What `hermes_install::present` reads in the folder stays.
     assert!(
-        root.path(lamp_update::hermes_install::HERMES.trim_start_matches('/'))
+        root.path(pai_update::hermes_install::HERMES.trim_start_matches('/'))
             .exists()
     );
     for gone in ["runtime", "cache", "sandboxes"] {
@@ -3700,7 +3700,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             .kind(),
         io::ErrorKind::InvalidInput
     );
-    // The folders are the installs' (`lamp_update::hermes_install`,
+    // The folders are the installs' (`pai_update::hermes_install`,
     // #6226's `openclaw_install`).
     let folders: Vec<&str> = reset::AGENT_FOLDERS
         .iter()
@@ -3709,18 +3709,18 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
     assert_eq!(
         folders,
         [
-            lamp_update::hermes_install::PLACE,
+            pai_update::hermes_install::PLACE,
             "/var/lib/lampos-hermes/.local",
             "/var/lib/lampos-hermes/.local/bin",
             "/var/lib/lampos-hermes/.local/share",
             "/var/lib/lampos-hermes/.local/share/uv",
-            lamp_update::hermes_install::HERMES_HOME,
+            pai_update::hermes_install::HERMES_HOME,
             "/var/lib/lampos-openclaw",
             "/var/lib/lampos-openclaw/state",
-            lamp_update::codex_install::PLACE,
-            lamp_update::codex_install::HOME,
-            lamp_update::claude_install::PLACE,
-            lamp_update::claude_install::HOME,
+            pai_update::codex_install::PLACE,
+            pai_update::codex_install::HOME,
+            pai_update::claude_install::PLACE,
+            pai_update::claude_install::HOME,
         ]
     );
     // The agents' work folder (`hermes_install::WORK`) is the plan's, and
@@ -3731,7 +3731,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
     assert!(
         plan.wipe
             .iter()
-            .any(|path| path == Path::new(lamp_update::hermes_install::WORK))
+            .any(|path| path == Path::new(pai_update::hermes_install::WORK))
     );
     for program in [
         "/var/lib/lampos-hermes/.hermes/hermes-agent",
@@ -3759,7 +3759,7 @@ fn a_reset_removes_the_hermes_moved_aside() {
     let root = Root::new();
     let aside = root.path("var/lib/lampos-hermes.old");
     assert_eq!(
-        lamp_update::hermes_install::ASIDE,
+        pai_update::hermes_install::ASIDE,
         "/var/lib/lampos-hermes.old"
     );
     fs::create_dir_all(aside.join(".hermes/sessions")).unwrap();
@@ -3786,7 +3786,7 @@ fn a_reset_removes_the_hermes_a_cut_off_pin_bump_staged() {
     let root = Root::new();
     let stage = root.path("var/lib/lampos-hermes.new");
     assert_eq!(
-        lamp_update::hermes_install::STAGE,
+        pai_update::hermes_install::STAGE,
         "/var/lib/lampos-hermes.new"
     );
     fs::create_dir_all(stage.join(".hermes/sessions")).unwrap();
@@ -3910,15 +3910,15 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
     }
     assert_eq!(
         fs::read_to_string(root.path("var/lib/lampos-codex/home/config.toml")).unwrap(),
-        lamp_update::codex_install::CONFIG_TEXT
+        pai_update::codex_install::CONFIG_TEXT
     );
     assert_eq!(
         fs::read_to_string(root.path("var/lib/lampos-claude/home/.claude.json")).unwrap(),
-        lamp_update::claude_install::SEED_TEXT
+        pai_update::claude_install::SEED_TEXT
     );
     for work in [
-        lamp_update::codex_install::WORK,
-        lamp_update::claude_install::WORK,
+        pai_update::codex_install::WORK,
+        pai_update::claude_install::WORK,
     ] {
         let work = root.path(work.trim_start_matches('/'));
         assert!(work.is_dir(), "{}", work.display());
@@ -3971,7 +3971,7 @@ fn a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys() {
         fs::metadata(&config).unwrap().permissions().mode() & 0o7777,
         0o640
     );
-    for (key, _) in lamp_update::hermes_install::CONFIG {
+    for (key, _) in pai_update::hermes_install::CONFIG {
         let (top, sub) = key.split_once('.').unwrap();
         assert!(cut.contains(&format!("{top}:\n")), "{key}");
         assert!(cut.contains(&format!("  {sub}: ")), "{key}");
@@ -5137,7 +5137,7 @@ fn the_cuts_check_joins_a_running_gateway_and_runs_alone_with_none() {
     assert!(
         joined.ends_with(&format!(
             " OPENCLAW_CONFIG_PATH={file} {} config validate --json",
-            lamp_update::openclaw_install::WRAPPER
+            pai_update::openclaw_install::WRAPPER
         )),
         "{joined}"
     );
@@ -5152,7 +5152,7 @@ fn the_cuts_check_joins_a_running_gateway_and_runs_alone_with_none() {
             && alone.contains(" /usr/bin/unshare ")
             && alone.ends_with(&format!(
                 "{} config validate --json",
-                lamp_update::openclaw_install::NS
+                pai_update::openclaw_install::NS
             )),
         "{alone}"
     );
@@ -5163,7 +5163,7 @@ fn the_cuts_check_joins_a_running_gateway_and_runs_alone_with_none() {
 /// red) with no slot of its own.
 #[test]
 fn the_privacy_look_is_wiped_by_the_reset() {
-    let look = Path::new(lamp_msgs::privacy_light::PATH);
+    let look = Path::new(pai_msgs::privacy_light::PATH);
     for source in [
         include_str!("../../fixtures/reset-plan-product.json"),
         include_str!("../../fixtures/reset-plan-example.json"),
@@ -5182,7 +5182,7 @@ fn the_privacy_look_is_wiped_by_the_reset() {
         );
     }
     // The change helper's default is that path.
-    let config: lamp_setup::serve::Config = serde_json::from_value(
+    let config: pai_setup::serve::Config = serde_json::from_value(
         serde_json::json!({"listen": "127.0.0.1:1", "marker": "/m", "name": "/n", "country": "VN"}),
     )
     .unwrap();

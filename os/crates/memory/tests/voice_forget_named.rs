@@ -2,8 +2,8 @@
 //! client and its guard (`named_forget_with`) against the real socket and
 //! store, as in the product, with forget-about and forget-all on. All content is
 //! synthetic; no provider, credentials, hardware or network are involved.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Person, Server,
     days::Days,
     days_protocol,
@@ -11,10 +11,10 @@ use lamp_memory::{
     server::{Memory, Stopper},
     tidy::{Category, Output, Proposal},
 };
-use lamp_voice::remember::{
+use pai_voice::remember::{
     Carry, DaysClient, FORGET, REMEMBER, named_forget_with, switch_forget_about, switch_forget_all,
 };
-use lamp_voice::{app_context::now_ms, local_time::system, remember::dates};
+use pai_voice::{app_context::now_ms, local_time::system, remember::dates};
 use serde_json::{Value, json};
 use std::{
     fs::{self, DirBuilder},
@@ -60,7 +60,7 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(0),
+                local: pai_memory::store::LocalTime::Offset(0),
             },
             now,
         )
