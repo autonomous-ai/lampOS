@@ -135,12 +135,12 @@ fn is_going(task: &Value) -> bool {
 /// Words that never single out a piece of work: "stop that one", "cancel
 /// the task", "the one I asked for", "hey lamp", and the agents' names (work is never
 /// named by its agent).
-const NOT_NAMING: [&str; 49] = [
+const NOT_NAMING: [&str; 51] = [
     "the", "that", "this", "these", "those", "one", "ones", "task", "tasks", "work", "job", "stop",
     "cancel", "please", "and", "for", "with", "what", "which", "thing", "you", "your", "doing",
     "running", "agent", "can", "could", "just", "about", "now", "it's", "claude", "code", "codex",
     "devin", "opencode", "hermes", "openclaw", "harness", "lamp", "asked", "gave", "started",
-    "handed", "over", "going", "earlier", "all", "hey",
+    "handed", "over", "going", "earlier", "all", "hey", "gemini", "cli",
 ];
 
 /// The tasks the voice asked to stop lately, by store and id: their end is

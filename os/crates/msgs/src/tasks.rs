@@ -58,7 +58,7 @@ pub struct TaskProgress {
     pub task: u64,
     /// Who has the work, as the task's target names it on the bus
     /// (`lamp_tasks`' `EngineKind::bus_name`): `claude`, `codex`, `opencode`,
-    /// `devin`, `devin_cloud` or `hermes`.
+    /// `devin`, `devin_cloud`, `hermes`, `openclaw` or `gemini`.
     pub engine: String,
     pub state: AgentState,
     /// Seconds since the task was handed over, if that was in this boot.

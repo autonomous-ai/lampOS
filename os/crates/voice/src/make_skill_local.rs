@@ -264,8 +264,8 @@ const NET_CODE_SAID: &str = "Said aloud through the lamp.";
 
 /// Whether a make handed to the lamp's agent `engine` may write its own
 /// code granted `net` (#7742): OpenClaw, a gateway agent whose run's
-/// script reaches the web from its own skill-start fence, and Codex and
-/// Claude Code (#9646, #9647), whose makes lamp-tasks takes only on their
+/// script reaches the web from its own skill-start fence, and Codex,
+/// Claude Code and Gemini CLI (#9646, #9647, #10676), whose makes lamp-tasks takes only on their
 /// direct path, where a run granted `net` goes through that same fence
 /// (`pai_tasks::direct`, `skill_task`'s `gateway_way_out`); `engine` is
 /// only ever one [`crate::make_skill_agent::Agent::takes`] gave, so Codex
@@ -275,7 +275,7 @@ const NET_CODE_SAID: &str = "Said aloud through the lamp.";
 /// `internet:` make on ([`crate::make_no_cannot::net_by_agent`]). Else
 /// (Hermes) the make is told and checked as before, held by #8079.
 pub(crate) fn net_code_by(engine: &str) -> bool {
-    matches!(engine, "OpenClaw" | "Codex" | "Claude Code")
+    matches!(engine, "OpenClaw" | "Codex" | "Claude Code" | "Gemini CLI")
         && crate::skill_task_yes::gateway_net_on()
         && crate::make_no_cannot::net_by_agent()
 }

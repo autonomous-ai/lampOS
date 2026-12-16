@@ -8979,6 +8979,56 @@ mod tests {
         crate::direct::set_test_root(None);
     }
 
+    /// #10676: Gemini CLI, with no switch, is one of the lamp's direct
+    /// engines (`main`'s `LampSide::direct`): offered and taken as the
+    /// app's default (`engines.default`) once lamp-update's namespaced
+    /// `/usr/local/bin/gemini` is here, before Harness reports it; with no
+    /// wrapper, or a plain one, refused `engine_not_installed`.
+    #[test]
+    fn gemini_is_offered_as_the_default_once_its_namespaced_wrapper_is_here() {
+        use crate::direct::tests::{FENCED_SCRIPT, PLAIN_TAP_CODEX, fenced_wrapper, put_fenced};
+        use EngineKind::{Gemini, Hermes};
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        crate::direct::set_test_root(Some(root.path().to_path_buf()));
+        let bin = root.path().join("usr/local/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let side = LampSide {
+            bin: bin.clone(),
+            wrapped: true,
+            direct: vec![Gemini],
+            ..LampSide::with_order(PathBuf::new(), vec![Hermes])
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(ENGINE_DEFAULT_FILE);
+        let gemini = Request::AppEngineDefault {
+            engine: "gemini".into(),
+        };
+        assert_eq!(lamp_order(&side), [Hermes], "no wrapper");
+        assert_eq!(
+            app_engine_default_operation(&gemini, Some(&side), &file)
+                .unwrap_err()
+                .code,
+            ENGINE_NOT_INSTALLED
+        );
+        put_fenced(
+            root.path(),
+            Gemini,
+            &PLAIN_TAP_CODEX.replace("codex", "gemini"),
+            FENCED_SCRIPT,
+        );
+        fs::set_permissions(bin.join("gemini"), fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(lamp_order(&side), [Hermes], "a plain wrapper");
+        put_fenced(root.path(), Gemini, &fenced_wrapper(Gemini), FENCED_SCRIPT);
+        fs::set_permissions(bin.join("gemini"), fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(lamp_order(&side), [Hermes, Gemini]);
+        assert!(app_engine_default_operation(&gemini, Some(&side), &file).is_ok());
+        assert_eq!(read_engine_default(&file), Some(Gemini));
+        assert_eq!(lamp_order(&side), [Gemini, Hermes]);
+        assert_eq!(lamp_default(&side), Some(Gemini));
+        crate::direct::set_test_root(None);
+    }
+
     /// #6226: the lamp's own machine is the target `lamp` with OpenClaw
     /// when `chosen` gives it OpenClaw, as with Hermes.
     #[test]

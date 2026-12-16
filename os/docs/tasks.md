@@ -2196,7 +2196,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     owner, 25 Nov): `start_agent_task` declares no `engine`; the model only
     reports what was said (`who`, `where`, `session`), and while the tasks
     part has the `lamp` target `who`'s `enum` is every agent name the person
-    may say (Claude Code, Codex, OpenCode, Devin, Hermes, OpenClaw), so a
+    may say (Claude Code, Codex, OpenCode, Devin, Hermes, OpenClaw, Gemini
+    CLI), so a
     name no computer has still reaches the code. An `engine` the model sends
     anyway is never read. One agent per lamp (the owner's
     design, 25 Nov: Hermes and OpenClaw have the same role and replace each
@@ -2238,7 +2239,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     has an agent of that name; only `where` `"computer"` (or the person
     naming their computer) sends it to the computer. Any other `engine` the
     model gives for a computer is ignored. Names are said from a small table
-    (Hermes, OpenClaw, Claude Code, Codex, OpenCode, Devin), else the id
+    (Hermes, OpenClaw, Claude Code, Codex, OpenCode, Devin, Gemini CLI), else the id
     with a capital ("Pi"); the table only names, it gates nothing. Tests:
     `agent_tasks::tests::a_named_agent_runs_on_the_lamp_only_as_its_default_else_on_a_computer_that_has_it`,
     `agent_tasks::tests::a_named_agent_goes_to_the_most_recent_online_computer_that_has_it`,
@@ -2702,8 +2703,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     offered and the app can't make it the default (`engine_not_installed`),
     whatever Harness reports. Before a look has reported (or signed out,
     #6407), the lamp's engines are Hermes and OpenClaw, as before. Either
-    way, Codex and Claude Code
-     (`LampSide::direct`, #9646, #9647) are among them while their wrapper
+    way, Codex, Claude Code and Gemini CLI
+    (`LampSide::direct`, #9646, #9647, #10676) are among them while their wrapper
     is there, even when Harness has not reported them yet, after the
     others: lamp-tasks runs them itself, so an agent the app's tap
     installed a moment ago can be made the default at once, not at
@@ -7141,6 +7142,56 @@ make's check needing namespaces of their own, held in by the agent's own
 namespace. Both are told to run the launcher in the foreground and wait for
 its end. A spoken task's arguments are as above. The model route (part 1)
 and the install (part 2) are needed for a real run.
+
+#### Gemini CLI runs directly (#10676)
+
+Gemini CLI, installed on the app's tap (lamp-update's `gemini_install`,
+docs/install.md, "Gemini CLI on the lamp"), takes the same direct path as
+Codex and Claude Code above, with no switch (the owner's no-new-flags
+rule, #10584): its session (`pai_agent_gateway::gemini`,
+`direct::GEMINI_LAMP`) is built on every lamp and is ready only while
+`/usr/local/bin/gemini` is lamp-update's namespaced wrapper (the same
+`fence_gate`, `# lampOS: gemini in its own namespace ...`) and its work
+root `/var/lib/lampos-gemini/work` is there. So it is one of the lamp's
+engines, and the app may make it the default (`engines.default`,
+`app_engine_default`), exactly while that wrapper is there, as Codex and
+Claude Code are (`LampSide::direct`, `lamp_order`,
+`direct::per_turn`, the one rule every per-turn engine check reads). Each
+turn is one headless run, `gemini --skip-trust --output-format stream-json
+[kind's arguments] -p <words>`, in the turn's own folder: `--skip-trust`
+because that folder is new each turn and Gemini CLI 0.73.0 refuses to run
+headless in a folder it does not trust; no `--resume` or `--session-id`,
+so each task starts fresh, as Codex's and Claude Code's. A spoken task runs
+in Gemini CLI's default approval mode (a tool that asks is refused, no one
+answers in headless mode); a skill's run may run the launcher alone
+(`--allowed-tools run_shell_command(/usr/local/lib/lampos/skill-start)`,
+which denies every other shell command); a make runs with `--approval-mode
+yolo`, held in by the agent's own namespace; both are told to run the
+launcher in the foreground. Its stream-json lines are read as a Hermes
+run's events: `init` started, an `assistant` `message` (sent as deltas)
+the words, joined since the last `tool_use` into the answer, `tool_use` and
+`tool_result` a tool's start and end, `error` kept as the failure's words,
+`result` with `status` `success` the end, any other `result` a failure
+with its `error.message`. Gemini CLI signs in through the lamp's
+forwarder, with no personal key (the Lead on #10676; the forwarder's
+route is #10688): lamp-tasks gives it nothing, its namespace (`gemini-ns`)
+reads the forwarder token as Codex's and Claude Code's do and gives it as
+`GEMINI_API_KEY`, with the forwarder as `GOOGLE_GEMINI_BASE_URL`, so a
+run through Harness signs in the same way. Its system settings select
+that API-key sign-in and compress the conversation at 10% of what Gemini
+CLI takes for the model's context (`model.compressionThreshold` 0.1,
+about 105K tokens, under the ~128K DeepSeek has behind the forwarder;
+docs/install.md, "Gemini CLI on the lamp"). A store holding a Gemini CLI
+task is written as schema 10 (`engine.rs`'s `SCHEMA`), which a build
+before sets aside. **Rollback:** going back to a build that reads schema 9
+after any Gemini CLI task was stored sets the WHOLE store aside, not only
+the Gemini CLI tasks (`tasks.sqlite3.newer-10-<secs>`, named in the
+summary's `set_aside`), and starts an empty one: every task still watched
+and every answer not yet told, whatever its engine, is lost to that
+build, and it tells no one. Rolling forward again does not merge it back;
+only renaming the file by hand does. Remembered yeses and made skills
+live in lamp-control and lamp-skills and are not touched. Test:
+`engine::tests::a_new_stored_value_comes_with_a_schema_bump`.
 
 #### A person's stop of a running task (`stop`)
 
