@@ -3,7 +3,7 @@
 //! to a small alphabet before it reaches systemd or a path.
 
 /// The most characters in an app's name (nine's FORMAT 2 spec): with
-/// `paiapp-` in front, 32, the longest a user name may be.
+/// `paiapp-` in front, 31 bytes, within the 32-byte account limit.
 pub const MOST_NAME: usize = 24;
 
 /// `[a-z0-9-]`, 1 to [`MOST_NAME`] characters, starting with a letter.

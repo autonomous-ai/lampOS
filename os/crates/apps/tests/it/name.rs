@@ -32,9 +32,10 @@ fn names_follow_nines_rule() {
 }
 
 #[test]
-fn the_longest_name_still_makes_a_user_of_32() {
+fn the_longest_name_fits_the_32_byte_user_limit() {
     let longest = "a".repeat(24);
-    assert_eq!(user_name(&longest).len(), 32);
+    assert_eq!(user_name(&longest), format!("paiapp-{longest}"));
+    assert!(user_name(&longest).len() <= 32);
 }
 
 #[test]
