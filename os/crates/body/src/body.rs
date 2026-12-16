@@ -7270,7 +7270,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // The second dance of a long one, waiting for the first's point: the clip
     // asked, who asked, and the play it waits on.
     #[allow(clippy::type_complexity)]
-    let mut repeat: Option<(&'static Clip, Option<Source>, (&'static Clip, Duration))> = None;
+    let mut repeat: Option<(
+        &'static Clip,
+        (Priority, Option<Source>),
+        bool,
+        (&'static Clip, Duration),
+    )> = None;
     let mut planning: Option<Plan> = None;
     let mut carry: Option<(crate::blend::Carry, Duration, crate::blend::Looked)> = None;
     // The blend's clip worked out at each tick once, and a re-look under way
@@ -8342,11 +8347,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(_) => {}
             }
         }
-        // A long dance: the same skill's ask for the dance it is playing
-        // waits here for the dance's point, and is then taken as any skill's
-        // ask on a way home. Ended by anything else first, it is dropped.
+        // A long dance: an ask for the dance that is playing, from the skill
+        // that asked for it and at the same priority, waits here for the
+        // dance's point and is then laid over its end. The priority may be
+        // the conversation's (the product's asks carry none): the repeat
+        // keeps it, so talk treats both dances alike. Ended by anything else
+        // first, the waiting one is dropped.
         let mut repeat_now = false;
-        if let Some((clip, source, began)) = repeat {
+        if let Some((clip, (by, source), lively, began)) = repeat {
             let dancing = playing.filter(|(old, _)| old.name == clip.name);
             let ran_out = playing.is_none()
                 && paused.is_none()
@@ -8374,17 +8382,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 repeat_now = !ran_out;
                 asked_now.gesture = Some(clip);
                 asked_now.replace = false;
-                asked_by = Priority::Skill;
+                asked_now.lively = lively;
+                asked_by = by;
                 asked_source = source;
             }
         } else if let Some(clip) = asked_now.gesture
-            && asked_by == Priority::Skill
+            && asked_by == playing_by.0
+            && asked_by <= Priority::Conversation
             && !asked_now.replace
             && !asked_now.paused
             && !asked_now.asleep
             && asked_source.is_some()
             && asked_source == playing_by.1
-            && playing_by.0 == Priority::Skill
             && pending.is_none()
             && paused.is_none()
             && !yielding
@@ -8393,7 +8402,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && old.name == clip.name
             && crate::blend::repeat_due(old, stretch, now.saturating_sub(since)) == Some(false)
         {
-            repeat = Some((clip, asked_source, (old, since)));
+            repeat = Some((
+                clip,
+                (asked_by, asked_source),
+                asked_now.lively,
+                (old, since),
+            ));
             asked_now.gesture = None;
         }
         if let Some(clip) = asked_now.gesture {
@@ -8454,8 +8468,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                 stretch,
                                 now.saturating_sub(since),
                             ))
-                }) && asked_by == Priority::Skill
-                    && by.0 <= Priority::Skill;
+                }) && (repeat_now
+                    || (asked_by == Priority::Skill && by.0 <= Priority::Skill));
                 if handing_on || (asked_now.replace && by.0 <= Priority::Skill && asked_by >= by.0)
                 {
                     None
@@ -8537,13 +8551,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                 now.saturating_sub(old_since),
                             );
                         let ended_old = from_outside(old) && on_its_way;
-                        let handed_on =
-                            !asked_now.replace && on_its_way && asked_by == Priority::Skill;
+                        let handed_on = !asked_now.replace
+                            && on_its_way
+                            && (asked_by == Priority::Skill || repeat_now);
                         // On its way home, over a calm standing lamp: the old
                         // one keeps playing while the sum is looked at, a few
                         // ticks a step; it ends when the look is done.
                         let wanted = ended_old
-                            && asked_by == Priority::Skill
+                            && (asked_by == Priority::Skill || repeat_now)
                             && from_outside(clip)
                             && stood_still
                             && !was_yielding

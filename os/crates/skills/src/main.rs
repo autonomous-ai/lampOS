@@ -4962,6 +4962,9 @@ struct Played {
     /// The run's last clip sent.
     last: Option<Sent>,
     stopped: Option<String>,
+    /// The skill, when its asks name nobody (no `PAI_BODY_REQUESTS`): a long
+    /// dance's two asks still carry its name ([`long_dance`]).
+    dancer: Option<String>,
 }
 
 /// A clip sent to the body, for the next to wait on: when it was sent, its
@@ -5072,7 +5075,7 @@ fn perform(
         )
     };
     let mut said = Vec::new();
-    let asker = names_itself(asks_body, calls).then_some(skill);
+    let asker = asks_body.then_some(skill);
     // Asked of the ring, a light is never the person's to give back.
     let mut glow = glows
         .filter(|_| calls.iter().any(is_light))
@@ -5142,7 +5145,10 @@ fn perform(
         left: before.clone(),
         ..Changed::default()
     };
-    let mut played = Played::default();
+    let mut played = Played {
+        dancer: (!asks_body).then(|| skill.to_owned()),
+        ..Played::default()
+    };
     if let Some(refused) = opening.iter().find_map(|call| sockets.may.refuses(call)) {
         said.push(refused);
         return said.join("; ");
@@ -5346,12 +5352,19 @@ fn act(
     glow: &mut Option<Glow>,
     said: &mut Vec<String>,
 ) {
+    let dance = long_dance(calls);
     for call in calls {
         // Not made, nor counted as made: nothing to wait on or give back.
         if let Some(refused) = sockets.may.refuses(call) {
             said.push(refused);
             continue;
         }
+        let dancer = match call {
+            Call::Gesture(name) if asker.is_none() && dance == Some(name.as_str()) => {
+                played.dancer.clone()
+            }
+            _ => None,
+        };
         match call {
             // The person's light, set as they asked: nothing to give back,
             // and through the actions part, never the ring's skill light.
@@ -5413,8 +5426,8 @@ fn act(
                 if let Some(mut last) = played.last.take()
                     && played.stopped.is_none()
                 {
-                    let repeat = asker.is_some()
-                        && name == last.name
+                    let repeat = name == last.name
+                        && last.source.is_some()
                         && matches!(call, Call::Gesture(_))
                         && pai_body::blend::repeats(&name);
                     played.stopped = held_until(&mut last, bus, repeat);
@@ -5433,7 +5446,9 @@ fn act(
                     rest: before + Duration::from_micros(us + CLIP_GAP_US),
                     name,
                     // As pai-body keeps it: 64 characters at most.
-                    source: asker.map(|skill| format!("skill:{skill}").chars().take(64).collect()),
+                    source: asker
+                        .or(dancer.as_deref())
+                        .map(|skill| format!("skill:{skill}").chars().take(64).collect()),
                 });
             }
             _ => {}
@@ -5447,7 +5462,14 @@ fn act(
             {
                 glow.ask(call)
             }
-            _ => make(call, sockets, bus, asker),
+            _ => match (call, &dancer) {
+                (Call::Gesture(name), Some(skill)) => {
+                    let ask = json!({ "gesture": name, "source": format!("skill:{skill}") });
+                    let text = lively(ask, &sockets.may).to_string();
+                    told_body(&format!("gesture {name}"), &text, &sockets.mood)
+                }
+                _ => make(call, sockets, bus, asker),
+            },
         });
     }
 }
@@ -5668,16 +5690,19 @@ fn held_back(sent: &mut Sent, bus: &Bus) -> Option<String> {
     held_until(sent, bus, false)
 }
 
-/// Whether a run's gestures and moves say who asks. With
-/// `PAI_BODY_REQUESTS` they all do. Without it, a long dance still does: the
-/// body holds its second dance only for the same skill's ask, and an ask that
-/// names nobody is the conversation's.
-fn names_itself(asks_body: bool, calls: &[Call]) -> bool {
-    asks_body
-        || calls.windows(2).any(|pair| {
-            matches!(pair, [Call::Gesture(first), Call::Gesture(second)]
-                if first == second && pai_body::blend::repeats(first))
-        })
+/// The dance these calls play twice in a row, if they do (a long dance).
+/// Its two asks carry the skill's name, with or without `PAI_BODY_REQUESTS`:
+/// the body holds the second only for the skill that asked for the first.
+/// The name alone, no priority, so talk treats the dance as it always has.
+fn long_dance(calls: &[Call]) -> Option<&str> {
+    calls.windows(2).find_map(|pair| match pair {
+        [Call::Gesture(first), Call::Gesture(second)]
+            if first == second && pai_body::blend::repeats(first) =>
+        {
+            Some(first.as_str())
+        }
+        _ => None,
+    })
 }
 
 /// [`held_back`], or with `begun` only until the body says the clip began.
@@ -5724,7 +5749,11 @@ fn held_until(sent: &mut Sent, bus: &Bus, begun: bool) -> Option<String> {
                 GestureState::Dropped => {
                     return Some(format!("{}, so nothing more is sent", dropped(&gesture)));
                 }
-                GestureState::Began if begun => return stopped(),
+                // Its length counts from here: a folded lamp stood up first.
+                GestureState::Began if begun => {
+                    sent.at = clock::now();
+                    return stopped();
+                }
                 GestureState::Began => {}
             }
         }
@@ -7506,16 +7535,19 @@ fn lively(mut ask: serde_json::Value, may: &May) -> serde_json::Value {
     ask
 }
 
+/// One datagram to the body, and how that went.
+fn told_body(what: &str, text: &str, path: &Path) -> String {
+    let sent = UnixDatagram::unbound().and_then(|body| body.send_to(text.as_bytes(), path));
+    match sent {
+        Ok(_) => format!("{what}: told the body"),
+        Err(error) => format!("{what}: the body was not reached ({error})"),
+    }
+}
+
 /// Makes one call and says how it went. A gesture or a move says it is
 /// `asker`'s, a skill's name, with `PAI_BODY_REQUESTS=on` (#940).
 fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> String {
-    let tell = |what: &str, text: String, path: &Path| {
-        let sent = UnixDatagram::unbound().and_then(|body| body.send_to(text.as_bytes(), path));
-        match sent {
-            Ok(_) => format!("{what}: told the body"),
-            Err(error) => format!("{what}: the body was not reached ({error})"),
-        }
-    };
+    let tell = |what: &str, text: String, path: &Path| told_body(what, &text, path);
     let actions =
         |what: &str, name: &str, args: serde_json::Value| match action(sockets, name, args) {
             Ok(answer) => format!("{what}: {answer}"),
@@ -9665,6 +9697,37 @@ mod tests {
         assert_eq!(sent(true)["lively"], json!(true));
     }
 
+    /// A folded lamp stands up before the first dance begins: the dance's
+    /// length counts from `began`, or the light would come back mid-dance.
+    #[test]
+    fn a_dance_that_began_late_ends_late() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut says = bus
+            .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
+            .unwrap();
+        let mut sent = Sent {
+            gestures: body_gestures(&bus),
+            at: clock::now() - Duration::from_secs(6),
+            rest: Duration::from_secs(8),
+            name: "dance_groove".into(),
+            source: Some("skill:dance".into()),
+        };
+        let event = BodyGesture {
+            name: "dance_groove".into(),
+            state: GestureState::Began,
+            source: Some("skill:dance".into()),
+            why: None,
+            by: None,
+            mark: None,
+        };
+        says.publish_json(1, &serde_json::to_value(event).unwrap())
+            .unwrap();
+        assert_eq!(held_until(&mut sent, &bus, true), None);
+        let left = sent.until().saturating_duration_since(clock::now());
+        assert!(left > Duration::from_millis(7_500), "{left:?}");
+    }
+
     /// A long dance's second dance is sent as soon as the body says the first
     /// began, so the body can lay it over the first. Any other clip asked
     /// twice still waits for the body to say the first is over.
@@ -9684,7 +9747,10 @@ mod tests {
                 },
             );
             let body = UnixDatagram::bind(&sockets.mood).unwrap();
-            // Every ask, as the body reads it: named and at a skill's level.
+            // Every ask, byte for byte as the body reads it: a long dance's
+            // says whose it is and no priority (pai-body's test
+            // `a_long_dances_skill_is_known_without_arbitration` reads the
+            // same); a nod's says nothing.
             let asked = |within: Duration| {
                 body.set_read_timeout(Some(within)).unwrap();
                 let mut datagram = [0u8; 256];
@@ -9693,7 +9759,11 @@ mod tests {
                 };
                 assert_eq!(
                     serde_json::from_slice::<serde_json::Value>(&datagram[..length]).unwrap(),
-                    json!({"gesture": name, "source": "skill:dance", "priority": "skill"})
+                    if at_once {
+                        json!({"gesture": name, "source": "skill:dance"})
+                    } else {
+                        json!({ "gesture": name })
+                    }
                 );
                 true
             };
@@ -9701,7 +9771,7 @@ mod tests {
                 let event = BodyGesture {
                     name: name.into(),
                     state,
-                    source: Some("skill:dance".into()),
+                    source: at_once.then(|| "skill:dance".into()),
                     why: None,
                     by: None,
                     mark: None,
@@ -9712,18 +9782,20 @@ mod tests {
             std::thread::scope(|scope| {
                 scope.spawn(|| {
                     let calls = vec![Call::Gesture(name.into()); 2];
-                    // As the product runs it, without `PAI_BODY_REQUESTS`:
-                    // only the long dance names itself. The nod is named here
-                    // so that its wait is what is tested.
-                    assert_eq!(names_itself(false, &calls), at_once);
-                    assert!(!names_itself(false, &calls[..1]));
+                    assert_eq!(long_dance(&calls).is_some(), at_once);
+                    assert_eq!(long_dance(&calls[..1]), None);
+                    // As the product runs it, without `PAI_BODY_REQUESTS`.
+                    let played = Played {
+                        dancer: Some("dance".into()),
+                        ..Played::default()
+                    };
                     let (mut changed, mut played, mut glow, mut said) =
-                        (Changed::default(), Played::default(), None, Vec::new());
+                        (Changed::default(), played, None, Vec::new());
                     act(
                         &calls,
                         &sockets,
                         &bus,
-                        Some("dance"),
+                        None,
                         &mut changed,
                         &mut played,
                         &mut glow,

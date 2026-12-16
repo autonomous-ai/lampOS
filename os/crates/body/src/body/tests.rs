@@ -25382,10 +25382,27 @@ fn long_dance(
     stop_at: Duration,
     flags: impl FnMut(Duration) -> Asked,
 ) -> (BodyReport, Fated, Vec<Beat>) {
+    // As the product hears them: the skill's name, no priority of its own.
+    long_dance_as(clip, level, Priority::Conversation, false, stop_at, flags)
+}
+
+fn long_dance_as(
+    clip: &'static Clip,
+    level: u8,
+    by: Priority,
+    lively: bool,
+    stop_at: Duration,
+    flags: impl FnMut(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Beat>) {
     let ms = Duration::from_millis;
+    // As the product's body runs: without `--arbitration`.
+    let limits = Limits {
+        arbitration: false,
+        ..blend_limits((level > 0).then_some(1_000))
+    };
     let asks = vec![
-        (ms(8_000), clip, Priority::Skill, Some("skill:dance")),
-        (ms(9_200), clip, Priority::Skill, Some("skill:dance")),
+        (ms(8_000), clip, by, Some("skill:dance")),
+        (ms(9_200), clip, by, Some("skill:dance")),
     ];
     // `Some(source)` marks a replace in this helper's asks, so the source is
     // set and the flag cleared here.
@@ -25395,17 +25412,25 @@ fn long_dance(
     lamp.may_take_hold = true;
     let time = clock.time.clone();
     let seen_at = clock.time.clone();
+    let mood_at = clock.time.clone();
     let mut asks = VecDeque::from(asks);
     let mut flags = flags;
     let (mut fates, mut seen) = (Vec::new(), Vec::new());
     let report = run_told(
         &mut lamp,
         &mut clock,
-        blend_limits((level > 0).then_some(1_000)),
+        limits,
         Some(HOME),
         Some(standing(100, 60)),
         None,
-        || Some((Mood::Reading, 60)),
+        move || {
+            let talking = TALK_FROM.with(std::cell::Cell::get);
+            if talking.is_some_and(|from| mood_at.get() >= from) {
+                Some((Mood::Listening, 60))
+            } else {
+                Some((Mood::Reading, 60))
+            }
+        },
         move || {
             let base = Asked {
                 energy: level,
@@ -25415,7 +25440,7 @@ fn long_dance(
                 Some((at, clip, by, source)) if time.get() >= *at => {
                     let asked = Asked {
                         gesture: Some(*clip),
-                        lively: false,
+                        lively,
                         ..base
                     };
                     let told = (asked, *by, source.and_then(Source::new));
@@ -25545,4 +25570,65 @@ fn a_long_dance_dances_twice_and_is_never_cut_at_any_energy_level() {
         }
     }
     assert!(laid_over >= 20, "{laid_over}");
+}
+
+/// With `PAI_BODY_REQUESTS` on the two asks are a skill's: the same.
+#[test]
+fn a_long_dance_asked_at_a_skills_priority_blends_too() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    let (report, fates, _) = long_dance_as(
+        clip,
+        0,
+        Priority::Skill,
+        false,
+        Duration::from_secs(34),
+        |_| Asked::default(),
+    );
+    assert_eq!(report.blends.taken, 1, "{:?} {fates:?}", report.blends);
+    assert_eq!(report.gestures, 2, "{fates:?}");
+}
+
+/// The repeat is as lively as it was asked: one that waited while a paired
+/// computer took the body is dropped, as a lively gesture asked then is.
+#[test]
+fn a_lively_long_dances_repeat_is_still_lively_when_it_is_taken() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    let (report, fates, _) = long_dance_as(
+        clip,
+        0,
+        Priority::Conversation,
+        true,
+        Duration::from_secs(34),
+        |at| Asked {
+            held: at >= Duration::from_millis(11_000),
+            ..Asked::default()
+        },
+    );
+    assert_eq!(report.blends.taken, 0, "{fates:?}");
+    assert!(
+        fates.contains(&("dance_groove", "dropped: pai-control holds it")),
+        "{fates:?}"
+    );
+}
+
+thread_local! {
+    /// When someone starts talking with the lamp in `long_dance`'s run.
+    static TALK_FROM: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
+}
+
+/// A long dance keeps the priority a short one has in the product (its asks
+/// carry none), so someone talking during the first dance ends neither.
+#[test]
+fn talk_during_a_long_dances_first_dance_does_not_end_it() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    TALK_FROM.with(|from| from.set(Some(Duration::from_millis(11_000))));
+    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    TALK_FROM.with(|from| from.set(None));
+    assert_eq!(report.gestures, 2, "{:?} {fates:?}", report.blends);
+    assert!(
+        fates
+            .iter()
+            .all(|(_, fate)| *fate == "taken: it plays" || *fate == crate::moves::HANDED_ON),
+        "{fates:?}"
+    );
 }
