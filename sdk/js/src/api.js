@@ -164,7 +164,7 @@ export const topics = Object.freeze({
   light_drawn: new Topic("light/drawn"),
   /** A computer seeing or hearing through the lamp (pai-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micro`… */
   light_mark: new Topic("light/mark"),
-  /** The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each. */
+  /** The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed; and on while that frame… */
   light_mark_drawn: new Topic("light/mark_drawn"),
   /** A light asked for on `light/request` that the ring holds but doesn't show: its `source` (the hidden request's `claim.source`) and `by`, the `claim.source` shown over it or `person` for the person's… */
   light_outranked: new Topic("light/outranked"),
