@@ -27,10 +27,10 @@ People are starting to call this agentic robotics. PhysicalAI makes it simple, a
 ## Install
 
 ```sh
-pip install physical-ai-sdk
+curl -LsSf https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/sdk/start.sh | sh
 ```
 
-Python 3.10 or newer. Use a fresh virtual environment: another package also installs a module named `pai`. [More ways to install](sdk/guide/python-setup.md).
+One command on a Mac or Linux. It installs the `pai` command with everything it needs: no Python to set up, no sudo.
 
 ## Try it
 
@@ -52,6 +52,12 @@ Run `pai mirror` to watch it in your browser.
 
 <details>
 <summary><b>The same in Python</b></summary>
+
+```sh
+pip install physical-ai-sdk
+```
+
+Python 3.10 or newer. Use a fresh virtual environment: another package also installs a module named `pai`. [More ways to install](sdk/guide/python-setup.md).
 
 ```python
 import pai
