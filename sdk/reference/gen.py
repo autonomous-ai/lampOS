@@ -1555,7 +1555,10 @@ def off_on_product_checked() -> None:
     """Each topic said off on a product lamp still is: its switch is not set
     in its product unit."""
     for topic, (unit, switch, _) in OFF_ON_PRODUCT.items():
-        path = LAMPOS / "deploy/product" / unit
+        folder = LAMPOS / "deploy/product"
+        path = folder / INSTALLED["unit"].get(unit, unit)
+        if not path.is_file():
+            path = folder / unit
         need(path.is_file(), f"{rel(path)}, which turns {topic} on, is not there")
         lines = [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
         if switch is None:  # Reserved topic without a product switch.
@@ -1589,10 +1592,17 @@ def measured_text(seen: dict | None) -> str:
 def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, services: dict, examples: dict) -> dict[str, str]:
     declared: dict[str, dict] = {}
     sources: dict[str, list[str]] = {}
+    # Join pre-rename recordings, documentation and live declarations by one
+    # key. The frozen recordings keep their original keys on disk.
+    def recorded(rows):
+        return {OLD_NAMES.get(name, name): value for name, value in rows.items()}
+
+    meanings, who = recorded(meanings), recorded(who)
     for entry in found:
-        declared.setdefault(entry["topic"], entry["declaration"])
-        sources.setdefault(entry["topic"], []).append(entry["from"])
-    seen = examples.get("topics", {})
+        key = OLD_NAMES.get(entry["topic"], entry["topic"])
+        declared.setdefault(key, entry["declaration"])
+        sources.setdefault(key, []).append(entry["from"])
+    seen = recorded(examples.get("topics", {}))
     made = {
         "camera/jpeg": {"type": "foxglove.CompressedImage", "kind": "event", "rate": "up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152)",
                         "meaning": "The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:\"camera\", data:<base64 JPEG>, format:\"jpeg\"}`.",
@@ -2042,7 +2052,7 @@ SERVICES = {
 
 
 def render_services(services: dict, catalog: dict) -> str:
-    names = services["names"]
+    names = [OLD_NAMES.get(name, name) for name in services["names"]]
     need(set(names) == set(SERVICES), "the bridge's services are not the ones gen.py describes: "
          f"only in the bridge {sorted(set(names) - set(SERVICES))}, only in gen.py {sorted(set(SERVICES) - set(names))}")
     socket_paths = {
