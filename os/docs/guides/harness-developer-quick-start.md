@@ -21,7 +21,7 @@ What your program never gets: camera frames or audio unless the owner grants `ca
 | An example against the fake lamp | Runs (output below) |
 | The lamp's side, `pai-control` | Listening by default after setup, with pairing for these examples |
 
-For the public SDK, run `pai robots` and `pai doctor` on the lamp's network. Its bridge on port 8765 needs no pairing or approval. The app's **Connect SDK** switch can close or reopen both listeners.
+For the public SDK, run `pai robots` and `pai doctor` on the lamp's network. Its bridge on port 8765 needs no pairing or approval. Disabling SDK access in the app closes both listeners.
 
 ## 1. Install the SDK (2 minutes)
 

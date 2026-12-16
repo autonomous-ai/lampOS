@@ -31,8 +31,11 @@ When you're done, run `pai sim stop`.
 
 ### Connect a real robot
 
-Put the robot and computer on the same network and enable the SDK bridge.
-For a desk lamp, open it in the app and choose **</> → Connect SDK**.
+Put the robot and computer on the same trusted network. The SDK bridge is
+on by default after setup. Anyone on that network can control the robot
+and deploy programs without pairing. On a desk lamp, use **</> → Connect SDK**
+in the app to turn access off or back on.
+
 Run `pai robots` to find your robot, then replace the example name with yours.
 
 ```sh

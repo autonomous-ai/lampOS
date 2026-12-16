@@ -18,8 +18,8 @@ You need:
 
 ## 1. Join the lamp's network
 
-The paired listener starts automatically after setup. The app's **Connect SDK**
-switch can close or reopen both the paired listener and the SDK bridge.
+The paired listener starts automatically after setup. Disabling SDK access
+in the app closes both the paired listener and the SDK bridge.
 
 ## 2. Get a code and a pin from the app
 
@@ -139,7 +139,7 @@ on 17 Nov 2026 (`lampos` 0.2.0); the address you gave shows here as `HOST`.
 | `lamp: wrong_lamp: no pin to check the lamp by: the 64 hex the owner's app shows with the code` | `--pin` is missing or not the 64 hex characters. | Copy the whole pin the app shows with the code. |
 | `lamp: wrong_lamp: the certificate at HOST is not the lamp's: …` (the two fingerprints follow) | Something answered at that address, but not the lamp with that pin. | Check the address; check the pin is from this lamp's screen. |
 | `lamp: not_paired: no pairing here for that lamp: run `lamp pair` first` | `lamp hello` (or a program) ran before a pairing was kept on this computer. | Pair first. |
-| A Python traceback ending in `ConnectionRefusedError: [Errno 111] Connect call failed ('HOST', PORT)` | Nothing listens at that address and port. | Check the address, the network and whether the owner disabled Connect SDK. |
+| A Python traceback ending in `ConnectionRefusedError: [Errno 111] Connect call failed ('HOST', PORT)` | Nothing listens at that address and port. | Check the address, the network and whether the owner disabled SDK access. |
 | A traceback ending in `OSError: [Errno 65] No route to host`, on a Mac | macOS's Local Network privacy setting can stop Python from reaching the lamp: `ping` and `nc -vz HOST 7731` from Terminal work, yet Python never appears in the setting, so you are never asked (seen with python.org Python 3.12). | Open System Settings, Privacy & Security, **Local Network**, and turn on Python if it is listed. If it is not, relay through `nc`, which Terminal may use: see "On a Mac when Python is not listed" below. |
 | A traceback ending in `socket.gaierror: [Errno -2] Name or service not known` | The computer cannot resolve the lamp's name. | Use the lamp's IP address, and check the computer is on the lamp's network. |
 
