@@ -86,7 +86,7 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
     {
         return Err("guest must have completed setup and enabled the old target".into());
     }
-    let approved = catalog::originals(root)?;
+    let approved = settings::originals(root, &state)?;
     let old = Baseline {
         candidate: target(&guest.build),
         boot: boot()?,
@@ -180,7 +180,7 @@ fn restore(guest: &mut Guest) -> Result<(), String> {
             .map_err(|_| "restore baseline state".into())
     })?;
     mounts(0, false)?;
-    if inventory(&catalog::originals(root)?)? != old.inventory
+    if inventory(&settings::originals(root, &old.state)?)? != old.inventory
         || catalog::enabled(root)? != old.enabled
         || guest.records.peek_state() != old.state
         || proof("lampos", &old.key)? != old.people

@@ -80,6 +80,9 @@ pub fn install(
     state: &mut State,
     original: &[u8],
 ) -> Result<(), String> {
+    if state.previous.as_ref().is_some_and(|b| b.sequence == 20631) {
+        legacy_profile(root)?;
+    }
     let robot = pai_robot_file::RobotFile::read(&root.join("etc/pai/robot.toml"))
         .map_err(|_| "missing copied profile")?;
     for part in robot.parts() {
@@ -151,4 +154,83 @@ fn boot_rules_reverse_without_overwriting_an_edit() {
     for _ in 0..2 {
         move_rules(root, BACK, OLD, b"before").unwrap();
     }
+}
+
+// The oldest reported team image predates robot files. These pins are
+// guest-only, generated from lampOS/deploy/product at the release tag.
+// Never let one version's entry substitute for another version's entry.
+const COMMIT_20631: &str = "0165f4d7ba5a385e6582b792173b54db8311be68";
+const UPDATER_20631: &str = "c16c8a6c53f46760b440f232187a0b7b93ffc021f34c555f8c967789c5c0d210";
+
+pub fn originals(
+    root: &Path,
+    state: &State,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let build = state.installed.as_ref().ok_or("missing baseline")?;
+    if build.sequence != 20631 {
+        return pai_update::migration::catalog::originals(root);
+    }
+    let back = root.join(pai_update::own::BACK.trim_start_matches('/'));
+    if build.commit != COMMIT_20631
+        || manifest::sha256_hex(&regular(&back)?.ok_or("missing recovery updater")?)
+            != UPDATER_20631
+    {
+        return Err("wrong 20631 baseline or recovery updater".into());
+    }
+    let mut result = std::collections::BTreeMap::new();
+    for row in include_str!("20631.txt").lines() {
+        let (name, hash) = row.split_once(' ').ok_or("bad 20631 pin")?;
+        let path = root.join("etc/systemd/system").join(name);
+        let text = regular(&path)?.ok_or_else(|| format!("absent 20631 unit {name}"))?;
+        if manifest::sha256_hex(&text) != hash {
+            return Err(format!("edited 20631 unit {name}"));
+        }
+        result.insert(
+            name.to_owned(),
+            String::from_utf8(text).map_err(|_| "invalid unit")?,
+        );
+    }
+    Ok(result)
+}
+
+fn legacy_profile(root: &Path) -> Result<(), String> {
+    for folder in ["etc/lampOS", "etc/pai"] {
+        for name in ["robot.toml", "ROBOT.md"] {
+            if regular(&root.join(folder).join(name))?.is_some() {
+                return Err("unexpected profile on the 20631 fixture".into());
+            }
+        }
+    }
+    put(
+        root,
+        "/etc/pai/ROBOT.md",
+        include_bytes!("../../../../deploy/robots/lamp/ROBOT.md"),
+    )?;
+    put(
+        root,
+        "/etc/pai/robot.toml",
+        include_bytes!("../../../../deploy/robots/lamp/robot.toml"),
+    )
+}
+
+#[test]
+fn team_image_requires_a_complete_pinned_inventory_and_no_partial_profile() {
+    let names = |text: &str| {
+        text.lines()
+            .map(|line| line.split_ascii_whitespace().next().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names(include_str!("20631.txt")),
+        names(include_str!("../../src/migration/original-units.txt"))
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    legacy_profile(tmp.path()).unwrap();
+    let lamp = pai_robot_file::RobotFile::read(&tmp.path().join("etc/pai/robot.toml")).unwrap();
+    assert_eq!(lamp.id, "lamp");
+    assert!(legacy_profile(tmp.path()).is_err());
+    let partial = tempfile::tempdir().unwrap();
+    put(partial.path(), "/etc/lampOS/ROBOT.md", b"old").unwrap();
+    assert!(legacy_profile(partial.path()).is_err());
+    assert!(!partial.path().join("etc/pai").exists());
 }

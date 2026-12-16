@@ -4704,3 +4704,8 @@ For an older starting version, retain evidence of its signed build and
 updater level, the ordinary climb and the refused product switch before
 running the same commands. A synthetic version number cannot establish
 which updater is oldest in the fleet.
+
+The 20631 team fixture checks its exact release commit, level-14 recovery
+binary and all 61 static unit digests against tag `lampos-lamp-voice-20631`.
+Only this older guest gets the embedded lamp profile when both profile
+files are absent from both layouts. A partial profile stops the run.
