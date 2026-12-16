@@ -4686,6 +4686,11 @@ service skips startup and background maintenance, including Harness.
 Product one-shots wait too. The recovery timer stays available. Only the
 separate migration job can make the first product switch.
 
+A standalone developer image can use a managed updater while pinning
+`lamp-voice` under `/opt/lampOS/releases/<hash>/`. That layout has neither
+product target, old target links nor the old slice. A missing target on a
+product with linked voice does not exempt it from the migration guard.
+
 An unfinished data receipt or a migration barrier stops the ordinary round
 before writer refresh. A first rename cannot count as an empty update.
 Ordinary renamed releases require a regular `pai.target` and, if present,
