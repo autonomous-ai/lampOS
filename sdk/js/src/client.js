@@ -86,24 +86,38 @@ export function checkSeconds(value, what = "timeout", allowNull = true) {
 export function robotUrl(where, port = DEFAULT_PORT) {
   const wrong = new RobotError(`${JSON.stringify(where)} is not a robot's address: use a name or an IP, with :port if it has its own`);
   const text = String(where).trim();
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(text);
+  let protocol = "ws:", authority = text;
+  if (scheme) {
+    protocol = { ws: "ws:", wss: "wss:", http: "ws:", https: "wss:" }[scheme[1].toLowerCase()];
+    authority = text.slice(scheme[0].length).split(/[/?#]/, 1)[0];
+    if (!protocol) throw wrong;
+  }
+  if (!authority || /[\s/?#@\\]/.test(authority)) throw wrong;
+  // The port is read from the text: URL drops 80 and 443, which would make them look unsaid.
+  let name = authority, number = port;
+  // ws:// and wss:// with no port stay on their scheme's own, as in the Python library.
+  if (scheme?.[1].toLowerCase() === "ws") number = 80;
+  if (scheme?.[1].toLowerCase() === "wss") number = 443;
+  if (authority.startsWith("[") || authority.indexOf(":") === authority.lastIndexOf(":")) {
+    const said = /:(\d*)$/.exec(authority);
+    if (said) {
+      name = authority.slice(0, said.index);
+      if (said[1]) number = Number(said[1]);
+      else if (!scheme) throw wrong;
+    }
+  } else {
+    name = `[${authority}]`; // an IPv6 address with no brackets has no port of its own
+  }
+  if (!name || !Number.isInteger(number) || !(number > 0 && number < 65536)) throw wrong;
   let url;
   try {
-    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
-      url = new URL(text);
-      if (!["ws:", "wss:", "http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password) throw wrong;
-      if (url.protocol === "http:" || url.protocol === "https:") url.protocol = url.protocol === "http:" ? "ws:" : "wss:";
-      if (!url.port) url.port = String(port);
-      return `${url.protocol}//${url.host}`;
-    }
-    if (!text || /[\s/?#@]/.test(text)) throw wrong;
-    const hasPort = /:\d+$/.test(text) && (text.startsWith("[") ? text.includes("]:") : text.indexOf(":") === text.lastIndexOf(":"));
-    url = new URL(`ws://${hasPort ? text : text.includes(":") && !text.startsWith("[") ? `[${text}]:${port}` : `${text}:${port}`}`);
-  } catch (error) {
-    throw error === wrong ? error : wrong;
+    url = new URL(`ws://${name}`);
+  } catch {
+    throw wrong;
   }
-  const number = Number(url.port);
-  if (!url.hostname || !(number > 0 && number < 65536)) throw wrong;
-  return `ws://${url.host}`;
+  if (!url.hostname || url.port) throw wrong;
+  return `${protocol}//${url.hostname}:${number}`;
 }
 
 // The connection `api`'s entries use: the last one made, as the Python library's module functions do.
