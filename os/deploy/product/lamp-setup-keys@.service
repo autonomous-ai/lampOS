@@ -1,4 +1,4 @@
-# lampOS a person's own keys (#2094, os/docs/own-keys.md): one request from lamp-cloud on
+# lampOS a person's own keys (#2094, lampOS/docs/own-keys.md): one request from lamp-cloud on
 # lamp-setup-keys.socket, as standard input and output. A peer outside lamp-cloud.service is
 # refused before its line is read. A key is checked with one request to its service (5 s, no
 # redirect) and kept only if it works, root's, 0600, in the folder the voice loads whole; then the

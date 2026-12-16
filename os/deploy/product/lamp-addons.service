@@ -1,8 +1,8 @@
 # lampOS add-ons' judge: reads the proposals partners' add-ons make on addon/proposal, keeps or drops
 # each by rules (privacy, pause, asleep, someone talking, a busy room, the person's own light), and
 # asks the ring for a kept light at Idle, below every skill, the conversation, safety and a person
-# (os/docs/addons.md, #2530). It writes nothing to any actuator itself.
-# The product unit (os/docs/install.md). Off unless set: a drop-in turns it on,
+# (lampOS/docs/addons.md, #2530). It writes nothing to any actuator itself.
+# The product unit (lampOS/docs/install.md). Off unless set: a drop-in turns it on,
 #   [Service]
 #   Environment=LAMP_ADDONS=on
 # with the same line in lamp-skills.service and lamp-cloud.service. Off, it exits at once with

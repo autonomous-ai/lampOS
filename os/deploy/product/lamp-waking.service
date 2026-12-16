@@ -1,4 +1,4 @@
-# The waking face (#1681, os/docs/ring-choreography.md, "The waking face"): from power-on until the
+# The waking face (#1681, lampOS/docs/ring-choreography.md, "The waking face"): from power-on until the
 # voice asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if no
 # voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).
 [Unit]

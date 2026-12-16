@@ -1,5 +1,5 @@
-# lampOS tasks: work handed to agents through Harness, and what came back (os/docs/tasks.md).
-# The product unit (os/docs/install.md). Harness is the Harness team's own program, installed
+# lampOS tasks: work handed to agents through Harness, and what came back (lampOS/docs/tasks.md).
+# The product unit (lampOS/docs/install.md). Harness is the Harness team's own program, installed
 # on the lamp by its own installer; where it lives on a home lamp is not decided (install.md,
 # "What was not shown"). Its home is the tasks part's state folder, not a person's.
 [Unit]

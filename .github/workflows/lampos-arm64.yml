@@ -1,8 +1,8 @@
 name: lampOS on ARM64
 
-# Builds and tests lampOS natively on Linux ARM64 on READ ASK, trains into
-# lamp-voice and every push to lamp-voice, on Ubuntu 22.04 (glibc 2.35), so the binaries also run on the
-# lamps' Debian 12 (glibc 2.36). Not in a container: tests that take a
+# Build on READ ASK, trains and pushes that touch release inputs.
+# Ubuntu 22.04 ARM64 (glibc 2.35) keeps the binaries compatible with the
+# lamps' Debian 12 (glibc 2.36). Outside a container: tests that take a
 # permission away must not run as root. The binaries are kept
 # as an artifact for a week, with their SHA-256, so the first builder can put
 # a builder's work on a lamp without building it again. See
@@ -84,17 +84,63 @@ name: lampOS on ARM64
 on:
   push:
     branches: ['lamp-voice', 'main']
-    paths: ['os/**', 'skills/**', 'sdk/**', 'models/**', 'team/builders/**', '!os/docs/**/*.md', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
+    # Push publication follows release inputs. Kit workflows still test sdk/**.
+    # The bridge embeds Mirror and Python. Rust also reads SDK fixtures and skills.
+    paths:
+      - 'os/**'
+      - '!os/docs/**/*.md'
+      - '!os/README.md'
+      # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
+      - '!os/tools/virtual-lamp/Dockerfile'
+      - '!os/tools/virtual-lamp/robot/**'
+      - '!os/tools/virtual-lamp/smoke.sh'
+      - '!os/tools/fleet-health/okr.js'
+      - 'skills/**'
+      - 'models/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/src/pai/**'
+      - 'sdk/python/vendor/websockets/**'
+      - 'sdk/python/tests/jpeg/**'
+      - 'sdk/examples/relaxing-music/**'
+      - 'sdk/examples/*/skill.toml'
+      - 'sdk/guide/tutorials/skills/*/**'
+      - '.github/workflows/lampos-arm64.yml'
+      - '.github/scripts/lampos-pr-crates.py'
+      - '.github/scripts/lampos-pr-crates-test.py'
+      - '.github/scripts/lampos-source-times.py'
+      - '.github/scripts/lampos-route*.py'
+      - '.github/scripts/lampos-publish*.py'
+      - '.github/scripts/lampos-reuse*.py'
+      - '.github/scripts/lampos-stable-notes*.py'
+      - '.github/tools/lampos-promote/**'
   # Docs Markdown skips builds. Embedded docs still require a reader
   # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
     branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
-      - 'skills/**'
-      - 'sdk/**'
-      - 'models/**'
       - '!os/docs/**/*.md'
+      - '!os/README.md'
+      # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
+      - '!os/tools/virtual-lamp/Dockerfile'
+      - '!os/tools/virtual-lamp/robot/**'
+      - '!os/tools/virtual-lamp/smoke.sh'
+      - '!os/tools/fleet-health/okr.js'
+      - 'skills/**'
+      - 'models/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/src/pai/**'
+      - 'sdk/python/vendor/websockets/**'
+      - 'sdk/python/tests/jpeg/**'
+      - 'sdk/examples/relaxing-music/**'
+      - 'sdk/examples/*/skill.toml'
+      - 'sdk/guide/tutorials/skills/*/**'
       - '!team/builders/**'
       - '.github/workflows/lampos-arm64.yml'
       - '.github/scripts/lampos-pr-crates.py'

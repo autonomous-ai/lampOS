@@ -1,10 +1,10 @@
 # lampOS air's bus clock: I2C bus 0 at 100 kHz, the most the air sensor takes
-# (os/docs/air.md): the SEN6x take standard mode only, and the board runs
+# (lampOS/docs/air.md): the SEN6x take standard mode only, and the board runs
 # the bus at 400 kHz. A limit kept, not a cure shown: the sensor also reads at
 # 400 kHz once it measures (lamp-4ace, 17 Oct).
 # The controller takes the rate at run time; a reboot puts the device tree's
 # rate back, so it runs at every start. The MPR121 on the same bus works at
-# 100 kHz. The product unit (os/docs/install.md).
+# 100 kHz. The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS air's bus clock (lamp-air limit-clock)
 # A lamp updated before its first robot file still has every part.

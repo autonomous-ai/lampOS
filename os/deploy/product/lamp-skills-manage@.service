@@ -1,4 +1,4 @@
-# lampOS skills' manage helper, one request (os/docs/skills.md, "The manage helper"; #1722):
+# lampOS skills' manage helper, one request (lampOS/docs/skills.md, "The manage helper"; #1722):
 # started by lamp-skills-manage.socket for each connection, as root, the connection its standard
 # input and output. `lamp-skills asked` reads one line and checks it itself, whoever connected:
 # {"remove": NAME} (a skill's name, never a core skill), lamp-skills' own remove under the folder's

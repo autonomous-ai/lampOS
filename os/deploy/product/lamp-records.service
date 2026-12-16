@@ -7,7 +7,7 @@ Type=oneshot
 User=root
 Group=root
 UMask=0077
-# The product unit (os/docs/install.md): the build lamp-update installed, through its current link.
+# The product unit (lampOS/docs/install.md): the build lamp-update installed, through its current link.
 ExecStart=/opt/lampOS/records/current/lamp-records check /etc/lampOS/records.json --apply --report /run/lamp-records/last.json
 RuntimeDirectory=lamp-records
 RuntimeDirectoryMode=0700

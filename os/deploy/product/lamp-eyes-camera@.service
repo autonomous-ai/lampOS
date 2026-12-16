@@ -1,4 +1,4 @@
-# lampOS eyes' camera helper, one ask (os/docs/eyes.md, "The camera's helper"; #2892): started by
+# lampOS eyes' camera helper, one ask (lampOS/docs/eyes.md, "The camera's helper"; #2892): started by
 # lamp-eyes-camera.socket for each connection, as root, the connection its standard output.
 # `lamp-eyes reauthorize-camera` finds the USB device that is the camera named
 # (idVendor, idProduct under /sys/bus/usb/devices), writes its authorized 0 then 1, at most once a

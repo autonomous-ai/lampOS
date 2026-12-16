@@ -1,4 +1,4 @@
-# lampOS self-test, the passive check (#812, os/docs/selftest.md): every part judged from what it already says
+# lampOS self-test, the passive check (#812, lampOS/docs/selftest.md): every part judged from what it already says
 # on the bus and in the kernel's log, with nothing lit, played or moved (`--occasion first-boot`). Started only by
 # lamp-selftest.timer, a few minutes after the lamp has started and every six hours after, so that a part that
 # dies later is said in lamp/health (lamp-health carries the newest run). The factory's and an on-demand run light
@@ -9,7 +9,7 @@
 # unit succeeded: a fail verdict is the self-test's answer, not a crash of the unit, and it reaches the company in
 # every health report (selftest.verdict). 2 (the run could not be made: wrong arguments, or the bus could not be
 # opened), a signal, the timeout and the watchdog end it failed and are reported as a crash. Its runs are kept in its own /var/lib/lamp-selftest:
-# /var/lib/lampOS is root's alone, and lampos could not reach a directory made inside it (os/docs/selftest.md,
+# /var/lib/lampOS is root's alone, and lampos could not reach a directory made inside it (lampOS/docs/selftest.md,
 # as on lamp-4ace).
 [Unit]
 Description=lampOS self-test, passive (lamp-selftest)
@@ -20,7 +20,7 @@ Type=oneshot
 Slice=lampos-parts.slice
 User=lampos
 Group=lampos
-# The product unit (os/docs/install.md): the build lamp-update installed, through its current link.
+# The product unit (lampOS/docs/install.md): the build lamp-update installed, through its current link.
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/lampos-eyes-image
 ExecStart=/opt/lampOS/selftest/current/lamp-selftest --occasion first-boot --bus-root /run/lampos-bus --dir /var/lib/lamp-selftest
