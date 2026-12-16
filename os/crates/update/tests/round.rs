@@ -4366,6 +4366,65 @@ fn a_level_16_climb_cannot_open_the_first_product_switch() {
     }
 }
 
+#[test]
+fn damaged_legacy_state_blocks_confirmation_and_round_without_being_moved() {
+    let mut lamp = Lamp::installed_switching_itself();
+    let units = lamp.root.join("etc/systemd/system");
+    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+    lamp.config.updater = 16;
+    product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+    let state = lamp.records().join("state.json");
+    let original = fs::read(&state).unwrap();
+    fs::write(&state, b"{broken").unwrap();
+    assert_eq!(
+        lamp.round(),
+        Outcome::Refused("invalid legacy product receipt".into())
+    );
+    assert_eq!(fs::read(&state).unwrap(), b"{broken");
+    fs::write(&state, original).unwrap();
+    assert!(matches!(lamp.round(), Outcome::Climbs { .. }));
+    lamp.config.updater = 17;
+    let pending = lamp.records().join("self.json");
+    let awaiting = fs::read(&pending).unwrap();
+    fs::write(&state, b"{broken").unwrap();
+    assert!(matches!(
+        lamp.confirm(&sha("lamp-update 2")),
+        own::Confirm::NotProven(_)
+    ));
+    assert_eq!(fs::read(pending).unwrap(), awaiting);
+    assert_eq!(fs::read(state).unwrap(), b"{broken");
+    assert!(lamp.calls().is_empty());
+}
+
+#[test]
+fn a_confirmed_legacy_bridge_takes_only_a_later_updater_without_product_writes() {
+    let mut lamp = Lamp::installed_switching_itself();
+    let units = lamp.root.join("etc/systemd/system");
+    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+    let before = parts_files(&lamp);
+    let state = lamp.records().join("state.json");
+    let original = fs::read(&state).unwrap();
+    lamp.config.updater = 16;
+    product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+    assert!(matches!(lamp.round(), Outcome::Climbs { .. }));
+    lamp.config.updater = 17;
+    assert_eq!(lamp.confirm(&sha("lamp-update 2")), own::Confirm::Confirmed);
+    product_build_with_updater(&mut lamp, 3, "lamp-update 3");
+    assert!(
+        matches!(lamp.round(), Outcome::SelfSwitched { sequence: 3, .. }),
+        "{:?}",
+        lamp.said
+    );
+    let newest = sha("lamp-update 3");
+    assert_eq!(lamp.confirm(&newest), own::Confirm::Confirmed);
+    product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+    assert!(matches!(lamp.round(), Outcome::Refused(_)));
+    assert_eq!(lamp.own_build(), newest);
+    assert_eq!(fs::read(state).unwrap(), original);
+    assert_eq!(parts_files(&lamp), before);
+    assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
+}
+
 /// #1680, the first builder's rule: an updater too old for a build takes
 /// the newer lamp-update it carries and nothing else; that one confirms
 /// itself, reads the same build again and takes the rest.

@@ -417,6 +417,22 @@ pub enum Confirm {
     Unreadable(Unreadable),
 }
 
+// Separate from the product receipt, which must still describe the
+// installed legacy build until the independent migration succeeds.
+const CONFIRMED: &str = "self-confirmed-sequence";
+
+pub(crate) fn confirmed_sequence(folder: &Path) -> Result<u64, &'static str> {
+    match crate::regular_file::read(&folder.join(CONFIRMED), 20) {
+        Ok(bytes) => std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|n| *n > 0)
+            .ok_or("invalid confirmed updater sequence"),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(0),
+        Err(_) => Err("cannot read confirmed updater sequence"),
+    }
+}
+
 /// Phase 2: the new lamp-update, running from build `running`, confirms
 /// itself once a dry round (nothing applied) has fetched the channel's
 /// manifest and checked its signature.
@@ -453,11 +469,29 @@ pub fn confirm(
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(Confirm::Busy),
         Err(error) => return Err(error.to_string()),
     };
-    records
-        .state(world.say)
-        .map_err(|error| format!("the state cannot be read: {error}"))?;
+    let legacy = crate::migration::updater_only(&config.root);
+    if legacy {
+        if let Err(why) = records.legacy_state() {
+            return Ok(Confirm::NotProven(why.into()));
+        }
+    } else {
+        records
+            .state(world.say)
+            .map_err(|error| format!("the state cannot be read: {error}"))?;
+    }
     if pending_now(&folder)?.is_none_or(|now| now.new != pending.new) {
         return Ok(Confirm::NotOwn);
+    }
+    if legacy
+        && let Some(sequence) = pending.sequence
+        && sequence > confirmed_sequence(&folder)?
+    {
+        write_whole(
+            &folder.join(CONFIRMED),
+            sequence.to_string().as_bytes(),
+            0o600,
+        )
+        .map_err(failed)?;
     }
     end(&folder).map_err(failed)?;
     // A round's end, so `update/status` says it as the last one when this

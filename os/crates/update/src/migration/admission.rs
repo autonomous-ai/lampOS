@@ -18,6 +18,28 @@ pub(crate) fn settled(root: &Path) -> Result<(), &'static str> {
     super::transaction::settled(root)
 }
 
+/// A self-updated binary is not proof that product files have moved.
+/// A standalone image has neither target. A compatibility alias is safe
+/// only when its exact destination is installed and the fence is down.
+pub fn updater_only(root: &Path) -> bool {
+    let dir = root.join("etc/systemd/system");
+    if settled(root).is_err() {
+        return true;
+    }
+    match (
+        entry(&dir.join("lampos.target")),
+        entry(&dir.join("pai.target")),
+    ) {
+        (Ok(None), Ok(None)) => {
+            crate::harness_install::product::product_lamp(root, &dir)
+                && ["lamp-voice.service", "lamp-controls.service"]
+                    .iter()
+                    .any(|name| !matches!(entry(&dir.join(name)), Ok(None)))
+        }
+        _ => ordinary(&dir, true).is_err(),
+    }
+}
+
 pub(crate) fn ordinary(dir: &Path, renamed: bool) -> Result<(), &'static str> {
     let target = dir.join("pai.target");
     let old = dir.join("lampos.target");
