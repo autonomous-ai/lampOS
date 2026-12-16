@@ -2608,3 +2608,26 @@ fn a_frame_libjpeg_cannot_read_is_never_kept_to_decode_later() {
     // Its rows' decode fell back to the faces' whole region, counted.
     assert_eq!((counts.whole_region, counts.undecoded), (1, 1));
 }
+
+/// A lifted look's faces are not given to Light-ASD's read: its crops would
+/// be the camera's own frames, near black. A plain look's are, as boxes.
+#[test]
+fn a_lifted_looks_faces_are_not_cropped_for_light_asd() {
+    let near = vec![(7, [0.25, 0.1, 0.55, 0.5]), (9, [0.6, 0.2, 0.8, 0.45])];
+    assert!(faces_to_crop(near.clone(), true).is_empty());
+    let faces = faces_to_crop(near, false);
+    assert_eq!(faces.len(), 2);
+    assert_eq!(
+        faces[0],
+        (
+            7,
+            FaceBox {
+                x1: 0.25,
+                y1: 0.1,
+                x2: 0.55,
+                y2: 0.5
+            }
+        )
+    );
+    assert_eq!(faces[1].0, 9);
+}
