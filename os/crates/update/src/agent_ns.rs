@@ -37,11 +37,11 @@ use std::{
 };
 
 /// The one run path (#6685), in lamp-update's own unit, the switch
-/// lamp-tasks reads too: `on` exactly, and every agent's wrapper is
+/// pai-tasks reads too: `on` exactly, and every agent's wrapper is
 /// [`wrapper::one_path_text`] with its own data, Hermes's too
 /// ([`crate::hermes_install::Shown::one_path`]); otherwise off. On in the
 /// product since 13 Nov: in lamp-update's unit and its carried switch file
-/// (`crate::switches::update_switches`, #6607) and in lamp-tasks' unit.
+/// (`crate::switches::update_switches`, #6607) and in pai-tasks' unit.
 pub const DEFAULT_AGENT_SWITCH: &str = "LAMP_SKILL_DEFAULT_AGENT";
 
 /// [`DEFAULT_AGENT_SWITCH`] as read: `on` exactly.
@@ -51,10 +51,10 @@ pub fn default_agent(value: Option<&str>) -> bool {
 
 /// The folder put first on the `PATH` inside the namespace, root's, 0755,
 /// beside lamp-update's own fixed files. Not hidden there: only `/run`,
-/// `/var/lib` and `/etc/lampOS` are.
-pub const BIN: &str = "/usr/local/lib/lampos/ns-bin";
+/// `/var/lib` and `/etc/pai` are.
+pub const BIN: &str = "/usr/local/lib/pai/ns-bin";
 /// The `harness` the namespace finds: [`HOOK_SHIM_TEXT`], root's, 0755.
-pub const HOOK_SHIM: &str = "/usr/local/lib/lampos/ns-bin/harness";
+pub const HOOK_SHIM: &str = "/usr/local/lib/pai/ns-bin/harness";
 /// [`HOOK_SHIM`]'s text: `harness hook …` answered with nothing and exit
 /// 0, anything else refused with one line. It reads nothing.
 pub const HOOK_SHIM_TEXT: &str = r#"#!/bin/sh
@@ -68,9 +68,9 @@ exit 1
 /// What [`with_ns_path`] puts before a namespace script's last `exec`:
 /// [`BIN`] first on the `PATH`, the caller's (or a plain one) after it.
 pub const PATH_LINES: &str = "\
-# The lamp's agent namespace (#6530): Harness's hooks find only the stand-in harness in /usr/local/lib/lampos/ns-bin,
+# The lamp's agent namespace (#6530): Harness's hooks find only the stand-in harness in /usr/local/lib/pai/ns-bin,
 # which answers them with nothing and shows no Harness state, until Harness has a sandbox hook mode (openharness#4194).
-PATH=/usr/local/lib/lampos/ns-bin:${PATH:-/usr/local/bin:/usr/bin:/bin}
+PATH=/usr/local/lib/pai/ns-bin:${PATH:-/usr/local/bin:/usr/bin:/bin}
 export PATH
 ";
 /// The journal line each start of an engine's wrapper writes, once.
@@ -112,11 +112,11 @@ pub fn with_ns_path(text: &str) -> String {
 }
 
 /// A wrapper with [`hook_note_line`]`(tag)` before its first line that
-/// sets `LAMP_NS_UID` (after the token is read, outside the namespace);
+/// sets `PAI_NS_UID` (after the token is read, outside the namespace);
 /// unchanged when there is none.
 pub fn with_hook_note(text: &str, tag: &str) -> String {
     let line = hook_note_line(tag);
-    match text.find("\nLAMP_NS_UID=") {
+    match text.find("\nPAI_NS_UID=") {
         Some(at) => format!("{}{line}{}", &text[..=at], &text[at + 1..]),
         None => text.to_owned(),
     }

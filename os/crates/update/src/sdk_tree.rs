@@ -6,7 +6,7 @@
 //!   `crates/tasks/script-helper/src/lampos` and `crates/tasks/script-helper/runtime/websockets`, a list a test holds to the two folders), so
 //!   the SDK on a lamp is the one of the build that updated it, with no fetch at run time and nothing from an
 //!   index.
-//! - **Where:** [`DIR`], `/usr/local/lib/lampos/sdk-python`, root's, folders 0755 and files 0644. The Hermes
+//! - **Where:** [`DIR`], `/usr/local/lib/pai/sdk-python`, root's, folders 0755 and files 0644. The Hermes
 //!   namespace leaves `/usr` as it is, so a run reads it and cannot change it (`lamp-tasks` puts it on the run's
 //!   `PYTHONPATH`, [`DIR`] as `pai_tasks::skill_task::SDK_PYTHONPATH`).
 //! - **Who writes it:** root's one-shot, as it writes Hermes's entry points ([`crate::hermes_install`]):
@@ -24,7 +24,7 @@ use std::{
 include!("sdk_tree_files.rs");
 
 /// Where the one copy is, as the lamp names it.
-pub const DIR: &str = "/usr/local/lib/lampos/sdk-python";
+pub const DIR: &str = "/usr/local/lib/pai/sdk-python";
 
 fn on(root: &Path, path: &str) -> PathBuf {
     root.join(path.trim_start_matches('/'))
@@ -123,7 +123,7 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("lamp-update-sdk-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(on(&root, "/usr/local/lib/lampos")).unwrap();
+        fs::create_dir_all(on(&root, "/usr/local/lib/pai")).unwrap();
         root
     }
 
@@ -163,7 +163,7 @@ mod tests {
     /// The folder lamp-tasks puts on a run's `PYTHONPATH` (`skill_task::SDK_PYTHONPATH`) is this one.
     #[test]
     fn the_folder_is_the_one_a_runs_pythonpath_names() {
-        assert_eq!(DIR, "/usr/local/lib/lampos/sdk-python");
+        assert_eq!(DIR, "/usr/local/lib/pai/sdk-python");
     }
 
     #[test]
