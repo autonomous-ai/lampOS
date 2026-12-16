@@ -41,6 +41,7 @@ pub mod full_look;
 pub mod identity;
 pub mod kept;
 pub mod latest;
+pub mod look_decode;
 pub mod mesh;
 pub mod npu;
 pub mod own_speech;
