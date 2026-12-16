@@ -567,7 +567,7 @@ impl Real {
     /// The lamp's name in the app: the one the person gave it after setup
     /// (`device.rename`, #1959), else the host's name, as before.
     pub fn device_name(&self) -> String {
-        crate::settings::display_name(&read(&self.places.etc.join("lampOS/setup/display-name")))
+        crate::settings::display_name(&read(&self.places.etc.join("pai/setup/display-name")))
             .unwrap_or_else(|| self.hostname())
     }
 
@@ -578,7 +578,7 @@ impl Real {
     /// The owner's language (#4473), always said: `en` with no file, so the
     /// app tells English from a lamp too old to say (Mobile on #4473).
     pub fn language(&self) -> &'static str {
-        crate::settings::language(&read(&self.places.etc.join("lampOS/setup/language")))
+        crate::settings::language(&read(&self.places.etc.join("pai/setup/language")))
     }
 
     /// The default route's own address, for `local_ip`.
@@ -924,7 +924,7 @@ impl Lamp for Real {
     }
 
     fn reset(&self) -> Option<&'static str> {
-        reset_of(&self.places.etc.join("lampOS/controls/controls-pins.json"))
+        reset_of(&self.places.etc.join("pai/controls/controls-pins.json"))
     }
 
     fn texting(&self) -> bool {
@@ -1428,7 +1428,7 @@ mod tests {
     #[test]
     fn the_reset_is_read_from_the_controls_pins() {
         let (places, root) = places("reset");
-        let pins = places.etc.join("lampOS/controls/controls-pins.json");
+        let pins = places.etc.join("pai/controls/controls-pins.json");
         assert_eq!(reset_of(&pins), None);
         std::fs::create_dir_all(pins.parent().unwrap()).unwrap();
         std::fs::write(
@@ -1530,14 +1530,14 @@ mod tests {
         );
         // The lamp's name in the app, once the person gave it one (#1959):
         // only `device_name`; the host's own name stays.
-        std::fs::create_dir_all(places.etc.join("lampOS/setup")).unwrap();
-        std::fs::write(places.etc.join("lampOS/setup/display-name"), "Bàn học\n").unwrap();
+        std::fs::create_dir_all(places.etc.join("pai/setup")).unwrap();
+        std::fs::write(places.etc.join("pai/setup/display-name"), "Bàn học\n").unwrap();
         let host = lamp.host();
         assert_eq!(
             (&host["device_name"], &host["hostname"]),
             (&json!("Bàn học"), &json!("lamp-7f72"))
         );
-        std::fs::write(places.etc.join("lampOS/setup/display-name"), "\n").unwrap();
+        std::fs::write(places.etc.join("pai/setup/display-name"), "\n").unwrap();
         assert_eq!(lamp.host()["device_name"], "lamp-7f72");
         assert_eq!(lamp.versions()["build"], "812+460a1a1aa2b3");
         // The app's About reads `firmware` (Fourth on #1404).
@@ -1599,12 +1599,33 @@ mod tests {
             attachments: None,
             shutdown: None,
         };
+        // A retained backup must not supply the current lamp's settings.
+        let backup = places.etc.join("lampOS");
+        std::fs::create_dir_all(backup.join("setup")).unwrap();
+        std::fs::create_dir_all(backup.join("controls")).unwrap();
+        std::fs::write(backup.join("setup/display-name"), "Previous").unwrap();
+        std::fs::write(backup.join("setup/language"), "vi").unwrap();
+        std::fs::write(
+            backup.join("controls/controls-pins.json"),
+            r#"{"chip":"/dev/gpiochip0","legacy_head":true}"#,
+        )
+        .unwrap();
+        assert_eq!(lamp.device_name(), "lamp-7f72");
+        assert_eq!(lamp.reset(), None);
+        let pins = places.etc.join("pai/controls/controls-pins.json");
+        std::fs::create_dir_all(pins.parent().unwrap()).unwrap();
+        std::fs::write(
+            pins,
+            r#"{"chip":"/dev/gpiochip0","reset":{"name":"reset","line":100}}"#,
+        )
+        .unwrap();
+        assert_eq!(lamp.reset(), Some("hold"));
         let info = crate::answer::answer(&mut lamp, "system.info", &Value::Null)
             .unwrap()
             .unwrap();
         assert_eq!(info["host"]["language"], "en");
         assert_eq!(info["host"]["timezone"], "Asia/Ho_Chi_Minh");
-        let file = places.etc.join("lampOS/setup/language");
+        let file = root.join(pai_setup::keys::LANGUAGE_FILE.trim_start_matches('/'));
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, "ja\n").unwrap();
         let info = crate::answer::answer(&mut lamp, "system.info", &Value::Null)
