@@ -151,8 +151,14 @@ json.dump(files, sys.stdout)
 
 // #11080 and #11125 changed helper logic as well as names. Pin both the
 // original and the reviewed installed bytes independently of the live tree.
-fn helper_digests(name: &str) -> Option<(&'static str, &'static str)> {
+fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
     match name {
+        // #11137 and the FAQ rename change 46 of 84 bundled skill files.
+        // Pin both bundles so another edit, even in a comment, still fails.
+        "lamp-product-skills" => Some((
+            "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
+            "bee8dc4d35b655a0f5bc14e2a269776546ad7d8cdf0346836c1c86c7877cd4a2",
+        )),
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
@@ -186,7 +192,7 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
     let text = expected_files()
         .get(name)
         .unwrap_or_else(|| panic!("unexpected installed file {name}"));
-    if let Some((original, installed)) = helper_digests(name) {
+    if let Some((original, installed)) = installed_digests(name) {
         use pai_update::manifest::sha256_hex;
         assert_eq!(
             sha256_hex(text.as_bytes()),
@@ -195,7 +201,7 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
         );
         let digest = sha256_hex(actual);
         return (digest != installed)
-            .then(|| format!("{name}: expected reviewed helper {installed}, installed {digest}"));
+            .then(|| format!("{name}: expected reviewed bytes {installed}, installed {digest}"));
     }
     // Exact compatibility edits applied after the installed-name replay.
     let expected = match name {
