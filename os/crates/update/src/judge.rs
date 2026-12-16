@@ -32,6 +32,11 @@ pub struct UnitState {
 }
 
 impl UnitState {
+    /// Positive startup evidence, never a systemctl transport error.
+    pub fn failed_start(&self) -> bool {
+        self.active == "failed" || self.sub == "auto-restart"
+    }
+
     pub fn running(&self) -> bool {
         self.active == "active" || self.active == "reloading"
     }
@@ -140,6 +145,9 @@ pub struct Watch {
     setup_done: bool,
     /// Held at the end as it was before the switch (#6113): kept, and why.
     pub held: Option<String>,
+    /// Only a unit that has never been observed running can fail to start.
+    started: bool,
+    pub failed_start: bool,
 }
 
 impl Watch {
@@ -153,6 +161,8 @@ impl Watch {
             skip_is_well: false,
             setup_done: false,
             held: None,
+            started: false,
+            failed_start: false,
         }
     }
 
@@ -192,6 +202,8 @@ impl Watch {
             self.first = None;
             return Ok(());
         }
+        self.failed_start = !self.started && !self.ended && state.failed_start();
+        self.started |= state.running();
         if state.active == "failed" {
             return Err(format!("{} failed ({})", self.unit, state.sub));
         }

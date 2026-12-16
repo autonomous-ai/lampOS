@@ -433,6 +433,7 @@ pub(crate) fn said_status(with_parts: bool) -> (tempfile::TempDir, pai_bus::Bus,
             ..HarnessInstall::new("installed", None, 5)
         }),
         round: None,
+        retry: None,
         refused: None,
         engines: with_parts.then(|| {
             std::collections::BTreeMap::from([

@@ -6,7 +6,7 @@
 //! 2. The channel's envelope is read. No network, or nothing published:
 //!    nothing changes, and it says so.
 //! 3. Its signature is checked with the lamp's own key, and it must be a
-//!    newer build than the one the lamp runs, and not one put back before.
+//!    newer build than the one the lamp runs and pass the refusal check.
 //! 4. Each part the lamp runs (a unit in `/etc/systemd/system` starting
 //!    `/opt/lampOS/<folder>/<sha256>/lamp-<part>`) is compared with the
 //!    build: its binary, the other binaries in its folder, and its unit as
@@ -23,7 +23,7 @@
 //!    and the parts restarted in the candidate units' startup order.
 //! 8. For a minute each restarted part must stay up with one process and
 //!    not say it is worse; otherwise every part is put back in the saved
-//!    old startup order, and the build is refused from then on.
+//!    old startup order, and the refusal and any startup retry are recorded.
 //!
 //! Without `apply` it stops after step 5 and says what it would do, having
 //! written nothing.
@@ -473,6 +473,7 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
         asked_now: false,
         auto: false,
         gave_way: false,
+        startup: None,
         lines: Vec::new(),
     };
     if !config.apply {
@@ -694,6 +695,7 @@ struct Run<'r, 'w> {
     /// give way, once.
     auto: bool,
     gave_way: bool,
+    startup: Option<records::Startup>,
     /// What this round said, kept for [`Self::keep_lines`] (#6266 5b): at most
     /// [`MOST_LINES`] lines of [`MOST_LINE`] characters.
     lines: Vec<String>,
@@ -1009,6 +1011,7 @@ impl Run<'_, '_> {
             if let Some(placing) = &placing {
                 record_skills(&mut state, &placing.steps);
             }
+            state.installed_retry(build.sequence);
             state.installed = Some(build);
             state.cut_short = None;
             return match self.records.save_state(&state) {
@@ -1197,12 +1200,44 @@ impl Run<'_, '_> {
                 manifest.sequence
             ));
         }
+        self.check_refusal(state, &manifest)?;
+        self.plan_build(state, manifest, envelope)
+    }
+
+    /// Check health before fetching the build, and again after the quiet
+    /// wait before committing the second attempt. Both run under the lock.
+    fn check_refusal(&mut self, state: &State, manifest: &Manifest) -> Result<(), Outcome> {
+        let target = Build {
+            sequence: manifest.sequence,
+            commit: manifest.commit.clone(),
+        };
+        if self.config.apply
+            && let Some(start) = state.retry_for(&manifest.channel, &target)
+            && self.restored_well(start)
+        {
+            return Ok(());
+        }
         if let Some(refusal) = state.refusal(manifest.sequence) {
             return Err(Outcome::Refused(format!(
                 "build {} was put back on this lamp ({}); waiting for a newer one",
                 manifest.sequence, refusal.why
             )));
         }
+        if state.spent(manifest.sequence) {
+            return Err(Outcome::Refused(format!(
+                "build {} has spent its startup retry",
+                manifest.sequence
+            )));
+        }
+        Ok(())
+    }
+
+    fn plan_build(
+        &mut self,
+        state: &mut State,
+        manifest: Manifest,
+        envelope: Vec<u8>,
+    ) -> Result<(Manifest, Vec<Change>, Option<Placing>), Outcome> {
         if self.config.apply {
             (self.world.target)(&Build {
                 sequence: manifest.sequence,
@@ -3102,7 +3137,29 @@ impl Run<'_, '_> {
             .collect();
         self.exit_notes = self.exit_notes_owed(&changes);
         self.aside = self.acceleration_drop_ins(&changes);
+        // Only now have fetch, compatibility, quiet and reset checks passed.
+        // Spend before the journal: even a cut between the two writes cannot
+        // permit a third switch. Leave the refusal in place until success.
+        let retry = if let Some(mut start) = state.retry_for(&self.config.channel, &build).cloned()
+        {
+            if !self.restored_well(&start) {
+                return Outcome::Refused(format!(
+                    "build {} waits for healthy restored parts",
+                    build.sequence
+                ));
+            }
+            start.armed = false;
+            state.startup = Some(start.clone());
+            state.spent_through = Some(build.sequence);
+            if let Err(error) = self.records.save_state(state) {
+                return Outcome::Failed(format!("cannot record the second attempt: {error}"));
+            }
+            Some(start)
+        } else {
+            None
+        };
         let journal = Journal {
+            startup: retry,
             build: build.clone(),
             rollback_order: self.rollback_order.clone(),
             units: backs
@@ -3287,6 +3344,18 @@ impl Run<'_, '_> {
             backs[at].restarted = true;
             let back = &backs[at];
             if let Err(why) = self.restart_part(&back.unit) {
+                if self
+                    .world
+                    .systemd
+                    .states(std::slice::from_ref(&back.unit))
+                    .is_ok_and(|states| {
+                        states
+                            .iter()
+                            .any(|s| s.unit == back.unit && s.failed_start())
+                    })
+                {
+                    self.note_startup(state, &build, &backs, &back.unit);
+                }
                 let unit = back.unit.clone();
                 let told = self.told(&unit);
                 return self.put_back(state, &build, &backs, Some(&unit), why, told);
@@ -3307,6 +3376,9 @@ impl Run<'_, '_> {
         let watched = self.watch(&mut watches);
         let held = watches.iter().find_map(|watch| watch.held.clone());
         if let Err((unit, why, judged)) = watched {
+            if watches.iter().any(|w| w.unit == unit && w.failed_start) {
+                self.note_startup(state, &build, &backs, &unit);
+            }
             let told = if judged {
                 self.told(&unit)
             } else {
@@ -3315,6 +3387,7 @@ impl Run<'_, '_> {
             return self.put_back(state, &build, &backs, Some(&unit), why, told);
         }
         record_skills(state, &steps);
+        state.installed_retry(build.sequence);
         state.previous = state.installed.replace(build.clone());
         // A finished switch ends any count of cut-shorts (#6266).
         state.cut_short = None;
@@ -3353,6 +3426,60 @@ impl Run<'_, '_> {
             }
             None => Outcome::Switched(build.sequence),
         }
+    }
+
+    fn note_startup(&mut self, state: &State, build: &Build, backs: &[Back], unit: &str) {
+        let Some(previous) = state.installed.clone() else {
+            return;
+        };
+        if state.spent(build.sequence)
+            || state.held_retried.contains(&build.sequence)
+            || state.refusal(build.sequence).is_some()
+        {
+            return;
+        }
+        let Some(failed) = backs
+            .iter()
+            .find(|b| b.unit == unit && b.was_active && b.added.is_none())
+        else {
+            return;
+        };
+        self.startup = Some(records::Startup {
+            target: build.clone(),
+            previous,
+            channel: self.config.channel.clone(),
+            unit: unit.to_owned(),
+            part: failed.part.clone(),
+            restored: backs
+                .iter()
+                .filter(|b| b.restarted && b.was_active && b.added.is_none())
+                .map(|b| b.unit.clone())
+                .collect(),
+            armed: false,
+        });
+    }
+
+    fn restored_well(&mut self, start: &records::Startup) -> bool {
+        let Some(health) = self.world.ears.health() else {
+            return false;
+        };
+        if health.level != pai_msgs::Level::Ok
+            || !health
+                .items
+                .iter()
+                .any(|i| i.name == start.part && i.level == pai_msgs::Level::Ok)
+        {
+            return false;
+        }
+        let Ok(states) = self.world.systemd.states(&start.restored) else {
+            return false;
+        };
+        start.restored.contains(&start.unit)
+            && start.restored.iter().all(|unit| {
+                states.iter().any(|s| {
+                    s.unit == *unit && s.running() && s.held().is_none() && !s.failed_start()
+                })
+            })
     }
 
     /// A part restarted for the switch. lamp-body's one refused restart is
@@ -3604,8 +3731,8 @@ impl Run<'_, '_> {
         }
     }
 
-    /// Every changed unit back as it was, then the build refused from then
-    /// on.
+    /// Every changed unit back as it was, then the build refused according
+    /// to its cause.
     fn put_back(
         &mut self,
         state: &mut State,
@@ -3645,7 +3772,11 @@ impl Run<'_, '_> {
         // state below is written, refuses the build as this one would have,
         // and does not take it for a cut-short (#6266; Thirteen's P3 on
         // #6416). A cut-short leaves the journal unmarked: tried again.
-        if !cut_short && let Err(error) = self.records.mark_journal_refusing(&why) {
+        if !cut_short
+            && let Err(error) = self
+                .records
+                .mark_journal_refusing(&why, self.startup.as_ref())
+        {
             self.say(&format!(
                 "the journal cannot be marked with why build {} is put back: {error}",
                 build.sequence
@@ -3665,7 +3796,13 @@ impl Run<'_, '_> {
             };
         }
         if !cut_short {
-            let kind = refusal_kind(&why, failed);
+            let kind = if let Some(mut start) = self.startup.take() {
+                start.armed = after.is_ok() && !state.spent(build.sequence);
+                state.startup = Some(start);
+                "part_unwell"
+            } else {
+                refusal_kind(&why, failed)
+            };
             state.refuse_as(
                 build,
                 &why,
@@ -3674,7 +3811,7 @@ impl Run<'_, '_> {
             );
         } else {
             let times = state.count_cut_short(build);
-            if times >= CUT_SHORTS_REFUSE {
+            if times >= CUT_SHORTS_REFUSE || state.spent(build.sequence) {
                 state.cut_short = None;
                 state.refuse_as(
                     build,
@@ -3963,6 +4100,11 @@ impl Run<'_, '_> {
             Ok(state) => state,
             Err(error) => return Outcome::Failed(format!("the state cannot be read: {error}")),
         };
+        if let Some(start) = journal.startup.filter(|s| s.target == journal.build)
+            && !state.spent(journal.build.sequence)
+        {
+            self.startup = Some(start);
+        }
         self.put_back_as(
             &mut state,
             &journal.build,

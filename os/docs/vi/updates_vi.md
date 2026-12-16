@@ -13,3 +13,24 @@ Với tệp nén, kiểm tra cả gói và tệp đã giải nén. Sao chép ch�
 dịch vụ và kỹ năng vào `files/` của từng bản dựng. Chỉ đưa bản kê đã ký
 lên CDN sau khi xác minh tất cả bản sao. Thử cài mới, cập nhật và khôi phục
 khi đèn không truy cập được GitHub. Xem [quy trình](../updates.md).
+
+# Thử lại bản cập nhật sau khi một dịch vụ không khởi động được
+
+Nếu một dịch vụ đang chạy trước khi cập nhật gặp lỗi lúc khởi động hoặc
+systemd tự khởi động lại dịch vụ trước khi thấy nó chạy, đèn khôi phục bản cũ.
+Chỉ khi đã khôi phục đủ tệp và bản cũ qua kiểm tra, đèn mới cho phép thử
+thêm một lần trong kỳ cập nhật bình thường. Hai lần khởi động nội bộ của
+`lamp-body` vẫn chỉ tính là một lần cài đặt.
+
+Đèn giữ nguyên bản ghi từ chối. Kênh, số thứ tự, mã commit và bản cũ phải
+khớp. Trước khi tải và trước khi chuyển bản, các dịch vụ đã khôi phục phải
+đang chạy và không bị giữ. Báo cáo mới nhất của đèn và bộ phận bị lỗi đều
+phải còn hạn và ở mức OK. Các kiểm tra khác vẫn giữ nguyên. Không có bộ
+hẹn giờ mới. Lỗi kỹ năng, mất điện, lỗi sau khi dịch vụ đã chạy và nguyên
+nhân không rõ không được cấp lượt thử này.
+
+Đèn ghi nhận đã dùng lượt thứ hai trước khi đổi tệp. Mất điện, khởi động
+lại hoặc yêu cầu từ ứng dụng không tạo lượt thứ ba. Khi cài thành công,
+đèn bỏ bản ghi từ chối. Trường `retry` trong `update/status` và `update.status`
+ghi số thứ tự bản cập nhật (`sequence`), nguyên nhân ban đầu
+(`cause` là `part_unwell`) và số lần cài đặt (`attempts` là 1 hoặc 2).

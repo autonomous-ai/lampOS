@@ -1929,6 +1929,15 @@ impl StandAsked {
     }
 }
 
+/// Installation attempts for a target put back after a failed start.
+/// The original cause survives a successful second attempt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateRetry {
+    pub sequence: u64,
+    pub cause: String,
+    pub attempts: u8,
+}
+
 /// What lamp-update is doing and last did (`update/status`, #2194), for the
 /// app's Lamp 2 page through lamp-cloud. Read from lamp-update's own records
 /// and where its round is, never kept anywhere else: `running` is the build
@@ -1966,6 +1975,8 @@ pub struct UpdateStatus {
     /// reader passes over it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<UpdateRefused>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry: Option<UpdateRetry>,
 }
 
 /// A refused build, for the app (#6266): `reason` one of
@@ -4704,6 +4715,7 @@ mod tests {
             harness: None,
             round: None,
             engines: None,
+            retry: None,
             refused: None,
         };
         round_trip(&idle, r#"{"running":null,"now":"idle","last":null}"#);
@@ -4757,6 +4769,7 @@ mod tests {
             harness: None,
             round: None,
             engines: None,
+            retry: None,
             refused: None,
         };
         round_trip(&without, r#"{"running":null,"now":"idle","last":null}"#);
@@ -4769,6 +4782,7 @@ mod tests {
         round_trip(
             &UpdateStatus {
                 engines: Some(BTreeMap::from([("hermes".into(), installed.clone())])),
+                retry: None,
                 refused: None,
                 ..without.clone()
             },
@@ -4878,6 +4892,7 @@ mod tests {
             harness: None,
             round: None,
             engines: None,
+            retry: None,
             refused: None,
         };
         round_trip(&without, r#"{"running":null,"now":"idle","last":null}"#);
@@ -5148,6 +5163,7 @@ mod update_status_tests {
             last: None,
             harness: None,
             engines: None,
+            retry: None,
             refused: None,
             round: (now != "idle").then(|| UpdateRound {
                 started_at_unix_ms: 1,

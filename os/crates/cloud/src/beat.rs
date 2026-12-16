@@ -682,6 +682,7 @@ mod tests {
                     harness: None,
                     round: None,
                     engines: None,
+                    retry: None,
                     refused: None,
                 },
             )

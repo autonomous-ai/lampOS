@@ -45,12 +45,14 @@ pub fn status(
 ) -> UpdateStatus {
     let state = Records::new(records.to_owned()).peek_state();
     let refused = refused(&state);
+    let retry = state.retry_status();
     let running = state.installed.map(|build| UpdateBuild {
         sequence: build.sequence,
         commit: build.commit,
     });
     UpdateStatus {
         refused,
+        retry,
         running,
         now: now.to_owned(),
         last: last.cloned(),
@@ -444,6 +446,7 @@ mod tests {
                 last: None,
                 harness: None,
                 round: None,
+                retry: None,
                 refused: None,
                 engines: None,
             }
