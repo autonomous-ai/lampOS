@@ -17,7 +17,7 @@ GRAMMAR = {
     # A carried line let out over the one rule's hold writes no played/held line; this fixed line is its verdict
     # (second_provider.rs, `heeded = None`; journal_counts keeps it whole since #10671).
     "let_out": re.compile(PREFIX + r"request (\d+): (?:said by a called name held with the look|after a called name held "
-                          r"with the look, within the call's carry): the call's line, let out \(LAMP_NAME_ALONE_LOOKS\)$"),
+                          r"with the look, within the call's carry): the call's line, let out \((?:PAI|LAMP)_NAME_ALONE_LOOKS\)$"),
     "first_audio": re.compile(PREFIX + r"request (\d+) first answer audio (\d+) ms(?: after the words were heard)?$"),
     "speaker": re.compile(PREFIX + r"request (\d+) piece (\d+) handed to the speaker: (\d+) ms of audio$"),
 }
@@ -27,8 +27,8 @@ CALL_MOVE_S = 1.0
 # #10173: a held line's rule, kept by journal_counts.held_kept as "held (LAMP_X)" or "held (#N)".
 HELD_BY = re.compile(r"\(((?:PAI|LAMP)_[A-Z0-9_]+|#\d{1,6})\)\s*$")
 STARTS = [
-    re.compile(PREFIX + r"request (\d+): a line with no call yet: not said on voice/state \(LAMP_SIMPLE_CALL, #\d+\)$"),
-    re.compile(PREFIX + r"request (\d+): the line after the bare name, taken at once \(LAMP_CALL_TAKES_NEXT_LINE\)$"),
+    re.compile(PREFIX + r"request (\d+): a line with no call yet: not said on voice/state \((?:PAI|LAMP)_SIMPLE_CALL, #\d+\)$"),
+    re.compile(PREFIX + r"request (\d+): the line after the bare name, taken at once \((?:PAI|LAMP)_CALL_TAKES_NEXT_LINE\)$"),
     re.compile(PREFIX + r"request (\d+): memory scope (?:the room's|a known face's|held by a gap): .+$"),
     re.compile(PREFIX + r"request (\d+) goes on from request \d+(?:, the bare call it is said by)?: (?:its \d+ ms of sound go first|its \d+ words, the lamp's name alone, begin it; its sound is not sent again|the name heard in it counts; its sound is not sent again)$"),
 ]

@@ -141,7 +141,13 @@ def argument_is_bool(source, start, end):
 def check(base, head):
     before = inventory(base)
     after = inventory(head)
-    added = sorted(after.keys() - before.keys())
+    # Match the installed rename in one direction only. The updater keeps
+    # its namespace. The cloud's UPDATE_NOW and voice's UPDATE_AUTO_SAY
+    # are product settings despite sharing that prefix.
+    migrated = {"PAI_" + name[len("LAMP_"):] for name in before
+                if name.startswith("LAMP_") and
+                (not name.startswith("LAMP_UPDATE_") or name in {"LAMP_UPDATE_NOW", "LAMP_UPDATE_AUTO_SAY"})}
+    added = sorted(after.keys() - before.keys() - migrated)
     for name in added:
         path, line = after[name]
         print(f"{path}:{line}: new switch {name}. Remove the flag. "
