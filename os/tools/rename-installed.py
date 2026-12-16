@@ -130,7 +130,7 @@ def selected(path):
         return False
     if path.startswith("robots/"):
         return path.endswith(UNIT_SUFFIXES + ("/lamp-journal-keep", "/lamp-ramlog-postrotate"))
-    if path.startswith(("os/crates/", "sdk/bridge/")):
+    if path.startswith(("os/crates/", "sdk/bridge/", "sdk/product/")):
         return path.endswith((".rs", "/Cargo.toml", ".service", ".socket", ".timer"))
     return path.startswith("os/deploy/") and path.endswith(
         (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf", ".env", "/package-binaries.json"))

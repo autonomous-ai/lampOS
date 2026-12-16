@@ -93,6 +93,13 @@ class Rewrite(unittest.TestCase):
                      "os/deploy/product/lamp-update.service", "os/docs/verification/example.rs"):
             self.assertFalse(tool["selected"](path))
 
+    def test_product_lifecycle_included_by_updater(self):
+        for name in ("sdk/product/lifecycle.rs", "sdk/product/tests.rs"):
+            self.assertTrue(tool["selected"](name))
+            result = replay.rewrite(name, (tool["ROOT"] / name).read_text())
+            self.assertIn("pai-bridge.service", result)
+            self.assertNotIn("lamp-bridge.service", result)
+
     def test_one_layout_matches_cargo_inventory(self):
         path = "os/deploy/package-binaries.json"
         obj = json.loads(replay.rewrite(path, (tool["ROOT"] / path).read_text()))
