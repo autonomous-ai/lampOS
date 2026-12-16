@@ -3,8 +3,9 @@
 
 use super::{
     Asker, Gesture, Heard, heard_command, kept_of,
-    senders::{Judge, Kind, Peer},
+    senders::{Judge, Kind},
 };
+use lamp_bus::caller::Caller;
 use lamp_ipc::actions_done::{Call, Reporter};
 use lamp_msgs::{ActionCaller, ActionOutcome, ActionReason};
 use std::{cell::RefCell, io, os::unix::net::UnixDatagram};
@@ -31,7 +32,7 @@ impl Requests {
     /// The next request, copied into `buffer`, and who sent it; `None` when
     /// nothing waits. One longer than `buffer` is refused (`InvalidData`),
     /// as a datagram on the socket is.
-    pub fn next(&mut self, buffer: &mut [u8]) -> io::Result<Option<(usize, Option<Peer>)>> {
+    pub fn next(&mut self, buffer: &mut [u8]) -> io::Result<Option<(usize, Option<Caller>)>> {
         let Some((message, sender)) = self.0.recv_from(std::time::Duration::ZERO)? else {
             return Ok(None);
         };
@@ -39,13 +40,7 @@ impl Requests {
             return Err(io::ErrorKind::InvalidData.into());
         };
         room.copy_from_slice(&message.payload);
-        Ok(Some((
-            message.payload.len(),
-            sender.map(|sender| Peer {
-                pid: sender.pid,
-                uid: sender.uid,
-            }),
-        )))
+        Ok(Some((message.payload.len(), sender)))
     }
 }
 
@@ -104,25 +99,17 @@ impl Door {
         &self,
         buffer: &mut [u8],
         operation: &'static str,
-    ) -> io::Result<(usize, Call, Option<Peer>)> {
+    ) -> io::Result<(usize, Call, Option<Caller>)> {
         let read = if self.judge.is_some() {
-            lamp_ipc::caller::recv_with_caller(&self.socket, buffer).map(|(length, caller)| {
-                (
-                    length,
-                    caller.map(|caller| Peer {
-                        pid: caller.pid,
-                        uid: caller.uid,
-                    }),
-                )
-            })
+            lamp_bus::caller::recv_with_caller(&self.socket, buffer)
         } else {
             self.socket.recv(buffer).map(|length| (length, None))
         };
         match read {
-            Ok((length, peer)) => Ok((
+            Ok((length, caller)) => Ok((
                 length,
                 self.reporter.begin(ActionCaller::Unknown, operation),
-                peer,
+                caller,
             )),
             Err(error) => {
                 // Only invalid data counts as a consumed, refused request.
@@ -161,21 +148,21 @@ impl Door {
     pub fn mood_from(
         &self,
         bytes: &[u8],
-        peer: Option<Peer>,
+        caller: Option<Caller>,
         moves: &lamp_body::moves::Loaded,
         sent: &mut lamp_body::moves::Sent,
         arbitration: bool,
         held: Option<Gesture>,
     ) -> io::Result<MoodIntake> {
         let call = self.reporter.begin(ActionCaller::Unknown, "unknown");
-        self.decided(bytes, peer, call, moves, sent, arbitration, held)
+        self.decided(bytes, caller, call, moves, sent, arbitration, held)
     }
 
     #[allow(clippy::too_many_arguments)]
     fn decided(
         &self,
         bytes: &[u8],
-        peer: Option<Peer>,
+        caller: Option<Caller>,
         mut call: Call,
         moves: &lamp_body::moves::Loaded,
         sent: &mut lamp_body::moves::Sent,
@@ -184,7 +171,7 @@ impl Door {
     ) -> io::Result<MoodIntake> {
         let length = bytes.len();
         let who = match &self.judge {
-            Some(judge) => match judge.borrow_mut().allow(peer, Kind::of(bytes)) {
+            Some(judge) => match judge.borrow_mut().allow(caller.as_ref(), Kind::of(bytes)) {
                 Ok(who) => Some(who),
                 Err(refusal) => {
                     call.finish(ActionOutcome::Refused, Some(ActionReason::NotAllowed));

@@ -1,124 +1,90 @@
 use super::*;
-use std::cell::RefCell;
 
 const LAMPOS: u32 = 990;
 
-/// Processes as a test says they are: pid -> (start time, cgroup text).
-#[derive(Default)]
-struct Fake(RefCell<HashMap<u32, (u64, String)>>);
-
-impl Fake {
-    fn set(&self, pid: u32, started: u64, unit: &str) {
-        self.0
-            .borrow_mut()
-            .insert(pid, (started, format!("0::/system.slice/{unit}\n")));
-    }
-}
-
-impl Processes for &Fake {
-    fn started(&self, pid: u32) -> Option<u64> {
-        self.0.borrow().get(&pid).map(|(started, _)| *started)
-    }
-    fn cgroup(&self, pid: u32) -> Option<String> {
-        self.0.borrow().get(&pid).map(|(_, text)| text.clone())
-    }
-}
-
-fn peer(pid: u32, uid: u32) -> Option<Peer> {
-    Some(Peer { pid, uid })
+/// A caller as the bus names it: the unit its cgroup named, if any.
+fn caller(uid: u32, unit: Option<&str>) -> Option<Caller> {
+    Some(Caller {
+        pid: 4242,
+        uid,
+        unit: unit.map(str::to_owned),
+    })
 }
 
 #[test]
 fn a_sender_the_body_cannot_name_is_refused_and_counted() {
-    let fake = Fake::default();
-    let mut judge = Judge::with(&fake, Some(LAMPOS), None, false);
+    let mut judge = Judge::with(Some(LAMPOS), None, false);
     assert_eq!(judge.allow(None, Kind::Plain), Err(Refusal::Unnamed));
-    // Credentials with no process behind them, or no cgroup unit.
+    // Credentials with no unit: the process gone, or in no system service
+    // (a login user's own unit of the same name names none).
     assert_eq!(
-        judge.allow(peer(5, LAMPOS), Kind::Plain),
-        Err(Refusal::NoUnit)
-    );
-    fake.set(6, 1, "user.slice/user-1000.slice/session-3.scope");
-    assert_eq!(
-        judge.allow(peer(6, LAMPOS), Kind::Plain),
+        judge.allow(caller(LAMPOS, None).as_ref(), Kind::Plain),
         Err(Refusal::NoUnit)
     );
     assert_eq!(judge.refused(Refusal::Unnamed), 1);
-    assert_eq!(judge.refused(Refusal::NoUnit), 2);
+    assert_eq!(judge.refused(Refusal::NoUnit), 1);
 }
 
 #[test]
 fn only_root_and_the_four_parts_as_the_lamp_user_are_let_in() {
-    let fake = Fake::default();
-    let mut judge = Judge::with(&fake, Some(LAMPOS), None, false);
-    assert_eq!(judge.allow(peer(1, 0), Kind::Plain), Ok(Who::Root));
-    for (pid, unit, part) in [
-        (10, "lamp-voice.service", Unit::Voice),
-        (11, "lamp-control.service", Unit::Control),
-        (12, "lamp-skills.service", Unit::Skills),
-        (13, "lamp-addons.service", Unit::Addons),
+    let mut judge = Judge::with(Some(LAMPOS), None, false);
+    assert_eq!(
+        judge.allow(caller(0, None).as_ref(), Kind::Plain),
+        Ok(Who::Root)
+    );
+    for (unit, part) in [
+        ("lamp-voice.service", Unit::Voice),
+        ("lamp-control.service", Unit::Control),
+        ("lamp-skills.service", Unit::Skills),
+        ("lamp-addons.service", Unit::Addons),
     ] {
-        fake.set(pid, 100, unit);
         assert_eq!(
-            judge.allow(peer(pid, LAMPOS), Kind::Plain),
+            judge.allow(caller(LAMPOS, Some(unit)).as_ref(), Kind::Plain),
             Ok(Who::Part(part))
         );
     }
     // Any other lamp program, and a user that is not the lamp's.
-    fake.set(14, 100, "lamp-bridge.service");
     assert_eq!(
-        judge.allow(peer(14, LAMPOS), Kind::Plain),
+        judge.allow(
+            caller(LAMPOS, Some("lamp-bridge.service")).as_ref(),
+            Kind::Plain
+        ),
         Err(Refusal::NoUnit)
     );
-    fake.set(15, 100, "lamp-voice.service");
-    assert_eq!(judge.allow(peer(15, 1000), Kind::Plain), Err(Refusal::User));
+    assert_eq!(
+        judge.allow(
+            caller(1000, Some("lamp-voice.service")).as_ref(),
+            Kind::Plain
+        ),
+        Err(Refusal::User)
+    );
 }
 
 #[test]
 fn a_whole_move_comes_only_from_skills_and_control() {
-    let fake = Fake::default();
-    let mut judge = Judge::with(&fake, Some(LAMPOS), None, false);
-    for (pid, unit) in [(10, "lamp-voice.service"), (13, "lamp-addons.service")] {
-        fake.set(pid, 1, unit);
+    let mut judge = Judge::with(Some(LAMPOS), None, false);
+    for unit in ["lamp-voice.service", "lamp-addons.service"] {
         assert_eq!(
-            judge.allow(peer(pid, LAMPOS), Kind::Move),
+            judge.allow(caller(LAMPOS, Some(unit)).as_ref(), Kind::Move),
             Err(Refusal::Kind)
         );
     }
-    assert_eq!(judge.allow(peer(1, 0), Kind::Move), Err(Refusal::Kind));
-    for (pid, unit) in [(11, "lamp-control.service"), (12, "lamp-skills.service")] {
-        fake.set(pid, 1, unit);
-        assert!(judge.allow(peer(pid, LAMPOS), Kind::Move).is_ok());
-    }
-}
-
-#[test]
-fn a_process_id_given_to_another_process_is_looked_up_again() {
-    let fake = Fake::default();
-    let mut judge = Judge::with(&fake, Some(LAMPOS), None, false);
-    fake.set(20, 100, "lamp-skills.service");
     assert_eq!(
-        judge.allow(peer(20, LAMPOS), Kind::Move),
-        Ok(Who::Part(Unit::Skills))
-    );
-    // The skills process ends; the id is given to a login shell's child.
-    fake.set(20, 200, "user.slice/user-1000.slice/session-3.scope");
-    assert_eq!(
-        judge.allow(peer(20, LAMPOS), Kind::Move),
-        Err(Refusal::NoUnit)
-    );
-    // And to a part of another unit: still not skills'.
-    fake.set(20, 300, "lamp-addons.service");
-    assert_eq!(
-        judge.allow(peer(20, LAMPOS), Kind::Move),
+        judge.allow(caller(0, None).as_ref(), Kind::Move),
         Err(Refusal::Kind)
     );
+    for unit in ["lamp-control.service", "lamp-skills.service"] {
+        assert!(
+            judge
+                .allow(caller(LAMPOS, Some(unit)).as_ref(), Kind::Move)
+                .is_ok()
+        );
+    }
 }
 
 #[test]
 fn a_claim_above_the_senders_ceiling_is_lowered() {
-    let fake = Fake::default();
-    let mut judge = Judge::with(&fake, Some(LAMPOS), None, false);
+    let mut judge = Judge::with(Some(LAMPOS), None, false);
     let addons = Who::Part(Unit::Addons);
     assert_eq!(
         judge.clamp(addons, Priority::Person, true),
@@ -151,18 +117,26 @@ fn a_claim_above_the_senders_ceiling_is_lowered() {
 
 #[test]
 fn the_developers_own_user_is_let_in_only_when_asked() {
-    let fake = Fake::default();
-    let mut off = Judge::with(&fake, Some(LAMPOS), None, false);
-    assert_eq!(off.allow(peer(30, 1000), Kind::Plain), Err(Refusal::User));
-    let mut on = Judge::with(&fake, Some(LAMPOS), Some(1000), false);
-    assert_eq!(on.allow(peer(30, 1000), Kind::Move), Ok(Who::Own));
-    assert_eq!(on.allow(peer(30, 1001), Kind::Plain), Err(Refusal::User));
+    let mut off = Judge::with(Some(LAMPOS), None, false);
+    assert_eq!(
+        off.allow(caller(1000, None).as_ref(), Kind::Plain),
+        Err(Refusal::User)
+    );
+    let mut on = Judge::with(Some(LAMPOS), Some(1000), false);
+    assert_eq!(
+        on.allow(caller(1000, None).as_ref(), Kind::Move),
+        Ok(Who::Own)
+    );
+    assert_eq!(
+        on.allow(caller(1001, None).as_ref(), Kind::Plain),
+        Err(Refusal::User)
+    );
     // On a lamp, an unnamed datagram is never the developer's; on a
     // laptop that names nobody, it is.
     assert_eq!(on.allow(None, Kind::Plain), Err(Refusal::Unnamed));
-    let mut laptop = Judge::with(&fake, Some(LAMPOS), Some(1000), true);
+    let mut laptop = Judge::with(Some(LAMPOS), Some(1000), true);
     assert_eq!(laptop.allow(None, Kind::Plain), Ok(Who::Own));
-    let mut laptop_off = Judge::with(&fake, Some(LAMPOS), None, true);
+    let mut laptop_off = Judge::with(Some(LAMPOS), None, true);
     assert_eq!(laptop_off.allow(None, Kind::Plain), Err(Refusal::Unnamed));
 }
 
@@ -178,13 +152,14 @@ fn own_user_is_refused_for_root_and_for_the_lamp_user() {
 
 #[test]
 fn refusals_are_said_as_numbers_once_a_minute() {
-    let fake = Fake::default();
-    let mut judge = Judge::with(&fake, Some(LAMPOS), None, false);
+    let mut judge = Judge::with(Some(LAMPOS), None, false);
     let start = Instant::now();
     assert_eq!(judge.said(start), None, "nothing refused, nothing said");
     judge.allow(None, Kind::Plain).unwrap_err();
     judge.allow(None, Kind::Plain).unwrap_err();
-    judge.allow(peer(1, 1234), Kind::Plain).unwrap_err();
+    judge
+        .allow(caller(1234, None).as_ref(), Kind::Plain)
+        .unwrap_err();
     assert_eq!(judge.said(start), None, "the minute has not gone");
     let line = judge.said(start + Duration::from_secs(61)).unwrap();
     assert_eq!(
@@ -192,13 +167,6 @@ fn refusals_are_said_as_numbers_once_a_minute() {
         "lamp-body: requests turned away in the last minute: 2 no sender named, 1 sender's user not served"
     );
     assert_eq!(judge.said(start + Duration::from_secs(200)), None);
-}
-
-#[test]
-fn the_start_time_is_read_from_after_the_commands_closing_bracket() {
-    let stat = "42 (lamp (voice) x) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 12345 20 21";
-    assert_eq!(start_of(stat), Some(12345));
-    assert_eq!(start_of("garbage"), None);
 }
 
 #[test]

@@ -1963,9 +1963,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .as_mut()
                     .map(|requests| requests.next(&mut datagram))
                 {
-                    Some(Ok(Some((length, peer)))) => moods.mood_from(
+                    Some(Ok(Some((length, caller)))) => moods.mood_from(
                         &datagram[..length],
-                        peer,
+                        caller,
                         &moves,
                         &mut moves_sent,
                         arbitration,

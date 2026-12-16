@@ -493,12 +493,10 @@ fn a_request_on_the_topic_is_judged_by_its_senders_credentials() {
             .unwrap();
         let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
         let (length, peer) = requests.next(&mut buffer).unwrap().unwrap();
+        let named = peer.as_ref().expect("the kernel names who published");
         assert_eq!(
-            peer,
-            Some(Peer {
-                pid: std::process::id(),
-                uid: ourselves()
-            }),
+            (named.pid, named.uid),
+            (std::process::id(), ourselves()),
             "the kernel's word for who published"
         );
         let moves = lamp_body::moves::Loaded::default();

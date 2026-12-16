@@ -1,7 +1,8 @@
 //! Who may ask the body for a mood, a gesture or a move, by the kernel's
 //! word and not the payload's (goal 9, the `body/request` topic and the mood
 //! socket). A datagram names its sender to the kernel (`SO_PASSCRED`): the
-//! process and the user. The unit is read from that process's cgroup.
+//! process and the user; the bus names the unit from that process's cgroup
+//! (`lamp_bus::caller::Caller`), the one way the lamp names a sender.
 //!
 //! - A sender the body cannot name is dropped and counted, never let through.
 //! - What a sender may ask depends on its unit: a mood or a named gesture
@@ -9,14 +10,10 @@
 //!   and control only.
 //! - How much a request may claim (its priority, `replace`) is the unit's
 //!   ceiling, not what the payload says; a claim above it is clamped.
-//! - The unit lookup keys its cache by the process id AND its start time, so a
-//!   process id the kernel gave to another process is looked up again.
 
+use lamp_bus::caller::Caller;
 use lamp_msgs::Priority;
-use std::{
-    collections::HashMap,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 /// The part of the lamp that sent, as its cgroup names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,54 +99,13 @@ pub(super) struct Ceiling {
     pub replace: bool,
 }
 
-/// Who the kernel says sent a datagram: its process and user.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Peer {
-    pub pid: u32,
-    pub uid: u32,
-}
-
-/// What the body reads of a process to name its unit.
-pub(super) trait Processes {
-    /// The process's start time in clock ticks since boot, if it is there.
-    fn started(&self, pid: u32) -> Option<u64>;
-    /// The process's cgroup text.
-    fn cgroup(&self, pid: u32) -> Option<String>;
-}
-
-/// `/proc`.
-pub(super) struct Proc;
-
-impl Processes for Proc {
-    fn started(&self, pid: u32) -> Option<u64> {
-        start_of(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
-    }
-
-    fn cgroup(&self, pid: u32) -> Option<String> {
-        std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()
-    }
-}
-
-/// Field 22 of `/proc/<pid>/stat`: the process's start time. The command
-/// name is in parentheses and may hold spaces and parentheses, so the fields
-/// are counted from the last `)`.
-fn start_of(stat: &str) -> Option<u64> {
-    let after = &stat[stat.rfind(')')? + 1..];
-    after.split_whitespace().nth(19)?.parse().ok()
-}
-
-/// Most processes whose unit is kept at once.
-const MOST_KEPT: usize = 64;
-
-/// The body's rules for who may ask, with its cache and its count.
-pub(super) struct Judge<P: Processes = Proc> {
-    processes: P,
+/// The body's rules for who may ask, with its count.
+pub(super) struct Judge {
     lampos: Option<u32>,
     own: Option<u32>,
     /// Whether this platform names no sender at all (a laptop): with
     /// `own`, an unnamed sender is then the developer's own.
     cannot_name: bool,
-    kept: HashMap<(u32, u64), Option<Unit>>,
     refused: [u64; 4],
     clamped: u64,
     began: Option<Instant>,
@@ -158,56 +114,28 @@ pub(super) struct Judge<P: Processes = Proc> {
 /// How often the count of refusals is said.
 const SAY_EVERY: Duration = Duration::from_secs(60);
 
-impl Judge<Proc> {
+impl Judge {
     /// `own`: the developer's own user, accepted (`--accept-own-user`, the
     /// virtual lamp only: see [`own_user_allowed`]).
     pub fn new(lampos: Option<u32>, own: Option<u32>) -> Self {
-        Self::with(Proc, lampos, own, !cfg!(target_os = "linux"))
+        Self::with(lampos, own, !cfg!(target_os = "linux"))
     }
-}
 
-impl<P: Processes> Judge<P> {
-    pub fn with(processes: P, lampos: Option<u32>, own: Option<u32>, cannot_name: bool) -> Self {
+    pub fn with(lampos: Option<u32>, own: Option<u32>, cannot_name: bool) -> Self {
         Self {
-            processes,
             lampos,
             own,
             cannot_name,
-            kept: HashMap::new(),
             refused: [0; 4],
             clamped: 0,
             began: None,
         }
     }
 
-    fn unit(&mut self, pid: u32) -> Option<Unit> {
-        // Read the start time first and every time: a process id the
-        // kernel has given to another process names another unit.
-        let started = self.processes.started(pid)?;
-        if let Some(unit) = self.kept.get(&(pid, started)) {
-            return *unit;
-        }
-        let unit = self
-            .processes
-            .cgroup(pid)
-            .and_then(|text| lamp_ipc::caller::unit_of(&text))
-            .and_then(|name| Unit::of(&name));
-        // The process may have gone and its id been taken between the two
-        // reads: kept only if it is still the same one.
-        if self.processes.started(pid) != Some(started) {
-            return None;
-        }
-        if self.kept.len() >= MOST_KEPT {
-            self.kept.clear();
-        }
-        self.kept.insert((pid, started), unit);
-        unit
-    }
-
     /// Whether a request of this kind from this sender is let in, and as
     /// whom. A refusal is counted here.
-    pub fn allow(&mut self, peer: Option<Peer>, kind: Kind) -> Result<Who, Refusal> {
-        let verdict = self.who(peer).and_then(|who| match (who, kind) {
+    pub fn allow(&mut self, caller: Option<&Caller>, kind: Kind) -> Result<Who, Refusal> {
+        let verdict = self.who(caller).and_then(|who| match (who, kind) {
             (Who::Root | Who::Part(Unit::Voice | Unit::Addons), Kind::Move) => Err(Refusal::Kind),
             _ => Ok(who),
         });
@@ -218,8 +146,8 @@ impl<P: Processes> Judge<P> {
         verdict
     }
 
-    fn who(&mut self, peer: Option<Peer>) -> Result<Who, Refusal> {
-        let Some(peer) = peer else {
+    fn who(&mut self, caller: Option<&Caller>) -> Result<Who, Refusal> {
+        let Some(caller) = caller else {
             // A laptop's datagram names nobody: under the developer's own
             // flag, that is the developer. On a lamp it is nothing.
             return if self.cannot_name && self.own.is_some() {
@@ -228,16 +156,24 @@ impl<P: Processes> Judge<P> {
                 Err(Refusal::Unnamed)
             };
         };
-        if peer.uid == 0 {
+        if caller.uid == 0 {
             return Ok(Who::Root);
         }
-        if self.own == Some(peer.uid) {
+        if self.own == Some(caller.uid) {
             return Ok(Who::Own);
         }
-        if self.lampos != Some(peer.uid) {
+        if self.lampos != Some(caller.uid) {
             return Err(Refusal::User);
         }
-        self.unit(peer.pid).map(Who::Part).ok_or(Refusal::NoUnit)
+        // The bus read the unit from the sender's cgroup when it received
+        // the datagram; none (the process gone, or in no system service) or
+        // another service is not one of the four.
+        caller
+            .unit
+            .as_deref()
+            .and_then(Unit::of)
+            .map(Who::Part)
+            .ok_or(Refusal::NoUnit)
     }
 
     /// The most a request from `who` may claim.
