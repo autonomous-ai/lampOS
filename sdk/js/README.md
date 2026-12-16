@@ -76,7 +76,7 @@ const robot = await pai.connect();
 try {
   console.log(await robot.latest("room/presence"));
   await robot.call("body/mood", { gesture: "nod" });
-  robot.publish("demo/hello", { text: "hi" });
+  robot.publish("demo/tour", { text: "hi" });
   for await (const gesture of robot.listen("body/gesture", { seconds: 5 })) {
     console.log(gesture);
   }
