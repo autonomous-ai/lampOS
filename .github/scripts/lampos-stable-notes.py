@@ -15,7 +15,10 @@ import re
 import subprocess
 import sys
 
-REPO = "autonomous-ai/lampOS"
+REPOSITORIES = ("autonomous-ai/lampOS", "autonomous-ai/physical-ai")
+REPO = os.environ.get("GITHUB_REPOSITORY", REPOSITORIES[0])
+if REPO not in REPOSITORIES:
+    REPO = REPOSITORIES[0]  # Offline tests on forks. Release guards still require an exact match.
 STABLE = "lampos-stable"
 HEADING = "### For developers"
 # A train's title names the pull requests it carried.
@@ -78,7 +81,7 @@ class Notes:
             # GitHub also names open and closed pull requests whose branch
             # holds the commit; only one that was merged brought it.
             for pull in self.api(f"commits/{commit['sha']}/pulls"):
-                if pull.get("base", {}).get("ref") == "lamp-voice" and pull.get("merged_at"):
+                if pull.get("base", {}).get("ref") in ("lamp-voice", "main") and pull.get("merged_at"):
                     found.setdefault(pull["number"], pull["title"])
         listed = {}
         for number, title in found.items():
@@ -133,6 +136,8 @@ def main():
     parser.add_argument("--receipt", required=True, type=Path)
     args = parser.parse_args()
     try:
+        if os.environ.get("GITHUB_REPOSITORY", REPO) != REPO:
+            raise Refused("wrong repository")
         receipt = json.loads(args.receipt.read_text())
         print(Notes().run_once(receipt))
     except (Refused, OSError, ValueError, KeyError) as error:

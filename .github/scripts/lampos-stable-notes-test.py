@@ -32,7 +32,7 @@ class FakeGh:
                        {"number": 4146, "title": "lampOS: closed as carried", "base": {"ref": "lamp-voice"}, "merged_at": None}],
             "2" * 40: [{"number": 3934, "title": "lampOS: require protected release authorization", "base": {"ref": "lamp-voice"}, "merged_at": merged}],
             "3" * 40: [{"number": 3934, "title": "lampOS: require protected release authorization", "base": {"ref": "lamp-voice"}, "merged_at": merged},
-                       {"number": 9, "title": "elsewhere", "base": {"ref": "main"}, "merged_at": merged}],
+                       {"number": 9, "title": "elsewhere", "base": {"ref": "v1"}, "merged_at": merged}],
         }
         self.titles = titles or {"4160": "lampOS: the channel release stays under 1000 assets", "4116": "lampOS: can names skills.camera"}
         self.total = total

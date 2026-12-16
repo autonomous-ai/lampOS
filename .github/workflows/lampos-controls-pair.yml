@@ -5,7 +5,7 @@ name: lampOS published Controls compatibility
 # GPIO/I2C, provider, broker, service or hardware acceptance participates.
 on:
   pull_request:
-    branches: ['lamp-voice']
+    branches: ['lamp-voice', 'main']
     paths:
       - 'lampOS/crates/controls/tests/release_pair*'
       - 'lampOS/crates/controls/tests/release_pair/**'
@@ -98,7 +98,7 @@ jobs:
           for release in 6408 6498; do
             artifact="/tmp/controls-pair-artifacts/$release/lamp-controls"
             case "$release" in 6408) asset_id=668607702 ;; 6498) asset_id=670759835 ;; esac
-            url="https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-$release/lamp-controls"
+            url="https://github.com/${{ github.repository == 'autonomous-ai/physical-ai' && 'autonomous-ai/physical-ai' || 'autonomous-ai/lampOS' }}/releases/download/lampos-lamp-voice-$release/lamp-controls"
             curl --fail --location --proto '=https' --proto-redir '=https' \
               --retry 3 --connect-timeout 20 --max-time 180 "$url" --output "$artifact"
             test "$(stat -c '%s' "$artifact")" = 2463440

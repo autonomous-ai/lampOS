@@ -5,8 +5,8 @@
 # REPO_DIR from the environment (README.md), default: the repo holding this folder.
 source ${0:A:h}/lib.sh
 cd "${REPO_DIR:-$(git -C ${0:A:h} rev-parse --show-toplevel)}" || exit 1
-git fetch -q origin lamp-voice 2>/dev/null
-coord_inputs_init origin/lamp-voice
+git fetch -q origin ${COORD_BASE} 2>/dev/null
+coord_inputs_init origin/${COORD_BASE}
 for p in "$@"; do
   git fetch -q origin "+refs/pull/$p/head:refs/remotes/pr/$p" 2>/dev/null || { print -r -- "#$p: crate lane (its head can't be fetched)"; continue; }
   l=$(coord_lane refs/remotes/pr/$p)

@@ -2,7 +2,7 @@ name: lampOS developer kit
 
 on:
   pull_request:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'README.md'
       - 'lampOS/dev/**'
@@ -14,7 +14,7 @@ on:
       - 'lampOS/crates/ipc/**'
       - '.github/workflows/lampos-dev.yml'
   push:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'README.md'
       - 'lampOS/dev/**'
@@ -32,7 +32,7 @@ permissions:
 
 concurrency:
   group: lampos-dev-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/lamp-voice' }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
   kit:

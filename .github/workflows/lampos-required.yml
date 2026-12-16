@@ -13,7 +13,7 @@ name: lampOS required checks
 # context belongs to the tested SHA, not workflow_run's default-branch SHA.
 on:
   pull_request:
-    branches: ['lamp-voice']
+    branches: ['lamp-voice', 'main']
   merge_group:
     types: [checks_requested]
   workflow_run:
@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: lamp-voice
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github
           persist-credentials: false
       - name: report the latest results on the tested commit

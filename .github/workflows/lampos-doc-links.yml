@@ -2,7 +2,7 @@ name: lampOS documentation links
 
 on:
   pull_request:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'lampOS/docs/**'
       - '.github/scripts/docs-links/**'

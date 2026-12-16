@@ -49,7 +49,7 @@ STABLE_URL = f"https://github.com/{REPO}/releases/download/lampos-stable/{ENVELO
 BUCKET = re.compile(r"[a-z0-9][a-z0-9._-]{2,221}\Z")
 SEGMENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*\Z")
 MODEL_URL = re.compile(
-    rf"https://github\.com/{re.escape(REPO)}/releases/download/"
+    rf"https://github\.com/(?:{'|'.join(map(re.escape, P.REPOSITORIES))})/releases/download/"
     r"([A-Za-z0-9][A-Za-z0-9_.-]*)/([A-Za-z0-9][A-Za-z0-9_.-]*)\Z"
 )
 # A versioned object is never rewritten, so it may be cached for good; the
@@ -78,6 +78,12 @@ def pretty(manifest):
     return (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode()
 
 
+def release_urls(sequence):
+    # Stable can still point to a build signed before the rename.
+    return tuple(f"https://github.com/{repo}/releases/download/{HEAD}-{sequence}/"
+                 for repo in P.REPOSITORIES)
+
+
 def rewrite_manifest(raw, sequence):
     """The manifest `raw` with its files folder and its models' URLs on the CDN,
     and where each model is copied from: `(new bytes, {source URL: path})`,
@@ -86,8 +92,7 @@ def rewrite_manifest(raw, sequence):
     require(isinstance(manifest, dict) and manifest.get("sequence") == sequence, "manifest is not the selected sequence")
     require(manifest.get("channel") == CHANNEL, "manifest has the wrong channel")
     require(pretty(manifest) == raw, "manifest bytes are not in the generator's layout")
-    source = f"https://github.com/{REPO}/releases/download/{HEAD}-{sequence}/"
-    require(manifest.get("files_url") == source, "manifest files are not at the build's own release")
+    require(manifest.get("files_url") in release_urls(sequence), "manifest files are not at the build's own release")
     base = f"{CDN}/{STABLE}/{sequence}/"
     manifest["files_url"] = base + "files/"
     models = manifest.get("models", [])
@@ -253,7 +258,7 @@ class Mirror:
         require(self.env.get("GITHUB_ACTIONS") == "true", "not a GitHub Actions run")
         require(self.env.get("GITHUB_REPOSITORY") == REPO, "wrong repository")
         require(self.env.get("GITHUB_EVENT_NAME") == "workflow_dispatch", "only a manual promotion run may mirror")
-        require(self.env.get("GITHUB_REF") == "refs/heads/lamp-voice", "wrong branch")
+        require(self.env.get("GITHUB_REF") in ("refs/heads/lamp-voice", "refs/heads/main"), "wrong branch")
         require(re.fullmatch(r"[1-9][0-9]*", self.env.get("PROMOTE_SEQUENCE", "")), "invalid promoted sequence")
         self.sequence = int(self.env["PROMOTE_SEQUENCE"])
         require(P.positive(self.sequence), "sequence is out of range")
@@ -354,8 +359,7 @@ class Mirror:
         for name in ("files", "units"):
             require(isinstance(original.get(name), list) and all(isinstance(entry, dict) for entry in original[name]), "manifest has no asset inventory")
         # Before anything else is fetched or run: the build's own release.
-        source = f"https://github.com/{REPO}/releases/download/{HEAD}-{self.sequence}/"
-        require(original.get("files_url") == source, "manifest files are not at the build's own release")
+        require(original.get("files_url") in release_urls(self.sequence), "manifest files are not at the build's own release")
         # The signature, with the trusted key and the run's own updater, before
         # any further step.
         manifest = self.publisher().verified_manifest(stable)
@@ -411,7 +415,7 @@ class Mirror:
 
 def probe(environ, work, store, download=fetch, sleep=time.sleep):
     """Write, read back (gcloud and the CDN) and delete one file under `lampos/_probe/`."""
-    require(environ.get("GITHUB_REPOSITORY") == REPO and environ.get("GITHUB_REF") == "refs/heads/lamp-voice", "the probe runs from lamp-voice only")
+    require(environ.get("GITHUB_REPOSITORY") == REPO and environ.get("GITHUB_REF") in ("refs/heads/lamp-voice", "refs/heads/main"), "wrong probe repository or branch")
     run_id = environ.get("GITHUB_RUN_ID", "")
     require(re.fullmatch(r"[1-9][0-9]*", run_id), "invalid run id")
     path = f"{PROBE}/{run_id}.txt"

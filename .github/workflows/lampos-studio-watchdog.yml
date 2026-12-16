@@ -27,7 +27,7 @@ permissions:
 jobs:
   sweep:
     if: >-
-      github.repository == 'autonomous-ai/lampOS'
+      github.repository_id == '1259624583' && github.repository_owner_id == '98006261'
       && contains(fromJSON('["shadow","canary","on"]'), vars.LAMPOS_STUDIO)
     name: lampOS — rescue stuck Studio runs
     runs-on: ubuntu-latest

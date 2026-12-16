@@ -9,7 +9,7 @@ name: lampOS virtual lamp image
 # Nothing else publishes: not a pull request (those build their own image), not a tag, not a manual run.
 on:
   pull_request:
-    branches: [lamp-voice]
+    branches: [lamp-voice, main]
     paths:
       - 'lampOS/tools/virtual-lamp/**'
       - 'lampOS/tools/virtual-lamp-docker.sh'
@@ -56,10 +56,10 @@ jobs:
       - name: the image holds no key, token or credential
         run: bash lampOS/tools/virtual-lamp/no-keys-check.sh lampos-virtual:test
       - name: keep the image for the publish job (publish only)
-        if: github.event_name == 'schedule' && github.ref == 'refs/heads/lamp-voice'
+        if: github.event_name == 'schedule' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         run: docker save lampos-virtual:test | gzip > "$RUNNER_TEMP/image-${{ matrix.arch }}.tar.gz"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'schedule' && github.ref == 'refs/heads/lamp-voice'
+        if: github.event_name == 'schedule' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         with:
           name: image-${{ matrix.arch }}
           path: ${{ runner.temp }}/image-${{ matrix.arch }}.tar.gz
@@ -69,7 +69,7 @@ jobs:
   publish:
     name: lampOS virtual lamp image (push ${{ matrix.arch }})
     needs: build
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/lamp-voice'
+    if: github.event_name == 'schedule' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     strategy:
       matrix:
         include:
@@ -98,7 +98,7 @@ jobs:
   join:
     name: lampOS virtual lamp image (one tag for both)
     needs: publish
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/lamp-voice'
+    if: github.event_name == 'schedule' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     permissions:
       contents: read

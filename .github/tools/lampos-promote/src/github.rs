@@ -1,6 +1,6 @@
 //! GitHub CLI adapter. No shell or signing secret reaches child commands.
 use crate::{
-    Asset, HashSize, Job, REPO, Release, Remote, Repository, Result, WorkflowRun, require,
+    Asset, HashSize, Job, Release, Remote, Repository, Result, WorkflowRun, active_repo, require,
 };
 use ring::digest::{Context, SHA256};
 use serde::de::DeserializeOwned;
@@ -273,7 +273,7 @@ impl Github {
         if pages {
             args.extend(words(&["--paginate", "--slurp"]));
         }
-        args.push(format!("repos/{REPO}/{endpoint}"));
+        args.push(format!("repos/{}/{endpoint}", active_repo()));
         args
     }
     fn json<T: DeserializeOwned>(&mut self, args: &[String]) -> Result<T> {
@@ -287,7 +287,7 @@ impl Github {
             "api",
             "--method",
             "GET",
-            &format!("repos/{REPO}/releases/assets/{}", asset.id),
+            &format!("repos/{}/releases/assets/{}", active_repo(), asset.id),
             "-H",
             "Accept: application/octet-stream",
         ])
@@ -309,7 +309,7 @@ impl Github {
                 "create",
                 tag,
                 "--repo",
-                REPO,
+                active_repo(),
                 "--target",
                 sha,
                 "--title",
@@ -319,7 +319,7 @@ impl Github {
             args.push(note_file.to_string_lossy().into_owned());
             args.extend(words(&["--prerelease", "--latest=false"]));
         } else {
-            args.extend(words(&["upload", tag, "--repo", REPO]));
+            args.extend(words(&["upload", tag, "--repo", active_repo()]));
         }
         args.push(asset.to_string_lossy().into_owned());
         command(&args, Output::Bytes(MAX_JSON))?;
@@ -332,7 +332,7 @@ impl Remote for Github {
             "api",
             "--method",
             "GET",
-            &format!("repos/{REPO}"),
+            &format!("repos/{}", active_repo()),
         ]))
     }
     fn release(&mut self, tag: &str) -> Result<Option<Release>> {
@@ -422,7 +422,7 @@ impl Remote for Github {
                 "api",
                 "--method",
                 "DELETE",
-                &format!("repos/{REPO}/releases/assets/{id}"),
+                &format!("repos/{}/releases/assets/{id}", active_repo()),
             ]),
             Output::Bytes(MAX_JSON),
         )?;
@@ -433,7 +433,7 @@ impl Remote for Github {
             "api",
             "--method",
             "PATCH",
-            &format!("repos/{REPO}/releases/assets/{id}"),
+            &format!("repos/{}/releases/assets/{id}", active_repo()),
             "-f",
             &format!("name={name}"),
         ]))
@@ -565,7 +565,7 @@ mod tests {
                 "api",
                 "--method",
                 "GET",
-                &format!("repos/{REPO}/releases/tags/lampos-stable"),
+                &format!("repos/{}/releases/tags/lampos-stable", active_repo()),
             ])
         );
         // The GET keeps the 5xx retry; no page of the release list is asked.

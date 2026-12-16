@@ -4,7 +4,7 @@ name: lampOS published Actions caps state compatibility
 # Clippy jobs remain separate gates; synthetic peers do not qualify hardware.
 on:
   pull_request:
-    branches: ['lamp-voice']
+    branches: ['lamp-voice', 'main']
     paths:
       - 'lampOS/crates/actions/tests/release_pair*'
       - 'lampOS/crates/actions/tests/release_pair/**'
@@ -75,7 +75,7 @@ jobs:
             artifact="/tmp/pair-artifacts/$release/lamp-actions"
             curl --fail --location --proto '=https' --proto-redir '=https' \
               --retry 3 --connect-timeout 20 --max-time 180 \
-              "https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-$release/lamp-actions" \
+              "https://github.com/${{ github.repository == 'autonomous-ai/physical-ai' && 'autonomous-ai/physical-ai' || 'autonomous-ai/lampOS' }}/releases/download/lampos-lamp-voice-$release/lamp-actions" \
               --output "$artifact"
             test "$(stat -c '%s' "$artifact")" = 4517592
             printf '%s  %s\n' "$expected" "$artifact" | sha256sum --check --strict

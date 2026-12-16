@@ -85,7 +85,7 @@ impl Fake {
                 status: "completed".into(),
                 conclusion: Some("success".into()),
                 repository: Repository {
-                    full_name: REPO.into(),
+                    full_name: active_repo().into(),
                     private: false,
                 },
             },
@@ -188,7 +188,7 @@ impl Fake {
 impl Remote for Fake {
     fn repository(&mut self) -> Result<Repository> {
         Ok(Repository {
-            full_name: REPO.into(),
+            full_name: active_repo().into(),
             private: false,
         })
     }
@@ -792,6 +792,13 @@ fn context_requires_exact_switch_and_trusted_public_key() {
     .map(|(k, v)| (k.into(), v.into()))
     .collect();
     env.insert("LAMPOS_UPDATE_PUBLIC_KEY".into(), STANDARD.encode(public()));
+    assert!(Context::environment("10", &env).is_ok());
+    env.insert(
+        "GITHUB_REPOSITORY".into(),
+        "autonomous-ai/physical-ai".into(),
+    );
+    assert!(Context::environment("10", &env).is_ok());
+    env.insert("GITHUB_REF".into(), "refs/heads/main".into());
     assert!(Context::environment("10", &env).is_ok());
     for field in [
         "GITHUB_ACTIONS",
