@@ -58,7 +58,7 @@ def parse_diff(data):
     records = []
     while fields:
         status = fields.pop(0).decode("ascii", errors="strict")
-        if not re.fullmatch(r"[AMDTUXB]|[RC](?:100|[0-9]{1,2})", status):
+        if not re.fullmatch(r"[AMDTUXB]|[RC](?:100|0[0-9]{2}|[0-9]{1,2})", status):
             raise UnsafePlan("unknown-status")
         count = 2 if status[0] in "RC" else 1
         if len(fields) < count:
