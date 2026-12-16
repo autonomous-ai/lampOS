@@ -303,13 +303,26 @@ const SETTLED_WAIT: Duration = Duration::from_millis(200);
 /// that keeps changing never has the tasks part read back to back (the
 /// first builder on #1156).
 const WOKEN_GAP: Duration = Duration::from_secs(1);
+/// With `brain/events` live, how long after a woken read the tasks part is
+/// still read at each pass ([`READ_EVERY`]): a read whose ask failed, or a
+/// change racing it, is read again (#10724).
+#[cfg(not(test))]
+const EVENT_FOLLOW: Duration = Duration::from_secs(30);
+/// In the crate's tests, shorter than one [`READ_EVERY`]: a test sees the
+/// reader leave its timer within one pass.
+#[cfg(test)]
+const EVENT_FOLLOW: Duration = Duration::from_secs(3);
+/// How often the `brain/events` watcher looks whether the topic has a live
+/// publisher ([`wake_on_brain_events`]).
+const EVENTS_LOOK_EVERY: Duration = Duration::from_secs(1);
 
 /// What wakes the reading thread before its next read.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Wake {
     /// News just told: kept in the file at once.
     Told(String),
-    /// A task newly settled on `tasks/status` (#560): read now, not at the
+    /// A task newly settled on `tasks/status` (#560), or a task's store
+    /// revision moved on `brain/events` (#10724): read now, not at the
     /// next of [`READ_EVERY`].
     Settled,
     /// A sign-in's question told (`Told` before) but talked over or cut
@@ -957,6 +970,42 @@ impl TaskNews {
         let told_already = Arc::new(Mutex::new(BTreeSet::new()));
         let stopping = Arc::new(AtomicBool::new(false));
         let status = Arc::new(Mutex::new(None));
+        // `brain/events` heard (#10724 step 2): the reader leaves its timed
+        // reads off while it is.
+        let events_live = Arc::new(AtomicBool::new(false));
+        if let Some(bus) = bus {
+            // Subscribed before the reader starts: a change after its first
+            // read is not missed.
+            match bus.subscribe_typed(
+                pai_msgs::BrainEvent::TOPIC,
+                "voice",
+                pai_msgs::BrainEvent::TYPE,
+            ) {
+                Ok(events) => {
+                    let (wake, stopping, live, bus) = (
+                        told.clone(),
+                        stopping.clone(),
+                        events_live.clone(),
+                        bus.clone(),
+                    );
+                    if let Err(error) = std::thread::Builder::new()
+                        .name("lamp-voice-brain-events".into())
+                        .spawn(move || wake_on_brain_events(events, &bus, &wake, &stopping, &live))
+                    {
+                        eprintln!(
+                            "pai-voice: task news cannot watch {}, so it reads every {} s: {error}",
+                            pai_msgs::BrainEvent::TOPIC,
+                            READ_EVERY.as_secs()
+                        );
+                    }
+                }
+                Err(error) => eprintln!(
+                    "pai-voice: task news cannot subscribe to {}, so it reads every {} s: {error}",
+                    pai_msgs::BrainEvent::TOPIC,
+                    READ_EVERY.as_secs()
+                ),
+            }
+        }
         if let Some(bus) = bus {
             // Subscribed before this returns, as progress is: the kept
             // status comes first, and a task settled after is not missed.
@@ -1042,6 +1091,7 @@ impl TaskNews {
                     &clock,
                     WOKEN_GAP,
                     &sign_in,
+                    &events_live,
                 )
             })
             .ok()?;
@@ -1498,6 +1548,13 @@ impl TaskNews {
 /// before, with the tasks part's own clock (`clock`). With `sign_in` on, a
 /// sign-in's news too (#1676), its question offered again when it wasn't
 /// heard whole ([`crate::sign_in::AskAgain`]).
+///
+/// While `events_live` (`brain/events` has a live publisher and is heard,
+/// #10724 step 2, [`wake_on_brain_events`]) the tasks part is not read every
+/// [`READ_EVERY`]: only at the first pass, when woken, and at the passes
+/// within [`EVENT_FOLLOW`] of the first or a woken read (a read that
+/// failed, or a change racing it, is read again). Nothing handed over changing, nothing is
+/// read. The sign-in's own reads are as before.
 #[allow(clippy::too_many_arguments)]
 fn read_forever(
     directory: &Path,
@@ -1508,6 +1565,7 @@ fn read_forever(
     clock: &dyn Fn() -> Option<BootClock>,
     woken_gap: Duration,
     sign_in: &SignInFollow,
+    events_live: &AtomicBool,
 ) {
     let socket = directory.join("request.sock");
     let mut offered = BTreeSet::new();
@@ -1520,6 +1578,10 @@ fn read_forever(
             keep_told(told_file, key);
         }
     };
+    // The first pass reads; with `events_live`, so does a woken one.
+    let mut first = true;
+    let mut woken = false;
+    let mut follow_until: Option<std::time::Instant> = None;
     loop {
         // A settled task's wake waiting here is answered by the read just
         // below.
@@ -1529,7 +1591,7 @@ fn read_forever(
                 Wake::Cut(key) => {
                     again.cut(&key);
                 }
-                Wake::Settled => {}
+                Wake::Settled => woken = true,
             }
         }
         // Read again each time: the provider worker keeps there what the
@@ -1538,7 +1600,13 @@ fn read_forever(
         if let Ok(mut shared) = shared.lock() {
             shared.clone_from(&told_keys);
         }
-        if let Some(now) = clock() {
+        let following = follow_until.is_some_and(|until| std::time::Instant::now() < until);
+        let read_now = first || woken || following || !events_live.load(Ordering::Relaxed);
+        if read_now && let Some(now) = clock() {
+            if first || woken {
+                follow_until = Some(std::time::Instant::now() + EVENT_FOLLOW);
+            }
+            (first, woken) = (false, false);
             for news in read_once(&socket, &now, &told_keys, &offered) {
                 offered.insert(news.key.clone());
                 if offer.send(news).is_err() {
@@ -1611,7 +1679,10 @@ fn read_forever(
             }
             match told.recv_timeout(left) {
                 Ok(Wake::Told(key)) => keep(&key, &mut again),
-                Ok(Wake::Settled) => next = next.min(read_at + woken_gap),
+                Ok(Wake::Settled) => {
+                    woken = true;
+                    next = next.min(read_at + woken_gap);
+                }
                 // A question talked over (#5198): read now, so it is
                 // offered again by the next pause.
                 Ok(Wake::Cut(key)) => {
@@ -1664,6 +1735,74 @@ fn wake_on_settled(mut statuses: Subscriber, wake: &Sender<Wake>, stopping: &Ato
             Err(_) => std::thread::sleep(SETTLED_WAIT),
         }
     }
+}
+
+/// Wake the reader (`wake`) at each task's change on `brain/events`
+/// (#10724 step 2): the tasks part publishes one the moment a task's store
+/// revision moves (its hand-over, a result kept, or anything else of it), so
+/// its news is read then. `live` says
+/// whether the reader may leave its [`READ_EVERY`] reads off: true while
+/// the topic has a live publisher (`bus`'s look, every
+/// [`EVENTS_LOOK_EVERY`]) and the subscription reads; when it stops being
+/// so, the reader is woken to read at once and reads on its timer again.
+/// A message the bus dropped for this subscription (counted by its
+/// publisher, read at each look) wakes the reader too. Ends when
+/// `stopping` is set or the reader has gone.
+fn wake_on_brain_events(
+    mut events: Subscriber,
+    bus: &Bus,
+    wake: &Sender<Wake>,
+    stopping: &AtomicBool,
+    live: &AtomicBool,
+) {
+    let mut looked: Option<Instant> = None;
+    let mut failing = false;
+    // This process's subscriptions are named `voice.<pid>.<n>`.
+    let mine = format!("voice.{}.", std::process::id());
+    let mut dropped = 0u64;
+    while !stopping.load(Ordering::Relaxed) {
+        if looked.is_none_or(|at| at.elapsed() >= EVENTS_LOOK_EVERY) {
+            looked = Some(Instant::now());
+            let now = !failing
+                && bus
+                    .publishers(pai_msgs::BrainEvent::TOPIC)
+                    .is_ok_and(|publishers| !publishers.is_empty());
+            let dropped_now: u64 = bus
+                .drops(pai_msgs::BrainEvent::TOPIC)
+                .unwrap_or_default()
+                .iter()
+                .filter(|drops| drops.subscriber.starts_with(&mine))
+                .map(|drops| drops.dropped)
+                .sum();
+            let missed = dropped_now != dropped;
+            dropped = dropped_now;
+            if ((live.swap(now, Ordering::Relaxed) && !now) || missed)
+                && wake.send(Wake::Settled).is_err()
+            {
+                break;
+            }
+        }
+        match events.recv(SETTLED_WAIT) {
+            Ok(Some(message)) => {
+                failing = false;
+                if message
+                    .parse::<pai_msgs::BrainEvent>()
+                    .is_ok_and(|event| event.check().is_ok())
+                    && wake.send(Wake::Settled).is_err()
+                {
+                    break;
+                }
+            }
+            Ok(None) => failing = false,
+            Err(_) => {
+                // Not heard: the reader goes back to its timer at once.
+                failing = true;
+                looked = None;
+                std::thread::sleep(SETTLED_WAIT);
+            }
+        }
+    }
+    live.store(false, Ordering::Relaxed);
 }
 
 /// The boot and its clock as the tasks part keeps them (`CLOCK_BOOTTIME`,
@@ -5960,6 +6099,7 @@ mod tests {
                     &|| Some(now()),
                     Duration::from_millis(20),
                     &follow,
+                    &AtomicBool::new(false),
                 );
             })
         };
@@ -6052,6 +6192,7 @@ mod tests {
                     &|| Some(now()),
                     Duration::from_millis(20),
                     &follow,
+                    &AtomicBool::new(false),
                 );
             })
         };
@@ -6125,6 +6266,7 @@ mod tests {
                         heard: Arc::new(Mutex::new(BTreeSet::new())),
                         again_after: crate::sign_in::ASK_AGAIN_AFTER,
                     },
+                    &AtomicBool::new(false),
                 );
             })
         };
@@ -6150,6 +6292,131 @@ mod tests {
         drop(wake);
         reader.join().unwrap();
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// #10724 step 2: with `brain/events` live, the tasks part is read at
+    /// the start and when woken, never on the ten-second timer.
+    #[test]
+    fn with_brain_events_live_news_is_read_when_woken_never_on_the_timer() {
+        let root = std::env::temp_dir().join(format!("task-news-live-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let listener = UnixListener::bind(root.join("request.sock")).unwrap();
+        let (listed, lists) = mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let _ = listed.send(Instant::now());
+                writeln!(stream, "{}", json!({"ok":true,"store_id":"s1","items":[]})).unwrap();
+            }
+        });
+        let (offer, _offered) = mpsc::channel();
+        let (wake, woken) = mpsc::channel();
+        let told_file = root.join("told");
+        let reader = {
+            let (directory, told_file) = (root.clone(), told_file.clone());
+            std::thread::spawn(move || {
+                let shared = Mutex::new(BTreeSet::new());
+                read_forever(
+                    &directory,
+                    &told_file,
+                    &offer,
+                    &woken,
+                    &shared,
+                    &|| Some(now()),
+                    Duration::from_millis(20),
+                    &SignInFollow {
+                        on: false,
+                        slow: false,
+                        heard: Arc::new(Mutex::new(BTreeSet::new())),
+                        again_after: crate::sign_in::ASK_AGAIN_AFTER,
+                    },
+                    &AtomicBool::new(true),
+                );
+            })
+        };
+        // The first read, as the reader starts; then nothing past a timer.
+        lists.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(
+            lists
+                .recv_timeout(READ_EVERY + Duration::from_secs(1))
+                .is_err(),
+            "read on the timer while brain/events is live"
+        );
+        let woke = Instant::now();
+        wake.send(Wake::Settled).unwrap();
+        let read = lists.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(read.duration_since(woke) < Duration::from_secs(1));
+        drop(wake);
+        reader.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// #10724 step 2: each valid `brain/events` message wakes the reader;
+    /// the topic is live while it has a publisher, and its publisher gone
+    /// wakes the reader once more and puts it back on its timer.
+    #[test]
+    fn a_brain_event_wakes_the_reader_and_its_publisher_gone_ends_live() {
+        // A short root: a bus socket's path must fit in a socket address.
+        let root = PathBuf::from(format!("/tmp/lv-brain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let events = bus
+            .subscribe_typed(
+                pai_msgs::BrainEvent::TOPIC,
+                "voice",
+                pai_msgs::BrainEvent::TYPE,
+            )
+            .unwrap();
+        let mut out = bus
+            .publisher_declared(
+                pai_msgs::BrainEvent::TOPIC,
+                &pai_msgs::BrainEvent::declaration(),
+                "tasks",
+            )
+            .unwrap();
+        out.alive().unwrap();
+        let (wake, woken) = mpsc::channel();
+        let stopping = Arc::new(AtomicBool::new(false));
+        let live = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (stopping, live, bus) = (stopping.clone(), live.clone(), bus.clone());
+            std::thread::spawn(move || wake_on_brain_events(events, &bus, &wake, &stopping, &live))
+        };
+        let begun = Instant::now();
+        while !live.load(Ordering::Relaxed) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "never live");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let event = pai_msgs::BrainEvent {
+            store_id: STORE.into(),
+            task: 7,
+            engine: "codex".into(),
+            revision: 3,
+            hand_over: pai_msgs::HandOver::Accepted,
+            result: None,
+        };
+        out.publish_json(1, &event).unwrap();
+        assert_eq!(
+            woken.recv_timeout(Duration::from_secs(5)),
+            Ok(Wake::Settled)
+        );
+        // One that fails its check wakes nothing.
+        out.publish_json(2, &pai_msgs::BrainEvent { task: 0, ..event })
+            .unwrap();
+        assert!(woken.recv_timeout(Duration::from_millis(400)).is_err());
+        drop(out);
+        assert_eq!(
+            woken.recv_timeout(Duration::from_secs(5)),
+            Ok(Wake::Settled)
+        );
+        assert!(!live.load(Ordering::Relaxed));
+        stopping.store(true, Ordering::Relaxed);
+        watcher.join().unwrap();
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// #560: on the bus, a task settled on `tasks/status` wakes the reader
@@ -6466,6 +6733,7 @@ mod tests {
                         heard: Arc::new(Mutex::new(BTreeSet::new())),
                         again_after: crate::sign_in::ASK_AGAIN_AFTER,
                     },
+                    &AtomicBool::new(false),
                 );
             })
         };
