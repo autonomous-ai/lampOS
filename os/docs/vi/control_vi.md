@@ -81,6 +81,9 @@ trỏ đến cùng một thư mục. Việc kiểm tra cgroup không thay đổi
 
 ## Token cho skill run
 
+Trong một bản phát hành, công cụ đẩy skill và bộ nạp skill nhận cả
+`lamp/pause` và `robot/pause` cho cùng một chủ đề, với cùng quyền đọc.
+
 Khi cấp token (`mint`, #6304, `task_yes::KeptYes`), `pai-control` tự băm
 thư mục `/var/lib/pai/skills/<skill>`, hoặc, với tên không có ở đó, thư
 mục của skill được đẩy lên `/var/lib/pai/skills-dev/<skill>`

@@ -978,9 +978,28 @@ const STILL_TOLD: &str = "I'm still doing that.";
 /// not say.
 const AGAIN_TOLD: &str = "Not done: you just did this. Do it again only if they ask for it again.";
 
+// Resolve aliases before comparing grants, indexing state, or subscribing.
+// Keep the original manifest bytes for signature and digest checks.
+fn native_topic<'de, D: serde::Deserializer<'de>>(de: D) -> Result<String, D::Error> {
+    let name = String::deserialize(de)?;
+    Ok(pai_bus::compat::native(&name).to_owned())
+}
+
+fn native_topics<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Vec<String>, D::Error> {
+    let mut names = Vec::<String>::deserialize(de)?;
+    for name in &mut names {
+        let native = pai_bus::compat::native(name);
+        if native != name {
+            *name = native.to_owned();
+        }
+    }
+    Ok(names)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TriggerFile {
+    #[serde(deserialize_with = "native_topic")]
     topic: String,
     /// The trigger's name, which a step's `on` names.
     name: Option<String>,
@@ -1048,6 +1067,7 @@ struct TriggerFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SoonerFile {
+    #[serde(deserialize_with = "native_topic")]
     topic: String,
     field: String,
     above: f64,
@@ -1093,6 +1113,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for SoonersFile<T> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WhileSoonerFile {
+    #[serde(deserialize_with = "native_topic")]
     topic: String,
     field: String,
     above: f64,
@@ -1127,6 +1148,7 @@ struct RiseFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TestFile {
+    #[serde(deserialize_with = "native_topic")]
     topic: String,
     field: Option<String>,
     equals: Option<toml::Value>,
@@ -2032,7 +2054,7 @@ pub struct Permissions {
     /// for a tool's `[again]`, `voice/state` for a routine's quiet gate,
     /// and `schedule/due` or `tasks/status` for a say from the voice's
     /// reminder or task news ([`Skill::reads`]).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "native_topics")]
     pub topics: Vec<String>,
     /// The actions part's functions it may call by name, beyond the
     /// light's own, which `light` gives: a `remind` step's `set_reminder`

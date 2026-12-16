@@ -39,7 +39,7 @@ PRESENCE_TOPICS = ("humans/faces/tracked", "room/stood_up")
 # The topics a push may read, as lamp-skills' `PUSHED_TOPICS` (#3879): presence,
 # and those the protocol's events take with no grant (`time`, `lamp.changed`,
 # `touch`).
-PUSHED_TOPICS = (*PRESENCE_TOPICS, "clock/local", "voice/state", "lamp/pause", "controls/touch")
+PUSHED_TOPICS = (*PRESENCE_TOPICS, "clock/local", "voice/state", "robot/pause", "lamp/pause", "controls/touch")
 # What a push refuses until format 2 lists phrases and classes.
 HEARD_TOPICS = ("voice/heard", "name/heard", "ears/classes")
 # [permissions] keys outside the protocol's grants, refused by a push.

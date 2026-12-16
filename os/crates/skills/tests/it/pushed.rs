@@ -1402,3 +1402,34 @@ fn the_asks_of_a_skill_are_grants_asked_in_the_protocols_order() {
         assert_eq!(names, *asks, "row {at}");
     }
 }
+
+#[test]
+fn both_pause_spellings_load_one_native_trigger_and_grant() {
+    for (topic, grant) in [("robot/pause", "lamp/pause"), ("lamp/pause", "robot/pause")] {
+        let folders = folders();
+        skill(
+            &folders.pushed,
+            "paused",
+            &format!(
+                r#"[[trigger]]
+topic = "{topic}"
+field = "paused"
+equals = true
+[ask]
+policy = "unprompted"
+[permissions]
+topics = ["{grant}"]
+speak = true
+[[do]]
+say = "Paused."
+"#
+            ),
+        );
+        let yes = BTreeSet::new();
+        let (loaded, errors) = load_all_with(&folders.skills, pushed(&folders, &yes));
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].permissions.topics, ["robot/pause"]);
+        assert_eq!(loaded[0].triggers[0].topic, "robot/pause");
+    }
+}

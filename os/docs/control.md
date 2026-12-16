@@ -1383,7 +1383,8 @@ on the lamp that run on their own".
   (`humans/faces/tracked`, `room/stood_up`). The topics the protocol's
   events take with no grant are open to it too: `clock/local`,
   `voice/state`, `robot/pause` and `controls/touch` (pai-skills'
-  `PUSHED_TOPICS`). So a computer can't push a skill that does more than it
+  `PUSHED_TOPICS`). For one release, the push helper and the skill loader
+  also accept `lamp/pause` for the same topic as `robot/pause`. So a computer can't push a skill that does more than it
   may do live.
 - **`hear` and `sound` are refused by a push** (`no_grant`, "waits for
   format 2's phrase and class lists"). In format 1 they are topics

@@ -2916,7 +2916,7 @@ def test_a_push_takes_every_topic_lamp_skills_takes(tmp_path):
     # but `skills` pushes them, and never stricter than the lamp.
     from lampos.push import asks_beyond
 
-    for topic in ("clock/local", "voice/state", "lamp/pause", "controls/touch"):
+    for topic in ("clock/local", "voice/state", "robot/pause", "lamp/pause", "controls/touch"):
         folder = _skill(tmp_path / topic.replace("/", "-"), "open", f'version = "0.1.0"\n[permissions]\ntopics = ["{topic}"]\n')
         assert asks_beyond(folder, ["skills"]) is None
 
