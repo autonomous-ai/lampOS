@@ -50,6 +50,7 @@ pub mod expression;
 pub mod face_repair;
 pub mod faces;
 pub mod facing;
+pub mod friend;
 pub mod full_look;
 pub mod gaze;
 pub mod gaze_worker;
