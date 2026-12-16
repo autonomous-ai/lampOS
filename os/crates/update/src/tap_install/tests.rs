@@ -1491,6 +1491,29 @@ fn grok_is_kept_only_with_its_pinned_sha256() {
     }
 }
 
+/// Kai 15 Dec (#10768): the forwarder refused a tokenless GET (Grok's model
+/// list, sent with `XAI_API_KEY` only) and two chats for a model other than
+/// `deepseek-flash` (its title, summary and suggestion calls). The config
+/// must switch the first off and keep every model slot on the one model.
+#[test]
+fn grok_config_makes_no_request_the_forwarder_refuses() {
+    let config = grok_install::CONFIG_TEXT;
+    for line in [
+        "remote_fetch = false\n",
+        "model_list_refresh = false\n",
+        "title_refresh = false\n",
+        "turn_summary = false\n",
+        "session_recap = false\n",
+        "prompt_suggestions = false\n",
+        "session_summary = \"lamp\"\n",
+        "prompt_suggestion = \"lamp\"\n",
+        "image_description = \"lamp\"\n",
+        "model = \"deepseek-flash\"\n",
+    ] {
+        assert!(config.contains(line), "{line}");
+    }
+}
+
 /// #10734 (the Lead's ruling): Grok signs in through the lamp's forwarder
 /// on its existing Chat Completions route, with the forwarder token given
 /// only in its namespace's environment as `LAMP_HERMES_TOKEN`, named by its
