@@ -4699,7 +4699,10 @@ Preflight and the switch require active `lampos.target` and
 after staging, before it stops writers. This avoids waking an idle product
 or starting a switch that cannot publish fresh health.
 Before staging, the job records activity separately from enablement for
-target members, independent units and installed gateways. Both directions
+target members, independent units and installed gateways. It also tracks
+units pulled in by product `Wants=` directives even without enablement
+links. For example, starting Control must leave the apps folder helper
+idle if it was idle before the switch. Both directions
 start previously active triggers and the start directory before the target,
 then services. Temporary conditions under `/run/systemd/system` prevent
 the target from waking idle members. Enablement links remain unchanged

@@ -76,6 +76,16 @@ pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
     })
 }
 
+// Product Wants= edges can activate units without any enablement link.
+// In particular the apps folder helper is static and remains active after exit.
+const WANTED: [&str; 5] = [
+    "lamp-apps-folders.service",
+    "lamp-apps-manage.socket",
+    "lamp-control.service",
+    "lamp-controls.service",
+    "lamp-waking.service",
+];
+
 impl Baseline {
     // Include target members: a wants link says nothing about the result
     // of its condition. A manually started gateway may have no link at all.
@@ -86,6 +96,7 @@ impl Baseline {
                 let (_, name) = link.split_once('/')?;
                 (name != "lampos.target" && !name.ends_with(".slice")).then(|| name.to_owned())
             })
+            .chain(WANTED.map(str::to_owned))
             .chain(self.variants.iter().map(|v| v.unit().0.to_owned()))
             .collect()
     }

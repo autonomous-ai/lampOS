@@ -733,6 +733,7 @@ mod tests {
             old,
         };
         job.save(&records, Phase::Graph).unwrap();
+        fs::create_dir_all(root.join("run/systemd/system")).unwrap();
         // Empty program inventory cannot complete withdrawal.
         let mut manager = Manager::default();
         let _ring = essentials::ring(&root);

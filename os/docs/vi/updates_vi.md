@@ -305,7 +305,10 @@ Tác vụ kiểm tra lại sau khi chuẩn bị và trước khi dừng các ti�
 báo cáo sức khỏe mới.
 Trước khi chuẩn bị, tác vụ ghi riêng trạng thái hoạt động và
 liên kết kích hoạt của các thành viên target, unit độc lập và cổng tác nhân
-đã cài. Cả hai chiều đều khởi động các bộ kích hoạt và thư mục khởi chạy đã
+đã cài. Tác vụ cũng theo dõi các unit được gọi qua `Wants=` của sản phẩm
+ngay cả khi không có liên kết kích hoạt. Ví dụ, khi khởi động Control,
+nếu dịch vụ tạo thư mục ứng dụng đã dừng trước khi chuyển đổi thì dịch vụ
+này vẫn phải dừng. Cả hai chiều đều khởi động các bộ kích hoạt và thư mục khởi chạy đã
 hoạt động trước target, sau đó đến các dịch vụ. Điều kiện tạm thời trong
 `/run/systemd/system` ngăn target đánh thức thành viên đang dừng. Liên kết
 kích hoạt chỉ đổi tên. Tác vụ kiểm tra cả trạng thái chạy và dừng rồi thử

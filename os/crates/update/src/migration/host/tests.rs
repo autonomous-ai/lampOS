@@ -255,3 +255,30 @@ fn stock_graph_copies_installs_and_reverses_without_guest_preparation() {
     assert!(!root.join("var/lib/pai-setup").exists());
     assert!(!etc.join("pai").exists());
 }
+
+#[test]
+fn capture_covers_product_wants_even_without_enablement_links() {
+    fn wanted<'a>(
+        texts: impl Iterator<Item = &'a str>,
+        prefix: &str,
+    ) -> std::collections::BTreeSet<String> {
+        texts
+            .flat_map(str::lines)
+            .filter_map(|line| line.strip_prefix("Wants="))
+            .flat_map(str::split_ascii_whitespace)
+            .filter_map(|unit| unit.strip_prefix(prefix))
+            .map(|suffix| format!("lamp-{suffix}"))
+            .collect()
+    }
+    let expected = WANTED.map(str::to_owned).into_iter().collect();
+    let (tmp, _, _) = fixture();
+    let originals = catalog::originals(tmp.path()).unwrap();
+    assert_eq!(
+        wanted(originals.values().map(String::as_str), "lamp-"),
+        expected
+    );
+    assert_eq!(
+        wanted(install::PRODUCT.iter().map(|(_, text)| *text), "pai-"),
+        expected
+    );
+}
