@@ -12,9 +12,7 @@ pub(super) fn supervise(
     active: impl FnMut(&mut SessionState, &mut Option<CueSink>) -> Result<()>,
 ) -> Result<()> {
     let progress = crate::onboarding::switched_on(
-        pai_env::var(crate::onboarding::ENVIRONMENT)
-            .ok()
-            .as_deref(),
+        pai_env::var(crate::onboarding::ENVIRONMENT).ok().as_deref(),
         pai_env::var(crate::onboarding::FILE_ENVIRONMENT)
             .ok()
             .as_deref(),

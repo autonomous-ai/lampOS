@@ -15303,9 +15303,7 @@ impl DaysClient {
         let current = Arc::new(Mutex::new(Current::default()));
         let writing = Arc::clone(&current);
         let context = Arc::new(Mutex::new(DaysContext {
-            renew_before_bound: pai_env::var(RENEW_BEFORE_BOUND_ENVIRONMENT)
-                .ok()
-                .as_deref()
+            renew_before_bound: pai_env::var(RENEW_BEFORE_BOUND_ENVIRONMENT).ok().as_deref()
                 == Some("on"),
             ..DaysContext::default()
         }));
@@ -15348,9 +15346,7 @@ impl DaysClient {
             threads: AtomicBool::new(
                 pai_env::var(THREADS_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
-            events: AtomicBool::new(
-                pai_env::var(EVENTS_ENVIRONMENT).ok().as_deref() == Some("on"),
-            ),
+            events: AtomicBool::new(pai_env::var(EVENTS_ENVIRONMENT).ok().as_deref() == Some("on")),
             forget_all: AtomicBool::new(forget_all_on()),
             recall_v2: AtomicBool::new(recall_v2_on()),
             strength: AtomicBool::new(strength_on()),

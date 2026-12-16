@@ -400,9 +400,7 @@ pub fn arguments_from_environment() -> Vec<String> {
     }
     flags.extend(crate::marked::arguments_from_environment());
     if let Some(file) = crate::onboarding::switched_on(
-        pai_env::var(crate::onboarding::ENVIRONMENT)
-            .ok()
-            .as_deref(),
+        pai_env::var(crate::onboarding::ENVIRONMENT).ok().as_deref(),
         pai_env::var(crate::onboarding::FILE_ENVIRONMENT)
             .ok()
             .as_deref(),

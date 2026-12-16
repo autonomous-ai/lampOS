@@ -1,7 +1,7 @@
 //! Installed settings during the one-release prefix transition.
 //! Only a caller using a migrated key opts in. Protected updater keys,
 //! ordinary process variables and old callers keep their original lookup.
-//! Installation rejects conflicting assignments before activating units.
+//! The installer must reject conflicting assignments before activating units.
 
 use std::env::VarError;
 use std::ffi::{OsStr, OsString};
@@ -56,31 +56,54 @@ mod tests {
         }
     }
 
+    // Exercise the public API without mutating the environment of a
+    // multithreaded test process. The child has only synthetic values.
     #[test]
-    fn old_only_and_equal_or_conflicting_assignments() {
-        for value in [None, Some("on"), Some("off"), Some("")] {
-            let actual = lookup("PAI_EXAMPLE".as_ref(), |key| {
-                if key == "PAI_EXAMPLE" {
-                    value.map(OsString::from)
-                } else {
-                    assert_eq!(key, "LAMP_EXAMPLE");
-                    assert_eq!(value, None);
-                    Some("on".into())
-                }
-            });
-            assert_eq!(actual, Some(value.unwrap_or("on").into()));
+    fn installed_settings() {
+        if std::env::var_os("PAI_ENV_TEST_CHILD").is_some() {
+            assert_eq!(var("PAI_MISSING"), Err(VarError::NotPresent));
+            assert_eq!(var("PAI_OLD_ONLY").as_deref(), Ok("old"));
+            assert_eq!(var("PAI_NEW_ONLY").as_deref(), Ok("new"));
+            assert_eq!(var("PAI_EQUAL").as_deref(), Ok("same"));
+            assert_eq!(var("PAI_CONFLICT").as_deref(), Ok("off"));
+            assert_eq!(var("PAI_EMPTY").as_deref(), Ok(""));
+            assert_eq!(var("LAMP_UPDATE_SELF").as_deref(), Ok("old"));
+            assert_eq!(var("STATE_DIRECTORY").as_deref(), Ok("exact"));
+            #[cfg(unix)]
+            {
+                use std::os::unix::ffi::OsStringExt;
+                let binary = OsString::from_vec(vec![0xff]);
+                assert_eq!(var_os("PAI_BINARY"), Some(binary.clone()));
+                assert_eq!(var_os("PAI_BINARY_OLD"), Some(binary.clone()));
+                assert_eq!(var("PAI_BINARY"), Err(VarError::NotUnicode(binary)));
+            }
+            return;
         }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_non_unicode_value_never_retries_the_old_key() {
-        use std::os::unix::ffi::OsStringExt;
-        let binary = OsString::from_vec(vec![0xff]);
-        let actual = lookup("PAI_EXAMPLE".as_ref(), |key| {
-            assert_eq!(key, "PAI_EXAMPLE");
-            Some(binary.clone())
-        });
-        assert_eq!(actual, Some(binary));
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", "tests::installed_settings"])
+            .env_clear()
+            .env("PAI_ENV_TEST_CHILD", "1")
+            .env("LAMP_OLD_ONLY", "old")
+            .env("PAI_NEW_ONLY", "new")
+            .env("LAMP_EQUAL", "same")
+            .env("PAI_EQUAL", "same")
+            .env("LAMP_CONFLICT", "on")
+            .env("PAI_CONFLICT", "off")
+            .env("LAMP_EMPTY", "on")
+            .env("PAI_EMPTY", "")
+            .env("PAI_UPDATE_SELF", "new")
+            .env("LAMP_UPDATE_SELF", "old")
+            .env("STATE_DIRECTORY", "exact");
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            let binary = OsString::from_vec(vec![0xff]);
+            child
+                .env("LAMP_BINARY", "on")
+                .env("PAI_BINARY", &binary)
+                .env("LAMP_BINARY_OLD", &binary);
+        }
+        assert!(child.status().unwrap().success());
     }
 }
