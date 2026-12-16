@@ -60,3 +60,43 @@ vẹn, khóa ngoại và FTS5. Công cụ so sánh lược đồ và từng hàn
 kiểu dữ liệu của mọi bảng, kể cả bảng chỉ mục tìm kiếm. Nếu chỉ khác chỉ mục
 vẫn cần xem xét. Chỉ chia sẻ JSON tổng hợp. Báo cáo riêng có đường dẫn và
 mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần thử lại thành công.
+
+### Ngắt tại từng lần ghi nhật ký trên máy thử
+
+Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có thể bỏ đi,
+với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
+`python3 guest_cuts.py plan` để liệt kê 248 trường hợp. Mỗi bản gốc có bốn
+loại lỗi tại 12 lần ghi khi chuyển và 19 lần ghi khi quay lại theo năm
+đường khôi phục. Công cụ theo dõi đổi tên tệp, dừng tiến trình con, đồng bộ
+thư mục nhật ký rồi kiểm tra bản phát hành và bản ghi tiếp theo. Dấu xác
+nhận đồ thị và tài khoản phân biệt ba lần ghi Verified. Nếu mất sự kiện
+hoặc nhiều sự kiện gộp lại thì chưa có bằng chứng.
+
+Trên máy chủ chạy `python3 guest_matrix.py run CASE PIN OUT DRIVER`. Dùng
+`all` thay CASE để dừng khi gặp trường hợp đầu tiên chưa đạt. DRIVER là
+bộ gọi máy ảo cục bộ ngoài Git, nhận `STAGE CASE PIN NONCE SEED`. Để tạo
+đĩa mồi thủ công, chạy `python3 guest_matrix.py seed STAGE CASE PIN NONCE SEED`
+với NONCE mới gồm 32 chữ số thập lục phân viết thường cho mỗi bản sao.
+Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi lần khởi động.
+
+1. `cut` dùng bản sao mới đã xác nhận, chạy kiểm tra và chuyển bằng trình
+   cập nhật thật. Ngắt điện máy ảo khi nhận sự kiện `boundary` tương ứng
+   qua cổng nối tiếp. Với lỗi khác, cấp phát tạm trên đĩa gốc tới ENOSPC
+   (tối đa 16 GiB), phủ tệp bộ nhớ hỏng chỉ đọc hoặc gây lỗi trước khi dịch
+   vụ bộ nhớ chạy. Không sửa biên nhận. Phải thấy tác vụ thất bại.
+2. `recover` khởi động lại chính đĩa đó, đợi tự khôi phục rồi tắt máy. Chỉ
+   yêu cầu quay lại thủ công nếu đã hoàn tất chuyển và có biên nhận kept.
+3. `audit` dùng máy quan sát Linux riêng. Gắn đĩa gốc và đĩa đã khôi phục
+   chỉ đọc tại `/mnt/before` và `/mnt/after`, không phát lại nhật ký.
+   Giữ ảnh đĩa đã khôi phục trước khi thử lại.
+4. `retry` dùng chính đĩa vừa kiểm tra và cùng bản đã ký. Trình cập nhật phải
+   chấp nhận và chuyển thành công. Mọi khác biệt đã ghi vẫn cần xem xét.
+
+Chỉ chuyển các dòng JSON `PAI-CUT ` đầy đủ ra stdout. Sau khi tắt máy thêm
+một dòng có `event=host`, `case`, `nonce`, `envelope_sha256`, `stage`,
+`offline=true` và `disk` (SHA-256 của mã riêng cố định của bản sao).
+Bước cut thêm hai giá trị logic `fresh`, `power_cut`. Bước audit thêm
+`snapshot`, bước retry thêm `before_boot`, cùng là SHA-256 của ảnh đĩa thô
+sau khôi phục. Kiểm tra mã thoát máy ảo và phiên nối tiếp. Giữ kín stderr.
+Mã 1 báo khác biệt, kể cả khi thử lại thành công. Mã 2 báo thiếu bằng chứng.
+Tạo đĩa mồi hay chạy mô phỏng chưa chứng minh máy ảo đạt.

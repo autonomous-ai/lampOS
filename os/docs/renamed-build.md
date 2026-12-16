@@ -58,3 +58,46 @@ keys and FTS5 and compares schema and typed rows for every table, including
 search index tables. An index-only difference still needs review. Only share
 the aggregate JSON. Private reports contain paths and digests. A matching
 inventory alone does not prove the fault occurred or that the retry completed.
+
+### Journal cuts on the bench
+
+After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
+bench media above. Never run these faults on a lamp. In `os/tools` run
+`python3 guest_cuts.py plan` for 248 cases. Each baseline crosses four
+faults with 12 forward publications and 19 undo publications across early,
+partial-copy, precommit, committed and explicit rollback paths. The observer
+watches directory renames, stops its child, syncs the journal directory and
+checks the exact release and next record. Graph and account seals distinguish
+the three Verified writes. A missed or coalesced event leaves a gap.
+
+Run `python3 guest_matrix.py run CASE PIN OUT DRIVER` on the host. Use
+`all` for CASE to stop at the first held row. DRIVER is the bench's local
+launcher adapter, outside Git. It receives `STAGE CASE PIN NONCE SEED`.
+For manual ISO preparation, use
+`python3 guest_matrix.py seed STAGE CASE PIN NONCE SEED` with a fresh
+32-character lowercase hex nonce per clone. Mount SEED read-only at
+`/media/seed` and invoke its `check.sh` as root on each boot.
+
+1. `cut` starts a fresh confirmed clone and the production admission and
+   switch. On a power row, cut VM power at the matching `boundary` serial
+   event. Otherwise the guest uses a temporary allocation on the root disk
+   (16 GiB cap, confirm ENOSPC), a read-only invalid memory file overlay,
+   or a runtime memory service pre-start failure. No fixture edits a receipt.
+   An injection without an observed job failure cannot pass.
+2. `recover` boots the same disk. Wait for automatic rollback. Only a
+   completed kept switch uses explicit offline reversal. Power down.
+3. `audit` boots a separate Linux observer. Mount the original and recovered
+   disks read-only at `/mnt/before` and `/mnt/after` with journal replay
+   disabled. Preserve the recovered disk snapshot before retrying.
+4. `retry` boots the audited working disk with the same signed release.
+   The installed updater must admit and complete the switch again. A
+   successful retry never clears an inventory difference.
+
+Relay only complete `PAI-CUT ` JSON lines to stdout. After shutdown append
+one such line with `event=host`, `case`, `nonce`, `envelope_sha256`, `stage`,
+`offline=true` and `disk` (stable SHA-256 of the unique working clone ID).
+For cut include booleans `fresh` and `power_cut`. For audit include `snapshot`
+and for retry `before_boot`, both SHA-256 of the same raw recovered disk.
+The adapter must check VM exits and serial identity. Keep stderr private.
+Exit 1 holds on drift even after retry. Exit 2 means incomplete evidence.
+No guest result follows from seed generation or simulator tests.
