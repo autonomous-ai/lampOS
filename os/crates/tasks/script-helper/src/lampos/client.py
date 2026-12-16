@@ -182,7 +182,7 @@ def _run_token() -> str | None:
 
 def _socket_path(path: str | None, key: str, legacy: str, default: str) -> str:
     """Only fall back for a missing default. Never retry a configured peer or a refused grant."""
-    configured = path or os.environ.get(key) or os.environ.get(legacy)
+    configured = path or os.environ.get(key, os.environ.get(legacy))
     if configured:
         return configured
     try:

@@ -65,6 +65,14 @@ def test_default_paths_and_explicit_overrides(monkeypatch, part, leaf):
     assert client._socket_path(None, key, legacy, new) == old
     present.add(new)
     assert client._socket_path(None, key, legacy, new) == new
+    monkeypatch.setenv(legacy, "/stale-choice.sock")
+    monkeypatch.setenv(key, "")
+    assert client._socket_path(None, key, legacy, new) == new
+    assert client._socket_path("/explicit", key, legacy, new) == "/explicit"
+    present.remove(new)
+    assert client._socket_path(None, key, legacy, new) == old
+    present.add(new)
+    monkeypatch.delenv(key)
     monkeypatch.setenv(legacy, old)
     assert client._socket_path(None, key, legacy, new) == old
     monkeypatch.setenv(key, new)
