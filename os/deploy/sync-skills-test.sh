@@ -25,15 +25,16 @@ check "a dry run lists startle and reminders to add" '[[ $out == *"add: startle/
 check "a dry run writes nothing" '[[ ! -e $D ]]'
 check "a dry run says so" '[[ $out == *"dry run: nothing written"* ]]'
 
-# Applied: every product skill's files, no tests, the off line on off skills, 0644 files.
+# Applied: every product skill's files, no tests, no parked skills, 0644 files.
 out=$(sync --apply)
 check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/reminders/SKILL.md && -f $D/welcome-back/lights/warm_glow.toml ]]'
 check "a written file is the repo's own" 'cmp -s "$D/reminders/skill.toml" "$REPO/skills/reminders/skill.toml"'
 check "no tests folder is written" '[[ -z $(find "$D" -path "*/tests*") ]]'
 check "a skill not in the product is not written" '[[ ! -e $D/desk-tutor && ! -e $D/guard-mode ]]'
-check "an off skill gets the off line above its skill.toml" '[[ $(head -n 2 "$D/light-out/skill.toml") == "$OFF_LINE" ]]'
-check "an off skill is otherwise its own file" 'cmp -s <(tail -n +3 "$D/light-out/skill.toml") "$REPO/skills/light-out/skill.toml"'
-check "bedtime-morning is written off by its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'
+for skill in light-out smoky-air feelings room-temperature room-humidity; do
+  check "$skill is absent from a fresh sync" '[[ ! -e $D/$skill ]]'
+done
+check "bedtime-morning keeps its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'
 check "files are 0644 and folders 0755" '[[ $(mode "$D/startle/skill.toml") == 644 && $(mode "$D/startle") == 755 ]]'
 check "nothing is left unpacked beside the folder" '[[ -z $(find "$T" -maxdepth 1 -name ".sync-skills.*") ]]'
 
@@ -54,11 +55,20 @@ check "apply puts the changed file back" 'cmp -s "$D/reminders/SKILL.md" "$REPO/
 check "apply never deletes a stray file" '[[ $(cat "$D/startle/notes.md") == mine ]]'
 check "apply never touches a skill the person installed" '[[ $(cat "$D/my-own-skill/skill.toml") == mine ]]'
 
-# An off skill (the off line) turned on on the lamp stays on.
+# An older revision still needs its prefix and keeps a manual turn-on.
+D=$T/legacy
+git -C "$REPO" show 024e83e616:skills/light-out/skill.toml >"$T/legacy-light-out"
+sync --rev 024e83e616 --apply >/dev/null
+check "an off skill gets the off line above its skill.toml" '[[ $(head -n 2 "$D/light-out/skill.toml") == "$OFF_LINE" ]]'
+check "an off skill is otherwise its own file" 'cmp -s <(tail -n +3 "$D/light-out/skill.toml") "$T/legacy-light-out"'
+
 tail -n +3 "$D/light-out/skill.toml" >"$T/on" && cp "$T/on" "$D/light-out/skill.toml"
-out=$(sync --apply)
+out=$(sync --rev 024e83e616 --apply)
 check "an off skill turned on is said kept on" '[[ $out == *"kept on: light-out"* ]]'
-check "an off skill turned on is written without the off line" 'cmp -s "$D/light-out/skill.toml" "$REPO/skills/light-out/skill.toml"'
+check "an off skill turned on is written without the off line" 'cmp -s "$D/light-out/skill.toml" "$T/legacy-light-out"'
+
+sync --apply >/dev/null
+check "a current sync preserves an earlier manual trial" 'cmp -s "$D/light-out/skill.toml" "$T/on"'
 
 # Use the last revision before Bedtime and Morning shipped enabled.
 D=$T/disabled

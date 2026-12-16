@@ -1443,9 +1443,8 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   `lamp-product-skills` beside the binaries: JSON (`lampos-skills/1`) of
   every file of each `install::PRODUCT_SKILLS` folder but its `tests/` and
   hidden files, each as text, the bundle at most 1 MiB and 256 files
-  (`product_skills::MOST_BYTES`, `MOST_FILES`); the `skill.toml` of each of
-  `install::PRODUCT_SKILLS_OFF` with `enabled = false` above it
-  (`install::OFF_LINE`), as install writes it. It is listed in the manifest's
+  (`product_skills::MOST_BYTES`, `MOST_FILES`). Install and the bundle use
+  each included skill’s own enabled `skill.toml`. It is listed in the manifest's
   `files` with its SHA-256 and size, as a binary is, so it is signed with
   the manifest. No field is added to the manifest: it denies unknown
   fields, so a new one would make every older updater refuse every build.
@@ -1476,7 +1475,7 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   written whole beside and renamed, 0644, read never through a link). One
   the lamp turned off again takes it out. A file a build wrote on (a build
   before shipped the skill on, then this one ships it off, as
-  `PRODUCT_SKILLS_OFF` does) is the build's, not a choice: it goes off
+  older builds with `PRODUCT_SKILLS_OFF` did) is the build's, not a choice: it goes off
   unless `on` names it (the app's turn-on, `skills.on`, which writes the
   name in `on` even when the file is already on, so an app off then on is
   kept).
