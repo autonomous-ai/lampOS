@@ -34,6 +34,8 @@ MCP lists `robot_*` tools and accepts existing `lamp_*` calls with the same perm
 
 The simulator and bridge set both `PAI_APP` and `LAMP_APP` so `pai.deployed()` works with either name.
 
+`pai say` on the simulator speaks with your computer's own speech (`say`, `espeak-ng`, `espeak` or `spd-say`) and Mirror shows the words. It stays silent in CI, with nobody at a terminal, or with `PAI_SIM_SPEAKER=silent`.
+
 ## 0.1.113rc3 · release candidate 3
 
 - `pai skill push` explains how to check readiness. The kit simulator says when a pushed skill is stored but cannot run.

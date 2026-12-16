@@ -1,4 +1,4 @@
-"""``pai sim``'s lines of what the simulated robot does, since nothing moves or speaks: a gesture or
+"""``pai sim``'s lines of what the simulated robot does, since nothing moves (and it may be silent): a gesture or
 move it plays or drops, what it says, and its light as it changes. Devx round 3 (8 Dec): three
 developers could not see it nod."""
 

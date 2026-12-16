@@ -70,12 +70,15 @@ def start(options: Sequence[str]) -> tuple[dict, bool]:
     log = folder() / "sim.log"
     try:
         (folder() / "sim.json").unlink(missing_ok=True)
+        from . import sim_voice  # websockets' server: only here
+
         with open(log, "w", encoding="utf-8") as out:
             os.chmod(log, 0o600)
             child = subprocess.Popen(
                 [sys.executable, "-m", "pai", "--json", "sim", *options],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                env={**os.environ, "PYTHONUNBUFFERED": "1", "LAMP_SIM_BACKGROUND": "1"},
+                env={**sim_voice.child_environ(os.environ, sim_voice.at_a_terminal()),
+                     "PYTHONUNBUFFERED": "1", "LAMP_SIM_BACKGROUND": "1"},
                 start_new_session=True,  # no hang-up from the terminal reaches it
                 pass_fds=(held,),  # it keeps the lock for as long as it lives
             )

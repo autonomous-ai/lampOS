@@ -1031,12 +1031,13 @@ def _sim(args: argparse.Namespace) -> int:
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
     lamp's clock), the ring's word on each light and what it draws, the agent (think slow) and
     the apps (pai deploy's programs, run here as the bridge runs them, ended with it), each taking
-    a robot's time unless --fast. Nothing moves or speaks. It prints the line that
+    a robot's time unless --fast. Nothing moves; what it is told to say, this computer's own
+    speech says when someone is at the terminal (sim_voice). It prints the line that
     points pai and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any robot; the owner, 3 Dec: "pai fake sounds weird")."""
     if args.what or args.background:
         return _sim_background(args)
-    from . import sim_background, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
+    from . import sim_background, sim_senses, sim_services, sim_shows, sim_voice, testing  # websockets' server: only here
 
     # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
@@ -1072,6 +1073,8 @@ def _sim(args: argparse.Namespace) -> int:
     # What pai mirror opens: Mirror, the kit's own unless --mirror, so it shows the robot in 3D (the
     # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
     bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else testing.mirror_pages()), _SIM_PAGE
+    speaks = None if args.fast else sim_voice.speaker(os.environ, sim_voice.at_a_terminal())
+    sim_voice.attach(bridge, speaks)
     at = f"127.0.0.1:{bridge.port}"
     with contextlib.suppress(ValueError):  # not the main thread: whoever runs it ends it
         signal.signal(signal.SIGTERM, signal.default_int_handler)  # pai sim stop ends it as Ctrl-C does
@@ -1084,7 +1087,8 @@ def _sim(args: argparse.Namespace) -> int:
                   "body/limits), the ring's word on lights, think fast and slow, pai deploy's programs, "
                   + ("at once" if args.fast else "in a robot's time")
                   + ("; its body drops every gesture and move" if args.drop else "")
-                  + "; nothing moves or speaks: what it would do is written here, and pai mirror shows it in 3D. "
+                  + "; nothing moves" + ("; it says its words with this computer's speech" if speaks else " or speaks")
+                  + ": what it would do is written here, and pai mirror shows it in 3D. "
                   "Ctrl-C ends it",
                   file=sys.stderr, flush=True)
             if taken:
