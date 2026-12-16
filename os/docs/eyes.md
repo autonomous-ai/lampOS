@@ -1098,6 +1098,22 @@ second row and column. In office light the camera holds it near 120.
 
     The seconds seen were the same for each. Without the plain try, the
     name lapsed for 152 to 272 s.
+- **What the area means add** (lamp-vision-evals `data/dim-detector-20261216`,
+  a Python copy of this path over the same darkened recordings, the looks in
+  order with the print tries; its lift-by-sample rows agree with
+  `dim_score`'s within 3 seconds): seconds seen of 150, the lifted picture
+  by one sample against by area means.
+
+  | Mean luma | 25 | 15 | 10 | 6 |
+  |---|---|---|---|---|
+  | 3.5 times the camera's noise | 149 → 148 | 146 → 147 | 143 → 147 | 94 → 140 |
+  | the camera's own noise | 150 → 150 | 149 → 149 | 148 → 148 | 146 → 146 |
+
+  - Empty seconds with a face: as before, 1 of 75 at luma 25 in the
+    camera's own noise, none elsewhere.
+  - DARK FACE and MPIIFaceGaze: as before. DARK FACE's crops are already
+    the picture's size, so their area means are the picture; MPIIFaceGaze's
+    3,651 are all found, with no false face.
 
 ## Required face setup trial (#8971)
 
