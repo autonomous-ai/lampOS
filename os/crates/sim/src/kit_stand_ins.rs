@@ -4,7 +4,7 @@
 //! - think fast: one fixed line on `DIR/tasks/think.sock`, after the 0.8 s a model takes.
 //! - think slow: `DIR/tasks/{request,voice}.sock` keep a task that is queued, starting, working and, after 3 s, answered with one fixed
 //!   plan, so the real bridge publishes its own `think/slow/events`. Not with `--tasks` or `--tasks-outside`, which own `request.sock`.
-//! - who is there: `RUN/lampos-eyes/who.sock` answers as eyes that know nobody (tools/virtual-lamp/who-standin.mjs). Not while
+//! - who is there: `RUN/pai-eyes/who.sock` answers as eyes that know nobody (tools/virtual-lamp/who-standin.mjs). Not while
 //!   `--faces=who` recognises: this lamp then keeps faces, and the kit's door, which asks no pairing, is not led to them.
 //! - the camera: with none asked for, `pai sim`'s still test picture ([`test_card`]), which pai-sim's stand-in eyes say on `camera/image` while
 //!   the kit asks for the camera (eyes.rs `Frames::with_card`), so the kit's `camera/jpeg` shows it, and every other reader of the lamp's camera
@@ -227,7 +227,7 @@ fn who_answer(line: &str) -> Value {
 
 /// `eyes/who` for the kit: eyes that know nobody, in the kit's own run folder.
 pub fn who(run: &Path) -> io::Result<()> {
-    serve(run.join("lampos-eyes/who.sock"), 4096, who_answer)
+    serve(run.join("pai-eyes/who.sock"), 4096, who_answer)
 }
 
 /// The test picture's bytes: `CARD` in `sim_senses.py`, base64 in quoted pieces.
@@ -324,7 +324,7 @@ mod tests {
         let run = folder("who");
         fs::create_dir_all(run.join("pai-eyes")).unwrap();
         who(&run).unwrap();
-        let socket = run.join("lampos-eyes/who.sock");
+        let socket = run.join("pai-eyes/who.sock");
         assert_eq!(ask(&socket, r#"{"who":true}"#), json!({"who": null}));
         assert_eq!(ask(&socket, r#"{"list":true}"#), json!({"people": []}));
         let refused = ask(&socket, r#"{"remember":"A"}"#);

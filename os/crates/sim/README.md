@@ -41,13 +41,14 @@ shown on the room's front wall while a program is looking (`pai mirror`'s camera
 OSMesa on Linux (`libegl1` or `libosmesa6`); without, the physics still runs. On macOS the drawing is not yet tried on
 a real Mac (a CI runner, with no GPU, cannot).
 
-CI (`.github/workflows/lampos-sim-bundle.yml`) packs `lamp-sim`, `lamp-body`, `lamp-control`,
-`lamp-bridge`, `lamp-skills`, `lamp-actions`, `lamp-phonon`, `lamp-ears`, `lamp-name`, `lamp-tasks`, `lamp-schedule`, `lamp-expression` and `lamp-controls`, with the skills a lamp gets, and runs the unpacked bundle. When a kit release (`physical-ai-*`)
-is published, it builds the two bundles from the release's commit, which must be on `main`, and
-attaches them with their `.sha256`; run by hand with a tag, it attaches the bundles from `main` to that kit
-release. The script takes the bundle of the highest kit version that has one and checks it against
-that checksum. A release published before this has none: until one does, the script says so. Linux
-x86_64 measured on 10 Dec: 76 MB unpacked, 29 MB to download, up with the kit in about 1.1 s
+CI builds `pai-sim` and its parts for macOS arm64 and Linux x64, packs
+the lamp's built-in skills and runs the unpacked kit. Before publication,
+[stage the bundles](../../../sdk/RELEASE.md#stage-the-full-virtual-lamp-before-publishing)
+on a `physical-ai-sdk-<version>` draft pinned to the same commit on main.
+The launcher selects the highest public kit version with a bundle and
+checks the download against its SHA-256. Drafts are invisible to signed-out users.
+
+Linux x86_64 measured on 10 Dec: 76 MB unpacked, 29 MB to download, up with the kit in about 1.1 s
 (sdk/tests/native-sim-phonon-2026-12-10.txt). A
 bundle you already have: `os/tools/native-sim.sh lamp-sim-linux-x64.tar.gz`.
 
