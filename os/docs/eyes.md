@@ -1000,21 +1000,31 @@ second row and column. In office light the camera holds it near 120.
   | Work | lamp-6baf | This Mac (loaded) |
   |---|---|---|
   | Every look: the luma, and whether the light is due | 91 us | 24 us |
-  | A lifted look, besides: the lifted copy | 0.7 ms as first written (a copy, then a pass); now one pass | 0.03 ms |
-  | Saying `eyes/light`, once a second | not yet measured there | 0.35 ms |
+  | A whole look in full light with a face, as the look loop makes it, against the base's: the luma, the clocks, whether the light is due, what asks for a print and the look's order, around one stand-in detector | not yet measured there | +24 us |
+  | A lifted look, besides: the lifted copy | 0.7 ms as first written (a copy, then a pass); now one pass | 0.05 ms |
+  | Saying `eyes/light`, once a second | not yet measured there | 0.31 ms |
 
   - No detector run and no NPU ask is added: a lifted look takes a plain
     look's place.
-  - **In normal light** that is about 0.3 ms of a second at 3 looks a
-    second, plus the saying: well under 0.1% of a core.
+  - **In normal light** the whole added path is the luma: about 0.3 ms of a
+    second at 3 looks a second, plus the saying. That is 0.04 points of a
+    core on this Mac; on the lamp's cores, with the luma's 91 us there and
+    the saying taken at the luma's ratio (3.8 times the Mac's), about 0.15.
   - **In the dark,** at most 4 lifted looks a second add about 3 ms: about
     0.3% of a core.
   - **Measured against the base** on lamp-6baf (15 Dec 16:35, a lit room,
     so no lifted look ran): +0.3 and +0.9 points of a core with no face in
-    view, and +4.1 to +8.2 with a face. The base's block ran first and the
-    branch's second, so the board's warming and the room's speech (which
-    drives Light-ASD) fell on the branch alone. The kit now runs base,
-    branch, branch, base, and keeps the board's temperature and clock.
+    view, and +4.1 to +8.2 with a face. The change's own work does not
+    explain it: it runs on every look, face or not, and is a hundredth of
+    that. The difference came only with a face, when Light-ASD reads, and
+    lamp-npu, which runs Light-ASD's encoders, rose with it (+0.2 to +0.6
+    points, none without a face). The base's block ran first and the
+    branch's second, so the room's speech (which drives Light-ASD) and the
+    board's warming fell on the branch alone. The lamp kit now runs base,
+    branch, branch, base, keeps the board's temperature and clock and
+    Light-ASD's and the speech detector's minute lines, and splits the
+    eyes' CPU by thread, judging lamp-eyes without Light-ASD's and the
+    speech detector's threads.
 - **What it gains** (lamp-vision-evals `data/dim-light-20261215`, the
   eyes' own path offline, YuNet under tract standing in for the NPU's):
   - **Desk recordings darkened in software** (150 seconds with someone at
@@ -1026,7 +1036,10 @@ second row and column. In office light the camera holds it near 120.
     | without | 148 | 145 | 140 | 79 |
     | with | 150 | 149 | 148 | 146 |
 
-    With three and a half times that noise, 116 become 143 at luma 10.
+    With three and a half times that noise, 113 become 143 at luma 10, and
+    10 become 91 at luma 6. Measured again on 16 Dec with the code as it
+    is (`dim_score`'s `lifted`, the looks in order with the print tries):
+    the same figures in the camera's own noise, and DARK FACE the same.
   - **DARK FACE's night photos** framed as at the desk, a plain look then a
     lifted one: 1,418 of 4,000 found without it, 2,643 with it.
   - **MPIIFaceGaze's dim webcam photos** (faces lit by the screen): 3,649
