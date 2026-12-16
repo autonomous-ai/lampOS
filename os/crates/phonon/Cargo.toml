@@ -16,6 +16,8 @@ name = "lamp-phonon"
 path = "src/main.rs"
 
 [dependencies]
+lamp-bus = { path = "../bus" }
+serde_json.workspace = true
 sha2.workspace = true
 lamp-msgs = { path = "../msgs" }
 # The HTTPS client (`lamp_update::fetch`): only https, bounded, behind a
@@ -32,6 +34,7 @@ xn = "=0.2.15"
 rustix = { version = "=1.1.5", features = ["thread"] }
 
 [dev-dependencies]
+lamp-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 
 [lints]

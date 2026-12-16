@@ -2,6 +2,8 @@
 //! systemd hands over), one answer line on standard output.
 //! `lamp-apps-manage start-all`: the boot start. Both run only with `LAMP_STORE_APPS=on`
 //! in their own environment (a list excepted).
+mod helper_service;
+
 use lamp_apps::{
     ask::{MOST_LINE, Parts, answer, answer_door, build_sequence},
     client::AdminYes,
@@ -27,6 +29,57 @@ fn on() -> bool {
     std::env::var(SWITCH).as_deref() == Ok("on")
 }
 
+fn owner_uid() -> u32 {
+    std::fs::read_to_string("/etc/passwd")
+        .ok()
+        .and_then(|p| uid_in(&p, "lampos"))
+        .unwrap_or(u32::MAX)
+}
+
+fn manage(
+    layout: &Layout,
+    skills: &mut SkillsFolder,
+    owner: u32,
+    door: bool,
+    line: &str,
+) -> Result<serde_json::Value, String> {
+    let build = std::fs::read_to_string(BUILD)
+        .ok()
+        .and_then(|t| build_sequence(&t));
+    // The Store's keys as the product has them: the build's, else the factory's.
+    let reader = SkillsReader {
+        keys: lamp_skills::package::store_keys(
+            std::path::Path::new(SKILLS),
+            std::path::Path::new(lamp_skills::package::STORE_KEY),
+        )
+        .unwrap_or_default(),
+    };
+    let mut fx = RealEffects;
+    let mut yes = AdminYes::product();
+    let mut parts = Parts {
+        layout,
+        fx: &mut fx,
+        skills,
+        yes: &mut yes,
+        reader: &reader,
+        staged_owner: owner,
+        build,
+    };
+    if on()
+        && let Err(why) = launcher::ensure(layout)
+    {
+        return Err(format!("the launcher: {why}"));
+    }
+    // lamp-control asks only the door's verbs, and they are asked by nobody else.
+    let said = if door {
+        answer_door(on(), line, &mut parts)
+    } else {
+        answer(on(), line, &mut parts)
+    };
+
+    Ok(said)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let layout = Layout::product();
@@ -34,14 +87,18 @@ fn main() -> ExitCode {
         skills: SKILLS.into(),
     };
     match args.first().map(String::as_str) {
+        Some("service") if args.len() == 1 => match helper_service::serve(&layout, &mut skills) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("lamp-apps-manage: service: {error}");
+                ExitCode::FAILURE
+            }
+        },
         Some("asked") => {
             // Only lamp-cloud and the voice, always, and lamp-control for a paired computer's
             // pushed apps alone: by their cgroup and their user, before a byte is read. There is
             // no switch, flag or variable that skips this.
-            let owner = std::fs::read_to_string("/etc/passwd")
-                .ok()
-                .and_then(|p| uid_in(&p, "lampos"))
-                .unwrap_or(u32::MAX);
+            let owner = owner_uid();
             let peer = peer_of(std::io::stdin());
             let asker = peer
                 .as_ref()
@@ -72,39 +129,12 @@ fn main() -> ExitCode {
                 println!("{}", json!({"refused": "no request read"}));
                 return ExitCode::FAILURE;
             }
-            let build = std::fs::read_to_string(BUILD)
-                .ok()
-                .and_then(|t| build_sequence(&t));
-            // The Store's keys as the product has them: the build's, else the factory's.
-            let reader = SkillsReader {
-                keys: lamp_skills::package::store_keys(
-                    std::path::Path::new(SKILLS),
-                    std::path::Path::new(lamp_skills::package::STORE_KEY),
-                )
-                .unwrap_or_default(),
-            };
-            let mut fx = RealEffects;
-            let mut yes = AdminYes::product();
-            let mut parts = Parts {
-                layout: &layout,
-                fx: &mut fx,
-                skills: &mut skills,
-                yes: &mut yes,
-                reader: &reader,
-                staged_owner: owner,
-                build,
-            };
-            if on()
-                && let Err(why) = launcher::ensure(&layout)
-            {
-                println!("{}", json!({"refused": format!("the launcher: {why}")}));
-                return ExitCode::FAILURE;
-            }
-            // lamp-control asks only the door's verbs, and they are asked by nobody else.
-            let said = if door {
-                answer_door(on(), &line, &mut parts)
-            } else {
-                answer(on(), &line, &mut parts)
+            let said = match manage(&layout, &mut skills, owner, door, &line) {
+                Ok(reply) => reply,
+                Err(why) => {
+                    println!("{}", json!({"refused": why}));
+                    return ExitCode::FAILURE;
+                }
             };
             println!("{said}");
             ExitCode::SUCCESS
@@ -200,7 +230,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         _ => {
-            eprintln!("usage: lamp-apps-manage asked | start-all | folders | run NAME");
+            eprintln!("usage: lamp-apps-manage asked | service | start-all | folders | run NAME");
             ExitCode::from(2)
         }
     }

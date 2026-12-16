@@ -1,4 +1,6 @@
 //! `lamp-setup`: a lamp's first boot and its way back there (#806).
+mod helper_service;
+
 use lamp_bus::Bus;
 use lamp_msgs::TouchEvent;
 use lamp_setup::{
@@ -55,7 +57,7 @@ usage: lamp-setup COMMAND [OPTIONS]
   kit check
       Read-only, for the bridge unit: succeeds only for a valid root-owned
       Connect SDK developer.conf (0644). Missing or invalid means off.
-  change --config FILE [--bus-root PATH] [--enable]
+  change|change-service --config FILE [--bus-root PATH] [--enable]
       Root's helper for changes after setup (#1959): one request line on
       standard input from lamp-cloud, a name or the time zone, checked and
       written with setup's own writers; one reply line on standard output.
@@ -255,8 +257,8 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
             }
         };
     }
-    if command == "change" {
-        return change(given);
+    if command == "change" || command == "change-service" {
+        return change(given, command == "change-service");
     }
     if command == "wifi" {
         return wifi_change(given);
@@ -715,7 +717,10 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
 
 /// `change`: one request from `lamp-cloud`, on the socket systemd hands
 /// over as standard input and output (`lamp-setup-change@.service`).
-fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
+fn change(
+    given: impl Iterator<Item = String>,
+    service: bool,
+) -> Result<bool, Box<dyn std::error::Error>> {
     use lamp_setup::change;
     use std::io::{BufRead, Write};
     let (mut options, enabled) = options(given)?;
@@ -725,6 +730,9 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         return Err("change takes --config, --bus-root and --enable".into());
     }
     let config = serve_config(&config_path)?;
+    if service {
+        return helper_service::serve(config_path, bus_root, enabled);
+    }
     // Only lamp-cloud may ask on the socket, as for the keys, lamp-skills
     // for the unplug's turn-off alone (#5747), and lamp-voice for the
     // language or the voice asked out loud alone: any other peer is refused
@@ -785,13 +793,26 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         );
         return Ok(true);
     }
+    apply_change(line, config, enabled, bus_root, |reply| {
+        if change::reply_sent(&mut io::stdout().lock(), reply) {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+    })
+}
+
+fn apply_change(
+    line: String,
+    config: lamp_setup::serve::Config,
+    enabled: bool,
+    bus_root: Option<String>,
+    send: impl FnOnce(&serde_json::Value) -> io::Result<()>,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    use lamp_setup::change;
     let records = lamp_update::records::Records::new(PathBuf::from(lamp_update::install::RECORDS));
     if let Some((power, reply, lock)) = change::power(&line, enabled, &records) {
-        {
-            let mut out = io::stdout().lock();
-            writeln!(out, "{reply}")?;
-            out.flush()?;
-        }
+        send(&reply)?;
         eprintln!("lamp-setup: change: {power:?} asked: {reply}");
         let Some(lock) = lock else {
             return Ok(true);
@@ -841,11 +862,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         &mut change::Clock::default(),
         &mut change::System,
     ) {
-        {
-            let mut out = io::stdout().lock();
-            writeln!(out, "{refused}")?;
-            out.flush()?;
-        }
+        send(&refused)?;
         if let Some(why) = refused.get("refused") {
             eprintln!("lamp-setup: change refused: {}", why.as_str().unwrap_or(""));
         }
@@ -873,9 +890,8 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             &mut change::Clock::default(),
         ),
     };
-    // A caller gone before the reply (it timed out, or its link dropped)
-    // never stops what follows: a change written still gets its restart.
-    if !change::reply_sent(&mut io::stdout().lock(), &reply) {
+    // Once written, a setting still needs its restart if the caller went away.
+    if send(&reply).is_err() {
         eprintln!("lamp-setup: change: the reply was not taken; the change goes on");
     }
     // What was changed, never the value: the journal is not the person's.

@@ -14,6 +14,8 @@ macro_rules! eprintln {
     };
 }
 
+mod helper_service;
+
 use lamp_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use lamp_msgs::{
     BodyGesture, Decision, GestureState, Hand, LampDid, Light, LightOutranked, LightReached,
@@ -56,7 +58,7 @@ const USAGE: &str = "usage: lamp-skills [--dir DIR] [--bus-root DIR] [--gaze-soc
                      lamp-skills remove [--dir DIR] [--state-dir DIR] NAME\n       \
                      lamp-skills list [--refusals] [--dir DIR]\n       \
                      lamp-skills pack [--out DIR] [--key-file PRIVATE [--author]] SKILL_DIR\n       \
-                     lamp-skills asked [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
+                     lamp-skills asked|manage-service [--dir DIR] [--state-dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR] \
                      [--kit-dir DIR] [--kit-flag FILE]";
 /// The daily journal's file, as the product unit passes it; `--daily-state`
 /// wins when both are given.
@@ -214,7 +216,7 @@ fn main() -> ExitCode {
         Some("test") => return test(&given[1..]),
         Some("check") => return check(&given[1..]),
         Some("environment") => return environment(&given[1..]),
-        Some(command @ ("install" | "remove" | "list" | "pack" | "asked")) => {
+        Some(command @ ("manage-service" | "install" | "remove" | "list" | "pack" | "asked")) => {
             return manage(command, &given[1..]);
         }
         _ => {}
@@ -480,6 +482,8 @@ fn environment(given: &[String]) -> ExitCode {
 /// working folder by default). What was done goes to the standard output,
 /// a refusal and why to the standard error.
 fn manage(command: &str, given: &[String]) -> ExitCode {
+    let service = command == "manage-service";
+    let command = if service { "asked" } else { command };
     let mut dir = PathBuf::from(SKILLS_DIR);
     let mut out = PathBuf::from(".");
     // `asked`, `remove` and `install`: the running program's `--state-dir`,
@@ -583,6 +587,85 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
         // (`package::STORE_SWITCH`): off, an install is refused as
         // `lamp-cloud` refuses it, whoever asked, and a remove still runs.
         ("asked", []) => {
+            let answer = |asker: package::Asker,
+                          input: &mut dyn std::io::Read,
+                          output: &mut dyn std::io::Write|
+             -> std::io::Result<bool> {
+                // The developer kit's bridge is an asker only while the kit is
+                // on: the app's Connect SDK on, read now with the one reader every
+                // part of the kit reads it with (`lamp_msgs::kit`, #9438: root's
+                // lamp-control `developer.conf` on a lamp; a named file is read
+                // for this helper's own user).
+                let kit_on = match &kit_flag {
+                    None => lamp_msgs::kit::on(),
+                    Some(flag) => lamp_msgs::kit::read(flag, rustix::process::geteuid().as_raw())
+                        .unwrap_or(false),
+                };
+                let kit = match package::kit_folder(asker, kit_on, &kit_dir) {
+                    Ok(kit) => kit,
+                    Err(why) => {
+                        eprintln!("lamp-skills: asked: refused the developer kit: the kit is off");
+                        writeln!(output, "{}", serde_json::json!({ "refused": why }))?;
+                        return Ok(false);
+                    }
+                };
+                let key_file = key_file
+                    .clone()
+                    .unwrap_or_else(|| package::STORE_KEY.into());
+                let store_key_file = key_file.clone();
+                let store_on = package::store_ready(
+                    std::env::var(package::STORE_SWITCH).ok().as_deref(),
+                    &dir,
+                    &key_file,
+                );
+                let mut web = match store_on
+                    .then(|| {
+                        lamp_update::fetch::Web::within(
+                            Duration::from_secs(10),
+                            Duration::from_secs(10),
+                            package::FETCH_WITHIN,
+                        )
+                    })
+                    .transpose()
+                {
+                    Ok(web) => web,
+                    Err(error) => {
+                        eprintln!("lamp-skills: asked: no HTTPS client, so no install: {error}");
+                        None
+                    }
+                };
+                let (pushes_push, pushes_dev) = asked_folders(push_dir.clone(), dev_dir.clone());
+                let store = web.as_mut().map(|web| package::Store {
+                    key_file,
+                    channel: web,
+                });
+                package::asked(
+                    &dir,
+                    Path::new(lamp_voice::made_skill::DIRECTORY),
+                    &state,
+                    package::ASKED_LOCK_WAIT,
+                    store,
+                    Some(package::Pushes {
+                        dev: &pushes_dev,
+                        push: &pushes_push,
+                        asker,
+                        key_file: &store_key_file,
+                        kit,
+                    }),
+                    input,
+                    output,
+                )
+            };
+            // Never consult the socket test override on the bus.
+            if service {
+                return match helper_service::serve(answer) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(error) => {
+                        eprintln!("lamp-skills: manage-service: {error}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
             // Only lamp-cloud, the voice and lamp-control, by their cgroup,
             // before the line is read (the reviewer's P3 on #2429), each
             // held to its own requests (`package::Asker`).
@@ -608,69 +691,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
                 );
                 return ExitCode::FAILURE;
             };
-            // The developer kit's bridge is an asker only while the kit is
-            // on: the app's Connect SDK on, read now with the one reader every
-            // part of the kit reads it with (`lamp_msgs::kit`, #9438: root's
-            // lamp-control `developer.conf` on a lamp; a named file is read
-            // for this helper's own user).
-            let kit_on = match &kit_flag {
-                None => lamp_msgs::kit::on(),
-                Some(flag) => {
-                    lamp_msgs::kit::read(flag, rustix::process::geteuid().as_raw()).unwrap_or(false)
-                }
-            };
-            let kit = match package::kit_folder(asker, kit_on, &kit_dir) {
-                Ok(kit) => kit,
-                Err(why) => {
-                    eprintln!("lamp-skills: asked: refused the developer kit: the kit is off");
-                    println!("{}", serde_json::json!({ "refused": why }));
-                    return ExitCode::FAILURE;
-                }
-            };
-            let key_file = key_file.unwrap_or_else(|| package::STORE_KEY.into());
-            let store_key_file = key_file.clone();
-            let store_on = package::store_ready(
-                std::env::var(package::STORE_SWITCH).ok().as_deref(),
-                &dir,
-                &key_file,
-            );
-            let mut web = match store_on
-                .then(|| {
-                    lamp_update::fetch::Web::within(
-                        Duration::from_secs(10),
-                        Duration::from_secs(10),
-                        package::FETCH_WITHIN,
-                    )
-                })
-                .transpose()
-            {
-                Ok(web) => web,
-                Err(error) => {
-                    eprintln!("lamp-skills: asked: no HTTPS client, so no install: {error}");
-                    None
-                }
-            };
-            let (pushes_push, pushes_dev) = asked_folders(push_dir, dev_dir);
-            let store = web.as_mut().map(|web| package::Store {
-                key_file,
-                channel: web,
-            });
-            return match package::asked(
-                &dir,
-                Path::new(lamp_voice::made_skill::DIRECTORY),
-                &state,
-                package::ASKED_LOCK_WAIT,
-                store,
-                Some(package::Pushes {
-                    dev: &pushes_dev,
-                    push: &pushes_push,
-                    asker,
-                    key_file: &store_key_file,
-                    kit,
-                }),
-                std::io::stdin(),
-                std::io::stdout(),
-            ) {
+            return match answer(asker, &mut std::io::stdin(), &mut std::io::stdout()) {
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::FAILURE,
                 Err(error) => {

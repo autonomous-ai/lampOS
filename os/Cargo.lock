@@ -2271,6 +2271,7 @@ name = "lamp-apps"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "lamp-bus",
  "lamp-skills",
  "lamp-update",
  "libc",
@@ -2752,10 +2753,12 @@ dependencies = [
 name = "lamp-phonon"
 version = "0.1.0"
 dependencies = [
+ "lamp-bus",
  "lamp-msgs",
  "lamp-update",
  "ptts",
  "rustix",
+ "serde_json",
  "sha2",
  "tempfile",
  "xn",
@@ -2945,6 +2948,7 @@ dependencies = [
  "serde",
  "serde_json",
  "subtle",
+ "tempfile",
  "tokio",
  "tower",
  "webpki-roots 1.0.9",

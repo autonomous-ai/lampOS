@@ -634,6 +634,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         std::fs::set_permissions(&admin, std::fs::Permissions::from_mode(0o600))
             .map_err(|e| e.to_string())?;
         tokio::spawn(server::admin(owner, shared.clone()));
+        if let Some(bus) = &bus
+            && let Err(error) = server::admin_service(bus, shared.clone())
+        {
+            eprintln!("lamp-control: control/admin unavailable: {error}");
+        }
         if let Some(user) = local_agent {
             match start_agent(&user, &agent_socket, &agent_group, &shared) {
                 Ok((listener, uid, client)) => {
