@@ -1,5 +1,15 @@
 # Các công tắc
 
+## Chuyển nguồn cập nhật ổn định sang CDN
+
+Sau mỗi vòng `serve --apply on`, trình cập nhật tự chuyển nguồn GitHub
+ổn định cũ sang CDN khi lệnh đang chạy và cấu hình systemd cùng trỏ tới
+nguồn cũ. Cấu hình bật tắt trước đây không còn tác dụng. Trình cập nhật
+kiểm tra chữ ký, kênh và số bản phát hành trước khi ghi tệp bổ sung.
+Nếu đọc lại hoặc nạp lại thất bại, trình cập nhật khôi phục tệp cũ.
+Nguồn thử nghiệm, nguồn cục bộ và nguồn tùy chỉnh vẫn giữ nguyên.
+Sau một giờ không đọc được CDN, đèn thử GitHub cho từng vòng.
+
 ## Ngắt lời (14 tháng 12)
 
 Người dùng có thể nói tiếp để sửa yêu cầu trước khi đèn bắt đầu trả lời.

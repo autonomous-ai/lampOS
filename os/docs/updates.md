@@ -235,13 +235,10 @@ and the V2 image's default (`scripts/imager/build-orangepi-v2.sh`) follow it
 from the first customer lamps on (26 Oct), and since #6256 (F2) through its
 CDN mirror, `--channel-url https://cdn.autonomous.ai/lampos/stable/` ("The
 stable build on the CDN"), so a lamp in China, which can't reach GitHub,
-updates too. Every lamp on the CDN feed, a product unit's too, switch or
-not, falls back to GitHub only after an hour of CDN failures, one round at a
-time ("GitHub after an hour of CDN failures", below); any other feed is read
-alone. No round switches its own unit, so a lamp installed before keeps the
-GitHub stable feed, unless `LAMP_UPDATE_CDN_FEED=on` moves it ("Moving a lamp
-to the CDN feed", below; on in the product by the carried
-`/etc/lampOS/update.env`). A model has two sources (#7709, `install::model_urls`):
+updates too. After an hour of CDN failures an applying service tries GitHub
+for one round at a time. A lamp installed before the move checks the signed
+CDN feed and switches through a drop-in ("Moving a lamp to the CDN feed").
+A model has two sources (#7709, `install::model_urls`):
 `lamp-update install` and `lamp-keeper prepare` ask for a model of
 `deploy/product/models.json` (a GitHub release URL) at the CDN's
 sequence-free copy `lampos/models/<release>/<name>` first, then at GitHub; a
@@ -312,9 +309,8 @@ until repository variable `LAMPOS_CDN_MIRROR` is exactly `on`, and a failure
 in it never fails the promotion. A lamp installed or imaged with the product
 unit since #6256 (F2) reads this feed, so when the mirror fails such a lamp
 keeps the build it has until a later promotion is mirrored; a lamp installed
-before reads the GitHub stable feed above until `LAMP_UPDATE_CDN_FEED=on`, which
-the carried `/etc/lampOS/update.env` sets in the product, moves it to this feed
-("Moving a lamp to the CDN feed", below).
+before checks the signed mirror after each applying service round and
+moves when it is ready ("Moving a lamp to the CDN feed", below).
 
 The job builds `lamp-update` from its own commit and never runs an updater
 it downloads. It reads the stable envelope, refuses it unless its files
@@ -341,22 +337,13 @@ only, never for a pull request or a tag. The `lampos-cdn-probe` workflow,
 run by hand on `lamp-voice`, writes one file under `lampos/_probe/`, reads it
 back with `gcloud` and through the CDN, and deletes it.
 
-### Moving a lamp to the CDN feed (`LAMP_UPDATE_CDN_FEED`, on)
+### Moving a lamp to the CDN feed
 
-A lamp installed before #6589 follows
-`--channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/`,
-and no round rewrites lamp-update's unit. With `LAMP_UPDATE_CDN_FEED=on`
-(#7728; in lamp-update's environment, or, not set there, in the carried
-`/etc/lampOS/update.env`, which turns it on in the product, so a lamp in a
-home takes it from the file every round carries: off unless set), a `serve`
-that acts does this after every round, an up-to-date or unreachable one too
-(`cdn_feed::move_to_cdn`). It is read with lamp-update's other switches
-(`switches::update_switches`, "The update switch file"), so the round that
-first carries the file turning it on leaves them differing from the
-start's, lamp-update starts itself again in its own place
-(`switches::restart_for`), and on that start it moves: the build that
-carries it moves the lamp itself, not one build later (the rule #7018
-gives a new unit):
+An older lamp may still follow
+`--channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/`.
+After each `serve --apply on` round, including an up-to-date or unreachable
+round, the updater checks whether to move it. This happens even without
+`/etc/lampOS/update.env`. Earlier settings for this move have no effect.
 
 1. It reads lamp-update's own `ExecStart` from the unit and its `.conf`
    drop-ins in name order, the last one winning and an empty `ExecStart=`
@@ -381,14 +368,15 @@ gives a new unit):
    `update.env` does: no restart through systemd, so `OnFailure=` is not
    involved.
 
-Any failure in 2 to 4 puts the drop-in back as it was (removed when there
-was none, and systemd reloaded again after a failed reload), says one line
-(`kept on the GitHub stable feed: ...`, said again only when the reason
-changes), and the lamp keeps updating from GitHub; it is tried again after
-the next round. Removing the drop-in and `systemctl daemon-reload` put the
-GitHub feed back by hand. While the drop-in is there it wins over the
-unit's own `ExecStart`, so a lamp moved by hand to another feed (the
-canary, say) has the drop-in removed too. The GitHub stable feed keeps being promoted until
+A failed signature or freshness check leaves the feed alone. The updater
+leaves a masked or unreadable drop-in untouched. A failed read-back or
+reload restores the previous drop-in (removes the new one if none existed)
+and a failed reload triggers another reload after restoration. If the new
+process cannot start, the loaded CDN line applies at the next start.
+Removing this drop-in and reloading systemd restores the installed line.
+An applying service on GitHub stable will try migration again. When
+selecting a custom feed by hand, remove the migration drop-in too.
+The GitHub stable feed keeps being promoted until
 the fleet has moved. Shown on lamps as well as in `cdn_feed::tests`: on
 52e6 by kit-8054 (a round on the GitHub feed moved it, the next round was
 on the CDN), and on lamp-06c1, which took three promotes from the CDN by
@@ -397,7 +385,7 @@ its own rounds, its lamp-update changing 0074158a872d → 80f8d01ce2b7 →
 
 **GitHub after an hour of CDN failures.** Every `serve` that acts and runs
 with `--channel-url https://cdn.autonomous.ai/lampos/stable/` (moved there,
-or a product unit's own), with `LAMP_UPDATE_CDN_FEED` set or not
+or a product unit's own)
 (`cdn_feed::falls_back`, the lead's call on #7728), reads the CDN first on
 every round (`cdn_feed::round_on`). A round that can't read it (out of reach, or no
 build published there) starts a clock: the unix ms of that first failure,
@@ -1510,8 +1498,7 @@ one-shot unit of its own, as the settings writer's (below) and
 `lamp-update-apply.service` do. Widening this line never reaches a lamp
 already in a home. A test pins the product unit's sandbox to 7071's and
 each folder a round writes itself to inside it (`own_unit_line_tests` in
-`main.rs`, #4540). The one exception is the feed: with
-`LAMP_UPDATE_CDN_FEED=on`, a drop-in beside this unit moves a lamp on the
+`main.rs`, #4540). The feed changes through a drop-in beside this unit that moves a lamp on the
 GitHub stable feed to the CDN feed, its `ExecStart` otherwise the same and
 the unit file untouched ("Moving a lamp to the CDN feed", above).
 
@@ -2859,8 +2846,8 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   updater 12 (`manifest::UPDATE_ENV_UPDATER`, #6607):
   `LAMP_SKILL_DEFAULT_AGENT=on` (the one run
   path, #6685) and
-  `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp), and `LAMP_UPDATE_CDN_FEED=on` (the move to the
-  CDN feed, #7728, on any lamp, as `LAMP_UPDATE_NOW` is), and
+  `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp),
+  `LAMP_HERMES_GATEWAY=on` and
   `LAMP_CODEX_ON_LAMP=tap` / `LAMP_CLAUDE_ON_LAMP=tap` (Codex and Claude
   Code on the app's tap, #9646, #9647, on any lamp, read as
   `LAMP_UPDATE_NOW` is but on `tap` exactly, `switches::update_switch_is`;

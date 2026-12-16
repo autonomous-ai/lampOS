@@ -939,8 +939,7 @@ pub const MODELS_SETTING: (&str, &str) = (
 );
 
 /// lamp-update's own switch file a build carries (`manifest::UPDATE_ENV`,
-/// from updater 12, #6607): `LAMP_UPDATE_NOW`,
-/// `LAMP_SKILL_DEFAULT_AGENT`, `LAMP_UPDATE_NOW`, `LAMP_UPDATE_CDN_FEED` and
+/// from updater 12, #6607): `LAMP_SKILL_DEFAULT_AGENT`, `LAMP_UPDATE_NOW` and
 /// `LAMP_HERMES_GATEWAY` on.
 /// Read by lamp-update itself, so a lamp in a home takes them with no change
 /// to its own unit. Install doesn't write it: the product unit it writes
