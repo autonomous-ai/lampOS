@@ -298,6 +298,15 @@ vẫn khớp với nội dung đã ghi, giữ nguyên các lần sửa và xóa 
 Tác vụ ghi riêng quyền sở hữu tệp tạm để khi thử lại không xóa tệp của
 tiến trình khác.
 
+Trên ảnh hệ thống Orange Pi gốc, chỉ `/usr`, `/usr/local`, `/usr/local/bin`
+và `/opt` được phép có quyền ghi theo nhóm khi kiểm tra thư mục cha.
+Trình cập nhật yêu cầu đúng chế độ `0775`, UID và GID bằng 0, không có ACL
+truy cập hay ACL mặc định, nguồn tài khoản cục bộ (có thể kèm systemd trên
+đèn đang chạy) và chỉ root thuộc nhóm 0. Trình cập nhật đối chiếu inode
+của thư mục đã mở với inode đã ghi nhận. Quy tắc này áp dụng cho đường
+dẫn khởi chạy, bước chuẩn bị chương trình và hoàn tác. Quyền truy cập
+của ảnh hệ thống được giữ nguyên.
+
 Khi kiểm tra trước và khi chuyển đổi, `lampos.target` và
 `lamp-health.service` phải đang chạy, còn `pai.target` phải đang dừng.
 Tác vụ kiểm tra lại sau khi chuẩn bị và trước khi dừng các tiến trình ghi,
