@@ -54,6 +54,9 @@ pai-checked-replace = { path = "../checked-replace" }
 tempfile = "3"
 
 [dev-dependencies]
+pai-schedule = { path = "../schedule" }
+pai-memory = { path = "../memory" }
+pai-eyes = { path = "../eyes" }
 # The functions a product lamp declares to a session, worked out by the
 # voice, the actions part and the skills' own code (tests/functions.rs).
 pai-voice = { path = "../voice" }

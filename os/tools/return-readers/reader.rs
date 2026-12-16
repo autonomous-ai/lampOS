@@ -164,7 +164,8 @@ fn main() {
         .unwrap();
         return;
     }
-    assert!(matches!(mode.as_str(), "seed" | "write" | "read"));
+    let returned = mode == "read-s6";
+    assert!(returned || matches!(mode.as_str(), "seed" | "write" | "read"));
     let write = mode == "write";
     let dir = |part: &str| {
         std::env::current_dir()
@@ -196,7 +197,7 @@ fn main() {
     }
     let mut eyes = People::open(gallery).unwrap().with_stable_ids(true);
     assert!(eyes.id_of("Second").as_deref() == Some(IDS[1]));
-    if mode != "read" {
+    if mode != "read" && !returned {
         assert!(eyes.id_of("First").as_deref() == Some(IDS[0]));
         assert!(days.kept(&first, 4096).unwrap().len() == 1);
         assert!(days.kept(&second, 4096).unwrap().len() == 1);
@@ -211,6 +212,17 @@ fn main() {
     assert!(eyes.id_of("First").is_none());
     assert!(days.kept(&first, 4096).unwrap().is_empty());
     let kept = days.kept(&second, 4096).unwrap();
+    if returned {
+        assert!(
+            kept.len() == 2
+                && ["replacement A", "replacement B"]
+                    .iter()
+                    .all(|text| kept.iter().any(|k| k.text == *text))
+        );
+        assert!(eyes.names().len() == 1);
+        schedule(&dir("schedule/store"), false);
+        return;
+    }
     assert!(
         kept.len() == 2
             && ["initial fixture", "added fixture"]
