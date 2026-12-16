@@ -28,3 +28,12 @@ a previously seeded root or a private signing key.
    `python3 -IB /media/seed/observe.py switched` on the same candidate
    channel. These checks complement the signed release, activation,
    fresh health and per-person proofs. They do not authorize a switch.
+
+For the eight-vCPU bench use `observe.py seed-lamp` instead of `observe.py seed`
+in step 3. Use only an offline disposable copy with no motor passthrough.
+The guest verifies that ext4 fills /dev/vda (at least 32 GiB), then checks
+both stock resize scripts, units and links before removing those six files
+as the scripts do after expansion. It installs the synthetic factory test
+poses and creates a random 0600 Policy key locally. Discard the clone after
+the run. The adapter on bus 0 is provided separately by the guest kernel.
+No health result is overridden.

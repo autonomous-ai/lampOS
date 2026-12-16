@@ -29,3 +29,12 @@ thật, bản đã tạo dữ liệu mẫu hoặc khóa ký bí mật.
    `python3 -IB /media/seed/observe.py switched` với cùng kênh.
    Vẫn cần kiểm tra chữ ký, dịch vụ, báo cáo sức khỏe mới và dữ liệu
    từng người. Các bước này không cấp quyền chuyển đổi.
+
+Với máy ảo tám CPU, dùng `observe.py seed-lamp` thay cho `observe.py seed`
+ở bước 3. Chỉ dùng bản sao tạm ngoại tuyến, không nối động cơ thật.
+Máy ảo xác minh ext4 đã dùng hết /dev/vda (ít nhất 32 GiB), kiểm tra hai
+tập lệnh mở rộng, hai dịch vụ và hai liên kết trước khi gỡ sáu tệp đó
+như sau lần khởi động đầu. Máy ảo dùng tư thế giả lập trong bài kiểm
+tra nhà máy và tự tạo khóa Policy ngẫu nhiên với quyền 0600. Hủy bản
+sao sau khi chạy. Nhân máy ảo cung cấp bộ điều hợp trên bus 0 riêng.
+Không ghi đè kết quả kiểm tra sức khỏe.
