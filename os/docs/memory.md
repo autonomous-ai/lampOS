@@ -1812,14 +1812,14 @@ sentence's end. With `LAMP_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
 owner keep the owner's ("Second route context scope"; S5).
 With `"habits":true` (sent by the voice with the Days client,
-#9425), a known person's own session note also holds up to 3
+#9425), the owner's own session note also holds up to 3
 of their cited nightly patterns (each seen on at least two days, at most 300
 bytes, never one naming health, money or another person, "they"/"their"
 or a capitalised name such as "Linh" included, even a place like
 "Saltmarsh": safety over recall) in its own
 `"habits"` field, and the voice tells them after the person's rules as a
 hint: used to fit answers and suggestions, never said as noticed, never an
-order. Every known person gets their own; the room and a guest none.
+order. The voice sends `habits:true` only on the lamp owner's own open (Days itself answers any known person who asks); no other person, the room or a guest gets habits.
 Profile lines are not repeated there (already told as preferences). A
 forget of any cite takes the pattern from the next note. Absent,
 the note is unchanged byte for byte; an older memory refuses it
