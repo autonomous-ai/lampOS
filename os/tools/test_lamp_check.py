@@ -49,7 +49,7 @@ class Runtime(unittest.TestCase):
         private = "private-example.with@dots"
         name = f"lamp-app@{private}.service"
         with patch.object(rt, "run", side_effect=[name, name, ""]):
-            before = rt.units(key)
+            before = rt.units(key, MAP["unit"])
         self.assertNotIn(private, json.dumps(before))
         tagged = before["active"][0]
         self.assertNotEqual(tagged, rt.private_unit(name, b"z" * 32))
@@ -57,7 +57,7 @@ class Runtime(unittest.TestCase):
         with patch.object(
             rt, "run", side_effect=[name.replace("lamp-", "pai-")] * 2 + [""]
         ):
-            after = rt.units(key)
+            after = rt.units(key, MAP["unit"])
         self.assertEqual(rt.compare_units(before, after, MAP), [])
         after["active"] = [rt.private_unit("pai-app@different.service", key)]
         self.assertEqual(
@@ -75,13 +75,15 @@ class Runtime(unittest.TestCase):
                 "lamp-name.service loaded active running\n",
                 (
                     "disk.service loaded failed\n"
+                    "lamp-resize-once.service loaded failed\n"
+                    "pai-local@custom.service loaded failed\n"
                     "lamp-body.service loaded failed\n"
                     "pai-body.service loaded failed\n"
                 ),
             ],
         ) as command:
             self.assertEqual(
-                rt.units(b"k" * 32),
+                rt.units(b"k" * 32, MAP["unit"]),
                 {
                     "enabled": ["lamp-voice.service"],
                     "active": ["lamp-name.service"],
@@ -90,6 +92,20 @@ class Runtime(unittest.TestCase):
             )
             for call in command.call_args_list:
                 self.assertIn(call.args[1], ["list-unit-files", "list-units"])
+
+    def test_failed_product_membership(self):
+        for name in (
+            "lamp-hermes-gateway.service",
+            "pai-openclaw-gateway.service",
+            "lamp-app@private.example.service",
+            "pai-setup-change@one.service",
+            "lamp-update-back.timer",
+        ):
+            with (
+                self.subTest(unit=name),
+                patch.object(rt, "run", side_effect=["", "", name]),
+            ):
+                self.assertEqual(rt.units(b"k" * 32, MAP["unit"])["failed"], 1)
 
     def test_wake_request_audio(self):
         for prefix in ("lamp", "pai"):
@@ -272,8 +288,8 @@ def run(cmd, **kwargs):
         if cmd[1] == 'show':
             text = str((now - 500)*1000)
         elif cmd[-1] == '--state=failed':
-            # Simulate the two office lamp failures in both phases.
-            text = 'run-rpc_pipefs.mount loaded failed failed' + chr(10) + 'smartmontools.service loaded failed failed'
+            # Unrelated failures on the office lamp and Bookworm image.
+            text = chr(10).join(n + ' loaded failed failed' for n in ('run-rpc_pipefs.mount', 'smartmontools.service', 'lamp-resize-once.service'))
         else:
             text = 'lampos.target' if phase == 'before' else 'pai.target'
             text += chr(10) + prefix + '-app@private-example.service'
