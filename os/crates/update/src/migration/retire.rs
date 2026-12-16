@@ -101,6 +101,7 @@ pub(in crate::migration) fn withdrawn(root: &Path, sequence: u64) -> Result<(), 
     }
     records::sync_folder(&root.join(BASE)).map_err(|_| BAD)?;
     stages(root, None)?;
+    journal.accounts = None;
     journal.items.clear();
     journal.secret.fill(0);
     journal.people = people::Proof::default();

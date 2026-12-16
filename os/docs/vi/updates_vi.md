@@ -104,6 +104,13 @@ giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
 
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
+Trước khi chuyển các dịch vụ cần tài khoản mới, trình cập nhật khóa
+`/etc/.pwd.lock` và kiểm tra nguồn tên cục bộ. Biên nhận chỉ lưu mã kiểm
+tra có khóa của bốn tệp passwd, group, shadow và gshadow. UID, GID, quyền
+và thành viên nhóm được giữ nguyên. Sau khi mất điện, mỗi tệp phải khớp
+bản gốc hoặc bản đã đổi tên. Chỉnh sửa cục bộ sẽ chặn cả hai chiều.
+Khi hoàn tác, hệ thống khôi phục tên cũ trước khi cho dịch vụ chạy lại.
+
 Khi đặt lại thiết bị, tiến trình thiết lập riêng chạy `lamp-update retire-rename`
 sau khi dừng các dịch vụ ghi và gỡ dấu hoàn tất, trước bước xóa thông thường.
 Trình cập nhật giữ khóa, kiểm tra nhật ký đặt lại tương ứng, xóa bản gốc đã

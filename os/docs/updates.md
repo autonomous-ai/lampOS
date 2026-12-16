@@ -4504,6 +4504,14 @@ for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
 
+Before switching services that require the new accounts, the updater locks
+`/etc/.pwd.lock` and checks the local name sources. It records a keyed check
+of the original passwd, group, shadow and gshadow files without recording
+their contents. It preserves numeric owners, modes and group memberships.
+After a cut, each whole file must match the old or new spelling of that
+same snapshot. A local edit blocks both directions until resolved. Rollback
+restores the original names before releasing the service barrier.
+
 During factory reset, detached setup runs `lamp-update retire-rename`
 after stopping writers and removing the setup marker, before its normal
 wipe. Under the update lock the command checks the matching reset journal,
