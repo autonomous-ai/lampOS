@@ -17,17 +17,13 @@ use std::time::Duration;
 /// A reader treats no fresh value as not known, never as nobody.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomPresence {
-    /// A face was seen, or a voice heard, within
-    /// [`RoomPresence::SOMEONE_WITHIN_S`].
+    /// Whether the robot saw a face or heard a voice within the last 20 s.
     pub someone: bool,
-    /// How long nobody has been at the lamp, in whole seconds: since the
-    /// last face seen or voice heard, or, with neither since the eyes began
-    /// looking, since they began. 0 while someone is there.
+    /// Zero while someone is present, otherwise whole seconds since the last face or
+    /// voice, or since observation began if there was neither.
     pub nobody_s: u32,
-    /// While someone is there, what last showed it: a face or a voice
-    /// (#1677, the first builder's lamp check), so a run can tell a passer-by
-    /// from someone at the desk. Absent while nobody is, and from an older
-    /// eyes' message.
+    /// Most recent sign of someone present, a face or a voice. Absent when nobody is
+    /// present or on older messages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<SeenBy>,
 }

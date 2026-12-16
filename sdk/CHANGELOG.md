@@ -31,6 +31,9 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 Change presence, touch, sound and air on a running `pai sim` and watch the readings in Mirror.
 See [the simulator commands](guide/cli.md#sim--a-simulated-lamp-with-no-lamp).
 
+The topic reference and `pai info` give units and meanings for the robot's senses.
+The catalogs also include `brain/events` and `tasks/engines`.
+
 ## 0.1.113rc4 · not released
 
 The bridge starts after setup by default. Discovery, setup and connection diagnostics

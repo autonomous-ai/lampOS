@@ -23,12 +23,13 @@ fn level(name: &str, value: f32) -> Result<(), Invalid> {
 /// the room microphone against the room's own quiet, in dBFS.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RoomSound {
+    /// Room microphone level over the last 100 ms in dBFS, relative to digital full
+    /// scale.
     pub level_db: f32,
-    /// The room's quiet: the tenth percentile of the last 30 s heard while
-    /// the lamp was not speaking. None until two seconds of it were heard.
+    /// Background level in dBFS, the tenth percentile of the last 30 s without the
+    /// robot's voice. Absent until two seconds of such audio are available.
     pub floor_db: Option<f32>,
-    /// The lamp was speaking, or had stopped less than half a second ago:
-    /// its own voice is in the level.
+    /// Whether the robot was speaking or had just stopped during this measurement.
     pub own_voice: bool,
 }
 
@@ -55,17 +56,16 @@ impl RoomSound {
 /// knock, a clap, something dropped, a door, or a voice beginning close by.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SuddenSound {
-    /// Its loudest 20 ms, in dBFS.
+    /// Level of the loudest 20 ms of the sound in dBFS.
     pub peak_db: f32,
-    /// The room's quiet it rose out of, in dBFS.
+    /// Background level in dBFS when the sound began.
     pub floor_db: f32,
-    /// How long it stayed 10 dB or more over the quiet, in the 300 ms it was
-    /// watched.
+    /// Total time above the loudness threshold, by default at least 10 dB over background
+    /// during a 300 ms window.
     pub loud_ms: u32,
-    /// Loud for less than 200 ms: a knock, a clap, something dropped. If
-    /// not, it went on: a voice, a chair dragged, music.
+    /// Whether the loud time fell below the short-sound threshold (200 ms by default).
     pub short: bool,
-    /// How long before this was sent it began, in milliseconds.
+    /// Elapsed time from the start of the sound to this report.
     pub ago_ms: u32,
 }
 
