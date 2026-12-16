@@ -44,7 +44,9 @@ Each frame is five joints' degrees from standing:
 [Moves and gestures](../../../python/README.md#moves-and-gestures) lists the gestures `body/mood` plays.
 Reuse a move's name: new frames replace it. The body keeps only 64 names.
 
-Change the saved light colour. It is the person's own setting, so note it first:
+The simulator may start with the light on. The example below starts with it off.
+Before changing the saved light colour, record the actual `on` and `colour` values
+so you can restore the person's settings.
 
 ```sh
 pai echo light/state --once --timeout 2 --json

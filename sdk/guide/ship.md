@@ -13,7 +13,9 @@ sign-up for outside developers yet (these tools cannot make one).
 | Send it to the Store | `pai app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
-**Program or app?** A program uses `import pai`: try it on either lamp; `pai deploy` is real-only.
+**Program or app?** A Python program uses `import pai`. Try [`pai deploy`](cli.md#deploy--put-a-program-on-the-lamp)
+on your robot or on `pai sim`. The full virtual lamp bundle runs Physical Skills but does
+not host deployed programs.
 An app uses the [SDK](../../os/crates/tasks/script-helper/README.md#install) (`lampos`): on a lamp `import pai` fails,
 though `pai app check` passes it.
 

@@ -3,13 +3,15 @@
 ## Build a physical skill (no coding required)
 
 Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
-two small files, no code. Try them on the [full virtual lamp](#1-set-up) first.
+two small files, no code. [Install the Python kit](#1-set-up), then start the
+[full virtual lamp](../os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
+or x86-64 Linux. The smaller `pai sim` cannot run Physical Skills.
 
 1. [Physical Skills on your robot](guide/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](guide/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
 3. [Proactive Skills](guide/tutorials/skills/03-proactive-skills.md): they start themselves when the robot notices something, like you arriving.
 4. [Celebrate](guide/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
-5. [Goodnight](guide/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
+5. [Goodnight](guide/tutorials/skills/05-goodnight.md) (proactive): a late departure triggers a minute of warm light and a rest request.
 6. [Plan my evening](guide/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
 
 ## Build with the PhysicalAI SDK
@@ -20,6 +22,8 @@ The desk lamp is the worked example. You can also follow along with the simulato
 <a id="1-set-up"></a>
 
 ### Set up (5 minutes)
+
+On minimal Linux systems, install `curl` and `ca-certificates` first.
 
 **Install the kit** in a new Python 3.10+ virtual environment.
 Another Python package also installs a module named `pai`, so use separate environments.
@@ -70,7 +74,7 @@ Keep the simulator running. Open `pai mirror` to see the simulated lamp in 3D.
 sample data. You can publish events from another terminal. For browser camera and microphone
 input, room controls such as **They leave**, or running Physical Skills, use the
 [full virtual lamp](../os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
-or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
+or x86-64 Linux. Use `export ROBOT=127.0.0.1:8765` in each client terminal.
 
 ### How your robot works
 
