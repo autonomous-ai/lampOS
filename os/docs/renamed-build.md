@@ -52,6 +52,34 @@ enabled units and exact versions of installed gateway units and helper scripts.
 An edited unit, an unknown wrapper or an occupied destination stops the switch.
 It never runs an agent installer.
 
+### Moving private data
+
+Before moving stores in either direction, the job installs the barrier,
+stops activation sources and lists loaded services. It stops running and
+transitioning instances of the reviewed templates under both sets of names,
+including apps and accepted skill requests. It checks each instance's
+identity, state and both process IDs, then lists services again. Unknown
+active product instances, missing evidence or a late writer leave the
+barrier in place. Errors omit instance names.
+
+The updater renames each store on the same filesystem. For example,
+`/var/lib/lampos-memory` becomes `/var/lib/pai-memory` and keeps its inode.
+There is only one memory store. The old path holds no backup. An occupied
+destination or a move across mount points stops the job.
+
+Before moving the stores, the updater records the direction of the move
+and each store’s device number and inode in the journal. After each rename,
+it syncs both parent directories. After a power loss, recovery checks both
+paths. Each recorded store must exist at exactly one path with the recorded
+device number and inode. Otherwise recovery stops for inspection.
+
+When returning to the previous release after a completed switch, the
+updater inventories the current data again and moves the stores back to
+their original paths in reverse order. This preserves changes saved since
+the switch and keeps deleted entries from reappearing.
+
+### Installing and restoring programs
+
 With writers stopped, the job checks signed binaries and their companion files,
 preserves the old boot rules and wrappers, and translates the two Control
 drop-ins to the new variable and socket names. The updater's own unit, release
@@ -64,8 +92,9 @@ a loopback connection on port 18789. Disabled gateways need not run.
 
 Recovery uses the saved baseline under the same lock. It withdraws the staged
 programs, restores the old settings and wrappers, then checks the original
-unit inventory and activation links. A changed file stops automatic recovery
-for inspection. Do not edit a receipt or clear a barrier by hand.
+unit inventory and activation links. An unexpected change to a staged
+program file stops automatic recovery for inspection. Do not edit a receipt
+or clear a barrier by hand.
 
 Before copying programs, the job reserves a private directory for the signed
 build and records the device and inode of each empty file. Rollback checks
@@ -75,11 +104,3 @@ For settings and launchers the job removes a temporary file only at a
 reserved path with the expected owner, permissions and byte prefix. It
 removes a settings directory only if it was absent before the switch and
 is empty. Unknown entries or replaced program files require inspection.
-
-Before moving stores in either direction, the job installs the barrier,
-stops activation sources and lists loaded services. It stops running and
-transitioning instances of the reviewed templates under both sets of names,
-including apps and accepted skill requests. It checks each instance's
-identity, state and both process IDs, then lists services again. Unknown
-active product instances, missing evidence or a late writer leave the
-barrier in place. Errors omit instance names.
