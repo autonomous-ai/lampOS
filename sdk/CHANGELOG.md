@@ -26,11 +26,6 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.114 · not released
-
-- `room/presence` says `someone_now`: whether someone is at the lamp now (a face or a voice within 5 s), beside
-  `someone`, held 20 s.
-
 ## 0.1.113rc3 · release candidate 3
 
 - `pai skill push` explains how to check readiness. The kit simulator says when a pushed skill is stored but cannot run.
