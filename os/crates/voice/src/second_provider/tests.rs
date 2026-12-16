@@ -18119,6 +18119,17 @@ async fn a_round_cut_by_a_wordless_line_is_answered_from_itself_in_its_place() {
 /// The product admission rule let out the original question only.
 #[tokio::test(start_paused = true)]
 async fn two_wordless_cuts_keep_one_pending_answer() {
+    pending_answer_after_sounds(None).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wordless_cut_during_transfer_keeps_the_round_unless_stopped_or_forgotten() {
+    for action in ["cut", "stop", "forget"] {
+        pending_answer_after_sounds(Some(action)).await;
+    }
+}
+
+async fn pending_answer_after_sounds(during: Option<&str>) {
     let script = Arc::new(Script {
         heard: Mutex::new(
             [
@@ -18140,7 +18151,24 @@ async fn two_wordless_cuts_keep_one_pending_answer() {
     });
     let (engine, _, _) = scripted(script.clone());
     let mut engine = engine.taking_simple_calls();
+    // Block request 2 inside sent_with_words, after publication and before
+    // take_for. The extra receiver proves the receipt was actually awaited.
+    let (answered, told) = tokio::sync::watch::channel(None);
     for request in 1..=3 {
+        if request == 2 && during.is_some() {
+            engine.shared.sent_write.lock().unwrap().push(SentWrite {
+                request: 1,
+                attempt: 1,
+                began: tokio::time::Instant::now(),
+                told: told.clone(),
+                content: Arc::new(Mutex::new(SendContent {
+                    call: None,
+                    epoch: 0,
+                    current: engine.shared.send_content_epoch.clone(),
+                    answered: answered.clone(),
+                })),
+            });
+        }
         engine.submit(start(request));
         if request > 1 {
             engine.retire_through(request - 1);
@@ -18148,15 +18176,40 @@ async fn two_wordless_cuts_keep_one_pending_answer() {
         engine.submit(audio(request, 1));
         engine.submit(end(request));
         if request < 3 {
-            // Let each new owner settle while the first chat is still pending.
+            // Keep the first chat pending while the words change hands.
             let until = tokio::time::Instant::now() + Duration::from_millis(300);
-            while !still_holding(&engine.shared, request) || script.asked.lock().unwrap().is_empty()
+            while !still_holding(&engine.shared, request)
+                || script.asked.lock().unwrap().is_empty()
+                || (request == 2 && during.is_some() && answered.receiver_count() < 3)
             {
                 assert!(
                     tokio::time::Instant::now() < until,
                     "request {request} never held the question"
                 );
                 let _ = tokio::time::timeout(Duration::from_millis(10), engine.next()).await;
+            }
+            if request == 2
+                && let Some(action) = during
+            {
+                assert!(engine.shared.kept_round.lock().unwrap().is_some());
+                match action {
+                    "cut" => {
+                        engine.retire_through(2);
+                        // A late reader cannot steal the next line's round.
+                        assert!(
+                            kept_round::take_for(&engine.shared, 2, &kept_round::Scope::of(None))
+                                .is_err()
+                        );
+                        drop_sent_write(&engine.shared, None);
+                        continue;
+                    }
+                    "stop" => engine.stop_through(2),
+                    "forget" => forget_carried_context(&engine.shared),
+                    _ => unreachable!(),
+                }
+                assert!(engine.shared.kept_round.lock().unwrap().is_none());
+                assert_eq!(script.asked.lock().unwrap().len(), 1);
+                return;
             }
         }
     }

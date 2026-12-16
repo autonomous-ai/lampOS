@@ -251,6 +251,18 @@ fn calls(event: &net::Result<ChatEvent>) -> bool {
     matches!(event, Ok(ChatEvent::ToolCalls(_) | ChatEvent::Calling(_)))
 }
 
+/// Change owners before publishing the wordless successor in flight (#10730).
+/// Its predecessor's reader keeps the old, already-set cut flag. A retirement
+/// now marks the successor even if it has not yet attached its reader.
+pub(super) fn transfer(shared: &Shared, previous: u64, successor: u64) {
+    if let Ok(mut slot) = shared.kept_round.lock()
+        && let Some(kept) = slot.as_mut().filter(|kept| kept.request == previous)
+    {
+        kept.request = successor;
+        kept.cut = Arc::new(AtomicBool::new(false));
+    }
+}
+
 /// The kept round of `request`, taken as a [`Prepared`] round for the line
 /// that answers its words in their place, in `scope`: `Err` with why when
 /// there is none for it, it was asked in another scope, it asked a function,
@@ -258,12 +270,13 @@ fn calls(event: &net::Result<ChatEvent>) -> bool {
 pub(super) fn take_for(
     shared: &Shared,
     request: u64,
-    successor: u64,
     scope: &Scope,
 ) -> Result<Prepared, &'static str> {
     let mut slot = shared.kept_round.lock().map_err(|_| "round unavailable")?;
-    let mut kept = slot
-        .take_if(|kept| kept.request == request)
+    // Check and attach under cut's lock. A late reader must leave the
+    // round in place for the next owner, without resetting its cut flag.
+    let kept = slot
+        .take_if(|kept| kept.request == request && !kept.cut.load(Ordering::Acquire))
         .ok_or("none was kept for them")?;
     if kept.scope != *scope {
         return Err("it was asked in another memory scope");
@@ -289,12 +302,6 @@ pub(super) fn take_for(
     );
     let (sent, events) = mpsc::unbounded_channel();
     let log = Arc::clone(&kept.log);
-    // A second sound can cut this reader before the answer starts (#10730).
-    // Transfer the same round, including its original age and scope. Give
-    // each reader its own cut flag so dropping the preceding reader cannot
-    // abort the new one. Stop and forget still clear the single slot.
-    kept.request = successor;
-    kept.cut = Arc::new(AtomicBool::new(false));
     let guard = Guard::Own {
         abort: kept
             .task

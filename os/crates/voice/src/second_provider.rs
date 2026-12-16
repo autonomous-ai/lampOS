@@ -13243,6 +13243,11 @@ async fn spoken(
             let_out
         });
         if let Some(carried) = carried {
+            if empty {
+                // Transfer before either publication in in_flight. A cut during
+                // settling or a pending send must find this request's round.
+                kept_round::transfer(&shared, carried.request, request);
+            }
             // In flight before any wait, so a line begun meanwhile carries
             // them (the Reviewer on #2657; reviewer-three's P3 on the chain).
             let holding = holding_while_joining(
@@ -13368,12 +13373,7 @@ async fn spoken(
             // something of its own to tell beside them, and asks again.
             // Compare the kept round against the settled scope (#10315).
             let offered = if empty {
-                kept_round::take_for(
-                    &shared,
-                    carried.request,
-                    request,
-                    &kept_round::Scope::of(lease.as_ref()),
-                )
+                kept_round::take_for(&shared, request, &kept_round::Scope::of(lease.as_ref()))
             } else {
                 Err("this line has words of its own")
             };
