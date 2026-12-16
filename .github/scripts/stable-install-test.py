@@ -80,6 +80,19 @@ class StableInstall(unittest.TestCase):
         with self.assertRaises(ValueError):
             S["report"](M, before, after, {"old": "different"})
 
+    def test_tmpfiles_source_follows_the_signed_tree(self):
+        renamed = "deploy/product/pai.conf"
+        for dest in ("/etc/tmpfiles.d/lampos.conf", "/etc/tmpfiles.d/pai.conf"):
+            manifest = dict(M, settings=[dict(path=dest, sha256=HASH)])
+            before = {UNIT: "unit", renamed: "source"}
+            after = {UNIT: "unit", CONF: "other"}
+            text = S["report"](manifest, before, after, {"unit": HASH, "source": HASH})
+            self.assertIn("removed `os/" + renamed, text)
+            with self.assertRaises(ValueError):
+                S["report"](manifest, before, after, {"unit": HASH, "source": "wrong"})
+        both = {CONF: "old", renamed: "new"}
+        self.assertIn(CONF, dict(S["signed_files"](M, both)))
+
     def test_store_file_and_reset_plan(self):
         store = "/var/lib/lampOS/skills/store-key.pub"
         manifest = dict(M, settings=[dict(path=store, sha256=HASH)], reset_plan=dict(sha256=HASH))
