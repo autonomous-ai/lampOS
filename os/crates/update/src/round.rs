@@ -2068,20 +2068,21 @@ impl Run<'_, '_> {
         let wrote = op == apply::Op::Apply && !self.image_writes.is_empty();
         let image = wrote && self.config.image;
         let journal = wrote && !self.config.image;
+        let writer = apply::writer(&self.config.root, self.world.systemd)?;
         apply::stage_journal(&records, op, sequence, envelope, image, journal)
             .map_err(|error| format!("the settings cannot be staged: {error}"))?;
         self.world
             .systemd
-            .restart(apply::UNIT)
-            .map_err(|why| format!("{}: {why}", apply::UNIT))?;
+            .restart(writer)
+            .map_err(|why| format!("{}: {why}", writer))?;
         let mut state = self
             .records
             .state(self.world.say)
             .map_err(|error| format!("the state cannot be read: {error}"))?;
         let done = apply::merge_for(&records, &mut state, op, sequence)
-            .map_err(|error| format!("what {} did cannot be read: {error}", apply::UNIT))?;
+            .map_err(|error| format!("what {} did cannot be read: {error}", writer))?;
         if !done {
-            return Err(format!("{} did nothing (is it installed?)", apply::UNIT));
+            return Err(format!("{} did nothing (is it installed?)", writer));
         }
         self.records
             .save_state(&state)

@@ -4572,6 +4572,14 @@ leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
 
+The original `lamp-update-apply.service` keeps its shipped permissions.
+After cutover, `pai-settings-stage.service` runs the same fixed executable
+and request protocol with `/var/lib/pai` writable in place of
+`/var/lib/lampOS`. Both protect the update key. The round verifies the loaded
+unit before staging a request. The writer checks the signed product names
+or the undo record against the installed target and refuses either operation
+while migration is unsettled.
+
 The agent templates and wrappers use `PAI_NS_*`, the `pai` account and
 the same `/var/lib/pai-*` homes and `/run/pai-*` sockets as Tasks. The
 Harness installer prepares `/usr/local/lib/pai` for scripts. The fixed SDK writer still uses its original path.

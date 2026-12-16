@@ -164,6 +164,13 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Dịch vụ `lamp-update-apply.service` giữ nguyên quyền đã phát hành. Sau
+khi chuyển, `pai-settings-stage.service` chạy cùng chương trình và giao
+thức nhưng được ghi `/var/lib/pai` thay cho `/var/lib/lampOS`. Cả hai
+đều bảo vệ khóa cập nhật. Trình cập nhật kiểm tra dịch vụ đã nạp trước
+khi gửi yêu cầu. Trình ghi đối chiếu tên đã ký hoặc biên nhận hoàn tác
+với đích đã cài và từ chối khi việc chuyển đổi chưa hoàn tất.
+
 Các mẫu và tập lệnh chạy tác tử dùng `PAI_NS_*`, tài khoản `pai`, thư mục
 `/var/lib/pai-*` và socket `/run/pai-*` như Tasks. Trình cài Harness chuẩn
 bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường dẫn cũ. Trình cập nhật vẫn đọc
