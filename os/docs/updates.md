@@ -1980,7 +1980,7 @@ The product owner's rule through the lead (26 Nov): the owner's **Auto
 update** switch, on by default. With `LAMP_UPDATE_AUTO` on (unset: on on a
 product lamp, `auto::PRODUCT_DEFAULT`, as `PAI_FIRST_UPDATE` is, since
 lamp-update's own unit is never carried by a round; `off` turns it off),
-each round reads the owner's mark, `/etc/pai/setup/auto-update-off`
+each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
 (`pai_msgs::AUTO_UPDATE_OFF`), before its switch:
 
 - **No mark (on, the default, and after a reset):** the round waits for no

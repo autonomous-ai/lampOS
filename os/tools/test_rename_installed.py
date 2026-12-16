@@ -103,13 +103,13 @@ class Rewrite(unittest.TestCase):
         old = ("User=lampos-memory\nGroup=lampos\nSlice=lampos-parts.slice\n"
                "After=lamp-update.service lamp-body.service\n"
                "ExecStart=/opt/lampOS/body/current/lamp-body /etc/lampOS/body\n"
-               "ReadOnlyPaths=/etc/lampOS/update.env /etc/lampOS/update/key.pub "
+               "ReadOnlyPaths=/etc/lampOS/setup/auto-update-off /etc/lampOS/update.env /etc/lampOS/update/key.pub "
                "/opt/lampOS/update/current/lamp-update /usr/local/lib/lampos/lamp-update-back "
                "/var/lib/lampos-update /var/lib/lampOS/consent /run/lampos-body\n")
         expected = ("User=pai-memory\nGroup=pai\nSlice=pai-parts.slice\n"
                     "After=lamp-update.service pai-body.service\n"
                     "ExecStart=/opt/pai/body/current/pai-body /etc/pai/body\n"
-                    "ReadOnlyPaths=/etc/lampOS/update.env /etc/lampOS/update/key.pub "
+                    "ReadOnlyPaths=/etc/lampOS/setup/auto-update-off /etc/lampOS/update.env /etc/lampOS/update/key.pub "
                     "/opt/lampOS/update/current/lamp-update /usr/local/lib/lampos/lamp-update-back "
                     "/var/lib/lampos-update /var/lib/pai/consent /run/pai-body\n")
         self.assertEqual(replay.rewrite("lamp-body.service", old), expected)
