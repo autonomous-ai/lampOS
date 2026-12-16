@@ -447,7 +447,7 @@ pai.call("skills/check", {"name": "pep-talk", "files": {"SKILL.md": "…", "skil
 
 ## `skills/push`
 
-Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/pai/skills-dev`), only while the kit is on (the app's Connect SDK on); a running pai-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.
+Put a skill folder on the lamp, as a skill pushed from the developer kit. Checked as `skills/check` checks it, packed, and installed by the lamp's skills manage helper into the developer folder (`/var/lib/pai/skills-dev`), while SDK access is available (the default after setup). A running pai-skills loads it within 2 s. It replaces only the kit's own earlier push of that name, never a core, Store or made-here skill nor a paired computer's push, and it stays when the kit goes off.
 
 | Request field | Type | Meaning |
 |---|---|---|
@@ -465,7 +465,7 @@ pai.call("skills/push", {"name": "pep-talk", "files": {"SKILL.md": "…", "skill
 
 ## `skills/list`
 
-The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. Requires the kit on; the manage-helper exchange allows 60 s.
+The skills the developer kit pushed to this lamp, each as the running pai-skills loads it with every other skill: one whose function another took first is not on, and says why. SDK access is on by default after setup. The manage-helper exchange allows 60 s.
 
 Request: `{}` (nothing).
 
@@ -480,7 +480,7 @@ pai.call("skills/list", {})
 
 ## `skills/remove`
 
-Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused. Requires the kit on; the manage-helper exchange allows 60 s.
+Take a skill the developer kit pushed off the lamp. Never another's: a core, Store or made-here skill, or a paired computer's push, is refused. SDK access is on by default after setup. The manage-helper exchange allows 60 s.
 
 | Request field | Type | Meaning |
 |---|---|---|

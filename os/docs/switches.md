@@ -1086,14 +1086,15 @@ are unchanged; see [updates](updates.md#product-service-units-and-settings-over-
 
 ## Connect SDK and the developer kit (#9438)
 
-The app's existing Connect SDK (`control.set`) controls the kit. The sole
-choice is `/etc/systemd/system/pai-control.service.d/developer.conf`, exactly
-`[Service]\nEnvironment=PAI_CONTROL=on\n`: root-owned regular0644 file in a
-root0755 directory. Missing/invalid means Off. `pai_msgs::kit::on()` is the
-shared check; Bridge uses read-only `pai-setup kit check` as ExecCondition.
-Root's optional `pai-setup kit on|off` changes this same choice. The former
-`/etc/pai/kit/on` and environment opt-ins are ignored; no new app UI or user
-SSH is required.
+Connect SDK is on after setup unless explicitly disabled. The public SDK
+bridge accepts computers on the robot's own network on port 8765 without
+pairing or approval. Control's separate TLS listener still requires pairing.
+The app (`control.set`) and root (`pai-setup kit off` or `pai-setup kit on`)
+control both listeners. The shared reader `pai_msgs::kit::on()` treats a
+missing `/etc/systemd/system/pai-control.service.d/developer.conf` as On
+unless `developer.pending` indicates an interrupted change.
+An explicit `PAI_CONTROL=off` drop-in closes access. Invalid settings also
+close access. Bridge uses read-only `pai-setup kit check` as ExecCondition.
 
 The transition holds the updater lock, stops Bridge first, changes the setting,
 reloads and restores active Eyes/Tasks, restarts Control, then starts Bridge

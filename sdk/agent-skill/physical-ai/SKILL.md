@@ -55,7 +55,7 @@ with pai.connect():
 
 Use `ROBOT=host:port` for one session. The CLI's `--robot` overrides it.
 `pai use` changes the CLI's saved choice. Python needs `ROBOT` or an explicit
-host. On a desk lamp, the owner enables Connect SDK in the app. Check
+host. Use the robot's own trusted network after setup. Check
 `pai doctor` and `pai ls` before assuming a lamp feature exists on another robot.
 
 Stop on an operator override, privacy refusal or dropped move. Use a temporary

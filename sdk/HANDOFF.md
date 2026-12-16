@@ -65,7 +65,7 @@ reference are Builder #3's.
   - `examples/`: `sitting_nudge.py` (`pai.gesture("stretching")` and `pai.say`, word for
     word), `think_fast.py`, `think_slow.py`, `joint_states.py`.
 - `README.md`: the start page, one screen of navigation (the owner's structure, 3 Dec): set up
-  (the one install line, the release's wheel on GitHub; Connect SDK; `pai doctor`), how the lamp
+  (the one install line, the release's wheel on GitHub, a shared network and `pai doctor`), how the lamp
   works, Part 1 the `pai` command (tutorials/cli/), Part 2 Python (tutorials/), going further
   (`pai deploy`, `pai sim`, the showcase), how-tos, concepts and reference. `python/README.md`, the
   library's page: the first program (`hello.py`), the calls at a glance, what raises and what
@@ -350,8 +350,8 @@ reference are Builder #3's.
   JSON Lines, one document a line: `--version` too, a failed `find` its error objects, and a
   command line argparse refuses `{"error", "exit"}`. `pai call voice/say` fails (exit 1) a say
   the lamp didn't make (dropped, refused, muted, expired), its answer printed first. A closed
-  port's fix is the one way to turn the kit on, the app's Connect SDK (the owner, 3 Dec: the
-  lamp → `</>` → Connect SDK; `sudo lamp-setup kit on` is an organiser's fallback). The first program connects to `ROBOT`, as the guide's step 2 exports it,
+  port prompts an address and network check. The bridge starts automatically after setup.
+  The first program connects to `ROBOT`, as the guide's step 2 exports it,
   and says its hello word for word (`pai.say`).
 - **Streams reconnect:** `pai echo`, `pai hz` and `pai logs -f` connect again when the connection is
   lost (a bridge restart), after 0.5 s growing to 10 s, saying "reconnected", and listen on,

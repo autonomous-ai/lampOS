@@ -133,7 +133,7 @@ pub const SCHEDULE_UNIT: &str = "pai-schedule.service";
 pub const EARS_UNIT: &str = "pai-ears.service";
 /// The unit restarted after the owner's developer setting changed.
 pub const CONTROL_UNIT: &str = "pai-control.service";
-/// pai-control's drop-in while developer access is on.
+/// Optional On or Off override for the product's default-on listeners.
 pub const CONTROL_DROPIN: &str = "/etc/systemd/system/pai-control.service.d/developer.conf";
 /// One authoritative setting for Connect SDK and the kit.
 pub const CONTROL_DROPIN_TEXT: &str = pai_msgs::kit::ON;
@@ -420,7 +420,7 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
         // refused in words, and nothing is written.
         "local_agent" => {
             let on = given.as_bool().ok_or("local_agent must be true or false")?;
-            if on && fs::symlink_metadata(&config.control_dropin).is_err() {
+            if on && !developer_enabled(config) {
                 return Err("turn developer access on first: the local agent's socket is the developer door's".into());
             }
             if on && !agent_ready(config) {
@@ -1398,6 +1398,16 @@ pub const CLOSE_MAY_STAY_OPEN: &str = "the door may stay open until the lamp nex
 pub const AGENT_NOT_READY: &str =
     "the local agent's user, group or socket folder is not on this lamp yet";
 
+fn developer_enabled(config: &Config) -> bool {
+    let paths = pai_update::developer::Paths::new(&config.control_dropin);
+    if paths.installed() {
+        paths.enabled().unwrap_or(false)
+    } else {
+        // Older installations have only the original Control opt-in.
+        fs::symlink_metadata(&config.control_dropin).is_ok()
+    }
+}
+
 /// Whether the agent's group is in the group file and its socket folder is
 /// there.
 fn agent_ready(config: &Config) -> bool {
@@ -1511,7 +1521,7 @@ pub fn make_agent_account(
     if object.len() != 1 || object.get("local_agent") != Some(&Value::Bool(true)) {
         return None;
     }
-    if fs::symlink_metadata(&config.control_dropin).is_err() {
+    if !developer_enabled(config) {
         return None;
     }
     let (group, user) = (pai_msgs::local_agent::GROUP, pai_msgs::local_agent::USER);

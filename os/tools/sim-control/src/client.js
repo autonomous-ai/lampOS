@@ -129,7 +129,7 @@ function open(host, port, pin, socketPath) {
     ws.on('error', (error) => {
       // Nothing answered at the address: say where, why, and what to check (as the Python SDK does), not a bare errno.
       if (!socketPath && UNREACHABLE.has(error.code)) {
-        reject(new Unreachable(`no answer from ${host}:${port} (${error.code}): check the lamp's address, that the owner turned developer access on in the app, and that this computer is on the lamp's network; for a \`lamp fake\`, it ends when you stop it and a new run has a new address, so start it again and \`lamp pair\` again (or use the LAMPOS_HOME it printed)`));
+        reject(new Unreachable(`no answer from ${host}:${port} (${error.code}). Check the lamp's address and make sure this computer is on the lamp's network. Developer access is on by default after setup. Check whether the owner disabled Connect SDK. For a \`lamp fake\`, it ends when you stop it and a new run has a new address, so start it again and \`lamp pair\` again (or use the LAMPOS_HOME it printed)`));
       } else reject(error);
     });
     const next = async (ms = 10_000) => {

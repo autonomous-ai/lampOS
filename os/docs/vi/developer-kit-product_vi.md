@@ -1,22 +1,37 @@
 # Vòng đời bộ công cụ phát triển trong sản phẩm
 
-**Connect SDK** có sẵn trong ứng dụng (`control.set`) là công tắc của kit.
-Bật thì Bridge chạy; tắt thì Bridge dừng. Không thêm mục mới, bước ghép đôi
-hay yêu cầu người dùng SSH. Ban tổ chức có thể dùng root chạy
-`pai-setup kit on|off`; lệnh đổi cùng lựa chọn, không tạo công tắc ghi đè.
+Sau khi thiết lập, robot mở cổng 8765 cho SDK công khai trên mạng nội bộ.
+Mọi máy tính cùng mạng đều có thể dùng SDK và triển khai chương trình
+mà không cần ghép đôi, xác nhận trên robot hay thao tác trong ứng dụng.
+Hãy dùng mạng đáng tin cậy. Trên máy tính cùng mạng, chạy `pai robots`
+và `pai doctor`. Cổng TLS 7731 cũng mở mặc định nhưng vẫn yêu cầu
+ghép đôi và cấp quyền.
 
-Lựa chọn duy nhất nằm ở
-`/etc/systemd/system/pai-control.service.d/developer.conf`, nội dung chính xác
-`[Service]\nEnvironment=PAI_CONTROL=on\n`. `pai_msgs::kit::on()` kiểm tra
-một tệp này: tệp thường thuộc root, quyền0644, thư mục thuộc root quyền0755,
-thư mục systemd cha không cho người khác ghi và có thể đi qua. Thiếu tệp,
-không đọc được, symlink, sai chủ sở hữu/quyền hoặc nội dung đều là tắt.
-`pai_update::developer::on()` dùng cùng kiểm tra. Cờ cũ `/etc/pai/kit/on`
-và biến môi trường không còn bật kit.
+Trước khi trả lời HTTP hoặc nâng cấp kết nối WebSocket, Bridge kiểm tra
+đường mạng như Control. Bridge chấp nhận kết nối nội bộ trên máy và các
+máy cùng mạng Ethernet hoặc Wi-Fi vật lý kết nối trực tiếp. Chỉ có địa chỉ
+IP riêng thì chưa đủ. Trình duyệt vẫn phải qua bước kiểm tra nguồn gốc.
+
+Công tắc **Connect SDK** trong ứng dụng (`control.set`) đóng hoặc mở lại
+cả hai cổng. Tài khoản root có thể dùng `pai-setup kit off` và `pai-setup kit on`
+để đổi cùng lựa chọn. Trình mô phỏng mặc định bật bộ công cụ.
+
+Lựa chọn duy nhất nằm ở `/etc/systemd/system/pai-control.service.d/developer.conf`.
+Nếu đường dẫn đáng tin cậy và chưa có tệp, mặc định là bật, kể cả khi
+nâng cấp từ bản cũ vốn xóa tệp khi tắt. Khi có `developer.pending` nhưng
+thiếu tệp lựa chọn, cổng vẫn đóng trong quá trình phục hồi.
+Khi tắt, nội dung tệp là `[Service]\nEnvironment=PAI_CONTROL=off\n`.
+Nội dung cũ `[Service]\nEnvironment=PAI_CONTROL=on\n` vẫn hợp lệ.
+Khi có tệp, `pai_msgs::kit::on()` yêu cầu tệp thường thuộc root, quyền 0644,
+trong thư mục thuộc root quyền 0755. Thư mục systemd cha cho phép đi qua
+nhưng chỉ root được ghi. Tệp không đọc được, liên kết tượng trưng, sai quyền,
+sai chủ sở hữu hoặc nội dung không hợp lệ đều chặn truy cập.
+`pai_update::developer::on()` dùng cùng phép kiểm tra. Cờ cũ `/etc/pai/kit/on`
+và biến môi trường không thể ghi đè lựa chọn này.
 
 Khi đã cài kit, ứng dụng và lệnh của ban tổ chức dùng chung thao tác dưới
-khóa updater, hoàn tất rồi mới báo thành công: dừng Bridge trước, ghi/xóa
-nguyên tử developer.conf, tải lại systemd, khôi phục Eyes/Tasks vốn đang chạy,
+khóa updater, hoàn tất rồi mới báo thành công: dừng Bridge trước, ghi lựa chọn
+vào `developer.conf` bằng thao tác nguyên tử, tải lại systemd, khôi phục Eyes/Tasks vốn đang chạy,
 khởi động lại Control, cuối cùng khởi động Bridge nếu bật. Tắt cũng xóa lựa
 chọn local agent như Connect SDK trước đây. Control tiếp tục phục vụ socket
 nội bộ của sản phẩm khi cửa mạng đóng. Bật lại không đổi gì nếu Bridge đang
@@ -28,10 +43,9 @@ updater giữ khóa quá 8 giây thì từ chối, không thay đổi. Lệnh t�
 vẫn yêu cầu effective uid0 trước khi ghi và không nhận đường dẫn thay thế.
 
 `pai-setup kit check` chỉ đọc, không cần root. Bridge chạy bằng `pai` trong
-`pai-parts.slice`; điều kiện unit dùng developer.conf và
-`ExecCondition=/opt/pai/setup/current/pai-setup kit check` kiểm tra cả
-nội dung lẫn metadata, không chỉ sự tồn tại. Không thêm khóa nhà cung cấp hay
-quyền root cho Bridge.
+`pai-parts.slice`. Unit yêu cầu `/var/lib/pai-setup/done` và chạy
+`ExecCondition=/opt/pai/setup/current/pai-setup kit check` để kiểm tra
+trạng thái trước khi khởi động. Không bắt buộc có tệp cấu hình.
 
 Bridge chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, bằng `pai`,
 cùng user với các phần khác, nên unit của nó ẩn đường dẫn tới mọi trạng thái,
@@ -67,7 +81,7 @@ trước đây nó chỉ đọc được ảnh tĩnh 320 điểm ảnh ngang c�
 đúng những gì mọi chương trình như vậy vốn đã đọc được.
 
 PM đã đồng ý (bình luận Queue/PR c7719145864, phán quyết 2: kit mở hoàn toàn,
-và chế độ nhà phát triển là công tắc duy nhất của nó), với ba điều kiện
+và Connect SDK là công tắc duy nhất của nó), với ba điều kiện
 mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
 (`sdk/bridge/src/feeds.rs`; chú thích của unit nêu tên các test):
 
@@ -133,15 +147,13 @@ khôi phục cả hai, ghi lại marker và xóa nó khi thành công, nên mark
 giờ chặn app, CLI hay việc phục hồi. Nếu đổi lỗi, đóng cùng lựa chọn và cửa
 local agent, thử đóng mọi reader rồi giữ nợ phục hồi. Vòng updater sau thử phục
 hồi về tắt trước khi tải cập nhật. Nếu phục hồi lỗi, hoặc trước rollback thường
-không đọc được marker hay lỗi đọc trạng thái, vòng chỉ đóng kit: xóa cả hai lựa
-chọn và dừng Bridge. Control chỉ đọc lựa chọn khi khởi động, và tệp đã bị xóa
-không chứng minh gì về Control đang chạy (khởi động lại và dừng đều lỗi, hoặc
-bị cắt trước khi tải lại, vẫn để nó giữ lựa chọn cũ). Vì vậy, trừ khi lần đổi
-của chính vòng đó để lại Control đã khởi động lại sau khi xóa cả hai và tải
-lại, vòng tải lại systemd và khởi động lại Control không có cửa mạng, vẫn giữ
-các socket cục bộ của sản phẩm. Control chỉ bị dừng khi không xác nhận được
-việc đóng (tải lại lỗi hoặc không xóa được lựa chọn), và một vòng sau khởi động
-lại nó. Eyes và Tasks không đọc lựa chọn từ môi trường và không bao giờ bị bước
+không đọc được marker hay lỗi đọc trạng thái, vòng chỉ đóng kit: ghi trạng thái tắt,
+xóa lựa chọn local agent và dừng Bridge. Control chỉ đọc lựa chọn khi
+khởi động. Chỉ thay đổi tệp trên đĩa không thể đóng cổng mạng đang mở.
+Nếu Control chưa khởi động lại với thiết lập mới trong vòng này, trình cập nhật
+tải lại systemd và khởi động lại Control với cổng mạng đóng, vẫn giữ các socket
+nội bộ. Chỉ dừng Control khi không xác nhận được việc đóng cổng, chẳng hạn khi
+tải lại thất bại. Một vòng sau sẽ khởi động lại Control. Eyes và Tasks không đọc lựa chọn từ môi trường và không bao giờ bị bước
 này dừng, nên phục hồi lỗi nhiều vòng liền vẫn
 để Eyes, Tasks và Control chạy sau mỗi vòng. Phần nào bị chính rollback của lần
 đổi lỗi dừng sẽ chạy lại ở lần phục hồi thành công kế tiếp. Vòng giữ nợ, ghi log
@@ -150,7 +162,7 @@ không chạy chỉ được bật lại khi marker ghi nợ khôi phục của 
 không hợp lệ yêu cầu khôi phục cả hai. Lỗi đọc trạng thái khi
 app/CLI đổi không đổi gì. Chỉ báo thành công và
 xóa marker sau khi hoàn tất. Fixture kiểm tra bật, tắt, đổi liên tiếp khi đang
-chạy, khóa và phục hồi lỗi. Mục tiêu từ yêu cầu tới hoàn tất dưới10giây; chưa
+chạy, khóa và phục hồi lỗi. Mục tiêu từ yêu cầu tới hoàn tất dưới 10 giây; chưa
 đo systemd/thiết bị thực ở đây.
 
 Cài đặt, nâng cấp và rollback giữ lựa chọn Connect SDK hiện có; không tạo
@@ -158,7 +170,7 @@ hoặc nhập công tắc thứ hai. Chỉ xóa liên kết cũ đã biết
 `developer-kit.conf -> ../pai-control.service.d/developer.conf`, không tạo
 liên kết mới. Giữ nguyên/từ chối cấu hình bên ngoài và vẫn dọn liên kết khác.
 Ghi nợ tải lại trước; installer không tự khởi động dịch vụ. Runtime và unit
-Bridge mới đọc trực tiếp lựa chọn Connect SDK đã bật ở lần khởi động sau.
+Bridge mới đọc lựa chọn Connect SDK ở lần khởi động sau.
 
 Lỗi liên kết thiếu đích ban đầu thuộc công cụ đọc hệ thống tệp. Trong systemd
 v252, [bộ nạp drop-in](https://github.com/systemd/systemd/blob/v252/src/core/load-dropin.c#L90-L110)
@@ -170,7 +182,8 @@ Kế hoạch reset sản phẩm kết hợp có 68 đường dẫn, trong giới
 việc xóa toàn bộ thư mục người dùng và các dấu lưu của Voice từ #9332. Hash mới
 được đăng ký và mọi hash kế hoạch đã phát hành trước đó vẫn được chấp nhận.
 
-Reset dừng `pai.target`, gồm Bridge, rồi xóa developer.conf,
+Đặt lại đèn khôi phục mặc định cho lần thiết lập tiếp theo. Thao tác này
+dừng `pai.target`, gồm Bridge, rồi xóa developer.conf,
 developer.pending, lựa chọn local agent, thư mục cũ `/etc/pai/kit` và toàn
 bộ kho `/var/lib/pai-bridge`. Unit tạo kho bằng `StateDirectory`, quyền0700,
 và dùng `PAI_BRIDGE_APPS=/var/lib/pai-bridge/apps`.

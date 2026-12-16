@@ -38,7 +38,7 @@ pai 0.1.113rc3 (physical-ai-sdk)
 
 ## `hello` · The first thing to run (0.1.53)
 
-Name your robot to request a nod. A robot without `body/mood` reports that it connected without moving. On the desk lamp, enable **Connect SDK** in its app.
+Name your robot to request a nod. A robot without `body/mood` reports that it connected without moving. The bridge starts automatically after setup on the robot’s own network.
 
 ```sh
 pai hello lamp-1a2b

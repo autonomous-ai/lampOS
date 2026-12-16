@@ -40,13 +40,15 @@ The [robot profile](robot.toml) selects the lamp’s devices. See
 ## Privacy
 
 Review the [SDK access controls](../../sdk/README.md) before connecting a
-computer. Use a trusted network and enable developer access only when needed.
+computer. Use a trusted network. After setup, anyone on that network can use
+the SDK and deploy programs without pairing or approval. The app's **Connect SDK**
+switch closes or reopens access.
 
 ## Set it up
 
 Use the Autonomous app to add your lamp and connect it to Wi-Fi. For
 development, follow [Set up](../../sdk/README.md#1-set-up) to install
-`pai`, enable the SDK bridge and find your lamp with `pai robots`.
+`pai` and find your lamp with `pai robots`. Run `pai doctor` to check the connection.
 
 - [Try a skill](../../sdk/guide/tutorials/skills/01-on-your-lamp.md) on the lamp.
 - [Create a skill](../../sdk/skill-creator/README.md) or explore the [bundled skills](../../skills/).

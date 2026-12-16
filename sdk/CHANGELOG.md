@@ -5,7 +5,7 @@
 line names the same one. The pages on a branch can describe a newer kit than that: the table says
 which version first has a thing.
 
-**Your lamp.** The kit names no lowest lamp build: it needs **Connect SDK** in the lamp's app.
+**Your lamp.** On current builds the bridge starts after setup on the robot’s own network.
 `pai doctor` compares your kit with the library on your lamp, and `pai deploy` takes yours along when
 the lamp's is older.
 
@@ -25,6 +25,11 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `pai echo --seconds`, `pai mirror` on `pai sim` | 0.1.50 |
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
+
+## 0.1.113rc5 · not released
+
+The bridge starts after setup by default. Discovery, setup and connection diagnostics
+now point to the robot's address and network. The owner can disable access in the app.
 
 ## 0.1.113rc4 · not released
 

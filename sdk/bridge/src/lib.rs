@@ -1,12 +1,11 @@
 //! `pai-bridge`: the lamp's bus and service sockets, opened to a laptop
 //! over Foxglove's WebSocket protocol (`foxglove.websocket.v1`, JSON
-//! encoding), and Mirror, the kit's viewer, on one port (8765, every
-//! interface).
+//! encoding), and Mirror, the kit's viewer, on one port (8765, loopback
+//! and directly connected physical networks).
 //! The contract is the developer kit's design (lamp-sdk `DESIGN.md`, 2 Dec
 //! 2026): fully open ("this is sdk. fully open"): no pairing, grant,
-//! consent step or content filter. Developer mode
-//! on the lamp is the only switch, and it is outside this program: started
-//! by hand, or by a unit behind `PAI_BRIDGE=on` (none in the product yet).
+//! consent step or content filter. The product unit starts the bridge by
+//! default after setup. The owner can close it with Connect SDK in the app.
 //!
 //! - **Channels** are the bus's topics (`Bus::topics`), read again every 2 s,
 //!   each `json`, its schema name the topic's declared type or `json`, its
@@ -360,7 +359,38 @@ async fn rescan_once(shared: &Arc<Shared>) {
     }
 }
 
+// A route table lookup is blocking I/O. It runs once per network client
+// under the existing connection limit, never on the bus or camera loop.
+async fn own_network(peer: SocketAddr, local: SocketAddr) -> bool {
+    use pai_msgs::lan::{OnLink, iface_named, is_local, is_local_peer, is_physical};
+    if is_local(peer.ip()) {
+        return true;
+    }
+    tokio::task::spawn_blocking(move || {
+        is_local_peer(peer, local, &OnLink::read(), iface_named, is_physical)
+    })
+    .await
+    .unwrap_or(false)
+}
+
+#[tokio::test]
+async fn bridge_allows_local_apps_and_refuses_remote_peers_on_loopback() {
+    let local = "127.0.0.1:8765".parse().unwrap();
+    assert!(own_network("127.0.0.1:45000".parse().unwrap(), local).await);
+    for peer in ["192.168.1.2:45000", "203.0.113.5:45000"] {
+        assert!(!own_network(peer.parse().unwrap(), local).await);
+    }
+}
+
 async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
+    // Apply the same physical-LAN boundary as Control before either HTTP
+    // or WebSocket handling. Origin checks alone cover only browsers.
+    let Ok(local) = stream.local_addr() else {
+        return;
+    };
+    if !own_network(peer, local).await {
+        return;
+    }
     let _ = stream.set_nodelay(true);
     let Ok(Ok(head)) = tokio::time::timeout(HANDSHAKE_WITHIN, http::peek_head(&stream)).await
     else {
@@ -375,9 +405,6 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
         .max_frame_size(Some(MOST_MESSAGE));
     // Browser connections only from the bridge's own pages and local tools
     // (`origin`): any other `Origin` is answered 403, never upgraded.
-    let Ok(local) = stream.local_addr() else {
-        return;
-    };
     let names = origin::own_names();
     let mut robot_names = false;
     // tungstenite's handshake callback, its error type theirs (`subprotocol`).

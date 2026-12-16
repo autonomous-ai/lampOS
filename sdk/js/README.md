@@ -17,8 +17,9 @@ npm install @autonomous-ai/physical-ai@0.1.113-rc.3
 To try a local checkout before publication, run
 `npm install /path/to/physical-ai/sdk/js` in your project directory.
 
-**With a robot**, enable its bridge. On the lamp, turn on **Connect SDK** in
-the app. Use the name on its label in place of the example address.
+**With a robot**, put your computer on the same trusted network. The bridge
+starts automatically after setup. Anyone on that network can control the robot.
+Use the name on its label in place of the example address.
 
 ```sh
 export ROBOT=lamp-1a2b.local

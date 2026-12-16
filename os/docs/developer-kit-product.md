@@ -1,23 +1,35 @@
 # Developer kit product lifecycle
 
-The app's existing **Connect SDK** setting (`control.set`) is the kit switch.
-Turn it on to start Bridge; turn it off to stop Bridge. There is no new app
-row, pairing step, or user SSH command. Organisers can additionally use root's
-`pai-setup kit on|off`; it changes the same setting, not an override.
-A simulated lamp has no such setting: the one-line simulator starts with the kit on.
+After setup the robot serves the public SDK on port 8765 on its own network.
+Any computer on that network can use the SDK and deploy programs without a
+pairing code, approval or an app step. Use a trusted network. Run `pai robots`
+and `pai doctor` from a computer on it. The separate TLS listener on port 7731
+also starts by default and still requires pairing and grants.
 
-The sole stored choice is
-`/etc/systemd/system/pai-control.service.d/developer.conf`, containing exactly
-`[Service]\nEnvironment=PAI_CONTROL=on\n`. The shared `pai_msgs::kit::on()`
-checks this one file: root-owned, regular, mode0644, in a root-owned0755
-folder, with a non-writable traversable systemd parent. Missing, unreadable,
-symlinked, wrong-owner/mode or malformed settings fail closed.
-`pai_update::developer::on()` uses the same check. The former
-`/etc/pai/kit/on` and environment opt-ins no longer enable the kit.
+Bridge checks the same local routes as Control before serving HTTP or
+upgrading a WebSocket. It accepts loopback and peers directly connected
+over physical Ethernet or Wi-Fi. A private address alone is insufficient.
+Browser origin checks still apply.
+
+The app's **Connect SDK** switch (`control.set`) closes or reopens both
+network listeners. Root's `pai-setup kit off` and `pai-setup kit on` change
+the same choice. The one-line simulator starts with the kit on.
+
+The sole stored choice is `/etc/systemd/system/pai-control.service.d/developer.conf`.
+When the trusted settings path has no file, the default is On. This also
+applies when upgrading from a version that stored Off by deleting the file.
+If `developer.pending` exists but the choice is missing, access stays closed
+during recovery. An explicit Off is `[Service]\nEnvironment=PAI_CONTROL=off\n`.
+The original `[Service]\nEnvironment=PAI_CONTROL=on\n` remains valid.
+`pai_msgs::kit::on()` validates the file when present. It must be a root-owned
+regular file with mode 0644 in a root-owned 0755 directory under a traversable
+systemd parent that only root can write. Unreadable, symlinked, malformed
+or untrusted settings deny access. `pai_update::developer::on()` uses the
+same check. Neither `/etc/pai/kit/on` nor an environment variable overrides it.
 
 With the kit installed, the app and organiser command enter the same
 updater-locked transition before reporting success. It stops Bridge first,
-atomically writes/removes developer.conf, reloads systemd, restores previously
+atomically saves the choice in `developer.conf`, reloads systemd, restores previously
 active Eyes/Tasks, restarts Control, and starts Bridge last for On. Off also
 removes the local-agent drop-in, as Connect SDK did before. Control keeps its
 product-local sockets with the network door shut. Repeated On makes no changes
@@ -31,10 +43,9 @@ The organiser command still requires effective uid0 before
 any write and exposes no alternate path argument.
 
 `pai-setup kit check` is read-only and needs no root. Bridge runs as `pai`
-in `pai-parts.slice`; its condition names developer.conf and its
-`ExecCondition=/opt/pai/setup/current/pai-setup kit check` verifies content
-and metadata, so presence alone is insufficient. No provider key or privileged
-Bridge execution is added.
+in `pai-parts.slice`. Its unit requires `/var/lib/pai-setup/done` and runs
+`ExecCondition=/opt/pai/setup/current/pai-setup kit check` to check the
+effective choice before startup. The unit does not require a settings file.
 
 Bridge runs what anyone on the lamp's network deploys as `pai`, the user
 other parts run as, so its unit hides the paths of every other part's state,
@@ -68,13 +79,13 @@ size, where before it could read only the eyes' 320-across still. Bridge sends
 what any such program could read anyway.
 
 The PM ruled yes to that (Queue/PR comment c7719145864, ruling 2: the kit is
-fully open and developer mode is its only switch), with three
+open on the local network and Connect SDK is its only switch), with three
 conditions Bridge holds at every look of the camera, in this order
 (`sdk/bridge/src/feeds.rs`; the unit's comment names their tests):
 
 - **The kit on.** Asked before anything else: the Connect SDK switch,
-  developer.conf, validated as pai-control and the Setup check validate it
-  (`pai_msgs::kit`). Off, Bridge reads nothing (neither `camera/image`'s
+  checked by `pai_msgs::kit` exactly as in Control and Setup. Off, Bridge
+  reads nothing (neither `camera/image`'s
   message nor its file), sends nothing and asks no mark. A simulator names its
   own switch with `--kit-flag FILE` (a file of Bridge's own user, as pai-sim
   writes it for its pai-control); the product's unit never passes it.
@@ -138,13 +149,12 @@ transitions close the shared choice and local-agent door, attempt all reader
 closures, and retain recovery debt. The next updater round attempts recovery
 before fetching. If recovery fails, or before the normal rollback the record
 cannot be read or a state query fails, the round closes only the kit: it
-removes both choices and stops Bridge. Control reads the choices only when it
-starts, and removed files prove nothing about a running Control (a restart and
-stop that failed, or a cut before the reload, leave it holding them). So unless
-that round's change left Control restarted after both were removed and
-reloaded, the round reloads systemd and restarts Control without its network
-door, keeping its local product sockets. Control is stopped only when that
-closure cannot be confirmed (the reload fails or a choice cannot be removed),
+records Off, removes the local-agent choice and stops Bridge. Control reads
+these choices at startup. A change on disk alone cannot close a running
+listener. Unless Control already restarted with the new settings in this
+round, the updater reloads systemd and restarts Control without its network
+listener, keeping local product sockets. Control stops only when closure
+cannot be confirmed (for example, a reload failure),
 and a later round starts it again. Eyes and Tasks never read the choice from
 their environment and are never stopped by this fallback, so a recovery that
 keeps failing leaves Eyes, Tasks and Control running round after round. A part that a failed
@@ -155,21 +165,21 @@ debt or an invalid record requires restoring both. A state-query failure in an
 app/CLI transition changes nothing. Success is returned only after the requested transition;
 the marker is then removed. Host fixtures cover On, Off, repeated live toggles,
 locking and failure recovery. The request-to-completed-transition target is
-under10s; actual systemd/lamp timing remains unmeasured here.
+under 10 s; actual systemd/lamp timing remains unmeasured here.
 
-Install, upgrade and rollback preserve the existing Connect SDK choice. No
+Install, upgrade and rollback preserve explicit Connect SDK choices. No
 second setting is created or imported. Reconciliation removes only recognized
 obsolete `developer-kit.conf -> ../pai-control.service.d/developer.conf`
 links; it creates none. Foreign wiring is preserved/refused, while other owned
 links are still cleaned. Reload debt is written first; the installer itself
-starts nothing. An already-enabled Connect SDK choice is read directly by the
-new runtime and Bridge unit on their next start.
+starts nothing. The runtime and Bridge unit read the choice at next start.
 
 The combined product reset plan has 68 paths within the 96-path bound; it also
 retains the whole-person-folder and Voice-mark cleanup from #9332. Its new
 hash is registered while all previously shipped plan hashes remain accepted.
 
-Reset stops `pai.target`, including Bridge, then clears developer.conf,
+Reset restores the default for the next setup. It stops `pai.target`,
+including Bridge, then clears developer.conf,
 developer.pending, the local-agent choice, the obsolete `/etc/pai/kit`
 folder, and the entire
 `/var/lib/pai-bridge` application store. The Bridge unit creates its store

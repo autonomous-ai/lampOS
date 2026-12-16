@@ -1,9 +1,7 @@
 # lampOS control: the developers' door, paired computers on the LAN driving the lamp's body, light
 # and voice at `skill` (lampOS/docs/control.md, #3504). The product unit (lampOS/docs/install.md):
-# installed and enabled on every lamp, and off unless the owner's developer setting in the app writes
-#   [Service]
-#   Environment=PAI_CONTROL=on
-# as a drop-in and restarts it. Off, the network door closes; product local sockets stay up.
+# After setup the LAN listener defaults on. The owner's Connect SDK choice or pai-setup kit off
+# closes it via the shared drop-in and restart. Local sockets stay up. Clients here still pair.
 # Skill push on (--manage-socket, docs/control.md "Skills pushed from a computer"): a paired computer
 # with the `skills` grant pushes, lists and removes its own skills through root's manage helper
 # (pai-skills-manage.socket), which reads the push from --state-dir's push/ and installs it into

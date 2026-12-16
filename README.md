@@ -47,8 +47,8 @@ This installs release candidate 3 from PyPI. To test an unreleased checkout, use
 
 Other ways to get Python 3.10+: [Python setup](sdk/guide/python-setup.md).
 
-**Connect a robot.** Put the computer and robot on the same network and enable the SDK bridge.
-On the desk lamp, open the lamp in its app and choose **</> → Connect SDK**.
+**Connect a robot.** Put the computer and robot on the same trusted network.
+The bridge starts automatically after setup. Anyone on that network can control the robot.
 Run `pai robots` to see names, kinds and addresses. Older bridges may show `unknown`.
 
 Use your robot’s address in place of the example below. Both the CLI and Python read `ROBOT`.

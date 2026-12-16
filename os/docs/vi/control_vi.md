@@ -5,10 +5,12 @@ khác nhau, bản tiếng Anh đúng. Các thông điệp nằm trong
 [control.schema.json](../control.schema.json) (JSON Schema 2020-12), và các SDK
 được sinh ra từ đó.
 
-`pai-control` phục vụ giao thức này. Chủ đèn bật quyền truy cập cho nhà
-phát triển trong ứng dụng để cho phép kết nối từ máy tính.
+Sau khi thiết lập, cả hai cổng mạng đều mở mặc định. `pai-control` dùng TLS
+trên cổng 7731 và vẫn yêu cầu ghép đôi cùng các quyền đã cấp. [Cầu nối SDK](developer-kit-product_vi.md)
+trên cổng 8765 cho phép mọi máy tính cùng mạng với đèn kết nối và triển khai
+chương trình mà không cần ghép đôi hay xác nhận.
 
-Khi `PAI_CONTROL` không bật, `pai-control` vẫn
+Khi chủ đèn tắt **Connect SDK** trong ứng dụng, `pai-control` vẫn
 chạy nhưng không có cửa: không lắng nghe TCP, không TLS, không ghép đôi. Nó
 chỉ phục vụ phía chủ đèn (`--admin-socket`: lời đồng ý của voice, việc cấp
 token của pai-tasks, và `{"notes_forget_skills": true}` → `{"forgot": N}`:

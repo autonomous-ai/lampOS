@@ -19,7 +19,7 @@ pip install physical-ai-sdk==0.1.113rc3
 On another system, use its Python 3.10 or newer to make the venv.
 You get `import pai` and the `pai` command. Activate this venv in each terminal you use.
 
-- **A lamp:** `export ROBOT=lamp-1a2b.local` (the name on its label; Connect SDK on in the app), then `pai doctor`.
+- **A lamp:** `export ROBOT=lamp-1a2b.local` (use its label and join the same trusted network), then `pai doctor`.
 - **No lamp:** with the venv active, start `pai sim` in the background and use its printed address:
 
 ```sh

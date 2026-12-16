@@ -14,8 +14,8 @@
 //! a skill to the lamp's own switches); stages
 //! the package as one file, `<sha256>.tar`; and asks root's skills manage
 //! helper on its socket `{"install_kit": SHA256}`. The helper takes the
-//! bridge only while the kit is on (the app's Connect SDK, as
-//! `pai_msgs::kit` reads it), reads that one file, and puts the
+//! bridge while `pai_msgs::kit` allows access (on by default after
+//! setup), reads that one file, and puts the
 //! skill into the developer folder (`pai_skills::package::install_kit_at`).
 //! `skills/list` and `skills/remove` are the helper's `list_kit` and
 //! `remove_kit`. One check or push at a time; what a cut one left in the
