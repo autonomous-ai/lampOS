@@ -8666,6 +8666,37 @@ fn refused(args: &[&str]) -> (Option<i32>, String) {
     )
 }
 
+#[test]
+fn installed_offset_uses_the_legacy_value_only_if_the_new_key_is_absent() {
+    // The second option stops the process before it serves. Its diagnostic
+    // distinguishes a valid offset from a missing or invalid first value.
+    for (current, legacy, valid) in [
+        (None, "420", true),
+        (Some("420"), "900", true),
+        (Some(""), "420", false),
+        (Some("900"), "420", false),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
+        cmd.env_clear()
+            .env(concat!("LAMP_", "UTC_OFFSET_MINUTES"), legacy);
+        if let Some(value) = current {
+            cmd.env("PAI_UTC_OFFSET_MINUTES", value);
+        }
+        let output = cmd
+            .args(["--utc-offset-minutes", "environment", "--zone", "system"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let expected = if valid {
+            "are one or the other"
+        } else {
+            "is a whole number"
+        };
+        assert!(stderr.contains(expected), "{current:?}: {stderr}");
+    }
+}
+
 /// #1391's start path (the reviewer and Nine): the zone flags are refused
 /// before anything starts when they can't stand, as memory refuses them.
 #[test]

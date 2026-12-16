@@ -78,6 +78,7 @@
 pub mod action;
 pub mod caller;
 mod clock;
+pub mod compat;
 mod declare;
 pub mod files;
 #[cfg(test)]
@@ -385,6 +386,7 @@ impl Bus {
     /// set: it is the last thing known, and the caller decides what an old
     /// value is worth.
     pub fn latest(&self, topic: &str) -> io::Result<Option<Message>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         let kept = wire::kept(&self.root.join(topic).join("latest"), topic)?;
         Ok(kept.map(|(header, payload)| Message {
@@ -398,6 +400,7 @@ impl Bus {
 
     /// What the topic was declared to carry, if a publisher declared it.
     pub fn declaration(&self, topic: &str) -> io::Result<Option<Declaration>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         declare::read(&self.root.join(topic).join("declaration"))
     }
@@ -405,6 +408,7 @@ impl Bus {
     /// The publishers of the topic that have shown themselves alive within
     /// the lease. Looking removes the entry of one that has not.
     pub fn publishers(&self, topic: &str) -> io::Result<Vec<Source>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         live::list(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
@@ -415,6 +419,7 @@ impl Bus {
     /// dropped for is not listed; one that has gone may be, until its
     /// publisher next drops. Looking removes the entry of a dead publisher.
     pub fn drops(&self, topic: &str) -> io::Result<Vec<Drops>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         live::drops(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
@@ -422,6 +427,7 @@ impl Bus {
     /// The topic's subscribers, by socket, and whether each has a process
     /// behind it.
     pub fn subscribers(&self, topic: &str) -> io::Result<Vec<Listener>> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         Ok(listeners(&self.root, &self.root.join(topic).join("subs")))
     }

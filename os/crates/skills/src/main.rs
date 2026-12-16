@@ -48,7 +48,7 @@ const USAGE: &str = "usage: lamp-skills [--dir DIR] [--bus-root DIR] [--gaze-soc
                      [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
                      [--known-file PATH] (or LAMP_SKILLS_KNOWN_FILE) [--daily-state PATH] (or LAMP_SKILLS_DAILY_FILE)\n       \
                      [--dev-dir DIR] (or LAMP_SKILLS_DEV_DIR) [--tasks-socket PATH] (or LAMP_SKILLS_TASKS_SOCKET)\n       \
-                     [--zone system|NAME | --utc-offset-minutes N] [--trust-clock]\n       \
+                     [--zone system|NAME | --utc-offset-minutes N|environment] [--trust-clock]\n       \
                      lamp-skills test SKILL_DIR...\n       \
                      lamp-skills check [--dir DIR] [--dev-dir DIR] (or LAMP_SKILLS_DEV_DIR) SKILL_DIR...\n       \
                      lamp-skills environment [--units DIR]\n       \
@@ -257,7 +257,14 @@ fn main() -> ExitCode {
                 eprintln!("--utc-offset-minutes is given once");
                 return ExitCode::from(2);
             }
-            match value.parse::<i32>() {
+            let from_file;
+            let minutes = if value == "environment" {
+                from_file = pai_env::var("PAI_UTC_OFFSET_MINUTES").unwrap_or_default();
+                &from_file
+            } else {
+                value
+            };
+            match minutes.parse::<i32>() {
                 Ok(minutes) if (-720..=840).contains(&minutes) => offset = Some(minutes),
                 _ => {
                     eprintln!("--utc-offset-minutes is a whole number from -720 to 840");

@@ -14,7 +14,12 @@ HERE = Path(__file__).resolve()
 ROOT = HERE.parents[2]
 MAP = HERE.with_suffix(".json")
 PRODUCT = "os/deploy/product/"
-FROZEN = ("os/crates/update/", "os/crates/msgs/src/harness_hold.rs",
+UPDATE = "os/crates/update/"
+GENERATORS = {UPDATE + "src/" + stem + ".rs" for stem in (
+    "tap_install", "hermes_gateway", "openclaw_install")}
+UNIT_SUFFIXES = (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf")
+FROZEN = ("robots/lamp/rootfs/etc/systemd/system/sysinit.target.wants/led-boot.service",
+          "os/crates/update/", "os/crates/msgs/src/harness_hold.rs",
           "os/crates/pai-env/", "os/docs/verification/",
           "os/vendor/", "os/third_party/", PRODUCT + "settings/update.env")
 
@@ -35,9 +40,10 @@ class Replay:
             raise ValueError("unknown installed-name map")
         self.programs = data["program"]
         self.units = data["unit"]
+        self.data_helpers = data["helper"]
         self.retain = set(data["retain"])
         self.names = {}
-        for kind in ("program", "unit", "topic", "type"):
+        for kind in ("program", "unit", "topic", "type", "helper"):
             for old, new in data[kind].items():
                 if old in self.names or new in self.names.values() or old.startswith("lamp-update"):
                     raise ValueError(f"invalid or duplicate {kind}: {old}")
@@ -60,11 +66,16 @@ class Replay:
                 parts[5] = self.programs[stem] + parts[5][len(stem):]
         for i, part in enumerate(parts):
             base = part.removesuffix(".d")
-            if base in self.units:
-                parts[i] = self.units[base] + part[len(base):]
+            if base in self.units or base in self.data_helpers:
+                parts[i] = self.names[base] + part[len(base):]
         return "/".join(parts)
 
     def rewrite(self, path, text):
+        if path.startswith(UPDATE) and path not in GENERATORS:
+            # Keep old-layout behavior in the updater. Its compile-time inputs
+            # must still point to actual files in the new source checkout.
+            return re.sub(r"(deploy/(?:product|units|lamp-[0-9a-f]{4})/)([\w@.-]+)",
+                          lambda m: m[1] + self.names.get(m[2], m[2]), text)
         if path == "sdk/bridge/Cargo.toml":
             # Keep the package and library selector stable. Only its binary is installed.
             before, sep, after = text.partition("[[bin]]")
@@ -76,9 +87,15 @@ class Replay:
             text = re.sub(r' lamp-apps \(development\).*? lamp-bridge \(core\)',
                           ' lamp-bridge (optional)', text)
         text = self.paths.sub(lambda m: self.roots.get(m[0], m[0]), text)
-        text = re.sub(r"(/run/|/var/lib/|(?:Runtime|State)Directory=)lampos-(?!update\b)",
+        text = re.sub(r"(/run/|/var/lib/|%S/|(?:Runtime|State)Directory=)lampos-(?!update\b)",
                       r"\1pai-", text)
-        if path.endswith((".service", ".socket", ".conf", ".timer", ".path")):
+        text = re.sub(r"(?<![\w-])lampapp-", "paiapp-", text)
+        text = re.sub(r"(?<![\w-])lamp-(app(?:-net)?)@", r"pai-\1@", text)
+        if path.endswith(UNIT_SUFFIXES) or path in GENERATORS:
+            text = text.replace("ConfigurationDirectory=lampOS/", "ConfigurationDirectory=pai/")
+            text = text.replace("/.local/share/lampOS-", "/.local/share/pai-")
+            text = re.sub(r"(?m)^SyslogIdentifier=lamp-(?!update)", "SyslogIdentifier=pai-", text)
+            text = re.sub(r"(?m)(--forget-group |_(?:USER|GROUP)=)lampos$", r"\1pai", text)
             # Restrict bare account words to account fields and tmpfiles, never URLs.
             text = re.sub(r"(?m)^((?:User|Group|SupplementaryGroups|SocketGroup|SocketUser)=)"
                           r"(lampos(?:-memory)?)$", lambda m: m[1] + self.accounts[m[2]], text)
@@ -87,7 +104,7 @@ class Replay:
                               lambda m: self.accounts[m[0]], text)
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
-        text = re.sub(r"(?<!\w)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
+        text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
         text = re.sub(r"\bCARGO_BIN_EXE_(lamp-[\w-]+)",
                       lambda m: "CARGO_BIN_EXE_" + self.programs.get(m[1], m[1]), text)
 
@@ -101,8 +118,14 @@ class Replay:
 
 
 def selected(path):
+    if path.startswith(UPDATE) and path.endswith(".rs") and not is_record(path):
+        return not path.startswith((UPDATE + "src/migration/", UPDATE + "src/rollout.rs",
+                                    UPDATE + "src/unit/activation.rs", UPDATE + "src/writer_unit.rs",
+                                    UPDATE + "src/harness_install"))
     if is_record(path) or path.startswith(FROZEN) or Path(path).name.startswith("lamp-update"):
         return False
+    if path.startswith("robots/"):
+        return path.endswith(UNIT_SUFFIXES + ("/lamp-journal-keep", "/lamp-ramlog-postrotate"))
     if path.startswith(("os/crates/", "sdk/bridge/")):
         return path.endswith((".rs", "/Cargo.toml", ".service", ".socket", ".timer"))
     return path.startswith("os/deploy/") and path.endswith(

@@ -55,6 +55,7 @@ pub mod publish;
 pub mod quiet;
 pub mod records;
 pub mod reset_hold;
+pub mod rollout;
 pub mod round;
 pub mod sdk_tree;
 mod setup_lifecycle;

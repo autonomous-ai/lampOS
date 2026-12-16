@@ -1,4 +1,5 @@
 """Offline contract tests for the mechanical installed-name pass."""
+from collections import Counter
 import json
 from pathlib import Path
 import runpy
@@ -12,6 +13,38 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_peek_history_guard_after_replay(self):
+        # Execute the actual guard with systemd's dollar escaping removed.
+        # A double rewrite would discard an old monitor's retained history.
+        for name in ("os/deploy/product/lamp-peek.service", "os/crates/peek/lamp-peek.service"):
+            path = tool["ROOT"] / name
+            if not path.exists():
+                path = tool["ROOT"] / replay.destination(name)
+            unit = replay.rewrite(name, path.read_text())
+            self.assertEqual(replay.rewrite(replay.destination(name), unit), unit)
+            prefix = "ExecStartPre=-/bin/sh -c '"
+            guard, = [line for line in unit.splitlines() if line.startswith(prefix)]
+            self.assertTrue(guard.endswith("'"))
+            script = guard[len(prefix):-1].replace("$$", "$")
+            with tempfile.TemporaryDirectory() as state:
+                files = [Path(state) / leaf for leaf in ("turns.jsonl", "turns.jsonl.new")]
+                for current in (None, "", "monitor", "off", "monitor "):
+                    for legacy in (None, "", "monitor", "off"):
+                        with self.subTest(unit=name, current=current, legacy=legacy):
+                            for file in files:
+                                file.write_text("sample")
+                            env = {"STATE_DIRECTORY": state}
+                            if current is not None:
+                                env["PAI_PEEK"] = current
+                            if legacy is not None:
+                                env["LAMP_PEEK"] = legacy
+                            subprocess.run(["/bin/sh", "-c", script], env=env, check=True)
+                            keep = (legacy if current is None else current) == "monitor"
+                            for file in files:
+                                self.assertEqual(file.exists(), keep)
+                                if keep:
+                                    self.assertEqual(file.read_text(), "sample")
+
     def test_mixed_product_and_recovery(self):
         old = ("User=lampos-memory\nGroup=lampos\nSlice=lampos-parts.slice\n"
                "After=lamp-update.service lamp-body.service\n"
@@ -48,6 +81,22 @@ class Rewrite(unittest.TestCase):
         obj = json.loads(replay.rewrite(path, (tool["ROOT"] / path).read_text()))
         actual = [name for names in obj.values() if isinstance(names, list) for name in names]
         self.assertCountEqual(actual, [*replay.programs.values(), "lamp-update"])
+
+    def test_unit_inventory(self):
+        # Include generated unit text, machine overlays, account arguments,
+        # dependencies and update exceptions from the independent unit checker.
+        units = runpy.run_path(str(Path(__file__).with_name("rename-units.py")))
+        for path, text in units["sources"]("64f4a6417b"):
+            with self.subTest(path=path):
+                change = tool["selected"](path)
+                destination = replay.destination(path) if change else path
+                self.assertEqual(destination, units["mapped"](path))
+                expected = Counter((r["kind"], r["new"]) for r in units["inventory"](path, text))
+                result = replay.rewrite(path, text) if change else text
+                actual = Counter((k, v) for _, k, v in units["references"](destination, result))
+                self.assertEqual(actual, expected)
+                if change:
+                    self.assertEqual(replay.rewrite(destination, result), result)
 
     def test_reapply_and_collision(self):
         with tempfile.TemporaryDirectory() as temp:

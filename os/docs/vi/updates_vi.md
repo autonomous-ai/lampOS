@@ -87,3 +87,13 @@ tại. `verify` đối chiếu cả hai bản với kết quả ban đầu, kể
 mặt, bộ nhớ, liên kết khuôn mặt và dữ liệu riêng của ứng dụng. Để systemd
 tạo lại liên kết công khai của ứng dụng. Giữ khóa trên máy và chỉ dùng trong
 giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
+
+## Cập nhật theo từng đợt có chữ ký
+
+Sản phẩm đổi tên yêu cầu trình cập nhật cấp 17, tệp `lamp-update` và
+`rollout_bps=1000` trong bản kê có chữ ký. Bản cũ có thể nhận riêng trình
+cập nhật. Bước kiểm tra chỉ đọc có thể xác nhận nó trước khi mở đợt cập nhật.
+Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng cho hai
+mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
+đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
+tra lại quyền trước khi chuyển bản.

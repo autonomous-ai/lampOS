@@ -11,7 +11,8 @@ import smoke
 
 
 PRODUCT = Path(__file__).resolve().parents[2] / "deploy/product"
-NAME = "lamp-npu.service"
+PREFIX = smoke.prefix(PRODUCT)
+NAME = f"{PREFIX}-npu.service"
 RUNNING = dict(ActiveState="active", SubState="running", Result="success",
                MainPID="2958", InvocationID="first", NRestarts="0")
 
@@ -33,10 +34,10 @@ class Startup(unittest.TestCase):
     def test_inventory(self):
         live, once, sockets, excluded = smoke.inventory(PRODUCT)
         self.assertIn(NAME, live)
-        self.assertIn("lamp-play.service", once)
-        self.assertIn("lamp-apps-manage.socket", sockets)
-        self.assertIn("ttyACM0", excluded["lamp-body.service"])
-        self.assertIn("invocation ID", excluded["lamp-records.service"])
+        self.assertIn(f"{PREFIX}-play.service", once)
+        self.assertIn(f"{PREFIX}-apps-manage.socket", sockets)
+        self.assertIn("ttyACM0", excluded[f"{PREFIX}-body.service"])
+        self.assertIn("invocation ID", excluded[f"{PREFIX}-records.service"])
         self.assertTrue(all(excluded.values()))
 
     def test_renamed_inventory_and_protected_updater(self):

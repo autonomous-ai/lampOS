@@ -158,6 +158,7 @@ impl Fixture {
             }],
             units: Vec::new(),
             min_updater: Some(manifest::UPDATER),
+            rollout_bps: None,
             models: Vec::new(),
             settings,
             image: Vec::new(),
