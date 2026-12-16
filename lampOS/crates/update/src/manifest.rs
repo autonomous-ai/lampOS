@@ -44,8 +44,11 @@ pub const SCHEMA: u32 = 1;
 /// #7946). 14: the developer kit unit and shared setting before switching
 /// parts ([`DEVELOPER_KIT_UPDATER`], #9418). 15: the HAT v2 kit's
 /// lamp-controls privacy drop-in admitted ([`HATV2_DEV_PRIVACY_UPDATER`],
-/// #9865).
-pub const UPDATER: u64 = 15;
+/// #9865). 16: distinguish missing hardware from broken skills.
+pub const UPDATER: u64 = 16;
+/// Older updaters can refuse the very build carrying this fix when an
+/// installed skill needs an absent part. Switch lamp-update first.
+pub const SKILL_PARTS_UPDATER: u64 = 16;
 /// The developer kit: install its unit and shared owner setting before parts switch.
 pub const DEVELOPER_KIT_UPDATER: u64 = 14;
 
@@ -1794,16 +1797,11 @@ mod tests {
             said.iter().all(|level| *level == UPDATER),
             "{said:?} against {UPDATER}"
         );
-        let floors = levels(
-            "raises the floor to ",
-            " (`manifest::HATV2_DEV_PRIVACY_UPDATER`",
-        );
+        let floors = levels("raises the floor to ", " (`manifest::SKILL_PARTS_UPDATER`");
         assert!(!floors.is_empty());
         assert!(
-            floors
-                .iter()
-                .all(|level| *level == HATV2_DEV_PRIVACY_UPDATER),
-            "{floors:?} against {HATV2_DEV_PRIVACY_UPDATER}"
+            floors.iter().all(|level| *level == SKILL_PARTS_UPDATER),
+            "{floors:?} against {SKILL_PARTS_UPDATER}"
         );
         let acceleration = levels(
             "acceleration drop-in (",
