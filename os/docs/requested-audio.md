@@ -515,11 +515,11 @@ The [planned lamp-4ace run](requested-audio-lamp-run.md) covers first and
 repeated requests, audible onset, Stop/privacy/mute and the disabled paths.
 First owns that device run; this document records no lamp qualification.
 
-[`examples/relaxing-music`](../examples/relaxing-music/README.md) is an original
+[`examples/relaxing-music`](../../examples/relaxing-music/README.md) is an original
 48-second instrumental source example. Its score and integer Rust renderer
 generate the recording at build time, never while a lamp plays it. The
 source, renderer and generated recording are Apache-2.0; the example carries
-its [provenance](../examples/relaxing-music/PROVENANCE.md) and license.
+its [provenance](../../examples/relaxing-music/PROVENANCE.md) and license.
 Generated WAVs, staged packages and disposable installs live under ignored
 `artifacts/skills/relaxing-music/`; no WAV is committed and the source template
 is not placed in live `skills/`.

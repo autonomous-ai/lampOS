@@ -1384,7 +1384,8 @@ mod tests {
 
     /// Guard mode's own words, as a lamp loads them.
     fn guard_words() -> Words {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/guard-mode");
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/guard-mode");
         let watch = crate::load(&dir)
             .expect("guard mode loads")
             .watch
@@ -1962,7 +1963,7 @@ mod tests {
     #[test]
     fn a_reload_never_turns_a_watch_on_and_a_changed_or_removed_one_is_off() {
         let skill = crate::load(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/guard-mode"),
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/guard-mode"),
         )
         .unwrap();
         let heard = br#"{"text":"keep an eye on things while I'm out","finished":true}"#;
@@ -2016,7 +2017,7 @@ mod tests {
     /// The repository's guard mode, loaded, taking arrivals by sound.
     fn guard() -> Watches {
         let skill = crate::load(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/guard-mode"),
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/guard-mode"),
         )
         .unwrap();
         let mut watches = Watches::hearing(true);

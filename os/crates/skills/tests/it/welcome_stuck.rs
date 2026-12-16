@@ -8,7 +8,7 @@ const S: u64 = 1_000_000;
 
 /// Welcome back as it ran on lamp-06c1: away 30 s, cooldown 1 m.
 fn lamp_copy(dir: &Path) -> pai_skills::Skill {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/welcome-back");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/welcome-back");
     let to = dir.join("welcome-back");
     fs::create_dir_all(to.join("lights")).unwrap();
     fs::copy(from.join("SKILL.md"), to.join("SKILL.md")).unwrap();

@@ -27,8 +27,8 @@ interaction checks to the appropriate runners and devices.
 
 Read [the workspace rules](os/AGENTS.md), [architecture](os/docs/architecture.md)
 and [joining guide](os/docs/joining.md) before changing the runtime.
-The [developer guide](os/dev/README.md) supplies the root tutorial.
-After editing the guide or its generator, run `python3 os/dev/root_readme.py`
+The [developer guide](dev/README.md) supplies the root tutorial.
+After editing the guide or its generator, run `python3 dev/root_readme.py`
 from the repository root and check the generated `README.md`.
 
 ## Development rules
@@ -92,7 +92,7 @@ When the user explicitly says to commit:
 
 **Exception for lampOS builders (the owner, 2026-10-15 19:36: "change it!",
 after being told builders stopped at every commit waiting for a person).** A
-lampOS builder (a session working as a builder named in `os/builders/`,
+lampOS builder (a session working as a builder named in `builders/`,
 as `os/docs/joining.md` describes) **may commit and push its own branches
 without asking**: `<name>/*` and `lamp-<name>`, once the change passes its gate
 (the checks its task and role file name). The rest of this section still
@@ -148,7 +148,7 @@ Rules:
 **Exception for lampOS builders (the owner, 2026-12-11: "don't ask for
 permission for normal work"; 2026-12-13 09:05: "The team should never go to
 me. They should go to you and you approve it.").** A lampOS builder (a session
-working as a builder named in `os/builders/`, as `os/docs/joining.md`
+working as a builder named in `builders/`, as `os/docs/joining.md`
 describes) **does not ask the owner**. It may `ssh` to its team's test lamp
 for its own reviewed work under the lamp's lock, with no one's yes, as
 joining.md's "How we work, every team" says. Anything beyond that (another

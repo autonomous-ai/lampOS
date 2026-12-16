@@ -140,7 +140,7 @@ impl Night {
             .with_rest_requests();
         skill_route.set_sleep_claim(START, claimed.as_ref());
         let skills = skills.then(|| {
-            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/night-sleep");
+            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
             let skill = load(&path).unwrap();
             assert!(skill.enabled);
             // Not skipping the ask: night sleep asks nobody.
@@ -564,7 +564,7 @@ fn night_sleep_turned_off_claims_the_night_and_nothing_sleeps() {
 
 /// The shipped night-sleep folder copied into `dir`: its `skill.toml`.
 fn shipped_night_sleep(dir: &Path) -> String {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/night-sleep");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
     let folder = dir.join(pai_skills::routine::NIGHT_SLEEP);
     std::fs::create_dir(&folder).unwrap();
     std::fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
@@ -633,7 +633,7 @@ fn a_rest_always_refused_gives_the_night_to_the_fallback() {
 #[test]
 fn the_sleep_grant_is_core_rest_alone_and_asks_nobody() {
     let dir = tempfile::tempdir().unwrap();
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/night-sleep");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
     let text = std::fs::read_to_string(from.join("skill.toml")).unwrap();
     let folder = dir.path().join(pai_skills::routine::NIGHT_SLEEP);
     std::fs::create_dir(&folder).unwrap();
@@ -759,7 +759,7 @@ fn a_lamp_nobody_saw_all_day_keeps_its_head_down_into_the_next_night() {
 /// does the skill's nobody-for with the catalogue's `nobody_us`.
 #[test]
 fn the_skill_and_the_product_catalogue_name_the_same_night() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/night-sleep/skill.toml");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep/skill.toml");
     let skill: toml::Value = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let minutes = |at: &toml::Value| {
         let (hour, minute) = at.as_str().unwrap().split_once(':').unwrap();

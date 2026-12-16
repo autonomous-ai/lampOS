@@ -10,7 +10,7 @@ and Expression still own sleep and waking.
 The earlier presentation rules below document historical behavior and
 the generic routine tests.
 
-The product installer includes the [core skill](../skills/bedtime-morning/skill.toml)
+The product installer includes the [core skill](../../skills/bedtime-morning/skill.toml)
 at `/var/lib/lampOS/skills/bedtime-morning/`, enabled with `enabled = true`
 since #5753, after its nights on lamp-06c1 (#2803, #2804). Before that it
 shipped `enabled = false`, turned on by editing the installed `skill.toml`.

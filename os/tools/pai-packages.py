@@ -54,7 +54,7 @@ def main():
         manifest = path in MANIFESTS or path in (OS / "Cargo.toml", OS / "dev/bridge/Cargo.toml")
         if not (manifest or path.suffix in {".md", ".rs", ".sh", ".py", ".bash", ".zsh"}
                 or path.name in {"Dockerfile", "Makefile"} or
-                (not path.suffix and raw.startswith(("scripts/", "os/tools/", "os/deploy/", "os/dev/")))):
+                (not path.suffix and raw.startswith(("scripts/", "os/tools/", "os/deploy/", "dev/")))):
             continue
         if path.is_symlink() or not path.is_file() or path == Path(__file__).resolve():
             continue
@@ -64,7 +64,7 @@ def main():
         old = data.decode()
         text = selector.sub(lambda m: m[1] + m[2] + "pai-" + m[3][5:], old)
         text = text.replace("--features lamp-voice/sim-paths", "--features pai-voice/sim-paths")
-        if path.suffix in {".rs", ".md"} or manifest or raw == "os/dev/reference/gen.py":
+        if path.suffix in {".rs", ".md"} or manifest or raw == "dev/reference/gen.py":
             text = crate.sub(lambda m: "pai_" + m[0][5:], text)
         if path.suffix == ".rs":
             text = re.sub(r"(?m)^(extern crate self as )lamp_body;", r"\1pai_body;", text)

@@ -3299,7 +3299,7 @@ mod tests {
     const FOLDER: Option<&str> = Some("folder_missing");
 
     fn own() -> NewsWords {
-        NewsWords::in_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills"))
+        NewsWords::in_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills"))
     }
 
     /// #7930 (the owner): news of work the lamp's own engine did never

@@ -47,7 +47,7 @@ attaches them with their `.sha256`; run by hand with a tag, it attaches lamp-voi
 release. The script takes the bundle of the highest kit version that has one and checks it against
 that checksum. A release published before this has none: until one does, the script says so. Linux
 x86_64 measured on 10 Dec: 76 MB unpacked, 29 MB to download, up with the kit in about 1.1 s
-(os/dev/tests/native-sim-phonon-2026-12-10.txt). A
+(dev/tests/native-sim-phonon-2026-12-10.txt). A
 bundle you already have: `os/tools/native-sim.sh lamp-sim-linux-x64.tar.gz`.
 
 With a relay key (put `LAMP_RELAY_KEY=...` in a `.env` where you start it) it hears your words and an agent answers; `--full` adds the

@@ -213,7 +213,7 @@ mod tests {
 
     /// Reminders' own words, as the repository has them.
     fn words() -> ReminderWords {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         ReminderWords::in_dir(&dir)
     }
 

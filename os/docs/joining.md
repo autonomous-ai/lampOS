@@ -107,10 +107,10 @@ lamps.
   anything. It is not a number or a place in a line. Nothing assumes names
   that count, come in order, or grow by one. A second person working in
   the same area gets a name of their own, not a suffix on someone else's.
-- **A role file**, `os/builders/<name>.md`, made from
-  [the template](../builders/TEMPLATE.md): its person, its lamp or lamps,
+- **A role file**, `builders/<name>.md`, made from
+  [the template](../../builders/TEMPLATE.md): its person, its lamp or lamps,
   the branches it may push, the crates it owns, its log, what it may and
-  may not do. [fifth.md](../builders/fifth.md) is a filled one.
+  may not do. [fifth.md](../../builders/fifth.md) is a filled one.
 - **A person**, who starts its sessions and lends hands at the lamp. The
   person is needed only for hands: an unplug, a push by hand, a scale.
 - **Lamps**, none or more. A lamp belongs to one builder at a time, as its
@@ -157,7 +157,7 @@ you are <name>
 The agent then, in this order:
 
 1. `git fetch origin`.
-2. Reads its role file, `os/builders/<name>.md`, as it is on
+2. Reads its role file, `builders/<name>.md`, as it is on
    `origin/lamp-voice` (a new builder has no branch yet; it makes
    `lamp-<name>` from `origin/lamp-voice` then). If there is none, it makes
    its own, as the fifth builder did: it copies `builders/TEMPLATE.md` and
@@ -418,7 +418,7 @@ during an unplug, say) is not committed under `os/`. It lives in the
 builder's own scratch folder, outside the repository, and the
 verification README says what it did, what it read and how often, so that
 it can be written again. **The one exception is training code under
-`os/training/`** (the first builder, #1507, 18 Oct): the Python that
+`training/`** (the first builder, #1507, 18 Oct): the Python that
 makes a model the lamp runs (`training/name/`, `training/stop/`) may be
 committed there, if it runs on a laptop or the office Mac and never on a
 lamp, makes no network call and holds no credential, keeps no recording in
@@ -569,7 +569,7 @@ dependency had to be found by hand. Decided: yes, but as follows.
   request has no merge commit: rebase it onto `lamp-voice`, never merge
   `lamp-voice` into it. Nobody merges by hand: the **train bot** carries
   every ready pull request with its `READ-OK` into a merge train (see
-  "Trains, reads and promotes"). A reader ([reviewer.md](../builders/reviewer.md),
+  "Trains, reads and promotes"). A reader ([reviewer.md](../../builders/reviewer.md),
   the Reviewer-lead) reads every ready pull request and posts `READ-OK <sha>`
   or `HOLD <sha>`; a change wanted is a `HOLD` with the file, line and fix,
   and the builder pushes to the same branch and asks the same reader
@@ -1289,13 +1289,13 @@ production testing plan and its deliverables are
 How the hardware side works, start to finish, is
 [hardware-process.md](hardware-process.md), and its tasks are ordered on the
 Hardware Queue, [#1764](https://github.com/autonomous-ai/lampOS/issues/1764),
-kept by `hw-first` ([builders/hw-first.md](../builders/hw-first.md)).
+kept by `hw-first` ([builders/hw-first.md](../../builders/hw-first.md)).
 
 - **Their own GitHub account.** Each hardware member joins with their own
   account, which a repository admin grants (read the queue, comment, push
   their own branches). Access is taken away the same way. Labels route work;
   they don't control access.
-- **A role file** from [builders/HARDWARE-TEMPLATE.md](../builders/HARDWARE-TEMPLATE.md):
+- **A role file** from [builders/HARDWARE-TEMPLATE.md](../../builders/HARDWARE-TEMPLATE.md):
   the agent's name, the person's role, the stations and bench lamps, and
   where the fleet record lives. The person's account is mapped to the role in
   the fleet record, never in this repository.
@@ -1325,7 +1325,7 @@ kept by `hw-first` ([builders/hw-first.md](../builders/hw-first.md)).
 
 - Builders with and without a lamp, and with different people, have
   started from this document since 2026-10-15 (role files in
-  [builders/](../builders/)).
+  [builders/](../../builders/)).
 - `fifth-P1` to `fifth-P8` are answered and written in above (`fifth-P8`,
   only the first builder opens issues, accepted by the first builder on
   2026-10-16 11:38).

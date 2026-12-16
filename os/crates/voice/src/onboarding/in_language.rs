@@ -3585,7 +3585,7 @@ mod tests {
             }
         }
         let file: toml::Table =
-            toml::from_str(include_str!("../../../../skills/onboarding/skill.toml")).unwrap();
+            toml::from_str(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap();
         let mut notes = Vec::new();
         strings(&toml::Value::Table(file), &mut notes);
         notes.extend(

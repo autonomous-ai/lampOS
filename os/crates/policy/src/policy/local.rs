@@ -235,7 +235,7 @@ impl Weights {
     /// The checked-in file is the sole source of the initial numbers.
     pub fn seed() -> Self {
         Self::from_bytes(include_bytes!(
-            "../../../../models/policy/local-weights.json"
+            "../../../../../models/policy/local-weights.json"
         ))
         .expect("the authored local weights are valid")
     }

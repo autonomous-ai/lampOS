@@ -15,11 +15,11 @@ fn root() -> PathBuf {
 }
 
 fn faq() -> pai_skills::Skill {
-    load(&root().join("skills/faq")).unwrap()
+    load(&root().join("../skills/faq")).unwrap()
 }
 
 fn knowledge_text() -> String {
-    std::fs::read_to_string(root().join("skills/faq/knowledge.md")).unwrap()
+    std::fs::read_to_string(root().join("../skills/faq/knowledge.md")).unwrap()
 }
 
 /// What the model is told of `lamp_help` with `args`, through `use_skill`,
@@ -29,7 +29,7 @@ fn told_of(args: Value, beside: &[&str], off: &[&str]) -> Value {
     skills.extend(
         beside
             .iter()
-            .map(|name| load(&root().join("skills").join(name)).unwrap()),
+            .map(|name| load(&root().join("../skills").join(name)).unwrap()),
     );
     let mut engine = Engine::new(skills, true);
     if !off.is_empty() {
@@ -89,7 +89,7 @@ fn every_skill_the_faq_names_is_a_skill_folder() {
         for name in &section.skills {
             assert!(
                 root()
-                    .join("skills")
+                    .join("../skills")
                     .join(name)
                     .join("skill.toml")
                     .is_file(),
@@ -223,7 +223,7 @@ struct Evals {
 /// Whether the model calls `use_skill` for each is a played row's.
 #[test]
 fn every_eval_question_is_answered_by_its_section() {
-    let text = std::fs::read_to_string(root().join("skills/faq/tests/evals.toml")).unwrap();
+    let text = std::fs::read_to_string(root().join("../skills/faq/tests/evals.toml")).unwrap();
     let evals: Evals = toml::from_str(&text).unwrap();
     assert!(evals.ask.len() >= 30, "{}", evals.ask.len());
     assert!(evals.ask.iter().filter(|ask| ask.cannot).count() >= 3);
@@ -362,7 +362,7 @@ fn a_product_lamp_tells_each_named_skill_as_its_install_leaves_it() {
     let skills: Vec<pai_skills::Skill> = PRODUCT_SKILLS
         .iter()
         .map(|name| {
-            let mut skill = load(&root().join("skills").join(name)).unwrap();
+            let mut skill = load(&root().join("../skills").join(name)).unwrap();
             // As install's `OFF_LINE` above its `skill.toml` leaves it.
             skill.enabled &= !installed_off(name);
             skill
@@ -445,7 +445,7 @@ fn every_skill_abilities_speaks_of_is_named_so_its_state_is_told() {
         .unwrap()
         .text;
     let mut names: Vec<(String, Vec<Vec<String>>)> = Vec::new();
-    for entry in std::fs::read_dir(root().join("skills")).unwrap() {
+    for entry in std::fs::read_dir(root().join("../skills")).unwrap() {
         let dir = entry.unwrap().path();
         let Some(name) = dir.file_name().and_then(|name| name.to_str()) else {
             continue;
@@ -608,7 +608,7 @@ fn the_longest_knowledge_answer_the_load_accepts_is_sendable() {
 /// step the walk doesn't offer, so the text can't drift from the walk again.
 #[test]
 fn the_setup_section_tells_the_walks_steps_in_its_order() {
-    let toml: toml::Table = std::fs::read_to_string(root().join("skills/onboarding/skill.toml"))
+    let toml: toml::Table = std::fs::read_to_string(root().join("../skills/onboarding/skill.toml"))
         .unwrap()
         .parse()
         .unwrap();

@@ -2058,7 +2058,7 @@ fn the_pinned_asd_models_are_the_converted_files() {
     // The conversion's own record (training/npu-yunet/asd/, what
     // convert_asd.sh wrote): each pin is its file's size and SHA-256, and
     // each fixed point is the one its network was converted with.
-    let record = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../training/npu-yunet/asd");
+    let record = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../training/npu-yunet/asd");
     let read = |name: &str| std::fs::read_to_string(record.join(name)).unwrap();
     let column = |text: &str, file: &str| -> String {
         text.lines()

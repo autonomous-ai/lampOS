@@ -11,7 +11,7 @@ WORKFLOW = """on:
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
-      - '!os/builders/**'
+      - '!builders/**'
       - 'os/docs/memory.md'
 """
 # lampos-sdk.yml's paths as on lamp-voice: the SDK docs it takes are inputs too (Thirteen's P3 on #5289).
@@ -153,7 +153,7 @@ class Decision(Repo):
 
     def test_a_skipped_doc_and_a_builder_log_merge_as_is(self):
         self.gain("os/docs/other.md", push=False)
-        self.gain("os/builders/twelve/log.md", push=False)
+        self.gain("builders/twelve/log.md", push=False)
         r = self.behind()
         self.assertEqual(r.returncode, 0, r.stdout)
 

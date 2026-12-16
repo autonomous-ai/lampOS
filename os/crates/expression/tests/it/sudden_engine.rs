@@ -19,7 +19,7 @@ fn pose(head_pitch: f64, head_roll: f64) -> BodyOffsets {
 
 /// The startle as Expression reads it: from its skill's own file (#2822).
 fn glance() -> Behaviour {
-    startle::parse(include_str!("../../../../skills/startle/skill.toml")).unwrap()
+    startle::parse(include_str!("../../../../../skills/startle/skill.toml")).unwrap()
 }
 
 /// The glance the catalogues carried before #2822, frame for frame.
@@ -262,7 +262,7 @@ fn the_product_with_the_skills_startle_glances_as_before() {
     after.behaviours.push(
         startle::read(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../skills/startle/skill.toml"
+            "/../../../skills/startle/skill.toml"
         )))
         .unwrap(),
     );
@@ -329,7 +329,7 @@ fn a_catalogues_own_sudden_clip_is_never_played() {
 /// body, is no startle.
 #[test]
 fn a_skill_file_without_a_bounded_startle_is_refused() {
-    let file = include_str!("../../../../skills/startle/skill.toml");
+    let file = include_str!("../../../../../skills/startle/skill.toml");
     let cut = file.find("[startle]").unwrap();
     assert!(startle::parse(&file[..cut]).is_err());
     assert!(startle::parse(&file.replacen("shoulder = 0.0", "shoulder = 0.1", 2)).is_err());

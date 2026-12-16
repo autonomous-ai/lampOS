@@ -7,7 +7,7 @@ name: lampOS SDKs
 # `copies` job fails at once if the three differ: a schema change that missed
 # a copy broke #3759 and #3805 on 27 Oct, with no job to catch it (the
 # coordinator's decision, with blue's person, on #3504).
-# `os/skills/**` too, so a skill's change meets the every-skill check
+# `skills/**` too, so a skill's change meets the every-skill check
 # (`test_every_skill_in_the_repo_passes`) on its own pull request (#7862).
 on:
   pull_request:
@@ -16,7 +16,8 @@ on:
       - 'os/sdk/**'
       - 'os/docs/control*'
       - 'os/docs/skill-format*'
-      - 'os/skills/**'
+      - 'skills/**'
+      - 'examples/**'
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sdk.yml'
   push:
@@ -25,7 +26,8 @@ on:
       - 'os/sdk/**'
       - 'os/docs/control*'
       - 'os/docs/skill-format*'
-      - 'os/skills/**'
+      - 'skills/**'
+      - 'examples/**'
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sdk.yml'
 

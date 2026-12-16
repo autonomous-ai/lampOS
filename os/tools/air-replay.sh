@@ -88,7 +88,7 @@ esac
 TRACE=${1:-}
 if [ "$MODE" = putback ]; then [ $# -eq 0 ] || usage; else [ $# -eq 1 ] && [ -n "$TRACE" ] || usage; fi
 
-# The [trigger] each trace was shaped against (os/skills/<skill>/skill.toml, its comments left out). A lamp
+# The [trigger] each trace was shaped against (skills/<skill>/skill.toml, its comments left out). A lamp
 # whose installed skill says anything else is refused: the verdict would be about other numbers.
 want_trigger() { # SKILL
   case $1 in

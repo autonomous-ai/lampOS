@@ -2048,7 +2048,7 @@ pub mod tests {
         // lampOS's own night sleep, granted the core `sleep`.
         let sleep = places.folder.join("night-sleep");
         fs::create_dir_all(&sleep).unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills/night-sleep");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
         for file in ["skill.toml", "SKILL.md"] {
             fs::copy(repo.join(file), sleep.join(file)).unwrap();
         }

@@ -101,7 +101,7 @@ def candidates():
 
 def kit_version():
     """Keep both kit packages in step. No release, tag or install pin changes."""
-    dev = Path("os/dev")
+    dev = Path("dev")
     root = dev / "python"
     test = root / "tests/test_version.py"
     recorded = test.read_text()
@@ -165,7 +165,7 @@ def main():
             else:
                 for number in edits:
                     print(f"{path}:{number}: old workspace path")
-    if apply and moving and any(p.startswith("os/dev/python/") for p in changed):
+    if apply and moving and any(p.startswith("dev/python/") for p in changed):
         changed = sorted(set(changed + kit_version()))
     if apply and changed:
         git("add", "--", *changed)

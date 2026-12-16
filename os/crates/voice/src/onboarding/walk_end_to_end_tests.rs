@@ -144,7 +144,7 @@ impl Trace {
         })
         .unwrap();
         let definition = Arc::new(
-            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap(),
+            skill::parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap(),
         );
         let mut walk = Onboarding::with_definition(file, owner.client(), definition);
         walk.fixture_storage = Some(owner);

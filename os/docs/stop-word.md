@@ -160,13 +160,13 @@ score of 0.9 for one step):
   most likely to be wrong on the lamp").
 - **The model:** `models/stop/stop.onnx`, 124,135 bytes, 30,913 weights,
   SHA-256 `5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41`
-  ([SOURCE.md](../models/stop/SOURCE.md)). Run inside `hear.rs` under
+  ([SOURCE.md](../../models/stop/SOURCE.md)). Run inside `hear.rs` under
   tract 0.23.8, on the Mac and in a Linux ARM64 container, it gives the
   scores it gave in training's onnxruntime to within 6e-6.
 
 ## What was made
 
-All of it is in `os/training/stop/` and runs from nothing with one
+All of it is in `training/stop/` and runs from nothing with one
 command, `sh make.sh` ("How to make it again").
 
 **The numbers it works on** (`features.py`) are made exactly as `hear.rs`
@@ -700,7 +700,7 @@ In the order I would look:
 
        lamp-bus record /var/tmp/stop-own mic2/audio --seconds 600
 
-   Then, on the Mac, from `os/training/stop/`:
+   Then, on the Mac, from `training/stop/`:
 
        python from_bus.py /var/tmp/stop-own/mic2_audio.jsonl own.wav
        python listen.py ../../models/stop/stop.onnx own.wav --least 0.9 --run 1
@@ -767,13 +767,13 @@ time a step took on the lamp.
 
 ## How to make it again
 
-From `os/training/stop/`, on a Mac or Linux machine with `uv`, about
+From `training/stop/`, on a Mac or Linux machine with `uv`, about
 45 GB of free disk for a while, and a network:
 
     sh make.sh
 
 It downloads into `os/.cache/stop/` (git-ignored) and checks each file
-against [`downloads.sha256`](../training/stop/downloads.sha256), then:
+against [`downloads.sha256`](../../training/stop/downloads.sha256), then:
 unpacks (`unpack.py`); generates speech (`make_speech.sh`, `speak.py`);
 aligns, cuts and splits by speaker (`clips.py`); builds the inputs
 (`make_inputs.sh`, `make_data.py`); trains (`train.py`, which with no

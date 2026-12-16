@@ -9,7 +9,7 @@
 set -uo pipefail
 
 SCRIPT=$(cd "$(dirname "$0")" && pwd)/air-trace.sh
-REAL_SKILLS=$(cd "$(dirname "$0")/../skills" && pwd)
+REAL_SKILLS=$(cd "$(dirname "$0")/../../skills" && pwd)
 T=$(mktemp -d)
 trap 'pkill -f "$T/bin/lamp-bus" 2>/dev/null; rm -rf "$T"' EXIT
 fails=0

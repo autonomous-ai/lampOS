@@ -43,7 +43,7 @@ It needs `git` and `venv`, which a fresh Ubuntu or Debian lacks
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse -b lamp-voice https://github.com/autonomous-ai/lampOS
-cd os && git sparse-checkout set os/dev os/sdk os/docs/vi
+cd os && git sparse-checkout set dev os/sdk os/docs/vi
 python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+
 pip install './os/sdk/python[check]'    # [check] for `lamp skill check`; or -e; '[check,find]' to find lamps by mDNS
 ```
@@ -423,7 +423,7 @@ skills off.
 
 ## Publish your app
 
-**Outside developers:** read [Can I ship today?](../../dev/ship.md) first. The
+**Outside developers:** read [Can I ship today?](../../../dev/ship.md) first. The
 upload below is on, but it needs an Autonomous account and there is no
 developer sign-up to point to.
 
@@ -435,7 +435,7 @@ Store this way: `lamp login`, `lamp app check`, `lamp app pack`,
 (format 2, [docs/apps.md](../../docs/apps.md)) goes to the Skills Store; a
 skill (format 1) goes on through the lamp (`lamp skill push`). The kit's
 `lm app check|pack|submit` and `lm login|logout` do the same, with the same
-rules and messages and the same kept sign-in ([dev/cli.md](../../dev/cli.md#app--send-an-app-to-the-store)).
+rules and messages and the same kept sign-in ([dev/cli.md](../../../dev/cli.md#app--send-an-app-to-the-store)).
 
 **Where it goes:** production, with nothing to set. The CLI signs in at
 `https://apiv2.autonomous.ai/api/v1/customers` and uploads to

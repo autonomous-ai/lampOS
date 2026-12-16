@@ -2370,8 +2370,9 @@ fn a_skip_while_teaching_the_call_moves_the_walk_on() {
 fn a_skip_of_the_last_step_still_ends_with_the_closing_line() {
     let store = Store::new(None);
     let mut walk = store.teaching(S);
-    walk.definition =
-        Arc::new(skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap());
+    walk.definition = Arc::new(
+        skill::parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap(),
+    );
     assert_eq!(walk.definition.order.last(), Some(&Step::HowYouSound));
     walk.finish(Step::Touch, Outcome::Done, None, S);
     walk.drain_storage_for_test(S);
@@ -2386,8 +2387,9 @@ fn a_skip_of_the_last_step_still_ends_with_the_closing_line() {
 /// step, taught as shipped.
 fn shipped_last(store: &Store) -> Onboarding {
     let mut walk = store.teaching(S);
-    walk.definition =
-        Arc::new(skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap());
+    walk.definition = Arc::new(
+        skill::parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap(),
+    );
     assert_eq!(walk.definition.order.last(), Some(&Step::HowYouSound));
     walk.finish(Step::Touch, Outcome::Done, None, S);
     walk.drain_storage_for_test(S);
@@ -2424,8 +2426,9 @@ fn a_walk_ending_on_how_you_sound_done_says_the_closing_after_its_line() {
 fn a_walk_without_how_you_sound_ends_with_the_closing_after_touch() {
     let store = Store::new(None);
     let mut walk = store.teaching(S);
-    walk.definition =
-        Arc::new(skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap());
+    walk.definition = Arc::new(
+        skill::parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap(),
+    );
     walk.set_near_available(false);
     walk.desired.owner = Some("Walter".into());
     walk.finish(Step::Touch, Outcome::Done, None, S);

@@ -29598,7 +29598,7 @@ mod tests {
     /// puts the light on a thing the person names, and never that it looks.
     #[test]
     fn round_one_offers_point_light_beside_the_look_and_their_lines_tell_them_apart() {
-        let shipped = include_str!("../../../../skills/point-light/SKILL.md")
+        let shipped = include_str!("../../../../../skills/point-light/SKILL.md")
             .lines()
             .find_map(|line| line.strip_prefix("description: "))
             .unwrap();

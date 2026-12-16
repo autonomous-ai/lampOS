@@ -177,7 +177,7 @@ independent touch, reminder, morning-face and Thinking/Speaking wake paths.
 ## Night sleep is a skill
 
 Since #940 the *when* of the night's sleep is the core skill
-[`night-sleep`](../skills/night-sleep/skill.toml), on in every product lamp,
+[`night-sleep`](../../skills/night-sleep/skill.toml), on in every product lamp,
 and the *how* stays here: the bow, the breath, the 4 s settle, the bounds,
 and every reflex that wakes it. The skill holds today's trigger exactly:
 nobody seen for 15 minutes (`present = false`, `for = "15m"`), the voice

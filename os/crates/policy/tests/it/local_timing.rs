@@ -14,7 +14,8 @@ use std::{
 #[test]
 #[ignore = "host measurement: run alone with --release --ignored --nocapture"]
 fn measure_local_first_and_repeated() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/policy/local-weights.json");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../models/policy/local-weights.json");
     let began = Instant::now();
     let weights = Weights::load(&path).unwrap();
     let weights_load_ns = began.elapsed().as_nanos();
