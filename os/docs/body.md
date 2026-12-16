@@ -3779,14 +3779,10 @@ and the elbow of a lamp given `--stand`) whose goal is more than 6 counts
 from where it is, whose load is over 100 and which moves no more than 6
 counts for 1.5 s, is given its own position as its goal (not one that gave
 way and may be in a hand: held where a hand left it, it would never come
-back). When the folded shoulder or elbow stalls 7 to 50 counts
-above its measured fold, the body holds the reached position for two
-seconds. It keeps that goal for this rest if the readings stayed steady,
-the joint was aiming at its measured fold, and the stall was neither a
-hand carrying the joint away nor a repeated stop at the same position
-(#8659). This also covers a stall just before the fold ends. The saved
-pose stays unchanged. A joint lifted by hand still returns toward its
-previous resting goal after the hold and yields again if necessary. On lamp-52e6 on
+back). A folded arm at rest (its goal kept where it came to rest) has
+nothing to push at but a hand: it is held where the hand has it for two
+seconds, as a joint that gave way is, and then its goal goes back to where
+it rested, the hand given way to again if still there. On lamp-52e6 on
 2026-10-15 a hand lifted the folded elbow 103 counts; held there for good,
 the next start found it 99 counts off its way and the lamp would not
 stand. Otherwise it is held there
