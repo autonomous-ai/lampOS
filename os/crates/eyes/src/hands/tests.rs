@@ -483,6 +483,8 @@ fn a_held_thumbs_up_or_index_up_whose_landmarks_jitter_is_said_once() {
                 pose,
                 signs,
                 presence: 0.9,
+                open: open(&moved),
+                lean: lean(&moved),
             };
             said.extend(
                 gestures

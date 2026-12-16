@@ -206,6 +206,7 @@ pub fn message(said: &Said) -> HumanGesture {
             Kind::ThumbsUp => HumanGestureKind::ThumbsUp,
             Kind::IndexUp => HumanGestureKind::IndexUp,
             Kind::RaisedHand => HumanGestureKind::RaisedHand,
+            Kind::Wave => HumanGestureKind::Wave,
         },
         x: share(said.x),
         y: share(said.y),
@@ -244,7 +245,7 @@ impl HandsLook {
             )
             .flatten();
         eprintln!(
-            "pai-eyes: hands looked for on the NPU (pai-npu's palm and hand at {}) while a near face is seen or a hand is wanted; gestures {}",
+            "pai-eyes: hands looked for on the NPU (pai-npu's palm and hand at {}) while a near face is seen or a hand is wanted; gestures (a raised hand, a thumbs-up, an index up, a wave) {}",
             npu::SOCKET,
             if out.is_some() {
                 "said on humans/gestures"
@@ -509,6 +510,8 @@ impl HandsLook {
                 pose,
                 signs,
                 presence: hand.presence,
+                open: hands::open(&hand),
+                lean: hands::lean(&hand),
             };
             let palm_width = (palm.edges[2] - palm.edges[0]) / w;
             if best.as_ref().is_none_or(|(width, _)| palm_width > *width) {

@@ -1296,7 +1296,8 @@ pub enum HumanGestureKind {
     /// The index finger held up, the other fingers curled: a finger
     /// raised, not a point at something.
     IndexUp,
-    /// Not said yet: for the wave to come, from the body's points.
+    /// An open hand up by the face, swinging side to side (`from: hand`:
+    /// read from the hand's points look to look).
     Wave,
 }
 
@@ -1309,14 +1310,15 @@ pub enum HumanGestureFrom {
 }
 
 /// A gesture seen (`humans/gestures`): a person near the lamp raised a
-/// hand, showed a thumbs-up or held an index finger up. `kind`; `x` and
-/// `y`, the hand's centre as shares of the picture's width and height from
-/// its left and top; `size`, the palm's length as a share of the picture's
-/// width; `confidence`, 0 to 1; `from`, what showed it (a hand's
-/// landmarks). One message when the gesture is first held long enough,
-/// never repeated while it is held. Never the picture, the keypoints or who
-/// it is (pai-eyes, docs/eyes.md, "Gestures"). `wave` and `body` are for
-/// what comes later (the wave from the body's points) and not said yet.
+/// hand, showed a thumbs-up, held an index finger up or waved. `kind`; `x`
+/// and `y`, the hand's centre as shares of the picture's width and height
+/// from its left and top; `size`, the palm's length as a share of the
+/// picture's width; `confidence`, 0 to 1; `from`, what showed it (a hand's
+/// landmarks). One message when the gesture is first held long enough (a
+/// wave: when it has swung back twice), never repeated while it is held.
+/// Never the picture, the keypoints or who it is (pai-eyes, docs/eyes.md,
+/// "Gestures"). `body` is for what may come later (a gesture from the
+/// body's points) and not said yet.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HumanGesture {
     pub kind: HumanGestureKind,
