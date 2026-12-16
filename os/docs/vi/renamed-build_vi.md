@@ -1,0 +1,30 @@
+# Những tên mới trên đèn
+
+Ngày 18 tháng 12 năm 2026 · [English](../renamed-build.md)
+
+**Nếu bạn dùng đèn, không có gì thay đổi.** Đèn vẫn hoạt động như trước và giữ nguyên tên trên mạng. Bạn không cần đổi tên gì cả.
+
+## Nếu bạn viết phần mềm cho đèn
+
+Khi viết phần mềm mới, hãy dùng tên mới. `pai` chỉ phần mềm, `robot` chỉ thiết bị và `lamp` vẫn là tên sản phẩm.
+
+**Trong một phiên bản, bạn vẫn dùng được mọi tên đã công bố trước đây cho các thiết lập, chủ đề, kiểu thông điệp, socket của thư viện hỗ trợ tập lệnh và công cụ của tác nhân AI.** Hãy cập nhật các tích hợp của bạn trong thời gian này. Nếu tập lệnh khởi động dịch vụ hoặc đọc tệp trực tiếp, hãy cập nhật các lệnh và đường dẫn đó khi nâng cấp.
+
+| Ví dụ | Tên cũ | Tên mới |
+| --- | --- | --- |
+| Chương trình giọng nói | `lamp-voice` | `pai-voice` |
+| Dịch vụ giọng nói | `lamp-voice.service` | `pai-voice.service` |
+| Thư mục chương trình | `/opt/lampOS` | `/opt/pai` |
+| Thư mục cấu hình | `/etc/lampOS` | `/etc/pai` |
+| Thư mục dữ liệu | `/var/lib/lampOS` | `/var/lib/pai` |
+| Biến môi trường của bus | `LAMP_BUS_ROOT` | `PAI_BUS_ROOT` |
+| Chủ đề về tình trạng thiết bị | `lamp/health` | `robot/health` |
+| Kiểu thông điệp về tình trạng thiết bị | `lamp_msgs/Health` | `pai_msgs/Health` |
+| Socket điều khiển của thư viện hỗ trợ tập lệnh | `/run/lampos-control/control.sock` | `/run/pai-control/control.sock` |
+| Công cụ để tác nhân AI điều khiển ánh sáng | `lamp_light` | `robot_light` |
+
+Với các biến môi trường đã đổi tên, giá trị của biến `PAI_` được ưu tiên ngay cả khi để trống. Chương trình chỉ đọc biến `LAMP_` khi chưa đặt biến mới.
+
+Nếu kết nối trực tiếp với cầu nối WebSocket, hãy gửi trường tiêu đề `X-PAI-Names: robot` để thấy tên mới. Nếu không gửi trường này, bạn sẽ thấy tên cũ. Mỗi chủ đề chỉ xuất hiện một lần trên mỗi kết nối.
+
+Trình cập nhật giữ nguyên tên và đường dẫn, kể cả `lamp-update` và `/opt/lampOS/update`. Tập lệnh Python vẫn dùng `import lampos`.
