@@ -1,5 +1,9 @@
 # Lamp hackathon
 
+<p align="center">
+  <a href="https://www.autonomous.ai/lamp-hackathon"><img src="images/hackathon-hero.webp" alt="The Lamp at a desk beside a laptop and a monitor, its ring lit, a hand on its head" width="640"></a>
+</p>
+
 **Lamp at Work** · online, free, worldwide · 17 December to 3 January (PST).
 
 Build a skill or an app that helps at work. No lamp needed: build on the simulated lamp on your
