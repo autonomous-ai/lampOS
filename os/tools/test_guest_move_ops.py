@@ -224,6 +224,10 @@ class Tests(unittest.TestCase):
                 if pin != [0, 0]:
                     obs.begin("fsync", slot.paths, (7,))
                     obs.end(0)
+                    data["legacy_parents"][parents[0]] = [pin[0], pin[1] + 1]
+                    staged.write_text(json.dumps(data))
+                    with self.assertRaisesRegex(ValueError, "missing parent pins"):
+                        obs.begin("renameat", (ops.STAGED, ops.DATA), (1, 1))
                 data["legacy_parents"][parents[0]] = pin
                 staged.write_text(json.dumps(data))
                 obs.begin("renameat", (ops.STAGED, ops.DATA), (1, 1))

@@ -7,31 +7,8 @@ from pathlib import Path
 import re
 import stat
 
+from guest_cuts import catalog as fixed
 from guest_migration import require
-
-
-def fixed():
-    result = {}
-    for prefix, new, suffixes in (
-        ("var/lib/lampos-", "var/lib/pai-", """
-        actions locks memory eyes seen policy peek schedule tasks skills-state cloud services
-        control bridge apps-state apps-staging output-caps body agents hermes hermes.old
-        hermes.new hermes-gateway openclaw openclaw.old openclaw.next openclaw.interrupted
-        openclaw.interrupted-id codex claude setup/done setup/first-update"""),
-        ("var/lib/lampOS/", "var/lib/pai/", "voice light consent skills skills-dev selftest"),
-        ("etc/lampOS/", "etc/pai/", """
-        body/lamp.env person voice policy/jev.key skills/store.env zone.env setup/backend.json
-        setup/display-name setup/voice setup/character setup/energy setup/language setup/quiet-hours
-        setup/reports.json setup/wifi-setup.json sysstat-on skills/store-key.pub robot.toml ROBOT.md"""),
-        ("etc/systemd/system/lamp-", "etc/systemd/system/pai-", """
-        peek.service.d/monitor.conf cmedia-speaker.service.d/zz-factory-speaker.conf
-        cmedia-speaker.service.d/zzz-loudness-boost.conf"""),
-    ):
-        result.update((prefix + suffix, new + suffix) for suffix in suffixes.split())
-    result.update({"opt/lampOS/apps": "opt/pai/apps",
-                   "etc/lampos/decisions.key": "etc/pai/decisions.key",
-                   "var/lib/lamp-journal": "var/lib/pai-journal"})
-    return result
 
 
 def present(root, name):

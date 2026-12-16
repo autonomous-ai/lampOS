@@ -128,12 +128,11 @@ class Observer:
             require(paths[0] == STAGED and self.decisions and not self.queue, "unexpected journal")
             data = entry.read(self.root / STAGED.relative_to("/"))
             name = cuts.classify(cuts.DATA, data, *self.identity, self.back)
-            if name == "restoring":
+            if name in ("restoring", "parents-pinned"):
                 pins = data.get("legacy_parents", {})
-                if self.decisions[0] == "parents-pinned":
+                if name == "parents-pinned":
                     require(sorted(pins) == self.parents and pins == self.staged,
                             "missing parent pins")
-                    name = "parents-pinned"
                     self.parent_pins = pins
                     self.queue = list(parent_ops(data["sequence"], self.parents))
                 else:
@@ -192,9 +191,8 @@ class Observer:
         op = self.active
         if op.name in DECISIONS[self.direction] or op.name == "parents-pinned":
             data = entry.read(self.root / DATA.relative_to("/"))
-            phase = "restoring" if op.name == "parents-pinned" else op.name
-            require((phase == "retired" or self.plan == data)
-                    and cuts.classify(cuts.DATA, data, *self.identity, self.back) == phase,
+            require((op.name == "retired" or self.plan == data)
+                    and cuts.classify(cuts.DATA, data, *self.identity, self.back) == op.name,
                     "unpublished journal")
         elif op.name.endswith("-slot-sync"):
             parent = self.parents[int(op.name.split("-")[1])]
