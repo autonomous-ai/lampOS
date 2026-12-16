@@ -1,5 +1,4 @@
-//! Record both independent units and target members before
-//! fencing. Do not run a dormant device or setup action just because it is enabled.
+//! Replay activation intent, including enabled units that failed before the switch.
 use crate::{judge::UnitState, world::Systemd};
 use std::{collections::BTreeSet, fs, io, path::Path};
 
@@ -40,6 +39,7 @@ fn active(names: &[String], states: Vec<UnitState>) -> Result<BTreeSet<String>, 
     Ok(result)
 }
 
+#[cfg(test)]
 pub(super) fn capture(
     units: &BTreeSet<String>,
     manager: &mut dyn Systemd,
@@ -136,17 +136,33 @@ fn condition(root: &Path, name: &str, install: bool) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn start(
+#[cfg(test)]
+fn start(
     root: &Path,
     units: &BTreeSet<String>,
     running: &BTreeSet<String>,
     forward: bool,
     manager: &mut dyn Systemd,
 ) -> Result<(), String> {
+    replay(root, units, running, None, forward, manager)
+}
+
+pub(super) fn replay(
+    root: &Path,
+    units: &BTreeSet<String>,
+    running: &BTreeSet<String>,
+    required: Option<&BTreeSet<String>>,
+    forward: bool,
+    manager: &mut dyn Systemd,
+) -> Result<(), String> {
     let names = plan(units, running, forward)?;
+    let required = required
+        .map(|live| live.intersection(running).cloned().collect())
+        .unwrap_or_else(|| running.clone());
+    let required = plan(units, &required, forward)?;
     let idle: BTreeSet<_> = units.difference(running).cloned().collect();
     if idle.is_empty() {
-        return activate(&names, forward, manager);
+        return activate(&names, &required, forward, manager);
     }
     let inactive = |direction| -> Result<Vec<String>, String> {
         let mut list = plan(units, &idle, direction)?;
@@ -159,7 +175,7 @@ pub(super) fn start(
             condition(root, name, true)?;
         }
         manager.reload()?;
-        activate(&names, forward, manager)
+        activate(&names, &required, forward, manager)
     })();
     let mut cleanup = Ok(());
     for name in dormant.iter().chain(&inactive(!forward)?) {
@@ -176,10 +192,21 @@ pub(super) fn start(
     Ok(())
 }
 
-fn activate(names: &[String], forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {
+fn activate(
+    names: &[String],
+    required: &[String],
+    forward: bool,
+    manager: &mut dyn Systemd,
+) -> Result<(), String> {
     let mut failure = None;
     for name in names {
-        if let Err(why) = manager.start_unit(name) {
+        // Queue already degraded jobs without waiting for a restart loop.
+        let result = if required.contains(name) {
+            manager.start_unit(name)
+        } else {
+            manager.start_added(name)
+        };
+        if let Err(why) = result {
             if forward {
                 return Err(why);
             }
@@ -190,8 +217,9 @@ fn activate(names: &[String], forward: bool, manager: &mut dyn Systemd) -> Resul
     if let Some(why) = failure {
         return Err(why);
     }
-    let live = active(names, manager.states(names)?)?;
-    if let Some(missing) = names.iter().find(|name| !live.contains(*name)) {
+    // Queued jobs do not participate in the live-unit check.
+    let live = active(required, manager.states(required)?)?;
+    if let Some(missing) = required.iter().find(|name| !live.contains(*name)) {
         return Err(format!("required unit did not start: {missing}"));
     }
     Ok(())
@@ -218,6 +246,10 @@ mod tests {
                     ..UnitState::default()
                 })
                 .collect())
+        }
+        fn start_added(&mut self, name: &str) -> Result<(), String> {
+            self.0.insert(format!("queued-{name}"));
+            Ok(())
         }
         fn start_unit(&mut self, name: &str) -> Result<(), String> {
             if let Some(root) = &self.1
@@ -352,6 +384,28 @@ mod tests {
             let mut manager = Fake(live.clone(), None);
             assert_eq!(admit(&mut manager).is_ok(), mask == 5);
             assert_eq!(manager.0, live);
+        }
+    }
+
+    #[test]
+    fn degraded_services_are_queued_in_both_directions_without_waiting_for_readiness() {
+        let root = runtime();
+        let units = BTreeSet::from(["lamp-body.service".into(), "lamp-health.service".into()]);
+        let live = BTreeSet::from(["lamp-health.service".into()]);
+        for forward in [true, false] {
+            let mut manager = Fake::default();
+            replay(
+                root.path(),
+                &units,
+                &units,
+                Some(&live),
+                forward,
+                &mut manager,
+            )
+            .unwrap();
+            let prefix = if forward { "pai" } else { "lamp" };
+            assert!(manager.0.contains(&format!("queued-{prefix}-body.service")));
+            assert!(manager.0.contains(&format!("{prefix}-health.service")));
         }
     }
 

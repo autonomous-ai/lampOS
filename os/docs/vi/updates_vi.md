@@ -320,17 +320,22 @@ Khi kiểm tra trước và khi chuyển đổi, `lampos.target` và
 Tác vụ kiểm tra lại sau khi chuẩn bị và trước khi dừng các tiến trình ghi,
 để tránh khởi động sản phẩm đang dừng hoặc chuyển đổi khi không thể phát
 báo cáo sức khỏe mới.
-Trước khi chuẩn bị, tác vụ ghi riêng trạng thái hoạt động và
-liên kết kích hoạt của các thành viên target, unit độc lập và cổng tác nhân
-đã cài. Tác vụ cũng theo dõi các unit được gọi qua `Wants=` của sản phẩm
-ngay cả khi không có liên kết kích hoạt. Ví dụ, khi khởi động Control,
-nếu dịch vụ tạo thư mục ứng dụng đã dừng trước khi chuyển đổi thì dịch vụ
-này vẫn phải dừng. Cả hai chiều đều khởi động các bộ kích hoạt và thư mục khởi chạy đã
-hoạt động trước target, sau đó đến các dịch vụ. Điều kiện tạm thời trong
-`/run/systemd/system` ngăn target đánh thức thành viên đang dừng. Liên kết
-kích hoạt chỉ đổi tên. Tác vụ kiểm tra cả trạng thái chạy và dừng rồi thử
-kiểm tra sức khỏe trong tối đa hai phút. Chỉ các cổng đã chạy mới cần có
-tiến trình và điểm cuối sẵn sàng.
+Ở cả hai chiều, tác vụ giữ các liên kết kích hoạt và khởi động các unit
+đã bật, các phụ thuộc trực tiếp và gián tiếp qua `Wants=` và các unit đang
+chạy độc lập. Unit bị lỗi hoặc đang khởi động lại vẫn nhận yêu cầu chạy
+với `--no-block`. Cổng đã tắt và đang dừng vẫn dừng. Các điều kiện systemd
+và lựa chọn của chủ đèn đối với cầu nối vẫn có hiệu lực.
+
+Ngay trước khi chặn ghi, tác vụ lưu tên các unit đang chạy, các unit đã
+hoàn tất thành công có bằng chứng và các thành phần tốt từ báo cáo thật
+trên `lamp/health`. Tác vụ đọc trực tiếp chủ đề cũ trước khi đổi tên bus.
+Báo cáo `robot/health` phải còn mới và được phát sau khi chặn ghi. Trong
+hai phút, mỗi thành phần và unit sản phẩm vốn tốt phải vượt qua kiểm tra
+lần nữa, kể cả dịch vụ tạo thư mục skill-start và phép thử sẵn sàng của
+các cổng đã chạy. Nếu có suy giảm, tác vụ hoàn tác. Các thành phần đã
+thiếu, cảnh báo hoặc lỗi và các dịch vụ ngoài sản phẩm không cản trở
+chuyển đổi. Báo cáo thiếu hoặc không hợp lệ không thể dùng làm mốc hay
+chứng minh đã phục hồi.
 
 Trước khi dừng sản phẩm, tác vụ dành 48 MiB và 256 inode trong thư mục
 biên nhận riêng của trình cập nhật, trên cùng hệ thống tệp với các unit

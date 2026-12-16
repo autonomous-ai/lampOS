@@ -89,14 +89,37 @@ const WANTED: [&str; 5] = [
 impl Baseline {
     // Include target members: a wants link says nothing about the result
     // of its condition. A manually started gateway may have no link at all.
-    pub fn independent(&self) -> std::collections::BTreeSet<String> {
+    fn enabled_units(&self) -> std::collections::BTreeSet<String> {
         self.enabled
             .iter()
             .filter_map(|link| {
                 let (_, name) = link.split_once('/')?;
                 (name != "lampos.target" && !name.ends_with(".slice")).then(|| name.to_owned())
             })
+            .collect()
+    }
+
+    pub fn independent(&self) -> std::collections::BTreeSet<String> {
+        self.enabled_units()
+            .into_iter()
             .chain(WANTED.map(str::to_owned))
+            .chain(
+                include_str!("../original-units.txt")
+                    .lines()
+                    .filter_map(|line| line.split_ascii_whitespace().next())
+                    .filter(|name| {
+                        !name.contains('@')
+                            && !name.ends_with(".slice")
+                            && !matches!(
+                                *name,
+                                "lampos.target"
+                                    | "lamp-selftest.service"
+                                    | "lamp-records.service"
+                                    | "lamp-region.service"
+                            )
+                    })
+                    .map(str::to_owned),
+            )
             .chain(self.variants.iter().map(|v| v.unit().0.to_owned()))
             .collect()
     }

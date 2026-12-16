@@ -4709,17 +4709,22 @@ Preflight and the switch require active `lampos.target` and
 `lamp-health.service` with `pai.target` inactive. The job checks again
 after staging, before it stops writers. This avoids waking an idle product
 or starting a switch that cannot publish fresh health.
-Before staging, the job records activity separately from enablement for
-target members, independent units and installed gateways. It also tracks
-units pulled in by product `Wants=` directives even without enablement
-links. For example, starting Control must leave the apps folder helper
-idle if it was idle before the switch. Both directions
-start previously active triggers and the start directory before the target,
-then services. Temporary conditions under `/run/systemd/system` prevent
-the target from waking idle members. Enablement links remain unchanged
-apart from the rename. The job checks both active and inactive states and
-retries health checks for up to two minutes. Only previously active gateways
-need a live process and ready endpoint.
+The job preserves enablement links and starts the enabled product units,
+their transitive `Wants=` dependencies and independently running units in
+both directions. Failed or restarting units still get a start request with
+`--no-block`. A disabled, idle gateway stays off. The original systemd
+conditions and the owner's bridge setting still apply.
+
+Just before fencing, the job saves the names of live units, proven clean
+completions and healthy parts from the real legacy `lamp/health` report.
+It reads that physical topic directly before the bus rename. The new
+`robot/health` report must be fresh and published after the fence. Each
+previously healthy diagnostic and product unit must pass again within two
+minutes, including the generated skill-start directory and any previously
+live gateway's readiness probe. A regression triggers undo. Pre-existing
+missing, warning or failed parts and unrelated host services do not block
+the switch. A missing or invalid report cannot establish a baseline or
+prove recovery.
 
 Before stopping the product, the job allocates 48 MiB and 256 spare inodes
 under the private updater records directory on the same volume as the
