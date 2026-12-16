@@ -1822,7 +1822,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             for _ in 0..4 {
                 // Each connection read and, a legacy line, checked against
                 // its caller as it is taken (`accept_who`).
-                let Some((mut stream, _caller, asked)) =
+                let Some((mut stream, caller, asked)) =
                     accept_who_on_lamp(&who.listener, lampos_uid, &mut who.refusals)
                 else {
                     break;
@@ -1830,8 +1830,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let ask = match asked {
                     WhoAsked::Answered => continue,
                     WhoAsked::Legacy(ask) => ask,
+                    // The caller named at accept: one `SO_PEERCRED` a
+                    // request.
                     WhoAsked::V2(request) => {
-                        let caller = pai_ipc::caller::of_stream(&stream);
                         if !pai_ipc::caller::is_unit_as(
                             caller.as_ref(),
                             Some(0),

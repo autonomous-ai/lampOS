@@ -318,9 +318,11 @@ with the room as it is then: the "Ghosts" row is read from it.
    recording (`vision-session-test.sh` checks it with stand-ins).
 3. Run the session as root, so it can reach the socket and the folder, and
    the eyes take its remembering: by hand they take a request from root in
-   a login session alone, `sudo` over ssh (their who socket's caller check,
-   eyes.md "Who is there"; as
-   `lampos` each remember is answered `{"error":"authority"}`):
+   a login session alone, `sudo` from the ssh shell itself (their who
+   socket's caller check, eyes.md "Who is there"; root in a tmux that
+   systemd placed in a scope of its own, or under `systemd-run`, is in no
+   login session's scope and is refused, and as `lampos` each remember is
+   answered `{"error":"authority"}`):
    `sudo lamp-vision-eval session --people … --who-socket
    /run/lampos-eyes/eval-who.sock` (with `--remember` on day 1). Its
    `timeline.jsonl` is then root's (0600), in the eyes' recording folder.

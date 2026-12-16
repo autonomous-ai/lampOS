@@ -25,8 +25,9 @@
 //!   on the lamp (`sudo` over ssh), on positive evidence only: its cgroup,
 //!   read when it connected, is `/user.slice/user-N.slice/session-M.scope`
 //!   ([`login_session`]): any request. Root can read and write the people
-//!   file anyway. It keeps `lamp-cloud face-remove` and the identity
-//!   session's remembering (`lamp-vision-eval`) working.
+//!   file anyway, as can some `lampos` parts this check refuses (below). It
+//!   keeps `lamp-cloud face-remove` and the identity session's remembering
+//!   (`lamp-vision-eval`) working.
 //!
 //! Anything else is answered `{"error":"authority"}`, as the v2 frames'
 //! check answers: another part running as `lampos` (a skill, an agent's
@@ -37,6 +38,15 @@
 //! was read), or a caller the kernel could not name (off Linux, every
 //! caller). The v2 frames (`pai_msgs::required_face`) keep their own
 //! check, the voice's alone.
+//!
+//! What it can't stop (docs/eyes.md, "What the check can't stop"): a
+//! `lampos` process that controls an asker (attached to lamp-cloud or the
+//! bridge), a connector gone before its unit was read whose pid was reused
+//! (`pai_ipc::caller`'s best effort), and anything that reaches the people
+//! file another way. The eyes run as `lampos`, and only lamp-bridge,
+//! lamp-seen and lamp-npu hide their folder: a skill refused `list` here
+//! can still read the file and signal the eyes, and lamp-tasks can also
+//! rewrite the file.
 use crate::who::Ask;
 use pai_ipc::caller::{self, Caller};
 
@@ -461,7 +471,12 @@ mod tests {
         }
         // A cgroup that can't be read is no evidence: a connector gone, or
         // a pid there is none of (pid 0: one in a namespace not seen).
-        assert!(!in_login_session(&caller(0, None)));
+        let unseen = Caller {
+            pid: 0,
+            uid: 0,
+            unit: None,
+        };
+        assert!(!in_login_session(&unseen));
         let gone = Caller {
             pid: u32::MAX - 1,
             uid: 0,

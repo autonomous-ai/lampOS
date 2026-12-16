@@ -1417,7 +1417,8 @@ this room" until someone asks to be recognised.
     unit, and its cgroup, read when it connected, is a login session's
     scope, exactly `/user.slice/user-N.slice/session-M.scope`
     (`who_callers::login_session`, as `pam_systemd` places an ssh login).
-    Root can read and write the people file anyway. It keeps `lamp-cloud
+    Root can read and write the people file anyway, as can some `lampos`
+    parts this check refuses (what it can't stop, below). It keeps `lamp-cloud
     face-remove` (root only, cloud.md) and the identity session's
     `lamp-vision-eval session --remember` (run as root,
     [vision-eval.md](vision-eval.md)) working. A lamp whose ssh logins are
@@ -1446,12 +1447,26 @@ this room" until someone asks to be recognised.
     request (a second for root in no unit; and the kit's setting for the
     bridge), against the 200 ms the eyes give a caller to send its line.
     Its cost on a lamp, with the cgroup reads: owed.
-  - **What the check can't stop:** a `lampos` process that can attach to
-    `lamp-cloud` or `lamp-bridge` (same user, with
-    `kernel.yama.ptrace_scope` at 0) can make it ask, as
-    [own-keys.md](own-keys.md) says of its own check. The check holds
-    against a part that connects itself, not against one that controls an
-    asker. Root can do anything here anyway.
+  - **What the check can't stop.** It holds against a part that connects
+    itself, not against one that controls an asker or reaches what the eyes
+    keep another way:
+    - A `lampos` process that can attach to `lamp-cloud` or `lamp-bridge`
+      (same user, with `kernel.yama.ptrace_scope` at 0) can make it ask,
+      as [own-keys.md](own-keys.md) says of its own check.
+    - The people file itself. The eyes run as `lampos` and keep it in
+      their own folder (`/var/lib/lampos-eyes/people.json`, the folder
+      0700 to `lampos`), and only lamp-bridge, lamp-seen and lamp-npu hide
+      that folder (`InaccessiblePaths=-%S/lampos-eyes`). lamp-skills and
+      lamp-tasks run as `lampos` and don't, and nothing keeps them from
+      the eyes' process: a skill refused `list` here can still read the
+      file, names and face prints, and signal the eyes, and lamp-tasks,
+      with no `ProtectSystem`, can also rewrite the file. Hiding the
+      folder from them is the next step, a change of its own.
+    - A reused pid. The unit is read from the connector's pid when it
+      connects: if that connector is already gone and its pid reused, the
+      unit read is another process's, as `pai_ipc::caller` says of its
+      best effort.
+    - Root can do anything here anyway.
   - The v2 frames ([above](#required-face-setup-trial-8971)) keep their
     own check, the voice's alone, and are then refused as disabled.
 - **Said.** With `--known-file` (on lamp-4ace `/run/lampos-eyes/known`,
