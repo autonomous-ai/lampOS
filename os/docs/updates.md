@@ -4509,7 +4509,7 @@ before starting the product. A condition does not stop a running service.
 
 ## Private verification for the product rename
 
-The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. Because both Store consumers default to on, migration stops on legacy `LAMP_SKILLS_STORE=off`, conflicting declarations or an unrecognized switch file. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
+The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration copies the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
 The offline copy and verification routines in `crates/update/src/migration`
 are library code. They do not yet change a running update. They require stopped
@@ -4719,3 +4719,46 @@ separately because opening memory can rewrite the search index and global
 settings. Database presence, integrity, per-person receipts, tiers, face
 links and real product health must still pass. The retained backup, copy,
 commit and withdrawal checks still require byte equality.
+
+For 8474 (level 8, 40 static units) and 9980 (level 10, 41), also run
+`preflight` before self-update. The guest derives missing units from the
+pinned inventories. It adds activation links only for new units enabled
+by the installer, rejects collisions and preserves prior enablement.
+Slice parents remain real. Record self-update and product switch separately.
+
+On a guest without a prior profile, create the default robot pair and
+markers after the exact private copy commits and before releasing the
+service barrier. A profile write failure leaves the guest fenced. Discard
+that clone. Restore evidence from 21233 does not cover these older images.
+
+For a fresh guest run, journal the reserved product `exit-note.conf`
+files alongside their units. systemd also loads overrides from aliases.
+Retire only the pinned old hook and install the new one under the canonical
+unit. Rollback returns the original. Leave updater and recovery hooks alone.
+
+### Comparing the two guest boots
+
+Use matched, isolated ARM64 clones, one running stock 21233 before any
+switch and one rebooted after the signed 21436 switch. At the same uptime
+on each (60 s and 90 s), run `guest-forward capture > baseline.json` on
+21233 and `guest-forward compare < baseline.json` on its twin. Transfer
+only the matching snapshot. Keep the guest marker, signed release pin
+and synthetic data restrictions above. The snapshot contains no status
+messages, environment values or proof secrets.
+
+Read each row as old unit and state, new unit and state, then verdict.
+The runtime fields are load, active, substate, result, condition and exit
+status. Templates have file checks only. The comparison covers the 61
+renamed units and the four fixed updater units. A matching failure such as
+a guest's unsupported unit setting may persist if both fragments match
+their own build and systemd needs no reload. A missing twin, a new failure,
+more restarts or a lost diagnostic fails the comparison. The original
+backup and per-person checks still run. Use `verify` for absolute health.
+A guest comparison cannot replace the physical lamp check.
+
+The 21233 guest must have the four face models used by Eyes. During
+`keep`, copy them separately from the executable bundle, along with the
+other catalogued eye models if installed. Check sizes and SHA-256 against
+the compiled product catalog and reject any conflicting signed entry.
+Only regular files and exact product store links are valid sources. The
+originals stay in place. Use a fresh clone for this rehearsal.
