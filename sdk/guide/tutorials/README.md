@@ -20,10 +20,12 @@ The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
 2. [Your first Physical Skill](skills/02-first-skill.md): a pep talk with a nod and a warm light.
 3. [Proactive Skills](skills/03-proactive-skills.md): they start themselves.
 4. [Celebrate](skills/04-celebrate.md): say "I did it!" and it cheers.
-5. [Goodnight](skills/05-goodnight.md): you leave late at night; it dims and rests.
+5. [Goodnight](skills/05-goodnight.md): a late departure triggers a minute of warm light and a rest request.
 6. [Plan my evening](skills/06-plan-my-evening.md): its agent plans your evening.
 
 ## Part 3: Code your robot
+
+Start with the [JavaScript and TypeScript examples](../../js/README.md) or follow the Python lessons below.
 
 1. [Connect](01-connect.md): your first program.
 2. [Topics](02-topics.md): listen to the joints, read a kept value.

@@ -33,7 +33,7 @@ The desk lamp is the worked example. You can also follow along with the simulato
 
 ## Set up (5 minutes)
 
-**Install the kit** in a new Python 3.10+ virtual environment.
+**Install the kit** in a new Python 3.10+ environment. Minimal Linux needs `curl` and `ca-certificates`.
 Another Python package also installs a module named `pai`, so use separate environments.
 
 ```sh
@@ -51,7 +51,7 @@ Other ways to get Python 3.10+: [Python setup](sdk/guide/python-setup.md).
 On the desk lamp, open the lamp in its app and choose **</> → Connect SDK**.
 Run `pai robots` to see names, kinds and addresses. Older bridges may show `unknown`.
 
-Use your robot’s address in place of the example below. Both the CLI and Python read `ROBOT`.
+Use your robot’s address in place of the example below. The CLI, Python and Node.js all read `ROBOT`.
 
 <!-- checked: read-only -->
 ```sh
@@ -78,11 +78,10 @@ If you have several, copy the `export ROBOT=…` line from the one you want. Run
 Open `pai mirror`, then run `pai say "Hello, world"`. Read the words there or turn on **Read aloud** if available.
 `pai find` omits the port when it is the default, 8765.
 
-**Choose a simulator for the lesson.** The Python kit’s `pai sim` runs locally and uses
-sample data. You can publish events from another terminal. For browser camera and microphone
-input, room controls such as **They leave**, or running Physical Skills, use the
-[full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
-or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
+**Choose a simulator.** Use `pai sim` for sample data and Python programs. Publish events from another terminal.
+For Physical Skills, browser camera and microphone input or room controls like **They leave**, start the
+[full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon or x86-64 Linux.
+For its default port, run `export ROBOT=127.0.0.1:8765` in each client terminal.
 
 ## How your robot works
 
@@ -126,7 +125,7 @@ or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 ```
 [More about topics, services and actions](os/docs/bus.md#services-and-actions).
 
-- Use Python or talk to the bridge directly over [WebSocket with JSON](sdk/reference/wire.md).
+- Use Python or [JavaScript](sdk/js/README.md), or talk to the bridge directly over [WebSocket with JSON](sdk/reference/wire.md).
 - Play moves and gestures, or borrow the light ring and give it back.
 - Ask the robot’s chat model for a quick reply in character.
 - Give longer tasks to the robot’s agent (OpenClaw or Hermes). By voice, you can also use Claude Code, Codex or OpenCode.
@@ -150,19 +149,19 @@ No code: the `pai` command, about 5 minutes a step.
 
 ## Part 2: Physical Skills
 
-Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
-two small files, no code. Try them on the full virtual lamp first.
+Create a skill with two small files and no code. It can move the robot, change its lights and speak. [Install the kit](#1-set-up),
+then use a robot or the [full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker).
 
 1. [Physical Skills on your robot](sdk/guide/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](sdk/guide/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
 3. [Proactive Skills](sdk/guide/tutorials/skills/03-proactive-skills.md): they start themselves when the robot notices something, like you arriving.
 4. [Celebrate](sdk/guide/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
-5. [Goodnight](sdk/guide/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
+5. [Goodnight](sdk/guide/tutorials/skills/05-goodnight.md) (proactive): a late departure triggers a minute of warm light and a rest request.
 6. [Plan my evening](sdk/guide/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
 
 ## Part 3: Code your robot
 
-Each step does in Python what its Part 1 twin did. [Other languages](sdk/reference/wire.md) talk to the bridge directly.
+For [JavaScript and TypeScript](sdk/js/README.md), start with the Node or browser examples. The nine lessons below use Python.
 
 1. [Connect](sdk/guide/tutorials/01-connect.md): your first program.
 2. [Topics](sdk/guide/tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -196,13 +195,13 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai s
 
 ## Deploy on your robot
 
-It runs on the lamp, no laptop needed.
+Programs and skills run on the robot even when your laptop is closed.
 
-1. **A Physical Skill:** `pai skill push pep-talk` ([Part 2](#part-2-physical-skills)).
-2. **A program:** save [heartbeat.py](sdk/guide/cli.md#deploy--put-a-program-on-the-lamp), then
-   `pai deploy heartbeat.py`. Read it with `pai logs heartbeat`; stop it with `pai stop heartbeat`.
-3. **No hardware:** `pai deploy` to `pai sim` the same way (programs only).
+1. **Physical Skill.** From the parent folder of [pep-talk](sdk/guide/tutorials/skills/02-first-skill.md), run `pai skill push pep-talk`.
+2. **Python program.** Save [heartbeat.py](sdk/guide/cli.md#deploy--put-a-program-on-the-lamp), then run `pai deploy heartbeat.py`.
+   Read its output with `pai logs heartbeat` and stop it with `pai stop heartbeat`.
+3. **No hardware.** Use the full virtual lamp to run skills. `pai sim` runs deployed programs and stores skills without running them.
 
 https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
 
-**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#services-and-actions) · [Any language](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)
+**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#services-and-actions) · [JavaScript kit](sdk/js/README.md) · [Wire protocol](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)

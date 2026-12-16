@@ -10909,6 +10909,11 @@ pub const HITS_NOTE: &str = "From your memory, things that may fit what was just
 pub const HITS_ROOM_NOTE: &str =
     "These were said in this room. You cannot tell who said them, or who is asking now.";
 
+/// Told on a turn whose own search the memory did not answer within its
+/// bound (#11006): memory was slow, so a thing not told here is not known
+/// to be missing, never "nothing found".
+pub const HITS_SLOW_NOTE: &str = "My memory was slow to search just now, so what it holds about this may not be here: this is not a sign it holds nothing. Call recall to look.";
+
 /// [`HITS_ROOM_NOTE`] with the room-not-asker rule, in the words
 /// of [`ROOM_NOT_ASKER_ENVIRONMENT`]'s own rule.
 pub const HITS_ROOM_NOT_ASKER_NOTE: &str = "These were said in this room by whoever was here then, not necessarily the one asking now: never tell them as the asker's own, and never say 'you told me' about them. If one comes up, say someone here said it.";
@@ -12769,6 +12774,8 @@ fn hits_with_journal_told(
         (answer, cut)
     };
     let mut cut = 0;
+    // Their own search cut at its bound: told as memory slow (#11006).
+    let mut own_cut = false;
     let places_20 = hits_places_20_on() && overall.is_none();
     let journal = if person.is_none() {
         None
@@ -12808,6 +12815,7 @@ fn hits_with_journal_told(
         }
         let (answer, late) = timed(&own, &(person.map(str::to_owned), thread.to_vec()));
         cut += usize::from(late);
+        own_cut = late;
         // A recall's lines come oldest first: an overall ask's newest first.
         answer.map(|mut answer| {
             if overall.is_some()
@@ -12965,6 +12973,11 @@ fn hits_with_journal_told(
         (Some(theirs), None) => Some(theirs),
         (None, Some(room)) => Some(format!("{HITS_NOTE}\n{room}")),
         (Some(theirs), Some(room)) => Some(format!("{theirs}\n{room}")),
+    };
+    let note = match (note, own_cut) {
+        (note, false) => note,
+        (None, true) => Some(HITS_SLOW_NOTE.to_owned()),
+        (Some(note), true) => Some(format!("{note}\n{HITS_SLOW_NOTE}")),
     };
     (note.map(|note| (note, count)), journal_count, ids)
 }
@@ -15961,7 +15974,9 @@ impl DaysClient {
             return (gone(), false);
         }
         let started = Instant::now();
-        let deadline = deadline.min(crate::tools::ASK_DEADLINE);
+        // Voice's 1.5 s, or longer only for a recall its turn waits over
+        // with its line (#11006, [`crate::tools::call_cap`]).
+        let deadline = deadline.min(crate::tools::call_cap(call, request));
         let (now, zone) = time();
         let Some(left) = deadline.checked_sub(started.elapsed()) else {
             return (gone(), false);
@@ -16025,7 +16040,7 @@ impl DaysClient {
             return (gone(), false);
         }
         let started = Instant::now();
-        let deadline = deadline.min(crate::tools::ASK_DEADLINE);
+        let deadline = deadline.min(crate::tools::call_cap(call, asked_in));
         // #1693: something recall gave, by its id, in the scope it was
         // shown from; and everything of whoever is at the lamp.
         // A bare forget with no id would take the last kept thing. When the
@@ -36115,7 +36130,8 @@ mod tests {
     }
 
     /// #9390: a journal read later than [`HITS_WITHIN`] is let go: the kept
-    /// things are told alone, as off, and the turn waits no longer.
+    /// things are told without its lines, with [`HITS_SLOW_NOTE`] (#11006),
+    /// and the turn waits no longer.
     #[test]
     fn a_late_journal_read_is_let_go_and_the_kept_things_told_alone() {
         const NOW: u64 = 1_792_000_000_000;
@@ -36163,7 +36179,7 @@ mod tests {
         assert_eq!(
             note.unwrap().0,
             format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}"
+                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}\n{HITS_SLOW_NOTE}"
             )
         );
         assert_eq!(journal, HitsCount::default());
@@ -36176,7 +36192,8 @@ mod tests {
     /// search asked beside the kept list can hold the kept list past
     /// [`HITS_WITHIN`]. Against such a server, taking the search first
     /// whenever both wait, the kept things are still told, the slow search
-    /// is let go, and the turn waits no longer than the bound.
+    /// is let go and told as slow ([`HITS_SLOW_NOTE`], #11006), and the turn
+    /// waits no longer than the bound.
     #[test]
     fn the_kept_things_are_told_by_a_memory_answering_one_at_a_time() {
         const NOW: u64 = 1_792_000_000_000;
@@ -36240,7 +36257,7 @@ mod tests {
         assert_eq!(
             note.map(|(note, _)| note),
             Some(format!(
-                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}"
+                "{HITS_NOTE}\n- The garden gate sticks. (said today, Wednesday 14 October)\n{HITS_OWN_NOTE}\n{HITS_SLOW_NOTE}"
             ))
         );
         assert_eq!(journal, HitsCount::default());
@@ -45306,27 +45323,32 @@ mod tests {
             vec![(45, Some(kept.clone())), (20, Some(found))],
         );
         set_hits_told_for_test(true);
-        let (_, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
+        let (note, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
         assert_eq!(
             hits_journal_counts(Some(journal)),
             " journal_told=1 journal_bytes_told=25 journal_cut=0"
         );
+        assert!(!note.unwrap().0.contains(HITS_SLOW_NOTE));
         served.join().unwrap();
-        // A search slower than its bound is let go, and counted.
+        // A search slower than its bound is let go, and counted; the model
+        // is told memory was slow, never nothing at all (#11006).
         let (socket, served) = slow_memory("told-cut", vec![(0, Some(kept)), (200, None)]);
         let started = Instant::now();
-        let (_, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
+        let (note, journal) = hits_with_journal(&socket, Some("p-1"), heard, NOW, None, &[], None);
         let took = started.elapsed();
         assert_eq!(
             hits_journal_counts(Some(journal)),
             " journal_told=0 journal_bytes_told=0 journal_cut=1"
         );
+        assert_eq!(note.map(|(note, _)| note).as_deref(), Some(HITS_SLOW_NOTE));
         assert!(took < Duration::from_millis(180), "{took:?}");
         // A fast failure (nobody listening) is no cut.
         let gone =
             std::env::temp_dir().join(format!("lamp-remember-none-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&gone);
-        let (_, failed) = hits_with_journal(&gone, Some("p-1"), heard, NOW, None, &[], None);
+        let (unreached, failed) =
+            hits_with_journal(&gone, Some("p-1"), heard, NOW, None, &[], None);
+        assert!(unreached.is_none());
         assert_eq!(
             hits_journal_counts(Some(failed)),
             " journal_told=0 journal_bytes_told=0 journal_cut=0"

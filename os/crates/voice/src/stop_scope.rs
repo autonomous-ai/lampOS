@@ -17,8 +17,7 @@
 //! - **The nudges in general** ([`ALL_WORDS`]): every one, `all`, whatever
 //!   other kind word is near ("snooze everything, I need to focus").
 //! - **A kind naming the nudges** ([`KIND_WORDS`]): a kind's word directly
-//!   before "nudge", "reminder", "one", "hint", "suggestion", "tip",
-//!   "prompt" or "alert" ([`NOUNS`]), or before another
+//!   before "nudge", "reminder" or "one" ([`NOUNS`]), or before another
 //!   kind's that is ("the water and eye nudges"): those kinds only, each
 //!   one of the function's own kinds (its enabled skills' `[stop] kind`). A
 //!   kind word anywhere else ("while I eat", "this evening", "I can't stand
@@ -63,28 +62,8 @@ pub const KIND_WORDS: [(&str, &[&str]); 10] = [
 ];
 
 /// The words a kind's word must come directly before to name the nudges
-/// ("the water nudges", "the eye reminders", "the stand-up one"). "hints",
-/// "suggestions", "tips", "prompts" and "alerts" since kit-10682 run 1
-/// (#10682: "the posture hints" and "the break suggestions" stopped all
-/// eight nudges, the model's `all` standing).
-pub const NOUNS: [&str; 16] = [
-    "nudge",
-    "nudges",
-    "reminder",
-    "reminders",
-    "one",
-    "ones",
-    "hint",
-    "hints",
-    "suggestion",
-    "suggestions",
-    "tip",
-    "tips",
-    "prompt",
-    "prompts",
-    "alert",
-    "alerts",
-];
+/// ("the water nudges", "the eye reminders", "the stand-up one").
+pub const NOUNS: [&str; 6] = ["nudge", "nudges", "reminder", "reminders", "one", "ones"];
 
 /// The words that join two kinds before one noun ("water and eye nudges").
 const JOINS: [&str; 2] = ["and", "or"];
@@ -601,62 +580,6 @@ mod tests {
                 assert_eq!(set(heard, sent.clone()), sent, "{heard}");
             }
         }
-    }
-
-    /// kit-10682 run 1 (#10682, k26 and k28): "hints" and "suggestions"
-    /// name the nudges as "nudges" does, so one kind is stopped, never all
-    /// eight; with no kind named the model's call stands.
-    #[test]
-    fn hints_and_suggestions_name_one_kind() {
-        for (heard, sent, kind) in [
-            (
-                "give me a break from the posture hints today",
-                json!({"how":"off","all":true}),
-                "posture",
-            ),
-            (
-                "skip the break suggestions for now",
-                json!({"how":"snooze"}),
-                "break",
-            ),
-            (
-                "snooze the comfort-break suggestions",
-                json!({"how":"snooze","all":true}),
-                "break",
-            ),
-            ("no more water tips today", json!({"how":"snooze"}), "water"),
-            ("stop the eye prompts", json!({"how":"off"}), "eyes"),
-            ("mute the stand-up alerts", json!({"how":"off"}), "stand-up"),
-        ] {
-            let how = sent["how"].clone();
-            assert_eq!(set(heard, sent), json!({"how":how,"kind":kind}), "{heard}");
-        }
-        for heard in ["stop the hints", "snooze the suggestions", "any tips?"] {
-            assert_eq!(read(heard, &EVERY), None, "{heard}");
-            let sent = json!({"how":"off","all":true});
-            assert_eq!(set(heard, sent.clone()), sent, "{heard}");
-        }
-    }
-
-    /// "alerts" is a noun other apps use too (the pre-review's P3 on
-    /// #10682): an alert of no kind's word names nothing, so in a line
-    /// naming another app's alerts beside a nudge's, only the nudge's kind
-    /// is read, never all.
-    #[test]
-    fn another_apps_alerts_name_no_kind() {
-        let heard = "turn off the price alerts and the evening alerts";
-        assert_eq!(
-            read(heard, &EVERY),
-            Some(Scope::Kinds(vec!["wind-down".into()]))
-        );
-        assert_eq!(
-            set(heard, json!({"how":"off","all":true})),
-            json!({"how":"off","kind":"wind-down"})
-        );
-        let heard = "turn off the price alerts";
-        assert_eq!(read(heard, &EVERY), None);
-        let sent = json!({"how":"off"});
-        assert_eq!(set(heard, sent.clone()), sent);
     }
 
     /// kit-10682 (#10682): the seen reactions' `seen_remarks` offers its

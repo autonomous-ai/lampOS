@@ -10,7 +10,10 @@ test("the package is the wheel's version", () => {
   // Both install pages stay on the published build during candidate testing.
   const guide = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
   const published = guide.match(/physical-ai-sdk==(0\.1\.\d+(?:rc\d+)?)/)[1];
-  assert.ok(readme.split("\n").includes(`npm install ${pkg.name}@${published.replace(/rc(\d+)$/, "-rc.$1")}`));
+  const version = published.replace(/rc(\d+)$/, "-rc.$1");
+  assert.ok(readme.split("\n").includes(`npm install ${pkg.name}@${version}`));
+  const tarball = pkg.name.slice(1).replace("/", "-") + "-" + version + ".tgz";
+  assert.ok(readme.split("\n").includes(`npm install ./${tarball}`));
   if (published !== wheel) {
     const log = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
     assert.ok(log.includes(`## ${wheel} · not released`));

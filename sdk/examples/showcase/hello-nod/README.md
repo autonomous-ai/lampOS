@@ -18,11 +18,11 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On `pai sim`, in a second terminal with the same `ROBOT`, publish each transition after the listener starts.
+On `pai sim`, in a second terminal with the same `ROBOT`, publish both events after the listener starts. The return must be by face. Look for `welcome back, after 90 s away`.
 
 ```sh
 pai pub room/presence '{"someone":false,"nobody_s":90}'
-pai pub room/presence '{"someone":true,"nobody_s":0}'
+pai pub room/presence '{"someone":true,"nobody_s":0,"by":"face"}'
 ```
 
 ## The code

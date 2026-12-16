@@ -8,7 +8,6 @@ from pai import cli, robots
 from pai.testing import lamp_bridge
 
 
-
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))

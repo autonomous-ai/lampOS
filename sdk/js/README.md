@@ -8,14 +8,23 @@ its bridge which topics you can listen to and which services you can call.
 
 ## Set up
 
-In your project directory, install the release candidate from npm.
+Start in an empty project directory. Use **one** of these install commands.
+
+If you have the **release file**, put the downloaded tarball in this directory.
+Install it with the following command.
+
+```sh
+npm install ./autonomous-ai-physical-ai-0.1.113-rc.3.tgz
+```
+
+Once the release candidate is on **npm**, you can install it by name.
 
 ```sh
 npm install @autonomous-ai/physical-ai@0.1.113-rc.3
 ```
 
-To try a local checkout before publication, run
-`npm install /path/to/physical-ai/sdk/js` in your project directory.
+For a **local checkout**, replace `/path/to/physical-ai` in
+`npm install /path/to/physical-ai/sdk/js` with the repository path.
 
 **With a robot**, enable its bridge. On the lamp, turn on **Connect SDK** in
 the app. Use the name on its label in place of the example address.
@@ -24,12 +33,17 @@ the app. Use the name on its label in place of the example address.
 export ROBOT=lamp-1a2b.local
 ```
 
-**With the simulator**, install the [Python kit](../README.md)
-and run `pai sim` in a separate terminal. With no `ROBOT` or saved choice, Node uses
-`pai sim status` to find a single simulator on macOS or Linux. Run `pai doctor` or
-`pai mirror` to see the simulated lamp.
+**With the simulator**, follow [Set up](../README.md#1-set-up) to install
+`physical-ai-sdk` for Python. Run `pai sim` in that environment. In a second
+terminal, activate the same environment. With no `ROBOT` or saved choice, Node uses
+`pai sim status` to find the only simulator on macOS or Linux. If several are running,
+copy the chosen simulator’s `export ROBOT=…` line. Run `pai doctor` to check the connection.
+Use `pai mirror` to see the simulated lamp and its words.
 
-Save this as `hello.mjs` and run `node hello.mjs`.
+## Your first program
+
+Save this as `hello.mjs` beside `node_modules` and run `node hello.mjs`.
+Run each Node example below in a separate file in the same directory.
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
@@ -51,17 +65,19 @@ without that service still lists what it can do.
 
 ## A short tour
 
-Passing a host directly overrides `ROBOT`. You can include a port, for
-example `127.0.0.1:8765`. The default port is 8765.
+Save as `tour.mjs` and run `node tour.mjs`. On the simulated lamp, look for
+presence and the start and end of a nod. The listener stops after five seconds.
+To override `ROBOT`, pass a host to `pai.connect()`, for example
+`pai.connect("127.0.0.1:8765")`. The default port is 8765.
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
 
-const robot = await pai.connect("lamp-1a2b.local");
+const robot = await pai.connect();
 try {
   console.log(await robot.latest("room/presence"));
   await robot.call("body/mood", { gesture: "nod" });
-  robot.publish("demo/hello", { text: "hi" });
+  robot.publish("demo/tour", { text: "hi" });
   for await (const gesture of robot.listen("body/gesture", { seconds: 5 })) {
     console.log(gesture);
   }
@@ -73,7 +89,8 @@ try {
 ## Act when something changes
 
 Your robot may publish the same value repeatedly. To nod once when someone
-returns, compare the new presence reading with the previous one.
+returns, compare the new presence reading with the previous one. Save as
+`reflex.mjs` and run `node reflex.mjs`. It waits silently for a change.
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
@@ -91,7 +108,8 @@ try {
 ```
 
 With the simulator running, send these two readings from another terminal
-using the same `ROBOT` address. Stop the listener with Ctrl-C.
+with the same Python environment and `ROBOT` address. Look for one nod in
+the simulator terminal after the second reading. Stop the listener with Ctrl-C.
 
 ```sh
 pai pub room/presence '{"someone": false, "nobody_s": 90}'
@@ -101,7 +119,9 @@ pai pub room/presence '{"someone": true, "nobody_s": 0}'
 ## In a browser page
 
 Browsers need an explicit host. Save the following as `page.html` beside
-`node_modules`. Substitute your robot’s address or the address from `pai sim`.
+`node_modules`. Replace `lamp-1a2b.local`
+with your robot’s address or just the host and port from `pai sim`, such as
+`127.0.0.1:8765`.
 
 ```html
 <!doctype html>
@@ -119,7 +139,8 @@ Browsers need an explicit host. Save the following as `page.html` beside
 ```
 
 Serve this folder locally with `python3 -m http.server 8000 --bind 127.0.0.1`
-and open `http://127.0.0.1:8000/page.html`. The lamp accepts pages from
+and open `http://127.0.0.1:8000/page.html`. Check the presence text and click
+**Say hi**. The simulator should log `says: Hi`. The lamp accepts pages from
 localhost, 127.0.0.1 and its own origin. Other origins get a 403 response.
 An HTTPS page may block connections to a `ws://` bridge.
 
@@ -149,7 +170,8 @@ npx tsc --noEmit --strict --module nodenext --target es2022 --lib es2022,dom,esn
 
 ### A typed browser page
 
-In the HTML example, replace the module script with these two scripts.
+Copy `page.html` to `typed.html`. Replace its entire module script with these two
+scripts. Keep the button and paragraph in place.
 
 ```html
 <script type="importmap">
@@ -170,7 +192,8 @@ for await (const { someone } of pai.api.topics.room_presence.listen()) {
 }
 ```
 
-Compile it after each change and [serve the folder locally](#in-a-browser-page).
+Compile it after each change, [serve the folder locally](#in-a-browser-page)
+and open `http://127.0.0.1:8000/typed.html`. Try **Say hi** again.
 
 ```sh
 npx tsc --strict --target es2022 --module es2022 --moduleResolution bundler --lib es2022,dom,esnext.disposable page.ts
@@ -193,7 +216,8 @@ npx tsc --strict --target es2022 --module es2022 --moduleResolution bundler --li
 The base error is `RobotError`. Its subclasses are `NotConnected`, `ServiceError`,
 `Timeout`, `UnknownService` and `UnknownTopic`. An invalid topic name raises
 `RangeError`. A closed connection ends a listening loop. If you close it
-during a call, handle `NotConnected`.
+during a call, handle `NotConnected`. Save as `close.mjs` and run `node close.mjs`.
+It exits after ten seconds. Without a gesture it can finish silently.
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
@@ -214,7 +238,8 @@ try {
 `pai.api` gives editors a typed entry for every topic and service in the
 [reference](../reference/README.md).
 These entries use the connection returned by `pai.theRobot()`. Check
-`robot.services()` to see which services your robot offers.
+`robot.services()` to see which services your robot offers. Save as `api.mjs`
+and run `node api.mjs` to print presence, its description and the speech result.
 
 ```js
 import * as pai from "@autonomous-ai/physical-ai";
@@ -223,7 +248,7 @@ const robot = await pai.connect();
 try {
   console.log(await pai.api.topics.room_presence.latest());
   console.log(pai.api.topics.room_presence.info.summary);
-  await pai.api.services.voice_say.call({ text: "Hello" });
+  console.log(await pai.api.services.voice_say.call({ text: "Hello" }));
 } finally {
   robot.close();
 }
@@ -235,7 +260,7 @@ writes `api.js`, `api.d.ts` and `catalog.json` from the same sources as the Pyth
 
 ## Tests
 
-From this package’s directory, run `npm test` using a Python environment with the matching
+From `sdk/js` in a source checkout, run `npm test` using a Python environment with the matching
 kit installed. Set `PAI_PYTHON` to its interpreter if it is not `python3`.
 The suite starts `python -m pai sim --fast` on a free port, checks the catalog,
 and tests messages between Python and JavaScript.

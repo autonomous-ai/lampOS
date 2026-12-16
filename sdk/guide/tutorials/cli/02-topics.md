@@ -17,7 +17,7 @@ It prints:
 {"someone": false, "nobody_s": 4410}
 ```
 
-A simulated robot may print `"someone": true, "by": "face"`: it sees a face in its camera.
+With `pai sim`, `"someone": true, "by": "face"` is sample data. It tells you nothing about your camera.
 
 To watch every report, run `pai echo room/presence`. Ctrl-C stops it.
 
