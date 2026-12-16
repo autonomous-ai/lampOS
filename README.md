@@ -4,9 +4,9 @@ https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
 AI agents have a mind but no body. Robots have a body but no mind.
 
-**PhysicalAI** is the open-source operating system that brings them together. **Give any agent a body**: eyes, ears, voice, and joints. **Give any robot a mind**: it sees, hears, talks, thinks, and acts.
+PhysicalAI is the open-source operating system that brings them together. **Give any agent a body**: eyes, ears, voice, and joints. **Give any robot a mind**: it sees, hears, talks, thinks, and acts.
 
-Welcome to the age of **agentic robotics**.
+Welcome to the age of agentic robotics.
 
 <p><b>Works with these agents</b> · <a href="agents">Bring your own agent</a></p>
 <p>
