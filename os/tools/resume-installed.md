@@ -51,10 +51,10 @@ Resolve the markers and stage each resolution with `git add -- <path>`.
 Use `git show :1:<path>`, `:2:<path>` and `:3:<path>` for the available
 base, landing and feature versions of a binary or deleted file.
 
-For an older branch the tool maps `lampOS/crates`, `docs`, `deploy`, `tools`
-and `fixtures` under `os/` and moves `lampOS/skills` to `skills/`. It stops on
-unknown old layouts. If status shows `DU`, the landing lacks a file that the
-branch edited. The working copy shows the branch version. Compare it with
+For branches from before the workspace move, the tool maps `crates`, `docs`,
+`deploy`, `tools` and `fixtures` under `os/`. It moves `skills` to the repository
+root. It stops on unknown old layouts. If status shows `DU`, the landing
+lacks a file that the branch edited. The working copy shows the branch version. Compare it with
 the old parent using `git diff :1:path :3:path`. Check whether the parent
 has landed or the file has moved before deciding where the change belongs.
 

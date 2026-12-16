@@ -119,15 +119,15 @@ class Carry(unittest.TestCase):
 
     def test_old_stack_keeps_missing_parent_file_for_resolution(self):
         # The rebuild parent has a rules document the landing never had.
-        rules = self.root / "lampOS/docs/rules.md"
+        rules = self.root / "lampOS" / "docs/rules.md"
         rules.parent.mkdir(parents=True)
         rules.write_text("lamp-skills before\n")
-        binary = self.root / "lampOS/crates/body/src/bin/lamp-body.rs"
+        binary = self.root / "lampOS" / "crates/body/src/bin/lamp-body.rs"
         binary.parent.mkdir(parents=True)
         (self.root / self.old).rename(binary)
         self.base = self.commit("old parent")
         rules.write_text("lamp-skills after\n")
-        skill = self.root / "lampOS/skills/example/SKILL.md"
+        skill = self.root / "lampOS" / "skills/example/SKILL.md"
         skill.parent.mkdir(parents=True)
         skill.write_text("skill text\n")
         binary.write_text("lamp-body --feature\n")
@@ -164,14 +164,14 @@ class Carry(unittest.TestCase):
         self.assertEqual(self.git("-C", str(out), "status", "--porcelain"), "DU removed")
 
     def test_refuse_unknown_layout_and_old_to_new_collision(self):
-        legacy = self.root / "lampOS/dev/file"
+        legacy = self.root / "lampOS" / "dev/file"
         legacy.parent.mkdir(parents=True)
         legacy.write_text("unknown")
         self.commit("unsupported")
         self.assertIn("resolve the earlier layout", self.run_tool().stderr)
         legacy.unlink()
-        for name in ("lampOS/docs/one.md", "os/docs/one.md"):
-            page = self.root / name
+        for root in ("lampOS", "os"):
+            page = self.root / root / "docs/one.md"
             page.parent.mkdir(parents=True)
             page.write_text("docs")
         self.commit("two sources")

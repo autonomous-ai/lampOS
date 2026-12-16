@@ -18,6 +18,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve()
+OLD_ROOT = "lampOS"
 script = runpy.run_path(str(HERE.with_name("rename-installed.py")))
 
 
@@ -37,7 +38,7 @@ def commit(ref):
 def branch_agents(ref):
     path = script["TAP_REGISTRY"]
     if not git("ls-tree", ref, "--", path):
-        path = "lampOS/" + path.removeprefix("os/")
+        path = OLD_ROOT + "/" + path.removeprefix("os/")
         if not git("ls-tree", ref, "--", path):
             return set()
     return script["tap_agents"](git("show", f"{ref}:{path}").decode())
@@ -45,8 +46,8 @@ def branch_agents(ref):
 
 def landing_path(source):
     # Some stacks still fork before the workspace and skills moved.
-    if source.startswith("lampOS/"):
-        path = source.removeprefix("lampOS/")
+    root, separator, path = source.partition("/")
+    if root == OLD_ROOT and separator:
         if path.startswith("skills/"):
             return path
         if path.startswith(("crates/", "docs/", "deploy/", "tools/", "fixtures/")):
