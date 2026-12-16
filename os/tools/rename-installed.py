@@ -85,6 +85,8 @@ class Replay:
             if path.endswith("/lampos.conf"):
                 text = re.sub(r"(?<= )lampos(?:-memory)?(?= )",
                               lambda m: self.accounts[m[0]], text)
+        if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
+            text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<!\w)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
         text = re.sub(r"\bCARGO_BIN_EXE_(lamp-[\w-]+)",
                       lambda m: "CARGO_BIN_EXE_" + self.programs.get(m[1], m[1]), text)

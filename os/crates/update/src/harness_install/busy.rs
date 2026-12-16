@@ -47,11 +47,11 @@ pub fn in_use(root: &Path, bus: Option<&Path>) -> Option<&'static str> {
 }
 
 /// [`in_use`] as the one-shot looks: the processes under `root` and the
-/// bus at `LAMP_BUS_ROOT`, else [`pai_bus::DEFAULT_ROOT`].
+/// bus at `LAMP_BUS_ROOT`, else [`crate::UPDATE_BUS_ROOT`].
 pub fn in_use_here(root: &Path) -> Option<&'static str> {
-    let bus = std::env::var_os(pai_bus::ROOT_VARIABLE)
+    let bus = std::env::var_os(crate::UPDATE_BUS_VARIABLE)
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.into());
+        .unwrap_or_else(|| crate::UPDATE_BUS_ROOT.into());
     in_use(root, Some(&bus))
 }
 

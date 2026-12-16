@@ -74,3 +74,9 @@ pub mod writer_swap;
 pub mod writer_unit;
 
 pub use round::{Config, Outcome, World, round};
+
+/// The installed updater and its recovery unit keep their original bus
+/// contract across a product rename, including during the updater-only climb.
+pub const UPDATE_BUS_VARIABLE: &str = "LAMP_BUS_ROOT";
+/// The updater must reach the old product before the switch and after put-back.
+pub const UPDATE_BUS_ROOT: &str = "/run/lampos-bus";

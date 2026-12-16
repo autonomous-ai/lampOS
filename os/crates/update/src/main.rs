@@ -881,8 +881,8 @@ fn config(
     let bus_root = options
         .get("bus-root")
         .cloned()
-        .or_else(|| std::env::var(pai_bus::ROOT_VARIABLE).ok())
-        .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.to_owned());
+        .or_else(|| std::env::var(pai_update::UPDATE_BUS_VARIABLE).ok())
+        .unwrap_or_else(|| pai_update::UPDATE_BUS_ROOT.to_owned());
     let running = running_folder(&root);
     let self_switch = own::on(std::env::var(own::SWITCH).ok().as_deref());
     let settings_env = std::env::var_os(pai_update::apply::SWITCH);
