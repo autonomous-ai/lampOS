@@ -297,7 +297,7 @@ mỗi hai giây. Nếu khóa đang bận thì không tính là một lần thử
 yêu cầu khôi phục ngoại tuyến tối đa ba lần trong mỗi phiên chạy,
 mỗi lần cách nhau ít nhất 30 giây.
 Để hoàn tác sau khi đã giữ bản thử, dùng cùng tệp thực thi với
-`migrate-back --release-sha256 HEX`. Lệnh kiểm tra lại bản ghi đã ký
+`migrate-back --release-sha256 HEX`. Trước khi thu hồi dữ liệu, kể cả khi thử lại, tác vụ kiểm tra tiến trình hiện tại của dịch vụ cập nhật đang giữ khóa và chưa chạy bảo trì thông thường. Nếu tác vụ dừng trước khi khởi động lại dịch vụ, dịch vụ phát hiện biên nhận giữa các vòng và tự chạy lại để vào chế độ khôi phục. Lệnh kiểm tra lại bản ghi đã ký
 ngoại tuyến. Nếu dữ liệu đang dùng đã thay đổi, giữ cả hai bản và hàng
 rào chặn ghi. Không xóa biên nhận để thử lại.
 

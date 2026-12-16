@@ -4694,7 +4694,7 @@ the job attempts to restore the original product. The updater checks for abandon
 wait between rounds. A held lock consumes no attempt. It can request
 independent offline recovery up to three times per service lifetime,
 at least 30 seconds apart. To reverse a kept gate switch, use the same executable with
-`migrate-back --release-sha256 HEX`. It verifies the recorded signed
+`migrate-back --release-sha256 HEX`. Before withdrawal, even on retry, the job checks that the updater service’s current process holds a live lock outside ordinary maintenance. If the job dies before restarting the daemon, the daemon detects the active receipt between rounds and replaces itself to enter recovery. It verifies the recorded signed
 envelope offline. A changed live store prevents withdrawal. Keep both
 copies and the barrier in that case. Never remove the receipt to retry.
 

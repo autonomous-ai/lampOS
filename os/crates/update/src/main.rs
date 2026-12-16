@@ -1237,12 +1237,26 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     if command == "serve" {
         onto_current(&config, &mut reexec_tried);
     }
+    use pai_update::migration::job::guard;
+    let mut lease = None;
     let mut recovery_attempts = 0;
     let mut retry = std::time::Instant::now();
     // A refusal at manifest admission is too late. Startup, background
     // watchers and even the disabled-agent paths maintain product files.
     // Stay outside that entire lifetime while the old layout is in use.
     while config.apply && pai_update::migration::updater_only(&config.root) {
+        if command == "serve" && lease.is_none() && guard::pending(&config) {
+            match guard::acknowledge(&config) {
+                Ok(file) => {
+                    lease = Some(file);
+                    eprintln!("lamp-update: migration guard held");
+                }
+                Err(error) => {
+                    eprintln!("lamp-update: cannot hold migration guard: {error}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
         let outcome = round::round(
             &config,
             &mut World {
@@ -1292,6 +1306,19 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         }
         onto_current(&config, &mut reexec_tried);
     }
+    drop(lease);
+    // A reversal can publish its receipt after ordinary service started,
+    // then die before restarting us. Replace this process (and all its
+    // watchers) before acknowledging the guard or queuing recovery.
+    let reversing = || config.apply && command == "serve" && guard::pending(&config);
+    let reenter = || {
+        let error = match std::env::current_exe() {
+            Ok(exe) => Command::new(exe).args(std::env::args_os().skip(1)).exec(),
+            Err(error) => error,
+        };
+        eprintln!("lamp-update: cannot re-enter migration guard: {error}");
+        ExitCode::FAILURE
+    };
     if config.apply {
         ears = Box::new(BusEars::new(&bus_root, &mut say));
     }
@@ -1554,6 +1581,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         )
     }));
     loop {
+        if reversing() {
+            return reenter();
+        }
         // Held for the round and its after-steps (#8105).
         let round_lock = gateway_lock.lock().unwrap_or_else(|e| e.into_inner());
         let before_setup = pai_update::first_update::before_setup(&config);
@@ -1604,6 +1634,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 round::round_with_result(&config, &mut world, &mut result)
             }
         };
+        if reversing() {
+            return reenter();
+        }
         // Hermes's gateway switched off: taken out before OpenClaw's step may
         // start OpenClaw's, so the two never run together (one agent gateway
         // at a time, crate::gateway_keeper).
@@ -1931,8 +1964,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             (Some(app_check), Some(first)) => {
                 use pai_update::app_check::Woken;
                 app_check.forget(&mut say);
-                let mut due =
-                    |say: &mut dyn FnMut(&str)| first.due(pai_update::records::unix_ms(), say);
+                let mut due = |say: &mut dyn FnMut(&str)| {
+                    reversing() || first.due(pai_update::records::unix_ms(), say)
+                };
                 match app_check.wait_or(ears.as_mut(), every, &mut say, &mut due) {
                     Woken::Asked => {
                         eprintln!("lamp-update: the app asked for a check: a round now");
@@ -1949,7 +1983,10 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             }
             (Some(app_check), None) => {
                 app_check.forget(&mut say);
-                if app_check.wait(ears.as_mut(), every, &mut say) {
+                if matches!(
+                    app_check.wait_or(ears.as_mut(), every, &mut say, &mut |_| reversing()),
+                    pai_update::app_check::Woken::Asked
+                ) {
                     eprintln!("lamp-update: the app asked for a check: a round now");
                     // The owner's retry of a refused build (#6266) drops its
                     // refusal before the round.

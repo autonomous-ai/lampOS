@@ -253,9 +253,7 @@ pub fn restore(config: &Config, pin: &str, manager: &mut dyn Systemd) -> Result<
     }
     // A manually requested undo can start after normal maintenance resumed.
     // Re-enter the guarded daemon before touching either generation.
-    if !pending {
-        manager.restart(crate::round::OWN_UNIT)?;
-    }
+    super::guard::ensure(&records, manager)?;
     job.undo(&config.root, &build, &records, manager)
 }
 

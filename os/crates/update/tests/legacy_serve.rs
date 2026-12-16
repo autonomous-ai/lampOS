@@ -107,3 +107,73 @@ fn old_layout_never_starts_engine_maintenance_even_when_disabled() {
         refused.expect("serve should refuse the first rename");
     }
 }
+
+#[test]
+fn ordinary_daemon_reenters_guard_after_publisher_dies_before_restart() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let units = root.join("etc/systemd/system");
+    let records = root.join("var/lib/lampos-update");
+    fs::create_dir_all(&units).unwrap();
+    fs::create_dir_all(&records).unwrap();
+    fs::write(units.join("pai.target"), "[Unit]\nDescription=New\n").unwrap();
+    assert!(!pai_update::migration::updater_only(&root));
+    let key = Ed25519KeyPair::from_pkcs8(
+        Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
+            .unwrap()
+            .as_ref(),
+    )
+    .unwrap();
+    fs::write(root.join("key.pub"), manifest::public_key_text(&key)).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lamp-update"))
+        .env_clear()
+        .env("PATH", root.join("no-tools"))
+        .args([
+            "serve",
+            "--apply",
+            "on",
+            "--channel-url",
+            &format!("file://{}/absent/", root.display()),
+            "--lamp",
+            "lamp-abcd",
+            "--root",
+        ])
+        .arg(&root)
+        .arg("--key-file")
+        .arg(root.join("key.pub"))
+        .arg("--bus-root")
+        .arg(root.join("bus"))
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let (tx, rx) = mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            eprintln!("{line}");
+            if line.contains("migration guard held") || line.contains("OpenClaw on the lamp") {
+                let _ = tx.send(line);
+            }
+        }
+    });
+    let ready = rx.recv_timeout(Duration::from_secs(10));
+    fs::write(records.join("migration-active.json"), b"pending").unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    let mut held = false;
+    while let Ok(line) = rx.recv_timeout(until.saturating_duration_since(std::time::Instant::now()))
+    {
+        if line.contains("migration guard held") {
+            held = true;
+            break;
+        }
+    }
+    let _ = child.kill();
+    child.wait().unwrap();
+    reader.join().unwrap();
+    assert!(ready.unwrap().contains("OpenClaw on the lamp"));
+    assert!(held);
+    assert_eq!(
+        fs::read_to_string(records.join("migration-guard.pid")).unwrap(),
+        child.id().to_string()
+    );
+}

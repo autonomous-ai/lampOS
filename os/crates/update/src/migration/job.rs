@@ -1,5 +1,6 @@
 //! Privileged first switch, independent of the updater service's mount namespace.
 //! The preflight and the switch must make the same checks under the same lock.
+pub mod guard;
 mod mounts;
 mod payload;
 mod starts;

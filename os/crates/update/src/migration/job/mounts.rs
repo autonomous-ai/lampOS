@@ -2,7 +2,7 @@
 use crate::{own, world::output_within};
 use std::{fs, path::Path, process::Command, time::Duration};
 
-fn pid() -> Result<u32, String> {
+pub(super) fn pid() -> Result<u32, String> {
     output_within(
         Command::new("/usr/bin/systemctl").args([
             "show",
