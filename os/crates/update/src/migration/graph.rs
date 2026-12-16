@@ -25,7 +25,7 @@ fn grant_roots(root: &Path) -> Result<(), String> {
         let mut dir = root.to_owned();
         for component in path.split('/') {
             dir.push(component);
-            plain(&dir)?;
+            plain(&dir).map_err(|_| format!("grant_roots: invalid /{path}"))?;
         }
     }
     Ok(())
@@ -137,47 +137,49 @@ impl<'a> Graph<'a> {
         grant_roots(&self.fence.root)?;
         let mut entries = Vec::new();
         for (i, (name, action)) in self.actions.iter().enumerate() {
+            let invalid = || format!("stage /etc/systemd/system/{name}: {BAD}");
             let live = dir.join(name);
-            let parent = live.parent().ok_or(BAD)?;
+            let parent = live.parent().ok_or_else(invalid)?;
             if matches!(action, Action::Link(_) | Action::File(_))
-                && !parent.try_exists().map_err(|_| BAD)?
+                && !parent.try_exists().map_err(|_| invalid())?
             {
-                create(parent, 0o755)?;
+                create(parent, 0o755).map_err(|_| invalid())?;
             }
-            plain(parent)?;
+            plain(parent).map_err(|_| invalid())?;
             let slot = pending.join(i.to_string());
             let original = matches!(action, Action::Save);
             match action {
                 Action::Save if name.contains('/') => {
-                    let target = fs::read_link(&live).map_err(|_| BAD)?;
-                    let file = live.file_name().ok_or(BAD)?;
+                    let target = fs::read_link(&live).map_err(|_| invalid())?;
+                    let file = live.file_name().ok_or_else(invalid)?;
                     if target != Path::new("..").join(file)
                         && target != Path::new("/etc/systemd/system").join(file)
                     {
-                        return Err(BAD.into());
+                        return Err(invalid());
                     }
                 }
                 Action::Save => {
-                    let content =
-                        regular_file::read(&live, manifest::MOST_UNIT_BYTES).map_err(|_| BAD)?;
+                    let content = regular_file::read(&live, manifest::MOST_UNIT_BYTES)
+                        .map_err(|_| invalid())?;
                     if approved.get(name).map(String::as_bytes) != Some(content.as_slice()) {
-                        return Err(BAD.into());
+                        return Err(invalid());
                     }
                 }
                 Action::File(text) => {
-                    if identify(&live)?.is_some() {
-                        return Err(BAD.into());
+                    if identify(&live).map_err(|_| invalid())?.is_some() {
+                        return Err(invalid());
                     }
-                    records::write_whole(&slot, text.as_bytes(), 0o644).map_err(|_| BAD)?;
+                    records::write_whole(&slot, text.as_bytes(), 0o644).map_err(|_| invalid())?;
                 }
                 Action::Link(target) => {
-                    if name.contains('/') && identify(&live)?.is_some() {
-                        return Err(BAD.into());
+                    if name.contains('/') && identify(&live).map_err(|_| invalid())?.is_some() {
+                        return Err(invalid());
                     }
-                    symlink(target, &slot).map_err(|_| BAD)?;
+                    symlink(target, &slot).map_err(|_| invalid())?;
                 }
             }
-            let (identity, digest) = identify(if original { &live } else { &slot })?.ok_or(BAD)?;
+            let (identity, digest) =
+                identify(if original { &live } else { &slot })?.ok_or_else(invalid)?;
             entries.push(Entry {
                 path: name.clone(),
                 original,
@@ -264,9 +266,9 @@ impl<'a> Graph<'a> {
                 continue;
             }
             if identify(from)? != expected || identify(to)?.is_some() {
-                return Err(BAD.into());
+                return Err(format!("replay /etc/systemd/system/{name}: {BAD}"));
             }
-            publish(from, to)?;
+            publish(from, to).map_err(|e| format!("publish /etc/systemd/system/{name}: {e}"))?;
             cut()?;
         }
         Ok(())
@@ -521,7 +523,16 @@ mod tests {
                 fs::write(&grant, "local").unwrap();
             }
             let mut manager = Manager::default();
-            assert!(job.prepare(&approved, 0, &mut manager).is_err());
+            let error = job.prepare(&approved, 0, &mut manager).unwrap_err();
+            if linked {
+                assert_eq!(error, "private store inventory failed");
+                assert_eq!(
+                    grant_roots(&job.fence.root).unwrap_err(),
+                    "grant_roots: invalid /opt/pai"
+                );
+            } else {
+                assert_eq!(error, format!("stage /etc/systemd/system/{GRANT}: {BAD}"));
+            }
             job.finish(false, &mut manager).unwrap();
             if linked {
                 assert!(!grant.exists());

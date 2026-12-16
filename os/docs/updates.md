@@ -4667,7 +4667,10 @@ reviewed digest of the signed local envelope. Use a fresh, isolated
 armed, the updater already climbed and running, and the guest release and
 public key under `/opt/pai-bench`. Only in that guest, mark
 `/run/pai-guest-rollback` with `synthetic stores only`. Run the example
-outside the updater service. It checks the signed grant under the update
+outside the updater service. It waits up to 110 seconds for the lock.
+The old skills directory and its state directory must exist as they do
+after the first skills start. Graph diagnostics name the operation and
+service or grant path without exposing store contents. It checks the signed grant under the update
 lock, prepares the fenced graph and copies, checks per-person proofs and
 the updater's mount permissions, then forces withdrawal before commit.
 Discard the guest after each attempt. This does not test product startup,

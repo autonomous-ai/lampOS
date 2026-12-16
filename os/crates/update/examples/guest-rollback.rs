@@ -99,6 +99,28 @@ fn only_the_envelope_reviewed_before_compilation_can_enter() {
     assert!(pinned(Some(&hash), b"guest"));
 }
 
+// Only name static bench paths. Never dump unit contents, account names,
+// store contents or the private transaction record.
+fn diagnose(sequence: u64) {
+    for path in [
+        "/opt/pai",
+        "/var/lib/pai/skills",
+        "/var/lib/pai-skills-state",
+    ] {
+        if !fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
+            eprintln!("grant_roots: missing or non-directory {path}");
+        }
+    }
+    let dir = Path::new("/etc/systemd/system");
+    let work = dir.join(format!(".lampos-units-{sequence}"));
+    for folder in [work.with_extension("pending"), work] {
+        if let Ok(entries) = fs::read_dir(&folder) {
+            let count = entries.flatten().count();
+            eprintln!("graph stage {} has {count} entries", folder.display());
+        }
+    }
+}
+
 fn main() -> Result<(), String> {
     let root = Path::new("/");
     let guest = Path::new("/opt/pai-bench");
@@ -132,9 +154,20 @@ fn main() -> Result<(), String> {
     if build.files_url != "file:///opt/pai-bench/build/" {
         return Err("not a guest release".into());
     }
-    let _lock = Records::new(install::RECORDS.into())
-        .lock()
-        .map_err(|_| "update lock unavailable")?;
+    let records = Records::new(install::RECORDS.into());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(110);
+    let _lock = loop {
+        match records.lock() {
+            Ok(lock) => break lock,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(500))
+            }
+            Err(_) => return Err("update lock unavailable".into()),
+        }
+    };
     let updater = fs::read(Path::new(own::CURRENT).join("lamp-update"))
         .map_err(|_| "missing climbed updater")?;
     catalog::verify_release(&build, &updater)?;
@@ -167,6 +200,13 @@ fn main() -> Result<(), String> {
     if !rollout::admit(&release, &grant, &key, "lamp-voice", GUEST, now, None)?.allowed {
         return Err("guest outside grant".into());
     }
+    for path in ["/var/lib/lampOS/skills", "/var/lib/lampos-skills-state"] {
+        if !fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
+            return Err(format!(
+                "before copy: missing legacy skill directory {path}"
+            ));
+        }
+    }
     let plan = inventory::preflight(root, &secret)?;
     // Only create empty parents in this disposable image. The migration itself
     // owns all copied leaves, including the two writable skill directories.
@@ -195,6 +235,9 @@ fn main() -> Result<(), String> {
         manager.restart(SERVICE)?;
         mounts(old, true)
     })();
+    if observed.is_err() {
+        diagnose(build.sequence);
+    }
     eprintln!("forced withdrawal before commit, observation {observed:?}");
     graph.finish(false, &mut manager)?;
     let active = observed?;
