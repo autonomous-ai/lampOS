@@ -42,7 +42,7 @@ StandardError=journal
 SyslogIdentifier=lamp-voice
 NoNewPrivileges=yes
 # The conversation's last few exchanges, kept in memory under /run so that a service that ended
-# and was started again carries on where it was (os/docs/conversation-thread.md). Private to
+# and was started again carries on where it was (lampOS/docs/conversation-thread.md). Private to
 # root, never on disk, kept across a restart of the unit and gone at a power cycle.
 RuntimeDirectory=lampos-voice
 RuntimeDirectoryMode=0700
@@ -62,7 +62,7 @@ Environment=LAMP_ATTENTION=busy-near
 # with the room microphone 18 dB over its floor during the request is a call (docs/attention.md).
 # A stuffy room is told to the model once, beside a request, in a room that is not busy, at most every 3 h (docs/air.md).
 Environment=LAMP_AIR_FACTS=on
-# The ring as the lamp's eye (task 34, #712; os/docs/ring-choreography.md, "The eye"): listening, it looks toward the
+# The ring as the lamp's eye (task 34, #712; lampOS/docs/ring-choreography.md, "The eye"): listening, it looks toward the
 # nearest face the eyes see; at rest it blinks now and then. Take this line out and the ring is as before.
 # The strong eye (2026-10-16): leans sooner and further, notices a person who arrives (docs/ring-choreography.md).
 Environment=LAMP_RING_EYE=strong
@@ -95,11 +95,11 @@ Environment=LAMP_LIGHT_REQUESTS=on
 # A mute left by the restart guard after a crash is woken by a head tap, as sleep is (#960, #997, nine; first builder 16 Oct 13:08).
 Environment=LAMP_RESTORED_MUTE=on
 # A short utterance in a room that is not busy goes to the model to judge, where the noise gate would drop it
-# (os/docs/not-speech.md; on 2026-10-14 the gate dropped 13 of 36 short words such as "Hi.").
+# (lampOS/docs/not-speech.md; on 2026-10-14 the gate dropped 13 of 36 short words such as "Hi.").
 # Checked since 2026-10-15 23:07 (#818, #800): a request whose end was marked a short sound is answered only when it is a short
 # word said to the lamp, said close, by someone turned to it, or the lamp began the turn.
 Environment=LAMP_SHORT_SOUNDS=quiet-room-checked
-# Work for Claude Code on the office computer through lamp-tasks.service (os/docs/tasks.md, "The voice's side").
+# Work for Claude Code on the office computer through lamp-tasks.service (lampOS/docs/tasks.md, "The voice's side").
 Environment=LAMP_TASKS_DIR=/run/lampos-tasks
 # Who gets the work (#733, #769): the person names Claude Code or Codex; nobody named is office-claude (always on).
 Environment=LAMP_TASKS_TARGET=office-claude
@@ -107,9 +107,9 @@ Environment=LAMP_TASKS_TARGET=office-claude
 # carries across a cut (#782, #853; lamp-4ace 2026-10-16 00:27: busy room 3 of 3, from 0 of 3). With --call-wait-ms 2000 above.
 Environment=LAMP_CUT_KEEPS_NAME=on
 # News of a task while it runs (#752/#793), from the policy's progress decisions (lamp-policy --act progress), under the voice's
-# own gates (os/docs/tasks.md, "The voice's side of progress news"). On since 2026-10-15 20:07 on lamp-4ace.
+# own gates (lampOS/docs/tasks.md, "The voice's side of progress news"). On since 2026-10-15 20:07 on lamp-4ace.
 Environment=LAMP_PROGRESS_NEWS=on
-# The second route (#778, #1712, os/docs/second-voice.md): from 2026-10-15 21:00 the backup voice standing by, and
+# The second route (#778, #1712, lampOS/docs/second-voice.md): from 2026-10-15 21:00 the backup voice standing by, and
 # since 19 Oct the lamp's only voice, as lamp-4ace runs it from its deploy copy (the first builder, #1712 20:01).
 # Speech to text, DeepSeek's text model and search, and the configured voice (second.json's ElevenLabs,
 # eleven_v4_turbo) answer every turn, all through the Autonomous relay, as on a product lamp; Gemini Live is not used.
@@ -138,7 +138,7 @@ Environment=LAMP_SECOND_GEMINI_BASE_URL=https://campaign-api.autonomous.ai/api/v
 # The words of this lamp's played test lines, heard as written (#1830); not a product setting.
 Environment="LAMP_SECOND_KEY_TERMS=Hanoi,Da Nang,Ho Chi Minh City,desk lamp,two-line poem,haiku,Bitcoin,gold price,Louvre,Claude Code,Codex"
 # Whom it answered: one line per first output the rule judged, private to root on the lamp, never published
-# (os/docs/attention.md, "The record of whom it answered"). Take this line out and nothing is written.
+# (lampOS/docs/attention.md, "The record of whom it answered"). Take this line out and nothing is written.
 Environment=LAMP_FIRST_OUTPUT=/var/lib/lampOS/voice/first-output
 # Said to the lamp by name and nothing answered: the model is told the name was heard (docs/attention.md).
 Environment=LAMP_SECOND_LOOK=on
@@ -160,7 +160,7 @@ Environment=LAMP_MEMORY_DAYS=on
 Environment=LAMP_FAINT_HOLD_MS=400
 Environment=LAMP_BUS=on
 # What the microphone hears also goes on the bus (mic2/audio), for the part that hears the lamp's name
-# (os/docs/name.md). The one topic that carries sound; nothing on the lamp writes it down.
+# (lampOS/docs/name.md). The one topic that carries sound; nothing on the lamp writes it down.
 Environment=LAMP_BUS_AUDIO=on
 Environment=LAMP_TOOLS=on
 # The model asks the lamp's clock for the time (docs/tools.md).
@@ -171,7 +171,7 @@ Environment=LAMP_BODY_MOOD_SOCKET=/run/lampos-body/mood.sock
 # And tell the eyes (lamp-eyes.service) they may look, while the microphone is permitted.
 Environment=LAMP_EYES_PERMIT_SOCKET=/run/lampos-eyes/permit.sock
 # Remembering a face when asked, and the name told with what a known person says and with a skill's note
-# (os/docs/eyes.md, "Who is there"); the eyes' known file is beside this socket.
+# (lampOS/docs/eyes.md, "Who is there"); the eyes' known file is beside this socket.
 Environment=LAMP_EYES_WHO_SOCKET=/run/lampos-eyes/who.sock
 # Take a look's picture is a camera/image frame the voice keeps itself (#10242), and the eyes keep no
 # sight file (#10152): no file of the eyes' is named here, as in the product unit (#10669, the PM's

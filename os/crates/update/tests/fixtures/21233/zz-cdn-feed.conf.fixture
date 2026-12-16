@@ -1,0 +1,5 @@
+# lamp-update follows the stable feed's CDN mirror (#7728, LAMP_UPDATE_CDN_FEED).
+# Remove this file and run systemctl daemon-reload to go back to GitHub.
+[Service]
+ExecStart=
+ExecStart=/opt/lampOS/update/current/lamp-update serve --channel-url https://cdn.autonomous.ai/lampos/stable/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on

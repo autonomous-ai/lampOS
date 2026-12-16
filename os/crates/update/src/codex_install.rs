@@ -75,7 +75,7 @@ pub const NS: &str = "/usr/local/lib/lampos/codex-ns";
 /// Hermes's wrapper runs Hermes's, with no skill run's token or socket.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: codex in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update.
-# Installed on the app's tap only (os/docs/install.md, "Codex and Claude Code on the lamp"). Codex runs as its
+# Installed on the app's tap only (lampOS/docs/install.md, "Codex and Claude Code on the lamp"). Codex runs as its
 # caller (lampos) only inside /usr/local/lib/lampos/codex-ns, its own user, mount and PID namespace, as Hermes's: it sees
 # its own folder, lamp-tasks' work folder and the skills, reaches the lamp only through skill-start and the sockets
 # Hermes's gateway shows, and is given only lamp-cloud's forwarder token. It is never run any other way.
@@ -93,7 +93,7 @@ pub const PROGRAM: &str = "/var/lib/lampos-openclaw/node/bin/node /var/lib/lampo
 /// are what that build wrote, kept as they were ("with OpenClaw on"
 /// included): `tap_install::wrapper_ours` matches byte for byte.
 pub const OLD_WRAPPER_TEXT: &str = r#"#!/bin/sh
-# lampOS: Codex on the lamp, installed on the app's tap only (#9646; os/docs/install.md, "Codex and Claude Code on
+# lampOS: Codex on the lamp, installed on the app's tap only (#9646; lampOS/docs/install.md, "Codex and Claude Code on
 # the lamp"). Written by lamp-update. It runs as its caller (lampos) on the lamp's model route, lamp-cloud's local
 # forwarder, given only the forwarder's local token, in its environment; its config names no key.
 T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {

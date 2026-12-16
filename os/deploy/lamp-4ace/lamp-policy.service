@@ -1,4 +1,4 @@
-# lampOS policy: decides what the lamp should do, with a decision model (os/docs/policy.md).
+# lampOS policy: decides what the lamp should do, with a decision model (lampOS/docs/policy.md).
 # Shadow mode: it listens on the bus, decides, publishes and logs its decision, and nothing acts on it.
 # Its own process and unit. With it stopped the lamp behaves exactly as it does without it.
 # It sends the recognised text of what was heard to the decision model's service (approved by the owner on

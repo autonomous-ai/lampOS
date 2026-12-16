@@ -1,0 +1,20 @@
+# lamp-skill-start-dir: the folder of lamp-tasks' socket for /usr/local/lib/lampos/skill-start, /run/lampos-skill-start, made
+# at each boot while Codex or Claude Code from the app's tap is there (#9646 #9647; lampOS/docs/install.md, "Codex and
+# Claude Code on the lamp"), as OpenClaw's and Hermes's gateway units make it. Written by a round of lamp-update; taken
+# out once neither is there (the folder then stays, empty, until the next boot).
+[Unit]
+Description=lampOS skill-start socket folder (lamp-skill-start-dir)
+Before=lamp-tasks.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=lampos
+Group=lampos
+ExecStart=/bin/true
+RuntimeDirectory=lampos-skill-start
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=multi-user.target

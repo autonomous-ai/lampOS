@@ -36,3 +36,26 @@ vẫn được tính là lần cài thứ hai. Khi cài thành công,
 đèn bỏ bản ghi từ chối. Trường `retry` trong `update/status` và `update.status`
 ghi số thứ tự bản cập nhật (`sequence`), nguyên nhân ban đầu
 (`cause` là `part_unwell`) và số lần cài đặt (`attempts` là 1 hoặc 2).
+
+## Giữ nguyên tệp đã cài khi đổi cấu trúc kho mã
+
+Trình cập nhật so sánh toàn bộ nội dung tệp, kể cả chú thích. Vì vậy, đổi
+tên thư mục mã nguồn có thể khiến tệp unit trên đèn bị coi là đã đổi dù
+systemd vẫn chạy cùng các lệnh. Một số chú thích, tham chiếu trong kỹ năng
+và mã định danh lược đồ vẫn dùng đường dẫn cũ của bản 21233, commit
+`0fc31b4f00`.
+
+Từ `os/`, chạy `cargo test --locked -p pai-update --test stable_writes` và
+`cargo test --locked -p pai-update --lib the_github_stable_feed_moves`.
+Các mẫu trong `crates/update/tests/fixtures/21233` lấy từ bảng cài đặt,
+trình đóng gói, trình tạo tập lệnh với cả sáu tổ hợp kỹ năng, tác vụ và
+đường chạy chung, các tệp Python đã chuẩn bị để cài và lần thử chuyển từ
+GitHub sang CDN. Gói kỹ năng cùng 83 tệp unit đã được đối chiếu với bản kê
+phát hành có chữ ký.
+
+Hai thay đổi có chủ đích là bỏ tên công tắc cũ khỏi chú thích trong tệp
+cấu hình bổ sung của CDN (#10932) và đổi tiêu đề lược đồ kỹ năng thành
+PhysicalAI (#10971). Mỗi phép thử chỉ áp dụng đúng thay đổi tương ứng lên
+dữ liệu cũ trước khi so sánh. Khi cần đổi nội dung, hãy rà soát phần khác
+biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
+Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.

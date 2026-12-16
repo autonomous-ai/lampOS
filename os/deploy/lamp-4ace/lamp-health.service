@@ -1,5 +1,5 @@
 # lampOS health: puts every part's own report together into "how is the lamp", and reads the board's
-# temperature, load, memory and disk (os/docs/health.md). Its own process and unit: with it stopped
+# temperature, load, memory and disk (lampOS/docs/health.md). Its own process and unit: with it stopped
 # nothing else on the lamp changes. `lamp-health` with no arguments prints how the lamp is.
 [Unit]
 Description=lampOS health (lamp-health)

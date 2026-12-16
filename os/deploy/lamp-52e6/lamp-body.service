@@ -9,7 +9,7 @@
 # Started with the lamp (lampos.target). When it stops itself on a surprise (its JSON report in the journal says
 # which) systemd starts it again after 15 s, at most three times in ten minutes; each start
 # runs its checks again and refuses a lamp that is not as expected. After the third it stays
-# stopped until someone has looked. Limits are fixed in the binary (os/docs/body.md).
+# stopped until someone has looked. Limits are fixed in the binary (lampOS/docs/body.md).
 [Unit]
 PartOf=lampos.target
 Description=lampOS body (lamp-body)

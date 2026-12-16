@@ -1,4 +1,4 @@
-# lampOS schedule: reminders and timers, kept on the lamp's flash, said due on schedule/due (os/docs/schedule.md).
+# lampOS schedule: reminders and timers, kept on the lamp's flash, said due on schedule/due (lampOS/docs/schedule.md).
 # Nothing sets a reminder until the voice is wired to its socket; until then it runs empty. Its own process and unit.
 [Unit]
 Description=lampOS schedule (lamp-schedule)

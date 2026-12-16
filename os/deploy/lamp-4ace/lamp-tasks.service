@@ -1,5 +1,5 @@
 # /etc/systemd/system/lamp-tasks.service
-# lampOS tasks on lamp-4ace (os/docs/tasks.md): work handed to Claude Code on another computer through Harness,
+# lampOS tasks on lamp-4ace (lampOS/docs/tasks.md): work handed to Claude Code on another computer through Harness,
 # started only after the person's spoken yes, which reaches it only on the voice's own socket.
 # As the person (--harness-as-person): the owner chose the plain Harness CLI on 2026-10-14.
 # Sessions run on other computers only: "lamp doesn't have enough resources" (owner, 2026-10-14).

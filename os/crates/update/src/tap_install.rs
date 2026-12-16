@@ -319,7 +319,7 @@ pub const START_WANTS: &str =
 /// (`lampos`'s, 0755, kept past a stop), and nothing run.
 pub const START_UNIT_TEXT: &str = "\
 # lamp-skill-start-dir: the folder of lamp-tasks' socket for /usr/local/lib/lampos/skill-start, /run/lampos-skill-start, made
-# at each boot while Codex or Claude Code from the app's tap is there (#9646 #9647; os/docs/install.md, \"Codex and
+# at each boot while Codex or Claude Code from the app's tap is there (#9646 #9647; lampOS/docs/install.md, \"Codex and
 # Claude Code on the lamp\"), as OpenClaw's and Hermes's gateway units make it. Written by a round of lamp-update; taken
 # out once neither is there (the folder then stays, empty, until the next boot).
 [Unit]
@@ -475,12 +475,12 @@ pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
     let token_env = engine.token_env;
     [
         (
-            "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; os/docs/install.md,\n".to_owned(),
+            "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; lampOS/docs/install.md,\n".to_owned(),
             format!(
                 "# lampOS: {name}-ns, {title} for lamp-tasks' direct runs (#9646 #9647), as Hermes's gateway's namespace. It reads\n\
                  # the forwarder token before /var/lib is hidden, shows {place} and lamp-tasks' work folder, lamp-tasks'\n\
                  # skill-start socket folder /run/lampos-skill-start read-only and puts skill-start first on PATH; the rest as\n\
-                 # Hermes's own, inside the namespace /usr/local/bin/{name} makes (#5978; os/docs/install.md,\n",
+                 # Hermes's own, inside the namespace /usr/local/bin/{name} makes (#5978; lampOS/docs/install.md,\n",
                 title = engine.title
             ),
         ),

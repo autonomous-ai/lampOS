@@ -449,6 +449,10 @@ mod tests {
     #[test]
     fn staging_mounts_the_sibling_as_home_before_running_the_pinned_commands() {
         let text = staging_script().unwrap();
+        assert_eq!(
+            text,
+            include_str!("../../tests/fixtures/21233/openclaw-stage.fixture")
+        );
         let bind = text
             .find(&format!("mount --bind {STAGE} \"$S/h\""))
             .unwrap();

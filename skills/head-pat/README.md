@@ -18,7 +18,7 @@ does and `tests/README.md` for its cases.
     voice's say service as its exact words, with no model turn (#5999),
     after the same quiet a say at priority 8 waits for. Change the words
     freely, 2 to 16 different lines; the seven here are among the voice's
-    fixed lines (`pai_voice::language::FIXED_LINES`), so they go exact, in
+    fixed lines (`lamp_voice::language::FIXED_LINES`), so they go exact, in
     the owner's language; a new or reworded line is no fixed line, and goes
     as a text the model says as written, until it is added there.
   - **How often** is `cooldown` in `[trigger]`: 10 s since 29 Oct (15 s

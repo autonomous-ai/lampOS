@@ -133,7 +133,7 @@ pub fn home_of(engine: &str) -> Result<String, String> {
 const WRAPPER_TEMPLATE: &str = concat!(
     r#"#!/bin/sh
 # lampOS: @E@ on the lamp, in the one agent namespace (#6510). Written by lamp-update.
-# os/docs/install.md, "One agent namespace for every engine". It runs @E@'s own program, the first `@E@` on the
+# lampOS/docs/install.md, "One agent namespace for every engine". It runs @E@'s own program, the first `@E@` on the
 # caller's PATH that is not a lamp-update wrapper, as its caller (lampos, Harness's user), in a user, mount and PID
 # namespace (/usr/local/lib/lampos/agent-ns) with HOME /var/lib/lampos-agents/@E@: no lamp service's files or
 # sockets, no camera, mic or serial device, no lamp process.
@@ -266,7 +266,7 @@ fn lines_ok(lines: &str) -> bool {
 
 /// What comes before an agent's data in [`one_path_text`]: the same for
 /// every agent.
-const ONE_PATH_HEADER: &str = r#"# os/docs/install.md, "One agent namespace for every engine". It runs the agent below, as its caller (lampos,
+const ONE_PATH_HEADER: &str = r#"# lampOS/docs/install.md, "One agent namespace for every engine". It runs the agent below, as its caller (lampos,
 # Harness's user), in a user, mount and PID namespace (/usr/local/lib/lampos/agent-ns) with its own home: no lamp
 # service's files or sockets, no camera, mic or serial device, no lamp process. A skill's run, started by lamp-tasks
 # in its own folder, gets its one-run token and a network namespace of its own. Only the agent's data differs from
@@ -522,7 +522,7 @@ fn hermes_header() -> &'static str {
 /// [`NS`]'s own header.
 const NS_HEADER: &str = "\
 #!/bin/sh
-# lampOS: the one agent namespace every engine's wrapper in /usr/local/bin makes (#6510; os/docs/install.md,
+# lampOS: the one agent namespace every engine's wrapper in /usr/local/bin makes (#6510; lampOS/docs/install.md,
 # \"One agent namespace for every engine\"). Written by lamp-update. Root here only: it shows the engine only its own
 # home /var/lib/lampos-agents/<engine>, its own program (read-only), its work folder, the skills (read-only) and
 # resolv.conf over empty read-only /run, /var/lib and /etc/lampOS, gives it its own /tmp, hides the camera, mic and

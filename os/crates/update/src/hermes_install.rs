@@ -352,7 +352,7 @@ pub const INSTALL_PATH: &str = "/usr/bin:/bin";
 /// `HERMES_YOLO_MODE` is unset: Hermes asks its approvals (#6684); with
 /// `tasks`, [`RUN_LINES`] decide it instead.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
-# lampOS: Hermes on the lamp (#5978; os/docs/install.md, "Hermes on the lamp"). Written by lamp-update.
+# lampOS: Hermes on the lamp (#5978; lampOS/docs/install.md, "Hermes on the lamp"). Written by lamp-update.
 # Hermes runs as its caller (lampos, Harness's user), in a user, mount and PID namespace with its own /proc, where it
 # sees only its own folder, its work folder and the skills, no lamp service's files or sockets, no camera, mic or
 # serial device and no lamp process; it is given only lamp-cloud's local forwarder token. It is never run any other way.
@@ -678,7 +678,7 @@ pub fn ns_for(shown: Shown) -> (&'static str, String) {
 /// Any step failing ends it before Hermes runs. This is the text with
 /// [`SKILLS_SWITCH`] off; [`ns_text`] gives the one with it on.
 pub const NS_TEXT: &str = r#"#!/bin/sh
-# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; os/docs/install.md,
+# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; lampOS/docs/install.md,
 # "Hermes on the lamp"). Written by lamp-update. Root here only: it shows Hermes only its own folder, its work folder,
 # the skills (read-only) and resolv.conf over empty read-only /run, /var/lib and /etc/lampOS, gives it its own /tmp,
 # hides the camera, mic and serial devices, then drops back to the caller's own ids in a nested user namespace,

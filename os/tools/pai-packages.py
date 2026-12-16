@@ -51,6 +51,9 @@ def main():
         if not raw or raw.startswith((".github/", "os/docs/verification/", "os/vendor/",
                                       "os/third_party/")):
             continue
+        # These references are part of the skill bundle shipped to lamps.
+        if raw in {"skills/head-pat/README.md", "skills/head-pat-wiggle/README.md"}:
+            continue
         path = ROOT / raw
         manifest = path in MANIFESTS or path in (OS / "Cargo.toml", ROOT / "sdk/bridge/Cargo.toml")
         if not (manifest or path.suffix in {".md", ".rs", ".sh", ".py", ".bash", ".zsh"}

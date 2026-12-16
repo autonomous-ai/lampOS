@@ -395,6 +395,13 @@ mod tests {
         let before = exec_start(&lamp.units).unwrap();
         assert_eq!(lamp.run(GITHUB_STABLE), Moved::Moved);
         assert_eq!(lamp.reloads, 1);
+        // #10932 removed the switch and its mention in the header. Everything
+        // else, including ExecStart and recovery instructions, stays byte-exact.
+        let stable = include_str!("../tests/fixtures/21233/zz-cdn-feed.conf.fixture");
+        assert_eq!(
+            fs::read_to_string(lamp.drop_in()).unwrap(),
+            stable.replacen("(#7728, LAMP_UPDATE_CDN_FEED)", "(#7728)", 1)
+        );
         let after = exec_start(&lamp.units).unwrap();
         assert_eq!(feed(&after), Some(CDN));
         assert_eq!(after, before.replace(GITHUB_STABLE, CDN));

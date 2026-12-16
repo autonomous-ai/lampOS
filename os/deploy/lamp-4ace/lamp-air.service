@@ -1,5 +1,5 @@
 # lampOS air: reads the SEN63C air sensor (I2C bus 0, 0x6B) every five seconds and says on air/state what the air is
-# like: particles, humidity and temperature at the sensor, carbon dioxide, and how stuffy (os/docs/air.md).
+# like: particles, humidity and temperature at the sensor, carbon dioxide, and how stuffy (lampOS/docs/air.md).
 # It decides nothing. Its own process and unit: with it stopped the lamp runs on as before.
 [Unit]
 Description=lampOS air (lamp-air)

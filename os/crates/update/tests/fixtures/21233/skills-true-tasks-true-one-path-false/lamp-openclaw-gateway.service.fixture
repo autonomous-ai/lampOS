@@ -1,0 +1,37 @@
+# lamp-openclaw-gateway: OpenClaw's gateway on the lamp, which Harness's OpenClaw panes talk to (lampOS/docs/install.md,
+# "OpenClaw on the lamp", #6226). Written by a round of lamp-update with OpenClaw on, enabled and always
+# on while it is (the owner: every lamp has 6 GB), disabled and stopped with it off. It runs only through
+# /usr/local/bin/openclaw, in the namespaces that wrapper makes for it (LAMP_OPENCLAW_GATEWAY=on: its own PID namespace,
+# which Harness's panes join), as lampos, on loopback port 18789 with its own token.
+[Unit]
+Description=lampOS OpenClaw gateway for Harness (lamp-openclaw-gateway)
+After=network-online.target lamp-cloud.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=lampos
+Group=lampos
+Environment=HOME=/var/lib/lampos-openclaw OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state LAMP_OPENCLAW_GATEWAY=on
+WorkingDirectory=/var/lib/lampos-openclaw/state
+# The updater holds this lock only across a stopped gateway's package switch.
+# A skipped start is retried after the switch. A terminated installer releases its lock.
+ExecCondition=+/usr/bin/flock --shared --nonblock /var/lib/lampos-update/openclaw-switch.lock /usr/bin/true
+ExecStart=/usr/local/bin/openclaw gateway run
+Restart=always
+RestartSec=10
+# (#8320) a stop in the gateway's first start drains about 80 s: room for it before a SIGKILL.
+TimeoutStopSec=150
+StandardInput=null
+SyslogIdentifier=lamp-openclaw-gateway
+Nice=10
+CPUWeight=20
+# (#6226: RAM floor) on lamp-c0a4 a memory throttle stalled the gateway (about 780k throttles, 18 s stalls, no turn
+# finished), so none is set: only a hard guard, and Node's own heap limit left as it is.
+MemoryMax=2500M
+TasksMax=256
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -6,7 +6,7 @@ description: When a reminder the person set comes due, the lamp looks at them an
 # Reminders
 
 A reminder or timer the person asked for, said when it is due
-(`os/docs/skills.md`, "The first skills"). The lamp looks up at the
+(`lampOS/docs/skills.md`, "The first skills"). The lamp looks up at the
 person, as someone at the next desk does before saying "your call's in
 five minutes", and says it. Nothing more: no gesture, no light.
 

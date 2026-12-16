@@ -34,6 +34,29 @@ managed-product default described below. The product unit sets
 carries, `/etc/lampOS/models.env`, decides it instead ("Models in the
 manifest"); image files remain separate. The lamp trials below do not enable them elsewhere.
 
+## Keeping installed files compatible across repository moves
+
+The updater compares complete files, including comments. A source rename can
+therefore make a unit look different on the lamp even when systemd would run
+the same commands. Some installed comments, skill references and schema IDs
+still use historical paths for this reason. Resolve those references against
+the source tree of build 21233, commit `0fc31b4f00`.
+
+From `os/`, run `cargo test --locked -p pai-update --test stable_writes` and
+`cargo test --locked -p pai-update --lib the_github_stable_feed_moves`.
+The fixtures in `crates/update/tests/fixtures/21233` come from the stable
+install tables, the publisher, the script generators for all six combinations
+of skills, tasks and the shared agent path, the staged Python files, and a
+test migration from the GitHub feed. The published skills bundle and the
+83 published unit files were checked against the signed release manifest.
+
+Two changes are deliberate. The CDN migration no longer names the retired
+switch in its drop-in (#10932). The skill schema title says PhysicalAI
+(#10971). Each test applies just that edit to the historical bytes before
+comparing. For a future intentional change, review the exact difference and
+its effect on updates and recovery. Keep the historical fixtures unchanged.
+A passing comparison alone does not prove a downgrade on a lamp.
+
 ## What exists and what we take
 
 The unwired [private before-image bundle](writer-preimages.md) preserves bounded
