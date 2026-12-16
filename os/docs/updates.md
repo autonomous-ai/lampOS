@@ -265,7 +265,8 @@ a lamp.
 **Harness on the two feeds (#6300, (B)).** Which feed a lamp's updater
 follows also decides whether Harness may update itself there. On the
 lamp-voice feed (`--channel-url` exactly
-`https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/`:
+`https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/` or
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`:
 a dev or beta lamp, which takes each lamp-voice publish) the
 hold on Harness's updates is lifted, so Harness's own updater runs and
 these lamps are the canary for Harness's releases. On the stable feed, every

@@ -6,7 +6,7 @@
 //! (crates/update/src/harness_install/launcher.rs).
 //!
 //! Harness's updates are held on every lamp. A lamp whose updater follows the lamp-voice feed
-//! ([`CANARY_FEED`]: a dev or beta lamp, which takes each lamp-voice
+//! (either exact repository address: a dev or beta lamp, which takes each lamp-voice
 //! publish) is the canary: there the hold is lifted, so Harness's own
 //! updater runs. Every other lamp keeps it exactly as before: one on the
 //! stable feed (its CDN mirror or `lampos-stable`, every product lamp), a local `file:///`
@@ -22,9 +22,11 @@
 pub const CANARY_FEED: &str =
     "https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/";
 
-/// The stable feed's CDN mirror, which the product unit follows (#6256 F2);
-/// a lamp installed before it keeps the GitHub stable feed it was given.
-/// Named for the docs and tests: any feed but [`CANARY_FEED`] keeps the hold.
+/// The same canary after the planned repository rename.
+const PHYSICAL_AI_CANARY_FEED: &str =
+    "https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/";
+
+/// The stable CDN feed keeps the hold, as does GitHub stable.
 pub const STABLE_FEED: &str = "https://cdn.autonomous.ai/lampos/stable/";
 
 /// What a writer of the hold does.
@@ -65,7 +67,7 @@ pub fn feed(exec_start: &str) -> Option<&str> {
 /// read: held).
 pub fn harness_hold(lamp_update_exec_start: Option<&str>) -> HarnessHold {
     match lamp_update_exec_start.and_then(feed) {
-        Some(CANARY_FEED) => HarnessHold::Lifted,
+        Some(CANARY_FEED | PHYSICAL_AI_CANARY_FEED) => HarnessHold::Lifted,
         _ => HarnessHold::Held,
     }
 }
@@ -155,6 +157,10 @@ mod tests {
         assert_eq!(harness_hold(Some(product)), HarnessHold::Held);
         for kept in [
             STABLE_FEED,
+            "https://github.com/autonomous-ai/physical-ai/releases/download/lampos-stable/",
+            "https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice-11308/",
+            "https://github.com/other/physical-ai/releases/download/lampos-lamp-voice/",
+            "https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/?x",
             "https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/",
             "file:///var/tmp/lampos-channel/",
             "https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-11308/",
@@ -169,7 +175,9 @@ mod tests {
             harness_hold(Some("lamp-update serve --channel-url")),
             HarnessHold::Held
         );
-        assert_eq!(harness_hold(Some(&line(CANARY_FEED))), HarnessHold::Lifted);
+        for url in [CANARY_FEED, PHYSICAL_AI_CANARY_FEED] {
+            assert_eq!(harness_hold(Some(&line(url))), HarnessHold::Lifted);
+        }
         // As `systemctl show --property=ExecStart --value` gives it.
         let shown = format!(
             "{{ path=/opt/lampOS/update/current/lamp-update ; argv[]={} ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }}",
