@@ -2,6 +2,7 @@
 //! holds both the untouched originals and the as-yet unpublished entries.
 //! An entry is always on exactly one side of a no-replace rename. Recover
 //! from those identities, never by guessing whether a command ran.
+mod dropins;
 use super::{
     fence::Fence,
     inventory,
@@ -249,6 +250,11 @@ impl<'a> Graph<'a> {
             let slot = pending.join(i.to_string());
             let original = matches!(action, Action::Save);
             match action {
+                Action::Save if name == dropins::OLD => {
+                    if !dropins::stock(&live) {
+                        return Err(invalid());
+                    }
+                }
                 Action::Save if name.ends_with(".d/exit-note.conf") => {
                     // Same reserved file on all five original release tags.
                     let content = regular_file::read(&live, manifest::MOST_UNIT_BYTES)
@@ -428,6 +434,7 @@ impl<'a> Graph<'a> {
         reserve: u64,
         manager: &mut dyn Systemd,
     ) -> Result<(), String> {
+        self.recheck_dropins()?;
         self.archive_reversed()?;
         self.fence.prepare(reserve, manager)?;
         self.stage(approved)?;
@@ -518,7 +525,7 @@ mod tests {
     const VOICE: &str = "lamp-voice.service";
     const LINK: &str = "lampos.target.wants/lamp-voice.service";
     const NEW_LINK: &str = "pai.target.wants/pai-voice.service";
-    fn fixture() -> (
+    pub(super) fn fixture() -> (
         tempfile::TempDir,
         Graph<'static>,
         BTreeMap<String, String>,

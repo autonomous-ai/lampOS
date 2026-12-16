@@ -30,6 +30,7 @@ struct Baseline {
     people: Proof,
     state: State,
     rules: Vec<u8>,
+    store_dropin: bool,
 }
 
 fn boot() -> Result<String, String> {
@@ -104,7 +105,8 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
         return Err("guest must have completed setup and enabled the old target".into());
     }
     let approved = settings::originals(root, &state, Some(&guest.build))?;
-    let old = Baseline {
+    let mut old = Baseline {
+        store_dropin: false,
         candidate: target(&guest.build),
         boot: boot()?,
         enabled,
@@ -115,6 +117,8 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
         rules: fs::read("/etc/tmpfiles.d/lampos.conf").map_err(|_| "cannot preserve boot rules")?,
     };
     let graph = baseline_graph(root, &old)?;
+    old.store_dropin = graph.check_dropins()?;
+    let graph = graph.with_store_dropin(old.store_dropin);
     mounts(0, false)?;
     programs::stage(root, &guest.build, &guest.files)?;
     programs::verify(root, &guest.build)?;
@@ -215,7 +219,7 @@ fn restore(guest: &mut Guest) -> Result<(), String> {
     {
         return Err("an update round is pending".into());
     }
-    let graph = baseline_graph(root, &old)?;
+    let graph = baseline_graph(root, &old)?.with_store_dropin(old.store_dropin);
     graph.restore_verified(&mut guest.manager, || {
         settings::restore(root, &guest.build, &old.rules)?;
         guest
