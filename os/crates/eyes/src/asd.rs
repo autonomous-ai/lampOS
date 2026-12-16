@@ -383,6 +383,33 @@ pub struct FaceBox {
     pub y2: f32,
 }
 
+/// The faces a look gives Light-ASD's read to crop from the frames that
+/// follow it: each near face's passing id and box (`BusOut::near_faces`, as
+/// shares of the frame), or none from a lifted look (`dark::Looked::Lifted`).
+/// A lifted look's faces were found in the dark picture lifted, but the read
+/// crops the camera's own frames, near black there: its verdicts would say
+/// what the dark does, and `speaking` steers the voice. So until a plain look
+/// finds a face no frame is offered, and the speaking read goes on as with no
+/// Light-ASD verdict.
+pub fn faces_to_crop(near: Vec<(u32, [f32; 4])>, lifted: bool) -> Vec<(u32, FaceBox)> {
+    if lifted {
+        return Vec::new();
+    }
+    near.into_iter()
+        .map(|(id, edges)| {
+            (
+                id,
+                FaceBox {
+                    x1: edges[0],
+                    y1: edges[1],
+                    x2: edges[2],
+                    y2: edges[3],
+                },
+            )
+        })
+        .collect()
+}
+
 /// A crop's centre and half size, the median of a face's last
 /// [`SMOOTHING`] boxes (Columbia_test median-filters them over the whole
 /// track; the lamp has only the past).

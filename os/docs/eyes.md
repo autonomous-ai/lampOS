@@ -939,6 +939,10 @@ second row and column. In office light the camera holds it near 120.
     No mouth mesh is made from it (`mesh::face_to_mesh`): the mouth's crop is
     cut from the plain picture, near black there, so its `opens` stays none,
     as for a face too small to mesh, and no speaking is read from its mouth.
+    Nor does Light-ASD crop it (`asd::faces_to_crop`): its crops come from
+    the camera's own frames, near black too, so a lifted look gives the read
+    no faces, no frame is offered until a plain look finds one, and the
+    speaking read goes on as with no Light-ASD verdict.
     No print is made from a lifted look: no recognition check, no
     remembering (`taking`) and no sitter's print. A lifted dark crop is not
     the face its person is known by, and "remember me" in the dark would
