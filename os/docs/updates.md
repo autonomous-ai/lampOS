@@ -4469,6 +4469,16 @@ It checks individual scopes, tier ownership, forget keys and face bindings.
 Only counts and keyed digests belong in the private receipt. Keep the original
 store intact. Never print a person's name, an entry, face data or key material.
 
+With writers stopped, `private_stores::Plan::inspect` seals the existing
+private roots and counts reminder items, spoken history and late drops by
+person. Unassigned records stay separate. The caller budgets the returned
+copy size plus staging parents, recovery space and reserve, then creates
+private parents for the relative destination paths. `duplicate` refuses
+occupied destinations. `verify` compares both copies with the original plan,
+including missing roots, memory, face associations and private app data.
+Recreate public app aliases through systemd. Keep the key local and reuse it
+for this transaction only. This library does not activate a migration.
+
 ## Signed product waves
 
 A renamed product requires level 17, a carried `lamp-update` and signed

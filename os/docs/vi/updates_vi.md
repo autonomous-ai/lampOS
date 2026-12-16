@@ -78,6 +78,16 @@ người, chủ sở hữu từng tầng, khóa dùng khi quên và liên kết 
 Biên nhận riêng chỉ lưu số lượng và mã băm có khóa. Giữ nguyên dữ liệu gốc.
 Không ghi tên, nội dung, dữ liệu khuôn mặt hoặc khóa vào nhật ký.
 
+Sau khi dừng các tiến trình ghi, `private_stores::Plan::inspect` tạo mã kiểm
+tra cho các vùng dữ liệu riêng và đếm lời nhắc, lịch sử đã đọc và mục quá
+hạn theo từng người. Các mục chưa gán được giữ riêng. Bên gọi dự trù dung
+lượng bản sao, thư mục cha, vùng phục hồi và phần dự phòng, rồi tạo các thư
+mục cha riêng theo đường dẫn đích tương đối. `duplicate` từ chối đích đã tồn
+tại. `verify` đối chiếu cả hai bản với kết quả ban đầu, kể cả thư mục vắng
+mặt, bộ nhớ, liên kết khuôn mặt và dữ liệu riêng của ứng dụng. Để systemd
+tạo lại liên kết công khai của ứng dụng. Giữ khóa trên máy và chỉ dùng trong
+giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
+
 ## Cập nhật theo từng đợt có chữ ký
 
 Sản phẩm đổi tên yêu cầu trình cập nhật cấp 17, tệp `lamp-update` và
