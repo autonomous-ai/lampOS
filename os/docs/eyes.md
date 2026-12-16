@@ -2228,13 +2228,15 @@ goes.
 
   On a lamp both wait for a turn of the eyes' loop, up to 250 ms while a
   face is in view, which dominates; the lamp's figure is the kit's.
-- **Who asks there now:** pai-skills (who is known, its waits and its
-  read's one ask, on its own bus root; skills.md), pai-cloud (a named
+- **Who asks there now:** pai-skills (who is known: its waits on
+  `eyes/known` and its read's one ask, on its own bus root; skills.md),
+  pai-cloud (a named
   text's yes, `tellable_check`; the app's photo faces, the faces it knows
   and their removal; cloud.md), and by hand `pai-cloud face-remove` and
-  `pai-vision-eval` (a session's `eyes/eval_who`, vision-eval.md). The
-  voice, the kit's bridge and the simulator still ask the socket; it goes
-  when they have moved.
+  `pai-vision-eval` (a session's `eyes/eval_who`, vision-eval.md), and the
+  kit's bridge for its `eyes/who` service (`sdk/bridge/src/services.rs`).
+  The voice and the simulator still ask the socket, and the kit's
+  `robot/socket` still reaches it; it goes when they have moved.
 
 ### Held through a miss
 
