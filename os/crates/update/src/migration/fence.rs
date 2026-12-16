@@ -18,7 +18,7 @@ const TEXT: &[u8] = b"[Unit]\nConditionPathExists=!/etc/systemd/system/.lampos-r
 /// optional units. Templates also need their running instances enumerated.
 pub struct Fence {
     sequence: u64,
-    root: PathBuf,
+    pub(super) root: PathBuf,
     units: BTreeSet<String>,
     marker: Vec<u8>,
 }

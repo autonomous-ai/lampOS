@@ -260,6 +260,13 @@ impl<'a> Graph<'a> {
         self.archive_reversed()?;
         self.fence.prepare(reserve, manager)?;
         self.stage(approved)?;
+        if self
+            .actions
+            .iter()
+            .any(|(name, _)| name == "pai-tasks.service")
+        {
+            crate::sdk_tree::stage_product(&self.fence.root)?;
+        }
         self.replay(true, || Ok(()))?;
         manager.reload()
     }
