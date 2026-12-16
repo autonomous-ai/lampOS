@@ -615,10 +615,15 @@ fn a_looks_round_trip_on_a_stream_and_on_a_private_call() {
     thread::spawn(move || {
         while let Ok(request) = server.recv(Duration::from_secs(5)) {
             let Some(mut request) = request else { break };
-            let bytes = request.attachment(1 << 20).unwrap().unwrap();
-            assert_eq!(bytes.len(), 245_760);
+            // An ask with its picture is answered with bytes; one without,
+            // with none: the call alone.
+            let attached = request.attachment(1 << 20).unwrap();
+            if let Some(bytes) = &attached {
+                assert_eq!(bytes.len(), 245_760);
+            }
+            let reply = attached.as_ref().map(|_| served.as_slice());
             server
-                .reply_attached(request, Ok(json!({"ok":true})), Some(&served))
+                .reply_attached(request, Ok(json!({"ok":true})), reply)
                 .unwrap();
             server.clear_replies();
         }
@@ -639,9 +644,42 @@ fn a_looks_round_trip_on_a_stream_and_on_a_private_call() {
         bus_times.push(began.elapsed());
         assert_eq!(bytes.unwrap(), answer);
     }
+    // The same call with nothing attached: what the call costs alone.
+    let mut call_times = Vec::with_capacity(ROUNDS);
+    for round in 0..ROUNDS {
+        let began = Instant::now();
+        let (_, bytes) = client
+            .call_attached(
+                &format!("plain-{round}"),
+                &json!({"op":"faces"}),
+                None,
+                1 << 20,
+                WAIT,
+            )
+            .unwrap();
+        call_times.push(began.elapsed());
+        assert!(bytes.is_none());
+    }
+    // The two memory files alone, made, sealed and read: what attaching
+    // costs apart from the call.
+    let mut file_times = Vec::with_capacity(ROUNDS);
+    for _ in 0..ROUNDS {
+        let began = Instant::now();
+        for bytes in [&ask, &answer] {
+            let file = crate::attach::sealed(bytes).unwrap();
+            let read = crate::attach::read(&file, bytes.len(), 1 << 20).unwrap();
+            assert_eq!(read.len(), bytes.len());
+        }
+        file_times.push(began.elapsed());
+    }
     let (s50, s95, smax) = spread(&mut stream_times);
     let (b50, b95, bmax) = spread(&mut bus_times);
+    let (c50, c95, cmax) = spread(&mut call_times);
+    let (f50, f95, fmax) = spread(&mut file_times);
     println!(
         "look round trip, {ROUNDS} asks of 245760 bytes, answers of 53760: stream (faces.sock) p50 {s50:.3} ms p95 {s95:.3} ms max {smax:.3} ms; bus call with attachments p50 {b50:.3} ms p95 {b95:.3} ms max {bmax:.3} ms"
+    );
+    println!(
+        "  of which: the call with nothing attached p50 {c50:.3} ms p95 {c95:.3} ms max {cmax:.3} ms; the two files alone, made, sealed and read, p50 {f50:.3} ms p95 {f95:.3} ms max {fmax:.3} ms"
     );
 }
