@@ -160,6 +160,11 @@ def kit(path, text):
 
 def tools(path, text):
     name = path.as_posix()
+    if name == "os/tools/pai-packages.py":
+        text = text.replace('"--", "os", "scripts", "*.md"', '"--", "os", "scripts",\n'
+                            '         "dev", "training", "examples", "skills", "models", "production",\n'
+                            '         "builders", "lamp-school", "skill-creator", "*.md"')
+        text = text.replace('OS / "dev/bridge/Cargo.toml"', 'ROOT / "dev/bridge/Cargo.toml"')
     if name == "os/tools/guide-parity/programs.py":
         text = text.replace('parents[2] / "dev"', 'parents[3] / "dev"')
     if name == "os/tools/native-sim-bundle.sh":
