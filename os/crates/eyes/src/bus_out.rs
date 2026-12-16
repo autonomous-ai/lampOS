@@ -18,7 +18,7 @@
 use crate::{
     activity::{Judge, Look},
     away::Away,
-    faces, facing,
+    faces, facing, gaze,
     sitting::{self, Keeper, Sitting},
     speaking,
 };
@@ -92,6 +92,9 @@ pub struct Ids {
     pub follows: bool,
     /// Each new id and the id it follows, while both are kept.
     followed: Vec<(u32, u32)>,
+    /// Each tracked face's gazes of the last moment, for its `looking`
+    /// ([`gaze::Votes`]); forgotten with its id.
+    gaze: gaze::Votes,
 }
 
 /// Whether passing ids are followed across a new track: both the hold and
@@ -115,6 +118,14 @@ fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
 }
 
 impl Ids {
+    /// Gazes the gaze worker read since the last look (`gaze_worker`), each
+    /// at its own look's time, into their faces' votes.
+    pub fn gazed(&mut self, reads: &[gaze::Read]) {
+        for read in reads {
+            self.gaze.saw(read);
+        }
+    }
+
     /// The ids of these boxes, in their order.
     pub fn of(&mut self, boxes: &[[f32; 4]], now_us: u64) -> Vec<u32> {
         self.seen
@@ -296,6 +307,8 @@ fn message_observed(
     let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
     let numbers = ids.of(&boxes, now_us);
+    // A track gone takes its gazes with it.
+    ids.gaze.keep_only(&numbers, now_us);
     // PAI_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
     // to be someone at the lamp, if exactly one is.
     if let Some(mouths) = ids.mouths.as_mut() {
@@ -346,7 +359,7 @@ fn message_observed(
             }
             Face {
                 pitch: None,
-                looking: None,
+                looking: ids.gaze.looking(id, now_us),
                 speaking,
                 follows: ids.followed(id).map(|old| format!("f{old}")),
                 id: format!("f{id}"),
@@ -557,6 +570,19 @@ impl BusOut {
         })
     }
 
+    /// Whether `room/presence` is said (`PAI_PRESENCE=on`).
+    pub fn says_presence(&self) -> bool {
+        self.presence.is_some()
+    }
+
+    /// Whether `room/presence` says someone at `now_us`: none said, nobody.
+    pub fn someone(&self, now_us: u64) -> bool {
+        self.presence
+            .as_ref()
+            .and_then(|presence| presence.away.now(now_us))
+            .is_some_and(|now| now.someone)
+    }
+
     /// Also say what the person at the desk is doing, on `room/activity`,
     /// and when they stand up and leave, on `room/stood_up` (#1678).
     pub fn say_activity(&mut self, bus: &Bus, by: ActivityBy) -> io::Result<()> {
@@ -593,6 +619,13 @@ impl BusOut {
         if let Some(activity) = self.activity.as_mut() {
             activity.judge.forget_prints();
         }
+    }
+
+    /// Whether the judge would want a print now, asking nothing.
+    pub fn activity_print_wanted(&self, now_us: u64) -> bool {
+        self.activity
+            .as_ref()
+            .is_some_and(|activity| activity.judge.print_wanted(now_us))
     }
 
     /// Which face of the last look the judge wants printed, if any.
@@ -759,6 +792,12 @@ impl BusOut {
         if let Some(mouths) = self.ids.mouths.as_mut() {
             mouths.set_span(began);
         }
+    }
+
+    /// Gazes read since the last look, for the next look's `looking`
+    /// ([`Ids::gazed`]).
+    pub fn gazed(&mut self, reads: &[gaze::Read]) {
+        self.ids.gazed(reads);
     }
 
     /// One look: what the detector found in it.
@@ -1042,6 +1081,57 @@ mod tests {
         assert!(turned(0.95).faces[0].yaw.unwrap() > 1.0);
         assert!(turned(-0.95).faces[0].yaw.unwrap() < -1.0);
         assert_eq!(turned(-0.95).faces[0].facing, Some(false));
+    }
+
+    /// The face's gazes, voted over its last moment, are its `looking`; no
+    /// gaze read is no `looking`, and a new track starts again.
+    #[test]
+    fn a_tracked_face_says_where_its_eyes_look_from_its_vote() {
+        let mut ids = Ids::default();
+        let one = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        let id = message(&one, &[], PICTURE, &mut ids, 0).faces[0].id.clone();
+        let number: u32 = id[1..].parse().unwrap();
+        // The worker's gaze of each look arrives by the next.
+        let look = |ids: &mut Ids, gaze: Option<(f32, u64)>, at: u64| {
+            if let Some((angle_deg, at_us)) = gaze {
+                ids.gazed(&[gaze::Read {
+                    id: number,
+                    at_us,
+                    angle_deg,
+                }]);
+            }
+            message(&one, &[], PICTURE, ids, at).faces[0].looking
+        };
+        // One gaze is too few; two at 4 and 6 degrees: looking.
+        assert_eq!(look(&mut ids, Some((4.0, 0)), 250_000), None);
+        assert_eq!(look(&mut ids, Some((6.0, 250_000)), 500_000), Some(true));
+        // A look whose gaze wasn't read keeps the vote of the moment.
+        assert_eq!(look(&mut ids, None, 750_000), Some(true));
+        // Turned away for most of the moment: away.
+        for at in [750_000, 1_000_000, 1_250_000] {
+            look(&mut ids, Some((30.0, at)), at + 250_000);
+        }
+        assert_eq!(
+            look(&mut ids, Some((28.0, 1_500_000)), 1_750_000),
+            Some(false)
+        );
+        // Under the line at 16 degrees (14, 14 and 13): looking again.
+        for at in [2_600_000, 2_850_000] {
+            look(&mut ids, Some((14.0, at)), at + 250_000);
+        }
+        assert_eq!(
+            look(&mut ids, Some((13.0, 3_100_000)), 3_350_000),
+            Some(true)
+        );
+        // No gaze for a second: no `looking`.
+        assert_eq!(look(&mut ids, None, 4_500_000), None);
+        // A look without the face: its gazes go with its track.
+        message(&[], &[], PICTURE, &mut ids, 4_600_000);
+        assert!(ids.gaze.looking(number, 4_600_000).is_none());
+        assert_eq!(
+            message(&one, &[], PICTURE, &mut ids, 9_000_000).faces[0].looking,
+            None
+        );
     }
 
     #[test]

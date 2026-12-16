@@ -82,7 +82,7 @@ body/joint_states body/limits body/stand_asked body/unplug_cancel body/unplug_re
 character/energy controls/gesture
 controls/pet controls/state controls/touch controls/touch_state diagnostics ears/classes ears/level
 ears/sudden expression/body expression/light expression/rest_request expression/rest_state
-expression/sleep_claim expression/state expression/unplug_state eyes/camera_closed eyes/near goals/set goals/state robot/health robot/online
+expression/sleep_claim expression/state expression/unplug_state eyes/camera_closed eyes/light eyes/near goals/set goals/state robot/health robot/online
 robot/pause robot/selftest robot/shutdown_request light/command light/drawn light/mark light/mark_drawn
 light/outranked light/reached light/request light/state light/test logs mood/nudge mood/state name/heard
 name/near name/rising output/caps peek/monitor privacy/observation privacy/state privacy/switch reports/request
@@ -95,7 +95,7 @@ PRIVATE_TOPICS = frozenset("""
 body/gaze_command body/mood_command memory/forget_calls skills/holds skills/tools
 addon/proposal apps/call apps/called apps/context apps/remember apps/said apps/trigger attachments/arrived
 attention/addressed camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
-humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/hands/tracked
+humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/hands/tracked
 humans/hands/wanted humans/posture humans/seems memory/forgot memory/rules messages/out mic1/audio
 mic2/audio mic2/sleep_audio onboarding/pending policy/decisions room/activity room/stood_up schedule/due
 skills/ask skills/tasks speaker/audio speaker1/play tasks/status tasks/step think/slow/events voice/arrival

@@ -31,6 +31,8 @@ If you connect directly to the WebSocket bridge, send `X-PAI-Names: robot` to se
 
 The updater keeps its names and paths, including `lamp-update` and `/opt/lampOS/update`. Python scripts still use `import lampos`.
 
+During the offline copy, Codex, Claude and OpenClaw keep their relative npm links. The updater checks each chain against its own engine folder and verifies the copied link text, owner and any SELinux label. A different label or any other link attribute stops the switch. Absolute links, loops and paths that leave that folder stop the switch. Other private stores still reject symbolic links.
+
 ## First switch on an installed lamp
 
 The updater's migration job owns the lock and authorization. Its host adapter
@@ -53,3 +55,12 @@ Recovery uses the saved baseline under the same lock. It withdraws the staged
 programs, restores the old settings and wrappers, then checks the original
 unit inventory and activation links. A changed file stops automatic recovery
 for inspection. Do not edit a receipt or clear a barrier by hand.
+
+Before copying programs, the job reserves a private directory for the signed
+build and records the device and inode of each empty file. Rollback checks
+the remaining entries before removing them. It can resume after another cut.
+A retry copies the programs again and checks them against the manifest.
+For settings and launchers the job removes a temporary file only at a
+reserved path with the expected owner, permissions and byte prefix. It
+removes a settings directory only if it was absent before the switch and
+is empty. Unknown entries or replaced program files require inspection.

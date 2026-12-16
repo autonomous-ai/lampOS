@@ -75,6 +75,22 @@ A publisher connects to each subscriber's socket once and sends on that
 connection. A file is removed only while its name is still the socket that
 was found, so a subscriber that has taken the name since keeps it.
 
+A publisher of a `latest` topic writes each value beside `latest`
+(`.latest.<boot>.new`, made new: never a file that was there, never through
+a link, mode 0660 whatever the umask) and renames it over `latest`, through
+the topic's folder's handle. It holds that handle from one message to the
+next, so a message opens no folder: each value used to open every folder
+from the root twice, three folders each time for `camera/image`. Each look
+at `subs/` (every 200 ms unless the `Bus` is told another) opens the topic's
+folder afresh from the root, one name at a time, and holds that one from
+then on. Another folder found at the name is held in place of the old one.
+Nothing there, or a link, lets the old one go, so a link at the topic's name
+is never gone through. A held folder that has been removed (the bus emptied)
+takes no file. The value then goes at once to the folder at the topic's name,
+which is made again if it isn't there. Between two looks, a folder moved away
+from its name and still there keeps the values, the same 200 ms a publisher
+goes on with the subscribers it knows.
+
 A publisher's entry in `pubs/` is a file whose time says when the
 publisher last showed that it was alive. It is empty unless the publisher
 has dropped a message for a subscriber (below). It is there from the publisher's
@@ -747,6 +763,7 @@ of each, and its kind and period as a declaration, are in
 | `body/joint_states` | Position, speed and load of each joint | latched | Body | 10 to 20 a second |
 | `humans/faces/tracked` | The faces in view: a passing id, where, and whether it is turned to the lamp | latched | Eyes | With each look |
 | `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes (when built), only while a hand is wanted | One a look while a hand is wanted and seen |
+| `humans/bodies/tracked` | The body in view: one person's 17 points (COCO's order) as shares of the whole frame, each with its score, the person's score, the frame's capture stamp and the model's id; never the picture ([eyes.md](eyes.md), "The body in view") | latched | Eyes: MoveNet on the NPU (pai-npu's `pose` on the faces socket) on each look's own picture, only while `room/presence` says someone or a sure body was seen within 20 s | With each look (2 to 4 a second, at most 10) while someone may be at the lamp (or a sure body was seen within 20 s); nothing otherwise |
 | `humans/hands/wanted` | Whether anyone wants a hand looked for | latched | pai-control | When a computer's look at a hand starts or ends |
 | `humans/familiar` | How familiar the remembered person at the lamp is, as a level, with no name | latched | Eyes, with `--visits on` (#1670) | At each recognition, every 2 s |
 | `humans/seems` | How the near face seems, as a kind and a confidence, for measuring; Mood reads its kind (#1671, mood.md) | latched | Eyes, with `--seems` or `--seems-blendshapes` (#1671) | At most every 2 s while a face is near |
@@ -767,6 +784,7 @@ of each, and its kind and period as a declaration, are in
 | `room/activity` | What the face at the desk shows: at the desk, leaning in, head down, or away, with how long and the sitting's length (#1678, [eyes.md](eyes.md)) | latched | Eyes, with `PAI_ACTIVITY=on` | Once a second while they look, and on a change; each good for 3 s |
 | `room/stood_up` | Someone at the desk stood up and left, and the sitting's length (#1678) | event | Eyes, with `PAI_ACTIVITY=on` | Once each time |
 | `eyes/camera_closed` | The camera is shut for a close the voice asked a receipt for, and whether the device's last stop released it (#1802, [onboarding.md](onboarding.md)) | latched | Eyes | Once per asked close, after the stop |
+| `eyes/light` | How light the camera's picture is: the mean luma of the picture each look is made from, one number, never the picture ([eyes.md](eyes.md), "A dark picture") | latched | Eyes, with `PAI_BUS=on` | At the first look after the camera opens, then once a second and at once on a change of a fifth or more; nothing while it is shut |
 | `voice/camera_permit` | Whether the camera may be open: the voice's yes or no, with a close's token when a no asks the eyes for a receipt (`CameraPermit`, [msgs.md](msgs.md)). Read by the eyes from the voice's service as root alone ("Writers checked"; until #10152 the eyes' `permit.sock`) | latched | Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
 | `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). Read by `pai-ears`, which captures only under a fresh lease, and by Expression, `pai-skills`, the add-ons and `pai-cloud`; and by pai-bridge (its kept lease at each look of `camera/jpeg`: private, or said 1 s ago or more, and the camera is not read) | latched | Voice, only with `PAI_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`) | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
 | `account/state` | Whether this lamp's login is no longer accepted, and for how long (`AccountState`, [msgs.md](msgs.md)) | latched | `pai-cloud`, with `PAI_SERVICES=on` | When it changes, and every 5 s |
@@ -783,13 +801,12 @@ of each, and its kind and period as a declaration, are in
 
 ## On the lamp
 
-On lamp-4ace since 2026-10-13: the root is `/run/pai-bus`, made at
-start by `/etc/tmpfiles.d/lampos-bus.conf` as `root:orangepi` with mode
-2770. The lamp's programs run as two users, root (the voice) and
-orangepi (the rest), and the set-group-ID bit on the root is what lets
-both use it: everything made below takes the group. The tool is
-`/usr/local/bin/pai-bus`. A unit with `ProtectSystem=strict` needs
-`ReadWritePaths=/run/pai-bus` to publish or subscribe.
+Programs use `/run/pai-bus`. The product's [tmpfiles rules](../deploy/product/pai.conf)
+link it to `/run/lampos-bus`, the real directory the updater still uses.
+Its owner and group are `root:pai` and its mode is 2770. The set-group-ID
+bit makes new entries inherit the group. Use `pai-bus` to inspect topics.
+A unit with `ProtectSystem=strict` needs `ReadWritePaths=/run/pai-bus`
+to publish or subscribe.
 
 The first time two users used one root, it failed: a topic made by root
 could not be entered by the other user, and a kept value written by root
@@ -837,6 +854,7 @@ that owns it:
 |---|---|---|
 | `room/state` | the voice's provider worker, on each change and once a second | the policy, and Expression |
 | `room/presence` | the eyes, with `PAI_PRESENCE=on`, from their looks and `voice/heard` ([presence.md](presence.md)) | `pai-skills` (Light out when you leave; Who was here's record, #1685); Messages (#1673) |
+| `humans/bodies/tracked` | the eyes, MoveNet on the NPU (pai-npu's `pose` on their faces socket) on each look's own picture, at most one each 100 ms, while `room/presence` says someone or a sure body was seen within 20 s ([eyes.md](eyes.md), "The body in view") | the eyes' gestures (a wave, a raised hand, as they are built); the eyes' presence for a person whose face is out of view (to come); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md) |
 | `room/activity`, `room/stood_up` | the eyes, with `PAI_ACTIVITY=on`, from their looks ([eyes.md](eyes.md)) | `pai-skills` (Stretch break waits for a look up); "watches you leave" (#1669); with `PAI_DESK_TIME=on`, the wellbeing notes' `{sitting}` and the voice's `desk_time`, the current sitting only, told only when asked (#7694, second-voice.md) |
 | `humans/doing`, `humans/doing_seen`, `humans/posture` | `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet | memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use ([cloud.md](cloud.md)) |
 | `humans/doing_more` | `pai-seen` (`lamp_seen`), only with `PAI_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()` | nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` ([cloud.md](cloud.md)) |
@@ -862,6 +880,7 @@ that owns it:
 | `light/mark` | `pai-control`, while a computer streams the camera or the microphone, and once for each snapshot ([control.md](control.md), "The camera", "The microphone"); `pai-seen`, a camera blink before each frame it would send ([seen.md](seen.md)); `pai-bridge`, while a kit client reads `camera/jpeg` (`bridge:camera`, [developer-kit-product.md](developer-kit-product.md)) | the voice's ring worker, whenever it has the bus: one small steady red dot over every face, a turn's included |
 | `light/mark_drawn` | the voice's ring worker, after each frame it shows with the mark | `pai-control`: a camera frame or a microphone block goes only within 1 s of one for its computer, so an undrawn mark stops the pictures and the sound; `pai-seen`: no frame is asked for or passed unless the ring drew its mark after its ask and within 1 s ([seen.md](seen.md)); `pai-bridge`: a `camera/jpeg` frame is read and sent only within 1 s of one for `bridge:camera`, at or after its first ask ([developer-kit-product.md](developer-kit-product.md)) |
 | `light/outranked` | the voice's ring worker, with `PAI_LIGHT_REQUESTS=on` ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | `pai-skills`, a run's own subscription: the run says what was over its light in its journal and at its give-back ([skills.md](skills.md)) |
+| `eyes/light` | the eyes, with `PAI_BUS=on` ([eyes.md](eyes.md), "A dark picture") | nothing yet: the room's light for the body or a skill to read |
 | `diagnostics` | every part that says how it is: the voice, the eyes, the body, the policy, and the board through the health program | the health program |
 | `robot/health`, `board/state` | the health program ([health.md](health.md)) | `pai-health`, the command; `pai-skills` (Not feeling well reads `robot/health`'s `level` and `quiet_ms`, [skills.md](skills.md)) |
 

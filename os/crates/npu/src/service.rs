@@ -567,6 +567,65 @@ impl Service {
         // under the lock.
         let decode_at = Instant::now();
         let picture = image::decode(jpeg).map_err(|why| Refused::new("bad_request", why, None))?;
+        self.run_picture(client, picture, kept, decode_at, started, now, conditions)
+    }
+
+    /// The eyes' `pose` of a picture they decoded and fitted themselves
+    /// (pai-npu's faces socket, `crate::faces::POSE_OP`): red, green and
+    /// blue interleaved, `width` by `height`, by the same model, rules and
+    /// heat budget as an app's `pose`, with no JPEG to decode.
+    pub fn pose_rgb(
+        self: &Arc<Self>,
+        client: &str,
+        rgb: &[u8],
+        (width, height): (usize, usize),
+        now: Instant,
+        conditions: &dyn Fn() -> Conditions,
+    ) -> Result<Value, Refused> {
+        let started = Instant::now();
+        let first = conditions();
+        if first.private {
+            return Err(self.private());
+        }
+        if width == 0
+            || height == 0
+            || width > image::MOST_SIDE
+            || height > image::MOST_SIDE
+            || rgb.len() != width * height * 3
+        {
+            return Err(Refused::new(
+                "bad_request",
+                format!(
+                    "rgb: {width}x{height}, 3 bytes a pixel, at most {} a side",
+                    image::MOST_SIDE
+                ),
+                None,
+            ));
+        }
+        self.admit(client, first.heat, now)?;
+        let kept = self.prepare(now)?;
+        let decode_at = Instant::now();
+        let picture = image::Picture {
+            rgb: rgb.to_vec(),
+            width,
+            height,
+        };
+        self.run_picture(client, picture, kept, decode_at, started, now, conditions)
+    }
+
+    /// One picture's run, once admitted and its model kept: cropped, run,
+    /// its head's decode, and the answer.
+    #[allow(clippy::too_many_arguments)]
+    fn run_picture(
+        self: &Arc<Self>,
+        client: &str,
+        picture: image::Picture,
+        kept: Kept,
+        decode_at: Instant,
+        started: Instant,
+        now: Instant,
+        conditions: &dyn Fn() -> Conditions,
+    ) -> Result<Value, Refused> {
         let (width, height) = (picture.width, picture.height);
         let cropped = |input: Input| {
             let region = self

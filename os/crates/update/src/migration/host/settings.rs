@@ -1,7 +1,7 @@
 //! Closed list of public settings and systemd overrides. Preserve old inodes
 //! outside the *.conf glob, even when a cut interrupts publication. Private
 //! data and the updater's own environment never enter this writer.
-use super::helpers::{path, read};
+use super::helpers::{clear_partial, path, read, scratch};
 use crate::{
     apply, install,
     manifest::{self, Manifest},
@@ -25,6 +25,9 @@ pub(super) struct Settings {
     // Only names and digests of known public defaults, never private contents.
     retired: BTreeMap<String, String>,
     parts: BTreeSet<String>,
+    // Older receipts have no proof these parents were absent. Keep them.
+    #[serde(default)]
+    missing: BTreeSet<String>,
 }
 
 fn bytes(root: &Path, name: &str) -> Result<Option<Vec<u8>>, String> {
@@ -94,6 +97,31 @@ fn parts(root: &Path, folder: &str) -> Result<BTreeSet<String>, String> {
     Ok(robot.parts().map(|p| p.as_str().to_owned()).collect())
 }
 
+// Limit directory cleanup to destinations compiled into this updater. The
+// fence and private transaction own their own parent folders.
+fn parents(files: BTreeMap<String, String>) -> BTreeSet<String> {
+    let mut dirs = BTreeSet::new();
+    for name in files.keys() {
+        if let Some((dir, _)) = name.rsplit_once('/')
+            && (dir.starts_with("/etc/pai/")
+                || dir.starts_with("/etc/systemd/system/pai-") && dir.ends_with(".d")
+                || dir.starts_with("/usr/local/lib/pai/"))
+        {
+            dirs.insert(dir.to_owned());
+        }
+    }
+    dirs.insert("/usr/local/lib/pai".into());
+    dirs
+}
+
+fn absent(root: &Path, dir: &str) -> Result<bool, String> {
+    let child = path(root, &format!("{dir}/check"), false)?;
+    match std::fs::symlink_metadata(child.parent().ok_or(BAD)?) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Ok(m) if m.is_dir() => Ok(false),
+        _ => Err(BAD.into()),
+    }
+}
 impl Settings {
     pub(super) fn capture(root: &Path) -> Result<(Self, Vec<u8>), String> {
         let rules = bytes(root, OLD)?.ok_or("missing legacy boot rules")?;
@@ -116,10 +144,16 @@ impl Settings {
                 retired.insert(name, pin);
             }
         }
-        let this = Self {
+        let mut this = Self {
+            missing: BTreeSet::new(),
             retired,
             parts: parts(root, "lampOS")?,
         };
+        for dir in parents(this.files()?) {
+            if absent(root, &dir)? {
+                this.missing.insert(dir);
+            }
+        }
         this.verify(root, &rules)?;
         Ok((this, rules))
     }
@@ -220,7 +254,12 @@ impl Settings {
         names.extend(controls().into_iter().map(|(_, new, _)| new.to_string()));
         names.insert("/etc/systemd/system/pai-control.service.d/developer.pending".into());
         for name in names {
-            if bytes(root, &name)?.is_some() || bytes(root, &format!("{name}.pai-stage"))?.is_some()
+            let stage = format!("{name}.pai-stage");
+            let temp = scratch(&path(root, &stage, false)?);
+            if bytes(root, &name)?.is_some()
+                || bytes(root, &stage)?.is_some()
+                || !std::fs::symlink_metadata(&temp)
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
             {
                 return Err(format!("occupied setting {name}"));
             }
@@ -275,6 +314,18 @@ impl Settings {
         for (name, sha) in &self.retired {
             flip(root, name, sha, false)?
         }
+        // rmdir only. A private copy, the SDK or another owner can still
+        // need the parent. Never descend into a directory to make it empty.
+        for dir in parents(self.files()?).iter().rev() {
+            if self.missing.contains(dir) && !absent(root, dir)? {
+                let folder = path(root, dir, false)?;
+                match std::fs::remove_dir(&folder) {
+                    Ok(()) => records::sync_parent(&folder).map_err(|_| BAD)?,
+                    Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => (),
+                    Err(_) => return Err(BAD.into()),
+                }
+            }
+        }
         self.verify(root, rules)
     }
 }
@@ -299,6 +350,7 @@ fn put(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
     }
     let tmp = format!("{name}.pai-stage");
     let stage = path(root, &tmp, false)?;
+    clear_partial(root, &stage, data, 0o644)?;
     match bytes(root, &tmp)? {
         None => records::write_whole(&stage, data, 0o644).map_err(|_| BAD)?,
         Some(b) if b == data => (),
@@ -307,7 +359,9 @@ fn put(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
     publish(&stage, &live)
 }
 fn withdraw(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
-    for item in [name.to_string(), format!("{name}.pai-stage")] {
+    let tmp = format!("{name}.pai-stage");
+    clear_partial(root, &path(root, &tmp, false)?, data, 0o644)?;
+    for item in [name.to_string(), tmp] {
         if let Some(actual) = bytes(root, &item)? {
             if actual != data {
                 return Err(format!("changed setting {name}"));
@@ -319,4 +373,86 @@ fn withdraw(root: &Path, name: &str, data: &[u8]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        os::unix::fs::{MetadataExt, symlink},
+    };
+
+    #[test]
+    fn settings_recover_each_publication_boundary_and_retry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let old = path(root, OLD, true).unwrap();
+        let name = install::TMPFILES_PATH;
+        let expected = install::TMPFILES.as_bytes();
+        let live = path(root, name, true).unwrap();
+        let staged = path(root, &format!("{name}.pai-stage"), true).unwrap();
+        let partial = scratch(&staged);
+        let original = include_bytes!("../../../tests/fixtures/21233/lampos.conf.fixture");
+        records::write_whole(&old, original, 0o644).unwrap();
+        let ino = fs::metadata(&old).unwrap().ino();
+        let hash = manifest::sha256_hex(original);
+        // Before and after backup, create, short write (ENOSPC), sync,
+        // stage rename, publish, candidate unlink and old-file restore.
+        for cut in 0..=8 {
+            if cut >= 1 {
+                flip(root, OLD, &hash, true).unwrap()
+            }
+            if (2..=4).contains(&cut) {
+                let len = [0, expected.len() / 2, expected.len()][cut - 2];
+                records::write_whole(&partial, &expected[..len], 0o644).unwrap();
+            }
+            if cut == 5 {
+                records::write_whole(&staged, expected, 0o644).unwrap()
+            }
+            if cut >= 6 {
+                put(root, name, expected).unwrap()
+            }
+            if cut >= 7 {
+                withdraw(root, name, expected).unwrap()
+            }
+            if cut == 8 {
+                flip(root, OLD, &hash, false).unwrap()
+            }
+            for _ in 0..2 {
+                withdraw(root, name, expected).unwrap();
+                flip(root, OLD, &hash, false).unwrap();
+                assert_eq!(fs::metadata(&old).unwrap().ino(), ino);
+                assert_eq!(fs::read(&old).unwrap(), original);
+                for f in [&live, &partial, &staged] {
+                    assert!(!f.try_exists().unwrap())
+                }
+            }
+            flip(root, OLD, &hash, true).unwrap();
+            put(root, name, expected).unwrap();
+            assert_eq!(fs::read(&live).unwrap(), expected);
+            withdraw(root, name, expected).unwrap();
+            flip(root, OLD, &hash, false).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_foreign_or_linked_scratch_file_survives_both_directions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let name = "/etc/pai/records.json";
+        let stage = path(root, &format!("{name}.pai-stage"), true).unwrap();
+        let partial = scratch(&stage);
+        records::write_whole(&partial, b"other", 0o644).unwrap();
+        for action in [put, withdraw] {
+            assert!(action(root, name, b"signed").is_err());
+            assert_eq!(fs::read(&partial).unwrap(), b"other");
+        }
+        fs::remove_file(&partial).unwrap();
+        symlink("absent", &partial).unwrap();
+        for action in [put, withdraw] {
+            assert!(action(root, name, b"signed").is_err());
+            assert!(partial.is_symlink());
+        }
+    }
 }

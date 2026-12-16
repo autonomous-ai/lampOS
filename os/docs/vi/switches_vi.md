@@ -832,6 +832,49 @@ từ nhánh của nó, mỗi lần 5 phút.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [eyes.md](../eyes.md).
 
+## Nhịp vòng lặp của mắt (#8964, không có công tắc)
+
+Khi camera mở, vòng lặp duy nhất của pai-eyes đọc camera, ghi `camera/image`,
+đưa khung hình cho Light-ASD, nhìn và giữ các mục trên bus. Trước đây nó quay
+mỗi 5 ms bất kể có gì đến: 150 đến 170 vòng mỗi giây trên lamp-6baf. Bản chẩn
+đoán looptimers (15/12 19:32) cho thấy riêng việc của các vòng đó tốn khoảng 4
+điểm của một lõi, có mặt người hay không. Một khung hình chỉ đến mỗi 40 ms, và
+một lần nhìn chỉ theo sau một khung hình.
+
+Nay vòng lặp ngủ giữa những thời điểm có việc đến hạn (`pace`):
+
+- **Khung kế tiếp:** được chụp sau khung trước một khoảng bằng khoảng cách
+  chụp nhỏ nhất của 50 khung gần nhất (chu kỳ của chế độ camera đã mở, 40 ms
+  ở 25 khung/giây, cho đến khi biết năm khoảng cách), nên camera chậm hơn
+  chế độ của nó (phòng tối, 15 khung/giây) không bị hỏi những khung chưa đến,
+  và đọc được sau đó bằng độ trễ đọc nhỏ nhất của 50 khung gần nhất. Vòng lặp thức dậy đúng lúc
+  đó (`pace::EARLY`, không sớm hơn), trừ khung đầu tiên trong mỗi 50 khung
+  được tìm sớm 5 ms, và cả khung sau nếu lần tìm sớm thấy khung đến sớm hơn
+  độ trễ đã học: một lần đọc đầu chậm không thành độ trễ mãi (tốn một vòng
+  trống mỗi 2 giây). Vì tính từ lúc chụp chứ không từ lúc đọc, một vòng dài
+  (một lần nhìn tốn 50 đến 90 ms trên đèn) không làm mọi khung sau đó bị trễ
+  theo.
+- **Một lần nhìn:** khi đang giữ một khung, vòng lặp thức dậy đúng lúc lần
+  nhìn đến hạn (250 ms khi đang theo dõi, 600 ms khi không có ai), nên các
+  lần nhìn giữ nhịp (bốn lần mỗi giây khi theo dõi) và dùng khung mới nhất
+  như trước; một lần nhìn bắt đầu trong vòng 5 ms sau lúc đến hạn được tính
+  từ lúc đến hạn, nên việc của một vòng không đẩy lần sau muộn đi.
+- **Cách nhau tối đa 40 ms** (`pace::MOST`). Khi có việc đã đến hạn hay trễ,
+  mọi vòng cách nhau 5 ms như trước.
+
+Ở 25 khung và bốn lần nhìn mỗi giây, vòng lặp quay 23 đến 29 lần mỗi giây
+(các khung đến trong một lần nhìn dài được đọc cùng nhau sau đó).
+Giấc ngủ là lúc chờ của chính quyền dùng camera (`permit::Permit::wait`): bất
+kỳ quyền nào giọng nói gửi (có, không, hỏi biên nhận), qua `voice/camera_permit`
+hay dịch vụ `eyes/permit`, đều đánh thức ngay khi được nhận, nên
+camera vẫn đóng ngay khi giọng nói rút lại; giấc ngủ cũng không kéo dài quá
+thời hạn của quyền, nên khi quyền hết hạn (giọng nói đã dừng) camera vẫn đóng
+đúng lúc. Cái giá: một khung đúng giờ được
+đọc trong vòng 5 ms như trước, một khung đến sớm hơn các khung khác chờ đến
+lượt đọc của các khung khác; một câu hỏi "ai" chờ lượt tối đa 40 ms thay vì 5. Dòng
+mười giây nói số vòng và khung hình được đọc bao lâu sau khi chụp (p50 và
+p95).
+
 ## Camera, NPU và trang theo dõi (14/12/2026)
 
 Đèn giữ nhịp dò mặt bình thường, kể cả khi hình ảnh ít thay đổi.
@@ -1447,7 +1490,12 @@ họ) được kể, thay cho lần tìm, bản tóm tắt hằng đêm hiện t
 tối đa 6 điều họ đã giữ, sở thích và dòng hồ sơ (24 với
 `PAI_MEMORY_ABOUT_ME_MORE`, bật trong sản phẩm, khi số byte còn đủ), mới nhất trước, rồi tối đa 24 dòng fact và 12
 dòng thread với `PAI_MEMORY_ABOUT_ME_THREADS` của pai-memory, bật trong sản phẩm
-(mỗi loại mới nhất trước, các dòng thread bị cắt trước, rồi tới fact), trong 4.096
+(mỗi loại mới nhất trước, các dòng thread bị cắt trước, rồi tới fact); một dòng
+fact, sở thích hay hồ sơ được kể không kèm lúc nói (nó lâu dài, dù dòng nói gì: không từ nào của dòng được xét; điều đã giữ
+và dòng thread vẫn kèm), vì ở câu "what do you know about me?" của cor17y8, phần
+lúc nói của 24 dòng hồ sơ (khoảng 40 byte mỗi dòng) làm ghi chú bị cắt ngay
+giữa các fact, không dòng thread nào được kể, kể cả lời tự giới thiệu
+(kit-corpus17f out-rowbatch-2132451536 request 51); trong 4.096
 byte, dưới lời dẫn `remember::ABOUT_ME_NOTE` (bảo mô hình kể tên các điều cụ
 thể: công việc, gia đình, thú nuôi, thú vui, kèm tên riêng, không bao giờ tóm
 tắt mơ hồ hay đọc danh sách; 357 byte, trước là 216: với lời dẫn cũ "use what
@@ -1497,7 +1545,8 @@ gia đình, sở thích) nằm cuối: trên ba bản dump kho corpus 1208k mộ
 tới 21 dòng như vậy, các dòng kể đầu tiên nằm ở hạng 4/5, 8, 9/10, 15/16 và 17
 (memory-builder `score-v2/ABOUTME-FIX.md:46-47`); 12 dòng không bao giờ tới được
 15/16. Chỗ 3.594 byte của ghi chú (3.735 trước khi lời dẫn hỏi tên từng điều cụ
-thể) chứa khoảng 17 dòng 160 ký tự kèm lúc nói, và
+thể) từng chứa khoảng 17 dòng 160 ký tự kèm lúc nói (nay chỉ điều đã giữ và dòng
+thread còn kèm lúc nói, nên vừa nhiều dòng hơn), và
 khoảng 9 dòng bên cạnh một bản tóm tắt 1.748 byte (cỡ bản tóm tắt trên bản dump
 1114, memory-builder `score-v2/FIX-9395.md:53`), nên 24 dòng chỉ tới phần đuôi
 khi các dòng của người đó ngắn. Tắt thì 6 dòng, từng byte như trước.

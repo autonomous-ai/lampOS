@@ -135,6 +135,46 @@ pub(super) fn read(
     }
 }
 
+// Mirror records::write_whole's temporary name exactly. Capture reserves
+// both names before the journal allows any writes. Normal retries may
+// encounter a short write, a complete file awaiting rename, or an empty
+// file created under the service umask just before set_permissions.
+pub(super) fn scratch(stage: &Path) -> PathBuf {
+    stage.with_file_name(format!(
+        ".{}.lamp-update",
+        stage.file_name().unwrap_or_default().to_string_lossy()
+    ))
+}
+
+fn withdraw(file: &Path) -> Result<(), String> {
+    fs::remove_file(file)
+        .and_then(|()| records::sync_parent(file))
+        .map_err(|_| BAD.into())
+}
+
+pub(super) fn clear_partial(
+    root: &Path,
+    stage: &Path,
+    expected: &[u8],
+    mode: u32,
+) -> Result<(), String> {
+    let file = scratch(stage);
+    let meta = match fs::symlink_metadata(&file) {
+        Ok(m) => m,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        _ => return Err(BAD.into()),
+    };
+    let actual_mode = meta.mode() & 0o7777;
+    if actual_mode != mode && (meta.len() != 0 || actual_mode & !mode != 0) {
+        return Err(BAD.into());
+    }
+    let partial = read(root, &file, actual_mode, expected.len() as u64)?.ok_or(BAD)?;
+    if !expected.starts_with(&partial) {
+        return Err(BAD.into());
+    }
+    withdraw(&file)
+}
+
 struct Slot<'a> {
     root: &'a Path,
     name: &'static str,
@@ -189,7 +229,11 @@ impl<'a> Slot<'a> {
         } else {
             (&self.prior, &self.live)
         };
-        if self.hash(empty)?.is_some() || self.hash(&self.stage())?.is_some() {
+        if self.hash(empty)?.is_some()
+            || self.hash(&self.stage())?.is_some()
+            || !fs::symlink_metadata(scratch(&self.stage()))
+                .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+        {
             return Err(format!("occupied agent destination {}", self.name));
         }
         let old = self.hash(source)?;
@@ -226,10 +270,20 @@ impl<'a> Slot<'a> {
         if !initial && (prior.as_deref() != Some(old) || live.as_ref().is_some_and(|v| v != &pin)) {
             return Err(format!("agent entry point changed: {}", self.name));
         }
-        if forward {
-            if !initial && live.is_some() {
-                return Ok(());
-            }
+        let stage = self.stage();
+        let staged = self.hash(&stage)?;
+        let torn = !fs::symlink_metadata(scratch(&stage))
+            .is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
+        let published = !initial && live.is_some();
+        // No transition writes another candidate alongside a staged or
+        // published one. Reject impossible combinations before touching either.
+        if staged.as_ref().is_some_and(|v| v != &pin)
+            || (torn && staged.is_some())
+            || (published && (torn || staged.is_some()))
+        {
+            return Err(BAD.into());
+        }
+        if torn || (forward && !published && staged.is_none()) {
             let bytes = match bytes {
                 Some(text) => text,
                 None => {
@@ -241,11 +295,14 @@ impl<'a> Slot<'a> {
             if manifest::sha256_hex(&bytes) != pin {
                 return Err(BAD.into());
             }
-            let stage = self.stage();
-            match self.hash(&stage)? {
-                Some(found) if found == pin => (),
-                None => records::write_whole(&stage, &bytes, self.mode()).map_err(|_| BAD)?,
-                _ => return Err(BAD.into()),
+            clear_partial(self.root, &stage, &bytes, self.mode())?;
+            if forward {
+                records::write_whole(&stage, &bytes, self.mode()).map_err(|_| BAD)?;
+            }
+        }
+        if forward {
+            if published {
+                return Ok(());
             }
             if initial {
                 publish(&self.live, &self.prior)?;
@@ -255,26 +312,13 @@ impl<'a> Slot<'a> {
                 return Err(BAD.into());
             }
         } else {
-            // A cut may have happened between staging and saving the old
-            // wrapper, or between saving it and publishing its replacement.
-            let stage = self.stage();
-            if let Some(found) = self.hash(&stage)? {
-                if found != pin || (!initial && live.is_some()) {
-                    return Err(BAD.into());
-                }
-                fs::remove_file(&stage)
-                    .and_then(|()| records::sync_parent(&stage))
-                    .map_err(|_| BAD)?;
+            if staged.is_some() {
+                withdraw(&stage)?;
             }
-            if initial {
-                return Ok(());
+            if published {
+                withdraw(&self.live)?;
             }
-            if live.is_some() {
-                fs::remove_file(&self.live)
-                    .and_then(|()| records::sync_parent(&self.live))
-                    .map_err(|_| BAD)?;
-            }
-            if self.shared {
+            if self.shared && !initial {
                 publish(&self.prior, &self.live)?;
             }
         }

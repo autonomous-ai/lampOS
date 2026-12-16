@@ -1,6 +1,6 @@
 ---
 name: physical-ai
-description: Write, test and debug Python programs for a Physical AI robot or desk lamp using the pai command, ROBOT, bus topics, bridge services and actions. Use when asked to program the lamp, respond to a sensor, control light, voice or motion, or reproduce a problem on a virtual lamp.
+description: Write, test and debug Python programs for a PhysicalAI robot or desk lamp using the pai command, ROBOT, bus topics, bridge services and actions. Use when asked to program the lamp, respond to a sensor, control light, voice or motion, or reproduce a problem on a virtual lamp.
 ---
 
 # Program a robot with pai

@@ -45,6 +45,105 @@ fn the_head_scores_as_pytorch_does_to_1e_5() {
     assert!(Head::from_numbers(4, &TINY_WEIGHTS[..249]).is_err());
 }
 
+/// The head's scores as pai-eyes made them before the batched inputs: a
+/// step at a time, each gate's sum a running one (`step`, `run` and
+/// `scores` as they were).
+fn step_by_step_scores(head: &Head, audio: &[f32], visual: &[f32]) -> Vec<f32> {
+    fn running(a: &[f32], b: &[f32]) -> f32 {
+        a.iter().zip(b).map(|(x, y)| x * y).sum()
+    }
+    fn step(gru: &Gru, x: &[f32], h: &[f32]) -> Vec<f32> {
+        let n = gru.hidden;
+        let mut gi = gru.b_ih.clone();
+        let mut gh = gru.b_hh.clone();
+        for row in 0..3 * n {
+            gi[row] += running(&gru.w_ih[row * n..(row + 1) * n], x);
+            gh[row] += running(&gru.w_hh[row * n..(row + 1) * n], h);
+        }
+        (0..n)
+            .map(|j| {
+                let reset = sigmoid(gi[j] + gh[j]);
+                let update = sigmoid(gi[n + j] + gh[n + j]);
+                let new = (gi[2 * n + j] + reset * gh[2 * n + j]).tanh();
+                (1.0 - update) * new + update * h[j]
+            })
+            .collect()
+    }
+    fn run(gru: &Gru, xs: &[Vec<f32>]) -> Vec<Vec<f32>> {
+        let mut h = vec![0.0; gru.hidden];
+        xs.iter()
+            .map(|x| {
+                h = step(gru, x, &h);
+                h.clone()
+            })
+            .collect()
+    }
+    let n = head.hidden;
+    let xs: Vec<Vec<f32>> = audio
+        .chunks_exact(n)
+        .zip(visual.chunks_exact(n))
+        .map(|(a, v)| a.iter().zip(v).map(|(a, v)| a + v).collect())
+        .collect();
+    let mut ys: Vec<Vec<f32>> = run(&head.forward, &xs)
+        .into_iter()
+        .map(|y| y.into_iter().map(gelu).collect())
+        .collect();
+    ys.reverse();
+    let mut zs = run(&head.backward, &ys);
+    zs.reverse();
+    zs.iter()
+        .map(|z| {
+            let z: Vec<f32> = z.iter().copied().map(gelu).collect();
+            running(&head.fc_w[n..2 * n], &z) + head.fc_b[1]
+        })
+        .collect()
+}
+
+/// Made-up numbers in [-scale, scale), from a seed.
+fn made_up_numbers(seed: u64, count: usize, scale: f32) -> Vec<f32> {
+    let mut state = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+    (0..count)
+        .map(|_| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((state >> 40) as f32 / (1u64 << 24) as f32 - 0.5) * 2.0 * scale
+        })
+        .collect()
+}
+
+/// The batched head against the step-by-step one it replaced, on made-up
+/// heads of the real size (128, weights about PyTorch's init) and seconds
+/// of 25 frames: every score within 1e-6 (3.7e-8 at most measured). An
+/// equivalence test: it passes with either code; what it pins is that the
+/// lanes and the batched inputs only reorder the sums.
+#[test]
+fn the_batched_head_matches_the_step_by_step_one() {
+    let n = EMBEDDING;
+    let count = 2 * (2 * 3 * n * n + 2 * 3 * n) + 2 * n + 2;
+    let mut worst = 0f32;
+    for seed in 0..12u64 {
+        let head = Head::from_numbers(n, &made_up_numbers(seed, count, 0.088)).unwrap();
+        let audio = made_up_numbers(1_000 + seed, FRAMES * n, 2.0);
+        let visual = made_up_numbers(2_000 + seed, FRAMES * n, 2.0);
+        let want = step_by_step_scores(&head, &audio, &visual);
+        let got = head.scores(&audio, &visual).unwrap();
+        assert_eq!(got.len(), FRAMES);
+        for (got, want) in got.iter().zip(&want) {
+            worst = worst.max((got - want).abs());
+        }
+    }
+    eprintln!("the batched head: a score at most {worst:e} from the step-by-step one");
+    assert!(worst <= 1e-6, "a score {worst:e} away");
+    // The tiny PyTorch head too, frame for frame.
+    let head = Head::from_numbers(4, &TINY_WEIGHTS).unwrap();
+    let want = step_by_step_scores(&head, &TINY_AUDIO, &TINY_VISUAL);
+    let got = head.scores(&TINY_AUDIO, &TINY_VISUAL).unwrap();
+    for (got, want) in got.iter().zip(&want) {
+        assert!((got - want).abs() <= 1e-6, "{got} against {want}");
+    }
+}
+
 /// With `ASD_HEAD_CHECK` set to a folder holding `asd_head_f32.bin` and
 /// `asd_head_check.bin` (`asd_head_export.py`): the real head's 25 scores
 /// against PyTorch's. Without it, nothing to check.
@@ -2607,4 +2706,27 @@ fn a_frame_libjpeg_cannot_read_is_never_kept_to_decode_later() {
     let counts = counts.lock().expect("counts");
     // Its rows' decode fell back to the faces' whole region, counted.
     assert_eq!((counts.whole_region, counts.undecoded), (1, 1));
+}
+
+/// A lifted look's faces are not given to Light-ASD's read: its crops would
+/// be the camera's own frames, near black. A plain look's are, as boxes.
+#[test]
+fn a_lifted_looks_faces_are_not_cropped_for_light_asd() {
+    let near = vec![(7, [0.25, 0.1, 0.55, 0.5]), (9, [0.6, 0.2, 0.8, 0.45])];
+    assert!(faces_to_crop(near.clone(), true).is_empty());
+    let faces = faces_to_crop(near, false);
+    assert_eq!(faces.len(), 2);
+    assert_eq!(
+        faces[0],
+        (
+            7,
+            FaceBox {
+                x1: 0.25,
+                y1: 0.1,
+                x2: 0.55,
+                y2: 0.5
+            }
+        )
+    );
+    assert_eq!(faces[1].0, 9);
 }

@@ -68,6 +68,11 @@ pub(in crate::migration) fn fixture() -> (tempfile::TempDir, State, Manifest) {
 fn shipped_profile_round_trips_after_settings_and_an_interrupted_reverse() {
     let (tmp, mut state, build) = fixture();
     let root = tmp.path();
+    use std::os::unix::fs::MetadataExt;
+    let controls = root.join("etc/pai/controls");
+    fs::create_dir(&controls).unwrap();
+    let kept = fs::metadata(&controls).unwrap().ino();
+    let created = ["etc/pai/parts", "etc/systemd/system/pai-body.service.d"];
     let old = capture(root, &state).unwrap();
     let old: Baseline = serde_json::from_slice(&serde_json::to_vec(&old).unwrap()).unwrap();
     old.graph(root, build.sequence).unwrap();
@@ -80,16 +85,27 @@ fn shipped_profile_round_trips_after_settings_and_an_interrupted_reverse() {
             .unwrap(),
         pai_msgs::kit::ON
     );
+    assert!(created.iter().all(|dir| root.join(dir).is_dir()));
     assert!(!root.join("etc/tmpfiles.d/lampos.conf").exists());
     fs::remove_file(root.join("etc/tmpfiles.d/pai.conf")).unwrap();
     for _ in 0..2 {
         old.restore(root, &build).unwrap();
         old.verify_restored(root).unwrap();
+        assert_eq!(fs::metadata(&controls).unwrap().ino(), kept);
+        assert!(
+            created
+                .iter()
+                .all(|dir| !root.join(dir).try_exists().unwrap())
+        );
     }
     assert_eq!(
         fs::read(root.join("etc/tmpfiles.d/lampos.conf")).unwrap(),
         old.rules
     );
+    old.install(root, &build, &mut state).unwrap();
+    assert!(created.iter().all(|dir| root.join(dir).is_dir()));
+    old.restore(root, &build).unwrap();
+    old.verify_restored(root).unwrap();
 }
 
 #[test]

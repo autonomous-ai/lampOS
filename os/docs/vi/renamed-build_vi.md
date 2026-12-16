@@ -6,6 +6,8 @@ Ngày 18 tháng 12 năm 2026 · [English](../renamed-build.md)
 
 ## Nếu bạn viết phần mềm cho đèn
 
+Xem [lệnh vận hành, đường dẫn mô hình và cách kiểm thử](installed-programs_vi.md) theo từng công việc.
+
 Khi viết phần mềm mới, hãy dùng tên mới. `pai` chỉ phần mềm, `robot` chỉ thiết bị và `lamp` vẫn là tên sản phẩm.
 
 **Trong một phiên bản, bạn vẫn dùng được mọi tên đã công bố trước đây cho các thiết lập, chủ đề, kiểu thông điệp, biến chỉ đường dẫn socket của thư viện hỗ trợ tập lệnh và công cụ của tác nhân AI.** Hãy cập nhật các tích hợp của bạn trong thời gian này. Nếu tập lệnh khởi động dịch vụ hoặc đọc tệp trực tiếp, hãy cập nhật các lệnh và đường dẫn đó khi nâng cấp.
@@ -31,6 +33,8 @@ Nếu kết nối trực tiếp với cầu nối WebSocket, hãy gửi trườn
 
 Trình cập nhật giữ nguyên tên và đường dẫn, kể cả `lamp-update` và `/opt/lampOS/update`. Tập lệnh Python vẫn dùng `import lampos`.
 
+Khi sao chép ngoại tuyến, Codex, Claude và OpenClaw giữ các liên kết tượng trưng tương đối của npm. Trình cập nhật kiểm tra từng chuỗi liên kết trong phạm vi thư mục riêng của từng công cụ, rồi xác minh nội dung, chủ sở hữu và nhãn SELinux (nếu có) của liên kết đã sao chép. Nếu nhãn khác hoặc liên kết có thuộc tính mở rộng khác, quá trình chuyển đổi sẽ dừng. Liên kết tuyệt đối, vòng lặp hoặc đường dẫn đi ra ngoài thư mục đó sẽ chặn việc chuyển đổi. Các kho dữ liệu riêng khác vẫn từ chối liên kết tượng trưng.
+
 ## Lần chuyển đầu tiên trên đèn đã cài đặt
 
 Tác vụ di chuyển của trình cập nhật giữ khóa và kiểm tra quyền chuyển.
@@ -54,3 +58,12 @@ Khi khôi phục, tác vụ giữ cùng khóa và dùng bản ghi ban đầu đ�
 trình mới, phục hồi cấu hình và tập lệnh cũ, rồi kiểm tra danh sách đơn vị và
 liên kết kích hoạt ban đầu. Nếu tệp đã thay đổi, quá trình tự động dừng để
 kiểm tra. Không sửa biên nhận hoặc tự gỡ chặn.
+
+Trước khi sao chép chương trình, tác vụ dành một thư mục riêng cho bản dựng
+đã ký và ghi lại mã thiết bị cùng inode của từng tệp rỗng. Khi khôi phục,
+tác vụ kiểm tra các mục còn lại trước khi xóa và có thể tiếp tục nếu lại
+mất điện. Lần thử sau sao chép lại chương trình và đối chiếu với bản kê.
+Với cấu hình và trình khởi chạy, tác vụ chỉ xóa tệp tạm ở đường dẫn đã
+dành sẵn nếu chủ sở hữu, quyền và các byte đầu đều khớp. Thư mục cấu hình
+chỉ bị xóa khi rỗng và chưa tồn tại trước lúc chuyển. Nếu có mục lạ hoặc
+tệp chương trình bị thay thế, cần kiểm tra trước khi tiếp tục.

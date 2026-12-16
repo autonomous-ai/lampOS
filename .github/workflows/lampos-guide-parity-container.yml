@@ -24,6 +24,8 @@ on:
       - '!sdk/mcp/tests/**'
       - 'os/crates/tasks/script-helper/**'
       - 'os/tools/sim-control/**'
+      - 'os/tools/conversation-scorer/**'
+      - 'os/crates/body/fixtures/**'
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'
       # The virtual lamp itself (lamp-sim): #10272 changed it, this check never ran, and every train after it failed

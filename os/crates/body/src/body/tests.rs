@@ -10515,6 +10515,145 @@ fn called_run(
     (report, lamp, seen)
 }
 
+/// What `called_run` does, with a rest glance asked all the time, a face in
+/// view from `face_from` for 20 s (the lamp stands for it), and everything
+/// the head did: step time, mood, goals, wanted, positions, gesture.
+#[allow(clippy::type_complexity)]
+fn called_standing_run(
+    look_at_name: bool,
+    idle: bool,
+    mood: Mood,
+    calls: &'static [u64],
+    face_from: Option<u64>,
+) -> (
+    BodyReport,
+    Lamp,
+    Vec<(Duration, Mood, [u16; 3], [u16; 3], [u16; 3], String)>,
+) {
+    let (run_for, awake) = match calls.last() {
+        Some(last) if idle => (20 + last, 3_600),
+        _ => (20, 30),
+    };
+    let (mut lamp, mut clock) = folded(Duration::from_secs(run_for));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let limits = Limits {
+        look_at_name,
+        rest_glance: true,
+        ..Limits::folded_with(Tuning {
+            reach: [150, 15, 1, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap()
+    };
+    let time = clock.time.clone();
+    let watched = clock.time.clone();
+    let mut answered = 0;
+    let mut last = Duration::ZERO;
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, awake).idling(idle)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        move || Some((mood, 0)),
+        move || {
+            let now = time.get();
+            let called = calls
+                .get(answered)
+                .is_some_and(|at| now >= Duration::from_secs(*at));
+            answered += usize::from(called);
+            // The eyes look six times a second.
+            let look = now.saturating_sub(last) >= Duration::from_millis(150);
+            if look {
+                last = now;
+            }
+            Asked {
+                toward: None,
+                seen: look.then(|| Seen {
+                    face: face_from
+                        .is_some_and(|from| {
+                            now >= Duration::from_secs(from) && now < Duration::from_secs(from + 20)
+                        })
+                        .then_some(crate::gaze::Sight {
+                            x: 0.0,
+                            y: 0.0,
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                }),
+                gesture: None,
+                expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
+                called,
+                still: false,
+                paused: false,
+                stand_share: None,
+                pose: None,
+                unplug: false,
+                held_by_test: false,
+                missed_by_test: 0,
+                held: false,
+                aim: None,
+                limp: false,
+                unseat: false,
+                aim_from_home: false,
+                asleep: false,
+                woken: false,
+                replace: false,
+                lively: false,
+                energy: 0,
+                present: false,
+                quiet: false,
+            }
+        },
+        |glimpse| {
+            seen.push((
+                watched.get(),
+                glimpse.mood,
+                glimpse.goals,
+                glimpse.wanted,
+                glimpse.positions,
+                format!("{:?} stand={:.2}", glimpse.gesture, glimpse.stand),
+            ))
+        },
+    );
+    (report, lamp, seen)
+}
+
+/// Its name heard at rest, a standing lamp lifts its head to listen and then
+/// puts it back where it was: it does not keep the listening pose as its
+/// rest (our test lamp, 15 Dec: it stayed lifted at the listening pose, 60 to 100 counts above its rest, until a nod).
+#[test]
+fn a_call_at_rest_leaves_the_head_where_it_was_with_a_glance_asked() {
+    let calls: &'static [u64] = &[60];
+    let (_, _, seen) = called_standing_run(true, true, Mood::Resting, calls, Some(5));
+    let at = |secs: u64| {
+        seen.iter()
+            .find(|step| step.0 >= Duration::from_secs(secs))
+            .unwrap()
+    };
+    // Before it the head rests, swaying a few degrees as the glance asks.
+    let rest = (50..59).map(|secs| at(secs).2[0]).max().unwrap();
+    // The call lifts it (listening) ...
+    assert!(at(61).2[0] + 40 < rest, "listening lifts: {}", at(61).2[0]);
+    // ... and it comes back: a glance dips it and returns it to rest, never
+    // to the listening pose, which it keeps 60 counts above rest (fewer counts of pitch is lifted).
+    let after = seen
+        .iter()
+        .filter(|step| step.0 >= Duration::from_secs(64) && step.0 < Duration::from_secs(78))
+        .map(|step| step.2[0])
+        .max()
+        .unwrap();
+    assert!(
+        after + 10 >= rest,
+        "rest {rest}, highest after the call {after}"
+    );
+}
+
 /// Without the switch a call changes nothing: the lamp writes exactly
 /// what one that was never called writes.
 #[test]

@@ -143,6 +143,10 @@ mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;
 pub use eyes_near::*;
+mod eyes_light;
+pub use eyes_light::*;
+mod bodies;
+pub use bodies::*;
 mod energy;
 pub use energy::*;
 mod reports;
@@ -572,8 +576,15 @@ pub struct Face {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<f32>,
     /// Whether the eyes themselves look toward the lamp, if that was read:
-    /// only for the face the eyes' Blendshape V2 read ran on, with
-    /// `PAI_EYES_PITCH_GAZE=on` (#7442). Absent is unknown, not away.
+    /// for the largest face, with the eyes' `PAI_EYES_NPU` `,mesh` and
+    /// `,gaze` both (the gaze model's answer joins where pai-npu has it),
+    /// the median of its gaze's angles from the camera over the last second:
+    /// `true` at 16 degrees or less, `false` above (docs/eyes.md, "Whether a
+    /// face looks at the lamp", #10529), each gaze voted from the look after
+    /// it. A face that stops being the largest keeps it for up to that
+    /// second, from its last gazes. Absent is unknown (too few looks, or not
+    /// read), not away. The voice does not read it yet: no line is held on
+    /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looking: Option<bool>,
     /// Whether the face's mouth moves as a speaking mouth does, if the
@@ -3020,6 +3031,8 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(account_topics())
         .chain(peek_monitor_topics())
         .chain(eyes_near_topics())
+        .chain(eyes_light_topics())
+        .chain(bodies_topics())
         .chain(energy_topics())
         .chain(familiar_topics())
         .chain(activity_topics())

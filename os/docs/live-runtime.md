@@ -458,7 +458,7 @@ target/release/pai-voice provider-check /absolute/private/provider.json
 target/release/pai-voice directed /absolute/private/provider.json 60 /new/private/run-directory
 target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/diagnostic-run --diagnostics
 target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/aec-only-run --diagnostics --noise-suppression off
-target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/ring-run --diagnostics --ring-channel-ceiling 24
+target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/ring-run --diagnostics --ring-channel-ceiling 24
 target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/observed-run --cue-socket /absolute/private/session/cue.sock
 ```
 

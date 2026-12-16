@@ -54,6 +54,9 @@ const SAY_DROPS_EVERY: Duration = Duration::from_secs(60);
 /// descriptor and a send for each.
 pub const MOST_SUBSCRIBERS: usize = 64;
 
+/// The kept value's file in the topic's folder.
+const LATEST: &str = "latest";
+
 /// `EMSGSIZE`, which has no stable `ErrorKind`.
 const MESSAGE_TOO_LONG: i32 = if cfg!(target_os = "linux") { 90 } else { 40 };
 
@@ -263,12 +266,22 @@ pub struct Publisher {
     header: wire::Header,
     seq: u64,
     directory: PathBuf,
-    subs: PathBuf,
-    latest: PathBuf,
     writing: PathBuf,
+    /// The name of `writing` in the topic's folder.
+    writing_name: String,
     /// The bus's root: every file this publisher writes is reached from it
     /// through each folder's handle (`files`).
     root: PathBuf,
+    /// The topic's folder, held by its handle once found, for a topic whose
+    /// value is kept: each value is written and renamed into `latest`
+    /// through it, so a publish opens no folder (each folder from the root
+    /// had been opened twice for every message). It is let go, and looked
+    /// for again by its name from the root, when a value can't be made in it
+    /// because it was removed (the bus emptied), and at every fresh look at
+    /// `subs/` (`scan`): another folder found at its name is held in its
+    /// place, and none, or something that is no folder, lets it go. So a
+    /// link put at its name is never gone through.
+    folder: Option<crate::files::Held>,
     /// `subs/`, held by its handle once found: each subscriber is sent to,
     /// tried and removed through it, so a folder put in its place later is
     /// never gone through. Taken again, and every link dropped, only when a
@@ -350,13 +363,14 @@ impl Publisher {
         let directory = bus.root.join(topic);
         let boot = boot();
         let pubs = directory.join("pubs");
+        // No topic's directory begins with a dot, and no two publishers
+        // have one `boot`.
+        let writing_name = format!(".latest.{boot}.new");
         Ok(Self {
-            subs: directory.join("subs"),
-            latest: directory.join("latest"),
-            // No topic's directory begins with a dot, and no two publishers
-            // have one `boot`.
-            writing: directory.join(format!(".latest.{boot}.new")),
+            writing: directory.join(&writing_name),
+            writing_name,
             root: bus.root.clone(),
+            folder: None,
             subs_held: None,
             entry: live::entry(&pubs, source, &boot),
             entry_writing: live::writing(&pubs, source, &boot),
@@ -586,6 +600,12 @@ impl Publisher {
 
     pub fn totals(&self) -> Totals {
         self.totals
+    }
+
+    /// Whether the topic's folder is held by its handle (`folder`).
+    #[cfg(test)]
+    pub(crate) fn holds_folder(&self) -> bool {
+        self.folder.is_some()
     }
 
     /// The subscribers this publisher knows of, and how each has fared: the
@@ -886,8 +906,23 @@ impl Publisher {
     fn scan(&mut self, now: Instant) -> usize {
         self.scanned = Some(now);
         let mut present = Vec::new();
-        // `subs/` through its handle, from the root one folder at a time.
-        match crate::files::Held::open(&self.root, &self.subs) {
+        // `subs/` through its handle, from the root one folder at a time:
+        // the topic's folder looked at afresh, and `subs/` in it.
+        let subs = match crate::files::Held::open(&self.root, &self.directory) {
+            Ok(folder) => {
+                let subs = folder.below("subs");
+                // Held from now on, in place of the one before, where the
+                // topic's value is kept (`replace`).
+                self.folder = (self.header.kind == wire::Kind::Latest).then_some(folder);
+                subs
+            }
+            Err(error) => {
+                // Gone, or no folder now: the one held before is let go.
+                self.folder = None;
+                Err(error)
+            }
+        };
+        match subs {
             Ok(found) => {
                 if !self
                     .subs_held
@@ -1060,7 +1095,7 @@ impl Publisher {
 
     /// Put the message in the topic's `latest`. A reader sees the value
     /// before or this one, never part of either.
-    fn keep(&self, datagram: &[u8]) -> io::Result<()> {
+    fn keep(&mut self, datagram: &[u8]) -> io::Result<()> {
         match self.replace(datagram) {
             // The first value of a topic nobody has subscribed to.
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -1072,10 +1107,33 @@ impl Publisher {
     }
 
     /// The kept value, written to a file made new each time and renamed
-    /// into place, its folder reached through its handle (`files`).
-    fn replace(&self, datagram: &[u8]) -> io::Result<()> {
-        crate::files::write_new(&self.root, &self.writing, datagram, FILE_MODE)?;
-        crate::files::rename(&self.root, &self.writing, &self.latest)
+    /// into place, through the topic's folder's handle: the one held, or,
+    /// when none is or the one held has been removed, the folder at the
+    /// topic's name, opened from the root one folder at a time (`files`)
+    /// and held from then on.
+    fn replace(&mut self, datagram: &[u8]) -> io::Result<()> {
+        // Which step failed, its kind kept (`keep` makes a missing folder).
+        self.replace_through_folder(datagram).map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("{LATEST}, written through the topic's held folder: {error}"),
+            )
+        })
+    }
+
+    fn replace_through_folder(&mut self, datagram: &[u8]) -> io::Result<()> {
+        if let Some(folder) = self.folder.as_ref() {
+            match folder.replace(&self.writing_name, LATEST, datagram, FILE_MODE) {
+                // Removed since it was found (the bus emptied): the folder
+                // at its name now, if there is one, takes the value at once.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => self.folder = None,
+                done => return done,
+            }
+        }
+        let folder = crate::files::Held::open(&self.root, &self.directory)?;
+        let done = folder.replace(&self.writing_name, LATEST, datagram, FILE_MODE);
+        self.folder = Some(folder);
+        done
     }
 }
 

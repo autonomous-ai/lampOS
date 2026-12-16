@@ -633,12 +633,15 @@ this scoped Eyes erasure as forgetting everywhere.
   socket of its own: it only connects to the eyes' socket
   (`/run/pai-eyes/who.sock`, or `PAI_EYES_WHO_SOCKET`) and memory's
   (`/run/pai-memory/memory.sock`, 0600 to memory's user, or
-  `PAI_MEMORY_FORGET_SOCKET`'s narrow one). So it runs as root; `pai`
-  only where memory's narrow socket is open and named. Any other user is
-  refused before a socket is touched. Memory's socket is checked first
+  `PAI_MEMORY_FORGET_SOCKET`'s narrow one). So it runs as root, in a login
+  session (`sudo` over ssh), the one caller the eyes take a request from by
+  hand (their who socket's caller check, eyes.md "Who is there"): any other
+  user, `pai` included, is
+  refused before a socket is touched (`refused: run as root`). Memory's socket is checked first
   (`access(2)`, write, as the real user): one this user can't open, or
-  that isn't there, is refused before the eyes are asked anything, naming
-  the socket and saying to run as root or name the narrow one, so the face
+  that isn't there (as root, only that), is refused before the eyes are
+  asked anything, naming the socket and asking whether pai-memory is
+  running, so the face
   never goes while memory keeps the person (Reviewer-lead's P3 on #6580).
   Stricter than the app's: a name the
   eyes don't list (`{"list":true,"waiting":true}`, any case) is refused
@@ -648,9 +651,13 @@ this scoped Eyes erasure as forgetting everywhere.
   is 0 only when the face and memory both went, 1 otherwise (memory `kept`
   included), 2 for a wrong call. The units are left
   as they are.
-- **The waiting names are by convention:** only pai-cloud sends
-  `{"list":true,"waiting":true}`, but the eyes don't check who asks. It's
-  the same trust their socket already has (anything running as `pai`).
+- **The eyes check who asks:** they take `{"list":true,"waiting":true}`,
+  `{"forget":NAME}` and `{"remember":NAME,"photo":FILE}` from pai-cloud as
+  the kernel names it (`pai-cloud.service` run as `pai`). Of the other
+  parts running as `pai`, only the developer kit's bridge may ask
+  anything there, its four requests (`forget` among them) while Connect SDK
+  is on; any other is answered `{"error":"authority"}` (eyes.md, "Who is
+  there", who may ask).
 - **2 s** for the eyes' answer, as `faces.add_photo`'s, for the same reason.
 
 Tests (`faces.rs`): the switch needs the eyes' socket's absolute path; the
@@ -661,7 +668,7 @@ when both were done; both asked over the sockets, and nobody answering
 said. `tests/it/app_contract.rs` pins what the page reads of both (`memory`,
 and `reason` with `kept`), in V1's envelope, and both refused without the
 switch. `online.rs`: only the lamp's own account channel commands it
-(`commanded`). `face_remove.rs`: root and `pai` only, the product's
+(`commanded`). `face_remove.rs`: root only, the product's
 sockets unless given absolute, an unknown name refused with nothing asked to
 forget, a known one in any case removed from the eyes (in their spelling) and
 memory with each id said, a waiting face removed, memory's refusal a failure,
@@ -1431,6 +1438,7 @@ between the look and the open fails the same way). The app shows FILES for every
   | `faces` | notices faces in front of it, with the camera | the privacy switch stops it | `humans/faces/tracked` |
   | `known_faces` | knows whether a face is one it has met, never whose | the privacy switch stops it | `known_faces` |
   | `presence` | notices whether someone is at the desk, with the camera | the privacy switch stops it | `room/presence`, `room/activity` |
+  | `body_pose` | sees where your head, shoulders, arms and hands are, with the camera | the privacy switch stops it | `humans/bodies/tracked` (the eyes, while `room/presence` says someone or a sure body was seen within 20 s) |
   | `seen` | knows when you were last seen drinking, eating or stretching, and how you sat, from pictures sent to be labelled | the privacy switch stops it | `humans/doing`, `humans/doing_seen`, `humans/posture` (#6543; `pai-seen` publishes them, coming with phases 2 and 3) |
   | `seen_more` | knows when you last looked tired, worked at the desk and at what, or celebrated, from pictures sent to be labelled | the privacy switch stops it | `humans/doing_more` (#6543; `pai-seen` says it only with `PAI_SEEN_MORE_DOINGS=on`). Its own use, apart from `seen`: a skill given drinking, eating and breaks never receives tiredness or desk work; one names this topic, and the owner agrees to it |
   | `hearing` | hears what is said to it | the privacy switch stops it | `voice/heard`, `name/heard` |
@@ -2423,7 +2431,7 @@ always there, zeros when nothing went wrong.
 
 | Block | Measured by | How it reaches `pai-cloud` |
 |---|---|---|
-| `voice_turn_ms` | `lamp-voice`: the end of speech decided to the answer's first audio, the trace's `answer_first_audio` `after_decision_ms` (a lamp's own line, with no end of speech, is not counted) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, an event), published with `PAI_REPORT_COUNTERS=on` in the voice (`turn_time_out.rs`) |
+| `voice_turn_ms` | `pai-voice`: the end of speech decided to the answer's first audio, the trace's `answer_first_audio` `after_decision_ms` (a lamp's own line, with no end of speech, is not counted) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, an event), published with `PAI_REPORT_COUNTERS=on` in the voice (`turn_time_out.rs`) |
 | `ota_download_s` | `lamp-update`'s `fetching` step: its `step_started_at_unix_ms` to the next step's in the same round; a round that ends in `fetching` (a failed download) counts nothing | `update/status`, read every second with the yes (`counters::Fetching`) |
 | `wifi_setup` | `pai-setup`'s join (`wifi::join`): `ok`, `fail_password` (`wrong_password`), `fail_no_ip` (`no_dhcp`), `fail_other` (any other reason) | running totals in `/etc/pai/setup/wifi-setup.json` (0644, wiped by a factory reset), written with `PAI_REPORT_COUNTERS=on` in setup (`wifi_counts.rs`) |
 | `mqtt` | `pai-cloud`'s own connection (`online.rs`): `transport` now (`tcp`, or `wss` while F9's bridge lives), `reconnects` (every CONNACK after the first since `pai-cloud` started), `tcp_fail` (TCP connections that never reached a CONNACK), `wss_switches` (times it went over to WSS) | in process (`Reports::link`) |
