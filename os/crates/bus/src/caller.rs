@@ -107,7 +107,7 @@ pub fn uid_named(name: &str) -> Option<u32> {
 
 /// The caller `pid` and `uid` name, its unit read now.
 #[cfg(target_os = "linux")]
-fn named(pid: u32, uid: u32) -> Caller {
+pub(crate) fn named(pid: u32, uid: u32) -> Caller {
     let unit = std::fs::read_to_string(format!("/proc/{pid}/cgroup"))
         .ok()
         .and_then(|text| unit_of(&text));

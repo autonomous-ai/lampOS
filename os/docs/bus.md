@@ -680,7 +680,8 @@ Reuse the same `call_id` on a retry so the server can return a recent
 reply for that caller and ID without repeating the write.
 
 A message must fit in 60,000 bytes. Refer to a picture or sound by its
-topic and sequence number instead of copying it into the request.
+topic and sequence number instead of copying it into the request, or send
+its bytes as a private call's [attachment](#attachments).
 
 ### Following an action
 
@@ -716,6 +717,45 @@ The `voice/say` and `tasks/run` actions send the words through a private
 goal service. Keep the words out of feedback, status, cancellation and
 results. The `actions/call`, `schedule/call` and `eyes/who` services also
 use private calls.
+
+### Attachments
+
+A private call can carry bytes that never go inside a message: a frame, a
+face's crop, a JPEG (F3 of #10152's plan, `pai_bus::attach`). The caller's
+`Client::call_attached` writes them into a new memory file
+(`memfd_create`), seals it against writing, growing and shrinking, and sends
+its descriptor with the request's one datagram (`SCM_RIGHTS`). The request
+says the file's size (`"attached": N`). The server's
+`Request::attachment(most)` reads it once into its own memory, taking only a
+regular file of exactly that size, at most `most` bytes (4 MiB at most), and
+on Linux only one sealed so: the sender can change nothing after the send.
+`Server::reply_attached` answers the same way.
+
+- **No path.** The file has no name in any folder. It lives while a
+  descriptor to it does, so nothing is left on disk, no folder is hidden from
+  other programs and nothing outlives the call.
+- **Only the two ends.** A request goes only to the service's own socket,
+  and a reply only to the caller's (above). A public call takes no
+  attachment (`InvalidInput`): its request is observed and its reply
+  published. A refusal carries none.
+- **Never kept for a retry.** A reply with an attachment is not saved: a
+  retry of the same `call_id` is told `attachment not kept`. The work is
+  never done twice, and a body never comes without its bytes.
+- **Who answers.** `Client::new_private_from(…, servers)` takes replies
+  only from the units it names, as the kernel names each reply's sender
+  ([writers checked](#writers-checked)): anyone else's is passed over before
+  it is parsed, counted (`Client::refused`) and said once. Linux only.
+- **A late reply is passed over.** A caller that stopped waiting at its
+  deadline finds the late reply in its queue at its next call, sees it is
+  addressed to the call before, and closes its file unread.
+- **The copies are a socket's.** One write in and one read out each way, as
+  a stream's write and read were. Off Linux an unlinked temporary file
+  stands in, with no seals (development only).
+
+Measured on the Mac (an M-series MacBook Pro, release build, `cargo test -p
+pai-bus --release -- --ignored a_looks_round_trip --nocapture`, 2,000 asks of
+245,760 bytes answered with 53,760 at once): see the numbers in the pull
+request that added it (#10152's npu.sock step).
 
 ### Moving from sockets
 
