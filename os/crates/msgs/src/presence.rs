@@ -27,7 +27,8 @@ pub struct RoomPresence {
     /// since; but past [`RoomPresence::NOW_WITHIN_S`] nobody, once the eyes'
     /// body runs have looked and found nobody to hold (16 Dec,
     /// `docs/presence.md`, "A room seen empty ends the pause"). A reader that
-    /// acts on a leaving reads it through [`HeldPresence`].
+    /// acts on a leaving takes nobody only once `nobody_s` is 20 or more after
+    /// someone ([`HeldPresence`]).
     pub someone: bool,
     /// The same evidence within [`RoomPresence::NOW_WITHIN_S`] only:
     /// whether someone is at the lamp now, not held through a pause. Absent
@@ -116,29 +117,37 @@ impl RoomPresence {
 /// its own last reading.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HeldPresence {
-    /// Whether the last value read held someone, and when it came (µs).
-    last: Option<(bool, u64)>,
+    /// Whether the last value read held someone, when it came (µs), and
+    /// what last showed them (`by`, kept while they are held).
+    last: Option<(bool, u64, Option<SeenBy>)>,
 }
 
 impl HeldPresence {
-    /// `said`, come at `at_us` (the reader's own clock, µs): someone while
-    /// it says so, and after it, while the last read held someone and
-    /// nobody has been there for less than
-    /// [`RoomPresence::SOMEONE_WITHIN_S`], then with `nobody_s` 0, as
-    /// `someone` read before. Nobody from the start stays nobody, and a
-    /// value after a gap of more than [`RoomPresence::LASTS`] (the eyes
-    /// stopped saying) holds nothing from before it.
+    /// `said`, said at `at_us` (its header's time, µs): someone while it
+    /// says so, and after it, while the last read held someone and nobody
+    /// has been there for less than [`RoomPresence::SOMEONE_WITHIN_S`], then
+    /// with `nobody_s` 0 and `by` the face or voice that last showed them,
+    /// as `someone` read before. Nobody from the start stays nobody, and a
+    /// value said more than [`RoomPresence::LASTS`] after the last one (the
+    /// eyes stopped saying) holds nothing from before it.
     pub fn read(&mut self, said: RoomPresence, at_us: u64) -> RoomPresence {
         let lasts = RoomPresence::LASTS.as_micros() as u64;
         let was = self
             .last
-            .is_some_and(|(held, last_us)| held && at_us >= last_us && at_us - last_us <= lasts);
-        let held = said.someone || (was && said.nobody_s < RoomPresence::SOMEONE_WITHIN_S);
-        self.last = Some((held, at_us));
+            .filter(|(held, last_us, _)| *held && at_us >= *last_us && at_us - *last_us <= lasts);
+        let held =
+            said.someone || (was.is_some() && said.nobody_s < RoomPresence::SOMEONE_WITHIN_S);
+        let by = if said.someone {
+            said.by
+        } else {
+            was.and_then(|(_, _, by)| by)
+        };
+        self.last = Some((held, at_us, if held { by } else { None }));
         if held && !said.someone {
             RoomPresence {
                 someone: true,
                 nobody_s: 0,
+                by,
                 ..said
             }
         } else {
@@ -146,10 +155,10 @@ impl HeldPresence {
         }
     }
 
-    /// The same for a message's payload on `topic`, for a reader of JSON:
-    /// `room/presence`'s that reads as a valid value, with `someone` and
-    /// `nobody_s` as [`HeldPresence::read`] holds them and every other field
-    /// as it came; any other passes untouched.
+    /// The same for a message's payload on `topic`, said at `at_us`, for a
+    /// reader of JSON: `room/presence`'s that reads as a valid value, with
+    /// `someone`, `nobody_s` and `by` as [`HeldPresence::read`] holds them
+    /// and every other field as it came; any other passes untouched.
     pub fn payload(&mut self, topic: &str, payload: &[u8], at_us: u64) -> Option<Vec<u8>> {
         if topic != RoomPresence::TOPIC {
             return None;
@@ -164,6 +173,9 @@ impl HeldPresence {
         let mut value = serde_json::from_slice::<serde_json::Value>(payload).ok()?;
         value["someone"] = serde_json::Value::Bool(held.someone);
         value["nobody_s"] = serde_json::Value::from(held.nobody_s);
+        if let Some(by) = held.by {
+            value["by"] = serde_json::to_value(by).ok()?;
+        }
         serde_json::to_vec(&value).ok()
     }
 }

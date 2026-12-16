@@ -1129,7 +1129,20 @@ impl Watches {
         now_us: u64,
         minute: Option<u16>,
     ) -> Outs {
-        let held = self.presence_held.payload(topic, payload, now_us);
+        self.observe_said(topic, payload, now_us, now_us, minute)
+    }
+
+    /// As [`Watches::observe`], the message said at `said_us` (its header's
+    /// `at_us`): `room/presence`'s gaps are measured on the eyes' own times.
+    pub fn observe_said(
+        &mut self,
+        topic: &str,
+        payload: &[u8],
+        now_us: u64,
+        said_us: u64,
+        minute: Option<u16>,
+    ) -> Outs {
+        let held = self.presence_held.payload(topic, payload, said_us);
         let payload = held.as_deref().unwrap_or(payload);
         let Ok(value) = serde_json::from_slice::<Value>(payload) else {
             return Vec::new();

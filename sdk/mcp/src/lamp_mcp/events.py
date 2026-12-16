@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+import time
 from collections import defaultdict, deque
 from functools import partial
 
@@ -38,6 +39,23 @@ EVENTS = {
     **{topic: "robot.changed" for topic in STATES["robot"]},
 }
 EDGES = {"person.arrived", "person.left", "person.facing"}
+# room/presence's `someone` ends 5 s after the last evidence once the lamp's
+# eyes see the room empty. A leaving is told as before: someone held until
+# `nobody_s` is 20 (pai_msgs's SOMEONE_WITHIN_S), and a value after a gap of
+# more than its 3 s life holds nothing (pai_msgs::HeldPresence, docs/presence.md).
+HELD_S = 20
+LASTS_S = 3
+
+
+def held_someone(was, data, gap_s):
+    """`someone` as a reader that acts on a leaving reads it, or None if not said."""
+    someone = data.get("someone")
+    if not isinstance(someone, bool):
+        return None
+    if someone:
+        return True
+    nobody_s = data.get("nobody_s")
+    return bool(was) and gap_s <= LASTS_S and isinstance(nobody_s, int) and nobody_s < HELD_S
 TASKS = {"task.done", "task.progress"}
 NO_EVENT = {
     "phrase.heard": "on-device phrase matching",
@@ -66,6 +84,8 @@ class Stream:
         self.notifying = set()
         self.pending = deque(maxlen=200)
         self.submitting = False
+        self.someone_held = None
+        self.presence_at = None
 
     def visible(self, topic):
         return self.private or not is_private_topic(topic)
@@ -139,6 +159,14 @@ class Stream:
             for name, topics in STATES.items():
                 if topic in topics:
                     self.changed_resource(f"robot://state/{name}")
+        if topic == "room/presence":
+            now = time.monotonic()
+            gap_s = math.inf if self.presence_at is None else now - self.presence_at
+            held = held_someone(self.someone_held, data, gap_s)
+            was, self.someone_held, self.presence_at = self.someone_held, held, now
+            if was is not None and held is not None and was != held:
+                self.record("person.arrived" if held else "person.left", topic, {"someone": held})
+            return
         if topic in ("room/presence", "world/state"):
             key = "someone" if topic == "room/presence" else "facing_lamp"
             if (
