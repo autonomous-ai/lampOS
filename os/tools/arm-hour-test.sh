@@ -13,6 +13,7 @@ cat >"$T/lamp" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$1" >>"$FAKE/calls"
 echo $$ >"$FAKE/ssh.pid"
+[[ $1 == "for u in lamp-body "* && -e $FAKE/renamed ]] && exit 1
 [[ $1 == *FAILME* ]] && exit 1
 [[ $1 == *PROOF* ]] && echo "PROOF-OUT"
 [[ $1 == *SLOW* ]] && sleep 5
@@ -484,6 +485,45 @@ ARM_ROWS_FILE= ARM_LAMP=$T/lamp-exec ARM_TRIALS=$T/tr/trials.sh PATH=$T/bin:$PAT
 hasnt "the real table's preflight ran nothing it shouldn't" "$T/calls" "was not to run"
 hasnt "the real table's preflight installed nothing" "$T/calls" "install -D"
 hasnt "the real table's preflight restarted nothing" "$T/calls" "systemctl restart"
+
+cp "$T/out" "$T/real-preflight"
+# The two hash-pinned helpers predate pai. Keep the real artifact move
+# and remote command lines. Substitute a local download directory, omit
+# network steps and waits, and let the recording lamp stand in for sudo.
+for row in 1 8; do
+  reset
+  grep "^row $row, " "$T/real-preflight" | grep -q 'MISSING: historical helper requires lamp-body' && ok || bad "row $row preflight missed old units"
+  case $row in
+    1) files="lamp-voice lamp-expression lamp-body lamp-skills" ;;
+    8) files="lamp-skills lamp-health" ;;
+  esac
+  mkdir -p "$T/art$row/a"
+  for file in $files; do touch "$T/art$row/a/$file"; done
+  sed -n "/^row | $row |/,/^end$/p" "$SCRIPT" |
+    sed -e 's@^mac | .* && mv \(.*\) && rm -rf \$d/a .*@mac | d="$FAKE/art'"$row"'"; mv \1@' \
+        -e '/^mac | .*ARM_SCP/d' -e '/^back | mac:/d' -e '/^wait |/d' >"$T/pinned"
+  if ! grep -q '^mac | d="\$FAKE/art' "$T/pinned" || grep -q 'gh api\|ARM_SCP\|mac: rm' "$T/pinned"; then
+    bad "row $row fixture still contains external commands"
+    continue
+  fi
+  # A renamed lamp must refuse before download, staging or cleanup.
+  touch "$T/renamed"
+  printf '\ny\n' | ARM_ROWS_FILE=$T/pinned ARM_LAMP=$T/lamp "$SCRIPT" --only "$row" >"$T/out" 2>&1
+  check "row $row without old units" 1 $?
+  has "row $row explains the block" "$T/out" "Cannot stage the historical helper"
+  hasnt "row $row no staging or cleanup" "$T/calls" "fifth"
+  reset
+  rm "$T/renamed"
+  ARM_ROWS_FILE=$T/pinned run '\ny\n\n\n\n\n\n\n\n\n\n\n\n' --only "$row"
+  check "row $row with original units" 0 $?
+  hasnt "row $row completed" "$T/out" "FAILED"
+  for file in $files; do [[ -f $T/art$row/$file ]] && ok || bad "row $row missing $file"; done
+  helper="/var/lib/lampos-fifth/row$row/fifth-rows.sh $row"
+  has "row $row stages the helper" "$T/calls" "/tmp/fifth-row$row/fifth-rows.sh $row preflight"
+  order "$T/calls" "$helper install" "$helper proof" && ok || bad "row $row install and proof"
+  has "row $row restores the staged helper" "$T/calls" "[ ! -d /var/lib/lampos-fifth/row$row ] || sudo bash $helper back"
+  hasnt "row $row no renamed staging path" "$T/calls" "/var/lib/pai-fifth"
+done
 
 # A TERM during the row's own put-back: it runs to its end, each back line
 # once and in order, and the stop comes after it (the reviewer, #2058: stop()

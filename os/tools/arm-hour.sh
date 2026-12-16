@@ -86,30 +86,30 @@ IFS= read -r -d '' ROWS_TABLE <<'ROWS' || true
 row | 1 | The safe fold before an unplug | moves | 25 min
 do | Hands near the arm but off it, desk clear; say each line when asked; never touch the cable.
 watch | The arm folds slowly (under 30 s) to its rest and stays held, no sag; then the bottom LEDs breathe dim amber and it says "My arm is folded. You can unplug me now."; asked to look or dance after, it doesn't move.
-sheet | #1722, Fifth, 20 Oct 04:43, row 1 without the reboot (any lamp; scripted, fifth-rows.sh)
-need | running | pai-body pai-voice pai-expression pai-skills
-mac | d=/tmp/fifth-row1; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/physical-ai/issues/comments/6278063826 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "d8a06babff6bf85043dadefc69039451d57951b43d52bdd52aef50c78b115b70  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39313641196 -R autonomous-ai/physical-ai -n lampos-arm64-396e8a2b3eea57322bf38a27ec453e2d0cebb74c -D $d/a && mv $d/a/pai-voice $d/a/pai-expression $d/a/pai-body $d/a/pai-skills $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/physical-ai/contents/skills/prepare-unplug/$f?ref=396e8a2b3eea57322bf38a27ec453e2d0cebb74c" >$d/$f || exit 1; done
+sheet | #1722, Fifth, 20 Oct 04:43, row 1 without the reboot (original units only; scripted, fifth-rows.sh)
+need | legacy | lamp-body lamp-voice lamp-expression lamp-skills
+mac | d=/tmp/fifth-row1; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/physical-ai/issues/comments/6278063826 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "d8a06babff6bf85043dadefc69039451d57951b43d52bdd52aef50c78b115b70  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39313641196 -R autonomous-ai/physical-ai -n lampos-arm64-396e8a2b3eea57322bf38a27ec453e2d0cebb74c -D $d/a && mv $d/a/lamp-voice $d/a/lamp-expression $d/a/lamp-body $d/a/lamp-skills $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/physical-ai/contents/skills/prepare-unplug/$f?ref=396e8a2b3eea57322bf38a27ec453e2d0cebb74c" >$d/$f || exit 1; done
 lamp | rm -rf /tmp/fifth-row1 && mkdir -m 700 /tmp/fifth-row1
 mac | ${ARM_SCP:-scp} -q /tmp/fifth-row1/* "${ARM_LAMP_HOST:?the lamp, as scp and ssh take it}":/tmp/fifth-row1/
 lamp | cd /tmp/fifth-row1 && echo "d8a06babff6bf85043dadefc69039451d57951b43d52bdd52aef50c78b115b70  fifth-rows.sh" | sha256sum -c --quiet && sudo bash /tmp/fifth-row1/fifth-rows.sh 1 preflight
 tell | On the camera: is the arm folded and still? If not, q now.
-lamp | sudo bash /var/lib/pai-fifth/row1/fifth-rows.sh 1 install
+lamp | sudo bash /var/lib/lampos-fifth/row1/fifth-rows.sh 1 install
 tell | Hand near the arm: the body restarts on #1699's build and comes up as on any start.
-lamp | sudo bash /var/lib/pai-fifth/row1/fifth-rows.sh 1 body
+lamp | sudo bash /var/lib/lampos-fifth/row1/fifth-rows.sh 1 body
 say | Lamp, what time is it?
 wait | 15
-proof | sudo bash /var/lib/pai-fifth/row1/fifth-rows.sh 1 proof
+proof | sudo bash /var/lib/lampos-fifth/row1/fifth-rows.sh 1 proof
 tell | Answered on the second route and the lamp still now? If not, q (nothing is folded yet: the put-back gives everything back).
 say | Lamp, get ready, I'm going to unplug you.
 wait | 45
-proof | sudo bash /var/lib/pai-fifth/row1/fifth-rows.sh 1 proof
+proof | sudo bash /var/lib/lampos-fifth/row1/fifth-rows.sh 1 proof
 say | Lamp, look at me.
 say | Lamp, dance.
 wait | 15
-proof | sudo bash /var/lib/pai-fifth/row1/fifth-rows.sh 1 proof
-lamp | sudo bash /var/lib/pai-fifth/row1/fifth-rows.sh 1 back
+proof | sudo bash /var/lib/lampos-fifth/row1/fifth-rows.sh 1 proof
+lamp | sudo bash /var/lib/lampos-fifth/row1/fifth-rows.sh 1 back
 tell | The arm stays folded and held with torque; only the next start of the lamp clears it. Nothing here reboots: ask the owner now. A no: it stays folded until the lamp next starts.
-back | [ ! -d /var/lib/pai-fifth/row1 ] || sudo bash /var/lib/pai-fifth/row1/fifth-rows.sh 1 back
+back | [ ! -d /var/lib/lampos-fifth/row1 ] || sudo bash /var/lib/lampos-fifth/row1/fifth-rows.sh 1 back
 back | rm -rf /tmp/fifth-row1
 back | mac: rm -rf /tmp/fifth-row1
 end
@@ -160,22 +160,22 @@ end
 row | 8 | Not feeling well (the droop) | moves | 20 min
 do | Move any cable from under the arm; stand beside it; nobody talks to the lamp. When told (about 4:45 after the eyes stop), hold an open hand 5 cm under the head, not touching, until the droop is over; say "stop" only if it would hit something.
 watch | About 305 s after the stop the head droops slowly once and the ring goes pale and low, breathing slowly; after the eyes start again the light is back within 12 s, with no second droop.
-sheet | #1722, Fifth, 20 Oct 03:57 (any lamp; scripted, fifth-rows.sh)
-need | running | pai-body pai-eyes
-mac | d=/tmp/fifth-row8; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/physical-ai/issues/comments/6277160673 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "1be88030af34ef0096781a0103c69a6451e795024706d67fc7aa35de3c182133  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39299260822 -R autonomous-ai/physical-ai -n lampos-arm64-782e6ef34547008443828158fe3540fd2cd23cec -D $d/a && mv $d/a/pai-skills $d/a/pai-health $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/physical-ai/contents/skills/not-feeling-well/$f?ref=782e6ef34547008443828158fe3540fd2cd23cec" >$d/$f || exit 1; done
+sheet | #1722, Fifth, 20 Oct 03:57 (original units only; scripted, fifth-rows.sh)
+need | legacy | lamp-body lamp-eyes
+mac | d=/tmp/fifth-row8; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/physical-ai/issues/comments/6277160673 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "1be88030af34ef0096781a0103c69a6451e795024706d67fc7aa35de3c182133  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39299260822 -R autonomous-ai/physical-ai -n lampos-arm64-782e6ef34547008443828158fe3540fd2cd23cec -D $d/a && mv $d/a/lamp-skills $d/a/lamp-health $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/physical-ai/contents/skills/not-feeling-well/$f?ref=782e6ef34547008443828158fe3540fd2cd23cec" >$d/$f || exit 1; done
 lamp | rm -rf /tmp/fifth-row8 && mkdir -m 700 /tmp/fifth-row8
 mac | ${ARM_SCP:-scp} -q /tmp/fifth-row8/* "${ARM_LAMP_HOST:?the lamp, as scp and ssh take it}":/tmp/fifth-row8/
 lamp | cd /tmp/fifth-row8 && echo "1be88030af34ef0096781a0103c69a6451e795024706d67fc7aa35de3c182133  fifth-rows.sh" | sha256sum -c --quiet && sudo bash /tmp/fifth-row8/fifth-rows.sh 8 preflight
-lamp | sudo bash /var/lib/pai-fifth/row8/fifth-rows.sh 8 install
-lamp | sudo bash /var/lib/pai-fifth/row8/fifth-rows.sh 8 stop-eyes
+lamp | sudo bash /var/lib/lampos-fifth/row8/fifth-rows.sh 8 install
+lamp | sudo bash /var/lib/lampos-fifth/row8/fifth-rows.sh 8 stop-eyes
 wait | 285
 tell | Hand 5 cm under the head now, not touching, until the droop is over; then watch the ring for 60 s.
 wait | 80
-proof | sudo bash /var/lib/pai-fifth/row8/fifth-rows.sh 8 proof
-lamp | sudo bash /var/lib/pai-fifth/row8/fifth-rows.sh 8 start-eyes
+proof | sudo bash /var/lib/lampos-fifth/row8/fifth-rows.sh 8 proof
+lamp | sudo bash /var/lib/lampos-fifth/row8/fifth-rows.sh 8 start-eyes
 wait | 15
-proof | sudo bash /var/lib/pai-fifth/row8/fifth-rows.sh 8 proof
-back | [ ! -d /var/lib/pai-fifth/row8 ] || sudo bash /var/lib/pai-fifth/row8/fifth-rows.sh 8 back
+proof | sudo bash /var/lib/lampos-fifth/row8/fifth-rows.sh 8 proof
+back | [ ! -d /var/lib/lampos-fifth/row8 ] || sudo bash /var/lib/lampos-fifth/row8/fifth-rows.sh 8 back
 back | rm -rf /tmp/fifth-row8
 back | mac: rm -rf /tmp/fifth-row8
 end
@@ -433,6 +433,12 @@ stop() {
   exit 0
 }
 
+# The pinned fifth-rows.sh helpers inspect and restore lamp-* units. Check
+# before even arming cleanup, including when --preflight was skipped.
+legacy_ready() {
+  on_lamp "for u in $1; do systemctl is-active --quiet \$u || exit 1; done"
+}
+
 run_row() { # N
   ROW=$1
   header "$ROW"
@@ -468,6 +474,13 @@ run_row() { # N
       log "row $ROW not started: no hand at the arm"
       return 0
     fi
+  fi
+  local legacy
+  legacy=$(printf '%s\n' "$lines" | sed -n 's/^need | legacy | //p')
+  if [[ -n $legacy ]] && ! legacy_ready "$legacy"; then
+    say_ "  Cannot stage the historical helper. It requires active units $legacy"
+    log "row $ROW blocked before staging: requires $legacy"
+    exit 1
   fi
   log "row $ROW started: $TITLE"
   BACK_PENDING=$(printf '%s\n' "$lines" | field back)
@@ -622,6 +635,7 @@ need_missing() { # VALUE: "KIND | REST"
   what=$(printf '%s' "${1%%|*}" | sed 's/^ *//; s/ *$//')
   rest=$(printf '%s' "${1#*|}" | sed 's/^ *//; s/ *$//')
   case $what in
+    legacy) legacy_ready "$rest" || printf 'historical helper requires %s; ' "$rest" ;;
     running) on_lamp "for u in $rest; do systemctl is-active --quiet \$u || printf '%s not running; ' \$u; done" 2>/dev/null ;;
     skill) check=${SKILL_CHECK//@NAMES@/$rest}; on_lamp "$check" 2>/dev/null ;;
     merged)
