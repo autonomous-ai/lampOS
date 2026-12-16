@@ -32,15 +32,15 @@ def fixture_classification():
             "development": ["lamp-station"]}
 
 
-def assert_release_subset(test, artifact, assets):
-    for name in RETAINED:
+def assert_release_subset(test, artifact, assets, retained=RETAINED, excluded=EXCLUDED):
+    for name in retained:
         test.assertEqual(assets[name]["data"], (artifact / name).read_bytes())
-    test.assertTrue(EXCLUDED.isdisjoint(assets))
-    sums = "".join(f"{P.digest(artifact / name)}  {name}\n" for name in sorted(RETAINED))
+    test.assertTrue(excluded.isdisjoint(assets))
+    sums = "".join(f"{P.digest(artifact / name)}  {name}\n" for name in sorted(retained))
     test.assertEqual(assets["SHA256SUMS"]["data"], sums.encode())
     manifest = json.loads(assets["manifest.json"]["data"])
-    test.assertEqual({entry["name"] for entry in manifest["files"]}, RETAINED | {"lamp-product-skills"})
-    expected = RETAINED | {"lamp-product-skills", "SHA256SUMS", "manifest.json", P.ENVELOPE}
+    test.assertEqual({entry["name"] for entry in manifest["files"]}, retained | {"lamp-product-skills"})
+    expected = retained | {"lamp-product-skills", "SHA256SUMS", "manifest.json", P.ENVELOPE}
     expected.update(f"{entry['lamp']}.{entry['unit']}" for entry in manifest["units"])
     test.assertEqual(set(assets), expected)
 
