@@ -86,6 +86,7 @@ pub const BINARY: Binary = Binary {
 /// - `[ui]` off: `prompt_suggestions`;
 /// - `[models]` named `lamp`: `session_summary`, `prompt_suggestion`,
 ///   `image_description`, `web_search` (each defaults to an xAI model).
+///
 /// Which of these made the three refused requests is proven only by a ROW.
 pub const CONFIG_TEXT: &str = r#"# lampOS: Grok on the lamp's model route (#10734). Written by lamp-update. No key is in it: the forwarder's local
 # token is given by /usr/local/lib/lampos/grok-ns in LAMP_HERMES_TOKEN, named by env_key.
@@ -172,6 +173,8 @@ pub const ENGINE: Engine = Engine {
     reads: "",
     run_lines: RUN_LINES,
     program: FILE,
+    // Read from its `GROK_HOME`, as Codex's `AGENTS.md` from its `CODEX_HOME`.
+    guidance: "AGENTS.md",
     config: &[(CONFIG, CONFIG_TEXT)],
     seeds: &[],
     // A floor, not a measure, as the other tap agents': the binary is
