@@ -12654,6 +12654,7 @@ mod tests {
             last: None,
             harness: None,
             engines: None,
+            retry: None,
             refused: None,
             round: None,
         };
@@ -12757,6 +12758,7 @@ mod tests {
                 }),
                 harness: None,
                 engines: None,
+                retry: None,
                 refused: None,
                 round: None,
             };
@@ -12832,6 +12834,7 @@ mod tests {
                 }),
                 harness: None,
                 engines: None,
+                retry: None,
                 refused: None,
                 round: None,
             };
@@ -12878,6 +12881,7 @@ mod tests {
             }),
             harness: None,
             engines: None,
+            retry: None,
             refused: None,
             round: None,
         };

@@ -524,6 +524,7 @@ mod tests {
                 ..UpdateRound::default()
             }),
             engines: None,
+            retry: None,
             refused: None,
         }
     }

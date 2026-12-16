@@ -59,7 +59,7 @@ Read for this task: `docs/bootstrap-ota.md` (sections 1, 2, 4 and 5) and
 | GO-3.5 | The signed feed: an `autonomous-ota/v1` envelope, Ed25519 over the exact payload bytes, the public key given at setup and never read from the feed, a key fingerprint (first 16 hex of its SHA-256) | `rebuild from the idea` | Right, and small. Taken: Ed25519 over the manifest's exact bytes, one envelope so the two are always read together, a local key, the fingerprint. Not taken: the unsigned "legacy" mode and the unsigned top-level copy kept for old workers (`security.go`: "Compatibility feeds keep legacy top-level entries"); here an unsigned build is never one. Added: a sequence that only goes up, which V1's envelope lacks, so an old signed manifest cannot be played back | `lamp-update` | built |
 | GO-3.5 | Each cycle downloads a new updater script and runs it after `bash -n` (`updater_refresh.go`) | `ignore` | Code fetched and run is a second, unsigned path. `lamp-update` runs nothing it fetches but the parts' binaries, each named by its SHA-256 in a signed manifest | Nowhere | none |
 | GO-3.4 | `min_version` floor beside `version`; `software-update KEY` over SSH ignores the floor | `ignore` | A channel replaces it: the lamp follows the newest build of one branch, and a build is tried by hand from a folder on the lamp (`--channel-url file:///...`), not by a second number | Nowhere | none |
-| GO-3.4 | `rollback_versions`: the version a rollback removed is skipped by later polls until another is published | `rebuild from the idea` | Taken as "refused builds": a build put back is never tried again; the next one is. A switch cut short is put back but tried again, and refused only on its third cut-short in a row (#6266). A refusal because a part was held by a passing local state (`held`) gets one more try after 24 hours or on another boot, and is final after that; a real fault is never retried by the lamp (#6266). A refusal is said to the app (`update.status`'s `refused`, by a fixed reason: `cut_short`, `held`, `part_unwell`, `other`) and the owner's retry (`update.check` with `retry`) drops it before the round (#6266) | `lamp-update`, `state.json` | built |
+| GO-3.4 | `rollback_versions`: the version a rollback removed is skipped by later polls until another is published | `rebuild from the idea` | Taken as "refused builds": a put-back blocks the build except for the bounded retries below. A switch cut short is put back but tried again, and refused only on its third cut-short in a row (#6266). A refusal because a part was held by a passing local state (`held`) gets one more try after 24 hours or on another boot, and is final after that; a failed start can get one more switch after a healthy restoration. A refusal is said to the app (`update.status`'s `refused`, by a fixed reason: `cut_short`, `held`, `part_unwell`, `other`) and an owner retry cannot renew the startup allowance | `lamp-update`, `state.json` | built |
 | GO-3.4 | State written to a temporary file, synced, renamed; a corrupt state kept aside as `state.json.corrupt-<time>` and begun again, its key paths marked as once written (#1263) | `rebuild from the idea` | Taken as it is, for every record, with the folder synced too | `lamp-update`, `records.rs` | built |
 | GO-3.4 | `componentInstalled`: a component the device does not have is not updated | `rebuild from the idea` | Taken: only parts with a unit installed on this lamp are updated; a binary the build carries and the lamp does not run is not fetched | `lamp-update` | built |
 | GO-3.6 | Five safeguards "learned the hard way" (`bootstrap-ota.md`, "Invariants") | `take the cases` | (1) One run at a time: taken, `flock` on the records' `lock`. (2) A missing installation is a reinstall: taken, a unit whose folder is gone gets the build's binary afresh. (3) Publish with the live tree's mode: taken, folders 0755 and binaries 0755, never a temporary folder's 0700. (4) A virtualenv is not relocatable: nothing here is relocated; files are installed under their final folder's parent and renamed. (5) Failure feedback is temporary: no light at all (the ring is the voice's) | `lamp-update` | built, (5) not needed |
@@ -894,7 +894,7 @@ each under the quiet rule. A round
    cycle or unsupported ordering syntax leaves the journal and the existing
    recovery prefix in place for another attempt. A cut-short says nothing
    of the build (#6266: lamp-29e7 was held off two good builds this way),
-   so a completed put-back does **not** refuse it: the next round tries the
+   so outside a spent startup retry a completed put-back does **not** refuse it: the next round tries the
    same build again. `state.json` counts the cut-shorts in a row as
    `cut_short` (`{"sequence", "commit", "times"}`, absent when there are
    none, and absent from a state written before, which still loads); the
@@ -952,7 +952,32 @@ each under the quiet rule. A round
    of the channel followed, every name plain (`lamp-<name>`, never a path),
    every hash 64 hex, every size within 256 MiB, and no field unknown. Its
    sequence must be greater than the one the lamp runs (equal: up to date;
-   less: refused), and it must not be a build put back on this lamp before.
+   less: refused). A refusal blocks the sequence unless a retry is due.
+
+   **One more switch after a failed start.** A previously active unit must
+   fail to start (systemd reports failure or automatic restart before the
+   unit was seen running). A stop error, missing systemd answer, later
+   health failure, skill refusal, interrupted switch or legacy refusal
+   text cannot grant this retry. Both starts in lamp-body's existing
+   restart procedure belong to the same attempt.
+
+   The updater keeps the refusal. It records the startup failure in the
+   journal and arms a retry only after restoring the files and passing
+   the previous build's watch. The next ordinary apply round must match
+   the signed channel, sequence and commit and the previous installed
+   build. Before fetching and again before switching, the restored units
+   must be running and unheld. Fresh lamp health and the failed part must
+   both report OK. Ordinary checks still apply. No timer starts.
+
+   Under the lock, the updater saves `spent_through` in `state.json`
+   before writing the second switch journal. A cut between writes spends
+   the attempt. A second failure, even a cut or a hold, cannot start a
+   third switch. Owner checks and eviction of older refusals cannot
+   reopen spent sequences. Success removes the refusal. The optional
+   `update/status.retry` reports the sequence, original cause
+   `part_unwell` and attempts (1 or 2) through completion, until a
+   newer install or startup record supersedes it.
+
 4. **What changes.** A part is a unit in `/etc/systemd/system` named
    `lamp-<name>.service`, a file and not a link, whose `ExecStart=` starts
    `/opt/lampOS/<folder>/<64 hex>/lamp-<name>` (a part that names its
@@ -1307,7 +1332,7 @@ each under the quiet rule. A round
     heard or said for 5 s; at once if its state cannot be seen). If that
     bounded wait expires, the voice is put back anyway and this is said.
     They are watched again, the outcome says how the previous build is,
-    and the build is refused from then on.
+    and the build is refused subject to the bounded retries in steps 1–3.
     If installed units cannot be read during cleanup, all build folders
     and their `made` records are kept, with one journal line; unreadable
     inventory is never treated as proof that a live build is unused.

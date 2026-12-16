@@ -382,6 +382,7 @@ mod tests {
             }),
             harness: None,
             engines: None,
+            retry: None,
             refused: None,
             round: (now != "idle").then(|| UpdateRound {
                 started_at_unix_ms: R,

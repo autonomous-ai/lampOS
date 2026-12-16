@@ -41,6 +41,9 @@ pub(crate) mod process_cuts;
 #[path = "round/setup_lifecycle.rs"]
 mod setup_lifecycle;
 
+#[path = "round/start_retry.rs"]
+mod start_retry;
+
 #[path = "round/setup_walk.rs"]
 mod setup_walk;
 
@@ -461,6 +464,16 @@ impl Systemd for FakeSystemd {
         }
         if let Some(at) = self.refused_restarts.iter().position(|name| name == unit) {
             self.refused_restarts.remove(at);
+            // A failed systemd job is visible independently of its message.
+            self.units.insert(
+                unit.into(),
+                Running {
+                    active: "failed".into(),
+                    sub: "failed".into(),
+                    result: "exit-code".into(),
+                    ..Running::default()
+                },
+            );
             return Err(format!(
                 "systemctl restart {unit}: Job for {unit} failed because the control process exited with error code."
             ));

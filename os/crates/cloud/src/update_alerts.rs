@@ -671,6 +671,7 @@ mod tests {
             }),
             harness: None,
             round: None,
+            retry: None,
             refused: None,
             engines: None,
         }
@@ -1496,6 +1497,7 @@ mod tests {
             }),
             harness: None,
             round: None,
+            retry: None,
             refused: None,
             engines: None,
         };

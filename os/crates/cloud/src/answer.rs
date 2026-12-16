@@ -2979,6 +2979,7 @@ pub mod tests {
             harness: None,
             round: Some(round.clone()),
             engines: None,
+            retry: None,
             refused: None,
         };
         says.publish_json(0, &switching(&round)).unwrap();
@@ -3066,6 +3067,7 @@ pub mod tests {
                 last: None,
                 harness: None,
                 round: None,
+                retry: None,
                 refused: None,
                 engines: None,
             },
@@ -3175,6 +3177,7 @@ pub mod tests {
             last: None,
             harness: None,
             round: None,
+            retry: None,
             refused: None,
             engines: Some(std::collections::BTreeMap::from([(
                 "hermes".to_owned(),
@@ -3310,6 +3313,7 @@ pub mod tests {
                 last: None,
                 harness: None,
                 round: None,
+                retry: None,
                 refused: None,
                 engines: Some(std::collections::BTreeMap::from([(
                     "hermes".to_owned(),

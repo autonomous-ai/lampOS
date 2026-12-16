@@ -792,16 +792,22 @@ muted), and `--apply` as set, so a tap never installs in the middle of a
 conversation. The reply is `update.status`'s object with
 `"check": "started"`; the app then follows the round on `update.status`.
 
+**Failed start.** When present, `update.status.retry` carries only
+`sequence`, `cause` (`part_unwell`) and `attempts` (1 or 2). It reports
+installation attempts, including a successful retry. The original cause
+stays separate from the last outcome. An owner check cannot clear this
+refusal or renew a spent attempt. The next eligible round rechecks health.
+
 **A refused build and the owner's retry (#6266).** `update.status` says
 `refused` when the lamp has put back a build newer than the one it runs and
-will not take it again: `{"sequence", "reason", "at_unix_ms"}`, `reason` a
+blocks it: `{"sequence", "reason", "at_unix_ms"}`, `reason` a
 fixed name and never the refusal's text (which names paths and parts):
 `cut_short` (switches cut short by power loss or a reboot, three in a row),
 `held` (a part held still by a passing local state, a kept unplug request,
 right after the switch), `part_unwell` (a part not well after it) or `other`
 (the switch's own steps). Absent when none is. The app offers a retry:
-`update.check` with `{"retry": SEQUENCE}`, a whole number, which drops that
-build's refusal before the round, so the round takes it again. A sequence that
+`update.check` with `{"retry": SEQUENCE}`, a whole number. Outside the startup
+limit this drops the refusal before the round, so the round takes it again. A sequence that
 is not refused is a plain check, and a build that is really unwell is refused
 again by the round itself, so a retry never loops. A `retry` that is not a
 whole number is refused, `retry must be the refused build's sequence, a whole

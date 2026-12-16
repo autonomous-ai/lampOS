@@ -291,6 +291,7 @@ mod tests {
                 ..Default::default()
             }),
             engines: None,
+            retry: None,
             refused: None,
         }
     }

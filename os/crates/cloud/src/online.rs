@@ -3508,6 +3508,7 @@ mod tests {
             }),
             harness: None,
             engines: None,
+            retry: None,
             refused: None,
             round: (now != "idle").then(|| pai_msgs::UpdateRound {
                 started_at_unix_ms: ROUND,
