@@ -4535,6 +4535,11 @@ leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
 
+The installer writes the setup page and reset plan under `/etc/pai/setup`.
+Both use `/var/lib/pai-setup/done`. Reset stops `pai.target` before wiping
+the renamed stores. During cutover the updater checks both setup journals.
+Each journal is paired only with the completion marker in its own directory.
+
 A fresh install uses the filenames embedded with its unit texts. The image creates
 `pai` and `pai-memory`, installs `pai.conf` and keeps both original updater
 slices. The manifest reader checks settings, reset plans and models against

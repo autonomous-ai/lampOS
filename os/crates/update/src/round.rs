@@ -1063,10 +1063,10 @@ impl Run<'_, '_> {
         // A reset of the lamp may be under way, or the lamp has only just
         // booted: no switch yet, and not refused either (crate::reset_hold,
         // #6266).
-        if crate::reset_hold::stale_beside_marker(self.config) {
+        if let Some(journal) = crate::reset_hold::stale_beside_marker(self.config) {
             self.say(&format!(
                 "{} is beside the setup marker and is not new: a failed unlink or a restore left it, not a reset, so it holds nothing",
-                crate::reset_hold::JOURNAL
+                journal
             ));
         }
         if let Some(why) = crate::reset_hold::hold(self.config, self.forced()) {
@@ -5396,6 +5396,37 @@ mod tests {
             first_update: false,
             auto_update: false,
             writer_from: None,
+        }
+    }
+
+    #[test]
+    fn reset_holds_follow_both_journals_without_crossing_markers() {
+        for (current, other) in [("pai-setup", "lampos-setup"), ("lampos-setup", "pai-setup")] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            let config = config(&root);
+            let dir = root.join("var/lib").join(current);
+            let backup = root.join("var/lib").join(other);
+            fs::create_dir_all(&dir).unwrap();
+            fs::create_dir_all(&backup).unwrap();
+            fs::write(backup.join("done"), b"").unwrap();
+            let journal = fs::File::create(dir.join("reset.json")).unwrap();
+            assert!(
+                crate::reset_hold::hold(&config, true)
+                    .unwrap()
+                    .contains(current)
+            );
+            journal
+                .set_modified(std::time::SystemTime::UNIX_EPOCH)
+                .unwrap();
+            assert!(crate::reset_hold::hold(&config, true).is_some());
+            fs::write(dir.join("done"), b"").unwrap();
+            assert!(crate::reset_hold::hold(&config, true).is_none());
+            assert!(
+                crate::reset_hold::stale_beside_marker(&config)
+                    .unwrap()
+                    .contains(current)
+            );
         }
     }
 

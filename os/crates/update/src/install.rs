@@ -642,6 +642,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "c601cfee399fdb338d145cea3d296cb2cbdfa56c367fee6ca74dcf951e72e333", // #10966 renamed product
     "6cc18ba4887a3023b061c141ea3e4babf884f61dfd315a9290ab4812b275505b", // the owner's quiet hours from the app
     "2b382e6b888588b247af9328cbee311a5cbbcc3b031a48c091d2da9bedb88211", // Queue #9075 (7 Dec): the speaker boost's drop-in removed by a reset
     "3c93aa371da076a322befd02c9fc513dc7323137c102debce1c739bfe4d2d7a9", // #9325: a vision evaluation's recordings and its own people file
@@ -3930,6 +3931,37 @@ fn saved_zone(config: &Install) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn installed_setup_and_reset_agree_with_the_unit_and_factory() {
+        let (path, bytes) = SETUP_SETTINGS[0];
+        let serve: serde_json::Value = serde_json::from_str(bytes).unwrap();
+        let reset: serde_json::Value = serde_json::from_str(RESET_PLAN).unwrap();
+        let factory = include_str!("../../../deploy/factory/steps.sh");
+        let unit = PRODUCT
+            .iter()
+            .find(|(name, _)| *name == "pai-setup.service")
+            .unwrap()
+            .1;
+        let marker = serve["marker"].as_str().unwrap();
+        assert_eq!(marker, "/var/lib/pai-setup/done");
+        assert_eq!(reset["marker"], marker);
+        assert!(unit.contains(&format!("ConditionPathExists=!{marker}\n")));
+        assert!(factory.contains(&format!("SETUP_DONE=$ROOT{marker}\n")));
+        assert!(factory.contains(&format!("RESET_PLAN=$ROOT{}\n", manifest::RESET_PLAN)));
+        for file in [path, manifest::RESET_PLAN] {
+            assert!(unit.contains(&format!("ConditionPathExists={file}\n")));
+        }
+        assert_eq!(serve["credential"], CREDENTIAL_PATH);
+        assert_eq!(serve["policy_key"], JEV_KEY_PATH);
+        assert_eq!(reset["journal"], crate::reset_hold::JOURNAL);
+        assert_eq!(reset["stop"][2], "pai.target");
+        assert_eq!(reset["detach"][3], "--unit=pai-setup-wipe");
+        assert_eq!(
+            manifest::sha256_hex(RESET_PLAN.as_bytes()),
+            RESET_PLAN_SHIPPED[0]
+        );
+    }
+
     #[test]
     fn compiled_layout_matches_product_and_preserves_recovery() {
         use std::collections::BTreeMap;

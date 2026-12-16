@@ -34,7 +34,7 @@ const ROOTS: &[&str] = &[
 
 // Do not follow local overrides through symlinks, including their directories.
 // Missing paths are ordinary on a product; unreadable paths are uncertainty.
-fn plain(root: &Path, relative: &Path) -> bool {
+pub(crate) fn plain(root: &Path, relative: &Path) -> bool {
     let mut path = root.to_owned();
     for part in relative.components() {
         path.push(part);
