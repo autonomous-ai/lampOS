@@ -85,9 +85,12 @@ pub const SEARCH_ENV: &str = "SEARXNG_URL";
 /// Hermes's page reader with a search URL set: Exa, keyless with no key,
 /// the first of Hermes's keyless pool.
 pub const EXTRACT_BACKEND: &str = "exa";
+/// Removed when refreshing a copied environment from the previous layout.
+const PREVIOUS_TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";
 /// Provider keys taken out of `.env`: Hermes asks only the forwarder, and
 /// no provider's own key is kept where Hermes, or what it runs, reads it.
-pub const DROPPED_KEYS: [&str; 5] = [
+pub const DROPPED_KEYS: [&str; 6] = [
+    PREVIOUS_TOKEN_ENV,
     "DEEPSEEK_API_KEY",
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
@@ -138,10 +141,7 @@ pub fn mcp_entry() -> Vec<String> {
             "    PAI_CONTROL_SOCKET: {}",
             quoted("${PAI_CONTROL_SOCKET}")
         ),
-        format!(
-            "    PAI_CONTROL_TOKEN: {}",
-            quoted("${PAI_CONTROL_TOKEN}")
-        ),
+        format!("    PAI_CONTROL_TOKEN: {}", quoted("${PAI_CONTROL_TOKEN}")),
     ]
 }
 
@@ -1351,11 +1351,13 @@ custom_providers:
 
     #[test]
     fn the_env_carries_the_local_token_and_nothing_of_the_relay() {
-        let env = merge_env("TELEGRAM_BOT_TOKEN=x\nLAMP_HERMES_TOKEN=old\n", TOKEN, None).unwrap();
-        assert_eq!(
-            env,
-            format!("TELEGRAM_BOT_TOKEN=x\nLAMP_HERMES_TOKEN={TOKEN}\n")
-        );
+        let env = merge_env(
+            &format!("TELEGRAM_BOT_TOKEN=x\nexport {PREVIOUS_TOKEN_ENV}=old\n{TOKEN_ENV}=stale\n"),
+            TOKEN,
+            None,
+        )
+        .unwrap();
+        assert_eq!(env, format!("TELEGRAM_BOT_TOKEN=x\n{TOKEN_ENV}={TOKEN}\n"));
         assert!(merge_env("", "short", None).is_none());
         assert!(merge_env("", &format!("{TOKEN}\nAUTONOMOUS_API_KEY=x"), None).is_none());
     }
@@ -1506,7 +1508,7 @@ skills:
         ] {
             let merged = merge_config(text, 7741).unwrap();
             assert!(merged.starts_with(text), "{merged}");
-            assert_eq!(merged.matches("lampOS/skills").count(), 1, "{merged}");
+            assert_eq!(merged.matches(SKILLS_DIR).count(), 1, "{merged}");
         }
     }
 
@@ -1815,21 +1817,21 @@ skills:
         assert_eq!(
             env,
             format!(
-                "TELEGRAM_BOT_TOKEN=x\nLAMP_HERMES_TOKEN={TOKEN}\nSEARXNG_URL=http://127.0.0.1:7741/v1/search/{FOUND}\n"
+                "TELEGRAM_BOT_TOKEN=x\n{TOKEN_ENV}={TOKEN}\nSEARXNG_URL=http://127.0.0.1:7741/v1/search/{FOUND}\n"
             )
         );
         assert_eq!(merge_env(&env, TOKEN, Some(&url)).unwrap(), env);
         let moved = format!("SEARXNG_URL=\"{}\"\nA=1\n", search_url(7742, "old"));
         assert_eq!(
             merge_env(&moved, TOKEN, Some(&url)).unwrap(),
-            format!("A=1\nLAMP_HERMES_TOKEN={TOKEN}\nSEARXNG_URL={url}\n")
+            format!("A=1\n{TOKEN_ENV}={TOKEN}\nSEARXNG_URL={url}\n")
         );
         let theirs = "export SEARXNG_URL=http://localhost:8080\n";
         let kept = merge_env(theirs, TOKEN, Some(&url)).unwrap();
         assert_eq!(kept, format!("{theirs}PAI_HERMES_TOKEN={TOKEN}\n"));
         assert_eq!(
             merge_env(&env, TOKEN, None).unwrap(),
-            format!("TELEGRAM_BOT_TOKEN=x\nLAMP_HERMES_TOKEN={TOKEN}\n")
+            format!("TELEGRAM_BOT_TOKEN=x\n{TOKEN_ENV}={TOKEN}\n")
         );
         assert_eq!(merge_env(theirs, TOKEN, None).unwrap(), kept);
     }

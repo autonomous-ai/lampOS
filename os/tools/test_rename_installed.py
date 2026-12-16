@@ -24,6 +24,16 @@ class Rewrite(unittest.TestCase):
             self.assertEqual(replay.rewrite(path, source), expected)
             self.assertEqual(replay.rewrite(path, expected), expected)
 
+    def test_task_guide_and_previous_forwarder_key(self):
+        guide = "os/crates/tasks/src/skill_make_guide.md"
+        self.assertTrue(tool["selected"](guide))
+        self.assertEqual(replay.rewrite(guide, "/opt/lampOS/skills/current/lamp-skills pack"),
+                         "/opt/pai/skills/current/pai-skills pack")
+        path = "os/crates/tasks/src/hermes_config.rs"
+        old = 'const PREVIOUS_TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";'
+        self.assertEqual(replay.rewrite(path, old + '\n"LAMP_HERMES_TOKEN"'),
+                         old + '\n"PAI_HERMES_TOKEN"')
+
     def test_service_json_inputs(self):
         for path, field in (
             ("os/crates/records/records.example.json", None),
