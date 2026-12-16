@@ -9,6 +9,7 @@ import runpy
 import shutil
 import subprocess
 import tempfile
+import time
 
 SHA = 'dab247114fa8023ee503c67349cfe678b8630c11'
 URL = 'file:///opt/pai-bench/build/'
@@ -17,6 +18,27 @@ URL = 'file:///opt/pai-bench/build/'
 def require(ok, why):
     if not ok:
         raise SystemExit(why)
+
+
+def guest_grant(root, envelope, public, key):
+    rollout = runpy.run_path(str(root / '.github/scripts/lampos-rollout.py'))
+    # The isolated guest has no lamp identity. Use its literal bench hostname.
+    guest = hashlib.sha256(rollout['DOMAIN'] + b'm3-trusted-test').hexdigest()
+    digest = hashlib.sha256(envelope.read_bytes()).hexdigest()
+    now = int(time.time())
+    der = key.with_suffix('.der')
+    der.write_bytes(base64.b64decode(key.read_bytes(), validate=True))
+
+    def sign(message):
+        payload = key.with_suffix('.payload')
+        payload.write_bytes(message)
+        return subprocess.check_output(['openssl', 'pkeyutl', '-sign', '-rawin',
+                                        '-inkey', der, '-keyform', 'DER', '-in', payload])
+
+    return rollout['grant'](public, sign, channel='lamp-voice', sequence=21435,
+                            github_envelope_sha256=digest, cdn_envelope_sha256=digest,
+                            audience='gate', gate_ids=[guest], share_bps=10000,
+                            revision=1, not_before=now-60, expires_at=now+6*3600)
 
 
 def main():
@@ -56,7 +78,9 @@ def main():
             runner.public_key.write_bytes(runner.command(tool, 'public-key', '--key-file', key))
             runner.command(tool, 'sign', '--key-file', key, '--manifest', stage / 'manifest.json',
                            '--out', envelope)
-        manifest = runner.verified_manifest(envelope)
+            manifest = runner.verified_manifest(envelope)
+            public = base64.b64decode(runner.public_key.read_bytes())
+            (stage / 'lampos-rollout.json').write_bytes(guest_grant(root, envelope, public, key))
         require((manifest['commit'], manifest['sequence'], manifest['files_url']) == (SHA, 21435, URL),
                 'wrong guest identity')
         require(base64.b64decode(json.loads(envelope.read_bytes())['manifest'], validate=True) ==
