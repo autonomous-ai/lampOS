@@ -96,8 +96,8 @@ Environment=PAI_CLOCK=on
 Environment=PAI_TIME_PLACES=on
 Environment=PAI_KERNEL_CLOCK=on
 Environment=PAI_SESSION_FACT=on
-# Not here: PAI_NAMES=checked, which needs the eyes' who socket (PAI_EYES_WHO_SOCKET, pai-eyes
-# --who-socket with its recogniser); this package's eyes run without them, so it would do nothing.
+# Not here: PAI_NAMES=checked, which needs the eyes on the bus (PAI_EYES_WHO_SOCKET set, pai-eyes
+# with its recogniser); this package's eyes run without them, so it would do nothing.
 # Nor the second route (PAI_VOICE_ROUTE=second): nothing in this package writes
 # /etc/pai/voice/second.json, and without it that voice does not start.
 Environment=PAI_BODY_MOOD_SOCKET=/run/pai-body/mood.sock
