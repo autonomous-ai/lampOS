@@ -168,6 +168,23 @@ fn usage() -> ExitCode {
     ExitCode::from(2)
 }
 
+// Old oneshots can enter through update/current without going through
+// serve. Recovery (back), dry checks, and self-probes remain available.
+fn waits_for_product(command: &str, root: &Path) -> bool {
+    matches!(
+        command,
+        "region"
+            | "body-port"
+            | "harness-install"
+            | "harness-on"
+            | "harness-off"
+            | "agents-preinstall"
+            | "writer-refresh"
+            | "sdk-refresh"
+            | "apply"
+    ) && pai_update::migration::updater_only(root)
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let Some((command, rest)) = arguments.split_first() else {
@@ -176,6 +193,16 @@ fn main() -> ExitCode {
     let Some(options) = options(rest) else {
         return usage();
     };
+    if waits_for_product(command, Path::new("/")) {
+        eprintln!("lamp-update: {command} waits for product migration");
+        // These two are boot/device notifications, not acknowledgements
+        // of a queued install. Leave the old systemd graph healthy.
+        return if matches!(command.as_str(), "region" | "body-port") {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let result = match command.as_str() {
         "--help" => {
             print!("{USAGE}");
@@ -1049,6 +1076,29 @@ fn status(outcome: &Outcome) -> u8 {
     }
 }
 
+fn restart_switched(config: &Config, outcome: &Outcome, say: &mut dyn FnMut(&str)) -> bool {
+    if let Outcome::SelfSwitched { .. } | Outcome::Climbs { .. } = outcome {
+        // Phase 1 done: the new build runs in this program's place,
+        // with the same options. An exec that fails returns here.
+        eprintln!("lamp-update: {outcome}");
+        let program = config.on(own::CURRENT).join(own::BINARY);
+        let error = Command::new(&program)
+            .args(std::env::args_os().skip(1))
+            .exec();
+        eprintln!(
+            "lamp-update: {} cannot be started: {error}",
+            program.display()
+        );
+        let not_running = UnitState::default();
+        let records = config.on(&config.records);
+        if let Err(why) = own::back(&records, &config.root, u64::MAX, &not_running, say) {
+            eprintln!("lamp-update: its own build cannot be put back: {why}");
+        }
+        return true;
+    }
+    false
+}
+
 fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let (config, every, bus_root) = match config(command, options) {
         Ok(found) => found,
@@ -1067,11 +1117,8 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     };
     // Without --apply on nothing is waited for or watched: the bus is not
     // even subscribed to.
-    let mut ears: Box<dyn Ears> = if config.apply {
-        Box::new(BusEars::new(&bus_root, &mut say))
-    } else {
-        Box::new(Deaf)
-    };
+    // Self-confirmation and an updater-only round need no product bus sockets.
+    let mut ears: Box<dyn Ears> = Box::new(Deaf);
     let mut systemd = Systemctl::default();
     let clock = Monotonic::default();
     eprintln!(
@@ -1159,6 +1206,38 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let mut reexec_tried = None;
     if command == "serve" {
         onto_current(&config, &mut reexec_tried);
+    }
+    // A refusal at manifest admission is too late. Startup, background
+    // watchers and even the disabled-agent paths maintain product files.
+    // Stay outside that entire lifetime while the old layout is in use.
+    while config.apply && pai_update::migration::updater_only(&config.root) {
+        let outcome = round::round(
+            &config,
+            &mut World {
+                channel: &mut channel,
+                systemd: &mut systemd,
+                ears: ears.as_mut(),
+                disk: &Statvfs,
+                clock: &clock,
+                say: &mut say,
+                phase: &mut |_| {},
+                target: &mut |_| {},
+                now: None,
+            },
+        );
+        if restart_switched(&config, &outcome, &mut say) {
+            continue;
+        }
+        if command != "serve" {
+            println!("{outcome}");
+            return ExitCode::from(status(&outcome));
+        }
+        eprintln!("lamp-update: {outcome}");
+        std::thread::sleep(every);
+        onto_current(&config, &mut reexec_tried);
+    }
+    if config.apply {
+        ears = Box::new(BusEars::new(&bus_root, &mut say));
     }
     let mut last = String::new();
     let records = config.on(&config.records);
@@ -1710,23 +1789,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             first.ended(&outcome, &mut say);
         }
         let text = outcome.to_string();
-        if let Outcome::SelfSwitched { .. } | Outcome::Climbs { .. } = outcome {
-            // Phase 1 done: the new build runs in this program's place,
-            // with the same options. An exec that fails returns here.
-            eprintln!("lamp-update: {text}");
-            let program = config.on(own::CURRENT).join(own::BINARY);
-            let error = Command::new(&program)
-                .args(std::env::args_os().skip(1))
-                .exec();
-            eprintln!(
-                "lamp-update: {} cannot be started: {error}",
-                program.display()
-            );
-            let not_running = UnitState::default();
-            let records = config.on(&config.records);
-            if let Err(why) = own::back(&records, &config.root, u64::MAX, &not_running, &mut say) {
-                eprintln!("lamp-update: its own build cannot be put back: {why}");
-            }
+        if restart_switched(&config, &outcome, &mut say) {
             continue;
         }
         if command != "serve" {
@@ -1851,6 +1914,39 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
 mod product_settings_tests {
     use super::*;
     use std::ffi::OsStr;
+
+    #[test]
+    fn legacy_oneshots_wait_without_blocking_recovery_or_the_migrated_alias() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("etc/systemd/system");
+        fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("lampos.target");
+        let new = dir.join("pai.target");
+        let guarded = [
+            "region",
+            "body-port",
+            "harness-install",
+            "agents-preinstall",
+            "writer-refresh",
+            "sdk-refresh",
+            "apply",
+            "harness-on",
+            "harness-off",
+        ];
+        let blocked = || guarded.iter().all(|c| waits_for_product(c, tmp.path()));
+        fs::write(&old, "old").unwrap();
+        assert!(blocked());
+        for command in ["back", "writer-probe", "serve", "check", "once"] {
+            assert!(!waits_for_product(command, tmp.path()));
+        }
+        fs::write(&new, "new").unwrap();
+        assert!(blocked());
+        fs::remove_file(&old).unwrap();
+        std::os::unix::fs::symlink("pai.target", &old).unwrap();
+        assert!(guarded.iter().all(|c| !waits_for_product(c, tmp.path())));
+        fs::write(dir.join(".lampos-rename-fence"), "active").unwrap();
+        assert!(blocked());
+    }
 
     #[test]
     fn manifest_defaults_follow_the_product_tree_but_explicit_choices_win() {
