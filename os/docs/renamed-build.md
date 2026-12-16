@@ -63,9 +63,25 @@ inventory alone does not prove the fault occurred or that the retry completed.
 
 After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
 bench media above. Never run these faults on a lamp. In `os/tools` run
-`python3 guest_cuts.py plan` for 248 cases. Each baseline crosses four
-faults with 12 forward publications and 19 undo publications across early,
-partial-copy, precommit, committed and explicit rollback paths. The observer
+`python3 guest_cuts.py plan` for 270 cases. Each baseline has 12 forward
+and 26 undo publications crossed with four faults. Across both baselines
+`python3 guest_cuts.py unsupported` lists 36 excluded cells with no remaining
+operation after kept or outcome. Only power cuts apply there. Distinguish
+populated and retired Reversed writes. Watch CopyBack, Replacing and Pruning
+on rollback after writes. A direct transition to Restoring gives no credit
+for those three cuts.
+
+Each baseline also has an `incomplete-old-state-full` row. Stop after
+new-state, start undo and fill the disk immediately after the old state
+is published. Require an open job. Every injected, recover and retry event
+records `product` with `legacy` and `candidate` states and a `pending` flag.
+Require only lampos.target active after failure and recovery, only pai.target
+before undoing kept and after retry. Both active or both dark fail. Sample
+before reboot so a restart cannot conceal failure. Raw byte drift in the main
+memory SQLite file alone is diagnostic when all tables, integrity checks
+and metadata match.
+
+The observer
 watches directory renames, stops its child, syncs the journal directory and
 checks the exact release and next record. Graph and account seals distinguish
 the three Verified writes. A missed or coalesced event leaves a gap.

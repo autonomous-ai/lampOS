@@ -56,6 +56,15 @@ class Inventory(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 inv.run("capture", self.root, baseline)
 
+    def test_page_layout_drift_keeps_metadata_strict(self):
+        inv.run("capture", self.root, self.baseline)
+        self.sql("VACUUM;")
+        result = inv.run("compare", self.root, self.baseline)
+        self.assertTrue(result["memory_bytes_changed"])
+        self.assertTrue(result["ok"])
+        self.db.chmod(self.db.stat().st_mode ^ 0o100)
+        self.assertFalse(inv.run("compare", self.root, self.baseline)["ok"])
+
     def test_extra_parent_modes_hardlinks_symlink_and_special_files(self):
         file = self.root / "original"
         file.write_bytes(b"same")

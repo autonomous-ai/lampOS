@@ -29,21 +29,32 @@ def key(case, pin, nonce):
     return dict(case=case, envelope_sha256=pin, nonce=nonce)
 
 
+def check_product(sample, expected):
+    other = "candidate" if expected == "legacy" else "legacy"
+    require(sample[expected] == "active" and sample[other] in ("inactive", "failed", "unknown"),
+            "expected exactly one active product target")
+
+
 def recovered(pin, prior, step):
     # A completed forward switch has no pending job. Exercise explicit undo
     # there only. Never manually fix an abandoned transaction.
+    kept = None
     if (guest.RECORDS / cuts.KEPT).exists():
         require(step == "kept", "unexpected commit")
+        kept = cuts.product()
+        check_product(kept, "candidate")
         with contextlib.redirect_stdout(io.StringIO()):
             guest.restore(pin)
     for _ in range(180):
         if not (guest.RECORDS / cuts.ACTIVE).exists() and (guest.RECORDS / cuts.UNDONE).exists():
             break
         time.sleep(1)
+    else:
+        return dict(ok=False, product=cuts.product(), kept=kept)
     old = guest.outcome(cuts.UNDONE, pin)
     require(old["sequence"] == prior and guest.read(guest.RECORDS / cuts.STATE)["installed"] == old,
             "recovery missing")
-    subprocess.run(["systemctl", "is-active", "--quiet", "lampos.target"], timeout=15, check=True)
+    return dict(ok=True, product=cuts.product(), kept=kept)
 
 
 def inside(stage, case, pin, nonce):
@@ -65,11 +76,10 @@ def inside(stage, case, pin, nonce):
     if stage == "cut":
         cuts.attempt(case, pin, nonce)
     elif stage == "recover":
-        recovered(pin, baseline, step)
-        cuts.event("recover", **fields, baseline=baseline)
+        cuts.event("recover", **fields, baseline=baseline, **recovered(pin, baseline, step))
     else:
         result = guest_retry.retry(baseline, pin, case)
-        cuts.event("retry", nonce=nonce, **result)
+        cuts.event("retry", nonce=nonce, product=cuts.product(), **result)
 
 
 def seed(folder, stage, case, pin, nonce):
@@ -109,7 +119,7 @@ def events(log, expected, names):
 
 
 def run_row(case, pin, folder, driver, seen):
-    baseline, _, _, fault = dict(cuts.cases())[case]
+    baseline, route, step, fault = dict(cuts.cases())[case]
     nonce = secrets.token_hex(16)
     fields = key(case, pin, nonce)
     folder.mkdir(mode=0o700)
@@ -131,6 +141,8 @@ def run_row(case, pin, folder, driver, seen):
         rows = events(output, fields, names + ["host"])
         host = rows.pop()
         require(host["stage"] == stage and host["offline"] is True, "guest still running")
+        # Preserve failed target observations even when the row must stop.
+        inventory.save(folder / (stage + ".json"), rows + [host])
         if stage == "cut":
             disk = host["disk"]
             require(host["fresh"] is True and re.fullmatch("[0-9a-f]{64}", disk)
@@ -143,9 +155,19 @@ def run_row(case, pin, folder, driver, seen):
             if fault != "power":
                 require(type(rows[-1]["status"]) is int and rows[-1]["status"] > 0,
                         "no job failure observed")
+                sample = rows[-1]["product"]
+                check_product(sample, "legacy")
+                if route == "incomplete":
+                    require(sample["pending"] is True, "incomplete undo not exercised")
         require(host["disk"] == disk, "guest replaced")
         if stage != "cut":
             require(rows[0]["baseline"] == baseline, "different baseline")
+        if stage == "recover":
+            check_product(rows[0]["product"], "legacy")
+            require(rows[0]["ok"] is True and rows[0]["product"]["pending"] is False,
+                    "unfinished recovery")
+            if step == "kept":
+                check_product(rows[0]["kept"], "candidate")
         if stage == "audit":
             require(rows[0]["integrity"] is True and rows[0]["entries"] > 0
                     and rows[0]["tables"] > 0, "incomplete inventory")
@@ -153,9 +175,9 @@ def run_row(case, pin, folder, driver, seen):
             require(re.fullmatch("[0-9a-f]{64}", snapshot), "missing offline snapshot")
             matched = rows[0]["ok"] is True
         if stage == "retry":
+            check_product(rows[0]["product"], "candidate")
             require(host["before_boot"] == snapshot, "retry disk differs from audit")
             require(rows[0]["ok"] is True and rows[0]["sequence"] == sequence, "retry failed")
-        inventory.save(folder / (stage + ".json"), rows + [host])
     return dict(**fields, disk=disk, sequence=sequence, retry=True, ok=matched)
 
 

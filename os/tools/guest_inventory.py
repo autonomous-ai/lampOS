@@ -174,7 +174,12 @@ def run(command, root, receipt, report=None):
     changes, tables = compare(before, current)
     if report is not None:
         save(report, dict(changes=changes, differing_tables=tables, after=current))
-    return dict(summary, ok=before == current, differences=dict(Counter(changes.values())),
+    # The main SQLite file may have a different page layout after boot.
+    # Keep raw drift in the report, even when all typed table rows match.
+    old, new = before["entries"][MEMORY], current["entries"][MEMORY]
+    matched = (before["baseline"] == current["baseline"] and not tables
+               and changes.keys() <= {MEMORY} and dict(old, content=new["content"]) == new)
+    return dict(summary, ok=matched, differences=dict(Counter(changes.values())),
                 baseline_match=before["baseline"] == current["baseline"],
                 entries_changed=len(changes),
                 memory_bytes_changed=before["entries"][MEMORY]["content"] !=

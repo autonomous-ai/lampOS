@@ -25,24 +25,31 @@ UNDONE = "migration-reversed.json"
 FILES = {ACTIVE, DATA, STATE, KEPT, UNDONE}
 FORWARD = ("programs", "graph", "copying", "publishing", "verified", "pinned",
            "accounts", "settings", "switch", "new-state", "committed", "kept")
-RESTORE = ("restoring", "withdrawing", "old-state", "reversed", "outcome")
+COPY_BACK = ("copyback", "replacing", "pruning")
+RESTORE = ("restoring", "withdrawing", "old-state", "reversed", "retired", "outcome")
 # For an interrupted forward job, abandon the owned child at the prefix end
 # and watch the installed migrate-back command. Never manufacture a receipt.
 ROUTES = {
     "forward": ((), FORWARD),
     "early": (FORWARD[:2], ("outcome",)),
-    "copy": (FORWARD[:4], ("reversing", "reversed", "outcome")),
-    "abort": (FORWARD[:9], ("old-state", "reversing", "reversed", "outcome")),
+    "copy": (FORWARD[:4], ("reversing", "reversed", "retired", "outcome")),
+    "abort": (FORWARD[:9], ("old-state", "reversing", "reversed", "retired", "outcome")),
+    "incomplete": (FORWARD[:10], ("old-state",)),
     "committed": (FORWARD[:11], RESTORE),
-    "back": (FORWARD, ("republished",) + RESTORE),
+    "back": (FORWARD, ("republished",) + COPY_BACK + RESTORE),
 }
 
 
-def cases():
+def cases(unsupported=False):
     for baseline in BASELINES:
         for route, (_, steps) in ROUTES.items():
             for step in steps:
                 for fault in FAULTS:
+                    if route == "incomplete" and fault != "full":
+                        continue
+                    terminal = step in ("kept", "outcome") and fault != "power"
+                    if terminal != unsupported:
+                        continue
                     name = f"{baseline}-{route}-{step}-{fault}"
                     yield name, (baseline, route, step, fault)
 
@@ -67,7 +74,15 @@ def classify(name, obj, pin, prior, target, back):
     require(name == DATA and obj["sequence"] == target["sequence"] and obj["version"] == 1,
             "foreign transaction")
     require(obj["phase"] in ("Verified", "Copying", "Publishing", "Committed", "Reversing",
-                             "Restoring", "Withdrawing", "Reversed"), "unknown data phase")
+                             "CopyBack", "Replacing", "Pruning", "Restoring", "Withdrawing", "Reversed"), "unknown data phase")
+    if obj["phase"] == "Reversed":
+        require(isinstance(obj["items"], list), "bad reversal")
+        if obj["items"]:
+            return "reversed"
+        require(obj["secret"] == [0] * 32 and obj.get("accounts") is None
+                and obj["people"] == dict(scopes={}, days=None, mirror=None, faces=None),
+                "partial retirement")
+        return "retired"
     if obj["phase"] != "Verified":
         return obj["phase"].lower()
     graph, accounts = obj["graph"], obj.get("accounts")
@@ -118,7 +133,9 @@ def changes(fd):
 
 def stop_at(proc, fd, steps, identity, back):
     deadline = time.monotonic() + 1800
-    for expected in steps:
+    remaining = list(steps)
+    while remaining:
+        expected = remaining.pop(0)
         names = []
         while not names:
             require(proc.poll() is None and time.monotonic() < deadline, "boundary missed")
@@ -140,8 +157,13 @@ def stop_at(proc, fd, steps, identity, back):
             os.close(directory)
         name = names[0]
         actual = classify(name, entry.read(entry.RECORDS / name), *identity, back)
+        # An untouched pair takes the direct path. Never credit an
+        # unobserved copy-back boundary when that was the requested cut.
+        if expected == "copyback" and actual == "restoring" and "restoring" in remaining:
+            expected = "restoring"
+            remaining = remaining[remaining.index(expected) + 1:]
         require(actual == expected and not changes(fd), "wrong journal boundary")
-        if expected != steps[-1]:
+        if remaining:
             proc.send_signal(signal.SIGCONT)
 
 
@@ -159,6 +181,20 @@ def child(command):
 
 def event(kind, **fields):
     print("PAI-CUT " + json.dumps(dict(event=kind, **fields), sort_keys=True), flush=True)
+
+
+def product():
+    # Query both units in one invocation. is-active --quiet succeeds if
+    # either unit is active and would also accept two running products.
+    result = subprocess.run(["systemctl", "is-active", "lampos.target", "pai.target"],
+                            capture_output=True, text=True, timeout=15)
+    states = result.stdout.splitlines()
+    require(result.returncode in (0, 3, 4) and len(states) == 2
+            and all(state in ("active", "inactive", "failed", "unknown", "activating",
+                              "deactivating", "reloading", "maintenance") for state in states),
+            "missing target evidence")
+    return dict(legacy=states[0], candidate=states[1],
+                pending=os.path.lexists(entry.RECORDS / ACTIVE))
 
 
 def attempt(case, pin, nonce):
@@ -203,17 +239,17 @@ def attempt(case, pin, nonce):
             proc.send_signal(signal.SIGCONT)
             status = proc.wait(timeout=1800)
             verify()
-            event("injected", status=status, **fields)
+            event("injected", status=status, product=product(), **fields)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=["plan", *dict(cases())])
+    parser.add_argument("case", choices=["plan", "unsupported", *dict(cases())])
     parser.add_argument("--pin")
     parser.add_argument("--nonce")
     args = parser.parse_args()
-    if args.case == "plan":
-        print(json.dumps(list(dict(cases()))))
+    if args.case in ("plan", "unsupported"):
+        print(json.dumps(list(dict(cases(unsupported=args.case == "unsupported")))))
         return 0
     try:
         attempt(args.case, args.pin, args.nonce)

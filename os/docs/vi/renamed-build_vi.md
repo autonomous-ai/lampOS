@@ -65,9 +65,24 @@ mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần th
 
 Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có thể bỏ đi,
 với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
-`python3 guest_cuts.py plan` để liệt kê 248 trường hợp. Mỗi bản gốc có bốn
-loại lỗi tại 12 lần ghi khi chuyển và 19 lần ghi khi quay lại theo năm
-đường khôi phục. Công cụ theo dõi đổi tên tệp, dừng tiến trình con, đồng bộ
+`python3 guest_cuts.py plan` để liệt kê 270 trường hợp. Mỗi bản gốc có
+12 lần ghi khi chuyển và 26 lần ghi khi quay lại, mỗi lần xét bốn loại lỗi.
+`python3 guest_cuts.py unsupported` liệt kê riêng 36 trường hợp không còn
+thao tác để gây lỗi sau kept hoặc outcome. Chỉ ngắt điện tại hai mốc này.
+Phân biệt Reversed còn dữ liệu và đã dọn. Khi quay lại sau ghi, theo dõi
+CopyBack, Replacing và Pruning. Nếu đi thẳng tới Restoring thì không tính
+ba mốc đó là đã thử.
+
+Mỗi bản gốc còn có `incomplete-old-state-full`. Dừng sau new-state, chạy
+quay lại rồi làm đầy đĩa khi vừa ghi trạng thái cũ. Phải còn biên nhận mở.
+Mọi sự kiện injected, recover và retry ghi `product` gồm trạng thái
+`legacy`, `candidate` và cờ `pending`. Chỉ lampos.target được hoạt động
+sau lỗi và khôi phục, chỉ pai.target trước khi hoàn tác kept và sau thử lại.
+Không chấp nhận cả hai cùng chạy hoặc cùng tắt. Kiểm tra trước khi khởi
+động lại để tránh che lỗi. Chênh lệch byte của riêng tệp SQLite chính
+chỉ dùng chẩn đoán nếu toàn bộ bảng, tính toàn vẹn và siêu dữ liệu đều đạt.
+
+Công cụ theo dõi đổi tên tệp, dừng tiến trình con, đồng bộ
 thư mục nhật ký rồi kiểm tra bản phát hành và bản ghi tiếp theo. Dấu xác
 nhận đồ thị và tài khoản phân biệt ba lần ghi Verified. Nếu mất sự kiện
 hoặc nhiều sự kiện gộp lại thì chưa có bằng chứng.

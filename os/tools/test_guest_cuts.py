@@ -24,15 +24,72 @@ DISK = "e" * 64
 class Cuts(unittest.TestCase):
     def test_cross_product_and_distinct_recovery_orders(self):
         rows = dict(c.cases())
-        self.assertEqual(len(rows), 248)
-        for base in (21233, 21434):
-            for fault in c.FAULTS:
-                group = [(r, s) for b, r, s, f in rows.values() if b == base and f == fault]
-                self.assertEqual(len(group), 31)
-                self.assertIn(("early", "outcome"), group)
-                self.assertIn(("back", "republished"), group)
-        self.assertEqual(c.RESTORE, ("restoring", "withdrawing", "old-state", "reversed", "outcome"))
-        self.assertEqual(c.ROUTES["abort"][1][0:2], ("old-state", "reversing"))
+        excluded = dict(c.cases(unsupported=True))
+        self.assertEqual((len(rows), len(excluded)), (270, 36))
+        self.assertFalse(rows.keys() & excluded.keys())
+        for base in c.BASELINES:
+            self.assertIn(f"{base}-incomplete-old-state-full", rows)
+            for route, (_, steps) in c.ROUTES.items():
+                for step in steps:
+                    for fault in (("full",) if route == "incomplete" else c.FAULTS):
+                        target = excluded if step in ("kept", "outcome") and fault != "power" else rows
+                        self.assertIn(f"{base}-{route}-{step}-{fault}", target)
+        self.assertEqual(c.RESTORE[-3:], ("reversed", "retired", "outcome"))
+        self.assertEqual(c.ROUTES["back"][1][1:4], c.COPY_BACK)
+
+    def test_reverse_publications(self):
+        def classify(phase, **extra):
+            data = dict(version=1, phase=phase, sequence=21609, **extra)
+            return c.classify(c.DATA, data, PIN, OLD, NEW, True)
+        for phase in ("CopyBack", "Replacing", "Pruning"):
+            self.assertEqual(classify(phase), phase.lower())
+        self.assertEqual(classify("Reversed", items=[{}]), "reversed")
+        people = dict(scopes={}, days=None, mirror=None, faces=None)
+        self.assertEqual(classify("Reversed", items=[], secret=[0]*32, people=people), "retired")
+        with self.assertRaises(ValueError):
+            classify("Reversed", items=[], secret=[1]*32, people=people)
+
+    def test_one_product(self):
+        for states in ("active inactive", "inactive active", "active active", "inactive inactive",
+                       "active activating", "active"):
+            response = subprocess.CompletedProcess([], 0, "\n".join(states.split()))
+            with patch.object(c.subprocess, "run", return_value=response):
+                if states == "active inactive":
+                    matrix.check_product(c.product(), "legacy")
+                else:
+                    with self.assertRaises(ValueError):
+                        matrix.check_product(c.product(), "legacy")
+
+    def test_unfinished_recovery_records_dark_guest(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                patch.object(matrix.time, "sleep"), patch.object(c, "product", return_value={
+                    "pending": True, "legacy": "inactive", "candidate": "inactive"}):
+            result = matrix.recovered(PIN, 21233, "old-state")
+            self.assertFalse(result["ok"])
+            self.assertTrue(result["product"]["pending"])
+
+    def test_incomplete_undo_requires_pending_legacy_before_reboot(self):
+        case = "21233-incomplete-old-state-full"
+
+        def run(args, **kwargs):
+            _, stage, name, pin, nonce, _ = args
+            self.assertEqual(stage, "cut")
+            fields = matrix.key(name, pin, nonce)
+            records = [dict(event="boundary", sequence=21609),
+                       dict(event="injected", sequence=21609, status=1, product=sample),
+                       dict(event="host", stage=stage, disk=DISK, offline=True,
+                            fresh=True, power_cut=False)]
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **fields)) + "\n" for item in records)
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        for legacy, pending, reason in [("active", False, "incomplete undo"),
+                                        ("inactive", True, "one active")]:
+            sample = dict(legacy=legacy, candidate="inactive", pending=pending)
+            with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+                path = Path(tmp) / "case"
+                with self.assertRaisesRegex(ValueError, reason):
+                    matrix.run_row(case, PIN, path, "driver", set())
+                self.assertEqual(json.loads((path / "cut.json").read_text())[1]["product"], sample)
 
     def test_verified_seals_pin_and_prior(self):
         def classify(name, obj, back=False):
@@ -113,7 +170,7 @@ class Cuts(unittest.TestCase):
             matrix.events(b"PAI-CUT {}", fields, ["boundary"])
         with self.assertRaises(ValueError):
             matrix.events(b"", fields, ["boundary"])
-        for changed in ("disk", "snapshot", "power", "drift", "none"):
+        for changed in ("disk", "snapshot", "power", "dark", "both", "drift", "none"):
             def run(args, **kwargs):
                 _, stage, case, pin, nonce, _ = args
                 host = dict(event="host", stage=stage, disk=DISK, offline=True,
@@ -125,6 +182,10 @@ class Cuts(unittest.TestCase):
                 row = dict(event="boundary" if stage == "cut" else stage,
                            sequence=21609, baseline=21233, entries=22, integrity=True,
                            tables=34, ok=stage != "audit" or changed != "drift")
+                row["product"] = dict(
+                    legacy="inactive" if stage == "retry" or changed == "dark" else "active",
+                    candidate="active" if stage == "retry" or changed == "both" else "inactive",
+                    pending=False)
                 data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(case, pin, nonce)))
                                + "\n" for item in (row, host))
                 return subprocess.CompletedProcess(args, 0, data.encode())
