@@ -4735,3 +4735,30 @@ For a fresh guest run, journal the reserved product `exit-note.conf`
 files alongside their units. systemd also loads overrides from aliases.
 Retire only the pinned old hook and install the new one under the canonical
 unit. Rollback returns the original. Leave updater and recovery hooks alone.
+
+### Comparing the two guest boots
+
+Use matched, isolated ARM64 clones, one running stock 21233 before any
+switch and one rebooted after the signed 21436 switch. At the same uptime
+on each (60 s and 90 s), run `guest-forward capture > baseline.json` on
+21233 and `guest-forward compare < baseline.json` on its twin. Transfer
+only the matching snapshot. Keep the guest marker, signed release pin
+and synthetic data restrictions above. The snapshot contains no status
+messages, environment values or proof secrets.
+
+Read each row as old unit and state, new unit and state, then verdict.
+The runtime fields are load, active, substate, result, condition and exit
+status. Templates have file checks only. The comparison covers the 61
+renamed units and the four fixed updater units. A matching failure such as
+a guest's unsupported unit setting may persist if both fragments match
+their own build and systemd needs no reload. A missing twin, a new failure,
+more restarts or a lost diagnostic fails the comparison. The original
+backup and per-person checks still run. Use `verify` for absolute health.
+A guest comparison cannot replace the physical lamp check.
+
+The 21233 guest must have the four face models used by Eyes. During
+`keep`, copy them separately from the executable bundle, along with the
+other catalogued eye models if installed. Check sizes and SHA-256 against
+the compiled product catalog and reject any conflicting signed entry.
+Only regular files and exact product store links are valid sources. The
+originals stay in place. Use a fresh clone for this rehearsal.

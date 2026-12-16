@@ -359,3 +359,29 @@ Khi chạy trên máy thử mới, ghi các tệp `exit-note.conf` của sản p
 nhật ký cùng với unit. systemd cũng đọc cấu hình từ bí danh. Chỉ thu hồi
 tệp cũ có mã băm đã chốt và cài tệp mới dưới tên unit chính. Khi quay lại
 thì trả tệp gốc về chỗ cũ. Giữ nguyên tệp của trình cập nhật và khôi phục.
+
+### So sánh hai lần khởi động máy thử
+
+Dùng hai bản sao ARM64 cô lập từ cùng một ảnh, một bản chạy 21233 trước
+khi chuyển và một bản khởi động lại sau khi chuyển sang 21436 có chữ ký.
+Ở cùng thời điểm sau khởi động (60 và 90 giây), chạy
+`guest-forward capture > baseline.json` trên 21233 và
+`guest-forward compare < baseline.json` trên máy còn lại. Chỉ chuyển bản
+ghi tương ứng. Vẫn cần dấu máy thử, mã băm bản ký và dữ liệu giả như trên.
+Bản ghi không chứa thông báo trạng thái, giá trị môi trường hay khóa.
+
+Mỗi dòng ghi tên và trạng thái unit cũ, tên và trạng thái unit mới rồi
+kết quả. Các trường lần lượt là trạng thái nạp, hoạt động, trạng thái con,
+kết quả, điều kiện và mã thoát. Với mẫu unit chỉ kiểm tra tệp. So sánh 61
+unit đổi tên và bốn unit cập nhật giữ nguyên. Có thể chấp nhận cùng lỗi
+cài đặt có sẵn nếu tệp khớp từng bản và systemd không yêu cầu nạp lại.
+Thiếu unit, lỗi mới, tăng số lần khởi động lại hoặc mất chẩn đoán đều
+không đạt. Vẫn kiểm tra bản sao lưu và dữ liệu từng người. Dùng `verify`
+để kiểm tra sức khỏe tuyệt đối. Máy thử không thay thế kiểm tra trên đèn.
+
+Máy thử 21233 phải có bốn mô hình khuôn mặt của Eyes. Khi chạy `keep`,
+sao chép riêng các mô hình này cùng những mô hình mắt khác có trong danh
+mục nếu đã cài. Đối chiếu kích thước và SHA-256 với danh mục tích hợp
+và từ chối nếu bản ký ghi thông tin khác. Nguồn phải là tệp thường hoặc
+liên kết chính xác tới kho mô hình. Giữ nguyên bản gốc. Dùng bản sao máy
+thử mới cho lần diễn tập này.

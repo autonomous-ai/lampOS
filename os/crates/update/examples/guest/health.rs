@@ -1,5 +1,7 @@
 //! Read-only proof after reboot of a full lamp guest. Never replace hardware
 //! units or quote status text, journal lines, or bus messages in the report.
+#[path = "delta.rs"]
+pub mod delta;
 use pai_bus::Bus;
 use pai_msgs::{Health, Level};
 use pai_robot_file::{PARTS_DIR, Part, RobotFile};

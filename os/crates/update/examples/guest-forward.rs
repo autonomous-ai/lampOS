@@ -118,6 +118,14 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
     mounts(0, false)?;
     programs::stage(root, &guest.build, &guest.files)?;
     programs::verify(root, &guest.build)?;
+    if old
+        .state
+        .installed
+        .as_ref()
+        .is_some_and(|b| b.sequence == 21233)
+    {
+        programs::eyes(root, &guest.build, true)?;
+    }
     records::write_whole(
         &path,
         &serde_json::to_vec(&old).map_err(|_| "baseline encoding")?,
@@ -158,15 +166,27 @@ fn baseline(guest: &Guest) -> Result<Baseline, String> {
     Ok(old)
 }
 
-fn verify(guest: &Guest) -> Result<(), String> {
+fn verify(guest: &Guest, compare: bool) -> Result<(), String> {
     let old = baseline(guest)?;
     if boot()? == old.boot || guest.records.peek_state().installed.as_ref() != Some(&old.candidate)
     {
         return Err("no reboot into the signed candidate".into());
     }
     programs::verify(Path::new("/"), &guest.build)?;
+    if old
+        .state
+        .installed
+        .as_ref()
+        .is_some_and(|b| b.sequence == 21233)
+    {
+        programs::eyes(Path::new("/"), &guest.build, false)?;
+    }
     mounts(0, true)?;
-    let health = health::verify();
+    let health = if compare {
+        health::delta::compare(&old)
+    } else {
+        health::verify()
+    };
     if let Err(reason) = &health {
         eprintln!("product health: {reason}");
     }
@@ -231,9 +251,11 @@ fn main() -> Result<(), String> {
             Ok(())
         }
         Some("keep") => keep(&mut Guest::open()?),
-        Some("verify") => verify(&Guest::open()?),
+        Some("capture") => health::delta::capture(),
+        Some("compare") => verify(&Guest::open()?, true),
+        Some("verify") => verify(&Guest::open()?, false),
         Some("restore") => restore(&mut Guest::open()?),
-        _ => Err("expected preflight, keep, verify or restore".into()),
+        _ => Err("expected preflight, capture, keep, compare, verify or restore".into()),
     }
 }
 
