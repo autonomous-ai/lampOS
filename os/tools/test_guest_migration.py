@@ -159,13 +159,29 @@ class Bench(unittest.TestCase):
         self.write("migration-reversed.json", dict(
             phase=phase, release=self.envelope, old=dict(installed=self.old)))
 
+    def retired(self):
+        return dict(version=1, sequence=21600, phase="Reversed", items=[], secret=[0]*32,
+                    people=dict(scopes={}, days=None, mirror=None, faces=None))
+
+    def test_retry_requires_second_reversed_write(self):
+        self.reversal("Switch")
+        for change in (dict(items=[{}]), dict(secret=[1]*32), dict(accounts="seal"),
+                       dict(people=dict(self.retired()["people"], scopes={"a": {}})),
+                       dict(version=2)):
+            self.write("rename-data.json", dict(self.retired(), **change))
+            with self.subTest(field=next(iter(change))), patch.object(
+                    m.os.path, "lexists", side_effect=lambda p: Path(p).name == "rename-data.json"):
+                with self.assertRaisesRegex(ValueError, "unfinished data reversal"):
+                    guest_retry.retry(21233, self.pin, "late-cut")
+        self.run_command.assert_not_called()
+
     def test_retry_each_baseline_after_early_and_committed_cuts(self):
         for seq, phase in [(21233, "Programs"), (21434, "Switch")]:
             self.old["sequence"] = seq
             self.write("state.json", dict(installed=self.old))
             self.reversal(phase)
             if phase == "Switch":
-                self.write("rename-data.json", dict(phase="Reversed", sequence=21600))
+                self.write("rename-data.json", self.retired())
             self.run_command.reset_mock()
             with patch.object(m.os.path, "lexists", side_effect=lambda p: Path(p).name == "rename-data.json"
                               and phase == "Switch"):
@@ -218,7 +234,7 @@ class Bench(unittest.TestCase):
         with self.assertRaises(ValueError):
             guest_retry.retry(21233, self.pin, "a")
         for phase, seq in [("Committed", 21600), ("Reversed", 21599), ("Withdrawing", 21600)]:
-            self.write("rename-data.json", dict(phase=phase, sequence=seq))
+            self.write("rename-data.json", dict(self.retired(), phase=phase, sequence=seq))
             with patch.object(m.os.path, "lexists", side_effect=lambda p: Path(p).name == "rename-data.json"), \
                     self.assertRaises(ValueError):
                 guest_retry.retry(21233, self.pin, "a")
