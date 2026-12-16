@@ -1,6 +1,6 @@
 # Lamp tools for MCP agents
 
-Run `lamp-mcp` on the computer that hosts your agent. It opens one connection to the robot’s [developer bridge](../reference/services.md) using [physical-ai](../python/README.md). This package supplies the familiar 37 `lamp_*` names. The kit’s separate `pai mcp` command exposes the general topic and service catalog.
+Run `lamp-mcp` on the computer that hosts your agent. It opens one connection to the robot’s [developer bridge](../reference/services.md) using [physical-ai-sdk](../python/README.md). This package supplies the familiar 37 `lamp_*` names. The kit’s separate `pai mcp` command exposes the general topic and service catalog.
 
 ## Connect
 
