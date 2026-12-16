@@ -38,7 +38,12 @@ def private_unit(name, key):
     return f"{base}@{tag}.{kind}"
 
 
-def units(key):
+def unit_template(name):
+    base, marker, suffix = name.partition("@")
+    return base + "@." + suffix.rsplit(".", 1)[-1] if marker else name
+
+
+def units(key, unit_map):
     def names(command, state):
         rows = run(
             "systemctl",
@@ -58,17 +63,30 @@ def units(key):
             if n.startswith(("lamp-", "lampos-", "lampos.", "pai-", "pai."))
         )
 
+    # The updater ships under the same names on both sides of the rename.
+    catalog = (
+        set(unit_map)
+        | set(unit_map.values())
+        | {
+            "lamp-update.service",
+            "lamp-update-apply.service",
+            "lamp-update-back.service",
+            "lamp-update-back.timer",
+        }
+    )
     return {
         "enabled": product(names("list-unit-files", "enabled,enabled-runtime")),
         "active": product(names("list-units", "active")),
-        "failed": len(product(names("list-units", "failed"))),
+        "failed": sum(
+            unit_template(n) in catalog for n in names("list-units", "failed")
+        ),
     }
 
 
 def renamed(name, mapping):
     if "@" in name:
-        base, instance = name.split("@", 1)
-        template = base + "@." + instance.rsplit(".", 1)[-1]
+        _, instance = name.split("@", 1)
+        template = unit_template(name)
         if template in mapping:
             return mapping[template].split("@")[0] + "@" + instance
     return mapping.get(name, name)
@@ -196,11 +214,11 @@ def read_tasks(path):
         return json.loads(snapshot)
 
 
-def capture(root, phase, key, previous=None):
+def capture(root, phase, key, previous, unit_map):
     after = phase == "after"
     prefix = "pai" if after else "lamp"
     target = "pai.target" if after else "lampos.target"
-    result = units(key)
+    result = units(key, unit_map)
     now = time.time_ns() // 1_000_000
     uptime = time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1_000_000
     entered = (
