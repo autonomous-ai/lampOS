@@ -40,7 +40,7 @@ pub const FORMAT: &str = "lampos-skills/1";
 /// The folder install writes the product skills into, and the only one a
 /// round places them in: a lamp-skills unit with another `--dir` (a lamp's
 /// own, as lamp-4ace's) is not install's, and is left alone.
-pub const FOLDER: &str = "/var/lib/lampOS/skills";
+pub const FOLDER: &str = "/var/lib/pai/skills";
 /// The largest bundle read: today's six skills are about 30 KB.
 pub const MOST_BYTES: u64 = 1024 * 1024;
 /// At most this many files in one bundle.
@@ -347,7 +347,7 @@ fn read_no_link(path: &Path) -> io::Result<Vec<u8>> {
 /// `--state-dir`: one name a line, written whole (`write_whole`, 0644) and
 /// read never through a link. A lamp without it has none: an updater from
 /// before it never reads it, and one after reads its absence as empty.
-pub const ON: &str = "/var/lib/lampos-skills-state/on";
+pub const ON: &str = "/var/lib/pai-skills-state/on";
 
 /// Whether a `skill.toml` turns its skill on: its top-level `enabled`, true
 /// when it has none (lamp-skills' default).

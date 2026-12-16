@@ -135,6 +135,11 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Khi cài mới, tên tệp đơn vị lấy từ chính tệp nhúng. Bản đổi tên tạo tài khoản `pai` và `pai-memory`, cài
+`pai.conf` và giữ hai slice gốc của trình cập nhật. Bộ đọc kiểm tra đường dẫn
+cấu hình, kế hoạch đặt lại và mô hình theo tên trong bản phát hành. Bộ ghi
+chỉ ghi theo bố cục đã cài. Kênh, khóa, hồ sơ và đường dẫn trình cập nhật giữ nguyên.
+
 Bộ đọc chấp nhận đường dẫn cũ `/opt/lampOS/<part>/…/lamp-*` và đường dẫn
 mới `/opt/pai/<part>/…/pai-*`. Trình cập nhật vẫn ở `/opt/lampOS/update`.
 Đơn vị kích hoạt và dịch vụ tương ứng phải dùng cùng bố cục. Khi sắp xếp
