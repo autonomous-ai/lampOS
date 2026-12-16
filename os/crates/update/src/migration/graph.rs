@@ -483,23 +483,24 @@ impl<'a> Graph<'a> {
         manager: &mut dyn Systemd,
         before_release: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
-        self.restore_inner(manager, before_release, false)
+        self.restore_inner(manager, before_release, None)
     }
 
     pub(super) fn restore_inner(
         &self,
         manager: &mut dyn Systemd,
         before_release: impl FnOnce() -> Result<(), String>,
-        copy_current: bool,
+        before_copy_back: Option<&mut dyn FnMut() -> Result<(), String>>,
     ) -> Result<(), String> {
         let root = &self.fence.root;
         let sequence = self.fence.sequence;
-        let initial = match transaction::restore_state(root, sequence)? {
+        let (initial, copying) = match transaction::restore_state(root, sequence)? {
             transaction::Restore::Done => return self.fence.finish(false, manager),
-            transaction::Restore::Committed => true,
+            transaction::Restore::Committed => (true, false),
+            transaction::Restore::Copying => (true, true),
             transaction::Restore::Resuming => {
                 self.fence.armed()?;
-                false
+                (false, false)
             }
         };
         self.fence.rearm(manager)?;
@@ -508,7 +509,10 @@ impl<'a> Graph<'a> {
             // side effect of testing whether the switch can be undone.
             self.walk(true, true, || Ok(()))?;
         }
-        if initial && copy_current {
+        if initial && let Some(prepare) = before_copy_back {
+            if !copying {
+                prepare()?;
+            }
             transaction::reverse::run(root, sequence, self.needs_accounts(), |_| Ok(()))?;
         }
         transaction::authorize_restore(root, sequence, self.needs_accounts())?;
@@ -1082,10 +1086,11 @@ mod tests {
                 assert_eq!(fs::read(setup.join("display-name")).unwrap(), b"after");
                 Ok(())
             },
-            true,
+            Some(&mut || Ok(())),
         )
         .unwrap();
-        job.restore_inner(&mut manager, || panic!(), true).unwrap();
+        job.restore_inner(&mut manager, || panic!(), Some(&mut || Ok(())))
+            .unwrap();
         assert!(job.fence.released().unwrap());
     }
 

@@ -6,6 +6,7 @@ mod held;
 mod mounts;
 mod payload;
 mod reserve;
+mod skills;
 mod starts;
 mod switch;
 use super::{admission, catalog};

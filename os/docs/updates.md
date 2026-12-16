@@ -4683,6 +4683,17 @@ bytes in private staging. It records the original settings and service
 inventory, stops both sets of writers, copies the stores under the barrier,
 checks each person's data, installs the settings and switches the service
 graph. The updater must restart with the expected mount permissions.
+
+The job checks the size and digest of the signed product skill bundle.
+While writers remain stopped, it compares each file in the verified copy
+with its receipt under `/var/lib/lampOS/skills`. A conflicting local edit
+or recorded deletion stops the switch. The job saves undo data, installs
+the signed files and checks every file and its new `/var/lib/pai/skills`
+digest before saving state and releasing writers. Undo runs before copying
+changes back. It restores only files that still match what the job wrote,
+so later edits and deletions survive. The job records ownership of staging
+files separately so a retry cannot remove another writer's file.
+
 Before staging, the job records activity separately from enablement for
 target members, independent units and installed gateways. Both directions
 start previously active triggers and the start directory before the target,

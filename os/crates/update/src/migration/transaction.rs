@@ -498,6 +498,7 @@ pub fn commit(root: &Path, sequence: u64) -> Result<(), String> {
 
 pub(super) enum Restore {
     Committed,
+    Copying,
     Resuming,
     Done,
 }
@@ -508,9 +509,8 @@ pub(super) fn restore_state(root: &Path, sequence: u64) -> Result<Restore, Strin
         return Err("restore requires a pinned graph".into());
     }
     match journal.phase {
-        Phase::Committed | Phase::CopyBack | Phase::Replacing | Phase::Pruning => {
-            Ok(Restore::Committed)
-        }
+        Phase::Committed => Ok(Restore::Committed),
+        Phase::CopyBack | Phase::Replacing | Phase::Pruning => Ok(Restore::Copying),
         Phase::Restoring | Phase::Withdrawing => Ok(Restore::Resuming),
         Phase::Reversed => Ok(Restore::Done),
         _ => Err("restore requires a committed switch".into()),

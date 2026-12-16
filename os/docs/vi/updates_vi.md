@@ -285,7 +285,20 @@ khi xác nhận. Tác vụ kiểm tra mã chương trình trong vùng riêng, l�
 hình và danh sách dịch vụ ban đầu, dừng cả hai nhóm tiến trình ghi, sao
 chép các kho khi đang chặn ghi, kiểm tra dữ liệu từng người rồi cài cấu
 hình và chuyển nhóm dịch vụ. Trình cập nhật phải khởi động lại với đúng
-quyền gắn kết. Trước khi chuẩn bị, tác vụ ghi riêng trạng thái hoạt động và
+quyền gắn kết.
+
+Tác vụ kiểm tra kích thước và mã băm của gói kỹ năng sản phẩm đã ký.
+Khi vẫn chặn ghi, tác vụ đối chiếu từng tệp trong bản sao đã xác minh
+với biên nhận tại `/var/lib/lampOS/skills`. Nếu tệp đã bị sửa gây xung
+đột hoặc tệp có biên nhận đã bị xóa, tác vụ dừng chuyển đổi. Tác vụ lưu
+dữ liệu hoàn tác, cài các tệp đã ký rồi kiểm tra từng tệp và mã băm mới
+tại `/var/lib/pai/skills` trước khi lưu trạng thái và cho phép ghi lại.
+Trước khi sao chép các thay đổi về kho cũ, tác vụ chỉ hoàn tác các tệp
+vẫn khớp với nội dung đã ghi, giữ nguyên các lần sửa và xóa sau đó.
+Tác vụ ghi riêng quyền sở hữu tệp tạm để khi thử lại không xóa tệp của
+tiến trình khác.
+
+Trước khi chuẩn bị, tác vụ ghi riêng trạng thái hoạt động và
 liên kết kích hoạt của các thành viên target, unit độc lập và cổng tác nhân
 đã cài. Cả hai chiều đều khởi động các bộ kích hoạt và thư mục khởi chạy đã
 hoạt động trước target, sau đó đến các dịch vụ. Điều kiện tạm thời trong

@@ -36,6 +36,10 @@ struct Job {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     failure: Option<String>,
     #[serde(default)]
+    skills: Vec<records::SkillBack>,
+    #[serde(default)]
+    skill_scratch_owned: bool,
+    #[serde(default)]
     held_units: Vec<String>,
     #[serde(default)]
     automatic_retry: bool,
@@ -148,6 +152,7 @@ impl Job {
         self.save(records, Phase::Programs)?;
         host::programs::stage(root, build, files.path())?;
         host::programs::verify(root, build)?;
+        let bundle = super::skills::read(files.path(), build)?;
         drop(files);
         approved(config, channel, records, self.release.as_bytes())?;
         if self.running != starts::capture(&self.baseline.independent(), manager)? {
@@ -168,12 +173,20 @@ impl Job {
         self.baseline.install(root, build, &mut next)?;
         host::programs::verify(root, build)?;
         approved(config, channel, records, self.release.as_bytes())?;
+        let (steps, backs) = super::skills::plan(root, &bundle, &mut next)?;
+        self.skills = backs;
+        self.skill_scratch_owned = true;
         self.save(records, Phase::Switch)?;
-        records
-            .save_state(&next)
-            .map_err(|_| "cannot save product state")?;
-        // Commit checks every copy and person again before releasing writers.
-        graph.finish(true, manager)?;
+        // First prove the exact private copy. Overlay the signed product
+        // files and persist their receipts before opening either writer.
+        graph.finish_with(true, manager, || {
+            super::skills::install(root, &steps, &bundle, &next)?;
+            self.skill_scratch_owned = false;
+            self.save(records, Phase::Switch)?;
+            records
+                .save_state(&next)
+                .map_err(|_| "cannot save product state".to_owned())
+        })?;
         super::mounts::verify(true)?;
         starts::start(
             root,
@@ -308,7 +321,7 @@ impl Job {
     }
 
     fn reverse(
-        &self,
+        &mut self,
         root: &std::path::Path,
         build: &Manifest,
         records: &Records,
@@ -316,16 +329,26 @@ impl Job {
     ) -> Result<(), String> {
         let sequence = build.sequence;
         let graph = self.baseline.graph(root, sequence)?;
+        let baseline = self.baseline.clone();
+        let old = self.old.clone();
         let settings = || {
-            self.baseline.restore(root, build)?;
+            baseline.restore(root, build)?;
             records
-                .save_state(&self.old)
+                .save_state(&old)
                 .map_err(|_| "cannot restore product receipt".to_owned())
         };
         if self.phase == Phase::Switch && transaction::restore_state(root, sequence).is_ok() {
             // A committed store must never be treated as an unfinished copy.
             // Stop writers and prove both sides before withdrawing anything.
-            graph.restore_inner(manager, settings, true)?;
+            let mut prepare = || {
+                if !self.skill_scratch_owned && !self.skills.is_empty() {
+                    super::skills::check_scratch(root, &self.skills)?;
+                    self.skill_scratch_owned = true;
+                    self.save(records, Phase::Switch)?;
+                }
+                super::skills::restore(root, &self.skills)
+            };
+            graph.restore_inner(manager, settings, Some(&mut prepare))?;
         } else if self.phase == Phase::Graph && transaction::before_copy(root, sequence).is_ok() {
             self.baseline.originals(root)?;
             graph.cancel_partial_fence(manager)?;
@@ -397,6 +420,8 @@ pub fn migrate(
         old,
         baseline,
         failure: None,
+        skills: vec![],
+        skill_scratch_owned: false,
         held_units: vec![],
         automatic_retry: true,
         isolating: false,
@@ -580,6 +605,8 @@ mod tests {
         let baseline = host::capture(&root, &old).unwrap();
         let mut job = Job {
             failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
             held_units: vec![],
             automatic_retry: true,
             isolating: false,
@@ -638,6 +665,8 @@ mod tests {
         let mut job = Job {
             phase: Phase::Switch,
             failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
             held_units: vec![],
             automatic_retry: true,
             isolating: false,
@@ -689,6 +718,8 @@ mod tests {
         records.save_state(&old).unwrap();
         let mut job = Job {
             failure: None,
+            skills: vec![],
+            skill_scratch_owned: false,
             held_units: vec![],
             automatic_retry: true,
             isolating: false,
