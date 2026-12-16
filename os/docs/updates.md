@@ -4757,6 +4757,13 @@ and reversal. SDK staging and refresh use the same checks for `/usr` and `/usr/l
 Both `/usr/local/lib` and `/usr/local/lib/pai` must reject group and other
 writes. The updater leaves the image permissions unchanged.
 
+The first switch downloads each program and the skill bundle into an
+anonymous file on the updater volume. Linux must support `O_TMPFILE` there.
+The updater verifies the signed size and digest before staging and again
+during installation. A process exit or reboot releases the downloads even
+before the first Programs receipt. Retry leaves unrelated `.gate-*` folders
+alone. Failure to open anonymous storage stops the job before fencing.
+
 Preflight and the switch require active `lampos.target` and
 `lamp-health.service` with `pai.target` inactive. The job checks again
 after staging, before it stops writers. This avoids waking an idle product

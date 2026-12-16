@@ -18,7 +18,7 @@ impl Asset<'_> {
         if self.model.is_some() { 0o644 } else { 0o755 }
     }
 
-    fn write(&self, dir: &File, payload: &File, opt: &File) -> io::Result<()> {
+    fn write(&self, dir: &File, payload: Payload<'_>, opt: &File) -> io::Result<()> {
         let mut out = File::from(at::openat(
             dir,
             self.file.name.as_str(),
@@ -28,7 +28,15 @@ impl Asset<'_> {
         if let Some(model) = self.model {
             copy_model(opt, model, &self.file, &mut out)?;
         } else {
-            checked(payload, &self.file, Some(&mut out), None)?;
+            match payload {
+                Payload::Directory(dir) => checked(dir, &self.file, Some(&mut out), None)?,
+                Payload::Anonymous(files) => {
+                    let input = files
+                        .get(&self.file.name)
+                        .ok_or_else(|| invalid("missing download"))?;
+                    checked_file(input, &self.file, Some(&mut out), None)?;
+                }
+            }
         }
         out.set_permissions(Permissions::from_mode(self.mode()))?;
         out.sync_all()
@@ -138,7 +146,7 @@ impl<'a> Tree<'a> {
         dir.sync_all()
     }
 
-    pub(super) fn populate(&self, dir: &File, payload: &File, opt: &File) -> io::Result<()> {
+    pub(super) fn populate(&self, dir: &File, payload: Payload<'_>, opt: &File) -> io::Result<()> {
         for (name, child) in &self.dirs {
             child.populate(&destination(dir, name, false)?, payload, opt)?;
         }

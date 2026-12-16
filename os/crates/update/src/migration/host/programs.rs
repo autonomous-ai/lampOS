@@ -12,7 +12,7 @@ use std::{
     collections::BTreeMap,
     ffi::OsStr,
     fs::{File, Permissions},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, Write},
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Component, Path},
 };
@@ -171,7 +171,7 @@ fn destination_at(
 fn checked(
     dir: &File,
     file: &manifest::File,
-    mut out: Option<&mut File>,
+    out: Option<&mut File>,
     required_mode: Option<u32>,
 ) -> io::Result<()> {
     let name = file.name.as_str();
@@ -185,6 +185,16 @@ fn checked(
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
     )?);
+    checked_file(&input, file, out, required_mode)
+}
+
+pub(in crate::migration) fn checked_file(
+    mut input: &File,
+    file: &manifest::File,
+    mut out: Option<&mut File>,
+    required_mode: Option<u32>,
+) -> io::Result<()> {
+    input.rewind()?;
     let meta = input.metadata()?;
     if !meta.is_file()
         || meta.len() != file.size
@@ -449,8 +459,14 @@ fn intent(build: &Manifest) -> io::Result<String> {
 }
 
 #[derive(Clone, Copy)]
+enum Payload<'a> {
+    Directory(&'a File),
+    Anonymous(&'a BTreeMap<String, File>),
+}
+
+#[derive(Clone, Copy)]
 enum Step<'a> {
-    Stage(&'a Path, u64),
+    Stage(Payload<'a>, u64),
     Verify,
     Restore,
 }
@@ -479,7 +495,7 @@ fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> 
             }
         }
         cleanup(&base, parts, &pending, &claim)?;
-        let Step::Stage(files, keep_free) = step else {
+        let Step::Stage(payload, keep_free) = step else {
             return Ok(());
         };
         // The download may live on a different filesystem. Count each
@@ -487,11 +503,10 @@ fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> 
         let space = at::fstatvfs(&base)?;
         let available = space.f_bavail.saturating_mul(space.f_frsize);
         capacity(parts, keep_free, available)?;
-        let payload = anchor(files)?;
         fill(&base, parts, &pending, &claim, |work| {
             for part in parts {
                 part.tree
-                    .populate(&destination(work, &part.name, false)?, &payload, &opt)?;
+                    .populate(&destination(work, &part.name, false)?, payload, &opt)?;
             }
             Ok(())
         })?;
@@ -561,17 +576,29 @@ fn capacity(parts: &[Part<'_>], keep_free: u64, available: u64) -> io::Result<()
 
 /// Caller supplies the directory containing the authenticated release's binaries.
 pub fn stage(root: &Path, build: &Manifest, files: &Path) -> Result<(), String> {
-    stage_with_reserve(root, build, files, 0)
+    let dir = anchor(files).map_err(|e| format!("open program directory: {e}"))?;
+    replay(
+        root,
+        build,
+        &plan(build)?,
+        Step::Stage(Payload::Directory(&dir), 0),
+    )
+    .map_err(|e| format!("stage programs: {e}"))
 }
 
 pub(in crate::migration) fn stage_with_reserve(
     root: &Path,
     build: &Manifest,
-    files: &Path,
+    files: &BTreeMap<String, File>,
     keep_free: u64,
 ) -> Result<(), String> {
-    replay(root, build, &plan(build)?, Step::Stage(files, keep_free))
-        .map_err(|e| format!("stage programs: {e}"))
+    replay(
+        root,
+        build,
+        &plan(build)?,
+        Step::Stage(Payload::Anonymous(files), keep_free),
+    )
+    .map_err(|e| format!("stage programs: {e}"))
 }
 
 pub fn verify(root: &Path, build: &Manifest) -> Result<(), String> {

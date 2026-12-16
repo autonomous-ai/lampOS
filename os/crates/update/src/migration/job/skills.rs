@@ -13,14 +13,23 @@ use std::{collections::BTreeMap, fs, path::Path};
 const OLD: &str = "/var/lib/lampOS/skills";
 const BAD: &str = "cannot verify signed product skills";
 
-pub(super) fn read(dir: &Path, build: &Manifest) -> Result<Bundle, String> {
+pub(super) fn read(files: &BTreeMap<String, fs::File>, build: &Manifest) -> Result<Bundle, String> {
+    use std::io::{Read, Seek};
+    let mut input = files.get(product::BUNDLE).ok_or(BAD)?;
+    input.rewind().map_err(|_| BAD)?;
+    let mut bytes = Vec::new();
+    input
+        .take(product::MOST_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| BAD)?;
+    if bytes.len() as u64 > product::MOST_BYTES {
+        return Err(BAD.into());
+    }
     let file = build
         .files
         .iter()
         .find(|f| f.name == product::BUNDLE)
         .ok_or(BAD)?;
-    let bytes =
-        regular_file::read(&dir.join(product::BUNDLE), product::MOST_BYTES).map_err(|_| BAD)?;
     if bytes.len() as u64 != file.size || manifest::sha256_hex(&bytes) != file.sha256 {
         return Err(BAD.into());
     }
@@ -258,9 +267,10 @@ mod tests {
         });
         let path = root.join(product::BUNDLE);
         fs::write(&path, b"wrong").unwrap();
-        assert!(read(&root, &build).is_err());
+        let files = BTreeMap::from([(product::BUNDLE.to_owned(), fs::File::open(&path).unwrap())]);
+        assert!(read(&files, &build).is_err());
         fs::write(&path, &bytes).unwrap();
-        let bundle = read(&root, &build).unwrap();
+        let bundle = read(&files, &build).unwrap();
         let old = root.join(&OLD[1..]);
         for (n, file) in bundle.files.iter().enumerate() {
             // Mix already current and older recorded defaults.

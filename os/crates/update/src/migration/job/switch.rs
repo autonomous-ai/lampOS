@@ -152,9 +152,9 @@ impl Job {
         approved(config, channel, records, self.release.as_bytes())?;
         self.parents.record_units(root, &graph)?;
         self.save(records, Phase::Programs)?;
-        host::programs::stage_with_reserve(root, build, files.path(), config.keep_free)?;
+        host::programs::stage_with_reserve(root, build, &files, config.keep_free)?;
         host::programs::verify(root, build)?;
-        let bundle = super::skills::read(files.path(), build)?;
+        let bundle = super::skills::read(&files, build)?;
         drop(files);
         approved(config, channel, records, self.release.as_bytes())?;
         super::runtime::admit(root, manager)?;
