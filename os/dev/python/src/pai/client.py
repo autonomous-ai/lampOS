@@ -1471,10 +1471,10 @@ class Lamp:
         package and the websockets it runs on go with the program, in its folder, which the
         bridge's bootstrap puts on sys.path before the library it carries (apps.rs, BOOT): the
         program imports them. Not with a program that has a robot or websockets folder of its own,
-        nor past the 5 MiB. {"lamp": its version or None, "shipped": this version or None, "why"
+        nor past the 5 MiB. {"robot": its version or None, "shipped": this version or None, "why"
         when it is older and wasn't shipped}; with "files" to send when shipped."""
         lamps = lamps_library(self.server_info.get("metadata") or {}, urlsplit(self.url).netloc)
-        said: dict[str, Any] = {"lamp": lamps, "shipped": None}
+        said: dict[str, Any] = {"robot": lamps, "shipped": None}
         if not _older(lamps, _OWN_VERSION):
             return said
         if any(path.split("/", 1)[0] in ("pai", "websockets") for path in files):

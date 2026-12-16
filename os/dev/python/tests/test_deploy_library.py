@@ -50,7 +50,7 @@ def test_a_lamp_with_an_older_library_gets_this_one_and_the_program_imports_it(t
             "websockets/sync/client.py"} <= set(sent)
     assert not [path for path in sent if not path.endswith((".py", "py.typed")) or "__pycache__" in path]
     assert base64.b64decode(sent["pai/client.py"]) == (Path(pai.__file__).parent / "client.py").read_bytes()
-    assert (done["library"]["lamp"], done["library"]["shipped"], done["files"]) == ("0.1.23", pai.__version__, 1)
+    assert (done["library"]["robot"], done["library"]["shipped"], done["files"]) == ("0.1.23", pai.__version__, 1)
     assert done["library"]["shipped_files"] == len(sent) - 1
     assert f"{pai.__version__} True" in lines, lines  # this library, from the program's own folder
 

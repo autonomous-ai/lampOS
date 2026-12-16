@@ -32,5 +32,5 @@ class LampWarning(UserWarning):
 
 # A traceback names them as they are used: pai.UnknownTopic, not pai.errors.UnknownTopic.
 for _error in (LampError, NotConnected, Timeout, UnknownTopic, UnknownService, ServiceError, LampWarning):
-    _error.__module__ = "lamp"
+    _error.__module__ = "pai"
 del _error

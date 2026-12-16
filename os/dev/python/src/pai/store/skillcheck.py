@@ -75,7 +75,7 @@ class Report:
 
 @lru_cache(maxsize=1)
 def format_schema() -> dict[str, Any]:
-    text = resources.files("lamp.store").joinpath("skill-format.schema.json").read_text("utf-8")
+    text = resources.files(__package__).joinpath("skill-format.schema.json").read_text("utf-8")
     return json.loads(text)
 
 
