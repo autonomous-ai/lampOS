@@ -369,11 +369,13 @@ round, the updater checks whether to move it. This happens even without
    involved.
 
 A failed signature or freshness check leaves the feed alone. The updater
-leaves a masked or unreadable drop-in untouched. A failed read-back or
-reload restores the previous drop-in (removes the new one if none existed)
-and a failed reload triggers another reload after restoration. If the new
+never replaces an existing drop-in. If a regular file already occupies
+`zz-cdn-feed.conf`, it writes `zzz-lamp-update-cdn.conf` instead. A masked
+primary name or an occupied fallback when needed leaves the feed alone.
+A failed read-back or reload removes only the new override. After a failed
+reload the updater reloads again. If the new
 process cannot start, the loaded CDN line applies at the next start.
-Removing this drop-in and reloading systemd restores the installed line.
+Removing only the generated drop-in and reloading systemd restores the installed line.
 An applying service on GitHub stable will try migration again. When
 selecting a custom feed by hand, remove the migration drop-in too.
 The GitHub stable feed keeps being promoted until

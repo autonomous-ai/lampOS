@@ -37,6 +37,7 @@ pub const CDN: &str = pai_msgs::harness_hold::STABLE_FEED;
 /// The drop-in written beside lamp-update's unit. Removing it and
 /// `systemctl daemon-reload` puts the GitHub feed back.
 pub const DROP_IN: &str = "zz-cdn-feed.conf";
+const ALTERNATE: &str = "zzz-lamp-update-cdn.conf";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Moved {
@@ -155,28 +156,42 @@ pub fn move_to_cdn(
     );
     let folder = units.join(format!("{OWN_UNIT}.d"));
     let path = folder.join(DROP_IN);
-    let before = match fs::symlink_metadata(&path) {
-        Ok(meta) if meta.is_file() => match fs::read(&path) {
-            Ok(bytes) => Some(bytes),
-            Err(error) => {
-                return Moved::Kept(format!("{} cannot be read: {error}", path.display()));
-            }
-        },
+    // A local file may already use our preferred name. Keep all of its
+    // settings, including on success. Never overwrite either destination.
+    let path = match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => folder.join(ALTERNATE),
         Ok(_) => return Moved::Kept(format!("{} is not a regular file", path.display())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => path,
         Err(error) => return Moved::Kept(format!("{} cannot be checked: {error}", path.display())),
     };
-    let put_back = || match &before {
-        Some(bytes) => crate::records::write_whole(&path, bytes, 0o644),
-        None => fs::remove_file(&path),
+    // Publish a complete file without replacing a concurrent local edit.
+    let staged = folder.join(format!(".lamp-update-cdn-{}", std::process::id()));
+    let publish = || -> std::io::Result<()> {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        fs::create_dir_all(&folder)?;
+        let mut file = fs::File::create_new(&staged)?;
+        let result = (|| {
+            file.set_permissions(fs::Permissions::from_mode(0o644))?;
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+            fs::hard_link(&staged, &path)
+        })();
+        let _ = fs::remove_file(&staged);
+        result
     };
-    if let Err(error) = fs::create_dir_all(&folder)
-        .and_then(|()| crate::records::write_whole(&path, text.as_bytes(), 0o644))
-    {
-        let _ = put_back();
+    if let Err(error) = publish() {
         return Moved::Kept(format!("{} cannot be written: {error}", path.display()));
     }
-    let read_back = fs::read(&path).ok().as_deref() == Some(text.as_bytes())
+    let put_back = || {
+        if fs::read(&path).ok().as_deref() == Some(text.as_bytes()) {
+            fs::remove_file(&path)?;
+            crate::records::sync_folder(&folder)?;
+        }
+        Ok::<_, std::io::Error>(())
+    };
+    let read_back = crate::records::sync_folder(&folder).is_ok()
+        && fs::read(&path).ok().as_deref() == Some(text.as_bytes())
         && exec_start(units).as_deref().and_then(feed) == Some(CDN);
     if !read_back {
         let _ = put_back();
@@ -468,6 +483,36 @@ mod tests {
         assert!(matches!(moved, Moved::Kept(why) if why.contains("reload")));
         assert_eq!(tries, 2, "reloaded again once put back");
         assert!(!lamp.drop_in().exists());
+    }
+
+    #[test]
+    fn a_successful_reload_preserves_local_settings_and_removal_restores_github() {
+        let mut lamp = Lamp::on(GITHUB_STABLE);
+        let path = lamp.drop_in();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let previous = b"[Service]\nEnvironment=LOCAL=1\n";
+        fs::write(&path, previous).unwrap();
+        assert_eq!(lamp.run(GITHUB_STABLE), Moved::Moved);
+        assert_eq!(lamp.reloads, 1);
+        assert_eq!(feed(&exec_start(&lamp.units).unwrap()), Some(CDN));
+        assert_eq!(fs::read(&path).unwrap(), previous);
+        fs::remove_file(path.with_file_name(ALTERNATE)).unwrap();
+        assert_eq!(feed(&exec_start(&lamp.units).unwrap()), Some(GITHUB_STABLE));
+        assert_eq!(fs::read(&path).unwrap(), previous);
+    }
+
+    #[test]
+    fn neither_local_drop_in_is_overwritten_when_both_names_are_taken() {
+        let mut lamp = Lamp::on(GITHUB_STABLE);
+        let path = lamp.drop_in();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let other = path.with_file_name(ALTERNATE);
+        fs::write(&path, b"# first").unwrap();
+        fs::write(&other, b"# second").unwrap();
+        assert!(matches!(lamp.run(GITHUB_STABLE), Moved::Kept(_)));
+        assert_eq!(lamp.reloads, 0);
+        assert_eq!(fs::read(path).unwrap(), b"# first");
+        assert_eq!(fs::read(other).unwrap(), b"# second");
     }
 
     #[test]
