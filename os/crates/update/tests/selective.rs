@@ -277,6 +277,12 @@ mod tests {
 
 #[test]
 fn pending_photos_before_and_after_confirmation() -> Result<(), Box<dyn std::error::Error>> {
+    pending_photo(false, false)?;
+    pending_photo(true, false)?;
+    pending_photo(true, true)
+}
+
+fn pending_photo(rename: bool, reuse: bool) -> Result<(), Box<dyn std::error::Error>> {
     use pai_eyes::{photo::Unconfirmeds, who::People};
     use std::fs;
     let temp = tempfile::tempdir()?;
@@ -307,7 +313,36 @@ fn pending_photos_before_and_after_confirmation() -> Result<(), Box<dyn std::err
     gallery
         .remember("Confirmed", confirmed.prints(), 2)
         .map_err(|_| "confirm")?;
-    assert!(gallery.forget("Confirmed").map_err(|_| "forget")?.forgot);
+    let mut current = "Confirmed";
+    if rename {
+        let id = gallery.id_of(current);
+        gallery
+            .remember_one_replacing("Changed", confirmed.prints(), 3, true, false)
+            .map_err(|_| "rename")?;
+        current = "Changed";
+        assert!(gallery.id_of(current) == id && id.is_some());
+    }
+    if reuse {
+        let prior = fs::read(&path)?;
+        gallery
+            .remember("Confirmed", confirmed.prints(), 4)
+            .map_err(|_| "duplicate")?;
+        assert!(gallery.forget(current).is_err());
+        assert!(fs::read(&path)? == prior);
+        // Reuse the original name with a different print. Forgetting this
+        // second person must not take the original pending photograph.
+        gallery
+            .remember("Confirmed", vec![vec![-0.2; 128]], 4)
+            .map_err(|_| "reuse")?;
+        assert!(
+            gallery
+                .forget("Confirmed")
+                .map_err(|_| "forget reuse")?
+                .forgot
+        );
+        assert_eq!(Unconfirmeds::open(path.clone()).len(), 2);
+    }
+    assert!(gallery.forget(current).map_err(|_| "forget")?.forgot);
     assert!(Unconfirmeds::open(path).names() == ["Other"]);
     assert!(photos.names() == ["Other"]);
     Ok(())

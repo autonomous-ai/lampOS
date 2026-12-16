@@ -51,7 +51,40 @@ pub(super) fn forget(live: &People, name: &str) -> Result<()> {
     if unsearched > 0 {
         return Err("retained face record unreadable".into());
     }
-    crate::photo::Unconfirmeds::forget_retained(&file, name)?;
+    // A pending photo has no ID. Confirmation keeps its print and a
+    // subsequent rename carries the old name as an alias. An alias alone
+    // is not evidence when another person has since taken that name.
+    crate::photo::Unconfirmeds::forget_retained(&file, |pending, print| {
+        let original = pai_msgs::known::person_id(pending);
+        let claims = |p: &Person| {
+            same_name(&p.name, pending)
+                || p.id.as_ref() == Some(&original)
+                || p.aliases.iter().any(|a| same_name(a, pending))
+        };
+        let Some(person) = target else {
+            if same_name(pending, name) && live.people.iter().any(claims) {
+                return Err(io::Error::other("pending name already claimed"));
+            }
+            return Ok(same_name(pending, name));
+        };
+        if !claims(person) {
+            return Ok(false);
+        }
+        let exact = |p: &Person| p.prints.iter().any(|held| held == print);
+        let mut owners = live.people.iter().filter(|p| claims(p) && exact(p));
+        if let Some(owner) = owners.next() {
+            if owners.next().is_some() {
+                return Err(io::Error::other("ambiguous retained photo"));
+            }
+            return Ok(std::ptr::eq(owner, person));
+        }
+        // A later enrolment may have replaced all prints. Require both
+        // the original by-name ID and an uncontested name in that case.
+        if matches(pending, None) && live.people.iter().filter(|p| claims(p)).count() == 1 {
+            return Ok(true);
+        }
+        Err(io::Error::other("unknown retained photo owner"))
+    })?;
     File::open(&dir)?.sync_all()?;
     match fs::symlink_metadata(&file) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
