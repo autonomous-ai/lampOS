@@ -15,7 +15,7 @@ from .gaps import unavailable
 
 STATES = {
     "presence": ("room/presence", "world/state"),
-    "light": ("light/state",),
+    "light": ("light/state", "light/drawn"),
     "mood": ("mood/state",),
     "robot": ("voice/state", "robot/pause", "privacy/state", "voice/mute"),
     "air": ("air/state",),
@@ -90,7 +90,13 @@ class Stream:
                 if topic == "world/state" and isinstance(value, dict):
                     value = {k: value[k] for k in ("people_in_view", "facing_lamp") if k in value}
                 parts[topic] = _without_media(value)
-            result[key] = next(iter(parts.values())) if len(STATES[name]) == 1 else parts
+            if name == "light":
+                # One light, as before: what the ring draws (light/drawn), else its base setting
+                # (light/state); both carry on, colour and level.
+                drawn = parts.get("light/drawn")
+                result[key] = drawn if drawn is not None else parts.get("light/state")
+            else:
+                result[key] = next(iter(parts.values())) if len(STATES[name]) == 1 else parts
         return result
 
     def start(self, extra=()):

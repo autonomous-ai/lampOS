@@ -143,10 +143,10 @@ def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):
 
     @server.tool()
     async def robot_stop() -> str:
-        """Release this session's light. The kit cannot stop this caller's motion or speech yet."""
+        """Release this session's light. The kit cannot stop this caller's motion or speech yet, so those go on."""
         action()
         await asyncio.to_thread(lights.release)
-        gaps.unavailable("caller-owned motion and speech stop. This session's light was released")
+        return "light released; motion and speech cannot be stopped from the kit yet"
 
     async def say(request):
         answer = await asyncio.to_thread(lamp.call, "voice/say", request, timeout=330)
