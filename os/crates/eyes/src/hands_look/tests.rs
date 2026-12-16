@@ -266,3 +266,123 @@ fn the_hand_is_said_on_hands_tracked_only_while_a_hand_is_wanted() {
     assert!(look.tracked.is_some());
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// A sender named in the kernel's place: on Linux only a datagram the kernel
+/// named as this very process is renamed (so the kernel did pass its
+/// credentials); elsewhere the kernel names nobody and the test stands in.
+fn named_as(unit: &'static str, uid: u32) -> pai_bus::Namer {
+    Box::new(move |kernel: Option<&pai_bus::caller::Caller>| {
+        let this = if cfg!(target_os = "linux") {
+            kernel.is_some_and(|kernel| kernel.pid == std::process::id())
+        } else {
+            kernel.is_none()
+        };
+        this.then(|| pai_bus::caller::Caller {
+            pid: std::process::id(),
+            uid,
+            unit: Some(unit.to_owned()),
+        })
+    })
+}
+
+/// The eyes on a bus of their own, `humans/hands/wanted` read as if each
+/// message came from `unit` as `uid`; and pai-control's publisher.
+fn wanted_from(unit: &'static str, uid: u32, folder: &Path) -> (HandsLook, Publisher) {
+    let bus = Bus::new(folder.join("bus")).unwrap();
+    let out = HandsLook::bus_with(&bus, |bus| {
+        bus.subscribe_from_naming(
+            HandsWanted::TOPIC,
+            WANTED_SUBSCRIBER,
+            HandsWanted::TYPE,
+            HandsWanted::WRITERS,
+            named_as(unit, uid),
+        )
+    })
+    .unwrap();
+    let control = bus
+        .publisher_declared(HandsWanted::TOPIC, &HandsWanted::declaration(), "control")
+        .unwrap();
+    let look = HandsLook {
+        wait: Duration::from_millis(50),
+        ..HandsLook::new(folder.join("none.sock"), Some(out))
+    };
+    (look, control)
+}
+
+#[test]
+fn a_hand_is_wanted_only_when_lamp_control_says_so() {
+    assert_eq!(
+        HandsWanted::WRITERS,
+        &[pai_bus::Writer::new("pai-control.service", "pai")]
+    );
+    let folder = std::env::temp_dir().join(format!("hands-wanted-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    // Another part in the bus's group, with pai-control's own words: refused,
+    // never read, and the eyes look for no hand.
+    for (unit, uid) in [("pai-skills.service", 990), ("pai-control.service", 0)] {
+        let (mut look, mut other) = wanted_from(unit, uid, &folder.join(unit));
+        other
+            .publish_json(1, &HandsWanted { wanted: true })
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        look.read_bus();
+        assert!(!look.wants_hand(), "{unit} as {uid}");
+        let refused = look
+            .out
+            .as_ref()
+            .and_then(|out| out.wanted.as_ref())
+            .map(|wanted| wanted.refused());
+        assert_eq!(refused, Some(1), "{unit} as {uid}");
+    }
+    // pai-control's service as lampos, where that user exists: taken.
+    if let Some(uid) = pai_bus::caller::uid_named("pai") {
+        let (mut look, mut control) =
+            wanted_from("pai-control.service", uid, &folder.join("control"));
+        control
+            .publish_json(1, &HandsWanted { wanted: true })
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        look.read_bus();
+        assert!(look.wants_hand());
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_lamp_npu_that_never_answers_holds_a_look_for_one_wait_in_all() {
+    let folder = std::env::temp_dir().join(format!("hands-hung-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    // A socket that takes each connection and never answers.
+    let socket = folder.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let asks = Arc::new(AtomicUsize::new(0));
+    let counted = asks.clone();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { break };
+            counted.fetch_add(1, Ordering::SeqCst);
+            held.push(stream);
+        }
+    });
+    let wait = Duration::from_millis(200);
+    let mut look = HandsLook::on_socket(socket, wait);
+    // A hand wanted and a face near: two squares, two palm asks, before this
+    // each waited for in full (400 ms); now the look's one wait for both.
+    look.set_wanted(true);
+    let frame = grey_frame();
+    let began = Instant::now();
+    look.look(Some(&frame), &[near_face()], Some(0), 0.25, 0);
+    let took = began.elapsed();
+    assert!(took < wait + Duration::from_millis(120), "{took:?}");
+    assert_eq!(
+        asks.load(Ordering::SeqCst),
+        1,
+        "the second ask was out of time"
+    );
+    let line = look.report(Instant::now() + REPORT_EVERY).unwrap();
+    assert!(line.contains("palm out of time 1"), "{line}");
+    let _ = std::fs::remove_dir_all(&folder);
+}

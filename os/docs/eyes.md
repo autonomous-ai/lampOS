@@ -3271,11 +3271,19 @@ desk video below, the thumbs-up's rules said 1.9 an hour and the point's 12
 - **After the body is told.** The hands run at the end of the look, after
   the face's place is sent to the body, so a face to follow is never late
   for them; the look's next frame waits for them instead (a few
-  milliseconds of CPU and up to three asks of the NPU, each within 150 ms).
+  milliseconds of CPU and up to four asks of the NPU, two palm squares and
+  two hands, all within one 150 ms deadline: an ask with no time left is
+  not sent and counted `out of time`, so a hung pai-npu holds a look at
+  most 150 ms however many asks it has, before the breakers open and after,
+  on each 30 s probe). At pai-npu's `hot` the palm and the hand get two
+  runs each 2 s (npu.md), fewer than a gesture's looks (four or five in a
+  row, each with a palm and a hand): while it is hot, no gesture can be
+  said.
 - **The journal**, once a minute after a look that searched: `pai-eyes:
   hands: N of M looks searched, P palms, H hands; gestures said: ...; NPU
-  failures: ...; CPU a searching look p50 ... ms, p95 ... ms; NPU asks p50
-  ... ms`.
+  failures: ... (an op's refusals, failures, open breaker and `out of
+  time`); CPU a searching look p50 ... ms, p95 ... ms; NPU asks p50 ...
+  ms`.
 - **Measured offline** (`lamp-vision-evals/data/gestures-baseline-20261215`,
   the same models in float on the Mac and `tools/gestures/lamp_rules.py`,
   this judging in Python, its numbers set on HaGRID's dev split and half the

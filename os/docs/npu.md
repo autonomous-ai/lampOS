@@ -573,7 +573,9 @@ Store serves them).
   after the run, one thread and one frame in flight, the watchdog. **Their
   own heat budget,** each: two runs each 250 ms at `ok`, 500 ms at `warm`
   and 2 s at `hot` (the eyes look at most four times a second, for at most
-  two places and two hands, and only while someone is near).
+  two places and two hands, and only while someone is near). At `hot` that
+  is fewer runs than a gesture's looks, so no gesture is said while the
+  lamp is hot (eyes.md, "Gestures").
 
 ### When the NPU doesn't work (`faces`, `mesh`, `print`, `gaze`, `palm`, `hand`, `asd_visual`, `asd_audio`)
 
