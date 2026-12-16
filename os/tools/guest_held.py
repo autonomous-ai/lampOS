@@ -8,6 +8,7 @@ from pathlib import Path
 import select
 import shutil
 import signal
+import socket
 import sqlite3
 import stat
 import struct
@@ -108,21 +109,22 @@ def live_parts():
     return parts
 
 
-def reported():
+def reported(schedule=False):
     receipt = guest.read(HELD)
     health = subprocess.run([str(guest.UPDATER), "migration-health"], capture_output=True, timeout=30)
     require(health.returncode == 1, "unexpected health exit")
     report = json.loads(health.stdout)
     require(report["status"] == "held" and not os.path.lexists(guest.RECORDS / cuts.ACTIVE),
             "not held")
+    expected = [UNIT, "lamp-schedule.service"] if schedule else [UNIT]
     for obj in (receipt, report):
         require(obj["automatic_retry"] is False and isinstance(obj["held_units"], list)
-                and UNIT in obj["held_units"] and isinstance(obj["failure"], str)
+                and all(unit in obj["held_units"] for unit in expected) and isinstance(obj["failure"], str)
                 and obj["failure"].strip(), "unreported hold")
-    for unit in (UNIT, "pai-memory.service"):
+    for unit in expected + [name.replace("lamp-", "pai-", 1) for name in expected]:
         state = subprocess.run(["systemctl", "is-active", unit], capture_output=True, timeout=15)
         require(state.returncode in (3, 4) and state.stdout.strip() in (b"inactive", b"failed"),
-                "memory writer not stopped")
+                "held writer not stopped")
 
 
 @contextmanager
@@ -178,6 +180,102 @@ def stop_fenced(proc, fd):
         os.close(watch)
 
 
+SCHEDULE = Path("/var/lib/pai-schedule/store/schedule.sqlite3")
+RESERVE = guest.RECORDS / ".migration-reserve"
+
+
+def schedule_call(request):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stream:
+        stream.settimeout(5)
+        stream.connect("/run/pai-schedule/call.sock")
+        stream.sendall(json.dumps(request).encode() + b"\n")
+        with stream.makefile("rb") as response:
+            line = response.readline(8193)
+    require(line.endswith(b"\n") and len(line) <= 8192, "bad schedule reply")
+    result = json.loads(line)
+    require(result["ok"] is True, "schedule refused fixture")
+    return result
+
+
+def add_reminder(nonce):
+    state = schedule_call(dict(op="status"))
+    guard = dict(store_id=state["store_id"], revision=state["revision"], request_id=nonce)
+    result = schedule_call(dict(op="set", guard=guard, text="Synthetic recovery reminder",
+                                when=dict(kind="at", day="tomorrow", time="12:00", zone="UTC")))
+    require(result["store_id"] == state["store_id"] and result["revision"] > state["revision"],
+            "missing durable reminder")
+
+
+def reminder_proof(nonce, source=SCHEDULE, scratch="/run"):
+    with tempfile.TemporaryDirectory(dir=scratch) as folder:
+        db = Path(folder) / source.name
+        for suffix in ("", "-wal", "-journal"):
+            part = source.with_name(source.name + suffix)
+            if not suffix or part.exists():
+                require(part.resolve(strict=True) == part and part.is_file(), "bad schedule store")
+                shutil.copyfile(part, db.with_name(db.name + suffix))
+        with closing(sqlite3.connect(db)) as con:
+            require(con.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "bad schedule")
+            raw, = con.execute("SELECT snapshot FROM state WHERE singleton=1").fetchone()
+        items = [item for item in json.loads(raw)["items"] if item["request_id"] == nonce]
+        require(len(items) == 1 and items[0]["text"] == "Synthetic recovery reminder",
+                "post-switch reminder missing")
+        return guest.sha(json.dumps(items[0], sort_keys=True).encode())
+
+
+def evidence(nonce, trees, reminder):
+    # Compare again across a cold boot without exposing paths or the receipt.
+    proof = guest.sha(json.dumps([nonce, trees, reminder, guest.digest(HELD)], sort_keys=True).encode())
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip().replace("-", "")
+    return dict(proof=proof, boot=boot, reminder=True)
+
+
+def observe(person, schedule=False):
+    reported(schedule)
+    require(present(OLD, person) and not present(LIVE, person), "forgotten person restored")
+    return dict(parts=live_parts(), product=cuts.product(), reported=True, stopped=True,
+                preserved=True, forgotten=True, automatic_retry=False)
+
+
+def reboot(fields, baseline):
+    nonce = fields["nonce"]
+    observed = observe("cut-" + nonce[:16], schedule=True)
+    proof = evidence(nonce, (snapshot(OLD), snapshot(LIVE)), reminder_proof(nonce))
+    cuts.event("recover", **fields, **observed, **proof, baseline=baseline, rebooted=True)
+
+
+def stop_copy(proc, fd, work):
+    # Slot 1 is created only after slot 0 was copied and checked. Require
+    # another slot still to come so the fault cannot land after staging.
+    data = guest.read(guest.RECORDS / cuts.DATA)
+    last = work / str(len(data["items"]) - 1)
+    require(data["phase"] == "CopyBack" and len(data["items"]) >= 3
+            and not os.path.lexists(work), "not a fresh copy-back")
+    deadline = time.monotonic() + 180
+    proc.send_signal(signal.SIGCONT)
+    while not os.path.lexists(work / "1"):
+        require(proc.poll() is None and time.monotonic() < deadline, "copy did not start")
+        time.sleep(0.001)
+    proc.send_signal(signal.SIGSTOP)
+    _, status = os.waitpid(proc.pid, os.WUNTRACED)
+    if not os.WIFSTOPPED(status):
+        proc.returncode = os.waitstatus_to_exitcode(status)
+        raise ValueError("copy already exited")
+    require(os.path.lexists(work / "0") and not os.path.lexists(last)
+            and not cuts.changes(fd), "missed mid-copy fault")
+
+
+def receipt_written(pin, prior):
+    # Read before releasing any test allocation. An old or pending receipt
+    # must never be counted as a successful emergency write.
+    if not HELD.is_file() or HELD.is_symlink() or os.path.lexists(guest.RECORDS / cuts.ACTIVE):
+        return False
+    job = guest.read(HELD)
+    return (guest.sha(job["release"].encode()) == pin and job["old"]["installed"] == prior
+            and job["automatic_retry"] is False and UNIT in job["held_units"]
+            and bool(job["failure"]) and not os.path.lexists(RESERVE))
+
+
 def attempt(command, identity, manifest, fields, fault):
     pin, prior, target = identity
     require(not os.path.lexists(HELD), "stale hold")
@@ -188,29 +286,52 @@ def attempt(command, identity, manifest, fields, fault):
     require(guest.committed(manifest, pin) == prior, "wrong predecessor")
     fixture(LIVE, person, False)
     require(present(OLD, person) and not present(LIVE, person), "forget not exercised")
+    exhaust = fault in cuts.EXHAUSTION
+    if exhaust:
+        add_reminder(fields["nonce"])
     undo = [str(guest.UPDATER), "migrate-back", "--release-sha256", pin]
     with cuts.child(undo) as (proc, fd):
         steps = ["republished"]
-        if fault == "changed":
+        if fault == "changed" or exhaust:
             steps.append("copyback")
         cuts.stop_at(proc, fd, steps, identity, True)
         if fault == "changed":
             # Change the source only after the updater has sealed its bytes.
             fixture(LIVE, "new-" + fields["nonce"][:16], True)
+        elif exhaust:
+            stop_copy(proc, fd, Path(f"/var/lib/.pai-rename-{target['sequence']}/return"))
         else:
             stop_fenced(proc, fd)
         before = snapshot(OLD), snapshot(LIVE)
+        extra = {}
+        if exhaust:
+            require((RESERVE / "blocks").stat().st_blocks * 512 >= 48 * 1024**2
+                    and all((RESERVE / str(i)).is_file() for i in range(256)),
+                    "missing emergency allocation")
+            reminder = reminder_proof(fields["nonce"])
         cuts.event("boundary", **fields)
-        guard = {"changed": nullcontext, "space": limited_space,
+        guard = {"blocks": faults.full, "inodes": faults.inodes, "changed": nullcontext, "space": limited_space,
                  "unreadable": lambda: faults.damaged("republished", target["sequence"])}[fault]
         with guard() as verify:
+            if exhaust:
+                fs = os.statvfs(guest.RECORDS)
+                require((fs.f_ffree == 0 and fs.f_bavail > 0) if fault == "inodes"
+                        else (fs.f_bavail == 0 and fs.f_ffree > 0), "ambiguous exhaustion")
+                require(not cuts.changes(fd), "copy advanced before exhaustion")
             proc.send_signal(signal.SIGCONT)
             status = proc.wait(timeout=1800)
             if verify:
                 verify()
+            if exhaust:
+                if not receipt_written(pin, prior):
+                    cuts.event("held", **fields, status=status, enospc=fault,
+                               receipt_under_pressure=False, product=cuts.product())
+                    return
+                extra = dict(enospc=fault, receipt_under_pressure=True)
         require(status > 0, "rollback unexpectedly completed")
-        reported()
+        observed = observe(person, schedule=exhaust)
         require(before == (snapshot(OLD), snapshot(LIVE)), "held files changed")
-        require(present(OLD, person) and not present(LIVE, person), "forgotten person restored")
-        cuts.event("held", **fields, status=status, parts=live_parts(), product=cuts.product(), reported=True,
-                   stopped=True, preserved=True, forgotten=True, automatic_retry=False)
+        if exhaust:
+            require(reminder == reminder_proof(fields["nonce"]), "reminder changed")
+            extra.update(evidence(fields["nonce"], before, reminder))
+        cuts.event("held", **fields, status=status, **observed, **extra)

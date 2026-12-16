@@ -58,13 +58,16 @@ def recovered(pin, prior, step):
 
 
 def stages(case):
-    return ("cut",) if dict(cuts.cases())[case][1] == "held" else STAGES
+    _, route, _, fault = dict(cuts.cases())[case]
+    if route == "held":
+        return ("cut", "recover") if fault in cuts.EXHAUSTION else ("cut",)
+    return STAGES
 
 
 def inside(stage, case, pin, nonce):
     fields = key(case, pin, nonce)
     require(stage in stages(case), "invalid stage")
-    baseline, _, step, _ = dict(cuts.cases())[case]
+    baseline, route, step, _ = dict(cuts.cases())[case]
     if stage == "audit":
         # This observer boots from a third disk. It sees both powered-down
         # guests read-only and keeps the private receipts off the serial line.
@@ -80,6 +83,9 @@ def inside(stage, case, pin, nonce):
     require(guest.synthetic() == "lamp-f3a7", "wrong guest")
     if stage == "cut":
         cuts.attempt(case, pin, nonce)
+    elif route == "held":
+        import guest_held
+        guest_held.reboot(fields, baseline)
     elif stage == "recover":
         cuts.event("recover", **fields, baseline=baseline, **recovered(pin, baseline, step))
     else:
@@ -132,6 +138,7 @@ def run_row(case, pin, folder, driver, seen):
     sequence = None
     matched = False
     snapshot = None
+    first_boot = None
     for stage in stages(case):
         iso = folder / stage
         seed(iso, stage, case, pin, nonce)
@@ -143,7 +150,7 @@ def run_row(case, pin, folder, driver, seen):
         names = [stage]
         if stage == "cut":
             names = ["boundary"] if fault == "power" else ["boundary", "injected"]
-        if route == "held":
+        if route == "held" and stage == "cut":
             names = ["boundary", "held"]
         rows = events(output, fields, names + ["host"])
         host = rows.pop()
@@ -159,24 +166,40 @@ def run_row(case, pin, folder, driver, seen):
             sequence = rows[0]["sequence"]
             require(type(sequence) is int and sequence > 21525
                     and all(r["sequence"] == sequence for r in rows), "different release")
+            if baseline == 21233 and fault == "power":
+                require(rows[0].get("both_agents") is True, "missing both stock agents")
             if fault != "power":
                 require(type(rows[-1]["status"]) is int and rows[-1]["status"] > 0,
                         "no job failure observed")
+                if route == "held" and fault in cuts.EXHAUSTION:
+                    require(rows[-1]["enospc"] == fault and rows[-1]["receipt_under_pressure"] is True,
+                            "missing exhaustion proof")
                 sample = rows[-1]["product"]
                 check_product(sample, "legacy")
-                if route == "held":
-                    require(all(rows[-1]["parts"].get(name) is True
-                                for name in ("voice", "light", "expression", "body")), "missing live part")
-                    require(sample["pending"] is False and rows[-1]["automatic_retry"] is False
-                            and all(rows[-1][k] is True for k in
-                                    ("reported", "stopped", "preserved", "forgotten")),
-                            "missing held evidence")
-                    return dict(**fields, disk=disk, sequence=sequence, retry=False, held=True, ok=True)
                 if route == "incomplete":
                     require(sample["pending"] is True, "incomplete undo not exercised")
         require(host["disk"] == disk, "guest replaced")
         if stage != "cut":
             require(rows[0]["baseline"] == baseline, "different baseline")
+        if route == "held":
+            row = rows[-1]
+            check_product(row["product"], "legacy")
+            require(all(row["parts"].get(name) is True
+                        for name in ("voice", "light", "expression", "body")), "missing live part")
+            require(row["product"]["pending"] is False and row["automatic_retry"] is False
+                    and all(row[k] is True for k in ("reported", "stopped", "preserved", "forgotten")),
+                    "missing held evidence")
+            if fault in cuts.EXHAUSTION:
+                require(row["reminder"] is True and re.fullmatch("[0-9a-f]{64}", row["proof"]),
+                        "missing reminder or receipt")
+                require(re.fullmatch("[0-9a-f]{32}", row["boot"]), "invalid boot")
+                if stage == "cut":
+                    first_boot = row["boot"]
+                    snapshot = row["proof"]
+                    continue
+                require(row["proof"] == snapshot and row["rebooted"] is True
+                        and row["boot"] != first_boot, "held state did not survive reboot")
+            return dict(**fields, disk=disk, sequence=sequence, retry=False, held=True, ok=True)
         if stage == "recover":
             check_product(rows[0]["product"], "legacy")
             require(rows[0]["ok"] is True and rows[0]["product"]["pending"] is False,

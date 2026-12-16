@@ -4,6 +4,7 @@ import errno
 import os
 from pathlib import Path
 import stat
+import time
 import subprocess
 import tempfile
 
@@ -45,6 +46,32 @@ def full():
             raise ValueError("disk did not fill")
         require(offset > 0, "already full")
         yield lambda: None
+
+
+@contextlib.contextmanager
+def inodes():
+    # Only on the small-inode disposable fixture. Stop on block pressure
+    # instead of crediting it as inode exhaustion.
+    root = entry.RECORDS
+    require(root.resolve(strict=True) == root and root.stat().st_dev == Path("/").stat().st_dev,
+            "unexpected inode volume")
+    fs = os.statvfs(root)
+    require(0 < fs.f_ffree <= 65536 and fs.f_bavail * fs.f_frsize >= 128 * 1024**2,
+            "outside inode fixture budget")
+    deadline = time.monotonic() + 120
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        for index in range(65537):
+            require(time.monotonic() < deadline, "inode fixture timed out")
+            try:
+                with open(os.path.join(work, str(index)), "xb"):
+                    pass
+            except OSError as error:
+                fs = os.statvfs(root)
+                require(error.errno == errno.ENOSPC and fs.f_ffree == 0
+                        and fs.f_bavail > 0 and index > 0, "not inode exhaustion")
+                yield lambda: None
+                return
+        raise ValueError("inode budget exceeded")
 
 
 @contextlib.contextmanager

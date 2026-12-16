@@ -63,7 +63,11 @@ inventory alone does not prove the fault occurred or that the retry completed.
 
 After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
 bench media above. Never run these faults on a lamp. In `os/tools` run
-`python3 guest_cuts.py plan` for 276 cases. Each baseline has 12 forward
+`python3 guest_cuts.py plan` for 280 cases. Run the 38 power cuts on 21233
+first, one per journal boundary. Require executable Hermes and OpenClaw
+wrappers and both gateway unit files before switching. The boundary event
+must include `both_agents=true`. Neither gateway has to be running.
+Each baseline has 12 forward
 and 26 undo publications crossed with four faults. Across both baselines
 `python3 guest_cuts.py unsupported` lists 36 excluded cells with no remaining
 operation after kept or outcome. Only power cuts apply there. Distinguish
@@ -109,7 +113,7 @@ For manual ISO preparation, use
    The installed updater must admit and complete the switch again. A
    successful retry never clears an inventory difference.
 
-The six `held` cases run **cut only**. Each baseline exercises an unreadable
+Six of the ten `held` cases run **cut only**. Each baseline exercises an unreadable
 live database, a source changed after CopyBack sealing and insufficient
 copy-back space (about 6 MiB available, below the 8 MiB journal minimum).
 Inject unreadable and low-space faults on the first journal open after
@@ -126,6 +130,18 @@ lamp-body.service. The light ring runs inside Voice. Within three seconds,
 require an advancing `light/state` sequence from the same ring publisher,
 even when the light is intentionally off. Relay only `boundary`, `held` and the host attestation. Keep the
 reason and private receipt local. Preserve the disk without a retry boot.
+
+The four `held-copyback-blocks` and `held-copyback-inodes` rows across
+both baselines run `cut` then `recover` only. After switching, set a synthetic
+Schedule reminder for noon UTC tomorrow (trusted clock required). Stop
+after the first slot has copied and the second has started, before the final
+slot. Check 48 MiB and 256 reserve inodes. Require ENOSPC separately for
+blocks (at most 16 GiB free) and inodes (at most 65,536 free inodes and at
+least 128 MiB available). Read the matching held receipt **before** releasing
+the filler. Require both Memory and Schedule held. Reboot the same disk,
+require a different boot ID and compare the combined digest of both memory
+trees, the reminder and the receipt. Recheck service and forgotten-person
+evidence. Never retry migration. Keep the original receipt inside the guest.
 
 Relay only complete `PAI-CUT ` JSON lines to stdout. After shutdown append
 one such line with `event=host`, `case`, `nonce`, `envelope_sha256`, `stage`,

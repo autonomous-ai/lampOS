@@ -65,7 +65,11 @@ mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần th
 
 Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có thể bỏ đi,
 với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
-`python3 guest_cuts.py plan` để liệt kê 276 trường hợp. Mỗi bản gốc có
+`python3 guest_cuts.py plan` để liệt kê 280 trường hợp. 38 lượt đầu ngắt điện
+tại từng mốc nhật ký của bản 21233 với cả Hermes và OpenClaw. Kiểm tra
+tệp chạy và dịch vụ gateway của cả hai trước khi chuyển, ghi
+`both_agents=true` trong sự kiện boundary. Không yêu cầu bật gateway.
+Mỗi bản gốc có
 12 lần ghi khi chuyển và 26 lần ghi khi quay lại, mỗi lần xét bốn loại lỗi.
 `python3 guest_cuts.py unsupported` liệt kê riêng 36 trường hợp không còn
 thao tác để gây lỗi sau kept hoặc outcome. Chỉ ngắt điện tại hai mốc này.
@@ -107,7 +111,7 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
 4. `retry` dùng chính đĩa vừa kiểm tra và cùng bản đã ký. Trình cập nhật phải
    chấp nhận và chuyển thành công. Mọi khác biệt đã ghi vẫn cần xem xét.
 
-Riêng sáu trường hợp `held` chỉ chạy bước `cut`. Mỗi bản gốc thử cơ sở dữ
+Sáu trong mười trường hợp `held` chỉ chạy bước `cut`. Mỗi bản gốc thử cơ sở dữ
 liệu đang dùng không đọc được, thay đổi nguồn sau khi ghi CopyBack và thiếu
 chỗ sao chép lại (để trống khoảng 6 MiB, dưới mức tối thiểu 8 MiB). Chỉ gây lỗi không đọc được hoặc thiếu chỗ khi mở nhật ký sau khi đã chặn
 ghi, cả hai dịch vụ bộ nhớ đều dừng và giao dịch vẫn ở Committed. Không
@@ -121,6 +125,18 @@ lamp-body.service hoạt động. Vòng đèn chạy trong Voice. Trong 3 giây,
 phải thấy số thứ tự `light/state` tăng từ cùng nguồn ring, kể cả khi
 người dùng tắt đèn. Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do
 hay biên nhận riêng. Giữ đĩa, không khởi động lại để thử lại.
+
+Bốn lượt `held-copyback-blocks` và `held-copyback-inodes` trên hai bản
+chỉ chạy `cut` rồi `recover`. Sau khi chuyển, tạo lời nhắc thử bằng Schedule
+(lúc 12 giờ UTC ngày mai, cần đồng hồ đáng tin cậy). Chờ sao chép xong
+mục đầu và bắt đầu mục thứ hai, trước mục cuối. Xác nhận vùng dự phòng
+48 MiB và 256 inode. Gây ENOSPC riêng cho khối (tối đa 16 GiB trống)
+hoặc inode (tối đa 65.536 inode trống, còn ít nhất 128 MiB). Đọc biên
+nhận held đúng phiên **trước** khi giải phóng phần chiếm chỗ. Xác nhận
+cả Memory và Schedule bị chặn. Khởi động lại chính đĩa đó, đối chiếu
+mã khởi động khác và mã băm tổng hợp không đổi của hai cây bộ nhớ,
+lời nhắc và biên nhận. Kiểm tra lại dịch vụ và người đã quên. Không
+chạy lại di chuyển. Giữ biên nhận gốc trong máy ảo.
 
 Chỉ chuyển các dòng JSON `PAI-CUT ` đầy đủ ra stdout. Sau khi tắt máy thêm
 một dòng có `event=host`, `case`, `nonce`, `envelope_sha256`, `stage`,

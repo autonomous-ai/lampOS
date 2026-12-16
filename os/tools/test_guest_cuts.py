@@ -26,7 +26,7 @@ class Cuts(unittest.TestCase):
     def test_cross_product_and_distinct_recovery_orders(self):
         rows = dict(c.cases())
         excluded = dict(c.cases(unsupported=True))
-        self.assertEqual((len(rows), len(excluded)), (276, 36))
+        self.assertEqual((len(rows), len(excluded)), (280, 36))
         self.assertFalse(rows.keys() & excluded.keys())
         for base in c.BASELINES:
             self.assertIn(f"{base}-incomplete-old-state-full", rows)
@@ -37,6 +37,110 @@ class Cuts(unittest.TestCase):
                         self.assertIn(f"{base}-{route}-{step}-{fault}", target)
         self.assertEqual(c.RESTORE[-3:], ("reversed", "retired", "outcome"))
         self.assertEqual(c.ROUTES["back"][1][1:4], c.COPY_BACK)
+
+    def test_customer_power_first(self):
+        rows = list(c.cases())
+        power = [row for row in rows if row[1][0] == 21233 and row[1][-1] == "power"]
+        self.assertEqual(len(power), 38)
+        self.assertEqual(rows[:38], power)
+        self.assertEqual([r[1][2] for r in power[:12]], list(c.FORWARD))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("openclaw", "hermes"):
+                wrapper = root / "usr/local/bin" / name
+                unit = root / "etc/systemd/system" / f"lamp-{name}-gateway.service"
+                for file in (unit, wrapper):
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.touch()
+                wrapper.chmod(0o755)
+                if name == "openclaw":
+                    with self.assertRaises(ValueError):
+                        c.customer_agents(root)
+            self.assertTrue(c.customer_agents(root))
+            unit.unlink()
+            with self.assertRaises(ValueError):
+                c.customer_agents(root)
+
+    def test_exhaustion_needs_receipt_and_same_disk_reboot(self):
+        def run(args, **kwargs):
+            _, stage, case, pin, nonce, _ = args
+            cut = stage == "cut"
+            host = dict(event="host", stage=stage, disk=DISK, offline=True, fresh=True, power_cut=False)
+            if bad == "disk" and not cut:
+                host["disk"] = PIN
+            row = dict(event="held" if cut else "recover", baseline=21233, sequence=21609, status=1,
+                       reported=True, stopped=True, preserved=True, forgotten=True, automatic_retry=False,
+                       parts=dict(voice=True, light=True, expression=True, body=True),
+                       product=dict(legacy="active", candidate="inactive", pending=False),
+                       reminder=bad != "reminder", receipt_under_pressure=bad != "late",
+                       enospc=fault if bad != "fault" else "unknown", rebooted=True,
+                       proof=DISK if bad == "proof" and not cut else PIN,
+                       boot=NONCE if cut or bad == "boot" else "b"*32)
+            records = ([dict(event="boundary", sequence=21609)] if cut else []) + [row, host]
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(case, pin, nonce)))
+                           + "\n" for item in records)
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        for fault in c.EXHAUSTION:
+            case = "21233-held-copyback-" + fault
+            for bad in ("late", "disk", "proof", "boot", "reminder", "fault", None):
+                with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+                    path = Path(tmp) / "case"
+                    if bad:
+                        with self.assertRaises(ValueError):
+                            matrix.run_row(case, PIN, path, "driver", set())
+                    else:
+                        result = matrix.run_row(case, PIN, path, "driver", set())
+                        self.assertTrue(result["held"])
+                        self.assertFalse(result["retry"])
+                        self.assertTrue((path / "recover.json").is_file())
+
+    def test_mid_copy_requires_started_and_unfinished_staging(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(held.os, "waitpid", return_value=(1, 0)), \
+                patch.object(held.os, "WIFSTOPPED", return_value=True), patch.object(c, "changes", return_value=[]), \
+                patch.object(held.guest, "read", return_value=dict(phase="CopyBack", items=[1, 2, 3])), \
+                patch.object(held.subprocess, "Popen") as proc:
+            for late in (False, True):
+                work = Path(tmp) / str(late)
+                def publish(sig):
+                    if sig == held.signal.SIGCONT:
+                        work.mkdir()
+                        for i in range(3 if late else 2):
+                            (work / str(i)).touch()
+                proc.send_signal.side_effect = publish
+                if late:
+                    with self.assertRaisesRegex(ValueError, "missed"):
+                        held.stop_copy(proc, 8, work)
+                else:
+                    held.stop_copy(proc, 8, work)
+
+    def test_held_receipt_must_match_and_reserve_be_released(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                patch.object(held, "HELD", Path(tmp) / "held"), patch.object(held, "RESERVE", Path(tmp) / "reserve"):
+            self.assertFalse(held.receipt_written(PIN, OLD))
+            held.HELD.write_text(json.dumps(dict(release="release", old=dict(installed=OLD),
+                failure="copy failed", automatic_retry=False, held_units=[held.UNIT])))
+            self.assertTrue(held.receipt_written(PIN, OLD))
+            self.assertFalse(held.receipt_written(PIN, NEW))
+            held.RESERVE.mkdir()
+            self.assertFalse(held.receipt_written(PIN, OLD))
+
+    def test_schedule_after_switch(self):
+        with patch.object(held, "schedule_call", side_effect=[
+                dict(store_id=NONCE, revision=1), dict(store_id=NONCE, revision=2)]) as call:
+            held.add_reminder(NONCE)
+            item = call.call_args.args[0]
+            self.assertEqual(item["guard"]["revision"], 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp).resolve() / "schedule.sqlite3"
+            row = dict(request_id=NONCE, text=item["text"])
+            with held.closing(held.sqlite3.connect(db)) as con:
+                con.execute("create table state(singleton integer, snapshot blob)")
+                con.execute("insert into state values(1, ?)", (json.dumps(dict(items=[row])).encode(),))
+                con.commit()
+            self.assertEqual(len(held.reminder_proof(NONCE, db, tmp)), 64)
+            with self.assertRaises(ValueError):
+                held.reminder_proof("other", db, tmp)
 
     def test_reverse_publications(self):
         def classify(phase, **extra):
@@ -94,9 +198,11 @@ class Cuts(unittest.TestCase):
 
     def test_held_no_retry_and_required_evidence(self):
         cases = [name for name, (_, route, _, _) in c.cases() if route == "held"]
-        self.assertEqual(len(cases), 6)
+        self.assertEqual(len(cases), 10)
         for case in cases:
-            self.assertEqual(matrix.stages(case), ("cut",))
+            fault = dict(c.cases())[case][-1]
+            expected = ("cut", "recover") if fault in c.EXHAUSTION else ("cut",)
+            self.assertEqual(matrix.stages(case), expected)
             with self.assertRaises(ValueError):
                 matrix.seed(Path("unused"), "retry", case, PIN, NONCE)
 
@@ -287,7 +393,7 @@ class Cuts(unittest.TestCase):
             matrix.events(b"PAI-CUT {}", fields, ["boundary"])
         with self.assertRaises(ValueError):
             matrix.events(b"", fields, ["boundary"])
-        for changed in ("disk", "snapshot", "power", "dark", "both", "drift", "none"):
+        for changed in ("agents", "disk", "snapshot", "power", "dark", "both", "drift", "none"):
             def run(args, **kwargs):
                 _, stage, case, pin, nonce, _ = args
                 host = dict(event="host", stage=stage, disk=DISK, offline=True,
@@ -297,7 +403,7 @@ class Cuts(unittest.TestCase):
                 if changed == "snapshot" and stage == "retry":
                     host["before_boot"] = DISK
                 row = dict(event="boundary" if stage == "cut" else stage,
-                           sequence=21609, baseline=21233, entries=22, integrity=True,
+                           sequence=21609, both_agents=changed != "agents", baseline=21233, entries=22, integrity=True,
                            tables=34, ok=stage != "audit" or changed != "drift")
                 row["product"] = dict(
                     legacy="inactive" if stage == "retry" or changed == "dark" else "active",

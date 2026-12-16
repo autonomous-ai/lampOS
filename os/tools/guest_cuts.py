@@ -4,6 +4,7 @@ import contextlib
 import ctypes
 import json
 import os
+from pathlib import Path
 import re
 import select
 import signal
@@ -40,11 +41,16 @@ ROUTES = {
 }
 
 
+EXHAUSTION = ("blocks", "inodes")
+
+
 def cases(unsupported=False):
+    # Preserve publication order within each route and keep the first
+    # customer cohort contiguous for the host launcher.
     for baseline in BASELINES:
-        for route, (_, steps) in ROUTES.items():
-            for step in steps:
-                for fault in FAULTS:
+        for fault in FAULTS:
+            for route, (_, steps) in ROUTES.items():
+                for step in steps:
                     if route == "incomplete" and fault != "full":
                         continue
                     terminal = step in ("kept", "outcome") and fault != "power"
@@ -53,8 +59,8 @@ def cases(unsupported=False):
                     name = f"{baseline}-{route}-{step}-{fault}"
                     yield name, (baseline, route, step, fault)
         if not unsupported:
-            for fault in ("unreadable", "changed", "space"):
-                step = "copyback" if fault == "changed" else "republished"
+            for fault in ("unreadable", "changed", "space", *EXHAUSTION):
+                step = "copyback" if fault in ("changed", *EXHAUSTION) else "republished"
                 yield f"{baseline}-held-{step}-{fault}", (baseline, "held", step, fault)
 
 
@@ -201,6 +207,15 @@ def product():
                 pending=os.path.lexists(entry.RECORDS / ACTIVE))
 
 
+def customer_agents(root):
+    for name in ("hermes", "openclaw"):
+        wrapper = root / "usr/local/bin" / name
+        unit = root / "etc/systemd/system" / f"lamp-{name}-gateway.service"
+        require(wrapper.is_file() and not wrapper.is_symlink() and os.access(wrapper, os.X_OK)
+                and unit.is_file() and not unit.is_symlink(), "missing stock agent")
+    return True
+
+
 def attempt(case, pin, nonce):
     from guest_faults import inject
     baseline, route, step, fault = dict(cases())[case]
@@ -222,6 +237,8 @@ def attempt(case, pin, nonce):
     entry.check_scope(manifest, host, pin)
     command = [str(entry.UPDATER), "migrate", *args]
     fields = dict(case=case, nonce=nonce, envelope_sha256=pin, sequence=target["sequence"])
+    if baseline == 21233 and fault == "power":
+        fields["both_agents"] = customer_agents(Path("/"))
     if route == "held":
         import guest_held
         return guest_held.attempt(command, identity, manifest, fields, fault)
