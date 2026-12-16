@@ -30,6 +30,10 @@ enum Phase {
     Reversing,
     Reversed,
     Committed,
+    // Only restore_verified can cross from Committed to Restoring. Keep
+    // this distinct from a failed pre-commit switch even during recovery.
+    Restoring,
+    Withdrawing,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -471,9 +475,125 @@ pub fn commit(root: &Path, sequence: u64) -> Result<(), String> {
     journal.save(root)
 }
 
+pub(super) enum Restore {
+    Committed,
+    Resuming,
+    Done,
+}
+
+pub(super) fn restore_state(root: &Path, sequence: u64) -> Result<Restore, String> {
+    let journal = Journal::load(root, sequence)?;
+    if journal.graph.is_none() {
+        return Err("restore requires a pinned graph".into());
+    }
+    match journal.phase {
+        Phase::Committed => Ok(Restore::Committed),
+        Phase::Restoring | Phase::Withdrawing => Ok(Restore::Resuming),
+        Phase::Reversed => Ok(Restore::Done),
+        _ => Err("restore requires a committed switch".into()),
+    }
+}
+
+// On replay an exact published copy may already be in its numbered slot.
+// Check the entire set before moving another entry, then check each one
+// again immediately before withdrawal. A changed copy stays where it is.
+fn verify_withdrawal(root: &Path, journal: &Journal) -> Result<(), String> {
+    journal.verify(root, false)?;
+    let work = scratch(root, journal.sequence);
+    let metadata = fs::symlink_metadata(&work).map_err(|_| "missing withdrawal stage")?;
+    if !metadata.is_dir() || metadata.mode() & 0o077 != 0 {
+        return Err("invalid withdrawal stage".into());
+    }
+    let mut staged = 0usize;
+    for (index, item) in journal.items.iter().enumerate() {
+        let live = rooted(root, &item.new)?;
+        let slot = work.join(index.to_string());
+        let expected = item.staged.ok_or("missing committed copy identity")?;
+        let path = match (id(&live)?, id(&slot)?) {
+            (Some(found), None) if found == expected => live,
+            (None, Some(found)) if journal.phase == Phase::Withdrawing && found == expected => {
+                staged += 1;
+                slot
+            }
+            _ => return Err("unexpected restore copy identity".into()),
+        };
+        if copy::receipt(&path, &journal.secret)? != item.seal {
+            return Err("restore copy changed".into());
+        }
+    }
+    let found = fs::read_dir(&work)
+        .and_then(|mut entries| entries.try_fold(0usize, |count, entry| entry.map(|_| count + 1)))
+        .map_err(|_| "cannot inspect withdrawal stage")?;
+    if found != staged {
+        return Err("unrecognized withdrawal contents".into());
+    }
+    Ok(())
+}
+
+fn verify_accounts(root: &Path, journal: &Journal, reverse: bool) -> Result<(), String> {
+    if let Some(expected) = &journal.accounts {
+        let locked = super::accounts::files::Locked::load(root, &journal.secret, false)?;
+        if &locked.seal != expected {
+            return Err("local account snapshot changed".into());
+        }
+        if journal.phase == Phase::Committed {
+            // Recovery accepts a prefix of old account files only after a
+            // restore decision. A freshly committed graph must still have all
+            // four files spelled in the new direction.
+            use super::accounts::{Accounts, Direction, remap};
+            let read = |name: &str| {
+                regular_file::read(&root.join("etc").join(name), 4 * 1024 * 1024)
+                    .map_err(|_| "cannot read committed account set")
+            };
+            let live = Accounts {
+                passwd: read("passwd")?,
+                group: read("group")?,
+                shadow: read("shadow")?,
+                gshadow: read("gshadow")?,
+            };
+            remap(&live, Direction::Reverse)?;
+        }
+        if reverse {
+            locked.apply(false, || Ok(()))?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn authorize_restore(
+    root: &Path,
+    sequence: u64,
+    needs_accounts: bool,
+) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+    if journal.graph.is_none() || journal.accounts.is_some() != needs_accounts {
+        return Err("restore requires the committed graph and identities".into());
+    }
+    match journal.phase {
+        Phase::Committed | Phase::Restoring => journal.verify(root, true)?,
+        Phase::Withdrawing => {}
+        _ => return Err("unexpected restore decision".into()),
+    }
+    verify_withdrawal(root, &journal)?;
+    verify_accounts(root, &journal, false)?;
+    if journal.phase == Phase::Committed {
+        journal.phase = Phase::Restoring;
+        journal.save(root)?;
+    }
+    Ok(())
+}
+
 /// Withdraw only a copy whose inode we durably identified before publication.
 /// Never overwrite a live tree or a backup. A second power cut is replayable.
 pub fn put_back(root: &Path, sequence: u64) -> Result<(), String> {
+    withdraw(root, sequence, None::<fn() -> Result<(), String>>)
+}
+
+pub(super) fn withdraw(
+    root: &Path,
+    sequence: u64,
+    before_release: Option<impl FnOnce() -> Result<(), String>>,
+) -> Result<(), String> {
     let mut journal = Journal::load(root, sequence)?;
     if journal.phase == Phase::Committed {
         return Err("cannot withdraw a committed store".into());
@@ -481,23 +601,46 @@ pub fn put_back(root: &Path, sequence: u64) -> Result<(), String> {
     if journal.phase == Phase::Reversed {
         return Ok(());
     }
-    journal.verify(root, false)?;
-    if journal.accounts.is_some() && journal.phase == Phase::Verified {
-        accounts(root, sequence, false, false)?;
+    let restoring = matches!(journal.phase, Phase::Restoring | Phase::Withdrawing);
+    if restoring != before_release.is_some() {
+        return Err("restore requires its independent recovery job".into());
     }
-    journal.phase = Phase::Reversing;
+    if restoring {
+        if journal.phase == Phase::Restoring {
+            journal.verify(root, true)?;
+        }
+        verify_withdrawal(root, &journal)?;
+        verify_accounts(root, &journal, true)?;
+        journal.phase = Phase::Withdrawing;
+    } else {
+        journal.verify(root, false)?;
+        if journal.accounts.is_some() && journal.phase == Phase::Verified {
+            accounts(root, sequence, false, false)?;
+        }
+        journal.phase = Phase::Reversing;
+    }
     journal.save(root)?;
     for (index, item) in journal.items.iter().enumerate().rev() {
         let live = rooted(root, &item.new)?;
         let stage = scratch(root, sequence).join(index.to_string());
         match (item.staged, id(&live)?, id(&stage)?) {
-            (Some(ours), Some(found), None) if found == ours => publish(&live, &stage)?,
+            (Some(ours), Some(found), None) if found == ours => {
+                if restoring && copy::receipt(&live, &journal.secret)? != item.seal {
+                    return Err("live copy changed during restore".into());
+                }
+                publish(&live, &stage)?;
+            }
             (Some(ours), None, Some(found)) if found == ours => {}
             (None, None, _) => {}
             _ => return Err("unexpected copy identity during recovery".into()),
         }
     }
-    journal.verify(root, false)?;
+    if let Some(restore) = before_release {
+        verify_withdrawal(root, &journal)?;
+        restore()?;
+    } else {
+        journal.verify(root, false)?;
+    }
     journal.phase = Phase::Reversed;
     journal.save(root)
 }
@@ -535,6 +678,37 @@ mod tests {
         )
         .unwrap();
         (dir, root)
+    }
+
+    #[test]
+    fn guest_restore_rechecks_person_proof_and_each_withdrawn_slot_on_replay() {
+        let (_tmp, root) = image();
+        prepare(&root, 17, 0).unwrap();
+        pin_graph(&root, 17, "g".repeat(64)).unwrap();
+        commit(&root, 17).unwrap();
+        let mut journal = Journal::load(&root, 17).unwrap();
+        let saved = std::mem::take(&mut journal.people);
+        journal.save(&root).unwrap();
+        assert!(authorize_restore(&root, 17, false).is_err());
+        assert!(put_back(&root, 17).is_err());
+        journal.people = saved;
+        journal.save(&root).unwrap();
+        authorize_restore(&root, 17, false).unwrap();
+        journal.phase = Phase::Withdrawing;
+        journal.save(&root).unwrap();
+        let index = journal
+            .items
+            .iter()
+            .position(|item| item.new == "var/lib/pai-memory")
+            .unwrap();
+        let slot = scratch(&root, 17).join(index.to_string());
+        publish(&root.join("var/lib/pai-memory"), &slot).unwrap();
+        authorize_restore(&root, 17, false).unwrap();
+        fs::write(slot.join("extra"), b"changed").unwrap();
+        assert!(authorize_restore(&root, 17, false).is_err());
+        assert!(withdraw(&root, 17, Some(|| panic!())).is_err());
+        assert!(root.join("var/lib/pai-eyes").exists());
+        assert!(slot.join("extra").exists());
     }
 
     #[test]

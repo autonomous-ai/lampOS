@@ -1367,7 +1367,7 @@ const HARNESS_DONE: &str = "harness-at-boot";
 /// Binaries a build carries that live in another part's folder: the voice
 /// starts its turn-end worker from its own (docs/endpoint-detection.md). A
 /// build without one is refused whole.
-pub(crate) const BESIDE: &[(&str, &[&str])] = &[("pai-voice", &["pai-turn-end"])];
+pub const BESIDE: &[(&str, &[&str])] = &[("pai-voice", &["pai-turn-end"])];
 
 /// Tools put beside a part when the build carries them, and left out, said
 /// once, when it does not: the factory's steps run the body's from the
@@ -1377,7 +1377,7 @@ pub(crate) const BESIDE: &[(&str, &[&str])] = &[("pai-voice", &["pai-turn-end"])
 /// from its own folder, and only when `LAMP_SAME_VOICE_MODEL` is set
 /// (docs/same-voice.md); a build from before it shipped must still install.
 /// A round puts them beside too when the build carries them (crate::round).
-pub(crate) const BESIDE_IF_CARRIED: &[(&str, &[&str])] = &[
+pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] = &[
     ("pai-body", &["pai-body-measure", "pai-body-mood"]),
     ("pai-voice", &["pai-same-voice"]),
 ];

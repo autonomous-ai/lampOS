@@ -209,3 +209,41 @@ fn the_eyes_optional_familiar_score_is_checked_without_repair() {
         assert_eq!(fs::read_dir(root).unwrap().count(), 1);
     }
 }
+
+#[test]
+fn live_reopen_can_rewrite_the_search_index_but_not_a_person_or_face() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    memory(root);
+    gallery(root, FIRST, SECOND);
+    let before = inspect(root, root, SECRET).unwrap();
+    let reopen = || Connection::open(root.join("memory-days.sqlite3")).unwrap();
+    reopen()
+        .execute_batch(include_str!("../../../../memory/src/days.sql"))
+        .unwrap();
+    let after = inspect(root, root, SECRET).unwrap();
+    assert_ne!(before, after);
+    assert_eq!(before.check_after_boot(&after), Ok(true));
+    assert_eq!(after.check_after_boot(&after), Ok(false));
+    let mut missing = after.clone();
+    missing.days = None;
+    assert!(before.check_after_boot(&missing).is_err());
+    let mut changed = after.clone();
+    changed.mirror = Some("different".into());
+    assert!(before.check_after_boot(&changed).is_err());
+    gallery(root, SECOND, FIRST);
+    assert!(
+        before
+            .check_after_boot(&inspect(root, root, SECRET).unwrap())
+            .is_err()
+    );
+    gallery(root, FIRST, SECOND);
+    reopen()
+        .execute("UPDATE entries SET text='replacement' WHERE rid=1", [])
+        .unwrap();
+    assert!(
+        before
+            .check_after_boot(&inspect(root, root, SECRET).unwrap())
+            .is_err()
+    );
+}

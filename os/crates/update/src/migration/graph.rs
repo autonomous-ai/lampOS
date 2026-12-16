@@ -2,7 +2,10 @@
 //! holds both the untouched originals and the as-yet unpublished entries.
 //! An entry is always on exactly one side of a no-replace rename. Recover
 //! from those identities, never by guessing whether a command ran.
-use super::{fence::Fence, transaction::publish};
+use super::{
+    fence::Fence,
+    transaction::{self, publish},
+};
 use crate::{manifest, records, regular_file, unit::activation, world::Systemd};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -128,6 +131,41 @@ impl<'a> Graph<'a> {
         })
     }
 
+    /// A verified older baseline predates this whole service. There is no
+    /// original to retire. Publish the alias and WantedBy link only into
+    /// vacant slots, and withdraw both on restore. Never infer this from a
+    /// missing file alone: replay needs the same baseline decision.
+    pub fn adding_service(mut self, old: &str) -> Result<Self, String> {
+        let new = self
+            .actions
+            .iter()
+            .find_map(|(name, action)| match action {
+                Action::Link(target) if name == old && name.ends_with(".service") => {
+                    Some(target.clone())
+                }
+                _ => None,
+            })
+            .ok_or(BAD)?;
+        if !self.actions.iter().any(|(name,action)| matches!(action,Action::File(text) if name==&new && text.lines().any(|s|s=="WantedBy=pai.target"))) {
+            return Err(BAD.into())
+        }
+        let wanted = format!("pai.target.wants/{new}");
+        if self.actions.iter().any(|(name, _)| name == &wanted) {
+            return Err(BAD.into());
+        }
+        let index = self
+            .actions
+            .iter()
+            .position(|(name, a)| name == old && matches!(a, Action::Save))
+            .ok_or(BAD)?;
+        self.actions.remove(index);
+        self.actions.insert(
+            self.actions.len() - 1,
+            (wanted, Action::Link(format!("../{new}"))),
+        );
+        Ok(self)
+    }
+
     /// All old unit texts must match the prior build or known local units
     /// approved by the caller. Reject unrelated files and overrides.
     fn stage(&self, approved: &BTreeMap<String, String>) -> Result<(), String> {
@@ -172,7 +210,11 @@ impl<'a> Graph<'a> {
                     records::write_whole(&slot, text.as_bytes(), 0o644).map_err(|_| invalid())?;
                 }
                 Action::Link(target) => {
-                    if name.contains('/') && identify(&live).map_err(|_| invalid())?.is_some() {
+                    let retired = self
+                        .actions
+                        .iter()
+                        .any(|(path, step)| path == name && matches!(step, Action::Save));
+                    if !retired && identify(&live).map_err(|_| invalid())?.is_some() {
                         return Err(invalid());
                     }
                     symlink(target, &slot).map_err(|_| invalid())?;
@@ -213,9 +255,14 @@ impl<'a> Graph<'a> {
         Ok(())
     }
 
-    fn replay(
+    fn replay(&self, forward: bool, cut: impl FnMut() -> Result<(), String>) -> Result<(), String> {
+        self.walk(forward, false, cut)
+    }
+
+    fn walk(
         &self,
         forward: bool,
+        verify_only: bool,
         mut cut: impl FnMut() -> Result<(), String>,
     ) -> Result<(), String> {
         let dir = self.fence.armed()?;
@@ -265,7 +312,7 @@ impl<'a> Graph<'a> {
             if identify(to)? == expected {
                 continue;
             }
-            if identify(from)? != expected || identify(to)?.is_some() {
+            if verify_only || identify(from)? != expected || identify(to)?.is_some() {
                 return Err(format!("replay /etc/systemd/system/{name}: {BAD}"));
             }
             publish(from, to).map_err(|e| format!("publish /etc/systemd/system/{name}: {e}"))?;
@@ -318,6 +365,40 @@ impl<'a> Graph<'a> {
         }
         self.replay(true, || Ok(()))?;
         manager.reload()
+    }
+
+    /// Explicit offline restore drill under the update lock. A normal failed
+    /// round must still refuse to reverse a commit. Verify before *any* graph
+    /// withdrawal and repeat the checks when resuming a cut.
+    /// The callback restores outer updater state and tmpfiles while both
+    /// graphs are stopped. It must be safe to retry after a power cut.
+    pub fn restore_verified(
+        &self,
+        manager: &mut dyn Systemd,
+        before_release: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let root = &self.fence.root;
+        let sequence = self.fence.sequence;
+        let initial = match transaction::restore_state(root, sequence)? {
+            transaction::Restore::Done => return self.fence.finish(false, manager),
+            transaction::Restore::Committed => true,
+            transaction::Restore::Resuming => {
+                self.fence.armed()?;
+                false
+            }
+        };
+        self.fence.rearm(manager)?;
+        if initial {
+            // A missing unit or an edited backup must not be repaired as a
+            // side effect of testing whether the switch can be undone.
+            self.walk(true, true, || Ok(()))?;
+        }
+        transaction::authorize_restore(root, sequence, self.needs_accounts())?;
+        self.replay(false, || Ok(()))?;
+        manager.reload()?;
+        manager.restart(crate::round::OWN_UNIT)?;
+        transaction::withdraw(root, sequence, Some(before_release))?;
+        self.fence.finish(false, manager)
     }
 
     /// Run from the independent migration job holding the update lock.
@@ -393,6 +474,36 @@ mod tests {
         )
         .unwrap();
         (tmp, graph, approved, dir)
+    }
+
+    #[test]
+    fn a_new_service_has_no_invented_original_and_never_overwrites_one() {
+        for absent in [true, false] {
+            let (_tmp, graph, mut approved, dir) = fixture();
+            let old = "lamp-control.service";
+            let graph = graph.adding_service(old).unwrap();
+            approved.remove(old);
+            let mut manager = Manager::default();
+            if !absent {
+                assert!(graph.prepare(&approved, 0, &mut manager).is_err());
+                assert_eq!(fs::read_to_string(dir.join(old)).unwrap(), old);
+                continue;
+            }
+            fs::remove_file(dir.join(old)).unwrap();
+            graph.prepare(&approved, 0, &mut manager).unwrap();
+            let link = dir.join("pai.target.wants/pai-control.service");
+            assert_eq!(
+                fs::read_link(&link).unwrap(),
+                Path::new("../pai-control.service")
+            );
+            assert_eq!(
+                fs::read_link(dir.join(old)).unwrap(),
+                Path::new("pai-control.service")
+            );
+            graph.finish(false, &mut manager).unwrap();
+            assert!(dir.join(old).symlink_metadata().is_err());
+            assert!(link.symlink_metadata().is_err());
+        }
     }
 
     #[test]
@@ -623,5 +734,128 @@ mod tests {
             assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "local");
             assert!(!dir.join(".lampos-rename-fence").exists());
         }
+    }
+
+    #[test]
+    fn guest_restore_accepts_only_the_reviewed_alias_and_replays_a_cut() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        assert!(job.restore_verified(&mut manager, || panic!()).is_err());
+        job.finish(true, &mut manager).unwrap();
+        for fault in [3, 4, 5, 6, 8] {
+            manager.fault = fault;
+            assert!(job.restore_verified(&mut manager, || panic!()).is_err());
+            assert!(dir.join(VOICE).is_symlink());
+            assert!(!job.fence.released().unwrap());
+        }
+        manager.fault = 7;
+        let result = job.restore_verified(&mut manager, || {
+            job.fence.armed()?;
+            assert_eq!(fs::read_to_string(dir.join(VOICE)).unwrap(), VOICE);
+            assert!(!job.fence.root.join("var/lib/pai-control").exists());
+            Err("interrupted outer restore".into())
+        });
+        assert_eq!(result.unwrap_err(), "interrupted outer restore");
+        assert!(!job.fence.released().unwrap());
+        assert!(job.finish(false, &mut manager).is_err());
+        manager.fault = 0;
+        job.restore_verified(&mut manager, || job.fence.armed().map(|_| ()))
+            .unwrap();
+        job.restore_verified(&mut manager, || panic!()).unwrap();
+        assert!(job.fence.released().unwrap());
+        assert_eq!(
+            fs::read_link(dir.join(LINK)).unwrap(),
+            Path::new("../lamp-voice.service")
+        );
+        assert!(job.fence.root.join("var/lib/lampos-control").is_dir());
+    }
+
+    #[test]
+    fn guest_restore_refuses_changed_original_copy_or_graph_even_after_authorization() {
+        for (changed, interrupted) in [
+            ("var/lib/lampos-control", false),
+            ("var/lib/pai-control", false),
+            ("var/lib/pai-control", true),
+            ("etc/systemd/system/pai-voice.service", false),
+        ] {
+            let (_tmp, job, approved, dir) = fixture();
+            let mut manager = Manager::default();
+            job.prepare(&approved, 0, &mut manager).unwrap();
+            job.finish(true, &mut manager).unwrap();
+            if interrupted {
+                manager.fail_restart = true;
+                assert!(job.restore_verified(&mut manager, || panic!()).is_err());
+                manager.fail_restart = false;
+            }
+            let mut path = job.fence.root.join(changed);
+            if path.is_dir() {
+                path.push("added");
+            }
+            fs::write(&path, "changed").unwrap();
+            assert!(job.restore_verified(&mut manager, || panic!()).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), "changed");
+            assert!(job.fence.root.join("var/lib/pai-control").is_dir());
+            if !interrupted {
+                assert!(dir.join(VOICE).is_symlink());
+            }
+            assert!(!job.fence.released().unwrap());
+        }
+    }
+
+    #[test]
+    fn guest_restore_checks_the_account_seal_then_returns_the_original_names() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_tmp, previous, approved, dir) = fixture();
+        let root = &previous.fence.root;
+        let job = Graph::new(
+            root,
+            17,
+            &[
+                ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
+                (VOICE, "pai-voice.service", "User=pai\nWantedBy=pai.target"),
+            ],
+            &[LINK],
+        )
+        .unwrap();
+        let old = crate::migration::accounts::Accounts {
+            passwd: b"lampos:x:996:990::/nonexistent:/bin/false\nlampos-memory:x:995:991::/nonexistent:/bin/false\n".to_vec(),
+            group: b"lampos:x:990:lampos-memory\nlampos-memory:x:991:\n".to_vec(),
+            shadow: b"lampos:!:21100::::::\nlampos-memory:*:21100::::::\n".to_vec(),
+            gshadow: b"lampos:!::lampos-memory\nlampos-memory:!::\n".to_vec(),
+        };
+        let etc = root.join("etc");
+        fs::write(etc.join("nsswitch.conf"), "passwd: files\ngroup: files\n").unwrap();
+        for (name, bytes) in [
+            ("passwd", &old.passwd),
+            ("group", &old.group),
+            ("shadow", &old.shadow),
+            ("gshadow", &old.gshadow),
+        ] {
+            fs::write(etc.join(name), bytes).unwrap();
+            fs::set_permissions(etc.join(name), fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        job.finish(true, &mut manager).unwrap();
+        let path = etc.join("group");
+        let new_group = fs::read(&path).unwrap();
+        assert!(new_group != old.group);
+        let mut edited = new_group.clone();
+        edited.extend_from_slice(b"# edited\n");
+        fs::write(&path, &edited).unwrap();
+        assert!(job.restore_verified(&mut manager, || panic!()).is_err());
+        assert!(fs::read(&path).unwrap() == edited);
+        assert!(dir.join(VOICE).is_symlink());
+        fs::write(&path, &old.group).unwrap();
+        assert!(job.restore_verified(&mut manager, || panic!()).is_err());
+        fs::write(&path, &new_group).unwrap();
+        job.restore_verified(&mut manager, || {
+            assert!(fs::read(&path).unwrap() == old.group);
+            assert!(fs::read(etc.join("passwd")).unwrap() == old.passwd);
+            job.fence.armed().map(|_| ())
+        })
+        .unwrap();
+        assert!(job.fence.released().unwrap());
     }
 }
