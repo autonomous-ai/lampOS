@@ -1741,13 +1741,18 @@ pub struct Counts {
     /// Seconds a line wanted whose frames had been let go undecoded: not
     /// read, rather than read short of frames.
     pub let_go: u64,
+    /// The longest catch-up of the minute ([`Cropper::line`], a line's
+    /// waiting frames decoded at once): how long it took, in microseconds,
+    /// and how many frames it decoded.
+    pub catch_up_us: u64,
+    pub catch_up_frames: u64,
 }
 
 impl Counts {
     /// The minute's line, numbers only.
     pub fn line(&self) -> String {
         format!(
-            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop{}{}{}), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records; {} looks without SPAN for no read; {} frames not decoded for no line, {} seconds read late as their line began, {} let go",
+            "{ENVIRONMENT}, last minute: {} frames cropped ({} dropped, {} undecoded, {:.1} ms a decode and crop{}{}{}), {} seconds read ({} yes, {} slots filled), {} reads skipped while the NPU was busy, {} cleared, {} aged, fell back for no sound {}, too few frames {}, the NPU {}; {} MFCC records; {} looks without SPAN for no read; {} frames not decoded for no line, {} seconds read late as their line began, {} let go, the longest catch-up {} frames in {:.1} ms",
             self.frames,
             self.dropped,
             self.undecoded,
@@ -1785,6 +1790,8 @@ impl Counts {
             self.not_decoded,
             self.read_late,
             self.let_go,
+            self.catch_up_frames,
+            self.catch_up_us as f64 / 1000.0,
         )
     }
 }
@@ -2408,6 +2415,11 @@ impl Cropper {
             if let Some((began, _)) = self.line {
                 self.catch_up(began.saturating_sub(WINDOW_US + FRAME_US / 2));
             }
+            // A clear meanwhile: this frame, from before it, is not decoded
+            // either (`Asd::clear`).
+            if self.cleared() {
+                return Vec::new();
+            }
             if !self.cut_crops(&this, &centres) {
                 return Vec::new();
             }
@@ -2535,18 +2547,30 @@ impl Cropper {
 
     /// The frames waiting undecoded for a line, decoded and cropped in
     /// order from `from_us` on; those before it go undecoded.
+    /// The longest, its frames and time, is the minute line's.
     fn catch_up(&mut self, from_us: u64) {
+        let began = Instant::now();
+        let mut decoded = 0u64;
         while let Some((pending, centres)) = self.undecoded.pop_front() {
             // A clear meanwhile: none of them is decoded (`Asd::clear`).
             if self.cleared() {
                 self.undecoded.clear();
-                return;
+                break;
             }
             if pending.at_us < from_us {
                 self.let_go(pending.at_us);
                 continue;
             }
             self.cut_crops(&pending, &centres);
+            decoded += 1;
+        }
+        if decoded > 0 {
+            let took_us = u64::try_from(began.elapsed().as_micros()).unwrap_or(u64::MAX);
+            let mut counts = self.counts.lock().expect("counts");
+            if took_us >= counts.catch_up_us {
+                counts.catch_up_us = took_us;
+                counts.catch_up_frames = decoded;
+            }
         }
     }
 

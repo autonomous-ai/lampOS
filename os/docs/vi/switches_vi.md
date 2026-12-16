@@ -258,7 +258,13 @@ và 100 khung MFCC), và không bỏ sót giây nào mà một câu nói cần
 (`docs/verification/eyes-asd-lazy-20261215/`). Các giây không câu nói nào
 đọc, cùng khung hình của chúng, không bao giờ được giải mã. Dòng mỗi phút kết
 thúc bằng `N frames not decoded for no line, N seconds read late as their
-line began, N let go`. Số `seconds read` của Light-ASD mỗi phút nay chỉ đếm
+line began, N let go, the longest catch-up N frames in N ms` (lần đọc bù dài
+nhất trong phút: số khung hình đã giải mã và thời gian). Trên lamp-9e5f
+(16/12, pai-eyes của main 7feece2914 so với bản này): đạt 8/8 tiêu chí,
+pai-eyes giảm 3,6 điểm của một lõi (36,5 xuống 32,9), 6.099 trên 11.838 khung
+hình (52%) không được giải mã; không giây nào bị bỏ. Không giây nào được đọc
+muộn ở đó, nên thời gian đọc bù (p50 1 ms, tối đa 116 ms ở 1,27 ms mỗi lần
+giải mã) vẫn là ước tính cho đến khi một lần chạy trên đèn trích dòng đó. Số `seconds read` của Light-ASD mỗi phút nay chỉ đếm
 các giây của câu nói, nên giảm khi không ai nói. Khung hình đang chờ là cả
 khung hình JPEG màu của camera, chỉ trong bộ nhớ: 5 khung hình chờ cắt mặt,
 và khi không có câu nói thì thêm những khung hình của 1,5 giây gần nhất

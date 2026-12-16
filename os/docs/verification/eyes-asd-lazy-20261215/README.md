@@ -2,8 +2,9 @@
 
 These are the host figures behind "Only for a line" in `docs/eyes.md`
 (`asd::Cropper::lazy`). Numbers only: no picture, crop or sound is kept here.
-Not run on a lamp yet. The lamp check is lamp-vision-evals
-`data/eyes-cpu-20261215/asdlazy/` (base build against branch build).
+Run on lamp-9e5f on 16 December ("On the lamp", below); the lamp check is
+lamp-vision-evals `data/eyes-cpu-20261215/asdlazy/` (base build against
+branch build).
 
 ## What ran
 
@@ -84,13 +85,18 @@ with a first second):
 - **frames later than before:** p50 0, p95 0, at most 2 frames (80 ms), in a
   line found after its first second was due;
 - **the frames the step decodes:** when a line begins, its waiting frames
-  are decoded, at most 29 in one step. On lamp-6baf, at 1.87 ms a decode and
-  crop (15 Dec), that is about 54 ms. In most lines the first second falls
+  are decoded, at most 29 in one step. On lamp-9e5f, at 1.27 ms a decode and
+  crop (16 Dec, "On the lamp"), that is about 37 ms. In most lines the first second falls
   due after that step, so its own step decodes 1 frame, as before.
 
-Together, on lamp-6baf (40 ms a frame, 1.87 ms a decode, the step's one
-frame included): p50 2 ms, p95 2 to 45 ms by set, at most 132 ms (one line
-in 223). No reply waits for it. The voice reads who spoke a line from the
+Together, at lamp-9e5f's 1.27 ms a decode (40 ms a frame, the step's one
+frame included): p50 1 ms, p95 1 to 30 ms by set, at most 116 ms (one line
+in 223: 2 frames later and 28 decoded). These are the same lines' frames
+later and frames decoded as in the files here, which print them at
+lamp-6baf's 1.87 ms (p50 2 ms, p95 2 to 45 ms, at most 132 ms). Modelled: the
+lamp run read no second late, so this path is measured only once a lamp run
+quotes the minute line's longest catch-up (`the longest catch-up N frames in
+N ms`). No reply waits for it. The voice reads who spoke a line from the
 looks it already has at the line's end (`crates/voice`, `speaking_faces.rs`,
 `speakers_with_boot`; `FOLLOW_DECIDED_WITHIN` waits for the known file, not
 for Light-ASD). So a late first read can only move SPAN's veto to a later
@@ -143,3 +149,22 @@ In `asd::tests`:
 | `lamp-voice-digests.txt` | lamp-voice's own read hashed (`askdigest.rs.txt`) |
 | `askdigest.rs.txt` | the scratch hashing tool (built against a lamp-eyes by path) |
 | `span-lag.txt` | when the eyes' spans are found |
+
+## On the lamp (16 December)
+
+lamp-vision-evals `data/eyes-cpu-20261215/asdlazy/run.sh` on lamp-9e5f: main's
+lamp-eyes at 7feece2914 (SHA-256 d2fcde21…) against this branch's at
+a4a4ec31cc (b5efdd24…), the same arguments and environment, two pairs of
+5-minute blocks with the muted face clip on the right display. The log is
+`data/queue-1216/asdlazy-10784.log`. 8 of 8 bars:
+
+- lamp-eyes 3.6 points of a core lower over all blocks (36.5 to 32.9), and in
+  each pair (36.1 to 31.4, 37.5 to 34.2);
+- 6,099 of the branch's 11,838 frames to the crop thread (52%) not decoded for
+  no line; the base decoded every one;
+- 1.27 ms a decode and crop on both builds;
+- 167 seconds read on the branch against 460 (only a line's), none read late,
+  0 let go, 0 undecoded, 0 dropped, 0 NPU fallbacks.
+
+No second was read late, so a line's catch-up did not run there; its cost
+above stays modelled.

@@ -4771,11 +4771,21 @@ with the known face's id the eyes keep beside the known file
     together, 744 of 744
     ([verification/eyes-asd-lazy-20261215](verification/eyes-asd-lazy-20261215/README.md)).
     The seconds no line reads, and their frames, are never decoded. A line's
-    first read is about as soon as before (p50 2 ms, at most 132 ms later at
-    lamp-6baf's 1.87 ms a decode: the frames waiting are decoded when the
-    line begins), and no reply waits for it. The minute line ends
+    first read is about as soon as before (p50 1 ms, at most 116 ms later at
+    lamp-9e5f's 1.27 ms a decode and crop: the frames waiting are decoded when
+    the line begins), and no reply waits for it. That figure is modelled, the
+    recorded frames' lines and decodes at the lamp's decode time, until a lamp
+    run quotes the minute line's longest catch-up. The minute line ends
     with `N frames not decoded for no line, N seconds read late as their line
-    began, N let go`. Light-ASD's `seconds read` a minute now counts only a
+    began, N let go, the longest catch-up N frames in N ms` (the minute's
+    longest: the frames it decoded and how long it took). **On lamp-9e5f**
+    (16 Dec, main's pai-eyes at 7feece2914 against this one, two pairs of
+    5-minute blocks with the muted face clip, lamp-vision-evals
+    `data/queue-1216/asdlazy-10784.log`): 8 of 8 bars; pai-eyes 3.6 points
+    of a core lower (36.5 to 32.9); 6,099 of 11,838 frames (52%) not decoded
+    for no line; 0 seconds let go, 0 undecoded, 0 dropped; 1.27 ms a decode
+    and crop on both. No second was read late there, so the late path is not
+    measured on a lamp yet. Light-ASD's `seconds read` a minute now counts only a
     line's seconds, so it falls with the time no one talks; the reads lost
     rule (`asd::READS_LOST_AFTER_US`) counts the failures of those reads.
   - **The box:** a frame is cropped 5 frames (0.2 s) after it came
@@ -4956,8 +4966,10 @@ with the known face's id the eyes keep beside the known file
     is decoded, cropped or asked of pai-npu after it returns, save the one
     frame being decoded as it returns and the one ask whose last check came
     just before it. A line's catch-up ("Only for a line") checks for a clear
-    before each frame it decodes (`asd::Cropper::with_generation`), so a
-    clear never lets the frames waiting for a line be decoded after it.
+    before each frame it decodes (`asd::Cropper::with_generation`), and the
+    frame cropped after the catch-up checks again, so a clear never lets the
+    frames waiting for a line, or the one cropped after them, be decoded
+    after it.
 
   **Development numbers,** offline, the lamp's own code
   (`pai-eyes-replay --asd`, its encoders by tract), on AMI's held-out meeting

@@ -2873,6 +2873,9 @@ fn a_line_reads_the_seconds_it_wants_byte_for_byte_as_if_every_frame_were_decode
     // before the lines' seconds, and between them, never decoded.
     assert!(counts.not_decoded > 30, "{}", counts.not_decoded);
     assert_eq!(counts.let_go, 0);
+    // The minute line's longest catch-up: the first line's waiting frames,
+    // decoded when it was found.
+    assert!(counts.catch_up_frames > 0, "{}", counts.catch_up_frames);
     // Every frame cropped decoded once or let go undecoded (the second
     // line runs to the end, so none waits now).
     assert_eq!(
@@ -3001,11 +3004,13 @@ fn the_minute_line_counts_the_frames_and_seconds_no_line_read() {
         not_decoded: 812,
         read_late: 2,
         let_go: 1,
+        catch_up_us: 36_400,
+        catch_up_frames: 29,
         ..Counts::default()
     };
     assert!(
         counts.line().ends_with(
-            "; 812 frames not decoded for no line, 2 seconds read late as their line began, 1 let go"
+            "; 812 frames not decoded for no line, 2 seconds read late as their line began, 1 let go, the longest catch-up 29 frames in 36.4 ms"
         ),
         "{}",
         counts.line()
@@ -3019,11 +3024,11 @@ fn a_clear_stops_a_lines_catch_up_so_no_frame_from_before_it_is_decoded() {
     let mut lazy = Cropper::new(counts.clone())
         .lazy()
         .with_generation(generation.clone());
-    let frames = moving_face(60);
+    let frames = moving_face(61);
     let sound = Sound::default();
     // 2.4 s with no line: about 1.5 s of frames wait undecoded, and the
     // face's seconds ending at 2 s and 3 s... come due unread.
-    for (at_us, jpeg, shares, look, look_us) in &frames {
+    for (at_us, jpeg, shares, look, look_us) in &frames[..60] {
         lazy.line(None, *at_us, &sound);
         lazy.frame_jpeg(
             *at_us,
@@ -3040,7 +3045,19 @@ fn a_clear_stops_a_lines_catch_up_so_no_frame_from_before_it_is_decoded() {
     // A clear returns (`Asd::clear` bumps the generation); then a line that
     // began before the unread second ending at 2 s is found.
     generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let asks = lazy.line(Some(1_900_000), frames[59].0, &sound);
+    let (at_us, jpeg, shares, look, look_us) = &frames[60];
+    let mut asks = lazy.line(Some(1_900_000), *at_us, &sound);
+    // Then, as the crop thread does, that job's frame: the frame its
+    // lookahead lets go is from before the clear, and is not decoded either.
+    asks.extend(lazy.frame_jpeg(
+        *at_us,
+        jpeg.clone(),
+        (320, 240),
+        shares,
+        *look,
+        *look_us,
+        &sound,
+    ));
     assert!(asks.is_empty());
     assert_eq!(
         counts.lock().expect("counts").decodes,
@@ -3058,6 +3075,52 @@ fn a_clear_stops_a_lines_catch_up_so_no_frame_from_before_it_is_decoded() {
         (at_us >= 2_300_000).then_some(1_900_000)
     });
     assert!(read.contains_key(&(7, 2_000_000)), "{:?}", read.keys());
+}
+
+#[test]
+fn two_faces_one_coming_mid_line_read_the_seconds_a_line_wants_byte_for_byte() {
+    // Face 7 all along; face 9, a new track, comes in at 2.6 s, in the
+    // first line. Each face's seconds a line wants, and only those, are the
+    // same bytes as with every frame decoded.
+    let line = |at_us: u64| match at_us {
+        2_350_000..=3_300_000 => Some(2_150_000),
+        6_600_000.. => Some(6_600_000),
+        _ => None,
+    };
+    let mut frames = moving_face(200);
+    for (_, _, shares, _, _) in frames.iter_mut().skip(40) {
+        shares.push((
+            9,
+            FaceBox {
+                x1: 0.60,
+                y1: 0.30,
+                x2: 0.78,
+                y2: 0.60,
+            },
+        ));
+    }
+    let all = crop_all(
+        &mut Cropper::new(Arc::new(Mutex::new(Counts::default()))),
+        &frames,
+        |_| None,
+    );
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let mut lazy = Cropper::new(counts.clone()).lazy();
+    let read = crop_all(&mut lazy, &frames, line);
+    let wanted: Vec<(u32, u64)> = all
+        .keys()
+        .copied()
+        .filter(|(_, end)| {
+            (*end > 2_150_000 && *end <= 3_300_000 + LINE_TAIL_US) || *end > 6_600_000
+        })
+        .collect();
+    assert!(wanted.iter().any(|(id, _)| *id == 9), "{wanted:?}");
+    assert!(wanted.iter().any(|(id, _)| *id == 7), "{wanted:?}");
+    assert_eq!(read.keys().copied().collect::<Vec<_>>(), wanted);
+    for (key, ask) in &read {
+        assert_eq!(Some(ask), all.get(key), "second {key:?}");
+    }
+    assert_eq!(counts.lock().expect("counts").let_go, 0);
 }
 
 #[test]
