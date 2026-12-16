@@ -20,6 +20,7 @@ path = "src/bin/lamp-memory-fixture.rs"
 test = false
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 pai-ipc = { path = "../ipc" }

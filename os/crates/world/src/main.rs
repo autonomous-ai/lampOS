@@ -104,7 +104,7 @@ fn run(root: PathBuf, zone: &str) -> std::io::Result<()> {
 }
 
 fn main() -> ExitCode {
-    let mut root = std::env::var_os("LAMP_BUS_ROOT")
+    let mut root = pai_env::var_os("LAMP_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/lampos-bus"));
     let mut zone = String::from("system");

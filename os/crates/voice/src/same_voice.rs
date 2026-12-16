@@ -176,9 +176,9 @@ const KEPT: usize = 4;
 /// The provider worker's arguments for the model in the environment: an
 /// absolute path only.
 pub fn arguments_from_environment() -> Vec<String> {
-    let model = std::env::var_os(ENVIRONMENT);
+    let model = pai_env::var_os(ENVIRONMENT);
     // Lossy, so a value not UTF-8 is one not known, never as unset.
-    let uses = std::env::var_os(FOR_ENVIRONMENT).map(|uses| uses.to_string_lossy().into_owned());
+    let uses = pai_env::var_os(FOR_ENVIRONMENT).map(|uses| uses.to_string_lossy().into_owned());
     arguments_for(
         model.as_deref().map(Path::new),
         uses.as_deref(),

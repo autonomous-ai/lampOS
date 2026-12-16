@@ -104,7 +104,7 @@ pub const HEAD_TOUCH_ENVIRONMENT: &str = "LAMP_HEAD_TOUCH";
 
 /// Whether the environment says `LAMP_HEAD_TOUCH=on`.
 pub fn head_touch_from_environment() -> bool {
-    std::env::var(HEAD_TOUCH_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(HEAD_TOUCH_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 impl ControlsOptions {
@@ -1009,7 +1009,7 @@ impl HandControls {
         let root = options
             .bus_root
             .clone()
-            .or_else(|| std::env::var_os(pai_bus::ROOT_VARIABLE).map(PathBuf::from))
+            .or_else(|| pai_env::var_os(pai_bus::ROOT_VARIABLE).map(PathBuf::from))
             .unwrap_or_else(|| PathBuf::from(pai_bus::DEFAULT_ROOT));
         let pump_shared = Arc::clone(&self.shared);
         let head_touch = options.head_touch;
@@ -1045,7 +1045,7 @@ impl HandControls {
         now_us: u64,
     ) -> io::Result<Self> {
         let mut restored = restored;
-        let mark_guard = std::env::var(RESTORED_MUTE_ENVIRONMENT).ok().as_deref() == Some("on");
+        let mark_guard = pai_env::var(RESTORED_MUTE_ENVIRONMENT).ok().as_deref() == Some("on");
         if let Some(path) = &options.mute_record
             && released_after_power_cut(path, mark_guard, &mut restored)?
         {
@@ -1083,8 +1083,8 @@ impl HandControls {
             controls.owed_writer = Some(OwedWriter::start()?);
         }
         controls.never_listened =
-            std::env::var(NEVER_LISTENED_ENVIRONMENT).ok().as_deref() == Some("on");
-        controls.sleep_line = std::env::var(SLEEP_LINE_ENVIRONMENT).ok().as_deref() == Some("on");
+            pai_env::var(NEVER_LISTENED_ENVIRONMENT).ok().as_deref() == Some("on");
+        controls.sleep_line = pai_env::var(SLEEP_LINE_ENVIRONMENT).ok().as_deref() == Some("on");
         controls.load_could_not_start();
         // A hand held on the head while no voice ran is still taken (#1607).
         if let Some(window) = restored.late_sleep {

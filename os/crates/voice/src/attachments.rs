@@ -45,7 +45,7 @@ const LEASE_SILENT_MS: u64 = 2_000;
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// An attachment told, as the listener took it.

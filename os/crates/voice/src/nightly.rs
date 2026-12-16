@@ -194,7 +194,7 @@ pub fn chapters_on() -> bool {
 /// [`CHAPTERS_ENVIRONMENT`] and [`ENVIRONMENT`] itself, both `on` as
 /// `worker_command` passes them. Only ever switches it on, never off.
 pub fn chapters_from_environment() {
-    let on = |name: &str| switched_on(std::env::var(name).ok().as_deref());
+    let on = |name: &str| switched_on(pai_env::var(name).ok().as_deref());
     if on(ENVIRONMENT) && on(CHAPTERS_ENVIRONMENT) {
         CHAPTERS.store(true, Ordering::Relaxed);
     }
@@ -481,7 +481,7 @@ pub struct Switches {
 
 impl Switches {
     pub fn from_environment() -> Self {
-        let on = |name| switched_on(std::env::var(name).ok().as_deref());
+        let on = |name| switched_on(pai_env::var(name).ok().as_deref());
         Self {
             patterns: on(PATTERNS_ENVIRONMENT),
             feelings: on(FEELINGS_ENVIRONMENT),
@@ -1134,11 +1134,11 @@ pub fn proposal_of(text: &str) -> Option<Value> {
 /// the second route's relay, the night's thread is started; otherwise
 /// nothing, and why is said once when the switch is set.
 pub fn start_from_environment() {
-    if !switched_on(std::env::var(ENVIRONMENT).ok().as_deref()) {
+    if !switched_on(pai_env::var(ENVIRONMENT).ok().as_deref()) {
         return;
     }
     let said = |why: &str| eprintln!("lamp-voice: nightly off: {why}");
-    let Some(socket) = std::env::var_os(crate::remember::ENVIRONMENT)
+    let Some(socket) = pai_env::var_os(crate::remember::ENVIRONMENT)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
     else {
@@ -1152,10 +1152,10 @@ pub fn start_from_environment() {
         Ok(local) => local,
         Err(error) => return said(&error.to_string()),
     };
-    let chapters = switched_on(std::env::var(CHAPTERS_ENVIRONMENT).ok().as_deref());
-    let retry_once = switched_on(std::env::var(RETRY_ENVIRONMENT).ok().as_deref());
-    let any_quiet = switched_on(std::env::var(ANY_QUIET_ENVIRONMENT).ok().as_deref());
-    let value = std::env::var(QUIET_ENVIRONMENT).ok();
+    let chapters = switched_on(pai_env::var(CHAPTERS_ENVIRONMENT).ok().as_deref());
+    let retry_once = switched_on(pai_env::var(RETRY_ENVIRONMENT).ok().as_deref());
+    let any_quiet = switched_on(pai_env::var(ANY_QUIET_ENVIRONMENT).ok().as_deref());
+    let value = pai_env::var(QUIET_ENVIRONMENT).ok();
     let quiet = quiet_of(value.as_deref()).unwrap_or_else(|| {
         eprintln!(
             "lamp-voice: {QUIET_ENVIRONMENT}={value:?} is not a whole number of s from {} to {}; the nightly waits {} s",
@@ -1167,7 +1167,7 @@ pub fn start_from_environment() {
     });
     // A recall finds the chapters already made even when no night runs.
     CHAPTERS.store(chapters, Ordering::Relaxed);
-    let summaries = switched_on(std::env::var(SUMMARY_ENVIRONMENT).ok().as_deref());
+    let summaries = switched_on(pai_env::var(SUMMARY_ENVIRONMENT).ok().as_deref());
     start(
         &socket,
         model,
@@ -1184,7 +1184,7 @@ pub fn start_from_environment() {
 pub fn relay_from_environment() -> Result<Relay, String> {
     let config = match crate::second_config::load_from_env().and_then(|config| {
         config
-            .map(|c| c.with_environment(|n| std::env::var_os(n)))
+            .map(|c| c.with_environment(|n| pai_env::var_os(n)))
             .transpose()
     }) {
         Ok(Some(config)) => config,

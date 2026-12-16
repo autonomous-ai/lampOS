@@ -446,7 +446,7 @@ mod tests {
     /// in eight shares, and an even grey face is not named.
     #[test]
     fn the_pinned_model_reads_a_face_when_present() {
-        let Some(path) = std::env::var_os("LAMP_SEEMS_MODEL") else {
+        let Some(path) = pai_env::var_os("LAMP_SEEMS_MODEL") else {
             return;
         };
         let reader = Reader::load(Path::new(&path)).unwrap();

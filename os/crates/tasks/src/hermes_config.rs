@@ -120,7 +120,7 @@ pub const MCP_COMMAND: &str = "/opt/lampOS/services/current/lamp-services";
 
 /// Whether [`AGENT_SERVICES_SWITCH`] is on in this process.
 pub fn agent_services_on() -> bool {
-    std::env::var(AGENT_SERVICES_SWITCH).ok().as_deref() == Some("on")
+    pai_env::var(AGENT_SERVICES_SWITCH).ok().as_deref() == Some("on")
 }
 
 /// The lamp's `mcp_servers` entry, its `lamp-services:` line first: the

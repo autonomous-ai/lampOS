@@ -198,8 +198,8 @@ pub fn run(second_config: &Path, asked: &Asked) -> io::Result<()> {
         return Ok(());
     }
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let observer =
         crate::second_provider::worker::memory_observer(&config, credentials.as_deref())?;
     let zone = crate::local_time::system();

@@ -98,7 +98,7 @@ pub const LOOK_OUTLASTS_WORDLESS_ENVIRONMENT: &str = "LAMP_LOOK_OUTLASTS_WORDLES
 
 /// Whether [`LOOK_OUTLASTS_WORDLESS_ENVIRONMENT`] is on in this process.
 pub fn look_outlasts_wordless_on() -> bool {
-    std::env::var(LOOK_OUTLASTS_WORDLESS_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(LOOK_OUTLASTS_WORDLESS_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// How long a parked look waits for the lines that parked it to end
@@ -127,7 +127,7 @@ pub const LOOK_CARRIES_STILL_ENVIRONMENT: &str = "LAMP_LOOK_CARRIES_STILL";
 
 /// Whether [`LOOK_CARRIES_STILL_ENVIRONMENT`] is on in this process.
 pub fn look_carries_still_on() -> bool {
-    std::env::var(LOOK_CARRIES_STILL_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(LOOK_CARRIES_STILL_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// `LAMP_LOOK_ANSWER_OUTLASTS=on` (off unless set; only with
@@ -147,7 +147,7 @@ pub const LOOK_ANSWER_OUTLASTS_ENVIRONMENT: &str = "LAMP_LOOK_ANSWER_OUTLASTS";
 
 /// Whether [`LOOK_ANSWER_OUTLASTS_ENVIRONMENT`] is on in this process.
 pub fn look_answer_outlasts_on() -> bool {
-    std::env::var(LOOK_ANSWER_OUTLASTS_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(LOOK_ANSWER_OUTLASTS_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// How long after a newer line first cut a look's answer it may be cut and

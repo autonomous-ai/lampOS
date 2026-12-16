@@ -29,7 +29,7 @@ pub const OFF: &str = "Your light now: off.";
 
 /// Whether the switch is on in this process's environment.
 pub fn on_from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
+    on(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn on(value: Option<&str>) -> bool {

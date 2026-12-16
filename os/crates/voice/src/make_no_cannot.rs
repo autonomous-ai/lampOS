@@ -80,7 +80,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    on_with(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_with(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether `value` turns the switch on: `on`, and nothing else.

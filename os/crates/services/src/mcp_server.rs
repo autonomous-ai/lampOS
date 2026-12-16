@@ -133,10 +133,7 @@ impl Link {
 
     /// From [`SOCKET_ENV`] and [`TOKEN_ENV`].
     pub fn from_environment() -> Self {
-        Self::of(
-            std::env::var(SOCKET_ENV).ok(),
-            std::env::var(TOKEN_ENV).ok(),
-        )
+        Self::of(pai_env::var(SOCKET_ENV).ok(), pai_env::var(TOKEN_ENV).ok())
     }
 }
 

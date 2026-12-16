@@ -77,7 +77,7 @@ pub const ENVIRONMENT: &str = "LAMP_MEMORY_STABLE_ID";
 
 /// Whether the stable id is on.
 pub fn stable_ids() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The memory's person id for a name: `p-` and the first 16 hex digits of

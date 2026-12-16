@@ -1997,7 +1997,7 @@ mod tests {
     async fn lines_and_stops_keep_skill_terms() {
         use super::super::key_terms::{SKILL_ENVIRONMENT, SKILL_TERMS};
         const CASE: &str = "LAMP_TEST_PLAIN_CUT_IN";
-        if std::env::var_os(CASE).is_none() {
+        if pai_env::var_os(CASE).is_none() {
             // Give each arm its own process so the actual environment switches
             // can be tested alongside the rest of the parallel test suite.
             let test = "second_provider::net::stt::tests::lines_and_stops_keep_skill_terms";
@@ -2038,7 +2038,7 @@ mod tests {
             let url =
                 reqwest::Url::parse(&format!("ws://example.invalid{}", server.await.unwrap()))
                     .unwrap();
-            let enabled = std::env::var(SKILL_ENVIRONMENT).as_deref() == Ok("on");
+            let enabled = pai_env::var(SKILL_ENVIRONMENT).as_deref() == Ok("on");
             for term in SKILL_TERMS {
                 let count = url
                     .query_pairs()

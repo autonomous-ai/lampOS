@@ -16,7 +16,6 @@ use pai_peek::{
     words,
 };
 use std::{
-    env,
     net::SocketAddr,
     path::PathBuf,
     process::ExitCode,
@@ -31,7 +30,7 @@ use std::{
 /// `LAMP_PEEK_ADMIN_SOCKET` says), where monitor mode's flag and words
 /// socket are too (#9211).
 fn own_folder() -> PathBuf {
-    let admin = env::var_os(monitor::ADMIN_SOCKET).map_or_else(
+    let admin = pai_env::var_os(monitor::ADMIN_SOCKET).map_or_else(
         || PathBuf::from(monitor::DEFAULT_ADMIN_SOCKET),
         PathBuf::from,
     );
@@ -41,12 +40,12 @@ fn own_folder() -> PathBuf {
 }
 
 fn main() -> ExitCode {
-    let switch = env::var(SWITCH).ok();
+    let switch = pai_env::var(SWITCH).ok();
     let monitor = monitor_mode(switch.as_deref());
     // Words are kept on the lamp in monitor mode only (#9211): in any
     // other mode, off too, the kept turns go before anything else, so the
     // lamp's next start after the owner's Off removes them.
-    let kept = env::var_os(history::STATE_DIRECTORY)
+    let kept = pai_env::var_os(history::STATE_DIRECTORY)
         .map(|folder| PathBuf::from(folder).join(history::FILE));
     if !monitor && let Some(kept) = &kept {
         history::forget(kept);
@@ -59,7 +58,7 @@ fn main() -> ExitCode {
         eprintln!("lamp-peek: off ({SWITCH} is not monitor)");
         return ExitCode::SUCCESS;
     }
-    let listen = env::var(LISTEN).unwrap_or_else(|_| monitor::DEFAULT_LISTEN.to_owned());
+    let listen = pai_env::var(LISTEN).unwrap_or_else(|_| monitor::DEFAULT_LISTEN.to_owned());
     let Ok(listen) = listen.parse::<SocketAddr>() else {
         eprintln!("lamp-peek: {LISTEN}={listen} is not an address and port");
         return ExitCode::from(2);
@@ -79,7 +78,7 @@ fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
     let bus = Bus::from_environment()?;
     let monitor = Arc::new(Monitor::new(monitor::own_names()));
     {
-        let path = env::var_os(monitor::ADMIN_SOCKET).map_or_else(
+        let path = pai_env::var_os(monitor::ADMIN_SOCKET).map_or_else(
             || PathBuf::from(monitor::DEFAULT_ADMIN_SOCKET),
             PathBuf::from,
         );
@@ -139,7 +138,7 @@ fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
         bus,
         seen,
         token: None,
-        sessions: env::var_os(SESSIONS)
+        sessions: pai_env::var_os(SESSIONS)
             .map_or_else(|| PathBuf::from(DEFAULT_SESSIONS), PathBuf::from),
         units: Arc::new(units::read),
         monitor: Some(monitor),

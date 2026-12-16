@@ -651,7 +651,7 @@ impl ExpressionOut {
     /// this machine's boot identity can be had. Otherwise it is said once
     /// and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         let made = Bus::from_environment().and_then(|bus| {

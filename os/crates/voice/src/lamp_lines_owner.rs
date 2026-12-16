@@ -39,7 +39,7 @@ pub fn on() -> bool {
     if ON_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    *ON.get_or_init(|| pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// The switch on or off for the calling test's thread alone.

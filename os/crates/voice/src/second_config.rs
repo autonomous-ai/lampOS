@@ -430,8 +430,8 @@ fn place_if_missing(
 
 /// The coordinator uses the speech terms in the second route's file.
 pub fn load_from_env() -> io::Result<Option<SecondConfig>> {
-    from_setting(std::env::var_os(SECOND_CONFIG_ENV), |name| {
-        std::env::var_os(name)
+    from_setting(pai_env::var_os(SECOND_CONFIG_ENV), |name| {
+        pai_env::var_os(name)
     })
 }
 
@@ -1076,7 +1076,7 @@ pub const LOOPBACK_SERVICES_ENV: &str = "LAMP_VOICE_LOOPBACK_SERVICES";
 
 /// Whether [`LOOPBACK_SERVICES_ENV`] is `on`.
 pub(crate) fn loopback_services_on() -> bool {
-    switch_is_on(std::env::var(LOOPBACK_SERVICES_ENV).ok().as_deref())
+    switch_is_on(pai_env::var(LOOPBACK_SERVICES_ENV).ok().as_deref())
 }
 
 /// `on`, and nothing else (not `ON`, `1`, `true` or ` on`).

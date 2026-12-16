@@ -94,7 +94,7 @@ pub struct Config {
 /// laptop has no /var/lib/lampos-openclaw. A product build never reads it.
 #[cfg(feature = "sim-paths")]
 pub fn sim_token() -> Option<PathBuf> {
-    named(std::env::var_os(SIM_TOKEN_ENV))
+    named(pai_env::var_os(SIM_TOKEN_ENV))
 }
 #[cfg(not(feature = "sim-paths"))]
 pub fn sim_token() -> Option<PathBuf> {

@@ -38,7 +38,7 @@ pub fn on(value: Option<&str>) -> bool {
 
 /// [`on`] as the environment says.
 pub fn on_from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
+    on(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// What the model is told of `names`, the services linked now, and where

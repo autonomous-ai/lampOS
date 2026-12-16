@@ -237,7 +237,7 @@ impl Mismatch {
     /// strict bar under them with `LAMP_FACE_STRICT_MATCH=on`
     /// ([`Gate::of`]).
     pub fn from_environment() -> Self {
-        let on = std::env::var(MISMATCH_ENVIRONMENT).ok().as_deref() == Some("on");
+        let on = pai_env::var(MISMATCH_ENVIRONMENT).ok().as_deref() == Some("on");
         Self::new(on.then(|| Gate::of(strict_on())))
     }
 }
@@ -284,7 +284,7 @@ pub const STRICT_HOLD: f32 = 0.36;
 
 /// Whether `LAMP_FACE_STRICT_MATCH` is `on`.
 pub fn strict_on() -> bool {
-    std::env::var(STRICT_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(STRICT_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// One recognition check, as the decision reads it.

@@ -285,7 +285,7 @@ fn serve_with(options: &[&str]) -> ExitCode {
         }
     }
     // Installed by the updater: the lamp is this service's to bring up.
-    let package = match std::env::var(package::NAME_VARIABLE) {
+    let package = match pai_env::var(package::NAME_VARIABLE) {
         Ok(service) => {
             let Some(release) = Release::of_this_program() else {
                 eprintln!("lamp-keeper: cannot tell which release it runs from");
@@ -377,7 +377,7 @@ fn make_bus_root(release: &Release) {
 /// Where `serve` leaves its answer for `health`: the service's data folder,
 /// or where it was started.
 fn data_folder() -> PathBuf {
-    std::env::var_os(package::DATA_VARIABLE)
+    pai_env::var_os(package::DATA_VARIABLE)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."))
 }

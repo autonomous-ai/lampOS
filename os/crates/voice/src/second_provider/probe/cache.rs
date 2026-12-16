@@ -223,7 +223,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character = provider.instruction(false)?;
     let config = crate::second_config::load_from_path(second_config)?;
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let key = unit_credential(credentials.as_deref(), DEEPSEEK_CREDENTIAL)?;
     let model = &config.hosted.deepseek_model;
     let declared = functions();

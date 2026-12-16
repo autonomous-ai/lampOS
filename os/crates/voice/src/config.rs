@@ -215,7 +215,7 @@ pub const PATIENT_RESPONSE_MS: u32 = 12_000;
 
 /// The provider worker's argument for it, from the environment.
 pub fn patience_arguments_from_environment() -> Vec<String> {
-    patience_arguments(std::env::var(PATIENCE_ENVIRONMENT).ok().as_deref())
+    patience_arguments(pai_env::var(PATIENCE_ENVIRONMENT).ok().as_deref())
 }
 
 fn patience_arguments(value: Option<&str>) -> Vec<String> {
@@ -463,7 +463,7 @@ impl ProviderConfig {
                 self.character(camera)?,
                 crate::language::from_environment(),
             ),
-            |name| std::env::var_os(name),
+            |name| pai_env::var_os(name),
         );
         // The care line (#7689): how to answer words of self-harm, last,
         // on every route and after a forget alike. Always on.

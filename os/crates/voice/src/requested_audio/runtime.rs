@@ -416,7 +416,7 @@ pub(crate) struct Service {
 
 impl Service {
     pub(crate) fn from_environment() -> io::Result<Option<Arc<Self>>> {
-        if !super::enabled(std::env::var(super::ENVIRONMENT).ok().as_deref()) {
+        if !super::enabled(pai_env::var(super::ENVIRONMENT).ok().as_deref()) {
             return Ok(None);
         }
         // A stalled regular-file read cannot be joined on the conversation
@@ -425,7 +425,7 @@ impl Service {
         // and construction failure are also fixed for this process lifetime.
         static SERVICE: OnceLock<Result<Arc<Service>, String>> = OnceLock::new();
         cached(&SERVICE, || {
-            let skills = std::env::var_os(crate::tools::SKILLS_ENVIRONMENT).ok_or_else(|| {
+            let skills = pai_env::var_os(crate::tools::SKILLS_ENVIRONMENT).ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "requested audio requires LAMP_SKILLS_DIR",

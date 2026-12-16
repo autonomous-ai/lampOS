@@ -46,7 +46,7 @@ fn watches_login(services: bool, key: &str) -> bool {
 /// and run time, kept in `/run/lampos-exits`. Always succeeds: a note that
 /// cannot be kept must never make a stop fail.
 fn exit_note(unit: &str) -> ExitCode {
-    let given = |name: &str| std::env::var(name).unwrap_or_default();
+    let given = |name: &str| pai_env::var(name).unwrap_or_default();
     let (result, code, status) = (
         given("SERVICE_RESULT"),
         given("EXIT_CODE"),
@@ -132,7 +132,7 @@ fn main() -> ExitCode {
             }
         }
     }
-    if std::env::var("LAMP_CLOUD").ok().as_deref() != Some("on") {
+    if pai_env::var("LAMP_CLOUD").ok().as_deref() != Some("on") {
         say("off: LAMP_CLOUD is not on");
         return ExitCode::SUCCESS;
     }
@@ -173,7 +173,7 @@ fn main() -> ExitCode {
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // The person's own model for the agent too (#8735), with LAMP_OWN_KEYS=on:
     // the model service's files the unit hands in, read once.
-    let hermes_own = (std::env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
+    let hermes_own = (pai_env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
         .then(|| pai_cloud::hermes_llm::OwnKeys::credentials(&credentials));
     let build = std::fs::read_to_string(credentials.join("build"))
         .map(|state| lamp::build(&state))
@@ -270,7 +270,7 @@ fn main() -> ExitCode {
         // Skills' lines alone (#1685): only with LAMP_SKILL_MESSAGES=on.
         texts: Texts::on(pai_cloud::chat::on_from_environment())
             .carrying_skill_lines(pai_cloud::unasked::on_from_environment())
-            .knowing(std::env::var_os(pai_cloud::lamp::KNOWN_FILE_ENVIRONMENT).map(PathBuf::from)),
+            .knowing(pai_env::var_os(pai_cloud::lamp::KNOWN_FILE_ENVIRONMENT).map(PathBuf::from)),
         reports: shared,
         // The app's skills page (#1722).
         skills: skills::on_from_environment().then(skills::Places::product),

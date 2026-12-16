@@ -33,10 +33,10 @@ fn main() {
             .cloned()
     };
     let state = PathBuf::from(flag("--state").unwrap_or_else(|| STATE.to_owned()));
-    let threads = threads(std::env::var(THREADS_ENVIRONMENT).ok().as_deref());
+    let threads = threads(pai_env::var(THREADS_ENVIRONMENT).ok().as_deref());
     // The fastest cores, before any thread starts: every thread started
     // later (the model's) stays on them.
-    let pin = flag("--pin").or_else(|| std::env::var(cores::PIN_ENVIRONMENT).ok());
+    let pin = flag("--pin").or_else(|| pai_env::var(cores::PIN_ENVIRONMENT).ok());
     let pinned = if cores::pins(pin.as_deref()) {
         cores::pin_big()
     } else {

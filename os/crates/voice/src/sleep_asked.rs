@@ -44,7 +44,7 @@ pub fn during_onboarding(request: u64) -> bool {
 
 /// Whether the switch is on in this process's environment.
 pub fn switched_on() -> bool {
-    std::env::var(ENVIRONMENT).as_deref() == Ok("on")
+    pai_env::var(ENVIRONMENT).as_deref() == Ok("on")
 }
 
 /// The provider worker's flag, with the switch `on`.

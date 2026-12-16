@@ -524,7 +524,7 @@ pub fn gateway_checked_prompt(folder: &Path, switches: &CheckSwitches) -> String
     // started by its own words (`asks`) as the voice's keep does, which
     // lamp-skills allows only with LAMP_MADE_SKILL_ASKS on; lamp-tasks
     // carries it in its unit when the product has asks on.
-    if std::env::var(ASKS_ENVIRONMENT).is_ok_and(|value| value == "on") {
+    if pai_env::var(ASKS_ENVIRONMENT).is_ok_and(|value| value == "on") {
         before.push_str(&format!("{ASKS_ENVIRONMENT}=on "));
     }
     // The skill.toml form inline too, as in [`gateway_prompt`].
@@ -1887,7 +1887,7 @@ impl MakeHandOvers {
     /// ([`lamp_runner`], the network as [`NET_SWITCH`] says) and its work
     /// folder, lamp-voice alone as caller.
     pub fn lamp(home: &Path, harness: crate::skill_task::SkillHarnessSlot) -> Self {
-        let held = held(std::env::var(NET_SWITCH).ok().as_deref());
+        let held = held(pai_env::var(NET_SWITCH).ok().as_deref());
         eprintln!(
             "[lamp-tasks] skill make: a make's run on the lamp's Hermes (its namespace path only; a gateway agent's make on the one run path is its gateway's own turn) {}",
             if held {

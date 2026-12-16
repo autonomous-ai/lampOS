@@ -1734,7 +1734,7 @@ pub(crate) fn voiced(
 pub fn built_from_environment() -> Option<TtsCache> {
     let config = match crate::second_config::load_from_env().and_then(|config| {
         config
-            .map(|config| config.with_environment(|name| std::env::var_os(name)))
+            .map(|config| config.with_environment(|name| pai_env::var_os(name)))
             .transpose()
     }) {
         Ok(Some(config)) => config,
@@ -1748,8 +1748,8 @@ pub fn built_from_environment() -> Option<TtsCache> {
     // reads it (`LAMP_OWN_KEYS`, the unit's credentials); its lines are
     // journalled by the worker.
     let own_keys =
-        std::env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
-    let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+        pai_env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
+    let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let (own, _) = config.with_own_keys(own_keys, credentials.as_deref());
     // Phonon on the lamp (#8754), chosen as the worker reads it: with the
     // switch on, the unit's `own_phonon.voice`, and the lamp in English.

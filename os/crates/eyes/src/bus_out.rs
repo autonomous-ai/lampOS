@@ -467,7 +467,7 @@ impl BusOut {
     /// lamp is is said too (#1670), and with `seems` (`--seems`), how the
     /// person at the lamp seems from their face (#1671).
     pub fn from_environment(familiar: bool, seems: bool) -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         let (bus, mut out) = match Bus::from_environment().and_then(|bus| {
@@ -482,7 +482,7 @@ impl BusOut {
         };
         // Without it, or if it can't be said, the faces are published as
         // before.
-        if std::env::var(PRESENCE_ENVIRONMENT).ok().as_deref() == Some("on")
+        if pai_env::var(PRESENCE_ENVIRONMENT).ok().as_deref() == Some("on")
             && let Err(error) = out.say_presence(&bus)
         {
             eprintln!("lamp-eyes: whether anyone is at the lamp is not said: {error}");
@@ -490,7 +490,7 @@ impl BusOut {
         if familiar && let Err(error) = out.say_familiar(&bus) {
             eprintln!("lamp-eyes: how familiar the person at the lamp is is not said: {error}");
         }
-        if let Some(by) = activity_by(std::env::var(ACTIVITY_ENVIRONMENT).ok().as_deref())
+        if let Some(by) = activity_by(pai_env::var(ACTIVITY_ENVIRONMENT).ok().as_deref())
             && let Err(error) = out.say_activity(&bus, by)
         {
             eprintln!("lamp-eyes: what the person at the desk is doing is not said: {error}");
@@ -615,7 +615,7 @@ impl BusOut {
     /// with `LAMP_PRESENCE_VOICE=addressed` only its answered turns.
     pub fn say_presence(&mut self, bus: &Bus) -> io::Result<()> {
         let addressed =
-            std::env::var(PRESENCE_VOICE_ENVIRONMENT).ok().as_deref() == Some("addressed");
+            pai_env::var(PRESENCE_VOICE_ENVIRONMENT).ok().as_deref() == Some("addressed");
         self.say_presence_by(bus, addressed)
     }
 

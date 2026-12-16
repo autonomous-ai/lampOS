@@ -227,7 +227,7 @@ impl Shared {
             folder: self.config.sockets.camera_image.clone(),
             every: self.config.camera_every,
             fresh: self.config.camera_fresh,
-            wanted: feeds::wanted_file(|name| std::env::var_os(name)),
+            wanted: feeds::wanted_file(|name| pai_env::var_os(name)),
             kit: self.config.kit.clone(),
             clock_id: self.config.clock_id.clone(),
             reads: Arc::default(),

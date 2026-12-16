@@ -92,7 +92,7 @@ pub const ENVIRONMENT: &str = "LAMP_LIVE_FACT_CHECKED";
 
 /// Whether the switch is on in this process's environment.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Where the second worker reads whether a look turn's held figures that
@@ -102,7 +102,7 @@ pub const SEEN_ENVIRONMENT: &str = "LAMP_LOOK_FIGURES_SEEN";
 
 /// Whether [`SEEN_ENVIRONMENT`] is on in this process's environment.
 pub fn seen_on() -> bool {
-    std::env::var(SEEN_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(SEEN_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The functions that look a live fact up.

@@ -214,8 +214,8 @@ pub fn switched_on(value: Option<&str>) -> bool {
 /// must be `on`.
 pub fn on_from_environment() -> bool {
     gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -2328,7 +2328,7 @@ impl Lamp {
             bus,
             systemctl: "/usr/bin/systemctl".into(),
             systemctl_within: SYSTEMCTL_WITHIN,
-            update_self: switched_on(std::env::var(UPDATE_SELF_ENVIRONMENT).ok().as_deref()),
+            update_self: switched_on(pai_env::var(UPDATE_SELF_ENVIRONMENT).ok().as_deref()),
             requests: None,
             requests_refused: false,
             state: None,
@@ -3043,7 +3043,7 @@ pub(crate) mod tests {
     #[ignore = "writes a reports fixture: run by hand with LAMP_CLOUD_REPORTS_FIXTURE set"]
     fn write_a_reports_fixture() {
         let target = PathBuf::from(
-            std::env::var_os("LAMP_CLOUD_REPORTS_FIXTURE").expect("LAMP_CLOUD_REPORTS_FIXTURE"),
+            pai_env::var_os("LAMP_CLOUD_REPORTS_FIXTURE").expect("LAMP_CLOUD_REPORTS_FIXTURE"),
         );
         // 21 Oct 2026, 02:40 UTC.
         const AT: u64 = 1_792_550_400;

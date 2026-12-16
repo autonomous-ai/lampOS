@@ -285,9 +285,9 @@ pub fn voice_gates(cloud: Option<&str>, change: Option<&str>, voice: Option<&str
 /// [`voice_gates`] as the environment says.
 pub fn voice_on_from_environment() -> bool {
     voice_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(VOICE_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(VOICE_ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -487,8 +487,8 @@ pub fn gates(cloud: Option<&str>, change: Option<&str>) -> bool {
 /// [`gates`] as the environment says.
 pub fn on_from_environment() -> bool {
     gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -505,9 +505,9 @@ pub fn keys_gates(cloud: Option<&str>, change: Option<&str>, keys: Option<&str>)
 /// [`keys_gates`] as the environment says.
 pub fn keys_on_from_environment() -> bool {
     keys_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(KEYS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(KEYS_ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -519,9 +519,9 @@ pub fn place_gates(cloud: Option<&str>, change: Option<&str>, place: Option<&str
 /// [`place_gates`] as the environment says.
 pub fn place_on_from_environment() -> bool {
     place_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(PLACE_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(PLACE_ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -647,9 +647,9 @@ pub fn keys_line(kind: &str, data: &Value) -> Result<(String, Option<String>), S
 /// [`wifi_gates`] as the environment says.
 pub fn wifi_on_from_environment() -> bool {
     wifi_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(WIFI_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(WIFI_ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -1234,7 +1234,7 @@ impl Changes {
             keys_busy: Arc::default(),
             place: false,
             voice: false,
-            say_socket: std::env::var_os("LAMP_SAY_SOCKET")
+            say_socket: pai_env::var_os("LAMP_SAY_SOCKET")
                 .map_or_else(|| PathBuf::from(SAY_SOCKET), PathBuf::from),
             preview_busy: Arc::default(),
             done: Arc::default(),

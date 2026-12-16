@@ -53,7 +53,7 @@ const MOST_RECENT: usize = 8;
 
 /// Whether the environment switches it on.
 pub fn on() -> bool {
-    crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref() == Some("on")
+    crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref() == Some("on")
 }
 
 #[derive(Debug, Default)]

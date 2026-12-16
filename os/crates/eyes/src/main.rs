@@ -452,7 +452,7 @@ fn start_asd(
     own_sound: Option<&pai_eyes::own_speech::Shared>,
 ) -> Option<pai_eyes::asd::Asd> {
     use pai_eyes::{asd, npu};
-    let npu_asd = npu::Switch::parse(std::env::var(npu::ENVIRONMENT).ok().as_deref())
+    let npu_asd = npu::Switch::parse(pai_env::var(npu::ENVIRONMENT).ok().as_deref())
         .is_ok_and(|switch| switch.asd && switch.mode != npu::Mode::Off);
     let missing: Vec<&str> = [
         (speaking_heard, "LAMP_EYES_SPEAKING_HEARD=on"),
@@ -543,8 +543,8 @@ fn main() -> std::process::ExitCode {
     };
     if let Err(error) = diagnostic_requirements(
         arguments.mouth_diagnostics,
-        std::env::var("LAMP_BUS").ok().as_deref() == Some("on"),
-        std::env::var("LAMP_EYES_SPEAKING").ok().as_deref() == Some("on"),
+        pai_env::var("LAMP_BUS").ok().as_deref() == Some("on"),
+        pai_env::var("LAMP_EYES_SPEAKING").ok().as_deref() == Some("on"),
     ) {
         eprintln!("{error}");
         return std::process::ExitCode::from(2);
@@ -1067,13 +1067,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // at the last ask, for the journal's one line each time it changes.
     let mut face_yes_told: Option<bool> = None;
     // With LAMP_EYES_SPEAKING_HEARD=on, report speech only during a line.
-    let heard_asked = std::env::var(pai_eyes::speaking::HEARD_ENVIRONMENT)
+    let heard_asked = pai_env::var(pai_eyes::speaking::HEARD_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");
     let speaking_heard = heard_asked
-        && std::env::var("LAMP_BUS").ok().as_deref() == Some("on")
-        && std::env::var("LAMP_EYES_SPEAKING").ok().as_deref() == Some("on");
+        && pai_env::var("LAMP_BUS").ok().as_deref() == Some("on")
+        && pai_env::var("LAMP_EYES_SPEAKING").ok().as_deref() == Some("on");
     if heard_asked && !speaking_heard {
         eprintln!(
             "lamp-eyes: LAMP_EYES_SPEAKING_HEARD=on needs LAMP_BUS=on and LAMP_EYES_SPEAKING=on: nothing changes"
@@ -1091,7 +1091,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // model or a bus that cannot be had is said once and the switch is
     // dropped: the gate reads voice/heard as without it.
     let own_asked = pai_eyes::own_speech::on(
-        std::env::var(pai_eyes::own_speech::ENVIRONMENT)
+        pai_env::var(pai_eyes::own_speech::ENVIRONMENT)
             .ok()
             .as_deref(),
     );
@@ -1099,7 +1099,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         let model = pai_eyes::own_speech::model_path();
         // SPAN's voice line by its speech marks needs LAMP_EYES_HEARD_ACTIVITY,
         // as without the eyes' own detector.
-        let voice_line = std::env::var(pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
+        let voice_line = pai_env::var(pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
             .ok()
             .as_deref()
             == Some("on");
@@ -1155,7 +1155,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // as the product voice says a line on voice/heard only once finished.
     let mut activity_lines = if speaking_heard
         && heard_lines.is_some()
-        && std::env::var(pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
+        && pai_env::var(pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
             .ok()
             .as_deref()
             == Some("on")
@@ -1187,7 +1187,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         None
     };
     let mut heard = pai_eyes::mesh::Heard::default();
-    let span_asked = std::env::var(pai_eyes::speaking::SPAN_ENVIRONMENT)
+    let span_asked = pai_env::var(pai_eyes::speaking::SPAN_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");
@@ -1207,7 +1207,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         // With the eyes' own detector, the voice's marks come in through it
         // (`own_speech::start`'s voice line) when LAMP_EYES_HEARD_ACTIVITY is on;
         // without it, through `activity_lines`.
-        let heard_activity = std::env::var(pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
+        let heard_activity = pai_env::var(pai_eyes::mesh::HEARD_ACTIVITY_ENVIRONMENT)
             .ok()
             .as_deref()
             == Some("on");
@@ -1224,7 +1224,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             pai_eyes::speaking::SPAN_ENVIRONMENT,
             pai_eyes::speaking::SPAN_ASD_VETO
         );
-        if std::env::var(pai_eyes::asd::ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(pai_eyes::asd::ENVIRONMENT).ok().as_deref() != Some("on") {
             eprintln!(
                 "lamp-eyes: {}=on without LAMP_EYES_SPEAKING_ASD=on: no Light-ASD read, so nothing is vetoed",
                 pai_eyes::speaking::SPAN_ENVIRONMENT
@@ -1233,7 +1233,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     }
     // With LAMP_EYES_ASD_CARRY=on (development, #9157): a SPAN line with no
     // Light-ASD read of its own yet takes the one near face's last veto.
-    if std::env::var(pai_eyes::speaking::CARRY_ENVIRONMENT)
+    if pai_env::var(pai_eyes::speaking::CARRY_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on")
@@ -1267,7 +1267,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // While lamp-npu runs looks first (its answers say `looks_first`), it
     // holds Light-ASD for the look instead, so this one stands aside, said
     // once (`npu::asd_look_waits`).
-    let asd_look_waits = std::env::var("LAMP_EYES_ASD_LOOK_WAITS").ok().as_deref() == Some("on");
+    let asd_look_waits = pai_env::var("LAMP_EYES_ASD_LOOK_WAITS").ok().as_deref() == Some("on");
     const ASD_LOOK_WAIT: Duration = Duration::from_millis(400);
     let mut asd_look_waited: u64 = 0;
     let mut asd_look_waits_aside_said = false;
@@ -1490,13 +1490,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         .as_ref()
         .filter(|bus| bus.reads_speaking())
         .map(|_| pai_eyes::answered::Answered::default());
-    let mouth_full_look = std::env::var(pai_eyes::mesh::FULL_LOOK_ENVIRONMENT)
+    let mouth_full_look = pai_env::var(pai_eyes::mesh::FULL_LOOK_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");
     // With LAMP_EYES_SPEAKING_STEADY=on (#4558), what the body says of its
     // joints, read each look, so the mouths leave out the head's own moves.
-    let steady_bus = (std::env::var(pai_eyes::speaking::STEADY_ENVIRONMENT)
+    let steady_bus = (pai_env::var(pai_eyes::speaking::STEADY_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on"))

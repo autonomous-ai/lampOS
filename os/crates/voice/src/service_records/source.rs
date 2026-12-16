@@ -77,7 +77,7 @@ mod switch {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 }

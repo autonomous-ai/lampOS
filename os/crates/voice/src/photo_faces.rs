@@ -33,7 +33,7 @@ const HERE_DEADLINE: Duration = Duration::from_millis(300);
 static ASKED: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 pub fn is_tool(name: &str) -> bool {

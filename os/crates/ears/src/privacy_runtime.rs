@@ -570,7 +570,7 @@ impl Unpermitted {
 /// in no product unit), where `LAMP_EARS_ROOM_SOUNDS_FILE` names an absolute path of the developer's own (the simulator keeps it
 /// in its own folder, never under `/var/lib`). On a lamp's microphone the variable is not read.
 fn room_sounds_file(device: &str) -> std::path::PathBuf {
-    room_sounds_file_given(device, std::env::var_os("LAMP_EARS_ROOM_SOUNDS_FILE"))
+    room_sounds_file_given(device, pai_env::var_os("LAMP_EARS_ROOM_SOUNDS_FILE"))
 }
 
 fn room_sounds_file_given(device: &str, given: Option<std::ffi::OsString>) -> std::path::PathBuf {
@@ -602,8 +602,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
         },
     );
     let export = pai_ears::pcm::export_enabled(
-        std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
-        std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
+        pai_env::var("LAMP_BUS_AUDIO").ok().as_deref(),
+        pai_env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
     )?;
     let shared = Arc::new(Shared::new(export));
     let revoke_before_close = shared.clone();
@@ -618,9 +618,9 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let (send_input, input) = mpsc::sync_channel(CAPACITY);
     let (output, receive_output) = mpsc::sync_channel(CAPACITY);
     let (classes, receive_classes) = start_classes(
-        std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
+        pai_env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
         &room_sounds_file(&arguments.device),
-        std::env::var("LAMP_EARS_CLASSES_MODEL").ok(),
+        pai_env::var("LAMP_EARS_CLASSES_MODEL").ok(),
         &shared,
     )?;
     let pump_shared = shared.clone();

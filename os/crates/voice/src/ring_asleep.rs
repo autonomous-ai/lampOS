@@ -122,7 +122,7 @@ pub fn guard_pixels(breath: f32, around: f32) -> [pai_ring::Rgb; pai_ring::PIXEL
 
 /// Whether the switch is on in this process's environment.
 pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
+    enabled(pai_env::var(SWITCH).ok().as_deref())
 }
 
 /// Whether the switch's value turns the face on: only `on`.

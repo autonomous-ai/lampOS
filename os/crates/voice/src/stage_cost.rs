@@ -29,7 +29,7 @@ pub const ENVIRONMENT: &str = "LAMP_CAPTURE_STAGES";
 
 /// Whether this worker times its stages, read once.
 pub fn on() -> bool {
-    std::env::var_os(ENVIRONMENT).as_deref() == Some(std::ffi::OsStr::new("on"))
+    pai_env::var_os(ENVIRONMENT).as_deref() == Some(std::ffi::OsStr::new("on"))
 }
 
 /// How often the line is said.

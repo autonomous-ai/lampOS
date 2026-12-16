@@ -76,7 +76,7 @@ pub const RENAME_YES_ENVIRONMENT: &str = "LAMP_NAMES_RENAME_YES";
 
 /// Whether [`RENAME_YES_ENVIRONMENT`] is on.
 pub fn rename_yes_on() -> bool {
-    std::env::var(RENAME_YES_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(RENAME_YES_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The owner's name learned on the paths that lost it on lamp-74ff (#7331):
@@ -89,7 +89,7 @@ pub const NAME_LEARN_FIX_ENVIRONMENT: &str = "LAMP_NAME_LEARN_FIX";
 
 /// Whether [`NAME_LEARN_FIX_ENVIRONMENT`] is exactly `on`.
 pub fn name_learn_fix_on() -> bool {
-    std::env::var(NAME_LEARN_FIX_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(NAME_LEARN_FIX_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Live face saves still require confirmation.
@@ -131,7 +131,7 @@ pub const FACE_QUESTION_NOT_ASK_ENVIRONMENT: &str = "LAMP_FACE_QUESTION_NOT_ASK"
 
 /// Whether [`FACE_QUESTION_NOT_ASK_ENVIRONMENT`] is exactly `on`.
 pub fn face_question_not_ask_on() -> bool {
-    std::env::var(FACE_QUESTION_NOT_ASK_ENVIRONMENT)
+    pai_env::var(FACE_QUESTION_NOT_ASK_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on")
@@ -2136,7 +2136,7 @@ fn held_marks_on() -> bool {
     if TEST_HELD_MARKS.with(std::cell::Cell::get) {
         return true;
     }
-    std::env::var(FACE_STICKY_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(FACE_STICKY_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The eyes' held mark beside the known file `known`: `-held` (#7933's
@@ -2186,7 +2186,7 @@ pub const RENAME_ASKED_ENVIRONMENT: &str = "LAMP_NAMES_RENAME_ASKED";
 
 /// Whether [`RENAME_ASKED_ENVIRONMENT`] is exactly `on`.
 pub fn rename_asked_on() -> bool {
-    std::env::var(RENAME_ASKED_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(RENAME_ASKED_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// Whether what the person said gives a name ([`gives_a_name`]) that is not
@@ -5036,7 +5036,7 @@ pub const AT_DESK_TALLEST: f32 = 0.6;
 /// Whether [`AT_DESK_ENVIRONMENT`] is exactly `on`, read once.
 pub fn at_desk_only() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var(AT_DESK_ENVIRONMENT).ok().as_deref() == Some("on"))
+    *ON.get_or_init(|| pai_env::var(AT_DESK_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// For each face of one look, whether it is someone at the desk: with
@@ -5419,7 +5419,7 @@ pub fn known_lately(path: &Path) -> Option<String> {
 
 /// [`known_now`] for the eyes the environment names.
 pub fn known_from_environment() -> Option<String> {
-    let socket = std::env::var_os(ENVIRONMENT)?;
+    let socket = pai_env::var_os(ENVIRONMENT)?;
     let socket = Path::new(&socket);
     socket
         .is_absolute()
@@ -5443,7 +5443,7 @@ pub const STICKY_ENVIRONMENT: &str = "LAMP_FACE_STICKY";
 /// [`STICKY_ENVIRONMENT`], read once for the process.
 pub fn sticky_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| sticky_from(|name| std::env::var(name).ok()))
+    *ON.get_or_init(|| sticky_from(|name| pai_env::var(name).ok()))
 }
 
 /// [`STICKY_ENVIRONMENT`] as `var` gives it: on only for exactly `on`.
@@ -5477,7 +5477,7 @@ pub fn held_mark(known: &Path) -> bool {
 pub fn held_now() -> bool {
     held_in(
         sticky_on(),
-        std::env::var_os(ENVIRONMENT).map(PathBuf::from).as_deref(),
+        pai_env::var_os(ENVIRONMENT).map(PathBuf::from).as_deref(),
     )
 }
 

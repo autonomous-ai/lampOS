@@ -636,7 +636,7 @@ mod tests {
     #[test]
     #[ignore = "writes a store fixture: run by hand with LAMP_TASKS_STORE_FIXTURE set"]
     fn write_a_store_fixture() {
-        let path = std::env::var_os("LAMP_TASKS_STORE_FIXTURE").expect("LAMP_TASKS_STORE_FIXTURE");
+        let path = pai_env::var_os("LAMP_TASKS_STORE_FIXTURE").expect("LAMP_TASKS_STORE_FIXTURE");
         let root = tempfile::tempdir().unwrap();
         let mut store = Store::open(&root.path().join("private")).unwrap();
         store

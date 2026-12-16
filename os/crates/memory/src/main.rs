@@ -31,7 +31,7 @@ mod tests {
     #[test]
     fn a_panic_line_names_the_place_and_never_the_message() {
         const MARKER: &str = "my sister Lan's new phone number is 0912 345 678";
-        if std::env::var_os("LAMP_MEMORY_PANIC_CHILD").is_some() {
+        if pai_env::var_os("LAMP_MEMORY_PANIC_CHILD").is_some() {
             quiet_panics();
             panic!("{MARKER}");
         }

@@ -33,6 +33,7 @@ name = "glance_replay"
 test = true
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-robot-file = { path = "../robot-file" }
 pai-ipc = { path = "../ipc" }
 serde.workspace = true

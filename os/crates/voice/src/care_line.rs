@@ -183,7 +183,7 @@ impl CareLines {
     /// if it is a good one, else the shipped ones.
     pub fn installed() -> Self {
         let path =
-            std::env::var_os(FILE_ENVIRONMENT).unwrap_or_else(|| std::ffi::OsString::from(FILE));
+            pai_env::var_os(FILE_ENVIRONMENT).unwrap_or_else(|| std::ffi::OsString::from(FILE));
         Self::or_shipped_whole(std::fs::read_to_string(path).ok().as_deref())
     }
 
@@ -296,7 +296,7 @@ pub fn region_from(
 /// [`region_from`] as the lamp has it now, for an owner speaking `language`.
 pub fn region_now(language: &str) -> Option<String> {
     region_from(
-        std::env::var(REGION_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(REGION_ENVIRONMENT).ok().as_deref(),
         crate::second_provider::region_from_file().as_deref(),
         crate::local_time::zone_here().as_deref(),
         language,

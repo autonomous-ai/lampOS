@@ -102,7 +102,7 @@ pub const SKILL_TERMS: [&str; 3] = ["skill", "make a skill", "new skill"];
 
 /// Whether [`SKILL_ENVIRONMENT`] is on in this process.
 pub fn skill_terms_on() -> bool {
-    on(std::env::var(SKILL_ENVIRONMENT).ok().as_deref())
+    on(pai_env::var(SKILL_ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether the switch is on: `on`, and nothing else.

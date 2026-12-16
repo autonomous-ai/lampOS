@@ -130,7 +130,7 @@ pub const ASKS_HOW_LONG_SWITCH: &str = "LAMP_TIMER_ASKS_HOW_LONG";
 
 /// Whether [`ASKS_HOW_LONG_SWITCH`] is `on` in this process's environment.
 pub fn asks_how_long_from_environment() -> bool {
-    std::env::var_os(ASKS_HOW_LONG_SWITCH).as_deref() == Some(OsStr::new("on"))
+    pai_env::var_os(ASKS_HOW_LONG_SWITCH).as_deref() == Some(OsStr::new("on"))
 }
 
 /// The existing provider's small Schema vocabulary. Runtime validation below
@@ -310,11 +310,11 @@ impl Adapter {
     }
 
     pub fn from_environment() -> io::Result<Option<Self>> {
-        let switch = std::env::var_os("LAMP_SCHEDULE_TOOLS");
+        let switch = pai_env::var_os("LAMP_SCHEDULE_TOOLS");
         if switch.as_deref() != Some(OsStr::new("on")) {
             return Ok(None);
         }
-        let socket = std::env::var_os("LAMP_SCHEDULE_SOCKET");
+        let socket = pai_env::var_os("LAMP_SCHEDULE_SOCKET");
         Self::configured(switch.as_deref(), socket.as_deref().map(Path::new))
     }
 

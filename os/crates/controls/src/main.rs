@@ -551,11 +551,11 @@ fn say_privacy(privacy: &PrivacyRoute) {
 }
 
 fn privacy_selected() -> bool {
-    pai_controls::privacy::selected(std::env::var_os(pai_controls::privacy::ENV).as_deref())
+    pai_controls::privacy::selected(pai_env::var_os(pai_controls::privacy::ENV).as_deref())
 }
 
 fn no_slide_selected() -> bool {
-    pai_controls::privacy::no_slide(std::env::var_os(pai_controls::privacy::ENV).as_deref())
+    pai_controls::privacy::no_slide(pai_env::var_os(pai_controls::privacy::ENV).as_deref())
 }
 
 /// `--privacy-from` stands in for a slide only: the route must be on with a

@@ -172,7 +172,7 @@ pub const READS_ENVIRONMENT: &str = "LAMP_SKILL_READS";
 
 /// Whether a made skill may read a linked service in this process.
 pub fn reads_on() -> bool {
-    std::env::var(READS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(READS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The switch for a made skill that sends or writes on its own (#6066, the
@@ -193,7 +193,7 @@ pub fn writes_on() -> bool {
     if let Some(on) = WRITES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(WRITES_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(WRITES_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`writes_on`] for this test's thread alone.
@@ -238,7 +238,7 @@ pub fn loose_on() -> bool {
     if let Some(on) = LOOSE_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(LOOSE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(LOOSE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`loose_on`] for the calling thread alone, for tests (this crate's and
@@ -314,7 +314,7 @@ pub fn said_on() -> bool {
     if let Some(on) = SAID_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(SAID_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(SAID_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`said_on`] for the calling thread alone, for tests (this crate's and
@@ -355,7 +355,7 @@ pub fn asks_on() -> bool {
     if let Some(on) = ASKS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ASKS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ASKS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`asks_on`] for the calling thread alone, for tests (this crate's and
@@ -389,7 +389,7 @@ pub fn off_said_on() -> bool {
     if let Some(on) = OFF_SAID_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(OFF_SAID_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(OFF_SAID_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`off_said_on`] for the calling thread alone, for tests; `None` reads
@@ -1812,7 +1812,7 @@ pub fn scripts_on() -> bool {
     if let Some(on) = SCRIPTS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(SCRIPTS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(SCRIPTS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`scripts_on`] for this test's thread alone.
@@ -1852,7 +1852,7 @@ pub fn agent_services_here() -> bool {
     if let Some(on) = AGENT_SERVICES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    agent_services_on(std::env::var(AGENT_SERVICES_ENVIRONMENT).ok().as_deref())
+    agent_services_on(pai_env::var(AGENT_SERVICES_ENVIRONMENT).ok().as_deref())
 }
 
 /// [`agent_services_here`] for this test's thread alone.
@@ -1920,7 +1920,7 @@ pub fn code_on_at_once() -> bool {
     if let Some(on) = CODE_AT_ONCE_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(CODE_AT_ONCE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(CODE_AT_ONCE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`code_on_at_once`] for this test's thread alone.
@@ -10477,7 +10477,7 @@ pub struct Keeping {
 /// coordinator's, which systemd gives it, and the second worker's, which
 /// is given it (`process::worker_command`).
 pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 impl Keeping {

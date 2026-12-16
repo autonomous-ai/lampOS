@@ -2670,7 +2670,7 @@ pub(crate) fn usable(path: &Path) -> bool {
 
 /// The provider worker's arguments for the path in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    std::env::var(FILE_ENVIRONMENT)
+    pai_env::var(FILE_ENVIRONMENT)
         .ok()
         .filter(|path| usable(Path::new(path)))
         .map(|path| vec![FILE_FLAG.to_owned(), path])
@@ -3913,7 +3913,7 @@ mod tests {
     #[ignore = "writes a thread fixture: run by hand with LAMP_VOICE_THREAD_FIXTURE set"]
     fn write_a_thread_fixture() {
         let target =
-            std::env::var_os("LAMP_VOICE_THREAD_FIXTURE").expect("LAMP_VOICE_THREAD_FIXTURE");
+            pai_env::var_os("LAMP_VOICE_THREAD_FIXTURE").expect("LAMP_VOICE_THREAD_FIXTURE");
         let start = Instant::now() + Duration::from_secs(3_600);
         let at = |seconds: u64| start + Duration::from_secs(seconds);
         // 21 Oct 2026, 02:40 UTC.

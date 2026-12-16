@@ -176,7 +176,7 @@ pub fn just_after(began_us: u64, until_us: u64) -> bool {
 
 /// The worker's flags for the switch, from the coordinator's environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {

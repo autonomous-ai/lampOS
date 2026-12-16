@@ -216,7 +216,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     )
     .with_quiet_hours(session::Quiet::new(local_time))
     .with_language_file(
-        std::env::var_os("LAMP_LANGUAGE_FILE")
+        pai_env::var_os("LAMP_LANGUAGE_FILE")
             .map_or_else(|| PathBuf::from(pai_control::language::PATH), PathBuf::from),
     )
     .with_build(lamp_build);
@@ -421,7 +421,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The microphone stream is off unless the owner switches it on: no unit
     // sets it (docs/control.md, "The microphone").
     let microphone = match option(arguments, "--microphone")
-        .or_else(|| std::env::var(MICROPHONE_ENVIRONMENT).ok())
+        .or_else(|| pai_env::var(MICROPHONE_ENVIRONMENT).ok())
         .as_deref()
     {
         None | Some("off") => false,
@@ -440,7 +440,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // voice's say socket, the bus (`speaker/audio`) and the ring's mark: no
     // unit sets it (docs/control.md, "The speaker").
     let speaker_switch = match option(arguments, "--speaker")
-        .or_else(|| std::env::var(SPEAKER_ENVIRONMENT).ok())
+        .or_else(|| pai_env::var(SPEAKER_ENVIRONMENT).ok())
         .as_deref()
     {
         None | Some("off") => false,
@@ -559,7 +559,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         shared.set_speaker(speaker);
     }
     let remote = match option(arguments, "--remote")
-        .or_else(|| std::env::var(REMOTE_ENVIRONMENT).ok())
+        .or_else(|| pai_env::var(REMOTE_ENVIRONMENT).ok())
         .as_deref()
     {
         None | Some("off") => false,
@@ -581,7 +581,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // The local agent's socket: only when the owner turned a user on (the
     // flag, or LAMP_CONTROL_LOCAL_AGENT; the flag wins; `off` is off).
     let local_agent = option(arguments, "--local-agent")
-        .or_else(|| std::env::var("LAMP_CONTROL_LOCAL_AGENT").ok())
+        .or_else(|| pai_env::var("LAMP_CONTROL_LOCAL_AGENT").ok())
         .filter(|user| !user.is_empty() && user != "off");
     let agent_socket = PathBuf::from(
         option(arguments, "--agent-socket")
@@ -594,7 +594,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // is off). A token is minted only from the owner's yes kept here
     // (`task_yes::KeptYes`, #6304).
     let run_user = option(arguments, "--run-socket-user")
-        .or_else(|| std::env::var("LAMP_CONTROL_RUN_SOCKET_USER").ok())
+        .or_else(|| pai_env::var("LAMP_CONTROL_RUN_SOCKET_USER").ok())
         .filter(|user| !user.is_empty() && user != "off");
     let run_socket = PathBuf::from(
         option(arguments, "--run-socket").unwrap_or_else(|| pai_control::runs::SOCKET.to_owned()),
@@ -669,7 +669,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         // peer known by its cgroup (docs/apps.md, "The app socket").
         let path = PathBuf::from(
             option(arguments, "--app-socket")
-                .or_else(|| std::env::var(pai_control::app_socket::ENVIRONMENT).ok())
+                .or_else(|| pai_env::var(pai_control::app_socket::ENVIRONMENT).ok())
                 .unwrap_or_else(|| pai_control::app_socket::SOCKET.to_owned()),
         );
         match pai_control::app_socket::bind(&path) {

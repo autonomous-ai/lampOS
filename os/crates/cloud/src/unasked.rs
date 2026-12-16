@@ -44,7 +44,7 @@ pub const ENVIRONMENT: &str = "LAMP_SKILL_MESSAGES";
 
 /// Whether the environment carries skills' lines on their own: `on` only.
 pub fn on_from_environment() -> bool {
-    on_from(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_from(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether `value`, the switch as set or not, carries skills' lines:

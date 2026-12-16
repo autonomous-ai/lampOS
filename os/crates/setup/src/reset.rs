@@ -48,7 +48,7 @@ pub const ROOT_ENV: &str = "LAMP_SETUP_RESET_ROOT";
 
 /// [`ROOT_ENV`]'s folder, `/` when it is unset or empty.
 pub fn system_root() -> PathBuf {
-    std::env::var_os(ROOT_ENV)
+    pai_env::var_os(ROOT_ENV)
         .filter(|root| !root.is_empty())
         .map_or_else(|| PathBuf::from("/"), PathBuf::from)
 }

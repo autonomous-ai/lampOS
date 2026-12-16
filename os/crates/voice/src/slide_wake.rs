@@ -15,7 +15,7 @@ pub const SWITCH: &str = "LAMP_SLIDE_WAKES";
 pub const SETTLE_US: u64 = 1_000_000;
 
 pub fn enabled_from_environment() -> bool {
-    std::env::var(SWITCH).as_deref() == Ok("on")
+    pai_env::var(SWITCH).as_deref() == Ok("on")
 }
 
 /// What the slide asks of the lamp at a look.

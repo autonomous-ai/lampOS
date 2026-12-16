@@ -54,7 +54,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    on_for(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_for(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn on_for(value: Option<&str>) -> bool {

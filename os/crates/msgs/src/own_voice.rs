@@ -43,7 +43,7 @@ pub fn switched(var: impl Fn(&str) -> Option<String>) -> Option<String> {
 
 /// The switch from this process's environment ([`switched`]).
 pub fn switched_from_environment() -> Option<String> {
-    switched(|name| std::env::var(name).ok())
+    switched(|name| pai_env::var(name).ok())
 }
 
 /// How a key and voice ID are checked at `switched` (`None`: ElevenLabs'

@@ -89,7 +89,7 @@ const ASK_DEADLINE: std::time::Duration = std::time::Duration::from_millis(1_500
 #[cfg(not(test))]
 fn own_on() -> bool {
     static ON: std::sync::LazyLock<bool> =
-        std::sync::LazyLock::new(|| std::env::var(ENVIRONMENT).as_deref() == Ok("on"));
+        std::sync::LazyLock::new(|| pai_env::var(ENVIRONMENT).as_deref() == Ok("on"));
     *ON
 }
 

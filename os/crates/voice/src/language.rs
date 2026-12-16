@@ -1186,7 +1186,7 @@ pub fn from_var(var: impl Fn(&str) -> Option<OsString>) -> Option<Language> {
 
 /// [`from_var`] from this process's environment.
 pub fn from_environment() -> Option<Language> {
-    from_var(|name| std::env::var_os(name))
+    from_var(|name| pai_env::var_os(name))
 }
 
 /// [`from_environment`], read once for this process: for checks made on

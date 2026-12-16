@@ -94,7 +94,7 @@ pub fn options(account: &Account) -> Option<MqttOptions> {
 /// Whether this lamp-cloud runs with `LAMP_CLOUD_TLS=on`: the broker over
 /// TLS, and the ping saying so (`mqtt_tls`, #6031).
 pub fn tls_on() -> bool {
-    tls_from(std::env::var(TLS_ENVIRONMENT).ok().as_deref())
+    tls_from(pai_env::var(TLS_ENVIRONMENT).ok().as_deref())
 }
 
 /// [`tls_on`] for a given value: `on` exactly.

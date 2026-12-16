@@ -120,7 +120,7 @@ static LOOKS: Mutex<Looks> = Mutex::new(Looks {
 pub fn keep(bus: pai_bus::Bus) {
     static STARTED: Once = Once::new();
     STARTED.call_once(|| {
-        let known = std::env::var_os(crate::known_faces::ENVIRONMENT)
+        let known = pai_env::var_os(crate::known_faces::ENVIRONMENT)
             .map(PathBuf::from)
             .filter(|socket| socket.is_absolute())
             .map(|socket| crate::known_faces::known_file_of(&socket));

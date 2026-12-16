@@ -225,7 +225,7 @@ pub const SKILL_ENVIRONMENT: &str = "LAMP_SKILL_CLAIM_CHECKED";
 
 /// Whether [`SKILL_ENVIRONMENT`] is on in this process's environment.
 pub fn skill_on() -> bool {
-    std::env::var(SKILL_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(SKILL_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The removed switch for a wellbeing nudge said stopped, snoozed or turned

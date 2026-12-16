@@ -21,7 +21,7 @@ pub const FLAG: &str = "--output-caps";
 pub const LOOK_EVERY_US: u64 = 20_000;
 
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

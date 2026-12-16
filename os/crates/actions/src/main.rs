@@ -116,7 +116,7 @@ fn main() -> ExitCode {
         }
     };
     if arguments.caps_dir.is_none() {
-        match caps_dir_from(std::env::var_os(pai_actions::caps_service::DIR_ENVIRONMENT).as_deref())
+        match caps_dir_from(pai_env::var_os(pai_actions::caps_service::DIR_ENVIRONMENT).as_deref())
         {
             Ok(directory) => arguments.caps_dir = directory,
             Err(why) => {
@@ -133,7 +133,7 @@ fn main() -> ExitCode {
         }
     };
     let caps = match pai_actions::caps_service::Config::configured(
-        std::env::var_os(pai_actions::caps_service::ENVIRONMENT).as_deref(),
+        pai_env::var_os(pai_actions::caps_service::ENVIRONMENT).as_deref(),
         arguments.caps_dir.as_deref(),
         arguments.bus.as_deref(),
     ) {

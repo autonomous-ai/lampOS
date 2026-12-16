@@ -140,7 +140,7 @@ fn resolved(path: &str) -> PathBuf {
 /// ([`sim_resolved`]).
 #[cfg(feature = "sim-paths")]
 fn resolved(path: &str) -> PathBuf {
-    sim_resolved(std::env::var_os(SIM_RUN_ENVIRONMENT).as_deref(), path)
+    sim_resolved(pai_env::var_os(SIM_RUN_ENVIRONMENT).as_deref(), path)
 }
 
 /// `path`, a product path under `/run`, with `root` in place of `/run`,
@@ -198,7 +198,7 @@ fn sim_ignored_line() -> String {
 /// does not take ([`sim_refused_line`]).
 #[cfg(feature = "sim-paths")]
 fn say_sim_run() {
-    if let Some(line) = std::env::var_os(SIM_RUN_ENVIRONMENT)
+    if let Some(line) = pai_env::var_os(SIM_RUN_ENVIRONMENT)
         .as_deref()
         .and_then(sim_refused_line)
     {
@@ -210,7 +210,7 @@ fn say_sim_run() {
 /// build that never reads it ([`sim_ignored_line`]).
 #[cfg(not(feature = "sim-paths"))]
 fn say_sim_run() {
-    if std::env::var_os(SIM_RUN_ENVIRONMENT).is_some() {
+    if pai_env::var_os(SIM_RUN_ENVIRONMENT).is_some() {
         eprintln!("{}", sim_ignored_line());
     }
 }

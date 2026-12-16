@@ -847,7 +847,7 @@ impl SessionOptions {
         let directed = DirectedOptions::parse(&remaining)?;
         refuse_bus_microphone_with_bus_audio(
             directed.microphone_device,
-            std::env::var(crate::bus_out::AUDIO_ENVIRONMENT)
+            pai_env::var(crate::bus_out::AUDIO_ENVIRONMENT)
                 .ok()
                 .as_deref()
                 == Some("on"),

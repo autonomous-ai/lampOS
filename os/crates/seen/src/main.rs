@@ -84,7 +84,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Config, String> {
     let mut opt_in_folder = PathBuf::from(pai_msgs::consent::FOLDER);
     let mut state_folder = PathBuf::from(opt_in::STATE_FOLDER);
     let mut camera_image = None;
-    let mut say_socket = std::env::var_os("LAMP_SAY_SOCKET")
+    let mut say_socket = pai_env::var_os("LAMP_SAY_SOCKET")
         .map_or_else(|| PathBuf::from(SayService::DEFAULT_SOCKET), PathBuf::from);
     let mut run_for = None;
     let (mut account, mut key, mut public_key) = (None, None, None);
@@ -367,11 +367,8 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         bus.publisher_declared(DoingSeen::TOPIC, &DoingSeen::declaration(), BUS_NAME)?;
     // Tiredness, desk work and celebrating, on a topic of their own: off,
     // it is not even declared.
-    let more_doings = pai_seen::sitting::more(
-        std::env::var(pai_seen::sitting::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    );
+    let more_doings =
+        pai_seen::sitting::more(pai_env::var(pai_seen::sitting::ENVIRONMENT).ok().as_deref());
     let mut doing_more_out = if more_doings {
         Some(bus.publisher_declared(
             HumanDoingMore::TOPIC,
@@ -399,7 +396,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
         match endpoint {
             Ok(endpoint) => {
                 eprintln!("lamp-seen: activity's bursts go to {}", endpoint.socket_url);
-                if switched_on(std::env::var(pose::ENVIRONMENT).ok().as_deref()) {
+                if switched_on(pai_env::var(pose::ENVIRONMENT).ok().as_deref()) {
                     match pose::client::Client::for_endpoint(&endpoint) {
                         Ok(client) => {
                             eprintln!(
@@ -453,7 +450,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     // A break is a stand-up, not a stretch (#6543 step 2): with the switch
     // on, `stood_up_us` keeps when the last room/stood_up came, so the
     // sitting begun on their return counts its break from then.
-    let break_is_standing = switched_on(std::env::var(BREAK_IS_STANDING).ok().as_deref());
+    let break_is_standing = switched_on(pai_env::var(BREAK_IS_STANDING).ok().as_deref());
     if break_is_standing {
         eprintln!("lamp-seen: a break is a stand-up, not a stretch");
     }
@@ -464,7 +461,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     // The sitting held while a close person is seen
     // (`hold.rs`); off, none, and every step is as without it.
     let mut holds =
-        switched_on(std::env::var(hold::ENVIRONMENT).ok().as_deref()).then(hold::Hold::default);
+        switched_on(pai_env::var(hold::ENVIRONMENT).ok().as_deref()).then(hold::Hold::default);
     if holds.is_some() {
         if posture_out.is_some() {
             eprintln!(
@@ -483,7 +480,7 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     }
     // What the journal may name of what was seen: counts and outcomes only
     // unless the diagnostics switch is on.
-    let labels = switched_on(std::env::var(pai_seen::JOURNAL_LABELS).ok().as_deref());
+    let labels = switched_on(pai_env::var(pai_seen::JOURNAL_LABELS).ok().as_deref());
     if labels {
         eprintln!(
             "lamp-seen: {}=on: the journal names each label and score",

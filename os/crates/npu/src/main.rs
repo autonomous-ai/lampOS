@@ -126,7 +126,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     if !words.is_empty() {
         return Err(USAGE.to_owned());
     }
-    if !on(std::env::var(SWITCH).ok().as_deref()) {
+    if !on(pai_env::var(SWITCH).ok().as_deref()) {
         eprintln!("[lamp-npu] {SWITCH} is not on: idle");
         loop {
             std::thread::park();
@@ -145,7 +145,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     // The eyes' switch, read here as the eyes read it: what of `faces`
     // runs when its models come from the Store (#8964).
     let wanted =
-        faces::Wanted::parse(std::env::var(faces::SWITCH).ok().as_deref()).unwrap_or_else(|why| {
+        faces::Wanted::parse(pai_env::var(faces::SWITCH).ok().as_deref()).unwrap_or_else(|why| {
             eprintln!("[lamp-npu] {why}");
             faces::Wanted::OFF
         });

@@ -9,7 +9,7 @@ use std::{
 };
 
 pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
-    if std::env::var(bus_out::ENVIRONMENT).as_deref() != Ok("on") {
+    if pai_env::var(bus_out::ENVIRONMENT).as_deref() != Ok("on") {
         return Ok(None);
     }
     let bus = Bus::from_environment()?;

@@ -35,7 +35,7 @@ const RISE_AFTER_US: u64 = 3_000_000;
 const STAND_WITHIN_US: u64 = 60_000_000;
 
 pub fn enabled() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

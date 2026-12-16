@@ -796,7 +796,7 @@ where
         timeouts: config.timeouts,
         retain: config.resumption != Resumption::Off,
         silent_calls: Vec::new(),
-        shapes: std::env::var_os(SHAPES_ENVIRONMENT).is_some(),
+        shapes: pai_env::var_os(SHAPES_ENVIRONMENT).is_some(),
         last_shape: String::new(),
         policy: config.barrier,
         wait: config.barrier_wait,

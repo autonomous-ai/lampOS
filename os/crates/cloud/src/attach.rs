@@ -55,7 +55,7 @@ pub const BUSY: &str = "another attachment is still being fetched";
 
 /// Whether the switch is on.
 pub fn on_from_environment() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// The id of a kind `attach.<id>`: 16 lowercase hex.

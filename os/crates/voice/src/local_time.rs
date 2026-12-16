@@ -575,7 +575,7 @@ pub fn unset(switch: Option<&str>, kernel: Option<bool>) -> bool {
 
 fn unset_here() -> bool {
     unset(
-        std::env::var(KERNEL_CLOCK_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(KERNEL_CLOCK_ENVIRONMENT).ok().as_deref(),
         pai_ipc::clock_synced(),
     )
 }

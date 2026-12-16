@@ -271,7 +271,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         store.enable_rank_match_first();
         // #9388: about_me answers up to 24 lines, off unless exactly `on`.
         if pai_memory::summaries::about_me_more_set(
-            std::env::var(pai_memory::summaries::ABOUT_ME_MORE_SWITCH)
+            pai_env::var(pai_memory::summaries::ABOUT_ME_MORE_SWITCH)
                 .ok()
                 .as_deref(),
         ) {
@@ -281,7 +281,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         // #9774: about_me answers fact and thread lines too, off unless exactly `on`
         // (`about_me_more_set` is the shared exactly-`on` check, not MORE's).
         if pai_memory::summaries::about_me_more_set(
-            std::env::var(pai_memory::summaries::ABOUT_ME_THREADS_SWITCH)
+            pai_env::var(pai_memory::summaries::ABOUT_ME_THREADS_SWITCH)
                 .ok()
                 .as_deref(),
         ) {
@@ -290,7 +290,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         }
         // Meaning search (#9388), off unless LAMP_MEMORY_SEMANTIC=on. One
         // that can't start is said, and memory serves on without it.
-        match pai_memory::semantic::from_env(|key| std::env::var(key).ok()) {
+        match pai_memory::semantic::from_env(|key| pai_env::var(key).ok()) {
             Ok(None) => {}
             Ok(Some(backend)) => {
                 let name = backend.name();
@@ -318,7 +318,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         // The tiered store beside Days, off unless LAMP_MEMORY_TIERS is set
         // (#4746, docs/memory-design.md). An unknown value is said and the
         // tiers stay off: memory itself starts as always.
-        let switch = std::env::var(tiers::SWITCH).ok();
+        let switch = pai_env::var(tiers::SWITCH).ok();
         match tiers::Mode::parse(switch.as_deref()) {
             Ok(Some(mode)) => {
                 let options = tiers::Options::new(arguments.dir.clone(), mode, local(arguments)?);
@@ -337,7 +337,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         }
         return server.run_reporting(&mut store, &mut now_unix_ms, &mut log, health);
     }
-    if std::env::var_os(tiers::SWITCH).is_some_and(|value| value != "off" && !value.is_empty()) {
+    if pai_env::var_os(tiers::SWITCH).is_some_and(|value| value != "off" && !value.is_empty()) {
         log("LAMP_MEMORY_TIERS needs --memory-days; the tiers stay off");
     }
     let mut store = Store::open(

@@ -1153,7 +1153,7 @@ impl Save for Files<'_> {
     }
     fn first_update(&mut self) {
         use crate::first_update;
-        if first_update::on(std::env::var(first_update::ENVIRONMENT).ok().as_deref()) {
+        if first_update::on(pai_env::var(first_update::ENVIRONMENT).ok().as_deref()) {
             let path = first_update::beside(&self.0.marker);
             match first_update::write(&path, SystemTime::now()) {
                 Ok(()) => eprintln!(
@@ -1174,7 +1174,7 @@ impl Save for Files<'_> {
         );
     }
     fn own_keys_on(&self) -> bool {
-        crate::keys::on(std::env::var(crate::keys::ENVIRONMENT).ok().as_deref())
+        crate::keys::on(pai_env::var(crate::keys::ENVIRONMENT).ok().as_deref())
     }
     fn own_key(&mut self, given: &crate::keys::Given) -> crate::keys::Verdict {
         use crate::keys;
@@ -1517,7 +1517,7 @@ mod tests {
     #[test]
     fn stage_sets_the_asked_mode_whatever_the_umask() {
         const NAME: &str = "serve::tests::stage_sets_the_asked_mode_whatever_the_umask";
-        if std::env::var_os("LAMP_STAGE_MODE_CHILD").is_none() {
+        if pai_env::var_os("LAMP_STAGE_MODE_CHILD").is_none() {
             let me = std::env::current_exe().unwrap();
             let out = Command::new(me)
                 .args(["--exact", NAME, "--test-threads=1", "--nocapture"])

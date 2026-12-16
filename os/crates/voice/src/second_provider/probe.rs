@@ -377,7 +377,7 @@ pub async fn relay_routes(config: &SecondConfig, on: bool) -> Routes {
 /// environment over the file, for `--wire`, whose requests are made by hand.
 pub async fn relay_routes_at(second_config: &Path) -> io::Result<Routes> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     Ok(relay_routes(&config, true).await)
 }
 
@@ -471,7 +471,7 @@ pub async fn run(
     // The unit's environment over the file, as the worker reads it: a
     // drop-in's LAMP_SECOND_DEEPSEEK_BASE_URL is then probed too (#1934).
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     // The relay's near addresses, as the voice unit's environment asks.
     let routes = relay_routes(&config, true).await;
     let picture = look
@@ -486,7 +486,7 @@ pub async fn run(
         })
         .transpose()?;
     let none: net::Declare = Arc::new(Vec::new);
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let left_out = |what: &str, error: &io::Error| {
         println!("{what}: left out: {error}");
     };
