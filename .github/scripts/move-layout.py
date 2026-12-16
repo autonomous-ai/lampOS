@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the six-folder layout. Replay from a clean post-#10943 root with --apply.
+"""Check the workspace layout. Replay from a clean post-#10943 root with --apply.
 
 The script may itself be the only modified file. Review the staged diff.
 For the earlier nine-folder move use the version at 1313848029.
@@ -375,7 +375,10 @@ def main():
         git("mv", "dev", "sdk")
     roots = {p.split("/")[0] for p in git("ls-files").decode().splitlines()
              if "/" in p and not p.startswith(".")}
-    if roots != {"os", "sdk", "models", "robots", "skills", "team"}:
+    expected = {"os", "sdk", "models", "robots", "skills", "team"}
+    if not apply:  # The historical migration predates the agents directory.
+        expected.add("agents")
+    if roots != expected:
         sys.exit(f"Unexpected layout: {sorted(roots)}")
     for new in MOVES.values():
         if not Path(mapped(mapped(new, SDK), {"dev": "sdk"})).is_dir():
@@ -426,7 +429,7 @@ def main():
             print(error)
         if changed or errors:
             sys.exit("Found stale paths")
-        print("Six-folder layout OK")
+        print("Workspace layout OK")
 
 
 if __name__ == "__main__":
