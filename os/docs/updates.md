@@ -4479,6 +4479,22 @@ including missing roots, memory, face associations and private app data.
 Recreate public app aliases through systemd. Keep the key local and reuse it
 for this transaction only. This library does not activate a migration.
 
+### Preparing and reversing private state
+
+With writers stopped and the update lock held, the migration library inventories
+supported stores under `/var/lib`. It keeps `lampos-update` at its installed
+path. Unknown stores, unclassified links and unresolved DynamicUser state
+prevent preparation. Reserve space for the full copy and a second copy for
+restore, in addition to the build reserve and two bounded journal writes.
+
+The private `rename-data.json` records the source identities, transaction key,
+keyed digests and per-person comparison. A synchronized staging directory
+keeps incomplete copies away from service paths. Publication never replaces
+a destination. Failure before commit can withdraw only identified copies.
+A retry reads the current originals again. After commit this operation refuses
+to withdraw live data. The systemd writer barrier and post-commit restoration
+are separate requirements.
+
 ## Signed product waves
 
 A renamed product requires level 17, a carried `lamp-update` and signed

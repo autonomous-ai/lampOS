@@ -88,6 +88,21 @@ mặt, bộ nhớ, liên kết khuôn mặt và dữ liệu riêng của ứng d
 tạo lại liên kết công khai của ứng dụng. Giữ khóa trên máy và chỉ dùng trong
 giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
 
+### Chuẩn bị và hoàn tác dữ liệu riêng
+
+Sau khi dừng tiến trình ghi và giữ khóa cập nhật, thư viện kiểm kê các kho
+được hỗ trợ trong `/var/lib`. Thư mục `lampos-update` giữ nguyên vị trí.
+Kho lạ, liên kết chưa phân loại hoặc dữ liệu DynamicUser chưa xử lý sẽ chặn
+bước chuẩn bị. Ngoài dung lượng bản cài đặt và hai lần ghi nhật ký có giới
+hạn, cần đủ chỗ cho bản sao đầy đủ và một bản nữa để khôi phục.
+
+Tệp riêng `rename-data.json` lưu định danh nguồn, khóa giao dịch, mã băm có
+khóa và kết quả so sánh từng người. Thư mục tạm tách bản sao chưa hoàn chỉnh
+khỏi dịch vụ. Không ghi đè đích. Trước khi xác nhận chỉ được rút đúng những
+bản sao đã nhận diện. Lần thử lại đọc lại bản gốc hiện tại. Sau khi xác nhận,
+không được rút dữ liệu đang dùng. Việc chặn tiến trình ghi qua systemd và
+khôi phục sau khi xác nhận là hai yêu cầu riêng.
+
 ## Cập nhật theo từng đợt có chữ ký
 
 Sản phẩm đổi tên yêu cầu trình cập nhật cấp 17, tệp `lamp-update` và
