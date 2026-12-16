@@ -93,10 +93,11 @@ Together, at lamp-9e5f's 1.27 ms a decode (40 ms a frame, the step's one
 frame included): p50 1 ms, p95 1 to 30 ms by set, at most 116 ms (one line
 in 223: 2 frames later and 28 decoded). These are the same lines' frames
 later and frames decoded as in the files here, which print them at
-lamp-6baf's 1.87 ms (p50 2 ms, p95 2 to 45 ms, at most 132 ms). Modelled: the
-lamp run read no second late, so this path is measured only once a lamp run
-quotes the minute line's longest catch-up (`the longest catch-up N frames in
-N ms`). No reply waits for it. The voice reads who spoke a line from the
+lamp-6baf's 1.87 ms (p50 2 ms, p95 2 to 45 ms, at most 132 ms). Measured on
+the lamp ("On the lamp", the second run): the longest catch-up, from the
+minute line's `the longest catch-up N frames in N ms`, took 20 frames in
+60.3 ms, 3.0 ms a frame, about twice the 1.27 ms modelled. At that, the worst
+line here (2 frames later, 28 decoded) would be about 165 ms. No reply waits for it. The voice reads who spoke a line from the
 looks it already has at the line's end (`crates/voice`, `speaking_faces.rs`,
 `speakers_with_boot`; `FOLLOW_DECIDED_WITHIN` waits for the known file, not
 for Light-ASD). So a late first read can only move SPAN's veto to a later
@@ -166,5 +167,15 @@ a4a4ec31cc (b5efdd24…), the same arguments and environment, two pairs of
 - 167 seconds read on the branch against 460 (only a line's), none read late,
   0 let go, 0 undecoded, 0 dropped, 0 NPU fallbacks.
 
-No second was read late, so a line's catch-up did not run there; its cost
-above stays modelled.
+No second was read late.
+
+Again on e6617b0493 (the review's fixes; SHA-256 f648644b…), the same base
+and setup, `data/queue-1216/asdlazy2-10784.log`. 8 of 8 bars:
+
+- lamp-eyes 5.4 points of a core lower (30.1 to 24.7), and in each pair
+  (30.9 to 24.9, 29.4 to 24.6);
+- 10,843 of the branch's 11,854 frames (91%) not decoded for no line;
+- 26 seconds read on the branch against 460, none read late, 0 let go,
+  0 undecoded, 0 dropped, 0 NPU fallbacks;
+- the longest catch-up 20 frames in 60.3 ms (the branch's first pair; 21
+  frames in 46.5 ms in the second).

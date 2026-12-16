@@ -4774,8 +4774,11 @@ with the known face's id the eyes keep beside the known file
     first read is about as soon as before (p50 1 ms, at most 116 ms later at
     lamp-9e5f's 1.27 ms a decode and crop: the frames waiting are decoded when
     the line begins), and no reply waits for it. That figure is modelled, the
-    recorded frames' lines and decodes at the lamp's decode time, until a lamp
-    run quotes the minute line's longest catch-up. The minute line ends
+    recorded frames' lines and decodes at the lamp's decode time. Measured on
+    lamp-9e5f (16 Dec, the second run below), the longest catch-up took 20
+    frames in 60.3 ms, 3.0 ms a frame, about twice the modelled decode: the
+    recorded frames' worst line (2 frames later, 28 decoded) would be about
+    165 ms at that. The minute line ends
     with `N frames not decoded for no line, N seconds read late as their line
     began, N let go, the longest catch-up N frames in N ms` (the minute's
     longest: the frames it decoded and how long it took). **On lamp-9e5f**
@@ -4784,8 +4787,12 @@ with the known face's id the eyes keep beside the known file
     `data/queue-1216/asdlazy-10784.log`): 8 of 8 bars; pai-eyes 3.6 points
     of a core lower (36.5 to 32.9); 6,099 of 11,838 frames (52%) not decoded
     for no line; 0 seconds let go, 0 undecoded, 0 dropped; 1.27 ms a decode
-    and crop on both. No second was read late there, so the late path is not
-    measured on a lamp yet. Light-ASD's `seconds read` a minute now counts only a
+    and crop on both. Again on this build with the review's fixes
+    (`data/queue-1216/asdlazy2-10784.log`): 8 of 8 bars; pai-eyes 5.4 points
+    lower (30.1 to 24.7; by pair 30.9 to 24.9, 29.4 to 24.6); 10,843 of
+    11,854 frames (91%) not decoded for no line; 0 let go; the longest
+    catch-up 20 frames in 60.3 ms. No second was read late in either run.
+    Light-ASD's `seconds read` a minute now counts only a
     line's seconds, so it falls with the time no one talks; the reads lost
     rule (`asd::READS_LOST_AFTER_US`) counts the failures of those reads.
   - **The box:** a frame is cropped 5 frames (0.2 s) after it came
