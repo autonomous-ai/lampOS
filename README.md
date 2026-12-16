@@ -35,7 +35,7 @@ curl -LsSf https://autonomous.ai/pai | sh
 No robot? Use the simulator:
 
 ```sh
-pai sim --background     # a simulated robot, no hardware
+pai sim --background
 pai mirror               # watch it in your browser
 ```
 
@@ -61,7 +61,7 @@ pai slow "Plan my evening"     # its agent takes the task
 In Python, install the SDK:
 
 ```sh
-pip install physical-ai-sdk    # in a virtual environment
+pip install physical-ai-sdk
 ```
 
 ```python
