@@ -15978,8 +15978,9 @@ impl DaysClient {
             return (gone(), false);
         }
         let started = Instant::now();
-        // No cap of its own: the caller's deadline, [`crate::tools::ASK_DEADLINE`]
-        // but for a recall its turn waits over (#11006).
+        // Voice's 1.5 s, or longer only for a recall its turn waits over
+        // with its line (#11006, [`crate::tools::call_cap`]).
+        let deadline = deadline.min(crate::tools::call_cap(call, request));
         let (now, zone) = time();
         let Some(left) = deadline.checked_sub(started.elapsed()) else {
             return (gone(), false);
@@ -16043,6 +16044,7 @@ impl DaysClient {
             return (gone(), false);
         }
         let started = Instant::now();
+        let deadline = deadline.min(crate::tools::call_cap(call, asked_in));
         // #1693: something recall gave, by its id, in the scope it was
         // shown from; and everything of whoever is at the lamp.
         // A bare forget with no id would take the last kept thing. When the

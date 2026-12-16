@@ -160,6 +160,13 @@ pub(crate) fn deadline_for(call: &ToolCall, request: u64) -> Duration {
     })
 }
 
+/// The most a memory call of `request` (none: no turn's) may take, whatever
+/// its caller asks: [`ASK_DEADLINE`], or [`deadline_for`]'s longer wait for
+/// a recall its turn waits over with its line (#11006).
+pub(crate) fn call_cap(call: &ToolCall, request: Option<u64>) -> Duration {
+    request.map_or(ASK_DEADLINE, |request| deadline_for(call, request))
+}
+
 /// The most the executive's list or one of its answers may be.
 const MAX_CATALOG_BYTES: u64 = 65_536;
 const MAX_ANSWER_BYTES: u64 = 8_192;
