@@ -334,11 +334,11 @@ def test_list_skills_and_remove_skill(kit, bridge, conn, tmp_path):
 
 
 def test_with_the_kit_off_the_lamp_says_no_to_each(kit, conn, tmp_path):
-    kit.refusing = "the developer kit is off on this robot: turn on Connect SDK in the app, then try again"
+    kit.refusing = "the developer kit is off on this robot"
     folder = a_skill(tmp_path / "pep-talk")
     assert skills.check_skill(folder) == {"ok": False, "error": kit.refusing}
     for call in (lambda: skills.push_skill(folder), skills.list_skills, lambda: skills.remove_skill("pep-talk")):
-        with pytest.raises(pai.ServiceError, match="^the developer kit is off on this robot: turn on Connect SDK in the app, then try again$"):
+        with pytest.raises(pai.ServiceError, match="^the developer kit is off on this robot$"):
             call()
 
 
@@ -445,7 +445,7 @@ def test_lm_skill_ls_is_a_table_of_the_kits_skills(capsys, kit, at, tmp_path, mo
     ])
     code, out, _ = run_cli(capsys, "skill", "ls", "--json", "--robot", at)
     assert (code, json.loads(out)) == (0, list(kit.skills.values()))
-    kit.refusing = "the developer kit is off on this robot: turn on Connect SDK in the app, then try again"
+    kit.refusing = "the developer kit is off on this robot"
     code, out, err = run_cli(capsys, "skill", "ls", "--json", "--robot", at)
     assert (code, json.loads(out), err) == (1, {"error": kit.refusing, "exit": 1}, f"pai: {kit.refusing}\n")
 

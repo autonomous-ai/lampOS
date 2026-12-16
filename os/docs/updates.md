@@ -4488,9 +4488,10 @@ The [developer kit product lifecycle](developer-kit-product.md) describes the sh
 The current updater level is 17. A build carrying `pai-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
 installing the kit unit and reconciling developer mode. The skill parts check requires
-level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 17. Connect SDK enables the kit on
-customer and developer lamps alike, including choices enabled before this
-update. Failed kit recovery retains its debt and attempts closure, but does not
+level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 17. Connect SDK defaults to
+On after setup. The updater preserves explicit choices. Earlier versions
+represented Off by deleting the file, so those lamps also default to On
+when upgraded. Failed kit recovery retains its debt and attempts closure, but does not
 block fetching and applying a fixing build; closure errors are logged. Its
 lifecycle and reset behavior are in
 [developer-kit-product.md](developer-kit-product.md).

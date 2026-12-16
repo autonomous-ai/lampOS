@@ -10,8 +10,8 @@
 //!
 //! This first piece is the protocol's types and checks ([`protocol`]), who
 //! holds which part and for how long ([`lease`]), and each client's rates
-//! ([`rate`]). Nothing listens yet: the server, pairing and the routing to
-//! the parts come in the pieces after it, off unless `PAI_CONTROL=on`.
+//! ([`rate`]). The LAN listener defaults on after setup. Paired clients
+//! still need their grants. Connect SDK off leaves local sockets running.
 
 mod action_reports;
 pub mod agent;

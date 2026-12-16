@@ -15,7 +15,7 @@ Use a separate environment if you already have another package named `pai`.
 pip install physical-ai-sdk==0.1.113rc3
 ```
 
-To check which address a robot name resolves to, replace the example with the name on your robot.
+Use a trusted network. The bridge starts automatically after setup, so anyone on that network can control the robot. Replace the example below with your robot’s name.
 
 <!-- checked: read-only -->
 ```sh

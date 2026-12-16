@@ -978,13 +978,13 @@ fn an_exit_note_that_cannot_be_written_is_said_and_the_round_still_switches() {
 #[test]
 fn developer_kit_upgrade_and_rollback_preserve_the_sole_owner_choice() {
     use pai_update::developer;
-    for on in [false, true] {
+    for choice in [None, Some(developer::ON), Some(developer::OFF)] {
         for crashes in [false, true] {
             let mut lamp = product_lamp();
-            let setting = lamp.root.join(developer::FLAG.trim_start_matches('/'));
-            if on {
-                fs::create_dir_all(setting.parent().unwrap()).unwrap();
-                fs::write(&setting, developer::ON).unwrap();
+            let paths = developer::Paths::under(&lamp.root);
+            if let Some(contents) = choice {
+                fs::create_dir_all(paths.flag.parent().unwrap()).unwrap();
+                fs::write(&paths.flag, contents).unwrap();
             }
             let eyes = if crashes {
                 "eyes 2 which crashes"
@@ -1025,9 +1025,11 @@ fn developer_kit_upgrade_and_rollback_preserve_the_sole_owner_choice() {
                     Some(sha("bridge 1"))
                 );
             }
-            assert_eq!(setting.exists(), on);
-            if on {
-                assert_eq!(fs::read_to_string(setting).unwrap(), developer::ON);
+            assert_eq!(paths.enabled().unwrap(), choice != Some(developer::OFF));
+            if let Some(contents) = choice {
+                assert_eq!(fs::read_to_string(&paths.flag).unwrap(), contents);
+            } else {
+                assert!(!paths.flag.exists());
             }
         }
     }
@@ -1103,14 +1105,14 @@ fn kit_parts_kept(lamp: &Lamp, calls: &[String], why: &str) {
     }
 }
 
-/// Counts Control's restarts while either developer choice was still there:
-/// that Control would keep its old network door or local agent.
+/// Count restarts where Control would keep its network door or local agent.
+/// A missing flag opens the door, so inspect its value on every restart.
 fn control_restarted_open(lamp: &mut Lamp, paths: &pai_update::developer::Paths) -> Rc<Cell<u32>> {
     let open = Rc::new(Cell::new(0));
-    let (flag, seen) = (paths.flag.clone(), Rc::clone(&open));
-    let agent = flag.with_file_name("agent.conf");
+    let (paths, seen) = (paths.clone(), Rc::clone(&open));
+    let agent = paths.flag.with_file_name("agent.conf");
     lamp.systemd.at_call = Some(Box::new(move |call| {
-        if call == "restart pai-control.service" && (flag.exists() || agent.exists()) {
+        if call == "restart pai-control.service" && (paths.enabled().unwrap() || agent.exists()) {
             seen.set(seen.get() + 1);
         }
         false
@@ -1173,7 +1175,8 @@ fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_allows_a
         assert_eq!(outcome, Outcome::Switched(2), "{:?}", lamp.said);
         assert_eq!(link(&lamp, "/opt/pai/eyes/current"), Some(sha("eyes 2")));
         assert!(!lamp.channel.fetched.is_empty());
-        assert!(!paths.flag.exists());
+        assert_eq!(fs::read_to_string(&paths.flag).unwrap(), developer::OFF);
+        assert!(!paths.enabled().unwrap());
         assert_eq!(paths.pending.exists(), fails);
         assert_eq!(lamp.calls()[0], "stop pai-bridge.service");
         // Recovery restores Tasks, and the update may restart it again.
@@ -1196,7 +1199,7 @@ fn developer_kit_pending_change_closes_before_fetch_and_failed_recovery_allows_a
 /// #9438's HOLD: a kit recovery that keeps failing closes only the kit,
 /// in a switching round and the up-to-date rounds after it alike. Bridge
 /// and both choices stay closed; Eyes, Tasks and Control keep running and
-/// are never stopped; Control is restarted only once both choices are gone.
+/// are never stopped; Control is restarted only once both choices are closed.
 /// When the fault clears, an up-to-date round recovers.
 #[test]
 fn developer_kit_recovery_failing_round_after_round_never_strands_eyes_tasks_or_control() {
@@ -1252,7 +1255,12 @@ fn developer_kit_recovery_failing_round_after_round_never_strands_eyes_tasks_or_
             assert_eq!(outcome, expected, "{why}: {:?}", lamp.said);
             kit_parts_kept(&lamp, &calls, &why);
             assert!(!lamp.systemd.units.contains_key(developer::BRIDGE), "{why}");
-            assert!(!paths.flag.exists() && !agent.exists(), "{why}");
+            assert_eq!(
+                fs::read_to_string(&paths.flag).unwrap(),
+                developer::OFF,
+                "{why}"
+            );
+            assert!(!paths.enabled().unwrap() && !agent.exists(), "{why}");
             assert_eq!(paths.pending.exists(), round < 4, "{why}");
             let deferred = lamp
                 .said

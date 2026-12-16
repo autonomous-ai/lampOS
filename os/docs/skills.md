@@ -2910,16 +2910,10 @@ loads it as it loads theirs, within 2 s:
 - **Only while the kit is on.** The helper takes `pai-bridge` as an
   asker by its unit (`package::Asker::Bridge`, `package::BRIDGE`: the unit's
   `Slice=pai-parts.slice`, which the product unit pins) and reads the
-  kit's switch at each request: the app's Connect SDK, pai-control's
-  `/etc/systemd/system/pai-control.service.d/developer.conf`, on only as a
-  plain file, never a link, owned by root with mode 0644 and holding
-  exactly `[Service]` and `Environment=PAI_CONTROL=on`, in a folder root
-  owns with mode 0755 inside one no one else may write
-  (`pai_msgs::kit::on`, #9438's one reader, which every part of the kit
-  reads the switch with). Off, the bridge is answered `the developer kit is
-  off on this lamp: turn on Connect SDK in the app, then try again`
-  (`package::KIT_OFF`), before its line is read, with nothing
-  done (test `the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on`).
+  shared Connect SDK setting at each request (`pai_msgs::kit::on`).
+  Access defaults to On after setup. An explicit Off or an invalid setting
+  makes the helper return `package::KIT_OFF` before reading the request.
+  See [developer kit lifecycle](developer-kit-product.md) for the file checks.
 - **Three requests, the bridge's alone** (`package::KIT_REQUESTS`): any
   other asker gets `package::NOT_THE_KITS`, and so does the bridge asking
   anything else.

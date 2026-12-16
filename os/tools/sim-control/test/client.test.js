@@ -2199,6 +2199,8 @@ test('a lamp that nothing answers for is Unreachable, with the address and the l
   await assert.rejects(
     Lamp.pair('12345678', '127.0.0.1', { pin: 'a'.repeat(64), port: 1, keyring }),
     (error) => error instanceof Unreachable && error.code === 'unreachable'
+      && error.message.includes('Developer access is on by default after setup')
+      && error.message.includes('disabled Connect SDK') && error.message.includes("lamp's network")
       && error.message.includes('no answer from 127.0.0.1:1') && error.message.includes('lamp fake') && !error.message.includes('\n'),
   );
 });

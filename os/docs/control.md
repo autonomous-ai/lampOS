@@ -23,8 +23,11 @@ SDKs generate from.
 - **piece 7**: skills pushed from a computer (`push.rs`, with `--manage-socket`): the `skills` grant, `skill.push` in parts, `skill.list` and `skill.remove`, each asked of root's manage helper off the door's lock, and a revoke turning the computer's pushed skills off. The helper's side is pai-skills' (Eighth's piece B); until it is in, the helper refuses what it doesn't know.
 
 **The product unit `deploy/product/pai-control.service` carries it**, as `pai`, installed and enabled on every lamp
-and its door off unless the Connect SDK file is valid, so nothing listens on the network until the owner turns developer access on in the app (`control.set`,
-which writes the unit's drop-in and restarts it; off removes it and stops it). Without it, it still runs without the door, for skill runs only (below, "Off by default"); discovery is the next piece. This
+with its TLS listener on by default after setup. Computers using this protocol
+still need a pairing code and grants. The [public SDK bridge](developer-kit-product.md)
+on port 8765 accepts any computer on the robot's own network without pairing
+or approval. The app's **Connect SDK** switch closes or reopens both listeners.
+Local sockets remain available when the network listeners are off. This
 page is the contract it and the SDKs are built to. Its protocol types, lease
 rules and rates are `crates/control` (Nine, #3715), and the schema follows
 its types. A few of the crate's checks can't be written in JSON Schema, so a
@@ -281,9 +284,9 @@ pai-control clients
 
 The admin socket's `{"clients": true}` answer also says `listening`: whether the door listens on the network. It is false when pai-control serves only the owner's side and skill runs (below), so the admin socket's being there is never read as the door's being open (#5299).
 
-- **Off by default:** the door (`--listen`, TLS, pairing) opens only with the validated Connect SDK file. Setting an environment variable alone has no effect.
+- **On by default after setup.** The listener (`--listen`, TLS, pairing) follows the shared Connect SDK setting. An invalid setting closes access. An environment variable alone cannot override it.
 - **Without the door** (#6059, the first builder's (b)): with Connect SDK disabled, `serve` runs with no TCP listener, no TLS and no pairing. It serves only the owner's side (`--admin-socket`: the voice's yes records, pai-tasks' mints) and, with a run user named, the run socket. Its lease and journal tick runs as with the door. The developer door stays the owner's choice in the app.
-- **The owner's developer setting:** control.set {"on": true|false} remains the sole owner choice. On a product carrying pai-bridge.service, the helper holds the update lock (at most 8 seconds to acquire), writes the one shared setting, restarts Control (its network door follows the setting) and the running Eyes and Tasks, starts or stops Bridge, and responds only after the service operations finish. The lifecycle does not write separate Eyes or Tasks environment settings. A repeated successful On does not restart Tasks. Off stops Bridge, clears the local-agent choice, and restarts Control without its network door while keeping local product sockets. Failure is a refusal with pending closure debt, never a claim that the kit is closed or ready. While that recovery keeps failing, each update round closes only the kit: it removes both choices, stops Bridge, and restarts Control without its door unless that round's change left it restarted (files gone prove nothing about a running Control), so Eyes, Tasks and Control keep running; a part the failed change itself stopped comes back at the next successful recovery. Cloud waits up to 120 seconds for this group; a timeout is failure, not success. See [developer kit product lifecycle](developer-kit-product.md) for exact persistence and recovery. The helper acquires the updater lock before choosing installed-kit versus legacy Control-only behavior. Both On and Off keep it through any write/restart before replying, including when installation finishes during the wait. Older installations still change only Control. Reset clears the owner choice.
+- **The owner's developer setting:** control.set {"on": true|false} remains the sole owner choice. On a product carrying pai-bridge.service, the helper holds the update lock (at most 8 seconds to acquire), writes the one shared setting, restarts Control (its network door follows the setting) and the running Eyes and Tasks, starts or stops Bridge, and responds only after the service operations finish. The lifecycle does not write separate Eyes or Tasks environment settings. A repeated successful On does not restart Tasks. Off stops Bridge, clears the local-agent choice, and restarts Control without its network door while keeping local product sockets. Failure is a refusal with pending closure debt, never a claim that the kit is closed or ready. While recovery keeps failing, the updater attempts to close the kit and the local-agent socket without stopping Eyes or Tasks. A later successful recovery restores any readers stopped during rollback. Cloud waits up to 120 seconds for this group; a timeout is failure, not success. See [developer kit product lifecycle](developer-kit-product.md) for exact persistence and recovery. The helper acquires the updater lock before choosing installed-kit versus legacy Control-only behavior. Both On and Off keep it through any write/restart before replying, including when installation finishes during the wait. Older installations still change only Control. Reset clears the owner choice. The next setup restores the default.
 - **The parts it reaches:** `--mood-socket` (the body's gestures and moves), `--say-socket` (the voice), `--actions-socket` (pai-actions' `call.sock`, for `volume`), `--bus-root` (light requests out; events and state in) and `--boot-id` (the clock a light request names, `/proc/sys/kernel/random/boot_id` by default). A part not given is refused with "not reachable from pai-control here".
 - **The body's lease:** with `--lease-socket` (pai-body's, docs/body.md "Held by pai-control"), while a computer holds `body` the door holds the body too, so the lamp's own life (the rest glance, Expression's offsets, a stand timing out) stands back. It holds for 30 s, renewed every 10 s, and lets go when no computer holds `body`. The body's own end of it (`lost` for a hand, privacy, a pause, a sleep, a slump or a lapse) ends the computer's `body` lease with that why, a lapse as `expired`; a why the door doesn't know, or a hold the body refuses, ends it as `released`, so a computer never thinks the lamp's own life stands back when it doesn't. A body that restarts is held again at the next 250 ms check, and a line from a connection the door has dropped is ignored. A body that can't be reached is journaled once, and the lamp's own life goes on.
 - **Following a hand:** a `look` at `hand` under the `body` lease has each hold say `"follow":"hand"` (`{"hold":{"for_ms":30000,"follow":"hand"}}`), said at once when it starts or stops, not at the next renewal; a hold without it follows nothing. The fast loop is meant to be pai-body's, on the lamp, from `humans/hands/tracked`, so the picture and the loop never leave it. pai-control says on the bus whether a hand is wanted, `humans/hands/wanted` (`true` while a computer's `look` at `hand` stands, looked at every 100 ms, told at every change and again every 10 s while it stands, `pai_msgs::HandsWanted`), so the eyes look for a hand only then. It is in development: pai-body does not know `follow` yet, and the eyes do not yet publish `humans/hands/tracked` (`pai_msgs::HandTrack`). It ends with the holder's `stop` (never rated), another look once it is taken (a refused look, such as one at `face`, leaves it following), or the lease ending, and a new holder never starts out following. A body that doesn't know `follow` refuses the hold, which ends the lease as `released`, as any refused hold does.
@@ -400,8 +403,8 @@ A run's token may also name a linked service: `<code>-read` or `<code>-write` (`
 
 ## The wire
 
-**Where:** `wss://<lamp>.local:7731/v1`, served by `pai-control`. Nothing
-listens until the owner turns developer access on in the app. Script skills
+**Where:** `wss://<lamp>.local:7731/v1`, served by `pai-control` after setup
+unless the owner disables Connect SDK. Script skills
 (phase 3) use the same messages on `/run/pai-control/control.sock`
 ("The control socket", below).
 
@@ -1537,8 +1540,7 @@ on the lamp that run on their own".
   record of revokes and grant changes (Eighth's piece B, `.revoked.json`):
   an install that the door stops waiting for at 60 s may still finish in
   the helper, and only that record refuses it if the computer's pairing
-  changed meanwhile. The door itself is still off until the owner's
-  developer setting writes `PAI_CONTROL=on`.
+  changed meanwhile. The listener starts by default after setup. The paired computer still needs the `skills` grant.
 - **The SDKs:** `lamp skill push FOLDER` runs `lamp skill check`, compares
   what the skill asks with the pairing's grants and the rules above
   (refusing on the computer with the lamp's own `no_grant` why, before any

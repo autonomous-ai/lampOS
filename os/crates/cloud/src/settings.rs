@@ -36,7 +36,7 @@ pub const ENVIRONMENT: &str = "PAI_SETTINGS_CHANGE";
 
 /// The kinds, each answered `starting` and then its result. `control.set`
 /// (`{"on": bool}`) is the owner's developer setting: root's helper writes
-/// or removes pai-control's drop-in and restarts it (`docs/control.md`).
+/// On or Off for Bridge and Control and restarts the readers (`docs/control.md`).
 /// `control.set_agent` (`{"on": bool}`) is the owner's local agent switch:
 /// the same helper writes or removes pai-control's second drop-in, fixed
 /// text, and only while developer access is on (`docs/control.md`, "The

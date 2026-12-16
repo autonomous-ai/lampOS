@@ -18,9 +18,9 @@ may speak. Explicit speech requests retain the one-time old-parser fallback.
 ## Install and connect
 
 Use Python 3.10+ and a virtual environment. The laptop and lamp must share a
-network. Turn on **Connect SDK** in the app: in v1 that switch also enables the
-kit. Teams do not need shell access. The organiser's fallback is
-`sudo pai-setup kit on` on the lamp.
+trusted network. The bridge starts automatically after setup. Anyone on that
+network can use it. The owner can turn **Connect SDK** off in the app and
+restore it there later.
 
 Install the library with the one line in [the start page](README.md#1-set-up),
 using its virtual environment setup. In that active environment:

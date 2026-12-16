@@ -93,8 +93,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // The NPU's one owner (#7415, docs/npu.md); LAMP_NPU=on in the unit (with
     // it unset it idles touching nothing). lamp-control forwards `pose`.
     embedded!("pai-npu.service"),
-    // The developers' door (#3504, docs/control.md); off unless the owner's
-    // setting writes LAMP_CONTROL=on.
+    // Control's network listener follows the shared SDK choice after setup.
     embedded!("pai-control.service"),
     // The owner's dev monitor (#5883, docs/peek.md): outside the target,
     // off unless the owner's switch writes LAMP_PEEK=monitor.

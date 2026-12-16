@@ -26,6 +26,12 @@ def test_discovery_is_read_only_and_deduplicated(monkeypatch, capsys):
         assert not bridge.calls and not robots.selected()
 
 
+def test_empty_discovery_checks_setup_and_network(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_lamps_here", lambda: [])
+    assert cli.main(["robots"]) == 0
+    assert capsys.readouterr().out == "No robots found. Check that your robot has finished setup and is on the same network.\n"
+
+
 def test_saved_robot_and_explicit_overrides(monkeypatch, capsys):
     def target(*argv):
         args = cli._parser().parse_args(list(argv))

@@ -10,8 +10,8 @@ A skill is a folder named as the skill, with its skill.toml (what it does, and w
 and SKILL.md (when the voice's model calls it) at its top, beside what they use. Pushed, it runs
 on the robot on its own, as the robot's own skills do: the voice's model may call its function in a
 conversation. It stays when the kit goes off, and it never replaces a core skill, one from the
-Store or one made on the robot. The robot takes these calls only while the kit is on: the app's
-Connect SDK on (your robot, </>).
+Store or one made on the robot. The robot accepts these calls by default on its own network.
+Turning off Connect SDK in the app stops new requests.
 """
 
 from __future__ import annotations

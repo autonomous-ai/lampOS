@@ -39,7 +39,7 @@ pai sim --background
 pai mirror               # watch it in your browser
 ```
 
-Have a robot on your network? Connect it:
+Use a trusted network. The bridge starts automatically after setup, so anyone on that network can control the robot.
 
 ```sh
 pai robots                     # find it
