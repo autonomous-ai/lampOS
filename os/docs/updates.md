@@ -4504,3 +4504,11 @@ a separate signed `lampos-rollout.json` for the exact release. The grant binds
 both mirror hashes and one revision. Both feeds use the same assignment.
 A missing or expired grant, a pause, a changed identity or an older revision
 leaves the product waiting. Admission is checked again before switching.
+
+### Two product layouts
+
+The part reader accepts the original `/opt/lampOS/<part>/…/lamp-*` and the
+renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
+`/opt/lampOS/update`. A trigger and its owner must use the same layout.
+Startup dependencies recognize the old and new spelling of one owner, and
+reject a graph containing both owners or a cycle across their names.
