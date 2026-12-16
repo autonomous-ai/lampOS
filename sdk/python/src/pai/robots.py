@@ -21,6 +21,28 @@ def environment() -> str:
     return os.environ.get("ROBOT", "").strip()
 
 
+def simulator() -> str:
+    """The simulated robot running on this computer (pai sim, in the background or a terminal), when
+    exactly one does: what pai uses with no ROBOT and no saved robot. "" when none runs, or several."""
+    from . import sim_background
+    try:
+        found = sim_background.running()
+    except (sim_background.SimFailed, OSError):
+        return ""
+    robots = list(dict.fromkeys(each["robot"] for each in found))
+    return robots[0] if len(robots) == 1 else ""
+
+
+def default() -> tuple[str, str]:
+    """The robot to use and where it came from: ROBOT ("environment"), the saved one ("saved", pai use)
+    or the one simulator running here ("simulator"); ("", "") when there is none."""
+    for value, source in ((environment, "environment"), (selected, "saved"), (simulator, "simulator")):
+        target = value()
+        if target:
+            return target, source
+    return "", ""
+
+
 def _file() -> Path:
     home = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
     return Path(home) / "pai" / "robot"

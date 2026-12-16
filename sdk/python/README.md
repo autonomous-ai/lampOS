@@ -27,7 +27,8 @@ the ring shows it: True
 ```
 
 - A simulated lamp sends no light receipt: `glow.shown` is `None`.
-- `pai.connect()` uses `ROBOT`, or the name you give; the `with` block closes it. A connection is
+- `pai.connect()` uses the name you give, else `ROBOT`, else the simulated robot running on this
+  computer (`pai sim`); the `with` block closes it. A connection is
   the process's that made it: a process forked from that one (multiprocessing, `os.fork`) calls
   `pai.connect()` for its own, and its lights take claims of their own.
 - `room/presence` is `{"someone", "nobody_s", "by"}`: someone is true from a face seen or a voice

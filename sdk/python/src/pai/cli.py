@@ -514,14 +514,18 @@ def _use(args: argparse.Namespace) -> int:
 
 
 def _destination(args: argparse.Namespace) -> str:
-    value = args.target or robots.environment() or robots.selected()
+    if args.target:
+        return robots.local(args.target)
+    value, source = robots.default()
+    if source == "simulator":
+        _note(f"using the simulated robot running here, {value} (no ROBOT set and none saved)")
     return robots.local(value)
 
 
 def _hello(args: argparse.Namespace) -> int:
     """The first run: the robot named (an argument, --robot, ROBOT) nods once. With no name, the network
     is looked along and nothing moves: which robot is yours is for you to say, even when there is one."""
-    target = args.target or robots.environment()
+    target = args.target or robots.environment() or robots.simulator()
     if target:
         name = address = robots.local(target)
     else:
@@ -1840,7 +1844,8 @@ def _once(args: argparse.Namespace, run: Callable[[client.Lamp], int]) -> int:
 def _target(args: argparse.Namespace) -> str:
     target = _destination(args)
     if not target:
-        raise _Usage("which robot? Use --robot NAME, set ROBOT or run pai use NAME")
+        raise _Usage("which robot? Use --robot NAME, set ROBOT or run pai use NAME; "
+                     "with none, start the simulated one: pai sim --background")
     return target
 
 

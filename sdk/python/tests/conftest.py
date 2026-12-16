@@ -179,6 +179,8 @@ def no_default_lamp(monkeypatch):
     monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the robot
     for each in ("TMUX", "SSH_CONNECTION", "SSH_TTY"):  # a shell of its own, never under tmux or SSH
         monkeypatch.delenv(each, raising=False)
+    # No simulator running on this computer, whatever runs here: a test that wants one says so.
+    monkeypatch.setattr(pai.robots, "simulator", lambda: "")
     yield
     pai.close()
     pai._default = None

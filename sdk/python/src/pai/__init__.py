@@ -112,8 +112,8 @@ _default: Lamp | None = None
 
 
 def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lamp:
-    """Connect to the bridge on the robot at ``host`` (ws://host:8765), or at $ROBOT when no host is
-    given, and return the connection.
+    """Connect to the bridge on the robot at ``host`` (ws://host:8765), and return the connection.
+    With no host: $ROBOT, else the one simulated robot running on this computer (``pai sim``).
 
     The first connection open becomes the default one, which robot.listen(), pai.call() and the
     module's other functions use; connect again for a second lamp, and use the Lamp it returns.
@@ -123,10 +123,11 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
     """
     global _default
     if host is None:
-        from .robots import environment
-        host = environment()
+        from .robots import environment, simulator
+        host = environment() or simulator()  # ROBOT, else the one pai sim running here (the saved name is the CLI's)
         if not host:
-            raise NotConnected('which robot? pai.connect("lamp-xxxx.local"), or set ROBOT=lamp-xxxx.local')
+            raise NotConnected('which robot? pai.connect("lamp-xxxx.local"), set ROBOT=lamp-xxxx.local, '
+                               'or start the simulated one: pai sim --background')
     connection = client.connect(host, port, timeout=timeout)
     with client._this_process().default_lock:  # this process's own: never one a parent held as it forked
         if _default is None or _default.closed:  # a parent's is closed here, untouched

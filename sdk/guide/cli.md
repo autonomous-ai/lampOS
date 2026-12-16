@@ -16,7 +16,8 @@ CLI default. It refuses ambiguous names. Use an IP address to disambiguate. Run
 `pai use --clear` to clear the default. One command can override the choice with
 `pai --robot NAME doctor`. A shell can override it with `export ROBOT=lamp-1a2b.local`.
 Python reads `ROBOT` when `pai.connect()` has no address. A CLI option takes precedence
-over the environment. The saved name is only used by the CLI.
+over the environment. The saved name is only used by the CLI. With no name, no `ROBOT` and
+nothing saved, both use the simulated robot running on this computer (`pai sim`), when exactly one runs.
 
 The remaining examples use the lamp profile in `pai sim`. Keep the simulator running
 and copy its `export ROBOT=…` line before following along.

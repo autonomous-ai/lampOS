@@ -41,6 +41,8 @@ lamp-1a2b.local  192.168.1.42
 
 For one command, use `pai --robot NAME doctor`. To save a CLI default, run `pai use NAME`.
 The explicit target wins over `ROBOT`, which wins over the saved choice. Clear it with `pai use --clear`.
+With none of these, `pai` uses the simulated robot running on this computer (`pai sim`), when one runs;
+`pai.connect()` does too when `ROBOT` is not set.
 Use `pai ls --services` and `pai ls --topics` to see what your robot offers.
 
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
