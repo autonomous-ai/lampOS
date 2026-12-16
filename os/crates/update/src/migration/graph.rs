@@ -186,6 +186,36 @@ impl<'a> Graph<'a> {
         Ok(self)
     }
 
+    /// A compatibility alias also inherits its old systemd drop-ins.
+    /// Journal only product hooks. The updater and its fallback stay put.
+    /// Call after adding units absent from the pinned original inventory.
+    pub fn with_exit_notes(mut self) -> Self {
+        let mut hooks = Vec::new();
+        for (old, action) in &self.actions {
+            let Action::Link(new) = action else { continue };
+            if old.contains('/')
+                || !new.starts_with("pai-")
+                || !crate::install::EXIT_NOTE_UNITS.contains(&new.as_str())
+            {
+                continue;
+            }
+            if self
+                .actions
+                .iter()
+                .any(|(name, a)| name == old && matches!(a, Action::Save))
+            {
+                hooks.push((format!("{old}.d/exit-note.conf"), Action::Save));
+            }
+            hooks.push((
+                format!("{new}.d/exit-note.conf"),
+                Action::File(crate::install::EXIT_NOTE),
+            ));
+        }
+        let grant = self.actions.len() - 1;
+        self.actions.splice(grant..grant, hooks);
+        self
+    }
+
     /// All old unit texts must match the prior build or known local units
     /// approved by the caller. Reject unrelated files and overrides.
     fn stage(&self, approved: &BTreeMap<String, String>) -> Result<(), String> {
@@ -207,6 +237,16 @@ impl<'a> Graph<'a> {
             let slot = pending.join(i.to_string());
             let original = matches!(action, Action::Save);
             match action {
+                Action::Save if name.ends_with(".d/exit-note.conf") => {
+                    // Same reserved file on all five original release tags.
+                    let content = regular_file::read(&live, manifest::MOST_UNIT_BYTES)
+                        .map_err(|_| invalid())?;
+                    if manifest::sha256_hex(&content)
+                        != "bd4bd677a345a5d742666c8214d1b3d0e70e7c146ba0b671abf963e2a101f46c"
+                    {
+                        return Err(invalid());
+                    }
+                }
                 Action::Save if name.contains('/') => {
                     let target = fs::read_link(&live).map_err(|_| invalid())?;
                     let file = live.file_name().ok_or_else(invalid)?;
@@ -505,6 +545,45 @@ mod tests {
         )
         .unwrap();
         (tmp, graph, approved, dir)
+    }
+
+    #[test]
+    fn inherited_product_exit_notes_switch_and_restore_without_touching_recovery() {
+        for edited in [true, false] {
+            let (_tmp, graph, approved, dir) = fixture();
+            let graph = graph.with_exit_notes();
+            let mut manager = Manager::default();
+            let original = crate::install::EXIT_NOTE
+                .replace("pai-cloud", "lamp-cloud")
+                .replace("/opt/pai/", "/opt/lampOS/")
+                .replace("pai-exits", "lampos-exits");
+            let old = dir.join("lamp-voice.service.d/exit-note.conf");
+            let new = dir.join("pai-voice.service.d/exit-note.conf");
+            let fixed = dir.join("lamp-update.service.d/exit-note.conf");
+            for path in [
+                &old,
+                &dir.join("lamp-control.service.d/exit-note.conf"),
+                &fixed,
+            ] {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, &original).unwrap();
+            }
+            if edited {
+                fs::write(&old, "edited").unwrap();
+                assert!(graph.prepare(&approved, 0, &mut manager).is_err());
+                assert_eq!(fs::read_to_string(old).unwrap(), "edited");
+                assert!(!new.exists());
+                continue;
+            }
+            graph.prepare(&approved, 0, &mut manager).unwrap();
+            assert!(!old.exists());
+            assert_eq!(fs::read_to_string(&new).unwrap(), crate::install::EXIT_NOTE);
+            assert_eq!(fs::read_to_string(&fixed).unwrap(), original);
+            graph.finish(false, &mut manager).unwrap();
+            assert_eq!(fs::read_to_string(old).unwrap(), original);
+            assert!(!new.exists());
+            assert_eq!(fs::read_to_string(fixed).unwrap(), original);
+        }
     }
 
     #[test]

@@ -82,7 +82,7 @@ fn baseline_graph(
     ) {
         graph = graph.adding_unit(unit)?;
     }
-    Ok(graph)
+    Ok(graph.with_exit_notes())
 }
 
 fn keep(guest: &mut Guest) -> Result<(), String> {

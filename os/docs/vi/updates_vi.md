@@ -354,3 +354,8 @@ Với máy thử chưa có hồ sơ, chỉ tạo cặp tệp rô-bốt mặc đ�
 sau khi xác nhận bản sao dữ liệu riêng khớp từng byte, trước khi cho dịch
 vụ chạy. Nếu ghi hồ sơ thất bại, dịch vụ vẫn bị chặn. Bỏ bản máy thử đó.
 Kết quả khôi phục 21233 không áp dụng cho các bản cũ này.
+
+Khi chạy trên máy thử mới, ghi các tệp `exit-note.conf` của sản phẩm vào
+nhật ký cùng với unit. systemd cũng đọc cấu hình từ bí danh. Chỉ thu hồi
+tệp cũ có mã băm đã chốt và cài tệp mới dưới tên unit chính. Khi quay lại
+thì trả tệp gốc về chỗ cũ. Giữ nguyên tệp của trình cập nhật và khôi phục.
