@@ -172,6 +172,17 @@ on the NPU"). `serve` runs it in one of two ways (`faces::Settings`):
   `vip_destroy` pair on that one thread. Light-ASD's asks (`npu/asd`) and the eyes' body
   (`npu/body`, `pose`, below) are served on threads of their own, so a look
   is never read or run behind them.
+- **No slower than faces.sock.** A look's round trip with a fake NPU, the
+  same `Faces::ask` behind faces.sock's old stream and behind `npu/faces`
+  (`cargo test -p pai-npu --release --test faces -- --ignored
+  a_looks_round_trip --nocapture`, 2,000 looks each, alternating; 16 Dec,
+  #11196): on Linux (x86, a shared build box) faces.sock p50 1.604 ms, p95
+  3.351 ms, `npu/faces` p50 0.781 ms, p95 1.079 ms; on the Mac 1.095 / 1.781
+  ms against 1.037 / 1.790 ms. The transport alone is in
+  [bus.md](bus.md#attachments): about a quarter of a millisecond more than a
+  stream on Linux. On a lamp the kit (lamp-vision-evals
+  `data/npu-bus-20261216/`) measures the eyes' own NPU p50 and p95 against
+  the build before.
 
 One ask per call:
 
