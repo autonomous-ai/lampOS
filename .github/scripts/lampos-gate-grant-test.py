@@ -37,12 +37,9 @@ class Gate(unittest.TestCase):
                           event="push", run_number=90001, head_sha=self.commit, conclusion="success")
         self.release = dict(tag_name=self.tag, target_commitish=self.commit, draft=False,
                             prerelease=True, assets=[])
-        self.review = dict(state="approved", user=dict(type="User", id=2),
-                           environments=[dict(name=P.APPROVAL)])
         self.routes = {"actions/runs/42": self.build, f"releases/tags/{self.tag}": self.release,
                        f"commits/{self.tag}": dict(sha=self.commit),
-                       "actions/runs/7": dict(created_at="1970-01-01T00:15:00Z"),
-                       "actions/runs/7/approvals": [self.review]}
+                       "actions/runs/7": dict(created_at="1970-01-01T00:15:00Z")}
         self.uploads = []
         self.seal()
 
@@ -70,7 +67,7 @@ class Gate(unittest.TestCase):
     def dispatch(self, mode="publish", **changes):
         env = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REPOSITORY=P.REPO,
                    GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", GITHUB_RUN_ID="7",
-                   GITHUB_ACTOR_ID="1", LAMPOS_UPDATE_PUBLISH="on", LAMPOS_UPDATE_KEY=self.key)
+                   LAMPOS_UPDATE_PUBLISH="on", LAMPOS_UPDATE_KEY=self.key)
         env.update(changes)
         with tempfile.TemporaryDirectory() as tmp:
             event = Path(tmp, "event")
@@ -107,36 +104,25 @@ class Gate(unittest.TestCase):
                 self.dispatch()
         self.assertEqual(len(self.uploads), 1)
 
-    def test_workflow_separates_review_from_signing(self):
+    def test_only_manual_dispatch_can_use_the_existing_publish_environment(self):
         workflow = (P.HERE.parent / "workflows/lampos-gate-grant.yml").read_text()
-        preview, jobs = workflow.split("\n  approve:\n")
-        approve, publish = jobs.split("\n  publish:\n")
-        self.assertIn("needs: check", approve)
-        self.assertIn("environment: lampos-gate-approval", approve)
-        self.assertIn("/approvals", approve)
-        self.assertIn("needs: approve", publish)
+        check, publish = workflow.split("\n  publish:\n")
+        self.assertIn("needs: check", publish)
+        self.assertEqual(workflow.count("environment:"), 1)
         self.assertIn("environment: lampos-update-publish", publish)
-        self.assertNotIn("secrets.", preview + approve)
-        self.assertNotIn("contents: write", preview + approve)
+        self.assertNotIn("secrets.", check)
+        self.assertNotIn("contents: write", check)
         self.assertEqual(publish.count("secrets.LAMPOS_UPDATE_KEY"), 1)
-        for job in (approve, publish):
-            for guard in ("github.event_name == 'workflow_dispatch'", "github.run_attempt == 1",
-                          "github.ref == 'refs/heads/main'", "github.repository_id == '1259624583'",
-                          "github.repository_owner_id == '98006261'"):
-                self.assertIn(guard, job)
+        for guard in ("github.event_name == 'workflow_dispatch'", "github.run_attempt == 1",
+                      "github.ref == 'refs/heads/main'", "github.repository_id == '1259624583'",
+                      "github.repository_owner_id == '98006261'", "github.event.repository.default_branch"):
+            self.assertIn(guard, publish)
 
     def test_closed_build_bad_hash_expiry_and_invalid_lists(self):
         for change in (dict(sequence="21525"), dict(digest="0"*64), dict(expires_at="1000"),
                        dict(expires_at="22501"), dict(gate_ids=""), dict(gate_ids="lamp-1234"),
                        dict(gate_ids=",".join([self.inputs["gate_ids"]]*2))):
             with patch.dict(self.inputs, change), self.assertRaises(ValueError):
-                self.dispatch()
-        self.assertFalse(self.uploads)
-
-    def test_no_approval_self_approval_or_wrong_environment(self):
-        for reviews in ([], [dict(self.review, state="rejected")], [dict(self.review, environments=[])],
-                        [dict(self.review, user=dict(type="User", id=1))]):
-            with patch.dict(self.routes, {"actions/runs/7/approvals": reviews}), self.assertRaises(ValueError):
                 self.dispatch()
         self.assertFalse(self.uploads)
 

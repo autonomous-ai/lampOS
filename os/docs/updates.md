@@ -4616,14 +4616,13 @@ Give the successful ARM64 push run ID, sequence **above 21525**, SHA-256 of
 the signed `lampos-manifest.json` bytes, an absolute Unix expiry in seconds
 within six hours of dispatch, and 1–32 distinct comma-separated lowercase
 hashes. Each hash is SHA-256 of ASCII `lampos-rollout/1`, one zero byte and
-the exact lamp hostname. Never enter hostnames. The reviewer checks these
-hashes against the approved bench list and verifies the build and expiry
-in the preview before approving.
+the exact lamp hostname. Never enter hostnames. Before dispatch, the release
+operator checks the hashes against the bench list and verifies the build
+and expiry. Dispatch authorizes publication. After the offline tests and
+preview pass, signing proceeds without a second approval.
 
-Configure `lampos-gate-approval` for main only, with required reviewers,
-self-review and bypass disabled, and no secrets. The run needs a recorded
-approval from a different person. Only then does `lampos-update-publish`
-use its existing key with `LAMPOS_UPDATE_PUBLISH=on`. The job rechecks the
+The job uses the same protected `lampos-update-publish` environment as
+promotion and its existing key with `LAMPOS_UPDATE_PUBLISH=on`. It rechecks the
 signed build and uploads revision 1 beside the pinned manifest. Both hash
 slots bind the same envelope bytes. Only the listed lamps get 10,000 bps.
 The manifest stays at 1,000 bps. No Stable or CDN write occurs.
