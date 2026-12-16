@@ -431,7 +431,7 @@ a fresh install, an ordinary round and recovery with GitHub unavailable.
 Keep GitHub fallback until that path is proven. This covers the updater,
 not independent downloads by other software.
 
-Run `cargo test -p lamp-update --lib -- --ignored a_release_file_` with
+Run `cargo test -p pai-update --lib -- --ignored a_release_file_` with
 network access to exercise the lamp's HTTPS client on a direct GitHub release
 and a historical repository address that redirects to its new owner.
 
