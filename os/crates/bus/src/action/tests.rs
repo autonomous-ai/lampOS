@@ -80,7 +80,7 @@ fn legacy_action_stems_share_the_native_status_and_result() {
         .unwrap();
         let mut c = Client::new(&f.0, NAME, client, "tester").unwrap();
         let id = start(&mut s, &mut c, "one");
-        assert_eq!(c.status().unwrap(), [id.clone()]);
+        assert_eq!(c.status().unwrap(), std::slice::from_ref(&id));
         s.finish(&id, Outcome::Succeeded, &Value::Null).unwrap();
         assert_eq!(c.result(WAIT).unwrap().unwrap().goal_id, id);
     }

@@ -1422,7 +1422,14 @@ mod tests {
     #[test]
     fn nothing_but_the_reset_names_the_print() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        // The deployed reset plan may name the print only as the exact product plan.
+        let deployed = "deploy/lamp-06c1/reset-plan.json";
+        assert_eq!(
+            std::fs::read_to_string(root.join(deployed)).unwrap(),
+            include_str!("../../setup/fixtures/reset-plan-product.json")
+        );
         let allowed = [
+            deployed,
             "crates/voice/src/owner_voice.rs",
             "crates/setup/fixtures/reset-plan-product.json",
             "crates/setup/fixtures/reset-plan-example.json",

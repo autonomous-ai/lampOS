@@ -359,14 +359,32 @@ fn read_journal(text: &str, since: Option<&str>, until: Option<&str>) -> (Vec<Ru
         if ident == "systemd"
             && (message.starts_with("Started pai-voice.service")
                 // systemd before 249 names only the Description.
-                || message.starts_with("Started lampOS voice (pai-voice serve)"))
+                || message.starts_with("Started lampOS voice (pai-voice serve)")
+                || message.starts_with("Started lamp-voice.service")
+                || message.starts_with("Started lampOS voice (lamp-voice serve)"))
         {
             runs.push(Run::new(time));
             continue;
         }
-        if !message.starts_with("pai-voice") {
+        // Read pre-rename recordings as well. Only translate fixed prefixes,
+        // leaving any quoted speech or diagnostics after them untouched.
+        let current;
+        let message = if let Some(rest) = message.strip_prefix("lamp-voice") {
+            current = if let Some(tail) =
+                rest.strip_prefix(": the voice route is second only (LAMP_VOICE_ROUTE=")
+            {
+                format!("pai-voice: the voice route is second only (PAI_VOICE_ROUTE={tail}")
+            } else if let Some(tail) = rest.strip_prefix(": LAMP_WAIT_KEEPS_ANSWER=") {
+                format!("pai-voice: PAI_WAIT_KEEPS_ANSWER={tail}")
+            } else {
+                format!("pai-voice{rest}")
+            };
+            current.as_str()
+        } else if message.starts_with("pai-voice") {
+            message
+        } else {
             continue;
-        }
+        };
         if runs.is_empty() {
             runs.push(Run::new(None));
         }
