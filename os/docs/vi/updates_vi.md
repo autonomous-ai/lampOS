@@ -267,6 +267,11 @@ bỏ qua việc bảo trì khi khởi động và chạy nền, kể cả Harnes
 chạy một lần cho sản phẩm cũng phải chờ. Bộ hẹn giờ khôi phục vẫn hoạt
 động. Chỉ tác vụ chuyển đổi riêng mới được đổi sản phẩm lần đầu.
 
+Ảnh máy phát triển độc lập có thể dùng trình cập nhật được quản lý và
+ghim `lamp-voice` tại `/opt/lampOS/releases/<hash>/`. Bố cục này không có
+target sản phẩm, liên kết target cũ hoặc slice cũ. Máy sản phẩm chạy
+giọng nói qua liên kết vẫn phải chờ chuyển đổi nếu thiếu target.
+
 Nếu còn biên nhận chưa hoàn tất hoặc dấu chặn chuyển đổi, vòng cập nhật
 thông thường dừng trước khi thay trình ghi. Lần đổi tên đầu tiên không
 được tính là bản cập nhật rỗng. Các bản sau cần tệp thường `pai.target`
