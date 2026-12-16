@@ -208,7 +208,9 @@ pub const MOST_SETTINGS_BYTES: usize = 160 * 1024;
 pub const SETTING_FILES: &[&str] = setting_paths(true).0;
 pub const SETTING_FOLDERS: &[&str] = setting_paths(true).1;
 
-const fn setting_paths(renamed: bool) -> (&'static [&'static str], &'static [&'static str]) {
+pub(crate) const fn setting_paths(
+    renamed: bool,
+) -> (&'static [&'static str], &'static [&'static str]) {
     if renamed {
         (
             &[

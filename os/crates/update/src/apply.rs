@@ -60,6 +60,59 @@ use std::{
 pub const SWITCH: &str = "LAMP_UPDATE_APPLY";
 /// The one-shot a round starts.
 pub const UNIT: &str = "lamp-update-apply.service";
+
+// Same fixed executable and request protocol. Never expand the legacy
+// recovery unit's permissions to cover a second private tree.
+pub(crate) const PRODUCT_UNIT: &str = "pai-settings-stage.service";
+const PRODUCT_TEXT: &str = "[Unit]
+Description=Apply signed product settings
+ConditionPathExists=/etc/systemd/system/pai.target
+ConditionPathExists=!/etc/systemd/system/.lampos-rename-fence
+ConditionPathExists=/usr/local/lib/lampos/lamp-update-back
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/local/lib/lampos/lamp-update-back apply
+StandardInput=null
+TimeoutStartSec=60
+NoNewPrivileges=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ReadWritePaths=/etc /var/lib/pai /var/lib/lampos-update /run /usr/local/libexec
+ReadOnlyPaths=-/etc/lampOS/update
+ProtectHome=yes
+PrivateTmp=yes
+";
+
+pub(crate) fn writer(
+    root: &Path,
+    manager: &mut dyn crate::world::Systemd,
+) -> Result<&'static str, String> {
+    use crate::{migration::admission, writer_unit};
+    admission::settled(root)?;
+    let dir = root.join(writer_unit::FOLDER);
+    if admission::ordinary(&dir, false).is_ok() {
+        return Ok(UNIT);
+    }
+    admission::ordinary(&dir, true)?;
+    if writer_unit::write_unit(root, PRODUCT_UNIT, PRODUCT_TEXT)? {
+        manager.reload()?;
+    }
+    writer_unit::loaded_as(
+        &manager.product_settings_properties()?,
+        PRODUCT_UNIT,
+        "product settings unit",
+    )?;
+    Ok(PRODUCT_UNIT)
+}
+
+fn installed_layout(root: &Path, renamed: bool) -> Result<(), String> {
+    crate::migration::admission::settled(root)?;
+    crate::migration::admission::ordinary(&root.join(crate::writer_unit::FOLDER), renamed)?;
+    Ok(())
+}
 /// The version of the files this program writes.
 pub const VERSION: u32 = 1;
 /// Its folder in the records.
@@ -181,6 +234,7 @@ fn now_sha(root: &Path, path: &str) -> io::Result<Option<String>> {
 /// without a record in the state's `settings`: on such a lamp one of these
 /// is still the build's before, not the lamp's own. Never remove one.
 pub const TMPFILES_SHIPPED: &[&str] = &[
+    "96ac833b952cc8a1c6e1171c0da01f66ecc72ccb8b36e49baa0fbe9d2db16d3f",
     "e2ec764a900d6e7f3f338b2e9084b0f49f6fd3600dbfea91e0385426c01670c8",
     "00b4b031eaa3f1dd284388e780d0b78256c15c8e6cec4e1a6f3fec101f455860",
     "ec07938364e3354c7288b42c1bf779eee84b17795426c891902bed431cfd5ca3",
@@ -610,7 +664,7 @@ struct UnitName {
     unit: String,
 }
 
-const OLD_TMPFILES: &str = "/etc/tmpfiles.d/lampos.conf";
+pub(crate) const OLD_TMPFILES: &str = "/etc/tmpfiles.d/lampos.conf";
 pub(crate) const OLD_RESET: &str = "/etc/lampOS/setup/reset-plan.json";
 fn tmp_path(renamed: bool) -> &'static str {
     if renamed {
@@ -765,6 +819,7 @@ fn apply(
     {
         return Err("mixed product names in a renamed release".into());
     }
+    installed_layout(root, renamed)?;
     manifest::check_settings_in(&signed.settings, renamed).map_err(|why| why.0)?;
     manifest::check_image_in(&signed.image, image_paths(renamed)).map_err(|why| why.0)?;
     if let Some(plan) = &signed.reset_plan {
@@ -981,6 +1036,7 @@ fn back(
     match back {
         Some(back) if back.sequence == sequence => {
             let renamed = back.renamed;
+            installed_layout(root, renamed)?;
             let mut troubles = Vec::new();
             for before in &back.files {
                 let path = &before.path;
@@ -1138,6 +1194,7 @@ mod tests {
     const EXPRESSION: &str = "/etc/lampOS/expression/expression.json";
     const CONTROLS: &str = "/etc/lampOS/controls/controls.json";
     const TMPFILES: &str = "/etc/tmpfiles.d/lampos.conf";
+    const ORIGINAL_TMPFILES: &str = include_str!("../tests/fixtures/21233/lampos.conf.fixture");
 
     struct Lamp {
         _folder: tempfile::TempDir,
@@ -1209,6 +1266,22 @@ mod tests {
 
         fn envelope(&self, sequence: u64, settings: Vec<Setting>) -> Vec<u8> {
             self.envelope_with(sequence, settings, Vec::new())
+        }
+
+        fn product_envelope(
+            &self,
+            sequence: u64,
+            settings: Vec<Setting>,
+            image: Vec<ImageFile>,
+        ) -> Vec<u8> {
+            self.write("/etc/systemd/system/pai.target", "product");
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "sequence":sequence,
+                "files":[{"name":"lamp-update"},{"name":"pai-voice"}],
+                "settings":settings,"image":image
+            }))
+            .unwrap();
+            manifest::seal_unchecked(&bytes, &self.key).unwrap()
         }
 
         fn envelope_with(
@@ -1338,14 +1411,19 @@ mod tests {
     #[test]
     fn signed_generation_selects_one_writer_tree_and_the_same_undo_tree() {
         let new = "/etc/pai/expression/expression.json";
-        for (name, path, allowed) in [
-            ("lamp-voice", EXPRESSION, true),
-            ("pai-voice", new, true),
-            ("lamp-voice", new, false),
-            ("pai-voice", EXPRESSION, false),
+        for (name, path, installed_new, allowed) in [
+            ("lamp-voice", EXPRESSION, false, true),
+            ("pai-voice", new, true, true),
+            ("lamp-voice", new, false, false),
+            ("pai-voice", EXPRESSION, true, false),
+            ("pai-voice", new, false, false),
+            ("lamp-voice", EXPRESSION, true, false),
         ] {
             let mut lamp = Lamp::new();
             lamp.installed(&[]);
+            if installed_new {
+                lamp.write("/etc/systemd/system/pai.target", "product");
+            }
             let bytes = serde_json::to_vec(&serde_json::json!({
                 "sequence":17,"files":[{"name":name}],"settings":[Setting::new(path,"{}")]
             }))
@@ -1748,7 +1826,8 @@ mod tests {
         let mut lamp = Lamp::new();
         lamp.installed(&[(EXPRESSION, "expression 1")]);
         for (sequence, text) in [(2, old.clone()), (3, format!("{new}{old}")), (4, new)] {
-            let envelope = lamp.envelope(sequence, vec![Setting::new(key, &text)]);
+            let envelope =
+                lamp.product_envelope(sequence, vec![Setting::new(key, &text)], Vec::new());
             lamp.run(Op::Apply, sequence, Some(&envelope)).unwrap();
             assert_eq!(lamp.read(key).as_deref(), Some(text.as_str()));
             let mode = fs::metadata(on_root(&lamp.root, key))
@@ -1799,7 +1878,7 @@ mod tests {
     #[test]
     fn unrecorded_tmpfiles_an_install_shipped_are_the_builds_and_others_the_lamps() {
         for (there, written) in [
-            (crate::install::TMPFILES, true),
+            (ORIGINAL_TMPFILES, true),
             ("d /run/mine 0755 root root -\n", false),
         ] {
             let mut lamp = Lamp::new();
@@ -1815,6 +1894,9 @@ mod tests {
 
     #[test]
     fn the_tmpfiles_install_writes_is_one_it_shipped() {
+        assert!(
+            TMPFILES_SHIPPED.contains(&manifest::sha256_hex(ORIGINAL_TMPFILES.as_bytes()).as_str())
+        );
         let sha = manifest::sha256_hex(crate::install::TMPFILES.as_bytes());
         assert!(
             TMPFILES_SHIPPED.contains(&sha.as_str()),
@@ -2250,7 +2332,7 @@ mod tests {
                 &[&format!("{path} 1")],
             ));
         }
-        let envelope = lamp.envelope_with(2, Vec::new(), image);
+        let envelope = lamp.product_envelope(2, Vec::new(), image);
         lamp.run(Op::Apply, 2, Some(&envelope)).unwrap();
         lamp.run(Op::Back, 2, None).unwrap();
         assert!(!lamp.commands.is_empty());
@@ -2266,76 +2348,89 @@ mod tests {
             assert!(image::guard(refused).is_err(), "{refused:?}");
         }
     }
-    /// lamp-update-apply.service can write every path a build may name,
-    /// and names nothing of journald.
+    /// Each generation covers its own paths and excludes the other private tree.
     #[test]
     fn the_apply_unit_can_write_every_carried_path_and_never_names_journald() {
-        let unit = include_str!("../../../deploy/product/lamp-update-apply.service");
-        let writes: Vec<&str> = unit
-            .lines()
-            .find_map(|line| line.strip_prefix("ReadWritePaths="))
-            .unwrap()
-            .split_whitespace()
-            .collect();
-        let writable = |path: &str| {
-            let folder = path.rsplit_once('/').unwrap().0;
-            writes
-                .iter()
-                .any(|at| folder == *at || folder.starts_with(&format!("{at}/")))
-        };
-        for path in manifest::IMAGE_FILES
-            .iter()
-            .chain(manifest::SETTING_FILES)
-            .chain([&manifest::RESET_PLAN])
-            .copied()
-            .chain(
-                manifest::SETTING_FOLDERS
+        for (renamed, unit) in [
+            (
+                false,
+                include_str!("../../../deploy/product/lamp-update-apply.service"),
+            ),
+            (true, PRODUCT_TEXT),
+        ] {
+            let writes: Vec<&str> = unit
+                .lines()
+                .find_map(|line| line.strip_prefix("ReadWritePaths="))
+                .unwrap()
+                .split_whitespace()
+                .collect();
+            let writable = |path: &str| {
+                let folder = path.rsplit_once('/').unwrap().0;
+                writes
                     .iter()
-                    .map(|f| f.trim_end_matches('/')),
-            )
-        {
-            assert!(writable(path), "{path}: {writes:?}");
+                    .any(|at| folder == *at || folder.starts_with(&format!("{at}/")))
+            };
+            let (files, folders) = manifest::setting_paths(renamed);
+            for path in image_paths(renamed)
+                .iter()
+                .chain(files)
+                .copied()
+                .chain([reset_path(renamed)])
+                .chain(folders.iter().map(|f| f.trim_end_matches('/')))
+            {
+                assert!(writable(path), "{path}: {writes:?}");
+            }
+            assert!(
+                unit.lines()
+                    .filter(|line| !line.starts_with('#'))
+                    .all(|line| !line.contains("journald"))
+            );
+            assert!(unit.contains("ReadOnlyPaths=-/etc/lampOS/update"));
+            assert!(unit.contains("ProtectSystem=strict"));
+            assert!(!writable(if renamed {
+                "/var/lib/lampOS/skills/key"
+            } else {
+                "/var/lib/pai/skills/key"
+            }));
         }
-        assert!(
-            unit.lines()
-                .filter(|line| !line.starts_with('#'))
-                .all(|line| !line.contains("journald"))
-        );
-        assert!(unit.contains("ReadOnlyPaths=-/etc/lampOS/update"));
     }
 
-    /// #7920: a round's `systemd-tmpfiles --create` of the product's `lampos.conf` runs inside
-    /// `lamp-update-apply.service`, and that unit is the one already on the lamp (the round asks
-    /// the apply before it writes the build's units). A tmpfiles line whose path the unit's
+    /// #7920: a tmpfiles line whose path the selected unit's
     /// `ReadWritePaths` do not cover fails the switch of every lamp, so every line must be
     /// covered by the unit as it ships.
     #[test]
     fn the_apply_unit_can_write_every_path_the_products_tmpfiles_make() {
-        let unit = include_str!("../../../deploy/product/lamp-update-apply.service");
-        let tmpfiles = include_str!("../../../deploy/product/pai.conf");
-        let writes: Vec<&str> = unit
-            .lines()
-            .find_map(|line| line.strip_prefix("ReadWritePaths="))
-            .unwrap()
-            .split_whitespace()
-            .map(|at| at.trim_start_matches('-'))
-            .collect();
-        let mut seen = 0;
-        for line in tmpfiles
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        {
-            let mut fields = line.split_whitespace();
-            let (kind, path) = (fields.next().unwrap(), fields.next().unwrap());
-            seen += 1;
-            assert!(
-                writes
-                    .iter()
-                    .any(|at| path == *at || path.starts_with(&format!("{at}/"))),
-                "{kind} {path}: lamp-update-apply.service cannot write it ({writes:?}); the round's tmpfiles step fails and the switch is put back"
-            );
+        for (unit, tmpfiles) in [
+            (
+                include_str!("../../../deploy/product/lamp-update-apply.service"),
+                ORIGINAL_TMPFILES,
+            ),
+            (PRODUCT_TEXT, crate::install::TMPFILES),
+        ] {
+            let writes: Vec<&str> = unit
+                .lines()
+                .find_map(|line| line.strip_prefix("ReadWritePaths="))
+                .unwrap()
+                .split_whitespace()
+                .map(|at| at.trim_start_matches('-'))
+                .collect();
+            let mut seen = 0;
+            for line in tmpfiles
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            {
+                let mut fields = line.split_whitespace();
+                let (kind, path) = (fields.next().unwrap(), fields.next().unwrap());
+                seen += 1;
+                assert!(
+                    writes
+                        .iter()
+                        .any(|at| path == *at || path.starts_with(&format!("{at}/"))),
+                    "{kind} {path}: lamp-update-apply.service cannot write it ({writes:?}); the round's tmpfiles step fails and the switch is put back"
+                );
+            }
+            assert!(seen > 10, "{seen} tmpfiles lines read");
         }
-        assert!(seen > 10, "{seen} tmpfiles lines read");
     }
 }
