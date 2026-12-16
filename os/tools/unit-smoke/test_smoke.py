@@ -39,6 +39,33 @@ class Startup(unittest.TestCase):
         self.assertIn("invocation ID", excluded["lamp-records.service"])
         self.assertTrue(all(excluded.values()))
 
+    def test_renamed_inventory_and_protected_updater(self):
+        with tempfile.TemporaryDirectory() as d:
+            for path in PRODUCT.iterdir():
+                name = path.name
+                if name.startswith("lamp-") and not name.startswith("lamp-update"):
+                    name = "pai-" + name.removeprefix("lamp-")
+                (Path(d) / name).touch()
+            live, once, sockets, excluded = smoke.inventory(Path(d))
+            self.assertIn("pai-npu.service", live)
+            self.assertIn("pai-play.service", once)
+            self.assertIn("pai-apps-manage.socket", sockets)
+            self.assertIn("lamp-update.service", live)
+            self.assertIn("lamp-update-back.service", excluded)
+            self.assertIn("lamp-update-apply.service", excluded)
+            self.assertIn("pai-apps-manage@.service", excluded)
+            (Path(d) / "lamp-npu.service").touch()
+            with self.assertRaises(ValueError):
+                smoke.inventory(Path(d))
+
+    def test_renamed_paths(self):
+        self.assertEqual(smoke.binary_path("pai-npu", "pai"), Path("/opt/pai/npu/current/pai-npu"))
+        self.assertEqual(smoke.binary_path("lamp-update", "pai"), Path("/opt/lampOS/update/current/lamp-update"))
+        self.assertEqual(smoke.UPDATE_KEY, Path("/etc/lampOS/update/key.pub"))
+        for invalid in ("pai-update", "lamp-npu", "pai-../bad", "other"):
+            with self.assertRaises(ValueError):
+                smoke.binary_path(invalid, "pai")
+
     def test_inventory_drift(self):
         with tempfile.TemporaryDirectory() as d:
             for path in PRODUCT.iterdir():
