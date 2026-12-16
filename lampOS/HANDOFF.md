@@ -27,7 +27,7 @@ acoustic scores and no human listening. The Gemini timing run missed the coffee
 interruption and overlaps a reported host build. Lower speaker failed after
 extra owners; its journal verifies full mixer restoration and unchanged
 microphone controls. Endpoint-to-output times exclude the preceding 1.2-second
-silence wait. Read [Main's current state](coordination/main.md) before applying
+silence wait. Read [Main's current state](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/main.md) before applying
 the older installation/access assumptions below. Owner-requested head work is
 separate from this checkpoint; no motion result is claimed here.
 
@@ -46,23 +46,23 @@ to the current integration tree. `coordination/main.md` records the current stat
   overlapping conversation. The owner previously heard a separate exchange
   and its independent recording. Microphone, speakers and camera work while
   locked; no mic-consent step is pending. The finite trial ended and legacy was
-  restored stationary and muted. Read [current state and evidence](coordination/main.md)
+  restored stationary and muted. Read [current state and evidence](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/main.md)
   before using historical access, implementation or restoration instructions below.
 - Guarded motor control and the exclusive Linux port are committed as
   `46a9d6275`; they remain inactive pending runtime integration and physical
   calibration/placement qualification. Do not mistake library tests for motion
   qualification or enable a saved pose as proof of current clearance.
-- The next Claude tasks are [speech continuity and faster endpoint detection](coordination/voice-next-assignments.md).
+- The next Claude tasks are [speech continuity and faster endpoint detection](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/voice-next-assignments.md).
   The owner has since deferred V1 benchmarking to prioritize V2 implementation
   and real-device improvements. No new V1 prompt was played; failed setup evidence
   is retained. Old comparisons and the separate pilot remain historical evidence.
 - The owner requested direct coordination through Git. Follow
-  [the protocol](coordination/README.md) and read each agent's status from its
+  [the protocol](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/README.md) and read each agent's status from its
   own fetched branch. Routine handoffs do not require owner relay.
 - Two alternate Lamps are available: `lamp-52e6` and `lamp-a0ae`. The owner
   authorized real-device Rust testing and temporary ambient-microphone
   monitoring before iMac microphone consent was completed. See
-  [current reservations and evidence](coordination/main.md). Earlier no-device
+  [current reservations and evidence](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/main.md). Earlier no-device
   restrictions in this historical handoff are superseded for those authorized
   tests. This does not authorize unverified motion or concurrent hardware owners.
 

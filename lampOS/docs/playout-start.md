@@ -139,7 +139,7 @@ initially received one sample, then waited 389.623 ms for another packet, so
 its approximately 390 ms gate age is not all buffer-added latency. No actual
 added-start latency or acoustic first-word boundary is claimed. Source and
 target settings were restored. Detailed evidence identities are in the
-[coordination result](../coordination/main.md#completed-buffered-run-and-next-model-comparison).
+[coordination result](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/main.md#completed-buffered-run-and-next-model-comparison).
 
 ## Where a 200 ms horizon runs dry: the first quarter second (lamp-4ace, 2026-10-12)
 

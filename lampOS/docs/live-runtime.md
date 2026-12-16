@@ -307,7 +307,7 @@ cancellation policy; there is no automatic assumption of an unconfirmed cut-off.
 The library's explicit Legacy entry point remains for existing callers; worker
 and coordinator must be upgraded together. See the
 [coordinator outage contract](coordinator-outage-contract.md),
-[failure cue schema](../coordination/failure-cue-contract.md), and
+[failure cue schema](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/failure-cue-contract.md), and
 [Gemini session reliability](gemini-session-reliability.md). The coordinated
 integration has host/ARM verification, not native recovery qualification yet.
 
