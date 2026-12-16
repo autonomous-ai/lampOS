@@ -86,8 +86,11 @@ def matches_recording(program: Program, recorded: str, current: str) -> bool:
         earlier = re.sub(r"\bpai(?= (?:sim|pub|deploy|apps|logs|echo|doctor|call|ls)\b)", "lm", text)
         earlier = re.sub(r"\bpai\b", "lamp", earlier)
         earlier = re.sub(r"\bROBOT\b", "LAMP", earlier)
-        earlier = earlier.replace("lm deploy dev/", "lm deploy lampOS/dev/")
-        earlier = earlier.replace("the connection to the robot was lost", "the connection to the lamp was lost")
+        if program.id == "p4-focus-buddy":
+            # Its recorded docstring includes the checkout layout at recording time.
+            recorded_workspace = "lampOS"
+            earlier = earlier.replace("lm deploy dev/", f"lm deploy {recorded_workspace}/dev/")
+            earlier = earlier.replace("the connection to the robot was lost", "the connection to the lamp was lost")
     return hashlib.sha256(earlier.encode()).hexdigest()[:16] == recorded
 
 
