@@ -1,7 +1,7 @@
 //! Prepared Music keeps only the context of the face that spoke the line.
 use super::*;
 use crate::memory_scope::{FaceCache, ScopeLease};
-use crate::speaking_faces::{SpeakingFaces, known_face_of};
+use crate::speaking_faces::SpeakingFaces;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
 const WORDS: &str = "Please play a quiet recording.";
@@ -83,8 +83,8 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
     let expected_call = if narrowed { ROOM_CALL } else { PERSONAL_CALL };
     let directory = crate::process::SessionDirectory::create().unwrap();
     let known = directory.path.join("known");
-    std::fs::write(&known, "music-known-face").unwrap();
-    std::fs::write(known_face_of(&known), "f1\n").unwrap();
+    crate::eyes_known::name(&known, "music-known-face", None);
+    crate::eyes_known::face(&known, Some("f1"));
     std::fs::write(
         directory.path.join("tools.json"),
         json!({"tools":[{"name":"play_relaxing_music","description":"A requested recording."}]})
@@ -324,9 +324,8 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
     let model = serde_json::to_string(&*script.asked.lock().unwrap()).unwrap();
     assert!(!model.contains("requested_audio") && !model.contains("relaxing.wav"));
     drop(engine);
+    crate::eyes_known::nobody(&known);
     for path in [
-        known_face_of(&known),
-        known,
         directory.path.join("tools.json"),
         directory.path.join("call.sock"),
     ] {

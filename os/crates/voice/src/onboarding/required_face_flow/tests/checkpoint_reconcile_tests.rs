@@ -764,13 +764,7 @@ fn erased_marker_waits_for_current_confirmed_redo_before_fresh_enrollment() {
     assert!(!f.shared.as_ref().unwrap().lock().unwrap().privacy_held());
     // The person chooses an anonymous fresh identity. Complete the real face
     // worker and ensure a delayed old association cannot attach its old name.
-    let mut known_sidecar = f.known.as_os_str().to_owned();
-    known_sidecar.push("-required-face-v2");
-    match std::fs::remove_file(PathBuf::from(known_sidecar)) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => panic!("generated known file: {error}"),
-    }
+    crate::eyes_known::v2(&f.known, None);
     let walk = f.walk.as_mut().unwrap();
     walk.desired.owner = None;
     walk.desired.walk_v2_name_decided = true;
@@ -1158,13 +1152,12 @@ fn authenticated_present_target_populates_owner_alias_and_late_present_is_fenced
     // observed stable ID through the real typed-known reader, as the reply
     // worker's face refresher does, rather than publishing an owner directly.
     f.known_source(0);
-    let mut known_path = f.known.as_os_str().to_owned();
-    known_path.push("-required-face-v2");
-    let known_path = PathBuf::from(known_path);
-    let mut known: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&known_path).unwrap()).unwrap();
-    known["required_face_known_v2"]["display_name"] = json!("Generated Face Alias");
-    std::fs::write(&known_path, serde_json::to_vec(&known).unwrap()).unwrap();
+    crate::eyes_known::change(&f.known, |known| {
+        if let Some((observation, _)) = known.v2.as_mut() {
+            observation.display_name =
+                Some(pai_msgs::required_face::Name::new("Generated Face Alias").unwrap());
+        }
+    });
     crate::onboarding::walk_v2::set_on_for_test(true);
     let observed = crate::known_faces::FaceObservation::read_required(&f.known).unwrap();
     crate::onboarding::walk_v2::set_on_for_test(false);

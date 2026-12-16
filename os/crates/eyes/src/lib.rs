@@ -41,6 +41,7 @@ pub mod facing;
 pub mod full_look;
 pub mod identity;
 pub mod kept;
+pub mod known_now;
 pub mod latest;
 pub mod mesh;
 pub mod npu;

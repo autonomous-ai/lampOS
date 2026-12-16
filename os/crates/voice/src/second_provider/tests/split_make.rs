@@ -429,7 +429,7 @@ async fn a_split_line_keeps_in_the_rooms_scope() {
     let run = |gap_ms: u64| async move {
         let path =
             std::env::temp_dir().join(format!("split-make-scope-{}-{gap_ms}", std::process::id()));
-        std::fs::write(&path, "Maya").unwrap();
+        crate::eyes_known::text(&path, "Maya");
         let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
         let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
         let scopes: Arc<Mutex<Vec<RanIn>>> = Arc::default();
@@ -462,7 +462,7 @@ async fn a_split_line_keeps_in_the_rooms_scope() {
             },
         )
         .await;
-        std::fs::remove_file(&path).unwrap();
+        crate::eyes_known::nobody(&path);
         let scopes = scopes.lock().unwrap().clone();
         (asked, scopes)
     };

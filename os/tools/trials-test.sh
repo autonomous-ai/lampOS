@@ -19,7 +19,7 @@ mkdir -p "$T/bin" "$T/units" "$T/proc" "$T/pids" "$T/state" "$T/skills" "$T/memo
 cat >"$T/argv" <<EOF
 pai-skills.service /opt/pai/skills/x/pai-skills --dir $T/skills --bus-root /run/pai-bus --tools-dir /run/pai-skills
 pai-memory.service /opt/pai/memory/x/pai-memory --dir $T/memory --socket /run/pai-memory/memory.sock
-pai-eyes.service /opt/pai/eyes/x/pai-eyes --known-file $T/eyes/known
+pai-eyes.service /opt/pai/eyes/x/pai-eyes --who-socket $T/eyes/who.sock
 pai-expression.service /opt/pai/expression/x/pai-expression serve --enable --head-touch --bus-root /run/pai-bus --zone system
 EOF
 
@@ -153,6 +153,12 @@ EOF
 # recorded, and answered as the memory answers it, with ids to carry on.
 cat >"$T/bin/socat" <<'EOF'
 #!/usr/bin/env bash
+# The thread row's stand-in for the eyes' who socket: its listening
+# address and its answer recorded, and kept running until it is stopped.
+if [[ $1 == UNIX-LISTEN:* ]]; then
+  printf '%s\n%s\n' "$1" "$2" >"$FAKE/who-standin"
+  exec sleep 600
+fi
 read -r line
 echo "$line" >>"$FAKE/memory-sent"
 case $line in
@@ -509,15 +515,12 @@ has "forget: the lines to play" "$T/out" 'PLAY: "Forget that."'
 
 # thread: a made-up thread seeded over pai-memory's socket (an exchange,
 # its conversation's end with the exchange's id, the thread with the job
-# and the id, for the made-up person), the eyes paused, the person's name
-# kept fresh in the known file while the line is played, and the file gone
-# after.
+# and the id, for the made-up person), the eyes paused, a stand-in on their
+# who socket naming the person to the voice's subscription while the line is played
+# (#10152), and its socket gone after.
 reset
 answer thread
-# Read once the trial has written it, however long its set-up took (Tests'
-# P2 on #2029): not after a fixed time.
-(for _ in $(seq 1 400); do [[ -s $T/eyes/known ]] && break; sleep 0.05; done
- cat "$T/eyes/known" >"$T/known-seen" 2>/dev/null) &
+rm -f "$T/who-standin"
 "$SCRIPT" thread >"$T/out" 2>&1; check "thread passes" 0 $?
 wait
 person=p-$(printf %s "trial person" | sha256sum | cut -c1-16)
@@ -528,8 +531,10 @@ has "thread: the thread with the job" "$T/memory-sent" '"job":"j3","observations
 has "thread: a thread, citing the exchange" "$T/memory-sent" '"category":"thread","source_ids":[7]'
 has "thread: pai-eyes paused" "$T/calls" "systemctl stop pai-eyes.service"
 has "thread: pai-eyes started again" "$T/calls" "systemctl start pai-eyes.service"
-[[ $(cat "$T/known-seen" 2>/dev/null) == "Trial Person" ]] && ok || bad "thread: the known file wasn't kept: $(cat "$T/known-seen" 2>/dev/null)"
-[[ ! -e $T/eyes/known ]] && ok || bad "thread: the known file was left"
+has "thread: the stand-in on the eyes' who socket" "$T/who-standin" "UNIX-LISTEN:$T/eyes/who.sock,fork"
+has "thread: it names the made-up person" "$T/who-standin" '{"name":"Trial Person","age_ms":0,"names_rev":0}'
+has "thread: it sends it again each second, as the eyes push it" "$T/who-standin" "; do sleep 1; done"
+[[ ! -e $T/eyes/who.sock ]] && ok || bad "thread: the stand-in's socket was left"
 has "thread: the line to play" "$T/out" 'PLAY: "Hey Lamp, good morning."'
 # A memory that doesn't answer: the setup fails, and all is put back.
 reset

@@ -160,7 +160,7 @@ static SEEN: Mutex<VecDeque<(u64, String)>> = Mutex::new(VecDeque::new());
 /// it (`speakers`) and the known person with their face (`known`), read
 /// when it was heard. Seen as `remember::speaker_of` names a speaker: their
 /// own face alone seen speaking it (#5070's signal). Their face merely in
-/// view, another face, two faces or a stale known file is not, unless
+/// view, another face, two faces or a stale known answer is not, unless
 /// `alone` ([`alone`]: no face seen speaking it, their own face the only
 /// face in view or the line carried in their conversation, no other voice)
 /// with [`ONE_FACE_ENVIRONMENT`] on. Returns whether it was recorded by

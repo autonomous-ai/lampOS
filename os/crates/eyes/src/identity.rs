@@ -8,9 +8,9 @@
 //! the lower bar, held through a miss, held with nobody near at their place,
 //! let go, or cleared. It changes the state and returns what was decided
 //! ([`Decision`]); the look loop (`run()` in `main.rs`) does the side effects
-//! from it: the known file, the bus's familiar level, the faces from photos,
+//! from it: the one known (`known_now`), the bus's familiar level, the faces from photos,
 //! and the recording's path. The decision's own journal lines are said here,
-//! in the order the loop said them; the one said after the known file is
+//! in the order the loop said them; the one said after the one known is
 //! written comes back as [`Printed::gap`].
 //!
 //! No clock is read here: `now` is the check's time, so a replay drives it
@@ -354,7 +354,7 @@ impl Path {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Printed {
     pub path: Path,
-    /// The one held kept (held, carried or away): the known file is kept, not
+    /// The one held kept (held, carried or away): the one known is kept, not
     /// rewritten, and no visit is counted.
     pub held: bool,
     /// Matched again at the lower bar: written as held, never as a match.

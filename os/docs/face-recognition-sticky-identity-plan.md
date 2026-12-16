@@ -10,6 +10,9 @@ written against `ec8317fe2e` (16 Oct), 6,678 commits behind
 draft is checked against `origin/main` at `8db1f3ef6f` (18 Nov).
 Re-check line numbers before editing. Paths are under `os/`.
 Background: [face-recognition-v1-v2-comparison.md](face-recognition-v1-v2-comparison.md).
+Since #10152 the eyes' `known` file and its siblings are the who socket's
+`{"known":true}` ask, answered from memory ([eyes.md](eyes.md#who-is-known-asked-10152));
+the file named here is as it was then.
 
 ## 0. Review of draft 1
 

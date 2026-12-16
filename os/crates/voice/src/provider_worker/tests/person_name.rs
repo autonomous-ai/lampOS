@@ -11,7 +11,7 @@ const TOLD: &str = "gave their name as";
 const NAME: &str = "Example Name";
 
 /// The lamp's eyes and its memory, for one test: a bus with their faces,
-/// the known file beside their socket, and a memory that answers anything.
+/// the known answer beside their socket, and a memory that answers anything.
 struct Scene {
     root: std::path::PathBuf,
     known: std::path::PathBuf,
@@ -51,7 +51,7 @@ impl Scene {
             kept
         };
         Self {
-            known: crate::known_faces::known_file_of(&root.join("who.sock")),
+            known: crate::known_faces::known_of(&root.join("who.sock")),
             root,
             eyes,
             faces: 0,
@@ -128,9 +128,9 @@ impl Scene {
             )
             .unwrap();
         match self.face_named {
-            Some(name) => std::fs::write(&self.known, name).unwrap(),
+            Some(name) => crate::eyes_known::text(&self.known, name),
             None => {
-                let _ = std::fs::remove_file(&self.known);
+                crate::eyes_known::nobody(&self.known);
             }
         }
     }
@@ -333,12 +333,12 @@ async fn the_owners_face_is_told_once_a_session_and_no_look_or_the_switch_off_ne
     let scene = Scene::new("no-look");
     let mut rig = scene.rig(true);
     let mut dial = rig.ready().await;
-    // The known file, but no look on the bus at all.
-    std::fs::write(&scene.known, NAME).unwrap();
+    // The known answer, but no look on the bus at all.
+    crate::eyes_known::text(&scene.known, NAME);
     rig.pump(Duration::from_millis(700)).await;
     let request = begin(&mut rig, &dial).await;
     for _ in 0..7 {
-        std::fs::write(&scene.known, NAME).unwrap();
+        crate::eyes_known::text(&scene.known, NAME);
         rig.pump(Duration::from_millis(100)).await;
     }
     let seen = drain(&mut dial).await;

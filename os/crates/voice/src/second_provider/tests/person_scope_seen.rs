@@ -3,11 +3,11 @@
 //! and P2 on #3435, Second's late-keeper case at 09:24).
 use super::*;
 use crate::memory_scope::{FaceCache, KEEPER_WAIT, ScopeLease};
-use crate::speaking_faces::{SpeakingFaces, known_face_of};
+use crate::speaking_faces::SpeakingFaces;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// The eyes' known file naming A with face `f1`, written by the eyes of
-/// boot [`BOOT`] after their first frame (as `pai-eyes` writes it), so
+/// The eyes' answer naming A with face `f1`, written by the eyes of boot
+/// [`BOOT`] after their first frame (as `pai-eyes` keeps it), so
 /// `known_with_boot` pairs it with that boot.
 fn known_file(what: &str, eyes: &SpeakingFaces) -> std::path::PathBuf {
     eyes.look(
@@ -21,51 +21,29 @@ fn known_file(what: &str, eyes: &SpeakingFaces) -> std::path::PathBuf {
         std::process::id(),
         std::thread::current().id()
     ));
-    std::fs::write(&path, "A").unwrap();
-    std::fs::write(known_face_of(&path), "f1\n").unwrap();
-    written_now(&known_face_of(&path));
+    crate::eyes_known::name(&path, "A", None);
+    crate::eyes_known::face(&path, Some("f1"));
     path
 }
 
-/// Stamps `path` with this moment by the precise wall clock, the one the
-/// eyes' first frame is timed by: `known_with_boot` pairs a known file with
-/// the newest boot whose first frame came before the file's stamp. The stamp
-/// a write leaves comes from the kernel's coarse clock, which can lag the
-/// precise one by a tick or more on a busy runner, so a file written 5 ms
-/// after the first frame could read as older than it, pair with no boot,
-/// and leave every line the room's (#9674: ARM64 run 48230924391, 9 Dec,
-/// `a_new_face_in_the_users_seat_past_the_follow_gap_is_the_rooms`, its
-/// first line `None`, "the known face in 0" of 19 looks).
-fn written_now(path: &std::path::Path) {
-    std::fs::File::options()
-        .write(true)
-        .open(path)
-        .and_then(|file| file.set_modified(std::time::SystemTime::now()))
-        .unwrap();
-}
-
-/// What [`written_now`] mends, shown without a slow runner: the face file
-/// stamped a second back, as a lagging clock stamps it, is older than the
-/// boot's first frame and pairs with no boot; stamped now, it pairs.
+/// The eyes' answer written a second before the boot's first frame is
+/// older than it and pairs with no boot; written now, it pairs (#9674: the
+/// wall time a write is paired by is the one the eyes' first frame is
+/// timed by).
 #[test]
-fn a_known_file_stamped_before_the_first_frame_pairs_once_stamped_now() {
+fn a_known_face_written_before_the_first_frame_pairs_once_written_now() {
     let eyes = SpeakingFaces::default();
     let path = known_file("stamped-now", &eyes);
-    let face = known_face_of(&path);
     let pair = Some(("A".to_owned(), format!("{BOOT}/f1")));
     assert_eq!(eyes.known_with_boot(&path), pair, "as written");
-    std::fs::File::options()
-        .write(true)
-        .open(&face)
-        .and_then(|file| file.set_modified(std::time::SystemTime::now() - Duration::from_secs(1)))
-        .unwrap();
+    crate::eyes_known::written_at(&path, std::time::SystemTime::now() - Duration::from_secs(1));
     assert_eq!(
         eyes.known_with_boot(&path),
         None,
-        "stamped before the first frame"
+        "written before the first frame"
     );
-    written_now(&face);
-    assert_eq!(eyes.known_with_boot(&path), pair, "stamped now");
+    crate::eyes_known::written_at(&path, std::time::SystemTime::now());
+    assert_eq!(eyes.known_with_boot(&path), pair, "written now");
     clean(&path);
 }
 
@@ -76,7 +54,7 @@ type ForgetStall = (Duration, Arc<Mutex<Vec<Instant>>>);
 /// Whom the face cache names before a line, by line ([`NAMED_LINES`]).
 type NamedBy = fn(u64) -> Option<bool>;
 
-/// The eyes' boot the known file was written under.
+/// The eyes' boot the known answer was written under.
 const BOOT: &str = "eyes";
 
 thread_local! {
@@ -142,7 +120,7 @@ thread_local! {
     static SESSION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Whom the face cache names before each line of the next
     /// [`lines_known`] on this thread, once, by line: `Some(false)` the
-    /// known file's person matched, `Some(true)` their name the eyes hold
+    /// known answer's person matched, `Some(true)` their name the eyes hold
     /// (sticky), `None` nobody. Unset, as `named` says once at the start.
     static NAMED_LINES: std::cell::Cell<Option<NamedBy>> =
         const { std::cell::Cell::new(None) };
@@ -201,8 +179,7 @@ fn failed_reader(engine: Engine, known: &std::path::Path, seen: bool) -> Engine 
 }
 
 fn clean(path: &std::path::Path) {
-    let _ = std::fs::remove_file(known_face_of(path));
-    let _ = std::fs::remove_file(path);
+    crate::eyes_known::nobody(path);
 }
 
 /// The eyes of boot `boot` while a line is said: a face `f1` in view,
@@ -607,7 +584,7 @@ async fn lines_named(
 }
 
 /// [`lines_named`], with `known_at` called before each line with its
-/// request and the eyes' known file, as the eyes rewrite or stop writing
+/// request and the eyes' known answer, as the eyes rewrite or stop writing
 /// it between lines. With `thread`, whose conversation is going on is
 /// read from a thread of the test's own, kept after each line as the worker
 /// keeps it (`Thread::lamp_for_named`, with the line's told lease), in place
@@ -1969,7 +1946,7 @@ async fn a_held_carried_keep_is_written_only_on_their_seen_yes() {
 
 /// lamp-06c1, 5 Nov, build 10343, S4 (C54, C55): A opens the conversation,
 /// seen saying it; her face leaves view and the eyes stop writing their
-/// known file (fresh 3 s), and she says "remember that my car is silver"
+/// known answer (fresh 3 s), and she says "remember that my car is silver"
 /// at once, off camera. The known face read at the line's end named no one,
 /// so the line was the room's and its keep refused ("I don't know who's
 /// speaking yet"). Her face as last named, gone within
@@ -1981,15 +1958,14 @@ async fn an_off_camera_keep_just_after_her_face_left_is_carried_and_held_for_her
     let a = crate::remember::person_id("A");
     fn left_then_back(request: u64, known: &std::path::Path) {
         match request {
-            // Her face gone: the eyes write their known file no more.
+            // Her face gone: the eyes write their known answer no more.
             2 => {
-                let _ = std::fs::remove_file(known);
-                let _ = std::fs::remove_file(known_face_of(known));
+                crate::eyes_known::nobody(known);
             }
             // Back, on a new track.
             3 => {
-                std::fs::write(known, "A").unwrap();
-                std::fs::write(known_face_of(known), "f2\n").unwrap();
+                crate::eyes_known::name(known, "A", None);
+                crate::eyes_known::face(known, Some("f2"));
             }
             _ => {}
         }
@@ -2056,12 +2032,11 @@ async fn a_keep_just_after_her_face_alone_opened_as_the_rooms_is_carried_for_her
     fn left_then_back(request: u64, known: &std::path::Path) {
         match request {
             2 => {
-                let _ = std::fs::remove_file(known);
-                let _ = std::fs::remove_file(known_face_of(known));
+                crate::eyes_known::nobody(known);
             }
             3 => {
-                std::fs::write(known, "A").unwrap();
-                std::fs::write(known_face_of(known), "f2\n").unwrap();
+                crate::eyes_known::name(known, "A", None);
+                crate::eyes_known::face(known, Some("f2"));
             }
             _ => {}
         }
@@ -2198,12 +2173,11 @@ async fn her_seen_yes_to_a_carried_keep_writes_the_car_in_her_scope() {
     fn hidden_then_back(request: u64, known: &std::path::Path) {
         match request {
             2 => {
-                let _ = std::fs::remove_file(known);
-                let _ = std::fs::remove_file(known_face_of(known));
+                crate::eyes_known::nobody(known);
             }
             3 => {
-                std::fs::write(known, "A").unwrap();
-                std::fs::write(known_face_of(known), "f2\n").unwrap();
+                crate::eyes_known::name(known, "A", None);
+                crate::eyes_known::face(known, Some("f2"));
             }
             _ => {}
         }
@@ -2319,12 +2293,11 @@ async fn stock_s4_carried_keep_on_the_product_switches_writes_the_car_on_her_yes
     fn hidden_then_back(request: u64, known: &std::path::Path) {
         match request {
             2 => {
-                let _ = std::fs::remove_file(known);
-                let _ = std::fs::remove_file(known_face_of(known));
+                crate::eyes_known::nobody(known);
             }
             3 => {
-                std::fs::write(known, "A").unwrap();
-                std::fs::write(known_face_of(known), "f2\n").unwrap();
+                crate::eyes_known::name(known, "A", None);
+                crate::eyes_known::face(known, Some("f2"));
             }
             _ => {}
         }
@@ -2420,8 +2393,7 @@ async fn a_lone_face_never_read_speaking_opens_no_carried_keep() {
     let a = crate::remember::person_id("A");
     fn left(request: u64, known: &std::path::Path) {
         if request == 2 {
-            let _ = std::fs::remove_file(known);
-            let _ = std::fs::remove_file(known_face_of(known));
+            crate::eyes_known::nobody(known);
         }
     }
     let mut chats = vec![vec![text("Sure."), Ok(ChatEvent::Done)]];
@@ -2480,8 +2452,7 @@ async fn a_guests_line_beside_her_named_lone_face_opens_no_conversation_of_hers(
     let a = crate::remember::person_id("A");
     fn left(request: u64, known: &std::path::Path) {
         if request == 2 {
-            let _ = std::fs::remove_file(known);
-            let _ = std::fs::remove_file(known_face_of(known));
+            crate::eyes_known::nobody(known);
         }
     }
     let shown = |shown: bool| -> Option<(bool, crate::second_provider::AnotherVoice)> {
@@ -2645,11 +2616,8 @@ async fn the_carry_window_counts_from_the_lines_start_not_its_end() {
             std::process::id(),
             std::thread::current().id()
         ));
-        std::fs::write(&known, "A").unwrap();
-        std::fs::write(known_face_of(&known), "f1\n").unwrap();
-        // Stamped by the precise clock, as `known_file` is: a lagging coarse
-        // file clock could date it before the first frame (#9674).
-        written_now(&known_face_of(&known));
+        crate::eyes_known::name(&known, "A", None);
+        crate::eyes_known::face(&known, Some("f1"));
         // Read while her face was named: the pair the line may find.
         assert!(eyes.known_with_boot(&known).is_some(), "{what}");
         clean(&known);
@@ -3628,8 +3596,7 @@ async fn a_held_keeps_yes_on_their_one_face_line_keeps_it_with_the_switch() {
         !take(forget, true, true, &[], &asker),
         "a forget: unchanged"
     );
-    let _ = std::fs::remove_file(known_face_of(&path));
-    let _ = std::fs::remove_file(path);
+    crate::eyes_known::nobody(&path);
 }
 
 /// How the held one-face forget is taken on a line ([`take_held_forget`]):
@@ -6573,10 +6540,9 @@ async fn with_carried_memory_and_no_voice_check_a_carried_line_is_theirs() {
 async fn with_carried_memory_a_carried_line_with_their_face_gone_is_not_theirs() {
     let a = crate::remember::person_id("A");
     fn left(request: u64, known: &std::path::Path) {
-        // Her face gone: the eyes write their known file no more.
+        // Her face gone: the eyes write their known answer no more.
         if request == 2 {
-            let _ = std::fs::remove_file(known);
-            let _ = std::fs::remove_file(known_face_of(known));
+            crate::eyes_known::nobody(known);
         }
     }
     fn stays(_: u64, _: &std::path::Path) {}
@@ -6950,8 +6916,7 @@ async fn a_removed_name_never_carries() {
     let a = crate::remember::person_id("A");
     fn let_go(request: u64, known: &std::path::Path) {
         if request == 2 {
-            let _ = std::fs::remove_file(known);
-            let _ = std::fs::remove_file(known_face_of(known));
+            crate::eyes_known::nobody(known);
         }
     }
     for (what, covered, named) in [
@@ -7009,8 +6974,7 @@ async fn a_removed_name_never_carries() {
 /// begin at that eyes/voice boundary; no face prints are used here.
 fn identity_removed_after_first(line: u64, known: &std::path::Path) {
     if line == 2 {
-        std::fs::remove_file(known).unwrap();
-        std::fs::remove_file(known_face_of(known)).unwrap();
+        crate::eyes_known::nobody(known);
     }
 }
 
@@ -7113,14 +7077,14 @@ async fn a_removed_name_on_the_same_track_never_reaches_the_previous_persons_mem
 async fn a_fresh_match_on_the_same_track_reads_and_keeps_only_for_that_person() {
     fn match_a(line: u64, known: &std::path::Path) {
         if line == 2 {
-            std::fs::write(known, "A").unwrap();
-            std::fs::write(known_face_of(known), "f1\n").unwrap();
+            crate::eyes_known::name(known, "A", None);
+            crate::eyes_known::face(known, Some("f1"));
         }
     }
     fn match_b(line: u64, known: &std::path::Path) {
         if line == 2 {
-            std::fs::write(known, "B").unwrap();
-            std::fs::write(known_face_of(known), "f1\n").unwrap();
+            crate::eyes_known::name(known, "B", None);
+            crate::eyes_known::face(known, Some("f1"));
         }
     }
     for switches in 0..4 {
@@ -7207,7 +7171,7 @@ async fn a_removed_name_with_absent_unknown_or_unavailable_eyes_never_reads_as_m
 /// `PAI_SESSION_PERSON` (the memory owner's decisions of 23 Nov): `lines`
 /// said with the switch `on` or off, the product's one-face rule with reads
 /// on and no other voice heard, the face cache naming by `named` before each
-/// line, and the known file rewritten by `known_at`.
+/// line, and the known answer rewritten by `known_at`.
 async fn session_lines(
     what: &str,
     on: bool,
@@ -7249,7 +7213,7 @@ fn a_matched(_: u64) -> Option<bool> {
     Some(false)
 }
 
-/// The known file as written at the start, every line.
+/// The known answer as written at the start, every line.
 fn known_unchanged(_: u64, _: &std::path::Path) {}
 
 /// Whose scope each line's memory note was asked in, by its words.
@@ -7432,8 +7396,8 @@ async fn the_session_person_gone_and_b_alone_is_bs_either_way() {
     );
     fn b_from_the_second(line: u64, path: &std::path::Path) {
         if line == 2 {
-            std::fs::write(path, "B").unwrap();
-            std::fs::write(known_face_of(path), "f2\n").unwrap();
+            crate::eyes_known::name(path, "B", None);
+            crate::eyes_known::face(path, Some("f2"));
         }
     }
     for on in [true, false] {
@@ -8342,8 +8306,7 @@ fn take_face_yes(
         at + after,
     );
     crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
-    let _ = std::fs::remove_file(known_face_of(&path));
-    let _ = std::fs::remove_file(path);
+    crate::eyes_known::nobody(&path);
     taken
 }
 

@@ -92,7 +92,7 @@ pub(crate) fn start(progress: &Path, socket: PathBuf) -> io::Result<Shared> {
     private_directory(path.parent().expect("checkpoint has parent"))?;
     // Also validates every ancestor without following symlinks.
     let _ = required_face::store::load(&path)?;
-    let known = crate::known_faces::known_file_of(&socket);
+    let known = crate::known_faces::known_of(&socket);
     let transport = Socket {
         path: socket,
         eyes_uid: pai_ipc::caller::uid_named("pai"),
@@ -1615,16 +1615,7 @@ pub(super) mod tests {
                     at_us: pai_ipc::monotonic_us().saturating_sub(age_us),
                 },
             };
-            let mut path = self.known.as_os_str().to_owned();
-            path.push("-required-face-v2");
-            std::fs::write(
-                PathBuf::from(path),
-                serde_json::to_vec(&json!({
-                    "required_face_known_v2": record
-                }))
-                .unwrap(),
-            )
-            .unwrap();
+            crate::eyes_known::v2(&self.known, Some(record));
         }
     }
     impl Drop for Fixture {
@@ -2474,9 +2465,13 @@ pub(super) mod tests {
                 .iter()
                 .any(|r| matches!(r, Request::Release { receipt, .. } if *receipt == boot(9)))
         );
-        // A legacy named file, a missing v2 file, and an expired original
+        // A legacy name, a missing v2 record, and an expired original
         // capture are all insufficient for this explicitly existing target.
-        std::fs::write(&f.known, "generated legacy label\np-0123456789abcdef\n").unwrap();
+        crate::eyes_known::name(
+            &f.known,
+            "generated legacy label",
+            Some("p-0123456789abcdef"),
+        );
         for _ in 0..15 {
             f.tick(true, true);
             std::thread::park_timeout(Duration::from_millis(1));

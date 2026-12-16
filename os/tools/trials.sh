@@ -85,7 +85,10 @@ MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 #   CAUSE    one a line: "pub TOPIC latest|event JSON TYPE", "keep TOPIC
 #            latest JSON TYPE" (published every second until the end),
 #            "keepfile PATH TEXT" (TEXT written to PATH every second until
-#            the end, as a file another part keeps fresh), "call NAME JSON"
+#            the end, as a file another part keeps fresh), "keepwho SOCKET
+#            NAME" (with the eyes paused, a stand-in on their who socket
+#            sending the voice's {"known_subscribe":true} NAME, just seen,
+#            each second until the end; socat on the lamp), "call NAME JSON"
 #            (a skill's function called on pai-skills' call.sock, as the
 #            voice calls it), "send SOCKET LINE" (one line to a part's
 #            socket as root with socat; a reply without "done" fails, and
@@ -126,8 +129,8 @@ MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 #            this lamp can't give (a body move on a lamp without a body)
 # In SETASIDE, SETUP and AFTER, @SKILLS_DIR@, @SKILLS_USER@ and @SKILLS_GROUP@
 # are the running pai-skills' --dir, user and group, @MEMORY_DIR@ and
-# @MEMORY_SOCKET@ are pai-memory's --dir and --socket, @EYES_KNOWN_FILE@ is
-# pai-eyes' --known-file, @SRC@ is TRIALS_SKILLS_SRC, @ASIDE@ is the
+# @MEMORY_SOCKET@ are pai-memory's --dir and --socket, @EYES_WHO_SOCKET@ is
+# pai-eyes' --who-socket, @SRC@ is TRIALS_SKILLS_SRC, @ASIDE@ is the
 # trial's own root-only set-aside folder, @UNIT_DIR@ is where drop-ins go
 # (units a trial installs go there too, gone at a reboot), @ETC@ is
 # TRIALS_ETC, @EXPRESSION_ARGV@, @EXPRESSION_USER@, @EXPRESSION_GROUP@ and
@@ -243,14 +246,14 @@ play What about my umbrella?"
       # nc -U): an exchange 7 h ago, its conversation's end, and one thread
       # observation citing it.
       ABOUT="a thread brought up once: a session for its person is told one open thread (#1733, #2023)"
-      NOTE="the second route, PAI_VOICE_ROUTE=second, with PAI_MEMORY_DAYS=on in the voice, and a build with #2023 (its proof line); socat or nc -U on the lamp for the setup. The person is made up: a name kept fresh in the eyes' known file while the eyes are paused, never a camera. The memory store is set aside and put back"
+      NOTE="the second route, PAI_VOICE_ROUTE=second, with PAI_MEMORY_DAYS=on in the voice, and a build with #2023 (its proof line); socat on the lamp. The person is made up: a stand-in on the eyes' who socket names them to the voice's ask while the eyes are paused, never a camera (#10152). The memory store is set aside and put back"
       SETASIDE="copy @MEMORY_DIR@ pai-memory.service"
       SETUP='s=@MEMORY_SOCKET@; p=p-$(printf %s "trial person" | sha256sum | cut -c1-16); at=$(( $(date +%s) * 1000 - 25200000 )); send() { local a i; for i in 1 2 3 4 5 6 7 8 9 10; do if command -v socat >/dev/null; then a=$(printf "%s\n" "$1" | socat -t 10 - "UNIX-CONNECT:$s"); else a=$(printf "%s\n" "$1" | nc -U -w 10 "$s"); fi; [ -n "$a" ] && { printf "%s\n" "$a"; return 0; }; sleep 1; done; return 1; }; id=$(send "{\"op\":\"append\",\"person\":\"$p\",\"at_unix_ms\":$at,\"heard\":\"my sister wedding is on Saturday\",\"said\":\"That sounds lovely\"}" | sed -n "s/.*\"id\":\([0-9]*\).*/\1/p"); [ -n "$id" ] || exit 1; job=$(send "{\"op\":\"conversation_end\",\"person\":\"$p\",\"conversation\":\"trial-thread\",\"source_ids\":[$id]}" | sed -n "s/.*\"job\":\"\(j[0-9]*\)\".*/\1/p"); [ -n "$job" ] || exit 1; send "{\"op\":\"tidy_apply\",\"person\":\"$p\",\"job\":\"$job\",\"observations\":[{\"text\":\"Their sister wedding is on Saturday\",\"category\":\"thread\",\"source_ids\":[$id],\"supersedes\":null}]}" | grep -q "\"ok\":true"'
       PAUSE="pai-eyes.service"
       SWITCHES="pai-voice.service|PAI_MEMORY_THREADS=on"
-      CAUSE="keepfile @EYES_KNOWN_FILE@ Trial Person
+      CAUSE="keepwho @EYES_WHO_SOCKET@ Trial Person
 play Hey Lamp, good morning."
-      AFTER="run rm -f @EYES_KNOWN_FILE@"
+      AFTER="run rm -f @EYES_WHO_SOCKET@"
       PROOF='told one open thread to ask about'
       EXAMPLE='pai-voice provider: a session for someone known was told one open thread to ask about (#1693)'
       IN="pai-voice.service"
@@ -642,10 +645,10 @@ placeholders() { # TEXT: with the @...@ names filled from the running units
     [[ -n $value ]] || { say "pai-memory.service has no --socket" >&2; exit 3; }
     text=${text//@MEMORY_SOCKET@/$value}
   fi
-  if [[ $text == *@EYES_KNOWN_FILE@* ]]; then
-    value=$(arg_of pai-eyes.service --known-file)
-    [[ -n $value ]] || { say "pai-eyes.service has no --known-file" >&2; exit 3; }
-    text=${text//@EYES_KNOWN_FILE@/$value}
+  if [[ $text == *@EYES_WHO_SOCKET@* ]]; then
+    value=$(arg_of pai-eyes.service --who-socket)
+    [[ -n $value ]] || { say "pai-eyes.service has no --who-socket" >&2; exit 3; }
+    text=${text//@EYES_WHO_SOCKET@/$value}
   fi
   text=${text//@ASIDE@/${ASIDE:-@ASIDE@}}
   text=${text//@UNIT_DIR@/$UNIT_DIR}
@@ -838,6 +841,22 @@ act() { # WHEN LINE
           $SUDO bash -c "$write" _ "$path" "$text" 2>/dev/null || true
         done
       ) &
+      KEEPERS="$KEEPERS $!"
+      ;;
+    keepwho)
+      # keepwho SOCKET NAME: with the eyes paused, a stand-in on their who
+      # socket sends each subscriber ({"known_subscribe":true}, the voice's)
+      # NAME, written just now, at once and every second until the end, as
+      # the eyes push it (#10152; the voice takes a name as seen for 4 s,
+      # pai_msgs::known::FRESH, and the eyes silent for 3 s as gone).
+      local socket name answer
+      rest=$(placeholders "$rest")
+      socket=${rest%% *}; name=${rest#* }
+      answer="{\"name\":\"$name\",\"age_ms\":0,\"names_rev\":0}"
+      say "$when: $socket answers who is known with \"$name\""
+      command -v socat >/dev/null || { say "FAIL: the $when needs socat on the lamp"; return 1; }
+      $SUDO rm -f "$socket"
+      $SUDO socat "UNIX-LISTEN:$socket,fork,unlink-early" "SYSTEM:while printf '%s\\n' '$answer'; do sleep 1; done" &
       KEEPERS="$KEEPERS $!"
       ;;
     call)

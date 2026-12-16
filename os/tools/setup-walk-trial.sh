@@ -363,7 +363,6 @@ if [[ $ACTION == apply ]]; then
       [[ -z $(show "$unit" EnvironmentFiles) ]] || fail 'Voice EnvironmentFile needs separate review'
     elif [[ $unit == pai-eyes.service ]]; then
       [[ " $exec_start " == *' --people /var/lib/pai-eyes/people.json '* \
-        && " $exec_start " == *' --known-file /run/pai-eyes/known '* \
         && " $exec_start " == *' --who-socket /run/pai-eyes/who.sock '* ]] || fail 'unreviewed Eyes state paths'
       files=$(show "$unit" EnvironmentFiles)
       [[ -z $files || $files == '/run/pai-seen/eyes-visits.env (ignore_errors=yes)' ]] \

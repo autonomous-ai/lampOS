@@ -70,7 +70,7 @@ async fn run(turns: &[Turn]) -> Ran {
     run_seen(turns, None).await
 }
 
-/// The face the eyes give each person at the lamp, beside the known file.
+/// The face the eyes give each person at the lamp, beside the known answer.
 fn face_of(who: &str) -> &'static str {
     match who {
         "A" => "f1",
@@ -80,13 +80,13 @@ fn face_of(who: &str) -> &'static str {
 }
 
 /// One turn's eyes: whom they see speaking, and whether the known face is
-/// beside the known file.
+/// beside the known answer.
 type Sight = (&'static [&'static str], bool);
 
 /// [`run`], with the eyes reading speaking (`PAI_EYES_SPEAKING=on`,
 /// #2377) when `sight` is given: for each turn, whom the eyes see speaking
 /// while it is said, A (`f1`) and B (`f2`) both in view, and whether the
-/// known person's face is beside the known file (a missing reading when
+/// known person's face is beside the known answer (a missing reading when
 /// not).
 async fn run_seen(turns: &[Turn], sight: Option<&[Sight]>) -> Ran {
     run_seen_from(turns, sight, 1).await
@@ -118,7 +118,7 @@ async fn run_full(
     doubt_undoes: bool,
     result: Value,
 ) -> Ran {
-    use crate::speaking_faces::{SpeakingFaces, known_face_of};
+    use crate::speaking_faces::SpeakingFaces;
     use std::sync::atomic::{AtomicBool, Ordering};
     let mut chats = VecDeque::new();
     for (who, _, lamp, _) in turns {
@@ -250,14 +250,12 @@ async fn run_full(
         let request = at as u64 + first;
         *now.lock().unwrap() += Duration::from_secs(*after);
         let (speaking, face_beside) = sight.map_or((&[][..], false), |sight| sight[at]);
-        let _ = std::fs::remove_file(known_face_of(&path));
         let seen = if who.is_empty() {
+            crate::eyes_known::nobody(&path);
             None
         } else {
-            std::fs::write(&path, who).unwrap();
-            if face_beside {
-                std::fs::write(known_face_of(&path), format!("{}\n", face_of(who))).unwrap();
-            }
+            crate::eyes_known::name(&path, who, None);
+            crate::eyes_known::face(&path, face_beside.then(|| face_of(who)));
             crate::known_faces::FaceObservation::read(&path)
         };
         cache.replace(cache.begin_refresh(), seen);
@@ -334,8 +332,7 @@ async fn run_full(
         events.extend(turn(&mut engine).await);
         engine.retire_through(request);
     }
-    let _ = std::fs::remove_file(known_face_of(&path));
-    let _ = std::fs::remove_file(path);
+    crate::eyes_known::nobody(&path);
     let calls = forgets
         .lock()
         .unwrap()
@@ -1332,7 +1329,7 @@ async fn a_held_forget_stands_only_on_a_question_that_names_it() {
 /// (`PAI_EYES_SPEAKING=on`), a held forget's yes runs it only when the
 /// held person's face is seen saying it, and no other face. Nobody seen
 /// speaking, another face speaking while A is at the lamp, both, or no
-/// known face beside the known file (a missing reading) runs nothing, and
+/// known face beside the known answer (a missing reading) runs nothing, and
 /// the model is told once that the yes did not count. A's own face seen
 /// saying it runs exactly the call.
 #[tokio::test]
@@ -1981,7 +1978,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
             std::process::id(),
             std::thread::current().id()
         ));
-        std::fs::write(&path, "A").unwrap();
+        crate::eyes_known::name(&path, "A", None);
         let cache = Arc::new(FaceCache::default());
         engine = engine.with_memory_scope(
             pai_turn_owner::BootId::new([43; 16]).unwrap(),
@@ -1996,7 +1993,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
             cache.begin_refresh(),
             crate::known_faces::FaceObservation::read(&path),
         );
-        std::fs::remove_file(path).unwrap();
+        crate::eyes_known::nobody(&path);
     }
     let request = 5_878_100;
     engine.submit(start(request));
