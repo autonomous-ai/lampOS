@@ -93,6 +93,21 @@ class StableInstall(unittest.TestCase):
         both = {CONF: "old", renamed: "new"}
         self.assertIn(CONF, dict(S["signed_files"](M, both)))
 
+    def test_renamed_store_destination_uses_the_original_source(self):
+        dest = "/var/lib/pai/skills/store-key.pub"
+        source = "deploy/product/settings/var/lib/lampOS/skills/store-key.pub"
+        manifest = dict(M, settings=[dict(path=dest, sha256=HASH)])
+        before = {UNIT: "unit", source: "key"}
+        after = {UNIT: "unit", "deploy/product/settings" + dest: "key"}
+        self.assertEqual(dict(S["signed_files"](manifest, before)), {UNIT: HASH, source: HASH})
+        digests = {"unit": HASH, "key": HASH}
+        text = S["report"](manifest, before, after, digests)
+        self.assertIn("removed `os/" + source, text)
+        with self.assertRaisesRegex(ValueError, "store-key"):
+            S["report"](manifest, before, before, dict(digests, key="wrong"))
+        with self.assertRaisesRegex(ValueError, "store-key"):
+            S["report"](manifest, after, before, digests)
+
     def test_store_file_and_reset_plan(self):
         store = "/var/lib/lampOS/skills/store-key.pub"
         manifest = dict(M, settings=[dict(path=store, sha256=HASH)], reset_plan=dict(sha256=HASH))
