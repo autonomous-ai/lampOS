@@ -193,7 +193,7 @@ impl Journal {
         for item in &self.items {
             let original = rooted(root, &item.old)?;
             if id(&original)? != Some(item.original)
-                || copy::receipt(&original, &self.secret)? != item.seal
+                || copy::store(&item.old).receipt(&original, &self.secret)? != item.seal
             {
                 return Err("original private data changed".into());
             }
@@ -201,7 +201,7 @@ impl Journal {
                 let new = rooted(root, &item.new)?;
                 if item.staged.is_none()
                     || id(&new)? != item.staged
-                    || copy::receipt(&new, &self.secret)? != item.seal
+                    || copy::store(&item.old).receipt(&new, &self.secret)? != item.seal
                 {
                     return Err("copied private data changed".into());
                 }
@@ -297,7 +297,7 @@ fn stage_with_space(
         {
             return Err("invalid destination or filesystem".into());
         }
-        let (bytes, count) = copy::capacity(&original)?;
+        let (bytes, count) = copy::store(old).capacity(&original)?;
         inodes = count
             .checked_mul(2)
             .and_then(|n| inodes.checked_add(n))
@@ -309,7 +309,7 @@ fn stage_with_space(
         items.push(Item {
             old: old.into(),
             new: new.into(),
-            seal: copy::receipt(&original, &secret)?,
+            seal: copy::store(old).receipt(&original, &secret)?,
             original: identity,
             staged: None,
         });
@@ -343,7 +343,7 @@ fn stage_with_space(
         .map_err(|_| "cannot prepare private stage")?;
     for (index, item) in journal.items.iter_mut().enumerate() {
         let path = work.join(index.to_string());
-        copy::duplicate(&rooted(root, &item.old)?, &path)?;
+        copy::store(&item.old).duplicate(&rooted(root, &item.old)?, &path)?;
         item.staged = Some(id(&path)?.ok_or("copy disappeared")?);
         checkpoint("copied")?;
     }
@@ -351,7 +351,8 @@ fn stage_with_space(
     journal.save(root)?;
     for (index, item) in journal.items.iter().enumerate() {
         let path = work.join(index.to_string());
-        if id(&path)? != item.staged || copy::receipt(&path, &secret)? != item.seal {
+        if id(&path)? != item.staged || copy::store(&item.old).receipt(&path, &secret)? != item.seal
+        {
             return Err("private copy changed".into());
         }
         publish(&path, &rooted(root, &item.new)?)?;
@@ -517,7 +518,7 @@ fn verify_withdrawal(root: &Path, journal: &Journal) -> Result<(), String> {
             }
             _ => return Err("unexpected restore copy identity".into()),
         };
-        if copy::receipt(&path, &journal.secret)? != item.seal {
+        if copy::store(&item.old).receipt(&path, &journal.secret)? != item.seal {
             return Err("restore copy changed".into());
         }
     }
@@ -625,7 +626,8 @@ pub(super) fn withdraw(
         let stage = scratch(root, sequence).join(index.to_string());
         match (item.staged, id(&live)?, id(&stage)?) {
             (Some(ours), Some(found), None) if found == ours => {
-                if restoring && copy::receipt(&live, &journal.secret)? != item.seal {
+                if restoring && copy::store(&item.old).receipt(&live, &journal.secret)? != item.seal
+                {
                     return Err("live copy changed during restore".into());
                 }
                 publish(&live, &stage)?;
@@ -678,6 +680,96 @@ mod tests {
         )
         .unwrap();
         (dir, root)
+    }
+
+    mod engine_links {
+        use super::*;
+        use std::os::unix::fs::symlink;
+
+        fn fixture(root: &Path, engine: &str, entry: &str) -> PathBuf {
+            let modules = root.join(format!("var/lib/lampos-{engine}/npm/node_modules"));
+            let file = modules.join(entry);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, b"entry").unwrap();
+            fs::create_dir(modules.join(".bin")).unwrap();
+            let link = modules.join(".bin").join(engine);
+            symlink(format!("../{entry}"), &link).unwrap();
+            link
+        }
+
+        fn round_trip(engine: &str, entry: &str) {
+            let (_dir, root) = image();
+            let old = fixture(&root, engine, entry);
+            let new = root.join(format!(
+                "var/lib/pai-{engine}/npm/node_modules/.bin/{engine}"
+            ));
+            inventory::preflight(&root, &[1; 32]).unwrap();
+            prepare(&root, 17, 0).unwrap();
+            assert_eq!(fs::read_link(&new).unwrap(), fs::read_link(&old).unwrap());
+            assert_ne!(
+                new.symlink_metadata().unwrap().ino(),
+                old.symlink_metadata().unwrap().ino()
+            );
+            assert_ne!(new.metadata().unwrap().ino(), old.metadata().unwrap().ino());
+            assert_eq!(fs::read(&new).unwrap(), b"entry");
+            put_back(&root, 17).unwrap();
+            retire::withdrawn(&root, 17).unwrap();
+            assert!(new.symlink_metadata().is_err());
+            assert_eq!(fs::read(old).unwrap(), b"entry");
+        }
+
+        #[test]
+        fn codex() {
+            round_trip("codex", "@openai/codex/bin/codex.js");
+        }
+        #[test]
+        fn claude() {
+            round_trip("claude", "@anthropic-ai/claude-code/bin/claude.exe");
+        }
+        #[test]
+        fn openclaw() {
+            round_trip("openclaw", "openclaw/openclaw.mjs");
+        }
+
+        #[test]
+        fn rejects_direct_and_indirect_escapes_and_cycles_before_staging() {
+            let (_dir, root) = image();
+            let engine = root.join("var/lib/lampos-codex");
+            let dir = engine.join("npm");
+            fs::create_dir_all(&dir).unwrap();
+            symlink("..", dir.join("up")).unwrap();
+            for text in [
+                "/etc/passwd",
+                "../../lampos-memory",
+                "up/../lampos-memory",
+                "loop",
+            ] {
+                let link = dir.join("loop");
+                symlink(text, &link).unwrap();
+                assert!(prepare(&root, 17, 0).is_err(), "{text}");
+                assert!(!journal_path(&root).exists());
+                assert!(!scratch(&root, 17).exists());
+                fs::remove_file(link).unwrap();
+            }
+        }
+
+        #[test]
+        fn changed_link_text_blocks_commit_even_with_the_same_target() {
+            let (_dir, root) = image();
+            fixture(&root, "codex", "file");
+            prepare(&root, 17, 0).unwrap();
+            let link = root.join("var/lib/pai-codex/npm/node_modules/.bin/codex");
+            fs::remove_file(&link).unwrap();
+            symlink(".././file", link).unwrap();
+            assert!(commit(&root, 17).is_err());
+        }
+
+        #[test]
+        fn ordinary_stores_still_refuse_internal_links() {
+            let (_dir, root) = image();
+            fixture(&root, "memory", "file");
+            assert!(inventory::preflight(&root, &[1; 32]).is_err());
+        }
     }
 
     #[test]

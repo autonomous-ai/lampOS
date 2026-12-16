@@ -30,3 +30,5 @@ Trong tập lệnh của kỹ năng, hãy gọi `await Lamp.local()` mà không 
 Nếu kết nối trực tiếp với cầu nối WebSocket, hãy gửi trường tiêu đề `X-PAI-Names: robot` để thấy tên mới. Nếu không gửi trường này, bạn sẽ thấy tên cũ. Mỗi chủ đề chỉ xuất hiện một lần trên mỗi kết nối.
 
 Trình cập nhật giữ nguyên tên và đường dẫn, kể cả `lamp-update` và `/opt/lampOS/update`. Tập lệnh Python vẫn dùng `import lampos`.
+
+Khi sao chép ngoại tuyến, Codex, Claude và OpenClaw giữ các liên kết tượng trưng tương đối của npm. Trình cập nhật kiểm tra từng chuỗi liên kết trong phạm vi thư mục riêng của từng công cụ, rồi xác minh nội dung và chủ sở hữu của liên kết đã sao chép. Liên kết tuyệt đối, vòng lặp hoặc đường dẫn đi ra ngoài thư mục đó sẽ chặn việc chuyển đổi. Các kho dữ liệu riêng khác vẫn từ chối liên kết tượng trưng.

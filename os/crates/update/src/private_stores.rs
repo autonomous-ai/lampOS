@@ -177,7 +177,7 @@ impl Plan {
         for (old, new) in candidates(root, renamed)? {
             let path = root.join(if renamed { &new } else { &old });
             if present(&path)? {
-                let (size, tag) = copy::seal(&path, &key)?;
+                let (size, tag) = copy::store(&old).seal(&path, &key)?;
                 bytes = bytes.checked_add(size).ok_or(BAD)?;
                 trees.insert(old, (new, tag.as_ref().to_vec()));
             }
@@ -228,7 +228,7 @@ impl Plan {
             root_ok(stage.join(to).parent().ok_or(BAD)?)?;
         }
         for (from, to) in self.paths() {
-            copy::duplicate(&old.join(from), &stage.join(to))?;
+            copy::store(from).duplicate(&old.join(from), &stage.join(to))?;
         }
         self.verify(old, stage, secret)
     }
