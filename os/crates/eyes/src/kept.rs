@@ -196,7 +196,7 @@ impl Presence {
     /// On the bus the environment names, when the eyes' bus is on
     /// (`LAMP_BUS=on`); none otherwise, or when it can't be used (said once).
     pub fn from_environment() -> Option<Self> {
-        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         pai_bus::Bus::from_environment()

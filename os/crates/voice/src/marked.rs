@@ -44,7 +44,7 @@ static SESSION: OnceLock<PathBuf> = OnceLock::new();
 /// [`KEPT_FOR`] are deleted now too, so they go even if nobody marks again.
 pub fn session_opened(folder: &Path) {
     let _ = SESSION.set(folder.to_owned());
-    if std::env::var(ENVIRONMENT).as_deref() == Ok("on")
+    if pai_env::var(ENVIRONMENT).as_deref() == Ok("on")
         && let Some(marks) = marks_of(folder)
     {
         expire(&marks, SystemTime::now());
@@ -55,7 +55,7 @@ pub fn session_opened(folder: &Path) {
 /// the switch on and a session being served; nothing otherwise.
 pub fn arguments_from_environment() -> Vec<String> {
     arguments(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
         SESSION.get().map(PathBuf::as_path),
     )
 }

@@ -135,11 +135,15 @@ mod tests {
                 std::env::temp_dir().join(format!("lamp-peek-unit-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&folder);
             std::fs::create_dir_all(&folder).unwrap();
-            for (switch, kept) in [
-                (None, false),
-                (Some("on"), false),
-                (Some("monitor "), false),
-                (Some("monitor"), true),
+            for (current, legacy, kept) in [
+                (None, None, false),
+                (None, Some("on"), false),
+                (None, Some("monitor "), false),
+                (None, Some("monitor"), true),
+                (Some("monitor"), None, true),
+                (Some("monitor"), Some("off"), true),
+                (Some(""), Some("monitor"), false),
+                (Some("off"), Some("monitor"), false),
             ] {
                 for file in [history::FILE, "turns.jsonl.new"] {
                     std::fs::write(folder.join(file), "{}\n").unwrap();
@@ -150,12 +154,22 @@ mod tests {
                     .arg(&script)
                     .env_clear()
                     .env(history::STATE_DIRECTORY, &folder);
-                if let Some(switch) = switch {
-                    command.env(SWITCH, switch);
+                if let Some(value) = current {
+                    command.env("PAI_PEEK", value);
                 }
-                assert!(command.status().unwrap().success(), "{name} {switch:?}");
+                if let Some(value) = legacy {
+                    command.env(concat!("LAMP_", "PEEK"), value);
+                }
+                assert!(
+                    command.status().unwrap().success(),
+                    "{name} {current:?} {legacy:?}"
+                );
                 for file in [history::FILE, "turns.jsonl.new"] {
-                    assert_eq!(folder.join(file).exists(), kept, "{name} {switch:?} {file}");
+                    assert_eq!(
+                        folder.join(file).exists(),
+                        kept,
+                        "{name} {current:?} {legacy:?} {file}"
+                    );
                 }
             }
             std::fs::remove_dir_all(&folder).unwrap();

@@ -767,7 +767,7 @@ mod tests {
     #[test]
     #[ignore = "writes a fixture"]
     fn write_a_moved_pins_fixture() {
-        let target = std::env::var_os("LAMP_CONTROLS_MOVED_PINS_FIXTURE")
+        let target = pai_env::var_os("LAMP_CONTROLS_MOVED_PINS_FIXTURE")
             .expect("LAMP_CONTROLS_MOVED_PINS_FIXTURE");
         let product = include_str!("../../../deploy/product/settings/controls-pins.json");
         std::fs::write(target, generic_pins(product).unwrap()).unwrap();

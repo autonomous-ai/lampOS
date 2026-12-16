@@ -16,7 +16,7 @@ pub const ENVIRONMENT: &str = "LAMP_MEMORY_KEEP_ASKED";
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// What may stand before the ask at a sentence's start, past a greeting.

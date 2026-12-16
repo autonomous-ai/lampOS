@@ -1038,10 +1038,10 @@ mod tests {
     }
     #[test]
     fn child_fixture() {
-        let Ok(mode) = std::env::var("LAMP_SCHEDULE_TRANSPORT_TEST_MODE") else {
+        let Ok(mode) = pai_env::var("LAMP_SCHEDULE_TRANSPORT_TEST_MODE") else {
             return;
         };
-        let path = PathBuf::from(std::env::var_os("LAMP_SCHEDULE_TRANSPORT_TEST_CLAIM").unwrap());
+        let path = PathBuf::from(pai_env::var_os("LAMP_SCHEDULE_TRANSPORT_TEST_CLAIM").unwrap());
         let mut worker = WorkerTransport::from_stdin_at(&path).unwrap();
         if mode == "retain" {
             let inner_path = path.with_file_name("retained-inner");
@@ -1201,10 +1201,10 @@ mod tests {
     }
     #[test]
     fn claim_retention_boundary_fixture() {
-        let Ok(mode) = std::env::var("LAMP_SCHEDULE_RETENTION_TEST_MODE") else {
+        let Ok(mode) = pai_env::var("LAMP_SCHEDULE_RETENTION_TEST_MODE") else {
             return;
         };
-        let path = PathBuf::from(std::env::var_os("LAMP_SCHEDULE_RETENTION_TEST_CLAIM").unwrap());
+        let path = PathBuf::from(pai_env::var_os("LAMP_SCHEDULE_RETENTION_TEST_CLAIM").unwrap());
         let deadline = Instant::now() + Duration::from_secs(10);
         match mode.as_str() {
             "term-child" | "exit-child" => {

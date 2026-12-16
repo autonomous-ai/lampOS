@@ -32,7 +32,7 @@ const JOURNAL_CHILD: &str = "NOTE_CAUSE_TEST_CHILD";
 /// failed for `cause`, from this `test` run again in a child process (the
 /// line is its stderr); none in the child itself, which only asks.
 fn incomplete_line(test: &str, cause: NoteCause) -> Option<String> {
-    if std::env::var(JOURNAL_CHILD).ok().as_deref() == Some("1") {
+    if pai_env::var(JOURNAL_CHILD).ok().as_deref() == Some("1") {
         let mut sessions = Sessions::default();
         sessions.frozen(false, Instant::now(), |_| SessionNote {
             text: NOTE_WORDS.into(),

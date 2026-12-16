@@ -810,7 +810,7 @@ pub const MACHINE_BOOT_FILE: &str = "/proc/sys/kernel/random/boot_id";
 
 /// Provider flags for room facts and cut-ins.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref())
+    arguments(crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

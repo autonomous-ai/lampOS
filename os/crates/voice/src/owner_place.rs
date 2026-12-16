@@ -35,7 +35,7 @@ pub fn on(value: Option<&str>) -> bool {
 
 /// [`on`] as the environment says.
 pub fn on_from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
+    on(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// The owner's place kept now, with the switch on: read from the file each

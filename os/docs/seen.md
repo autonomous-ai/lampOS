@@ -1214,8 +1214,11 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN
   their next start (the lamp's restart, or the target's).
 - **The eyes' visits.** `LAMP_EYES_VISITS=--visits on`, kept as
   `/run/lampos-seen/eyes-visits.env` (the one file the eyes' unit loads,
-  `EnvironmentFile=-`, and removed with the switch off), starts the eyes
-  with `--visits` (they
+  `EnvironmentFile=-`, and removed with the switch off). With
+  `--visits environment` the eyes read `PAI_EYES_VISITS` first. For one
+  release they accept the previous name only if the new key is absent.
+  An empty value disables visits. Only the exact pair `--visits on`
+  enables them (the eyes
   already run with `LAMP_BUS=on`), so `humans/familiar` says the level of
   the one at the lamp, with no name, face or picture. It was for the gate's
   stranger check (the first builder's yes on #6543), which is gone; the

@@ -25,7 +25,7 @@ pub fn enabled(value: Option<&str>) -> bool {
 }
 
 pub fn enabled_from_environment() -> bool {
-    enabled(std::env::var(SWITCH).ok().as_deref())
+    enabled(pai_env::var(SWITCH).ok().as_deref())
 }
 
 /// What a fresh value says.

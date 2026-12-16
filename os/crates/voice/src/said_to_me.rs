@@ -88,7 +88,7 @@ pub const FOLLOW_UPS: &str = "LAMP_FOLLOW_UPS";
 
 /// Whether `LAMP_FOLLOW_UPS` is on in this process's environment.
 pub fn follow_ups_on() -> bool {
-    std::env::var(FOLLOW_UPS).ok().as_deref() == Some("on")
+    pai_env::var(FOLLOW_UPS).ok().as_deref() == Some("on")
 }
 
 /// Where the second route's worker reads `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER`:
@@ -107,7 +107,7 @@ pub const FOLLOW_UPS_AFTER_THE_ANSWER: &str = "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER"
 /// Whether `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER` is on in this process's
 /// environment.
 pub fn follow_ups_after_the_answer_on() -> bool {
-    std::env::var(FOLLOW_UPS_AFTER_THE_ANSWER).ok().as_deref() == Some("on")
+    pai_env::var(FOLLOW_UPS_AFTER_THE_ANSWER).ok().as_deref() == Some("on")
 }
 
 /// A line of this many words or fewer is a short line.
@@ -147,7 +147,7 @@ pub fn lost(pitch: f32) -> bool {
 
 /// Whether the switch is on in this process's environment.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 thread_local! {

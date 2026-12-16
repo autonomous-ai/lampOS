@@ -336,6 +336,7 @@ impl Lamp {
             files,
             units: Vec::new(),
             min_updater: None,
+            rollout_bps: None,
             models: Vec::new(),
             settings: Vec::new(),
             image: Vec::new(),
@@ -757,6 +758,7 @@ fn a_build_without_a_lamp_update_has_nothing_to_check_against() {
         files: Vec::new(),
         units: Vec::new(),
         min_updater: None,
+        rollout_bps: None,
         models: Vec::new(),
         settings: Vec::new(),
         image: Vec::new(),
@@ -7793,7 +7795,7 @@ fn the_parts_that_keep_local_time_read_the_zone_setup_saves() {
     }
     let schedule = unit("lamp-schedule.service");
     assert!(schedule.contains("EnvironmentFile=/etc/lampOS/zone.env"));
-    assert!(schedule.contains(" --zone ${LAMP_ZONE} "));
+    assert!(schedule.contains(" --zone environment "));
 }
 
 /// #820 (the first builder, 20:46): a lamp set up before setup wrote

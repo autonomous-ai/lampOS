@@ -92,7 +92,7 @@ pub const KEEP_EVERY_US: u64 = 1_000_000;
 /// The ring worker's flag for lights asked for that lapse, with
 /// `LAMP_LIGHT_REQUESTS=on`.
 pub fn arguments_from_environment() -> Vec<String> {
-    requests_arguments(std::env::var(REQUESTS_ENVIRONMENT).ok().as_deref())
+    requests_arguments(pai_env::var(REQUESTS_ENVIRONMENT).ok().as_deref())
 }
 
 fn requests_arguments(value: Option<&str>) -> Vec<String> {
@@ -121,7 +121,7 @@ pub fn every_pulse_arguments_from_environment() -> Vec<String> {
 /// The ring worker's flag for keeping the person's light, with
 /// `LAMP_LIGHT_KEEP=on`.
 pub fn keep_arguments_from_environment() -> Vec<String> {
-    keep_arguments(std::env::var(KEEP_ENVIRONMENT).ok().as_deref())
+    keep_arguments(pai_env::var(KEEP_ENVIRONMENT).ok().as_deref())
 }
 
 fn keep_arguments(value: Option<&str>) -> Vec<String> {
@@ -151,7 +151,7 @@ pub fn take_keep(flags: &[String]) -> (Option<&Path>, &[String]) {
 pub fn while_muted_from_environment(ring: bool) -> Option<RingLight> {
     let flags = crate::bus_out::worker_arguments_from_environment();
     let root = crate::bus_out::take_root(&flags).ok()?.0;
-    let keep = std::env::var(KEEP_ENVIRONMENT).ok();
+    let keep = pai_env::var(KEEP_ENVIRONMENT).ok();
     while_muted(ring, root.as_deref(), keep.as_deref())
 }
 

@@ -53,7 +53,7 @@ pub fn on() -> bool {
     if ON_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    *ON.get_or_init(|| pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// The switch on or off for the calling test's thread alone.
@@ -88,7 +88,7 @@ pub fn done_yes_again_on() -> bool {
         return true;
     }
     *DONE_YES_AGAIN
-        .get_or_init(|| std::env::var(DONE_YES_AGAIN_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(DONE_YES_AGAIN_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`done_yes_again_on`] on or off for the calling test's thread alone.
@@ -960,7 +960,7 @@ mod tests {
     #[test]
     fn done_yes_again_unset_is_off() {
         assert!(
-            std::env::var_os(DONE_YES_AGAIN_ENVIRONMENT).is_none(),
+            pai_env::var_os(DONE_YES_AGAIN_ENVIRONMENT).is_none(),
             "the test run sets LAMP_MEMORY_DONE_YES_AGAIN"
         );
         assert!(!done_yes_again_on());

@@ -12,7 +12,7 @@ pub(crate) const NOTE: &str = "Go on: you said you would, so say it now.";
 const MAX_TRANSCRIPT_BYTES: usize = 256;
 
 pub(crate) fn on() -> bool {
-    enabled(std::env::var(ENVIRONMENT).ok().as_deref())
+    enabled(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn enabled(value: Option<&str>) -> bool {
@@ -20,7 +20,7 @@ fn enabled(value: Option<&str>) -> bool {
 }
 
 pub(crate) fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

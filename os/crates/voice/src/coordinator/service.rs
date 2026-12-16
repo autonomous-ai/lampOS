@@ -12,10 +12,8 @@ pub(super) fn supervise(
     active: impl FnMut(&mut SessionState, &mut Option<CueSink>) -> Result<()>,
 ) -> Result<()> {
     let progress = crate::onboarding::switched_on(
-        std::env::var(crate::onboarding::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-        std::env::var(crate::onboarding::FILE_ENVIRONMENT)
+        pai_env::var(crate::onboarding::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::onboarding::FILE_ENVIRONMENT)
             .ok()
             .as_deref(),
     );
@@ -161,7 +159,7 @@ fn supervise_with_checkpoint(
             Err(error) => storage_failed(trace, error),
         }
         if crate::onboarding::walk_v2::on() {
-            let result = std::env::var_os(crate::known_faces::ENVIRONMENT)
+            let result = pai_env::var_os(crate::known_faces::ENVIRONMENT)
                 .map(PathBuf::from)
                 .ok_or_else(|| io::Error::other("required-face Eyes endpoint unavailable"))
                 .and_then(|socket| {

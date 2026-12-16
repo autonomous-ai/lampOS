@@ -605,7 +605,7 @@ impl Ears {
     /// Only with the bus switched on; a bus that cannot be used leaves the
     /// step unavailable.
     pub(crate) fn from_environment() -> Option<Self> {
-        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         let bus = pai_bus::Bus::from_environment().ok()?;

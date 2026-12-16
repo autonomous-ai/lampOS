@@ -24,7 +24,7 @@ const SKILLS: &str = "/var/lib/lampOS/skills";
 const BUILD: &str = "/var/lib/lampos-update/state.json";
 
 fn on() -> bool {
-    std::env::var(SWITCH).as_deref() == Ok("on")
+    pai_env::var(SWITCH).as_deref() == Ok("on")
 }
 
 fn main() -> ExitCode {

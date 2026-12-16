@@ -211,7 +211,7 @@ pub fn in_china(region: Option<&str>) -> bool {
 /// The region file's text, from [`REGION_FILE_ENVIRONMENT`] or
 /// [`REGION_FILE`].
 pub fn region_from_file() -> Option<String> {
-    let path = std::env::var_os(REGION_FILE_ENVIRONMENT)
+    let path = pai_env::var_os(REGION_FILE_ENVIRONMENT)
         .unwrap_or_else(|| std::ffi::OsString::from(REGION_FILE));
     // As one regular file in the cloud's folder, of at most 256 bytes (`others_file`).
     crate::others_file::read_text(std::path::Path::new(&path), 256)
@@ -1003,7 +1003,7 @@ pub(crate) const SIMPLE_NO_WORDS: &str = "no words heard in it (LAMP_SIMPLE_CALL
 
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
-    std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// A switch's value as read from the environment, or none when

@@ -386,7 +386,7 @@ pub fn say_request(line: &str, english: bool) -> Value {
 pub fn say(line: &str, english: bool) {
     let request = say_request(line, english).to_string() + "\n";
     let socket =
-        std::env::var_os("LAMP_SAY_SOCKET").unwrap_or_else(|| "/run/lampos-say/say.sock".into());
+        pai_env::var_os("LAMP_SAY_SOCKET").unwrap_or_else(|| "/run/lampos-say/say.sock".into());
     std::thread::spawn(move || {
         use std::io::{BufRead, Write};
         let Ok(mut stream) = std::os::unix::net::UnixStream::connect(&socket) else {

@@ -1256,7 +1256,7 @@ mod phonon_choice_tests {
 /// where no second worker runs.
 pub fn own_key_dropped_from_environment() {
     let switch_on =
-        std::env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
+        pai_env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
     let Some(report) = own_key_stopping_on_drop(switch_on) else {
         return;
     };
@@ -1381,7 +1381,7 @@ pub fn services(
     declare: super::net::Declare,
 ) -> io::Result<Net> {
     let own_keys =
-        std::env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
+        pai_env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
     services_on_the_lamp(
         config,
         provider,
@@ -2897,13 +2897,13 @@ pub fn serve(
     let character = provider.instruction(false)?;
     // The unit's Gemini endpoint and voice over the file's (#1712).
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     // The person's own keys over the relay, with LAMP_OWN_KEYS=on (#2094).
     let own_keys_on =
-        std::env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
+        pai_env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
     let (config, lines) = config.with_own_keys(
         own_keys_on,
-        std::env::var_os(crate::second_config::CREDENTIALS_ENV).as_deref(),
+        pai_env::var_os(crate::second_config::CREDENTIALS_ENV).as_deref(),
     );
     for line in lines {
         eprintln!("lamp-voice second: {line}");
@@ -3003,7 +3003,7 @@ pub fn serve(
     }
     // The voice unit's credentials (`LoadCredential=`), passed to this
     // worker alone (`process.rs`).
-    let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+    let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let agent = route.chat == Some(ChatRoute::Agent);
     // The memory's observation pass (#1693 (2)), with this route's model.
     if !agent && crate::remember::observe_on() && tools.memory.is_some() {
@@ -4199,7 +4199,7 @@ pub fn serve(
     // One session person per conversation (`LAMP_SESSION_PERSON`): beside
     // the eyes seeing who speaks, which it needs.
     engine = engine.keeping_session_person(
-        std::env::var(SESSION_PERSON_ENVIRONMENT).is_ok_and(|value| value == "on"),
+        pai_env::var(SESSION_PERSON_ENVIRONMENT).is_ok_and(|value| value == "on"),
     );
     // A services write is the owner's only with their face seen saying its
     // line (`crate::services`): that reading is kept for it.
@@ -4379,11 +4379,7 @@ pub fn serve(
         // Nothing the model writes after its "Let me look." is said before
         // the picture (`LAMP_LOOK_BEFORE_WORDS`, lamp-6baf's look run of
         // 4 Dec: 12 of 76 described a picture not yet taken).
-        if crate::look_first::on(
-            std::env::var(crate::look_first::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ) {
+        if crate::look_first::on(pai_env::var(crate::look_first::ENVIRONMENT).ok().as_deref()) {
             eprintln!(
                 "lamp-voice second: once an answer says it will look, nothing more of its round is said before the picture, and the round ends in the look (LAMP_LOOK_BEFORE_WORDS)"
             );
@@ -4394,7 +4390,7 @@ pub fn serve(
         // lamp-6baf's look runs of 11 Dec: first sound p50 4.2 s after the
         // question, the phrase waiting 1.6 s on the model's round).
         let says_at_once = crate::look_at_once::on(
-            std::env::var(crate::look_at_once::ENVIRONMENT)
+            pai_env::var(crate::look_at_once::ENVIRONMENT)
                 .ok()
                 .as_deref(),
         );
@@ -4439,7 +4435,7 @@ pub fn serve(
     // A skill's answer that asks for a look takes the turn's full look, as
     // on the Live route (`LAMP_SECOND_SKILL_LOOK=on`, #941): only where the
     // model can look at all.
-    let skill_look = std::env::var(crate::second_provider::SKILL_LOOK_ENVIRONMENT).ok();
+    let skill_look = pai_env::var(crate::second_provider::SKILL_LOOK_ENVIRONMENT).ok();
     let skill_look = skill_look.as_deref();
     // A push on the body ends a skill's search here too, as lamp-skills
     // ends it (`body/hand`, #2904): only with the bus (`LAMP_BUS=on`), read
@@ -4474,7 +4470,7 @@ pub fn serve(
     engine = engine.waiting_for_a_name(true);
     // A line that is only the lamp's name waits for the line after it, which
     // is then said by it.
-    if std::env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
+    if pai_env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on")
@@ -4484,7 +4480,7 @@ pub fn serve(
         );
         engine = engine.carrying_the_name(true);
         // A short line's heard words journaled, on test lamps only (#9784).
-        if std::env::var(crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT)
+        if pai_env::var(crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT)
             .ok()
             .as_deref()
             == Some("on")
@@ -4511,7 +4507,7 @@ pub fn serve(
     engine = engine.judging_call_words(true);
     // The lamp's own words heard back are held as its echo, or taken out
     // of a mixed line's start or end (#2997).
-    if std::env::var(crate::second_provider::OWN_ECHO_ENVIRONMENT)
+    if pai_env::var(crate::second_provider::OWN_ECHO_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on")
@@ -4548,7 +4544,7 @@ pub fn serve(
     }
     // Each turn's tools in the journal, names and counts only (#2510).
     if crate::remember::days_from_environment()
-        && std::env::var(crate::remember::REPLACES_ENVIRONMENT)
+        && pai_env::var(crate::remember::REPLACES_ENVIRONMENT)
             .ok()
             .as_deref()
             == Some("on")
@@ -4749,7 +4745,7 @@ pub fn serve(
     // conversation going on is the decline itself
     // (`LAMP_NOT_FOR_ME_WORDS=on`; lamp-4ace, r06, request 131).
     let declines_in_words = !crate::second_provider::simple_call_on()
-        && std::env::var(crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT)
+        && pai_env::var(crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT)
             .ok()
             .as_deref()
             == Some("on");
@@ -4791,7 +4787,7 @@ pub fn serve(
     // A voice make offered: its opening for a bare make_skill call rendered
     // ahead in the owner's language (#7554).
     engine = engine.rendering_make_opening(
-        std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on"),
+        pai_env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on"),
     );
     // A reply that claims a light, volume or Schedule action in the acting
     // part's own words, with no call of that kind, is never said as it is
@@ -4881,7 +4877,7 @@ pub fn serve(
     // turn begins.
     let skill_claims = action_claims
         && crate::action_claim::skill_on()
-        && std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
+        && pai_env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
     if skill_claims {
         eprintln!(
             "lamp-voice second: a reply saying a made skill was removed, turned off or on, untrue and with no make_skill that did it, is held the same way (LAMP_SKILL_CLAIM_CHECKED)"
@@ -4963,7 +4959,7 @@ pub fn serve(
     // answered in its place, never let go silently
     // (`LAMP_CUT_ASK_ANSWERED=on`, #5961).
     let cut_ask_answered = !crate::second_provider::simple_call_on()
-        && std::env::var(crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT)
+        && pai_env::var(crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT)
             .ok()
             .as_deref()
             == Some("on");
@@ -4976,7 +4972,7 @@ pub fn serve(
     // A first round that carries a picture says it is still looking at 5 s
     // and waits to 12 s before it says it could not look
     // (`LAMP_LOOK_WAITS_LONGER=on`, lamp-6baf's look run of 9 Dec).
-    let look_waits_longer = std::env::var(crate::second_provider::LOOK_WAITS_ENVIRONMENT)
+    let look_waits_longer = pai_env::var(crate::second_provider::LOOK_WAITS_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");
@@ -5027,7 +5023,7 @@ pub fn serve(
         if let Ok(mut heeding) = heeding.lock() {
             // Each switch that sets how a line is heeded, as the tests read
             // it from the product unit (#9963).
-            heeding_by_switches(&mut heeding, &|name| std::env::var(name).ok());
+            heeding_by_switches(&mut heeding, &|name| pai_env::var(name).ok());
             heeding_by_flags(
                 &mut heeding,
                 HeedingFlags {
@@ -5088,7 +5084,7 @@ pub fn serve(
         // The join of cut words reads the voice too (`LAMP_JOIN_SAME_VOICE`,
         // #8003): the services' prints, or, where none are made (the
         // private room, no services), prints for the join alone.
-        let on = |name: &str| std::env::var(name).is_ok_and(|value| value == "on");
+        let on = |name: &str| pai_env::var(name).is_ok_and(|value| value == "on");
         let join_by_voice = join_same_voice(
             on(crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT)
                 && !crate::second_provider::simple_call_on(),
@@ -5157,7 +5153,7 @@ pub fn serve(
         );
         // One simple rule (`LAMP_SIMPLE_CALL=on`, the product owner on 27 Nov
         // 2026: "a simple 'hey lamp' + 20s renewing").
-        if std::env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
+        if pai_env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
             .is_ok_and(|value| value == "on")
         {
             eprintln!(
@@ -5174,7 +5170,7 @@ pub fn serve(
         // The words beside the hearing at a line's start, as counts
         // (`LAMP_NAME_WORDS_SHADOW=on`, only with `LAMP_SIMPLE_CALL`, #9697).
         if crate::second_provider::name_words::on(
-            std::env::var(crate::second_provider::name_words::ENVIRONMENT)
+            pai_env::var(crate::second_provider::name_words::ENVIRONMENT)
                 .ok()
                 .as_deref(),
         ) {
@@ -5194,7 +5190,7 @@ pub fn serve(
         // "One," at a line's start is the lamp's name, "Wang," and "Lung,"
         // with a second sign, and a retry of a held line is no reply to the
         // one it named (`LAMP_ONE_AS_LAMP=on`, #4710).
-        if std::env::var(crate::attention::ONE_AS_LAMP_ENVIRONMENT).is_ok_and(|value| value == "on")
+        if pai_env::var(crate::attention::ONE_AS_LAMP_ENVIRONMENT).is_ok_and(|value| value == "on")
         {
             eprintln!(
                 "lamp-voice second: \"One,\" set off at a line's start is the lamp's name, \"Wang,\" and \"Lung,\" too with one person at the lamp in a conversation going on, and a line that mostly repeats one held as said to someone by name is judged on its own (LAMP_ONE_AS_LAMP)"
@@ -5363,7 +5359,7 @@ pub fn serve(
         }
         // Only a hearing of the name in the line's own sound names it for
         // the said-to-me rule (`LAMP_SAID_TO_ME_NAME_IN_LINE=on`, #8384).
-        if std::env::var(crate::said_to_me::NAME_IN_LINE_ENVIRONMENT).is_ok_and(|v| v == "on") {
+        if pai_env::var(crate::said_to_me::NAME_IN_LINE_ENVIRONMENT).is_ok_and(|v| v == "on") {
             eprintln!(
                 "lamp-voice second: a line is named for the said-to-me rule only by a hearing of the name in its own sound, or for a line going on from another, any (LAMP_SAID_TO_ME_NAME_IN_LINE)"
             );
@@ -5415,7 +5411,7 @@ pub fn serve(
         // prints, when the same-voice check runs for a rule above, or by
         // one face seen speaking both, the same reader as above.
         if !crate::second_provider::simple_call_on()
-            && std::env::var(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
+            && pai_env::var(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
                 .is_ok_and(|value| value == "on")
         {
             eprintln!(
@@ -5438,7 +5434,7 @@ pub fn serve(
         // The lamp's name carries to the line after it only when one person
         // said both, as the join tells it (`LAMP_SECOND_NAME_CARRIES`): the
         // same reader of the eyes, the rooms kept for each line.
-        if std::env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
+        if pai_env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
             .is_ok_and(|value| value == "on")
         {
             if let Ok(mut heeding) = heeding.lock() {
@@ -5535,7 +5531,7 @@ pub fn serve(
         // #3711). After `--addressed`'s looks are set up, so the levels'
         // thread reads the eyes beside them (the reviewer-lead's P3 on #3801).
         if !crate::second_provider::simple_call_on()
-            && std::env::var(crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT)
+            && pai_env::var(crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT)
                 .is_ok_and(|value| value == "on")
         {
             eprintln!(

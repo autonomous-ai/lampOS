@@ -238,7 +238,7 @@ const WARN_EVERY: Duration = Duration::from_secs(2);
 /// How long the last messages may take to be written once the client goes.
 const DRAIN_WITHIN: Duration = Duration::from_secs(2);
 
-pub async fn run<S>(socket: WebSocketStream<S>, shared: Arc<Shared>)
+pub async fn run<S>(socket: WebSocketStream<S>, shared: Arc<Shared>, robot_names: bool)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -247,6 +247,7 @@ where
     let budget = Arc::new(Budget::default());
     let mut writer = tokio::spawn(write(sink, queue, budget.clone()));
     let mut client = Client::new(shared.clone(), out.clone(), budget);
+    client.robot_names = robot_names;
     // Watched before the first telling, so no change falls between.
     let mut changed = shared.changed.subscribe();
     client.hello().await;
@@ -280,6 +281,7 @@ where
 }
 
 struct Client {
+    robot_names: bool,
     shared: Arc<Shared>,
     out: mpsc::Sender<Out>,
     budget: Arc<Budget>,
@@ -309,6 +311,7 @@ impl Client {
             tasks: JoinSet::new(),
             subscriptions: HashMap::new(),
             advertised: BTreeSet::new(),
+            robot_names: false,
             publishing: HashMap::new(),
             unlisted: BTreeSet::new(),
             calls: Arc::new(Semaphore::new(CALLS_AT_ONCE)),
@@ -347,7 +350,7 @@ impl Client {
             .iter()
             .map(|service| wire::OfferedService {
                 id: service.id(),
-                name: service.name(),
+                name: pai_bus::compat::topic_for(service.name(), self.robot_names),
             })
             .collect();
         let offered = wire::advertise_services(&services);
@@ -388,7 +391,7 @@ impl Client {
                     kind: channel.kind,
                 })
                 .collect();
-            let message = wire::advertise(&told);
+            let message = wire::advertise(&told, self.robot_names);
             self.advertised.extend(new.iter().map(|channel| channel.id));
             self.send(&message).await;
         }
@@ -509,7 +512,9 @@ impl Client {
     /// listener is given at once; else `event`. A topic clients made that
     /// nobody declared is declared with the kind asked for. Counted as one
     /// of the topic's publishers ([`crate::channels::ClientTopics`]).
-    async fn advertise(&mut self, channel: ClientChannel) {
+    async fn advertise(&mut self, mut channel: ClientChannel) {
+        // Normalize before visibility checks and client topic accounting.
+        channel.topic = pai_bus::compat::native(&channel.topic).to_owned();
         if channel.encoding != wire::JSON {
             let why = format!(
                 "channel {}: only json is taken, not {}",

@@ -168,8 +168,7 @@ fn reach_map_of(arguments: &Arguments) -> Option<&'static pai_body::reach_map::R
         eprintln!("lamp-body: this lamp has no --stand: the reach map is not read");
         return None;
     };
-    let path =
-        std::env::var(map::REACH_MAP_FILE).unwrap_or_else(|_| map::REACH_MAP_PATH.to_owned());
+    let path = pai_env::var(map::REACH_MAP_FILE).unwrap_or_else(|_| map::REACH_MAP_PATH.to_owned());
     // The file is root's: a body that can write it could widen its own reach. The virtual lamp's body runs as the developer
     // and writes its own (`--reach-map-owner-self on`, lamp-sim only): its own user's file is taken there, still read only.
     let owner = if arguments.reach_map_owner_self {
@@ -2093,7 +2092,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         look_at_name: arguments.look_at_name,
         arbitration: arguments.arbitration,
         gesture_pause: pai_body::body::gesture_pause_from(
-            std::env::var(pai_body::body::GESTURE_PAUSE).ok().as_deref(),
+            pai_env::var(pai_body::body::GESTURE_PAUSE).ok().as_deref(),
         ),
         energy: true,
         presence: true,

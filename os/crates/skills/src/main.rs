@@ -48,7 +48,7 @@ const USAGE: &str = "usage: lamp-skills [--dir DIR] [--bus-root DIR] [--gaze-soc
                      [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
                      [--known-file PATH] (or LAMP_SKILLS_KNOWN_FILE) [--daily-state PATH] (or LAMP_SKILLS_DAILY_FILE)\n       \
                      [--dev-dir DIR] (or LAMP_SKILLS_DEV_DIR) [--tasks-socket PATH] (or LAMP_SKILLS_TASKS_SOCKET)\n       \
-                     [--zone system|NAME | --utc-offset-minutes N] [--trust-clock]\n       \
+                     [--zone system|NAME | --utc-offset-minutes N|environment] [--trust-clock]\n       \
                      lamp-skills test SKILL_DIR...\n       \
                      lamp-skills check [--dir DIR] [--dev-dir DIR] (or LAMP_SKILLS_DEV_DIR) SKILL_DIR...\n       \
                      lamp-skills environment [--units DIR]\n       \
@@ -257,7 +257,14 @@ fn main() -> ExitCode {
                 eprintln!("--utc-offset-minutes is given once");
                 return ExitCode::from(2);
             }
-            match value.parse::<i32>() {
+            let from_file;
+            let minutes = if value == "environment" {
+                from_file = pai_env::var("PAI_UTC_OFFSET_MINUTES").unwrap_or_default();
+                &from_file
+            } else {
+                value
+            };
+            match minutes.parse::<i32>() {
                 Ok(minutes) if (-720..=840).contains(&minutes) => offset = Some(minutes),
                 _ => {
                     eprintln!("--utc-offset-minutes is a whole number from -720 to 840");
@@ -330,14 +337,14 @@ fn main() -> ExitCode {
     // ignores, never a flag that would end it.
     let dev_dir = flag_or_environment(dev_dir, DEV_DIR_ENVIRONMENT);
     let tasks_socket = flag_or_environment(tasks_socket, TASKS_SOCKET_ENVIRONMENT);
-    let ask = std::env::var("LAMP_SKILLS_ASK").unwrap_or_default();
+    let ask = pai_env::var("LAMP_SKILLS_ASK").unwrap_or_default();
     let options = Options {
         tools,
         state,
         ask,
-        light_requests: std::env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
-        body_requests: std::env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
-        addons: std::env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+        light_requests: pai_env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+        body_requests: pai_env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+        addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
         clock_control,
         daily_state,
@@ -393,7 +400,7 @@ fn check(given: &[String]) -> ExitCode {
     // held to the skills there too (`package::kit_check_in`). Run with the
     // product unit's environment, as the developer kit's bridge runs it,
     // the product's.
-    let mut dev: Option<PathBuf> = std::env::var_os(DEV_DIR_ENVIRONMENT).map(PathBuf::from);
+    let mut dev: Option<PathBuf> = pai_env::var_os(DEV_DIR_ENVIRONMENT).map(PathBuf::from);
     let mut folders = Vec::new();
     let mut given = given.iter();
     while let Some(word) = given.next() {
@@ -586,7 +593,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             // Only lamp-cloud, the voice and lamp-control, by their cgroup,
             // before the line is read (the reviewer's P3 on #2429), each
             // held to its own requests (`package::Asker`).
-            let any = std::env::var(package::ANY_ASKER).as_deref() == Ok("on");
+            let any = pai_env::var(package::ANY_ASKER).as_deref() == Ok("on");
             let asker = if any {
                 // Said each time, so a drop-in that sets it by mistake shows
                 // in the journal (the reviewer's P3 2 on #2429).
@@ -630,7 +637,7 @@ fn manage(command: &str, given: &[String]) -> ExitCode {
             let key_file = key_file.unwrap_or_else(|| package::STORE_KEY.into());
             let store_key_file = key_file.clone();
             let store_on = package::store_ready(
-                std::env::var(package::STORE_SWITCH).ok().as_deref(),
+                pai_env::var(package::STORE_SWITCH).ok().as_deref(),
                 &dir,
                 &key_file,
             );
@@ -1256,7 +1263,7 @@ fn serve(
     let (woken, waker) = wake_pipe()?;
     let waker = Arc::new(waker);
     let (finished, done) = waking::<SkillEvent>(&waker);
-    let limits = if std::env::var("LAMP_OUTPUT_CAPS").is_ok_and(|value| value == "on") {
+    let limits = if pai_env::var("LAMP_OUTPUT_CAPS").is_ok_and(|value| value == "on") {
         let local = options
             .local_time
             .clone()
@@ -1294,7 +1301,7 @@ fn serve(
     // A wellbeing note says the current sitting, only with LAMP_DESK_TIME=on
     // (#7694: the voice's follow-up knows what the nudge was about).
     if watch::switched_on(
-        std::env::var(pai_skills::DESK_TIME_ENVIRONMENT)
+        pai_env::var(pai_skills::DESK_TIME_ENVIRONMENT)
             .ok()
             .as_deref(),
     ) {
@@ -2472,7 +2479,7 @@ fn propose(calls: &[Call], proposals: Option<&Arc<Mutex<Proposals>>>, may: &May)
 /// that is empty.
 fn flag_or_environment(flag: Option<PathBuf>, name: &str) -> Option<PathBuf> {
     flag.or_else(|| {
-        std::env::var_os(name)
+        pai_env::var_os(name)
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
     })
@@ -4129,7 +4136,7 @@ fn keep_tools(
 /// for the tests. Peer credentials are read on Linux only; elsewhere no
 /// peer is the voice.
 fn from_the_voice(stream: &UnixStream) -> bool {
-    if std::env::var(pai_skills::package::ANY_ASKER).as_deref() == Ok("on") {
+    if pai_env::var(pai_skills::package::ANY_ASKER).as_deref() == Ok("on") {
         return true;
     }
     #[cfg(target_os = "linux")]
@@ -4371,8 +4378,8 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> String {
             // lamp, its storage still written, never says it may be unplugged.
             // Only after a spoken yes (#5774's P2: a voice turn-off only
             // with one, shutdown.md): a false fold stands up, never off.
-            Ok(Progress::Ready) if std::env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).is_some() => {
-                let socket = std::env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).unwrap_or_default();
+            Ok(Progress::Ready) if pai_env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).is_some() => {
+                let socket = pai_env::var_os(unplug::OFF_SOCKET_ENVIRONMENT).unwrap_or_default();
                 return match yes_to_turn_off(skill, sockets, bus) {
                     Ok(()) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
                     Err(why) => not_turned_off(sockets, bus, &request, &why),
@@ -6190,11 +6197,11 @@ fn lamp_room(
     local_time: Option<Arc<pai_local_time::LocalTime>>,
     quiet: Option<(u16, u16)>,
 ) -> LampRoom {
-    let owner = std::env::var_os(OWNER_FILE_ENVIRONMENT)
+    let owner = pai_env::var_os(OWNER_FILE_ENVIRONMENT)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .and_then(|path| pai_voice::person::read(&path).ok().flatten());
-    let services = std::env::var_os(SERVICES_SOCKET_ENVIRONMENT)
+    let services = pai_env::var_os(SERVICES_SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(SERVICES_SOCKET), PathBuf::from);
     LampRoom {
         skill: skill.to_owned(),
@@ -7233,7 +7240,7 @@ fn hand_write_over(socket: &Path, line: &str) -> Result<String, pai_skills::serv
 /// that says its link is gone or another's stops its writes.
 fn send_write(skill: &str, write: &pai_skills::service_write::WriteStep) -> String {
     use pai_skills::service_write;
-    let services = std::env::var_os(SERVICES_SOCKET_ENVIRONMENT)
+    let services = pai_env::var_os(SERVICES_SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(SERVICES_SOCKET), PathBuf::from);
     let asked = || -> io::Result<serde_json::Value> {
         let mut stream = UnixStream::connect(&services)?;

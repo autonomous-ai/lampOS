@@ -27,7 +27,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// This thread's [`ENVIRONMENT`], for a test; `None` reads the environment

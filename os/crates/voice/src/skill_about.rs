@@ -67,7 +67,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The switch for this test's thread alone.
@@ -900,7 +900,7 @@ pub fn with_made_here(
     if !on() {
         return;
     }
-    let present = std::env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
+    let present = pai_env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
     with_made(
         &call.args,
         told,
@@ -929,7 +929,7 @@ pub fn with_reminders_here(
     if !on() || name != LIST_REMINDERS || !answered || told.get("error").is_some() {
         return;
     }
-    let present = std::env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
+    let present = pai_env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
     with_reminders(
         told,
         &Places::product(),
@@ -951,7 +951,7 @@ pub fn told_here(
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> Value {
-    let present = std::env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
+    let present = pai_env::var(PRESENT_ENVIRONMENT).ok().as_deref() == Some("on");
     told(
         asked,
         &Places::product(),

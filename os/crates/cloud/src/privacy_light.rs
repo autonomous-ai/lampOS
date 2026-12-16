@@ -39,7 +39,7 @@ pub struct Place {
 impl Place {
     /// The product's, as the environment says: none when off.
     pub fn from_environment() -> Option<Self> {
-        Self::from_var(|name| std::env::var(name).ok())
+        Self::from_var(|name| pai_env::var(name).ok())
     }
 
     /// [`Place::from_environment`] with `var` as the environment.

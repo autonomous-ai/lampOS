@@ -293,8 +293,11 @@ impl Subscriber {
         endpoint: Option<crate::service::Endpoint>,
         callers: bool,
     ) -> io::Result<Self> {
+        let topic = crate::compat::native(topic);
         name::topic(topic)?;
         name::subscriber(subscriber)?;
+        let expected = expects.map(|s| crate::compat::schema_for(s, crate::compat::native_robot()));
+        let expects = expected.as_deref();
         if let Some(expects) = expects {
             name::type_name(expects)?;
         }

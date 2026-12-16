@@ -67,7 +67,7 @@ pub fn enabled(value: Option<&str>) -> bool {
 
 /// Whether [`STALL_SWITCH`] is on in this process's environment: only `on`.
 pub fn rides_stall_from_environment() -> bool {
-    enabled(std::env::var(STALL_SWITCH).ok().as_deref())
+    enabled(pai_env::var(STALL_SWITCH).ok().as_deref())
 }
 
 /// A conversation's gap, if one is being ridden.

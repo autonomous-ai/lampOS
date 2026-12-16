@@ -26,7 +26,7 @@ pub(super) const SPEECH_BLOCKS: u16 = 30;
 pub(super) const SOON_QUIET_BLOCKS: u16 = 10;
 
 pub(super) fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Whether [`SOON_ENVIRONMENT`] is `on`.

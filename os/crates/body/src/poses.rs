@@ -876,7 +876,7 @@ mod tests {
     fn write_the_store_fixtures() {
         use crate::first_stand::{Outcome, Record, confirmed_lamp_env};
         let folder = std::path::PathBuf::from(
-            std::env::var_os("LAMP_BODY_STORE_FIXTURES").expect("LAMP_BODY_STORE_FIXTURES"),
+            pai_env::var_os("LAMP_BODY_STORE_FIXTURES").expect("LAMP_BODY_STORE_FIXTURES"),
         );
         let day = "2026-11-09";
         let read = rest_read(&inspection(LAMP_06C1, None)).unwrap();

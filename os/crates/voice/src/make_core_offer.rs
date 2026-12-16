@@ -57,7 +57,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The switch for this test's thread alone.
@@ -361,7 +361,7 @@ pub fn before_make(
 /// [`before_make`] on the lamp: the product's places, the make's own chat
 /// as the judge, the manage helper's socket.
 pub fn before_make_here(args: &Value, request: u64) -> Option<Value> {
-    let present = std::env::var(skill_about::PRESENT_ENVIRONMENT)
+    let present = pai_env::var(skill_about::PRESENT_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");

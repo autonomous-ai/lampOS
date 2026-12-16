@@ -2059,7 +2059,7 @@ pub const RECOGNISE_EVERY: Duration = pai_msgs::known::RECOGNISE_EVERY;
 pub const KNOWN_HOLD_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_HOLD";
 
 pub fn known_hold_on() -> bool {
-    std::env::var(KNOWN_HOLD_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(KNOWN_HOLD_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Off unless `LAMP_FACE_KNOWN_ON_ID=on` on lamp-eyes, and only with the
@@ -2073,7 +2073,7 @@ pub fn known_hold_on() -> bool {
 pub const KNOWN_ON_ID_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_ON_ID";
 
 pub fn known_on_id_on() -> bool {
-    std::env::var(KNOWN_ON_ID_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(KNOWN_ON_ID_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Off unless `LAMP_FACE_REFOUND=on` on lamp-eyes: a near face whose passing
@@ -2083,7 +2083,7 @@ pub fn known_on_id_on() -> bool {
 pub const REFOUND_ENVIRONMENT: &str = "LAMP_FACE_REFOUND";
 
 pub fn refound_on() -> bool {
-    std::env::var(REFOUND_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(REFOUND_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Off unless `LAMP_FACE_STICKY=on` on lamp-eyes (and the hold on): the
@@ -2105,7 +2105,7 @@ pub fn refound_on() -> bool {
 pub const STICKY_ENVIRONMENT: &str = "LAMP_FACE_STICKY";
 
 pub fn sticky_on() -> bool {
-    std::env::var(STICKY_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(STICKY_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Off unless `LAMP_FACE_FOLLOW_NEAR_NEW_ID=on` on lamp-eyes (and
@@ -2121,10 +2121,7 @@ pub fn sticky_on() -> bool {
 pub const FOLLOW_NEAR_NEW_ID_ENVIRONMENT: &str = "LAMP_FACE_FOLLOW_NEAR_NEW_ID";
 
 pub fn follow_near_new_id_on() -> bool {
-    std::env::var(FOLLOW_NEAR_NEW_ID_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
+    pai_env::var(FOLLOW_NEAR_NEW_ID_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Off unless `LAMP_SESSION_PERSON=on` on lamp-eyes (the voice reads the
@@ -2136,7 +2133,7 @@ pub fn follow_near_new_id_on() -> bool {
 pub const SESSION_PERSON_ENVIRONMENT: &str = "LAMP_SESSION_PERSON";
 
 pub fn session_person_on() -> bool {
-    std::env::var(SESSION_PERSON_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(SESSION_PERSON_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// With [`SESSION_PERSON_ENVIRONMENT`], the longest gap since the last look
@@ -2157,7 +2154,7 @@ pub const FOLLOW_GAP: Duration = Duration::from_secs(5);
 pub const TAKEOVER_SCORE_ENVIRONMENT: &str = "LAMP_FACE_TAKEOVER_SCORE";
 
 pub fn takeover_score_on() -> bool {
-    std::env::var(TAKEOVER_SCORE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(TAKEOVER_SCORE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// With [`TAKEOVER_SCORE_ENVIRONMENT`], the detector score a takeover look
@@ -5953,8 +5950,7 @@ mod tests {
     #[test]
     #[ignore = "writes a people fixture: run by hand with LAMP_EYES_PEOPLE_FIXTURE set"]
     fn write_a_people_fixture() {
-        let target =
-            std::env::var_os("LAMP_EYES_PEOPLE_FIXTURE").expect("LAMP_EYES_PEOPLE_FIXTURE");
+        let target = pai_env::var_os("LAMP_EYES_PEOPLE_FIXTURE").expect("LAMP_EYES_PEOPLE_FIXTURE");
         let path = file("fixture");
         let mut people = People::open(path.clone()).unwrap().with_stable_ids(true);
         people

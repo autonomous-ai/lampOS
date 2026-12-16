@@ -371,26 +371,26 @@ pub struct Settings {
 /// The provider worker's arguments for what the environment says.
 pub fn arguments_from_environment() -> Vec<String> {
     let mut flags = arguments(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(ACTIONS_ENVIRONMENT).ok().as_deref(),
-        std::env::var(SKILLS_ENVIRONMENT).ok().as_deref(),
-        std::env::var(crate::remember::ENVIRONMENT).ok().as_deref(),
-        std::env::var(CLOCK_ENVIRONMENT).ok().as_deref(),
-        std::env::var(PLACES_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(ACTIONS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(SKILLS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::remember::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(CLOCK_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(PLACES_ENVIRONMENT).ok().as_deref(),
     );
     flags.extend(crate::agent_tasks::arguments_from_environment());
     flags.extend(schedule_arguments(
-        std::env::var(SCHEDULE_TOOLS_ENVIRONMENT).ok().as_deref(),
-        std::env::var(SCHEDULE_SPEAK_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(SCHEDULE_TOOLS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(SCHEDULE_SPEAK_ENVIRONMENT).ok().as_deref(),
     ));
-    if let Some(socket) = std::env::var(crate::known_faces::ENVIRONMENT)
+    if let Some(socket) = pai_env::var(crate::known_faces::ENVIRONMENT)
         .ok()
         .filter(|path| Path::new(path).is_absolute())
     {
         flags.push(crate::known_faces::FLAG.to_owned());
         flags.push(socket);
         flags.extend(crate::known_faces::names_arguments(
-            std::env::var(crate::known_faces::NAMES_ENVIRONMENT)
+            pai_env::var(crate::known_faces::NAMES_ENVIRONMENT)
                 .ok()
                 .as_deref(),
         ));
@@ -400,10 +400,8 @@ pub fn arguments_from_environment() -> Vec<String> {
     }
     flags.extend(crate::marked::arguments_from_environment());
     if let Some(file) = crate::onboarding::switched_on(
-        std::env::var(crate::onboarding::ENVIRONMENT)
-            .ok()
-            .as_deref(),
-        std::env::var(crate::onboarding::FILE_ENVIRONMENT)
+        pai_env::var(crate::onboarding::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::onboarding::FILE_ENVIRONMENT)
             .ok()
             .as_deref(),
     ) {
@@ -411,47 +409,47 @@ pub fn arguments_from_environment() -> Vec<String> {
         flags.push(file.display().to_string());
     }
     flags.extend(crate::use_skill::arguments(
-        std::env::var(crate::use_skill::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::use_skill::ENVIRONMENT).ok().as_deref(),
     ));
     flags.extend(crate::reports_stop::arguments(
-        std::env::var(crate::reports_stop::ENVIRONMENT)
+        pai_env::var(crate::reports_stop::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
     flags.extend(crate::devices_tools::arguments(
-        std::env::var(crate::devices_tools::ENVIRONMENT)
+        pai_env::var(crate::devices_tools::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
     flags.extend(crate::requested_audio::arguments_from_environment());
     flags.extend(crate::sleep_asked::arguments(
-        std::env::var(crate::sleep_asked::ENVIRONMENT)
+        pai_env::var(crate::sleep_asked::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
     flags.extend(crate::language_asked::arguments(
         Path::new(crate::language_asked::SOCKET),
-        std::env::var(pai_msgs::chosen_voice::ENVIRONMENT)
+        pai_env::var(pai_msgs::chosen_voice::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
     flags.extend(crate::without_a_tool::arguments(
-        std::env::var(pai_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
+        pai_env::var(pai_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
     flags.extend(crate::seen_yes::arguments_or(
-        std::env::var(crate::seen_yes::POSTURE_ENVIRONMENT)
+        pai_env::var(crate::seen_yes::POSTURE_ENVIRONMENT)
             .ok()
             .as_deref(),
-        std::env::var(crate::seen_yes::OFFER_ENVIRONMENT)
+        pai_env::var(crate::seen_yes::OFFER_ENVIRONMENT)
             .ok()
             .as_deref(),
         pai_msgs::consent::noticing_by_default(),
     ));
     flags.extend(crate::services::arguments(
-        std::env::var(crate::services::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::services::ENVIRONMENT).ok().as_deref(),
     ));
     flags.extend(crate::desk_time::arguments(
-        std::env::var(crate::desk_time::ENVIRONMENT).ok().as_deref(),
+        pai_env::var(crate::desk_time::ENVIRONMENT).ok().as_deref(),
     ));
     flags
 }
@@ -1672,7 +1670,7 @@ pub fn refused_keep_keeps_exchange() -> bool {
         return true;
     }
     *REFUSED_KEEP_ON
-        .get_or_init(|| std::env::var(REFUSED_KEEP_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(REFUSED_KEEP_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// The switch on or off for the calling test's thread alone.
@@ -3613,7 +3611,7 @@ pub fn ask_schedule_for(
     }
     // A ring the voice's ledger would refuse is never set, so no line says
     // it is (#5560's fallback).
-    if let Some(told) = crate::reminders::cannot_ring(&call.name, |name| std::env::var_os(name)) {
+    if let Some(told) = crate::reminders::cannot_ring(&call.name, |name| pai_env::var_os(name)) {
         return (told, false);
     }
     let Some(until) = Instant::now().checked_add(deadline) else {
@@ -3858,7 +3856,7 @@ mod tests {
     #[test]
     fn refused_keep_keeps_exchange_unset_is_off() {
         assert!(
-            std::env::var_os(REFUSED_KEEP_ENVIRONMENT).is_none(),
+            pai_env::var_os(REFUSED_KEEP_ENVIRONMENT).is_none(),
             "the test run sets LAMP_REFUSED_KEEP_KEEPS_EXCHANGE"
         );
         assert!(!refused_keep_keeps_exchange());
@@ -9337,7 +9335,7 @@ mod tests {
     /// it there (`None` here, where the child's result was checked). Recall
     /// showed Nell her kept thing 3 there, as before the lamp asked her.
     fn agreed_days_child(name: &str) -> Option<std::path::PathBuf> {
-        if std::env::var(AGREED_DAYS_CHILD).ok().as_deref() != Some(name) {
+        if pai_env::var(AGREED_DAYS_CHILD).ok().as_deref() != Some(name) {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", &format!("tools::tests::{name}"), "--nocapture"])
                 .env(AGREED_DAYS_CHILD, name)

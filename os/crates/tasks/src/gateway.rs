@@ -36,7 +36,7 @@ pub fn port() -> u16 {
 
 /// A port `name` gives a `sim-paths` build; a product build never reads it.
 pub(crate) fn sim_port(name: &str) -> Option<u16> {
-    let value = cfg!(feature = "sim-paths").then(|| std::env::var(name).ok())?;
+    let value = cfg!(feature = "sim-paths").then(|| pai_env::var(name).ok())?;
     value?.parse().ok().filter(|port| *port > 0)
 }
 /// How long a launch waits for a Gateway not answering yet before it is

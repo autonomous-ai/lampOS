@@ -184,10 +184,10 @@ pub async fn run(
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character = worker::spoken_character(&provider.instruction(false)?, true, true);
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     let route =
-        worker::RouteFlags::from_values(|name| std::env::var_os(name)).map_err(io::Error::other)?;
-    let actions = std::env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
+        worker::RouteFlags::from_values(|name| pai_env::var_os(name)).map_err(io::Error::other)?;
+    let actions = pai_env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
         .filter(|dir| !dir.is_empty())
         .map(std::path::PathBuf::from);
     let mut settings = super::cache::settings();
@@ -204,7 +204,7 @@ pub async fn run(
         .map(|tool| tool.description.len());
     let count = declared.len();
     let declare: net::Declare = Arc::new(move || declared.clone());
-    let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+    let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let chat = worker::services(config, &provider, route, credentials.as_deref(), declare)?
         .chat_client()
         .ok_or_else(|| io::Error::other("hand-over probe requires a legacy chat route"))?;
@@ -213,7 +213,7 @@ pub async fn run(
         Some(&place),
     );
     let note = crate::agent_tasks::session_note(&place).map_or(0, |note| note.len());
-    let history = std::env::var(HISTORY_ENVIRONMENT).is_ok_and(|value| value == "on");
+    let history = pai_env::var(HISTORY_ENVIRONMENT).is_ok_and(|value| value == "on");
     let staff = worker::staff_noting(place);
     let default = "Claude Code";
     println!(

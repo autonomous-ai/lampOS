@@ -110,7 +110,7 @@ pub struct BodyLink {
 
 impl BodyLink {
     pub fn from_environment() -> Option<Self> {
-        let path = std::env::var_os(ENVIRONMENT).filter(|path| !path.is_empty())?;
+        let path = pai_env::var_os(ENVIRONMENT).filter(|path| !path.is_empty())?;
         Self::to(path.into()).ok()
     }
 
@@ -545,7 +545,7 @@ pub const EYES_ENVIRONMENT: &str = "LAMP_EYES_PERMIT_SOCKET";
 /// the eyes' `camera/image` (`look_topic`, #10152). Without them the lamp
 /// takes no look.
 pub fn eyes_named() -> bool {
-    std::env::var_os(EYES_ENVIRONMENT).is_some_and(|path| !path.is_empty())
+    pai_env::var_os(EYES_ENVIRONMENT).is_some_and(|path| !path.is_empty())
 }
 
 /// Said once a process: [`EYES_ENVIRONMENT`] names something other than the
@@ -553,7 +553,7 @@ pub fn eyes_named() -> bool {
 /// not used.
 fn say_old_eyes_setting() {
     static SAID: std::sync::Once = std::sync::Once::new();
-    let named = std::env::var_os(EYES_ENVIRONMENT).unwrap_or_default();
+    let named = pai_env::var_os(EYES_ENVIRONMENT).unwrap_or_default();
     if named != pai_msgs::CameraPermit::TOPIC {
         SAID.call_once(|| {
             eprintln!(

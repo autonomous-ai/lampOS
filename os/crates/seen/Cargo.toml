@@ -14,6 +14,7 @@ name = "lamp-seen"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-camera = { path = "../camera" }
 pai-msgs = { path = "../msgs" }

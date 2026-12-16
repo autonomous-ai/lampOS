@@ -1,0 +1,131 @@
+"""Offline contract tests for the mechanical installed-name pass."""
+from collections import Counter
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import unittest
+
+tool = runpy.run_path(str(Path(__file__).with_name("rename-installed.py")))
+data = json.loads(tool["MAP"].read_text())
+replay = tool["Replay"](data)
+
+
+class Rewrite(unittest.TestCase):
+    def test_peek_history_guard_after_replay(self):
+        # Execute the actual guard with systemd's dollar escaping removed.
+        # A double rewrite would discard an old monitor's retained history.
+        for name in ("os/deploy/product/lamp-peek.service", "os/crates/peek/lamp-peek.service"):
+            path = tool["ROOT"] / name
+            if not path.exists():
+                path = tool["ROOT"] / replay.destination(name)
+            unit = replay.rewrite(name, path.read_text())
+            self.assertEqual(replay.rewrite(replay.destination(name), unit), unit)
+            prefix = "ExecStartPre=-/bin/sh -c '"
+            guard, = [line for line in unit.splitlines() if line.startswith(prefix)]
+            self.assertTrue(guard.endswith("'"))
+            script = guard[len(prefix):-1].replace("$$", "$")
+            with tempfile.TemporaryDirectory() as state:
+                files = [Path(state) / leaf for leaf in ("turns.jsonl", "turns.jsonl.new")]
+                for current in (None, "", "monitor", "off", "monitor "):
+                    for legacy in (None, "", "monitor", "off"):
+                        with self.subTest(unit=name, current=current, legacy=legacy):
+                            for file in files:
+                                file.write_text("sample")
+                            env = {"STATE_DIRECTORY": state}
+                            if current is not None:
+                                env["PAI_PEEK"] = current
+                            if legacy is not None:
+                                env["LAMP_PEEK"] = legacy
+                            subprocess.run(["/bin/sh", "-c", script], env=env, check=True)
+                            keep = (legacy if current is None else current) == "monitor"
+                            for file in files:
+                                self.assertEqual(file.exists(), keep)
+                                if keep:
+                                    self.assertEqual(file.read_text(), "sample")
+
+    def test_mixed_product_and_recovery(self):
+        old = ("User=lampos-memory\nGroup=lampos\nSlice=lampos-parts.slice\n"
+               "After=lamp-update.service lamp-body.service\n"
+               "ExecStart=/opt/lampOS/body/current/lamp-body /etc/lampOS/body\n"
+               "ReadOnlyPaths=/etc/lampOS/update.env /etc/lampOS/update/key.pub "
+               "/opt/lampOS/update/current/lamp-update /usr/local/lib/lampos/lamp-update-back "
+               "/var/lib/lampos-update /var/lib/lampOS/consent /run/lampos-body\n")
+        expected = ("User=pai-memory\nGroup=pai\nSlice=pai-parts.slice\n"
+                    "After=lamp-update.service pai-body.service\n"
+                    "ExecStart=/opt/pai/body/current/pai-body /etc/pai/body\n"
+                    "ReadOnlyPaths=/etc/lampOS/update.env /etc/lampOS/update/key.pub "
+                    "/opt/lampOS/update/current/lamp-update /usr/local/lib/lampos/lamp-update-back "
+                    "/var/lib/lampos-update /var/lib/pai/consent /run/pai-body\n")
+        self.assertEqual(replay.rewrite("lamp-body.service", old), expected)
+        self.assertEqual(replay.rewrite("pai-body.service", expected), expected)
+
+    def test_cargo_and_contract_boundaries(self):
+        old = ('CARGO_BIN_EXE_lamp-body-worker lamp-body-unknown --channel lamp-voice '
+               'lamp-voice.service lamp-4ace lamp-v2 lamp.health lamp/health lamp/healthier '
+               'lamp_msgs/Health lamp_body/UnplugState LAMP_BUS_ROOT LAMP_UPDATE_SELF')
+        expected = ('CARGO_BIN_EXE_pai-body-worker lamp-body-unknown --channel lamp-voice '
+                    'pai-voice.service lamp-4ace lamp-v2 lamp.health robot/health lamp/healthier '
+                    'pai_msgs/Health pai_body/UnplugState PAI_BUS_ROOT LAMP_UPDATE_SELF')
+        self.assertEqual(replay.rewrite("src/main.rs", old), expected)
+        self.assertEqual(replay.destination("os/crates/body/src/bin/lamp-body/intake.rs"),
+                         "os/crates/body/src/bin/pai-body/intake.rs")
+        for path in ("os/crates/pai-env/src/lib.rs", "os/crates/update/src/migration/copy.rs",
+                     "os/crates/msgs/src/harness_hold.rs", "os/deploy/product/settings/update.env",
+                     "os/deploy/product/lamp-update.service", "os/docs/verification/example.rs"):
+            self.assertFalse(tool["selected"](path))
+
+    def test_one_layout_matches_cargo_inventory(self):
+        path = "os/deploy/package-binaries.json"
+        obj = json.loads(replay.rewrite(path, (tool["ROOT"] / path).read_text()))
+        actual = [name for names in obj.values() if isinstance(names, list) for name in names]
+        self.assertCountEqual(actual, [*replay.programs.values(), "lamp-update"])
+
+    def test_unit_inventory(self):
+        # Include generated unit text, machine overlays, account arguments,
+        # dependencies and update exceptions from the independent unit checker.
+        units = runpy.run_path(str(Path(__file__).with_name("rename-units.py")))
+        for path, text in units["sources"]("64f4a6417b"):
+            with self.subTest(path=path):
+                change = tool["selected"](path)
+                destination = replay.destination(path) if change else path
+                self.assertEqual(destination, units["mapped"](path))
+                expected = Counter((r["kind"], r["new"]) for r in units["inventory"](path, text))
+                result = replay.rewrite(path, text) if change else text
+                actual = Counter((k, v) for _, k, v in units["references"](destination, result))
+                self.assertEqual(actual, expected)
+                if change:
+                    self.assertEqual(replay.rewrite(destination, result), result)
+
+    def test_reapply_and_collision(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, check=True)
+            git("init", "-q")
+            product = root / tool["PRODUCT"]
+            product.mkdir(parents=True)
+            old = product / "lamp-body.service"
+            new = product / "pai-body.service"
+            old.write_text("User=lampos\n")
+            retained = product / "lampos-parts.slice"
+            retained.write_text("lampos.slice\n")
+            git("add", ".")
+            git("-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                "commit", "-qm", "base")
+            new.write_text("untracked")
+            with self.assertRaisesRegex(ValueError, "collision"):
+                tool["plan"](root, replay)
+            self.assertEqual(new.read_text(), "untracked")
+            new.unlink()
+            for _ in range(2):
+                tool["apply"](root, tool["plan"](root, replay))
+            self.assertEqual(tool["plan"](root, replay), [])
+            self.assertEqual(new.read_text(), "User=pai\n")
+            self.assertEqual(retained.read_text(), "lampos.slice\n")
+            self.assertEqual((product / "pai-parts.slice").read_text(), "pai.slice\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

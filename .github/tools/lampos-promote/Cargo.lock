@@ -360,6 +360,7 @@ name = "pai-bus"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "pai-env",
  "rustix",
  "serde",
  "serde_json",
@@ -375,6 +376,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-env"
+version = "0.1.0"
+
+[[package]]
 name = "pai-local-time"
 version = "0.1.0"
 dependencies = [
@@ -386,6 +391,7 @@ name = "pai-msgs"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-turn-owner",
  "rustix",
  "serde",

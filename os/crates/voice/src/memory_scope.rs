@@ -90,7 +90,7 @@ impl Gap {
 
 /// Hold a lost face only when the no-face policy is enabled.
 pub fn gap_from_environment() -> Option<Gap> {
-    (std::env::var(NO_FACE_HOLD_ENVIRONMENT).as_deref() == Ok("on")).then(Gap::no_face)
+    (pai_env::var(NO_FACE_HOLD_ENVIRONMENT).as_deref() == Ok("on")).then(Gap::no_face)
 }
 
 /// [`gap_from_environment`] as `var` gives the switches.

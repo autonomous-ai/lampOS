@@ -16,6 +16,7 @@ name = "lamp-phonon"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 sha2.workspace = true
 pai-msgs = { path = "../msgs" }
 # The HTTPS client (`pai_update::fetch`): only https, bounded, behind a

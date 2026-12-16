@@ -25,7 +25,7 @@ pub fn parse(list: &str) -> Option<BTreeSet<usize>> {
 /// Pins the calling thread (and the threads it starts afterwards) to the
 /// cores this worker's environment names, logging one line. Unset, nothing.
 pub fn apply_from_environment() {
-    let value = std::env::var_os(ENVIRONMENT).map(|value| value.to_string_lossy().into_owned());
+    let value = pai_env::var_os(ENVIRONMENT).map(|value| value.to_string_lossy().into_owned());
     if let Some(line) = apply(value.as_deref()) {
         eprintln!("lamp-voice: capture: {line}");
     }

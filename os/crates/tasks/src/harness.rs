@@ -1258,7 +1258,7 @@ impl CliConfig {
             read_timeout: Duration::from_secs(10),
             environment: ENVIRONMENT
                 .iter()
-                .filter_map(|name| std::env::var_os(name).map(|value| ((*name).into(), value)))
+                .filter_map(|name| pai_env::var_os(name).map(|value| ((*name).into(), value)))
                 .collect(),
             user_runtime_root: PathBuf::from(USER_RUNTIME_ROOT),
             cancel: None,

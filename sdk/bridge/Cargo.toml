@@ -18,6 +18,7 @@ name = "lamp-bridge"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../../os/crates/pai-env" }
 pai-robot-file = { path = "../../os/crates/robot-file" }
 pai-bus = { path = "../../os/crates/bus" }
 # `Audio::ENCODING` and `ImageRef` (`camera/image`), one definition.

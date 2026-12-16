@@ -119,7 +119,7 @@ impl Service {
     }
 
     pub fn from_environment(root: Option<&Path>) -> io::Result<Option<Self>> {
-        Self::configured(std::env::var_os(ENVIRONMENT).as_deref(), root)
+        Self::configured(pai_env::var_os(ENVIRONMENT).as_deref(), root)
     }
 
     pub(crate) fn start(&mut self) -> io::Result<()> {

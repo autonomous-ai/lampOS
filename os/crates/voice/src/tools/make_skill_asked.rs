@@ -44,7 +44,7 @@ pub fn trigger_on() -> bool {
     if let Some(on) = TRIGGER_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(TRIGGER_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(TRIGGER_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`trigger_on`] for this test's thread alone.

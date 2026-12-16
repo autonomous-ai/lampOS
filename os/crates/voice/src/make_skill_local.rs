@@ -343,7 +343,7 @@ thread_local! {
 fn web_judged() -> bool {
     WEB_JUDGED_HERE
         .with(std::cell::Cell::get)
-        .unwrap_or_else(|| std::env::var(WEB_JUDGED_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .unwrap_or_else(|| pai_env::var(WEB_JUDGED_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 thread_local! {
@@ -5589,7 +5589,7 @@ fn made_and_journaled_by(
     let straight = service
         .map(|service| format!("it asks for a linked service ({service})"))
         .or_else(|| {
-            std::env::var(AGENT_FIRST_ENVIRONMENT)
+            pai_env::var(AGENT_FIRST_ENVIRONMENT)
                 .is_ok_and(|value| value == "on")
                 .then(|| format!("{AGENT_FIRST_ENVIRONMENT} is on"))
         });

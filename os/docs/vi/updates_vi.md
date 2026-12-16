@@ -92,3 +92,13 @@ khỏi dịch vụ. Không ghi đè đích. Trước khi xác nhận chỉ đư�
 bản sao đã nhận diện. Lần thử lại đọc lại bản gốc hiện tại. Sau khi xác nhận,
 không được rút dữ liệu đang dùng. Việc chặn tiến trình ghi qua systemd và
 khôi phục sau khi xác nhận là hai yêu cầu riêng.
+
+## Cập nhật theo từng đợt có chữ ký
+
+Sản phẩm đổi tên yêu cầu trình cập nhật cấp 17, tệp `lamp-update` và
+`rollout_bps=1000` trong bản kê có chữ ký. Bản cũ có thể nhận riêng trình
+cập nhật. Bước kiểm tra chỉ đọc có thể xác nhận nó trước khi mở đợt cập nhật.
+Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng cho hai
+mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
+đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
+tra lại quyền trước khi chuyển bản.

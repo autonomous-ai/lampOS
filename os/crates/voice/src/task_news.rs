@@ -54,7 +54,7 @@ pub const BY_SKILL_ENVIRONMENT: &str = "LAMP_TASK_NEWS";
 
 /// Whether news waits for a skill ([`BY_SKILL_ENVIRONMENT`]).
 pub fn by_skill() -> bool {
-    std::env::var(BY_SKILL_ENVIRONMENT).as_deref() == Ok("skill")
+    pai_env::var(BY_SKILL_ENVIRONMENT).as_deref() == Ok("skill")
 }
 pub const DEFAULT_TOLD: &str = "/var/lib/lampOS/voice/tasks-told";
 /// How often the tasks part is read.
@@ -571,7 +571,7 @@ pub fn progress_on(value: Option<&str>) -> bool {
 
 /// The file of what was told.
 pub fn told_file() -> PathBuf {
-    std::env::var_os(TOLD_ENVIRONMENT)
+    pai_env::var_os(TOLD_ENVIRONMENT)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .unwrap_or_else(|| PathBuf::from(DEFAULT_TOLD))
@@ -896,10 +896,10 @@ impl TaskNews {
     /// woken by a task newly settled on the lamp's bus (#560); progress
     /// too, with [`PROGRESS_ENVIRONMENT`] `on`.
     pub fn from_environment() -> Option<Self> {
-        let directory = std::env::var_os(crate::agent_tasks::ENVIRONMENT)
+        let directory = pai_env::var_os(crate::agent_tasks::ENVIRONMENT)
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())?;
-        let switch = std::env::var(PROGRESS_ENVIRONMENT).ok();
+        let switch = pai_env::var(PROGRESS_ENVIRONMENT).ok();
         let progress = Progress::from(progress_on(switch.as_deref()));
         let bus = match Bus::from_environment() {
             Ok(bus) => Some(bus),
@@ -947,8 +947,8 @@ impl TaskNews {
         let directory = directory.to_path_buf();
         // A sign-in by voice is followed only with its switch (#1676).
         let sign_in = SignInFollow {
-            on: std::env::var(crate::agent_tasks::SIGN_IN_ENVIRONMENT).as_deref() == Ok("on"),
-            slow: std::env::var(crate::agent_tasks::SIGN_IN_APP_ENVIRONMENT).as_deref() == Ok("on"),
+            on: pai_env::var(crate::agent_tasks::SIGN_IN_ENVIRONMENT).as_deref() == Ok("on"),
+            slow: pai_env::var(crate::agent_tasks::SIGN_IN_APP_ENVIRONMENT).as_deref() == Ok("on"),
             heard: Arc::new(Mutex::new(BTreeSet::new())),
             again_after: crate::sign_in::ASK_AGAIN_AFTER,
         };

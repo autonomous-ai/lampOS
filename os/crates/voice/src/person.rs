@@ -87,7 +87,7 @@ fn path_from_environment() -> Option<std::path::PathBuf> {
     if let Some(path) = FILE_FOR_TEST.with(|cell| cell.borrow().clone()) {
         return Some(path);
     }
-    std::env::var_os(ENVIRONMENT).map(std::path::PathBuf::from)
+    pai_env::var_os(ENVIRONMENT).map(std::path::PathBuf::from)
 }
 
 /// The name, from the file `LAMP_PERSON_NAME` names. Unset, relative, missing
@@ -151,7 +151,7 @@ pub fn private_room() -> bool {
     if let Some(on) = PRIVATE_ROOM_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    private_room_for(std::env::var(PRIVATE_ROOM_ENVIRONMENT).ok().as_deref())
+    private_room_for(pai_env::var(PRIVATE_ROOM_ENVIRONMENT).ok().as_deref())
 }
 
 fn private_room_for(value: Option<&str>) -> bool {
@@ -171,7 +171,7 @@ pub fn owner_only() -> bool {
     if let Some(on) = OWNER_ONLY_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(OWNER_ONLY_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(OWNER_ONLY_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// This thread's [`OWNER_ONLY_ENVIRONMENT`], for a test; `None` reads the

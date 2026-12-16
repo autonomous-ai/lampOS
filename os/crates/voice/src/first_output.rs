@@ -337,7 +337,7 @@ fn write_lines(mut file: std::fs::File, start: &Start, queued: &Receiver<String>
 
 /// The provider worker's arguments for the setting in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

@@ -157,7 +157,7 @@ pub fn secrets_on() -> bool {
     if let Some(on) = SECRETS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    pai_services::skill_secrets::on(std::env::var(SECRETS_ENVIRONMENT).ok().as_deref())
+    pai_services::skill_secrets::on(pai_env::var(SECRETS_ENVIRONMENT).ok().as_deref())
 }
 
 /// [`secrets_on`] for this test's thread alone: tests only.
@@ -171,7 +171,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The switch for this test's thread alone: tests only.

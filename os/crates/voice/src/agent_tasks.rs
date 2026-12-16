@@ -1877,7 +1877,7 @@ fn staff_now(place: &Place) -> Vec<Member> {
 
 /// Whether [`AFTER_NEWS_ENVIRONMENT`] is `on`.
 pub fn after_news_on() -> bool {
-    std::env::var(AFTER_NEWS_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(AFTER_NEWS_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// Named agents do not receive a spoken line automatically.
@@ -3860,7 +3860,7 @@ impl Place {
 /// may be stopped, and a hand-over needs one yes: each always (their
 /// switches were removed, 11 Dec), passed to the worker as its flags.
 pub fn arguments_from_environment() -> Vec<String> {
-    let var = |name: &str| std::env::var(name).ok();
+    let var = |name: &str| pai_env::var(name).ok();
     let mut arguments = arguments(
         var(ENVIRONMENT).as_deref(),
         var(TARGET_ENVIRONMENT).as_deref(),

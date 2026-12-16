@@ -266,7 +266,7 @@ pub const WAITS_ENVIRONMENT: &str = "LAMP_SKILL_SAY_WAITS";
 
 /// Whether [`WAITS_ENVIRONMENT`] is `on` in this process's environment.
 pub fn waits_on() -> bool {
-    waits_for(std::env::var(WAITS_ENVIRONMENT).ok().as_deref())
+    waits_for(pai_env::var(WAITS_ENVIRONMENT).ok().as_deref())
 }
 
 fn waits_for(value: Option<&str>) -> bool {
@@ -1641,8 +1641,7 @@ pub type TurnStartTaken = (
 /// workers are given the coordinator's [`SOCKET_ENVIRONMENT`] when it is an
 /// absolute path (`process.rs`), so they ask where it binds.
 pub fn socket_path() -> PathBuf {
-    std::env::var_os(SOCKET_ENVIRONMENT)
-        .map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from)
+    pai_env::var_os(SOCKET_ENVIRONMENT).map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from)
 }
 
 /// One ask of `words` on the say socket at `socket`, as a client, from a
@@ -2220,15 +2219,15 @@ impl Says {
     /// The service, when [`ENVIRONMENT`] is `on` and the socket can be
     /// made; one that cannot is said once, and the voice goes on without.
     pub fn from_environment(recordings: Recordings) -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         ADDON_SAY.store(
-            std::env::var(ADDON_SAY_ENVIRONMENT).ok().as_deref() == Some("on"),
+            pai_env::var(ADDON_SAY_ENVIRONMENT).ok().as_deref() == Some("on"),
             std::sync::atomic::Ordering::Relaxed,
         );
         let path = socket_path();
-        let group = match std::env::var(GROUP_ENVIRONMENT) {
+        let group = match pai_env::var(GROUP_ENVIRONMENT) {
             Ok(name) => match fs::read_to_string("/etc/group")
                 .ok()
                 .and_then(|groups| group_id(&groups, &name))
@@ -2252,7 +2251,7 @@ impl Says {
             recordings,
         ) {
             Ok(mut says) => {
-                if std::env::var(crate::bus_out::ENVIRONMENT).as_deref() == Ok("on")
+                if pai_env::var(crate::bus_out::ENVIRONMENT).as_deref() == Ok("on")
                     && let Some(listener) = says._socket.as_mut()
                 {
                     match action::Endpoint::start(listener.lines.clone()) {

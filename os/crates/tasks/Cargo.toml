@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-robot-file = { path = "../robot-file" }
 pai-ipc = { path = "../ipc" }
 # The one checked replace of a settings file, shared with lamp-update and

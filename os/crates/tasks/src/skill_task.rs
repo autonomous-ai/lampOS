@@ -1322,7 +1322,7 @@ pub fn answer_agent(
     runner: &dyn Runner,
     agent: &Agent<'_>,
 ) -> Value {
-    let switch = |name: &str| self::on(std::env::var(name).ok().as_deref());
+    let switch = |name: &str| self::on(pai_env::var(name).ok().as_deref());
     let writes = switch(crate::hermes_config::AGENT_SERVICES_SWITCH);
     answer_for(line, writes, skills, tokens, runner, agent)
 }
@@ -3083,7 +3083,7 @@ impl HarnessRunner {
             retry: WAIT_RETRY,
             lost_look: LOST_START_LOOK,
             answer_wait: ANSWER_WAIT,
-            default_agent: std::env::var(DEFAULT_AGENT_SWITCH).is_ok_and(|value| value == "on"),
+            default_agent: pai_env::var(DEFAULT_AGENT_SWITCH).is_ok_and(|value| value == "on"),
             wrappers: Some(PathBuf::from(AGENT_WRAPPERS)),
             agent_ns: Some(PathBuf::from(AGENT_NS)),
             login: Some(LoginLookup::lamp(home)),
@@ -4776,7 +4776,7 @@ impl HandOvers {
         // skill-start launcher's fence.
         runner.gateway_net = Some(PathBuf::from(crate::skill_start::LAUNCHER));
         let runner = std::sync::Arc::new(runner);
-        let keys = crate::skill_keys::on(std::env::var(crate::skill_keys::SWITCH).ok().as_deref());
+        let keys = crate::skill_keys::on(pai_env::var(crate::skill_keys::SWITCH).ok().as_deref());
         if keys {
             eprintln!(
                 "[lamp-tasks] skill task: a skill's keys on (LAMP_SKILL_SECRETS=on): a run is given the ones added in the app, in an environment file read once"
@@ -4791,8 +4791,8 @@ impl HandOvers {
             // its fresh folder.
             work: Some(HermesRunner::lamp(home).folder),
             caller: skill_caller(
-                std::env::var(SKILL_CALLER).ok().as_deref(),
-                std::env::var(crate::skill_run::CONTAINER_ENV)
+                pai_env::var(SKILL_CALLER).ok().as_deref(),
+                pai_env::var(crate::skill_run::CONTAINER_ENV)
                     .ok()
                     .as_deref(),
             ),

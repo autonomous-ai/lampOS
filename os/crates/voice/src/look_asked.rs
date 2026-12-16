@@ -28,7 +28,7 @@ pub const ENVIRONMENT: &str = "LAMP_LOOK_ASKED_FORCED";
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A pattern over a clause's words, matched whole, with backtracking.

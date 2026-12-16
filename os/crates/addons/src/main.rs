@@ -22,7 +22,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err(HELP.into()),
     }
     let mut config = Config::default();
-    let mut enabled = std::env::var(ENVIRONMENT).as_deref() == Ok("on");
+    let mut enabled = pai_env::var(ENVIRONMENT).as_deref() == Ok("on");
     let mut seen = std::collections::BTreeSet::new();
     while let Some(arg) = args.next() {
         if !seen.insert(arg.clone()) {

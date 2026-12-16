@@ -2991,8 +2991,8 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     // not there (#1940). A failure is said, and the start goes on to refuse
     // or run as before.
     match crate::second_config::place_product_if_missing(
-        std::env::var_os(second::ROUTE_ENV).as_deref(),
-        std::env::var_os(crate::second_config::SECOND_CONFIG_ENV).as_deref(),
+        pai_env::var_os(second::ROUTE_ENV).as_deref(),
+        pai_env::var_os(crate::second_config::SECOND_CONFIG_ENV).as_deref(),
     ) {
         Ok(true) => eprintln!(
             "lamp-voice: the second route's configuration was missing: placed the product's at {} (install's own)",
@@ -3167,7 +3167,7 @@ fn run_source(
     // never clears the reminders' clips: the voice's start does (#8894).
     if lifetime.continuous() {
         crate::reminders::clear_clips_without_speech(
-            std::env::var(crate::reminders::SPEAK_VARIABLE)
+            pai_env::var(crate::reminders::SPEAK_VARIABLE)
                 .ok()
                 .as_deref(),
             &crate::ring_clips::Clips::at_dir(),
@@ -6522,7 +6522,7 @@ fn conversation_with_gate_inner(
     // (`LAMP_PHOTO_FACES=on`, #1968): the eyes' socket, and when they were
     // last asked whether one is here.
     let photo_faces = (lifetime.continuous() && crate::photo_faces::on())
-        .then(|| std::env::var_os(crate::known_faces::ENVIRONMENT))
+        .then(|| pai_env::var_os(crate::known_faces::ENVIRONMENT))
         .flatten()
         .map(|socket| crate::photo_faces::Watch::start(PathBuf::from(socket)));
     // Whether someone is at the lamp, when the eyes keep a presence file
@@ -6640,7 +6640,7 @@ fn conversation_with_gate_inner(
     // Told at the first pause of a second, not after 15 s with no turn
     // (#560, `LAMP_TASK_NEWS_AT_PAUSE=on`).
     let news_at_pause = crate::task_news::at_pause(
-        std::env::var(crate::task_news::AT_PAUSE_ENVIRONMENT)
+        pai_env::var(crate::task_news::AT_PAUSE_ENVIRONMENT)
             .ok()
             .as_deref(),
     );
@@ -15108,7 +15108,7 @@ fn skill_sound_now(gates: SoundGates<'_>, says: &crate::say::Says) -> crate::say
 /// worker's `--skills-dir` and so `made_run::ran_by` use), on a thread of
 /// its own. Nothing without the folder: no run could have been asked.
 fn stop_made_run(why: &'static str) {
-    let Some(folder) = std::env::var_os(crate::tools::SKILLS_ENVIRONMENT)
+    let Some(folder) = pai_env::var_os(crate::tools::SKILLS_ENVIRONMENT)
         .map(std::path::PathBuf::from)
         .filter(|folder| folder.is_absolute())
     else {

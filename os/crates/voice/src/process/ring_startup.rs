@@ -136,7 +136,7 @@ impl Worker {
             return Self::ring_not_on_this_os(on_wait);
         }
         Self::spawn_optional_ring_reading(executable, directory, parent, extra, on_wait, |name| {
-            std::env::var_os(name)
+            pai_env::var_os(name)
         })
     }
 

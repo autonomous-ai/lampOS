@@ -5860,7 +5860,7 @@ fn direct_start_one(config: &Config, stop: Arc<AtomicBool>, engine: EngineKind) 
         return false;
     };
     let mut direct = crate::direct::Direct::new(session, stop);
-    let stuck = std::env::var(crate::direct::STUCK_SWITCH).ok();
+    let stuck = pai_env::var(crate::direct::STUCK_SWITCH).ok();
     if let Some(after) = crate::direct::stuck_after_of(stuck.as_deref()) {
         eprintln!(
             "tasks: direct: a quiet {name} run is checked for stuck after {} s ({}), a running tool after {} s",
@@ -6052,7 +6052,7 @@ pub fn serve<C: Clock>(
     // lamp with no Harness program (#6849 starts the part there) neither
     // sweeps leftover runs nor reads Harness as absent; nothing changes.
     if crate::skill_task::on(
-        std::env::var(crate::skill_task::DEFAULT_AGENT_SWITCH)
+        pai_env::var(crate::skill_task::DEFAULT_AGENT_SWITCH)
             .ok()
             .as_deref(),
     ) && let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
@@ -6071,7 +6071,7 @@ pub fn serve<C: Clock>(
     let own_settings = openclaw_on && pai_agent_gateway::openclaw::sim_token().is_none();
     let openclaw = lamp_side.as_ref().filter(|_| own_settings).map(|side| {
         let skills = crate::openclaw_config::skills_on(
-            std::env::var(crate::openclaw_config::SKILLS_SWITCH)
+            pai_env::var(crate::openclaw_config::SKILLS_SWITCH)
                 .ok()
                 .as_deref(),
         );
@@ -6430,7 +6430,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     // read, each tool call's number and name also go to its task's work
     // record (#7930).
     let reader = crate::steps::Steps::new(crate::steps::roots(
-        std::env::var(crate::steps::STATE_SETTING).ok().as_deref(),
+        pai_env::var(crate::steps::STATE_SETTING).ok().as_deref(),
     ));
     // `tasks/step` is declared at its first step, so a lamp whose steps are
     // never read outside monitor mode.

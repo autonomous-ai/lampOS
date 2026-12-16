@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Replay installed-name changes in a clean checkout. Default checks, --plan previews."""
+import argparse
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+from rename_records import is_record
+
+HERE = Path(__file__).resolve()
+ROOT = HERE.parents[2]
+MAP = HERE.with_suffix(".json")
+PRODUCT = "os/deploy/product/"
+UPDATE = "os/crates/update/"
+GENERATORS = {UPDATE + "src/" + stem + ".rs" for stem in (
+    "tap_install", "hermes_gateway", "openclaw_install")}
+UNIT_SUFFIXES = (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf")
+FROZEN = ("robots/lamp/rootfs/etc/systemd/system/sysinit.target.wants/led-boot.service",
+          "os/crates/update/", "os/crates/msgs/src/harness_hold.rs",
+          "os/crates/pai-env/", "os/docs/verification/",
+          "os/vendor/", "os/third_party/", PRODUCT + "settings/update.env")
+
+
+def git(root, *args):
+    return subprocess.check_output(["git", *args], cwd=root)
+
+
+def tokens(mapping):
+    # Longest first. Never match a shorter program inside an unrelated dashed name.
+    names = "|".join(map(re.escape, sorted(mapping, key=lambda s: (-len(s), s))))
+    return re.compile(r"(?<![\w-])(" + names + r")(?![\w-])")
+
+
+class Replay:
+    def __init__(self, data):
+        if data["version"] != 1:
+            raise ValueError("unknown installed-name map")
+        self.programs = data["program"]
+        self.units = data["unit"]
+        self.data_helpers = data["helper"]
+        self.retain = set(data["retain"])
+        self.names = {}
+        for kind in ("program", "unit", "topic", "type", "helper"):
+            for old, new in data[kind].items():
+                if old in self.names or new in self.names.values() or old.startswith("lamp-update"):
+                    raise ValueError(f"invalid or duplicate {kind}: {old}")
+                self.names[old] = new
+        if self.names.keys() & set(self.names.values()):
+            raise ValueError("chained rules are not replayable")
+        self.match = tokens(self.names)
+        self.accounts = data["account"]
+        self.roots = data["path"]
+        self.paths = re.compile(r"(?<![\w/])(" + "|".join(
+            map(re.escape, sorted([*data["keep_path"], *self.roots], key=len, reverse=True))
+        ) + r")(?![\w-])")
+        self.settings = data["setting_prefix"]
+
+    def destination(self, path):
+        parts = path.split("/")
+        if path.startswith("os/crates/") and parts[3:5] == ["src", "bin"] and len(parts) > 5:
+            stem = parts[5].removesuffix(".rs")
+            if stem in self.programs:
+                parts[5] = self.programs[stem] + parts[5][len(stem):]
+        for i, part in enumerate(parts):
+            base = part.removesuffix(".d")
+            if base in self.units or base in self.data_helpers:
+                parts[i] = self.names[base] + part[len(base):]
+        return "/".join(parts)
+
+    def rewrite(self, path, text):
+        if path.startswith(UPDATE) and path not in GENERATORS:
+            # Keep old-layout behavior in the updater. Its compile-time inputs
+            # must still point to actual files in the new source checkout.
+            return re.sub(r"(deploy/(?:product|units|lamp-[0-9a-f]{4})/)([\w@.-]+)",
+                          lambda m: m[1] + self.names.get(m[2], m[2]), text)
+        if path == "sdk/bridge/Cargo.toml":
+            # Keep the package and library selector stable. Only its binary is installed.
+            before, sep, after = text.partition("[[bin]]")
+            return before + sep + self.match.sub(lambda m: self.names[m[0]], after)
+        if path == "os/deploy/package-binaries.json":
+            # This never-built cache sentinel would make the new layout mixed.
+            text = text.replace('"lamp-apps", ', '')
+            text = re.sub(r'Every lamp-\* binary.*? core:', 'Workspace executables. core:', text)
+            text = re.sub(r' lamp-apps \(development\).*? lamp-bridge \(core\)',
+                          ' lamp-bridge (optional)', text)
+        text = self.paths.sub(lambda m: self.roots.get(m[0], m[0]), text)
+        text = re.sub(r"(/run/|/var/lib/|%S/|(?:Runtime|State)Directory=)lampos-(?!update\b)",
+                      r"\1pai-", text)
+        text = re.sub(r"(?<![\w-])lampapp-", "paiapp-", text)
+        text = re.sub(r"(?<![\w-])lamp-(app(?:-net)?)@", r"pai-\1@", text)
+        if path.endswith(UNIT_SUFFIXES) or path in GENERATORS:
+            text = text.replace("ConfigurationDirectory=lampOS/", "ConfigurationDirectory=pai/")
+            text = text.replace("/.local/share/lampOS-", "/.local/share/pai-")
+            text = re.sub(r"(?m)^SyslogIdentifier=lamp-(?!update)", "SyslogIdentifier=pai-", text)
+            text = re.sub(r"(?m)(--forget-group |_(?:USER|GROUP)=)lampos$", r"\1pai", text)
+            # Restrict bare account words to account fields and tmpfiles, never URLs.
+            text = re.sub(r"(?m)^((?:User|Group|SupplementaryGroups|SocketGroup|SocketUser)=)"
+                          r"(lampos(?:-memory)?)$", lambda m: m[1] + self.accounts[m[2]], text)
+            if path.endswith("/lampos.conf"):
+                text = re.sub(r"(?<= )lampos(?:-memory)?(?= )",
+                              lambda m: self.accounts[m[0]], text)
+        if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
+            text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
+        text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
+        text = re.sub(r"\bCARGO_BIN_EXE_(lamp-[\w-]+)",
+                      lambda m: "CARGO_BIN_EXE_" + self.programs.get(m[1], m[1]), text)
+
+        def replace(m):
+            if m[0] == "lamp-voice" and re.search(
+                    r'(?:--channel|\bchannel|CHANNEL)["\x27]?[:=,\s"\x27]*$',
+                    text[max(0, m.start()-64):m.start()]):
+                return m[0]
+            return self.names[m[0]]
+        return self.match.sub(replace, text)
+
+
+def selected(path):
+    if path.startswith(UPDATE) and path.endswith(".rs") and not is_record(path):
+        return not path.startswith((UPDATE + "src/migration/", UPDATE + "src/rollout.rs",
+                                    UPDATE + "src/unit/activation.rs", UPDATE + "src/writer_unit.rs",
+                                    UPDATE + "src/harness_install"))
+    if is_record(path) or path.startswith(FROZEN) or Path(path).name.startswith("lamp-update"):
+        return False
+    if path.startswith("robots/"):
+        return path.endswith(UNIT_SUFFIXES + ("/lamp-journal-keep", "/lamp-ramlog-postrotate"))
+    if path.startswith(("os/crates/", "sdk/bridge/")):
+        return path.endswith((".rs", "/Cargo.toml", ".service", ".socket", ".timer"))
+    return path.startswith("os/deploy/") and path.endswith(
+        (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf", ".env", "/package-binaries.json"))
+
+
+@dataclass
+class Edit:
+    source: str
+    target: str
+    contents: bytes
+    keep: bool
+
+
+def plan(root, replay):
+    paths = git(root, "ls-files", "-z").decode().split("\0")
+    edits = []
+    destinations = set()
+    for name in filter(selected, paths):
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"expected tracked file: {name}")
+        if path.name in replay.retain:
+            paired = root / replay.destination(name)
+            if paired.exists():
+                if paired.is_symlink() or paired.read_bytes() != replay.rewrite(name, path.read_text()).encode():
+                    raise ValueError(f"retained slice differs from mapped copy: {name}")
+                continue
+        dst = replay.destination(name)
+        target = root / dst
+        if dst in destinations or (dst != name and (target.exists() or target.is_symlink())):
+            raise ValueError(f"destination collision: {dst}")
+        destinations.add(dst)
+        raw = path.read_bytes()
+        out = replay.rewrite(name, raw.decode()).encode()
+        if name != dst or raw != out:
+            edits.append(Edit(name, dst, out, path.name in replay.retain))
+    return edits
+
+
+def apply(root, edits):
+    if not edits:
+        return
+    if git(root, "status", "--porcelain", "--untracked-files=no"):
+        raise ValueError("apply needs a clean index and tracked tree")
+    for edit in edits:
+        out = root / edit.target
+        if edit.source != edit.target:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            if not edit.keep:
+                git(root, "mv", "--", edit.source, edit.target)
+        out.write_bytes(edit.contents)
+        if edit.keep:
+            git(root, "add", "--", edit.target)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true")
+    mode.add_argument("--plan", action="store_true")
+    parser.add_argument("--root", type=Path, default=ROOT, help="checkout for branch replay")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    if Path(git(root, "rev-parse", "--show-toplevel").decode().strip()).resolve() != root:
+        parser.error("expected repository root")
+    edits = plan(root, Replay(json.loads(MAP.read_text())))
+    for edit in edits:
+        print(edit.source if edit.source == edit.target else f"{edit.source} -> {edit.target}")
+    print(f"{len(edits)} files", file=sys.stderr)
+    if args.apply:
+        apply(root, edits)
+    return int(bool(edits) and not (args.apply or args.plan))
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        sys.exit(str(exc))

@@ -284,9 +284,9 @@ impl Unfenced {
     /// [`Unfenced::asked`] of this process's environment.
     pub fn from_env() -> Option<Self> {
         Self::asked(
-            std::env::var(FENCE_SWITCH).ok().as_deref(),
-            std::env::var(CONTAINER_ENV).ok().as_deref(),
-            std::env::var_os(KEY_FILE_ENV),
+            pai_env::var(FENCE_SWITCH).ok().as_deref(),
+            pai_env::var(CONTAINER_ENV).ok().as_deref(),
+            pai_env::var_os(KEY_FILE_ENV),
         )
     }
 

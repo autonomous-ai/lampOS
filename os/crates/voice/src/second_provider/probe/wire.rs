@@ -982,8 +982,8 @@ fn prepare(
     routes: &Routes,
 ) -> io::Result<Prepared> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let tls = Arc::new(net::tls().map_err(io::Error::other)?);
     let how = |each: &str| {
         if mode.kept {
@@ -1030,7 +1030,7 @@ fn chat_targets(
 ) -> io::Result<Vec<(&'static str, Vec<Kind>)>> {
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character: Arc<str> = provider.instruction(false)?.into();
-    let actions = std::env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
+    let actions = pai_env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
         .filter(|dir| !dir.is_empty())
         .map_or_else(|| "/run/lampos-actions".into(), std::path::PathBuf::from);
     let declared = super::tools::functions(Some(actions));
@@ -1631,8 +1631,8 @@ fn socket_model() -> String {
 /// speech socket opened [`SOCKET_AHEAD`] before it, the two in turn first.
 fn run_socket(second_config: &Path, runs: u32, routes: &Routes) -> io::Result<()> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let tls = Arc::new(net::tls().map_err(io::Error::other)?);
     if config.tts_provider != TtsProvider::ElevenLabs {
         println!(

@@ -69,7 +69,7 @@ pub fn on(value: Option<&str>) -> bool {
 
 /// [`on`] for this process's environment.
 pub fn on_in_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
+    on(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// The file's bytes for `look`.

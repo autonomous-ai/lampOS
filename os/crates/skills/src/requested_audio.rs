@@ -39,7 +39,7 @@ pub fn enabled(value: Option<&str>) -> bool {
 }
 
 pub fn from_environment() -> bool {
-    enabled(std::env::var(ENVIRONMENT).ok().as_deref())
+    enabled(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Fixed checked asset, never selected by model arguments.

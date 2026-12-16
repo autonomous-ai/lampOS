@@ -30,7 +30,7 @@ pub fn on() -> bool {
     if let Some(on) = HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`on`] for this test's thread alone.
@@ -134,7 +134,7 @@ pub fn standing_on() -> bool {
     if let Some(on) = STANDING_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(STANDING_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(STANDING_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`standing_on`] for this test's thread alone.

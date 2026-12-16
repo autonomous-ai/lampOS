@@ -73,7 +73,7 @@ pub const POSTURE_ENVIRONMENT: &str = "LAMP_SEEN_POSTURE";
 impl Place {
     /// The product's, as the environment says: none when off.
     pub fn from_environment() -> Option<Self> {
-        Self::from_var(|name| std::env::var(name).ok())
+        Self::from_var(|name| pai_env::var(name).ok())
     }
 
     /// [`Place::from_environment`] with `var` as the environment.
@@ -207,7 +207,7 @@ pub const DESK_KINDS: [&str; 2] = ["desk_noticing.get", "desk_noticing.set"];
 /// The desk noticing switch's place, as the environment says: none unless
 /// `LAMP_CLOUD=on`, exactly.
 pub fn desk_from_environment() -> Option<Place> {
-    desk_from(|name| std::env::var(name).ok())
+    desk_from(|name| pai_env::var(name).ok())
 }
 
 /// [`desk_from_environment`] with `var` as the environment.

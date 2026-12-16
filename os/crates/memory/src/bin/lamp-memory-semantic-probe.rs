@@ -49,7 +49,7 @@ fn timings(model: &local::Model, file: &str, what: &str) -> Result<(), String> {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let get = |key: &str| env::var(key).map_err(|_| format!("{key} is not set"));
+    let get = |key: &str| pai_env::var(key).map_err(|_| format!("{key} is not set"));
     let dir = get(semantic::MODEL)?;
     let dir = Path::new(&dir);
     let size = |name: &str| fs::metadata(dir.join(name)).map(|m| m.len()).unwrap_or(0);

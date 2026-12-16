@@ -2186,16 +2186,16 @@ mod tests {
 
         #[test]
         fn provider_process_start() {
-            let Some(directory) = std::env::var_os("LAMP_TEST_SIGN_IN_DIRECTORY") else {
+            let Some(directory) = pai_env::var_os("LAMP_TEST_SIGN_IN_DIRECTORY") else {
                 return;
             };
-            let result = PathBuf::from(std::env::var_os("LAMP_TEST_SIGN_IN_RESULT").unwrap());
+            let result = PathBuf::from(pai_env::var_os("LAMP_TEST_SIGN_IN_RESULT").unwrap());
             let directory = PathBuf::from(directory);
-            let mode = std::env::var("LAMP_TEST_SIGN_IN_MODE").unwrap();
+            let mode = pai_env::var("LAMP_TEST_SIGN_IN_MODE").unwrap();
             let answer = if mode == "claim" {
                 // A replacement's internal continuation is never a new
                 // heard START. Only the real shared owner is contacted.
-                let id: u64 = std::env::var("LAMP_TEST_SIGN_IN_ID")
+                let id: u64 = pai_env::var("LAMP_TEST_SIGN_IN_ID")
                     .unwrap()
                     .parse()
                     .unwrap();

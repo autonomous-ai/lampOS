@@ -1168,6 +1168,7 @@ mod tests {
                 }],
                 units: Vec::new(),
                 min_updater: Some(min_updater),
+                rollout_bps: None,
                 models: Vec::new(),
                 settings,
                 image,

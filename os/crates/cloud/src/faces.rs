@@ -46,7 +46,7 @@ impl Eyes {
     /// From the environment: `None` unless the eyes' socket's path is
     /// absolute; memory's only if absolute.
     pub fn from_environment() -> Option<Self> {
-        Self::from(|name| std::env::var(name).ok())
+        Self::from(|name| pai_env::var(name).ok())
     }
 
     pub fn from(var: impl Fn(&str) -> Option<String>) -> Option<Self> {

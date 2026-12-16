@@ -73,7 +73,7 @@ pub fn command(arguments: &[String]) -> (String, u8) {
     if !may_run(rustix::process::getuid().as_raw(), &passwd) {
         return ("refused: run as root or lampos".to_owned(), 1);
     }
-    command_at(&eyes_from(|name| std::env::var(name).ok()), arguments)
+    command_at(&eyes_from(|name| pai_env::var(name).ok()), arguments)
 }
 
 /// [`command`] on `eyes`: one line, `removed: {…}` with the app's answer and

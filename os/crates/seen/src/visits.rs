@@ -8,8 +8,8 @@
 //! LAMP_EYES_VISITS=--visits on
 //! ```
 //!
-//! `lamp-eyes.service` loads it as an `EnvironmentFile=` and puts
-//! `$LAMP_EYES_VISITS` on its command line: the eyes' `--visits`,
+//! `lamp-eyes.service` loads it as an `EnvironmentFile=`. With
+//! `--visits environment` the eyes read the setting to enable
 //! `humans/familiar`, a level with no name, face or picture (the first
 //! builder's yes on #6543), once read by the gate's stranger check. The gate
 //! has none since the owner's word on #6543, and the line is kept as it was.

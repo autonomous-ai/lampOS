@@ -94,7 +94,7 @@ pub fn agent_services_on() -> bool {
     if let Some(on) = AGENT_SERVICES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(AGENT_SERVICES_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(AGENT_SERVICES_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`agent_services_on`] for this test's thread alone.
@@ -398,7 +398,7 @@ pub fn made_on() -> bool {
     if let Some(on) = MADE_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(MADE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(MADE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A made skill's code for this test's thread alone (another crate's test
@@ -1432,7 +1432,7 @@ pub fn holds_on() -> bool {
     if let Some(on) = HOLDS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(HOLDS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(HOLDS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// [`holds_on`] for this test's thread alone.

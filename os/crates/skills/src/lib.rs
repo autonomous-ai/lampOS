@@ -3942,7 +3942,7 @@ pub fn no_yes_switch_on() -> bool {
     if let Some(on) = NO_YES_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    std::env::var(pai_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT)
+    pai_env::var(pai_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on")

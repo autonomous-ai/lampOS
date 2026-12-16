@@ -60,7 +60,7 @@ static ON: OnceLock<bool> = OnceLock::new();
 static BUS: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 #[cfg(test)]

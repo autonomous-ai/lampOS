@@ -194,13 +194,13 @@ mod serve {
     }
 
     pub fn run(arguments: &Arguments) -> io::Result<()> {
-        let privacy = std::env::var("LAMP_PRIVACY_CONTROLS").ok();
+        let privacy = pai_env::var("LAMP_PRIVACY_CONTROLS").ok();
         pai_ears::bus_input::refuse_with_export(
             &arguments.device,
-            std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
+            pai_env::var("LAMP_BUS_AUDIO").ok().as_deref(),
         )?;
         pai_ears::pcm::export_enabled(
-            std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
+            pai_env::var("LAMP_BUS_AUDIO").ok().as_deref(),
             privacy.as_deref(),
         )?;
         if pai_ears::privacy::enabled(privacy.as_deref()) {
@@ -396,11 +396,11 @@ fn main() -> ExitCode {
     {
         // The bus's microphone is read on any system (a developer's computer beside lamp-sim).
         if pai_ears::bus_input::is_bus_device(&arguments.device)
-            && pai_ears::privacy::enabled(std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref())
+            && pai_ears::privacy::enabled(pai_env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref())
         {
             return match pai_ears::bus_input::refuse_with_export(
                 &arguments.device,
-                std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
+                pai_env::var("LAMP_BUS_AUDIO").ok().as_deref(),
             )
             .and_then(|()| privacy_runtime::run(&arguments))
             {

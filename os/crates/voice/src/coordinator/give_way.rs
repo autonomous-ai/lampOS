@@ -124,7 +124,7 @@ impl GiveWay {
     pub(super) fn from_environment() -> Self {
         Self {
             bus: pai_bus::Bus::from_environment().ok(),
-            tell: std::env::var(SAY_SWITCH).is_ok_and(|value| value == "on"),
+            tell: pai_env::var(SAY_SWITCH).is_ok_and(|value| value == "on"),
             ..Self::default()
         }
     }

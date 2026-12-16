@@ -16,6 +16,7 @@ name = "lamp-control"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-msgs = { path = "../msgs" }
 # The parts it routes to: light requests on the bus, the monotonic clock.
 pai-bus = { path = "../bus" }

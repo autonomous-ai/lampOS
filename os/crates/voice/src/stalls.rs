@@ -89,7 +89,7 @@ fn wait_for(recorders: Vec<JoinHandle<()>>, longest: Duration) {
 pub fn passed_on() -> Vec<(&'static str, std::ffi::OsString)> {
     [ENVIRONMENT, DIR_ENVIRONMENT]
         .into_iter()
-        .filter_map(|name| Some((name, std::env::var_os(name)?)))
+        .filter_map(|name| Some((name, pai_env::var_os(name)?)))
         .collect()
 }
 
@@ -232,11 +232,11 @@ struct On<C: Counters> {
 impl Stalls {
     /// On with `LAMP_STALLS=on`, in `LAMP_STALLS_DIR` or [`DEFAULT_DIR`].
     pub fn from_environment(role: &'static str) -> Self {
-        let dir = std::env::var_os(DIR_ENVIRONMENT)
+        let dir = pai_env::var_os(DIR_ENVIRONMENT)
             .map_or_else(|| PathBuf::from(DEFAULT_DIR), PathBuf::from);
         Self::from_value(
             role,
-            std::env::var(ENVIRONMENT).ok().as_deref(),
+            pai_env::var(ENVIRONMENT).ok().as_deref(),
             &dir,
             Kernel,
             Kernel,

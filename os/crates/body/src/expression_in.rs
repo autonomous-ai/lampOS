@@ -155,7 +155,7 @@ impl ExpressionIn {
     /// machine's boot identity can be had. Otherwise `say` is told why,
     /// once, and the body goes on without.
     pub fn from_environment(say: impl Fn(&str)) -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         let made = Bus::from_environment().and_then(|bus| {

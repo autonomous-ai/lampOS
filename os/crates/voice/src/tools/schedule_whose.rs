@@ -56,7 +56,7 @@ pub const ONE_FACE_ENVIRONMENT: &str = "LAMP_ONE_FACE_REMINDERS";
 
 /// Whether [`ONE_FACE_ENVIRONMENT`] is on.
 pub(crate) fn one_face_on() -> bool {
-    std::env::var(ONE_FACE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ONE_FACE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// What a reminders forget is told when the reminders could not go.

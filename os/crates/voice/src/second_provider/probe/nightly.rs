@@ -270,9 +270,9 @@ pub fn verdict(run: u32, step: &Step, proposed: Option<[u64; 6]>) -> String {
 
 pub fn run(second_config: &Path, runs: u32) -> io::Result<()> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     let switches = Switches::from_environment();
-    let memory = std::env::var_os(MEMORY_ENVIRONMENT)
+    let memory = pai_env::var_os(MEMORY_ENVIRONMENT)
         .filter(|path| !path.is_empty())
         .map(PathBuf::from);
     println!(
@@ -516,7 +516,7 @@ pub fn past_night<M: Memory, K: Model>(
 /// memory), in the lamp's own zone, as the voice runs it.
 pub fn run_past(second_config: &Path, past: &Past) -> io::Result<()> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     let switches = Switches::from_environment();
     let name = |day: Option<i64>| day.map_or("none".to_owned(), nightly::day_name);
     println!(

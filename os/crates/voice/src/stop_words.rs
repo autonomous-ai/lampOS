@@ -120,7 +120,7 @@ impl Source {
 
 /// What the stop words hear, as the environment asks.
 pub fn source() -> Source {
-    source_for(std::env::var(SOURCE_ENVIRONMENT).ok().as_deref())
+    source_for(pai_env::var(SOURCE_ENVIRONMENT).ok().as_deref())
 }
 
 fn source_for(value: Option<&str>) -> Source {
@@ -304,7 +304,7 @@ pub const BACKCHANNEL_ENVIRONMENT: &str = "LAMP_BACKCHANNEL_HOLDS";
 
 /// Whether the environment asks for backchannels to be held.
 pub fn holds_backchannels() -> bool {
-    std::env::var(BACKCHANNEL_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(BACKCHANNEL_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// With a delayed commit, the longest a commit waits for its
@@ -1456,7 +1456,7 @@ impl StopWords {
 /// printed.
 pub fn stt_check(config: &std::path::Path, wav: &std::path::Path) -> io::Result<()> {
     let config = crate::second_config::load_from_path(config)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     let mut reader = hound::WavReader::open(wav).map_err(io::Error::other)?;
     let spec = reader.spec();
     if (
@@ -1810,7 +1810,7 @@ pub const AUDIO_ENVIRONMENT: &str = "LAMP_STOP_WORDS_AUDIO";
 pub const COUNTS_ENVIRONMENT: &str = "LAMP_STOP_WORDS_COUNTS";
 
 fn counts_path() -> Option<std::path::PathBuf> {
-    std::env::var_os(COUNTS_ENVIRONMENT)
+    pai_env::var_os(COUNTS_ENVIRONMENT)
         .map(std::path::PathBuf::from)
         .filter(|path| path.is_absolute())
 }
@@ -2929,7 +2929,7 @@ mod tests {
         // Without a path, nothing is kept or written.
         let mut quiet =
             StopWords::always(Box::new(Scripted(Arc::new(Mutex::new(Script::default())))));
-        assert!(quiet.counts.is_none() || std::env::var_os(COUNTS_ENVIRONMENT).is_some());
+        assert!(quiet.counts.is_none() || pai_env::var_os(COUNTS_ENVIRONMENT).is_some());
         quiet.block(true, true, false, None, None, 10_000, &block(1));
         std::fs::remove_dir_all(dir).unwrap();
     }

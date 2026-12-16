@@ -617,6 +617,49 @@ fn a_finite_service_stops_and_releases_its_owner() {
     assert_eq!(s.ask(json!({"op":"status"}))["items"], 0);
 }
 #[test]
+fn installed_zone_prefers_the_current_key_and_accepts_an_old_file() {
+    for (current, legacy, fallback) in [
+        (None, "Bad/Zone", true),
+        (Some("Etc/UTC"), "Bad/Zone", false),
+        (Some("Bad/Zone"), "Etc/UTC", true),
+    ] {
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-schedule"));
+        command.env_clear().env(concat!("LAMP_", "ZONE"), legacy);
+        if let Some(zone) = current {
+            command.env("PAI_ZONE", zone);
+        }
+        let output = output_of(
+            command
+                .args([
+                    "serve",
+                    "--enable",
+                    "--trust-clock",
+                    "--boot-id",
+                    "zone-test",
+                    "--zone",
+                    "environment",
+                    "--run-for-ms",
+                    "30",
+                    "--dir",
+                ])
+                .arg(root.path().join("data"))
+                .arg("--socket")
+                .arg(root.path().join("run/s.sock"))
+                .arg("--bus-root")
+                .arg(root.path().join("b")),
+        );
+        assert!(output.status.success(), "{current:?}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            stderr.contains("Bad/Zone is not a zone"),
+            fallback,
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
 fn cli_default_off_does_not_require_a_clock_or_touch_paths() {
     let root = tempfile::tempdir().unwrap();
     let output = output_of(

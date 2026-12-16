@@ -53,7 +53,7 @@ pub const FIRST_WORDS_ENVIRONMENT: &str = "LAMP_FIRST_WORDS";
 
 /// Whether the voice's environment says `kept`.
 pub fn first_words_kept() -> bool {
-    std::env::var(FIRST_WORDS_ENVIRONMENT).ok().as_deref() == Some("kept")
+    pai_env::var(FIRST_WORDS_ENVIRONMENT).ok().as_deref() == Some("kept")
 }
 
 /// With first words kept, how far back a yield's request may begin: 1.6 s,

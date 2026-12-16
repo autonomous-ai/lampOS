@@ -21,7 +21,7 @@ pub const SHUTDOWN_HOLD_MOST_US: u64 = 15_000_000;
 
 /// Whether [`SHUTDOWN_SWITCH`] is on in this process's environment.
 pub fn shutdown_switched_on() -> bool {
-    std::env::var(SHUTDOWN_SWITCH).as_deref() == Ok("on")
+    pai_env::var(SHUTDOWN_SWITCH).as_deref() == Ok("on")
 }
 
 /// Whether a primary-button hold of `held_us` asks to turn the lamp off:

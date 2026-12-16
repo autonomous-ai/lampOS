@@ -115,7 +115,7 @@ pub fn next_week_on() -> bool {
     if NEXT_WEEK_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *NEXT_WEEK_ON.get_or_init(|| std::env::var(NEXT_WEEK_ENVIRONMENT).ok().as_deref() == Some("on"))
+    *NEXT_WEEK_ON.get_or_init(|| pai_env::var(NEXT_WEEK_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`next_week_on`] on or off for the calling test's thread alone.

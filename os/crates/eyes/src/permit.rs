@@ -642,7 +642,7 @@ mod tests {
     #[test]
     #[ignore = "a bench: run by hand or by the lamp kit"]
     fn grant_latency() {
-        let pairs: usize = std::env::var("LAMP_GRANT_BENCH_N")
+        let pairs: usize = pai_env::var("LAMP_GRANT_BENCH_N")
             .ok()
             .and_then(|n| n.parse().ok())
             .unwrap_or(500);

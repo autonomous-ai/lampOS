@@ -626,7 +626,7 @@ mod tests {
     /// print of length one.
     #[test]
     fn a_photo_is_printed_with_the_pinned_models_when_present() {
-        let Some(models) = std::env::var_os("LAMP_EYES_MODELS") else {
+        let Some(models) = pai_env::var_os("LAMP_EYES_MODELS") else {
             return;
         };
         let models = std::path::PathBuf::from(models);
@@ -651,7 +651,7 @@ mod tests {
             print_of(b"not a picture", &detector, &recogniser),
             Err(NotTaken::Unreadable)
         );
-        if let Some(photo) = std::env::var_os("LAMP_FACE_PHOTO") {
+        if let Some(photo) = pai_env::var_os("LAMP_FACE_PHOTO") {
             let print = print_of(&std::fs::read(photo).unwrap(), &detector, &recogniser).unwrap();
             let length: f32 = print.iter().map(|v| v * v).sum::<f32>().sqrt();
             assert!((length - 1.0).abs() < 1e-3);

@@ -34,8 +34,8 @@ pub fn gates(cloud: Option<&str>, secrets: Option<&str>) -> bool {
 /// `lamp-services`' admin socket, with the switch; none without it.
 pub fn product() -> Option<PathBuf> {
     gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
     )
     .then(|| PathBuf::from(crate::services::ADMIN_SOCKET))
 }

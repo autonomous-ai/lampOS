@@ -949,7 +949,7 @@ impl BusOut {
     /// A bus that cannot is said once by `say` and the body goes on
     /// without.
     pub fn from_environment(say: impl FnOnce(&str)) -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         match Bus::from_environment().and_then(|bus| Self::on(&bus)) {

@@ -71,7 +71,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    let mut enable = on(std::env::var(ENVIRONMENT).ok().as_deref());
+    let mut enable = on(pai_env::var(ENVIRONMENT).ok().as_deref());
     let mut store = PathBuf::from(store::DIR);
     let mut run = PathBuf::from("/run/lampos-services");
     let mut run_calls_on = false;
@@ -109,12 +109,12 @@ fn main() -> ExitCode {
         say("no backend link: OAuth links are used until they expire, never renewed");
     }
     // A made skill's reads (#5288): lamp-skills may call, for service_read.
-    let skill_reads = on(std::env::var(SKILL_READS_ENVIRONMENT).ok().as_deref());
+    let skill_reads = on(pai_env::var(SKILL_READS_ENVIRONMENT).ok().as_deref());
     if skill_reads {
         say("a made skill's reads on: lamp-skills may read, never write");
     }
     // A made skill's approved write (#6066): lamp-skills may send it.
-    let skill_writes = on(std::env::var(skill_writes::ENVIRONMENT).ok().as_deref());
+    let skill_writes = on(pai_env::var(skill_writes::ENVIRONMENT).ok().as_deref());
     if skill_writes {
         say("a made skill's writes on: lamp-skills may send each write the owner said yes to");
     }
@@ -123,8 +123,7 @@ fn main() -> ExitCode {
     say("a skill run's services on: lamp-control may read, or prepare a write for a spoken yes");
     // An uploaded skill's keys given in the app (LAMP_SKILL_SECRETS):
     // kept here, and asked for by lamp-tasks for a run.
-    let skill_secrets =
-        skill_secrets::on(std::env::var(skill_secrets::ENVIRONMENT).ok().as_deref());
+    let skill_secrets = skill_secrets::on(pai_env::var(skill_secrets::ENVIRONMENT).ok().as_deref());
     if skill_secrets {
         say("a skill's keys on: kept from the app, given to its run by lamp-tasks alone");
     }

@@ -175,7 +175,7 @@ pub fn on_from(value: Option<&str>) -> bool {
 
 /// Whether the switch is on in this process's environment.
 pub fn on() -> bool {
-    on_from(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_from(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether a due timer or reminder is rung from its clip now: the switch

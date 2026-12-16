@@ -572,7 +572,9 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: artifact provenance regression (offline, disposable Cargo workspace)
-        run: python3 -B -I .github/scripts/lampos-publish-artifact-test.py
+        run: |
+          python3 -B -I .github/scripts/lampos-publish-artifact-test.py
+          python3 -B -I .github/scripts/lampos-publish-proof-test.py
       - name: stable promotion tests (offline, disposable test key)
         run: cargo test --locked --manifest-path .github/tools/lampos-promote/Cargo.toml
       # As the build job: a train's pull request restores only lamp-voice's cache (#6556).
@@ -672,6 +674,8 @@ jobs:
       # checks against the commit it publishes (#6556). Not in SHA256SUMS: not a binary.
       - name: record the tested tree
         run: git rev-parse 'HEAD^{tree}' > os/arm64-out/TREE
+      - name: check the tested tree, Cargo export and package classification before reuse
+        run: python3 -IB .github/scripts/lampos-publish-proof.py os/arm64-out
       - uses: actions/upload-artifact@v4
         # A bad route from the Studio crawled at 9 KB/s once: fail in minutes, not at the job's 90.
         timeout-minutes: 10

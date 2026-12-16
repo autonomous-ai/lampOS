@@ -732,7 +732,7 @@ pub fn by_default_on(value: Option<&str>) -> bool {
 /// [`NOTICING_BY_DEFAULT`] as this process's environment says it: the one
 /// place the switch is read, so every reader takes the same default.
 pub fn noticing_by_default() -> bool {
-    by_default_on(std::env::var(NOTICING_BY_DEFAULT).ok().as_deref())
+    by_default_on(pai_env::var(NOTICING_BY_DEFAULT).ok().as_deref())
 }
 
 /// Health and crash reports with no record of a person's answer: on. The
