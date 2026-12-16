@@ -82,6 +82,12 @@ trỏ đến cùng một thư mục. Việc kiểm tra cgroup không thay đổi
 
 ## Token cho skill run
 
+Trong một phiên bản, script cũ có thể kết nối qua
+`/run/lampos-control/control.sock`. Cả môi trường chạy trực tiếp lẫn qua
+gateway chỉ liên kết tệp này trong `/run` riêng. Hai đường dẫn dùng cùng
+một mã cho lần chạy và không mở socket quản trị. Đèn ảo tạo liên kết
+tương tự trong ảnh hệ thống cho lần chạy không có vùng gắn kết riêng.
+
 Khi cấp token (`mint`, #6304, `task_yes::KeptYes`), `pai-control` tự băm
 thư mục `/var/lib/pai/skills/<skill>`, hoặc, với tên không có ở đó, thư
 mục của skill được đẩy lên `/var/lib/pai/skills-dev/<skill>`

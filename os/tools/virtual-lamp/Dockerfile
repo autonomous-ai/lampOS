@@ -173,7 +173,10 @@ RUN mkdir -p /var/lib/pai/voice/tts-cache /var/lib/pai/consent && chmod 0777 /va
 # runtime folder, a link into the lamp's own folder as the others below.
 COPY os/crates/tasks/script-helper/src/lampos /usr/local/lib/pai/sdk-python/lampos
 COPY os/crates/tasks/script-helper/runtime/websockets /usr/local/lib/pai/sdk-python/websockets
-RUN ln -s /tmp/lampos-run-control /run/pai-control
+# Unfenced virtual runs get the same file-only alias as the product fences.
+RUN ln -s /tmp/lampos-run-control /run/pai-control \
+ && mkdir /run/lampos-control \
+ && ln -s /run/pai-control/control.sock /run/lampos-control/control.sock
 # The lamp's own zone: its parts read /etc/localtime, never TZ, so the entrypoint points this link at the zone the launcher gave (quiet hours then
 # follow your clock, as on a lamp that was set up).
 RUN ln -sfn /tmp/lampos-localtime /etc/localtime

@@ -340,6 +340,12 @@ A skill that carries code (a `do.task` run, pai-tasks) reaches the lamp's hardwa
 
 (#8157, #8180) `{"mint": {"try": [GRANTS...], "run": RUN_ID}}` mints a draft's run before it is kept, as the skill `make-try`, marked tried. Its grants are the draft's own, each once, the camera and the microphone among them (#8180: a try has its declared grants, as its run); `net` is dropped (no token's grant: pai-tasks gives the try its own way out), and `skills` refuses the mint (`task_yes::try_grants_of`). Each op of a tried run is done live within its grants, exactly as a skill run's, but for its `say`: nothing is stubbed or refused for being a try, `service.write` goes on to pai-services (off when linked services are off, as any run's), and the notes it keeps stay after it ends. Its `say` (exact or rephrased) is the one op not sent on: the voice holds a voice make's turn open until the make answers, and the make waits on its try, so a line sent to the voice would wait on itself until the try's 30 s kill. Its words are checked as any `say`'s (words, no control characters, at most `SAY_MAX_BYTES`, the voice's `MOST_WORDS_BYTES`), so a line the voice would refuse is refused and not counted; a taken one is answered at once, `{"to": "make"}`, with its `done` `finished`, and counted with its words (`Parts::say_tried`), so the person hears them after the make, in its tried line. Never said live, it is not held to the lamp's quiet hours (#9899); the try's `sound` and `turn.start` are.
 
+For one release, installed scripts can also connect to the literal path
+`/run/lampos-control/control.sock`. Direct runs and gateway runs link only
+this file inside their private `/run`. Both paths require the same one-run
+token. Neither exposes the admin socket. The virtual lamp creates the same
+file link in its image for runs without a private mount namespace.
+
 ### The control socket, the SDKs' side (`Lamp.local`)
 
 A skill's script on the lamp connects with the SDK, not by hand. `Lamp.connect()` does it too: with no pairing and no
