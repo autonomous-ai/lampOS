@@ -584,7 +584,7 @@ It prints:
 pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
 ```
 
-With `pai sim`, a push stores the folder. Only the first output line appears.
+With `pai sim`, the second line of the push output explains that the simulator stores the skill but cannot run it.
 You can list or remove the skill, but trying to run it returns `ok: false`.
 An exit code of zero means the service replied. Check `ok` to see whether it accepted
 the request. Use a real robot or the [full virtual lamp](../../os/crates/sim/README.md#without-a-build-or-docker)
