@@ -30,7 +30,7 @@ People are starting to call this agentic robotics. PhysicalAI makes it simple, a
 curl -LsSf https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/sdk/start.sh | sh
 ```
 
-## Try it
+## No robot? Use the simulator
 
 ```sh
 pai sim --background     # a simulated robot, no hardware
@@ -87,7 +87,7 @@ robot.close();
 
 `pai sim stop` ends the simulator.
 
-## Connect your robot
+## Have a robot? Connect it
 
 Same network, SDK bridge on. On the desk lamp: in the app, **</> → Connect SDK**.
 
@@ -97,7 +97,7 @@ export ROBOT=lamp-1a2b.local
 pai doctor                     # check the connection
 ```
 
-On a Mac, allow your terminal under Privacy & Security > Local Network.
+Then run the same commands. On a Mac, allow your terminal under Privacy & Security > Local Network.
 
 ## Key concepts
 
