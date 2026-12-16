@@ -143,6 +143,11 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Trước khi ghi, trình cài đối chiếu cấu hình chân của Controls với cả bốn
+dịch vụ đọc tín hiệu. Khi cập nhật, tên Controls xác định nhóm dịch vụ,
+cấu hình chân, tệp ghi đè, bus mặc định và đường dẫn hiệu chuẩn. Tệp ghi
+đè có thể đổi cách xử lý chạm sẽ chặn chuyển bản.
+
 Trình cài đặt ghi trang thiết lập và kế hoạch đặt lại vào `/etc/pai/setup`.
 Cả hai dùng dấu `/var/lib/pai-setup/done`. Khi đặt lại, hệ thống dừng
 `pai.target` trước khi xóa dữ liệu ở các kho mới. Trong lúc chuyển đổi,

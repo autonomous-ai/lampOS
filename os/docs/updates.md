@@ -4543,6 +4543,11 @@ leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
 
+Install checks the new Controls pins against all four shipped readers
+before writing anything. Ordinary updates select the reader family from
+Controls and keep its pins, drop-ins, bus defaults and calibration paths
+together. A local override that can change touch delivery blocks the switch.
+
 The installer writes the setup page and reset plan under `/etc/pai/setup`.
 Both use `/var/lib/pai-setup/done`. Reset stops `pai.target` before wiping
 the renamed stores. During cutover the updater checks both setup journals.

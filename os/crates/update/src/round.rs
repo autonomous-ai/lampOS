@@ -1393,7 +1393,7 @@ impl Run<'_, '_> {
         if self
             .setting_writes
             .iter()
-            .any(|path| path == crate::head_touch::PINS)
+            .any(|path| crate::head_touch::is_pins(path))
             && crate::head_touch::active_pins(
                 &self.config.root,
                 &self.config.on(&self.config.units),
@@ -1401,10 +1401,14 @@ impl Run<'_, '_> {
             )
             .map_err(Outcome::Refused)?
             .as_deref()
-                == Some(crate::head_touch::PINS)
+            .is_some_and(crate::head_touch::is_pins)
             && !changes.iter().any(|change| {
-                change.unit == "lamp-controls.service"
-                    && models::reads(&change.after, crate::head_touch::PINS)
+                matches!(
+                    change.unit.as_str(),
+                    "lamp-controls.service" | "pai-controls.service"
+                ) && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                    .iter()
+                    .any(|path| models::reads(&change.after, path))
             })
         {
             return Err(Outcome::Refused(
@@ -3294,12 +3298,16 @@ impl Run<'_, '_> {
         // Head pins depend on the candidate units; other settings retain
         // their established apply-before-units ordering.
         let head_pins = changes.iter().any(|change| {
-            change.unit == "lamp-controls.service"
-                && models::reads(&change.after, crate::head_touch::PINS)
+            matches!(
+                change.unit.as_str(),
+                "lamp-controls.service" | "pai-controls.service"
+            ) && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                .iter()
+                .any(|path| models::reads(&change.after, path))
         }) && self
             .setting_writes
             .iter()
-            .any(|path| path == crate::head_touch::PINS);
+            .any(|path| crate::head_touch::is_pins(path));
         if head_pins && let Err(why) = self.write_changes(&changes) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
@@ -4180,7 +4188,9 @@ impl Run<'_, '_> {
             // Controls may have read the candidate pins after a reboot even
             // when its binary and unit never changed. Reload restored pins.
             let head_pins_to_restore = journal.settings
-                && models::reads(&text, crate::head_touch::PINS)
+                && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                    .iter()
+                    .any(|path| models::reads(&text, path))
                 && apply::wrote(self.records.folder(), journal.build.sequence);
             if now.is_ok_and(|now| now == text)
                 && link_as_was
