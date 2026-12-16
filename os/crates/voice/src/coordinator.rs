@@ -9630,11 +9630,16 @@ fn conversation_with_gate_inner(
                 capture_gap.dropped += 1;
                 continue;
             }
-            if let Some(gap) = capture_gap.ended(last_capture, frame.read_completed_at_us) {
-                // An utterance the gap cut into is abandoned on the next
-                // pass, as a hand Stop abandons one: the model is never
-                // answered over a hole in what it heard.
-                gap_cut_utterance |= !admission.idle_for_reminder() && !gap_cancelled;
+            if let Some(gap) = capture_gap.before_frame(last_capture, frame.read_completed_at_us) {
+                // A slow read can break continuity before the lease expires.
+                // Defer to the same cancellation as a worker-reported gap.
+                // Even this first fresh frame must not enter the old stream.
+                if !admission.idle_for_reminder() && !gap_cancelled {
+                    gap_cut_utterance = true;
+                    capture_gap.dropped += 1;
+                    continue;
+                }
+                capture_gap = CaptureGap::default();
                 gap_cancelled = false;
                 // Start listening afresh after it, unless an utterance it cut
                 // is still waiting for its end.
@@ -18593,21 +18598,19 @@ impl std::fmt::Display for EndedGap {
 }
 
 impl CaptureGap {
-    /// A frame on time arrived, read at `read_at`. If the one before it was
-    /// read a lease or more earlier, or late frames were dropped since, a
-    /// gap has just ended.
-    fn ended(&mut self, previous: Option<u64>, read_at: u64) -> Option<EndedGap> {
+    /// Freshness limits the age of one frame. Continuity limits the
+    /// distance between two fresh frames (#9998). Keep the gap pending
+    /// until the coordinator can actually retain the new frame.
+    fn before_frame(&self, previous: Option<u64>, read_at: u64) -> Option<EndedGap> {
         let stalled_us = previous.map_or(0, |at| read_at.saturating_sub(at));
-        if stalled_us < INPUT_LEASE_US && self.dropped == 0 && !self.closed && !self.cut {
-            return None;
-        }
-        self.closed = false;
-        self.cut = false;
-        let dropped = std::mem::take(&mut self.dropped);
-        Some(EndedGap {
-            stalled_us,
-            dropped,
-        })
+        (stalled_us > crate::activity::CONTINUITY_US
+            || self.dropped != 0
+            || self.closed
+            || self.cut)
+            .then_some(EndedGap {
+                stalled_us,
+                dropped: self.dropped,
+            })
     }
 }
 
