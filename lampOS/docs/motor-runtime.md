@@ -257,6 +257,13 @@ negotiated settings are reported. The known control-character order is VINTR,
 VQUIT, VERASE, VKILL, VEOF, VTIME, VMIN, VSWTC, VSTART, VSTOP, VSUSP, VEOL,
 VREPRINT, VDISCARD, VWERASE, VLNEXT, VEOL2; unnamed ABI padding is not validated.
 
+Once the settings read back, the open discards whatever is waiting on the line
+(`TCIFLUSH`, once, before the first request): it belongs to nothing sent here,
+for example the reply to the last request of the process that held the port
+before. The body refuses any byte it finds before a request, so a restart would
+otherwise be put back by its own first servo read. A reply to a request sent
+after the discard is kept.
+
 Normal cleanup restores the prior termios object and checks the visible fields,
 **except it deliberately leaves HUPCL clear**. This intentional difference is
 reported. Failed inspections make one `TCOFLUSH` attempt to discard unsent host
