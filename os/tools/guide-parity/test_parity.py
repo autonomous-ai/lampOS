@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import struct
 import subprocess
 import sys
+import time
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -14,7 +17,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pai  # noqa: E402
-from pai.testing import FakeRing, lamp_bridge  # noqa: E402
+from pai.testing import FakeBody, FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
@@ -351,12 +354,52 @@ def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser(
     assert source(next(p for p in PROGRAMS if p.id == "cli08")) == "pai mirror --no-open\n"
 
 
-def test_every_row_has_its_program_and_every_lesson_a_row():
+# These two lessons require a second terminal changing live sensors. Exercise
+# their reflexes here and in sdk/guide/tutorials/tests/test_tutorials.py.
+SENSES_CLI = "guide/tutorials/cli/09-senses.md"
+SENSES_PYTHON = "guide/tutorials/10-senses.md"
+
+
+def test_every_row_has_its_program_and_every_lesson_a_row_or_interactive_test():
     for program in PROGRAMS:
         assert source(program).strip(), program.id
-    lessons = {f"guide/tutorials/{p.name}" for p in (DEV / "guide" / "tutorials").glob("0*.md")}
-    pages = {f"guide/tutorials/cli/{p.name}" for p in (DEV / "guide" / "tutorials" / "cli").glob("0*.md")}
-    assert lessons | pages <= {p.path for p in PROGRAMS}
+    lessons = {f"guide/tutorials/{p.name}" for p in (DEV / "guide" / "tutorials").glob("[0-9][0-9]-*.md")}
+    pages = {f"guide/tutorials/cli/{p.name}" for p in (DEV / "guide" / "tutorials" / "cli").glob("[0-9][0-9]-*.md")}
+    assert lessons | pages <= {p.path for p in PROGRAMS} | {SENSES_CLI, SENSES_PYTHON}
+
+
+def test_terminal_senses_only_a_pet_triggers_the_nod():
+    page = (DEV / SENSES_CLI).read_text()
+    readings, reflex, pet = re.findall(r"^```sh\n(.*?)^```", page, re.M | re.S)
+    assert pet.strip() == "pai sim touch pet"
+    assert pet in (DEV / SENSES_PYTHON).read_text()
+    bridge = lamp_bridge(fast=True)
+    try:
+        FakeBody(bridge)
+        bridge.add_topic("ears/level", kept={"level_db": -58}, kind="latest")
+        bridge.add_topic("controls/touch", kind="event")
+        bridge.add_topic("controls/pet", kind="event")
+        env = dict(os.environ, ROBOT=f"127.0.0.1:{bridge.port}")
+        result = subprocess.run(["bash", "-ec", readings], env=env, text=True,
+                                capture_output=True, check=True, timeout=15)
+        assert "co2_ppm" in result.stdout and "level_db" in result.stdout
+        with subprocess.Popen(["bash", "-ec", reflex], env=env, text=True, stdout=subprocess.PIPE) as proc:
+            try:
+                deadline = time.monotonic() + 10
+                while "controls/pet" not in bridge.subscribed():
+                    assert proc.poll() is None and time.monotonic() < deadline
+                    time.sleep(0.01)
+                bridge.emit("controls/touch", {"source": "head"})
+                assert not bridge.calls
+                bridge.emit("controls/pet", {"contact_id": 4})
+                out, _ = proc.communicate(timeout=15)
+                assert proc.returncode == 0 and "played nod" in out
+                assert bridge.calls == [("body/mood", {"gesture": "nod"})]
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    finally:
+        bridge.close()
 
 
 def test_a_cli_page_counts_the_lm_commands_in_each_gap_between_actions():
