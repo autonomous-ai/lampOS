@@ -199,7 +199,7 @@ reads. The wiring is `PAI_MEMORY_TIERS` (off unless set; the product sets
 `shadow` in pai-memory's and pai-voice's units, the owner's call of 27 Nov
 ahead of the played test, whose row on lamp-06c1 follows), read by
 pai-memory at start with `--memory-days`. Its contract
-is in [memory.md](memory.md#the-tiered-store-beside-days-lamp_memory_tiers);
+is in [memory.md](memory.md#the-tiered-store-beside-days-pai_memory_tiers);
 the shape and what it leaves open:
 
 - **Days stays the answer.** `shadow` mirrors every exchange and kept thing

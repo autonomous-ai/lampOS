@@ -9,7 +9,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/home"
 cat > "$T/bin/docker" <<'S'
 #!/bin/sh
-case "$1" in info) exit 0;; run) printf 'RUN %s\n' "$*" >> /work/docker.log; case "$*" in *"--entrypoint test "*) exit "${STUB_HAS:-0}";; esac; exit 0;; *) exit 0;; esac
+case "$1" in info) exit 0;; image) [ "${STUB_HAS:-0}" = 1 ] || echo pai; exit 0;; run) printf 'RUN %s\n' "$*" >> /work/docker.log; case "$*" in *"--entrypoint test "*) exit "${STUB_HAS:-0}";; esac; exit 0;; *) exit 0;; esac
 S
 printf '#!/bin/sh\necho Darwin\n' > "$T/bin/uname"
 chmod +x "$T/bin/docker" "$T/bin/uname"
@@ -18,6 +18,7 @@ fail() { echo "launcher-bash32-test: FAIL: $*" >&2; exit 1; }
 v=$(docker run --rm bash:3.2 bash -c 'echo $BASH_VERSION') || fail "no bash:3.2 image"
 case "$v" in 3.2*) ;; *) fail "not Bash 3.2: $v";; esac
 run >"$T/out1" 2>&1 || fail "normal launch died under Bash $v: $(tail -n 3 "$T/out1")"
+grep -q -- '--tmpfs /run/pai-tasks:rw,mode=0700' "$T/docker.log" && grep -q -- ':/var/lib/pai-openclaw/state' "$T/docker.log" && grep -q -- ':/var/lib/pai-tasks' "$T/docker.log" || fail "wrong pai image mounts"
 grep -q -- '--name lampos-virtual' "$T/docker.log" || fail "normal launch did not reach docker run: $(cat "$T/docker.log" 2>/dev/null)"
 grep -q -- '--tmpfs /lamp:rw,mode=0700,uid=1000,gid=1000' "$T/docker.log" || fail "no 0700 tmpfs for uid 1000 on a Mac: $(cat "$T/docker.log")"
 grep -q -- '--user' "$T/docker.log" && fail "a Mac launch must not pass --user: $(cat "$T/docker.log")"
@@ -53,6 +54,7 @@ grep -q -- '-e TZ=Europe/Paris' "$T/docker.log" || fail "a rejected TZ must fall
 rm -f "$T/bin/readlink"
 : > "$T/docker.log"
 HAS_IN=1 run >"$T/out7" 2>&1 || fail "a launch with an image without Phonon died: $(tail -n 3 "$T/out7")"
+grep -q -- '--tmpfs /run/lampos-tasks:rw,mode=0700' "$T/docker.log" && grep -q -- ':/var/lib/lampos-openclaw/state' "$T/docker.log" && grep -q -- ':/var/lib/lampos-tasks' "$T/docker.log" || fail "wrong lampos image mounts"
 grep -q 'has no Phonon' "$T/out7" && ! grep -q 'downloading the voice' "$T/out7" && grep -q -- '--name lampos-virtual' "$T/docker.log" || fail "an image without Phonon must be said, with no download line, and the lamp still started: $(cat "$T/out7")"
 HAS_IN=0 run >"$T/out8" 2>&1 || fail "a launch died: $(tail -n 3 "$T/out8")"
 grep -q 'has no Phonon' "$T/out8" && fail "no warning for an image that has Phonon: $(cat "$T/out8")"

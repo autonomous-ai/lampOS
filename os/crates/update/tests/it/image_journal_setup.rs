@@ -1,7 +1,7 @@
 //! A first-time setup's journal, kept on the eMMC past the 20M cap
 //! (#5144): a tester's setup on lamp-0c4e (3 Nov) was gone from the journal
 //! within 4 hours, so its failed face step couldn't be read back. The
-//! image's timer runs `lamp-journal-keep setup` every 3 minutes; these run
+//! image's timer runs `pai-journal-keep setup` every 3 minutes; these run
 //! it on folders shaped as the lamp's, and pin the units that run it.
 use std::{
     fs,
@@ -17,7 +17,7 @@ fn rootfs() -> PathBuf {
 }
 
 fn script() -> PathBuf {
-    rootfs().join("usr/local/libexec/lamp-journal-keep")
+    rootfs().join("usr/local/libexec/pai-journal-keep")
 }
 
 /// A unit's lines, without comments or blank lines.
@@ -52,10 +52,10 @@ impl Lamp {
         let at = |relative: &str| root.path().join(relative);
         let lamp = Self {
             from: at("var/log/journal/0123456789abcdef"),
-            keep: at("var/lib/lamp-journal"),
+            keep: at("var/lib/pai-journal"),
             run: at("run/log/journal"),
-            done: at("var/lib/lampos-setup/done"),
-            progress: at("var/lib/lampOS/voice/onboarding/progress.json"),
+            done: at("var/lib/pai-setup/done"),
+            progress: at("var/lib/pai/voice/onboarding/progress.json"),
             bin: at("bin"),
             called: at("called"),
             _root: root,
@@ -77,7 +77,7 @@ impl Lamp {
         lamp
     }
 
-    /// Setup's end, as `lamp-setup` marks it: the walk may begin.
+    /// Setup's end, as `pai-setup` marks it: the walk may begin.
     fn set_up(&self) {
         fs::create_dir_all(self.done.parent().unwrap()).unwrap();
         fs::write(&self.done, "").unwrap();
@@ -138,12 +138,12 @@ impl Lamp {
                 "PATH",
                 format!("{}:{}", self.bin.display(), std::env::var("PATH").unwrap()),
             )
-            .env("LAMP_JOURNAL_FROM", &self.from)
-            .env("LAMP_JOURNAL_KEEP", &self.keep)
-            .env("LAMP_JOURNAL_RUN", &self.run)
-            .env("LAMP_JOURNAL_SETUP_DONE", &self.done)
-            .env("LAMP_JOURNAL_PROGRESS", &self.progress)
-            .env("LAMP_JOURNAL_STATE", "running")
+            .env("PAI_JOURNAL_FROM", &self.from)
+            .env("PAI_JOURNAL_KEEP", &self.keep)
+            .env("PAI_JOURNAL_RUN", &self.run)
+            .env("PAI_JOURNAL_SETUP_DONE", &self.done)
+            .env("PAI_JOURNAL_PROGRESS", &self.progress)
+            .env("PAI_JOURNAL_STATE", "running")
             .output()
             .unwrap();
         assert!(
@@ -176,7 +176,7 @@ impl Lamp {
                             fs::read_link(entry.path()).unwrap(),
                         )
                     })
-                    .filter(|(name, _)| name.starts_with("lamp-kept-setup-"))
+                    .filter(|(name, _)| name.starts_with("pai-kept-setup-"))
                     .collect()
             })
             .unwrap_or_default();
@@ -227,7 +227,7 @@ fn the_timer_runs_the_setup_keep_every_3_minutes_and_ramlog_wants_it() {
         return;
     }
     assert_eq!(
-        lines("etc/systemd/system/lamp-journal-setup.timer"),
+        lines("etc/systemd/system/pai-journal-setup.timer"),
         [
             "[Unit]",
             "Description=Keep a first-time setup's journal on the eMMC, every 3 minutes",
@@ -237,18 +237,17 @@ fn the_timer_runs_the_setup_keep_every_3_minutes_and_ramlog_wants_it() {
             "AccuracySec=30s",
         ]
     );
-    let service = lines("etc/systemd/system/lamp-journal-setup.service");
+    let service = lines("etc/systemd/system/pai-journal-setup.service");
     assert!(service.contains(&"Type=oneshot".to_owned()), "{service:?}");
     assert!(
-        service.contains(
-            &"ExecStart=-/bin/bash /usr/local/libexec/lamp-journal-keep setup".to_owned()
-        ),
+        service
+            .contains(&"ExecStart=-/bin/bash /usr/local/libexec/pai-journal-keep setup".to_owned()),
         "{service:?}"
     );
     assert!(!service.iter().any(|line| line.contains("journald")));
     assert!(!service.iter().any(|line| line.starts_with("[Install]")));
     let ramlog = lines("etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf");
-    assert_eq!(ramlog[..2], ["[Unit]", "Wants=lamp-journal-setup.timer"]);
+    assert_eq!(ramlog[..2], ["[Unit]", "Wants=pai-journal-setup.timer"]);
     // Where systemd-analyze is, it reads both units without a word.
     if Command::new("systemd-analyze")
         .arg("--version")
@@ -257,15 +256,15 @@ fn the_timer_runs_the_setup_keep_every_3_minutes_and_ramlog_wants_it() {
     {
         let out = Command::new("systemd-analyze")
             .args(["verify", "--man=no"])
-            .arg(rootfs().join("etc/systemd/system/lamp-journal-setup.timer"))
-            .arg(rootfs().join("etc/systemd/system/lamp-journal-setup.service"))
+            .arg(rootfs().join("etc/systemd/system/pai-journal-setup.timer"))
+            .arg(rootfs().join("etc/systemd/system/pai-journal-setup.service"))
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(
             !said
                 .lines()
-                .any(|line| line.contains("lamp-journal-setup") && !line.contains("bash")),
+                .any(|line| line.contains("pai-journal-setup") && !line.contains("bash")),
             "{said}"
         );
     }
@@ -328,7 +327,7 @@ fn a_walk_under_way_keeps_each_closed_file_once_and_links_it_once_gone() {
     assert_eq!(
         lamp.links(),
         [(
-            format!("lamp-kept-setup-{}", first.replace('@', ".")),
+            format!("pai-kept-setup-{}", first.replace('@', ".")),
             lamp.keep.join("setup").join(&first)
         )]
     );
@@ -490,7 +489,7 @@ fn the_setup_kept_is_deleted_after_72_hours() {
     assert!(dated > SystemTime::now() - Duration::from_secs(60));
 }
 
-/// The owner's "forget everything" (lamp-voice's `setup_journal`) leaves
+/// The owner's "forget everything" (pai-voice's `setup_journal`) leaves
 /// `.forgotten` where the copies were: the keep copies nothing more of that
 /// walk, even one it was copying then; a redo after that walk ends starts
 /// anew.

@@ -18,7 +18,7 @@ import sys
 BASE = "64f4a6417b372f9798561444a19a1a70c3ed590d"
 # Pin the original name set, independent of the replay map. Reordering and
 # reader notes do not change it. A scope change needs a reviewed pin update.
-NAMES = "d4cf2dba36fd3650e654d822361c10fbf7a57dfd5eb7db4fae1f26ce2e6d4532"
+NAMES = "bf46bf1a5a3186f90b022ccddaa6dd0384a3c8cacb86c2dc4e5beb5df02b893f"
 HEADER = "Name|Source|Reader|Risk|Handled by"
 
 

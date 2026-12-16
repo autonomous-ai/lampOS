@@ -43,9 +43,9 @@ function checkUnitConditions() {
   const selected = new Set();
   for (const name of ['voice', 'name', 'phonon', 'ears', 'eyes', 'eyes-camera.socket', 'eyes-camera@',
     'seen', 'body', 'body-port', 'waking', 'air', 'air-clock', 'expression', 'controls']) {
-    const unit = 'lamp-' + name + (name.endsWith('.socket') ? '' : '.service');
+    const unit = 'pai-' + name + (name.endsWith('.socket') ? '' : '.service');
     const triggers = read('/opt/product/' + unit).split('\n').filter(line => /^Condition\w+=\|/.test(line));
-    assert(triggers.some(line => line.includes('/etc/lampOS/parts/')), unit);
+    assert(triggers.some(line => line.includes('/etc/pai/parts/')), unit);
     const result = spawnSync('systemd-analyze', ['condition', ...triggers], options);
     if (result.status === 0) selected.add(name);
     else assert.equal(result.status, 1, unit + ': ' + (result.error ?? result.stderr));
@@ -57,7 +57,7 @@ function checkUnitConditions() {
 }
 
 function health() {
-  const result = spawnSync('lamp-health', ['show', '--json'], options);
+  const result = spawnSync('pai-health', ['show', '--json'], options);
   // Missing parts yield 3 at startup. The host board can warn in a container.
   assert([0, 1, 2, 3].includes(result.status), String(result.error ?? result.stderr));
   return JSON.parse(result.stdout).health;
@@ -73,7 +73,7 @@ function ready() {
 
 function checkSkills() {
   // The CLI keeps excluded packages visible with the first missing part.
-  const listing = execFileSync('lamp-skills', ['list', '--dir', '/opt/skills'], options);
+  const listing = execFileSync('pai-skills', ['list', '--dir', '/opt/skills'], options);
   const rows = new Map();
   for (const line of listing.trimEnd().split('\n').slice(1)) {
     if (line.startsWith('The skills here')) break;
@@ -98,9 +98,9 @@ function checkSkills() {
   }
   assert(eligible.includes('faq') && eligible.length < rows.size && tools.has('lamp_help'));
   // Trigger-only skills do not appear in tools.json. Check each actual load too.
-  const prefix = 'lamp-skills: loaded ';
+  const prefix = 'pai-skills: loaded ';
   const loads = read('skills.log').split('\n').filter(line => line.startsWith(prefix));
-  assert(loads.length > 0, 'no inventory from lamp-skills');
+  assert(loads.length > 0, 'no inventory from pai-skills');
   for (const line of loads) assert.deepEqual(JSON.parse(line.slice(prefix.length)).sort(), eligible.sort());
   const offered = JSON.parse(read('tools/tools.json')).tools.map(tool => tool.name);
   assert.deepEqual(offered.sort(), [...tools].sort());
@@ -127,28 +127,28 @@ async function ask(path, request, count) {
 
 async function main() {
   execFileSync('robot-parts', [], options);
-  const parts = readdirSync('/etc/lampOS/parts');
+  const parts = readdirSync('/etc/pai/parts');
   assert.deepEqual(new Set(parts), expected);
   for (const part of parts) {
-    const marker = lstatSync('/etc/lampOS/parts/' + part);
+    const marker = lstatSync('/etc/pai/parts/' + part);
     assert(marker.isFile() && marker.size === 0, part);
   }
   checkUnitConditions();
   for (const dir of ['bus', 'tasks', 'state', 'tools']) mkdirSync(dir, { mode: 0o700 });
-  process.env.LAMP_BUS_ROOT = root + '/bus';
+  process.env.PAI_BUS_ROOT = root + '/bus';
   // Give health all eight hardware candidates. Only the product filter
   // knows which to remove. Check before either part can report.
-  start('lamp-health', ['serve', ...hardware.flatMap(part => ['--expect', part])]);
+  start('pai-health', ['serve', ...hardware.flatMap(part => ['--expect', part])]);
   const initial = await waitFor('initial health', health);
   assert.deepEqual(new Set(initial.missing), expected);
   console.log('Health expects:', initial.missing);
-  start('robot-voice', ['/opt/skills'], { LAMP_SIM_SPEAKER: 'silent' });
-  start('lamp-ears', ['--device', 'bus:mic1'], { LAMP_PRIVACY_CONTROLS: 'no-slide' });
+  start('robot-voice', ['/opt/skills'], { PAI_SIM_SPEAKER: 'silent' });
+  start('pai-ears', ['--device', 'bus:mic1'], { PAI_PRIVACY_CONTROLS: 'no-slide' });
   start('node', ['/opt/think-standin.mjs', 'think.sock', 'tasks']);
   const log = openSync('skills.log', 'w');
-  start('lamp-skills', ['--dir', '/opt/skills', '--bus-root', root + '/bus', '--say-socket', root + '/say.sock',
+  start('pai-skills', ['--dir', '/opt/skills', '--bus-root', root + '/bus', '--say-socket', root + '/say.sock',
     '--tools-dir', root + '/tools', '--state-dir', root + '/state', '--utc-offset-minutes', '0'],
-    { LAMP_SKILLS_ASK: 'skip' }, log);
+    { PAI_SKILLS_ASK: 'skip' }, log);
   closeSync(log);
   const files = ['tools/tools.json', 'tools/call.sock', 'think.sock', 'say.sock', 'manifests.json'];
   await waitFor('skills and voice sockets', () => files.every(path => existsSync(path)));

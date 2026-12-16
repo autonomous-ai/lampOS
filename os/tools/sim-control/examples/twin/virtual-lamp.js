@@ -6,7 +6,7 @@
 //   node examples/twin/virtual-lamp.js [--lamp-sim PATH] [--bin-dir DIR] [--dir DIR]
 //        [--port N] [--twin-port N] [--glb PATH] [--camera|--camera=always] [--microphone] [--no-open] [--browser] [--try]
 //
-// --lamp-sim PATH   the lamp-sim binary (default: `lamp-sim` on the PATH)
+// --lamp-sim PATH   the lamp-sim binary (default: `pai-sim` on the PATH)
 // --bin-dir DIR     where lamp-body and lamp-control are (default: beside lamp-sim)
 // --dir DIR         the lamp's folder, short and private (default ~/.lampsim/virtual)
 // --port N          the lamp's door, on 127.0.0.1 (default 7731)
@@ -169,7 +169,7 @@ export async function start(options, log = console.log) {
   // The twin needs the rigged CAD: say so before anything starts, not as the twin's exit code.
   const cad = options.glb ?? fileURLToPath(new URL('../../../../../robots/lamp/hardware/cad/glb/lamp.glb', import.meta.url));
   if (!riggedCad(cad)) throw new Error(`${cad}: no rigged CAD here (a clone needs \`git lfs pull\`); give --glb PATH`);
-  const lampSim = options['lamp-sim'] ?? 'lamp-sim';
+  const lampSim = options['lamp-sim'] ?? 'pai-sim';
   // A real voice runs behind the page's speaker only with --real-voice AND a key for it (else lamp-sim says it needs one and goes on without): the page is told so.
   const voiceRoute = options.flags.includes('--real-voice=second') ? 'second' : options.flags.includes('--real-voice') ? 'live' : null;
   const realVoice = voiceRoute !== null && voiceKeySet(await outputOf(lampSim, ['voice-keys']).catch(() => ''), voiceRoute); // a failed call is no voice
@@ -238,7 +238,7 @@ export async function start(options, log = console.log) {
         partial += chunk;
         const lines = partial.split('\n');
         partial = lines.pop().slice(-4096);
-        if (toTwin) for (const line of lines) if (line.startsWith('lamp-control: c_')) toTwin.write(`${line}\n`, () => {});
+        if (toTwin) for (const line of lines) if (/^(?:pai|lamp)-control: c_/.test(line)) toTwin.write(`${line}\n`, () => {});
       });
     }
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));

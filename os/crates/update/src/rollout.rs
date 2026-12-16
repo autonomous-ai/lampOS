@@ -76,14 +76,18 @@ pub(crate) fn reserved(name: &str) -> bool {
     stem == "pai-update" || stem.starts_with("pai-update-")
 }
 
+pub(crate) fn renamed(build: &Manifest) -> bool {
+    build.files.iter().any(|f| f.name.starts_with("pai-"))
+        || build.units.iter().any(|u| u.unit.starts_with("pai-"))
+}
+
 pub fn check_policy(build: &Manifest) -> Result<(), &'static str> {
     if build.files.iter().any(|f| reserved(&f.name))
         || build.units.iter().any(|u| reserved(&u.unit))
     {
         return Err("reserved updater identity in the product namespace");
     }
-    let renamed = build.files.iter().any(|f| f.name.starts_with("pai-"))
-        || build.units.iter().any(|u| u.unit.starts_with("pai-"));
+    let renamed = renamed(build);
     if !renamed && build.rollout_bps.is_none() {
         return Ok(());
     }

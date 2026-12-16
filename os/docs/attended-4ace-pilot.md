@@ -45,7 +45,7 @@ and the preflight below. Handoff to a facilitator additionally needs actual
 physical mute/reopen qualification and desk audibility checks. Keep those stages
 separate; installing this template neither starts it nor performs handover.
 
-The package consists of [the unit](../deploy/4ace-attended/lamp-voice-pilot@.service)
+The package consists of [the unit](../deploy/4ace-attended/pai-voice-pilot@.service)
 and [a private manifest template](../deploy/4ace-attended/manifest.template.json).
 The template records evidence; the runtime does not enforce its fields. Unknown
 pins or failed gates must not be filled with guessed values. No private Python

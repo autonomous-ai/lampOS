@@ -77,7 +77,9 @@ if [ "${1:-}" = sim ]; then
   docker ps --format '{{.Names}}' | grep -qx "$name" || { echo "virtual-lamp-docker: no virtual lamp is running (start it first)" >&2; exit 1; }
   dir="$(docker exec "$name" sh -c 'ls -dt /lamp/current/.lampsim-try-* 2>/dev/null | head -n 1')"
   [ -n "$dir" ] || { echo "virtual-lamp-docker: the lamp is not up yet (its folder is not there): wait for its start line, then try again" >&2; exit 1; }
-  exec docker exec "$name" lamp-sim "$@" "$dir"
+  sim=lamp-sim
+  if docker exec "$name" test -x /usr/local/bin/pai-sim; then sim=pai-sim; fi
+  exec docker exec "$name" "$sim" "$@" "$dir"
 fi
 # `forget-session`: the agent's conversation is cleared and its NOTES are kept: the lamp must be stopped. What is removed is OpenClaw's sessions (memory/openclaw-state/agents) and lamp-tasks' store (the
 # kept session's pointer and its records, memory/tasks/store); MEMORY.md, USER.md and memory/ in the agent's work folder (memory/tasks/harnesses/...) and the voice's memory stay. Delete the whole
@@ -100,7 +102,12 @@ if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user 
 # The lamp's own folder: a tmpfs that is private (0700) to the user the container runs as; lamp-sim refuses a folder under a world-writable one.
 tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
 # lamp-tasks binds its think socket (the kit's think/fast) only in a private folder of its own user.
-tmp+=(--tmpfs "/run/lampos-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
+# Mount existing host data at the paths used by this image, including older tags.
+if ! docker image inspect "$image" >/dev/null 2>&1; then docker pull "$image" >/dev/null; fi
+layout=$(docker image inspect --format '{{index .Config.Labels "ai.autonomous.sim.layout"}}' "$image")
+runtime=lampos; program=lamp
+if [ "$layout" = pai ]; then runtime=pai; program=pai; fi
+tmp+=(--tmpfs "/run/$runtime-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
 # The keys store (lamp-sim keys ...): a folder of yours, 0700, outside any git tree, mounted where lamp-sim looks for it.
 if [ "${1:-}" = keys ]; then
   # A running keyless lamp may hold programs of yours: a key set now would be theirs to read.
@@ -141,7 +148,7 @@ if [ "$phonon" = yes ]; then
   mkdir -p "$folder/phonon" && chmod 700 "$folder/phonon"
   phononarg=(-v "$folder/phonon:/phonon"); [ -z "${LAMPOS_PHONON_VOICE:-}" ] || phononarg+=(-e "LAMP_PHONON_VOICE=$LAMPOS_PHONON_VOICE")
   # An image from before Phonon says nothing: ask the image for the binary and say so here (exit 1 = no binary; any other failure is the run's to report).
-  has=0; docker run --rm --entrypoint test "$image" -x /usr/local/bin/lamp-phonon >/dev/null || has=$?
+  has=0; docker run --rm --entrypoint test "$image" -x "/usr/local/bin/$program-phonon" >/dev/null || has=$?
   if [ "$has" = 1 ]; then
     echo "virtual-lamp-docker: the image $image has no Phonon (the lamp's own voice), so this lamp will not talk with it. Get a newer image (docker pull $image) or build one from this checkout (--build)." >&2
   elif [ ! -s "$folder/phonon/phonon-31m-en/model.q8.gguf" ]; then
@@ -154,7 +161,7 @@ mkdir -p "$folder/models" && chmod 700 "$folder/models"
 docker run --rm --init --name "$name" ${user[@]+"${user[@]}"} "${tmp[@]}" ${phononarg[@]+"${phononarg[@]}"} ${speakerarg[@]+"${speakerarg[@]}"} -v "$folder/models:/models" ${tzarg[@]+"${tzarg[@]}"} \
   -e "LAMP_DOOR_PORT=$door" -e "LAMP_PAGE_PORT=$page" -p "127.0.0.1:$door:$door" -p "127.0.0.1:$page:$page" "${kitarg[@]}" \
   -v "$folder/keys:/home/lamp/.config/lampos" -v "$folder/memory:/memory" \
-  -v "$folder/memory/openclaw-state:/var/lib/lampos-openclaw/state" -v "$folder/memory/tasks:/var/lib/lampos-tasks" "$image" "$@" &
+  -v "$folder/memory/openclaw-state:/var/lib/$runtime-openclaw/state" -v "$folder/memory/tasks:/var/lib/$runtime-tasks" "$image" "$@" &
 lamp=$!
 (
   for _ in $(seq 1 600); do
