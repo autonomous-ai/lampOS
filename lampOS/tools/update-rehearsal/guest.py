@@ -26,6 +26,13 @@ def state():
     return saved["installed"]["sequence"]
 
 
+def walked():
+    # Same unpaired "later" choices as update/tests/round/setup_walk.rs.
+    steps = ("where_you_sit who_you_are how_you_sound touch privacy giving_way "
+             "room_sounds face_expressions preferences").split()
+    return {"steps": {name: {"outcome": "later", "at_unix_s": 1} for name in steps}}
+
+
 def switched(n, status, installed, output, pending):
     # When the updater also changes, once execs the new binary. That
     # binary must confirm itself, then report this exact build up to date.
@@ -56,6 +63,9 @@ def main(n):
         raise RuntimeError("wrong baseline")
     print("Stable install seconds", round(time.monotonic() - start, 1))
     run("install", "-d", "-o", "lampos", "-g", "lampos", "-m", "0700", "/var/lib/lampos-setup")
+    progress = Path("/var/lib/lampOS/voice/onboarding/progress.json")
+    progress.parent.mkdir(parents=True, exist_ok=True)
+    progress.write_text(json.dumps(walked()))
     Path("/var/lib/lampos-setup/done").touch()
     Path("/etc/lampOS/zone.env").write_text("LAMP_ZONE=UTC\nLAMP_UTC_OFFSET_MINUTES=0\n")
     probe = ["systemd-run", "--quiet", "--wait", "--pipe", "-p", "User=lampos",
