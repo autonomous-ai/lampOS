@@ -16,8 +16,9 @@ thật, bản đã tạo dữ liệu mẫu hoặc khóa ký bí mật.
 3. Khởi động bản sao ngoại tuyến với tên lamp-f3a7, cùng thư mục mẫu,
    kênh thử nghiệm đã xác minh ở /opt/pai-bench và chỉ dịch vụ quan sát.
    Chạy `python3 -IB /media/seed/observe.py seed` một lần rồi lưu bằng
-   chứng từng người trước khi khởi động bình thường. Nếu lỗi, bắt đầu
-   lại từ bản sao sạch.
+   chứng từng người trước khi khởi động bình thường. Bước này chờ tối đa
+   30 giây để dịch vụ bộ nhớ mở socket rồi dừng dịch vụ trước khi
+   lấy dữ liệu đối chiếu. Nếu lỗi, bắt đầu lại từ bản sao sạch.
 4. Sau khi khởi động bình thường, chạy
    `python3 -IB /media/seed/observe.py boot` trước khi cập nhật.
    Sau khi chuyển đổi thành công theo phê duyệt, chạy

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from observe import seed, skills
+from observe import seed, skills, start_memory
 from prepare import PINS, REPO, STABLE, prepare, sha
 
 
@@ -14,6 +14,17 @@ class Stock(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
+
+    @patch("observe.subprocess.run")
+    @patch("observe.os.path.lexists", return_value=False)
+    @patch("observe.time.monotonic", side_effect=[0, 31])
+    def test_memory_timeout_stops_the_writer(self, clock, exists, run):
+        with self.assertRaisesRegex(ValueError, "socket"):
+            start_memory()
+        self.assertEqual([c.args[0] for c in run.call_args_list], [
+            ["systemctl", "start", "lamp-memory.service"],
+            ["systemctl", "stop", "lamp-memory.service"],
+        ])
 
     def test_stage_only_verified_inputs(self):
         release = self.root / "release"

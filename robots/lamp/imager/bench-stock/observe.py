@@ -73,6 +73,22 @@ def active(unit):
     return subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
 
 
+def start_memory():
+    unit = "lamp-memory.service"
+    endpoint = Path("/run/lampos-memory/memory.sock")
+    require(not os.path.lexists(endpoint), "stale memory socket")
+    subprocess.run(["systemctl", "start", unit], check=True)
+    try:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if endpoint.is_socket() and active(unit):
+                return
+            time.sleep(0.1)
+        raise ValueError("memory did not open its socket")
+    finally:
+        subprocess.run(["systemctl", "stop", unit], check=True)
+
+
 def main(mode):
     require(mode in ("seed", "boot", "switched"), "unknown observer phase")
     require(platform.machine() == "aarch64" and socket.gethostname() == "lamp-f3a7"
@@ -132,8 +148,7 @@ def main(mode):
         marker.parent.chmod(0o755)
     with marker.open("x") as f:
         f.write("done")
-    subprocess.run(["systemctl", "start", "lamp-memory.service"], check=True)
-    subprocess.run(["systemctl", "stop", "lamp-memory.service"], check=True)
+    start_memory()
     print("synthetic fixture created, capture baseline before normal boot")
 
 
