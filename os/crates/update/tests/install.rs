@@ -7793,7 +7793,7 @@ fn the_parts_that_keep_local_time_read_the_zone_setup_saves() {
     }
     let schedule = unit("lamp-schedule.service");
     assert!(schedule.contains("EnvironmentFile=/etc/lampOS/zone.env"));
-    assert!(schedule.contains(" --zone ${LAMP_ZONE} "));
+    assert!(schedule.contains(" --zone environment "));
 }
 
 /// #820 (the first builder, 20:46): a lamp set up before setup wrote

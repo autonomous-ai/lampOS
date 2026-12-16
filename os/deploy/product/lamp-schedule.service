@@ -26,7 +26,7 @@ Nice=5
 EnvironmentFile=/etc/lampOS/zone.env
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/lampos-eyes-image
-ExecStart=/opt/lampOS/schedule/current/lamp-schedule serve --enable --dir /var/lib/lampos-schedule/store --socket /run/lampos-schedule/call.sock --zone ${LAMP_ZONE} --bus-root /run/lampos-bus --kernel-clock
+ExecStart=/opt/lampOS/schedule/current/lamp-schedule serve --enable --dir /var/lib/lampos-schedule/store --socket /run/lampos-schedule/call.sock --zone environment --bus-root /run/lampos-bus --kernel-clock
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
