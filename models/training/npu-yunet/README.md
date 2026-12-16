@@ -379,7 +379,7 @@ from float's, the fingers' rules the same on 100 of 100 (`check_report.md`,
 attached to the pre-release `lampos-rows-10791`). Not yet measured on a lamp
 when recorded.
 
-## Intel's gaze (`gaze-adas`, `eyes` converted, not yet on a lamp)
+## Intel's gaze (`gaze-adas`, converted, not yet on a lamp)
 
 Intel's `gaze-estimation-adas-0002` from the Open Model Zoo is under Apache-2.0 and was trained on Intel's own
 data. It is the gaze model a sold lamp may use for "is the person looking at the lamp". It replaces the ETH-XGaze
@@ -388,18 +388,21 @@ ResNet-18 (`gaze/`), whose training data is CC BY-NC-SA.
 How the conversion is set up:
 - **No ONNX from Intel.** Intel ships OpenVINO IR only. `gaze_adas_onnx.py` rebuilds that IR as ONNX op for op;
   in OpenVINO the result agrees with the IR within 8.2e-7.
-- **Two graphs from that ONNX:**
-  - `eyes`: one input, the two 60x60 eye squares side by side. This is the one lamp-npu can load today.
+- **Graphs from that ONNX:**
+  - `one`: the whole network on one input (below). This is the one to pin.
+  - `eyes`: one input, the two 60x60 eye squares side by side. It gives the eye features, and the head angles
+    and the three small fully connected layers then run on the CPU (`gaze_adas_tail.npz`).
   - `3in`: the whole network with three inputs. Loading it needs a `vip.rs` that takes three inputs.
-- **The CPU's part.** With `eyes` on the NPU, the head angles and the three small fully connected layers run on
-  the CPU (`gaze_adas_tail.npz`).
 - **The scripts:**
   - `make_gaze_adas_sets.py` cuts the eye squares exactly as Intel's gaze demo does, from Face Mesh V2's eye
     corners. It uses generated faces only.
   - `convert_gaze_adas.sh` makes uint8 and int16 builds of each graph.
   - `compare_gaze_adas.py` checks each simulation against the float model.
-- **Converted, 16 Dec.** `eyes` was converted on the x86-64 host, as uint8 (1.35 MB) and int16 (3.0 MB). Against
-  float, the gaze moved at p95 by 1.14 degrees (uint8) and 0.024 (int16).
+- **One input for the whole network.** `one` carries the head's angles as bytes in a 121st column. So the whole
+  network runs on the NPU from one input, as lamp-npu loads models today, with no weight on the CPU.
+  `make_gaze_adas_one_set.py` builds its sets from the `eyes` and `head` ones.
+- **Converted, 16 Dec.** On the x86-64 host, `one` is int16, 3.3 MB, the one to pin, its gaze within 0.024
+  degrees of float at p95. `eyes` was converted too, as uint8 (1.35 MB) and int16 (3.0 MB).
 - **What `gaze-adas/` holds:**
   - the conversion's record: `SHA256SUMS`, `SIZES` and the `.nbg_meta.json` files;
   - `README.md`: the licence, the provenance and the hashes, the input and output conventions (checked with

@@ -19,6 +19,12 @@ Writes to OUT_DIR:
                                    two towers' joint 512 features `eye_features` [1, 512, 1, 1] (the IR's tensor
                                    "122", before the head angles join). For lamp-npu as it is: vip.rs takes one input.
                                    Ops: Slice, Conv, Add, Mul, Relu, Concat.
+- gaze_adas_one.onnx               the whole network on ONE input, for lamp-npu as it is with no weight on the CPU:
+                                   `eyes_head` [1, 3, 60, 121], the two eyes' planes in columns 0-119 as `eyes` has
+                                   them and, in column 120's top row, the head's yaw, pitch and roll as bytes (each
+                                   angle in degrees plus 128, one per plane: B yaw, G pitch, R roll); the graph cuts
+                                   the head out ([1, 3, 1, 1], less 128) where 3in takes its own input -> gaze_vector
+                                   [1, 3, 1, 1]. Ops: Slice, Conv, Add, Mul, Relu, Concat.
 - gaze_adas_tail.npz               the rest of the network for the CPU (float32): fc1 [320, 515] (+ b1), fc2 [80, 320]
                                    (+ b2), the folded batch norm (bn_scale, bn_shift [80]), fc3 [3, 80] (+ b3). With
                                    x = [eye_features, yaw, pitch, roll]: relu(fc1 x + b1) -> relu(fc2 . + b2) ->
@@ -174,6 +180,26 @@ save(three, [g for g in gin if g.name in ('left_eye_image', 'right_eye_image')]
      + [helper.make_tensor_value_info('head_pose_angles', TensorProto.FLOAT, [1, 3, 1, 1])],
      [helper.make_tensor_value_info('gaze_vector', TensorProto.FLOAT, [1, 3, 1, 1])],
      os.path.join(out_dir, 'gaze_adas_3in.onnx'), 'gaze_adas_3in')
+
+# One input for everything: the eyes in columns 0-119 (cut as `eyes` cuts them below), the head's angles as bytes in
+# column 120's top row, one per plane; the graph takes 128 off and joins them to the eye features where 3in does.
+one = [n for n in three if n.output[0] != '141']
+for k, v in (('starts', [0, 120]), ('ends', [1, 121]), ('axes', [2, 3]), ('steps', [1, 1])):
+    inits[f'head_cut_{k}'] = np.array(v, np.int64)
+inits['head_bias'] = np.full((1, 1, 1, 1), -128.0, np.float32)
+one += [helper.make_node('Slice', ['eyes_head'] + [f'head_cut_{k}' for k in ('starts', 'ends', 'axes', 'steps')],
+                         ['head_bytes'], name='head_cut'),
+        helper.make_node('Add', ['head_bytes', 'head_bias'], ['head_pose_angles'], name='head_less_128'),
+        helper.make_node('Concat', ['122', 'head_pose_angles'], ['141'], name='141', axis=1)]
+for side, (a, b) in (('left_eye_image', (0, 60)), ('right_eye_image', (60, 120))):
+    for k, v in (('starts', [a]), ('ends', [b]), ('axes', [3]), ('steps', [1])):
+        inits[f'{side}_one_{k}'] = np.array(v, np.int64)
+    one.append(helper.make_node('Slice', ['eyes_head'] + [f'{side}_one_{k}' for k in ('starts', 'ends', 'axes', 'steps')],
+                                [side], name=side + '_one'))
+one = topo(one, ['eyes_head'])
+save(one, [helper.make_tensor_value_info('eyes_head', TensorProto.FLOAT, [1, 3, 60, 121])],
+     [helper.make_tensor_value_info('gaze_vector', TensorProto.FLOAT, [1, 3, 1, 1])],
+     os.path.join(out_dir, 'gaze_adas_one.onnx'), 'gaze_adas_one')
 for n in core:
     if n.output[0] == 'gaze_vector':
         n.output[0] = '148'
@@ -222,15 +248,26 @@ def run_tail(feat, hp, t=tail):
 
 # Checks on random inputs (eye planes as whole numbers 0..255, smoothed half the time; head angles in +-45 degrees).
 S = {k: ort.InferenceSession(os.path.join(out_dir, f), providers=['CPUExecutionProvider'])
-     for k, f in (('full', 'gaze-estimation-adas-0002.onnx'), ('3in', 'gaze_adas_3in.onnx'), ('eyes', 'gaze_adas_eyes.onnx'))}
+     for k, f in (('full', 'gaze-estimation-adas-0002.onnx'), ('3in', 'gaze_adas_3in.onnx'), ('eyes', 'gaze_adas_eyes.onnx'),
+                  ('one', 'gaze_adas_one.onnx'))}
 try:
     import openvino as ov
     c = ov.Core().compile_model(xml_path, 'CPU', {'INFERENCE_PRECISION_HINT': 'f32'})
     ir = c.create_infer_request()
 except ImportError:
     ir = None
+
+
+def one_input(feed):
+    """`eyes_head` from the three inputs: the eyes side by side, then column 120 with the angles + 128, whole degrees."""
+    x = np.zeros((1, 3, 60, 121), np.float32)
+    x[:, :, :, :60], x[:, :, :, 60:120] = feed['left_eye_image'], feed['right_eye_image']
+    x[0, :, 0, 120] = np.clip(np.round(feed['head_pose_angles'].reshape(-1)) + 128, 0, 255)
+    return x
+
+
 rng = np.random.default_rng(20261216)
-worst = {'3in': 0.0, 'eyes+tail': 0.0, 'IR': 0.0}
+worst = {'3in': 0.0, 'eyes+tail': 0.0, 'one': 0.0, 'IR': 0.0}
 worst_deg = dict(worst)
 for i in range(100):
     feed = dict(left_eye_image=rng.integers(0, 256, (1, 3, 60, 60)).astype(np.float32),
@@ -243,7 +280,10 @@ for i in range(100):
     ref = S['full'].run(None, feed)[0][0].astype(np.float64)
     got = {'3in': S['3in'].run(None, dict(feed, head_pose_angles=feed['head_pose_angles'].reshape(1, 3, 1, 1)))[0].reshape(-1),
            'eyes+tail': run_tail(S['eyes'].run(None, {'eyes': np.concatenate([feed['left_eye_image'], feed['right_eye_image']], 3)})[0],
-                                 feed['head_pose_angles'])}
+                                 feed['head_pose_angles']),
+           # `one` carries the angles as whole degrees: compare it with the full graph fed the same whole degrees.
+           'one': S['one'].run(None, {'eyes_head': one_input(feed)})[0].reshape(-1)
+                  - S['full'].run(None, dict(feed, head_pose_angles=np.round(feed['head_pose_angles'])))[0][0] + ref}
     if ir is not None:
         got['IR'] = ir.infer(feed)[c.output(0)][0]
     for k, v in got.items():

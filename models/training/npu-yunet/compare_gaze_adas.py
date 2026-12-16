@@ -2,13 +2,15 @@
 """Compares a quantised gaze-estimation-adas-0002's held-out outputs (ACUITY's simulation, or the .nb's on the NPU
 simulator or a lamp) with the float model's, as make_gaze_adas_sets.py wrote them. Needs numpy only.
 
+  one   SIM.npy [N, 3]: gaze_vector per heldout/samples_one.txt line, against heldout/float_one.tsv
+        (make_gaze_adas_one_set.py);
   3in   SIM.npy [N, 3]: gaze_vector per heldout/samples_3in.txt line, against heldout/float_3in.tsv;
   eyes  SIM.npy [N, 512]: eye_features per heldout/samples_eyes.txt line, against heldout/float_eyes.npy; then the
         CPU tail (gaze_adas_tail.npz) on both with the faces' own head angles (float_eyes_head.npy).
 
 Prints the angle between the quantised and float gaze (p50, p95, max, degrees), how far the angle to the camera
 moved, and how many samples crossed the 15-degree looking line. Usage:
-  compare_gaze_adas.py 3in|eyes SIM.npy HELDOUT_DIR [TAIL.npz]
+  compare_gaze_adas.py one|3in|eyes SIM.npy HELDOUT_DIR [TAIL.npz]
 """
 import math
 import os
@@ -28,8 +30,8 @@ def tail(feat, hp, t):
     return t['fc3'] @ x + t['b3']
 
 
-if kind == '3in':
-    rows = [l.split('\t') for l in open(os.path.join(held, 'float_3in.tsv'))]
+if kind in ('3in', 'one'):
+    rows = [l.split('\t') for l in open(os.path.join(held, f'float_{kind}.tsv'))]
     ref = np.array([[float(v) for v in r[1:4]] for r in rows])
     got = sim.reshape(len(sim), -1)[:, :3]
 elif kind == 'eyes':
@@ -42,7 +44,7 @@ elif kind == 'eyes':
     ref = np.array([tail(f, h, t) for f, h in zip(feats, heads)])
     got = np.array([tail(f, h, t) for f, h in zip(sim, heads)])
 else:
-    sys.exit('kind: 3in or eyes')
+    sys.exit('kind: one, 3in or eyes')
 if len(got) != len(ref):
     sys.exit(f'{len(got)} simulated outputs for {len(ref)} float ones')
 ref /= np.linalg.norm(ref, axis=1, keepdims=True); got /= np.linalg.norm(got, axis=1, keepdims=True)

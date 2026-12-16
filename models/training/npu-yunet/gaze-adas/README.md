@@ -1,33 +1,39 @@
-# Intel's gaze-estimation-adas-0002 for the A733's NPU (`eyes` converted, not yet on a lamp)
+# Intel's gaze-estimation-adas-0002 for the A733's NPU (converted, not yet on a lamp)
 
 The commercially clean gaze model for "is the person looking at the lamp": Intel's
 `gaze-estimation-adas-0002` from the Open Model Zoo, Apache-2.0, trained on Intel's
 own data. It replaces ptgaze's ETH-XGaze ResNet-18 (`../gaze/README.md`), whose
 ETH-XGaze and MPIIFaceGaze training data are CC BY-NC-SA (non-commercial).
 
-**Converted (16 Dec 2026):** the `eyes` graph, as uint8 and as int16. It ran with
-ACUITY 6.30.22 on the x86-64 host (`../convert_gaze_adas.sh`, "Run it").
-- `SHA256SUMS`, `SIZES` and the two `.nbg_meta.json` files are its record.
-- The `.nb` files and the tail are not committed. They are kept in the vision
-  evals' `models/gaze-adas/npu/`.
-- `3in` did not convert: its quantisation could not read the head-angle samples
-  (below). It needs a three-input `vip.rs` anyway.
+**Converted (16 Dec 2026)** with ACUITY 6.30.22 on the x86-64 host (`../convert_gaze_adas.sh`, "Run it"): the
+`one` and `eyes` graphs, each as int16 and as uint8.
+- `SHA256SUMS`, `SIZES` and the `.nbg_meta.json` files are their record.
+- The `.nb` files and the tail are not committed. They are kept in the vision evals' `models/gaze-adas/npu/`.
+- `3in` did not convert: its quantisation could not read the head-angle samples (below). `one` does what it does
+  on one input.
 - Nothing has run on a lamp yet.
 
 | `.nb` | Bytes | Against float, 140 held-out generated faces |
 |---|---:|---|
-| `gaze_adas_eyes_60x120_uint8.nb` | 1,351,384 | gaze p50 0.42°, p95 1.14°, max 2.12°; the angle to the camera p95 0.77°; 1 of 140 crossed the 15° line |
-| `gaze_adas_eyes_60x120_int16.nb` | 2,968,792 | gaze p50 0.011°, p95 0.024°, max 0.037°; 0 crossed the 15° line |
+| **`gaze_adas_one_60x121_int16.nb`**, the one to pin | 3,290,552 | gaze p50 0.011°, p95 0.024°, max 0.038°; 0 crossed the 15° line |
+| `gaze_adas_one_60x121_uint8.nb` | 1,479,544 | gaze p50 0.51°, p95 1.26°, max 2.07°; the angle to the camera p95 0.81°; 2 of 140 crossed |
+| `gaze_adas_eyes_60x120_int16.nb` | 2,968,792 | gaze p50 0.011°, p95 0.024°, max 0.037°; 0 crossed |
+| `gaze_adas_eyes_60x120_uint8.nb` | 1,351,384 | gaze p50 0.42°, p95 1.14°, max 2.12°; 1 of 140 crossed |
 
-Both are 60x120 u8 B, G, R planes in, and `eye_features [1, 512, 1, 1]` out:
-- uint8: asymmetric affine, scale 0.1184, zero point 129;
-- int16: dynamic fixed point;
-- see the `.nbg_meta.json` files.
+**`one`, the whole network on one input.**
+- **Input:** `eyes_head` `[1, 3, 60, 121]`, u8 B, G, R planes.
+  - Columns 0-119 hold the two eye squares, as `eyes` has them.
+  - Column 120's top row holds the head's yaw, pitch and roll as bytes, one per plane: whole degrees plus 128.
+- **Output:** `gaze_vector` `[1, 3, 1, 1]`, int16 dynamic fixed point at fl 14.
+- **Why it is the one to use.** Nothing runs on the CPU, and no weight ships beside the `.nb`. lamp-npu's `vip.rs`
+  loads it as it is, since it takes one input.
+- **The cost of whole degrees.** The head angles go in as whole degrees. The float graph fed whole degrees is
+  equal to the full graph fed the same.
+- **Why int16.** It is about float and 3.3 MB. uint8 is half the size, but its error (about 1.3° at p95) moved 2
+  samples in 140 across the line.
 
-**Which to use.** int16 is the first choice. It is about float, and the file is
-only 3 MB. uint8 is half the size. Its error, about 1° at p95, is small against
-the model's own 7° but moves 1 sample in 140 across the line. Time them on the
-lamp (`vpm_run`) before choosing.
+**`eyes`** gives the eye features alone, with the rest of the network on the CPU from `gaze_adas_tail.npz`. It is
+kept for comparison.
 
 ## The model and its licence
 
@@ -131,7 +137,7 @@ edge does this: 19 of the probe's 90 faces did.
 The eyes would port `frame_pose`, `demo_box`, `demo_eye` and, for `eyes`, the
 tail.
 
-## The two NPU graphs (`../gaze_adas_onnx.py`)
+## The NPU graphs (`../gaze_adas_onnx.py`; `one` above)
 
 **`eyes`, the one to use first**
 - **Input:** one `[1, 3, 60, 120]`: the left and right squares side by side,
@@ -257,7 +263,11 @@ models/training/npu-yunet/convert_gaze_adas.sh <work dir> <onnx dir> <sets dir>
   - the `.nbg_meta.json` and `.quantize` files, `SHA256SUMS`, and the tail.
 - **Dry run:** on the Mac, against a stand-in for pegasus, the script's own
   steps ran end to end (port order, dataset lines, dump parsing, compare).
-- **The real run, 16 Dec, ubuntu-4gpu, about 3 minutes:**
+- **The `one` run, 16 Dec, about 2 minutes:** imported, quantised on 659 calibration samples
+  (`../make_gaze_adas_one_set.py` builds them from the `eyes` and `head` sets), simulated on 140 held-out samples
+  (all 140 input dumps equal to the files fed), compared with the float graph's gaze (`heldout/float_one.tsv`) and
+  exported, as int16 and uint8 (the table above).
+- **The first run, 16 Dec, ubuntu-4gpu, about 3 minutes:**
   - `eyes` imported, quantised on 659 calibration samples, simulated on 140
     held-out samples (all 140 input dumps equal to the files fed), compared and
     exported, as uint8 and as int16 (the table above).

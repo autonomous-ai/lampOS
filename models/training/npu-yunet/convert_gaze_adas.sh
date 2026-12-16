@@ -28,7 +28,7 @@ IN=$(cd "${2:?onnx dir}" && pwd)
 SETS=$(cd "${3:?sets dir}" && pwd)
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 TARGET=VIP9000NANODI_PID0X1000003B
-VARIANTS=${VARIANTS:-"eyes 3in"}
+VARIANTS=${VARIANTS:-"one eyes 3in"}
 TYPES=${TYPES:-"u8 i16"}
 . "$SN/env.sh"
 PY="$SN/venv/bin/python -I"
@@ -38,7 +38,8 @@ R=$SN/work/run
 M=$R/gaze_adas
 log() { printf '\n== %s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 mkdir -p "$M/out"
-for f in gaze_adas_eyes.onnx gaze_adas_3in.onnx gaze_adas_tail.npz; do test -s "$IN/$f" || { echo "missing $IN/$f"; exit 1; }; done
+for V in $VARIANTS; do test -s "$IN/gaze_adas_$V.onnx" || { echo "missing $IN/gaze_adas_$V.onnx"; exit 1; }; done
+test -s "$IN/gaze_adas_tail.npz" || { echo "missing $IN/gaze_adas_tail.npz"; exit 1; }
 
 if [ ! -f "$M/sets/copied" ]; then
   rm -rf "$M/sets" && mkdir -p "$M/sets"
@@ -128,6 +129,7 @@ EOF
 
 port_of() {  # lid -> the column of samples_<variant>.txt it reads (eyes/left 1, right 2, head 3)
   case "$1" in
+    eyes_head*) echo 1 ;;
     eyes_*|eyes) echo 1 ;;
     left_eye_image*) echo 1 ;;
     right_eye_image*) echo 2 ;;
@@ -141,6 +143,7 @@ meta() {  # lids dataset out
   { printf '# !!!This file disallow TABs!!!\ninput_meta:\n  databases:\n  - path: %s\n    type: TEXT\n    ports:\n' "$ds"
     for lid in $lids; do
       case "$lid" in
+        eyes_head*) image_port "$lid" 121 ;;
         eyes*) image_port "$lid" 120 ;;
         left_eye_image*|right_eye_image*) image_port "$lid" 60 ;;
         head_pose_angles*) angle_port "$lid" ;;
@@ -189,7 +192,7 @@ import glob, os, re, sys
 import numpy as np
 inf, listing, held, lids, kind, out = sys.argv[1:7]
 lids = lids.split()
-shape = {'eyes': '1_512_1_1', '3in': '1_3_1_1'}[kind]
+shape = {'eyes': '1_512_1_1', '3in': '1_3_1_1', 'one': '1_3_1_1'}[kind]
 lines = [l.split() for l in open(listing) if l.strip()]
 rows, checked, missing = [], 0, 0
 for i, files in enumerate(lines):
@@ -221,7 +224,7 @@ P
       $ACU "cd gaze_adas/$V/$T && rm -rf wksp && $PEG export ovxlib --model $N.json --model-data $N.data --dtype quantized --model-quantize ${N}_$T.quantize --target-ide-project linux64 --with-input-meta calib.yml --output-path wksp/${N}_$T/${N}_$T --save-fused-graph --pack-nbg-unify --optimize $TARGET --viv-sdk \$VIV_SDK > export.log 2>&1" || true
       test -s "$D/wksp/${N}_${T}_nbg_unify/network_binary.nb" || { echo "EXPORT FAILED: $V $T"; grep -iE 'error|fatal' "$D/export.log" | tail -8; return 1; }
     fi
-    name=$N$([ "$V" = eyes ] && echo _60x120 || true)_$([ "$T" = i16 ] && echo int16 || echo uint8)
+    name=$N$([ "$V" = eyes ] && echo _60x120 || true)$([ "$V" = one ] && echo _60x121 || true)_$([ "$T" = i16 ] && echo int16 || echo uint8)
     cp "$D/wksp/${N}_${T}_nbg_unify/network_binary.nb" "$M/out/$name.nb"
     cp "$D/wksp/${N}_${T}_nbg_unify/nbg_meta.json" "$M/out/$name.nbg_meta.json"
     cp "$D/${N}_$T.quantize" "$M/out/$name.quantize"
