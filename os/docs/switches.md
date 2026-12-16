@@ -720,7 +720,7 @@ No switch of its own (the owner's no-new-flags rule, #10584), as Gemini CLI:
 only when the person taps install in the app (`engines.install` for `grok`)
 and OpenClaw is on does lamp-update install Grok (xAI's Grok Build) at the
 next round: one binary, `grok-1.0.98-linux-aarch64` (179,488,168 B), fetched
-by `curl` as `lampos` from `https://x.ai/cli/` and kept only when its size
+by `curl` as `pai` from `https://x.ai/cli/` and kept only when its size
 and SHA-256 are the build's own pin (xAI publishes no checksum; any other
 bytes are taken out, `pin_mismatch`), into `/var/lib/pai-grok`, with
 `/usr/local/bin/grok` running it only inside its own namespace

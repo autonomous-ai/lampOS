@@ -1668,7 +1668,7 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 14] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 15] = [
     ("/var/lib/pai-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/pai-hermes.old", "reset::forget_agents"),

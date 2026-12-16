@@ -32,7 +32,7 @@ pub const NAME: &str = "grok";
 /// The pinned version: Grok Build 1.0.98, built 1 Dec 2026 (the stable
 /// channel was at 1.0.112 on 15 Dec, with releases almost daily).
 pub const VERSION: &str = "1.0.98";
-/// Grok's folder, `lampos`'s, 0700.
+/// Grok's folder, `pai`'s, 0700.
 pub const PLACE: &str = "/var/lib/pai-grok";
 /// The folder its binary is kept in.
 pub const BIN: &str = "/var/lib/pai-grok/bin";
@@ -44,7 +44,7 @@ pub const WORK: &str = "/var/lib/pai-grok/work";
 pub const HOME: &str = "/var/lib/pai-grok/home";
 /// Its config, root's, 0644.
 pub const CONFIG: &str = "/var/lib/pai-grok/home/config.toml";
-/// The `grok` pai-tasks and Harness find on `lampos`'s login `PATH`.
+/// The `grok` pai-tasks and Harness find on `pai`'s login `PATH`.
 pub const WRAPPER: &str = "/usr/local/bin/grok";
 /// Where the binary is fetched: xAI's own, as its installer
 /// (`https://x.ai/cli/install.sh`) fetches it.
@@ -130,7 +130,7 @@ pub const NS: &str = "/usr/local/lib/pai/grok-ns";
 /// Claude Code's and Gemini CLI's.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: grok in its own namespace for pai-tasks' direct runs (#9646 #9647). Written by lamp-update.
-# Installed on the app's tap only (#10734; os/docs/install.md, "Grok on the lamp"). Grok runs as its caller (lampos)
+# Installed on the app's tap only (#10734; os/docs/install.md, "Grok on the lamp"). Grok runs as its caller (pai)
 # only inside /usr/local/lib/pai/grok-ns, its own user, mount and PID namespace, as Hermes's: it sees its own folder,
 # pai-tasks' work folder and the skills, and reaches the lamp only through skill-start and the sockets Hermes's gateway
 # shows. It signs in through the lamp's forwarder with the token its namespace gives it, never an xAI key.

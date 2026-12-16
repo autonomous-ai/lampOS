@@ -86,7 +86,7 @@ harness-install run by lamp-update-harness.service, which a `serve` round starts
         LAMP_CODEX_ON_LAMP / LAMP_CLAUDE_ON_LAMP `tap` (off by default; Gemini CLI,
         Grok and OpenCode have no switch; npm runs on OpenClaw's Node, there under Harness):
         the pinned npm package (Grok: its one binary, checked by our pinned
-        SHA-256) as lampos into its own folder, its wrapper in
+        SHA-256) as pai into its own folder, its wrapper in
         /usr/local/bin (#9646, #9647, #10676, #10734, #10733);
         with the switch off, taken out, its folder with it.
 agents-preinstall  on an image being built, in its root after install --setup on
