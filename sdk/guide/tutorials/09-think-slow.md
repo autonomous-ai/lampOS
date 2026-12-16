@@ -44,4 +44,4 @@ Progress depends on the agent. Some send only `Final:`. With `pai sim`, expect t
 Add `say=True` to have the robot say it, at a quiet moment with someone there.
 Ctrl-C or the timeout ends your wait, not the agent's task.
 
-Next → [Part 4: Build full programs](../../README.md#part-4-build-full-programs)
+Next → [Part 3: Build full programs](../../README.md#part-3-build-full-programs)

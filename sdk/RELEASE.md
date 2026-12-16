@@ -48,12 +48,12 @@ PyPI's unrelated package named `lamp` is not this kit.
 | Body and light helpers | `pai.move` and `pai.gesture` wait for body completion by default and report supplied refusal reasons. `pai.light(colour, level)` borrows the ring, released by its context manager or duration. |
 | Think fast | Ask the lamp's configured chat model for a short answer. `pai.think_fast(prompt)` returns text; `persona=False` requests a plain model response. It does not speak automatically. |
 | Think slow | Give the lamp's agent a task with `pai.think_slow(task, on_step=print)`. It returns text without Task news by default; opt in with `say=True` (0.1.48). It follows the task to its final answer; a lamp as shipped sends no agent steps, so `on_step` sees none there. |
-| Physical Skills | New lamp behaviours with two small files and no code: `pai skill check`, `push`, `ls` and `rm` (start page, Part 2). Proactive Skills start themselves when the lamp notices something. They run on a real lamp. |
+| Physical Skills | New lamp behaviours with two small files and no code: `pai skill check`, `push`, `ls` and `rm` (start page, Build a physical skill). Proactive Skills start themselves when the lamp notices something. They run on a real lamp. |
 | Simulated lamp | `pai sim` stands in for a lamp on a laptop without one: topics, services, deploy. Nothing moves or speaks, and it has no camera, microphone or Physical Skills. |
 | Generated reference | Browse [topic fields and service shapes](reference/). |
 | Deploy | Copy a Python file or folder to the lamp, start it, inspect its state/logs, and stop or remove it with `pai`. |
 
-The [tutorials](guide/tutorials/) teach each call, and Part 4 of the [start page](README.md#part-4-build-full-programs)
+The [tutorials](guide/tutorials/) teach each call, and Part 3 of the [start page](README.md#part-3-build-full-programs)
 has complete programs.
 
 ## Deploy a program
