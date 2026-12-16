@@ -720,6 +720,35 @@ mod tests {
         }
 
         #[test]
+        fn stock_agents_survive_staging_verification_withdrawal_and_retry() {
+            let (_dir, root) = image();
+            fixture(&root, "tasks", "one");
+            fixture(&root, "openclaw", "two");
+            fixture(&root, "hermes", "three");
+            let old = root.join("var/lib/lampos-hermes");
+            fs::hard_link(old.join("npm/node_modules/three"), old.join("shared")).unwrap();
+            symlink("/var/lib/lampos-hermes/shared", old.join("tool")).unwrap();
+            let new = root.join("var/lib/pai-hermes");
+            for sequence in [17, 17] {
+                prepare(&root, sequence, 0).unwrap();
+                assert_eq!(fs::read(new.join("tool")).unwrap(), b"entry");
+                assert_eq!(
+                    fs::read_link(new.join("tool")).unwrap(),
+                    Path::new("shared")
+                );
+                assert_eq!(fs::metadata(new.join("shared")).unwrap().nlink(), 2);
+                assert_ne!(
+                    fs::metadata(new.join("shared")).unwrap().ino(),
+                    fs::metadata(old.join("shared")).unwrap().ino()
+                );
+                put_back(&root, sequence).unwrap();
+                retire::withdrawn(&root, sequence).unwrap();
+                assert!(!new.exists());
+                assert_eq!(fs::read(old.join("shared")).unwrap(), b"entry");
+            }
+        }
+
+        #[test]
         fn codex() {
             round_trip("codex", "@openai/codex/bin/codex.js");
         }

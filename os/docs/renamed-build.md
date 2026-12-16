@@ -31,7 +31,19 @@ If you connect directly to the WebSocket bridge, send `X-PAI-Names: robot` to se
 
 The updater keeps its names and paths, including `lamp-update` and `/opt/lampOS/update`. Python scripts still use `import lampos`.
 
-During the offline copy, Codex, Claude and OpenClaw keep their relative npm links. The updater checks each chain against its own engine folder and verifies the copied link text, owner and any SELinux label. A different label or any other link attribute stops the switch. Absolute links, loops and paths that leave that folder stop the switch. Other private stores still reject symbolic links.
+The offline copy preserves relative links inside Codex, Claude, OpenClaw,
+Hermes and Tasks. The updater checks the complete chain without following
+links on disk. An absolute link inside the original Hermes home is rewritten
+relative to the copied home. No copy can point back into the backup.
+A loop, escape, different owner or SELinux label, or an unsupported link
+attribute stops the switch. Other private stores still reject symbolic links.
+
+Only Hermes can contain hard-linked regular files. Every name of the inode
+must appear inside the same store. The updater copies the file once and
+recreates the other names from that private copy. The original and copied
+groups share no inode. Verification checks the group membership as well
+as the bytes. A missing alias or a link between withdrawal slots blocks
+the operation.
 
 ## First switch on an installed lamp
 
