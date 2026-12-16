@@ -9,9 +9,13 @@ namespace with outbound connectivity. No published ports or host mounts.
 
 Each trial installs 21161 with its verified updater, starts the listed
 services, then invokes the installed updater once with the pinned release URL.
-The fixture marks setup complete and records “later” for all nine onboarding
-steps. It waits until kernel uptime reaches 181 seconds before starting the
-round. A missing walk record or an earlier start holds the real switch.
+
+Three guest prerequisites came from the first trials.
+
+- Complete setup and record “later” for all nine steps in `/var/lib/lampOS/voice/onboarding/progress.json`. A setup marker alone leaves the walk pending and holds the round.
+- Wait for kernel uptime of at least 181 seconds. The updater reserves the first 180 seconds for a possible setup reset.
+- Create the image directory `/usr/local/libexec` as root:root, mode 0755. Without it, the settings writer’s required `ReadWritePaths` mount fails with `226/NAMESPACE` before the NPU can restart.
+
 On a successful updater handoff, require confirmation and the same build
 up to date. An already-current reply alone cannot pass.
 The positive control is 21214. The negative control is a 21208 NPU rollback,
@@ -24,6 +28,12 @@ Chỉ chạy trên máy ảo Linux ARM64 dùng một lần. Chỉ cấp khóa c�
 Không đăng nhập, ghép đôi hay đưa khóa riêng vào máy khách. Mỗi lượt cài
 21161 trong máy khách mới, tải bản phát hành qua HTTPS rồi chạy trình cập
 nhật thật. Kiểm tra 21214 và việc quay lại bản cũ khi NPU của 21208 lỗi.
-Ghi “để sau” cho chín bước hướng dẫn và đợi máy chạy đủ 181 giây trước
-khi cập nhật. Nếu trình cập nhật tự thay thế, bản mới phải xác nhận thành công.
+
+Ba điều kiện trong máy khách được xác định qua các lần chạy đầu tiên.
+
+- Đánh dấu đã thiết lập và ghi “để sau” cho cả chín bước trong `/var/lib/lampOS/voice/onboarding/progress.json`. Nếu chỉ có dấu thiết lập, đèn vẫn chờ hoàn tất hướng dẫn.
+- Đợi máy chạy đủ 181 giây. Trình cập nhật dành 180 giây đầu để ứng dụng thiết lập có thể đặt lại đèn.
+- Tạo thư mục `/usr/local/libexec` với chủ sở hữu root:root và quyền 0755 như trên ảnh hệ thống. Nếu thiếu, dịch vụ ghi cấu hình không gắn được đường dẫn trong `ReadWritePaths` và báo `226/NAMESPACE` trước khi NPU khởi động lại.
+
+Nếu trình cập nhật tự thay thế, bản mới phải xác nhận thành công.
 Không kiểm tra phần cứng, dịch vụ cần ghép đôi hay phục hồi dài hạn.
