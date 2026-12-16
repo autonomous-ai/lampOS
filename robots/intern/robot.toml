@@ -5,9 +5,5 @@ name = "Autonomous Intern"
 
 [ears]
 
-# Camera-equipped Pi 5 variant with a CSI camera.
-[eyes]
-driver = "rpicam"
-
 [agent]
 default = "openclaw"

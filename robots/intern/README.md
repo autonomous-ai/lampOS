@@ -1,21 +1,33 @@
-# Autonomous Intern
+# Autonomous Intern 2
 
-Intern is a small black pyramid with patterned sides and a translucent tip
-that glows blue in the product photos. People usually text it to get work done.
-It can also listen and speak. It has no moving body or display.
+[Intern 2](https://www.autonomous.ai/intern) is a desktop pyramid with a
+glowing tip. People text it through Telegram, Slack, Discord or iMessage,
+talk to it, or check work in the web dashboard.
 
 <p align="center">
-  <img src="images/intern.webp" alt="Autonomous Intern" width="480">
+  <img src="images/intern.webp" alt="Black Intern 2 pyramid with a glowing blue tip" width="480">
 </p>
 
-This [OS v2 profile](robot.toml) targets a Raspberry Pi 5 with audio and a
-CSI camera. It selects Voice, Ears and Eyes and keeps OpenClaw as the preferred
-task agent. A chat account still needs a working connection.
+## Product hardware
 
-**Status** — The profile passes the repository checks. The camera interface,
-audio routing, privacy controls and end-to-end chat still need a bench test.
-This profile cannot drive the tip light yet. Check the actual unit for
-audio and a CSI camera before installing.
+| Component | Specification |
+| --- | --- |
+| Size | 4.7 × 4.7 × 4.7 inches |
+| Board | Orange Pi 4 Pro, eight cores (2 Cortex-A76 and 6 Cortex-A55), up to 2.0 GHz |
+| Memory and storage | 6 GB LPDDR5, 64 GB storage with up to 256 GB expansion |
+| Audio | Dual microphones with pickup up to 3 m, 5 W speaker |
+| Power and connectivity | USB-C (5 V, 5 A), Wi-Fi 6, Bluetooth 5.4 |
 
-- [Pi 5 bring-up and migration](docs/bring-up.md) · [Tiếng Việt](docs/vi/bring-up.md)
+The [product page](https://www.autonomous.ai/intern) lists Hermes and OpenClaw
+as preloaded on the standard edition. The Developer edition comes ready for
+Claude Code and supports installing Codex and OpenCode.
+
+## OS v2 port
+
+The [profile](robot.toml) declares Voice and Ears and prefers OpenClaw for
+tasks. It does not install agents, connect accounts or supply the dashboard.
+The tip light still needs driver work. No camera is documented for Intern 2.
+Audio routing, privacy controls and end-to-end operation need bench testing.
+
+- [Orange Pi 4 Pro bring-up, older Pi 5 and migration](docs/bring-up.md) · [Tiếng Việt](docs/vi/bring-up.md)
 - [Voice instructions](ROBOT.md) · [Safety](SAFETY.md) · [Character](SOUL.md)
