@@ -9857,6 +9857,9 @@ fn conversation_with_gate_inner(
                 speech_levels.push_back((frame.read_completed_at_us, heard_level));
                 line_speech.speech(frame.read_completed_at_us);
                 last_speech_us = frame.read_completed_at_us;
+                if let Some(says) = says.as_mut() {
+                    says.heard_speech(last_speech_us);
+                }
                 // For the asker-first rule: the asker's own speech while
                 // they say their request, away from the lamp's sound; and
                 // speech while its answer is awaited with the lamp silent.

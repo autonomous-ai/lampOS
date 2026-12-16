@@ -2033,10 +2033,11 @@ fn the_program_timed(
     if skip {
         command.env("PAI_SKILLS_ASK", "skip");
     }
+    // The routine manager needs a boot clock even with the ring off.
+    command.args(["--boot-id", "boot-test"]);
     command.env_remove("PAI_LIGHT_REQUESTS");
     if lighting != Ring::Off {
         command.env("PAI_LIGHT_REQUESTS", "on");
-        command.args(["--boot-id", "boot-test"]);
     }
     let mut requests =
         (lighting == Ring::Asked).then(|| bus.subscribe(LightRequest::TOPIC, "ring").unwrap());
@@ -17304,6 +17305,124 @@ mod reminder_pending {
                 ("say", serde_json::json!({"from":"schedule"})),
             ]
         );
+    }
+
+    // R05: unaddressed talk is resting on voice/state, even between lines.
+    // Play the voice and schedule messages through the executable and real
+    // say socket. The test stands in for the speaker after admission.
+    #[test]
+    fn an_expired_reminder_does_not_lose_the_pause_in_chained_talk() {
+        use pai_voice::say::{Outcome, Recordings, Says, Source};
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let root = dir.path();
+        copy(
+            &skills_root().join("reminders"),
+            &root.join("skills/reminders"),
+        );
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
+        let mut says = Says::serve(&root.join("say.sock"), None, root, Recordings::none()).unwrap();
+        let gaze = UnixDatagram::bind(root.join("gaze.sock")).unwrap();
+        gaze.set_nonblocking(true).unwrap();
+        let clock = Clock::at(root);
+        let _running = Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+                .arg("--dir")
+                .arg(root.join("skills"))
+                .arg("--bus-root")
+                .arg(root.join("bus"))
+                .arg("--say-socket")
+                .arg(root.join("say.sock"))
+                .arg("--gaze-socket")
+                .arg(root.join("gaze.sock"))
+                .args(["--boot-id", "boot-test"])
+                .args(clock.args())
+                .env("PAI_SKILLS_ASK", "skip")
+                .env_remove("PAI_BODY_REQUESTS")
+                .spawn()
+                .unwrap(),
+        );
+        clock.started();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut voice = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+            .unwrap();
+        let mut due = bus
+            .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
+            .unwrap();
+        let mut eyes = bus
+            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+            .unwrap();
+        let mut beat = |pending| {
+            voice
+                .publish_json(1, &serde_json::json!({"state":"resting"}))
+                .unwrap();
+            eyes.publish_json(1, &serde_json::from_str::<serde_json::Value>(FACE).unwrap())
+                .unwrap();
+            clock.skip(Duration::ZERO);
+            due.publish_json(1, &report(pending, true, true)).unwrap();
+            clock.skip(Duration::ZERO);
+        };
+        let mut done = |why: &str| loop {
+            assert!(Instant::now() < deadline, "no completion containing {why}");
+            if let Some(message) = events.recv(Duration::from_millis(100)).unwrap() {
+                let event: SkillEvent = message.parse().unwrap();
+                if event.stage == SkillStage::Done && event.why.contains(why) {
+                    break;
+                }
+            }
+        };
+        let await_ask = |says: &mut Says| loop {
+            let now = pai_ipc::monotonic_us();
+            says.poll(now);
+            if says.asks_for(Source::Schedule, now) {
+                break now;
+            }
+            assert!(Instant::now() < deadline, "no live reminder ticket");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        // Control: a held-only queue, with no speech during the wait.
+        // Expiry on its own must not turn unchanged heartbeats into retries.
+        beat(1);
+        let start = await_ask(&mut says);
+        says.poll(start + pai_voice::say::FROM_LIVES_US);
+        done("say: expired");
+        beat(1);
+        std::thread::sleep(ONE_PASS);
+        says.poll(pai_ipc::monotonic_us());
+        assert_eq!(says.waiting(), 0);
+        beat(0);
+        beat(1);
+        // Fifteen held lines across two successive ticket lifetimes.
+        // Each socket read uses the real monotonic clock. Advance only
+        // the expiry check for that ticket instead of sleeping 20 s.
+        for lines in [8, 7] {
+            let start = await_ask(&mut says);
+            for second in 0..20 {
+                if (second + 1) * lines / 20 != second * lines / 20 {
+                    says.heard_speech(pai_ipc::monotonic_us());
+                }
+                beat(1);
+                clock.skip(Duration::from_secs(1));
+            }
+            says.poll(start + pai_voice::say::FROM_LIVES_US);
+            done("say: expired (speech while the reminder waited)");
+            assert!(gaze.recv(&mut [0; 512]).is_err());
+            assert_eq!(says.waiting(), 0);
+            beat(1);
+        }
+        // First quiet pause, same delivery and no visible state change.
+        let now = await_ask(&mut says);
+        let ticket = says.take_from(Source::Schedule, None, now).unwrap();
+        assert_eq!(ticket.skill(), "reminders");
+        ticket.begun(now);
+        ticket.answer(Outcome::Spoken);
+        done("say: spoken");
+        assert!(gaze.recv(&mut [0; 512]).is_ok());
+        beat(1);
+        std::thread::sleep(ONE_PASS);
+        says.poll(pai_ipc::monotonic_us());
+        assert_eq!(says.waiting(), 0);
     }
 
     #[test]

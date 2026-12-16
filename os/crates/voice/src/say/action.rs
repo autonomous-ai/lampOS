@@ -294,7 +294,7 @@ fn terminal(outcome: &Outcome) -> (ResultKind, &'static str) {
         Outcome::Spoken => (ResultKind::Succeeded, "spoken"),
         Outcome::Dropped(why) if why == STOPPED_BY_ASKER => (ResultKind::Cancelled, "cancelled"),
         Outcome::Dropped(_) => (ResultKind::Failed, "dropped"),
-        Outcome::Expired => (ResultKind::Failed, "expired"),
+        Outcome::Expired | Outcome::ReminderExpiredInSpeech => (ResultKind::Failed, "expired"),
         Outcome::Refused(_) => (ResultKind::Failed, "refused"),
         Outcome::Unsaid(_) => (ResultKind::Failed, "unsaid"),
         _ => (ResultKind::Failed, "unavailable"),

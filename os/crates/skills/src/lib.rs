@@ -9525,6 +9525,23 @@ impl Engine {
         }
     }
 
+    /// Unaddressed speech can leave voice/state resting throughout. When
+    /// it outlasts an ask, let the next live Schedule publication check
+    /// the queue and all conditions again. Never replay an old call.
+    pub fn recheck_reminder(&mut self, name: &str) {
+        let Some(skill) = self.skills.iter().find(|skill| skill.name == name) else {
+            return;
+        };
+        for (index, trigger) in skill.triggers.iter().enumerate() {
+            if trigger.when == When::Changes
+                && trigger.topic == Source::Schedule.topic()
+                && let Some(watch) = self.watches.get_mut(&(skill.name.clone(), index))
+            {
+                watch.changes.eligible = false;
+            }
+        }
+    }
+
     /// `skill`'s run is done (the program's `done`): a read's next chance
     /// waits only for its local day ([`Engine::reads`]).
     pub fn done(&mut self, skill: &str) {

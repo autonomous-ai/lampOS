@@ -6846,6 +6846,10 @@ Kiểm thử (`crates/skills/tests/it/group_day.rs`): `a_groups_day_caps_its_run
 
 Bảng đầy đủ các khóa `do.say` ở [skills.md](../skills.md).
 
+## Lời nhắc đến hạn khi mọi người đang nói chuyện
+
+Nếu đèn nghe thấy tiếng nói trong lúc yêu cầu đọc lời nhắc đang chờ và yêu cầu đó hết hạn, kỹ năng kiểm tra lại các điều kiện khi nhận bản tin `schedule/due` mới nhất tiếp theo. Đèn vẫn chờ ít nhất một giây yên lặng trước khi đọc. Nếu không có tiếng nói trong thời gian chờ, bản tin có nội dung không đổi không tạo thêm yêu cầu.
+
 ## Câu của kỹ năng chờ một phút sau cuộc trò chuyện (`PAI_SKILL_SAY_WAITS=on`, #8773, bật trong sản phẩm)
 
 Theo quyết định của chủ sản phẩm trên #9053 (30/11/2026: "want 1min after I

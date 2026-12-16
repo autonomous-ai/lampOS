@@ -240,6 +240,8 @@ pub const SKILL_WAITS_US: u64 = 10_000_000;
 /// `expired`, never taken for the next one due (Fourth on #1038). Twice the
 /// wait, for news, which the voice reads every 10 s.
 pub const FROM_LIVES_US: u64 = 2 * SKILL_WAITS_US;
+/// A schedule ask expired while speech kept the reminder from starting.
+pub const REMINDER_SPEECH: &str = "speech while the reminder waited";
 /// The priority when none is given, from 0 to 9.
 pub const NORMAL_PRIORITY: u8 = 5;
 /// From this priority up, a say needs only [`URGENT_QUIET_US`] after the
@@ -478,6 +480,8 @@ pub enum Outcome {
     Dropped(String),
     /// Not begun in time.
     Expired,
+    /// Still expired, with a reason for the reminder skill to check again.
+    ReminderExpiredInSpeech,
     /// Not taken, with why.
     Refused(String),
     /// A note that may end unsaid, let go while it waited, never begun,
@@ -502,6 +506,7 @@ impl Outcome {
             Self::Spoken => json!({"outcome": "spoken"}),
             Self::Dropped(why) => json!({"outcome": "dropped", "why": why}),
             Self::Expired => json!({"outcome": "expired"}),
+            Self::ReminderExpiredInSpeech => json!({"outcome": "expired", "why": REMINDER_SPEECH}),
             Self::Refused(why) => json!({"outcome": "refused", "why": why}),
             Self::Unsaid(why) => json!({"outcome": "unsaid", "why": why}),
             Self::Ended => json!({"outcome": "ended"}),
@@ -2120,6 +2125,7 @@ pub struct Says {
     order: u64,
     /// When the last skill's sound was played.
     last_sound_us: Option<u64>,
+    last_speech_us: Option<u64>,
     /// What a conversation with the lamp holds (`PAI_SKILL_SAY_WAITS`,
     /// #8773): nothing unless the coordinator says so.
     held: Held,
@@ -2156,6 +2162,7 @@ impl Drop for Says {
             waiting: Vec::new(),
             order: self.order,
             last_sound_us: self.last_sound_us,
+            last_speech_us: None,
             held: Held::default(),
             _socket: self._socket.take(),
             parks: true,
@@ -2368,6 +2375,7 @@ impl Says {
             waiting: Vec::new(),
             order: 0,
             last_sound_us: None,
+            last_speech_us: None,
             held: Held::default(),
             _socket: Some(Listener {
                 _bound: bound,
@@ -2658,6 +2666,7 @@ impl Says {
                 waiting: Vec::new(),
                 order: 0,
                 last_sound_us: None,
+                last_speech_us: None,
                 held: Held::default(),
                 _socket: None,
                 parks: false,
@@ -2701,6 +2710,11 @@ impl Says {
         self.expire(now_us);
     }
 
+    /// The same speech evidence used by the coordinator's quiet check.
+    pub fn heard_speech(&mut self, at_us: u64) {
+        self.last_speech_us = Some(at_us);
+    }
+
     /// Answers those not begun by `now_us` `expired`, an ask its asker
     /// cancelled `dropped` ([`STOPPED_BY_ASKER`]), and a turn start
     /// whose asker went while it waited `dropped` ([`ASKER_GONE`]): a
@@ -2728,7 +2742,16 @@ impl Says {
                 None => waiting.expires_at_us,
             };
             if now_us >= expires_at_us {
-                let _ = waiting.answer.send(Answer::Done(Outcome::Expired));
+                let outcome = if matches!(waiting.request.words, Words::From(Source::Schedule))
+                    && self
+                        .last_speech_us
+                        .is_some_and(|at| at >= waiting.asked_at_us && at < expires_at_us)
+                {
+                    Outcome::ReminderExpiredInSpeech
+                } else {
+                    Outcome::Expired
+                };
+                let _ = waiting.answer.send(Answer::Done(outcome));
                 // Held for a conversation, it expired waiting: the journal
                 // says so (#8773), and its asker is told as for any say.
                 if let Some(held_since_us) = waiting.held_since_us {

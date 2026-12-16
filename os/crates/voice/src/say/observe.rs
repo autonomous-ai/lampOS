@@ -86,7 +86,9 @@ fn result(outcome: &Outcome) -> Result {
         // Refused also covers a lost owner channel and file/I/O failures;
         // its private words cannot establish a fixed permission-denial cause.
         Outcome::Refused(_) => (ActionOutcome::Refused, Some(ActionReason::Uncertain)),
-        Outcome::Expired => (ActionOutcome::Refused, Some(ActionReason::Expired)),
+        Outcome::Expired | Outcome::ReminderExpiredInSpeech => {
+            (ActionOutcome::Refused, Some(ActionReason::Expired))
+        }
         Outcome::Unsaid(_) => (ActionOutcome::Refused, Some(ActionReason::Interrupted)),
         Outcome::Dropped(_) => (ActionOutcome::Failed, Some(ActionReason::Interrupted)),
     }

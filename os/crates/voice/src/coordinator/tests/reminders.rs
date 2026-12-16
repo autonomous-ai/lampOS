@@ -963,15 +963,49 @@ fn a_reminder_held_for_its_skill_keeps_other_unasked_speech_waiting_while_it_is_
     ));
 }
 
-/// #939, (c): a reminder a skill asked for carries the ask's ticket on its
-/// turn: `begun` as the turn is committed, and `spoken` on the very proof
-/// the reminder's acknowledgement takes. Cut off, the reminder is
-/// abandoned and the skill told `dropped`.
+/// R05, voice side of the skills runner replay. Two people trade fifteen
+/// lines without a quiet second. The skill's fresh ask must win at the
+/// first pause and get a receipt only after its PCM has played.
 #[test]
-fn a_reminder_a_skill_asked_for_is_answered_on_the_acknowledgements_own_proof() {
-    use crate::say::{Answer, Outcome, ticket_for_test};
+fn a_reminder_plays_for_its_skill_in_the_first_pause_in_chained_talk() {
+    use crate::say::{FROM_LIVES_US, Says, Source};
+    let ask = |at| Says::asking_for_test(Source::Schedule, "reminders", at + 60_000_000);
+    let mut last = 0;
+    for (start, lines) in [(0, 8), (FROM_LIVES_US, 7)] {
+        let (mut says, expired) = ask(start);
+        for line in 1..=lines {
+            // Speech to within half a second of the next line.
+            last = start + line * FROM_LIVES_US / lines - 500_000;
+            says.heard_speech(last);
+            let between = last + 500_000;
+            assert!(!reminder_quiet(between, 0, last, Some(between)));
+        }
+        says.poll(start + FROM_LIVES_US);
+        assert_eq!(
+            expired.try_recv(),
+            Ok(Answer::Done(Outcome::ReminderExpiredInSpeech))
+        );
+    }
+    let (mut says, answered) = ask(2 * FROM_LIVES_US);
+    let pause = last + 1_000_000;
+    assert!(reminder_quiet(pause, 0, last, Some(pause)));
+    let mut held = None;
+    let ticket = for_skill(
+        Some(&mut says),
+        Source::Schedule,
+        true,
+        "0123/9/1",
+        None,
+        &mut held,
+        pause,
+    )
+    .expect("no fallback wait")
+    .expect("the skill owns the turn");
+    play_for_skill(ticket, answered);
+}
+
+fn play_for_skill(ticket: crate::say::Ticket, answered: mpsc::Receiver<Answer>) {
     let mut test = Test::new();
-    let (ticket, answered) = ticket_for_test("reminders");
     begun_for(Some(ticket), &mut test.reply);
     assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
     let first = test.generation(17);
@@ -986,6 +1020,17 @@ fn a_reminder_a_skill_asked_for_is_answered_on_the_acknowledgements_own_proof() 
         Some(ToWorker::Complete { .. })
     ));
     assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+}
+
+/// #939, (c): a reminder a skill asked for carries the ask's ticket on its
+/// turn: `begun` as the turn is committed, and `spoken` on the very proof
+/// the reminder's acknowledgement takes. Cut off, the reminder is
+/// abandoned and the skill told `dropped`.
+#[test]
+fn a_reminder_a_skill_asked_for_is_answered_on_the_acknowledgements_own_proof() {
+    use crate::say::{Answer, Outcome, ticket_for_test};
+    let (ticket, answered) = ticket_for_test("reminders");
+    play_for_skill(ticket, answered);
 
     let mut test = Test::new();
     let (ticket, answered) = ticket_for_test("reminders");

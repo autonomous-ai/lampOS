@@ -1564,6 +1564,8 @@ fn serve(
             let skill = event.skill.clone();
             let unwritten = pai_skills::service_write::waiting(&event.why);
             let ended_unsaid = pai_skills::ended_unsaid(&event.why);
+            let expired_in_speech =
+                event.why == format!("say: expired ({})", pai_voice::say::REMINDER_SPEECH);
             publish_finished(&mut out, event);
             // A write waiting for the owner's yes made nothing: what its
             // start spent is given back (#6066, lamp-9adf 12 Nov).
@@ -1584,6 +1586,8 @@ fn serve(
                     eprintln!(
                         "pai-skills: {skill}'s line went unheard behind the privacy slide or a mute: let pass, its cooldown spent, not tried again"
                     );
+                } else if expired_in_speech {
+                    engine.recheck_reminder(&skill);
                 } else if ended_unsaid && engine.unwritten(&skill) {
                     eprintln!(
                         "pai-skills: {skill}'s note ended unsaid: its group's hour, cooldown, day's count and rest are given back"
