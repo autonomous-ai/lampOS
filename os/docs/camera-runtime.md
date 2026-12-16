@@ -1,6 +1,6 @@
 # Rust camera capture contract
 
-`lamp-camera` owns privacy-controlled capture lifetime and bounded latest-frame
+`pai-camera` owns privacy-controlled capture lifetime and bounded latest-frame
 retention behind a provider-neutral `PortIo`. Its opt-in Linux V4L2 backend
 implements explicit USB identity checks, MJPG negotiation and a bounded MMAP
 queue. The CSI port launches the Pi camera tool. Neither port includes an image decoder, vision inference, cloud image
@@ -311,7 +311,7 @@ Construction/open/STREAMON alone never means camera or listening readiness.
 The Linux-only CLI entry is:
 
 ```text
-pai-voice camera-inspect /run/lampOS/camera.json 10 /run/lampOS/camera-report-001.json
+pai-voice camera-inspect /run/pai-voice/camera.json 10 /run/pai-voice/camera-report-001.json
 ```
 
 This is explicit operator invocation, **not** a service, boot behavior, camera
@@ -466,8 +466,8 @@ composite USB microphone. Opening a camera is not permission to move Lamp.
 
 ## Verification and dependencies
 
-Portable lifecycle dependency: local `lamp-turn-owner`. Linux adds local
-`lamp-ipc`, exact `rustix 1.1.5` (fs/process features), and exact `v4l2r 0.0.8`.
+Portable lifecycle dependency: local `pai-turn-owner`. Linux adds local
+`pai-ipc`, exact `rustix 1.1.5` (fs/process features), and exact `v4l2r 0.0.8`.
 All Lamp-owned code is Rust. There is no Python, OpenCV, libcamera, FFmpeg,
 libv4l2 C runtime, inference library or legacy HAL dependency.
 

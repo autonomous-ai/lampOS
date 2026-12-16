@@ -1,9 +1,11 @@
 # The virtual lamp: a lamp that runs on a desktop
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Design for the first builder's yes, by sim-1 and sim-2. Built since: `pai-sim`, the twin and the SDK path run (`crates/sim/README.md` says what is there and what is not); this page keeps the design and its open questions.
 
 Goal: a lamp that runs on a desktop, looks and moves like the real one, and is
-indistinguishable to the SDK (Python, JS) and lamp-mcp.
+indistinguishable to the SDK (Python, JS) and pai-mcp.
 
 ## CI for robots with fewer parts
 
@@ -41,7 +43,7 @@ full lamp's hardware smoke test do not use this target.
   answers assumed in the code are marked in section 8.
 
 ## 1. Principle
-The SDK, lamp-mcp and the SDK examples/tests run UNCHANGED, no "sim mode": the virtual
+The SDK, pai-mcp and the SDK examples/tests run UNCHANGED, no "sim mode": the virtual
 lamp answers the same protocol (control.schema.json), events, refusals, limits and
 timings. Everything the developer can observe on the wire must come from the same code
 as on a real lamp, so: run the real lampOS parts on the desktop wherever they build
@@ -272,12 +274,12 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 "Known gaps". Windows and a desktop shell (single installer) later.
 
 ### In a container (30 Nov, for a hackathon laptop that is a Mac)
-**Two images (8 Dec).** The default build is **lite**: the lamp, its voice, the developer kit, the MuJoCo body and its camera, with the programs' symbols stripped. **Full** (`--build --full`, or `docker build --target full`) adds the lamp's own agent, OpenClaw, which only starts on a lamp with a relay key, and lamp-mcp. On a lite lamp with a key the start says the agent is not in it.
+**Two images (8 Dec).** The default build is **lite**: the lamp, its voice, the developer kit, the MuJoCo body and its camera, with the programs' symbols stripped. **Full** (`--build --full`, or `docker build --target full`) adds the lamp's own agent, OpenClaw, which only starts on a lamp with a relay key, and pai-mcp. On a lite lamp with a key the start says the agent is not in it.
 
 `tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the parts `pai-sim`, `pai-body`,
-`pai-control`, `pai-skills`, `pai-actions`, `pai-schedule`, `lamp-voice`, `pai-controls`, `pai-memory` and `pai-tasks` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
+`pai-control`, `pai-skills`, `pai-actions`, `pai-schedule`, `pai-voice`, `pai-controls`, `pai-memory` and `pai-tasks` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
 one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. `--build` compiles with one job per 3 GB of the memory Docker has (2 on Docker Desktop's default 6 GB, where 4 ran out of memory; at most 4); `LAMPOS_BUILD_JOBS=N` sets it. The door (7731, for
-the SDK, lamp-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
+the SDK, pai-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
 venue's network; inside the container the door listens on `0.0.0.0` (`--door-host`), because a loopback socket is not reachable
 through `-p`. A program of yours pairs the way it pairs with a real lamp, `lamp pair CODE --pin PIN --host 127.0.0.1 --port 7731 [--name NAME]` (sdk/js/README.md): the
 launcher prints that line once the lamp is up, `tools/virtual-lamp-docker.sh pair [--name N] [--grants a,b]` (and `tools/virtual-lamp.sh pair` natively) prints a fresh
@@ -289,7 +291,7 @@ stay inside the container: a Mac's mount carries neither Unix sockets nor hard l
 On a Linux computer without a container, `tools/virtual-lamp-voice.sh` starts the lamp with the real voice in one command. It needs node 20 or newer; on a checkout with no `tools/sim-control/node_modules/ws` it first runs `npm install --prefix sdk/js` (once, needs npm and the network), and stops with a line saying what to run if it cannot.
 
 The real voice runs in the container too, for a computer with no build of its own (a Mac runs it natively too, with the browser as microphone and speaker: no host microphone, no systemd): the image holds
-`lamp-voice` (release, with `sim-paths`: take a look below) and `pai-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
+`pai-voice` (release, with `sim-paths`: take a look below) and `pai-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
 `pai-voice`'s start asks of it), and the entrypoint starts the lamp with `--page-audio --controls --real-voice=second`, so the BROWSER on
 your computer is the microphone and the speaker (the page asks its own permission; it is served on `127.0.0.1`, a secure context) and the
 team's relay key comes from the keys folder (`tools/virtual-lamp-docker.sh keys set relay`: a hidden prompt, kept in
@@ -327,7 +329,7 @@ on `policy/decisions`, the log in the container's private folder.
 
 A lamp with no relay key talks with Phonon, a voice with no key (not started with a relay key, where the real voice speaks, or on a silent unattended run, `PAI_SIM_SPEAKER=silent`): the image holds `pai-phonon` (the product's binary, `crates/phonon`, pure Rust, built for the machine the image is built on), and the entrypoint starts it as `pai-phonon.service` does: the voice's choice (`Freya`, or `LAMPOS_PHONON_VOICE=Name`), one tensor thread, and a ceiling of 600 MB (the unit's `MemoryMax`; a container has no cgroup of its own here, so the entrypoint ends the process above it and starts it again, at most five starts). The first start fetches the model (about 65 MB, from its pinned Hugging Face commit, each file checked against its pinned SHA-256) into `$LAMPOS_VIRTUAL_HOME/phonon`, so later starts do not fetch. pai-sim is told its socket (`PAI_SIM_PHONON_SOCKET`); the STAND-IN voice then makes each line it is asked to say through `pai-phonon` and puts the sound on `speaker1/play` at the clock's pace, which the page plays as it plays the real voice. So a lamp with no key really talks: a program's `say` is heard in the browser. Until `pai-phonon` has first served (the first start downloads the voice), a `say` is not spoken and answers `dropped` with `not ready: downloading the voice`, and the launcher says so once before that first start. Afterwards, for a line it cannot say, and if the container gives `pai-phonon` up (five failed starts), the stand-in speaks as before (the host's engine, else a silent wait as long as the line). The real voice (a relay key) keeps the relay's speech: this is the keyless lamp's voice. Phonon speaks English only. Measured on an x86_64 Linux server, 10 Dec 2026 (the files are in `sdk/tests/phonon-sim-run-2026-12-10/`, named for each figure): the first start fetched the model in 30.0 s (`direct-run.txt`) and 31.5 s (`container-phonon.log`), n=2, both from an empty state folder; in the direct run each file's size and SHA-256 were checked against its pin by the script, 64,512,352 bytes for the weights, all three equal (`direct-run.txt`); a short line's first sound came 149 to 163 ms after the ask (n=4: three direct tries, one through the stand-in voice) and a longer one's at 360 to 368 ms (n=4 the same way) (`direct-run.txt`, `container-run.txt`), at a real-time factor of 0.25 to 0.26 (n=6 direct tries, `direct-run.txt`); `pai-phonon` peaked at 225,408 kB (n=1 run) against the 614,400 kB ceiling (`container-run.txt`); and the page's audio socket received every block of both lines, 2.16 s and 5.60 s of speech (n=1 each, `container-run.txt`). A lamp's Arm board is slower than that server: its figures are not these.
 
-What runs today, beside pai-sim (the entrypoint starts each as the product's unit does, with the unit's `LAMP_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`pai-skills install`, as lamp-update does) and `pai-skills` serves them, so the voice offers them through `use_skill`; `pai-actions` is the executive, which offers the voice's light functions (`set_light`, `light_colour`) while the ring's owner says what it shows, and `pai-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. pai-sim sets the voice's matching switches (`PAI_USE_SKILL`, `PAI_SKILLS_DIR`, `PAI_ACTIONS_DIR`, the `PAI_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/pai-voice.service` and fail when a switch differs. Not run: pai-eyes' `who.sock` (who was here), the mood service (the voice's mood goes straight to the body's socket), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket and the lamp's unprompted nudges (`PAI_NUDGES_PRESENT`, `PAI_YAWN_SOONER`, `PAI_DESK_TIME`, `PAI_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
+What runs today, beside pai-sim (the entrypoint starts each as the product's unit does, with the unit's `PAI_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`pai-skills install`, as lamp-update does) and `pai-skills` serves them, so the voice offers them through `use_skill`; `pai-actions` is the executive, which offers the voice's light functions (`set_light`, `light_colour`) while the ring's owner says what it shows, and `pai-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. pai-sim sets the voice's matching switches (`PAI_USE_SKILL`, `PAI_SKILLS_DIR`, `PAI_ACTIONS_DIR`, the `PAI_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/pai-voice.service` and fail when a switch differs. Not run: pai-eyes' `who.sock` (who was here), the mood service (the voice's mood goes straight to the body's socket), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket and the lamp's unprompted nudges (`PAI_NUDGES_PRESENT`, `PAI_YAWN_SOONER`, `PAI_DESK_TIME`, `PAI_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
 
 The container also runs `pai-expression` as its unit does, with the body's `PAI_EXPRESSION_BODY` and the voice's `PAI_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `PAI_UNPLUG` and the energy level. Without the voice nothing draws its light cues (`expression/light`).
 
@@ -383,7 +385,7 @@ fixed made-up plan of some 50 words (`Here is a stand-in plan, …`, `lm sim`'s)
 arm from the twin's kinematics and the CAD, its head camera and the person stand-in in a room, physics at 500 Hz. `try.js` /
 `virtual-lamp.js` start `tools/mujoco/world/mujoco_body.py` first (it listens on `DIR/world.sock` once its model is loaded), then `pai-sim
 run` with `--mujoco DIR/world.sock`; the real pai-body, pai-control, pai-skills and voice run on it unchanged, so a program, the SDK and
-lamp-mcp see the same lamp and the same grants (nothing in a product lamp changes). The launcher makes a python with `tools/mujoco/requirements-build.txt`
+pai-mcp see the same lamp and the same grants (nothing in a product lamp changes). The launcher makes a python with `tools/mujoco/requirements-build.txt`
 once (`~/.cache/lampos-virtual/mujoco-venv-<hash>`) and builds the lamp model from the CAD once
 (`~/.cache/lampos-virtual/mujoco-model/<hash>`, seconds); `LAMPOS_VIRTUAL_MUJOCO_PY` and `LAMPOS_VIRTUAL_MUJOCO_XML` name ones you have.
 `--mujoco-python`, `--mujoco-body` and `--mujoco-xml` give `virtual-lamp.js` the paths itself. The default stays `--body sim`. The body needs
@@ -401,9 +403,9 @@ which the README says. Later: touch via click, sleep/mute states, Windows, insta
 
 ## 7. Test plan
 The rule: the virtual lamp is a lamp to everything outside it. No test gets a sim flag, no SDK
-or lamp-mcp code is changed to suit it, and a test that fails on the sim but not on a real lamp
+or pai-mcp code is changed to suit it, and a test that fails on the sim but not on a real lamp
 is a sim bug (or a recorded, listed difference).
-1. SDK suites against it: the Python and JS SDK test suites and lamp-mcp's, run with the lamp
+1. SDK suites against it: the Python and JS SDK test suites and pai-mcp's, run with the lamp
    address pointed at `pai-sim` (pair with its code, then the ordinary tests). Where a suite
    today uses the SDK's own fake lamp (`lampos.testing`), it stays; a second run uses the sim.
    Tests that need what v1 lacks (real voice turns, real faces) are skipped by an explicit,

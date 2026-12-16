@@ -1,5 +1,7 @@
 # The bus
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Programs on the lamp use `pai-bus` (`crates/bus`) to share data on topics,
 ask for a reply through a [service](#services) or follow a longer job
 through an [action](#following-an-action).
@@ -179,7 +181,7 @@ beside and put in place whole.
   work on any topic as they did.
 
 The types themselves are not the bus's business: it compares names. Those
-of the first topics are in `lamp-msgs` ([msgs.md](msgs.md)).
+of the first topics are in `pai-msgs` ([msgs.md](msgs.md)).
 
 ## What is promised, and what is not
 
@@ -358,7 +360,7 @@ features that carry the vision sockets onto topics, F1):
   name is not it). A writer is a unit and the user it runs as, both
   (`Writer::new(unit, user)`, the user's uid read from `/etc/passwd` as the
   subscriber is made, root's 0). This is `pai_bus::caller`, which moved
-  here from `lamp-ipc` (`pai_ipc::caller` is the same module).
+  here from `pai-ipc` (`pai_ipc::caller` is the same module).
 - **Anyone else's datagram is passed over before it is parsed**, and
   counted (`Subscriber::refused`). The first from each sender, by unit and
   uid, up to 16 senders, is said once on standard error, a unit's name and
@@ -391,7 +393,7 @@ features that carry the vision sockets onto topics, F1):
   deny the topic to its subscriber, as on any topic: delete the subscriber's
   socket file, or bind 64 live subscribers first, the most a publisher sends
   to (`MOST_SUBSCRIBERS`; past them "the rest get nothing", said once in the
-  publisher's journal, as `lamp-voice: the camera's grant: …` for the
+  publisher's journal, as `pai-voice: the camera's grant: …` for the
   camera's). On `voice/camera_permit` either keeps the camera shut, never
   open: a denial of service, not a grant or a read. Bounding it needs the
   publisher to know who listens, which a datagram's connect doesn't say:
@@ -484,7 +486,7 @@ for public observers and recording. Use opaque references for private output.
     pai-bus drops                                  # mic2/audio voice.420.0 dropped=412, for every subscriber
     pai-bus tap voice/heard --count 5              # header, then the payload if JSON, else <N bytes>
     pai-bus logs --part body --level warn           # validated operational logs, warn and above
-    pai-bus keep-logs /var/lib/lampos/logs          # the same, kept on disk in bounded files (logging.md)
+    pai-bus keep-logs /var/lib/pai/logs          # the same, kept on disk in bounded files (logging.md)
     pai-bus latest body/joint_states               # status 1 if the topic keeps none
     pai-bus pub room/state latest '"quiet"'        # as lamp_bus_cli, at_us 0 unless --at-us
     pai-bus pub room/state latest '"quiet"' --type pai_msgs/RoomState
@@ -599,7 +601,7 @@ start a job. Here’s how each exchange works.
 
      pai-skills ─── voice/say  "Hi there" ────▶ pai-voice
      pai-skills ◀── accepted, with a goal ID ── pai-voice
-     pai-skills ◀── feedback (begun) ────────── lamp-voice
+     pai-skills ◀── feedback (begun) ────────── pai-voice
      pai-skills ◀── result (spoken) ─────────── pai-voice
 ```
 
@@ -713,7 +715,7 @@ The last column distinguishes working features from plans.
 | Design goal | How the bus meets it | In the crate |
 |---|---|---|
 | Names are `/`-separated lower-case tokens with underscores, grouped by the part the data comes from and named for the data, never for who uses it | Examples include `mic2/audio`, `camera/image`, `body/joint_states`. The `.` separator and `-` in a token are refused, in a publisher's or subscriber's name too | Yes |
-| Check that both programs expect the same message type | Each topic carries a declaration written by its publisher (type name, kind, how often, how long a value lasts). A subscriber names the type it expects and is refused another. The types are Rust structures in one shared crate, sent as JSON | Yes. The bus compares names and does not check a payload against its type. The types of the first topics are in `lamp-msgs` ([msgs.md](msgs.md)), and the parts publish with them: the voice's `voice/*` below, the body's, the ears', Controls' and the others' |
+| Check that both programs expect the same message type | Each topic carries a declaration written by its publisher (type name, kind, how often, how long a value lasts). A subscriber names the type it expects and is refused another. The types are Rust structures in one shared crate, sent as JSON | Yes. The bus compares names and does not check a payload against its type. The types of the first topics are in `pai-msgs` ([msgs.md](msgs.md)), and the parts publish with them: the voice's `voice/*` below, the body's, the ears', Controls' and the others' |
 | Keep messages flowing if another program stops | The filesystem is the registry and each message goes straight to each subscriber's socket | Yes |
 | A bounded queue per subscriber, so that one slow subscriber cannot hold the publisher or the others | A full queue drops the newest message for that reader and counts the drop | Yes |
 | New subscribers need the current state | The `latest` kind: the newest value is kept and read by a late joiner. It also outlives its publisher | Yes |
@@ -781,7 +783,7 @@ of each, and its kind and period as a declaration, are in
 
 ## On the lamp
 
-On lamp-4ace since 2026-10-13: the root is `/run/lampos-bus`, made at
+On lamp-4ace since 2026-10-13: the root is `/run/pai-bus`, made at
 start by `/etc/tmpfiles.d/lampos-bus.conf` as `root:orangepi` with mode
 2770. The lamp's programs run as two users, root (the voice) and
 orangepi (the rest), and the set-group-ID bit on the root is what lets
@@ -800,7 +802,7 @@ average and 105.1 at most, 0.2 ms old on arrival, none missed).
 
 The voice publishes `voice/state`, `voice/heard` and `voice/said` when
 its unit has `PAI_BUS=on` (`crates/voice/src/bus_out.rs`), each declared
-with its type from `lamp-msgs`. The state comes when it changes and once a
+with its type from `pai-msgs`. The state comes when it changes and once a
 second (on the lamp: one a second, gaps of 1,000.9 ms on average, 0.2 ms
 old on arrival); `voice/said` carries the lamp's words a sentence at a time, with the
 number of the request it answered; `voice/heard` carries what was heard, on

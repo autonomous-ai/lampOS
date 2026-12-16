@@ -809,7 +809,7 @@ không bị giảm âm lượng trong lần kiểm tra này.
 
 Trong một container arm64 trên Mac, đọc theo loạt 4 giảm 27% thời gian mỗi
 cửa sổ. Trên đèn, mỗi cửa sổ đọc từng cái tốn 3,44 ms. Bài kiểm tra trên đèn
-chạy trước khi gộp: lamp-6baf chạy xen kẽ lamp-eyes build từ gốc của #10240 và
+chạy trước khi gộp: lamp-6baf chạy xen kẽ pai-eyes build từ gốc của #10240 và
 từ nhánh của nó, mỗi lần 5 phút.
 
 Chi tiết: [danh mục tiếng Anh](../switches.md), [eyes.md](../eyes.md).
@@ -1110,7 +1110,7 @@ công tắc bật (lamp-6baf, 11 Dec 04:37, đặt cạnh lần 03:18 không b�
 nhìn nhầm ở cảnh không cần nhìn 0 trên 12 (0 trên 13 khi không bật); đúng 67 trên
 74 (64 trên 73); câu hỏi cần nhìn mà không nhìn 3 trên 86 ở cả hai lần, vẫn có các
 câu bị nghe méo "Is this what?" và "re-what?", nên một lần chạy chưa cho thấy cải
-thiện trên đèn. Khi bật cùng `LAMP_LOOK_SAYS_AT_ONCE`, bộ thử nhìn trên lamp-6baf
+thiện trên đèn. Khi bật cùng `PAI_LOOK_SAYS_AT_ONCE`, bộ thử nhìn trên lamp-6baf
 ngày 11 Dec 06:11 (100 cảnh): nhìn nhầm ở cảnh không cần nhìn 0 trên 13, nhìn khi
 cần nhìn 84 trên 86; thư mục của lần chạy:
 [verification/look-says-at-once-lamp-20261211](../verification/look-says-at-once-lamp-20261211/README.md). Chi tiết ở
@@ -1234,7 +1234,7 @@ kiện; dòng journal ghi số ms), và từ đoạn dựng sẵn thì không c�
 giọng. Còn nợ: một lần chạy bộ thử nhìn trên lamp-6baf với công tắc bật (trung
 vị từ cuối câu hỏi tới âm thanh đầu tiên, mọi cái nhìn vẫn được trả lời, không
 "Let me look." hai lần, không im lặng sau nó). Khi bật cùng
-`LAMP_LOOK_ODD_WORDS`, bộ thử nhìn trên lamp-6baf ngày 11 Dec 06:11 (100 cảnh):
+`PAI_LOOK_ODD_WORDS`, bộ thử nhìn trên lamp-6baf ngày 11 Dec 06:11 (100 cảnh):
 trung vị từ cuối câu hỏi tới âm thanh đầu tiên 2,14 s, p95 5,14 s (n=97), so
 với 4,05 s lúc 04:37 khi chưa bật nó
 ([verification/look-odd-words-lamp-20261211](../verification/look-odd-words-lamp-20261211/README.md));

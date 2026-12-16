@@ -1,5 +1,7 @@
 # Apps: the contract (#7415)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 An **app** is a program a developer writes with the SDK, publishes to the
 Skills Store, and an owner installs from the app on their phone; it then runs
 on the lamp as its own unprivileged systemd unit (`pai-app@<name>.service`),
@@ -306,7 +308,7 @@ forget-everything.
 
 The first round that adds the apps' part (#8131's build, done by the lamp's stable lamp-update) can start
 `pai-apps-folders.service` before it makes `/opt/pai/apps-manage/current`, which fails it 203/EXEC, and it enables
-`lamp-apps-manage.socket` into `sockets.target`, which no round starts (lamp-9adf, 23 Nov). So the folders unit has
+`pai-apps-manage.socket` into `sockets.target`, which no round starts (lamp-9adf, 23 Nov). So the folders unit has
 `Restart=on-failure`, `RestartSec=2s` and at most five starts a minute, and `pai-control.service`, which that round
 restarts after the links, has `Wants=pai-apps-manage.socket pai-apps-folders.service` and
 `After=pai-apps-manage.socket`: after the round the folders are made and the socket listens, with no reboot and no

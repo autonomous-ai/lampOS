@@ -1,5 +1,7 @@
 # No internet at home
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Task [#830](https://github.com/autonomous-ai/physical-ai/issues/830) (the ninth
 builder), for shipping to homes on 27 November. A home's internet drops: the
 router reboots, the Wi-Fi password changes, the provider is down. lamp-4ace has
@@ -169,7 +171,7 @@ product's voice unit sets it (`PAI_START_OFFLINE=on`).
 model's account out of quota, the provider worker says `unavailable`
 (`quota_exceeded`) a second after boot. The serving link never ends on that:
 it asks again only after `refusal_pause` (120 s, `RecoveryPolicy`), once,
-and a session that comes up is reported fresh (`lamp-gemini`
+and a session that comes up is reported fresh (`pai-gemini`
 `a_first_connection_refused_for_quota_is_asked_again_after_the_pause`). To
 the voice it is a link not up yet, so with `PAI_START_OFFLINE=on` it stays
 up past the budget and becomes ready on the later session; without the

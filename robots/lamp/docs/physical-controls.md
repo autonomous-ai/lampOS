@@ -1,5 +1,7 @@
 # Physical Controls — GPIO Button, TTP223 and MPR121
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Lamp supports mechanical buttons, TTP223 touchpads and an optional MPR121 capacitive touch controller. Outside Harness-mode MPR121 control, they share the same action library (`hal/drivers/button_actions.py`) so any gesture mapped to "single click" behaves identically whether it came from the mechanical button or the capacitive touchpad.
 
 ## Input devices
@@ -800,5 +802,5 @@ While Harness mode stays ON, the MPR121 mode watcher maintains a dim lime breath
 With Live off, the stop/listen tap also cancels an active automatic realtime reply
 wait, not only TTS. Late reply output and main fallback are discarded; provider
 reconnection happens in the background so it does not hold the mic loop. See
-[automatic reply cancellation](../../../docs/realtime-voice.md#stop-playback-releases-automatic-reply-capture)
+[automatic reply cancellation](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/realtime-voice.md#stop-playback-releases-automatic-reply-capture)
 for latency boundaries and diagnostic logs.

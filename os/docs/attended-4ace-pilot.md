@@ -1,6 +1,6 @@
 # Attended 4ace pilot package
 
-The installed stopped template runs Rust `lamp-voice serve` on **lamp-4ace** from
+The installed stopped template runs Rust `pai-voice serve` on **lamp-4ace** from
 source `e9bdcea282be7b787abb0568eb46a5c7958a6cce`, binary
 `b1c61a224ea9958eeaa5f06b87fdc7591128da3daf01c21e2f3c851a7643edbd`, with voice
 and ring channel ceiling 12. The [latest installed conversation](verification/installed-eight-turn-20261011/README.md)
@@ -135,29 +135,29 @@ check. Commands in this document assume Bash with `set -euo pipefail`.
 
    ```sh
    SHA=b1c61a224ea9958eeaa5f06b87fdc7591128da3daf01c21e2f3c851a7643edbd
-   RELEASE=/opt/lampOS/releases/$SHA
+   RELEASE=/opt/pai/releases/$SHA
    printf '%s  %s\n' "$SHA" "$STAGED_BINARY" | sha256sum --check --status
    test ! -e "$RELEASE"
    test ! -L "$RELEASE"
    install -d -m 0755 -o root -g root "$RELEASE"
-   install -m 0555 -o root -g root "$STAGED_BINARY" "$RELEASE/lamp-voice"
-   printf '%s  %s\n' "$SHA" "$RELEASE/lamp-voice" | sha256sum --check --status
-   readelf -l "$RELEASE/lamp-voice"
-   readelf -d "$RELEASE/lamp-voice"
-   ldd "$RELEASE/lamp-voice"
+   install -m 0555 -o root -g root "$STAGED_BINARY" "$RELEASE/pai-voice"
+   printf '%s  %s\n' "$SHA" "$RELEASE/pai-voice" | sha256sum --check --status
+   readelf -l "$RELEASE/pai-voice"
+   readelf -d "$RELEASE/pai-voice"
+   ldd "$RELEASE/pai-voice"
    ```
 
    All dependencies must resolve; retain this report. Do not execute an unknown
    binary through `ldd`. Existing release directories must be verified and
    reused explicitly, not overwritten by this procedure.
-5. Provision `/etc/lampOS/pilot-4ace` as root:root 0700; put `provider.json` and
+5. Provision `/etc/pai/pilot-4ace` as root:root 0700; put `provider.json` and
    `credential` there as separate, non-symlink, root:root 0600 regular files.
    Required JSON fields are `endpoint`, `model`, `voice`, `credential_file`;
    optional fields are `authentication`, `thinking_level`, `language_code`,
    `resumption` (`retain` or `off`; see [live runtime](live-runtime.md)).
    Authentication is `api_key`, `bearer` or `ephemeral`. Preserve the qualified
    model/voice/settings; do not add an unsupported language field. The credential
-   path must be `/etc/lampOS/pilot-4ace/credential` in this package. Copy values
+   path must be `/etc/pai/pilot-4ace/credential` in this package. Copy values
    through the approved private provisioning process; never place a token in
    argv, a shared report or source. Record the new config hash after this path
    migration. Runtime checks reject unexpected fields, non-private/wrong-owner
@@ -166,23 +166,23 @@ check. Commands in this document assume Bash with `set -euo pipefail`.
    Using the existing cloud authorization, the validator can also check setup:
 
    ```sh
-   timeout 30s "$RELEASE/lamp-voice" provider-check /etc/lampOS/pilot-4ace/provider.json
+   timeout 30s "$RELEASE/pai-voice" provider-check /etc/pai/pilot-4ace/provider.json
    ```
 
    It contacts the provider but opens no mic and sends no audio. A successful
    setup is not conversational readiness. Retain only its bounded setup receipt.
-6. Create `/var/lib/lampOS/pilot-4ace/sessions` as root:root 0700. Keep the
+6. Create `/var/lib/pai/pilot-4ace/sessions` as root:root 0700. Keep the
    completed manifest root:root 0600 outside the session leaf. From the standalone
    lampOS source root, install and verify the template:
 
    ```sh
-   install -d -m 0700 -o root -g root /var/lib/lampOS/pilot-4ace/sessions
-   test ! -e /etc/systemd/system/lamp-voice-pilot@.service
-   test ! -L /etc/systemd/system/lamp-voice-pilot@.service
-   install -m 0644 -o root -g root deploy/4ace-attended/lamp-voice-pilot@.service /etc/systemd/system/lamp-voice-pilot@.service
-   systemd-analyze verify /etc/systemd/system/lamp-voice-pilot@.service
+   install -d -m 0700 -o root -g root /var/lib/pai/pilot-4ace/sessions
+   test ! -e /etc/systemd/system/pai-voice-pilot@.service
+   test ! -L /etc/systemd/system/pai-voice-pilot@.service
+   install -m 0644 -o root -g root deploy/4ace-attended/pai-voice-pilot@.service /etc/systemd/system/pai-voice-pilot@.service
+   systemd-analyze verify /etc/systemd/system/pai-voice-pilot@.service
    systemctl daemon-reload
-   sha256sum /etc/systemd/system/lamp-voice-pilot@.service
+   sha256sum /etc/systemd/system/pai-voice-pilot@.service
    ```
 
    Check the effective instance with `systemctl show`: no additional drop-ins,
@@ -205,8 +205,8 @@ an output leaf:
 ```sh
 PILOT_ID=20261012-attended-01
 [[ "$PILOT_ID" =~ ^[a-z0-9][a-z0-9-]{0,47}$ ]]
-UNIT=lamp-voice-pilot@${PILOT_ID}.service
-OUTPUT=/var/lib/lampOS/pilot-4ace/sessions/$PILOT_ID
+UNIT=pai-voice-pilot@${PILOT_ID}.service
+OUTPUT=/var/lib/pai/pilot-4ace/sessions/$PILOT_ID
 test ! -e "$OUTPUT"
 test ! -L "$OUTPUT"
 systemctl start "$UNIT"
@@ -256,7 +256,7 @@ before its shared 300 ms cleanup grace. Any forced kill remains a runtime failur
 
 ```sh
 CG=$(systemctl show "$UNIT" --property=ControlGroup --value)
-[[ "$CG" == /system.slice/lamp-voice-pilot@*.service ]]
+[[ "$CG" == /system.slice/pai-voice-pilot@*.service ]]
 timeout 8s systemctl stop "$UNIT"
 systemctl show "$UNIT" --property=ActiveState,SubState,MainPID,Result,ExecMainCode,ExecMainStatus
 ```

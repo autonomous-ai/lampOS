@@ -1,5 +1,7 @@
 # The lamp in the Autonomous app (`pai-cloud`, #1396)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 The Autonomous app manages every device the company builds. A lamp shows as
 online there once the backend sees it on the company's MQTT broker and
 answering, and the app's device page asks it things through the same broker.
@@ -246,7 +248,7 @@ lamp says so.
 | `face.list` | (#2192, "The faces it knows" below): `{"faces": [{"name": NAME, "waiting": BOOL}, …]}`, the names the eyes keep and, `waiting`, a face from a photo still to be confirmed at the lamp. Names only. Without the switch, V1's "not on this lamp" |
 | `face.remove` (`{"name", "entirely"}`) | the person off all of the lamp, the eyes' own forget and then everything memory keeps for them and their rules (`entirely` true or left out), or the face only (`"entirely": false`, `"memory": "not asked"`). `{"removed": NAME, "memory": "forgotten"}`, or `"memory": "kept"` with its `reason`; for a face already gone (a remove `entirely` after a face-only one, or a retry after `kept`), `"face": "already gone"` with `"memory": "by name only"` (memory was asked by the name's id only), or `kept`; with `"finishing": true` while set-aside records it waits for aren't searched yet. `the lamp doesn't know that face` for a name it doesn't keep. Without the switch, V1's "not on this lamp" |
 | `schedule.list` (`{"after_id"?: n}`), `schedule.cancel` (`{"id": n}`) | always (#2195, "The lamp's timers and reminders" below): the list is a page of at most eight, `{"items": [{"id", "kind": "timer"\|"reminder", "text", "state", "local", "due_unix_ms", "repeat", "snoozed", "late"}], "next_after_id", "complete"}`, each as pai-schedule keeps it; a cancel is `{"cancelled": true, "id": n}`, the timer or the whole reminder series. A refusal is the reminder client's fixed sentence: no longer active, changed meanwhile (list again), or not confirmed (it may have happened). A bad `after_id` or an `id` that isn't a whole number above 0 is refused before pai-schedule is asked. Without the switch, V1's "not on this lamp" |
-| `update.status` | always (#2194, "The lamp's software update" below): `{"running": {"sequence", "commit"} \| null, "now": "idle"\|"checking"\|"fetching"\|"switching"\|"watching"\|"restoring"\|"unknown", "last": {"outcome", "sequence", "at_unix_ms", "reason"?, "started_at_unix_ms"?} \| null, "stale", "round"?: {"started_at_unix_ms", "step_started_at_unix_ms", "target"?: {"sequence", "commit"}}, "auto": BOOL, "available"?: {"sequence"}}`, from lamp-update's kept `update/status`; `auto` the owner's Auto update and `available` the build waiting for Update now while it is off (#8769, `update.auto` below); `round` only while a round runs (#5473, "The round under way" below); `unknown` and nulls before lamp-update has said anything; with lamp-update's `PAI_HARNESS_AT_ONBOARDING=on`, also `"harness"` ("Harness's install" below); with lamp-update's agents, also `"engines": {"hermes": {"state", "version"?, "reason"?, "at_unix_ms"?}, "openclaw": {…}, ENGINE: {…}…, "default"?: ENGINE, "default_chosen_in_app"?: BOOL, "gateway"?: "switching"\|"ready"\|"failed", "gateway_reason"?: "not_installed"\|"gateway_failed", "gateway_at_unix_ms"?}`, every other engine the lamp's Harness has too ("The lamp's agents" below; `default` from pai-tasks, left out when it is not reached, "The lamp's default agent" below; `gateway` and its fields, "The default agent's gateway" below). Without the switch, V1's "not on this lamp" |
+| `update.status` | always (#2194, "The lamp's software update" below): `{"running": {"sequence", "commit"} \| null, "now": "idle"\|"checking"\|"fetching"\|"switching"\|"watching"\|"restoring"\|"unknown", "last": {"outcome", "sequence", "at_unix_ms", "reason"?, "started_at_unix_ms"?} \| null, "stale", "round"?: {"started_at_unix_ms", "step_started_at_unix_ms", "target"?: {"sequence", "commit"}}, "auto": BOOL, "available"?: {"sequence"}}`, from lamp-update's kept `update/status`; `auto` the owner's Auto update and `available` the build waiting for Update now while it is off (#8769, `update.auto` below); `round` only while a round runs (#5473, "The round under way" below); `unknown` and nulls before lamp-update has said anything; with lamp-update's `LAMP_HARNESS_AT_ONBOARDING=on`, also `"harness"` ("Harness's install" below); with lamp-update's agents, also `"engines": {"hermes": {"state", "version"?, "reason"?, "at_unix_ms"?}, "openclaw": {…}, ENGINE: {…}…, "default"?: ENGINE, "default_chosen_in_app"?: BOOL, "gateway"?: "switching"\|"ready"\|"failed", "gateway_reason"?: "not_installed"\|"gateway_failed", "gateway_at_unix_ms"?}`, every other engine the lamp's Harness has too ("The lamp's agents" below; `default` from pai-tasks, left out when it is not reached, "The lamp's default agent" below; `gateway` and its fields, "The default agent's gateway" below). Without the switch, V1's "not on this lamp" |
 | `update.check` (`{}`, or `{"retry": SEQUENCE}` for a refused build, #6266) | always (#4153, "Check for update" below): asks `lamp-update serve` for its next round now; a `retry` drops that build's refusal before the round, with the first update after setup on or off (#6800: with it on, the retry was heard and its refusal kept). `update.status`'s object with `"check": "started"`, or `failure` with `a round is running` (`now` is not `idle` or `unknown`), `asked less than a minute ago`, or `lamp-update is not listening for a check`. Without the switch, V1's "not on this lamp" |
 | `update.auto` (`{"on": bool}`, #8769) | with `PAI_SETTINGS_CHANGE=on`, as the other settings changes: the owner's Auto update, on by default. Answered `starting`, then setup's change helper keeps it (`{"auto_update": bool}`: off writes `/etc/lampOS/setup/auto-update-off`, on removes it) and its result follows, `{"on": bool}`; anything but one boolean `on` is refused with nothing asked. `update.status` says it as `auto` (true unless the mark is there), and, off with a newer build waiting for Update now, `available` `{"sequence"}` for the app's banner. lamp-update reads it at its next round (updates.md, "Auto update") |
 | `quiet.set` (`{"on": false}`, or `{"on": true, "from": "HH:MM", "to": "HH:MM"}`) | with `PAI_SETTINGS_CHANGE=on`, as the other settings changes: the owner's quiet hours, off by default. On, the lamp keeps quiet from `from` to `to` local each day (across midnight when `to` comes first; the two times differ). Answered `starting`, then setup's change helper keeps it (`{"quiet_hours": "HH:MM-HH:MM"}` writes `/etc/pai/setup/quiet-hours`, `{"quiet_hours": "off"}` removes it) and its result follows, `{"on", "from", "to"}`; anything else is refused with nothing asked. Nothing restarts: every part reads the file at each check (`pai_local_time::quiet_window`) |
@@ -510,7 +512,7 @@ set all of it, pinned by `crates/update/tests/install.rs`.
   then a restart of pai-cloud makes it work. Run that before setting the
   eyes' `--photo-dir`.
 
-pai-cloud and the eyes are both `lampos`; the eyes refuse a folder open
+pai-cloud and the eyes are both `pai`; the eyes refuse a folder open
 to others, and make it at 0700 if it is missing (`photo::ready`).
 
 - **Only the lamp's own account:** the kind comes over the lamp's `fa_channel`
@@ -548,7 +550,7 @@ pai-cloud keeps nothing; both go to the eyes as the voice's own asks do.
 
 With `PAI_ONBOARDING_WALK_V2=on`, Eyes accepts the existing app forget
 request only from the kernel-qualified `pai-cloud.service` running as
-`lampos`. It resolves the identity against the current v2 inventory and queues
+`pai`. It resolves the identity against the current v2 inventory and queues
 the same durable erasure writer used by typed Voice requests. A fresh face or
 camera permission is not required to erase an identity. Capture and known-face
 state are revoked before queued storage work; the reply reports success only
@@ -659,7 +661,7 @@ when both were done; both asked over the sockets, and nobody answering
 said. `tests/it/app_contract.rs` pins what the page reads of both (`memory`,
 and `reason` with `kept`), in V1's envelope, and both refused without the
 switch. `online.rs`: only the lamp's own account channel commands it
-(`commanded`). `face_remove.rs`: root and `lampos` only, the product's
+(`commanded`). `face_remove.rs`: root and `pai` only, the product's
 sockets unless given absolute, an unknown name refused with nothing asked to
 forget, a known one in any case removed from the eyes (in their spelling) and
 memory with each id said, a waiting face removed, memory's refusal a failure,
@@ -742,7 +744,7 @@ afresh. pai-cloud passes `round` on as lamp-update said it, and leaves it
 out, without refusing the page, when it comes with `idle` or with a step
 that began before its round. It only adds fields: a round does what it did
 before, and an older app or reader passes over it. pai-cloud pushes none
-of it, so the app reads it by asking `update.status`. Tests: lamp-msgs'
+of it, so the app reads it by asking `update.status`. Tests: pai-msgs'
 `an_update_status_carries_the_round_under_way_only_when_set`,
 lamp-update's `a_round_says_its_target_and_when_it_and_its_step_began` and
 `a_new_build_is_installed_beside_the_old_and_switched`, and
@@ -751,7 +753,7 @@ lamp-update's `a_round_says_its_target_and_when_it_and_its_step_began` and
 
 ### Harness's install (#5197, `harness` in `update.status`)
 
-With `PAI_HARNESS_AT_ONBOARDING=on` in lamp-update's own unit (or unset on
+With `LAMP_HARNESS_AT_ONBOARDING=on` in lamp-update's own unit (or unset on
 a product lamp, on by the build's default, #5229), the status
 carries `harness` (`pai_msgs::HarnessInstall`), Harness put on the lamp
 before its sign-in (`docs/install.md`, "Harness before the sign-in"):
@@ -928,7 +930,7 @@ leaves `absent` over a command it placed: an install that stopped part
 way (npm placed the command, its config check never finished; a Harness
 wait after an `installing`) writes `failed` with `interrupted`, tried
 again in the next window. Over a `failed` record the command counts only
-with its gateway unit (`lamp-hermes-gateway`, `lamp-openclaw-gateway`)
+with its gateway unit (`pai-hermes-gateway`, `pai-openclaw-gateway`)
 active as well (`systemctl is-active`, within 2 s, asked only then), so
 the app still offers the install after one that stopped part way
 (Seventh's HOLD on #9578). The command never changes the record
@@ -953,7 +955,7 @@ not read is `failed`.
 their own records (`codex-install.json`, `claude-install.json`, without
 `node`), but only while their switch is `tap` in lamp-update's unit or,
 not set there, its carried `/etc/lampOS/update.env`
-(`PAI_CODEX_ON_LAMP`, `PAI_CLAUDE_ON_LAMP`, `tap` in both in the product since
+(`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, `tap` in both in the product since
 ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS,
 `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`:
 https://github.com/autonomous-ai/physical-ai/pull/9947#issuecomment-7664944895) and
@@ -1032,7 +1034,7 @@ round's, #5978), and a recent failure does not hold it (a tap is a
 deliberate retry; an install under way is still left alone). The install
 is the same one-shot, with its memory and disk floors, its freeze while
 someone speaks and its stop when the privacy reading is lost. The tap is
-taken up once the record leaves `absent` and `failed`. Tests: lamp-msgs'
+taken up once the record leaves `absent` and `failed`. Tests: pai-msgs'
 `an_update_status_carries_engines_only_when_set_and_checked`, lamp-update's
 `engines` tests, `the_engines_are_said_only_with_their_switch_and_at_once_when_they_change`,
 `an_ask_from_the_app_opens_it_outside_the_quiet_stretch_and_the_clock`,
@@ -1214,7 +1216,7 @@ voice tells it.
   socket, and print `making` or `refused: WHY`, and `STATE SHA256`, one
   line, for the script to compare. No switch: it is run by hand on a lamp
   under test, as `pai`, `pai-cloud`'s own user, so the socket's group
-  is what lets it in (`sudo -n -u lampos`).
+  is what lets it in (`sudo -n -u pai`).
 
 Tests: `make_skill::tests` (the line to the voice and its answer, refusals
 before asking, no voice; `may_use` from the voice's `uses`; the played
@@ -1261,7 +1263,7 @@ skill's own code), `PAI_SKILL_WRITES` (a write step), `PAI_MADE_SKILL_LOOSE`
 listed `Doesn't load: grants: "gmail-read" is not a grant` (16 Nov).
 `pai-cloud` runs no task, write or make by them; install's test holds the two
 units alike ([switches.md](switches.md)). The folder is 0755 and its files 0644, so `pai-cloud` reads it as
-`lampos` under its unit's `ProtectSystem=strict` with nothing widened. On
+`pai` under its unit's `ProtectSystem=strict` with nothing widened. On
 this Mac the 13 skills of `skills/` are read in 32 ms (a debug
 build; not yet timed on a lamp). A folder that can't be read is answered
 "the lamp's skills can't be read now".
@@ -1506,7 +1508,7 @@ should ever remove one is a separate decision, not taken.
 - **Who removes it: root's manage helper, never `pai-cloud`** (the first
   builder, 18:33 on #1722). `pai-cloud` talks to the network, and with
   `install` next, a part there that could write the skills folder would let
-  a network message put code on the lamp. So `pai-cloud` stays `lampos`
+  a network message put code on the lamp. So `pai-cloud` stays `pai`
   under `ProtectSystem=strict` with no new writable path, and asks
   `{"remove": NAME}` over a local socket,
   `/run/pai-skills-manage/manage.sock`, one line each way, waiting at
@@ -2052,7 +2054,7 @@ The owner's ask (12 Nov): a `SKILL.md` uploaded from the app runs through
 the lamp's agent, as V1's did; the first builder's yes at 19:44. On in the
 product since 13 Nov (the owner's ruling: the upload flow goes via the
 agent), set in `pai-cloud`, `pai-voice`, `pai-skills` and
-`lamp-skills-manage@`. A skill granted `net` loads on the skills page too (#7200; a `net` run reaches the public web on 80 and 443 alone, and with lamp-update's one run path on, as in the product, its wrapper finds that way out by the run's id, docs/tasks.md, "On the one run path"). With `PAI_UPLOAD_TO_AGENT=on`
+`pai-skills-manage@`. A skill granted `net` loads on the skills page too (#7200; a `net` run reaches the public web on 80 and 443 alone, and with lamp-update's one run path on, as in the product, its wrapper finds that way out by the run's id, docs/tasks.md, "On the one run path"). With `PAI_UPLOAD_TO_AGENT=on`
 in `pai-cloud`'s unit (`upload::AGENT_ENVIRONMENT`, `Uploads::to_agent`),
 a bare `SKILL.md` may be up to 64 KiB (`MOST_AGENT_BYTES`; past it,
 `failure` with "its SKILL.md is longer than 64 KiB") and goes to
@@ -2120,7 +2122,7 @@ lamp doesn't take, and `chat.send` refuses `images` and `file` as before
    text the backend took out of it); `size`, `sha256` and `id` are what the
    bytes are. Any other is a `failure` with a fixed reason. `request_id`
    is reserved for "Lamp asks for the file" and ignored for now.
-4. It writes `/run/pai-attachments/<id>` (0600, `lampos`; the folder is
+4. It writes `/run/pai-attachments/<id>` (0600, `pai`; the folder is
    0700, made at boot by `pai.conf` and writable in `pai-cloud.service`;
    tmpfs, so a reboot empties it). Only the newest is kept: any other file
    there is removed first.
@@ -2230,7 +2232,7 @@ Every report has:
 
 **The lists.** Parts: the product's `--expect` list
 (`deploy/product/pai-health.service`) and those `pai-health show` knows
-by name, plus `skills` and `cloud`. Units: the product's `lamp-*.service`
+by name, plus `skills` and `cloud`. Units: the product's `pai-*.service` and `lamp-update*.service`
 files, held the same by a test. Self-test parts: those `pai-selftest`
 names.
 
@@ -2331,7 +2333,7 @@ words or files, nor a made skill's SHA-256.
 - **A day** is the change in the running totals between two readings, one
   at each health report, put on the lamp's local day of the later one, in
   the system's zone (`/etc/localtime`, read at each reading through
-  `lamp-local-time`, so a zone changed in setup counts from the next one;
+  `pai-local-time`, so a zone changed in setup counts from the next one;
   UTC when it can't be read), so a day's edge is within one health, 15
   minutes. `date` is that local date. The first reading only begins the
   count, and a total that went down (a file begun again) counts from 0. The
@@ -2930,7 +2932,7 @@ the Wi-Fi needs `PAI_SETTINGS_WIFI=on` too (below).
   connections at most), and each connection starts `pai-setup change` as root
   (`pai-setup-change@.service`). The helper checks every request itself
   (`setup.md`, "Changed after setup"). **The socket's group is the gate:** the
-  unit always passes `--enable`, so once installed any `lampos` process can
+  unit always passes `--enable`, so once installed any `pai` process can
   ask for a change; the switch only decides whether `pai-cloud` asks.
 - **Refusals** are the helper's words, never the value asked: `name must be at
   most 64 characters on one line`, `name must be 1 to 64 characters` (a rename
@@ -3040,7 +3042,7 @@ hotspot's `/wifi` page), so this one is new. Off unless
   to 3 tries of the radio, and never the hotspot. The lamp says what happened aloud, never
   the network's name or password. **The socket's group is the gate**
   (`pai-setup-wifi.socket`, group `pai`, 0660; the unit always passes
-  `--enable`): once installed, any `lampos` process can ask for a Wi-Fi
+  `--enable`): once installed, any `pai` process can ask for a Wi-Fi
   change, and only one whose broker the new network reaches is kept.
 - **The password** goes from the app's message into the helper's line and
   the lamp's network file, and nowhere else: never a reply, an error or a
@@ -3296,7 +3298,7 @@ pick" (Mobile's words). It is shown only when `can` lists `led.privacy.set`.
   the ring shows the person's pick (the first builder's P3 on #8733). Red is today's breath and the default; dim is the same
   breath at red 1–4; off is dark ([ring-choreography.md](ring-choreography.md#the-persons-look-8696)).
 - **Who may set it:** only the owner's app, through `pai-cloud`. Unlike
-  `led.resting.*`, it never goes on the bus (any `lampos` part may publish
+  `led.resting.*`, it never goes on the bus (any `pai` part may publish
   there, the agent's actions among them): both kinds are one line each to
   root's change helper, `{"privacy_light": NAME}` and `{"privacy_light_get":
   true}`, which takes them only from `pai-cloud`'s own process by its peer
@@ -3445,7 +3447,7 @@ since the first builder's yes on 9 Nov, its lamp check still owed. Both yeses st
   `a_yes_and_a_no_at_the_lamp_after_a_get_make_its_rev_stale`,
   `a_no_while_already_off_still_makes_an_older_yes_stale`,
   `a_removed_state_never_lets_an_old_yes_apply` and
-  `reset::a_reset_leaves_a_fresh_consent_boundary`, lamp-msgs'
+  `reset::a_reset_leaves_a_fresh_consent_boundary`, pai-msgs'
   `consent::tests` (`a_yes_with_a_rev_is_a_yes_and_the_state_file_is_none`,
   `a_keys_rev_follows_its_file_and_the_helpers_state`,
   `every_change_through_the_held_folder_is_a_new_rev`,
@@ -4052,7 +4054,7 @@ adds the key itself (`pai_cloud::hermes_llm`).
     an ElevenLabs key. Each has a blank `SetCredential=own_<file>:\n` first,
     so a lamp with no key of the person's still starts pai-cloud: systemd
     252 fails a unit whose `LoadCredential=` file is missing otherwise, as
-    lamp-skills' `owner` showed (lamp-75c9, 5 Nov). A blank credential is no
+    pai-skills' `owner` showed (lamp-75c9, 5 Nov). A blank credential is no
     key.
   - **When a change takes effect:** the forwarder reads the credentials
     once, at pai-cloud's start, and says the route then. After a model
@@ -4074,7 +4076,7 @@ adds the key itself (`pai_cloud::hermes_llm`).
     `a_stop_drains_a_chat_in_flight`, `a_chat_past_the_drain_is_cut_and_said`.
   - **Who can read the key:** pai-cloud's credentials are readable by its
     user, `pai`, as the relay's key is. The agent runtimes run as
-    `lampos` too, so they can read the person's model key, as they can read
+    `pai` too, so they can read the person's model key, as they can read
     the relay's.
   - Tests: `hermes_llm::tests::an_own_model_takes_the_agents_chat_and_a_removed_one_gives_it_back`,
     `an_own_401_falls_back_to_the_relay`,

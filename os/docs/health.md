@@ -113,7 +113,7 @@ script. It takes `--bus-root` as above, and `--json`.
 
 ## What it reads and publishes
 
-All with the types of [lamp-msgs](msgs.md), under the name `health`.
+All with the types of [pai-msgs](msgs.md), under the name `health`.
 
 | Topic | Type | Kind | What `serve` does with it | When |
 |---|---|---|---|---|
@@ -488,7 +488,7 @@ pace, so only a missed publish shows it); a value over fifteen is no
 longer read at all.
 
 **A user who may not read the bus.** `/run/pai-bus` is `2770 root
-lampos`, so a person's own login cannot read it. `show` then says "Can't
+pai`, so a person's own login cannot read it. `show` then says "Can't
 read the lamp's health as this user: run `sudo pai-health show`." and
 ends with 3. On lamp-75c9 on 17 Oct it said instead that nobody reported
 the lamp's health, while `pai-health serve` ran.
@@ -557,7 +557,7 @@ A record of 14 Oct. On a lamp with all markers, `pai-health.service`
 expects 14 parts and judges `skin` alone, with `--online on`
 (`deploy/product/pai-health.service`).
 
-On lamp-4ace since 03:16 on 2026-10-14, as `lamp-health.service` under
+On lamp-4ace since 03:16 on 2026-10-14, as `pai-health.service` under
 the lamp's ordinary user, with the command also at
 `/usr/local/bin/pai-health`:
 

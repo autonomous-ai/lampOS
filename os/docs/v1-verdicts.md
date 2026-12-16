@@ -1,5 +1,7 @@
 # What is taken from V1, and what is not
 
+> This record uses the names from the builds it describes. See [the installed names](install.md) for current commands. The updater keeps its original names.
+
 Written 2026-10-14. V1 of the lamp's software is the Go server (`system/`)
 and the Python hardware runtime (`hal/`) in this repository. V2 was started
 over because parts of V1 were not well enough designed or built, so V1 is

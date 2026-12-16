@@ -881,7 +881,7 @@ With the switch:
 
 Off unless `PAI_STOP_WORDS_COMMIT_WAITS=on`, and only with
 `PAI_STOP_WORDS=heard`; the stop line it leads to is the second route's,
-with `LAMP_SPOKEN_STOP_ENDS=on`. On lamp-52e6 on 4 November, at 14:16 and
+with `PAI_SPOKEN_STOP_ENDS=on`. On lamp-52e6 on 4 November, at 14:16 and
 18:31, "Stop, Lamp." said over a story yielded (0.71 s into the play) and
 its speech committed the yield 0.41 s later, before the stop stream, still
 connecting (0.8 to 1.2 s), had any words: `stop_words` with `words: null`.
@@ -1348,10 +1348,10 @@ asked.
   new one. If the relay closes a stream once it has answered a `Finalize`,
   as it would `CloseStream`, every pause after the first was talking to
   nobody. The end-of-reply line says how many times one was opened again.
-- **`LAMP_STOP_WORDS_AUDIO`**, which wrote the last 10 s of each reply's
+- **`PAI_STOP_WORDS_AUDIO`**, which wrote the last 10 s of each reply's
   stream audio, the room's sound, to a file for `stt-check`, was removed on
   11 Dec (Queue #9075). `stt-check` takes a recording made for the purpose.
-- **`LAMP_STOP_WORDS_COUNTS=/run/…/stop-words.json`** (an absolute path,
+- **`PAI_STOP_WORDS_COUNTS=/run/…/stop-words.json`** (an absolute path,
   off unless set; with `heard-always`): each reply's counts as JSON,
   written over at its end. Under `reply`: the blocks sent, the pauses its
   words were asked for at (with the raw or linear source, every half-second
@@ -1375,7 +1375,7 @@ asked.
   words could not be told from one by the duplex yield (the first builder
   on #1047). It holds what was said over the lamp's replies: for played
   tests.
-- **`LAMP_STOP_WORDS_SOURCE=raw`** (off unless set; unset or `processed`
+- **`PAI_STOP_WORDS_SOURCE=raw`** (off unless set; unset or `processed`
   is as before): the stream hears each block as the microphone recorded
   it, before the canceller, not the canceller's output the provider hears.
   On lamp-4ace on 16 October at 22:44 the canceller's output gave 16 and
@@ -1423,7 +1423,7 @@ asked.
     cut-ins), the stream's results were the lamp's own story word by word.
     "Stop." was heard once, as `"Stop. He"`, and stopped the lamp; "Lamp,
     stop." was never written (the first builder on #828, 01:29).
-- **`LAMP_STOP_WORDS_SOURCE=linear`** (off unless set; #828, the first
+- **`PAI_STOP_WORDS_SOURCE=linear`** (off unless set; #828, the first
   builder at 01:29 on 19 October): the stream hears the canceller's linear
   stage, before its residual-echo suppressor. That is the microphone,
   high-pass filtered, less the echo the canceller's adaptive filter
@@ -1441,7 +1441,7 @@ asked.
     expecting the lamp's voice in the stream.
   - **How it gets there:** the capture worker is asked for it
     (`--linear-blocks`, only then). It keeps the canceller's linear output,
-    as it does for `LAMP_VAD_INPUT`, and sends each block's beside the
+    as it does for `PAI_VAD_INPUT`, and sends each block's beside the
     cancelled one (`MicrophoneFrame::linear`). Once a minute it says on how
     many blocks it sent it.
   - **A block the canceller did not run for** (no reference yet, or none
@@ -1465,7 +1465,7 @@ asked.
 
     Not measured on a lamp.
 
-**`lamp-voice stt-check SECOND_CONFIG WAV`** is for finding out why, on
+**`pai-voice stt-check SECOND_CONFIG WAV`** is for finding out why, on
 the lamp, with its own configuration and a recording made for the purpose
 (16 kHz mono 16-bit; the words heard are printed). It streams the
 recording in 10 ms blocks at its own pace, as the stop words do. Then,
@@ -1474,7 +1474,7 @@ recording in 10 ms blocks at its own pace, as the stop words do. Then,
 when (`Results` with `is_final`, `speech_final` and `from_finalize`,
 `SpeechStarted`, and anything else), and the counts at the close. Run on
 the canceller's output for a recorded reply with "Stop." in it
-(`lamp-audio replay-aec`), and on a clear "Stop." beside it, it shows
+(`pai-audio replay-aec`), and on a clear "Stop." beside it, it shows
 whether results come at all, only after `Finalize`, or only at the close.
 
 Tests: `stop_words::tests::a_stop_word_the_lamp_did_not_say_itself_is_heard_over_it`,
@@ -1493,7 +1493,7 @@ stamped with when they will play, the reply's queued audio ahead of them
 own "wait" read back from the raw microphone stopped the lamp (the
 reviewer on #1047). `tests/capture_hold_worker.rs::stop_words_blocks_carry_what_was_asked_only_when_asked`
 (the raw, linear and canceller's blocks, #828) is Linux only, in a binary the `pr` profile skips, and pushes to
-`lamp-voice` use that profile too (`lampos-arm64.yml`). It runs in the
+`pai-voice` use that profile too (`lampos-arm64.yml`). It runs in the
 nightly full run at 02:00, or before then with `gh workflow run
 lampos-arm64.yml --ref <branch> -f full=true`. The lamp's own words are
 counted as its own from when their text arrives, even when they play up
@@ -1504,7 +1504,7 @@ estimate that runs late into a false stop, since the play time is
 estimated from the queued audio, not measured. On a stop, `close()`
 writes the reply's counts before it revokes the stream, because the
 stream's thread adds its own counts when it rests; with
-`LAMP_STOP_WORDS_COUNTS` on `/run` that write takes well under a
+`PAI_STOP_WORDS_COUNTS` on `/run` that write takes well under a
 millisecond.
 Not exercised: the coordinator's loop taking the stop
 (`spoken_stop`), and the relay with a person's voice under the lamp's.

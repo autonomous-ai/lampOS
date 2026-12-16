@@ -19,8 +19,8 @@ thông thường vẫn giữ nguyên.
 - Đèn dùng chung dịch vụ giọng nói. Cần cả báo cáo của `voice` và bản tin
   `light/state` hợp lệ không quá ba giây. Khi ngủ, đèn có thể ngừng gửi
   trạng thái. Hãy kiểm tra lại khi robot thức.
-- Nếu `lamp-<part>.service` của bộ phận không khai báo đang chạy thì kiểm
-  tra thất bại. Lệnh cũng kiểm tra dịch vụ hỗ trợ cổng động cơ, đồng hồ
+- Kiểm tra thất bại nếu bộ phận không khai báo có dịch vụ đang chạy dưới
+  tên `pai-<part>.service` hoặc tên cũ `lamp-<part>.service`. Lệnh cũng kiểm tra dịch vụ hỗ trợ cổng động cơ, đồng hồ
   cảm biến không khí và các phiên dịch vụ camera. Truy vấn systemctl chỉ
   đọc, có ba giây để chạy và thêm một giây để thoát.
 

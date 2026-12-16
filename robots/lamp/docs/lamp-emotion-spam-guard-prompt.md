@@ -1,5 +1,7 @@
 # Claude Code Prompt — Lamp Emotion Spam Guard
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 ## Goal
 
 Review and fix Lamp/HAL camera emotion spam in `autonomous-ecm/ai-lamp-openclaw`.

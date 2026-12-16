@@ -506,7 +506,7 @@ motor code.
 | Commit | Files | Content | Shared? |
 | --- | --- | --- | --- |
 | `42a07701` | `crates/turn-end-wire/**`, `crates/turn-end/**` | Worker, IPC, supervisor, features, pinned model loading, process and parity tests, fixture provenance | New crates only |
-| `1d94414d` | `Cargo.toml`, `Cargo.lock`, `crates/voice/Cargo.toml` | Two workspace members; `pai-voice` → `lamp-turn-end-wire`; 65 added lock entries, none removed or changed | Shared |
+| `1d94414d` | `Cargo.toml`, `Cargo.lock`, `crates/voice/Cargo.toml` | Two workspace members; `pai-voice` → `pai-turn-end-wire`; 65 added lock entries, none removed or changed | Shared |
 | `ae5fea33` | `crates/voice/src/activity.rs`, `crates/voice/tests/it/endpoint_confirmation.rs` | Detector seam, baseline-exact pauses, parity `ConfirmPolicy`; no early end | Shared (`activity.rs`) |
 | `3de3b636` | `coordinator.rs`, `coordinator/endpoint.rs`, `options.rs`, `coordinator/tests/endpoint_session.rs`, and one `endpoint: None` field in the test `Rig` literals of `camera.rs`, `optional_ring_tests.rs`, `provider_terminal.rs`, `service_mute.rs`, `termination.rs`, `motor/tests.rs`, `tests/pilot_faults.rs` | `--endpoint smart-turn`, worker start in `spawn_rig`, traces, confirmed-reap teardown, full-session stress tests; the baseline `endpoint_policy` record keeps its fields | Shared |
 | `fc55a090` | `crates/turn-end/{Cargo.toml,src/main.rs,src/lib.rs,src/reference.rs,tests/parity.rs}`, `crates/turn-end-wire/tests/process.rs` | `--check-model` self-check, Linux resource bounds, damaged-model and idle tests | New crates only |
@@ -542,7 +542,7 @@ refuses any other bytes before the ONNX parser reads them.
 
 | Binary | Links | Linux ARM64 VM size, release / stripped |
 | --- | --- | --- |
-| `pai-voice` | `lamp-turn-end-wire` (no third-party crate added) | 9,665,032 bytes at `b1f43e50` (first package: 8,406,016 at `892ec0a1` → 8,506,584 bytes / 6,165,560 → 6,231,096 bytes) |
+| `pai-voice` | `pai-turn-end-wire` (no third-party crate added) | 9,665,032 bytes at `b1f43e50` (first package: 8,406,016 at `892ec0a1` → 8,506,584 bytes / 6,165,560 → 6,231,096 bytes) |
 | `pai-turn-end` | tract 0.23.8 and the crates below | 24,233,112 / 17,776,360 bytes |
 
 ### Rust dependencies
@@ -558,7 +558,7 @@ refuses any other bytes before the ONNX parser reads them.
     features off; `std`, `load-dynamic`, `api-30`), `prost =0.14.4`
     (already in tract's tree), and `hound` and `serde_json` (workspace) for
     `pai-turn-end agree`.
-- **`lamp-turn-end-wire`** depends only on `lamp-ipc`. It adds nothing to
+- **`pai-turn-end-wire`** depends only on `pai-ipc`. It adds nothing to
   `pai-voice`'s third-party tree:
   `cargo tree --locked -p pai-voice -e normal --target all` lists no new
   third-party package.
@@ -1177,7 +1177,7 @@ Record for each session:
 ## Appendix: added lock entries
 
 Against `892ec0a1`, `Cargo.lock` gains these 63 third-party entries and the two
-workspace crates `pai-turn-end` and `lamp-turn-end-wire`. No entry is removed
+workspace crates `pai-turn-end` and `pai-turn-end-wire`. No entry is removed
 or changed. "Compiled" means the package is in
 `cargo tree --locked -p pai-turn-end -e normal --target aarch64-unknown-linux-gnu`.
 

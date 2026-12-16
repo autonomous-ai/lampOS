@@ -5,7 +5,7 @@ app. It takes about five minutes and ends with your program talking to the
 lamp. It is short on purpose: the whole protocol is
 [control.md](../control.md), every SDK call is in
 [sdk/README.md](../../../sdk/README.md), and the ten-minute quick-start (the fake
-lamp, a first program, lamp-mcp, skills) is [develop.md](../develop.md).
+lamp, a first program, pai-mcp, skills) is [develop.md](../develop.md).
 
 You need:
 
@@ -124,7 +124,7 @@ asyncio.run(main())
 ```
 
 The lamp says the line in its own voice. More programs are in
-[crates/tasks/script-helper/examples](../../crates/tasks/script-helper/examples/); `lamp-mcp` serves the lamp
+[crates/tasks/script-helper/examples](../../crates/tasks/script-helper/examples/); `pai-mcp` serves the lamp
 to an agent ([develop.md](../develop.md), section 4).
 
 ## If it fails

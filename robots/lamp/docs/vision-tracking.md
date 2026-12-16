@@ -1,5 +1,7 @@
 # Vision Tracking — Object Follow with Servo
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Lamp can track and follow any object the user names. A detector finds the object by name and seeds a ViT tracker, then a fast vision loop follows it in real time while a decoupled servo worker glides the head smoothly toward the target.
 
 All tracking code lives in the `hal/drivers/tracking/` package:
@@ -37,7 +39,7 @@ with one of 23 canonical target labels, or `servo_track_stop`. The OS validates
 the target and declared motion capability, then reuses the existing tracking
 rule; Jev never supplies a free-form HAL payload. Missing/unsupported targets,
 external cameras and low-confidence decisions defer to the main agent, which
-retains the open-vocabulary skill path. See [Jev intent routing](../../../docs/os-server.md#jev-intent-fallback).
+retains the open-vocabulary skill path. See [Jev intent routing](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/os-server.md#jev-intent-fallback).
 
 ## Architecture
 

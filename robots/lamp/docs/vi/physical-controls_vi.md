@@ -1,5 +1,7 @@
 # Điều khiển vật lý — Nút GPIO, TTP223 và MPR121
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Lamp hỗ trợ các nút cơ học, touchpad TTP223 và bộ điều khiển cảm ứng điện dung MPR121 tùy chọn. Ngoài điều khiển MPR121 ở Harness mode, chúng dùng chung thư viện action (`hal/drivers/button_actions.py`) nên cùng một cử chỉ "single click" sẽ hành xử giống nhau dù đến từ nút bấm cơ học hay touchpad cảm ứng.
 
 ## Thiết bị đầu vào
@@ -775,5 +777,5 @@ Khi Harness mode duy trì ON, watcher mode MPR121 giữ LED thở lime nhẹ t�
 Khi Live tắt, chạm dừng/nghe cũng hủy phần chờ realtime đang trả lời automatic,
 không chỉ TTS. Bỏ output đến muộn và fallback main của lượt đã hủy; reconnect
 provider chạy nền để không giữ vòng mic. Xem
-[hủy trả lời automatic](../../../../docs/vi/realtime-voice_vi.md#dừng-loa-giải-phóng-lượt-trả-lời-automatic)
+[hủy trả lời automatic](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/realtime-voice_vi.md#dừng-loa-giải-phóng-lượt-trả-lời-automatic)
 về giới hạn phép đo latency và log chẩn đoán.

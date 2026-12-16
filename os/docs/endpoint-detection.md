@@ -56,7 +56,7 @@ too.
 ## Summary
 
 - **Separate inference process.** The pinned Smart Turn v3.2 model runs only in
-  `pai-turn-end`. The interaction core links `lamp-turn-end-wire`, which
+  `pai-turn-end`. The interaction core links `pai-turn-end-wire`, which
   has no model runtime. `pai-voice` gains no third-party crate.
 - **Unchanged behaviour without a usable model.** A missing executable or
   model, loading, a crash, a hang, a malformed answer or a busy worker leaves
@@ -81,7 +81,7 @@ too.
 
 | Crate | Linked by | Content |
 | --- | --- | --- |
-| `lamp-turn-end-wire` | `pai-voice` (core) | Request and verdict types, the `Classifier` trait, the bounded frame format, the worker's serving loop, and the core-side supervisor `ProcessClassifier`. Depends only on `lamp-ipc`. |
+| `pai-turn-end-wire` | `pai-voice` (core) | Request and verdict types, the `Classifier` trait, the bounded frame format, the worker's serving loop, and the core-side supervisor `ProcessClassifier`. Depends only on `pai-ipc`. |
 | `pai-turn-end` | the endpoint worker | Whisper features, pinned model loading with tract, the fast model (8-bit, ONNX Runtime loaded at run time with `--fast`), the installation self-check, `bench` and `agree`, and the `pai-turn-end` binary. |
 
 ### Process boundary

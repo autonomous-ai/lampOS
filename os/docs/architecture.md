@@ -1,5 +1,7 @@
 # pai architecture
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 **The system as it runs, as of 1 Dec 2026** (stable 17015; pai-voice 17097).
 
 This is the map: what the parts are, how they talk, and where each one's own document is. It's kept up to date (see [Keeping this document current](#keeping-this-document-current)). The October design record, from before the second voice route, skills, tasks, setup, updates and the core loop, is [architecture-2026-10.md](architecture-2026-10.md). The core loop has its own document, [core-loop.md](core-loop.md), with the terms, the target and the rules each step is judged by.
@@ -125,7 +127,7 @@ flowchart TB
         senses["SENSES<br/>pai-name · pai-ears · pai-eyes<br/>pai-controls · pai-seen · pai-air<br/>pai-npu · pai-voice's capture half"]
         bus{{"THE BUS<br/>/run/pai-bus"}}
         deciding["WORLD AND DECIDING<br/>pai-policy · pai-mood<br/>pai-world"]
-        acting["ACTING<br/>pai-voice · pai-actions · pai-body<br/>pai-expression · lamp-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-addons · pai-tasks · pai-services"]
+        acting["ACTING<br/>pai-voice · pai-actions · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-addons · pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
         life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-peek<br/>systemd keeps them all: pai.target"]
     end
@@ -151,7 +153,7 @@ flowchart TB
 
 | Program | What it does | Doc |
 |---|---|---|
-| lamp-voice (its capture half) | mic2 with echo cancelling; publishes `mic2/audio` for the wake word and the voice's own state | [second-voice.md](second-voice.md) |
+| pai-voice (its capture half) | mic2 with echo cancelling; publishes `mic2/audio` for the wake word and the voice's own state | [second-voice.md](second-voice.md) |
 | pai-name | hears the call in `mic2/audio` ("Hey Lamp"; "Hi Lamp" and "Hello Lamp" are calls too, by the product owner's rule) and publishes `name/heard` | [name.md](name.md) |
 | pai-ears | mic1: sound classes, sudden sounds, the room's sound; `microphone.stream` for developer access | [ears.md](ears.md) |
 | pai-eyes (+ camera helper) | the camera: faces, where they are, turned to the lamp or not, mouth moving, known faces; the picture for a look | [eyes.md](eyes.md) |
@@ -176,11 +178,11 @@ flowchart TB
 | pai-actions | the executive: carries out what the lamp is asked to do to itself (volume, light, timers, apps), checks it happened, and reports the true result | [actions.md](actions.md) |
 | pai-body (+ body-port) | the servos: standing, turning, gestures and their limits; the lean check before a pose | [body.md](body.md), [lean.md](lean.md) |
 | pai-expression | posture, glances, nods and the light's face, on one clock with the voice | [expression.md](expression.md) |
-| lamp-waking | the waking face on the ring, until the voice takes it | [ring-choreography.md](ring-choreography.md) |
+| pai-waking | the waking face on the ring, until the voice takes it | [ring-choreography.md](ring-choreography.md) |
 | pai-play | exits immediately for installation compatibility | — |
 | pai-schedule | reminders and timers: kept, made due, delivered | [schedule.md](schedule.md) |
 | pai-skills (+ manage helper) | runs installed skills: their triggers, their asks to the Policy, their steps | [skills.md](skills.md), [skill-format.md](skill-format.md) |
-| lamp-apps (folders, start, manage, one unit per app) | apps: programs a developer writes with the SDK, published to the Skills Store and installed from the phone app; each runs as its own unprivileged unit (`pai-app@<name>`) with its grants | [apps.md](apps.md) |
+| pai-apps (folders, start, manage, one unit per app) | apps: programs a developer writes with the SDK, published to the Skills Store and installed from the phone app; each runs as its own unprivileged unit (`pai-app@<name>`) with its grants | [apps.md](apps.md) |
 | pai-addons | the add-ons' judge | [addons.md](addons.md) |
 | pai-tasks | long tasks handed to an agent: OpenClaw, Hermes or Claude Code, through their gateways | [tasks.md](tasks.md) |
 | pai-services | the services a person links in the app (Gmail, Calendar, Drive, Slack, GitHub and others). In the product whoever speaks is taken as the owner (`PAI_PRIVATE_ROOM=on` in pai-voice and pai-skills, the lamp as a private room); the owner-only checks stay in the code, off | [services.md](services.md) |
@@ -201,7 +203,7 @@ flowchart TB
 | pai-cloud | the lamp on the company broker: the app sees it and can ask it things; account state | [cloud.md](cloud.md) |
 | lamp-update (+ apply, back, region) | over-the-air updates: signed builds from a channel, a switch that can go back, the region's servers | [updates.md](updates.md), [install.md](install.md) |
 | pai-health | one answer to "how is the lamp", from every part's report and the board's | [health.md](health.md) |
-| keeper (systemd, and the keeper crate's code) | how the parts are started, watched, paused and stopped as one. A product lamp runs no keeper program: systemd does it with `pai.target` and the pai slices, and the restart units `lamp-keeper-restart.*` are left out of the install (#2193). The app's restart and shutdown go to setup's change helper, which answers with the keeper crate's code | [keeper.md](keeper.md) |
+| keeper (systemd, and the keeper crate's code) | how the parts are started, watched, paused and stopped as one. A product lamp runs no keeper program: systemd does it with `pai.target` and the pai slices, and the restart units `pai-keeper-restart.*` are left out of the install (#2193). The app's restart and shutdown go to setup's change helper, which answers with the keeper crate's code | [keeper.md](keeper.md) |
 | pai-records (+ timer) | keeps the lamp's own records within a bound | [records.md](records.md) |
 | pai-selftest (+ timer) | a passive check five minutes after start and every six hours | [selftest.md](selftest.md) |
 | pai-control | the developer door: paired computers, grants and leases | [control.md](control.md), [develop.md](develop.md) |
@@ -220,12 +222,12 @@ The code has 58 folders under `crates/`. Besides these programs it holds librari
    - Each subscriber has a bounded queue, and a full queue counts drops rather than blocking the publisher. A failing reader never freezes a writer.
    - A message may carry a lifetime (`expires_ms`, from the publisher's declared `lifespan_ms`) and, when the publisher declares it, the boot its time was taken on (`clock`). A reader can tell a stale or foreign value only where these are given; a kept value without a lifespan stays the latest until its publisher replaces it.
    - See [bus.md](bus.md), [msgs.md](msgs.md).
-2. **A direct call,** for "do this and tell me". A local socket under `/run/lampos-*`, one per service: actions, memory, schedule, the body's gaze and mood, say, skills' and apps' manage helpers, setup's changes, and others. About 30 of them were live on lamp-dbda on 30 Nov.
+2. **A direct call,** for "do this and tell me". A local socket under `/run/pai-*`, one per service: actions, memory, schedule, the body's gaze and mood, say, skills' and apps' manage helpers, setup's changes, and others. About 30 of them were live on lamp-dbda on 30 Nov.
 3. **A small file,** for what must outlive a restart: settings, the goals file, the schedule, the face store. Each file has one owner.
 
 **On lamp-dbda on 1 Dec at 07:30 the bus held 113 topics, 54 with a live publisher.** [Topics on the bus](#topics-on-the-bus) lists them, with who publishes and who reads each.
 
-**Rule: a part never reaches into another part's process or files.** Raw sound and pictures move only on explicit paths (`mic2/audio`, lamp-eyes' gated readers). Everything else another part sees is a summary. The full list of what leaves the lamp, and when, is in [core-loop.md, Communication](core-loop.md).
+**Rule: a part never reaches into another part's process or files.** Raw sound and pictures move only on explicit paths (`mic2/audio`, pai-eyes' gated readers). Everything else another part sees is a summary. The full list of what leaves the lamp, and when, is in [core-loop.md, Communication](core-loop.md).
 
 ### Inside the bus
 
@@ -278,7 +280,7 @@ flowchart LR
 ```
 
 1. **Declared once,** as `NameHeard` in `crates/msgs`: type `pai_msgs/NameHeard` v1, an event, with a score from 0 to 1 and `ago_ms`, how long before sending the name began. Its check refuses a score outside 0 to 1, and a reader asks for that type when it subscribes.
-2. **The sound:** lamp-voice publishes mic2's echo-cancelled sound on `mic2/audio`, 16 kHz mono in 20 ms blocks, about 50 a second (`PAI_BUS_AUDIO`, on in the product). pai-name is its reader in the product; with `PAI_EYES_SPEECH_OWN=on` (off unless set) pai-eyes reads it too, for whether someone is talking (eyes.md).
+2. **The sound:** pai-voice publishes mic2's echo-cancelled sound on `mic2/audio`, 16 kHz mono in 20 ms blocks, about 50 a second (`PAI_BUS_AUDIO`, on in the product). pai-name is its reader in the product; with `PAI_EYES_SPEECH_OWN=on` (off unless set) pai-eyes reads it too, for whether someone is talking (eyes.md).
 3. **The hearing:** pai-name scores the sound with the name model. While the name is being said it publishes `name/rising`, the first sign, which lets the voice wait up to 2 s for the rest after a bare "Hey Lamp" (`--call-wait-ms 2000`). When the name is over it publishes `name/heard` with the highest score.
 4. **The readers,** each with its own copy on its own socket: pai-voice's call rules (as `second` and `second_wordless`), pai-body, pai-expression, pai-policy, pai-mood, pai-control and the voice's first walk (`onboarding`). On the lamp measured on 1 Dec, the A/B's pai-world read it too.
 5. **Nothing is kept,** which is right for "the name was just said": a late reader must not take an old call for a new one. What a late reader must know, such as whether the voice is listening, is a kept topic (`voice/state`).
@@ -351,7 +353,7 @@ flowchart LR
     voice -- "the ring" --> ring["a red breath"]
 ```
 
-- pai-controls reads the slide and publishes its position on `controls/state`. lamp-voice turns that into `voice/privacy`, a permission that lasts 50 ms and is renewed every 10 ms: a microphone or the camera works only while a fresh permission allows it.
+- pai-controls reads the slide and publishes its position on `controls/state`. pai-voice turns that into `voice/privacy`, a permission that lasts 50 ms and is renewed every 10 ms: a microphone or the camera works only while a fresh permission allows it.
 - With the slide closed, pai-voice closes mic2, pai-ears drops mic1, pai-eyes closes the camera when the voice's camera permits stop, pai-seen takes no frames, and pai-control refuses a computer's camera and microphone. The ring shows a red breath; the owner can pick red, dim or off, which changes only the light.
 - **The mute is not the slide.** `voice/mute` is the voice's own: asleep (a hold, or "Lamp, go to sleep"), or the guard after a fault. A tap or a press wakes it. In the product a sleeping lamp doesn't listen for its name.
 
@@ -503,7 +505,7 @@ Reflexes stay direct by design: the look-up at "Hey Lamp", the privacy cut, the 
 sequenceDiagram
     participant App as Phone app
     participant C as pai-cloud
-    participant M as lamp-skills-manage
+    participant M as pai-skills-manage
     participant S as pai-skills
     participant P as pai-policy
     participant V as pai-voice
@@ -694,7 +696,7 @@ flowchart LR
 | **the relay** | The company's server between the lamp and its cloud models (Deepgram, DeepSeek, ElevenLabs, Jev). It holds the provider accounts; the lamp holds only its own relay key. |
 | **A/B** | Some parts of a lamp running a pull request's build and switches, to compare with the product. The core loop's A/B ran on one lamp on 1 Dec. |
 | **builder** | An agent session that builds pai, with a role file in `team/builders/`. |
-| **lamp-voice** | Two things: the voice's program, and the branch every pull request goes to and every train lands on. |
+| **pai-voice** | The voice program. The signed update channel keeps the name `lamp-voice`. |
 | **READ-OK** | A reader's sign-off on a pull request: a comment whose first line is `READ-OK <sha>` for the head it read. The reader is never the builder, and two different readers are needed. `HOLD <sha>` is the opposite. |
 | **ROW** | A lamp row: the builder's proof on a real lamp before the train, a comment `ROW #<pull request> <sha> on lamp-xxxx build N: PASS …` with the journal lines that show the behaviour. A docs, tests or switched-off change needs none, and a reader writes "no row needed". |
 | **train** | A batch of ready pull requests that the train bot rebase-merges onto `main` after one ARM64 run. |
@@ -703,7 +705,7 @@ flowchart LR
 | **promote** | Putting a gated build's same signed bytes on the stable feed, between 07:00 and 21:00 GMT+7. |
 | **stable** | The feed product lamps update from: GitHub's `lampos-stable` release, mirrored to the company's CDN. |
 | **round** | One pass of lamp-update: read the feed, fetch, wait for quiet, switch, watch, then keep or put back. Every 15 minutes. |
-| **the virtual lamp, pai-sim** | A lamp that runs on a computer: `pai-sim` runs the real pai-body on a simulated servo bus, the ring, the voice and the volume, and the real pai-control, so the SDKs and lamp-mcp see a lamp ([simulator-lamp.md](simulator-lamp.md)). |
+| **the virtual lamp, pai-sim** | A lamp that runs on a computer: `pai-sim` runs the real pai-body on a simulated servo bus, the ring, the voice and the volume, and the real pai-control, so the SDKs and pai-mcp see a lamp ([simulator-lamp.md](simulator-lamp.md)). |
 
 ## Keeping this document current
 
@@ -715,7 +717,7 @@ flowchart LR
 
 ## Topics on the bus
 
-From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30, by `lamp-bus topics` and `lamp-bus info`.
+From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30, by `pai-bus topics` and `pai-bus info`.
 - "Published by" and "Read by" are the live publishers and subscribers at that moment, by their bus names.
 - "—" means none was live. A topic can be declared by a reader before any writer, as with `goals/set`.
 - `world/state` and `goals/*` came from A/B overrides in this sample. The product unit now enables `world/state`.

@@ -2184,7 +2184,7 @@ came back toward straight ahead at about 60 counts a second while it read:
 reading is not attending, so the eyes let the face go.
 
 What the camera saw, measured on the lamp and never copied off it: the
-eyes' frame (then their sight file, `/run/lampos-eyes/sight.jpg`, 320 by
+eyes' frame (then their sight file, `/run/pai-eyes/sight.jpg`, 320 by
 240, not the full look's 1,280 by 960; gone since #10152, eyes.md, "What
 the model sees") in four bands from top to bottom, mean brightness and a
 crude texture (mean difference between neighbouring pixels):

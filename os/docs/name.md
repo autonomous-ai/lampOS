@@ -214,7 +214,7 @@ batch.
 
 The later grids run on a thread of their own (`hear::Woken`), so the first
 grid's steps, and its own hearing, never wait for them: a wake's catch-up
-took 0.95 to 1.16 s of one core on lamp-75c9. Done on lamp-name's own loop,
+took 0.95 to 1.16 s of one core on lamp-75c9. Done on pai-name's own loop,
 as #2759 first did, it held back the first grid. Three of four played calls
 that 80 ms alone heard were lost (22 Oct, 07:36–08:31: 11.9% of a core at
 80, 79.9% at 10, 15.3% woken; 11 wakes in 18 minutes with nobody saying the
@@ -338,7 +338,7 @@ how long a step takes it, and how much sound was lost on the way.
 
 **Why it ships, and at 0.9 (2 Dec):** on the full played wake test (500 calls and 200 non-calls in 34 voices on lamp-52e6, a lamp no model trained on), heylamp-7 heard 403 calls against the October model's 357 (paired, p = 0.001), with no more false wakes (33 against 29 of 200). Besides that, the lamp sits on a desk beside the person, on their left or right, while they work; calling it from across the room is out of scope (the product owner, 1 Dec, #8907). At the desk, heylamp-7 heard one person's real calls at least as well as the October model, and the lead's own 10 of 10; it wakes on what isn't a call two to five times less. A bar sweep from 0.5 to 0.95 found no bar under 0.9 that keeps the false wakes at half of the October model's at 0.9, so the bar stays 0.9.
 
-**What the words say beside a hearing (`LAMP_NAME_WORDS_SHADOW=on`, #9697, off unless set).** On lamp-52e6's own recording of 30 Nov (800 plays in voices no model trained on, replayed offline at the product's settings), heylamp-7 heard 340 of 400 calls and woke on 19 of 400 lines that weren't calls. 36 of the 60 missed calls scored 0.5 to 0.9, and 15 of the 19 false wakes began with other words ("OK Lamp", "Hey Lynn"). The voice's switch counts, for each line with a hearing at its start, the hearing's band and score and what the words began with ([switches.md](switches.md)): a shadow that changes no verdict and writes no words. The replay is `crates/name/examples/name_replay.rs`.
+**What the words say beside a hearing (`PAI_NAME_WORDS_SHADOW=on`, #9697, off unless set).** On lamp-52e6's own recording of 30 Nov (800 plays in voices no model trained on, replayed offline at the product's settings), heylamp-7 heard 340 of 400 calls and woke on 19 of 400 lines that weren't calls. 36 of the 60 missed calls scored 0.5 to 0.9, and 15 of the 19 false wakes began with other words ("OK Lamp", "Hey Lynn"). The voice's switch counts, for each line with a hearing at its start, the hearing's band and score and what the words began with ([switches.md](switches.md)): a shadow that changes no verdict and writes no words. The replay is `crates/name/examples/name_replay.rs`.
 
 **Still open:** calls said while the lamp is answering (0 of 8 above), with a fix behind a switch that's off (#8907); and quiet real voices, which every model misses more often than loud ones, so the next model learns from real voices.
 
@@ -366,7 +366,7 @@ step took 2.3 ms on the Mac.
 
 ## On the lamp
 
-On lamp-4ace since 04:12 on 2026-10-14, as `lamp-name.service` under the
+On lamp-4ace since 04:12 on 2026-10-14, as `pai-name.service` under the
 lamp's ordinary user, kept to the board's two fast processors and a
 little below ordinary priority, with `PAI_BUS_AUDIO=on` in the voice's
 unit. The three model files are in `/opt/pai/name/models`.

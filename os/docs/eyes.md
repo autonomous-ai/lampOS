@@ -1,5 +1,7 @@
 # The lamp's eyes
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 `pai-eyes` (crate `pai-eyes`: `src/picture.rs`, `src/faces.rs`,
 `src/sight.rs`, `src/kept.rs`, `src/camera_image.rs`, `src/main.rs`) owns the camera in the lamp's
 head, finds a face in what it sees and tells the body where in the picture
@@ -47,7 +49,7 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
 
 ## What it does and does not do
 
-- On a lamp, one process owns the USB camera. It opens it through `lamp-camera`'s Linux
+- On a lamp, one process owns the USB camera. It opens it through `pai-camera`'s Linux
   port, which checks the device against the USB identity given (vendor,
   product and port) and takes the camera's lock before the first frame:
   320 by 240 MJPG at ten frames a second.
@@ -149,7 +151,7 @@ socket's row in `tools/private-path-check/paths.tsv` stays `keep` until
 then).
 
 **Only the voice service is heard there.** Any part in the bus's group
-(`lampos`: pai-skills, pai-cloud, pai-tasks' agents and the rest) and
+(`pai`: pai-skills, pai-cloud, pai-tasks' agents and the rest) and
 root can publish on any topic, so the eyes take the grant from its one
 writer only: they subscribe with `pai_msgs::CameraPermit::WRITERS`,
 `pai-voice.service` run as root (`pai_bus::Bus::subscribe_from`,
@@ -295,7 +297,7 @@ pai-eyes: --sight-from-look is no longer used: the eyes keep no sight file (#101
 
 Either one given twice is refused, as any option is ("unknown or duplicate
 option"). The product unit (`deploy/product/pai-eyes.service`) and the
-template (`deploy/units/lamp-eyes.service`) pass neither. lamp-4ace's and
+template (`deploy/units/pai-eyes.service`) pass neither. lamp-4ace's and
 lamp-52e6's units pin eyes builds from before #10152 and still pass
 `--sight-file /run/pai-eyes/sight.jpg`, so those builds still write it.
 
@@ -675,7 +677,7 @@ camera, and it can change from look to look.
 
 The same detector can run on the lamp's NPU instead of the CPU. The CPU
 run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
-(lamp-6baf, 4 Dec, below). `LAMP_EYES_NPU` is `off` (unset, empty or `off`;
+(lamp-6baf, 4 Dec, below). `PAI_EYES_NPU` is `off` (unset, empty or `off`;
 anything else is off and said once in the journal), `shadow` or `on`.
 The product sets `on,mesh,print,asd` in both `pai-eyes.service` and
 `pai-npu.service` (`on,mesh,print` since 8 Dec, `,asd` since #9157's
@@ -753,7 +755,7 @@ and everything after them take them unchanged.
   mesh, so its reads stay as they were. What changes is a speaking window
   with such a look in it: it is no longer meshed on every look, so it is
   judged on the corners' 24 px floor (`LEAST_EYES_PX`), not the mesh's
-  16 px. Why: on lamp-6baf's soak B (7 Dec, `on,mesh,print`) lamp-eyes
+  16 px. Why: on lamp-6baf's soak B (7 Dec, `on,mesh,print`) pai-eyes
   took 40% of a core at the median of 103 minutes with a face, and in the
   13 minutes that logged the mesh it was 19.7% + 0.119% for each CPU mesh
   a minute (r = 0.98): about 71 ms of a core each, about 170 a minute for
@@ -783,7 +785,7 @@ and everything after them take them unchanged.
   a frame), and the seems thread's own mesh of another face's crop.
 
 The models are the int16 conversions made by `models/training/npu-yunet/` and
-pinned by lamp-npu (npu.md, "faces", "`mesh`" and "`print`"). In ACUITY's simulator and then on lamp-6baf, it
+pinned by pai-npu (npu.md, "faces", "`mesh`" and "`print`"). In ACUITY's simulator and then on lamp-6baf, it
 matched the float model's faces. On lamp-6baf (4 Dec, the vision builder's
 pack of 150 frames from a recorded session) it found all 129 faces the
 float model found, with no misses or extras, a mean box IoU of 0.9988
@@ -1232,7 +1234,7 @@ this room" until someone asks to be recognised.
   rest, as the recording names them; scholes-P1's F3), said once the check
   has decided, so a journal shows why a name was kept or let go. Numbers
   and the path only, never a name.
-- **Kept.** `--people FILE` (on lamp-4ace `/var/lib/lampos-eyes/people.json`,
+- **Kept.** `--people FILE` (on lamp-4ace `/var/lib/pai-eyes/people.json`,
   in a directory of mode 0700 and a file of mode 0600). Per person: the
   name, up to five prints and when they were added; with
   `PAI_MEMORY_STABLE_ID=on` (on in the product's unit since 4 Nov, the
@@ -1378,7 +1380,7 @@ this room" until someone asks to be recognised.
     face kept under the same name would be given those memories.
   - `{"who":true}` answers who is at the lamp now, or `null`.
   - Remembering someone already known replaces their prints.
-- **Said.** With `--known-file` (on lamp-4ace `/run/lampos-eyes/known`,
+- **Said.** With `--known-file` (on lamp-4ace `/run/pai-eyes/known`,
   beside the socket), the name of the known person at the lamp is kept
   there and renewed every two seconds while they are there. The file is
   removed when nobody is near (with `PAI_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)). With `PAI_MEMORY_STABLE_ID=on` the
@@ -2226,7 +2228,7 @@ With the switch:
   `known_only` is sent only when true: eyes from before it refuse a field
   they don't know, so voice and eyes ship in one build.
 - **A question is no ask, and a known face is told so**
-  (`LAMP_FACE_QUESTION_NOT_ASK=on`, on in the product unit; lamp-74ff,
+  (`PAI_FACE_QUESTION_NOT_ASK=on`, on in the product unit; lamp-74ff,
   19 Nov: "Did you remember my face then?" and "Do you remember my face?",
   right after the face was kept, called `remember_my_face`, and the name
   checks answered that the lamp couldn't take the look). The function's
@@ -2367,7 +2369,7 @@ With the switch:
     rename away from the owner's typed name is guarded with #5519's.
   - **A rename's yes by its guards** (`PAI_NAMES_RENAME_YES=on`, off
     unless set, on in the product unit since #6859 after 9 of 9 on
-    lamp-52e6 on 9 Nov and the re-run on 15 Nov, #5485; only with `LAMP_NAMES=checked`; the second route; #5485).
+    lamp-52e6 on 9 Nov and the re-run on 15 Nov, #5485; only with `PAI_NAMES=checked`; the second route; #5485).
     On lamp-29e7 on 6 Nov a known face B asked to be called A, and every
     yes was refused: "Yes. Please forget the name B, and this is my face,
     the face of A." held words outside the list, and "Okay. Can you repeat
@@ -2706,7 +2708,7 @@ off nothing is declared, written or said. Code:
   passed over and the journal says so once, until a frame goes again. The
   file always holds the newest frame: read it when the message comes.
 - **The topic.** After each new frame, `camera/image` says
-  `pai_msgs::ImageRef`, declared as lamp-msgs declares it (latest, every
+  `pai_msgs::ImageRef`, declared as pai-msgs declares it (latest, every
   500 ms): `path` (the file's absolute path), `width` and `height` (from
   the frame's own header), `encoding` `jpeg`, and `stamp` (when the camera
   captured it: the driver's monotonic timestamp taken onto the wall clock,
@@ -3040,7 +3042,7 @@ it is on in the product.
   (`scored_at_unix_s`). A person is counted when recognised, at most once
   in 16 hours, **in memory only**: nothing is written at a visit. The
   counts reach the file once **03:00 at the lamp** has passed (the lamp's
-  zone, `/etc/localtime` through `lamp-local-time`, followed as it changes;
+  zone, `/etc/localtime` through `pai-local-time`, followed as it changes;
   UTC if it can't be read, said once), at the eyes' next once-a-minute look
   whoever is at the lamp: every number is faded to that 03:00, each count
   since is added (one a counted day), and the file is written with that
@@ -3312,7 +3314,7 @@ side-on at 0.40 to 0.53 across, where the sitter had sat at 0.44).
 
 **Told by face, with the recogniser** (#1678's (d); the owner's yes, 19 Oct
 15:57, recorded on #1827; switched on on a lamp only after Third's privacy
-read, lamp-4ace first). Only with `LAMP_ACTIVITY=on`: `LAMP_ACTIVITY=place`,
+read, lamp-4ace first). Only with `PAI_ACTIVITY=on`: `PAI_ACTIVITY=place`,
 the product's since #2834, says the same topics with the sitter followed by
 place alone, and never takes a print, though the eyes have `--recogniser`
 for other reasons.
@@ -4044,7 +4046,7 @@ with the known face's id the eyes keep beside the known file
       window for window; bursts of 4 against the same detector flushed
       after every block, one window at a time; with the model, which is not
       in git, the same bit for bit, ignored in CI). Its lamp check comes
-      before the merge: lamp-6baf runs lamp-eyes built from #10240's base
+      before the merge: lamp-6baf runs pai-eyes built from #10240's base
       and from its branch in turn, 5 minutes each (lamp-vision-evals
       `data/next-npu-topic-20261212/scripts/10240/`), for pai-eyes' CPU,
       the detector's minute lines and the attention read's own.

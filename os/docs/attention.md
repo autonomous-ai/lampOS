@@ -751,7 +751,7 @@ seventeen. A second played check at 14:05 does not count: colleagues were
 talking beside the lamp and the service wrote their words.
 
 **A name heard close to the lamp (built 2026-10-14 evening, switch
-`LAMP_ATTENTION=busy-near`, off unless set; on lamp-4ace since 18:46 that
+`PAI_ATTENTION=busy-near`, off unless set; on lamp-4ace since 18:46 that
 day, build `41d09542f`).** The calls held in the
 afternoon's played rounds had their name heard at 0.97 to 0.99 with no face
 seen. With the owner at lamp-4ace the same evening, the room microphone
@@ -1735,7 +1735,7 @@ judged before the news is weighed), or `PAI_SIMPLE_CALL`'s own verdict
 `a_line_another_rule_lets_out_right_after_the_news_is_marked`,
 `a_line_a_computer_opened_right_after_the_news_earns_the_after_news_note`.
 The note alone still let 2 of 5 long asks be answered by the model on
-lamp-ee17 on 27 Nov, so with `LAMP_TASKS_AFTER_NEWS=on` the second route
+lamp-ee17 on 27 Nov, so with `PAI_TASKS_AFTER_NEWS=on` the second route
 decides in code: such a line whose words ask for new agent-shaped work
 (`agent_tasks::new_work_after_news`: research, compare, find and
 summarise, plan, write) has its first chat round forced to call
@@ -2297,7 +2297,7 @@ default; not yet on lamp-4ace.
 
 `PAI_ADDRESSED=on` (the worker's `--addressed`, right after the attention
 flags; nothing without `PAI_ATTENTION`, and nothing heard, seen or
-published without `LAMP_BUS=on`, which lamp-4ace has): each request is judged said to
+published without `PAI_BUS=on`, which lamp-4ace has): each request is judged said to
 the lamp from close to it, published on `attention/addressed`, and in a
 busy room lets out an answer the rule would hold (above). Off by default;
 not on any lamp.

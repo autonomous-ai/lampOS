@@ -1,4 +1,6 @@
 # Lamp — Music Suggestion Feature Analysis
+
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
 > Generated: 2026-04-09 | Scope: the standalone "suggest music" feature
 >
 > Vietnamese version: [vi/lamp-music-suggestion-analysis_vi.md](vi/lamp-music-suggestion-analysis_vi.md)

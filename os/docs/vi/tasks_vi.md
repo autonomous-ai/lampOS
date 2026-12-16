@@ -1,5 +1,7 @@
 # Giao việc: kỹ năng tạo bằng giọng nói
 
+> Trình cập nhật `lamp-update` giữ nguyên tên chương trình, đường dẫn và các biến riêng.
+
 Trang này dịch phần giao việc qua bus và tạo kỹ năng. Toàn bộ tài
 liệu giao việc là [tasks.md](../tasks.md), bằng tiếng Anh; nếu hai trang khác
 nhau, bản tiếng Anh đúng.
@@ -655,7 +657,7 @@ lần chạy, và được trả lời khi lần chạy kết thúc
     không bao giờ bắt đầu mà không có token trên mạng của đèn.
   - **Agent mặc định của đèn, theo một đường chạy duy nhất, với
     `PAI_SKILL_DEFAULT_AGENT=on`** (#6685, bật trong sản phẩm: trong unit
-    của pai-tasks, và trong unit của lamp-update cùng file công tắc nó mang
+    của pai-tasks, với `LAMP_SKILL_DEFAULT_AGENT=on` trong unit của lamp-update cùng file công tắc nó mang
     theo `/etc/lampOS/update.env`). Một cách chạy kỹ năng cho mọi agent trong
     Harness của đèn: không có code riêng cho từng agent và không có tên
     engine nào trong đường chạy. pai-tasks đọc engine mặc định của đèn ở
@@ -677,16 +679,16 @@ lần chạy, và được trả lời khi lần chạy kết thúc
     - **thứ Harness sẽ khởi động chính là wrapper đó**, hỏi trực tiếp lúc
       bắt đầu lần chạy, không bao giờ trong lượt nói và không bao giờ từ
       ảnh chụp của một vòng (`skill_task::login_finds_wrapper`): Harness
-      khởi động thứ mà login shell của `lampos` tìm thấy bằng `command -v
+      khởi động thứ mà login shell của `pai` tìm thấy bằng `command -v
       <engine>`, và chương trình riêng của engine nằm trước trên `PATH` đó
       (`~/.local/bin/<engine>`) sẽ chạy không có namespace và có mạng của
-      đèn. pai-tasks chạy dưới `lampos` (với `NoNewPrivileges`), nên không
-      chạy được `runuser -l lampos` của lamp-update; nó chạy đúng lệnh của
+      đèn. pai-tasks chạy dưới `pai` (với `NoNewPrivileges`), nên không
+      chạy được `runuser -l pai` của lamp-update; nó chạy đúng lệnh của
       lamp-update (`skill_task::login_command`, `command -v <engine>`, một
       test giữ nó khớp với mã nguồn của lamp-update) trong một login shell
       tự khởi động (`LoginLookup`): `/bin/sh -l -c`, shell mà Harness dùng
       để đọc môi trường khởi động của engine (`hold::LAUNCH_SHELL`; shell
-      riêng của `lampos` là `/usr/sbin/nologin`), môi trường được xoá chỉ
+      riêng của `pai` là `/usr/sbin/nologin`), môi trường được xoá chỉ
       còn `HOME` (home của Harness, chính `/var/lib/pai-tasks` của
       pai-tasks, nơi có `~/.local/bin` của trình cài Harness), `SHELL`,
       `USER`/`LOGNAME` `pai` và `PATH=/usr/local/bin:/usr/bin:/bin`,
@@ -732,7 +734,7 @@ lần chạy, và được trả lời khi lần chạy kết thúc
     đặt ở trạng thái sống để launcher skill-start nhận một lần, và lần
     chạy là `harness new <engine>` trong thư mục riêng của nó (bên dưới).
     lamp-update ghi gateway wrapper đó khi chỉ riêng
-    `PAI_SKILL_DEFAULT_AGENT` bật (#6685); wrapper của OpenClaw khi công
+    `LAMP_SKILL_DEFAULT_AGENT` bật (#6685); wrapper của OpenClaw khi công
     tắc tắt không có dữ liệu gateway, nên bị từ chối như trên. Các thông báo sau khi
     khởi động nói "the lamp's default agent". Tắt: mọi lần chạy là của
     Hermes của đèn qua wrapper riêng của nó, như trên (giai đoạn tạm).
@@ -1172,7 +1174,9 @@ pai-tasks tự chạy script: không agent, không Harness, không prompt
   `control.sock` được hiện lại. Script chạy với uid của pai-tasks trong một
   user namespace lồng (không có quyền gì với các mount đó), với `PATH`,
   `HOME`, `PAI_CONTROL_SOCKET`, `PYTHONPATH` (SDK) và token, đọc từ pipe trên
-  fd 3, không bao giờ là đối số. Nó chỉ tới được đèn qua `control.sock` với
+  fd 3, không bao giờ là đối số. Trong một phiên bản, tập lệnh cũng nhận
+  `LAMP_CONTROL_SOCKET` và `LAMP_CONTROL_TOKEN` với cùng giá trị như
+  `PAI_CONTROL_SOCKET` và `PAI_CONTROL_TOKEN`. Nó chỉ tới được đèn qua `control.sock` với
   các quyền của token: pai-control từ chối mọi quyền khác (`no_grant`).
 - **Giới hạn**: 30 s từ lúc hàng rào bắt đầu (`skill_run::RUN_WITHIN`), cả
   nhóm tiến trình bị kill khi hết giờ; tối đa 64 KiB đầu ra
@@ -1191,7 +1195,7 @@ pai-tasks tự chạy script: không agent, không Harness, không prompt
   tính cả relay: `prlimit --nproc=64:64 --pid $$`, đặt trong user namespace
   của hàng rào ngay trước khi namespace lồng của script được tạo, nên kernel
   chỉ đếm trong namespace đó (Linux 5.14 trở lên), không bao giờ đếm tiến
-  trình của pai-tasks hay `lampos` khác. Quá mức thì fork hay tạo luồng thất
+  trình của pai-tasks hay `pai` khác. Quá mức thì fork hay tạo luồng thất
   bại và lần chạy kết thúc `run_failed`. Dùng `prlimit`, không dùng
   `ulimit -u`: `/bin/sh` của đèn là dash, cờ của nó là `-p`. Các giới hạn
   này là lớp phòng thủ thứ hai; tổng thật của lần chạy là cgroup riêng của
@@ -1392,7 +1396,7 @@ agent (`pai_tasks::skill_make`).
   (`MAKE_WORK`), nơi wrapper nhận home của lần tạo, cũng vậy. Cho tới khi một
   vòng lamp-update viết lại wrapper và script, mọi lần tạo đều bị từ chối
   như vậy và vẫn là của DeepSeek.
-- **Với đường chạy chung (`PAI_SKILL_DEFAULT_AGENT` bật trong lamp-update):**
+- **Với đường chạy chung (`LAMP_SKILL_DEFAULT_AGENT` bật trong lamp-update):**
   `/usr/local/bin/hermes` là wrapper của đường chạy chung và chạy
   `/usr/local/lib/pai/agent-ns`, `hermes-ns` bị gỡ bỏ; đường chạy đặt
   `PAI_NS_HOME` thành home riêng của agent ở đó, nên dữ liệu wrapper của
@@ -1479,7 +1483,7 @@ lời của DeepSeek không được giữ, và nhật ký ghi "handed to the ag
 lúc lần tạo chạy, tìm Hermes của nó và xem từ bên trong namespace:
 
 ```sh
-P=$(pgrep -u lampos -f 'hermes chat -q Everything you need' | head -1)
+P=$(pgrep -u pai -f 'hermes chat -q Everything you need' | head -1)
 sudo nsenter -t "$P" -m ls /run/pai-control                # chỉ control.sock, không có admin.sock
 sudo nsenter -t "$P" -n ip -o link show                       # các link của mạng
 sudo nsenter -t "$P" -n curl -sS -m 5 -o /dev/null -w '%{http_code}\n' https://example.com; echo "exit $?"
@@ -1502,7 +1506,7 @@ dòng nhận lần chạy như của Hermes (bước 2): khởi động trong
 `PAI_CONTROL_TOKEN`, `PAI_CONTROL_SOCKET` và `PYTHONPATH` chỉ trong môi
 trường, kèm `PAI_NS_NET=run`; `PAI_RUN_ID` tạm thời đã bỏ. `HOME` của
 engine là thư mục riêng `/var/lib/pai-agents/<engine>`. Một engine chỉ
-được coi là có khi login shell của `lampos` tìm thấy wrapper trước (không
+được coi là có khi login shell của `pai` tìm thấy wrapper trước (không
 phải chương trình của chính nó trong `~/.local/bin`). Trình cài đặt của
 từng engine quản lý wrapper của mình. Việc Harness báo một engine đã
 cài hoặc không còn trên máy không tự động cài hay gỡ wrapper. Khi bật
@@ -1805,7 +1809,7 @@ nói của chủ tới được web công khai trên cổng 80 và 443, bị gi�
 (quyết định của người xây dựng đầu tiên trên #7200: không bao giờ tới mạng của
 đèn hay các cổng cục bộ của nó; địa chỉ công khai của router trong nhà không bị
 đóng, ở dưới). Khi đường chạy chung (one run path) của
-lamp-update bật (`PAI_SKILL_DEFAULT_AGENT`, cũng bật trong sản phẩm), lần
+lamp-update bật (`LAMP_SKILL_DEFAULT_AGENT`, cũng bật trong sản phẩm), lần
 chạy đó đi qua Harness như mọi lần chạy của kỹ năng, và wrapper tìm lối ra
 cùng home mới của nó theo run id ("Trên đường chạy chung", ở dưới); lần chạy
 không thể được cho lối ra bị từ chối `no_net` và đèn nói lý do thành lời.
@@ -1932,8 +1936,8 @@ sang runner chung của #6510 bước 2 mà không cần luật mới.
   - **Cái gì ra được**: chỉ thứ dùng proxy: curl, pip, git qua https,
     requests/httpx/urllib của Python, Node với `NODE_USE_ENV_PROXY`. TCP,
     UDP và ICMP thô đều bị chặn.
-- **Trên đường chạy chung (`PAI_SKILL_DEFAULT_AGENT` bật trong lamp-update
-  và pai-tasks, như trong sản phẩm): wrapper tìm lối ra của lần chạy có
+- **Trên đường chạy chung (`LAMP_SKILL_DEFAULT_AGENT` bật trong lamp-update
+  và `PAI_SKILL_DEFAULT_AGENT` bật trong pai-tasks, như trong sản phẩm): wrapper tìm lối ra của lần chạy có
   `net` theo run id** (cách (a) của #7200). Harness chạy agent của lần chạy
   (`harness new` trong `skill-<run-id>`) với môi trường của chính Harness,
   nên không biến nào của pai-tasks đi qua được; wrapper của đường chạy
@@ -2160,7 +2164,7 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   namespace và unit, rồi khởi động lại gateway một lần.
 - **Socket.** Launcher gửi run id tới `/run/pai-skill-start/start.sock`
   (0600). lamp-update sở hữu thư mục `/run/pai-skill-start` (0755, của
-  `lampos`): unit của gateway OpenClaw tạo nó làm `RuntimeDirectory` ở mỗi
+  `pai`): unit của gateway OpenClaw tạo nó làm `RuntimeDirectory` ở mỗi
   lần khởi động và giữ nó qua lần dừng hay khởi động lại cho tới khi khởi
   động lại máy (`RuntimeDirectoryPreserve=yes`), và namespace của OpenClaw
   cho thấy nó ở chế độ chỉ đọc (socket vẫn kết nối được trên mount chỉ
@@ -2350,7 +2354,7 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   đụng tới.
 - **Một exec approval, do lamp-update ghi (#7135).** Exec approvals của
   OpenClaw từ chối một lệnh khi không có ai ở đó để duyệt. Với
-  `PAI_SKILL_DEFAULT_AGENT=on`, lamp-update thêm một mục allowlist cho
+  `LAMP_SKILL_DEFAULT_AGENT=on`, lamp-update thêm một mục allowlist cho
   agent `main` trong exec approvals của OpenClaw (cơ sở dữ liệu state của
   nó, không phải `openclaw.json`): đúng đường dẫn launcher,
   `/usr/local/lib/pai/skill-start` (`openclaw_install::SKILL_START`),
@@ -2366,7 +2370,7 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   khởi động gateway mới (`gateway::Serving`, ở trên), pai-tasks chạy
   đúng lệnh thêm đó (`openclaw approvals allowlist add --gateway --agent
   main /usr/local/lib/pai/skill-start`, `gateway::ALLOWLIST_ADD`, dưới
-  quyền `lampos` với môi trường của lần đọc) trên một luồng riêng
+  quyền `pai` với môi trường của lần đọc) trên một luồng riêng
   (`gateway::Adds`). Lần xem không chờ nó: lần khởi động được giữ ngay,
   nên một tác vụ thường (một lần giao việc bị giữ, #8105, hoặc một tác vụ
   nói) đi ngay khi lần đọc phục vụ; trên lamp-ee17 (30/11) một tác vụ
@@ -2416,7 +2420,7 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   exec bị từ chối vẫn kết thúc lượt là `stopped`, nên phép kiểm tra đóng
   khi lỗi ở trên phân biệt lần chạy bị từ chối với lần chạy đã xong.
 - **lamp-update cho lần chạy thấy thứ nó cần.** Chỉ cần
-  `PAI_SKILL_DEFAULT_AGENT=on`, namespace của OpenClaw cho thấy socket
+  `LAMP_SKILL_DEFAULT_AGENT=on`, namespace của OpenClaw cho thấy socket
   của pai-control, thư mục kỹ năng được đẩy lên và thư mục socket của
   launcher, tất cả ở chế độ chỉ đọc (`openclaw_install::shown`; install.md, "OpenClaw on the lamp").
 
@@ -2432,7 +2436,7 @@ hạn cùng lần chạy.
 **Agent anh em làm được gì và không làm được gì.** Mọi agent OpenClaw
 chạy trong gateway duy nhất, với user `pai`, trong các namespace của
 gateway, và dùng chung `WORK`. Agent anh em là mọi agent khác `main`,
-hoặc bất kỳ mã nào khác chạy dưới `lampos` ở đó. Sau #7133:
+hoặc bất kỳ mã nào khác chạy dưới `pai` ở đó. Sau #7133:
 
 - **Không chạy được launcher qua exec approvals.** Chỉ `main` có mục
   đúng đường dẫn launcher. Chủ máy cho một agent anh em exec không giới
@@ -2456,7 +2460,7 @@ hoặc bất kỳ mã nào khác chạy dưới `lampos` ở đó. Sau #7133:
   đó không được map. Các agent của OpenClaw, và vì vậy launcher, chạy trong
   `unshare --user --map-user=<pai>` của wrapper bên trong `unshare
   --map-root-user` của gateway: ở đó root không được map, nên status của
-  launcher non-dumpable thuộc 0, của launcher dumpable thuộc `lampos`, và
+  launcher non-dumpable thuộc 0, của launcher dumpable thuộc `pai`, và
   phép kiểm tra là thật (cho thấy trên kernel thật bởi
   `tests/skill_start_userns.rs`). Trong một namespace mà root được map,
   pai-tasks đòi root đó bên ngoài (dòng `0 <outer>` trong `uid_map`), cũng
@@ -2473,7 +2477,7 @@ hoặc bất kỳ mã nào khác chạy dưới `lampos` ở đó. Sau #7133:
   chạy đó, trong hàng rào, một lần, và lần chạy thật khi đó đóng khi lỗi.
 - **Có thể, khi chạy được mã, đọc token của lần chạy.** Hàng rào đặt
   token vào môi trường của script (`PAI_CONTROL_TOKEN`), và script chạy
-  dưới `lampos`, dumpable sau exec. Một tiến trình `lampos` khác đọc được
+  dưới `pai`, dumpable sau exec. Một tiến trình `pai` khác đọc được
   `/proc/<pid>/environ`: đó là phép kiểm tra đọc của ptrace, mà
   `ptrace_scope=1` của Yama không giới hạn. Token chỉ tới được
   pai-control, cho đúng lần chạy này, với grant của kỹ năng này, và bị
@@ -2803,7 +2807,7 @@ một byte (`crates/tasks/src/one_session.rs`).
 
 #### Phiên chung giữ những gì
 
-Lời trong pane được giữ ở các nơi sau trên đèn, đều thuộc `lampos`:
+Lời trong pane được giữ ở các nơi sau trên đèn, đều thuộc `pai`:
 
 | Cái gì | Ở đâu | Quyền |
 |--------|-------|-------|
@@ -3140,7 +3144,7 @@ khi đăng xuất, và với 0.6.60 khi đăng nhập (ROW của #7507).
     thúc ngay, `not_sent` `one_session_stuck` (`STUCK_ENDED`), không bao
     giờ bị trả lại hàng đợi: trả lại quá giới hạn xác nhận của store
     (`CONFIRM_MS`, 120 s từ lúc prepare việc; từ #8601 việc trong hàng
-    đợi sống `QUEUED_MS`, 30 phút) làm nó hết hạn mà không ai nghe, nên nó nằm chờ tới giới hạn 480 s của lamp-voice (lamp-c0a4,
+    đợi sống `QUEUED_MS`, 30 phút) làm nó hết hạn mà không ai nghe, nên nó nằm chờ tới giới hạn 480 s của pai-voice (lamp-c0a4,
     19/11 21:47-21:55). Việc đang chờ kết thúc với một câu ngắn "hãy hỏi
     lại", được Task news báo một lần (`failed_stuck`: "I can't handle that
     right now; please ask me again in a few minutes."); việc đóng và mở lại
@@ -3564,7 +3568,7 @@ not reset for <id> (...): <error>; nothing sent until a reset answers`.
 
 #### Nói thẳng với Hermes
 
-Khi `PAI_HERMES_GATEWAY` của lamp-update bật trong
+Khi `LAMP_HERMES_GATEWAY` của lamp-update bật trong
 `/etc/lampOS/update.env` của sản phẩm, Hermes của chính đèn đi đường ở trên
 thay cho Harness và `hermes chat -q`: một kết nối tới API server của chính
 Hermes và một phiên được giữ. Đường của OpenClaw không đổi; mỗi
@@ -3650,7 +3654,7 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   duyệt được trả lời ngay theo chính sách của hàng rào skill-start (`once` chỉ
   cho đúng launcher, `deny` cho mọi thứ khác, không bao giờ `session` hay
   `always`; `approvals.mode` của chính Hermes vẫn là `manual`). Gateway của
-  Hermes (`pai-hermes-gateway.service`, `PAI_HERMES_GATEWAY=on` của
+  Hermes (`pai-hermes-gateway.service`, `LAMP_HERMES_GATEWAY=on` của
   lamp-update) chỉ chạy khi pai-tasks nói Hermes là agent mặc định của đèn,
   và khi đó gateway của OpenClaw cũng theo agent mặc định, nên chỉ một gateway
   chạy (docs/install.md, docs/switches.md). Script namespace của nó do
@@ -4736,7 +4740,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
 - **Đèn còn đang chuẩn bị.** Một lần giao việc kết thúc `not_sent` với
   `openclaw_gateway_not_ready` (Gateway của OpenClaw không trả lời trong
   60 s. Khi lamp-update đã hỏi engine mặc định để chọn gateway theo
-  `PAI_HERMES_GATEWAY`, việc chờ gateway khởi động trong hàng đợi
+  `LAMP_HERMES_GATEWAY`, việc chờ gateway khởi động trong hàng đợi
   tối đa 480 s trước bước này, #8105. Việc trong hàng
   đợi sống qua hết lần giữ đó, `QUEUED_MS`, #8601) hoặc `harness_not_running` (#7282) được Task news kể bằng lời
   `failed_not_ready`, "I'm still getting ready. Give me a minute and ask me
@@ -5136,7 +5140,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   N: named agent, called <tên> not start_agent_task: none run, asked again`
   (`agent_tasks_named::named_answered_by_an_own_tool_runs_none_and_is_asked_again_once`;
   khi không nêu agent nào, công cụ riêng chạy như trước). Với
-  `LAMP_NAMED_AGENT_TAKES_LINE=on` (tắt nếu không đặt, #7269; lamp-9b34:
+  `PAI_NAMED_AGENT_TAKES_LINE=on` (tắt nếu không đặt, #7269; lamp-9b34:
   "Hey Lamp, OpenClaw, look up the weather in Hanoi this weekend" được trả
   lời bằng `weather` hai lần, không có task) model không bao giờ được hỏi
   vòng 1 của câu như vậy: code gọi `start_agent_task` với nhiệm vụ là lời
@@ -5577,7 +5581,7 @@ là phần của một coder khác trong #6226; thiết kế:
   model"). `deepseek-flash` của Hermes ở trên cũng vậy.
 - `agents.defaults.workspace`: thư mục làm việc riêng của đèn
   (`/var/lib/pai-tasks/harnesses/pai-tasks/lamp`, `PAI_PROJECT` trong
-  home của `lampos`), nơi các khóa skill của đèn trỏ tới và hướng dẫn
+  home của `pai`), nơi các khóa skill của đèn trỏ tới và hướng dẫn
   (`AGENTS.md`) được ghi, như với Hermes. Khi bật tìm kiếm web, các quy tắc của nó bảo agent trả lời mọi thông tin hiện tại bằng `web_search` và tìm
   thông tin trên web bằng `web_search`, rồi `web_fetch` để đọc một trang nó
   tìm được, không bao giờ qua `exec`, `curl` hay trang của một công cụ tìm
@@ -5692,7 +5696,7 @@ là phần của một coder khác trong #6226; thiết kế:
   và thư mục của plugin SearXNG có mặt (một lần cài có nó, bên dưới),
   pai-tasks ghi `tools.web.search.provider: "searxng"`,
   `plugins.entries.searxng.config.webSearch.baseUrl:
-  "http://127.0.0.1:7741/v1/search/${LAMP_SEARCH_TOKEN}"` (đường tìm kiếm
+  "http://127.0.0.1:7741/v1/search/${PAI_SEARCH_TOKEN}"` (đường tìm kiếm
   dạng SearXNG của pai-cloud; plugin tự thêm `/search?q=…&format=json`) và
   thư mục của plugin,
   `/var/lib/pai-openclaw/npm/node_modules/@openclaw/searxng-plugin`, vào
@@ -5731,7 +5735,7 @@ lamp-52e6). Không có gateway nào chạy (`MainPID` 0) thì không có lock n�
 `PAI_HERMES_TOKEN` thay thế, đúng lệnh mà khối `gateway` của lamp-update
 và lần reset của pai-setup chạy khi không có gateway
 (`openclaw_install::own_namespace_validate_argv`: `validate_argv` bỏ
-`runuser`, vì pai-tasks đã là `lampos`; #8060). Nhờ vậy một config mà
+`runuser`, vì pai-tasks đã là `pai`; #8060). Nhờ vậy một config mà
 OpenClaw từ chối đã nằm sẵn trong `openclaw.json`, khiến gateway không
 khởi động được (Restart=on-failure, rồi "Start request repeated too
 quickly"), sẽ được thay ở lần ghi kế tiếp của pai-tasks bằng văn bản đã
@@ -6828,9 +6832,9 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   đi tới socket lời của pai-peek, `/run/pai-peek/words.sock`, và chỉ
   khi pai-peek nói chế độ monitor bật trên `peek/monitor` (xem lại
   trước mỗi bước, `pai_ipc::monitor::send_words`). Nó chỉ được trao cho
-  bên nghe mà kernel gọi là `pai-peek.service` chạy dưới `lampos`
+  bên nghe mà kernel gọi là `pai-peek.service` chạy dưới `pai`
   (`SO_PEERCRED` và cgroup), và pai-peek chỉ nhận từ `pai-tasks.service`
-  dưới `lampos` hoặc `pai-voice.service` dưới root, giống cách mắt chỉ
+  dưới `pai` hoặc `pai-voice.service` dưới root, giống cách mắt chỉ
   trao khung hình cho pai-control. Bên gọi không bao giờ chờ: nó chỉ đặt
   dòng vào một hàng đợi 8 chỗ; một luồng riêng, `monitor-words`, kết nối và
   ghi (mỗi lần ghi chờ tối đa 50 ms), nên pai-peek bị treo hay backlog đầy

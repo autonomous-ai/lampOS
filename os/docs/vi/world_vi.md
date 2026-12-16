@@ -74,7 +74,7 @@ không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
 
 Unit sản phẩm `deploy/product/pai-world.service` chạy
 `pai-world --zone system --bus-root /run/pai-bus` dưới người dùng
-`lampos`, trong `pai-parts.slice` với `Nice=10`, sau dấu hoàn tất thiết lập,
+`pai`, trong `pai-parts.slice` với `Nice=10`, sau dấu hoàn tất thiết lập,
 và không có đường dẫn nào được ghi ngoài bus. Muốn ngừng phát, dừng hoặc mask unit.
 
 Nó phát dưới tên `lamp_world` và đọc mọi topic dưới tên `world`, những tên

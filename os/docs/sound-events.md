@@ -426,5 +426,5 @@ bounds and values, the handoff cost and a full queue, unauthorized blocks,
 streamed windows against the offline features, gap, mute, epoch, fence and
 age purges, the worker's scores then `privacy` with the pump's recheck, and
 pins refused before parsing. The model-backed test runs only with
-`LAMP_EARS_CLASSES_TEST_MODEL` set to a present `yamnet.onnx`, and is
+`PAI_EARS_CLASSES_TEST_MODEL` set to a present `yamnet.onnx`, and is
 skipped otherwise.
