@@ -72,6 +72,7 @@ fn main() -> Result<(), String> {
     }
     let old = root.join("old");
     let stage = root.join("stage");
+    put(&old, "var/lib/lampOS/skills/installed", "original-skill");
     let probe = include_str!("agents/probe.py");
     for (path, text) in [
         ("lampos-hermes/.local/bin/hermes", probe),
@@ -85,7 +86,6 @@ fn main() -> Result<(), String> {
             "lampos-codex/npm/node_modules/@openai/codex/bin/codex.js",
             "guest",
         ),
-        ("lampOS/skills/installed", "original-skill"),
         ("lampos-cloud/hermes-token", "synthetic"),
         ("lampos-hermes/owner-marker", "hermes"),
         ("lampos-openclaw/owner-marker", "openclaw"),
