@@ -156,8 +156,13 @@ def test_the_repository_front_page_is_this_start_page():
     spec.loader.exec_module(front)
     page = (GUIDE.parents[1] / "README.md").read_text()
     assert page == front.build(GUIDE.read_text()), "the front page is behind the start page: run python3 dev/root_readme.py"
-    # The banner: a GIF in the repository, which plays by itself.
-    assert page.startswith(f"![The lamp, moving and lighting up]({front.GIF})")
+    # The top, since 16 Dec 2026: the project's name, one paragraph, then the robots' video. Its
+    # bare address stands alone on a line, between blank ones, where GitHub puts a player.
+    top = page.split("\n")[:6]
+    assert top[0] == "# PhysicalAI" and top[2].startswith('**The "Android" for physical AI agents.**')
+    assert top[4] == front.VIDEO and top[1] == top[3] == top[5] == ""
+    assert front.VIDEO.startswith("https://github.com/user-attachments/assets/")
+    # The banner before it, a GIF, stays in the repository.
     assert (GUIDE.parents[1] / front.GIF).stat().st_size < 10_000_000
     for target in re.findall(r"\]\((dev/[^)#]*)", page):
         assert (GUIDE.parents[1] / target).exists(), target

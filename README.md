@@ -1,8 +1,8 @@
-![The lamp, moving and lighting up](dev/media/banner.gif)
+# PhysicalAI
 
-# lampOS
+**The "Android" for physical AI agents.** Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control. Runs on the Lamp today, with Reachy Mini and Unitree Go2-W next. [Bring your own robot](robots/_template) · [Build a physical skill](dev/tutorials/skills/02-first-skill.md)
 
-lampOS is an operating system for robots with a living character. Our desk lamp comes first, with Reachy Mini and Unitree Go2-W next.
+https://github.com/user-attachments/assets/c80f1255-4355-4f59-9114-6d3b8d4007a2
 
 ## Build for your robot
 

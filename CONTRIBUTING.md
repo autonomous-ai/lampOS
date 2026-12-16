@@ -17,7 +17,7 @@ vibe-coded ones too. 🤖
 | Add a voice — STT, TTS, or a realtime provider | a subclass in `hal/drivers/voice/` or `hal/realtime/voice_agent/` | [`voice_agent/openai_realtime.py`](hal/realtime/voice_agent/openai_realtime.py) |
 | Turn a chat platform into a robot sense | a small Go program posting to `/api/sensing/event` (the web-chat bridge is ~230 lines) | [`integrations/chat-bridges/`](integrations/chat-bridges/) |
 | Give the robot new eyes (a perception model) | a predictor in `integrations/perception-service/` or `hal/drivers/sensing/perceptions/` | [`perception-service/`](integrations/perception-service/) |
-| Add a safety bound | a field + pure gate in `hal/safety/policy.py`, documented in [`SAFETY-SPEC.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/SAFETY-SPEC.md) | [`policy.py`](hal/safety/policy.py) |
+| Add a safety bound | a field + pure gate in `hal/safety/policy.py`, documented in [`SAFETY-SPEC.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/SAFETY-SPEC.md) | [`policy.py`](hal/safety/policy.py) |
 | Make the robot checks stricter | a profile test in `os/crates/selftest/` | [Robot compliance tests](os/crates/selftest/tests/robots.rs) |
 
 You never fork the OS to add a device. If you're forking, the contract is missing something —

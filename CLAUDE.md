@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 When your person says **"open the lamp dashboard"**: open `goals/index.html` from this repo in their browser (`open goals/index.html` on a Mac, `xdg-open goals/index.html` on Linux). It reads the newest `goals/Goals.md` by itself; nothing else is needed.
 
-A session that opens with "you are <name>" is a lampOS builder's: read `os/docs/joining.md` as it is on `origin/lamp-voice` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
+A session that opens with "you are <name>" is a lampOS builder's: read `os/docs/joining.md` as it is on `origin/main` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
 
 ## Rust workspace
 
@@ -97,8 +97,8 @@ as `os/docs/joining.md` describes) **may commit and push its own branches
 without asking**: `<name>/*` and `lamp-<name>`, once the change passes its gate
 (the checks its task and role file name). The rest of this section still
 holds for it: one-line messages, the exact files only, never `git add -A`. It
-never pushes to `lamp-voice`, `main` or another builder's branch. Work reaches
-`lamp-voice` only by a pull request, merged by the reviewer or the first
+never pushes to `main`, `v1` or another builder's branch. Work reaches
+`main` only by a pull request, merged by the reviewer or the first
 builder. Outside lampOS builder work, the rule above stands unchanged.
 
 - **The lampOS PM assigns work for the owner** (the owner, 2026-12-15 18:3x:
@@ -111,11 +111,11 @@ builder. Outside lampOS builder work, the rule above stands unchanged.
   requests, posts on GitHub, cuts and pushes a train's branch when that is its
   job, and may delete or move repository files inside its pull request,
   **without asking the owner and without ringing his dial**. A question goes to
-  the PM. The limits above still hold: it never pushes to `lamp-voice`, `main`
+  the PM. The limits above still hold: it never pushes to `main`, `v1`
   or another builder's branch, never merges unless merging is its role, never
   deletes a branch, a release or data that is not its own, and the Device
   Access Rules below are unchanged. Read this file as it is on
-  `origin/lamp-voice`, not as an old checkout holds it.
+  `origin/main`, not as an old checkout holds it.
 
 ## Communication Language
 
