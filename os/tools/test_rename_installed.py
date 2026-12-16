@@ -13,6 +13,19 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_speaker_hotplug_uses_the_unit_shipped_in_both_images(self):
+        path = "robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules"
+        self.assertTrue(tool["selected"](path))
+        root = Path(__file__).resolve().parents[2]
+        current = (root / path).read_text()
+        unit = "pai-cmedia-speaker.service"
+        self.assertIn('ENV{SYSTEMD_WANTS}+="' + unit + '"', current)
+        old = current.replace(unit, "lamp-cmedia-speaker.service")
+        self.assertEqual(replay.rewrite(path, old), current)
+        self.assertEqual(replay.rewrite(path, current), current)
+        for variant in ("", "overrides/pro/"):
+            self.assertTrue((root / "robots/lamp" / variant / "rootfs/etc/systemd/system" / unit).is_file())
+
     def test_helper_aliases_survive_replay(self):
         for unit in ("pai-app@", "pai-app-net@"):
             path = f"os/deploy/product/{unit}.service"
