@@ -4285,6 +4285,45 @@ pub fn list(skills: &Path) -> Result<String, String> {
     list_with_parts(skills, &super::Parts::installed())
 }
 
+/// Machine-readable list for lamp-update. Check loading (including
+/// permissions) first, so missing hardware never masks a broken skill.
+pub fn refusals(skills: &Path) -> Result<String, String> {
+    refusals_with_parts(skills, &super::Parts::installed())
+}
+
+pub(super) fn refusals_with_parts(skills: &Path, parts: &super::Parts) -> Result<String, String> {
+    use lamp_update::round::SkillRefusal;
+    fs::read_dir(skills).map_err(|error| format!("{}: {error}", skills.display()))?;
+    let mut refused = BTreeMap::new();
+    for (folder, skill) in load_each(skills) {
+        let reason = match skill {
+            Err(why) => SkillRefusal::Other(why),
+            Ok(skill) => {
+                let Some(part) = parts.missing(&skill.needs) else {
+                    continue;
+                };
+                // A missing sensor must not hide an unknown requirement later
+                // in the list. Legacy lamps ignore unknown names without markers.
+                if let Some(unknown) = skill.needs.iter().find(|need| {
+                    !super::NEED_PARTS.contains(&need.as_str())
+                        && parts.missing(std::slice::from_ref(need)).is_some()
+                }) {
+                    SkillRefusal::Other(format!("unknown part {unknown}"))
+                } else {
+                    SkillRefusal::MissingPart(part.to_owned())
+                }
+            }
+        };
+        let name = folder
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        refused.insert(name, reason);
+    }
+    serde_json::to_string(&refused).map_err(|error| error.to_string())
+}
+
 fn available(skill: Skill, parts: &super::Parts) -> Result<Skill, String> {
     if let Some(part) = parts.missing(&skill.needs) {
         return Err(format!("needs {part}"));

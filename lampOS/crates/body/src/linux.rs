@@ -703,6 +703,18 @@ fn acquire_bus_lock(directory: &OwnedFd, identity: DeviceIdentity) -> io::Result
     Ok(lock)
 }
 
+/// What waits on the line when the port opens belongs to nothing sent here:
+/// the reply to the last request of the process that held the port before,
+/// or one that came late. `body.rs` fails a request with "N unexpected bytes
+/// before a request" when it finds a byte first, and the exchange after a lost
+/// first request with "a reply did not come in time", so a restart could be put
+/// back by its own first servo read (build 21161, first install on a gate
+/// lamp, 16 Dec). Discarded once here, after the line is set and before the
+/// first request; a reply to a request sent after this is kept.
+fn discard_waiting_input(fd: &OwnedFd) -> io::Result<()> {
+    termios::tcflush(fd, QueueSelector::IFlush).map_err(Into::into)
+}
+
 #[derive(Default)]
 struct Owner {
     fd: Option<OwnedFd>,
@@ -819,6 +831,8 @@ impl Owner {
                     "driver did not retain requested 1Mbaud raw 8N1 settings",
                 ));
             }
+            stage = "discard_waiting_input";
+            discard_waiting_input(fd)?;
             checkpoint(origin, cancelled)?;
             Ok(())
         })();
@@ -944,6 +958,68 @@ impl PortIo for LinuxPort<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pty slave as the servo line: bytes written before the port is opened
+    /// are gone after `discard_waiting_input`; bytes that arrive after it,
+    /// the reply to a first request, are kept.
+    #[test]
+    fn bytes_waiting_when_the_port_opens_are_discarded_and_a_later_reply_is_kept() {
+        use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        grantpt(&master).unwrap();
+        unlockpt(&master).unwrap();
+        let name = ptsname(&master, Vec::new()).unwrap();
+        let slave = fs::open(
+            name.to_str().unwrap(),
+            OFlags::RDWR | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .unwrap();
+        let mut raw = termios::tcgetattr(&slave).unwrap();
+        raw.make_raw();
+        termios::tcsetattr(&slave, OptionalActions::Now, &raw).unwrap();
+
+        // The old process's reply, on the line before this one opens.
+        let stale = [0xFF, 0xFF, 0x01, 0x04, 0x00, 0x00, 0x00, 0xFA];
+        assert_eq!(rustix::io::write(&master, &stale).unwrap(), stale.len());
+        // It is in the slave's queue before it is discarded (the pty hands it
+        // over on another thread), so the test cannot pass by being early.
+        let mut fds = [PollFd::new(&slave, PollFlags::IN)];
+        assert_eq!(
+            poll(
+                &mut fds,
+                Some(&Timespec {
+                    tv_sec: 2,
+                    tv_nsec: 0
+                })
+            )
+            .unwrap(),
+            1
+        );
+
+        discard_waiting_input(&slave).unwrap();
+        let mut bytes = [0u8; 64];
+        let nothing = rustix::io::read(&slave, &mut bytes).unwrap_err();
+        assert_eq!(nothing, rustix::io::Errno::AGAIN, "stale bytes survived");
+
+        // The reply to a request sent after the discard is kept.
+        let reply = [0xFF, 0xFF, 0x02, 0x04, 0x00, 0x12, 0x34, 0x99];
+        assert_eq!(rustix::io::write(&master, &reply).unwrap(), reply.len());
+        let mut fds = [PollFd::new(&slave, PollFlags::IN)];
+        assert_eq!(
+            poll(
+                &mut fds,
+                Some(&Timespec {
+                    tv_sec: 2,
+                    tv_nsec: 0
+                })
+            )
+            .unwrap(),
+            1
+        );
+        let count = rustix::io::read(&slave, &mut bytes).unwrap();
+        assert_eq!(&bytes[..count], &reply);
+    }
 
     #[test]
     fn lock_directory_policy_rejects_shared_or_untrusted_ancestors() {

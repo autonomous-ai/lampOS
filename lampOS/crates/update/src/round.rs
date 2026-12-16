@@ -17,7 +17,7 @@
 //!    each file checked against its SHA-256, and only when all are whole
 //!    are they given their names. A file that fails leaves nothing. The
 //!    build's product skills are staged with the lamp's skills folder, and
-//!    the build's lamp-skills must still load every skill that loads now.
+//!    the build's lamp-skills must still load each skill except those missing a part.
 //! 7. At a quiet moment (nobody heard or answered for 45 s, the voice
 //!    resting) the units are written, the product skills' files placed,
 //!    and the parts restarted in the candidate units' startup order.
@@ -2298,7 +2298,7 @@ impl Run<'_, '_> {
     /// folder from before them) would run with every such skill refused, up
     /// and well. The build's own `lamp-skills list` on the staged folder
     /// and the running one's on the lamp's are read: a skill that loads now
-    /// and would not after refuses the build, naming each, with nothing
+    /// and would not after (except for missing hardware) refuses the build, with nothing
     /// switched. One both refuse holds nothing back. Run when lamp-skills
     /// changes folder, or when product skills are written.
     fn skills_still_load(
@@ -2357,7 +2357,7 @@ impl Run<'_, '_> {
     /// The build's lamp-skills on `judged` against the running one's on
     /// `folder` ([`Run::skills_still_load`]).
     fn skills_judged(
-        &self,
+        &mut self,
         manifest: &Manifest,
         dir: &str,
         folder: &Path,
@@ -2384,12 +2384,34 @@ impl Run<'_, '_> {
             .ok()
             .flatten()
             .unwrap_or_default();
-        let stopping: Vec<String> = after
-            .iter()
-            .filter(|(name, _)| !before.contains_key(*name))
-            .map(|(name, why)| format!("{name} ({why})"))
-            .collect();
+        let mut missing = Vec::new();
+        let mut stopping = Vec::new();
+        for (name, reason) in after {
+            if before.contains_key(&name) {
+                continue;
+            }
+            match reason {
+                SkillRefusal::MissingPart(part)
+                    if lamp_robot_file::Part::ALL
+                        .iter()
+                        .any(|p| p.as_str() == part) =>
+                {
+                    missing.push(format!("{name} (needs {part})"));
+                }
+                SkillRefusal::MissingPart(part) => {
+                    stopping.push(format!("{name} (unknown part {part})"))
+                }
+                SkillRefusal::Other(why) => stopping.push(format!("{name} ({why})")),
+            }
+        }
         if stopping.is_empty() {
+            if !missing.is_empty() {
+                self.say(&format!(
+                    "build {} skips skills for parts this lamp lacks: {}",
+                    manifest.sequence,
+                    missing.join("; ")
+                ));
+            }
             return Ok(());
         }
         Err(Outcome::Refused(format!(
@@ -4958,11 +4980,34 @@ fn skills_dir(unit: &str) -> String {
         .unwrap_or_else(|| SKILLS_DIR.to_owned())
 }
 
-/// The skills `binary list --dir folder` says are not loaded, by name, with
-/// why; `None` for a lamp-skills with no `list` (a wrong option, status 2).
-fn list_skills(binary: &Path, folder: &Path) -> Result<Option<BTreeMap<String, String>>, String> {
-    let mut child = std::process::Command::new(binary)
-        .arg("list")
+/// Shared with lamp-skills list --refusals. Free text never exempts a skill.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillRefusal {
+    MissingPart(String),
+    Other(String),
+}
+
+type Refusals = BTreeMap<String, SkillRefusal>;
+
+/// Older binaries reject --refusals with status 2. Keep their human listing
+/// for comparison, treating every untyped refusal as a blocker.
+fn list_skills(binary: &Path, folder: &Path) -> Result<Option<Refusals>, String> {
+    if let Some(json) = run_list(binary, folder, true)? {
+        return serde_json::from_str(&json)
+            .map(Some)
+            .map_err(|e| format!("invalid skill refusals: {e}"));
+    }
+    Ok(run_list(binary, folder, false)?.map(|text| not_loaded(&text)))
+}
+
+fn run_list(binary: &Path, folder: &Path, typed: bool) -> Result<Option<String>, String> {
+    let mut command = std::process::Command::new(binary);
+    command.arg("list");
+    if typed {
+        command.arg("--refusals");
+    }
+    let mut child = command
         .arg("--dir")
         .arg(folder)
         .stdin(std::process::Stdio::null())
@@ -5001,7 +5046,7 @@ fn list_skills(binary: &Path, folder: &Path) -> Result<Option<BTreeMap<String, S
         err.join().unwrap_or_default(),
     );
     match status.code() {
-        Some(0) => Ok(Some(not_loaded(&out))),
+        Some(0) => Ok(Some(out)),
         Some(2) => Ok(None),
         _ => Err(err
             .lines()
@@ -5012,7 +5057,7 @@ fn list_skills(binary: &Path, folder: &Path) -> Result<Option<BTreeMap<String, S
 }
 
 /// The rows of `lamp-skills list` whose last column is `not loaded: WHY`.
-fn not_loaded(listed: &str) -> BTreeMap<String, String> {
+fn not_loaded(listed: &str) -> Refusals {
     const NOT_LOADED: &str = "not loaded: ";
     listed
         .lines()
@@ -5021,7 +5066,7 @@ fn not_loaded(listed: &str) -> BTreeMap<String, String> {
             let name = line.split_whitespace().next()?;
             Some((
                 name.to_owned(),
-                line[at + NOT_LOADED.len()..].trim().to_owned(),
+                SkillRefusal::Other(line[at + NOT_LOADED.len()..].trim().to_owned()),
             ))
         })
         .collect()

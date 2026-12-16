@@ -92,6 +92,8 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates curl git build-essential pkg-config clang libclang-dev libasound2-dev
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Rust 1.96.0
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
@@ -128,6 +130,13 @@ jobs:
       - name: clippy (every crate and target, warnings as errors)
         working-directory: lampOS
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: test affected crates on ordinary pull requests
+        if: github.event_name == 'pull_request' && github.base_ref == 'lamp-voice' && !startsWith(github.head_ref, 'first/train-')
+        # Only direct owners here. ARM64 covers reverse users and shared inputs.
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: python3 -B -I .github/scripts/lampos-pr-crates.py --quick
       - name: save the cache
         if: >-
           ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/lamp-voice'

@@ -603,7 +603,7 @@ As built on 2026-10-16 (#938, `crates/skills`, not yet run on a lamp):
     lamp-skills test SKILL_DIR...
     lamp-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar
     lamp-skills remove [--dir DIR] [--state-dir DIR] NAME
-    lamp-skills list [--dir DIR]
+    lamp-skills list [--refusals] [--dir DIR]
     lamp-skills pack [--out DIR] [--key-file PRIVATE] SKILL_DIR
     lamp-skills asked [--dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR]
 
@@ -963,6 +963,14 @@ each file still install's (or a round's) as recorded, keeps a file the lamp
 changed and never touches a skill the person installed, judges the folder as
 it would leave it with the build's `lamp-skills list` first, and puts the
 files back with a build it puts back.
+
+`lamp-skills list --refusals` prints a JSON object keyed by refused folder.
+A skill that passes loading but lacks a part gives, for example,
+`{"room-humidity":{"missing_part":"air"}}`. Load errors give
+`{"dance":{"other":"reason"}}`. Updater 16 reports newly skipped skills
+for known missing parts and proceeds if nothing else blocks the switch.
+An unmet unknown requirement blocks in any position, even after a missing sensor.
+
 `deploy/units/lamp-skills.service` stays the template for a lamp set up by hand.
 The product unit passes `--zone system`, the zone setup saved (#820), across
 summer time (#1384). lamp-4ace's passes neither yet, so there a skill with
@@ -2702,7 +2710,7 @@ product's skills folder is root's; the part itself only reads it, under
 
     lamp-skills install [--dir DIR] [--state-dir DIR] SKILL_DIR|PACKAGE.tar
     lamp-skills remove [--dir DIR] [--state-dir DIR] NAME
-    lamp-skills list [--dir DIR]
+    lamp-skills list [--refusals] [--dir DIR]
     lamp-skills pack [--out DIR] [--key-file PRIVATE] SKILL_DIR
     lamp-skills asked [--dir DIR] [--key-file PATH] [--push-dir DIR] [--dev-dir DIR]
 
