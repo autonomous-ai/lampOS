@@ -10,7 +10,7 @@ import pytest
 
 DEV = Path(__file__).resolve().parents[2]
 START = DEV / "start.sh"
-RELEASE = "https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-"
+RELEASE = "https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-"
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="start.sh is a Mac and Linux script")
 
 
@@ -51,7 +51,7 @@ def version():
 def test_run_from_a_checkout_it_installs_the_checkouts_kit_built_again(run, command, cwd):
     out, install = run(*command, **({"cwd": cwd} if cwd else {}))
     assert install.endswith(f" {DEV / 'python'}")
-    assert "--reinstall-package physical-ai" in install
+    assert "--reinstall-package physical-ai-sdk" in install
     assert f"kit {version()} from this checkout" in out
 
 

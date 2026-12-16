@@ -245,7 +245,7 @@ class Store:
         return cls(token, where=where, timeout=timeout)
 
     def _call(self, method: str, url: str, *, body: bytes | None = None, kind: str | None = None, auth: bool = True) -> Any:
-        headers = {"Accept": "application/json", "Location": LOCATION, "User-Agent": "physical-ai"}
+        headers = {"Accept": "application/json", "Location": LOCATION, "User-Agent": "physical-ai-sdk"}
         if kind:
             headers["Content-Type"] = kind
         if auth:

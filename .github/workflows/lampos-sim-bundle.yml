@@ -4,7 +4,7 @@ name: lampOS virtual lamp bundle
 # (os/tools/native-sim.sh): lamp-sim, lamp-body, lamp-control, lamp-bridge, lamp-skills, lamp-actions, lamp-phonon, lamp-ears,
 # lamp-name, lamp-tasks, lamp-schedule, lamp-expression and lamp-controls, with a lamp's built-in skills, for
 # Linux x86_64 and macOS arm64. Each bundle is run (the kit's `lm hello`) before it is kept.
-# When a kit release (tag physical-ai-*) is published, the two bundles and their .sha256 are built
+# When a kit release (tag physical-ai-sdk-*) is published, the two bundles and their .sha256 are built
 # from its tag's commit, which must be on lamp-voice, and attached to it. By hand, with a tag,
 # lamp-voice's bundles are attached to that kit release. Every other run keeps artifacts only.
 on:
@@ -38,7 +38,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'A kit release to attach the bundles to (physical-ai-X.Y.Z); empty: none'
+        description: 'A kit release to attach the bundles to (physical-ai-sdk-X.Y.Z); empty: none'
         required: false
         type: string
   release:
@@ -57,7 +57,7 @@ env:
 jobs:
   bundle:
     name: lampOS virtual lamp bundle — ${{ matrix.platform }}
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'physical-ai-')
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'physical-ai-sdk-')
     strategy:
       fail-fast: false
       matrix:
@@ -139,7 +139,7 @@ jobs:
     name: lampOS virtual lamp bundle — on the kit's release
     needs: bundle
     if: >-
-      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'physical-ai-'))
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'physical-ai-sdk-'))
       || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -152,7 +152,7 @@ jobs:
     steps:
       - name: only lamp-voice's code goes on a kit release
         run: |
-          case $TAG in physical-ai-*) ;; *) echo "not a kit release: $TAG"; exit 1 ;; esac
+          case $TAG in physical-ai-sdk-*) ;; *) echo "not a kit release: $TAG"; exit 1 ;; esac
           state=$(gh api "repos/$GH_REPO/compare/$LAMPOS_BASE_BRANCH...$GITHUB_SHA" -q .status)
           case $state in identical | behind) ;; *) echo "$GITHUB_SHA is not on $LAMPOS_BASE_BRANCH ($state)"; exit 1 ;; esac
       - uses: actions/download-artifact@v4

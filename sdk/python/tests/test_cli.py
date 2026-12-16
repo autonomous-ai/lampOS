@@ -53,7 +53,7 @@ def test_doctor_checks_each_step_on_the_way_to_the_lamp(capsys, bridge, at):
     code, out, _ = run_cli(capsys, "doctor", "--robot", at)
     lines = out.splitlines()
     assert code == 0
-    assert lines[0].startswith("ok    python ") and ", websockets " in lines[0] and f", physical-ai {pai.__version__}" in lines[0]
+    assert lines[0].startswith("ok    python ") and ", websockets " in lines[0] and f", physical-ai-sdk {pai.__version__}" in lines[0]
     assert lines[1:] == [
         f"ok    the robot: {at}",
         "ok    the address is 127.0.0.1",
@@ -129,24 +129,24 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
     finally:
         older.close()
     assert code == 1
-    assert f"FAIL  physical-ai {pai.__version__} here is older than your robot's 0.1.999" in out
+    assert f"FAIL  physical-ai-sdk {pai.__version__} here is older than your robot's 0.1.999" in out
     assert (  # the robot's own version, from GitHub's release of it: the one install line
-        "      fix: pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-0.1.999/"
-        "physical_ai-0.1.999-py3-none-any.whl"
+        "      fix: pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-0.1.999/"
+        "physical_ai_sdk-0.1.999-py3-none-any.whl"
     ) in out
-    page = '<a href="/pip/physical_ai-0.1.1-py3-none-any.whl#sha256=00">physical_ai-0.1.1-py3-none-any.whl</a>'
+    page = '<a href="/pip/physical_ai_sdk-0.1.1-py3-none-any.whl#sha256=00">physical_ai_sdk-0.1.1-py3-none-any.whl</a>'
     serving = FakeBridge(fast=True, pip_page=page)
     try:
         code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{serving.port}")
     finally:
         serving.close()
-    assert code == 0 and f"note  physical-ai {pai.__version__} here is newer than your robot's 0.1.1: pai deploy takes it along" in out
+    assert code == 0 and f"note  physical-ai-sdk {pai.__version__} here is newer than your robot's 0.1.1: pai deploy takes it along" in out
     same = FakeBridge(fast=True, metadata={"lamp_library": pai.__version__})
     try:
         code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{same.port}")
     finally:
         same.close()
-    assert code == 0 and f"ok    physical-ai {pai.__version__} here, as on your robot" in out
+    assert code == 0 and f"ok    physical-ai-sdk {pai.__version__} here, as on your robot" in out
 
 
 def test_doctor_says_how_the_lamp_stands(capsys, bridge, at):
@@ -879,19 +879,19 @@ def test_doctor_reads_the_library_version_the_bridge_says(capsys):
     # The Reviewer-lead's P3 (#9468): the bridge's serverInfo metadata says "library" and
     # "library_version" (sdk/bridge/src/version.rs, and GET /version), not "lamp_library".
     said = {"bus_root": "/run/lampos-bus", "bridge_version": "0.1.0", "bridge_commit": "5b0fcfe07b",
-            "library": "physical-ai", "library_version": "0.1.999"}
+            "library": "physical-ai-sdk", "library_version": "0.1.999"}
     older = FakeBridge(fast=True, metadata=said)
     try:
         code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{older.port}")
     finally:
         older.close()
-    assert code == 1 and f"FAIL  physical-ai {pai.__version__} here is older than your robot's 0.1.999" in out
+    assert code == 1 and f"FAIL  physical-ai-sdk {pai.__version__} here is older than your robot's 0.1.999" in out
     same = FakeBridge(fast=True, metadata=dict(said, library_version=pai.__version__))
     try:
         code, out, _ = run_cli(capsys, "doctor", "--robot", f"127.0.0.1:{same.port}")
     finally:
         same.close()
-    assert code == 0 and f"ok    physical-ai {pai.__version__} here, as on your robot" in out
+    assert code == 0 and f"ok    physical-ai-sdk {pai.__version__} here, as on your robot" in out
 
 
 def test_find_doctor_and_mirror_fall_back_to_ipv6_when_every_ipv4_address_fails(capsys, monkeypatch):
@@ -1047,13 +1047,13 @@ def test_lm_move_says_plainly_played_when_no_joint_was_driven_past_its_reach(cap
 def test_lm_version_says_the_librarys(capsys):
     with pytest.raises(SystemExit) as ended:
         cli.main(["--version"])
-    assert ended.value.code == 0 and capsys.readouterr().out == f"pai {pai.__version__} (physical-ai)\n"
+    assert ended.value.code == 0 and capsys.readouterr().out == f"pai {pai.__version__} (physical-ai-sdk)\n"
 
 
 
 def test_json_is_json_lines_version_and_a_failed_find_too(capsys, monkeypatch):
     # The RC1 developer's run: --json --version printed text, and a failed --json find printed [].
-    assert run_cli(capsys, "--json", "--version") == (0, json.dumps({"pai": pai.__version__, "distribution": "physical-ai"}) + "\n", "")
+    assert run_cli(capsys, "--json", "--version") == (0, json.dumps({"pai": pai.__version__, "distribution": "physical-ai-sdk"}) + "\n", "")
     monkeypatch.setattr(cli.socket, "getaddrinfo", unanswered_after(0))
     code, out, err = run_cli(capsys, "find", "lamp-zzzz", "lamp-yyyy", "--json")
     assert code == 3 and [json.loads(line) for line in out.splitlines()] == [

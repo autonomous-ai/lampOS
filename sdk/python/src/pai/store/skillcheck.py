@@ -165,11 +165,11 @@ def _skill_toml(folder: Path, report: Report, shape_required: bool = True) -> di
         from jsonschema import Draft202012Validator
     except ImportError:
         if shape_required:
-            report.errors.append("skill.toml: its shape needs jsonschema: pip install 'physical-ai[check]'")
+            report.errors.append("skill.toml: its shape needs jsonschema: pip install 'physical-ai-sdk[check]'")
         else:
             # A push without the check extra: the robot checks the shape itself,
             # so this computer is never stricter than the lamp.
-            report.warnings.append("skill.toml: its shape not checked here (pip install 'physical-ai[check]'); the robot checks it")
+            report.warnings.append("skill.toml: its shape not checked here (pip install 'physical-ai-sdk[check]'); the robot checks it")
         return rules
     validator = Draft202012Validator(format_schema())
     for error in sorted(validator.iter_errors(rules), key=lambda e: list(map(str, e.absolute_path))):

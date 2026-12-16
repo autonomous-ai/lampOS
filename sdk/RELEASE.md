@@ -1,4 +1,4 @@
-# Developer kit v1 · physical-ai
+# Developer kit v1 · physical-ai-sdk
 
 Build a lamp program on your laptop, see its inputs in Mirror, then run it on
 the lamp. This first version brings the bridge, Mirror, the Python library and

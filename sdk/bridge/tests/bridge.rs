@@ -1729,7 +1729,7 @@ async fn the_bridge_says_what_it_is_in_server_info_and_on_get_version() {
         |config| {
             config.apps.library = vec![("pai/__init__.py".into(), Vec::new())];
             config.apps.pyproject =
-                Some(b"[project]\nname = \"physical-ai\"\nversion = \"0.1.0\"\n".to_vec());
+                Some(b"[project]\nname = \"physical-ai-sdk\"\nversion = \"0.1.0\"\n".to_vec());
         },
     )
     .await;
@@ -1737,7 +1737,7 @@ async fn the_bridge_says_what_it_is_in_server_info_and_on_get_version() {
     let fields = json!({
         "bridge_version": version,
         "bridge_commit": commit,
-        "library": "physical-ai",
+        "library": "physical-ai-sdk",
         "library_version": "0.1.0",
     });
     // In serverInfo's metadata, beside the bus's root, every value a string.

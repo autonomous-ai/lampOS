@@ -19,9 +19,9 @@ repo=autonomous-ai/physical-ai
 # (an older line's release may be the newer one), comes in pages, and weighs 16 MB a page.
 kit_versions() {
   local refs
-  refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/physical-ai-") || {
+  refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/physical-ai-sdk-") || {
     echo "native-sim: could not read the kit versions of $repo" >&2; return 1; }
-  printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-[0-9][0-9.]*(rc[0-9]+)?"' | sed 's/.*physical-ai-//; s/"$//' \
+  printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-sdk-[0-9][0-9.]*(rc[0-9]+)?"' | sed 's/.*physical-ai-sdk-//; s/"$//' \
     | sort -t . -k1,1nr -k2,2nr -k3,3nr || true
 }
 sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
@@ -129,7 +129,7 @@ release_of() {
   case $1 in
     "$2"/*)
       from=$(basename "$(dirname "$1")")
-      case $from in [0-9]*) from=physical-ai-$from ;; esac
+      case $from in [0-9]*) from=physical-ai-sdk-$from ;; esac
       echo "https://github.com/$repo/releases/download/$from" ;;
   esac
 }
@@ -252,13 +252,13 @@ else
   mkdir -p "$cache"
   bundle=
   for version in $(printf '%s\n' "$versions" | head -n 20); do
-    url=https://github.com/$repo/releases/download/physical-ai-$version/$name.tar.gz
+    url=https://github.com/$repo/releases/download/physical-ai-sdk-$version/$name.tar.gz
     # The checksum is attached with its bundle: a release with none carries no bundle.
     code=$(curl -sSL --retry 3 -o "$cache/sum" -w '%{http_code}' "$url.sha256") || code=failed
     case $code in
       200) bundle=$cache/$version/$name.tar.gz; break ;;
       404) ;;
-      *) echo "native-sim: could not read physical-ai-$version from GitHub ($code)" >&2; exit 1 ;;
+      *) echo "native-sim: could not read physical-ai-sdk-$version from GitHub ($code)" >&2; exit 1 ;;
     esac
   done
   [ -n "$bundle" ] || { echo "native-sim: no kit release has a bundle yet" >&2; exit 1; }

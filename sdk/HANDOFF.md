@@ -10,7 +10,7 @@ reference are Builder #3's.
 
 ## Done
 
-- `python/`: the distribution `physical-ai` (never PyPI's `lamp`, another project), imported as
+- `python/`: the distribution `physical-ai-sdk` (never PyPI's `lamp`, another project), imported as
   `lamp`, version 0.1.<n> (`src/pai/_version.py` and `pyproject.toml`, which the bridge reads;
   `tests/test_version.py` fails when the library changes without the next n). Python 3.10+, one
   dependency (`websockets>=15,<17`), commands `pai` and `pai` (the same).

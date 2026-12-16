@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.113rc2 · release candidate 2
+
+- Install `physical-ai-sdk`. The command and Python import both stay `pai`.
+
 ## 0.1.113rc1 · release candidate
 
 - Install `physical-ai`, import `pai` and use `pai robots` to find a robot. Select it with `pai use NAME`, `ROBOT` or `--robot NAME`.
