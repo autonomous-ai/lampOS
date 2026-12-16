@@ -8,8 +8,8 @@ constants, so a change on the Store's side is a change here only.
     store.app(app["id"])["review_status"]   # pending, approved or rejected
 
 The token is the developer's Autonomous account's, kept in
-~/.config/lampos/store.json (or $LAMPOS_HOME), 0600, one per account host,
-so a staging token never goes to production. `LAMP_STORE_TOKEN` wins over
+~/.config/lampos/store.json (or $PAI_HOME), 0600, one per account host,
+so a staging token never goes to production. `PAI_STORE_TOKEN` wins over
 the file. No password is ever asked or sent: the sign-in is the code the
 account's email gets.
 """
@@ -57,9 +57,9 @@ PATHS = {
 # The Autonomous API's locale header.
 LOCATION = "en-US"
 TOKEN_FILE = "store.json"
-ENV_TOKEN = "LAMP_STORE_TOKEN"
-ENV_ACCOUNT = "LAMP_ACCOUNT_URL"
-ENV_STORE = "LAMP_STORE_URL"
+ENV_TOKEN = "PAI_STORE_TOKEN"
+ENV_ACCOUNT = "PAI_ACCOUNT_URL"
+ENV_STORE = "PAI_STORE_URL"
 
 MOST_PACKAGE_BYTES = 18 * 1024 * 1024
 MOST_ART_BYTES = 2 * 1024 * 1024
@@ -89,7 +89,7 @@ ERRORS: dict[str, str] = {
     "developer_attempt_limit": "today's 30 upload attempts for this account are used: try again tomorrow",
     "developer_public_limit": "today's 3 asks to go public for this account are used: try again tomorrow",
 }
-NOT_SIGNED_IN = "not signed in to the Store: run `lamp login` (or set LAMP_STORE_TOKEN)"
+NOT_SIGNED_IN = "not signed in to the Store: run `lamp login` (or set PAI_STORE_TOKEN)"
 
 
 class StoreError(LampError):
@@ -118,14 +118,20 @@ def checked_url(url: str, what: str) -> str:
     raise StoreError(f"{what} {url!r}: the Store and the account take https:// only (http:// only for localhost)", code="bad_url")
 
 
+def _setting(name: str) -> str:
+    """Keep the old spelling for one release. An explicit empty value wins."""
+    return name if name in os.environ else name.replace("PAI_", "LAMP_", 1)
+
+
 def endpoints(*, staging: bool = False, store: str | None = None, account: str | None = None) -> Endpoints:
     """Production by default; `staging`, then the URLs given or in
-    LAMP_STORE_URL and LAMP_ACCOUNT_URL, change it. Each must be https://
+    PAI_STORE_URL and PAI_ACCOUNT_URL, change it. Each must be https://
     (http:// only for localhost)."""
     base = STAGING if staging else PRODUCTION
+    account_key, store_key = _setting(ENV_ACCOUNT), _setting(ENV_STORE)
     return Endpoints(
-        account=checked_url(account or os.environ.get(ENV_ACCOUNT) or base.account, ENV_ACCOUNT),
-        store=checked_url(store or os.environ.get(ENV_STORE) or base.store, ENV_STORE),
+        account=checked_url(account or os.environ.get(account_key) or base.account, account_key),
+        store=checked_url(store or os.environ.get(store_key) or base.store, store_key),
     )
 
 
@@ -185,10 +191,11 @@ def forget_token(where: Endpoints) -> bool:
 
 
 def kept_token(where: Endpoints) -> tuple[str | None, str | None]:
-    """The token for `where` and the email it is for: LAMP_STORE_TOKEN, or
+    """The token for `where` and the email it is for: PAI_STORE_TOKEN, or
     the one `lamp login` kept for that account host."""
-    if os.environ.get(ENV_TOKEN):
-        return os.environ[ENV_TOKEN], None
+    token = os.environ.get(_setting(ENV_TOKEN))
+    if token:
+        return token, None
     entry = _tokens().get(where.account)
     if isinstance(entry, dict) and isinstance(entry.get("token"), str):
         return entry["token"], entry.get("email")
@@ -241,7 +248,7 @@ class Store:
 
     @classmethod
     def signed_in(cls, *, where: Endpoints | None = None, timeout: float = 120.0) -> Store:
-        """With the token kept for `where` (LAMP_STORE_TOKEN first); a
+        """With the token kept for `where` (PAI_STORE_TOKEN first); a
         StoreError when there is none, before anything is sent."""
         where = where or endpoints()
         token, _ = kept_token(where)

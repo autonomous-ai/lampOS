@@ -1,7 +1,7 @@
 """A computer's pairing with its lamps: its Ed25519 key and, per lamp, the
 client id, grants and the pin of its certificate (its full SHA-256).
 
-Kept in ~/.config/lampos/ (or $LAMPOS_HOME): `key` (the private key, 0600)
+Kept in ~/.config/lampos/ (or $PAI_HOME, formerly $LAMPOS_HOME): `key` (the private key, 0600)
 and `lamps.json`. Nothing else of the pairing is kept, and the code itself
 never is.
 """
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 def home() -> Path:
-    return Path(os.environ.get("LAMPOS_HOME") or Path.home() / ".config" / "lampos")
+    return Path(os.environ.get("PAI_HOME", os.environ.get("LAMPOS_HOME")) or Path.home() / ".config" / "lampos")
 
 
 def b64(data: bytes) -> str:

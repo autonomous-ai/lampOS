@@ -34,6 +34,12 @@ which:
 
 What is decided is marked as such; the open questions are at the end.
 
+The Python skill helper reads `PAI_HOME`, `PAI_LOG`, `PAI_STORE_TOKEN`,
+`PAI_ACCOUNT_URL` and `PAI_STORE_URL` before their respective aliases
+`LAMPOS_HOME`, `LAMPOS_LOG`, `LAMP_STORE_TOKEN`, `LAMP_ACCOUNT_URL` and
+`LAMP_STORE_URL` for one release. An empty new value suppresses the alias.
+Pairings still default to `~/.config/lampos/`.
+
 ## What it is for
 
 The owner's words (#3504): "a protocol that's convenient for everyone to

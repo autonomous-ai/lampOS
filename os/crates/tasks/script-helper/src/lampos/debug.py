@@ -1,4 +1,4 @@
-"""LAMPOS_LOG=debug: every frame to and from the lamp, one line each on stderr.
+"""PAI_LOG=debug: every frame to and from the lamp, one line each on stderr.
 
 Off by default. What would let someone pair or say hello as this computer, or
 read the lamp's pin, never reaches the log: `proof`, `sig`, `key`, `nonce`,
@@ -136,8 +136,8 @@ _TAG_KEY = os.urandom(16)
 
 
 def on() -> bool:
-    """Read at each frame, so setting LAMPOS_LOG in a running program takes effect."""
-    return os.environ.get("LAMPOS_LOG", "").strip().lower() == "debug"
+    """Read at each frame, so setting PAI_LOG in a running program takes effect."""
+    return os.environ.get("PAI_LOG", os.environ.get("LAMPOS_LOG", "")).strip().lower() == "debug"
 
 
 def _decided(key: str) -> bool:
@@ -165,6 +165,6 @@ def redact(value: Any, key: str | None = None) -> Any:
 
 
 def frame(direction: str, value: Any) -> None:
-    """Print one frame, `->` sent or `<-` received, when LAMPOS_LOG=debug."""
+    """Print one frame, `->` sent or `<-` received, when PAI_LOG=debug."""
     if on():
         print(f"lampos {direction} {json.dumps(redact(value), separators=(',', ':'), ensure_ascii=False)}", file=sys.stderr, flush=True)

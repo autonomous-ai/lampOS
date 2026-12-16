@@ -501,7 +501,7 @@ def test_https_or_this_computer_is_taken(url, monkeypatch):
     assert stores.endpoints() == stores.Endpoints(account=url, store=url)
 
 
-@pytest.mark.parametrize("env", ["LAMP_STORE_URL", "LAMP_ACCOUNT_URL"])
+@pytest.mark.parametrize("env", ["PAI_STORE_URL", "PAI_ACCOUNT_URL", "LAMP_STORE_URL", "LAMP_ACCOUNT_URL"])
 @pytest.mark.parametrize("url", ["http://store.example.com/api", "http://10.0.0.5/store", "ftp://store.example.com", "store.example.com"])
 def test_plain_http_elsewhere_is_refused_before_any_call(env, url, monkeypatch, fake):
     monkeypatch.setenv(env, url)

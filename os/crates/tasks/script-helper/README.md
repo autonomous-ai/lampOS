@@ -46,13 +46,13 @@ To see and hear a lamp, use the [virtual lamp](../../sim/README.md#without-a-bui
 `lamp fake` starts a fake lamp on this computer with every grant, pairs this
 computer with it at once, and every 10 seconds says a person arrived, the
 phrase "good night lamp", and the person left, printing what it is asked.
-Keep the trial apart from real pairings with its own `LAMPOS_HOME`:
+Keep the trial apart from real pairings with its own `PAI_HOME`:
 
 ```sh
 # terminal 1
-LAMPOS_HOME=/tmp/lampos-try lamp fake
+PAI_HOME=/tmp/lampos-try lamp fake
 # terminal 2 (from os/crates/tasks/script-helper)
-LAMPOS_HOME=/tmp/lampos-try python examples/greet.py
+PAI_HOME=/tmp/lampos-try python examples/greet.py
 ```
 
 Terminal 1 then shows `asked {"op": "gesture", "name": "greeting"}`. Every
@@ -86,7 +86,7 @@ The lamp's certificate is checked against the pin before any frame is sent
 (only the TLS handshake and the WebSocket's upgrade request, which carry no
 secret, go first), so the code's proof never reaches another host, and the pin is inside the
 proof too. There is no pairing without it. The pairing is kept in
-`~/.config/lampos/` (or `$LAMPOS_HOME`, which is made private too, so point it at a folder of its own): the folder is yours alone (0700),
+`~/.config/lampos/` (or `$PAI_HOME`, which is made private too, so point it at a folder of its own): the folder is yours alone (0700),
 the key and `lamps.json` 0600, and the pin is checked again on every
 connection.
 
@@ -208,7 +208,7 @@ async with lamp.lease("body"):
   each arrival and answers a look at it.
 - **In your tests:** `await fake.connect()` gives a `Lamp` already paired with
   the fake (its own temporary keyring, closed and removed with the fake), so a
-  test of your program needs no code, pin or `LAMPOS_HOME`:
+  test of your program needs no code, pin or `PAI_HOME`:
 
   ```python
   async with FakeLamp() as fake:
@@ -297,7 +297,7 @@ pairing), so `import lampos` and `Lamp.local(token)` need only `websockets`:
 Tests: `PYTHONPATH=src python3 -m pytest tests` (needs `pytest`; with
 `jsonschema`, the fake lamp checks every request against the schema).
 
-**Seeing every frame:** with `LAMPOS_LOG=debug`, every frame to and from the
+**Seeing every frame:** with `PAI_LOG=debug`, every frame to and from the
 lamp is printed to stderr, one line each (`lampos -> {...}` sent, `lampos <-
 {...}` received). It's off by default. Nothing that would pair or say hello as
 this computer, or give away the lamp's pin, is printed: `proof`, `sig`, `key`,
@@ -452,10 +452,10 @@ lamp app studio                     # the same, as a page on this computer
 - **`lamp login`** asks your account's email, has the account email you a
   code, and asks the code (`--email you@example.com` and `--code` skip the
   questions). The token is kept in `~/.config/lampos/store.json` (under
-  `$LAMPOS_HOME` when it is set), a 0600 file in a 0700 folder, one entry
+  `$PAI_HOME` when it is set), a 0600 file in a 0700 folder, one entry
   per account host, so a staging token never goes to production. Codes are
   rate-limited, so the token is kept rather than asked each time.
-  `LAMP_STORE_TOKEN` (or `lamp login --token`) gives one instead.
+  `PAI_STORE_TOKEN` (or `lamp login --token`) gives one instead.
   `lamp logout` forgets it. Sign in as yourself: a lamp's key is refused.
 - **`lamp app check FOLDER|TAR`** checks a folder or a packed tar as the
   Store's reader does, less the signature, with no network. It prints each
@@ -552,7 +552,7 @@ package changes, and submit again.
   follow the review. It calls the Store through `lamp`, so the token never
   reaches the browser, and it answers no other site's page.
 - **Another Store:** `--staging` for the staging Store and account, or
-  `--store URL` and `--account URL` (`LAMP_STORE_URL`, `LAMP_ACCOUNT_URL`).
+  `--store URL` and `--account URL` (`PAI_STORE_URL`, `PAI_ACCOUNT_URL`).
   Each must be `https://` (`http://` only for localhost, 127.0.0.1 or
   [::1]), or `lamp` stops with a `bad_url` error before anything is sent. A
   redirect is never followed, so the token goes nowhere else: a 3xx is a
@@ -674,6 +674,10 @@ share of it, never the picture.
 
 ## Reference
 
+For one release the helper also accepts `LAMPOS_HOME`, `LAMPOS_LOG`,
+`LAMP_STORE_TOKEN`, `LAMP_ACCOUNT_URL` and `LAMP_STORE_URL`. Each corresponding
+`PAI_` setting wins even when empty. The default pairing folder stays the same.
+
 Every public call and `lamp` command, with what the lamp takes. The ranges are
 what lamp-control and the ring refuse past, read from
 [control.md](https://github.com/autonomous-ai/physical-ai/blob/main/os/docs/control.md) and their code. The SDK checks names
@@ -696,7 +700,7 @@ fake refuses `joints` naming `roll`, `shoulder` or `elbow` with
 
 | call | parameters | returns |
 |---|---|---|
-| `await Lamp.pair(code, host, *, pin, port=7731, name=None, keyring=None)` | `code`: the owner's 8-digit pairing code. `host`: the lamp's address. `pin`: the certificate's SHA-256 the app shows, 64 hex. `port`: 7731. `name`: this computer's name in the app, 1–64 characters, default the host name. `keyring`: where the key and pairings are kept, default `Keyring()` (`LAMPOS_HOME`, else `~/.config/lampos`) | a `Pairing` (`lamp`, `client`, `grants`, …) |
+| `await Lamp.pair(code, host, *, pin, port=7731, name=None, keyring=None)` | `code`: the owner's 8-digit pairing code. `host`: the lamp's address. `pin`: the certificate's SHA-256 the app shows, 64 hex. `port`: 7731. `name`: this computer's name in the app, 1–64 characters, default the host name. `keyring`: where the key and pairings are kept, default `Keyring()` (`PAI_HOME`, else `~/.config/lampos`) | a `Pairing` (`lamp`, `client`, `grants`, …) |
 | `await Lamp.keep_connected(setup, lamp=None, *, host=None, keyring=None, pauses=(1, 2, 5, 10))` | `setup(lamp)`: called (and awaited) on each new connection. `pauses`: seconds before connecting again, longer while the lamp can't be reached | never returns; raises `NotPaired`, `WrongLamp`, a hello's or subscription's refusal, or what `setup` raised. "When the lamp restarts" |
 | `await Lamp.connect(lamp=None, *, host=None, keyring=None)` | `lamp`: a paired lamp's id, or the only one paired. `host`: an address to use instead of the kept one | a `Lamp`, after hello. Also `async with await Lamp.connect() as lamp:` |
 | `await Lamp.connect_app(*, path=None)` | `path`: the app's socket, default `LAMP_APP_SOCKET` (DRAFT, #7415) | a `Lamp` as the installed app, with the manifest's grants; `no_app_socket` with no path and no variable. See "An app installed from the Store". |
@@ -862,6 +866,6 @@ The Store commands (`login`, `logout`, `app submit`, `app status`,
 `app request-public`, `app studio`) take `--staging`, or `--store URL` and
 `--account URL`, for another Store than production's.
 
-`LAMPOS_HOME` sets where the key and pairings are kept, for every command.
-`LAMPOS_LOG=debug` prints every frame to and from the lamp on stderr, secrets
+`PAI_HOME` sets where the key and pairings are kept, for every command.
+`PAI_LOG=debug` prints every frame to and from the lamp on stderr, secrets
 redacted ("Seeing every frame" above).

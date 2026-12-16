@@ -57,6 +57,12 @@ và thoát với mã 0.
 
 ## Đường truyền
 
+Trong một phiên bản, thư viện Python cho skill ưu tiên `PAI_HOME`, `PAI_LOG`,
+`PAI_STORE_TOKEN`, `PAI_ACCOUNT_URL` và `PAI_STORE_URL` trước các tên cũ tương ứng
+`LAMPOS_HOME`, `LAMPOS_LOG`, `LAMP_STORE_TOKEN`, `LAMP_ACCOUNT_URL` và
+`LAMP_STORE_URL`. Nếu biến mới có giá trị rỗng, thư viện bỏ qua tên cũ.
+Thư mục ghép đôi mặc định vẫn là `~/.config/lampos/`.
+
 - `wss://<đèn>.local:7731/v1`, tìm bằng mDNS `_lampos._tcp`, chứng chỉ tự
   ký của đèn, mà máy kiểm tra theo mã ghim (SHA-256) ứng dụng đưa kèm mã
   ghép đôi, trước khi gửi bất cứ thứ gì.
