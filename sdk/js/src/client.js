@@ -241,9 +241,9 @@ export class Robot {
     if (seconds !== null && !(typeof seconds === "number" && seconds > 0 && Number.isFinite(seconds))) {
       throw new RangeError(`seconds is a number above 0, or null until released; not ${String(seconds)}`);
     }
-    if (source !== null && (typeof source !== "string" || source === "")) throw new RangeError("a source is a non-empty string");
+    if (source !== null) checkSource(source);
     this._lights = (this._lights ?? 0) + 1;
-    const claimed = `${source ?? "skill:pai-js"}#${process.pid.toString(16)}-${this._lights}`;
+    const claimed = claimName(source ?? "skill:pai-js", `#${process.pid.toString(16)}-${this._lights}`);
     const glow = new Glow(this, { source: claimed, priority: "skill" }, { on: true, colour, level }, seconds);
     await glow._ask();
     return glow;
@@ -791,4 +791,30 @@ function typeName(value) {
 function defaultStatus({ level, message }) {
   if (level >= 2) console.error(`robot: ${message}`);
   else console.warn(message.startsWith("robot:") ? message : `robot: ${message}`);
+}
+
+// Who asks, as the body takes it (moves.rs Source::new; Python's _check_source): 1 to 64 bytes of
+// text, no control character (C0, DEL and C1).
+const MOST_SOURCE_BYTES = 64;
+
+function checkSource(source) {
+  if (
+    typeof source !== "string" ||
+    source === "" ||
+    Buffer.byteLength(source) > MOST_SOURCE_BYTES ||
+    /[\u0000-\u001f\u007f-\u009f]/u.test(source)
+  ) {
+    throw new RangeError(`a source names who asks, such as 'skill:my-dance': 1 to 64 bytes, no control characters; not ${JSON.stringify(source)}`);
+  }
+}
+
+// A light's claim: the base cut at a character's edge so base + tail stays within 64 bytes (Python's _claim_name).
+function claimName(base, tail) {
+  const room = MOST_SOURCE_BYTES - Buffer.byteLength(tail);
+  let cut = "";
+  for (const character of base) {
+    if (Buffer.byteLength(cut + character) > room) break;
+    cut += character;
+  }
+  return cut + tail;
 }

@@ -39,6 +39,9 @@ test("a colour, a level or seconds that are not allowed are a RangeError, and no
     await assert.rejects(robot.light("blue", 3, -1), RangeError);
     await assert.rejects(robot.light("blue", 3, Number.NaN), RangeError);
     await assert.rejects(robot.light("blue", 3, 5, { source: "" }), RangeError);
+    await assert.rejects(robot.light("blue", 3, 5, { source: "x".repeat(65) }), RangeError);
+    await assert.rejects(robot.light("blue", 3, 5, { source: "skill:a\nb" }), RangeError);
+    await assert.rejects(robot.light("blue", 3, 5, { source: "skill:a\u0085b" }), RangeError);
   } finally {
     robot.close();
   }

@@ -81,7 +81,13 @@ class Stream:
                 if topic == "world/state" and isinstance(value, dict):
                     value = {k: value[k] for k in ("people_in_view", "facing_lamp") if k in value}
                 parts[topic] = _without_media(value)
-            result[name] = next(iter(parts.values())) if len(STATES[name]) == 1 else parts
+            if name == "light":
+                # One light, as before: what the ring draws (light/drawn), else its base setting
+                # (light/state); both carry on, colour and level.
+                drawn = parts.get("light/drawn")
+                result[name] = drawn if drawn is not None else parts.get("light/state")
+            else:
+                result[name] = next(iter(parts.values())) if len(STATES[name]) == 1 else parts
         return result
 
     def start(self, extra=()):
