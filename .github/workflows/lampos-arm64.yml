@@ -797,7 +797,7 @@ jobs:
           picked=$(python3 -B -I ../.github/scripts/lampos-pr-crates.py --filter) || picked='all()'
           filter="$filter & ($picked)"
           # The archive extracts to target/, where the build job's paths (CARGO_BIN_EXE_*) point.
-          cargo-nextest nextest run --archive-file "$RUNNER_TEMP/lampos-tests.tar.zst" \
+          cargo-nextest nextest run --no-fail-fast --archive-file "$RUNNER_TEMP/lampos-tests.tar.zst" \
             --workspace-remap . --extract-to . --extract-overwrite \
             --profile ${{ inputs.full && 'default' || 'pr' }} \
             --no-tests=pass -j ${{ inputs.full && '1' || (needs.route.outputs.studio == 'true' && '8' || 'num-cpus') }} \
