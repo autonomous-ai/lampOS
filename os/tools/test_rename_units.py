@@ -69,6 +69,67 @@ Slice=lampos-parts.slice
             (Path(temp) / source).write_text(text)
             self.assertTrue(check(source, text, rows))
 
+    def test_bus_root_requires_one_real_directory_and_a_product_alias(self):
+        source = "os/deploy/product/lampos.conf"
+        text = "d /run/lampos-bus 2770 root lampos -\n"
+        rows = list(inventory(source, text))
+        check = audit["check"]
+        with TemporaryDirectory() as temp, patch.dict(check.__globals__, ROOT=Path(temp)):
+            target = Path(temp) / mapped(source)
+            target.parent.mkdir(parents=True)
+            real = "d /run/lampos-bus 2770 root pai -\n"
+            alias = "L /run/pai-bus - - - - /run/lampos-bus\n"
+            target.write_text(real + alias)
+            self.assertEqual(check(source, text, rows), [])
+            for bad in (real, alias, real + real.replace("lampos", "pai"),
+                        real.replace("2770", "2777") + alias, real + alias + alias):
+                target.write_text(bad)
+                self.assertTrue(check(source, text, rows))
+
+    def test_protected_originals_are_real_and_byte_identical(self):
+        check = audit["check"]
+        text = "[Unit]\nDescription=Original\n"
+        for name in ("lampos.slice", "lampos-parts.slice", "lamp-update.service",
+                     "lamp-update-back.timer", "lamp-update-back.service",
+                     "lamp-update-apply.service"):
+            with self.subTest(name=name), TemporaryDirectory() as temp, patch.dict(
+                    check.__globals__, ROOT=Path(temp)):
+                rows = list(inventory(name, text))
+                original = Path(temp) / name
+                other = Path(temp) / (mapped(name) if name.endswith(".slice") else "other")
+                other.write_bytes(text.encode())
+                self.assertTrue(check(name, text, rows))
+                original.symlink_to(other)
+                self.assertTrue(check(name, text, rows))
+                original.unlink()
+                original.write_bytes(text.replace("\n", "\r\n").encode())
+                self.assertTrue(check(name, text, rows))
+                original.write_bytes(text.encode())
+                self.assertEqual(check(name, text, rows), [])
+
+    def test_generated_links_follow_unit_and_target(self):
+        check = audit["check"]
+        for stem in ("hermes_gateway", "openclaw_install", "tap_install"):
+            name = audit["GENERATED"][stem]
+            prefix = "START_" if stem == "tap_install" else ""
+            path = stem + ".rs"
+            link = f"/etc/systemd/system/multi-user.target.wants/{name}"
+            text = (f'pub const {prefix}UNIT: &str = "{name}";\n'
+                    f'pub const {prefix}WANTS: &str =\n    "{link}";\n'
+                    '[Unit]\n[Install]\nWantedBy=multi-user.target\n";\n')
+            rows = list(inventory(path, text))
+            with self.subTest(stem=stem), TemporaryDirectory() as temp, patch.dict(
+                    check.__globals__, ROOT=Path(temp)):
+                target = Path(temp) / path
+                replay = text.replace(name, mapped(name))
+                target.write_text(replay)
+                self.assertEqual(check(path, text, rows), [])
+                for bad in (link, "", mapped(link).replace("multi-user", "sockets")):
+                    target.write_text(replay.replace(mapped(link), bad))
+                    self.assertTrue(check(path, text, rows))
+                target.write_text(replay.replace("WANTS:", "OTHER:"))
+                self.assertTrue(check(path, text, rows))
+
     def test_generated_gateway_and_systemd_expansions(self):
         text = '''pub const UNIT: &str = "lamp-openclaw-gateway.service";
 [Unit]
