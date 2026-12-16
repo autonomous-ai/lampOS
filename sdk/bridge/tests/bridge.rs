@@ -201,11 +201,20 @@ impl Client {
 
     /// A client of the bridge at `address`, once it listens.
     async fn connect_to(address: SocketAddr) -> Self {
+        Self::with_names(address, pai_bus::compat::native_robot()).await
+    }
+
+    async fn with_names(address: SocketAddr, robot: bool) -> Self {
         let mut request = format!("ws://{address}/").into_client_request().unwrap();
         request.headers_mut().insert(
             "Sec-WebSocket-Protocol",
             "foxglove.websocket.v1".parse().unwrap(),
         );
+        if robot {
+            request
+                .headers_mut()
+                .insert("X-PAI-Names", "robot".parse().unwrap());
+        }
         let until = Instant::now() + WAIT;
         let stream = loop {
             match TcpStream::connect(address).await {
@@ -3822,4 +3831,78 @@ async fn an_uncertain_confirm_is_sent_again_unchanged_and_its_job_followed() {
         assert_eq!(event["untrusted"], true);
         eprintln!("slow uncertain confirm unsure={unsure} admission_ms={admission_ms:.2}");
     }
+}
+
+#[tokio::test]
+async fn both_name_generations_share_one_typed_channel_and_private_boundary() {
+    use pai_bus::compat::{schema_for, topic_for};
+    let old = topic_for("robot/health", false);
+    let old_type = schema_for("pai_msgs/Health", false);
+    let lamp = Lamp::start(|bus, _| {
+        let declared = Declaration::new(&old_type, 1, Kind::Latest);
+        let mut state = bus.publisher_declared(old, &declared, "fixture").unwrap();
+        state.publish_json(1, &json!({"n":1})).unwrap();
+        bus.publisher_declared("robot/did", &declared, "fixture")
+            .unwrap();
+    })
+    .await;
+    let mut reader = lamp
+        .bus
+        .subscribe_typed("robot/health", "reader", "pai_msgs/Health")
+        .unwrap();
+    assert!(
+        lamp.bus
+            .subscribe_typed(old, "wrong", "pai_msgs/Other")
+            .is_err()
+    );
+    assert!(
+        lamp.bus
+            .publisher_declared(
+                "robot/health",
+                &Declaration::new("pai_msgs/Other", 1, Kind::Latest),
+                "other"
+            )
+            .is_err()
+    );
+    for robot in [false, true] {
+        let mut client = Client::with_names(lamp.address, robot).await;
+        let topic = topic_for("robot/health", robot);
+        assert_eq!(
+            client.channel(topic).await["schemaName"],
+            schema_for("pai_msgs/Health", robot).as_ref()
+        );
+        assert!(!client.has_channel(topic_for("robot/health", !robot)));
+        assert!(
+            client
+                .services
+                .iter()
+                .any(|s| s["name"] == topic_for("robot/socket", robot))
+        );
+        assert!(
+            !client
+                .services
+                .iter()
+                .any(|s| s["name"] == topic_for("robot/socket", !robot))
+        );
+        assert!(!client.has_channel(topic_for("robot/did", robot)));
+        client.send(json!({"op":"advertise","channels":[{"id":4,"topic":topic_for("robot/did", !robot),"encoding":"json"}]})).await;
+        assert!(status(&mut client).await.contains("did"));
+        client.subscribe(1, topic).await;
+        assert_eq!(client.data(1).await, json!({"n":1}));
+    }
+    let mut state = lamp
+        .bus
+        .publisher_declared(
+            "robot/health",
+            &Declaration::new("pai_msgs/Health", 1, Kind::Latest),
+            "other",
+        )
+        .unwrap();
+    state.publish_json(2, &json!({"n":2})).unwrap();
+    assert!(reader.recv(WAIT).unwrap().is_some());
+    assert!(reader.recv(Duration::from_millis(50)).unwrap().is_none());
+    assert_eq!(
+        lamp.bus.latest(old).unwrap().unwrap().payload,
+        lamp.bus.latest("robot/health").unwrap().unwrap().payload
+    );
 }

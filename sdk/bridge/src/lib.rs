@@ -379,9 +379,14 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
         return;
     };
     let names = origin::own_names();
+    let mut robot_names = false;
     // tungstenite's handshake callback, its error type theirs (`subprotocol`).
     #[allow(clippy::result_large_err)]
-    let check = move |request: &Request, response: Response| {
+    let check = |request: &Request, response: Response| {
+        robot_names = request
+            .headers()
+            .get("X-PAI-Names")
+            .is_some_and(|v| v == "robot");
         let from = request
             .headers()
             .get(ORIGIN)
@@ -402,7 +407,7 @@ async fn connection(stream: TcpStream, peer: SocketAddr, shared: &Arc<Shared>) {
     .await;
     if let Ok(Ok(socket)) = opened {
         eprintln!("lamp-bridge: {peer} connected");
-        client::run(socket, shared.clone()).await;
+        client::run(socket, shared.clone(), robot_names).await;
         eprintln!("lamp-bridge: {peer} left");
     }
 }

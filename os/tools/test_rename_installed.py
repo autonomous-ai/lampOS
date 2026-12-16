@@ -30,6 +30,38 @@ class Rewrite(unittest.TestCase):
         self.assertEqual(replay.rewrite("os/crates/voice/tests/live.rs", "LAMP_BUS_ROOT lamp-voice"),
                          "PAI_BUS_ROOT pai-voice")
 
+    def test_peek_history_guard_after_replay(self):
+        # Execute the actual guard with systemd's dollar escaping removed.
+        # A double rewrite would discard an old monitor's retained history.
+        for name in ("os/deploy/product/lamp-peek.service", "os/crates/peek/lamp-peek.service"):
+            path = tool["ROOT"] / name
+            if not path.exists():
+                path = tool["ROOT"] / replay.destination(name)
+            unit = replay.rewrite(name, path.read_text())
+            self.assertEqual(replay.rewrite(replay.destination(name), unit), unit)
+            prefix = "ExecStartPre=-/bin/sh -c '"
+            guard, = [line for line in unit.splitlines() if line.startswith(prefix)]
+            self.assertTrue(guard.endswith("'"))
+            script = guard[len(prefix):-1].replace("$$", "$")
+            with tempfile.TemporaryDirectory() as state:
+                files = [Path(state) / leaf for leaf in ("turns.jsonl", "turns.jsonl.new")]
+                for current in (None, "", "monitor", "off", "monitor "):
+                    for legacy in (None, "", "monitor", "off"):
+                        with self.subTest(unit=name, current=current, legacy=legacy):
+                            for file in files:
+                                file.write_text("sample")
+                            env = {"STATE_DIRECTORY": state}
+                            if current is not None:
+                                env["PAI_PEEK"] = current
+                            if legacy is not None:
+                                env["LAMP_PEEK"] = legacy
+                            subprocess.run(["/bin/sh", "-c", script], env=env, check=True)
+                            keep = (legacy if current is None else current) == "monitor"
+                            for file in files:
+                                self.assertEqual(file.exists(), keep)
+                                if keep:
+                                    self.assertEqual(file.read_text(), "sample")
+
     def test_mixed_product_and_recovery(self):
         old = ("User=lampos-memory\nGroup=lampos\nSlice=lampos-parts.slice\n"
                "After=lamp-update.service lamp-body.service\n"

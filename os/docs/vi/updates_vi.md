@@ -77,3 +77,13 @@ Bộ kiểm tra đọc cơ sở dữ liệu hiện có mà không khởi tạo l
 người, chủ sở hữu từng tầng, khóa dùng khi quên và liên kết khuôn mặt.
 Biên nhận riêng chỉ lưu số lượng và mã băm có khóa. Giữ nguyên dữ liệu gốc.
 Không ghi tên, nội dung, dữ liệu khuôn mặt hoặc khóa vào nhật ký.
+
+## Cập nhật theo từng đợt có chữ ký
+
+Sản phẩm đổi tên yêu cầu trình cập nhật cấp 17, tệp `lamp-update` và
+`rollout_bps=1000` trong bản kê có chữ ký. Bản cũ có thể nhận riêng trình
+cập nhật. Bước kiểm tra chỉ đọc có thể xác nhận nó trước khi mở đợt cập nhật.
+Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng cho hai
+mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
+đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
+tra lại quyền trước khi chuyển bản.
