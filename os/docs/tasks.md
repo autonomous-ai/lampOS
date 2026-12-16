@@ -3411,8 +3411,10 @@ forwarded on the lamp").
   both once more as it comes, so Hermes gets its provider without a
   pai-tasks restart (test
   `hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`,
-  and `…_made_inside_the_wait`);
-  a search token not there yet then gets the same 120 s wait. Hermes's API
+  and `…_made_inside_the_wait`). Tasks checks for the search token just
+  before this late write. If absent, it checks again immediately after the
+  write and waits up to 120 s. A token that arrived during the write thus
+  triggers another settings update without a restart. Hermes's API
   gateway needs no restart for that: it builds a new agent for every run
   and reads `config.yaml` (its provider) and `.env` again each time
   (hermes-agent v0.22.2, the pinned commit: `api_server.py`'s

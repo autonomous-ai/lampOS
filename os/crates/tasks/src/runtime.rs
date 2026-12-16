@@ -4449,12 +4449,14 @@ pub fn write_settings(
         while !search_token_there(owed) {
             std::thread::sleep(late);
         }
+        // Search can arrive after the callback reads it but before it returns.
+        let had_search = search_token_there(search_token);
         write();
         writes += 1;
         // Its search token comes a moment after it, as at the start: the
         // same wait, then once more with web search (the Reviewer-lead's P3
         // on #9089).
-        if !search_token_there(search_token) && wait_for_search_token(search_token, wait, every) {
+        if !had_search && wait_for_search_token(search_token, wait, every) {
             write();
             writes += 1;
         }
@@ -8330,6 +8332,30 @@ mod tests {
             ),
             1
         );
+    }
+
+    #[test]
+    fn search_arriving_during_the_late_forwarder_write_is_not_missed() {
+        let dir = tempfile::tempdir().unwrap();
+        let token = dir.path().join("forwarder");
+        let search = dir.path().join("search");
+        let mut seen = Vec::new();
+        let writes = write_settings(
+            &search,
+            Some(&token),
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::ZERO,
+            || {
+                seen.push(search_token_there(&search));
+                match seen.len() {
+                    1 => fs::write(&token, "fixture").unwrap(),
+                    2 => fs::write(&search, "fixture").unwrap(),
+                    _ => {}
+                }
+            },
+        );
+        assert_eq!((writes, seen), (3, vec![false, false, true]));
     }
 
     /// #9083: a factory reset, then setup: pai-tasks starts with Hermes'
