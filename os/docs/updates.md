@@ -4570,6 +4570,11 @@ slices. The manifest reader checks settings, reset plans and models against
 the release’s product names. Only the installed layout is writable by the
 settings writer. The update channel, keys, records and updater paths stay put.
 
+The writer selects one set of paths from the signed program and unit names.
+Its undo record keeps that choice. Older records use the original paths.
+Model links and their rollback copies use the store under the same product
+root as the model.
+
 An unfinished data receipt or a migration barrier stops the ordinary round
 before writer refresh. A first rename cannot count as an empty update.
 Ordinary renamed releases require a regular `pai.target` and, if present,
