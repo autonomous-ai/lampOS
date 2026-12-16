@@ -125,6 +125,20 @@ test của crate updater yêu cầu đường dẫn lắng nghe của mọi sock
 bridge ba yêu cầu của kit, và chỉ khi Connect SDK bật (docs/skills.md, mục
 "Skills pushed from the developer kit").
 
+Socket who của mắt cũng kiểm tra người gọi theo cách đó (eyes.md, mục "Who is
+there", phần ai được hỏi): nó nhận `eyes/who` của bridge, và một dòng
+`robot/socket` gửi tới socket đó, từ `pai-bridge.service` chạy bằng `pai`,
+chỉ khi Connect SDK bật (đọc lại ở mỗi yêu cầu), và chỉ bốn yêu cầu mà kit mô
+tả: `remember` (cả dạng `one_face` của nó, vốn chỉ thu hẹp cách giữ khuôn
+mặt), `forget`, `list` và `who`. Chương trình do kit triển khai chạy
+trong unit của bridge và được nhận như bridge. Khi kit tắt, hoặc với mọi yêu
+cầu khác (khuôn mặt từ ảnh và các câu hỏi về nó, danh sách tên đang chờ, lời
+đồng ý của khách), mắt trả lời `{"error":"authority"}`.
+Mắt chỉ kiểm tra rằng chính bridge hỏi, không kiểm tra ai đã hỏi bridge: khi kit
+bật, bất kỳ ai tới được cổng của bridge (8765, không cần ghép đôi), hay bất kỳ
+tiến trình nào trên lamp làm được điều đó, đều có thể nhờ bridge ghi nhớ, quên,
+liệt kê và hỏi ai đang ở trước lamp.
+
 Marker phục hồi là
 `/etc/systemd/system/pai-control.service.d/developer.pending`, được ghi bền
 trước khi dừng dịch vụ và chỉ nhớ Eyes/Tasks vốn đang chạy. Marker không hợp
