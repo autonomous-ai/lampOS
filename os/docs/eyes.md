@@ -3656,20 +3656,28 @@ and within `npu::EXPRESSION_WAIT` (900 ms, off the look: room for one
 Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
 (`crate::expression`):
 
-- **The face:** the near face as the eyes cut it for the print, from the full
-  look when the print uses it (`who::align_full`, else `who::align`), 112
-  square, enlarged to 224 (bilinear) and sent as red, green and blue bytes
-  (`expression::face_bytes`).
-- **The mood (`expression::read`), said in `humans/seems`' `mood`:** a yawn
-  in the movements first, `tired` (Blendshape V2's `jawOpen` at 0.5 or more
-  with `eyeBlinkLeft` and `eyeBlinkRight`'s mean at 0.3 or more; talking
-  opens the jaw with the eyes open). Else the model's eight shares are
-  grouped as happy (happiness), sad (sadness), stressed (anger, contempt,
-  disgust and fear) and calm (neutral and surprise), and the largest is
-  named at 0.6 or more (`expression::NAMED_FROM`); calm, or under it, is
-  `none`. The read says `from: expression`.
-- **`kind` stays:** happy is `positive`, sad and stressed `negative`, tired
-  and none `unsure`, so pai-mood reads on unchanged: two positives in a row
+- **The face:** the detector's box around the near face, square on its
+  longer side (as the model was trained on faces), from the full look when
+  the print uses it (`expression::box_bytes_full`, else `box_bytes` from the
+  320x240 picture), enlarged to 224 (bilinear) and sent as red, green and
+  blue bytes, black outside the picture. Offline it read sad 6 to 8 points
+  better than the print's alignment (RAF-DB 72% to 78%, AffectNet 47% to
+  55% under the friend's judgement below), the other moods within a point.
+- **One read's kind (`expression::read`):** a yawn in the movements first,
+  `tired` (Blendshape V2's `jawOpen` at 0.5 or more with `eyeBlinkLeft` and
+  `eyeBlinkRight`'s mean at 0.3 or more; talking opens the jaw with the
+  eyes open). Else the model's eight shares are grouped as happy
+  (happiness), sad (sadness), stressed (anger, disgust and fear) and calm
+  (neutral, surprise and contempt: a smirk is not stress;
+  `friend::groups`), and the largest is named at 0.6 or more
+  (`expression::NAMED_FROM`); calm, or under it, is `none`. The read says
+  `from: expression`.
+- **The mood said:** `humans/seems`' `mood` is the sitting's, judged over
+  its last seconds of reads (`crate::friend`, "Over seconds: the friend at
+  the desk" below), `none` until three reads.
+- **`kind` stays one read's:** happy is `positive`, sad and stressed
+  `negative`, tired, focused and none `unsure`, so pai-mood reads on
+  unchanged: two positives in a row
   are a smile, three negatives someone low (mood.md). Those runs are the
   hold before the lamp acts on a mood; nothing else reads `humans/seems`
   (it stays on the lamp, `pai_msgs::STAYS_ON_THE_LAMP`, and no skill reads
@@ -3688,13 +3696,15 @@ Light-ASD encoder run ahead of it, 354 ms at p50 and 397 ms at most, npu.md)
   not said again, so a lamp waiting for the model says so once
   (`Breaker::standing_in`). A new word is said, and so is the close.
 - **The look's part:** when a read is due (at most every 2 s), the look cuts
-  the near face as the print does (`who::align` or `who::align_full`; its
-  time is not measured) and hands it over with the read's mesh points or
-  crop; the ask and
-  its wait are the `eyes-seems` thread's, never the look's.
-- **Nothing is kept:** no face, score or mood outlives the read; the journal
-  says only how many reads there were, how many the model said ("Blendshape
-  V2 and the expression model (N the model's)"), and how long they took.
+  the near face's box (`expression::box_bytes` or `box_bytes_full`, under
+  1 ms) and hands it over with the read's mesh points or crop and the face
+  (its box and marks); the ask, its wait and the friend's judgement are the
+  `eyes-seems` thread's, never the look's.
+- **What is kept:** no face, picture or score outlives the read; the
+  friend keeps a few numbers of each read for its sitting, in memory only
+  (below). The journal says only how many reads there were, how many the
+  model said ("Blendshape V2 and the expression model (N the model's)"),
+  and how long they took.
 
 **Offline**, on the face exactly as the eyes cut it at desk size (its eyes
 about 24 px apart in the 320x240 picture; the score files are in the
@@ -3718,13 +3728,80 @@ class on 3,060 of 3,068 faces. Its time on a lamp is not given here: the
 timing run on lamp-6baf of 15 Dec kept no output, and the kit's lamp check
 measures it. Not yet run live on a lamp.
 
-Tests (`expression.rs`): the largest group named at its line and calm none;
-the four unhappy ones together stressed; a yawn tired whatever the model
-says, talking or narrowed eyes alone no yawn; without the NPU's answer the
-read is Blendshape V2's kind with its smile; the face enlarged to 224
-interleaved bytes, clamped; the shares. `npu/tests.rs`: `,expression` in the
-switch, its answer's eight scores, its breaker's words and its kept
-refusal said once.
+Tests (`expression.rs`): the largest group named at its line and calm none,
+contempt with it; the three unhappy ones together stressed; a yawn tired
+whatever the model says, talking or narrowed eyes alone no yawn; without
+the NPU's answer the read is Blendshape V2's kind with its smile; the box
+cut square, black outside the picture, carried back to the full frame and
+enlarged to 224 interleaved bytes; the shares. `npu/tests.rs`:
+`,expression` in the switch, its answer's eight scores, its breaker's words
+and its kept refusal said once.
+
+### Over seconds: the friend at the desk (`friend`, #1671, with `,expression`)
+
+With `,expression`, `humans/seems`' `mood` is no longer one read's. It is the mood the sitting's last seconds of
+reads name together, judged against the face this person has had calm in this sitting (`crate::friend`, on the
+`eyes-seems` thread). Each read still says its own `kind` and `confidence`, so pai-mood's quick reactions (two smiling
+reads in a row) are as before.
+
+- **What a read leaves (`friend::Glance`):**
+  - the model's four groups (happy; sad; stressed: anger, disgust and fear; calm: neutral, surprise and contempt);
+  - Blendshape V2's smile, eyes closing, jaw and the eyes' own look (`eyeLook*`);
+  - the head's turn and the face's place, in face heights.
+- **The sitting:**
+  - it keeps those numbers for its last 300 reads (10 minutes at one every 2 s), in memory only;
+  - no read for 15 s (`GAP_US`), or a face more than a face's height from the last one (`SAME_PLACE`), ends it, and
+    everything seen is dropped;
+  - nothing is written, and nothing leaves the eyes but the mood said.
+- **The judgement (`Friend::see`), in this order:**
+  - **Tired, by a yawn:** `jawOpen` at 0.5 or more with the eyes 0.3 closed on 2 reads within 6 s, tired for 10 s.
+    One such read is a word said with narrowed eyes, not a yawn.
+  - **Nothing** until the last 10 s hold 3 reads.
+  - **Happy, sad or stressed:**
+    - the mean of the last 10 s of reads;
+    - against the sitting's calm face: each group's 25th percentile over its reads before the window, once there are
+      10 (until then `CALM`, a calm face of nobody in particular);
+    - the group that rose most is named at 0.5, or at 0.2 once it rose 0.2 (happy), 0.25 (sad) or 0.3 (stressed);
+    - happy is the model's share and the smile, half each.
+  - **Tired, by heavy eyes:** the eyes 0.5 or more closed on 30% of the last 60 s of reads (at least 10), smiling
+    reads left out.
+  - **Focused:** over the last 30 s (at least 12 reads):
+    - the head's turn steady (sd 8° or less);
+    - the face's place steady (0.3 face heights);
+    - the eyes' look steady (0.2);
+    - the jaw never over 0.2;
+    - the eyes no more than 0.4 closed;
+    - the face calm (0.3).
+  - **Otherwise** `none`.
+- **Without the model's answer:** a read keeps its smile, eyes and jaw. A window with fewer than 3 answered reads names
+  no face mood; yawns, heavy eyes and focus are judged as usual.
+
+**Offline, held out by person** (lamp-vision-evals `data/mood-five-20261216`; the settings were tuned on CREMA-D
+actors 1001-1024, DAiSEE train and drivers a-m; `tools/mood/five_moods.py`'s `Judge` is the reference, and
+`tests/fixtures/friend/` holds a sitting it judged). #10790's read of each look against the friend:
+
+| mood | set | each look | the friend |
+|---|---|---|---|
+| happy | CREMA-D 1025-1048 (the clips the crowd read from the face alone) | 118/279 (42%) | 214/279 (77%) |
+| happy | the same, 10 s or more into the mood | 76/162 (47%) | 154/162 (95%) |
+| stressed | CREMA-D 1025-1048 | 423/616 (69%) | 516/616 (84%) |
+| stressed | the same, 10 s or more in | 352/498 (71%) | 457/498 (92%) |
+| sad | RAF-DB stills | 209/394 (53%) | 307/394 (78%) |
+| tired | drowsy drivers n-z (UTA-RLDD) | 3/1721 (0%) | 626/1282 (49%) |
+| focused | DAiSEE test, very high engagement | 0/1500 | 603/1484 (41%) |
+| calm right | CREMA-D 1025-1048 | 219/257 (85%) | 173/209 (83%) |
+| not tired right | alert drivers n-z | 1476/1476 | 803/831 (97%) |
+| not focused right | DAiSEE test, low engagement | 437/437 | 373/433 (86%) |
+
+Tests (`friend.rs`):
+- nothing named before 3 reads, a calm steady sitting focused and talking not;
+- a smile held for seconds happy, one smiling read not, and contempt never stressed;
+- a mood risen from the sitting's own calm face named where nobody's calm face would not;
+- a yawn two reads and tired for 10 s;
+- heavy eyes tired but a laugh happy;
+- a gap or another face a new sitting, and 300 reads at most;
+- no glance for odd movements;
+- every read of the reference's made-up sitting named alike.
 
 ### Whether anyone is at the lamp (`PAI_PRESENCE=on`, #1677)
 

@@ -4,20 +4,27 @@
 //! most on the `eyes-seems` thread, under the face-expressions yes like every
 //! seems read.
 //!
-//! - **The face:** the near face as the eyes cut it for the print
-//!   (`who::align`, or `who::align_full` from the full look), 112 square,
+//! - **The face:** the detector's box around the near face, square on its
+//!   longer side, as the model was trained on faces, cut from the full look
+//!   when the print uses it ([`box_bytes_full`], else [`box_bytes`]),
 //!   enlarged to [`SIDE`] (bilinear) and sent as red, green and blue bytes
-//!   interleaved ([`face_bytes`]); the model's own normalisation is inside it.
-//! - **The mood ([`read`]):** a yawn first ([`yawning`]: the jaw open and the
-//!   eyes narrowed, from the movements) is `tired`. Else the model's eight
-//!   shares are grouped as happy (happiness), sad (sadness), stressed (anger,
-//!   contempt, disgust and fear) and calm (neutral and surprise); the largest
-//!   group is named when it holds at least [`NAMED_FROM`], and calm or under
-//!   it is `none`. With no answer from the NPU (no `,expression`, its model
-//!   not yet fetched, the op refused or its breaker open) the read is
-//!   Blendshape V2's alone, as before, with the yawn beside it.
-//! - **`kind` stays:** happy is `positive`, sad and stressed are `negative`,
-//!   tired and none are `unsure`, so pai-mood's runs of reads (two
+//!   interleaved; the model's own normalisation is inside it. Offline it read
+//!   sad 6 to 8 points better than the print's alignment, the rest alike.
+//! - **One read's mood ([`read`]):** a yawn first ([`yawning`]: the jaw open
+//!   and the eyes narrowed, from the movements) is `tired`. Else the model's
+//!   eight shares are grouped as happy (happiness), sad (sadness), stressed
+//!   (anger, disgust and fear) and calm (neutral, surprise and contempt: a
+//!   smirk is not stress; `friend::groups`); the largest group is named when
+//!   it holds at least [`NAMED_FROM`], and calm or under it is `none`. With
+//!   no answer from the NPU (no `,expression`, its model not yet fetched, the
+//!   op refused or its breaker open) the read is Blendshape V2's alone, as
+//!   before, with the yawn beside it.
+//! - **The mood said:** with `,expression`, `humans/seems`' `mood` is the
+//!   sitting's, not one read's: the reads of the last seconds judged together
+//!   against this sitting's calm face (`crate::friend`).
+//! - **`kind` stays one read's:** happy is `positive`, sad and stressed are
+//!   `negative`, tired, focused and none are `unsure`, so pai-mood's runs of
+//!   reads (two
 //!   positives for a smile, three negatives for someone low) are the hold
 //!   before the lamp acts, and nothing else reads `humans/seems`.
 //!
@@ -29,13 +36,13 @@
 //! stressed 0%. The yawn: 131 of 277 yawning faces, no calm face of 933, 2
 //! of 1,057 reads in 92 minutes at the desk. Nothing is kept: no face, score
 //! or mood outlives the read.
+use crate::faces::Face;
+use crate::picture::{self, Frame, Picture};
 use pai_msgs::{HumanSeems, SeemsKind, SeemsMood, SeemsReader};
 
 /// The model's input: 224 square, three bytes a pixel.
 pub const SIDE: usize = 224;
 pub const BYTES: usize = 3 * SIDE * SIDE;
-/// The aligned face's side (`who::SIDE`).
-const ALIGNED: usize = crate::who::SIDE;
 /// The model's eight expressions, in its order.
 pub const EXPRESSIONS: [&str; 8] = [
     "anger",
@@ -61,32 +68,83 @@ pub const YAWN_EYES: f32 = 0.3;
 const EYE_BLINK: [usize; 2] = [9, 10];
 const JAW_OPEN: usize = 25;
 
-/// The aligned face (`who::align`: 112 square, red, green and blue planes,
-/// each 0 to 255) as the model's input: enlarged to [`SIDE`] square,
-/// bilinear on pixel centres, red, green and blue bytes interleaved. `None`
-/// for a face of the wrong size.
-pub fn face_bytes(aligned: &[f32]) -> Option<Vec<u8>> {
-    let plane = ALIGNED * ALIGNED;
-    if aligned.len() != 3 * plane {
+/// The near face for the model as it was trained on faces: the detector's
+/// box, square on its longer side around its middle, enlarged (or shrunk) to
+/// [`SIDE`] (bilinear on pixel centres), red, green and blue bytes
+/// interleaved, black outside the picture. Offline it read sad 6 to 8 points
+/// better than the print's alignment (lamp-vision-evals
+/// `data/mood-five-20261216`, `-expr-box0.0` against `-expr-aligned`). `None`
+/// for a box of no size.
+pub fn box_bytes(picture: &Picture, face: &Face) -> Option<Vec<u8>> {
+    let plane = picture::WIDTH * picture::HEIGHT;
+    box_with(
+        (face.x, face.y, face.width, face.height),
+        picture.filled,
+        |colour, x, y| picture.planes[(2 - colour) * plane + y * picture::WIDTH + x],
+    )
+}
+
+/// As [`box_bytes`], cut from the frame at its own size: the box, found in
+/// the shrunk picture, is carried back to the frame (as `who::align_full`
+/// carries the marks), so a face 50 pixels tall in the picture is cut from
+/// the 200 the camera saw.
+pub fn box_bytes_full(frame: &Frame, face: &Face) -> Option<Vec<u8>> {
+    if frame.width == 0
+        || frame.height == 0
+        || frame.scale <= 0.0
+        || frame.rgb.len() != frame.width * frame.height * 3
+    {
         return None;
     }
-    let scale = ALIGNED as f32 / SIDE as f32;
-    let at =
-        |colour: usize, row: usize, column: usize| aligned[colour * plane + row * ALIGNED + column];
+    let back = |p: f32| (p + 0.5) / frame.scale - 0.5;
+    let (x, y) = (back(face.x), back(face.y));
+    let (width, height) = (face.width / frame.scale, face.height / frame.scale);
+    box_with(
+        (x, y, width, height),
+        (frame.width, frame.height),
+        |colour, u, v| f32::from(frame.rgb[(v * frame.width + u) * 3 + colour]),
+    )
+}
+
+/// The square around the box `(x, y, width, height)`, in a source `filled`
+/// pixels across and down, read through `at(colour, x, y)` (colour 0 red, 1
+/// green, 2 blue), as [`SIDE`] square bytes.
+fn box_with(
+    (x, y, width, height): (f32, f32, f32, f32),
+    filled: (usize, usize),
+    at: impl Fn(usize, usize, usize) -> f32,
+) -> Option<Vec<u8>> {
+    let size = width.max(height).round();
+    if !size.is_finite() || size < 1.0 || filled.0 == 0 || filled.1 == 0 {
+        return None;
+    }
+    let left = (x + width / 2.0 - size / 2.0).round();
+    let top = (y + height / 2.0 - size / 2.0).round();
+    let step = size / SIDE as f32;
+    // A source pixel, black outside the source.
+    let pixel = |colour: usize, u: f32, v: f32| -> f32 {
+        if u < 0.0 || v < 0.0 || u >= filled.0 as f32 || v >= filled.1 as f32 {
+            0.0
+        } else {
+            at(colour, u as usize, v as usize)
+        }
+    };
     let mut out = Vec::with_capacity(BYTES);
     for row in 0..SIDE {
-        let v = ((row as f32 + 0.5) * scale - 0.5).clamp(0.0, (ALIGNED - 1) as f32);
-        let (v0, dv) = (v.floor() as usize, v - v.floor());
-        let v1 = (v0 + 1).min(ALIGNED - 1);
+        // Within the square's own pixels, clamped to it, as a resize of the
+        // cut square does.
+        let v = ((row as f32 + 0.5) * step - 0.5).clamp(0.0, size - 1.0);
+        let (v0, dv) = (v.floor(), v - v.floor());
+        let v1 = (v0 + 1.0).min(size - 1.0);
         for column in 0..SIDE {
-            let u = ((column as f32 + 0.5) * scale - 0.5).clamp(0.0, (ALIGNED - 1) as f32);
-            let (u0, du) = (u.floor() as usize, u - u.floor());
-            let u1 = (u0 + 1).min(ALIGNED - 1);
+            let u = ((column as f32 + 0.5) * step - 0.5).clamp(0.0, size - 1.0);
+            let (u0, du) = (u.floor(), u - u.floor());
+            let u1 = (u0 + 1.0).min(size - 1.0);
             for colour in 0..3 {
-                let value = at(colour, v0, u0) * (1.0 - du) * (1.0 - dv)
-                    + at(colour, v0, u1) * du * (1.0 - dv)
-                    + at(colour, v1, u0) * (1.0 - du) * dv
-                    + at(colour, v1, u1) * du * dv;
+                let value = pixel(colour, left + u0, top + v0) * (1.0 - du) * (1.0 - dv)
+                    + pixel(colour, left + u1, top + v0) * du * (1.0 - dv)
+                    + pixel(colour, left + u0, top + v1) * (1.0 - du) * dv
+                    + pixel(colour, left + u1, top + v1) * du * dv;
                 out.push(value.round().clamp(0.0, 255.0) as u8);
             }
         }
@@ -123,14 +181,12 @@ pub fn yawning(movements: &[f32]) -> bool {
 /// stressed and calm, named at [`NAMED_FROM`] or more, and its share; calm
 /// or under the line is `none`, with the largest share.
 pub fn named(shares: &[f32; 8]) -> (SeemsMood, f32) {
+    let [happy, sad, stressed, calm] = crate::friend::groups(shares);
     let groups = [
-        (SeemsMood::Happy, shares[4]),
-        (SeemsMood::Sad, shares[6]),
-        (
-            SeemsMood::Stressed,
-            shares[0] + shares[1] + shares[2] + shares[3],
-        ),
-        (SeemsMood::None, shares[5] + shares[7]),
+        (SeemsMood::Happy, happy),
+        (SeemsMood::Sad, sad),
+        (SeemsMood::Stressed, stressed),
+        (SeemsMood::None, calm),
     ];
     let (mood, share) = groups
         .into_iter()
@@ -144,12 +200,12 @@ pub fn named(shares: &[f32; 8]) -> (SeemsMood, f32) {
 }
 
 /// The `kind` a mood keeps for pai-mood: happy `positive`, sad and
-/// stressed `negative`, tired and none `unsure`.
+/// stressed `negative`, tired, focused and none `unsure`.
 pub fn kind_of(mood: SeemsMood) -> SeemsKind {
     match mood {
         SeemsMood::Happy => SeemsKind::Positive,
         SeemsMood::Sad | SeemsMood::Stressed => SeemsKind::Negative,
-        SeemsMood::Tired | SeemsMood::None => SeemsKind::Unsure,
+        SeemsMood::Tired | SeemsMood::Focused | SeemsMood::None => SeemsKind::Unsure,
     }
 }
 
@@ -224,15 +280,15 @@ mod tests {
             assert_eq!((seen.mood, seen.kind), (Some(mood), kind), "{index}");
             assert_eq!(seen.from, SeemsReader::Expression);
             // Stressed is its group's share: the asked one's 0.8 and the
-            // three other unhappy ones' even rest.
+            // two other unhappy ones' even rest (contempt is calm's).
             let group = if mood == SeemsMood::Stressed {
-                0.8 + 3.0 * 0.2 / 7.0
+                0.8 + 2.0 * 0.2 / 7.0
             } else {
                 0.8
             };
             assert!((seen.confidence - group).abs() < 1e-4, "{index}");
             // Under the line: none, unsure (stressed's asked one lower, as
-            // its group gathers three more: 0.25 makes 0.57).
+            // its group gathers two more: 0.25 makes 0.46).
             let low = if mood == SeemsMood::Stressed {
                 0.25
             } else {
@@ -245,8 +301,8 @@ mod tests {
                 "{index}"
             );
         }
-        // Stressed is the four unhappy ones together: anger and fear at
-        // 0.35 each, with contempt's and disgust's 0.05, make 0.8 of it.
+        // Stressed is the three unhappy ones together: anger and fear at
+        // 0.35 each, with disgust's 0.05, make 0.75 of it.
         let mut split = vec![(0.3f32 / 6.0).ln(); 8];
         split[0] = 0.35f32.ln();
         split[3] = 0.35f32.ln();
@@ -254,8 +310,8 @@ mod tests {
             read(Some(&split), &calm).unwrap().mood,
             Some(SeemsMood::Stressed)
         );
-        // Neutral or surprise, however sure: none.
-        for index in [5, 7] {
+        // Neutral, surprise or contempt (a smirk), however sure: none.
+        for index in [5, 7, 1] {
             let seen = read(Some(&scores(index, 0.95)), &calm).unwrap();
             assert_eq!(seen.mood, Some(SeemsMood::None));
             assert_eq!(seen.kind, SeemsKind::Unsure);
@@ -317,30 +373,67 @@ mod tests {
     }
 
     #[test]
-    fn the_aligned_face_is_enlarged_to_224_interleaved_bytes() {
-        let plane = ALIGNED * ALIGNED;
-        assert!(face_bytes(&[0.0; 10]).is_none());
-        // Red 10, green 20, blue 30 everywhere: the same at every pixel.
-        let mut even = vec![0.0f32; 3 * plane];
-        for (colour, value) in [10.0, 20.0, 30.0].into_iter().enumerate() {
-            even[colour * plane..(colour + 1) * plane].fill(value);
+    fn the_box_is_cut_square_and_enlarged_to_224_interleaved_bytes() {
+        let face = |x: f32, y: f32, width: f32, height: f32| Face {
+            score: 0.9,
+            x,
+            y,
+            width,
+            height,
+            marks: [(0.0, 0.0); 5],
+        };
+        // A picture red 10, green 20, blue 30 everywhere (its planes blue,
+        // green, red): the same at every pixel of a box inside it.
+        let plane = picture::WIDTH * picture::HEIGHT;
+        let mut planes = vec![0.0f32; 3 * plane];
+        for (at, value) in [30.0, 20.0, 10.0].into_iter().enumerate() {
+            planes[at * plane..(at + 1) * plane].fill(value);
         }
-        let bytes = face_bytes(&even).unwrap();
+        let even = Picture {
+            planes,
+            filled: (320, 240),
+        };
+        let bytes = box_bytes(&even, &face(100.0, 60.0, 50.0, 60.0)).unwrap();
         assert_eq!(bytes.len(), BYTES);
         assert!(bytes.chunks_exact(3).all(|pixel| pixel == [10, 20, 30]));
-        // A left half dark and a right half light stays so, and values out
-        // of 0 to 255 are clamped.
-        let mut halves = vec![-20.0f32; 3 * plane];
-        for colour in 0..3 {
-            for row in 0..ALIGNED {
-                for column in ALIGNED / 2..ALIGNED {
-                    halves[colour * plane + row * ALIGNED + column] = 300.0;
-                }
+        // Square on the longer side: a box 60 tall at the picture's top edge
+        // reaches 10 above it on a 60-square, black there.
+        let top = box_bytes(&even, &face(100.0, 0.0, 40.0, 60.0)).unwrap();
+        assert_eq!(&top[..3], &[10, 20, 30]);
+        let above = box_bytes(&even, &face(100.0, -20.0, 40.0, 60.0)).unwrap();
+        assert_eq!(&above[..3], &[0, 0, 0]);
+        assert!(box_bytes(&even, &face(100.0, 60.0, 0.0, 0.0)).is_none());
+        // From the frame at its own size: the box carried back by the
+        // frame's scale (a 1280-wide frame shrunk by 0.25), its left half
+        // dark and its right half light.
+        let (width, height) = (1280, 960);
+        let mut rgb = vec![0u8; width * height * 3];
+        for row in 0..height {
+            for column in width / 2..width {
+                rgb[(row * width + column) * 3..][..3].copy_from_slice(&[200, 200, 200]);
             }
         }
-        let bytes = face_bytes(&halves).unwrap();
-        let pixel = |row: usize, column: usize| bytes[(row * SIDE + column) * 3];
-        assert_eq!((pixel(10, 5), pixel(10, 220)), (0, 255));
+        let frame = Frame {
+            rgb,
+            width,
+            height,
+            scale: 0.25,
+        };
+        let full = box_bytes_full(&frame, &face(140.0, 100.0, 40.0, 40.0)).unwrap();
+        let pixel = |row: usize, column: usize| full[(row * SIDE + column) * 3];
+        assert_eq!((pixel(100, 5), pixel(100, 220)), (0, 200));
+        assert!(
+            box_bytes_full(
+                &Frame {
+                    rgb: vec![],
+                    width: 0,
+                    height: 0,
+                    scale: 1.0
+                },
+                &face(1.0, 1.0, 1.0, 1.0)
+            )
+            .is_none()
+        );
     }
 
     #[test]
