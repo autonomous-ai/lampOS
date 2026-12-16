@@ -312,7 +312,10 @@ Trình cập nhật yêu cầu đúng chế độ `0775`, UID và GID bằng 0, 
 truy cập hay ACL mặc định, nguồn tài khoản cục bộ (có thể kèm systemd trên
 đèn đang chạy) và chỉ root thuộc nhóm 0. Trình cập nhật đối chiếu inode
 của thư mục đã mở với inode đã ghi nhận. Quy tắc này áp dụng cho đường
-dẫn khởi chạy, bước chuẩn bị chương trình và hoàn tác. Quyền truy cập
+dẫn khởi chạy, bước chuẩn bị chương trình và hoàn tác. Khi chuẩn bị và cập
+nhật SDK, tác vụ cũng kiểm tra `/usr` và `/usr/local` theo quy tắc này.
+Cả `/usr/local/lib` và `/usr/local/lib/pai` đều không được cho phép nhóm
+hay người khác ghi. Quyền truy cập
 của ảnh hệ thống được giữ nguyên.
 
 Khi kiểm tra trước và khi chuyển đổi, `lampos.target` và

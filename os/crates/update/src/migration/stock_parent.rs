@@ -49,7 +49,7 @@ fn no_acl(attrs: &[u8]) -> bool {
     })
 }
 
-pub(super) fn allowed(root: &Path, relative: &Path, meta: &fs::Metadata) -> bool {
+pub(crate) fn allowed(root: &Path, relative: &Path, meta: &fs::Metadata) -> bool {
     if !meta.is_dir() || !stock(relative, meta.uid(), meta.gid(), meta.mode()) {
         return false;
     }

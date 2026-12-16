@@ -810,6 +810,57 @@ mod tests {
     }
 
     #[test]
+    fn tasks_sdk_accepts_only_verified_stock_ancestors() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let (_tmp, previous, _, _) = fixture();
+        let root = &previous.fence.root;
+        let job = Graph::new(
+            root,
+            17,
+            &[
+                ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
+                (
+                    "lamp-tasks.service",
+                    "pai-tasks.service",
+                    "WantedBy=pai.target",
+                ),
+            ],
+            &[],
+        )
+        .unwrap();
+        fs::create_dir_all(root.join("usr/local/lib/pai")).unwrap();
+        fs::write(root.join("etc/passwd"), "root:x:0:0:root:/root:/bin/bash\n").unwrap();
+        fs::write(root.join("etc/group"), "root:x:0:\n").unwrap();
+        fs::write(
+            root.join("etc/nsswitch.conf"),
+            "passwd: files\ngroup: files\n",
+        )
+        .unwrap();
+        let set = |name: &str, mode| {
+            fs::set_permissions(root.join(name), fs::Permissions::from_mode(mode)).unwrap()
+        };
+        for name in ["usr/local/lib", "usr/local/lib/pai"] {
+            set(name, 0o775);
+            assert!(job.stage_sdk().is_err());
+            set(name, 0o755);
+        }
+        for name in ["usr", "usr/local"] {
+            set(name, 0o775);
+        }
+        let is_stock = ["usr", "usr/local"].iter().all(|name| {
+            let m = root.join(name).metadata().unwrap();
+            m.uid() == 0 && m.gid() == 0
+        });
+        assert_eq!(job.stage_sdk().is_ok(), is_stock);
+        assert_eq!(root.join("usr/local/lib/pai/sdk-python").is_dir(), is_stock);
+        fs::write(root.join("etc/group"), "root:x:0:other\n").unwrap();
+        assert!(job.stage_sdk().is_err());
+        for name in ["usr", "usr/local"] {
+            assert_eq!(root.join(name).metadata().unwrap().mode() & 0o7777, 0o775);
+        }
+    }
+
+    #[test]
     fn forward_after_pinning_requires_the_sdk_but_reversal_never_does() {
         for unsafe_parent in [false, true] {
             let (_tmp, previous, _, dir) = fixture();

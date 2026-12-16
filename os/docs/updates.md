@@ -4703,7 +4703,9 @@ updater requires exactly mode `0775`, UID and GID 0, no access or default
 ACL, local account sources (with systemd on a running lamp), and root as
 the only member of group 0. It checks the opened directory against the
 observed inode. The same rule applies to launcher paths, program staging
-and reversal. The updater leaves the image permissions unchanged.
+and reversal. SDK staging and refresh use the same checks for `/usr` and `/usr/local`.
+Both `/usr/local/lib` and `/usr/local/lib/pai` must reject group and other
+writes. The updater leaves the image permissions unchanged.
 
 Preflight and the switch require active `lampos.target` and
 `lamp-health.service` with `pai.target` inactive. The job checks again
