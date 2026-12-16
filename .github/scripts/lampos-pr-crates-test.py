@@ -238,12 +238,27 @@ class Contracts(unittest.TestCase):
                 self.assertEqual(selector.whole_reason(path), "read-document", path)
         self.assertTrue(reads <= selector.READ_DOCS)
 
+    def test_push_keeps_embedded_kit_inputs_without_releasing_the_whole_kit(self):
+        push, pr = ARM.split("  pull_request:", 1)
+        paths = set(re.findall(r"^      - '([^']+)'$", push.split("  push:")[1], re.M))
+        self.assertTrue({"os/**", "skills/**", "models/**", "!os/docs/**/*.md",
+                         "sdk/bridge/**", "sdk/product/**", "sdk/apps/mirror/dist/**",
+                         "sdk/python/pyproject.toml", "sdk/python/src/pai/**",
+                         "sdk/python/vendor/websockets/**", "sdk/python/tests/jpeg/**",
+                         "sdk/examples/relaxing-music/**", "sdk/examples/*/skill.toml",
+                         "sdk/guide/tutorials/skills/*/**"} <= paths)
+        self.assertTrue({"!os/tools/virtual-lamp/Dockerfile", "!os/tools/virtual-lamp/robot/**",
+                         "!os/tools/virtual-lamp/smoke.sh", "!os/tools/fleet-health/okr.js"} <= paths)
+        self.assertFalse(paths & {"!os/tools/virtual-lamp/**", "sdk/**", "team/**", "team/builders/**",
+                                  ".github/scripts/**", "README.md"})
+        self.assertIn("      - 'sdk/**'", pr.split("  merge_group:")[0])
+
     def test_admissions_and_gates(self):
         for workflow in (ARM, CLIPPY):
             for script in ("lampos-pr-crates.py", "lampos-pr-crates-test.py"):
                 for section in ("push", "pull_request"):
                     block = workflow.split("  " + section + ":\n")[1].split("\n  ", 1)[0] if section == "push" else workflow.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0]
-                    # push inline paths span the first indented lines.
+                    # Push paths may use either an inline or a block list.
                     if section == "push":
                         block = workflow.split("  push:\n")[1].split("  pull_request:")[0]
                     self.assertIn(".github/scripts/" + script, block)
