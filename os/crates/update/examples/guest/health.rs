@@ -74,13 +74,12 @@ fn optional(text: &str) -> Result<bool, &'static str> {
             | "/etc/pai/setup/serve.json"
             | "/etc/pai/voice/own/phonon.voice"
             | "/etc/systemd/system/pai-control.service.d/developer.conf"
-            | "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf.lamp-previous" => {
+            | "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf.lamp-previous"
                 if !Path::new(path)
                     .try_exists()
-                    .map_err(|_| "condition unreadable")?
-                {
-                    return Ok(true);
-                }
+                    .map_err(|_| "condition unreadable")? =>
+            {
+                return Ok(true);
             }
             _ => {}
         }
