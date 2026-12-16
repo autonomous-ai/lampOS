@@ -15,6 +15,14 @@ class SeeingAndMotion(unittest.TestCase):
         self.assertEqual(result, expected)
         self.assertEqual(replay.rewrite(replay.destination(path), result), result)
 
+    def test_synopsis_and_state_directory(self):
+        self.renamed("body/src/bin/lamp-body.rs",
+                     r"usage:\n\nlamp-body --device\nlamp-eyes.service nonlamp-body",
+                     r"usage:\n\npai-body --device\npai-eyes.service nonlamp-body")
+        self.renamed("body/src/bin/lamp-body-measure.rs",
+                     '"lampos-body" "/var/lib/lampos-body/measured.env"',
+                     '"pai-body" "/var/lib/pai-body/measured.env"')
+
     def test_caller_and_uid_change_together(self):
         for path, unit in [("body/src/targets.rs", "skills"),
                            ("body/src/targets.rs", "bridge"),

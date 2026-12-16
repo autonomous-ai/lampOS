@@ -293,7 +293,8 @@ mod tests {
     #[test]
     fn latest_gaze_is_one_observation_and_null_is_a_real_release() {
         let root = Scratch::new();
-        let bus = Bus::new(&root.0).unwrap();
+        // Exercise decoding and release independently of filesystem latency.
+        let bus = Bus::new(&root.0).unwrap().clocks(|| 1000, || 4);
         let mut input = fixture(&bus, Targets::gaze(&bus).unwrap(), "lamp-eyes.service", 0);
         let mut eyes = bus
             .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")

@@ -152,7 +152,8 @@
     "lampOS-controls": "pai-controls",
     "lampOS-controls-privacy": "pai-controls-privacy",
     "lampOS-controls-probe": "pai-controls-probe",
-    "lamp_seen": "pai_seen"
+    "lamp_seen": "pai_seen",
+    "lampos-body": "pai-body"
   },
   "topic": {
     "lamp/did": "robot/did",

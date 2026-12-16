@@ -31,7 +31,7 @@ def git(root, *args):
 def tokens(mapping):
     # Longest first. Never match a shorter program inside an unrelated dashed name.
     names = "|".join(map(re.escape, sorted(mapping, key=lambda s: (-len(s), s))))
-    return re.compile(r"(?<![\w-])(" + names + r")(?![\w-])")
+    return re.compile(r"(?:(?<![\w-])|(?<=\\n))(" + names + r")(?![\w-])")
 
 
 class Replay:
