@@ -249,6 +249,17 @@ impl<'a> Graph<'a> {
         Ok(())
     }
 
+    fn stage_sdk(&self) -> Result<(), String> {
+        if self
+            .actions
+            .iter()
+            .any(|(name, _)| name == "pai-tasks.service")
+        {
+            crate::sdk_tree::stage_product(&self.fence.root)?;
+        }
+        Ok(())
+    }
+
     /// The caller journals this graph before preparing it. On error keep the
     /// barrier up until the old graph and private data have both returned.
     pub fn prepare(
@@ -260,13 +271,7 @@ impl<'a> Graph<'a> {
         self.archive_reversed()?;
         self.fence.prepare(reserve, manager)?;
         self.stage(approved)?;
-        if self
-            .actions
-            .iter()
-            .any(|(name, _)| name == "pai-tasks.service")
-        {
-            crate::sdk_tree::stage_product(&self.fence.root)?;
-        }
+        self.stage_sdk()?;
         self.replay(true, || Ok(()))?;
         manager.reload()
     }
@@ -279,6 +284,9 @@ impl<'a> Graph<'a> {
             return Ok(());
         }
         if self.fence.check_direction(forward)?.is_some() {
+            if forward {
+                self.stage_sdk()?;
+            }
             self.replay(forward, || Ok(()))?;
             manager.reload()?;
         } else if forward {
@@ -331,6 +339,58 @@ mod tests {
         )
         .unwrap();
         (tmp, graph, approved, dir)
+    }
+
+    #[test]
+    fn forward_after_pinning_requires_the_sdk_but_reversal_never_does() {
+        for unsafe_parent in [false, true] {
+            let (_tmp, previous, _, dir) = fixture();
+            let root = &previous.fence.root;
+            let original = root.join("usr/local/lib/lampos/sdk-python");
+            fs::create_dir_all(&original).unwrap();
+            fs::write(original.join("original"), b"untouched").unwrap();
+            fs::write(dir.join("lamp-tasks.service"), "previous").unwrap();
+            let job = Graph::new(
+                root,
+                17,
+                &[
+                    ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
+                    (
+                        "lamp-tasks.service",
+                        "pai-tasks.service",
+                        "WantedBy=pai.target",
+                    ),
+                ],
+                &[],
+            )
+            .unwrap();
+            let mut manager = Manager::default();
+            job.fence.prepare(0, &mut manager).unwrap();
+            job.stage(&BTreeMap::from([
+                ("lampos.target".into(), "lampos.target".into()),
+                ("lamp-tasks.service".into(), "previous".into()),
+            ]))
+            .unwrap();
+            // Power loss after pinning the index, before the first SDK write.
+            assert!(!root.join("usr/local/lib/pai/sdk-python").exists());
+            if unsafe_parent {
+                symlink("lampos", root.join("usr/local/lib/pai")).unwrap();
+                assert!(job.finish(true, &mut manager).is_err());
+                assert!(!job.fence.released().unwrap());
+                assert!(!dir.join("pai-tasks.service").exists());
+                job.finish(false, &mut manager).unwrap();
+                assert_eq!(
+                    fs::read(dir.join("lamp-tasks.service")).unwrap(),
+                    b"previous"
+                );
+            } else {
+                job.finish(true, &mut manager).unwrap();
+                assert!(crate::sdk_tree::present(root));
+                assert_eq!(crate::sdk_tree::directory(root), crate::sdk_tree::PRODUCT);
+            }
+            assert!(job.fence.released().unwrap());
+            assert_eq!(fs::read(original.join("original")).unwrap(), b"untouched");
+        }
     }
 
     #[test]
