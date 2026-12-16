@@ -6,6 +6,7 @@ mod helpers;
 mod parents;
 pub(super) use parents::Parents;
 pub mod programs;
+pub(super) mod sdk;
 mod settings;
 
 use super::{catalog, graph::Graph};
@@ -25,6 +26,9 @@ pub struct Baseline {
     variants: Vec<generated::Variant>,
     settings: settings::Settings,
     helpers: helpers::Helpers,
+    // A receipt from before SDK ownership was recorded cannot authorize removal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sdk: Option<sdk::Plan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     original_launcher: Option<String>,
 }
@@ -75,6 +79,7 @@ pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
         inventory: digest(&approved)?,
         settings,
         helpers,
+        sdk: Some(sdk::Plan::capture(root)?),
         original_launcher: None,
     })
 }
@@ -138,7 +143,9 @@ impl Baseline {
 
     pub fn graph(&self, root: &Path, sequence: u64) -> Result<Graph<'static>, String> {
         let generated = self.variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
-        catalog::graph(root, sequence, &self.enabled, &generated)
+        let mut graph = catalog::graph(root, sequence, &self.enabled, &generated)?;
+        graph.sdk = self.sdk;
+        Ok(graph)
     }
 
     /// After graph.prepare, while both generations are stopped.
@@ -170,12 +177,18 @@ impl Baseline {
     /// Also safe before the first install or after a cut between files.
     pub fn restore(&self, root: &Path, build: &Manifest) -> Result<(), String> {
         self.helpers.restore(root, build)?;
+        if let Some(sdk) = self.sdk {
+            sdk.restore(root)?;
+        }
         self.settings.restore(root, &self.rules)
     }
 
     pub fn verify_restored(&self, root: &Path) -> Result<(), String> {
         self.originals(root)?;
         self.settings.verify(root, &self.rules)?;
+        if let Some(sdk) = self.sdk {
+            sdk.verify(root)?;
+        }
         self.helpers.verify_restored(root)
     }
 }

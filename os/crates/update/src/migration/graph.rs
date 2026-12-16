@@ -5,6 +5,7 @@
 mod dropins;
 use super::{
     fence::Fence,
+    host::sdk,
     inventory,
     transaction::{self, publish},
 };
@@ -91,6 +92,7 @@ enum Action<'a> {
 /// the outer journal again on recovery. The index never supplies a path.
 pub struct Graph<'a> {
     fence: Fence,
+    pub(super) sdk: Option<sdk::Plan>,
     work: PathBuf,
     actions: Vec<(String, Action<'a>)>,
 }
@@ -149,6 +151,7 @@ impl<'a> Graph<'a> {
         Ok(Self {
             fence,
             work,
+            sdk: None,
             actions,
         })
     }
@@ -432,7 +435,10 @@ impl<'a> Graph<'a> {
             .iter()
             .any(|(name, _)| name == "pai-tasks.service")
         {
-            crate::sdk_tree::stage_product(&self.fence.root)?;
+            if let Some(sdk::Plan::Keep) = self.sdk {
+                return sdk::Plan::Keep.verify(&self.fence.root);
+            }
+            sdk::Plan::stage(&self.fence.root)?;
         }
         Ok(())
     }
@@ -462,6 +468,9 @@ impl<'a> Graph<'a> {
         manager: &mut dyn Systemd,
     ) -> Result<(), String> {
         self.recheck_dropins()?;
+        if let Some(sdk) = self.sdk {
+            sdk.verify(&self.fence.root)?;
+        }
         self.archive_reversed()?;
         self.fence.prepare(reserve, manager)?;
         self.stage(approved)?;
@@ -607,6 +616,9 @@ impl<'a> Graph<'a> {
         if self.fence.check_direction(forward)?.is_some() {
             if forward {
                 self.stage_sdk()?;
+            } else if let Some(sdk) = self.sdk {
+                // The graph phase can be interrupted before settings begin.
+                sdk.restore(&self.fence.root)?;
             }
             self.replay(forward, || Ok(()))?;
             manager.reload()?;

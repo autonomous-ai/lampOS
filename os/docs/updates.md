@@ -4239,6 +4239,14 @@ before switching the units. The previous SDK remains available for rollback.
 The job checks that the parent directories are trusted and verifies the
 installed files before continuing.
 
+Before stopping services, the job rejects an occupied `sdk-python.new` or
+`sdk-python.old` and any unexpected SDK contents. The receipt records
+whether the SDK and its parent already existed. An exact match stays in
+place. Otherwise the job writes the embedded files under `sdk-python.new`
+and publishes the directory without replacing an existing name. Undo
+checks the files against the embedded SDK, removes only the job’s files
+and short writes, and removes newly created directories only when empty.
+
 After the switch, a round with a confirmed writer can request an SDK refresh.
 The round checks the installed target, migration receipt and fence, then
 checks the loaded `pai-sdk-refresh.service` for local overrides. Its
