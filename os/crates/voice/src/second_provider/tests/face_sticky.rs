@@ -103,7 +103,7 @@ fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_
     for name in [crate::remember::RECALL, crate::remember::REMEMBER] {
         assert!(!memory_refused(Some(&lease), name), "{name}");
     }
-    assert!(withheld(Some(&lease)).is_empty());
+    assert!(withheld(Some(&lease), true).is_empty());
     assert!(!held_by_gap(Some(&lease)));
     assert!(!worker::keep_out_scoped(&lease), "journalled as theirs");
     for (name, args) in [
@@ -133,7 +133,7 @@ fn with_the_no_face_hold_a_line_with_nobody_in_view_reads_and_keeps_but_forgets_
     for name in [crate::remember::RECALL, crate::remember::REMEMBER] {
         assert!(memory_refused(Some(&lease), name), "{name}");
     }
-    assert_eq!(withheld(Some(&lease)), MEMORY_CALLS);
+    assert_eq!(withheld(Some(&lease), true), MEMORY_CALLS);
 }
 
 /// T9 (Friday's P2 on #7933): a carried line read as its person's (their

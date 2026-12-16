@@ -15,6 +15,11 @@
 //!   someone was heard ([`SOMEONE_TALKING`]) or the face at the lamp left
 //!   its view ([`TURNED_AWAY`]). It is answered `unsaid` with why
 //!   ([`Outcome::Unsaid`]). An ask without it waits as before.
+//! - **A moment the model decides** (#10683): a skill's note nobody asked
+//!   for is written as a moment ([`moment_turn`]), and the second route
+//!   offers the model [`STAY_QUIET`] on that turn alone. Its call, never
+//!   its words, ends the turn; with none of its words out the say is
+//!   answered `unsaid` with [`STAYED_QUIET`].
 //! - **Said** as a written turn, as the hello, task news and reminders are
 //!   ([`crate::coordinator`]'s `commit_written_turn`), through the gates a
 //!   reminder has: the keeper's pause, nobody being heard and nothing owed
@@ -401,6 +406,45 @@ pub const SOMEONE_TALKING: &str = "someone started talking";
 /// Why a note that may end unsaid was let go: the face at the lamp left
 /// its view after it was asked ([`moment_passed`]).
 pub const TURNED_AWAY: &str = "the person turned away";
+/// Why a moment ([`moment_turn`], #10683) ended unsaid: the model called
+/// [`STAY_QUIET`] and no words of its answer went out.
+pub const STAYED_QUIET: &str = "the brain chose to stay quiet";
+
+/// The function a moment's model turn may call to say nothing (#10683):
+/// the model's own choice, read as a call, never from its words.
+pub const STAY_QUIET: &str = "stay_quiet";
+
+/// How every moment's turn opens ([`moment_turn`]); [`is_moment`] reads it.
+const MOMENT_OPENS: &str = "A moment the lamp noticed itself: nobody asked for it.";
+
+/// The written turn for a skill's note nobody asked for (#10683): the
+/// model decides whether it fits now, and may call [`STAY_QUIET`] instead
+/// of speaking.
+pub fn moment_turn(note: &str) -> String {
+    format!(
+        "{MOMENT_OPENS} Decide from the conversation, the room and the time whether it fits now. \
+         If it does, do what the note below asks. If it does not (people are talking to each \
+         other, nobody is at the desk, or it would interrupt), call {STAY_QUIET} and say nothing \
+         at all. A warning about the person's safety always fits.\n\n{note}"
+    )
+}
+
+/// Whether `turn` is a moment's ([`moment_turn`]).
+pub fn is_moment(turn: &str) -> bool {
+    turn.starts_with(MOMENT_OPENS)
+}
+
+/// [`STAY_QUIET`]'s declaration, offered only on a moment's turn.
+pub fn stay_quiet_tool() -> pai_gemini::Tool {
+    pai_gemini::Tool {
+        name: STAY_QUIET.into(),
+        description: "Say nothing for this moment the lamp noticed itself: it does not fit now. \
+                      Call it alone, or with a gesture, and write no words."
+            .into(),
+        parameters: None,
+        silent: false,
+    }
+}
 
 /// Whether the moment for a note that may end unsaid, asked at
 /// `asked_us`, has passed, and why: someone heard since (`last_speech_us`,
@@ -3309,6 +3353,9 @@ impl Says {
             Words::Text(text) if matches!(taking, Taking::Refused | Taking::NearDayEnd) => {
                 crate::onboarding::said_as_is(text)
             }
+            // A skill's note nobody asked for is a moment the model may
+            // leave unsaid (#10683).
+            Words::Note(note) if unasked => Some(moment_turn(note)),
             words => words.turn(),
         }?;
         self.begun_after_hold(&waiting);
@@ -6028,9 +6075,10 @@ mod tests {
         assert_eq!(says.quiet_needed_us(), Some(QUIET_US));
         // Two at 5: the older first.
         let (turn, _, ticket, _) = says.take(1_000_000).unwrap();
+        // A note nobody asked for is written as a moment (#10683).
         assert_eq!(
-            (ticket.skill(), turn.as_str()),
-            ("task-news", "task-news's note")
+            (ticket.skill(), turn),
+            ("task-news", moment_turn("task-news's note"))
         );
         ticket.answer(Outcome::Spoken);
         assert_eq!(news_answer.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
