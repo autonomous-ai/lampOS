@@ -137,6 +137,13 @@ bản sao đã thu hồi, khóa và bằng chứng kiểm tra từng người. T
 cũ có thể đặt lại các kho gốc. Nếu dọn dẹp thất bại, dịch vụ vẫn dừng để
 chờ khôi phục.
 
+Trình cập nhật kiểm tra 61 tệp dịch vụ gốc theo mã băm trong
+`migration/original-units.txt`. Eyes, Schedule và Peek có hai phiên bản
+được chấp nhận. Nếu thiếu hoặc sửa tệp, cấu hình này dừng lại. Bản kê
+phải khớp với trình cập nhật đang chạy và toàn bộ tệp dịch vụ đi kèm.
+Các tệp target và slice lấy từ cùng chương trình đó. Dịch vụ cập nhật
+gốc và hai slice của nó vẫn giữ nguyên.
+
 Bộ chuyển dịch vụ chuẩn bị các tệp đã duyệt, bí danh cũ và liên kết đã
 bật trong thư mục riêng trên cùng phân vùng với systemd. Chỉ mục được lưu
 trước khi thay đổi dịch vụ hiện hành. Khi khôi phục, bộ cập nhật kiểm tra
@@ -178,6 +185,13 @@ tra lại quyền trước khi chuyển bản.
 ### Hai bố cục sản phẩm
 
 Khi cài đặt, trình cập nhật đọc cả `PAI_ZONE` và `LAMP_ZONE` trong `/etc/pai/zone.env`, ưu tiên `PAI_ZONE`. Nếu múi giờ khớp, tệp được giữ nguyên từng byte. Tệp mới hoặc được cập nhật dùng `PAI_ZONE` và `PAI_UTC_OFFSET_MINUTES`.
+
+Dịch vụ `lamp-update-apply.service` giữ nguyên quyền đã phát hành. Sau
+khi chuyển, `pai-settings-stage.service` chạy cùng chương trình và giao
+thức nhưng được ghi `/var/lib/pai` thay cho `/var/lib/lampOS`. Cả hai
+đều bảo vệ khóa cập nhật. Trình cập nhật kiểm tra dịch vụ đã nạp trước
+khi gửi yêu cầu. Trình ghi đối chiếu tên đã ký hoặc biên nhận hoàn tác
+với đích đã cài và từ chối khi việc chuyển đổi chưa hoàn tất.
 
 Các mẫu và tập lệnh chạy tác tử dùng `PAI_NS_*`, tài khoản `pai`, thư mục
 `/var/lib/pai-*` và socket `/run/pai-*` như Tasks. Trình cài Harness chuẩn

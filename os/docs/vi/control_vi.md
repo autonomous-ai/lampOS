@@ -81,6 +81,9 @@ trỏ đến cùng một thư mục. Việc kiểm tra cgroup không thay đổi
 
 ## Token cho skill run
 
+Trong một bản phát hành, công cụ đẩy skill và bộ nạp skill nhận cả
+`lamp/pause` và `robot/pause` cho cùng một chủ đề, với cùng quyền đọc.
+
 Trong một phiên bản, script cũ có thể kết nối qua
 `/run/lampos-control/control.sock`. Cả môi trường chạy trực tiếp lẫn qua
 gateway chỉ liên kết tệp này trong `/run` riêng. Hai đường dẫn dùng cùng

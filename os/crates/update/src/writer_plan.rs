@@ -238,9 +238,14 @@ fn supported(manifest: &Manifest, writer: &Artifact) -> Result<(), Refused> {
             && manifest.reset_plan.is_none()
             && !manifest.settings.is_empty()
             && manifest.settings.iter().all(|setting| {
-                setting.path != install::TMPFILES_PATH
+                !matches!(
+                    setting.path.as_str(),
+                    install::TMPFILES_PATH
+                        | crate::apply::OLD_TMPFILES
+                        | manifest::RESET_PLAN
+                        | crate::apply::OLD_RESET
+                ) && !setting.path.starts_with("/var/lib/pai/skills/")
                     && !setting.path.starts_with("/var/lib/lampOS/skills/")
-                    && setting.path != manifest::RESET_PLAN
             }),
     )
 }

@@ -83,7 +83,8 @@ STATE_WORDS = re.compile(r'\b(working|still|in progress|searching|looking|readin
                          re.IGNORECASE)
 # lamp-update's journal when a round installs or switches a build (it is never stopped or touched here).
 # Only these: lamp-update's routine "OpenClaw may be installed now: …" is not a round (c0a4-5).
-ROUND_LINE = re.compile(r'switched to build|installed /opt/lampOS/')
+# The fixed updater may report a switch from either installation tree.
+ROUND_LINE = re.compile(r'switched to build|installed /opt/(?:pai|lampOS)/')
 # lamp-tasks' journal once its kept session stands.
 KEPT_LINE = re.compile(r'kept session.*\b(idle|working)\b')
 TOOLS_LINE = re.compile(r'lamp-voice second: request (\d+): tools: \S+ calls=(\S+)')

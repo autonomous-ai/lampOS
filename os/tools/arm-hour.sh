@@ -544,8 +544,9 @@ EOF
 # SHA-256, to compare with the morning build.
 REPO=autonomous-ai/physical-ai
 
+# Include the updater and parts on pre-rename builds in the same inventory.
 IFS= read -r -d '' PARTS_CHECK <<'CHECK' || true
-for u in $(systemctl list-units --type=service --state=running --plain --no-legend 'lamp-*' | awk '{print $1}'); do
+for u in $(systemctl list-units --type=service --state=running --plain --no-legend 'pai-*' 'lamp-*' | awk '{print $1}'); do
   p=$(systemctl show -p MainPID --value "$u")
   [ "${p:-0}" -gt 0 ] || continue
   e=$(sudo -n readlink "/proc/$p/exe" 2>/dev/null)

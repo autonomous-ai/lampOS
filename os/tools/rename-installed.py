@@ -93,6 +93,9 @@ class Replay:
         return text
 
     def rewrite(self, path, text):
+        if path == "robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules":
+            return text.replace('ENV{SYSTEMD_WANTS}+="lamp-cmedia-speaker.service"',
+                                'ENV{SYSTEMD_WANTS}+="pai-cmedia-speaker.service"')
         if path in TAP_AGENTS:
             # Keep the exact pre-namespace wrapper accepted on upgrade.
             before, marker, tail = text.partition('pub const OLD_WRAPPER_TEXT: &str = r#"')
@@ -229,6 +232,8 @@ def selected(path):
     if path in ("os/crates/tasks/src/skill_make_guide.md", "os/crates/records/records.example.json",
                 PRODUCT + "settings/records.json", PRODUCT + "settings/second.json",
                 PRODUCT + "settings/voice-provider.json"):
+        return True
+    if path == "robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules":
         return True
     if path.startswith("robots/"):
         return path.endswith(UNIT_SUFFIXES + ("/lamp-journal-keep", "/lamp-ramlog-postrotate"))

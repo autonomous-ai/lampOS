@@ -4530,6 +4530,13 @@ withdrawn private copies and clears the verification key and personal proofs.
 The previous setup program can then reset its original stores on its own.
 A cleanup failure keeps the services stopped for recovery.
 
+The static unit inventory checks the 61 original product files against
+the shipped hashes in `migration/original-units.txt`. It accepts the two
+recorded revisions of Eyes, Schedule and Peek. A missing or edited unit
+blocks that profile. The manifest must match the running updater and all
+product unit attachments. Targets and slices come from that same binary.
+The original updater units and their two real slices stay in place.
+
 The unit switch stages the reviewed files, old-name aliases and previously
 enabled links under a private directory on the systemd volume. It publishes
 the index before changing any live unit. Recovery checks file identities and
@@ -4572,6 +4579,14 @@ leaves the product waiting. Admission is checked again before switching.
 ### Two product layouts
 
 Install reads both `PAI_ZONE` and `LAMP_ZONE` from `/etc/pai/zone.env`, preferring `PAI_ZONE`. A matching file stays byte-for-byte unchanged. New or refreshed files use `PAI_ZONE` and `PAI_UTC_OFFSET_MINUTES`.
+
+The original `lamp-update-apply.service` keeps its shipped permissions.
+After cutover, `pai-settings-stage.service` runs the same fixed executable
+and request protocol with `/var/lib/pai` writable in place of
+`/var/lib/lampOS`. Both protect the update key. The round verifies the loaded
+unit before staging a request. The writer checks the signed product names
+or the undo record against the installed target and refuses either operation
+while migration is unsettled.
 
 The agent templates and wrappers use `PAI_NS_*`, the `pai` account and
 the same `/var/lib/pai-*` homes and `/run/pai-*` sockets as Tasks. The

@@ -2,6 +2,11 @@
 
 [English](../bus-services.md)
 
+Trong một bản phát hành, cả hai phía của dịch vụ và tác vụ đều nhận
+`lamp_msgs/Name` và `pai_msgs/Name`. Hai cách viết dùng chung khai báo
+`pai_msgs`, kể cả trạng thái tác vụ. Quy tắc kiểm tra bên gọi và nội dung
+tin nhắn vẫn giữ nguyên.
+
 Dùng `pai_bus::service` cho yêu cầu ngắn có một câu trả lời. Ví dụ,
 `memory/recall` với tên kiểu gốc `pai_msgs/Recall` khai báo hai sự kiện
 phiên bản 1, `memory/recall/request` kiểu `pai_msgs/RecallRequest` và

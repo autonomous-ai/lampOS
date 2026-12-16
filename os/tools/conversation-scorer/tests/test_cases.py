@@ -10,6 +10,14 @@ from lamp_doctor import cases
 from lamp_doctor.cases import CALL_APP, CALL_CHAT, CALL_LIVE, CALL_MEMORY, CALL_SERVICE, CALL_STT, CALL_TASK, CALL_TTS
 from lamp_doctor.cases import ERROR, REFUSED, TIMEOUT
 
+
+def test_renamed_service_messages_match_the_same_cases():
+    for message, *_ in FIXTURES:
+        current = message.replace("lamp-", "pai-")
+        assert cases.read_cases([current]) == cases.read_cases([message])
+        assert cases.parse_message(current) == cases.parse_message(message)
+
+
 # (journal message, request, call, outcome, reason, ms): each message follows the Rust format of its source line.
 FIXTURES = [
     ("lamp-voice second: request 7 chat round 2 had not begun in 4500 ms; the turn ends unanswered", 7, CALL_CHAT, TIMEOUT, "chat round 2 had not begun", 4500),

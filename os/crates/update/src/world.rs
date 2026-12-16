@@ -55,6 +55,9 @@ pub trait Systemd {
     fn start_added(&mut self, unit: &str) -> Result<(), String> {
         Err(format!("{unit} cannot be started here"))
     }
+    fn product_settings_properties(&mut self) -> Result<String, String> {
+        Err("cannot inspect product settings unit".into())
+    }
     /// `systemctl show` of [`crate::writer_unit::PROPERTIES`] for the
     /// settings writer's one-shot, [`crate::writer_unit::UNIT`], and only
     /// it. A systemd that cannot say refuses: the unit is then never started.
@@ -225,6 +228,19 @@ impl Systemd for Systemctl {
 
     fn reload(&mut self) -> Result<(), String> {
         run(&["daemon-reload"], self.restart_within)
+    }
+
+    fn product_settings_properties(&mut self) -> Result<String, String> {
+        show_within(
+            Command::new("systemctl").args([
+                "show",
+                "--no-pager",
+                &format!("--property={}", crate::writer_unit::PROPERTIES),
+                "--",
+                crate::apply::PRODUCT_UNIT,
+            ]),
+            JOURNAL_WITHIN,
+        )
     }
 
     fn writer_unit_properties(&mut self) -> Result<String, String> {

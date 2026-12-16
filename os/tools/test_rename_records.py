@@ -1,10 +1,11 @@
 """Run with python3 os/tools/test_rename_records.py."""
+import json
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
-from rename_records import BASE, ROOT, STABLE, changed, is_record, records
+from rename_records import BASE, IMAGE, IMAGE_BLOB, ROOT, STABLE, changed, is_record, records
 
 
 class RenameRecords(unittest.TestCase):
@@ -43,6 +44,15 @@ class RenameRecords(unittest.TestCase):
         with self.assertRaises(ValueError):
             is_record("../os/docs/verification/x")
 
+    def test_image_pin_preserves_all_shipped_hashes(self):
+        def variants(obj):
+            return json.loads(subprocess.check_output(["git", "show", obj], cwd=ROOT))["variants"]
+
+        approved = variants(IMAGE_BLOB)
+        for variant, files in variants(f"{BASE}:{IMAGE}").items():
+            for path, hashes in files.items():
+                self.assertEqual(approved[variant][path][:len(hashes)], hashes, (variant, path))
+
     def test_changes_in_index_worktree_and_commit(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -64,6 +74,17 @@ class RenameRecords(unittest.TestCase):
             base = git("rev-parse", "HEAD")
             frozen = records(root, base)
             self.assertEqual(len(frozen), 4)
+            image = root / IMAGE
+            image.parent.mkdir(parents=True)
+            approved = subprocess.check_output(["git", "show", IMAGE_BLOB], cwd=ROOT)
+            image.write_bytes(approved)
+            git("add", IMAGE)
+            self.assertFalse(changed(root, base, {IMAGE}))
+            image.write_bytes(approved + b" ")
+            self.assertEqual(changed(root, base, {IMAGE}), {IMAGE})
+            git("add", IMAGE)
+            image.write_bytes(approved)
+            self.assertEqual(changed(root, base, {IMAGE}), {IMAGE})
             live.write_text("after")
             self.assertFalse(changed(root, base, frozen))
             edit, stage, move, delete = paths

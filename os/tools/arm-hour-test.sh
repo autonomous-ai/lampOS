@@ -324,7 +324,7 @@ cat >"$T/lampbin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 case $1 in
   is-active) [[ $2 == --quiet ]] && shift; grep -qx -- "${2%.service}" "$FAKE/active" ;;
-  list-units) sed 's/$/.service loaded active running x/' "$FAKE/active" ;;
+  list-units) [[ $* == *'pai-*'* && $* == *'lamp-*'* ]] || exit 1; sed 's/$/.service loaded active running x/' "$FAKE/active" ;;
   show) echo 4242 ;;
   *) echo "systemctl $* was not to run" >>"$FAKE/calls"; exit 1 ;;
 esac
