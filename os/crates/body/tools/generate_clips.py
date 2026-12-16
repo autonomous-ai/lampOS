@@ -26,7 +26,8 @@ NEW = {'acknowledge': ('acknowledge', None, 1.6), 'curious': ('curious', None, 3
        'sleepy': ('sleepy', None, 6.0), 'excited': ('excited', None, 3.0), 'scanning': ('scanning', None, 9.0),
        'dance_chill': ('music_chill', None, 9.0), 'dance_groove': ('music_groove', None, 6.0),
        'dance_hype': ('music_hype', None, 7.0), 'dance_waltz': ('music_waltz', None, 9.0),
-       'dance_jazz': ('music_jazz', None, 9.0)}
+       'dance_jazz': ('music_jazz', None, 9.0),
+       'listening': ('listening', None, 4.0), 'scared': ('fear', None, 4.0)}
 
 # Reworked on 16 Oct after a person judged every clip on lamp-06c1 (#995): these are not scaled as a whole.
 # Each joint gets its own gain, as large as its reach and its speed allow (GAIN_CAP at most), times the
@@ -47,13 +48,37 @@ REWORKED = {'curious': ('curious', 3.0, [1.0, 0.0, 1.0, 0.5, 0.6], (0.35, 0.5, 0
             'dance_groove': ('music_groove', 8.0, [0.5, 0.0, 0.3, 0.6, 0.7], (0.0, 0.0, 0.0)),  # shoulder bounce
             'dance_hype': ('music_hype', 7.0, [1.0, 0.0, 1.0, 1.0, 1.0], (0.0, 0.0, 0.0)),  # everything, big
             'dance_waltz': ('music_waltz', 9.0, [0.4, 0.0, 0.7, 0.6, 1.0], (0.0, 0.0, 0.0)),  # a slow lean
-            'dance_jazz': ('music_jazz', 9.0, [1.0, 0.0, 0.6, 0.25, 0.25], (0.6, 0.4, 0.0))}  # a head bob
+            'dance_jazz': ('music_jazz', 9.0, [1.0, 0.0, 0.6, 0.25, 0.25], (0.6, 0.4, 0.0)),  # a head bob
+            # Attentive: the recording's tilt moved onto a lean of the head and a small turn.
+            'listening': ('listening', 4.0, [0.85, 0.0, 0.6, 0.6, 0.6], (0.3, 0.3, 0.0)),
+            # V1's "fear": the recording's tremble is mostly head roll, moved onto the base so it is seen.
+            'scared': ('fear', 4.0, [1.0, 0.0, 0.6, 0.6, 0.6], (0.0, 0.25, 0.0))}
 # Joints swung about the standing pose, not off to one side of it: the middle of the joint's swing is eased in
 # over the first CENTRE_S and out over the last, before the gains (a sweep from -58 to 143 becomes about +-143).
 CENTRED = {'dance_chill': [2], 'dance_groove': [3]}
 CENTRE_S = 0.6
 # Played more than once in a row: a person asked for excited to bounce twice (#995).
 REPEATS = {'excited': 2}
+
+# Drawn by hand, for a feeling or signal V1 recorded no move for. name: (what it is, keys), each key a time in
+# seconds and the offsets there; between two keys every joint eases along a minimum-jerk curve, so it starts and
+# stops still. No head roll (above). The first and last keys are nothing.
+DRAWN_STEP_MS = 50
+DRAWN = {
+    'thinking': ('looks up and to one side, searches a little, and comes back', [
+        (0.0, [0, 0, 0, 0, 0]), (0.9, [-150, 0, 140, 0, 0]), (2.1, [-150, 0, 140, 0, 0]),
+        (2.8, [-175, 0, 90, 0, 0]), (3.6, [-175, 0, 90, 0, 0]), (4.8, [0, 0, 0, 0, 0])]),
+}
+
+def drawn(keys):
+    off = []
+    for k in range(int(round(keys[-1][0] * 1000 / DRAWN_STEP_MS)) + 1):
+        now = k * DRAWN_STEP_MS / 1000
+        (a, was), (b, to) = next((x, y) for x, y in zip(keys, keys[1:]) if now <= y[0] + 1e-9)
+        u = min(1.0, max(0.0, (now - a) / (b - a)))
+        eased = u * u * u * (10 - 15 * u + 6 * u * u)
+        off.append([was[i] + (to[i] - was[i]) * eased for i in range(5)])
+    return off
 
 def raw(joint, v):
     lo, hi = RANGE[joint]
@@ -176,6 +201,21 @@ for name, (rec, scale, seconds) in list(KEPT.items()) + list(NEW.items()):
               f'/// {const} is its frames {a} to {b - 1}. Offsets from {wlo} to {whi}.'])
         wholes.append((const, a, b - 1))
         print(f'{"":12} whole {len(whole)} frames, the cut {a} to {b - 1}  lo {wlo} hi {whi}', file=sys.stderr)
+for name, (what, keys) in DRAWN.items():
+    off = drawn(keys)
+    lo = [round(min(o[i] for o in off)) for i in range(5)]
+    hi = [round(max(o[i] for o in off)) for i in range(5)]
+    assert all(abs(v) <= FARTHEST[i] for o in off for i, v in enumerate(o)), name
+    assert all(abs(b[i] - a[i]) <= FASTEST[i] * DRAWN_STEP_MS / 1000 for a, b in zip(off, off[1:]) for i in range(5)), name
+    const = name.upper()
+    names.append(const)
+    # No recording, so no V1_SWING entry: the energy levels size it by the reach and the tip rule alone.
+    emit(const, name, DRAWN_STEP_MS, off, [f'/// Drawn (the generator\'s DRAWN): {what}.',
+                                           f'/// {len(off)} frames {DRAWN_STEP_MS} ms apart: {len(off) * DRAWN_STEP_MS / 1000:.1f} s. Offsets from {lo} to {hi}.'])
+    print(f'{name:12} drawn {len(off) * DRAWN_STEP_MS / 1000:5.1f} s  lo {lo} hi {hi}', file=sys.stderr)
+out.append('/// The clips drawn by hand, with no recording behind them.')
+out.append('pub const DRAWN: [&str; ' + str(len(DRAWN)) + '] = [' + ', '.join(f'"{n}"' for n in DRAWN) + '];')
+out.append('')
 out.append('/// Every clip there is.')
 out.append('pub const ALL: [&Clip; ' + str(len(names)) + '] = [' + ', '.join('&' + c for c in names) + '];')
 out.append('')

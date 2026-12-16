@@ -9430,7 +9430,7 @@ const MOOD_MOST_MS: u64 = 2 * 60 * 1_000;
 /// does (docs/body.md's tables). A clip with no saying here is refused, so
 /// one added to the body is never played unsaid; a test holds every clip
 /// to one.
-const GESTURES: [(&str, &str); 20] = [
+const GESTURES: [(&str, &str); 23] = [
     ("nod", "nods"),
     ("headshake", "shakes its head"),
     ("greeting", "lifts its head and arm in a greeting"),
@@ -9451,6 +9451,9 @@ const GESTURES: [(&str, &str); 20] = [
     ("dance_hype", "dances fast with its whole body"),
     ("dance_waltz", "leans in a slow waltz"),
     ("dance_jazz", "bobs its head in a jazz dance"),
+    ("listening", "leans in to listen"),
+    ("scared", "flinches back, trembling"),
+    ("thinking", "looks up and aside, thinking"),
 ];
 
 /// A gesture as the person hears it, if a made skill may name it: one of
@@ -9466,12 +9469,17 @@ fn gesture_said(name: &str) -> Option<&'static str> {
         .map(|(_, said)| *said)
 }
 
+/// Gestures the body has and a made skill is not told of, on purpose: the
+/// make-skill prompt has no room; the owner decides whether made skills may
+/// name them. Each still has its saying, so one named anyway is said as it is.
+const NOT_OFFERED: [&str; 3] = ["listening", "scared", "thinking"];
+
 /// The gestures a made skill may name, for the making model:
 /// "nod, headshake, …".
 pub fn gesture_names() -> String {
     GESTURES
         .iter()
-        .filter(|(name, _)| gesture_said(name).is_some())
+        .filter(|(name, _)| gesture_said(name).is_some() && !NOT_OFFERED.contains(name))
         .map(|(name, _)| *name)
         .collect::<Vec<_>>()
         .join(", ")
@@ -17228,6 +17236,23 @@ light = { colour = "green", level = 3, for = "20s" }
         );
     }
 
+    /// The make-skill prompt has no room for them (its rules are held under
+    /// `MOST_RULES_BYTES`, the agents' limit), so `listening`, `scared` and
+    /// `thinking` are left out of what the making model is told, on purpose,
+    /// until the prompt's owner decides; each keeps its saying.
+    #[test]
+    fn three_body_gestures_are_left_out_of_the_prompt_on_purpose() {
+        assert_eq!(NOT_OFFERED, ["listening", "scared", "thinking"]);
+        for name in NOT_OFFERED {
+            assert!(pai_body::clips::named(name).is_some(), "{name} is a clip");
+            assert!(gesture_said(name).is_some(), "{name} keeps its saying");
+            assert!(
+                !gesture_names().split(", ").any(|offered| offered == name),
+                "{name} is not offered to the making model"
+            );
+        }
+    }
+
     /// Every gesture pai-skills plays for a skill (the body's clips but
     /// `idle`) has a saying, one a step; a name the body hasn't, `idle`, or
     /// a table of clips is refused.
@@ -17241,7 +17266,12 @@ light = { colour = "green", level = 3, for = "20s" }
         for name in &clips {
             assert!(gesture_said(name).is_some(), "{name} has no saying");
         }
-        assert_eq!(gesture_names(), clips.join(", "));
+        let offered: Vec<&str> = clips
+            .iter()
+            .copied()
+            .filter(|name| !NOT_OFFERED.contains(name))
+            .collect();
+        assert_eq!(gesture_names(), offered.join(", "));
         let presence = "topic = \"room/presence\"\nfield = \"someone\"\nequals = true\n";
         let said = |gesture: &str| {
             plainly_with(
