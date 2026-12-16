@@ -7682,7 +7682,7 @@ the same code for both writers.
   before. A gateway agent's make folder (OpenClaw, `put_for_gateway`) also
   holds `format.md`, this build's whole `docs/skill-format.md`
   (`pai_tasks::skill_make::FORMAT`), `sdk.md`, the lamp's whole Python
-  SDK reference (`skill_make::SDK`, `sdk/python/README.md`, so a skill's
+  SDK reference (`skill_make::SDK`, `crates/tasks/script-helper/README.md`, so a skill's
   code may use any of its calls), and `examples/`, eleven complete skills
   (`MAKE_EXAMPLES`, from `crates/tasks/src/make_examples/`: a light and a
   say on its asks, a gesture and a say on a sitting, a coin flip in code,

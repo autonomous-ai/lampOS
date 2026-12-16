@@ -3986,7 +3986,7 @@ cả hai người viết.
   kỹ năng của agent gateway (OpenClaw, `put_for_gateway`) còn có
   `format.md`, toàn bộ `docs/skill-format.md` của bản build này
   (`pai_tasks::skill_make::FORMAT`), `sdk.md`, toàn bộ tài liệu SDK
-  Python của đèn (`skill_make::SDK`, `sdk/python/README.md`, để code của
+  Python của đèn (`skill_make::SDK`, `crates/tasks/script-helper/README.md`, để code của
   kỹ năng dùng được mọi hàm), và `examples/`, mười một kỹ năng hoàn chỉnh
   (`MAKE_EXAMPLES`, từ `crates/tasks/src/make_examples/`: đèn và câu nói
   theo `asks`, cử chỉ và câu nói khi ngồi lâu, tung đồng xu bằng code, câu

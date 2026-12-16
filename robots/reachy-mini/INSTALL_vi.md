@@ -16,7 +16,7 @@ và trình điều khiển rpicam. Không dùng bản chỉ dành cho Lamp.
   cùng các mô hình. Trình cài chỉ kiểm tra ngưỡng tối thiểu 2 GiB.
 - Chuẩn bị thư mục tin cậy chứa `lamp-update`, `lamp-bus` arm64 và `wheels/`.
   Trên máy Debian 13 arm64 tương ứng, từ thư mục gốc của kho mã, chạy
-  `python3 -m pip wheel -w wheels ./os/sdk/python reachy-mini==1.16.0 numpy scipy`.
+  `python3 -m pip wheel -w wheels reachy-mini==1.16.0 numpy scipy`.
   Lấy khóa công khai từ nguồn độc lập.
 - Để dùng cử chỉ ghi sẵn, lưu thư viện cảm xúc Pollen vào bộ nhớ đệm
   Hugging Face tại `/opt/lampOS/robots/reachy-mini/huggingface` cho tài khoản

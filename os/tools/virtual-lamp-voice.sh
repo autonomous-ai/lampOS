@@ -9,13 +9,13 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."          # the lampOS folder
 [ "$(uname -s)" = Linux ] || { echo "virtual-lamp-voice: Linux only (on a Mac use the container)" >&2; exit 2; }
 command -v node >/dev/null || { echo "virtual-lamp-voice: node is needed (version 20 or newer)" >&2; exit 2; }
-# The twin's page server imports the SDK's `ws`: a checkout that never ran `npm install` has no sdk/js/node_modules/ws, and the
+# The twin's page server imports the SDK's `ws`: a checkout that never ran `npm install` has no tools/sim-control/node_modules/ws, and the
 # start would end on "Cannot find module 'ws'" after it said "Starting". Said and installed here, before the long build.
-if [ ! -d sdk/js/node_modules/ws ]; then
-  command -v npm >/dev/null || { echo "virtual-lamp-voice: sdk/js/node_modules/ws is missing and npm is not installed (install npm, then run: npm install --prefix sdk/js)" >&2; exit 2; }
-  echo "installing the SDK's dependencies (npm install --prefix sdk/js; once)..."
-  npm install --prefix sdk/js --no-audit --no-fund --loglevel=error >&2 || { echo "virtual-lamp-voice: npm install --prefix sdk/js failed (no network?); run it by hand, then start again" >&2; exit 2; }
-  [ -d sdk/js/node_modules/ws ] || { echo "virtual-lamp-voice: npm install ran but sdk/js/node_modules/ws is still missing" >&2; exit 2; }
+if [ ! -d tools/sim-control/node_modules/ws ]; then
+  command -v npm >/dev/null || { echo "virtual-lamp-voice: tools/sim-control/node_modules/ws is missing and npm is not installed (install npm, then run: npm install --prefix tools/sim-control)" >&2; exit 2; }
+  echo "installing the SDK's dependencies (npm install --prefix tools/sim-control; once)..."
+  npm install --prefix tools/sim-control --no-audit --no-fund --loglevel=error >&2 || { echo "virtual-lamp-voice: npm install --prefix tools/sim-control failed (no network?); run it by hand, then start again" >&2; exit 2; }
+  [ -d tools/sim-control/node_modules/ws ] || { echo "virtual-lamp-voice: npm install ran but tools/sim-control/node_modules/ws is still missing" >&2; exit 2; }
 fi
 BIN="$PWD/target/release"
 if [ "${BUILD:-yes}" != no ]; then
@@ -34,4 +34,4 @@ if ! "$BIN/lamp-sim" voice-keys 2>&1 | grep -c '^relay\.key: set' >/dev/null; th
 fi
 echo
 echo "Starting. Open the page it prints, allow the microphone, and speak; the lamp answers through the page."
-exec node sdk/js/examples/twin/try.js --lamp-sim "$BIN/lamp-sim" --bin-dir "$BIN" --page-audio --controls --real-voice=second "$@"
+exec node tools/sim-control/examples/twin/try.js --lamp-sim "$BIN/lamp-sim" --bin-dir "$BIN" --page-audio --controls --real-voice=second "$@"

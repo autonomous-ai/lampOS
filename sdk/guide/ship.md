@@ -9,12 +9,12 @@ sign-up for outside developers yet (these tools cannot make one).
 |---|---|---|
 | Check it | `pai app check my-app` | Works: no account, no lamp, no network. |
 | Pack it | `pai app pack my-app` | Works the same way: writes `my-app-1.0.0.tar`, unsigned. |
-| Run it on your own lamp | `lamp app push my-app` | No account. Needs the [SDK](../../os/sdk/python/README.md#install) (its command is `lamp`), developer access turned on in the phone app and a pairing with `skills`. Still marked in development. With no lamp, [`lamp fake`](../../os/sdk/python/README.md#try-it-with-the-fake-lamp-no-lamp-needed) takes the push and answers `pushed, running`, but only keeps the package: it never runs your code. `pai sim` and the virtual lamp take no app push. |
+| Run it on your own lamp | `lamp app push my-app` | No account. Needs the [SDK](../../os/crates/tasks/script-helper/README.md#install) (its command is `lamp`), developer access turned on in the phone app and a pairing with `skills`. Still marked in development. With no lamp, [`lamp fake`](../../os/crates/tasks/script-helper/README.md#try-it-with-the-fake-lamp-no-lamp-needed) takes the push and answers `pushed, running`, but only keeps the package: it never runs your code. `pai sim` and the virtual lamp take no app push. |
 | Send it to the Store | `pai app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
 **Program or app?** A program uses `import pai`: try it on either lamp; `pai deploy` is real-only.
-An app uses the [SDK](../../os/sdk/python/README.md#install) (`lampos`): on a lamp `import pai` fails,
+An app uses the [SDK](../../os/crates/tasks/script-helper/README.md#install) (`lampos`): on a lamp `import pai` fails,
 though `pai app check` passes it.
 
 ## Your app's folder
@@ -77,4 +77,4 @@ parse is a warning; it does not judge what your code does (an `os.system` call p
 your app runs as its own unprivileged user). Nothing is `pip install`ed for your app: put the pure
 Python code it needs in `src/`.
 
-Every field and Store command is in the SDK's [Publish your app](../../os/sdk/python/README.md#publish-your-app).
+Every field and Store command is in the SDK's [Publish your app](../../os/crates/tasks/script-helper/README.md#publish-your-app).

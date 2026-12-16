@@ -6567,7 +6567,7 @@ pub const SCRIPT_DOESNT_PARSE: &str = "its code isn't Python that parses";
 
 /// How a made skill's code reaches the lamp, told the making model
 /// (`make_skill_local`) and a repair of code that didn't parse: the lamp's
-/// own `lampos` SDK on the lamp (`sdk/python`), as a run's script imports
+/// own `lampos` SDK on the lamp (`crates/tasks/script-helper`), as a run's script imports
 /// it, its calls named as they are, so no module or keyword is guessed
 /// (lamp-9adf, 13 Nov: `from lamp import light` and
 /// `light.set_light(..., for="59s")`).

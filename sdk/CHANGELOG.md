@@ -10,7 +10,7 @@ which version first has a thing.
 the lamp's is older.
 
 **An app's `min_build`** (in `app.json`) is the oldest lamp build your app runs on, not something the
-kit needs: see [Publish your app](../os/sdk/python/README.md#publish-your-app).
+kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#publish-your-app).
 
 | You want | First published kit |
 |---|---|

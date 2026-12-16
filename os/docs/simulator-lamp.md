@@ -100,7 +100,7 @@ base to head, fits in a 0.45 m box). Nothing new needs modelling.
   the repo with copies in both SDKs). Rule: bone.quaternion = rest_quat * axisAngle(axis,
   sign*(deg - zero_deg)). The viewer does NO limiting, easing or clamping: the numbers come
   from the body, so ranges, speed, acceleration and refusals are the body's.
-- Reuse, don't rebuild: `os/sdk/js/examples/twin/` (eighth's #4564) already is
+- Reuse, don't rebuild: `os/tools/sim-control/examples/twin/` (eighth's #4564) already is
   this viewer: a three.js page that loads lamp.glb, applies the rule above from the SDK's
   `body.state` event (12.5/s, eased in the page), shows the light's colour as a glow, has joint
   sliders that send `joints` under a body lease, a "Calibrate" panel that sets each joint's zero
@@ -260,7 +260,7 @@ skills, and no camera, microphone or speaker unless `--grants` asks. The code an
 a file (`pair.mjs` mints one with the lamp's own `lamp-sim code`; the smoke checks they are not in the container's output). The page itself pairs by itself, as the
 lamp's own viewer. The lamp's sockets and bus
 stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `LAMP_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
-On a Linux computer without a container, `tools/virtual-lamp-voice.sh` starts the lamp with the real voice in one command. It needs node 20 or newer; on a checkout with no `sdk/js/node_modules/ws` it first runs `npm install --prefix sdk/js` (once, needs npm and the network), and stops with a line saying what to run if it cannot.
+On a Linux computer without a container, `tools/virtual-lamp-voice.sh` starts the lamp with the real voice in one command. It needs node 20 or newer; on a checkout with no `tools/sim-control/node_modules/ws` it first runs `npm install --prefix sdk/js` (once, needs npm and the network), and stops with a line saying what to run if it cannot.
 
 The real voice runs in the container too, for a computer with no build of its own (a Mac runs it natively too, with the browser as microphone and speaker: no host microphone, no systemd): the image holds
 `lamp-voice` (release, with `sim-paths`: take a look below) and `lamp-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
@@ -410,7 +410,7 @@ is a sim bug (or a recorded, listed difference).
    made portable (a change to lamp-body, which is not ours) or the body core in `lamp-sim` on
    our own `BusPort`. Which do you want?
 2. (Answered: yes.) May we add a simulated servo bus as a small crate (no change to lamp-body for the Linux path)?
-3. The view is the existing JS twin (sdk/js/examples/twin, eighth's #4564); our additions go to it, upstream. OK, and is a new JS tool folder for the launcher/vendored three.js acceptable?
+3. The view is the existing JS twin (tools/sim-control/examples/twin, eighth's #4564); our additions go to it, upstream. OK, and is a new JS tool folder for the launcher/vendored three.js acceptable?
 4. Where does it live: os/crates/sim + os/tools/sim-viewer?
 5. Camera/mic capture: ffmpeg child process (one path for Linux/macOS/Windows, needs ffmpeg
    installed) or native (V4L2 / AVFoundation / MediaFoundation, more code)? v1 suggestion: ffmpeg.

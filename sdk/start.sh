@@ -91,8 +91,8 @@ main() {
         # One line, so that nvm is loaded into the terminal it is pasted in and node is found there.
         echo '  To get it in this terminal: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . ~/.nvm/nvm.sh && nvm install 22'
     fi
-    sdk=https://github.com/autonomous-ai/physical-ai/blob/main/os/sdk/python/README.md#install
-    [ -z "$checkout" ] || sdk="${source%/sdk/python}/os/sdk/python/README.md"
+    sdk=https://github.com/autonomous-ai/physical-ai/blob/main/os/crates/tasks/script-helper/README.md#install
+    [ -z "$checkout" ] || sdk="${source%/sdk/python}/os/crates/tasks/script-helper/README.md"
     echo "An app that runs on the lamp (lamp app push)? It needs the SDK too: $sdk"
     # A script can't set the terminal's environment: the one line to paste, said last.
     # pai's folder, and uv's (the README's line for Python runs uv), where the terminal has neither.

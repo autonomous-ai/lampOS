@@ -9,10 +9,10 @@
 #   2. If they are not there, builds them ONCE, in a checkout of its own (`~/.cache/lampos-virtual/src`), so changing the branch of your
 #      own checkout while it builds cannot break it. The first build takes about 25 minutes on 4 jobs (lamp-control pulls in the voice
 #      crate); later starts take seconds. Rust comes from rustup (https://rustup.rs): the pinned toolchain installs itself.
-#   3. Runs `node sdk/js/examples/twin/try.js` on them: one URL, printed once; Ctrl-C stops and cleans up.
+#   3. Runs `node tools/sim-control/examples/twin/try.js` on them: one URL, printed once; Ctrl-C stops and cleans up.
 #
 # A prebuilt folder skips the build: `LAMPOS_VIRTUAL_BIN=DIR tools/virtual-lamp.sh` (DIR holds lamp-sim, lamp-body, lamp-control, lamp-skills built
-# for this machine). Every other argument goes to try.js (see the top of sdk/js/examples/twin/try.js).
+# for this machine). Every other argument goes to try.js (see the top of tools/sim-control/examples/twin/try.js).
 # `tools/virtual-lamp.sh pair [--name NAME] [--grants a,b]` prints a fresh pairing code for a program of yours (one line: the command a real lamp takes),
 # for the lamp that is running; the start prints one too. They are shown in this terminal only, never written to a file or a log.
 # Linux only for now: the real lamp-body runs only there.
@@ -123,4 +123,4 @@ case "$body" in sim) ;; mujoco)
 *) echo "virtual-lamp: --body is sim or mujoco" >&2; exit 2 ;;
 esac
 echo "virtual-lamp: starting (camera and microphone stay off unless you gave --camera / --microphone)"
-exec node "$here/sdk/js/examples/twin/try.js" --lamp-sim "$bin/lamp-sim" --bin-dir "$bin" ${extra[@]+"${extra[@]}"} "$@"
+exec node "$here/tools/sim-control/examples/twin/try.js" --lamp-sim "$bin/lamp-sim" --bin-dir "$bin" ${extra[@]+"${extra[@]}"} "$@"

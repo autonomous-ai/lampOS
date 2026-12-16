@@ -3,7 +3,7 @@
 Hồ sơ Reachy Mini đặt `program` trong bảng `[body]` thành
 `/opt/lampOS/robots/reachy-mini/body/main.py`. Chạy chương trình thay cho
 tiến trình điều khiển qua cổng nối tiếp. Dùng Python 3.11 trở lên với
-`os/sdk/python`, NumPy, SciPy và `reachy-mini==1.16.0`. Đặt `lamp-bus`
+NumPy, SciPy và `reachy-mini==1.16.0`. Đặt `lamp-bus`
 trong PATH của dịch vụ. Cần có trình nền Pollen trên máy, quyền truy cập
 bus của người dùng lampos và thư mục `/run/lampos-body`. Dùng dịch vụ
 kiểu simple, khởi động lại khi lỗi và tắt watchdog. Dịch vụ cài đặt quản lý
@@ -18,7 +18,7 @@ việc bàn giao camera và âm thanh. Chương trình chỉ điều khiển chu
 | `/run/lampos-body/mood.sock` | Nhận tên cử chỉ từ kỹ năng và SDK, ví dụ `{"gesture":"nod"}`. Báo began, over hoặc dropped trên `body/gesture`. |
 
 Bốn tiến trình `lamp-bus tap` nhận tin ngay cả khi robot đang chuyển động.
-Không cần bật cầu nối cho nhà phát triển. SDK kiểm tra định dạng tên cử chỉ.
+Không cần bật cầu nối cho nhà phát triển. Body kiểm tra định dạng tên cử chỉ.
 Tải trước [các bản ghi của Pollen](https://huggingface.co/datasets/pollen-robotics/reachy-mini-emotions-library)
 vào bộ nhớ đệm Hugging Face của tài khoản dịch vụ. Khi thiếu dữ liệu, các tư
 thế thông thường vẫn hoạt động. Robot bỏ qua yêu cầu khi bận, khi không tìm

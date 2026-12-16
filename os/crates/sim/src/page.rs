@@ -39,7 +39,7 @@ pub const PORT: u16 = 8764;
 const INDEX: &str = include_str!("page/index.html");
 const SCRIPT: &str = include_str!("page/page.js");
 /// The try-it page's own sound code, so there is one copy.
-const AUDIO: &str = include_str!("../../../sdk/js/examples/twin/audio.js");
+const AUDIO: &str = include_str!("audio.mjs");
 /// The largest message a page may send: its microphone comes 100 ms (3200 bytes) at a time.
 const MOST_IN: usize = 8 * 1024;
 /// What waits for a page that does not read: past it, sound is dropped.

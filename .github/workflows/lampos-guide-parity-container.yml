@@ -12,7 +12,8 @@ on:
     branches: [lamp-voice, main]
     paths:
       - 'sdk/**'
-      - 'os/sdk/**'
+      - 'os/crates/tasks/script-helper/**'
+      - 'os/tools/sim-control/**'
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'
       # The virtual lamp itself (lamp-sim): #10272 changed it, this check never ran, and every train after it failed

@@ -13,7 +13,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, call, patch
 
 import numpy as np
-from lampos import schema
 from scipy.spatial.transform import Rotation
 
 import main
@@ -125,7 +124,10 @@ class Motion(unittest.TestCase):
             self.assertIsNone(main.request(raw))
 
     def test_sdk_names_and_rotation_limit(self):
-        self.assertFalse(set(schema.gestures()) - MOVES.keys())
+        path = Path(__file__).resolve().parents[3] / "os/docs/control.schema.json"
+        gesture = json.loads(path.read_text())["$defs"]["gesture"]
+        self.assertEqual(gesture["pattern"], main.GESTURE_PATTERN)
+        self.assertFalse(set(gesture["examples"]) - MOVES.keys())
         self.assertEqual(MOVES["nod"], "yes1")
         self.assertAlmostEqual(peak_head_dps(clip(10)), 500)
         reversed_time = clip(1)

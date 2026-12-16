@@ -1,11 +1,11 @@
-// `pair`: a fresh pairing code for a program on this computer, in the command a REAL lamp takes (sdk/js/README.md, `lamp pair`):
+// `pair`: a fresh pairing code for a program on this computer, in the command a REAL lamp takes (tools/sim-control/README.md, `lamp pair`):
 //   node pair.mjs [--name NAME] [--grants a,b]       (tools/virtual-lamp.sh pair, tools/virtual-lamp-docker.sh pair)
 // The line is the only thing on stdout, one line, so it copies and pastes; the note goes to stderr. The code and pin are shown to whoever ran this and
 // nowhere else: not logged, not written to a file. The default grants are "Add a computer"'s (no camera, microphone or speaker: ask with --grants).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { PAIR_GRANTS, PAIR_VALID_MS, mintPairing, pairingLine } from '../../sdk/js/examples/twin/virtual-lamp.js';
+import { PAIR_GRANTS, PAIR_VALID_MS, mintPairing, pairingLine } from '../../tools/sim-control/examples/twin/virtual-lamp.js';
 
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };

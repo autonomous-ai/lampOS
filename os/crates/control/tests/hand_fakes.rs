@@ -1,6 +1,6 @@
 //! The SDKs' fake lamps tell the same `hand` events as watch.rs for the same
-//! `humans/hands/tracked` track (sdk/python/src/lampos/testing.py
-//! `hand_events`, sdk/js/src/testing.js `handEvents`, and their tests'
+//! `humans/hands/tracked` track (crates/tasks/script-helper/src/lampos/testing.py
+//! `hand_events`, tools/sim-control/src/testing.js `handEvents`, and their tests'
 //! `FIXED_TRACK` and `FIXED_EVENTS`): so a program tried on a fake lamp
 //! hears what a lamp says.
 

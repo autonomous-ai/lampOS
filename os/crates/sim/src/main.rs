@@ -1154,11 +1154,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let agent_coming = agent.as_ref().and_then(|plan| plan.coming());
     let mut agent_parts: Vec<Child> = Vec::new();
     if let Some(plan) = agent {
-        if let Some(pair) = plan.pairing(dir, &bin, &listen) {
-            // Not in `threads`: it ends once paired, and an ended one ends the lamp.
-            drop(spawn_named("agent pairing", pair));
-        }
-        agent_parts = plan.start(dir, &pai_sim::tasks::folder(dir), &bus_root, &boot_id)?;
+        agent_parts = plan.start(
+            dir,
+            &pai_sim::tasks::folder(dir),
+            &bus_root,
+            &boot_id,
+            kit_port,
+        )?;
         eprintln!(
             "lamp-sim: --agent: OpenClaw is starting, with no command or file tool (logs in {})",
             dir.join("agent").display()

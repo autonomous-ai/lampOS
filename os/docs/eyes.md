@@ -4056,7 +4056,7 @@ with the known face's id the eyes keep beside the known file
   runs at 25 frames a second with 4 buffers whoever reads it
   (`pai_eyes::CAMERA_FPS`, `CAMERA_BUFFERS`, #10152; about 21 a second
   reached lamp-control through the eyes' frames socket before #10152,
-  sdk/GUIDE.md). With it on, a frame that comes
+  sdk/README.md). With it on, a frame that comes
   while no line is heard is only taken from the camera, never decoded for
   this. While the voice hears a line and one or two faces are near, every
   frame gives each a 112 x 112 grey crop, cut as Light-ASD's own

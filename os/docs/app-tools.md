@@ -485,7 +485,7 @@ Migrate's part.
   and route, and the SDK tests the app's stop phrases against ordinary
   sentences ("Keeping the app's flow when the model is small", rules 3
   and 4).
-- [sdk/GUIDE.md](../sdk/GUIDE.md) gets the new op, event, limit and refusal
+- [sdk/README.md](../../sdk/README.md) gets the new op, event, limit and refusal
   in the pull request that builds them, as the repo's rule asks.
 
 ## Gym Coach 2.0, the first app on it

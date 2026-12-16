@@ -28,7 +28,7 @@ IP="$(hostname -i | awk '{print $1}')"
 # --remote on. Nothing beyond this computer's loopback can reach the door (the launcher publishes it on 127.0.0.1 only), and the camera and the
 # microphone stay own-network-only in lamp-control whatever this says.
 export LAMP_CONTROL_REMOTE=on
-SIM=/opt/lampos/lampOS/sdk/js/examples/twin
+SIM=/opt/lampos/lampOS/tools/sim-control/examples/twin
 # The MuJoCo body renders in software (OSMesa/llvmpipe) and its numpy/BLAS start a thread per CPU: on a small Docker VM that is every CPU, 100 or more threads, and the voice's capture loop
 # waits behind them (stalls past the privacy reading's 50 ms, then "reference RecoveryExhausted", a restart). One thread each for the maths, two for the renderer, and the body 19 nicer than
 # the voice (`--render-nice`, unless you gave your own): the render is slower under load, the voice and its capture stay on time.
@@ -246,42 +246,31 @@ if [ "${#agent[@]}" -gt 0 ]; then
     [ -e "$OC/state/openclaw.json" ] || ( umask 077; printf '{"gateway":{"mode":"local","bind":"loopback","port":18789,"auth":{"mode":"token","token":"%s"}}}\n' "$(cat "$OC/gateway-token")" > "$OC/state/openclaw.json" )
     # An earlier run's token is in a kept state folder's config: it is this run's token that the file and the config must agree on.
     sed -i "s/\"token\": *\"[0-9a-f]*\"/\"token\":\"$(cat "$OC/gateway-token")\"/" "$OC/state/openclaw.json"
-    # OpenClaw keeps one MCP runtime (one lamp-mcp, one connection to the door) per SESSION until the gateway stops (mcp.sessionIdleTtlMs unset or 0): a session
-    # per run filled the door's 4 connections per peer after 3 runs. A minute idle, and its lamp-mcp ends (stdin closed) and lets go of the door.
-    # The lamp's say, light and look for OpenClaw: lamp-mcp (Python venv) as an MCP server in openclaw.json, on a pairing of its own. The pairing is minted here by the
-    # same pair.mjs a person's program uses, with the grants a say/light/look agent needs and NO camera, microphone or speaker; its code and pin go straight to
-    # `lamp pair` and are never printed or written, and the paired home is private (0700, in the lamp's own private folder, gone with the container's run).
-    MCPHOME="$PRIV/oc-mcp"; mkdir -p -m 700 "$MCPHOME"
-    # lamp-control takes a minute to be ready to mint a code after the lamp's socket is there: asked again (up to a minute) as the launcher's own pairing is.
-    # The page pairs itself once the lamp is up, and lamp-control keeps ONE pending code: a code asked for in that moment is undone, so the whole step (a code, then `lamp pair` with it) is tried
-    # again, up to 30 times, until one takes.
-    pairok=no
-    for _ in $(seq 1 30); do
-      pairline="$(node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name openclaw --grants speak,speech,light,body,look 2>/dev/null)" && [ -n "$pairline" ] || { pairline=""; sleep 1; continue; }
-      read -r -a pairwords <<< "$pairline"; pairwords[0]=/opt/lampmcp-venv/bin/lamp
-      if LAMPOS_HOME="$MCPHOME" "${pairwords[@]}" >/dev/null 2>&1; then pairok=yes; break; fi
-      sleep 2
-    done
-    if [ "$pairok" = yes ]; then
-        node -e 'const fs=require("fs"),f=process.argv[1],c=JSON.parse(fs.readFileSync(f,"utf8"));
-          c.mcp=c.mcp||{};c.mcp.sessionIdleTtlMs=60000;c.mcp.servers=c.mcp.servers||{};c.mcp.servers.lamp={command:"/opt/lampmcp-venv/bin/lamp-mcp",args:["--home",process.argv[2]]};
-          c.tools=c.tools||{};c.tools.toolSearch={enabled:false};fs.writeFileSync(f,JSON.stringify(c,null,2)+"\n",{mode:0o600});' "$OC/state/openclaw.json" "$MCPHOME" \
-          || echo "lamp-container: openclaw.json could not take the lamp-mcp entry" >&2
-        # The lamp's guidance for the agent (its AGENTS.md in the work folder lamp-tasks gives it): said once, kept when it is there already.
-        WORK=/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp; mkdir -p -m 700 "$WORK"
-        if ! grep -qs 'lamp-mcp: the lamp' "$WORK/AGENTS.md"; then
-          cat >> "$WORK/AGENTS.md" <<'EOF'
-
-## The lamp (lamp-mcp: the lamp's body here)
-You are the lamp's brain; the lamp's body is reached through the MCP tools of the `lamp` server:
-- To say something out loud, call `lamp__lamp_say` with the words. There is no speech provider for the `tts` tool: never use it.
-- To light the ring, call `lamp__lamp_light` (colour, level, for_ms). To look somewhere, call `lamp__lamp_look` (yaw and pitch in degrees, or at face/ahead).
-- A call answered "taken" means the lamp says or does it once the person isn't talking: do not retry in a loop.
-- Do small, natural things, only what the task asks: never move, light up or speak on your own.
-EOF
-        fi
-    else echo "lamp-container: the lamp-mcp pairing did not take: OpenClaw has no lamp tools" >&2; fi
-    unset pairline pairwords
+    # A reused state folder must lose the old paired server even with --no-kit.
+    kit_agent=off
+    if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then kit_agent=on; fi
+    WORK=/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp
+    mkdir -p -m 700 "$WORK"
+    node - "$OC/state/openclaw.json" "$kit_agent" "$WORK/AGENTS.md" <<'JS'
+const fs = require("fs");
+const [, , file, kit, guide] = process.argv;
+const config = JSON.parse(fs.readFileSync(file, "utf8"));
+let text = fs.existsSync(guide) ? fs.readFileSync(guide, "utf8") : "";
+text = text.replace(/\n## The lamp \(lamp-mcp: the lamp's body here\)[\s\S]*?never move, light up or speak on your own\.\n/g, "");
+if (config.mcp?.servers) delete config.mcp.servers.lamp;
+if (kit === "on") {
+  config.mcp ??= {};
+  config.mcp.sessionIdleTtlMs = 60000;
+  config.mcp.servers ??= {};
+  config.mcp.servers.lamp = {command: "/opt/lampmcp-venv/bin/lamp-mcp", args: ["--robot", "127.0.0.1:8765", "--allow-actions"]};
+  config.tools ??= {};
+  config.tools.deny = [...new Set([...(config.tools.deny || []), "lamp__lamp_upload_sound", "lamp__lamp_skill_remove", "lamp__lamp_volume"])];
+  config.tools.toolSearch = {enabled:false};
+  text += "\n## The lamp (lamp-mcp: the lamp's body here)\nUse lamp__lamp_say for speech, lamp__lamp_light for the ring and lamp__lamp_gesture for a named gesture. Do only what the task asks, never move, light up or speak on your own.\n";
+}
+fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n", {mode:0o600});
+if (text || fs.existsSync(guide)) fs.writeFileSync(guide, text, {mode:0o600});
+JS
     # The forwarder keeps its local token in /var/lib/lampos-cloud/hermes-token (made at its first start); OpenClaw's lampos provider takes it as LAMP_HERMES_TOKEN.
     for _ in $(seq 1 100); do [ -s /var/lib/lampos-cloud/hermes-token ] && break; sleep 0.2; done
     # The host's time zone (the launcher's -e TZ): OpenClaw answers "what time is it" in agents.defaults.userTimezone, else in the process's own zone, and `env -i` below
