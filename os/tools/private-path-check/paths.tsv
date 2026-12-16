@@ -49,7 +49,7 @@
 /run/pai-eyes/present	moved	who: eyes/near (#10353)
 /run/pai-eyes/request.sock	moved	who: never served (the eyes answer on who.sock), gone from the code (#10534)
 /run/pai-eyes/sight.jpg	moved	camera: every reader takes camera/image, and the eyes write no sight file; the per-lamp units dropped it too (#10669; the PM's c7719145864)
-/run/pai-eyes/who.sock	moved	who: every caller asks the eyes on the bus (eyes/who, eyes/known, eyes/photo), the socket gone (#10152)
+/run/pai-eyes/who.sock	move	who
 /run/pai-gateway-bin	own	a folder
 /run/pai-gateway-bin/skill-start	own	one program's own
 /run/pai-keeper-restart	own	a folder

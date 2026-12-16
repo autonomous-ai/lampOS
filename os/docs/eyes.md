@@ -2149,10 +2149,12 @@ moves onto the bus. The eyes answer every ask that was a who socket line
 on the bus's private service `eyes/who` (`pai_msgs/EyesWho`,
 `pai_msgs::known::WHO_SERVICE`; [bus.md](bus.md), "Private calls"), with
 `PAI_BUS=on` (the product's): the line, as JSON, is the call's body, and
-the answer is the reply's. **The who socket is gone**
-(`/run/pai-eyes/who.sock` in `paths.tsv`, `moved`): every caller asks
-on the bus, the product's units pass no `--who-socket`, and an older
-unit's is taken once and ignored, with one journal line.
+the answer is the reply's. **The who socket is gone**: every caller asks
+on the bus, and the eyes bind no socket. `--who-socket` is taken once and
+ignored, with one journal line; the product's unit still passes it for one
+build, since an older pai-eyes will not start with the recogniser and
+without it ([updates.md](updates.md)). Its row in `paths.tsv` becomes
+`moved` when the units' words for it go, a build later.
 
 - **Who may call.** The bus takes a call only from the parts that ask
   anything here, as the kernel names each call's sender

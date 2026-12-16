@@ -227,11 +227,9 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // day-lines switches from the product unit; the lamp-4ace unit is
         // unchanged. #10529 group 5 (#11513) drops `PAI_MEMORY_OVERALL_SPAN`,
         // product only.
-        // #10152 then sets PAI_EYES_WHO_SOCKET to eyes/who, with its comment:
-        // the voice is given eyes, asked on its bus.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "4ca89a344672c937163df32646fce4459419283aeccc79ee3aa167e98c899023",
+            "a6ed52e5bd8d77a06dd1aacbfe0d0201598274e5fc0edf5ebb5ff554f585327e",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. Pin the mapped 21233 unit and its
@@ -242,7 +240,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         )),
         "lamp-4ace/pai-voice.service" => Some((
             "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
-            "b2b27984bba47282d2ba70fd6e6beb8ad1f3191a50dd9bdcd8edbc55c5d6b387",
+            "dd0f0154a30e4dfe5fedb498f49692466482341ab356aa787fe38f661492247e",
         )),
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle, and
@@ -490,17 +488,11 @@ const EDITED: &[(&str, &str, &str)] = &[
         " -/run/pai-eyes-kept -/var/lib/pai-control",
     ),
     // #10152, the eyes' who socket gone: every caller asks the eyes on the bus
-    // (eyes/who, eyes/known). pai-eyes takes an old line's --who-socket once
-    // and ignores it; the voice is told it has eyes by PAI_EYES_WHO_SOCKET
-    // set (eyes/who, as PAI_EYES_PERMIT_SOCKET names its topic: its units'
-    // reviewed bytes are pinned in `installed_digests`); pai-cloud and
-    // pai-skills read nothing for them. lamp-4ace's pinned eyes take the
-    // recogniser, people and socket together, so its unit drops all three.
-    (
-        "product/pai-eyes.service",
-        " --who-socket /run/pai-eyes/who.sock",
-        "",
-    ),
+    // (eyes/who, eyes/known), and pai-cloud and pai-skills read nothing
+    // for them, so their lines go. pai-eyes' --who-socket and the voice's
+    // PAI_EYES_WHO_SOCKET stay one build: an older pai-eyes will not start
+    // with the recogniser and no --who-socket, and a newer one takes the flag
+    // once and ignores it.
     (
         "product/pai-cloud.service",
         "Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
@@ -514,30 +506,6 @@ const EDITED: &[(&str, &str, &str)] = &[
          # the eyes take it from this unit as lampos alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
          # line, as an older pai-skills ignores it.\n\
          Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
-        "",
-    ),
-    (
-        "lamp-4ace/pai-eyes.service",
-        " --recogniser /opt/pai/eyes/face_recognition_sface_2021dec.onnx --people /var/lib/pai-eyes/people.json --who-socket /run/pai-eyes/who.sock",
-        "",
-    ),
-    (
-        "lamp-4ace/pai-eyes.service",
-        "# The prints of people who asked the lamp to remember their face, and nobody else's (lampOS/docs/eyes.md, \"Who is there\").\n",
-        "# The prints of people who asked the lamp to remember their face, and nobody else's (lampOS/docs/eyes.md, \"Who is there\"),\n\
-         # remembered no more here: the who socket is gone (#10152), and with the pinned bee4cb54 the recogniser, the\n\
-         # people's file and that socket go together, so 4ace remembers no face until its eyes binary takes them alone.\n",
-    ),
-    (
-        "lamp-4ace/pai-skills.service",
-        "# PAI_EYES_WHO_SOCKET: the eyes' who socket, asked who is known for the person a hello is asked for (one\n\
-         # an hour each), as the product unit; an older binary ignores it. The eyes answer pai-skills.service run as\n\
-         # lampos alone (#10152), so here, as orangepi, they refuse it and nobody is known.\n",
-        "",
-    ),
-    (
-        "lamp-4ace/pai-skills.service",
-        "Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
         "",
     ),
 ];

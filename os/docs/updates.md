@@ -100,16 +100,14 @@ is no longer made (its write fails) and is told the photo could not be
 handed on.
 
 The eyes' who socket is gone (#10152): every caller asks the eyes on the
-bus. `pai-eyes` (the product's) drops `--who-socket`, which a newer
-binary takes once and ignores; lamp-4ace's drops it with `--recogniser` and
-`--people`, since its pinned eyes take the three together (it remembers no
-face until that binary is replaced). The voice's units keep
-`PAI_EYES_WHO_SOCKET` set, now to `eyes/who` (set: the voice is given
-eyes, as `PAI_EYES_PERMIT_SOCKET` names its topic); pai-cloud's and
-pai-skills' lines for it go, as nothing reads them. An older voice on a
-newer unit finds no socket at `eyes/who` and knows nobody; an older
-pai-eyes on a newer unit refuses to start without `--who-socket` if it
-has the recogniser: one build apart, as above.
+bus. `pai-cloud.service` and `pai-skills.service` (the product's) drop
+`PAI_EYES_WHO_SOCKET` and its comment, as nothing reads them now; an
+older pai-cloud or pai-skills on a newer unit knows nobody. pai-eyes'
+`--who-socket` and the voice's `PAI_EYES_WHO_SOCKET` stay for one build:
+an older pai-eyes will not start with the recogniser and without the
+flag, and a newer one takes it once and ignores it; the voice reads the
+variable as its on-switch alone. lamp-4ace's units stay as they are: its
+pinned binaries take them.
 
 The product units `pai-eyes.service` and `pai-npu.service` each add `,gaze`
 to `PAI_EYES_NPU` and a comment (#10797). The test applies just those edits

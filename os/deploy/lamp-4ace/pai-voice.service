@@ -166,9 +166,8 @@ Environment=PAI_BODY_MOOD_SOCKET=/run/pai-body/mood.sock
 # And tell the eyes (pai-eyes.service) they may look, while the microphone is permitted.
 Environment=PAI_EYES_PERMIT_SOCKET=/run/pai-eyes/permit.sock
 # Remembering a face when asked, and the name told with what a known person says and with a skill's note
-# (lampOS/docs/eyes.md, "Who is there"), asked on the bus (eyes/who, eyes/known; #10152): set, this voice is
-# given eyes. Until then the eyes' who socket's path; 4ace's pinned eyes remember no face now.
-Environment=PAI_EYES_WHO_SOCKET=eyes/who
+# (lampOS/docs/eyes.md, "Who is there"); the eyes' known file is beside this socket.
+Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 # Take a look's picture is a camera/image frame the voice keeps itself (#10242), and the eyes keep no
 # sight file (#10152): no file of the eyes' is named here, as in the product unit (#10669, the PM's
 # c7719145864).
