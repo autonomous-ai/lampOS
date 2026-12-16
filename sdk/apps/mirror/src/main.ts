@@ -10,6 +10,7 @@
 // It talks to the bridge at the page's own address, or at ?lamp=host:port (link.ts), and reconnects by itself.
 
 import './style.css';
+import { simulatedRoom } from './senses.ts';
 import { Link, type Channel, type LinkState } from './link.ts';
 import { LiveLamp } from './lamp.ts';
 import { Listening, Player } from './listen.ts';
@@ -40,6 +41,7 @@ const url = /^wss?:\/\//i.test(address) ? address : `${window.location.protocol 
 // ?lamp= naming one is not tried, and says why, with a link to that lamp's own Mirror (address.ts).
 const foreign = foreignTo(window.location, asked.get('lamp'));
 const link = new Link(url, { refused: foreign ?? undefined });
+const showRoom = simulatedRoom(link, $('#sim-room'));
 
 const addressBox = $<HTMLInputElement>('#address');
 addressBox.value = address;
@@ -108,6 +110,7 @@ link.onState = (state) => {
     if (readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
   }
   showState(state);
+  showRoom(state.phase === 'open' && link.info?.name === 'simulated lamp-bridge');
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
   voiceState.textContent = 'voice';
