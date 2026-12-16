@@ -9,11 +9,18 @@
 //!   is read.
 //! - `{"op":"status"}` → what the service has (`Service::status`).
 //!
-//! The socket is in the service's own runtime folder (0700, `lampos`'s), so
-//! only pai-control and the lamp's own parts reach it; an app reaches
-//! `pose` only through pai-control, whose grant check comes first.
+//! The socket is in the service's own runtime folder (0700, `pai`'s), and
+//! a connection is taken only from pai-control, `pai-control.service` run
+//! as this service's own user, as the kernel names the connector
+//! ([`control_only`]: `SO_PEERCRED` and its pid's cgroup, as `faces`' check
+//! names the eyes). Any other is closed before its line is read, counted and
+//! said once in the journal by its unit and uid (#10152). So an app reaches
+//! `pose` only through pai-control, whose grant, local-only and privacy
+//! checks come first, and the `client` a rate is kept by is pai-control's
+//! paired computer, never an asker's own pick.
 use crate::service::{Conditions, Service};
 use base64::{Engine, engine::general_purpose::STANDARD};
+use pai_ipc::caller::Caller;
 use pai_msgs::{BoardHeat, HeatLevel};
 use serde_json::{Value, json};
 use std::{
@@ -22,7 +29,7 @@ use std::{
     path::Path,
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -43,6 +50,75 @@ pub const BUSY_RETRY: Duration = Duration::from_millis(100);
 const MOST_TOLD_BUSY: usize = 8;
 /// The longest client name taken.
 pub(crate) const MOST_CLIENT: usize = 64;
+
+/// The one unit the socket takes a connection from, run as this service's
+/// own user (`pai`, `deploy/product/pai-control.service`): pai-control,
+/// which sends on an app's `pose`.
+pub const CONTROL_UNIT: &str = "pai-control.service";
+/// Callers refused that are said in the journal, each once by unit and uid:
+/// past this many, a refusal is counted only.
+pub const REFUSED_SAID: usize = 16;
+
+/// Who a connection's peer is: on a lamp the kernel's naming of it
+/// ([`pai_ipc::caller::of_stream`]); a test's own.
+pub type Resolve = Arc<dyn Fn(&UnixStream) -> Option<Caller> + Send + Sync>;
+
+/// The socket's caller check: each connection's peer named by `resolve`,
+/// and taken only if it is [`CONTROL_UNIT`] run as `uid` ([`control_may`]).
+/// The refusals are counted here.
+#[derive(Clone)]
+pub struct Callers {
+    resolve: Resolve,
+    uid: Option<u32>,
+    refused: Arc<AtomicU64>,
+}
+
+impl Callers {
+    /// The check, with each peer named by `resolve`.
+    pub fn new(resolve: Resolve, uid: Option<u32>) -> Self {
+        Self {
+            resolve,
+            uid,
+            refused: Arc::default(),
+        }
+    }
+
+    /// Connections refused so far.
+    pub fn refused(&self) -> u64 {
+        self.refused.load(Ordering::Relaxed)
+    }
+}
+
+/// Only `pai-control.service` run as `uid`, as the kernel names the
+/// connector by `SO_PEERCRED` and its pid's cgroup: the product's check, as
+/// [`crate::faces::eyes_only`] is the faces socket's.
+pub fn control_only(uid: Option<u32>) -> Callers {
+    Callers::new(Arc::new(pai_ipc::caller::of_stream), uid)
+}
+
+/// Whether `caller`, as the kernel names it, may ask: [`CONTROL_UNIT`] run
+/// as `uid`, both, never one alone. Another unit as the same user (pai-skills,
+/// pai-cloud, pai-tasks' agents, a transient `systemd-run --uid=pai`),
+/// pai-control's unit as another user, root, a login shell, a connector
+/// whose unit could not be read (gone before it was, or not a system
+/// service), and one the kernel named nothing of (off Linux) may not.
+pub fn control_may(caller: Option<&Caller>, uid: Option<u32>) -> bool {
+    pai_ipc::caller::is_unit_as(caller, uid, CONTROL_UNIT)
+}
+
+/// The journal's line for the first connection refused from a caller: its
+/// unit and uid, and the count so far. Names and numbers only; nothing of
+/// what it would have sent.
+pub fn refused_line(unit: Option<&str>, uid: Option<u32>, refused: u64) -> String {
+    let from = match (unit, uid) {
+        (_, None) => "a caller the kernel did not name".to_owned(),
+        (Some(unit), Some(uid)) => format!("{unit} as uid {uid}"),
+        (None, Some(uid)) => format!("no system service as uid {uid}"),
+    };
+    format!(
+        "npu.sock: a connection from {from} refused: only {CONTROL_UNIT} as pai-npu's own user may ask ({refused} refused so far)"
+    )
+}
 
 /// The answer to one line.
 pub fn answer(
@@ -121,14 +197,16 @@ pub fn apps_tick(service: &Arc<Service>, apps: &Path, now: Instant) -> bool {
     uses
 }
 
-/// Serves `listener` until the process ends: each asker on a thread of its
-/// own, at most [`MOST_AT_ONCE`]; past that each is answered `busy`.
+/// Serves `listener` until the process ends, to the askers `callers` takes
+/// ([`control_only`] on a lamp): each on a thread of its own, at most
+/// [`MOST_AT_ONCE`]; past that each is answered `busy`.
 pub fn serve(
     listener: UnixListener,
     service: Arc<Service>,
     conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
+    callers: Callers,
 ) {
-    serve_within(listener, service, conditions, WAIT);
+    serve_within(listener, service, conditions, callers, WAIT);
 }
 
 /// [`serve`], with `wait` for [`WAIT`].
@@ -136,12 +214,34 @@ pub fn serve_within(
     listener: UnixListener,
     service: Arc<Service>,
     conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
+    callers: Callers,
     wait: Duration,
 ) {
     let at_once = Arc::new(AtomicUsize::new(0));
     let told_busy = Arc::new(AtomicUsize::new(0));
+    // The callers refused that the journal has said, by unit and uid.
+    let mut said: Vec<(Option<String>, Option<u32>)> = Vec::new();
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
+        // Who asks, before a byte is read or a place taken: anyone but
+        // pai-control is closed unanswered.
+        let caller = (callers.resolve)(&stream);
+        if !control_may(caller.as_ref(), callers.uid) {
+            let count = callers.refused.fetch_add(1, Ordering::Relaxed) + 1;
+            let sender = (
+                caller.as_ref().and_then(|caller| caller.unit.clone()),
+                caller.as_ref().map(|caller| caller.uid),
+            );
+            if said.len() < REFUSED_SAID && !said.contains(&sender) {
+                eprintln!(
+                    "[pai-npu] {}",
+                    refused_line(sender.0.as_deref(), sender.1, count)
+                );
+                said.push(sender);
+            }
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+            continue;
+        }
         if at_once.fetch_add(1, Ordering::SeqCst) >= MOST_AT_ONCE {
             at_once.fetch_sub(1, Ordering::SeqCst);
             if told_busy.fetch_add(1, Ordering::SeqCst) >= MOST_TOLD_BUSY {

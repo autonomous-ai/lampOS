@@ -21,8 +21,10 @@
 //! lamp (`pai_npu::print_check`), for a comparison with the CPU's prints.
 //!
 //! `pai-npu pose`: asks a running service for one JPEG's pose, and
-//! `pai-npu status` for what it has: for a person at the lamp, through
-//! the same socket pai-control uses.
+//! `pai-npu status` for what it has, through the socket pai-control uses.
+//! The service answers pai-control alone (`serve::control_only`): from the
+//! lamp's shell they are answered only when run in pai-control's cgroup as
+//! pai (docs/npu.md, "Ops and answers"); otherwise they say no answer.
 use pai_npu::{
     BOARD, SOCKET, STATE, SWITCH, faces,
     model::{self, Source, Store},
@@ -281,7 +283,10 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             }
         }
     });
-    serve::serve(listener, service, conditions);
+    // npu.sock's callers: pai-control.service as this service's own user
+    // alone, as the kernel names each (#10152).
+    let callers = serve::control_only(Some(rustix::process::geteuid().as_raw()));
+    serve::serve(listener, service, conditions, callers);
     Ok(())
 }
 
@@ -473,11 +478,22 @@ fn ask_command(command: &str, args: &[String]) -> Result<(), String> {
     };
     let mut stream =
         UnixStream::connect(&socket).map_err(|error| format!("{}: {error}", socket.display()))?;
-    writeln!(stream, "{line}").map_err(|error| error.to_string())?;
+    // A caller the service doesn't take is closed before its line is read:
+    // its write may be cut short, and its answer is none.
+    let wrote = writeln!(stream, "{line}");
     let mut answer = String::new();
-    BufReader::new(stream)
-        .read_line(&mut answer)
-        .map_err(|error| error.to_string())?;
+    let read = BufReader::new(stream).read_line(&mut answer);
+    if answer.trim().is_empty() {
+        let why = match (wrote, read) {
+            (Err(error), _) | (_, Err(error)) => format!(" ({error})"),
+            _ => String::new(),
+        };
+        return Err(format!(
+            "{}: no answer{why}: it answers only {} run as pai-npu's own user (docs/npu.md, \"Ops and answers\")",
+            socket.display(),
+            serve::CONTROL_UNIT
+        ));
+    }
     print!("{answer}");
     Ok(())
 }

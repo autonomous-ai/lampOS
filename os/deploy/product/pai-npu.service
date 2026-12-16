@@ -20,8 +20,8 @@ Type=simple
 # and rules are its row in docs/switches.md.
 Environment=PAI_NPU=on
 # As lampos, the user pai-control and the eyes run as: its socket's folder below is lampos's with no
-# group or other access, so only the lamp's own parts reach it; an app reaches `pose` only through
-# pai-control's grant check.
+# group or other access, and pai-npu takes npu.sock's connections from pai-control.service as pai
+# alone (#10152, docs/npu.md), so an app reaches `pose` only through pai-control's grant check.
 User=pai
 Group=pai
 # /dev/vipcore is the `video` group's (0660, the image's 99-lamp-device.rules, #7972); only that device is

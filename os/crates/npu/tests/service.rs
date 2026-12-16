@@ -240,6 +240,9 @@ fn a_bad_signature_leaves_nothing_and_answers_unavailable() {
     let t = Instant::now();
     assert_eq!(rig.pose("c_1", t, OPEN)["code"], "preparing");
     rig.run_jobs();
+    // A fetch's wait runs on the real clock from its failure: the asks
+    // after it are dated from just past it, however slow this host.
+    let failed = Instant::now();
     let answer = rig.pose("c_1", t + Duration::from_secs(1), OPEN);
     assert_eq!(answer["code"], "unavailable", "{answer}");
     assert!(answer["retry_ms"].as_u64().unwrap() > 0);
@@ -252,7 +255,7 @@ fn a_bad_signature_leaves_nothing_and_answers_unavailable() {
     assert!(rig.kept_files().is_empty(), "{:?}", rig.kept_files());
     assert_eq!(rig.fake.loads.load(std::sync::atomic::Ordering::SeqCst), 0);
     // After the wait it is fetched again, and fails again, waiting longer.
-    let later = t + Duration::from_secs(31);
+    let later = failed + Duration::from_secs(31);
     assert_eq!(rig.pose("c_1", later, OPEN)["code"], "preparing");
     rig.run_jobs();
     assert_eq!(
@@ -605,6 +608,9 @@ fn a_model_the_npu_refused_is_never_fetched_again_but_a_new_one_is() {
     let later = t + Duration::from_secs(32);
     assert_eq!(rig.pose("c_1", later, OPEN)["code"], "preparing");
     rig.run_jobs();
+    // A fetch's wait runs on the real clock from its failure: the asks
+    // after it are dated from just past it, however slow this host.
+    let failed = Instant::now();
     assert_eq!(rig.shelf.asked(), 5);
     let again = rig.pose("c_1", later + Duration::from_secs(1), OPEN);
     assert_eq!(again["code"], "unavailable", "{again}");
@@ -612,14 +618,13 @@ fn a_model_the_npu_refused_is_never_fetched_again_but_a_new_one_is() {
         again["why"].as_str().unwrap().contains("refused"),
         "{again}"
     );
-    // The wait doubled: 60 s from the refusal (a fetch's wait runs on
-    // the real clock, here about `t`), not 30 s.
-    let soon = t + Duration::from_secs(50);
+    // The wait doubled: 60 s from that fetch, not 30 s.
+    let soon = failed + Duration::from_secs(50);
     assert_eq!(rig.pose("c_1", soon, OPEN)["code"], "unavailable");
     assert_eq!(rig.run_jobs(), 0);
     // A re-converted model: fetched whole at the next try.
     rig.shelve(&rig.key.clone(), b"a re-converted model", "movenet");
-    let next = t + Duration::from_secs(62);
+    let next = failed + Duration::from_secs(62);
     assert_eq!(rig.pose("c_1", next, OPEN)["code"], "preparing");
     rig.run_jobs();
     assert_eq!(rig.shelf.asked(), 8);
@@ -900,7 +905,7 @@ fn the_socket_says_busy_past_its_limit_and_holds_one_deadline_per_ask() {
     let service = rig.service.clone();
     let wait = Duration::from_millis(400);
     std::thread::spawn(move || {
-        serve::serve_within(listener, service, Arc::new(|| OPEN), wait);
+        serve::serve_within(listener, service, Arc::new(|| OPEN), as_control(), wait);
     });
     // Eight that say nothing hold every place.
     let held: Vec<UnixStream> = (0..serve::MOST_AT_ONCE)
@@ -935,4 +940,229 @@ fn the_socket_says_busy_past_its_limit_and_holds_one_deadline_per_ask() {
         "answered after {:?}: {answer}",
         started.elapsed()
     );
+}
+
+/// pai-control's product cgroup line (`deploy/product/pai-control.service`).
+const CONTROL_CGROUP: &str = "0::/pai.slice/pai-parts.slice/pai-control.service\n";
+/// The user the product's pai-npu and pai-control run as, in these tests.
+const PAI: u32 = 990;
+
+/// A test's resolver: every peer named as the unit `cgroup` names, as `uid`.
+fn named(cgroup: &'static str, uid: u32) -> serve::Resolve {
+    Arc::new(move |_| {
+        Some(pai_ipc::caller::Caller {
+            pid: 7,
+            uid,
+            unit: pai_ipc::caller::unit_of(cgroup),
+        })
+    })
+}
+
+/// The socket's own check, with every peer named pai-control as pai.
+fn as_control() -> serve::Callers {
+    serve::Callers::new(named(CONTROL_CGROUP, PAI), Some(PAI))
+}
+
+/// `rig`'s service on a socket in `dir`, to the callers `callers` takes.
+fn served(rig: &Rig, dir: &Path, callers: serve::Callers) -> std::path::PathBuf {
+    let socket = dir.join("npu.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let service = rig.service.clone();
+    std::thread::spawn(move || {
+        serve::serve_within(
+            listener,
+            service,
+            Arc::new(|| OPEN),
+            callers,
+            Duration::from_secs(2),
+        );
+    });
+    socket
+}
+
+/// One line asked on `socket`: its answer, or `None` when it was closed
+/// unanswered.
+fn ask(socket: &Path, line: &str) -> Option<Value> {
+    use std::io::{BufRead, BufReader};
+    let mut stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
+    // macOS refuses the option on a socket its peer has shut already (a
+    // refused caller): its read then ends at once anyway.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    // A refused caller may find its write cut short: its answer is read all
+    // the same.
+    let _ = writeln!(stream, "{line}");
+    let mut answer = String::new();
+    let _ = BufReader::new(&stream).read_line(&mut answer);
+    (!answer.trim().is_empty()).then(|| serde_json::from_str(answer.trim_end()).unwrap())
+}
+
+/// Who may ask npu.sock (#10152): pai-control.service as pai-npu's own
+/// user, both, as the kernel names it; nobody else.
+#[test]
+fn only_lamp_control_as_lamp_npus_own_user_may_ask() {
+    let caller = |uid, cgroup: &str| pai_ipc::caller::Caller {
+        pid: 812,
+        uid,
+        unit: pai_ipc::caller::unit_of(cgroup),
+    };
+    let pai = Some(PAI);
+    for cgroup in [
+        CONTROL_CGROUP,
+        "0::/pai.slice/pai-parts.slice/pai-control.service/worker\n",
+        "0::/system.slice/pai-control.service\n",
+        "1:name=systemd:/pai.slice/pai-parts.slice/pai-control.service\n",
+    ] {
+        assert!(
+            serve::control_may(Some(&caller(PAI, cgroup)), pai),
+            "{cgroup}"
+        );
+    }
+    for (uid, cgroup, why) in [
+        (
+            PAI,
+            "0::/pai.slice/pai-parts.slice/pai-skills.service\n",
+            "another part as pai",
+        ),
+        (
+            PAI,
+            "0::/pai.slice/pai-parts.slice/pai-eyes.service\n",
+            "the eyes, which ask faces.sock",
+        ),
+        (
+            PAI,
+            "0::/system.slice/next-npucheck-probe-1.service\n",
+            "a transient systemd-run --uid=pai",
+        ),
+        (
+            PAI,
+            "0::/user.slice/user-990.slice/user@990.service/app.slice/pai-control.service\n",
+            "a user's own unit of that name",
+        ),
+        (
+            PAI,
+            "0::/user.slice/user-990.slice/session-3.scope\n",
+            "a login shell as pai",
+        ),
+        (PAI, "", "a caller gone before its unit was read"),
+        (0, CONTROL_CGROUP, "pai-control's unit as root"),
+        (1000, CONTROL_CGROUP, "pai-control's unit as another user"),
+        (
+            0,
+            "0::/user.slice/user-0.slice/session-1.scope\n",
+            "root's shell",
+        ),
+    ] {
+        assert!(
+            !serve::control_may(Some(&caller(uid, cgroup)), pai),
+            "{why}"
+        );
+    }
+    assert!(
+        !serve::control_may(None, pai),
+        "a caller the kernel did not name"
+    );
+    assert!(
+        !serve::control_may(Some(&caller(PAI, CONTROL_CGROUP)), None),
+        "pai-npu's own user unknown"
+    );
+}
+
+#[test]
+fn a_refused_caller_is_said_by_unit_and_uid_only() {
+    assert_eq!(
+        serve::refused_line(Some("next-npucheck-probe-1.service"), Some(990), 1),
+        "npu.sock: a connection from next-npucheck-probe-1.service as uid 990 refused: only pai-control.service as pai-npu's own user may ask (1 refused so far)"
+    );
+    assert_eq!(
+        serve::refused_line(None, Some(0), 3),
+        "npu.sock: a connection from no system service as uid 0 refused: only pai-control.service as pai-npu's own user may ask (3 refused so far)"
+    );
+    assert_eq!(
+        serve::refused_line(None, None, 4),
+        "npu.sock: a connection from a caller the kernel did not name refused: only pai-control.service as pai-npu's own user may ask (4 refused so far)"
+    );
+}
+
+/// Through the socket's accept: anyone but pai-control is closed before
+/// its line is read, unanswered and counted, and its `pose` never runs;
+/// pai-control as pai is answered both ops, as before.
+#[test]
+fn the_socket_answers_lamp_control_alone_and_closes_anyone_else_unanswered() {
+    let rig = Rig::new(fake_movenet(), true);
+    rig.shelve(&rig.key.clone(), b"a model's bytes", "movenet");
+    // The model fetched and kept, so a pose let through would run. The
+    // setup ask is a second back, past every heat's rate limit: the
+    // socket's asks below, on the real clock, are never `busy` behind it
+    // however fast this host runs them.
+    let setup = Instant::now()
+        .checked_sub(Duration::from_secs(1))
+        .expect("a clock a second old");
+    assert_eq!(rig.pose("c_0", setup, OPEN)["code"], "preparing");
+    assert_eq!(rig.run_jobs(), 1);
+    let runs = || rig.fake.runs.load(std::sync::atomic::Ordering::SeqCst);
+    let pose =
+        json!({"op": "pose", "client": "c_1", "jpeg": STANDARD.encode(jpeg(64, 48))}).to_string();
+    let status = r#"{"op":"status"}"#;
+    let refused: [(serve::Resolve, &str); 6] = [
+        (
+            named("0::/pai.slice/pai-parts.slice/pai-skills.service\n", PAI),
+            "another part as pai",
+        ),
+        (
+            named("0::/system.slice/next-npucheck-probe-1.service\n", PAI),
+            "a transient unit as pai",
+        ),
+        (named(CONTROL_CGROUP, 0), "pai-control's unit as root"),
+        (
+            named(
+                "0::/user.slice/user-990.slice/user@990.service/app.slice/pai-control.service\n",
+                PAI,
+            ),
+            "a user's own unit of that name",
+        ),
+        (named("", PAI), "a caller whose unit could not be read"),
+        (Arc::new(|_| None), "a caller the kernel did not name"),
+    ];
+    for (k, (resolve, why)) in refused.into_iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let callers = serve::Callers::new(resolve, Some(PAI));
+        let socket = served(&rig, dir.path(), callers.clone());
+        assert_eq!(ask(&socket, status), None, "{why}: status answered");
+        assert_eq!(ask(&socket, &pose), None, "{why}: pose answered");
+        assert_eq!(callers.refused(), 2, "{why} ({k})");
+    }
+    assert_eq!(runs(), 0, "a refused pose ran");
+    // pai-control.service as pai: both answered, nothing refused.
+    let dir = tempfile::tempdir().unwrap();
+    let callers = as_control();
+    let socket = served(&rig, dir.path(), callers.clone());
+    let answer = ask(&socket, status).expect("pai-control's status answered");
+    assert_eq!(answer["pose"]["state"], "ready", "{answer}");
+    let answer = ask(&socket, &pose).expect("pai-control's pose answered");
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(
+        answer["pose"]["keypoints"].as_array().map(Vec::len),
+        Some(17)
+    );
+    assert_eq!(runs(), 1);
+    assert_eq!(callers.refused(), 0);
+}
+
+/// The product's check on the socket's accept, the peer named by the
+/// kernel: this test process is not pai-control.service (off Linux no unit
+/// is named at all), so it is closed unanswered even as pai-npu's own
+/// user. Without the check at accept, it would be answered.
+#[test]
+fn the_products_check_closes_a_caller_that_is_not_lamp_control() {
+    let rig = Rig::new(fake_movenet(), false);
+    let dir = tempfile::tempdir().unwrap();
+    let me = rustix::process::geteuid().as_raw();
+    let callers = serve::control_only(Some(me));
+    let socket = served(&rig, dir.path(), callers.clone());
+    assert_eq!(ask(&socket, r#"{"op":"status"}"#), None);
+    assert_eq!(callers.refused(), 1);
+    // The same service, its peers named pai-control: answered.
+    let dir = tempfile::tempdir().unwrap();
+    let socket = served(&rig, dir.path(), as_control());
+    assert!(ask(&socket, r#"{"op":"status"}"#).is_some());
 }
