@@ -79,7 +79,8 @@ process.exit(0);
 docker rm -f "$NAME" >/dev/null 2>&1
 docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e LAMP_SIM_SPEAKER=silent -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run (no key)"
 for _ in $(seq 1 90); do pai ls --topics >/dev/null 2>&1 && break; sleep 1; done
-out=$(pai call apps/deploy '{"name":"hi","files":{"main.py":"aW1wb3J0IGxhbXAKcHJpbnQoImhpIikK"}}' 2>&1) || fail "apps/deploy on a keyless lamp: $out"
+program=$(printf 'import pai\nprint("hi")\n' | base64) || fail "could not encode the test program"
+out=$(pai call apps/deploy "{\"name\":\"hi\",\"files\":{\"main.py\":\"$program\"}}" 2>&1) || fail "apps/deploy on a keyless lamp: $out"
 sleep 3
 out=$(pai call apps/logs '{"name":"hi"}' 2>&1) && case "$out" in *hi*) ;; *) false;; esac || fail "the deployed program did not run: $out"
 echo "smoke: with no key a program was deployed and ran"
