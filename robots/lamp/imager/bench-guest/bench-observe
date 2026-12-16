@@ -11,6 +11,12 @@ test "$(findmnt -n -o SOURCE -T /var/lib)" = /dev/vda
 test "$VERSION_CODENAME" = bookworm
 test "$(systemctl --version | awk 'NR==1 {print $2}')" = 252
 echo BENCH:bookworm-252-ext4
+if [[ -e /run/bench-i2c ]]; then
+    test "$(cat /run/bench-i2c)" = loaded
+    test "$(cat /sys/class/i2c-adapter/i2c-0/name)" = "SMBus stub driver"
+    test -c /dev/i2c-0
+    echo BENCH:i2c-stub-0
+fi
 mkdir -p /media/seed
 mount -t iso9660 -o ro,nodev,nosuid /dev/vdb /media/seed
 bash /media/seed/check.sh

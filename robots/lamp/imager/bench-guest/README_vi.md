@@ -26,3 +26,20 @@ chờ hệ thống sẵn sàng và kiểm tra trạng thái kích hoạt. Máy t
 Yêu cầu mã thoát thành công và đủ ba dấu xác nhận theo thứ tự. Chế độ control còn yêu cầu BENCH:control-20876 trước khi kết thúc. Giữ kín nhật ký, đặt thời
 hạn từ bên ngoài. Khi giả lập, dùng tham số nhân trong boot.sh, hvc0, vda
 ghi được, vdb chỉ đọc, không có mạng. Chỉ tính lần chạy ARM64 trực tiếp.
+
+## Bus 0 trên máy thử
+
+Khi thử chuyển đổi, truyền tệp `i2c-stub.ko` chưa nén từ gói tin cậy
+đúng phiên bản nhân làm đối số thứ ba cho prepare-initrd.sh. Nhân cần
+hỗ trợ I2C và thiết bị ký tự I2C. Initrd cần insmod hoặc kmod. Dùng hai
+đối số khi cần đối chứng không có bộ điều hợp. Mô-đun chỉ nằm trong initrd.
+Bộ điều hợp giả lập dùng địa chỉ 0x03 và không cấp số liệu cho Air hay
+Controls. Phải thấy `BENCH:i2c-stub-0` trong nhật ký và xác nhận dịch vụ
+air-clock gốc kết thúc thành công ở chế độ normal.
+
+Mac 3 dùng gói Ubuntu ARM64 5.15.0-208.218. Chạy các lệnh trong
+[hướng dẫn tiếng Anh](README.md#bus-0-on-the-stock-bench), kiểm tra cả
+hai mã SHA-256 và dừng ngay nếu xảy ra lỗi. Với nhân khác, dùng gói
+tương ứng của bản phân phối và xác minh độc lập mã băm của gói.
+Dùng bench-i2c-initrd ở cả hai chế độ control và normal. Vẫn phải kiểm tra
+cảm biến thật trên thiết bị.
