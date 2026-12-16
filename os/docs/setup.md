@@ -407,7 +407,9 @@ pai-setup reset-now`). That unit, in this order:
    keys, is removed whole, and so is the Hermes a pin bump cut off before
    its rename left staged (`/var/lib/pai-hermes.new`,
    `hermes_install::STAGE`, with the person's state carried into it,
-   #9305), and so are OpenClaw's staged trees beside its
+   #9305). Reset also removes `/var/lib/pai-openclaw.old` because an install
+   can move an entire previous home there, including sessions and credentials.
+   It removes OpenClaw's staged trees beside its
    home, each only when there (#7771): the next install's
    `/var/lib/pai-openclaw.next`, an interrupted switch's
    `/var/lib/pai-openclaw.interrupted` and its receipt

@@ -149,8 +149,6 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
-Khi đặt lại, hệ thống dừng các dịch vụ trợ giúp `pai-setup-*` và `pai-skills-manage`, xóa ứng dụng ở `/opt/pai/apps`, trạng thái ở `/var/lib/pai-apps-state`, gói tạm ở `/var/lib/pai-apps-staging` và dọn thư mục thật `/run/lampos-bus` mà `/run/pai-bus` trỏ tới.
-
 Trình cài đặt ghi trang thiết lập và kế hoạch đặt lại vào `/etc/pai/setup`.
 Cả hai dùng dấu `/var/lib/pai-setup/done`. Khi đặt lại, hệ thống dừng
 `pai.target` trước khi xóa dữ liệu ở các kho mới. Trong lúc chuyển đổi,
@@ -165,6 +163,11 @@ bản thu hồi, bản tạm và khóa phục hồi của chủ cũ hoặc chưa
 Nếu lệnh không chạy được hoặc trả về mã khác 0, hệ thống giữ nhật ký để thử
 lại và chặn đăng ký chủ mới. Khi quay về bản thiết lập cũ thiếu bước này,
 trình cập nhật phải xử lý các bản sao trước khi giao lại quyền điều khiển.
+
+Khi đặt lại, hệ thống dừng các dịch vụ trợ giúp `pai-setup-*` và `pai-skills-manage`, xóa ứng dụng ở `/opt/pai/apps`, trạng thái ở `/var/lib/pai-apps-state`, gói tạm ở `/var/lib/pai-apps-staging` và dọn thư mục thật `/run/lampos-bus` mà `/run/pai-bus` trỏ tới.
+Hệ thống cũng xóa dữ liệu trong `/var/lib/pai-agents`, các bản Hermes
+`.old` và `.new` và các bản OpenClaw tạm. Thư mục `/var/lib/pai-openclaw.old`
+có thể chứa toàn bộ dữ liệu của chủ trước nên cũng bị xóa.
 
 Khi cài mới, tên tệp đơn vị lấy từ chính tệp nhúng. Bản đổi tên tạo tài khoản `pai` và `pai-memory`, cài
 `pai.conf` và giữ hai slice gốc của trình cập nhật. Bộ đọc kiểm tra đường dẫn

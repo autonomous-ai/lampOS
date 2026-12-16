@@ -939,9 +939,14 @@ fn walk_agents(
     ] {
         removed += usize::from(remove_whole(root, Path::new(hermes), act, steps)?);
     }
-    // OpenClaw's staged trees, whole OpenClaw homes, and the receipt
-    // beside them, each only when there (#7771).
-    for staged in [OPENCLAW_NEXT, OPENCLAW_INTERRUPTED, OPENCLAW_INTERRUPTED_ID] {
+    // Cutover can move a foreign home whole to ASIDE, including its state.
+    // Also remove the staged homes and interrupted switch receipt (#7771).
+    for staged in [
+        pai_update::openclaw_install::ASIDE,
+        OPENCLAW_NEXT,
+        OPENCLAW_INTERRUPTED,
+        OPENCLAW_INTERRUPTED_ID,
+    ] {
         removed += usize::from(remove_whole(root, Path::new(staged), act, steps)?);
     }
     let kept = Kept { root, act };

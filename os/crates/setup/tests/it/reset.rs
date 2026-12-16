@@ -1584,7 +1584,7 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 16] = [
+const KEPT_IN_CODE: [(&str, &str); 15] = [
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
     // path. The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
@@ -1631,12 +1631,6 @@ const KEPT_IN_CODE: [(&str, &str); 16] = [
         "/var/lib/pai-phonon",
         "Phonon's model and voices only, fetched from pinned commits and checked by sha256; no person data; the chosen voice is in the keys the reset wipes",
     ),
-    // OpenClaw's Node and package an install set aside; its state stays in
-    // place, forgotten with OpenClaw's folder.
-    (
-        "/var/lib/pai-openclaw.old",
-        "OpenClaw's program, set aside",
-    ),
     // Setup's first-update hold, a time, removed when that round ends.
     (
         "/var/lib/pai-setup/first-update",
@@ -1651,7 +1645,7 @@ const KEPT_IN_CODE: [(&str, &str); 16] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 12] = [
     ("/var/lib/pai-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/pai-hermes.old", "reset::forget_agents"),
@@ -1660,6 +1654,7 @@ const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
     ("/var/lib/pai-openclaw", "reset::forget_agents"),
     // OpenClaw's staged trees, whole OpenClaw homes, and an interrupted
     // switch's receipt, each removed whole (the first builder, #7771).
+    ("/var/lib/pai-openclaw.old", "reset::forget_agents"),
     ("/var/lib/pai-openclaw.next", "reset::forget_agents"),
     (
         "/var/lib/pai-openclaw.interrupted",
@@ -1722,7 +1717,32 @@ fn var_lib_constants() -> Vec<String> {
                             .chars()
                             .take_while(|c| c.is_ascii_alphanumeric() || "_.@*-/".contains(*c))
                             .collect();
-                        found.push(named.trim_end_matches(['/', '.']).to_owned());
+                        let store = named.trim_end_matches(['/', '.']);
+                        // The updater also reads the pre-rename units. Only
+                        // their two exact fallback constants refer to the
+                        // retained side. Check the migration pair and feed
+                        // its live counterpart through the normal wipe scan.
+                        let file = path.strip_prefix(&crates).unwrap().to_str().unwrap();
+                        let live = match (file, store) {
+                            ("update/src/round.rs", "/var/lib/lampOS/skills")
+                                if line.starts_with("const SKILLS_DIR:") =>
+                            {
+                                assert!(pai_update::private_stores::valid_pair(
+                                    "var/lib/lampOS/skills", "var/lib/pai/skills"
+                                ));
+                                "/var/lib/pai/skills"
+                            }
+                            ("update/src/walk.rs", "/var/lib/lampOS/voice/onboarding/progress.json")
+                                if line.starts_with("pub const PROGRESS:") =>
+                            {
+                                assert!(pai_update::private_stores::valid_pair(
+                                    "var/lib/lampOS/voice", "var/lib/pai/voice"
+                                ));
+                                "/var/lib/pai/voice/onboarding/progress.json"
+                            }
+                            _ => store,
+                        };
+                        found.push(live.to_owned());
                     }
                 }
                 before = line.to_owned();
@@ -5355,6 +5375,17 @@ fn retirement_fixture(root: &Root) -> Plan {
 const LIVE: &[&str] = &[
     "var/lib/pai-memory/a/item",
     "var/lib/pai-memory/b/item",
+    // Independent literals catch a generator that still targets the backup.
+    "var/lib/pai-agents/claude/session.jsonl",
+    "var/lib/pai-agents/codex/auth.json",
+    "var/lib/pai-hermes/.hermes/sessions/history",
+    "var/lib/pai-hermes.old/.hermes/.env",
+    "var/lib/pai-hermes.new/.hermes/sessions/history",
+    "var/lib/pai-openclaw/state/workspace/USER.md",
+    "var/lib/pai-openclaw.old/state/workspace/USER.md",
+    "var/lib/pai-openclaw.next/state/openclaw.json",
+    "var/lib/pai-openclaw.interrupted/state/openclaw.json",
+    "var/lib/pai-openclaw.interrupted-id",
     "var/lib/pai-eyes/people.json",
     "var/lib/pai-schedule/store/schedule.sqlite3",
     "etc/pai/voice/credential",
