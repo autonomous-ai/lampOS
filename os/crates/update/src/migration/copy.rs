@@ -2,8 +2,8 @@
 //! parent and recovery journal. An interrupted destination is never reused or
 //! removed here. Only a completely verified tree may be published.
 //!
-//! The accepted format is directories and singly linked regular files. Links
-//! and special files require a separate, explicitly reviewed migration rule.
+//! Only the named engine stores may also contain confined relative symlinks.
+//! Ordinary stores still require directories and singly linked regular files.
 //! Neither the paths nor the transient tree hash leave this module.
 
 use ring::digest::{Context, SHA256};
@@ -19,46 +19,97 @@ use std::{
     path::{Component, Path},
 };
 
+mod links;
+use links::Links;
+
+#[derive(Clone, Copy)]
+pub(crate) enum Store {
+    Strict,
+    Engine,
+    // Only for erasure. An archived stage can predate the current journal's
+    // slot order. Validate confinement separately inside each numbered slot.
+    Withdrawn,
+}
+
+pub(crate) fn store(old: &str) -> Store {
+    match old {
+        "var/lib/lampos-codex"
+        | "var/lib/lampos-claude"
+        | "var/lib/lampos-openclaw"
+        | "var/lib/lampos-openclaw.old"
+        | "var/lib/lampos-openclaw.next"
+        | "var/lib/lampos-openclaw.interrupted" => Store::Engine,
+        _ => Store::Strict,
+    }
+}
+
 /// Bytes for a full copy, charging logical sizes even for sparse files and
 /// rounding allocations to 4 KiB. The caller budgets journal and free reserve.
 pub fn footprint(source: &Path) -> Result<u64, String> {
-    capacity(source).map(|(bytes, _)| bytes)
+    Store::Strict.capacity(source).map(|(bytes, _)| bytes)
 }
 
-pub(super) fn capacity(source: &Path) -> Result<(u64, u64), String> {
-    scan(source, None, false)
-        .map(|tree| (tree.space, tree.inodes))
-        .map_err(|_| "cannot size a private store safely".into())
+impl Store {
+    pub(super) fn capacity(self, source: &Path) -> Result<(u64, u64), String> {
+        self.scan(source, None, false)
+            .map(|tree| (tree.space, tree.inodes))
+            .map_err(|_| "cannot size a private store safely".into())
+    }
+
+    /// Pin the initial tree even if both copies later change in the same way.
+    /// Only the keyed value can leave this module.
+    pub(crate) fn seal(
+        self,
+        path: &Path,
+        key: &ring::hmac::Key,
+    ) -> Result<(u64, ring::hmac::Tag), String> {
+        let tree = self
+            .scan(path, None, true)
+            .map_err(|_| "cannot seal private store".to_owned())?;
+        Ok((tree.space, ring::hmac::sign(key, &tree.digest)))
+    }
+
+    /// The journal uses the same store seal, encoded for its private receipt.
+    pub(super) fn receipt(self, path: &Path, secret: &[u8; 32]) -> Result<String, String> {
+        use ring::hmac;
+        let (_, tag) = self.seal(path, &hmac::Key::new(hmac::HMAC_SHA256, secret))?;
+        Ok(crate::manifest::hex(tag.as_ref()))
+    }
+
+    /// Create a new, independent copy and check both ends again from disk.
+    pub(crate) fn duplicate(self, source: &Path, destination: &Path) -> Result<(), String> {
+        distinct(source, destination)?;
+        let copied = self
+            .scan(source, Some(destination), true)
+            .map_err(|_| "private store copy failed".to_owned())?;
+        self.check(source, &copied)?;
+        self.check(destination, &copied)
+    }
+
+    fn check(self, path: &Path, expected: &Tree) -> Result<(), String> {
+        if self
+            .scan(path, None, true)
+            .is_ok_and(|got| got == *expected)
+        {
+            Ok(())
+        } else {
+            Err("private store verification failed".into())
+        }
+    }
 }
 
-/// Pin the initial tree even if both copies later change in the same way.
-/// Only the keyed value can leave this module.
-pub(crate) fn seal(path: &Path, key: &ring::hmac::Key) -> Result<(u64, ring::hmac::Tag), String> {
-    let tree = scan(path, None, true).map_err(|_| "cannot seal private store".to_owned())?;
-    Ok((tree.space, ring::hmac::sign(key, &tree.digest)))
-}
-
-/// The journal uses the same store seal, encoded for its private receipt.
-pub(super) fn receipt(path: &Path, secret: &[u8; 32]) -> Result<String, String> {
-    use ring::hmac;
-    let (_, tag) = seal(path, &hmac::Key::new(hmac::HMAC_SHA256, secret))?;
-    Ok(crate::manifest::hex(tag.as_ref()))
-}
-
-/// Create a new, independent copy and check both ends again from disk.
+/// Copy an ordinary store without permitting any links.
 pub fn duplicate(source: &Path, destination: &Path) -> Result<(), String> {
-    distinct(source, destination)?;
-    let copied = scan(source, Some(destination), true)
-        .map_err(|_| "private store copy failed".to_owned())?;
-    check(source, &copied)?;
-    check(destination, &copied)
+    Store::Strict.duplicate(source, destination)
 }
 
 /// Compare independently opened trees, including names, owners and permissions.
 pub fn verify(source: &Path, destination: &Path) -> Result<(), String> {
     distinct(source, destination)?;
-    let original = scan(source, None, true).map_err(|_| "cannot check private store".to_owned())?;
-    check(destination, &original)
+    let original = Store::Strict
+        .scan(source, None, true)
+        .map_err(|_| "cannot check private store".to_owned())?;
+    Store::Strict.check(destination, &original)
 }
 
 fn distinct(a: &Path, b: &Path) -> Result<(), String> {
@@ -66,14 +117,6 @@ fn distinct(a: &Path, b: &Path) -> Result<(), String> {
         return Err("private store paths overlap".into());
     }
     Ok(())
-}
-
-fn check(path: &Path, expected: &Tree) -> Result<(), String> {
-    if scan(path, None, true).is_ok_and(|got| got == *expected) {
-        Ok(())
-    } else {
-        Err("private store verification failed".into())
-    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -84,6 +127,7 @@ struct Tree {
 }
 
 struct Walk {
+    links: Option<Links>,
     space: u64,
     inodes: u64,
     hash: Context,
@@ -94,34 +138,40 @@ fn invalid() -> io::Error {
     io::Error::other("unverifiable private store")
 }
 
-fn scan(path: &Path, destination: Option<&Path>, read_data: bool) -> io::Result<Tree> {
-    let (parent, name) = location(path)?;
-    let target = destination.map(location).transpose()?;
-    let mut walk = Walk {
-        space: 0,
-        inodes: 0,
-        hash: Context::new(&SHA256),
-        read_data,
-    };
-    walk.visit(
-        &parent,
-        name,
-        target.as_ref().map(|(dir, leaf)| (dir, *leaf)),
-        0,
-    )?;
-    if let Some((parent, _)) = target {
-        parent.sync_all()?;
+impl Store {
+    fn scan(self, path: &Path, destination: Option<&Path>, read_data: bool) -> io::Result<Tree> {
+        let (parent, name) = location(path)?;
+        let target = destination.map(location).transpose()?;
+        let mut walk = Walk {
+            links: (!matches!(self, Self::Strict)).then(Links::default),
+            space: 0,
+            inodes: 0,
+            hash: Context::new(&SHA256),
+            read_data,
+        };
+        walk.visit(
+            &parent,
+            name,
+            target.as_ref().map(|(dir, leaf)| (dir, *leaf)),
+            0,
+        )?;
+        if let Some(links) = walk.links {
+            links.check(matches!(self, Self::Withdrawn))?;
+        }
+        if let Some((parent, _)) = target {
+            parent.sync_all()?;
+        }
+        Ok(Tree {
+            space: walk.space,
+            inodes: walk.inodes,
+            digest: walk
+                .hash
+                .finish()
+                .as_ref()
+                .try_into()
+                .map_err(|_| invalid())?,
+        })
     }
-    Ok(Tree {
-        space: walk.space,
-        inodes: walk.inodes,
-        digest: walk
-            .hash
-            .finish()
-            .as_ref()
-            .try_into()
-            .map_err(|_| invalid())?,
-    })
 }
 
 // Open one component at a time. In particular, O_NOFOLLOW on the leaf alone
@@ -168,8 +218,7 @@ fn open(parent: &File, name: &OsStr, flags: OFlags, mode: Mode) -> io::Result<Fi
     Ok(file)
 }
 
-fn source(parent: &File, name: &OsStr) -> io::Result<File> {
-    let before = fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
+fn source(parent: &File, name: &OsStr, before: &fs::Stat) -> io::Result<File> {
     let flags = match FileType::from_raw_mode(before.st_mode) {
         FileType::RegularFile if before.st_nlink == 1 => OFlags::RDONLY,
         FileType::Directory => OFlags::RDONLY | OFlags::DIRECTORY,
@@ -276,7 +325,11 @@ impl Walk {
             return Err(invalid());
         }
         self.inodes = self.inodes.checked_add(1).ok_or_else(invalid)?;
-        let mut file = source(parent, name)?;
+        let before = fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)?;
+        if depth > 0 && FileType::from_raw_mode(before.st_mode) == FileType::Symlink {
+            return self.link(parent, name, target, &before);
+        }
+        let mut file = source(parent, name, &before)?;
         let meta = file.metadata()?;
         if meta.uid() == u32::MAX || meta.gid() == u32::MAX {
             return Err(invalid());
@@ -300,12 +353,18 @@ impl Walk {
             self.hash.update(&(names.len() as u64).to_le_bytes());
             for child in names {
                 self.field(child.as_bytes());
+                if let Some(links) = &mut self.links {
+                    links.path.push(&child);
+                }
                 self.visit(
                     &file,
                     &child,
                     out.as_ref().map(|p| (p, child.as_os_str())),
                     depth + 1,
                 )?;
+                if let Some(links) = &mut self.links {
+                    links.path.pop();
+                }
             }
         } else {
             self.charge(meta.len())?;
@@ -365,7 +424,7 @@ mod tests {
         write(old.join(name), &bytes).unwrap();
         disk::set_permissions(old.join(name), Permissions::from_mode(0o640)).unwrap();
         assert!(footprint(&old).unwrap() >= bytes.len() as u64);
-        assert_eq!(capacity(&old).unwrap().1, 3);
+        assert_eq!(Store::Strict.capacity(&old).unwrap().1, 3);
         duplicate(&old, &new).unwrap();
         verify(&old, &new).unwrap();
         let a = disk::metadata(old.join(name)).unwrap();
