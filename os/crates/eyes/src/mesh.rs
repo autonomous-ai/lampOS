@@ -5,6 +5,7 @@
 //! `PAI_EYES_SPEAKING=on` to that face's speaking judge.
 use crate::{
     faces::Face,
+    look_decode::Region,
     picture::{Frame, HEIGHT, Picture, WIDTH},
 };
 use sha2::{Digest, Sha256};
@@ -85,6 +86,70 @@ pub fn crop_of(picture: &Picture, frame: Option<&Frame>, face: &Face) -> Option<
     match frame {
         Some(frame) => crop_full(frame, face),
         None => crop(picture, face),
+    }
+}
+
+/// As [`crop`], read from the frame's own pixels in `region` through the
+/// picture's nearest mapping (`look_decode::Region::nearest`): the same
+/// pixels `crop` reads from a picture shrunk from the whole frame, for a
+/// region holding them all ([`footprint`], `look_decode::frame_rect`).
+pub fn crop_region(region: &Region, filled: (usize, usize), face: &Face) -> Option<Vec<f32>> {
+    crop_with(face, filled, |colour, u, v| region.nearest(colour, u, v))
+}
+
+/// As [`crop_full`], from the frame's own pixels in `region`.
+pub fn crop_full_region(region: &Region, face: &Face) -> Option<Vec<f32>> {
+    if region.frame.0 == 0 || region.frame.1 == 0 {
+        return None;
+    }
+    let face = to_frame(face, region.scale);
+    crop_with(&face, region.frame, |colour, u, v| region.at(colour, u, v))
+}
+
+/// The smallest and largest x and y [`crop`] samples for `face`, in the
+/// picture's pixels; with `full_scale` (the frame's [`Frame::scale`]), those
+/// [`crop_full`] samples, in the frame's. `None` for eyes on one point.
+pub fn footprint(face: &Face, full_scale: Option<f32>) -> Option<[f32; 4]> {
+    let face = full_scale.map_or(*face, |scale| to_frame(face, scale));
+    let (sin, cos) = eye_line(&face)?;
+    let centre = (face.x + face.width / 2.0, face.y + face.height / 2.0);
+    let side = face.width.max(face.height) * (1.0 + 2.0 * MARGIN);
+    let step = side / SIDE as f32;
+    let ends = [
+        0.5 * step - side / 2.0,
+        (SIDE as f32 - 0.5) * step - side / 2.0,
+    ];
+    let mut foot = [
+        f32::INFINITY,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+    ];
+    for p in ends {
+        for q in ends {
+            let (u, v) = (centre.0 + p * cos - q * sin, centre.1 + p * sin + q * cos);
+            foot = [
+                foot[0].min(u),
+                foot[1].min(v),
+                foot[2].max(u),
+                foot[3].max(v),
+            ];
+        }
+    }
+    Some(foot)
+}
+
+/// `face`, found in the picture, in the frame's pixels: each picture
+/// pixel's centre carried back, as [`crop_full`] carries it.
+fn to_frame(face: &Face, scale: f32) -> Face {
+    let back = |p: f32| (p + 0.5) / scale - 0.5;
+    Face {
+        x: back(face.x),
+        y: back(face.y),
+        width: face.width / scale,
+        height: face.height / scale,
+        marks: face.marks.map(|(x, y)| (back(x), back(y))),
+        ..*face
     }
 }
 

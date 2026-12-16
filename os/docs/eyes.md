@@ -55,8 +55,10 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   320 by 240 MJPG at ten frames a second.
 - It looks at the newest frame at most every 250 ms while there is a face
   to follow and for four seconds after the last one, and every 600 ms with
-  nobody there: decode the JPEG (`zune-jpeg`), put it into a 320 by 256
-  picture, run the face detector, pick one face. It was every 150 ms
+  nobody there: decode the JPEG (by libjpeg-turbo at half scale for the
+  product's 1280 by 960, "The look's decode" below; `zune-jpeg` whole for a
+  frame it refuses), put it into a 320 by 256 picture, run the face
+  detector, pick one face. It was every 150 ms
   always, and a look takes 52 to 55 ms of one core on lamp-4ace. Measured
   there on 2026-10-13: the processor read 63 to 64 degrees C with the eyes
   stopped and 70 to 75 with them looking six times a second, above the
@@ -656,6 +658,70 @@ fit a frame that large (`look_topic::fit`). A
 still that takes longer than the voice service's `STILL_WAIT` (2.6 s from
 the ask, with up to 2 s of it settling) goes unsent. If the large size is
 too slow, 2592x1944 or 2048x1536 are the knob.
+
+### The look's decode: half scale, the face's own pixels at full size (#8964)
+
+A look used to decode the whole frame with `zune-jpeg` and keep one pixel
+in sixteen for the detector's picture. At the product's 1280 by 960 that
+decode was the main thread's largest cost on lamp-6baf (15 Dec looptimers):
+
+- 23.2 ms of CPU a look with a face, 6.80 points of a core;
+- 27.5 ms with nobody in view, 4.57 points.
+
+The whole frame was decoded each look because the known hold aligns a print
+check's face at the frame's size. The camera stays at 1280 by 960 (the
+product owner, 15 Dec); only the look's own decode changed
+(`look_decode.rs`):
+
+- **The detector's picture** is decoded straight at a DCT scale by
+  libjpeg-turbo (`mozjpeg-sys`, already linked for Light-ASD). It uses the
+  largest scale that still leaves twice the picture's size each way
+  (`look_decode::denominator`): 1/2 for 1280 by 960, so 640 by 480. Every
+  other pixel is then taken (`Picture::from_rgb`). Each of the picture's
+  pixels is so the mean of the two by two frame pixels at the one the whole
+  decode took, where it used to be that single pixel. The mesh and Blendshape
+  V2 crops are cut from this picture, as before.
+- **The face's own pixels at the frame's size** are decoded only when the
+  look reads them (`LookPixels`, `look_decode::region`). Before decoding, the
+  frame is cut at its restart markers to the rows needed (`asd::rows`, as
+  Light-ASD does), with a margin of 24 pixels kept round them. The readers
+  are:
+  - a print check under the known hold (`who::align_full_region`);
+  - the sitter's print and FER+'s face, through the old picture's nearest
+    mapping (`Region::nearest`), so they read the very pixels they read
+    before;
+  - the mouth's crop with `PAI_EYES_MOUTH_FULL_LOOK=on`.
+- **A frame libjpeg-turbo refuses or warns on** is decoded whole by
+  `zune-jpeg`, as before.
+- **The ten-second line** ends with both counts: `; N face regions decoded at
+  the frame's size, M whole frames for want of libjpeg-turbo's`.
+- **Nothing is kept past the look.** A region's cut is zeroed as soon as it
+  is read.
+
+**Measured on this Mac** (`examples/look_half_check.rs`, on the recorded look
+frames with a near face in `solo-20261202`, `two-person-20261204` and the
+monitor run `talk10-20261210`; the models on the CPU on every third frame),
+against the whole decode (A):
+
+- **The decode, p50:** 4.34 to 3.13 ms (solo), 4.28 to 3.06 ms
+  (two-person) and 3.74 to 2.65 ms (monitor). A print check's look, with
+  its region, took 4.05, 3.99 and 3.58 ms.
+- **What is measured, H against A:** the half-scale picture's (H) largest
+  face, its five marks, the mesh's mouth openness and the print aligned at the
+  frame's size.
+- **The noise those measures have:** an equally right picture of the same
+  frame, shrunk from the next pixel each way (S). S moves further from A than
+  H does on every measure:
+  - IoU: 0.964 against 0.941 (solo), 0.964 against 0.943 (two-person),
+    0.974 against 0.961 (monitor);
+  - the marks' shift, p50: 0.47 against 0.83 picture pixels (solo), 0.42
+    against 0.78 (two-person), 0.30 against 0.56 (monitor);
+  - the print's likeness to A's, p50: 0.979 against 0.958 (solo), 0.980
+    against 0.959 (two-person), 0.989 against 0.978 (monitor).
+- **Near faces counted differently:** in 5 of 1,451 frames against S's 8
+  (solo), 25 of 1,349 against 34 (two-person), and 0 against 0 (monitor).
+- **The person moving, for scale:** A's print against the last modelled
+  frame's, about a second earlier, is 0.89, 0.86 and 0.82 p50.
 
 ## Which face
 
@@ -1464,10 +1530,12 @@ pixels stretched to 112, the same person scored either side of 0.363 look
 to look, and each miss took their name and the known file away (Sixth's
 analysis on #3126). With the switch on:
 
-- **The face from the full frame.** The look keeps its decoded frame (the
-  decode's own buffer, for that look only; nothing written) and the near
-  face's five marks, found in the shrunk picture, are carried back to it;
-  only the 112 by 112 face is read from it (`who::align_full`). Both
+- **The face from the full frame.** The near face's five marks, found in
+  the shrunk picture, are carried back to the frame at its own size, and
+  only the 112 by 112 face is read from it. That face's region alone is
+  decoded at the frame's size, for that look only, with nothing written
+  (`who::align_full_region`; "The look's decode", above). Until then the
+  look kept its whole decoded frame (`who::align_full`). Both
   remembering and recognising cut it this way, so prints and the faces
   matched against them come the same way: faces remembered before the
   switch are best remembered again. The sitter's prints
