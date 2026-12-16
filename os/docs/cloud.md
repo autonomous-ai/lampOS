@@ -2396,17 +2396,21 @@ words or files, nor a made skill's SHA-256.
   while the counts are there. A pushed skill lives in the developer
   folder, which the report never reads; its runs count by source alone.
 
-### Report counters (#6256 F8, `PAI_REPORT_COUNTERS`)
+### Report counters (#6256 F8)
 
 Vietnamese: [vi/report-counters_vi.md](vi/report-counters_vi.md).
 
 For Backend's B10 dashboard by region (a lamp in China against the rest):
 an added field under `lamp-report/1`, `metrics`, on a health report, in
 the shape Backend posted on #6256 (12 Nov, with Twelve's `mqtt` block).
-Off unless `PAI_REPORT_COUNTERS=on`; then still only through the reports'
-three gates, so never after a person's no. Off, a report is byte for byte
-as before (no `metrics` key). Numbers only: no per-event data, no ids, no
-words, no region (the cloud splits by region itself).
+The shipped build omits `metrics`. Setting `PAI_REPORT_COUNTERS` has no
+effect. Cloud counting and setup's Wi-Fi counters are disabled, and voice
+starts without a timing publisher.
+
+The example and collection rules below describe the implementation exercised
+by tests with counting enabled. Reports still require consent and pass through
+all three gates. The counters contain only numbers. The backend groups them
+by region.
 
 ```json
 "metrics": {
@@ -2423,9 +2427,9 @@ always there, zeros when nothing went wrong.
 
 | Block | Measured by | How it reaches `pai-cloud` |
 |---|---|---|
-| `voice_turn_ms` | `pai-voice`: the end of speech decided to the answer's first audio, the trace's `answer_first_audio` `after_decision_ms` (a lamp's own line, with no end of speech, is not counted) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, an event), published with `PAI_REPORT_COUNTERS=on` in the voice (`turn_time_out.rs`) |
+| `voice_turn_ms` | `pai-voice`: the end of speech decided to the answer's first audio, the trace's `answer_first_audio` `after_decision_ms` (a lamp's own line, with no end of speech, is not counted) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, an event), published only with an explicit bus publisher (`TurnTimeOut::on` in `turn_time_out.rs`) |
 | `ota_download_s` | `lamp-update`'s `fetching` step: its `step_started_at_unix_ms` to the next step's in the same round; a round that ends in `fetching` (a failed download) counts nothing | `update/status`, read every second with the yes (`counters::Fetching`) |
-| `wifi_setup` | `pai-setup`'s join (`wifi::join`): `ok`, `fail_password` (`wrong_password`), `fail_no_ip` (`no_dhcp`), `fail_other` (any other reason) | running totals in `/etc/pai/setup/wifi-setup.json` (0644, wiped by a factory reset), written with `PAI_REPORT_COUNTERS=on` in setup (`wifi_counts.rs`) |
+| `wifi_setup` | `pai-setup`'s join (`wifi::join`): `ok`, `fail_password` (`wrong_password`), `fail_no_ip` (`no_dhcp`), `fail_other` (any other reason) | running totals in `/etc/pai/setup/wifi-setup.json` (0644, wiped by a factory reset), written by `wifi_counts::count` in tests. In setup, `wifi_counts::on()` returns false |
 | `mqtt` | `pai-cloud`'s own connection (`online.rs`): `transport` now (`tcp`, or `wss` while F9's bridge lives), `reconnects` (every CONNACK after the first since `pai-cloud` started), `tcp_fail` (TCP connections that never reached a CONNACK), `wss_switches` (times it went over to WSS) | in process (`Reports::link`) |
 
 - **Since the last report:** what is counted and not yet acknowledged is

@@ -726,9 +726,9 @@ and are re-exported at the crate root; `reports_topics()` and
 Published by the voice's `reports_stop` (`reports/request`) and
 `pai-cloud` (`reports/state`), only with `PAI_REPORTS=on`; the voice's
 `reports_state` reads `reports/state`.
-`voice/turn_time` is the voice's (`turn_time_out`), only with
-`PAI_REPORT_COUNTERS=on`; `pai-cloud` takes it under `cloud_turn_times`
-and counts it only with the person's yes (#6256 F8).
+`pai-voice` starts without a `voice/turn_time` publisher. Tests create
+one with `TurnTimeOut::on`. The reader in `pai-cloud` is `cloud_turn_times`.
+Counting requires consent and is disabled in the shipped build (#6256 F8).
 
 ## The owner's place (not a topic)
 
