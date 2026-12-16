@@ -416,7 +416,7 @@ mod tests {
         let skills = directory.path.join("skills");
         let installed = skills.join("onboarding/skill.toml");
         fs::create_dir_all(installed.parent().unwrap()).unwrap();
-        let shipped = include_str!("../../../../skills/onboarding/skill.toml");
+        let shipped = include_str!("../../../../../skills/onboarding/skill.toml");
         let changed = shipped.replace("Say hello in a few warm words", "Say a short hello");
         let expected = crate::onboarding::skill::parse(shipped)
             .unwrap()

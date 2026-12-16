@@ -144,7 +144,7 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     assert!(off.get("data").is_none());
 
     // On, over lampOS's own skills, read in place.
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let root = PathBuf::from(format!("/tmp/lcsc-{}", std::process::id()));
     let mut real = real(Some(skills::Places {
         folder,
@@ -261,7 +261,7 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
     let _ = fs::remove_dir_all(&root);
     let folder = root.join("skills");
     copied(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills"),
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills"),
         &folder,
     );
     // The manage helper on a real socket on a short path, each connection
@@ -401,7 +401,7 @@ fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
     let root = PathBuf::from(format!("/tmp/lcsh-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let folder = root.join("skills");
-    let ours = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+    let ours = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     copied(&ours, &folder);
     let mut real = real(Some(skills::Places {
         folder: folder.clone(),
@@ -483,7 +483,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     let _ = fs::remove_dir_all(&root);
     let folder = root.join("skills");
     copied(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills"),
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills"),
         &folder,
     );
     let tired = folder.join("tired-glow");

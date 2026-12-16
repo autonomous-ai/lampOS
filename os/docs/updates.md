@@ -518,7 +518,7 @@ fallback line (#7814).
   `lamp-update`'s private copy is made executable. The original CI artifact,
   its full checksum list and its modes remain unchanged. The existing
   manifest command includes the retained binaries, product skills
-  (`--skills os/skills`, below), and supported units in each
+  (`--skills skills`, below), and supported units in each
   `deploy/<lamp>/` folder with a `LAMP.md`. Units are named `<lamp>.<unit>`
   and skills `lamp-product-skills`. These come from the same checkout;
   binaries are never rebuilt in the publication job.
@@ -1338,7 +1338,7 @@ updater a lamp runs is the one install left, and its baked skills
 folders from before #1698 would refuse every build with #1698's
 lamp-skills, for good. `crates/update/src/product_skills.rs`:
 
-- **Carried:** `lamp-update manifest --skills os/skills` writes
+- **Carried:** `lamp-update manifest --skills skills` writes
   `lamp-product-skills` beside the binaries: JSON (`lampos-skills/1`) of
   every file of each `install::PRODUCT_SKILLS` folder but its `tests/` and
   hidden files, each as text, the bundle at most 1 MiB and 256 files

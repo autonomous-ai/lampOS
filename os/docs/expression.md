@@ -172,7 +172,7 @@ writer, and preserve Body's local safety and privacy rules. See
 
 Added by the first builder on 2026-10-14 for the ears ([ears.md](ears.md)).
 Since #2822 its move is the Startle skill's own file
-([`skills/startle/skill.toml`](../skills/startle/skill.toml), `[startle]`),
+([`skills/startle/skill.toml`](../../skills/startle/skill.toml), `[startle]`),
 not the catalogue's: `lamp-expression serve` reads
 `/var/lib/lampOS/skills/startle/skill.toml` once when it starts (or the file
 `--startle` names; `replay` reads one only with `--startle`), adds it to the

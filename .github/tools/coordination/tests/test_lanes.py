@@ -24,7 +24,7 @@ ARM64 = """on:
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
-      - '!os/builders/**'
+      - '!builders/**'
       # The docs code or tests read.
       - 'os/docs/memory.md'
       - '.github/workflows/lampos-arm64.yml'
@@ -203,7 +203,7 @@ class Repo(unittest.TestCase):
 
 class Lanes(Repo):
     def test_docs_tools_and_other_code_go_to_the_no_crates_lane(self):
-        for files in (["os/docs/other.md"], ["os/builders/twelve/log.md"], [TOOL],
+        for files in (["os/docs/other.md"], ["builders/twelve/log.md"], [TOOL],
                       ["robots/lamp/hardware/test/tools/factory-run.sh"], ["system/main.go"],
                       ["os/docs/other.md", TOOL, "system/main.go"]):
             self.assertEqual(self.lane(files), "nocrates", files)
@@ -257,7 +257,7 @@ class Lanes(Repo):
 
         self.assertEqual(lane(["tools/foo/x.sh"]), "crates: tools/foo/x.sh (an ARM64 input)")
         self.assertEqual(lane(["sdkbits/a.js"]), "crates: sdkbits/a.js (an input the SDK check takes)")
-        for files in (["tools/bar/x.sh"], [TOOL], ["system/main.go"], ["os/builders/twelve/log.md"], ["os/docs/other.md"]):
+        for files in (["tools/bar/x.sh"], [TOOL], ["system/main.go"], ["builders/twelve/log.md"], ["os/docs/other.md"]):
             self.assertEqual(lane(files), "nocrates", files)
 
     def test_lane_sh(self):
@@ -334,7 +334,7 @@ class MergeNoArm64(Repo):
         self.assertIn("pr merge 7 -R autonomous-ai/lampOS --rebase --match-head-commit " + h, self.calls())
 
     def test_a_docs_train_with_no_checks_merges_at_once(self):
-        h, r = self.mwg(["os/docs/other.md", "os/builders/twelve/log.md"], [], "--behind-unrelated", "--no-crates")
+        h, r = self.mwg(["os/docs/other.md", "builders/twelve/log.md"], [], "--behind-unrelated", "--no-crates")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("docs the workflows skip: no checks to wait for", r.stdout)
         self.assertIn("--match-head-commit " + h, self.calls())

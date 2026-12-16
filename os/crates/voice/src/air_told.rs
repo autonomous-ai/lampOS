@@ -238,7 +238,7 @@ mod tests {
         }
         assert!(air.due(15 * MIN + 180 * MIN).is_some());
         let skill = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../skills")
+            .join("../../../skills")
             .join(SKILL)
             .join("skill.toml");
         let toml = std::fs::read_to_string(&skill).unwrap();

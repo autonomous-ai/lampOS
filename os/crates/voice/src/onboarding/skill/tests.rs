@@ -7,7 +7,7 @@ use std::{
     time::Instant,
 };
 
-const SHIPPED: &str = include_str!("../../../../../skills/onboarding/skill.toml");
+const SHIPPED: &str = include_str!("../../../../../../skills/onboarding/skill.toml");
 
 struct Folder(std::path::PathBuf);
 impl Folder {

@@ -6886,7 +6886,7 @@ mod tests {
         }
         let old = ["Skills,", "then", "Connectors"].join(" ");
         let lamp_os = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let mut dirs = vec![lamp_os.join("crates"), lamp_os.join("skills")];
+        let mut dirs = vec![lamp_os.join("crates"), lamp_os.join("../skills")];
         let mut seen = 0;
         while let Some(dir) = dirs.pop() {
             for entry in std::fs::read_dir(&dir).unwrap() {

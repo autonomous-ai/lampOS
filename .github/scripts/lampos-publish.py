@@ -379,7 +379,7 @@ class Publisher:
         url = f"https://github.com/{REPO}/releases/download/{tag}/"
         self.command(
             self.updater, "manifest", "--binaries", stage, "--deploy", self.source / "os/deploy",
-            "--skills", self.source / "os/skills", "--channel", CHANNEL, "--sequence", str(self.sequence),
+            "--skills", self.source / "skills", "--channel", CHANNEL, "--sequence", str(self.sequence),
             "--commit", self.sha, "--files-url", url,
             # The product's pinned models (os/docs/updates.md): a lamp fetches
             # them only where LAMP_UPDATE_MODELS=on.

@@ -2,7 +2,7 @@
 """Build the traceability matrix: coverage matrix check -> test case -> script,
 limit and evidence -> readiness, and list every gap.
 
-    python3 rtm.py --matrix os/production/matrix-v0.toml          # print it
+    python3 rtm.py --matrix production/matrix-v0.toml          # print it
     python3 rtm.py --matrix ... --out traceability-v0.md               # write it
     python3 rtm.py --matrix ... --check                                # gate only
 
@@ -170,7 +170,7 @@ def build(matrix, cases, matrix_path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--matrix", required=True, help="the coverage matrix, e.g. os/production/matrix-v0.toml")
+    ap.add_argument("--matrix", required=True, help="the coverage matrix, e.g. production/matrix-v0.toml")
     ap.add_argument("--cases", default=str(HERE / "test-cases-v0.toml"))
     ap.add_argument("--matrix-name", help="how the output names the matrix (default: --matrix as given)")
     ap.add_argument("--out", help="write the Markdown here instead of printing it")

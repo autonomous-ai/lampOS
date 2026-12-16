@@ -428,7 +428,8 @@ pub fn read_installed(dir: &Path) -> Result<Definition, String> {
 /// steps' declared order), so each stays tested while out of the walk.
 #[cfg(test)]
 pub(crate) fn fixture() -> std::sync::Arc<Definition> {
-    let mut definition = parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap();
+    let mut definition =
+        parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap();
     definition.order = Step::IDS
         .iter()
         .filter_map(|name| Step::named(name))

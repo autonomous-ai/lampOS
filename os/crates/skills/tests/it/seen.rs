@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 const SEEN: [&str; 4] = ["seen-celebrate", "seen-drink", "seen-eat", "seen-tired"];
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 /// The seen reactions named, loaded as the product installs them: core

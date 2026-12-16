@@ -11,6 +11,11 @@ on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
+      - 'skills/**'
+      - 'dev/bridge/**'
+      - 'dev/product/**'
+      - 'dev/python/**'
+      - 'models/**'
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'
       - 'os/sdk/js/examples/twin/try.js'

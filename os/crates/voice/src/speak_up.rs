@@ -2,7 +2,7 @@
 //! someone is at the lamp.
 //!
 //! The lamp's hello to someone who comes back to the desk is the Welcome
-//! back skill's alone (`os/skills/welcome-back`, said through the say
+//! back skill's alone (`skills/welcome-back`, said through the say
 //! service): the voice's own hello, built here once, is gone (#2825), so
 //! one arrival can never get two. What stays here is [`Presence`]: the eyes
 //! say the near face's size on `eyes/near` after each look that finds one
@@ -296,8 +296,9 @@ mod tests {
         assert!(read > 100, "the voice's sources were read: {read}");
         // And the skill greets: a face appearing after five minutes away,
         // the Policy asked, said through the voice by a note.
-        let skill = std::fs::read_to_string(crate_dir.join("../../skills/welcome-back/skill.toml"))
-            .unwrap();
+        let skill =
+            std::fs::read_to_string(crate_dir.join("../../../skills/welcome-back/skill.toml"))
+                .unwrap();
         for line in [
             "topic = \"humans/faces/tracked\"",
             "when = \"appears\"",

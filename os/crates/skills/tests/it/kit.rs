@@ -684,7 +684,7 @@ fn check_holds_every_rule_of_a_kit_push_but_the_grant_limit() {
 
 #[test]
 fn the_guides_skills_are_ready_to_push() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/tutorials/skills");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../dev/tutorials/skills");
     let lamp = lamp();
     let fast = kit_check(&lamp.skills, &examples.join("pep-talk")).unwrap();
     assert_eq!(fast.tool.as_deref(), Some("pep_talk"));
@@ -707,7 +707,7 @@ fn the_guides_skills_are_ready_to_push() {
 
 #[test]
 fn the_guides_skills_pushed_load_as_the_running_program_loads_them() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/tutorials/skills");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../dev/tutorials/skills");
     let lamp = lamp();
     for name in [
         "pep-talk",

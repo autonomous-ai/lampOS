@@ -6882,7 +6882,7 @@ Voice bỏ qua mọi lời báo tự phát của việc `no_news`, kể cả ti�
 Chương trình tự trình bày câu trả lời. `say:true` cho phép lời báo Task thông
 thường, vẫn qua các điều kiện yên tĩnh/hiện diện và điều kiện khác; không gọi
 thẳng `voice/say` và không bảo đảm lời nói sẽ phát. Tư thế và đèn khi làm việc
-không đổi. Xem [hợp đồng slow](../../dev/think-slow.md).
+không đổi. Xem [hợp đồng slow](../../../dev/think-slow.md).
 
 Không chuyển đổi việc cũ thiếu cờ. Chỉ `say:true` cho phép bridge gửi lại một lần
 không có cờ khi parser cũ trả đúng phản hồi từ chối, giữ guard/request ID và ghi

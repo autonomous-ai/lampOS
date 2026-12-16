@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 const TEN_O_CLOCK_MS: u64 = 1_767_225_600_000 + 10 * 3_600_000;
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 fn case() -> Vec<Recorded> {

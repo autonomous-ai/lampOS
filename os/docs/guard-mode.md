@@ -274,7 +274,7 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   description and `turn` choice in the tools file are the new words, off
   first, inside the provider's 1024 and 256 bytes.
 - `skills/guard-mode/tests/`: fourteen cases replayed through the
-  watch, arrivals by sound taken ([tests/README.md](../skills/guard-mode/tests/README.md)). A
+  watch, arrivals by sound taken ([tests/README.md](../../skills/guard-mode/tests/README.md)). A
   replay looks at no time between messages, so one `light/reached` holds
   there: the 30 s rule and the 12 hours are the program's, tested in
   `watch.rs` and `skills.rs`.

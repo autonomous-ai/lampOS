@@ -102,14 +102,29 @@ class Planning(unittest.TestCase):
         ]
         cases += [b"M\0" + p.encode() + b"\0" for p in [
             "os/Cargo.lock", "os/crates/leaf/Cargo.toml", "os/.config/nextest.toml",
-            "os/deploy/product/a", "os/skills/x/SKILL.md", "outside.rs",
+            "os/deploy/product/a", "skills/x/SKILL.md", "outside.rs",
             "os/crates/msgs/a", "os/crates/bus/a", "os/crates/ipc/a",
-            "os/dev/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
+            "dev/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
         for diff in cases:
             with self.subTest(diff=diff):
                 result, _, calls = self.run_plan(diff=diff)
                 self.assertEqual(result, selector.full())
                 self.assertEqual(calls, 0)
+
+    def test_bridge_outside_workspace_and_its_shared_inputs(self):
+        self.meta["packages"].append(dict(id="bridge", name="lamp-bridge", dependencies=[],
+                                          manifest_path=str(ROOT / "dev/bridge/Cargo.toml")))
+        self.meta["workspace_members"].append("bridge")
+        self.assertEqual(selector.workspace(self.meta)[0]["../dev/bridge"], "lamp-bridge")
+        for prefix in selector.SHARED_INPUTS:
+            self.assertEqual(selector.whole_reason(prefix + "data"), "shared-input")
+            for workflow in (ARM, CLIPPY):
+                self.assertIn("      - '" + prefix + "**'", workflow)
+        with patch.object(selector, "changes", return_value=[("M", ("dev/bridge/src/main.rs",)),
+                                                             ("M", ("production/matrix-v1.toml",))]), patch.object(
+                selector.subprocess, "check_output", return_value=json.dumps(self.meta)):
+            self.assertEqual(list(selector.quick_tests([])),
+                             [("os", ["-p", "lamp-bridge", "-p", "pai-station"])])
 
     def test_padded_similarity_scores(self):
         for status in ("R000", "R076", "C099", "C100", "R7", "C75"):
@@ -211,13 +226,13 @@ class Contracts(unittest.TestCase):
             for literal in line.split("//", 1)[0].split('"')[1::2]:
                 match = re.search(r"(?:^|/)((?:docs|builders)/[A-Za-z0-9_./-]+)$", literal)
                 if match and (match[1].startswith("builders/") or match[1].endswith(".md")):
-                    reads.add("os/" + match[1])
+                    reads.add(match[1] if match[1].startswith("builders/") else "os/" + match[1])
         self.assertGreater(count, 100)
         self.assertIn("os/docs/switches.md", reads)
         for workflow in (ARM, CLIPPY):
             paths = re.findall(r"^      - '([^']+)'$", workflow.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0], re.M)
             for path in reads:
-                excluded = "!os/builders/**" if "/builders/" in path else "!os/docs/**/*.md"
+                excluded = "!builders/**" if path.startswith("builders/") else "!os/docs/**/*.md"
                 self.assertIn(excluded, paths)
                 self.assertNotIn(path, paths)
                 self.assertEqual(selector.whole_reason(path), "read-document", path)
@@ -281,6 +296,9 @@ class Contracts(unittest.TestCase):
                 selector.subprocess, "check_output", return_value="{}"), patch.object(
                 selector, "workspace", return_value=(owners, {})), patch.object(
                 selector.subprocess, "run") as run:
+            changes.return_value = [("M", ("skills/startle/skill.toml",))]
+            self.assertEqual(list(selector.quick_tests([])),
+                             [("os", ["-p", "pai-skills", "-p", "pai-update"])])
             changes.return_value = [voice]
             self.assertEqual(list(selector.quick_tests([])),
                              [("os", ["-p", "pai-voice", "--no-run"])])

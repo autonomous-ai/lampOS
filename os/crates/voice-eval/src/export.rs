@@ -2182,7 +2182,7 @@ mod tests {
     /// `lamp-skills` as its own tests are.
     #[test]
     fn stretch_breaks_cases_rebuilt_from_the_export_replay_the_same() {
-        let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/stretch-break");
+        let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/stretch-break");
         for case in [
             "acts-after-50-minutes",
             "across-the-room",

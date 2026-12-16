@@ -7051,7 +7051,7 @@ mod tests {
     /// so a change there that drops its short `expires` fails here.
     #[test]
     fn a_pets_line_is_said_at_once_or_dropped_never_late() {
-        let toml = include_str!("../../../skills/head-pat/skill.toml");
+        let toml = include_str!("../../../../skills/head-pat/skill.toml");
         assert!(toml.contains("priority = 8, expires = \"3s\""), "{toml}");
         let line =
             r#"{"skill":"head-pat","text":"Mm, that's nice.","priority":8,"expires_in_ms":3000}"#;

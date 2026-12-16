@@ -2790,7 +2790,7 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
     }
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     // The kit's crates under `dev/` (lamp-bridge) are parts too.
-    let kit = fs::read_dir(crates.join("../dev"))
+    let kit = fs::read_dir(crates.join("../../dev"))
         .into_iter()
         .flatten()
         .flatten()
@@ -3442,7 +3442,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
         }
     }
     let root = Root::new();
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let skills = root.path("skills");
     fs::create_dir_all(&skills).unwrap();
     copy(&repository.join("onboarding"), &skills.join("onboarding"));

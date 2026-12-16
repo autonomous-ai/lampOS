@@ -23,7 +23,7 @@ fn schema() -> Value {
 fn skill_files() -> Vec<PathBuf> {
     let mut found = Vec::new();
     for root in ["skills", "examples", "dev/tutorials/skills"] {
-        for entry in std::fs::read_dir(repo().join(root)).unwrap() {
+        for entry in std::fs::read_dir(repo().join("..").join(root)).unwrap() {
             let path = entry.unwrap().path().join("skill.toml");
             if path.is_file() {
                 found.push(path);

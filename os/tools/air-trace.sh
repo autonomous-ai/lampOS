@@ -7,7 +7,7 @@
 #   LAMP_HOST=<lamp> os/tools/air-trace.sh [--dry-run] [--skill smoky-air|dusty-air] [--force] EVENT [NOTE...]
 #
 # EVENT is the case's folder name (kettle-steam-50cm, toast, candle-blown-out, match): the case is written to
-# os/skills/<skill>/tests/EVENT/. NOTE (optional) goes into its expect.toml, for what was done ("kettle 50 cm from
+# skills/<skill>/tests/EVENT/. NOTE (optional) goes into its expect.toml, for what was done ("kettle 50 cm from
 # the base, window shut, fan off"). How it goes:
 #   1. It starts the recording and waits for the first air/state reading (15 s); none means no sensor answers on this
 #      lamp, and it stops there (exit 4).
@@ -38,7 +38,7 @@
 #   LAMP_BUS        lamp-bus on the lamp (/usr/local/bin/lamp-bus)
 #   AIR_PRE_S, AIR_POST_S, AIR_CAP_S, AIR_FIRST_S   120, 300, 3600, 15
 #   AIR_REMOTE_TMP  where the lamp's temp folder goes (/tmp); AIR_LINGER_S, how long after its end it removes it if the Mac never does (900)
-#   AIR_SKILLS_DIR  where the skills are (this checkout's os/skills)
+#   AIR_SKILLS_DIR  where the skills are (this checkout's skills)
 #   PLAYED_OUT      the log goes to $PLAYED_OUT/air-trace/EVENT-<time>.log ($HOME/lamp-played)
 # Its stand-in test is air-trace-test.sh. Bash 3.2 (macOS's) or later; python3.
 set -u
@@ -79,7 +79,7 @@ POST=${AIR_POST_S:-300}
 CAP=${AIR_CAP_S:-3600}
 FIRST=${AIR_FIRST_S:-15}
 RTMP=${AIR_REMOTE_TMP:-/tmp}
-SKILLS=${AIR_SKILLS_DIR:-$(cd "$HERE/../skills" && pwd)}
+SKILLS=${AIR_SKILLS_DIR:-$(cd "$HERE/../../skills" && pwd)}
 CASE=$SKILLS/$SKILL/tests/$EVENT
 [ -d "$SKILLS/$SKILL/tests" ] || { echo "air-trace.sh: no $SKILLS/$SKILL/tests" >&2; exit 2; }
 

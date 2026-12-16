@@ -254,7 +254,7 @@ def test_a_strict_run_ends_by_naming_each_failed_row_its_program_and_what_differ
     assert run.main() == 1
     out = capsys.readouterr().out
     count = len(kept["actions"])
-    why = (f"py01 (os/dev/tutorials/01-connect.md): actions: {count + 1} virtual, {count} real; "
+    why = (f"py01 (dev/tutorials/01-connect.md): actions: {count + 1} virtual, {count} real; "
            f"first differ at [{count}]: publish focus/state virtual, nothing real")
     assert out.rstrip().splitlines()[-1] == (f"::error title=guide parity py01::{why}" if on_github else f"  {why}")
     assert "1 row(s) failed this run:" in out

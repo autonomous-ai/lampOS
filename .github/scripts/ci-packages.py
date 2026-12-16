@@ -36,7 +36,8 @@ def check(root):
         for number, line in enumerate(path.read_text().splitlines(), 1):
             if path.name == "lampos-publish-artifact.py" and not line.startswith("EXAMPLES ="):
                 continue
-            if re.search(r"""(?:["']|binary_id\(|-p )lamp-[\w-]+""", line) and not line.lstrip().startswith("#"):
+            names = re.findall(r"""(?:["']|binary_id\(|-p )(lamp-[\w-]+)""", line)
+            if not line.lstrip().startswith("#") and any(name not in packages and not (name == "lamp-school" and "lamp-school/" in line) for name in names):
                 yield f"{path.relative_to(root)}:{number}: stale package selector"
 
 

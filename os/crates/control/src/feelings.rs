@@ -36,7 +36,7 @@ pub struct Feeling {
 pub const FEELINGS: [Feeling; 3] = [
     Feeling {
         name: "glad",
-        move_file: include_str!("../../../skills/feelings/moves/glad-lift.json"),
+        move_file: include_str!("../../../../skills/feelings/moves/glad-lift.json"),
         lasting_ms: 12_000,
         breathe_ms: Some(6_000),
         warm_at_dimmest: true,
@@ -44,7 +44,7 @@ pub const FEELINGS: [Feeling; 3] = [
     },
     Feeling {
         name: "lively",
-        move_file: include_str!("../../../skills/feelings/moves/perk.json"),
+        move_file: include_str!("../../../../skills/feelings/moves/perk.json"),
         lasting_ms: 8_000,
         breathe_ms: Some(4_000),
         warm_at_dimmest: true,
@@ -52,7 +52,7 @@ pub const FEELINGS: [Feeling; 3] = [
     },
     Feeling {
         name: "low",
-        move_file: include_str!("../../../skills/feelings/moves/low-droop.json"),
+        move_file: include_str!("../../../../skills/feelings/moves/low-droop.json"),
         lasting_ms: 20_000,
         breathe_ms: None,
         warm_at_dimmest: false,
@@ -215,7 +215,7 @@ mod tests {
     fn skill() -> &'static Path {
         Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../skills/feelings"
+            "/../../../skills/feelings"
         ))
     }
 

@@ -1,7 +1,7 @@
 # Four synthetic air traces (#1684)
 
-Smoky air (`os/skills/smoky-air`) is installed off because its numbers
-were never checked against a trace; Dusty air (`os/skills/dusty-air`)
+Smoky air (`skills/smoky-air`) is installed off because its numbers
+were never checked against a trace; Dusty air (`skills/dusty-air`)
 is on since #9608, with V1's numbers. The project lead ruled on 16 Nov 2026 that nobody makes real smoke
 or dust for them. These four `air/state` sequences stand in: **made by
 hand, not recorded.** No lamp, no fire, no pan and no dusty room is behind
@@ -92,7 +92,7 @@ minutes and smoke that stays for 5 read the same to it.
 That is the design, not a fault in it. On PM2.5 alone a pan frying hard and
 toast burning are the same shape, and the skill's own `toast` case says
 burnt toast gets the line within 2 minutes
-(`os/skills/smoky-air/tests/toast/expect.toml`). A hold long enough to
+(`skills/smoky-air/tests/toast/expect.toml`). A hold long enough to
 pass this pan over (3 minutes) would pass the toast over too. So the design
 allows one line a cooking session (`SKILL.md`: "Frying in the same room may
 set it off, once"), and the first builder kept the numbers as they are on

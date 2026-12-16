@@ -7,7 +7,7 @@
     python run.py py03 py06            only these
     python run.py --out DIR            also keep this run's recordings there
 
-Needs the kit (`pip install -e os/dev/python`). A real recording keeps what the program asked
+Needs the kit (`pip install -e dev/python`). A real recording keeps what the program asked
 of the lamp, never what the lamp sensed.
 """
 
@@ -343,7 +343,7 @@ def name_failures(failing: list[tuple[Program, str]], printed: dict[str, list[st
         return
     print(f"\n{len(failing)} row(s) failed this run:")
     for program, why in failing:
-        said = f"{program.id} (os/dev/{program.path}): {why}"
+        said = f"{program.id} (dev/{program.path}): {why}"
         print(f"  {said}")
         for line in (printed or {}).get(program.id, []):
             print(f"    | {line}")  # the bar keeps a printed "::" from being read as a GitHub command

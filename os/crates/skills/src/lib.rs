@@ -14155,7 +14155,7 @@ not a name!
     /// the note is said as it was before the slot.
     #[test]
     fn a_wellbeing_note_says_the_sitting_only_with_the_switch() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let picked = std::sync::Mutex::new(HashMap::new());
         // Jay sat down at 10:00 local (the clock's 0 µs) and has been at
         // the desk 47 minutes and 5 seconds when the nudge runs.
@@ -14445,7 +14445,7 @@ not a name!
 
     #[test]
     fn declared_parts_select_the_exact_bundled_skills_and_list_the_reason() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(all.len(), 50);

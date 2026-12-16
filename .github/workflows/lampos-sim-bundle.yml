@@ -11,8 +11,12 @@ on:
   push:
     branches: [lamp-voice, main]
     paths:
+      - 'skills/**'
+      - 'dev/bridge/**'
+      - 'dev/product/**'
+      - 'dev/python/**'
+      - 'models/**'
       - 'os/crates/sim/**'
-      - 'os/dev/bridge/**'
       - 'os/crates/ears/**'
       - 'os/crates/name/**'
       - 'os/tools/native-sim*.sh'
@@ -21,6 +25,11 @@ on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
+      - 'skills/**'
+      - 'dev/bridge/**'
+      - 'dev/product/**'
+      - 'dev/python/**'
+      - 'models/**'
       - 'os/tools/native-sim*.sh'
       - 'os/tools/mujoco/**'
       - '.github/workflows/lampos-sim-bundle.yml'

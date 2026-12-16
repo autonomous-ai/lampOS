@@ -31,7 +31,7 @@ switches them to a new build ([updates.md](../../docs/updates.md)): its
 switch, `off` for its first minute on a lamp and `on` after.
 
 `lamp-skills.service` runs the physical skills ([skills.md](../../docs/skills.md)):
-each skill is a folder copied from `os/skills/` into
+each skill is a folder copied from `skills/` into
 `/var/lib/lampOS/skills/`, readable by `@LAMP_USER@`, and a change there
 reloads within two seconds. lamp-4ace's folder has it; copied and enabled,
 it greets with Welcome back. It speaks through the voice's say service,
