@@ -2399,6 +2399,49 @@ beginning and ending at nothing. They were recorded on the old runtime
 slowed until no joint is asked to go faster than 900, 1,300, 1,000, 800
 and 800 counts a second:
 
+A built-in clip asked for, and a shift at rest, does not play the same way
+twice in a row (`src/vary.rs`). The first play is as recorded; each repeat is
+one of the other three variants of size and pace: a clip asked for at 0.75 to
+1.2 times its size and 0.8 to 1.2 times its pace (six clips that would tip
+never grow), a shift at rest at 0.85 to 1 times its size and 0.7 to 1.25 times
+its pace. The journal says which (`pai-body: nod plays variant 2`). A move
+from a file or a skill plays as written.
+
+A move file may say where its way home begins, `"hand_over_at_ms"` (whole
+steps, more than 0, at most its length; absent means its end). A gesture asked
+from there on by a skill or a paired computer (priority `skill`, over a gesture
+of `skill` or lower) is taken at once, with or without `replace`, and the
+first one's fate is `ended: handed on to the next motion`. A gesture asked at
+the conversation's level (the voice's) is dropped while one plays, as before,
+and built-in clips have no hand-over point yet. The new clip plays from its own
+first frame, laid over the pose and speed the lamp has (`src/blend.rs`): that
+pose fades to nothing over 2.4 s (a quintic that starts with its position and
+speed and ends still, so no goal jumps). Before it begins the sum of the two is
+looked at: a joint past the lamp's reach, the reach map, a speed over 85% of
+the limit (or 1.1 times the clip alone), an acceleration over 6000 counts a
+second squared (or 1.25 times the clip alone), or a centre of gravity past 85%
+of the anti-tip limit makes the fade shorter (down to 0.6 s); if none fits, the
+old way plays (the first eases to nothing, then the new one begins). The look
+is spread over a few steps, each held to 0.5 ms by the clock, and the old
+gesture plays on meanwhile, so the new one may begin a few steps after the ask
+(about 340 ms for a 10 s clip against 720 ms for the ease it replaces, in the
+simulator); the carry is then judged from the pose and speed the lamp has when
+the look ends. Reach is checked every step of the sum, the reach map and the
+anti-tip share every 200 ms (every 100 ms when settling the fade) and on the
+last, with the speed share and the body's own anti-tip check every step as the
+backstop. A hand or a pause that comes during the look drops the ask (said
+`dropped`), and the old gesture is untouched. The journal says `blend X over
+the pose it has, fade N s`, `blend X fell back to the ease: <why> (looked N
+steps)` or `blend X ended early, the pose under it moved: <why>`, and the
+body's report counts taken, fell back and cut. A hand, the stop, a pause and the strain guard end the
+blended gesture as they end any other, and so does the lamp's name heard (a
+conversation beginning): a gesture handed over or blended is ended and eased
+out, never paused. The held pose is taken fresh every step, and when it has
+moved more than 20 counts under a blend the sum is looked at again; if it no
+longer fits the reach or the anti-tip share the gesture ends, eased out, said
+`ended: the pose under it moved and it no longer fits`. A lease let go and sleep do not: a
+playing gesture, blended or not, plays to its end first.
+
 | Clip | Lasts | Mostly |
 | --- | --- | --- |
 | `nod` | 3.1 s | the arm bows 93 and 120 counts and comes back, the head with it |
@@ -3079,6 +3122,28 @@ The holder read-budget fixture queues more than 4 KiB with one nonblocking
 write before reading its peer. It checks the line cutoff, the 4 KiB read
 budget, and that every remaining queued byte is drained before EOF, without
 waiting for space in an unread socket.
+
+## The arm's lead (goal 7, our test lamp, 15 Dec)
+
+A standing shoulder or elbow follows its goal with a play: after a rise it sits short of the goal (up to 35 counts of elbow, 20 of
+shoulder, loaded 0.15 to 0.20) and holds there while the goal goes on, after a fall it sits at the goal (recordings of `scene-final2`
+three times; the head and the base have a small symmetric play of 17 to 24 counts that no lead can cancel). While a
+**move** (a skill's or a computer's, not a built-in gesture or an idle shift) plays over an arm that stands at full height, `lead.rs`
+adds to the shoulder and elbow goals the sag, only while the joint's offset last went up: at most 25 and 40 counts, moved at most 100
+counts a second, eased in on a rise, eased out on a fall and once the move ends, and no hunting between rise and fall on a reversal
+under 8 counts. It is laid on the goals where the clip's offsets are, before the anti-tip rule and the reach map judge them, so both see
+the goal as written; it is never past the clip's own reach, never on the stand goal (the stand ease of #7289 stays as it is: it protects
+the motor), and it is gone at once for a hand on the arm, a stop, a let-go, a fold or a rise. One missed reading does not drop it: the
+lead is held where it is for that step (`Lead::hold`; it still eases down if the clip's reach closes), because 40 counts gone in one 20 ms
+step would be a jerk of the body's own making.
+
+"Up" is the direction from the folded count toward the stand count, as the stand ease reads it (`stand goal > folded`), not always the
+larger count: `lead::direction` gives +1 or -1 for each joint, the clip's offsets are read and the lead is added in that direction, and
+the room left is measured to the stored limit on that side. `Lead::added()` is what the lead added to each arm goal, signed as written;
+the blend takes it off the held pose (`blend::base_pose`) and its look-ahead allows the most the lead may add (25 shoulder, 40 elbow,
+either sign). The amounts (25 and 40 counts, 100 a second, 30 inside a stored limit) are measured on our test lamp at its load only: a lamp
+with a different sag is led by the same amounts until it is measured. A move taking over a move in the same step keeps the lead's state
+and its rate: it never jumps. A built-in gesture that replaces a move eases the lead out within 0.4 s (the sag returns under it).
 
 ## Not tipping over (V1's anti-tip rule)
 
