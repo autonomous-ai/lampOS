@@ -5,12 +5,12 @@ is removed, and its open items are with the lead's team (split 2 Dec).
 
 ## 2026-11-02 — Builder registration
 
-Ready for lamp-voice: no
+Ready for main: no
 
 - Read the current joining guide, lampOS rules, root CLAUDE.md, work-split
   rules and lamp evidence, the shared lamp's owner file, and thirteen's role.
 - Created `team/builders/subdarren.md` from the template on `lamp-subdarren`,
-  based on `origin/lamp-voice` at `0a685ac65d`.
+  based on `origin/main` at `0a685ac65d`.
 - The person assigned the shared lamp used by twelve and thirteen. Its
   repository identifier is `lamp-c0a4`; the session spelled it `lamp-coa4`.
 - No crates or tasks claimed. The first builder must accept the role and
@@ -23,7 +23,7 @@ Ready for lamp-voice: no
 
 ## 2026-11-02 — Harness specialization
 
-Ready for lamp-voice: no
+Ready for main: no
 
 The person assigned Harness integration as SubDarren's specialization,
 independent of twelve and thirteen's tasks. First and Lead are being notified

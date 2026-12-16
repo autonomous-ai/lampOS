@@ -10,7 +10,7 @@ The protocol itself is [control.md](control.md). The skill format is
 [skill-format.md](skill-format.md).
 
 **What runs today.** Customer lamps run the stable build, **11450**
-(lamp-voice `135bc417d4`, promoted 10 Nov). The table below was brought to 11450
+(main `135bc417d4`, promoted 10 Nov). The table below was brought to 11450
 from the git history of that commit (what is in it and what is not); a row was
 last tried on a lamp on 10824, skill push on 11091 and a head tap on 11372.
 Everything below works there, except what this table marks. The full list, with what to do instead, is in

@@ -8167,7 +8167,7 @@ it.
 
 ### The second played day, and a page too long (2026-10-15, 02:54)
 
-The same ten lines on the `lamp-voice` head of 02:53 (`f60d6d6f9`, with
+The same ten lines on the `main` head of 02:53 (`f60d6d6f9`, with
 memory across days on). The hand-over went as before ("I'm passing that over
 to Claude Code now and will let you know when it's ready."), and Claude Code
 answered and the watch kept it, but nothing was told in the 100 s after, and
@@ -8426,7 +8426,7 @@ note follows it; a refusal doesn't clear a task already waiting). The
 words only steer the model: the voice doesn't yet refuse a confirm on a line
 with no yes in it, which comes only if a run shows the words aren't enough.
 
-**Played on lamp-75c9** (23 Oct, lamp-voice `b8a9148bd`, lines from a laptop
+**Played on lamp-75c9** (23 Oct, main `b8a9148bd`, lines from a laptop
 in Piper's voice, `LAMP_SPOKEN_TO=off` as lamp-name didn't take Piper's
 "Lamp"; #2838):
 - **Passed:**
@@ -10375,7 +10375,7 @@ argv and receipt checks. The gate, from `os/`: `cargo fmt --all
 --check`, `cargo clippy -p pai-tasks -p pai-voice -p pai-voice-eval
 -p pai-memory --all-targets -- -D warnings` (`lamp-memory` now tests
 against the voice), `cargo test -p <crate> -- --test-threads=1` for each,
-and `cargo build --workspace`, on this branch rebased on `lamp-voice`
+and `cargo build --workspace`, on this branch rebased on `main`
 `1337e7e1d`: `lamp-tasks` 107 passed; `lamp-voice` 1,065 passed, 6 ignored;
 `lamp-voice-eval` 284 passed; `lamp-memory` 147 passed, 5 ignored. Three
 ring start-up tests far from this change failed in the whole run with the

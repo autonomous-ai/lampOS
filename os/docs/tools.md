@@ -281,7 +281,7 @@ and none of the skills' own (`crate::use_skill`):
   doesn't fit is named alone while its name fits, then left out of the
   lines; the setup line counts all three (`; use_skill's lines: S
   shortened, N named alone, M left out`). With the Skills Store's nine
-  packages installed beside the product's skills (lamp-voice 90525c3717),
+  packages installed beside the product's skills (main 90525c3717),
   the lines were 3,989 bytes with `set_pose`, `wellbeing_nudges`,
   `study_buddy` and `who_was_here` named alone, so the model no longer knew
   when to call them; now 4,065, every core line whole, six Store skills
@@ -932,7 +932,7 @@ twelve.", which was right.
 Played at 18:23 that day (`checks.sh steady2-1014`), "Hey Lamp, how are
 you feeling right now?" made the model call the clock, and it answered
 "It's twenty-three past in the evening.": not what was asked, and the hour
-lost from "6:23 in the evening". So since `97880dc57` on `lamp-voice`
+lost from "6:23 in the evening". So since `97880dc57` on `main`
 the clock's answer carries the time in the words a person says it in
 ("Said aloud: twenty-three past six in the evening": o'clock, past up to
 half past, then to the next hour, quarter and half by name), and the

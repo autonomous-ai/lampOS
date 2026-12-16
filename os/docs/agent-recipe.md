@@ -14,7 +14,7 @@ The lamp is the body; `lamp-mcp` is the wire. This is the SDK that pairs with a 
 |---|---|---|
 | `agent.py --scripted` against `lamp fake --everything` (no model) | yes: light, look, say all answered | 2 Dec |
 | `agent.py` with a **stub** model endpoint (`stub_model.py`) against the fake lamp | yes: the loop sends the tools, runs the calls, feeds back the answers, stops | 2 Dec |
-| the same two (scripted, stub model) against the **virtual desktop lamp** (`lamp-sim`, built from `lamp-voice` `1ca15ca58c`, with lamp-skills): the lamp took the light, the look (asked -25°, the body went to -22° and said `clamped`) and the say | yes | 2 Dec |
+| the same two (scripted, stub model) against the **virtual desktop lamp** (`lamp-sim`, built from `main` `1ca15ca58c`, with lamp-skills): the lamp took the light, the look (asked -25°, the body went to -22° and said `clamped`) and the say | yes | 2 Dec |
 | the same two (scripted, stub model) against `lamp fake --everything`, on today's `lamp-voice`; `sdk/mcp`'s 76 tests pass | yes: light, look, say all answered | 7 Dec |
 | a **real model** (DeepSeek or Qwen) choosing the calls | not yet | |
 | a real lamp | not yet | |
@@ -30,7 +30,7 @@ in the app, then `lamp pair CODE --pin PIN --host lamp-xxxx.local --name agent`
 
 ## 2. Install
 
-From a checkout of the `lamp-voice` branch (neither package is on PyPI yet), Python 3.10+:
+From a checkout of the `main` branch (neither package is on PyPI yet), Python 3.10+:
 
 ```sh
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate

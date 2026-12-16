@@ -1451,7 +1451,7 @@ qualification on the lamp.
 ## Expression: held turns and sparse rest (2026-10-14)
 
 This source review supports task 18 in [Expression](expression.md), starting
-from `origin/lamp-voice` at `d83834cb2`. It reuses the earlier Expression
+from `origin/main` at `d83834cb2`. It reuses the earlier Expression
 review rather than introducing another motion runtime. First's lamp results
 in [Body](body.md#what-expression-may-add) are inherited evidence; Third
 performed no physical measurement.
@@ -1679,7 +1679,7 @@ actual ARM64 execution, or any lamp action qualification.
 
 ## Schedule: durable reminders and timers (2026-10-14)
 
-Task 6 starts from `origin/lamp-voice` at `d0a2b5c00`. The implementation
+Task 6 starts from `origin/main` at `d0a2b5c00`. The implementation
 and local interfaces are in [Schedule](schedule.md). Third inspected the
 parent V1 sources; no V1 schedule test or lamp experiment was run for this
 review. The 108 top-level test functions counted in `system/schedule` are

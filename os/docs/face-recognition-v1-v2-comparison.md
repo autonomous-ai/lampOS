@@ -1,11 +1,11 @@
-# Face recognition: V1 (HAL, `main`) vs V2 (lampOS Rust, `lamp-voice`)
+# Face recognition: V1 (HAL, `v1`) vs V2 (lampOS Rust, `main`)
 
 Written 2026-11-18. Purpose: explain why V2 (SFace) recognises people worse
 than V1, by comparing the two pipelines step by step.
 
 Sources:
 
-- **V1**: `origin/main` at `40fce18cd9`,
+- **V1**: `origin/v1` at `40fce18cd9`,
   `hal/drivers/sensing/perceptions/processors/faceid/` (`pipeline.py`,
   `scrfd.py`, `landmark.py`, `geometry.py`, `edgeface.py`, `recognizer.py`,
   `perception.py`, `model_store.py`), `hal/config.py`,
@@ -14,7 +14,7 @@ Sources:
   "v2 — SCRFD + MediaPipe + EdgeFace" (checked against `bb7c41875`,
   2026-10-19). Note that Notion's "v2" means the V1 HAL pipeline below. It is
   not lampOS V2.
-- **V2**: `lamp-voice` at `ec8317fe2e`, `os/crates/eyes/src/{main,who,faces,picture,sight}.rs`,
+- **V2**: `main` at `ec8317fe2e`, `os/crates/eyes/src/{main,who,faces,picture,sight}.rs`,
   `os/crates/voice/src/known_faces.rs`, `os/docs/eyes.md` ("Who is
   there"), `os/deploy/product/lamp-eyes.service`.
 

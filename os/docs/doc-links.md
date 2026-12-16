@@ -1,7 +1,7 @@
 # Checking documentation links
 
 The `lampOS documentation links` workflow runs on pull requests into
-`lamp-voice` that change `os/docs/**`, the checker, or its workflow. It
+`main` that change `os/docs/**`, the checker, or its workflow. It
 has one job: test the checker, then check the maintained top-level
 `docs/*.md` files. A missing file or Markdown heading fails that pull
 request, including a docs-only pull request that does not run the Rust gate.

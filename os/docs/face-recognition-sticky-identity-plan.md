@@ -6,8 +6,8 @@ rules on #7933 ("I want all my original rule back"), overruling the first
 builder's 19 Nov 20:00, 21:14 and 22:14 rulings.
 The owner approved the goal and decisions (§2) on 2026-11-18. Draft 1 was
 written against `ec8317fe2e` (16 Oct), 6,678 commits behind
-`origin/lamp-voice`, and its root cause no longer matches the code. This
-draft is checked against `origin/lamp-voice` at `8db1f3ef6f` (18 Nov).
+`origin/main`, and its root cause no longer matches the code. This
+draft is checked against `origin/main` at `8db1f3ef6f` (18 Nov).
 Re-check line numbers before editing. Paths are under `os/`.
 Background: [face-recognition-v1-v2-comparison.md](face-recognition-v1-v2-comparison.md).
 

@@ -6,7 +6,7 @@ software only when the first builder copied binaries to it over SSH from
 the office Mac (`~/lamp-4ace-v2-deploy-20261012/*_deploy.sh`). This is the
 simplest version that works end to end ("wide first, deep later"):
 
-- CI can sign and publish a tested push of `lamp-voice` as a GitHub
+- CI can sign and publish a tested push of `main` as a GitHub
   release. Publication is disabled until the owner supplies the real key
   and explicitly enables the workflow below.
 - `lamp-update` (`crates/update`), its own process with its own unit and
@@ -110,9 +110,9 @@ so `ON` can enter the protected publication job path, but
 the helper rejects it before executing an artifact binary.
 
 **Where the artifact is built.** With repository variable `LAMPOS_STUDIO` set
-to `on`, lamp-voice's `arm64` job may run on the internal Mac Studio's trusted
+to `on`, main's `arm64` job may run on the internal Mac Studio's trusted
 runner (`studio-trusted`) instead of GitHub-hosted: one VM, fresh for each
-job and deleted after it, with no cache mounted, that takes only `lamp-voice`.
+job and deleted after it, with no cache mounted, that takes only `main`.
 `.github/scripts/lampos-route.py` chooses, and falls back to GitHub-hosted on
 any doubt and on every re-run: any attempt after the first runs the `arm64`
 job on GitHub-hosted, whether it is "Re-run all jobs" or "Re-run failed
@@ -178,7 +178,7 @@ stable, the job's next step (`.github/scripts/lampos-stable-notes.py`, never
 a gate: `continue-on-error`) fills the `lampos-stable` release body's
 `### For developers` part. It gives the source release, the runs, the commit
 and the previous stable's, then lists the pull requests merged between the
-two commits: each commit's merged pull requests into `lamp-voice`, with a
+two commits: each commit's merged pull requests into `main`, with a
 train opened into the pull requests its title names. GitHub also names open
 or closed pull requests whose branch holds a landed commit; without
 `merged_at` they aren't listed (#4211). If the body already starts
@@ -196,10 +196,10 @@ units themselves (`Environment=` lines, `ExecStart` flags and the settings'
 `.env` files in `deploy/product`), not from the row's "Product unit" cell.
 Both are read, and the binary built, at the promoted build's own commit (the
 receipt's `commit`, from its signed manifest, checked out beside the job's
-checkout), not at `lamp-voice`'s head when the promotion was dispatched,
+checkout), not at `main`'s head when the promotion was dispatched,
 which may be past the build: 9276's list read at the head would have left
 out `LAMP_WINDOW_FROM_START`, turned on in the product after 9276 (31 Oct).
-A build from before `a3eba1ae1` (on `lamp-voice` 29 Oct 21:53, #3976) has
+A build from before `a3eba1ae1` (on `main` 29 Oct 21:53, #3976) has
 no `lampos-notes`, so promoting one again (a put-back to it, say) leaves
 this part unfilled, said only in the step's log; every build from 8678 on
 has it, 8674 not (Third on #4792).
@@ -336,9 +336,9 @@ and `lamp-update check --channel-url https://cdn.autonomous.ai/lampos/stable/`
 verifies the head the way a lamp would.
 
 Every write is to a path that starts with `lampos/`, checked before it is
-made; any other destination stops the step. The job runs from `lamp-voice`
+made; any other destination stops the step. The job runs from `main`
 only, never for a pull request or a tag. The `lampos-cdn-probe` workflow,
-run by hand on `lamp-voice`, writes one file under `lampos/_probe/`, reads it
+run by hand on `main`, writes one file under `lampos/_probe/`, reads it
 back with `gcloud` and through the CDN, and deletes it.
 
 ### Moving a lamp to the CDN feed
@@ -444,7 +444,7 @@ and a historical repository address that redirects to its new owner.
   below. The manifest's commit is that SHA and its sequence is
   `github.run_number`.
 - **A train's tested build (#6556).** A `first/train-*` pull request's run
-  tests every crate with the push's profile. When lamp-voice's push is that
+  tests every crate with the push's profile. When main's push is that
   pull request's merge and its tree is the tree that run built and tested,
   the `reuse` job (`.github/scripts/lampos-reuse.py`) names the run, whose
   build, release and every test runner passed; the push skips `arm64`,
@@ -452,15 +452,15 @@ and a historical repository address that redirects to its new owner.
   and `publish` downloads `lampos-arm64-<pull request head>` from that run.
   Every artifact carries `TREE`, its build's `HEAD^{tree}`, and publish
   refuses one whose `TREE` is not `github.sha`'s tree. The train's `arm64`
-  and `arm64-release` jobs restore no cache but one lamp-voice's push saved,
+  and `arm64-release` jobs restore no cache but one main's push saved,
   by its exact key (the newest under its `Cargo.lock`, from
-  `actions/caches?ref=refs/heads/lamp-voice`), with no prefix fallback, or
+  `actions/caches?ref=refs/heads/main`), with no prefix fallback, or
   build cold; each records the key it restored
   (`lampos-arm64-cache-key-<build|release>-<key>`, `none` when cold), and reuse
   refuses unless both are recorded and every cache entry under each key is
-  lamp-voice's, so nothing an
+  main's, so nothing an
   earlier head saved in the pull request's own scope reaches a signed build.
-  Anything else (not a train's merge, lamp-voice moved under the train, a run
+  Anything else (not a train's merge, main moved under the train, a run
   not green, an expired artifact, no recorded key, an API error) builds and
   tests on the push as before, and saves the cache only then. The `reuse` job
   outputs `reused=true|false` and says why in its summary; it stays green on a
@@ -468,12 +468,12 @@ and a historical repository address that redirects to its new owner.
   ARM64 jobs; what guards the signed bytes is `publish`'s condition: both
   ARM64 jobs green, or a reuse that named a run.
 - A run eligible to publish builds on GitHub-hosted from the cache, like a
-  pull request: it restores lamp-voice's newest build and gives unchanged
+  pull request: it restores main's newest build and gives unchanged
   source files their cached times back, so cargo rebuilds only the crates
   that changed (the owner's yes on
   [#6021](https://github.com/autonomous-ai/physical-ai/issues/6021), 10 Nov 2026;
   a cold build held every promote about 35 minutes, against about 13
-  cached). Only lamp-voice's own runs save that cache; pull requests restore
+  cached). Only main's own runs save that cache; pull requests restore
   it and never save it.
 - The nightly full run is the check on that cache: it builds cold. It skips
   cache restore and the step that restores cached source times. A separate
@@ -482,7 +482,7 @@ and a historical repository address that redirects to its new owner.
   target. This only records fresh checkout times for the cache saved
   afterward; it cannot reuse a cached binary or timestamp record. The save
   keeps the commit-keyed policy, with the same explicit key when restore
-  produced no output. If the cold full run fails where lamp-voice's cached
+  produced no output. If the cold full run fails where main's cached
   build of the same commit passed, publication goes back to cold until the
   difference is explained; the full run's failure issue says so.
 - Artifact packaging uses the current workspace's `cargo metadata` and
@@ -584,7 +584,7 @@ It does not measure hosted queue delay or prove a hosted publication.
 
 ### Cadence, storage and retention
 
-Once enabled, each successful eligible `lamp-voice` push attempts a new
+Once enabled, each successful eligible `main` push attempts a new
 release; there is no nightly batching or rollout percentage. The default
 900-second poll observes the latest signed channel head, so a lamp can
 skip intermediate builds. Applying still depends on its apply switches,
@@ -621,7 +621,7 @@ keeps the measured inventory identity.
 The job names the GitHub environment **`lampos-update-publish`**. Before
 provisioning the real key, the owner must create and protect that
 environment: choose **Selected branches and tags**, add a **Branch** rule
-for exactly **`lamp-voice`**, and allow no tag, wildcard or pull-request-ref
+for exactly **`main`**, and allow no tag, wildcard or pull-request-ref
 rule. Store the key only as that environment's **`LAMPOS_UPDATE_KEY`**
 secret, with no repository or organization secret copy. A repository-wide
 secret would be available to other workflows on builder branches. The
@@ -646,7 +646,7 @@ integration" (#3906). On 27 Oct it refused 7 of 9 publishes between 19:15 and
 22:30 UTC, then none for 19; on 28 Oct it refused two more (`8a1cfa93a` and
 `83c334356`). What triggers it is not established. Refused and published
 commits differed from `main` in the same workflow files and came from the same
-pusher, and commits already superseded on lamp-voice published fine. A token
+pusher, and commits already superseded on main published fine. A token
 with Workflows: write is not held to the built-in token's workflow rule
 ([release API](https://docs.github.com/en/rest/releases/releases#create-a-release),
 [workflow scope](https://github.blog/changelog/2023-11-02-github-actions-enforcing-workflow-scope-when-creating-a-release/)),
@@ -3410,7 +3410,7 @@ On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
   `models/ambernet` release, through GitHub's redirect to
   `release-assets.githubusercontent.com`, and a missing asset read as
   missing. 0.88 s.
-- `lamp-update manifest` on run 144's real artifact (`lamp-voice` at
+- `lamp-update manifest` on run 144's real artifact (`main` at
   `bc3fccb54`) and this repository's `deploy/`: 31 binaries (146.95 MB), 12
   units (nine of lamp-4ace's, three of lamp-52e6's; `lamp-voice-pilot@` and
   the templates are not parts installed by build). `check` against a lamp
@@ -3440,7 +3440,7 @@ Both trials used local channels and test keys. They do not show a release
 fetched over the internet with the real signing key, an update including
 the body, or a combined update of models, settings and image files.
 
-## On lamp-4ace: from one build of `lamp-voice` to the next
+## On lamp-4ace: from one build of `main` to the next
 
 For the first builder, who owns the lamp. Before CI publishes, the channel
 is a folder on the lamp, made on the office Mac from two runs' artifacts and
@@ -3467,7 +3467,7 @@ committed, never the owner's real key). `L` is the runbook's SSH alias.
    ```
 
 3. **A key, and the channel folder, on the Mac** (from `os/`, a
-   checkout of this branch; `B` is the run of the `lamp-voice` head to go
+   checkout of this branch; `B` is the run of the `main` head to go
    to, built after the one installed):
 
    ```sh
@@ -3570,7 +3570,7 @@ Why the window can't be zero:
 - **Signed together.** lamp-voice and lamp-memory are both `core`
   (`deploy/package-binaries.json:4-5`), and one envelope covers the whole
   manifest (`lampos-publish.py`'s `prepare` signs `manifest.json` into it).
-  Publication is on: lamp-voice's push runs `lampos-arm64.yml`'s "sign and
+  Publication is on: main's push runs `lampos-arm64.yml`'s "sign and
   publish" job, behind `vars.LAMPOS_UPDATE_PUBLISH`.
 - **Not switched as one step.** Each `current` link is renamed in turn,
   and each active changed unit is restarted separately, in the candidate
@@ -3788,7 +3788,7 @@ and voice-eval are for the Mac only.
 
 ### Fix order
 
-One PR per crate onto `lamp-voice`, each with a test that loads the next
+One PR per crate onto `main`, each with a test that loads the next
 release's record and fails without the change, as lamp-tasks' fixture
 test does (#1512):
 

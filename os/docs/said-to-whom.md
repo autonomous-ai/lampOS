@@ -1,7 +1,7 @@
 # Whom is it said to?
 
 Task 14 research by Fourth, 14 October 2026. Its repository observations below
-refer to `origin/lamp-voice` at `8335dfbce`. That task changed documentation
+refer to `origin/main` at `8335dfbce`. That task changed documentation
 only: no classifier was built, no model was run, and no lamp measurement was
 made. The later [task 17 implementation](#task-17-local-judge-and-busy-rule-comparison)
 is described separately; it does not turn the published research results into
