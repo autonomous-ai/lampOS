@@ -76,6 +76,8 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 ## Kiểm tra dữ liệu riêng tư khi đổi tên
 
+Danh sách sao chép gồm cặp tệp mô tả robot, dấu bật sysstat và khóa công khai Store của nhà máy. Nếu thiếu một trong hai tệp mô tả, quá trình đổi tên dừng lại. Khi không chỉ định robot, lần cài đầu đọc cặp tệp cũ trước khi dùng Lamp mặc định, tạo lại các dấu bộ phận và giữ dấu bật sysstat trước khi dọn nhật ký. Các lần cài sau không dùng lại bản sao lưu. Vì cả hai dịch vụ Store mặc định bật, quá trình đổi tên dừng nếu gặp `LAMP_SKILLS_STORE=off`, khai báo mâu thuẫn hoặc tệp cài đặt không nhận diện được. Giá trị `PAI_SKILLS_STORE=off` được giữ nguyên.
+
 Các hàm sao chép và kiểm tra ngoại tuyến trong `crates/update/src/migration`
 chưa thay đổi quy trình cập nhật đang chạy. Phải dừng các tiến trình ghi và
 dùng thư mục tạm riêng. Các tệp mới phải độc lập, khớp từng byte, chủ sở hữu,

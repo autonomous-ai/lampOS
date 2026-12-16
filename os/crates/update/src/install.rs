@@ -2055,6 +2055,19 @@ pub struct Install {
 }
 
 impl Install {
+    fn first_layout_install(&self) -> Result<bool, String> {
+        match self.on("/etc/systemd/system/pai.target").symlink_metadata() {
+            Ok(m) if m.is_file() => Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                if !crate::setup_lifecycle::plain(&self.root, Path::new("etc/lampOS")) {
+                    return Err("unsafe legacy configuration directory".into());
+                }
+                Ok(true)
+            }
+            _ => Err("cannot verify installed product target".into()),
+        }
+    }
+
     fn on(&self, path: &str) -> PathBuf {
         on(&self.root, path)
     }
@@ -2140,6 +2153,23 @@ pub fn install_with_robot(
         say(&line);
     }
 
+    // The region job can replace both sysstat rules and remove daily files
+    // immediately after installation. Carry the old opt-in before either.
+    if config.first_layout_install()? {
+        let legacy = config.on("/etc/lampOS/sysstat-on");
+        let new = config.on(SYSSTAT_ON_PATH);
+        if legacy.is_symlink() || new.is_symlink() {
+            return Err("linked sysstat opt-in".into());
+        }
+        if legacy.try_exists().map_err(|e| e.to_string())? {
+            if !legacy.is_file() {
+                return Err("invalid legacy sysstat opt-in".into());
+            }
+            if !new.try_exists().map_err(|e| e.to_string())? {
+                put(&config.root, SYSSTAT_ON_PATH, b"", 0o644, &mut changed)?;
+            }
+        }
+    }
     profile
         .place(config, &mut changed)
         .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;

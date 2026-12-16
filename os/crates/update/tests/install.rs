@@ -10561,6 +10561,46 @@ fn install_robot(lamp: &mut Lamp, path: &Path) -> Result<install::Installed, Str
 }
 
 #[test]
+fn the_first_install_keeps_legacy_robot_identity_and_sysstat_consent() {
+    let mut lamp = Lamp::new(188, &[]);
+    let old = lamp.on("/etc/lampOS");
+    fs::create_dir_all(&old).unwrap();
+    let facts = SMALL_ROBOT.split("[light]").next().unwrap();
+    fs::write(old.join("robot.toml"), facts).unwrap();
+    assert!(lamp.install().unwrap_err().contains("ROBOT.md"));
+    fs::write(old.join("ROBOT.md"), SMALL_WORDS).unwrap();
+    fs::write(old.join("sysstat-on"), "").unwrap();
+    let daily = lamp.on("/var/log/sysstat/sa18");
+    fs::create_dir_all(daily.parent().unwrap()).unwrap();
+    fs::write(&daily, "kept").unwrap();
+    lamp.install().unwrap();
+    assert_eq!(
+        fs::read_to_string(lamp.on("/etc/pai/robot.toml")).unwrap(),
+        facts
+    );
+    assert_eq!(
+        fs::read_to_string(lamp.on("/etc/pai/ROBOT.md")).unwrap(),
+        SMALL_WORDS
+    );
+    let parts = lamp.on("/etc/pai/parts");
+    assert!(parts.join("voice").is_file());
+    assert_eq!(fs::read_dir(parts).unwrap().count(), 1);
+    assert!(lamp.on(install::SYSSTAT_ON_PATH).is_file());
+    for rule in install::SYSSTAT_DROPINS {
+        assert!(
+            fs::read_to_string(lamp.on(rule))
+                .unwrap()
+                .contains("ConditionPathExists=/etc/pai/sysstat-on")
+        );
+    }
+    assert!(daily.is_file());
+    assert!(sysstat_removal(&lamp).is_empty());
+    fs::remove_file(lamp.on(install::SYSSTAT_ON_PATH)).unwrap();
+    lamp.install().unwrap();
+    assert!(!lamp.on(install::SYSSTAT_ON_PATH).exists());
+}
+
+#[test]
 fn install_selects_and_preserves_the_local_robot_and_reconciles_its_markers() {
     use pai_robot_file::{PARTS_DIR, Part, ROBOT_PATH, RobotFile, WORDS_PATH};
     let mut lamp = Lamp::new(188, &[]);
