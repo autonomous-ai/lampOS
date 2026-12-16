@@ -82,7 +82,7 @@ pub const BINARY: Binary = Binary {
 /// `XAI_API_KEY`, unset here, so it was a tokenless GET, 401) and the
 /// title, summary, recap and next-prompt calls (their own xAI model by
 /// default, not `deepseek-flash`, so 400): `session_summary`,
-/// `prompt_suggestion` and `image_description` name `lamp`, the rest are off.
+/// `prompt_suggestion`, `image_description` and `web_search` name `lamp`, image generation is off,, the rest are off.
 pub const CONFIG_TEXT: &str = r#"# lampOS: Grok on the lamp's model route (#10734). Written by lamp-update. No key is in it: the forwarder's local
 # token is given by /usr/local/lib/lampos/grok-ns in LAMP_HERMES_TOKEN, named by env_key.
 [models]
@@ -90,6 +90,7 @@ default = "lamp"
 session_summary = "lamp"
 prompt_suggestion = "lamp"
 image_description = "lamp"
+web_search = "lamp"
 
 [model.lamp]
 model = "deepseek-flash"
@@ -109,6 +110,7 @@ model_list_refresh = false
 title_refresh = false
 turn_summary = false
 session_recap = false
+image_gen = false
 
 [ui]
 prompt_suggestions = false

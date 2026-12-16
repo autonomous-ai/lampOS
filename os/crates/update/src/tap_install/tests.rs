@@ -1508,6 +1508,8 @@ fn grok_config_makes_no_request_the_forwarder_refuses() {
         "session_summary = \"lamp\"\n",
         "prompt_suggestion = \"lamp\"\n",
         "image_description = \"lamp\"\n",
+        "web_search = \"lamp\"\n",
+        "image_gen = false\n",
         "model = \"deepseek-flash\"\n",
     ] {
         assert!(config.contains(line), "{line}");
