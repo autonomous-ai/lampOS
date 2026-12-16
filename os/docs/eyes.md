@@ -1031,6 +1031,7 @@ second row and column. In office light the camera holds it near 120.
   | Every look: the luma, and whether the light is due | 91 us | 24 us |
   | A whole look in full light with a face, as the look loop makes it, against the base's: the luma, the clocks, whether the light is due, what asks for a print and the look's order, around one stand-in detector | not yet measured there | +24 us |
   | A lifted look, besides: the lifted copy | 0.7 ms as first written (a copy, then a pass); now one pass | 0.05 ms |
+  | A lifted look's picture by area means of a 1280x960 frame (`dark::AreaMeans`, 12 fresh frames in turn, its buffers kept), in place of the lifted copy | the dim light kit measures it | 0.61 ms p50, 0.86 p95 (the lifted copy of the same frames' pictures: 0.03 ms) |
   | Saying `eyes/light`, once a second | not yet measured there | 0.31 ms |
 
   - No detector run and no NPU ask is added: a lifted look takes a plain
