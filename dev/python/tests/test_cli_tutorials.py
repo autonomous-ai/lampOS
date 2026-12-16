@@ -55,13 +55,6 @@ def tutorial_bridge(monkeypatch):
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
     bridge.add_topic("light/state", "lamp_msgs/Light", kept={"on": False, "colour": "warm", "level": 1}, kind="latest")
     bridge.add_topic("demo/team_event", "json", kind="event")
-    bridge.remove_service("think/fast")
-
-    def fast(request):
-        if not request.get("prompt"):
-            return {"error": "invalid_request"}  # doctor's probe asks no model question
-        return {"text": "Time for a short walk."}  # the simulated robot's answer (crates/sim kit_stand_ins.rs)
-
     # Lesson 5: the colour asked, the person's own put back, then off; as e82d answered (3 Dec), and
     # off in the executive's own words (crates/actions light.rs OFF), as pai sim says it.
     said = {
@@ -75,7 +68,6 @@ def tutorial_bridge(monkeypatch):
         assert key in said, request
         return {"ok": True, "result": {"result": said[key]}}
 
-    bridge.add_service("think/fast", fast)
     bridge.add_service("actions/call", action)
     stop = threading.Event()
 

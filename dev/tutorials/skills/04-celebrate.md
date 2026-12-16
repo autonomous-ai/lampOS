@@ -5,6 +5,8 @@
 Say "I did it!" and the robot cheers with you:
 a happy move, a bright light and one joyful line.
 
+Use a robot or the [full virtual lamp](../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
+
 **A real robot:** say it. Simulated lamp: `pai call skills/call '{"name":"celebrate"}'`.
 
 Make a folder named `celebrate` with these two files.

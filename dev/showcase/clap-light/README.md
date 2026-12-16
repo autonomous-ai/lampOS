@@ -18,7 +18,11 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On the virtual lamp, press **Clap** twice, within a second.
+On the full virtual lamp, press **Clap** twice within a second. With `pai sim`, run this in a second terminal with the same `ROBOT`.
+
+```sh
+for i in 1 2; do pai pub ears/sudden '{"short":true,"peak_db":-20,"floor_db":-60}'; done
+```
 
 ## The code
 

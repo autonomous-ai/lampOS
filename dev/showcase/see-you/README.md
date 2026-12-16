@@ -24,7 +24,7 @@ To see it at once:
 python main.py --now
 ```
 
-On the virtual lamp, press **Sat 45 min**, then **They leave**.
+On the full virtual lamp (the controls are absent in `pai sim`), press **Sat 45 min**, then **They leave**.
 
 ## The code
 

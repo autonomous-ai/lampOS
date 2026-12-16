@@ -33,7 +33,7 @@ with pai.connect(timeout=5):
 Answer: Hello
 ```
 
-A simulated robot has no model: `Answer: Time for a short walk.`
+With `pai sim`, expect `Answer: This is a stand-in answer: no model runs on the simulated robot.`
 Add `persona=False` for a plain model answer.
 A real robot needs time for the model. Ask for light first with
 `pai.light("purple", 3, seconds=5, wait=False)`. Don't call think fast for every message.

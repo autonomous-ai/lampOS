@@ -11,8 +11,12 @@ Finish [Publish](04-publish.md).
 
 - **With a robot:** stand it fully (100% in the app), space clear. Start the program, leave until it
   sees nobody, then come back within a minute.
-- **Simulated:** start the program, press **They leave** on its page, wait 25 seconds, press
-  **Someone comes**.
+- **With `pai sim`:** start the program and wait for its first message. In a second terminal with the same `ROBOT`, publish each transition after the listener starts.
+
+```sh
+pai pub room/presence '{"someone":false,"nobody_s":90}'
+pai pub room/presence '{"someone":true,"nobody_s":0}'
+```
 
 ## React once
 

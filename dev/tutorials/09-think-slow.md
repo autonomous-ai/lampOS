@@ -40,8 +40,7 @@ Step: <agent progress text>
 Final: <final answer>
 ```
 
-A shipped or simulated robot sends no steps, only `Final:`.
-Simulated, it is a fixed stand-in plan.
+Progress depends on the agent. Some send only `Final:`. With `pai sim`, expect three progress steps and a fixed sample plan.
 Add `say=True` to have the robot say it, at a quiet moment with someone there.
 Ctrl-C or the timeout ends your wait, not the agent's task.
 

@@ -18,11 +18,14 @@ From the repository root, put it on a real lamp and follow its log. Ctrl-C stops
 pai deploy dev/showcase/focus-buddy && pai apps && pai logs focus-buddy -f
 ```
 
-In another terminal (venv on, same `ROBOT`), start a round now and watch its state:
+In another terminal (venv on, same `ROBOT`), start the listener first. In a third terminal with the same environment, publish the start event.
+
+```sh
+pai echo focus/state
+```
 
 ```sh
 pai pub focus/start '{"minutes": 25}'
-pai echo focus/state
 ```
 
 To stop it and take it off the lamp:
@@ -32,13 +35,13 @@ pai stop focus-buddy
 pai rm focus-buddy
 ```
 
-The virtual lamp takes no deploys: run `python main.py` instead and send a six-second round:
+The full virtual lamp takes no deploys. Run `python main.py` from this folder instead. With `pai sim` you can deploy or run locally. For a six-second round, send this from a second terminal.
 
 ```sh
 pai pub focus/start '{"minutes": 0.1}'
 ```
 
-At `break time`, press **They leave**. After `on break` (two minutes), press **Someone comes**.
+With `pai sim`, publish room presence as in [A reflex](../../tutorials/05-reflex.md), leaving at break time and returning after the break. On the full virtual lamp at `break time`, press **They leave**. After `on break` (two minutes), press **Someone comes**.
 
 ## The code
 

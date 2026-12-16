@@ -636,6 +636,8 @@ overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, c
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
 `jsonschema`: `pip install 'physical-ai[check]'`.
 
+These examples assume an existing app folder named `gym-coach`. Substitute your app’s path. See [the app format](../os/docs/apps.md) for the required files.
+
 ```sh
 pai app check gym-coach
 ```

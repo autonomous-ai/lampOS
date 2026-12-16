@@ -18,7 +18,7 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On the virtual lamp, press **Music** about once a second for 10 seconds. It prints `dancing: a beat of …`
+On the full virtual lamp (the controls are absent in `pai sim`), press **Music** about once a second for 10 seconds. It prints `dancing: a beat of …`
 and then `danced`.
 
 ## The code

@@ -12,10 +12,10 @@ pai fast 'Give me one short desk-break tip.'
 It prints:
 
 ```text
-Time for a short walk.
+This is a stand-in answer: no model runs on the simulated robot.
 ```
 
-A real robot writes its own.
+This is the output of `pai sim`. A real robot writes its own.
 
 `--say` has the robot say it too. `--no-persona` drops the robot's character.
 `pai doctor` says whether think fast is on.

@@ -132,7 +132,7 @@ if [ "$phonon" = yes ]; then
     echo "lamp-container: this image has no lamp-phonon: the stand-in voice speaks as before" >&2
   fi
 fi
-node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/pai.glb \
+node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
   --no-open --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${nice[@]+"${nice[@]}"} ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} ${camera[@]+"${camera[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
@@ -346,7 +346,7 @@ if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
   # The bridge, and a program written for a lamp, look for each part's socket under /run: links to where this container's parts put theirs.
   KIT="$dir/kit-run"
   mkdir -p -m 700 "$KIT" "$KIT/lampos-say" "$KIT/lampos-body" "$KIT/lampos-schedule" "$KIT/lampos-memory" "$KIT/lampos-eyes"
-  ln -sfn "$KIT" /tmp/physical-ai      # where the image's /run/lampos-* links lead
+  ln -sfn "$KIT" /tmp/lampos-kit      # where the image's /run/lampos-* links lead
   ln -sfn "$dir/say.sock" "$KIT/lampos-say/say.sock"
   ln -sfn "$dir/mood.sock" "$KIT/lampos-body/mood.sock"
   ln -sfn "$dir/gaze.sock" "$KIT/lampos-body/gaze.sock"

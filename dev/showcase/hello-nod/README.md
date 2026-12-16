@@ -18,7 +18,12 @@ Save the code below as `main.py`, then:
 python main.py
 ```
 
-On the virtual lamp, press **They leave**, wait a minute, then press **Someone comes**.
+On `pai sim`, in a second terminal with the same `ROBOT`, publish each transition after the listener starts.
+
+```sh
+pai pub room/presence '{"someone":false,"nobody_s":90}'
+pai pub room/presence '{"someone":true,"nobody_s":0}'
+```
 
 ## The code
 

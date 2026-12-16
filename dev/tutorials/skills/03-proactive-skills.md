@@ -5,6 +5,8 @@
 A Proactive Skill is a Physical Skill that starts itself when the robot notices something.
 This one watches `room/presence`: back at your desk after five minutes away, you get a nod and a warm glow.
 
+Use a robot or the [full virtual lamp](../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
+
 **A real robot:** just leave. Simulated: press **They leave**, wait 5 minutes, **Someone comes**.
 
 Make a folder named `back-at-desk` with these two files.

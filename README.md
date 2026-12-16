@@ -55,6 +55,14 @@ then reopen it.
 **No hardware?** Run `pai sim` in a second terminal with the same environment active.
 Copy the printed `export ROBOT=…` line into the first terminal, then run `pai doctor`.
 Keep the simulator running. Open `pai mirror` to see the simulated lamp in 3D.
+`pai robots` lists network devices. A local simulator uses the address it prints.
+`pai find` omits the port when it is the default, 8765.
+
+**Choose a simulator for the lesson.** The Python kit’s `pai sim` runs locally and uses
+sample data. You can publish events from another terminal. For browser camera and microphone
+input, room controls such as **They leave**, or running Physical Skills, use the
+[full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
+or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 
 ## How your robot works
 
@@ -123,7 +131,7 @@ No code: the `pai` command, about 5 minutes a step.
 ## Part 2: Physical Skills
 
 Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
-two small files, no code. Try them in the simulator first.
+two small files, no code. Try them on the full virtual lamp first.
 
 1. [Physical Skills on your robot](dev/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](dev/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
@@ -177,7 +185,7 @@ It runs on the lamp, no laptop needed.
 
 ## Concepts
 
-[How a lamp program fits together](dev/concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-lamp-works).
+[How a lamp program fits together](dev/concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-robot-works).
 
 ## Reference
 

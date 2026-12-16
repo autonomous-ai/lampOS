@@ -6,6 +6,8 @@ Most agents' skills are digital: email, files, the web.
 A Physical Skill moves, lights up and speaks in the room.
 You write one on your laptop and push it. It runs on the robot, laptop closed or not.
 
+Use a robot or the [full virtual lamp](../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
+
 **A real robot:** turn Connect SDK on. The [simulated robot](../../README.md#1-set-up)
 has no voice: use `pai call skills/call`.
 
@@ -35,7 +37,7 @@ pai call skills/call '{"name": "dance", "args": {"style": "calm"}}'
 
 It answers `ok: true` as the dance starts, not when it ends.
 
-Later, to stop a skill you pushed, remove it. The app has no switch for it.
+**Skip this step until after lesson 2.** Once you have pushed and tried `pep-talk`, remove it with this command.
 
 ```sh
 pai skill rm pep-talk
