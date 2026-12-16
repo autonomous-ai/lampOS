@@ -13,7 +13,7 @@
 //! this process or another: the eyes keep no answer for a retry, so none is
 //! ever given back to another call.
 use pai_bus::{Bus, service::Client};
-use pai_msgs::known::{KNOWN_SERVICE, KNOWN_TYPE, WHO_SERVICE, WHO_TYPE};
+use pai_msgs::known::{KNOWN_SERVICE, KNOWN_TYPE, WHO_TYPE};
 use serde_json::Value;
 use std::{
     collections::VecDeque,
@@ -119,6 +119,12 @@ fn turn(shared: &Shared, deadline: Instant) -> Option<Turn<'_>> {
     }
 }
 
+/// The bus's own root on a lamp (`PAI_BUS_ROOT` unset), for a part run by
+/// hand that asks the eyes there.
+pub use pai_bus::DEFAULT_ROOT;
+/// The lamp's who service, and a recording session's in its place.
+pub use pai_msgs::known::{EVAL_WHO_SERVICE, WHO_SERVICE};
+
 /// Calls made by this process, for each call's own id.
 static CALLS: AtomicU64 = AtomicU64::new(0);
 
@@ -162,6 +168,19 @@ pub fn wait(root: &Path, source: &str, rev: Option<u64>, within: Duration) -> io
         &pai_msgs::known::known_wait(rev),
         within,
     )
+}
+
+/// [`ask`] of the eyes serving `service`: `eyes/who`, or a recording
+/// session's `eyes/eval_who` (`pai_msgs::known::EVAL_WHO_SERVICE`), which
+/// only `pai-vision-eval` asks.
+pub fn ask_service(
+    root: &Path,
+    service: &'static str,
+    source: &str,
+    body: &Value,
+    within: Duration,
+) -> io::Result<Value> {
+    ask_at(root, (service, WHO_TYPE), source, body, within)
 }
 
 fn ask_at(

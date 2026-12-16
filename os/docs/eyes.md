@@ -2231,9 +2231,10 @@ goes.
 - **Who asks there now:** pai-skills (who is known, its waits and its
   read's one ask, on its own bus root; skills.md), pai-cloud (a named
   text's yes, `tellable_check`; the app's photo faces, the faces it knows
-  and their removal; cloud.md) and `pai-cloud face-remove` by hand. The
-  voice, the kit's bridge, the simulator and `pai-vision-eval` still ask
-  the socket; it goes when they have moved.
+  and their removal; cloud.md), and by hand `pai-cloud face-remove` and
+  `pai-vision-eval` (a session's `eyes/eval_who`, vision-eval.md). The
+  voice, the kit's bridge and the simulator still ask the socket; it goes
+  when they have moved.
 
 ### Held through a miss
 
