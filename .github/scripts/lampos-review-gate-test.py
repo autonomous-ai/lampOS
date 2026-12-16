@@ -355,20 +355,14 @@ class Readme(unittest.TestCase):
         self.files["README.md"] = ("a\nb\n", "a\n", "-b")
         self.assertEqual(G.readme_flags(OLD, HEAD), [])
 
-    def test_only_the_two_front_page_diagram_sections_are_exempt(self):
-        before = "# PhysicalAI\n## Key concepts\nx\n## How you build for it\ny\n## Tutorials\nz\n"
-        after = before.replace("x\n", "x\n### Detail\na\n").replace("y\n", "y\nb\n")
-        self.files["README.md"] = (before, after, "+### Detail\n+a\n+b")
-        self.assertEqual(G.readme_flags(OLD, HEAD), [])
-        self.assertEqual(G.readme_lines("README.md", after), 3)
-        self.assertEqual(G.readme_lines("sdk/README.md", after), 10)
-
-    def test_front_page_text_around_diagrams_and_old_heading_are_counted(self):
-        before = "# PhysicalAI\n## Key concepts\nx\n## How your robot works\ny\n## How you build for it\nz\n## Tutorials\n"
-        for anchor in ("# PhysicalAI", "## How your robot works", "## Tutorials"):
-            after = before.replace(anchor, anchor + "\nextra")
-            self.files["README.md"] = (before, after, "+extra")
-            self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (4 -> 5 lines)"], anchor)
+    def test_front_page_counts_every_line_regardless_of_heading(self):
+        before = "# PhysicalAI\n## How your robot works\nx\n"
+        for heading in ("## Key concepts", "## How you build for it", "## How your robot works"):
+            renamed = f"# PhysicalAI\n{heading}\nx\n"
+            for after in (renamed, renamed.rstrip(), renamed + "extra\n", renamed + "extra"):
+                self.files["README.md"] = (before, after, "+text")
+                expected = ["README.md longer (3 -> 4 lines)"] if "extra" in after else []
+                self.assertEqual(G.readme_flags(OLD, HEAD), expected, after)
 
     def test_the_guide_counts_both_diagram_sections(self):
         for heading in ("## Key concepts", "## How you build for it"):
