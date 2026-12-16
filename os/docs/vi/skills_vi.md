@@ -3779,19 +3779,19 @@ cả hai người viết.
     của kỹ năng được tạo có thể được cấp `net`.** Script của lần chạy đó ra
     web công khai từ hàng rào skill-start của chính nó, nên một lần tạo
     `internet:` được giao cho OpenClaw viết thành code có `net`
-    (`make_skill_local::net_code_by`). **Codex, Claude Code và Gemini CLI
-    cũng vậy (#9646, #9647, Finn 10/12; Gemini CLI #10676):** pai-tasks chỉ nhận make của chúng trên
+    (`make_skill_local::net_code_by`). **Codex, Claude Code, Gemini CLI và
+    Grok cũng vậy (#9646, #9647, Finn 10/12; Gemini CLI #10676, Grok #10734):** pai-tasks chỉ nhận make của chúng trên
     đường direct, nơi một lần chạy có `net` đi qua đúng hàng rào đó
     (`gateway_way_out` của `skill_task`), nên chúng cũng được bảo
     `net_code_told` và việc theo dõi web của chúng được giữ là của chúng
-    (`made_with` codex, claude hoặc gemini), không bao giờ bị #8079 giữ lại thành
+    (`made_with` codex, claude, gemini hoặc grok), không bao giờ bị #8079 giữ lại thành
     dòng `internet:` để DeepSeek làm lại (trước đó Claude Code được bảo
     `net_told`, in ra dòng đó, `the agent's (Claude Code) wasn't kept`, và
     DeepSeek làm lại). Hermes vẫn như trước. Chỉ khi wrapper có namespace
     của chúng có mặt: khi đó câu
     trả lời targets của pai-tasks ghi `"direct":true` cho đèn
     (`agent_tasks::lamp_direct_in`); thiếu nó, một lần tạo trên đèn Codex,
-    Claude Code hoặc Gemini CLI vẫn như trước, không bao giờ được giao đi
+    Claude Code, Gemini CLI hoặc Grok vẫn như trước, không bao giờ được giao đi
     (`make_skill_agent::Agent::takes`, `DIRECT_ONLY_ENGINES`). Test:
     `make_skill_local::tests::a_claude_code_web_watch_is_kept_as_its_own_net_code`,
     `a_codex_lamp_with_its_direct_path_off_makes_a_web_make_as_before`.
@@ -3886,9 +3886,9 @@ cả hai người viết.
   MAKE IT trong app cũng đi đường này (`Agent::for_app`), nên một lần tạo gõ trong app
   trên đèn OpenClaw được giao cho OpenClaw như lần tạo bằng giọng nói;
   trước đây lần tạo từ app chỉ giao cho Hermes. Lần tạo được giao cho agent của đèn mỗi khi pai-tasks
-  báo agent đó nhận lần chạy, Hermes, OpenClaw, Codex, Claude Code hay Gemini
-  CLI (`make_skill_agent::ONE_PATH_ENGINES`; Codex, Claude Code và Gemini CLI
-  (#10676) đi đường trực
+  báo agent đó nhận lần chạy, Hermes, OpenClaw, Codex, Claude Code, Gemini
+  CLI hay Grok (`make_skill_agent::ONE_PATH_ENGINES`; Codex, Claude Code, Gemini CLI
+  và Grok (#10676, #10734) đi đường trực
   tiếp, chỉ qua wrapper có namespace của lamp-update, docs/tasks.md; make mà
   pai-tasks không nhận ở đó trả lời `not_taken`, giọng nói coi như không có
   make run nên DeepSeek làm skill như trước), và dòng của nó mang
@@ -4191,7 +4191,7 @@ cả hai người viết.
   gì và không bao giờ bị hỏi lại để có trigger (`ASKED_ONLY`): được đọc
   như trước. Ngoại lệ là một dòng được bộ đánh giá #9798 giữ làm watch,
   kể cả asked task của #8079 từ #10238. Trên đèn
-  OpenClaw (hoặc Codex, Claude Code, Gemini CLI, #9646, #9647, #10676) mà agent viết make web thành code (`net_code_by`:
+  OpenClaw (hoặc Codex, Claude Code, Gemini CLI, Grok, #9646, #9647, #10676, #10734) mà agent viết make web thành code (`net_code_by`:
   `PAI_TASK_NET_GATEWAY` bật,
   như trong sản phẩm), quy tắc theo dõi không áp dụng trước #9798 (P3 của
   Twelve trên #8706); nay nó áp dụng cả ở đó: một câu trả lời bị giữ lại
@@ -5202,9 +5202,9 @@ Dù đèn chạy agent nào (OpenClaw hay Hermes; không chỗ nào ở đây g�
   phần tasks) thì kỹ năng được giữ mà không thử. Không áp cho kỹ năng thêm
   từ tệp.
 - **Ai đã viết nó** luôn có trên thẻ và trong mục `made.json`:
-  `made_with: openclaw`, `hermes`, `codex`, `claude`, `gemini` (engine phần
+  `made_with: openclaw`, `hermes`, `codex`, `claude`, `gemini`, `grok` (engine phần
   tasks báo cho lần tạo; Codex và Claude Code #9646, #9647, Gemini CLI
-  #10676) hoặc `deepseek` (model
+  #10676, Grok #10734) hoặc `deepseek` (model
   riêng của đèn).
   `made_by` vẫn là người yêu cầu (`voice`, `app`).
 

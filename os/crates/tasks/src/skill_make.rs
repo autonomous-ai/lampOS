@@ -1562,7 +1562,7 @@ impl MakeGateway {
                 {
                     Ok(MakeAgent::Gateway(engine))
                 }
-                // Codex, Claude Code and Gemini CLI (#9646, #9647, #10676): a make only on
+                // Codex, Claude Code, Gemini CLI and Grok (#9646, #9647, #10676, #10734): a make only on
                 // their direct path, only while their
                 // program is lamp-update's namespaced one
                 // (`crate::direct::takes_runs`).
@@ -1577,7 +1577,7 @@ impl MakeGateway {
                 // can be reached), as without the field, with no Harness
                 // check.
                 Some((crate::harness::EngineKind::Hermes, false)) | None => Ok(MakeAgent::Hermes),
-                // Codex, Claude Code or Gemini CLI not on its direct path, or its
+                // Codex, Claude Code, Gemini CLI or Grok not on its direct path, or its
                 // program not lamp-update's namespaced one: [`NOT_TAKEN`],
                 // so the voice makes the skill with its own model as before.
                 Some((engine, false)) if crate::direct::per_turn(engine) => Err(format!(

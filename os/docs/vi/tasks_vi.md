@@ -10,9 +10,10 @@ nhau, bản tiếng Anh đúng.
 
 Hermes và OpenClaw đọc nội dung của `/etc/pai/ROBOT.md` trong tệp
 `AGENTS.md` của dự án, sau phần hướng dẫn thông thường. Khi chạy trực tiếp,
-Codex, Claude Code và Gemini CLI nhận cùng nội dung trong thư mục cấu hình
-mới của mỗi lần chạy, lần lượt trong `AGENTS.md`, `CLAUDE.md` và
-`.gemini/GEMINI.md`. Mỗi hướng dẫn đều chỉ
+Codex, Claude Code, Gemini CLI và Grok nhận cùng nội dung trong thư mục cấu
+hình mới của mỗi lần chạy, lần lượt trong `AGENTS.md`, `CLAUDE.md`,
+`.gemini/GEMINI.md` và `AGENTS.md` (tệp quy tắc chung của Grok trong
+`GROK_HOME`). Mỗi hướng dẫn đều chỉ
 đến `/etc/pai/robot.toml` để đọc các bộ phận và giới hạn. Trong thư mục
 `/etc/pai`, tác tử chỉ thấy hai tệp này và chỉ có quyền đọc. Đèn chưa
 cài cả hai tệp vẫn dùng nguyên hướng dẫn cũ.
@@ -3817,7 +3818,7 @@ phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nh�
 chạy. Test:
 `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`.
 
-`do.task` của một skill và một make trên Codex, Claude Code hoặc Gemini CLI, agent mặc
+`do.task` của một skill và một make trên Codex, Claude Code, Gemini CLI hoặc Grok, agent mặc
 định của đèn, đi cùng đường như skill run hay make trên phiên trực tiếp của
 Hermes (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
 `/usr/local/lib/pai/skill-start <run-id>`, câu trả lời chỉ được giữ khi
@@ -3832,16 +3833,16 @@ PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET PAI_NS_NET`, và dòng cuối
 namespace cho thấy thư mục skill-start (`Q=/run/pai-skill-start`). Wrapper
 không có những dòng đó (bản thường đầu tiên của #9671, hay bất kỳ bản nào
 khác) bị từ chối, nên với nó skill run hay make
-trên Codex, Claude Code hoặc Gemini CLI bị từ chối như trước và không gì được chạy: công
+trên Codex, Claude Code, Gemini CLI hoặc Grok bị từ chối như trước và không gì được chạy: công
 tắc không bao giờ đưa một agent ngoài namespace vào skill run. Một make mà
-pai-tasks của đèn Codex, Claude Code hay Gemini CLI không nhận (công tắc trực tiếp tắt,
+pai-tasks của đèn Codex, Claude Code, Gemini CLI hay Grok không nhận (công tắc trực tiếp tắt,
 hoặc wrapper không phải bản có namespace) bị từ chối `not_taken`
 (`pai_tasks::skill_make::NOT_TAKEN`), pai-voice coi như không có make run:
 nó tự làm skill bằng model riêng, như trước (docs/skills.md). Để giọng nói
 không giao make nào cho đèn như vậy, target `lamp` trong câu trả lời targets
-chỉ có `"direct":true` khi Codex, Claude Code hoặc Gemini CLI của nó nhận make ở đó
+chỉ có `"direct":true` khi Codex, Claude Code, Gemini CLI hoặc Grok của nó nhận make ở đó
 (`crate::direct::takes_runs`, đúng như socket make chọn), không có trên mọi
-đèn khác; pai-voice chỉ giao make cho Codex, Claude Code hoặc Gemini CLI khi có trường
+đèn khác; pai-voice chỉ giao make cho Codex, Claude Code, Gemini CLI hoặc Grok khi có trường
 này (`make_skill_agent::Agent::takes`), nên khi công tắc tắt lần tạo vẫn như
 trước (test:
 `the_targets_answer_says_direct_only_while_the_lamps_codex_takes_a_make`). Tham số mỗi
@@ -3915,6 +3916,42 @@ dù của engine nào, bị mất với bản build đó, và nó không báo ch
 lên lại không gộp nó về; chỉ đổi tên file bằng tay mới được. Các lời "có"
 đã nhớ và kỹ năng đã tạo nằm ở pai-control và pai-skills, không bị ảnh
 hưởng. Test: `engine::tests::a_new_stored_value_comes_with_a_schema_bump`.
+
+#### Grok chạy trực tiếp (#10734)
+
+Grok (CLI Grok Build chính thức của xAI), được cài bằng nút bấm trong app
+(`grok_install` của lamp-update, docs/install.md, "Grok on the lamp"), là
+engine riêng của đèn y như Gemini CLI ở trên: `EngineKind::Grok` (`grok`,
+đọc là "Grok") là `lamp_only` (không bao giờ là agent, target hay remote
+default của máy tính; test:
+`engine::tests::gemini_is_never_a_computers_agent_or_remote_default`,
+`runtime::tests::a_lamp_only_engine_is_never_a_computers_target`), không có
+chế độ quyền của Harness, và session của nó (`pai_agent_gateway::grok`,
+`direct::GROK_LAMP`) chỉ sẵn sàng khi `/usr/local/bin/grok` là wrapper có
+namespace của lamp-update, nên app có thể đặt nó làm mặc định
+(`engines.default`) đúng khi wrapper đó có ở đó (`LampSide::direct`,
+`direct::per_turn`; test:
+`runtime::tests::gemini_is_offered_as_the_default_once_its_namespaced_wrapper_is_here`).
+Mỗi lượt là một lần chạy headless trong thư mục riêng của lượt,
+`grok [tham số theo loại] -p <lời> --output-format streaming-messages-json
+--no-auto-update --disable-web-search`, mỗi lần một session Grok mới (không
+dùng `--resume`). Việc nói chạy với `--permission-mode dontAsk`, nên lệnh
+nào không có luật cho phép thì bị từ chối, không bao giờ treo chờ câu trả
+lời; skill run cũng vậy nhưng chỉ được chạy launcher (`--allow
+Bash(/usr/local/lib/pai/skill-start:*)`, so với từng đoạn của lệnh nối);
+make chạy với `--permission-mode bypassPermissions`, được namespace của
+agent giữ lại. Đầu ra đó có dạng stream-json của Claude Code, nên các dòng
+được đọc bằng bộ đọc của Claude Code (`pai_agent_gateway::claude::translate`).
+Grok đăng nhập qua forwarder của đèn, không cần key xAI: pai-tasks không
+đưa gì; namespace của nó đưa token của forwarder vào `PAI_HERMES_TOKEN`, mà
+model duy nhất trong config của nó gọi tên, và không bao giờ vào
+`XAI_API_KEY`. Store có việc của Grok được ghi là schema 11 (`SCHEMA` trong
+`engine.rs`). **Quay lui:** quay về một bản build đọc schema 10 trở xuống
+sau khi đã lưu bất kỳ việc nào của Grok sẽ để CẢ store sang một bên
+(`tasks.sqlite3.newer-11-<secs>`), không chỉ các việc của Grok, y như schema
+10 của Gemini CLI ở trên. Test:
+`engine::tests::a_store_holding_a_grok_task_is_written_as_schema_11`,
+`direct::tests::grok_is_a_direct_per_turn_engine`.
 
 #### Người dùng dừng một việc đang chạy (`stop`)
 
@@ -4269,7 +4306,7 @@ không thêm gì vào prompt của lượt ngoài một dòng việc-còn-mở b
   không có dòng nào ("Bản ghi công việc", bên dưới).
   Việc được coi là làm trên đèn khi engine là Hermes, OpenClaw, hoặc một
   engine khác của chính đèn theo lần phần tasks báo gần nhất (Codex, Claude
-  Code, Gemini CLI chạy trực tiếp, #9646, #9647, #10676; nên một máy tính ai đó đặt tên `lamp`
+  Code, Gemini CLI, Grok chạy trực tiếp, #9646, #9647, #10676, #10734; nên một máy tính ai đó đặt tên `lamp`
   vẫn là máy tính). Engine riêng của đèn không bao giờ được nói tên với người dùng (#7930,
   chủ đèn): lời đọc lại, `where` và lời giao việc nói "the lamp", tin báo
   nói "the lamp" và thêm "Never tell the person which agent runs their
@@ -4872,8 +4909,8 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   (hoặc khi đăng xuất, #6407), các engine của đèn là những engine đang bật,
   như trước. Dù thế nào, Codex và Claude Code có công tắc trực tiếp đang bật
   (`PAI_TASKS_CODEX_DIRECT`, `PAI_TASKS_CLAUDE_DIRECT`,
-  `LampSide::direct`, #9646, #9647), và Gemini CLI, không có công tắc
-  (#10676), nằm trong số đó khi wrapper của chúng có
+  `LampSide::direct`, #9646, #9647), và Gemini CLI cùng Grok, không có công tắc
+  (#10676, #10734), nằm trong số đó khi wrapper của chúng có
   ở đó, kể cả khi Harness chưa báo, sau các engine kia: pai-tasks tự
   chạy chúng, nên agent vừa được cài bằng nút bấm trong app có thể đặt làm
   mặc định ngay, không phải chờ lần xem sau của Harness (khoảng 5 phút; Finn,

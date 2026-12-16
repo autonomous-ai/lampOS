@@ -3778,8 +3778,8 @@ impl Runner for HarnessRunner {
         // the run (or make) goes into Hermes's kept session as a gateway
         // agent's does, through the skill-start launcher (`by_start`); its
         // per-run wrapper, token file and namespace are not used, so they
-        // are not checked. The same for Codex, Claude Code and Gemini CLI
-        // with their direct session on (#9646, #9647, #10676), only while their program is
+        // are not checked. The same for Codex, Claude Code, Gemini CLI and Grok
+        // with their direct session on (#9646, #9647, #10676, #10734), only while their program is
         // lamp-update's namespaced one (`crate::direct::takes_runs`).
         let default_engine = (harness.default_engine)().unwrap_or(lamp.engine);
         let direct_default = (default_engine == EngineKind::Hermes

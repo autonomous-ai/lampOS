@@ -408,7 +408,11 @@ pai-setup reset-now`). That unit, in this order:
    settings `.gemini/settings.json`, written again as the install's text
    (no sign-in is kept there: Gemini CLI signs in with the forwarder token
    its namespace gives it, #10688, and its home is a fresh tmpfs each run;
-   anything else under `home` goes). The Hermes a pin
+   anything else under `home` goes). Grok's (`/var/lib/pai-grok`,
+   #10734) the same: `bin` (its one binary) and `home` kept, `home` only
+   with its `config.toml` written again as the install's text (no xAI key
+   or sign-in is kept: it signs in with the forwarder token its namespace
+   gives it), `work` kept, emptied. The Hermes a pin
    change moved aside (`/var/lib/pai-hermes.old`,
    `hermes_install::ASIDE`), with the old Hermes's sessions, memories and
    keys, is removed whole, and so is the Hermes a pin bump cut off before

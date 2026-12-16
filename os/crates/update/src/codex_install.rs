@@ -119,7 +119,7 @@ pub const ENGINE: Engine = Engine {
     work: WORK,
     package: "@openai/codex",
     version: VERSION,
-    pins: [
+    pins: &[
         Pin {
             key: "node_modules/@openai/codex",
             version: VERSION,
@@ -136,6 +136,7 @@ pub const ENGINE: Engine = Engine {
     manifest: MANIFEST,
     lockfile: LOCKFILE,
     lockfile_sha256: LOCKFILE_SHA256,
+    binary: None,
     wrapper: WRAPPER,
     wrapper_text: WRAPPER_TEXT,
     // Build 21365 changed a comment. Accept its exact bytes during refresh.

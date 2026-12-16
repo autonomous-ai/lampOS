@@ -1,5 +1,7 @@
 use super::*;
-use crate::{claude_install, codex_install, engines, gemini_install, judge::UnitState};
+use crate::{
+    claude_install, codex_install, engines, gemini_install, grok_install, judge::UnitState,
+};
 use std::{cell::RefCell, path::PathBuf};
 
 /// What a round asked systemd, in order: Harness's one-shot started in
@@ -96,9 +98,44 @@ impl Lamp {
     }
 }
 
+/// What the fake `curl` writes for a binary engine: [`GROK`]'s pin.
+const GROK_BYTES: &[u8] = b"grok\n";
+
+/// Grok (#10734) with its binary pinned to [`GROK_BYTES`]: the real pin is
+/// a 171 MiB file no test fetches. Everything else is Grok's own.
+static GROK: Engine = Engine {
+    binary: Some(Binary {
+        sha256: "766a6033a2ce2b0a42dec23d7cd7959e4f0412b55333b54d123c863dfa49679b",
+        bytes: GROK_BYTES.len() as u64,
+        ..grok_install::BINARY
+    }),
+    ..grok_install::ENGINE
+};
+
+/// [`ENGINES`] as an install test runs them: Grok as [`GROK`].
+fn engines() -> [&'static Engine; 4] {
+    ENGINES.map(|engine| {
+        if engine.binary.is_some() {
+            &GROK
+        } else {
+            engine
+        }
+    })
+}
+
+/// The step that puts the agent's program there: `npm ci`, or a binary's
+/// fetch.
+fn step_argv(engine: &Engine) -> Vec<String> {
+    match &engine.binary {
+        Some(binary) => fetch_argv(engine, binary),
+        None => npm_ci_argv(engine),
+    }
+}
+
 /// A runner as the lamp's: `lampos` there, `df` saying `free` KiB, and
 /// `npm ci` putting each pin's `package.json` at `version_of(pin)` (none:
-/// npm fails). Every command is kept.
+/// npm fails); a binary's `curl` writing [`GROK_BYTES`] (`pinned`), else
+/// the given text's bytes (none: curl fails). Every command is kept.
 fn runner<'a>(
     lamp: &'a Lamp,
     engine: &'a Engine,
@@ -116,12 +153,25 @@ fn runner<'a>(
                 "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/root 9 9 {free} 1% /var/lib\n"
             )),
             "chown" => Ok(String::new()),
+            "runuser" if engine.binary.is_some() && argv == step_argv(engine) => {
+                let Some(given) = npm_gives else {
+                    return Err("curl: (22) The requested URL returned error: 404".to_owned());
+                };
+                let out = &argv[argv.iter().position(|arg| arg == "-o").unwrap() + 1];
+                let bytes = if given == "pinned" {
+                    GROK_BYTES
+                } else {
+                    given.as_bytes()
+                };
+                fs::write(lamp.at(out), bytes).unwrap();
+                Ok(String::new())
+            }
             "runuser" if argv == npm_ci_argv(engine) => {
                 let Some(given) = npm_gives else {
                     return Err("npm ci ended with 1".to_owned());
                 };
                 fs::create_dir_all(lamp.at(&engine.cache())).unwrap();
-                for pin in &engine.pins {
+                for pin in engine.pins {
                     let version = if given == "pinned" {
                         pin.version
                     } else {
@@ -195,7 +245,7 @@ const PLENTY: u64 = 8 * 1024 * 1024;
 /// `installed` with the pin's version.
 #[test]
 fn a_tap_installs_and_a_round_alone_never_does() {
-    for engine in ENGINES {
+    for engine in engines() {
         let lamp = Lamp::new();
         let mut systemd = Fake::default();
         let said = round(&lamp, engine, false, &mut systemd).unwrap();
@@ -225,7 +275,7 @@ fn a_tap_installs_and_a_round_alone_never_does() {
             ("installed", Some(engine.version))
         );
         assert!(said.check());
-        assert!(ran.contains(&npm_ci_argv(engine)), "{ran:?}");
+        assert!(ran.contains(&step_argv(engine)), "{ran:?}");
         assert!(!lamp.records().join(engine.ask).exists());
         assert!(present(lamp.root(), engine, Shown::default()));
         assert_eq!(
@@ -261,6 +311,7 @@ fn the_switch_is_tap_exactly_and_off_by_default() {
             !codex_install::PRODUCT_DEFAULT
                 && !claude_install::PRODUCT_DEFAULT
                 && !gemini_install::PRODUCT_DEFAULT
+                && !grok_install::PRODUCT_DEFAULT
         )
     };
     assert_eq!(codex_install::SWITCH, "LAMP_CODEX_ON_LAMP");
@@ -268,12 +319,17 @@ fn the_switch_is_tap_exactly_and_off_by_default() {
     // Gemini CLI has no switch (#10676, #10584): always on as far as a
     // switch goes, so the person's tap alone installs it.
     assert_eq!(gemini_install::ENGINE.switch, "");
-    assert_eq!(switched_on([false; 3]), [false, false, true]);
-    assert_eq!(switched_on([true, false, false]), [true, false, true]);
+    // Nor has Grok (#10734).
+    assert_eq!(grok_install::ENGINE.switch, "");
+    assert_eq!(switched_on([false; 4]), [false, false, true, true]);
+    assert_eq!(
+        switched_on([true, false, false, false]),
+        [true, false, true, true]
+    );
     // The product's lamp-update unit sets each `tap` exactly once and names
     // it in no other line.
     let unit = include_str!("../../../../deploy/product/lamp-update.service");
-    assert!(!unit.contains("GEMINI"));
+    assert!(!unit.contains("GEMINI") && !unit.contains("GROK"));
     for engine in ENGINES.into_iter().filter(|e| !e.switch.is_empty()) {
         let set = format!("Environment={}={TAP}", engine.switch);
         assert_eq!(unit.lines().filter(|line| *line == set).count(), 1, "{set}");
@@ -294,7 +350,7 @@ fn the_switch_is_tap_exactly_and_off_by_default() {
 /// started, the record and ask taken away.
 #[test]
 fn the_switch_off_takes_the_agent_out_and_frees_its_folder() {
-    for engine in ENGINES {
+    for engine in engines() {
         let lamp = Lamp::new();
         let mut systemd = Fake::default();
         round(&lamp, engine, true, &mut systemd);
@@ -388,7 +444,7 @@ fn a_failed_install_is_recorded_with_its_code_and_leaves_no_wrapper() {
 /// and an install with it fails `pin_mismatch` before npm runs.
 #[test]
 fn the_lockfiles_pin_each_package_by_its_integrity() {
-    for engine in ENGINES {
+    for engine in ENGINES.into_iter().filter(|e| e.binary.is_none()) {
         lockfile_pinned(engine, engine.lockfile, engine.lockfile_sha256).unwrap();
         assert_eq!(
             crate::manifest::sha256_hex(engine.lockfile.as_bytes()),
@@ -452,11 +508,13 @@ fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
         for (_, text) in engine.config.iter().chain(engine.seeds) {
             assert!(!text.contains("hermes-token"), "{text}");
         }
-        let argv = npm_ci_argv(engine);
+        let argv = step_argv(engine);
         assert_eq!(argv[..4], ["runuser", "-u", USER, "--"]);
-        assert!(argv.contains(&"--ignore-scripts".to_owned()));
-        assert!(argv.contains(&openclaw_install::NODE.to_owned()));
-        assert!(runs_long_step(&argv));
+        if engine.binary.is_none() {
+            assert!(argv.contains(&"--ignore-scripts".to_owned()));
+            assert!(argv.contains(&openclaw_install::NODE.to_owned()));
+        }
+        assert!(runs_long_step(&argv), "{}", engine.name);
         assert_eq!(install::bound_of(&argv), openclaw_install::LONG_STEP_WITHIN);
     }
     let codex = codex_install::CONFIG_TEXT;
@@ -653,6 +711,7 @@ fn a_tap_waits_its_turn_behind_another_install() {
         named("gemini").map(|engine| engine.title),
         Some("Gemini CLI")
     );
+    assert_eq!(named("grok").map(|engine| engine.title), Some("Grok"));
     assert!(named("hermes").is_none());
 }
 
@@ -751,7 +810,7 @@ fn a_link_planted_in_the_agents_folder_is_never_followed() {
 /// byte for byte as it was.
 #[test]
 fn a_tap_never_writes_over_a_foreign_wrapper() {
-    for engine in ENGINES {
+    for engine in engines() {
         let lamp = Lamp::new();
         let foreign = format!("#!/bin/sh\n# Harness's own {}\n", engine.name);
         fs::write(lamp.at(engine.wrapper), &foreign).unwrap();
@@ -926,7 +985,7 @@ fn the_lamps_sockets_are_shown_by_hermes_gateways_switches() {
 #[test]
 fn the_install_writes_the_namespace_and_the_work_folder() {
     use std::os::unix::fs::PermissionsExt;
-    for engine in ENGINES {
+    for engine in engines() {
         let lamp = Lamp::new();
         let shown = Shown {
             skills: true,
@@ -1032,6 +1091,7 @@ fn a_21365_tap_refreshes_to_the_current_wrapper_but_an_edited_wrapper_stays_fore
 fn a_plain_old_wrapper_is_replaced_on_the_next_round() {
     // Gemini CLI (#10676) came with its namespace: no earlier wrapper.
     assert!(gemini_install::ENGINE.old_wrappers.is_empty());
+    assert!(grok_install::ENGINE.old_wrappers.is_empty());
     for engine in ENGINES.into_iter().filter(|e| !e.old_wrappers.is_empty()) {
         let lamp = Lamp::new();
         let mut systemd = Fake::default();
@@ -1329,6 +1389,7 @@ fn robot_guidance_in_fresh_homes_only_with_installed_files() {
         (&codex_install::ENGINE, "AGENTS.md"),
         (&claude_install::ENGINE, "CLAUDE.md"),
         (&gemini_install::ENGINE, ".gemini/GEMINI.md"),
+        (&grok_install::ENGINE, "AGENTS.md"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
@@ -1398,4 +1459,181 @@ fn codex_and_claude_namespaces_are_unchanged_by_gemini() {
             engine.name
         );
     }
+}
+
+/// #10734: Grok is one prebuilt binary, pinned by our own SHA-256 and size
+/// (xAI publishes no checksum): fetched by `curl` as `lampos` beside its
+/// kept name, kept 0755 only when both match, with no Node needed; other
+/// bytes, of its size or not, are taken out and the install fails
+/// `pin_mismatch` with no wrapper; a failed fetch is `installer`.
+#[test]
+fn grok_is_kept_only_with_its_pinned_sha256() {
+    use std::os::unix::fs::PermissionsExt;
+    // The real pin: xAI's 1.0.98 linux-aarch64 binary, hashed on the Mac
+    // Studio on 15 Dec (grok_install::SHA256).
+    let binary = grok_install::ENGINE.binary.as_ref().unwrap();
+    assert_eq!(binary.url, "https://x.ai/cli/grok-1.0.98-linux-aarch64");
+    assert_eq!(
+        binary.sha256,
+        "3b8c74a2131245730738765e2a15699f594f067e74cfd4121352062cd4915a20"
+    );
+    assert_eq!(binary.bytes, 179_488_168);
+    assert_eq!(grok_install::ENGINE.program, binary.file);
+    assert!(
+        binary
+            .file
+            .starts_with(&format!("{}/", grok_install::ENGINE.prefix))
+    );
+    assert_eq!(grok_install::VERSION, "1.0.98");
+    let argv = fetch_argv(&grok_install::ENGINE, binary);
+    for word in ["curl", "-q", "=https", "179488168", binary.url] {
+        assert!(argv.iter().any(|arg| arg == word), "{word}: {argv:?}");
+    }
+    assert!(runs_long_step(&argv));
+
+    let engine = &GROK;
+    let file = engine.binary.as_ref().unwrap().file;
+    let partial = engine.binary.as_ref().unwrap().partial();
+    // Pinned bytes, with no Node of OpenClaw's: installed.
+    let lamp = Lamp::new();
+    lamp.node(false);
+    round(&lamp, engine, true, &mut Fake::default());
+    let said = one_shot(&lamp, engine, PLENTY, Some("pinned")).0.unwrap();
+    assert_eq!(said.install, "installed", "{said:?}");
+    assert_eq!(fs::read(lamp.at(file)).unwrap(), GROK_BYTES);
+    assert_eq!(
+        fs::metadata(lamp.at(file)).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    assert!(!lamp.at(&partial).exists());
+    assert!(present(lamp.root(), engine, Shown::default()));
+    // A version bump frees the old binary: anything else in its folder goes.
+    let old = format!("{}/grok-1.0.97-linux-aarch64", engine.prefix);
+    fs::write(lamp.at(&old), b"old").unwrap();
+    fs::remove_file(lamp.at(file)).unwrap();
+    round(&lamp, engine, true, &mut Fake::default());
+    let said = one_shot(&lamp, engine, PLENTY, Some("pinned")).0.unwrap();
+    assert_eq!(said.install, "installed", "{said:?}");
+    assert!(!lamp.at(&old).exists());
+    assert_eq!(fs::read(lamp.at(file)).unwrap(), GROK_BYTES);
+    // The same file one byte short is not there: asked again.
+    fs::write(lamp.at(file), &GROK_BYTES[1..]).unwrap();
+    assert!(!present(lamp.root(), engine, Shown::default()));
+
+    for (gives, error) in [
+        // Its size, other bytes.
+        (Some("grox\n"), "pin_mismatch"),
+        // Another size.
+        (Some("grok build\n"), "pin_mismatch"),
+        // Not fetched.
+        (None, "installer"),
+    ] {
+        let lamp = Lamp::new();
+        round(&lamp, engine, true, &mut Fake::default());
+        let (said, ran) = one_shot(&lamp, engine, PLENTY, gives);
+        let said = said.unwrap();
+        assert_eq!(said.error.as_deref(), Some(error), "{gives:?}");
+        assert!(ran.contains(&step_argv(engine)));
+        assert!(!lamp.at(file).exists(), "{gives:?}");
+        assert!(!lamp.at(&partial).exists(), "{gives:?}");
+        assert!(!lamp.at(engine.wrapper).exists());
+        assert!(!lamp.at(engine.ns).exists());
+    }
+}
+
+/// Kai 15 Dec (#10768): the forwarder refused a request to another path and
+/// two chats for a model other than `deepseek-flash`. Each key below is in
+/// Grok 1.0.98's embedded config reference under exactly this table (a key
+/// elsewhere is ignored by Grok), so a misplaced one fails here.
+#[test]
+fn grok_config_keys_sit_in_the_tables_grok_reads() {
+    let mut at = String::new();
+    let mut found = Vec::new();
+    for line in grok_install::CONFIG_TEXT.lines() {
+        let line = line.trim();
+        if let Some(table) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            at = table.to_owned();
+        } else if let Some((key, value)) = line.split_once(" = ")
+            && !line.starts_with('#')
+        {
+            found.push((at.clone(), key.to_owned(), value.to_owned()));
+        }
+    }
+    let has = |table: &str, key: &str, value: &str| {
+        found
+            .iter()
+            .any(|(t, k, v)| (t, k, v) == (&table.to_owned(), &key.to_owned(), &value.to_owned()))
+    };
+    for key in [
+        "remote_fetch",
+        "model_list_refresh",
+        "title_refresh",
+        "turn_summary",
+        "session_recap",
+        "image_gen",
+    ] {
+        assert!(has("features", key, "false"), "[features] {key}");
+    }
+    assert!(has("ui", "prompt_suggestions", "false"));
+    for key in [
+        "session_summary",
+        "prompt_suggestion",
+        "image_description",
+        "web_search",
+    ] {
+        assert!(has("models", key, "\"lamp\""), "[models] {key}");
+    }
+    assert!(has("model.lamp", "model", "\"deepseek-flash\""));
+}
+
+/// #10734 (the Lead's ruling): Grok signs in through the lamp's forwarder
+/// on its existing Chat Completions route, with the forwarder token given
+/// only in its namespace's environment as `PAI_HERMES_TOKEN`, named by its
+/// one model's `env_key`; never in `XAI_API_KEY` (Grok sends that to xAI),
+/// which is unset, nor in its config. Telemetry and auto-update off, its
+/// config in `GROK_HOME`, no Node shown.
+#[test]
+fn grok_signs_in_through_the_forwarder_never_with_an_xai_key() {
+    let engine = &grok_install::ENGINE;
+    assert_eq!(engine.token_env, "PAI_HERMES_TOKEN");
+    let config = grok_install::CONFIG_TEXT;
+    for line in [
+        "[models]\ndefault = \"lamp\"\n",
+        "[model.lamp]\n",
+        "base_url = \"http://127.0.0.1:7741/v1/deepseek\"\n",
+        "api_backend = \"chat_completions\"\n",
+        "env_key = \"PAI_HERMES_TOKEN\"\n",
+        "[cli]\nauto_update = false\n",
+        "[features]\ntelemetry = false\n",
+    ] {
+        assert!(config.contains(line), "{line}");
+    }
+    assert!(!config.contains("api_key ="));
+    assert!(!config.contains("XAI"));
+    assert_eq!(
+        engine.config,
+        &[(grok_install::CONFIG, grok_install::CONFIG_TEXT)]
+    );
+    assert_eq!(
+        grok_install::CONFIG,
+        format!("{}/config.toml", grok_install::HOME)
+    );
+    for shown in every_shown() {
+        let text = ns_text(engine, shown);
+        for word in [
+            "fail \"no forwarder token at /var/lib/pai-cloud/hermes-token\"",
+            "\nPAI_HERMES_TOKEN=$T\nexport PAI_HERMES_TOKEN\nunset T\n",
+            "\nexport GROK_HOME=/var/lib/pai-grok/home GROK_TELEMETRY_ENABLED=false GROK_DISABLE_AUTOUPDATER=1 GROK_MEMORY=0\n",
+            "\nunset XAI_API_KEY GROK_CODE_XAI_API_KEY\n",
+            "\nN=\n",
+        ] {
+            assert!(text.contains(word), "{shown:?}: {word}");
+        }
+        assert!(!text.contains("XAI_API_KEY="), "{shown:?}");
+        // Unset after the token is given and right before Grok runs.
+        assert!(
+            text.find("unset XAI_API_KEY").unwrap() > text.find("export PAI_HERMES_TOKEN").unwrap()
+        );
+    }
+    assert!(!engine.wrapper_text.contains("XAI_API_KEY"));
 }

@@ -3538,6 +3538,79 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      once installed the app may make it the lamp's default agent. An
      uninstall tap is #9648's, as for Codex and Claude Code.
 
+   **Grok on the lamp** (#10734, xAI's official Grok Build CLI, the same
+   shape as Gemini CLI's step 1; `crates/update/src/grok_install.rs`, one
+   more `tap_install` engine). Installed, removed, recorded, refreshed and
+   namespaced exactly as Gemini CLI above; only what differs:
+   - **One binary, not npm** (`tap_install::Binary`, `Engine::binary`):
+     Grok Build 1.0.98 (built 1 Dec 2026), the statically linked
+     `grok-1.0.98-linux-aarch64`, 179,488,168 B, from
+     `https://x.ai/cli/grok-1.0.98-linux-aarch64` (the place xAI's own
+     `install.sh` fetches it). It needs no Node. xAI publishes no checksum
+     or signature for it (`.sha256` and `.sig` are 404), so the build pins
+     its size and **a SHA-256 of our own**,
+     `3b8c74a2131245730738765e2a15699f594f067e74cfd4121352062cd4915a20`,
+     taken on the Mac Studio at 2026-12-15T08:24:06Z from that URL and from
+     its mirror
+     `https://storage.googleapis.com/grok-build-public-artifacts/cli/grok-1.0.98-linux-aarch64`,
+     both the same bytes (`grok_install::SHA256` says where and when). The
+     one-shot runs `curl -q` (https only, at most the pinned size) **as
+     `lampos`** into `bin/grok-1.0.98-linux-aarch64.download`, then root
+     reads it back by descriptor with no link followed: a regular file of
+     exactly the pinned size and SHA-256 is made 0755, synced and renamed
+     to `bin/grok-1.0.98-linux-aarch64` (the name must then still be that
+     file), and anything else in `bin/` (an earlier version's binary) is
+     taken out; it stays `lampos`'s, as an npm agent's tree does. **Any
+     mismatch is taken out and the
+     install fails `pin_mismatch`**, with no wrapper written; a failed fetch
+     is `installer`. A round finds it there by its size alone (the hash was
+     checked when it was fetched). A new version needs a new hash taken the
+     same way. Same floors (2 GiB of disk: a floor, the install itself not
+     yet measured on a lamp).
+   - **No switch**, as Gemini CLI: the person's tap is its one gate, with
+     OpenClaw on; taken out by a round only with no Harness
+     (`LAMP_HARNESS_AT_ONBOARDING` off). The app's `engines.install` for
+     `grok` marks it pending; pai-cloud's `update::INSTALLABLE` and
+     `update::TAP_ONLY` name it, and `engines` lists it for the app
+     (`not_installed` until a tap).
+   - **Where:** `/var/lib/pai-grok` (`bin/`, `home/`, `work/`),
+     `/usr/local/bin/grok`, `/usr/local/lib/pai/grok-ns`; records
+     `grok-install.json`, `grok-ask.json`, `grok.lock`. No earlier wrapper.
+     With `/etc/pai/ROBOT.md` and `robot.toml` installed, each run's fresh
+     `GROK_HOME` gets that text in `AGENTS.md` (bound read-only): Grok 1.0.98's
+     own user guide names `~/.grok/AGENTS.md` its global rules file, and
+     `~/.grok` is `$GROK_HOME` (#10751).
+   - **Signs in through the lamp's forwarder, no xAI key** (the Lead on
+     #10734): its namespace reads pai-cloud's forwarder token before
+     `/var/lib` is hidden, as Codex's, and gives it as `PAI_HERMES_TOKEN`
+     only. Its config, `home/config.toml` (root's, written from the
+     script's own text into the fresh home and bound read-only;
+     `GROK_HOME` is that home), has one model, `[model.lamp]`, on the
+     forwarder's existing Chat Completions route (`base_url`
+     `http://127.0.0.1:7741/v1/deepseek`, `api_backend`
+     `chat_completions`, so `/v1/deepseek/chat/completions` with the
+     bearer, the route Hermes uses; no new route), its key named by
+     `env_key = "PAI_HERMES_TOKEN"`, `context_window` 128000 (DeepSeek's
+     behind the forwarder), made the default (`[models] default`), with
+     auto-update and telemetry off. Grok's other calls are off or pinned
+     to that model, as the forwarder refuses another path or model
+     (Kai 15 Dec, #10768; which key stopped which refused request is
+     proven only by a ROW). In `[features]`, off: `remote_fetch`,
+     `model_list_refresh`, `title_refresh`, `turn_summary`,
+     `session_recap`, `image_gen`. In `[ui]`, off: `prompt_suggestions`.
+     In `[models]`, named `lamp`: `session_summary`, `prompt_suggestion`,
+     `image_description`, `web_search`. Each key is in Grok 1.0.98's
+     embedded config reference under that table.
+     **The token is never put in
+     `XAI_API_KEY`:** Grok sends that key to xAI (its global fallback and
+     its model-list fetch), so the namespace unsets it and its old name
+     `GROK_CODE_XAI_API_KEY`. `GROK_TELEMETRY_ENABLED=false`,
+     `GROK_DISABLE_AUTOUPDATER=1` and `GROK_MEMORY=0` too. With no token the
+     namespace fails (`no forwarder token`). Through the forwarder the
+     model is DeepSeek's: Grok is the harness only.
+   - **Runs tasks:** pai-tasks' direct Grok engine (`EngineKind::Grok`,
+     `pai_agent_gateway::grok`; docs/tasks.md, "Grok runs directly").
+
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `pai` with the
    same `HOME` and `XDG_RUNTIME_DIR`, the Harness CLI's own `harness service

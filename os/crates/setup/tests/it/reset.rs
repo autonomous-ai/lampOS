@@ -1668,7 +1668,7 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 12] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 13] = [
     ("/var/lib/pai-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/pai-hermes.old", "reset::forget_agents"),
@@ -1690,6 +1690,8 @@ const FORGOTTEN_IN_CODE: [(&str, &str); 12] = [
     ("/var/lib/pai-claude", "reset::forget_agents"),
     // Gemini CLI's folder, a tap's install (#10676).
     ("/var/lib/pai-gemini", "reset::forget_agents"),
+    // Grok's folder, a tap's install (#10734).
+    ("/var/lib/pai-grok", "reset::forget_agents"),
     // The kept Hermes session's id and counts; the session itself goes
     // with Hermes's sessions in reset::forget_agents.
     (
@@ -3837,6 +3839,8 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
             pai_update::gemini_install::PLACE,
             pai_update::gemini_install::HOME,
             pai_update::gemini_install::SETTINGS_DIR,
+            pai_update::grok_install::PLACE,
+            pai_update::grok_install::HOME,
         ]
     );
     // The agents' work folder (`hermes_install::WORK`) is the plan's, and
@@ -4019,6 +4023,13 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         ("var/lib/pai-gemini/home/.gemini/oauth_creds.json", false),
         ("var/lib/pai-gemini/home/settings.json", false),
         ("var/lib/pai-gemini/work/turn-1/GEMINI.md", false),
+        // Grok's (#10734): its binary and config kept, a person's sign-in
+        // and session and a turn's folder gone.
+        ("var/lib/pai-grok/bin/grok-1.0.98-linux-aarch64", true),
+        ("var/lib/pai-grok/home/config.toml", true),
+        ("var/lib/pai-grok/home/auth.json", false),
+        ("var/lib/pai-grok/home/sessions/s1.sqlite", false),
+        ("var/lib/pai-grok/work/turn-1/AGENTS.md", false),
     ];
     for (file, _) in files {
         let path = root.path(file);
@@ -4042,10 +4053,15 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
             .unwrap(),
         pai_update::gemini_install::CONFIG_TEXT
     );
+    assert_eq!(
+        fs::read_to_string(root.path("var/lib/pai-grok/home/config.toml")).unwrap(),
+        pai_update::grok_install::CONFIG_TEXT
+    );
     for work in [
         pai_update::codex_install::WORK,
         pai_update::claude_install::WORK,
         pai_update::gemini_install::WORK,
+        pai_update::grok_install::WORK,
     ] {
         let work = root.path(work.trim_start_matches('/'));
         assert!(work.is_dir(), "{}", work.display());

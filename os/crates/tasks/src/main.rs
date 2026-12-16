@@ -102,10 +102,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--reply-named" => reply_named = true,
             "--engines-from-machines" => engines_from_machines = true,
             "--targets-from-machines" => {
-                // A computer's engine; Gemini CLI is the lamp's own only
-                // (`EngineKind::lamp_only`, #10676), so it is refused here as
-                // `read_targets` refuses it for a computer.
-                const NEEDS: &str = "--targets-from-machines needs claude, codex, opencode, devin, devin-cloud, hermes or openclaw (never gemini, the lamp's own only)";
+                // A computer's engine; Gemini CLI and Grok are the lamp's own
+                // only (`EngineKind::lamp_only`, #10676, #10734), so each is
+                // refused here as `read_targets` refuses it for a computer.
+                const NEEDS: &str = "--targets-from-machines needs claude, codex, opencode, devin, devin-cloud, hermes or openclaw (never gemini or grok, the lamp's own only)";
                 let engine = args.next().ok_or(NEEDS)?;
                 from_machines = Some(
                     serde_json::from_value::<pai_tasks::harness::EngineKind>(
@@ -223,12 +223,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             lamp: pai_tasks::runtime::lamp_side(std::env::var_os("HOME").map(PathBuf::from)).map(
                 |side| pai_tasks::runtime::LampSide {
                     robot_default: robot_default(),
-                    // Codex, Claude Code and Gemini CLI are the lamp's engines
-                    // while their wrapper is here (#9646, #9647, #10676).
+                    // Codex, Claude Code, Gemini CLI and Grok are the lamp's
+                    // engines while their wrapper is here (#9646, #9647,
+                    // #10676, #10734).
                     direct: vec![
                         pai_tasks::harness::EngineKind::Codex,
                         pai_tasks::harness::EngineKind::Claude,
                         pai_tasks::harness::EngineKind::Gemini,
+                        pai_tasks::harness::EngineKind::Grok,
                     ],
                     ..side
                 },

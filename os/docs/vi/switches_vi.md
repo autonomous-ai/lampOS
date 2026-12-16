@@ -1628,6 +1628,27 @@ trên đèn thử) chưa chạy.
 
 Chi tiết: [install.md](../install.md) mục "Gemini CLI on the lamp".
 
+## Grok cài khi bấm trong ứng dụng (#10734, không có công tắc)
+
+Không có công tắc riêng (quy tắc không thêm công tắc mới, #10584), như Gemini
+CLI: chỉ khi người dùng bấm cài trong ứng dụng (lệnh `engines.install` cho
+`grok`) và OpenClaw đang bật, lamp-update cài Grok (Grok Build của xAI) ở
+vòng cập nhật kế tiếp: một tệp nhị phân, `grok-1.0.98-linux-aarch64`
+(179.488.168 B), được `curl` tải với quyền `lampos` từ `https://x.ai/cli/` và
+chỉ được giữ khi kích thước và SHA-256 đúng với giá trị bản build tự ghim
+(xAI không công bố checksum; byte nào khác đều bị xoá, lỗi `pin_mismatch`),
+vào `/var/lib/pai-grok`, cùng `/usr/local/bin/grok` chỉ chạy bên trong
+namespace riêng `/usr/local/lib/pai/grok-ns`. Không vòng nào tự cài. Nó
+đăng nhập qua route Chat Completions sẵn có của bộ chuyển tiếp, không cần
+khoá xAI: namespace của nó đưa token của bộ chuyển tiếp vào
+`PAI_HERMES_TOKEN`, được `env_key` trong config gọi tên, và bỏ
+`XAI_API_KEY`. Vòng cập nhật chỉ gỡ nó khi lamp-update không có Harness
+(`LAMP_HARNESS_AT_ONBOARDING` tắt); khôi phục cài đặt gốc vẫn giữ tệp nhị phân
+và config. Mức trống tối thiểu 2 GiB chưa đo trên đèn. Chỉ có code; ROW
+chưa chạy.
+
+Chi tiết: [install.md](../install.md) mục "Grok on the lamp".
+
 ## Chờ phần còn lại sau "When I say X," (#10046, thuộc `unfinished_words`)
 
 Không có công tắc riêng (người phụ trách sản phẩm đã đồng ý trên #9961): luật này chạy

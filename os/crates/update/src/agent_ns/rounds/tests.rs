@@ -706,6 +706,7 @@ fn a_tap_installs_wrapper_is_never_written_over() {
         ("codex", "installed"),
         ("claude", "installed"),
         ("gemini", "installed"),
+        ("grok", "installed"),
     ]);
     let (written, lines) = run(root.path(), &said, &mut before, &mut wrapper_found);
     assert!(written.is_empty(), "{written:?}");
@@ -715,7 +716,7 @@ fn a_tap_installs_wrapper_is_never_written_over() {
             tap.wrapper_text
         );
     }
-    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines.len(), 4, "{lines:?}");
     let (_, again) = run(root.path(), &said, &mut before, &mut wrapper_found);
     assert!(again.is_empty(), "said once: {again:?}");
     // The tap install's wrapper gone: written as any engine's.

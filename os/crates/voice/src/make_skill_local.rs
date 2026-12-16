@@ -265,7 +265,7 @@ const NET_CODE_SAID: &str = "Said aloud through the lamp.";
 /// Whether a make handed to the lamp's agent `engine` may write its own
 /// code granted `net` (#7742): OpenClaw, a gateway agent whose run's
 /// script reaches the web from its own skill-start fence, and Codex,
-/// Claude Code and Gemini CLI (#9646, #9647, #10676), whose makes pai-tasks takes only on their
+/// Claude Code, Gemini CLI and Grok (#9646, #9647, #10676, #10734), whose makes pai-tasks takes only on their
 /// direct path, where a run granted `net` goes through that same fence
 /// (`pai_tasks::direct`, `skill_task`'s `gateway_way_out`); `engine` is
 /// only ever one [`crate::make_skill_agent::Agent::takes`] gave, so Codex
@@ -275,8 +275,10 @@ const NET_CODE_SAID: &str = "Said aloud through the lamp.";
 /// `internet:` make on ([`crate::make_no_cannot::net_by_agent`]). Else
 /// (Hermes) the make is told and checked as before, held by #8079.
 pub(crate) fn net_code_by(engine: &str) -> bool {
-    matches!(engine, "OpenClaw" | "Codex" | "Claude Code" | "Gemini CLI")
-        && crate::skill_task_yes::gateway_net_on()
+    matches!(
+        engine,
+        "OpenClaw" | "Codex" | "Claude Code" | "Gemini CLI" | "Grok"
+    ) && crate::skill_task_yes::gateway_net_on()
         && crate::make_no_cannot::net_by_agent()
 }
 
@@ -16316,14 +16318,14 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         // Off on this thread once the make is done: code a model wrote is
         // never granted `net` outside it.
         assert!(!made_skill::net_code_here_for_tests());
-        // The switch off, or Hermes: never the code way. Codex, Claude Code
-        // and Gemini CLI as OpenClaw (#9646, #9647, #10676).
-        for engine in ["OpenClaw", "Codex", "Claude Code", "Gemini CLI"] {
+        // The switch off, or Hermes: never the code way. Codex, Claude Code,
+        // Gemini CLI and Grok as OpenClaw (#9646, #9647, #10676, #10734).
+        for engine in ["OpenClaw", "Codex", "Claude Code", "Gemini CLI", "Grok"] {
             assert!(net_code_by(engine), "{engine}");
         }
         assert!(!net_code_by("Hermes"));
         crate::skill_task_yes::set_gateway_net_here(Some(false));
-        for engine in ["OpenClaw", "Codex", "Claude Code", "Gemini CLI"] {
+        for engine in ["OpenClaw", "Codex", "Claude Code", "Gemini CLI", "Grok"] {
             assert!(!net_code_by(engine), "{engine}");
         }
         crate::skill_task_yes::set_gateway_net_here(None);
@@ -17753,7 +17755,12 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     fn on_openclaw_deepseeks_web_watch_is_the_middle_forms_watch() {
         lamp_c0a4_here(Some(true));
         assert!(net_code_by("OpenClaw") && !net_code_by("Hermes"));
-        assert!(net_code_by("Codex") && net_code_by("Claude Code") && net_code_by("Gemini CLI"));
+        assert!(
+            net_code_by("Codex")
+                && net_code_by("Claude Code")
+                && net_code_by("Gemini CLI")
+                && net_code_by("Grok")
+        );
         let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
         for (at, deepseeks) in [
             vec![watch.clone()],

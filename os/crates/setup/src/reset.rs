@@ -578,14 +578,19 @@ pub struct AgentFolder {
 ///   `.gemini/settings.json` written again as the install's text (no sign-in is
 ///   kept there: Gemini CLI signs in with the forwarder token its
 ///   namespace gives it, #10688, its home a fresh tmpfs each run; anything
-///   else goes), `work` kept, emptied.
+///   else goes), `work` kept, emptied;
+/// - Grok's folder (`grok_install::PLACE`, #10734), the same: `bin` (its
+///   one binary) and `home` kept, `home` only with its `config.toml`
+///   written again as the install's text (Grok signs in with the forwarder
+///   token its namespace gives it, never a key on disk), `work` kept,
+///   emptied.
 ///
 /// Beside them, the Hermes a pin change moved aside
 /// (`hermes_install::ASIDE`, kept until a new Hermes runs) is removed
 /// whole: it holds the old Hermes's sessions, memories and keys; so is the
 /// one a pin bump cut off before its rename left staged
 /// (`hermes_install::STAGE`), with the person's state carried into it.
-pub const AGENT_FOLDERS: [AgentFolder; 15] = [
+pub const AGENT_FOLDERS: [AgentFolder; 17] = [
     AgentFolder {
         folder: "/var/lib/pai-hermes",
         keep: &[".hermes", ".local", ".bashrc", ".profile"],
@@ -685,6 +690,16 @@ pub const AGENT_FOLDERS: [AgentFolder; 15] = [
     AgentFolder {
         folder: pai_update::gemini_install::SETTINGS_DIR,
         keep: &["settings.json"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/pai-grok",
+        keep: &["bin", "home"],
+        empty: &["work"],
+    },
+    AgentFolder {
+        folder: "/var/lib/pai-grok/home",
+        keep: &["config.toml"],
         empty: &[],
     },
 ];
@@ -1024,7 +1039,7 @@ fn walk_agents(
             },
         )?);
     }
-    // Codex's, Claude Code's and Gemini CLI's one file each, as their install writes it.
+    // Codex's, Claude Code's, Gemini CLI's and Grok's one file each, as their install writes it.
     for (folder, name, cut) in [
         (
             pai_update::codex_install::HOME,
@@ -1040,6 +1055,9 @@ fn walk_agents(
             "settings.json",
             |_| Some(pai_update::gemini_install::CONFIG_TEXT.as_bytes().to_vec()),
         ),
+        (pai_update::grok_install::HOME, "config.toml", |_| {
+            Some(pai_update::grok_install::CONFIG_TEXT.as_bytes().to_vec())
+        }),
     ] {
         removed += usize::from(kept.cut(
             folder,
