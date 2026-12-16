@@ -10,6 +10,7 @@ import sqlite3
 import stat
 import subprocess
 import tempfile
+import time
 
 import guest_cuts as cuts
 import guest_faults as faults
@@ -67,6 +68,41 @@ def snapshot(root):
     visit(root)
     require(DB in files, "missing memory database")
     return files
+
+
+def light_sample():
+    path = Path("/run/lampos-bus/light/state/latest")
+    with path.open("rb") as stream:
+        data = stream.read(60001)
+    require(len(data) <= 60000, "oversized bus sample")
+    header, state = map(json.loads, data.split(b"\n", 1))
+    require(header["topic"] == "light/state" and header["source"] == "ring"
+            and header["kind"] == "latest" and header["enc"] == "json"
+            and type(header["seq"]) is int and header["seq"] > 0
+            and 0 <= time.time_ns() // 1000000 - header["at_unix_ms"] <= 3000
+            and type(state["on"]) is bool and isinstance(state["colour"], str)
+            and type(state["level"]) is int, "invalid ring sample")
+    return header["boot"], header["seq"]
+
+
+def live_parts():
+    # The ring runs inside Voice. An active unit alone cannot prove its
+    # one-second heartbeat is advancing. A deliberately dark ring is valid.
+    boot, first = light_sample()
+    deadline = time.monotonic() + 3
+    light = False
+    while time.monotonic() < deadline:
+        time.sleep(0.1)
+        current, seq = light_sample()
+        if current == boot and seq > first:
+            light = True
+            break
+    parts = dict(light=light)
+    for name in ("voice", "body"):
+        state = subprocess.run(["systemctl", "is-active", f"lamp-{name}.service"],
+                               capture_output=True, timeout=15)
+        parts[name] = state.returncode == 0 and state.stdout.strip() == b"active"
+    return parts
 
 
 def reported():
@@ -134,5 +170,5 @@ def attempt(command, identity, manifest, fields, fault):
         reported()
         require(before == (snapshot(OLD), snapshot(LIVE)), "held files changed")
         require(present(OLD, person) and not present(LIVE, person), "forgotten person restored")
-        cuts.event("held", **fields, status=status, product=cuts.product(), reported=True,
+        cuts.event("held", **fields, status=status, parts=live_parts(), product=cuts.product(), reported=True,
                    stopped=True, preserved=True, forgotten=True, automatic_retry=False)

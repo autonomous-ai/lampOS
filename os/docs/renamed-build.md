@@ -118,7 +118,10 @@ copy must lack it. Compare every file in both memory trees byte for byte
 against the fault-time snapshots. Require only lampos.target active, both
 memory services stopped and lamp-memory.service named with a reason and
 `automatic_retry=false` in both `migration-held.json` and `migration-health`
-(exit 1). Relay only `boundary`, `held` and the host attestation. Keep the
+(exit 1). The `parts` evidence requires active lamp-voice.service and
+lamp-body.service. The light ring runs inside Voice. Within three seconds,
+require an advancing `light/state` sequence from the same ring publisher,
+even when the light is intentionally off. Relay only `boundary`, `held` and the host attestation. Keep the
 reason and private receipt local. Preserve the disk without a retry boot.
 
 Relay only complete `PAI-CUT ` JSON lines to stdout. After shutdown append

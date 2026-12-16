@@ -104,9 +104,12 @@ class Cuts(unittest.TestCase):
             _, stage, name, pin, nonce, _ = args
             self.assertEqual(stage, "cut")
             row = dict(event="held", sequence=21609, status=1, reported=True,
+                       parts=dict(voice=True, light=True, body=True),
                        stopped=True, preserved=True, forgotten=True, automatic_retry=False,
                        product=dict(legacy="active", candidate="inactive", pending=False))
-            if bad:
+            if bad in row["parts"]:
+                del row["parts"][bad]
+            elif bad:
                 row[bad] = not row[bad]
             records = [dict(event="boundary", sequence=21609), row,
                        dict(event="host", stage=stage, disk=DISK, offline=True,
@@ -115,16 +118,42 @@ class Cuts(unittest.TestCase):
                            + "\n" for item in records)
             return subprocess.CompletedProcess(args, 0, data.encode())
 
-        for bad in ("reported", "stopped", "preserved", "forgotten", "automatic_retry", None):
+        for bad in ("reported", "stopped", "preserved", "forgotten", "automatic_retry",
+                    "voice", "light", "body", None):
             with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
                 path = Path(tmp) / "case"
                 if bad:
-                    with self.assertRaisesRegex(ValueError, "missing held"):
+                    with self.assertRaisesRegex(ValueError, "missing live part" if bad in ("voice", "light", "body") else "missing held"):
                         matrix.run_row(cases[0], PIN, path, "driver", set())
                 else:
                     result = matrix.run_row(cases[0], PIN, path, "driver", set())
                     self.assertTrue(result["held"])
                     self.assertFalse(result["retry"])
+
+    def test_live_parts_require_advancing_ring_and_both_services(self):
+        for missing in ("voice", "light", "body", None):
+            def state(args, **kwargs):
+                active = args[-1] != f"lamp-{missing}.service"
+                return subprocess.CompletedProcess(args, 0 if active else 3,
+                                                   b"active" if active else b"inactive")
+
+            samples = [("ring", 1), ("ring", 1 if missing == "light" else 2)]
+            with patch.object(held, "light_sample", side_effect=samples), \
+                    patch.object(held.time, "monotonic", side_effect=[0, 1, 4]), \
+                    patch.object(held.time, "sleep"), patch.object(held.subprocess, "run", state):
+                self.assertEqual(held.live_parts(), {k: k != missing for k in ("voice", "light", "body")})
+
+    def test_light_sample_off_is_valid_but_stale_is_not(self):
+        header = dict(topic="light/state", source="ring", kind="latest", enc="json",
+                      seq=1, boot="publisher", at_unix_ms=1000)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "latest"
+            path.write_text(json.dumps(header) + "\n" + json.dumps(dict(on=False, colour="warm", level=1)))
+            with patch.object(held, "Path", return_value=path), \
+                    patch.object(held.time, "time_ns", side_effect=[2000000000, 4001000000]):
+                self.assertEqual(held.light_sample(), ("publisher", 1))
+                with self.assertRaises(ValueError):
+                    held.light_sample()
 
     def test_held_fixture_and_byte_drift(self):
         with tempfile.TemporaryDirectory() as tmp:

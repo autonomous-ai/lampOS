@@ -115,7 +115,10 @@ bản cũ vẫn có hàng đó nhưng bị cách ly, bản mới không có. So 
 của hai cây bộ nhớ với thời điểm gây lỗi. Yêu cầu chỉ lampos.target chạy,
 cả hai dịch vụ bộ nhớ dừng, `migration-held.json` và `migration-health`
 (mã 1) cùng báo lamp-memory.service, lý do và `automatic_retry=false`.
-Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do
+Trường `parts` phải xác nhận cả lamp-voice.service và
+lamp-body.service hoạt động. Vòng đèn chạy trong Voice. Trong 3 giây,
+phải thấy số thứ tự `light/state` tăng từ cùng nguồn ring, kể cả khi
+người dùng tắt đèn. Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do
 hay biên nhận riêng. Giữ đĩa, không khởi động lại để thử lại.
 
 Chỉ chuyển các dòng JSON `PAI-CUT ` đầy đủ ra stdout. Sau khi tắt máy thêm
