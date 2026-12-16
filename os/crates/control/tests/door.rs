@@ -2751,6 +2751,52 @@ async fn agent_hello(socket: &mut AgentSocket) -> Value {
     agent_next(socket).await.expect("hello's answer")
 }
 
+/// Exercise the shipped link with a client that knows only the previous name.
+#[tokio::test]
+async fn the_old_local_agent_path_reaches_only_the_same_named_user() {
+    use std::os::unix::fs::{MetadataExt, symlink};
+
+    let previous = concat!("/run/", "lampos-agent/agent.sock");
+    let target = pai_control::agent::SOCKET;
+    assert_eq!(target, pai_msgs::local_agent::SOCKET);
+    let rule = format!("L+ {previous} - - - - {target}");
+    assert!(
+        include_str!("../../../deploy/product/pai.conf")
+            .lines()
+            .any(|line| line == rule)
+    );
+
+    for allowed in [true, false] {
+        let lamp = lamp(if allowed { "old-yes" } else { "old-no" }).await;
+        let old = lamp.dir.join(&previous[1..]);
+        let current = lamp.dir.join(&target[1..]);
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        symlink(&current, &old).unwrap();
+        assert!(!old.exists());
+        let gid = std::fs::metadata(&lamp.dir).unwrap().gid();
+        let listener = pai_control::agent::bind(&current, gid).unwrap();
+        let client = lamp.shared.ensure_local("agent", 1).unwrap();
+        let uid = my_uid(&lamp) + u32::from(!allowed);
+        tokio::spawn(server::serve_agent(
+            listener,
+            uid,
+            "agent".into(),
+            client,
+            lamp.shared.clone(),
+        ));
+        let result = tokio::time::timeout(Duration::from_secs(3), agent_connect(&old))
+            .await
+            .expect("peer check finished");
+        if allowed {
+            assert_eq!(agent_hello(&mut result.unwrap()).await["ok"], true);
+        } else {
+            assert!(result.is_err());
+        }
+        std::fs::remove_file(&current).unwrap();
+        assert!(tokio::net::UnixStream::connect(&old).await.is_err());
+    }
+}
+
 #[tokio::test]
 async fn the_local_agent_says_hello_with_no_key_and_has_only_the_first_grants() {
     let lamp = lamp("agent-hello").await;

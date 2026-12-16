@@ -67,6 +67,56 @@ class Carry(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_review_conflicts_in_detached_tree_with_clean_edits(self):
+        self.git("checkout", "-q", "--detach", self.onto)
+        (self.root / self.new).write_text("pai-body --other\n")
+        self.onto = self.commit("another change")
+        self.git("checkout", "-q", "--detach", self.head)
+        patch = self.root.parent / "mapped.patch"
+        preview = self.run_tool("--patch", patch)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("Conflicts", preview.stdout)
+        self.assertIn(b"+pai-body --new", patch.read_bytes())
+        out = self.root.parent / "review"
+        self.assertNotEqual(self.run_tool("--accept", "bad", "--out", out).returncode, 0)
+        self.assertFalse(out.exists())
+        result = self.run_tool("--accept", preview.stdout.split()[-1], "--out", out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        markers = (out / self.new).read_text()
+        for part in ("<<<<<<<", "pai-body --other", "=======", "pai-body --new", ">>>>>>>"):
+            self.assertIn(part, markers)
+        self.assertEqual(len(self.git("-C", str(out), "ls-files", "-u").splitlines()), 3)
+        self.assertEqual((out / "new").read_bytes(), b"\0binary")
+        self.assertFalse((out / "removed").exists())
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_branch_registry_and_live_docs_only(self):
+        src = self.root / "os/crates/update/src"
+        src.mkdir(parents=True)
+        (src / "tap_install.rs").write_text(
+            "pub const ENGINES: [&Engine; 1] = [\n    &crate::gemini_install::ENGINE,\n];\n")
+        wrapper = 'pub const OLD_WRAPPER_TEXT: &str = r#"lamp-tasks"#;\n'
+        (src / "gemini_install.rs").write_text(wrapper + "lamp-cloud LAMP_GEMINI_ON_LAMP LAMP_CONTROL_TOKEN\n")
+        (src / "other_install.rs").write_text("lamp-cloud\n")
+        for page in ("live.md", "vi/live.md", "verification/old.md", "vi/verification/old.md"):
+            path = self.root / "os/docs" / page
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("lamp-tasks /etc/lampOS/ LAMP_GEMINI_ON_LAMP LAMP_CONTROL_TOKEN\n")
+        self.commit("add a tap installer and docs")
+        preview = self.run_tool()
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        out = self.root.parent / "review"
+        result = self.run_tool("--accept", preview.stdout.split()[-1], "--out", out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        installed = out / src.relative_to(self.root)
+        self.assertEqual((installed / "gemini_install.rs").read_text(),
+                         wrapper + "pai-cloud LAMP_GEMINI_ON_LAMP PAI_CONTROL_TOKEN\n")
+        self.assertEqual((installed / "other_install.rs").read_text(), "lamp-cloud\n")
+        for docs in (out / "os/docs", out / "os/docs/vi"):
+            self.assertEqual((docs / "live.md").read_text(), "pai-tasks /etc/pai/ LAMP_GEMINI_ON_LAMP PAI_CONTROL_TOKEN\n")
+            self.assertEqual((docs / "verification/old.md").read_text(), "lamp-tasks /etc/lampOS/ LAMP_GEMINI_ON_LAMP LAMP_CONTROL_TOKEN\n")
+
     def test_colliding_addition_refused(self):
         (self.root / self.new).write_text("unexpected")
         self.commit("collision")

@@ -256,7 +256,7 @@ mod tests {
                 Writer::new("pai-voice.service", "root"),
                 Writer::new("pai-cloud.service", "pai")
             ]),
-            "pai-voice.service as root or pai-cloud.service as lampos"
+            "pai-voice.service as root or pai-cloud.service as pai"
         );
     }
 }

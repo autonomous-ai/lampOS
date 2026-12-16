@@ -136,6 +136,8 @@ impl Lamp {
         ] {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
+        // Select the installed product SDK rather than the pre-migration writer.
+        fs::write(root.path().join("etc/systemd/system/pai.target"), "").unwrap();
         Self { root }
     }
     fn root(&self) -> &Path {
@@ -284,7 +286,7 @@ fn the_unit_runs_the_gateway_in_its_namespace_and_is_ready_on_health() {
         "StartLimitBurst=5\n",
         "NoNewPrivileges=yes\n",
         "WantedBy=multi-user.target\n",
-        "SyslogIdentifier=lamp-hermes-gateway\n",
+        "SyslogIdentifier=pai-hermes-gateway\n",
     ] {
         assert!(text.contains(line), "{line}");
     }

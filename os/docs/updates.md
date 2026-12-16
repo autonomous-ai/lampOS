@@ -172,7 +172,23 @@ asset and never reads the signing secret. Keep the switch off until the
 environment protection and public key have been checked. No environment,
 variable, key or lamp configuration is provisioned by this implementation.
 
-An authorized operator selects an already published sequence, for example:
+A signed manifest with `min_updater` at least 17 requires a rename gate PASS
+before the first stable write. Until the gate passes, leave the approval unset.
+After verifying the gate result, the release administrator records the following
+single line in `LAMPOS_RENAME_GATE_PASS` in the `lampos-update-publish` environment.
+
+```text
+PASS <comment-url> <sequence> <40-character-commit> <sha256-of-manifest.json>
+```
+
+Use the full PASS comment URL on autonomous-ai/physical-ai issue #10966.
+Hash the exact signed payload bytes without reformatting JSON. The dispatch
+must supply that URL in `rename_gate_pass` alongside `promote_sequence`.
+The tool compares the request with the administrator's record and the verified
+manifest. It does not fetch comment text. Clear the record to revoke approval.
+A failed promotion keeps the dependent CDN mirror from running.
+
+For a pre-17 release an authorized operator can still select just the sequence:
 
 ```sh
 gh workflow run lampos-arm64.yml --repo autonomous-ai/physical-ai \

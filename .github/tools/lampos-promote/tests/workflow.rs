@@ -51,6 +51,8 @@ fn promotion_is_manual_separate_and_branch_protected() {
         "actions: read",
         "LAMPOS_UPDATE_PUBLIC_KEY",
         "PROMOTE_SEQUENCE: ${{ inputs.promote_sequence }}",
+        "RENAME_GATE_PASS: ${{ inputs.rename_gate_pass }}",
+        "LAMPOS_RENAME_GATE_PASS: ${{ vars.LAMPOS_RENAME_GATE_PASS }}",
         "test \"$PROMOTE_FULL\" = false",
         "--sequence \"$PROMOTE_SEQUENCE\"",
     ] {

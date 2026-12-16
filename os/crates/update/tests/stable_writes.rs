@@ -149,10 +149,54 @@ json.dump(files, sys.stdout)
     })
 }
 
+// #11080 and #11125 changed helper logic as well as names. Pin both the
+// original and the reviewed installed bytes independently of the live tree.
+fn helper_digests(name: &str) -> Option<(&'static str, &'static str)> {
+    match name {
+        // Prefer PAI sockets and tokens, respecting an explicitly empty token.
+        "sdk-python/lampos/client.py" => Some((
+            "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
+            "9a8e61f962999d4aeae5e4587cf427c15b7720a7c4c9fe7153e9d1a45d19a135",
+        )),
+        // Prefer PAI_LOG.
+        "sdk-python/lampos/debug.py" => Some((
+            "9f71d4456cfa66af6446902392557e79ba4ea7726ba17a50a84a2f5365b3d948",
+            "2a45ebff2e4f7d9918317623abdb2d0c2f6b818db7112d8c460424ee915c7e15",
+        )),
+        // Prefer PAI_HOME.
+        "sdk-python/lampos/keys.py" => Some((
+            "03e0ca1cd936142b02a6f61adb70c700561f8eca363bc563f89ed59cf69823a8",
+            "7ec1166553eafb32149ca7991a9a8de247aa9b189e6e7efe735eb28e574e9f67",
+        )),
+        // Subscribe to robot/pause alongside lamp/pause.
+        "sdk-python/lampos/push.py" => Some((
+            "fc539b0aabe4d4c15cdbda4cdf1d2296189d25b9b1416e88a9119ef5ca437a2d",
+            "0f5fa3e077ad3022fb4fc76e3b2fe14d744ca9dfc1043f8f4d23db323cfd973c",
+        )),
+        // Prefer PAI account, store and token settings.
+        "sdk-python/lampos/store.py" => Some((
+            "6ae5028553340b6c6126045ca93816db8742f03ff6dbbe286a8afaf7fd47473d",
+            "87323cdbf1e9dc836d6ff95f7f2fd64ac797b37cbcc91704a0a129e2cfa76d15",
+        )),
+        _ => None,
+    }
+}
+
 fn difference(name: &str, actual: &[u8]) -> Option<String> {
     let text = expected_files()
         .get(name)
         .unwrap_or_else(|| panic!("unexpected installed file {name}"));
+    if let Some((original, installed)) = helper_digests(name) {
+        use pai_update::manifest::sha256_hex;
+        assert_eq!(
+            sha256_hex(text.as_bytes()),
+            original,
+            "{name}: changed 21233 fixture"
+        );
+        let digest = sha256_hex(actual);
+        return (digest != installed)
+            .then(|| format!("{name}: expected reviewed helper {installed}, installed {digest}"));
+    }
     // Exact compatibility edits applied after the installed-name replay.
     let expected = match name {
         "product/pai-app@.service" | "product/pai-app-net@.service" => text.replacen(

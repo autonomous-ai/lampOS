@@ -280,6 +280,17 @@ fn etc_files(lamp: &Lamp) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+// The first apply installs the updater's settings writer independently
+// of the candidate. Pin its bytes and still compare every other /etc entry.
+// A preflight refusal must not even install this writer.
+fn expected_after_apply(lamp: &Lamp) -> BTreeMap<String, Vec<u8>> {
+    let mut files = etc_files(lamp);
+    let path = format!("etc/systemd/system/{PRODUCT_APPLY}");
+    let writer = include_bytes!("../fixtures/pai-settings-stage.service");
+    assert!(files.insert(path, writer.to_vec()).is_none());
+    files
+}
+
 fn refused_without_writes(lamp: &mut Lamp) {
     let files = etc_files(lamp);
     let settings = lamp.state()["settings"].clone();
@@ -370,7 +381,7 @@ fn custom_head_wiring_is_kept_or_the_reader_transition_is_refused() {
 #[test]
 fn failed_head_reader_candidate_restores_exact_old_pins_and_units() {
     let mut lamp = old_product(true);
-    let files = etc_files(&lamp);
+    let files = expected_after_apply(&lamp);
     let settings = lamp.state()["settings"].clone();
     let mut build = publish_readers(&mut lamp, true, true, true);
     // Only the candidate crashes; the old Expression can recover normally.
@@ -405,7 +416,7 @@ fn failed_head_reader_candidate_restores_exact_old_pins_and_units() {
 #[test]
 fn old_apply_helper_pins_mismatch_is_put_back_before_readers_restart() {
     let mut lamp = old_product(true);
-    let files = etc_files(&lamp);
+    let files = expected_after_apply(&lamp);
     let settings = lamp.state()["settings"].clone();
     publish_readers(&mut lamp, true, true, true);
     let (root, key, calls) = (lamp.root.clone(), lamp.config.key, Rc::clone(&lamp.calls));
@@ -481,7 +492,7 @@ fn old_apply_helper_pins_mismatch_is_put_back_before_readers_restart() {
 #[test]
 fn cut_after_pins_apply_restarts_unchanged_controls_after_restoring_old_pins() {
     let mut lamp = old_product(true);
-    let files = etc_files(&lamp);
+    let files = expected_after_apply(&lamp);
     let settings = lamp.state()["settings"].clone();
     let links: Vec<_> = ["voice", "expression", "controls", "body"]
         .into_iter()

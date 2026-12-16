@@ -365,6 +365,7 @@ mod tests {
         fs::create_dir_all(root.join("var/lib/lampos-update")).unwrap();
         fs::create_dir_all(root.join("var/lib/lampos-control")).unwrap();
         fs::create_dir_all(root.join("opt/pai")).unwrap();
+        fs::create_dir_all(root.join("var/lib/pai")).unwrap();
         fs::create_dir_all(root.join("var/lib/lampOS/skills")).unwrap();
         fs::create_dir_all(root.join("var/lib/lampos-skills-state")).unwrap();
         let mut approved = BTreeMap::new();

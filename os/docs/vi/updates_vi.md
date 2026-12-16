@@ -273,6 +273,15 @@ khôi phục nếu thiếu thư mục. Khi hoàn tác, tác vụ rút tệp này
 cập nhật để áp dụng quyền trong không gian gắn kết mới. Nếu khởi động lại
 thất bại, các dịch vụ sản phẩm vẫn bị chặn.
 
+## `lampos-update-publish` · `min_updater >= 17`
+
+```text
+rename_gate_pass = https://github.com/autonomous-ai/physical-ai/issues/10966#issuecomment-<id>
+LAMPOS_RENAME_GATE_PASS = PASS <rename_gate_pass> <promote_sequence> <commit> <sha256(manifest.json)>
+```
+
+[Stable promotion](../updates.md#selecting-a-published-build-for-the-stable-feed)
+
 ### Buộc quay lui trong máy ảo ARM64 dùng một lần
 
 Ví dụ Cargo `guest-rollback` chỉ dùng trên máy thử. Trình cập nhật không

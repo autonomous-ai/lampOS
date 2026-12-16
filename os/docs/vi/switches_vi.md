@@ -369,6 +369,18 @@ cùng chữ hoa chữ thường (chỉ dấu câu và khoảng trắng được 
 được chấp nhận. Lúc đó đèn mới được phát âm thanh hoặc chạy công cụ. Công tắc này
 chỉ áp dụng cho Nova. Đèn đọc giá trị khi mở luồng nhận dạng.
 
+## Cấu hình thư viện Python cho tập lệnh (#11111)
+
+Thư viện chỉ đọc tên cũ khi biến mới không có trong môi trường.
+Nếu biến mới có giá trị rỗng, thư viện dùng giá trị mặc định.
+
+- `PAI_HOME` (tên cũ `LAMPOS_HOME`) chỉ thư mục lưu khóa và thông tin
+  ghép đôi. Mặc định là `~/.config/lampos` để giữ các kết nối đã ghép đôi.
+- `PAI_LOG` (tên cũ `LAMPOS_LOG`) đặt mức ghi nhật ký. Chỉ mức `debug`
+  mới ghi các khung dữ liệu đã che thông tin nhạy cảm ra stderr. Thư viện
+  bỏ khoảng trắng ở hai đầu và không phân biệt chữ hoa, chữ thường.
+  Mặc định thư viện không ghi các khung dữ liệu này.
+
 ## Connect SDK và kit phát triển (#9438)
 
 Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. Lựa chọn

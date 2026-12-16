@@ -8416,7 +8416,11 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     {
         "Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit"
     } else {
-        "Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit"
+        // The old program's line, written in two parts so a later replay of the rename leaves it as it is.
+        concat!(
+            "Environment=LAMP",
+            "_EYES_PERMIT_SOCKET=voice/camera_permit"
+        )
     };
     let permits: Vec<_> = voice
         .lines()

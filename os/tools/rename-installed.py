@@ -15,8 +15,8 @@ ROOT = HERE.parents[2]
 MAP = HERE.with_suffix(".json")
 PRODUCT = "os/deploy/product/"
 UPDATE = "os/crates/update/"
-TAP_AGENTS = {UPDATE + "src/" + name + "_install.rs" for name in ("codex", "claude")}
-GENERATORS = TAP_AGENTS | {UPDATE + "src/tap_install/tests.rs"} | {UPDATE + "src/" + stem + ".rs" for stem in (
+TAP_REGISTRY = UPDATE + "src/tap_install.rs"
+GENERATORS = {UPDATE + "src/tap_install/tests.rs"} | {UPDATE + "src/" + stem + ".rs" for stem in (
     "tap_install", "hermes_gateway", "openclaw_install")}
 UNIT_SUFFIXES = (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf")
 FROZEN = ("robots/lamp/rootfs/etc/systemd/system/sysinit.target.wants/led-boot.service",
@@ -38,8 +38,25 @@ def tokens(mapping):
     return re.compile(r"(?<![\w-])(" + names + r")(?![\w-])")
 
 
+def tap_agents(source):
+    """Use the registered modules, never every *_install.rs in the updater."""
+    source = re.sub(r"//[^\n]*", "", source)
+    engines = re.search(r"\bpub\s+const\s+ENGINES\s*:\s*\[\s*&Engine\s*;\s*(\d+)\s*\]"
+                        r"\s*=\s*\[([^]]*)\]\s*;", source)
+    if engines:
+        names = re.findall(r"&crate::(\w+)_install::ENGINE\b", engines[2])
+        if len(set(names)) == len(names) == int(engines[1]):
+            return set(names)
+    raise ValueError(f"cannot read ENGINES in {TAP_REGISTRY}")
+
+
 class Replay:
-    def __init__(self, data):
+    def __init__(self, data, agents=None):
+        if agents is None:
+            agents = tap_agents((ROOT / TAP_REGISTRY).read_text())
+        self.tap_agents = {UPDATE + f"src/{name}_install.rs" for name in agents}
+        self.generators = GENERATORS | self.tap_agents
+        self.switches = {f"{name.upper()}_ON_LAMP" for name in agents}
         if data["version"] != 1:
             raise ValueError("unknown installed-name map")
         self.programs = data["program"]
@@ -96,7 +113,7 @@ class Replay:
         if path == "robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules":
             return text.replace('ENV{SYSTEMD_WANTS}+="lamp-cmedia-speaker.service"',
                                 'ENV{SYSTEMD_WANTS}+="pai-cmedia-speaker.service"')
-        if path in TAP_AGENTS:
+        if path in self.tap_agents:
             # Keep the exact pre-namespace wrapper accepted on upgrade.
             before, marker, tail = text.partition('pub const OLD_WRAPPER_TEXT: &str = r#"')
             if marker:
@@ -104,7 +121,7 @@ class Replay:
                 if not end:
                     raise ValueError(f"{path}: incomplete legacy wrapper")
                 return self.rewrite(path, before) + marker + old + end + self.rewrite(path, after)
-        if path.startswith(UPDATE) and path not in GENERATORS:
+        if path.startswith(UPDATE) and path not in self.generators:
             # Keep old-layout behavior in the updater. Its compile-time inputs
             # must still point to actual files in the new source checkout.
             return re.sub(r"(deploy/(?:product|units|lamp-[0-9a-f]{4})/)([\w@.-]+)",
@@ -132,9 +149,11 @@ class Replay:
         text = self.paths.sub(lambda m: self.roots.get(m[0], m[0]), text)
         # The fixed updater's sandbox can write only the original bus.
         # Keep that directory real and give the product one root alias.
-        # On replay, normalize just these two rows before the ordinary pass.
+        # Rebuild the compatibility links after rewriting the original directories.
+        agent_alias = "L+ /run/lampos-agent/agent.sock - - - - /run/pai-agent/agent.sock\n"
         bus_file = path in (PRODUCT + "lampos.conf", PRODUCT + "pai.conf")
         if bus_file:
+            text = text.replace(agent_alias, "")
             text = text.replace("L /run/pai-bus - - - - /run/lampos-bus\n", "")
         text = re.sub(r"(/run/|/var/lib/|%S/|(?:Runtime|State)Directory=)lampos-(?!update\b)",
                       r"\1pai-", text)
@@ -154,7 +173,7 @@ class Replay:
             # Unit assertions also exercise systemd specifiers and split roots.
             text = text.replace("ConfigurationDirectory=lampOS/voice/", "ConfigurationDirectory=pai/voice/")
             text = text.replace("%t/lampos-", "%t/pai-").replace("/lampos-voice/look.jpg", "/pai-voice/look.jpg")
-        if path.endswith(UNIT_SUFFIXES) or path in GENERATORS:
+        if path.endswith(UNIT_SUFFIXES) or path in self.generators:
             text = text.replace("ConfigurationDirectory=lampOS/", "ConfigurationDirectory=pai/")
             text = text.replace("/.local/share/lampOS-", "/.local/share/pai-")
             text = re.sub(r"(?m)^SyslogIdentifier=lamp-(?!update)", "SyslogIdentifier=pai-", text)
@@ -166,6 +185,8 @@ class Replay:
                 text = re.sub(r"(?<= )lampos(?:-memory)?(?= )",
                               lambda m: self.accounts[m[0]], text)
         if bus_file:
+            agent_dir = "d /run/pai-agent 0755 pai pai -\n"
+            text = text.replace(agent_dir, agent_dir + agent_alias)
             row = "d /run/pai-bus 2770 root pai -\n"
             if text.count(row) != 1:
                 raise ValueError(f"{path}: expected one bus root")
@@ -180,6 +201,13 @@ class Replay:
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
+
+        if path.startswith("os/docs/"):
+            # The updater's own switches keep their names, including references
+            # in the translated tables and the agent instructions.
+            fixed = self.switches | {"HARNESS_AT_ONBOARDING", "HERMES_SKILLS", "OPENCLAW_SKILLS"}
+            text = re.sub(r"\bPAI_([A-Z0-9_]+)\b",
+                          lambda m: "LAMP_" + m[1] if m[1] in fixed else m[0], text)
 
         # Keep the compatibility side of these exact pairs on a second pass.
         if path == "sdk/bridge/src/apps.rs":
@@ -208,9 +236,10 @@ class Replay:
             # The old token must be removed from copied .env files too.
             text = text.replace('const PREVIOUS_TOKEN_ENV: &str = "PAI_HERMES_TOKEN";',
                                 'const PREVIOUS_TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";')
-        if path in TAP_AGENTS or path == UPDATE + "src/tap_install/tests.rs":
+        if path in self.tap_agents or path == UPDATE + "src/tap_install/tests.rs":
             # These switches belong to the unchanged lamp-update service.
-            text = re.sub(r"PAI_(CODEX|CLAUDE)_ON_LAMP", r"LAMP_\1_ON_LAMP", text)
+            for switch in self.switches:
+                text = text.replace("PAI_" + switch, "LAMP_" + switch)
             text = text.replace('"lampos-skill-start"', '"pai-skill-start"')
             text = text.replace('"var/lib/lampos-openclaw/', '"var/lib/pai-openclaw/')
         if path == "os/crates/tasks/src/direct/tests.rs":
@@ -315,7 +344,7 @@ def main():
     root = args.root.resolve()
     if Path(git(root, "rev-parse", "--show-toplevel").decode().strip()).resolve() != root:
         parser.error("expected repository root")
-    edits = plan(root, Replay(json.loads(MAP.read_text())))
+    edits = plan(root, Replay(json.loads(MAP.read_text()), tap_agents((root / TAP_REGISTRY).read_text())))
     for edit in edits:
         print(edit.source if edit.source == edit.target else f"{edit.source} -> {edit.target}")
     print(f"{len(edits)} files", file=sys.stderr)
