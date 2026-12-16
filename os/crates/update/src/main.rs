@@ -36,7 +36,7 @@ lamp-update sdk-refresh
 lamp-update retire-rename
 lamp-update check-units --cat FILE [--product DIR] [--image DIR [--variant NAME]]
 lamp-update manifest --binaries DIR --deploy DIR --skills DIR --channel NAME --sequence N --commit SHA --files-url URL
-                     [--min-updater N] [--models FILE] [--settings on|off] [--image DIR | --journal-image DIR]
+                     [--min-updater N] [--models FILE] [--settings on|off] [--image DIR]
 lamp-update sign --key-file PRIVATE --manifest FILE --out FILE
 lamp-update public-key --key-file PRIVATE
 lamp-update --help
@@ -151,7 +151,6 @@ manifest  writes DIR/manifest.json for the binaries in --binaries, the units of
           --image DIR: the image's own files of DIR (robots/lamp: its rootfs and each
           variant's override), each listed in --deploy's image/shipped.json, are
           carried, and N is then at least 4.
-          --journal-image DIR: carry only the journal files for each variant.
 sign      writes the signed envelope (lampos-manifest.json) for a manifest, with a
           private key: an unencrypted PKCS#8 Ed25519 key in base64.
 product-skills writes into --out the skill folders a lamp gets from --skills
@@ -343,14 +342,9 @@ fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
             "models",
             "settings",
             "image",
-            "journal-image",
         ],
     )?;
-    let journal = options.get("journal-image");
-    if journal.is_some() && options.contains_key("image") {
-        return Err("choose either --image or --journal-image".into());
-    }
-    let image = match options.get("image").or(journal) {
+    let image = match options.get("image") {
         None => Vec::new(),
         Some(lamp) => {
             let deploy = Path::new(wanted(options, "deploy")?);
@@ -358,18 +352,8 @@ fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
             let shipped = std::fs::read_to_string(&shipped_path)
                 .and_then(|text| pai_update::image::shipped_from(&text))
                 .map_err(|error| format!("{}: {error}", shipped_path.display()))?;
-            let mut files = pai_update::image::from_tree(Path::new(lamp), &shipped)
-                .map_err(|error| format!("{lamp}: {error}"))?;
-            if journal.is_some() {
-                let paths = pai_update::manifest::JOURNAL_FILES;
-                files.retain(|file| paths.contains(&file.path.as_str()));
-                for variant in shipped.keys() {
-                    if files.iter().filter(|file| &file.variant == variant).count() != paths.len() {
-                        return Err(format!("incomplete journal files for {variant}"));
-                    }
-                }
-            }
-            files
+            pai_update::image::from_tree(Path::new(lamp), &shipped)
+                .map_err(|error| format!("{lamp}: {error}"))?
         }
     };
     // With the settings, setup's reset plan, in its own field (#806), and
