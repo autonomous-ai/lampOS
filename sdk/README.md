@@ -33,6 +33,8 @@ pip install physical-ai-sdk==0.1.113rc2
 
 This installs release candidate 2 from PyPI. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
 
+**JavaScript?** The npm package is not published yet: from a clone, run `npm install /path/to/physical-ai/sdk/js` in your project, and see [JavaScript setup](js/README.md#set-up). Its simulator needs the Python kit above.
+
 Other ways to get Python 3.10+: [Python setup](guide/python-setup.md).
 
 **Connect a robot.** Put the computer and robot on the same network and enable the SDK bridge.
