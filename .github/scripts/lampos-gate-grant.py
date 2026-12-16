@@ -70,13 +70,18 @@ def plan(inputs, start, now, public):
     return tag, commit, fields
 
 
-def sign(key, public, message):
+def private_der(key, public):
     # OpenSSL expects PKCS#8 v1. Ring's v2 adds the public half after the seed.
     der = base64.b64decode("".join(key.split()), validate=True)
     prefix = bytes.fromhex("3051020101300506032b657004220420")
     if der.startswith(prefix):
         require(der[48:] == bytes.fromhex("812100") + public, "wrong embedded public key")
         der = bytes.fromhex("302e020100300506032b657004220420") + der[16:48]
+    return der
+
+
+def sign(key, public, message):
+    der = private_der(key, public)
     with tempfile.TemporaryDirectory() as tmp:
         data, sig = Path(tmp, "message"), Path(tmp, "signature")
         data.write_bytes(message)
@@ -89,9 +94,13 @@ def sign(key, public, message):
         return signature
 
 
-def publish(tag, fields, public, key):
+def signed_grant(fields, public, key):
     raw = base64.b64decode(public.strip(), validate=True)
-    grant = R["grant"](raw, lambda message: sign(key, raw, message), **fields)
+    return R["grant"](raw, lambda message: sign(key, raw, message), **fields)
+
+
+def publish(tag, fields, public, key):
+    grant = signed_grant(fields, public, key)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp, ASSET)
         path.write_bytes(grant)

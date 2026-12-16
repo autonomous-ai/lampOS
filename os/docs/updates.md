@@ -4660,6 +4660,18 @@ Reruns and existing grants are refused. If upload verification fails, inspect
 the pinned asset before any further action. Expiry closes admission. This
 workflow cannot renew a grant, start migration or promote a release.
 
+### Disposable guest only
+
+After signing the fresh bench manifest, run
+`.github/scripts/lampos-gate-grant-bench.py` on the isolated signer.
+Pass `--build /opt/pai-bench/build --lamp lamp-f3a7`, the bench
+`--key-file` and `--public-file`, the reviewed `--commit` and `--sequence`
+above 21525, and `--digest` with the signed envelope SHA-256. Keep the
+private key outside the export. Only the public key and signed build go
+to the guest. Both commands use `file:///opt/pai-bench/build/`. The grant
+is valid for six hours for that synthetic hostname alone. This command
+does not contact GitHub or run the migration.
+
 ### Two product layouts
 
 Install reads both `PAI_ZONE` and `LAMP_ZONE` from `/etc/pai/zone.env`, preferring `PAI_ZONE`. A matching file stays byte-for-byte unchanged. New or refreshed files use `PAI_ZONE` and `PAI_UTC_OFFSET_MINUTES`.
