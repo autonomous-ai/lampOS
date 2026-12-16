@@ -18,7 +18,8 @@ UPDATE = "os/crates/update/"
 GENERATORS = {UPDATE + "src/" + stem + ".rs" for stem in (
     "tap_install", "hermes_gateway", "openclaw_install")}
 UNIT_SUFFIXES = (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf")
-FROZEN = ("os/crates/update/", "os/crates/msgs/src/harness_hold.rs",
+FROZEN = ("robots/lamp/rootfs/etc/systemd/system/sysinit.target.wants/led-boot.service",
+          "os/crates/update/", "os/crates/msgs/src/harness_hold.rs",
           "os/crates/pai-env/", "os/docs/verification/",
           "os/vendor/", "os/third_party/", PRODUCT + "settings/update.env")
 
@@ -73,7 +74,7 @@ class Replay:
         if path.startswith(UPDATE) and path not in GENERATORS:
             # Keep old-layout behavior in the updater. Its compile-time inputs
             # must still point to actual files in the new source checkout.
-            return re.sub(r"(deploy/product/)([\w@.-]+)",
+            return re.sub(r"(deploy/(?:product|units|lamp-[0-9a-f]{4})/)([\w@.-]+)",
                           lambda m: m[1] + self.names.get(m[2], m[2]), text)
         if path == "sdk/bridge/Cargo.toml":
             # Keep the package and library selector stable. Only its binary is installed.
@@ -103,7 +104,7 @@ class Replay:
                               lambda m: self.accounts[m[0]], text)
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
-        text = re.sub(r"(?<![\w@])LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
+        text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
         text = re.sub(r"\bCARGO_BIN_EXE_(lamp-[\w-]+)",
                       lambda m: "CARGO_BIN_EXE_" + self.programs.get(m[1], m[1]), text)
 

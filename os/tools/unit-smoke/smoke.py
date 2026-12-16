@@ -113,8 +113,9 @@ def install():
     for path in PRODUCT.iterdir():
         if path.suffix in SUFFIXES:
             put(path, Path("/etc/systemd/system") / path.name)
-    put(PRODUCT / "lampos.conf", "/etc/tmpfiles.d/lampos.conf")
-    run("systemd-tmpfiles", "--create", "/etc/tmpfiles.d/lampos.conf")
+    tmpfiles = f"{account}.conf"
+    put(PRODUCT / tmpfiles, f"/etc/tmpfiles.d/{tmpfiles}")
+    run("systemd-tmpfiles", "--create", f"/etc/tmpfiles.d/{tmpfiles}")
     run("install", "-d", "-o", account, "-g", account, "-m", "0700", setup)
     (setup / "done").touch()
     etc = Path("/etc/pai" if layout == "pai" else "/etc/lampOS")
