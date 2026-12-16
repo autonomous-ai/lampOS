@@ -14,7 +14,7 @@ Another Python package also installs a module named `pai`, so use separate envir
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-pip install physical-ai-sdk==0.1.113rc3
+pip install physical-ai-sdk==0.1.113rc4
 ```
 
 This installs release candidate 3 from PyPI. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
@@ -46,17 +46,18 @@ Use `pai ls --services` and `pai ls --topics` to see what your robot offers.
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**No hardware?** Run `pai sim` in a second terminal with the same environment active.
+**No robot of your own?** Run `pai sim`, the simulator, in a second terminal with the same environment active.
+(Not `pai hello` on a robot you see on the network: it may be someone else's.)
 Copy the printed `export ROBOT=…` line into the first terminal, then run `pai doctor`.
 Keep the simulator running. Open `pai mirror` to see the simulated lamp in 3D.
 `pai robots` lists network devices. A local simulator uses the address it prints.
 `pai find` omits the port when it is the default, 8765.
 
-**Choose a simulator for the lesson.** The Python kit’s `pai sim` runs locally and uses
+**Two ways with no robot, by name.** The *simulator* is `pai sim`: it runs locally from the Python kit and uses
 sample data. You can publish events from another terminal. For browser camera and microphone
-input, room controls such as **They leave**, or running Physical Skills, use the
-[full virtual lamp](../os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
-or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
+input, room controls such as **They leave**, or running Physical Skills, use the *full virtual lamp*
+(on Apple silicon or x86-64 Linux, [how to run it](../os/crates/sim/README.md#without-a-build-or-docker)).
+Use its printed `export ROBOT=…` line in each terminal.
 
 ## How your robot works
 

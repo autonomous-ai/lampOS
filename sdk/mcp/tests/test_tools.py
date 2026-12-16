@@ -185,6 +185,8 @@ async def test_lights_and_release(bridge):
             await call(client, "light", colour="blue", pattern="pulse")
             await call(client, "ring", rgb="#ff0000", brightness=50, fade_ms=1000)
             await refusal(client, "ring", pixels=["#abc"])
+            wrong = await refusal(client, "ring", pixels=[[1, 2, 3]])
+            assert "errors.pydantic.dev" not in wrong and "input_value" not in wrong and "pixels" in wrong, wrong
             await refusal(client, "light", colour="blue", pattern="breathe", level=1)
             assert "light was released" in await refusal(client, "stop")
             await asyncio.to_thread(bridge.wait_for, lambda: len(bridge.published) >= 6)

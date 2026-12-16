@@ -15,19 +15,41 @@
 set -euo pipefail
 repo=autonomous-ai/physical-ai
 
-# Every kit version tagged, highest first. The tags, not the releases' list: that list is by date
+# Every kit version tagged PREFIX-VERSION (physical-ai-sdk, or lampos-kit, which older bundles are on), highest first. The tags, not the releases' list: that list is by date
 # (an older line's release may be the newer one), comes in pages, and weighs 16 MB a page.
 kit_versions() {
-  local refs
-  refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/physical-ai-sdk-") || {
+  local refs prefix=$1
+  refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/$prefix-") || {
     echo "native-sim: could not read the kit versions of $repo" >&2; return 1; }
   # Compare the release components numerically, then final before rc, then rc number.
-  printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-sdk-[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?"' \
-    | sed 's/.*physical-ai-sdk-//; s/"$//' \
+  printf '%s\n' "$refs" | grep -Eo "refs/tags/$prefix-[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?\"" \
+    | sed "s/.*$prefix-//; s/\"\$//" \
     | awk -F '[.]|rc' '{print $1, $2, $3, (NF == 3), ($4 + 0), $0}' \
     | sort -k1,1nr -k2,2nr -k3,3nr -k4,4nr -k5,5nr | cut -d' ' -f6 || true
 }
 sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
+# private_folders DIR: the lamp's body keeps its locks under DIR and refuses any folder from there up that group or others can
+# write, or that another user owns. Said before the download, with a fix that is on every PATH.
+private_folders() {
+  local folder mode owner
+  folder=$(cd "$1" && pwd -P)
+  while :; do
+    read -r mode owner < <(stat -c '%a %u' "$folder") || return 0
+    if [ "$owner" != 0 ] && [ "$owner" != "$(id -u)" ]; then
+      echo "native-sim: the full virtual lamp needs folders that are yours alone, and $folder is another user's. Run pai sim instead, or run this with a HOME of your own" >&2
+      return 1
+    elif [ $(( 8#$mode & 8#22 )) -ne 0 ]; then
+      if [ "$owner" = 0 ]; then
+        echo "native-sim: the full virtual lamp needs folders only you can write, and everyone can write $folder. Run pai sim instead, or run this with a HOME outside it" >&2
+      else
+        echo "native-sim: the full virtual lamp needs folders only you can write, and others can write $folder. Fix it with: chmod go-w '$folder'  (or run pai sim instead)" >&2
+      fi
+      return 1
+    fi
+    [ "$folder" != / ] || return 0
+    folder=$(dirname "$folder")
+  done
+}
 # get URL TO: a large download that died (a computer that slept, a reset stream) goes on from where it stopped, five tries in all.
 get() {
   local url=$1 to=$2 try code
@@ -229,6 +251,7 @@ if [ -n "$log" ]; then
   # An end before lamp-sim takes over is one line on the terminal.
   trap 'status=$?; [ $status = 0 ] || { last=$(tail -n 1 "$log"); echo "native-sim: the lamp did not start: ${last#native-sim: } (log: $log)" >&3; }' EXIT
 fi
+[ "$platform" != linux-x64 ] || private_folders "$dir" || exit 1
 
 if [ "${1:-}" != "" ] && [ "${1#--}" = "$1" ]; then
   bundle=$1; shift
@@ -251,20 +274,22 @@ elif [ -n "$from_tag" ]; then
       || { rm -f "$bundle"; echo "native-sim: $name.tar.gz does not match its .sha256" >&2; exit 1; }
   fi
 else
-  versions=$(kit_versions)
+  # The kit's own releases first, then the lampos-kit ones: the bundle may be on either (a release with none is passed over).
+  tags=$(kit_versions physical-ai-sdk | head -n 20 | sed 's/^/physical-ai-sdk-/'; kit_versions lampos-kit | head -n 20 | sed 's/^/lampos-kit-/')
   mkdir -p "$cache"
   bundle=
-  for version in $(printf '%s\n' "$versions" | head -n 20); do
-    url=https://github.com/$repo/releases/download/physical-ai-sdk-$version/$name.tar.gz
+  for tag in $tags; do
+    version=${tag#physical-ai-sdk-} # the cache folder: a kit version alone, or the whole tag of a lampos-kit one
+    url=https://github.com/$repo/releases/download/$tag/$name.tar.gz
     # The checksum is attached with its bundle: a release with none carries no bundle.
     code=$(curl -sSL --retry 3 -o "$cache/sum" -w '%{http_code}' "$url.sha256") || code=failed
     case $code in
       200) bundle=$cache/$version/$name.tar.gz; break ;;
       404) ;;
-      *) echo "native-sim: could not read physical-ai-sdk-$version from GitHub ($code)" >&2; exit 1 ;;
+      *) echo "native-sim: could not read $tag from GitHub ($code)" >&2; exit 1 ;;
     esac
   done
-  [ -n "$bundle" ] || { echo "native-sim: no kit release has a bundle yet" >&2; exit 1; }
+  [ -n "$bundle" ] || { echo "native-sim: no kit release has a bundle yet: pai sim is the simulated robot with no bundle (pip install physical-ai-sdk, then pai sim)" >&2; exit 1; }
   mkdir -p "$cache/$version"
   mv "$cache/sum" "$bundle.sha256"
   want=$(cut -d' ' -f1 < "$bundle.sha256")

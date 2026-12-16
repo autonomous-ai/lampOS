@@ -576,3 +576,14 @@ def test_an_apps_folder_is_said_to_be_an_app(tmp_path):
     (tmp_path / "program" / "app.json").write_text("{}")
     with pytest.raises(ValueError, match="'main.py' isn't among the program's files"):
         pai.client.app_files(tmp_path / "program")
+
+
+def test_a_program_is_named_with_an_underscore_or_a_dash_alike(apps, bridge, conn, tmp_path):
+    # pai deploy build_light.py makes build-light; pai logs build_light finds it all the same.
+    (tmp_path / "build_light.py").write_text("pass\n")
+    assert conn.deploy(tmp_path / "build_light.py")["name"] == "build-light"
+    for typed in ("build_light", "build-light", "Build_Light"):
+        with conn.logs(typed) as lines:
+            assert next(lines)["line"] == "started, pid 4242", typed
+    conn.stop_app("build_light")
+    conn.remove_app("build_light")

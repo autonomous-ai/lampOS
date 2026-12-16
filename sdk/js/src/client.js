@@ -29,13 +29,49 @@ const text = new TextDecoder();
  * Resolves once the bridge has said what it serves.
  */
 export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus } = {}) {
+  if (host !== null && host !== undefined && typeof host !== "string") {
+    throw new RobotError(`pai.connect() takes the robot's address first, such as pai.connect("127.0.0.1:8765", { timeout: 5 }), not ${typeName(host)}`);
+  }
+  checkSeconds(timeout, "timeout", false);
   const where = host ?? globalThis.process?.env?.ROBOT;
   if (!where) throw new RobotError("Pass a host to pai.connect() or set ROBOT to the address printed by pai sim");
-  const url = `ws://${/:\d+$/.test(where) ? where : `${where}:${port}`}`;
+  const url = robotUrl(where, port);
   const robot = new Robot(url, onStatus);
   await robot._opened(timeout);
   current = robot;
   return robot;
+}
+
+/** A timeout is a number of seconds above 0 (null, where allowed, waits for ever): a RangeError otherwise. */
+export function checkSeconds(value, what = "timeout", allowNull = true) {
+  if (value === null && allowNull) return;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new RangeError(`${what} is a number of seconds above 0${allowNull ? " (or null to wait for ever)" : ""}, not ${String(value)}`);
+  }
+}
+
+/** The WebSocket address of the robot named `where` ("name", "ip:port", "[::1]:port", ws:// or http:// forms). */
+export function robotUrl(where, port = DEFAULT_PORT) {
+  const wrong = new RobotError(`${JSON.stringify(where)} is not a robot's address: use a name or an IP, with :port if it has its own`);
+  const text = String(where).trim();
+  let url;
+  try {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+      url = new URL(text);
+      if (!["ws:", "wss:", "http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password) throw wrong;
+      if (url.protocol === "http:" || url.protocol === "https:") url.protocol = url.protocol === "http:" ? "ws:" : "wss:";
+      if (!url.port) url.port = String(port);
+      return `${url.protocol}//${url.host}`;
+    }
+    if (!text || /[\s/?#@]/.test(text)) throw wrong;
+    const hasPort = /:\d+$/.test(text) && (text.startsWith("[") ? text.includes("]:") : text.indexOf(":") === text.lastIndexOf(":"));
+    url = new URL(`ws://${hasPort ? text : text.includes(":") && !text.startsWith("[") ? `[${text}]:${port}` : `${text}:${port}`}`);
+  } catch (error) {
+    throw error === wrong ? error : wrong;
+  }
+  const number = Number(url.port);
+  if (!url.hostname || !(number > 0 && number < 65536)) throw wrong;
+  return `ws://${url.host}`;
 }
 
 // The connection `api`'s entries use: the last one made, as the Python library's module functions do.
@@ -78,7 +114,7 @@ export class Robot {
     this._ws.binaryType = "arraybuffer";
     this._ws.addEventListener("message", (event) => this._message(event.data));
     this._ws.addEventListener("close", (event) => this._end(new NotConnected(`the connection to ${url} closed${event.reason ? `: ${event.reason}` : ""}`)));
-    this._ws.addEventListener("error", () => this._end(new NotConnected(`no connection to ${url}`)));
+    this._ws.addEventListener("error", () => this._end(new NotConnected(`no connection to ${url}: check ROBOT, then run pai doctor with the same address; for pai sim, keep it running and copy its export ROBOT line`)));
   }
 
   /** Whether the connection has ended. */
@@ -107,6 +143,7 @@ export class Robot {
    * rejects with UnknownTopic.
    */
   async latest(topic, { timeout = 1 } = {}) {
+    checkSeconds(timeout, "timeout", false);
     checkTopic(topic);
     topic = currentName(topic);
     this._checkOpen();
@@ -141,6 +178,8 @@ export class Robot {
     checkTopic(topic);
     topic = currentName(topic);
     this._checkOpen();
+    if (seconds !== undefined) checkSeconds(seconds, "seconds", false);
+    if (timeout !== undefined) checkSeconds(timeout);
     const until = seconds === undefined ? undefined : Date.now() + seconds * 1000;
     if (timeout === undefined) this._warnNear(topic);
     const inbox = this._attach(topic, queueSize);
@@ -201,6 +240,11 @@ export class Robot {
    * comes within `timeout` seconds (null waits for ever), NotConnected when the connection ends first.
    */
   call(service, request = {}, { timeout = 30 } = {}) {
+    try {
+      checkSeconds(timeout);
+    } catch (error) {
+      return Promise.reject(error);
+    }
     if (request === null || typeof request !== "object" || Array.isArray(request)) {
       return Promise.reject(new TypeError(`a service request is an object, such as {text: "Hello"}, not ${typeName(request)}`));
     }

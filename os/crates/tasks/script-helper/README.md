@@ -31,7 +31,7 @@ It needs `git` and `venv`, which a fresh Ubuntu or Debian lacks
 ```sh
 git clone --depth 1 --filter=blob:none --sparse -b main https://github.com/autonomous-ai/physical-ai
 cd physical-ai && git sparse-checkout set os/crates/tasks/script-helper os/docs
-python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+
+python3.12 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate   # any Python 3.10+; Ubuntu needs python3.12-venv for this, or: uv venv --seed --python 3.12 ~/lampos-venv
 pip install './os/crates/tasks/script-helper[check]'    # [check] for `lamp skill check`; or -e; '[check,find]' to find lamps by mDNS
 ```
 

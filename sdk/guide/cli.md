@@ -33,7 +33,7 @@ pai --version
 It prints:
 
 ```text
-pai 0.1.113rc3 (physical-ai-sdk)
+pai 0.1.113rc4 (physical-ai-sdk)
 ```
 
 ## `hello` · The first thing to run (0.1.53)
@@ -78,7 +78,7 @@ pai doctor
 It prints:
 
 ```text
-ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc3
+ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc4
 ok    the robot: 127.0.0.1:64522
 ok    the address is 127.0.0.1
 ok    127.0.0.1:64522 takes connections
@@ -375,9 +375,7 @@ second (none of these three with `--fast`). A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
-To keep it running with no terminal of its own (kit 0.1.61, macOS and Linux):
-
-From a clone for now: the released kit has no `pai sim --background` yet.
+To keep it running with no terminal of its own (macOS and Linux):
 
 ```sh
 pai sim --background
@@ -442,7 +440,7 @@ lock: the robot's door asks no password, and a program you let the agent deploy 
 ## `deploy` · Put a program on the lamp
 
 Copies a file, or a folder with `main.py`, to the lamp and starts it: at most 5 MiB.
-It runs with Python's standard library and `lamp` only, not what you pip-installed on your laptop.
+It runs with Python's standard library and the kit (`import pai`) only, not what else you pip-installed on your laptop.
 To call a web API, use `urllib.request`.
 An app's folder (`app.json` and `src/`) is not a program: it goes with [`lamp app push`](ship.md).
 `--name` and `--entry` change its name and the file to run. Save this as `heartbeat.py`:
@@ -636,7 +634,7 @@ computer; `login` and `submit` talk to the Store. None of them needs a robot.
 `LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
 overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
-`jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc3'`.
+`jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc4'`.
 
 These examples assume an existing app folder named `gym-coach`. Substitute your app’s path. See [the app format](../../os/docs/apps.md) for the required files.
 

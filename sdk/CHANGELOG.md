@@ -26,13 +26,18 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc4 · not released
+## 0.1.113rc4 · release candidate 4
 
 The bridge, simulator and SDKs use `robot/` topics and `pai_msgs/` message types.
 For one release, existing names and the new names reach the same stream or service.
 MCP lists `robot_*` tools and accepts existing `lamp_*` calls with the same permissions.
 
 The simulator and bridge set both `PAI_APP` and `LAMP_APP` so `pai.deployed()` works with either name.
+
+- Errors say what is wrong: a timeout of 0, a negative or NaN is a `ValueError` (`RangeError` in JavaScript), `pai sim --port` takes 0 to 65535, a bad address in JavaScript names the address, and a refused connection says to run `pai doctor`.
+- `pai logs`, `start`, `stop` and `rm` take `build_light` or `build-light`. `pai echo` of a topic nothing says yet says it is waiting.
+- `pai call` exits 1 when the service answers `ok: false`. `pai deploy` says when it replaced a program of the same name, and `--name my_beat` is `my-beat`, as a file name is. With `ROBOT` set, a missing `pai.connect()` is named as that.
+- `pai hello` with robots on the network says `pai sim` first: they may be someone else's. The full virtual lamp's script also finds bundles on `lampos-kit-*` releases.
 
 ## 0.1.113rc3 · release candidate 3
 

@@ -501,3 +501,20 @@ def test_a_stopped_call_is_told_and_a_late_answer_not_taken():
                 assert fake.app_answers[call] == {"error": "timeout"}
 
     run(go())
+
+
+def test_took_of_a_turn_no_trigger_named_says_taken_false_as_the_lamp_does():
+    async def go():
+        async with FakeLamp(app=True) as fake:
+            async with await Lamp.connect_app(path=fake.app_path) as lamp:
+                assert (await lamp.took("nope")).get("taken") is False
+                assert fake.app_took_turns == []
+                got: list[dict] = []
+                await lamp.on("app.trigger", got.append)
+                await fake.trigger("start", "start my english lesson", turn="t-1")
+                await settle()
+                assert (await lamp.took("t-1")).get("taken") is True
+                assert (await lamp.took("t-1")).get("taken") is False  # taken already
+                assert fake.app_took_turns == ["t-1"]
+
+    run(go())

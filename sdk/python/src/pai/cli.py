@@ -27,6 +27,7 @@ by Ctrl-C before it finished (a stream, echo, hz or logs -f, ends that way with 
 from __future__ import annotations
 
 import argparse
+import difflib
 import contextlib
 import getpass
 import errno
@@ -239,11 +240,11 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "(under tmux, SSH or an agent); export ROBOT as it says",
     )
     forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, then saved selection)")
-    forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
+    forward.add_argument("--port", type=_port, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no robot yet: the simulated robot on this computer, until Ctrl-C; export ROBOT as it says")
     sim.add_argument("what", nargs="?", choices=["status", "stop"],
                      help="status: yours that run, and where; stop: end the one --background started, else the one in a terminal (--port says which)")
-    sim.add_argument("--port", type=int, default=None,
+    sim.add_argument("--port", type=_port, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
     sim.add_argument("--background", action="store_true",
                      help="start it and return: it outlives this terminal, until pai sim stop (macOS, Linux)")
@@ -535,12 +536,13 @@ def _hello(args: argparse.Namespace) -> int:
                          f"No robot: pai sim", args.json)
         if len(found) > 1:
             listed = ", ".join(each if each == at else f"{each} ({at})" for each, at in found)
-            return _fail(USAGE, f"{len(found)} robots here, so none was moved: {listed}. Say which is yours, by the "
+            return _fail(USAGE, f"{len(found)} robots here, so none was moved: {listed}. No robot of your own "
+                         f"(these may be someone else's)? Run pai sim. Yours is one of them? Say which, by the "
                          f"name on its label: pai hello lamp-xxxx", args.json)
         name, address = found[0]
         shown = name if name == address else f"{name} ({address})"
-        return _fail(USAGE, f"one robot here, {shown}, and it was not moved. Is it yours (see the name on its "
-                     f"label)? pai hello {name}. Not yours, or you have none: pai sim", args.json)
+        return _fail(USAGE, f"one robot here, {shown}, and it was not moved. No robot of your own (this may be "
+                     f"someone else's)? Run pai sim. Yours (see the name on its label)? pai hello {name}", args.json)
     with client.connect(address, timeout=5) as lamp:
         if not args.json:
             print(f"found {name}" + ("" if name == address else f" ({address})"), flush=True)
@@ -1253,6 +1255,12 @@ def _echo(args: argparse.Namespace) -> int:
         wait = timeout if until is None or not runs else max(0.01, until - time.monotonic())
         runs.append(1)
         left = None if ends is None else max(0.01, ends - time.monotonic())
+        there = {each["topic"] for each in lamp.topics()}
+        # With a name near it, listen() says so itself: one line, not two.
+        near = difflib.get_close_matches(args.topic, list(there), n=1, cutoff=0.6)
+        if timeout is None and not runs[1:] and args.topic not in there and not near:
+            _note(f"no topic {args.topic!r} on this robot yet: waiting for a program to say it "
+                  "(pai ls --topics lists what there is; Ctrl-C ends)")
         with lamp.listen(args.topic, seconds=left, timeout=wait) as messages:
             for message in messages:
                 if args.json:
@@ -1364,6 +1372,10 @@ def _call(args: argparse.Namespace) -> int:
             unsaid = _unsaid(answer) if args.service == "voice/say" else None
             if unsaid is not None:  # the robot answered, and didn't say it: not done (the RC2 auditor)
                 return _fail(FAILED, unsaid, args.json)
+            if isinstance(answer, dict) and answer.get("ok") is False:  # exit 1 is "the call failed"
+                if args.json:  # the answer, already printed, is this call's one document
+                    return FAILED
+                return _fail(FAILED, f"{args.service} answered ok: false" + (f": {answer['error']}" if answer.get("error") else ""))
             return OK
         # A gesture or a move: the answer says only that the body has it, which is printed at
         # once; its word on body/gesture, whether it played, may come seconds later.
@@ -1525,13 +1537,17 @@ def _move(args: argparse.Namespace) -> int:
 def _deploy(args: argparse.Namespace) -> int:
     try:  # read once, here, before anything connects: what is checked is what is sent
         files, entry, size = client.app_files(args.path, args.entry)
-        name = client.app_name(args.path) if args.name is None else args.name
+        # A _ in --name becomes -, as one in a file's name does.
+        name = client.app_name(args.path) if args.name is None else args.name.replace("_", "-")
     except (OSError, ValueError) as error:
         raise _Usage(str(error)) from None
     if not client._APP_NAME.fullmatch(name):
         raise _Usage(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
     with _connect(args) as lamp:
+        was = None if args.json else _deployed_already(lamp, name)
         done = lamp._deploy(name, entry, files, size, timeout=args.timeout, always=args.always)
+    if was is not None:
+        print(f"replaced the program {name} that was there ({was}); for both, deploy one with --name OTHER", flush=True)
     if args.json:
         _print_json(done)
     else:
@@ -1552,6 +1568,19 @@ def _deploy(args: argparse.Namespace) -> int:
     else:
         print(f"started {name}; pai logs {name} -f shows what it says")
     return OK
+
+
+def _deployed_already(lamp: client.Lamp, name: str) -> str | None:
+    """The state of the program ``name`` already on the robot; None when there is none, or the robot
+    doesn't say in time (a deploy never waits or fails for this)."""
+    try:
+        listed = lamp.call("apps/list", {}, timeout=3)
+    except client.LampError:
+        return None
+    for each in listed if isinstance(listed, list) else []:
+        if isinstance(each, dict) and each.get("name") == name:
+            return str(each.get("state") or "deployed")
+    return None
 
 
 def _finished(status: Any) -> bool:
@@ -1746,6 +1775,13 @@ def _seconds(text: str) -> float:
     if not math.isfinite(value) or value <= 0:
         raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds above 0")
     return value
+
+
+def _port(text: str) -> int:
+    """argparse's type for a port: a whole number from 0 (a free one) to 65535 (exit 2 otherwise)."""
+    if not text.isdecimal() or int(text) > 65535:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a port: a whole number from 0 (a free one) to 65535")
+    return int(text)
 
 
 def _count(text: str) -> int:

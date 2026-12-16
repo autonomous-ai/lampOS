@@ -42,7 +42,7 @@ Each frame is five joints' degrees from standing:
 [Moves and gestures](../../../python/README.md#moves-and-gestures) lists the gestures `body/mood` plays.
 Reuse a move's name: new frames replace it. The body keeps only 64 names.
 
-Change the saved light colour. It is the person's own setting, so note it first:
+Change the saved light colour. It is the person's own setting, so note its `on` and `colour` first (a `pai sim` light starts **on**, so yours may say `"on": true`):
 
 ```sh
 pai echo light/state --once --timeout 2 --json
@@ -66,8 +66,7 @@ It prints:
 
 `actions/call` may also print `next` and `say` lines: they are for the voice model.
 
-This also turns the light on. Put back what you noted: its colour (in place of `warm` below),
-then `light_off` only if it was off.
+This also turns the light on. Put back the colour you noted (in place of `warm` below).
 
 ```sh
 pai call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
@@ -78,6 +77,8 @@ It prints:
 ```text
 {"ok": true, "result": {"result": "My light is warm white now."}}
 ```
+
+Run this one only if the note said `"on": false`. If it said `"on": true`, skip it and leave the light on:
 
 ```sh
 pai call actions/call '{"name":"light_off","args":{}}' --json

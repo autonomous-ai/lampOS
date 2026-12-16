@@ -111,3 +111,37 @@ test("nothing listening on the port is NotConnected; something not a bridge is T
     silent.close();
   }
 });
+
+test("an address that is none says so in the library's words, not a raw Invalid URL", async () => {
+  for (const bad of ["not a host", "127.0.0.1:99999", "127.0.0.1:abc", "ws://", "a/b"]) {
+    await assert.rejects(pai.connect(bad), (error) => error instanceof pai.RobotError && /is not a robot's address/.test(error.message), bad);
+  }
+  await assert.rejects(pai.connect({ timeout: 1 }), /takes the robot's address first/);
+});
+
+test("ws:// and http:// forms of an address are taken once, not doubled", async () => {
+  const conn = await pai.connect(`ws://${sim.at}`);
+  try {
+    assert.equal(conn.url, `ws://${sim.at}`);
+  } finally {
+    conn.close();
+  }
+});
+
+test("a refused connection says what to check and to run pai doctor", async () => {
+  await assert.rejects(pai.connect("127.0.0.1:1", { timeout: 2 }), /pai doctor/);
+});
+
+test("a timeout of 0, a negative or NaN is a RangeError, not a Node warning", async () => {
+  await assert.rejects(pai.connect(sim.at, { timeout: 0 }), RangeError);
+  const conn = await pai.connect(sim.at);
+  try {
+    for (const bad of [0, -1, NaN, "5"]) {
+      await assert.rejects(conn.call("voice/say", { text: "x" }, { timeout: bad }), RangeError, String(bad));
+      await assert.rejects(conn.latest("room/presence", { timeout: bad }), RangeError, String(bad));
+    }
+    assert.throws(() => conn.listen("room/presence", { timeout: -1 }), RangeError);
+  } finally {
+    conn.close();
+  }
+});

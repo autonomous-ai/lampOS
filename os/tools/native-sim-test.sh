@@ -11,6 +11,10 @@ esac
 name=lamp-sim-$platform
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/made/$name" "$work/fake"
+: > "$work/fake/kit-tags"
+# The folders above the test's HOME are /tmp's: stat says they are private, unless a test says otherwise ($work/fake/mode).
+printf '700 %s\n' "$(id -u)" > "$work/fake/mode"
+printf '#!/bin/sh\ncat "%s"\n' "$work/fake/mode" > "$work/bin/stat"; chmod +x "$work/bin/stat"
 printf '#!/bin/sh\necho "given $*"\necho "ran the bundle of $(cat "$(dirname "$0")/from")"\n' > "$work/made/$name/lamp-sim"
 chmod +x "$work/made/$name/lamp-sim"
 cat > "$work/bin/curl" <<'CURL'
@@ -20,7 +24,10 @@ cat > "$work/bin/curl" <<'CURL'
 to=; url=; code=
 while [ $# -gt 0 ]; do case $1 in -o) to=$2; shift ;; -w) code=yes; shift ;; -*) ;; *) url=$1 ;; esac; shift; done
 version=${url#*physical-ai-sdk-}; version=${version%%/*}; file=${url##*/}
+case $url in *lampos-kit-*/*) version=lampos-kit-${url#*lampos-kit-}; version=${version%%/*} ;; esac
 case $url in
+  */git/matching-refs/tags/lampos-kit-)
+    while read -r v; do printf '  { "ref": "refs/tags/lampos-kit-%s", "url": "x" },\n' "$v"; done < "$FAKE/kit-tags" ;;
   */git/matching-refs/*)
     while read -r v; do printf '  { "ref": "refs/tags/physical-ai-sdk-%s", "url": "x" },\n' "$v"; done < "$FAKE/tags" ;;
   *.tar.gz.sha256)
@@ -28,7 +35,7 @@ case $url in
     grep -qx "$version" "$FAKE/released" || { printf 404; exit 0; }
     name=${file%.tar.gz.sha256}
     mkdir -p "$FAKE/../made/$name" # a part beside the bundle (voice, full) is made as it is asked for
-    echo "physical-ai-sdk-$version" > "$FAKE/../made/$name/from"
+    case $version in lampos-kit-*) echo "$version" ;; *) echo "physical-ai-sdk-$version" ;; esac > "$FAKE/../made/$name/from"
     tar -C "$FAKE/../made" -czf "$FAKE/$name.tar.gz" "$name"
     if [ "$(cat "$FAKE/sum")" = good ]; then
       { sha256sum "$FAKE/$name.tar.gz" 2>/dev/null || shasum -a 256 "$FAKE/$name.tar.gz"; } > "$to"
@@ -177,6 +184,24 @@ case $said in *"could not read"*504*) ;; *) fail "GitHub down" "$said" ;; esac
 : > "$work/fake/released"
 said=$(fetch good) && fail "a bundle that is on no release was run" "$said"
 case $said in *"no kit release has a bundle"*) ;; *) fail "nothing released" "$said" ;; esac
+# A bundle on a lampos-kit release is run when no physical-ai-sdk one has it; with none anywhere, the message names pai sim.
+printf '0.1.10\n' > "$work/fake/tags"; : > "$work/fake/released"
+printf '0.1.7\n0.1.6\n' > "$work/fake/kit-tags"; printf 'lampos-kit-0.1.6\n' > "$work/fake/released"
+said=$(fetch good) || fail "a lampos-kit bundle was not run" "$said"
+[ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.6" ] || fail "which lampos-kit release" "$said"
+: > "$work/fake/released"
+said=$(fetch good) && fail "a bundle that is on no release was run (lampos-kit)" "$said"
+case $said in *"no kit release has a bundle yet: pai sim"*) ;; *) fail "pai sim not named" "$said" ;; esac
+: > "$work/fake/kit-tags"
+# Folders others can write are said before anything is downloaded, with a fix to paste.
+if [ "$(uname -s)" = Linux ]; then
+  printf '0.1.10\n' > "$work/fake/tags"; printf '0.1.10\n' > "$work/fake/released"
+  printf '775 %s\n' "$(id -u)" > "$work/fake/mode"
+  said=$(fetch good) && fail "a lamp was started under a folder others can write" "$said"
+  case $said in *"Fix it with: chmod go-w "*) ;; *) fail "the folder's fix" "$said" ;; esac
+  case $said in *"ran the bundle"*) fail "it downloaded first" "$said" ;; esac
+  printf '700 %s\n' "$(id -u)" > "$work/fake/mode"
+fi
 # A computer with no bundle is told in one line what to run instead (the one-liner is all it has).
 mkdir "$work/other"
 printf '#!/bin/sh\ncase $1 in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n' > "$work/other/uname"

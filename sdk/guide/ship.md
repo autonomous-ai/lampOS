@@ -15,6 +15,7 @@ sign-up for outside developers yet (these tools cannot make one).
 
 **Program or app?** A program uses `import pai`. Try `pai deploy` on your robot or with `pai sim`.
 A Store app runs in a separate environment. It uses [`lampos`](../../os/crates/tasks/script-helper/README.md#install) and needs the app socket.
+An app that uses the internet (a web API) asks for it with `"net": true` in its `app.json`.
 
 ## Your app's folder
 

@@ -8,8 +8,9 @@ You write one on your laptop and push it. It runs on the robot, laptop closed or
 
 Use a robot or the [full virtual lamp](../../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
 
-**A real robot:** turn Connect SDK on. The [simulated robot](../../../README.md#1-set-up)
-has no voice: use `pai call skills/call`.
+**A real robot:** turn Connect SDK on. The simulator (`pai sim`, [Set up](../../../README.md#1-set-up))
+has no voice: use `pai call skills/call`. The full virtual lamp hears and talks too once you give it a relay key
+(its start script says where the key goes).
 
 List the skills the voice can call, each with its `name`, `description` and `parameters`:
 
