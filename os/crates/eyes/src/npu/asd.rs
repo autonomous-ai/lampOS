@@ -143,9 +143,12 @@ mod tests {
     use pai_msgs::NpuAsd;
     use std::sync::{Arc, Mutex};
 
+    /// Each ask's line and its bytes' length, as the stand-in kept them.
+    type Asked = Arc<Mutex<Vec<(Value, usize)>>>;
+
     /// A stand-in pai-npu on `npu/asd`: answers each ask with `answer` and
     /// `numbers` attached (none if empty), and keeps what it was asked.
-    fn stand_in(answer: Value, numbers: Vec<f32>) -> (StandIn, Arc<Mutex<Vec<(Value, usize)>>>) {
+    fn stand_in(answer: Value, numbers: Vec<f32>) -> (StandIn, Asked) {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let kept = asked.clone();
         let stand_in = StandIn::serving(NpuAsd::NAME, move |line, input| {
