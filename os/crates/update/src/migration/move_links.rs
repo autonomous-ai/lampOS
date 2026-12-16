@@ -3,11 +3,12 @@
 //! tree seal. Conversion runs at the old name, on either side of the move.
 use super::copy::{self, Store};
 use rustix::fs::{self as unix, AtFlags, Gid, Uid};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::IgnoredAny};
 use std::{
     ffi::OsStr,
     fs::File,
     io,
+    num::NonZeroU64,
     os::unix::ffi::OsStrExt,
     path::{Component, Path, PathBuf},
 };
@@ -237,6 +238,90 @@ impl Links {
     }
 }
 
+// Both released engines decode State directly. Never round-trip a snapshot
+// through Value: doing so silently accepts duplicate state or audit fields.
+// The engines keep unrecognized rows and may drop a future retry receipt.
+#[derive(Deserialize)]
+struct Schedule {
+    schema: u32,
+    store_id: String,
+    #[serde(rename = "revision")]
+    _revision: u64,
+    next_id: NonZeroU64,
+    items: Vec<serde_json::Value>,
+    #[serde(rename = "said")]
+    _said: Option<Vec<IgnoredAny>>,
+    #[serde(rename = "dropped_late")]
+    _dropped_late: Option<Vec<IgnoredAny>>,
+    #[serde(rename = "last_receipt")]
+    _last_receipt: Option<IgnoredAny>,
+}
+
+#[derive(Deserialize)]
+struct Tasks {
+    schema: u32,
+    store_id: String,
+    session_id: String,
+    revision: u64,
+    #[serde(rename = "next_task_id")]
+    _next_task_id: NonZeroU64,
+    #[serde(rename = "next_read_id")]
+    _next_read_id: NonZeroU64,
+    #[serde(rename = "next_observation_id")]
+    _next_observation_id: NonZeroU64,
+    #[serde(rename = "next_claim_id")]
+    _next_claim_id: NonZeroU64,
+    saved_at: Audit,
+    tasks: Vec<IgnoredAny>,
+    #[serde(rename = "last_receipt")]
+    _last_receipt: Option<IgnoredAny>,
+}
+
+#[derive(Deserialize)]
+struct Audit {
+    boot_id: String,
+    session_id: String,
+    #[serde(rename = "monotonic_ms")]
+    _monotonic_ms: u64,
+    revision: u64,
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn schedule_snapshot(raw: &[u8]) -> bool {
+    serde_json::from_slice::<Schedule>(raw).is_ok_and(|s| {
+        (1..=2).contains(&s.schema)
+            && valid_id(&s.store_id)
+            && s.items.len() <= 128
+            && s.items.iter().all(|item| {
+                item["id"]
+                    .as_u64()
+                    .is_none_or(|id| (1..s.next_id.get()).contains(&id))
+            })
+    })
+}
+
+fn tasks_snapshot(raw: &[u8]) -> bool {
+    serde_json::from_slice::<Tasks>(raw).is_ok_and(|s| {
+        (1..=9).contains(&s.schema)
+            && valid_id(&s.store_id)
+            && valid_id(&s.session_id)
+            && s.tasks.len() <= 16
+            && s.saved_at.revision == s.revision
+            && s.saved_at.session_id == s.session_id
+            && (1..=128).contains(&s.saved_at.boot_id.len())
+            && s.saved_at
+                .boot_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+    })
+}
+
 /// After the current inventory matches on the legacy side and while all
 /// writers are still fenced. A higher version would be set aside as empty
 /// by the old services. Never open a service for repair from the updater.
@@ -247,18 +332,16 @@ pub fn verify_readers(root: &Path) -> Result<(), String> {
     let memory = super::rooted(root, "var/lib/lampos-memory")?;
     let eyes = super::rooted(root, "var/lib/lampos-eyes")?;
     super::people::inspect(&memory, &eyes, &[0; 32])?;
-    for (name, max, field, limit) in [
+    for (name, accepts, limit) in [
         (
             "var/lib/lampos-schedule/store/schedule.sqlite3",
-            2,
-            "items",
-            1048576,
+            schedule_snapshot as fn(&[u8]) -> bool,
+            1_048_576,
         ),
         (
             "var/lib/lampos-tasks/store/tasks.sqlite3",
-            9,
-            "tasks",
-            8388608,
+            tasks_snapshot,
+            8_388_608,
         ),
     ] {
         let path = root.join(name);
@@ -295,19 +378,17 @@ pub fn verify_readers(root: &Path) -> Result<(), String> {
             if raw.len() > limit || row.get::<_, u64>(0).map_err(|_| ERROR)? != 1 {
                 return Err(ERROR.into());
             }
-            let value: serde_json::Value = serde_json::from_slice(raw).map_err(|_| ERROR)?;
-            if !value["schema"]
-                .as_u64()
-                .is_some_and(|n| (1..=max).contains(&n))
-                || !value[field].is_array()
-                || rows.next().map_err(|_| ERROR)?.is_some()
-            {
+            if !accepts(raw) || rows.next().map_err(|_| ERROR)?.is_some() {
                 return Err(ERROR.into());
             }
         }
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "snapshot_cases.rs"]
+mod snapshot_cases;
 
 #[cfg(test)]
 mod tests {
@@ -409,23 +490,21 @@ mod tests {
         assert!(links.apply(&old, true, &mut |_| Ok(())).is_err());
     }
     #[test]
-    fn old_reader_guard_refuses_newer_snapshots_without_repair() {
+    fn guard_matches_released_snapshot_cases_without_repair() {
         let (tmp, _, _) = fixture();
         let root = tmp.path().canonicalize().unwrap();
         verify_readers(&root).unwrap();
-        for (part, field, version) in [("schedule", "items", 2), ("tasks", "tasks", 9)] {
+        for part in ["schedule", "tasks"] {
             let dir = root.join(format!("var/lib/lampos-{part}/store"));
             fs::create_dir_all(&dir).unwrap();
             let path = dir.join(format!("{part}.sqlite3"));
             let db = rusqlite::Connection::open(&path).unwrap();
             db.execute_batch("PRAGMA user_version=1; CREATE TABLE state(singleton INTEGER PRIMARY KEY,snapshot BLOB);").unwrap();
-            for schema in [version, version + 1, version] {
-                let data =
-                    serde_json::to_vec(&serde_json::json!({"schema":schema,(field):[]})).unwrap();
-                db.execute("REPLACE INTO state VALUES (1,?)", [data])
+            for (case, raw, accepted) in snapshot_cases::cases(part) {
+                db.execute("REPLACE INTO state VALUES (1,?)", [raw.as_bytes()])
                     .unwrap();
                 let before = fs::read(&path).unwrap();
-                assert_eq!(verify_readers(&root).is_ok(), schema == version);
+                assert_eq!(verify_readers(&root).is_ok(), accepted, "{part} {case}");
                 assert_eq!(fs::read(&path).unwrap(), before);
             }
             db.execute_batch("PRAGMA user_version=2;").unwrap();
