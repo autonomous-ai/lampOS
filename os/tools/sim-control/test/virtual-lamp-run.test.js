@@ -60,6 +60,7 @@ test('an explicit --glb stands in for a missing default model; with none given t
   try {
     const lampOS = join(root, 'os');
     put(lampOS, 'tools/sim-control/examples/twin/try.js', 'console.log("ARGS " + JSON.stringify(process.argv.slice(2)));\n');
+    mkdirSync(join(lampOS, 'tools'), { recursive: true });
     copyFileSync(script, join(lampOS, 'tools/virtual-lamp.sh'));
     const environment = launcherEnv(root);
     const mine = join(root, 'my-lamp.glb');
@@ -97,6 +98,7 @@ test('--body mujoco: the python and the model are named to try.js; without tools
   try {
     const lampOS = join(root, 'os');
     put(lampOS, 'tools/sim-control/examples/twin/try.js', 'console.log("ARGS " + JSON.stringify(process.argv.slice(2)));\n');
+    mkdirSync(join(lampOS, 'tools'), { recursive: true });
     copyFileSync(script, join(lampOS, 'tools/virtual-lamp.sh'));
     const environment = launcherEnv(root);
     const glb = join(root, 'lamp.glb');

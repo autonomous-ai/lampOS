@@ -141,6 +141,9 @@ def connect(host: str | None = None, port: int = DEFAULT_PORT, *, timeout: float
 def _the_lamp() -> Lamp:
     connection = _default
     if connection is None:
+        robot = os.environ.get("ROBOT")
+        if robot:
+            raise NotConnected(f"no robot connected: call pai.connect() first (it takes {robot} from ROBOT)")
         raise NotConnected('no robot connected: call pai.connect("lamp-xxxx.local") first')
     return connection
 
