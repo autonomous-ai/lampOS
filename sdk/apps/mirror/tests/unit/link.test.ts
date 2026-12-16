@@ -104,7 +104,7 @@ test('what the bridge says of a publish it refused is said, and of nothing else'
   socket.say({ op: 'status', level: 1, message: 'typed/topic: not a lamp_msgs/Light' });
   assert.equal(refused.length, 4, 'a status long after the publish is not taken for it');
   assert.equal(socket.ops('unadvertise').length, before, "a message refused leaves the page's channel");
-  for (const words of ['lamp-bridge does not serve fetchAsset', 'subscription 99 is in use already', 'channel 7 is closed by the lamp']) {
+  for (const words of ['pai-bridge does not serve fetchAsset', 'subscription 99 is in use already', 'channel 7 is closed by the lamp']) {
     socket.say({ op: 'status', level: 2, message: words });
   }
   assert.equal(refused.length, 4);

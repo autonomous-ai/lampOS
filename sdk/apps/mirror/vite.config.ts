@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-// Mirror is built into dist/, which lamp-bridge embeds and serves at http://<lamp>:8765/ (dist/ is committed, so the
+// Mirror is built into dist/, which pai-bridge embeds and serves at http://<lamp>:8765/ (dist/ is committed, so the
 // Rust build needs no Node). Everything is bundled and nothing is fetched from a CDN or the internet: a hackathon
 // network may block them. The file names carry no hash, so dist/ is the same few files every build: index.html,
 // assets/mirror.js, assets/mirror.css and lamp.glb (public/). The 3D lamp is lamp-school's, imported by path
