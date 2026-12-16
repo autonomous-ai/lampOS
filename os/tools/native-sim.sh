@@ -3,7 +3,7 @@
 #
 #     curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
 #     os/tools/native-sim.sh [BUNDLE.tar.gz] [lamp-sim run options...]
-#     ... | bash -s -- --from=TAG    the bundle on that release instead: a build to try, which no default ever picks
+#     ... | bash -s -- --from=TAG    the bundle on that exact release, without listing tags
 #
 # With no bundle named, it fetches the one on the highest kit version's release that has this
 # computer's (Linux x86_64 or macOS arm64) and checks it against the release's .sha256. The kit's door is on
@@ -20,7 +20,7 @@ repo=autonomous-ai/physical-ai
 kit_versions() {
   local refs
   refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/physical-ai-sdk-") || {
-    echo "native-sim: cannot list kit versions. For the RC2 simulator, append -s -- --from=lampos-kit-0.1.106 to bash" >&2; return 1; }
+    echo "native-sim: cannot list kit versions. For the published simulator, append -s -- --from=lampos-kit-0.1.106 to bash" >&2; return 1; }
   printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-sdk-[0-9][0-9.]*(rc[0-9]+)?"' | sed 's/.*physical-ai-sdk-//; s/"$//' \
     | sort -t . -k1,1nr -k2,2nr -k3,3nr || true
 }

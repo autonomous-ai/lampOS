@@ -31,8 +31,13 @@ computer or a real lamp. The smaller `pai sim` can check a skill folder but cann
 
 On a minimal Debian 12 system, install `curl`, `ca-certificates` and `libasound2` first.
 Ubuntu 24.04 calls the sound library `libasound2t64`. Stop any other simulator using
-port 8765. Run this in one terminal and leave it running. The RC2 Python kit uses the
-published 0.1.106 simulator bundle, whose checksum the script verifies.
+port 8765. Use your normal private home directory. The body refuses to start if
+your home is under a shared writable folder such as `/tmp`.
+
+Run this in one terminal and leave it running. Both the release candidate and the
+0.1.113 Python kit use the [published 0.1.106 simulator bundle](https://github.com/autonomous-ai/physical-ai/releases/tag/lampos-kit-0.1.106).
+The tag below selects the simulator independently of the installed Python version.
+It skips the GitHub tag search and verifies the platform archive against its SHA-256.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=lampos-kit-0.1.106
@@ -58,12 +63,17 @@ shown on the room's front wall while a program is looking (`pai mirror`'s camera
 OSMesa on Linux (`libegl1` or `libosmesa6`); without, the physics still runs. On macOS the drawing is not yet tried on
 a real Mac (a CI runner, with no GPU, cannot).
 
-CI (`.github/workflows/lampos-sim-bundle.yml`) packs `lamp-sim`, `lamp-body`, `lamp-control`,
-`lamp-bridge`, `lamp-skills`, `lamp-actions`, `lamp-phonon`, `lamp-ears`, `lamp-name`, `lamp-tasks`, `lamp-schedule`, `lamp-expression` and `lamp-controls`, with the skills a lamp gets, and runs the unpacked bundle. When a kit release (`physical-ai-*`)
-is published, it builds the two bundles from the release's commit, which must be on `main`, and
-attaches them with their `.sha256`; run by hand with a tag, it attaches the bundles from `main` to that kit
-release. The script takes the bundle of the highest kit version that has one and checks it against
-that checksum. A release published before this has none: until one does, the script says so. Linux
+Publishing a `physical-ai-sdk-*` GitHub release from `main` starts the
+[bundle workflow](../../../.github/workflows/lampos-sim-bundle.yml). It builds and tests
+`lamp-sim-linux-x64.tar.gz` and `lamp-sim-macos-arm64.tar.gz`, then attaches them and
+their `.sha256` files to that release. A PyPI upload alone does not start the workflow.
+
+Without `--from`, the script checks up to 20 recent SDK tags, highest version first.
+If none has a checksum for this platform, it tries `lampos-kit-0.1.106`. A failed
+download or mismatched checksum stops startup. Use the pinned command above if
+the GitHub tags API is rate limited.
+
+Linux
 x86_64 measured on 10 Dec: 76 MB unpacked, 29 MB to download, up with the kit in about 1.1 s
 (sdk/tests/native-sim-phonon-2026-12-10.txt). A
 bundle you already have: `os/tools/native-sim.sh lamp-sim-linux-x64.tar.gz`.

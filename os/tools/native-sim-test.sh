@@ -22,6 +22,7 @@ while [ $# -gt 0 ]; do case $1 in -o) to=$2; shift ;; -w) code=yes; shift ;; -*)
 tag=${url#*/releases/download/}; tag=${tag%%/*}; version=${tag#physical-ai-sdk-}; file=${url##*/}
 case $url in
   */git/matching-refs/*)
+    [ ! -f "$FAKE/rate-limited" ] || exit 22
     while read -r v; do printf '  { "ref": "refs/tags/physical-ai-sdk-%s", "url": "x" },\n' "$v"; done < "$FAKE/tags" ;;
   *.tar.gz.sha256)
     [ "$(cat "$FAKE/sum")" != down ] || { printf 504; exit 0; }
@@ -179,7 +180,7 @@ said=$(fetch good) && fail "a bundle that is on no release was run" "$said"
 case $said in *"no kit release has a bundle"*) ;; *) fail "nothing released" "$said" ;; esac
 # Before the first public SDK bundle, use the known simulator, including with no SDK tags.
 echo lampos-kit-0.1.106 > "$work/fake/released"
-for tags in 0.1.113rc2 ""; do
+for tags in 0.1.113rc3 0.1.113 ""; do
   printf '%s' "$tags" > "$work/fake/tags"
   [ -z "$tags" ] || echo >> "$work/fake/tags"
   said=$(fetch good) || fail "pre-rename bundle" "$said"
@@ -188,6 +189,17 @@ for tags in 0.1.113rc2 ""; do
 done
 said=$(fetch bad) && fail "bad fallback checksum accepted" "$said"
 case $said in *"does not match"*) ;; *) fail "bad fallback checksum" "$said" ;; esac
+# The printed command needs no tags API, even when a newer SDK bundle exists.
+printf '0.1.113\n0.1.113rc3\n' > "$work/fake/tags"
+printf 'lampos-kit-0.1.106\n0.1.113\n' > "$work/fake/released"
+touch "$work/fake/rate-limited"
+said=$(fetch good --from=lampos-kit-0.1.106) || fail "explicit tag needs no API" "$said"
+[ "$(ran "$said")" = "ran the bundle of lampos-kit-0.1.106" ] || fail "pinned tag" "$said"
+said=$(fetch bad --from=lampos-kit-0.1.106) && fail "bad pinned checksum accepted" "$said"
+case $said in *"does not match"*) ;; *) fail "bad pinned checksum" "$said" ;; esac
+rm "$work/fake/rate-limited"
+said=$(fetch good) || fail "final SDK available" "$said"
+[ "$(ran "$said")" = "ran the bundle of physical-ai-sdk-0.1.113" ] || fail "final SDK tag" "$said"
 # A minimal Linux install needs the audio runtime even for a silent skill.
 mkdir "$work/linux"
 printf '#!/bin/sh\ncase $1 in -s) echo Linux ;; -m) echo x86_64 ;; esac\n' > "$work/linux/uname"

@@ -53,7 +53,7 @@ Every call on one page: [cheat-sheet.md](cheat-sheet.md).
 simulated lamp (the real parts; Linux x86_64 or Apple-silicon Mac, no build):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=lampos-kit-0.1.106
 # in another terminal:
 sim=$(echo ~/.cache/lampos-sim/bin/lamp-sim-*/lamp-sim)
 $sim code ~/.lampsim/native                  # a code and a pin
