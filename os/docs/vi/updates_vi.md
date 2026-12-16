@@ -202,7 +202,15 @@ với đích đã cài và từ chối khi việc chuyển đổi chưa hoàn t�
 Các mẫu và tập lệnh chạy tác tử dùng `PAI_NS_*`, tài khoản `pai`, thư mục
 `/var/lib/pai-*` và socket `/run/pai-*` như Tasks. Trình cài Harness chuẩn
 bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường dẫn cũ. Trình cập nhật vẫn đọc
-`LAMP_HERMES_GATEWAY` từ cấu hình riêng.
+`LAMP_HERMES_GATEWAY` và `LAMP_SKILL_DEFAULT_AGENT` từ cấu hình riêng.
+Trong `pai-tasks.service`, thiết lập tương ứng cho tác nhân mặc định là
+`PAI_SKILL_DEFAULT_AGENT`.
+
+Với `pai-controls.service`, trình cập nhật kiểm tra
+`/etc/pai/controls/controls-pins.json` cùng `pai-voice.service`,
+`pai-expression.service` và `pai-body.service`. Các biến tương ứng là
+`PAI_HEAD_TOUCH`, `PAI_PRIVACY_CONTROLS` và `PAI_BUS_ROOT` (mặc định
+`/run/pai-bus`). Với `lamp-controls.service`, trình cập nhật dùng bộ tên cũ.
 
 Trước khi ghi, trình cài đối chiếu cấu hình chân của Controls với cả bốn
 dịch vụ đọc tín hiệu. Khi cập nhật, tên Controls xác định nhóm dịch vụ,

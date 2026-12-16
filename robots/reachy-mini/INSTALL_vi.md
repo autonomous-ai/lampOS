@@ -1,4 +1,6 @@
-# Cài lampOS v2 trên Reachy Mini Wireless
+# Cài pai trên Reachy Mini Wireless
+
+Trình cập nhật giữ nguyên tên `lamp-update`, đường dẫn và các thiết lập riêng.
 
 Giữ nguyên Debian 13 arm64, NetworkManager, dịch vụ và bộ điều khiển động cơ
 của Pollen. Không ghi ảnh hệ điều hành lên robot. Chạy trình cài trên robot

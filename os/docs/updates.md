@@ -3010,10 +3010,11 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   `/run` (for the tmpfiles) and `/usr/local/libexec`, the update key
   read-only, no network.
 - **Head pins follow their readers (#2948).** The product unit `pai-controls.service`
-  reads `/etc/pai/controls/controls-pins.json`. The updater’s compatibility
-  check in `head_touch.rs` still names `lamp-controls.service`, `lamp-voice.service`,
-  `lamp-expression.service` and `lamp-body.service`. The following rules
-  describe that older layout. When the signed settings carry
+  reads `/etc/pai/controls/controls-pins.json`. The updater selects the matching
+  layout in `head_touch.rs` from the Controls unit. For `pai-controls.service`
+  it checks `pai-voice.service`, `pai-expression.service` and `pai-body.service`
+  with `PAI_HEAD_TOUCH`, `PAI_PRIVACY_CONTROLS` and `PAI_BUS_ROOT` (default
+  `/run/pai-bus`). The following example uses the older `lamp-controls.service` layout. When the signed settings carry
   `/etc/lampOS/controls/controls-pins.json` and Controls actually reads that
   path, build-owned pins keep
   `legacy_head: true` with old Voice and Expression units. Only the complete

@@ -2,7 +2,7 @@
 
 [English](README.md) · [Trình cài đặt](../../../os/docs/install.md) · [Giao việc](../../../os/docs/tasks.md)
 
-Chỉ thực hiện bước tùy chọn này sau khi cài bản lampOS có chữ ký cho Reachy,
+Chỉ thực hiện bước tùy chọn này sau khi cài bản pai có chữ ký cho Reachy,
 thiết lập chủ sở hữu và kiểm tra riêng giọng nói, camera, âm thanh. Giữ
 nguyên Debian và dịch vụ của Pollen. Đặt lịch và giữ khóa của robot khi thử.
 
@@ -34,20 +34,65 @@ tra Debian 13 arm64, cgroup v2, còn ít nhất 2 GiB trên /var/lib và 1 GiB
 MemAvailable sau khi cài các phần khác. Harness, Node của OpenClaw, dịch vụ
 chuyển tiếp mô hình pai-cloud và trình cập nhật phải sẵn sàng.
 
+```sh
+dpkg --print-architecture
+cat /etc/debian_version
+grep -w memory /sys/fs/cgroup/cgroup.controllers
+df -h /var/lib
+grep MemAvailable /proc/meminfo
+id pai
+sudo -u pai /var/lib/pai-openclaw/node/bin/node --version
+systemctl is-active pai-cloud lamp-update pai-tasks
+systemctl show pai-tasks -p User -p Group
+```
+
 Ghi lại tác tử mặc định. Khi không có tác vụ, cài tệp giới hạn riêng cho
-Reachy, không ghi đè tệp có sẵn. Sau khi tải lại systemd và khởi động lại
-pai-tasks, kiểm tra MemoryHigh, MemoryMax và MemorySwapMax lần lượt bằng
+Reachy, không ghi đè tệp có sẵn.
+
+```sh
+(
+  set -eu
+  dst=/etc/systemd/system/pai-tasks.service.d/90-reachy-codex.conf
+  sudo test ! -e "$dst"
+  sudo install -D -m 0644 robots/reachy-mini/codex/limits.conf "$dst"
+  sudo systemctl daemon-reload
+  sudo systemctl restart pai-tasks
+  systemctl show pai-tasks -p MemoryHigh -p MemoryMax -p MemorySwapMax
+)
+```
+
+Sau khi tải lại systemd và khởi động lại pai-tasks, kiểm tra MemoryHigh, MemoryMax và MemorySwapMax lần lượt bằng
 536870912, 805306368 và 0 byte. Trong ứng dụng đã ghép đôi, chọn cài Codex
-một lần (`update/engine_install`, `codex`). Cấu hình
+một lần (`update/engine_install`, `codex`). Trình cập nhật `lamp-update` giữ
+nguyên các thiết lập riêng. Thiết lập
 `LAMP_CODEX_ON_LAMP=tap` cho phép yêu cầu này. Đợi vòng cập nhật đủ điều
 kiện và tác vụ cài đặt Harness hoàn tất. Chọn Codex làm mặc định trên
 robot. Kiểm tra `default=codex` và `gateway=ready`. Giữ nguyên trình bao.
 
 Dùng [các lệnh kiểm tra trực tiếp](README.md#verify-a-live-round-trip).
+
+```sh
+sudo -u pai test -x /usr/local/bin/codex
+sudo -u pai test -x /usr/local/lib/pai/codex-ns
+cg=$(systemctl show pai-tasks -p ControlGroup --value)
+test -n "$cg" && cat "/sys/fs/cgroup$cg/memory.events"
+systemctl show pai-tasks -p NRestarts -p MemoryCurrent -p MemoryPeak
+```
+
 Yêu cầu robot giao cho Codex trên chính robot tính 173 cộng 294 và chỉ
 trả về chữ số. Xác nhận giao việc. Phải có dòng nhật ký bắt đầu tác vụ
 Codex mới, tác vụ hoàn tất với **467** trong ứng dụng và câu trả lời đọc
 thành tiếng. Chỉ có giọng nói trả lời ngay thì chưa đạt.
+
+Sau khi tác vụ hoàn tất, kiểm tra lại trong cùng cửa sổ dòng lệnh.
+
+```sh
+sudo journalctl -u pai-tasks --since '3 min ago' -g 'codex: task .* started as' --no-pager
+pgrep -u pai -x codex
+systemctl show pai-tasks -p NRestarts -p MemoryCurrent -p MemoryPeak
+test -n "$cg" && cat "/sys/fs/cgroup$cg/memory.events"
+systemctl is-active pai-tasks reachy-mini-daemon
+```
 
 pai-tasks kiểm tra trình bao rồi gọi
 `/usr/local/bin/codex exec --json --skip-git-repo-check` một lần mỗi tác vụ.
@@ -61,7 +106,14 @@ pai-tasks. Giữ nguyên các tệp của trình cập nhật.
 ## Thử trong container
 
 Chạy [lệnh thử trên M2](README.md#reproduce-the-container-check) với Podman
-hoặc Docker đang chạy, Python 3, curl, tar, Rust và cgroup v2. Bộ chuyển đổi
+hoặc Docker đang chạy, Python 3, curl, tar, Rust và cgroup v2. Chạy từ thư mục gốc của kho mã.
+
+```sh
+cd os
+CARGO_BUILD_JOBS=2 cargo test --locked -p pai-agent-gateway --test reachy_codex -- --ignored --nocapture --test-threads=2
+```
+
+Bộ chuyển đổi
 trên máy chủ gửi tác vụ đến CLI arm64 chạy dưới tài khoản `pai` trong
 Debian 13, có giới hạn bộ nhớ, không swap hay mạng ngoài. Kiểm tra mã băm
 của Node và các gói npm, nội dung tác vụ và hướng dẫn robot gửi cho mô hình

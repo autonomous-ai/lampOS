@@ -190,7 +190,7 @@ Exit 0 means pass, 1 means a mismatch, 2 means invalid arguments or an
 unavailable bus, and 3 means the check lacked usable input, including a
 legacy installation without a robot file.
 
-From the full repository's `lampOS` directory, run
+From the full repository's `os/` directory, run
 `cargo test --locked -p pai-robot-file` and
 `cargo test --locked -p pai-selftest --test robots --bin pai-selftest`.
 CI reads each `robots/*/robot.toml` and its sibling `ROBOT.md` with the
