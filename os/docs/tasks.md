@@ -8038,7 +8038,18 @@ used only to say it.
   task stays listed for 2 minutes and wakes the reader once, by store, task
   and when it settled). That needs the bus and `pai-tasks serve
   --progress`, which publishes the topic; without either it reads every
-  10 s as before, and says so in the journal if the bus cannot be had. It
+  10 s as before, and says so in the journal if the bus cannot be had.
+  Since #10724 step 2 the ten-second read is off while `brain/events` is
+  live (a live publisher, `pai-tasks serve --progress`, and the voice's
+  subscription reading, looked at each second): the tasks part is read at
+  the voice's start, at once on each `brain/events` message (a task's
+  store revision moved: its hand-over, a new result kept, or anything
+  else of it, [Brain data on the
+  bus](#brain-data-on-the-bus-10724-steps-1-2)), and at each 10 s pass for
+  30 s after such a read or the first (`EVENT_FOLLOW`: a read that failed, or a change
+  racing it, is read again). With nothing handed over changing, nothing is
+  read. The publisher gone (pai-tasks stopped or restarting) wakes the
+  reader at once and puts it back on its 10 s timer. It
   offers the newest
   settled observation of each task, if it was seen in this boot within the
   last 12 hours and has not been told. The coordinator tells it as a turn the
@@ -11268,6 +11279,46 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 
 In `pai-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
 refuses a skill that lists `tasks/step`. Not tried on a lamp.
+
+## Brain data on the bus (#10724, steps 1-2)
+
+With `pai-tasks serve --progress` (on in the product unit), as
+`tasks/status`, two more topics carry the brain's data, ids, numbers and
+names from fixed lists only, never a word of a task, an answer or a
+gateway's error (the Lead's ruling on #10724: no words on brain topics):
+
+- **`tasks/engines`** (`TaskEngines`, latest, step 1): the engine choice
+  (`default`, the lamp's default agent now: the owner's choice in the app,
+  else the build's, as last read; absent until one is read) and, for each engine with a
+  direct session in pai-tasks (OpenClaw, Hermes, Codex, Claude Code, in
+  that order, only those whose session is built), its health and
+  readiness: `ready`, and when not, `why` (`not_ready`, `refused`, `lost`,
+  `timed_out`, `busy`, `resetting`, `other`: the session's
+  `pai_agent_gateway::Error` as a code, `direct::not_ready_code`) and
+  `since_unix_ms` (the agent switch's start, or when it was found not
+  ready, or the reset's start); both absent before its first look. An agent switch
+  under way reads not ready. pai-tasks' main loop reads it every 250 ms
+  (`ENGINES_LOOK_EVERY`, `direct::engines_now`: the sessions' state in
+  memory, and the default as the agent switch's look last read it, once a
+  second; no file is read) and publishes only when it changed: a value at
+  start, then one per change.
+- **`brain/events`** (`BrainEvent`, event, step 2): for each task in the
+  store whose revision moved (its hand-over's state changed, a result was
+  kept, or anything else of it changed), one message: the store, the
+  task's number, its engine, the store's revision at its change, its
+  hand-over (`prepared` … `invalidated`) and its newest result kept
+  (`observation`, the agent's `AgentState` in it, and the answer's size
+  in bytes). Every task at pai-tasks' start, then once each change
+  (`publish_brain_events`; one that failed to publish is tried again no
+  sooner than 250 ms later, `ENGINES_LOOK_EVERY`). The voice reads its news at once on each
+  ([Telling](#the-lamp-as-chief-of-staff-watching-and-telling-2026-10-15)),
+  in place of its ten-second read while the topic is live; a message the
+  bus dropped for it wakes the read too. The words stay on the tasks
+  part's socket.
+- **Never a skill's:** both topics are in `pai-skills`' `NEVER_READ`
+  ([skills.md](skills.md)). The engines and the tasks handed to them are
+  the owner's brain state, and a skill whose run hands work to a brain
+  would be woken by its own hand-over and result on `brain/events`.
 
 ## The voice's side of progress news (#752)
 
