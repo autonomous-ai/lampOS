@@ -487,7 +487,11 @@ nào. Thời gian kéo tính vào giới hạn của lượt cho lần tìm đó
 `LAMP_MEMORY_HITS_JOURNAL` là phần danh sách đã nhớ để lại, với
 `LAMP_MEMORY_HITS_TOLD` là giới hạn riêng tính từ lúc nó bắt đầu (#9633); lần
 tìm trả lời quá giới hạn đó bị bỏ cả, lượt đó không kể dòng nào của người đó, chỉ những điều
-đã nhớ. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
+đã nhớ, và mô hình được báo rằng ký ức tìm chậm, nên điều không được kể chưa chắc
+là không có, hãy gọi recall (`remember::HITS_SLOW_NOTE`, #11006); trước đây mô
+hình không được báo gì và có thể hiểu lần bị cắt là "không tìm thấy". Lần cắt
+riêng của phần tìm theo nghĩa (`LAMP_MEMORY_HITS_MEANING_MS`, 250 ms) vẫn trả
+các kết quả theo từ, nên không phải câu trả lời rỗng, và giữ nguyên. Bench chi phí (`days::tests::correction_pull_cost`, bản debug, 5.000
 dòng) đo +66 ms p90 mỗi lần tìm, hơn cả giới hạn 60 ms; p90 trên đèn từ dòng
 nhật ký mới quyết định. Hôm nay chưa unit sản phẩm nào bật hai công tắc đó:
 hits của lượt chỉ hỏi danh sách đã nhớ, và lần kéo chạy trong `recall`

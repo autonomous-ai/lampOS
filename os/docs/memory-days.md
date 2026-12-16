@@ -61,7 +61,16 @@ Memory together before enabling the Days client: this Voice sends
 
 The legacy Voice path has a 300 ms initial kept-note budget and a 1.5 s
 tool budget. The opt-in client below gives each new session a 300 ms note
-acquisition budget and each explicit call 1.5 s. The original store's
+acquisition budget and each explicit call 1.5 s, but for one `recall`:
+on the second route, a spoken turn that says its "Let me check." line over
+a slow recall (`LAMP_RECALL_CHECKING_LINE`, said or due) waits for that
+recall up to the bound a first round has once something was said
+(`CUE_AFTER` plus the bound after the wait's sound, 8.5 s from the words),
+not 1.5 s (#11006: on Kai, 16 Dec, the same question answered in 1,143 ms
+once and was cut at 1,500 ms under load the next time). Past that bound
+the model is told memory is not answering (`remember::gone`), never an
+empty result. With no line said or due the recall is cut at 1.5 s as
+before (`tools::recall_waits_until`, `tools::deadline_for`). The original store's
 development target was below 50 ms p95 for reads through the Unix socket
 with 6,000 exchanges. First
 use, repeated reads, import, reopen and a pending model job are measured
@@ -189,7 +198,12 @@ against the turn's bound on that search, `remember::hits_within()` (60 ms
 unless `LAMP_MEMORY_HITS_WITHIN_MS`): with `LAMP_MEMORY_HITS_JOURNAL` what
 the kept list left of it, with `LAMP_MEMORY_HITS_TOLD` its own from its
 start (#9633); a search answered after it is let go whole, so
-the turn tells none of the person's lines, only the kept things. The cost
+the turn tells none of the person's lines, only the kept things, and the
+model is told memory was slow to search, so a thing not told is not known
+to be missing, and to call recall (`remember::HITS_SLOW_NOTE`, #11006);
+before, it was told nothing and could take the cut for "nothing found". The
+meaning leg's own cut (`LAMP_MEMORY_HITS_MEANING_MS`, 250 ms) still answers
+the keyword hits, so it is no empty answer and stays as it was. The cost
 bench (`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave
 +66 ms p90 per search, more than that whole bound; the lamp p90 of the
 journal line decides. Neither switch is in a product unit today: a turn's

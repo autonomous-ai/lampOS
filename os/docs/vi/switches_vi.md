@@ -549,6 +549,13 @@ hoặc, khi chúng xong nhanh, trong lúc vòng 2 chưa bắt đầu. Lượt c�
 trong 1.5 s thì không có câu chờ. Nhật ký ghi một dòng, không có lời của
 người, kèm tên lệnh gọi và tên công tắc. Tắt: như cũ, từng byte.
 
+Một `recall` mà câu chờ đã nói hoặc sắp nói trong lượt này (#11006) không bị
+cắt ở 1,5 s (`tools::ASK_DEADLINE`): nó được chờ tới giới hạn sẵn có của vòng
+đầu khi đã có gì được nói (`CUE_AFTER` cộng giới hạn sau âm chờ, 8,5 s từ lúc
+người nói xong). Quá giới hạn đó, mô hình được báo ký ức không trả lời
+(`remember::gone`), không bao giờ là kết quả rỗng. Chưa có câu chờ nào nói
+hoặc sắp nói thì vẫn cắt ở 1,5 s như cũ (`tools::recall_waits_until`).
+
 Chi tiết: [danh mục tiếng Anh](../switches.md).
 
 ## Truy xuất gộp (#9681, fused recall)
