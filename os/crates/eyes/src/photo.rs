@@ -201,6 +201,33 @@ impl Unconfirmeds {
         path.into()
     }
 
+    /// Offline rename backup. Unlike startup, never treat a damaged file
+    /// as an empty gallery or discard other people's pending prints.
+    pub(crate) fn forget_retained(people: &Path, name: &str) -> io::Result<()> {
+        use std::os::unix::fs::MetadataExt;
+        let path = Self::beside(people);
+        if !Self::drop_staging(&path) {
+            return Err(io::Error::other("pending photo staging blocked"));
+        }
+        match std::fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Ok(m) if m.is_file() && m.nlink() == 1 && m.len() <= 1024 * 1024 => (),
+            _ => return Err(io::Error::other("unsafe pending photos")),
+        }
+        let file: UnconfirmedFile = serde_json::from_slice(&std::fs::read(&path)?)?;
+        if file.version != 1 || file.unconfirmed.len() > MOST_UNCONFIRMED {
+            return Err(io::Error::other("invalid pending photos"));
+        }
+        let mut photos = Self {
+            path,
+            kept: file.unconfirmed,
+            seen: Vec::new(),
+            staging_left: std::cell::Cell::new(false),
+        };
+        while photos.let_go(name)? {}
+        Ok(())
+    }
+
     /// The kept file, or none; a file that can't be read is said and left
     /// as it is, and nothing is unconfirmed until the next one added
     /// replaces it.

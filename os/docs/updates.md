@@ -4827,7 +4827,9 @@ When the old directories exist, the eyes and memory services each erase
 the retained copy first, before reporting success on their live store.
 A face-only removal affects the galleries. A full removal also sends the
 person's ID to memory. The retained gallery follows stable IDs across
-name changes. Memory erases the person's Days data and rules, legacy files,
+name changes. Forget also checks pending photo prints and set-aside faces.
+Unreadable pending records and ambiguous set-aside identities block success.
+Memory erases the person's Days data and rules, legacy files,
 tier databases, keys and mirror entries. The product memory unit permits
 writes to the optional old memory directory under its original numeric owner.
 

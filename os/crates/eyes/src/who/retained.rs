@@ -26,10 +26,33 @@ pub(super) fn forget(live: &People, name: &str) -> Result<()> {
         Some(id) => stored.map_or_else(|| pai_msgs::known::person_id(other) == *id, |s| s == id),
         None => false,
     };
-    let (_, unsearched) = forget_set_aside(&file, |other, _, stored| matches(other, stored))?;
+    // A set-aside record can be the only copy, with no live gallery ID.
+    // Never infer identity from a reused name when the keys disagree.
+    let ambiguous = std::cell::Cell::new(false);
+    let (_, unsearched) = forget_set_aside(&file, |other, _, stored| {
+        if matches(other, stored) {
+            return true;
+        }
+        if !same_name(other, name) {
+            return false;
+        }
+        if id.is_none()
+            && live.name_id_free(name)
+            && stored.is_none_or(|key| key == pai_msgs::known::person_id(name))
+        {
+            return true;
+        }
+        ambiguous.set(true);
+        false
+    })?;
+    if ambiguous.get() {
+        return Err("ambiguous retained face".into());
+    }
     if unsearched > 0 {
         return Err("retained face record unreadable".into());
     }
+    crate::photo::Unconfirmeds::forget_retained(&file, name)?;
+    File::open(&dir)?.sync_all()?;
     match fs::symlink_metadata(&file) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Ok(m) if m.is_file() && m.nlink() == 1 && m.len() <= MOST_FILE_BYTES => (),

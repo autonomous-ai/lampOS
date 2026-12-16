@@ -274,3 +274,78 @@ mod tests {
         Ok(())
     }
 }
+
+#[test]
+fn pending_photos_before_and_after_confirmation() -> Result<(), Box<dyn std::error::Error>> {
+    use pai_eyes::{photo::Unconfirmeds, who::People};
+    use std::fs;
+    let temp = tempfile::tempdir()?;
+    let base = temp.path().canonicalize()?.join("var/lib");
+    let live = base.join("pai-eyes/people.json");
+    let old = base.join("lampos-eyes/people.json");
+    for file in [&live, &old] {
+        fs::create_dir_all(file.parent().unwrap())?;
+        let mut photos = Unconfirmeds::open(Unconfirmeds::beside(file));
+        for name in ["Pending", "Confirmed", "Other"] {
+            photos.add(name, vec![0.2; 128], 1)?;
+        }
+    }
+    let mut gallery = People::open(live.clone())
+        .map_err(|_| "gallery")?
+        .with_stable_ids(true);
+    let mut photos = Unconfirmeds::open(Unconfirmeds::beside(&live));
+    let path = Unconfirmeds::beside(&old);
+    let original = fs::read(&path)?;
+    fs::write(&path, b"{")?;
+    assert!(gallery.forget("Pending").is_err());
+    assert!(fs::read(&path)? == b"{");
+    fs::write(&path, original)?;
+    assert!(photos.let_go("Pending")?);
+    gallery.forget("Pending").map_err(|_| "pending")?;
+    assert_eq!(Unconfirmeds::open(path.clone()).len(), 2);
+    let confirmed = photos.confirmed("Confirmed")?.unwrap();
+    gallery
+        .remember("Confirmed", confirmed.prints(), 2)
+        .map_err(|_| "confirm")?;
+    assert!(gallery.forget("Confirmed").map_err(|_| "forget")?.forgot);
+    assert!(Unconfirmeds::open(path).names() == ["Other"]);
+    assert!(photos.names() == ["Other"]);
+    Ok(())
+}
+
+#[test]
+fn set_aside_only_and_ambiguous_identity() -> Result<(), Box<dyn std::error::Error>> {
+    use pai_eyes::who::{People, SET_ASIDE, set_aside_count};
+    use serde_json::json;
+    use std::fs;
+    let temp = tempfile::tempdir()?;
+    let base = temp.path().canonicalize()?.join("var/lib");
+    let live = base.join("pai-eyes/people.json");
+    let old = base.join("lampos-eyes/people.json");
+    for file in [&live, &old] {
+        fs::create_dir_all(file.parent().unwrap())?;
+        let records = json!({"version":1,"people":[
+            {"name":"Ann","prints":[vec![0.2;128]],"added_unix_s":1},
+            {"name":"Cy","prints":"new shape","added_unix_s":1},
+            {"name":"Di","prints":"new shape","added_unix_s":1}]});
+        fs::write(file, serde_json::to_vec(&records)?)?;
+        People::open(file.clone()).map_err(|_| "opening")?;
+        assert_eq!(set_aside_count(file), 2);
+    }
+    let mut people = People::open(live.clone()).map_err(|_| "live")?;
+    assert!(people.forget("cy").map_err(|_| "aside")?.forgot);
+    for file in [&live, &old] {
+        assert_eq!(set_aside_count(file), 1);
+        for entry in fs::read_dir(file.parent().unwrap().join(SET_ASIDE))? {
+            assert!(!fs::read_to_string(entry?.path())?.contains("Cy"));
+        }
+    }
+    let conflict = old.parent().unwrap().join(SET_ASIDE).join("conflict.json");
+    let records = json!({"people":[{"name":"Di","id":"p-0000000000000001"}]});
+    let data = serde_json::to_vec(&records)?;
+    fs::write(&conflict, &data)?;
+    assert!(people.forget("Di").is_err());
+    assert!(fs::read(conflict)? == data);
+    assert_eq!(set_aside_count(&live), 1);
+    Ok(())
+}
