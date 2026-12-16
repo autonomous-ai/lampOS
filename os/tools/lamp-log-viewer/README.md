@@ -1,5 +1,7 @@
 # Lamp log viewer
 
+> This viewer targets the earlier journal and store layout. On a renamed lamp the units are `pai-voice`, `pai-body` and `pai-memory`, and the memory store is under `/var/lib/pai-memory`. The viewer still queries the old names.
+
 A **developer tool**, not a product feature: a page on the developer's computer that shows one dev lamp's journal live, and what the lamp heard and said, with the time each step took. Nothing of it runs on a lamp, and nothing ships in a lamp image.
 
 ## What it is, and is not

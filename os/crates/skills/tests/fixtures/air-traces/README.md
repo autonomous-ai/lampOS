@@ -15,14 +15,14 @@ One `air/state` message a line, every 5 s, the sensor's period:
     {"at_s":0,"air":{"pm1_0":10.8,"pm2_5":12.0,…,"co2_ppm":null,"feel":"unknown"}}
 
 `at_s` is the seconds from the trace's start. `air` is the message's
-payload as it goes on the bus (`lamp_msgs/AirState`,
+payload as it goes on the bus (`pai_msgs/AirState`,
 `crates/msgs/src/air.rs`), byte for byte: the tests and the lamp kit both
 cut it out between `"air":` and the line's last brace.
 
 ## The sensor and its range
 
 - **The sensor** is a Sensirion SEN63C on I2C bus 0 at 0x6B, read by
-  `lamp-air` every 5 s (`os/docs/air.md`, `crates/air`).
+  `pai-air` every 5 s (`os/docs/air.md`, `crates/air`).
 - **Its figures:** PM1, PM2.5, PM4 and PM10 in µg/m³, read in tenths
   (`crates/air/src/lib.rs`, `reading`: each word over 10).
 - **Its range:** 0 to 1,000 µg/m³ for each (`AirState::check`,
@@ -112,7 +112,7 @@ line sounds in a room.
 ## On a lamp
 
 `os/tools/air-replay.sh` replays one trace on a real lamp's bus in real
-time and says what the two skills did, from `lamp-skills`' own journal
+time and says what the two skills did, from `pai-skills`' own journal
 lines. It runs on the lamp itself, as the lamp's user, in a 15-minute slot:
 copy the script and one trace there, then
 
@@ -124,7 +124,7 @@ copy the script and one trace there, then
   nothing for 30 minutes whatever comes. `dust.jsonl` and `slow-rise.jsonl`
   are refused as test-only: an hour and more of real time cannot be
   shortened without changing the skills' numbers or the trace.
-- **The live sensor.** It stops `lamp-air` for the replay and starts it
+- **The live sensor.** It stops `pai-air` for the replay and starts it
   again. Beside a live sensor the room's own reading every 5 s crosses the
   trace, and any replayed level 100 above the room's then reads as a sudden
   rise: with a room's 12 µg/m³ between its readings the slow rise makes
@@ -132,13 +132,13 @@ copy the script and one trace there, then
 - **What it changes.** The `enabled = false` line out of each of the two
   installed `skill.toml` found off (how a trial puts them on,
   `docs/air.md`; Dusty air is on since #9608 and left as found), and
-  `lamp-air` stopped. Both are put back and read back at every exit; its
+  `pai-air` stopped. Both are put back and read back at every exit; its
   header says the rest, and what a power cut leaves (`--put-back`).
 - **Its verdict** says whether each skill ran as these tests say: within
   10 s of them, since a live hold is counted on each reading's arrival and
   can end one reading (5 s) later than in virtual time.
 - **Not run on a lamp yet.** It was checked on a Mac against the real
-  `lamp-skills` and `lamp-bus`, with stand-ins for systemd, the journal and
+  `pai-skills` and `pai-bus`, with stand-ins for systemd, the journal and
   the sensor.
 
 ## Making them again
