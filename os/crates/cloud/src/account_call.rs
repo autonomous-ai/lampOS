@@ -22,12 +22,13 @@ pub struct Reply {
     pub body: Vec<u8>,
 }
 
-/// The URL of `path` on the account's base as stored (`llm_base_url`, with or without its `/api/v1/ai/v1` or `/v1`), or
+/// The URL of `path` on the account's base as stored (`llm_base_url`, with or without its `/api/v1/ai/v1`, `/api/v1/ai` or `/v1`), or
 /// `None` without a base.
 fn url(base: &str, path: &str) -> Option<String> {
     let base = base.trim().trim_end_matches('/');
     let base = base
         .strip_suffix(API)
+        .or_else(|| base.strip_suffix("/api/v1/ai"))
         .or_else(|| base.strip_suffix("/v1"))
         .unwrap_or(base);
     (!base.is_empty()).then(|| format!("{base}{API}{path}"))
@@ -317,6 +318,9 @@ mod tests {
             "https://api.test/v1",
             "https://api.test/api/v1/ai/v1",
             " https://api.test/api/v1/ai/v1/ ",
+            // As a lamp stores it (lamp-75c9, 16 Dec): the base ends in /api/v1/ai, and was doubled.
+            "https://api.test/api/v1/ai",
+            "https://api.test/api/v1/ai/",
         ] {
             assert_eq!(
                 url(base, "/radio-drama/episodes").as_deref(),
