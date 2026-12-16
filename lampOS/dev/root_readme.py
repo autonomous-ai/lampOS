@@ -27,11 +27,46 @@ ABOUT = """
 """
 
 
-# Only the front page shows the compact diagram. Both guides link to the full examples.
+# The front page shows the full diagrams of topics, services and actions, the same ones as
+# docs/bus.md's "Services and actions" (the product owner, 16 Dec 2026). Keep them in step with
+# bus.md: a change to a diagram or the table there is copied here, character for character.
 BUS_OVERVIEW = """```text
-TOPICS    lamp-eyes   ─▶ room/presence ─▶ anyone listening            Share news without waiting.
-SERVICES  lamp-voice  ─▶ schedule/call ─▶ lamp-schedule ─▶ answer     Ask once and wait for one reply.
-ACTIONS   lamp-skills ─▶ voice/say     ─▶ accepted, feedback, result  Follow work and ask it to stop.
+  TOPICS    One program shares news with anyone listening. Nobody waits.
+
+     lamp-eyes ──▶ room/presence ──┬──▶ a skill
+                                   └──▶ your program
+
+  SERVICES  One program asks and waits for one answer.
+
+     lamp-voice ──── schedule/call  "status" ──▶ lamp-schedule
+     lamp-voice ◀─── 1 item ──────────────────── lamp-schedule
+
+  ACTIONS   Start work, follow it and get one result. You can ask it to stop.
+
+     lamp-skills ─── voice/say  "Hi there" ────▶ lamp-voice
+     lamp-skills ◀── accepted, with a goal ID ── lamp-voice
+     lamp-skills ◀── feedback (begun) ────────── lamp-voice
+     lamp-skills ◀── result (spoken) ─────────── lamp-voice
+```
+
+| Use | When | Does the sender wait? |
+|---|---|---|
+| A **topic** | Share a change or the latest state | No |
+| A **service** | Ask one program for a short answer | Yes, up to a time limit |
+| An **action** | Start longer work such as speaking or running a task | Only for acceptance. Progress and the result follow separately |
+
+### How you build for it
+
+```text
+  YOUR LAPTOP                                 YOUR LAMP
+ ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
+ │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
+ │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
+ │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
+ └────────────────────────────┘              └────────────────────────────┘
+               │                                            ▲
+               └──────────────── lm deploy ─────────────────┘
+                     your program then runs on the lamp, no laptop needed
 ```
 """
 
@@ -47,6 +82,11 @@ def build(guide: str) -> str:
     body = LINK.sub(root_link, guide)
     heading = "## How your lamp works\n\n"
     body = body.replace(heading, heading + BUS_OVERVIEW, 1)
+    # The diagrams stand above this link on the front page, so here it only leads on to the rest.
+    see = "[See the diagrams for topics, services and actions, and how to build for your lamp]("
+    if body.count(see) != 1:
+        raise ValueError(f"the start page links {see[1:-2]!r} {body.count(see)} times, not once")
+    body = body.replace(see, "[More about topics, services and actions](")
     body = re.sub(r"^# ", "## ", body, count=1)
     return f"![The lamp, moving and lighting up]({GIF})\n\n{INTRO}\n{body.rstrip()}\n{ABOUT}"
 
