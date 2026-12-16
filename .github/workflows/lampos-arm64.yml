@@ -6,7 +6,7 @@ jobs:
   arm64-release:
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      github.repository == 'autonomous-ai/lampOS' &&
+      github.repository_id == '1259624583' && github.repository_owner_id == '98006261' &&
       github.ref == 'refs/heads/pipeline/studio-proof-10925' &&
       github.run_attempt == 1
     name: Studio cold replay of PR 10925 (release)
