@@ -350,8 +350,13 @@ def customer_agents(root):
     for name in ("hermes", "openclaw"):
         wrapper = root / "usr/local/bin" / name
         unit = root / "etc/systemd/system" / f"lamp-{name}-gateway.service"
+        store = root / "var/lib" / f"lampos-{name}"
         require(wrapper.is_file() and not wrapper.is_symlink() and os.access(wrapper, os.X_OK)
-                and unit.is_file() and not unit.is_symlink(), "missing stock agent")
+                and store.is_dir() and not store.is_symlink(), "missing stock agent")
+        # Stock 21233 has both agents but installs the Hermes gateway only
+        # when enabled. Never treat a dangling override as an absent unit.
+        if name == "openclaw" or os.path.lexists(unit):
+            require(unit.is_file() and not unit.is_symlink(), "invalid stock gateway")
     return True
 
 

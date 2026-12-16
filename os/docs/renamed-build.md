@@ -65,8 +65,10 @@ After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
 bench media above. Never run these faults on a lamp. In `os/tools` run
 `python3 guest_cuts.py plan` for 268 cases. Run the 36 power cuts on 21233
 first, one per journal boundary. Require executable Hermes and OpenClaw
-wrappers and both gateway unit files before switching. The boundary event
-must include `both_agents=true`. Neither gateway has to be running.
+wrappers, both real store directories and the OpenClaw gateway unit.
+Stock 21233 can omit the Hermes gateway. If present, it must also be a
+regular file. The boundary event must include `both_agents=true`. This
+proves fixture presence only. Gateway readiness is checked separately.
 Each baseline has 12 forward
 and 24 undo publications crossed with four faults. Across both baselines
 `python3 guest_cuts.py unsupported` lists 36 excluded cells with no remaining

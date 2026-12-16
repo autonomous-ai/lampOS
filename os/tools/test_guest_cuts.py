@@ -138,11 +138,34 @@ class Cuts(unittest.TestCase):
                     file.parent.mkdir(parents=True, exist_ok=True)
                     file.touch()
                 wrapper.chmod(0o755)
+                store = root / "var/lib" / f"lampos-{name}"
+                store.mkdir(parents=True, mode=0o700)
                 if name == "openclaw":
                     with self.assertRaises(ValueError):
                         c.customer_agents(root)
             self.assertTrue(c.customer_agents(root))
             unit.unlink()
+            self.assertTrue(c.customer_agents(root))
+            unit.symlink_to("missing")
+            with self.assertRaises(ValueError):
+                c.customer_agents(root)
+            unit.unlink()
+            for name in ("hermes", "openclaw"):
+                wrapper = root / "usr/local/bin" / name
+                store = root / "var/lib" / f"lampos-{name}"
+                wrapper.chmod(0o644)
+                with self.assertRaises(ValueError):
+                    c.customer_agents(root)
+                wrapper.chmod(0o755)
+                store.rmdir()
+                with self.assertRaises(ValueError):
+                    c.customer_agents(root)
+                store.symlink_to(root, target_is_directory=True)
+                with self.assertRaises(ValueError):
+                    c.customer_agents(root)
+                store.unlink()
+                store.mkdir(mode=0o700)
+            unit.with_name("lamp-openclaw-gateway.service").unlink()
             with self.assertRaises(ValueError):
                 c.customer_agents(root)
 
