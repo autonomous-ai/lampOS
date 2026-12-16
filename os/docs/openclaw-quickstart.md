@@ -3,7 +3,7 @@
 The brain is OpenClaw; the lamp is its body. OpenClaw runs on your computer
 (or wherever you run it), reaches the lamp through **lamp-mcp** (35 tools on a pairing with every grant, fewer with fewer: light,
 say, gesture, look, move, notes, camera, skills...), and may also load the
-**lampos-sdk agent skill** so it can write lamp programs. The lamp does not
+**Physical AI agent skill** so it can write lamp programs. The lamp does not
 call OpenClaw in this path: OpenClaw acts, the lamp answers.
 
 Checked (30 Nov 2026, OpenClaw 2026.11.2 on Linux, a stub model on 127.0.0.1, the virtual lamp):
@@ -77,9 +77,11 @@ start says so in one line (`not_paired ... looked in <folder>`).
 
 ## 5. Let OpenClaw write lamp programs too (optional)
 
-Copy `os/sdk/agent-skill/lampos-sdk/` into OpenClaw's skills folder (`<config folder>/workspace/skills/`).
-`SKILL.md` teaches the SDK calls, the lamp's rules and the fake lamp for tests. It is written for Claude Code's plugin
-format; the file itself is plain text, but this load into OpenClaw is untested.
+Copy `sdk/agent-skill/physical-ai/` into OpenClaw's skills folder
+(`<config folder>/workspace/skills/`). This optional
+[agent skill](https://github.com/autonomous-ai/physical-ai/tree/main/sdk/agent-skill)
+teaches the separate developer kit (`import pai`, `ROBOT`, `pai sim`).
+It does not configure the MCP connection above. Loading it into OpenClaw is untested.
 
 ## What to know
 

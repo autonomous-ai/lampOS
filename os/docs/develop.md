@@ -320,25 +320,19 @@ hello's `limits` says. A refusal comes back as the tool's error,
 in the lamp's words. `lamp_look` works on customer lamps (the product
 lamp-body opens its lease socket, stable 10824 and later) and on `lamp fake`.
 
-### Your coding agent knows the SDK: the agent skill
+### Teach a coding agent to program the lamp
 
-`sdk/agent-skill/lampos-sdk` is a skill for coding agents (Claude Code,
-Codex, Cursor and others that read `SKILL.md`): when you ask your agent to
-program the lamp, it reads the mental model (grants, leases, who wins,
-limits, quiet hours), the calls side by side in Python, JavaScript and MCP,
-ready patterns, the gotchas, and how to test with the fake lamp. A test in
-the SDK keeps it naming every call, tool, event and error code.
+The [Physical AI skill](https://github.com/autonomous-ai/physical-ai/tree/main/sdk/agent-skill)
+uses the developer kit (`import pai` and `ROBOT`). It teaches a coding agent
+to read topics, call services and verify actions on a virtual lamp.
+From the repository root, with the kit installed, run the example.
 
 ```sh
-# Claude Code, as a plugin (also adds lamp-mcp's tools when lamp-mcp is installed)
-claude plugin marketplace add ./os/sdk/agent-skill
-claude plugin install lampos-sdk@lampos
-# or as a plain skill, for you or for one project
-cp -r os/sdk/agent-skill/lampos-sdk ~/.claude/skills/        # or .claude/skills/ in a repo
+python sdk/agent-skill/physical-ai/scripts/try_sim.py
 ```
 
-For another agent, point it at `lampos-sdk/SKILL.md`, or copy the folder
-where it keeps skills.
+Point the agent at `sdk/agent-skill/physical-ai/SKILL.md` or install the
+plugin as described in its README. The skill runs on the developer's computer.
 
 ## 5. A skill the lamp runs on its own (2 minutes)
 
