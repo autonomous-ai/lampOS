@@ -62,7 +62,7 @@ def test_every_topic_of_the_catalog_is_public_or_private():
 
 
 @pytest.mark.parametrize("topic", ["voice/heard", "voice/said", "camera/jpeg", "humans/faces/tracked", "chat/in",
-                                   "mic1/audio", "apps/gym/log", "my/own_topic"])
+                                   "mic1/audio", "brain/events", "tasks/engines", "apps/gym/log", "my/own_topic"])
 def test_words_pictures_faces_and_unknown_topics_are_private(topic):
     assert mcp_server.is_private_topic(topic)
 
