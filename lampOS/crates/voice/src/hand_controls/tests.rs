@@ -5108,6 +5108,8 @@ fn touch_input() {
             ..Default::default()
         };
         let mut engine = TouchEngine::new(config, CLOCK, "controls").unwrap();
+        // Match lamp-controls main when head pads are present.
+        engine.set_head_pet(Some(lamp_controls::touch::HEAD_PET_HOLD));
         let mut slept = Vec::new();
         for tick in 0..=430u64 {
             let at = START + tick * 10_000;
