@@ -335,54 +335,19 @@ class SamePatch(unittest.TestCase):
 
 
 class Readme(unittest.TestCase):
-    def setUp(self):
-        self.files = {}
+    def test_length_and_headings_are_unrestricted(self):
+        files = [{"filename": path, "patch": "+## Part 1\n+extra\n+## Key concepts\n+another line"}
+                 for path in ("README.md", "sdk/README.md", "sdk/guide/tutorials/README.md")]
+        self.assertEqual(G.readme_flags(OLD, HEAD, {"files": files}), [])
 
-        def api(path, raw=False):
-            if path.startswith(f"repos/{G.REPO}/compare/"):
-                return {"merge_base_commit": {"sha": "base"},
-                        "files": [{"filename": f, "patch": patch} for f, (_, _, patch) in self.files.items()]}
-            name, ref = path.split("/contents/")[1].split("?ref=")
-            before, after, _ = self.files[name]
-            return before if ref == "base" else after
-        G.api = api
-
-    def test_a_longer_readme_is_flagged(self):
-        self.files["README.md"] = ("a\nb\n", "a\nb\nc\n", "+c")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (2 -> 3 lines)"])
-
-    def test_a_shorter_readme_is_not(self):
-        self.files["README.md"] = ("a\nb\n", "a\n", "-b")
-        self.assertEqual(G.readme_flags(OLD, HEAD), [])
-
-    def test_front_page_counts_every_line_regardless_of_heading(self):
-        before = "# PhysicalAI\n## How your robot works\nx\n"
-        for heading in ("## Key concepts", "## How you build for it", "## How your robot works"):
-            renamed = f"# PhysicalAI\n{heading}\nx\n"
-            for after in (renamed, renamed.rstrip(), renamed + "extra\n", renamed + "extra"):
-                self.files["README.md"] = (before, after, "+text")
-                expected = ["README.md longer (3 -> 4 lines)"] if "extra" in after else []
-                self.assertEqual(G.readme_flags(OLD, HEAD), expected, after)
-
-    def test_the_guide_counts_both_diagram_sections(self):
-        for heading in ("## Key concepts", "## How you build for it"):
-            before = f"# Guide\n{heading}\nx\n"
-            self.files["sdk/README.md"] = (before, before + "y\n", "+y")
-            self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md longer (3 -> 4 lines)"])
-
-    def test_a_longer_part_one_is_flagged(self):
-        before = "# Guide\n## Part 1\nx\n## Part 2\ny\n"
-        after = "# Guide\n## Part 1\nx\nz\n## Part 2\n"
-        self.files["sdk/guide/tutorials/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/guide/tutorials/README.md Part 1 longer (2 -> 3 lines)"])
-
-    def test_an_added_ros_line_is_flagged(self):
-        self.files["sdk/README.md"] = ("a\n", "b\n", "-a\n+b, like ROS")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md adds ROS"])
-
-    def test_the_lamps_own_readme_is_not_ruled(self):
-        self.files["os/README.md"] = ("a\n", "a\nb\nROS\n", "+b\n+ROS")
-        self.assertEqual(G.readme_flags(OLD, HEAD), [])
+    def test_only_new_mentions_on_the_three_public_pages_are_flagged(self):
+        for path in ("README.md", "sdk/README.md", "sdk/guide/tutorials/README.md"):
+            file = {"filename": path, "patch": "-ROS\n ROS\n+FROST"}
+            self.assertEqual(G.readme_flags(OLD, HEAD, {"files": [file]}), [])
+            file["patch"] = "+Use ROS."
+            self.assertEqual(G.readme_flags(OLD, HEAD, {"files": [file]}), [f"{path} adds ROS"])
+        other = {"filename": "os/README.md", "patch": "+ROS"}
+        self.assertEqual(G.readme_flags(OLD, HEAD, {"files": [other]}), [])
 
 
 class TextLane(unittest.TestCase):
