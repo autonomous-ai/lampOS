@@ -12,9 +12,10 @@ on:
     branches: [lamp-voice, main]
     paths:
       - 'skills/**'
-      - 'dev/bridge/**'
-      - 'dev/product/**'
-      - 'dev/python/**'
+      - 'sdk/bridge/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/product/**'
+      - 'sdk/python/**'
       - 'models/**'
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'

@@ -7,7 +7,7 @@
     python run.py py03 py06            only these
     python run.py --out DIR            also keep this run's recordings there
 
-Needs the kit (`pip install -e dev/python`). A real recording keeps what the program asked
+Needs the kit (`pip install -e sdk/python`). A real recording keeps what the program asked
 of the lamp, never what the lamp sensed.
 """
 
@@ -89,7 +89,7 @@ def matches_recording(program: Program, recorded: str, current: str) -> bool:
         if program.id == "p4-focus-buddy":
             # Its recorded docstring includes the checkout layout at recording time.
             recorded_workspace = "lampOS"
-            earlier = earlier.replace("lm deploy dev/", f"lm deploy {recorded_workspace}/dev/")
+            earlier = earlier.replace("lm deploy sdk/", f"lm deploy {recorded_workspace}/dev/")
             earlier = earlier.replace("the connection to the robot was lost", "the connection to the lamp was lost")
     return hashlib.sha256(earlier.encode()).hexdigest()[:16] == recorded
 
@@ -366,7 +366,7 @@ def name_failures(failing: list[tuple[Program, str]], printed: dict[str, list[st
         return
     print(f"\n{len(failing)} row(s) failed this run:")
     for program, why in failing:
-        said = f"{program.id} (dev/{program.path}): {why}"
+        said = f"{program.id} (sdk/{program.path}): {why}"
         print(f"  {said}")
         for line in (printed or {}).get(program.id, []):
             print(f"    | {line}")  # the bar keeps a printed "::" from being read as a GitHub command

@@ -46,17 +46,16 @@ def main():
     changes = {}
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z", "--", "os", "robots/lamp/imager",
-         "dev", "skills", "models", "examples",
-         "team/builders", "lamp-school", "skill-creator", "*.md"], cwd=ROOT)
+         "sdk", "skills", "models", "team/builders", "*.md"], cwd=ROOT)
     for raw in tracked.decode().split("\0"):
         if not raw or raw.startswith((".github/", "os/docs/verification/", "os/vendor/",
                                       "os/third_party/")):
             continue
         path = ROOT / raw
-        manifest = path in MANIFESTS or path in (OS / "Cargo.toml", ROOT / "dev/bridge/Cargo.toml")
+        manifest = path in MANIFESTS or path in (OS / "Cargo.toml", ROOT / "sdk/bridge/Cargo.toml")
         if not (manifest or path.suffix in {".md", ".rs", ".sh", ".py", ".bash", ".zsh"}
                 or path.name in {"Dockerfile", "Makefile"} or
-                (not path.suffix and raw.startswith(("robots/lamp/imager/", "os/tools/", "os/deploy/", "dev/")))):
+                (not path.suffix and raw.startswith(("robots/lamp/imager/", "os/tools/", "os/deploy/", "sdk/")))):
             continue
         if path.is_symlink() or not path.is_file() or path == Path(__file__).resolve():
             continue
@@ -66,7 +65,7 @@ def main():
         old = data.decode()
         text = selector.sub(lambda m: m[1] + m[2] + "pai-" + m[3][5:], old)
         text = text.replace("--features lamp-voice/sim-paths", "--features pai-voice/sim-paths")
-        if path.suffix in {".rs", ".md"} or manifest or raw == "dev/reference/gen.py":
+        if path.suffix in {".rs", ".md"} or manifest or raw == "sdk/reference/gen.py":
             text = crate.sub(lambda m: "pai_" + m[0][5:], text)
         if path.suffix == ".rs":
             text = re.sub(r"(?m)^(extern crate self as )lamp_body;", r"\1pai_body;", text)

@@ -1,7 +1,7 @@
 //! The environment the product's `lamp-skills.service` gives the running
 //! program, read from the unit itself (`lamp-skills environment`). The
 //! developer kit's bridge checks and packs a skill with exactly it
-//! (`dev/bridge/src/skills.rs`), so a check holds a skill to what the
+//! (`sdk/bridge/src/skills.rs`), so a check holds a skill to what the
 //! running program will do with it, its switches (`LAMP_AGENT_SERVICES`,
 //! ...) and its developer folder included, with no list
 //! of them kept anywhere but the unit.

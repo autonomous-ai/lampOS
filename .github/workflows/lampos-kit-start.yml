@@ -1,11 +1,11 @@
 name: lampOS kit start
 
-# One command from a bare Ubuntu to a moving (simulated) lamp stays under 120 s (dev/start.sh, #9674).
+# One command from a bare Ubuntu to a moving (simulated) lamp stays under 120 s (sdk/start.sh, #9674).
 on:
   pull_request:
     paths:
-      - 'dev/start*.sh'
-      - 'dev/python/**'
+      - 'sdk/start*.sh'
+      - 'sdk/python/**'
       - '.github/workflows/lampos-kit-start.yml'
 
 permissions:
@@ -18,9 +18,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/repo:ro" ubuntu:24.04 sh /repo/dev/start-test.sh
+      - run: docker run --rm -v "$PWD:/repo:ro" ubuntu:24.04 sh /repo/sdk/start-test.sh
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -e 'dev/python[test]'
-      - run: python -m pytest -q dev/python/tests/test_hello.py dev/python/tests/test_start_checkout.py dev/python/tests/test_version.py
+      - run: python -m pip install -e 'sdk/python[test]'
+      - run: python -m pytest -q sdk/python/tests/test_hello.py sdk/python/tests/test_start_checkout.py sdk/python/tests/test_version.py

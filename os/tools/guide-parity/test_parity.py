@@ -254,7 +254,7 @@ def test_a_strict_run_ends_by_naming_each_failed_row_its_program_and_what_differ
     assert run.main() == 1
     out = capsys.readouterr().out
     count = len(kept["actions"])
-    why = (f"py01 (dev/tutorials/01-connect.md): actions: {count + 1} virtual, {count} real; "
+    why = (f"py01 (sdk/guide/tutorials/01-connect.md): actions: {count + 1} virtual, {count} real; "
            f"first differ at [{count}]: publish focus/state virtual, nothing real")
     assert out.rstrip().splitlines()[-1] == (f"::error title=guide parity py01::{why}" if on_github else f"  {why}")
     assert "1 row(s) failed this run:" in out
@@ -354,8 +354,8 @@ def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser(
 def test_every_row_has_its_program_and_every_lesson_a_row():
     for program in PROGRAMS:
         assert source(program).strip(), program.id
-    lessons = {f"tutorials/{p.name}" for p in (DEV / "tutorials").glob("0*.md")}
-    pages = {f"tutorials/cli/{p.name}" for p in (DEV / "tutorials" / "cli").glob("0*.md")}
+    lessons = {f"guide/tutorials/{p.name}" for p in (DEV / "guide" / "tutorials").glob("0*.md")}
+    pages = {f"guide/tutorials/cli/{p.name}" for p in (DEV / "guide" / "tutorials" / "cli").glob("0*.md")}
     assert lessons | pages <= {p.path for p in PROGRAMS}
 
 

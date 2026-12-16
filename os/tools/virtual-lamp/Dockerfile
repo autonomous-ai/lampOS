@@ -45,7 +45,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/os
 # What cargo reads, and nothing else: the workspace files, the vendored and patched crates, the crates, and the folders the crates embed with include_str!
-# (deploy/, skills/ and dev/product/ for lamp-update, docs/lamp.model.json, docs/skill-format.md, the Python SDK's sources and README, the reach map and sound code of the twin).
+# (deploy/, skills/ and sdk/product/ for lamp-update, docs/lamp.model.json, docs/skill-format.md, the Python SDK's sources and README, the reach map and sound code of the twin).
 # The page, the scripts, the other docs and the rest of the SDK are copied in later layers, so changing them leaves this one alone. A file a crate embeds that is not
 # listed here is a build error ("couldn't read ..."): add it here.
 COPY os/Cargo.toml os/Cargo.lock os/rust-toolchain.toml ./
@@ -62,15 +62,15 @@ COPY os/sdk/js/examples/twin/audio.js ./sdk/js/examples/twin/audio.js
 COPY os/crates ./crates
 # lamp-policy includes its checked-in local weights (include_bytes!).
 COPY models/policy/local-weights.json /src/models/policy/local-weights.json
-# The developer kit's bridge (dev/bridge, a workspace member), and what its build.rs puts into it: the Mirror page, and the lamp's Python library for the
+# The developer kit's bridge (sdk/bridge, a workspace member), and what its build.rs puts into it: the Mirror page, and the lamp's Python library for the
 # programs deployed to the lamp (without the library a deploy is refused).
-COPY dev/bridge /src/dev/bridge
-COPY dev/mirror/dist /src/dev/mirror/dist
-COPY dev/python/pyproject.toml /src/dev/python/pyproject.toml
-COPY dev/python/src/pai /src/dev/python/src/pai
-COPY dev/python/vendor/websockets /src/dev/python/vendor/websockets
-# lamp-update's lib includes dev/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
-COPY dev/product /src/dev/product
+COPY sdk/bridge /src/sdk/bridge
+COPY sdk/apps/mirror/dist /src/sdk/apps/mirror/dist
+COPY sdk/python/pyproject.toml /src/sdk/python/pyproject.toml
+COPY sdk/python/src/pai /src/sdk/python/src/pai
+COPY sdk/python/vendor/websockets /src/sdk/python/vendor/websockets
+# lamp-update's lib includes sdk/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
+COPY sdk/product /src/sdk/product
 # lamp-voice with `sim-paths`: take a look's still and the eyes' camera/image frame are under the lamp's own /run in its folder (LAMP_SIM_RUN_DIR, lamp-sim's
 # eyes.rs): the voice runs as `lamp` here, which can't make /run/lampos-voice. A product build never has it.
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
@@ -84,11 +84,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     for m in $(awk '/^members *=/{f=1} f{print} f && /\]/{exit}' Cargo.toml | grep -o '"[^"]*"' | tr -d '"'); do \
       [ -f "$m/Cargo.toml" ] || { echo "the workspace member $m is not in this layer: add it to the COPY list above (the cargo layer holds only what cargo reads)" >&2; exit 1; }; \
     done \
- && find crates ../dev deploy ../skills docs ../models sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
+ && find crates ../sdk deploy ../skills docs ../models sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
  && if [ -f target/.src.sum ]; then \
       LC_ALL=C comm -13 target/.src.sum /tmp/src.sum | sed 's/^[0-9a-f]\{64\}  //' | tr '\n' '\0' | xargs -0 -r touch; \
     else \
-      find crates ../dev deploy ../skills docs ../models sdk vendor third_party .cargo -type f -exec touch {} +; \
+      find crates ../sdk deploy ../skills docs ../models sdk vendor third_party .cargo -type f -exec touch {} +; \
     fi \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression --features pai-voice/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \

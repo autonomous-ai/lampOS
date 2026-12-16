@@ -25,17 +25,14 @@ name: lampOS clippy
 on:
   push:
     branches: ['lamp-voice', 'main']
-    paths: ['os/**', 'skills/**', 'dev/**', 'examples/**', 'models/**', 'skill-creator/**', 'lamp-school/**', 'team/builders/**', '!os/docs/**/*.md', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
+    paths: ['os/**', 'skills/**', 'sdk/**', 'models/**', 'team/builders/**', '!os/docs/**/*.md', '.github/workflows/lampos-clippy.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/tools/lampos-promote/**']
   pull_request:
     branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
       - 'skills/**'
-      - 'dev/**'
-      - 'examples/**'
+      - 'sdk/**'
       - 'models/**'
-      - 'skill-creator/**'
-      - 'lamp-school/**'
       - '!os/docs/**/*.md'
       - '!team/builders/**'
       - '.github/workflows/lampos-clippy.yml'

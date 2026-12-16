@@ -11,7 +11,7 @@ class Paths(unittest.TestCase):
     def test_checkout(self):
         for template in ("- '!{}/docs/**/*.md'", "working-directory: {}", "cd {}",
                          "hashFiles('{}/Cargo.lock')", 'cwd="{}"', 'Path("{}")',
-                         "git archive HEAD README.md {} | tar", "[kit]({}/dev/README.md)",
+                         "git archive HEAD README.md {} | tar", "[kit]({}/sdk/README.md)",
                          "https://github.com/autonomous-ai/lampOS/blob/HEAD/{}/tools",
                          "../" + OLD + "/{}/sdk/js", "COPY {}/crates ./crates"):
             with self.subTest(template=template):

@@ -1,4 +1,4 @@
-//! The developer kit's door (`dev/bridge`: `pai` and `import pai`) beside the lamp, when asked
+//! The developer kit's door (`sdk/bridge`: `pai` and `import pai`) beside the lamp, when asked
 //! (`lamp-sim run DIR --kit`), as the container's entrypoint starts it. The bridge looks for each
 //! part's socket under a lamp's `/run`; on a desktop that is `DIR/kit-run`, links into the lamp's
 //! folder. It asks no pairing, so it listens on loopback only, and it may not deploy programs

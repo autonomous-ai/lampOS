@@ -338,7 +338,7 @@ if [ -n "${LAMP_SIM_MEMORY_SOCKET:-}" ]; then
   LAMP_MEMORY_TIERS=shadow LAMP_MEMORY_ABOUT_ME_MORE=on LAMP_MEMORY_ABOUT_ME_THREADS=on /usr/local/bin/lamp-memory --dir "$MEM" --socket "$LAMP_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
   MEMPID=$!
 fi
-# The developer kit's door (dev/bridge: `pai` and `import pai`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer
+# The developer kit's door (sdk/bridge: `pai` and `import pai`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer
 # switch; this one is your own computer's, so it is ON, and LAMP_KIT=off (the launcher's --no-kit) leaves it out. It asks no pairing, so it listens on this
 # container's loopback only, behind the same relay as the door (the host side of the published port, which the launcher puts on 127.0.0.1).
 if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then

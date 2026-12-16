@@ -3,19 +3,19 @@
 This Rust workspace runs the lamp's voice, vision, motion and lighting services.
 The services share observations and requests over the [bus](docs/bus.md).
 The workspace also includes the skill runtime, simulator and deployment tools.
-To build something for your lamp, start with the [developer guide](../dev/README.md).
+To build something for your lamp, start with the [developer guide](../sdk/README.md).
 
 ## Repository layout
 
 | Path | What lives here |
 | --- | --- |
 | [`os/`](./) | The Rust workspace, runtime services, docs, SDK, tools and deployment files. |
-| [`dev/`](../dev/) and [`examples/`](../examples/) | Developer kit, guides and example projects. |
-| [`skills/`](../skills/) and [`skill-creator/`](../skill-creator/) | Bundled skills and authoring tools. |
+| [`sdk/`](../sdk/) and [`sdk/examples/`](../sdk/examples/) | Developer kit, guides and example projects. |
+| [`skills/`](../skills/) and [`sdk/skill-creator/`](../sdk/skill-creator/) | Bundled skills and authoring tools. |
 | [`models/`](../models/) and [`models/training/`](../models/training/) | Model files and training tools. |
 | [`team/builders/`](../team/builders/) | Builder roles. |
 | [`os/crates/station/production/`](../os/crates/station/production/) | Production station matrices. |
-| [`lamp-school/`](../lamp-school/) | The lamp school site. |
+| [`sdk/apps/lamp-school/`](../sdk/apps/lamp-school/) | The lamp school site. |
 | [`robots/`](../robots/) | Hardware files and instructions for each robot. |
 | [`team/goals/`](../team/goals/Goals.md) | Product goals and the measurements used to track them. |
 | [`robots/lamp/imager/`](../robots/lamp/imager/) | The Orange Pi image builder. See the [installation guide](docs/install.md). |

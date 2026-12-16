@@ -5,11 +5,8 @@ on:
     branches: [lamp-voice, main]
     paths:
       - 'skills/**'
-      - 'dev/**'
-      - 'examples/**'
+      - 'sdk/**'
       - 'models/**'
-      - 'skill-creator/**'
-      - 'lamp-school/**'
       - 'team/builders/**'
       - 'os/crates/station/production/**'
       - 'os/docs/**'

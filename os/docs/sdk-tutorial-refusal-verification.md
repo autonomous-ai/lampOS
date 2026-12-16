@@ -46,8 +46,8 @@ On Intel macOS with Python 3.12.10:
 Run from the repository root with the library's dependencies installed:
 
 ```sh
-PYTHONPATH=dev/python/src python -m pytest -q -p no:cacheprovider \
-  dev/tutorials/tests
+PYTHONPATH=sdk/python/src python -m pytest -q -p no:cacheprovider \
+  sdk/guide/tutorials/tests
 ```
 
 Hosted gates and an independent source read remain separate. References: #9748

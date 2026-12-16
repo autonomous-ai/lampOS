@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-include!("../../../../examples/relaxing-music/score.rs");
+include!("../../../../sdk/examples/relaxing-music/score.rs");
 
 const RATE: u32 = 24_000;
 const Q15: i64 = 32_768;
@@ -17,27 +17,27 @@ const DESTINATION: &str = "artifacts/skills/relaxing-music/staged/relaxing-music
 const TEXT_FILES: [(&str, &[u8]); 6] = [
     (
         "skill.toml",
-        include_bytes!("../../../../examples/relaxing-music/skill.toml"),
+        include_bytes!("../../../../sdk/examples/relaxing-music/skill.toml"),
     ),
     (
         "SKILL.md",
-        include_bytes!("../../../../examples/relaxing-music/SKILL.md"),
+        include_bytes!("../../../../sdk/examples/relaxing-music/SKILL.md"),
     ),
     (
         "README.md",
-        include_bytes!("../../../../examples/relaxing-music/README.md"),
+        include_bytes!("../../../../sdk/examples/relaxing-music/README.md"),
     ),
     (
         "PROVENANCE.md",
-        include_bytes!("../../../../examples/relaxing-music/PROVENANCE.md"),
+        include_bytes!("../../../../sdk/examples/relaxing-music/PROVENANCE.md"),
     ),
     (
         "score.rs",
-        include_bytes!("../../../../examples/relaxing-music/score.rs"),
+        include_bytes!("../../../../sdk/examples/relaxing-music/score.rs"),
     ),
     (
         "LICENSE",
-        include_bytes!("../../../../examples/relaxing-music/LICENSE"),
+        include_bytes!("../../../../sdk/examples/relaxing-music/LICENSE"),
     ),
 ];
 
@@ -201,7 +201,7 @@ fn write_identical_or_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
 fn run() -> io::Result<()> {
     if std::env::args_os().len() != 1
         || !Path::new("crates/skills/Cargo.toml").is_file()
-        || !Path::new("../examples/relaxing-music/score.rs").is_file()
+        || !Path::new("../sdk/examples/relaxing-music/score.rs").is_file()
     {
         return Err(io::Error::other(
             "run from the lampOS root: cargo run -p pai-skills --release --example render_relaxing_music (no arguments)",

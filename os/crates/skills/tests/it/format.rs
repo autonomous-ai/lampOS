@@ -18,11 +18,11 @@ fn schema() -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
-/// Every folder with a `skill.toml`: `skills/*`, `examples/*` and the
-/// developer kit's guide's skills, `dev/tutorials/skills/*`.
+/// Every folder with a `skill.toml`: `skills/*`, `sdk/examples/*` and the
+/// developer kit's guide's skills, `sdk/guide/tutorials/skills/*`.
 fn skill_files() -> Vec<PathBuf> {
     let mut found = Vec::new();
-    for root in ["skills", "examples", "dev/tutorials/skills"] {
+    for root in ["skills", "sdk/examples", "sdk/guide/tutorials/skills"] {
         for entry in std::fs::read_dir(repo().join("..").join(root)).unwrap() {
             let path = entry.unwrap().path().join("skill.toml");
             if path.is_file() {
