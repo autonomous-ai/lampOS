@@ -1,6 +1,6 @@
 //! A retry is one more switch, not another start inside that switch.
 use super::*;
-use lamp_update::{records::Records, status};
+use pai_update::{records::Records, status};
 
 const BODY: &str = "lamp-body.service";
 
@@ -123,7 +123,7 @@ fn skill_cut_short_and_unknown_refusals_have_no_startup_allowance() {
     for kind in [Some("cut_short"), Some("future"), Some("part_unwell"), None] {
         let mut lamp = ready();
         let mut state = records(&lamp).peek_state();
-        let build = lamp_update::records::Build {
+        let build = pai_update::records::Build {
             sequence: 3,
             commit: format!("{:040}", 3),
         };
@@ -199,7 +199,7 @@ fn a_start_failure_after_an_owner_retried_hold_is_final() {
     lamp.systemd.held_at_restart.clear();
     lamp.systemd.status.clear();
 
-    lamp_update::app_check::drop_refusals(&records, &[3], &mut |_| {});
+    pai_update::app_check::drop_refusals(&records, &[3], &mut |_| {});
     assert!(records.peek_state().refusal(3).is_none());
     fail_start(&mut lamp);
     assert_eq!(attempts(&lamp), Some(2));
@@ -209,7 +209,7 @@ fn a_start_failure_after_an_owner_retried_hold_is_final() {
 
     let calls = lamp.calls().len();
     assert!(matches!(lamp.round(), Outcome::Refused(_)));
-    lamp_update::app_check::drop_refusals(&records, &[3], &mut |_| {});
+    pai_update::app_check::drop_refusals(&records, &[3], &mut |_| {});
     assert!(matches!(lamp.round(), Outcome::Refused(_)));
     assert_eq!(lamp.calls().len(), calls);
     assert_eq!(attempts(&lamp), Some(2));

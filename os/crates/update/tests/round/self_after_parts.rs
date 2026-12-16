@@ -113,7 +113,7 @@ fn a_build_whose_parts_are_put_back_never_switches_the_updater() {
             "{:?}",
             lamp.said
         );
-        let status = lamp_update::status::status(&lamp.records(), "idle", None, None);
+        let status = pai_update::status::status(&lamp.records(), "idle", None, None);
         let retry = status.retry.expect("startup failure");
         assert_eq!(retry.sequence, 2);
         assert_eq!(retry.cause, "part_unwell");
