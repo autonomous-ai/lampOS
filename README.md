@@ -192,7 +192,7 @@ Complete programs in [examples/](sdk/examples/), simple to advanced.
 Run it on the robot, no laptop needed.
 
 1. **A Physical Skill:** `pai skill push pep-talk` ([Part 2](#part-2-physical-skills)).
-2. **A program:** `pai deploy my_program.py`. Then `pai logs my_program` and `pai stop my_program` ([guide](sdk/guide/cli.md#deploy--put-a-program-on-the-lamp)).
+2. **A program:** `pai deploy hello.py`. Then `pai logs hello` and `pai stop hello` ([guide](sdk/guide/cli.md#deploy--put-a-program-on-the-lamp)).
 3. **No hardware:** the same on `pai sim` (programs only).
 
 https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
