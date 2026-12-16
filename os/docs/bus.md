@@ -801,13 +801,12 @@ of each, and its kind and period as a declaration, are in
 
 ## On the lamp
 
-On lamp-4ace since 2026-10-13: the root is `/run/pai-bus`, made at
-start by `/etc/tmpfiles.d/lampos-bus.conf` as `root:orangepi` with mode
-2770. The lamp's programs run as two users, root (the voice) and
-orangepi (the rest), and the set-group-ID bit on the root is what lets
-both use it: everything made below takes the group. The tool is
-`/usr/local/bin/pai-bus`. A unit with `ProtectSystem=strict` needs
-`ReadWritePaths=/run/pai-bus` to publish or subscribe.
+Programs use `/run/pai-bus`. The product's [tmpfiles rules](../deploy/product/pai.conf)
+link it to `/run/lampos-bus`, the real directory the updater still uses.
+Its owner and group are `root:pai` and its mode is 2770. The set-group-ID
+bit makes new entries inherit the group. Use `pai-bus` to inspect topics.
+A unit with `ProtectSystem=strict` needs `ReadWritePaths=/run/pai-bus`
+to publish or subscribe.
 
 The first time two users used one root, it failed: a topic made by root
 could not be entered by the other user, and a kept value written by root

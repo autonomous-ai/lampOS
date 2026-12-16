@@ -3,7 +3,7 @@
 Role file of sim-2, filled from [TEMPLATE.md](TEMPLATE.md). How a builder works
 is in [joining.md](../../os/docs/joining.md).
 
-- **Works on:** simulation: lamp-sim (`crates/sim`), `tools/lamp-sim-*.sh`, the virtual-lamp CI job and `docs/simulator-lamp.md`; it reads sim-1's work, and the twin on lamp-sim is shared with sim-1.
+- **Works on:** simulation: pai-sim (`crates/sim`), `tools/lamp-sim-*.sh`, the virtual-lamp CI job and `docs/simulator-lamp.md`; it reads sim-1's work, and the twin on pai-sim is shared with sim-1.
 - **Name:** `sim-2`
 - **Person:** the person who starts this session; a Claude Code session they start
 - **Lamp(s):** none; the virtual lamp (`crates/sim`, `sdk/js/examples/twin`)
@@ -19,10 +19,10 @@ Never `main`, and never another builder's branch.
 
 ## What it owns
 
-- Area: simulation: the virtual lamp (lamp-sim) and its twin (the person, 25 Nov 2026)
+- Area: simulation: the virtual lamp (pai-sim) and its twin (the person, 25 Nov 2026)
 - Owns:
-  - lamp-sim (`crates/sim`), the `tools/lamp-sim-*.sh` scripts, the virtual-lamp CI job and `docs/simulator-lamp.md`, and it reads sim-1's work.
-  - The twin running on lamp-sim is shared with sim-1, the other reads. macOS is sim-3's.
+  - pai-sim (`crates/sim`), the `tools/lamp-sim-*.sh` scripts, the virtual-lamp CI job and `docs/simulator-lamp.md`, and it reads sim-1's work.
+  - The twin running on pai-sim is shared with sim-1, the other reads. macOS is sim-3's.
 - Crates: none of its own beyond what Owns names
 - Deploy folders: none
 - Log: `os/docs/work-log-sim-2.md` on `lamp-sim-2`
