@@ -28,6 +28,9 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc4 · not released
 
+With no address, `ROBOT` or saved selection, the CLI, Python and Node use a single local
+`pai sim` on macOS and Linux. Mirror shows the simulator’s words with optional browser speech.
+
 The bridge, simulator and SDKs use `robot/` topics and `pai_msgs/` message types.
 For one release, existing names and the new names reach the same stream or service.
 MCP lists `robot_*` tools and accepts existing `lamp_*` calls with the same permissions.

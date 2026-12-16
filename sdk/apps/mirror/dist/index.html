@@ -10,7 +10,7 @@
   <link rel="stylesheet" crossorigin href="./assets/mirror.css">
 </head>
 <body>
-  <!-- Mirror: the lamp's own page, served by lamp-bridge at http://<lamp>:8765/ (src/main.ts says what each part shows). -->
+  <!-- Mirror: the lamp's own page, served by pai-bridge at http://<lamp>:8765/ (src/main.ts says what each part shows). -->
   <header id="bar">
     <h1>Mirror <span class="dot-sep">·</span> <input id="address" spellcheck="false" autocomplete="off" aria-label="The lamp's address (host:port)" title="The lamp's address: type another host:port and press Enter"></h1>
     <span id="link-state" class="pill" data-phase="connecting"><i></i><b>connecting</b></span>
@@ -24,6 +24,12 @@
     <section id="lamp-pane" class="pane">
       <canvas id="stage" aria-label="The lamp, drawn as it is now"></canvas>
       <div class="pane-title overlay">Lamp <span id="lamp-note" class="muted"></span></div>
+      <div id="sim-speech" hidden>
+        <div><strong>Simulator voice</strong>
+          <button id="read-aloud" type="button" aria-pressed="false" hidden>Read aloud</button>
+        </div>
+        <p role="status" aria-live="polite">Try <code>pai say "Hello, world"</code> in your terminal.</p>
+      </div>
       <dl id="joints" class="overlay"></dl>
       <div id="light-chip" class="overlay chip"><i></i><span>light not heard yet</span></div>
     </section>

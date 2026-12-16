@@ -539,7 +539,8 @@ def test_cant_connect_is_exit_3_and_no_lamp_is_usage(capsys, monkeypatch):
     ))
     monkeypatch.delenv("ROBOT", raising=False)
     code, _, err = run_cli(capsys, "ls")
-    assert code == 2 and err == "pai: which robot? Use --robot NAME, set ROBOT or run pai use NAME\n"
+    assert code == 2 and err == ("pai: which robot? Use --robot NAME, set ROBOT or run pai use NAME; "
+                                     "with none, start the simulated one: pai sim --background\n")
     # RD-7: a --robot that is no address is usage (2), not "can't connect" (3).
     for wrong in ("host:port:x", "lamp-1a2b:http", "[::1]:x", "lamp 1a2b"):
         code, out, err = run_cli(capsys, "ls", "--robot", wrong)

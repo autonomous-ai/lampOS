@@ -23,13 +23,45 @@ const TOPIC_RULE = "tokens of [a-z][a-z0-9_]{0,31} joined by /, 96 bytes at most
 const utf8 = new TextEncoder();
 const text = new TextDecoder();
 
+// Only Node can read this user's selection and ask the local CLI which simulators
+// still hold their locks. Browser callers pass a host as before.
+async function localRobot() {
+  const env = globalThis.process?.env;
+  if (!env || !globalThis.process?.versions?.node) return;
+  const { readFile } = await import("node:fs/promises");
+  const { homedir } = await import("node:os");
+  const { join } = await import("node:path");
+  try {
+    const config = env.XDG_CONFIG_HOME || join(homedir(), ".config");
+    return (await readFile(join(config, "pai", "robot"), "utf8")).trim();
+  } catch (error) {
+    if (error.code !== "ENOENT") return;
+  }
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const args = ["--json", "sim", "status"];
+  if (env.PAI_PYTHON) args.unshift("-m", "pai");
+  try {
+    const { stdout } = await promisify(execFile)(env.PAI_PYTHON || "pai", args, { timeout: 3000 });
+    const { running } = JSON.parse(stdout);
+    const addresses = new Set(running.map((item) => item.robot));
+    if (addresses.size === 1) {
+      const [address] = addresses;
+      const match = /^127\.0\.0\.1:([0-9]{1,5})$/.exec(address);
+      if (match && Number(match[1]) > 0 && Number(match[1]) <= 65535) return address;
+    }
+  } catch {
+    // Missing CLI or unavailable simulator status: keep the usual host prompt.
+  }
+}
+
 /**
- * Connect to the bridge on the robot at `host` (ws://host:8765), or at $ROBOT when no host is given.
+ * Connect to the bridge on the robot at `host` (ws://host:8765), or in Node use ROBOT, the saved robot, then a single local pai sim.
  * `host` may carry its own port, as `pai sim` prints it ("127.0.0.1:53817").
  * Resolves once the bridge has said what it serves.
  */
 export async function connect(host, { port = DEFAULT_PORT, timeout = 5, onStatus } = {}) {
-  const where = host ?? globalThis.process?.env?.ROBOT;
+  const where = host ?? (globalThis.process?.env?.ROBOT?.trim() || await localRobot());
   if (!where) throw new RobotError("Pass a host to pai.connect() or set ROBOT to the address printed by pai sim");
   const url = `ws://${/:\d+$/.test(where) ? where : `${where}:${port}`}`;
   const robot = new Robot(url, onStatus);

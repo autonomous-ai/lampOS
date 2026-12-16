@@ -146,8 +146,8 @@ doesn't cancel accepted motion, speech or tasks. The slow helper has no cancel c
 
 The simulated lamp has the same names and answers in a lamp's time (a nod takes 3 s;
 `pai.say` takes about as long as saying the line, 4 s for a short sentence).
-From 0.1.50, it serves Mirror in 3D: run `pai mirror` to open it. Nothing moves or speaks in
-the room. Read what your program prints and what the calls return.
+Run `pai mirror` to see the simulated lamp in 3D. It shows the words from `pai say`.
+Where the browser supports it, **Read aloud** speaks them too. No hardware moves.
 
 - It has `room/presence`, `room/stood_up`, `ears/sudden`, `voice/heard`, `body/limits`,
   `light/drawn`, `voice/say`, `body/mood`, think fast and think slow, and deploy. It has no real
