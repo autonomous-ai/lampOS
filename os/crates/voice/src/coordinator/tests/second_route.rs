@@ -4521,7 +4521,11 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
         let notes: Vec<u64> = sent
             .iter()
             .filter_map(|input| match input {
-                ProviderInput::Written { request, text, .. } if text == NOTE => Some(*request),
+                ProviderInput::Written { request, text, .. }
+                    if *text == crate::say::moment_turn(NOTE) =>
+                {
+                    Some(*request)
+                }
                 _ => None,
             })
             .collect();

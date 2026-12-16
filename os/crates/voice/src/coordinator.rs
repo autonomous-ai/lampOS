@@ -1052,6 +1052,10 @@ struct Reply {
     /// playing, so it thinks between that line and the make's answer.
     /// Never set with the switch off.
     make_waiting: bool,
+    /// The model called `stay_quiet` on this moment's turn with none of its
+    /// words out (`ProviderOutput::StayedQuiet`, #10683): its say is
+    /// answered `unsaid`, not `dropped`.
+    stayed_quiet: bool,
 }
 impl Reply {
     /// Whether a mark for this turn can still be sent: its input still
@@ -1364,6 +1368,8 @@ impl Reply {
         let skill = spoken.then(|| say.skill().to_owned());
         say.answer(if spoken {
             crate::say::Outcome::Spoken
+        } else if self.stayed_quiet {
+            crate::say::Outcome::Unsaid(crate::say::STAYED_QUIET.to_owned())
         } else {
             let why = if played_whole && !reminder_complete {
                 "reminder_completion_unconfirmed"
@@ -4199,6 +4205,12 @@ fn observe_provider_output(
         ProviderOutput::MakeWaiting { request } => {
             if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
                 current.make_waiting = true;
+            }
+        }
+        // The model left the moment unsaid by its own call (#10683).
+        ProviderOutput::StayedQuiet { request } => {
+            if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == *request) {
+                current.stayed_quiet = true;
             }
         }
         ProviderOutput::HoldingAnswer { request, session } => {
@@ -8590,7 +8602,8 @@ fn conversation_with_gate_inner(
                 ProviderOutput::NewsAnswered { .. }
                 | ProviderOutput::OwnWordsSaid { .. }
                 | ProviderOutput::Cases { .. }
-                | ProviderOutput::MakeWaiting { .. } => {}
+                | ProviderOutput::MakeWaiting { .. }
+                | ProviderOutput::StayedQuiet { .. } => {}
                 // Put on its turn by `observe_provider_output` too. A call's
                 // line the slow chat answered with its down line (#5563):
                 // its try is the provider's, never the person's miss.
@@ -16968,6 +16981,7 @@ fn commit_written_turn(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17212,6 +17226,7 @@ fn commit_admitted_input(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17327,6 +17342,7 @@ fn commit_offline_input(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17478,6 +17494,7 @@ fn commit_own_line(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -17592,6 +17609,7 @@ fn continue_after_early_end(
         news_not_heard: None,
         down_line_said: false,
         make_waiting: false,
+        stayed_quiet: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
         need: StartNeed::default(),
@@ -20449,6 +20467,7 @@ mod tests {
                 news_not_heard: None,
                 down_line_said: false,
                 make_waiting: false,
+                stayed_quiet: false,
                 last_provider_audio_at_us: None,
                 start: StartGate::new(0),
                 need: StartNeed::default(),
@@ -22261,6 +22280,7 @@ mod tests {
             news_not_heard: None,
             down_line_said: false,
             make_waiting: false,
+            stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
             need: StartNeed::default(),
@@ -22615,6 +22635,7 @@ mod tests {
             news_not_heard: None,
             down_line_said: false,
             make_waiting: false,
+            stayed_quiet: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
             need: StartNeed::default(),

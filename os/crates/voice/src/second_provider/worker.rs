@@ -3164,6 +3164,9 @@ pub fn serve(
                 None,
             )
     };
+    // A moment's `stay_quiet` (#10683), outermost: every turn but a
+    // moment's leaves it out (`withheld`).
+    let spoken_declare = with_stay_quiet(spoken_declare);
     let net = services(
         config,
         &provider,
@@ -6657,6 +6660,18 @@ mod desk_offer_tests {
 
 /// Spoken turns' forget functions say that one called unasked is held for
 /// the person's yes (`crate::remember::held_forgets_described`).
+/// `declare` with [`crate::say::stay_quiet_tool`], which only a moment's
+/// turn is told (#10683).
+fn with_stay_quiet(
+    declare: crate::second_provider::net::Declare,
+) -> crate::second_provider::net::Declare {
+    Arc::new(move || {
+        let mut declared = declare();
+        declared.push(crate::say::stay_quiet_tool());
+        declared
+    })
+}
+
 fn with_held_forgets(
     declare: crate::second_provider::net::Declare,
 ) -> crate::second_provider::net::Declare {
