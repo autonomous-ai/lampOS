@@ -157,7 +157,7 @@ impl Job {
         let bundle = super::skills::read(files.path(), build)?;
         drop(files);
         approved(config, channel, records, self.release.as_bytes())?;
-        starts::admit(manager)?;
+        super::runtime::admit(root, manager)?;
         let (intent, before) = host::health::capture(&self.baseline, &approved_units)?;
         if self.running != intent {
             return Err("activation changed while staging".into());

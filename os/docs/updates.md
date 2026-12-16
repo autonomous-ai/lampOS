@@ -4723,6 +4723,11 @@ Preflight and the switch require active `lampos.target` and
 `lamp-health.service` with `pai.target` inactive. The job checks again
 after staging, before it stops writers. This avoids waking an idle product
 or starting a switch that cannot publish fresh health.
+Admission checks the runtime paths of both profiles without changing them.
+It repeats this check after staging, before stopping the legacy product.
+An incompatible entry at `/run/lampos-agent/agent.sock` blocks the switch
+even when the optional agent is off. Its contents remain untouched.
+
 Before releasing the writer fence, the job applies only the reviewed
 runtime directory rules under `/run`. It sets `/run/lampos-bus` to
 `root:pai` mode 2770, links `/run/pai-bus` to it and points the legacy

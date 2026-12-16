@@ -340,6 +340,12 @@ Tác vụ kiểm tra lại sau khi chuẩn bị và trước khi dừng các ti�
 để tránh khởi động sản phẩm đang dừng hoặc chuyển đổi khi không thể phát
 báo cáo sức khỏe mới.
 
+Khi xét điều kiện chuyển đổi, tác vụ kiểm tra đường dẫn chạy của cả hai
+cấu hình mà không sửa chúng. Tác vụ kiểm tra lại sau bước chuẩn bị và
+trước khi dừng sản phẩm cũ. Nếu có mục không tương thích tại
+`/run/lampos-agent/agent.sock`, tác vụ từ chối chuyển đổi ngay cả khi tác
+nhân tùy chọn đang tắt và giữ nguyên nội dung tại đó.
+
 Trước khi gỡ rào chắn ghi, tác vụ chỉ áp dụng các quy tắc thư mục đã duyệt
 trong `/run`. Tác vụ đặt `/run/lampos-bus` thành `root:pai` với quyền
 2770, tạo liên kết `/run/pai-bus` tới đó và trỏ tên socket tác nhân cũ tới

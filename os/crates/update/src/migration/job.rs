@@ -120,7 +120,7 @@ fn review(
         &bytes,
         rollout::Purpose::GateCheck,
     )?;
-    starts::admit(manager)?;
+    runtime::admit(&config.root, manager)?;
     Ok((state, build, bytes))
 }
 

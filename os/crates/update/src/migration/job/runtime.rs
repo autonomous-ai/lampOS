@@ -65,10 +65,17 @@ fn folder(path: &Path, uid: u32, gid: u32, mode: u32) -> io::Result<()> {
     Ok(())
 }
 
-fn alias(path: &Path, target: &str, forward: bool, uid: u32) -> Result<(), String> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Check,
+    Forward,
+    Reverse,
+}
+
+fn alias(path: &Path, target: &str, action: Action, uid: u32) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(m) if m.is_symlink() && fs::read_link(path).is_ok_and(|p| p == Path::new(target)) => {
-            if !forward {
+            if action == Action::Reverse {
                 fs::remove_file(path).map_err(|_| BAD)?;
             }
             return Ok(());
@@ -76,7 +83,7 @@ fn alias(path: &Path, target: &str, forward: bool, uid: u32) -> Result<(), Strin
         // Control may have left its old socket. Only this L+ entry may
         // replace it, after Control has stopped. Never unlink other files.
         Ok(m) if target == AGENT && m.file_type().is_socket() && m.uid() == uid => {
-            if !forward {
+            if action != Action::Forward {
                 return Ok(());
             }
             fs::remove_file(path).map_err(|_| BAD)?;
@@ -84,16 +91,42 @@ fn alias(path: &Path, target: &str, forward: bool, uid: u32) -> Result<(), Strin
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         // The legacy product does not use the candidate bus name. An
         // occupied destination must block promotion but never prevent undo.
-        Ok(_) if !forward && target == BUS => return Ok(()),
+        Ok(_) if action == Action::Reverse && target == BUS => return Ok(()),
         _ => return Err(BAD.into()),
     }
-    if forward {
+    if action == Action::Forward {
         symlink(target, path).map_err(|_| BAD)?;
     }
     Ok(())
 }
 
+// Check both profiles while the old product is still running. A destination
+// conflict must not first surface when undo needs that same legacy name.
+pub(super) fn admit(root: &Path, manager: &mut dyn crate::world::Systemd) -> Result<(), String> {
+    super::starts::admit(manager)?;
+    let legacy = regular_file::read(
+        &root.join("etc/tmpfiles.d/lampos.conf"),
+        crate::manifest::MOST_SETTINGS_BYTES as u64,
+    )
+    .map_err(|_| BAD)?;
+    project(root, false, &legacy, Action::Check)?;
+    project(root, true, &legacy, Action::Check)
+}
+
 pub(super) fn apply(root: &Path, forward: bool, legacy: &[u8]) -> Result<(), String> {
+    project(
+        root,
+        forward,
+        legacy,
+        if forward {
+            Action::Forward
+        } else {
+            Action::Reverse
+        },
+    )
+}
+
+fn project(root: &Path, forward: bool, legacy: &[u8], action: Action) -> Result<(), String> {
     let (user, rules) = if forward {
         ("pai", crate::install::TMPFILES)
     } else {
@@ -102,9 +135,15 @@ pub(super) fn apply(root: &Path, forward: bool, legacy: &[u8]) -> Result<(), Str
         }
         ("lampos", std::str::from_utf8(legacy).map_err(|_| BAD)?)
     };
+    // The account rename preserves both numeric identities.
+    let active = if action == Action::Check {
+        "lampos"
+    } else {
+        user
+    };
     let ids = (
-        account(root, "etc/passwd", user)?,
-        account(root, "etc/group", user)?,
+        account(root, "etc/passwd", active)?,
+        account(root, "etc/group", active)?,
     );
     let owner = fs::metadata(root).map_err(|_| BAD)?;
     let admin = (owner.uid(), owner.gid());
@@ -127,6 +166,13 @@ pub(super) fn apply(root: &Path, forward: bool, legacy: &[u8]) -> Result<(), Str
         let path = run.join(name);
         if mounts.contains(&path) {
             return Err(BAD.to_owned());
+        }
+        if action == Action::Check {
+            return match fs::symlink_metadata(&path) {
+                Ok(m) if m.is_dir() => Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                _ => Err(BAD.to_owned()),
+            };
         }
         folder(&path, uid, gid, mode).map_err(|_| format!("cannot prepare /run/{name}"))
     };
@@ -164,8 +210,8 @@ pub(super) fn apply(root: &Path, forward: bool, legacy: &[u8]) -> Result<(), Str
     // The compatibility socket's parent belongs to the legacy profile.
     // It can be missing after a reboot with only the candidate installed.
     prepare("lampos-agent", ids.0, ids.1, 0o755)?;
-    alias(&run.join("lampos-agent/agent.sock"), AGENT, forward, ids.0)?;
-    alias(&run.join("pai-bus"), BUS, forward, ids.0)
+    alias(&run.join("lampos-agent/agent.sock"), AGENT, action, ids.0)?;
+    alias(&run.join("pai-bus"), BUS, action, ids.0)
 }
 
 #[cfg(test)]
@@ -186,6 +232,46 @@ mod tests {
             .unwrap();
         }
         tmp
+    }
+
+    #[test]
+    fn runtime_conflicts_refuse_admission_while_legacy_remains_available() {
+        use crate::{migration::fence::tests::Manager, world::Systemd};
+        let tmp = image();
+        let root = tmp.path();
+        fs::create_dir(root.join("etc/tmpfiles.d")).unwrap();
+        fs::write(root.join("etc/tmpfiles.d/lampos.conf"), OLD).unwrap();
+        let mut manager = Manager::default();
+        for name in ["lampos.target", "lamp-health.service"] {
+            manager.start_unit(name).unwrap();
+        }
+        admit(root, &mut manager).unwrap();
+        assert_eq!(root.join("run").read_dir().unwrap().count(), 0);
+        // Old-only and new-only destinations must both be checked even
+        // when a particular direction would never touch the conflict.
+        for name in ["lampos-photos", "pai-photos"] {
+            let conflict = root.join("run").join(name);
+            fs::write(&conflict, b"untouched").unwrap();
+            let before = conflict.symlink_metadata().unwrap();
+            assert_eq!(admit(root, &mut manager).unwrap_err(), BAD);
+            super::super::starts::legacy_only(&mut manager).unwrap();
+            assert_eq!(root.join("run").read_dir().unwrap().count(), 1);
+            assert_eq!(conflict.symlink_metadata().unwrap().ino(), before.ino());
+            assert_eq!(fs::read(&conflict).unwrap(), b"untouched");
+            fs::remove_file(conflict).unwrap();
+        }
+        let socket = root.join("run/lampos-agent/agent.sock");
+        fs::create_dir_all(&socket).unwrap();
+        fs::write(socket.join("keep"), b"untouched").unwrap();
+        for _ in 0..2 {
+            assert_eq!(admit(root, &mut manager).unwrap_err(), BAD);
+            super::super::starts::legacy_only(&mut manager).unwrap();
+            assert!(!root.join("run/pai-agent").exists());
+            assert!(!root.join("run/lampos-bus").exists());
+        }
+        // A conflict arriving after the read-only check still fails under the fence.
+        assert!(apply(root, true, OLD).is_err());
+        assert_eq!(fs::read(socket.join("keep")).unwrap(), b"untouched");
     }
 
     #[test]
