@@ -1,6 +1,8 @@
 # The message types
 
-`lamp-msgs` (`crates/msgs`) is what the first topics of [the bus](bus.md)
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
+`pai-msgs` (`crates/msgs`) is what the first topics of [the bus](bus.md)
 carry: one Rust structure for each, in one crate, so that a publisher and its
 subscribers share a definition and not two copies of one. It is a library
 and nothing else: no process, no socket, no clock.
@@ -756,7 +758,7 @@ the voice's `net::tts`), `fit_voice` takes a name of it or `""`,
 
 `pai_msgs::required_face` owns the one shared wire/proof implementation.
 Voice's `onboarding::required_face::proof` re-exports it, preserving that
-controller import path. It depends on `lamp-turn-owner::BootId`; it adds no
+controller import path. It depends on `pai-turn-owner::BootId`; it adds no
 bus topic, socket, clock, entropy source or storage. The actual Eyes runtime
 uses the existing `--who-socket` only with `PAI_ONBOARDING_WALK_V2=on`.
 See [the trial and its limits](eyes.md#required-face-setup-trial-8971).

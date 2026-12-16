@@ -328,7 +328,7 @@ trọn và bị tính lần mất, nên phần được theo không bao giờ gi
 khi phần còn lại bị tính. Một lần mất không bao giờ
 chỉ tính cho cuộc trò chuyện trước trong khi cuộc sau vẫn giữ ghi chú. Trước
 đây một lần mất làm bỏ dọn và bỏ ghi chú của mọi cuộc trò chuyện cho tới khi
-lamp-voice khởi động lại (lamp-52e6, 10/12: 8 trên 8 lần kết thúc cuộc trò
+pai-voice khởi động lại (lamp-52e6, 10/12: 8 trên 8 lần kết thúc cuộc trò
 chuyện trong nhật ký còn giữ từ 13:16 bị bỏ, #10058).
 Mỗi lần mất ghi một dòng, chỉ có số đếm:
 `exchange not journalled (why=busy marked=true lost=1)`, với `why` là
@@ -893,12 +893,12 @@ sản phẩm từ 19/11 (`pai-voice.service`), theo quy tắc của chủ sản 
 còn nợ (ROW của #7960 đạt các bước bản ghi kết nối bên cạnh). Dòng lời nhắc
 (`PAI_SERVICE_RECORDS_REMINDERS`) cũng bật, từ #7970, dòng việc Harness
 (`PAI_SERVICE_RECORDS_TASKS`) bật từ 20/11 theo cùng quy tắc, ROW của nó còn
-nợ trên lamp-06c1. Công cụ tìm nguồn (`LAMP_SERVICE_RECORDS_SOURCE`) vẫn tắt
+nợ trên lamp-06c1. Công cụ tìm nguồn (`PAI_SERVICE_RECORDS_SOURCE`) vẫn tắt
 trong sản phẩm: #8017 đưa nó vào ở trạng thái tắt, theo phán quyết của builder
 đầu tiên ngày 27/11 (18:21, trên #8017) rằng một bước thử thay thế trên Mac
 không thể bật một tính năng phụ thuộc cảm biến, và nó sẽ bật trong một pull
 request bật riêng sau bước thử của chủ trên lamp-06c1. Dòng sdk
-(`LAMP_SERVICE_RECORDS_SDK`) bật từ quyết định của chủ sản phẩm ngày 27/11, ROW còn nợ trên lamp-06c1.
+(`PAI_SERVICE_RECORDS_SDK`) bật từ quyết định của chủ sản phẩm ngày 27/11, ROW còn nợ trên lamp-06c1.
 
 - **Giới hạn riêng.** Tối đa 16 thay đổi chờ, tách khỏi 32 của bản ghi
   connector, để một loạt tin việc hay lời nhắc không bao giờ đẩy mất bản ghi
@@ -1580,7 +1580,7 @@ phòng:
 nhận `on`, chỉ với Days) được bật trong unit voice của bản sản phẩm từ 5/11
 theo quyết định của người phụ trách trí nhớ, và tắt cho bản ứng viên ngày 6/11
 (#5464). `PAI_MEMORY_PROFILE` bật lại sau khi bài kiểm tra phát thử của nó đạt
-trên lamp-06c1 ngày 6/11 (PASS bd98421414, #5331), và `LAMP_MEMORY_STRENGTH`
+trên lamp-06c1 ngày 6/11 (PASS bd98421414, #5331), và `PAI_MEMORY_STRENGTH`
 bật lại sau khi bài phát thử trên lamp-06c1 ngày 6/11 cho thấy mục đã giữ 579
 mang `strength:"maybe"` và câu trả lời đọc nó cho "Am I doing pottery?" (#5503,
 [lần chạy](https://github.com/autonomous-ai/physical-ai/pull/5503#issuecomment-6678298333)).
@@ -3373,7 +3373,7 @@ lệnh không có schedule, còn nút «Remove» của app trong bản product h
 không qua broker và không mở socket nào mới: nó chỉ kết nối tới socket của
 mắt (`/run/pai-eyes/who.sock`, hoặc `PAI_EYES_WHO_SOCKET`) và của bộ nhớ
 (`/run/pai-memory/memory.sock`, 0600 cho user của bộ nhớ, hoặc socket hẹp
-trong `PAI_MEMORY_FORGET_SOCKET`). Vì vậy lệnh chạy bằng root; `lampos` chỉ
+trong `PAI_MEMORY_FORGET_SOCKET`). Vì vậy lệnh chạy bằng root; `pai` chỉ
 chạy được khi socket hẹp của bộ nhớ đang mở và được chỉ ra. User khác bị từ
 chối trước khi chạm tới socket nào. Socket của bộ nhớ được kiểm tra trước
 tiên (`access(2)`, quyền ghi, theo user thật): nếu user này không mở được nó,
@@ -3458,8 +3458,8 @@ thông báo `memory/forgot`. Các chương trình đang dùng socket không cầ
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `remember` |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `recall` |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service chạy bằng root | `forget`, `forget_last`, `forget_all`, `forget_person` hoặc `forget_said` |
-| `memory/forget` | như trên | pai-cloud.service chạy bằng lampos | Chỉ `forget_person` kèm mã người đã biết |
-| `memory/forget` | như trên | pai-control.service chạy bằng lampos | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
+| `memory/forget` | như trên | pai-cloud.service chạy bằng pai | Chỉ `forget_person` kèm mã người đã biết |
+| `memory/forget` | như trên | pai-control.service chạy bằng pai | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
 
 Phần thân dùng các trường của yêu cầu qua socket. Hai dịch vụ riêng tư cho
 phép bỏ `op`. Nếu có, `op` phải khớp với dịch vụ. Chỉ máy chủ nhận yêu cầu

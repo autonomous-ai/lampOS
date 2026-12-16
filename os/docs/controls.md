@@ -1,5 +1,7 @@
 # Controls: a hand can ask the lamp to stop
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Task 33 adds an opt-in touch path, described below. The later sections retain
 the installed Task 7 path and its evidence. Without `--touch` or the separately
 selected Task 755 privacy source, that path's schema, topics, recognition and
@@ -1138,10 +1140,10 @@ reading failed, the longest step 0.5 ms, and all three inputs at rest
 throughout. `controls/state` was published.
 
 **Running on lamp-4ace since 11:03 the same day**, as its own unit
-(`deploy/lamp-4ace/lamp-controls.service`), watching only then: no `--enable`, so
+(`deploy/lamp-4ace/pai-controls.service`), watching only then: no `--enable`, so
 its gestures said `enabled:false` and nothing acted on them. That unit now
 passes `--enable --touch`. Its two files sit
-beside its build in `/opt/lampOS/controls/<sha>/`, because `/etc/lampOS` is
+beside its build in `/opt/pai/controls/<sha>/`, because `/etc/pai` is
 root's alone and the first start, with them there, failed on "Permission
 denied". It says `controls/state` on the bus, and since 11:17 it writes one
 line to its journal (standard error; standard output stays the closing
@@ -1150,7 +1152,7 @@ the head touched or let go, a gesture, a fault. Changes only, at most 20
 lines in ten seconds, the rest counted. Its first line was
 `hand: button primary released, head not touched`. So the first real press
 or pat is kept whenever it comes, with
-`journalctl -u lamp-controls | grep hand:`. Polling every 5 ms it took 11.5 s
+`journalctl -u pai-controls | grep hand:`. Polling every 5 ms it took 11.5 s
 of processor time in its first 14 minutes, 1.4 % of one core. Its own
 report on `diagnostics` said watching only as a warning, so for its first
 hour the lamp's health read "has a warning" all day; since 11:56 watching
@@ -1167,7 +1169,7 @@ new evidence of a press or touch on this board.
 
 ## Topics and the receiver
 
-Both types live in `lamp-msgs` and are additive; the old first-topic table and
+Both types live in `pai-msgs` and are additive; the old first-topic table and
 all actuator contracts are unchanged.
 
 | Topic | Kind | Meaning |
@@ -1946,7 +1948,7 @@ outside it. Measured results belong in the qualification entry, with their
 machine and exact boundary, not inferred from this target.
 
 Before enabling actions, First shadow-records one button press and both head
-pads with `lamp-controls serve --config deploy/lamp-4ace/controls.json --pins
+pads with `pai-controls serve --config deploy/lamp-4ace/controls.json --pins
 deploy/lamp-4ace/controls-pins.json --record NEW_RECORD`, without `--enable`.
 Correct polarity from those traces first. Then use the five operator sequences:
 

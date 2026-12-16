@@ -7,7 +7,7 @@ Trang này tóm tắt [harness-developer-quick-start.md](../../guides/harness-de
 - **Ghép đôi một máy tính với đèn.** Chủ đèn bật quyền truy cập cho nhà phát triển trong ứng dụng, rồi ghép một lần bằng một mã, chọn quyền cho máy đó, và có thể thu hồi bất cứ lúc nào. Người luôn thắng: tay đặt lên đầu đèn, "stop", công tắc riêng tư hay một cuộc trò chuyện đều lấy lại quyền điều khiển.
 - **SDK** Python và JavaScript (`lampos`): sự kiện, trạng thái và hành động, mỗi thứ cần một quyền chủ đèn đã cấp.
 - **Đèn giả** trên máy của bạn, để thử mà không cần đèn.
-- Ngoài ra: `lamp-mcp` cho tác tử và kỹ năng đẩy lên đèn.
+- Ngoài ra: `pai-mcp` cho tác tử và kỹ năng đẩy lên đèn.
 
 Harness và SDK là hai cánh cửa khác nhau: SDK nói chuyện với đèn từ máy tính; Harness (của nhóm Harness) chuyển việc nói bằng giọng sang các trợ lý AI trên máy tính.
 

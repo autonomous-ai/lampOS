@@ -270,7 +270,7 @@ Its Store manifest's head is `sface` (`faces::PRINT_HEAD`).
   face's two prints' cosine 0.9998 at least; one check on the other side of
   a bar, 0.0001 from #9601's strict 0.45. 6.2 ms a print on the NPU; the
   CPU's print takes 165 ms p50 on the look's thread. `print` through
-  lamp-npu ran on lamp-6baf the same day through `print-check` (below): the
+  pai-npu ran on lamp-6baf the same day through `print-check` (below): the
   1,254 faces with no overshoot printed as `vpm_run` did (the same face's
   prints' cosine 0.9998 at least, the likeness within 0.0011, no check
   across a bar); the other 1,381 were refused for 255.00002, which this
@@ -676,12 +676,12 @@ and `pose.refused`. None of them holds anything of a person.
 ## The product unit
 
 `deploy/product/pai-npu.service`: installed and enabled on every lamp, as
-`lampos` in `pai-parts.slice`, under the keeper, its state in
+`pai` in `pai-parts.slice`, under the keeper, its state in
 `/var/lib/pai-npu` (0700) and its socket in `/run/pai-npu` (0700),
 `/dev/vipcore` its only device (`DevicePolicy=closed`). The device is the
 `video` group's, 0660, by the image's udev rule
 (`robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules`), and the unit
-adds `SupplementaryGroups=video`, so `lampos` opens it. An update reloads
+adds `SupplementaryGroups=video`, so `pai` opens it. An update reloads
 udev's rules but triggers nothing, so the rule applies from the next boot.
 **Not yet run as the product unit**: the lamp-0c89 runs were as the normal
 user, from a temporary folder. It sets `PAI_NPU=on`, as `pai-npu.service` does (the first

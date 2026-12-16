@@ -436,7 +436,7 @@ mod tests {
     fn a_unit_not_running_and_the_keeper_itself_are_left_alone() {
         let (mut keeper, start) = (acting(), Instant::now());
         let mut systemd = Stand {
-            stopped: vec!["lamp-board.service".into()],
+            stopped: vec!["pai-board.service".into()],
             ..Stand::default()
         };
         let failing = health(&[("board", Level::Error), ("keeper", Level::Error)]);

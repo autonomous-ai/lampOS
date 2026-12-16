@@ -6,7 +6,7 @@
 //! The counterpart of OpenClaw's gateway
 //! ([`crate::openclaw_install::UNIT`]), in Hermes's own namespace and user.
 //!
-//! **Behind [`SWITCH`].** `PAI_HERMES_GATEWAY=on` exactly, in lamp-update's
+//! **Behind [`SWITCH`].** `LAMP_HERMES_GATEWAY=on` exactly, in lamp-update's
 //! environment or the carried `/etc/lampOS/update.env`, on in the product
 //! by that file (pai-tasks speaks to it directly). Off, nothing of this is written,
 //! and a unit an earlier round wrote is disabled, stopped and taken out
@@ -19,7 +19,7 @@
 //! every [`crate::openclaw_install::KEEP_EVERY`] between rounds
 //! ([`keep_between_rounds`]), both through [`crate::gateway_keeper`].
 //! OpenClaw's gateway follows the default with the switch on too (main:
-//! `PAI_HERMES_GATEWAY` read as on), so the two never run
+//! `LAMP_HERMES_GATEWAY` read as on), so the two never run
 //! side by side: the keeper reads the default once for both, stops the
 //! unwanted gateway first, and starts the wanted one only once the other
 //! is down.
@@ -79,7 +79,7 @@ use std::{
 
 /// The switch, in lamp-update's environment or the carried
 /// `/etc/lampOS/update.env`: `on` exactly.
-pub const SWITCH: &str = "PAI_HERMES_GATEWAY";
+pub const SWITCH: &str = "LAMP_HERMES_GATEWAY";
 /// The gateway's unit: written by a round ([`unit_text`]), enabled
 /// ([`WANTS`]) and started while Hermes is the lamp's default agent.
 pub const UNIT: &str = "pai-hermes-gateway.service";
@@ -276,7 +276,7 @@ pub fn base_text(shown: Shown) -> String {
 /// With the tasks switch on it starts after pai-control, as OpenClaw's.
 pub const UNIT_TEXT: &str = "\
 # lamp-hermes-gateway: Hermes's API gateway on the lamp, which pai-tasks hands the lamp's own tasks to (Hermes direct;
-# lampOS/docs/install.md, \"Hermes on the lamp\"). Written by a round of lamp-update with PAI_HERMES_GATEWAY on; enabled and
+# lampOS/docs/install.md, \"Hermes on the lamp\"). Written by a round of lamp-update with LAMP_HERMES_GATEWAY on; enabled and
 # started only while Hermes is the lamp's default agent, disabled and stopped otherwise (one agent gateway per lamp).
 # It runs only in its namespace (/usr/local/lib/pai/hermes-gateway-ns: its own user, mount and PID namespace, as
 # Hermes's), as lampos, with only the api_server platform on 127.0.0.1:8642 and its own key; active once /health answers.

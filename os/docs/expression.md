@@ -3,7 +3,7 @@
 `pai-expression` (`crates/expression`) plans posture, gaze, small gestures
 and the light on one injected clock. It opens no hardware. It starts in
 **shadow mode**; only `serve --enable` publishes actuator requests. Body has
-an opt-in consumer, `LAMP_EXPRESSION_BODY=on`, used by First on lamp-4ace
+an opt-in consumer, `PAI_EXPRESSION_BODY=on`, used by First on lamp-4ace
 since 2026-10-14, 10:05, and set in the product's body unit. Voice's ring integration and all physical
 qualification remain First's work.
 
@@ -586,9 +586,9 @@ of the hold (9.4 s) rather than of the next turn (9.7 s)
 publisher on a real bus (`while_speaking_the_held_sound_reaches_both_sound_topics`)
 sees the held sound on both sound topics.
 
-**On lamp-4ace since 14:27 the same day, acting:** `lamp-expression serve
---enable --catalogue /opt/lampOS/expression/catalogues/rest-behaviours.json`,
-the body taking its requests (`LAMP_EXPRESSION_BODY=on`, within the
+**On lamp-4ace since 14:27 the same day, acting:** `pai-expression serve
+--enable --catalogue /opt/pai/expression/catalogues/rest-behaviours.json`,
+the body taking its requests (`PAI_EXPRESSION_BODY=on`, within the
 body's reach and speed). In the first three played questions, in a busy
 office, it planned the glance while each answer was awaited, 0.13 s after
 the end of speech was decided, and the body took 3,734 requests; the nod

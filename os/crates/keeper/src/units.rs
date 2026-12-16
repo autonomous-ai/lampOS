@@ -6,23 +6,39 @@ use std::process::Command;
 
 /// The unit that is the whole lamp.
 pub const LAMP: &str = "pai.target";
-/// What `status` asks systemd about: every lampOS part, and the lamp.
-pub const PATTERNS: [&str; 2] = ["lamp-*", LAMP];
+/// What `status` asks systemd about: every part, the updater (which keeps
+/// its old unit names), and the lamp.
+pub const PATTERNS: [&str; 3] = ["pai-*", "lamp-update*", LAMP];
 /// The properties `status` reads.
 const PROPERTIES: &str = "--property=Id,LoadState,ActiveState,SubState,ExecStart";
 
-/// The unit of a part, or of the lamp: `body` is `pai-body.service`.
+/// The updater keeps its old unit names for now: `lamp-update.service` and
+/// the units beside it (`lamp-update-apply`, `lamp-update-back`).
+fn keeps_old_name(part: &str) -> bool {
+    part == "update" || part.starts_with("update-")
+}
+
+/// The unit of a part, or of the lamp: `body` is `pai-body.service`, and
+/// `update` is `lamp-update.service`.
 pub fn unit_of(part: &str) -> String {
     if part == "lamp" {
         LAMP.to_owned()
-    } else {
+    } else if keeps_old_name(part) {
         format!("lamp-{part}.service")
+    } else {
+        format!("pai-{part}.service")
     }
 }
 
-/// The part a unit is, if it is one: `pai-body.service` is `body`.
+/// The part a unit is, if it is one: `pai-body.service` is `body`, and
+/// `lamp-update.service` is `update`. A renamed part's old unit name is no
+/// part: nothing installs it any more.
 pub fn part_of(unit: &str) -> Option<&str> {
-    unit.strip_prefix("lamp-")?.strip_suffix(".service")
+    let name = unit.strip_suffix(".service")?;
+    name.strip_prefix("pai-").or_else(|| {
+        name.strip_prefix("lamp-")
+            .filter(|part| keeps_old_name(part))
+    })
 }
 
 /// A part's name as a person may give it on the command line: plain, so it
@@ -308,6 +324,13 @@ SubState=dead
         assert_eq!(unit_of("lamp"), "pai.target");
         assert_eq!(part_of("pai-body.service"), Some("body"));
         assert_eq!(part_of("pai.target"), None);
+        // The updater keeps its old unit names; a renamed part's old name is no part.
+        assert_eq!(unit_of("update"), "lamp-update.service");
+        assert_eq!(unit_of("update-back"), "lamp-update-back.service");
+        assert_eq!(part_of("lamp-update.service"), Some("update"));
+        assert_eq!(part_of("lamp-update-apply.service"), Some("update-apply"));
+        assert_eq!(part_of("lamp-body.service"), None);
+        assert!(PATTERNS.contains(&"pai-*") && PATTERNS.contains(&"lamp-update*"));
         assert!(is_part_name("turn-end"));
         for refused in ["", "Body", "../x", "a b", "body.service", "x;y"] {
             assert!(!is_part_name(refused), "{refused}");

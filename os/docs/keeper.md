@@ -1,5 +1,7 @@
 # The keeper: one lamp of many parts
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 The lamp is a dozen processes, each its own systemd unit
 ([brain-build.md](brain-build.md), "Components, processes and owners").
 This page says how they are started, watched, paused and stopped as one
@@ -131,7 +133,7 @@ cgroup `/pai.slice/pai-voice.slice/pai-voice.service` at every level
 but the root, as systemd needs for the protection to hold. `pai.slice`
 is otherwise implicit; install writes it only for this. Under an agent's
 work the board swaps; protected, the voice's pages are reclaimed last.
-Measured: lamp-voice `MemoryCurrent` 105-119 MB on lamp-c0a4 (17 Nov). The
+Measured: pai-voice `MemoryCurrent` 105-119 MB on lamp-c0a4 (17 Nov). The
 OpenClaw gateway (`pai-openclaw-gateway.service`, in `system.slice`) keeps
 only `MemoryMax=2500M` and no `MemoryHigh` (#6226).
 
@@ -500,7 +502,7 @@ seen on lamp-52e6 on 2026-10-14; lamp-4ace has neither.
   until someone runs `systemctl unmask`. Under the parent's package adapter
   the keeper runs without `AUTONOMOUS_SERVICE_NAME` and masks nothing.
 - **The bus root.** Made by whichever part comes first, `/run/pai-bus`
-  was root's on lamp-52e6 (by the voice), and `lamp-health` and
+  was root's on lamp-52e6 (by the voice), and `pai-health` and
   `pai-expression`, run as `orangepi`, failed on it with "Permission
   denied". The keeper makes it as lamp-4ace has it ([bus.md](bus.md), "On
   the lamp"): owner root, group the first `Group=` other than root among

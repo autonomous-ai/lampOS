@@ -1,5 +1,7 @@
 # Conversation and ring ownership
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 The directed Rust runtime now has an optional, separately supervised ring
 writer. The interaction Controller owns the conversation; a small local policy
 derives light cues from that authority. This is the first connected expressive
@@ -1039,7 +1041,7 @@ request the lamp has acted on ([tools.md](tools.md)).
 Not shown: a person asking. How the levels look to someone in the room,
 and whether level 5 is a useful light under a ceiling of 24, a camera
 cannot say: it saturates on the ring. The light is not restored after the
-board restarts, unless `LAMP_LIGHT_KEEP=on` (above; on in the product
+board restarts, unless `PAI_LIGHT_KEEP=on` (above; on in the product
 since #8634; #8747 leg C showed the light kept over a voice restart, and
 a set colour over a board restart is not shown yet).
 
@@ -1383,7 +1385,7 @@ boundaries.
 
 The source-only copy outside the parent repository passed **535 workspace
 tests**, with zero failures or ignored tests, strict workspace/all-target
-Clippy, formatting and a host release build of `lamp-voice`. The Rust source
+Clippy, formatting and a host release build of `pai-voice`. The Rust source
 manifest SHA-256 is
 `50cb160bc188b910b35117617448337265b2ab104f85c133c2b2b91772c91d97`.
 Exact commands, logs, ordered timing samples and file hashes are retained

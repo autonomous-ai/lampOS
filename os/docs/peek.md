@@ -283,7 +283,7 @@ builder's conditions on #9211 (09:35, 1 Dec):
   makes the file itself with mode 0600 (`OpenOptions::mode`), and each
   rewrite's `turns.jsonl.new` new with 0600 (one left behind is removed
   first), so it is owned by pai-peek's user, `pai`, and readable by
-  `lampos` and root only. `lampos` is shared with the lamp's other parts:
+  `pai` and root only. `pai` is shared with the lamp's other parts:
   the file is not private from them, only from other users.
 - **Never off the lamp:** nothing in the repository but pai-peek reads it
   (`git grep` for `turns.jsonl` and `lampos-peek`, 1 Dec: only pai-peek,
@@ -365,7 +365,7 @@ removals, each of `turns.jsonl` and a `turns.jsonl.new` left over:
    them to the next start. `pai-setup-change@.service` may write
    `/var/lib/pai-peek` for it.
 2. **Before any start but monitor mode's, by the unit itself:** both units'
-   `ExecStartPre=-/bin/sh -c 'test "$$LAMP_PEEK" = monitor || /bin/rm -f
+   `ExecStartPre=-/bin/sh -c 'test "$${PAI_PEEK-$$LAMP_PEEK}" = monitor || /bin/rm -f
    ...'` removes them unless the drop-in's `PAI_PEEK=monitor` is there, so
    a start after the Off removes them even if pai-peek then fails to
    start. The `-`: a failed removal never blocks the start.
@@ -406,7 +406,7 @@ turns 0.03 ms. Not yet timed on a lamp.
 The rows carry a read status (#2789, piece 1). On a product lamp the
 records are never readable: pai-voice keeps `/var/lib/pai/voice` and
 its `sessions` folder `root:root 0700` by design, and peek runs as
-`User=lampos` (#7208, seen on lamp-52e6 13309). No permission is added for
+`User=pai` (#7208, seen on lamp-52e6 13309). No permission is added for
 peek. So when the sessions root, the newest session's metadata folder, or
 an event file refuses access, or the sessions are missing, and no row was
 read before, the bus's turns are the Timeline's cards, and Turns says so
@@ -518,7 +518,7 @@ the new session and refuses extra-readable files, links or special nodes;
 it never repairs their permissions. Its refusal cannot undo exposure from
 an already unsafe external setup.
 
-This does not give the reader membership in `lampos` or authorize a product
+This does not give the reader membership in `pai` or authorize a product
 default. The dedicated account still needs a separate bus contract that
 excludes raw speech and private state before delivery. Peek currently filters
 raw `voice/heard` and `voice/said` payloads after receiving them, so a
@@ -581,7 +581,7 @@ stay in whole minutes, so the section does not change every second.
 | `/cam` | The camera's frame (320 × 256, the detector's picture) with each face as a box, asked for again four times a second (`/cam.svg`). Each box shows its passing id (`f3`), `facing` or `turned away`, and `speaking`. The face the lamp follows is marked `(followed)`, with its point. The caption says `someone here` or `nobody for N s`. | `humans/faces/tracked`, `expression/body`'s gaze, `room/presence`: kept values, read when asked |
 | `/bus` | The kept values of `voice/state`, `humans/faces/tracked` (a count), `room/presence`, `expression/body` (who it follows) and `body/joint_states` (positions). Then the events' counts, and the newest 60 events, filtered by `?topic=`. | Kept values when asked; `voice/heard`, `voice/said`, `voice/turn` and `diagnostics` by a subscriber |
 | `/history` | Monitor mode only: the kept turns, newest first, 50 a page (`?page=N`), as the Timeline's cards ([above](#kept-turns-7-days-across-a-restart-9211)) | `/var/lib/pai-peek/turns.jsonl` |
-| `/status` | Each `lamp-*` unit and `pai.target`: its state, the build its main process runs against the build its unit starts (a row in red when they differ), and systemd's last error line about it. Then the voice's end-of-speech worker's newest state. Read at most every 30 s, and the page says how long ago. | `systemctl show`, `/proc/<pid>/exe`, `journalctl -p err`; the newest session's `endpoint_worker` records |
+| `/status` | Each `pai-*` unit and `pai.target`: its state, the build its main process runs against the build its unit starts (a row in red when they differ), and systemd's last error line about it. Then the voice's end-of-speech worker's newest state. Read at most every 30 s, and the page says how long ago. | `systemctl show`, `/proc/<pid>/exe`, `journalctl -p err`; the newest session's `endpoint_worker` records |
 
 ### What it never shows
 

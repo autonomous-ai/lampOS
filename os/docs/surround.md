@@ -1,5 +1,7 @@
 # Starting, setting up and maintaining a lamp
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 **Not the product's path.** `pai-surround` runs on no lamp
 ([deploy/product/README.md](../deploy/product/README.md)): a product lamp is
 set up by `pai-setup` ([setup.md](setup.md)) and updated by `lamp-update`
@@ -212,7 +214,7 @@ activate an unprovisioned recovery network.
 Provider settings stage a complete immutable generation: Surround's
 versioned `document.json`, Voice's **unversioned** `provider.json`, a separate
 `provider.key`, optional instructions, then a hash manifest. All generated
-paths point inside that generation. Validation reuses `lamp-gemini` and does
+paths point inside that generation. Validation reuses `pai-gemini` and does
 not connect to the provider. Empty/whitespace-only instructions are refused.
 `candidate.json` selects staged data; saving never restarts Voice.
 `Configurations::select_quiescent` performs whole-generation CAS only when

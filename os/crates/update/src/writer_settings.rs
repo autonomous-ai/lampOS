@@ -185,7 +185,9 @@ fn preflight(
         record(recorded.get(&setting.path), true)?;
         record(writing.get(&setting.path), false)?;
     }
-    manifest::check_settings(settings).map_err(|_| invalid("invalid captured settings"))
+    let renamed = manifest::captured_layout(settings.iter().map(|s| s.path.as_str()))
+        .ok_or_else(|| invalid("invalid captured settings"))?;
+    manifest::check_settings_in(settings, renamed).map_err(|_| invalid("invalid captured settings"))
 }
 
 /// Capture every ordinary input, in order, using only the returned file bytes

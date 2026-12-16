@@ -1,6 +1,6 @@
-//! Pure planning for the two local product identities. The caller supplies a
-//! locked, consistent snapshot of all four databases and must check non-file
-//! NSS sources separately. Nothing here reads or writes the machine's files.
+//! Reversible local product identities. The file layer locks all four
+//! databases and checks them against the journal before any replacement.
+pub(super) mod files;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -208,11 +208,11 @@ pub fn remap(input: &Accounts, direction: Direction) -> Result<Accounts, String>
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use Direction::{Forward, Reverse};
 
-    fn sample() -> Accounts {
+    pub(super) fn sample() -> Accounts {
         Accounts {
             passwd: b"# lampos\nroot:x:0:0::/root:/bin/sh\nlampos:x:996:990:lampos:/var/lib/lampos:/usr/sbin/nologin\nlampos-memory:x:995:991::/nonexistent:/bin/false\n\nlampos-other:x:42:42:\xff:/tmp:/bin/sh".to_vec(),
             group: b"lampos:x:990:lampos-memory\nlampos-memory:x:991:\naudio:x:29:lampos-other,lampos\n".to_vec(),

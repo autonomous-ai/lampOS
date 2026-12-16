@@ -10,22 +10,20 @@ audible speech, completion of a delegated task or correctness of its result.
 The first builder owns the dashboard bridge and its Executive → Actions view,
 [separately from this source change](https://github.com/autonomous-ai/physical-ai/issues/9145#issuecomment-7282279040).
 
-## Boundaries and switch
+## Socket paths and reporting
 
-`PAI_ACTIONS_DONE=on` enables reporting. Every other value, including unset
-and `ON`, leaves it off. No product unit is changed. The server creates one
-reporter outside its command loop and shares it with its existing client
-workers. Off creates no publisher, worker or queue and does no extra peer
-lookup.
+Command servers do not enable reporting through an environment setting.
+`Reporter::from_environment` returns a reporter without a queue. Tests and
+embedded callers can create a reporter explicitly with `Reporter::new`.
 
 | Server | Boundary | What ends the measurement |
 |---|---|---|
-| `actions` | `lampos-actions/call.sock` | Final response write attempt |
-| `body_mood` | `lampos-body/mood.sock` | Datagram intake decision, including arbitration |
-| `body_gaze` | `lampos-body/gaze.sock` | Datagram intake decision, including caller check |
-| `tasks` | `lampos-tasks/request.sock` | Final response write attempt, not delegated work completion |
-| `say` | `lampos-say/say.sock` | Terminal response attempt; a `begun` notice is not another receipt |
-| `control` | `lampos-control/control.sock` | Terminal WebSocket response attempt, including deferred replies |
+| `actions` | `/run/pai-actions/call.sock` | Final response write attempt |
+| `body_mood` | `/run/pai-body/mood.sock` | Datagram intake decision, including arbitration |
+| `body_gaze` | `/run/pai-body/gaze.sock` | Datagram intake decision, including caller check |
+| `tasks` | `/run/pai-tasks/request.sock` | Final response write attempt, not delegated work completion |
+| `say` | `/run/pai-say/say.sock` | Terminal response attempt; a `begun` notice is not another receipt |
+| `control` | `/run/pai-control/control.sock` | Terminal WebSocket response attempt, including deferred replies |
 
 Body datagrams have no direct reply. An accepted mood, gesture, move or gaze
 can still be superseded or inhibited later by the existing motion guards.
@@ -126,6 +124,8 @@ is not end-to-end command, acoustic, motor or lamp-board latency. The first
 builder measures board CPU and reads the actual event stream before approval.
 
 ## Holder's one-hour check and CPU record
+
+> This procedure describes the earlier test build with a reporting switch.
 
 This procedure qualifies the v1 receipt shape on its pinned artifact. It does
 not qualify the v2 observation/coverage extension described below.

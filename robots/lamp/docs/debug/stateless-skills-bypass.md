@@ -1,5 +1,7 @@
 # Stateless skills — bypass OpenClaw session
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../../robot.toml) and [installation guide](../../../../os/docs/install.md).
+
 ## Bối cảnh
 
 Đặt câu hỏi: wellbeing và music-suggestion có thể tạo session mới mỗi lần fire không, để khỏi bleed vào voice session?

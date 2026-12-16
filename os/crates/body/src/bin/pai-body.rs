@@ -3647,11 +3647,11 @@ mod tests {
         let with = |more: &[&'static str]| parse(args(&[&FULL[..], more].concat()));
         assert_eq!(with(&[]).unwrap().unwrap().moves, None);
         assert_eq!(
-            with(&["--moves", "/var/lib/pai/moves"])
+            with(&["--moves", "/var/lib/pai-body/moves"])
                 .unwrap()
                 .unwrap()
                 .moves,
-            Some(PathBuf::from("/var/lib/pai/moves"))
+            Some(PathBuf::from("/var/lib/pai-body/moves"))
         );
         for refused in [
             &["--moves", "moves"][..],

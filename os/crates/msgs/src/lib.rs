@@ -3039,6 +3039,21 @@ pub fn logging_topics() -> Vec<(&'static str, Declaration)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reset_clears_the_same_auto_update_choice_on_either_side_of_rollback() {
+        let plan: serde_json::Value =
+            serde_json::from_str(include_str!("../../setup/fixtures/reset-plan-product.json"))
+                .unwrap();
+        assert_eq!(super::AUTO_UPDATE_OFF, "/etc/lampOS/setup/auto-update-off");
+        let wipe = plan["wipe"].as_array().unwrap();
+        assert!(wipe.iter().any(|path| path == super::AUTO_UPDATE_OFF));
+        assert!(
+            !wipe
+                .iter()
+                .any(|path| path == "/etc/pai/setup/auto-update-off")
+        );
+    }
+
     /// The boost's drop-in adds one pin at its level, after the image's,
     /// and sorts after the factory's drop-in, so its pin runs last.
     #[test]

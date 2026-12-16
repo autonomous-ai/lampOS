@@ -200,6 +200,17 @@ impl Fence {
         self.release(manager)
     }
 
+    pub(super) fn require_accounts(&self) -> Result<(), String> {
+        transaction::require_accounts(&self.root, self.sequence)
+    }
+
+    pub(super) fn switch_accounts(&self) -> Result<(), String> {
+        if !exists(&self.dir()?.join(MARK), &self.marker)? {
+            return Err("missing account barrier".into());
+        }
+        transaction::accounts(&self.root, self.sequence, true, true)
+    }
+
     pub(super) fn pin_graph(&self, hash: String) -> Result<(), String> {
         transaction::pin_graph(&self.root, self.sequence, hash)
     }
@@ -226,6 +237,7 @@ impl Fence {
                 transaction::commit(&self.root, sequence)?;
             } else {
                 transaction::put_back(&self.root, sequence)?;
+                transaction::retire::withdrawn(&self.root, sequence)?;
             }
         }
         self.release(manager)
@@ -365,6 +377,36 @@ pub(super) mod tests {
         assert!(job.cancel_before_copy(&mut m).is_err());
         assert!(job.dir().unwrap().join(MARK).exists());
         job.finish(false, &mut m).unwrap();
+    }
+
+    #[test]
+    fn legacy_reset_cannot_inherit_a_withdrawn_copy_or_private_receipt() {
+        let (_dir, job) = fixture();
+        let mut manager = Manager::default();
+        let original = job.root.join("var/lib/lampos-control/secret");
+        fs::write(&original, b"owner").unwrap();
+        job.prepare(0, &mut manager).unwrap();
+        let scratch = job.root.join("var/lib/.pai-rename-17");
+        let unexpected = scratch.join("unsafe");
+        std::os::unix::fs::symlink(&original, &unexpected).unwrap();
+        assert!(job.finish(false, &mut manager).is_err());
+        assert!(job.dir().unwrap().join(MARK).exists());
+        fs::remove_file(unexpected).unwrap();
+        job.finish(false, &mut manager).unwrap();
+        assert!(!scratch.exists());
+        assert_eq!(fs::read(&original).unwrap(), b"owner");
+        let receipt: serde_json::Value = serde_json::from_slice(
+            &fs::read(job.root.join("var/lib/lampos-update/rename-data.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(receipt["items"], serde_json::json!([]));
+        assert_eq!(receipt["secret"], serde_json::json!(vec![0; 32]));
+        assert_eq!(receipt["people"]["scopes"], serde_json::json!({}));
+        fs::remove_file(original).unwrap();
+        job.finish(false, &mut manager).unwrap();
+        assert!(job.finish(true, &mut manager).is_err());
+        job.prepare(0, &mut manager).unwrap();
+        job.finish(true, &mut manager).unwrap();
     }
 
     #[test]

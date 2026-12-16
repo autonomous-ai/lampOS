@@ -1,5 +1,7 @@
 # Tasks
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Tasks is an optional process that keeps what the lamp proposed to an agent,
 the person's confirmation, the one dispatch attempt, the output observed
 later, and what Voice reports as played. Its private records survive process
@@ -115,7 +117,7 @@ directories and run the explicitly enabled service:
 
 ```sh
 ./pai-tasks serve --enable --dir /var/lib/pai/tasks \
-  --socket /run/lampOS/tasks/request.sock --voice-socket /run/lampOS/tasks/voice.sock \
+  --socket /run/pai-tasks/request.sock --voice-socket /run/pai-tasks/voice.sock \
   --targets /etc/pai/tasks.json --harness /absolute/provisioned/harness
 ```
 
@@ -130,7 +132,7 @@ what lets a task start.
 
 `serve --route` is gone (deleted 13 Dec, the owner's "features ship on" sort of the `until` switches): it asked Harness's
 router (`harness route --machine <id> --json --send -- <task>`) before `new`, off unless set. No run with a real
-`harness route` was ever made for it, though lamp-75c9's Harness (0.5.8-dev, run as `lampos`) does have the command
+`harness route` was ever made for it, though lamp-75c9's Harness (0.5.8-dev, run as `pai`) does have the command
 (read on 14 Dec); it was removed as an unreleased switch, not because it could not run. On 9 Nov a `harness route` call on
 lamp-c0a4 took 6.6–18.6 s and called a clear request new work (see below). A task is always handed over with `new`, or with `reply` for a session the person names
 (`--reply-named`, below). A flag left in a unit now stops pai-tasks at start as any unknown flag does.
@@ -875,7 +877,7 @@ The [protocol](../crates/tasks/src/protocol.rs) and
 codes. Query the local service without a separate scripting runtime:
 
 ```sh
-printf '%s\n' '{"op":"status"}' | ./pai-tasks request --socket /run/lampOS/tasks/request.sock
+printf '%s\n' '{"op":"status"}' | ./pai-tasks request --socket /run/pai-tasks/request.sock
 ```
 
 The reference client has a 1.5-second round-trip deadline. Timeout is uncertain
@@ -1624,7 +1626,7 @@ manifest. Deleting the database is not an ordinary retry strategy.
 ## Before the lamp is set up for hand-overs (`--set-up-later`, #1676)
 
 A home lamp gets Harness, its sign-in and the person's computers after the
-tasks part is installed. With lamp-update's `PAI_HARNESS_AT_ONBOARDING=on`
+tasks part is installed. With lamp-update's `LAMP_HARNESS_AT_ONBOARDING=on`
 (#5197, off unless set; on a product lamp with it unset, on by the build's
 default), Harness itself is put there with no hand after the
 first update round that reaches the network, installed but not running, and
@@ -2105,7 +2107,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     part runs, and the daemon they start, have `HERMES_HOME`. The hooks
     block is kept as it is: Harness writes its hooks into Hermes'
     `config.yaml` only while that file is owned by Harness's user
-    (`lampos`).
+    (`pai`).
   - **Which session, which machine.** A hand-over naming a session looks
     for it as #5784 does (exact name, then a word-start prefix, then by its
     work, then by a stopped session's last ask), on the lamp first, then
@@ -2443,7 +2445,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     agent, called <names> not start_agent_task: none run, asked again`
     (`agent_tasks_named::named_answered_by_an_own_tool_runs_none_and_is_asked_again_once`;
     with no agent named, an own tool runs as before). With
-    `LAMP_NAMED_AGENT_TAKES_LINE=on` (off unless set, #7269; lamp-9b34:
+    `PAI_NAMED_AGENT_TAKES_LINE=on` (off unless set, #7269; lamp-9b34:
     "Hey Lamp, OpenClaw, look up the weather in Hanoi this weekend"
     answered with `weather` twice, no task) the model is never asked round
     1 of such a line: code calls `start_agent_task` with the heard words as
@@ -3394,7 +3396,7 @@ forwarded on the lamp").
   model may see the token when pai-cloud is down: it is search-only and
   the route answers on loopback only.
 - **Who:** it must run as Hermes' own user (`pai`), so both files stay
-  Hermes'. pai-tasks (also `lampos`) reads the token from
+  Hermes'. pai-tasks (also `pai`) reads the token from
   `/var/lib/pai-cloud/hermes-token`. Neither file is read through a link
   (`O_NOFOLLOW`), and one that isn't a regular file is refused.
 - **Kept:** every other key and line, Harness's `hooks:` block above all
@@ -3540,7 +3542,7 @@ them) (`crates/tasks/src/openclaw_config.rs`):
   is there (an install with it, below), pai-tasks writes
   `tools.web.search.provider: "searxng"`,
   `plugins.entries.searxng.config.webSearch.baseUrl:
-  "http://127.0.0.1:7741/v1/search/${LAMP_SEARCH_TOKEN}"` (pai-cloud's
+  "http://127.0.0.1:7741/v1/search/${PAI_SEARCH_TOKEN}"` (pai-cloud's
   SearXNG-shaped route; the plugin adds `/search?q=…&format=json`) and the
   plugin's folder, `/var/lib/pai-openclaw/npm/node_modules/@openclaw/searxng-plugin`,
   in `plugins.load.paths`. The token is never in the file: OpenClaw's
@@ -3576,7 +3578,7 @@ there is no lock to clash with, and it runs inside `openclaw-ns` of its
 own with a stand-in `PAI_HERMES_TOKEN`, the same command lamp-update's
 `gateway` block and pai-setup's reset run with no gateway
 (`openclaw_install::own_namespace_validate_argv`: `validate_argv` without
-`runuser`, pai-tasks being `lampos` already; #8060). So a config
+`runuser`, pai-tasks being `pai` already; #8060). So a config
 OpenClaw refuses that is already in `openclaw.json`, and keeps the
 gateway from starting (Restart=on-failure, then "Start request repeated
 too quickly"), is replaced at pai-tasks' next write by a merged text
@@ -3894,7 +3896,7 @@ for each run, and is answered once the run ends
     with no token on the lamp's network.
   - **The lamp's default agent, by the one run path, with
     `PAI_SKILL_DEFAULT_AGENT=on`** (#6685, on in the product: in
-    pai-tasks' unit, and in lamp-update's unit and its carried switch file
+    pai-tasks' unit, with `LAMP_SKILL_DEFAULT_AGENT=on` in lamp-update's unit and its carried switch file
     `/etc/lampOS/update.env`). One way to run a skill for every agent in the lamp's Harness:
     no per-agent code and no engine name in the run path. pai-tasks reads
     the lamp's default engine at each run (`runtime::lamp_default`, the
@@ -3918,8 +3920,8 @@ for each run, and is answered once the run ends
       `pai`'s login shell finds as `command -v <engine>`, and an
       engine's own program earlier on that `PATH` (`~/.local/bin/<engine>`)
       would run with no namespace and the lamp's network. pai-tasks is
-      `lampos` (with `NoNewPrivileges`), so it cannot run lamp-update's
-      `runuser -l lampos`; it runs lamp-update's own command
+      `pai` (with `NoNewPrivileges`), so it cannot run lamp-update's
+      `runuser -l pai`; it runs lamp-update's own command
       (`skill_task::login_command`, `command -v <engine>`, held to
       lamp-update's source by a test) in a login shell it starts itself
       (`LoginLookup`): `/bin/sh -l -c`, the shell Harness reads an engine's
@@ -3968,7 +3970,7 @@ for each run, and is answered once the run ends
     "A skill's run on OpenClaw"). No token file is written for it: the
     run is made live for the skill-start launcher to claim once, and the
     run is `harness new <engine>` in its own folder (below). lamp-update
-    writes that gateway wrapper with `PAI_SKILL_DEFAULT_AGENT` on alone
+    writes that gateway wrapper with `LAMP_SKILL_DEFAULT_AGENT` on alone
     (#6685); OpenClaw's wrapper with the switch off has no gateway data,
     so it is refused as above.
     Messages after the launch say "the lamp's default agent". Off, every
@@ -4398,7 +4400,9 @@ runs its script itself: no agent, no Harness, no prompt
   `control.sock` are shown again. The script then runs as pai-tasks' own
   uid in a nested user namespace (no capability over those mounts), with
   `PATH`, `HOME`, `PAI_CONTROL_SOCKET`, `PYTHONPATH` (the SDK) and its token,
-  read from a pipe on fd 3, never an argument. It reaches the lamp only
+  read from a pipe on fd 3, never an argument. For one release the script
+  also receives `LAMP_CONTROL_SOCKET` and `LAMP_CONTROL_TOKEN` with the same
+  values as `PAI_CONTROL_SOCKET` and `PAI_CONTROL_TOKEN`. It reaches the lamp only
   through `control.sock` with its token's grants: pai-control refuses any
   other (`no_grant`).
 - **Its bounds**: 30 s from the fence's start (`skill_run::RUN_WITHIN`), its
@@ -4418,7 +4422,7 @@ runs its script itself: no agent, no Harness, no prompt
   among them: `prlimit --nproc=64:64 --pid $$`, set in the fence's own user
   namespace just before the script's nested one is made, so the kernel
   counts it in that namespace alone (Linux 5.14 and later), never
-  pai-tasks' or any other `lampos` process. Past it a fork or a thread
+  pai-tasks' or any other `pai` process. Past it a fork or a thread
   fails and the run ends `run_failed`. `prlimit`, not `ulimit -u`: a lamp's
   `/bin/sh` is dash, whose flag is `-p`. These caps are a second line of
   defence; the run's real total is its own cgroup's (next).
@@ -4686,7 +4690,7 @@ as a Harness task with the agent's own tools
   (`MAKE_WORK`), the one the wrapper takes a make's home in. Until a
   lamp-update round has rewritten the wrapper and the script, every make
   is refused so and stays DeepSeek's.
-- **With the one run path (`PAI_SKILL_DEFAULT_AGENT` on in lamp-update):**
+- **With the one run path (`LAMP_SKILL_DEFAULT_AGENT` on in lamp-update):**
   `/usr/local/bin/hermes` is the one run path's wrapper and runs
   `/usr/local/lib/pai/agent-ns`, with `hermes-ns` taken out; the run
   path sets `PAI_NS_HOME` to the agent's own home there, so Hermes's
@@ -4773,7 +4777,7 @@ answer is not kept, and the journal says "handed to the agent". While the
 make runs, find its Hermes and look from inside its namespace:
 
 ```sh
-P=$(pgrep -u lampos -f 'hermes chat -q Everything you need' | head -1)
+P=$(pgrep -u pai -f 'hermes chat -q Everything you need' | head -1)
 sudo nsenter -t "$P" -m ls /run/pai-control                # control.sock alone, no admin.sock
 sudo nsenter -t "$P" -n ip -o link show                       # the network's links
 sudo nsenter -t "$P" -n curl -sS -m 5 -o /dev/null -w '%{http_code}\n' https://example.com; echo "exit $?"
@@ -5081,7 +5085,7 @@ owner's spoken yes reaches the public web on ports 80 and 443, held like
 every run (the first builder's decision on #7200: never the lamp's
 networks or its local ports; the home router's public address isn't
 closed, below). With lamp-update's one run path on
-(`PAI_SKILL_DEFAULT_AGENT`, on in the product too) such a run goes through
+(`LAMP_SKILL_DEFAULT_AGENT`, on in the product too) such a run goes through
 Harness as every skill's run, and its wrapper finds its way out and its
 fresh home by its run id ("On the one run path", below); a run that can't
 be given its way out is refused `no_net` and the lamp says why aloud.
@@ -5236,8 +5240,8 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   - **What gets out**: only what uses a proxy: curl, pip, git over https,
     Python's requests/httpx/urllib, Node with `NODE_USE_ENV_PROXY`. Raw
     TCP, UDP and ICMP fail closed.
-- **On the one run path (`PAI_SKILL_DEFAULT_AGENT` on in lamp-update and
-  pai-tasks, as in the product): the wrapper finds a `net` run's way out
+- **On the one run path (`LAMP_SKILL_DEFAULT_AGENT` on in lamp-update and
+  `PAI_SKILL_DEFAULT_AGENT` on in pai-tasks, as in the product): the wrapper finds a `net` run's way out
   by its run id** (#7200's way (a)). Harness starts the run's agent
   (`harness new` in `skill-<run-id>`) with Harness's own environment, so
   nothing per run of pai-tasks' gets through it; the one run path's
@@ -5707,7 +5711,7 @@ file:
   OpenClaw tasks, which name no agent, are untouched.
 - **One exec approval, written by lamp-update (#7135).** OpenClaw's exec
   approvals deny a command when no one is there to approve it. With
-  `PAI_SKILL_DEFAULT_AGENT=on`, lamp-update adds one allowlist entry for
+  `LAMP_SKILL_DEFAULT_AGENT=on`, lamp-update adds one allowlist entry for
   agent `main` in OpenClaw's exec approvals (its state database, not
   `openclaw.json`): the exact launcher path,
   `/usr/local/lib/pai/skill-start` (`openclaw_install::SKILL_START`), no
@@ -5771,7 +5775,7 @@ file:
   `stopped`, so the fail-closed check above tells a denied run from a
   done one.
 - **lamp-update shows the run what it needs.** With
-  `PAI_SKILL_DEFAULT_AGENT=on` alone, OpenClaw's namespace shows
+  `LAMP_SKILL_DEFAULT_AGENT=on` alone, OpenClaw's namespace shows
   pai-control's socket, the pushed skills' folder and the launcher's
   socket folder, all read-only (`openclaw_install::shown`; install.md,
   "OpenClaw on the lamp").
@@ -5827,7 +5831,7 @@ running as `pai` there. After #7133:
 - **Can, with code execution, read the run's token.** The fence puts the
   token in the script's environment (`PAI_CONTROL_TOKEN`), and the
   script runs as `pai` and is dumpable after its exec. Another
-  `lampos` process can read `/proc/<pid>/environ`: that is a ptrace
+  `pai` process can read `/proc/<pid>/environ`: that is a ptrace
   read check, which Yama's `ptrace_scope=1` does not limit. The token
   reaches only pai-control, for this one run, with this skill's grants,
   and is ended when the run ends (14 minutes at most). Hermes's path
@@ -6109,7 +6113,7 @@ typed into it (`crates/tasks/src/one_session.rs`).
 #### What the one session keeps
 
 The pane's words are kept in these places on the lamp, all owned by
-`lampos`:
+`pai`:
 
 | What | Where | Mode |
 |------|-------|------|
@@ -6857,7 +6861,7 @@ reset for <id> (...): <error>; nothing sent until a reset answers`.
 
 #### Hermes spoken to directly
 
-With lamp-update's `PAI_HERMES_GATEWAY` on in the product's
+With lamp-update's `LAMP_HERMES_GATEWAY` on in the product's
 `/etc/lampOS/update.env`, the lamp's own Hermes takes the path above in place of
 Harness and `hermes chat -q`: one connection to Hermes's own API server and one
 kept session. OpenClaw's path is unchanged; each engine has its
@@ -6944,7 +6948,7 @@ same as OpenClaw's skills. What is Hermes's own:
   approval prompts answered at once by the skill-start fence's policy (`once`
   for exactly the launcher, `deny` for anything else, never `session` or
   `always`; Hermes's own `approvals.mode` stays `manual`). Hermes's gateway
-  (`pai-hermes-gateway.service`, lamp-update's `PAI_HERMES_GATEWAY=on`)
+  (`pai-hermes-gateway.service`, lamp-update's `LAMP_HERMES_GATEWAY=on`)
   runs only while pai-tasks names Hermes the lamp's default agent, and then
   OpenClaw's gateway follows the default too, so only one runs
   (docs/install.md, docs/switches.md). Its namespace script is written by
@@ -7763,10 +7767,10 @@ for the other functions. Harness can now be read on the other machine
 answer and say it.
 
 **On lamp-4ace since 2026-10-14, 22:24** (voice `c2ac775f5`,
-`LAMP_TASKS_DIR=/run/lampos-tasks`; `lamp-tasks.service` with the build of
+`PAI_TASKS_DIR=/run/pai-tasks`; `pai-tasks.service` with the build of
 `b73dfe6fa`, `--harness-as-person`, target `office`, Claude Code, project
-`lamp-tasks`; its target list is in `/var/lib/lampos-tasks/targets.json`, as
-the service user cannot enter `/etc/lampOS`, which at first left it
+`pai-tasks`; its target list is in `/var/lib/pai-tasks/targets.json`, as
+the service user cannot enter `/etc/pai`, which at first left it
 restarting with "Permission denied"). Played at 22:39: "Hey Lamp, can you
 ask Claude Code on my office computer to suggest three friendly names for a
 desk lamp?" got "I'll ask the code to find three friendly names for a desk
@@ -10016,7 +10020,7 @@ with it, `who` takes the staff's names as without it, and its description
 asks for the name meant, said in the read-back, with no question first
 (`a_name_not_made_out_is_named_in_the_read_back_and_asked_about_once`).
 
-**Shown on lamp-4ace** (the first builder, 2026-10-15, `LAMP_TASKS_WHO=on`
+**Shown on lamp-4ace** (the first builder, 2026-10-15, `PAI_TASKS_WHO=on`
 and `PAI_TASKS_ASKED=on`, the voice restarted before each scene; on #854):
 at 21:22 to 21:33 the five-chapter story, the comma version, a poem for
 Codex and a request in the middle of a story the lamp was telling were each
@@ -10096,7 +10100,7 @@ not hold the stories in a session that has already handed over, which only
 
 ### Named in the words, told in time (always on)
 
-On lamp-4ace on 2026-10-16 (stack36, `LAMP_TASKS_WHO=on`,
+On lamp-4ace on 2026-10-16 (stack36, `PAI_TASKS_WHO=on`,
 `PAI_TASKS_ASKED=on`) "Hey Lamp, ask Codex to write a haiku about coffee."
 was heard right at 22:51:02, and the lamp said a haiku of its own with no
 `start_agent_task` call; at about 21:05 "ask Claude Code to write a short
@@ -10385,7 +10389,7 @@ reply-buffer test and one head-motor test the same way, each passing alone.
 The copy of the old declaration in the tests is token for token the one
 `pai-voice` declares there.
 
-**lamp-4ace's `targets.json`** (`/var/lib/lampos-tasks/targets.json`, owned
+**lamp-4ace's `targets.json`** (`/var/lib/pai-tasks/targets.json`, owned
 by `orangepi`, mode 0600). `OFFICE_ID` is the office machine's full id, the
 one today's `office` target already holds; it is an account's identifier,
 so it is not written here:
@@ -10733,16 +10737,16 @@ starts, shows or closes a session):
    for i in $(seq 10); do time ~/.local/bin/harness ps --machine office --json >/dev/null; done
    ```
 
-2. Install the ARM64 run's `lamp-tasks`, add `--progress` to
-   `lamp-tasks.service`'s `ExecStart`, `sudo systemctl daemon-reload`,
-   restart it, and see the switch off first: `lamp-bus info tasks/status`
-   says `declaration none` before the switch and `type=lamp_msgs/TaskStatus`
+2. Install the ARM64 run's `pai-tasks`, add `--progress` to
+   `pai-tasks.service`'s `ExecStart`, `sudo systemctl daemon-reload`,
+   restart it, and see the switch off first: `pai-bus info tasks/status`
+   says `declaration none` before the switch and `type=pai_msgs/TaskStatus`
    after.
 3. Hand over one real task to Claude Code on `office` by voice, as on
    2026-10-14, and keep the statuses for its life:
 
    ```sh
-   lamp-bus tap tasks/status --seconds 7200 > /var/tmp/progress-status.txt
+   pai-bus tap tasks/status --seconds 7200 > /var/tmp/progress-status.txt
    ```
 
    Each line is a header and the message, its fields in the order of the
@@ -10752,10 +10756,10 @@ starts, shows or closes a session):
    /var/tmp/progress-status.txt | sort | uniq -c`. Whether each sign was
    right: the line it came from, kept by hand and not committed (it is the
    person's work), with
-   `printf '{"op":"get_progress","id":N}\n' | ./lamp-tasks request --socket /run/lampos-tasks/request.sock`.
-4. The read's own cost inside the tasks part: `lamp-bus tap diagnostics
+   `printf '{"op":"get_progress","id":N}\n' | ./pai-tasks request --socket /run/pai-tasks/request.sock`.
+4. The read's own cost inside the tasks part: `pai-bus tap diagnostics
    --seconds 5 | grep '"name":"tasks"'` shows `status_last_ms` and
-   `status_most_ms`; `top -b -n 1 -p "$(pgrep -f 'lamp-tasks serve')"` its
+   `status_most_ms`; `top -b -n 1 -p "$(pgrep -f 'pai-tasks serve')"` its
    CPU between reads.
 
 **Most likely wrong on the lamp.** That `about` says what the agent did
@@ -11148,7 +11152,7 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   while pai-peek says monitor mode on `peek/monitor`,
   looked at before each step (`pai_ipc::monitor::send_words`). It is
   handed over only to a listener the kernel names `pai-peek.service` as
-  `lampos` (`SO_PEERCRED` and its cgroup), and pai-peek takes it only
+  `pai` (`SO_PEERCRED` and its cgroup), and pai-peek takes it only
   from `pai-tasks.service` as `pai` or `pai-voice.service` as root, as
   the eyes hand their frames to pai-control alone. Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung pai-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`).
   - The time is the message's numeric `timestamp`, or else the row's

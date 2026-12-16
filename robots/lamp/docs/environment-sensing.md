@@ -1,5 +1,7 @@
 # Environmental sensing — interchangeable components
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 HAL exposes environmental sensors through one optional `environment` capability,
 with independent component drivers, lifecycles, and HTTP snapshots alongside camera and audio.
 The integration provides HAL acquisition, read-only web/MQTT snapshots, and
@@ -108,7 +110,7 @@ A missing, empty or `standard` `/etc/autonomous/hardware-profile` selects
 Standard, including machines previously enabled by the global SEN63C default.
 There is no automatic Pro migration. For Pro hardware, explicitly select `pro`,
 `pro-respeaker-lite` or `pro-xvf3800` and reinstall the device package; a HAL-only update cannot
-change capability or sensor JSON. See [hardware overrides](../../../docs/bootstrap-ota.md#optional-hardware-overrides).
+change capability or sensor JSON. See [hardware overrides](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/bootstrap-ota.md#optional-hardware-overrides).
 
 SEN55 configuration belongs to `robots/<device>/sen55.json`, using a
 `boards` map like `mpr121.json`. The target board is OrangePi (`orangepi_sun60`); Lamp ships its entry disabled
@@ -293,7 +295,7 @@ as zero. OS change detection and agent interpretation are described below.
 
 ## Local web view
 
-[Device → Sensing](../../../docs/web-ui.md#58-device--sensing) and its
+[Device → Sensing](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/web-ui.md#58-device--sensing) and its
 **Environment** card always remain visible without debug mode. Missing or
 loading capabilities show `N/A` measurements without sensor requests. Camera
 cards remain gated by `vision`.
@@ -334,7 +336,7 @@ HTTP responses, and invalid status JSON also return failure. Only Pro profiles
 declare the capability, so missing hardware on Pro is reported in the snapshot;
 Standard returns the missing-capability failure. This is
 request/reply, with no continuous stream, automatic events, or agent invocation.
-See the [MQTT protocol](../../../docs/mqtt.md) for payloads and response rules.
+See the [MQTT protocol](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/mqtt.md) for payloads and response rules.
 
 ## Timing configuration
 

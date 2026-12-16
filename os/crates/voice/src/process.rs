@@ -3190,21 +3190,21 @@ mod tests {
     /// there, or only has "deleted" elsewhere in its path, starts as before.
     #[test]
     fn a_removed_own_binary_is_read_from_its_deleted_suffix_and_refused() {
-        let gone = Path::new("/opt/lampos/builds/abc/pai-voice (deleted)");
+        let gone = Path::new("/opt/pai/voice/abc/pai-voice (deleted)");
         assert_eq!(
             removed_binary(gone),
-            Some(Path::new("/opt/lampos/builds/abc/pai-voice"))
+            Some(Path::new("/opt/pai/voice/abc/pai-voice"))
         );
         let said = refuse_removed_binary(gone).unwrap_err();
         assert_eq!(said.kind(), io::ErrorKind::NotFound);
         assert_eq!(
             said.to_string(),
-            "its own binary /opt/lampos/builds/abc/pai-voice was removed while it ran: it cannot start its workers; start pai-voice again from an installed build"
+            "its own binary /opt/pai/voice/abc/pai-voice was removed while it ran: it cannot start its workers; start pai-voice again from an installed build"
         );
         for there in [
-            "/opt/lampos/builds/abc/pai-voice",
-            "/opt/lampos/builds/(deleted)/pai-voice",
-            "/opt/lampos/builds/abc/pai-voice (deleted) ",
+            "/opt/pai/voice/abc/pai-voice",
+            "/opt/pai/voice/(deleted)/pai-voice",
+            "/opt/pai/voice/abc/pai-voice (deleted) ",
         ] {
             assert_eq!(removed_binary(Path::new(there)), None, "{there}");
             refuse_removed_binary(Path::new(there)).unwrap();
@@ -3596,7 +3596,7 @@ mod tests {
     /// on the coordinator's own socket.
     #[test]
     fn the_say_socket_reaches_only_the_workers_that_ask_the_waiting_line() {
-        let absolute = std::ffi::OsStr::new("/run/lampOS/voice/say.sock");
+        let absolute = std::ffi::OsStr::new(crate::say::DEFAULT_SOCKET);
         for role in ["provider", "second"] {
             assert_eq!(
                 say_socket_worker_environment(role, Some(absolute)),

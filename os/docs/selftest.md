@@ -1,5 +1,7 @@
 # The self-test
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 `pai-selftest` ([#812](https://github.com/autonomous-ai/physical-ai/issues/812))
 checks whether each part of the lamp works, in two minutes, at the factory,
 at the first boot after setup (#806), every six hours after on a product
@@ -82,7 +84,7 @@ never given a reading is not the end of it: the room microphone and the
 joints then ask their owner's item in `robot/health` (`ears`, `body`), and
 the owner's own warning fails the part with its words. The air asks
 `pai-air`'s item too, judged by `pai-air`'s own words (the row above):
-lamp-4ace on 2026-10-16, `lamp-air` alive since a power cut and no reading
+lamp-4ace on 2026-10-16, `pai-air` alive since a power cut and no reading
 yet, is `not_checked` while it is still looking. Touch with no `controls/touch_state` but a fresh `controls/state` is
 `not_checked`: Controls runs, and whether it reads the pads is not known. Each joint
 of the five is its own part. Run it with
@@ -97,7 +99,7 @@ journal is no substitute there (two kernel lines for the whole boot). A unit
 that runs the self-test gives it `AmbientCapabilities=CAP_SYSLOG`; run by
 hand without it, storage is `not_checked`.
 
-On lamp-4ace the unit is `deploy/lamp-4ace/lamp-selftest.service`: a
+On lamp-4ace the unit is `deploy/lamp-4ace/pai-selftest.service`: a
 oneshot, started only by hand (`sudo systemctl start pai-selftest`), never
 at boot, as `orangepi` with `CAP_SYSLOG` and no other capability,
 `--occasion on-demand` on `/run/pai-bus`, keeping its runs in
@@ -156,7 +158,7 @@ A signal, the timeout and the watchdog also end the unit failed and are reported
   (a re-tune passes now: it is every board's hourly round, #784); air and
   touch were `not_checked` for the two reasons mended above.
 
-The speaker check is built on both sides. Until #968 the voice played a tone (#895; played and passed on lamp-4ace by the first builder on 2026-10-16 at 03:46); it now reads the lamp's own speech instead (shown on lamp-52e6, [verification/echo-lamp-52e6-20261016](verification/echo-lamp-52e6-20261016/README.md)). The head's small move is built and passes against a body faked on a bus in its tests as lamp-52e6's (a lifting goal written 40 ahead, the roll cut to one count), which follows, sticks, takes nothing, folds, or is asked by Expression too; it has not run on a lamp yet (lamp-75c9 runs no lamp-body).
+The speaker check is built on both sides. Until #968 the voice played a tone (#895; played and passed on lamp-4ace by the first builder on 2026-10-16 at 03:46); it now reads the lamp's own speech instead (shown on lamp-52e6, [verification/echo-lamp-52e6-20261016](verification/echo-lamp-52e6-20261016/README.md)). The head's small move is built and passes against a body faked on a bus in its tests as lamp-52e6's (a lifting goal written 40 ahead, the roll cut to one count), which follows, sticks, takes nothing, folds, or is asked by Expression too; it has not run on a lamp yet (lamp-75c9 runs no pai-body).
 
 ## Robot body compliance
 
@@ -178,7 +180,8 @@ a report or publishes on `robot/selftest`. The normal self-test is unchanged.
 - Light shares the voice service. It needs both the voice diagnostic and a
   valid `light/state` at most three seconds old. A sleeping lamp may stop
   sending light state. Run the check again when awake.
-- A running `lamp-<part>.service` for an absent part fails. The check also
+- An absent part fails the check if either `pai-<part>.service` or the older
+  `lamp-<part>.service` is running. The check also
   covers the body port helper, air clock and camera service instances.
   The read-only systemctl query gets three seconds and another second to
   exit. Unrelated services are ignored.

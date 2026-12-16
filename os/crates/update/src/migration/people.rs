@@ -17,7 +17,7 @@ use std::{
 
 type Check<T> = Result<T, Box<dyn std::error::Error>>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Proof {
     // Keys are transaction-specific HMACs, never directory names or person IDs.
     scopes: BTreeMap<String, Account>,

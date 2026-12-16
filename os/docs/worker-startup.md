@@ -1,5 +1,7 @@
 # Private socket startup
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 A full offline voice test run exposed a startup race before any microphone or
 cloud work: `Worker::spawn` failed with `peer must be a private socket owned by
 this user`. The parent waited only for both worker pathnames to exist.
@@ -34,8 +36,8 @@ yet") for a socket owned by this user that still has group or other access, and
 the callers that retry on `NotFound` retry on it too. A socket of another user,
 a file or a symlink is still `PermissionDenied`, and a socket that stays open is
 never connected: the caller's deadline ends the wait. After the change, on the
-Mac `lamp-ipc` passed 17/0 and `pai-voice` 1035/0 (one test at a time); under
-aarch64 emulation `lamp-ipc` passed and `capture_hold_worker` passed 3/3 in each
+Mac `pai-ipc` passed 17/0 and `pai-voice` 1035/0 (one test at a time); under
+aarch64 emulation `pai-ipc` passed and `capture_hold_worker` passed 3/3 in each
 of five runs. `crates/ipc/tests/sockets.rs` checks both answers.
 
 

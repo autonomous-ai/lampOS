@@ -1,5 +1,7 @@
 # Turning the lamp off safely (#3697)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Until now the only way to turn a lamp off was to pull the plug, which can
 corrupt the SD card. V1 had a shutdown from the app, from a held button and by
 voice; `v1-verdicts.md` says how to rebuild it: the buttons are needed
@@ -27,7 +29,7 @@ pai-setup shutdown-now [--dry-run]   # the shutdown itself, as root
 
 `shutdown` runs `systemd-run --no-block --collect --unit=lamp-setup-shutdown
 --property=Type=oneshot pai-setup shutdown-now`, outside `pai.target`, as the
-reset's `lamp-setup-wipe` is started.
+reset's `pai-setup-wipe` is started.
 
 `shutdown-now`, as root, in order, one journal line a step (`pai-setup:
 shutdown: ...`) and one JSON line of the steps at the end:
@@ -89,7 +91,7 @@ root) is the only privileged part that runs, so it is the one that listens.
   asks through setup's change helper instead ([below](#the-ways-a-person-asks)). A request is taken only from its
   source's own bus publisher; a source this build does not know does not
   parse.
-- `ShutdownRequest::accept` (in `lamp-msgs`) takes any source the same way:
+- `ShutdownRequest::accept` (in `pai-msgs`) takes any source the same way:
   valid, from that source's publisher, this boot's clock, younger than 2 s
   (`SHUTDOWN_REQUEST_TTL_US`). The watcher adds its own checks: its
   `PAI_SHUTDOWN` on, and `--enable`. Off, a valid request is logged

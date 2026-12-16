@@ -284,7 +284,12 @@ pub fn unit(name: &str) -> Option<&'static str> {
 
 /// The part a unit runs, if it is one: `pai-voice.service` is `voice`.
 fn part_of(unit: &str) -> Option<&'static str> {
-    part(unit.strip_prefix("lamp-")?.strip_suffix(".service")?)
+    // `lamp-` too: the updater keeps its old unit names (`lamp-update.service`).
+    let name = unit.strip_suffix(".service")?;
+    part(
+        name.strip_prefix("pai-")
+            .or_else(|| name.strip_prefix("lamp-"))?,
+    )
 }
 
 /// A number a report may carry: finite, rounded to `places` decimals.
@@ -2554,7 +2559,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             failed_units(&mixed),
-            ["pai-eyes.service", "lamp-update.service"]
+            ["lamp-update.service", "pai-eyes.service"]
         );
 
         for ambiguous in [
@@ -4541,11 +4546,7 @@ pub(crate) mod tests {
         assert_eq!(reports.queued(), 50, "the crashes are read back from flash");
         for n in 0..20 {
             reports
-                .crash(
-                    at + n * 400,
-                    None,
-                    &planted_note("pai-air.service", at + n),
-                )
+                .crash(at + n * 400, None, &planted_note("pai-air.service", at + n))
                 .unwrap();
         }
         assert_eq!(reports.queued(), QUEUE_MOST);
@@ -4764,12 +4765,12 @@ pub(crate) mod tests {
                 *name
             );
         }
-        let actual = "lamp-setup-change@private-instance.service";
+        let actual = "pai-setup-change@private-instance.service";
         assert!(exit_note(actual, "success", "exited", "0", 1, "b", &none).is_none());
         // Canonicalization is confined to exit notes; the general unit
         // allowlist and systemctl's caller keep taking the actual name.
         assert!(unit(actual).is_none());
-        let escaped = r"lamp-setup-change@private\x20instance.service";
+        let escaped = r"pai-setup-change@private\x20instance.service";
         assert_eq!(
             exit_note(escaped, "signal", "killed", "SEGV", 1, "b", &none)
                 .unwrap()
@@ -4783,7 +4784,7 @@ pub(crate) mod tests {
         let places = places("template-no");
         no(&places);
         let note = exit_note(
-            "lamp-setup-change@private-instance.service",
+            "pai-setup-change@private-instance.service",
             "signal",
             "killed",
             "SEGV",
@@ -4822,13 +4823,18 @@ pub(crate) mod tests {
         let mut units: Vec<String> = fs::read_dir(product)
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.starts_with("lamp-") && name.ends_with(".service"))
+            .filter(|name| {
+                (name.starts_with("pai-") || name.starts_with("lamp-"))
+                    && name.ends_with(".service")
+            })
             // The Store apps' two templates are an app's, not a part of the lamp: a third party's program runs
             // there, in a sandbox with no way to the exit-note folder, so no stop of one is reported by Cloud.
             .filter(|name| !["pai-app@.service", "pai-app-net@.service"].contains(&name.as_str()))
             .collect();
         units.sort();
-        assert_eq!(units, UNITS);
+        let mut listed = UNITS.to_vec();
+        listed.sort();
+        assert_eq!(units, listed);
         let health = include_str!("../../../deploy/product/pai-health.service");
         for word in health.split("--expect ").skip(1) {
             let name = word.split_whitespace().next().unwrap();

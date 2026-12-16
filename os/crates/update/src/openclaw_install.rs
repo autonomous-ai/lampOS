@@ -94,7 +94,7 @@ mod staged;
 /// The skills switch, in lamp-update's own unit: `on` exactly shows
 /// OpenClaw [`SKILLS_SOCKET`] ([`ns_text`]); read as [`SWITCH`] is, with
 /// [`SKILLS_PRODUCT_DEFAULT`].
-pub const SKILLS_SWITCH: &str = "PAI_OPENCLAW_SKILLS";
+pub const SKILLS_SWITCH: &str = "LAMP_OPENCLAW_SKILLS";
 
 /// On by default on a product lamp, as Hermes's skills switch is.
 pub const SKILLS_PRODUCT_DEFAULT: bool = true;
@@ -268,7 +268,7 @@ pub const LOCKFILE_SHA256: &str =
     "5d1e5567f40384e2f1606a5a87feb78141818f9b2e3123a5108a67c12eacfd04";
 /// Set to `on` for [`NS`], it runs `npm ci` in [`PREFIX`] instead of
 /// OpenClaw: lamp-update's install step, in OpenClaw's namespace.
-pub const NPM_CI_ENV: &str = "PAI_OPENCLAW_NPM_CI";
+pub const NPM_CI_ENV: &str = "LAMP_OPENCLAW_NPM_CI";
 /// The flags of the first `unshare` (the gateway's and the install's): a
 /// user, mount and PID namespace of its own, with its own `/proc`, the
 /// `unshare` its parent (`--kill-child`: killing it kills OpenClaw).
@@ -285,7 +285,7 @@ pub const NS_FLAGS: [&str; 8] = [
 /// Set to `on` by the gateway's unit only ([`UNIT_TEXT`]): [`WRAPPER`]
 /// then makes the namespaces ([`NS_FLAGS`]); without it, a call joins the
 /// running gateway's. Taken out of OpenClaw's environment either way.
-pub const GATEWAY_ENV: &str = "PAI_OPENCLAW_GATEWAY";
+pub const GATEWAY_ENV: &str = "LAMP_OPENCLAW_GATEWAY";
 /// The hard bound of each of OpenClaw's long steps ([`runs_long_step`]:
 /// a fetch, Node's unpacking, npm's install), past which the step is
 /// killed and the install recorded `failed` with `timeout` (#6226: on
@@ -319,7 +319,7 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: OpenClaw on the lamp (#6226; lampOS/docs/install.md, "OpenClaw on the lamp"). Written by lamp-update.
 # OpenClaw (its gateway and each Harness pane) runs as its caller (lampos), in a user and mount namespace where it sees
 # only its own folder, its work folder and the skills, no lamp service's files or sockets and no camera, mic or serial
-# device; it is given only pai-cloud's local forwarder and search tokens. Its gateway's unit (PAI_OPENCLAW_GATEWAY=on) starts it in
+# device; it is given only pai-cloud's local forwarder and search tokens. Its gateway's unit (LAMP_OPENCLAW_GATEWAY=on) starts it in
 # a PID namespace of its own, and every other call joins the running gateway's namespaces, so OpenClaw sees and can
 # signal only OpenClaw's processes, never a lamp service; with no gateway running, a call fails. It is never run any
 # other way.
@@ -331,13 +331,13 @@ PAI_NS_UID=$(id -u) && PAI_NS_GID=$(id -g) || exit 1
 S=$(cat /var/lib/pai-cloud/search-token 2>/dev/null) || S=
 export PAI_HERMES_TOKEN="$T" PAI_SEARCH_TOKEN="$S" OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state OPENCLAW_NO_AUTO_UPDATE=1 PATH="/var/lib/pai-openclaw/node/bin:$PATH" PAI_NS_UID PAI_NS_GID
 unset T S
-A=${PAI_OPENCLAW_GATEWAY-}
-unset PAI_OPENCLAW_GATEWAY
+A=${LAMP_OPENCLAW_GATEWAY-}
+unset LAMP_OPENCLAW_GATEWAY
 if [ "$A" = on ]; then
   exec /usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/pai/openclaw-ns "$@"
 fi
 # The gateway's namespaces, by its unit's main process (that unshare, as lampos, in a user namespace of its own, still in
-# the unit's cgroup, so a pid reused after the gateway stopped is never taken for it). PAI_OPENCLAW_GATEWAY=on from any
+# the unit's cgroup, so a pid reused after the gateway stopped is never taken for it). LAMP_OPENCLAW_GATEWAY=on from any
 # other caller only gives that caller namespaces of its own, never a way into the lamp's.
 P=$(/usr/bin/systemctl show -p MainPID --value pai-openclaw-gateway.service 2>/dev/null) || P=
 case $P in '' | 0 | *[!0-9]*) P= ;; esac
@@ -364,8 +364,8 @@ const ENGINE_EDITS: [(&str, &str); 7] = [
         "(#6226; lampOS/docs/install.md,\n# \"OpenClaw on the lamp\")",
     ),
     (
-        "PAI_HERMES_SKILLS=on (#6128)",
-        "PAI_OPENCLAW_SKILLS=on (#6226)",
+        "LAMP_HERMES_SKILLS=on (#6128)",
+        "LAMP_OPENCLAW_SKILLS=on (#6226)",
     ),
     ("/usr/local/bin/hermes", "/usr/local/bin/openclaw"),
     ("hermes-ns: ", "openclaw-ns: "),
@@ -382,9 +382,9 @@ const RUN_LINE: &str = "exec /usr/bin/unshare --user --map-user=\"$U\" --map-gro
 /// lockfile root put there, with no install scripts, as the caller's own
 /// ids, behind the same mounts; its arguments are not used. The variable
 /// is taken out of OpenClaw's environment either way.
-const NPM_CI_MODE: &str = "M=${PAI_OPENCLAW_NPM_CI-}
-unset PAI_OPENCLAW_NPM_CI
-# PAI_OPENCLAW_NPM_CI=on: lamp-update's install step. npm ci from the pinned lockfile lamp-update wrote in OpenClaw's npm
+const NPM_CI_MODE: &str = "M=${LAMP_OPENCLAW_NPM_CI-}
+unset LAMP_OPENCLAW_NPM_CI
+# LAMP_OPENCLAW_NPM_CI=on: lamp-update's install step. npm ci from the pinned lockfile lamp-update wrote in OpenClaw's npm
 # folder, with no package's install scripts, behind these same mounts; nothing else.
 if [ \"$M\" = on ]; then
   cd /var/lib/pai-openclaw/npm || fail \"no /var/lib/pai-openclaw/npm\"
@@ -474,7 +474,7 @@ const RUNS_EDITS: [(&str, &str); 6] = [
 /// What a round shows OpenClaw (#6882, #6685): `skills` (its skills
 /// switch) as read; pai-control's socket, the pushed skills and the
 /// gateway mark ([`Shown::tasks`] and [`Shown::one_path`]) with the one
-/// run path on (`one_path`: `PAI_SKILL_DEFAULT_AGENT=on`), the same switch Hermes's one run path wrapper
+/// run path on (`one_path`: `LAMP_SKILL_DEFAULT_AGENT=on`), the same switch Hermes's one run path wrapper
 /// follows, and nothing else: lamp-update reads no gateway runs switch of
 /// its own (the lead on #6685: a skill's run on OpenClaw goes through
 /// Harness `new` as on Hermes, pai-tasks deciding). With it off, OpenClaw
@@ -626,7 +626,7 @@ pub const UNIT_TEXT: &str = "\
 # lamp-openclaw-gateway: OpenClaw's gateway on the lamp, which Harness's OpenClaw panes talk to (lampOS/docs/install.md,
 # \"OpenClaw on the lamp\", #6226). Written by a round of lamp-update with OpenClaw on, enabled and always
 # on while it is (the owner: every lamp has 6 GB), disabled and stopped with it off. It runs only through
-# /usr/local/bin/openclaw, in the namespaces that wrapper makes for it (PAI_OPENCLAW_GATEWAY=on: its own PID namespace,
+# /usr/local/bin/openclaw, in the namespaces that wrapper makes for it (LAMP_OPENCLAW_GATEWAY=on: its own PID namespace,
 # which Harness's panes join), as lampos, on loopback port 18789 with its own token.
 [Unit]
 Description=lampOS OpenClaw gateway for Harness (lamp-openclaw-gateway)
@@ -638,7 +638,7 @@ StartLimitBurst=5
 Type=simple
 User=pai
 Group=pai
-Environment=HOME=/var/lib/pai-openclaw OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state PAI_OPENCLAW_GATEWAY=on
+Environment=HOME=/var/lib/pai-openclaw OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state LAMP_OPENCLAW_GATEWAY=on
 WorkingDirectory=/var/lib/pai-openclaw/state
 # The updater holds this lock only across a stopped gateway's package switch.
 # A skipped start is retried after the switch. A terminated installer releases its lock.
@@ -668,7 +668,7 @@ WantedBy=multi-user.target
 /// restart (until a reboot), so pai-tasks' socket in it outlives a
 /// gateway restart and the folder is there before [`NS`] shows it.
 pub const START_DIR_LINES: &str = "\
-# PAI_SKILL_DEFAULT_AGENT=on (#6685): the folder of pai-tasks' socket for /usr/local/lib/pai/skill-start, which
+# LAMP_SKILL_DEFAULT_AGENT=on (#6685): the folder of pai-tasks' socket for /usr/local/lib/pai/skill-start, which
 # openclaw-ns shows read-only; kept past a stop, so pai-tasks' socket in it outlives a gateway restart.
 RuntimeDirectory=pai-skill-start
 RuntimeDirectoryMode=0755
@@ -3171,7 +3171,7 @@ fn openclaw_dir(root: &Path) -> io::Result<OwnedFd> {
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
         Mode::empty(),
     )?;
-    dir_at(&lib, "lampos-openclaw")
+    dir_at(&lib, PLACE.rsplit('/').next().expect("constant home path"))
 }
 
 /// [`CONFIG`], read only ([`read_owned`] in [`state_dir`]).

@@ -1,5 +1,7 @@
 # Bộ đếm trong báo cáo (#6256 F8, `PAI_REPORT_COUNTERS`, đã xây, tắt trừ khi được bật)
 
+> Trình cập nhật `lamp-update` giữ nguyên tên chương trình, đường dẫn và các biến riêng.
+
 Bản tiếng Việt của mục "Report counters" trong [cloud.md](../cloud.md); nếu
 hai trang khác nhau, bản tiếng Anh đúng.
 
