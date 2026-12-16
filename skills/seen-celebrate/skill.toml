@@ -1,10 +1,10 @@
-# Seen: celebrating. When lamp-seen newly sees celebrating at the desk
+# Seen: celebrating. When pai-seen newly sees celebrating at the desk
 # (celebrating, clapping or applauding), the lamp turns to the person and
 # says one warm line, as V1's wellbeing skill asked "what are we
 # celebrating?" (#6543). One of four seen
 # reactions (seen-celebrate, seen-drink, seen-eat, seen-tired), each its own
-# skill so its off is its own kind's. Written to lamp-skills' schema
-# (docs/skills.md, "The schema, as lamp-skills reads it").
+# skill so its off is its own kind's. Written to pai-skills' schema
+# (docs/skills.md, "The schema, as pai-skills reads it").
 #
 # The owner's call on #7401 (19 Nov): each one seen is one reaction, with
 # no day's most, no group's hour or gap and no rest. The switch-on (#7668)
@@ -16,7 +16,7 @@
 # early); and never with the privacy slide closed, which drops a kept rise
 # at once. Never while the lamp talks or listens, and never while it sleeps.
 #
-# Whose: lamp-seen sends frames only with exactly one remembered face at
+# Whose: pai-seen sends frames only with exactly one remembered face at
 # the desk, no stranger, awake and the slide open (docs/seen.md), so a
 # sighting is the one remembered sitter's, never a guest's. Until
 # `humans/familiar` says which face is the owner's (B1), that is the
@@ -31,12 +31,12 @@ needs = ["eyes", "body", "voice"]
 # reactions ship as product skills, on for every lamp whose owner said
 # yes): core, on, in the product's install (`install::PRODUCT_SKILLS`). It
 # says nothing without that yes: it reads only `humans/doing_more`, which
-# lamp-seen says with `LAMP_SEEN_MORE_DOINGS=on` and the owner's
+# pai-seen says with `PAI_SEEN_MORE_DOINGS=on` and the owner's
 # `seen_more` use.
 kind = "core"
 version = "1.0.0"
 
-# What it may read and use, and nothing more: what lamp-seen saw beyond
+# What it may read and use, and nothing more: what pai-seen saw beyond
 # drinking, eating and breaks (the owner's `seen_more` use), the voice's
 # state and privacy, whether the lamp sleeps, and the faces for a turn
 # toward the face. Nothing else: no service, no write, no history, so
@@ -46,7 +46,7 @@ speak = true
 topics = ["humans/doing_more", "voice/state", "voice/privacy", "expression/state", "humans/faces/tracked"]
 body = true
 
-# Celebrating newly seen: `celebrate_seen` went up by one since lamp-seen's last word
+# Celebrating newly seen: `celebrate_seen` went up by one since pai-seen's last word
 # (said at once when it rises, else every 30 s: `within` one
 # of them and a margin). The count begins
 # again at 0 each sitting, so a new sitting is no celebrating.
@@ -69,7 +69,7 @@ topic = "expression/state"
 field = "asleep"
 equals = false
 
-[[while]]                 # never with the privacy slide closed: closing it drops a kept rise at once (told by lamp-skills on a change, never subscribed)
+[[while]]                 # never with the privacy slide closed: closing it drops a kept rise at once (told by pai-skills on a change, never subscribed)
 topic = "voice/privacy"
 field = "permitted"
 equals = true

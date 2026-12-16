@@ -1,13 +1,13 @@
 # Light show's tests
 
 **How they were made.** Not on a lamp. `never-on-its-own`'s `.jsonl` files
-are in `lamp-bus record`'s shape, written by hand (`voice/heard`,
+are in `pai-bus record`'s shape, written by hand (`voice/heard`,
 `voice/state`); the `show-*` cases are the model's calls of the tool, as
 `[[call_tool]]` in `expect.toml`.
 
-**Run** with `lamp-skills test skills/light-show`.
+**Run** with `pai-skills test skills/light-show`.
 
-| Case | What it holds | Result (lamp-skills, twelve/scenes-and-aim) |
+| Case | What it holds | Result (pai-skills, twelve/scenes-and-aim) |
 |---|---|---|
 | `show-party` | `light_show(show = "party")` | Pass: the note, then the party's ten frames |
 | `show-any` | `light_show` with no show (its default, party) | Pass: the note, the party |

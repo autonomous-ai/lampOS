@@ -1,11 +1,11 @@
 # Task news: when work the lamp handed to Claude Code or Codex comes back,
 # done, failed, stopped or asking something, the lamp tells the person once,
 # briefly, the way someone at the next desk would (#1021, from #939; stopped
-# and asking from #1722). Written to lamp-skills' schema (docs/skills.md,
-# "The schema, as lamp-skills reads it").
+# and asking from #1722). Written to pai-skills' schema (docs/skills.md,
+# "The schema, as pai-skills reads it").
 #
 # On every product lamp (lamp-update's install), with the voice's
-# LAMP_TASK_NEWS=skill: the voice keeps the news and waits for this skill's
+# PAI_TASK_NEWS=skill: the voice keeps the news and waits for this skill's
 # ask until 10 s after it had the news, then tells it itself, so each piece
 # is told once whether the skill asks or not. 5 of 5 on lamp-4ace come before the voice's own
 # timing of it (crates/voice/src/task_news.rs) is taken out.
@@ -31,7 +31,7 @@ body = true
 # `stopped` or `needs_input` (stopped to ask the person something). Each is
 # watched on its own, by its number, and counts when it comes into the list
 # so (or turns so in it). What is already there at the program's start, or
-# at a reload, is not news. A task that asked and then finished (lamp-tasks
+# at a reload, is not news. A task that asked and then finished (pai-tasks
 # follows a question for an hour, #2543) turns from `needs_input` to `idle`,
 # or comes back as `idle`: one asking, then one done, each told once.
 [[trigger]]
@@ -40,7 +40,7 @@ topic = "tasks/status"
 each = "settled"
 key = "task"
 field = "state"
-equals = "idle"           # the agent finished, with an answer (lamp_msgs::TaskSettled)
+equals = "idle"           # the agent finished, with an answer (pai_msgs::TaskSettled)
 when = "appears"
 
 [[trigger]]
@@ -167,7 +167,7 @@ progress = "Progress on work you handed over for the person: {who} is still work
 progress_signs = " Signs of a step forward in it: {signs}."
 progress_a_minute = " It has been at it for about a minute."
 progress_minutes = " It has been at it for about {minutes} minutes."
-# The still-working beats (LAMP_PROGRESS_NEWS=still), said as they are: the first, the second and third in turn, the last.
+# The still-working beats (PAI_PROGRESS_NEWS=still), said as they are: the first, the second and third in turn, the last.
 still_0 = "Still on it, I'll tell you when it's ready."
 still_1 = "Still working on that, hang on."
 still_2 = "Taking a bit longer, I'm still on it."

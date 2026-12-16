@@ -5,6 +5,12 @@ chương trình chỉ dùng biến `LAMP_` cũ khi không có biến mới. Giá
 để trống vẫn được ưu tiên. Trình cập nhật giữ các biến riêng trong
 `/etc/lampOS/update.env`.
 
+Để dùng tác nhân mặc định cho công việc của kỹ năng, đặt
+`PAI_SKILL_DEFAULT_AGENT=on` trong `pai-tasks.service` và
+`LAMP_SKILL_DEFAULT_AGENT=on` trong `lamp-update.service`. Trên đèn sản phẩm,
+khi dịch vụ cập nhật không đặt biến này, trình cập nhật đọc giá trị từ
+`/etc/lampOS/update.env`. Giữ hai thiết lập đồng nhất.
+
 ## Chuyển nguồn cập nhật ổn định sang CDN
 
 Sau mỗi vòng `serve --apply on`, trình cập nhật tự chuyển nguồn GitHub
@@ -362,6 +368,18 @@ có thể chọn thời điểm đèn bắt đầu chuẩn bị câu trả lời
 cùng chữ hoa chữ thường (chỉ dấu câu và khoảng trắng được khác), với lời dùng để chuẩn bị, ngữ cảnh hội thoại và các ghi chú vẫn khớp, và lượt nói
 được chấp nhận. Lúc đó đèn mới được phát âm thanh hoặc chạy công cụ. Công tắc này
 chỉ áp dụng cho Nova. Đèn đọc giá trị khi mở luồng nhận dạng.
+
+## Cấu hình thư viện Python cho tập lệnh (#11111)
+
+Thư viện chỉ đọc tên cũ khi biến mới không có trong môi trường.
+Nếu biến mới có giá trị rỗng, thư viện dùng giá trị mặc định.
+
+- `PAI_HOME` (tên cũ `LAMPOS_HOME`) chỉ thư mục lưu khóa và thông tin
+  ghép đôi. Mặc định là `~/.config/lampos` để giữ các kết nối đã ghép đôi.
+- `PAI_LOG` (tên cũ `LAMPOS_LOG`) đặt mức ghi nhật ký. Chỉ mức `debug`
+  mới ghi các khung dữ liệu đã che thông tin nhạy cảm ra stderr. Thư viện
+  bỏ khoảng trắng ở hai đầu và không phân biệt chữ hoa, chữ thường.
+  Mặc định thư viện không ghi các khung dữ liệu này.
 
 ## Connect SDK và kit phát triển (#9438)
 
@@ -848,7 +866,7 @@ trong số này. Hai biến chỉ dùng cho kiểm thử nằm ở mục "Móc t
 | `PAI_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
 
 Các đường dẫn, socket và móc thử nghiệm (`PAI_*_SOCKET`, `LAMP_APP_SOCKET`, `PAI_*_DIR`,
-`PAI_*_FILE`, `PAI_*_TEST_*`, `PAI_BUS`, `PAI_BUS_ROOT`, `LAMP_BUS_ROOT`, `PAI_CLOCK`) vẫn
+`PAI_*_FILE`, `PAI_*_TEST_*`, `PAI_BRIDGE_APPS`, `PAI_BUS`, `PAI_BUS_ROOT`, `LAMP_BUS_ROOT`, `PAI_CLOCK`) vẫn
 không có dòng, theo quy tắc ở đầu `docs/switches.md`.
 
 ## Móc thử nghiệm (không phải công tắc sản phẩm)

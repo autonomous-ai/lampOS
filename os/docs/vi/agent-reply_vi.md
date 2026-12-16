@@ -25,7 +25,7 @@ hủy, đo thời gian và kiểm tra quyền riêng tư. Lượt bị lỗi n�
 công cụ, thiếu Done hoặc một đoạn chưa chia vượt 64 KiB. Giọng nói không tự
 gửi lại yêu cầu cho tác nhân.
 
-Chạy `cargo test --locked -p pai-voice --lib agent_reply` trong `lampOS`
+Chạy `cargo test --locked -p pai-voice --lib agent_reply` trong `os/`
 để kiểm tra trên máy phát triển với bộ chuyển tiếp mô phỏng.
 
 Trên tuyến này, lời nhắc đến hạn được đọc trực tiếp sau khi kiểm tra dữ liệu,

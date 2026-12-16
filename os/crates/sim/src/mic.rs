@@ -23,7 +23,7 @@ pub fn run(feed: &Feed) -> io::Result<()> {
     } else {
         ("pulse", "default")
     };
-    let given = std::env::var("PAI_SIM_MIC").unwrap_or_else(|_| default.to_owned());
+    let given = pai_env::var("PAI_SIM_MIC").unwrap_or_else(|_| default.to_owned());
     let (format, device, pace) = input_of(host, &given);
     run_input(feed, format, &device, pace)
 }

@@ -63,7 +63,8 @@ previous agent choice. Stop if an existing drop-in would be overwritten.
 
 Expect 536870912, 805306368 and 0 bytes respectively. In the paired app,
 request **Install Codex** once (`update/engine_install`, engine `codex`).
-The product setting `LAMP_CODEX_ON_LAMP=tap` permits the request. Wait for
+The updater `lamp-update` keeps its original settings. Its
+`LAMP_CODEX_ON_LAMP=tap` setting permits the request. Wait for
 the updater’s next eligible round and Harness one-shot. When installed,
 select Codex as the robot’s default agent. Check the app reports
 `default=codex` and `gateway=ready`. Leave the signed wrapper intact.

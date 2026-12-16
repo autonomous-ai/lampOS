@@ -1,4 +1,4 @@
-# As lunch-after-most-of-lunchtime, with lamp-seen's humans/doing every 30 s
+# As lunch-after-most-of-lunchtime, with pai-seen's humans/doing every 30 s
 # (#6543) and no eating seen: ate_s_ago is the sitting's length, so the
 # question comes at 12:45 as on the clock alone.
 clock = "11:00"

@@ -625,7 +625,7 @@ def _advertised(service: dict[str, Any]) -> dict[str, Any]:
 # The robot's parts on a FakeBridge, as the robot says them.
 
 PRESENCE = {"someone": True, "nobody_s": 0, "by": "face"}
-JOINTS = {  # as lamp-body names them on the bus, in its servos' order
+JOINTS = {  # as pai-body names them on the bus, in its servos' order
     "name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
     "position": [0.1, -0.2, 0.3, 0.0, 0.05],
     "velocity": [],
@@ -649,7 +649,7 @@ LIMITS = {
 # body/limits' order of joints (base yaw, shoulder, elbow, head roll, head pitch): crates/body's
 # moves::FARTHEST ([200, 200, 250, 350, 350] in a move's order: pitch, roll, yaw, shoulder, elbow)
 # with the base's yaw at its --reach 250 (Reach::today). A frame past it is refused as the body
-# refuses it (check_reach), in its words: MOVE_REFUSED, then why (lamp-body's Heard::Refused).
+# refuses it (check_reach), in its words: MOVE_REFUSED, then why (pai-body's Heard::Refused).
 PRODUCT_REACH = (250, 350, 350, 200, 200)
 MOVE_REFUSED = "a move this body cannot play"
 # The same lamp's body/limits from a body that says each joint's move reach (#9484, first/kit-
@@ -687,11 +687,11 @@ STANDING = {
 def lamp_bridge(**options: Any) -> FakeBridge:
     """A fake bridge with some of a robot's topics (two keeping a value) and services."""
     bridge = FakeBridge(**options)
-    bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kept=PRESENCE, kind="latest")
-    bridge.add_topic("body/joint_states", "lamp_msgs/JointState", kind="latest")
-    bridge.add_topic("air/state", "lamp_msgs/AirState", kept={"co2_ppm": 612}, kind="latest")
-    bridge.add_topic("voice/heard", "lamp_msgs/Speech", kind="event")
-    bridge.add_topic("tasks/status", "lamp_msgs/TaskStatus", kept={"store_id": STORE, "run": 1, "tasks": []}, kind="latest")
+    bridge.add_topic("room/presence", "pai_msgs/RoomPresence", kept=PRESENCE, kind="latest")
+    bridge.add_topic("body/joint_states", "pai_msgs/JointState", kind="latest")
+    bridge.add_topic("air/state", "pai_msgs/AirState", kept={"co2_ppm": 612}, kind="latest")
+    bridge.add_topic("voice/heard", "pai_msgs/Speech", kind="event")
+    bridge.add_topic("tasks/status", "pai_msgs/TaskStatus", kept={"store_id": STORE, "run": 1, "tasks": []}, kind="latest")
     if "services" in bridge.capabilities:
         bridge.add_service("voice/say", lambda request: _say(bridge, request))
         bridge.add_service("body/mood", lambda request: {"sent": True})
@@ -754,7 +754,7 @@ def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
 
 
 def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
-    """think/fast as lamp-tasks' think socket answers it, the bridge passing the request on as it
+    """think/fast as pai-tasks' think socket answers it, the bridge passing the request on as it
     came: one without a prompt that says something, or with a field it hasn't, is refused before
     any model is asked ({"error": "invalid_request"}), as pai doctor's probe, {}, is."""
     prompt, system, persona = request.get("prompt"), request.get("system"), request.get("persona", True)
@@ -770,7 +770,7 @@ def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
 
 
 def expression(asleep: bool) -> dict[str, Any]:
-    """expression/state as Expression says it (lamp_msgs/ExpressionState)."""
+    """expression/state as Expression says it (pai_msgs/ExpressionState)."""
     return {
         "stamp": {"clock_id": "boot-1203", "at_us": 5_000_000_000, "seq": 1}, "enabled": True,
         "behaviours": ["sleeping"] if asleep else ["breathing"],
@@ -810,7 +810,7 @@ _MOVE_TO_STATE = (4, 3, 0, 1, 2)  # a move frame's joints, by their place in joi
 
 
 def _mark(request: Any) -> str:
-    """A refused move's mark, as lamp-body tells it with the drop (crates/body moves.rs mark):
+    """A refused move's mark, as pai-body tells it with the drop (crates/body moves.rs mark):
     FNV-1a over the datagram, here the request as the bridge passes it on (compact JSON), as hex."""
     mark = 0xCBF29CE484222325
     for byte in json.dumps(request, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode():
@@ -822,7 +822,7 @@ def _mark(request: Any) -> str:
 # what it cannot read. The simulated robot refuses that instead, so a mistake shows (devx round 3).
 _IGNORED = "a robot would take this and do nothing: "
 _MOODS = ("resting", "listening", "thinking", "speaking", "reading")
-_MOOD_FORMS = {  # each form's fields, as lamp-body reads its datagram (bin/lamp-body.rs, moves.rs)
+_MOOD_FORMS = {  # each form's fields, as pai-body reads its datagram (bin/pai-body.rs, moves.rs)
     "gesture": ("gesture", "source", "priority", "replace", "lively"),
     "move": ("move", "source", "priority", "replace", "lively"),
     "mood": ("mood", "level", "toward"),
@@ -831,7 +831,7 @@ _MOOD_FORMS = {  # each form's fields, as lamp-body reads its datagram (bin/lamp
 
 
 def _mood_wrong(request: Any, gestures: Sequence[str] = GESTURES) -> str | None:
-    """Why lamp-body would not read this body/mood request; None when it would."""
+    """Why pai-body would not read this body/mood request; None when it would."""
     form = next((form for form in _MOOD_FORMS if isinstance(request, dict) and form in request), None)
     if form is None:
         return "body/mood takes a gesture, a mood with its level, or a move"
@@ -867,7 +867,7 @@ class FakeBody:
     {"name", ...}}) is answered {"sent": true}, and the body's word on it follows on body/gesture,
     an event: began, then over; or dropped, as a robot asleep drops it seconds later, with "why"
     only under the body's arbitration, and, from #9484's body on, "reason", last, whatever its
-    switches (lamp_msgs/BodyGesture). The body's own gestures come there too. Its limits, its
+    switches (pai_msgs/BodyGesture). The body's own gestures come there too. Its limits, its
     joints and whether the robot sleeps are kept values, as a robot keeps them: body/limits,
     body/joint_states, expression/state and expression/sleep_claim (night-sleep on). Each takes a
     lamp's time (GESTURE_SECONDS, a move's frames, a folded lamp's stand first) unless the bridge,
@@ -912,11 +912,11 @@ class FakeBody:
         self.flood = flood
         self.told = threading.Event()  # it has said its word on the last request
         self.asked: list[Any] = []
-        bridge.add_topic("body/gesture", "lamp_msgs/BodyGesture", kind="event")
-        bridge.add_topic("body/limits", "lamp_msgs/BodyLimits", kept=limits, kind="latest")
+        bridge.add_topic("body/gesture", "pai_msgs/BodyGesture", kind="event")
+        bridge.add_topic("body/limits", "pai_msgs/BodyLimits", kept=limits, kind="latest")
         bridge.kept["body/joint_states"] = STANDING
-        bridge.add_topic("expression/state", "lamp_msgs/ExpressionState", kept=expression(asleep), kind="latest")
-        bridge.add_topic("expression/sleep_claim", "lamp_msgs/ExpressionSleepClaim", kept={"skill": "night-sleep", "on": True}, kind="latest")
+        bridge.add_topic("expression/state", "pai_msgs/ExpressionState", kept=expression(asleep), kind="latest")
+        bridge.add_topic("expression/sleep_claim", "pai_msgs/ExpressionSleepClaim", kept={"skill": "night-sleep", "on": True}, kind="latest")
         bridge.remove_service("body/mood")
         self.mood_id = bridge.add_service("body/mood", self._mood)
         if not self.fast:  # the robot's clock goes on, said every 200 ms, as Expression says it
@@ -1046,7 +1046,7 @@ class FakeBody:
             return {"sent": True}
         refused = self._refused(move) if isinstance(move, dict) and isinstance(name, str) else None
         if refused is not None:
-            # Refused as it is read (lamp-body's Heard::Refused, #8999): told on body/gesture as a
+            # Refused as it is read (pai-body's Heard::Refused, #8999): told on body/gesture as a
             # drop, why in the body's words, with its datagram's mark; body/mood took it all the same.
             said = {"name": name, "state": "dropped", "why": f"dropped: {MOVE_REFUSED}: {refused}", "mark": _mark(request)}
             threading.Thread(target=self.bridge.emit, args=("body/gesture", said), daemon=True).start()
@@ -1273,12 +1273,12 @@ _LIGHT_STEPS: dict[str, Callable[[dict[str, Any], bool], Lit]] = {
 
 
 class FakeRing:
-    """The ring (lamp-voice's ring worker) and its word on each light asked for on light/request:
+    """The ring (pai-voice's ring worker) and its word on each light asked for on light/request:
     it holds one request a claim's source, a give-back (until now) letting it go and a renewal
     keeping its place, and shows the newest of the highest priority held, else the person's own
     light (light/state); light/drawn says what it shows. Its word on a request that holds, never
     on a give-back: light/reached {source, light} once it shows it on resting frames for 350 ms
-    (lamp_msgs LightReached, #1146), said again about every 4 s while it does, or
+    (pai_msgs LightReached, #1146), said again about every 4 s while it does, or
     light/outranked {source, by} when it holds it under another (LightOutranked, #940).
     ``says``: "reached" (the ring's own word, as it holds them), "outranked" (always, by ``by``)
     or None, as while the robot talks. Fast (the bridge's, or ``fast``): its word in 50 ms, and
@@ -1294,10 +1294,10 @@ class FakeRing:
         self._lock = threading.Lock()
         self._held: dict[str, tuple[int, int, dict[str, Any], int]] = {}  # source: priority, place, light, until
         self._places = itertools.count(1)
-        bridge.add_topic("light/reached", "lamp_msgs/LightReached", kind="event")
-        bridge.add_topic("light/outranked", "lamp_msgs/LightOutranked", kind="event")
-        bridge.add_topic("light/state", "lamp_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
-        bridge.add_topic("light/drawn", "lamp_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
+        bridge.add_topic("light/reached", "pai_msgs/LightReached", kind="event")
+        bridge.add_topic("light/outranked", "pai_msgs/LightOutranked", kind="event")
+        bridge.add_topic("light/state", "pai_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
+        bridge.add_topic("light/drawn", "pai_msgs/Light", kept=dict(BASE_LIGHT), kind="latest")
         bridge.on_publish.append(self._heard)
         bridge.add_service("actions/call", self._action)
         bridge.add_service("actions/tools", lambda request: {"tools": [dict(tool) for tool in LIGHT_TOOLS]})
@@ -1415,7 +1415,7 @@ class FakeAgent:
     0cd5ab1110; the shape accepted on #9419): the request is {"task"}, or {"task", "say": true or
     false} (#9418's contract, 3 Dec: whether the robot says the finished answer; each kept in
     ``says``), the answer
-    {"task_id": "42", "store": <32-hex>} once lamp-tasks confirmed it, and then the task's events
+    {"task_id": "42", "store": <32-hex>} once pai-tasks confirmed it, and then the task's events
     on the bridge-made think/slow/events, which keeps none: each
     {"task_id", "store", "state", "completion": "unverified"}, a working one with the step (the
     lamp's own tasks/step message, without words), a finished one with its "answer" and
@@ -1445,7 +1445,7 @@ class FakeAgent:
         self.ends = ends  # False: the task never ends here
         self.delay = delay  # how long the agent works before its end
         self.other_store_first = other_store_first  # a store made again has its own task 42 too
-        self.uncertain = uncertain  # lamp-tasks' confirmation outcome is unknown
+        self.uncertain = uncertain  # pai-tasks' confirmation outcome is unknown
         self.requests: list[Any] = []
         self.says: list[bool] = []  # each task's say: whether the robot is to say its answer
         bridge.add_topic(EVENTS, "json", kind="event")  # advertised at the bridge's start
@@ -1572,7 +1572,7 @@ class SimApps:
     apps/remove with {name, removed}. Each runs as `python -I -S -u` in its folder, with only the
     lamp library (lamp and its websockets, as the bridge unpacks them) on its path, never this
     computer's packages (a dry run, 3 Dec: `import pip` worked here and fails on a robot), with
-    ROBOT=127.0.0.1:<the simulated robot's port> and LAMP_APP=<name>, in a process group of its own:
+    ROBOT=127.0.0.1:<the simulated robot's port> and PAI_APP=<name>, in a process group of its own:
     its lines, and the bridge's about it (deployed, started, exited, restarting, finished), go
     out on apps/<name>/log as {stream, line, ts}. One that fails is started again after 1 s,
     doubling to 30 s; one that exits 0 is finished, unless deployed with restart "always".
@@ -1755,7 +1755,7 @@ class SimApps:
         library = str(self._library())
         folder = self.root / app["name"]
         env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
-        env.update(ROBOT=f"127.0.0.1:{self.bridge.port}", LAMP_APP=app["name"])
+        env.update(ROBOT=f"127.0.0.1:{self.bridge.port}", PAI_APP=app["name"], LAMP_APP=app["name"])
         try:
             process = subprocess.Popen(
                 [sys.executable, "-I", "-S", "-u", "-c", _APP_BOOT, str(folder), library, app["entry"]],

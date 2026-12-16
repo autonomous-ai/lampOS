@@ -29,7 +29,8 @@ Với Store, `PAI_ACCOUNT_URL`, `PAI_STORE_URL` và `PAI_STORE_TOKEN`
 thay cho các tên tương ứng bắt đầu bằng `LAMP_`. Nếu biến mới có giá trị
 rỗng, thư viện dùng giá trị mặc định và bỏ qua biến cũ.
 
-Trình khởi chạy Python đặt cho cả hai loại ứng dụng hai biến `PAI_APP_SOCKET` và `LAMP_APP_SOCKET`.
+Trình khởi chạy Python đặt cho cả hai loại ứng dụng hai biến `PAI_APP_SOCKET` và `LAMP_APP_SOCKET`
+cùng trỏ tới `/run/pai-apps/apps.sock`.
 Hai đường dẫn chỉ đọc `/run/pai-apps` và `/run/lampos-apps` trong ứng dụng
 trỏ đến cùng một thư mục. Việc kiểm tra cgroup không thay đổi.
 

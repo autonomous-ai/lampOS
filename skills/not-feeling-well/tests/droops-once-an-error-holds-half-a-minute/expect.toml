@@ -1,4 +1,4 @@
-# From 10:00, lamp/health error from 60 s to 300 s (every 5 s), ok before and
+# From 10:00, robot/health error from 60 s to 300 s (every 5 s), ok before and
 # after. Half a minute of error comes at 90 s: it droops once and breathes
 # pale; the light is given back at 305 s, 10 s (the gap) after its last
 # error reading (295 s).

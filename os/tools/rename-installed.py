@@ -182,6 +182,12 @@ class Replay:
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
 
         # Keep the compatibility side of these exact pairs on a second pass.
+        if path == "sdk/bridge/src/apps.rs":
+            text = text.replace('.env("PAI_APP", name)\n        .env("PAI_APP", name)',
+                                '.env("PAI_APP", name)\n        .env("LAMP_APP", name)')
+        if path == "sdk/bridge/tests/bridge.rs":
+            text = text.replace("os.environ['PAI_APP'] == os.environ['PAI_APP']",
+                                "os.environ['PAI_APP'] == os.environ['LAMP_APP']")
         if path in {"os/crates/tasks/src/gateway.rs", "os/crates/tasks/src/skill_run.rs"}:
             for key in ("CONTROL_SOCKET", "CONTROL_TOKEN"):
                 text = text.replace(f"PAI_{key}=$PAI_{key}", f"LAMP_{key}=$PAI_{key}")
@@ -192,6 +198,12 @@ class Replay:
         if path in (PRODUCT + "pai-app@.service", PRODUCT + "pai-app-net@.service"):
             text = text.replace("BindReadOnlyPaths=/run/pai-apps:/run/pai-apps",
                                 "BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps")
+        if path == "os/crates/sim/src/keys.rs":
+            for suffix in ("KEY", "URL"):
+                text = text.replace(f'LEGACY_RELAY_{suffix}: &str = "PAI_RELAY_{suffix}"',
+                                    f'LEGACY_RELAY_{suffix}: &str = "LAMP_RELAY_{suffix}"')
+        if path == "os/crates/sim/src/voice.rs":
+            text = text.replace('let old = "PAI_SIM_SPEAKER";', 'let old = "LAMP_SIM_SPEAKER";')
         if path == "os/crates/tasks/src/hermes_config.rs":
             # The old token must be removed from copied .env files too.
             text = text.replace('const PREVIOUS_TOKEN_ENV: &str = "PAI_HERMES_TOKEN";',
@@ -205,6 +217,9 @@ class Replay:
             text = text.replace('"usr/local/lib/lampos"', '"usr/local/lib/pai"')
 
         def replace(m):
+            # The privacy guard must continue to catch both spellings.
+            if path == "os/crates/msgs/tests/lamp_did_stays_home.rs" and m[0].startswith("lamp/"):
+                return m[0]
             # A persisted exit is keyed by the unit at the time of the crash.
             if (path == "os/crates/cloud/src/reports.rs" and m[0].endswith(".service")
                     and re.match(r"@\d+\.json", text[m.end():m.end()+32])):

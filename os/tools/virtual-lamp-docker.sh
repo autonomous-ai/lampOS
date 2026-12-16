@@ -142,7 +142,11 @@ echo "virtual-lamp-docker: try: $0 sim people 1   (someone walks in; also: sim a
 # Phonon, the lamp's own voice on the CPU: a keyless lamp talks with it (docs/simulator-lamp.md). Its model is kept in $LAMPOS_VIRTUAL_HOME/phonon,
 # so only the first start fetches it. Not with a relay key (the real voice speaks) or on a silent run (LAMP_SIM_SPEAKER=silent, nobody listening).
 phonon=yes; if [ -s "$folder/keys/voice-keys.toml" ]; then phonon=no; fi
-speakerarg=(); if [ "${LAMP_SIM_SPEAKER:-}" = silent ]; then phonon=no; speakerarg=(-e LAMP_SIM_SPEAKER=silent); fi
+speakerarg=()
+if [ "${PAI_SIM_SPEAKER-${LAMP_SIM_SPEAKER-}}" = silent ]; then
+  phonon=no
+  speakerarg=(-e PAI_SIM_SPEAKER=silent -e LAMP_SIM_SPEAKER=silent)
+fi
 phononarg=()
 if [ "$phonon" = yes ]; then
   mkdir -p "$folder/phonon" && chmod 700 "$folder/phonon"

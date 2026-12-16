@@ -2,17 +2,17 @@
 
 **How they were made.** Not on a lamp: no lamp publishes `ears/classes` yet
 (#1923). Each case's `.jsonl` files were written by a script in the format
-`lamp-bus record` writes: `ears/classes` every 500 ms, each good for 1.5 s,
+`pai-bus record` writes: `ears/classes` every 500 ms, each good for 1.5 s,
 with a laughter score of 0.9 while someone laughs and 0.02 otherwise;
 `humans/faces/tracked` once a second, one face or none; and `voice/state`,
 kept until replaced. Each `expect.toml` sets the local time of the case's
 first message (`clock`). Re-recording a case on a lamp, with its owner's
 yes, replaces the written one.
 
-**Run** with `lamp-skills test skills/laugh-glance` (or `cargo test
+**Run** with `pai-skills test skills/laugh-glance` (or `cargo test
 -p pai-skills`, which runs every skill's cases).
 
-| Case | What it holds | Result (lamp-skills, #1669) |
+| Case | What it holds | Result (pai-skills, #1669) |
 |---|---|---|
 | `glances-once-at-a-laugh` | A face in view; laughter from 10 to 13 s | Pass: one glance at about 10 s |
 | `once-a-burst-and-not-again-within-five-minutes` | Laughter at 10 s, 14 s and 60 s | Pass: one glance; 14 s and 60 s are within the cooldown |

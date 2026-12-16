@@ -34,6 +34,8 @@ use std::{
 
 /// The prefix of every variable that may hold a key: none of them may reach a part pai-sim starts.
 pub const KEY_VARIABLE_PREFIX: &str = "LAMPOS_VOICE_";
+const LEGACY_RELAY_KEY: &str = "LAMP_RELAY_KEY";
+const LEGACY_RELAY_URL: &str = "LAMP_RELAY_URL";
 
 /// A command for `program` that does not inherit any `LAMPOS_VOICE_*` variable of pai-sim's own environment. EVERY
 /// process pai-sim starts is made with this (a test reads the sources and refuses a bare `Command::new`), so a key given by
@@ -46,6 +48,8 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
         if name.as_bytes().starts_with(KEY_VARIABLE_PREFIX.as_bytes())
             || name == RELAY_KEY_VARIABLE
             || name == RELAY_URL_VARIABLE
+            || name == LEGACY_RELAY_KEY
+            || name == LEGACY_RELAY_URL
         {
             command.env_remove(&name);
         }
@@ -1024,6 +1028,10 @@ mod tests {
             .env("LSM_KEYS_PROBE_OUT", &out)
             .env("LAMPOS_VOICE_GEMINI_KEY", "test-key-not-real-fence")
             .env("LAMPOS_VOICE_OTHER", "test-other-not-real-fence")
+            .env(LEGACY_RELAY_KEY, "test-legacy-relay")
+            .env(LEGACY_RELAY_URL, "test-legacy-url")
+            .env(RELAY_KEY_VARIABLE, "test-current-relay")
+            .env(RELAY_URL_VARIABLE, "test-current-url")
             .env("SOME_OTHER_NAME", "stays")
             .status()
             .unwrap();
@@ -1037,6 +1045,10 @@ mod tests {
             "LAMPOS_VOICE_",
             "test-key-not-real-fence",
             "test-other-not-real-fence",
+            LEGACY_RELAY_KEY,
+            LEGACY_RELAY_URL,
+            RELAY_KEY_VARIABLE,
+            RELAY_URL_VARIABLE,
         ] {
             assert!(!seen.contains(gone), "{gone} reached a part:\n{seen}");
         }

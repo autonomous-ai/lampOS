@@ -839,7 +839,7 @@ def _carry(near: socket.socket, lamp_at: tuple[str, int]) -> None:
 def _think_fast(lamp: client.Lamp) -> tuple[str, str]:
     """Whether think fast runs on the robot, by its socket (the RC1 developer's run: "no such
     socket" was found only by asking it a question). A request without a prompt asks nothing of
-    the model: lamp-tasks' think socket refuses it ("invalid_request"), and the bridge says "no
+    the model: pai-tasks' think socket refuses it ("invalid_request"), and the bridge says "no
     such socket" when that isn't there."""
     if "think/fast" not in lamp.services():
         return "think fast: this robot's bridge has none", ""
@@ -1067,8 +1067,8 @@ def _sim(args: argparse.Namespace) -> int:
         sim_senses.ears_and_light(bridge)
     # A robot's ears, there from the start: a program listening for claps hears the first one
     # published (pai pub ears/sudden); on a topic the publish made, it was gone before the listener.
-    bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
-    bridge.add_topic("room/stood_up", "lamp_msgs/StoodUp", kind="event")  # See you's first leave, too
+    bridge.add_topic("ears/sudden", "pai_msgs/SuddenSound", kind="event")
+    bridge.add_topic("room/stood_up", "pai_msgs/StoodUp", kind="event")  # See you's first leave, too
     # What pai mirror opens: Mirror, the kit's own unless --mirror, so it shows the robot in 3D (the
     # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
     bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else testing.mirror_pages()), _SIM_PAGE

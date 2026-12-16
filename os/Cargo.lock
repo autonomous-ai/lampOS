@@ -3675,6 +3675,7 @@ dependencies = [
  "objc2-avf-audio",
  "objc2-foundation",
  "pai-bus",
+ "pai-env",
  "pai-eyes",
  "pai-ipc",
  "pai-msgs",

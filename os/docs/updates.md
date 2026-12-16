@@ -896,6 +896,8 @@ workflow change.
 
 ## On the lamp
 
+A change to `/etc/asound.conf` restarts the voice service belonging to the installed target. The same identity is used to skip a restart if the file was left unchanged. Body retry messages name the actual unit on either generation. Before switching, the updater runs the matching skills executable in each build folder (`lamp-skills` or `pai-skills`). A missing candidate executable blocks the switch.
+
 The updater watches both `lamp-` and `pai-` services under the same health part names. It checks the installed target before querying voice or starting newly enabled services. A completed setup can keep serving the phone only when its completion marker, unit and loaded systemd properties match the installed generation. Unknown overrides retain the ordinary restart and health checks. Systemd may report both setup names in either order only when the old name links directly to the new one. The updater also checks drop-ins under both names and prefixes.
 
 ### One round
@@ -1573,19 +1575,26 @@ host name, bus `LAMP_BUS_ROOT` or `/run/lampos-bus`.
 
 The unit is [`deploy/units/lamp-update.service`](../deploy/units/lamp-update.service),
 and on a product lamp [`deploy/product/lamp-update.service`](../deploy/product/lamp-update.service):
-root (it writes `/opt/pai` and `/etc/systemd/system` and restarts
-units), `ProtectSystem=strict` with only those two, the product skills'
-folder (`-/var/lib/pai/skills`), the bus and its records writable, and
-on the product also pai-skills' state (`-/var/lib/pai-skills-state`).
-It runs with `Nice=10` and idle I/O, and is not part of `pai.target`.
-No round switches this unit (`round::OWN_UNIT`), so a lamp's round runs
-in the sandbox its image installed: on the shipped lamps, 7071's, which
-has today's lines. What a round needs written outside it goes through a
-one-shot unit of its own, as the settings writer's (below) and
-`lamp-update-apply.service` do. Widening this line never reaches a lamp
-already in a home. A test pins the product unit's sandbox to 7071's and
-each folder a round writes itself to inside it (`own_unit_line_tests` in
-`main.rs`, #4540). The feed changes through a drop-in beside this unit that moves a lamp on the
+the updater runs as root with `Nice=10`, idle I/O and `ProtectSystem=strict`.
+It stays outside the product target. The installed 7071 product unit keeps
+its original grants for `/opt/lampOS`, `/etc/systemd/system`, the old skills
+and skills state folders, the old bus and its own records. No ordinary round
+replaces that unit. The settings writer and `lamp-update-apply.service`
+still handle writes outside the updater's sandbox.
+
+The offline rename job holds the update lock independently of the updater.
+It checks that each new writable directory exists without symlinks and
+publishes `lamp-update.service.d/90-pai-product.conf` last in the unit
+transaction. This adds only `/opt/pai`, `/var/lib/pai/skills` and
+`/var/lib/pai-skills-state`. The optional path prefixes let the updater
+start for recovery even if product storage is missing. Reversal withdraws
+the drop-in first. Before releasing the barrier in either direction, the job
+reloads systemd and restarts the updater to replace its mount namespace.
+A failed restart keeps the barrier up. The base unit and recovery units
+retain their installed bytes. The sandbox tests in `own_unit_line_tests`
+check the original and effective grants.
+
+The feed changes through a drop-in beside this unit that moves a lamp on the
 GitHub stable feed to the CDN feed, its `ExecStart` otherwise the same and
 the unit file untouched ("Moving a lamp to the CDN feed", above).
 
@@ -3010,10 +3019,11 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   `/run` (for the tmpfiles) and `/usr/local/libexec`, the update key
   read-only, no network.
 - **Head pins follow their readers (#2948).** The product unit `pai-controls.service`
-  reads `/etc/pai/controls/controls-pins.json`. The updater’s compatibility
-  check in `head_touch.rs` still names `lamp-controls.service`, `lamp-voice.service`,
-  `lamp-expression.service` and `lamp-body.service`. The following rules
-  describe that older layout. When the signed settings carry
+  reads `/etc/pai/controls/controls-pins.json`. The updater selects the matching
+  layout in `head_touch.rs` from the Controls unit. For `pai-controls.service`
+  it checks `pai-voice.service`, `pai-expression.service` and `pai-body.service`
+  with `PAI_HEAD_TOUCH`, `PAI_PRIVACY_CONTROLS` and `PAI_BUS_ROOT` (default
+  `/run/pai-bus`). The following example uses the older `lamp-controls.service` layout. When the signed settings carry
   `/etc/lampOS/controls/controls-pins.json` and Controls actually reads that
   path, build-owned pins keep
   `legacy_head: true` with old Voice and Expression units. Only the complete
@@ -4482,6 +4492,8 @@ Health reads the same hardware choices when it starts. Install a robot profile
 before starting the product. A condition does not stop a running service.
 
 ## Private verification for the product rename
+
+The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. Because both Store consumers default to on, migration stops on legacy `LAMP_SKILLS_STORE=off`, conflicting declarations or an unrecognized switch file. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
 The offline copy and verification routines in `crates/update/src/migration`
 are library code. They do not yet change a running update. They require stopped

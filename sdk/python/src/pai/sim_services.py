@@ -238,4 +238,4 @@ class SimServices:
         with self._lock:
             if self._pushed.pop(name, None) is None:
                 return {"ok": False, "error": f"no skill {name} was pushed from the developer kit"}
-        return {"ok": True, "said": f"removed {name}: a running lamp-skills lets it go within 2 s"}
+        return {"ok": True, "said": f"removed {name}: a running pai-skills lets it go within 2 s"}

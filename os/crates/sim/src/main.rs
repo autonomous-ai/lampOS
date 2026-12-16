@@ -60,7 +60,7 @@ fn main() {
     }
     // `voice-keys`: which of the developer's voice keys are set, and from where; no lamp folder, never a value.
     if args.get(1).map(String::as_str) == Some("voice-keys") && args.len() == 2 {
-        let (text, code) = pai_sim::keys::report(&|name| std::env::var_os(name));
+        let (text, code) = pai_sim::keys::report(&|name| pai_env::var_os(name));
         if code == 0 {
             print!("{text}");
         } else {
@@ -70,7 +70,7 @@ fn main() {
     }
     // `keys`: the voice keys file, from a hidden prompt (key_store.rs); `keys` alone is `voice-keys`. Never a value in any output.
     if args.get(1).map(String::as_str) == Some("keys") {
-        let environment = |name: &str| std::env::var_os(name);
+        let environment = |name: &str| pai_env::var_os(name);
         if args.len() == 2 {
             let (text, code) = pai_sim::keys::report(&environment);
             if code == 0 {
@@ -291,7 +291,7 @@ fn servo(dir: &Path) -> std::io::Result<()> {
 fn found_bus(counts: &pai_sim::servo::Counts) -> std::io::Result<Bus> {
     // The limits the servos store: a real lamp's spans around this body's home unless `PAI_SIM_SERVO_RANGES` says (README).
     let ranges = pai_sim::servo::stored_ranges_from(
-        std::env::var("PAI_SIM_SERVO_RANGES").ok().as_deref(),
+        pai_env::var("PAI_SIM_SERVO_RANGES").ok().as_deref(),
         counts,
     )
     .map_err(std::io::Error::other)?;
@@ -302,7 +302,7 @@ fn found_bus(counts: &pai_sim::servo::Counts) -> std::io::Result<Bus> {
 fn body_counts() -> std::io::Result<pai_sim::servo::Counts> {
     let args: Vec<String> = std::env::args().collect();
     pai_sim::servo::counts_for(
-        std::env::var("PAI_SIM_ARM").ok().as_deref(),
+        pai_env::var("PAI_SIM_ARM").ok().as_deref(),
         pai_sim::mujoco::asked(&args),
     )
     .map_err(std::io::Error::other)
@@ -426,7 +426,7 @@ impl VoicePlan {
         // product unit tells it, and its conversation thread is kept in the same folder, so a restart finds both.
         // With `--full`, pai-sim runs pai-memory itself (kit_parts.rs).
         let outside = |name: &str| {
-            std::env::var_os(name)
+            pai_env::var_os(name)
                 .filter(|s| !s.is_empty())
                 .map(PathBuf::from)
         };
@@ -548,7 +548,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--agent`: the real agent (agent.rs), or why not, before anything starts.
     let mut agent = None;
     if pai_sim::agent::wanted(args) {
-        match pai_sim::agent::plan(&bin, &|name| std::env::var_os(name)) {
+        match pai_sim::agent::plan(&bin, &|name| pai_env::var_os(name)) {
             Ok(plan) => agent = Some(plan),
             Err(why) => eprintln!("pai-sim: --agent: {why}; the stand-in answers instead"),
         }
@@ -556,8 +556,8 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // The relay key is in use (the real agent, or the voice's second route on it): ask the relay once, off to the side, and say in one
     // line if it refuses the key, is out of quota or does not answer. Never delays the start.
     if agent.is_some() || args.iter().any(|a| a == "--real-voice=second") {
-        let keys = pai_sim::keys::path_from(&|name| std::env::var_os(name))
-            .and_then(|file| pai_sim::keys::load(&|name| std::env::var_os(name), Some(&file)).ok());
+        let keys = pai_sim::keys::path_from(&|name| pai_env::var_os(name))
+            .and_then(|file| pai_sim::keys::load(&|name| pai_env::var_os(name), Some(&file)).ok());
         let relay = keys.filter(|keys| {
             agent.is_some()
                 || matches!(
@@ -628,7 +628,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let mut _eyes = None;
     let (mut real_voice, mut voice_plan) = if pai_sim::real_voice::wanted(args) {
         pai_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
-        let environment = |name: &str| std::env::var_os(name);
+        let environment = |name: &str| pai_env::var_os(name);
         let file = pai_sim::keys::path_from(&environment);
         let keys =
             pai_sim::keys::load(&environment, file.as_deref()).map_err(std::io::Error::other)?;
@@ -656,7 +656,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             let speaker = if page_audio || pai_sim::voice::silent() {
                 pai_sim::bus_speaker::DEVICE.to_owned()
             } else {
-                std::env::var(pai_sim::real_voice::SPEAKER_ENVIRONMENT)
+                pai_env::var(pai_sim::real_voice::SPEAKER_ENVIRONMENT)
                     .unwrap_or_else(|_| "default".to_owned())
             };
             // The keys' one folder: in memory-backed storage when there is any, and said when not.
@@ -1042,7 +1042,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
     // The real voice's speaker on the bus (`PAI_SIM_VOICE_SPEAKER=bus:speaker1`): pai-sim plays it on the host,
     // subscribed before the voice starts (bus_speaker.rs).
-    let voice_speaker = std::env::var(pai_sim::real_voice::SPEAKER_ENVIRONMENT).ok();
+    let voice_speaker = pai_env::var(pai_sim::real_voice::SPEAKER_ENVIRONMENT).ok();
     if real_voice.is_some()
         && !page_audio
         && (pai_sim::voice::silent() || pai_sim::bus_speaker::wanted(voice_speaker.as_deref()))
@@ -1063,7 +1063,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     if let Some(file) = &kit_wanted_here {
         let _ = std::fs::remove_file(file);
     }
-    let kit_camera = std::env::var_os(pai_sim::eyes::KIT_WANTED_ENVIRONMENT)
+    let kit_camera = pai_env::var_os(pai_sim::eyes::KIT_WANTED_ENVIRONMENT)
         .map(std::path::PathBuf::from)
         .or_else(|| kit_wanted_here.clone());
     // The stand-in eyes (eyes.rs), for every lamp and its whole run: pai-control's camera, the real voice's look and the kit's

@@ -1381,7 +1381,7 @@ impl Run<'_, '_> {
         let forced: Vec<String> = self
             .image_writes
             .iter()
-            .filter_map(|path| image::restarts(path))
+            .filter_map(|path| self.image_restart(path))
             .map(str::to_owned)
             .collect();
         let (changes, rollback_order) = plan(
@@ -1492,14 +1492,16 @@ impl Run<'_, '_> {
         installed: &[Installed],
         carried: &BTreeMap<String, String>,
     ) -> Result<Option<Placing>, Outcome> {
-        let Some(part) = installed
-            .iter()
-            .find(|part| part.program.binary == SKILLS_BINARY)
-        else {
+        let Some(part) = installed.iter().find(|part| {
+            matches!(
+                part.program.binary.as_str(),
+                SKILLS_BINARY | PRODUCT_SKILLS_BINARY
+            )
+        }) else {
             return Ok(None);
         };
         let unit = carried.get(&part.unit).unwrap_or(&part.text);
-        if skills_dir(unit) != product_skills::FOLDER {
+        if skills_dir(unit, &part.program.builds) != product_skills::FOLDER {
             return Ok(None);
         }
         let Some(file) = manifest
@@ -2043,6 +2045,13 @@ impl Run<'_, '_> {
         }
     }
 
+    fn image_restart(&self, path: &str) -> Option<&'static str> {
+        match image::restarts(path) {
+            Some("pai-voice.service") => Some(self.installed_name(VOICE_UNIT, "pai-voice.service")),
+            other => other,
+        }
+    }
+
     /// The units of `changes` restarted only for an image file that was
     /// not written (`missing`): their unit, folder and link the same, and
     /// no written model, setting or image file they read. Not restarted.
@@ -2063,10 +2072,10 @@ impl Run<'_, '_> {
                     && change.link.as_ref().is_none_or(|link| link.old == link.new)
                     && missing
                         .iter()
-                        .any(|path| image::restarts(path) == Some(change.unit.as_str()))
+                        .any(|path| self.image_restart(path) == Some(change.unit.as_str()))
                     && !written.iter().any(|path| {
                         models::reads(&change.before, path)
-                            || image::restarts(path) == Some(change.unit.as_str())
+                            || self.image_restart(path) == Some(change.unit.as_str())
                     })
             })
             .map(|change| change.unit.clone())
@@ -2469,17 +2478,19 @@ impl Run<'_, '_> {
                 let installed = installed_units(self.config).map_err(|error| {
                     Outcome::Failed(format!("the units cannot be read: {error}"))
                 })?;
-                let Some(part) = installed
-                    .into_iter()
-                    .find(|part| part.program.binary == SKILLS_BINARY)
-                else {
+                let Some(part) = installed.into_iter().find(|part| {
+                    matches!(
+                        part.program.binary.as_str(),
+                        SKILLS_BINARY | PRODUCT_SKILLS_BINARY
+                    )
+                }) else {
                     return Ok(());
                 };
                 (part.program.folder(), part.program.folder(), part.text)
             }
             None => return Ok(()),
         };
-        let dir = skills_dir(&unit);
+        let dir = skills_dir(&unit, &new_folder);
         let folder = self.config.on(&dir);
         let staged = self.records.folder().join(STAGED);
         let judged = match placing {
@@ -2513,7 +2524,7 @@ impl Run<'_, '_> {
         old_folder: &str,
         new_folder: &str,
     ) -> Result<(), Outcome> {
-        let binary = |build: &str| self.config.on(build).join(SKILLS_BINARY);
+        let binary = |build: &str| self.config.on(build).join(skills_binary(build));
         let after = match list_skills(&binary(new_folder), judged) {
             Ok(Some(refused)) => refused,
             // Older than `list`, so older than its checks (both came with
@@ -2521,8 +2532,9 @@ impl Run<'_, '_> {
             Ok(None) => return Ok(()),
             Err(why) => {
                 return Err(Outcome::Failed(format!(
-                    "build {}'s lamp-skills cannot list {dir}: {why}; nothing is switched",
-                    manifest.sequence
+                    "build {}'s {} cannot list {dir}: {why}; nothing is switched",
+                    manifest.sequence,
+                    skills_binary(new_folder)
                 )));
             }
         };
@@ -3647,8 +3659,9 @@ impl Run<'_, '_> {
             Err(why) if matches!(unit, BODY_UNIT | "pai-body.service") => why,
             done => return done,
         };
+        let body = unit.trim_end_matches(".service");
         self.say(&format!(
-            "pai-body's restart was refused ({why}); tried once more after {} s, its let-go",
+            "{body}'s restart was refused ({why}); tried once more after {} s, its let-go",
             BODY_LET_GO.as_secs()
         ));
         self.listen(BODY_LET_GO);
@@ -3658,16 +3671,16 @@ impl Run<'_, '_> {
         // body down at start-limit-hit (Twelve's P1 on #7073). Cleared first,
         // the retry spends no more of it than a refused restart did before.
         if let Err(why) = self.world.systemd.reset_failed(unit) {
-            self.say(&format!("pai-body's start count is not reset: {why}"));
+            self.say(&format!("{body}'s start count is not reset: {why}"));
         }
         match self.world.systemd.restart(unit) {
             Ok(()) => {
-                self.say("pai-body's restart tried once more: it stands");
+                self.say(&format!("{body}'s restart tried once more: it stands"));
                 Ok(())
             }
             Err(again) => {
                 self.say(&format!(
-                    "pai-body's restart tried once more: refused again ({again})"
+                    "{body}'s restart tried once more: refused again ({again})"
                 ));
                 Err(format!("{why}; tried once more: {again}"))
             }
@@ -4828,14 +4841,24 @@ fn wants_of(
     // The tools install puts beside this binary, when the build carries
     // them: a folder made before one shipped gets it at the next round, not
     // only at an install (lamp-same-voice on lamp-06c1, 10 Nov).
+    // The install tables use current names. An updater running ahead of
+    // the product switch must still select tools in the installed family.
+    let installed = |name: &str| {
+        if program.binary.starts_with("lamp-")
+            && let Some(part) = name.strip_prefix("pai-")
+        {
+            return format!("lamp-{part}");
+        }
+        name.to_owned()
+    };
     names.extend(
         crate::install::BESIDE
             .iter()
             .chain(crate::install::BESIDE_IF_CARRIED)
-            .filter(|(owner, _)| *owner == program.binary)
+            .filter(|(owner, _)| installed(owner) == program.binary)
             .flat_map(|(_, tools)| tools.iter())
-            .filter(|tool| files.contains_key(**tool))
-            .map(|tool| (*tool).to_owned()),
+            .map(|tool| installed(tool))
+            .filter(|tool| files.contains_key(tool.as_str())),
     );
     if let Ok(entries) = fs::read_dir(config.on(&old_folder)) {
         for entry in entries {
@@ -5274,6 +5297,18 @@ fn add_units(
 /// The skills part, and its binary.
 const SKILLS_PART: &str = "skills";
 const SKILLS_BINARY: &str = "lamp-skills";
+const PRODUCT_SKILLS_BINARY: &str = "pai-skills";
+
+// unit::command validates the binary prefix against the install root.
+// Never fall back to the other generation when the signed file is absent.
+fn skills_binary(folder: &str) -> &'static str {
+    if folder.starts_with(unit::RENAMED) {
+        PRODUCT_SKILLS_BINARY
+    } else {
+        SKILLS_BINARY
+    }
+}
+
 /// Where lamp-skills reads its skills when its unit gives no `--dir`.
 const SKILLS_DIR: &str = "/var/lib/lampOS/skills";
 /// The skills folder as a round would leave it, judged before anything is
@@ -5283,7 +5318,7 @@ const STAGED: &str = "skills-staged";
 const LIST_WITHIN: Duration = Duration::from_secs(30);
 
 /// The folder a lamp-skills unit reads: its `ExecStart=`'s `--dir`.
-fn skills_dir(unit: &str) -> String {
+fn skills_dir(unit: &str, builds: &str) -> String {
     unit.lines()
         .find_map(|line| line.trim().strip_prefix("ExecStart="))
         .and_then(|exec| {
@@ -5291,7 +5326,14 @@ fn skills_dir(unit: &str) -> String {
             words.find(|word| *word == "--dir")?;
             words.next().map(str::to_owned)
         })
-        .unwrap_or_else(|| SKILLS_DIR.to_owned())
+        .unwrap_or_else(|| {
+            if builds.starts_with(unit::RENAMED) {
+                product_skills::FOLDER
+            } else {
+                SKILLS_DIR
+            }
+            .to_owned()
+        })
 }
 
 /// Shared with lamp-skills list --refusals. Free text never exempts a skill.
@@ -5536,31 +5578,61 @@ mod tests {
     /// as install does.
     #[test]
     fn a_round_puts_a_carried_tool_beside_its_part() {
+        check_carried_tools(
+            "/opt/lampOS/voice/",
+            "lamp-voice",
+            "lamp-turn-end",
+            "lamp-same-voice",
+            "lamp-body-measure",
+            "pai-same-voice",
+        );
+        check_carried_tools(
+            "/opt/pai/voice/",
+            "pai-voice",
+            "pai-turn-end",
+            "pai-same-voice",
+            "pai-body-measure",
+            "lamp-same-voice",
+        );
+    }
+
+    fn check_carried_tools(
+        builds: &str,
+        voice: &str,
+        turn: &str,
+        same: &str,
+        unrelated: &str,
+        other_family: &str,
+    ) {
         let folder = tempfile::tempdir().unwrap();
         let build = "a".repeat(64);
-        let old = folder.path().join(format!("opt/lampOS/voice/{build}"));
+        let old = folder
+            .path()
+            .join(builds.trim_start_matches('/'))
+            .join(&build);
         fs::create_dir_all(&old).unwrap();
-        fs::write(old.join("lamp-voice"), "voice 1").unwrap();
-        fs::write(old.join("lamp-turn-end"), "turn-end 1").unwrap();
+        fs::write(old.join(voice), "voice 1").unwrap();
+        fs::write(old.join(turn), "turn-end 1").unwrap();
         let carried = [
-            file("lamp-voice"),
-            file("lamp-turn-end"),
-            file("lamp-same-voice"),
-            file("lamp-body-measure"),
+            file(voice),
+            file(turn),
+            file(same),
+            file(unrelated),
+            file(other_family),
         ];
         let files: BTreeMap<&str, &manifest::File> = carried
             .iter()
             .map(|file| (file.name.as_str(), file))
             .collect();
         let program = Program {
-            builds: "/opt/lampOS/voice/".into(),
+            builds: builds.into(),
             build,
-            binary: "lamp-voice".into(),
+            binary: voice.into(),
             linked: true,
         };
         let wants = wants_of(&config(folder.path()), &files, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, ["lamp-same-voice", "lamp-turn-end", "lamp-voice"]);
+        assert_eq!(names, [same, turn, voice]);
         assert!(
             wants
                 .iter()
@@ -5570,11 +5642,11 @@ mod tests {
         // A build without it still makes the folder, without it.
         let older: BTreeMap<&str, &manifest::File> = files
             .iter()
-            .filter(|(name, _)| **name != "lamp-same-voice")
+            .filter(|(name, _)| **name != same)
             .map(|(name, file)| (*name, *file))
             .collect();
         let wants = wants_of(&config(folder.path()), &older, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, ["lamp-turn-end", "lamp-voice"]);
+        assert_eq!(names, [turn, voice]);
     }
 }

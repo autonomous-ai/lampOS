@@ -57,7 +57,8 @@ Last, it fetches the voice's recorded failure lines that are missing from
 /var/lib/pai/voice/notices, checked against the product's pins; one it
 cannot fetch is said, never a refusal (#2943).
 status prints every lampOS unit: its state, its build and its health.
-start, stop and restart act on lamp-PART.service, or pai.target for lamp.
+start, stop and restart act on pai-PART.service, or pai.target for lamp.
+The updater and its helpers keep lamp-update service names.
 pause says on robot/pause that the lamp is paused: each part that honours it
 does no new work and holds what it has (the body rests); resume undoes it.
 stop lamp pauses first, waits up to 45 s for the voice to say it is

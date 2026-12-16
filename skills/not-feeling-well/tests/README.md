@@ -1,11 +1,11 @@
 # Not feeling well's tests
 
 **How they were made.** Not on a lamp (#1681). The four `quiet_ms` cases
-(#1681's third PR) model each part reporting every second and `lamp/health`
-every 5 s only, its `quiet_ms` worked out as `lamp-health` does. Each case's `.jsonl` files
-were written by a script in the format `lamp-bus record` writes, as Light
-out's were: `lamp/health` every 5 s and at once when its level changes,
-each message good for 15 s (`expires_ms`), as `lamp-health serve` says it
+(#1681's third PR) model each part reporting every second and `robot/health`
+every 5 s only, its `quiet_ms` worked out as `pai-health` does. Each case's `.jsonl` files
+were written by a script in the format `pai-bus record` writes, as Light
+out's were: `robot/health` every 5 s and at once when its level changes,
+each message good for 15 s (`expires_ms`), as `pai-health serve` says it
 ([health.md](../../../os/docs/health.md)); `ok` outside the case's error, and
 `error` ("body: the servo port does not answer") inside it. `voice/state`
 is kept until replaced, `resting` unless the case says otherwise, half a
@@ -14,10 +14,10 @@ second off the health messages so that no two share a time. Each
 the skill keeps still from 22:00 to 08:00. Re-recording a case on a lamp,
 with its owner's yes, replaces the written one.
 
-**Run** with `lamp-skills test skills/not-feeling-well` (or `cargo
+**Run** with `pai-skills test skills/not-feeling-well` (or `cargo
 test -p pai-skills`, which runs every skill's cases).
 
-| Case | What it holds | Result (lamp-skills, #1681) |
+| Case | What it holds | Result (pai-skills, #1681) |
 |---|---|---|
 | `droops-once-an-error-holds-half-a-minute` | From 10:00, `error` from 60 to 300 s | Pass: `sleepy` and a pale breath once at 90 s; given back at 305 s, 10 s (the gap) after the last `error` at 295 s |
 | `quiet-on-a-short-error` | From 10:00, `error` from 60 to 80 s | Pass: nothing |
