@@ -117,6 +117,66 @@ class Carry(unittest.TestCase):
             self.assertEqual((docs / "live.md").read_text(), "pai-tasks /etc/pai/ LAMP_GEMINI_ON_LAMP PAI_CONTROL_TOKEN\n")
             self.assertEqual((docs / "verification/old.md").read_text(), "lamp-tasks /etc/lampOS/ LAMP_GEMINI_ON_LAMP LAMP_CONTROL_TOKEN\n")
 
+    def test_old_stack_keeps_missing_parent_file_for_resolution(self):
+        # The rebuild parent has a rules document the landing never had.
+        rules = self.root / "lampOS/docs/rules.md"
+        rules.parent.mkdir(parents=True)
+        rules.write_text("lamp-skills before\n")
+        binary = self.root / "lampOS/crates/body/src/bin/lamp-body.rs"
+        binary.parent.mkdir(parents=True)
+        (self.root / self.old).rename(binary)
+        self.base = self.commit("old parent")
+        rules.write_text("lamp-skills after\n")
+        skill = self.root / "lampOS/skills/example/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("skill text\n")
+        binary.write_text("lamp-body --feature\n")
+        self.head = self.commit("old stack")
+        preview = self.run_tool()
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("Deleted on landing, modified on branch: os/docs/rules.md", preview.stdout)
+        out = self.root.parent / "review"
+        result = self.run_tool("--accept", preview.stdout.split()[-1], "--out", out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((out / "lampOS").exists())
+        self.assertEqual((out / "skills/example/SKILL.md").read_text(), "skill text\n")
+        self.assertIn("pai-body --feature", (out / self.new).read_text())
+        self.assertEqual((out / "os/docs/rules.md").read_text(), "pai-skills after\n")
+        self.assertEqual(self.git("-C", str(out), "show", ":1:os/docs/rules.md"), "pai-skills before")
+        self.assertEqual(self.git("-C", str(out), "show", ":3:os/docs/rules.md"), "pai-skills after")
+        self.assertIn("DU os/docs/rules.md", self.git("-C", str(out), "status", "--porcelain"))
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_missing_file_is_the_entire_delta(self):
+        self.git("checkout", "-q", "--detach", self.base)
+        (self.root / "removed").write_text("modified")
+        modified = self.commit("modify")
+        self.git("checkout", "-q", "--detach", self.onto)
+        (self.root / "removed").unlink()
+        self.onto = self.commit("delete")
+        self.git("checkout", "-q", "--detach", modified)
+        preview = self.run_tool()
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        out = self.root.parent / "review"
+        result = self.run_tool("--accept", preview.stdout.split()[-1], "--out", out)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((out / "removed").read_text(), "modified")
+        self.assertEqual(self.git("-C", str(out), "status", "--porcelain"), "DU removed")
+
+    def test_refuse_unknown_layout_and_old_to_new_collision(self):
+        legacy = self.root / "lampOS/dev/file"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text("unknown")
+        self.commit("unsupported")
+        self.assertIn("resolve the earlier layout", self.run_tool().stderr)
+        legacy.unlink()
+        for name in ("lampOS/docs/one.md", "os/docs/one.md"):
+            page = self.root / name
+            page.parent.mkdir(parents=True)
+            page.write_text("docs")
+        self.commit("two sources")
+        self.assertIn("multiple sources", self.run_tool().stderr)
+
     def test_colliding_addition_refused(self):
         (self.root / self.new).write_text("unexpected")
         self.commit("collision")
