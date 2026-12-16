@@ -98,12 +98,12 @@ jobs:
           new = md.distribution(owners[0])
           assert new.read_text('top_level.txt').split() == ['lamp']
           assert {e.name: e.value for e in new.entry_points if e.group == 'console_scripts'} == {
-              'lm': 'lamp.cli:main', 'lampctl': 'lamp.cli:main'}
+              'pai': 'lamp.cli:main', 'lm': 'lamp.cli:main', 'lampctl': 'lamp.cli:main'}
           files = {Path(new.locate_file(f)).resolve() for f in new.files}
           assert Path(lamp.__file__).resolve() in files
           assert 'site-packages' in lamp.__file__
           assert not any(str(f).startswith(('lampos/', 'lampkit/')) for f in new.files)
-          print('installed lamp module and lm/lampctl; no SDK namespace or lamp CLI installed')
+          print('installed lamp module and pai/lm/lampctl; no SDK namespace or lamp CLI installed')
           PY
           python -I kit-import-check.py
       - name: Library tests and runnable guide examples, using the installed wheel
