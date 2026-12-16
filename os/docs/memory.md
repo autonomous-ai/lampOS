@@ -1812,14 +1812,14 @@ sentence's end. With `PAI_PRIVATE_ROOM` off, a person's note, rich or not, is
 never told to a turn in a name the eyes hold: that turn is told the room's; the lamp's own lines to its
 owner keep the owner's ("Second route context scope"; S5).
 With `"habits":true` (sent by the voice with the Days client,
-#9425), a known person's own session note also holds up to 3
+#9425), the owner's own session note also holds up to 3
 of their cited nightly patterns (each seen on at least two days, at most 300
 bytes, never one naming health, money or another person, "they"/"their"
 or a capitalised name such as "Linh" included, even a place like
 "Saltmarsh": safety over recall) in its own
 `"habits"` field, and the voice tells them after the person's rules as a
 hint: used to fit answers and suggestions, never said as noticed, never an
-order. Every known person gets their own; the room and a guest none.
+order. The voice sends `habits:true` only on the lamp owner's own open (Days itself answers any known person who asks); no other person, the room or a guest gets habits.
 Profile lines are not repeated there (already told as preferences). A
 forget of any cite takes the pattern from the next note. Absent,
 the note is unchanged byte for byte; an older memory refuses it
@@ -1927,6 +1927,67 @@ night alone, and the note's bytes and turns need their own. Off, no summary
 op is sent and the night runs as before; with the note switch off, every
 note is byte for byte as before. Rules and limits:
 [memory-days.md](memory-days.md), "Nightly summaries".
+
+### Habits over nights (knowledge)
+
+#9425, no switch of its own: it rides on `PAI_MEMORY_NIGHTLY_PATTERNS`
+(on in the product), for the lamp's owner only (`person::owner_ids`; no
+owner, none). A habit's evidence builds up night after night, in the same
+nightly call (no call or token added). The owner's day prepare is sent
+`knowledge:true`, so `existing` also lists up to 16 of their live
+patterns (`nightly::KNOWN_PATTERNS`, most recently used first, each with
+its `days` as a count and its newest day as `last`, so a long habit's day
+list never crowds the records out of the 64 KiB input), and the prompt adds `nightly_prompt::KNOWLEDGE_RULE`: a
+pattern shown again is given again citing its id and this day's record ids.
+
+The grow check in `nightly_apply` is structural only, with no word
+matching (`nightly::Apply::grow`): exactly one cite is a live pattern of
+the person's that this job's `existing` listed; every other cite is one of
+the job's own records (that day's, still there, not forget marked) said or
+kept as the person, not a guest's line in their record (`lamp_words`); and
+the pattern's own text, re-checked at each grow, names no health,
+medicine or money (`nightly::private`, unless every record is a kept
+thing) and no other person (`sensitive::sensitive_text`), else
+`private_kind`; two live patterns cited in one item is `shape`, and with
+patterns off every item is `off`. Then every cited record becomes the
+pattern's source (`INSERT OR IGNORE`), always, with no cap, so a forget of
+any record of any day it counted takes it; it is used now and the day joins
+its `detail.days`. It counts as an accepted pattern with its own id. Its
+day already there, the records are still linked and the answer is
+`restates`. What bounds the sources is what already bounds the records:
+only the person's own records of the job's day are linked (7 an item, at
+most a batch's 128), and exchanges expire at 30 days with their links, so
+a habit holds at most the cited records of its last 30 days (about 210 at
+one item of 7 a night; kept things, which never expire, are the person's
+own and few). The queries that read a pattern's sources go by
+`sources`' primary key (`child`) or its `sources_parent` index: the note's
+count (`days::note_habits`), the forget walk (`nightly::with_doomed`) and
+the fade check; a prepare's `existing` reads none. Known limit: the cites are not checked for
+relatedness (no word matching, #10529), so an unrelated own record of the
+day cited with the pattern adds that day and keeps the habit told.
+It is never written again as a new row, and a cite of another person's
+pattern is an `unknown_source`. A forget of any record it gained takes it
+(`nightly::with_doomed`), as for its first cites; a record forgotten
+before the apply adds no day (`forgotten`). Exchanges expire at 30 days
+and their `sources` links with them, so without this a habit older than a
+month fell under the note's two-source bar.
+
+Told at session open as before (memory-days.md, "Habits in a person's
+note"), owner only, never spoken, listed or treated as an order. A habit
+whose newest day is more than 28 days old (`days::HABIT_QUIET_DAYS`) is
+not told; grown on a new day it is told again; unused for 90 days it is
+deleted (`nightly::FADE_DAYS`). Patterns off: no `knowledge` is sent and the
+prepare, the prompt and the apply are as before, byte for byte. An older
+pai-memory refuses the field (`bad_request`), so the voice and the memory
+ship together. Tests: `nightly::tests::a_live_pattern_grows_only_from_a_cited_record_of_the_day`,
+`a_restart_mid_night_grows_a_pattern_once`, `a_private_pattern_never_grows`,
+`a_pattern_grows_only_from_its_own_persons_lines`,
+`a_forgotten_record_adds_no_day`,
+`a_quiet_habit_is_not_told_and_comes_back_when_seen_again`,
+`a_habit_past_sixteen_sources_keeps_linking_and_a_late_forget_takes_it`,
+`grown_sources_keep_a_habit_told_after_its_first_exchanges_expire`,
+`with_patterns_off_nothing_is_listed_or_grows`; the voice's
+`nightly_tests::knowledge_goes_only_to_the_owners_day_with_patterns_on`.
 
 ### Nightly settle
 
@@ -4918,7 +4979,9 @@ night away).
   someone sits quietly at the desk (a marked hook in `nightly.rs`), and
   this switch is on in the product (#9674) with that gate unwired. Off,
   byte for byte as before.
-- **What is sent:** `nightly_prepare {person, day, after_id}`; the
+- **What is sent:** `nightly_prepare {person, day, after_id}` (with
+  `knowledge:true` for the owner's days while patterns are on, "Habits over
+  nights"); the
   prepared `input` goes to the relay's DeepSeek (thinking off, the client
   the voice's replies use) as quoted data after the prompt in
   `nightly_prompt.rs` (the contract's lenient schema; only what the person

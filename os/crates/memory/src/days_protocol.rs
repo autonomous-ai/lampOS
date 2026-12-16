@@ -233,7 +233,8 @@ enum Extra {
         #[serde(default)]
         rich: bool,
         /// The voice's the habits note (#9425, off unless set): a
-        /// known person's own note also holds their habits, `"habits"`
+        /// the owner's own note (the voice asks only on the owner's open)
+        /// also holds their habits, `"habits"`
         /// (`Days::session_open_habits`). Absent, as before; an older
         /// memory refuses the field.
         #[serde(default)]
@@ -359,6 +360,10 @@ enum Extra {
         /// Settle (#9682): the similar older items given too; off unless sent.
         #[serde(default)]
         settle: bool,
+        /// Knowledge (#9425): the person's live patterns given too, so the
+        /// apply may grow one; off unless sent.
+        #[serde(default)]
+        knowledge: bool,
     },
     /// Nightly pass B: the model's proposal, each item checked alone
     /// (`Days::nightly_apply`). `patterns`, `feelings` and `settle` are off
@@ -1573,7 +1578,8 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             day,
             after_id,
             settle,
-        } => match store.nightly_prepare(&one(person)?, &day, after_id, settle)? {
+            knowledge,
+        } => match store.nightly_prepare(&one(person)?, &day, after_id, settle, knowledge)? {
             Some(input) => json!({"ok":true,"input":input}),
             None => json!({"ok":true,"reason":"nothing"}),
         },

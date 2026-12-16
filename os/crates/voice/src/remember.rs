@@ -2944,6 +2944,16 @@ fn nightly_summary_field(open: &mut Value, person: bool, on: bool) {
     }
 }
 
+/// A session open asks for the person's habits (#9425) only when `on`, and
+/// only for the lamp's owner (`person` one of `owners`,
+/// `person::owner_ids`): a guest, another known person, the room, or any
+/// person on a lamp with no owner is left as it was.
+fn habits_field(open: &mut Value, person: Option<&str>, on: bool, owners: &[String]) {
+    if on && person.is_some_and(|person| owners.iter().any(|owner| owner == person)) {
+        open["habits"] = json!(true);
+    }
+}
+
 /// A whole number of bytes, with the Days client (off unless set, 640 in
 /// the product, #9674): a person's open that asks for their nightly summary
 /// ([`NOTE_NIGHTLY_SUMMARY_ENVIRONMENT`]) also asks for it cut to at most
@@ -2998,7 +3008,7 @@ pub fn switch_note_rich(on: bool, bytes: u64) -> bool {
     *NOTE_RICH.get_or_init(|| on)
 }
 
-/// With the Days memory (#9425): a known person's own session open asks Days
+/// With the Days memory (#9425): the owner's own session open asks Days
 /// for their habits (`"habits":true`), the nightly patterns seen on several
 /// days, and the note tells them after the person's rules ([`habits_note`]) as
 /// a hint for how to treat them. An older Days refuses the field
@@ -15838,9 +15848,9 @@ impl DaysClient {
         if rich > 0 {
             open["rich"] = json!(true);
         }
-        // Their habits (#9425): only a known person's own open asks.
+        // Their habits (#9425): only the owner's own open asks.
         if person.is_some() && self.habits.load(Ordering::Acquire) {
-            open["habits"] = json!(true);
+            habits_field(&mut open, person, true, &crate::person::owner_ids());
         }
         nightly_summary_field(&mut open, person.is_some(), note_nightly_summary_on());
         about_most_field(&mut open, NOTE_ABOUT_MOST.get().copied().flatten());
@@ -30266,6 +30276,28 @@ mod tests {
         let mut asked = open(true);
         nightly_summary_field(&mut asked, true, true);
         assert_eq!(asked["nightly_summary"], true);
+    }
+
+    /// #9425: only the owner's own open asks for their habits, and only
+    /// when on; a guest, another known person, the room and a lamp with no
+    /// owner are left as they were.
+    #[test]
+    fn only_the_owners_open_asks_for_their_habits() {
+        let open = json!({"op":"session_open","session":"s","max_bytes":NOTE_BYTES});
+        let owners = ["p-0123456789abcdef".to_owned()];
+        for (person, on, owners) in [
+            (Some("p-0123456789abcdef"), false, &owners[..]),
+            (Some("p-fedcba9876543210"), true, &owners[..]),
+            (None, true, &owners[..]),
+            (Some("p-0123456789abcdef"), true, &[][..]),
+        ] {
+            let mut asked = open.clone();
+            habits_field(&mut asked, person, on, owners);
+            assert_eq!(asked, open, "{person:?} {on}");
+        }
+        let mut asked = open.clone();
+        habits_field(&mut asked, Some("p-0123456789abcdef"), true, &owners);
+        assert_eq!(asked["habits"], true);
     }
 
     /// `PAI_MEMORY_NOTE_ABOUT_MOST`: only an open asking for the nightly

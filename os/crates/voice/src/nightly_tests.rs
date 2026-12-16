@@ -35,6 +35,8 @@ struct FakeLamp {
     heard: Arc<Mutex<Vec<(String, u64)>>>,
     /// Who the eyes see at the lamp.
     person: Arc<Mutex<Option<String>>>,
+    /// The owner's memory ids.
+    owners: Arc<Mutex<Vec<String>>>,
 }
 impl FakeLamp {
     fn hearing(people: &[(&str, u64)]) -> Self {
@@ -62,6 +64,9 @@ impl Lamp for FakeLamp {
     }
     fn at_lamp(&self) -> Option<String> {
         self.person.lock().unwrap().clone()
+    }
+    fn owners(&self) -> Vec<String> {
+        self.owners.lock().unwrap().clone()
     }
 }
 
@@ -696,6 +701,45 @@ fn settle_passes_to_prepare_and_apply_and_shapes_the_prompt() {
     let system = &asked.lock().unwrap()[0].0;
     assert!(system.contains("\"settle\"") && system.contains("\"retire\""));
     assert!(!crate::nightly_prompt::system(Switches::default()).contains("\"settle\""));
+}
+
+/// #9425: `knowledge:true` and the rule that asks for a pattern seen again
+/// go only with patterns on and only for the owner's day; anything else
+/// prepares and asks as before, byte for byte.
+#[test]
+fn knowledge_goes_only_to_the_owners_day_with_patterns_on() {
+    let patterns = Switches {
+        patterns: true,
+        ..Switches::default()
+    };
+    for (switches, owner, knowing) in [
+        (patterns, ANNA, true),
+        (patterns, BINH, false),
+        (Switches::default(), ANNA, false),
+    ] {
+        let memory = FakeMemory::with(vec![input(ANNA, "n1", 1, 2, false)]);
+        let model = FakeModel::answering(PROPOSAL);
+        let asked = model.asked.clone();
+        let lamp = anna_yesterday();
+        *lamp.owners.lock().unwrap() = vec![owner.to_owned()];
+        let (mut night, _) = night(memory.clone(), lamp, model, NIGHT_MS);
+        night.switches = switches;
+        assert!(matches!(night.step(), Step::Applied(_)));
+        let prepared = &memory.prepared()[0];
+        let system = asked.lock().unwrap()[0].0.clone();
+        if knowing {
+            assert_eq!(prepared["knowledge"], true);
+            assert!(system.ends_with(crate::nightly_prompt::KNOWLEDGE_RULE));
+        } else {
+            assert_eq!(
+                *prepared,
+                prepare_line(ANNA, "2026-10-13", 0, false, false),
+                "{owner}"
+            );
+            assert_eq!(system, crate::nightly_prompt::system(switches));
+        }
+        assert!(memory.applied()[0].get("knowledge").is_none());
+    }
 }
 
 #[test]
