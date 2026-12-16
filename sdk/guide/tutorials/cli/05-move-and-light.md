@@ -10,6 +10,8 @@ skip the motion step. If the robot has no `body/mood`, `pai move` reports that t
 five-joint move is unavailable. Without a ring, skip the light steps. If `light/state`
 never appears, the read times out. Use `pai sim` to try both parts.
 
+With `pai sim`, skip the height checks and run the move below.
+
 Before moving a real lamp, clear the space around it, run `pai doctor` and check for
 100% height in the app. A folded lamp unfolds on its first move. A saved lower height
 still limits the move after it unfolds. See [lesson 3](03-services.md) or use `pai sim`

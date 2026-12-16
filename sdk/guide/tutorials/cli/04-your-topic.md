@@ -39,7 +39,9 @@ It prints:
 
 Find `demo/team` in Mirror's topic list.
 
-For an event, first run `pai echo demo/team_event` in a second terminal. It waits for the topic.
+For an event, open another client terminal. If `pai sim` is running, leave its terminal
+alone. Activate the same environment, set `ROBOT` to the same address and run
+`pai echo demo/team_event`. Leave it waiting for the topic. Return to the first client terminal.
 Publish twice: the first publish makes the topic, and the listener may miss it.
 
 ```sh
