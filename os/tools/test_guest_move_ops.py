@@ -334,6 +334,53 @@ pai-unrelated.slice loaded active active Other
                 host.active_slices()
             self.assertIsNone(host.sample_slices())
 
+    @patch.object(host, "active_slices", return_value=["pai.slice", "pai-parts.slice"])
+    def test_nested_slice_members_and_absent_vs_empty(self, active):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "cgroup.controllers").touch()
+            tree = root / "pai.slice"
+            parts = tree / "pai-parts.slice"
+            unit = parts / "pai-actions.service"
+            unit.mkdir(parents=True)
+            voice = tree / "pai-voice.slice"
+            voice.mkdir()
+            for path in (tree, parts, unit, voice):
+                (path / "cgroup.events").write_text("populated " + ("0" if path == voice else "1"))
+                (path / "cgroup.procs").write_text("31\n17\n" if path == unit else "")
+            rows = host.slice_snapshot(root)
+            self.assertEqual(rows["pai.slice"]["members"], [17, 31])
+            self.assertEqual(rows["pai-parts.slice"]["members"], [17, 31])
+            self.assertEqual(rows["pai-voice.slice"]["members"], [])
+            self.assertIsNone(rows["pai-apps.slice"]["members"])
+            (unit / "cgroup.events").write_text("populated 0")
+            with self.assertRaises(ValueError):
+                host.slice_snapshot(root)
+
+    def test_slice_comparison_requires_same_boot(self):
+        before = dict(boot=NONCE, baseline=21434,
+                      slices={name: dict(active=False, members=None) for name in host.PRODUCT_SLICES})
+        after = deepcopy(before)
+        after["slices"]["pai.slice"] = dict(active=True, members=[])
+        self.assertEqual(list(host.compare_slices(before, after)), ["pai.slice"])
+        after["boot"] = "c" * 32
+        with self.assertRaises(ValueError):
+            host.compare_slices(before, after)
+
+    @patch.object(host.entry, "synthetic", return_value="lamp-f3a7")
+    @patch.object(host.time, "sleep")
+    @patch.object(host.subprocess, "run")
+    @patch.object(host, "slice_snapshot")
+    def test_unsettled_slices_are_not_evidence(self, snapshot, run, sleep, synthetic):
+        run.return_value.stdout = "42 pai-actions.service start running"
+        with self.assertRaisesRegex(ValueError, "jobs still pending"):
+            host.settled_slices()
+        snapshot.assert_not_called()
+        run.return_value.stdout = ""
+        snapshot.side_effect = [{}, {"pai.slice": [12]}]
+        with self.assertRaisesRegex(ValueError, "membership changing"):
+            host.settled_slices()
+
     def test_require_real_reboot_same_disk_and_fixture(self):
         evidence = [[dict(boot=NONCE, stores=PIN, both_agents=True, sequence=21642, syscall="fsync", edge="after"),
                      dict(stage="cut", disk=PIN, offline=True, fresh=True, power_cut=True)],

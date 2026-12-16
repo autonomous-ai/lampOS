@@ -81,3 +81,23 @@ sau khi khởi động lại, trước và sau khi kiểm tra từng người v�
 tác trên #10966 (c7784894423). Danh sách rỗng nghĩa là không có slice nào
 đang hoạt động. Giá trị null nghĩa là không đo được. Riêng trạng thái
 slice chưa chứng minh dịch vụ đang chạy. Kiểm tra riêng nếu slice vẫn còn.
+
+## Kiểm tra khi S1 tự hoàn tác trong cùng lần khởi động
+
+Chỉ trên máy ảo dùng một lần của #10966 có dấu kiểm thử dữ liệu giả, chạy
+`python3 -B guest_move_matrix.py slices` bằng quyền root trước khi chuyển.
+Lưu riêng đầu ra trên máy chủ thành before.json. Nếu S1 tự hoàn tác, chạy
+lại trên chính máy ảo đó trước khi khởi động lại và lưu thành after.json.
+Cần cgroup v2, danh sách công việc systemd trống và hai lần đọc giống nhau
+cách nhau hai giây. Nếu chưa ổn định hoặc thiếu dữ liệu, đọc lại và giữ
+nguyên các dịch vụ. Trên máy chủ chạy
+
+```sh
+python3 -B guest_move_matrix.py compare-slices before.json after.json
+```
+
+Chỉ so sánh cùng bản sao. Lệnh từ chối nếu khác mã khởi động hoặc bản cài
+và in các slice đã thay đổi. Danh sách gồm cả tiến trình trong nhóm con,
+nên một PID có thể xuất hiện ở cả nhóm cha và con. Null là không có nhóm,
+[] là nhóm trống. Giữ kín PID, chỉ báo tên slice, trạng thái và số tiến
+trình. Phép kiểm tra này bổ sung cho lần đo sau khi khởi động lại.

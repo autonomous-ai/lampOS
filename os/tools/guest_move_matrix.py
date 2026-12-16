@@ -6,6 +6,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import time
 
 import guest_cuts as cuts
 import guest_inventory as inventory
@@ -64,6 +65,58 @@ def sample_slices():
         return active_slices()
     except (OSError, ValueError, subprocess.SubprocessError):
         return None  # Diagnostics must not suppress the independent recovery evidence.
+
+
+def slice_members(group):
+    """Include nested service cgroups. An absent slice differs from an empty one."""
+    if not group.exists():
+        return None
+    require(group.is_dir() and not group.is_symlink(), "invalid slice cgroup")
+    pids = {int(pid) for pid in (group / "cgroup.procs").read_text().split()}
+    require(all(pid > 0 for pid in pids), "unreadable member")
+    for child in group.iterdir():
+        if child.is_dir():
+            members = slice_members(child)
+            require(members is not None, "cgroup changed during read")
+            pids.update(members)
+    events = dict(row.split() for row in (group / "cgroup.events").read_text().splitlines())
+    require(events["populated"] == str(int(bool(pids))), "cgroup population changed")
+    return sorted(pids)
+
+
+def slice_snapshot(root):
+    require((root / "cgroup.controllers").is_file(), "requires unified cgroups")
+    active = active_slices()
+    tree = root / "pai.slice"
+    result = {}
+    for name in PRODUCT_SLICES:
+        members = slice_members(tree if name == "pai.slice" else tree / name)
+        result[name] = dict(active=name in active, members=members)
+    return result
+
+
+def settled_slices():
+    require(entry.synthetic() == "lamp-f3a7", "wrong guest")
+    samples = []
+    for index in range(2):
+        if index:
+            time.sleep(2)
+        jobs = subprocess.run(["systemctl", "list-jobs", "--no-legend", "--no-pager"],
+                              capture_output=True, text=True, check=True, timeout=15)
+        require(not jobs.stdout.strip(), "systemd jobs still pending")
+        samples.append(slice_snapshot(Path("/sys/fs/cgroup")))
+    require(samples[0] == samples[1], "slice membership changing")
+    state = entry.read(entry.RECORDS / cuts.STATE)["installed"]
+    require(state["sequence"] in cuts.BASELINES, "expected original installation")
+    return dict(boot=boot(), baseline=state["sequence"], slices=samples[0])
+
+
+def compare_slices(before, after):
+    require(before["baseline"] == after["baseline"] in cuts.BASELINES
+            and before["boot"] == after["boot"] and re.fullmatch("[a-f0-9]{32}", before["boot"]),
+            "different boot or baseline")
+    return {name: dict(before=before["slices"][name], after=after["slices"][name])
+            for name in PRODUCT_SLICES if before["slices"][name] != after["slices"][name]}
 
 
 def verify_people(back):
@@ -188,12 +241,20 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="mode", required=True)
     commands.add_parser("recover")
+    commands.add_parser("slices")
+    compare = commands.add_parser("compare-slices")
+    compare.add_argument("before", type=Path)
+    compare.add_argument("after", type=Path)
     host = commands.add_parser("run")
     for arg in ("plan", "pin", "driver", "folder"):
         host.add_argument(arg)
     host.add_argument("--only")
     args = parser.parse_args()
-    if args.mode == "recover":
+    if args.mode == "slices":
+        print(json.dumps(settled_slices(), sort_keys=True))
+    elif args.mode == "compare-slices":
+        print(json.dumps(compare_slices(entry.read(args.before), entry.read(args.after)), sort_keys=True))
+    elif args.mode == "recover":
         recover()
     else:
         run(entry.read(Path(args.plan)), args.pin, args.driver, Path(args.folder), args.only)

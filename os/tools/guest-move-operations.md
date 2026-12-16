@@ -93,3 +93,24 @@ lists in `recover.json` with the immediate rollback observation on #10966
 (c7784894423). An empty list means none were active. A null sample means
 the observation was unavailable. A slice alone does not establish that a
 product service is running. Investigate persistent slices separately.
+
+## Same-boot S1 rollback diagnostic
+
+For #10966 on the disposable guest only, use the normal synthetic guest
+marker and run `python3 -B guest_move_matrix.py slices` as root before the
+switch. Capture stdout privately on the host as before.json. If S1 reverses
+automatically, repeat on that same guest before reboot as after.json.
+Both reads require unified cgroups, an empty systemd job list and matching
+observations two seconds apart. Retry an unsettled or incomplete read
+without modifying any unit. On the host run
+
+```sh
+python3 -B guest_move_matrix.py compare-slices before.json after.json
+```
+
+Compare only captures from the same clone. The command rejects different
+boot IDs or installed baselines and prints the changed slices. Each member
+list includes descendant services, so a PID can appear in both parent and
+child lists. Null means the cgroup was absent, [] means present but empty.
+Keep numeric PIDs private. Report the slice names, activity and member
+counts. This diagnostic complements the separate reboot observations.
