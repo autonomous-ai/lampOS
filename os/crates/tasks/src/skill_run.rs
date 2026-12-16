@@ -264,7 +264,7 @@ pub const UNFENCED_TEXT: &str = concat!(
     "ulimit -c 0 && ulimit -v 786432 && ulimit -t 30 || { echo \"the script's caps were not set\" >&2; exit 1; }\n",
     "cd \"$1\" || exit 1\n",
     "exec nice -n 10 env -i PATH=\"$SCRIPT_PATH\" HOME=\"$1\" PAI_CONTROL_SOCKET=\"$2\" PYTHONPATH=\"$3\" ",
-    "/bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; export PAI_CONTROL_TOKEN=\"$t\"; ",
+    "/bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; export PAI_CONTROL_TOKEN=\"$t\"; export LAMP_CONTROL_SOCKET=$PAI_CONTROL_SOCKET LAMP_CONTROL_TOKEN=$PAI_CONTROL_TOKEN; ",
     "printf \"started\\n\" >&4 || exit 1; exec 4>&-; exec \"$@\"' run \"$4\" \"$5\"\n",
 );
 
