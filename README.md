@@ -49,8 +49,7 @@ pai doctor                     # check the connection
 
 ## Write your first program
 
-<details open>
-<summary><b>CLI</b></summary>
+From the CLI:
 
 ```sh
 pai say "Hello, world"
@@ -59,12 +58,7 @@ pai fast "Say good morning"    # its quick mind answers
 pai slow "Plan my evening"     # its agent takes the task
 ```
 
-</details>
-
-<details>
-<summary><b>Python</b></summary>
-
-Install the Python SDK:
+In Python, install the SDK:
 
 ```sh
 pip install physical-ai-sdk    # in a virtual environment
@@ -78,12 +72,7 @@ robot.say("Hello, world")
 robot.gesture("nod")
 ```
 
-</details>
-
-<details>
-<summary><b>JavaScript</b></summary>
-
-Install the JavaScript SDK:
+In JavaScript, install the SDK:
 
 ```sh
 npm install @autonomous-ai/physical-ai@0.1.113-rc.3
@@ -97,8 +86,6 @@ await robot.call("voice/say", { text: "Hello, world" });
 await robot.call("body/mood", { gesture: "nod" });
 robot.close();
 ```
-
-</details>
 
 ## Key concepts
 
