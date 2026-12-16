@@ -251,8 +251,8 @@ fn stage_with_space(
     if sequence == 0 || !root.is_absolute() {
         return Err("invalid migration sequence or root".into());
     }
-    // A retry must see the latest personal data. Keep the previous scratch
-    // private and disjoint even if power was lost while retiring it.
+    // A retry must see the latest personal data. Finish interrupted retirement
+    // before a new receipt loses the identity of the withdrawn stores.
     match regular_file::read(&journal_path(root), MAX_RECORD) {
         Ok(bytes) => {
             let previous: Journal =
@@ -263,14 +263,7 @@ fn stage_with_space(
             {
                 return Err("prior migration is not safely reversed".into());
             }
-            let abandoned = scratch(root, previous.sequence);
-            let archive = abandoned.with_file_name(format!(
-                "{STAGE}-withdrawn-{}",
-                crate::manifest::sha256_hex(&bytes)
-            ));
-            if id(&abandoned)?.is_some() {
-                publish(&abandoned, &archive)?;
-            }
+            retire::withdrawn(root, previous.sequence)?;
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return Err("cannot verify prior migration".into()),

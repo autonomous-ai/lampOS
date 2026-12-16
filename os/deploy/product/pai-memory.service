@@ -54,6 +54,8 @@ SyslogIdentifier=pai-memory
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/run/pai-bus
+# A selective forget must also erase this person's retained pre-rename memory.
+ReadWritePaths=-/var/lib/lampos-memory
 ProtectHome=yes
 PrivateTmp=yes
 

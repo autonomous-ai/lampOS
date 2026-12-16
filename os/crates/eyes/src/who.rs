@@ -8,6 +8,7 @@
 //! my face" in one private file on the lamp, and nobody else's: until
 //! someone asks, nobody is recognised. No picture is kept, and no print
 //! leaves the lamp.
+mod retained;
 use crate::picture::{Frame, HEIGHT, Picture, WIDTH};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1616,6 +1617,7 @@ impl People {
     pub fn forget_at(&mut self, name: &str, now_unix_s: u64) -> Result<Forgot> {
         discard_unfinished(&self.path)?;
         let name = name.trim();
+        retained::forget(self, name).map_err(|_| "retained gallery forget failed")?;
         // Their counts not yet scored go too (#1670).
         self.unscored.retain(|counted| !same_name(counted, name));
         self.counted
@@ -1634,7 +1636,8 @@ impl People {
             self.save(&next)?;
             self.people = next;
         }
-        let (aside, unsearched) = forget_set_aside(&self.path, |other, _| same_name(other, name))?;
+        let (aside, unsearched) =
+            forget_set_aside(&self.path, |other, _, _| same_name(other, name))?;
         forgot |= aside;
         if unsearched > 0 {
             // Asked again, it waits from the later word.
@@ -1690,7 +1693,8 @@ impl People {
             );
             self.people = next;
         }
-        let (_, unsearched) = forget_set_aside(&self.path, is_waiting)?;
+        let (_, unsearched) =
+            forget_set_aside(&self.path, |name, added, _| is_waiting(name, added))?;
         if unsearched == 0 {
             keep_pending(&self.path, &[])?;
             eprintln!(
@@ -3710,7 +3714,7 @@ fn holds_nothing(value: &serde_json::Value) -> bool {
 /// Whether any were, and how many set-aside files could not be searched.
 fn forget_set_aside(
     path: &Path,
-    matches: impl Fn(&str, Option<u64>) -> bool,
+    matches: impl Fn(&str, Option<u64>, Option<&str>) -> bool,
 ) -> io::Result<(bool, usize)> {
     let folder = path.parent().unwrap_or(Path::new("/")).join(SET_ASIDE);
     match std::fs::symlink_metadata(&folder) {
@@ -3774,6 +3778,7 @@ fn forget_set_aside(
                         person
                             .get("added_unix_s")
                             .and_then(serde_json::Value::as_u64),
+                        person.get("id").and_then(serde_json::Value::as_str),
                     )
                 })
         });
@@ -3790,7 +3795,11 @@ fn forget_set_aside(
                 continue;
             };
             let had = aliases.len();
-            aliases.retain(|alias| !alias.as_str().is_some_and(|alias| matches(alias, added)));
+            aliases.retain(|alias| {
+                !alias
+                    .as_str()
+                    .is_some_and(|alias| matches(alias, added, None))
+            });
             aliases_gone |= aliases.len() != had;
         }
         if list.len() == before && !aliases_gone {

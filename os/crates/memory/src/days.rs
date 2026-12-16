@@ -2617,12 +2617,8 @@ impl Days {
         let rules = person
             .rules()
             .ok_or_else(|| Error::new("bad_person", "the person has no rules scope"))?;
-        let tx = self.db.transaction()?;
-        let removed = empty(&tx, Some(person), &mut Vec::new())?;
-        let ruled = empty(&tx, Some(&rules), &mut Vec::new())?;
-        tx.execute("DELETE FROM speakers WHERE speaker=?1", [person.as_str()])?;
-        crate::service_records::mark_forgot(&tx, Some(person), self.now)?;
-        tx.commit()?;
+        retained::forget(&self.dir, person, &rules, self.now)?;
+        let (removed, ruled) = erase_person(&mut self.db, person, &rules, self.now)?;
         self.forget_set_aside()?;
         Ok((removed, ruled))
     }
@@ -5117,6 +5113,23 @@ fn role_session(tx: &Transaction<'_>, person: &Person, session: &str, expected: 
             "the role's session is no longer current",
         ))
     }
+}
+
+pub(crate) mod retained;
+
+fn erase_person(
+    db: &mut Connection,
+    person: &Person,
+    rules: &Person,
+    now: u64,
+) -> Result<(u64, u64)> {
+    let tx = db.transaction()?;
+    let removed = empty(&tx, Some(person), &mut Vec::new())?;
+    let ruled = empty(&tx, Some(rules), &mut Vec::new())?;
+    tx.execute("DELETE FROM speakers WHERE speaker=?1", [person.as_str()])?;
+    crate::service_records::mark_forgot(&tx, Some(person), now)?;
+    tx.commit()?;
+    Ok((removed, ruled))
 }
 
 /// Every entry of `person`, or of every person for `None`, erased in the

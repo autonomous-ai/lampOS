@@ -4820,3 +4820,23 @@ waiting for its first trigger are both healthy. The latter requires the
 expected configuration bytes, a loaded and waiting timer, no restarts,
 and zero condition evaluation and start timestamps. A failed condition
 after an actual evaluation still blocks the comparison.
+
+### Forgetting a person after a kept rename
+
+When the old directories exist, the eyes and memory services each erase
+the retained copy first, before reporting success on their live store.
+A face-only removal affects the galleries. A full removal also sends the
+person's ID to memory. The retained gallery follows stable IDs across
+name changes. Memory erases the person's Days data and rules, legacy files,
+tier databases, keys and mirror entries. The product memory unit permits
+writes to the optional old memory directory under its original numeric owner.
+
+A failed retained operation returns an error. Each service can repeat its
+own deletion. The two services do not share a transaction. A changed backup
+no longer matches the original receipt, so automatic restore stays blocked.
+A new switch finishes interrupted retirement of withdrawn copies before
+replacing the receipt. It never gives the services access to those copies.
+
+Run `cargo test --locked -p pai-update --test selective -- --nocapture`
+from `os/` for a synthetic rollback, retry and kept switch. The test reports
+counts and checks the other scopes by keyed digest without logging content.
