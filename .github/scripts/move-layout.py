@@ -269,6 +269,9 @@ def finish(name, text):
         text = text.replace('path.startswith("goals/")', 'path.startswith("team/goals/")')
     if name.startswith("os/tools/guide-parity/"):
         text = text.replace('"showcase/', '"examples/showcase/').replace('DEV / "tutorials"', 'DEV / "guide" / "tutorials"')
+    if name == "os/tools/guide-parity/run.py":
+        text = text.replace('lm deploy sdk/", f"lm deploy {recorded_workspace}/dev/"',
+                            'lm deploy sdk/examples/showcase/", f"lm deploy {recorded_workspace}/dev/showcase/"')
     text = text.replace("sdk/tests/conformance/", "dev/tests/conformance/")
     text = re.sub(r"([0-9a-f]{40}/lampOS[/])sdk/", r"\1dev/", text)
 
