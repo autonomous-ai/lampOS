@@ -2415,7 +2415,7 @@ fn upcoming_told<P: Persistence>(
     told
 }
 
-/// #8632: with `LAMP_OFFLINE_RINGS=on` the voice is told the soonest ring
+/// #8632: with `PAI_OFFLINE_RINGS=on` the voice is told the soonest ring
 /// set and not yet due, for the link's check before it, by its id and time
 /// alone, and again only when it changes. A due one is not it.
 #[test]

@@ -221,14 +221,14 @@ fn waiting_counts_markdown_rows_with_or_without_outer_pipes() {
         .map(|(heading, _)| format!("{heading}\n| Switch | Counted as |\n   |---|---|\n| A | on |"))
         .join("\n");
     for extra in [
-        " | LAMP_EXTRA_WAIT_TEST | until |",
-        "   | LAMP_EXTRA_WAIT_TEST | until |",
-        "LAMP_EXTRA_WAIT_TEST | until",
+        " | PAI_EXTRA_WAIT_TEST | until |",
+        "   | PAI_EXTRA_WAIT_TEST | until |",
+        "PAI_EXTRA_WAIT_TEST | until",
     ] {
         let page = format!("{base}\n{extra}");
         assert_eq!(
             added_waiting(waiting(&base), &waiting(&page)),
-            ["LAMP_EXTRA_WAIT_TEST"]
+            ["PAI_EXTRA_WAIT_TEST"]
         );
     }
 }

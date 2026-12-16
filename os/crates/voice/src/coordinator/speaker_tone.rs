@@ -8,7 +8,7 @@
 //! The speaker check (`crate::speaker_check`, #812): requests taken from
 //! `selftest/speaker/request` and answered on `selftest/speaker` at once,
 //! from the lamp's own last speaking turn; nothing is played for it. Off
-//! unless `LAMP_SELFTEST_SPEAKER=on`. It is a check, not the conversation: a
+//! unless `PAI_SELFTEST_SPEAKER=on`. It is a check, not the conversation: a
 //! request that cannot be read or an answer that cannot be written is said
 //! once in the log and switches the check off for the rest of the service;
 //! the voice goes on.
@@ -19,7 +19,7 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{SpeakerCheck, SpeakerCheckRequest};
 
 /// The switch.
-pub(super) const ENVIRONMENT: &str = "LAMP_SELFTEST_SPEAKER";
+pub(super) const ENVIRONMENT: &str = "PAI_SELFTEST_SPEAKER";
 
 pub(super) struct SpeakerEcho {
     requests: Subscriber,
@@ -51,7 +51,7 @@ impl SpeakerEcho {
         match bus().and_then(|bus| Self::on(&bus)) {
             Ok(check) => Some(check),
             Err(error) => {
-                eprintln!("lamp-voice: the self-test's speaker check is not offered: {error}");
+                eprintln!("pai-voice: the self-test's speaker check is not offered: {error}");
                 None
             }
         }
@@ -104,7 +104,7 @@ impl SpeakerEcho {
         let request = match message.parse::<SpeakerCheckRequest>() {
             Ok(request) => request,
             Err(error) => {
-                eprintln!("lamp-voice: a speaker check request that is not one: {error}");
+                eprintln!("pai-voice: a speaker check request that is not one: {error}");
                 return;
             }
         };
@@ -152,7 +152,7 @@ impl SpeakerEcho {
     fn fail(&mut self, what: &str, error: &io::Error) {
         if !self.off {
             eprintln!(
-                "lamp-voice: the self-test's speaker check is off for this service: {what}: {error}"
+                "pai-voice: the self-test's speaker check is off for this service: {what}: {error}"
             );
         }
         self.off = true;

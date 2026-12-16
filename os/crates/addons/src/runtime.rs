@@ -1,7 +1,7 @@
-//! `lamp-addons serve` (#2530 part 1): reads `addon/proposal` and what the
+//! `pai-addons serve` (#2530 part 1): reads `addon/proposal` and what the
 //! lamp is doing, judges each proposal by [`crate::rules`], and asks the ring
 //! for a kept light ([`crate::carry`]). Every proposal's verdict goes to the
-//! journal, one line each, with why. A kept mood is said to `lamp-mood` as a
+//! journal, one line each, with why. A kept mood is said to `pai-mood` as a
 //! nudge on `mood/nudge`, which it holds inside its own bounds. A say past
 //! the rules is put to the policy on `addon/ask` (#2530 part 2) and kept or
 //! dropped by its answer on `policy/decisions`, `by` `jev`. A kept move is
@@ -26,12 +26,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The product's switch, as `lamp-skills`' (`pai_skills::ADDONS_ENVIRONMENT`).
-pub const ENVIRONMENT: &str = "LAMP_ADDONS";
+/// The product's switch, as `pai-skills`' (`pai_skills::ADDONS_ENVIRONMENT`).
+pub const ENVIRONMENT: &str = "PAI_ADDONS";
 
-/// The body's mood socket, where a gesture is asked (`lamp-skills`' own
+/// The body's mood socket, where a gesture is asked (`pai-skills`' own
 /// `--mood-socket` default).
-pub const BODY_SOCKET: &str = "/run/lampos-body/mood.sock";
+pub const BODY_SOCKET: &str = "/run/pai-body/mood.sock";
 
 /// How long one pass waits for a proposal before reading the lamp again.
 const PASS: Duration = Duration::from_millis(100);
@@ -145,7 +145,7 @@ fn serve_on(
     }
     let mut report = Report::default();
     eprintln!(
-        "lamp-addons: judging addon/proposal; a kept light is asked of the ring at Idle, a kept move of the body"
+        "pai-addons: judging addon/proposal; a kept light is asked of the ring at Idle, a kept move of the body"
     );
     let began = Instant::now();
     while !stop.load(Ordering::Relaxed)
@@ -220,14 +220,14 @@ fn serve_on(
         let proposal: AddonProposal = match message.parse() {
             Ok(proposal) => proposal,
             Err(error) => {
-                eprintln!("lamp-addons: a proposal not read: {error}");
+                eprintln!("pai-addons: a proposal not read: {error}");
                 continue;
             }
         };
-        // Only lamp-skills writes proposals, stamping who made them.
+        // Only pai-skills writes proposals, stamping who made them.
         if message.header.source != "skills" || proposal.check().is_err() {
             eprintln!(
-                "lamp-addons: dropped a proposal from {:?}: not lamp-skills', or not well formed",
+                "pai-addons: dropped a proposal from {:?}: not pai-skills', or not well formed",
                 message.header.source
             );
             report.dropped += 1;
@@ -246,14 +246,14 @@ fn serve_on(
             match asks.publish_json(now_us, &ask) {
                 Ok(_) => {
                     eprintln!(
-                        "lamp-addons: asked the policy about {} say #{}",
+                        "pai-addons: asked the policy about {} say #{}",
                         proposal.addon, proposal.proposal
                     );
                     asked = Some(proposal);
                 }
                 Err(error) => {
                     eprintln!(
-                        "lamp-addons: the ask about #{} not written: {error}",
+                        "pai-addons: the ask about #{} not written: {error}",
                         proposal.proposal
                     );
                     judge.lapsed(u64::MAX);
@@ -303,12 +303,12 @@ fn write(
         && by == "jev"
     {
         eprintln!(
-            "lamp-addons: dropped {} say #{}: {why}",
+            "pai-addons: dropped {} say #{}: {why}",
             proposal.addon, proposal.proposal
         );
     } else if by == "jev" {
         eprintln!(
-            "lamp-addons: kept {} say #{}: {why}",
+            "pai-addons: kept {} say #{}: {why}",
             proposal.addon, proposal.proposal
         );
     }
@@ -327,7 +327,7 @@ fn write(
     };
     if let Err(error) = decisions.publish_json(now_us, &decision) {
         eprintln!(
-            "lamp-addons: the decision on #{} not written: {error}",
+            "pai-addons: the decision on #{} not written: {error}",
             proposal.proposal
         );
     }
@@ -360,7 +360,7 @@ fn decide(
         Verdict::Ask => "asked of the policy".into(),
         Verdict::Dropped(drop) => {
             report.dropped += 1;
-            eprintln!("lamp-addons: dropped {named}: {}", drop.why());
+            eprintln!("pai-addons: dropped {named}: {}", drop.why());
             drop.why().into()
         }
         Verdict::Kept => {
@@ -373,11 +373,11 @@ fn decide(
                     Ok(_) => {
                         report.moves_asked += 1;
                         let why = format!("asked of the body at idle: {gesture}");
-                        eprintln!("lamp-addons: kept {named}: {why}");
+                        eprintln!("pai-addons: kept {named}: {why}");
                         why
                     }
                     Err(error) => {
-                        eprintln!("lamp-addons: kept {named}, not asked: {error}");
+                        eprintln!("pai-addons: kept {named}, not asked: {error}");
                         "kept, but the body was not reached".into()
                     }
                 };
@@ -396,11 +396,11 @@ fn decide(
                                 ""
                             }
                         );
-                        eprintln!("lamp-addons: kept {named}: {why}");
+                        eprintln!("pai-addons: kept {named}: {why}");
                         why
                     }
                     Err(error) => {
-                        eprintln!("lamp-addons: kept {named}, not asked: {error}");
+                        eprintln!("pai-addons: kept {named}, not asked: {error}");
                         "kept, but the ring was not asked".into()
                     }
                 },
@@ -409,19 +409,19 @@ fn decide(
                         Ok(_) => {
                             report.moods_nudged += 1;
                             let why = format!(
-                                "said to lamp-mood for {} s",
+                                "said to pai-mood for {} s",
                                 (nudge.until_us - now_us) / 1_000_000
                             );
-                            eprintln!("lamp-addons: kept {named}: {why}");
+                            eprintln!("pai-addons: kept {named}: {why}");
                             why
                         }
                         Err(error) => {
-                            eprintln!("lamp-addons: kept {named}, not said: {error}");
-                            "kept, but lamp-mood was not told".into()
+                            eprintln!("pai-addons: kept {named}, not said: {error}");
+                            "kept, but pai-mood was not told".into()
                         }
                     },
                     None => {
-                        eprintln!("lamp-addons: kept {named}: nothing to ask");
+                        eprintln!("pai-addons: kept {named}: nothing to ask");
                         "kept; nothing to ask".into()
                     }
                 },

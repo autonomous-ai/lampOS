@@ -1,7 +1,7 @@
 //! #3504 finding N4: on lamp-06c1 the lamp's name was written "Ramon"
 //! (T4), "Edeland" (P7r) and "Hey, mom" (P15p), and on 23 Oct "Elan"; the
 //! lamp called the person by it, and P7r kept "Edeland's dog is called
-//! Moe". With `LAMP_MEMORY_KEEP_HEARD` and lamp-name's hearing of the name
+//! Moe". With `PAI_MEMORY_KEEP_HEARD` and pai-name's hearing of the name
 //! in the line (or the name note given), such an opening word is told to
 //! the model as no name, and the request's line is held without it. Text
 //! alone never decides it: Ramon, Ilan and Elan are people's names too.
@@ -72,7 +72,7 @@ fn the_name_itself_and_common_openers_are_not_taken() {
     }
 }
 
-/// On a line lamp-name heard the name in, a day that opens it is kept, and
+/// On a line pai-name heard the name in, a day that opens it is kept, and
 /// the misheard name is left out.
 #[test]
 fn a_named_line_keeps_its_day_and_loses_only_the_misheard_name() {
@@ -135,7 +135,7 @@ fn the_requests_line_is_held_without_the_word_only_with_the_switch_and_the_name(
     );
 }
 
-/// A line lamp-name did not hear the name in keeps a real name that opens
+/// A line pai-name did not hear the name in keeps a real name that opens
 /// it, word for word; the same line heard with the name loses only it.
 #[test]
 fn an_unnamed_line_keeps_the_name_it_opens_with() {
@@ -273,7 +273,7 @@ fn a_decomposed_greeting_is_passed_over_whole() {
     );
 }
 
-/// A greeting and a person's own name on a line lamp-name did not hear the
+/// A greeting and a person's own name on a line pai-name did not hear the
 /// name in are kept word for word; with the name heard, only the greeting
 /// and the word go.
 #[test]
@@ -307,7 +307,7 @@ fn keep_heard_keeps_the_line_without_the_wake() {
     assert!(kept.contains("my dog is called Moe"), "{kept}");
 }
 
-/// lamp-06c1, 28 Oct (night run): with `LAMP_MEMORY_KEEP_HEARD`, a line
+/// lamp-06c1, 28 Oct (night run): with `PAI_MEMORY_KEEP_HEARD`, a line
 /// that called the lamp by its name as itself was kept with the call
 /// ("They said: Hey, Lamp. …"). The line is now held without it, and the
 /// model is told nothing; a line without the name heard, or with the switch
@@ -371,7 +371,7 @@ fn a_line_that_calls_the_lamp_by_name_is_held_without_the_call() {
 
 /// [`past_the_name_heard_as`] (#8022): on a line that names the lamp, the words past
 /// its name heard as another word, which the made-skill matcher and
-/// `LAMP_MAKE_SKILL_ASKED`'s force both read; on a line that doesn't, or
+/// `PAI_MAKE_SKILL_ASKED`'s force both read; on a line that doesn't, or
 /// one that opens with no call of the lamp, none (its own name: below).
 #[test]
 fn past_the_name_is_the_line_past_the_misheard_name_on_a_named_line() {

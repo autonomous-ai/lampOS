@@ -1,7 +1,7 @@
-//! Offline verification of lamp-voice's certified audio diagnostics (MAIN-021).
+//! Offline verification of pai-voice's certified audio diagnostics (MAIN-021).
 //!
 //! The runtime trace names each diagnostic stream's start identity and finish
-//! receipt. lamp-voice's own certifier checks the completion marker against
+//! receipt. pai-voice's own certifier checks the completion marker against
 //! both; this module then re-hashes every file and checks every length against
 //! that marker. A stream that fails any check is unverified, with its reason;
 //! nothing is adapted from other metadata. Render times are ALSA acceptance on
@@ -84,7 +84,7 @@ impl TargetAudio {
             "render": stream(self.render.as_ref().map(|(s, _)| s)),
             "render_spans": self.render.as_ref().map(|(_, spans)| spans.len()).ok(),
             "capture": stream(self.capture.as_ref()),
-            "scope": "lamp-voice diagnostics; host ALSA times, not acoustic times",
+            "scope": "pai-voice diagnostics; host ALSA times, not acoustic times",
         })
     }
 }

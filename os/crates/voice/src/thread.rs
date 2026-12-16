@@ -57,10 +57,10 @@ const EXCHANGES: usize = 12;
 /// oldest exchanges go, whoever's they were.
 const PEOPLE: usize = 4;
 const PERSON_BYTES: usize = 300;
-const LAMP_BYTES: usize = 400;
+const PAI_BYTES: usize = 400;
 /// The end of what the lamp said that is kept beside it, for whether it
 /// asked ([`Thread::lamp_asked_by_its_end`]): a read-back longer than
-/// [`LAMP_BYTES`] keeps its question here.
+/// [`PAI_BYTES`] keeps its question here.
 const TAIL_BYTES: usize = 160;
 /// What a person said counts as the question to an answer that begins within
 /// this long of it.
@@ -99,7 +99,7 @@ const SAME_EXCHANGE_WITHIN: Duration = Duration::from_millis(250);
 
 /// A running note's lineage and version
 /// ([`crate::conversation_summary`]'s `Note`): the note a turn is told, and
-/// the one an exchange was folded into (`LAMP_HISTORY_AFTER_NOTE`).
+/// the one an exchange was folded into (`PAI_HISTORY_AFTER_NOTE`).
 pub type NoteVersion = (u64, u64);
 
 struct Exchange {
@@ -111,7 +111,7 @@ struct Exchange {
     /// the file: an older build reads the file with `deny_unknown_fields`,
     /// and would drop the whole thread after a rollback (#1505). A thread
     /// read back from the file takes its kept start for it, so after a
-    /// restart a read-back longer than [`LAMP_BYTES`] is known to have
+    /// restart a read-back longer than [`PAI_BYTES`] is known to have
     /// asked only once the lamp speaks again (Fourth on #1499).
     tail: String,
     /// Handed on to the lamp's memory, or not for it to have.
@@ -122,7 +122,7 @@ struct Exchange {
     /// Held by the scope's running note of this lineage, from this version
     /// on: a job that gave it had its note kept ([`Thread::folded`]); never
     /// set as it is given, so a job dropped, failed or forgotten leaves it
-    /// unset. With `LAMP_HISTORY_AFTER_NOTE`, left out of what a turn told
+    /// unset. With `PAI_HISTORY_AFTER_NOTE`, left out of what a turn told
     /// that note, of this version or a later one, is told
     /// ([`Thread::recall_after_note`]). Never kept in the file: the
     /// note lives in this process's memory alone, so a thread read back
@@ -209,7 +209,7 @@ pub struct Thread {
     named: Option<String>,
     /// Whom the newest session was opened for: the only exchanges it is told.
     opened_for: Option<String>,
-    /// With `LAMP_LIVE_SCOPED_SESSION`, each known person a spoken line was
+    /// With `PAI_LIVE_SCOPED_SESSION`, each known person a spoken line was
     /// admitted for in the last two minutes, with their newest such line
     /// ([`Self::admitted`]).
     admitted: Vec<(String, Instant)>,
@@ -244,7 +244,7 @@ pub struct Thread {
     /// after it ([`Self::close_conversation_with`]).
     closed_request: Option<u64>,
     /// A look asked by the route's own call, kept with its question
-    /// (`LAMP_LOOK_KEPT_WITH_ASK`, [`Self::look_asked`]): the asking request,
+    /// (`PAI_LOOK_KEPT_WITH_ASK`, [`Self::look_asked`]): the asking request,
     /// and the look's own request once its turn begins. Its exchange is
     /// handed on with the look's words, at the look's end.
     look: Option<(u64, Option<u64>)>,
@@ -294,9 +294,9 @@ impl Exchange {
 
 /// Which of the room's exchanges a known person's turn is told beside their
 /// own ([`Thread::recent_told_after_note`]). `lines`: those of their
-/// conversation (`LAMP_CONVERSATION_ROOM_LINES_TOLD`, #4339). `lamps`: the
+/// conversation (`PAI_CONVERSATION_ROOM_LINES_TOLD`, #4339). `lamps`: the
 /// lines the lamp began itself, a skill's say, a reminder, task news
-/// (`LAMP_CONVERSATION_LAMP_LINES_TOLD`, #9364), within the same window as
+/// (`PAI_CONVERSATION_LAMP_LINES_TOLD`, #9364), within the same window as
 /// their own, whenever said: aloud to whoever was in the room. Neither:
 /// their own alone.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -351,7 +351,7 @@ pub struct Recent {
     /// was played.
     pub cut: bool,
     /// The functions its turn ran, in the order they ran
-    /// (`LAMP_HISTORY_KEEPS_CALLS`, [`Thread::called`]); none when it called
+    /// (`PAI_HISTORY_KEEPS_CALLS`, [`Thread::called`]); none when it called
     /// nothing.
     pub calls: Vec<KeptCall>,
 }
@@ -568,7 +568,7 @@ impl Thread {
     }
 
     /// A spoken line was admitted for `person`, a memory id
-    /// (`LAMP_LIVE_SCOPED_SESSION`, [`crate::scoped_session`]): for the next
+    /// (`PAI_LIVE_SCOPED_SESSION`, [`crate::scoped_session`]): for the next
     /// two minutes the session is theirs, or the room's while someone else
     /// known has spoken too, and a session opened otherwise is opened again
     /// between turns. Returns whether the session now open is someone
@@ -790,7 +790,7 @@ impl Thread {
             }
             let (mut person, mut lamp) = (String::new(), String::new());
             add(&mut person, &kept.person, PERSON_BYTES);
-            add(&mut lamp, &kept.lamp, LAMP_BYTES);
+            add(&mut lamp, &kept.lamp, PAI_BYTES);
             thread.exchanges.push_back(Exchange {
                 // Never the number of a request this process will make.
                 request: u64::MAX - index as u64,
@@ -1120,7 +1120,7 @@ impl Thread {
         }
         // A look's words go on in the exchange that asked it, as one, when
         // it is still the newest, not handed on, and in the same scope
-        // (`LAMP_LOOK_KEPT_WITH_ASK`): what was asked, "Let me look.", and
+        // (`PAI_LOOK_KEPT_WITH_ASK`): what was asked, "Let me look.", and
         // what the lamp saw.
         let goes_on_in_ask = self.look.is_some_and(|(asking, look)| {
             look == Some(request)
@@ -1134,7 +1134,7 @@ impl Thread {
             self.unsaid = Some(request);
             // Nothing of this answer is kept: said so (#9674's no-answer rows).
             eprintln!(
-                "lamp-voice provider: {}",
+                "pai-voice provider: {}",
                 crate::remember::exchange_lost_text(
                     Some(request),
                     "its answer opened with a function's name",
@@ -1238,7 +1238,7 @@ impl Thread {
                 self.changed = true;
                 return;
             }
-            add(&mut last.lamp, text, LAMP_BYTES);
+            add(&mut last.lamp, text, PAI_BYTES);
             keep_end(&mut last.tail, text, TAIL_BYTES);
             // Scrubbed joined too (Jarvis's P2 on #2137).
             last.lamp = crate::sign_in::scrub_piece(&last.lamp);
@@ -1248,7 +1248,7 @@ impl Thread {
     }
 
     /// Request `request`'s turn ran function `name` with `args` (an empty
-    /// object for none), and it was not refused (`LAMP_HISTORY_KEEPS_CALLS`,
+    /// object for none), and it was not refused (`PAI_HISTORY_KEEPS_CALLS`,
     /// `Engine::keeping_calls`): kept with the request's exchange, so a
     /// later turn is told the call, with those arguments, and the lamp's
     /// words ([`Recent::calls`]). Arguments past [`KEPT_ARGS_BYTES`] are
@@ -1308,7 +1308,7 @@ impl Thread {
     }
 
     /// Request `request`'s line, the room's, kept or corrected a thing in
-    /// `person`'s memory by the one-face rule (`LAMP_PERSON_SCOPE_ONE_FACE`,
+    /// `person`'s memory by the one-face rule (`PAI_PERSON_SCOPE_ONE_FACE`,
     /// [`crate::memory_scope::ScopeLease::take_by_one_face`]): its exchange
     /// is told in their later turns too, as said in the room
     /// ([`Self::recent_with_room_lines`]), so what their memory now holds
@@ -1352,7 +1352,7 @@ impl Thread {
             })
     }
 
-    /// `LAMP_LOOK_KEPT_WITH_ASK`: request `asking`'s spoken turn asked for
+    /// `PAI_LOOK_KEPT_WITH_ASK`: request `asking`'s spoken turn asked for
     /// a look by the route's own call. Its exchange waits, while it is the
     /// newest, for the look's words ([`Self::look_turn`]), and is handed on
     /// with them as one exchange at the look's end ([`Self::finished`]):
@@ -1496,7 +1496,7 @@ impl Thread {
         let said = &crate::sign_in::scrub_piece(said);
         exchange.lamp.clear();
         exchange.tail.clear();
-        add(&mut exchange.lamp, said, LAMP_BYTES);
+        add(&mut exchange.lamp, said, PAI_BYTES);
         keep_end(&mut exchange.tail, said, TAIL_BYTES);
         self.changed = true;
     }
@@ -1648,7 +1648,7 @@ impl Thread {
     /// ended as it was said, not by what is kept of it: its last sentence
     /// ends with `?` or begins as a question does
     /// ([`crate::remarks::lamp_asked`]). A read-back longer
-    /// than [`LAMP_BYTES`] lost its `?`, and Gemini's transcript of the
+    /// than [`PAI_BYTES`] lost its `?`, and Gemini's transcript of the
     /// lamp's words often has none.
     pub fn lamp_asked_by_its_end(&self, request: u64) -> bool {
         self.exchanges
@@ -1716,9 +1716,9 @@ impl Thread {
         self.pending_recent = None;
         self.answered_recent = None;
         // The events a calendar read kept expire with it
-        // (`LAMP_SERVICE_READ_IDS_KEPT`).
+        // (`PAI_SERVICE_READ_IDS_KEPT`).
         crate::service_read_ids::conversation_ended();
-        // A look's asking exchange waits no longer (`LAMP_LOOK_KEPT_WITH_ASK`,
+        // A look's asking exchange waits no longer (`PAI_LOOK_KEPT_WITH_ASK`,
         // Twelve's P2 on #8019): the close drops the look.
         self.look = None;
         self.closed_at = Some(self.closed_at.map_or(now, |closed| closed.max(now)));
@@ -1789,7 +1789,7 @@ impl Thread {
     /// was the lamp's question, and when that answer ended as played), the
     /// conversation's [`GOING_ON_FOR`] counts from that end, not the
     /// exchange's start, when that exchange is the newest: a skill's yes
-    /// awaited after its say-back (`LAMP_SKILL_YES_CARRY`, #7148, as #6749
+    /// awaited after its say-back (`PAI_SKILL_YES_CARRY`, #7148, as #6749
     /// C's thread window). Any newer exchange is judged as before.
     pub fn going_on_asked(
         &self,
@@ -1872,7 +1872,7 @@ impl Thread {
     /// or a Stop cut last ([`Self::heard_only`]): its kept words,
     /// [`crate::said_as_heard::CUT`] for none, empty for a private one.
     /// `None` for any other request. What a held face rename reads to tell a
-    /// question cut before its name was heard (`LAMP_NAME_LEARN_FIX`, #7331).
+    /// question cut before its name was heard (`PAI_NAME_LEARN_FIX`, #7331).
     pub fn cut_played(&self, request: u64) -> Option<String> {
         (self.cut == Some(request)).then(|| {
             self.exchanges
@@ -1926,7 +1926,7 @@ impl Thread {
     /// room's), each its kept start and its end: those of the conversation
     /// going on, back to the first quiet of more than `quiet` (one is going
     /// on only if its newest is within `quiet` of `now`), and those before
-    /// it (`LAMP_KEEP_QUIETLY`: what the lamp already offered to keep).
+    /// it (`PAI_KEEP_QUIETLY`: what the lamp already offered to keep).
     pub fn lamp_words_for(
         &self,
         request: u64,
@@ -2022,7 +2022,7 @@ impl Thread {
     #[cfg(test)]
     pub(crate) const KEPT_A_SCOPE: usize = EXCHANGES;
 
-    /// With `LAMP_CONVERSATION_SUMMARY` ([`crate::conversation_summary`]):
+    /// With `PAI_CONVERSATION_SUMMARY` ([`crate::conversation_summary`]):
     /// each scope's exchanges older than its newest `keep`, with words, not
     /// yet summarised and not held ([`Self::held_for`]), once they are about to leave what a turn is told:
     /// [`EXCHANGES`] less `keep` less one of them, before the thread drops
@@ -2086,7 +2086,7 @@ impl Thread {
         due
     }
 
-    /// A conversation's end (`LAMP_CONVERSATION_SUMMARY`): the exchanges of
+    /// A conversation's end (`PAI_CONVERSATION_SUMMARY`): the exchanges of
     /// scope `whose`, made by `until`, with words, not yet summarised and
     /// not held ([`Self::held_for`]), each marked as given, oldest first; for its talk note.
     pub fn summary_rest(
@@ -2157,7 +2157,7 @@ impl Thread {
     /// The running note of scope `whose` was kept, of lineage and version
     /// `lineage`, from a job that gave it `given` ([`Self::summary_due`]'s (request,
     /// what the person said, what the lamp said)): those exchanges are held
-    /// by it (`LAMP_HISTORY_AFTER_NOTE`, [`Self::recall_after_note`]). Only
+    /// by it (`PAI_HISTORY_AFTER_NOTE`, [`Self::recall_after_note`]). Only
     /// the very exchanges given: the scope's, given to the summary, not
     /// held, the same request and the same words. A thread read again from
     /// the file meanwhile numbers its exchanges anew, so a request's number
@@ -2203,7 +2203,7 @@ impl Thread {
     }
 
     /// Whether `exchange` is held by the note of lineage and version
-    /// `lineage`, told to the turn (`LAMP_HISTORY_AFTER_NOTE`): folded into
+    /// `lineage`, told to the turn (`PAI_HISTORY_AFTER_NOTE`): folded into
     /// that lineage at that version or an earlier one. Lineages are unique
     /// across scopes, so another scope's note never holds it; one folded
     /// into a later version, kept after the turn read its note, is not in
@@ -2248,7 +2248,7 @@ impl Thread {
     }
 
     /// [`Self::recent_for`], less the exchanges held by the scope's running
-    /// note of lineage `lineage`, told to the turn (`LAMP_HISTORY_AFTER_NOTE`,
+    /// note of lineage `lineage`, told to the turn (`PAI_HISTORY_AFTER_NOTE`,
     /// [`Self::folded`]): the same newest `most` are chosen, and those
     /// leave; with none, exactly [`Self::recent_for`].
     pub fn recent_after_note(
@@ -2331,7 +2331,7 @@ impl Thread {
     /// The indexes in the thread of the exchanges [`Self::recent_after_note`]
     /// gives, newest first: what a turn's history tells as messages, so
     /// its thread text can leave them out
-    /// ([`Self::recall_for_leaving_out`], `LAMP_HISTORY_SAID_ONCE`).
+    /// ([`Self::recall_for_leaving_out`], `PAI_HISTORY_SAID_ONCE`).
     pub fn recent_picks_for(
         &self,
         scope: Option<&str>,
@@ -2377,7 +2377,7 @@ impl Thread {
 
     /// [`Self::recent_for`] `person` (a memory id), with the room's exchanges
     /// of the same conversation among them, each marked as the room's
-    /// (`LAMP_CONVERSATION_ROOM_LINES_TOLD`, #4339: on lamp-3e83 on 30 Oct one
+    /// (`PAI_CONVERSATION_ROOM_LINES_TOLD`, #4339: on lamp-3e83 on 30 Oct one
     /// conversation went line by line to the person's thread or the room's,
     /// on whether the mouth was read speaking, so a search answered in the
     /// room's was unknown to their next turn). The same conversation: back
@@ -2402,7 +2402,7 @@ impl Thread {
 
     /// [`Self::recent_with_room_lines`], less the person's exchanges held by
     /// their running note of lineage `lineage`, told to the turn
-    /// (`LAMP_HISTORY_AFTER_NOTE`): the same newest `most` are chosen, and
+    /// (`PAI_HISTORY_AFTER_NOTE`): the same newest `most` are chosen, and
     /// those leave. The room's lines among them are held by the room's note
     /// at most, never told to a person's turn, so they stay; with none,
     /// exactly [`Self::recent_with_room_lines`].
@@ -2555,7 +2555,7 @@ impl Thread {
 
     /// [`Self::recall_for`], less the exchanges held by the scope's running
     /// note of lineage `lineage`, told to the turn before these lines
-    /// (`LAMP_HISTORY_AFTER_NOTE`, [`Self::folded`]): the lines that fit as
+    /// (`PAI_HISTORY_AFTER_NOTE`, [`Self::folded`]): the lines that fit as
     /// they do today, those held by the note left out, so what is told of
     /// the rest is as before; with none, exactly [`Self::recall_for`].
     pub fn recall_after_note(
@@ -2571,7 +2571,7 @@ impl Thread {
     /// [`Self::recall_after_note`] without the exchanges at `told_already`
     /// (indexes in the thread, as [`Self::recent_picks_for`] gives them):
     /// those a turn's history already tells as messages
-    /// (`LAMP_HISTORY_SAID_ONCE`, #6218), so each is said to the model
+    /// (`PAI_HISTORY_SAID_ONCE`, #6218), so each is said to the model
     /// once. The note stays the one for the scope's newest exchange, told
     /// or not: how long ago the talk was. None when nothing else is left.
     /// With `told_already` empty, the same as [`Self::recall_after_note`],
@@ -2650,7 +2650,7 @@ const GOING_ON: &str = "\n\nA moment ago\nThis is what you and the person at you
 /// The provider worker's flag for the file, and where the coordinator
 /// reads its path. Unset: the thread is in memory only.
 pub const FILE_FLAG: &str = "--thread-file";
-pub const FILE_ENVIRONMENT: &str = "LAMP_THREAD_FILE";
+pub const FILE_ENVIRONMENT: &str = "PAI_THREAD_FILE";
 
 /// An exchange's lamp words replaced by [`PRIVATE_SAID`], held from the
 /// running summary ([`Thread::private_for`]).
@@ -2712,12 +2712,12 @@ fn set_aside(path: &Path, why: &str, bytes: usize) {
     SET_ASIDE_SAID.lock().unwrap().push(path.to_path_buf());
     match std::fs::rename(path, &kept) {
         Ok(()) => eprintln!(
-            "lamp-voice: the thread file {} could not be read ({why}; {bytes} bytes); set aside as {}, and the thread starts empty",
+            "pai-voice: the thread file {} could not be read ({why}; {bytes} bytes); set aside as {}, and the thread starts empty",
             path.display(),
             kept.display()
         ),
         Err(error) => eprintln!(
-            "lamp-voice: the thread file {} could not be read ({why}; {bytes} bytes), nor set aside ({error}); the thread starts empty",
+            "pai-voice: the thread file {} could not be read ({why}; {bytes} bytes), nor set aside ({error}); the thread starts empty",
             path.display()
         ),
     }
@@ -2789,7 +2789,7 @@ mod test_closes {
 /// thread, closes nothing while this one holds it: with a process-wide
 /// switch such a session closed the conversation
 /// `a_stop_said_over_the_lamps_answer_closes_the_conversation` was judging
-/// (failing 3 of 3 full runs on lamp-voice `0b984d554`).
+/// (failing 3 of 3 full runs on pai-voice `0b984d554`).
 #[cfg(test)]
 pub(crate) struct ClosesForTest(std::marker::PhantomData<*const ()>);
 
@@ -2837,7 +2837,7 @@ pub fn current<R>(file: Option<&Path>, told: impl FnOnce(&Thread) -> R) -> Optio
     if let Some(path) = file
         && thread.reload(path, Instant::now(), SystemTime::now())
     {
-        eprintln!("lamp-voice: took the thread another voice route wrote");
+        eprintln!("pai-voice: took the thread another voice route wrote");
     }
     Some(told(&thread))
 }
@@ -2867,7 +2867,7 @@ pub struct Recalling {
 
 /// Whether a Live connect may present its resumption handle: as the session
 /// allows, and never while the memory wants a fresh context after
-/// journalling stopped (`LAMP_MEMORY_JOURNAL_RESUMES`, Friday's P1 and P3 on
+/// journalling stopped (`PAI_MEMORY_JOURNAL_RESUMES`, Friday's P1 and P3 on
 /// #2226): what the provider held of the earlier session, forgotten words
 /// included, is then left behind.
 pub(crate) fn presents_resumption(allowed: bool) -> bool {
@@ -2933,7 +2933,7 @@ impl Recalling {
                 let told = format!("{}{line}", config.instruction_text());
                 config.clone().instruction(&told).unwrap_or_else(|_| {
                     eprintln!(
-                        "lamp-voice: the session is not told what it can't do right now, nor its skills: its instruction is full"
+                        "pai-voice: the session is not told what it can't do right now, nor its skills: its instruction is full"
                     );
                     config
                 })
@@ -2943,7 +2943,7 @@ impl Recalling {
         let (kept, left_out) = crate::tools::admitted(tools);
         if !left_out.is_empty() {
             eprintln!(
-                "lamp-voice: left out of the session, which the link would refuse, keeping the other {}: {}",
+                "pai-voice: left out of the session, which the link would refuse, keeping the other {}: {}",
                 kept.len(),
                 left_out.join(", ")
             );
@@ -3330,7 +3330,7 @@ mod tests {
             format!("You are a lamp.{}{none}", crate::session_tools::NO_LIGHT)
         );
         assert!(told(&recalling).contains("Never say you changed it."));
-        // The catalog gone (lamp-actions down): told it can't change its
+        // The catalog gone (pai-actions down): told it can't change its
         // light or its voice either (the first builder's lamp run on #1513:
         // "I've turned my voice down" with no function at all).
         std::fs::remove_file(folder.join(crate::tools::CATALOG_FILE)).unwrap();
@@ -3906,14 +3906,14 @@ mod tests {
     }
 
     /// Writes this build's thread file to the path in
-    /// `LAMP_VOICE_THREAD_FIXTURE`: the room's exchange, then a known
+    /// `PAI_VOICE_THREAD_FIXTURE`: the room's exchange, then a known
     /// person's (A, made up) spoken one and written one. Run by hand when the
     /// file's shape changes, keeping the ones kept.
     #[test]
-    #[ignore = "writes a thread fixture: run by hand with LAMP_VOICE_THREAD_FIXTURE set"]
+    #[ignore = "writes a thread fixture: run by hand with PAI_VOICE_THREAD_FIXTURE set"]
     fn write_a_thread_fixture() {
         let target =
-            pai_env::var_os("LAMP_VOICE_THREAD_FIXTURE").expect("LAMP_VOICE_THREAD_FIXTURE");
+            pai_env::var_os("PAI_VOICE_THREAD_FIXTURE").expect("PAI_VOICE_THREAD_FIXTURE");
         let start = Instant::now() + Duration::from_secs(3_600);
         let at = |seconds: u64| start + Duration::from_secs(seconds);
         // 21 Oct 2026, 02:40 UTC.
@@ -4011,7 +4011,7 @@ mod tests {
         // And its flag.
         let flags: Vec<String> = [
             FILE_FLAG,
-            "/run/lampos-voice/thread.json",
+            "/run/pai-voice/thread.json",
             "--camera-context",
         ]
         .iter()
@@ -4020,14 +4020,14 @@ mod tests {
         let (file, rest) = take_file(&flags).unwrap();
         assert_eq!(
             file,
-            Some(std::path::PathBuf::from("/run/lampos-voice/thread.json"))
+            Some(std::path::PathBuf::from("/run/pai-voice/thread.json"))
         );
         assert_eq!(rest, &flags[2..]);
         assert_eq!(take_file(&flags[2..]).unwrap(), (None, &flags[2..]));
         assert!(take_file(&flags[..1]).is_err());
     }
 
-    /// `LAMP_LOOK_KEPT_WITH_ASK`: on lamp-06c1 (17 Nov) a look was kept as
+    /// `PAI_LOOK_KEPT_WITH_ASK`: on lamp-06c1 (17 Nov) a look was kept as
     /// two exchanges, the question with "Let me look." in the person's, and
     /// what the lamp saw with nothing said in the room's. Now one exchange,
     /// in the asker's scope: the question, "Let me look." and what it saw,
@@ -4294,7 +4294,7 @@ mod tests {
         let recalled = thread.recall(at(730), usize::MAX).unwrap();
         assert_eq!(recalled.matches("Person: ").count(), EXCHANGES);
         assert_eq!(recalled.matches("You: ").count(), EXCHANGES);
-        assert!(recalled.len() < EXCHANGES * (PERSON_BYTES + LAMP_BYTES + 20) + 400);
+        assert!(recalled.len() < EXCHANGES * (PERSON_BYTES + PAI_BYTES + 20) + 400);
         assert!(!recalled.contains('\0') && !recalled.contains("  "));
         // With less room, the latest that fit, still in order; with none, nothing.
         let whole = recalled.len();
@@ -4608,7 +4608,7 @@ mod tests {
         assert!(read.recall(at(202), ROOM).unwrap().contains("2468"));
     }
 
-    /// What a name is kept from (`LAMP_NAMES=checked`, #1057): the turn in
+    /// What a name is kept from (`PAI_NAMES=checked`, #1057): the turn in
     /// hand is what is being heard, or, once the lamp has begun to answer
     /// it, the newest exchange; the exchanges before it come with what the
     /// lamp said back.
@@ -4740,7 +4740,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_LIVE_SCOPED_SESSION`: a line admitted for someone known makes
+    /// `PAI_LIVE_SCOPED_SESSION`: a line admitted for someone known makes
     /// the session theirs before the count catches up, refuses only another
     /// known person's session, and stops counting two minutes on or once
     /// the camera closes.
@@ -4933,7 +4933,7 @@ mod tests {
     /// exchange before the line in hand is A's and began within
     /// [`GOING_ON_FOR`]; someone else's in between, a quiet, or only the
     /// line's own exchange, and they are not.
-    /// #4339 (`LAMP_CONVERSATION_ROOM_LINES_TOLD`): the room's exchanges
+    /// #4339 (`PAI_CONVERSATION_ROOM_LINES_TOLD`): the room's exchanges
     /// told to A's turn are those of A's conversation only: from A's first
     /// exchange in it, each within the conversation's 45 s of the next, no
     /// other person's between, within the chat's window; marked as the
@@ -5024,7 +5024,7 @@ mod tests {
         );
     }
 
-    /// #9364 (`LAMP_CONVERSATION_LAMP_LINES_TOLD`), the product owner on
+    /// #9364 (`PAI_CONVERSATION_LAMP_LINES_TOLD`), the product owner on
     /// 2 Dec: the lamp told him to sit up straight, and "what did you just
     /// say?" found nothing. A line the lamp began itself (a written note:
     /// task news, a reminder, a skill's say such as a wellbeing nudge) is the
@@ -5184,7 +5184,7 @@ mod tests {
     /// Told to A's turn, each is the words said aloud only, never its note.
     /// A note kept for one person ([`Thread::kept_for`]: a reminder's
     /// creator) is told in full to that person alone. Within their own
-    /// conversation's room lines, as before (`LAMP_CONVERSATION_ROOM_LINES_TOLD`).
+    /// conversation's room lines, as before (`PAI_CONVERSATION_ROOM_LINES_TOLD`).
     #[test]
     fn a_line_the_lamp_began_is_told_to_another_person_as_its_words_only() {
         let a = crate::remember::person_id("A");
@@ -5245,7 +5245,7 @@ mod tests {
         );
     }
 
-    /// Inside A's own conversation (`LAMP_CONVERSATION_ROOM_LINES_TOLD` on,
+    /// Inside A's own conversation (`PAI_CONVERSATION_ROOM_LINES_TOLD` on,
     /// as the product ships), a line the lamp began for B, or for no one, is
     /// still told to A as its words only: a room line by the conversation
     /// rule, never its note (the Reviewer-lead's HOLD on #9392 at
@@ -5415,7 +5415,7 @@ mod tests {
         assert!(thread.recall_for(Some(&a), now, 4096).is_none());
     }
 
-    /// `LAMP_HISTORY_SAID_ONCE` (#6218): the recall leaves out the
+    /// `PAI_HISTORY_SAID_ONCE` (#6218): the recall leaves out the
     /// exchanges the history picked, by their place in the thread; the
     /// older ones stay, another scope's are never told, nothing left is
     /// none, and nothing left out is the recall as before.
@@ -5457,7 +5457,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_HISTORY_AFTER_NOTE` and `LAMP_HISTORY_SAID_ONCE` together
+    /// `PAI_HISTORY_AFTER_NOTE` and `PAI_HISTORY_SAID_ONCE` together
     /// (#6218): the folded exchanges leave the history's picks and the
     /// thread text, the history's picks leave the thread text too, and
     /// what is left is the scope's older, unfolded exchanges alone.
@@ -5621,8 +5621,8 @@ mod tests {
         assert!(!read.recall(now, ROOM).unwrap().contains("Tell them"));
     }
 
-    /// #7694: a wellbeing nudge's note, with the sitting lamp-skills put
-    /// first in it (`LAMP_DESK_TIME=on`, `pai_skills::SITTING_SLOT`), is
+    /// #7694: a wellbeing nudge's note, with the sitting pai-skills put
+    /// first in it (`PAI_DESK_TIME=on`, `pai_skills::SITTING_SLOT`), is
     /// kept whole with its answer, so the follow-up "how long have I been
     /// at my desk?" has the minutes the nudge was about.
     #[test]
@@ -5987,7 +5987,7 @@ mod tests {
         assert!(thread.answered_last_but_cut(2, now).unwrap().2);
     }
 
-    /// `LAMP_KEEP_QUIETLY`: the lamp's words of the conversation going on,
+    /// `PAI_KEEP_QUIETLY`: the lamp's words of the conversation going on,
     /// back to the first long quiet, apart from those before it; only the
     /// asker's scope, and never the request in hand.
     #[test]
@@ -6027,7 +6027,7 @@ mod tests {
             .collect()
     }
 
-    /// `LAMP_HISTORY_KEEPS_CALLS` (lamp build 9699: "Lamp, you're a bit
+    /// `PAI_HISTORY_KEEPS_CALLS` (lamp build 9699: "Lamp, you're a bit
     /// loud." answered "Turning myself down a step." with no call, 4 of 14
     /// action lines): the functions a turn ran are kept with its exchange,
     /// in the order they ran and once each, whether they ran before the
@@ -6260,7 +6260,7 @@ mod tests {
         assert_eq!(thread.said_last_ago(at(12)), Some(Duration::from_secs(2)));
     }
 
-    /// #6218 (`LAMP_HISTORY_AFTER_NOTE`): an exchange held by a running
+    /// #6218 (`PAI_HISTORY_AFTER_NOTE`): an exchange held by a running
     /// note is marked only for that note's lineage, and only the exact
     /// exchanges given. Off (no lineage) every exchange is told as before.
     /// The note lives in this process's memory alone: the file keeps no

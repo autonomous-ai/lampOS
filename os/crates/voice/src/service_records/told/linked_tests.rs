@@ -1,4 +1,4 @@
-//! `LAMP_SERVICE_RECORDS_LINKED_TOLD` (the linked-service memory plan,
+//! `PAI_SERVICE_RECORDS_LINKED_TOLD` (the linked-service memory plan,
 //! slice 8): at most 2 linked lines in the note, at most 3 linked records
 //! of a recall's 5 with connector records never pushed out, and `BRIEF`
 //! when someone else may be here.
@@ -28,7 +28,7 @@ fn change(key: &str, kind: Kind, summary: &str, changed: u64) -> Linked {
         service: "harness".into(),
         action: "task".into(),
         status: Status::Done,
-        source_ref: json!({"service":"lamp-tasks","id":format!("s1:{key}")}),
+        source_ref: json!({"service":"pai-tasks","id":format!("s1:{key}")}),
         summary: summary.into(),
         deed_ms: changed,
         asked_ms: changed,
@@ -136,7 +136,7 @@ fn listed(key: &str, kind: &str, status: &str) -> Value {
         "status": status, "reason": "", "detail": {"title": format!("Party {key}")},
         "result_id": "", "asked_unix_ms": NOW - HOUR, "changed_unix_ms": NOW - HOUR,
         "links": [], "replaced_by": "", "source_kind": kind,
-        "source_ref": if kind == "voice" { json!({}) } else { json!({"service":"lamp-tasks","id":format!("s1:{key}")}) },
+        "source_ref": if kind == "voice" { json!({}) } else { json!({"service":"pai-tasks","id":format!("s1:{key}")}) },
         "summary": if kind == "voice" { String::new() } else { format!("Task {key}") },
         "deed_unix_ms": NOW - HOUR,
     })

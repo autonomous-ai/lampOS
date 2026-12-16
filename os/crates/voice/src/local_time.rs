@@ -362,7 +362,7 @@ fn here_in(zone: &str) -> String {
 }
 
 /// The time at `now` in the place of `zone` (its file `there`), for the
-/// model that asked for it ([`crate::tools::THE_TIME`], `LAMP_TIME_PLACES`,
+/// model that asked for it ([`crate::tools::THE_TIME`], `PAI_TIME_PLACES`,
 /// #1547): whose time it is, said aloud, and the lamp's own beside it, so
 /// it is never given as the other place's. On lamp-4ace on 18 October
 /// "what time is it in London" was answered with the lamp's own, in Ho
@@ -423,7 +423,7 @@ fn zone_named(link: Option<&std::path::Path>, text: Option<&str>) -> Option<Stri
 }
 
 /// What the model is told when it asks the time of `place`, now
-/// (`LAMP_TIME_PLACES`): `Err` with what to say when the clock is known not
+/// (`PAI_TIME_PLACES`): `Err` with what to say when the clock is known not
 /// to be set or the place is not known.
 pub fn now_in(place: &str) -> Result<Option<String>, &'static str> {
     if unset_here() {
@@ -440,7 +440,7 @@ pub fn now_in(place: &str) -> Result<Option<String>, &'static str> {
     Ok(said_in(&zone, &there, here, now))
 }
 
-/// What the opening note adds with `LAMP_TIME_PLACES`: whose time it gives,
+/// What the opening note adds with `PAI_TIME_PLACES`: whose time it gives,
 /// and to ask the function for anywhere else.
 pub fn told_place(home: Option<&str>) -> String {
     let here = home.and_then(own_place).map_or_else(
@@ -558,7 +558,7 @@ pub fn offset_here() -> Option<i32> {
 /// `on` for the voice to ask the kernel whether the clock is set before it
 /// tells or is told a time (#830, `docs/offline.md`). The lamp has no
 /// battery clock: until a time client sets it, it is its last saved time.
-pub const KERNEL_CLOCK_ENVIRONMENT: &str = "LAMP_KERNEL_CLOCK";
+pub const KERNEL_CLOCK_ENVIRONMENT: &str = "PAI_KERNEL_CLOCK";
 
 /// What a session is told when the clock has not been set.
 pub const TOLD_UNSET: &str = "\n\nThe time\nYour clock has not been set yet, so you do not know the time or the date. If someone asks, say plainly that you do not know the time right now; never guess one.";
@@ -580,7 +580,7 @@ fn unset_here() -> bool {
     )
 }
 
-/// The same for this machine, now; with `places` (`LAMP_TIME_PLACES`), a
+/// The same for this machine, now; with `places` (`PAI_TIME_PLACES`), a
 /// session that may ask the time is told whose time it is
 /// ([`told_place`]).
 pub fn told_here(clock: bool, places: bool) -> Option<String> {
@@ -600,8 +600,8 @@ pub fn told_here(clock: bool, places: bool) -> Option<String> {
     }
 }
 
-/// [`told_asked`] for this machine, now, with `clock` (`LAMP_CLOCK`);
-/// with `places` (`LAMP_TIME_PLACES`), whose time it is and to ask
+/// [`told_asked`] for this machine, now, with `clock` (`PAI_CLOCK`);
+/// with `places` (`PAI_TIME_PLACES`), whose time it is and to ask
 /// [`crate::tools::THE_TIME`] for anywhere else ([`told_place`]). Without
 /// `clock`, what a session without it is told ([`told_here`]), as before
 /// (the first builder on #1921).
@@ -646,7 +646,7 @@ pub(crate) fn clock_here() -> Option<(i64, i64)> {
     Some((seconds / 3_600, seconds % 3_600 / 60))
 }
 
-/// [`now_here`] naming whose time it is, for `LAMP_TIME_PLACES`: with the
+/// [`now_here`] naming whose time it is, for `PAI_TIME_PLACES`: with the
 /// switch, every answer of the function says its place, its own one too
 /// (the reviewer on #1589), so the model never gives it as another's.
 pub fn now_here_named() -> Result<Option<String>, &'static str> {
@@ -772,7 +772,7 @@ mod tests {
     use super::*;
 
     /// A day the memory names reads back as the day it is, and as a person
-    /// says it; what is no day is nothing (#1693, `LAMP_MEMORY_EVENTS`).
+    /// says it; what is no day is nothing (#1693, `PAI_MEMORY_EVENTS`).
     #[test]
     fn a_named_day_is_read_back_and_said_as_a_person_would() {
         assert_eq!(day_of("1970-01-01"), Some(0));

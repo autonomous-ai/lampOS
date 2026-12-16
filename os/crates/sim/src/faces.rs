@@ -1,4 +1,4 @@
-//! Real faces for the virtual lamp, on request (`lamp-sim run --faces`): the lamp's own picture (`sight.jpg`: the host's webcam through `--camera=always`)
+//! Real faces for the virtual lamp, on request (`pai-sim run --faces`): the lamp's own picture (`sight.jpg`: the host's webcam through `--camera=always`)
 //! is read by the eyes' own code, as a lamp's eyes read their camera's, and what they find is said on the bus in the place of the stand-in's one
 //! fixed face (people.rs).
 //!
@@ -146,7 +146,7 @@ impl Worker {
             None => None,
         };
         let mut ids = Ids::default();
-        // The speaking judge, as `LAMP_EYES_SPEAKING=on` makes it, when there is a mesh to read lips from.
+        // The speaking judge, as `PAI_EYES_SPEAKING=on` makes it, when there is a mesh to read lips from.
         ids.mouths = mesh.is_some().then(Mouths::default);
         Ok(Worker {
             detector,
@@ -285,7 +285,7 @@ impl Eyes {
                     };
                     match worker.look(&jpeg, pai_ipc::monotonic_us()) {
                         Ok(looked) => *lock(&shared) = Some(looked),
-                        Err(error) => eprintln!("lamp-sim: faces: {error}"),
+                        Err(error) => eprintln!("pai-sim: faces: {error}"),
                     }
                 }
             })
@@ -321,7 +321,7 @@ impl Drop for Eyes {
 /// What is said when `--faces` cannot be had: why, that the lamp runs on without it, and what to do.
 pub fn off_line(why: &str, models: &Path, who: bool) -> String {
     format!(
-        "lamp-sim: --faces is OFF for this run: {why}. The lamp runs on with its stand-in face{}. The models are fetched on the first run: if a fetch failed, check the network and start again, or put them in {} by hand",
+        "pai-sim: --faces is OFF for this run: {why}. The lamp runs on with its stand-in face{}. The models are fetched on the first run: if a fetch failed, check the network and start again, or put them in {} by hand",
         if who {
             ", and `who` is off too: the voice has no face to remember or forget"
         } else {

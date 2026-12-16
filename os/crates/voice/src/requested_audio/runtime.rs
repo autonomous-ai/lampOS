@@ -228,7 +228,7 @@ impl Shared {
     fn cancel_for(&self, why: &'static str) {
         if self.cancelled_for.set(why).is_ok() && self.terminal.load(Ordering::Acquire) == ACTIVE {
             eprintln!(
-                "lamp-voice: request {}: requested audio cancelled: {why}",
+                "pai-voice: request {}: requested audio cancelled: {why}",
                 self.offer.context.request
             );
         }
@@ -428,7 +428,7 @@ impl Service {
             let skills = pai_env::var_os(crate::tools::SKILLS_ENVIRONMENT).ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    "requested audio requires LAMP_SKILLS_DIR",
+                    "requested audio requires PAI_SKILLS_DIR",
                 )
             })?;
             let clock_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
@@ -462,7 +462,7 @@ impl Service {
         let monitor = {
             let (speaker, running) = (speaker.clone(), running.clone());
             thread::Builder::new()
-                .name("lamp-speaker-state".into())
+                .name("pai-speaker-state".into())
                 .spawn(move || {
                     let _alive = Alive(&running.monitor);
                     while !running.stop.load(Ordering::Acquire) {
@@ -488,7 +488,7 @@ impl Service {
         let worker = {
             let (running, busy) = (running.clone(), busy.clone());
             thread::Builder::new()
-                .name("lamp-requested-audio".into())
+                .name("pai-requested-audio".into())
                 .spawn(move || {
                     let _alive = Alive(&running.worker);
                     work(receive, &socket, &running, &busy, &RealWorkerTime);

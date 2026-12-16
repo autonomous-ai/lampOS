@@ -23,8 +23,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const BINARY: &str = env!("CARGO_BIN_EXE_lamp-memory");
-const FIXTURE_BINARY: &str = env!("CARGO_BIN_EXE_lamp-memory-fixture");
+const BINARY: &str = env!("CARGO_BIN_EXE_pai-memory");
+const FIXTURE_BINARY: &str = env!("CARGO_BIN_EXE_pai-memory-fixture");
 /// Watchdogs, not latency bounds: `--memory-days` opens and writes with full
 /// flushes, which a busy Mac disk held past 8 s for readiness alone (#1569,
 /// as `HOST_WAIT`).
@@ -133,7 +133,7 @@ impl Process {
             .arg(scratch.path("store"))
             .arg("--socket")
             .arg(scratch.path("m.sock"))
-            .env_remove("LAMP_BUS_ROOT")
+            .env_remove("PAI_BUS_ROOT")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(fs::File::create(&log).unwrap());
@@ -144,7 +144,7 @@ impl Process {
             command.arg("--bus-root").arg(scratch.path("b"));
         }
         if env_bus {
-            command.env("LAMP_BUS_ROOT", scratch.path("b"));
+            command.env("PAI_BUS_ROOT", scratch.path("b"));
         }
         let (child, controller) = if controlled {
             let (child, controller) = health_control::start(&mut command, &scratch.0, &log)
@@ -544,7 +544,7 @@ fn the_environment_alone_does_not_enable_reporting_or_create_bus_data() {
         // The program says reports are off, an event, instead of the test
         // watching two report periods for nothing: with no `--bus-root` it
         // makes no reporter, so nothing could appear later.
-        process.logged("lamp-memory: health reports off: no --bus-root");
+        process.logged("pai-memory: health reports off: no --bus-root");
         assert!(process.child.try_wait().unwrap().is_none());
         assert!(!scratch.path("b").exists());
         assert!(!process.log().contains("health delivery"));
@@ -577,8 +577,8 @@ fn an_unusable_bus_does_not_prevent_serving_and_reports_recover_when_it_returns(
 
 #[test]
 fn a_working_bus_that_fails_stays_failed_until_publication_really_recovers() {
-    const FAILED: &str = "lamp-memory: health delivery failed";
-    const RECOVERED: &str = "lamp-memory: health delivery recovered";
+    const FAILED: &str = "pai-memory: health delivery failed";
+    const RECOVERED: &str = "pai-memory: health delivery recovered";
     let scratch = Scratch::new();
     let mut reports = scratch.subscribe();
     let mut process = Process::start_controlled(&scratch, false, true, false);

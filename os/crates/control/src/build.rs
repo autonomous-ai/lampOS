@@ -1,12 +1,12 @@
 //! The lamp's build, said to a program in the welcome's and the hello's `lamp`
 //! (`build`), so a developer can quote it in a bug report: the same
-//! `<sequence>+<commit>` the owner's app shows (`lamp-cloud`'s `version`),
+//! `<sequence>+<commit>` the owner's app shows (`pai-cloud`'s `version`),
 //! read from `lamp-update`'s `state.json`, which only root reads. The unit
 //! hands it in as the credential `build` (`LoadCredential=`), as
-//! `lamp-cloud.service` does, with a blank fallback (`SetCredential=`) so a
+//! `pai-cloud.service` does, with a blank fallback (`SetCredential=`) so a
 //! lamp without that file still starts.
 //!
-//! Read once at the start: a new build means a new `lamp-control`. No state,
+//! Read once at the start: a new build means a new `pai-control`. No state,
 //! a blank or unreadable credential, or a state without an installed build
 //! says nothing: the field is left out, never a made-up value.
 use std::{fs, io::Read, path::Path};

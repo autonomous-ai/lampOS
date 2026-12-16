@@ -1,5 +1,5 @@
 //! The ring. At the factory and when asked, each of the ten colours is
-//! asked for on `light/test`, which the ring's owner (`lamp-voice`) shows
+//! asked for on `light/test`, which the ring's owner (`pai-voice`) shows
 //! for two seconds at most and never lets touch the person's light, and is
 //! seen on `light/drawn`, which the owner says only from its own write
 //! receipts. The self-test never writes `light/command`: a request the
@@ -84,7 +84,7 @@ pub fn ring(heard: &Result<Option<(Light, Duration)>, String>, asleep: bool) -> 
             part,
             Verdict::NotChecked,
             &format!(
-                "nothing was ever said on {}: is lamp-voice running?",
+                "nothing was ever said on {}: is pai-voice running?",
                 Light::TOPICS[1]
             ),
         ),
@@ -407,7 +407,7 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// A ring owner as lamp-voice's: shows a test colour unless it is
+    /// A ring owner as pai-voice's: shows a test colour unless it is
     /// `refuses` or it refuses all (the privacy switch), says what it drew,
     /// and says the person's light on `light/state`. `handled` is the last
     /// colour asked that it has drawn or refused.

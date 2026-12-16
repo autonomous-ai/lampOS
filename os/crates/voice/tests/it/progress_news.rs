@@ -53,7 +53,7 @@ struct Snapshot {
 }
 
 /// A place of the test's own: a bus, a tasks socket that answers as
-/// `lamp-tasks serve --progress` would, and a file of what was told.
+/// `pai-tasks serve --progress` would, and a file of what was told.
 struct Place {
     root: PathBuf,
     bus: Bus,

@@ -2,7 +2,7 @@
 //! Then nothing else of the lamp runs: no voice, so no turn and no permit to
 //! hold. Like the asleep face it needs none: [`SetupRing`] can show the
 //! setup colours over the whole ring, no brighter than [`PEAK_CHANNEL`], and
-//! black, and nothing else. `lamp-setup` chooses which and when.
+//! black, and nothing else. `pai-setup` chooses which and when.
 
 use crate::{ChannelCeiling, EncodedFrame, FrameSink, PIXEL_COUNT, Rgb, encode};
 use std::io;
@@ -24,7 +24,7 @@ pub enum SetupLook {
 
 /// The brightest any channel gets: the night's light cap (24), under the
 /// product voice's day ring ceiling (`--ring-channel-ceiling` in
-/// `lamp-voice.service`), so setup is no brighter than the lamp after it.
+/// `pai-voice.service`), so setup is no brighter than the lamp after it.
 pub const PEAK_CHANNEL: u8 = 24;
 
 impl SetupLook {
@@ -59,7 +59,7 @@ pub fn setup_pixels(from: SetupLook, to: SetupLook, share: f32, level: f32) -> [
 
 /// A ring writer that shows only the setup light or black. Opening it sends
 /// black; [`SetupRing::shutdown`] sends black again. It holds no authority
-/// and grants none: `lamp-setup` uses it only while the lamp is not set up,
+/// and grants none: `pai-setup` uses it only while the lamp is not set up,
 /// and closes it before the lamp starts and the voice opens the device.
 pub struct SetupRing<S: FrameSink> {
     sink: S,

@@ -268,11 +268,11 @@ impl Test {
     }
 }
 
-/// #8773 (`LAMP_AIR_FACTS` with `LAMP_SKILL_SAY_WAITS`): a say answered
+/// #8773 (`PAI_AIR_FACTS` with `PAI_SKILL_SAY_WAITS`): a say answered
 /// `spoken` names its skill as its turn ends; the Stuffy air skill's tells
 /// the provider workers the air's note is told, with both switches on, and
 /// no other skill's does, nor one cut short. With either switch off it tells
-/// nothing: `LAMP_AIR_FACTS` alone, on in the product, is today's.
+/// nothing: `PAI_AIR_FACTS` alone, on in the product, is today's.
 #[test]
 fn only_the_stuffy_air_skills_line_said_whole_tells_the_air_told() {
     for (skill, tells) in [
@@ -340,7 +340,7 @@ fn a_say_whose_turn_completes_with_its_audio_played_is_spoken() {
 
 /// #6749 D (lamp-52e6, 13 Nov): a skill task's ask said whole, with gaps in
 /// its playback, was answered `dropped`
-/// (`audio_written_with_playback_gaps_unscored`), so lamp-skills counted it
+/// (`audio_written_with_playback_gaps_unscored`), so pai-skills counted it
 /// unsaid and asked again 10 min later. A say that played to its end
 /// through gaps, nobody's turn taken over it, is `spoken`, however much of
 /// it the gaps' zeros were; one cut over its gaps is still dropped.
@@ -399,7 +399,7 @@ fn a_say_cut_short_is_dropped_with_why() {
     );
 }
 
-/// #7689 (`LAMP_CARE_LINE`): with the care hold holding, a skill's say
+/// #7689 (`PAI_CARE_LINE`): with the care hold holding, a skill's say
 /// nobody asked for that is under way is cut, and its asker is told only
 /// `held`, nothing of why. The voice's own say, or any say with the hold
 /// not holding, is never cut by it.
@@ -769,7 +769,7 @@ fn a_due_reminder_or_news_waits_for_a_skill_at_most_its_time() {
 }
 
 /// The reviewer on #1042: news of task 9 is first in line, and the Task
-/// news skill asks for task 10. With `LAMP_TASK_NEWS=skill` 9's news does
+/// news skill asks for task 10. With `PAI_TASK_NEWS=skill` 9's news does
 /// not take 10's ask: it waits its 10 s for an ask of its own, then the
 /// voice says it, and 10's ask is still there for 10's news.
 #[test]
@@ -1969,7 +1969,7 @@ fn the_ring_prepares_no_frame_for_a_skill_sound() {
 /// The local leader's lamp-29e7 finding, 4 Nov: a computer's exact line
 /// is shown speaking on the ring. The ring prepares its frames while the line plays,
 /// with the line's own level, so the camera's mark is drawn on them and a
-/// computer's camera stream goes on (lamp-control ends it when the mark
+/// computer's camera stream goes on (pai-control ends it when the mark
 /// hasn't been drawn for a second). A skill's chime stays unshown.
 #[test]
 fn an_exact_line_is_shown_speaking_with_its_own_level() {
@@ -1990,7 +1990,7 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     // lease isn't suspended by its own say (the local leader's P2).
     assert!(origin.unshown() && !origin.ring_unshown());
     assert!(SpeechOrigin::SkillSound.ring_unshown());
-    // The voice's state, which lamp-control reads as talking (and suspends
+    // The voice's state, which pai-control reads as talking (and suspends
     // every lease for), the head and the room follow: resting, not speaking.
     let folder =
         std::env::temp_dir().join(format!("lamp-voice-exact-state-{}", std::process::id()));
@@ -2021,8 +2021,8 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
 }
 
 /// #8875: a line the detector opened, as the loop tells `voice/state` of
-/// it with `LAMP_SIMPLE_CALL`: resting while it has no call, listening from
-/// the tick lamp-name's rising comes, and never back to resting for that
+/// it with `PAI_SIMPLE_CALL`: resting while it has no call, listening from
+/// the tick pai-name's rising comes, and never back to resting for that
 /// line; the ring shows no frame while it is held. Off, listening at once.
 #[test]
 fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
@@ -2094,9 +2094,9 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
 }
 
 /// #8773 beside #8875: the talk a skill's say waits out
-/// (`LAMP_SKILL_SAY_WAITS`) reads the phase the loop tells `voice/state`,
+/// (`PAI_SKILL_SAY_WAITS`) reads the phase the loop tells `voice/state`,
 /// the same pass (`voice_phase`). A line the detector opened, held by
-/// `LAMP_SIMPLE_CALL` until a call, is said resting there, so it opens no
+/// `PAI_SIMPLE_CALL` until a call, is said resting there, so it opens no
 /// talk though the microphone takes it in; its call shows it, and the talk
 /// opens.
 #[test]
@@ -2489,7 +2489,7 @@ fn a_sleep_asked_aloud_over_queued_audio_cuts_it_and_the_person_may_speak_over_i
     );
 }
 
-/// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): while
+/// `PAI_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): while
 /// the Policy holds a due reminder (someone talking), it waits for its
 /// skill's say past the voice's 10 s.
 /// - Let go at a pause, the hold's start stands for a moment (Seventh on

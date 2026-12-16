@@ -141,11 +141,11 @@ impl Journal {
             ..Second::default()
         };
         if let Some(repeated) = repeated {
-            (self.write)(&format!("lamp-control: {repeated}"));
+            (self.write)(&format!("pai-control: {repeated}"));
         }
         if left_out > 0 {
             (self.write)(&format!(
-                "lamp-control: {client}: {left_out} more not logged"
+                "pai-control: {client}: {left_out} more not logged"
             ));
         }
     }
@@ -158,7 +158,7 @@ impl Journal {
             return;
         }
         second.written += 1;
-        (self.write)(&format!("lamp-control: {text}"));
+        (self.write)(&format!("pai-control: {text}"));
     }
 
     /// The door's tick: each computer whose second is over with lines left
@@ -170,11 +170,11 @@ impl Journal {
                 continue;
             }
             if let Some(repeated) = second.repeated() {
-                (self.write)(&format!("lamp-control: {repeated}"));
+                (self.write)(&format!("pai-control: {repeated}"));
             }
             if second.left_out > 0 {
                 (self.write)(&format!(
-                    "lamp-control: {client}: {} more not logged",
+                    "pai-control: {client}: {} more not logged",
                     second.left_out
                 ));
             }
@@ -256,7 +256,7 @@ pub fn went(op: &Op) -> &'static str {
         // a0ae's tour build, where it read "to the door").
         Op::Look { .. } => "the body, by lease.sock",
         Op::Light { .. } => "the ring, by light/request",
-        Op::Volume { .. } => "the speaker, by lamp-actions' call.sock",
+        Op::Volume { .. } => "the speaker, by pai-actions' call.sock",
         Op::Gesture { .. } | Op::Move { .. } => "the body, by mood.sock",
         Op::Express { .. } => "the body, by mood.sock, and the ring, by light/request",
         Op::Say { .. }
@@ -268,14 +268,14 @@ pub fn went(op: &Op) -> &'static str {
             "the lamp's clips folder"
         }
         Op::SkillPush { .. } | Op::SkillList {} | Op::SkillRemove { .. } => "the skill helper",
-        Op::AgentTask { .. } => "the lamp's agent, by lamp-tasks' app.sock",
+        Op::AgentTask { .. } => "the lamp's agent, by pai-tasks' app.sock",
         Op::AppPush { .. } | Op::AppList {} | Op::AppRemove { .. } => "the apps' helper",
         Op::CameraSnapshot {} => "the eyes' newest frame, by camera/image",
         Op::CameraStream { .. } => "the eyes, by camera/image",
         Op::MicrophoneStream { .. } => "the ears, by mic1/audio",
-        Op::Pose { .. } => "the NPU, by lamp-npu's npu.sock",
+        Op::Pose { .. } => "the NPU, by pai-npu's npu.sock",
         Op::ServiceRead { .. } | Op::ServiceWrite { .. } => {
-            "lamp-services, by its tools' call.sock"
+            "pai-services, by its tools' call.sock"
         }
         Op::SpeakerStream { .. } => "the voice, by speaker/audio",
         _ => "the door",
@@ -453,10 +453,10 @@ mod tests {
         assert_eq!(lines.lock().unwrap().len(), 11);
         journal.line("c_1", 6_000_000, "next second");
         let lines = lines.lock().unwrap();
-        assert_eq!(lines[9], "lamp-control: line 9");
-        assert_eq!(lines[10], "lamp-control: theirs");
-        assert_eq!(lines[11], "lamp-control: c_1: 4 more not logged");
-        assert_eq!(lines[12], "lamp-control: next second");
+        assert_eq!(lines[9], "pai-control: line 9");
+        assert_eq!(lines[10], "pai-control: theirs");
+        assert_eq!(lines[11], "pai-control: c_1: 4 more not logged");
+        assert_eq!(lines[12], "pai-control: next second");
         assert_eq!(lines.len(), 13);
     }
 
@@ -475,8 +475,8 @@ mod tests {
         journal.tick(6_000_000);
         {
             let lines = lines.lock().unwrap();
-            assert_eq!(lines[0], format!("lamp-control: {get}, 0.1 ms"));
-            assert_eq!(lines[1], format!("lamp-control: {get}, again 19 times"));
+            assert_eq!(lines[0], format!("pai-control: {get}, 0.1 ms"));
+            assert_eq!(lines[1], format!("pai-control: {get}, again 19 times"));
             assert_eq!(lines.len(), 2);
         }
         // Another command, or another answer, ends a run at once.
@@ -486,10 +486,10 @@ mod tests {
         journal.command("c_1", 7_020_000, refused, 0.0);
         journal.line("c_1", 7_030_000, "c_1 (lab-mac): event touch sent");
         let lines = lines.lock().unwrap();
-        assert_eq!(lines[2], format!("lamp-control: {get}, 0.1 ms"));
-        assert_eq!(lines[3], format!("lamp-control: {get}, again once"));
-        assert_eq!(lines[4], format!("lamp-control: {refused}, 0.0 ms"));
-        assert_eq!(lines[5], "lamp-control: c_1 (lab-mac): event touch sent");
+        assert_eq!(lines[2], format!("pai-control: {get}, 0.1 ms"));
+        assert_eq!(lines[3], format!("pai-control: {get}, again once"));
+        assert_eq!(lines[4], format!("pai-control: {refused}, 0.0 ms"));
+        assert_eq!(lines[5], "pai-control: c_1 (lab-mac): event touch sent");
         assert_eq!(lines.len(), 6);
     }
 
@@ -520,12 +520,12 @@ mod tests {
         // the turn, then the lines left out.
         assert_eq!(
             lines[10],
-            "lamp-control: c_1: stop: ok, to the door, again once"
+            "pai-control: c_1: stop: ok, to the door, again once"
         );
-        assert_eq!(lines[11], "lamp-control: c_1: 3 more not logged");
+        assert_eq!(lines[11], "pai-control: c_1: 3 more not logged");
         assert_eq!(
             lines[12],
-            "lamp-control: c_1: light (warm, level 3, steady, for_ms 10000): ok, 0.2 ms"
+            "pai-control: c_1: light (warm, level 3, steady, for_ms 10000): ok, 0.2 ms"
         );
         assert_eq!(lines.len(), 13);
     }
@@ -583,8 +583,8 @@ mod tests {
         journal.tick(6_250_000);
         journal.line("c_1", 6_300_000, "later");
         let lines = lines.lock().unwrap();
-        assert_eq!(lines[10], "lamp-control: c_1: 3 more not logged");
-        assert_eq!(lines[11], "lamp-control: later");
+        assert_eq!(lines[10], "pai-control: c_1: 3 more not logged");
+        assert_eq!(lines[11], "pai-control: later");
         assert_eq!(lines.len(), 12, "said once");
     }
 

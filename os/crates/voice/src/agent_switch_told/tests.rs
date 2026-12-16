@@ -57,7 +57,7 @@ fn the_lamp_says_no_switching_or_ready_line() {
             "Switching to Hermes.",
             "OpenClaw is ready.",
             "Hermes is ready.",
-            "lamp-voice:agent-switch",
+            "pai-voice:agent-switch",
         ] {
             assert!(!source.contains(line), "{line}");
         }

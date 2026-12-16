@@ -44,7 +44,7 @@ pub use logs::{
 /// emptied the CI host's own `/var/log`; Reviewer-four's P2 on #8671: the
 /// agents' step still took the host's `/`). Never set on a lamp: unset or
 /// empty, it is `/`.
-pub const ROOT_ENV: &str = "LAMP_SETUP_RESET_ROOT";
+pub const ROOT_ENV: &str = "PAI_SETUP_RESET_ROOT";
 
 /// [`ROOT_ENV`]'s folder, `/` when it is unset or empty.
 pub fn system_root() -> PathBuf {
@@ -60,24 +60,24 @@ fn under_system_root(path: &str) -> PathBuf {
 
 /// The product plan's journal, read by Wi-Fi's restore of an old network
 /// ([`wifi_restore_allowed`]).
-pub const PRODUCT_JOURNAL: &str = "/var/lib/lampos-setup/reset.json";
+pub const PRODUCT_JOURNAL: &str = "/var/lib/pai-setup/reset.json";
 
 /// The Wi-Fi file whose rollback and staging copies beside it are wiped with
 /// it, matched by name so that a plan installed before them wipes them too.
 const WIFI_FILE: &str = "wpa_supplicant-wlan0.conf";
 
 /// What Wi-Fi keeps beside its file: the old network a change may put back
-/// (`.conf.lamp-previous`, which the boot's `lamp-setup-wifi-restore.service`
+/// (`.conf.lamp-previous`, which the boot's `pai-setup-wifi-restore.service`
 /// puts back), and setup's staging copies (Third on #3579).
 const WIFI_COPIES: [&str; 3] = [
     "conf.lamp-previous",
-    "conf.lamp-setup",
+    "conf.pai-setup",
     "conf.lamp-setup-tmp",
 ];
 
 /// The extension setup's staging copy of a file takes (`serve::stage`).
 const STAGED: &str = "lamp-setup-tmp";
-/// The journal the image keeps on the eMMC (`lamp-journal-keep`, #5358):
+/// The journal the image keeps on the eMMC (`pai-journal-keep`, #5358):
 /// once a reset has wiped the folder of this name, it leaves a mark there
 /// with this boot's id, so this boot's shutdown keeps nothing of it. A reset
 /// that ends in a reboot, not a start in place (which empties the journal),
@@ -87,7 +87,7 @@ const KEPT_JOURNAL: &str = "lamp-journal";
 const FORGOTTEN_BOOT: &str = ".forgotten-boot";
 const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
 
-/// Whether Wi-Fi may put an old network back (`lamp-setup wifi-restore`, at
+/// Whether Wi-Fi may put an old network back (`pai-setup wifi-restore`, at
 /// boot and after a change helper's stop): never while a reset is
 /// journalled, so a reset's wipe of the Wi-Fi cannot be undone from the
 /// rollback copy, which the reset wipes before it removes its journal
@@ -103,7 +103,7 @@ pub fn wifi_restore_allowed(journal: &Path) -> io::Result<bool> {
 /// What is never wiped, whatever a plan says: the software, its update trust,
 /// and the system itself.
 const PROTECTED: [&str; 12] = [
-    "/opt/lampOS",
+    "/opt/pai",
     "/etc/lampOS/update",
     "/usr",
     "/bin",
@@ -129,8 +129,8 @@ pub struct Plan {
     /// owner and mode, and loses everything in it (systemd units name some
     /// of these directories and would not start without them).
     pub wipe: Vec<PathBuf>,
-    /// Run before the wipe: the lamp's parts stopped (`lamp-keeper stop
-    /// lamp`, or `systemctl stop lampos.target` on a lamp put on by
+    /// Run before the wipe: the lamp's parts stopped (`pai-keeper stop
+    /// lamp`, or `systemctl stop pai.target` on a lamp put on by
     /// `lamp-update install`, which has no keeper, run with each part of
     /// the target named: [`stop_and_wait`]). If it fails, the lamp reboots
     /// without wiping, into setup, which finishes the wipe with nothing
@@ -141,7 +141,7 @@ pub struct Plan {
     /// stop or wipe that fails.
     pub reboot: Vec<String>,
     /// How `watch-reset` hands the reset to a unit of its own, outside
-    /// `lampos.target`, so stopping the lamp cannot stop the reset
+    /// `pai.target`, so stopping the lamp cannot stop the reset
     /// (`systemd-run --no-block --collect --unit=lamp-setup-wipe`). Empty:
     /// the reset runs in the watcher itself (tests).
     #[serde(default)]
@@ -255,7 +255,7 @@ fn command(argv: &[String]) -> bool {
         && argv.iter().all(|arg| !arg.is_empty() && arg.len() <= 256)
 }
 
-/// The most paths a plan wipes: a bound on a mistaken plan, not a budget. 64 until lamp-peek's kept
+/// The most paths a plan wipes: a bound on a mistaken plan, not a budget. 64 until pai-peek's kept
 /// turns (#9211) made the product plan's 65th; 96 leaves room without letting a plan run away.
 pub const MOST_WIPES: usize = 96;
 
@@ -403,7 +403,7 @@ pub const INSTALLED_FROM: &str = ".package.json";
 const SKILL_PENDING: &str = ".reset-skill-pending";
 
 /// Each skill in `folder` a person put on from a package, made by voice
-/// (`LAMP_MAKE_SKILL`) or from the Store, removed with its folder: it holds
+/// (`PAI_MAKE_SKILL`) or from the Store, removed with its folder: it holds
 /// [`INSTALLED_FROM`], which a skill that comes with
 /// the lamp never does, so the lamp's own stay, as install and each round
 /// put them back. A made skill is the person's, and it outlived the plan's
@@ -526,10 +526,10 @@ pub struct AgentFolder {
 ///   to lamp-update's install-time settings (no update check, no language
 ///   servers: `hermes_install::CONFIG`) and Harness's own `hooks:` items
 ///   ([`cut_hermes_config`]): a person's hooks, `mcp_servers`, skill folders,
-///   personality and the rest go; lamp-tasks merges the lamp's provider
-///   back in at its next start, or once lamp-cloud's forwarder token is
+///   personality and the rest go; pai-tasks merges the lamp's provider
+///   back in at its next start, or once pai-cloud's forwarder token is
 ///   there again if that comes later (#9083). Its key file `.env` is removed, and
-///   written again by lamp-tasks with the forwarder's new token;
+///   written again by pai-tasks with the forwarder's new token;
 /// - emptied in `HERMES_HOME`: the folders the installer makes
 ///   (`stage_config`), the bundled skills among them, which Hermes copies
 ///   back at its next start, as it writes `SOUL.md` again when missing;
@@ -538,7 +538,7 @@ pub struct AgentFolder {
 ///   gateway token `gateway-token`, and `state` (below);
 /// - OpenClaw's state: `openclaw.json`, cut to its `gateway` block (the
 ///   token's auth), which lamp-update writes only at an install
-///   ([`cut_openclaw_config`]); lamp-tasks merges the rest in at each
+///   ([`cut_openclaw_config`]); pai-tasks merges the rest in at each
 ///   start, so another provider's key, a channel's token and a person's
 ///   skill folders or plugins go;
 /// - Codex's and Claude Code's folders (`pai_update::codex_install::PLACE`,
@@ -557,32 +557,32 @@ pub struct AgentFolder {
 /// (`hermes_install::STAGE`), with the person's state carried into it.
 pub const AGENT_FOLDERS: [AgentFolder; 12] = [
     AgentFolder {
-        folder: "/var/lib/lampos-hermes",
+        folder: "/var/lib/pai-hermes",
         keep: &[".hermes", ".local", ".bashrc", ".profile"],
         empty: &[".cache", ".npm"],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-hermes/.local",
+        folder: "/var/lib/pai-hermes/.local",
         keep: &["bin", "share"],
         empty: &[],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-hermes/.local/bin",
+        folder: "/var/lib/pai-hermes/.local/bin",
         keep: &[HERMES_COMMAND],
         empty: &[],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-hermes/.local/share",
+        folder: "/var/lib/pai-hermes/.local/share",
         keep: &["uv"],
         empty: &[],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-hermes/.local/share/uv",
+        folder: "/var/lib/pai-hermes/.local/share/uv",
         keep: &["python"],
         empty: &[],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-hermes/.hermes",
+        folder: "/var/lib/pai-hermes/.hermes",
         keep: &[
             "hermes-agent",
             "tools",
@@ -605,7 +605,7 @@ pub const AGENT_FOLDERS: [AgentFolder; 12] = [
         ],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-openclaw",
+        folder: "/var/lib/pai-openclaw",
         keep: &[
             "node",
             "npm",
@@ -618,27 +618,27 @@ pub const AGENT_FOLDERS: [AgentFolder; 12] = [
         empty: &[],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-openclaw/state",
+        folder: "/var/lib/pai-openclaw/state",
         keep: &["openclaw.json"],
         empty: &[],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-codex",
+        folder: "/var/lib/pai-codex",
         keep: &["npm", "home"],
         empty: &["work"],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-codex/home",
+        folder: "/var/lib/pai-codex/home",
         keep: &["config.toml"],
         empty: &[],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-claude",
+        folder: "/var/lib/pai-claude",
         keep: &["npm", "home"],
         empty: &["work"],
     },
     AgentFolder {
-        folder: "/var/lib/lampos-claude/home",
+        folder: "/var/lib/pai-claude/home",
         keep: &[".claude.json"],
         empty: &[],
     },
@@ -693,7 +693,7 @@ impl std::fmt::Display for AgentStep {
 }
 
 /// The Store apps' folders under a root, each emptied and kept (the units name them, and `lamp-apps-folders`
-/// makes them again at every boot anyway): the apps' code (`/opt/lampOS/apps`, which a plan may not wipe: it is
+/// makes them again at every boot anyway): the apps' code (`/opt/pai/apps`, which a plan may not wipe: it is
 /// [`PROTECTED`]), the helper's marks, and the staged packages.
 pub const APPS_FOLDERS: [&str; 3] = [
     "opt/lampOS/apps",
@@ -701,15 +701,15 @@ pub const APPS_FOLDERS: [&str; 3] = [
     "var/lib/lampos-apps-staging",
 ];
 
-/// Where an app's own data is: systemd's dynamic user makes `/var/lib/private/lampapp-<name>` and a link to it,
-/// `/var/lib/lampapp-<name>`; both are the previous owner's.
+/// Where an app's own data is: systemd's dynamic user makes `/var/lib/private/paiapp-<name>` and a link to it,
+/// `/var/lib/paiapp-<name>`; both are the previous owner's.
 pub const APP_DATA_PARENTS: [&str; 2] = ["var/lib", "var/lib/private"];
-pub const APP_DATA_PREFIX: &str = "lampapp-";
+pub const APP_DATA_PREFIX: &str = "paiapp-";
 
 /// What a person's Store apps left, removed at a factory reset (#7415 piece 8, #7956): after "forget everything" no
 /// app, its data, its marks or a staged package of the previous owner may remain to start for the next. The
 /// units of the apps are stopped before this (the reset's barrier, [`WRITERS`]). Emptied and kept: the three
-/// [`APPS_FOLDERS`]; removed with their contents: every `lampapp-*` entry of [`APP_DATA_PARENTS`]. A link is
+/// [`APPS_FOLDERS`]; removed with their contents: every `paiapp-*` entry of [`APP_DATA_PARENTS`]. A link is
 /// removed, never followed. A missing folder removes nothing. Returns the entries removed, in order.
 pub fn remove_installed_apps(root: &Path) -> io::Result<Vec<PathBuf>> {
     if !root.is_absolute() {
@@ -810,7 +810,7 @@ fn openclaw_check(root: &Path, file: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
     let ns = pai_update::openclaw_install::NS;
     if fs::symlink_metadata(root.join(ns.trim_start_matches('/'))).is_err() {
-        eprintln!("lamp-setup: reset: OpenClaw's openclaw.json cut unchecked: no {ns}");
+        eprintln!("pai-setup: reset: OpenClaw's openclaw.json cut unchecked: no {ns}");
         return Ok(());
     }
     let owner = fs::metadata(file).map_err(|error| format!("{}: {error}", file.display()))?;
@@ -839,7 +839,7 @@ pub fn cut_check_argv(file: &str, uid: &str, gid: &str, joined: bool) -> Vec<Str
 }
 
 /// What [`forget_agents`] would do under `root`, one step an entry, with
-/// nothing changed (`lamp-setup forget-agents --dry-run`): the same walk and
+/// nothing changed (`pai-setup forget-agents --dry-run`): the same walk and
 /// the same decisions, only not acted on, so the listing cannot drift from
 /// the reset. Nothing is followed through a link.
 pub fn plan_agents(root: &Path) -> io::Result<Vec<AgentStep>> {
@@ -1014,12 +1014,12 @@ pub const HERMES_COMMAND: &str = "hermes";
 /// (`openclaw_install/staged.rs`, private there; a test checks they agree):
 /// the next install's whole home, an interrupted switch's home and its
 /// receipt. Each is removed whole by [`forget_agents`] when there (#7771).
-pub const OPENCLAW_NEXT: &str = "/var/lib/lampos-openclaw.next";
-pub const OPENCLAW_INTERRUPTED: &str = "/var/lib/lampos-openclaw.interrupted";
-pub const OPENCLAW_INTERRUPTED_ID: &str = "/var/lib/lampos-openclaw.interrupted-id";
+pub const OPENCLAW_NEXT: &str = "/var/lib/pai-openclaw.next";
+pub const OPENCLAW_INTERRUPTED: &str = "/var/lib/pai-openclaw.interrupted";
+pub const OPENCLAW_INTERRUPTED_ID: &str = "/var/lib/pai-openclaw.interrupted-id";
 
 /// OpenClaw's state folder (`pai_update::openclaw_install::STATE`).
-const OPENCLAW_STATE: &str = "/var/lib/lampos-openclaw/state";
+const OPENCLAW_STATE: &str = "/var/lib/pai-openclaw/state";
 
 /// A kept settings file larger than this is not read but removed.
 const MOST_KEPT: u64 = 1 << 20;
@@ -1152,7 +1152,7 @@ impl Kept<'_> {
         // Listed again below with what is done to it.
         steps.retain(|step| *step != AgentStep::Keep(path.clone()));
         // Seventh's P2 on #7872: held from the read to the rename, as
-        // lamp-tasks' and lamp-update's writers of `openclaw.json` hold it.
+        // pai-tasks' and lamp-update's writers of `openclaw.json` hold it.
         // Not had in time, as a check not taken: removed.
         if self.act
             && let Err(error) =
@@ -1161,7 +1161,7 @@ impl Kept<'_> {
             steps.push(AgentStep::Remove(path));
             remove_at(&dir, name, true)?;
             say(&format!(
-                "lamp-setup: reset: {} removed: its cut was not taken: {error}",
+                "pai-setup: reset: {} removed: its cut was not taken: {error}",
                 folder.join(name).display()
             ));
             return Ok(true);
@@ -1225,7 +1225,7 @@ impl Kept<'_> {
                 // that has none, with no install run (#7868).
                 remove_at(&dir, name, true)?;
                 say(&format!(
-                    "lamp-setup: reset: {} removed: its cut was not taken: {why}",
+                    "pai-setup: reset: {} removed: its cut was not taken: {why}",
                     folder.join(name).display()
                 ));
                 Ok(true)
@@ -1240,11 +1240,11 @@ impl Kept<'_> {
 /// and Harness's own entries of the top-level `hooks:` block
 /// ([`harness_hooks`]). Everything else, a
 /// person's `mcp_servers`, `skills.external_dirs`, personality and the
-/// rest, goes; lamp-tasks merges the lamp's provider back in at its next
-/// start (or as lamp-cloud's forwarder token comes, #9083), and with `LAMP_AGENT_SERVICES=on` the lamp's own
-/// `mcp_servers.lamp-services` entry too (cut here with the person's, so
+/// rest, goes; pai-tasks merges the lamp's provider back in at its next
+/// start (or as pai-cloud's forwarder token comes, #9083), and with `PAI_AGENT_SERVICES=on` the lamp's own
+/// `mcp_servers.pai-services` entry too (cut here with the person's, so
 /// nothing a person wrote beside it or into it survives). The workspace has no YAML crate, so it is read line by line, as
-/// lamp-tasks's `hermes_config` reads it, over the block style Hermes and
+/// pai-tasks's `hermes_config` reads it, over the block style Hermes and
 /// Harness write. A file it can't read so (not UTF-8, a tab, a document
 /// marker, a top-level line that is not a key, `hooks` twice) is `None`,
 /// and the reset removes it rather than keep what it can't sort.
@@ -1452,7 +1452,7 @@ fn top_key(line: &str) -> Option<&str> {
 
 /// OpenClaw's `openclaw.json` cut to its top-level `gateway` key, the
 /// gateway's auth lamp-update wrote at the install (#6343); `{}` without
-/// one. lamp-tasks merges the lamp's own keys back in at each start. A file
+/// one. pai-tasks merges the lamp's own keys back in at each start. A file
 /// that is not a JSON object is `None`, and the reset removes it.
 pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
     let serde_json::Value::Object(mut all) = serde_json::from_slice(text).ok()? else {
@@ -1475,26 +1475,26 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// the apps' socket folder, whose old socket a reset must not leave) and each
 /// `RuntimeDirectory=` its unit
 /// keeps (`RuntimeDirectoryPreserve=yes`: the voice's, with the thread's
-/// set-aside words and the room, the records', lamp-seen's, with the
-/// eyes' visits file, lamp-controls', with only the touch strip's device
+/// set-aside words and the room, the records', pai-seen's, with the
+/// eyes' visits file, pai-controls', with only the touch strip's device
 /// claim, and the eyes', made at boot by the tmpfiles too and kept across
-/// their stop so lamp-seen's and lamp-npu's hides hold, #10243: its frames,
+/// their stop so pai-seen's and pai-npu's hides hold, #10243: its frames,
 /// full look, known name and sockets, which the eyes' unit empties at each
 /// start and stop). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
 pub const VOLATILE: [&str; 11] = [
-    "/run/lampos-bus",
-    "/run/lampos-apps",
-    "/run/lampos-photos",
-    "/run/lampos-attachments",
-    "/run/lampos-eyes-kept",
-    "/run/lampos-eyes-image",
-    "/run/lampos-eyes",
-    "/run/lampos-seen",
-    "/run/lampos-voice",
-    "/run/lamp-records",
-    "/run/lampos-controls",
+    "/run/pai-bus",
+    "/run/pai-apps",
+    "/run/pai-photos",
+    "/run/pai-attachments",
+    "/run/pai-eyes-kept",
+    "/run/pai-eyes-image",
+    "/run/pai-eyes",
+    "/run/pai-seen",
+    "/run/pai-voice",
+    "/run/pai-records",
+    "/run/pai-controls",
 ];
 
 pub struct System;
@@ -1693,7 +1693,7 @@ pub fn wipe(path: &Path) -> io::Result<()> {
 
 /// Run the plan's stop and return once the lamp has stopped. A `systemctl
 /// stop` of a target is run with every part of the target named too, so it
-/// returns only once each part has stopped. `systemctl stop lampos.target`
+/// returns only once each part has stopped. `systemctl stop pai.target`
 /// alone returns as soon as the target's own job is done, before its parts
 /// have stopped (systemd 252 on lamp-4ace on 26 Oct: 0.04 s, and a part's
 /// write on stop 3.1 s later; it waits only for the job it named, Third on
@@ -1704,25 +1704,25 @@ pub fn wipe(path: &Path) -> io::Result<()> {
 /// part must read stopped (`inactive`, or `failed` once ended by force), and
 /// the parts read again must be the same, none joined during the stop
 /// (Third's checks): otherwise it is a stop that failed, and nothing is
-/// wiped. A stop of `lampos.target` also stops the product's writers of
+/// wiped. A stop of `pai.target` also stops the product's writers of
 /// wiped paths that are not part of it ([`WRITERS`]), what starts them
 /// first ([`STARTERS`]), so that none starts after they are listed, and
 /// checks them the same way. A stop that is not `systemctl stop`
-/// (`lamp-keeper stop lamp`) is the plan's as it is.
+/// (`pai-keeper stop lamp`) is the plan's as it is.
 pub fn stop_and_wait(stop: &[String], effects: &mut impl Effects) -> io::Result<()> {
     stop_and_wait_keeping(stop, effects).map(|_| ())
 }
 
 /// The lamp's setup, which serves when the marker is gone and brings up the
 /// hotspot from a station live, as Wi-Fi's recovery does.
-pub const SETUP_UNIT: &str = "lamp-setup.service";
+pub const SETUP_UNIT: &str = "pai-setup.service";
 
 /// [`stop_and_wait`], and what to start again in place of a reboot after a
 /// product reset's wipe (#4500, the A733 board's warm reset hangs one time
 /// in three): the [`STARTERS`] and `lamp-update.service` that were active
-/// before the stop, which a boot starts outside `lampos.target`, and
+/// before the stop, which a boot starts outside `pai.target`, and
 /// [`SETUP_UNIT`]. None (empty) unless the stop is `systemctl stop` of
-/// `lampos.target` and setup's unit is loaded: then the lamp reboots, as
+/// `pai.target` and setup's unit is loaded: then the lamp reboots, as
 /// before. The updater's way back is not named: its timer starts it.
 pub fn stop_and_wait_keeping(
     stop: &[String],
@@ -1734,7 +1734,7 @@ pub fn stop_and_wait_keeping(
     if !systemctl || stop.get(1).map(String::as_str) != Some("stop") {
         return effects.run(stop).map(|()| Vec::new());
     }
-    let product = stop[2..].iter().any(|unit| unit == "lampos.target");
+    let product = stop[2..].iter().any(|unit| unit == "pai.target");
     // Only loaded units are named: a stop that names a unit systemd does
     // not have fails (systemd 252), and one it does not have is not running.
     let listed_starters = if product {
@@ -1842,36 +1842,36 @@ pub fn stop_and_wait_keeping(
     Ok(again)
 }
 
-/// What starts a writer of wiped paths outside `lampos.target` on a product
+/// What starts a writer of wiped paths outside `pai.target` on a product
 /// lamp: stopped before the writers are listed, so none starts after
-/// (Second on #3579). `lamp-skills-manage.socket` is the sockets target's,
-/// and `lamp-records.timer` the timers'. The updater's way back, its timer
+/// (Second on #3579). `pai-skills-manage.socket` is the sockets target's,
+/// and `pai-records.timer` the timers'. The updater's way back, its timer
 /// and a worker already running, can restart `lamp-update.service` for a
 /// pending self-switch (Reviewer-two's P2 on #3579), and the keeper's
 /// restart socket restarts parts: each is stopped here, before the barrier,
 /// so nothing restarts a writer after it.
 pub const STARTERS: [&str; 9] = [
-    "lamp-skills-manage.socket",
-    "lamp-apps-manage.socket",
-    "lamp-setup-change.socket",
-    "lamp-setup-keys.socket",
-    "lamp-setup-wifi.socket",
-    "lamp-records.timer",
+    "pai-skills-manage.socket",
+    "pai-apps-manage.socket",
+    "pai-setup-change.socket",
+    "pai-setup-keys.socket",
+    "pai-setup-wifi.socket",
+    "pai-records.timer",
     "lamp-update-back.timer",
     "lamp-update-back.service",
-    "lamp-keeper-restart.socket",
+    "pai-keeper-restart.socket",
 ];
 
 /// Writers of paths the product plan wipes that are not part of
-/// `lampos.target` (reviewer-three's P2 on #3579, the reviewer-lead's and
+/// `pai.target` (reviewer-three's P2 on #3579, the reviewer-lead's and
 /// Second's): setup serving for 600 s after setup (the setup files and the
 /// credential), its recovery, the change, keys and Wi-Fi helpers' accepted
-/// instances (the setup files, `/etc/lampOS/voice/own`, the Wi-Fi), the
-/// skills' manager's instances (`/var/lib/lampos-skills-state`), the
-/// records' check (`/var/lib/lampOS/voice/sessions`), and the updater and
-/// its apply (the skills' state, `/var/lib/lampOS`; the reboot after the
+/// instances (the setup files, `/etc/pai/voice/own`, the Wi-Fi), the
+/// skills' manager's instances (`/var/lib/pai-skills-state`), the
+/// records' check (`/var/lib/pai/voice/sessions`), and the updater and
+/// its apply (the skills' state, `/var/lib/pai`; the reboot after the
 /// reset would end them all the same), and the boot's Wi-Fi restore (the
-/// Wi-Fi file; Third on #3579). And `lamp-peek`, an office lamp's page or
+/// Wi-Fi file; Third on #3579). And `pai-peek`, an office lamp's page or
 /// the owner's dev monitor (#5883),
 /// which a reboot kept off by its setup condition: a start in place would
 /// leave it holding port 80 from setup's page (#4536); stopped, it is not
@@ -1884,20 +1884,20 @@ pub const STARTERS: [&str; 9] = [
 /// name only loaded units, and none matches `lamp-setup-wipe.service`, the
 /// reset's own unit.
 pub const WRITERS: [&str; 15] = [
-    "lamp-setup.service",
-    "lamp-setup-recover.service",
+    "pai-setup.service",
+    "pai-setup-recover.service",
     "lamp-setup-change@*.service",
     "lamp-setup-keys@*.service",
     "lamp-setup-wifi@*.service",
     "lamp-skills-manage@*.service",
-    "lamp-apps-manage@*.service",
-    "lamp-app@*.service",
-    "lamp-app-net@*.service",
-    "lamp-records.service",
+    "pai-apps-manage@*.service",
+    "pai-app@*.service",
+    "pai-app-net@*.service",
+    "pai-records.service",
     "lamp-update.service",
     "lamp-update-apply.service",
-    "lamp-setup-wifi-restore.service",
-    "lamp-peek.service",
+    "pai-setup-wifi-restore.service",
+    "pai-peek.service",
     OPENCLAW_GATEWAY,
 ];
 
@@ -1912,7 +1912,7 @@ pub const PASSWD: &str = "/etc/passwd";
 /// [`AGENT_USER`]'s own systemd manager, `user@<uid>.service`, from the text
 /// of `/etc/passwd`; none when there is no such user. On a product lamp it
 /// lingers (`pai_update::install::harness_at_boot_with`), outside
-/// `lampos.target`, and runs Harness's daemon (`harnessd.service`) and the
+/// `pai.target`, and runs Harness's daemon (`harnessd.service`) and the
 /// panes it launched, the lamp's own Hermes among them (#6343, lamp-c0a4,
 /// 13 and 14 Nov: a reset in place left the old daemon running with the
 /// last owner's connection and computer id, so `harness start` failed until
@@ -1938,14 +1938,14 @@ fn agent_manager(effects: &mut impl Effects) -> Option<String> {
     let unit = effects.agent_manager();
     if unit.is_none() {
         eprintln!(
-            "lamp-setup: reset: no user {AGENT_USER} in {PASSWD}; its manager is not stopped"
+            "pai-setup: reset: no user {AGENT_USER} in {PASSWD}; its manager is not stopped"
         );
     }
     unit
 }
 
 /// OpenClaw's gateway unit (`pai_update::openclaw_install::UNIT`).
-pub const OPENCLAW_GATEWAY: &str = "lamp-openclaw-gateway.service";
+pub const OPENCLAW_GATEWAY: &str = "pai-openclaw-gateway.service";
 
 /// Units as [`listed`] gives them: each name, and whether it is active.
 type Listed = Vec<(String, bool)>;
@@ -2035,7 +2035,7 @@ fn forget_this_boot(folder: &Path) {
         fs::create_dir_all(folder).and_then(|()| fs::write(folder.join(FORGOTTEN_BOOT), id.trim()));
     if let Err(error) = marked {
         eprintln!(
-            "lamp-setup: reset: the kept journal's boot mark could not be written ({error}); this boot's shutdown may keep it"
+            "pai-setup: reset: the kept journal's boot mark could not be written ({error}); this boot's shutdown may keep it"
         );
     }
 }
@@ -2089,7 +2089,7 @@ pub fn reset(plan: &Plan, effects: &mut impl Effects) -> io::Result<Vec<Step>> {
         Ok(again) => again,
         Err(error) => {
             eprintln!(
-                "lamp-setup: reset: the lamp did not stop ({error}); rebooting into setup, which finishes the wipe at its start"
+                "pai-setup: reset: the lamp did not stop ({error}); rebooting into setup, which finishes the wipe at its start"
             );
             reboot(plan, effects, &mut steps);
             return Ok(steps);
@@ -2129,7 +2129,7 @@ pub const FORGET: [&[&str]; 4] = [
 
 /// The lamp back into setup without a reboot (#4500): what the reset stopped
 /// that a boot starts, and setup, which serves with the marker gone and
-/// brings up its hotspot. Every part of `lampos.target` waits for the
+/// brings up its hotspot. Every part of `pai.target` waits for the
 /// marker, which setup writes again. A start that fails reboots, as before,
 /// so a reset never leaves the lamp dark by itself.
 fn start_in_place(
@@ -2141,7 +2141,7 @@ fn start_in_place(
     // What a reboot would have emptied, emptied first: the last person's
     // latest messages on the bus and photos never reach the next setup.
     if let Err(error) = effects.clear_volatile() {
-        eprintln!("lamp-setup: reset: /run could not be emptied ({error}); rebooting");
+        eprintln!("pai-setup: reset: /run could not be emptied ({error}); rebooting");
         reboot(plan, effects, steps);
         return;
     }
@@ -2160,7 +2160,7 @@ fn start_in_place(
     }
     if !failed.is_empty() {
         eprintln!(
-            "lamp-setup: reset: not forgotten, going on: {}",
+            "pai-setup: reset: not forgotten, going on: {}",
             failed.join("; ")
         );
     }
@@ -2169,14 +2169,14 @@ fn start_in_place(
     match effects.run(&argv) {
         Ok(()) => {
             eprintln!(
-                "lamp-setup: reset: started in place, no reboot: {}",
+                "pai-setup: reset: started in place, no reboot: {}",
                 again.join(" ")
             );
             steps.push(Step::Started);
         }
         Err(error) => {
             eprintln!(
-                "lamp-setup: reset: setup could not be started in place ({error}); rebooting"
+                "pai-setup: reset: setup could not be started in place ({error}); rebooting"
             );
             reboot(plan, effects, steps);
         }
@@ -2215,7 +2215,7 @@ pub fn resume(plan: &Plan, effects: &mut impl Effects) -> io::Result<Vec<Step>> 
                 argv.extend(again);
                 if let Err(error) = effects.run(&argv) {
                     eprintln!(
-                        "lamp-setup: resume-reset: not started again ({error}): {}",
+                        "pai-setup: resume-reset: not started again ({error}): {}",
                         argv[2..].join(" ")
                     );
                 }
@@ -2268,7 +2268,7 @@ fn consent_held(path: &Path) -> Option<(pai_msgs::consent::Held, &'static str)> 
         // Never in the wipe's way (the Reviewer-lead's P2 on #8704).
         Err(error) => {
             eprintln!(
-                "lamp-setup: reset: the consent folder could not be held: {}",
+                "pai-setup: reset: the consent folder could not be held: {}",
                 error.kind()
             );
             None
@@ -2279,11 +2279,11 @@ fn consent_held(path: &Path) -> Option<(pai_msgs::consent::Held, &'static str)> 
 fn finish(plan: &Plan, effects: &mut impl Effects, steps: &mut Vec<Step>) -> io::Result<()> {
     // Before the plan's wipes (#7868, the first builder, 02:02): OpenClaw's
     // check of the cut joins a running gateway through OpenClaw's wrapper,
-    // which exits without lamp-cloud's forwarder token, wiped below.
+    // which exits without pai-cloud's forwarder token, wiped below.
     let forgotten = effects.forget_agents()?;
     if forgotten > 0 {
         eprintln!(
-            "lamp-setup: reset: removed {forgotten} of Hermes's and OpenClaw's per-person files"
+            "pai-setup: reset: removed {forgotten} of Hermes's and OpenClaw's per-person files"
         );
         steps.push(Step::AgentsForgotten);
     }
@@ -2291,7 +2291,7 @@ fn finish(plan: &Plan, effects: &mut impl Effects, steps: &mut Vec<Step>) -> io:
     // home, which the step above does not reach.
     let homes = effects.forget_engine_homes()?;
     if homes > 0 {
-        eprintln!("lamp-setup: reset: emptied {homes} entries of the engines' homes");
+        eprintln!("pai-setup: reset: emptied {homes} entries of the engines' homes");
         steps.push(Step::EngineHomesEmptied);
     }
     // The text logs and the eMMC log copy (#7771), files only: no log
@@ -2299,11 +2299,11 @@ fn finish(plan: &Plan, effects: &mut impl Effects, steps: &mut Vec<Step>) -> io:
     // emptied never stops the wipe of the person's data below; the
     // engines' homes above hold the person's memory, so they fail the reset.
     let logs = effects.forget_logs().unwrap_or_else(|error| {
-        eprintln!("lamp-setup: reset: the logs could not be emptied: {error}");
+        eprintln!("pai-setup: reset: the logs could not be emptied: {error}");
         0
     });
     if logs > 0 {
-        eprintln!("lamp-setup: reset: emptied {logs} log entries");
+        eprintln!("pai-setup: reset: emptied {logs} log entries");
         steps.push(Step::LogsForgotten);
     }
     for path in &plan.wipe {
@@ -2324,7 +2324,7 @@ fn finish(plan: &Plan, effects: &mut impl Effects, steps: &mut Vec<Step>) -> io:
             && let Err(error) = held.bump(key)
         {
             eprintln!(
-                "lamp-setup: reset: the {key} yes is wiped, but its revision could not be kept: {}",
+                "pai-setup: reset: the {key} yes is wiped, but its revision could not be kept: {}",
                 error.kind()
             );
         }
@@ -2335,13 +2335,13 @@ fn finish(plan: &Plan, effects: &mut impl Effects, steps: &mut Vec<Step>) -> io:
     }
     let removed = effects.remove_installed_skills()?;
     if removed > 0 {
-        eprintln!("lamp-setup: reset: removed {removed} skills put on from a package");
+        eprintln!("pai-setup: reset: removed {removed} skills put on from a package");
         steps.push(Step::InstalledSkillsRemoved);
     }
     let apps = effects.remove_installed_apps()?;
     if apps > 0 {
         eprintln!(
-            "lamp-setup: reset: removed {apps} Store app entries (code, data, marks, staged packages)"
+            "pai-setup: reset: removed {apps} Store app entries (code, data, marks, staged packages)"
         );
         steps.push(Step::InstalledAppsRemoved);
     }

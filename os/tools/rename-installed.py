@@ -19,6 +19,9 @@ GENERATORS = {UPDATE + "src/" + stem + ".rs" for stem in (
     "tap_install", "hermes_gateway", "openclaw_install")}
 UNIT_SUFFIXES = (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf")
 FROZEN = ("robots/lamp/rootfs/etc/systemd/system/sysinit.target.wants/led-boot.service",
+          # Surround stages signed targets by manifest name, not installed binary name.
+          "os/crates/surround/src/release.rs", "os/crates/surround/tests/it/release.rs",
+          "os/crates/surround/tests/it/selection.rs",
           "os/crates/update/", "os/crates/msgs/src/harness_hold.rs",
           "os/crates/pai-env/", "os/docs/verification/",
           "os/vendor/", "os/third_party/", PRODUCT + "settings/update.env")
@@ -28,10 +31,11 @@ def git(root, *args):
     return subprocess.check_output(["git", *args], cwd=root)
 
 
-def tokens(mapping):
+def tokens(mapping, *, escaped_lines=False):
     # Longest first. Never match a shorter program inside an unrelated dashed name.
     names = "|".join(map(re.escape, sorted(mapping, key=lambda s: (-len(s), s))))
-    return re.compile(r"(?:(?<![\w-])|(?<=\\n))(" + names + r")(?![\w-])")
+    boundary = r"(?:(?<![\w-])|(?<=\\n))" if escaped_lines else r"(?<![\w-])"
+    return re.compile(boundary + "(" + names + r")(?![\w-])")
 
 
 class Replay:
@@ -55,6 +59,7 @@ class Replay:
         self.labels = data["label"]
         self.label_match = tokens(self.labels)
         self.match = tokens(self.names)
+        self.usage = tokens(self.names, escaped_lines=True)
         self.accounts = data["account"]
         self.roots = data["path"]
         self.paths = re.compile(r"(?<![\w/])(" + "|".join(
@@ -74,6 +79,24 @@ class Replay:
                 parts[i] = self.names[base] + part[len(base):]
         return "/".join(parts)
 
+    def rust_accounts(self, text):
+        # UID checks must follow the account in the unit. A provider identifier,
+        # script import or AI_AGENT value with the same spelling stays literal.
+        def account(m):
+            return m[1] + '"' + self.accounts[m[2]] + '"'
+
+        text = re.sub(r'((?:Writer::new|uid_in|uid_in_passwd|group_id)\([^\n)]*,\s*'
+                      r'|(?:uid_named|uid_of)\(|fields.next\(\) == Some\('
+                      r'|(?:DEFAULT_GROUP|[A-Z_]+_GROUP|[A-Z_]+_USER): &str = '
+                      r'|user: |--forget-group", |"-[og]", )"(lampos(?:-memory)?)"',
+                      account, text)
+        text = re.sub(r'((?:--reuid|--regid|SupplementaryGroups|User|Group)=)lampos\b(?!-)',
+                      r'\1pai', text)
+        text = text.replace("lampos:lampos", "pai:pai")
+        text = re.sub(r'(?<=[":,])lampos(?=:x:|,agent|\\n)', 'pai', text)
+        text = text.replace(r'\nlampos:x:', r'\npai:x:')
+        return text
+
     def rewrite(self, path, text):
         if path.startswith(UPDATE) and path not in GENERATORS:
             # Keep old-layout behavior in the updater. Its compile-time inputs
@@ -86,6 +109,10 @@ class Replay:
         # paths and workflow keys. Only local Cargo selectors track this checkout.
         if re.fullmatch(r"os/crates/[^/]+/tests/(?:support/)?release_pair(?:/.*|_systemd)?\.rs", path):
             return text
+        if path.startswith("sdk/bridge/") and path.endswith(".rs"):
+            # Sockets::under joins relative names to --run, including the camera folder.
+            text = re.sub(r"(?<![\w-])lampos-(?=(?:say|body|actions|skills(?:-manage)?|schedule|memory|eyes(?:-image)?|tasks)\b)",
+                          "pai-", text)
         if path == "sdk/bridge/Cargo.toml":
             # Keep the package and library selector stable. Only its binary is installed.
             before, sep, after = text.partition("[[bin]]")
@@ -97,10 +124,30 @@ class Replay:
             text = re.sub(r' lamp-apps \(development\).*? lamp-bridge \(core\)',
                           ' lamp-bridge (optional)', text)
         text = self.paths.sub(lambda m: self.roots.get(m[0], m[0]), text)
+        # The fixed updater's sandbox can write only the original bus.
+        # Keep that directory real and give the product one root alias.
+        # On replay, normalize just these two rows before the ordinary pass.
+        bus_file = path in (PRODUCT + "lampos.conf", PRODUCT + "pai.conf")
+        if bus_file:
+            text = text.replace("L /run/pai-bus - - - - /run/lampos-bus\n", "")
         text = re.sub(r"(/run/|/var/lib/|%S/|(?:Runtime|State)Directory=)lampos-(?!update\b)",
                       r"\1pai-", text)
         text = re.sub(r"(?<![\w-])lampapp-", "paiapp-", text)
         text = re.sub(r"(?<![\w-])lamp-(app(?:-net)?)@", r"pai-\1@", text)
+        if path.endswith(".rs") and "lampos" in text:
+            text = self.rust_accounts(text)
+            if path in {"os/crates/memory/src/main.rs", "os/crates/control/tests/door.rs",
+                        "os/crates/cloud/tests/it/switch.rs", "os/crates/setup/tests/it/reset.rs",
+                        "os/crates/msgs/src/local_agent.rs"}:
+                text = text.replace('"lampos"', '"pai"')
+            text = re.sub(r'"lampos-(actions|body|eyes|eyes-image|services|skills|tasks)"',
+                          r'"pai-\1"', text)
+        if path.endswith("/lamp-journal-keep"):
+            text = text.replace("lamp-kept-", "pai-kept-")
+        if path.startswith("os/crates/voice/"):
+            # Unit assertions also exercise systemd specifiers and split roots.
+            text = text.replace("ConfigurationDirectory=lampOS/voice/", "ConfigurationDirectory=pai/voice/")
+            text = text.replace("%t/lampos-", "%t/pai-").replace("/lampos-voice/look.jpg", "/pai-voice/look.jpg")
         if path.endswith(UNIT_SUFFIXES) or path in GENERATORS:
             text = text.replace("ConfigurationDirectory=lampOS/", "ConfigurationDirectory=pai/")
             text = text.replace("/.local/share/lampOS-", "/.local/share/pai-")
@@ -112,12 +159,21 @@ class Replay:
             if path.endswith("/lampos.conf"):
                 text = re.sub(r"(?<= )lampos(?:-memory)?(?= )",
                               lambda m: self.accounts[m[0]], text)
-        if path.startswith(("os/crates/body/", "os/crates/npu/")) and path.endswith(".rs"):
-            # Match the peer UID lookup and bus Writer accounts, not URL segments.
-            text = text.replace('"lampos"', f'"{self.accounts["lampos"]}"')
         if path.startswith(("os/crates/body/", "os/crates/controls/", "os/crates/eyes/",
                             "os/crates/msgs/", "os/crates/seen/")) and path.endswith(".rs"):
             text = self.label_match.sub(lambda m: self.labels[m[0]], text)
+        if bus_file:
+            row = "d /run/pai-bus 2770 root pai -\n"
+            if text.count(row) != 1:
+                raise ValueError(f"{path}: expected one bus root")
+            text = text.replace(row, "d /run/lampos-bus 2770 root pai -\n"
+                                     "L /run/pai-bus - - - - /run/lampos-bus\n")
+        if path in {"os/crates/voice/src/process/switch_census_tests.rs",
+                    "os/crates/skills/tests/it/faq.rs",
+                    "os/crates/voice-eval/src/physical/session.rs"}:
+            # These readers enumerate keys by prefix, including escaped
+            # Rust source needles. Do not touch compatibility readers.
+            text = text.replace("LAMP_", self.settings["LAMP_"])
         if path.startswith("os/crates/cloud/") or path.endswith("/lamp-cloud.service"):
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
@@ -132,6 +188,9 @@ class Replay:
                     text[max(0, m.start()-64):m.start()]):
                 return m[0]
             return self.names[m[0]]
+        # Embedded help can start a command immediately after a Rust newline escape.
+        if path.startswith(("os/crates/body/src/bin/", "os/crates/eyes/src/", "os/crates/seen/src/")) and path.endswith(".rs"):
+            return self.usage.sub(replace, text)
         return self.match.sub(replace, text)
 
 

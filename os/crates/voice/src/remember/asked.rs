@@ -1,5 +1,5 @@
 //! A line that plainly asks the lamp to keep something calls `remember`
-//! (`LAMP_MEMORY_KEEP_ASKED`). On lamp-4ace on 25 Oct (16:23, the
+//! (`PAI_MEMORY_KEEP_ASKED`). On lamp-4ace on 25 Oct (16:23, the
 //! product unit, a played line), "Lamp, remember that I take my coffee
 //! black." was answered "Noted: black, no sugar. That's in my head now."
 //! with no call at all, so nothing was kept and the next session didn't
@@ -12,7 +12,7 @@
 use crate::known_faces::lower_words;
 
 /// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_KEEP_ASKED";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_KEEP_ASKED";
 
 /// Whether the switch is on.
 pub fn on() -> bool {

@@ -7,11 +7,11 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 /// Where it listens unless `--agent-socket` says another place: a folder of
-/// its own (`RuntimeDirectory=lampos-agent`, 0755), since lamp-control's own
+/// its own (`RuntimeDirectory=pai-agent`, 0755), since pai-control's own
 /// runtime folder is 0700 and no other user could walk into it.
-pub const SOCKET: &str = "/run/lampos-agent/agent.sock";
-/// The group of the socket unless `--agent-group` says another: lamp-control's
-/// user and the agent's are in it, so lamp-control may give the socket to it;
+pub const SOCKET: &str = "/run/pai-agent/agent.sock";
+/// The group of the socket unless `--agent-group` says another: pai-control's
+/// user and the agent's are in it, so pai-control may give the socket to it;
 /// the group is not the guard, the peer's uid is.
 pub const GROUP: &str = "lamp-agents";
 
@@ -71,20 +71,20 @@ pub fn bind(path: &Path, gid: u32) -> std::io::Result<tokio::net::UnixListener> 
 mod tests {
     use super::*;
 
-    const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\nlampos:x:994:994::/var/lib/lampos:/usr/sbin/nologin\nagent:x:1001:1001::/home/agent:/bin/bash\n";
-    const GROUPS: &str = "root:x:0:\nlampos:x:994:\nlamp-agents:x:995:lampos,agent\n";
+    const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\npai:x:994:994::/var/lib/lampos:/usr/sbin/nologin\nagent:x:1001:1001::/home/agent:/bin/bash\n";
+    const GROUPS: &str = "root:x:0:\npai:x:994:\nlamp-agents:x:995:pai,agent\n";
 
-    /// A stale socket file after the owner's switch is turned off (the lead's run on lamp-75c9, 13 Nov): lamp-control cannot
+    /// A stale socket file after the owner's switch is turned off (the lead's run on lamp-75c9, 13 Nov): pai-control cannot
     /// remove it at its next start (`ProtectSystem=strict`; the folder is writable only through the switch's drop-in, which
     /// the off removes), so the unit's stop does, as root, for the socket's own path and nothing else.
     #[test]
     fn the_units_stop_removes_the_socket_file_the_switch_made() {
-        let unit = include_str!("../../../deploy/product/lamp-control.service");
+        let unit = include_str!("../../../deploy/product/pai-control.service");
         assert!(
             unit.contains(&format!("\nExecStopPost=-+/usr/bin/rm -f {SOCKET}\n")),
             "the unit's stop removes {SOCKET}"
         );
-        // The folder is not in the unit's own writable paths: that is why lamp-control cannot do it itself.
+        // The folder is not in the unit's own writable paths: that is why pai-control cannot do it itself.
         let folder = std::path::Path::new(SOCKET)
             .parent()
             .unwrap()
@@ -111,7 +111,7 @@ mod tests {
     #[test]
     fn a_user_and_a_group_are_read_by_their_exact_name() {
         assert_eq!(uid_of("agent", PASSWD), Some(1001));
-        assert_eq!(uid_of("lampos", PASSWD), Some(994));
+        assert_eq!(uid_of("pai", PASSWD), Some(994));
         assert_eq!(uid_of("agen", PASSWD), None);
         assert_eq!(uid_of("nobody", PASSWD), None);
         assert_eq!(gid_of("lamp-agents", GROUPS), Some(995));

@@ -1,8 +1,8 @@
 //! A made skill's write (#6066, the owner's lift of rule (b), 10 Nov): a
 //! skill that starts itself may send a mail, add a calendar event or leave
 //! a comment or an issue on a linked service with nobody asking at that
-//! moment. Off unless `LAMP_SKILL_WRITES=on` ([`ENVIRONMENT`]), here and in
-//! `lamp-skills`.
+//! moment. Off unless `PAI_SKILL_WRITES=on` ([`ENVIRONMENT`]), here and in
+//! `pai-skills`.
 //!
 //! - **Fixed in the file.** Every field of the write is the skill file's
 //!   own: nothing is filled at run time. [`check`] holds a write to one of
@@ -11,17 +11,17 @@
 //! - **Approved by the owner's yes, not by install.** Putting a skill on
 //!   approves nothing. The voice's yes path calls [`APPROVE`] on the tools
 //!   socket (the voice's cgroup alone, never a function its model is
-//!   offered), or the app through `lamp-cloud` on the admin socket, with
-//!   the skill's name and each write's exact content; never `lamp-skills`.
+//!   offered), or the app through `pai-cloud` on the admin socket, with
+//!   the skill's name and each write's exact content; never `pai-skills`.
 //!   Who said yes is not checked (the owner, 10 Nov: whoever is at the lamp
 //!   is its owner). This service keeps the
 //!   SHA-256 of each ([`hash`] of [`canonical`]) with the link it was
 //!   approved under ([`link_of`]: the account, or the link's own id, never
 //!   a token) in its own store folder ([`APPROVED_FILE`], root's, 0700),
-//!   which `lamp-skills` can't write.
+//!   which `pai-skills` can't write.
 //! - **Bound to the installed package.** Each approval also keeps the
 //!   SHA-256 of the skill's installed package ([`installed_package`], its
-//!   `.package.json` under `/var/lib/lampOS/skills`, root's), which holds
+//!   `.package.json` under `/var/lib/pai/skills`, root's), which holds
 //!   its trigger, its manners and its write together: a skill updated,
 //!   removed and put on again, or another package of its name, is waiting
 //!   for a new yes, and its old approvals are dropped. Unlinking a service
@@ -31,7 +31,7 @@
 //!   the yes's answer names the public ones, for the voice to say "anyone
 //!   can see it". One approved as private is read again at each send: made
 //!   public since, or unreadable, it waits for a new yes.
-//! - **Checked at the send.** `lamp-skills` sends the content and the
+//! - **Checked at the send.** `pai-skills` sends the content and the
 //!   skill's name ([`FUNCTION`]); it goes only if the content's hash is one
 //!   approved for that skill and the service is still linked under the
 //!   same link. No approval: "waiting for the owner's yes". Another
@@ -57,11 +57,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The switch, here and in `lamp-skills`: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_WRITES";
-/// The function `lamp-skills` calls on the tools socket.
+/// The switch, here and in `pai-skills`: `on` only.
+pub const ENVIRONMENT: &str = "PAI_SKILL_WRITES";
+/// The function `pai-skills` calls on the tools socket.
 pub const FUNCTION: &str = "skill_write";
-/// The key `lamp-control` adds to a run's call when its token was minted
+/// The key `pai-control` adds to a run's call when its token was minted
 /// for a skill's fixed write: that run's id.
 pub const FIXED_WRITE_RUN: &str = "fixed_write_run";
 /// What a fixed write's run is told at a second send: one a run.
@@ -70,7 +70,7 @@ pub const ONCE_A_RUN: &str =
 
 /// The grant a skill's run holds for a write to `code`: `<code>-write`,
 /// a service with two ways in named as one (`gmail-app` as `gmail`,
-/// [`crate::serve::RUN_PAIRS`]), as `lamp-control` names it.
+/// [`crate::serve::RUN_PAIRS`]), as `pai-control` names it.
 pub fn run_grant(code: &str) -> String {
     let code = crate::serve::RUN_PAIRS
         .iter()
@@ -93,7 +93,7 @@ pub const LEDGER_FILE: &str = "skill-writes.json";
 /// In the store folder: the owner's sent-log.
 pub const SENT_FILE: &str = "skill-writes-sent.json";
 /// The most sends a skill makes in any 24 hours: 10 until the owner's ask
-/// of 15 Nov raised it with the skills' runs (`lamp-skills`' `task.rs`).
+/// of 15 Nov raised it with the skills' runs (`pai-skills`' `task.rs`).
 /// The read-back and the spoken yes on each write's SHA-256 stay the safety.
 pub const PER_SKILL: usize = 50;
 /// The most sends every skill together makes in any 24 hours: 30 until
@@ -192,7 +192,7 @@ pub fn check(write: &Value) -> Result<(), String> {
 }
 
 /// `value` as one line of JSON, each object's keys sorted, so the same
-/// content gives the same bytes in `lamp-skills` and here.
+/// content gives the same bytes in `pai-skills` and here.
 pub fn canonical(value: &Value) -> String {
     match value {
         Value::Object(object) => {
@@ -222,8 +222,8 @@ pub fn hash(write: &Value) -> String {
 }
 
 /// The installed skills, root's: where each one's package hash is read.
-pub const SKILLS_DIR: &str = "/var/lib/lampOS/skills";
-/// In an installed skill's folder: its package's record (`lamp-skills`'
+pub const SKILLS_DIR: &str = "/var/lib/pai/skills";
+/// In an installed skill's folder: its package's record (`pai-skills`'
 /// `package::INSTALLED_FROM`), written by the installer.
 pub const PACKAGE_FILE: &str = ".package.json";
 /// The most bytes of [`PACKAGE_FILE`] read.
@@ -462,7 +462,7 @@ impl Approvals {
         if file.approved.iter().any(stale) {
             file.approved.retain(|one| !stale(one));
             if keep(&self.path, &file).is_err() {
-                eprintln!("lamp-services: a changed skill's approvals were not dropped");
+                eprintln!("pai-services: a changed skill's approvals were not dropped");
             }
         }
         let wanted = hash(write);

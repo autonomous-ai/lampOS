@@ -1,7 +1,7 @@
 //! The controls' files as earlier builds wrote them (`docs/updates.md`,
 //! "Every part's saved data, one version ahead"), kept in
-//! `tests/fixtures/stores/` and read here as `lamp-controls serve` reads them
-//! at a start. They live in `/etc/lampOS/controls`, so a restart in the same
+//! `tests/fixtures/stores/` and read here as `pai-controls serve` reads them
+//! at a start. They live in `/etc/pai/controls`, so a restart in the same
 //! boot and one after a reboot find the same bytes: both are this read.
 use pai_controls::{engine::Config, forward, pins::PinsConfig, touch_pins::TouchPinsConfig};
 use std::{

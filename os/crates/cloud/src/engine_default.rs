@@ -1,18 +1,18 @@
 //! The lamp's default agent chosen in the owner's app (#6492):
 //! `engines.default` (`{"engine": "<name>"}`, any engine Harness reports on
 //! the lamp: "hermes", "openclaw", "claude", "codex", …), with the same
-//! switches as `engines.install` (`crate::update`). lamp-cloud keeps no list of
+//! switches as `engines.install` (`crate::update`). pai-cloud keeps no list of
 //! engines: it refuses only an empty or missing name, and hands any other to
-//! lamp-tasks' route for the app ([`crate::harness_sign_in::SOCKET`]) as one
-//! JSON line, `{"op":"app_engine_default","engine":…}`; lamp-tasks decides
+//! pai-tasks' route for the app ([`crate::harness_sign_in::SOCKET`]) as one
+//! JSON line, `{"op":"app_engine_default","engine":…}`; pai-tasks decides
 //! whether that engine is on the lamp and keeps the choice, and answers
 //! `{"default":…, "chosen_in_app":true}` or a refusal's code
 //! (`engine_unknown`, `engine_not_installed`, `engine_default_unsaved`),
 //! passed on as the call's error.
 //!
-//! `update.status`'s `engines` carries the default as lamp-tasks says it
+//! `update.status`'s `engines` carries the default as pai-tasks says it
 //! (`app_engine_default_state`): `default` and `default_chosen_in_app`,
-//! left out when lamp-tasks cannot be reached within its short wait or
+//! left out when pai-tasks cannot be reached within its short wait or
 //! has none, so the status never fails for it.
 //!
 //! The default agent's gateway (#9210, the contract agreed with App Only
@@ -20,14 +20,14 @@
 //! and the heartbeat's `engines` ([`gateway`]): `gateway` is `switching`
 //! from the switch until the default's gateway answers, and while that
 //! gateway is down or still starting, with `gateway_at_unix_ms`, since
-//! when, as lamp-tasks says them (`direct::gateway_said`); `ready`; or
-//! `failed` with `gateway_reason`, said here while lamp-tasks says
+//! when, as pai-tasks says them (`direct::gateway_said`); `ready`; or
+//! `failed` with `gateway_reason`, said here while pai-tasks says
 //! `switching`: `not_installed` when the default's own install `state` is
 //! `not_installed` or `failed` (its gateway can't come up until it is
 //! installed), `gateway_failed` when its gateway unit
 //! (`lamp-openclaw-gateway`, `lamp-hermes-gateway`) is `failed` in systemd,
 //! past its start limit, read with `systemctl is-failed` within
-//! [`crate::apps::SYSTEMCTL_WAIT`]. All left out when lamp-tasks can't be
+//! [`crate::apps::SYSTEMCTL_WAIT`]. All left out when pai-tasks can't be
 //! reached or says no `gateway`. The app's own bound (about 10 min, then
 //! "Couldn't switch") adds nothing here.
 use serde_json::{Map, Value, json};
@@ -36,19 +36,19 @@ use std::path::Path;
 /// The call's kind.
 pub const KIND: &str = "engines.default";
 
-/// Refused: no agent named (here, before lamp-tasks is asked), or one
-/// lamp-tasks does not know.
+/// Refused: no agent named (here, before pai-tasks is asked), or one
+/// pai-tasks does not know.
 pub const ENGINE_UNKNOWN: &str = "engine_unknown";
-/// Refused by lamp-tasks: the agent is not installed on the lamp.
+/// Refused by pai-tasks: the agent is not installed on the lamp.
 pub const ENGINE_NOT_INSTALLED: &str = "engine_not_installed";
 
-/// `engines.default` with the app's `data`, asked of lamp-tasks at
+/// `engines.default` with the app's `data`, asked of pai-tasks at
 /// `socket`: `{"default":…,"chosen_in_app":…}` with the gateway's fields
 /// ([`gateway_of`], `engines` the agents' install states as
 /// `update.status` gives them, `Null` when it has none), or the refusal's
 /// code ([`ENGINE_UNKNOWN`], [`ENGINE_NOT_INSTALLED`], `unreachable`, …).
 pub fn choose(socket: &Path, data: &Value, engines: &Value) -> Result<Value, String> {
-    // Any name: whether it is on the lamp is lamp-tasks' to say (#6492).
+    // Any name: whether it is on the lamp is pai-tasks' to say (#6492).
     let engine = data["engine"]
         .as_str()
         .map(str::trim)
@@ -68,9 +68,9 @@ pub fn choose(socket: &Path, data: &Value, engines: &Value) -> Result<Value, Str
     Ok(reply)
 }
 
-/// The default as lamp-tasks at `socket` says it, put in `status`'s
+/// The default as pai-tasks at `socket` says it, put in `status`'s
 /// `engines` (`default`, `default_chosen_in_app`) with its gateway
-/// ([`gateway_of`]); nothing when there is no `engines`, lamp-tasks is not
+/// ([`gateway_of`]); nothing when there is no `engines`, pai-tasks is not
 /// reached, or it has no default.
 pub fn add_to(status: &mut Value, socket: &Path) {
     add_with(status, socket, &unit_failed);
@@ -100,9 +100,9 @@ fn add_with(status: &mut Value, socket: &Path, failed: &dyn Fn(&str) -> bool) {
     engines.extend(gateway);
 }
 
-/// The default's gateway as lamp-tasks at `socket` says it now
+/// The default's gateway as pai-tasks at `socket` says it now
 /// ([`gateway_of`], `engines` the agents' install states), for the
-/// heartbeat: empty when lamp-tasks can't be reached or has no default.
+/// heartbeat: empty when pai-tasks can't be reached or has no default.
 pub fn gateway(socket: &Path, engines: &Value) -> Map<String, Value> {
     crate::harness_sign_in::exchange(socket, &json!({"op": "app_engine_default_state"}))
         .map(|said| gateway_of(&said, engines, &unit_failed))
@@ -110,12 +110,12 @@ pub fn gateway(socket: &Path, engines: &Value) -> Map<String, Value> {
 }
 
 /// The gateway's fields for the app (#9210, this module's head) from
-/// lamp-tasks' answer `said` (`default`, `gateway`, `gateway_at_unix_ms`)
+/// pai-tasks' answer `said` (`default`, `gateway`, `gateway_at_unix_ms`)
 /// and `engines`, the agents' install states by name: `gateway` and, with
-/// `switching`, `gateway_at_unix_ms` when lamp-tasks gives it; with
+/// `switching`, `gateway_at_unix_ms` when pai-tasks gives it; with
 /// `failed`, `gateway_reason`. `failed` says whether a gateway unit is
-/// `failed` in systemd, asked only while lamp-tasks says `switching` and
-/// the default is installed. Empty for a `gateway` lamp-tasks could not
+/// `failed` in systemd, asked only while pai-tasks says `switching` and
+/// the default is installed. Empty for a `gateway` pai-tasks could not
 /// have said, or none.
 pub fn gateway_of(
     said: &Value,
@@ -164,8 +164,8 @@ pub const GATEWAY_FAILED: &str = "gateway_failed";
 /// Hermes's only; any other engine has none here.
 fn gateway_unit(engine: &str) -> Option<&'static str> {
     match engine {
-        "openclaw" => Some("lamp-openclaw-gateway.service"),
-        "hermes" => Some("lamp-hermes-gateway.service"),
+        "openclaw" => Some("pai-openclaw-gateway.service"),
+        "hermes" => Some("pai-hermes-gateway.service"),
         _ => None,
     }
 }
@@ -199,10 +199,10 @@ mod tests {
     use super::*;
     use crate::harness_sign_in::tests::{folder, tasks};
 
-    /// #6492: the engine goes to lamp-tasks as `app_engine_default`; its
+    /// #6492: the engine goes to pai-tasks as `app_engine_default`; its
     /// answer comes back; any engine name goes, a third one ("codex") as
     /// "hermes" (no list of engines here); an empty or missing name is
-    /// refused before lamp-tasks is asked; lamp-tasks' refusal passes
+    /// refused before pai-tasks is asked; pai-tasks' refusal passes
     /// through; no socket, unreachable.
     #[test]
     fn the_default_is_handed_to_lamp_tasks_and_its_refusals_passed_on() {
@@ -268,7 +268,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #9210: lamp-tasks' `switching` and its time, and `ready`, go into
+    /// #9210: pai-tasks' `switching` and its time, and `ready`, go into
     /// `update.status`'s `engines` and the `engines.default` reply as it
     /// says them; no `gateway` said, none added.
     #[test]
@@ -307,7 +307,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #9210: while lamp-tasks says `switching`, the default not installed
+    /// #9210: while pai-tasks says `switching`, the default not installed
     /// or failed is `failed`/`not_installed`; its gateway unit `failed` in
     /// systemd is `failed`/`gateway_failed`, asked of that agent's unit
     /// only; `ready` never asks systemd; any other word is left out.
@@ -319,7 +319,7 @@ mod tests {
         let asked = std::cell::RefCell::new(Vec::new());
         let failed = |unit: &str| {
             asked.borrow_mut().push(unit.to_owned());
-            unit == "lamp-openclaw-gateway.service"
+            unit == "pai-openclaw-gateway.service"
         };
         let never = |_: &str| false;
         for state in ["not_installed", "failed"] {
@@ -355,8 +355,8 @@ mod tests {
         assert_eq!(
             *asked.borrow(),
             [
-                "lamp-openclaw-gateway.service",
-                "lamp-hermes-gateway.service"
+                "pai-openclaw-gateway.service",
+                "pai-hermes-gateway.service"
             ]
         );
         let ready = json!({"default": "openclaw", "gateway": "ready"});
@@ -419,7 +419,7 @@ mod tests {
         }
     }
 
-    /// #6492: the default is put in `engines` when lamp-tasks says one,
+    /// #6492: the default is put in `engines` when pai-tasks says one,
     /// left out when it says none or cannot be reached, and never added
     /// where there is no `engines`.
     #[test]

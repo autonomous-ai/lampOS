@@ -1,7 +1,7 @@
 //! "I sent your 'leaving mail' mail to mai at 18:02." (#6066, the first
 //! builder's conditions of 21:44: a made skill's write is told to the
-//! person the next time they are there). With `LAMP_SKILL_WRITES=on` and
-//! the services' folder, the second route asks `lamp-services` for its
+//! person the next time they are there). With `PAI_SKILL_WRITES=on` and
+//! the services' folder, the second route asks `pai-services` for its
 //! sent-log (`skill_writes_sent`, [`crate::services::skill_writes_sent`])
 //! off the line's path, at most every [`ASK_EVERY`], as a heard line begins;
 //! the next heard line is told each send since the last one told, once,
@@ -148,12 +148,12 @@ pub fn start(folder: PathBuf, made: &Path) {
         asked: Mutex::new(Asked::default()),
     }));
     eprintln!(
-        "lamp-voice second: a made skill's sends are told at the next heard line (LAMP_SKILL_WRITES)"
+        "pai-voice second: a made skill's sends are told at the next heard line (PAI_SKILL_WRITES)"
     );
 }
 
 impl Teller {
-    /// Ask `lamp-services` for the sent-log on a thread of its own, when
+    /// Ask `pai-services` for the sent-log on a thread of its own, when
     /// not asked within [`ASK_EVERY`] and not asking now. Never waits.
     fn ask(self: &Arc<Self>) {
         {
@@ -166,7 +166,7 @@ impl Teller {
         }
         let teller = Arc::clone(self);
         let spawned = std::thread::Builder::new()
-            .name("lamp-voice-sent-told".into())
+            .name("pai-voice-sent-told".into())
             .spawn(move || {
                 let sent = crate::services::skill_writes_sent(&teller.folder);
                 let mut asked = teller.asked.lock().unwrap_or_else(|p| p.into_inner());
@@ -204,12 +204,12 @@ impl Teller {
             .is_some_and(|bytes| std::fs::write(&self.mark, bytes).is_ok());
         if !kept {
             eprintln!(
-                "lamp-voice second: request {request}: a made skill's sends not told: the mark can't be kept"
+                "pai-voice second: request {request}: a made skill's sends not told: the mark can't be kept"
             );
             return None;
         }
         eprintln!(
-            "lamp-voice second: request {request}: the person is told {} send(s) of a made skill",
+            "pai-voice second: request {request}: the person is told {} send(s) of a made skill",
             fresh.len()
         );
         let sentences: Vec<String> = fresh.iter().map(|one| sentence(one, local_hh_mm)).collect();

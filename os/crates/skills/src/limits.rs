@@ -116,7 +116,7 @@ impl Client {
                         if error != last_error
                             && let Some(error) = &error
                         {
-                            eprintln!("lamp-skills: output limits: {error}");
+                            eprintln!("pai-skills: output limits: {error}");
                         }
                         last_error = error;
                     }

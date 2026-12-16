@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "lamp-play"
+name = "pai-play"
 path = "src/main.rs"
 
 [lints]

@@ -2,7 +2,7 @@
 //! #7868): the new text goes to a new file beside the old one, whole and
 //! synced; `check` runs on that file, and only `Ok` renames it over the old
 //! one. Refused, the new file is removed and the old one is left byte for
-//! byte. lamp-tasks', lamp-update's and lamp-setup's writers of OpenClaw's
+//! byte. pai-tasks', lamp-update's and pai-setup's writers of OpenClaw's
 //! `openclaw.json` all go through it, each with OpenClaw's own
 //! `config validate --json` ([`validate`]) as the check, and each holds
 //! the folder's lock ([`hold`], [`lock`]) from before its read until
@@ -89,12 +89,12 @@ pub const NODE_NOT_READY: &str = "'node': No such file or directory";
 /// finding none and its check there (#8060), not a refusal of the text.
 pub const GATEWAY_CAME_UP: &str = "GatewayLockNamespaceError";
 /// The waits before each new try of a write OpenClaw's gateway was not
-/// there to check (lamp-tasks' `write_waiting`, lamp-update's one-shot
-/// `gateway_block`), 5 min 15 s in all: lamp-tasks can
+/// there to check (pai-tasks' `write_waiting`, lamp-update's one-shot
+/// `gateway_block`), 5 min 15 s in all: pai-tasks can
 /// start before the gateway, at a boot or an update that restarts both
 /// (#7268's HOLD), and a gateway takes 27-53 s to start on lamp-c0a4,
 /// about 3 min with a reinstall beside it.
-// ponytail: a fixed schedule; past it the write waits for lamp-tasks' next
+// ponytail: a fixed schedule; past it the write waits for pai-tasks' next
 // start (lamp-update's: its next round), as a refusal does.
 pub const GATEWAY_WAITS: [Duration; 8] = [
     Duration::from_secs(5),
@@ -392,7 +392,7 @@ mod tests {
                 .to_owned(),
             format!("{argv}: agents.Killed: Unrecognized key"),
             format!(
-                "{argv}: openclaw: its gateway (lamp-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it"
+                "{argv}: openclaw: its gateway (pai-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it"
             ),
         ] {
             assert!(!check_did_not_finish(&why), "{why}");

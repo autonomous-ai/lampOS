@@ -8,8 +8,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-const CHILD: &str = "LAMP_MEMORY_NO_WAIT_TEST_CHILD";
-const ROOT: &str = "LAMP_MEMORY_NO_WAIT_TEST_ROOT";
+const CHILD: &str = "PAI_MEMORY_NO_WAIT_TEST_CHILD";
+const ROOT: &str = "PAI_MEMORY_NO_WAIT_TEST_ROOT";
 const WATCHDOG: Duration = Duration::from_secs(15);
 
 struct Probe {

@@ -1,0 +1,30 @@
+# lamp-52e6: deploy/lamp-4ace/pai-eyes.service as lamp-4ace runs it, with this
+# lamp's name and build, as a part of pai.target (docs/keeper.md).
+[Unit]
+PartOf=pai.target
+Description=lampOS eyes (pai-eyes)
+ConditionHost=lamp-52e6
+After=pai-voice.service
+
+[Service]
+Type=exec
+User=orangepi
+Group=orangepi
+SupplementaryGroups=video
+WorkingDirectory=/
+RuntimeDirectory=pai-eyes
+RuntimeDirectoryMode=0755
+# Looking is never worth a late word: below the voice service.
+Nice=10
+Environment=PAI_BUS=on
+ExecStart=/opt/pai/eyes/22aa4eaa25ccb03e6226f11772cab8f4892b714e1aeb7690829ae625a1d5484f/pai-eyes --device /dev/video0 --lock-directory /home/orangepi/.local/share/pai-voice/camera-locks --usb 01da:5875@3-1.1.4 --model /opt/pai/eyes/face_detection_yunet_2023mar.onnx --permit-socket /run/pai-eyes/permit.sock --body-socket /run/pai-body/gaze.sock
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-eyes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=pai.target

@@ -19,7 +19,7 @@ use crate::memory_scope::{FaceCache, Gap, ScopeLease};
 const OWNER: &str = "A";
 
 /// The private room on and `OWNER` the lamp's owner, for this thread, with
-/// `LAMP_MEMORY_GUEST_MARKED` as `guest_switch` sets it; put back when
+/// `PAI_MEMORY_GUEST_MARKED` as `guest_switch` sets it; put back when
 /// dropped (a red assertion included).
 struct OwnersRoom;
 
@@ -68,7 +68,7 @@ type Refreshes = Vec<(Option<crate::known_faces::FaceObservation>, usize)>;
 
 /// The lease line 1 is admitted with, the face cache refreshed by
 /// `refreshes` first, as the worker's refresh does. The cache holds the
-/// product's no-face hold (`LAMP_FACE_NO_FACE_HOLD`, on). The engine is kept
+/// product's no-face hold (`PAI_FACE_NO_FACE_HOLD`, on). The engine is kept
 /// with it: dropped, it revokes the lease.
 fn admitted(refreshes: Refreshes) -> (Engine, ScopeLease) {
     admitted_after(None, refreshes)

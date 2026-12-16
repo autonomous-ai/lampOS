@@ -1,6 +1,6 @@
 //! A face added from a photo, asked about once at the lamp
-//! (`LAMP_PHOTO_FACES=on`, the first builder on #1968, 22:12): the eyes keep
-//! it unconfirmed (`lamp-eyes --photo-dir`, `docs/eyes.md`, "A face from a
+//! (`PAI_PHOTO_FACES=on`, the first builder on #1968, 22:12): the eyes keep
+//! it unconfirmed (`pai-eyes --photo-dir`, `docs/eyes.md`, "A face from a
 //! photo") until its person says yes there.
 //!
 //! When the eyes say an unconfirmed face is at the lamp
@@ -16,7 +16,7 @@ use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{path::Path, sync::Mutex, time::Duration};
 
-pub const ENVIRONMENT: &str = "LAMP_PHOTO_FACES";
+pub const ENVIRONMENT: &str = "PAI_PHOTO_FACES";
 /// The switch as the voice's workers are given it, after `--who-socket`.
 pub const FLAG: &str = "--photo-faces";
 pub const YES: &str = "photo_face_yes";
@@ -645,7 +645,7 @@ mod tests {
     fn the_switch_reaches_the_worker_and_routes_to_the_eyes() {
         let flags: Vec<String> = vec![
             crate::known_faces::FLAG.into(),
-            "/run/lampos-eyes/who.sock".into(),
+            "/run/pai-eyes/who.sock".into(),
             FLAG.into(),
         ];
         let (settings, rest) = crate::tools::take(&flags).unwrap();

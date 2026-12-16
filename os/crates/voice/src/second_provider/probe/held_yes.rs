@@ -172,7 +172,7 @@ pub async fn run(
     let model = &config.hosted.deepseek_model;
     let actions = pai_env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
         .filter(|dir| !dir.is_empty())
-        .map_or_else(|| "/run/lampos-actions".into(), std::path::PathBuf::from);
+        .map_or_else(|| "/run/pai-actions".into(), std::path::PathBuf::from);
     let tools = super::tools::functions(Some(actions));
     let count = tools.len();
     let declare: net::Declare = Arc::new(move || tools.clone());

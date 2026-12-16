@@ -137,7 +137,7 @@ const ASKS_OF_A_KNOWER: &[&str] = &[
 /// please.", "Play some music.", "Tell me a joke.", "Can you check Hanoi
 /// instead?". Asks of things a lamp has no hand in ("Can you pass me the
 /// charger?") are not.
-const LAMP_ASKS: &[&str] = &[
+const PAI_ASKS: &[&str] = &[
     "make",
     "turn",
     "play",
@@ -195,7 +195,7 @@ const ASK_LEADS: &[&str] = &[
 
 /// Whether `heard` asks the lamp a question or for its own work, by the
 /// opening words of any of its parts (split at commas and stops):
-/// [`ASKS_OF_A_KNOWER`] in a question, or [`LAMP_ASKS`] after any of
+/// [`ASKS_OF_A_KNOWER`] in a question, or [`PAI_ASKS`] after any of
 /// [`ASK_LEADS`]; and it shows no desk talk ([`desk_talk`]).
 pub fn asks_the_lamp(heard: &str) -> bool {
     let heard = crate::call_name::without_call(heard);
@@ -209,7 +209,7 @@ pub fn asks_the_lamp(heard: &str) -> bool {
             .max_by_key(|lead| lead.len())
             .map_or(words.as_str(), |lead| &words[lead.len() + 1..]);
         (question && ASKS_OF_A_KNOWER.iter().any(opens))
-            || LAMP_ASKS
+            || PAI_ASKS
                 .iter()
                 .any(|phrase| rest.starts_with(&format!(" {phrase} ")))
     };

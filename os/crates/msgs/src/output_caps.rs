@@ -78,7 +78,7 @@ pub struct OutputCaps {
 }
 
 impl OutputCaps {
-    pub const TYPE: &str = "lamp_msgs/OutputCaps";
+    pub const TYPE: &str = "pai_msgs/OutputCaps";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "output/caps";
     pub const SOURCE: &str = "actions";

@@ -1,4 +1,4 @@
-//! The Policy holds the lamp's actions (#800, `LAMP_POLICY_HOLDS_ACTIONS=on`),
+//! The Policy holds the lamp's actions (#800, `PAI_POLICY_HOLDS_ACTIONS=on`),
 //! through the worker's own loop against the scripted service, an executive
 //! that answers every call and a bus of the test's own: an action in a turn
 //! the Policy judged `stay_quiet` is answered, not run, and none of the
@@ -273,7 +273,7 @@ async fn heard_for(
 /// let out. Every call is still answered, as every call is, so that the
 /// service is never left waiting on one (a Live session waits on an
 /// unanswered call); written first as "at most two answered", which would
-/// leave it waiting. Failed on `lamp-voice` before the bound: every call was
+/// leave it waiting. Failed on `pai-voice` before the bound: every call was
 /// answered "not done" alike and the turn went on.
 #[tokio::test(start_paused = true)]
 async fn a_held_call_asked_again_and_again_ends_its_turn_after_the_second() {
@@ -841,7 +841,7 @@ async fn with_follows_run_a_reply_to_the_lamp_turns_the_volume_back_up() {
         let mut desk = Desk::new(&format!("fr-{row}"));
         let mut options = desk.options(true);
         options.follows_run = follows_run;
-        // The built skills, as lamp-skills lists them: their calls go to
+        // The built skills, as pai-skills lists them: their calls go to
         // the skills' route.
         let skills = if own {
             let own = desk.home.path.join("own");

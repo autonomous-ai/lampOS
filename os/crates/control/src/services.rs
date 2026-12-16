@@ -1,10 +1,10 @@
 //! A skill run's linked services (docs/control.md, "A skill run's linked
 //! services", #6432): `service.read` and `service.write` on the run socket,
 //! for the services the run's token names (`<code>-read`, `<code>-write`),
-//! sent on to lamp-services' tools socket, whose own gate answers them. No
-//! service token ever reaches lamp-control or the run: lamp-services keeps
+//! sent on to pai-services' tools socket, whose own gate answers them. No
+//! service token ever reaches pai-control or the run: pai-services keeps
 //! them in root's store, and a write is only prepared and held there for the
-//! person's spoken yes. lamp-services takes lamp-control's cgroup for these two calls
+//! person's spoken yes. pai-services takes pai-control's cgroup for these two calls
 //! only.
 use crate::protocol::{Error, ErrorCode};
 use serde_json::{Map, Value, json};
@@ -15,12 +15,12 @@ use std::{
     time::Duration,
 };
 
-/// lamp-services' tools socket (`pai_services::tools::DIR`, `call.sock`).
-pub const SOCKET: &str = "/run/lampos-services/tools/call.sock";
+/// pai-services' tools socket (`pai_services::tools::DIR`, `call.sock`).
+pub const SOCKET: &str = "/run/pai-services/tools/call.sock";
 /// How long a call may take: a mail box or a web service takes seconds, as
 /// the voice's own wait for the same socket (`pai_voice::services::DEADLINE`).
 pub const WAIT: Duration = Duration::from_secs(20);
-/// The longest answer read: lamp-services answers a run in one line under
+/// The longest answer read: pai-services answers a run in one line under
 /// 7 KiB (`pai_services::serve::RUN_ANSWER_MOST`), a longer read cut to
 /// fit and marked `cut`, so 1 KiB of this is spare.
 pub const ANSWER_MOST: u64 = 8 * 1024 + 1;
@@ -42,10 +42,10 @@ impl Services {
         Self { socket }
     }
 
-    /// The one line lamp-services' tools socket takes for skill `skill`'s
+    /// The one line pai-services' tools socket takes for skill `skill`'s
     /// run `run`: its `service_read` or `service_write`, `service` among the
-    /// args. The run's id goes beside it, for lamp-services' `--run-calls`
-    /// (the linked-service memory plan, slice 4); an older lamp-services
+    /// args. The run's id goes beside it, for pai-services' `--run-calls`
+    /// (the linked-service memory plan, slice 4); an older pai-services
     /// passes over it.
     pub fn line(
         skill: &str,
@@ -68,7 +68,7 @@ impl Services {
 
     /// `line` for a run minted for a skill's fixed write
     /// (`#6824`): with its run's id beside it
-    /// (`pai_services::skill_writes::FIXED_WRITE_RUN`), so lamp-services
+    /// (`pai_services::skill_writes::FIXED_WRITE_RUN`), so pai-services
     /// sends it only as the owner's kept yes has it, once a run.
     pub fn fixed_write(line: &str, run: &str) -> String {
         let mut value: Value = serde_json::from_str(line).unwrap_or_default();
@@ -84,10 +84,10 @@ impl Services {
     }
 
     /// Sends `line` and waits for its answer, off the door's lock: the
-    /// reply's `result`, or lamp-services' refusal in its own words.
+    /// reply's `result`, or pai-services' refusal in its own words.
     pub fn call(&self, line: &str) -> Result<Value, Error> {
         let refused = |why: &str| Error::new(ErrorCode::Refused, why);
-        let gone = |_| refused("lamp-services is not reachable");
+        let gone = |_| refused("pai-services is not reachable");
         let mut stream = UnixStream::connect(&self.socket).map_err(gone)?;
         stream.set_read_timeout(Some(WAIT)).map_err(gone)?;
         stream.set_write_timeout(Some(WAIT)).map_err(gone)?;
@@ -95,16 +95,16 @@ impl Services {
         let mut answer = String::new();
         BufReader::new(stream.take(ANSWER_MOST))
             .read_line(&mut answer)
-            .map_err(|_| refused("lamp-services did not answer in time"))?;
+            .map_err(|_| refused("pai-services did not answer in time"))?;
         let answer: Value = serde_json::from_str(&answer)
-            .map_err(|_| refused("lamp-services gave an answer it can't read"))?;
+            .map_err(|_| refused("pai-services gave an answer it can't read"))?;
         if answer["ok"] == true {
             Ok(json!({"result": answer["result"]}))
         } else {
             Err(refused(
                 answer["error"]
                     .as_str()
-                    .unwrap_or("lamp-services refused it"),
+                    .unwrap_or("pai-services refused it"),
             ))
         }
     }
@@ -171,7 +171,7 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
         assert_eq!(
             services.call("{}").unwrap_err().why,
-            "lamp-services is not reachable"
+            "pai-services is not reachable"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

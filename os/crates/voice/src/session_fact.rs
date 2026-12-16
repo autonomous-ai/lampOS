@@ -22,7 +22,7 @@
 //! session hears has not been measured.
 
 /// Where the coordinator reads whether new sessions are told. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SESSION_FACT";
+pub const ENVIRONMENT: &str = "PAI_SESSION_FACT";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--session-fact";
 /// What is told.

@@ -5,7 +5,7 @@
 //! [`SAY_WITHIN`]; the lamp is paused and the body rests, still for [`STILL_FOR`]; every part is
 //! stopped ([`crate::reset::stop_and_wait`]); [`LET_GO_AFTER`] later the
 //! body lets go, torque off on all five and each read back
-//! (`lamp-body-measure let-go`); the ring shows that it is safe to unplug
+//! (`pai-body-measure let-go`); the ring shows that it is safe to unplug
 //! and is left so; the disks are synced; the machine powers off.
 //!
 //! The order is here, the effects behind [`Host`], so a test never stops,
@@ -32,7 +32,7 @@ pub const SAY_WITHIN: Duration = Duration::from_secs(10);
 
 /// The product switch for the ways a person asks (the app, a long press,
 /// a spoken yes), which later changes add. Off unless `on`. The runner
-/// itself, `lamp-setup shutdown-now`, is not behind it: it is only ever
+/// itself, `pai-setup shutdown-now`, is not behind it: it is only ever
 /// started by one of those, or by hand.
 pub const SWITCH: &str = pai_msgs::SHUTDOWN_SWITCH;
 
@@ -44,13 +44,13 @@ pub fn switched_on(value: Option<&str>) -> bool {
 /// How the lamp's parts are stopped: as the reset's plan stops them, each
 /// part named and each read back stopped ([`crate::reset::stop_and_wait`]).
 /// Stopped on its own before the rest (#3697): the voice reads the privacy
-/// switch from lamp-controls, which `lampos.target` stopped first while
+/// switch from pai-controls, which `pai.target` stopped first while
 /// controls started after the voice; the product's voice is now after
 /// Controls, and this stays for a lamp whose units are older. A voice that
 /// loses the switch while it stops
 /// counts it a fault, and its restart guard keeps the lamp muted at the
 /// next power-on: lamp-52e6, 27 Oct, after each shutdown.
-/// The path that starts `lampos.target` once the lamp is set up stops with
+/// The path that starts `pai.target` once the lamp is set up stops with
 /// it: left on, it started the target, and with it the voice, again while
 /// the shutdown was stopping it (lamp-52e6, 28 Oct 06:28: the voice back for
 /// 6 s between the two stops; the Reviewer-lead on #3713). A dry run starts
@@ -58,11 +58,11 @@ pub fn switched_on(value: Option<&str>) -> bool {
 pub const VOICE_FIRST: [&str; 4] = [
     "/usr/bin/systemctl",
     "stop",
-    "lampos-setup-done.path",
-    "lamp-voice.service",
+    "pai-setup-done.path",
+    "pai-voice.service",
 ];
 
-pub const STOP: [&str; 3] = ["/usr/bin/systemctl", "stop", "lampos.target"];
+pub const STOP: [&str; 3] = ["/usr/bin/systemctl", "stop", "pai.target"];
 
 /// How the machine is powered off.
 pub const POWER_OFF: [&str; 2] = ["/usr/bin/systemctl", "poweroff"];
@@ -88,7 +88,7 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(100);
 pub const LET_GO_AFTER: Duration = Duration::from_millis(400);
 
 /// What the shutdown does outside its own order. The lamp's is in
-/// `lamp-setup`'s `main`; a test's records each call.
+/// `pai-setup`'s `main`; a test's records each call.
 pub trait Host {
     /// Say `line` aloud and return once it was played whole, or why not,
     /// within `within`.
@@ -96,7 +96,7 @@ pub trait Host {
     /// Time since some fixed start.
     fn now(&self) -> Duration;
     fn sleep(&mut self, pause: Duration);
-    /// Say on `lamp/pause` that the lamp is paused, or no longer.
+    /// Say on `robot/pause` that the lamp is paused, or no longer.
     fn pause(&mut self, paused: bool) -> io::Result<()>;
     /// Where each joint is now, in radians, from a fresh `body/joint_states`;
     /// `None` while the body says nothing.
@@ -118,7 +118,7 @@ pub trait Host {
 /// Why the ring is not lit green after a let-go that did not let go.
 pub const NOT_LET_GO: &str = "not let go: keep it plugged in";
 
-/// Whether lamp-body-measure's let-go report says every joint was let go:
+/// Whether pai-body-measure's let-go report says every joint was let go:
 /// `{"port": …, "let_go": {"down": …, "let_go": true, "joints": […]}}`.
 fn let_go_said(report: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(report)
@@ -210,7 +210,7 @@ pub fn run(host: &mut impl Host, dry_run: bool, say: &mut impl FnMut(&str)) -> V
         );
     }
     // A dry run leaves the lamp as it found it: what its stop ends that
-    // is not part of `lampos.target` (`lamp-update.service`, the reset's
+    // is not part of `pai.target` (`lamp-update.service`, the reset's
     // writers and starters) is not brought back by restarting the target.
     let before = if dry_run { host.active() } else { Vec::new() };
     let stopped = host.stop();
@@ -471,7 +471,7 @@ mod tests {
 
     /// A lamp in a test: its clock, its joints read by read, and every
     /// call in order with when it came.
-    /// lamp-body-measure let-go's line as lamp-52e6 printed it, the port
+    /// pai-body-measure let-go's line as lamp-52e6 printed it, the port
     /// shortened: the let-go nested under the port's report.
     const LET_GO_REPORT: &str = r#"{"port":{"schema_version":2,"unit_id":"lamp-52e6"},"let_go":{"down":true,"let_go":true,"joints":[{"joint":"base_yaw","position":2020,"torque":0}]}}"#;
 
@@ -528,7 +528,7 @@ mod tests {
             self.calls.push((self.now, "stop"));
             self.now += Duration::from_secs(3);
             if self.stop_fails {
-                Err(io::Error::other("lamp-body.service active"))
+                Err(io::Error::other("pai-body.service active"))
             } else {
                 Ok(())
             }
@@ -644,7 +644,7 @@ mod tests {
             )),
             // A flat report, as no measure prints: not read as let go.
             Ok(r#"{"down":true,"let_go":true}"#.to_owned()),
-            Err("lamp-body-measure: the port is busy".to_owned()),
+            Err("pai-body-measure: the port is busy".to_owned()),
         ] {
             let mut fake = Fake {
                 let_go: Some(answer.clone()),
@@ -672,9 +672,9 @@ mod tests {
     #[test]
     fn the_set_up_path_stops_with_the_voice_before_the_target() {
         assert_eq!(VOICE_FIRST[..2], ["/usr/bin/systemctl", "stop"]);
-        assert!(VOICE_FIRST.contains(&"lampos-setup-done.path"));
-        assert!(VOICE_FIRST.contains(&"lamp-voice.service"));
-        assert_eq!(STOP, ["/usr/bin/systemctl", "stop", "lampos.target"]);
+        assert!(VOICE_FIRST.contains(&"pai-setup-done.path"));
+        assert!(VOICE_FIRST.contains(&"pai-voice.service"));
+        assert_eq!(STOP, ["/usr/bin/systemctl", "stop", "pai.target"]);
     }
 
     #[test]
@@ -773,7 +773,7 @@ mod tests {
         let mut fake = Fake {
             joints: vec![Some(vec![0.0])],
             active: vec![
-                vec!["lampos.target", "lamp-voice.service", "lamp-update.service"],
+                vec!["pai.target", "pai-voice.service", "lamp-update.service"],
                 vec![],
             ],
             ..Fake::default()
@@ -781,7 +781,7 @@ mod tests {
         run(&mut fake, true, &mut |_| {});
         assert_eq!(
             fake.started,
-            ["lampos.target", "lamp-voice.service", "lamp-update.service"]
+            ["pai.target", "pai-voice.service", "lamp-update.service"]
         );
         assert_eq!(names(&fake).last(), Some(&"start"));
         // A real power-off reads nothing and starts nothing.

@@ -205,7 +205,7 @@ mod tests {
         requests.light(now_us).map(|light| light.colour.as_str())
     }
 
-    /// A paired computer's own pixels (lamp-control's `light` with `rgb` or
+    /// A paired computer's own pixels (pai-control's `light` with `rgb` or
     /// `pixels`) come at a skill's priority like its named light, so the
     /// person's own light wins over them as over any request: asked after
     /// the pixels began, it is shown, and the pixels stay given way while

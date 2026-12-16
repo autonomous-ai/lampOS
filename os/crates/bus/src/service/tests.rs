@@ -6,8 +6,8 @@ use std::{
     thread,
 };
 const NAME: &str = "memory/recall";
-const TY: &str = "lamp_msgs/Recall";
-const UNIT: &str = "lamp-voice.service";
+const TY: &str = "pai_msgs/Recall";
+const UNIT: &str = "pai-voice.service";
 const ALLOWED: &[Writer] = &[Writer::new(UNIT, "root")];
 const WAIT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::ZERO;
@@ -319,9 +319,9 @@ fn oversized_request_never_reaches_the_server_and_production_fails_closed() {
 fn only_discoverable_service_pairs_are_declared() {
     let root = Root::new();
     for (name, ty) in [
-        ("ping", "lamp_msgs/Ping"),
+        ("ping", "pai_msgs/Ping"),
         ("demo/ping", "other/Ping"),
-        ("demo/ping", "lamp_msgs/other/Ping"),
+        ("demo/ping", "pai_msgs/other/Ping"),
     ] {
         assert_eq!(
             Server::bind(&root.0, name, ty, "server", ALLOWED)
@@ -340,7 +340,7 @@ fn only_discoverable_service_pairs_are_declared() {
         assert!(!root.0.root().join(name).exists());
     }
     let name = "voice/say/goal";
-    let ty = "lamp_msgs/SayGoal";
+    let ty = "pai_msgs/SayGoal";
     let _server = Server::bind_private(&root.0, name, ty, "server", ALLOWED).unwrap();
     let _client = Client::new_private(&root.0, name, ty, "client").unwrap();
     for (topic, suffix) in [("request", "Request"), ("reply", "Reply")] {

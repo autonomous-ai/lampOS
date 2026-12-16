@@ -10,12 +10,12 @@
 //! ([`worker::system_message`]: the spoken character, the time and place,
 //! and the tasks' session note, [`crate::agent_tasks::noted`]), then the
 //! notes beside the words (the staff's, [`worker::staff_noting`], with
-//! `LAMP_STAFF_NOTE=on`, and the call's, [`worker::call_note`]), then the
+//! `PAI_STAFF_NOTE=on`, and the call's, [`worker::call_note`]), then the
 //! words. The functions are the voice's own and the actions part's, with
 //! the tasks' ([`crate::agent_tasks::tools`], `start_agent_task` among
 //! them), `not_for_me`, the time elsewhere and the look, as a spoken turn
 //! declares them. It is asked of the chat the worker chooses
-//! ([`worker::services`]: `second.json`, the unit's `LAMP_SECOND_*`, and on
+//! ([`worker::services`]: `second.json`, the unit's `PAI_SECOND_*`, and on
 //! the lamps the relay with its own credential).
 //!
 //! Left out, as a fresh conversation has none of them: the memory's kept
@@ -24,7 +24,7 @@
 //!
 //! The staff is held as the tasks part would answer with two of them
 //! ([`STAFF`]); the tasks' switches are the environment's
-//! (`LAMP_TASKS_DIR`, `LAMP_TASKS_WHO`, `LAMP_TASKS_ASKED`, …). Nothing is
+//! (`PAI_TASKS_DIR`, `PAI_TASKS_WHO`, `PAI_TASKS_ASKED`, …). Nothing is
 //! sent to the tasks part. The wording asked is the one this build has.
 //!
 //! It prints counts and sizes only: never the character, the note, a key,
@@ -37,7 +37,7 @@ use std::{collections::BTreeMap, io, path::Path, sync::Arc};
 pub const STAFF: [(&str, &str); 2] = [("office-claude", "claude"), ("office-codex", "codex")];
 
 /// A played line and who should get it: the `who` a right call gives, and
-/// whether leaving `who` out is right too (the default, `LAMP_TASKS_TARGET`).
+/// whether leaving `who` out is right too (the default, `PAI_TASKS_TARGET`).
 pub struct Line {
     pub said: &'static str,
     pub who: &'static str,
@@ -171,12 +171,12 @@ pub async fn run(
     let flags = crate::agent_tasks::arguments_from_environment();
     let (Some(mut place), _) = crate::agent_tasks::take(&flags)? else {
         return Err(io::Error::other(
-            "no tasks part in the environment (LAMP_TASKS_DIR): the hand-over isn't declared",
+            "no tasks part in the environment (PAI_TASKS_DIR): the hand-over isn't declared",
         ));
     };
     if !(place.who && place.asked) {
         return Err(io::Error::other(
-            "the probe asks with LAMP_TASKS_WHO=on and LAMP_TASKS_ASKED=on, as lamp-4ace has them",
+            "the probe asks with PAI_TASKS_WHO=on and PAI_TASKS_ASKED=on, as lamp-4ace has them",
         ));
     }
     place.staff_note = crate::staff_note::take(&crate::staff_note::arguments_from_environment()).0;

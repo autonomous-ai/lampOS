@@ -108,6 +108,10 @@ def references(path, text):
         if len(names) != 1:
             raise ValueError(f'{path}: expected one generated unit name')
         name = names[0]
+        if Path(path).stem in ('hermes_gateway', 'openclaw_install', 'tap_install'):
+            field = 'START_WANTS' if Path(path).stem == 'tap_install' else 'WANTS'
+            for match in re.finditer(rf'^pub const {field}: &str =\s*"([^"]+)";', text, re.M):
+                yield text.count('\n', 0, match.start()) + 1, field, match[1]
     if name.endswith(EXT):
         yield 0, 'unit', name
     for line, key, value in directives(path, text):
@@ -126,6 +130,11 @@ def inventory(path, text):
     fixed = Path(path).name.startswith('lamp-update') or Path(path).stem in (
         'harness_install', 'writer_unit')
     for line, kind, old in references(path, text):
+        if path == PRODUCT + 'lampos.conf' and kind == 'tmpfiles' and old == '/run/lampos-bus':
+            # Keep the directory and refer back to it from the new root link.
+            for reason in ('updater directory', 'alias target'):
+                yield dict(file=path, line=line, kind=kind, old=old, new=old,
+                           action='keep', reason=reason)
         new = old if fixed else mapped(old)
         reason = 'updater' if fixed or old.startswith(PROTECTED) else (
             'product' if new != old else 'unchanged')
@@ -135,11 +144,14 @@ def inventory(path, text):
 
 def check(path, text, rows):
     target = ROOT / mapped(path)
-    if not target.is_file():
-        return [f'{target}: missing']
+    if target.is_symlink() or not target.is_file():
+        return [f'{target}: expected a regular file']
     errors = []
-    if (target != ROOT / path and (ROOT / path).exists()
-            and Path(path).name not in ('lampos-parts.slice', 'lampos.slice')):
+    original = ROOT / path
+    if original.name in ('lampos-parts.slice', 'lampos.slice') or original.name.startswith('lamp-update'):
+        if original.is_symlink() or not original.is_file() or original.read_bytes() != text.encode():
+            errors.append(f'{path}: missing, linked or changed protected original')
+    elif target != original and (original.exists() or original.is_symlink()):
         errors.append(f'{path}: duplicate old file')
     current = target.read_text()
     if Path(path).stem in ('writer_unit', 'harness_install'):
@@ -147,10 +159,21 @@ def check(path, text, rows):
                 [(k, v) for _, k, v in directives(path, current)] !=
                 [(k, v) for _, k, v in directives(path, text)]):
             errors.append(f'{path}: protected generated directives changed')
-    if Path(path).name.startswith('lamp-update') and current != text:
-        errors.append(f'{path}: protected updater unit changed')
     expected = collections.Counter((r['kind'], r['new']) for r in rows)
+    if path == PRODUCT + 'lampos.conf':
+        bus = [line.split() for line in current.splitlines()
+               if line.split()[1:2] in (['/run/pai-bus'], ['/run/lampos-bus'])]
+        if bus != [['d', '/run/lampos-bus', '2770', 'root', 'pai', '-'],
+                   ['L', '/run/pai-bus', '-', '-', '-', '-', '/run/lampos-bus']]:
+            errors.append(f'{target}: fixed updater and product must share one bus root')
     actual = collections.Counter((k, v) for _, k, v in references(str(target), current))
+    if target.stem in ('hermes_gateway', 'openclaw_install', 'tap_install'):
+        units = [v for k, v in actual if k == 'unit']
+        targets = [v for k, v in actual if k == 'WantedBy']
+        links = [v for k, v in actual.elements() if k in ('WANTS', 'START_WANTS')]
+        if (len(units) != 1 or len(targets) != 1
+                or links != [f'/etc/systemd/system/{targets[0]}.wants/{units[0]}']):
+            errors.append(f'{path}: generated enable link must match WantedBy and unit name')
     for label, diff in [('missing', expected - actual), ('unexpected', actual - expected)]:
         for (key, value), count in diff.items():
             errors.append(f'{target}: {label} {key} {value} x{count}')

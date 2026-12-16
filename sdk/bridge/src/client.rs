@@ -427,7 +427,7 @@ impl Client {
                 }
             }
             Ok(ClientOp::Other(op)) => {
-                self.status(wire::WARNING, &format!("lamp-bridge does not serve {op}"))
+                self.status(wire::WARNING, &format!("pai-bridge does not serve {op}"))
                     .await;
             }
             Err(why) => self.status(wire::ERROR, &why).await,
@@ -613,11 +613,11 @@ impl Client {
             && undeclared
             && (new || self.shared.client_topics().is_made(&channel.topic))
             // Nor one of the lamp's own topics that isn't on the bus yet
-            // (after a boot, or a part that is off): lamp-bus has no
+            // (after a boot, or a part that is off): pai-bus has no
             // undeclare, so its own publisher would be refused for good.
             && pai_msgs::declaration_of(&channel.topic).is_none();
         // Each message reads the topic's subscribers again before it goes
-        // (lamp-bus otherwise reads them at most every 200 ms): a reader the
+        // (pai-bus otherwise reads them at most every 200 ms): a reader the
         // bridge bound for any client's subscribe before this message hears
         // it. Rc2's tutorial 04 lost one `listen` in twenty to that 200 ms.
         let bus = self.shared.config.bus.clone().rescan_every(Duration::ZERO);

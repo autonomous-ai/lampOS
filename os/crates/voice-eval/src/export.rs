@@ -1,4 +1,4 @@
-//! `lamp-voice-eval export`: a window of a lamp's session, with no words, for
+//! `pai-voice-eval export`: a window of a lamp's session, with no words, for
 //! test cases (#1119).
 //!
 //! Builders without the lamp make test cases from what the lamp did. Until
@@ -19,7 +19,7 @@
 //!   decisions and outcomes, the body's gestures, faces and goals, a skill's
 //!   stage). Every other line is left out and counted by its part: one of
 //!   [`PARTS`], else `other`, so no other program's tag is written.
-//! - **The bus** (`--bus`, `lamp-bus record` files): only
+//! - **The bus** (`--bus`, `pai-bus record` files): only
 //!   `humans/faces/tracked` and `voice/state`. A face keeps its box, its
 //!   confidence, its yaw and whether it faced the lamp; its passing id is
 //!   replaced by the export's own (`f1`, `f2`, ...) and every other field is
@@ -48,8 +48,8 @@
 //! **One boot.** The monotonic clock starts again at every boot, and the
 //! sessions folder keeps sessions from earlier boots, so a session is read
 //! only when it ran in the offset's boot. Each session's folder is named by
-//! lamp-voice's systemd `INVOCATION_ID`. A session is read when the journal's
-//! lamp-voice lines for that boot name it (`_SYSTEMD_INVOCATION_ID`), or when
+//! pai-voice's systemd `INVOCATION_ID`. A session is read when the journal's
+//! pai-voice lines for that boot name it (`_SYSTEMD_INVOCATION_ID`), or when
 //! its last event, mapped to the wall, is within a minute of its files'
 //! modification time: either is enough, since a volatile journal forgets this
 //! boot's earlier runs and an earlier boot's mapped times land hours from its
@@ -61,7 +61,7 @@
 //! and by kind and plain-word value, such as
 //! `turn_finished.outcome=user_interrupted`), `left-out.json` (what was left
 //! out, counted), and `case/voice_state.jsonl`, `voice/state` as a
-//! `lamp-bus record` file a skill test replays (as recorded on `--bus`, else
+//! `pai-bus record` file a skill test replays (as recorded on `--bus`, else
 //! from the trace's `ring_requested.phase`, below), and `case/humans_faces_tracked.jsonl`
 //! when `--bus` held faces. The case's files share one start, timed by the
 //! monotonic `at_us` the voice's trace and the bus both carry, so a replay
@@ -101,7 +101,7 @@ const WORD_FIELDS: &[&str] = &[
     "policy",
 ];
 
-/// The keys the Policy's four decision lines write (`lamp-policy`'s
+/// The keys the Policy's four decision lines write (`pai-policy`'s
 /// `Note` in `crates/policy/src/policy.rs`): each a number, `true`/`false`
 /// or a value its code picks. Any other key is left out and counted, even
 /// when its value looks like one plain word.
@@ -130,55 +130,55 @@ const POLICY_KEYS: &[&str] = &[
 /// a journal line left out is counted under one of these, else `other`, so
 /// no other program's name or tag reaches `left-out.json`.
 const PARTS: &[&str] = &[
-    "lamp-actions",
-    "lamp-addons",
-    "lamp-air",
+    "pai-actions",
+    "pai-addons",
+    "pai-air",
     "lamp-air-clock",
     "lamp-app",
     "lamp-app-net",
-    "lamp-apps-manage",
+    "pai-apps-manage",
     "lamp-apps-folders",
     "lamp-apps-start",
-    "lamp-body",
+    "pai-body",
     "lamp-body-port",
-    "lamp-bridge",
-    "lamp-cloud",
-    "lamp-control",
-    "lamp-controls",
-    "lamp-ears",
-    "lamp-expression",
-    "lamp-eyes",
-    "lamp-health",
+    "pai-bridge",
+    "pai-cloud",
+    "pai-control",
+    "pai-controls",
+    "pai-ears",
+    "pai-expression",
+    "pai-eyes",
+    "pai-health",
     "lamp-keeper-restart",
-    "lamp-memory",
-    "lamp-mood",
-    "lamp-name",
-    "lamp-npu",
-    "lamp-peek",
-    "lamp-phonon",
-    "lamp-play",
-    "lamp-policy",
-    "lamp-records",
+    "pai-memory",
+    "pai-mood",
+    "pai-name",
+    "pai-npu",
+    "pai-peek",
+    "pai-phonon",
+    "pai-play",
+    "pai-policy",
+    "pai-records",
     "lamp-region",
-    "lamp-schedule",
-    "lamp-seen",
-    "lamp-selftest",
-    "lamp-services",
-    "lamp-setup",
+    "pai-schedule",
+    "pai-seen",
+    "pai-selftest",
+    "pai-services",
+    "pai-setup",
     "lamp-setup-change",
     "lamp-setup-keys",
     "lamp-setup-recover",
     "lamp-setup-reset",
     "lamp-setup-wifi",
     "lamp-setup-wifi-restore",
-    "lamp-skills",
-    "lamp-tasks",
+    "pai-skills",
+    "pai-tasks",
     "lamp-update",
     "lamp-update-apply",
     "lamp-update-back",
-    "lamp-voice",
+    "pai-voice",
     "lamp-waking",
-    "lamp-world",
+    "pai-world",
 ];
 
 /// How far a session's last event may be from its files' modification time
@@ -196,11 +196,11 @@ pub struct ExportOptions {
     pub until: String,
     /// `YYYY-MM-DD` in the lamp's zone; today's when not given.
     pub date: Option<String>,
-    /// The voice's session folders (any depth): `/var/lib/lampOS/voice/sessions`.
+    /// The voice's session folders (any depth): `/var/lib/pai/voice/sessions`.
     pub sessions: Option<PathBuf>,
     /// `journalctl -o json` output.
     pub journal: Option<PathBuf>,
-    /// `lamp-bus record` files (`humans_faces_tracked.jsonl`,
+    /// `pai-bus record` files (`humans_faces_tracked.jsonl`,
     /// `voice_state.jsonl`): the faces in view and the voice's state as the
     /// bus carried them.
     pub bus: Vec<PathBuf>,
@@ -261,7 +261,7 @@ pub struct LeftOut {
     /// Fields left out of a kept bus message, by topic.
     pub bus_fields: BTreeMap<String, u64>,
     /// Session folders not read, by why: `other_boot` (the journal's
-    /// lamp-voice did not run it in this boot, and its files' time does not
+    /// pai-voice did not run it in this boot, and its files' time does not
     /// agree either), `far_from_file_time` (no journal runs to ask, and its
     /// last event is more than a minute from its files' time).
     pub sessions_skipped: BTreeMap<String, u64>,
@@ -396,11 +396,11 @@ fn pairs(kind: &str, rest: &str, kept: &mut Map<String, Value>, left: &mut LeftO
 }
 
 /// One part's journal message, read into a word-free event when its shape
-/// is known. `part` is the part's name (`lamp-policy`).
+/// is known. `part` is the part's name (`pai-policy`).
 pub fn journal_event(part: &str, message: &str, left: &mut LeftOut) -> Option<Map<String, Value>> {
     let mut kept = Map::new();
     let kind = match part {
-        "lamp-policy" => {
+        "pai-policy" => {
             let (kind, rest) = [
                 ("outcome of decision ", "policy_outcome"),
                 ("progress decision ", "policy_progress_decision"),
@@ -414,7 +414,7 @@ pub fn journal_event(part: &str, message: &str, left: &mut LeftOut) -> Option<Ma
             pairs(kind, rest, &mut kept, left);
             kind
         }
-        "lamp-body" => {
+        "pai-body" => {
             let rest = message.strip_prefix("step ")?;
             let (step, rest) = rest.split_once(' ')?;
             kept.insert("step".into(), step.parse::<u64>().ok()?.into());
@@ -447,7 +447,7 @@ pub fn journal_event(part: &str, message: &str, left: &mut LeftOut) -> Option<Ma
                 }
             }
         }
-        "lamp-skills" => {
+        "pai-skills" => {
             // `{skill} {stage:?}: {why}`: the why is left out, always.
             let (head, _why) = message.split_once(": ")?;
             let (skill, stage) = head.split_once(' ')?;
@@ -471,7 +471,7 @@ struct Entry {
     monotonic_us: u64,
     boot: String,
     message: String,
-    /// lamp-voice's systemd invocation, when the line is lamp-voice's: the
+    /// pai-voice's systemd invocation, when the line is pai-voice's: the
     /// name of the session folder that run wrote.
     voice_invocation: Option<String>,
 }
@@ -481,7 +481,7 @@ fn journal_entry(line: &Value) -> Option<Entry> {
     let micros = |key: &str| text(key).and_then(|value| value.parse::<u64>().ok());
     // A message that is not text comes as an array of bytes: left out.
     let message = text("MESSAGE")?;
-    // The part writes `lamp-policy: ...`; the identifier says the same.
+    // The part writes `pai-policy: ...`; the identifier says the same.
     let (part, message) = match message.split_once(": ") {
         Some((part, rest)) if PARTS.contains(&part) => (part, rest),
         _ => (
@@ -491,7 +491,7 @@ fn journal_entry(line: &Value) -> Option<Entry> {
             message,
         ),
     };
-    let voice = text("_SYSTEMD_UNIT") == Some("lamp-voice.service") || part == "lamp-voice";
+    let voice = text("_SYSTEMD_UNIT") == Some("pai-voice.service") || part == "pai-voice";
     let voice_invocation = text("_SYSTEMD_INVOCATION_ID")
         .filter(|_| voice)
         .map(invocation_name);
@@ -664,7 +664,7 @@ fn base64(bytes: &[u8]) -> String {
     text
 }
 
-/// The topics read from a `lamp-bus record` file. Every other topic is left
+/// The topics read from a `pai-bus record` file. Every other topic is left
 /// out and counted.
 const FACES_TOPIC: &str = "humans/faces/tracked";
 const VOICE_STATE_TOPIC: &str = "voice/state";
@@ -743,12 +743,12 @@ const BUS_TOPICS: &[&str] = &[
     "humans/hands/wanted",
     "humans/posture",
     "humans/seems",
-    "lamp/did",
-    "lamp/health",
-    "lamp/online",
-    "lamp/pause",
-    "lamp/selftest",
-    "lamp/shutdown_request",
+    "robot/did",
+    "robot/health",
+    "robot/online",
+    "robot/pause",
+    "robot/selftest",
+    "robot/shutdown_request",
     "light/command",
     "light/drawn",
     "light/mark",
@@ -825,7 +825,7 @@ const BUS_TOPICS: &[&str] = &[
     "world/state",
 ];
 
-/// Standard base64, as `lamp-bus record` writes payloads.
+/// Standard base64, as `pai-bus record` writes payloads.
 fn unbase64(text: &str) -> Option<Vec<u8>> {
     let value = |byte: u8| -> Option<u32> {
         Some(match byte {
@@ -939,7 +939,7 @@ struct BusMessage {
 /// `expires_ms`, payload.
 type CaseMessage = (u64, u64, Option<u64>, Value);
 
-/// The kept messages of `lamp-bus record` lines within the window.
+/// The kept messages of `pai-bus record` lines within the window.
 fn bus_messages(
     text: &str,
     since_ms: u64,
@@ -1000,7 +1000,7 @@ fn bus_messages(
     kept
 }
 
-/// A topic's messages as `lamp-bus record` writes them, a declaration
+/// A topic's messages as `pai-bus record` writes them, a declaration
 /// first, each message's `at_us` from `base_us`, the case's start: one
 /// monotonic clock for every topic, so a replay keeps their order and gaps.
 fn case_file(topic: &str, type_name: &str, messages: &[CaseMessage], base_us: u64) -> String {
@@ -1141,7 +1141,7 @@ pub fn export(options: &ExportOptions) -> Result<Value> {
                     }
                 })?;
             }
-            // This boot's when the journal's lamp-voice ran it in this boot,
+            // This boot's when the journal's pai-voice ran it in this boot,
             // or when its files' time agrees with its last event: a volatile
             // journal forgets this boot's earlier runs, and an earlier boot's
             // mapped times land hours from its files' time.
@@ -1267,7 +1267,7 @@ pub fn export(options: &ExportOptions) -> Result<Value> {
         lines.push('\n');
     }
 
-    // The case: each topic as `lamp-bus record` writes it, all from one
+    // The case: each topic as `pai-bus record` writes it, all from one
     // start, the first message of any of them, as the skills' recorded cases
     // have it. `voice/state` as the bus carried it when it was recorded,
     // else derived from the turn's events.
@@ -1296,12 +1296,12 @@ pub fn export(options: &ExportOptions) -> Result<Value> {
         .unwrap_or_default();
     let case = case_file(
         VOICE_STATE_TOPIC,
-        "lamp_msgs/VoiceState",
+        "pai_msgs/VoiceState",
         &state_messages,
         base_us,
     );
     let faces_case = (!recorded_faces.is_empty())
-        .then(|| case_file(FACES_TOPIC, "lamp_msgs/Faces", &recorded_faces, base_us));
+        .then(|| case_file(FACES_TOPIC, "pai_msgs/Faces", &recorded_faces, base_us));
     let seq = state_messages.len();
 
     let summary = json!({
@@ -1427,13 +1427,13 @@ mod tests {
         set_modified(&session.join("events-0.jsonl"), wall(4000) / 1000);
         let journal = [
             journal_line(
-                "lamp-policy",
+                "pai-policy",
                 "decision 12 about=attention choice=answer probability=0.214 by=model took_ms=561 waited_ms=0 on=new pieces=3 bytes=900",
                 wall(2),
                 at(2),
             ),
             journal_line(
-                "lamp-policy",
+                "pai-policy",
                 &format!(
                     "outcome of decision 12 choice=answer lamp=spoke spoke_after_ms=412 heard_to_sound_ms=1290 overtaken=false logged=true note={} heard={}",
                     SECRETS[0], SECRETS[1]
@@ -1442,26 +1442,26 @@ mod tests {
                 at(6),
             ),
             journal_line(
-                "lamp-policy",
+                "pai-policy",
                 &format!("could not reach the service: {}", SECRETS[1]),
                 wall(6),
                 at(6),
             ),
-            journal_line("lamp-body", "step 812 gesture nod", wall(5), at(5)),
+            journal_line("pai-body", "step 812 gesture nod", wall(5), at(5)),
             journal_line(
-                "lamp-body",
+                "pai-body",
                 "step 900 Calm face at 0.12 across -0.30 down, size 0.21; looking [3.0, -1.5]",
                 wall(5),
                 at(5),
             ),
             journal_line(
-                "lamp-body",
+                "pai-body",
                 "step 950 Curious goals [2048, 2100, 1990, 2010, 2000] positions [1, 2, 3, 4, 5] loads [0, 0, 0, 0, 0]",
                 wall(6),
                 at(6),
             ),
             journal_line(
-                "lamp-skills",
+                "pai-skills",
                 &format!(
                     "stretch-break Started: {} has sat for 50 minutes",
                     SECRETS[2]
@@ -1472,25 +1472,25 @@ mod tests {
             // A skill or gesture name is a folder's or the code's: one that is
             // not such a name is left out with its line.
             journal_line(
-                "lamp-skills",
+                "pai-skills",
                 &format!("{} Started: x", SECRETS[7]),
                 wall(6),
                 at(6),
             ),
             journal_line(
-                "lamp-eyes",
+                "pai-eyes",
                 &format!("asked to remember {}", SECRETS[4]),
                 wall(6),
                 at(6),
             ),
             journal_line(
-                "lamp-bridge",
+                "pai-bridge",
                 &format!("program said {}", SECRETS[0]),
                 wall(6),
                 at(6),
             ),
             journal_line(
-                "lamp-body",
+                "pai-body",
                 &format!("step 1 gesture {}", SECRETS[4]),
                 wall(6),
                 at(6),
@@ -1537,7 +1537,7 @@ mod tests {
         }
     }
 
-    /// A `lamp-bus record` file: faces whose passing id, extra fields and
+    /// A `pai-bus record` file: faces whose passing id, extra fields and
     /// labels hold words, a voice state that is not one, and topics the
     /// export does not read.
     fn bus_fixture(dir: &Path) -> PathBuf {
@@ -1551,7 +1551,7 @@ mod tests {
         let face = json!({"id": SECRETS[12], "xmin": 0.3, "ymin": 0.2, "xmax": 0.6, "ymax": 0.6,
             "confidence": 0.9, "yaw": 0.1, "facing": true, "name": SECRETS[10], "label": SECRETS[11]});
         let lines = [
-            r#"{"topic":"humans/faces/tracked","declaration":{"type":"lamp_msgs/Faces","version":1,"kind":"latest"}}"#.to_owned(),
+            r#"{"topic":"humans/faces/tracked","declaration":{"type":"pai_msgs/Faces","version":1,"kind":"latest"}}"#.to_owned(),
             line("humans/faces/tracked", 1, json!({"faces": [face.clone()], "person": SECRETS[10]})),
             line("humans/faces/tracked", 2, json!({"faces": [face, {"id": "b", "xmin": 0.1}]})),
             line("voice/state", 2, json!({"state": "listening"})),
@@ -1666,9 +1666,9 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(out.join("left-out.json")).unwrap()).unwrap();
         assert_eq!(left["voice_kinds_unreadable"], 1);
         assert_eq!(left["voice_lines_unreadable"], 1);
-        assert_eq!(left["journal_lines_by_part"]["lamp-eyes"], 1);
-        assert_eq!(left["journal_lines_by_part"]["lamp-skills"], 1);
-        assert_eq!(left["journal_lines_by_part"]["lamp-bridge"], 1);
+        assert_eq!(left["journal_lines_by_part"]["pai-eyes"], 1);
+        assert_eq!(left["journal_lines_by_part"]["pai-skills"], 1);
+        assert_eq!(left["journal_lines_by_part"]["pai-bridge"], 1);
         // Another program's tag is never a key: its line is `other`.
         assert_eq!(left["journal_lines_by_part"]["other"], 1);
         assert!(left["journal_lines_by_part"].get(SECRETS[1]).is_none());
@@ -1688,7 +1688,7 @@ mod tests {
         let events = fs::read_to_string(out.join("events.jsonl")).unwrap();
         assert!(!events.contains("\"turn\":9"), "an event after the window");
         assert!(!events.contains("17:00:06"), "an event after --until");
-        // The case is what `lamp-skills test` reads: a declaration, then
+        // The case is what `pai-skills test` reads: a declaration, then
         // messages with headers and base64 payloads, from 0.
         let case: Vec<Value> = fs::read_to_string(out.join("case/voice_state.jsonl"))
             .unwrap()
@@ -1729,7 +1729,7 @@ mod tests {
 
     /// The reviewer on #1134 (23:07): the sessions folder keeps earlier
     /// boots, whose monotonic times repeat. With a journal, only the
-    /// sessions its lamp-voice ran in this boot are read.
+    /// sessions its pai-voice ran in this boot are read.
     #[test]
     fn with_a_journal_only_this_boots_sessions_are_read() {
         let dir = temp("boots-journal");
@@ -1738,8 +1738,8 @@ mod tests {
         // Yesterday's file was written a day ago, as on a lamp.
         two_boots(&sessions, wall(6) / 1000, wall(6) / 1000 - 86_400_000);
         let journal = dir.0.join("journal.json");
-        let voice = json!({"MESSAGE": "lamp-voice: started", "SYSLOG_IDENTIFIER": "lamp-voice",
-            "_SYSTEMD_UNIT": "lamp-voice.service", "_SYSTEMD_INVOCATION_ID": TODAY,
+        let voice = json!({"MESSAGE": "pai-voice: started", "SYSLOG_IDENTIFIER": "pai-voice",
+            "_SYSTEMD_UNIT": "pai-voice.service", "_SYSTEMD_INVOCATION_ID": TODAY,
             "__REALTIME_TIMESTAMP": wall(1).to_string(),
             "__MONOTONIC_TIMESTAMP": (5_000_000_000u64 + 1_000_000).to_string(), "_BOOT_ID": "b1"});
         fs::write(&journal, format!("{voice}\n")).unwrap();
@@ -1785,8 +1785,8 @@ mod tests {
             wall_ms(3_606),
         );
         let journal = dir.0.join("journal.json");
-        let voice = json!({"MESSAGE": "lamp-voice: started", "SYSLOG_IDENTIFIER": "lamp-voice",
-            "_SYSTEMD_UNIT": "lamp-voice.service", "_SYSTEMD_INVOCATION_ID": TODAY,
+        let voice = json!({"MESSAGE": "pai-voice: started", "SYSLOG_IDENTIFIER": "pai-voice",
+            "_SYSTEMD_UNIT": "pai-voice.service", "_SYSTEMD_INVOCATION_ID": TODAY,
             "__REALTIME_TIMESTAMP": (OFFSET_US + at(3_601)).to_string(),
             "__MONOTONIC_TIMESTAMP": at(3_601).to_string(), "_BOOT_ID": "b1"});
         fs::write(&journal, format!("{voice}\n")).unwrap();
@@ -1915,9 +1915,9 @@ mod tests {
             .filter_map(|entry| {
                 let name = entry.unwrap().file_name().to_string_lossy().into_owned();
                 // A template's journal tag is its `SyslogIdentifier=` when it
-                // sets one (`lamp-skills-manage@.service` journals as
-                // `lamp-skills`), else its name without the `@`
-                // (`lamp-setup-change@.service` says `lamp-setup-change`).
+                // sets one (`pai-skills-manage@.service` journals as
+                // `pai-skills`), else its name without the `@`
+                // (`pai-setup-change@.service` says `lamp-setup-change`).
                 let unit = name.strip_suffix(".service")?;
                 let Some(template) = unit.strip_suffix('@') else {
                     return Some(unit.to_owned());
@@ -2000,7 +2000,7 @@ mod tests {
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
-        assert_eq!(case[0]["declaration"]["type"], "lamp_msgs/Faces");
+        assert_eq!(case[0]["declaration"]["type"], "pai_msgs/Faces");
         let payload: Value =
             serde_json::from_slice(&unbase64(case[1]["payload_b64"].as_str().unwrap()).unwrap())
                 .unwrap();
@@ -2178,8 +2178,8 @@ mod tests {
 
     /// #1119's "done when": a skill's case rebuilt from `export` output alone
     /// makes what the recording it came from made. Stretch break's cases are
-    /// `lamp-bus record` files: exported through `--bus`, then replayed by
-    /// `lamp-skills` as its own tests are.
+    /// `pai-bus record` files: exported through `--bus`, then replayed by
+    /// `pai-skills` as its own tests are.
     #[test]
     fn stretch_breaks_cases_rebuilt_from_the_export_replay_the_same() {
         let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/stretch-break");

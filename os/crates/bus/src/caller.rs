@@ -18,9 +18,9 @@
 //!   (`docs/bus.md`, "Writers checked"). It lives in the bus for that, and
 //!   `pai_ipc::caller` is this same module.
 //! - The unit is the system service the pid's cgroup names ([`unit_of`]):
-//!   only one under `/system.slice/` or `/lampos.slice/`, as `lamp-skills`'
+//!   only one under `/system.slice/` or `/pai.slice/`, as `pai-skills`'
 //!   manage helper anchors its paths (`crates/skills/src/package.rs`), so a
-//!   login user's own `systemd-run --user --unit=lamp-voice` names none. A
+//!   login user's own `systemd-run --user --unit=pai-voice` names none. A
 //!   part holding a unit to its priority checks the uid too: a known name
 //!   with another unit's uid is unknown.
 //! - A sender may attach credentials of its own, but the kernel refuses any
@@ -46,7 +46,7 @@ use std::os::unix::net::{UnixDatagram, UnixStream};
 pub struct Caller {
     pub pid: u32,
     pub uid: u32,
-    /// The system service its cgroup names (`lamp-skills.service`), if its
+    /// The system service its cgroup names (`pai-skills.service`), if its
     /// pid could still be read and it is in one ([`unit_of`]).
     pub unit: Option<String>,
 }
@@ -54,7 +54,7 @@ pub struct Caller {
 /// The system service named by `/proc/<pid>/cgroup`'s text, on the unified
 /// hierarchy's line (`0::…`) or systemd's own on a hybrid one
 /// (`…:name=systemd:…`): the first part after `/system.slice/` or
-/// `/lampos.slice/` and its sub-slices, if it ends in `.service`. A process
+/// `/pai.slice/` and its sub-slices, if it ends in `.service`. A process
 /// in a service's own sub-cgroup is that service's, whatever the sub-cgroup
 /// is named; anything under `user.slice` or another slice names none.
 pub fn unit_of(cgroup: &str) -> Option<String> {
@@ -70,7 +70,7 @@ pub fn unit_of(cgroup: &str) -> Option<String> {
         }
         let mut parts = path.split('/');
         if parts.next() != Some("")
-            || !matches!(parts.next(), Some("system.slice" | "lampos.slice"))
+            || !matches!(parts.next(), Some("system.slice" | "pai.slice"))
         {
             return None;
         }
@@ -264,33 +264,33 @@ mod tests {
             uid,
             unit: unit.map(str::to_owned),
         };
-        let seen = Some("lamp-seen.service");
+        let seen = Some("pai-seen.service");
         assert!(is_unit_as(
             Some(&caller(990, seen)),
             Some(990),
-            "lamp-seen.service"
+            "pai-seen.service"
         ));
         assert!(!is_unit_as(
-            Some(&caller(990, Some("lamp-skills.service"))),
+            Some(&caller(990, Some("pai-skills.service"))),
             Some(990),
-            "lamp-seen.service"
+            "pai-seen.service"
         ));
         assert!(!is_unit_as(
             Some(&caller(1000, seen)),
             Some(990),
-            "lamp-seen.service"
+            "pai-seen.service"
         ));
         assert!(!is_unit_as(
             Some(&caller(990, None)),
             Some(990),
-            "lamp-seen.service"
+            "pai-seen.service"
         ));
         assert!(!is_unit_as(
             Some(&caller(990, seen)),
             None,
-            "lamp-seen.service"
+            "pai-seen.service"
         ));
-        assert!(!is_unit_as(None, Some(990), "lamp-seen.service"));
+        assert!(!is_unit_as(None, Some(990), "pai-seen.service"));
     }
 
     /// The unit from either hierarchy's line, a service's own sub-cgroup
@@ -298,16 +298,16 @@ mod tests {
     #[test]
     fn the_unit_is_the_service_the_cgroup_names() {
         assert_eq!(
-            unit_of("0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n").as_deref(),
-            Some("lamp-skills.service")
+            unit_of("0::/pai.slice/pai-parts.slice/pai-skills.service\n").as_deref(),
+            Some("pai-skills.service")
         );
         assert_eq!(
-            unit_of("12:cpu:/x\n1:name=systemd:/system.slice/lamp-voice.service\n").as_deref(),
-            Some("lamp-voice.service")
+            unit_of("12:cpu:/x\n1:name=systemd:/system.slice/pai-voice.service\n").as_deref(),
+            Some("pai-voice.service")
         );
         assert_eq!(
-            unit_of("0::/system.slice/lamp-voice.service/worker\n").as_deref(),
-            Some("lamp-voice.service"),
+            unit_of("0::/system.slice/pai-voice.service/worker\n").as_deref(),
+            Some("pai-voice.service"),
             "a service's own sub-cgroup is the service's"
         );
         assert_eq!(
@@ -315,7 +315,7 @@ mod tests {
             None
         );
         assert_eq!(
-            unit_of("12:cpu:/system.slice/lamp-voice.service\n"),
+            unit_of("12:cpu:/system.slice/pai-voice.service\n"),
             None,
             "not systemd's line"
         );
@@ -323,54 +323,54 @@ mod tests {
     }
 
     /// Only a system service names a unit: a login user's own
-    /// `systemd-run --user --unit=lamp-voice`, or a `*.service` sub-cgroup a
+    /// `systemd-run --user --unit=pai-voice`, or a `*.service` sub-cgroup a
     /// delegated unit made under itself, is not the part it is named after.
     #[test]
     fn a_user_or_delegated_unit_is_not_a_lamp_part() {
         assert_eq!(
             unit_of(
-                "0::/user.slice/user-1000.slice/user@1000.service/app.slice/lamp-voice.service\n"
+                "0::/user.slice/user-1000.slice/user@1000.service/app.slice/pai-voice.service\n"
             ),
             None,
             "a login user's own unit"
         );
         assert_eq!(
             unit_of(
-                "1:name=systemd:/user.slice/user-1000.slice/user@1000.service/lamp-cloud.service\n"
+                "1:name=systemd:/user.slice/user-1000.slice/user@1000.service/pai-cloud.service\n"
             ),
             None
         );
         assert_eq!(
-            unit_of("0::/system.slice/lamp-skills.service/x.service\n").as_deref(),
-            Some("lamp-skills.service"),
+            unit_of("0::/system.slice/pai-skills.service/x.service\n").as_deref(),
+            Some("pai-skills.service"),
             "the first service, not one made under it"
         );
         assert_eq!(
-            unit_of("0::/system.slice/docker.service/lamp-voice.service\n").as_deref(),
+            unit_of("0::/system.slice/docker.service/pai-voice.service\n").as_deref(),
             Some("docker.service")
         );
         assert_eq!(
-            unit_of("0::/lampos.slice/lampos-parts.slice/lamp-cloud.service/a.slice/b.service\n")
+            unit_of("0::/pai.slice/pai-parts.slice/pai-cloud.service/a.slice/b.service\n")
                 .as_deref(),
-            Some("lamp-cloud.service")
+            Some("pai-cloud.service")
         );
         assert_eq!(
-            unit_of("0::/machine.slice/lamp-voice.service\n"),
+            unit_of("0::/machine.slice/pai-voice.service\n"),
             None,
             "only the system and lampos slices"
         );
-        assert_eq!(unit_of("0::/lampos.slice/\n"), None);
+        assert_eq!(unit_of("0::/pai.slice/\n"), None);
         assert_eq!(unit_of("0::/system.slice/.service\n"), None);
     }
 
     #[test]
     fn a_users_uid_is_read_from_passwd() {
-        let passwd = "root:x:0:0:root:/root:/bin/bash\nlampos:x:990:990::/nonexistent:/usr/sbin/nologin\nlamposx:x:7:7::/:/bin/false\nbad:x:nan:1::/:/bin/false\n";
-        assert_eq!(uid_in_passwd(passwd, "lampos"), Some(990));
+        let passwd = "root:x:0:0:root:/root:/bin/bash\npai:x:990:990::/nonexistent:/usr/sbin/nologin\nlamposx:x:7:7::/:/bin/false\nbad:x:nan:1::/:/bin/false\n";
+        assert_eq!(uid_in_passwd(passwd, "pai"), Some(990));
         assert_eq!(uid_in_passwd(passwd, "root"), Some(0));
         assert_eq!(uid_in_passwd(passwd, "lamp"), None);
         assert_eq!(uid_in_passwd(passwd, "bad"), None);
-        assert_eq!(uid_in_passwd("", "lampos"), None);
+        assert_eq!(uid_in_passwd("", "pai"), None);
     }
 
     #[cfg(target_os = "linux")]

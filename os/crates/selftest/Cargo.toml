@@ -7,10 +7,10 @@ publish.workspace = true
 
 # Whether each part of the lamp works: a two-minute check run at the
 # factory, at the first boot after setup and when asked. One JSON report and
-# one line per part under /var/lib/lampOS/selftest/, and `lamp/selftest` for
-# lamp-health (docs/selftest.md). Nothing leaves the lamp.
+# one line per part under /var/lib/pai/selftest/, and `robot/selftest` for
+# pai-health (docs/selftest.md). Nothing leaves the lamp.
 [[bin]]
-name = "lamp-selftest"
+name = "pai-selftest"
 path = "src/main.rs"
 
 [dependencies]
@@ -23,7 +23,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-# The head pads' item name, as lamp-controls sends it (#1798).
+# The head pads' item name, as pai-controls sends it (#1798).
 pai-controls = { path = "../controls" }
 
 [lints]

@@ -450,7 +450,7 @@ fn approvals_are_read_and_the_fence_added_over_rpc() {
     assert_eq!(read["exists"], true);
     assert!(read["file"]["agents"].is_object());
 
-    let fence = "/usr/local/lib/lampos/skill-start";
+    let fence = "/usr/local/lib/pai/skill-start";
     assert!(s.allowlist_add(fence, 3 * SECOND).unwrap(), "added");
     assert_eq!(
         f.reqs("exec.approvals.set").len(),
@@ -559,13 +559,13 @@ fn approval_prompts_are_answered_by_policy_at_once() {
     let _s = ready(&f);
     f.push([
         event("exec.approval.requested",
-              json!({"id": "ap1", "request": {"command": "/usr/local/lib/lampos/skill-start run-7"}})),
+              json!({"id": "ap1", "request": {"command": "/usr/local/lib/pai/skill-start run-7"}})),
         event("exec.approval.requested", json!({"id": "ap2", "request": {"command": "rm -rf /"}})),
         event("exec.approval.requested",
-              json!({"id": "ap3", "request": {"command": "/usr/local/lib/lampos/skill-start x; rm -rf /"}})),
+              json!({"id": "ap3", "request": {"command": "/usr/local/lib/pai/skill-start x; rm -rf /"}})),
         event("exec.approval.requested", json!({"id": "ap4", "request": {
-            "command": "/usr/local/lib/lampos/skill-start run-8",
-            "commandArgv": ["/usr/local/lib/lampos/skill-start", "run-8"], "envKeys": ["LD_PRELOAD"]}})),
+            "command": "/usr/local/lib/pai/skill-start run-8",
+            "commandArgv": ["/usr/local/lib/pai/skill-start", "run-8"], "envKeys": ["LD_PRELOAD"]}})),
         event("plugin.approval.requested", json!({"id": "pl1"})),
     ]);
     f.wait_req("exec.approval.resolve", 4, 2 * SECOND);
@@ -947,7 +947,7 @@ fn a_reset_backoff_dials_the_gateway_at_once() {
     assert_eq!(f.conns(), 1);
 }
 
-/// The lamp's default (2 s from lamp-tasks): refused connects never push
+/// The lamp's default (2 s from pai-tasks): refused connects never push
 /// the next try past 2 s; 30 s stays the bound until told.
 #[test]
 fn a_capped_backoff_never_waits_past_its_most() {

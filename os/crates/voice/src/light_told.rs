@@ -1,5 +1,5 @@
 //! The lamp's own light, told to the voice's second route
-//! (`LAMP_LIGHT_TOLD`).
+//! (`PAI_LIGHT_TOLD`).
 //!
 //! lamp-52e6 at build 9928 (4 Nov 09:30): asked "what colour is the light?"
 //! three times while `light/state` said warm at level 1 the whole run, the
@@ -22,7 +22,7 @@ use pai_bus::Bus;
 use pai_msgs::Light;
 
 /// Where the second worker reads whether the light is told. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_LIGHT_TOLD";
+pub const ENVIRONMENT: &str = "PAI_LIGHT_TOLD";
 
 /// What the model is told of a light that is off: never a colour.
 pub const OFF: &str = "Your light now: off.";

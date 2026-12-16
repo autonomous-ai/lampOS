@@ -1,11 +1,11 @@
-//! lamp-skills' side of `lamp/did` (#7757): each run
+//! pai-skills' side of `robot/did` (#7757): each run
 //! that does an outward thing (a say, a light, a motion, a task) is told with
 //! the facts it fired on, as one [`pai_msgs::LampDid`] for each kind of thing
 //! it did. The reason is built here from what the lamp itself measured
 //! ("room/activity has held for 2820 s") and never from a message's words: a
 //! trigger held on `voice/heard`, a list item's name or a model's call
 //! arguments gives a plain generic reason, so no word a person said is ever
-//! on `lamp/did`.
+//! on `robot/did`.
 use crate::Call;
 use pai_msgs::{DidOutcome, DidWhat, LampDid};
 use std::collections::HashMap;
@@ -98,12 +98,12 @@ pub fn kinds(calls: &[Call]) -> Vec<DidWhat> {
 
 /// Who decided: the skill's id, which is its folder's name. A skill made on
 /// this lamp from a person's own words may be named from them, so it is told
-/// only as "a made skill" (#7766: no person's text on `lamp/did`).
+/// only as "a made skill" (#7766: no person's text on `robot/did`).
 fn who(skill: &str, made: bool) -> String {
     if made {
-        "lamp-skills:a made skill".into()
+        "pai-skills:a made skill".into()
     } else {
-        format!("lamp-skills:{skill}")
+        format!("pai-skills:{skill}")
             .chars()
             .take(LampDid::MAX_WHO)
             .collect()
@@ -178,7 +178,7 @@ fn dids(
         .collect()
 }
 
-/// What lamp-skills has to tell of its runs: the runs under way, told when
+/// What pai-skills has to tell of its runs: the runs under way, told when
 /// they end and the outcome is known, and the ones refused, told at once. The
 /// reason a run's trigger held on travels with the run (its `held`), so
 /// queued runs of one skill never swap reasons. It makes the dids and never

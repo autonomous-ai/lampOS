@@ -10,7 +10,7 @@ publish.workspace = true
 # client, the opt-in, the "no frames" gate, V1's encryption, the 503
 # backoff and V1's wire as types. Phase 2: activity's bursts on V1's wire.
 [[bin]]
-name = "lamp-seen"
+name = "pai-seen"
 path = "src/main.rs"
 
 [dependencies]
@@ -31,7 +31,7 @@ rand_core = { version = "0.6", features = ["getrandom", "std"] }
 base64 = "0.22"
 zeroize = "1"
 # Activity's bursts (phase 2): the WebSocket, TLS and HTTPS clients the
-# other lampOS clients use, pinned as lamp-gemini and lamp-voice pin them
+# other lampOS clients use, pinned as lamp-gemini and pai-voice pin them
 # (docs/reuse-decisions.md): rustls with the ring provider, no OpenSSL. The
 # lock gains no package.
 tokio = { version = "=1.53.1", features = ["rt", "net", "time", "sync", "macros"] }
@@ -41,7 +41,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 # The frame scaled to 320x240 before it is sent (scale.rs): the pure Rust
-# JPEG decoder and encoder lamp-eyes pins (MIT OR Apache-2.0 OR Zlib, and
+# JPEG decoder and encoder pai-eyes pins (MIT OR Apache-2.0 OR Zlib, and
 # (MIT OR Apache-2.0) AND IJG), so the lock gains no package.
 zune-jpeg = "=0.4.21"
 jpeg-encoder = "=0.7.1"

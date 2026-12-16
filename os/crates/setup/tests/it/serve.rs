@@ -68,16 +68,16 @@ impl Root {
             display_name: self.0.join("etc/display-name"),
             language: self.0.join("etc/setup/language"),
             own_keys: self.0.join("etc/own"),
-            control_dropin: self.0.join("etc/lamp-control.service.d/developer.conf"),
-            agent_dropin: self.0.join("etc/lamp-control.service.d/agent.conf"),
+            control_dropin: self.0.join("etc/pai-control.service.d/developer.conf"),
+            agent_dropin: self.0.join("etc/pai-control.service.d/agent.conf"),
             agent_group_file: self.0.join("etc/group"),
             agent_folder: self.0.join("run/lampos-agent"),
-            monitor_dropin: self.0.join("etc/lamp-peek.service.d/monitor.conf"),
+            monitor_dropin: self.0.join("etc/pai-peek.service.d/monitor.conf"),
             monitor_kept: self.0.join("var/lib/lampos-peek/turns.jsonl"),
             auto_update_off: self.0.join("etc/auto-update-off"),
             speaker_boost_dropin: self
                 .0
-                .join("etc/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
+                .join("etc/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf"),
             quiet_hours: self.0.join("etc/quiet-hours"),
             consent: self.0.join("var/consent"),
             privacy_light: self.0.join("var/light/privacy.json"),
@@ -679,10 +679,10 @@ fn a_first_setup_sets_the_first_volume_just_before_the_marker_and_nothing_else_d
     assert!(recovering.0.calls.is_empty(), "{:?}", recovering.0.calls);
 }
 
-/// The parts `lampos.target` wants and does not run are started just after
+/// The parts `pai.target` wants and does not run are started just after
 /// the marker (`pai_setup::parts`): a lamp whose target was
 /// already active when setup finished pulled nothing in again, and
-/// lamp-services, skipped at boot, stayed dead until a reboot. A marker that
+/// pai-services, skipped at boot, stayed dead until a reboot. A marker that
 /// cannot be written, a failed join and recovery's network-only run start
 /// none.
 #[test]
@@ -820,11 +820,11 @@ fn the_own_page_and_the_product_plan_agree_on_what_setup_saves() {
     }
     assert_eq!(
         own.credential,
-        std::path::Path::new("/etc/lampOS/voice/credential")
+        std::path::Path::new("/etc/pai/voice/credential")
     );
     assert_eq!(
         own.policy_key,
-        std::path::Path::new("/etc/lampOS/policy/jev.key")
+        std::path::Path::new("/etc/pai/policy/jev.key")
     );
 }
 
@@ -870,16 +870,16 @@ fn a_leftover_temporary_key_is_removed() {
 #[test]
 fn settings_without_key_files_take_the_products_places() {
     let plain = fixture(
-        r#"{"listen":"0.0.0.0:80","marker":"/var/lib/lampos-setup/done",
-            "name":"/etc/lampOS/person/name","country":"VN","page":true}"#,
+        r#"{"listen":"0.0.0.0:80","marker":"/var/lib/pai-setup/done",
+            "name":"/etc/pai/person/name","country":"VN","page":true}"#,
     );
     assert_eq!(
         plain.credential,
-        std::path::Path::new("/etc/lampOS/voice/credential")
+        std::path::Path::new("/etc/pai/voice/credential")
     );
     assert_eq!(
         plain.policy_key,
-        std::path::Path::new("/etc/lampOS/policy/jev.key")
+        std::path::Path::new("/etc/pai/policy/jev.key")
     );
 }
 
@@ -1486,7 +1486,7 @@ fn a_broken_or_partial_link_is_none_and_never_fails_setup() {
         ("mqtt_endpoint", json!("broker example")),
         ("mqtt_username", json!("x".repeat(513))),
         ("mqtt_password", json!("line\nbreak")),
-        // `lamp-cloud` is the lamp in the app by its id (Third on #1401).
+        // `pai-cloud` is the lamp in the app by its id (Third on #1401).
         ("device_id", json!("")),
     ] {
         let mut body = app_body();
@@ -1497,8 +1497,8 @@ fn a_broken_or_partial_link_is_none_and_never_fails_setup() {
     }
 }
 
-/// The whole order is pinned, not only the link's place: `lamp-cloud` relies on
-/// it (#1418). The marker starts `lampos.target`, and `lamp-cloud`'s unit
+/// The whole order is pinned, not only the link's place: `pai-cloud` relies on
+/// it (#1418). The marker starts `pai.target`, and `pai-cloud`'s unit
 /// needs setup's `backend.json` by then, so the link is saved before the
 /// marker; the key stays last before the marker (#1120). The link saved after
 /// the marker, or after the key, fails here.
@@ -1554,7 +1554,7 @@ fn the_products_reset_wipes_the_link_where_the_product_writes_it() {
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
         own.backend,
-        std::path::Path::new("/etc/lampOS/setup/backend.json")
+        std::path::Path::new("/etc/pai/setup/backend.json")
     );
     let plan: Value =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
@@ -1563,7 +1563,7 @@ fn the_products_reset_wipes_the_link_where_the_product_writes_it() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|path| path == "/etc/lampOS/setup/backend.json"),
+            .any(|path| path == "/etc/pai/setup/backend.json"),
         "the 5 s reset removes the backend's credentials with the person's data"
     );
 }
@@ -1801,7 +1801,7 @@ impl Save for ReportsOnly<'_> {
 }
 
 /// The product owner, 25 Nov 2026: setup keeps only a person's own answer
-/// on reports, in the file lamp-cloud reads. No answer writes no record,
+/// on reports, in the file pai-cloud reads. No answer writes no record,
 /// which reads as on; `false` keeps a no and `true` a yes; a setup again
 /// with no answer leaves a kept no (or yes) as it was. The status says
 /// what is kept after each.
@@ -1847,7 +1847,7 @@ fn setup_keeps_only_a_persons_own_answer_on_reports() {
     assert_eq!(fs::read(&config.reports).unwrap(), kept_yes, "untouched");
 }
 
-/// `lamp-cloud` runs as `lampos` and reads the answer where it is: 0644, the
+/// `pai-cloud` runs as `lampos` and reads the answer where it is: 0644, the
 /// wording's version beside it. The 5 s reset removes it.
 #[test]
 fn the_answer_on_reports_is_written_readable_and_the_reset_removes_it() {
@@ -1869,7 +1869,7 @@ fn the_answer_on_reports_is_written_readable_and_the_reset_removes_it() {
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
         own.reports,
-        std::path::Path::new("/etc/lampOS/setup/reports.json")
+        std::path::Path::new("/etc/pai/setup/reports.json")
     );
     let plan: Value =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
@@ -1880,9 +1880,9 @@ fn the_answer_on_reports_is_written_readable_and_the_reset_removes_it() {
             .iter()
             .any(|wiped| wiped == path)
     };
-    assert!(wiped("/etc/lampOS/setup/reports.json"));
-    // lamp-cloud's own record of a later no and the queue, with its folder.
-    assert!(wiped("/var/lib/lampos-cloud"));
+    assert!(wiped("/etc/pai/setup/reports.json"));
+    // pai-cloud's own record of a later no and the queue, with its folder.
+    assert!(wiped("/var/lib/pai-cloud"));
     assert_eq!(
         pai_setup::serve::reports_record(false, std::time::UNIX_EPOCH),
         json!({"share": false, "asked": 1, "at": "1970-01-01T00:00:00Z"})
@@ -1927,7 +1927,7 @@ fn setup_starts_with_both_files_one_version_ahead() {
     plan["keep_back"] = json!([{"kind": "later"}]);
     let plan_file = root.0.join("reset-plan.json");
     fs::write(&plan_file, serde_json::to_vec(&plan).unwrap()).unwrap();
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_lamp-setup"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_pai-setup"))
         .arg("serve")
         .arg("--config")
         .arg(&config)
@@ -2063,14 +2063,14 @@ fn own_keys_are_checked_before_the_marker_and_never_fail_setup() {
 }
 
 /// Writes setup's answer on reports, a yes as `serve` keeps it, to the path
-/// in `LAMP_SETUP_REPORTS_FIXTURE`, for lamp-cloud's kept records
-/// (`crates/cloud/tests/fixtures/stores/`), which every later lamp-cloud must
+/// in `PAI_SETUP_REPORTS_FIXTURE`, for pai-cloud's kept records
+/// (`crates/cloud/tests/fixtures/stores/`), which every later pai-cloud must
 /// read. Run by hand when its shape changes, keeping the ones kept.
 #[test]
-#[ignore = "writes setup's reports answer as a fixture: run by hand with LAMP_SETUP_REPORTS_FIXTURE set"]
+#[ignore = "writes setup's reports answer as a fixture: run by hand with PAI_SETUP_REPORTS_FIXTURE set"]
 fn write_a_reports_answer_fixture() {
     let target =
-        std::env::var_os("LAMP_SETUP_REPORTS_FIXTURE").expect("LAMP_SETUP_REPORTS_FIXTURE");
+        std::env::var_os("PAI_SETUP_REPORTS_FIXTURE").expect("PAI_SETUP_REPORTS_FIXTURE");
     // 21 Oct 2026, 02:40 UTC.
     let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_792_550_400);
     // As `serve`'s `reports` writes it.

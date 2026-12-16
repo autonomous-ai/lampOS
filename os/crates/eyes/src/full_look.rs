@@ -175,7 +175,7 @@ mod tests {
         assert!(!look_listens(&[listener("voice_look.902.3", false)]));
         assert!(!look_listens(&[
             listener("voice_looker.1.0", true),
-            listener("lamp_seen.7.1", true),
+            listener("pai_seen.7.1", true),
         ]));
         assert!(!look_listens(&[]));
     }

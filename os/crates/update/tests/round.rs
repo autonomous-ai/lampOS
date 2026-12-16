@@ -3683,7 +3683,7 @@ fn a_round_places_second_json_before_a_voice_unit_that_needs_it() {
 #[test]
 fn a_round_keeping_second_json_still_reaches_deepseek_through_the_relay() {
     use pai_update::install;
-    let product = include_str!("../../../deploy/product/lamp-voice.service");
+    let product = include_str!("../../../deploy/product/pai-voice.service");
     assert!(!product.contains("Environment=LAMP_SECOND_DEEPSEEK_BASE_URL"));
     let mut lamp = Lamp::installed();
     let kept = lamp.read(install::SECOND_PATH);

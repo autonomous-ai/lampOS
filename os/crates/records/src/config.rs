@@ -240,11 +240,11 @@ impl Config {
         Self {
             schema_version: SCHEMA,
             enabled: false,
-            bus_root: "/run/lampos-bus".into(),
+            bus_root: "/run/pai-bus".into(),
             roots: vec![RootConfig {
                 kind: Kind::VoiceServiceMetadata,
-                path: "/var/lib/lampOS/voice/sessions".into(),
-                unit: "lamp-voice.service".into(),
+                path: "/var/lib/pai/voice/sessions".into(),
+                unit: "pai-voice.service".into(),
                 max_bytes: DEFAULT_BYTES,
                 max_age_seconds: DEFAULT_AGE_SECONDS,
                 session_read_group: None,
@@ -313,7 +313,7 @@ mod tests {
         assert_ne!(config.fingerprint(), changed.fingerprint());
     }
 
-    /// The product's file, as install places it at `/etc/lampOS/records.json`
+    /// The product's file, as install places it at `/etc/pai/records.json`
     /// (`deploy/product/settings/records.json`): valid, on, and bounding
     /// the voice's sessions at 2.0 GB and two weeks. Without it the timer
     /// runs nothing on a product lamp (Twelve on lamp-cb94, 17 Oct).
@@ -329,15 +329,15 @@ mod tests {
         let root = &config.roots[0];
         assert_eq!(
             root.path,
-            std::path::Path::new("/var/lib/lampOS/voice/sessions")
+            std::path::Path::new("/var/lib/pai/voice/sessions")
         );
-        assert_eq!(root.unit, "lamp-voice.service");
+        assert_eq!(root.unit, "pai-voice.service");
         assert_eq!(root.max_bytes, 2_000_000_000);
         assert_eq!(root.max_age_seconds, 1_209_600);
     }
 
     fn path() -> &'static Path {
-        Path::new("/etc/lampOS/records.json")
+        Path::new("/etc/pai/records.json")
     }
 
     /// A kind this build doesn't know is refused, so it can never become a
@@ -368,7 +368,7 @@ mod tests {
         assert_eq!(
             unread.as_deref(),
             Some(
-                "/etc/lampOS/records.json: fields this build does not read, ignored: delete_everything, roots[0].also"
+                "/etc/pai/records.json: fields this build does not read, ignored: delete_everything, roots[0].also"
             )
         );
     }
@@ -407,7 +407,7 @@ mod tests {
             panic!("a newer schema");
         };
         assert_eq!(schema, 2);
-        assert_eq!(bus_root.as_deref(), Some(Path::new("/run/lampos-bus")));
+        assert_eq!(bus_root.as_deref(), Some(Path::new("/run/pai-bus")));
         // A bus it can't take is none: the reporter has nowhere to say it.
         newer["bus_root"] = "run/relative".into();
         assert!(matches!(
@@ -466,7 +466,7 @@ mod tests {
         ] {
             assert!(unit_name(unit).is_err());
         }
-        for unit in ["lamp-voice.service", "voice@desk.service"] {
+        for unit in ["pai-voice.service", "voice@desk.service"] {
             unit_name(unit).unwrap();
         }
         let mut config = Config::customer_default();
@@ -526,7 +526,7 @@ mod tests {
         };
         assert!(unread.is_none());
         assert_eq!(omitted.fingerprint(), default.fingerprint());
-        let historical = br#"{"schema_version":1,"enabled":false,"bus_root":"/run/lampos-bus","roots":[{"kind":"voice_service_metadata","path":"/var/lib/lampOS/voice/sessions","unit":"lamp-voice.service","max_bytes":500000000,"max_age_seconds":1209600}]}"#;
+        let historical = br#"{"schema_version":1,"enabled":false,"bus_root":"/run/pai-bus","roots":[{"kind":"voice_service_metadata","path":"/var/lib/pai/voice/sessions","unit":"pai-voice.service","max_bytes":500000000,"max_age_seconds":1209600}]}"#;
         assert_eq!(
             default.fingerprint(),
             format!("{:x}", Sha256::digest(historical))

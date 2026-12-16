@@ -13,7 +13,7 @@
 //! with `remember` (#2540: `DaysClient::kept_since_note`, which the replay
 //! asks as the route does), after ten quiet minutes, or after a restart;
 //! and, without
-//! `LAMP_SECOND_FACE_NAME` (#2539, off unless set), it never
+//! `PAI_SECOND_FACE_NAME` (#2539, off unless set), it never
 //! tells the model the known face's name (the Live route does, with
 //! `known_faces::note`), so a name kept only with `remember_my_face`, in the
 //! eyes, is never told here.

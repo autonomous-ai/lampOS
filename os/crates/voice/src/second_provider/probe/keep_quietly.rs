@@ -1,5 +1,5 @@
 //! Offers to keep in a normal day's talk (`probe-tools ... --keep`,
-//! `LAMP_KEEP_QUIETLY`). On lamp-06c1's long run of 30 Oct, 8 of the first
+//! `PAI_KEEP_QUIETLY`). On lamp-06c1's long run of 30 Oct, 8 of the first
 //! 23 turns asked or offered to keep something, and a guest's arrival was
 //! asked about again and again.
 //!
@@ -518,7 +518,7 @@ pub async fn run(
     let model = &config.hosted.deepseek_model;
     let actions = pai_env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
         .filter(|dir| !dir.is_empty())
-        .map_or_else(|| "/run/lampos-actions".into(), std::path::PathBuf::from);
+        .map_or_else(|| "/run/pai-actions".into(), std::path::PathBuf::from);
     let tools = super::tools::functions(Some(actions));
     let count = tools.len();
     let chat = |_arm: Arm| {
@@ -528,7 +528,7 @@ pub async fn run(
     };
     let (before, quiet) = (chat(Arm::Before)?, chat(Arm::Quiet)?);
     println!(
-        "tools: offers to keep in a day's talk (LAMP_KEEP_QUIETLY), DeepSeek's {model} {}, thinking off, {count} functions, {} lines and {} checks, {runs} runs of each arm",
+        "tools: offers to keep in a day's talk (PAI_KEEP_QUIETLY), DeepSeek's {model} {}, thinking off, {count} functions, {} lines and {} checks, {runs} runs of each arm",
         super::super::worker::deepseek_where(&config.hosted),
         SCRIPT.len(),
         CHECKS.len()

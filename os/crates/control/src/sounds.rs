@@ -175,7 +175,7 @@ impl Sounds {
         self.fits(client, &flight.name, flight.bytes.len() as u64)?;
         let path = Self::path(&self.folder, client, &flight.name).expect("a safe client");
         keep(&path, &flight.bytes).map_err(|error| {
-            eprintln!("lamp-control: sound.upload: keeping the clip: {error}");
+            eprintln!("pai-control: sound.upload: keeping the clip: {error}");
             Error::new(ErrorCode::Refused, "the lamp could not keep the clip")
         })?;
         Ok(Step::Kept(about(
@@ -259,7 +259,7 @@ impl Sounds {
                 format!("no clip named {name} on this lamp for this computer"),
             )),
             Err(error) => {
-                eprintln!("lamp-control: sound.remove: {error}");
+                eprintln!("pai-control: sound.remove: {error}");
                 Err(Error::new(
                     ErrorCode::Refused,
                     "the lamp could not remove the clip",
@@ -277,7 +277,7 @@ impl Sounds {
         }
         match std::fs::remove_dir_all(self.folder.join(client)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                eprintln!("lamp-control: removing a revoked computer's clips: {error}");
+                eprintln!("pai-control: removing a revoked computer's clips: {error}");
             }
             _ => {}
         }
@@ -289,7 +289,7 @@ fn about(name: &str, bytes: u64, frames: u32) -> Value {
     json!({"name": name, "bytes": bytes, "ms": u64::from(frames) * 1_000 / u64::from(CLIP_RATE)})
 }
 
-/// A computer's id as a folder's name: lamp-control's own ids are `c_` and
+/// A computer's id as a folder's name: pai-control's own ids are `c_` and
 /// hex, never a path.
 pub(crate) fn safe_client(client: &str) -> bool {
     !client.is_empty()
@@ -426,7 +426,7 @@ mod tests {
         last
     }
 
-    /// The voice's own constants, so a clip lamp-control keeps is one the
+    /// The voice's own constants, so a clip pai-control keeps is one the
     /// voice plays, and one it refuses is refused at upload.
     #[test]
     fn the_checks_are_the_voices_own() {
@@ -437,7 +437,7 @@ mod tests {
         assert_eq!(LOUDEST_DBFS, pai_voice::say::SOUND_LOUDEST_DBFS);
         assert_eq!(
             pai_voice::say::DEFAULT_CLIPS,
-            format!("/var/lib/lampos-control/{SOUNDS_FOLDER}")
+            format!("/var/lib/pai-control/{SOUNDS_FOLDER}")
         );
         for samples in [
             vec![1_000_i16; 4_800],

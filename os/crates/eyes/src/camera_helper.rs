@@ -6,9 +6,9 @@
 //! node under `/dev/bus/usb`, root's (0664), and the eyes run as `lampos`,
 //! so it is refused there.
 //!
-//! So a narrow root helper does the one thing: `lamp-eyes
+//! So a narrow root helper does the one thing: `pai-eyes
 //! reauthorize-camera --usb VENDOR:PRODUCT[@TOPOLOGY]`, started by its socket
-//! (`lamp-eyes-camera.socket`) for each connection, with the id its own
+//! (`pai-eyes-camera.socket`) for each connection, with the id its own
 //! unit names. It checks that the device at that port is that camera, or,
 //! with no port named (#4074: the camera is on `3-1.3.4` on lamp-a63e and
 //! lamp-dbda, `3-1.1.4` on lamp-4ace and lamp-52e6), finds the one USB

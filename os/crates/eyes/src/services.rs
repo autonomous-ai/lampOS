@@ -19,7 +19,7 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
             Server::bind_private(
                 &bus,
                 "eyes/who",
-                "lamp_msgs/EyesWho",
+                "pai_msgs/EyesWho",
                 bus_out::SOURCE,
                 voice,
             )
@@ -28,7 +28,7 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
     let mut server = Server::bind(
         &bus,
         "eyes/permit",
-        "lamp_msgs/EyesPermit",
+        "pai_msgs/EyesPermit",
         bus_out::SOURCE,
         voice,
     )?;
@@ -123,7 +123,7 @@ mod tests {
         Caller {
             uid: 0,
             pid: 1,
-            unit: Some("lamp-voice.service".into()),
+            unit: Some("pai-voice.service".into()),
         }
     }
 
@@ -182,24 +182,24 @@ mod tests {
         let mut who = Server::bind_private_for_test(
             &bus,
             "eyes/who",
-            "lamp_msgs/EyesWho",
+            "pai_msgs/EyesWho",
             "eyes",
             CameraPermit::WRITERS,
             voice(),
         )
         .unwrap();
         let mut client =
-            Client::new_private(&bus, "eyes/who", "lamp_msgs/EyesWho", "voice").unwrap();
+            Client::new_private(&bus, "eyes/who", "pai_msgs/EyesWho", "voice").unwrap();
         let mut server = Server::bind_for_test(
             &bus,
             "eyes/permit",
-            "lamp_msgs/EyesPermit",
+            "pai_msgs/EyesPermit",
             "eyes",
             CameraPermit::WRITERS,
             voice(),
         )
         .unwrap();
-        let mut grants = Client::new(&bus, "eyes/permit", "lamp_msgs/EyesPermit", "voice").unwrap();
+        let mut grants = Client::new(&bus, "eyes/permit", "pai_msgs/EyesPermit", "voice").unwrap();
         let p = Permit::default();
         let known = ("Ada".to_string(), 0.75, Instant::now());
         let started = Instant::now();

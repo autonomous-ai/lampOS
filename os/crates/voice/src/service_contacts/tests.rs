@@ -1,4 +1,4 @@
-//! `LAMP_SERVICE_CONTACTS` (the connector records plan, PR 1c): a contact
+//! `PAI_SERVICE_CONTACTS` (the connector records plan, PR 1c): a contact
 //! is saved only from a read-back the owner confirmed with a send, named
 //! only by the owner, filled into a mail by name, and never replaced
 //! without the read-back asking.

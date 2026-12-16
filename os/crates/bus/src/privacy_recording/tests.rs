@@ -102,12 +102,12 @@ fn expired_middle_is_retained_only_by_history_and_has_exact_counters() {
     let f = Fixture::new();
     let mut live = f
         .bus
-        .subscribe_typed("voice/privacy", "live", "lamp_msgs/MicrophonePrivacy")
+        .subscribe_typed("voice/privacy", "live", "pai_msgs/MicrophonePrivacy")
         .unwrap();
     let mut history = Subscriber::privacy_history(&f.bus).unwrap();
     for sub in [&live, &history] {
         for (seq, wall) in [(1, 100_000), (2, 99_000), (3, 100_000)] {
-            f.send(sub, seq, wall, None, "lamp_msgs/MicrophonePrivacy");
+            f.send(sub, seq, wall, None, "pai_msgs/MicrophonePrivacy");
         }
     }
     let mut saved = Vec::new();
@@ -150,7 +150,7 @@ fn actual_gap_wrong_type_and_foreign_clock_remain_visible() {
         1,
         100_000,
         Some("foreign"),
-        "lamp_msgs/MicrophonePrivacy",
+        "pai_msgs/MicrophonePrivacy",
     );
     let first = h.recv(Duration::from_secs(1)).unwrap().unwrap();
     assert!(first.expired);
@@ -158,7 +158,7 @@ fn actual_gap_wrong_type_and_foreign_clock_remain_visible() {
         h.capture().metadata.as_ref().unwrap().clock_status,
         "other_boot"
     );
-    f.send(&h, 3, 100_000, None, "lamp_msgs/MicrophonePrivacy");
+    f.send(&h, 3, 100_000, None, "pai_msgs/MicrophonePrivacy");
     assert_eq!(h.recv(Duration::from_secs(1)).unwrap().unwrap().gap, 1);
     f.send(&h, 4, 100_000, None, "wrong/Type");
     assert!(h.recv(Duration::ZERO).unwrap().is_none());
@@ -208,7 +208,7 @@ fn valid_payload(seq: u64) -> serde_json::Value {
 }
 fn datagram(seq: u64, payload: serde_json::Value) -> Vec<u8> {
     let at_us = payload["stamp"]["at_us"].as_u64().unwrap();
-    let header = serde_json::json!({"topic":"voice/privacy","kind":"latest","enc":"json","source":"voice","boot":"0123456789abcdef","seq":seq,"at_us":at_us,"at_unix_ms":at_us/1000,"expires_ms":50,"type":"lamp_msgs/MicrophonePrivacy"});
+    let header = serde_json::json!({"topic":"voice/privacy","kind":"latest","enc":"json","source":"voice","boot":"0123456789abcdef","seq":seq,"at_us":at_us,"at_unix_ms":at_us/1000,"expires_ms":50,"type":"pai_msgs/MicrophonePrivacy"});
     format!("{header}\n{payload}").into_bytes()
 }
 fn wait_socket(f: &Fixture) -> std::path::PathBuf {
@@ -516,7 +516,7 @@ fn retained_virtual_twenty_second_fixture() {
         p["stamp"]["at_us"] = serde_json::json!(now);
         p["observed_us"] = serde_json::json!(now);
         p["expires_at_us"] = serde_json::json!(now + 50_000);
-        let header = serde_json::json!({"topic":"voice/privacy","kind":"latest","enc":"json","source":"voice","boot":"0123456789abcdef","seq":seq,"at_us":now,"at_unix_ms":1_800_000_000_000+now/1000,"expires_ms":50,"type":"lamp_msgs/MicrophonePrivacy"});
+        let header = serde_json::json!({"topic":"voice/privacy","kind":"latest","enc":"json","source":"voice","boot":"0123456789abcdef","seq":seq,"at_us":now,"at_unix_ms":1_800_000_000_000+now/1000,"expires_ms":50,"type":"pai_msgs/MicrophonePrivacy"});
         let bytes = format!("{header}\n{p}");
         let until = Instant::now() + Duration::from_secs(10);
         loop {

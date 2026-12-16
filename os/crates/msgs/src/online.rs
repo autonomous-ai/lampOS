@@ -1,6 +1,6 @@
-//! Whether the lamp can reach the internet now (`lamp/online`, #830,
+//! Whether the lamp can reach the internet now (`robot/online`, #830,
 //! `docs/offline.md`). Worked out from the voice's link to its speech
-//! service, as it reports it on `diagnostics`; with `lamp-health
+//! service, as it reports it on `diagnostics`; with `pai-health
 //! --reach-probe on`, while that link is down, from a probe of the internet
 //! itself (`from: "reach"`), so it can be online with the link down, and
 //! absent while the probe has not yet answered. Between conversations
@@ -28,9 +28,9 @@ pub struct Online {
 }
 
 impl Online {
-    pub const TYPE: &str = "lamp_msgs/Online";
+    pub const TYPE: &str = "pai_msgs/Online";
     pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "lamp/online";
+    pub const TOPIC: &str = "robot/online";
 
     /// The newest replaces the last. When it changes, and once a second.
     pub fn declaration() -> Declaration {

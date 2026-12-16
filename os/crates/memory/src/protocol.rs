@@ -99,14 +99,14 @@ pub enum Request {
         /// (#1693), removed with it. The legacy store keeps none.
         #[serde(default)]
         source_ids: Vec<u64>,
-        /// The Days store's (#2176, `LAMP_MEMORY_REMEMBER_ONCE`): what this
+        /// The Days store's (#2176, `PAI_MEMORY_REMEMBER_ONCE`): what this
         /// person already keeps (the same words, ignoring case, spacing and a
         /// final punctuation mark) is answered with that kept thing's id and
         /// `"existing":true`; no entry is written, and it gains these
         /// `source_ids`. The legacy store ignores it.
         #[serde(default)]
         once: bool,
-        /// The Days store's (#2510, `LAMP_MEMORY_REPLACES`): a kept id of
+        /// The Days store's (#2510, `PAI_MEMORY_REPLACES`): a kept id of
         /// this person's that the new text corrects. Accepted only when it
         /// is kept, active, not newer, and in `shown`; then it is replaced
         /// (inactive, linked to the new one) and the answer says
@@ -118,7 +118,7 @@ pub enum Request {
         /// hit), for `replaces`.
         #[serde(default)]
         shown: Vec<u64>,
-        /// The Days store's (#1693, the voice's `LAMP_MEMORY_EVENTS`): the
+        /// The Days store's (#1693, the voice's `PAI_MEMORY_EVENTS`): the
         /// day the kept thing is about, `YYYY-MM-DD`, kept in `event_days`
         /// when it is from the local day of `at_unix_ms` to 60 days after
         /// it, else dropped and the thing kept undated. It is followed up
@@ -619,7 +619,7 @@ pub fn too_long() -> Answer {
 /// "person":ID}` with those two keys only and the id of one person the eyes
 /// know (the app's removal of a person), or `{"op":"forget_app_facts",
 /// "source":SOURCE}` with those two keys only and an `app:` source
-/// (lamp-control's removal of an installed app, #7415 C166: every fact of
+/// (pai-control's removal of an installed app, #7415 C166: every fact of
 /// the app goes, nothing else), each re-encoded so nothing else in the line
 /// reaches the store. Anything else is the refusal to send back, and the
 /// store is never asked.

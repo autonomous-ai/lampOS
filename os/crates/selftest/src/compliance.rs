@@ -28,9 +28,9 @@ fn snapshot(bus: &Bus, robot: &RobotFile, units: &[String]) -> Result<Vec<String
     let message = bus
         .latest(Health::TOPIC)
         .map_err(|e| e.to_string())?
-        .ok_or("no lamp/health report")?;
+        .ok_or("no robot/health report")?;
     if message.expired || message.header.source != "health" {
-        return Err("no current lamp/health from health".into());
+        return Err("no current robot/health from health".into());
     }
     let health = message.parse::<Health>().map_err(|e| e.to_string())?;
     health.check().map_err(|e| e.to_string())?;
@@ -118,8 +118,8 @@ fn compare(robot: &RobotFile, health: &Health, units: &[String]) -> Vec<String> 
                 **u == primary
                     || match part {
                         Part::Eyes => u.starts_with("lamp-eyes-camera@"),
-                        Part::Body => *u == "lamp-body-port.service",
-                        Part::Air => *u == "lamp-air-clock.service",
+                        Part::Body => *u == "pai-body-port.service",
+                        Part::Air => *u == "pai-air-clock.service",
                         _ => false,
                     }
             }) {
@@ -166,7 +166,7 @@ mod tests {
         assert!(parse_units("").is_err());
         assert!(parse_units("Failed to connect to bus").is_err());
         let units = parse_units(
-            "lamp-health.service loaded active running lamp-body.service\n\
+            "pai-health.service loaded active running pai-body.service\n\
              lamp-body-helper.service loaded active running Helper",
         )
         .unwrap();
@@ -175,12 +175,12 @@ mod tests {
         assert!(compare(&robot, &health, &units).is_empty());
         let leaks = parse_units(
             "lamp-eyes-camera@42.service loaded active running Camera\n\
-             lamp-body.service loaded active running Arm",
+             pai-body.service loaded active running Arm",
         )
         .unwrap();
         let errors = compare(&robot, &health, &leaks);
         assert_eq!(errors.len(), 2);
-        assert!(errors.iter().any(|e| e.contains("lamp-body.service")));
+        assert!(errors.iter().any(|e| e.contains("pai-body.service")));
         assert!(
             errors
                 .iter()

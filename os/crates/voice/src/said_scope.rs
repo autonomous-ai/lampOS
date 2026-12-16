@@ -41,14 +41,14 @@ pub struct Evidence<'a> {
     pub room_quiet: bool,
     /// The one-face rule's record of another voice in the conversation, said
     /// on `room/state` and aged with it. Only `Some(false)` is proof: `None`
-    /// (nothing tracks it: `LAMP_PERSON_SCOPE_ONE_FACE` off, no worker) and
+    /// (nothing tracks it: `PAI_PERSON_SCOPE_ONE_FACE` off, no worker) and
     /// `Some(true)` (a guest asked the lamp, a second person spoke) are none.
     pub another_voice: Option<bool>,
     /// The owner's face, the only one in view, was seen speaking since the
-    /// request's input began (the eyes' `speaking`, `LAMP_EYES_SPEAKING`).
+    /// request's input began (the eyes' `speaking`, `PAI_EYES_SPEAKING`).
     /// A guest out of frame who asks the lamp leaves the owner's mouth
     /// still, and the voice's own other-voice bit is blind to a voice with no
-    /// face on the product (`LAMP_SAME_VOICE_FOR=services`; Thirteen's P2-2).
+    /// face on the product (`PAI_SAME_VOICE_FOR=services`; Thirteen's P2-2).
     /// With the eyes' speaking off there is none: no scope.
     pub owner_spoke_alone: bool,
 }
@@ -151,7 +151,7 @@ fn read_once(
     let now = Instant::now();
     // The known person now: the one a speaking look is bound to.
     // A name the eyes hold, not match, is no one here for the owner's
-    // checks (`LAMP_FACE_STICKY`).
+    // checks (`PAI_FACE_STICKY`).
     let person = known
         .filter(|known| !(crate::known_faces::sticky_on() && crate::known_faces::held_mark(known)))
         .and_then(crate::known_faces::FaceObservation::read)
@@ -575,7 +575,7 @@ mod tests {
     }
 
     /// The product's voice cannot hear another voice with no face
-    /// (`LAMP_SAME_VOICE_FOR=services`), so the scope also needs the owner's
+    /// (`PAI_SAME_VOICE_FOR=services`), so the scope also needs the owner's
     /// own face seen speaking since the request's input began: a guest out of
     /// frame leaves the owner's mouth still (Thirteen's P2-2 on 2839a288e0).
     #[test]

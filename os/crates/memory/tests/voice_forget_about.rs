@@ -237,7 +237,7 @@ fn forget_about_in_the_room_reaches_only_this_conversations_kept_things() {
 }
 
 /// The Core-verifier's GATE 23 FAIL on lamp-52e6 (stable 9980, 4 Nov), with
-/// `LAMP_PERSON_SCOPE_ONE_FACE`: a room session, the one known face's keep
+/// `PAI_PERSON_SCOPE_ONE_FACE`: a room session, the one known face's keep
 /// written to their scope, and the next line's answer, which says it, to the
 /// room's log. Their "forget my favorite drink" takes the kept thing and
 /// that room line, which cites it; another room line with the same word,
@@ -427,7 +427,7 @@ fn forget_about_takes_that_persons_talk_about_it_from_recall() {
     assert!(recall(BINH, "recheck party").contains("sounds fun"));
 }
 
-/// `LAMP_LOOK_KEPT_WITH_ASK`: a look kept as one exchange in the asker's
+/// `PAI_LOOK_KEPT_WITH_ASK`: a look kept as one exchange in the asker's
 /// scope (their question, "Let me look." and what the lamp saw, from the
 /// lamp's thread as it hands it on) goes with a forget about it, as any of
 /// their talk does; the room's talk about the same toy stays. Words only:

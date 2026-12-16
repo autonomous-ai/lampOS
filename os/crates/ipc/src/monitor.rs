@@ -1,29 +1,29 @@
-//! lamp-peek's monitor mode as the parts that have words for it see it
+//! pai-peek's monitor mode as the parts that have words for it see it
 //! (#9211): its mode, said on `peek/monitor`, and its words socket, which
-//! only lamp-peek may read.
+//! only pai-peek may read.
 //!
 //! The bus is a folder any lamp part can subscribe in (`docs/bus.md`), so a
 //! turn's words (`voice/exchange`'s, `tasks/step`'s) never go on it. They go
-//! to lamp-peek's own socket, `/run/lampos-peek/words.sock`, gated as the
-//! eyes gate their frames for lamp-control (`crates/eyes/src/tap.rs`): by the
+//! to pai-peek's own socket, `/run/pai-peek/words.sock`, gated as the
+//! eyes gate their frames for pai-control (`crates/eyes/src/tap.rs`): by the
 //! kernel's naming of the other end (`SO_PEERCRED` and its cgroup,
 //! [`crate::caller`]), never its word. The writer hands words over only to
-//! a listener the kernel names `lamp-peek.service` run as `lampos`
-//! ([`reader_may`]); lamp-peek takes them only from a connector it names
-//! `lamp-voice.service` as root or `lamp-tasks.service` as `lampos`
-//! ([`writer_may`]). So no app, skill, add-on or lamp-control reads them,
+//! a listener the kernel names `pai-peek.service` run as `lampos`
+//! ([`reader_may`]); pai-peek takes them only from a connector it names
+//! `pai-voice.service` as root or `pai-tasks.service` as `lampos`
+//! ([`writer_may`]). So no app, skill, add-on or pai-control reads them,
 //! and a mode said, or a socket put there, by anything else hands no words
-//! to anything but lamp-peek.
+//! to anything but pai-peek.
 //!
 //! The mode ([`pai_msgs::PeekMonitor`] on `peek/monitor`, #10152: once a
-//! flag file beside the socket) is said by lamp-peek every 5 s while it runs,
+//! flag file beside the socket) is said by pai-peek every 5 s while it runs,
 //! and as off when it stops; past 15 s unsaid it is off. A writer reads it
 //! (the topic's kept latest, never kept here) before each hand-over, so with
 //! monitor mode off nothing even connects. Only the mode is on the bus: a
 //! mode said by anything else still hands no words to anything but a
-//! listener the kernel names lamp-peek ([`reader_may`]).
+//! listener the kernel names pai-peek ([`reader_may`]).
 //!
-//! A writer never waits on lamp-peek: [`send_words`] puts the line in a
+//! A writer never waits on pai-peek: [`send_words`] puts the line in a
 //! small queue and a thread of its own connects and writes ([`Handover`]).
 use crate::caller::{self, Caller};
 use std::io::Write;
@@ -34,16 +34,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::time::Duration;
 
-/// lamp-peek's words socket: one JSON line a connection.
-pub const WORDS_SOCKET: &str = "/run/lampos-peek/words.sock";
-/// The words socket's name in lamp-peek's folder.
+/// pai-peek's words socket: one JSON line a connection.
+pub const WORDS_SOCKET: &str = "/run/pai-peek/words.sock";
+/// The words socket's name in pai-peek's folder.
 pub const WORDS_SOCKET_NAME: &str = "words.sock";
 /// The one reader of words.
-pub const READER_UNIT: &str = "lamp-peek.service";
+pub const READER_UNIT: &str = "pai-peek.service";
 /// The most bytes of one line handed over: an exchange's words are at most
 /// 2 KB a piece and 36 pieces, a step's 4 KB.
 pub const MOST_LINE_BYTES: usize = 128 * 1024;
-/// How long a writer may wait on lamp-peek's socket: never longer, so a
+/// How long a writer may wait on pai-peek's socket: never longer, so a
 /// stuck page cannot hold a turn up.
 pub const WRITE_WITHIN: Duration = Duration::from_millis(50);
 
@@ -68,19 +68,19 @@ pub fn on() -> bool {
         .is_some_and(on_in)
 }
 
-/// Whether the kernel named a words socket's listener `lamp-peek.service`
+/// Whether the kernel named a words socket's listener `pai-peek.service`
 /// run as `lampos` (its uid): the only one handed words.
 pub fn reader_may(listener: Option<&Caller>, lampos: Option<u32>) -> bool {
     caller::is_unit_as(listener, lampos, READER_UNIT)
 }
 
 /// Whether the kernel named a words socket's connector one that may hand
-/// lamp-peek words: `lamp-voice.service` as root, or `lamp-tasks.service`
+/// pai-peek words: `pai-voice.service` as root, or `pai-tasks.service`
 /// as `lampos`.
 pub fn writer_may(connector: Option<&Caller>, lampos: Option<u32>) -> bool {
     connector.is_some_and(|caller| {
-        caller.uid == 0 && caller.unit.as_deref() == Some("lamp-voice.service")
-    }) || caller::is_unit_as(connector, lampos, "lamp-tasks.service")
+        caller.uid == 0 && caller.unit.as_deref() == Some("pai-voice.service")
+    }) || caller::is_unit_as(connector, lampos, "pai-tasks.service")
 }
 
 /// Hands `line` (one JSON object, no line end, at most
@@ -130,8 +130,8 @@ pub fn line(topic: &str, message: &serde_json::Value) -> Vec<u8> {
 pub const QUEUED: usize = 8;
 
 /// Hands lines to a words socket from a thread of its own, so a caller
-/// (the voice's turn, lamp-tasks' steps) never waits on lamp-peek: a hung
-/// lamp-peek or a full backlog holds that thread's `connect` and write
+/// (the voice's turn, pai-tasks' steps) never waits on pai-peek: a hung
+/// pai-peek or a full backlog holds that thread's `connect` and write
 /// (at most [`WRITE_WITHIN`]), never the caller's. The caller only puts a
 /// line in a queue of [`QUEUED`]; one that finds it full is dropped, and
 /// the journal says so once until a line is taken again.
@@ -173,7 +173,7 @@ impl Handover {
             Err(_) => {
                 if !self.dropping.swap(true, Ordering::Relaxed) {
                     eprintln!(
-                        "lamp-ipc: monitor words dropped: lamp-peek is not taking them (queue of {QUEUED} full)"
+                        "lamp-ipc: monitor words dropped: pai-peek is not taking them (queue of {QUEUED} full)"
                     );
                 }
                 false
@@ -183,11 +183,11 @@ impl Handover {
 }
 
 /// The lamp's own [`Handover`], to [`WORDS_SOCKET`] while monitor mode is
-/// on ([`on`]), for a listener the kernel names lamp-peek; made at first use.
+/// on ([`on`]), for a listener the kernel names pai-peek; made at first use.
 fn own_handover() -> Option<&'static Handover> {
     static OWN: OnceLock<Option<Handover>> = OnceLock::new();
     OWN.get_or_init(|| {
-        let lampos = caller::uid_named("lampos");
+        let lampos = caller::uid_named("pai");
         Handover::spawn(on, PathBuf::from(WORDS_SOCKET), move |listener| {
             reader_may(listener, lampos)
         })
@@ -196,7 +196,7 @@ fn own_handover() -> Option<&'static Handover> {
     .as_ref()
 }
 
-/// Hands the lamp's own lamp-peek `message` (made only if monitor mode is on
+/// Hands the lamp's own pai-peek `message` (made only if monitor mode is on
 /// now, [`on`]), the whole of what goes on `topic` with its words, through
 /// [`Handover`]'s queue: never waits. Whether it was queued; the mode is read
 /// again, and the listener checked ([`reader_may`]), on the handover's
@@ -250,8 +250,8 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A listener the kernel does not name lamp-peek is handed nothing:
-    /// this test's own process is not `lamp-peek.service`.
+    /// A listener the kernel does not name pai-peek is handed nothing:
+    /// this test's own process is not `pai-peek.service`.
     #[test]
     fn a_listener_that_is_not_lamp_peek_is_handed_no_words() {
         let dir = folder("reader");
@@ -313,7 +313,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A caller never waits on lamp-peek: with nobody listening, or with
+    /// A caller never waits on pai-peek: with nobody listening, or with
     /// the handover's thread stuck on a hung listener, each hand returns at
     /// once; past the queue a line is dropped, not waited for.
     #[test]
@@ -350,7 +350,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// Only lamp-peek reads, and only the voice and lamp-tasks write, each
+    /// Only pai-peek reads, and only the voice and pai-tasks write, each
     /// as its own user, by unit.
     #[test]
     fn only_lamp_peek_reads_and_only_the_voice_and_lamp_tasks_write() {
@@ -362,24 +362,24 @@ mod tests {
         let lampos = Some(1_001);
         assert!(reader_may(Some(&named(1_001, READER_UNIT)), lampos));
         for other in [
-            named(1_001, "lamp-control.service"),
-            named(1_001, "lamp-skills.service"),
-            named(1_001, "lamp-tasks.service"),
+            named(1_001, "pai-control.service"),
+            named(1_001, "pai-skills.service"),
+            named(1_001, "pai-tasks.service"),
             named(0, READER_UNIT),
         ] {
             assert!(!reader_may(Some(&other), lampos), "{other:?}");
         }
         assert!(!reader_may(None, lampos));
-        assert!(writer_may(Some(&named(0, "lamp-voice.service")), lampos));
+        assert!(writer_may(Some(&named(0, "pai-voice.service")), lampos));
         assert!(writer_may(
-            Some(&named(1_001, "lamp-tasks.service")),
+            Some(&named(1_001, "pai-tasks.service")),
             lampos
         ));
         for other in [
-            named(1_001, "lamp-voice.service"),
-            named(1_001, "lamp-control.service"),
+            named(1_001, "pai-voice.service"),
+            named(1_001, "pai-control.service"),
             named(1_001, READER_UNIT),
-            named(0, "lamp-skills.service"),
+            named(0, "pai-skills.service"),
         ] {
             assert!(!writer_may(Some(&other), lampos), "{other:?}");
         }

@@ -522,7 +522,7 @@ async fn a_client_lists_the_topics_subscribes_and_gets_the_kept_value_then_new_o
         "body/mood",
         "think/fast",
         "think/slow",
-        "lamp/socket",
+        "robot/socket",
     ] {
         assert!(names.contains(&name), "{name} in {names:?}");
     }
@@ -911,7 +911,7 @@ async fn no_client_publishes_on_what_stays_on_the_lamp() {
 
 /// A topic of the lamp's own catalogue that isn't on the bus yet (after a
 /// boot, or a part that is off) is never declared for a client's ask:
-/// lamp-bus has no undeclare, so the part's own publisher would be refused
+/// pai-bus has no undeclare, so the part's own publisher would be refused
 /// until a reboot. The client still publishes on it, undeclared.
 #[tokio::test]
 async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
@@ -1125,11 +1125,11 @@ async fn the_services_reach_the_lamps_sockets() {
         Err("no such socket".to_owned())
     );
 
-    // lamp/socket: one of the kit's stream sockets, every reply line.
+    // robot/socket: one of the kit's stream sockets, every reply line.
     assert_eq!(
         client
             .call(
-                "lamp/socket",
+                "robot/socket",
                 json!({"path": echo, "line": {"op": "status"}})
             )
             .await,
@@ -1139,7 +1139,7 @@ async fn the_services_reach_the_lamps_sockets() {
     assert_eq!(
         client
             .call(
-                "lamp/socket",
+                "robot/socket",
                 json!({"path": sockets.actions.join("call.sock"), "line": {}})
             )
             .await,
@@ -1194,7 +1194,7 @@ async fn the_services_reach_the_lamps_sockets() {
 async fn the_bridge_fails_a_call_it_cannot_carry() {
     let lamp = Lamp::start(|_, _| {}).await;
     // A socket that takes the line and never answers.
-    let silent = lamp.run.join("lampos-schedule/call.sock");
+    let silent = lamp.run.join("pai-schedule/call.sock");
     std::fs::create_dir_all(silent.parent().unwrap()).unwrap();
     let listener = UnixListener::bind(&silent).unwrap();
     thread::spawn(move || {
@@ -1207,14 +1207,14 @@ async fn the_bridge_fails_a_call_it_cannot_carry() {
     assert_eq!(
         client
             .call(
-                "lamp/socket",
+                "robot/socket",
                 json!({"path": silent, "line": {}, "timeout_ms": 200})
             )
             .await,
         Err("no reply line within 200 ms".to_owned())
     );
     assert_eq!(
-        client.call("lamp/socket", json!({"line": {}})).await,
+        client.call("robot/socket", json!({"line": {}})).await,
         Err("path is the socket's absolute path".to_owned())
     );
     assert_eq!(
@@ -1255,7 +1255,7 @@ fn image_publisher(bus: &Bus, source: &str) -> pai_bus::Publisher {
     .unwrap()
 }
 
-/// A JPEG `width` by `height` of a smooth pattern, baseline, as lamp-control's
+/// A JPEG `width` by `height` of a smooth pattern, baseline, as pai-control's
 /// tests make one: the camera's frame, for a test that has no camera.
 fn camera_frame(width: u32, height: u32) -> Vec<u8> {
     let mut pixels = Vec::with_capacity((width * height * 3) as usize);
@@ -1388,7 +1388,7 @@ async fn a_client_that_never_reads_stays_within_its_budget_while_others_receive(
     assert!(told, "told once that messages were dropped");
 }
 
-/// `lamp/socket` reaches only the kit's own sockets (`Sockets::streams`):
+/// `robot/socket` reaches only the kit's own sockets (`Sockets::streams`):
 /// root's helpers, which restart the lamp or change its Wi-Fi, keys,
 /// settings, apps or skills, are refused before anything connects to them,
 /// as is a kit socket's path that climbs out with `..` (the laptop team's
@@ -1402,18 +1402,18 @@ async fn lamp_socket_reaches_only_the_kits_sockets() {
         "lampos-setup-keys/keys.sock",
         "lampos-setup-change/change.sock",
         "lampos-apps-manage/manage.sock",
-        "lampos-skills-manage/manage.sock",
+        "pai-skills-manage/manage.sock",
     ];
     let told: Vec<_> = helpers
         .iter()
         .map(|helper| fake_stream(&lamp.run.join(helper), |_| "{\"ok\":true}\n".into()))
         .collect();
-    let schedule = fake_stream(&lamp.run.join("lampos-schedule/call.sock"), |_| {
+    let schedule = fake_stream(&lamp.run.join("pai-schedule/call.sock"), |_| {
         "{\"ok\":true}\n".into()
     });
     let mut client = Client::connect(&lamp).await;
     let climbing = format!(
-        "{}/lampos-schedule/../lampos-setup-keys/keys.sock",
+        "{}/pai-schedule/../lampos-setup-keys/keys.sock",
         lamp.run.display()
     );
     for path in helpers
@@ -1423,13 +1423,13 @@ async fn lamp_socket_reaches_only_the_kits_sockets() {
     {
         let refused = client
             .call(
-                "lamp/socket",
+                "robot/socket",
                 json!({"path": path, "line": {"restart": true}}),
             )
             .await
             .unwrap_err();
         assert!(
-            refused.contains("lamp/socket reaches only the kit's sockets"),
+            refused.contains("robot/socket reaches only the kit's sockets"),
             "{path}: {refused}"
         );
     }
@@ -1442,8 +1442,8 @@ async fn lamp_socket_reaches_only_the_kits_sockets() {
     assert_eq!(
         client
             .call(
-                "lamp/socket",
-                json!({"path": lamp.run.join("lampos-schedule/call.sock"), "line": {"op": "status"}})
+                "robot/socket",
+                json!({"path": lamp.run.join("pai-schedule/call.sock"), "line": {"op": "status"}})
             )
             .await,
         Ok(json!({"lines": [{"ok": true}]}))
@@ -1460,12 +1460,12 @@ async fn lamp_socket_reaches_only_the_kits_sockets() {
 async fn a_client_that_never_reads_has_its_replies_held_to_its_budget() {
     const CALLS: usize = 40;
     let lamp = Lamp::start(|_, _| {}).await;
-    let big = lamp.run.join("lampos-schedule/call.sock");
+    let big = lamp.run.join("pai-schedule/call.sock");
     let _asked = fake_stream(&big, |_| format!("{}\n", "a".repeat(1024 * 1024 - 1)));
     let mut client = Client::connect(&lamp).await;
     for _ in 0..CALLS {
         client
-            .send_call("lamp/socket", json!({"path": big, "line": "x"}))
+            .send_call("robot/socket", json!({"path": big, "line": "x"}))
             .await;
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -1509,7 +1509,7 @@ async fn the_camera_sends_only_the_eyes_own_frame_and_no_client_names_one() {
     let lamp = Lamp::start(|_, run| {
         let real = run.parent().unwrap().join("eyes-image");
         std::fs::create_dir_all(&real).unwrap();
-        std::os::unix::fs::symlink(&real, run.join("lampos-eyes-image")).unwrap();
+        std::os::unix::fs::symlink(&real, run.join("pai-eyes-image")).unwrap();
     })
     .await;
     let _ring = Ring::start(&lamp.bus);
@@ -1569,7 +1569,7 @@ async fn the_camera_sends_only_the_eyes_own_frame_and_no_client_names_one() {
     assert!(data_within(&mut client, 7, quiet).await.is_none(), "once");
     // A client may not publish on the eyes' topic.
     client
-        .send(json!({"op": "advertise", "channels": [{"id": 1, "topic": "camera/image", "encoding": "json", "schemaName": "lamp_msgs/ImageRef"}]}))
+        .send(json!({"op": "advertise", "channels": [{"id": 1, "topic": "camera/image", "encoding": "json", "schemaName": "pai_msgs/ImageRef"}]}))
         .await;
     let said = status(&mut client).await;
     assert!(said.contains("is the eyes' own topic"), "{said}");
@@ -1800,7 +1800,7 @@ async fn think_slows_events_reach_a_client_on_the_bridges_own_channel() {
 async fn a_reply_over_a_mebibyte_fails_and_one_of_exactly_that_comes_whole() {
     const MOST: usize = 1024 * 1024;
     let lamp = Lamp::start(|_, _| {}).await;
-    let big = lamp.run.join("lampos-schedule/call.sock");
+    let big = lamp.run.join("pai-schedule/call.sock");
     let _asked = fake_stream(&big, |line| {
         if line.contains("exactly") {
             // One line, its line end the last of the 1,048,576 bytes.
@@ -1813,7 +1813,7 @@ async fn a_reply_over_a_mebibyte_fails_and_one_of_exactly_that_comes_whole() {
     });
     let mut client = Client::connect(&lamp).await;
     let whole = client
-        .call("lamp/socket", json!({"path": big, "line": "exactly"}))
+        .call("robot/socket", json!({"path": big, "line": "exactly"}))
         .await
         .unwrap();
     assert_eq!(whole["lines"][0].as_str().unwrap().len(), MOST - 1);
@@ -1821,7 +1821,7 @@ async fn a_reply_over_a_mebibyte_fails_and_one_of_exactly_that_comes_whole() {
     for line in ["over", "json"] {
         assert_eq!(
             client
-                .call("lamp/socket", json!({"path": big, "line": line}))
+                .call("robot/socket", json!({"path": big, "line": line}))
                 .await,
             Err("reading the reply: the reply is over 1048576 bytes".to_owned()),
             "{line}"
@@ -1837,7 +1837,7 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     // Bound and never read, its queue full even to a fresh sender.
     let _mood = UnixDatagram::bind(&sockets.mood).unwrap();
     let _senders = fill_queue(&sockets.mood);
-    let echo = lamp.run.join("lampos-eyes/who.sock");
+    let echo = lamp.run.join("pai-eyes/who.sock");
     let _echoed = fake_stream(&echo, |line| format!("{line}\n"));
     let mut client = Client::connect(&lamp).await;
     let asked = Instant::now();
@@ -1865,7 +1865,7 @@ async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_ans
     assert_eq!(
         client
             .call(
-                "lamp/socket",
+                "robot/socket",
                 json!({"path": echo, "line": {"still": true}})
             )
             .await,
@@ -2316,8 +2316,8 @@ async fn app_state_once(client: &mut Client, name: &str, state: &str) -> Value {
 }
 
 /// A one-shot program: each run noted in `runs.txt`, and its name as
-/// `LAMP_APP` says it.
-const ONCE: &str = "import os\nopen('runs.txt', 'a').write('run\\n')\nprint('I am', os.environ['LAMP_APP'], flush=True)\n";
+/// `PAI_APP` says it.
+const ONCE: &str = "import os\nopen('runs.txt', 'a').write('run\\n')\nprint('I am', os.environ['PAI_APP'], flush=True)\n";
 
 fn runs(folder: &Path) -> usize {
     std::fs::read_to_string(folder.join("runs.txt"))
@@ -2328,7 +2328,7 @@ fn runs(folder: &Path) -> usize {
 
 /// The hackathon's one-shot program (ask, speak, exit) ran again every 1 to
 /// 30 s: one that ends with exit 0 is `finished` and runs again only when
-/// asked. Its environment names it (`LAMP_APP`).
+/// asked. Its environment names it (`PAI_APP`).
 #[tokio::test]
 async fn a_program_that_ends_well_is_finished_and_runs_again_only_when_asked() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
@@ -3607,7 +3607,7 @@ fn a_pid_given_to_another_process_is_never_ended() {
 
 /// The bridge's binary on `port`, its bus, runtime and apps under `root`.
 fn bridge_binary(root: &Path, port: u16) -> std::process::Child {
-    std::process::Command::new(env!("CARGO_BIN_EXE_lamp-bridge"))
+    std::process::Command::new(env!("CARGO_BIN_EXE_pai-bridge"))
         .args(["--port", &port.to_string(), "--bind", "127.0.0.1"])
         .arg("--bus-root")
         .arg(root.join("bus"))
@@ -3768,7 +3768,7 @@ async fn an_uncertain_confirm_is_sent_again_unchanged_and_its_job_followed() {
             let request: Value = serde_json::from_str(line).unwrap();
             let mut reply = match request["op"].as_str().unwrap() {
                 "prepare" => json!({"id":42,"prepared_digest":"prepared-digest"}),
-                // lamp-tasks' answer when its store's receipt is late.
+                // pai-tasks' answer when its store's receipt is late.
                 "confirm" if confirms.fetch_add(1, Ordering::Relaxed) < unsure => {
                     let late =
                         json!({"ok":false,"error":"uncertain","message":"No receipt arrived."});

@@ -1,5 +1,5 @@
 //! A correction of a thing kept earlier in the same session (#2510, arm (c),
-//! `LAMP_MEMORY_REPLACES`): "remember my favourite colour is violet" is
+//! `PAI_MEMORY_REPLACES`): "remember my favourite colour is violet" is
 //! kept in one turn, and "actually it's green now" follows in the next. The
 //! note holds nothing, so the only id the model can name as `replaces` is
 //! the one `remember`'s answer gave it. That answer is built as the voice
@@ -24,7 +24,7 @@ pub struct Line {
     pub answered: &'static str,
     pub said: &'static str,
     /// The model's correction with a word neither the old fact's nor
-    /// heard, so `LAMP_MEMORY_KEEP_HEARD` keeps the heard line instead.
+    /// heard, so `PAI_MEMORY_KEEP_HEARD` keeps the heard line instead.
     pub corrected: &'static str,
 }
 

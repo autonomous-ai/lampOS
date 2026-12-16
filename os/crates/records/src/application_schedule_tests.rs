@@ -402,7 +402,7 @@ fn actual_bus_root_reload_recreates_the_selected_factory() {
 
 /// #1680, the first builder on #2078: while `records.json` is a schema newer
 /// than this build's, `check` prunes nothing, and the reporter says so in
-/// lamp-health, "records: a newer schema, cleanup paused", at warn, on the
+/// pai-health, "records: a newer schema, cleanup paused", at warn, on the
 /// bus the newer file names, so a lamp left rolled back shows why its disk
 /// grows. With this build's schema back, it reports as before.
 #[test]

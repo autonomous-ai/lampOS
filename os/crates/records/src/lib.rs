@@ -493,8 +493,8 @@ mod tests {
 
     fn root() -> Value {
         json!({
-            "root": "/var/lib/lampOS/voice/sessions",
-            "unit": "lamp-voice.service",
+            "root": "/var/lib/pai/voice/sessions",
+            "unit": "pai-voice.service",
             "before_bytes": u64::MAX,
             "planned_bytes": u64::MAX,
             "removed_bytes": u64::MAX,

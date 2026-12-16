@@ -1,4 +1,4 @@
-//! Service records (the voice's `LAMP_SERVICE_RECORDS`, the connector
+//! Service records (the voice's `PAI_SERVICE_RECORDS`, the connector
 //! records plan, PR 1a): one row for each thing the owner asked of a linked
 //! service (a mail sent, an event created, a Drive search), with what was
 //! asked, its status and why, so a later turn, a restart or a new day can
@@ -879,13 +879,13 @@ impl Days {
     }
 
     /// `person`'s records whose words match `about` (a recall's words, the
-    /// voice's `LAMP_SERVICE_RECORDS_TOLD`), whatever their age: the most
+    /// voice's `PAI_SERVICE_RECORDS_TOLD`), whatever their age: the most
     /// words matched first, then the latest change; at most `limit` (and
     /// [`LIST_MOST`]). A word matches a record's word lower case, without
     /// accents, as its singular, or as the start of a longer one
     /// ("octavia" finds `octaviab@example.com`); small words ("the",
     /// "that", "did") match nothing. With `linked_most` (the voice's
-    /// `LAMP_SERVICE_RECORDS_LINKED_TOLD`), past that many linked records
+    /// `PAI_SERVICE_RECORDS_LINKED_TOLD`), past that many linked records
     /// (any `source_kind` but `voice`) the rest are skipped before the
     /// limit, so later linked records never push a connector one out.
     pub fn service_records_about(
@@ -1530,7 +1530,7 @@ mod tests {
         assert_eq!(kept, ["d1", "p2"]);
     }
 
-    /// `LAMP_SERVICE_RECORDS_TOLD`: a recall's words find the record they
+    /// `PAI_SERVICE_RECORDS_TOLD`: a recall's words find the record they
     /// are about, whatever its age (past the 50 latest a list gives), with
     /// all its details; the best match first; small words find nothing;
     /// another person's never.
@@ -1691,7 +1691,7 @@ mod tests {
             "asked_unix_ms": deed,
             "changed_unix_ms": deed,
             "source_kind": kind,
-            "source_ref": {"service": "lamp-tasks", "id": format!("{key}-id"), "computer": "c-1"},
+            "source_ref": {"service": "pai-tasks", "id": format!("{key}-id"), "computer": "c-1"},
             "summary": summary,
             "deed_unix_ms": deed,
         })
@@ -1744,7 +1744,7 @@ mod tests {
         assert_eq!(version, 1);
     }
 
-    /// A database the current `lamp-voice` schema made (the table without
+    /// A database the current `pai-voice` schema made (the table without
     /// the linked columns, one record in it) opens: its record is a
     /// `voice` one with no summary, pointer or deed, and an old-style put
     /// still works. An older build's insert into the migrated table (its
@@ -2023,19 +2023,19 @@ mod tests {
             send(store, put)
         };
         for source_ref in [
-            json!({"service":"lamp-schedule","id":"x".repeat(520)}),
-            json!("{\"service\":\"lamp-schedule\",\"id\":\"r1\"}"),
-            json!({"service":"lamp-schedule"}),
+            json!({"service":"pai-schedule","id":"x".repeat(520)}),
+            json!("{\"service\":\"pai-schedule\",\"id\":\"r1\"}"),
+            json!({"service":"pai-schedule"}),
             json!({"id":"r1"}),
-            json!({"service":"lamp-schedule","id":"r1","text":"secret"}),
-            json!({"service":"lamp-schedule","id":7}),
-            json!({"service":"lamp-schedule","id":"r\u{1}1"}),
+            json!({"service":"pai-schedule","id":"r1","text":"secret"}),
+            json!({"service":"pai-schedule","id":7}),
+            json!({"service":"pai-schedule","id":"r\u{1}1"}),
             Value::Null,
         ] {
             let answer = refused(&mut store, source_ref.clone());
             assert_eq!(answer["error"], "bad_source_ref", "{source_ref} {answer}");
         }
-        let fits = json!({"service":"lamp-schedule","id":"r1","session":"s-9","computer":"c-1"});
+        let fits = json!({"service":"pai-schedule","id":"r1","session":"s-9","computer":"c-1"});
         assert_eq!(refused(&mut store, fits)["ok"], true);
         let mut odd = linked(OWNER, "t3", "mail", "", NOW);
         odd["source_kind"] = json!("mail");
@@ -2052,7 +2052,7 @@ mod tests {
     /// `run` (slice 1b's owner check matches its `session`).
     fn task_row(person: &str, key: &str, run: &str, deed: u64) -> Value {
         let mut row = linked(person, key, "task", "Book the dentist", deed);
-        row["source_ref"] = json!({"service":"lamp-tasks","id":"7","session":run});
+        row["source_ref"] = json!({"service":"pai-tasks","id":"7","session":run});
         row
     }
 
@@ -2400,7 +2400,7 @@ mod tests {
         let one = keyed(&mut store, OWNER, "t-s-1");
         assert_eq!(one.len(), 1);
         assert_eq!(one[0]["source_kind"], "task");
-        assert_eq!(one[0]["source_ref"]["service"], "lamp-tasks");
+        assert_eq!(one[0]["source_ref"]["service"], "pai-tasks");
         assert_eq!(one[0]["summary"], "Booked the dentist");
         // Another person's key is not found.
         assert!(keyed(&mut store, OWNER, "t-s-3").is_empty());

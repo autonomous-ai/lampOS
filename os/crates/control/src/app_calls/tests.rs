@@ -70,7 +70,7 @@ fn an_answer_is_one_result_object_or_one_line_of_the_apps_own_words() {
         );
     }
     // The lamp's own words are the lamp's: an app can't say them.
-    for word in AppCalled::LAMP_WORDS {
+    for word in AppCalled::PAI_WORDS {
         let bad = json!({"id": 4, "op": "app.answer", "call": call, "error": word});
         assert_eq!(refused(bad).as_deref(), Some("bad_request"), "{word}");
     }

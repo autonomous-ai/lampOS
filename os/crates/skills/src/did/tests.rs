@@ -54,7 +54,7 @@ fn one_did_for_each_kind_of_outward_thing_and_none_for_the_rest() {
     assert_eq!(made.len(), 2);
     assert_eq!(made[0].what, DidWhat::Spoke);
     assert_eq!(made[1].what, DidWhat::Moved);
-    assert_eq!(made[0].who, "lamp-skills:sip-of-water");
+    assert_eq!(made[0].who, "pai-skills:sip-of-water");
     assert_eq!(made[0].why, "room/activity has held for 2820 s");
     assert_eq!(made[0].outcome, DidOutcome::Done);
     assert_eq!(made[0].at_us, 7);
@@ -82,10 +82,10 @@ fn a_made_skill_is_told_generically_and_a_named_one_by_its_id() {
     let calls = [Call::Say("hi".into())];
     let teller = Teller::default();
     let told = teller.refused("walters-birthday-card", true, &calls, None, 1);
-    assert_eq!(told[0].who, "lamp-skills:a made skill");
+    assert_eq!(told[0].who, "pai-skills:a made skill");
     assert!(!told[0].who.contains("walter"));
     let told = teller.refused("sip-of-water", false, &calls, None, 1);
-    assert_eq!(told[0].who, "lamp-skills:sip-of-water");
+    assert_eq!(told[0].who, "pai-skills:sip-of-water");
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn a_did_is_told_in_under_a_millisecond_and_arrives_whole() {
         out.publish_json(pai_ipc::monotonic_us(), &made[0]).unwrap();
         slowest = slowest.max(started.elapsed());
     }
-    eprintln!("lamp/did publish: slowest {slowest:?} over 1,000");
+    eprintln!("robot/did publish: slowest {slowest:?} over 1,000");
     assert!(slowest < std::time::Duration::from_millis(5), "{slowest:?}");
     let message = heard
         .recv(std::time::Duration::from_secs(2))

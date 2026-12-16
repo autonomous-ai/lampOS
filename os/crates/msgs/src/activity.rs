@@ -38,7 +38,7 @@ pub struct RoomActivity {
     /// down can be said at all.
     pub baseline: bool,
     /// This sitting's yawns (#3709): always 0 now, the eyes no longer count
-    /// them (`LAMP_EYES_YAWN` was deleted); the field stays so a skill that
+    /// them (`PAI_EYES_YAWN` was deleted); the field stays so a skill that
     /// reads it still parses. Left out at 0.
     #[serde(default, skip_serializing_if = "no_yawns")]
     pub yawns: u32,
@@ -49,7 +49,7 @@ fn no_yawns(yawns: &u32) -> bool {
 }
 
 impl RoomActivity {
-    pub const TYPE: &str = "lamp_msgs/RoomActivity";
+    pub const TYPE: &str = "pai_msgs/RoomActivity";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "room/activity";
     pub const EVERY: Duration = Duration::from_secs(1);
@@ -112,11 +112,11 @@ pub enum Side {
 }
 
 impl StoodUp {
-    pub const TYPE: &str = "lamp_msgs/StoodUp";
+    pub const TYPE: &str = "pai_msgs/StoodUp";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "room/stood_up";
     /// A departure means nothing this long after it: a reader that keeps the
-    /// newest value (lamp-skills' triggers) lets it go, so the next
+    /// newest value (pai-skills' triggers) lets it go, so the next
     /// departure starts anew.
     pub const LASTS: Duration = Duration::from_secs(5);
 

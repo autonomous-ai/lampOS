@@ -3,14 +3,14 @@
 //! button, a test, or a person editing it), one if the file is absent, said
 //! several times a second as the eyes do, so that the room counts as seen.
 //!
-//! It also says `room/presence` as lamp-eyes does on a lamp (#7301,
+//! It also says `room/presence` as pai-eyes does on a lamp (#7301,
 //! docs/presence.md, `eyes/src/away.rs`): someone while the file says one or
 //! more, or a line was heard on `voice/heard` (each counted from when the
 //! voice heard it, as the eyes count it), and for
 //! `RoomPresence::SOMEONE_WITHIN_S` after. Heard lines are events: a voice that
 //! has stopped renews nothing (the Reviewer's P2 on #9288).
 //!
-//! It also says `eyes/near` as lamp-eyes does on a lamp (`eyes/src/kept.rs`
+//! It also says `eyes/near` as pai-eyes does on a lamp (`eyes/src/kept.rs`
 //! `Presence`, #10152: once a file): the near face's height as a share of the
 //! picture's, said while someone is in view, and nothing while nobody is (the
 //! last word runs out in 1.5 s). The real voice reads it to know someone is

@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use std::{fs::File, io::Read, path::Path};
 
-pub(crate) const ENVIRONMENT: &str = "LAMP_ONBOARDING_HARDWARE_PROFILE";
+pub(crate) const ENVIRONMENT: &str = "PAI_ONBOARDING_HARDWARE_PROFILE";
 const MOST_BYTES: u64 = 4096;
 const MOST_CHARS: usize = 160;
 

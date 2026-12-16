@@ -1,6 +1,6 @@
 //! Phonon, the voice that runs on the lamp (#8754, `docs/phonon.md`).
 //!
-//! `lamp-phonon serve` is one process with one model: Gradium's Phonon 31m,
+//! `pai-phonon serve` is one process with one model: Gradium's Phonon 31m,
 //! English only, Apache 2.0. The voice asks it for a sentence at a time on
 //! [`pai_msgs::phonon::SOCKET`] and plays the 24 kHz samples as they come;
 //! closing the connection (a barge-in, a stop) stops the sentence where it
@@ -17,14 +17,14 @@ pub mod fetch;
 pub mod serve;
 
 /// The service's own state: the model and voices it fetched and checked.
-pub const STATE: &str = "/var/lib/lampos-phonon";
+pub const STATE: &str = "/var/lib/pai-phonon";
 
-/// The threads the model's tensor work uses (`LAMP_PHONON_THREADS`, 1 to
+/// The threads the model's tensor work uses (`PAI_PHONON_THREADS`, 1 to
 /// 4). One by default: on lamp-361f (2 Cortex-A76 and 6 Cortex-A55),
 /// pinned to the two A76 cores, one thread ran at 0.80 to 0.86 of real
 /// time and two at 1.11 to 1.19, as the model's own two generation
 /// threads (flow LM and decoder) already take both cores.
-pub const THREADS_ENVIRONMENT: &str = "LAMP_PHONON_THREADS";
+pub const THREADS_ENVIRONMENT: &str = "PAI_PHONON_THREADS";
 /// [`THREADS_ENVIRONMENT`]'s default.
 pub const THREADS: usize = 1;
 

@@ -69,10 +69,10 @@ enum Live {
     /// second route takes the turn.
     LookFail(Fault, usize),
     /// `packets` of a holding phrase ("One moment."), then `HoldingAnswer`
-    /// for session 1 before completion (`LAMP_HOLDING_ANSWER`).
+    /// for session 1 before completion (`PAI_HOLDING_ANSWER`).
     Holding(usize),
     /// Alone: the line carried the still of the look asked in turn `look`
-    /// (`LookCarried`, `LAMP_LOOK_CARRIES_STILL`), then completes with no
+    /// (`LookCarried`, `PAI_LOOK_CARRIES_STILL`), then completes with no
     /// audio, as a stop heeded does.
     Carried(u64),
     /// As `Carried`, but said of a request not in hand (this one's + 1000).
@@ -92,7 +92,7 @@ enum Live {
     /// the look run of 9 Dec (#9756).
     PlayedThenPutBack(usize, u64),
     /// Alone, a line whose look phrase the route says at once
-    /// (`LAMP_LOOK_SAYS_AT_ONCE`): told so (`LookAtOnce`) when `told`, else
+    /// (`PAI_LOOK_SAYS_AT_ONCE`): told so (`LookAtOnce`) when `told`, else
     /// the model's own phrase; its words `text` with `packets` of audio; then
     /// as `then` says.
     LookPhrase {
@@ -160,7 +160,7 @@ enum When {
 #[derive(Clone)]
 struct Script {
     second: bool,
-    /// `LAMP_VOICE_ROUTE=second`: the second route alone, in `rig.provider`,
+    /// `PAI_VOICE_ROUTE=second`: the second route alone, in `rig.provider`,
     /// with no Gemini worker (`second` is then not read).
     only: bool,
     live: Vec<Live>,
@@ -169,7 +169,7 @@ struct Script {
     /// The second route's answers open with these words.
     second_says: Option<&'static str>,
     /// The second route's first answer comes after a skill's look step
-    /// (`LAMP_SECOND_SKILL_LOOK`, #941): `LookAsked` for the session that
+    /// (`PAI_SECOND_SKILL_LOOK`, #941): `LookAsked` for the session that
     /// began it, before its audio.
     second_looks: bool,
     /// The second route tells one voice make under way as its first line
@@ -221,11 +221,11 @@ struct Script {
     answer_after_push: Option<u64>,
     /// Alone, the first look's turn is started and never answered: its chat
     /// is still under way when the next line begins, as on lamp-6baf on
-    /// 8 Dec (`LAMP_LOOK_ANSWER_OUTLASTS`).
+    /// 8 Dec (`PAI_LOOK_ANSWER_OUTLASTS`).
     first_look_waits: bool,
     /// With `first_look_waits`, the first look's turn first sends this many
     /// packets of audio that is not its answer (`spoken: false`): a look's
-    /// holding line from its clip, "Still looking." (`LAMP_LOOK_WAITS_LONGER`).
+    /// holding line from its clip, "Still looking." (`PAI_LOOK_WAITS_LONGER`).
     first_look_holds: usize,
     /// Privacy reports muted once this many turns are settled.
     turns: usize,
@@ -524,7 +524,7 @@ impl Run {
 }
 
 /// Start, Audio 1..=n in order, End: one whole line. The look held as it
-/// began (`LookHeld`, `LAMP_LOOK_CARRIES_STILL`) is told beside it, not
+/// began (`LookHeld`, `PAI_LOOK_CARRIES_STILL`) is told beside it, not
 /// part of it.
 fn whole_line(inputs: &[ProviderInput], request: u64) -> usize {
     let mine: Vec<_> = inputs
@@ -2319,7 +2319,7 @@ fn timeless(inputs: &[ProviderInput]) -> Vec<String> {
 /// the kinds and fields of every record are the same.
 /// #941, the reviewer's 22:23 P2 and P3 on #1146: a skill call with a look,
 /// through the loop, asks the eyes for one still, and only once the turn's
-/// first audio is played, as the head lamp-skills sent down is on its way;
+/// first audio is played, as the head pai-skills sent down is on its way;
 /// a plain call asks for none.
 #[test]
 fn a_tool_s_look_asks_the_eyes_once_its_first_audio_plays_and_a_plain_call_asks_none() {
@@ -2468,7 +2468,7 @@ fn the_second_route_s_own_phrase_asks_its_look_after_the_tool_s_is_dropped() {
     );
 }
 
-/// The look phrase's run through the loop (`LAMP_LOOK_SAYS_AT_ONCE`): alone,
+/// The look phrase's run through the loop (`PAI_LOOK_SAYS_AT_ONCE`): alone,
 /// a line that says "Let me look." and then `then`, told said at once by the
 /// route when `told`; its look turn answered, and the run's time for a slow
 /// round.
@@ -2506,7 +2506,7 @@ fn dropped_why(run: &Run) -> Vec<String> {
         .collect()
 }
 
-/// `LAMP_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: the route
+/// `PAI_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: the route
 /// says "Let me look." at once and its round's call comes 16 s later. Told the phrase was said at once, the
 /// coordinator takes the call's ask as the phrase's look, its wait counted
 /// from the call: the look goes, with a still asked again so it is fresh.
@@ -2536,7 +2536,7 @@ fn a_look_said_at_once_goes_after_a_slow_round_with_a_fresh_still() {
     assert_eq!(dropped_why(&own), ["it could not begin in time"]);
 }
 
-/// `LAMP_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: a round
+/// `PAI_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: a round
 /// refused after the phrase said at once, told taken back, sends no still,
 /// whether the turn then fails or ends with a timer rung at the limit (whose
 /// line, after the phrase, asks no look either). A phrase of the model's own
@@ -2559,12 +2559,12 @@ fn a_look_said_at_once_and_taken_back_sends_no_still() {
     assert!(dropped_why(&own).is_empty(), "{:?}", dropped_why(&own));
 }
 
-/// `LAMP_LOOK_SAYS_AT_ONCE` (the third review's P3), through the loop: the
+/// `PAI_LOOK_SAYS_AT_ONCE` (the third review's P3), through the loop: the
 /// phrase said at once in another language ("Để tôi xem."), and a line
 /// that comes to nothing (room sound) begun over it before the round's
 /// call. Told the phrase is the line's (`LookAtOnce`), the coordinator wants
 /// its look whatever the language, so the wordless line parks it
-/// (`LAMP_LOOK_OUTLASTS_WORDLESS`) and it goes on after it. Untold, the
+/// (`PAI_LOOK_OUTLASTS_WORDLESS`) and it goes on after it. Untold, the
 /// words alone ask no look outside English: nothing is parked, and nothing
 /// follows the phrase.
 #[test]
@@ -2625,7 +2625,7 @@ fn a_look_said_at_once_in_another_language_is_parked_and_goes_on() {
     assert!(look_turns(&untold).is_empty(), "{}", untold.summary());
 }
 
-/// A skill's look step on the second route (`LAMP_SECOND_SKILL_LOOK`,
+/// A skill's look step on the second route (`PAI_SECOND_SKILL_LOOK`,
 /// #941): the look its worker asks for its own session is taken once the
 /// answer's first audio plays, never before it, and its still goes to that
 /// session as the `lamp_looks` written turn with the picture. Standing by
@@ -2789,7 +2789,7 @@ fn look_turns(run: &Run) -> Vec<u64> {
 }
 
 /// The voice's own bound on a search (`look_note::SEARCH_LOOKS_AT_MOST`,
-/// lamp-skills' 8): every look's answer calls the next place, the search's
+/// pai-skills' 8): every look's answer calls the next place, the search's
 /// looks are taken in its own turns up to the 8th, and the 9th, asked in
 /// the 8th look's turn, is dropped as in any turn the lamp wrote (#1146),
 /// saying the search took its looks.
@@ -2980,7 +2980,7 @@ fn pushed_search_answering(
 }
 
 /// #2904: a push on the body while the lamp says it will look ends the
-/// search for the voice, as lamp-skills ends it for the body: the held
+/// search for the voice, as pai-skills ends it for the body: the held
 /// look's picture never goes to the model. With the
 /// body read and no push, the search is as before.
 #[test]
@@ -3548,7 +3548,7 @@ fn geminis_worker_exiting_while_the_second_route_is_active_still_ends_the_voice(
     );
 }
 
-/// `LAMP_VOICE_ROUTE=second` (the owner, 19 Oct: Gemini Live against the
+/// `PAI_VOICE_ROUTE=second` (the owner, 19 Oct: Gemini Live against the
 /// cheaper second route, an A/B on lamp-4ace): the second route is the only
 /// voice from the first turn. No Gemini worker is started and nothing is
 /// sent to one; the second route is sent what Gemini would have been sent,
@@ -3663,7 +3663,7 @@ fn the_second_route_alone_exiting_ends_the_voice_as_gemini_does() {
 /// The first builder's 20:15 on #1722: a task's news told unasked on the
 /// second route alone is said once, at the next quiet moment, as on Live.
 /// After the person's question is answered, the news waiting is begun as
-/// the lamp's own turn at the first pause (`LAMP_TASK_NEWS_AT_PAUSE=on`),
+/// the lamp's own turn at the first pause (`PAI_TASK_NEWS_AT_PAUSE=on`),
 /// sent to the voice that answers, said whole, and only then handed on as
 /// heard; it is never sent again.
 #[test]
@@ -3825,7 +3825,7 @@ fn news_past_its_wait_is_one_short_line_to_a_busy_room_and_whole_to_a_quiet_one(
     assert_eq!(written(&run, NOTE), 1, "{}", run.summary());
 }
 
-/// #8783's coordinator runs: the second route alone, `LAMP_TASK_NEWS_AT_PAUSE=on`
+/// #8783's coordinator runs: the second route alone, `PAI_TASK_NEWS_AT_PAUSE=on`
 /// as on the product, and `key`'s news (its short line `short`) waiting,
 /// come in `ago`.
 fn with_news_8783(key: &str, short: Option<String>, ago: Duration, script: Script) -> Run {
@@ -4118,7 +4118,7 @@ fn a_sign_ins_news_is_told_while_the_person_is_silent() {
 /// #2602, finding 4 (lamp-75c9, 21 October): a sign-in's news waited for
 /// a quiet room like a task's, though the person had just asked for it and
 /// its question goes unanswered in two minutes. Without
-/// `LAMP_TASK_NEWS_AT_PAUSE`, it is now told at the first pause after the
+/// `PAI_TASK_NEWS_AT_PAUSE`, it is now told at the first pause after the
 /// answer, while a task's news still waits its 15 s.
 #[test]
 fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
@@ -4209,9 +4209,9 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
     );
 }
 
-/// A still-working beat (`LAMP_PROGRESS_NEWS=still`) never talks over
+/// A still-working beat (`PAI_PROGRESS_NEWS=still`) never talks over
 /// anyone: it waits for 15 s with nothing said by or to the lamp even with
-/// `LAMP_TASK_NEWS_AT_PAUSE=on`, as on product lamps. The same progress
+/// `PAI_TASK_NEWS_AT_PAUSE=on`, as on product lamps. The same progress
 /// that is not a beat is told at the first pause after the answer, as
 /// before.
 #[test]
@@ -4367,7 +4367,7 @@ fn a_still_working_beat_after_talk_is_told_while_the_speakers_count_as_there() {
     );
 }
 
-/// The reviewer-lead's P2 on #2642: with `LAMP_TASK_NEWS_AT_PAUSE=on`, as
+/// The reviewer-lead's P2 on #2642: with `PAI_TASK_NEWS_AT_PAUSE=on`, as
 /// on product lamps, a sign-in's news waiting behind a task's is told
 /// first, at the first pause after the answer.
 #[test]
@@ -4487,7 +4487,7 @@ fn speech_holds_the_quiet_with_or_without_words_and_a_wordless_requests_tail_doe
     }
 }
 
-/// `LAMP_SAY` (#939) on the second route alone, as on Live: a skill's say
+/// `PAI_SAY` (#939) on the second route alone, as on Live: a skill's say
 /// is begun as the lamp's own turn once the person's answer is over and the
 /// room is quiet, sent to the voice that answers, said whole, and its asker
 /// told `begun` and then `spoken`, once.
@@ -4542,7 +4542,7 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
 }
 
 /// #8773, the P1 on #9078, through the loop, on the second route alone:
-/// Stuffy air's line as lamp-skills asks it, at priority 5 with the 30 s
+/// Stuffy air's line as pai-skills asks it, at priority 5 with the 30 s
 /// life of a skill that names no `expires` (`pai_skills::SAY_EXPIRES_MS`),
 /// read some 5 s after the lamp's answer to the person's question ends the
 /// talk (its `[[while]]` waits for 5 s of rest). With the switch off it is
@@ -4715,7 +4715,7 @@ fn a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop() {
     );
 }
 
-/// #8773 (`LAMP_SKILL_SAY_WAITS`), through the loop, on the second route
+/// #8773 (`PAI_SKILL_SAY_WAITS`), through the loop, on the second route
 /// alone: a skill's priority-5 say waiting from the start. With the switch
 /// off it is begun as today, 15 s after the lamp's answer to the person's
 /// question; with it on, not until a minute after the talk ends, the voice
@@ -4922,10 +4922,10 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
     }
 }
 
-/// #8773 (`LAMP_AIR_FACTS` with `LAMP_SKILL_SAY_WAITS`), through the loop:
+/// #8773 (`PAI_AIR_FACTS` with `PAI_SKILL_SAY_WAITS`), through the loop:
 /// with both switches on, the Stuffy air skill's line said whole is told to
 /// the provider worker (`Control::AirSaid`), once, as its turn ends; another
-/// skill's line is told to none. With `LAMP_AIR_FACTS` alone, as in the
+/// skill's line is told to none. With `PAI_AIR_FACTS` alone, as in the
 /// product today, or with neither, the line is told to none: as today.
 #[test]
 fn the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker() {
@@ -5111,7 +5111,7 @@ fn talk_over_a_say_in_a_busy_room_waits_for_the_name_then_is_let_go_under_duplex
 }
 
 /// The holding answers on the second route (the first builder's 22:54 on
-/// #1722), as on Live: with `LAMP_HOLDING_ANSWER=on`, an answer that only
+/// #1722), as on Live: with `PAI_HOLDING_ANSWER=on`, an answer that only
 /// asked the person to wait is followed, once the room is quiet, by one
 /// written turn of `holding_answer::NOTE` to the same voice, which says it.
 /// Without the switch, nothing follows.
@@ -5319,7 +5319,7 @@ fn a_scheduled_exact_say_uses_only_the_second_route_and_finishes_spoken() {
     assert!(run.events("skill_sound").is_empty());
 }
 
-/// lamp-control's turn (`crate::control_turn`) through the production loop,
+/// pai-control's turn (`crate::control_turn`) through the production loop,
 /// at a quiet moment: the tap's "hm?" plays with no provider input, `begun`
 /// names the turn's id, and with nobody speaking its window passes as
 /// "nobody spoke"; a mute inside the window ends it as the person's.
@@ -5946,7 +5946,7 @@ fn a_question_during_a_reconnect_at_rest_waits_for_gemini() {
 }
 
 /// #828, the first builder at 05:07 on 19 October: with
-/// `LAMP_MISHEARD_HUM=on`, a cut-in the worker held as misheard gets the
+/// `PAI_MISHEARD_HUM=on`, a cut-in the worker held as misheard gets the
 /// lamp's "hm?" as a sound turn of its own, with the listening face, and no
 /// written "Sorry?" turn goes to the model; within 100 ms of the hold. A
 /// line held as unclear that was no cut-in is asked again as before, and so
@@ -6153,7 +6153,7 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
     assert!(sways >= 1, "{sways} sways ({sounds} pieces, {lost} lost)");
 }
 
-/// #1620 on the second route (`LAMP_VOICE_ROUTE=second`, the owner, 19 Oct:
+/// #1620 on the second route (`PAI_VOICE_ROUTE=second`, the owner, 19 Oct:
 /// every voice feature on it). The voice is muted while the second route's
 /// worker holds the request, its chat still streaming: the worker is sent
 /// Stop with the others, reads it and is reaped inside the shared deadline,
@@ -6222,7 +6222,7 @@ fn a_provider_worker_that_ignores_stop_is_killed_and_named() {
 }
 
 /// #8081: a software mute while the second route's worker is still busy
-/// (mid-answer: 1 in 5 mutes on 14967) ended lamp-voice: the worker missed the
+/// (mid-answer: 1 in 5 mutes on 14967) ended pai-voice: the worker missed the
 /// shared 300 ms, was killed and reaped, `terminate_and_reap` named that a
 /// failure, the cleanup failure dropped the mute, the service exited 1 and the
 /// restart guard left the lamp muted. The worker holds no device, so killed and
@@ -6273,7 +6273,7 @@ fn a_second_worker_that_ignores_stop_is_killed_and_the_mute_stays_a_mute() {
 /// speech to text, chat or voice that refuses or does not answer can never
 /// hold the voice's readiness. Each line then fails on its own
 /// (`TurnFailed`, before any audio), and a service runs past the 25 s
-/// startup budget to its mute, with `LAMP_START_OFFLINE` on or off; nothing
+/// startup budget to its mute, with `PAI_START_OFFLINE` on or off; nothing
 /// waits for a link.
 #[test]
 fn the_second_route_alone_with_its_services_refused_stays_up_past_the_startup_budget() {
@@ -6651,7 +6651,7 @@ fn a_line_in_the_near_call_window_is_answered_on_either_route() {
 
 /// lamp-52e6, 27 October (#3504): a line begun while how_you_sound waits for
 /// a call is told the second route as `StepCall`, right after its Start,
-/// whether or not lamp-name's hearing has come yet (on 52e6 a bare "Lamp"
+/// whether or not pai-name's hearing has come yet (on 52e6 a bare "Lamp"
 /// went on as a turn and its answer cut the next prompt). Outside the step
 /// nothing is told.
 #[test]
@@ -6723,7 +6723,7 @@ fn a_bare_name_heard_by_text_reaches_the_step_as_its_call() {
 }
 
 /// c0a4, head 9d4d3e0d9 (#3923): each call began about 0.8 s after its
-/// prompt ended, and lamp-name heard something of it. The line was held as
+/// prompt ended, and pai-name heard something of it. The line was held as
 /// a near call and dropped at its End, so on the second route its words
 /// never came back (no "at the line's end") and nothing reached the step.
 /// A line begun 0.8 s after the prompt's end, heard by the detector, is
@@ -7865,7 +7865,7 @@ fn a_capture_gap_after_a_segment_boundary_is_still_cut() {
 
 /// The route's own look on the second route alone, a line spoken over
 /// "Let me look." (the speaker has taken 8 of its 60 chunks) and answered
-/// as `second_line`, with `LAMP_LOOK_OUTLASTS_WORDLESS` on or off; a push
+/// as `second_line`, with `PAI_LOOK_OUTLASTS_WORDLESS` on or off; a push
 /// on the body from `push` on, if given.
 fn parked_look(outlasts: bool, second_line: Live, push: Option<When>) -> Run {
     parked_look_with(outlasts, second_line, push, |_| {})
@@ -7959,7 +7959,7 @@ fn looks_dropped(run: &Run) -> Vec<(Value, Value, Value)> {
         .collect()
 }
 
-/// `LAMP_LOOK_OUTLASTS_WORDLESS` through the coordinator's loop (the
+/// `PAI_LOOK_OUTLASTS_WORDLESS` through the coordinator's loop (the
 /// Reviewer-lead's P3 on #9684): a line over "Let me look." that comes to
 /// nothing parks the look, and once it is over the look goes on: its still
 /// is asked and its look turn goes. A line that plays an answer drops the
@@ -8044,7 +8044,7 @@ fn a_skills_search_look_is_dropped_by_a_wordless_line_never_parked() {
     assert!(look_turns(&run).is_empty(), "{}", run.summary());
 }
 
-/// [`parked_look`] with `LAMP_LOOK_CARRIES_STILL` on or off (`carries`).
+/// [`parked_look`] with `PAI_LOOK_CARRIES_STILL` on or off (`carries`).
 fn carried_look(carries: bool, second_line: Live) -> Run {
     TEST_LOOK_CARRIES.set(carries);
     let run = parked_look(true, second_line, None);
@@ -8052,7 +8052,7 @@ fn carried_look(carries: bool, second_line: Live) -> Run {
     run
 }
 
-/// `LAMP_LOOK_CARRIES_STILL` through the coordinator's loop. The look held
+/// `PAI_LOOK_CARRIES_STILL` through the coordinator's loop. The look held
 /// as the line over "Let me look." begins is told the route with it
 /// (`LookHeld`, `look_held_told`), with its still's id. That line carried
 /// its still (`LookCarried`) and played nothing, as a heeded "Stop, forget
@@ -8060,7 +8060,7 @@ fn carried_look(carries: bool, second_line: Live) -> Run {
 /// the line, no still asked again and no look turn. A carry of another look,
 /// from a line not in hand (the review's P3 on #9756), or with the switch
 /// off, changes nothing and is said (`look_carry_unheld`): the parked look
-/// goes on once the line is over, as `LAMP_LOOK_OUTLASTS_WORDLESS` alone
+/// goes on once the line is over, as `PAI_LOOK_OUTLASTS_WORDLESS` alone
 /// does. Off, no look is told held.
 #[test]
 fn a_look_carried_by_a_line_never_goes_on_after_it() {
@@ -8116,7 +8116,7 @@ fn a_look_carried_by_a_line_never_goes_on_after_it() {
 }
 
 /// The re-review's P3 on #9756, through the coordinator's loop with
-/// `LAMP_LOOK_CARRIES_STILL` on. A look told held with the line over "Let me
+/// `PAI_LOOK_CARRIES_STILL` on. A look told held with the line over "Let me
 /// look." (`look_held_told`) that the coordinator drops before that line
 /// answers it is told the route let go (`LookLetGo`, `look_let_go_told`):
 /// the line outlasting the park ("did not end in time"; a push meets only a
@@ -8185,7 +8185,7 @@ fn a_look_the_coordinator_drops_is_let_go_by_the_route_too() {
 }
 
 /// The re-review's P2 on #9756, through the loop with
-/// `LAMP_LOOK_CARRIES_STILL` on: a look dropped once its told line is no
+/// `PAI_LOOK_CARRIES_STILL` on: a look dropped once its told line is no
 /// longer taking input is never told into it, and the voice keeps running
 /// (the run ends at its mute, no flush error such as "provider input lost
 /// its owner" or "stale ownership", #7219): dropped as the line played its
@@ -8278,7 +8278,7 @@ fn a_carry_told_once_a_newer_line_has_the_hand_still_ends_the_look() {
 }
 
 /// The independent re-review's P3 on #9756: a look's turn names the look it
-/// goes on (`look_of`) only with `LAMP_LOOK_OUTLASTS_WORDLESS`; off, the
+/// goes on (`look_of`) only with `PAI_LOOK_OUTLASTS_WORDLESS`; off, the
 /// wire is as before. A look that goes with no line over it, either way.
 #[test]
 fn a_look_turn_names_its_look_only_with_the_switch() {
@@ -8297,7 +8297,7 @@ fn a_look_turn_names_its_look_only_with_the_switch() {
 /// over "Let me look." that carries the look plays a wait sound while its
 /// chat has not begun, gives up with nothing said, and puts the look back
 /// (`LookPutBack`). Through the coordinator's loop with
-/// `LAMP_LOOK_CARRIES_STILL` on, the look is never dropped for that sound
+/// `PAI_LOOK_CARRIES_STILL` on, the look is never dropped for that sound
 /// ("a line begun before it was answered", which came before the put-back
 /// on the lamp): once the line is over it goes on as its own look turn,
 /// its still asked again, naming its look. A line that plays and puts
@@ -8430,8 +8430,8 @@ fn only_a_look_still_held_with_its_still_is_told_with_a_line() {
 
 /// The route's own look on the second route alone, its look turn's answer
 /// still under way when a line begins (`Script::first_look_waits`), answered
-/// as `second_line`, with `LAMP_LOOK_ANSWER_OUTLASTS` on or off
-/// (`LAMP_LOOK_OUTLASTS_WORDLESS` on).
+/// as `second_line`, with `PAI_LOOK_ANSWER_OUTLASTS` on or off
+/// (`PAI_LOOK_OUTLASTS_WORDLESS` on).
 fn cut_look_answer(on: bool, second_line: Live) -> Run {
     cut_look_answer_of(on, second_line, true, &[LookAnswer::Other], 3, None)
 }
@@ -8504,7 +8504,7 @@ fn cut_look_answer_of(
     run
 }
 
-/// `LAMP_LOOK_ANSWER_OUTLASTS` through the coordinator's loop (lamp-6baf,
+/// `PAI_LOOK_ANSWER_OUTLASTS` through the coordinator's loop (lamp-6baf,
 /// 8 Dec, the look set's cc-11: "Let me look.", the still went with the
 /// look's turn, and a line of room sound with no words began while that
 /// turn's chat was asked; the turn was ended and nothing more was said).
@@ -8566,7 +8566,7 @@ fn a_look_answer_cut_by_a_wordless_line_goes_on_after_it() {
 }
 
 /// The Reviewer-lead's P2 on #9930, through the coordinator's loop: with
-/// `LAMP_LOOK_WAITS_LONGER`, a look's turn whose chat is slow says "Still
+/// `PAI_LOOK_WAITS_LONGER`, a look's turn whose chat is slow says "Still
 /// looking." from its clip, which the route sends as audio that is not the
 /// answer (`spoken: false`). A wordless line admitted while only that line
 /// has played finds none of the look's answer played, so the look is parked
@@ -8630,7 +8630,7 @@ fn a_look_answer_cut_after_its_holding_line_alone_goes_on() {
     );
 }
 
-/// `LAMP_LOOK_CARRIES_STILL` with `LAMP_LOOK_ANSWER_OUTLASTS`, through the
+/// `PAI_LOOK_CARRIES_STILL` with `PAI_LOOK_ANSWER_OUTLASTS`, through the
 /// coordinator's loop (the integration of #9756 and #9896). A line that cuts
 /// a look's answer turn before any of it played parks that look
 /// (`park_cut_answer`) before the line is told the look held
@@ -8752,7 +8752,7 @@ fn a_push_ends_a_cut_search_look_s_park() {
     assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
 }
 
-/// The re-review's P3 on #9896: `LAMP_LOOK_ANSWER_OUTLASTS` parks nothing
+/// The re-review's P3 on #9896: `PAI_LOOK_ANSWER_OUTLASTS` parks nothing
 /// without a full look, whose look's turn would take the eyes' newest frame,
 /// which may no longer show what was asked about. The lamp's "Let me take a
 /// look." asks a look that is no full one; its turn, cut by a line before

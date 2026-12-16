@@ -172,7 +172,7 @@ pub struct Alive {
 
 /// PARKED (#5955): the work light's gate, off on every lamp whatever its
 /// catalogue says. An updated lamp keeps the `alive.work` its install wrote
-/// in /etc/lampOS/expression/expression.json (install only writes the
+/// in /etc/pai/expression/expression.json (install only writes the
 /// product settings), so taking it out of the product's file (#5959) did not
 /// reach it (lamp-52e6 on 11264, 10 Nov). With it off, someone close and
 /// still under the light keeps the breath and drift going. To turn the gate
@@ -474,7 +474,7 @@ pub const LOOK_UP_OUT_US: u64 = 500_000;
 /// A face counts for the look only if the eyes saw it this recently.
 pub const LOOK_UP_FACE_US: u64 = 1_000_000;
 
-/// A stir at its name in the night's sleep (`LAMP_REST_THROUGH_SOUNDS=on`,
+/// A stir at its name in the night's sleep (`PAI_REST_THROUGH_SOUNDS=on`,
 /// the first builder on #4285: "stir at the name, wake on the answer"): the
 /// head rises a few degrees from its bow, as a sleeper lifts its head at a
 /// voice, and settles again if no answer follows. Under the wake's 0.065.
@@ -495,7 +495,7 @@ pub const STIR_IN_US: u64 = 400_000;
 pub const STIR_HOLD_US: u64 = 5_000_000;
 pub const STIR_OUT_US: u64 = 2_000_000;
 /// What `expression/state` names, beside `asleep`, while the night's sleep
-/// rests through sounds (`LAMP_REST_THROUGH_SOUNDS=on`): the voice reads it
+/// rests through sounds (`PAI_REST_THROUGH_SOUNDS=on`): the voice reads it
 /// to hold back its answer to the lamp's name alone, which would otherwise
 /// wake it ("Lamp." at 03:20 on lamp-06c1, 4 Nov), so a bare name stirs it
 /// and only a line that goes on from the name wakes it.
@@ -670,7 +670,7 @@ pub(crate) struct Life {
     /// it (#940): held as the built-in sleep is, and woken by the first face
     /// out of the night as it is.
     routine_sleep: bool,
-    /// `LAMP_REST_THROUGH_SOUNDS=on` (#1672): asleep at night, the voice
+    /// `PAI_REST_THROUGH_SOUNDS=on` (#1672): asleep at night, the voice
     /// thinking does not wake it, only the voice speaking does. A line's
     /// end puts the voice in thinking while its words are written down,
     /// with no words or with words not said to the lamp too, and on
@@ -708,7 +708,7 @@ pub(crate) struct Life {
     /// switch was last said closed. Each holds until a word replaces it,
     /// however late, so a sender that stops never reads as open (the
     /// reviewer on #1282). And when a tap came while the voice's own mute
-    /// held: the tap that clears it (`LAMP_RESTORED_MUTE`) gets its look up
+    /// held: the tap that clears it (`PAI_RESTORED_MUTE`) gets its look up
     /// once the voice says it is open (the seventh on #1282).
     voice_muted: bool,
     privacy_muted: bool,
@@ -730,7 +730,7 @@ pub(crate) struct Life {
 /// and keeps it three (#711).
 pub const VOICE_MUTE_KEPT_US: u64 = 3_000_000;
 /// A tap whose mute the voice says open within this is the tap that cleared
-/// it (the restart guard's mute, `LAMP_RESTORED_MUTE`): it says so when it
+/// it (the restart guard's mute, `PAI_RESTORED_MUTE`): it says so when it
 /// changes, a bus hop and a pass after the tap (the seventh on #1282).
 pub const TAP_OPENS_US: u64 = 1_500_000;
 
@@ -953,7 +953,7 @@ impl Life {
 
     /// Observe the stronger conversation before a routine lease is cancelled,
     /// so that cancellation cannot take the normal conversational wake away.
-    /// With `LAMP_REST_THROUGH_SOUNDS=on`, the night's sleep wakes on the
+    /// With `PAI_REST_THROUGH_SOUNDS=on`, the night's sleep wakes on the
     /// lamp's own answer (speaking), not on thinking (#1672).
     pub(crate) fn observe_routine_voice(&mut self, voice: Option<Voice>) {
         match voice {
@@ -963,7 +963,7 @@ impl Life {
         }
     }
 
-    /// Sleep through the voice thinking (`LAMP_REST_THROUGH_SOUNDS=on`,
+    /// Sleep through the voice thinking (`PAI_REST_THROUGH_SOUNDS=on`,
     /// #1672): the night's sleep, built in or the skill's, is woken by the
     /// voice only when it speaks.
     pub(crate) fn sleep_through_thinking(&mut self) {
@@ -984,7 +984,7 @@ impl Life {
     }
 
     /// A counted name (corroborated where the catalogue asks for speech):
-    /// with `LAMP_REST_THROUGH_SOUNDS=on`, in the night's sleep, it stirs
+    /// with `PAI_REST_THROUGH_SOUNDS=on`, in the night's sleep, it stirs
     /// and waits for its answer, which wakes it (the voice speaking); else
     /// it wakes, as before.
     fn counted_name(&mut self, now_us: u64) {
@@ -1294,7 +1294,7 @@ impl Life {
             self.tapped_muted_us = self.tapped_muted_us.filter(|at| recent(*at));
         } else {
             // Opened just after a tap: that tap cleared the mute (the
-            // restart guard's, `LAMP_RESTORED_MUTE`), and it is answered
+            // restart guard's, `PAI_RESTORED_MUTE`), and it is answered
             // now, as any tap on an open lamp is.
             let tapped = self.tapped_muted_us.take();
             if self.voice_muted && !self.privacy_muted && tapped.is_some_and(recent) {
@@ -1438,7 +1438,7 @@ impl Life {
             self.nobody_since = None;
         }
         // Thinking or speaking, it has been spoken to: it is awake. With
-        // `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night, only speaking,
+        // `PAI_REST_THROUGH_SOUNDS=on`, asleep for the night, only speaking,
         // which also ends a stir at its name in a full wake.
         self.observe_routine_voice(context.voice);
         // Where the voice says its mute (#711), sleep from the head is the
@@ -1493,7 +1493,7 @@ impl Life {
             self.rest_owner = Some(RestOwner::Autonomous);
             self.name_wake.clear(false);
         }
-        // A stir at a counted name (`LAMP_REST_THROUGH_SOUNDS=on`): in,
+        // A stir at a counted name (`PAI_REST_THROUGH_SOUNDS=on`): in,
         // held while its answer is awaited, and out again, eased both ways.
         let stirring = self.asleep() && self.stir_until.is_some_and(|until| now_us < until);
         if !stirring {
@@ -2211,7 +2211,7 @@ mod routine_tests {
         assert!(other.step(START + SECOND, &resting()).asleep);
     }
 
-    /// The night's sleep with `LAMP_REST_THROUGH_SOUNDS=on`, settled, at
+    /// The night's sleep with `PAI_REST_THROUGH_SOUNDS=on`, settled, at
     /// 20 ms ticks from `now`; the head's pitch at each tick and its names.
     fn stir_night(through: bool, speech: bool) -> (Life, u64) {
         let mut life = life();

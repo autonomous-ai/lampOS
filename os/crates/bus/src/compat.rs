@@ -5,7 +5,7 @@ include!("bridge_names.inc");
 
 /// The integration replay changes this reference alongside the product topics.
 pub fn native_robot() -> bool {
-    "lamp/health".starts_with("robot/")
+    "robot/health".starts_with("robot/")
 }
 
 /// One physical topic, even if a caller speaks the other generation.

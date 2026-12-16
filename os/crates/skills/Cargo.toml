@@ -10,14 +10,14 @@ publish.workspace = true
 # runs the steps through the parts that own the body, the light and the
 # voice. Its own process: with it gone the lamp does everything else.
 [[bin]]
-name = "lamp-skills"
+name = "pai-skills"
 path = "src/main.rs"
 
 [features]
 default = []
 # The switches' and the reading's folder's per-thread stand-ins
 # (`relay_share::set_here`) for another crate's test:
-# lamp-cloud's forwarder test of the voice's share (#7342) turns it on as a
+# pai-cloud's forwarder test of the voice's share (#7342) turns it on as a
 # dev-dependency. Never in a product build.
 share-fixture = []
 
@@ -40,7 +40,7 @@ pai-body = { path = "../body" }
 # so that what loads is what the voice plays.
 pai-voice = { path = "../voice" }
 # A read step (#5288): the services a skill may read and what of each is
-# said, from lamp-services' own catalogue (`pai_services::spoken`).
+# said, from pai-services' own catalogue (`pai_services::spoken`).
 pai-services = { path = "../services" }
 # The startle's `[startle]` (#2822), held to Expression's own check, so that
 # what loads is what Expression plays. Night sleep's replay
@@ -74,7 +74,7 @@ hound.workspace = true
 # The public skill format's schema patterns (tests/it/format.rs); already
 # in the lock through other crates, so nothing new is fetched.
 regex = "1"
-# A voice make's run as lamp-tasks starts it (tests/it/make_check.rs,
+# A voice make's run as pai-tasks starts it (tests/it/make_check.rs,
 # Heron's P2 on #6768): the guide's check packs what the voice's packs.
 # Tested against, never linked.
 pai-tasks = { path = "../tasks" }

@@ -1,6 +1,6 @@
-//! `lamp-sim run DIR --mujoco SOCKET` (`tools/mujoco/`): the servos'
+//! `pai-sim run DIR --mujoco SOCKET` (`tools/mujoco/`): the servos'
 //! goals go to a MuJoCo world, and where its joints are comes back as the
-//! servos' present positions and loads, so the real `lamp-body` reads what
+//! servos' present positions and loads, so the real `pai-body` reads what
 //! the physics did. The world (`tools/mujoco/world/bridge.py`) listens on
 //! SOCKET; this side connects, and while it is connected sends one JSON line
 //! about 50 times a second:
@@ -18,7 +18,7 @@
 //! in servo order (ids 1 to 5: base yaw, shoulder, elbow, head roll, head
 //! pitch). `camera` says whether the eyes want the head camera's picture: the
 //! world then writes it to `DIR/sight.jpg` in place of the host's camera.
-//! With no answer for [`FRESH`], the servos follow lamp-sim's own model again,
+//! With no answer for [`FRESH`], the servos follow pai-sim's own model again,
 //! and it is said once each way.
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write as _};
@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// How old the world's last answer may be and still move the servos. The world answers in a few ms (a p99 of 50 and a worst
-/// of 155 measured at a load of 28), so what makes an answer late is lamp-sim's own link thread being starved: 500 ms rides that out, where 200 ms flapped 23 times in one loaded run, each flap swapping where the positions come from.
+/// of 155 measured at a load of 28), so what makes an answer late is pai-sim's own link thread being starved: 500 ms rides that out, where 200 ms flapped 23 times in one loaded run, each flap swapping where the positions come from.
 pub const FRESH: Duration = Duration::from_millis(500);
 /// How often a line goes to the world.
 const EVERY: Duration = Duration::from_millis(20);
@@ -201,11 +201,11 @@ impl Link {
         let fresh = shared.answer.filter(|(_, _, at)| at.elapsed() < FRESH);
         match change(shared.fresh, fresh.is_some()) {
             Some(Change::Following) => eprintln!(
-                "lamp-sim: --mujoco: the servos follow the MuJoCo world at {}",
+                "pai-sim: --mujoco: the servos follow the MuJoCo world at {}",
                 shared.socket.display()
             ),
             Some(Change::Fallback) => eprintln!(
-                "lamp-sim: --mujoco: the world has not answered for {} ms: the servos follow lamp-sim's own model until it does",
+                "pai-sim: --mujoco: the world has not answered for {} ms: the servos follow pai-sim's own model until it does",
                 FRESH.as_millis()
             ),
             None => {}
@@ -227,12 +227,12 @@ impl Link {
             if !said_down {
                 if dropped {
                     eprintln!(
-                        "lamp-sim: --mujoco: the link to the world at {} dropped ({error}): connecting again; the servos follow lamp-sim's own model until it answers",
+                        "pai-sim: --mujoco: the link to the world at {} dropped ({error}): connecting again; the servos follow pai-sim's own model until it answers",
                         socket.display()
                     );
                 } else {
                     eprintln!(
-                        "lamp-sim: --mujoco: no world at {} ({error}): the servos follow lamp-sim's own model until it answers",
+                        "pai-sim: --mujoco: no world at {} ({error}): the servos follow pai-sim's own model until it answers",
                         socket.display()
                     );
                 }
@@ -272,7 +272,7 @@ impl Link {
             writeln!(writer, "{line}")?;
             let mut answer = String::new();
             // A late answer is waited for on the same link (FRESH moves the
-            // servos to lamp-sim's own model meanwhile), so a world slowed by
+            // servos to pai-sim's own model meanwhile), so a world slowed by
             // load is not dropped and its answer not thrown away (#9253's
             // fault, found after its reads: one answer 200 ms late cost a 1 s
             // gap). But only until [`SILENT`] after this ask was sent, however
@@ -307,7 +307,7 @@ pub fn parse(line: &str) -> Option<([u16; 5], [u16; 5])> {
     Some((five("positions", 4095)?, five("loads", 1000)?))
 }
 
-/// `--mujoco-world W --mujoco-python PY` (tools/native-sim.sh): lamp-sim starts the world itself, `PY W/world/mujoco_body.py` on `DIR`, with
+/// `--mujoco-world W --mujoco-python PY` (tools/native-sim.sh): pai-sim starts the world itself, `PY W/world/mujoco_body.py` on `DIR`, with
 /// the model in `W/lamp/build`. The program and its arguments; the servos then follow `DIR/world.sock`, as with `--mujoco`.
 pub fn own_world(args: &[String], dir: &Path) -> Result<Option<(PathBuf, Vec<String>)>, String> {
     let after = |flag: &str| {
@@ -344,7 +344,7 @@ pub fn own_world(args: &[String], dir: &Path) -> Result<Option<(PathBuf, Vec<Str
     Ok(Some((python, given)))
 }
 
-/// Whether this run's body is a MuJoCo world's: one that is there (`--mujoco SOCKET`) or lamp-sim's own (`--mujoco-world`).
+/// Whether this run's body is a MuJoCo world's: one that is there (`--mujoco SOCKET`) or pai-sim's own (`--mujoco-world`).
 pub fn asked(args: &[String]) -> bool {
     wanted(args).is_some() || args.iter().any(|arg| arg == "--mujoco-world")
 }
@@ -409,7 +409,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let link = Link::start(dir.join("no-world.sock"));
         let answer = ([2028, 2048, 1946, 2085, 1817], [0; 5]);
-        // 300 ms old: the world is there, lamp-sim's own thread was late (it flapped at the old 200 ms).
+        // 300 ms old: the world is there, pai-sim's own thread was late (it flapped at the old 200 ms).
         link.answered(
             answer.0,
             answer.1,
@@ -595,7 +595,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// lamp-sim's own world is a MuJoCo run too: the body is lamp-75c9's, which the world is compared with.
+    /// pai-sim's own world is a MuJoCo run too: the body is lamp-75c9's, which the world is compared with.
     #[test]
     fn its_own_world_gives_the_body_lamp_75c9s_counts_as_a_given_one_does() {
         let args = |list: &[&str]| list.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>();

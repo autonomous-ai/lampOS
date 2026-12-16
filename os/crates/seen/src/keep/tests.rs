@@ -446,7 +446,7 @@ fn seat_120_s_with_nobody_begins_the_next_from_the_wipe() {
 fn seat_a_stand_up_begins_from_the_arrival_as_before() {
     // Twelve's P2 on #7635: one person's ~30 s stand-up keeps the drink
     // and eating timers from the first arrival; the break counts from
-    // the return (`LAMP_SEEN_BREAK_IS_STANDING`).
+    // the return (`PAI_SEEN_BREAK_IS_STANDING`).
     let mut scene = Scene::owner_at(0);
     let mut seat = Seat::default();
     seat_step(&mut scene, &mut seat, S, None, &[]);

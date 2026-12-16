@@ -111,7 +111,7 @@ const IN_CONVERSATION: f64 = -0.206;
 /// in conversation, and for the name having been heard.
 ///
 /// Fitted on the same 182 examples as the weights above, with the sign
-/// simulated from what was really played at the rates `lamp-name` showed
+/// simulated from what was really played at the rates `pai-name` showed
 /// on lamp-4ace's own microphone on 2026-10-14: heard for 85 in 100 of
 /// the calls, for 60 in 100 of the lines the model scores as naming
 /// someone else, and for nothing else. They are the mean of 200 such
@@ -141,7 +141,7 @@ pub const NAME_HEARD_FROM: f32 = 0.9;
 const LIKE_ASKER: f64 = 0.0;
 const WITH_NAME_LIKE_ASKER: f64 = 0.0;
 /// Where the term is 0: the voice's own bar for two prints being one
-/// person's (`lamp-voice`'s `same_voice::SAME_FROM`). Above it the term
+/// person's (`pai-voice`'s `same_voice::SAME_FROM`). Above it the term
 /// counts for the line, below it against, by the fitted weight.
 pub const LIKE_ASKER_FROM: f32 = 0.70;
 
@@ -408,7 +408,7 @@ pub fn combine(answers: &Answers, context: &Context) -> Judgement {
 pub const NEXT_FOLLOWS_FROM: f32 = 0.55;
 pub const NEXT_FOLLOWS_WEIGHT: f64 = 3.0;
 
-/// The second judgement proposed on #1040, in shadow (`lamp-policy
+/// The second judgement proposed on #1040, in shadow (`pai-policy
 /// --attention-next`): [`combine`]'s sum and, in conversation only,
 /// [`NEXT_FOLLOWS_WEIGHT`] times how far `follows_lamp` is above
 /// [`NEXT_FOLLOWS_FROM`]. One-sided, so it is never below [`combine`]'s,

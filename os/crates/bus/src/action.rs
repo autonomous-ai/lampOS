@@ -69,10 +69,10 @@ struct Cancellation {
 fn validate(name: &str, stem: &str) -> io::Result<()> {
     crate::name::topic(name)?;
     crate::name::type_name(stem)?;
-    if !name.contains('/') || !matches!(stem.rsplit_once('/'), Some(("lamp_msgs", _))) {
+    if !name.contains('/') || !matches!(stem.rsplit_once('/'), Some(("pai_msgs", _))) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "expected an action named part/verb with type lamp_msgs/Name",
+            "expected an action named part/verb with type pai_msgs/Name",
         ));
     }
     // Preflight the longest pair before creating any goal declarations.

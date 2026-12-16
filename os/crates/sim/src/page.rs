@@ -1,5 +1,5 @@
-//! The virtual lamp's own small page (`lamp-sim run DIR --page`): the browser is the lamp's camera, microphone and speaker, with no Node
-//! and no ffmpeg, so the one-command bundle (`tools/native-sim.sh`) has them. lamp-sim serves three embedded files and one websocket on 127.0.0.1
+//! The virtual lamp's own small page (`pai-sim run DIR --page`): the browser is the lamp's camera, microphone and speaker, with no Node
+//! and no ffmpeg, so the one-command bundle (`tools/native-sim.sh`) has them. pai-sim serves three embedded files and one websocket on 127.0.0.1
 //! only. The microphone goes to the lamp through the same private socket the try-it page uses (`page_audio.rs`), and the real voice's
 //! sound comes back from it. With no real voice, the page also speaks the stand-in's lines (the browser's own speech) and plays a
 //! program's sound and clips, once the person has turned the page's speaker on; until then, and with no page open, the host plays them as
@@ -7,7 +7,7 @@
 //!
 //! The camera is `--camera`'s rule with the browser's in place of the host's: the page opens it only while the lamp wants a picture (a
 //! computer's camera mark, or the kit asking), and only after the person turned it on there; the pictures are `DIR/sight.jpg` (0600, which
-//! the stand-in eyes say on `camera/image`, eyes.rs), removed when it closes, when the page goes, when the lamp ends and at the next start. With lamp-sim's own MuJoCo world the
+//! the stand-in eyes say on `camera/image`, eyes.rs), removed when it closes, when the page goes, when the lamp ends and at the next start. With pai-sim's own MuJoCo world the
 //! pictures go to the room's front wall instead (`DIR/screen-feed.sock`), in memory only, and the lamp's head camera sees them there.
 //!
 //! Who may use it: the websocket answers only a page that sends the run's token as its first message. The token is in the link's fragment
@@ -75,7 +75,7 @@ fn to_speaker(message: Message) -> bool {
         .is_some_and(|speaker| speaker.out.try_send(message).is_ok())
 }
 
-/// Set once by `lamp-sim run --page`: this lamp's speaker page is lamp-sim's own.
+/// Set once by `pai-sim run --page`: this lamp's speaker page is pai-sim's own.
 static OWN: AtomicBool = AtomicBool::new(false);
 
 pub fn serving_this_lamp() {
@@ -399,12 +399,12 @@ impl Page {
     pub fn announce(&self) {
         if io::stderr().is_terminal() {
             eprintln!(
-                "lamp-sim: for the lamp's camera, microphone and speaker, open this in your browser:\n    http://127.0.0.1:{}/#{}",
+                "pai-sim: for the lamp's camera, microphone and speaker, open this in your browser:\n    http://127.0.0.1:{}/#{}",
                 self.port, self.token
             );
         } else {
             eprintln!(
-                "lamp-sim: the page for the lamp's camera, microphone and speaker: the link is in {}",
+                "pai-sim: the page for the lamp's camera, microphone and speaker: the link is in {}",
                 self.link_file.display()
             );
         }
@@ -668,13 +668,13 @@ fn live(stream: TcpStream, token: &str, audio: &Path) -> io::Result<()> {
                             *speaker = None;
                         }
                     }
-                    // A button of the page: the words of `lamp-sim`'s own command (`["people","1"]`).
+                    // A button of the page: the words of `pai-sim`'s own command (`["people","1"]`).
                     if let Some(words) = said["sim"].as_array()
                         && let Some(dir) = audio.parent()
                     {
                         let words: Vec<&str> = words.iter().filter_map(Value::as_str).collect();
                         if let Some(Err(error)) = stimuli::do_word(dir, &words) {
-                            eprintln!("lamp-sim: the page's {}: {error}", words.join(" "));
+                            eprintln!("pai-sim: the page's {}: {error}", words.join(" "));
                         }
                     }
                     if let Some(done) = said["done"].as_u64() {
@@ -803,7 +803,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&lamp.dir);
     }
 
-    /// Run on its own, with and without `LAMP_SIM_SPEAKER=silent`: it holds the process's one speaker.
+    /// Run on its own, with and without `PAI_SIM_SPEAKER=silent`: it holds the process's one speaker.
     #[test]
     #[ignore = "run by a_silent_lamp_sends_the_pages_speaker_nothing"]
     fn what_the_pages_speaker_is_sent() {
@@ -829,7 +829,7 @@ mod tests {
         let ran = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", &format!("page::tests::{name}")])
             .args(["--ignored", "--test-threads=1"])
-            .env("LAMP_SIM_SPEAKER", speaker)
+            .env("PAI_SIM_SPEAKER", speaker)
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&ran.stdout);

@@ -44,7 +44,7 @@ const THEIRS: &str = "33333333-3333-4333-8333-333333333333";
 /// owned`. So a spawn takes the turn alone ([`spawned`]), and letting go of
 /// a store shares it ([`Running::stop`], [`released`]): no child spawned
 /// before can still hold what was let go. On this Mac, beside a test
-/// spawning `lamp-tasks` in a loop, 4 of 10 runs of this file found a
+/// spawning `pai-tasks` in a loop, 4 of 10 runs of this file found a
 /// folder already owned, and none of 10 with the turns. nextest, a process
 /// for each test, is not affected.
 static SPAWNS: RwLock<()> = RwLock::new(());
@@ -1512,7 +1512,7 @@ fn expired_and_restarted_preparations_never_reach_harness() {
 
 #[test]
 fn command_line_is_off_without_loading_any_provisioned_paths() {
-    let output = output_of(Command::new(env!("CARGO_BIN_EXE_lamp-tasks")).args([
+    let output = output_of(Command::new(env!("CARGO_BIN_EXE_pai-tasks")).args([
         "serve",
         "--targets",
         "/does-not-exist",
@@ -1525,7 +1525,7 @@ fn command_line_is_off_without_loading_any_provisioned_paths() {
     assert_eq!(value["enabled"], false);
     assert!(
         !output_of(
-            Command::new(env!("CARGO_BIN_EXE_lamp-tasks")).args(["serve", "--enable", "--enable"])
+            Command::new(env!("CARGO_BIN_EXE_pai-tasks")).args(["serve", "--enable", "--enable"])
         )
         .status
         .success()
@@ -1569,9 +1569,9 @@ fn refuse_duplicate_fields(input: &str) {
 }
 
 fn refuse_duplicate_fields_with(input: &str, slow_writer_ms: Option<&str>) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-tasks"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-tasks"));
     if let Some(ms) = slow_writer_ms {
-        command.env("LAMP_TASKS_TEST_SLOW_EXIT_REPORT_MS", ms);
+        command.env("PAI_TASKS_TEST_SLOW_EXIT_REPORT_MS", ms);
     }
     let mut child = spawned(
         command
@@ -2168,7 +2168,7 @@ fn a_held_wait_that_comes_back_reads_the_agent_at_once_and_keeps_its_idle_answer
 /// A stale product command would prevent the owner from starting.
 #[test]
 fn product_monitors_tasks_without_a_separate_event_flag() {
-    let command = include_str!("../../../deploy/product/lamp-tasks.service")
+    let command = include_str!("../../../deploy/product/pai-tasks.service")
         .lines()
         .find_map(|line| line.strip_prefix("ExecStart="))
         .unwrap();
@@ -2638,7 +2638,7 @@ fn targets_from_machines_are_written_and_used_while_signed_in() {
     // each choosing the machines or not, rather than just that the request
     // was answered. Not an idle report: the sign-in is asked every 20 ms
     // here, so on a slow runner the worker is busy at nearly every report
-    // (lamp-voice's ARM64 at 07:58 and #2936's at 15:44, 22 Oct).
+    // (pai-voice's ARM64 at 07:58 and #2936's at 15:44, 22 Oct).
     let reads = s.counts.sign_in_reads.load(Ordering::SeqCst);
     tasks_diagnostic_until(&s, |d| {
         unchanged();
@@ -3053,7 +3053,7 @@ fn the_lamp_is_a_target_with_hermes_only_when_on_and_installed_there() {
     // Harness's home, 0700.
     lamp_engines(&s, vec![row("hermes", Some(true), None)]);
     targets_until(&s, both);
-    let folder = fs::metadata(home.path().join("harnesses/lamp-tasks/lamp")).unwrap();
+    let folder = fs::metadata(home.path().join("harnesses/pai-tasks/lamp")).unwrap();
     assert!(folder.is_dir());
     assert_eq!(folder.permissions().mode() & 0o7777, 0o700);
     // A computer asked for: it does the work, as before.
@@ -3065,7 +3065,7 @@ fn the_lamp_is_a_target_with_hermes_only_when_on_and_installed_there() {
     let task = s.ask(json!({"op":"get_task","id":id}));
     assert_eq!(task["target"]["engine"], "hermes", "{task}");
     assert_eq!(task["target"]["machine_id"], "a".repeat(32));
-    assert_eq!(task["target"]["project"], "~/harnesses/lamp-tasks/lamp");
+    assert_eq!(task["target"]["project"], "~/harnesses/pai-tasks/lamp");
     assert_eq!(task["task"]["target_alias"], "lamp");
     // The computer asleep: a hand-over asked of it is refused, never moved
     // to the lamp quietly.
@@ -3208,7 +3208,7 @@ fn the_lamps_engine_is_hermes_by_default_openclaw_when_chosen_or_the_one_install
             json!([{"alias":"lamp","engine":name,"engines":engines}]),
         );
         let guidance =
-            fs::read_to_string(home.path().join("harnesses/lamp-tasks/lamp/AGENTS.md")).unwrap();
+            fs::read_to_string(home.path().join("harnesses/pai-tasks/lamp/AGENTS.md")).unwrap();
         let who = if want == Openclaw {
             "OpenClaw"
         } else {
@@ -3290,8 +3290,8 @@ fn a_lamp_never_signed_in_hands_work_to_its_own_engine() {
     assert_eq!(targets.len(), 1, "{written}");
     assert_eq!(targets["lamp"]["machine_id"], COMPUTER);
     assert_eq!(targets["lamp"]["engine"], "hermes");
-    assert_eq!(targets["lamp"]["project"], "~/harnesses/lamp-tasks/lamp");
-    assert!(home.path().join("harnesses/lamp-tasks/lamp").is_dir());
+    assert_eq!(targets["lamp"]["project"], "~/harnesses/pai-tasks/lamp");
+    assert!(home.path().join("harnesses/pai-tasks/lamp").is_dir());
     let report = tasks_diagnostic_until(&s, |d| {
         said(d, "handovers_off").as_deref() == Some("computers_need_sign_in")
     });
@@ -3369,7 +3369,7 @@ fn signed_out_lamp(not_running: usize) -> (Running, tempfile::TempDir, tempfile:
 }
 
 /// #7275 (#7273): a sign-out in the Harness app stops its daemon, as a
-/// sign-in does (openharness#1463), and lamp-tasks started it only after a
+/// sign-in does (openharness#1463), and pai-tasks started it only after a
 /// sign-in and at its start, so every hand-over to the lamp's own target
 /// then said "Harness is not running here". Signed in, the daemon starts at
 /// boot; the read turning signed out starts it again with a plain `harness
@@ -3448,7 +3448,7 @@ fn lamp_started(signed_out: bool, hold: bool) -> (Running, tempfile::TempDir, te
     (s, home, bin)
 }
 
-/// A hand-over confirmed while lamp-tasks' first daemon start (at boot,
+/// A hand-over confirmed while pai-tasks' first daemon start (at boot,
 /// signed out) is still under way waits for it, and goes after it: one
 /// start, then the launch, never a second start. The process's gate shows
 /// that start to every other `harness new` caller meanwhile.
@@ -3595,7 +3595,7 @@ fn with_no_home_for_the_lamp_work_naming_no_machine_goes_to_the_computer() {
     let targets = written["targets"].as_object().unwrap();
     assert_eq!(targets.len(), 1, "{written}");
     assert!(!targets.contains_key("lamp"), "{written}");
-    assert!(!home.path().join("harnesses/lamp-tasks/lamp").exists());
+    assert!(!home.path().join("harnesses/pai-tasks/lamp").exists());
     // The lamp asked for: no such target, nothing prepared.
     assert_eq!(
         s.ask(
@@ -4034,7 +4034,7 @@ fn a_part_started_signed_in_starts_harnesss_daemon_once() {
 }
 
 /// #5978, lamp-c0a4 on 10 Nov: Harness's daemon reads its env file only at
-/// its start, so when lamp-tasks wrote it with other words while the
+/// its start, so when pai-tasks wrote it with other words while the
 /// daemon ran, the daemon is started again once, before a hand-over; never
 /// while a task is busy (watched): then it waits. An adapter that doesn't
 /// ask for it is never restarted.
@@ -4421,7 +4421,7 @@ fn a_store_set_aside_is_said_until_its_file_is_gone() {
 #[test]
 fn targets_from_machines_needs_an_engine_and_set_up_later() {
     let refused = |args: &[&str]| {
-        let output = output_of(Command::new(env!("CARGO_BIN_EXE_lamp-tasks")).args(args));
+        let output = output_of(Command::new(env!("CARGO_BIN_EXE_pai-tasks")).args(args));
         assert!(!output.status.success(), "{args:?}");
         String::from_utf8_lossy(&output.stderr).into_owned()
     };
@@ -4535,9 +4535,9 @@ fn a_stored_task_this_build_cannot_read_is_kept_and_the_part_serves() {
     assert_eq!(state["tasks"][1]["id"], next["id"]);
 }
 
-/// #5379: the app's route is lamp-cloud's unit's only. The socket is
+/// #5379: the app's route is pai-cloud's unit's only. The socket is
 /// `lampos`'s, so any unit run as `lampos` could connect; the kernel's word
-/// on who connected is what lets one in. This test is no lamp-cloud, so
+/// on who connected is what lets one in. This test is no pai-cloud, so
 /// with the part's own check it is refused: the connection closed, no
 /// answer, nothing started, while the other routes still answer it.
 #[test]
@@ -4603,7 +4603,7 @@ fn the_apps_sign_in_is_its_own_routes_and_never_the_voices() {
     let mut s = Running::unstarted(false, false, false, false);
     s.config.sign_in_by_code = true;
     s.config.app_socket = Some(s.root.path().join("run/app"));
-    // This test stands in for lamp-cloud (#5379).
+    // This test stands in for pai-cloud (#5379).
     s.config.app_caller = |_| true;
     s.start();
     // The app's route takes nothing else, and its ops no other route.
@@ -4656,7 +4656,7 @@ fn the_apps_sign_in_is_its_own_routes_and_never_the_voices() {
     assert_eq!(read["expires_at"], expires_at);
     assert_eq!(s.app(json!({"op":"app_sign_in_start"}))["id"], id);
     assert_eq!(s.counts.sign_in_starts.load(Ordering::SeqCst), 1);
-    // lamp-cloud's put to the backend failed: the app is told, with a new
+    // pai-cloud's put to the backend failed: the app is told, with a new
     // revision, and the sign-in goes on; a put that worked clears it.
     assert_eq!(
         s.app(json!({"op":"app_sign_in_relay","id":id + 1,"delivered":false}))["error"],
@@ -4810,7 +4810,7 @@ fn the_apps_qr_sign_in_gives_its_link_once_and_the_voice_keeps_the_code() {
     let mut s = Running::unstarted(false, false, false, false);
     s.config.sign_in_by_code = true;
     s.config.app_socket = Some(s.root.path().join("run/app"));
-    // This test stands in for lamp-cloud (#5379).
+    // This test stands in for pai-cloud (#5379).
     s.config.app_caller = |_| true;
     s.start();
     push(&s, qr());
@@ -4894,7 +4894,7 @@ fn a_sign_in_id_grows_across_a_restart_with_the_clock_gone_back() {
     let mut s = Running::unstarted(false, false, false, false);
     s.config.sign_in_by_code = true;
     s.config.app_socket = Some(s.root.path().join("run/app"));
-    // This test stands in for lamp-cloud (#5379).
+    // This test stands in for pai-cloud (#5379).
     s.config.app_caller = |_| true;
     s.start();
     let first = s.app(json!({"op":"app_sign_in_start"}))["id"]
@@ -4936,7 +4936,7 @@ fn the_apps_state_says_harness_signed_in_across_a_restart() {
     let mut s = Running::unstarted(false, false, false, false);
     s.config.sign_in_by_code = true;
     s.config.app_socket = Some(s.root.path().join("run/app"));
-    // This test stands in for lamp-cloud (#5379).
+    // This test stands in for pai-cloud (#5379).
     s.config.app_caller = |_| true;
     s.config.set_up_later = Some(SetUpLater {
         targets: s.root.path().join("targets.json"),
@@ -5117,7 +5117,7 @@ fn forget_sessions_spares_a_task_prepared_before_and_confirmed_after() {
     s.counts.hold_launch.store(false, Ordering::SeqCst);
 }
 
-/// #7930 (Heron's P2 1): after forget everything, a fresh lamp-tasks over
+/// #7930 (Heron's P2 1): after forget everything, a fresh pai-tasks over
 /// the same store doesn't open the forgotten tasks again; one handed over
 /// after it is on the records.
 #[test]

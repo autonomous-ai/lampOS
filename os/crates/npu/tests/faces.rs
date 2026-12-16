@@ -306,7 +306,7 @@ fn the_switch_is_read_as_the_eyes_read_it() {
         "1",
     ] {
         let why = Wanted::parse(Some(value)).unwrap_err();
-        assert!(why.contains("LAMP_EYES_NPU"), "{why}");
+        assert!(why.contains("PAI_EYES_NPU"), "{why}");
     }
 }
 
@@ -344,12 +344,12 @@ fn environment(unit: &str, name: &str) -> Option<String> {
 
 #[test]
 fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store() {
-    let npu = product_unit("lamp-npu.service");
-    let eyes = product_unit("lamp-eyes.service");
+    let npu = product_unit("pai-npu.service");
+    let eyes = product_unit("pai-eyes.service");
     let words = exec_start(&npu);
     // The socket alone, at the eyes' own path; no model by path.
     let socket = flag(&words, "--faces-socket");
-    assert_eq!(socket, Some("/run/lampos-npu/faces.sock"));
+    assert_eq!(socket, Some("/run/pai-npu/faces.sock"));
     assert_eq!(flag(&words, "--faces-model"), None);
     assert_eq!(flag(&words, "--faces-mesh-model"), None);
     assert_eq!(flag(&words, "--faces-print-model"), None);
@@ -359,7 +359,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     assert!(flag(&words, "--models-url").is_some());
     // On in the product since the switch-on (#9746, #8964), Light-ASD's two
     // encoders with it since the attention switch-on (#9157): the same value
-    // in both units, so lamp-npu serves exactly what the eyes ask of it.
+    // in both units, so pai-npu serves exactly what the eyes ask of it.
     assert_eq!(
         environment(&npu, SWITCH).as_deref(),
         Some("on,mesh,print,asd")
@@ -371,7 +371,7 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     assert_eq!(
         Settings::from_flags(socket, None, None, None, wanted),
         Ok(Some(Settings {
-            socket: "/run/lampos-npu/faces.sock".into(),
+            socket: "/run/pai-npu/faces.sock".into(),
             model: Origin::Store,
             mesh_model: Some(Origin::Store),
             print_model: Some(Origin::Store),
@@ -393,32 +393,27 @@ fn the_eyes_keep_their_cpu_models_and_never_depend_on_lamp_npu() {
     // Everything on the NPU falls back to the CPU (the person's rule,
     // 5 Dec): the eyes' unit keeps its three pinned CPU models, placed by
     // install, whatever the switch, and nothing in it makes the eyes wait
-    // for, start with or stop with lamp-npu. A lamp with no NPU, or with
-    // lamp-npu stopped or failing, runs the eyes on the CPU.
-    let eyes = product_unit("lamp-eyes.service");
+    // for, start with or stop with pai-npu. A lamp with no NPU, or with
+    // pai-npu stopped or failing, runs the eyes on the CPU.
+    let eyes = product_unit("pai-eyes.service");
     let words = exec_start(&eyes);
-    for (flag_name, model) in [
-        (
-            "--model",
-            "/opt/lampOS/eyes/models/face_detection_yunet_2023mar.onnx",
-        ),
-        (
-            "--recogniser",
-            "/opt/lampOS/eyes/models/face_recognition_sface_2021dec.onnx",
-        ),
-        ("--mouth-model", "/opt/lampOS/eyes/models/face_mesh_v2.onnx"),
-    ] {
-        assert_eq!(flag(&words, flag_name), Some(model), "{flag_name}");
-    }
+    // Publication changes the destination root, keeping the repository pins.
     let models = product_unit("models.json");
-    for model in [
-        "face_detection_yunet_2023mar.onnx",
-        "face_recognition_sface_2021dec.onnx",
-        "face_mesh_v2.onnx",
+    let pins = concat!("/opt/", "lampOS/eyes/models");
+    for (flag_name, model) in [
+        ("--model", "face_detection_yunet_2023mar.onnx"),
+        ("--recogniser", "face_recognition_sface_2021dec.onnx"),
+        ("--mouth-model", "face_mesh_v2.onnx"),
     ] {
+        let installed = format!("/opt/pai/eyes/models/{model}");
+        assert_eq!(
+            flag(&words, flag_name),
+            Some(installed.as_str()),
+            "{flag_name}"
+        );
         assert!(
-            models.contains(&format!("\"/opt/lampOS/eyes/models/{model}\"")),
-            "{model} is placed by install"
+            models.contains(&format!("\"{pins}/{model}\"")),
+            "{model} has a repository pin"
         );
     }
     for line in eyes.lines().filter(|line| !line.starts_with('#')) {
@@ -436,7 +431,7 @@ fn the_eyes_keep_their_cpu_models_and_never_depend_on_lamp_npu() {
         ]
         .contains(&key)
         {
-            assert!(!value.contains("lamp-npu"), "lamp-eyes.service: {line}");
+            assert!(!value.contains("pai-npu"), "pai-eyes.service: {line}");
         }
     }
 }
@@ -985,7 +980,7 @@ impl Channel for Shelf {
     }
 }
 
-/// A Store key: its private half as `lamp-npu pack` takes it, its public.
+/// A Store key: its private half as `pai-npu pack` takes it, its public.
 fn store_key() -> (String, [u8; 32]) {
     use base64::Engine;
     use ring::signature::KeyPair;

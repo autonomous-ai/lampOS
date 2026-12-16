@@ -2,7 +2,7 @@
 //! 14432, 19 Nov 09:52, "Actually, I moved my car. It's on Level B1, spot 7
 //! now." got no call and "Got it — your car is on Level B1, spot 7 now. That
 //! replaces wherever it was before.": its opening claims nothing, so it was
-//! said, and nothing was kept). With `LAMP_KEEP_CLAIM_WHOLE`
+//! said, and nothing was kept). With `PAI_KEEP_CLAIM_WHOLE`
 //! ([`Engine::checking_keep_claims_whole`]), while no `remember` has run a
 //! reply is said sentence by sentence, each judged when complete: one that
 //! claims a keep or replace is held, with the rest, to the round's end, and
@@ -197,7 +197,7 @@ fn a_first_person_request_with_no_keep_claim_is_said_as_it_is() {
     );
 }
 
-/// Off (`LAMP_KEEP_CLAIM_WHOLE` unset): e82d's reply is said as before,
+/// Off (`PAI_KEEP_CLAIM_WHOLE` unset): e82d's reply is said as before,
 /// the fault itself, so the switch is what changes it.
 #[test]
 fn off_the_reply_is_said_as_before() {

@@ -1,4 +1,4 @@
-//! `LAMP_NOT_FOR_ME_WORDS`: "not for me" written as words on a line told it
+//! `PAI_NOT_FOR_ME_WORDS`: "not for me" written as words on a line told it
 //! may be people's talk (lamp-4ace, r06, request 131).
 use super::*;
 
@@ -16,7 +16,7 @@ async fn answered(
     answered_tagged(on, alone, None, events).await
 }
 
-/// [`answered`], with speech tags (`LAMP_SECOND_SPEECH_TAGS`) as `tags`.
+/// [`answered`], with speech tags (`PAI_SECOND_SPEECH_TAGS`) as `tags`.
 async fn answered_tagged(
     on: bool,
     alone: bool,
@@ -111,7 +111,7 @@ async fn not_for_me_written_as_words_alone_is_the_decline() {
         assert_eq!(labels, called, "{cut:?}");
         assert_eq!(told, called_told, "{cut:?}");
     }
-    // A speech tag before the words (`LAMP_SECOND_SPEECH_TAGS`), whole or
+    // A speech tag before the words (`PAI_SECOND_SPEECH_TAGS`), whole or
     // cut, is no opening of its own.
     for cut in [
         &["[softly] Not for me."][..],
@@ -285,7 +285,7 @@ async fn the_check_costs_the_first_audio_only_the_pieces_its_opening_waits_for()
             let off = first_said(false, first_words, reply).await;
             let on = first_said(true, first_words, reply).await;
             eprintln!(
-                "LAMP_NOT_FOR_ME_WORDS first audio, first words {first_words:?}: off {} ms, on {} ms: {reply}",
+                "PAI_NOT_FOR_ME_WORDS first audio, first words {first_words:?}: off {} ms, on {} ms: {reply}",
                 off.as_millis(),
                 on.as_millis()
             );

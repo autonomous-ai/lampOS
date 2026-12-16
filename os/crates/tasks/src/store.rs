@@ -631,12 +631,12 @@ mod tests {
     }
 
     /// Writes this build's store, holding the state fixture's snapshot, as
-    /// SQL to the path in `LAMP_TASKS_STORE_FIXTURE`. Run by hand when the
+    /// SQL to the path in `PAI_TASKS_STORE_FIXTURE`. Run by hand when the
     /// database's shape changes, keeping the fixtures already kept.
     #[test]
-    #[ignore = "writes a store fixture: run by hand with LAMP_TASKS_STORE_FIXTURE set"]
+    #[ignore = "writes a store fixture: run by hand with PAI_TASKS_STORE_FIXTURE set"]
     fn write_a_store_fixture() {
-        let path = pai_env::var_os("LAMP_TASKS_STORE_FIXTURE").expect("LAMP_TASKS_STORE_FIXTURE");
+        let path = pai_env::var_os("PAI_TASKS_STORE_FIXTURE").expect("PAI_TASKS_STORE_FIXTURE");
         let root = tempfile::tempdir().unwrap();
         let mut store = Store::open(&root.path().join("private")).unwrap();
         store

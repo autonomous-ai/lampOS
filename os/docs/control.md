@@ -38,6 +38,8 @@ During the installed-name migration, the body accepts `control:<client>`,
 `lamp-control/control:<client>` and `pai-control/control:<client>` for
 motion replacement. Other sources cannot use this prefix check to interrupt a motion.
 
+The camera ring mark uses `pai_seen` as the requester for `pai-seen`. Its diagnostics name remains `seen`.
+
 ## What it is for
 
 The owner's words (#3504): "a protocol that's convenient for everyone to

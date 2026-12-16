@@ -110,7 +110,7 @@ impl ModelRefusing {
                 if !self.said.contains(&kind) {
                     self.said.push(kind);
                     eprintln!(
-                        "lamp-voice: request {request}: the model service refused the turn ({kind}); turns are held and the lamp says so, and sent again {} s after the last refused one, until one is refused",
+                        "pai-voice: request {request}: the model service refused the turn ({kind}); turns are held and the lamp says so, and sent again {} s after the last refused one, until one is refused",
                         TRY_AGAIN_EVERY_US / 1_000_000
                     );
                 }
@@ -124,7 +124,7 @@ impl ModelRefusing {
                     return false;
                 };
                 eprintln!(
-                    "lamp-voice: request {request}: the model service answers again after {} s of refusals",
+                    "pai-voice: request {request}: the model service answers again after {} s of refusals",
                     now_us.saturating_sub(since) / 1_000_000
                 );
                 *self = Self::default();

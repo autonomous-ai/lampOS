@@ -84,6 +84,11 @@ người, chủ sở hữu từng tầng, khóa dùng khi quên và liên kết 
 Biên nhận riêng chỉ lưu số lượng và mã băm có khóa. Giữ nguyên dữ liệu gốc.
 Không ghi tên, nội dung, dữ liệu khuôn mặt hoặc khóa vào nhật ký.
 
+Khi phục hồi, `private_stores::valid_pair` chỉ chấp nhận các cặp đường dẫn
+tương đối khớp chính xác với danh sách hoặc cùng tên ứng dụng trong vùng
+riêng. Hai cây thư mục có thể chưa tồn tại. Phải kiểm tra riêng hệ thống
+tệp trước khi đọc hoặc đưa dữ liệu vào sử dụng.
+
 Sau khi dừng các tiến trình ghi, `private_stores::Plan::inspect` tạo mã kiểm
 tra cho các vùng dữ liệu riêng và đếm lời nhắc, lịch sử đã đọc và mục quá
 hạn theo từng người. Các mục chưa gán được giữ riêng. Bên gọi dự trù dung
@@ -96,8 +101,17 @@ giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
 
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
+Tác vụ chuyển đổi chặn cả tên cũ và tên mới của từng đơn vị sản phẩm trong
+danh sách, kể cả sau khi khởi động lại. Tác vụ dừng nguồn kích hoạt trước
+dịch vụ và chỉ sao chép khi đã xác nhận tất cả đều dừng. Có thể hủy trước
+bản sao đầu tiên. Khi đã bắt đầu sao chép, phải hoàn tất hoặc hoàn tác giao
+dịch trước khi gỡ chặn. Trình cập nhật và trình dự phòng vẫn hoạt động.
+
 Sau khi dừng tiến trình ghi và giữ khóa cập nhật, thư viện kiểm kê các kho
-được hỗ trợ trong `/var/lib`. Thư mục `lampos-update` giữ nguyên vị trí.
+riêng trong `/var/lib`, `/etc` và `/opt`. Khi khôi phục, nhật ký kiểm tra
+cùng danh sách, gồm chủ sở hữu lời nhắc, thư mục riêng của ứng dụng và
+`/etc/lampOS/body/lamp.env`. Trong thư mục trạng thái thiết lập, chỉ sao
+chép dấu hoàn tất và dấu cập nhật lần đầu. Thư mục `lampos-update` giữ nguyên vị trí.
 Kho lạ, liên kết chưa phân loại hoặc dữ liệu DynamicUser chưa xử lý sẽ chặn
 bước chuẩn bị. Ngoài dung lượng bản cài đặt và hai lần ghi nhật ký có giới
 hạn, cần đủ chỗ cho bản sao đầy đủ và một bản nữa để khôi phục.
@@ -118,3 +132,11 @@ Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng
 mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
 đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
 tra lại quyền trước khi chuyển bản.
+
+### Hai bố cục sản phẩm
+
+Bộ đọc chấp nhận đường dẫn cũ `/opt/lampOS/<part>/…/lamp-*` và đường dẫn
+mới `/opt/pai/<part>/…/pai-*`. Trình cập nhật vẫn ở `/opt/lampOS/update`.
+Đơn vị kích hoạt và dịch vụ tương ứng phải dùng cùng bố cục. Khi sắp xếp
+thứ tự khởi động, hai tên của một dịch vụ chỉ được có một chủ thể. Chu trình
+phụ thuộc qua hai tên cũng bị từ chối.

@@ -1,9 +1,9 @@
 //! The look's holding phrase said as the round is asked
-//! (`LAMP_LOOK_SAYS_AT_ONCE`).
+//! (`PAI_LOOK_SAYS_AT_ONCE`).
 //!
 //! On lamp-6baf on 11 Dec (01:55, request 14, a forced look) the words were
 //! heard, round 1 was asked with `take_a_look` forced
-//! (`LAMP_LOOK_ASKED_FORCED`), its first event came 1600 ms later, and only
+//! (`PAI_LOOK_ASKED_FORCED`), its first event came 1600 ms later, and only
 //! then did the route say its own "Let me look." (1647 ms after the words),
 //! whose first audio came 391 ms after that: the first sound was about
 //! 4.2 s after the question ended, against the train's bar of 3 s. The
@@ -15,19 +15,19 @@
 //! from its clip rendered ahead when there is one (`FixedClips`), and the
 //! model's call goes on as before: the still, the look turn, its answer.
 //! The phrase said at once takes the place of the one after the call, never
-//! beside it: the round's own words are held, as `LAMP_LOOK_BEFORE_WORDS`
+//! beside it: the round's own words are held, as `PAI_LOOK_BEFORE_WORDS`
 //! holds a round that opened with the phrase, and a later round's or the
 //! look turn's leading look phrase is not said again ([`LookSaid`]). A
 //! round that then fails, is not begun in time or calls nothing ends in the
-//! look as `LAMP_LOOK_BEFORE_WORDS` ends a "Let me look." with no call: the
+//! look as `PAI_LOOK_BEFORE_WORDS` ends a "Let me look." with no call: the
 //! look is asked as its call would ask it, and the look turn says it could
-//! not look rather than nothing. Off, or without `LAMP_LOOK_ASKED_FORCED`,
+//! not look rather than nothing. Off, or without `PAI_LOOK_ASKED_FORCED`,
 //! nothing changes.
 
 use crate::speak_up::{LookOpening, look_opening};
 
 /// The switch: `on`, and nothing else; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_LOOK_SAYS_AT_ONCE";
+pub const ENVIRONMENT: &str = "PAI_LOOK_SAYS_AT_ONCE";
 
 /// Whether `value` (the switch's) turns it on.
 pub fn on(value: Option<&str>) -> bool {
@@ -35,7 +35,7 @@ pub fn on(value: Option<&str>) -> bool {
 }
 
 /// Whether the route says the phrase at once: the switch `on`, with the
-/// look's force (`forced`, `LAMP_LOOK_ASKED_FORCED`) and the look by call
+/// look's force (`forced`, `PAI_LOOK_ASKED_FORCED`) and the look by call
 /// (`by_call`), without which nothing is forced to look.
 pub fn wanted(on: bool, forced: bool, by_call: bool) -> bool {
     on && forced && by_call

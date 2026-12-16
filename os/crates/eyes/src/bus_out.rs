@@ -12,7 +12,7 @@
 //! there now. With the camera closed nothing is published, and the last
 //! list is left to run out.
 //!
-//! With `LAMP_PRESENCE=on` as well (#1677), whether anyone is at the lamp,
+//! With `PAI_PRESENCE=on` as well (#1677), whether anyone is at the lamp,
 //! on `room/presence` ([`crate::away`]): the faces of each look and the
 //! voice's lines on `voice/heard`, said once a second while the eyes look.
 use crate::{
@@ -31,18 +31,18 @@ use serde::Serialize;
 use std::{io, time::Duration};
 
 /// Where the eyes read whether to publish. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_BUS";
+pub const ENVIRONMENT: &str = "PAI_BUS";
 /// Where the eyes read whether to say if anyone is at the lamp, with the
 /// bus on. `on` only.
-pub const PRESENCE_ENVIRONMENT: &str = "LAMP_PRESENCE";
+pub const PRESENCE_ENVIRONMENT: &str = "PAI_PRESENCE";
 /// Where the eyes read which voice counts as someone (#1677's part 2):
 /// `addressed`, only a turn the voice answered as said to the lamp
 /// (`voice/turn`); otherwise every line heard (`voice/heard`).
-pub const PRESENCE_VOICE_ENVIRONMENT: &str = "LAMP_PRESENCE_VOICE";
+pub const PRESENCE_VOICE_ENVIRONMENT: &str = "PAI_PRESENCE_VOICE";
 
 /// Where the eyes read whether to say what the person at the desk is doing
 /// (#1678), with the bus on: `on`, or `place` ([`activity_by`]).
-pub const ACTIVITY_ENVIRONMENT: &str = "LAMP_ACTIVITY";
+pub const ACTIVITY_ENVIRONMENT: &str = "PAI_ACTIVITY";
 
 /// How the sitter is told from others while what they do is said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,14 +80,14 @@ pub struct Ids {
     next: u32,
     /// The id, the box (xmin, ymin, xmax, ymax) and when it was last seen.
     seen: Vec<(u32, [f32; 4], u64)>,
-    /// Each face's mouth, when speaking is judged (`LAMP_EYES_SPEAKING=on`).
+    /// Each face's mouth, when speaking is judged (`PAI_EYES_SPEAKING=on`).
     pub mouths: Option<speaking::Mouths>,
     /// The last look's ids, in the detector's order.
     last: Vec<u32>,
     /// The last look's ids whose mouth read speaking.
     talking: Vec<u32>,
     /// Whether a new id follows the face it replaced ([`Ids::followed`]):
-    /// only with `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`
+    /// only with `PAI_FACE_KNOWN_HOLD=on` and `PAI_FACE_REFOUND=on`
     /// ([`follows_from_environment`], #4885).
     pub follows: bool,
     /// Each new id and the id it follows, while both are kept.
@@ -100,8 +100,8 @@ pub fn follows_from_environment() -> bool {
     follows_on(crate::who::known_hold_on(), crate::who::refound_on())
 }
 
-/// [`follows_from_environment`]'s rule: `LAMP_FACE_KNOWN_HOLD` and
-/// `LAMP_FACE_REFOUND` both on.
+/// [`follows_from_environment`]'s rule: `PAI_FACE_KNOWN_HOLD` and
+/// `PAI_FACE_REFOUND` both on.
 pub fn follows_on(known_hold: bool, refound: bool) -> bool {
     known_hold && refound
 }
@@ -265,7 +265,7 @@ pub struct MouthObservation {
 
 /// The id of the one face near enough to be someone at the lamp
 /// (`who::NEAR_ENOUGH` of the picture's `height` tall), or `None` when there
-/// is none or more than one (`LAMP_EYES_SPEAKING_SPAN`, Light-ASD's veto).
+/// is none or more than one (`PAI_EYES_SPEAKING_SPAN`, Light-ASD's veto).
 fn alone_near(found: &[faces::Face], ids: &[u32], height: f32) -> Option<u32> {
     let mut near = found
         .iter()
@@ -296,7 +296,7 @@ fn message_observed(
     let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
     let boxes: Vec<[f32; 4]> = found.iter().map(|face| edges(face, filled)).collect();
     let numbers = ids.of(&boxes, now_us);
-    // LAMP_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
+    // PAI_EYES_SPEAKING_SPAN and Light-ASD's veto: the one face near enough
     // to be someone at the lamp, if exactly one is.
     if let Some(mouths) = ids.mouths.as_mut() {
         mouths.set_alone(alone_near(found, &numbers, height));
@@ -423,15 +423,15 @@ pub struct BusOut {
     alive_at_us: u64,
     reported_at_us: Option<u64>,
     mouth_diagnostics: bool,
-    /// With `LAMP_PRESENCE=on`: whether anyone is at the lamp.
+    /// With `PAI_PRESENCE=on`: whether anyone is at the lamp.
     presence: Option<Presence>,
-    /// With `lamp-eyes --visits on`: how familiar the remembered person at
+    /// With `pai-eyes --visits on`: how familiar the remembered person at
     /// the lamp is (#1670).
     familiar: Option<Publisher>,
-    /// With `lamp-eyes --seems`: how the person at the lamp seems from
+    /// With `pai-eyes --seems`: how the person at the lamp seems from
     /// their face (#1671).
     seems: Option<Publisher>,
-    /// With `LAMP_ACTIVITY=on` or `place` (the product's): what the person
+    /// With `PAI_ACTIVITY=on` or `place` (the product's): what the person
     /// at the desk is doing.
     activity: Option<ActivityOut>,
 }
@@ -476,7 +476,7 @@ impl BusOut {
         }) {
             Ok(both) => both,
             Err(error) => {
-                eprintln!("lamp-eyes: nothing is published on the bus: {error}");
+                eprintln!("pai-eyes: nothing is published on the bus: {error}");
                 return None;
             }
         };
@@ -485,23 +485,23 @@ impl BusOut {
         if pai_env::var(PRESENCE_ENVIRONMENT).ok().as_deref() == Some("on")
             && let Err(error) = out.say_presence(&bus)
         {
-            eprintln!("lamp-eyes: whether anyone is at the lamp is not said: {error}");
+            eprintln!("pai-eyes: whether anyone is at the lamp is not said: {error}");
         }
         if familiar && let Err(error) = out.say_familiar(&bus) {
-            eprintln!("lamp-eyes: how familiar the person at the lamp is is not said: {error}");
+            eprintln!("pai-eyes: how familiar the person at the lamp is is not said: {error}");
         }
         if let Some(by) = activity_by(pai_env::var(ACTIVITY_ENVIRONMENT).ok().as_deref())
             && let Err(error) = out.say_activity(&bus, by)
         {
-            eprintln!("lamp-eyes: what the person at the desk is doing is not said: {error}");
+            eprintln!("pai-eyes: what the person at the desk is doing is not said: {error}");
         }
         if seems && let Err(error) = out.say_seems(&bus) {
-            eprintln!("lamp-eyes: how the person at the lamp seems is not said: {error}");
+            eprintln!("pai-eyes: how the person at the lamp seems is not said: {error}");
         }
         // What this process says, so a trial can tell a build or a switch
         // that didn't take from a behaviour that didn't come (#1722, 20 Oct
-        // 01:11: a lamp-eyes without activity said nothing of it).
-        eprintln!("lamp-eyes: {}", out.said());
+        // 01:11: a pai-eyes without activity said nothing of it).
+        eprintln!("pai-eyes: {}", out.said());
         Some(out)
     }
 
@@ -606,13 +606,13 @@ impl BusOut {
         if let Some(activity) = self.activity.as_mut()
             && let Some(line) = activity.judge.printed(now_us, print)
         {
-            eprintln!("lamp-eyes: {line}");
+            eprintln!("pai-eyes: {line}");
         }
     }
 
     /// Also say whether anyone is at the lamp, on `room/presence`, from the
     /// faces of each look and the voice's lines on `voice/heard` (#1677), or
-    /// with `LAMP_PRESENCE_VOICE=addressed` only its answered turns.
+    /// with `PAI_PRESENCE_VOICE=addressed` only its answered turns.
     pub fn say_presence(&mut self, bus: &Bus) -> io::Result<()> {
         let addressed =
             pai_env::var(PRESENCE_VOICE_ENVIRONMENT).ok().as_deref() == Some("addressed");
@@ -685,7 +685,7 @@ impl BusOut {
     /// or speaking publication. The existing nonblocking log relay owns output.
     pub fn enable_mouth_diagnostics(&mut self) -> Result<(), &'static str> {
         if !self.reads_speaking() {
-            return Err("--mouth-diagnostics needs LAMP_EYES_SPEAKING=on");
+            return Err("--mouth-diagnostics needs PAI_EYES_SPEAKING=on");
         }
         self.mouth_diagnostics = true;
         Ok(())
@@ -707,7 +707,7 @@ impl BusOut {
         }
     }
 
-    /// `LAMP_EYES_SPEAKING_HEARD` (and `SPAN` with it) dropped: the
+    /// `PAI_EYES_SPEAKING_HEARD` (and `SPAN` with it) dropped: the
     /// eyes could not read `voice/heard` (`speaking::Mouths::drop_heard`).
     pub fn drop_speaking_heard(&mut self) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
@@ -715,7 +715,7 @@ impl BusOut {
         }
     }
 
-    /// `LAMP_EYES_SPEAKING_SPAN` dropped: its line can't be read
+    /// `PAI_EYES_SPEAKING_SPAN` dropped: its line can't be read
     /// (`speaking::Mouths::drop_span`).
     pub fn drop_speaking_span(&mut self) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
@@ -723,7 +723,7 @@ impl BusOut {
         }
     }
 
-    /// `LAMP_EYES_SPEAKING_ASD`: Light-ASD's verdicts for the speaking read
+    /// `PAI_EYES_SPEAKING_ASD`: Light-ASD's verdicts for the speaking read
     /// (`speaking::Mouths::set_asd`).
     pub fn set_asd(&mut self, verdicts: std::sync::Arc<crate::asd::Verdicts>) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
@@ -746,7 +746,7 @@ impl BusOut {
     }
 
     /// Whether the voice hears a line at this look
-    /// (`speaking::Mouths::set_line_heard`, `LAMP_EYES_SPEAKING_HEARD`).
+    /// (`speaking::Mouths::set_line_heard`, `PAI_EYES_SPEAKING_HEARD`).
     pub fn set_line_heard(&mut self, heard: bool) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
             mouths.set_line_heard(heard);
@@ -754,7 +754,7 @@ impl BusOut {
     }
 
     /// When the voice's line open at this look began, by its speech marks
-    /// (`speaking::Mouths::set_span`, `LAMP_EYES_SPEAKING_SPAN`).
+    /// (`speaking::Mouths::set_span`, `PAI_EYES_SPEAKING_SPAN`).
     pub fn set_span(&mut self, began: Option<u64>) {
         if let Some(mouths) = self.ids.mouths.as_mut() {
             mouths.set_span(began);
@@ -797,7 +797,7 @@ impl BusOut {
             if let Some(kept) = activity.kept.take() {
                 let taken = activity.judge.take_back(now_us, kept, &looks);
                 eprintln!(
-                    "lamp-eyes: the sitting kept from before the restart {}",
+                    "pai-eyes: the sitting kept from before the restart {}",
                     if taken {
                         "taken back: the sitter is at their place"
                     } else {
@@ -810,7 +810,7 @@ impl BusOut {
         if let Some(diagnostic) = diagnostic
             && let Ok(line) = serde_json::to_string(&diagnostic)
         {
-            eprintln!("lamp-eyes: mouth diagnostic {line}");
+            eprintln!("pai-eyes: mouth diagnostic {line}");
         }
     }
 
@@ -864,7 +864,7 @@ impl BusOut {
 
     /// Call from the loop whether or not the camera is open: with it closed
     /// nothing is published, and this is what says the eyes are still there.
-    /// With `LAMP_PRESENCE=on`, whether anyone is at the lamp is said from
+    /// With `PAI_PRESENCE=on`, whether anyone is at the lamp is said from
     /// here, once a second while the eyes look.
     pub fn tick(&mut self, now_us: u64) {
         if now_us.saturating_sub(self.alive_at_us) >= 1_000_000 {
@@ -893,7 +893,7 @@ impl BusOut {
             let before = presence.said_someone;
             if let Some(now) = presence.away.say(now_us) {
                 if now.someone && !before {
-                    eprintln!("lamp-eyes: someone at the lamp ({})", presence.away.cause());
+                    eprintln!("pai-eyes: someone at the lamp ({})", presence.away.cause());
                 }
                 presence.said_someone = now.someone;
                 let _ = presence.out.publish_json(now_us, &now);
@@ -911,7 +911,7 @@ impl BusOut {
             {
                 activity.kept = None;
                 eprintln!(
-                    "lamp-eyes: the sitting kept from before the restart let go: no look within its gap"
+                    "pai-eyes: the sitting kept from before the restart let go: no look within its gap"
                 );
             }
             // Not before the first look has tried the kept sitting, so a
@@ -926,10 +926,10 @@ impl BusOut {
             }
             // Numbers only, so a scripted sitting can set the lines (#1678).
             if let Some(line) = activity.judge.journal(now_us) {
-                eprintln!("lamp-eyes: {line}");
+                eprintln!("pai-eyes: {line}");
             }
             if let Some(line) = activity.judge.lost_journal() {
-                eprintln!("lamp-eyes: {line}");
+                eprintln!("pai-eyes: {line}");
             }
         }
     }
@@ -1454,7 +1454,7 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// #1677's part 2: with `LAMP_PRESENCE_VOICE=addressed`, a voice is
+    /// #1677's part 2: with `PAI_PRESENCE_VOICE=addressed`, a voice is
     /// someone only on a turn answered as said to the lamp; a turn held back
     /// and a line merely heard are nobody.
     #[test]
@@ -1638,7 +1638,7 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// `LAMP_ACTIVITY=place` (#2834, the product's): the person at the desk
+    /// `PAI_ACTIVITY=place` (#2834, the product's): the person at the desk
     /// is said as with `on`, but followed by place only, so the judge never
     /// asks for a face print even when the eyes have the recogniser; `on`
     /// asks for the sitter's within the sitting's first looks.
@@ -1691,13 +1691,13 @@ mod tests {
         assert_eq!(
             out.said(),
             "said on the bus: humans/faces/tracked, diagnostics; not said: room/presence \
-             (LAMP_PRESENCE), room/activity (LAMP_ACTIVITY)"
+             (PAI_PRESENCE), room/activity (PAI_ACTIVITY)"
         );
         out.say_activity(&bus, ActivityBy::Face).unwrap();
         assert_eq!(
             out.said(),
             "said on the bus: humans/faces/tracked, diagnostics, room/activity, \
-             room/stood_up; not said: room/presence (LAMP_PRESENCE)"
+             room/stood_up; not said: room/presence (PAI_PRESENCE)"
         );
         std::fs::remove_dir_all(&root).unwrap();
     }

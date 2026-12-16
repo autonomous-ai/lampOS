@@ -1655,7 +1655,21 @@ way, the only thing a part may ask of lamp-update is a round sooner
 (`update/check`, #4153, above); a bus or topic that cannot be subscribed to
 is said once, and `serve` waits as before.
 
-To go back by hand to the build before the last switch:
+### Manual rollback within the renamed layout
+
+Use the commands below only when **both builds use the same renamed
+layout**. Check the saved units and link destinations in
+`/var/lib/lampos-update/previous/` first. The example assumes that
+`pai-voice.service` and `pai-body.service` were running before the switch.
+Restart only the previously running units, using their saved names.
+
+**Stop here if the rollback crosses the rename.** A backup containing
+`lamp-voice.service` and `lamp-body.service` belongs to the old layout.
+Do not copy those units into a running renamed installation or restart
+`pai-voice` and `pai-body` against the old data. That rollback requires
+the updater's migration recovery procedure, including restoration of the
+original data and verification for each person. Replacing service files
+and links alone cannot restore it.
 
 ```sh
 sudo systemctl stop lamp-update
@@ -1665,7 +1679,7 @@ sudo systemctl daemon-reload
 cat /var/lib/lampos-update/previous/*.link | while read -r link build; do
   sudo ln -sfn "$build" "$link.back" && sudo mv -T "$link.back" "$link"
 done
-sudo systemctl restart pai-voice pai-body   # each unit in previous/ that was running
+sudo systemctl restart pai-voice pai-body   # only if both were running
 ```
 
 Going back across #1798 on a lamp whose pins the factory step wrote: a
@@ -4469,6 +4483,11 @@ It checks individual scopes, tier ownership, forget keys and face bindings.
 Only counts and keyed digests belong in the private receipt. Keep the original
 store intact. Never print a person's name, an entry, face data or key material.
 
+During recovery, `private_stores::valid_pair` accepts only exact relative
+source and destination strings from the inventory or matching private app
+names. It needs neither tree to exist. Check the filesystem separately
+before reading or publishing any store.
+
 With writers stopped, `private_stores::Plan::inspect` seals the existing
 private roots and counts reminder items, spoken history and late drops by
 person. Unassigned records stay separate. The caller budgets the returned
@@ -4481,8 +4500,17 @@ for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
 
+The migration job places a persistent condition on both names of each supplied
+product unit. It stops triggers before services and requires complete evidence
+of inactivity before copying. An interrupted stop can be cancelled before the
+first copy. Once copying starts, recovery must finish or undo the transaction
+before removing the barrier. The updater and its fallback stay outside it.
+
 With writers stopped and the update lock held, the migration library inventories
-supported stores under `/var/lib`. It keeps `lampos-update` at its installed
+private stores under `/var/lib`, `/etc` and `/opt`. The journal checks the
+same inventory on recovery, including reminder ownership, private app
+directories and `/etc/lampOS/body/lamp.env`. It copies only setup completion
+and first-update markers from the setup state directory. It keeps `lampos-update` at its installed
 path. Unknown stores, unclassified links and unresolved DynamicUser state
 prevent preparation. Reserve space for the full copy and a second copy for
 restore, in addition to the build reserve and two bounded journal writes.
@@ -4504,3 +4532,11 @@ a separate signed `lampos-rollout.json` for the exact release. The grant binds
 both mirror hashes and one revision. Both feeds use the same assignment.
 A missing or expired grant, a pause, a changed identity or an older revision
 leaves the product waiting. Admission is checked again before switching.
+
+### Two product layouts
+
+The part reader accepts the original `/opt/lampOS/<part>/…/lamp-*` and the
+renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
+`/opt/lampOS/update`. A trigger and its owner must use the same layout.
+Startup dependencies recognize the old and new spelling of one owner, and
+reject a graph containing both owners or a cycle across their names.

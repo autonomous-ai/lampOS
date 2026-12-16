@@ -59,7 +59,7 @@ impl Channel for Shelf {
     }
 }
 
-/// A Store key: its private half as `lamp-npu pack` takes it, its public.
+/// A Store key: its private half as `pai-npu pack` takes it, its public.
 fn store_key() -> (String, [u8; 32]) {
     let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();

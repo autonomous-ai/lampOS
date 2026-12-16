@@ -52,26 +52,17 @@ struct Journal {
 
 fn id(path: &Path) -> Result<Option<(u64, u64)>, String> {
     match fs::symlink_metadata(path) {
-        Ok(m) if m.is_dir() => Ok(Some((m.dev(), m.ino()))),
+        Ok(m) if m.is_dir() || m.is_file() => Ok(Some((m.dev(), m.ino()))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         _ => Err("unexpected migration path".into()),
     }
 }
 
 fn rooted(root: &Path, name: &str) -> Result<PathBuf, String> {
-    let rel = name
-        .strip_prefix("/var/lib/")
-        .ok_or("invalid store prefix")?;
-    if !rel.split('/').all(|p| {
-        !p.is_empty()
-            && p != "."
-            && p != ".."
-            && p.bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-    }) {
-        return Err("unsafe store component".into());
+    if name.is_empty() || !name.split('/').all(|p| !matches!(p, "" | "." | "..")) {
+        return Err("invalid private path".into());
     }
-    let path = root.join(BASE).join(rel);
+    let path = root.join(name);
     let mut dir = root.to_owned();
     for piece in path
         .strip_prefix(root)
@@ -80,7 +71,9 @@ fn rooted(root: &Path, name: &str) -> Result<PathBuf, String> {
         .ok_or("missing parent")?
     {
         dir.push(piece);
-        id(&dir)?.ok_or("missing migration parent")?;
+        if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            return Err("invalid migration parent".into());
+        }
     }
     Ok(path)
 }
@@ -138,21 +131,28 @@ impl Journal {
             serde_json::from_slice(&bytes).map_err(|_| "invalid migration receipt")?;
         if journal.version != 1
             || journal.sequence != sequence
-            || journal
-                .items
-                .windows(2)
-                .any(|pair| pair[0].old >= pair[1].old)
-            || journal
-                .items
-                .iter()
-                .any(|item| !inventory::valid_pair(&item.old, &item.new))
+            || !journal.matches(&inventory::inspect(root, &journal.secret)?)
         {
             return Err("wrong migration receipt".into());
         }
         Ok(journal)
     }
 
+    fn matches(&self, plan: &crate::private_stores::Plan) -> bool {
+        self.items
+            .iter()
+            .map(|item| (item.old.as_str(), item.new.as_str()))
+            .eq(plan.paths())
+    }
+
     fn verify(&self, root: &Path, both: bool) -> Result<(), String> {
+        let plan = inventory::inspect(root, &self.secret)?;
+        if !self.matches(&plan) {
+            return Err("private inventory changed".into());
+        }
+        if both {
+            plan.verify(root, root, &self.secret)?;
+        }
         for item in &self.items {
             let original = rooted(root, &item.old)?;
             if id(&original)? != Some(item.original)
@@ -231,9 +231,10 @@ fn stage(
         .ok_or("space overflow")?;
     let mut items = vec![];
     let volume = id(&root.join(BASE))?.ok_or("no state directory")?.0;
-    for store in inventory::stores(root)? {
-        let original = rooted(root, &store.old)?;
-        let dest = rooted(root, &store.new)?;
+    let plan = inventory::preflight(root, &secret)?;
+    for (old, new) in plan.paths() {
+        let original = rooted(root, old)?;
+        let dest = rooted(root, new)?;
         let identity = id(&original)?.ok_or("missing source")?;
         if identity.0 != volume
             || id(&dest)?.is_some()
@@ -247,8 +248,8 @@ fn stage(
             .and_then(|b| needed.checked_add(b))
             .ok_or("space overflow")?;
         items.push(Item {
-            old: store.old,
-            new: store.new,
+            old: old.into(),
+            new: new.into(),
             seal: copy::receipt(&original, &secret)?,
             original: identity,
             staged: None,
@@ -295,6 +296,42 @@ fn stage(
     journal.verify(root, true)?;
     journal.phase = Phase::Verified;
     journal.save(root)
+}
+
+/// No writes to stores precede the synchronized receipt. Reject a lost
+/// receipt if a staging tree is present, even an empty one.
+pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
+    if id(&scratch(root, sequence))?.is_some() {
+        return Err("migration staging exists".into());
+    }
+    match regular_file::read(&journal_path(root), MAX_RECORD) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Ok(bytes) => {
+            let old: Journal =
+                serde_json::from_slice(&bytes).map_err(|_| "invalid prior migration")?;
+            if old.version == 1 && old.phase == Phase::Reversed && old.sequence < sequence {
+                Ok(())
+            } else {
+                Err("migration receipt already exists".into())
+            }
+        }
+        Err(_) => Err("cannot check migration receipt".into()),
+    }
+}
+
+/// Only a durable final decision allows resuming interrupted barrier cleanup.
+pub(super) fn completed(root: &Path, sequence: u64, forward: bool) -> Result<(), String> {
+    let journal = Journal::load(root, sequence)?;
+    if journal.phase
+        != if forward {
+            Phase::Committed
+        } else {
+            Phase::Reversed
+        }
+    {
+        return Err("missing barrier before durable decision".into());
+    }
+    Ok(())
 }
 
 /// The outer switch calls this only after product checks, before opening writes.
@@ -394,6 +431,43 @@ mod tests {
                 .unwrap()
                 .contains("private")
         );
+    }
+
+    #[test]
+    fn files_dynamic_users_and_mixed_parents_are_reversible() {
+        let (_dir, root) = image();
+        for dir in [
+            "etc/lampOS/body",
+            "etc/pai/body",
+            "var/lib/private/lampapp-clock",
+            "var/lib/lampos-setup",
+            "var/lib/pai-setup",
+        ] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        for path in [
+            "etc/lampOS/body/lamp.env",
+            "var/lib/private/lampapp-clock/x",
+            "var/lib/lampos-setup/done",
+            "var/lib/lampos-setup/reset",
+        ] {
+            fs::write(root.join(path), b"original").unwrap();
+        }
+        prepare(&root, 17, 0).unwrap();
+        let paths = [
+            "etc/pai/body/lamp.env",
+            "var/lib/private/paiapp-clock/x",
+            "var/lib/pai-setup/done",
+        ];
+        for path in paths {
+            assert_eq!(fs::read(root.join(path)).unwrap(), b"original");
+        }
+        assert!(!root.join("var/lib/pai-setup/reset").exists());
+        put_back(&root, 17).unwrap();
+        for path in paths {
+            assert!(!root.join(path).exists());
+        }
+        assert!(root.join("var/lib/lampos-setup/reset").exists());
     }
 
     #[test]

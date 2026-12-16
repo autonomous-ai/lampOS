@@ -13,6 +13,12 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_bridge_relative_socket_paths(self):
+        old = 'run.join("lampos-tasks/think.sock") "lampos-eyes-image" "lampos-update"'
+        new = 'run.join("pai-tasks/think.sock") "pai-eyes-image" "lampos-update"'
+        for text in (old, new):
+            self.assertEqual(replay.rewrite("sdk/bridge/src/services.rs", text), new)
+
     def test_release_pair_protocol(self):
         for path, protocol in (
             ("memory/tests/release_pair.rs", "LAMP_PAIR_CURRENT_MEMORY"),
@@ -100,6 +106,24 @@ class Rewrite(unittest.TestCase):
         self.assertEqual(result.count("lamp-voice.service@5521000000.json"), 2)
         self.assertEqual(replay.rewrite(path, "lamp-voice.service"), "pai-voice.service")
 
+    def test_census_uses_the_same_prefix_as_worker_settings(self):
+        path = "os/crates/voice/src/process/switch_census_tests.rs"
+        mapped = replay.rewrite(path, (tool["ROOT"] / path).read_text())
+        self.assertIn('value.starts_with("PAI_")', mapped)
+        self.assertIn(r'var(\"PAI_', mapped)
+        self.assertIn(r'var_os(\"PAI_', mapped)
+        self.assertIn('"PAI_MEMORY_REPLACES"', mapped)
+        self.assertNotIn("LAMP_", mapped)
+        secret = '["PAI_", "LAMP_"]'
+        self.assertEqual(replay.rewrite("os/crates/services/src/skill_secrets.rs", secret), secret)
+
+    def test_caller_follows_account_and_provider_stays(self):
+        example = 'Writer::new("lamp-control.service", "lampos") uid_named("lampos")'
+        expected = 'Writer::new("pai-control.service", "pai") uid_named("pai")'
+        self.assertEqual(replay.rewrite("os/crates/actions/src/server.rs", example), expected)
+        provider = 'pub const PROVIDER: &str = "lampos";'
+        self.assertEqual(replay.rewrite("os/crates/tasks/src/openclaw_config.rs", provider), provider)
+
     def test_product_lifecycle_included_by_updater(self):
         for name in ("sdk/product/lifecycle.rs", "sdk/product/tests.rs"):
             self.assertTrue(tool["selected"](name))
@@ -156,6 +180,21 @@ class Rewrite(unittest.TestCase):
             self.assertEqual(new.read_text(), "User=pai\n")
             self.assertEqual(retained.read_text(), "lampos.slice\n")
             self.assertEqual((product / "pai-parts.slice").read_text(), "pai.slice\n")
+
+    def test_voice_replay_keeps_signed_targets_and_moves_keeper_links(self):
+        for path in ("src/release.rs", "tests/it/release.rs", "tests/it/selection.rs"):
+            self.assertFalse(tool["selected"]("os/crates/surround/" + path))
+        self.assertTrue(tool["selected"]("os/crates/surround/Cargo.toml"))
+        keeper = "robots/lamp/rootfs/usr/local/libexec/lamp-journal-keep"
+        new = replay.rewrite(keeper, "/var/lib/lamp-journal lamp-kept-$slot-")
+        self.assertEqual(new, "/var/lib/pai-journal pai-kept-$slot-")
+        self.assertEqual(replay.rewrite(replay.destination(keeper), new), new)
+        path = "os/crates/voice/src/setup_journal.rs"
+        self.assertEqual(replay.rewrite(path, '"/var/lib/lamp-journal" "lamp-journal" "lamp-kept-last-"'),
+                         '"/var/lib/pai-journal" "lamp-journal" "lamp-kept-last-"')
+        unit = "ConfigurationDirectory=lampOS/voice/own %t/lampos-eyes /lampos-voice/look.jpg"
+        self.assertEqual(replay.rewrite("os/crates/voice/src/second_config.rs", unit),
+                         "ConfigurationDirectory=pai/voice/own %t/pai-eyes /pai-voice/look.jpg")
 
 
 if __name__ == "__main__":

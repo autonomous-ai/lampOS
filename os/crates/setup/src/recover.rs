@@ -17,7 +17,7 @@
 //! off every known network and then less often, at most every
 //! [`RETRY_MOST_MS`], while wpa_supplicant scans by itself in between. The
 //! hotspot opens only when the person asks, with the reset pinhole's short
-//! press ([`Recovery::ask`], `LAMP_RESET_OPENS_SETUP`).
+//! press ([`Recovery::ask`], `PAI_RESET_OPENS_SETUP`).
 
 /// How long the lamp must be off every known network, and not joining
 /// one, before the hotspot opens: V1's `wifiLossGrace`.
@@ -48,11 +48,11 @@ pub const RETRY_EVERY_MS: u64 = 120_000;
 pub const PHONE_HOLDS_MS: u64 = 600_000;
 /// How long a try of the saved network has to join: V1's.
 pub const JOIN_WAIT_MS: u64 = 45_000;
-/// Kept while `lamp-setup recover` runs with its switch on (its unit's
-/// runtime folder, gone when it ends): lamp-cloud reads it for
+/// Kept while `pai-setup recover` runs with its switch on (its unit's
+/// runtime folder, gone when it ends): pai-cloud reads it for
 /// `system.info`'s `recovery` (#3020), so the app names the hotspot only
 /// to a lamp that will open one.
-pub const ON_FILE: &str = "/run/lampos-setup-recover/on";
+pub const ON_FILE: &str = "/run/pai-setup-recover/on";
 /// What setup's status says while recovering (`runtime_phase`).
 pub const RECOVERING: &str = "recovering";
 /// What the lamp says as the hotspot first opens for a loss (#3743, agreed
@@ -76,7 +76,7 @@ pub const SAY_AGAIN_WITHIN_MS: u64 = 60_000;
 /// (beside [`ON_FILE`]), and removed whenever the hotspot is neither open
 /// nor being retried from: a Wi-Fi change that left the lamp on no network
 /// leaves its own lost line to this one only once it is here (#5550).
-pub const TOLD_FILE: &str = "/run/lampos-setup-recover/told";
+pub const TOLD_FILE: &str = "/run/pai-setup-recover/told";
 
 /// Keeping on trying, the longest gap between two starts of the station
 /// while the lamp is off every known network: the first is after
@@ -87,7 +87,7 @@ pub const RETRY_MOST_MS: u64 = 600_000;
 /// find the app and join it. A phone on it holds it [`PHONE_HOLDS_MS`] more,
 /// and a setup run on its page as long as it takes steps, as for a loss.
 pub const ASKED_HOLDS_MS: u64 = 600_000;
-/// The signal `lamp-setup watch-reset` sends `lamp-setup recover`'s main
+/// The signal `pai-setup watch-reset` sends `pai-setup recover`'s main
 /// process for the pinhole's short press ([`ask_argv`]).
 pub const ASK_SIGNAL: &str = "SIGUSR1";
 
@@ -98,7 +98,7 @@ pub fn ask_argv() -> Vec<String> {
         "kill",
         "--kill-whom=main",
         &format!("--signal={ASK_SIGNAL}"),
-        "lamp-setup-recover.service",
+        "pai-setup-recover.service",
     ]
     .map(str::to_owned)
     .into()
@@ -457,12 +457,12 @@ pub fn say_line(
 ) {
     match play(RECORDING_OPENED) {
         Some(why) => {
-            eprintln!("lamp-setup: recover: {why}");
+            eprintln!("pai-setup: recover: {why}");
             policy.not_played(now_ms);
         }
         None => {
             if let Err(error) = std::fs::write(told, "") {
-                eprintln!("lamp-setup: recover: {}: {error}", told.display());
+                eprintln!("pai-setup: recover: {}: {error}", told.display());
             }
         }
     }

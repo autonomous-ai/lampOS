@@ -1,9 +1,9 @@
-//! Values the Policy keeps as copies of the voice's, since `lamp-policy` does
-//! not link `lamp-voice`: held equal here, in a crate that links both, so a
+//! Values the Policy keeps as copies of the voice's, since `pai-policy` does
+//! not link `pai-voice`: held equal here, in a crate that links both, so a
 //! change to the voice's bar can't leave the copy counting by the old one
 //! (Fourth on #1510).
 
-/// `lamp-policy-replay --agreement` counts a model's `stay_quiet` with
+/// `pai-policy-replay --agreement` counts a model's `stay_quiet` with
 /// `follows_lamp` at the voice's bar or more as taking the turn, as the voice
 /// takes it (`StayQuietFollowing`). If the voice's bar moved and the copy
 /// didn't, `--agreement` would call a kind certain on the old bar, and

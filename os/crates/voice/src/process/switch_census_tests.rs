@@ -1,8 +1,8 @@
 //! The workers' switch census (#2510). A worker starts with a cleared
 //! environment and only what `worker_command` gives its role, so a switch
 //! the workers' own code reads but the pass list leaves out is silently off
-//! on a lamp (`LAMP_MEMORY_REPLACES` on lamp-06c1). The census is built
-//! from the source at test time: every `LAMP_*` the worker side defines, or
+//! on a lamp (`PAI_MEMORY_REPLACES` on lamp-06c1). The census is built
+//! from the source at test time: every `PAI_*` the worker side defines, or
 //! names by path, or reads as a literal, must reach some worker through
 //! `worker_command`, or be named in [`NOT_PASSED`] with why it need not.
 //! The worker side is [`WORKER_SIDE`] and, followed from it, every other
@@ -58,7 +58,7 @@ const COORDINATOR_RUN: &[(&str, &str, &str)] = &[
 ];
 
 /// Under [`WORKER_SIDE`] but no worker: the probes are commands run by
-/// hand (`lamp-voice probe-*`) with the whole environment.
+/// hand (`pai-voice probe-*`) with the whole environment.
 const NOT_WORKER: &[&str] = &["second_provider/probe"];
 
 /// Read on the worker side's code but never needed in a worker's
@@ -66,84 +66,84 @@ const NOT_WORKER: &[&str] = &["second_provider/probe"];
 const NOT_PASSED: &[(&str, &str)] = &[
     // `tools::arguments_from_environment`, run by the coordinator: each
     // reaches the Live worker as an argument.
-    ("LAMP_TOOLS", "the coordinator's, given as an argument"),
+    ("PAI_TOOLS", "the coordinator's, given as an argument"),
     (
-        "LAMP_ACTIONS_DIR",
+        "PAI_ACTIONS_DIR",
         "the coordinator's, given as an argument",
     ),
-    ("LAMP_SKILLS_DIR", "the coordinator's, given as an argument"),
+    ("PAI_SKILLS_DIR", "the coordinator's, given as an argument"),
     (
-        "LAMP_MEMORY_SOCKET",
+        "PAI_MEMORY_SOCKET",
         "the coordinator's, given as an argument",
     ),
-    ("LAMP_CLOCK", "the coordinator's, given as an argument"),
+    ("PAI_CLOCK", "the coordinator's, given as an argument"),
     (
-        "LAMP_SERVICES",
+        "PAI_SERVICES",
         "the coordinator's, given as --services-dir",
     ),
     (
-        "LAMP_TIME_PLACES",
+        "PAI_TIME_PLACES",
         "the coordinator's, given as an argument",
     ),
     (
-        "LAMP_SCHEDULE_TOOLS",
+        "PAI_SCHEDULE_TOOLS",
         "the coordinator's, given as an argument",
     ),
     (
-        "LAMP_SCHEDULE_SPEAK",
+        "PAI_SCHEDULE_SPEAK",
         "the coordinator's, given as an argument",
     ),
     (
-        "LAMP_EYES_WHO_SOCKET",
+        "PAI_EYES_WHO_SOCKET",
         "the coordinator's, given as an argument",
     ),
-    ("LAMP_NAMES", "the coordinator's, given as an argument"),
-    ("LAMP_ONBOARDING", "the coordinator's, given as an argument"),
+    ("PAI_NAMES", "the coordinator's, given as an argument"),
+    ("PAI_ONBOARDING", "the coordinator's, given as an argument"),
     (
-        "LAMP_ONBOARDING_FILE",
+        "PAI_ONBOARDING_FILE",
         "the coordinator's, given as an argument",
     ),
-    ("LAMP_USE_SKILL", "the coordinator's, given as an argument"),
-    ("LAMP_REPORTS", "the coordinator's, given as an argument"),
+    ("PAI_USE_SKILL", "the coordinator's, given as an argument"),
+    ("PAI_REPORTS", "the coordinator's, given as an argument"),
     (
-        "LAMP_DEVICES",
+        "PAI_DEVICES",
         "the coordinator's, given as an argument (--devices, #7470)",
     ),
     (
-        "LAMP_SLEEP_ASKED",
+        "PAI_SLEEP_ASKED",
         "the coordinator's, given as an argument (--sleep-asked, #3748)",
     ),
     (
-        "LAMP_SEEN_POSTURE",
+        "PAI_SEEN_POSTURE",
         "the coordinator's, given as an argument (--seen-posture, #6543)",
     ),
     (
-        "LAMP_SEEN_VOICE_OFFER",
+        "PAI_SEEN_VOICE_OFFER",
         "the coordinator's, given as an argument (--seen-voice-offer, #6543)",
     ),
     (
-        "LAMP_DESK_TIME",
+        "PAI_DESK_TIME",
         "the coordinator's, given as an argument (--desk-time, #7694)",
     ),
     // `thread::arguments_from_environment`, the same way.
     (
-        "LAMP_THREAD_FILE",
+        "PAI_THREAD_FILE",
         "the coordinator's, given as an argument",
     ),
     // `second_config::load_from_env`, read by the coordinator, which gives
     // the second worker its settings.
     (
-        "LAMP_VOICE_SECOND_CONFIG",
+        "PAI_VOICE_SECOND_CONFIG",
         "the coordinator's, read for its settings",
     ),
     // `worker::RouteFlags::from_values`, read by `coordinator::second` and
     // given to the second worker as arguments.
     (
-        "LAMP_SECOND_CHAT",
+        "PAI_SECOND_CHAT",
         "the coordinator's route flag, an argument",
     ),
     (
-        "LAMP_SECOND_SEARCH",
+        "PAI_SECOND_SEARCH",
         "the coordinator's route flag, an argument",
     ),
 ];
@@ -161,9 +161,9 @@ const VALUES: &[&str] = &[
     "6-7",
     "4",
     "Hanoi",
-    "/etc/lampOS/person/name",
-    "/var/lib/lampOS/voice/tasks-told",
-    "/run/credentials/lamp-voice.service",
+    "/etc/pai/person/name",
+    "/var/lib/pai/voice/tasks-told",
+    "/run/credentials/pai-voice.service",
     "https://relay.example.invalid/v1beta",
 ];
 
@@ -237,14 +237,14 @@ fn module_of(file: &Path, voice: &Path, msgs: &Path) -> String {
     parts.join("::")
 }
 
-/// Each `const NAME: &str = "LAMP_…";` in the code, as (NAME, value).
+/// Each `const NAME: &str = "PAI_…";` in the code, as (NAME, value).
 fn constants(code: &str) -> Vec<(String, String)> {
     code.lines()
         .filter_map(|line| {
             let (_, rest) = line.split_once("const ")?;
             let (name, rest) = rest.split_once(": &str = \"")?;
             let (value, _) = rest.split_once('"')?;
-            (value.starts_with("LAMP_")
+            (value.starts_with("PAI_")
                 && name
                     .chars()
                     .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
@@ -282,12 +282,12 @@ fn paths(code: &str, module: &str) -> Vec<String> {
         .collect()
 }
 
-/// Each `var("LAMP_…")` or `var_os("LAMP_…")` literal read.
+/// Each `var("PAI_…")` or `var_os("PAI_…")` literal read.
 fn literal_reads(code: &str) -> Vec<String> {
     let mut reads = Vec::new();
-    for opening in ["var(\"LAMP_", "var_os(\"LAMP_"] {
+    for opening in ["var(\"PAI_", "var_os(\"PAI_"] {
         for (at, _) in code.match_indices(opening) {
-            let start = at + opening.len() - "LAMP_".len();
+            let start = at + opening.len() - "PAI_".len();
             if let Some(end) = code[start..].find('"') {
                 reads.push(code[start..start + end].to_owned());
             }
@@ -496,7 +496,7 @@ fn shown_function((top, owner, name): &Function) -> String {
     }
 }
 
-/// Every `LAMP_*` the worker side reads, with where it was seen.
+/// Every `PAI_*` the worker side reads, with where it was seen.
 fn census() -> Census {
     census_leaving_out(&[])
 }
@@ -536,7 +536,7 @@ fn census_leaving_out(left_out: &[&str]) -> Census {
     for (file, module, code) in &sources {
         // A `pai_msgs` function is followed too, by its module's path
         // (`pai_msgs::consent::noticing_by_default`, #7767: the second
-        // worker read `LAMP_NOTICING_BY_DEFAULT` through it, never passed).
+        // worker read `PAI_NOTICING_BY_DEFAULT` through it, never passed).
         let (top, relative, brought) = match file.strip_prefix(&voice) {
             Ok(relative) => {
                 let Some(top) = top_module(relative).filter(|_| !is_test(relative)) else {
@@ -663,21 +663,21 @@ fn census_leaving_out(left_out: &[&str]) -> Census {
 /// `speaking_faces`.
 const THROUGH_HELPERS: &[(&str, &str)] = &[
     (
-        "LAMP_FACE_NO_FACE_HOLD",
+        "PAI_FACE_NO_FACE_HOLD",
         "memory_scope::gap_from_environment",
     ),
     (
-        "LAMP_SECOND_SPEAKING_FACE",
+        "PAI_SECOND_SPEAKING_FACE",
         "speaking_faces::from_environment",
     ),
     (
-        "LAMP_EYES_SPEAKING",
+        "PAI_EYES_SPEAKING",
         "speaking_faces::eyes_from_environment",
     ),
     // Another crate's helper (#7767): `seen_yes::tools` and `run_at`, in
     // the worker, read it through `pai_msgs::consent`.
     (
-        "LAMP_NOTICING_BY_DEFAULT",
+        "PAI_NOTICING_BY_DEFAULT",
         "pai_msgs::consent::noticing_by_default",
     ),
 ];
@@ -763,7 +763,7 @@ fn every_switch_the_workers_read_reaches_a_worker_or_says_why_not() {
     let Census { read, .. } = census();
     // The scan sees the switches it must: one by its const, one by a path
     // from another crate.
-    for sure in ["LAMP_MEMORY_REPLACES", "LAMP_MEMORY_STABLE_ID"] {
+    for sure in ["PAI_MEMORY_REPLACES", "PAI_MEMORY_STABLE_ID"] {
         assert!(read.contains_key(sure), "the census misses {sure}");
     }
     let allowed: BTreeSet<&str> = NOT_PASSED.iter().map(|(name, _)| *name).collect();

@@ -174,7 +174,7 @@ fn now_sha(root: &Path, path: &str) -> io::Result<Option<String>> {
 }
 
 /// Every SHA-256 install has written at `/etc/tmpfiles.d/lampos.conf`
-/// (deploy/product/lampos.conf in git). An install before #1680 wrote it
+/// (deploy/product/pai.conf in git). An install before #1680 wrote it
 /// without a record in the state's `settings`: on such a lamp one of these
 /// is still the build's before, not the lamp's own. Never remove one.
 pub const TMPFILES_SHIPPED: &[&str] = &[
@@ -2218,7 +2218,7 @@ mod tests {
     #[test]
     fn the_apply_unit_can_write_every_path_the_products_tmpfiles_make() {
         let unit = include_str!("../../../deploy/product/lamp-update-apply.service");
-        let tmpfiles = include_str!("../../../deploy/product/lampos.conf");
+        let tmpfiles = include_str!("../../../deploy/product/pai.conf");
         let writes: Vec<&str> = unit
             .lines()
             .find_map(|line| line.strip_prefix("ReadWritePaths="))

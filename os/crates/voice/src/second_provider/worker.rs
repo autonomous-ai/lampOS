@@ -2,7 +2,7 @@
 //! the fixture's startup readiness, authority guard and credited output
 //! (`crate::fixture_provider`), around [`Engine`] instead of a recording.
 //!
-//! [`serve`] is the process (`lamp-voice worker second`): the character of
+//! [`serve`] is the process (`pai-voice worker second`): the character of
 //! the Live route's configuration, told the same time, memory note and
 //! conversation thread as a Live session is, with the same tools, and each
 //! turn kept in that thread and the memory's journal as the Live route
@@ -66,14 +66,14 @@ struct Gate {
     /// The last fresh install before the first of [`Self::skipped_expired`],
     /// for how long the worker was held up.
     held_up_from_us: u64,
-    /// `LAMP_PRIVACY_RIDES_STALL=on` (#5611): a lease lapsed by a stall of
+    /// `PAI_PRIVACY_RIDES_STALL=on` (#5611): a lease lapsed by a stall of
     /// the controller under [`STALLED_CONTROL_US`] holds the route closed
     /// instead of ending it ([`Gate::holds`]).
     rides_stall: bool,
     /// Since when it holds closed, the last authority's install.
     held_since: Option<u64>,
     /// The coordinator asked for the link's check before a ring
-    /// (`Control::CheckLink`, `LAMP_OFFLINE_RINGS`, #8632), taken by the
+    /// (`Control::CheckLink`, `PAI_OFFLINE_RINGS`, #8632), taken by the
     /// loop for its watch (`link::Watch::ask`).
     link_asked: bool,
     /// The last retired request whose dropped input was journalled
@@ -135,7 +135,7 @@ impl Gate {
         }
         if self.skipped_expired > 0 {
             eprintln!(
-                "lamp-voice second: held up {} ms; {} lapsed authority snapshots skipped, going on",
+                "pai-voice second: held up {} ms; {} lapsed authority snapshots skipped, going on",
                 now_us.saturating_sub(self.held_up_from_us) / 1_000,
                 self.skipped_expired
             );
@@ -153,7 +153,7 @@ impl Gate {
         ));
         if let Some(since) = self.held_since.take() {
             eprintln!(
-                "lamp-voice second: held closed {} ms through a stall; a fresh authority came, going on",
+                "pai-voice second: held closed {} ms through a stall; a fresh authority came, going on",
                 now_us.saturating_sub(since) / 1_000
             );
         }
@@ -185,7 +185,7 @@ impl Gate {
     }
 
     /// Whether the route holds closed at `now_us` (#5611,
-    /// `LAMP_PRIVACY_RIDES_STALL=on`): its authority lapsed by time alone,
+    /// `PAI_PRIVACY_RIDES_STALL=on`): its authority lapsed by time alone,
     /// valid when it was installed and not since, with the controller silent
     /// under [`STALLED_CONTROL_US`]: a stall of the controller, or of the
     /// whole board, as on lamp-06c1 during an SD log flush. Held, it takes no
@@ -213,7 +213,7 @@ impl Gate {
         if self.held_since.is_none() {
             self.held_since = Some(self.last_control_us);
             eprintln!(
-                "lamp-voice second: the controller has been silent {} ms and the lease lapsed: held closed, nothing taken or sent, up to {} ms",
+                "pai-voice second: the controller has been silent {} ms and the lease lapsed: held closed, nothing taken or sent, up to {} ms",
                 silent / 1_000,
                 STALLED_CONTROL_US / 1_000
             );
@@ -347,7 +347,7 @@ impl Gate {
         if request <= self.retired_through {
             if self.retired_logged.get() != request {
                 self.retired_logged.set(request);
-                eprintln!("lamp-voice second: input of retired turn {request} dropped unread");
+                eprintln!("pai-voice second: input of retired turn {request} dropped unread");
             }
             return Ok(false);
         }
@@ -455,7 +455,7 @@ impl Gate {
         // While a backlog left by a stall is still being read, the fresh
         // authority may be further down it: the heartbeat is judged once
         // the queue is empty, or after the longest stall a gap may be.
-        // With `LAMP_PRIVACY_RIDES_STALL=on` (#5611) a silence under the
+        // With `PAI_PRIVACY_RIDES_STALL=on` (#5611) a silence under the
         // longest stall holds the route closed instead (`holds`).
         let silent = monotonic_us().saturating_sub(self.last_control_us);
         if silent > STALLED_CONTROL_US
@@ -512,7 +512,7 @@ impl AnswerSound {
 /// `crate::session_person`): while the session person's face is in view,
 /// another face in view does not take their line to the room; only a face
 /// not theirs seen speaking it does. `on` only; off, as before.
-pub const SESSION_PERSON_ENVIRONMENT: &str = "LAMP_SESSION_PERSON";
+pub const SESSION_PERSON_ENVIRONMENT: &str = "PAI_SESSION_PERSON";
 
 /// Requests whose carried line was journalled as their person's since the
 /// worker started ([`keep_out_scoped`]), for the journal's count.
@@ -546,7 +546,7 @@ pub(crate) fn carried_journalled_once(
 /// request and the count so far, no words and no name.
 pub(crate) fn carried_journalled_line(request: u64, count: u64) -> String {
     format!(
-        "lamp-voice second: request {request}: a carried line read as its person's is journalled in their record ({count} so far)"
+        "pai-voice second: request {request}: a carried line read as its person's is journalled in their record ({count} so far)"
     )
 }
 
@@ -560,7 +560,7 @@ pub const WAIT_CUE_FLAG: &str = "--wait-cue";
 pub const DOWN_LINE_FLAG: &str = "--down-line";
 
 /// The worker's flag when this route is the lamp's only voice
-/// (`LAMP_VOICE_ROUTE=second`): it says no [`super::ANNOUNCEMENT`], as there
+/// (`PAI_VOICE_ROUTE=second`): it says no [`super::ANNOUNCEMENT`], as there
 /// is no other voice to differ from, says due reminders, and takes its
 /// input late as the Live worker does.
 pub const ONLY_VOICE_FLAG: &str = "--only-voice";
@@ -569,15 +569,15 @@ pub const ONLY_VOICE_FLAG: &str = "--only-voice";
 /// the configured chat: `gemini` (Google's API, directly), `openrouter`
 /// (OpenRouter) or `deepseek` (DeepSeek's own API). Off unset or empty; any
 /// other value is refused at start.
-pub const CHAT_ENVIRONMENT: &str = "LAMP_SECOND_CHAT";
+pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
 pub const GEMINI_SPEECH_FLAG: &str = "--gemini-speech";
 /// Where the coordinator reads which web search the model may use:
 /// `deepseek` (DeepSeek's Search & Fetch, as functions), `openrouter`
-/// (OpenRouter's web plugin, with `LAMP_SECOND_CHAT=openrouter` only) or
+/// (OpenRouter's web plugin, with `PAI_SECOND_CHAT=openrouter` only) or
 /// `exa` (`second.json`'s `search_url`). As [`CHAT_ENVIRONMENT`].
-pub const SEARCH_ENVIRONMENT: &str = "LAMP_SECOND_SEARCH";
+pub const SEARCH_ENVIRONMENT: &str = "PAI_SECOND_SEARCH";
 
-/// The text model in place of the configured chat (`LAMP_SECOND_CHAT`).
+/// The text model in place of the configured chat (`PAI_SECOND_CHAT`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatRoute {
     Gemini,
@@ -586,7 +586,7 @@ pub enum ChatRoute {
     Agent,
 }
 
-/// The lamp's one voice (`LAMP_SECOND_SPEECH`): every sentence it says, its
+/// The lamp's one voice (`PAI_SECOND_SPEECH`): every sentence it says, its
 /// wait's sounds, its reminders and the skills' say, and never another's
 /// (the owner, 19 Oct: "it should be one voice per lamp").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -596,7 +596,7 @@ pub enum SpeechRoute {
     OpenAi,
 }
 
-/// The web search the model may use (`LAMP_SECOND_SEARCH`).
+/// The web search the model may use (`PAI_SECOND_SEARCH`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchRoute {
     DeepSeek,
@@ -612,14 +612,14 @@ pub struct RouteFlags {
     pub wait_cue: bool,
     /// A turn the chat never began says the down line: always on a lamp.
     pub down_line: bool,
-    /// `LAMP_VOICE_ROUTE=second`, set by the coordinator's routes.
+    /// `PAI_VOICE_ROUTE=second`, set by the coordinator's routes.
     pub only_voice: bool,
-    /// `LAMP_SECOND_CHAT`.
+    /// `PAI_SECOND_CHAT`.
     pub chat: Option<ChatRoute>,
-    /// `LAMP_SECOND_SPEECH`: the lamp's one voice; `None`, the configured
+    /// `PAI_SECOND_SPEECH`: the lamp's one voice; `None`, the configured
     /// voice (`second.json`'s `tts_provider`).
     pub speech: Option<SpeechRoute>,
-    /// `LAMP_SECOND_SEARCH`.
+    /// `PAI_SECOND_SEARCH`.
     pub search: Option<SearchRoute>,
 }
 
@@ -813,7 +813,7 @@ pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_w
     // tools, so none is set here that nothing would hear. One list for both
     // routes is the coordinator's, later (#7761).
     parsed.1.tools.watch = false;
-    // `LAMP_SIMPLE_CALL`: every line let out is the lamp's, so the model is
+    // `PAI_SIMPLE_CALL`: every line let out is the lamp's, so the model is
     // offered no `not_for_me`, and no note tells it a line may be people's
     // talk (the product owner, 27 Nov 2026).
     parsed.1.tools.decline = decline_offered(
@@ -856,7 +856,7 @@ pub fn gemini_key(
 }
 
 /// DeepSeek's key for its chat and search: the person's own when the
-/// route has it (`LAMP_OWN_KEYS`, #2094), else the relay's credential
+/// route has it (`PAI_OWN_KEYS`, #2094), else the relay's credential
 /// (`llm_credential_file`) when they go through the relay
 /// (`deepseek_base_url`, #1934), else the voice unit's `deepseek.key`.
 pub fn deepseek_key(
@@ -880,7 +880,7 @@ pub fn deepseek_key(
     }
 }
 
-/// The memory's observation pass (#1693 (2), `LAMP_MEMORY_OBSERVE`): this
+/// The memory's observation pass (#1693 (2), `PAI_MEMORY_OBSERVE`): this
 /// route's DeepSeek model, thinking off, on the relay or DeepSeek's own API
 /// as the route has it, so a person's conversations go to one outside model
 /// (the first builder on #1693). Asked once per conversation, on the
@@ -902,7 +902,7 @@ pub(crate) fn memory_observer(
 }
 
 /// [`memory_observer`]'s model at `base` (DeepSeek's API, or the relay's),
-/// for the pass and for its dry run (`lamp-voice-eval observe-dry`, #1693
+/// for the pass and for its dry run (`pai-voice-eval observe-dry`, #1693
 /// (4)), so the dry run asks exactly as the lamp will.
 pub fn observer_at(base: &str, model: &str, key: &str) -> io::Result<crate::remember::Observer> {
     let chat =
@@ -926,7 +926,7 @@ pub fn observer_at(base: &str, model: &str, key: &str) -> io::Result<crate::reme
 
 /// One observation pass: the prompt, the job as quoted data, and the
 /// model's whole answer read as [`crate::remember::observe_output`]. A job
-/// given its day (`"today"`, `LAMP_MEMORY_EVENTS`) is asked for an event's
+/// given its day (`"today"`, `PAI_MEMORY_EVENTS`) is asked for an event's
 /// day too ([`crate::remember::observe_prompt`]); any other as before.
 /// The observation pass's system prompt for `input`: the day's line with
 /// `"today"`, the summary's with `"summary"`, and [`OBSERVE_KEPT`] with
@@ -964,7 +964,7 @@ async fn ask_observations(
     crate::remember::observe_output(&text)
 }
 
-/// The conversation's running summary (`LAMP_CONVERSATION_SUMMARY`,
+/// The conversation's running summary (`PAI_CONVERSATION_SUMMARY`,
 /// [`crate::conversation_summary`]): the same DeepSeek model and key as the
 /// chat and the observation pass, thinking off, on the summary's own thread
 /// with a runtime of its own, within
@@ -1031,7 +1031,7 @@ async fn ask_summary(chat: &crate::second_provider::net::Chat, input: &str) -> O
 }
 
 /// The status the person's own DeepSeek key was last refused with, 0 while
-/// it never was in this run (#2094): what `voice-keys` tells lamp-health.
+/// it never was in this run (#2094): what `voice-keys` tells pai-health.
 static OWN_KEY_REFUSED: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
 
 /// The health part that says whether the person's own key still works.
@@ -1041,7 +1041,7 @@ pub const OWN_KEY_HEALTH: &str = "voice-keys";
 /// (found by the test of the reviewer's P2 on #2167).
 pub const OWN_KEY_PUBLISHER: &str = "voice_keys";
 
-/// The warning lamp-health shows once the person's key was refused.
+/// The warning pai-health shows once the person's key was refused.
 pub const OWN_KEY_REFUSED_WORDS: &str = "your DeepSeek key was refused, using the lamp's own";
 /// The warning once the person's own model failed a request for any reason
 /// but a refused key (a 5xx, 402, 404, 429, another 400, or no answer:
@@ -1055,15 +1055,15 @@ fn own_key_refused(status: u16) {
     OWN_KEY_REFUSED.store(status, std::sync::atomic::Ordering::Relaxed);
     if matches!(status, 401 | 403) {
         eprintln!(
-            "lamp-voice second: DeepSeek: the person's own key was refused (HTTP {status}); this request goes through the relay (LAMP_OWN_KEYS)"
+            "pai-voice second: DeepSeek: the person's own key was refused (HTTP {status}); this request goes through the relay (PAI_OWN_KEYS)"
         );
     } else if status == crate::second_provider::services::NO_HTTP_ANSWER {
         eprintln!(
-            "lamp-voice second: the person's own model gave no answer; this request goes to the lamp's own (LAMP_OWN_KEYS)"
+            "pai-voice second: the person's own model gave no answer; this request goes to the lamp's own (PAI_OWN_KEYS)"
         );
     } else {
         eprintln!(
-            "lamp-voice second: the person's own model couldn't answer (HTTP {status}); this request goes to the lamp's own (LAMP_OWN_KEYS)"
+            "pai-voice second: the person's own model couldn't answer (HTTP {status}); this request goes to the lamp's own (PAI_OWN_KEYS)"
         );
     }
 }
@@ -1097,7 +1097,7 @@ pub fn own_key_health(own: bool, refused: u16) -> pai_msgs::Diagnostic {
     }
 }
 
-/// The warning lamp-health shows once the person's own ElevenLabs voice was
+/// The warning pai-health shows once the person's own ElevenLabs voice was
 /// refused (#8367).
 pub const OWN_VOICE_REFUSED_WORDS: &str = "your ElevenLabs key was refused, using the lamp's own";
 /// The same for the person's own Gemini voice (#8754).
@@ -1136,8 +1136,8 @@ pub fn own_key_report(switch_on: bool, own: bool) -> Option<pai_msgs::Diagnostic
 /// `voice-keys` stopping on purpose (#2415's P3), said at this worker's
 /// start with the switch off: own keys turned off at runtime restart the
 /// voice, and the part a run before reported would otherwise stay quiet
-/// until lamp-health restarts, counted as a part that stopped working (Not
-/// feeling well's droop). lamp-health forgets a part that never reported,
+/// until pai-health restarts, counted as a part that stopped working (Not
+/// feeling well's droop). pai-health forgets a part that never reported,
 /// so on a lamp that never had the switch on it changes nothing. On, none:
 /// the part reports.
 pub fn own_key_stopping_at_start(switch_on: bool) -> Option<pai_msgs::Diagnostic> {
@@ -1183,7 +1183,7 @@ pub(crate) enum PhononChoice {
 }
 
 /// The person's Phonon choice, from the unit's credential
-/// (`own_phonon.voice`), with `LAMP_OWN_KEYS` `own_keys` and the lamp's
+/// (`own_phonon.voice`), with `PAI_OWN_KEYS` `own_keys` and the lamp's
 /// `language` (`None` is English).
 pub(crate) fn phonon_chosen(
     own_keys: bool,
@@ -1214,7 +1214,7 @@ mod phonon_choice_tests {
     use std::os::unix::fs::PermissionsExt;
 
     /// #8754: Phonon speaks only when chosen (a voice offered, in the
-    /// unit's `own_phonon.voice`), with `LAMP_OWN_KEYS` on, and while the
+    /// unit's `own_phonon.voice`), with `PAI_OWN_KEYS` on, and while the
     /// lamp speaks English; otherwise the lamp's one voice, as before.
     #[test]
     fn phonon_speaks_when_chosen_switched_on_and_in_english() {
@@ -1250,7 +1250,7 @@ mod phonon_choice_tests {
 }
 
 /// The voice's own side of [`own_key_stopping_on_drop`]: with the bus on
-/// (`LAMP_BUS=on`) and `LAMP_OWN_KEYS=on` in its environment, `voice-keys`
+/// (`PAI_BUS=on`) and `PAI_OWN_KEYS=on` in its environment, `voice-keys`
 /// is said to be stopping once the second worker was dropped, and each time
 /// the voice goes into its wait (the privacy slide, the mute, a hand's sleep),
 /// where no second worker runs.
@@ -1266,7 +1266,7 @@ pub fn own_key_dropped_from_environment() {
     }
 }
 
-/// With `LAMP_OWN_KEYS=on` and a bus: `voice-keys` reported to lamp-health
+/// With `PAI_OWN_KEYS=on` and a bus: `voice-keys` reported to pai-health
 /// every second, as a running part reports, for as long as this worker
 /// runs, with the person's DeepSeek key (`own`) or without it. A key kept
 /// and then removed restarts the voice without one, and the part goes on
@@ -1315,7 +1315,7 @@ fn report_own_key(
 pub(crate) fn deepseek_where(hosted: &crate::second_config::Hosted) -> String {
     if hosted.own_deepseek.is_some() {
         format!(
-            "with the person's own key, at {} (LAMP_OWN_KEYS)",
+            "with the person's own key, at {} (PAI_OWN_KEYS)",
             crate::second_config::host(
                 hosted
                     .deepseek_base_url
@@ -1392,7 +1392,7 @@ pub fn services(
     )
 }
 
-/// [`services`], with `LAMP_OWN_KEYS` read as `own_keys` and Phonon
+/// [`services`], with `PAI_OWN_KEYS` read as `own_keys` and Phonon
 /// (#8754), when chosen, asked at `phonon_at`: tests give a socket of
 /// their own.
 pub(crate) fn services_on_the_lamp(
@@ -1447,14 +1447,14 @@ pub(crate) fn services_on_the_lamp(
     match route.chat {
         None => {}
         Some(ChatRoute::Agent) => {
-            eprintln!("lamp-voice second: local agent answers (LAMP_SECOND_CHAT=agent)");
+            eprintln!("pai-voice second: local agent answers (PAI_SECOND_CHAT=agent)");
         }
         Some(ChatRoute::Gemini) => {
             if let Some(call) = call(&gemini.chat_model) {
                 net = net.chatting_with_gemini(&call).map_err(io::Error::other)?;
             }
             eprintln!(
-                "lamp-voice second: the text model is Gemini ({}, thinking {}), called directly (LAMP_SECOND_CHAT=gemini)",
+                "pai-voice second: the text model is Gemini ({}, thinking {}), called directly (PAI_SECOND_CHAT=gemini)",
                 gemini.chat_model,
                 super::net::GEMINI_REASONING
             );
@@ -1466,11 +1466,11 @@ pub(crate) fn services_on_the_lamp(
                 .chatting_with_openrouter(key.expose(), search)
                 .map_err(io::Error::other)?;
             eprintln!(
-                "lamp-voice second: the text model is {} through OpenRouter, the fastest provider first, reasoning {}{} (LAMP_SECOND_CHAT=openrouter)",
+                "pai-voice second: the text model is {} through OpenRouter, the fastest provider first, reasoning {}{} (PAI_SECOND_CHAT=openrouter)",
                 hosted.openrouter_model,
                 hosted.openrouter_effort,
                 if search {
-                    ", searching the web on Exa before every answer (LAMP_SECOND_SEARCH=openrouter)"
+                    ", searching the web on Exa before every answer (PAI_SECOND_SEARCH=openrouter)"
                 } else {
                     ""
                 }
@@ -1484,7 +1484,7 @@ pub(crate) fn services_on_the_lamp(
             }
             // The person's own key refused later (a rotation, #2094): that
             // request goes through the relay it went over, never a failed
-            // answer, said in the journal and to lamp-health.
+            // answer, said in the journal and to pai-health.
             if hosted.own_deepseek.is_some()
                 && let Some(relay) = &hosted.relay_deepseek_base_url
             {
@@ -1495,7 +1495,7 @@ pub(crate) fn services_on_the_lamp(
             }
             if let Some(chat) = hosted.own_chat {
                 eprintln!(
-                    "lamp-voice second: the text model is the person's own {} {}, {} (LAMP_SECOND_CHAT=deepseek)",
+                    "pai-voice second: the text model is the person's own {} {}, {} (PAI_SECOND_CHAT=deepseek)",
                     hosted.deepseek_model,
                     deepseek_where(&hosted),
                     match chat {
@@ -1507,7 +1507,7 @@ pub(crate) fn services_on_the_lamp(
                 );
             } else {
                 eprintln!(
-                    "lamp-voice second: the text model is DeepSeek's {} {}, thinking off (LAMP_SECOND_CHAT=deepseek)",
+                    "pai-voice second: the text model is DeepSeek's {} {}, thinking off (PAI_SECOND_CHAT=deepseek)",
                     hosted.deepseek_model,
                     deepseek_where(&hosted)
                 );
@@ -1516,10 +1516,10 @@ pub(crate) fn services_on_the_lamp(
     }
     if !route.gemini_speech() {
         eprintln!(
-            "lamp-voice second: the voice is {fallback}, model {configured_model}, the lamp's one voice"
+            "pai-voice second: the voice is {fallback}, model {configured_model}, the lamp's one voice"
         );
         // The voice in use, after the language's and the chosen one (#5394).
-        eprintln!("lamp-voice: the voice speaks as {speaks_as}");
+        eprintln!("pai-voice: the voice speaks as {speaks_as}");
     }
     if route.gemini_speech()
         && let Some(call) = call(&gemini.speech_model)
@@ -1528,13 +1528,13 @@ pub(crate) fn services_on_the_lamp(
             .speaking_with_gemini(&call, provider.voice())
             .map_err(io::Error::other)?;
         eprintln!(
-            "lamp-voice second: the voice is Gemini ({}, voice {}), the lamp's one voice",
+            "pai-voice second: the voice is Gemini ({}, voice {}), the lamp's one voice",
             gemini.speech_model,
             provider.voice()
         );
     }
     // The person's own Gemini voice over the lamp's one voice (#8754): from
-    // `hosted`, which the unit's LAMP_SECOND_SPEECH above never clears, at
+    // `hosted`, which the unit's PAI_SECOND_SPEECH above never clears, at
     // Google's own API with the model the keys helper checked.
     let (with_own, persons) = net
         .speaking_in_the_persons_gemini_voice()
@@ -1542,7 +1542,7 @@ pub(crate) fn services_on_the_lamp(
     net = with_own;
     if persons {
         eprintln!(
-            "lamp-voice second: the voice is the person's own Gemini voice ({}), at Google with their key; the lamp's one voice says what it can't (LAMP_OWN_KEYS)",
+            "pai-voice second: the voice is the person's own Gemini voice ({}), at Google with their key; the lamp's one voice says what it can't (PAI_OWN_KEYS)",
             crate::second_config::GEMINI_SPEECH_MODEL
         );
     }
@@ -1552,12 +1552,12 @@ pub(crate) fn services_on_the_lamp(
         PhononChoice::Chosen(voice) => {
             net = net.speaking_on_the_lamp(phonon_at, voice);
             eprintln!(
-                "lamp-voice second: the voice is Phonon on the lamp, voice {}, the lamp's one voice for what it can't say (LAMP_OWN_KEYS)",
+                "pai-voice second: the voice is Phonon on the lamp, voice {}, the lamp's one voice for what it can't say (PAI_OWN_KEYS)",
                 voice.name
             );
         }
         PhononChoice::NotEnglish => eprintln!(
-            "lamp-voice second: Phonon is chosen but speaks English only; the lamp's one voice (LAMP_OWN_KEYS)"
+            "pai-voice second: Phonon is chosen but speaks English only; the lamp's one voice (PAI_OWN_KEYS)"
         ),
         PhononChoice::Not => {}
     }
@@ -1566,18 +1566,18 @@ pub(crate) fn services_on_the_lamp(
     // its fixture counts are its own.
     let warm = cfg!(not(test)) && route.chat != Some(ChatRoute::Agent);
     if warm {
-        eprintln!("lamp-voice second: the chat's connection is opened as a line begins");
+        eprintln!("pai-voice second: the chat's connection is opened as a line begins");
     }
     if route.chat != Some(ChatRoute::Agent) {
         // The chat's idle connections kept briefly (the first builder's 02:14
         // on #2602).
         eprintln!(
-            "lamp-voice second: the chat keeps an idle connection {} s at most",
+            "pai-voice second: the chat keeps an idle connection {} s at most",
             super::net::CHAT_POOL_IDLE.as_secs()
         );
     }
     // The configured voice's connection opened as a line begins (#1712).
-    eprintln!("lamp-voice second: the configured voice's connection is opened as a line begins");
+    eprintln!("pai-voice second: the configured voice's connection is opened as a line begins");
     // The relay's near addresses, asked in the background (#2882): always
     // on a lamp; never in a test, whose fixture is no relay to ask.
     if cfg!(not(test)) {
@@ -1589,7 +1589,7 @@ pub(crate) fn services_on_the_lamp(
             }
         };
         eprintln!(
-            "lamp-voice second: the relay is asked for near addresses, never on a turn's way: chat {}, speech {}, listening {}",
+            "pai-voice second: the relay is asked for near addresses, never on a turn's way: chat {}, speech {}, listening {}",
             may(routable.chat),
             may(routable.speech),
             may(routable.listening)
@@ -1600,14 +1600,14 @@ pub(crate) fn services_on_the_lamp(
     let stop_terms = crate::stop_words::key_terms_from_environment();
     if stop_terms {
         eprintln!(
-            "lamp-voice second: listening asks for the stop words as key terms ({})",
+            "pai-voice second: listening asks for the stop words as key terms ({})",
             crate::stop_words::KEYTERM_ENVIRONMENT
         );
     }
     // The words of a skill's make listened for (lamp-9adf, 17 Nov).
     if crate::second_provider::net::key_terms::skill_terms_on() {
         eprintln!(
-            "lamp-voice second: listening asks for a skill's make as key terms ({})",
+            "pai-voice second: listening asks for a skill's make as key terms ({})",
             crate::second_provider::net::key_terms::SKILL_ENVIRONMENT
         );
     }
@@ -1679,7 +1679,7 @@ pub fn search_for(
                 .as_deref()
                 .unwrap_or(crate::second_config::DEEPSEEK_BASE_URL);
             eprintln!(
-                "lamp-voice second: DeepSeek's search {}",
+                "pai-voice second: DeepSeek's search {}",
                 deepseek_where(&config.hosted)
             );
             Search::deepseek_at(base, key.expose())
@@ -1688,7 +1688,7 @@ pub fn search_for(
             let service = config.search.as_ref().ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    "LAMP_SECOND_SEARCH=exa needs search_url and search_credential_file in the second route's configuration",
+                    "PAI_SECOND_SEARCH=exa needs search_url and search_credential_file in the second route's configuration",
                 )
             })?;
             Search::exa(&service.url, service.key.expose(), service.extra.clone())
@@ -1701,7 +1701,7 @@ pub fn search_for(
         .map(|tool| tool.name)
         .collect();
     eprintln!(
-        "lamp-voice second: the model may search the web ({}; LAMP_SECOND_SEARCH)",
+        "pai-voice second: the model may search the web ({}; PAI_SECOND_SEARCH)",
         names.join(", ")
     );
     Ok(Some(search))
@@ -1732,7 +1732,7 @@ pub fn chat_tools(
     let mut told = time_elsewhere(lamp, places);
     told.extend(search.iter().cloned());
     // A standing ask is make_skill's, never a search alone
-    // (`LAMP_MAKE_STANDING_TOLD`, #10046), while make_skill is declared.
+    // (`PAI_MAKE_STANDING_TOLD`, #10046), while make_skill is declared.
     if tools.make_skill && crate::skill_recurring::standing_on() {
         crate::skill_recurring::tell(
             &mut told,
@@ -1756,7 +1756,7 @@ pub fn chat_tools(
 /// The order the bound cuts this route's functions in (the first builder
 /// on #2614 and #2644): the search's fetch, then the time elsewhere, then
 /// `skills` ([`crate::tools::uncut`]'s cut: `reports_state` with
-/// `LAMP_REPORTS=on`, then those not a core skill's), then the weather,
+/// `PAI_REPORTS=on`, then those not a core skill's), then the weather,
 /// then the search. A core skill's function,
 /// `reports_stop` and the lamp's own actions are never in it.
 pub fn chat_cut(skills: Vec<String>) -> Vec<String> {
@@ -1777,7 +1777,7 @@ pub(crate) const TIME_ELSEWHERE: &str = "Call this only for the time somewhere e
 
 /// The lamp's functions with [`crate::tools::THE_TIME`] only for another
 /// place's time: told [`TIME_ELSEWHERE`], its place needed, with `places`
-/// (`LAMP_TIME_PLACES`), and not given without, when it could say only the
+/// (`PAI_TIME_PLACES`), and not given without, when it could say only the
 /// time here that every request is told.
 pub(crate) fn time_elsewhere(
     mut tools: Vec<pai_gemini::Tool>,
@@ -1829,7 +1829,7 @@ fn lone_words(heard: &str) -> bool {
 
 /// Whether a line let out only as the conversation going on is held as
 /// [`LONE_WORDS`]: one or two words ([`lone_words`]), not a stop over the
-/// lamp's answer, and not with `LAMP_SHORT_REPLIES_CARRY` (#8772, the
+/// lamp's answer, and not with `PAI_SHORT_REPLIES_CARRY` (#8772, the
 /// product owner's rule of 26 Nov 2026: in the conversation's 20 s every
 /// line carries). On lamp-74ff that day, in a doubling game, the lamp's
 /// "Twenty-four. Your turn." asked nothing by its `?`, so the owner's "Sixty
@@ -1855,7 +1855,7 @@ pub(crate) const LOOK_CALL_NOTE: &str = " When you would look, call take_a_look:
 /// both, as examples, in one line.
 pub(crate) const MEMORY_CALLS_NOTE: &str = " When someone asks you to remember something, call remember: saying you will is not keeping it. When they ask you to forget something they told you, such as \"please forget that\" or \"forget what I just told you\", call forget; \"forget it, it doesn't matter\" or \"never mind\" about the conversation is not that. For something from an earlier conversation, call recall.";
 
-/// [`MEMORY_CALLS_NOTE`] with `LAMP_MEMORY_HITS_TOLD`
+/// [`MEMORY_CALLS_NOTE`] with `PAI_MEMORY_HITS_TOLD`
 /// ([`crate::remember::HITS_TOLD_ENVIRONMENT`], #9390): recall for the
 /// person's own life and anything they told, not only "an earlier
 /// conversation" (recall was called on 50% of asks; 70% of the answers
@@ -1913,25 +1913,25 @@ pub(crate) const BY_NAME_NOTE: &str =
 /// where Gemini declined).
 pub(crate) const DECLINE_NOTE: &str = "(For you to know, not to answer: much of what reaches you is not said to you. When this line is plainly people talking to each other, a remark to the room, someone on a call, a video or a noise, call not_for_me and say nothing; leaving it alone is right, not rude, and a person who wants you says so.)";
 
-/// With `LAMP_SIMPLE_CALL` ([`Heeding::taking_simple_calls`]), told beside
+/// With `PAI_SIMPLE_CALL` ([`Heeding::taking_simple_calls`]), told beside
 /// every line let out: it was said to the lamp, and the model may not
 /// decline it.
 pub(crate) const SIMPLE_NOTE: &str =
     "(For you to know, not to answer: this was said to you: answer it.)";
 
-/// Why a line is let out with `LAMP_SIMPLE_CALL`: it called the lamp.
+/// Why a line is let out with `PAI_SIMPLE_CALL`: it called the lamp.
 pub(crate) const SIMPLE_CALLED: &str =
     "a detector wake, direct greeting, tap or computer turn called the lamp";
 
-/// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 20 s of the
+/// Why a line is let out with `PAI_SIMPLE_CALL`: begun within 20 s of the
 /// end of the lamp's last words.
 pub(crate) const SIMPLE_GOING_ON: &str =
-    "begun within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)";
+    "begun within 20 s of the end of the lamp's last words (PAI_SIMPLE_CALL)";
 
-/// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 15 s of a
+/// Why a line is let out with `PAI_SIMPLE_CALL`: begun within 15 s of a
 /// call, before the lamp said anything back ([`CALL_CARRIES_FOR`]).
 pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
-    "begun within 15 s of \"Hey Lamp\" (LAMP_SIMPLE_CALL)";
+    "begun within 15 s of \"Hey Lamp\" (PAI_SIMPLE_CALL)";
 
 /// The note for a spoken line: [`BY_NAME_NOTE`] when it called the lamp by
 /// name, else [`DECLINE_NOTE`].
@@ -1957,15 +1957,15 @@ pub(crate) fn spoken_character(character: &str, look_by_call: bool, memory: bool
 }
 
 /// The look's function (#1712): a spoken turn with a full look looks by it.
-/// With `LAMP_LOOK_TOLD=on` it takes `question` and `told`, both optional
+/// With `PAI_LOOK_TOLD=on` it takes `question` and `told`, both optional
 /// ([`crate::look_told`]).
 pub(crate) fn look_tool() -> pai_gemini::Tool {
     look_tool_with(crate::look_told::told_on())
 }
 
 /// [`look_tool`], with its arguments when `told`; its description names
-/// questions about a thing in view with `LAMP_LOOK_ASKED_ABOUT`
-/// ([`look_description`]), and garbled ones with `LAMP_LOOK_ODD_WORDS`
+/// questions about a thing in view with `PAI_LOOK_ASKED_ABOUT`
+/// ([`look_description`]), and garbled ones with `PAI_LOOK_ODD_WORDS`
 /// beside it ([`look_description_with`]).
 pub(crate) fn look_tool_with(told: bool) -> pai_gemini::Tool {
     pai_gemini::Tool {
@@ -1983,7 +1983,7 @@ pub(crate) fn look_tool_with(told: bool) -> pai_gemini::Tool {
 /// something looks.
 pub(crate) const LOOK_DESCRIPTION: &str = "Look with your eye at what is in front of you: when someone asks what you see, shows you something, or asks how they or something looks. Call it instead of answering; you will then be shown what you see, and answer from that. Never for looking something up on the web. It never moves your head.";
 
-/// With `LAMP_LOOK_ASKED_ABOUT` (`about`), the look's description also names
+/// With `PAI_LOOK_ASKED_ABOUT` (`about`), the look's description also names
 /// a question about a thing in view that only seeing it answers. On
 /// lamp-6baf (7 Dec, the look set's run) 2 of 11 colour and count questions
 /// looked, against 11 of 12 on 4 Dec: "I can't tell the colour of something
@@ -2002,7 +2002,7 @@ pub(crate) fn look_description(about: bool) -> &'static str {
     }
 }
 
-/// Told after [`LOOK_DESCRIPTION_ASKED_ABOUT`] with `LAMP_LOOK_ODD_WORDS`.
+/// Told after [`LOOK_DESCRIPTION_ASKED_ABOUT`] with `PAI_LOOK_ODD_WORDS`.
 /// On lamp-6baf's look runs (11 Dec) the model answered look questions the
 /// ears had garbled without a look: "Can you re this for me?", "Can you
 /// count? These for me?", "Can we read this link for me?", "how many are
@@ -2235,7 +2235,7 @@ pub(crate) fn early_query(heard: &str, month_and_year: Option<String>) -> Option
 /// lamp's own place (`here`) for a call that names none, a name found in
 /// the lamp's `country` first (#7593), its days told from that place's own
 /// date by `clock`. Nothing is fetched here and no task is started. With
-/// `LAMP_OWNER_PLACE=on`, the owner's place from the app goes over `here`
+/// `PAI_OWNER_PLACE=on`, the owner's place from the app goes over `here`
 /// while one is kept (#4333). The native weather skill can fall back to
 /// MET Norway when the primary forecast is unavailable.
 fn weather_asked(
@@ -2276,7 +2276,7 @@ async fn weather_answer(
     let began = Instant::now();
     let answered = weather.answer(args).await;
     eprintln!(
-        "lamp-voice second: request {request} asked for weather {}; answered in {} ms, {}",
+        "pai-voice second: request {request} asked for weather {}; answered in {} ms, {}",
         answered.asked,
         began.elapsed().as_millis(),
         answered.how
@@ -2557,7 +2557,7 @@ pub(crate) fn answered_here_with_weather(
 }
 
 /// The air as `air/state` says it, read every five seconds while the
-/// voice runs (`LAMP_AIR_FACTS=on`): a fresh reading feeling stuffy or very
+/// voice runs (`PAI_AIR_FACTS=on`): a fresh reading feeling stuffy or very
 /// stuffy keeps the count going, anything else starts it again, as the Live
 /// worker reads it. The reading and the lamp's health are kept for the line
 /// of how the air is now (#9608), so a request never reads the bus.
@@ -2692,7 +2692,7 @@ mod forget_fanout_tests {
     }
 
     /// The product's off path (no owner voice, the summary on): the task
-    /// clears the thread inline on the reactor, as lamp-voice does, and keeps
+    /// clears the thread inline on the reactor, as pai-voice does, and keeps
     /// reading. The waiting write is this thread's own (TLS), so it retires
     /// only if the forget ran here and not on a blocking worker.
     #[tokio::test(flavor = "current_thread")]
@@ -2763,7 +2763,7 @@ fn air_noting(
         move |request, now| {
             if let Ok(mut air) = spent.lock() {
                 air.told(now);
-                eprintln!("lamp-voice second: request {request} is told the air is stuffy");
+                eprintln!("pai-voice second: request {request} is told the air is stuffy");
             }
         },
         busy,
@@ -2855,7 +2855,7 @@ fn with_place(time: Option<String>, place: Option<String>) -> Option<String> {
 /// Who work can go to, read from the tasks part as the Live route reads
 /// them (`provider_worker`, `agent_tasks::start`; #1722). Without it, on
 /// lamp-4ace on 20 Oct with two targets (claude and codex) and
-/// `LAMP_TASKS_WHO=on`, this route never read them: `start_agent_task` had
+/// `PAI_TASKS_WHO=on`, this route never read them: `start_agent_task` had
 /// no `who`, "Ask codex to write a haiku about coffee." went to the target
 /// the voice was given, as Claude Code, and the journal had no "work can go
 /// to" line.
@@ -2898,7 +2898,7 @@ pub fn serve(
     // The unit's Gemini endpoint and voice over the file's (#1712).
     let config = crate::second_config::load_from_path(second_config)?
         .with_environment(|name| pai_env::var_os(name))?;
-    // The person's own keys over the relay, with LAMP_OWN_KEYS=on (#2094).
+    // The person's own keys over the relay, with PAI_OWN_KEYS=on (#2094).
     let own_keys_on =
         pai_env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
     let (config, lines) = config.with_own_keys(
@@ -2906,17 +2906,17 @@ pub fn serve(
         pai_env::var_os(crate::second_config::CREDENTIALS_ENV).as_deref(),
     );
     for line in lines {
-        eprintln!("lamp-voice second: {line}");
+        eprintln!("pai-voice second: {line}");
     }
     // A skill made by the lamp's own model asks this worker's chat.
     if files.tools.make_skill {
         crate::make_skill_local::set_config(config.clone());
-        // And, with `LAMP_MAKE_SKILL_AGENT`, a make it didn't make goes to
+        // And, with `PAI_MAKE_SKILL_AGENT`, a make it didn't make goes to
         // the lamp's agent through this worker's tasks part.
         if let Some(place) = &files.tools.tasks {
             crate::make_skill_agent::set_tasks_dir(place.directory.clone());
         }
-        // With `LAMP_MAKE_QUEUE` (#7679): makes left waiting when the voice
+        // With `PAI_MAKE_QUEUE` (#7679): makes left waiting when the voice
         // last stopped told as not made, and the queue's own thread.
         crate::make_queue::told_after_restart(say_made_line, say_service_answers);
         crate::make_queue::start(run_queued, say_made_line);
@@ -2942,23 +2942,23 @@ pub fn serve(
     let probe_targets = route.only_voice.then(|| probe_targets(&config));
     if config.gemini.base_url != crate::second_config::GEMINI_BASE_URL {
         eprintln!(
-            "lamp-voice second: Gemini at {}, voice {}",
+            "pai-voice second: Gemini at {}, voice {}",
             config.gemini.base_url, config.gemini.speech_model
         );
     }
     if !config.stt_key_terms.is_empty() {
         eprintln!(
-            "lamp-voice second: speech to text expects {} words beside the name",
+            "pai-voice second: speech to text expects {} words beside the name",
             config.stt_key_terms.len()
         );
     }
     // The names the lamp knows, listened for beside the unit's words, with
-    // `LAMP_SECOND_KNOWN_NAMES=on` (#753): read beside the turns.
+    // `PAI_SECOND_KNOWN_NAMES=on` (#753): read beside the turns.
     crate::second_provider::net::key_terms::start_from_environment(&files.tools);
-    // The owner's place's names too, with LAMP_OWNER_PLACE=on (#4333).
+    // The owner's place's names too, with PAI_OWNER_PLACE=on (#4333).
     crate::owner_place::start_terms();
     // Each chat answer's tokens and each declined turn counted for the day,
-    // with LAMP_VOICE_DAY_TALLY=on (`day_tally`, #7347): numbers only.
+    // with PAI_VOICE_DAY_TALLY=on (`day_tally`, #7347): numbers only.
     crate::day_tally::start_from_environment();
     let checked = checks_sounds(&files);
     let tools = files.tools;
@@ -2969,14 +2969,14 @@ pub fn serve(
     // As the Live route says them, when this route is the only voice.
     let reminders = route.only_voice && tools.schedule_speak;
     if reminders {
-        eprintln!("lamp-voice second: due reminders are said on this route, the lamp's only voice");
+        eprintln!("pai-voice second: due reminders are said on this route, the lamp's only voice");
     }
     if let Some(socket) = &tools.memory {
         // Each turn the memory keeps, sent to the account's history with
-        // LAMP_HISTORY_SEND=on (#7771), with the relay's key, the lamp's own.
+        // PAI_HISTORY_SEND=on (#7771), with the relay's key, the lamp's own.
         // What the memory kept of a forget this voice never queued (a
         // restart or a crash between them) is read again, with
-        // LAMP_HISTORY_FORGET=on (#7771, the first builder's condition on
+        // PAI_HISTORY_FORGET=on (#7771, the first builder's condition on
         // #8086); off the voice's way, on the forget worker. Handed before
         // the save starts, so the save holds until it is read.
         crate::history_forget::recover_at_start(socket);
@@ -2995,7 +2995,7 @@ pub fn serve(
         );
         // The rules' typed fact for the policy, as the Live route says it
         // (`provider_worker`): without it `memory/rules` was never said on
-        // this route, so lamp-policy's `--rules` had nothing to obey and a
+        // this route, so pai-policy's `--rules` had nothing to obey and a
         // kept "no hello" held nothing (#5409, lamp-52e6, 5 Nov).
         if let Some(root) = files.bus_root.as_deref().filter(|_| crate::rules::on()) {
             crate::rules::bus_on(root, socket);
@@ -3011,13 +3011,13 @@ pub fn serve(
             Ok(observer) => {
                 crate::remember::observe_with(observer);
                 eprintln!(
-                    "lamp-voice second: at each conversation's end the memory's observation pass asks {} {} (LAMP_MEMORY_OBSERVE)",
+                    "pai-voice second: at each conversation's end the memory's observation pass asks {} {} (PAI_MEMORY_OBSERVE)",
                     config.lamps_own().hosted.deepseek_model,
                     deepseek_where(&config.lamps_own().hosted)
                 );
             }
             Err(error) => eprintln!(
-                "lamp-voice second: no observation pass, the memory keeps only what it is asked to: {error}"
+                "pai-voice second: no observation pass, the memory keeps only what it is asked to: {error}"
             ),
         }
     }
@@ -3028,17 +3028,17 @@ pub fn serve(
             Ok(summarizer) => {
                 crate::conversation_summary::summarize_with(summarizer);
                 eprintln!(
-                    "lamp-voice second: the exchanges leaving a conversation's view are summarised by {} {}, off the turn's path (LAMP_CONVERSATION_SUMMARY)",
+                    "pai-voice second: the exchanges leaving a conversation's view are summarised by {} {}, off the turn's path (PAI_CONVERSATION_SUMMARY)",
                     config.lamps_own().hosted.deepseek_model,
                     deepseek_where(&config.lamps_own().hosted)
                 );
             }
             Err(error) => eprintln!(
-                "lamp-voice second: no conversation summary, a turn is told only the thread: {error}"
+                "pai-voice second: no conversation summary, a turn is told only the thread: {error}"
             ),
         }
     }
-    // A web search as functions of its own, with LAMP_SECOND_SEARCH:
+    // A web search as functions of its own, with PAI_SECOND_SEARCH:
     // declared beside the lamp's tools and answered here.
     let search = search_for(&config, route, credentials.as_deref())?.map(Arc::new);
     let searched = search
@@ -3057,7 +3057,7 @@ pub fn serve(
         crate::second_provider::net::weather::wall_clock(),
     );
     eprintln!(
-        "lamp-voice second: the model may ask for the weather of any place and day, looked up at Open-Meteo only when it asks and kept {} minutes a place; here is {}",
+        "pai-voice second: the model may ask for the weather of any place and day, looked up at Open-Meteo only when it asks and kept {} minutes a place; here is {}",
         crate::second_provider::net::weather::KEPT_FOR.as_secs() / 60,
         weather
             .here()
@@ -3095,7 +3095,7 @@ pub fn serve(
     let spoken_searched = with_weather_tool(&searched, weather.is_some());
     let spoken_declare: crate::second_provider::net::Declare =
         Arc::new(move || chat_tools(&declared, &spoken_searched, look_by_call));
-    // With `LAMP_NAME_SIGNAL=on`, spoken turns are offered `heard_my_name`
+    // With `PAI_NAME_SIGNAL=on`, spoken turns are offered `heard_my_name`
     // as the Live route's sessions are, and the journal says how long
     // before a line's first sound the model said it heard its name. Texts,
     // which nobody said, are not offered it.
@@ -3104,11 +3104,11 @@ pub fn serve(
     } else {
         spoken_declare
     };
-    // A forget called unasked is held for their yes (`LAMP_FORGET_ASKED`):
+    // A forget called unasked is held for their yes (`PAI_FORGET_ASKED`):
     // the forget functions say so to spoken turns.
     let spoken_declare = with_held_forgets(spoken_declare);
     // The apps running offer their triggers to the model as one function
-    // (`LAMP_APP_TRIGGERS`, #7415): the model judges whether a line means
+    // (`PAI_APP_TRIGGERS`, #7415): the model judges whether a line means
     // one, in any language, even for an exact trigger.
     let app_taker = crate::app_triggers::on()
         .then(|| {
@@ -3166,7 +3166,7 @@ pub fn serve(
         spoken_declare,
     )?;
     // Read here, before `tools` is handed on: a face rename held for its
-    // yes needs names checked and the eyes (`LAMP_NAMES_RENAME_YES`).
+    // yes needs names checked and the eyes (`PAI_NAMES_RENAME_YES`).
     let renames_checked = tools.names_checked && tools.who.is_some();
     // A known face, alone at the lamp, giving another name must call
     // remember_my_face, so the lamp asks before renaming them (#5485).
@@ -3181,7 +3181,7 @@ pub fn serve(
         )
         .map(|(known, bus)| {
             eprintln!(
-                "lamp-voice second: a known face alone at the lamp giving another name must call {} in its first round, which asks before renaming ({})",
+                "pai-voice second: a known face alone at the lamp giving another name must call {} in its first round, which asks before renaming ({})",
                 crate::known_faces::REMEMBER,
                 crate::known_faces::RENAME_ASKED_ENVIRONMENT
             );
@@ -3189,20 +3189,20 @@ pub fn serve(
         });
     // A line that plainly asks the lamp to keep something must call
     // remember, so the lamp never says it kept what it didn't
-    // (`LAMP_MEMORY_KEEP_ASKED`).
+    // (`PAI_MEMORY_KEEP_ASKED`).
     let keep = crate::remember::asked::on().then(|| {
         eprintln!(
-            "lamp-voice second: a line that plainly asks the lamp to keep something must call {} in its first round ({})",
+            "pai-voice second: a line that plainly asks the lamp to keep something must call {} in its first round ({})",
             crate::remember::REMEMBER,
             crate::remember::asked::ENVIRONMENT
         );
         crate::remember::asked::force()
     });
     // A line that plainly asks for a timer or a reminder must call the
-    // function that sets it (`LAMP_SCHEDULE_ASKED`).
+    // function that sets it (`PAI_SCHEDULE_ASKED`).
     let set = crate::tools::schedule_asked::on().then(|| {
         eprintln!(
-            "lamp-voice second: a line that plainly asks for a timer or a reminder must call {} or {} in its first round ({})",
+            "pai-voice second: a line that plainly asks for a timer or a reminder must call {} or {} in its first round ({})",
             crate::tools::schedule_asked::TIMER,
             crate::tools::schedule_asked::REMINDER,
             crate::tools::schedule_asked::ENVIRONMENT
@@ -3210,10 +3210,10 @@ pub fn serve(
         crate::tools::schedule_asked::force()
     });
     // A line that is only a plain question about the person's reminders must
-    // call list_reminders (`LAMP_REMINDERS_ASKED`).
+    // call list_reminders (`PAI_REMINDERS_ASKED`).
     let list = crate::tools::reminders_asked::on().then(|| {
         eprintln!(
-            "lamp-voice second: a line that is only a plain question about the person's reminders must call {} in its first round ({})",
+            "pai-voice second: a line that is only a plain question about the person's reminders must call {} in its first round ({})",
             crate::tools::reminders_asked::LIST,
             crate::tools::reminders_asked::ENVIRONMENT
         );
@@ -3222,10 +3222,10 @@ pub fn serve(
     let set = first_force(set, list);
     // A line that is only a plain ask for a light scene or a light show, or
     // only a plain question about the lamp itself, must call its skill
-    // (`LAMP_SKILL_ASKED`, #5744, #5745).
+    // (`PAI_SKILL_ASKED`, #5744, #5745).
     let skill = crate::tools::skill_asked::on().then(|| {
         eprintln!(
-            "lamp-voice second: a line that plainly asks for a light scene or a light show, or plainly asks about the lamp itself, must call {}, {} or {} in its first round ({})",
+            "pai-voice second: a line that plainly asks for a light scene or a light show, or plainly asks about the lamp itself, must call {}, {} or {} in its first round ({})",
             crate::tools::skill_asked::SCENE,
             crate::tools::skill_asked::SHOW,
             crate::tools::skill_asked::HELP,
@@ -3239,7 +3239,7 @@ pub fn serve(
     let set = first_force(set, skill);
     // A line that plainly asks about something in front of the lamp must
     // call take_a_look, whatever picture the conversation holds already
-    // (`LAMP_LOOK_ASKED_FORCED`): only where the model looks by its call.
+    // (`PAI_LOOK_ASKED_FORCED`): only where the model looks by its call.
     // Whether the request asked now is a person's spoken line: the look's
     // force reads only those (the review's P3 on #9903).
     let look_spoken = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -3247,17 +3247,17 @@ pub fn serve(
     let set = first_force(set, look);
     // A line that plainly asks the lamp to make a skill must call
     // make_skill, so a script skill is never refused in the model's own
-    // words (`LAMP_MAKE_SKILL_ASKED`, #6835 gap 3). Only with make_skill on.
+    // words (`PAI_MAKE_SKILL_ASKED`, #6835 gap 3). Only with make_skill on.
     let make = (crate::tools::make_skill_asked::on() && tools.make_skill).then(|| {
         eprintln!(
-            "lamp-voice second: a line that plainly asks the lamp to make a skill must call {} in its first round ({})",
+            "pai-voice second: a line that plainly asks the lamp to make a skill must call {} in its first round ({})",
             crate::made_skill::MAKE,
             crate::tools::make_skill_asked::ENVIRONMENT
         );
         // A phrase trigger ask is read as one too (#10046).
         if crate::tools::make_skill_asked::trigger_on() {
             eprintln!(
-                "lamp-voice second: a line that opens \"when I say X,\" with a lamp act after it must call {} in its first round ({})",
+                "pai-voice second: a line that opens \"when I say X,\" with a lamp act after it must call {} in its first round ({})",
                 crate::made_skill::MAKE,
                 crate::tools::make_skill_asked::TRIGGER_ENVIRONMENT
             );
@@ -3268,11 +3268,11 @@ pub fn serve(
     // skill's remove asked (#6960), must call make_skill, the call that
     // takes its approve_id and their answer (#6835 gap 2): code decides
     // when, the model what. First of all. A remove is part of make_skill
-    // (`LAMP_MAKE_SKILL`), so the force is on wherever make_skill is; with
+    // (`PAI_MAKE_SKILL`), so the force is on wherever make_skill is; with
     // a skill's tasks off it forces only a remove's answer.
     let task_yes = tools.make_skill.then(|| {
         eprintln!(
-            "lamp-voice second: the line right after a skill's task said back whole, or a made skill's remove asked, must call {} in its first round",
+            "pai-voice second: the line right after a skill's task said back whole, or a made skill's remove asked, must call {} in its first round",
             crate::made_skill::MAKE
         );
         crate::skill_write_yes::approve_force()
@@ -3283,7 +3283,7 @@ pub fn serve(
     let task_yes = first_force(
         tools.make_skill.then(|| {
             eprintln!(
-                "lamp-voice second: a line that takes a make under way back must call {} in its first round (#7912)",
+                "pai-voice second: a line that takes a make under way back must call {} in its first round (#7912)",
                 crate::made_skill::MAKE
             );
             crate::make_skill_local::making_force()
@@ -3291,7 +3291,7 @@ pub fn serve(
         task_yes,
     );
     // The round after a live figure was held must call the lookup its note
-    // names (`LAMP_LIVE_FACT_CHECKED`, #7605).
+    // names (`PAI_LIVE_FACT_CHECKED`, #7605).
     let task_yes = first_force(
         crate::live_fact::force_when(crate::live_fact::on()),
         task_yes,
@@ -3311,7 +3311,7 @@ pub fn serve(
         .filter(|_| crate::agent_tasks::after_news_on())
         .map(|_| {
             eprintln!(
-                "lamp-voice second: the first line after the lamp's news that asks for new work (research, compare, find, plan, write) must call {} in its first round ({})",
+                "pai-voice second: the first line after the lamp's news that asks for new work (research, compare, find, plan, write) must call {} in its first round ({})",
                 crate::agent_tasks::START,
                 crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
             );
@@ -3346,7 +3346,7 @@ pub fn serve(
     // face in view keeps its memory scope (#2176 row 5b).
     // The eyes' faces in view, read beside the known file for that hold;
     // without them nothing can be held, so the hold is off.
-    // With `LAMP_FACE_STICKY` too: a name the eyes hold is read for memory
+    // With `PAI_FACE_STICKY` too: a name the eyes hold is read for memory
     // only with a face in view, so the faces are needed for it.
     let sticky = crate::known_faces::sticky_on();
     let faces_bus = (crate::memory_scope::gap_from_environment().is_some() || sticky)
@@ -3359,16 +3359,16 @@ pub fn serve(
         .and(crate::memory_scope::gap_from_environment());
     match (face_gap, &faces_bus) {
         (Some(gap), Some(_)) if gap == crate::memory_scope::Gap::no_face() => eprintln!(
-            "lamp-voice second: a known face lost with no face in view keeps the conversation's person, told from the conversation only, for up to 30 s with no face and 2 min with nothing said (LAMP_FACE_NO_FACE_HOLD)"
+            "pai-voice second: a known face lost with no face in view keeps the conversation's person, told from the conversation only, for up to 30 s with no face and 2 min with nothing said (PAI_FACE_NO_FACE_HOLD)"
         ),
         (None, None) if crate::memory_scope::gap_from_environment().is_some() => eprintln!(
-            "lamp-voice second: LAMP_FACE_NO_FACE_HOLD is on but there is no bus to read the eyes' faces from, so no face is held"
+            "pai-voice second: PAI_FACE_NO_FACE_HOLD is on but there is no bus to read the eyes' faces from, so no face is held"
         ),
         _ => {}
     }
     if sticky {
         eprintln!(
-            "lamp-voice second: a name the eyes hold, not match, is read and kept as theirs with a face in view, with no forget, correction, rule or yes (LAMP_FACE_STICKY)"
+            "pai-voice second: a name the eyes hold, not match, is read and kept as theirs with a face in view, with no forget, correction, rule or yes (PAI_FACE_STICKY)"
         );
     }
     let face_cache = Arc::new(crate::memory_scope::FaceCache::holding(face_gap));
@@ -3380,15 +3380,15 @@ pub fn serve(
     // Which calls start a said start, for their hold (#7448).
     let said_settings = tools.clone();
     let days = crate::remember::days_from_environment();
-    // A recall's weekly chapters (`LAMP_MEMORY_WEEKLY_CHAPTERS`): the
+    // A recall's weekly chapters (`PAI_MEMORY_WEEKLY_CHAPTERS`): the
     // recall runs here, so this worker reads the switch itself.
     crate::nightly::chapters_from_environment();
     // For what memory holds that fits a turn's words (#2176 row 5c).
     let (hits_socket, hits_who) = (socket.clone(), who.clone());
     // For a reply's don't-know, the person's own kept things
-    // (`LAMP_MEMORY_DONT_KNOW_RECALLS`).
+    // (`PAI_MEMORY_DONT_KNOW_RECALLS`).
     let (dont_know_socket, dont_know_who) = (socket.clone(), who.clone());
-    // Told after the character with `LAMP_TASKS_ASKED=on`, as the Live route is (#854).
+    // Told after the character with `PAI_TASKS_ASKED=on`, as the Live route is (#854).
     let tasks = tools.tasks.clone();
     // What a Live session is told of the moment, with `--session-fact` and
     // `--room-facts`: the room as Gemini's worker publishes it.
@@ -3406,7 +3406,7 @@ pub fn serve(
         .filter(|_| files.health_facts)
         .and_then(|root| pai_bus::Bus::new(root).ok())
         .map(|bus| crate::health_told::watch(bus, crate::health_told::READ_EVERY));
-    // With `LAMP_LIGHT_TOLD=on`, the light as the ring says it shows it on
+    // With `PAI_LIGHT_TOLD=on`, the light as the ring says it shows it on
     // `light/state`, read from the bus's kept latest value as each turn's
     // message is made, never waited on (lamp-52e6 at 9928, 4 Nov: "what
     // colour is the light?" guessed "White" while it was warm).
@@ -3417,7 +3417,7 @@ pub fn serve(
                 .as_deref()
                 .and_then(|root| pai_bus::Bus::new(root).ok());
             eprintln!(
-                "lamp-voice second: {} ({})",
+                "pai-voice second: {} ({})",
                 if bus.is_some() {
                     "each turn is told the light as light/state says it now"
                 } else {
@@ -3428,7 +3428,7 @@ pub fn serve(
             bus
         })
         .flatten();
-    // What the lamp knows of the room now (#9152 step 2), from `lamp-world`'s
+    // What the lamp knows of the room now (#9152 step 2), from `pai-world`'s
     // kept `world/state`, read as each turn's message is made, never waited
     // on: counts and states only.
     let world_bus = files
@@ -3436,7 +3436,7 @@ pub fn serve(
         .as_deref()
         .and_then(|root| pai_bus::Bus::new(root).ok());
     if world_bus.is_none() {
-        eprintln!("lamp-voice second: there is no bus to read the room from, so it is never told");
+        eprintln!("pai-voice second: there is no bus to read the room from, so it is never told");
     }
     // What the texts' task is built from, kept before the spoken turns take
     // their own (`texts_task`).
@@ -3446,7 +3446,7 @@ pub fn serve(
     let [character, forget_character] = [character, forget_character].map(|character| {
         let character = spoken_character(&character, look_by_call, tools.memory.is_some());
         // Nothing said beside a call the acting part answers at once
-        // (`LAMP_SECOND_SAY_WITH_CALL`, #2135).
+        // (`PAI_SECOND_SAY_WITH_CALL`, #2135).
         let character = quiet_with_calls(character, says_at_once(crate::language::at_start()));
         if speech_tags {
             format!("{character}{}", crate::second_provider::speech_tags::NOTE)
@@ -3457,7 +3457,7 @@ pub fn serve(
     let reopen_quiet = days;
     if reopen_quiet {
         eprintln!(
-            "lamp-voice second: after ten quiet minutes the next turn asks the memory's note again"
+            "pai-voice second: after ten quiet minutes the next turn asks the memory's note again"
         );
     }
     // One for the turn's notes and memory's hits alike, so both see the
@@ -3481,7 +3481,7 @@ pub fn serve(
         .as_deref()
         .and_then(|root| pai_bus::Bus::new(root).ok());
     // The typed name, told only to the owner's line, with
-    // LAMP_PERSON_NAME_OWNER_ONLY=on (#2602): out of the character, and
+    // PAI_PERSON_NAME_OWNER_ONLY=on (#2602): out of the character, and
     // judged each turn on its own person and the faces in view. Keyed on
     // the switch and the file's path, not on a name there at start: the
     // name is read for each reply, so one typed again in the app after a
@@ -3498,14 +3498,14 @@ pub fn serve(
         .and_then(|root| pai_bus::Bus::new(root).ok());
     match (setup_named, &setup_bus) {
         (true, Some(_)) => eprintln!(
-            "lamp-voice second: the typed name is told only to the owner's own known face (LAMP_PERSON_NAME_OWNER_ONLY)"
+            "pai-voice second: the typed name is told only to the owner's own known face (PAI_PERSON_NAME_OWNER_ONLY)"
         ),
         (true, None) => eprintln!(
-            "lamp-voice second: LAMP_PERSON_NAME_OWNER_ONLY is on but there is no bus to read the faces from, so the typed name is never told"
+            "pai-voice second: PAI_PERSON_NAME_OWNER_ONLY is on but there is no bus to read the faces from, so the typed name is never told"
         ),
         _ => {}
     }
-    // The owner named by default in a reply (`LAMP_PERSON_NAME_BY_DEFAULT`,
+    // The owner named by default in a reply (`PAI_PERSON_NAME_BY_DEFAULT`,
     // #3884): unless the faces in view, the eyes' known file or another
     // voice in the conversation (the rule's own sign, below) say someone
     // else is there now.
@@ -3531,7 +3531,7 @@ pub fn serve(
                 crate::known_faces::keep_faces_counted(bus);
             }
             eprintln!(
-                "lamp-voice second: a reply is told the person speaking is most likely the one who set the lamp up, unless someone else is seen or heard now; nothing personal is kept on it (LAMP_PERSON_NAME_BY_DEFAULT; their name {})",
+                "pai-voice second: a reply is told the person speaking is most likely the one who set the lamp up, unless someone else is seen or heard now; nothing personal is kept on it (PAI_PERSON_NAME_BY_DEFAULT; their name {})",
                 if typed.is_some() {
                     "typed at setup; a face kept under it, or under the name who_you_are saved with it, is theirs"
                 } else {
@@ -3548,11 +3548,11 @@ pub fn serve(
     // with them alone in view (`crate::services`): the owner and the faces
     // counted, whatever the by-default name's switch.
     // The worker is told the services by their folder (`--services-dir`),
-    // never by `LAMP_SERVICES`, which isn't in its environment.
+    // never by `PAI_SERVICES`, which isn't in its environment.
     let services_on = tools.services.is_some();
     let services_folder = tools.services.clone();
     // A made skill's sends told at the next heard line (#6066), with
-    // `LAMP_SKILL_WRITES=on` and the services' folder.
+    // `PAI_SKILL_WRITES=on` and the services' folder.
     if let Some(folder) = services_folder.clone() {
         crate::skill_writes_told::start(folder, std::path::Path::new(crate::made_skill::DIRECTORY));
     }
@@ -3568,19 +3568,19 @@ pub fn serve(
     }
     // An installed app's facts (`apps/remember`, #7415 C166): kept for the
     // owner, by their memory ids with the face's first, with the bus and memory;
-    // nothing comes unless lamp-control's `LAMP_APP_REMEMBER` is on. The
+    // nothing comes unless pai-control's `PAI_APP_REMEMBER` is on. The
     // owner kept fresh as above (once a process).
     if let (Some(root), Some(memory)) = (files.bus_root.as_deref(), socket.clone()) {
         crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
         crate::app_remember::start(root, memory, crate::app_remember::owners_face_first);
     }
     // An installed app's live context line (`apps/context`, #7415): set or
-    // cleared in this process's RAM as lamp-control tells it; nothing reads
-    // the bus unless `LAMP_APP_MEMORY` is on.
+    // cleared in this process's RAM as pai-control tells it; nothing reads
+    // the bus unless `PAI_APP_MEMORY` is on.
     if let Some(root) = files.bus_root.as_deref() {
         crate::app_context::start_telling(root);
     }
-    // A photo from the owner's app (`LAMP_ATTACHMENTS`, #7659): listened
+    // A photo from the owner's app (`PAI_ATTACHMENTS`, #7659): listened
     // for on the bus, and given to the owner's next line; the owner kept
     // fresh, off any reply's path, to know whose line it is.
     if crate::attachments::on()
@@ -3589,7 +3589,7 @@ pub fn serve(
         crate::attachments::start(root);
         crate::known_faces::keep_owner_fresh(owner_file.clone(), owner_faces.clone());
     }
-    // The lamp's own lines in the owner's scope (`LAMP_LAMP_LINES_OWNER`,
+    // The lamp's own lines in the owner's scope (`PAI_LAMP_LINES_OWNER`,
     // #9373): the owner kept fresh, off any reply's path, to know whose
     // they are.
     if crate::lamp_lines_owner::on() {
@@ -3660,13 +3660,13 @@ pub fn serve(
                     let name = name.as_str();
                     let faces = bus
                         .as_ref()
-                        // With LAMP_FACE_STICKY, near faces only: a tiny
+                        // With PAI_FACE_STICKY, near faces only: a tiny
                         // face far behind is no one at the lamp.
                         .and_then(|_| {
                             crate::known_faces::faces_for_name(crate::known_faces::sticky_on())
                         });
                     // A name the eyes hold, not match, is never the owner
-                    // present (`LAMP_FACE_STICKY`, the sticky plan's rule).
+                    // present (`PAI_FACE_STICKY`, the sticky plan's rule).
                     let known_now = who
                         .as_deref()
                         .filter(|path| {
@@ -3676,7 +3676,7 @@ pub fn serve(
                         .and_then(crate::known_faces::known_lately);
                     let another = another_voice_told.load(std::sync::atomic::Ordering::Acquire);
                     // A face not at the desk seen speaking: a far guest who
-                    // is the only voice (`LAMP_FACES_AT_DESK_ONLY`).
+                    // is the only voice (`PAI_FACES_AT_DESK_ONLY`).
                     let speaking_not_at_desk = bus.is_some()
                         && crate::known_faces::spoke_not_at_desk_lately();
                     match crate::person::someone_else_by_ids(
@@ -3690,7 +3690,7 @@ pub fn serve(
                     {
                         Some(why) => {
                             // The faces' sizes of the look that counted
-                            // (`LAMP_FACES_AT_DESK_ONLY`): sizes only.
+                            // (`PAI_FACES_AT_DESK_ONLY`): sizes only.
                             // Only with the switch on or a face dropped:
                             // off, the line reads as before.
                             let sizes = crate::known_faces::most_faces_lately_told();
@@ -3703,7 +3703,7 @@ pub fn serve(
                                 String::new()
                             };
                             eprintln!(
-                                "lamp-voice second: the owner is not named by default: {why}{sizes}; their name is taken out of the conversation's earlier lines (LAMP_PERSON_NAME_BY_DEFAULT)"
+                                "pai-voice second: the owner is not named by default: {why}{sizes}; their name is taken out of the conversation's earlier lines (PAI_PERSON_NAME_BY_DEFAULT)"
                             );
                             withheld = Some(name.to_owned());
                             format!("\n\n{}", crate::person::HELD_BACK_NOTE)
@@ -3713,7 +3713,7 @@ pub fn serve(
                             // the reply was told it (lamp-29e7, 29 Oct, #4118),
                             // and where it came from and why (B5186).
                             eprintln!(
-                                "lamp-voice second: the owner is named by default to this reply: {}, their name {} (LAMP_PERSON_NAME_BY_DEFAULT)",
+                                "pai-voice second: the owner is named by default to this reply: {}, their name {} (PAI_PERSON_NAME_BY_DEFAULT)",
                                 crate::person::named_by_default_because_ids(
                                     &owners,
                                     known_now.as_deref()
@@ -3735,7 +3735,7 @@ pub fn serve(
                 + &crate::light_told::fact(light_bus.as_ref())
                 + &crate::world_told::fact(world_bus.as_ref())
                 // Only the line's own person, the face seen speaking it under
-                // LAMP_PERSON_SCOPE_SEEN ([`known_person_for`]): never
+                // PAI_PERSON_SCOPE_SEEN ([`known_person_for`]): never
                 // `line`'s alone-in-view name (`ScopeLease::named_for_reply`),
                 // which #4090 and #4132 give the owner alone, through the
                 // typed name (the readers' HOLDs on #4158: a silent known
@@ -3758,7 +3758,7 @@ pub fn serve(
             // other turn the role names of the known faces in view now,
             // never whose, and nothing while a name is held back above
             // (Jarvis's P1-1 on #5545), right after the self-description
-            // (`LAMP_MEMORY_ROLE`): from what their session's open read, no
+            // (`PAI_MEMORY_ROLE`): from what their session's open read, no
             // request here. Off, nothing.
             let role = if crate::remember::role::on() {
                 let in_view: Vec<String> = who
@@ -3805,29 +3805,29 @@ pub fn serve(
         .filter(|_| files.staff_note)
         .map(staff_noting);
     // The owner's place from the app, told only beside words that need a
-    // place, with LAMP_OWNER_PLACE=on (#4333).
+    // place, with PAI_OWNER_PLACE=on (#4333).
     let owner_place = crate::owner_place::on_from_environment().then(|| {
         eprintln!(
-            "lamp-voice second: a spoken line that needs a place is told the owner's place from the app, when one is kept; no other line is (LAMP_OWNER_PLACE)"
+            "pai-voice second: a spoken line that needs a place is told the owner's place from the app, when one is kept; no other line is (PAI_OWNER_PLACE)"
         );
         place_noting(std::path::PathBuf::from(pai_msgs::owner_place::FILE))
     });
     // What the owner linked in the app's Connectors, told beside the
-    // owner's own line, with LAMP_SERVICES_TOLD=on and the services' folder
-    // (#5523): known from `lamp-services` as each line begins, never waited.
+    // owner's own line, with PAI_SERVICES_TOLD=on and the services' folder
+    // (#5523): known from `pai-services` as each line begins, never waited.
     let linked_told = services_folder
         .clone()
         .filter(|_| crate::services_told::on_from_environment())
         .map(|folder| {
             eprintln!(
-                "lamp-voice second: the owner's spoken line is told what is linked in the app's Connectors, when anything is; no other line is (LAMP_SERVICES_TOLD)"
+                "pai-voice second: the owner's spoken line is told what is linked in the app's Connectors, when anything is; no other line is (PAI_SERVICES_TOLD)"
             );
             crate::services::Linked::new(folder)
         });
     // Whether work can be handed over: the after-news note's wiring reads it (#8701).
     let has_tasks = tools.tasks.is_some();
-    // Whether the model is offered `stop_agent_task` (`LAMP_TASKS_STOP` or
-    // `LAMP_TASKS_NOW`, #8995): a spoken stop naming the agent's work is its
+    // Whether the model is offered `stop_agent_task` (`PAI_TASKS_STOP` or
+    // `PAI_TASKS_NOW`, #8995): a spoken stop naming the agent's work is its
     // only then (#8996).
     let task_stops = tools.tasks.as_ref().is_some_and(|place| place.stops());
     let waiting_place = tools.tasks.clone();
@@ -3843,13 +3843,13 @@ pub fn serve(
     let reads_back_by_words = tools.make_skill;
     // A skill the heard words plainly ask for by its name, called in code
     // as round 1 with the skills as they are offered now (#6772): with a
-    // skills' folder and `LAMP_SKILL_NAMED=on`. The start says it once.
+    // skills' folder and `PAI_SKILL_NAMED=on`. The start says it once.
     let tools_for_asks = tools.clone();
     let skills_named = (crate::skill_named::on()
         && !crate::tools::every_skills_folder(&tools).is_empty())
     .then(|| {
         eprintln!(
-            "lamp-voice second: a spoken line that plainly asks for an installed skill by its name calls it in round 1, in code ({})",
+            "pai-voice second: a spoken line that plainly asks for an installed skill by its name calls it in round 1, in code ({})",
             crate::skill_named::ENVIRONMENT
         );
         tools.clone()
@@ -3874,7 +3874,7 @@ pub fn serve(
         app_help.is_some(),
     );
     // A held line's `reports_stop` is done, its answer kept held, as on the
-    // Live route (`crate::attention::DONE_THOUGH_HELD`), with LAMP_REPORTS=on.
+    // Live route (`crate::attention::DONE_THOUGH_HELD`), with PAI_REPORTS=on.
     let though_held = tools.reports_stop;
     let remember_speaker = tools.remember_speaker;
     // The weather's call is answered before any of these, as the search's
@@ -3918,7 +3918,7 @@ pub fn serve(
     let system: crate::second_provider::System = Arc::new(system);
     // The relay's routes, asked on the runtime below (#2882).
     let routes_task = net.routes_task();
-    // Forgets reach the account's history (`LAMP_HISTORY_FORGET`, #7771).
+    // Forgets reach the account's history (`PAI_HISTORY_FORGET`, #7771).
     let history_forget_task = net.history_forget_task();
     crate::cut_in_told::marking_cut_answers(files.cut_in_told);
     let mut engine = Engine::new(
@@ -3942,14 +3942,14 @@ pub fn serve(
     .announcing(!route.only_voice)
     .saying_reminders(reminders)
     // A plain due reminder said as the lamp's own line, with no chat asked
-    // (`LAMP_REMINDER_SAID_FIXED=on`, #9784).
+    // (`PAI_REMINDER_SAID_FIXED=on`, #9784).
     // Words cut short in talk between people are never answered in a held
     // line's place (#3945).
     .letting_go_cut_words_said_to_a_person(true);
     if let Some(ahead) = note_ahead {
         engine = engine.asking_the_note_ahead(ahead.told_as());
     }
-    // The air, with `LAMP_AIR_FACTS=on` and the bus (#1712's map, item 6).
+    // The air, with `PAI_AIR_FACTS=on` and the bus (#1712's map, item 6).
     let air = files
         .air_facts
         .then(|| {
@@ -3982,7 +3982,7 @@ pub fn serve(
             if let Ok(mut air) = said.lock() {
                 air.told(at_us);
                 eprintln!(
-                    "lamp-voice second: the Stuffy air skill's line was said: the air's note counts as told"
+                    "pai-voice second: the Stuffy air skill's line was said: the air's note counts as told"
                 );
             }
         }));
@@ -4000,10 +4000,10 @@ pub fn serve(
         engine = engine.telling_what_is_linked(linked_noting(linked));
     }
     // The owner's recent service records, told beside the owner's own line
-    // (`LAMP_SERVICE_RECORDS_TOLD=on`, with `LAMP_SERVICE_RECORDS=on`).
+    // (`PAI_SERVICE_RECORDS_TOLD=on`, with `PAI_SERVICE_RECORDS=on`).
     if crate::service_records::told::on() {
         eprintln!(
-            "lamp-voice second: the owner's spoken line is told their recent service records, the status only when someone else may be here; no other line is (LAMP_SERVICE_RECORDS_TOLD)"
+            "pai-voice second: the owner's spoken line is told their recent service records, the status only when someone else may be here; no other line is (PAI_SERVICE_RECORDS_TOLD)"
         );
         engine = engine.telling_service_records(records_noting());
         // After a start the voice holds none: the owner's are asked of the
@@ -4015,10 +4015,10 @@ pub fn serve(
         }
     }
     // The owner's app-paired computers' daily notes counts (C157,
-    // `LAMP_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
+    // `PAI_SERVICE_RECORDS_SDK=on`): a thread of its own; off, nothing.
     crate::service_records::sdk_counts::start();
     // What memory holds that may fit a spoken turn's words (#2176 row 5c,
-    // `LAMP_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
+    // `PAI_SECOND_MEMORY_HITS=on`, Days only, on in the product since the
     // memory owner's call of 4 Nov): searched within `HITS_WITHIN` and told
     // as notes, never as sources. With each turn's own scope, the
     // face seen speaking it first, else the known face in view with no face
@@ -4027,19 +4027,19 @@ pub fn serve(
     match (crate::remember::hits_on(), hits_socket) {
         (true, Some(socket)) if days => {
             eprintln!(
-                "lamp-voice second: each spoken turn is told what memory holds that may fit its words ({})",
+                "pai-voice second: each spoken turn is told what memory holds that may fit its words ({})",
                 crate::remember::HITS_ENVIRONMENT
             );
             if crate::remember::hits_told_on() {
                 eprintln!(
-                    "lamp-voice second: each spoken turn's hits also tell up to {} lines said in the last {} days, theirs and then the room's, after the kept things ({})",
+                    "pai-voice second: each spoken turn's hits also tell up to {} lines said in the last {} days, theirs and then the room's, after the kept things ({})",
                     crate::remember::HITS_JOURNAL,
                     crate::remember::HITS_TOLD_DAYS,
                     crate::remember::HITS_TOLD_ENVIRONMENT
                 );
             } else if crate::remember::hits_journal_on() {
                 eprintln!(
-                    "lamp-voice second: each spoken turn's hits also tell up to {} lines of the same scope's journal of the last {} days, after the kept things ({})",
+                    "pai-voice second: each spoken turn's hits also tell up to {} lines of the same scope's journal of the last {} days, after the kept things ({})",
                     crate::remember::HITS_JOURNAL,
                     crate::remember::HITS_JOURNAL_DAYS,
                     crate::remember::HITS_JOURNAL_ENVIRONMENT
@@ -4047,13 +4047,13 @@ pub fn serve(
             }
             if crate::remember::about_me_told_on() && crate::remember::about_me_narrow_on() {
                 eprintln!(
-                    "lamp-voice second: a placed asker's ask about themself as a whole is told their own summary and up to six kept things, preferences and profile lines, before the search ({}, {})",
+                    "pai-voice second: a placed asker's ask about themself as a whole is told their own summary and up to six kept things, preferences and profile lines, before the search ({}, {})",
                     crate::remember::ABOUT_ME_TOLD_ENVIRONMENT,
                     crate::remember::ABOUT_ME_NARROW_ENVIRONMENT
                 );
             } else if crate::remember::about_me_told_on() {
                 eprintln!(
-                    "lamp-voice second: a placed asker's ask about themself is told their own summary and up to six kept things, preferences and profile lines, in place of the search ({})",
+                    "pai-voice second: a placed asker's ask about themself is told their own summary and up to six kept things, preferences and profile lines, in place of the search ({})",
                     crate::remember::ABOUT_ME_TOLD_ENVIRONMENT
                 );
             }
@@ -4063,7 +4063,7 @@ pub fn serve(
                 let (person, path) =
                     hits_whose_by(request, lease, &hits_sessions, who.as_deref(), started)?;
                 // An unplaced asker in a sole enrolled owner's room is told
-                // the owner's kept things (`LAMP_MEMORY_UNPLACED_SOLE_OWNER`).
+                // the owner's kept things (`PAI_MEMORY_UNPLACED_SOLE_OWNER`).
                 let person =
                     person.or_else(|| crate::remember::sole_owner::asker(None, Some(request)));
                 let now_unix_ms = std::time::SystemTime::now()
@@ -4071,7 +4071,7 @@ pub fn serve(
                     .map_or(0, |since| since.as_millis() as u64);
                 // The lamp's own zone, as memory's other notes read the day
                 // (#820): each moment at its own offset. With
-                // `LAMP_MEMORY_HITS_JOURNAL` (#9390), the same scope's
+                // `PAI_MEMORY_HITS_JOURNAL` (#9390), the same scope's
                 // journal of the last week after the kept things.
                 let (note, journal, ids) = crate::remember::turn_hits_told(
                     &socket,
@@ -4082,7 +4082,7 @@ pub fn serve(
                 );
                 // What was told, counted, never said (#2510 take 1 c).
                 eprintln!(
-                    "lamp-voice second: {}{}",
+                    "pai-voice second: {}{}",
                     crate::remember::hits_journal_line(
                         request,
                         note.as_ref().map(|(_, count)| *count),
@@ -4096,22 +4096,22 @@ pub fn serve(
                 );
                 // The entry ids told, never text (kit strict scoring).
                 eprintln!(
-                    "lamp-voice second: {}",
+                    "pai-voice second: {}",
                     crate::remember::told_ids_text(request, &ids)
                 );
                 note.map(|(note, _)| note)
             }));
         }
         (true, _) => eprintln!(
-            "lamp-voice second: memory isn't told on each turn: {} needs the Days memory",
+            "pai-voice second: memory isn't told on each turn: {} needs the Days memory",
             crate::remember::HITS_ENVIRONMENT
         ),
         (false, _) => {}
     }
     // A reply that opens with a don't-know on a line about the person
-    // (`LAMP_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
+    // (`PAI_MEMORY_DONT_KNOW_RECALLS`, task C57, Days only): their own kept
     // things that share the line's words, read as memory's hits read them
-    // and within the same bound (with `LAMP_MEMORY_HITS_TOLD`, the reply's
+    // and within the same bound (with `PAI_MEMORY_HITS_TOLD`, the reply's
     // first sentence held up to 120 ms: 60 kept + 60 their own search, no
     // room's, #9390), only when the request's own scope names a
     // person ([`dont_know_whose`]). Never the room's, and never by the face
@@ -4119,7 +4119,7 @@ pub fn serve(
     match (crate::dont_know::on(), dont_know_socket) {
         (true, Some(socket)) if days => {
             eprintln!(
-                "lamp-voice second: a reply that opens with a don't-know about the person recalls their kept things first ({})",
+                "pai-voice second: a reply that opens with a don't-know about the person recalls their kept things first ({})",
                 crate::dont_know::ENVIRONMENT
             );
             let who = dont_know_who;
@@ -4130,7 +4130,7 @@ pub fn serve(
                 let now_unix_ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as u64);
-                // With `LAMP_MEMORY_HITS_TOLD` (#9390), what they told
+                // With `PAI_MEMORY_HITS_TOLD` (#9390), what they told
                 // too, their own scope only.
                 let (note, told) = crate::remember::dont_know_note(
                     &socket,
@@ -4143,7 +4143,7 @@ pub fn serve(
                 // per-path turn counts (#2510 take 1 c).
                 let count = note.as_ref().map(|(_, count)| *count).unwrap_or_default();
                 eprintln!(
-                    "lamp-voice second: request {request}: memory searched for a don't-know in {} ms (theirs) told={} bytes_told={}{} ({})",
+                    "pai-voice second: request {request}: memory searched for a don't-know in {} ms (theirs) told={} bytes_told={}{} ({})",
                     started.elapsed().as_millis(),
                     count.told,
                     count.bytes,
@@ -4154,18 +4154,18 @@ pub fn serve(
             }));
         }
         (true, _) => eprintln!(
-            "lamp-voice second: a don't-know recalls nothing: {} needs the Days memory",
+            "pai-voice second: a don't-know recalls nothing: {} needs the Days memory",
             crate::dont_know::ENVIRONMENT
         ),
         (false, _) => {}
     }
     // A dated follow-up the session was offered, asked about in its first
     // turn's own instructions when that line only greets
-    // (`LAMP_MEMORY_EVENTS`, the first builder on #2805, 22 Oct 20:28, and
+    // (`PAI_MEMORY_EVENTS`, the first builder on #2805, 22 Oct 20:28, and
     // on #2602, 22 Oct 22:17): whose the turn is, as memory's hits read it.
     if crate::remember::events_on() {
         eprintln!(
-            "lamp-voice second: a session that opens with only a greeting from someone offered a dated follow-up is told to ask about it now; one that opens with a request takes the offer back ({})",
+            "pai-voice second: a session that opens with only a greeting from someone offered a dated follow-up is told to ask about it now; one that opens with a request takes the offer back ({})",
             crate::remember::EVENTS_ENVIRONMENT
         );
         engine = engine.asking_after_events(
@@ -4182,7 +4182,7 @@ pub fn serve(
             Arc::new(crate::remember::event_withheld),
         );
     }
-    // Seeing someone speak (`LAMP_SECOND_SPEAKING_FACE=on`, the first
+    // Seeing someone speak (`PAI_SECOND_SPEAKING_FACE=on`, the first
     // builder on #1722, 00:08): the eyes' faces, read every 100 ms on their
     // own thread, say whose a line is when another face spoke it. Only with
     // the memory's known file, the bus and the scoped context, which tells
@@ -4196,7 +4196,7 @@ pub fn serve(
         crate::speaking_faces::from_environment(),
     );
     engine = engine_seeing;
-    // One session person per conversation (`LAMP_SESSION_PERSON`): beside
+    // One session person per conversation (`PAI_SESSION_PERSON`): beside
     // the eyes seeing who speaks, which it needs.
     engine = engine.keeping_session_person(
         pai_env::var(SESSION_PERSON_ENVIRONMENT).is_ok_and(|value| value == "on"),
@@ -4221,7 +4221,7 @@ pub fn serve(
         // of 9 Nov): its keep written at once, not held for a yes.
         engine = engine.reading_carried(true);
     }
-    // Where the eyes read speaking (`LAMP_EYES_SPEAKING=on`, #2377): a held
+    // Where the eyes read speaking (`PAI_EYES_SPEAKING=on`, #2377): a held
     // forget's yes counts only from the held person's face seen saying it.
     // The faces seeing who speaks reads, when it is on, or else its own
     // reader, which reads the eyes' faces every 100 ms while this worker
@@ -4243,12 +4243,12 @@ pub fn serve(
                 Some(eyes) => {
                     enrollment_eyes = Some(eyes.clone());
                     eprintln!(
-                        "lamp-voice second: a held forget's yes counts only from their face seen saying it (LAMP_EYES_SPEAKING)"
+                        "pai-voice second: a held forget's yes counts only from their face seen saying it (PAI_EYES_SPEAKING)"
                     );
                     engine = engine.confirming_forgets_by_sight(eyes, known.clone());
                 }
                 None => eprintln!(
-                    "lamp-voice second: held forgets: the speaking check is off (the bus can't be opened); a plain yes runs as before"
+                    "pai-voice second: held forgets: the speaking check is off (the bus can't be opened); a plain yes runs as before"
                 ),
             }
             reader
@@ -4256,7 +4256,7 @@ pub fn serve(
         (known, root) => {
             if crate::speaking_faces::eyes_from_environment() {
                 eprintln!(
-                    "lamp-voice second: held forgets: the speaking check is off ({}); a plain yes runs as before",
+                    "pai-voice second: held forgets: the speaking check is off ({}); a plain yes runs as before",
                     match (known.is_some(), root.is_some()) {
                         (false, false) => "no bus, no known faces file",
                         (false, true) => "no known faces file",
@@ -4283,7 +4283,7 @@ pub fn serve(
         None
     };
     // A wordless cut-in no face was seen speaking is not asked who spoke
-    // (`LAMP_SAID_TO_ME=on`, #7442): the faces read above, or a
+    // (`PAI_SAID_TO_ME=on`, #7442): the faces read above, or a
     // reader of its own.
     let said_to_me_on = crate::said_to_me::on();
     let mut wordless_eyes = enrollment_eyes.clone().filter(|_| said_to_me_on);
@@ -4298,7 +4298,7 @@ pub fn serve(
         None
     };
     // A name confirmed this session reused for the same near face's save
-    // (`LAMP_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov): the faces read
+    // (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov): the faces read
     // above, or a reader of its own.
     let _track_reader = if crate::known_faces::face_question_not_ask_on() {
         let mut reader = None;
@@ -4314,7 +4314,7 @@ pub fn serve(
             });
         if eyes.is_none() {
             eprintln!(
-                "lamp-voice second: a confirmed name is not reused for a face save: no faces to read (LAMP_FACE_QUESTION_NOT_ASK)"
+                "pai-voice second: a confirmed name is not reused for a face save: no faces to read (PAI_FACE_QUESTION_NOT_ASK)"
             );
         }
         crate::known_faces::sees_tracks_with(eyes);
@@ -4330,7 +4330,7 @@ pub fn serve(
                 return;
             };
             eprintln!(
-                "lamp-voice second: request {request}: a search begins from the words heard ({} characters)",
+                "pai-voice second: request {request}: a search begins from the words heard ({} characters)",
                 query.chars().count()
             );
             let search = search.clone();
@@ -4357,36 +4357,36 @@ pub fn serve(
     if !agent && look_by_call {
         engine = engine.looking_by_call();
         // The look's force reads only a person's spoken line
-        // (`LAMP_LOOK_ASKED_FORCED`).
+        // (`PAI_LOOK_ASKED_FORCED`).
         if crate::look_asked::on() {
             engine = engine.telling_spoken_turns(look_spoken.clone());
         }
         // What the person asked and told it goes beside the look's picture
-        // (`LAMP_LOOK_TOLD`), and the look is kept with its question in the
-        // asker's scope (`LAMP_LOOK_KEPT_WITH_ASK`).
+        // (`PAI_LOOK_TOLD`), and the look is kept with its question in the
+        // asker's scope (`PAI_LOOK_KEPT_WITH_ASK`).
         if crate::look_told::told_on() {
             eprintln!(
-                "lamp-voice second: a look is told beside its picture what they asked and told about it, with memory's hits for it (LAMP_LOOK_TOLD)"
+                "pai-voice second: a look is told beside its picture what they asked and told about it, with memory's hits for it (PAI_LOOK_TOLD)"
             );
             engine = engine.telling_looks_what_was_said(true);
         }
         if crate::look_told::kept_on() {
             eprintln!(
-                "lamp-voice second: a look goes on from the turn that asked it, kept with its question in the asker's scope (LAMP_LOOK_KEPT_WITH_ASK)"
+                "pai-voice second: a look goes on from the turn that asked it, kept with its question in the asker's scope (PAI_LOOK_KEPT_WITH_ASK)"
             );
             engine = engine.keeping_looks_with_their_ask(true);
         }
         // Nothing the model writes after its "Let me look." is said before
-        // the picture (`LAMP_LOOK_BEFORE_WORDS`, lamp-6baf's look run of
+        // the picture (`PAI_LOOK_BEFORE_WORDS`, lamp-6baf's look run of
         // 4 Dec: 12 of 76 described a picture not yet taken).
         if crate::look_first::on(pai_env::var(crate::look_first::ENVIRONMENT).ok().as_deref()) {
             eprintln!(
-                "lamp-voice second: once an answer says it will look, nothing more of its round is said before the picture, and the round ends in the look (LAMP_LOOK_BEFORE_WORDS)"
+                "pai-voice second: once an answer says it will look, nothing more of its round is said before the picture, and the round ends in the look (PAI_LOOK_BEFORE_WORDS)"
             );
             engine = engine.looking_before_words(true);
         }
         // The look's phrase said as the round the look's force makes call
-        // it is asked, not after the call (`LAMP_LOOK_SAYS_AT_ONCE`,
+        // it is asked, not after the call (`PAI_LOOK_SAYS_AT_ONCE`,
         // lamp-6baf's look runs of 11 Dec: first sound p50 4.2 s after the
         // question, the phrase waiting 1.6 s on the model's round).
         let says_at_once = crate::look_at_once::on(
@@ -4396,7 +4396,7 @@ pub fn serve(
         );
         if crate::look_at_once::wanted(says_at_once, crate::look_asked::on(), look_by_call) {
             eprintln!(
-                "lamp-voice second: a spoken line the look's force makes call {} hears \"{}\" as its round is asked, not after the call ({})",
+                "pai-voice second: a spoken line the look's force makes call {} hears \"{}\" as its round is asked, not after the call ({})",
                 crate::second_provider::LOOK_CALL,
                 crate::second_provider::LOOKING,
                 crate::look_at_once::ENVIRONMENT
@@ -4404,41 +4404,41 @@ pub fn serve(
             engine = engine.saying_looks_at_once(true);
         } else if says_at_once {
             eprintln!(
-                "lamp-voice second: {} does nothing without {}",
+                "pai-voice second: {} does nothing without {}",
                 crate::look_at_once::ENVIRONMENT,
                 crate::look_asked::ENVIRONMENT
             );
         }
         if crate::sight::look_outlasts_wordless_on() {
             eprintln!(
-                "lamp-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (LAMP_LOOK_OUTLASTS_WORDLESS)"
+                "pai-voice second: a look asked before a newer line began is parked, not let go, until that line shows whether anyone spoke (PAI_LOOK_OUTLASTS_WORDLESS)"
             );
             engine = engine.parking_looks_for_wordless_lines(true);
             if crate::sight::look_answer_outlasts_on() {
                 eprintln!(
-                    "lamp-voice second: a look turn a newer line cuts while it is answered parks its ask and its picture's note, to go on only if the coordinator sends that look's turn again (LAMP_LOOK_ANSWER_OUTLASTS)"
+                    "pai-voice second: a look turn a newer line cuts while it is answered parks its ask and its picture's note, to go on only if the coordinator sends that look's turn again (PAI_LOOK_ANSWER_OUTLASTS)"
                 );
                 engine = engine.parking_cut_look_answers(true);
             }
         } else if crate::sight::look_answer_outlasts_on() {
             eprintln!(
-                "lamp-voice second: LAMP_LOOK_ANSWER_OUTLASTS does nothing without LAMP_LOOK_OUTLASTS_WORDLESS"
+                "pai-voice second: PAI_LOOK_ANSWER_OUTLASTS does nothing without PAI_LOOK_OUTLASTS_WORDLESS"
             );
         }
         if crate::look_told::cant_tell_on() {
             eprintln!(
-                "lamp-voice second: the route's own look names a thing only when it sees enough of it to be sure, says first what it can't make out, or only what they told it may be (LAMP_LOOK_SAYS_CANT_TELL)"
+                "pai-voice second: the route's own look names a thing only when it sees enough of it to be sure, says first what it can't make out, or only what they told it may be (PAI_LOOK_SAYS_CANT_TELL)"
             );
             engine = engine.saying_cant_tell_on_looks(true);
         }
     }
     // A skill's answer that asks for a look takes the turn's full look, as
-    // on the Live route (`LAMP_SECOND_SKILL_LOOK=on`, #941): only where the
+    // on the Live route (`PAI_SECOND_SKILL_LOOK=on`, #941): only where the
     // model can look at all.
     let skill_look = pai_env::var(crate::second_provider::SKILL_LOOK_ENVIRONMENT).ok();
     let skill_look = skill_look.as_deref();
-    // A push on the body ends a skill's search here too, as lamp-skills
-    // ends it (`body/hand`, #2904): only with the bus (`LAMP_BUS=on`), read
+    // A push on the body ends a skill's search here too, as pai-skills
+    // ends it (`body/hand`, #2904): only with the bus (`PAI_BUS=on`), read
     // while this worker runs.
     let hand_reader = takes_skill_looks(skill_look, look_by_call)
         .then_some(files.bus_root.as_deref())
@@ -4449,7 +4449,7 @@ pub fn serve(
         });
     if !agent && takes_skill_looks(skill_look, look_by_call) {
         eprintln!(
-            "lamp-voice second: a skill's answer that asks for a look takes the turn's full look (LAMP_SECOND_SKILL_LOOK)"
+            "pai-voice second: a skill's answer that asks for a look takes the turn's full look (PAI_SECOND_SKILL_LOOK)"
         );
         engine = engine.looking_for_skills(skill_call(skill_settings));
         if let Some((pushed, _)) = &hand_reader {
@@ -4457,7 +4457,7 @@ pub fn serve(
         }
     } else if skill_look == Some("on") {
         eprintln!(
-            "lamp-voice second: LAMP_SECOND_SKILL_LOOK is on, but there is no full look (no eyes: LAMP_EYES_PERMIT_SOCKET): a skill's look is not taken"
+            "pai-voice second: PAI_SECOND_SKILL_LOOK is on, but there is no full look (no eyes: PAI_EYES_PERMIT_SOCKET): a skill's look is not taken"
         );
     }
     // The next line's speech to text kept connected (#1712), and the first
@@ -4465,7 +4465,7 @@ pub fn serve(
     engine = engine.keeping_a_listener_ready(true);
     // A line whose words end before a name waits for it (#2135).
     eprintln!(
-        "lamp-voice second: a line whose words end before a name is answered no sooner than 2.5 s after its end"
+        "pai-voice second: a line whose words end before a name is answered no sooner than 2.5 s after its end"
     );
     engine = engine.waiting_for_a_name(true);
     // A line that is only the lamp's name waits for the line after it, which
@@ -4476,7 +4476,7 @@ pub fn serve(
         == Some("on")
     {
         eprintln!(
-            "lamp-voice second: a line that is only the lamp's name, or short and begun with it, is answered no sooner than 2.5 s after its end, and a line begun before then is said by it when one person said both (LAMP_SECOND_NAME_CARRIES)"
+            "pai-voice second: a line that is only the lamp's name, or short and begun with it, is answered no sooner than 2.5 s after its end, and a line begun before then is said by it when one person said both (PAI_SECOND_NAME_CARRIES)"
         );
         engine = engine.carrying_the_name(true);
         // A short line's heard words journaled, on test lamps only (#9784).
@@ -4486,7 +4486,7 @@ pub fn serve(
             == Some("on")
         {
             eprintln!(
-                "lamp-voice second: a short line that is answered has its heard words journaled, 80 characters at most (LAMP_SHORT_LINE_TEXT, test lamps only)"
+                "pai-voice second: a short line that is answered has its heard words journaled, 80 characters at most (PAI_SHORT_LINE_TEXT, test lamps only)"
             );
             engine = engine.journaling_short_lines(true);
         }
@@ -4513,11 +4513,11 @@ pub fn serve(
         == Some("on")
     {
         eprintln!(
-            "lamp-voice second: a line begun over the lamp's answer or within 1.5 s after it, nothing but its own words in their order, is held as its echo; its own words at a line's start or end are taken out (LAMP_SECOND_OWN_ECHO)"
+            "pai-voice second: a line begun over the lamp's answer or within 1.5 s after it, nothing but its own words in their order, is held as its echo; its own words at a line's start or end are taken out (PAI_SECOND_OWN_ECHO)"
         );
         engine = engine.holding_own_echo(true);
     }
-    // `LAMP_CARE_LINE` (#7689): words of self-harm answered with care, and
+    // `PAI_CARE_LINE` (#7689): words of self-harm answered with care, and
     // the fixed care line for the lamp's region and language after it.
     if crate::care_line::on_from_environment() {
         let language =
@@ -4527,7 +4527,7 @@ pub fn serve(
         let care =
             crate::care_line::Care::reading(crate::care_line::CareLines::installed(), language);
         eprintln!(
-            "lamp-voice second: words of self-harm are answered with care and the care line for region {} in {language} (LAMP_CARE_LINE)",
+            "pai-voice second: words of self-harm are answered with care and the care line for region {} in {language} (PAI_CARE_LINE)",
             care.region().as_deref().unwrap_or("not known")
         );
         engine = engine.caring(Some(std::sync::Arc::new(care)));
@@ -4536,7 +4536,7 @@ pub fn serve(
     // coordinator, which holds its end a little longer then (#3026).
     if crate::unfinished_words::on() {
         eprintln!(
-            "lamp-voice second: a line whose words so far end unfinished is told, and its end waits up to {} ms more ({})",
+            "pai-voice second: a line whose words so far end unfinished is told, and its end waits up to {} ms more ({})",
             u64::from(crate::unfinished_words::WAIT_BLOCKS) * 10,
             crate::unfinished_words::ENVIRONMENT
         );
@@ -4553,65 +4553,65 @@ pub fn serve(
     }
     // A face rename's yes is judged by its guards, and a rename the lamp
     // asked about is held for that yes and run by the voice
-    // (`LAMP_NAMES_RENAME_YES`, #5485): only with names checked.
+    // (`PAI_NAMES_RENAME_YES`, #5485): only with names checked.
     if crate::known_faces::rename_yes_on() {
         if renames_checked {
             eprintln!(
-                "lamp-voice second: a face rename's yes is judged by its guards, and a rename asked about is held for it ({})",
+                "pai-voice second: a face rename's yes is judged by its guards, and a rename asked about is held for it ({})",
                 crate::known_faces::RENAME_YES_ENVIRONMENT
             );
             engine = engine.holding_renames_for_yes(true);
             // A rename question cut before its name was heard is asked
-            // again, once (`LAMP_NAME_LEARN_FIX`, #7331).
+            // again, once (`PAI_NAME_LEARN_FIX`, #7331).
             if crate::known_faces::name_learn_fix_on() {
                 eprintln!(
-                    "lamp-voice second: a face rename whose question was cut before its name was heard is asked again ({})",
+                    "pai-voice second: a face rename whose question was cut before its name was heard is asked again ({})",
                     crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
                 );
                 engine = engine.learning_names(true);
             }
         } else {
             eprintln!(
-                "lamp-voice second: {} is on but names are not checked or the eyes' socket is not known: renames are as before",
+                "pai-voice second: {} is on but names are not checked or the eyes' socket is not known: renames are as before",
                 crate::known_faces::RENAME_YES_ENVIRONMENT
             );
         }
     }
-    // With `LAMP_FACE_NO_ASK` and names checked, a yes at setup runs no
+    // With `PAI_FACE_NO_ASK` and names checked, a yes at setup runs no
     // face save and asks no face question: the setup face is kept only on
     // the speaker's own proof (the first builder's ruling on #7810).
     if crate::known_faces::face_no_ask_on() && renames_checked {
         engine = engine.keeping_faces_unasked(true);
     }
     // A reply that says it saved their face with no remember_my_face call
-    // is judged as a keep claim with no keep (`LAMP_MEMORY_KEEP_ASKED`,
+    // is judged as a keep claim with no keep (`PAI_MEMORY_KEEP_ASKED`,
     // #5141 row 8).
     if crate::remember::asked::on() {
         engine = engine.claiming_faces(true);
     }
     // A keep the round right after it doubts is taken back and held for
-    // their yes (`LAMP_MEMORY_DOUBT_UNDOES`, C37). It forgets by id, so it
+    // their yes (`PAI_MEMORY_DOUBT_UNDOES`, C37). It forgets by id, so it
     // needs the Days memory.
     if crate::remember::doubted::undoes_on() {
         let by_id = crate::remember::days_from_environment();
         if by_id {
             eprintln!(
-                "lamp-voice second: a keep the round after it doubts is taken back, kept again on their yes ({})",
+                "pai-voice second: a keep the round after it doubts is taken back, kept again on their yes ({})",
                 crate::remember::doubted::UNDOES_ENVIRONMENT
             );
         } else {
             eprintln!(
-                "lamp-voice second: a doubted keep is not taken back: {} needs the Days memory",
+                "pai-voice second: a doubted keep is not taken back: {} needs the Days memory",
                 crate::remember::doubted::UNDOES_ENVIRONMENT
             );
         }
         engine = engine.undoing_doubted_keeps(by_id);
     }
     // An unsure line is simply not kept, and nothing is asked
-    // (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739).
+    // (`PAI_MEMORY_UNSURE_NOT_KEPT`, #7739).
     if crate::remember::doubted::unsure_not_kept_on() {
         eprintln!(
-            "lamp-voice second: {} is on: a doubted keep is not kept, and nothing is asked",
+            "pai-voice second: {} is on: a doubted keep is not kept, and nothing is asked",
             crate::remember::doubted::UNSURE_ENVIRONMENT
         );
         engine = engine.not_keeping_unsure(true);
@@ -4694,22 +4694,22 @@ pub fn serve(
         };
         // A look parked by a spoken line with words goes with that line, its
         // still read with the same bounds and its age, to tell it is the
-        // look's own (`LAMP_LOOK_CARRIES_STILL`, only with
-        // `LAMP_LOOK_OUTLASTS_WORDLESS`).
+        // look's own (`PAI_LOOK_CARRIES_STILL`, only with
+        // `PAI_LOOK_OUTLASTS_WORDLESS`).
         if crate::sight::look_carries_still_on() {
             if !crate::sight::look_outlasts_wordless_on() {
                 eprintln!(
-                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but LAMP_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
+                    "pai-voice second: PAI_LOOK_CARRIES_STILL is on, but PAI_LOOK_OUTLASTS_WORDLESS is not: no look is parked, so none is carried"
                 );
             } else if !files.look_full {
                 // Without a full look there is no look's still: nothing is
                 // carried (the review's P3 on #9756).
                 eprintln!(
-                    "lamp-voice second: LAMP_LOOK_CARRIES_STILL is on, but there is no full look (no eyes: LAMP_EYES_PERMIT_SOCKET): no still is carried"
+                    "pai-voice second: PAI_LOOK_CARRIES_STILL is on, but there is no full look (no eyes: PAI_EYES_PERMIT_SOCKET): no still is carried"
                 );
             } else {
                 eprintln!(
-                    "lamp-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, the one the coordinator still holds, and the look is answered there (LAMP_LOOK_CARRIES_STILL)"
+                    "pai-voice second: a spoken line with words that takes the turn while a look is parked carries that look's still, the one the coordinator still holds, and the look is answered there (PAI_LOOK_CARRIES_STILL)"
                 );
                 let path = path.clone();
                 engine = engine.carrying_parked_looks(Arc::new(move || {
@@ -4720,7 +4720,7 @@ pub fn serve(
         }
         // A look's turn sent on for its cut answer takes the still that
         // look took, older by as long as since its turn first read it
-        // (`LAMP_LOOK_ANSWER_OUTLASTS`; the re-review's P2 and P3 on #9896).
+        // (`PAI_LOOK_ANSWER_OUTLASTS`; the re-review's P2 and P3 on #9896).
         if files.look_full
             && crate::sight::look_outlasts_wordless_on()
             && crate::sight::look_answer_outlasts_on()
@@ -4736,14 +4736,14 @@ pub fn serve(
         }));
     }
     // A holding-only answer is asked to go on, as on Live
-    // (`LAMP_HOLDING_ANSWER=on`; the first builder's 22:54 on #1722).
+    // (`PAI_HOLDING_ANSWER=on`; the first builder's 22:54 on #1722).
     engine = engine.holding_answers(!agent && files.holding_answer);
     // Words said before a call are not said again after it (the first
     // builder at 06:56 on #1722).
     engine = engine.saying_once(true);
     // "Not for me" written as words on a line let out only as the
     // conversation going on is the decline itself
-    // (`LAMP_NOT_FOR_ME_WORDS=on`; lamp-4ace, r06, request 131).
+    // (`PAI_NOT_FOR_ME_WORDS=on`; lamp-4ace, r06, request 131).
     let declines_in_words = !crate::second_provider::simple_call_on()
         && pai_env::var(crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT)
             .ok()
@@ -4751,12 +4751,12 @@ pub fn serve(
             == Some("on");
     if declines_in_words {
         eprintln!(
-            "lamp-voice second: a reply opening with \"not for me\" to a line let out only as the conversation going on is taken as not_for_me, its first piece held until its opening is known (LAMP_NOT_FOR_ME_WORDS)"
+            "pai-voice second: a reply opening with \"not for me\" to a line let out only as the conversation going on is taken as not_for_me, its first piece held until its opening is known (PAI_NOT_FOR_ME_WORDS)"
         );
     }
     engine = engine.declining_in_words(declines_in_words);
     eprintln!(
-        "lamp-voice second: the chat is told a few speech tags; the voice is given {}",
+        "pai-voice second: the chat is told a few speech tags; the voice is given {}",
         if speech_tags {
             "one listed tag a reply at most"
         } else {
@@ -4774,11 +4774,11 @@ pub fn serve(
     let say_at_once = says_at_once(language);
     if say_at_once {
         eprintln!(
-            "lamp-voice second: a turn whose calls all changed a light or the volume, or set one timer, is answered at once with the acting part's own words"
+            "pai-voice second: a turn whose calls all changed a light or the volume, or set one timer, is answered at once with the acting part's own words"
         );
     } else {
         eprintln!(
-            "lamp-voice second: the acting part's own words are English, and the owner's language is {language:?}; such turns wait for the model's words"
+            "pai-voice second: the acting part's own words are English, and the owner's language is {language:?}; such turns wait for the model's words"
         );
     }
     engine = engine.saying_at_once(say_at_once);
@@ -4791,35 +4791,35 @@ pub fn serve(
     );
     // A reply that claims a light, volume or Schedule action in the acting
     // part's own words, with no call of that kind, is never said as it is
-    // (`LAMP_ACTION_CLAIM_CHECKED=on`, #5215).
+    // (`PAI_ACTION_CLAIM_CHECKED=on`, #5215).
     let action_claims = crate::action_claim::on();
     if action_claims {
         eprintln!(
-            "lamp-voice second: a reply claiming a light, volume or timer action no call made is asked again once, then said not done (LAMP_ACTION_CLAIM_CHECKED)"
+            "pai-voice second: a reply claiming a light, volume or timer action no call made is asked again once, then said not done (PAI_ACTION_CLAIM_CHECKED)"
         );
     }
     engine = engine.checking_action_claims(action_claims);
     // The same for a claim in other words ("I've set a timer for one
     // minute.", "I've kept the light on until ten.";
-    // `LAMP_ACTION_CLAIM_WORDED=on`, #5215), only beside the check above.
+    // `PAI_ACTION_CLAIM_WORDED=on`, #5215), only beside the check above.
     let worded_claims = crate::action_claim::worded_on();
     if worded_claims {
         eprintln!(
             "{}",
             if action_claims {
-                "lamp-voice second: a reply claiming a timer, light or volume action in other words, with no call or with a limit no call carried, is held the same way (LAMP_ACTION_CLAIM_WORDED)"
+                "pai-voice second: a reply claiming a timer, light or volume action in other words, with no call or with a limit no call carried, is held the same way (PAI_ACTION_CLAIM_WORDED)"
             } else {
-                "lamp-voice second: LAMP_ACTION_CLAIM_WORDED does nothing without LAMP_ACTION_CLAIM_CHECKED"
+                "pai-voice second: PAI_ACTION_CLAIM_WORDED does nothing without PAI_ACTION_CLAIM_CHECKED"
             }
         );
     }
     engine = engine.checking_worded_claims(action_claims && worded_claims);
     // A made skill with code not on after its say-back is never said to be
-    // on (`LAMP_MADE_NOT_ON_TOLD=on`, #7270).
+    // on (`PAI_MADE_NOT_ON_TOLD=on`, #7270).
     let made_not_on = crate::made_not_on::on();
     if made_not_on {
         eprintln!(
-            "lamp-voice second: while a made skill with code is not on after its say-back, the model is told so and a reply saying it is on is said not on yet (LAMP_MADE_NOT_ON_TOLD)"
+            "pai-voice second: while a made skill with code is not on after its say-back, the model is told so and a reply saying it is on is said not on yet (PAI_MADE_NOT_ON_TOLD)"
         );
     }
     engine = engine.telling_made_not_on(made_not_on);
@@ -4828,63 +4828,63 @@ pub fn serve(
     let desk_noticing = seen_activity && pai_msgs::consent::noticing_by_default();
     if desk_noticing {
         eprintln!(
-            "lamp-voice second: a line naming the looking is told the desk noticing's state, read then (LAMP_NOTICING_BY_DEFAULT)"
+            "pai-voice second: a line naming the looking is told the desk noticing's state, read then (PAI_NOTICING_BY_DEFAULT)"
         );
     }
     engine = engine.telling_desk_noticing(desk_noticing.then(crate::seen_yes::path));
     // The same for a light act told as under way ("Warming that up.";
-    // `LAMP_ACTION_CLAIM_DOING=on`, #7285), only beside the check above.
+    // `PAI_ACTION_CLAIM_DOING=on`, #7285), only beside the check above.
     let doing_claims = crate::action_claim::doing_on();
     if doing_claims {
         eprintln!(
             "{}",
             if action_claims {
-                "lamp-voice second: a reply telling a light act as under way with no call is held the same way (LAMP_ACTION_CLAIM_DOING)"
+                "pai-voice second: a reply telling a light act as under way with no call is held the same way (PAI_ACTION_CLAIM_DOING)"
             } else {
-                "lamp-voice second: LAMP_ACTION_CLAIM_DOING does nothing without LAMP_ACTION_CLAIM_CHECKED"
+                "pai-voice second: PAI_ACTION_CLAIM_DOING does nothing without PAI_ACTION_CLAIM_CHECKED"
             }
         );
     }
     engine = engine.checking_doing_claims(action_claims && doing_claims);
     // A keep claimed anywhere in a reply to a line about the person, read
-    // whole (`LAMP_KEEP_CLAIM_WHOLE=on`, #7878).
+    // whole (`PAI_KEEP_CLAIM_WHOLE=on`, #7878).
     let keep_whole = crate::remember::whole_on();
     if keep_whole {
         eprintln!(
-            "lamp-voice second: a reply to a line about the person is held whole until a remember runs, and a keep or replace said in any sentence with none is asked again, then said not kept (LAMP_KEEP_CLAIM_WHOLE)"
+            "pai-voice second: a reply to a line about the person is held whole until a remember runs, and a keep or replace said in any sentence with none is asked again, then said not kept (PAI_KEEP_CLAIM_WHOLE)"
         );
     }
     engine = engine.checking_keep_claims_whole(keep_whole);
     // A wellbeing nudge said stopped, snoozed or turned off with no
-    // `wellbeing_nudges` that ran (`LAMP_NUDGE_CLAIM_CHECKED=on`, #7878),
+    // `wellbeing_nudges` that ran (`PAI_NUDGE_CLAIM_CHECKED=on`, #7878),
     // only beside the check above.
     let nudge_claims = crate::action_claim::nudge_on();
     if nudge_claims {
         eprintln!(
             "{}",
             if action_claims {
-                "lamp-voice second: a reply saying a wellbeing nudge was stopped, snoozed or turned off with no wellbeing_nudges that ran is held the same way (LAMP_NUDGE_CLAIM_CHECKED)"
+                "pai-voice second: a reply saying a wellbeing nudge was stopped, snoozed or turned off with no wellbeing_nudges that ran is held the same way (PAI_NUDGE_CLAIM_CHECKED)"
             } else {
-                "lamp-voice second: LAMP_NUDGE_CLAIM_CHECKED does nothing without LAMP_ACTION_CLAIM_CHECKED"
+                "pai-voice second: PAI_NUDGE_CLAIM_CHECKED does nothing without PAI_ACTION_CLAIM_CHECKED"
             }
         );
     }
     engine = engine.checking_nudge_claims(action_claims && nudge_claims);
     // A made skill said removed, turned off or on in the lamp's own result
     // words, untrue and with no `make_skill` that did it, is held the same
-    // way (`LAMP_SKILL_CLAIM_CHECKED=on`, #7683), with a voice make offered:
-    // the skills read from `made.json` and lamp-skills' `off` file as each
+    // way (`PAI_SKILL_CLAIM_CHECKED=on`, #7683), with a voice make offered:
+    // the skills read from `made.json` and pai-skills' `off` file as each
     // turn begins.
     let skill_claims = action_claims
         && crate::action_claim::skill_on()
         && pai_env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
     if skill_claims {
         eprintln!(
-            "lamp-voice second: a reply saying a made skill was removed, turned off or on, untrue and with no make_skill that did it, is held the same way (LAMP_SKILL_CLAIM_CHECKED)"
+            "pai-voice second: a reply saying a made skill was removed, turned off or on, untrue and with no make_skill that did it, is held the same way (PAI_SKILL_CLAIM_CHECKED)"
         );
     } else if crate::action_claim::skill_on() {
         eprintln!(
-            "lamp-voice second: LAMP_SKILL_CLAIM_CHECKED does nothing without LAMP_ACTION_CLAIM_CHECKED and LAMP_MAKE_SKILL"
+            "pai-voice second: PAI_SKILL_CLAIM_CHECKED does nothing without PAI_ACTION_CLAIM_CHECKED and PAI_MAKE_SKILL"
         );
     }
     engine = engine.reading_made_names(skill_claims.then(|| {
@@ -4897,27 +4897,27 @@ pub fn serve(
         read
     }));
     // A live figure said with no lookup behind it ("around $4,050 an
-    // ounce" to "the gold price today?"; `LAMP_LIVE_FACT_CHECKED=on`,
+    // ounce" to "the gold price today?"; `PAI_LIVE_FACT_CHECKED=on`,
     // #7605): held, and asked again with the lookup required.
     let live_facts = crate::live_fact::on();
     if live_facts {
         eprintln!(
-            "lamp-voice second: a live figure (a price, rate, score or the weather) said with no lookup in its turn is not said; asked again with the lookup required (LAMP_LIVE_FACT_CHECKED)"
+            "pai-voice second: a live figure (a price, rate, score or the weather) said with no lookup in its turn is not said; asked again with the lookup required (PAI_LIVE_FACT_CHECKED)"
         );
     }
     engine = engine.checking_live_facts(live_facts);
     // A look's held figure that needs no lookup is asked again from the
-    // picture alone (`LAMP_LOOK_FIGURES_SEEN`): only where live figures are
+    // picture alone (`PAI_LOOK_FIGURES_SEEN`): only where live figures are
     // checked.
     if crate::live_fact::seen_on() {
         if live_facts {
             eprintln!(
-                "lamp-voice second: in a look turn, a held figure that needs no lookup is asked again once from the picture alone, never backed by the reply's words (LAMP_LOOK_FIGURES_SEEN)"
+                "pai-voice second: in a look turn, a held figure that needs no lookup is asked again once from the picture alone, never backed by the reply's words (PAI_LOOK_FIGURES_SEEN)"
             );
             engine = engine.asking_figures_off_the_picture(true);
         } else {
             eprintln!(
-                "lamp-voice second: LAMP_LOOK_FIGURES_SEEN does nothing without LAMP_LIVE_FACT_CHECKED"
+                "pai-voice second: PAI_LOOK_FIGURES_SEEN does nothing without PAI_LIVE_FACT_CHECKED"
             );
         }
     }
@@ -4928,36 +4928,36 @@ pub fn serve(
     // make whose turn a stall cut keeps the lamp thinking (#7418).
     engine = engine.telling_makes_under_way(crate::make_skill_agent::one_path_on());
     // An agent make past a minute runs on, and its person is told when
-    // it's ready (`LAMP_MAKE_MAY_RUN_ON=on`, #6811).
+    // it's ready (`PAI_MAKE_MAY_RUN_ON=on`, #6811).
     let run_on = crate::long_make::on();
     if run_on {
         eprintln!(
-            "lamp-voice second: an agent make with no answer a minute after its waiting line runs on up to 10 minutes; its person is told when it's ready, the skill off until then (LAMP_MAKE_MAY_RUN_ON)"
+            "pai-voice second: an agent make with no answer a minute after its waiting line runs on up to 10 minutes; its person is told when it's ready, the skill off until then (PAI_MAKE_MAY_RUN_ON)"
         );
     }
     engine = engine.running_on_after(run_on.then_some(crate::long_make::RUN_ON_AFTER));
     // A cut-in that ended the lamp's answer with no words is asked "Did
-    // someone say something?" (`LAMP_CUT_IN_WORDLESS_ASKS=on`).
+    // someone say something?" (`PAI_CUT_IN_WORDLESS_ASKS=on`).
     let wordless_asks = crate::cut_in_wordless::on();
     if wordless_asks {
         eprintln!(
-            "lamp-voice second: a cut-in that ended the lamp's answer with no words, in a quiet room, is answered with one short question, the model not asked (LAMP_CUT_IN_WORDLESS_ASKS)"
+            "pai-voice second: a cut-in that ended the lamp's answer with no words, in a quiet room, is answered with one short question, the model not asked (PAI_CUT_IN_WORDLESS_ASKS)"
         );
     }
     engine = engine.asking_after_wordless_cut_ins(wordless_asks);
     // Each chat request of a cut-in's turn journals its prompt, the words
     // people said among it: a debug switch for test lamps, never while
-    // private or muted (`LAMP_CUT_IN_PROMPT_LOG=on`, #6218).
+    // private or muted (`PAI_CUT_IN_PROMPT_LOG=on`, #6218).
     let prompt_log = crate::cut_in_prompt_log::on();
     if prompt_log {
         eprintln!(
-            "lamp-voice second: each chat request of a turn begun over the lamp's answer journals each message's role and first 80 characters, the words people said among them; a debug switch for test lamps only, silent while private or muted (LAMP_CUT_IN_PROMPT_LOG)"
+            "pai-voice second: each chat request of a turn begun over the lamp's answer journals each message's role and first 80 characters, the words people said among them; a debug switch for test lamps only, silent while private or muted (PAI_CUT_IN_PROMPT_LOG)"
         );
     }
     engine = engine.logging_cut_in_prompts(prompt_log);
     // An ask cut short by a line let out whose answer only declines is
     // answered in its place, never let go silently
-    // (`LAMP_CUT_ASK_ANSWERED=on`, #5961).
+    // (`PAI_CUT_ASK_ANSWERED=on`, #5961).
     let cut_ask_answered = !crate::second_provider::simple_call_on()
         && pai_env::var(crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT)
             .ok()
@@ -4965,20 +4965,20 @@ pub fn serve(
             == Some("on");
     if cut_ask_answered {
         eprintln!(
-            "lamp-voice second: words cut short by a line let out are answered in its place when its answer only declines (LAMP_CUT_ASK_ANSWERED)"
+            "pai-voice second: words cut short by a line let out are answered in its place when its answer only declines (PAI_CUT_ASK_ANSWERED)"
         );
     }
     engine = engine.answering_cut_words_a_decline_leaves(cut_ask_answered);
     // A first round that carries a picture says it is still looking at 5 s
     // and waits to 12 s before it says it could not look
-    // (`LAMP_LOOK_WAITS_LONGER=on`, lamp-6baf's look run of 9 Dec).
+    // (`PAI_LOOK_WAITS_LONGER=on`, lamp-6baf's look run of 9 Dec).
     let look_waits_longer = pai_env::var(crate::second_provider::LOOK_WAITS_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on");
     if look_waits_longer {
         eprintln!(
-            "lamp-voice second: a look's round with its own still not begun in {} ms says it is still looking, once, and may begin as late as {} ms (LAMP_LOOK_WAITS_LONGER)",
+            "pai-voice second: a look's round with its own still not begun in {} ms says it is still looking, once, and may begin as late as {} ms (PAI_LOOK_WAITS_LONGER)",
             crate::second_provider::LOOK_BEGIN_WITHIN.as_millis(),
             crate::second_provider::LOOK_WAITS_WITHIN.as_millis()
         );
@@ -4991,7 +4991,7 @@ pub fn serve(
     if in_china {
         let (spoken, after_cue) = crate::second_provider::begin_limits(true);
         eprintln!(
-            "lamp-voice second: region CN: a first round may begin as late as {} ms, {} ms after the wait's sound",
+            "pai-voice second: region CN: a first round may begin as late as {} ms, {} ms after the wait's sound",
             spoken.as_millis(),
             after_cue.as_millis()
         );
@@ -4999,7 +4999,7 @@ pub fn serve(
     engine = engine.in_china(in_china);
     if route.wait_cue {
         eprintln!(
-            "lamp-voice second: a spoken turn's first round may begin as late as {} ms after the wait's sound",
+            "pai-voice second: a spoken turn's first round may begin as late as {} ms after the wait's sound",
             crate::second_provider::BEGIN_WITHIN_AFTER_CUE.as_millis()
         );
     }
@@ -5081,7 +5081,7 @@ pub fn serve(
                     .map(|prints| Box::new(prints) as Box<dyn crate::same_voice::Printer>)
             },
         );
-        // The join of cut words reads the voice too (`LAMP_JOIN_SAME_VOICE`,
+        // The join of cut words reads the voice too (`PAI_JOIN_SAME_VOICE`,
         // #8003): the services' prints, or, where none are made (the
         // private room, no services), prints for the join alone.
         let on = |name: &str| pai_env::var(name).is_ok_and(|value| value == "on");
@@ -5116,7 +5116,7 @@ pub fn serve(
             crate::owner_voice::watch_sign_outs(files.bus_root.as_deref());
         }
         // The services' prints only while one is linked (the reader's P3
-        // on #5293), known from `lamp-services` itself.
+        // on #5293), known from `pai-services` itself.
         // The join and same-caller gate read every line, linked or not.
         let gate = heeding
             .lock()
@@ -5148,16 +5148,16 @@ pub fn serve(
         // the line's start, closeness and a conversation going on no longer
         // count alone.
         eprintln!(
-            "lamp-voice second: a hearing of the lamp's name only in the room's sound under {} counts only with a face turned to the lamp or its words calling it, busy room or not",
+            "pai-voice second: a hearing of the lamp's name only in the room's sound under {} counts only with a face turned to the lamp or its words calling it, busy room or not",
             crate::attention::NEAR_SCORE
         );
-        // One simple rule (`LAMP_SIMPLE_CALL=on`, the product owner on 27 Nov
+        // One simple rule (`PAI_SIMPLE_CALL=on`, the product owner on 27 Nov
         // 2026: "a simple 'hey lamp' + 20s renewing").
         if pai_env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
             .is_ok_and(|value| value == "on")
         {
             eprintln!(
-                "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
+                "pai-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (PAI_SIMPLE_CALL)"
             );
             engine = engine.taking_simple_calls();
             let unasked = heeding.clone();
@@ -5168,7 +5168,7 @@ pub fn serve(
             }));
         }
         // The words beside the hearing at a line's start, as counts
-        // (`LAMP_NAME_WORDS_SHADOW=on`, only with `LAMP_SIMPLE_CALL`, #9697).
+        // (`PAI_NAME_WORDS_SHADOW=on`, only with `PAI_SIMPLE_CALL`, #9697).
         if crate::second_provider::name_words::on(
             pai_env::var(crate::second_provider::name_words::ENVIRONMENT)
                 .ok()
@@ -5178,7 +5178,7 @@ pub fn serve(
                 .lock()
                 .is_ok_and(|mut heeding| heeding.shadowing_name_words());
             eprintln!(
-                "lamp-voice second: each line with a hearing of the name at its start is one journal line of counts: the hearing's band and score, what the words began with, and whether it was answered; no words are written and no verdict changes; only with LAMP_SIMPLE_CALL; near hearings {} ({})",
+                "pai-voice second: each line with a hearing of the name at its start is one journal line of counts: the hearing's band and score, what the words began with, and whether it was answered; no words are written and no verdict changes; only with PAI_SIMPLE_CALL; near hearings {} ({})",
                 if near {
                     "are read (name/near)"
                 } else {
@@ -5189,21 +5189,21 @@ pub fn serve(
         }
         // "One," at a line's start is the lamp's name, "Wang," and "Lung,"
         // with a second sign, and a retry of a held line is no reply to the
-        // one it named (`LAMP_ONE_AS_LAMP=on`, #4710).
+        // one it named (`PAI_ONE_AS_LAMP=on`, #4710).
         if pai_env::var(crate::attention::ONE_AS_LAMP_ENVIRONMENT).is_ok_and(|value| value == "on")
         {
             eprintln!(
-                "lamp-voice second: \"One,\" set off at a line's start is the lamp's name, \"Wang,\" and \"Lung,\" too with one person at the lamp in a conversation going on, and a line that mostly repeats one held as said to someone by name is judged on its own (LAMP_ONE_AS_LAMP)"
+                "pai-voice second: \"One,\" set off at a line's start is the lamp's name, \"Wang,\" and \"Lung,\" too with one person at the lamp in a conversation going on, and a line that mostly repeats one held as said to someone by name is judged on its own (PAI_ONE_AS_LAMP)"
             );
         }
         // At a desk, a face turned to the lamp is no sign, and a
         // conversation goes on only shortly after its words
-        // (`LAMP_NAME_OR_FOLLOW_UP=on`).
+        // (`PAI_NAME_OR_FOLLOW_UP=on`).
         if files.name_or_follow_up
             && let Ok(_guard) = heeding.lock()
         {
             eprintln!(
-                "lamp-voice second: in a busy room, a face turned to the lamp lets no line out alone, and a conversation goes on only {} s after the lamp's own words; held talk and two faces make the room busy (LAMP_NAME_OR_FOLLOW_UP)",
+                "pai-voice second: in a busy room, a face turned to the lamp lets no line out alone, and a conversation goes on only {} s after the lamp's own words; held talk and two faces make the room busy (PAI_NAME_OR_FOLLOW_UP)",
                 crate::name_or_follow_up::seconds(crate::name_or_follow_up::follow_up_for())
             );
             if let Ok(mut room) = crate::room_told::room().lock() {
@@ -5227,7 +5227,7 @@ pub fn serve(
                 heeding.lock().ok()?.name_note_for(request)
             }));
         }
-        // Whether lamp-name heard the name in a line (#3504 finding N4).
+        // Whether pai-name heard the name in a line (#3504 finding N4).
         {
             let heeding = heeding.clone();
             engine = engine.knowing_the_name_fired(Arc::new(move |request| {
@@ -5237,7 +5237,7 @@ pub fn serve(
             }));
         }
         // And as it began, for the look's force alone
-        // (`LAMP_LOOK_ASKED_FORCED`).
+        // (`PAI_LOOK_ASKED_FORCED`).
         if crate::look_asked::on() {
             let heeding = heeding.clone();
             engine = engine.knowing_the_name_led(Arc::new(move |request| {
@@ -5277,11 +5277,11 @@ pub fn serve(
         }
         // A made skill's said start, in a line let out only as the
         // conversation going on, needs a face seen speaking it or one in
-        // view (`LAMP_MADE_SKILL_SAID`, #7448). The catalogs are read only
+        // view (`PAI_MADE_SKILL_SAID`, #7448). The catalogs are read only
         // for such a line.
         if crate::made_skill::said_on() {
             eprintln!(
-                "lamp-voice second: a made skill's said start needs the lamp's name, a face seen speaking it, or a conversation going on with a face in view (LAMP_MADE_SKILL_SAID, #7448)"
+                "pai-voice second: a made skill's said start needs the lamp's name, a face seen speaking it, or a conversation going on with a face in view (PAI_MADE_SKILL_SAID, #7448)"
             );
             let heeding = heeding.clone();
             engine = engine.holding_said_starts(Arc::new(move |request, name, args| {
@@ -5336,40 +5336,40 @@ pub fn serve(
         engine = heeding_switches(engine, &heeding);
         // A line is answered when it was said to the lamp: named, in a live
         // conversation, or facing it and seen speaking it, not a short
-        // remark (`LAMP_SAID_TO_ME=on`, `crate::said_to_me`).
+        // remark (`PAI_SAID_TO_ME=on`, `crate::said_to_me`).
         if crate::said_to_me::on() {
             eprintln!(
-                "lamp-voice second: a line is answered named, in a live conversation (0-2 words only seen spoken), or facing the lamp and seen speaking it with 3 words or more, a question or an ask; a wordless cut-in no face was seen speaking is not asked who spoke (LAMP_SAID_TO_ME)"
+                "pai-voice second: a line is answered named, in a live conversation (0-2 words only seen spoken), or facing the lamp and seen speaking it with 3 words or more, a question or an ask; a wordless cut-in no face was seen speaking is not asked who spoke (PAI_SAID_TO_ME)"
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.opening_the_eyes(files.bus_root.as_deref());
             }
             // In a conversation no camera sign holds a line alone
-            // (`LAMP_FOLLOW_UPS=on`, the product owner's rules, 25 Nov 2026).
+            // (`PAI_FOLLOW_UPS=on`, the product owner's rules, 25 Nov 2026).
             if crate::said_to_me::follow_ups_on() {
                 eprintln!(
-                    "lamp-voice second: in a conversation a line is said to the lamp, looking or not, unless another voice than the conversation's said it: no camera sign holds it alone; in a busy room a conversation goes on 20 s (LAMP_FOLLOW_UPS)"
+                    "pai-voice second: in a conversation a line is said to the lamp, looking or not, unless another voice than the conversation's said it: no camera sign holds it alone; in a busy room a conversation goes on 20 s (PAI_FOLLOW_UPS)"
                 );
                 if crate::said_to_me::follow_ups_after_the_answer_on() {
                     eprintln!(
-                        "lamp-voice second: a line begun over the lamp's answer is no follow-up: it has no voice print, and it is judged as before LAMP_FOLLOW_UPS (LAMP_FOLLOW_UPS_AFTER_THE_ANSWER)"
+                        "pai-voice second: a line begun over the lamp's answer is no follow-up: it has no voice print, and it is judged as before PAI_FOLLOW_UPS (PAI_FOLLOW_UPS_AFTER_THE_ANSWER)"
                     );
                 }
             }
         }
         // Only a hearing of the name in the line's own sound names it for
-        // the said-to-me rule (`LAMP_SAID_TO_ME_NAME_IN_LINE=on`, #8384).
+        // the said-to-me rule (`PAI_SAID_TO_ME_NAME_IN_LINE=on`, #8384).
         if pai_env::var(crate::said_to_me::NAME_IN_LINE_ENVIRONMENT).is_ok_and(|v| v == "on") {
             eprintln!(
-                "lamp-voice second: a line is named for the said-to-me rule only by a hearing of the name in its own sound, or for a line going on from another, any (LAMP_SAID_TO_ME_NAME_IN_LINE)"
+                "pai-voice second: a line is named for the said-to-me rule only by a hearing of the name in its own sound, or for a line going on from another, any (PAI_SAID_TO_ME_NAME_IN_LINE)"
             );
         }
         // What the caller said before their face was known follows them
-        // (`LAMP_MEMORY_FOLLOWS_FACE=on`, #2176): each line's voice and the
+        // (`PAI_MEMORY_FOLLOWS_FACE=on`, #2176): each line's voice and the
         // faces seen speaking it tell whether it was theirs.
         if crate::follows_face::on() && days {
             eprintln!(
-                "lamp-voice second: what the caller said before their face was known follows them once it is, by their voice or their face (LAMP_MEMORY_FOLLOWS_FACE)"
+                "pai-voice second: what the caller said before their face was known follows them once it is, by their voice or their face (PAI_MEMORY_FOLLOWS_FACE)"
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.opening_the_eyes(files.bus_root.as_deref());
@@ -5391,7 +5391,7 @@ pub fn serve(
             .is_ok_and(|heeding| heeding.gates_by_caller());
         if gates_by_caller {
             eprintln!(
-                "lamp-voice second: a line let out only as begun within 20 s of the lamp's words is never held by caller cosine (reference {:.2} only); each such line gets a counts line of its likeness, speech, and the lamp's own words, motion and sound in the 15 s before it",
+                "pai-voice second: a line let out only as begun within 20 s of the lamp's words is never held by caller cosine (reference {:.2} only); each such line gets a counts line of its likeness, speech, and the lamp's own words, motion and sound in the 15 s before it",
                 crate::second_provider::same_caller::BAR
             );
             if let Some(root) = files.bus_root.as_deref()
@@ -5407,7 +5407,7 @@ pub fn serve(
             }));
         }
         // A line that cuts the one before it short is asked with that one's
-        // words when one person said both (`LAMP_JOIN_CUT_WORDS`): by the
+        // words when one person said both (`PAI_JOIN_CUT_WORDS`): by the
         // prints, when the same-voice check runs for a rule above, or by
         // one face seen speaking both, the same reader as above.
         if !crate::second_provider::simple_call_on()
@@ -5415,7 +5415,7 @@ pub fn serve(
                 .is_ok_and(|value| value == "on")
         {
             eprintln!(
-                "lamp-voice second: a line that cuts the one before it short, that one unanswered, is asked with its words when the same voice or one face said both, or, let out, when nothing shows a second person (LAMP_JOIN_CUT_WORDS)"
+                "pai-voice second: a line that cuts the one before it short, that one unanswered, is asked with its words when the same voice or one face said both, or, let out, when nothing shows a second person (PAI_JOIN_CUT_WORDS)"
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.opening_the_eyes(files.bus_root.as_deref());
@@ -5432,7 +5432,7 @@ pub fn serve(
                 .unsaying_joined(Arc::new(crate::thread::unsay));
         }
         // The lamp's name carries to the line after it only when one person
-        // said both, as the join tells it (`LAMP_SECOND_NAME_CARRIES`): the
+        // said both, as the join tells it (`PAI_SECOND_NAME_CARRIES`): the
         // same reader of the eyes, the rooms kept for each line.
         if pai_env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
             .is_ok_and(|value| value == "on")
@@ -5469,7 +5469,7 @@ pub fn serve(
         match one_face_not_acted(records) {
             None => {
                 eprintln!(
-                    "lamp-voice second: a known person's keep on a line no face was seen speaking is theirs, its reads the room's, when their known face was the one face in view and no other voice was heard in the conversation"
+                    "pai-voice second: a known person's keep on a line no face was seen speaking is theirs, its reads the room's, when their known face was the one face in view and no other voice was heard in the conversation"
                 );
                 another_voice_tracked.store(true, std::sync::atomic::Ordering::Release);
                 engine = engine.scoping_by_one_face(another_voice.clone());
@@ -5477,7 +5477,7 @@ pub fn serve(
                 engine = engine.reading_by_one_face(true);
             }
             Some(why) => {
-                eprintln!("lamp-voice second: a lone known face's keep is not theirs: {why}")
+                eprintln!("pai-voice second: a lone known face's keep is not theirs: {why}")
             }
         }
         // The rule keeps the policy reader for action decisions.
@@ -5499,7 +5499,7 @@ pub fn serve(
                 policy_here,
             );
             eprintln!(
-                "lamp-voice second: the lamp's actions wait for the Policy's decision about their turn, at most {} ms (LAMP_POLICY_HOLDS_ACTIONS)",
+                "pai-voice second: the lamp's actions wait for the Policy's decision about their turn, at most {} ms (PAI_POLICY_HOLDS_ACTIONS)",
                 crate::policy_holds::WAIT.as_millis()
             );
             engine = engine.holding_for_the_policy(Arc::new(desk).gate());
@@ -5527,7 +5527,7 @@ pub fn serve(
             heeding.hear_levels(root, true);
         }
         // Right after a start, the ears' quiet room shows the room quiet for
-        // the name's join, never just unknown (`LAMP_FIRST_SECONDS_QUIET`,
+        // the name's join, never just unknown (`PAI_FIRST_SECONDS_QUIET`,
         // #3711). After `--addressed`'s looks are set up, so the levels'
         // thread reads the eyes beside them (the reviewer-lead's P3 on #3801).
         if !crate::second_provider::simple_call_on()
@@ -5535,7 +5535,7 @@ pub fn serve(
                 .is_ok_and(|value| value == "on")
         {
             eprintln!(
-                "lamp-voice second: right after a start, a line in a room not yet known is kept as said in a quiet room for a join when the ears' stream stayed near its own quiet outside the lines, no talk was left alone, no line was held and no other voice heard since (LAMP_FIRST_SECONDS_QUIET)"
+                "pai-voice second: right after a start, a line in a room not yet known is kept as said in a quiet room for a join when the ears' stream stayed near its own quiet outside the lines, no talk was left alone, no line was held and no other voice heard since (PAI_FIRST_SECONDS_QUIET)"
             );
             if let Some(root) = files.bus_root.as_deref()
                 && let Ok(mut heeding) = heeding.lock()
@@ -5551,7 +5551,7 @@ pub fn serve(
                 }
             }));
         }
-        // lamp-name's hearings, read on a subscriber of their own: a short
+        // pai-name's hearings, read on a subscriber of their own: a short
         // sound heard as the name at its bar is judged as a line (#7891).
         let hearings = match files
             .bus_root
@@ -5568,7 +5568,7 @@ pub fn serve(
                     .knowing_the_name_in_a_line(Arc::new(move |window| hearings.best(window)));
             }
             Err(why) => eprintln!(
-                "lamp-voice second: a short sound is held as before, whatever lamp-name heard in it: lamp-name's hearings {why} (#7891)"
+                "pai-voice second: a short sound is held as before, whatever pai-name heard in it: pai-name's hearings {why} (#7891)"
             ),
         }
         // A line that was only the lamp's name with no words back is judged
@@ -5580,7 +5580,7 @@ pub fn serve(
             heeding.as_the_only_voice(files.attention && files.spoken_to, files.spoken_to_by_day);
         }
         // Asked again, or hummed for, as on the Live route
-        // (`LAMP_OTHER_LANGUAGE=sorry`, `LAMP_MISHEARD_HUM`; the first
+        // (`PAI_OTHER_LANGUAGE=sorry`, `PAI_MISHEARD_HUM`; the first
         // builder's 21:51 on #1722).
         if files.ask_unclear {
             let told = heeding.clone();
@@ -5614,7 +5614,7 @@ pub fn serve(
             );
         }
         // A carried line read as its person's only where the same-voice
-        // check runs (`LAMP_CONVERSATION_CARRIED_MEMORY`, Jarvis's P2 on
+        // check runs (`PAI_CONVERSATION_CARRIED_MEMORY`, Jarvis's P2 on
         // #5842): without it no other voice could ever show.
         engine = engine.reading_carried_where_heard(shows_another);
         // A line begun in a computer's turn is a call, as on the Live route.
@@ -5643,7 +5643,7 @@ pub fn serve(
     }
     // Each judged turn's verdict on the bus, for the Policy's hello (#1155),
     // and a line held as a remark about the lamp for Expression's glance
-    // (`voice/remarked`, #4175, with `LAMP_REMARK_ABOUT_IT=on` only).
+    // (`voice/remarked`, #4175, with `PAI_REMARK_ABOUT_IT=on` only).
     if let Some(root) = files.bus_root.as_deref() {
         // Each turn's decision (`voice/decision`, #7267): answered with its
         // tools, a hand-over's steps, and held back as `voice/turn` says.
@@ -5661,14 +5661,14 @@ pub fn serve(
             }
             Err(error) => {
                 eprintln!(
-                    "lamp-voice second: turns' decisions are not published on the bus: {error}"
+                    "pai-voice second: turns' decisions are not published on the bus: {error}"
                 );
                 None
             }
         };
         // Each answered or failed turn's exchange with the model
         // (`voice/exchange`, #9211): on the bus with no words; its words, an
-        // answered turn's only, to lamp-peek's words socket while it is in monitor mode.
+        // answered turn's only, to pai-peek's words socket while it is in monitor mode.
         match crate::bus_out::ExchangeOut::on(root) {
             Ok(out) => {
                 let out = Mutex::new(out);
@@ -5679,7 +5679,7 @@ pub fn serve(
                 }));
             }
             Err(error) => eprintln!(
-                "lamp-voice second: turns' exchanges are not published on the bus: {error}"
+                "pai-voice second: turns' exchanges are not published on the bus: {error}"
             ),
         }
         match crate::bus_out::TurnOut::on(root) {
@@ -5698,7 +5698,7 @@ pub fn serve(
                 }));
             }
             Err(error) => eprintln!(
-                "lamp-voice second: turns' verdicts are not published on the bus: {error}"
+                "pai-voice second: turns' verdicts are not published on the bus: {error}"
             ),
         }
     }
@@ -5730,7 +5730,7 @@ pub fn serve(
     }
     if let Some(task) = history_forget_task {
         eprintln!(
-            "lamp-voice second: what a forget removes reaches the account's history (LAMP_HISTORY_FORGET)"
+            "pai-voice second: what a forget removes reaches the account's history (PAI_HISTORY_FORGET)"
         );
         runtime.spawn(task);
     }
@@ -5745,7 +5745,7 @@ pub fn serve(
     }
     if let Some((bus, told)) = air {
         eprintln!(
-            "lamp-voice second: a stuffy room is told beside what a person says (LAMP_AIR_FACTS)"
+            "pai-voice second: a stuffy room is told beside what a person says (PAI_AIR_FACTS)"
         );
         runtime.spawn(air_task(bus, told));
     }
@@ -5781,7 +5781,7 @@ pub fn serve(
                     let read = tokio::task::spawn_blocking(move || {
                         // An unsure hold's name moved aside is still the
                         // one known to this cache (#5738), and the eyes'
-                        // held mark (`LAMP_FACE_STICKY`) read before the
+                        // held mark (`PAI_FACE_STICKY`) read before the
                         // name: either is a held name, never a naming at the
                         // desk (S5); and whether a file is there at all, for
                         // why a line is the room's.
@@ -5803,7 +5803,7 @@ pub fn serve(
                     };
                     if face_cache.known_file_read(&mut token, mark, at) {
                         eprintln!(
-                            "lamp-voice second: the eyes' known file changed: the face cache is cold"
+                            "pai-voice second: the eyes' known file changed: the face cache is cold"
                         );
                     }
                     face_cache.known_file_there(there);
@@ -5998,7 +5998,7 @@ pub(crate) fn few_tools(
 }
 
 /// What makes a spoken turn's first round call `start_agent_task`, with
-/// `LAMP_TASKS_AFTER_NEWS=on` (#8701): the last message is the person's,
+/// `PAI_TASKS_AFTER_NEWS=on` (#8701): the last message is the person's,
 /// told [`AFTER_NEWS_NOTE`] since the lamp last spoke or called (code puts
 /// it there only on the first line after the lamp's own news,
 /// [`Heeding::after_news_note_for`]), and its words ask for new
@@ -6029,13 +6029,13 @@ pub(crate) fn after_news_asks() -> crate::second_provider::net::Force {
 }
 
 /// What makes a spoken turn's first round call `remember_my_face` when a
-/// known face gives another name, with `LAMP_NAMES_RENAME_ASKED=on` and
+/// known face gives another name, with `PAI_NAMES_RENAME_ASKED=on` and
 /// names checked (#5485): the last message is the person's, and
 /// [`crate::known_faces::gives_another_name`] holds for the eyes' known
 /// file (`known`) and their newest fresh look on `bus`, both read when the
 /// round is asked. The eyes
 /// answer such a call with `known_as`, the model asks them first, and their
-/// yes (`LAMP_NAMES_RENAME_YES`) or a later call with `replace` renames.
+/// yes (`PAI_NAMES_RENAME_YES`) or a later call with `replace` renames.
 pub(crate) fn rename_asks(
     known: std::path::PathBuf,
     bus: pai_bus::Bus,
@@ -6055,7 +6055,7 @@ pub(crate) fn rename_asks(
     })
 }
 
-/// The look's force for spoken turns' chat (`LAMP_LOOK_ASKED_FORCED`,
+/// The look's force for spoken turns' chat (`PAI_LOOK_ASKED_FORCED`,
 /// `on`): a line that plainly asks about something in front of the lamp
 /// must call take_a_look, whatever picture the conversation holds already
 /// ([`crate::look_asked::force`]), read only while `spoken` says the route
@@ -6068,13 +6068,13 @@ pub(crate) fn look_force(
 ) -> Option<crate::second_provider::net::Force> {
     if on && !look_by_call {
         eprintln!(
-            "lamp-voice second: {} does nothing without the full look the model calls",
+            "pai-voice second: {} does nothing without the full look the model calls",
             crate::look_asked::ENVIRONMENT
         );
     }
     (on && look_by_call).then(|| {
         eprintln!(
-            "lamp-voice second: a line that plainly asks about something in front of the lamp must call {} in its first round ({})",
+            "pai-voice second: a line that plainly asks about something in front of the lamp must call {} in its first round ({})",
             crate::second_provider::LOOK_CALL,
             crate::look_asked::ENVIRONMENT
         );
@@ -6131,7 +6131,7 @@ pub(crate) fn answered_here(
     Arc::new(move |name| name == MORE || search.as_ref().is_some_and(|search| search.answers(name)))
 }
 
-/// Whether a skill's look is taken on this route: `LAMP_SECOND_SKILL_LOOK`
+/// Whether a skill's look is taken on this route: `PAI_SECOND_SKILL_LOOK`
 /// exactly `on`, and a full look to take it with.
 fn takes_skill_looks(switch: Option<&str>, look_by_call: bool) -> bool {
     switch == Some("on") && look_by_call
@@ -6174,7 +6174,7 @@ async fn run_call(
     }
     if call.name == MORE {
         eprintln!(
-            "lamp-voice second: request {request} called {MORE}: its next round is given every function"
+            "pai-voice second: request {request} called {MORE}: its next round is given every function"
         );
         return ToolAnswer::plain(serde_json::json!({"ok": true, "result": MORE_GIVEN}));
     }
@@ -6189,20 +6189,20 @@ async fn run_call(
             match taken {
                 Ok((begun, answer)) => {
                     eprintln!(
-                        "lamp-voice second: request {request} web_search answered by the search begun {} ms before the call",
+                        "pai-voice second: request {request} web_search answered by the search begun {} ms before the call",
                         begun.elapsed().as_millis()
                     );
                     return ToolAnswer::plain(answer.await);
                 }
                 Err(added) => eprintln!(
-                    "lamp-voice second: request {request} web_search asks {added} words the search begun from its words did not: searched as asked"
+                    "pai-voice second: request {request} web_search asks {added} words the search begun from its words did not: searched as asked"
                 ),
             }
         }
         return ToolAnswer::plain(search.answer(&call.name, &call.args).await);
     }
     let made = call.name == crate::made_skill::MAKE;
-    // `LAMP_MAKE_QUEUE` (#7679): a new make while another is made waits its
+    // `PAI_MAKE_QUEUE` (#7679): a new make while another is made waits its
     // turn, told at once; a drop of a waiting one is answered here. Off, or
     // any other use of the function, as before.
     let queue_slot = made && heard && crate::make_queue::on();
@@ -6248,7 +6248,7 @@ async fn run_call(
             crate::make_queue::Admitted::Run => {}
             crate::make_queue::Admitted::Queued { place, id } => {
                 eprintln!(
-                    "lamp-voice second: request {request}: make queued at place {place} in {:.2} ms (target 10 ms)",
+                    "pai-voice second: request {request}: make queued at place {place} in {:.2} ms (target 10 ms)",
                     began.elapsed().as_secs_f64() * 1000.0
                 );
                 return ToolAnswer::plain(crate::make_queue::queued_told(
@@ -6259,7 +6259,7 @@ async fn run_call(
             }
             crate::make_queue::Admitted::Full => {
                 eprintln!(
-                    "lamp-voice second: request {request}: a make wasn't queued: {} already wait",
+                    "pai-voice second: request {request}: a make wasn't queued: {} already wait",
                     crate::make_queue::MOST_WAITING
                 );
                 return ToolAnswer::plain(crate::make_queue::full_told());
@@ -6325,7 +6325,7 @@ async fn run_call(
 }
 
 /// A voice make's line said through the say service, at the product's
-/// socket: a worker is given no `LAMP_SAY_SOCKET`.
+/// socket: a worker is given no `PAI_SAY_SOCKET`.
 fn say_made_line(line: String) {
     crate::app_make::say_line_at(Path::new(crate::say::DEFAULT_SOCKET), &line);
 }
@@ -6346,7 +6346,7 @@ pub(crate) fn queued_work(
 
 /// The person whose line `scope` is, as the memory scope holds it: none for
 /// the room's, a held line, or no scope. Atomics only, no I/O: who asked
-/// for a waiting make, and who may drop it (`LAMP_MAKE_QUEUE`).
+/// for a waiting make, and who may drop it (`PAI_MAKE_QUEUE`).
 fn speaker_of(scope: Option<&crate::memory_scope::ScopeLease>) -> Option<String> {
     scope?
         .scope()
@@ -6363,7 +6363,7 @@ fn say_service_answers() -> bool {
     std::os::unix::net::UnixStream::connect(crate::say::DEFAULT_SOCKET).is_ok()
 }
 
-/// A make that waited its turn (`LAMP_MAKE_QUEUE`, #7679), run now by the
+/// A make that waited its turn (`PAI_MAKE_QUEUE`, #7679), run now by the
 /// queue's thread on a thread of its own: no turn waits on it, so it says
 /// no waiting line, and its line goes through the say service as a cut
 /// make's does, its say-back's yes forced as usual. It is held to the line
@@ -6385,7 +6385,7 @@ pub(crate) fn run_queued(entry: crate::make_queue::Entry) {
 /// again for the line `request` that changed it, off that line's turn
 /// (Heron's HOLD 3 on #7936: the turn is told the change at once), as a
 /// make that waited its turn is: its line said through the say service,
-/// and with `LAMP_MAKE_QUEUE` the slot it took
+/// and with `PAI_MAKE_QUEUE` the slot it took
 /// (`make_queue::retake`) told once that line is said.
 pub(crate) fn run_remade(request: u64, work: crate::make_queue::Work) {
     run_remade_with(request, work, say_made_line, move || {
@@ -6396,7 +6396,7 @@ pub(crate) fn run_remade(request: u64, work: crate::make_queue::Work) {
 /// [`run_remade`] with its `say` and what is done once the line is said,
 /// `ended`. A remake that failed with no line of its own (the part not
 /// running, a brief refused, the judge's unclear ask with
-/// `LAMP_MAKE_NO_ASKS`, the same ask refused) says why, as a make that
+/// `PAI_MAKE_NO_ASKS`, the same ask refused) says why, as a make that
 /// waited its turn does (`make_queue::Entry::run`, Twelve's and Heron's
 /// HOLD on #7936): the person was told they'll hear when it's ready, so,
 /// as for a queued make, it is said whatever they said since. One dropped
@@ -6432,7 +6432,7 @@ fn run_queued_with(
     let pending = crate::make_skill_local::Pending::begin();
     let ended = OnEnd(Some(ended));
     let running = std::thread::Builder::new()
-        .name("lamp-voice-queued-make".into())
+        .name("pai-voice-queued-make".into())
         .spawn(move || {
             let (answer, made) = make_on_this_thread(request, work, std::sync::Weak::new());
             // Only explicitly queued work has no live turn to answer.
@@ -6449,7 +6449,7 @@ fn run_queued_with(
         });
     if running.is_err() {
         // The closure, and its `ended`, dropped: the queue goes on.
-        eprintln!("lamp-voice second: request {request}: a waiting make couldn't run: no thread");
+        eprintln!("pai-voice second: request {request}: a waiting make couldn't run: no thread");
     }
 }
 
@@ -6474,7 +6474,7 @@ fn made_running(
     let pending = crate::make_skill_local::Pending::begin();
     let (given, answered) = tokio::sync::oneshot::channel();
     // Held by the turn while it waits: gone once the turn is cut, so the
-    // make says no waiting line to nobody (`LAMP_MAKE_SKILL_AGENT`).
+    // make says no waiting line to nobody (`PAI_MAKE_SKILL_AGENT`).
     let turn = std::sync::Arc::new(());
     let watched = std::sync::Arc::downgrade(&turn);
     let ended = OnEnd(Some(ended));
@@ -6490,7 +6490,7 @@ fn made_running(
     async move {
         let _turn = turn;
         // Cut before the make answers: a long make's `making` mark is
-        // written now, not only when it ends (`LAMP_MAKE_MAY_RUN_ON`).
+        // written now, not only when it ends (`PAI_MAKE_MAY_RUN_ON`).
         let cut = crate::long_make::CutAtDrop::new(request);
         let answer = answered
             .await
@@ -6537,32 +6537,32 @@ pub(crate) fn policy_verdicts(
     }
     let Some(root) = bus_root else {
         eprintln!(
-            "lamp-voice second: the Policy cannot hold the lamp's actions without the bus (LAMP_BUS=on): they run at once"
+            "pai-voice second: the Policy cannot hold the lamp's actions without the bus (PAI_BUS=on): they run at once"
         );
         return None;
     };
     if !attention {
         eprintln!(
-            "lamp-voice second: the Policy cannot hold the lamp's actions on this route without its rule (LAMP_ATTENTION=on), which knows each turn's name and conversation: they run at once"
+            "pai-voice second: the Policy cannot hold the lamp's actions on this route without its rule (PAI_ATTENTION=on), which knows each turn's name and conversation: they run at once"
         );
         return None;
     }
     crate::policy_holds::Verdicts::on(root)
         .inspect_err(|why| {
             eprintln!(
-                "lamp-voice second: the Policy's decisions cannot be read from the bus, so the lamp's actions run at once: {why}"
+                "pai-voice second: the Policy's decisions cannot be read from the bus, so the lamp's actions run at once: {why}"
             );
         })
         .ok()
 }
 
-/// Whether spoken turns are offered `heard_my_name` (`LAMP_NAME_SIGNAL=on`).
+/// Whether spoken turns are offered `heard_my_name` (`PAI_NAME_SIGNAL=on`).
 static NAME_SIGNAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The request whose model said last that it heard its name, and when, by
 /// this process's clock.
 static NAMED: Mutex<Option<(u64, u64)>> = Mutex::new(None);
 
-/// `declare`'s functions and `heard_my_name` (`LAMP_NAME_SIGNAL=on`), whose
+/// `declare`'s functions and `heard_my_name` (`PAI_NAME_SIGNAL=on`), whose
 /// calls are journaled from now on.
 fn with_name_signal(
     declare: crate::second_provider::net::Declare,
@@ -6647,10 +6647,10 @@ fn named(request: u64) {
     if let Ok(mut named) = NAMED.lock() {
         *named = Some((request, monotonic_us()));
     }
-    eprintln!("lamp-voice second: request {request}: the model said it heard its name");
+    eprintln!("pai-voice second: request {request}: the model said it heard its name");
 }
 
-/// The first sound of `request`'s answer, with `LAMP_NAME_SIGNAL=on`: how
+/// The first sound of `request`'s answer, with `PAI_NAME_SIGNAL=on`: how
 /// long after the model said it heard its name, if it did, as the Live
 /// route says it (`provider_worker`'s `sound`), the count that decides
 /// whether the sign can be used. Once per request, from the line that says
@@ -6661,11 +6661,11 @@ pub(crate) fn name_sounded(request: u64) {
     }
     match NAMED.lock().ok().and_then(|named| *named) {
         Some((named, at)) if named == request => eprintln!(
-            "lamp-voice second: request {request}: first sound {} ms after the model said it heard its name",
+            "pai-voice second: request {request}: first sound {} ms after the model said it heard its name",
             monotonic_us().saturating_sub(at) / 1_000
         ),
         _ => eprintln!(
-            "lamp-voice second: request {request}: first sound, and the model has not said it heard its name"
+            "pai-voice second: request {request}: first sound, and the model has not said it heard its name"
         ),
     }
 }
@@ -6682,7 +6682,7 @@ pub(crate) fn run_after(
 ) -> Option<String> {
     (!policed && crate::policy_holds::holds(route, name)).then(|| {
         format!(
-            "lamp-voice second: request {request} asked for {name}; run after 0 ms: this route holds no call for the Policy"
+            "pai-voice second: request {request} asked for {name}; run after 0 ms: this route holds no call for the Policy"
         )
     })
 }
@@ -6719,7 +6719,7 @@ pub(crate) fn keeping_room(
                 monotonic_us(),
             );
             if let Some(line) = line {
-                eprintln!("lamp-voice second: {line}");
+                eprintln!("pai-voice second: {line}");
             }
             kept_boot = boot.map(|boot| (path.to_path_buf(), boot));
         }
@@ -6727,7 +6727,7 @@ pub(crate) fn keeping_room(
     let mut out = bus_root.and_then(|root| {
         crate::bus_out::RoomOut::on(root)
             .inspect_err(|error| {
-                eprintln!("lamp-voice second: the room is not published on the bus: {error}");
+                eprintln!("pai-voice second: the room is not published on the bus: {error}");
             })
             .ok()
     });
@@ -6758,14 +6758,14 @@ pub(crate) fn keeping_room(
             {
                 unwritten_told = true;
                 eprintln!(
-                    "lamp-voice second: the room's file could not be written ({error}): a restart will not know the room"
+                    "pai-voice second: the room's file could not be written ({error}): a restart will not know the room"
                 );
             }
         }
     })
 }
 
-/// With `LAMP_STAFF_NOTE=on` (`--staff-note`) and the tasks part: the note
+/// With `PAI_STAFF_NOTE=on` (`--staff-note`) and the tasks part: the note
 /// the Live route gives beside a request whose words name one of the staff
 /// (`crate::staff_note`), for this route to give beside the words. Here the
 /// words are whole before the chat is asked, so it is never late. On
@@ -6778,7 +6778,7 @@ pub(crate) fn staff_noting(place: crate::agent_tasks::Place) -> super::StaffNote
             return None;
         }
         eprintln!(
-            "lamp-voice second: request {request}: named {}; the model is told",
+            "pai-voice second: request {request}: named {}; the model is told",
             who.join(" and ")
         );
         Some(crate::staff_note::note(&who))
@@ -6786,8 +6786,8 @@ pub(crate) fn staff_noting(place: crate::agent_tasks::Place) -> super::StaffNote
 }
 
 /// The note for the owner's spoken line naming what is linked in the app's
-/// Connectors (`LAMP_SERVICES_TOLD=on`, `crate::services_told`, #5523): read
-/// from what `lamp-services` last said, journalled by count, never by name.
+/// Connectors (`PAI_SERVICES_TOLD=on`, `crate::services_told`, #5523): read
+/// from what `pai-services` last said, journalled by count, never by name.
 pub(crate) fn linked_noting(
     linked: Arc<crate::services::Linked>,
 ) -> crate::second_provider::Remembered {
@@ -6800,7 +6800,7 @@ pub(crate) fn linked_noting(
         let names = linked.names();
         let note = crate::services_told::note_for(Some(owner.as_str()), &names)?;
         eprintln!(
-            "lamp-voice second: request {request}: the owner's line is told {} service(s) linked in the app",
+            "pai-voice second: request {request}: the owner's line is told {} service(s) linked in the app",
             names.len()
         );
         Some(note)
@@ -6808,7 +6808,7 @@ pub(crate) fn linked_noting(
 }
 
 /// The note for the owner's spoken line with their recent service records
-/// (`LAMP_SERVICE_RECORDS_TOLD=on`, `crate::service_records::told`): the
+/// (`PAI_SERVICE_RECORDS_TOLD=on`, `crate::service_records::told`): the
 /// services' owner check (`services::owner_of`), in full only as a read
 /// is (`services::records_in_full`) or in the private room;
 /// journalled by count, never by content.
@@ -6822,7 +6822,7 @@ pub(crate) fn records_noting() -> crate::second_provider::Remembered {
         let offset = crate::local_time::system().map_or(0, |zone| zone.offset_minutes_at(now));
         let note = crate::service_records::told::note_now(Some(&owner), in_full, now, offset)?;
         eprintln!(
-            "lamp-voice second: request {request}: the owner's line is told {} service record(s), {}, {} bytes (LAMP_SERVICE_RECORDS_TOLD)",
+            "pai-voice second: request {request}: the owner's line is told {} service record(s), {}, {} bytes (PAI_SERVICE_RECORDS_TOLD)",
             note.lines().filter(|line| line.starts_with("- ")).count(),
             if in_full {
                 "in full"
@@ -6836,14 +6836,14 @@ pub(crate) fn records_noting() -> crate::second_provider::Remembered {
 }
 
 /// The note for a spoken request's words that need a place, with the
-/// owner's place kept at `file` (`LAMP_OWNER_PLACE=on`,
+/// owner's place kept at `file` (`PAI_OWNER_PLACE=on`,
 /// `crate::owner_place`, #4333): read for each such line, and journalled
 /// without the place or the words.
 pub(crate) fn place_noting(file: std::path::PathBuf) -> super::StaffNote {
     Arc::new(move |request, words| {
         let note = crate::owner_place::note_for(&file, words)?;
         eprintln!(
-            "lamp-voice second: request {request}: its words need a place; the model is told the owner's place"
+            "pai-voice second: request {request}: its words need a place; the model is told the owner's place"
         );
         Some(note)
     })
@@ -6858,18 +6858,18 @@ pub(crate) fn lamp_just_asked(thread: &crate::thread::Thread, request: u64, now:
 }
 
 /// Whose name a second-route turn may be told (#2539,
-/// `LAMP_SECOND_FACE_NAME`): only a turn told by its own lease
+/// `PAI_SECOND_FACE_NAME`): only a turn told by its own lease
 /// (`Chosen::ByLease`, as every turn is on a lamp), and only that lease's
-/// own person, which with `LAMP_PERSON_SCOPE_SEEN` is the face seen speaking
+/// own person, which with `PAI_PERSON_SCOPE_SEEN` is the face seen speaking
 /// it. Nobody for a turn with no lease or told by presence (an add-on's say,
 /// Thirteen's P3 on #5325), a line narrowed to the room (its alone-in-view
 /// `ScopeLease::named_for_reply` included: the owner alone is named there,
 /// through the typed name, #4090, #4132), a line `carried` in a person's
-/// conversation (`LAMP_CONVERSATION_CARRIES`, #4339: no face was seen
+/// conversation (`PAI_CONVERSATION_CARRIES`, #4339: no face was seen
 /// speaking it, the readers' HOLDs on #4158), one held by a face's gap, or
 /// a revoked one.
 ///
-/// But with `LAMP_SECOND_NAME_ONE_FACE`, a line narrowed to the room for want
+/// But with `PAI_SECOND_NAME_ONE_FACE`, a line narrowed to the room for want
 /// of a face seen speaking it is named for its admitted person when it was
 /// named by the one-face count, the mouth not read
 /// (`ScopeLease::named_by_one_face_for_reply`: no face seen speaking it, not
@@ -6905,7 +6905,7 @@ pub(crate) fn known_name_told(who: Option<&Path>, person: Option<&str>) -> Strin
         return String::new();
     }
     // Where a told name came from, never the name (B5186).
-    eprintln!("lamp-voice second: the seen speaker's known face's name is told to this reply");
+    eprintln!("pai-voice second: the seen speaker's known face's name is told to this reply");
     format!("\n\n{}", crate::known_faces::note(&name))
 }
 
@@ -6977,7 +6977,7 @@ pub(crate) fn health_fact(
 /// line's sound, judged once for each request and published on
 /// `attention/addressed`, as on the Live route. With `--head-touch` and a
 /// bus, a tap on the head, taken from the bus as the Live worker takes it
-/// ([`Self::hearing_taps`], #9641). With `LAMP_SAME_VOICE_MODEL`, the line's voice
+/// ([`Self::hearing_taps`], #9641). With `PAI_SAME_VOICE_MODEL`, the line's voice
 /// against the conversation's, as on Live ([`Self::checking_the_voice`]).
 /// Each turn is judged as a session's first: this
 /// route keeps no session that has heard enough to be trusted.
@@ -6985,7 +6985,7 @@ pub(crate) struct Heeding {
     attention: crate::attention::Attention,
     strict: bool,
     /// Whether it is night here, read before each verdict with the day's
-    /// own bars (`LAMP_SPOKEN_TO=day-and-night`), as the Live worker reads
+    /// own bars (`PAI_SPOKEN_TO=day-and-night`), as the Live worker reads
     /// it: [`crate::local_time::night_here`], or a test's.
     night: fn() -> bool,
     /// The bus, and the name's hearings on it since the last turn.
@@ -7004,7 +7004,7 @@ pub(crate) struct Heeding {
     near_sign: bool,
     /// Where the levels' thread finds `--addressed`'s looks to sample beside
     /// them, whichever was set up first: started before them
-    /// (`LAMP_FIRST_SECONDS_QUIET`), it still reads the eyes once they are
+    /// (`PAI_FIRST_SECONDS_QUIET`), it still reads the eyes once they are
     /// (the reviewer-lead's P3 on #3801).
     levels_looks: Arc<std::sync::OnceLock<std::sync::Weak<Mutex<crate::addressed::Looks>>>>,
     /// With `--addressed`: the eyes' looks, sampled beside the levels, and
@@ -7019,17 +7019,17 @@ pub(crate) struct Heeding {
     /// This route is the lamp's only voice ([`Self::as_the_only_voice`]):
     /// the room is the one it keeps itself, not Gemini's worker's.
     keeps_room: bool,
-    /// The name note (`LAMP_NAME_NOTE=on`, [`Self::telling_the_name`]):
+    /// The name note (`PAI_NAME_NOTE=on`, [`Self::telling_the_name`]):
     /// whether a busy room waits for someone turned to the lamp, and
     /// whether the note says the name may have sounded like another word.
     name_note: Option<(bool, bool)>,
     /// The request judged last, and the note it earned, if any.
     noted: Option<(u64, Option<&'static str>)>,
-    /// The request judged last whose line lamp-name heard the name in, as
+    /// The request judged last whose line pai-name heard the name in, as
     /// the name note counts a hearing, whether or not a note was given
     /// (#3504 finding N4, [`Self::name_fired_for`]).
     fired: Option<u64>,
-    /// The request judged last whose line lamp-name heard the name in as it
+    /// The request judged last whose line pai-name heard the name in as it
     /// began: from [`crate::called::BEFORE_US`] before its start to
     /// [`NAME_STARTS_WITHIN_US`] into it ([`Self::name_led_for`]).
     led: Option<u64>,
@@ -7038,7 +7038,7 @@ pub(crate) struct Heeding {
     /// The request last let out as the first thing said after the lamp's
     /// own news (`attention::AFTER_NEWS`), for [`AFTER_NEWS_NOTE`] (#8701).
     after_news: Option<u64>,
-    /// With `LAMP_SIMPLE_CALL`, the request last let out only as begun
+    /// With `PAI_SIMPLE_CALL`, the request last let out only as begun
     /// within 20 s of the lamp's words ([`SIMPLE_GOING_ON`]) when the lamp's
     /// last words asked nothing ([`Self::unasked_follow_up`]).
     unasked: Option<u64>,
@@ -7072,7 +7072,7 @@ pub(crate) struct Heeding {
     called_at: Option<Instant>,
     /// When the lamp's words sent will have been played
     /// ([`crate::second_provider::Did::Said`]), on the monotonic clock. With
-    /// `LAMP_SIMPLE_CALL` a stop, or a line begun over them, ends them where
+    /// `PAI_SIMPLE_CALL` a stop, or a line begun over them, ends them where
     /// it cut them, never later than when it is told
     /// ([`crate::second_provider::Did::Stopped`], [`Self::hear`]), a hand or
     /// head stop as it is delivered ([`crate::second_provider::Did::WentQuiet`]).
@@ -7080,7 +7080,7 @@ pub(crate) struct Heeding {
     /// The request judged last, and what the Policy's gate is told of it
     /// ([`Self::policy_turn`]).
     policed: Option<(u64, crate::second_provider::policy::Turn)>,
-    /// The lamp hums for a misheard cut-in (`LAMP_MISHEARD_HUM`,
+    /// The lamp hums for a misheard cut-in (`PAI_MISHEARD_HUM`,
     /// [`Self::asking_again`]).
     misheard_hum: bool,
     /// The eyes' speaking faces and their reader
@@ -7110,12 +7110,12 @@ pub(crate) struct Heeding {
     /// The line begun within `spoken_stop::JUST_AFTER` of the lamp's
     /// answer's end, not over it: a stop in it is said to the lamp too.
     began_just_after: Option<u64>,
-    /// The same-voice check (`LAMP_SAME_VOICE_MODEL`, #829,
+    /// The same-voice check (`PAI_SAME_VOICE_MODEL`, #829,
     /// [`Self::checking_the_voice`]), as the Live worker keeps it.
     /// Every conversation rule reads this one: `None` is no print.
     voices: Option<crate::same_voice::Voices<Box<dyn crate::same_voice::Printer>>>,
     /// The same-voice check kept for the linked services' judging only
-    /// (`LAMP_SAME_VOICE_FOR=services`, [`Self::checking_the_voice_for_services`]):
+    /// (`PAI_SAME_VOICE_FOR=services`, [`Self::checking_the_voice_for_services`]):
     /// fed as [`Self::voices`] is ([`Self::kept_voices`]), read only by
     /// `crate::services::judging_voices`. No conversation rule reads it, so
     /// with it every one sees no print, as without a model.
@@ -7124,7 +7124,7 @@ pub(crate) struct Heeding {
     /// ([`Self::printing_only_while_linked`]): [`Self::for_services`]
     /// prints a line only while one is.
     services_linked: Option<Arc<crate::services::Linked>>,
-    /// `LAMP_JOIN_SAME_VOICE=on` (#8003, [`Self::joining_by_the_services_prints`]):
+    /// `PAI_JOIN_SAME_VOICE=on` (#8003, [`Self::joining_by_the_services_prints`]):
     /// the join reads [`Self::for_services`] too.
     join_reads_services_prints: bool,
     /// [`Self::for_services`] holds the join's prints alone
@@ -7134,16 +7134,16 @@ pub(crate) struct Heeding {
     /// ([`Self::checking_the_voice_for_the_gate`]).
     gate_prints_only: bool,
     /// #829's conversation check reads [`Self::voices`] only beside
-    /// `LAMP_SPOKEN_TO` ([`Self::as_the_only_voice`]); without it the prints
+    /// `PAI_SPOKEN_TO` ([`Self::as_the_only_voice`]); without it the prints
     /// feed only [`Self::someone_else`] (#2428).
     voice_ends_going_on: bool,
-    /// `LAMP_NAMED_ALWAYS=on` (#2191, [`Self::always_answering_named`]).
+    /// `PAI_NAMED_ALWAYS=on` (#2191, [`Self::always_answering_named`]).
     named_always: bool,
     /// The request judged last, if it began with the lamp's name said to a
     /// face turned to the lamp ([`named_to_a_face`]).
     named_faced: Option<u64>,
     /// How the eyes' looks are read for who spoke a line
-    /// (`LAMP_SPEAKING_READ_LOOKS`; `LAMP_VOICE_SHORT_LINE_SPEAKER` off, as
+    /// (`PAI_SPEAKING_READ_LOOKS`; `PAI_VOICE_SHORT_LINE_SPEAKER` off, as
     /// this worker is never passed it), as [`heeding_by_switches`] set them:
     /// not read from the process while judging, so the tests judge with the
     /// product unit's (#9963).
@@ -7160,7 +7160,7 @@ pub(crate) struct Heeding {
     /// ([`crate::second_provider::Did::Unheard`]) takes the window back to
     /// the first, if nothing since moved it past the second.
     said_by: std::collections::VecDeque<(u64, Option<u64>, u64)>,
-    /// `LAMP_REMARK_ABOUT_IT=on` ([`crate::remark_about_it`]).
+    /// `PAI_REMARK_ABOUT_IT=on` ([`crate::remark_about_it`]).
     remark_about_it: bool,
     /// The last line held as a remark about the lamp ([`Self::remarked`]).
     remarked: Option<u64>,
@@ -7170,39 +7170,39 @@ pub(crate) struct Heeding {
     /// while the lamp's words still kept a conversation going: the window
     /// goes on from then, as the line's answer would have renewed it.
     held_in_conversation_us: Option<u64>,
-    /// `LAMP_SAID_TO_ME=on` ([`Self::hearing_only_said_to_me`]).
+    /// `PAI_SAID_TO_ME=on` ([`Self::hearing_only_said_to_me`]).
     said_to_me: bool,
-    /// `LAMP_SAID_TO_ME_NAME_IN_LINE=on` ([`Self::naming_only_in_the_line`]).
+    /// `PAI_SAID_TO_ME_NAME_IN_LINE=on` ([`Self::naming_only_in_the_line`]).
     said_to_me_name_in_line: bool,
-    /// `LAMP_ASKED_LOOKS=on` ([`Self::letting_only_the_first_answer_skip_its_look`]),
+    /// `PAI_ASKED_LOOKS=on` ([`Self::letting_only_the_first_answer_skip_its_look`]),
     /// and the end of the lamp's words ([`Self::said_until_us`]) after which
-    /// a line with words was last judged by `LAMP_SAID_TO_ME`: the next line
+    /// a line with words was last judged by `PAI_SAID_TO_ME`: the next line
     /// after the same words is not the first (#8395).
     asked_looks: bool,
     asked_line_after: Option<u64>,
-    /// `LAMP_FOLLOW_UPS=on` ([`Self::taking_follow_ups`]).
+    /// `PAI_FOLLOW_UPS=on` ([`Self::taking_follow_ups`]).
     follow_ups: bool,
-    /// `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on`
+    /// `PAI_FOLLOW_UPS_AFTER_THE_ANSWER=on`
     /// ([`Self::taking_follow_ups_after_the_answer_only`]).
     follow_ups_after_the_answer: bool,
     /// The request that took the first line's pass, so a line going on
     /// from it keeps the pass (the first builder's P2 on #8416).
     asked_first: Option<u64>,
-    /// `LAMP_NAME_OR_FOLLOW_UP=on` ([`Self::needing_name_or_follow_up`]).
+    /// `PAI_NAME_OR_FOLLOW_UP=on` ([`Self::needing_name_or_follow_up`]).
     name_or_follow_up: bool,
-    /// `LAMP_SIMPLE_CALL=on` ([`Self::taking_simple_calls`]).
+    /// `PAI_SIMPLE_CALL=on` ([`Self::taking_simple_calls`]).
     simple_call: bool,
-    /// `LAMP_NAME_WORDS_SHADOW=on` ([`Self::shadowing_name_words`]): each
+    /// `PAI_NAME_WORDS_SHADOW=on` ([`Self::shadowing_name_words`]): each
     /// line the one rule judges with a hearing at its start is one journal
     /// line of counts ([`crate::second_provider::name_words`]).
     name_words_shadow: bool,
-    /// In a test, lamp-name's near hearing at the next line's start, there
+    /// In a test, pai-name's near hearing at the next line's start, there
     /// being no bus to read `name/near` from.
     #[cfg(test)]
     pub(crate) name_words_near: Option<f32>,
     /// The last line the words shadow counted: its request, the hearing,
     /// what the words began with and whether it was answered.
-    /// `LAMP_NAME_WORDS=on` ([`Self::ruling_by_name_words`]): the words
+    /// `PAI_NAME_WORDS=on` ([`Self::ruling_by_name_words`]): the words
     /// rule's running parts. Which hearings are calls is its ruling
     /// ([`crate::second_provider::name_rule`]).
     name_rule: Option<Arc<crate::second_provider::name_ruler::Ruler>>,
@@ -7212,22 +7212,22 @@ pub(crate) struct Heeding {
         crate::second_provider::name_words::Began,
         bool,
     )>,
-    /// `LAMP_NAME_STAYS_IN_ITS_LINE=on` ([`Self::keeping_the_name_in_its_line`]),
+    /// `PAI_NAME_STAYS_IN_ITS_LINE=on` ([`Self::keeping_the_name_in_its_line`]),
     /// and the last [`SAID_KEPT`] requests judged, newest last, each with its
     /// line's sound, whether its words called the lamp by name, a call
     /// whose hearing goes on, and where the name at its start is dated from
     /// (`Attention::start_of`, #4226).
     name_stays: bool,
-    /// `LAMP_WINDOW_FROM_START=on` ([`Self::measuring_windows_from_start`]).
+    /// `PAI_WINDOW_FROM_START=on` ([`Self::measuring_windows_from_start`]).
     from_start: bool,
-    /// `LAMP_BUSY_FOLLOW_UP_RENEWS=on` ([`Self::renewing_busy_follow_ups`]).
+    /// `PAI_BUSY_FOLLOW_UP_RENEWS=on` ([`Self::renewing_busy_follow_ups`]).
     follow_up_renews: bool,
-    /// With it, `LAMP_BUSY_NO_FACE_RENEWS=on`
+    /// With it, `PAI_BUSY_NO_FACE_RENEWS=on`
     /// ([`Self::renewing_no_face_follow_ups`]).
     no_face_renews: bool,
     /// Short replies carry ([`Self::carrying_short_replies`], #8772).
     short_replies_carry: bool,
-    /// `LAMP_NAME_SIGN_TIED` (#8092): the request `LAMP_SAID_TO_ME` let out
+    /// `PAI_NAME_SIGN_TIED` (#8092): the request `PAI_SAID_TO_ME` let out
     /// as the one answer with no look to the lamp's waiting question
     /// ([`crate::said_to_me::Said::AnswerNoLook`]), or as the one cut-in
     /// over its own answer (`Said::CutInNoLook`, #8205): its answer renews
@@ -7255,17 +7255,17 @@ pub(crate) struct Heeding {
     /// last, at most [`SPOKE_KEPT`] ([`Self::same_speaker`]).
     spoke: std::collections::VecDeque<(u64, crate::speaking_faces::Speakers)>,
     /// The last lines judged that called the lamp ([`crate::attention::Attention::called_for_itself`])
-    /// or that `LAMP_SAID_TO_ME` let through as said to it, newest last, at
+    /// or that `PAI_SAID_TO_ME` let through as said to it, newest last, at
     /// most [`SPOKE_KEPT`]: in the voices' band with no face in view, cut
     /// words join when their piece called the lamp ([`Self::same_speaker`],
     /// #8555).
     called_lately: std::collections::VecDeque<u64>,
-    /// With `LAMP_NAME_WORDS_SHADOW=on` ([`Self::hearing_near`]): lamp-name's near
+    /// With `PAI_NAME_WORDS_SHADOW=on` ([`Self::hearing_near`]): pai-name's near
     /// hearings (`name/near`), and those read so far, when each reached its
     /// bar by this process's clock and its score, the last
     /// [`NEAR_KEPT_US`].
     near: Option<(pai_bus::Subscriber, std::collections::VecDeque<(u64, f32)>)>,
-    /// With `LAMP_JOIN_CUT_WORDS` ([`Self::keeping_line_rooms`]): how the
+    /// With `PAI_JOIN_CUT_WORDS` ([`Self::keeping_line_rooms`]): how the
     /// room was as each of the last lines was judged, newest last, at most
     /// [`SPOKE_KEPT`]; none without it.
     rooms: Option<std::collections::VecDeque<(u64, LineRoom)>>,
@@ -7277,7 +7277,7 @@ pub(crate) struct Heeding {
     /// [`crate::same_voice::DIFFERENT_BELOW`] against it, or seen spoken by
     /// two faces. Gone when a line is judged with no conversation going on.
     another_person: Option<u64>,
-    /// When a line judged under `LAMP_SAID_TO_ME` last ended that showed a
+    /// When a line judged under `PAI_SAID_TO_ME` last ended that showed a
     /// second voice in the room, by this process's monotonic clock: a face
     /// in view read silent through it with none read speaking (a voice with
     /// no mouth: a call's far side, a video, someone off camera), or two
@@ -7287,10 +7287,10 @@ pub(crate) struct Heeding {
     /// lamp's last words and within `room_told::BUSY_ENDS_AFTER_US`.
     second_voice_at: Option<u64>,
     /// [`Self::another_person`] told to the reply's owner-by-default rule
-    /// (`LAMP_PERSON_NAME_BY_DEFAULT`, #3884): set while the conversation
+    /// (`PAI_PERSON_NAME_BY_DEFAULT`, #3884): set while the conversation
     /// has shown another person.
     another_voice: Option<Arc<std::sync::atomic::AtomicBool>>,
-    /// `LAMP_FIRST_SECONDS_QUIET` ([`Self::showing_the_first_seconds_quiet`]),
+    /// `PAI_FIRST_SECONDS_QUIET` ([`Self::showing_the_first_seconds_quiet`]),
     /// and whether another person was heard or seen speaking in any line
     /// since the start: never cleared, unlike [`Self::another_person`].
     first_seconds_quiet: bool,
@@ -7305,7 +7305,7 @@ pub(crate) struct Heeding {
     /// With it, when the lamp's own answers played lately, so the ears'
     /// stream is read outside them too ([`Self::played_over`]).
     played: std::collections::VecDeque<(u64, u64)>,
-    /// `LAMP_DECLINE_SILENT=on` ([`Self::declining_silently`], #3945), and
+    /// `PAI_DECLINE_SILENT=on` ([`Self::declining_silently`], #3945), and
     /// what the newest line let out changed, to be undone if the model
     /// declines it.
     decline_silent: bool,
@@ -7335,7 +7335,7 @@ struct BeforeLetOut {
 }
 
 /// How the room was as a line was judged, for a join on no sign of a
-/// second person ([`Heeding::same_speaker`], `LAMP_JOIN_CUT_WORDS`).
+/// second person ([`Heeding::same_speaker`], `PAI_JOIN_CUT_WORDS`).
 #[derive(Clone, Copy, Debug)]
 struct LineRoom {
     /// The faces in the eyes' newest fresh look, turned to the lamp or not
@@ -7348,12 +7348,12 @@ struct LineRoom {
 
 /// Lines whose speaking faces and rooms [`Heeding`] keeps: the line cut
 /// short is the one just before the line that cut it, and a chain of lines
-/// cut short (`LAMP_JOIN_CUT_WORDS`) is judged link by link, so a request
+/// cut short (`PAI_JOIN_CUT_WORDS`) is judged link by link, so a request
 /// that broke into 4 pieces and the line after keep theirs (lamp-4ace on
 /// 22 Oct).
 const SPOKE_KEPT: usize = 8;
 /// Why one person said two lines, by their voices
-/// (`LAMP_JOIN_CUT_WORDS`, [`crate::same_voice::SAME_FROM`]).
+/// (`PAI_JOIN_CUT_WORDS`, [`crate::same_voice::SAME_FROM`]).
 pub(crate) const SAME_VOICE_JOINS: &str = "the same voice said both";
 /// Why, by the eyes: one face, the same, seen speaking each, and no other.
 pub(crate) const SAME_FACE_JOINS: &str = "one face was seen speaking both";
@@ -7367,7 +7367,7 @@ pub(crate) const SAME_FACE_JOINS: &str = "one face was seen speaking both";
 fn one_face_not_acted(records: bool) -> Option<&'static str> {
     if !records {
         Some(
-            "the rule keeps no record of another voice (LAMP_JOIN_CUT_WORDS or LAMP_SECOND_NAME_CARRIES off)",
+            "the rule keeps no record of another voice (PAI_JOIN_CUT_WORDS or PAI_SECOND_NAME_CARRIES off)",
         )
     } else {
         None
@@ -7375,10 +7375,10 @@ fn one_face_not_acted(records: bool) -> Option<&'static str> {
 }
 
 /// The same-voice check (#829) on `heeding`, its child made by `start` with
-/// `model`, when a rule reads its prints (`read`): `LAMP_SPOKEN_TO`'s
+/// `model`, when a rule reads its prints (`read`): `PAI_SPOKEN_TO`'s
 /// conversation check, face memory or voice confirmation.
 ///
-/// With `for_services` (`LAMP_SAME_VOICE_FOR=services`), the child starts
+/// With `for_services` (`PAI_SAME_VOICE_FOR=services`), the child starts
 /// only while the linked services are on (`services_on`), whatever `read`
 /// says, and its prints are the services' alone
 /// ([`Heeding::checking_the_voice_for_services`]): every conversation rule
@@ -7410,12 +7410,12 @@ fn checking_the_voice_for(
                 return checking_the_voice_for_the_gate(
                     heeding,
                     model,
-                    "the lamp is a private room (LAMP_PRIVATE_ROOM)",
+                    "the lamp is a private room (PAI_PRIVATE_ROOM)",
                     start,
                 );
             }
             eprintln!(
-                "lamp-voice second: the same voice is for the linked services only (LAMP_SAME_VOICE_FOR=services), and the lamp is a private room (LAMP_PRIVATE_ROOM): not started, no line printed"
+                "pai-voice second: the same voice is for the linked services only (PAI_SAME_VOICE_FOR=services), and the lamp is a private room (PAI_PRIVATE_ROOM): not started, no line printed"
             );
             return Printing::None;
         }
@@ -7424,14 +7424,14 @@ fn checking_the_voice_for(
                 return checking_the_voice_for_the_gate(heeding, model, "none are on", start);
             }
             eprintln!(
-                "lamp-voice second: the same voice is for the linked services only (LAMP_SAME_VOICE_FOR=services), and none are on: not started"
+                "pai-voice second: the same voice is for the linked services only (PAI_SAME_VOICE_FOR=services), and none are on: not started"
             );
             return Printing::None;
         }
         return match start(model) {
             Ok(printer) => {
                 eprintln!(
-                    "lamp-voice second: the same voice is judged for the linked services only (LAMP_SAME_VOICE_FOR=services): a send's voice and a read in full, a heard line printed only while a service is linked; no conversation rule reads a print"
+                    "pai-voice second: the same voice is judged for the linked services only (PAI_SAME_VOICE_FOR=services): a send's voice and a read in full, a heard line printed only while a service is linked; no conversation rule reads a print"
                 );
                 if let Ok(mut heeding) = heeding.lock() {
                     heeding.checking_the_voice_for_services(printer);
@@ -7442,7 +7442,7 @@ fn checking_the_voice_for(
                 Printing::ForServices
             }
             Err(error) => {
-                eprintln!("lamp-voice second: the same voice is not judged: {error}");
+                eprintln!("pai-voice second: the same voice is not judged: {error}");
                 Printing::None
             }
         };
@@ -7456,13 +7456,13 @@ fn checking_the_voice_for(
                 Printing::ForEverything
             }
             Err(error) => {
-                eprintln!("lamp-voice second: the same voice is not judged: {error}");
+                eprintln!("pai-voice second: the same voice is not judged: {error}");
                 Printing::None
             }
         },
         (false, Some(_)) => {
             eprintln!(
-                "lamp-voice second: the same voice is judged only with LAMP_SPOKEN_TO or LAMP_MEMORY_FOLLOWS_FACE on: not judged"
+                "pai-voice second: the same voice is judged only with PAI_SPOKEN_TO or PAI_MEMORY_FOLLOWS_FACE on: not judged"
             );
             Printing::None
         }
@@ -7470,7 +7470,7 @@ fn checking_the_voice_for(
     }
 }
 
-/// With `LAMP_SAME_VOICE_FOR=services` where the services' prints are not
+/// With `PAI_SAME_VOICE_FOR=services` where the services' prints are not
 /// made (`why`: the private room, or no services on), the same-voice child
 /// started for the same-caller gate alone (#9697): every heard line printed,
 /// read by the gate only ([`Heeding::checking_the_voice_for_the_gate`]).
@@ -7483,7 +7483,7 @@ fn checking_the_voice_for_the_gate(
     match start(model) {
         Ok(printer) => {
             eprintln!(
-                "lamp-voice second: the same voice is for the linked services only (LAMP_SAME_VOICE_FOR=services), and {why}: started for the same-caller gate alone, every heard line printed, read by no other rule (#9697)"
+                "pai-voice second: the same voice is for the linked services only (PAI_SAME_VOICE_FOR=services), and {why}: started for the same-caller gate alone, every heard line printed, read by no other rule (#9697)"
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.checking_the_voice_for_the_gate(printer);
@@ -7492,7 +7492,7 @@ fn checking_the_voice_for_the_gate(
         }
         Err(error) => {
             eprintln!(
-                "lamp-voice second: the same voice is not judged for the same-caller gate: {error}"
+                "pai-voice second: the same voice is not judged for the same-caller gate: {error}"
             );
             Printing::None
         }
@@ -7505,11 +7505,11 @@ fn checking_the_voice_for_the_gate(
 enum Printing {
     /// No print is made.
     None,
-    /// For every rule that reads one, as `LAMP_SAME_VOICE_MODEL` alone.
+    /// For every rule that reads one, as `PAI_SAME_VOICE_MODEL` alone.
     ForEverything,
-    /// For the linked services' judging only (`LAMP_SAME_VOICE_FOR=services`).
+    /// For the linked services' judging only (`PAI_SAME_VOICE_FOR=services`).
     ForServices,
-    /// For the join of cut words alone (`LAMP_JOIN_SAME_VOICE`, #8003),
+    /// For the join of cut words alone (`PAI_JOIN_SAME_VOICE`, #8003),
     /// where the services' prints are not made: the private room, or no
     /// services ([`checking_the_voice_for_the_join`]).
     ForTheJoin,
@@ -7518,30 +7518,30 @@ enum Printing {
     ForTheGate,
 }
 
-/// Whether `LAMP_JOIN_SAME_VOICE=on` takes effect, said once at start: a
-/// join to read it (`joins`: `LAMP_JOIN_CUT_WORDS` or
-/// `LAMP_SECOND_NAME_CARRIES` on), the prints the services' alone
-/// (`for_services`, `LAMP_SAME_VOICE_FOR=services`; prints for every rule
+/// Whether `PAI_JOIN_SAME_VOICE=on` takes effect, said once at start: a
+/// join to read it (`joins`: `PAI_JOIN_CUT_WORDS` or
+/// `PAI_SECOND_NAME_CARRIES` on), the prints the services' alone
+/// (`for_services`, `PAI_SAME_VOICE_FOR=services`; prints for every rule
 /// are the join's already).
 fn join_same_voice(on: bool, joins: bool, for_services: bool) -> bool {
     if !on {
         return false;
     }
     let why_not = if !joins {
-        Some("LAMP_JOIN_CUT_WORDS and LAMP_SECOND_NAME_CARRIES are off")
+        Some("PAI_JOIN_CUT_WORDS and PAI_SECOND_NAME_CARRIES are off")
     } else if !for_services {
-        Some("the prints are not the linked services' alone (LAMP_SAME_VOICE_FOR)")
+        Some("the prints are not the linked services' alone (PAI_SAME_VOICE_FOR)")
     } else {
         None
     };
     match why_not {
         Some(why) => {
-            eprintln!("lamp-voice second: LAMP_JOIN_SAME_VOICE does nothing: {why}");
+            eprintln!("pai-voice second: PAI_JOIN_SAME_VOICE does nothing: {why}");
             false
         }
         None => {
             eprintln!(
-                "lamp-voice second: the join of cut words reads the voice: two pieces at cosine {:.2} or over are one person's and join with no face in view, under {:.2} never; every heard line is printed, in RAM only, and no other rule reads it but LAMP_FOLLOW_UPS's window, for another voice than the conversation's (LAMP_JOIN_SAME_VOICE)",
+                "pai-voice second: the join of cut words reads the voice: two pieces at cosine {:.2} or over are one person's and join with no face in view, under {:.2} never; every heard line is printed, in RAM only, and no other rule reads it but PAI_FOLLOW_UPS's window, for another voice than the conversation's (PAI_JOIN_SAME_VOICE)",
                 crate::same_voice::SAME_FROM,
                 crate::same_voice::DIFFERENT_BELOW
             );
@@ -7550,7 +7550,7 @@ fn join_same_voice(on: bool, joins: bool, for_services: bool) -> bool {
     }
 }
 
-/// With `LAMP_JOIN_SAME_VOICE` (`join`) and no print made for the services
+/// With `PAI_JOIN_SAME_VOICE` (`join`) and no print made for the services
 /// (`printing`: the private room, where no line is held to a voice, or no
 /// services): the same-voice child started by `start` with `model` for the
 /// join alone ([`Heeding::checking_the_voice_for_the_join`]). The private
@@ -7570,7 +7570,7 @@ fn checking_the_voice_for_the_join(
     match start(model) {
         Ok(printer) => {
             eprintln!(
-                "lamp-voice second: the same voice is judged for the join of cut words alone, no services' print being made (LAMP_JOIN_SAME_VOICE)"
+                "pai-voice second: the same voice is judged for the join of cut words alone, no services' print being made (PAI_JOIN_SAME_VOICE)"
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.checking_the_voice_for_the_join(printer);
@@ -7578,7 +7578,7 @@ fn checking_the_voice_for_the_join(
             Printing::ForTheJoin
         }
         Err(error) => {
-            eprintln!("lamp-voice second: the same voice is not judged for the join: {error}");
+            eprintln!("pai-voice second: the same voice is not judged for the join: {error}");
             Printing::None
         }
     }
@@ -7604,7 +7604,7 @@ fn services_prints_while(
 
 /// How a line is heeded, as each switch's value from `switch` sets it
 /// (#9963): the worker gives its own environment, which the product unit
-/// (`deploy/product/lamp-voice.service`) sets, and the tests give that unit's
+/// (`deploy/product/pai-voice.service`) sets, and the tests give that unit's
 /// own lines (`tests::product_heeding_with`), so both judge the one voice the lamp
 /// runs. A switch read at the worker's start that changes how a line is
 /// heeded is read here, never beside it:
@@ -7636,7 +7636,7 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
     heeding.measuring_windows_from_start();
     heeding.renewing_busy_follow_ups();
     heeding.renewing_no_face_follow_ups();
-    // `LAMP_VOICE_SHORT_LINE_SPEAKER` is never passed to this worker
+    // `PAI_VOICE_SHORT_LINE_SPEAKER` is never passed to this worker
     // (process.rs), so the second route reads short lines with it off.
     heeding.looks_read = crate::speaking_faces::Reading {
         short_line: false,
@@ -7677,18 +7677,18 @@ pub(super) fn heeding_by_switches(heeding: &mut Heeding, switch: &dyn Fn(&str) -
 /// coordinator makes of the unit's lines (`tests::product_flags`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct HeedingFlags {
-    /// `LAMP_NAME_OR_FOLLOW_UP`.
+    /// `PAI_NAME_OR_FOLLOW_UP`.
     pub(super) name_or_follow_up: bool,
-    /// `LAMP_SPOKEN_STOP_ENDS`.
+    /// `PAI_SPOKEN_STOP_ENDS`.
     pub(super) spoken_stop_ends: bool,
     /// the same-speaker rule.
     pub(super) going_on_same_one: bool,
-    /// `LAMP_TURNED_AWAY`.
+    /// `PAI_TURNED_AWAY`.
     pub(super) turned_away: bool,
-    /// `LAMP_NAME_NOTE`: with `LAMP_NAME_NOTE_BUSY=face`, and with
-    /// `LAMP_NAME_NOTE_HEARD_AS`.
+    /// `PAI_NAME_NOTE`: with `PAI_NAME_NOTE_BUSY=face`, and with
+    /// `PAI_NAME_NOTE_HEARD_AS`.
     pub(super) name_note: Option<(bool, bool)>,
-    /// `LAMP_OTHER_LANGUAGE=sorry`: with `LAMP_MISHEARD_HUM`.
+    /// `PAI_OTHER_LANGUAGE=sorry`: with `PAI_MISHEARD_HUM`.
     pub(super) ask_unclear: Option<bool>,
 }
 
@@ -7828,7 +7828,7 @@ fn line_between(began_us: u64, ended_us: u64) -> Option<(Instant, Instant)> {
 }
 
 pub(crate) const BUSY_GOING_ON_FOR: Duration = Duration::from_secs(15);
-/// With `LAMP_FOLLOW_UPS`, how long a conversation goes on in a busy room
+/// With `PAI_FOLLOW_UPS`, how long a conversation goes on in a busy room
 /// from the end of the lamp's last words: the product owner's "about 20 s
 /// after the lamp answers" (25 Nov 2026), `follows_on::WITHIN_US`.
 pub(crate) const FOLLOW_UPS_GOING_ON_FOR: Duration =
@@ -7901,7 +7901,7 @@ fn to_the_end(said_ago: Option<Duration>, ended_ago: Option<Duration>) -> Option
 /// without words (#1712, the first builder at 16:16: which of these had
 /// held the owner's lines was not told). `going_on_for` is
 /// [`BUSY_GOING_ON_FOR`], or [`FOLLOW_UPS_GOING_ON_FOR`] with
-/// `LAMP_FOLLOW_UPS`.
+/// `PAI_FOLLOW_UPS`.
 #[allow(clippy::too_many_arguments)]
 fn went_on_told(
     request: u64,
@@ -7927,7 +7927,7 @@ fn went_on_told(
             })
         };
         eprintln!(
-            "lamp-voice second: request {request}: no conversation going on: the line ran {} s, {}, {}{}{}",
+            "pai-voice second: request {request}: no conversation going on: the line ran {} s, {}, {}{}{}",
             ran_for.as_secs(),
             ago(said_ago, "heard saying words, to their end,"),
             ago(called_ago, "called"),
@@ -7957,7 +7957,7 @@ pub(crate) const AFTER_THE_LAMPS_WORDS: Duration =
 /// an answer's start ([`crate::thread::GOING_ON_FOR`]); or within
 /// [`AFTER_THE_LAMPS_WORDS`] of the end of the lamp's words (`said_ago`); or
 /// [`CALL_CARRIES_FOR`] from the person's call (`called_ago`). With
-/// `LAMP_WINDOW_FROM_START=on`, each is measured to when the line began,
+/// `PAI_WINDOW_FROM_START=on`, each is measured to when the line began,
 /// however long it then went on (`signs_begun`, Migrate's launch finding
 /// 2 on #3997); off, to its judging. A story told
 /// for 40 s or more outlives the thread's window while it is told: on
@@ -7978,7 +7978,7 @@ fn going_on_from(
 
 /// Whether the thread's window (`said_going_on`: 45 s from an answer's
 /// start, [`crate::thread::GOING_ON_FOR`]) counts for [`going_on_from`].
-/// With `LAMP_FOLLOW_UPS` (`follow_ups`, the product owner's "about 20 s
+/// With `PAI_FOLLOW_UPS` (`follow_ups`, the product owner's "about 20 s
 /// after the lamp answers", 25 Nov 2026) it counts only where the lamp said
 /// no words (`said_ago` unknown) or a skill's yes is awaited
 /// (`yes_going_on`, from the end of its say-back, #6749): else a
@@ -7997,7 +7997,7 @@ fn thread_window_kept(
     }
 }
 
-/// With `LAMP_NAME_OR_FOLLOW_UP`, whether a line begun `began_ago` ago is
+/// With `PAI_NAME_OR_FOLLOW_UP`, whether a line begun `began_ago` ago is
 /// a follow-up: begun within [`crate::name_or_follow_up::follow_up_for`] of
 /// the end of the lamp's own last words (`said_ago`, now) or of a call let
 /// out (`called_ago`, now, which carries no longer than the words do), or
@@ -8021,7 +8021,7 @@ fn follows_up(
 /// noises after a call the lamp never answered were carried and answered).
 pub(crate) const CALL_CARRIES_FOR: Duration = Duration::from_secs(15);
 
-/// With `LAMP_REMARK_ABOUT_IT`, the longest after the end of the lamp's own
+/// With `PAI_REMARK_ABOUT_IT`, the longest after the end of the lamp's own
 /// last words that lines held in its conversation keep it going on
 /// (`Heeding::held_in_conversation_us`), however many are held: twice the
 /// thread's own window (#4175, the Reviewer-lead's P2 on #4534).
@@ -8040,7 +8040,7 @@ type Looked = Arc<Mutex<crate::addressed::Looks>>;
 
 /// Told beside the lamp's name when it is answered in the place of the line
 /// after it, held because nothing showed the one who said the name said it
-/// (`LAMP_SECOND_NAME_CARRIES`, `one_speaker`): that line's words are never
+/// (`PAI_SECOND_NAME_CARRIES`, `one_speaker`): that line's words are never
 /// told, as they may be someone else's, only that words came. On lamp-4ace on
 /// 26 Oct, the first line after a start, "Lamp." and then "Remember that the
 /// plant by the window needs water on Fridays." in a room not yet known to be
@@ -8055,7 +8055,7 @@ pub(crate) const NAME_THEN_HELD: &str = "(For you to know, not to answer: right 
 /// a big saving."), where Live answered it once (#1712).
 pub(crate) const CONVERSATION_ALONE: &str = "(For you to know, not to answer: nobody said your name or turned to you. This reached you only because you were just talking with someone, and people near you may be talking to each other. If it is plainly said to someone else, or a remark to the room, call not_for_me and say nothing. A follow-up to what you were just talking about is for you.)";
 
-/// With `LAMP_BUSY_FOLLOW_UP_RENEWS=on`, told in the place of
+/// With `PAI_BUSY_FOLLOW_UP_RENEWS=on`, told in the place of
 /// [`CONVERSATION_ALONE`] beside a line let out only as the conversation
 /// going on and spoken by the one the lamp was talking with (#7332): told
 /// the other note, the owner's follow-ups on lamp-74ff got `not_for_me`.
@@ -8105,7 +8105,7 @@ struct Seen {
 /// then not told it may be people's talk (`Heeding::asks_its_work`).
 const MEMORY_WORDS: [&str; 2] = ["remember", "forget"];
 
-/// Seeing someone speak (`LAMP_SECOND_SPEAKING_FACE`, `speaking`) for
+/// Seeing someone speak (`PAI_SECOND_SPEAKING_FACE`, `speaking`) for
 /// `engine`, each line scoped by sight (#3437): the policy is
 /// installed whether or not the eyes' reader starts, so with no reader no
 /// face is seen and every line is the room's (reviewer-two's P2 on #3437).
@@ -8141,7 +8141,7 @@ pub(super) fn see_who_speaks(
         _ => {
             if speaking && !engine.scopes_context() {
                 eprintln!(
-                    "lamp-voice second: seeing who speaks is not on: it needs each turn told by its own scope"
+                    "pai-voice second: seeing who speaks is not on: it needs each turn told by its own scope"
                 );
             }
             (engine, None, None)
@@ -8197,7 +8197,7 @@ pub(crate) struct Signs {
     pub near: bool,
     /// The request this one goes on from, the same utterance after the lamp
     /// ended it early (`ProviderInput::Start::continues`,
-    /// `LAMP_CUT_KEEPS_NAME=on`): the one begun just before, same session.
+    /// `PAI_CUT_KEEPS_NAME=on`): the one begun just before, same session.
     pub continues_from: Option<u64>,
     /// How long the line's sound began before its usual start by the soft
     /// start's lead (`ProviderInput::Start::soft_lead_us`), when its window
@@ -8206,20 +8206,20 @@ pub(crate) struct Signs {
 }
 
 /// The lines judged lately whose sound a later-come hearing of the name is
-/// laid against (`LAMP_NAME_STAYS_IN_ITS_LINE`): a hearing counts for a
+/// laid against (`PAI_NAME_STAYS_IN_ITS_LINE`): a hearing counts for a
 /// line at most [`crate::attention::NAME_BEFORE_US`] before it begins, which
 /// three short lines can fill.
 const SAID_KEPT: usize = 4;
 
 /// Hearings of the name read in one turn's judgement; more wait for the next.
 const NAMES_READ: usize = 64;
-/// `LAMP_NAME_WORDS_SHADOW`: a near hearing counts for a line's first word from
+/// `PAI_NAME_WORDS_SHADOW`: a near hearing counts for a line's first word from
 /// this long before the line's first sound, which holds the sound read
 /// before the line was taken ([`Heeding::near_name_within`]).
 const NEAR_BEFORE_US: u64 = 300_000;
-/// `LAMP_NAME_SIGN_TIED` ([`near_at_a_hearing`]): the room microphone's rise
+/// `PAI_NAME_SIGN_TIED` ([`near_at_a_hearing`]): the room microphone's rise
 /// counts for a hearing of the name from this long before the hearing
-/// began, which lamp-name dates as the name ends ("Hey Lamp, …" heard about
+/// began, which pai-name dates as the name ends ("Hey Lamp, …" heard about
 /// 1.06 s after it was played on lamp-4ace, `attention::NAME_AT_THE_START_US`).
 // ponytail: from the one played greeting the line's start is set from; set
 // again from the journal once tied lines are read on a lamp.
@@ -8228,7 +8228,7 @@ const NEAR_BEFORE_THE_HEARING_US: u64 = 1_500_000;
 /// [`LEVEL_EVERY`].
 const NEAR_AFTER_THE_HEARING_US: u64 = 300_000;
 
-/// `LAMP_NAME_SIGN_TIED` (#8092): whether the room microphone rose
+/// `PAI_NAME_SIGN_TIED` (#8092): whether the room microphone rose
 /// [`crate::attention::near_rise_db`] or more over its quiet while a
 /// hearing of the name of [`crate::attention::NEAR_SCORE`] or more, one
 /// that counts for the line in `began..=ended`, was said
@@ -8267,7 +8267,7 @@ const LEVEL_EVERY: Duration = Duration::from_millis(100);
 /// A level older than this is let go: longer than a line replayed to this
 /// route takes to be heard.
 const LEVELS_KEPT_US: u64 = 30_000_000;
-/// `LAMP_FIRST_SECONDS_QUIET` ([`Heeding::ears_show_quiet`]): the ears'
+/// `PAI_FIRST_SECONDS_QUIET` ([`Heeding::ears_show_quiet`]): the ears'
 /// quiet over which a room is a loud one, whatever its stream does, in
 /// dBFS. Each lamp's quiet sits where its capture level puts it (lamp-4ace
 /// -51.5, lamp-c0a4 -45 on 27 Oct, lamp-75c9 at an unpinned level -37.6), so
@@ -8281,7 +8281,7 @@ const FIRST_SECONDS_RISE_DB: f32 = 6.0;
 /// At least this many of the ears' 100 ms readings outside the lines, a
 /// second's worth, before the stream shows anything.
 const FIRST_SECONDS_READINGS: usize = 10;
-/// `LAMP_FIRST_SECONDS_QUIET`: the fewest words of a held line that keep the
+/// `PAI_FIRST_SECONDS_QUIET`: the fewest words of a held line that keep the
 /// first seconds' join off ([`Heeding::heed`]): one word is a hum, a
 /// sound's misheard word or the lamp's own "hm?" heard back, never a
 /// request someone else made.
@@ -8315,7 +8315,7 @@ impl Heeding {
                 )
                 .inspect_err(|why| {
                     eprintln!(
-                        "lamp-voice second: the lamp's name cannot be taken from the bus, so whom it answers goes without it: {why}"
+                        "pai-voice second: the lamp's name cannot be taken from the bus, so whom it answers goes without it: {why}"
                     );
                 })
                 .ok()?;
@@ -8424,7 +8424,7 @@ impl Heeding {
         }
     }
 
-    /// `LAMP_DECLINE_SILENT=on` (#3945): a line the model declines is no
+    /// `PAI_DECLINE_SILENT=on` (#3945): a line the model declines is no
     /// conversation with the lamp. What its let-out began (its call's
     /// [`CALL_CARRIES_FOR`], the chain ended) is undone, and any words of its
     /// answer told keep nothing going ([`Self::lamp_did`]).
@@ -8487,7 +8487,7 @@ impl Heeding {
         }
     }
 
-    /// `LAMP_JOIN_CUT_WORDS`: how the room was as each line was judged is
+    /// `PAI_JOIN_CUT_WORDS`: how the room was as each line was judged is
     /// kept (the faces in the eyes' newest look, a busy room), and another
     /// person heard or seen speaking in the conversation, so that a line
     /// let out may be joined with the one it cut short on no sign of a
@@ -8506,19 +8506,19 @@ impl Heeding {
     /// recorded ([`Self::keeping_line_rooms`]) and told to the flag of
     /// [`Self::telling_another_voice`]: without both, that flag never
     /// shows another voice, so it shows no one voice either
-    /// (`LAMP_PERSON_SCOPE_ONE_FACE`).
+    /// (`PAI_PERSON_SCOPE_ONE_FACE`).
     pub(crate) fn records_another_person(&self) -> bool {
         self.rooms.is_some() && self.another_voice.is_some()
     }
 
-    /// `LAMP_FIRST_SECONDS_QUIET` (#3711): a line kept for a join
+    /// `PAI_FIRST_SECONDS_QUIET` (#3711): a line kept for a join
     /// ([`Self::keep_line_room`]) in a room the route keeps itself, unknown
     /// only for want of history right after a start
     /// ([`crate::room_told::RoomTold::unknown_for_want_of_history`]), is kept
     /// as said in a quiet room when the ears' own stream shows one
     /// ([`Self::ears_show_quiet`]), no other person was heard or seen
     /// speaking in any line since the start, and the rule held no line since
-    /// the start. With no voice check (`LAMP_SAME_VOICE_MODEL` unset) a
+    /// the start. With no voice check (`PAI_SAME_VOICE_MODEL` unset) a
     /// line in another voice with no face seen speaking it shows no other
     /// person; held as said to nobody, it is no talk left alone for the room
     /// told either (`RoomTold::held`), so the hold itself keeps the join off
@@ -8534,7 +8534,7 @@ impl Heeding {
     }
 
     /// `request` was said over `window`, for the ears' stream
-    /// ([`Self::ears_show_quiet`]), with `LAMP_FIRST_SECONDS_QUIET`.
+    /// ([`Self::ears_show_quiet`]), with `PAI_FIRST_SECONDS_QUIET`.
     fn said_over(&mut self, request: u64, window: (u64, u64)) {
         if !self.first_seconds_quiet {
             return;
@@ -8562,7 +8562,7 @@ impl Heeding {
 
     /// The lamp's own answer played over `window`, by the lamp's clock
     /// ([`crate::second_provider::Did::Said`]), with
-    /// `LAMP_FIRST_SECONDS_QUIET`: the ears' stream is read outside it and
+    /// `PAI_FIRST_SECONDS_QUIET`: the ears' stream is read outside it and
     /// [`SAID_AFTER_US`] after it, its tail in the room. Pieces that run on
     /// make one stretch.
     fn played_over(&mut self, (began, ended): (u64, u64)) {
@@ -8628,7 +8628,7 @@ impl Heeding {
     }
 
     /// A line that begins with the lamp's name, said to a face turned to the
-    /// lamp, is answered in a busy room (`LAMP_NAMED_ALWAYS=on`, #2191): the
+    /// lamp, is answered in a busy room (`PAI_NAMED_ALWAYS=on`, #2191): the
     /// strict busy rule's and `busy_bar`'s holds are not kept for it
     /// ([`NAMED_TO_A_FACE`]), and the model's `not_for_me` on it is not
     /// taken ([`Self::named_to_a_face`]).
@@ -8660,14 +8660,14 @@ impl Heeding {
 
     /// In a busy room, a remark about the lamp is held, and an answer let
     /// out for the name in the room's sound alone opens no conversation
-    /// (`LAMP_REMARK_ABOUT_IT=on`, [`crate::remark_about_it`]).
+    /// (`PAI_REMARK_ABOUT_IT=on`, [`crate::remark_about_it`]).
     #[cfg(test)]
     pub(crate) fn holding_remarks_about_it(&mut self) {
         self.remark_about_it = true;
     }
 
     /// A line not said to the lamp ([`crate::said_to_me::judge`]) has no
-    /// face and no conversation as its sign (`LAMP_SAID_TO_ME=on`,
+    /// face and no conversation as its sign (`PAI_SAID_TO_ME=on`,
     /// [`Self::not_said_to_me`]).
     pub(crate) fn hearing_only_said_to_me(&mut self) {
         self.said_to_me = true;
@@ -8680,8 +8680,8 @@ impl Heeding {
         self.attention.only_hey_lamp(true);
     }
 
-    /// `LAMP_NAME_WORDS_SHADOW=on`, with [`Self::taking_simple_calls`]: for
-    /// each line the one rule judges, lamp-name's hearing at its start is
+    /// `PAI_NAME_WORDS_SHADOW=on`, with [`Self::taking_simple_calls`]: for
+    /// each line the one rule judges, pai-name's hearing at its start is
     /// put beside what its words began with, in the journal, as counts
     /// ([`crate::second_provider::name_words`], #9697). A shadow: the
     /// verdict stands and no word is written. It reads `name/near`
@@ -8691,11 +8691,11 @@ impl Heeding {
         self.hearing_near()
     }
 
-    /// `LAMP_NAME_WORDS=on` (#9697), only with [`Self::taking_simple_calls`]:
+    /// `PAI_NAME_WORDS=on` (#9697), only with [`Self::taking_simple_calls`]:
     /// which hearing of the name is a call is `rule`'s ruling on each line,
-    /// by lamp-name's steps in the line's window and what the speech to
+    /// by pai-name's steps in the line's window and what the speech to
     /// text wrote ([`crate::second_provider::name_rule`]): a hearing at
-    /// lamp-name's own bar that passes none of its paths is no call, and
+    /// pai-name's own bar that passes none of its paths is no call, and
     /// one under it that passes one is.
     #[cfg(test)]
     pub(crate) fn ruling_by_name_words(
@@ -8706,7 +8706,7 @@ impl Heeding {
     }
 
     /// With [`Self::taking_simple_calls`], the verdict on a line begun at
-    /// `began_us`: let out when it calls the lamp (lamp-name heard the name
+    /// `began_us`: let out when it calls the lamp (pai-name heard the name
     /// at its start, explicit greeting, tap, or a computer turn within 8 s of its
     /// `turn.start`), is the lamp's own turn, or begins within
     /// [`crate::follows_on::WITHIN_US`]
@@ -8760,33 +8760,33 @@ impl Heeding {
     /// With [`Self::hearing_only_said_to_me`], a line is named for
     /// [`crate::said_to_me::judge`] only by a hearing that counts for its own
     /// sound ([`crate::attention::hearing_counts_for_line`]), never by an
-    /// older one drained with it (`LAMP_SAID_TO_ME_NAME_IN_LINE=on`, #8384).
+    /// older one drained with it (`PAI_SAID_TO_ME_NAME_IN_LINE=on`, #8384).
     pub(crate) fn naming_only_in_the_line(&mut self) {
         self.said_to_me_name_in_line = true;
     }
 
-    /// With `LAMP_SAID_TO_ME`, the lamp's question lets a line in the window
+    /// With `PAI_SAID_TO_ME`, the lamp's question lets a line in the window
     /// skip its pose only when the line is the first after the lamp's words
     /// and begun within `follows_on::WITHIN_US` of their end
-    /// (`LAMP_ASKED_LOOKS=on`, #8395).
+    /// (`PAI_ASKED_LOOKS=on`, #8395).
     #[cfg(test)]
     pub(crate) fn letting_only_the_first_answer_skip_its_look(&mut self) {
         self.asked_looks = true;
     }
 
-    /// With `LAMP_SAID_TO_ME`, a line in a conversation's window is said to
+    /// With `PAI_SAID_TO_ME`, a line in a conversation's window is said to
     /// the lamp, looking or not, unless another voice than the
     /// conversation's said it ([`crate::said_to_me::Said::FollowUp`]): no
     /// camera sign holds it alone. And in a busy room a conversation goes on
     /// [`FOLLOW_UPS_GOING_ON_FOR`] from the end of the lamp's words
-    /// (`LAMP_FOLLOW_UPS=on`, the product owner's rules, 25 Nov 2026).
+    /// (`PAI_FOLLOW_UPS=on`, the product owner's rules, 25 Nov 2026).
     pub(crate) fn taking_follow_ups(&mut self) {
         self.follow_ups = true;
     }
 
     /// With [`Self::taking_follow_ups`], only lines begun after the lamp's
     /// answer are follow-ups: one begun over it takes no follow-up pass and
-    /// is judged as before (`LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on`,
+    /// is judged as before (`PAI_FOLLOW_UPS_AFTER_THE_ANSWER=on`,
     /// [`crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER`]).
     pub(crate) fn taking_follow_ups_after_the_answer_only(&mut self) {
         self.follow_ups_after_the_answer = true;
@@ -8812,7 +8812,7 @@ impl Heeding {
 
     /// With people talking at a desk, a line is the lamp's by its name, a
     /// tap, its words calling it, or a follow-up said soon after it spoke
-    /// (`LAMP_NAME_OR_FOLLOW_UP=on`, [`crate::name_or_follow_up`]): in a busy
+    /// (`PAI_NAME_OR_FOLLOW_UP=on`, [`crate::name_or_follow_up`]): in a busy
     /// room a face turned to the lamp lets no line out alone, nor makes a
     /// call that carries the next lines
     /// ([`crate::attention::Attention::face_shows`]); and a conversation goes
@@ -8833,13 +8833,13 @@ impl Heeding {
     /// whose words called the lamp by name ("Lamp."), and so does a hearing
     /// at the line before's start ([`crate::attention::NAME_AT_THE_START_US`]),
     /// a call however its words were written; a hearing in its own window is
-    /// its own. `lamp-name` tells a hearing once its score falls,
+    /// its own. `pai-name` tells a hearing once its score falls,
     /// up to 0.8 s after it began, so one from a line's last words can come
     /// after that line is judged. On lamp-4ace on 2026-10-26 at 06:21 (build
     /// 6919, the busy scene played) a hearing at 0.92 in "Can you pass me
     /// the charger? The white one.", which has no name in it, counted for
     /// "Here you go. Is your phone dying again?", begun 0.7 s after it, and
-    /// that was answered (`LAMP_NAME_STAYS_IN_ITS_LINE=on`).
+    /// that was answered (`PAI_NAME_STAYS_IN_ITS_LINE=on`).
     pub(crate) fn keeping_the_name_in_its_line(&mut self) {
         self.name_stays = true;
         self.attention.keep_the_name_in_its_line(true);
@@ -8848,18 +8848,18 @@ impl Heeding {
     /// The conversation's windows measured to when a line began, not to its
     /// judging after it ended (`signs_begun`, #4594): a follow-up begun 9 s
     /// after the lamp's words and spoken for 13 s goes on
-    /// (`LAMP_WINDOW_FROM_START=on`).
+    /// (`PAI_WINDOW_FROM_START=on`).
     pub(crate) fn measuring_windows_from_start(&mut self) {
         self.from_start = true;
     }
 
-    /// `LAMP_BUSY_FOLLOW_UP_RENEWS=on` (#7332): inside a live back-and-forth
+    /// `PAI_BUSY_FOLLOW_UP_RENEWS=on` (#7332): inside a live back-and-forth
     /// the doubt goes to the person.
     pub(crate) fn renewing_busy_follow_ups(&mut self) {
         self.follow_up_renews = true;
     }
 
-    /// `LAMP_BUSY_NO_FACE_RENEWS=on` (#7332): with
+    /// `PAI_BUSY_NO_FACE_RENEWS=on` (#7332): with
     /// [`Self::renewing_busy_follow_ups`], a follow-up no face was seen
     /// speaking renews the call too, and is carried by it.
     pub(crate) fn renewing_no_face_follow_ups(&mut self) {
@@ -8873,9 +8873,9 @@ impl Heeding {
     }
 
     /// The call a line said in `window` goes on from: the person's last
-    /// call let out, or with `LAMP_BUSY_FOLLOW_UP_RENEWS` the caller's
+    /// call let out, or with `PAI_BUSY_FOLLOW_UP_RENEWS` the caller's
     /// follow-up since (`call_renewed_at`), for a line the caller's face alone
-    /// was seen speaking, or with `LAMP_BUSY_NO_FACE_RENEWS` no face
+    /// was seen speaking, or with `PAI_BUSY_NO_FACE_RENEWS` no face
     /// (`renews_for_the_caller`). Anyone else's line is judged by the call alone, as
     /// without the switch (the Reviewer-lead's P2 on #7349: a colleague's
     /// line 20 s after the call was let out by the owner's renewal, #7297).
@@ -8891,7 +8891,7 @@ impl Heeding {
             Some(renewed)
         } else {
             eprintln!(
-                "lamp-voice second: request {request}: another face seen speaking: the call renewed by the caller's follow-up carries it not (LAMP_BUSY_FOLLOW_UP_RENEWS)"
+                "pai-voice second: request {request}: another face seen speaking: the call renewed by the caller's follow-up carries it not (PAI_BUSY_FOLLOW_UP_RENEWS)"
             );
             self.called_at
         }
@@ -8934,7 +8934,7 @@ impl Heeding {
 
     /// Whether one person said `cut`, a line cut short before any of its
     /// answer was heard, and `request`, the line that cut it
-    /// (`LAMP_JOIN_CUT_WORDS`, `Engine::joining_cut_words`):
+    /// (`PAI_JOIN_CUT_WORDS`, `Engine::joining_cut_words`):
     /// - the eyes first: more than one face seen speaking either line, or
     ///   each line's face another, is two people, whatever the voices say;
     /// - their prints, when both have come: under
@@ -8975,7 +8975,7 @@ impl Heeding {
         if several(&cut_faces) || several(&faces) || another {
             return Joined::Not(super::TWO_FACES_SPEAKING.to_owned());
         }
-        // The prints for every rule, or with `LAMP_JOIN_SAME_VOICE` the
+        // The prints for every rule, or with `PAI_JOIN_SAME_VOICE` the
         // services' or the join's own (#8003).
         let likeness = self
             .join_voices()
@@ -9096,7 +9096,7 @@ impl Heeding {
         if another {
             self.another_since_start = true;
         }
-        // `LAMP_FIRST_SECONDS_QUIET`: right after a start, the ears' quiet
+        // `PAI_FIRST_SECONDS_QUIET`: right after a start, the ears' quiet
         // room, never just an unknown one.
         let room = if self.first_seconds_quiet
             && self.keeps_room
@@ -9109,7 +9109,7 @@ impl Heeding {
             && let Some((floor, most)) = self.ears_show_quiet(request)
         {
             eprintln!(
-                "lamp-voice second: request {request}: the room is not known yet after the start, and the ears' stream stayed within {most:.1} dB of its quiet of {floor:.1} dBFS outside the lines, with no talk left alone, no line held and no other voice since: kept as said in a quiet room for a join (LAMP_FIRST_SECONDS_QUIET)"
+                "pai-voice second: request {request}: the room is not known yet after the start, and the ears' stream stayed within {most:.1} dB of its quiet of {floor:.1} dBFS outside the lines, with no talk left alone, no line held and no other voice since: kept as said in a quiet room for a join (PAI_FIRST_SECONDS_QUIET)"
             );
             crate::room_told::Room::Quiet
         } else {
@@ -9164,7 +9164,7 @@ impl Heeding {
         self.keep_line_room(request, room, going_on, another);
     }
 
-    /// `LAMP_SECOND_NAME_CARRIES`: a line said in `began_us..=ended_us` that
+    /// `PAI_SECOND_NAME_CARRIES`: a line said in `began_us..=ended_us` that
     /// the rule has not judged, kept as a judgement keeps it, for
     /// [`Self::one_speaker`]: the faces seen speaking it, the eyes' newest
     /// look, and the room now. The lamp's name waiting for the line after
@@ -9203,7 +9203,7 @@ impl Heeding {
         self.keep_spoken(request, &speakers, (room, true), false, likeness);
     }
 
-    /// `LAMP_NAME_WORDS_SHADOW=on`: lamp-name's near hearings (`name/near`) are read
+    /// `PAI_NAME_WORDS_SHADOW=on`: pai-name's near hearings (`name/near`) are read
     /// for a line's first word ([`Self::near_name_within`]). Whether they can be.
     pub(crate) fn hearing_near(&mut self) -> bool {
         if self.near.is_some() {
@@ -9223,14 +9223,14 @@ impl Heeding {
             }
             Err(why) => {
                 eprintln!(
-                    "lamp-voice second: lamp-name's near hearings cannot be taken from the bus: {why} (LAMP_NAME_WORDS_SHADOW)"
+                    "pai-voice second: pai-name's near hearings cannot be taken from the bus: {why} (PAI_NAME_WORDS_SHADOW)"
                 );
                 false
             }
         }
     }
 
-    /// The best score of lamp-name's near hearings (`name/near`) that
+    /// The best score of pai-name's near hearings (`name/near`) that
     /// reached their bar from [`NEAR_BEFORE_US`] before `began_us`, a
     /// line's first sound, to [`crate::attention::NAME_AT_THE_START_US`]
     /// (1.3 s) after it: none without [`Self::hearing_near`] or any such.
@@ -9267,7 +9267,7 @@ impl Heeding {
 
     /// Whether one person said `name`, a line that was the lamp's name (or
     /// short and begun with it), and `request`, the line begun while it
-    /// waited (`LAMP_SECOND_NAME_CARRIES`): [`Self::same_speaker`]'s
+    /// waited (`PAI_SECOND_NAME_CARRIES`): [`Self::same_speaker`]'s
     /// judgement, the join's own, with its no sign of a second person
     /// ([`Joined::NoSecond`]) only when both were said in a quiet room. One
     /// face in view in a busy room, or in one not known to be quiet, may be
@@ -9380,14 +9380,14 @@ impl Heeding {
 
     /// A line in another voice than the conversation's is no part of it
     /// (#829), judged by `printer` as the Live worker judges it: with
-    /// `LAMP_SAME_VOICE_MODEL` when a rule reads the prints
+    /// `PAI_SAME_VOICE_MODEL` when a rule reads the prints
     /// ([`checking_the_voice_for`]).
     pub(crate) fn checking_the_voice(&mut self, printer: Box<dyn crate::same_voice::Printer>) {
         self.voices = Some(crate::same_voice::Voices::new(printer));
     }
 
     /// The same-voice check by `printer` for the linked services' judging
-    /// only (`LAMP_SAME_VOICE_FOR=services`): its prints are fed as
+    /// only (`PAI_SAME_VOICE_FOR=services`): its prints are fed as
     /// [`Self::checking_the_voice`]'s are, and no conversation rule reads
     /// them ([`Self::for_services`]).
     pub(crate) fn checking_the_voice_for_services(
@@ -9412,7 +9412,7 @@ impl Heeding {
     }
 
     /// `linked` asked again as each line begins ([`Self::printing`]), for
-    /// what the owner's line is told is linked (`LAMP_SERVICES_TOLD`,
+    /// what the owner's line is told is linked (`PAI_SERVICES_TOLD`,
     /// #5523), when the services' prints don't ask it already.
     pub(crate) fn asking_what_is_linked(&mut self, linked: Arc<crate::services::Linked>) {
         if self.services_linked.is_none() {
@@ -9420,17 +9420,17 @@ impl Heeding {
         }
     }
 
-    /// The join of cut words (`LAMP_JOIN_CUT_WORDS`, and the name's carry
-    /// `LAMP_SECOND_NAME_CARRIES`, which asks it) reads the services' prints
+    /// The join of cut words (`PAI_JOIN_CUT_WORDS`, and the name's carry
+    /// `PAI_SECOND_NAME_CARRIES`, which asks it) reads the services' prints
     /// ([`Self::for_services`]) when no prints are kept for every rule
-    /// (`LAMP_JOIN_SAME_VOICE=on`, #8003): one person's long request cut
+    /// (`PAI_JOIN_SAME_VOICE=on`, #8003): one person's long request cut
     /// into pieces in the dark joins on their voice.
     pub(crate) fn joining_by_the_services_prints(&mut self) {
         self.join_reads_services_prints = true;
     }
 
     /// The same-voice check by `printer` for the join of cut words alone
-    /// (`LAMP_JOIN_SAME_VOICE`, #8003), where no services' print is made
+    /// (`PAI_JOIN_SAME_VOICE`, #8003), where no services' print is made
     /// (the private room, no services): kept in [`Self::for_services`]'s
     /// place, fed as it is, every heard line printed, and read by the join
     /// only ([`Self::join_prints_only`]): the services' judge, the owner's
@@ -9470,9 +9470,9 @@ impl Heeding {
         self.kept_voices()
     }
 
-    /// The prints `LAMP_SAID_TO_ME`'s window reads for another voice than the
+    /// The prints `PAI_SAID_TO_ME`'s window reads for another voice than the
     /// conversation's ([`Self::not_said_to_me`]): those for every rule, and
-    /// with `LAMP_FOLLOW_UPS` ([`Self::taking_follow_ups`]) the join's too
+    /// with `PAI_FOLLOW_UPS` ([`Self::taking_follow_ups`]) the join's too
     /// ([`Self::join_voices`]), which are the product's prints (the services'
     /// or the join's alone, Twelve's P2 on #8656). Nothing else reads them for
     /// whom the lamp answers.
@@ -9487,7 +9487,7 @@ impl Heeding {
     }
 
     /// The prints the join reads ([`Self::same_speaker`]): those for every
-    /// rule, else, with `LAMP_JOIN_SAME_VOICE`, the services' or its own.
+    /// rule, else, with `PAI_JOIN_SAME_VOICE`, the services' or its own.
     fn join_voices(
         &mut self,
     ) -> Option<&mut crate::same_voice::Voices<Box<dyn crate::same_voice::Printer>>> {
@@ -9554,7 +9554,7 @@ impl Heeding {
                     crate::spoken_stop::just_after(monotonic_us(), until_us)
                 }))
             .then_some(request);
-            // `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cut it
+            // `PAI_SIMPLE_CALL`: a line begun over the lamp's voice cut it
             // (the coordinator cuts the answer to take the line), so its
             // words end here, as at a stop: what was sent ahead and never
             // played counts for nothing.
@@ -9612,17 +9612,17 @@ impl Heeding {
         going_on: bool,
         busy: bool,
     ) -> (bool, bool, bool, Option<f32>) {
-        // `LAMP_NAME_OR_FOLLOW_UP`: in a busy room, a conversation another
+        // `PAI_NAME_OR_FOLLOW_UP`: in a busy room, a conversation another
         // voice ended goes on again only soon after the lamp's words, as any
         // other does.
         let follows_up = !busy || self.follows_up_from_its_start();
-        // `LAMP_REMARK_ABOUT_IT` (#4175): someone else's line ends nothing
+        // `PAI_REMARK_ABOUT_IT` (#4175): someone else's line ends nothing
         // of the person's own conversation with the lamp.
         let remarks = self.remark_about_it;
         let Some(voices) = self.voices.as_mut() else {
             return (going_on, false, false, None);
         };
-        // Without `LAMP_SPOKEN_TO` (#829's check never ran there) the print
+        // Without `PAI_SPOKEN_TO` (#829's check never ran there) the print
         // is only read, for [`Self::someone_else`] and a trusted session's
         // line, going on or not: a person's own short follow-up that reads
         // low still goes on (the first builder at 09:14 on #2428).
@@ -9647,7 +9647,7 @@ impl Heeding {
             going_on || under_the_mark,
             attention.called_for_itself(),
         );
-        // `LAMP_REMARK_ABOUT_IT`: someone else's line, known late, ends
+        // `PAI_REMARK_ABOUT_IT`: someone else's line, known late, ends
         // nothing of the person's own conversation. On lamp-4ace on 29 Oct
         // at 20:3x (`rUTNR-2031`) a colleague's line let out as the
         // conversation going on had its print back at the owner's next line,
@@ -9661,12 +9661,12 @@ impl Heeding {
             && let Some(late) = at.late_other.take()
         {
             eprintln!(
-                "lamp-voice second: request {request}: request {late}'s voice, known after its answer, was another's: it ends nothing of the conversation going on, this line asking the lamp (LAMP_REMARK_ABOUT_IT)"
+                "pai-voice second: request {request}: request {late}'s voice, known after its answer, was another's: it ends nothing of the conversation going on, this line asking the lamp (PAI_REMARK_ABOUT_IT)"
             );
         }
         if let Some(late) = at.late_other {
             eprintln!(
-                "lamp-voice second: request {request}: no conversation is going on for it: request {late}'s voice, known after its answer, was another's"
+                "pai-voice second: request {request}: no conversation is going on for it: request {late}'s voice, known after its answer, was another's"
             );
             if let Ok(mut told) = crate::room_told::room().lock() {
                 told.another_voice_held(late);
@@ -9679,7 +9679,7 @@ impl Heeding {
             voices.judged_without(request, why);
         }
         let talked_past = |why: &str| {
-            eprintln!("lamp-voice second: request {request}: {why}");
+            eprintln!("pai-voice second: request {request}: {why}");
             if let Ok(mut told) = crate::room_told::room().lock() {
                 told.own_voice_talked();
             }
@@ -9689,19 +9689,19 @@ impl Heeding {
             _ if at.late_other.is_some() => (false, false, false),
             Some(likeness) if likeness < crate::same_voice::DIFFERENT_BELOW => {
                 eprintln!(
-                    "lamp-voice second: request {request}: another voice than the conversation's (cosine {likeness:.2}): no conversation is going on for it"
+                    "pai-voice second: request {request}: another voice than the conversation's (cosine {likeness:.2}): no conversation is going on for it"
                 );
                 (false, true, false)
             }
             Some(likeness) if under_the_mark && remarks => {
                 eprintln!(
-                    "lamp-voice second: request {request}: the conversation's voice (cosine {likeness:.2}), after another voice's line: someone else's line ends nothing of it, the conversation goes on (LAMP_REMARK_ABOUT_IT)"
+                    "pai-voice second: request {request}: the conversation's voice (cosine {likeness:.2}), after another voice's line: someone else's line ends nothing of it, the conversation goes on (PAI_REMARK_ABOUT_IT)"
                 );
                 (true, false, true)
             }
             Some(likeness) if under_the_mark && attention.asks_a_question() => {
                 eprintln!(
-                    "lamp-voice second: request {request}: the conversation's voice (cosine {likeness:.2}), a question after another voice's line: the conversation goes on"
+                    "pai-voice second: request {request}: the conversation's voice (cosine {likeness:.2}), a question after another voice's line: the conversation goes on"
                 );
                 (true, false, true)
             }
@@ -9715,7 +9715,7 @@ impl Heeding {
             }
             Some(likeness) => {
                 eprintln!(
-                    "lamp-voice second: request {request}: the conversation's voice (cosine {likeness:.2})"
+                    "pai-voice second: request {request}: the conversation's voice (cosine {likeness:.2})"
                 );
                 (true, false, true)
             }
@@ -9726,8 +9726,8 @@ impl Heeding {
 
     /// Ask again rather than answer a line of a conversation heard in
     /// another script, as a number alone, or as a cut-in with no English
-    /// word (`--ask-unclear`, `LAMP_OTHER_LANGUAGE=sorry`, #926), as the Live
-    /// worker's rule does; with `misheard_hum` (`LAMP_MISHEARD_HUM`, #828) a
+    /// word (`--ask-unclear`, `PAI_OTHER_LANGUAGE=sorry`, #926), as the Live
+    /// worker's rule does; with `misheard_hum` (`PAI_MISHEARD_HUM`, #828) a
     /// misheard cut-in is hummed for instead.
     pub(crate) fn asking_again(&mut self, misheard_hum: bool) {
         self.attention.ask_again_when_unclear(true);
@@ -9746,7 +9746,7 @@ impl Heeding {
     }
 
     /// The eyes’ speaking faces read from the bus at `root`, once.
-    /// ponytail: its own reader beside `LAMP_SECOND_SPEAKING_FACE`'s; one
+    /// ponytail: its own reader beside `PAI_SECOND_SPEAKING_FACE`'s; one
     /// shared reader if both are ever on together.
     fn opening_the_eyes(&mut self, root: Option<&Path>) {
         if self.eyes.is_some() {
@@ -9788,13 +9788,13 @@ impl Heeding {
     pub(crate) fn privacy_changed(&mut self) {
         self.caller_faces.clear();
         // No line's words are kept past it for a repeat
-        // (`LAMP_NAME_REPEAT_NOT_A_CALL`, Reviewer-two's P3 on #4645).
+        // (`PAI_NAME_REPEAT_NOT_A_CALL`, Reviewer-two's P3 on #4645).
         self.attention.forget_said_lines();
         // A held remark grants no continuation across privacy (#4175).
         self.held_in_conversation_us = None;
         self.after_remark = false;
         // Nor brought back by a decline of a line let out before it
-        // (`LAMP_DECLINE_SILENT`).
+        // (`PAI_DECLINE_SILENT`).
         if let Some(before) = self.before_let_out.as_mut() {
             before.caller_faces.clear();
         }
@@ -9818,13 +9818,13 @@ impl Heeding {
     }
 
     /// Tell `flag` whether the conversation has shown another person
-    /// ([`Self::another_person`]), for `LAMP_PERSON_NAME_BY_DEFAULT` (#3884).
+    /// ([`Self::another_person`]), for `PAI_PERSON_NAME_BY_DEFAULT` (#3884).
     pub(crate) fn telling_another_voice(&mut self, flag: Arc<std::sync::atomic::AtomicBool>) {
         self.another_voice = Some(flag);
     }
 
     /// A stop said over the lamp's answer is said to the lamp
-    /// ([`crate::spoken_stop`], `LAMP_SPOKEN_STOP_ENDS=on`): on lamp-52e6 on
+    /// ([`crate::spoken_stop`], `PAI_SPOKEN_STOP_ENDS=on`): on lamp-52e6 on
     /// 28 Oct, "Stop them." over a story was held as a word or two of the
     /// room's, so the stop line never came.
     pub(crate) fn hearing_spoken_stops(&mut self) {
@@ -9839,7 +9839,7 @@ impl Heeding {
     }
 
     /// In a busy room, hold a line going on that turns to someone else
-    /// ([`crate::turned_away`], `LAMP_TURNED_AWAY=on`).
+    /// ([`crate::turned_away`], `PAI_TURNED_AWAY=on`).
     pub(crate) fn holding_lines_turned_away(&mut self) {
         self.turned_away = true;
     }
@@ -9857,8 +9857,8 @@ impl Heeding {
     }
 
     /// The model is told beside a line that the lamp's name was heard as it
-    /// began, as the Live route tells it (`crate::called`, `LAMP_NAME_NOTE`):
-    /// with `needs_face` (`LAMP_NAME_NOTE_BUSY=face`) in a busy room only
+    /// began, as the Live route tells it (`crate::called`, `PAI_NAME_NOTE`):
+    /// with `needs_face` (`PAI_NAME_NOTE_BUSY=face`) in a busy room only
     /// with someone turned to the lamp or the name heard surely, and with
     /// `heard_as` saying it may have sounded like another word.
     pub(crate) fn telling_the_name(&mut self, needs_face: bool, heard_as: bool) {
@@ -9883,7 +9883,7 @@ impl Heeding {
                             .push_back((request, self.said_until_us, until_us));
                     }
                 }
-                // `LAMP_ONE_REPLY_WINDOW`: its news's reply window from its end.
+                // `PAI_ONE_REPLY_WINDOW`: its news's reply window from its end.
                 self.attention.lamp_words_until(until_us);
                 self.said_until_us = self.said_until_us.max(Some(until_us));
                 // Sent now, it plays from now at the soonest.
@@ -9904,7 +9904,7 @@ impl Heeding {
                     }
                 }
             }
-            // `LAMP_DECLINE_SILENT`: the line let out last, declined, is no
+            // `PAI_DECLINE_SILENT`: the line let out last, declined, is no
             // conversation with the lamp (#3945). An older one, with a newer
             // let out since, is left as it stands.
             crate::second_provider::Did::Declined(request) => {
@@ -9913,10 +9913,10 @@ impl Heeding {
                     .take_if(|before| self.decline_silent && before.request == request)
                 {
                     eprintln!(
-                        "lamp-voice second: request {request}: declined by the model: no conversation going on from it (LAMP_DECLINE_SILENT)"
+                        "pai-voice second: request {request}: declined by the model: no conversation going on from it (PAI_DECLINE_SILENT)"
                     );
                     // The caller's renewed call (`call_renewed_at`,
-                    // `LAMP_BUSY_FOLLOW_UP_RENEWS`) is not rolled back: their
+                    // `PAI_BUSY_FOLLOW_UP_RENEWS`) is not rolled back: their
                     // own follow-up, declined, still renews it (#7332).
                     self.called_at = before.called_at;
                     self.caller_faces = before.caller_faces;
@@ -9925,13 +9925,13 @@ impl Heeding {
                     self.said_until_free_us = before.said_until_free_us;
                 }
             }
-            // `LAMP_SIMPLE_CALL`: quiet by `at_us`, the authority holding no
+            // `PAI_SIMPLE_CALL`: quiet by `at_us`, the authority holding no
             // owner (a hand or head stop delivered, the mute, a gap, or a
             // turn over): the lamp's words end there at the latest, never
             // moved on, so a later line never starts a fresh 20 s
             // (Reviewer-three's P2 on #8892). Nothing else changes: a turn
             // over is no stop.
-            // `LAMP_SIMPLE_CALL`: an answer cut before any of it was heard
+            // `PAI_SIMPLE_CALL`: an answer cut before any of it was heard
             // moves the window nothing: back to where it stood before its
             // words, unless a later answer's words have moved it on since
             // (#9697, 494 on gd, 12 Dec: an unplayed answer kept the window
@@ -9944,7 +9944,7 @@ impl Heeding {
                     && self.said_until_us == Some(own)
                 {
                     eprintln!(
-                        "lamp-voice second: request {request}: its answer cut before any of it was heard: the conversation's window stays where it was (LAMP_SIMPLE_CALL)"
+                        "pai-voice second: request {request}: its answer cut before any of it was heard: the conversation's window stays where it was (PAI_SIMPLE_CALL)"
                     );
                     self.said_until_us = before;
                 }
@@ -9955,7 +9955,7 @@ impl Heeding {
                 }
             }
             crate::second_provider::Did::Stopped => {
-                // `LAMP_SIMPLE_CALL`: a stop keeps the window (the product
+                // `PAI_SIMPLE_CALL`: a stop keeps the window (the product
                 // owner, 27 Nov 2026: "any conversation has a 20s window so
                 // reminder, proactive, chatting, etc."). The lamp's words end
                 // where the stop cut them, by now at the latest, as it is told
@@ -9974,7 +9974,7 @@ impl Heeding {
         }
     }
 
-    /// With `LAMP_SIMPLE_CALL`, the lamp's words cut now, by a stop or by a
+    /// With `PAI_SIMPLE_CALL`, the lamp's words cut now, by a stop or by a
     /// line begun over them: they end here, by now at the latest
     /// ([`Self::said_until_us`]), never moved on.
     fn words_cut_now(&mut self) {
@@ -9997,7 +9997,7 @@ impl Heeding {
         ended_ago(self.said_until_us, now_us)
     }
 
-    /// Whether lamp-name heard the name in `request`'s line, as the name
+    /// Whether pai-name heard the name in `request`'s line, as the name
     /// note counts a hearing ([`crate::called::LEAST_SCORE`] or more, from
     /// [`crate::called::BEFORE_US`] before its start to its end), with or
     /// without the note: the last request judged only.
@@ -10005,10 +10005,10 @@ impl Heeding {
         self.fired == Some(request)
     }
 
-    /// Whether lamp-name heard the name in `request`'s line as it began
+    /// Whether pai-name heard the name in `request`'s line as it began
     /// ([`NAME_STARTS_WITHIN_US`] into it at most), with or without a note:
     /// the look's force passes over a leading word heard as another
-    /// (`LAMP_LOOK_ASKED_FORCED`, [`crate::look_asked::name_led`]).
+    /// (`PAI_LOOK_ASKED_FORCED`, [`crate::look_asked::name_led`]).
     pub(crate) fn name_led_for(&self, request: u64) -> bool {
         self.led == Some(request)
     }
@@ -10051,13 +10051,13 @@ impl Heeding {
             match crate::called::busy_gate(needs_face, busy, turned) {
                 Ok(()) => {
                     eprintln!(
-                        "lamp-voice second: request {request}: the model is told the lamp's name was heard"
+                        "pai-voice second: request {request}: the model is told the lamp's name was heard"
                     );
                     Some(crate::called::note(heard_as))
                 }
                 Err(why) => {
                     eprintln!(
-                        "lamp-voice second: request {request}: the lamp's name was heard in a busy room and {why}; the model is not told"
+                        "pai-voice second: request {request}: the lamp's name was heard in a busy room and {why}; the model is not told"
                     );
                     None
                 }
@@ -10066,7 +10066,7 @@ impl Heeding {
         self.noted = Some((request, note.flatten()));
     }
 
-    /// As the lamp's only voice (`LAMP_VOICE_ROUTE=second`), whom this
+    /// As the lamp's only voice (`PAI_VOICE_ROUTE=second`), whom this
     /// route answers is judged as the Live worker judges it: the room it
     /// keeps itself (nothing else publishes `room/state` then), a
     /// conversation over once people have talked past the lamp,
@@ -10088,7 +10088,7 @@ impl Heeding {
         let out = crate::addressed::AddressedOut::on(root)
             .inspect_err(|error| {
                 eprintln!(
-                    "lamp-voice second: whether a request was said to the lamp is not published on the bus: {error}"
+                    "pai-voice second: whether a request was said to the lamp is not published on the bus: {error}"
                 );
             })
             .ok();
@@ -10109,7 +10109,7 @@ impl Heeding {
         let mut taps_in = match crate::bus_out::TapsIn::on(root) {
             Ok(taps_in) => taps_in,
             Err(why) => {
-                eprintln!("lamp-voice second: the head's taps cannot be taken from the bus: {why}");
+                eprintln!("pai-voice second: the head's taps cannot be taken from the bus: {why}");
                 return;
             }
         };
@@ -10234,7 +10234,7 @@ impl Heeding {
 
     /// [`Self::heed`] once the signs are read: the line judged, then its
     /// name note, which a name dropped in the judging does not earn
-    /// (`LAMP_NAME_SECOND_SIGN=on`, the reviewer's P3 on #2313).
+    /// (`PAI_NAME_SECOND_SIGN=on`, the reviewer's P3 on #2313).
     fn heed_signs(
         &mut self,
         request: u64,
@@ -10243,7 +10243,7 @@ impl Heeding {
         mut signs: Signs,
     ) -> Option<&'static str> {
         self.keep_the_name_in_its_line(request, said, &mut signs);
-        // `LAMP_SIMPLE_CALL`: no camera sign is read for the line.
+        // `PAI_SIMPLE_CALL`: no camera sign is read for the line.
         if !self.simple_call {
             self.not_said_to_me(request, said, heard, &mut signs);
         }
@@ -10261,7 +10261,7 @@ impl Heeding {
         verdict
     }
 
-    /// `LAMP_FIRST_SECONDS_QUIET`: a line held since the start keeps the
+    /// `PAI_FIRST_SECONDS_QUIET`: a line held since the start keeps the
     /// first seconds' join off, when its words could be someone's
     /// request: [`HELD_LINE_WORDS`] or more, not a short word or hum. No
     /// words, a hum, the lamp's own "hm?" heard back after a head tap, or
@@ -10319,7 +10319,7 @@ impl Heeding {
         });
         if signs.names.len() < all {
             eprintln!(
-                "lamp-voice second: request {request}: {} hearing(s) of its name began in the sound of request(s) {theirs:?}, before this line, and stay with that line (LAMP_NAME_STAYS_IN_ITS_LINE)",
+                "pai-voice second: request {request}: {} hearing(s) of its name began in the sound of request(s) {theirs:?}, before this line, and stay with that line (PAI_NAME_STAYS_IN_ITS_LINE)",
                 all - signs.names.len()
             );
         }
@@ -10345,7 +10345,7 @@ impl Heeding {
     /// judged since the lamp's words last ended, and this one begun at
     /// `began_us` within `follows_on::WITHIN_US` of that end (#8395); or a
     /// line going on from the one that took that pass (`continues_from`: an
-    /// answer the lamp cut and takes up again, `LAMP_CUT_KEEPS_NAME`), the
+    /// answer the lamp cut and takes up again, `PAI_CUT_KEEPS_NAME`), the
     /// first builder's P2 on #8416.
     fn first_after_asked(&self, began_us: u64, continues_from: Option<u64>) -> bool {
         (self.said_until_us != self.asked_line_after
@@ -10353,11 +10353,11 @@ impl Heeding {
             || continues_from.is_some_and(|from| self.asked_first == Some(from))
     }
 
-    /// `LAMP_SAID_TO_ME=on` ([`crate::said_to_me::judge`]): when the line
+    /// `PAI_SAID_TO_ME=on` ([`crate::said_to_me::judge`]): when the line
     /// is held, remove the face and conversation signs. Outside a
     /// conversation the turned face's pitch and gaze are the
     /// eyes' newest through the line; in its window, the speaker's over the
-    /// line, turned or not (#7721) (`LAMP_EYES_PITCH_GAZE` on lamp-eyes);
+    /// line, turned or not (#7721) (`PAI_EYES_PITCH_GAZE` on pai-eyes);
     /// none given is unknown, which blocks nothing and, in the window, is
     /// journaled.
     fn not_said_to_me(&mut self, request: u64, said: (u64, u64), heard: &str, signs: &mut Signs) {
@@ -10370,7 +10370,7 @@ impl Heeding {
         // showed another person (`Self::another_person`). The lone face's
         // pose, none read speaking, then says nothing of who said the line
         // (the Reviewer-lead's HOLD on #7726). A print not come yet is no
-        // other voice. With `LAMP_FOLLOW_UPS` the prints the join reads count
+        // other voice. With `PAI_FOLLOW_UPS` the prints the join reads count
         // here too ([`Self::join_voices`]): the product's prints are the
         // services' or the join's alone, so none reached this rule (Twelve's
         // P2 on #8656). On lamp-74ff on 25 Nov, with prints read here, TV and
@@ -10384,9 +10384,9 @@ impl Heeding {
                     .window_voices()
                     .and_then(|voices| voices.likeness_so_far(request))
                     .is_some_and(|likeness| likeness < crate::same_voice::DIFFERENT_BELOW));
-        // `LAMP_NAME_SIGN_TIED` (#8092): only with eyes to give a look.
+        // `PAI_NAME_SIGN_TIED` (#8092): only with eyes to give a look.
         let looks_needed = self.attention.second_sign_tied() && self.eyes.is_some();
-        // `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER`: over the answer, whether the
+        // `PAI_FOLLOW_UPS_AFTER_THE_ANSWER`: over the answer, whether the
         // line's words tie it to the conversation, so that with no look it
         // may still be let out (Sixth's row on #8689: a blanket hold held
         // the asker's own follow-ups and corrections). A question about
@@ -10407,11 +10407,11 @@ impl Heeding {
             // read (Fifth's P3 on #8093: #7891 heard the name at 0.939 in
             // meeting talk); words calling the lamp still name it
             // (`said_to_me::named`).
-            // With `LAMP_SAID_TO_ME_NAME_IN_LINE`, only a hearing in the
+            // With `PAI_SAID_TO_ME_NAME_IN_LINE`, only a hearing in the
             // line's own sound: one drained with it from before empty lines
             // is not (#8384: lamp-74ff, 23 Nov, request 156, a hearing 28 s
             // before). A line going on from another keeps any, its name may
-            // be in its first half (`LAMP_CUT_KEEPS_NAME`).
+            // be in its first half (`PAI_CUT_KEEPS_NAME`).
             name_heard: signs.names.iter().any(|(at, score)| {
                 (!(looks_needed && signs.going_on) || *score >= crate::attention::NEAR_SCORE)
                     && (!(self.said_to_me_name_in_line && signs.continues_from.is_none())
@@ -10432,7 +10432,7 @@ impl Heeding {
             looks_needed,
             look_free_answered: self.look_free_used,
             // Begun over the lamp's own answer, which it cut (#8205). With
-            // `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER`, no look-free cut-in or
+            // `PAI_FOLLOW_UPS_AFTER_THE_ANSWER`, no look-free cut-in or
             // answer unless its words tie it to the conversation: two
             // people's talk over the answer came through as the cut-in.
             cut_in: self.began_over == Some(request),
@@ -10440,9 +10440,9 @@ impl Heeding {
             cut_in_tied,
             asked_looks: self.asked_looks,
             first_after_asked: self.first_after_asked(said.0, signs.continues_from),
-            // `LAMP_FOLLOW_UPS`: in the window only another voice than the
+            // `PAI_FOLLOW_UPS`: in the window only another voice than the
             // conversation's holds the line. With
-            // `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER`, not a line begun over the
+            // `PAI_FOLLOW_UPS_AFTER_THE_ANSWER`, not a line begun over the
             // lamp's answer: it has no voice print, and is judged as before.
             follow_ups: self.follow_ups && !self.over_the_answer_no_follow_up(request),
             another_voice,
@@ -10477,7 +10477,7 @@ impl Heeding {
                 "its words don't tie it to the conversation, so with no look it is held"
             };
             eprintln!(
-                "lamp-voice second: request {request}: it began over the lamp's answer: no follow-up pass, it has no voice print; judged as before LAMP_FOLLOW_UPS; {tie} (LAMP_FOLLOW_UPS_AFTER_THE_ANSWER)"
+                "pai-voice second: request {request}: it began over the lamp's answer: no follow-up pass, it has no voice print; judged as before PAI_FOLLOW_UPS; {tie} (PAI_FOLLOW_UPS_AFTER_THE_ANSWER)"
             );
         }
         // The next line after the same words of the lamp's is not the first;
@@ -10510,11 +10510,11 @@ impl Heeding {
                 ago.as_secs_f32()
             ));
         }
-        // `LAMP_ASKED_LOOKS` (#8395): why the question let the line skip
+        // `PAI_ASKED_LOOKS` (#8395): why the question let the line skip
         // nothing.
         if line.lamp_asked && line.asked_looks && !line.first_after_asked {
             pose.push_str(
-                ", not the first line within 20 s of the lamp's words: its look counts (LAMP_ASKED_LOOKS)",
+                ", not the first line within 20 s of the lamp's words: its look counts (PAI_ASKED_LOOKS)",
             );
         }
         let words = heard.split_whitespace().count();
@@ -10525,7 +10525,7 @@ impl Heeding {
                 self.called(request);
             }
             eprintln!(
-                "lamp-voice second: request {request}: said to me: let through: {}: {words} words, {}; {pose} (LAMP_SAID_TO_ME)",
+                "pai-voice second: request {request}: said to me: let through: {}: {words} words, {}; {pose} (PAI_SAID_TO_ME)",
                 decision.verdict(),
                 if going_on {
                     "in the window"
@@ -10537,19 +10537,19 @@ impl Heeding {
             // (#7698), for a row or a replay to tell a reply from a remark.
             if let Some(input) = crate::said_to_me::short_stood_by(line) {
                 eprintln!(
-                    "lamp-voice second: request {request}: said to me: a short line stands in the window by {input} (LAMP_SAID_TO_ME)"
+                    "pai-voice second: request {request}: said to me: a short line stands in the window by {input} (PAI_SAID_TO_ME)"
                 );
             }
             return;
         };
         eprintln!(
-            "lamp-voice second: request {request}: not said to the lamp, {}: {words} words, no name; the face and the conversation are no sign (LAMP_SAID_TO_ME); {pose}",
+            "pai-voice second: request {request}: not said to the lamp, {}: {words} words, no name; the face and the conversation are no sign (PAI_SAID_TO_ME); {pose}",
             held.reason(),
         );
         signs.turned = Some(false);
         signs.going_on = false;
         // Nor is it the reply to the lamp's news
-        // (`LAMP_NEWS_REPLY_HEEDS_HELD`, #8383).
+        // (`PAI_NEWS_REPLY_HEEDS_HELD`, #8383).
         self.attention.said_held(request);
     }
 
@@ -10598,7 +10598,7 @@ impl Heeding {
         // 13 s was held as no conversation going on (lamp-3e83 on 30 Oct,
         // Jarvis and Migrate's launch finding 2 on #3997). The moment from
         // its end to its judging is left in, so a window ends no later.
-        // Only with `LAMP_WINDOW_FROM_START=on`, on in the product since its
+        // Only with `PAI_WINDOW_FROM_START=on`, on in the product since its
         // played check on 31 Oct (#4604); off, measured to the judging as before.
         let line_ran = Duration::from_micros(ended.saturating_sub(onset_us));
         let ran_for = if self.from_start {
@@ -10611,7 +10611,7 @@ impl Heeding {
             at_start(said_ago).is_some_and(|ago| ago <= crate::thread::GOING_ON_FOR);
         let said_until_us = if but {
             eprintln!(
-                "lamp-voice second: request {request}: the lamp's answers to {} requests (the newest {:?}), let out only as the conversation going on, keep no conversation going (non-renewing answers)",
+                "pai-voice second: request {request}: the lamp's answers to {} requests (the newest {:?}), let out only as the conversation going on, keep no conversation going (non-renewing answers)",
                 self.chain.len(),
                 self.chain.last(),
             );
@@ -10641,7 +10641,7 @@ impl Heeding {
         // about tomorrow?" 18 s after the weather line, a long answer, was
         // held in a busy room).
         let said_ago = to_the_end(said_ago, ended_ago(said_until_us, monotonic_us()));
-        // `LAMP_REMARK_ABOUT_IT`: from a remark held in the conversation,
+        // `PAI_REMARK_ABOUT_IT`: from a remark held in the conversation,
         // as from words the lamp said then (#4175).
         let held_ago = self
             .held_in_conversation_us
@@ -10666,12 +10666,12 @@ impl Heeding {
             yes_awaited && at_start(said_ago).is_some_and(|ago| ago <= crate::thread::GOING_ON_FOR);
         if yes_going_on && !said_going_on {
             eprintln!(
-                "lamp-voice second: request {request}: a skill's yes is awaited: the conversation goes on {} s from the end of its say-back as played (#6749)",
+                "pai-voice second: request {request}: a skill's yes is awaited: the conversation goes on {} s from the end of its say-back as played (#6749)",
                 crate::thread::GOING_ON_FOR.as_secs()
             );
         }
         let said_going_on = said_going_on || yes_going_on;
-        // `LAMP_FOLLOW_UPS`: 20 s from the end of the lamp's words, not the
+        // `PAI_FOLLOW_UPS`: 20 s from the end of the lamp's words, not the
         // thread's 45 s from its answer's start ([`thread_window_kept`]).
         let thread_kept = thread_window_kept(
             self.follow_ups,
@@ -10682,12 +10682,12 @@ impl Heeding {
         let going_on = going_on_from(thread_kept, at_start(said_ago), at_start(called_ago));
         if said_going_on && !going_on {
             eprintln!(
-                "lamp-voice second: request {request}: the thread's {} s from the answer's start don't count, only {} s from the end of the lamp's words (LAMP_FOLLOW_UPS)",
+                "pai-voice second: request {request}: the thread's {} s from the answer's start don't count, only {} s from the end of the lamp's words (PAI_FOLLOW_UPS)",
                 crate::thread::GOING_ON_FOR.as_secs(),
                 AFTER_THE_LAMPS_WORDS.as_secs()
             );
         }
-        // `LAMP_NAME_OR_FOLLOW_UP`: whether the line is a follow-up begun
+        // `PAI_NAME_OR_FOLLOW_UP`: whether the line is a follow-up begun
         // while the lamp's words played or soon after them, or its call,
         // however long it went on; in a busy room such a line, and only
         // such a line, goes on (`ended`, below).
@@ -10726,7 +10726,7 @@ impl Heeding {
         {
             signs.room = room.at(monotonic_us());
             left_alone = Some(room.left_alone_since_spoke());
-            // `LAMP_REMARK_ABOUT_IT`: lines held as someone else's end
+            // `PAI_REMARK_ABOUT_IT`: lines held as someone else's end
             // nothing of the person's own conversation (#4175); the verdict
             // reads the line's own voice ([`Self::voice_going_on_in`]).
             talked_past = room.talked_past_the_lamp()
@@ -10738,7 +10738,7 @@ impl Heeding {
         let busy_going_on_for = self.busy_going_on_for();
         let goes = followed_up && !talked_past;
         let ended = |mut signs: Signs| {
-            // `LAMP_NAME_OR_FOLLOW_UP`, in a busy room: a line is in the
+            // `PAI_NAME_OR_FOLLOW_UP`, in a busy room: a line is in the
             // conversation going on when it began while the lamp's words
             // played, or within `FOLLOW_UP_FOR` of their end or of its call,
             // however long it then went on, and nobody has talked past the
@@ -10755,19 +10755,19 @@ impl Heeding {
                         })
                     };
                     eprintln!(
-                        "lamp-voice second: request {request}: no conversation going on: in a busy room, the line began {} after the lamp's words ended and {} after its call, past the {} s a follow-up has (LAMP_NAME_OR_FOLLOW_UP)",
+                        "pai-voice second: request {request}: no conversation going on: in a busy room, the line began {} after the lamp's words ended and {} after its call, past the {} s a follow-up has (PAI_NAME_OR_FOLLOW_UP)",
                         after(said_ago),
                         after(called_ago),
                         crate::name_or_follow_up::seconds(crate::name_or_follow_up::follow_up_for())
                     );
                 } else if talked_past {
                     eprintln!(
-                        "lamp-voice second: request {request}: no conversation going on: in a busy room, people have talked past the lamp since it last spoke (LAMP_NAME_OR_FOLLOW_UP)"
+                        "pai-voice second: request {request}: no conversation going on: in a busy room, people have talked past the lamp since it last spoke (PAI_NAME_OR_FOLLOW_UP)"
                     );
                 }
                 return signs;
             }
-            // `LAMP_BUSY_FOLLOW_UP_RENEWS` (#7332): the busy room's 15 s
+            // `PAI_BUSY_FOLLOW_UP_RENEWS` (#7332): the busy room's 15 s
             // are measured as the conversation's are (`at_start`): a line
             // begun inside them and judged after them goes on.
             let (said_ago, called_ago) = if follow_up_renews {
@@ -10795,9 +10795,9 @@ impl Heeding {
         signs.turned = crate::bus_out::someone_turned_to_lamp(bus);
         // The faces in the newest look, read for switches that
         // count them: the line's room, for a join on no sign of a second
-        // person (`LAMP_JOIN_CUT_WORDS`, [`Self::keeping_line_rooms`]); and
+        // person (`PAI_JOIN_CUT_WORDS`, [`Self::keeping_line_rooms`]); and
         // two in view are two people at the lamp, so the room is busy at
-        // once (`LAMP_NAME_OR_FOLLOW_UP`).
+        // once (`PAI_NAME_OR_FOLLOW_UP`).
         let in_view = (self.name_or_follow_up || self.rooms.is_some())
             .then(|| crate::bus_out::faces_in_view(bus))
             .flatten();
@@ -10811,7 +10811,7 @@ impl Heeding {
                 && room.two_people(monotonic_us())
             {
                 eprintln!(
-                    "lamp-voice second: request {request}: two faces in view: the room is busy (LAMP_NAME_OR_FOLLOW_UP)"
+                    "pai-voice second: request {request}: two faces in view: the room is busy (PAI_NAME_OR_FOLLOW_UP)"
                 );
             }
             signs.room = crate::room_told::Room::Busy;
@@ -10923,7 +10923,7 @@ impl Heeding {
         } else {
             String::new()
         };
-        // `LAMP_NAME_SIGN_TIED`: whether the voice rose close while a sure
+        // `PAI_NAME_SIGN_TIED`: whether the voice rose close while a sure
         // hearing counted for the line was said (#8092).
         let near_at_the_name = signs.near
             && near_at_a_hearing(self.levels.as_ref(), &signs.names, (began_us, ended_us));
@@ -10939,11 +10939,11 @@ impl Heeding {
         let busy = signs.room == crate::room_told::Room::Busy;
         attention.set_room_busy(busy);
         attention.set_near(signs.near);
-        // `LAMP_NAME_REPEAT_NOT_A_CALL=on`: the name opening words that
+        // `PAI_NAME_REPEAT_NOT_A_CALL=on`: the name opening words that
         // repeat the line before's end is no call by its text (#3923).
         if let Some((count, gap_us)) = attention.call_taken_as_a_repeat() {
             eprintln!(
-                "lamp-voice second: request {request}: its first {count} words repeat the end of the line before it (begun {} ms after that line ended): its name there is not taken as a call by its text (LAMP_NAME_REPEAT_NOT_A_CALL)",
+                "pai-voice second: request {request}: its first {count} words repeat the end of the line before it (begun {} ms after that line ended): its name there is not taken as a call by its text (PAI_NAME_REPEAT_NOT_A_CALL)",
                 gap_us / 1_000
             );
         }
@@ -10975,14 +10975,14 @@ impl Heeding {
             attention.set_addressed(said.addressed);
             if said.addressed {
                 eprintln!(
-                    "lamp-voice second: request {request}: said to the lamp from close to it"
+                    "pai-voice second: request {request}: said to the lamp from close to it"
                 );
             }
             if let Some(out) = out.as_mut()
                 && let Err(error) = out.tell(&said, now)
             {
                 eprintln!(
-                    "lamp-voice second: request {request}: whether it was said to the lamp was not published: {error}"
+                    "pai-voice second: request {request}: whether it was said to the lamp was not published: {error}"
                 );
             }
         }
@@ -10993,50 +10993,50 @@ impl Heeding {
         if attention.judges_by_day() {
             attention.set_night((self.night)());
         }
-        // `LAMP_NAME_SECOND_SIGN=on`: the name heard only in the room's
+        // `PAI_NAME_SECOND_SIGN=on`: the name heard only in the room's
         // sound needs a second sign; the eyes are read for it whatever the
         // rule's form.
         let said_to_a_person = self.attention.start_said_to_a_person();
         if let Some(word) = self.attention.person_word_a_sure_start_passed() {
             eprintln!(
-                "lamp-voice second: request {request}: lamp-name heard the name sure at the line's start (began {} ms into the line{soft_lead}); its first word, set off, said to a person (\"{word}\"), does not take it (LAMP_NAME_SURE_OVER_A_PERSON_WORD)",
+                "pai-voice second: request {request}: pai-name heard the name sure at the line's start (began {} ms into the line{soft_lead}); its first word, set off, said to a person (\"{word}\"), does not take it (PAI_NAME_SURE_OVER_A_PERSON_WORD)",
                 name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
             );
         }
         if self.attention.weigh_the_name(signs.turned, signs.going_on) {
             if self.attention.name_dropped_without_hey() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing: a call is \"Hey Lamp\" at the line's start (LAMP_NAME_HEY_ONLY)",
+                    "pai-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing: a call is \"Hey Lamp\" at the line's start (PAI_NAME_HEY_ONLY)",
                     name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
                 );
             } else if self.attention.name_dropped_by_near() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing: the opening was ruled out, or its one word, with no face turned, doesn't sound like the name, and that verdict wins over every second sign; the model is not told it was heard (LAMP_NAME_SIGN_TIED, #8092)",
+                    "pai-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing: the opening was ruled out, or its one word, with no face turned, doesn't sound like the name, and that verdict wins over every second sign; the model is not told it was heard (PAI_NAME_SIGN_TIED, #8092)",
                     name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
                 );
             } else if self.attention.name_dropped_as_anothers() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing: its call word is another person's name and no face is turned to the lamp; the model is not told it was heard (LAMP_NAME_NOT_ANOTHERS, #8114)",
+                    "pai-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing: its call word is another person's name and no face is turned to the lamp; the model is not told it was heard (PAI_NAME_NOT_ANOTHERS, #8114)",
                     name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
                 );
             } else if self.attention.name_dropped_as_unsure() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its name, heard only in the room's sound under a sure hearing (began {} ms into the line{soft_lead}), counts for nothing: no face is turned to the lamp and its words don't call it; its start or closeness is not enough; the model is not told it was heard (#8136)",
+                    "pai-voice second: request {request}: its name, heard only in the room's sound under a sure hearing (began {} ms into the line{soft_lead}), counts for nothing: no face is turned to the lamp and its words don't call it; its start or closeness is not enough; the model is not told it was heard (#8136)",
                     name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
                 );
             } else if self.attention.name_dropped_as_short() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing on a line of one or two words, not a question, with no word written for the name and no conversation going on; the model is not told it was heard (LAMP_NAME_SECOND_SIGN, #7891)",
+                    "pai-voice second: request {request}: its name, heard only in the room's sound (began {} ms into the line{soft_lead}), counts for nothing on a line of one or two words, not a question, with no word written for the name and no conversation going on; the model is not told it was heard (PAI_NAME_SECOND_SIGN, #7891)",
                     name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
                 );
             } else if let Some(word) = said_to_a_person {
                 eprintln!(
-                    "lamp-voice second: request {request}: lamp-name heard the name at the line's start (began {} ms into the line{soft_lead}), but its first word, set off, is said to a person (\"{word}\"), and nothing else shows it was called: not counted; the model is not told it was heard (LAMP_NAME_SAID_TO_A_PERSON)",
+                    "pai-voice second: request {request}: pai-name heard the name at the line's start (began {} ms into the line{soft_lead}), but its first word, set off, is said to a person (\"{word}\"), and nothing else shows it was called: not counted; the model is not told it was heard (PAI_NAME_SAID_TO_A_PERSON)",
                     name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
                 );
             } else {
                 eprintln!(
-                    "lamp-voice second: request {request}: its name, heard only in the room's sound, counts for nothing alone: nobody turned to the lamp, not said close to it, its words not calling it, its hearing not at the line's start (began {} ms into the line{soft_lead}); the model is not told it was heard (LAMP_NAME_SECOND_SIGN)",
+                    "pai-voice second: request {request}: its name, heard only in the room's sound, counts for nothing alone: nobody turned to the lamp, not said close to it, its words not calling it, its hearing not at the line's start (began {} ms into the line{soft_lead}); the model is not told it was heard (PAI_NAME_SECOND_SIGN)",
                     name_into_ms.map_or_else(|| "?".to_owned(), |ms| ms.to_string())
                 );
             }
@@ -11044,7 +11044,7 @@ impl Heeding {
             // line whose words call the lamp (#8136).
             if self.attention.name_note_kept() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its words call the lamp: the model is still told its name was heard (#8136)"
+                    "pai-voice second: request {request}: its words call the lamp: the model is still told its name was heard (#8136)"
                 );
             } else {
                 self.noted = Some((request, None));
@@ -11054,13 +11054,13 @@ impl Heeding {
             // a "Ma'am, …" line let out with nothing saying why).
             if self.attention.name_kept_as_sure() {
                 eprintln!(
-                    "lamp-voice second: request {request}: the opening was ruled out, but lamp-name heard it near by the line's start at the sure score or more, and the room is not busy or a face is turned to the lamp: its hearing is weighed by its second signs (LAMP_NAME_SIGN_TIED, #8092)"
+                    "pai-voice second: request {request}: the opening was ruled out, but pai-name heard it near by the line's start at the sure score or more, and the room is not busy or a face is turned to the lamp: its hearing is weighed by its second signs (PAI_NAME_SIGN_TIED, #8092)"
                 );
             }
             let signs = self.attention.second_signs();
             if !signs.is_empty() {
                 eprintln!(
-                    "lamp-voice second: request {request}: its name, heard in the room's sound, counts by: {} (LAMP_NAME_SECOND_SIGN)",
+                    "pai-voice second: request {request}: its name, heard in the room's sound, counts by: {} (PAI_NAME_SECOND_SIGN)",
                     signs.join(", ")
                 );
             }
@@ -11069,7 +11069,7 @@ impl Heeding {
                 // so `attention::NAME_AT_THE_START_US` can be set from both
                 // (#4226).
                 eprintln!(
-                    "lamp-voice second: request {request}: lamp-name's hearing began {first} ms into the line{soft_lead} (the newest {newest} ms); the line's start is up to {} ms",
+                    "pai-voice second: request {request}: pai-name's hearing began {first} ms into the line{soft_lead} (the newest {newest} ms); the line's start is up to {} ms",
                     crate::attention::NAME_AT_THE_START_US / 1_000
                 );
             }
@@ -11079,7 +11079,7 @@ impl Heeding {
             self.voice_going_on_in(request, signs.going_on, busy);
         let (speakers, turned_speakers) =
             speakers_between(self.eyes.as_ref(), self.looks_read, began_us, ended_us);
-        // `LAMP_BUSY_FOLLOW_UP_RENEWS` (#7332): a question held just before
+        // `PAI_BUSY_FOLLOW_UP_RENEWS` (#7332): a question held just before
         // this line, said by the same speaker (one face, the same; or both
         // in the conversation's voice), is no question to someone else that
         // this line answers (`attention::AFTER_QUESTION`): on lamp-74ff the
@@ -11094,13 +11094,13 @@ impl Heeding {
                     })
             {
                 eprintln!(
-                    "lamp-voice second: request {request}: the question held just before it was the same speaker's: no reply to someone else (LAMP_BUSY_FOLLOW_UP_RENEWS)"
+                    "pai-voice second: request {request}: the question held just before it was the same speaker's: no reply to someone else (PAI_BUSY_FOLLOW_UP_RENEWS)"
                 );
                 self.attention.carried_past_a_question();
             }
             self.last_speakers = Some((speakers.clone(), same_voice));
         }
-        // `LAMP_NAME_OR_FOLLOW_UP`: a line in another voice than the
+        // `PAI_NAME_OR_FOLLOW_UP`: a line in another voice than the
         // conversation's is a second person at the lamp, so the room is busy
         // now, for this line's verdict as well as the next ones'.
         let room = if self.name_or_follow_up && other_voice {
@@ -11109,7 +11109,7 @@ impl Heeding {
                 && told.two_people(monotonic_us())
             {
                 eprintln!(
-                    "lamp-voice second: request {request}: another voice than the conversation's: the room is busy (LAMP_NAME_OR_FOLLOW_UP)"
+                    "pai-voice second: request {request}: another voice than the conversation's: the room is busy (PAI_NAME_OR_FOLLOW_UP)"
                 );
             }
             crate::room_told::Room::Busy
@@ -11117,7 +11117,7 @@ impl Heeding {
             signs.room
         };
         let busy = room == crate::room_told::Room::Busy;
-        // `LAMP_JOIN_CUT_WORDS`: who spoke it and how the room was, for a
+        // `PAI_JOIN_CUT_WORDS`: who spoke it and how the room was, for a
         // join on no sign of a second person.
         self.keep_spoken(
             request,
@@ -11167,7 +11167,7 @@ impl Heeding {
         policy.verdict(request)
     }
 
-    /// With `LAMP_MEMORY_FOLLOWS_FACE`, the line `request`'s voice print and
+    /// With `PAI_MEMORY_FOLLOWS_FACE`, the line `request`'s voice print and
     /// the faces seen speaking it, kept for whether it was the caller's
     /// ([`crate::follows_face`]); and the prints come since for lines kept
     /// before. In memory only.
@@ -11201,7 +11201,7 @@ impl Heeding {
         }
     }
 
-    /// With `LAMP_MEMORY_FOLLOWS_FACE`, for the Days writer before it
+    /// With `PAI_MEMORY_FOLLOWS_FACE`, for the Days writer before it
     /// weighs a move (`follows_face::fill_prints`): the prints come since
     /// filled in, and whether the line `request`'s is still on its way.
     fn prints_filled(&mut self, request: u64) -> bool {
@@ -11218,7 +11218,7 @@ impl Heeding {
 
     /// The verdict on `request`, seen as `seen`, said and kept.
     fn verdict(&mut self, request: u64, seen: &Seen) -> Option<&'static str> {
-        // `LAMP_DECLINE_SILENT`: where talk not for the lamp may be, read
+        // `PAI_DECLINE_SILENT`: where talk not for the lamp may be, read
         // before its let-out changes the caller's faces (#3945).
         // Kept per request: a line judged again keeps only its newest answer.
         self.others_may_talk.retain(|&held| held != request);
@@ -11265,7 +11265,7 @@ impl Heeding {
                     }));
             if in_conversation {
                 eprintln!(
-                    "lamp-voice second: request {request}: held, said while a conversation with the lamp was going on: it goes on from here, as its answer would have renewed it (LAMP_REMARK_ABOUT_IT)"
+                    "pai-voice second: request {request}: held, said while a conversation with the lamp was going on: it goes on from here, as its answer would have renewed it (PAI_REMARK_ABOUT_IT)"
                 );
                 self.held_in_conversation_us = Some(monotonic_us());
             }
@@ -11290,7 +11290,7 @@ impl Heeding {
         // One person must be seen: with no fresh look (the camera closed for
         // privacy, the eyes stopped, the look expired) nobody knows how many
         // are there, and the name stays a name (Reviewer-three's P2 on #4460).
-        // With `LAMP_ONE_AS_LAMP=on`, also for a line opening with "Wang,"
+        // With `PAI_ONE_AS_LAMP=on`, also for a line opening with "Wang,"
         // or "Lung,", Deepgram's words for "Lamp," that are names (#4710).
         let one_person = (crate::attention::opens_with_a_name_also_a_word(&seen.heard)
             || self.attention.counts_one_as_the_lamp()
@@ -11303,7 +11303,7 @@ impl Heeding {
                 .as_ref()
                 .and_then(|(bus, _)| crate::bus_out::faces_in_view(bus))
                 .is_some_and(|faces| faces <= 1);
-        // `LAMP_NAME_WORDS_SHADOW`: lamp-name's best near hearing at the
+        // `PAI_NAME_WORDS_SHADOW`: pai-name's best near hearing at the
         // line's start, read before the rule; only with the switch.
         let shadow_near = if self.name_words_shadow && self.simple_call {
             let near = self.near_name_within(seen.began_us, crate::attention::HEY_AT_THE_START_US);
@@ -11330,7 +11330,7 @@ impl Heeding {
         let walk_holds = crate::onboarding::walk_v2::holds_answer(seen.other_voice);
         if walk_holds && !seen.going_on {
             eprintln!(
-                "lamp-voice second: request {request}: the setup walk's ask waits for its answer: taken as said to the lamp"
+                "pai-voice second: request {request}: the setup walk's ask waits for its answer: taken as said to the lamp"
             );
         }
         let mut verdict = attention.first_output_busy(
@@ -11342,7 +11342,7 @@ impl Heeding {
         );
         if attention.news_reply_held() {
             eprintln!(
-                "lamp-voice second: request {request}: {}, but said_to_me held it: not a reply (LAMP_NEWS_REPLY_HEEDS_HELD)",
+                "pai-voice second: request {request}: {}, but said_to_me held it: not a reply (PAI_NEWS_REPLY_HEEDS_HELD)",
                 crate::attention::AFTER_NEWS
             );
         }
@@ -11358,7 +11358,7 @@ impl Heeding {
         // In a busy room, a conversation going on is the one the lamp
         // answered (#2191): a reply to its question, or, with the same-voice
         // check, the conversation's own voice. Office talk after a named
-        // answer is neither. Not `alone`, which needs `LAMP_SPOKEN_TO`.
+        // answer is neither. Not `alone`, which needs `PAI_SPOKEN_TO`.
         if self.going_on_same_one
             && busy
             && attention.played_only_as_going_on()
@@ -11456,11 +11456,11 @@ impl Heeding {
             .contains(&why)
         {
             eprintln!(
-                "lamp-voice second: request {request}: held as \"{why}\" no longer: it began with the lamp's name, said to a face turned to the lamp (LAMP_NAMED_ALWAYS)"
+                "pai-voice second: request {request}: held as \"{why}\" no longer: it began with the lamp's name, said to a face turned to the lamp (PAI_NAMED_ALWAYS)"
             );
             verdict = Some(crate::attention::Verdict::Play(NAMED_TO_A_FACE));
         }
-        // `LAMP_SIMPLE_CALL` (the product owner, 27 Nov 2026: "a simple 'hey
+        // `PAI_SIMPLE_CALL` (the product owner, 27 Nov 2026: "a simple 'hey
         // lamp' + 20s renewing"): one rule decides, and every hold and
         // let-out above is set aside. What follows keeps no sign of them: no
         // line is let out only as the conversation going on, none is someone
@@ -11468,10 +11468,10 @@ impl Heeding {
         // renews the window.
         let simple = self.simple_call;
         if simple {
-            // `LAMP_NAME_WORDS` (#9697): whether the hearing in the line's
+            // `PAI_NAME_WORDS` (#9697): whether the hearing in the line's
             // window is a call is the words rule's, before the one rule
-            // reads it. With no step of lamp-name's there it has nothing to
-            // rule on, and a hearing lamp-name said all the same is no call.
+            // reads it. With no step of pai-name's there it has nothing to
+            // rule on, and a hearing pai-name said all the same is no call.
             if let Some(rule) = self.name_rule.clone() {
                 match rule.rule(request, seen.began_us) {
                     Some((score, Ok(_))) => attention.named_by_the_words_rule(score),
@@ -11513,7 +11513,7 @@ impl Heeding {
                     )
                 );
             }
-            // `LAMP_NAME_WORDS_SHADOW` (#9697): the hearing at the line's
+            // `PAI_NAME_WORDS_SHADOW` (#9697): the hearing at the line's
             // start beside what its words began with, as counts in the
             // journal. Never a word, and the verdict stands.
             if self.name_words_shadow
@@ -11544,7 +11544,7 @@ impl Heeding {
             .then_some(request);
             if self.unasked.is_some() {
                 eprintln!(
-                    "lamp-voice second: request {request}: no app's tools offered: begun within 20 s of the lamp's words, which asked nothing, with no \"Hey Lamp\""
+                    "pai-voice second: request {request}: no app's tools offered: begun within 20 s of the lamp's words, which asked nothing, with no \"Hey Lamp\""
                 );
             }
             // A line the one rule holds gets no reply of any kind: not the
@@ -11558,7 +11558,7 @@ impl Heeding {
                 && let Some(why) = attention.forget_unclear(request)
             {
                 eprintln!(
-                    "lamp-voice second: request {request}: held by the one rule, so not asked again though heard as unclear ({why}) (LAMP_SIMPLE_CALL)"
+                    "pai-voice second: request {request}: held by the one rule, so not asked again though heard as unclear ({why}) (PAI_SIMPLE_CALL)"
                 );
             }
             verdict = Some(own);
@@ -11572,7 +11572,7 @@ impl Heeding {
         } else {
             unseen_line(attention, request, played, !seen.speakers.is_empty())
         };
-        // `LAMP_DECLINE_SILENT`: as things stand before this line is let
+        // `PAI_DECLINE_SILENT`: as things stand before this line is let
         // out, for its decline.
         if self.decline_silent && played {
             self.before_let_out = Some(BeforeLetOut {
@@ -11584,7 +11584,7 @@ impl Heeding {
                 said_until_free_us: self.said_until_free_us,
             });
         }
-        // A face alone is no call with `LAMP_NAME_OR_FOLLOW_UP`.
+        // A face alone is no call with `PAI_NAME_OR_FOLLOW_UP`.
         let called = if simple {
             played && attention.simple_called(&seen.heard)
         } else {
@@ -11605,7 +11605,7 @@ impl Heeding {
             (self.voices.as_mut().or(self.for_services.as_mut()), verdict)
         {
             // Seen spoken by the caller's face and no other: with
-            // `LAMP_SAME_VOICE_CALLER_ONLY`, the voice of a conversation whose
+            // `PAI_SAME_VOICE_CALLER_ONLY`, the voice of a conversation whose
             // call was too short to print.
             if spoken_by_the_caller_alone(&seen.speakers, &self.caller_faces) {
                 voices.seen_from_the_caller(request);
@@ -11629,7 +11629,7 @@ impl Heeding {
         // The verdict for the room this route keeps (`super::room`), and a
         // call let out, which ends the count of talk past the lamp; a line
         // held as another voice is talk past it too (#829).
-        // `LAMP_NAME_OR_FOLLOW_UP`: a held line is people talking to each
+        // `PAI_NAME_OR_FOLLOW_UP`: a held line is people talking to each
         // other with someone in view and turned away, never a lone voice's.
         let talking_seen = self.name_or_follow_up
             && self
@@ -11649,12 +11649,12 @@ impl Heeding {
             .then_some(request);
         // #8701: the news's reply, still played, is told it may be new work.
         // The first line let out after the news takes it whatever let it
-        // out (First's hold on #8809: `LAMP_SIMPLE_CALL`'s own verdict).
+        // out (First's hold on #8809: `PAI_SIMPLE_CALL`'s own verdict).
         let let_out = matches!(verdict, Some(crate::attention::Verdict::Play(_)));
         self.after_news =
             (let_out && (after_news || attention.let_out_after_news())).then_some(request);
         self.someone_elses_line = (self.alone.is_some() && someone_else).then_some(request);
-        // `LAMP_NAME_SIGN_TIED` (#8092): the one answer with no look to the
+        // `PAI_NAME_SIGN_TIED` (#8092): the one answer with no look to the
         // lamp's waiting question renews nothing, and is used up until a
         // line with a look or the name is played.
         let no_look_answer = played && !simple && self.no_look_answer == Some(request);
@@ -11676,9 +11676,9 @@ impl Heeding {
         if attention.called_for_itself() && !attention.ruled_not_the_name() {
             self.called(request);
         }
-        // `LAMP_BUSY_FOLLOW_UP_RENEWS` (#7332): a line let out only as the
+        // `PAI_BUSY_FOLLOW_UP_RENEWS` (#7332): a line let out only as the
         // conversation going on, spoken by the caller (their face alone, or
-        // with `LAMP_BUSY_NO_FACE_RENEWS` no face seen speaking it and no
+        // with `PAI_BUSY_NO_FACE_RENEWS` no face seen speaking it and no
         // other voice), renews the call as a call does, whatever
         // the model makes of it: on lamp-74ff the owner's follow-up got
         // `not_for_me`, neither clock moved, and the next lines were held.
@@ -11695,7 +11695,7 @@ impl Heeding {
             && renews_for_the_caller(&seen.speakers, &self.caller_faces, self.no_face_renews);
         if callers_follow_up {
             eprintln!(
-                "lamp-voice second: request {request}: the caller's own follow-up: it renews the call for the caller's lines, and the model is told it is theirs (LAMP_BUSY_FOLLOW_UP_RENEWS)"
+                "pai-voice second: request {request}: the caller's own follow-up: it renews the call for the caller's lines, and the model is told it is theirs (PAI_BUSY_FOLLOW_UP_RENEWS)"
             );
             self.call_renewed_at = Some(Instant::now());
             self.follow_up_line = Some(request);
@@ -11763,7 +11763,7 @@ impl Heeding {
                     shown(why, attention.sign(turned))
                 };
                 eprintln!(
-                    "lamp-voice second: request {request}: its answer is played: {why}{alone}"
+                    "pai-voice second: request {request}: its answer is played: {why}{alone}"
                 );
                 None
             }
@@ -11772,7 +11772,7 @@ impl Heeding {
     }
 
     /// Whether a made skill's said start called in `request` is held
-    /// (#7448, `LAMP_MADE_SKILL_SAID`; the first builder at 20:55 on 17 Nov:
+    /// (#7448, `PAI_MADE_SKILL_SAID`; the first builder at 20:55 on 17 Nov:
     /// "a made skill's said start needs one of three things: the lamp's name
     /// in the line; a face in view seen speaking it; a conversation going on
     /// with that face in view"). A line let out by its name, its words
@@ -11823,7 +11823,7 @@ impl Heeding {
     /// one away, still put to the Policy's gate, and a cancel or a move
     /// after a set of it held here is held. A schedule call held here ends
     /// its request, the model asked nothing more (#9003). Under
-    /// `LAMP_SIMPLE_CALL` no line is let out only as the conversation going
+    /// `PAI_SIMPLE_CALL` no line is let out only as the conversation going
     /// on (`alone` stays empty), so nothing is held here.
     pub(crate) fn holds_call(&self, request: u64, name: &str) -> bool {
         self.alone == Some(request)
@@ -11885,7 +11885,7 @@ impl Heeding {
 
     /// The note for `request` if the rule let it out only as the
     /// conversation going on ([`CONVERSATION_ALONE`], or with
-    /// `LAMP_BUSY_FOLLOW_UP_RENEWS` the caller's [`FOLLOW_UP_NOTE`]): not for a line whose
+    /// `PAI_BUSY_FOLLOW_UP_RENEWS` the caller's [`FOLLOW_UP_NOTE`]): not for a line whose
     /// words ask for the lamp's own work ([`Self::asks_its_work`]), which is
     /// said to the lamp. On lamp-4ace on 20 Oct, told the note, "Remember
     /// that my favourite colour is green." got `not_for_me` and nothing was
@@ -11919,7 +11919,7 @@ impl Heeding {
         self.someone_elses_line == Some(request)
     }
 
-    /// Whether `request` was let out with `LAMP_SIMPLE_CALL` only as begun
+    /// Whether `request` was let out with `PAI_SIMPLE_CALL` only as begun
     /// within 20 s of the lamp's words, with no "Hey Lamp", while the lamp's
     /// newest words before it asked nothing (`thread::lamp_asked`, or by its
     /// end): it is offered no app's tools (`app_tools::notes_for`).
@@ -11934,7 +11934,7 @@ impl Heeding {
         self.busy == Some(request)
     }
 
-    /// `LAMP_DECLINE_SILENT` (#3945): whether `request`'s first round's words
+    /// `PAI_DECLINE_SILENT` (#3945): whether `request`'s first round's words
     /// wait for its end, as it may be declined. Only where talk not for the
     /// lamp may be ([`others_may_talk`]): the first builder's call, "narrow
     /// the hold to when the room is busy or a second voice or face is
@@ -11991,16 +11991,16 @@ fn hits_whose(
     let person = hits_person(sessions, who, now);
     if person.is_none() {
         eprintln!(
-            "lamp-voice second: request {request}: memory isn't told: the face and the session's person differ"
+            "pai-voice second: request {request}: memory isn't told: the face and the session's person differ"
         );
     }
     person
 }
 
 /// Whose kept things a spoken turn's memory hits are asked in, and by which
-/// rule (the memory owner's order of 4 Nov, `LAMP_SECOND_MEMORY_HITS` on in
+/// rule (the memory owner's order of 4 Nov, `PAI_SECOND_MEMORY_HITS` on in
 /// the product): with a request's lease, (a) the person whose own face was
-/// seen speaking it (the lease kept as theirs, `LAMP_PERSON_SCOPE_SEEN`);
+/// seen speaking it (the lease kept as theirs, `PAI_PERSON_SCOPE_SEEN`);
 /// else (b) the admitted person when no face at all was seen speaking it and
 /// their known face was in view, the face and the person the turn was
 /// admitted for agreeing (`ScopeLease::hits_by_face`, the off-camera risk of
@@ -12045,11 +12045,11 @@ pub(super) fn hits_of_lease(
 }
 
 /// Whose kept things a reply's don't-know is recalled from
-/// (`LAMP_MEMORY_DONT_KNOW_RECALLS`): the person [`hits_whose`] names for the
+/// (`PAI_MEMORY_DONT_KNOW_RECALLS`): the person [`hits_whose`] names for the
 /// request, and nobody for the room's or a revoked one. Never the face in
 /// view alone, the hits' accepted fallback: a don't-know is only ever
 /// answered with the asker's own kept things.
-/// With `LAMP_MEMORY_UNPLACED_SOLE_OWNER`, an unplaced asker in a sole
+/// With `PAI_MEMORY_UNPLACED_SOLE_OWNER`, an unplaced asker in a sole
 /// enrolled owner's room is the owner ([`crate::remember::sole_owner`]).
 fn dont_know_whose(
     request: u64,
@@ -12063,12 +12063,12 @@ fn dont_know_whose(
 }
 
 /// Whether a line was judged where talk not for the lamp may be
-/// (`LAMP_DECLINE_SILENT`, #3945): in a busy room, in another voice than the
+/// (`PAI_DECLINE_SILENT`, #3945): in a busy room, in another voice than the
 /// conversation's (#829), or with a second face: two faces seen speaking it,
 /// or one that is not the caller's while a conversation has one. A face is
-/// one seen speaking (`LAMP_SECOND_SPEAKING_FACE`), as the same-speaker rules
+/// one seen speaking (`PAI_SECOND_SPEAKING_FACE`), as the same-speaker rules
 /// read them: two faces merely in view make the room busy already with
-/// `LAMP_NAME_OR_FOLLOW_UP`, and are not read here without it.
+/// `PAI_NAME_OR_FOLLOW_UP`, and are not read here without it.
 fn others_may_talk(seen: &Seen, caller_faces: &crate::speaking_faces::Speakers) -> bool {
     let another_face = seen.speakers.len() > 1
         || !caller_faces.is_empty()
@@ -12102,9 +12102,9 @@ fn unseen_line(
     .then_some(request)
 }
 
-/// `LAMP_BUSY_FOLLOW_UP_RENEWS` (#7332): whether a line renews, or is
+/// `PAI_BUSY_FOLLOW_UP_RENEWS` (#7332): whether a line renews, or is
 /// carried by, the caller's renewed call: the caller's face alone seen
-/// speaking it, or with `LAMP_BUSY_NO_FACE_RENEWS` (`no_face`) no face seen
+/// speaking it, or with `PAI_BUSY_NO_FACE_RENEWS` (`no_face`) no face seen
 /// speaking it. On lamp-74ff on 17 Nov (13706) the owner's follow-ups r47
 /// to r49 had no face seen speaking, renewed nothing, and r50, r52 and r53
 /// were held 22 to 38 s after the call. Any other face seen speaking it
@@ -12154,7 +12154,7 @@ fn memory_context(
 /// 3 Nov). Said at the first reply with no owner, and again only after one
 /// came back and went (a forget).
 const NO_OWNER: &str =
-    "lamp-voice second: no owner: nobody to name by default (LAMP_PERSON_NAME_BY_DEFAULT)";
+    "pai-voice second: no owner: nobody to name by default (PAI_PERSON_NAME_BY_DEFAULT)";
 
 /// Whether [`NO_OWNER`] was said for the owner's absence now.
 #[derive(Default)]
@@ -12199,7 +12199,7 @@ fn memory_context_carried(
         let quiet = sessions.quiet_long_enough(now);
         let (opened, person) = sessions.open(who.as_deref(), now);
         // The note is the turn's own scope's, the room's for a name the eyes
-        // hold with `LAMP_PRIVATE_ROOM` off (`ScopeSnapshot::note_person`,
+        // hold with `PAI_PRIVATE_ROOM` off (`ScopeSnapshot::note_person`,
         // S5); its exchanges stay its person's.
         let (changed, person, whose) = match scope {
             None => (opened, person.clone(), person),
@@ -12445,7 +12445,7 @@ impl Sessions {
             .is_some_and(|stamp| !stamp.current())
         {
             eprintln!(
-                "lamp-voice second: the memory changed since the note was read: it is asked again"
+                "pai-voice second: the memory changed since the note was read: it is asked again"
             );
             self.note = None;
             self.note_stamp = None;
@@ -12507,12 +12507,12 @@ impl Sessions {
         if self.failures == 1 {
             self.note_retry_at = Some(at);
             eprintln!(
-                "lamp-voice second: memory note {what}; retry on the next turn; cause={cause}"
+                "pai-voice second: memory note {what}; retry on the next turn; cause={cause}"
             );
         } else {
             self.note_retry_at = Some(at + crate::remember::FRESH_RETRY);
             eprintln!(
-                "lamp-voice second: memory note {what} again; retry after {} ms; cause={cause}",
+                "pai-voice second: memory note {what} again; retry after {} ms; cause={cause}",
                 crate::remember::FRESH_RETRY.as_millis()
             );
         }
@@ -12525,7 +12525,7 @@ impl Sessions {
     fn settle(&mut self, note: crate::remember::SessionNote, begun: (Instant, u64), counted: bool) {
         if note.complete {
             if self.failures > 0 {
-                eprintln!("lamp-voice second: memory note retry complete");
+                eprintln!("pai-voice second: memory note retry complete");
             }
             self.failures = 0;
             self.note_retry_at = None;
@@ -12654,7 +12654,7 @@ impl Sessions {
                 let Some(note) = read.adopt() else {
                     // Counts only: what it held is never told.
                     eprintln!(
-                        "lamp-voice second: memory note let go: the memory changed while it was read; asked again"
+                        "pai-voice second: memory note let go: the memory changed while it was read; asked again"
                     );
                     self.note = None;
                     self.note_stamp = None;
@@ -12776,7 +12776,7 @@ impl NoteAsk {
                 let read = ask(session, person.as_deref(), NOTE_AHEAD_WITHIN, !ahead);
                 // Counts and times only, never the note.
                 eprintln!(
-                    "lamp-voice second: memory note asked {}; {} in {} ms",
+                    "pai-voice second: memory note asked {}; {} in {} ms",
                     if ahead {
                         "ahead as the line began"
                     } else {
@@ -12803,10 +12803,10 @@ impl NoteAsk {
         // A thread that cannot be started leaves no reader: the note is
         // then incomplete ([`Self::take`]).
         if let Err(error) = std::thread::Builder::new()
-            .name("lamp-voice-note".into())
+            .name("pai-voice-note".into())
             .spawn(read)
         {
-            eprintln!("lamp-voice second: the memory note could not be asked: {error}");
+            eprintln!("pai-voice second: the memory note could not be asked: {error}");
         }
         Self {
             person,
@@ -13087,7 +13087,7 @@ impl Ahead {
 /// ([`memory_context`]) as [`serve`] wires them with the Days client and
 /// each turn's own scope, read through `client`, a turn waiting up to
 /// `within` for its note and its follow-up: for the engine's tests of the
-/// note read ahead with `LAMP_MEMORY_EVENTS` (#3016 with #3059).
+/// note read ahead with `PAI_MEMORY_EVENTS` (#3016 with #3059).
 #[cfg(test)]
 pub(super) fn reading_ahead(
     client: Arc<crate::remember::DaysClient>,
@@ -13123,7 +13123,7 @@ pub(super) fn reading_ahead(
 
 /// Whether this turn's session is opened anew: the person changed, or the
 /// memory wants a fresh context after journalling stopped or a write was
-/// lost (`LAMP_MEMORY_JOURNAL_RESUMES`, Friday's P1 on #2226).
+/// lost (`PAI_MEMORY_JOURNAL_RESUMES`, Friday's P1 on #2226).
 pub(crate) fn opens_anew(changed: bool) -> bool {
     changed || crate::remember::wants_fresh_session()
 }
@@ -13185,7 +13185,7 @@ pub(crate) fn system_message_withheld(
 }
 
 /// [`system_message`] with what stays told first, as
-/// `LAMP_SECOND_STEADY_FIRST=on` asks (#1712, the first builder at 18:56):
+/// `PAI_SECOND_STEADY_FIRST=on` asks (#1712, the first builder at 18:56):
 /// `steady`, the character and the skills, as the system message, and
 /// `changing`, the memory note, the time and the room's facts, with the
 /// thread, after the exchanges ([`Told::after`]). A service's prompt cache
@@ -13278,7 +13278,7 @@ fn thread_and_history_told(
     )
 }
 
-/// With a rich session note (`LAMP_MEMORY_NOTE_RICH`, #9389), the most the
+/// With a rich session note (`PAI_MEMORY_NOTE_RICH`, #9389), the most the
 /// second route tells in its system message and after it (the memory note,
 /// the running summary, the thread and the history): its own budget, not
 /// Gemini's instruction cap, so a person's 16 KB note still leaves the
@@ -13333,7 +13333,7 @@ fn thread_and_history_in(
     let room_lines: crate::thread::RoomTold = room_lines.into();
     let now = Instant::now();
     // The scope's own running summary first, within the room, never
-    // another scope's (`LAMP_CONVERSATION_SUMMARY`); a name withheld is
+    // another scope's (`PAI_CONVERSATION_SUMMARY`); a name withheld is
     // taken out of it as out of the thread.
     let (summary, note) = summary(whose, now, room);
     let summary = match withheld {
@@ -13413,8 +13413,8 @@ fn thread_and_history_in(
     )
 }
 
-/// Whether the body can move now, as lamp-skills judges it before a move
-/// (`pai_skills::body_down`, #6834): `lamp/health` said within 15 s with
+/// Whether the body can move now, as pai-skills judges it before a move
+/// (`pai_skills::body_down`, #6834): `robot/health` said within 15 s with
 /// the body neither missing nor at error or stale, and `body/limits`, if
 /// said within 30 s, not saying it can't stand. Read every second by
 /// [`body_task`] (with the bus); false while
@@ -13423,8 +13423,8 @@ fn thread_and_history_in(
 pub(crate) static BODY_MOVES: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-/// lamp-skills' `body_down` is none, for a health that was read (the
-/// voice does not build on lamp-skills; keep the two the same).
+/// pai-skills' `body_down` is none, for a health that was read (the
+/// voice does not build on pai-skills; keep the two the same).
 fn body_moves(health: Option<&pai_msgs::Health>, stands: Option<bool>) -> bool {
     let Some(health) = health else {
         return false;
@@ -13624,7 +13624,7 @@ pub(super) fn mark_cut_read_back(thread: &mut crate::thread::Thread, command: &P
     }
 }
 
-/// With `LAMP_SAID_AS_HEARD=on`, a line that cut the lamp's answer, or the
+/// With `PAI_SAID_AS_HEARD=on`, a line that cut the lamp's answer, or the
 /// first after a Stop that cut one, says how much of it was played: only
 /// those words of it are kept as the lamp's ([`crate::said_as_heard`],
 /// [`crate::thread::Thread::heard_only`]). The journal says so, in counts.
@@ -13654,7 +13654,7 @@ pub(super) fn keep_heard(
     };
     thread.heard_only(cut.request, &said);
     eprintln!(
-        "lamp-voice second: request {}: {} of its answer's {sent} words were played, {} ms of it, before it was cut; request {request} is asked with only those as the lamp's",
+        "pai-voice second: request {}: {} of its answer's {sent} words were played, {} ms of it, before it was cut; request {request} is asked with only those as the lamp's",
         cut.request,
         said.split_whitespace().count(),
         cut.samples * 1_000 / u64::from(super::net::TTS_SAMPLE_RATE),
@@ -13664,7 +13664,7 @@ pub(super) fn keep_heard(
 /// One exchange as chat messages. A request the lamp was given in writing
 /// goes as a system note, never as words a person said; nothing is sent
 /// for a person who said nothing.
-/// A room's exchange given to a person's turn (`LAMP_CONVERSATION_ROOM_LINES_TOLD`)
+/// A room's exchange given to a person's turn (`PAI_CONVERSATION_ROOM_LINES_TOLD`)
 /// has its words marked [`SAID_IN_THE_ROOM`], or with none, a note before
 /// the lamp's.
 #[cfg(test)]
@@ -13757,7 +13757,7 @@ fn messages_marked(mut exchange: crate::thread::Recent, cut: Option<&str>) -> Ve
     }
     messages.push(Message::assistant(exchange.lamp));
     // A cut answer kept as heard, marked where it stopped, so "go on" picks
-    // up from there (`LAMP_CUT_IN_TOLD`).
+    // up from there (`PAI_CUT_IN_TOLD`).
     messages.extend(cut.map(Message::system));
     messages.extend(failed_note.map(Message::system));
     messages.extend(moved_note.map(Message::system));
@@ -13799,11 +13799,11 @@ pub(crate) fn keep_admitted(event: &ProviderOutput, lease: &crate::memory_scope:
 }
 
 /// Keeps a line's exchange out of the journal for its admitted scope
-/// (`lease`): a held one (the short face hold, `LAMP_FACE_NO_FACE_HOLD`, a
+/// (`lease`): a held one (the short face hold, `PAI_FACE_NO_FACE_HOLD`, a
 /// carry). A carried line read as its person's (the sticky plan's T9) is
 /// journalled in their record: it was carried only with their
 /// own face the one face in view through it and no other voice
-/// (`SpeakingFaces::one_face_in_view`, `LAMP_CONVERSATION_CARRIED_MEMORY`),
+/// (`SpeakingFaces::one_face_in_view`, `PAI_CONVERSATION_CARRIED_MEMORY`),
 /// so a face was seen. Still no forget, correction, rule or yes runs on it,
 /// and it is never summarised. Whether it was kept out.
 pub(crate) fn keep_out_scoped(lease: &crate::memory_scope::ScopeLease) -> bool {
@@ -13828,7 +13828,7 @@ pub(crate) fn keep_out_scoped(lease: &crate::memory_scope::ScopeLease) -> bool {
 }
 
 /// [`keep`] for a request's admitted scope (`lease`). With `held`
-/// (`LAMP_SAID_AS_HEARD`), an answer's hand-on to memory at its turn's end is
+/// (`PAI_SAID_AS_HEARD`), an answer's hand-on to memory at its turn's end is
 /// held until it is known how much of it was heard.
 #[cfg(test)]
 fn keep_scoped(
@@ -13855,11 +13855,11 @@ fn keep_routed(
     // out before its words reach the thread or its end hands anything on
     // (the reviewer's P2 on #2616). Its exchange stays in the spoken thread,
     // so the conversation as it stood carries on when they look back.
-    // A carried line that may save (`LAMP_CONVERSATION_CARRIED_SAVES`) is
+    // A carried line that may save (`PAI_CONVERSATION_CARRIED_SAVES`) is
     // kept out too: nothing said off camera is journalled as theirs; only a
     // keep their own face is seen saying yes to is written (the first
     // builder's call on #4508).
-    // A carried line read as its person's (`LAMP_CONVERSATION_CARRIED_MEMORY`)
+    // A carried line read as its person's (`PAI_CONVERSATION_CARRIED_MEMORY`)
     // has its exchange journalled in their record ([`keep_out_scoped`],
     // the sticky plan's T9).
     if let Some(lease) = lease {
@@ -13942,7 +13942,7 @@ fn keep_routed(
                     }
                     None => thread.lamp_reply(*request, &text, now, agent),
                 }
-                // A care turn's exchange too (`LAMP_CARE_LINE`, the safety
+                // A care turn's exchange too (`PAI_CARE_LINE`, the safety
                 // read's P1 on #7752): kept for the talk going on, never
                 // given to the running summary or its talk note.
                 if crate::care_line::held_from_summary(*request) {
@@ -13970,13 +13970,13 @@ fn keep_routed(
             }
             if crate::remember::finished_forgetting_reply(*request) {
                 eprintln!(
-                    "lamp-voice second: request {request}: a done forget's answer was left out of the thread"
+                    "pai-voice second: request {request}: a done forget's answer was left out of the thread"
                 );
             }
             save(file);
             // After the reply and its save, off the turn's path: the
             // exchanges about to leave the view go to the summary's own
-            // thread (`LAMP_CONVERSATION_SUMMARY`).
+            // thread (`PAI_CONVERSATION_SUMMARY`).
             crate::conversation_summary::after_turn(now);
         }
         ProviderOutput::TurnFailed { request, .. } => {
@@ -14029,7 +14029,7 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// it nor what the lamp says of it is kept, so a person's later turn, with
 /// its functions, never carries the partner's words (the reviewer-lead on
 /// #2675). `lamp_line` is the owner's memory id for a line the lamp began
-/// itself (`LAMP_LAMP_LINES_OWNER`, #9373, `Engine::lamp_line_owner`): its
+/// itself (`PAI_LAMP_LINES_OWNER`, #9373, `Engine::lamp_line_owner`): its
 /// note is kept in the owner's scope, with its answer. Everything the lamp
 /// says aloud is in the history the next turn sees (#9364, the lead's rule
 /// of 2 Dec): a quoted line (an
@@ -14161,7 +14161,7 @@ async fn run_routed(
     // saying it (`AnswerSound::ends`).
     let mut answer_sound = AnswerSound::default();
     // An answer's hand-on to memory, held until it is known how much of it
-    // was heard (`LAMP_SAID_AS_HEARD`).
+    // was heard (`PAI_SAID_AS_HEARD`).
     let mut held = crate::said_as_heard::HeldHandOn::default();
     let holding = engine.holds_hand_on();
     // What is held goes as the worker stops.
@@ -14270,7 +14270,7 @@ async fn run_routed(
                 }
                 // What was played of an answer this line, or the Stop
                 // before it, cut is the lamp's words of it, before the
-                // line is asked (`LAMP_SAID_AS_HEARD`).
+                // line is asked (`PAI_SAID_AS_HEARD`).
                 if let ProviderInput::Start {
                     heard_of_cut: Some(_),
                     ..
@@ -14330,24 +14330,24 @@ async fn run_routed(
                 link.output(monotonic_us(), event);
             }
         }
-        // A ring is due soon (`LAMP_OFFLINE_RINGS`, #8632): the link's
+        // A ring is due soon (`PAI_OFFLINE_RINGS`, #8632): the link's
         // check, once, unless a turn or a check found it within a minute.
         if std::mem::take(&mut gate.link_asked) && link.ask(monotonic_us()) {
             eprintln!(
-                "lamp-voice second: a ring is due soon and the link was not found in the last minute: checking that a service host answers (LAMP_OFFLINE_RINGS)"
+                "pai-voice second: a ring is due soon and the link was not found in the last minute: checking that a service host answers (PAI_OFFLINE_RINGS)"
             );
         }
         // The lamp's only voice tells the coordinator its link (#1844).
         if let Some((changed, was_down)) = link.tick(monotonic_us()).await {
             changed.validate(monotonic_us())?;
             if was_down {
-                eprintln!("lamp-voice second: a service host answers again: the link is back");
+                eprintln!("pai-voice second: a service host answers again: the link is back");
                 // The relay's routes asked again now, not at their time's
                 // end (#2882).
                 engine.shared.services.link_back();
             } else {
                 eprintln!(
-                    "lamp-voice second: no service host answers after a turn failed on the network: the link is down, checked every {} s",
+                    "pai-voice second: no service host answers after a turn failed on the network: the link is down, checked every {} s",
                     super::link::PROBE_EVERY_US / 1_000_000
                 );
             }
@@ -14386,7 +14386,7 @@ mod route_checks;
 mod tests {
     /// #8772 (lamp-74ff, 26 Nov, a doubling game): after "Twenty-four. Your
     /// turn." the owner's "Sixty four." was held as stray words. With
-    /// `LAMP_SHORT_REPLIES_CARRY` it carries; off, as before; a stop over the
+    /// `PAI_SHORT_REPLIES_CARRY` it carries; off, as before; a stop over the
     /// lamp's answer is never held; a line with a sign of its own is not
     /// `alone` and was never held.
     #[test]
@@ -14749,7 +14749,7 @@ mod tests {
     /// `--ask-unclear` the route's rule holds a line of a conversation heard
     /// in another script, or a cut-in with no English word, as the Live rule
     /// does, and says why; the lamp hums only for the cut-in, and only with
-    /// `LAMP_MISHEARD_HUM`. Without the switch neither is held as unclear.
+    /// `PAI_MISHEARD_HUM`. Without the switch neither is held as unclear.
     #[test]
     fn a_line_heard_as_nothing_the_conversation_means_is_held_as_unclear() {
         use crate::not_speech::{CUT_IN_FRAGMENT, OTHER_SCRIPT};
@@ -14950,7 +14950,7 @@ mod tests {
     /// yes is awaited after its say-back said whole, the window counts from
     /// the end of those words, and the "Yes." answers the lamp's own ask: it
     /// is let out, by the route's own windows and with
-    /// `LAMP_NAME_OR_FOLLOW_UP` alike. Without the wait, or past the 45 s
+    /// `PAI_NAME_OR_FOLLOW_UP` alike. Without the wait, or past the 45 s
     /// from the words' end, or with the say-back cut, it is held as before.
     #[test]
     fn a_yes_after_a_long_read_back_counts_from_its_end_in_a_busy_room() {
@@ -15185,7 +15185,7 @@ mod tests {
             )
             .going_on
         );
-        // `LAMP_FOLLOW_UPS` (the product owner, 25 Nov 2026: "about 20 s
+        // `PAI_FOLLOW_UPS` (the product owner, 25 Nov 2026: "about 20 s
         // after the lamp answers"): 18 s after its words goes on, 21 s
         // doesn't; the switch sets the window, `Heeding::busy_going_on_for`.
         assert!(
@@ -15356,10 +15356,10 @@ mod tests {
                 );
             }
         }
-        // #9963: in the product, `LAMP_SIMPLE_CALL`'s own window (a line
+        // #9963: in the product, `PAI_SIMPLE_CALL`'s own window (a line
         // begun within 20 s of the end of the lamp's last words is let out,
         // and every answer renews it; switches.md, the product owner's
-        // 27 Nov ruling) takes this line with `LAMP_FOLLOW_UPS` off too.
+        // 27 Nov ruling) takes this line with `PAI_FOLLOW_UPS` off too.
         assert_eq!(
             run_with(false, Some(30), false, &[]),
             (true, true),
@@ -15379,7 +15379,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_FOLLOW_UPS` in a room not busy (the product owner's "about 20 s
+    /// `PAI_FOLLOW_UPS` in a room not busy (the product owner's "about 20 s
     /// after the lamp answers", 25 Nov 2026): on lamp-74ff "And of
     /// Argentina?" 35 s after a short answer was answered by the thread's
     /// 45 s from the answer's start. With the switch a conversation goes on
@@ -15507,7 +15507,7 @@ mod tests {
         assert_eq!(heeding.attention.sign(Some(false)), None);
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP` on this route (the owner's desk on lamp-4ace,
+    /// `PAI_NAME_OR_FOLLOW_UP` on this route (the owner's desk on lamp-4ace,
     /// 22 October): in a busy room a face turned to the lamp lets no line
     /// out alone, and a line it was in, let out as the conversation going
     /// on, is no call that carries the next lines; with the name heard it is
@@ -15598,14 +15598,14 @@ mod tests {
         }
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP` on this route: two people's lines the lamp
+    /// `PAI_NAME_OR_FOLLOW_UP` on this route: two people's lines the lamp
     /// holds in a quiet room, said to nobody with someone in view and turned
     /// away, are talk, and the second makes the room busy, where the next
     /// line is held as a busy room's. A lone voice
     /// with nobody in view leaves the room quiet however many of its lines
     /// are held (lamp-4ace, 22 Oct: an unseen person's call, misheard, and the
     /// lines after it turned the room busy, and the scene was lost). Without
-    /// the switch they are held lines, no talk with `LAMP_SPOKEN_TO`, and the
+    /// the switch they are held lines, no talk with `PAI_SPOKEN_TO`, and the
     /// room stays quiet.
     #[test]
     fn with_name_or_follow_up_two_peoples_held_lines_make_a_quiet_room_busy() {
@@ -15703,7 +15703,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP` on this route, in a busy room: a follow-up
+    /// `PAI_NAME_OR_FOLLOW_UP` on this route, in a busy room: a follow-up
     /// begun while the lamp's answer is still playing is in the conversation
     /// going on, however long it then goes on, whether the thread has that
     /// answer's words yet or only an earlier one's (a run on lamp-52e6 on
@@ -15776,7 +15776,7 @@ mod tests {
     /// as no conversation going on. The windows are measured to the line's
     /// start: it goes on however long it runs; one begun 21 s after the
     /// words doesn't, however short; and the thread's 45 s from the answer's
-    /// start is read the same way. Only with `LAMP_WINDOW_FROM_START`: off,
+    /// start is read the same way. Only with `PAI_WINDOW_FROM_START`: off,
     /// the long follow-up is held as before.
     #[test]
     fn a_long_follow_up_begun_inside_the_window_is_in_the_conversation() {
@@ -15829,7 +15829,7 @@ mod tests {
         *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP` on this route: a line the same-voice check
+    /// `PAI_NAME_OR_FOLLOW_UP` on this route: a line the same-voice check
     /// reads in another voice than the conversation's, ready at its verdict,
     /// is a second person at the lamp, and the room is busy for that line's
     /// own verdict, so a face turned to the lamp doesn't let it out (a
@@ -15948,7 +15948,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP`'s known limit on this route, as built: the
+    /// `PAI_NAME_OR_FOLLOW_UP`'s known limit on this route, as built: the
     /// person at the desk faces the lamp while a colleague off camera talks
     /// with them, and there is no voice model. One face is in view, turned
     /// to the lamp, in a room not known to be busy, so every line is let out
@@ -16028,7 +16028,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP` on this route: two faces in the eyes' newest
+    /// `PAI_NAME_OR_FOLLOW_UP` on this route: two faces in the eyes' newest
     /// look make the room this route keeps busy at once, and the line in
     /// hand is judged in it: a face turned to the lamp lets nothing out
     /// alone. One face, or the switch off, leaves the room as it was, and
@@ -16211,7 +16211,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP` on this route, through the thread and the
+    /// `PAI_NAME_OR_FOLLOW_UP` on this route, through the thread and the
     /// lamp's words as the route keeps them: after "Lamp, what's the weather
     /// today?" was answered, in a busy room, a follow-up said 5 s after the
     /// lamp's words ended is played as the conversation going on, and so is
@@ -16289,7 +16289,7 @@ mod tests {
     }
 
     /// #829 on the second route (#1712, Tests' map item 1): with
-    /// `LAMP_SAME_VOICE_MODEL`, a line in another voice than the
+    /// `PAI_SAME_VOICE_MODEL`, a line in another voice than the
     /// conversation's, going on from it, is held as no part of it; after
     /// it, a question in the conversation's own voice goes on, as on Live.
     #[test]
@@ -16368,7 +16368,7 @@ mod tests {
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     }
 
-    /// `LAMP_SAME_VOICE_FOR=services`: the prints feed the linked services'
+    /// `PAI_SAME_VOICE_FOR=services`: the prints feed the linked services'
     /// judge (a send's `Alike`, a read's `Conversation`), and every
     /// conversation rule sees no print, as without a model: #829's scene,
     /// B's line going on in another voice, goes on as it does unchecked, and
@@ -16474,8 +16474,8 @@ mod tests {
     }
 
     /// Ten's trace on #3126 (05:0x), pinned for the owner's question 4 (the
-    /// first builder at 05:28): with `LAMP_SAME_VOICE_MODEL`,
-    /// `LAMP_SPOKEN_TO` and `LAMP_NAME_OR_FOLLOW_UP`, an answered ask, then
+    /// first builder at 05:28): with `PAI_SAME_VOICE_MODEL`,
+    /// `PAI_SPOKEN_TO` and `PAI_NAME_OR_FOLLOW_UP`, an answered ask, then
     /// another line begun 4 s after the answer's words ended, inside
     /// [`crate::name_or_follow_up::FOLLOW_UP_FOR`]. In another voice than
     /// the asker's (a likeness under [`crate::same_voice::DIFFERENT_BELOW`])
@@ -16798,7 +16798,7 @@ mod tests {
 
     /// Reviewer-three's P2 on #4460: a set-off name that is also a word
     /// ("Mark, ...", "May, ...") is a word only when one person is seen. On
-    /// a quiet desk (`LAMP_NAME_OR_FOLLOW_UP` off), in the conversation's
+    /// a quiet desk (`PAI_NAME_OR_FOLLOW_UP` off), in the conversation's
     /// voice 3 s after the lamp's answer: with no look on the bus (the
     /// camera closed), "Mark, can you pass me that?" is held as said to
     /// someone by name; with one face in a fresh look, "May, what would you
@@ -16962,7 +16962,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_PERSON_SCOPE_ONE_FACE` acts with the scoping by sight and the
+    /// `PAI_PERSON_SCOPE_ONE_FACE` acts with the scoping by sight and the
     /// rule's record of another voice, whether or not the same-voice check
     /// runs for the route (the first builder's option 1 on #3997): a printer
     /// that did not start, or a standby beside Live, and it still acts.
@@ -17014,7 +17014,7 @@ mod tests {
         assert!(!starts(false));
     }
 
-    /// `LAMP_SAME_VOICE_FOR=services` (step 4 of the same voice in the
+    /// `PAI_SAME_VOICE_FOR=services` (step 4 of the same voice in the
     /// product): the child starts only while the linked services are on,
     /// whatever rule reads a print, and its prints are the services' alone:
     /// no conversation rule's [`Heeding::voices`] has one, and the voice is
@@ -17139,8 +17139,8 @@ mod tests {
         assert_eq!(*ungated.lock().unwrap(), [6]);
     }
 
-    /// #2191 on a lamp without `LAMP_SPOKEN_TO` (lamp-52e6 and lamp-4ace):
-    /// the hold read a mark only `LAMP_SPOKEN_TO` sets, and never ran.
+    /// #2191 on a lamp without `PAI_SPOKEN_TO` (lamp-52e6 and lamp-4ace):
+    /// the hold read a mark only `PAI_SPOKEN_TO` sets, and never ran.
     #[test]
     fn going_on_same_one_holds_without_spoken_to() {
         use crate::room_told::Room;
@@ -17360,7 +17360,7 @@ mod tests {
             *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
             *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
             let mut heeding = Heeding::new(true, true, None, None);
-            // `LAMP_SPOKEN_TO` off, as on lamp-52e6: the print is only read.
+            // `PAI_SPOKEN_TO` off, as on lamp-52e6: the print is only read.
             heeding.as_the_only_voice(false, false);
             heeding.checking_the_voice(Box::new(Voice::default()));
             heeding.voices = Some(
@@ -18569,7 +18569,7 @@ mod tests {
         (drained, gate.guard.state(), sent)
     }
 
-    /// #8773 (`LAMP_AIR_FACTS`): the Stuffy air skill's line said whole
+    /// #8773 (`PAI_AIR_FACTS`): the Stuffy air skill's line said whole
     /// (`Control::AirSaid`) reaches the air's note through the drain, with
     /// its time, so the model is not told again that it may suggest a window.
     #[tokio::test]
@@ -18664,7 +18664,7 @@ mod tests {
 
     /// A second worker holding an admitted turn's authority, its lease and
     /// listening 100 ms as during playback, installed `stall_us` ago, with
-    /// `LAMP_PRIVACY_RIDES_STALL` `on`, and nothing sent since: the
+    /// `PAI_PRIVACY_RIDES_STALL` `on`, and nothing sent since: the
     /// controller stalled. Its channels, controller, engine and the turn.
     fn stalled_controller(
         stall_us: u64,
@@ -18824,7 +18824,7 @@ mod tests {
     /// during an SD log flush and the second route ended, exit 1. Both of
     /// its exits: a 120 ms stall lapses the turn's 100 ms lease (`fresh`),
     /// a 300 ms one is past the 250 ms heartbeat too (`drain`). Off, both
-    /// end the route as before. With `LAMP_PRIVACY_RIDES_STALL=on` it holds
+    /// end the route as before. With `PAI_PRIVACY_RIDES_STALL=on` it holds
     /// closed: no input taken, nothing sent, listening stopped; the
     /// controller's next renewal lets it go on, listening again at once.
     #[tokio::test]
@@ -19139,7 +19139,7 @@ mod tests {
         );
     }
 
-    /// The same whole-board stall with `LAMP_PRIVACY_RIDES_STALL` off
+    /// The same whole-board stall with `PAI_PRIVACY_RIDES_STALL` off
     /// (#7224): the retired turn's queued line is dropped unread and the
     /// route goes on (it ended the worker before), while a live request's
     /// input without listening still ends it as before.
@@ -19528,7 +19528,7 @@ mod tests {
         assert!(gate.may_send(now_us, &late).is_err());
     }
 
-    /// `LAMP_SAID_AS_HEARD`: a turn's end holds its hand-on to memory, and an
+    /// `PAI_SAID_AS_HEARD`: a turn's end holds its hand-on to memory, and an
     /// older one held goes when a newer turn ends; without the switch nothing
     /// is held.
     #[test]
@@ -19692,7 +19692,7 @@ mod tests {
         assert!(!room.contains("snake_case") && !room.contains("not_for_me"));
     }
 
-    /// `LAMP_CARE_LINE` (the safety read's P1 on #7752): a care turn's
+    /// `PAI_CARE_LINE` (the safety read's P1 on #7752): a care turn's
     /// exchange stays in the thread but is never given to the running
     /// summary or its talk note; another request's is.
     #[test]
@@ -19867,7 +19867,7 @@ mod tests {
         assert_eq!(spoken, [Message::user("Hi."), Message::assistant("Hello.")]);
     }
 
-    /// #4339 (`LAMP_CONVERSATION_ROOM_LINES_TOLD`): a room's exchange told to
+    /// #4339 (`PAI_CONVERSATION_ROOM_LINES_TOLD`): a room's exchange told to
     /// a person's turn is marked as said in the room, words or none.
     #[test]
     fn a_rooms_exchange_told_to_a_person_is_marked_as_said_in_the_room() {
@@ -19898,7 +19898,7 @@ mod tests {
         );
     }
 
-    /// #4339, lamp-3e83 on 30 Oct (`LAMP_CONVERSATION_ROOM_LINES_TOLD`): a
+    /// #4339, lamp-3e83 on 30 Oct (`PAI_CONVERSATION_ROOM_LINES_TOLD`): a
     /// search answered in the room's thread, then A's own question about
     /// it. A's turn is told the room's exchange among A's, marked; the
     /// room's turn is told only the room's, never A's; B's turn neither.
@@ -19953,7 +19953,7 @@ mod tests {
         assert!(forgotten.is_empty(), "a forget drops the room's lines too");
     }
 
-    /// #9364 (`LAMP_CONVERSATION_LAMP_LINES_TOLD`), the product owner on
+    /// #9364 (`PAI_CONVERSATION_LAMP_LINES_TOLD`), the product owner on
     /// 2 Dec: a wellbeing nudge said, then the owner's own "What did you just
     /// say?". Each line the lamp began itself is kept as the room's
     /// ([`keep_written`] with the scoped context): a skill's say, a reminder
@@ -20160,7 +20160,7 @@ mod tests {
         crate::thread::THREAD.lock().unwrap().forget();
     }
 
-    /// #6218's thread for `LAMP_HISTORY_SAID_ONCE`: A's eight exchanges,
+    /// #6218's thread for `PAI_HISTORY_SAID_ONCE`: A's eight exchanges,
     /// then six of the room's in the same conversation, the lamp's words
     /// naming the owner, Minh.
     fn said_once_thread(a: &str) {
@@ -20195,7 +20195,7 @@ mod tests {
     /// with `start_agent_task` (never kept: its arguments are the person's
     /// words), the model's own `confirm_agent_task` on "Yes, please.", then
     /// "Hey Lamp, how far is it?". The history the second route sends for
-    /// that last line (`LAMP_HISTORY_KEEPS_CALLS`, `LAMP_HISTORY_SAID_ONCE`
+    /// that last line (`PAI_HISTORY_KEEPS_CALLS`, `PAI_HISTORY_SAID_ONCE`
     /// on, as in the product) carries the hand-over as a kept confirm told
     /// [`crate::second_provider::TASK_HANDED_OVER`], right before the
     /// lamp's words.
@@ -20449,7 +20449,7 @@ mod tests {
     }
 
     /// #8640 (lamp-52e6, 26 Nov 07:51): ten "dance" asks refused while the
-    /// body was down, then lamp-body back, and seven asks in a row got
+    /// body was down, then pai-body back, and seven asks in a row got
     /// `calls=none`: the history told only "I can't move right now". A call
     /// kept as could not move then is told as a note after the words that
     /// it was that moment only, to call it again; never as a call, and not as
@@ -20572,7 +20572,7 @@ mod tests {
         assert!(!history_told(Vec::new(), true).contains(&again));
     }
 
-    /// The body moves as lamp-skills' `body_down` judges it: a health read,
+    /// The body moves as pai-skills' `body_down` judges it: a health read,
     /// the body neither missing nor at error or stale, and not unable to
     /// stand.
     #[test]
@@ -20905,7 +20905,7 @@ mod tests {
         let now = std::time::Instant::now();
         let owner = crate::remember::person_id("Owner Dee");
         let other = crate::remember::person_id("Other Ann");
-        // The owner set reminder 7 by voice (`LAMP_SERVICE_RECORDS_REMINDERS`).
+        // The owner set reminder 7 by voice (`PAI_SERVICE_RECORDS_REMINDERS`).
         crate::service_records::on_for_test(true);
         crate::service_records::reminder_rows::on_for_test(true);
         crate::service_records::reminder_rows::after_call(
@@ -20990,7 +20990,7 @@ mod tests {
         }
     }
 
-    /// #9373: with `LAMP_LAMP_LINES_OWNER`, the lamp's own written line is
+    /// #9373: with `PAI_LAMP_LINES_OWNER`, the lamp's own written line is
     /// kept with its answer in the owner's scope, so the owner's thread has
     /// it and the room's does not; with no owner it is the room's, as before.
     #[test]
@@ -21027,9 +21027,9 @@ mod tests {
         );
     }
 
-    /// #9373 and #9364 both on (`LAMP_LAMP_LINES_OWNER`,
-    /// `LAMP_CONVERSATION_LAMP_LINES_TOLD`), the owner bound and nobody else
-    /// at the desk (`LAMP_DESK_OWNER_HOLD`): a nudge and the owner's
+    /// #9373 and #9364 both on (`PAI_LAMP_LINES_OWNER`,
+    /// `PAI_CONVERSATION_LAMP_LINES_TOLD`), the owner bound and nobody else
+    /// at the desk (`PAI_DESK_OWNER_HOLD`): a nudge and the owner's
     /// reminder are the owner's own exchanges, each told back to the owner's
     /// turn once, as their own (not as the room's), with its note. A
     /// reminder another person set stays the room's (the Reviewer-lead's P2
@@ -21155,7 +21155,7 @@ mod tests {
     /// #1722: this route reads who work can go to as the Live route does,
     /// so `start_agent_task` offers `who` for the tasks part's targets and
     /// "ask Codex" goes to Codex. Before they are read, the work goes to
-    /// `LAMP_TASKS_TARGET`, as before.
+    /// `PAI_TASKS_TARGET`, as before.
     #[test]
     fn the_second_worker_reads_who_work_can_go_to_as_live_does() {
         let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
@@ -21246,28 +21246,28 @@ mod tests {
     }
 
     /// Tests' map on #1712 (20:11), (2): the task switches
-    /// (`LAMP_TASKS_WHO`, `_ASKED` and
-    /// `LAMP_TOOL_LEAD_IN`) reach the second worker as Live's do. The
+    /// (`PAI_TASKS_WHO`, `_ASKED` and
+    /// `PAI_TOOL_LEAD_IN`) reach the second worker as Live's do. The
     /// coordinator gives it the Live worker's flags (`coordinator/second.rs`,
     /// `arguments`), and it parses them with the same parser into its tools'
     /// place. What each one does is `agent_tasks`', the same code on either
     /// route.
     #[test]
     fn the_second_worker_has_no_watch_tools() {
-        let dir = Path::new("/run/lamp-voice");
+        let dir = Path::new("/run/pai-voice");
         let (_, files, _) = parse_flags(dir, &strings(&["--tools", crate::watches::FLAG])).unwrap();
         assert!(!files.tools.watch);
     }
 
     #[test]
     fn the_second_worker_takes_the_task_switches_as_live_does() {
-        let dir = Path::new("/run/lamp-voice");
+        let dir = Path::new("/run/pai-voice");
         let (_, files, _) = parse_flags(
             dir,
             &strings(&[
                 "--tools",
                 crate::agent_tasks::FLAG,
-                "/run/lampos-tasks",
+                "/run/pai-tasks",
                 crate::agent_tasks::WHO_FLAG,
                 crate::agent_tasks::LEAD_IN_FLAG,
                 crate::agent_tasks::ASKED_FLAG,
@@ -21275,11 +21275,11 @@ mod tests {
         )
         .unwrap();
         let place = files.tools.tasks.expect("the tasks part");
-        assert_eq!(place.directory, Path::new("/run/lampos-tasks"));
+        assert_eq!(place.directory, Path::new("/run/pai-tasks"));
         assert!(place.who && place.lead_in && place.asked);
         let (_, files, _) = parse_flags(
             dir,
-            &strings(&["--tools", crate::agent_tasks::FLAG, "/run/lampos-tasks"]),
+            &strings(&["--tools", crate::agent_tasks::FLAG, "/run/pai-tasks"]),
         )
         .unwrap();
         let place = files.tools.tasks.expect("the tasks part");
@@ -21289,7 +21289,7 @@ mod tests {
     /// The model, services scope and following flag all reach the worker.
     #[test]
     fn the_second_worker_takes_the_same_voice_flags_together() {
-        let dir = Path::new("/run/lamp-voice");
+        let dir = Path::new("/run/pai-voice");
         let (_, files, _) = parse_flags(
             dir,
             &strings(&[
@@ -21313,7 +21313,7 @@ mod tests {
         assert!(files.addressed);
     }
 
-    /// Tests' map on #1712 (20:11), (2): `LAMP_MEMORY_DAYS` on the second
+    /// Tests' map on #1712 (20:11), (2): `PAI_MEMORY_DAYS` on the second
     /// route. The voice hands it to this worker (`process.rs`, the table of
     /// worker environments: `provider` and `second`). With it, the memory's
     /// note is asked once a session, by that session's number, and kept for
@@ -21410,7 +21410,7 @@ mod tests {
         assert!(!Sessions::default().reopen_quiet, "not unless asked");
     }
 
-    /// Tests' map on #1712 (20:11), (2): `LAMP_ROOM_FILE` on the second route
+    /// Tests' map on #1712 (20:11), (2): `PAI_ROOM_FILE` on the second route
     /// as the only voice. The room this route keeps (`keeping_room`) goes to
     /// its file at the worker's tick, and the next worker in the same boot
     /// starts from it: a busy room is still busy. The room is kept under the
@@ -21475,7 +21475,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Tests' map on #1712 (20:11), (2): `LAMP_ATTENTION=busy-near` on the
+    /// Tests' map on #1712 (20:11), (2): `PAI_ATTENTION=busy-near` on the
     /// second route. With `--attention-near` this route samples the room
     /// microphone's rise over its quiet from the bus (`ears/level`,
     /// `hear_levels`, every 100 ms), and a line during which it rose
@@ -21638,7 +21638,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Tests' map on #1712 (20:11), (1): `LAMP_NAME_SIGNAL` on the second
+    /// Tests' map on #1712 (20:11), (1): `PAI_NAME_SIGNAL` on the second
     /// route. Spoken turns are offered `heard_my_name` beside the lamp's
     /// functions. Its call is
     /// answered as declined with nothing run, and kept for the line that
@@ -21689,12 +21689,12 @@ mod tests {
 
     #[test]
     fn the_second_worker_takes_the_live_workers_flags_but_keep_link() {
-        let dir = Path::new("/run/lamp-voice");
+        let dir = Path::new("/run/pai-voice");
         let flags = strings(&[
             "--provider-continuation",
             "kept-start",
             "--thread-file",
-            "/run/lamp-voice/thread.json",
+            "/run/pai-voice/thread.json",
             "--session-fact",
             "--room-facts",
             "--air-facts",
@@ -21703,24 +21703,24 @@ mod tests {
             "--actions-dir",
             "/run/lamp-exec",
             "--memory-socket",
-            "/run/lamp-memory/memory.sock",
+            "/run/pai-memory/memory.sock",
             "--clock",
             "--attention",
             "--attention-busy",
             "--name-signal",
             "--name-note",
             "--bus-root",
-            "/run/lampos-bus",
+            "/run/pai-bus",
         ]);
         let (_, files, visual) = parse_flags(dir, &flags).unwrap();
         assert_eq!(
             files.thread.as_deref(),
-            Some(Path::new("/run/lamp-voice/thread.json"))
+            Some(Path::new("/run/pai-voice/thread.json"))
         );
         assert!(files.tools.decline && files.tools.clock && files.attention);
         assert_eq!(
             files.tools.memory.as_deref(),
-            Some(Path::new("/run/lamp-memory/memory.sock"))
+            Some(Path::new("/run/pai-memory/memory.sock"))
         );
         assert!(visual.is_none());
         assert!(parse_flags(dir, &[]).is_ok());
@@ -21769,7 +21769,7 @@ mod tests {
         assert_eq!(lease.named_for_reply(), Some(pippa.as_str()));
         assert_eq!(known_person_for(Some(&lease), Chosen::ByLease), None);
         // Narrowed, then named by the one-face count, the mouth not read
-        // (`LAMP_SECOND_NAME_ONE_FACE`, 5 Nov): named, by lease only; a
+        // (`PAI_SECOND_NAME_ONE_FACE`, 5 Nov): named, by lease only; a
         // later narrow (another voice heard as it was judged) takes it back.
         let one_face = scope(4);
         let lease = one_face.lease();
@@ -21797,7 +21797,7 @@ mod tests {
         assert_eq!(known_person_for(None, Chosen::ByLease), None);
     }
 
-    /// #2539 (`LAMP_SECOND_FACE_NAME`): a turn that is the known face's own
+    /// #2539 (`PAI_SECOND_FACE_NAME`): a turn that is the known face's own
     /// person is told their name, as the Live route tells it; the room's
     /// turn (or a line narrowed to the room), another person's, a face gone,
     /// no eyes, and the switch off are told none. Made-up names.
@@ -21899,7 +21899,7 @@ mod tests {
         // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
         let _one = crate::provider_worker::tests::one_thread();
         use std::io::{BufRead, BufReader, Write};
-        const CHILD: &str = "LAMP_SECOND_KEEP_TEST_CHILD";
+        const CHILD: &str = "PAI_SECOND_KEEP_TEST_CHILD";
         if std::env::var(CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
@@ -22159,7 +22159,7 @@ mod tests {
     #[test]
     fn the_sentence_is_kept_nowhere_and_the_next_line_carries_none_of_it() {
         use std::io::{BufRead, BufReader, Write};
-        const CHILD: &str = "LAMP_SECOND_SENTENCE_TEST_CHILD";
+        const CHILD: &str = "PAI_SECOND_SENTENCE_TEST_CHILD";
         const MARKER: &str = "zebrafinch";
         if std::env::var(CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -22339,7 +22339,7 @@ mod tests {
                     "{}",
                     told.text
                 );
-                // Told the time as it is asked with LAMP_CLOCK, and as
+                // Told the time as it is asked with PAI_CLOCK, and as
                 // before without it, where this machine has a local time.
                 if crate::local_time::offset_here().is_some() {
                     if clock {
@@ -22675,7 +22675,7 @@ mod tests {
         assert_eq!(whose(&lease), None);
     }
 
-    /// `LAMP_MEMORY_DONT_KNOW_RECALLS`: a don't-know is recalled only from the
+    /// `PAI_MEMORY_DONT_KNOW_RECALLS`: a don't-know is recalled only from the
     /// request's own person: never the room's once another face spoke the
     /// line, never anyone's for a revoked lease, and without a lease only
     /// when the face and the session's person agree.
@@ -22744,7 +22744,7 @@ mod tests {
     }
 
     /// #1712 (Tests 20:22, the first builder 20:29):
-    /// `LAMP_SPOKEN_TO=day-and-night` on the second route as the only voice
+    /// `PAI_SPOKEN_TO=day-and-night` on the second route as the only voice
     /// reads the night as the Live worker does. With the day's own bars, a
     /// name heard close to the lamp at 0.95 in a busy room, nobody turned to
     /// it and no words calling it, is held by day (#829's eye drops) and
@@ -22781,7 +22781,7 @@ mod tests {
     /// the lamp, nothing close, no call in the words, let the line out
     /// ("its name was heard in the room's sound"), and the four lines after
     /// it out as the conversation going on. With
-    /// `LAMP_NAME_SECOND_SIGN=on` the first is held, so no call opens
+    /// `PAI_NAME_SECOND_SIGN=on` the first is held, so no call opens
     /// a conversation and the four are held too; without it, as before.
     /// Quiet room and busy room, with `--spoken-to`. Its words were not
     /// read (the owner was talking to another device), so where its
@@ -22829,7 +22829,7 @@ mod tests {
     /// `with_a_second_sign_asked_the_name_at_a_lines_start_counts` pins)
     /// was let out, and the desk lines after it ("Do you want confidence?
     /// Going downstairs.", "Yes, please. A latte. No sugar.") out as the
-    /// conversation going on. With `LAMP_REMARK_ABOUT_IT=on` the remark is
+    /// conversation going on. With `PAI_REMARK_ABOUT_IT=on` the remark is
     /// held, so nothing opens and the two are held too; a line let out for
     /// the name in the room's sound alone, its words not saying it, is
     /// answered but opens nothing. Without the switch, as before.
@@ -22971,7 +22971,7 @@ mod tests {
     }
 
     /// How #4175's scene is run ([`remark_scene`]): a room made busy before
-    /// it (three lines left alone) or not yet known, `LAMP_REMARK_ABOUT_IT`,
+    /// it (three lines left alone) or not yet known, `PAI_REMARK_ABOUT_IT`,
     /// and the prints. With `product`, the
     /// product unit's switches instead of the follow-up and not-own ones
     /// ([`remark_scene`]). `left_by_model`: lines let out that the model
@@ -22987,12 +22987,12 @@ mod tests {
 
     /// One line of #4175's scene: begun at virtual millisecond `at`, `long`
     /// ms long, in `voice` (1 the owner, -1 a colleague), its words, and
-    /// whether lamp-name heard the name at its start (0.977, as on
+    /// whether pai-name heard the name at its start (0.977, as on
     /// lamp-4ace).
     type SceneLine = (u64, u64, i16, &'static str, bool);
 
-    /// #4175's scene on this route: `--spoken-to` (only talk counted), `LAMP_NAME_SECOND_SIGN`,
-    /// `LAMP_NAME_OR_FOLLOW_UP` (held talk counted),
+    /// #4175's scene on this route: `--spoken-to` (only talk counted), `PAI_NAME_SECOND_SIGN`,
+    /// `PAI_NAME_OR_FOLLOW_UP` (held talk counted),
     /// and `scene`'s switches. Each line is judged at its end, as virtual
     /// time passes; one let out is answered 1 s after its end with words
     /// 3 s long (the thread, `Did::Said`, `RoomTold::spoke`); one held is
@@ -23000,13 +23000,13 @@ mod tests {
     /// three lines that make the room busy are 1 to 3. The verdicts, each
     /// also said in the journal.
     /// With `scene.product`, as the product unit of 8652 runs it
-    /// (`deploy/product/lamp-voice.service` at f756b8678): strict
-    /// (`LAMP_ATTENTION=busy-near`, no bus so nothing near),
-    /// `LAMP_NAME_IN_PASSING=ignored`, `--spoken-to`,
-    /// `LAMP_NAME_SECOND_SIGN`, `LAMP_NAME_STAYS_IN_ITS_LINE` and
-    /// `LAMP_BUSY_ENDS_SOONER`; no voice model, no `LAMP_NAME_OR_FOLLOW_UP`. The engine's switches
-    /// (`LAMP_SECOND_NAME_CARRIES`, the call taking the next line,
-    /// `LAMP_NOT_FOR_ME_WORDS`) are not on this path.
+    /// (`deploy/product/pai-voice.service` at f756b8678): strict
+    /// (`PAI_ATTENTION=busy-near`, no bus so nothing near),
+    /// `PAI_NAME_IN_PASSING=ignored`, `--spoken-to`,
+    /// `PAI_NAME_SECOND_SIGN`, `PAI_NAME_STAYS_IN_ITS_LINE` and
+    /// `PAI_BUSY_ENDS_SOONER`; no voice model, no `PAI_NAME_OR_FOLLOW_UP`. The engine's switches
+    /// (`PAI_SECOND_NAME_CARRIES`, the call taking the next line,
+    /// `PAI_NOT_FOR_ME_WORDS`) are not on this path.
     fn remark_scene(scene: Scene, lines: &[SceneLine]) -> Vec<Option<&'static str>> {
         remark_scene_with_privacy(scene, lines, None)
     }
@@ -23062,7 +23062,7 @@ mod tests {
             *room = crate::room_told::RoomTold::new();
             room.count_only_talk(true);
             if scene.product {
-                // `LAMP_BUSY_ENDS_SOONER` (`keeping_room`).
+                // `PAI_BUSY_ENDS_SOONER` (`keeping_room`).
                 room.end_busy_sooner(true);
                 room.end_busy_once_answered(true);
             } else {
@@ -23078,7 +23078,7 @@ mod tests {
         let mut heeding = room_name_heeding(true);
         heeding.as_the_only_voice(true, false);
         if scene.product {
-            // `LAMP_NAME_STAYS_IN_ITS_LINE`.
+            // `PAI_NAME_STAYS_IN_ITS_LINE`.
             heeding.keeping_the_name_in_its_line();
         } else {
             heeding.needing_name_or_follow_up();
@@ -23331,7 +23331,7 @@ mod tests {
         assert!(remark_scene(scene, &lines)[2].is_some());
     }
 
-    /// #4175: in a busy room with `LAMP_NAME_OR_FOLLOW_UP`, "That lamp is
+    /// #4175: in a busy room with `PAI_NAME_OR_FOLLOW_UP`, "That lamp is
     /// cute." held 9 s after the lamp's words to the owner and the
     /// colleagues' lines held after it each renew the follow-up's 8 s, so
     /// the owner's next line goes on, whenever the prints come.
@@ -23385,14 +23385,14 @@ mod tests {
     /// #4175 on the product unit of 8652 (lamp-4ace's busy_day check on
     /// 2026-10-28), at the scene's timings, colleagues 1.5 s to 20 s after
     /// the lamp's words to c03, in a room the talk before it made busy (three
-    /// lines the model left alone): with `LAMP_REMARK_ABOUT_IT` the remark
+    /// lines the model left alone): with `PAI_REMARK_ABOUT_IT` the remark
     /// is held and the owner's c04 to c06 are still answered, as without it.
     #[test]
     fn on_the_product_unit_the_owners_lines_after_a_held_remark_are_answered() {
         let _one = crate::provider_worker::tests::one_thread();
         let mut wrong = Vec::new();
         // At 37 s the busy room ends (a minute after the lamp's first
-        // answer since the talk, `LAMP_BUSY_ENDS_SOONER`) between d09 and
+        // answer since the talk, `PAI_BUSY_ENDS_SOONER`) between d09 and
         // d10, as longer answers would have it; d11 and d12 let out and
         // left alone by the model, or answered.
         // With d11 and d12 left alone by the model the owner's lines are
@@ -23627,7 +23627,7 @@ mod tests {
         );
     }
 
-    /// With `LAMP_NAME_SECOND_SIGN=on`, the name heard only in the
+    /// With `PAI_NAME_SECOND_SIGN=on`, the name heard only in the
     /// room's sound counts with a second sign: a face turned to the lamp,
     /// said close to it, or its words calling it; at any score, the plain
     /// hearing's 0.999 too. Quiet room and busy room.
@@ -23668,7 +23668,7 @@ mod tests {
         }
     }
 
-    /// The reviewer's P3 on #2313: with `LAMP_NAME_NOTE=on`, a name the
+    /// The reviewer's P3 on #2313: with `PAI_NAME_NOTE=on`, a name the
     /// switch drops is not told to the model either; without the switch,
     /// or with a second sign, it is.
     #[test]
@@ -23694,7 +23694,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_NAME_STAYS_IN_ITS_LINE=on`, the busy scene on lamp-4ace on
+    /// `PAI_NAME_STAYS_IN_ITS_LINE=on`, the busy scene on lamp-4ace on
     /// 2026-10-26 at 06:21 (build 6919) with the product's second sign: a
     /// hearing at 0.92 that began at 11.0 s in "Can you pass me the
     /// charger? The white one." (9.2 s to 11.7 s), which has no name in it,
@@ -23878,7 +23878,7 @@ mod tests {
 
     /// #7891 (fault 1), V2's case 1: the lamp's own question open, the
     /// person's bare "Yes." with the name heard in the room's sound at its
-    /// start is answered, `LAMP_NAME_SECOND_SIGN` on or off, in a
+    /// start is answered, `PAI_NAME_SECOND_SIGN` on or off, in a
     /// conversation's window or out of it, a quiet room or a busy one: an
     /// answer to the lamp is never a short line dropped as meeting talk.
     #[test]
@@ -23903,7 +23903,7 @@ mod tests {
 
     /// #7891 (fault 1), V2's cases 2 and 3: "Yes." after a line whose 0.999
     /// hearing came at its end (12.9 s of 10 s to 13 s) is held in a busy
-    /// room with `LAMP_NAME_STAYS_IN_ITS_LINE` on or off: on, the hearing
+    /// room with `PAI_NAME_STAYS_IN_ITS_LINE` on or off: on, the hearing
     /// stays with its line; off, it reaches "Yes." at its start, but a line
     /// of one or two words, not a question, with no name in its words, is
     /// not answered on a name heard only in the sound. It is case 2, not an
@@ -23945,10 +23945,10 @@ mod tests {
     /// 03:54 on #1722): "Hey Lamp, good morning!", heard at 1.000 with
     /// `began_ms_ago=480`, its words written "Mainland. Good morning.",
     /// nobody turned to the lamp and nothing close, was dropped by
-    /// `LAMP_NAME_SECOND_SIGN=on` and the day lines after it lost. A
+    /// `PAI_NAME_SECOND_SIGN=on` and the day lines after it lost. A
     /// hearing that began within [`crate::attention::NAME_AT_THE_START_US`]
     /// of the line's sound is a call, so it is played: b0802's, about
-    /// 1.06 s in, as `lamp-name` dates a hearing from when its score
+    /// 1.06 s in, as `pai-name` dates a hearing from when its score
     /// reached the bar, as the name ends (the first builder at 09:12 on
     /// #1722). One a moment later is dropped as before. Quiet room and
     /// busy room.
@@ -23981,7 +23981,7 @@ mod tests {
     /// line, the name heard at 0.939 3.25 s in, "the name said close to
     /// it", in a busy room) and "Okay." (request 4, heard at 0.973 at the
     /// line's start, the room not known) were answered on the name heard
-    /// only in the room's sound. With `LAMP_NAME_SECOND_SIGN=on`, a line of
+    /// only in the room's sound. With `PAI_NAME_SECOND_SIGN=on`, a line of
     /// one or two words, not a question, whose words carry nothing written
     /// for the name, is not answered on that hearing, whatever its second
     /// sign. A line whose words carry the name, even misheard, a question,
@@ -24083,7 +24083,7 @@ mod tests {
     /// #8092 (lamp-74ff, build 14967, 20 Nov, a meeting): request 4, a 21 s
     /// line, its hearing 15194 ms in, let out by "the name said close to
     /// it" alone, the room microphone's rise read anywhere in the line.
-    /// Through `judge`, with `LAMP_NAME_SIGN_TIED=on`: closeness counts for
+    /// Through `judge`, with `PAI_NAME_SIGN_TIED=on`: closeness counts for
     /// the hearing only when the rise came while it was said (from 1.5 s
     /// before its hearing began to 0.3 s after) and the hearing reached
     /// `attention::NEAR_SCORE`; a simulated veto excludes the hearing. Off, as on 14967.
@@ -24119,9 +24119,9 @@ mod tests {
     /// A regression from #8093, seen at gate 1111 (lamp-52e6, build 15164,
     /// request 19, the clip "Hey Lamp, make the light blue."; the journal's
     /// fixed lines, no words kept): 6 words in the window, 0 looks,
-    /// lamp-name near at 1.00 by the line's start, its first word, set off,
+    /// pai-name near at 1.00 by the line's start, its first word, set off,
     /// written as one that doesn't sound like the name, so the former near-name rule
-    /// ruled the line not the name and `LAMP_NAME_SIGN_TIED` dropped its
+    /// ruled the line not the name and `PAI_NAME_SIGN_TIED` dropped its
     /// hearing; the line was played as "the text shows it was called", but
     /// the model was not told the lamp's name was heard and called
     /// `not_for_me`. Since #8136 the model is still told when the line's
@@ -24158,11 +24158,11 @@ mod tests {
         assert_eq!(noted(plain, 0.95), None, "unsure, no call");
     }
 
-    /// #4226, `LAMP_NAME_START_USUAL=on`: a line whose sound began 0.3 s
+    /// #4226, `PAI_NAME_START_USUAL=on`: a line whose sound began 0.3 s
     /// before its usual start by the soft start's lead, the name heard
     /// 1.5 s into its sound (1.2 s from its usual start), is a call at its
     /// start, played; without the switch it is dropped, as before. With no
-    /// lead the switch changes nothing. And with `LAMP_NAME_STAYS_IN_ITS_LINE`
+    /// lead the switch changes nothing. And with `PAI_NAME_STAYS_IN_ITS_LINE`
     /// a hearing so placed in the line before is that line's call, and goes
     /// on to the line after it.
     #[test]
@@ -24234,10 +24234,10 @@ mod tests {
     /// `twopeople829.sh`, 15 October), in a busy room: each "lamp" comes a
     /// few words into its line, so a hearing of it begins past
     /// [`crate::attention::NAME_AT_THE_START_US`] and, with
-    /// `LAMP_NAME_SECOND_SIGN=on`, is dropped: none of the three is
+    /// `PAI_NAME_SECOND_SIGN=on`, is dropped: none of the three is
     /// answered. Their words were played, not measured: at the office's
     /// rate, about 0.3 s a word after a 0.25 s pre-roll, "Yes," with its
-    /// comma 0.45 s; `lamp-name`'s hearing begins as "lamp" ends and about
+    /// comma 0.45 s; `pai-name`'s hearing begins as "lamp" ends and about
     /// 0.26 s after, as b0802's "Hey Lamp" did. Without the switch, a
     /// hearing lets each out.
     #[test]
@@ -24271,7 +24271,7 @@ mod tests {
         }
     }
 
-    /// The first builder at 09:12 on #1722 (b0802): `lamp-name` says a
+    /// The first builder at 09:12 on #1722 (b0802): `pai-name` says a
     /// hearing once its score falls, up to `LONGEST` (0.8 s) after it began,
     /// and the rule dates it from when it began (`signs`: the message's
     /// time less its `ago_ms`), never from when it was said. A name whose
@@ -24312,8 +24312,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// #3945, `LAMP_NAME_SAID_TO_A_PERSON=on` beside
-    /// `LAMP_NAME_SECOND_SIGN=on`: "Ma'am, could you pass me the salt
+    /// #3945, `PAI_NAME_SAID_TO_A_PERSON=on` beside
+    /// `PAI_NAME_SECOND_SIGN=on`: "Ma'am, could you pass me the salt
     /// please?", said to a person and heard as the lamp's name at 0.996 at
     /// the line's start, nobody turned and nothing going on, is held, in a
     /// quiet room and a busy one, as "Sir, …" and "Honey, …" are. A face
@@ -24391,7 +24391,7 @@ mod tests {
         }
     }
 
-    /// #2191, `LAMP_NAMED_ALWAYS=on`: in a busy room a line that begins
+    /// #2191, `PAI_NAMED_ALWAYS=on`: in a busy room a line that begins
     /// with the lamp's name (heard in its sound, as on the production floor
     /// at 0.976 to 0.978, or in its words, as on lamp-52e6 with no hearing
     /// at all), said to a face turned to the lamp, is answered: not held,
@@ -24495,7 +24495,7 @@ mod tests {
         assert_eq!(held, Some(crate::not_speech::OTHER_SCRIPT));
     }
 
-    /// One line judged in a busy room, with `LAMP_NAMED_ALWAYS` when
+    /// One line judged in a busy room, with `PAI_NAMED_ALWAYS` when
     /// `always`: (held, marked named to a face).
     fn named_always_judged(
         always: bool,
@@ -24587,7 +24587,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_SAID_TO_ME` (#7442, lamp-74ff, 17 Nov: a lip smack heard as
+    /// `PAI_SAID_TO_ME` (#7442, lamp-74ff, 17 Nov: a lip smack heard as
     /// one or two words while the owner faced the lamp was answered as
     /// "someone is turned to the lamp"). With the switch, a line facing the
     /// lamp is let out only when the turned face is seen speaking it and it
@@ -24820,7 +24820,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_SAID_TO_ME_NAME_IN_LINE` (#8384: lamp-74ff, 23 Nov 14:23:40,
+    /// `PAI_SAID_TO_ME_NAME_IN_LINE` (#8384: lamp-74ff, 23 Nov 14:23:40,
     /// request 156, out of the window, turned, 7 words, 8 looks speaking
     /// and facing in 0): a hearing of the name 28 s before at 0.977, left
     /// queued by four empty lines, made the line named and it stood. On,
@@ -24897,9 +24897,9 @@ mod tests {
     /// the window, no conversation, was let through. The read saves neither
     /// `began_ms_ago` nor the line's length: the hearing is taken at its log
     /// time and the line as 3.1 s ending at request 156's, 28 s on. With 74ff's
-    /// switch (`LAMP_SAID_TO_ME`), off it is named
+    /// switch (`PAI_SAID_TO_ME`), off it is named
     /// by that hearing and let through as on 74ff; with
-    /// `LAMP_SAID_TO_ME_NAME_IN_LINE` it is held.
+    /// `PAI_SAID_TO_ME_NAME_IN_LINE` it is held.
     #[test]
     fn lamp_74ff_request_156_a_hearing_28_s_before_names_it_only_with_the_switch_off() {
         use pai_msgs::SpeakingState::Yes;
@@ -24943,7 +24943,7 @@ mod tests {
         assert!(judged(true, true).is_some(), "on: the line is held");
     }
 
-    /// `LAMP_SAID_TO_ME` with the eyes' pitch and gaze (#7442): a question
+    /// `PAI_SAID_TO_ME` with the eyes' pitch and gaze (#7442): a question
     /// said facing the lamp and seen speaking is held with the head down to
     /// a phone (40 degrees) or the eyes looking away, and answered level and
     /// looking, or with neither given; its name answers it head down.
@@ -25041,13 +25041,13 @@ mod tests {
     }
 
     /// #8395 (lamp-74ff, 23 Nov 16:09-16:21, a meeting): with
-    /// `LAMP_ASKED_LOOKS` the lamp's question lets only the first line after
+    /// `PAI_ASKED_LOOKS` the lamp's question lets only the first line after
     /// its words, begun within 20 s of their end, skip its look; the second
     /// line after the same question, a first line 25 s after it, or
     /// request 132's shape (asked 423 s before) looking away is held. A line
     /// looking at the lamp or naming it is let in; off, all as before. The
     /// first builder's P2 on #8416: an answer the lamp cut and takes up again
-    /// (`continues_from`, `LAMP_CUT_KEEPS_NAME`) keeps the first line's pass,
+    /// (`continues_from`, `PAI_CUT_KEEPS_NAME`) keeps the first line's pass,
     /// and a new line after it is still held.
     #[test]
     fn with_asked_looks_only_the_first_line_soon_after_the_question_skips_its_look() {
@@ -25167,14 +25167,14 @@ mod tests {
     }
 
     /// Twelve's P2 on #8656: the product's prints are the join's or the
-    /// services' alone (`LAMP_SAME_VOICE_FOR=services`), and `LAMP_FOLLOW_UPS`
+    /// services' alone (`PAI_SAME_VOICE_FOR=services`), and `PAI_FOLLOW_UPS`
     /// read none, so TV and a third voice right after an answer were answered
     /// as follow-ups. With the join's prints read in the window
     /// ([`super::Heeding::window_voices`]): since #8839 (the product owner's
     /// rule of 26 Nov: no unmeasured sensor holds a person) a line in another
     /// voice than the conversation's is a follow-up too, as is one in the
     /// conversation's own voice, looking or not, and one too short for a
-    /// print; the print may only help. Without `LAMP_FOLLOW_UPS` the window
+    /// print; the print may only help. Without `PAI_FOLLOW_UPS` the window
     /// takes no follow-up pass, and no look holds the line, as before.
     #[test]
     fn with_follow_ups_the_joins_prints_tell_another_voice_in_the_window() {
@@ -25213,7 +25213,7 @@ mod tests {
             *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let now_us = monotonic_us();
-            // The older rule with `LAMP_FOLLOW_UPS` as the unit sets it
+            // The older rule with `PAI_FOLLOW_UPS` as the unit sets it
             // (`on`) or off by name; the unit ties the second sign.
             let mut changed = OLDER_RULE.to_vec();
             changed.push((
@@ -25260,7 +25260,7 @@ mod tests {
         assert!(!answered(false, -1, 48_000), "off, another voice");
     }
 
-    /// `LAMP_FOLLOW_UPS_AFTER_THE_ANSWER` (the product owner on 26 Nov 2026:
+    /// `PAI_FOLLOW_UPS_AFTER_THE_ANSWER` (the product owner on 26 Nov 2026:
     /// several people talking, not to the lamp, are left alone). On lamp-74ff
     /// that night, October's two-person battery let 41 lines said over the
     /// lamp's answers out as follow-ups: a line begun over the lamp's voice
@@ -25330,7 +25330,7 @@ mod tests {
         };
         assert!(
             answered(false, true, true, false, ROOM),
-            "LAMP_FOLLOW_UPS alone: over the answer, a follow-up"
+            "PAI_FOLLOW_UPS alone: over the answer, a follow-up"
         );
         // The cut-in door: no question waits.
         assert!(
@@ -25426,7 +25426,7 @@ mod tests {
     }
 
     /// One look of the eyes as the lamp takes it: by the unit's
-    /// `LAMP_FACES_AT_DESK_ONLY`, never the test process's, which
+    /// `PAI_FACES_AT_DESK_ONLY`, never the test process's, which
     /// [`crate::speaking_faces::SpeakingFaces::look`] reads (#9963).
     fn product_look(
         eyes: &crate::speaking_faces::SpeakingFaces,
@@ -25436,7 +25436,7 @@ mod tests {
         eyes.look_at_desk(at, frame, product_desk_only());
     }
 
-    /// The unit's `LAMP_FACES_AT_DESK_ONLY`, read as
+    /// The unit's `PAI_FACES_AT_DESK_ONLY`, read as
     /// [`crate::known_faces::at_desk_only`] reads the process: on only as `on`.
     fn product_desk_only() -> bool {
         product_switches()
@@ -25446,7 +25446,7 @@ mod tests {
 
     /// The product tests' looks are taken by the unit's desk rule (#9963):
     /// a far face beside the one who speaks is someone else in view or not
-    /// as `LAMP_FACES_AT_DESK_ONLY` in the unit has it, whatever the test
+    /// as `PAI_FACES_AT_DESK_ONLY` in the unit has it, whatever the test
     /// process has; and no test of the product gives the eyes a look by
     /// [`crate::speaking_faces::SpeakingFaces::look`], which reads the
     /// process.
@@ -25523,12 +25523,12 @@ mod tests {
         }
         assert!(
             readers.is_empty(),
-            "product tests that look by the process's LAMP_FACES_AT_DESK_ONLY: {readers:?}"
+            "product tests that look by the process's PAI_FACES_AT_DESK_ONLY: {readers:?}"
         );
     }
 
     /// The product unit, whose switches the lamp's voice runs with (#9963).
-    const PRODUCT_UNIT: &str = include_str!("../../../../deploy/product/lamp-voice.service");
+    const PRODUCT_UNIT: &str = include_str!("../../../../deploy/product/pai-voice.service");
 
     /// Each `Environment=NAME=VALUE` of the product unit, the last line of a
     /// name winning, as systemd takes them.
@@ -25594,7 +25594,7 @@ mod tests {
     }
 
     /// The second route as the product runs it (#9963): every switch
-    /// `lamp-voice.service` sets, read from the unit itself and set by the
+    /// `pai-voice.service` sets, read from the unit itself and set by the
     /// worker's own [`super::heeding_by_switches`] and
     /// [`super::heeding_by_flags`], as the lamp's only voice; the eyes given,
     /// not read from the bus. Each switch in `changed` is set to its value
@@ -25622,7 +25622,7 @@ mod tests {
         heeding
     }
 
-    /// The product without `LAMP_SIMPLE_CALL`: with it on, as the unit sets
+    /// The product without `PAI_SIMPLE_CALL`: with it on, as the unit sets
     /// it, one rule decides and every older hold and let-out is set aside
     /// (the product owner, 27 Nov 2026), so a test of an older rule (the
     /// follow-ups, the tied second sign, #7891's said-to-me) turns it off
@@ -25651,7 +25651,7 @@ mod tests {
         }
         assert!(
             product_flags(&product_switches()).attention,
-            "the product unit no longer turns the rule on (LAMP_ATTENTION): product_heeding_with judges a voice the lamp does not run"
+            "the product unit no longer turns the rule on (PAI_ATTENTION): product_heeding_with judges a voice the lamp does not run"
         );
     }
 
@@ -25692,7 +25692,7 @@ mod tests {
             ("hear_levels", "reads the ears' levels from the bus"),
             (
                 "ruling_by_name_words",
-                "reads lamp-name's steps from the bus",
+                "reads pai-name's steps from the bus",
             ),
             (
                 "reading_the_policy",
@@ -25757,7 +25757,7 @@ mod tests {
         ),
         (
             "Heeding::marking_the_line",
-            "keeps the line's print for memory (LAMP_MEMORY_FOLLOWS_FACE); no verdict reads it",
+            "keeps the line's print for memory (PAI_MEMORY_FOLLOWS_FACE); no verdict reads it",
         ),
         (
             "bus_out::faces_in_view",
@@ -25765,7 +25765,7 @@ mod tests {
         ),
         (
             "Heeding::opening_the_eyes",
-            "reads the eyes' looks from the bus at the start; the tests give the eyes their looks, by SpeakingFaces::look, which still reads LAMP_FACES_AT_DESK_ONLY from the process (left on #9963)",
+            "reads the eyes' looks from the bus at the start; the tests give the eyes their looks, by SpeakingFaces::look, which still reads PAI_FACES_AT_DESK_ONLY from the process (left on #9963)",
         ),
     ];
 
@@ -26125,7 +26125,7 @@ mod tests {
 
     /// Fifth's P3 on #8093 (#8092, a meeting): in a conversation's window, a
     /// line with no look and only a weak false hearing of the name in its
-    /// sound (#7891 saw 0.939) stood as named, so `LAMP_NAME_SIGN_TIED`'s
+    /// sound (#7891 saw 0.939) stood as named, so `PAI_NAME_SIGN_TIED`'s
     /// no-look hold was never read; it was answered and renewed the window.
     /// With the switch, a hearing under `attention::NEAR_SCORE` is no name
     /// for `said_to_me`: held, so not played and renewing nothing. A hearing
@@ -26134,7 +26134,7 @@ mod tests {
     #[test]
     fn with_the_sign_tied_a_weak_hearing_in_the_window_is_no_name_without_a_look() {
         let _one = crate::provider_worker::tests::one_thread();
-        // `LAMP_FOLLOW_UPS`, on in the product, takes every line in the
+        // `PAI_FOLLOW_UPS`, on in the product, takes every line in the
         // window as a follow-up before the sign-tied hold is read
         // (`said_to_me::judge`, #9963): the rule is judged with it off.
         let judged_with = |follow_ups: &str, tied: bool, score: f32, words: &str| {
@@ -26356,7 +26356,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_JOIN_CUT_WORDS`: one person said a line cut short and the line
+    /// `PAI_JOIN_CUT_WORDS`: one person said a line cut short and the line
     /// that cut it when their prints are alike, or, with no print to tell,
     /// when one face, the same, was seen speaking each. Two voices are two
     /// people whatever the eyes saw; a print still to come is waited for.
@@ -26522,7 +26522,7 @@ mod tests {
     /// #8003 (lamp-9adf, 19 Nov, night rest, no face in view): one person's
     /// long request, heard as five lines, lost its first four to the join,
     /// as the product's prints are the linked services' alone
-    /// (`LAMP_SAME_VOICE_FOR=services`). With `LAMP_JOIN_SAME_VOICE` the
+    /// (`PAI_SAME_VOICE_FOR=services`). With `PAI_JOIN_SAME_VOICE` the
     /// join reads them: the same voice joins with no face in view in a busy
     /// room, two voices never join, a likeness between the bars tells
     /// nothing, and a print still to come is waited for. Without it, as
@@ -26695,8 +26695,8 @@ mod tests {
         );
     }
 
-    /// #8003 in the product's private room (`LAMP_PRIVATE_ROOM=on`), where
-    /// the services' child is not started: with `LAMP_JOIN_SAME_VOICE` a
+    /// #8003 in the product's private room (`PAI_PRIVATE_ROOM=on`), where
+    /// the services' child is not started: with `PAI_JOIN_SAME_VOICE` a
     /// child starts for the join alone, the same voice's pieces join with no
     /// face in view, two voices don't, and the services' judge still sees
     /// no print. Without the switch, no child, as before.
@@ -26789,7 +26789,7 @@ mod tests {
         assert!(!super::join_same_voice(true, true, false));
     }
 
-    /// The rule as `LAMP_JOIN_CUT_WORDS` runs it, with the eyes read but no
+    /// The rule as `PAI_JOIN_CUT_WORDS` runs it, with the eyes read but no
     /// face seen speaking and no voice check, as on lamp-4ace on 22 Oct:
     /// requests 1 and 2 judged in `room`, each with the eyes' newest look
     /// holding `in_view` faces just before (none: no fresh look, as with the
@@ -26903,7 +26903,7 @@ mod tests {
         heeding
     }
 
-    /// `LAMP_JOIN_CUT_WORDS` with no voice print and no face seen speaking,
+    /// `PAI_JOIN_CUT_WORDS` with no voice print and no face seen speaking,
     /// as on lamp-4ace on 22 Oct at 19:04-19:08, where 5 of 28 lines were a
     /// request's second half answered alone: nothing showing a second
     /// person joins a line let out. One face in the eyes' newest look at
@@ -27089,7 +27089,7 @@ mod tests {
     }
 
     /// The reviewer-lead's P3 on #3801: with `--addressed` and
-    /// `LAMP_FIRST_SECONDS_QUIET` both on, the levels' thread reads the eyes
+    /// `PAI_FIRST_SECONDS_QUIET` both on, the levels' thread reads the eyes
     /// beside the levels, whichever started it first: the first seconds'
     /// levels started before `--addressed`'s looks, as `serve` once did,
     /// still fill them. With `--addressed` off, no looks.
@@ -27148,7 +27148,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `LAMP_NAME_WORDS_SHADOW`: lamp-name's near hearings on the bus count for a
+    /// `PAI_NAME_WORDS_SHADOW`: pai-name's near hearings on the bus count for a
     /// line's first word from 0.3 s before its first sound to 1.3 s after,
     /// the best of them; none outside that, or without the reader.
     #[test]
@@ -27188,7 +27188,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// `LAMP_SECOND_NAME_CARRIES` (El's P1s on first/name-carries, 22 Oct):
+    /// `PAI_SECOND_NAME_CARRIES` (El's P1s on first/name-carries, 22 Oct):
     /// the lamp's name carries to the line after it only on the join's own
     /// sign of one speaker, its no sign of a second person only in a quiet
     /// room. A busy room, even with one face in view at each; two faces in
@@ -27291,7 +27291,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_SECOND_NAME_CARRIES`: a line kept before it is judged is kept as
+    /// `PAI_SECOND_NAME_CARRIES`: a line kept before it is judged is kept as
     /// a judgement keeps it, from the bus: the eyes' newest look and the
     /// room, so the name and the line after it are told apart as judged
     /// lines are.
@@ -27364,7 +27364,7 @@ mod tests {
         ));
     }
 
-    /// `LAMP_FIRST_SECONDS_QUIET` (#3711): right after a start the room is
+    /// `PAI_FIRST_SECONDS_QUIET` (#3711): right after a start the room is
     /// unknown only for want of history, and on lamp-4ace on 26 Oct a bare
     /// "Lamp.", a pause, then the request, with nobody in view, was held and
     /// had to be said twice. With the switch, the ears' own stream shows the
@@ -27764,7 +27764,7 @@ mod tests {
         }
     }
 
-    /// #3504 finding N4: lamp-name's hearing of the name in a line is kept
+    /// #3504 finding N4: pai-name's hearing of the name in a line is kept
     /// for that request, with the name note switched off too, and a line
     /// it was not heard in is not "named"; the spoken note says to call
     /// someone only by a name given, never by a word heard at the start.
@@ -27792,7 +27792,7 @@ mod tests {
         assert!(!heeding.name_fired_for(1), "the last request judged only");
         heeding.note_the_name(3, line, &signs(Vec::new()));
         assert!(!heeding.name_fired_for(3), "not heard");
-        // As the line began (`LAMP_LOOK_ASKED_FORCED`'s skip): within a
+        // As the line began (`PAI_LOOK_ASKED_FORCED`'s skip): within a
         // second of its start, not later in it.
         heeding.note_the_name(4, line, &signs(vec![(10_200_000, heard)]));
         assert!(heeding.name_led_for(4), "heard as it began");
@@ -27888,12 +27888,12 @@ mod tests {
     /// with its wait (`policy::Desk`), so this one is not said as well.
     #[test]
     fn a_call_the_live_route_would_hold_is_said_as_run_for_the_battery() {
-        let exec = crate::tools::Route::Executive("/run/lampos-actions".into());
+        let exec = crate::tools::Route::Executive("/run/pai-actions".into());
         assert!(super::run_after(true, &exec, "light_on", 7).is_none());
         let line = super::run_after(false, &exec, "light_on", 7).unwrap();
         assert_eq!(
             line,
-            "lamp-voice second: request 7 asked for light_on; run after 0 ms: this route holds no call for the Policy"
+            "pai-voice second: request 7 asked for light_on; run after 0 ms: this route holds no call for the Policy"
         );
         let counted = line
             .split("; run after ")
@@ -28137,7 +28137,7 @@ mod tests {
         assert_eq!(room_at(Some(30), 90), ends, "answered");
     }
 
-    /// Tests' map on #1712 (20:11), (2): `LAMP_SPOKEN_TO=day-and-night` on
+    /// Tests' map on #1712 (20:11), (2): `PAI_SPOKEN_TO=day-and-night` on
     /// the second route as the only voice. By day, with the day's own bars,
     /// a name heard close to the lamp at 0.95 in a busy room, nobody turned
     /// to it and no words calling it, is held, as on Live (#829, the eye
@@ -28194,7 +28194,7 @@ mod tests {
         assert!(!heeding.judged_busy(10) && !heeding.judged_busy(9));
     }
 
-    /// `LAMP_DECLINE_SILENT` (#3945), the first builder's call: round 1's
+    /// `PAI_DECLINE_SILENT` (#3945), the first builder's call: round 1's
     /// words wait only where talk not for the lamp may be. Judged by the
     /// rule, a line in a quiet room in the conversation's voice, its
     /// caller's face alone seen speaking it, holds nothing; in a busy room,
@@ -28224,7 +28224,7 @@ mod tests {
         assert!(heeding.holds_round_one(10), "a busy room");
         assert!(!heeding.holds_round_one(9));
         // The owner's conversation at a desk, the room not busy, another
-        // voice not making it so (no `LAMP_NAME_OR_FOLLOW_UP`), so each sign
+        // voice not making it so (no `PAI_NAME_OR_FOLLOW_UP`), so each sign
         // is seen alone.
         let mut desk = CarryDesk::new_in(false);
         desk.heeding.declining_silently();
@@ -28251,7 +28251,7 @@ mod tests {
         assert!(!judged(&mut desk, 1, "f1", &[]), "the caller again");
     }
 
-    /// `LAMP_DECLINE_SILENT`: the hold is kept with each request, so a
+    /// `PAI_DECLINE_SILENT`: the hold is kept with each request, so a
     /// newer line judged in a quiet room before an earlier request's round
     /// asks leaves the earlier one held, and the newer one still reads not
     /// held (Reviewer-three's P3s on #4458).
@@ -28659,7 +28659,7 @@ mod tests {
         );
         assert_eq!(heeding.after_news_note_for(9), None);
         // After the news, a line `said_to_me` held is no reply to it
-        // (`LAMP_NEWS_REPLY_HEEDS_HELD`): no note.
+        // (`PAI_NEWS_REPLY_HEEDS_HELD`): no note.
         let mut heeding = Heeding::new(false, false, None, None);
         heeding.as_the_only_voice(true, false);
         heeding.attention.heed_held_in_news_reply(true);
@@ -28985,7 +28985,7 @@ mod tests {
 
     /// #3945: a line let out as a call, which the model then declines,
     /// leaves no conversation going on for the next line with
-    /// `LAMP_DECLINE_SILENT`: its call carries nothing ([`super::CALL_CARRIES_FOR`]),
+    /// `PAI_DECLINE_SILENT`: its call carries nothing ([`super::CALL_CARRIES_FOR`]),
     /// the chain it ended stands again, and any
     /// words of its answer told before the decline keep nothing going,
     /// while an earlier answer's words still told count. Off, as before.
@@ -29044,7 +29044,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_DECLINE_SILENT` (#3945): a line let out, then declined, puts
+    /// `PAI_DECLINE_SILENT` (#3945): a line let out, then declined, puts
     /// back only what its own let-out changed. What changed after it is
     /// kept, including a privacy change.
     fn declining(going_on: bool) -> (super::Heeding, super::Signs, (u64, u64)) {
@@ -29136,7 +29136,7 @@ mod tests {
 
     /// #1712: spoken turns are told how to take what they heard; the
     /// character comes first, unchanged.
-    /// #2135: with `LAMP_SECOND_SAY_WITH_CALL` (and `LAMP_SECOND_SAID_ONCE`)
+    /// #2135: with `PAI_SECOND_SAY_WITH_CALL` (and `PAI_SECOND_SAID_ONCE`)
     /// the character ends asking for a changing call's words in the same
     /// reply; off, it is as it was, byte for byte.
     /// The acting part's own words at once only in English (Thirteen's P2
@@ -29264,7 +29264,7 @@ mod tests {
         assert!(!off(crate::app_help::APP_HELP));
     }
 
-    /// #9390 F1 (`LAMP_MEMORY_HITS_TOLD`): the rules ask for recall about
+    /// #9390 F1 (`PAI_MEMORY_HITS_TOLD`): the rules ask for recall about
     /// the person's own life and anything they told, not only an earlier
     /// conversation, and say nothing else new; off, as before.
     #[test]
@@ -29472,7 +29472,7 @@ mod tests {
         assert!(bound <= DEEPSEEK_MOST_FUNCTIONS, "{bound}");
     }
 
-    /// #10046: with `LAMP_MAKE_STANDING_TOLD` on and `make_skill` declared,
+    /// #10046: with `PAI_MAKE_STANDING_TOLD` on and `make_skill` declared,
     /// a spoken turn's `web_search` is told a standing ask is
     /// `make_skill`'s; with no make, or off, it is as the search declares it.
     #[test]
@@ -29716,7 +29716,7 @@ mod tests {
                 signs(None, vec![(1_000_000_000, crate::attention::SURE_SCORE)])
             ),
             super::BY_NAME_NOTE,
-            "lamp-name heard it"
+            "pai-name heard it"
         );
         assert_eq!(
             note("What time is it?", signs(Some(true), Vec::new())),
@@ -30085,7 +30085,7 @@ mod tests {
     }
 
     /// #8754: the person's own Gemini voice is taken from `hosted`, so a
-    /// unit's `LAMP_SECOND_SPEECH` that clears the configured voice's name
+    /// unit's `PAI_SECOND_SPEECH` that clears the configured voice's name
     /// (another provider than the file's) leaves it as it is, whichever
     /// voice is the lamp's; and with it the relay's near addresses never
     /// take the speech. Without it, nothing of it.
@@ -30556,7 +30556,7 @@ mod tests {
     /// whether the person's key is kept or not, so a key kept and then
     /// removed (the voice restarted without it) leaves a part that goes on
     /// saying `ok`, the lamp's own key, never one quiet for good. Off, the
-    /// part never starts. On the bus, as lamp-health reads it.
+    /// part never starts. On the bus, as pai-health reads it.
     #[test]
     fn a_removed_own_key_leaves_voice_keys_reporting() {
         // Kept: well. Removed: still reported, well, the lamp's own key.
@@ -30619,10 +30619,10 @@ mod tests {
 
     /// #2415's P3: own keys turned off at runtime (the second worker starts
     /// again with the switch off) and the second worker dropped (#960) each
-    /// say once that `voice-keys` is stopping, so lamp-health forgets it
+    /// say once that `voice-keys` is stopping, so pai-health forgets it
     /// instead of counting it quiet. Started with the switch on, or dropped
     /// with it off (the part never reported), nothing is said. On the bus,
-    /// as lamp-health reads it.
+    /// as pai-health reads it.
     #[test]
     fn own_keys_turned_off_or_the_worker_dropped_says_voice_keys_is_stopping() {
         let stopping = pai_msgs::Diagnostic::stopping(super::OWN_KEY_HEALTH);
@@ -30802,7 +30802,7 @@ mod memory_switches {
         time::Instant,
     };
 
-    const CHILD: &str = "LAMP_SECOND_MEMORY_SWITCHES_TEST_CHILD";
+    const CHILD: &str = "PAI_SECOND_MEMORY_SWITCHES_TEST_CHILD";
     const NAME: &str =
         "with_the_memorys_switches_the_second_route_forgets_tells_a_thread_and_lists_rules";
 
@@ -30815,7 +30815,7 @@ mod memory_switches {
     }
 
     /// The memory part, as much of it as these calls ask: every request
-    /// line kept, and each answered as `lamp-memory` answers it.
+    /// line kept, and each answered as `pai-memory` answers it.
     fn memory(socket: &std::path::Path) -> Arc<Mutex<Vec<Value>>> {
         let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
         let read = Arc::new(Mutex::new(Vec::new()));
@@ -31073,7 +31073,7 @@ mod memory_observer {
         assert!(!request.contains("\"tools\""), "{request}");
     }
 
-    /// `LAMP_LOOK_ASKED_FORCED` (#9903, the fifth review's P3): the spoken
+    /// `PAI_LOOK_ASKED_FORCED` (#9903, the fifth review's P3): the spoken
     /// chat with its functions declared as the worker declares them with
     /// the full look ([`crate::second_provider::worker::chat_tools`]) and
     /// the look's force built as the worker builds it
@@ -31112,7 +31112,7 @@ mod memory_observer {
         assert!(crate::second_provider::worker::look_force(false, true, spoken).is_none());
     }
 
-    /// `LAMP_TASKS_AFTER_NEWS` (#8701): on lamp-ee17 on 27 Nov, with only
+    /// `PAI_TASKS_AFTER_NEWS` (#8701): on lamp-ee17 on 27 Nov, with only
     /// the note, two long asks said right after the lamp's news were
     /// answered by the model, once with its own `web_search`. Forced, the
     /// first round of such a line must call `start_agent_task`. The same
@@ -31212,7 +31212,7 @@ mod memory_observer {
         }
     }
 
-    /// `LAMP_NAMES_RENAME_ASKED` (#5485): "Call me Tove." from the one face
+    /// `PAI_NAMES_RENAME_ASKED` (#5485): "Call me Tove." from the one face
     /// at the lamp, known as Kess, forces the first round to call
     /// remember_my_face, which asks before renaming. Their own name, an
     /// unknown face, two faces and a round after a call are asked as before.

@@ -231,7 +231,7 @@ pub fn script(pilot: &Pilot) -> String {
 /// variant exactly the lamp's own ([`variant`]): its
 /// task is then pre-approved (the first builder, 19 Nov 08:57: "They're
 /// ours and have no grants"), so no yes is ever asked for it, aloud or of
-/// lamp-control, which mints its one-run token with no grant. Anything
+/// pai-control, which mints its one-run token with no grant. Anything
 /// else, and the owner's yes holds as for every `do.task`.
 pub fn pre_approved(dir: &Path) -> bool {
     let Some(pilot) = dir

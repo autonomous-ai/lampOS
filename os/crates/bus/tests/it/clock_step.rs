@@ -93,7 +93,7 @@ impl Clock {
 /// A topic sent every `period` whose values last `lifespan`, as Controls'
 /// state is.
 fn declared(period: Duration, lifespan: Duration) -> Declaration {
-    Declaration::new("lamp_msgs/ControlsState", 1, Kind::Latest)
+    Declaration::new("pai_msgs/ControlsState", 1, Kind::Latest)
         .every(period)
         .lasting(lifespan)
 }

@@ -38,8 +38,8 @@ use std::{
 };
 
 /// Where the coordinator reads whether to publish. `on` only. The root is
-/// the bus's own to say (`LAMP_BUS_ROOT`, or `/run/lampos-bus`).
-pub const ENVIRONMENT: &str = "LAMP_BUS";
+/// the bus's own to say (`PAI_BUS_ROOT`, or `/run/pai-bus`).
+pub const ENVIRONMENT: &str = "PAI_BUS";
 /// The name the voice publishes under.
 pub const SOURCE: &str = "voice";
 /// An unchanged state is said again this often.
@@ -53,7 +53,7 @@ pub const ROOT_FLAG: &str = "--bus-root";
 pub fn worker_arguments_from_environment() -> Vec<String> {
     worker_arguments(
         pai_env::var(ENVIRONMENT).ok().as_deref(),
-        pai_env::var("LAMP_BUS_ROOT").ok().as_deref(),
+        pai_env::var("PAI_BUS_ROOT").ok().as_deref(),
     )
 }
 
@@ -63,7 +63,7 @@ fn worker_arguments(switch: Option<&str>, root: Option<&str>) -> Vec<String> {
     }
     let root = root
         .filter(|root| Path::new(root).is_absolute())
-        .unwrap_or("/run/lampos-bus");
+        .unwrap_or("/run/pai-bus");
     vec![ROOT_FLAG.to_owned(), root.to_owned()]
 }
 
@@ -194,7 +194,7 @@ impl DecisionOut {
 /// (`voice/exchange`, #9211): on the bus with no words, ever (its calls'
 /// names and its stages' times), since any lamp part may subscribe there;
 /// its words, for a turn the lamp answered only, handed to `words`:
-/// lamp-peek's words socket, which takes them only while it is in monitor mode and only for a listener the kernel names lamp-peek
+/// pai-peek's words socket, which takes them only while it is in monitor mode and only for a listener the kernel names pai-peek
 /// (`pai_ipc::monitor::send_words`).
 pub struct ExchangeOut {
     exchange: Publisher,
@@ -210,7 +210,7 @@ impl ExchangeOut {
         })
     }
 
-    /// Its words handed to `words` in place of lamp-peek's socket.
+    /// Its words handed to `words` in place of pai-peek's socket.
     pub fn with_words(
         root: &Path,
         words: impl FnMut(&pai_msgs::VoiceExchange) + Send + 'static,
@@ -299,7 +299,7 @@ impl RemarkOut {
 /// the bus. `on` only, and only with [`ENVIRONMENT`] on as well. Its own
 /// switch, off unless someone set it: this is the one topic that carries
 /// sound, and with it any program of the lamp's group can hear the room.
-pub const AUDIO_ENVIRONMENT: &str = "LAMP_BUS_AUDIO";
+pub const AUDIO_ENVIRONMENT: &str = "PAI_BUS_AUDIO";
 /// The samples of one message: 20 ms at 16 kHz, as the topic promises.
 const AUDIO_BLOCK_BYTES: usize = 640;
 
@@ -328,7 +328,7 @@ impl MicOut {
             Ok(out) => Some(out),
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: the microphone's sound is not published on the bus: {error}"
+                    "pai-voice: the microphone's sound is not published on the bus: {error}"
                 );
                 None
             }
@@ -443,7 +443,7 @@ impl NameIn {
         match Self::on_topic_as(Path::new(&root), topic, name) {
             Ok(names) => Some(names),
             Err(error) => {
-                eprintln!("lamp-voice: the lamp's name is not taken from the bus: {error}");
+                eprintln!("pai-voice: the lamp's name is not taken from the bus: {error}");
                 None
             }
         }
@@ -583,7 +583,7 @@ impl TapsIn {
                 .is_some_and(|seen| seen.saturating_add(STOPPED_SPEECH_US) >= event.began_us)
         {
             self.taken = Some(identity);
-            eprintln!("lamp-voice provider: a tap that stopped the lamp's speech is no call");
+            eprintln!("pai-voice provider: a tap that stopped the lamp's speech is no call");
             return None;
         }
         fresh.then(|| {
@@ -701,7 +701,7 @@ fn turned_in(message: &pai_bus::Message) -> Option<bool> {
 
 /// Whether the eyes' newest fresh look has someone in view and nobody turned
 /// to the lamp: a face seen turned away, none turned to it. A line said to
-/// nobody then is people talking to each other (`LAMP_NAME_OR_FOLLOW_UP`,
+/// nobody then is people talking to each other (`PAI_NAME_OR_FOLLOW_UP`,
 /// `room_told::RoomTold::seen_talking`); with nobody in view it may be one
 /// person whose face the eyes don't see.
 pub fn someone_in_view_turned_away(bus: &Bus) -> bool {
@@ -718,13 +718,13 @@ pub fn someone_in_view_turned_away(bus: &Bus) -> bool {
 }
 
 /// How many faces the eyes see now (`humans/faces/tracked`), turned to the
-/// lamp or not, as people at the lamp (`LAMP_FACES_AT_DESK_ONLY`,
+/// lamp or not, as people at the lamp (`PAI_FACES_AT_DESK_ONLY`,
 /// [`crate::known_faces::people_at_lamp`]): in their newest look, nothing when they have said nothing
 /// still fresh, as [`someone_turned_to_lamp`] reads them. Two or more is
 /// people together at the lamp: the room is busy at once
-/// (`LAMP_NAME_OR_FOLLOW_UP`, `room_told::RoomTold::two_people`), and a line
+/// (`PAI_NAME_OR_FOLLOW_UP`, `room_told::RoomTold::two_people`), and a line
 /// cut short is not joined with the next on no other sign
-/// (`LAMP_JOIN_CUT_WORDS`). The second route reads it once a verdict for
+/// (`PAI_JOIN_CUT_WORDS`). The second route reads it once a verdict for
 /// both.
 pub fn faces_in_view(bus: &Bus) -> Option<usize> {
     let message = bus.latest(pai_msgs::Faces::TOPIC).ok()??;
@@ -744,7 +744,7 @@ pub const LINK_GRACE_US: u64 = 5_000_000;
 
 /// The voice's own report (`diagnostics`): well while it can reach the
 /// speech service, or has only just lost it. A voice mic waited for at the
-/// latest capture start (#1178) is said in its message, so `lamp-health`
+/// latest capture start (#1178) is said in its message, so `pai-health`
 /// names it until the next capture start: alone while well, after the
 /// link's warning otherwise.
 pub fn health(
@@ -920,7 +920,7 @@ pub fn could_not_start(report: pai_msgs::Diagnostic, runs: u32) -> pai_msgs::Dia
 }
 
 /// Why the voice waits with no audio open (#1371): between sessions it
-/// runs none, and nothing else says how it is, so `lamp-health` took a
+/// runs none, and nothing else says how it is, so `pai-health` took a
 /// lamp muted by its privacy switch for 2 h 25 min as a voice gone quiet
 /// (lamp-06c1, 17 Oct).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1104,7 +1104,7 @@ pub struct WaitHealth {
 }
 
 impl WaitHealth {
-    /// With `LAMP_BUS=on` and a bus that can be used; else nothing, as
+    /// With `PAI_BUS=on` and a bus that can be used; else nothing, as
     /// [`BusOut::from_environment`].
     pub fn from_environment() -> Option<Self> {
         if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
@@ -1181,7 +1181,7 @@ pub const REPLY_STALE_US: u64 = 3_000_000;
 
 /// What `voice/state` says of the phase of the turn that owns the lamp, or
 /// of none between turns ([`BusOut::state`]). The talk a skill's say waits
-/// out is read from the same (`say::Talk`, #8773), as lamp-skills reads the
+/// out is read from the same (`say::Talk`, #8773), as pai-skills reads the
 /// topic (#9062).
 pub fn voice_of(phase: Option<RingPhase>) -> Voice {
     match phase {
@@ -1215,7 +1215,7 @@ pub struct BusOut {
     owner_alone: fn(Option<std::time::Instant>) -> bool,
     health: Publisher,
     /// `voice/link`: the signal a watcher of the lamp's reachability uses
-    /// (#830, `lamp/online`), published whenever the bus is on.
+    /// (#830, `robot/online`), published whenever the bus is on.
     link: Option<Publisher>,
     last: Option<(Voice, u64)>,
     /// When the voice last said how it is, and since when its link to the
@@ -1277,7 +1277,7 @@ impl BusOut {
         }) {
             Ok(out) => Some(out),
             Err(error) => {
-                eprintln!("lamp-voice: nothing is published on the bus: {error}");
+                eprintln!("pai-voice: nothing is published on the bus: {error}");
                 None
             }
         }
@@ -1713,8 +1713,8 @@ mod tests {
     }
 
     /// #9211: a turn's exchange goes on the bus with no words, ever; its
-    /// words go to lamp-peek's words socket only for a turn the lamp
-    /// answered and only while lamp-peek is in monitor mode (`peek/monitor`):
+    /// words go to pai-peek's words socket only for a turn the lamp
+    /// answered and only while pai-peek is in monitor mode (`peek/monitor`):
     /// a held line's never, even in it, and the mode ended mid-turn stops
     /// the next hand-over.
     #[test]
@@ -1777,10 +1777,10 @@ mod tests {
             stream.read_to_string(&mut text).unwrap();
             Some(serde_json::from_str::<serde_json::Value>(&text).unwrap())
         };
-        // Answered, in monitor mode: the words to lamp-peek alone.
+        // Answered, in monitor mode: the words to pai-peek alone.
         out.tell(exchange.clone(), true, 1);
         assert_eq!(on_the_bus(&mut watch, 3), exchange.clone().without_words());
-        let got = handed(&listener).expect("handed to lamp-peek");
+        let got = handed(&listener).expect("handed to pai-peek");
         assert_eq!(got["topic"], "voice/exchange");
         assert_eq!(got["message"]["reply"]["text"], "Clear and warm in Hanoi.");
         assert_eq!(
@@ -2103,7 +2103,7 @@ mod tests {
     }
 
     /// #1567 (the reviewer on #1592): the count is said on the bus as each
-    /// run starts, as lamp-health reads it.
+    /// run starts, as pai-health reads it.
     #[test]
     fn a_run_starting_after_runs_that_could_not_start_says_the_count() {
         let (bus, root) = bus("start");
@@ -2225,7 +2225,7 @@ mod tests {
     }
 
     /// #1371: an hour in the privacy wait, looked at every 2 ms, is said
-    /// on `diagnostics` at least once a second throughout, so `lamp-health`
+    /// on `diagnostics` at least once a second throughout, so `pai-health`
     /// (stale after 5 s) never takes it for a voice gone quiet; and a new
     /// reason is said at once.
     #[test]
@@ -2246,7 +2246,7 @@ mod tests {
         assert!(said.windows(2).all(|pair| pair[1] - pair[0] <= 1_000_000));
         assert!(hour_us - said.last().unwrap() <= 1_000_000);
         assert!(said.len() > 3_600);
-        // On the bus, as `lamp-health` reads it: the switch once, then, the
+        // On the bus, as `pai-health` reads it: the switch once, then, the
         // switch opened, an empty report at once, not a second later.
         let mut hears = bus
             .subscribe_typed(
@@ -2424,7 +2424,7 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// `LAMP_NAME_OR_FOLLOW_UP` and `LAMP_JOIN_CUT_WORDS`: the faces in the
+    /// `PAI_NAME_OR_FOLLOW_UP` and `PAI_JOIN_CUT_WORDS`: the faces in the
     /// eyes' newest fresh look, turned to the lamp or not, are counted; none
     /// fresh, none known.
     #[test]
@@ -2508,7 +2508,7 @@ mod tests {
             ]
         );
         // A voice mic waited for at start (#1178): the message while well,
-        // and after the warning's, so `lamp-health` names it either way.
+        // and after the warning's, so `pai-health` names it either way.
         let waited = Some(crate::wire::OpenWaited {
             gone: true,
             waited_ms: 4_300,
@@ -3132,11 +3132,11 @@ mod tests {
         assert!(worker_arguments(Some("yes"), Some("/x")).is_empty());
         assert_eq!(
             worker_arguments(Some("on"), None),
-            [ROOT_FLAG, "/run/lampos-bus"]
+            [ROOT_FLAG, "/run/pai-bus"]
         );
         assert_eq!(
             worker_arguments(Some("on"), Some("relative")),
-            [ROOT_FLAG, "/run/lampos-bus"]
+            [ROOT_FLAG, "/run/pai-bus"]
         );
         assert_eq!(
             worker_arguments(Some("on"), Some("/tmp/b")),

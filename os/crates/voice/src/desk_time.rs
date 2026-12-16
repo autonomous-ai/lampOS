@@ -1,12 +1,12 @@
 //! How long the person at the desk has been sitting there, read by voice
 //! (#7694): "how long have I been at my desk?", "when did I last take a
 //! break?". One function the model calls with no arguments, declared only
-//! with `LAMP_DESK_TIME=on` in the voice's unit; never a skill. lamp-skills
+//! with `PAI_DESK_TIME=on` in the voice's unit; never a skill. pai-skills
 //! reads the same switch to put the sitting in the wellbeing nudges' notes
 //! (`pai_skills::SITTING_SLOT`), so the follow-up to a nudge agrees with it.
 //!
 //! It reads `room/activity`'s `sitting_s`: the current sitting as the eyes
-//! measure it for the nudges (lamp-eyes' `LAMP_ACTIVITY`), the same message
+//! measure it for the nudges (pai-eyes' `PAI_ACTIVITY`), the same message
 //! a made skill's trigger reads (`crate::made_skill`'s `ACTIVITY_TOPIC`).
 //! The bus's latched value is read at the call ([`told_now`]): a read of
 //! what the bus keeps, as `faces_in_view` reads the faces, with no wait and
@@ -30,7 +30,7 @@ use pai_msgs::{Activity, RoomActivity};
 use serde_json::{Value, json};
 
 /// `on` for the function to be declared. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_DESK_TIME";
+pub const ENVIRONMENT: &str = "PAI_DESK_TIME";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--desk-time";
 /// The function's name.

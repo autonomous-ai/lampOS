@@ -1,4 +1,4 @@
-//! A pseudo-terminal the real `lamp-body` opens as its servo port, with the
+//! A pseudo-terminal the real `pai-body` opens as its servo port, with the
 //! simulated bus on the other end.
 use crate::servo::Bus;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -30,10 +30,10 @@ impl Port {
         unlockpt(&master).map_err(io::Error::from)?;
         let name = ptsname(&master, Vec::new()).map_err(io::Error::from)?;
         // Raw on this side too, so nothing is echoed back to the body. macOS
-        // refuses termios on a pty's master (ENOTTY, so `lamp-sim run` ended
+        // refuses termios on a pty's master (ENOTTY, so `pai-sim run` ended
         // at start), and a mode set through its slave is reset when the last
         // slave closes: there the body's own open makes the port raw, as
-        // lamp-body does on every port it opens.
+        // pai-body does on every port it opens.
         #[cfg(not(target_os = "macos"))]
         {
             let mut modes = tcgetattr(&master).map_err(io::Error::from)?;
@@ -129,8 +129,8 @@ pub fn relink(slave: &Path, link: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    // A port opens on every Unix lamp-sim runs on (on macOS the master's
-    // termios call ended `lamp-sim run` at start), and what a body writes on
+    // A port opens on every Unix pai-sim runs on (on macOS the master's
+    // termios call ended `pai-sim run` at start), and what a body writes on
     // its raw slave reaches the bus's side unchanged.
     #[test]
     fn a_port_opens_and_a_raw_slaves_bytes_reach_the_master() {

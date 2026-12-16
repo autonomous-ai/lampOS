@@ -1,10 +1,10 @@
 //! Finding a known person's kept things by meaning (#9388, chunk 1), off
-//! unless `LAMP_MEMORY_SEMANTIC=on`: "what am I allergic to?" finds
+//! unless `PAI_MEMORY_SEMANTIC=on`: "what am I allergic to?" finds
 //! "allergic to peanuts" though they share few words.
 //!
 //! [`Semantic`] is the only thing the rest of memory calls. It takes ids,
 //! words and a person, never vectors: a backend keeps its own. The backend
-//! is chosen in one place, [`from_env`], by `LAMP_MEMORY_SEMANTIC_BACKEND`
+//! is chosen in one place, [`from_env`], by `PAI_MEMORY_SEMANTIC_BACKEND`
 //! (`local`, the default, or `cloud`): [`local::Local`] runs a model on the
 //! lamp and keeps its vectors in the Days database; [`cloud::Cloud`] is the
 //! place a relay-backed hosted memory goes, not connected yet.
@@ -26,15 +26,15 @@ use rusqlite::Connection;
 use std::path::Path;
 
 /// `on` turns it on; unset, empty or `off` leaves it off.
-pub const SWITCH: &str = "LAMP_MEMORY_SEMANTIC";
+pub const SWITCH: &str = "PAI_MEMORY_SEMANTIC";
 /// `local` (the default) or `cloud`; the app sets it later.
-pub const BACKEND: &str = "LAMP_MEMORY_SEMANTIC_BACKEND";
+pub const BACKEND: &str = "PAI_MEMORY_SEMANTIC_BACKEND";
 /// The local model's directory: [`local::MODEL_FILE`] and
 /// [`local::TOKENIZER_FILE`].
-pub const MODEL: &str = "LAMP_MEMORY_SEMANTIC_MODEL";
+pub const MODEL: &str = "PAI_MEMORY_SEMANTIC_MODEL";
 /// Their pinned SHA-256s, lower-case hex.
-pub const MODEL_SHA256: &str = "LAMP_MEMORY_SEMANTIC_MODEL_SHA256";
-pub const TOKENIZER_SHA256: &str = "LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256";
+pub const MODEL_SHA256: &str = "PAI_MEMORY_SEMANTIC_MODEL_SHA256";
+pub const TOKENIZER_SHA256: &str = "PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256";
 
 /// The most a `semantic` request answers.
 pub const MOST_FOUND: usize = 20;
@@ -65,7 +65,7 @@ pub trait Semantic: Send {
         exchanges: bool,
     ) -> Result<Vec<(u64, f32)>>;
     /// [`Self::find`], its question waited on at most `within` (a turn's
-    /// hits, `LAMP_MEMORY_HITS_MEANING`): none when it is not ready by
+    /// hits, `PAI_MEMORY_HITS_MEANING`): none when it is not ready by
     /// then. A backend that can't cut answers whole.
     fn find_within(
         &mut self,
@@ -1023,19 +1023,19 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// With a real model at `LAMP_MEMORY_SEMANTIC_TEST_MODEL` (a directory
+    /// With a real model at `PAI_MEMORY_SEMANTIC_TEST_MODEL` (a directory
     /// of `model.onnx` and `tokenizer.json`, with their SHA-256s in
-    /// `LAMP_MEMORY_SEMANTIC_TEST_MODEL_SHA256` and
-    /// `LAMP_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`); skipped without one.
+    /// `PAI_MEMORY_SEMANTIC_TEST_MODEL_SHA256` and
+    /// `PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`); skipped without one.
     #[test]
     fn the_real_model_finds_by_meaning_when_present() {
         let get = |key: &str| pai_env::var(key).ok();
         let (Some(model), Some(model_sha), Some(tokenizer_sha)) = (
-            get("LAMP_MEMORY_SEMANTIC_TEST_MODEL"),
-            get("LAMP_MEMORY_SEMANTIC_TEST_MODEL_SHA256"),
-            get("LAMP_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256"),
+            get("PAI_MEMORY_SEMANTIC_TEST_MODEL"),
+            get("PAI_MEMORY_SEMANTIC_TEST_MODEL_SHA256"),
+            get("PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256"),
         ) else {
-            eprintln!("skipped: no LAMP_MEMORY_SEMANTIC_TEST_MODEL");
+            eprintln!("skipped: no PAI_MEMORY_SEMANTIC_TEST_MODEL");
             return;
         };
         let (mut store, dir) = open("model");
@@ -1542,7 +1542,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A turn's hits with `LAMP_MEMORY_HITS_MEANING` (`meaning_within_ms`)
+    /// A turn's hits with `PAI_MEMORY_HITS_MEANING` (`meaning_within_ms`)
     /// for a store holding [`CRAB`] and "my car is blue", Olivia's own:
     /// `extra` is added to the request.
     fn hits(store: &mut Days, extra: &str) -> Vec<u64> {
@@ -1680,10 +1680,10 @@ mod tests {
     /// journalled. The test runs itself again to read its own journal.
     #[test]
     fn hits_meaning_past_its_bound_tells_the_keywords_and_says_so() {
-        if pai_env::var("LAMP_TEST_HITS_MEANING_CHILD").is_err() {
+        if pai_env::var("PAI_TEST_HITS_MEANING_CHILD").is_err() {
             let ran = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", SLOW_TEST, "--nocapture", "--test-threads=1"])
-                .env("LAMP_TEST_HITS_MEANING_CHILD", "1")
+                .env("PAI_TEST_HITS_MEANING_CHILD", "1")
                 .output()
                 .unwrap();
             let (stdout, stderr) = (
@@ -1693,7 +1693,7 @@ mod tests {
             assert!(ran.status.success(), "{}\n{stdout}{stderr}", ran.status);
             assert!(stdout.contains("1 passed"), "did not run\n{stdout}{stderr}");
             assert!(
-                stderr.contains("lamp-memory: hits meaning cut at 250 ms, keywords told"),
+                stderr.contains("pai-memory: hits meaning cut at 250 ms, keywords told"),
                 "{stderr}"
             );
             return;

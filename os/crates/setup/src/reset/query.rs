@@ -379,7 +379,7 @@ mod tests {
             stop: vec![
                 "/bin/systemctl".into(),
                 "stop".into(),
-                "lampos.target".into(),
+                "pai.target".into(),
             ],
             reboot: vec!["/bin/systemctl".into(), "reboot".into()],
             detach: vec![],

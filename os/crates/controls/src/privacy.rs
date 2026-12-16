@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const ENV: &str = "LAMP_PRIVACY_CONTROLS";
+pub const ENV: &str = "PAI_PRIVACY_CONTROLS";
 pub const POLL_US: u64 = 5_000;
 pub const STATE_EVERY_US: u64 = 20_000;
 pub const STEP_US: u64 = 1_000;
@@ -248,7 +248,7 @@ impl<O: FnMut() -> io::Result<L>, L: Level> Reopening<O, L> {
     fn say(&mut self, why: String) {
         if self.said.as_deref() != Some(why.as_str()) {
             eprintln!(
-                "lamp-controls: privacy {} cannot be taken, asked again each {} ms: {why}",
+                "pai-controls: privacy {} cannot be taken, asked again each {} ms: {why}",
                 self.name,
                 self.every.as_millis()
             );
@@ -263,7 +263,7 @@ impl<O: FnMut() -> io::Result<L>, L: Level> Lines for Reopening<O, L> {
             self.tried = Some(Instant::now());
             match (self.open)() {
                 Ok(line) => {
-                    eprintln!("lamp-controls: privacy {} taken", self.name);
+                    eprintln!("pai-controls: privacy {} taken", self.name);
                     self.line = Some(line);
                     self.said = None;
                 }
@@ -297,7 +297,7 @@ pub fn open(pins: &Pins, clock: &str, session: &str) -> Result<Box<dyn Reader>, 
     let lines = Reopening::new(format!("line {chip} {line}"), REOPEN_EVERY, move || {
         gpiocdev::Request::builder()
             .on_chip(&chip)
-            .with_consumer("lampOS-controls-privacy")
+            .with_consumer("pai-controls-privacy")
             .with_line(line)
             .as_input()
             .with_bias(crate::pins::bias(pull))
@@ -602,7 +602,7 @@ impl Source {
         let received = now();
         if let Some(muted) = sample.muted {
             for line in self.moved.read(sample.stamp.at_us, muted) {
-                eprintln!("lamp-controls: {line}");
+                eprintln!("pai-controls: {line}");
             }
         }
         let _ = self.monitor.observe(received, sample.clone());

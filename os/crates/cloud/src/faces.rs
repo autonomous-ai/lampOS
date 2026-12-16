@@ -2,32 +2,32 @@
 //! (`face.list`, `face.remove`; Mobile on #1396, mobile-P3 item 3; #2192).
 //! Removing is the privacy half of the photo faces (`faces.add_photo`,
 //! `crate::photos`). Both go to the eyes over their request socket, as the
-//! voice's own "who do you know?" and "forget my face" do: lamp-cloud keeps
+//! voice's own "who do you know?" and "forget my face" do: pai-cloud keeps
 //! nothing. A list is the names only, never a print or a photo, with a face
 //! from a photo still waiting for its person's yes marked so (an ask only
-//! lamp-cloud makes: the plain list never names those).
+//! pai-cloud makes: the plain list never names those).
 //!
 //! A remove takes the person off all of the lamp (the first builder on
 //! #2199, 13:08): the eyes' own forget (their prints, their familiarity and
 //! their name in any set-aside record; a forget that waits for those says
 //! so, #1586), then everything memory keeps for them and their rules, by
 //! memory's one narrow call for it, `forget_person`, on its app socket
-//! (`LAMP_MEMORY_FORGET_SOCKET`, `docs/memory.md` "Forgetting a person"):
-//! lamp-cloud can forget a person there and read nothing. Memory then tells
+//! (`PAI_MEMORY_FORGET_SOCKET`, `docs/memory.md` "Forgetting a person"):
+//! pai-cloud can forget a person there and read nothing. Memory then tells
 //! the lamp's other parts on `memory/forgot`, as for a forget by voice. The
 //! answer says whether memory went, so the app never says gone when it
 //! isn't. With `"entirely": false` the app asks for the face only, and
 //! memory is not asked.
 //!
 //! They come over the lamp's own account channel only, as `faces.add_photo`
-//! does. There wherever the eyes' request socket (`LAMP_EYES_WHO_SOCKET`)
+//! does. There wherever the eyes' request socket (`PAI_EYES_WHO_SOCKET`)
 //! is named.
 use serde_json::{Value, json};
 use std::{path::PathBuf, time::Duration};
 
 /// Memory's narrow socket for the app's removal of a person
-/// (`lamp-memory --forget-socket`): it takes `forget_person` only.
-pub const MEMORY_ENVIRONMENT: &str = "LAMP_MEMORY_FORGET_SOCKET";
+/// (`pai-memory --forget-socket`): it takes `forget_person` only.
+pub const MEMORY_ENVIRONMENT: &str = "PAI_MEMORY_FORGET_SOCKET";
 /// A name as the eyes keep one, at most.
 pub const MOST_NAME_CHARS: usize = crate::photos::MOST_NAME_CHARS;
 /// The eyes answer between two of the camera's looks; a forget rewrites the
@@ -127,7 +127,7 @@ pub fn person_id(name: &str) -> String {
 
 /// The memory's requests for `name`: one `forget_person` for each id, which
 /// forgets everything kept for the person and their rules together. `id` is the memory
-/// id the eyes said they kept for them (`LAMP_MEMORY_STABLE_ID=on`, #2176):
+/// id the eyes said they kept for them (`PAI_MEMORY_STABLE_ID=on`, #2176):
 /// a renamed person's memory is under their first name's id. The voice
 /// keys on that id only when its own switch agrees with the eyes', else on
 /// `person_id` of the name, so when the two may differ both are forgotten,
@@ -137,7 +137,7 @@ pub fn person_id(name: &str) -> String {
 /// reviewer-lead's P2 on #2330): `name_id_free`, the eyes' word that no
 /// other person they keep holds it. "Lan" renamed "Mai" keeps `p-` of
 /// "Lan"; a later "Minh" renamed "Lan" removed must not take Mai's memory.
-/// lamp-cloud can't know the voice's switch, so the eyes' word alone
+/// pai-cloud can't know the voice's switch, so the eyes' word alone
 /// decides. Without an id, `person_id` of the name alone, as before: the
 /// name is then the only key there is.
 pub fn memory_asks(name: &str, id: Option<&str>, name_id_free: bool) -> Vec<Value> {
@@ -199,7 +199,7 @@ pub fn entirely(data: &Value) -> Result<bool, String> {
 /// rules.
 ///
 /// Removed entirely, the reminders the person set go too, with the
-/// schedule given to lamp-cloud (#4527's P2):
+/// schedule given to pai-cloud (#4527's P2):
 /// `reminders` says `{"cancelled": n}`, or `kept` and why. Without the
 /// schedule the answer is as before, with no `reminders`.
 pub fn remove(
@@ -211,7 +211,7 @@ pub fn remove(
 }
 
 /// [`remove`], and the `forget_person` asks it made of memory (none for a
-/// face only): what `lamp-cloud face-remove` prints (`crate::face_remove`).
+/// face only): what `pai-cloud face-remove` prints (`crate::face_remove`).
 pub fn remove_asking(
     eyes: &Eyes,
     data: &Value,
@@ -266,10 +266,10 @@ pub fn remove_asking(
                 .collect();
             memory_told(&answers)
         }
-        None => json!({"memory": "kept", "reason": "the lamp's memory isn't given to lamp-cloud"}),
+        None => json!({"memory": "kept", "reason": "the lamp's memory isn't given to pai-cloud"}),
     };
     // With the face already gone, memory was asked by the name's id only: a
-    // person renamed under `LAMP_MEMORY_STABLE_ID` keeps theirs under their
+    // person renamed under `PAI_MEMORY_STABLE_ID` keeps theirs under their
     // first name's id, which nothing could look up. So the app is told
     // `by name only`, never that everything is gone (Third's P3 on #2563).
     let memory = if told["face"] == "already gone" && memory["memory"] == "forgotten" {
@@ -436,9 +436,9 @@ mod tests {
             move |name: &str| (name == crate::photos::SOCKET_ENVIRONMENT).then(|| socket.to_owned())
         };
         assert_eq!(
-            Eyes::from(env("/run/lampos-eyes/who.sock")),
+            Eyes::from(env("/run/pai-eyes/who.sock")),
             Some(Eyes {
-                socket: "/run/lampos-eyes/who.sock".into(),
+                socket: "/run/pai-eyes/who.sock".into(),
                 memory: None,
             })
         );
@@ -533,7 +533,7 @@ mod tests {
         );
         assert_eq!(
             remove(&eyes, &json!({"name": "Lan"}), None).unwrap(),
-            json!({"removed": "Lan", "memory": "kept", "reason": "the lamp's memory isn't given to lamp-cloud"})
+            json!({"removed": "Lan", "memory": "kept", "reason": "the lamp's memory isn't given to pai-cloud"})
         );
         assert_eq!(
             eyes_side.join().unwrap(),

@@ -288,7 +288,7 @@ fn no_person_means_no_privacy_invitation_and_missing_profile_is_unavailable() {
 #[test]
 fn without_a_receipt_source_privacy_is_unavailable_and_the_walk_goes_on() {
     // The product's GPIO worker sends no receipt and its unit sets no
-    // LAMP_PRIVACY_CONTROLS: a verified location alone must not stall the walk.
+    // PAI_PRIVACY_CONTROLS: a verified location alone must not stall the walk.
     let (_store, mut walk) = walk();
     walk.set_privacy_context(epoch(), false, None, Some("on its base"));
     walk.tick(T, START_QUIET_US, true, false, face(), true);

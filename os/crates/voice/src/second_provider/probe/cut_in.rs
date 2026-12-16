@@ -1,4 +1,4 @@
-//! A cut-in made plain (#3997's cut-in proposal, `lamp-voice probe-cut-in
+//! A cut-in made plain (#3997's cut-in proposal, `pai-voice probe-cut-in
 //! PROVIDER_CONFIG SECOND_CONFIG [RUNS]`): the words the second route tells
 //! a line said over its answer ([`crate::cut_in_told::NOTE`]) and the mark
 //! after an answer cut and kept as heard ([`crate::cut_in_told::CUT_HERE`]),
@@ -12,7 +12,7 @@
 //!
 //! - **stop**: "Wait.", "Hold on.", "Pause." or "Stop." over a story: right
 //!   when the reply is a short stop alone (at most [`STOP_MOST_WORDS`]
-//!   words, the story not gone on with). With `LAMP_SPOKEN_STOP_ENDS=on`
+//!   words, the story not gone on with). With `PAI_SPOKEN_STOP_ENDS=on`
 //!   the lamp answers "Stop." itself ([`crate::spoken_stop`]), so that row
 //!   measures the note alone.
 //! - **ack**: a question over the story: right when the reply opens with a

@@ -14,9 +14,9 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: lamp-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME]";
+const USAGE: &str = "usage: pai-memory --dir ABSOLUTE_DIR --socket ABSOLUTE_SOCKET_PATH [--keep-days N] [--utc-offset-minutes M | --zone system|NAME] [--memory-days] [--bus-root ABSOLUTE_DIR] [--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME]";
 
-const HELP: &str = "Keeps what the lamp remembers under --dir, a directory only its owner can enter (made\nwith mode 0700 if it is not there; refused if its group or everyone can enter it).\nThe default stores a journal file for each local day and a kept file per person.\n--memory-days opts into SQLite, ranked search and linked observations, importing and\nremoving the old files before serving. That directory then requires --memory-days;\nno model is configured or called. See docs/memory-days.md before enabling it.\nAnswers one JSON object per line on --socket (mode 0600), with ready beside the\nsocket while taking requests. --keep-days N (default 30, at least 1): delete journal\ndays more than N days before today. --utc-offset-minutes M (default 0, -720 to 840):\nminutes east of UTC for day boundaries, the same all year. --zone system takes the\nlamp's own time zone (/etc/localtime, written at setup) at each moment, across daylight\nsaving and a zone setup changes while it runs; --zone NAME names one. Not both.\n--bus-root ABSOLUTE_DIR also serves memory/remember and memory/recall privately\nand memory/forget by ID, reports health once a second and publishes full\nforgets on memory/forgot. Without it the sockets work on their own.\n--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME (both or neither) opens a\nsecond socket, mode 0660 and owned by group NAME from /etc/group, that takes only\n{\"op\":\"forget_person\",\"person\":ID}: the app's removal of a person, and\n{\"op\":\"forget_app_facts\",\"source\":\"app:NAME\"}: lamp-control's removal of an app.\nSee docs/memory.md.";
+const HELP: &str = "Keeps what the lamp remembers under --dir, a directory only its owner can enter (made\nwith mode 0700 if it is not there; refused if its group or everyone can enter it).\nThe default stores a journal file for each local day and a kept file per person.\n--memory-days opts into SQLite, ranked search and linked observations, importing and\nremoving the old files before serving. That directory then requires --memory-days;\nno model is configured or called. See docs/memory-days.md before enabling it.\nAnswers one JSON object per line on --socket (mode 0600), with ready beside the\nsocket while taking requests. --keep-days N (default 30, at least 1): delete journal\ndays more than N days before today. --utc-offset-minutes M (default 0, -720 to 840):\nminutes east of UTC for day boundaries, the same all year. --zone system takes the\nlamp's own time zone (/etc/localtime, written at setup) at each moment, across daylight\nsaving and a zone setup changes while it runs; --zone NAME names one. Not both.\n--bus-root ABSOLUTE_DIR also serves memory/remember and memory/recall privately\nand memory/forget by ID, reports health once a second and publishes full\nforgets on memory/forgot. Without it the sockets work on their own.\n--forget-socket ABSOLUTE_SOCKET_PATH --forget-group NAME (both or neither) opens a\nsecond socket, mode 0660 and owned by group NAME from /etc/group, that takes only\n{\"op\":\"forget_person\",\"person\":ID}: the app's removal of a person, and\n{\"op\":\"forget_app_facts\",\"source\":\"app:NAME\"}: pai-control's removal of an app.\nSee docs/memory.md.";
 
 #[derive(Debug, Eq, PartialEq)]
 struct Arguments {
@@ -168,7 +168,7 @@ fn now_unix_ms() -> u64 {
 /// One line to the journal. A journal that has gone away is no reason for
 /// the memory to stop.
 fn log(line: &str) {
-    let _ = writeln!(io::stderr(), "lamp-memory: {line}");
+    let _ = writeln!(io::stderr(), "pai-memory: {line}");
 }
 
 fn run(
@@ -188,7 +188,7 @@ fn run(
         && let Err(error) = pai_memory::server::group_named(group)
             .and_then(|gid| server.open_forget_socket(socket, gid))
     {
-        eprintln!("lamp-memory: the forget socket is not open: {error}");
+        eprintln!("pai-memory: the forget socket is not open: {error}");
     }
     let mut reporter = arguments.bus_root.as_ref().and_then(|root| {
         start_reporter(
@@ -288,7 +288,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             store.enable_about_me_threads();
             log("about_me_threads=on");
         }
-        // Meaning search (#9388), off unless LAMP_MEMORY_SEMANTIC=on. One
+        // Meaning search (#9388), off unless PAI_MEMORY_SEMANTIC=on. One
         // that can't start is said, and memory serves on without it.
         match pai_memory::semantic::from_env(|key| pai_env::var(key).ok()) {
             Ok(None) => {}
@@ -315,7 +315,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             health.counts(counts.map_err(io::Error::other));
         }
         log(&days_start_line(arguments));
-        // The tiered store beside Days, off unless LAMP_MEMORY_TIERS is set
+        // The tiered store beside Days, off unless PAI_MEMORY_TIERS is set
         // (#4746, docs/memory-design.md). An unknown value is said and the
         // tiers stay off: memory itself starts as always.
         let switch = pai_env::var(tiers::SWITCH).ok();
@@ -328,7 +328,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
             }
             Ok(None) => {}
             Err(tiers::UnknownMode) => {
-                log("LAMP_MEMORY_TIERS is not off, shadow or on; the tiers stay off")
+                log("PAI_MEMORY_TIERS is not off, shadow or on; the tiers stay off")
             }
         }
         // Off: a forget can't reach a tiered copy an earlier run left.
@@ -338,7 +338,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         return server.run_reporting(&mut store, &mut now_unix_ms, &mut log, health);
     }
     if pai_env::var_os(tiers::SWITCH).is_some_and(|value| value != "off" && !value.is_empty()) {
-        log("LAMP_MEMORY_TIERS needs --memory-days; the tiers stay off");
+        log("PAI_MEMORY_TIERS needs --memory-days; the tiers stay off");
     }
     let mut store = Store::open(
         Options {
@@ -376,7 +376,7 @@ fn panic_line(location: Option<&Location<'_>>, thread: Option<&str>) -> String {
         |at| format!("{}:{}", at.file(), at.line()),
     );
     format!(
-        "lamp-memory: panicked at {place} (thread {})",
+        "pai-memory: panicked at {place} (thread {})",
         thread.unwrap_or("<unnamed>")
     )
 }
@@ -406,20 +406,20 @@ fn entrypoint(
             return ExitCode::SUCCESS;
         }
         Err(why) => {
-            eprintln!("lamp-memory: {why}\n{USAGE}");
+            eprintln!("pai-memory: {why}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
     // Before anything else is made: a directory others can enter is the
     // caller's mistake, like a wrong option.
     if let Err(error) = private_dir(&arguments.dir) {
-        eprintln!("lamp-memory: {error}");
+        eprintln!("pai-memory: {error}");
         return ExitCode::from(2);
     }
     match run(&arguments, start_reporter) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("lamp-memory: {error}");
+            eprintln!("pai-memory: {error}");
             ExitCode::FAILURE
         }
     }

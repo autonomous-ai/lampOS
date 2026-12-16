@@ -12,7 +12,7 @@
 //!
 //! Published on `voice/turn` from a thread of its own, one `try_send` away
 //! from the caller, never waited on; nothing reads the
-//! topic unless an installed, running app holds `turns` (lamp-control).
+//! topic unless an installed, running app holds `turns` (pai-control).
 use pai_msgs::doctor::{
     Admission, CallKind, CaseOutcome, Evidence, FailedCall, Fault, MOST_WAIT_MS, Origin, Outcome,
     Proof, Route, SnapshotReason, Terminal, TurnAccounting, TurnRecord,
@@ -1008,7 +1008,7 @@ fn publish(told: mpsc::Receiver<Told>) {
                     .publish_json(pai_ipc::monotonic_us(), &record)
                     .map(|_| ())
                     .map_err(|error| {
-                        eprintln!("lamp-voice: a turn record was not told: {error}");
+                        eprintln!("pai-voice: a turn record was not told: {error}");
                         Resolved::BusFailed
                     }),
                 None => Err(Resolved::BusFailed),

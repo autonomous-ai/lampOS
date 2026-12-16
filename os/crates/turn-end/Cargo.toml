@@ -5,10 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# Model inference lives only here and in the separate `lamp-turn-end`
+# Model inference lives only here and in the separate `pai-turn-end`
 # process. The interaction core links `lamp-turn-end-wire`, never this crate.
 [[bin]]
-name = "lamp-turn-end"
+name = "pai-turn-end"
 path = "src/main.rs"
 
 [dependencies]
@@ -31,7 +31,7 @@ prost = "=0.14.4"
 # threads start (`--realtime-priority`, #1608); the voice depends on it too.
 thread-priority = "=3.1.1"
 
-# `lamp-turn-end agree`: labelled clips and their manifest.
+# `pai-turn-end agree`: labelled clips and their manifest.
 hound.workspace = true
 serde_json.workspace = true
 

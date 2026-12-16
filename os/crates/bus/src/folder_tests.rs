@@ -29,6 +29,26 @@ fn names(folder: &std::path::Path) -> Vec<String> {
 }
 
 #[test]
+fn updater_and_product_share_one_bus_through_a_root_alias() {
+    let (root, away) = place("update-alias");
+    let alias = away.join("product");
+    symlink(&root, &alias).unwrap();
+    let updater = Bus::new(&root).unwrap();
+    let product = Bus::new(&alias).unwrap();
+    for (sender, receiver, topic) in [
+        (&updater, &product, "update/status"),
+        (&product, &updater, "update/request"),
+    ] {
+        let mut reader = receiver.subscribe(topic, "reader").unwrap();
+        let mut writer = sender.publisher(topic, Kind::Event, "writer").unwrap();
+        assert_eq!(writer.publish_json(1, &42).unwrap().delivered, 1);
+        let msg = reader.recv(Duration::from_secs(1)).unwrap().unwrap();
+        assert_eq!(msg.json().unwrap(), 42);
+    }
+    fs::remove_dir_all(root.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn a_topic_folder_put_in_its_place_is_refused_and_nothing_is_made_in_it() {
     let (root, away) = place("topic");
     symlink(&away, root.join("servos")).unwrap();

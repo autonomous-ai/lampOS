@@ -1,6 +1,6 @@
 //! Which part of the lamp is unwell, told to the voice (#1681).
 //!
-//! The lamp's health (`lamp-health`, `lamp/health`) says when a part has
+//! The lamp's health (`pai-health`, `robot/health`) says when a part has
 //! failed or has stopped answering. The "Not feeling well" skill shows it
 //! quietly: one droop and a dimmer light. A creature that feels unwell
 //! does not announce it, but if asked how it is it can say what is wrong.
@@ -26,7 +26,7 @@ use std::{collections::BTreeMap, time::Duration};
 
 /// Where the coordinator reads whether the lamp's health is told. `on`
 /// only.
-pub const ENVIRONMENT: &str = "LAMP_HEALTH_FACTS";
+pub const ENVIRONMENT: &str = "PAI_HEALTH_FACTS";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--health-facts";
 
@@ -43,7 +43,7 @@ const MOST_NAMED: usize = 4;
 const SELFTEST: &str = "selftest";
 
 /// What the provider worker knows of the lamp's health, from
-/// `lamp/health`, and what this session was told of it.
+/// `robot/health`, and what this session was told of it.
 #[derive(Debug)]
 pub struct HealthTold<S> {
     /// Each part seen `error`, since when (the worker's clock, µs).

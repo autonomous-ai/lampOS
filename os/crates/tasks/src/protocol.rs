@@ -73,7 +73,7 @@ pub enum Request {
         /// The engine the person named for the work (#6492), by any name
         /// Harness gives an engine (`hermes`, `openclaw`, `claude`, …).
         /// Accepted but not read: one agent per lamp, so the lamp's own
-        /// target ([`crate::runtime::LAMP_TARGET`]) always runs on the
+        /// target ([`crate::runtime::PAI_TARGET`]) always runs on the
         /// lamp's default engine, never refused for the name and never
         /// moved elsewhere; another target runs on that computer's own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,7 +191,7 @@ pub enum Request {
         id: u64,
         answer: Answer,
     },
-    /// lamp-cloud's word on sign-in `id`'s code or question handed to the
+    /// pai-cloud's word on sign-in `id`'s code or question handed to the
     /// backend over HTTPS for the app (#5198): `delivered` false after a
     /// put that failed, so the app's view says `relay_failed`; true again
     /// after one that worked.

@@ -16,7 +16,7 @@ fn real_worker_handshake_control_and_finite_shutdown() {
     let dir = SessionDirectory::create().unwrap();
     let boot = new_boot().unwrap();
     let mut worker = Worker::spawn(
-        Path::new(env!("CARGO_BIN_EXE_lamp-voice")),
+        Path::new(env!("CARGO_BIN_EXE_pai-voice")),
         &dir.path,
         "probe",
         boot,
@@ -51,7 +51,7 @@ fn real_worker_handshake_control_and_finite_shutdown() {
 fn a_worker_role_not_on_the_voices_list_is_never_started() {
     // No other test's socket is copied into these children (`spawns`).
     let _spawning = crate::spawns::spawning();
-    let executable = Path::new(env!("CARGO_BIN_EXE_lamp-voice"));
+    let executable = Path::new(env!("CARGO_BIN_EXE_pai-voice"));
     let dir = SessionDirectory::create().unwrap();
     let error = Worker::spawn(executable, &dir.path, "third", new_boot().unwrap(), &[])
         .err()
@@ -121,7 +121,7 @@ fn every_command_the_voice_dispatches_is_on_its_list_and_no_other_runs() {
     for word in &dispatched {
         assert!(
             pai_voice_processes::Command::parse(word).is_some(),
-            "`{word}` is dispatched by main.rs but not on lamp-voice-processes' list"
+            "`{word}` is dispatched by main.rs but not on pai-voice-processes' list"
         );
     }
     let listed: std::collections::BTreeSet<_> = pai_voice_processes::Command::ALL
@@ -132,7 +132,7 @@ fn every_command_the_voice_dispatches_is_on_its_list_and_no_other_runs() {
         listed, dispatched,
         "the list names a command main.rs has not"
     );
-    let executable = Path::new(env!("CARGO_BIN_EXE_lamp-voice"));
+    let executable = Path::new(env!("CARGO_BIN_EXE_pai-voice"));
     let output = std::process::Command::new(executable)
         .args(["third", "/nonexistent"])
         .env_clear()
@@ -202,7 +202,7 @@ fn a_worker_the_voice_starts_inherits_scheduling_on_every_thread() {
             }
             let dir = SessionDirectory::create().unwrap();
             let mut worker = Worker::spawn_given(
-                Path::new(env!("CARGO_BIN_EXE_lamp-voice")),
+                Path::new(env!("CARGO_BIN_EXE_pai-voice")),
                 &dir.path,
                 "probe",
                 (new_boot().unwrap(), new_boot().unwrap()),

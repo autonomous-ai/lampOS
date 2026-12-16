@@ -1,6 +1,6 @@
-//! `lamp-apps-manage folders`: the apps' three folders, made empty (#7415, #7920).
+//! `pai-apps-manage folders`: the apps' three folders, made empty (#7415, #7920).
 //!
-//! Run by `lamp-apps-folders.service` (root, before the helper's own units,
+//! Run by `pai-apps-folders.service` (root, before the helper's own units,
 //! which `Want` it and skip while the folders are absent). The folders are
 //! not the product's tmpfiles: their switch-time run is inside
 //! `lamp-update-apply.service`, which cannot write them on a lamp that already
@@ -37,12 +37,12 @@ pub fn make(
     Ok(said)
 }
 
-/// `chown lampos:lampos PATH`: the program does the name lookup, so this
+/// `chown pai:pai PATH`: the program does the name lookup, so this
 /// process reads no file for it. A fixed program, a fixed pair of names, no
 /// environment.
 pub fn give_to_lampos(path: &Path) -> Result<(), String> {
     let status = Command::new("/usr/bin/chown")
-        .arg("lampos:lampos")
+        .arg("pai:pai")
         .arg(path)
         .env_clear()
         .status()
@@ -50,6 +50,6 @@ pub fn give_to_lampos(path: &Path) -> Result<(), String> {
     if status.success() {
         Ok(())
     } else {
-        Err(format!("chown lampos:lampos {}: {status}", path.display()))
+        Err(format!("chown pai:pai {}: {status}", path.display()))
     }
 }

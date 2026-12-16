@@ -249,7 +249,7 @@ fn pump_subscriptions_open_both_declared_topics_with_a_valid_bus_name() {
             .is_empty()
     );
     drop(subscribed);
-    // The head pads' topics only with LAMP_HEAD_TOUCH=on (#711), and
+    // The head pads' topics only with PAI_HEAD_TOUCH=on (#711), and
     // `voice/mute` said only where sleep from the head is on.
     let (subscribed, mute) =
         subscriptions(&directory.0, true, false).expect("head touch subscriptions");
@@ -646,7 +646,7 @@ fn releasing_the_guard_keeps_a_mute_the_person_chose() {
     );
 }
 
-/// #960 point 2, `LAMP_RESTORED_MUTE=on`: a restart after a fault knows its
+/// #960 point 2, `PAI_RESTORED_MUTE=on`: a restart after a fault knows its
 /// mute is the guard's; a mute the person chose is never taken for one.
 #[test]
 fn only_a_mute_left_by_the_restart_guard_reads_as_restored_after_a_fault() {
@@ -888,7 +888,7 @@ fn a_guard_of_this_boot_still_restores_its_mute() {
 /// guard's mute, left after a fault, is no computer's hold, so a hold taken and
 /// lifted (the line on its own connection) leaves the lamp muted, and the mute
 /// still reads as the guard's; only the person's hand lifts it. The app sees it
-/// as `muted_after_fault` (lamp-control, #8081) and cannot clear it.
+/// as `muted_after_fault` (pai-control, #8081) and cannot clear it.
 #[test]
 fn a_computers_lift_leaves_the_restart_guards_mute_in_place() {
     let directory = Directory::new();
@@ -1065,7 +1065,7 @@ fn the_apps_mic_set_clears_a_mute_and_a_sleep() {
     assert!(!none.ask_clear(), "no software mute to clear");
 }
 
-/// #4332: without `LAMP_RESTORED_MUTE=on` no marker is trusted, so the
+/// #4332: without `PAI_RESTORED_MUTE=on` no marker is trusted, so the
 /// guard's release keeps a muted record from an earlier boot; since #9036
 /// the power cut ends it all the same ([`ended_by_power_cut`]).
 #[test]
@@ -1760,7 +1760,7 @@ fn a_hand_kept_on_a_sleeping_lamp_wakes_it_at_the_stroke_once_saved() {
     assert_eq!(owner.take_woken(woke_at), None, "once");
 }
 
-/// #3748 (the reviewer's P1 on #4478): with `LAMP_SLEEP_LINE=on`, a hand
+/// #3748 (the reviewer's P1 on #4478): with `PAI_SLEEP_LINE=on`, a hand
 /// kept on a sleeping lamp wakes it at the stroke, and the same hand kept
 /// past three seconds owes a sleep the receiver refuses: a hand that woke
 /// the lamp cannot send it back, however late its owed sleep lands.
@@ -1801,7 +1801,7 @@ fn with_the_sleep_line_a_hand_that_woke_the_lamp_cannot_send_it_back() {
     assert!(!saved.muted && saved.reason.is_none());
 }
 
-/// #3748 (the reviewer's P2 on #4478): with `LAMP_SLEEP_LINE=on`, the Hold
+/// #3748 (the reviewer's P2 on #4478): with `PAI_SLEEP_LINE=on`, the Hold
 /// and the letting go read in one poll: the cue is not cut as lifted, and
 /// the owed sleep lands once it is no longer sounding. A let go after the
 /// Hold changes nothing.
@@ -1862,7 +1862,7 @@ fn with_the_sleep_line_a_hold_and_its_letting_go_in_one_poll_still_sleep() {
     assert!(seen.mute_changed && seen.asleep, "{seen:?}");
 }
 
-/// #9212: the head at rest is no let-go. With `LAMP_SLEEP_LINE=on` and
+/// #9212: the head at rest is no let-go. With `PAI_SLEEP_LINE=on` and
 /// the head read with no hand all along (as while the power button is held
 /// for its sleep, whose line is a `SleepBreath` too), no poll says the head
 /// was lifted, so the coordinator cuts no sleep line.
@@ -1901,7 +1901,7 @@ fn with_the_sleep_line_a_hand_leaving_the_head_before_its_hold_is_a_let_go() {
     assert_eq!(lifts, 1, "one let-go, at the hand's leaving: {seen:?}");
 }
 
-/// #960, `LAMP_RESTORED_MUTE=on`: a lamp brought up muted by its restart
+/// #960, `PAI_RESTORED_MUTE=on`: a lamp brought up muted by its restart
 /// guard after a crash wakes by a head tap, as sleep does; and since #9036
 /// (the first builder's 09:20) a tap wakes a person's own mute too, with or
 /// without the switch, and the next conversation says its "hm?".
@@ -1944,7 +1944,7 @@ fn a_hand_kept_a_second_wakes_a_mute_left_by_the_restart_guard_but_never_a_perso
 }
 
 /// A lamp brought up muted, by its restart guard (`guard`) or by a person,
-/// with `LAMP_RESTORED_MUTE` as `mark_guard`, and a hand on its head from
+/// with `PAI_RESTORED_MUTE` as `mark_guard`, and a hand on its head from
 /// 1.51 s to `lifted_us`, then off for half a second, through the
 /// quiescent wait: when it opened, if it did, saved; whether it still says
 /// it was restored after a fault; and each step's observation.
@@ -2356,7 +2356,7 @@ fn idle_pump_requests_two_millisecond_parks() {
 }
 
 /// The PM on #9697, 11 Dec 02:54 (Amendment 15): a durable mute with head
-/// touch off (`LAMP_HEAD_TOUCH=off`, a night kit's setting) made no
+/// touch off (`PAI_HEAD_TOUCH=off`, a night kit's setting) made no
 /// publisher, so `voice/mute` was never said by the running voice and every
 /// reader saw the last voice's value, 2 h 55 min stale, and held. With a
 /// durable mute it is said whatever head touch says: open at once, again
@@ -3001,7 +3001,7 @@ fn a_mute_write_cut_by_a_power_cut_never_stops_the_start() {
     }
 }
 
-/// #1567, B: with `LAMP_GUARD_NEVER_LISTENED=on`, a run that ends before its
+/// #1567, B: with `PAI_GUARD_NEVER_LISTENED=on`, a run that ends before its
 /// capture gave any audio, with nothing in flight, releases the guard: the
 /// record is written as the latch was (listening), and the count beside it
 /// goes up by one. The first block a later run hears ends the count. A run
@@ -3115,7 +3115,7 @@ fn the_count_file_is_read_only_as_a_small_regular_file() {
     fs::write(&path, "x".repeat(17)).unwrap();
     assert_eq!(owner.read_could_not_start(), 0, "too large");
     fs::remove_file(&path).unwrap();
-    // rustix has no mkfifoat on Apple platforms, so the tool, as lamp-body's
+    // rustix has no mkfifoat on Apple platforms, so the tool, as pai-body's
     // FIFO test does.
     assert!(
         std::process::Command::new("mkfifo")
@@ -4508,7 +4508,7 @@ fn a_buttons_hold_sleeps_after_the_sleep_line_and_never_mutes() {
 
 /// Controls' own button recognizer (`pai_controls::engine`, the legacy
 /// protocol the touch runtime publishes for the primary button), stepped
-/// every 50 ms with the button pressed or not, `LAMP_SHUTDOWN=on` as in the
+/// every 50 ms with the button pressed or not, `PAI_SHUTDOWN=on` as in the
 /// product: the `controls/state` it would publish at each step (#9036).
 struct TestButton {
     engine: pai_controls::engine::Engine,
@@ -4759,7 +4759,7 @@ fn a_press_with_the_slide_closed_opens_nothing_end_to_end() {
     );
 }
 
-/// #9036 end to end: the app's `mic.set`, as lamp-cloud's say-socket ask
+/// #9036 end to end: the app's `mic.set`, as pai-cloud's say-socket ask
 /// `{"skill":"app","listen":true}`, wakes the button's sleep; from any other
 /// caller the same line is refused before it reaches the hand controls.
 #[test]
@@ -4826,7 +4826,7 @@ fn owed_note_path(directory: &Directory) -> PathBuf {
     directory.0.join(format!("mute.json{OWED_NOTE_SUFFIX}"))
 }
 
-/// An owner with `LAMP_SLEEP_LINE=on`, the restart guard marked and armed.
+/// An owner with `PAI_SLEEP_LINE=on`, the restart guard marked and armed.
 fn armed_owner(options: ControlsOptions) -> (HandControls, SyncSender<Queued>) {
     let (mut owner, sender) = fixture(options);
     owner.set_sleep_line(true);

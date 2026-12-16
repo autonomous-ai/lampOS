@@ -60,7 +60,7 @@ pub trait Services: Send + Sync + 'static {
     }
     /// Whether a chat on `messages`, told without the functions named in
     /// `without`, declares the function `name` ([`Self::chat_without`]), for
-    /// a turn's journal line (`LAMP_MEMORY_REPLACES`, #2510). None, from
+    /// a turn's journal line (`PAI_MEMORY_REPLACES`, #2510). None, from
     /// services that cannot say.
     fn declares(&self, messages: &[Message], without: &[&str], name: &str) -> Option<bool> {
         let _ = (messages, without, name);
@@ -75,7 +75,7 @@ pub trait Services: Send + Sync + 'static {
     }
     /// A chat request's bytes and tool count on `messages`, told as `told`
     /// says, as it would be sent now, for a debug journal block
-    /// (`LAMP_CUT_IN_PROMPT_LOG`, #6218). None, from services that cannot say.
+    /// (`PAI_CUT_IN_PROMPT_LOG`, #6218). None, from services that cannot say.
     fn measured(&self, messages: &[Message], told: ChatTold) -> Option<(usize, usize)> {
         let _ = (messages, told);
         None
@@ -130,7 +130,7 @@ pub trait Listener: Send {
     /// `request` names the turn in the journal.
     fn finish(self: Box<Self>, request: u64) -> BoxFuture<'static, net::Result<String>>;
     /// The final words of a read that is no request's line (a wake
-    /// segment's second read, `LAMP_NAME_WORDS`, #9697): no journal line
+    /// segment's second read, `PAI_NAME_WORDS`, #9697): no journal line
     /// of a request's end, and tallied as no request's.
     fn finish_aside(self: Box<Self>) -> BoxFuture<'static, net::Result<String>> {
         self.finish(0)
@@ -141,7 +141,7 @@ pub trait Listener: Send {
         None
     }
     /// Each result's words as they come, interim and final, for one taker
-    /// (`LAMP_SECOND_UNFINISHED_WAIT`); none from a listener that never has
+    /// (`PAI_SECOND_UNFINISHED_WAIT`); none from a listener that never has
     /// any.
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
         None
@@ -158,7 +158,7 @@ pub trait Listener: Send {
         true
     }
     /// Ask for the words so far and keep the line open, at a pause
-    /// (`LAMP_SECOND_EARLY_FINALIZE`); nothing for a listener that can't.
+    /// (`PAI_SECOND_EARLY_FINALIZE`); nothing for a listener that can't.
     fn flush(&self) -> net::Result<()> {
         Ok(())
     }
@@ -197,16 +197,16 @@ pub struct Net {
     chat: Arc<Chat>,
     agent: Option<net::AgentChat>,
     tts: Arc<Tts>,
-    /// `LAMP_SECOND_SPEECH=gemini`: Gemini's voice first, the configured
+    /// `PAI_SECOND_SPEECH=gemini`: Gemini's voice first, the configured
     /// one when it fails.
     gemini_tts: Option<Arc<GeminiTts>>,
-    /// The person's own Gemini voice (`LAMP_OWN_KEYS`, #8754): first for
+    /// The person's own Gemini voice (`PAI_OWN_KEYS`, #8754): first for
     /// every piece, at Google's own API with their key, never the relay's;
     /// the lamp's one voice ([`Self::gemini_tts`] or the configured one)
     /// says what it can't, from its refusal or second failure on.
     own_gemini: Option<(Arc<GeminiTts>, Arc<net::OwnVoiceLost>)>,
     /// Phonon, the voice on the lamp (`own_phonon.voice`, #8754): first for
-    /// every piece, at `lamp-phonon`'s socket; the lamp's one voice says a
+    /// every piece, at `pai-phonon`'s socket; the lamp's one voice says a
     /// piece it can't (not ready, stopped, failed).
     phonon: Option<Arc<net::PhononTts>>,
     declare: net::Declare,
@@ -219,7 +219,7 @@ pub struct Net {
     /// the speech socket: a speech socket is opened as each
     /// answer begins, for its first piece ([`Tts::open_ahead`]).
     speech_socket: bool,
-    /// With the person's own DeepSeek key (`LAMP_OWN_KEYS`, #2094): the
+    /// With the person's own DeepSeek key (`PAI_OWN_KEYS`, #2094): the
     /// relay's chat a request goes to when their endpoint refuses it (401,
     /// 403) before any answer, and what is told of each refusal.
     refused_to: Option<RefusedTo>,
@@ -408,7 +408,7 @@ async fn to_first_word(
 
 /// How long the person's own model has for its answer's head before the turn
 /// gives way to the lamp's own at the relay (the Reviewer-lead's must-fix on
-/// #8543, before `LAMP_OWN_KEYS` goes on). An endpoint that takes the
+/// #8543, before `PAI_OWN_KEYS` goes on). An endpoint that takes the
 /// connection and never answers would otherwise hold the turn until the
 /// client's read timeout (`net::STALL`, 30 s with no byte, inside the
 /// request's 40 s bound). The same 4 s the person's own voice has for its
@@ -483,7 +483,7 @@ pub const NO_HTTP_ANSWER: u16 = 1;
 /// The status told when the person's own model failed a request before its
 /// first event, which then goes to the lamp's own model at the relay. Any
 /// failure gives way, never a silent turn (the first builder's gate on
-/// #8393 for `LAMP_OWN_KEYS`' switch-on, as #8527 does for the person's
+/// #8393 for `PAI_OWN_KEYS`' switch-on, as #8527 does for the person's
 /// voice):
 /// - the key refused (401, 403, #2094; Gemini's 400 for the key, #8420);
 /// - the endpoint down or spent (a 5xx, 429, 402 for no credit, #8362);
@@ -519,7 +519,7 @@ impl Net {
         let url = config
             .agent_url
             .as_ref()
-            .ok_or(net::Error::Protocol("agent requires LAMP_SECOND_AGENT_URL"))?;
+            .ok_or(net::Error::Protocol("agent requires PAI_SECOND_AGENT_URL"))?;
         let agent = net::AgentChat::new(url)?;
         let mut net = Self::new(config, Arc::new(Vec::new))?;
         net.agent = Some(agent);
@@ -580,13 +580,13 @@ impl Net {
         self
     }
 
-    /// With `on` (`LAMP_STOP_WORDS_KEYTERM=on`), listening asks with the stop
+    /// With `on` (`PAI_STOP_WORDS_KEYTERM=on`), listening asks with the stop
     /// words as key terms after the lamp's name, as the stop stream does
     /// ([`crate::stop_words::with_key_terms`]), at its near address too. On
     /// lamp-52e6 on 5 Nov (#5076) a played "Stop, Lamp." over a story came
     /// back from this stream as "Start plan.", "Sam Lamp." and "Talent
     /// plan.": the lamp's name, a key term, was heard, and "Stop" never.
-    /// With `LAMP_SECOND_LINE_KEY_TERMS=plain` the lines don't
+    /// With `PAI_SECOND_LINE_KEY_TERMS=plain` the lines don't
     /// ([`crate::stop_words::lines_plain`]); the stop stream still does.
     pub fn asking_for_the_stop_words(mut self, on: bool) -> Self {
         if on {
@@ -637,7 +637,7 @@ impl Net {
     }
 
     /// The task that sends forgets to the account's history, with the
-    /// route's key at the lamp's cloud API (`LAMP_HISTORY_FORGET`, #7771,
+    /// route's key at the lamp's cloud API (`PAI_HISTORY_FORGET`, #7771,
     /// [`net::history::task`]); `None` with the switch off, or a route
     /// whose base is not the lamp's own cloud API ([`net::history::url`]).
     pub fn history_forget_task(&self) -> Option<BoxFuture<'static, ()>> {
@@ -646,7 +646,7 @@ impl Net {
         }
         let Some(url) = net::history::url(&self.config.llm_base_url) else {
             eprintln!(
-                "lamp-voice second: the route is not the lamp's own cloud API; forgets wait on the lamp (LAMP_HISTORY_FORGET)"
+                "pai-voice second: the route is not the lamp's own cloud API; forgets wait on the lamp (PAI_HISTORY_FORGET)"
             );
             return None;
         };
@@ -798,7 +798,7 @@ impl Net {
         self
     }
 
-    /// The text model is Gemini, called directly (`LAMP_SECOND_CHAT=gemini`),
+    /// The text model is Gemini, called directly (`PAI_SECOND_CHAT=gemini`),
     /// in place of the configured chat.
     pub fn chatting_with_gemini(mut self, gemini: &GeminiCall<'_>) -> net::Result<Self> {
         self.chat = Arc::new(Chat::gemini(
@@ -812,8 +812,8 @@ impl Net {
         Ok(self)
     }
 
-    /// The text model is OpenRouter's (`LAMP_SECOND_CHAT=openrouter`), its
-    /// web plugin on with `search` (`LAMP_SECOND_SEARCH=openrouter`).
+    /// The text model is OpenRouter's (`PAI_SECOND_CHAT=openrouter`), its
+    /// web plugin on with `search` (`PAI_SECOND_SEARCH=openrouter`).
     pub fn chatting_with_openrouter(mut self, key: &str, search: bool) -> net::Result<Self> {
         self.chat = Arc::new(Chat::openrouter(
             &self.config.hosted.openrouter_model,
@@ -825,7 +825,7 @@ impl Net {
         Ok(self)
     }
 
-    /// The text model is DeepSeek's own (`LAMP_SECOND_CHAT=deepseek`),
+    /// The text model is DeepSeek's own (`PAI_SECOND_CHAT=deepseek`),
     /// thinking off.
     pub fn chatting_with_deepseek(mut self, key: &str) -> net::Result<Self> {
         let base = self
@@ -978,7 +978,7 @@ impl Net {
 
     /// Speech is Phonon's, on the lamp, in `voice` (#8754), over the lamp's
     /// one voice, which says what Phonon can't.
-    /// `lamp-phonon` is asked at `socket` ([`pai_msgs::phonon::SOCKET`] on
+    /// `pai-phonon` is asked at `socket` ([`pai_msgs::phonon::SOCKET`] on
     /// a lamp).
     pub fn speaking_on_the_lamp(
         mut self,
@@ -995,7 +995,7 @@ impl Net {
         self.speaking_on_the_lamp(socket, pai_msgs::phonon::VOICES[0])
     }
 
-    /// Speech is Gemini's, in `voice` (`LAMP_SECOND_SPEECH=gemini`); a
+    /// Speech is Gemini's, in `voice` (`PAI_SECOND_SPEECH=gemini`); a
     /// sentence it cannot say goes to the configured voice.
     pub fn speaking_with_gemini(
         mut self,
@@ -1102,7 +1102,7 @@ impl Voice {
             // Reviewer-lead's P3 1 on #8754's and on #8768's pull requests),
             // and its first sound is due within
             // net::PHONON_FIRST_WITHIN of it. A failure at either step,
-            // `lamp-phonon` busy with another asker included (the speech
+            // `pai-phonon` busy with another asker included (the speech
             // cache's line, P2), leaves the lamp's one voice its whole
             // START_WITHIN for the piece.
             Self::Phonon(phonon, lamps) => {
@@ -1130,7 +1130,7 @@ impl Voice {
                     Err(why) => {
                         if !PHONON_PASSED.swap(true, std::sync::atomic::Ordering::Relaxed) {
                             eprintln!(
-                                "lamp-voice second: Phonon could not say a sentence ({why}); the lamp's one voice said it (first time only)"
+                                "pai-voice second: Phonon could not say a sentence ({why}); the lamp's one voice said it (first time only)"
                             );
                         }
                         tokio::time::timeout(START_WITHIN, Box::pin(lamps.first(text, turn)))
@@ -1324,7 +1324,7 @@ fn in_one_voice_near(
                     ""
                 };
                 eprintln!(
-                    "lamp-voice second: {} failed to start a sentence ({error}); asked once more{how}",
+                    "pai-voice second: {} failed to start a sentence ({error}); asked once more{how}",
                     voice.name()
                 );
                 // Whether the second asking goes to the person's own voice,
@@ -1339,7 +1339,7 @@ fn in_one_voice_near(
                     // after the one notice, and every sentence after.
                     Err(again) if persons => {
                         eprintln!(
-                            "lamp-voice second: {} failed again ({again}); the lamp's own voice is asked for it (LAMP_OWN_KEYS)",
+                            "pai-voice second: {} failed again ({again}); the lamp's own voice is asked for it (PAI_OWN_KEYS)",
                             voice.name()
                         );
                         voice.give_way(&again);
@@ -1347,7 +1347,7 @@ fn in_one_voice_near(
                             Ok(speech) => Ok(speech),
                             Err(lamps) => {
                                 eprintln!(
-                                    "lamp-voice second: the lamp's own voice failed it too ({lamps}); the sentence could not be started"
+                                    "pai-voice second: the lamp's own voice failed it too ({lamps}); the sentence could not be started"
                                 );
                                 Err(net::Error::Timeout(UNSAID))
                             }
@@ -1355,7 +1355,7 @@ fn in_one_voice_near(
                     }
                     Err(again) => {
                         eprintln!(
-                            "lamp-voice second: {} failed again ({again}); the sentence could not be started",
+                            "pai-voice second: {} failed again ({again}); the sentence could not be started",
                             voice.name()
                         );
                         Err(net::Error::Timeout(UNSAID))
@@ -1486,7 +1486,7 @@ impl Services for Net {
         let config = self.config.clone();
         let near = self.near_hearing();
         // A line ending on "um" waits only if the service keeps it
-        // (`LAMP_SECOND_UNFINISHED_WAIT`, #3126).
+        // (`PAI_SECOND_UNFINISHED_WAIT`, #3126).
         let fillers = crate::unfinished_words::on();
         Box::pin(async move {
             // Near, unless it fails on the link: then once at its own
@@ -1573,7 +1573,7 @@ impl Services for Net {
             .and_then(|near| near.tts.lock().ok()?.as_ref().map(|(_, tts)| tts.clone()));
         for tts in std::iter::once(self.tts.clone()).chain(near) {
             if let Some(told) = tts.told(request) {
-                eprintln!("lamp-voice second: {told}");
+                eprintln!("pai-voice second: {told}");
             }
         }
     }
@@ -1660,7 +1660,7 @@ impl Services for Net {
                     && let Some((status, took)) = gemini.warm().await
                 {
                     eprintln!(
-                        "lamp-voice second: Gemini's speech connection opened ahead in {} ms (HTTP {status})",
+                        "pai-voice second: Gemini's speech connection opened ahead in {} ms (HTTP {status})",
                         took.as_millis()
                     );
                 }
@@ -1670,7 +1670,7 @@ impl Services for Net {
                     && let Some((status, took)) = chat.warm().await
                 {
                     eprintln!(
-                        "lamp-voice second: the chat's connection opened ahead in {} ms (HTTP {status})",
+                        "pai-voice second: the chat's connection opened ahead in {} ms (HTTP {status})",
                         took.as_millis()
                     );
                 }
@@ -1680,7 +1680,7 @@ impl Services for Net {
                     && let Some((status, took)) = tts.warm().await
                 {
                     eprintln!(
-                        "lamp-voice second: {provider}: the speech connection opened ahead in {} ms (HTTP {status})",
+                        "pai-voice second: {provider}: the speech connection opened ahead in {} ms (HTTP {status})",
                         took.as_millis()
                     );
                 }
@@ -2423,14 +2423,14 @@ pub(crate) mod tests {
             if refused {
                 assert!(
                     journal[0].starts_with(
-                        "lamp-voice second: Gemini refused the person's own key or voice"
+                        "pai-voice second: Gemini refused the person's own key or voice"
                     ),
                     "{journal:?}"
                 );
             } else {
                 assert!(
                     journal[0].starts_with(
-                        "lamp-voice second: the person's own Gemini voice failed a sentence twice"
+                        "pai-voice second: the person's own Gemini voice failed a sentence twice"
                     ),
                     "{journal:?}"
                 );
@@ -2483,7 +2483,7 @@ pub(crate) mod tests {
         assert_eq!(net.voice().name(), net.config.tts_provider.name());
     }
 
-    /// A `lamp-phonon` of the test's own at a socket in a fresh folder,
+    /// A `pai-phonon` of the test's own at a socket in a fresh folder,
     /// answering each connection with `samples` then the end; what it was
     /// asked. The folder is removed by the caller's [`PhononFolder`].
     async fn phonon_service(samples: Vec<i16>) -> (PhononFolder, Arc<Mutex<Vec<String>>>) {
@@ -2585,7 +2585,7 @@ pub(crate) mod tests {
     }
 
     /// #8754, lamp-6377 on 26 Nov: a reply's pieces are asked together, and
-    /// `lamp-phonon` makes one sentence at a time. A second piece waiting
+    /// `pai-phonon` makes one sentence at a time. A second piece waiting
     /// behind a first that takes longer than [`START_WITHIN`] to make is
     /// still Phonon's: its window starts with its turn, so the lamp's voice
     /// is never asked.
@@ -2594,7 +2594,7 @@ pub(crate) mod tests {
         use tokio::io::AsyncBufReadExt;
         let folder = PhononFolder::new();
         let listener = tokio::net::UnixListener::bind(folder.socket()).unwrap();
-        // One sentence at a time, as lamp-phonon: the first frame at once,
+        // One sentence at a time, as pai-phonon: the first frame at once,
         // then the rest over START_WITHIN + 1 s, then the end.
         tokio::spawn(async move {
             while let Ok((connection, _)) = listener.accept().await {
@@ -2640,7 +2640,7 @@ pub(crate) mod tests {
         assert!(lamps_asked.lock().unwrap().is_empty());
     }
 
-    /// A `lamp-phonon` of the test's own that makes one sentence at a time
+    /// A `pai-phonon` of the test's own that makes one sentence at a time
     /// for every asker, as the service does: a sentence holding `slow` in
     /// its text sends its first frame at once, then `frames` more of `[3]`
     /// one every `every` ms; any other sentence `[1; PACKET_SAMPLES]` at once.
@@ -2684,8 +2684,8 @@ pub(crate) mod tests {
     }
 
     /// The Reviewer-lead's P2 on #8754's pull request: the speech cache asks
-    /// `lamp-phonon` for a say line on a connection of its own, apart from
-    /// the reply's turn, and `lamp-phonon` makes one sentence at a time for
+    /// `pai-phonon` for a say line on a connection of its own, apart from
+    /// the reply's turn, and `pai-phonon` makes one sentence at a time for
     /// every asker. A reply's piece waiting behind that line ran out its
     /// first-sound window just as Phonon's read gave up, so the lamp's voice
     /// was never asked, both tries failed and the piece went unsaid. Now
@@ -2734,7 +2734,7 @@ pub(crate) mod tests {
     }
 
     /// The Reviewer-lead's P3 1 on #8754's pull request: a piece waited for
-    /// Phonon's turn with no bound, so a `lamp-phonon` sending a sentence's
+    /// Phonon's turn with no bound, so a `pai-phonon` sending a sentence's
     /// sound slowly held back every piece after it. A piece with one short
     /// sentence ahead waits at most [`net::PHONON_TURN_LEAST`], then the
     /// lamp's voice says it.
@@ -2929,7 +2929,7 @@ pub(crate) mod tests {
     }
 
     /// The test lamp's row on #8768: with Phonon chosen ("Freya",
-    /// `LAMP_OWN_KEYS=on`) and the lamp's own ElevenLabs voice behind it,
+    /// `PAI_OWN_KEYS=on`) and the lamp's own ElevenLabs voice behind it,
     /// a reply's pieces, asked of the services as the worker builds them
     /// ([`super::super::worker::services`], with the lamp's switches to
     /// open the voice's connection and socket ahead), are Phonon's at its
@@ -3516,7 +3516,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The Reviewer-lead's must-fix on #8543, before `LAMP_OWN_KEYS` goes on:
+    /// The Reviewer-lead's must-fix on #8543, before `PAI_OWN_KEYS` goes on:
     /// an own endpoint that takes the connection and never answers
     /// gives way to the lamp's own once [`OWN_HEAD_WITHIN`] passes, not after
     /// the client's 30 s read timeout. This times the Net, not the turn: the
@@ -3970,7 +3970,7 @@ pub(crate) mod tests {
         task.abort();
     }
 
-    /// #2882: the route's own Gemini chat (`LAMP_SECOND_CHAT=gemini`) goes
+    /// #2882: the route's own Gemini chat (`PAI_SECOND_CHAT=gemini`) goes
     /// to the relay's near Gemini from the turn after the routes say so, at
     /// the path its own takes (`/openai/chat/completions` under the base),
     /// and back to its own for the turn when the near one answers a 503.
@@ -4338,7 +4338,7 @@ pub(crate) mod tests {
         assert_eq!(near.seen().len(), 2);
     }
 
-    /// #5076 (5 Nov): with `LAMP_STOP_WORDS_KEYTERM=on` the cut-in's own
+    /// #5076 (5 Nov): with `PAI_STOP_WORDS_KEYTERM=on` the cut-in's own
     /// stream asks for "Stop" too, not only the stop stream, and with it off
     /// for the lamp's name and the unit's words only.
     #[tokio::test]

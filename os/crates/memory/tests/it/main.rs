@@ -1,4 +1,4 @@
-//! `lamp-memory`'s integration tests, one module a file, built as one binary so
+//! `pai-memory`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
 //! Five files stay binaries of their own:
 //! - `tests/health_control.rs` runs its binary again by a test's name, and its

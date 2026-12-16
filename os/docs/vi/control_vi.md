@@ -22,6 +22,8 @@ Trong khi đổi tên chương trình trên thiết bị, thân đèn chấp nh�
 `pai-control/control:<client>` để thay thế chuyển động đang chạy.
 Các nguồn khác không được phép ngắt chuyển động qua kiểm tra tiền tố này.
 
+Khi yêu cầu vòng đèn báo camera, `pai-seen` dùng tên `pai_seen`. Tên chẩn đoán vẫn là `seen`.
+
 ## Bốn quyết định
 
 1. **Nhà phát triển trước.** API trực tiếp, SDK Python và JavaScript và một

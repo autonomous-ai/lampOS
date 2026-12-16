@@ -3,7 +3,7 @@
 //! pad or the primary button for a second (`first_stand::Touches`, from
 //! `controls/touch_state`: the product's head pads are only there, never in
 //! `controls/state`'s `head_active`, which needs the pins' `legacy_head`),
-//! or a health check (`lamp/selftest`) started since it was seated. Looked
+//! or a health check (`robot/selftest`) started since it was seated. Looked
 //! at ten times a second, and only while it is seated.
 
 use crate::first_stand::{HOLD_US, Touches};
@@ -128,7 +128,7 @@ pub fn touched(state: &TouchState) -> Option<bool> {
 mod tests {
     use super::*;
 
-    /// `controls/touch_state` as lamp-controls says it with the product's
+    /// `controls/touch_state` as pai-controls says it with the product's
     /// pins: the primary button and the head, each known or not.
     fn state(button: Option<bool>, head: Option<bool>) -> TouchState {
         let source = |kind: &str, active: Option<bool>| {
@@ -153,7 +153,7 @@ mod tests {
             "latest": [], "event_sequence": 0, "rejected_inputs": 0
         }))
         .unwrap();
-        assert_eq!(state.check(), Ok(()), "a state lamp-controls could send");
+        assert_eq!(state.check(), Ok(()), "a state pai-controls could send");
         state
     }
 

@@ -43,153 +43,153 @@ use std::{
 pub const PRODUCT: &[(&str, &str)] = &[
     (
         "lamp-bridge.service",
-        include_str!("../../../deploy/product/lamp-bridge.service"),
+        include_str!("../../../deploy/product/pai-bridge.service"),
     ),
     (
         "lampos.target",
-        include_str!("../../../deploy/product/lampos.target"),
+        include_str!("../../../deploy/product/pai.target"),
     ),
     (
         "lampos.slice",
-        include_str!("../../../deploy/product/lampos.slice"),
+        include_str!("../../../deploy/product/pai.slice"),
     ),
     (
         "lampos-voice.slice",
-        include_str!("../../../deploy/product/lampos-voice.slice"),
+        include_str!("../../../deploy/product/pai-voice.slice"),
     ),
     (
         "lampos-parts.slice",
-        include_str!("../../../deploy/product/lampos-parts.slice"),
+        include_str!("../../../deploy/product/pai-parts.slice"),
     ),
     (
         "lamp-voice.service",
-        include_str!("../../../deploy/product/lamp-voice.service"),
+        include_str!("../../../deploy/product/pai-voice.service"),
     ),
     (
         "lamp-body.service",
-        include_str!("../../../deploy/product/lamp-body.service"),
+        include_str!("../../../deploy/product/pai-body.service"),
     ),
     (
         "lamp-body-port.service",
-        include_str!("../../../deploy/product/lamp-body-port.service"),
+        include_str!("../../../deploy/product/pai-body-port.service"),
     ),
     (
         "lamp-eyes.service",
-        include_str!("../../../deploy/product/lamp-eyes.service"),
+        include_str!("../../../deploy/product/pai-eyes.service"),
     ),
     (
         "lamp-name.service",
-        include_str!("../../../deploy/product/lamp-name.service"),
+        include_str!("../../../deploy/product/pai-name.service"),
     ),
     (
         "lamp-expression.service",
-        include_str!("../../../deploy/product/lamp-expression.service"),
+        include_str!("../../../deploy/product/pai-expression.service"),
     ),
     (
         "lamp-actions.service",
-        include_str!("../../../deploy/product/lamp-actions.service"),
+        include_str!("../../../deploy/product/pai-actions.service"),
     ),
     (
         "lamp-memory.service",
-        include_str!("../../../deploy/product/lamp-memory.service"),
+        include_str!("../../../deploy/product/pai-memory.service"),
     ),
     (
         "lamp-policy.service",
-        include_str!("../../../deploy/product/lamp-policy.service"),
+        include_str!("../../../deploy/product/pai-policy.service"),
     ),
     // The lamp on the company broker, for the Autonomous app (#1396); off
     // unless set.
     (
         "lamp-cloud.service",
-        include_str!("../../../deploy/product/lamp-cloud.service"),
+        include_str!("../../../deploy/product/pai-cloud.service"),
     ),
     (
         "lamp-health.service",
-        include_str!("../../../deploy/product/lamp-health.service"),
+        include_str!("../../../deploy/product/pai-health.service"),
     ),
     (
         "lamp-controls.service",
-        include_str!("../../../deploy/product/lamp-controls.service"),
+        include_str!("../../../deploy/product/pai-controls.service"),
     ),
     (
         "lamp-ears.service",
-        include_str!("../../../deploy/product/lamp-ears.service"),
+        include_str!("../../../deploy/product/pai-ears.service"),
     ),
     (
         "lamp-schedule.service",
-        include_str!("../../../deploy/product/lamp-schedule.service"),
+        include_str!("../../../deploy/product/pai-schedule.service"),
     ),
     (
         "lamp-air.service",
-        include_str!("../../../deploy/product/lamp-air.service"),
+        include_str!("../../../deploy/product/pai-air.service"),
     ),
     // The air's bus at 100 kHz, set as root before the air and the controls
     // start; the same binary as the air's.
     (
         "lamp-air-clock.service",
-        include_str!("../../../deploy/product/lamp-air-clock.service"),
+        include_str!("../../../deploy/product/pai-air-clock.service"),
     ),
     (
         "lamp-tasks.service",
-        include_str!("../../../deploy/product/lamp-tasks.service"),
+        include_str!("../../../deploy/product/pai-tasks.service"),
     ),
     // The add-ons' judge (#2530); off unless set.
     (
         "lamp-addons.service",
-        include_str!("../../../deploy/product/lamp-addons.service"),
+        include_str!("../../../deploy/product/pai-addons.service"),
     ),
     // The person's linked services (Queue #4710): root's, off unless set.
     (
         "lamp-services.service",
-        include_str!("../../../deploy/product/lamp-services.service"),
+        include_str!("../../../deploy/product/pai-services.service"),
     ),
     // The lamp's inner state (#1670); off unless set.
     (
         "lamp-mood.service",
-        include_str!("../../../deploy/product/lamp-mood.service"),
+        include_str!("../../../deploy/product/pai-mood.service"),
     ),
     // One snapshot of the moment for the other parts (#9154, docs/world.md).
     (
         "lamp-world.service",
-        include_str!("../../../deploy/product/lamp-world.service"),
+        include_str!("../../../deploy/product/pai-world.service"),
     ),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     (
         "lamp-phonon.service",
-        include_str!("../../../deploy/product/lamp-phonon.service"),
+        include_str!("../../../deploy/product/pai-phonon.service"),
     ),
     // What the lamp sees for its skills (#6543, docs/seen.md). Before the eyes, whose visits file it keeps.
     (
         "lamp-seen.service",
-        include_str!("../../../deploy/product/lamp-seen.service"),
+        include_str!("../../../deploy/product/pai-seen.service"),
     ),
     // The NPU's one owner (#7415, docs/npu.md); LAMP_NPU=on in the unit (with
     // it unset it idles touching nothing). lamp-control forwards `pose`.
     (
         "lamp-npu.service",
-        include_str!("../../../deploy/product/lamp-npu.service"),
+        include_str!("../../../deploy/product/pai-npu.service"),
     ),
     // The developers' door (#3504, docs/control.md); off unless the owner's
     // setting writes LAMP_CONTROL=on.
     (
         "lamp-control.service",
-        include_str!("../../../deploy/product/lamp-control.service"),
+        include_str!("../../../deploy/product/pai-control.service"),
     ),
     // The owner's dev monitor (#5883, docs/peek.md): outside the target,
     // off unless the owner's switch writes LAMP_PEEK=monitor.
     (
         "lamp-peek.service",
-        include_str!("../../../deploy/product/lamp-peek.service"),
+        include_str!("../../../deploy/product/pai-peek.service"),
     ),
     // Retain the inert service for compatibility with installed units.
     (
         "lamp-play.service",
-        include_str!("../../../deploy/product/lamp-play.service"),
+        include_str!("../../../deploy/product/pai-play.service"),
     ),
     (
         "lamp-skills.service",
-        include_str!("../../../deploy/product/lamp-skills.service"),
+        include_str!("../../../deploy/product/pai-skills.service"),
     ),
     // The skills' manage helper (#1722, #2414): root's, started by its
     // socket for each connection, so the socket is enabled and the template
@@ -197,30 +197,30 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // kept (#1685, #5977) ask it.
     (
         "lamp-skills-manage.socket",
-        include_str!("../../../deploy/product/lamp-skills-manage.socket"),
+        include_str!("../../../deploy/product/pai-skills-manage.socket"),
     ),
     (
         "lamp-skills-manage@.service",
-        include_str!("../../../deploy/product/lamp-skills-manage@.service"),
+        include_str!("../../../deploy/product/pai-skills-manage@.service"),
     ),
     // The eyes' camera helper (#2892): root's, started by its socket for
     // each ask, so the socket is enabled and the template never is.
     // lamp-eyes asks it after a camera stops opening.
     (
         "lamp-eyes-camera.socket",
-        include_str!("../../../deploy/product/lamp-eyes-camera.socket"),
+        include_str!("../../../deploy/product/pai-eyes-camera.socket"),
     ),
     (
         "lamp-eyes-camera@.service",
-        include_str!("../../../deploy/product/lamp-eyes-camera@.service"),
+        include_str!("../../../deploy/product/pai-eyes-camera@.service"),
     ),
     (
         "lamp-records.service",
-        include_str!("../../../deploy/product/lamp-records.service"),
+        include_str!("../../../deploy/product/pai-records.service"),
     ),
     (
         "lamp-records.timer",
-        include_str!("../../../deploy/product/lamp-records.timer"),
+        include_str!("../../../deploy/product/pai-records.timer"),
     ),
     (
         "lamp-update.service",
@@ -246,25 +246,25 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // six hours (#812). Its service is started by its timer alone.
     (
         "lamp-selftest.service",
-        include_str!("../../../deploy/product/lamp-selftest.service"),
+        include_str!("../../../deploy/product/pai-selftest.service"),
     ),
     (
         "lamp-selftest.timer",
-        include_str!("../../../deploy/product/lamp-selftest.timer"),
+        include_str!("../../../deploy/product/pai-selftest.timer"),
     ),
     // Setup at first boot, its reset, and the start of the lamp once it is
     // set up (#806, #811).
     (
         "lamp-setup.service",
-        include_str!("../../../deploy/product/lamp-setup.service"),
+        include_str!("../../../deploy/product/pai-setup.service"),
     ),
     (
         "lamp-setup-reset.service",
-        include_str!("../../../deploy/product/lamp-setup-reset.service"),
+        include_str!("../../../deploy/product/pai-setup-reset.service"),
     ),
     (
         "lampos-setup-done.path",
-        include_str!("../../../deploy/product/lampos-setup-done.path"),
+        include_str!("../../../deploy/product/pai-setup-done.path"),
     ),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
@@ -272,40 +272,40 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // is enabled and its template never, as the skills' manage helper's.
     (
         "lamp-setup-change.socket",
-        include_str!("../../../deploy/product/lamp-setup-change.socket"),
+        include_str!("../../../deploy/product/pai-setup-change.socket"),
     ),
     (
         "lamp-setup-change@.service",
-        include_str!("../../../deploy/product/lamp-setup-change@.service"),
+        include_str!("../../../deploy/product/pai-setup-change@.service"),
     ),
     (
         "lamp-setup-wifi.socket",
-        include_str!("../../../deploy/product/lamp-setup-wifi.socket"),
+        include_str!("../../../deploy/product/pai-setup-wifi.socket"),
     ),
     (
         "lamp-setup-wifi@.service",
-        include_str!("../../../deploy/product/lamp-setup-wifi@.service"),
+        include_str!("../../../deploy/product/pai-setup-wifi@.service"),
     ),
     // Root's helper for a person's own keys from the app (#2094, #8367,
     // docs/own-keys.md), answering lamp-cloud alone: on in the product with
     // LAMP_OWN_KEYS. Its socket enabled, its template never.
     (
         "lamp-setup-keys.socket",
-        include_str!("../../../deploy/product/lamp-setup-keys.socket"),
+        include_str!("../../../deploy/product/pai-setup-keys.socket"),
     ),
     (
         "lamp-setup-keys@.service",
-        include_str!("../../../deploy/product/lamp-setup-keys@.service"),
+        include_str!("../../../deploy/product/pai-setup-keys@.service"),
     ),
     (
         "lamp-setup-wifi-restore.service",
-        include_str!("../../../deploy/product/lamp-setup-wifi-restore.service"),
+        include_str!("../../../deploy/product/pai-setup-wifi-restore.service"),
     ),
     // The waking face, from power-on until the voice takes the ring
     // (#1681).
     (
         "lamp-waking.service",
-        include_str!("../../../deploy/product/lamp-waking.service"),
+        include_str!("../../../deploy/product/pai-waking.service"),
     ),
     // Setup's hotspot again when a set-up lamp's saved network is gone
     // (#3020, #5758).
@@ -315,42 +315,42 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // while LAMP_STORE_APPS is off in their own environment.
     (
         "lamp-apps-manage.socket",
-        include_str!("../../../deploy/product/lamp-apps-manage.socket"),
+        include_str!("../../../deploy/product/pai-apps-manage.socket"),
     ),
     (
         "lamp-apps-manage@.service",
-        include_str!("../../../deploy/product/lamp-apps-manage@.service"),
+        include_str!("../../../deploy/product/pai-apps-manage@.service"),
     ),
     (
         "lamp-apps-folders.service",
-        include_str!("../../../deploy/product/lamp-apps-folders.service"),
+        include_str!("../../../deploy/product/pai-apps-folders.service"),
     ),
     (
         "lamp-apps-start.service",
-        include_str!("../../../deploy/product/lamp-apps-start.service"),
+        include_str!("../../../deploy/product/pai-apps-start.service"),
     ),
     (
         "lamp-app@.service",
-        include_str!("../../../deploy/product/lamp-app@.service"),
+        include_str!("../../../deploy/product/pai-app@.service"),
     ),
     (
         "lamp-app-net@.service",
-        include_str!("../../../deploy/product/lamp-app-net@.service"),
+        include_str!("../../../deploy/product/pai-app-net@.service"),
     ),
     (
         "lamp-setup-recover.service",
-        include_str!("../../../deploy/product/lamp-setup-recover.service"),
+        include_str!("../../../deploy/product/pai-setup-recover.service"),
     ),
     // China's name and time servers on a lamp placed in China only
     // (#6256, #6414, [`region_servers`]): at boot and on each region change.
     // Its unit is lamp-update's own to a round ([`REGION_UNIT`]).
     (
         "lamp-region.service",
-        include_str!("../../../deploy/product/lamp-region.service"),
+        include_str!("../../../deploy/product/pai-region.service"),
     ),
     (
         "lamp-region.path",
-        include_str!("../../../deploy/product/lamp-region.path"),
+        include_str!("../../../deploy/product/pai-region.path"),
     ),
 ];
 
@@ -1431,7 +1431,7 @@ pub fn sysstat_kept_removed(
 static SYSSTAT_FAILED: std::sync::Mutex<Option<(PathBuf, String)>> = std::sync::Mutex::new(None);
 
 /// `/etc/tmpfiles.d/lampos.conf`: the bus root and the locks.
-pub const TMPFILES: &str = include_str!("../../../deploy/product/lampos.conf");
+pub const TMPFILES: &str = include_str!("../../../deploy/product/pai.conf");
 pub const TMPFILES_PATH: &str = "/etc/tmpfiles.d/lampos.conf";
 /// The lamp's zone, for the parts that take it (docs/install.md).
 pub const ZONE_PATH: &str = "/etc/lampOS/zone.env";
@@ -1455,7 +1455,7 @@ pub const SECOND: &str = include_str!("../../../deploy/product/settings/second.j
 /// `llm_api_key` once, into a lamp that never had one.
 pub const CREDENTIAL_PATH: &str = "/etc/lampOS/voice/credential";
 /// The Policy's judge key: the same key, for V1's route to Jev
-/// (`deploy/product/lamp-policy.service`; the first builder on #811, 13:09:
+/// (`deploy/product/pai-policy.service`; the first builder on #811, 13:09:
 /// provision it like the voice's).
 pub const JEV_KEY_PATH: &str = "/etc/lampOS/policy/jev.key";
 /// What each key path is recorded as when the records were set aside: once
@@ -1498,7 +1498,7 @@ pub const MEMORY_USER: &str = "lampos-memory";
 pub const GROUPS: &[&str] = &["audio", "video", "dialout", "i2c", "gpio"];
 
 /// The Harness program, as the tasks unit names it, and the home it runs
-/// in: the tasks part's state folder (`deploy/product/lamp-tasks.service`).
+/// in: the tasks part's state folder (`deploy/product/pai-tasks.service`).
 pub const HARNESS: &str = "/usr/local/bin/harness";
 pub const HARNESS_HOME: &str = "/var/lib/lampos-tasks";
 /// Harness's own installer, the address its header names as where it is

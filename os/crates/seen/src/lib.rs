@@ -1,4 +1,4 @@
-//! `lamp-seen`: what the lamp sees for its proactive skills (posture, eat
+//! `pai-seen`: what the lamp sees for its proactive skills (posture, eat
 //! and drink), from the cloud perception service, on the owner's opt-in
 //! (#6543, docs/seen.md).
 //!
@@ -25,7 +25,7 @@
 //!   again before it is sent, whatever size the camera serves.
 //! - [`sitting`]: a burst's labels read as drinking, eating or a break,
 //!   and the sitting's timers for `humans/doing`; with
-//!   `LAMP_SEEN_MORE_DOINGS=on` also tiredness, desk work and celebrating,
+//!   `PAI_SEEN_MORE_DOINGS=on` also tiredness, desk work and celebrating,
 //!   on `humans/doing_more`, a topic of its own.
 //! - [`mark`]: the ring's mark before any frame: a [`frames::Sink`] that
 //!   asks the ring for it and takes no frame until the ring said it drew
@@ -42,12 +42,12 @@
 //!   the posture window and the doing timers, unsaid, for up to 120 s;
 //!   standing up, a forget, the opt-in off, the privacy and sleep still
 //!   wipe at once. There is no stranger check (the owner's word on #6543).
-//! - [`hold`]: with `LAMP_SEEN_HOLDS_SITTING=on`, the sitting goes on
+//! - [`hold`]: with `PAI_SEEN_HOLDS_SITTING=on`, the sitting goes on
 //!   without the face while the newest pose answer sees a close person,
 //!   for at most 10 min since the gate was last open on a face.
 //! - [`pose`]: posture (phase 3): one frame every 30 s to the pose model,
 //!   one socket each, its RULA score kept as this sitting's rolling window
-//!   and said on `humans/posture`; off unless `LAMP_SEEN_POSTURE=on`, and
+//!   and said on `humans/posture`; off unless `PAI_SEEN_POSTURE=on`, and
 //!   no frame until an on line naming posture was said for the kept yes.
 //! - [`outlet`]: activity and posture behind one ring mark per frame.
 //! - [`heat`]: `board/heat` read at most once
@@ -88,13 +88,13 @@ pub fn switched_on(value: Option<&str>) -> bool {
 /// score, its risk, bad or good, the region, the window's bad share);
 /// anything else and they say only counts and outcomes, since a forget or
 /// the opt-in off does not clear the journal.
-pub const JOURNAL_LABELS: &str = "LAMP_SEEN_JOURNAL_LABELS";
+pub const JOURNAL_LABELS: &str = "PAI_SEEN_JOURNAL_LABELS";
 
 /// This part's name on the bus: as a subscriber, a publisher and a ring
 /// mark's asker (one token of `[a-z][a-z0-9_]{0,31}`, docs/bus.md).
-pub const BUS_NAME: &str = "lamp_seen";
+pub const BUS_NAME: &str = "pai_seen";
 
-/// This part's name on `diagnostics`, as lamp-health lists it.
+/// This part's name on `diagnostics`, as pai-health lists it.
 pub const HEALTH_NAME: &str = "seen";
 
 #[cfg(test)]

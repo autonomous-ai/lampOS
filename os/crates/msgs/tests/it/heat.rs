@@ -85,7 +85,7 @@ fn a_heat_names_its_zone_and_its_temperatures_are_numbers() {
 #[test]
 fn the_topic_is_kept_said_every_five_seconds_and_good_for_fifteen_apart_from_the_first_topics() {
     let declared = BoardHeat::declaration();
-    assert_eq!(declared.type_name, "lamp_msgs/BoardHeat");
+    assert_eq!(declared.type_name, "pai_msgs/BoardHeat");
     assert_eq!(declared.version, 1);
     assert_eq!(
         (declared.kind, declared.period(), declared.lifespan()),

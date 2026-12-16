@@ -17,11 +17,11 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_OUTPUT_CAPS";
+pub const ENVIRONMENT: &str = "PAI_OUTPUT_CAPS";
 /// The caps folder, as the product unit gives it: an `Environment=` line,
 /// which an Actions built before it ignores, where an unknown `--caps-dir`
 /// would end that older binary at its start (#2157).
-pub const DIR_ENVIRONMENT: &str = "LAMP_OUTPUT_CAPS_DIR";
+pub const DIR_ENVIRONMENT: &str = "PAI_OUTPUT_CAPS_DIR";
 pub const EVERY_US: u64 = 1_000_000;
 
 #[derive(Clone, Debug)]
@@ -42,10 +42,10 @@ impl Config {
             return Ok(None);
         }
         let directory = directory.ok_or_else(|| {
-            io::Error::other("LAMP_OUTPUT_CAPS=on requires LAMP_OUTPUT_CAPS_DIR or --caps-dir")
+            io::Error::other("PAI_OUTPUT_CAPS=on requires PAI_OUTPUT_CAPS_DIR or --caps-dir")
         })?;
         let bus_root =
-            bus.ok_or_else(|| io::Error::other("LAMP_OUTPUT_CAPS=on requires --bus-root"))?;
+            bus.ok_or_else(|| io::Error::other("PAI_OUTPUT_CAPS=on requires --bus-root"))?;
         if !safe_path(directory) || !safe_path(bus_root) {
             return Err(io::Error::other(
                 "cap directories must be absolute without dot components",
@@ -429,14 +429,14 @@ impl Service {
         if let (Some(controller), Some(volume)) = (self.controller.as_mut(), sound.as_ref())
             && let Err(error) = controller.keep_given_back(volume.lowered())
         {
-            eprintln!("lamp-actions: the volume to give back was not kept: {error}");
+            eprintln!("pai-actions: the volume to give back was not kept: {error}");
             self.failed = true;
         }
         let was = self.published;
         self.published = self.publish(&snapshot).is_ok();
         if was != self.published {
             eprintln!(
-                "lamp-actions: output cap snapshot {}",
+                "pai-actions: output cap snapshot {}",
                 if self.published {
                     "published"
                 } else {
@@ -799,8 +799,8 @@ mod tests {
         assert!(
             Config::configured(
                 Some(OsStr::new("on")),
-                Some(Path::new("/var/lib/lampOS/output-caps")),
-                Some(Path::new("/run/lampos-bus"))
+                Some(Path::new("/var/lib/pai/output-caps")),
+                Some(Path::new("/run/pai-bus"))
             )
             .unwrap()
             .is_some()

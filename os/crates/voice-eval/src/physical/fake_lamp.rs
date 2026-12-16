@@ -1,7 +1,7 @@
-//! A real-time stand-in for `lamp-voice` used to test the physical orchestration
+//! A real-time stand-in for `pai-voice` used to test the physical orchestration
 //! path (relay, cue socket, clock mapping, triggered playback, trace import)
-//! without hardware. It speaks lamp-voice's CLI, emits cues through lamp-voice's
-//! own `CueSink`, and writes an `events.jsonl` in lamp-voice's vocabulary. The
+//! without hardware. It speaks pai-voice's CLI, emits cues through pai-voice's
+//! own `CueSink`, and writes an `events.jsonl` in pai-voice's vocabulary. The
 //! conversation is the fake runtime; "playback" arrives as datagrams on a fake
 //! room socket instead of sound.
 use super::fake_serve::{self, FakeServe, ServeFaults, ServePollProgress, ServePollTargets};
@@ -331,7 +331,7 @@ fn run_inner(
         }
         _ => {
             return Err(invalid(
-                "expected lamp-voice directed-fixture or directed arguments",
+                "expected pai-voice directed-fixture or directed arguments",
             ));
         }
     };

@@ -49,7 +49,7 @@ pub const CALL_PAUSE_BLOCKS: u16 = 20;
 /// "Lamp, stop. What is two plus two?" was sent as its tail and heard as
 /// "vestido"; in the first builder's two recordings of 01:51 five requests
 /// said over a story began 1.2 to 2.5 s into what was said.
-pub const FIRST_WORDS_ENVIRONMENT: &str = "LAMP_FIRST_WORDS";
+pub const FIRST_WORDS_ENVIRONMENT: &str = "PAI_FIRST_WORDS";
 
 /// Whether the voice's environment says `kept`.
 pub fn first_words_kept() -> bool {
@@ -186,7 +186,7 @@ const CONTINUITY_US: u64 = 50_000;
 pub const PAUSE_SHADOWS: usize = 64;
 
 /// One pause of a line that the person then went on from
-/// (`LAMP_ENDPOINT_PAUSE_SHADOW=on`, #9658): recorded, never acted on, so a
+/// (`PAI_ENDPOINT_PAUSE_SHADOW=on`, #9658): recorded, never acted on, so a
 /// shorter commit's would-be cut-offs can be counted. The line's last pause,
 /// the one that ended it, is its End's own record.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -234,7 +234,7 @@ pub struct TurnDetector {
     active: bool,
     last: Option<(u64, u64)>,
     confirmation: Option<Confirmation>,
-    /// `LAMP_ENDPOINT_PAUSE_SHADOW=on` (#9658): the pauses kept, at most
+    /// `PAI_ENDPOINT_PAUSE_SHADOW=on` (#9658): the pauses kept, at most
     /// [`PAUSE_SHADOWS`]; `None` with the switch off.
     pause_shadows: Option<VecDeque<PauseShadow>>,
     decision: Option<EndpointDecision>,
@@ -337,7 +337,7 @@ impl TurnDetector {
 
     /// Confirm earlier endpoints with a classifier. Without a usable verdict
     /// the detector still ends after this detector's silence window.
-    /// `LAMP_ENDPOINT_PAUSE_SHADOW=on` (#9658): keep a [`PauseShadow`] of each
+    /// `PAI_ENDPOINT_PAUSE_SHADOW=on` (#9658): keep a [`PauseShadow`] of each
     /// pause the person went on from, for [`Self::take_pause_shadows`]. It
     /// changes no decision.
     pub fn keep_pause_shadows(&mut self, on: bool) {
@@ -365,7 +365,7 @@ impl TurnDetector {
 
     /// Keep [`REACH_BACK_BLOCKS`] of pre-roll, with each block's own score,
     /// so that a yield's request can begin at the person's first words
-    /// (`LAMP_FIRST_WORDS=kept`, #828). Without it, as before, 300 ms.
+    /// (`PAI_FIRST_WORDS=kept`, #828). Without it, as before, 300 ms.
     pub fn keep_first_words(&mut self, on: bool) {
         self.first_words = on;
     }
@@ -1264,7 +1264,7 @@ struct Confirmation {
     rechecked: bool,
     rechecked_from: Option<f32>,
     /// The last pause the person went on from, for the detector's shadow
-    /// (`LAMP_ENDPOINT_PAUSE_SHADOW`, #9658); taken at once.
+    /// (`PAI_ENDPOINT_PAUSE_SHADOW`, #9658); taken at once.
     resumed: Option<PauseShadow>,
 }
 
@@ -1689,7 +1689,7 @@ mod tests {
         fn cancel(&mut self) {}
     }
 
-    /// #9658, `LAMP_ENDPOINT_PAUSE_SHADOW`: a 300 ms pause, its verdict in
+    /// #9658, `PAI_ENDPOINT_PAUSE_SHADOW`: a 300 ms pause, its verdict in
     /// (0.97, under the 400 ms commit), then more speech: the pause is kept
     /// with its length and verdict, and nothing ends. The line's last pause
     /// ends it and is not kept. Off, nothing is kept and the line ends the same.
@@ -1785,7 +1785,7 @@ mod tests {
         let waited = detector.take_unfinished_wait().expect("the end was held");
         assert_eq!(
             waited.told(Some(1)),
-            "lamp-voice: request 1: unfinished words (filler) held its end 400 ms, more speech came: yes"
+            "pai-voice: request 1: unfinished words (filler) held its end 400 ms, more speech came: yes"
         );
         assert_eq!(seen, (1, 0));
         detector.words_end(None);

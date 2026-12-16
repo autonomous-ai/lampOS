@@ -2,7 +2,7 @@
 //! docs/control.md, "The speaker").
 //!
 //! A paired computer sends sound for the lamp's speaker as binary WebSocket
-//! messages; the door never opens the speaker. The voice owns it: lamp-control
+//! messages; the door never opens the speaker. The voice owns it: pai-control
 //! asks the voice for a stream on the say socket ([`Voice`]), and then
 //! publishes each block on the bus topic `speaker/audio`
 //! (`pai_msgs::Audio`, 24 kHz mono S16LE), which the voice reads only while
@@ -58,7 +58,7 @@ pub const STATS_EVERY: Duration = Duration::from_secs(2);
 const LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// Why a stream is refused on a lamp whose owner hasn't switched it on.
-pub const SWITCHED_OFF: &str = "the speaker stream is off on this lamp (LAMP_CONTROL_SPEAKER)";
+pub const SWITCHED_OFF: &str = "the speaker stream is off on this lamp (PAI_CONTROL_SPEAKER)";
 /// Why a stream is refused, or ends, with the lamp private.
 pub const PRIVATE: &str = "the lamp is private";
 /// Why a stream is refused, or ends, with the speaker muted (the person's
@@ -71,7 +71,7 @@ pub const MARK_NOT_SHOWN: &str = "the ring is not showing the speaker's mark";
 /// Why a stream ends when a second connection of the computer opened one.
 pub const REPLACED: &str = "replaced";
 
-/// What the voice tells lamp-control about an open stream.
+/// What the voice tells pai-control about an open stream.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Note {
     /// Its buffer and counts (each second or so).
@@ -321,7 +321,7 @@ impl Speaker {
             // under the door's lock (`door.handle`), and the event's journal
             // line takes that lock again, so told here the door answered
             // nothing again (lamp-75c9, 13 Nov: a second stream of a client
-            // whose first one played hung lamp-control for 8 minutes). Its
+            // whose first one played hung pai-control for 8 minutes). Its
             // own stream thread sees its slot gone and ends, telling why.
             let told = events.clone();
             std::thread::spawn(move || told(&old.client, ended_event(REPLACED, old.turn)));
@@ -611,7 +611,7 @@ impl Run {
             *hard = None;
             voice.cancel();
             eprintln!(
-                "lamp-control: speaker stream of {} cut at the computer's off, stop or revoke",
+                "pai-control: speaker stream of {} cut at the computer's off, stop or revoke",
                 self.client
             );
         }

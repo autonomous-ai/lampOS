@@ -1,4 +1,4 @@
-//! `lamp-cloud` reads setup's account where the product's setup writes it,
+//! `pai-cloud` reads setup's account where the product's setup writes it,
 //! and in the form setup writes it: the two had drifted to different paths
 //! once (Fourth on #1404), and a lamp set up with the app would never have
 //! come online.
@@ -6,7 +6,7 @@ use pai_cloud::account::{self, Account};
 use pai_setup::serve::{Config, Files, Save, SetupRequest, backend_link};
 use std::path::PathBuf;
 
-const UNIT: &str = include_str!("../../../../deploy/product/lamp-cloud.service");
+const UNIT: &str = include_str!("../../../../deploy/product/pai-cloud.service");
 
 /// The product's setup settings, as `lamp-update`'s install writes them.
 fn product_setup() -> Config {

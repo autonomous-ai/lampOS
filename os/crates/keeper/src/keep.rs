@@ -38,7 +38,7 @@ impl PartState {
 
 /// The part that is never restarted while someone speaks to the lamp.
 pub const VOICE: &str = "voice";
-/// The self-test's newest run, as `lamp-health` carries it (#812): a
+/// The self-test's newest run, as `pai-health` carries it (#812): a
 /// result, not a part that runs. A failed run is never restarted, and a
 /// run under way is never cut short.
 pub const SELFTEST: &str = "selftest";
@@ -325,7 +325,7 @@ mod tests {
                 times: 1
             }]
         );
-        assert_eq!(systemd.commands, ["restart lamp-body.service"]);
+        assert_eq!(systemd.commands, ["restart pai-body.service"]);
         // It gets another full spell before the next try.
         assert!(
             keeper

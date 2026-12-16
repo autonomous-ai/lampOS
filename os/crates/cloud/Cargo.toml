@@ -34,7 +34,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 webpki-roots = "1"
 # The app's skills page (`skills.list`, #1722): the skills read with
-# lamp-skills' own loader, from its folder, as `lamp-skills list` reads them;
+# pai-skills' own loader, from its folder, as `pai-skills list` reads them;
 # toml for what a folder that does not load says of itself.
 pai-skills = { path = "../skills" }
 # The apps the owner installs (#7415 piece 4): the name rule and the folders and marks of root's helper, read here.
@@ -42,7 +42,7 @@ pai-apps = { path = "../apps" }
 # An app's manifest, read out of the package for the owner's yes (`apps.install`); the helper checks everything again.
 tar = { version = "0.4", default-features = false }
 # A connector a skill needs, named as a person says it (`skills.list`'s
-# `needs_link`), from lamp-services' own catalogue (`pai_services::spoken`).
+# `needs_link`), from pai-services' own catalogue (`pai_services::spoken`).
 pai-services = { path = "../services" }
 pai-local-time = { path = "../local-time" }
 # A photo from the app, base64 in its JSON (`faces.add_photo`, #1968), as the
@@ -61,7 +61,7 @@ ring = "0.17"
 [dev-dependencies]
 tempfile = "3"
 # The bound on skills' runs read in the forwarder's own test (#7342,
-# `hermes_llm`'s tests): lamp-skills' switches and reading's folder set for
+# `hermes_llm`'s tests): pai-skills' switches and reading's folder set for
 # the test's thread alone.
 pai-skills = { path = "../skills", features = ["share-fixture"] }
 # A real zone for the skill counts' local day (src/reports/skills.rs).
@@ -77,7 +77,7 @@ pai-setup = { path = "../setup" }
 # (tests/it/ring.rs, the reviewer on #1464).
 pai-voice = { path = "../voice" }
 pai-ipc = { path = "../ipc" }
-# A stand-in lamp-schedule's times, as the store resolves them (#2195).
+# A stand-in pai-schedule's times, as the store resolves them (#2195).
 pai-schedule = { path = "../schedule" }
 # The tests' broker reads and writes with rumqttc's own codec.
 bytes = "1"
@@ -91,5 +91,5 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 workspace = true
 
 [[bin]]
-name = "lamp-cloud"
+name = "pai-cloud"
 path = "src/main.rs"

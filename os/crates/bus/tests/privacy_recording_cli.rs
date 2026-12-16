@@ -10,7 +10,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-const BINARY: &str = env!("CARGO_BIN_EXE_lamp-bus");
+const BINARY: &str = env!("CARGO_BIN_EXE_pai-bus");
 struct Running(std::process::Child);
 impl std::ops::Deref for Running {
     type Target = std::process::Child;
@@ -39,7 +39,7 @@ impl Root {
             ID.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir(&p).unwrap();
-        let frozen = p.join("lamp-bus");
+        let frozen = p.join("pai-bus");
         fs::copy(BINARY, &frozen).unwrap();
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&frozen, fs::Permissions::from_mode(0o500)).unwrap();
@@ -56,7 +56,7 @@ impl Drop for Root {
     }
 }
 fn command(root: &Root) -> Command {
-    let mut c = Command::new(root.0.join("lamp-bus"));
+    let mut c = Command::new(root.0.join("pai-bus"));
     c.arg("--root").arg(root.0.join("bus"));
     c
 }
@@ -228,7 +228,7 @@ fn scheduled_capture(seconds: u64, catch_up: bool) {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_millis() as u64;
-        let header = json!({"topic":"voice/privacy","kind":"latest","enc":"json","source":"voice","boot":boot,"seq":seq,"at_us":now,"at_unix_ms":wall,"expires_ms":50,"type":"lamp_msgs/MicrophonePrivacy"});
+        let header = json!({"topic":"voice/privacy","kind":"latest","enc":"json","source":"voice","boot":boot,"seq":seq,"at_us":now,"at_unix_ms":wall,"expires_ms":50,"type":"pai_msgs/MicrophonePrivacy"});
         if let Err(error) = sender.send_to(format!("{header}\n{payload}").as_bytes(), &socket) {
             if stopped_at.is_some()
                 && matches!(
@@ -273,7 +273,7 @@ fn scheduled_capture(seconds: u64, catch_up: bool) {
         receipt["executable_sha256"],
         format!(
             "{:x}",
-            Sha256::digest(fs::read(root.0.join("lamp-bus")).unwrap())
+            Sha256::digest(fs::read(root.0.join("pai-bus")).unwrap())
         )
     );
     use std::io::BufRead;

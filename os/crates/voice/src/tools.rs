@@ -64,16 +64,16 @@ pub mod schedule_whose;
 
 /// Where the coordinator reads whether the model may say a thing was not
 /// for it. `on` only.
-pub const ENVIRONMENT: &str = "LAMP_TOOLS";
+pub const ENVIRONMENT: &str = "PAI_TOOLS";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--tools";
 /// Where the coordinator reads the executive's directory: an absolute path.
-pub const ACTIONS_ENVIRONMENT: &str = "LAMP_ACTIONS_DIR";
+pub const ACTIONS_ENVIRONMENT: &str = "PAI_ACTIONS_DIR";
 /// The provider worker's flag for it, followed by the path.
 pub const ACTIONS_FLAG: &str = "--actions-dir";
-/// Where the coordinator reads the skills' own folder, `lamp-skills
+/// Where the coordinator reads the skills' own folder, `pai-skills
 /// --tools-dir`: an absolute path.
-pub const SKILLS_ENVIRONMENT: &str = "LAMP_SKILLS_DIR";
+pub const SKILLS_ENVIRONMENT: &str = "PAI_SKILLS_DIR";
 /// The provider worker's flag for it, followed by the path.
 pub const SKILLS_FLAG: &str = "--skills-dir";
 
@@ -83,19 +83,19 @@ pub const NOT_FOR_ME: &str = "not_for_me";
 pub const THE_TIME: &str = "the_time";
 /// Where the coordinator reads whether the model may ask the time. `on`
 /// only.
-pub const CLOCK_ENVIRONMENT: &str = "LAMP_CLOCK";
+pub const CLOCK_ENVIRONMENT: &str = "PAI_CLOCK";
 /// The provider worker's flag for it.
 pub const CLOCK_FLAG: &str = "--clock";
 /// Where the coordinator reads whether [`THE_TIME`] takes a place
-/// (`LAMP_TIME_PLACES`, #1547): `on` only, and only with [`CLOCK_ENVIRONMENT`].
-pub const PLACES_ENVIRONMENT: &str = "LAMP_TIME_PLACES";
+/// (`PAI_TIME_PLACES`, #1547): `on` only, and only with [`CLOCK_ENVIRONMENT`].
+pub const PLACES_ENVIRONMENT: &str = "PAI_TIME_PLACES";
 /// The provider worker's flag for it, right after [`CLOCK_FLAG`].
 pub const PLACES_FLAG: &str = "--time-places";
 /// Only the exact value `on` permits the six Schedule tool names.
-pub const SCHEDULE_TOOLS_ENVIRONMENT: &str = "LAMP_SCHEDULE_TOOLS";
+pub const SCHEDULE_TOOLS_ENVIRONMENT: &str = "PAI_SCHEDULE_TOOLS";
 pub const SCHEDULE_TOOLS_FLAG: &str = "--schedule-tools";
 /// Independent permission for provider requests carrying a due reminder.
-pub const SCHEDULE_SPEAK_ENVIRONMENT: &str = "LAMP_SCHEDULE_SPEAK";
+pub const SCHEDULE_SPEAK_ENVIRONMENT: &str = "PAI_SCHEDULE_SPEAK";
 pub const SCHEDULE_SPEAK_FLAG: &str = "--schedule-speak";
 pub const SCHEDULE_NAMES: [&str; 6] = [
     "set_timer",
@@ -109,7 +109,7 @@ pub const SCHEDULE_NAMES: [&str; 6] = [
 pub const CATALOG_FILE: &str = "tools.json";
 /// The executive's socket, in its directory.
 pub const CALL_SOCKET: &str = "call.sock";
-/// The skills' folder in the executive's directory, where `lamp-skills
+/// The skills' folder in the executive's directory, where `pai-skills
 /// --tools-dir` kept its `tools.json` and `call.sock` before they had a
 /// folder of their own ([`Settings::skills`]): systemd removed it with the
 /// executive's at each of its restarts, and the skills, sandboxed, could
@@ -125,7 +125,7 @@ const MAX_CATALOG_BYTES: u64 = 65_536;
 const MAX_ANSWER_BYTES: u64 = 8_192;
 
 /// The last `remember` kept in a person's scope by the one-face rule
-/// (`LAMP_PERSON_SCOPE_ONE_FACE`), one per worker and session (at most
+/// (`PAI_PERSON_SCOPE_ONE_FACE`), one per worker and session (at most
 /// [`ONE_FACE_KEPT_SESSIONS`]): its request and whose it is. A bare
 /// "forget that" on that person's very next line, with no other memory
 /// call before it on that line, is about that keep, so it is never run as
@@ -136,8 +136,8 @@ const MAX_ANSWER_BYTES: u64 = 8_192;
 /// mouth seen speaking (the memory owner, 16:49 on #5385: "tạm thời chưa
 /// cho xóa nếu ko detect đc mở miệng"), so nothing is forgotten and the
 /// lamp asks them to look at it ([`ONE_FACE_JUST_KEPT`]). With
-/// `LAMP_MEMORY_REPLACES` the kept thing's id goes with it: with
-/// `LAMP_ONE_FACE_FORGETS_ON_YES`, the second route holds that bare forget
+/// `PAI_MEMORY_REPLACES` the kept thing's id goes with it: with
+/// `PAI_ONE_FACE_FORGETS_ON_YES`, the second route holds that bare forget
 /// as the forget of that id for their yes ([`one_face_kept_why`]). The
 /// second route's calls run in its own worker's process, on the thread that
 /// asks (`provider_worker::answered_scoped`), so the mark and its peek are
@@ -281,7 +281,7 @@ pub struct Settings {
     pub decline: bool,
     /// The executive's directory.
     pub exec: Option<PathBuf>,
-    /// The skills' own folder (`lamp-skills --tools-dir`): their
+    /// The skills' own folder (`pai-skills --tools-dir`): their
     /// `tools.json` and `call.sock`, read and called as the executive's
     /// are, after it.
     pub skills: Option<PathBuf>,
@@ -295,7 +295,7 @@ pub struct Settings {
     /// Work handed to an agent elsewhere ([`crate::agent_tasks`]).
     pub tasks: Option<crate::agent_tasks::Place>,
     /// A skill may be made by voice, by the lamp's own model
-    /// (`LAMP_MAKE_SKILL=on`, [`crate::make_skill_local`]), with or without
+    /// (`PAI_MAKE_SKILL=on`, [`crate::make_skill_local`]), with or without
     /// the tasks part.
     pub make_skill: bool,
     /// Schedule tools may be declared and routed to Actions.
@@ -306,12 +306,12 @@ pub struct Settings {
     /// ([`crate::known_faces`]).
     pub who: Option<PathBuf>,
     /// A name is kept only if the person said it, and a face keeps one
-    /// name (`LAMP_NAMES=checked`, [`crate::known_faces::said_by_them`]).
+    /// name (`PAI_NAMES=checked`, [`crate::known_faces::said_by_them`]).
     pub names_checked: bool,
     /// Save only the face seen speaking this exact request.
     pub remember_speaker: bool,
     /// A face added from a photo is asked about, and its person's yes or
-    /// no told to the eyes (`LAMP_PHOTO_FACES=on`, [`crate::photo_faces`]).
+    /// no told to the eyes (`PAI_PHOTO_FACES=on`, [`crate::photo_faces`]).
     pub photo_faces: bool,
     /// The serving session's folder, for marking a bad moment
     /// ([`crate::marked`]).
@@ -320,20 +320,20 @@ pub struct Settings {
     /// ([`crate::onboarding`]).
     pub onboarding: Option<PathBuf>,
     /// The skills are reached through one function, `use_skill`
-    /// ([`crate::use_skill`], `LAMP_USE_SKILL=on`), not one each.
+    /// ([`crate::use_skill`], `PAI_USE_SKILL=on`), not one each.
     pub use_skill: bool,
     /// The person may stop health and crash reports by voice
-    /// ([`crate::reports_stop`], `LAMP_REPORTS=on`, #1683).
+    /// ([`crate::reports_stop`], `PAI_REPORTS=on`, #1683).
     pub reports_stop: bool,
     /// The owner's desk and Hydrate bottles read by voice
-    /// ([`crate::devices_tools`], `LAMP_DEVICES=on`, #7470).
+    /// ([`crate::devices_tools`], `PAI_DEVICES=on`, #7470).
     pub devices: bool,
-    /// The conversation's watches ([`crate::watches`], `LAMP_WATCH=on`, #7761).
+    /// The conversation's watches ([`crate::watches`], `PAI_WATCH=on`, #7761).
     pub watch: bool,
     /// Typed local recording offers for an explicitly spoken request.
     pub requested_audio: bool,
     /// The person may put the lamp to sleep by voice
-    /// ([`crate::sleep_asked`], `LAMP_SLEEP_ASKED=on`, #3748).
+    /// ([`crate::sleep_asked`], `PAI_SLEEP_ASKED=on`, #3748).
     pub sleep_asked: bool,
     /// The person at the lamp may change its language (and, with
     /// [`Self::voice_asked`], its voice) by voice
@@ -341,20 +341,20 @@ pub struct Settings {
     pub language_asked: bool,
     /// The person at the lamp may change its voice by voice too
     /// ([`crate::language_asked::VOICE_NAME`]): with the helper and the
-    /// chosen voice's switch on (`LAMP_CHOSEN_VOICE=on`).
+    /// chosen voice's switch on (`PAI_CHOSEN_VOICE=on`).
     pub voice_asked: bool,
     /// The owner may turn seen activity on by voice, and anyone off
     /// ([`crate::seen_yes`], #6543).
     pub seen_activity: bool,
-    /// With it, posture too: the offer names it (`LAMP_SEEN_POSTURE=on`).
+    /// With it, posture too: the offer names it (`PAI_SEEN_POSTURE=on`).
     pub seen_posture: bool,
     /// With it, the voice's own offer, `offer_desk_noticing`
-    /// (`LAMP_SEEN_VOICE_OFFER=on`, off in the product).
+    /// (`PAI_SEEN_VOICE_OFFER=on`, off in the product).
     pub seen_voice_offer: bool,
     /// The person at the desk may ask how long they have sat there
-    /// ([`crate::desk_time`], `LAMP_DESK_TIME=on`, #7694).
+    /// ([`crate::desk_time`], `PAI_DESK_TIME=on`, #7694).
     pub desk_time: bool,
-    /// The app's off button turns the lamp off (`LAMP_SHUTDOWN=on`,
+    /// The app's off button turns the lamp off (`PAI_SHUTDOWN=on`,
     /// shutdown.md): only then is a model with no `prepare_to_unplug` told
     /// to say so ([`crate::without_a_tool`], #4595).
     pub shutdown_from_app: bool,
@@ -362,7 +362,7 @@ pub struct Settings {
     /// told of it ([`crate::without_a_tool::Head`], #8635): set from the
     /// worker's `--head-touch` and `--head-sleep`, never by these flags.
     pub head: crate::without_a_tool::Head,
-    /// `lamp-services`' tools folder (`LAMP_SERVICES=on`,
+    /// `pai-services`' tools folder (`PAI_SERVICES=on`,
     /// [`crate::services`]): its three functions, read and called as the
     /// skills' folder is, held to the voice's own rules.
     pub services: Option<PathBuf>,
@@ -786,8 +786,8 @@ fn the_time(places: bool) -> Tool {
 }
 
 /// What the model is told when it asks the time: the lamp's clock now, in
-/// words, that it has not been set (`LAMP_KERNEL_CLOCK`), or that it could
-/// not be read. With `places` (`LAMP_TIME_PLACES`, #1547) and a `place`
+/// words, that it has not been set (`PAI_KERNEL_CLOCK`), or that it could
+/// not be read. With `places` (`PAI_TIME_PLACES`, #1547) and a `place`
 /// in the call's arguments, that place's time and the lamp's beside it, or
 /// that the place is not known: never the lamp's own as the place's.
 pub fn time_now_for(places: bool, args: &Value) -> Value {
@@ -839,10 +839,10 @@ pub fn declared(settings: &Settings) -> Vec<Tool> {
 
 /// [`declared`]'s functions before the bound, the order it cuts them in,
 /// and the core skills' functions, never cut (the owner's rule, on #2614):
-/// the cut is `reports_state` with `LAMP_REPORTS=on` (reading reports'
+/// the cut is `reports_state` with `PAI_REPORTS=on` (reading reports'
 /// state is rare; `reports_stop` stays), then the skills' functions that
 /// are not a core skill's ([`core_skills`]), the last first. With
-/// `LAMP_USE_SKILL=on`, `use_skill` carries every core skill, so it is a
+/// `PAI_USE_SKILL=on`, `use_skill` carries every core skill, so it is a
 /// core name (the first builder on #2644).
 pub fn uncut(settings: &Settings) -> (Vec<Tool>, Vec<String>, BTreeSet<String>) {
     uncut_within(
@@ -859,7 +859,7 @@ pub fn uncut(settings: &Settings) -> (Vec<Tool>, Vec<String>, BTreeSet<String>) 
 /// Taken up to Live's 32 there, each function more of the voice's own
 /// pushed one of the lamp's own actions out of every chat request, with
 /// room to spare (25 Oct: forget-all's `forget_everything`
-/// and `LAMP_REPORTS`' two left `snooze_reminder` out).
+/// and `PAI_REPORTS`' two left `snooze_reminder` out).
 pub fn uncut_within(
     settings: &Settings,
     bound: usize,
@@ -957,7 +957,7 @@ fn said_cut(left: &[String], bound: usize) -> Option<String> {
     }
     *last = left.to_vec();
     Some(format!(
-        "lamp-voice: past the bound of {}, left out: {}",
+        "pai-voice: past the bound of {}, left out: {}",
         bound,
         left.join(", ")
     ))
@@ -979,7 +979,7 @@ fn past_bound(
             past.push(said_name(&over.remove(last).name));
         }
         eprintln!(
-            "lamp-voice: error: the lamp's own and its core skills' functions alone are past the bound of {}; left out: {}",
+            "pai-voice: error: the lamp's own and its core skills' functions alone are past the bound of {}; left out: {}",
             bound,
             past.join(", ")
         );
@@ -998,7 +998,7 @@ pub fn skill_tools(settings: &Settings) -> Vec<Tool> {
 /// on what the person tells the lamp ([`crate::made_skill::is_said`],
 /// #6526): a call of it, or of `use_skill` naming it. Never a question
 /// about a skill ([`crate::skill_about`]), which runs none, and never with
-/// `LAMP_MADE_SKILL_SAID` off. Reads the skills' catalogs.
+/// `PAI_MADE_SKILL_SAID` off. Reads the skills' catalogs.
 pub fn starts_said(settings: &Settings, name: &str, args: &Value) -> bool {
     if !crate::made_skill::said_on() {
         return false;
@@ -1055,14 +1055,14 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.clock {
         tools.push(the_time(settings.places));
     }
-    // Goals set by voice with the Policy (`LAMP_VOICE_GOALS`, #9152): off,
+    // Goals set by voice with the Policy (`PAI_VOICE_GOALS`, #9152): off,
     // nothing more.
     if crate::policy_goals::on() {
         tools.push(crate::policy_goals::tool());
     }
     if settings.memory.is_some() {
         tools.extend(crate::remember::tools());
-        // A record's source fetched (`LAMP_SERVICE_RECORDS_SOURCE`).
+        // A record's source fetched (`PAI_SERVICE_RECORDS_SOURCE`).
         if crate::service_records::source::on() {
             tools.push(crate::service_records::source::tool());
         }
@@ -1078,7 +1078,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         // A make is make_skill's, never a task's (#8022 case 2).
         crate::agent_tasks::tell_make(&mut tools, described);
         // A standing ask is make_skill's, never a remember nor a kept rule
-        // (`LAMP_MAKE_STANDING_TOLD`, #10046).
+        // (`PAI_MAKE_STANDING_TOLD`, #10046).
         if crate::skill_recurring::standing_on() {
             crate::skill_recurring::tell(
                 &mut tools,
@@ -1139,7 +1139,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         tools.extend(crate::language_asked::tools(settings.voice_asked));
     }
     if settings.seen_activity {
-        // The offer only with the voice's own (`LAMP_SEEN_VOICE_OFFER`).
+        // The offer only with the voice's own (`PAI_SEEN_VOICE_OFFER`).
         tools.extend(
             crate::seen_yes::tools()
                 .into_iter()
@@ -1152,7 +1152,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     // The connected services' functions, before the executive's: never the
     // ones the executive or a skill names (`voices_own`).
     // A recurring thing for the lamp to do is a skill to make, told in the
-    // reminders' and the read's own words (`LAMP_SKILL_RECURRING_TOLD`),
+    // reminders' and the read's own words (`PAI_SKILL_RECURRING_TOLD`),
     // only while `make_skill` is declared.
     let recurring = settings.make_skill && crate::skill_recurring::on();
     if let Some(folder) = &settings.services {
@@ -1181,7 +1181,7 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
 /// folder ([`Settings::skills`]), then the old one in the executive's
 /// directory ([`SKILLS_DIR`]), for one release, and only while their own
 /// has no socket: after the update, until actions restarts, the old one
-/// keeps the old lamp-skills' catalog and a socket nobody answers (the
+/// keeps the old pai-skills' catalog and a socket nobody answers (the
 /// reviewer on #1656). A name the first gives is its.
 pub fn skills_folders(settings: &Settings) -> Vec<PathBuf> {
     let own_live = settings
@@ -1195,10 +1195,10 @@ pub fn skills_folders(settings: &Settings) -> Vec<PathBuf> {
 }
 
 /// The skills' tools file in the skills folder `folder` (#10709): where
-/// `lamp-skills` says on `skills/tools` it keeps it, when that is in
+/// `pai-skills` says on `skills/tools` it keeps it, when that is in
 /// `folder` and named [`CATALOG_FILE`]; none (a path never there) when it
 /// says another folder or another file, so nothing else is ever read. With nothing said (a
-/// `lamp-skills` from before the topic, for one release), `folder`'s own.
+/// `pai-skills` from before the topic, for one release), `folder`'s own.
 /// The executive's and the services' catalogs are not the skills': they
 /// stay `CATALOG_FILE` in their own folders.
 pub fn skills_catalog(folder: &Path) -> PathBuf {
@@ -1219,7 +1219,7 @@ pub fn skills_catalog_on(bus: Option<&pai_bus::Bus>, folder: &Path) -> PathBuf {
             {
                 file
             } else {
-                folder.join(".not-lamp-skills-tools.json")
+                folder.join(".not-pai-skills-tools.json")
             }
         }
     }
@@ -1265,7 +1265,7 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || crate::seen_yes::is_tool(name)
         || crate::services::is_tool(name)
         || crate::desk_time::is_tool(name)
-        // Only while it is offered (`LAMP_VOICE_GOALS`): off, a skill's
+        // Only while it is offered (`PAI_VOICE_GOALS`): off, a skill's
         // tool of that name is the skill's.
         || (crate::policy_goals::is_tool(name) && crate::policy_goals::on())
 }
@@ -1291,7 +1291,7 @@ fn skills_for(settings: &Settings, name: &str) -> Option<PathBuf> {
 /// lamp without the executive's functions and says nothing.
 pub(crate) fn catalog(path: &Path) -> Vec<Tool> {
     read_catalog(path).unwrap_or_else(|why| {
-        eprintln!("lamp-voice: the executive's functions are left out of the session: {why}");
+        eprintln!("pai-voice: the executive's functions are left out of the session: {why}");
         Vec::new()
     })
 }
@@ -1364,7 +1364,7 @@ pub enum Route {
     /// Work for an agent elsewhere, through the tasks part.
     Tasks(crate::agent_tasks::Place),
     /// A skill made, or put on, by the lamp's own model
-    /// ([`crate::make_skill_local`]), with lamp-skills' folder when given
+    /// ([`crate::make_skill_local`]), with pai-skills' folder when given
     /// (`--skills-dir`): a made skill run now asks it there
     /// ([`crate::made_run`]).
     MakeLocal(Option<PathBuf>),
@@ -1376,14 +1376,14 @@ pub enum Route {
     Mark(PathBuf),
     /// A step of the first meeting reported, through this onboarding file.
     Onboarding(PathBuf),
-    /// Health and crash reports stopped, through `lamp-cloud` on the bus;
-    /// `true` when the line's answer is held, as `lamp-cloud` keeps it
+    /// Health and crash reports stopped, through `pai-cloud` on the bus;
+    /// `true` when the line's answer is held, as `pai-cloud` keeps it
     /// (#1880).
     ReportsStop(bool),
     /// Whether reports are sent, and who stopped them and when, read from
-    /// `lamp-cloud`'s `reports/state`: answered here, at once.
+    /// `pai-cloud`'s `reports/state`: answered here, at once.
     ReportsState,
-    /// The owner's desk or bottle read through `lamp-cloud` on the bus
+    /// The owner's desk or bottle read through `pai-cloud` on the bus
     /// ([`crate::devices_tools`]): waits for the cloud, so it runs off the
     /// turn like the other slow routes.
     Devices(crate::devices_tools::Read),
@@ -1404,10 +1404,10 @@ pub enum Route {
     Language,
     /// The owner's yes to seen activity kept, or any "stop looking" taking
     /// it back ([`crate::seen_yes`], #6543). True when the offer also names
-    /// posture (`LAMP_SEEN_POSTURE`), then true when the voice's own offer is
-    /// declared (`LAMP_SEEN_VOICE_OFFER`).
+    /// posture (`PAI_SEEN_POSTURE`), then true when the voice's own offer is
+    /// declared (`PAI_SEEN_VOICE_OFFER`).
     SeenActivity(bool, bool),
-    /// A connected service's function, through `lamp-services`' tools
+    /// A connected service's function, through `pai-services`' tools
     /// folder ([`crate::services`]): held to the voice's own rules, and
     /// waited for [`crate::services::DEADLINE`].
     Services(PathBuf),
@@ -1416,7 +1416,7 @@ pub enum Route {
     /// only for a line heard at the lamp.
     DeskTime,
     /// A goal set or cleared with the Policy ([`crate::policy_goals`],
-    /// `LAMP_VOICE_GOALS`): answered at once by its socket, within
+    /// `PAI_VOICE_GOALS`): answered at once by its socket, within
     /// [`crate::policy_goals::ASK_DEADLINE`].
     Goals,
     /// Nobody here runs that.
@@ -1425,14 +1425,14 @@ pub enum Route {
 
 /// The executive's calls for the Autonomous app alone,
 /// `pai_actions::APP_CALLS` (a test holds the two lists equal; the voice
-/// does not link `lamp-actions`).
+/// does not link `pai-actions`).
 pub const APP_CALLS: [&str; 4] = ["volume_level", "volume_to", "volume_step", "volume_muted"];
 
 /// Whether `name` is one of the light's or the volume's functions, the
 /// executive's changes the model asks for: `pai_actions::is_short`, which
-/// a test holds this equal to (the voice does not link `lamp-actions`). A
+/// a test holds this equal to (the voice does not link `pai-actions`). A
 /// call of one is kept with its arguments in a later turn's history
-/// (`LAMP_HISTORY_KEEPS_CALLS`, `second_provider::kept_args`).
+/// (`PAI_HISTORY_KEEPS_CALLS`, `second_provider::kept_args`).
 pub fn is_light_or_volume(name: &str) -> bool {
     name.starts_with("light_") || (name.starts_with("volume_") && !APP_CALLS.contains(&name))
 }
@@ -1460,29 +1460,29 @@ fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
         checked: settings.names_checked,
         remember_speaker: settings.remember_speaker,
         at_setup: false,
-        // A rename's yes judged by its guards (`LAMP_NAMES_RENAME_YES`,
+        // A rename's yes judged by its guards (`PAI_NAMES_RENAME_YES`,
         // #5485): only with names checked.
         rename_yes: settings.names_checked && crate::known_faces::rename_yes_on(),
-        // A name the face paths lost on lamp-74ff kept (`LAMP_NAME_LEARN_FIX`,
+        // A name the face paths lost on lamp-74ff kept (`PAI_NAME_LEARN_FIX`,
         // #7331): only with names checked.
         name_learn_fix: settings.names_checked && crate::known_faces::name_learn_fix_on(),
-        // A new face past setup kept with nothing asked (`LAMP_FACE_NO_ASK`,
+        // A new face past setup kept with nothing asked (`PAI_FACE_NO_ASK`,
         // the first builder 18:50): only with names checked.
         face_no_ask: settings.names_checked && crate::known_faces::face_no_ask_on(),
         // A new face's save past the face question on a known file kept
-        // only for a face the eyes know (`LAMP_FACE_SAVE_KNOWN_ONLY`,
+        // only for a face the eyes know (`PAI_FACE_SAVE_KNOWN_ONLY`,
         // #7704): only with names checked.
         face_save_known_only: settings.names_checked
             && crate::known_faces::face_save_known_only_on(),
         // A question whether the lamp knows them is no ask to remember them
-        // (`LAMP_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov).
+        // (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov).
         face_question: crate::known_faces::face_question_not_ask_on(),
     }
 }
 
 pub fn route(settings: &Settings, name: &str) -> Route {
     // The Autonomous app's two volume calls on the executive's socket
-    // (`lamp-cloud`, #1396) are never the model's: one it names anyway is
+    // (`pai-cloud`, #1396) are never the model's: one it names anyway is
     // run by nobody, so it never sets the volume (the reviewer on #1418).
     if APP_CALLS.contains(&name) {
         return Route::Nobody;
@@ -1496,7 +1496,7 @@ pub fn route(settings: &Settings, name: &str) -> Route {
             _ => Route::Nobody,
         };
     }
-    // A record's source (`LAMP_SERVICE_RECORDS_SOURCE`): the memory's
+    // A record's source (`PAI_SERVICE_RECORDS_SOURCE`): the memory's
     // route, which keeps it out of the journal ([`keeps_out`]), with the
     // tasks part's directory; run by `service_records::source`.
     if crate::service_records::source::is_tool(name) {
@@ -1650,10 +1650,10 @@ pub fn keeps_out(route: &Route, name: &str) -> bool {
     matches!(route, Route::Memory(..)) && name != crate::remember::RECALL
 }
 
-/// `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE`: only the exact value `on`; off. On
+/// `PAI_REFUSED_KEEP_KEEPS_EXCHANGE`: only the exact value `on`; off. On
 /// the second route, a `remember` that kept nothing gives its line back to
 /// the journal ([`keep_back_if_kept_nothing`]).
-pub const REFUSED_KEEP_ENVIRONMENT: &str = "LAMP_REFUSED_KEEP_KEEPS_EXCHANGE";
+pub const REFUSED_KEEP_ENVIRONMENT: &str = "PAI_REFUSED_KEEP_KEEPS_EXCHANGE";
 static REFUSED_KEEP_ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 #[cfg(test)]
@@ -1663,7 +1663,7 @@ thread_local! {
     static REFUSED_KEEP_FOR_TEST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is on in this process, read once.
+/// Whether `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` is on in this process, read once.
 pub fn refused_keep_keeps_exchange() -> bool {
     #[cfg(test)]
     if REFUSED_KEEP_FOR_TEST.with(std::cell::Cell::get) {
@@ -1685,7 +1685,7 @@ fn kept_nothing(name: &str, told: &Value) -> bool {
     name == crate::remember::REMEMBER && told["remembered"] != true && told.get("held").is_none()
 }
 
-/// With `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` (lamp-06c1, 17 Nov, build
+/// With `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` (lamp-06c1, 17 Nov, build
 /// 13894): a `remember` whose own [`keeps_out`] took request `request`'s
 /// exchange out of the journal (`marked`) and that then kept nothing, told
 /// so (`answered`: a refusal such as `keep_quietly::unheard`'s or
@@ -1716,7 +1716,7 @@ fn keep_back_if_kept_nothing(
     {
         crate::remember::keep_back(request);
         eprintln!(
-            "lamp-voice second: request {request}: a remember that kept nothing leaves its exchange in the journal (LAMP_REFUSED_KEEP_KEEPS_EXCHANGE)"
+            "pai-voice second: request {request}: a remember that kept nothing leaves its exchange in the journal (PAI_REFUSED_KEEP_KEEPS_EXCHANGE)"
         );
     }
 }
@@ -1900,7 +1900,7 @@ fn answer_inner(
                 whom
             };
             eprintln!(
-                "lamp-voice second: request {request} asked for {}; {whom} {} in {} ms; the answer was sent",
+                "pai-voice second: request {request} asked for {}; {whom} {} in {} ms; the answer was sent",
                 call.name,
                 if answered {
                     "answered"
@@ -1953,7 +1953,7 @@ pub fn answer_typed(settings: &Settings, call: &ToolCall, request: u64) -> Value
         && moving_skills(settings).contains(&skill)
     {
         eprintln!(
-            "lamp-voice second: text request {request} asked for {skill}, which moves the lamp: refused"
+            "pai-voice second: text request {request} asked for {skill}, which moves the lamp: refused"
         );
         return json!({"error": MOVES_ONLY_AT_THE_LAMP});
     }
@@ -1971,7 +1971,7 @@ pub fn answer_typed(settings: &Settings, call: &ToolCall, request: u64) -> Value
             let call = crate::remember::on::call_as_heard(call, None);
             let (told, answered) = crate::remember::run_for(&socket, &call, ASK_DEADLINE, None);
             eprintln!(
-                "lamp-voice second: text request {request} asked for {}; the room's memory {} in {} ms; the answer was sent",
+                "pai-voice second: text request {request} asked for {}; the room's memory {} in {} ms; the answer was sent",
                 call.name,
                 if answered {
                     "answered"
@@ -2115,8 +2115,8 @@ fn catalog_asks(files: &[Value], key: &str) -> std::collections::BTreeMap<String
     asks
 }
 
-/// The key of lamp-skills' tools file that gives each skill made on the
-/// lamp started by its own words (`LAMP_MADE_SKILL_ASKS`): its phrases by
+/// The key of pai-skills' tools file that gives each skill made on the
+/// lamp started by its own words (`PAI_MADE_SKILL_ASKS`): its phrases by
 /// the skill's name, for a skill with `asks` and no tool
 /// (`pai_skills::tools_file`). Absent with none, as before.
 pub const MADE_ASKS: &str = "made_asks";
@@ -2211,7 +2211,7 @@ fn run_spoken_call_inner(
     let result = if let Route::UseSkill(_) = route
         && let Some(asked) = crate::skill_about::asked(call)
     {
-        // A question about a skill on the lamp (`LAMP_SKILL_STATE_TOLD`,
+        // A question about a skill on the lamp (`PAI_SKILL_STATE_TOLD`,
         // #7335): told from the lamp's own records, no skill run.
         let told = crate::skill_about::told_here(asked, request, heard, lease);
         (crate::skill_about::WHOM, ToolAnswer::plain(told), true)
@@ -2247,7 +2247,7 @@ fn run_spoken_call_inner(
                 _ => ("nobody", ToolAnswer::plain(unavailable()), false),
             },
             // A made skill turned off, named by `use_skill`, which names
-            // none (`LAMP_MADE_SKILL_OFF_SAID`, #7562): its run now.
+            // none (`PAI_MADE_SKILL_OFF_SAID`, #7562): its run now.
             (Err(told), None) => match crate::made_run::use_skill_off_here(
                 call,
                 request,
@@ -2262,10 +2262,10 @@ fn run_spoken_call_inner(
     } else if let Route::Executive(directory) = route
         && is_skills(settings, route)
     {
-        // An agent skill added from a file (`LAMP_UPLOAD_TO_AGENT`) whose
+        // An agent skill added from a file (`PAI_UPLOAD_TO_AGENT`) whose
         // task's yes isn't kept: its first run asks it, and nothing runs.
         // One that needs a key not yet added in the app
-        // (`LAMP_SKILL_SECRETS`): told so plainly, never asked by voice,
+        // (`PAI_SKILL_SECRETS`): told so plainly, never asked by voice,
         // and nothing runs.
         if let Some(told) = crate::upload_agent::keys_missing(&call.name) {
             return ("the agent skill's keys", ToolAnswer::plain(told), true);
@@ -2499,7 +2499,7 @@ fn run_call_routed(
             let agreed = lease.is_some_and(|lease| {
                 call.name == crate::remember::FORGET && lease.agreed_forget(&call.args)
             });
-            // With `LAMP_ONE_FACE_FORGETS_ON_YES`, nor a forget their yes ran
+            // With `PAI_ONE_FACE_FORGETS_ON_YES`, nor a forget their yes ran
             // as held, by its exact arguments (`ScopeLease::mark_held_yes`):
             // the yes line's own words never name it again (Thirteen's HOLD
             // on #8654, 1 Dec: a held `{"about": …}` was read as bare).
@@ -2527,9 +2527,9 @@ fn run_call_routed(
             // (`ScopeLease::mark_held_yes`).
             let as_called = call;
             let call = named.as_ref().unwrap_or(call);
-            // With `LAMP_MEMORY_KEEP_HEARD`, a `remember` whose sentence has
+            // With `PAI_MEMORY_KEEP_HEARD`, a `remember` whose sentence has
             // words the line did not keeps that line instead (#2176).
-            // With `LAMP_MEMORY_EVENTS`, a `remember`'s `on` is kept only
+            // With `PAI_MEMORY_EVENTS`, a `remember`'s `on` is kept only
             // when the words heard in its line name a day (#1693).
             // A line that is only a yes, with no offer to keep before it,
             // keeps nothing; a yes to the lamp's offer is held against the
@@ -2537,14 +2537,14 @@ fn run_call_routed(
             if let Some(told) = crate::remember::heard::yes_alone(call, request, heard, lease) {
                 return ("the memory", (told, true));
             }
-            // With `LAMP_KEEP_QUIETLY`, a `remember` the line did not ask
+            // With `PAI_KEEP_QUIETLY`, a `remember` the line did not ask
             // for, in a known person's own scope, is kept only when every key
             // word of its sentence was heard: a quiet keep is never said
             // back, so it is never the model's own words (#5053).
             if let Some(told) = crate::keep_quietly::unheard(call, request, heard, lease) {
                 return ("the memory", (told, true));
             }
-            // With `LAMP_APP_MEMORY`, a `remember` carrying an app's live
+            // With `PAI_APP_MEMORY`, a `remember` carrying an app's live
             // context line keeps nothing: "remember that" keeps the
             // person's own words, never the app's line (#7415).
             if let Some(told) = crate::app_context::keeps_a_line(call, crate::app_context::now_ms())
@@ -2560,7 +2560,7 @@ fn run_call_routed(
             let call = dated.as_ref();
             let as_heard = crate::remember::heard::call_as_heard(call, request, heard, lease);
             let call = as_heard.as_ref().map_or(call, |(call, _)| call);
-            // With `LAMP_MEMORY_REPLACES`, a `remember`'s journal line counts
+            // With `PAI_MEMORY_REPLACES`, a `remember`'s journal line counts
             // its words against those heard in its line (#2510).
             let heard_words = (heard
                 && model.name == crate::remember::REMEMBER
@@ -2590,11 +2590,11 @@ fn run_call_routed(
                         // the room's: its `remember` is A's, and its
                         // single-item forget searches A's and then the
                         // room's, never narrower than the keep
-                        // (`LAMP_PERSON_SCOPE_ONE_FACE`, option 2 of
+                        // (`PAI_PERSON_SCOPE_ONE_FACE`, option 2 of
                         // reviewer-three's P1 on #4584; Fourteen's forget
                         // FAIL on lamp-9adf, build 9699).
                         let late = lease.keeper_within(crate::memory_scope::KEEPER_WAIT);
-                        // With `LAMP_PERSON_SCOPE_ONE_FACE_READS`, a forget
+                        // With `PAI_PERSON_SCOPE_ONE_FACE_READS`, a forget
                         // on a line someone's by the one-face rule never runs,
                         // the single-item one its keep reaches among them:
                         // nothing saw the mouth say it (the memory owner,
@@ -2602,12 +2602,12 @@ fn run_call_routed(
                         // may take the line by the rule as it ends.
                         // The one exception: the second route taking back
                         // this request's own new keep on its own doubt
-                        // (`LAMP_MEMORY_DOUBT_UNDOES`, C37).
+                        // (`PAI_MEMORY_DOUBT_UNDOES`, C37).
                         // Nor (#5627) the forget by id their yes agreed to,
                         // the lamp having asked them once about it.
-                        // A line from a name the eyes hold (`LAMP_FACE_STICKY`,
+                        // A line from a name the eyes hold (`PAI_FACE_STICKY`,
                         // `ScopeLease::sticky_held`) takes no yes either.
-                        // With `LAMP_ONE_FACE_FORGETS_ON_YES`, nor the forget
+                        // With `PAI_ONE_FACE_FORGETS_ON_YES`, nor the forget
                         // their yes ran as held (the memory owner's call of
                         // 30 Nov on #8654: held as called on a line of
                         // theirs, its yes on this one; `mark_held_yes`).
@@ -2621,7 +2621,7 @@ fn run_call_routed(
                             && !held_ran
                         {
                             eprintln!(
-                                "lamp-voice: request {request}: a forget on a line whose keep is the one known face's is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
+                                "pai-voice: request {request}: a forget on a line whose keep is the one known face's is not run: nothing saw the mouth say it (PAI_PERSON_SCOPE_ONE_FACE_READS)"
                             );
                             // Past the round's checks, so asked for: its
                             // talk goes at the round's end (#10166).
@@ -2637,16 +2637,16 @@ fn run_call_routed(
                         // Nor a correction of a kept thing (`replaces`): it
                         // retires the old fact, as a forget would (the
                         // privacy read's P2 on #5592), on a line kept for
-                        // the owner away too (`LAMP_OWNER_AWAY_KEEP`,
+                        // the owner away too (`PAI_OWNER_AWAY_KEEP`,
                         // Seventh's P2 on #9382). A plain keep runs.
                         // But the correction their yes agreed to by their face
-                        // alone in view (`LAMP_ONE_FACE_FORGETS_ON_YES`).
+                        // alone in view (`PAI_ONE_FACE_FORGETS_ON_YES`).
                         // Re-run on the keep itself (`run_one_face_keep`):
                         // the owner's latch may come in the keep's wait below
                         // (Tests' P2 on #9382).
                         if crate::remember::correction_refused(lease, &model.name, &call.args) {
                             eprintln!(
-                                "lamp-voice: request {request}: a correction on a line whose keep is the one known face's is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
+                                "pai-voice: request {request}: a correction on a line whose keep is the one known face's is not run: nothing saw the mouth say it (PAI_PERSON_SCOPE_ONE_FACE_READS)"
                             );
                             return (
                                 serde_json::json!({
@@ -2664,7 +2664,7 @@ fn run_call_routed(
                         // #5022).
                         let named = |key: &str| call.args.get(key).is_some_and(|v| !v.is_null());
                         // Or the owner's, kept for them away from the eyes
-                        // (`LAMP_OWNER_AWAY_KEEP`, #9374): handled as a
+                        // (`PAI_OWNER_AWAY_KEEP`, #9374): handled as a
                         // one-face keep, its forget refused alike.
                         let reached = late
                             .is_none()
@@ -2703,10 +2703,10 @@ fn run_call_routed(
                         {
                             let just = one_face_just_kept(lease.key(), person);
                             eprintln!(
-                                "lamp-voice: request {request}: a bare forget on a one-face line is not run{}: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE)",
+                                "pai-voice: request {request}: a bare forget on a one-face line is not run{}: nothing saw the mouth say it (PAI_PERSON_SCOPE_ONE_FACE)",
                                 if just { ", right after their keep" } else { "" }
                             );
-                            // With `LAMP_ONE_FACE_FORGETS_ON_YES` their face
+                            // With `PAI_ONE_FACE_FORGETS_ON_YES` their face
                             // alone in view is enough for a forget on their
                             // yes, so the mouth gate's "when I can see you say
                             // it" is no longer true there: it asks which, as
@@ -2742,7 +2742,7 @@ fn run_call_routed(
                             return match theirs {
                                 Some(person) => {
                                     eprintln!(
-                                        "lamp-voice: request {request}: the forget their yes agreed to runs in their scope by its id (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
+                                        "pai-voice: request {request}: the forget their yes agreed to runs in their scope by its id (PAI_PERSON_SCOPE_ONE_FACE_READS)"
                                     );
                                     // By its id alone; the words it was
                                     // about then take their exchanges about
@@ -2811,7 +2811,7 @@ fn run_call_routed(
                                 }
                                 None => {
                                     eprintln!(
-                                        "lamp-voice: request {request}: the forget their yes agreed to is not run: the line is no longer theirs (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
+                                        "pai-voice: request {request}: the forget their yes agreed to is not run: the line is no longer theirs (PAI_PERSON_SCOPE_ONE_FACE_READS)"
                                     );
                                     (
                                         json!({"forgotten": false, "note": crate::remember::AGREED_FORGET_NOT_NOW}),
@@ -2832,7 +2832,7 @@ fn run_call_routed(
                             // The lamp asks them to say it where it can see
                             // them. A line the mouth was seen saying is
                             // theirs by scope and never reaches here.
-                            // With `LAMP_ONE_FACE_FORGETS_ON_YES`, the forget
+                            // With `PAI_ONE_FACE_FORGETS_ON_YES`, the forget
                             // their yes ran as held (`held_ran`, the memory
                             // owner's call of 30 Nov on #8654) runs in their
                             // scope, then the room's, as a one-face forget.
@@ -2840,7 +2840,7 @@ fn run_call_routed(
                                 if model.name == crate::remember::FORGET && held_ran =>
                             {
                                 eprintln!(
-                                    "lamp-voice: request {request}: the forget their yes ran as held runs as theirs (LAMP_ONE_FACE_FORGETS_ON_YES)"
+                                    "pai-voice: request {request}: the forget their yes ran as held runs as theirs (PAI_ONE_FACE_FORGETS_ON_YES)"
                                 );
                                 crate::remember::run_one_face_forget(
                                     socket,
@@ -2852,7 +2852,7 @@ fn run_call_routed(
                             }
                             (None, Some(_)) if model.name == crate::remember::FORGET => {
                                 eprintln!(
-                                    "lamp-voice: request {request}: a forget naming what or which on a one-face line is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE)"
+                                    "pai-voice: request {request}: a forget naming what or which on a one-face line is not run: nothing saw the mouth say it (PAI_PERSON_SCOPE_ONE_FACE)"
                                 );
                                 // Nothing was forgotten: a "forget it" after
                                 // it carries nothing (Jarvis's P3 on #5666).
@@ -2888,7 +2888,7 @@ fn run_call_routed(
                             }
                             (Some(person), _) => {
                                 eprintln!(
-                                    "lamp-voice: request {request}: a memory write in a line admitted as the room's goes to the known face the eyes named by its end ({} ms)",
+                                    "pai-voice: request {request}: a memory write in a line admitted as the room's goes to the known face the eyes named by its end ({} ms)",
                                     started.elapsed().as_millis()
                                 );
                                 crate::remember::run_scoped_for(
@@ -2957,7 +2957,7 @@ fn run_call_routed(
                 }
                 _ => (told, answered),
             };
-            // And the made skills' undo keep (`LAMP_MAKE_NO_ASKS`): a removed
+            // And the made skills' undo keep (`PAI_MAKE_NO_ASKS`): a removed
             // skill's package and the record of what was done, on the same
             // mark and rule (`crate::make_no_asks`).
             let (told, answered) = match lease {
@@ -2975,7 +2975,7 @@ fn run_call_routed(
                 _ => (told, answered),
             };
             // And the makes they asked for that still wait their turn
-            // (`LAMP_MAKE_QUEUE`, #7679), on the same mark and rule.
+            // (`PAI_MAKE_QUEUE`, #7679), on the same mark and rule.
             let (told, answered) = match lease {
                 Some(lease) if heard && model.name == crate::remember::FORGET_EVERYTHING => {
                     crate::make_queue::forget_with_everything((told, answered), lease)
@@ -3022,7 +3022,7 @@ fn run_call_routed(
             {
                 crate::made_skill::forget_all_notes_soon();
             }
-            // And every app's live context line (`LAMP_APP_MEMORY`, #7415),
+            // And every app's live context line (`PAI_APP_MEMORY`, #7415),
             // or the one app's a "forget what <app> said" names.
             if heard {
                 crate::app_context::forget_with_everything(&model.name, &told);
@@ -3069,21 +3069,21 @@ fn run_call_routed(
             committed_make =
                 walk_runtime::committed_make(walk_ticket.as_ref(), request, heard, lease, &told);
             // A question about their skills that came to the made ones
-            // (`LAMP_SKILL_STATE_TOLD`, #7335's row): the answer carries
+            // (`PAI_SKILL_STATE_TOLD`, #7335's row): the answer carries
             // every skill's line too. A make's is untouched; off, as before.
             crate::skill_about::with_made_here(call, &mut told, request, heard, lease);
             ("the lamp's own model", (told, true))
         }
         Route::Schedule(directory) => {
             // A length or time the line did not give is asked for, never
-            // set as the model chose it (#8182, `LAMP_TIMER_ASKS_HOW_LONG`).
+            // set as the model chose it (#8182, `PAI_TIMER_ASKS_HOW_LONG`).
             if let Some(told) = crate::reminders::when_not_heard(&call.name, request, heard) {
                 return ("the schedule through the executive", (told, false));
             }
             let caller = schedule_whose::caller(lease, &call.name);
             let (mut told, answered) = ask_schedule_for(directory, call, deadline, Some(&caller));
             // A reminder its known creator set, or cancelled, is their
-            // linked record (`LAMP_SERVICE_RECORDS_REMINDERS`). Read from
+            // linked record (`PAI_SERVICE_RECORDS_REMINDERS`). Read from
             // the schedule's own answer, before any skill line is added.
             if answered {
                 crate::service_records::reminder_rows::after_call(
@@ -3095,7 +3095,7 @@ fn run_call_routed(
                 );
             }
             // A reminder asked about may be one of the lamp's skills
-            // (`LAMP_SKILL_STATE_TOLD`, #7335's row): `list_reminders`'
+            // (`PAI_SKILL_STATE_TOLD`, #7335's row): `list_reminders`'
             // answer carries the skills' lines too. Off, as before.
             crate::skill_about::with_reminders_here(
                 &call.name, &mut told, answered, request, heard, lease,
@@ -3122,7 +3122,7 @@ fn run_call_routed(
             }
             // The owner's "I'm <the typed name>" from their own face kept
             // under another name links that face as the owner in place of a
-            // rename (`LAMP_OWNER_LINK`, #7501); anything else goes on.
+            // rename (`PAI_OWNER_LINK`, #7501); anything else goes on.
             if let Some(told) =
                 crate::owner_link::taken(call, request, heard, lease, onboarding.as_deref())
             {
@@ -3132,7 +3132,7 @@ fn run_call_routed(
                 .and_then(|lease| lease.scope())
                 .and_then(|scope| scope.person());
             // "Forget my face": nothing heard or saved before it follows
-            // anyone (`LAMP_MEMORY_FOLLOWS_FACE`), whatever its outcome.
+            // anyone (`PAI_MEMORY_FOLLOWS_FACE`), whatever its outcome.
             if call.name == crate::known_faces::FORGET {
                 crate::follows_face::forgot();
                 if switches.remember_speaker {
@@ -3255,7 +3255,7 @@ fn run_call_routed(
                 }
             }
             // A face saved in a line of the room's: the caller's own lines
-            // before it follow them (`LAMP_MEMORY_FOLLOWS_FACE`, #2176).
+            // before it follow them (`PAI_MEMORY_FOLLOWS_FACE`, #2176).
             if call.name == crate::known_faces::REMEMBER
                 && person.is_none()
                 && told.0["ok"] == true
@@ -3313,7 +3313,7 @@ fn run_call_routed(
                 crate::reports_stop::ANSWER_WITHIN,
             ),
         ),
-        // A question about a skill on the lamp (`LAMP_SKILL_STATE_TOLD`,
+        // A question about a skill on the lamp (`PAI_SKILL_STATE_TOLD`,
         // #7335): told from the lamp's own records, no skill run.
         Route::UseSkill(_) if crate::skill_about::asked(call).is_some() => (
             crate::skill_about::WHOM,
@@ -3359,7 +3359,7 @@ fn run_call_routed(
                 // Refused by the voice itself, no skill asked: the journal
                 // says so (the reviewer on #1706). A made skill turned off,
                 // which `use_skill` names none of, is its run now
-                // (`LAMP_MADE_SKILL_OFF_SAID`, #7562).
+                // (`PAI_MADE_SKILL_OFF_SAID`, #7562).
                 (Err(told), None) => match crate::made_run::use_skill_off_here(
                     call,
                     request,
@@ -3442,7 +3442,7 @@ fn desk_stop_as_heard(
     let words = crate::stop_scope::heard_words(request, heard);
     let stop = crate::seen_yes::stop_instead(skill, words.as_deref())?;
     eprintln!(
-        "lamp-voice: {} for request {request}: the heard words stop the looking, so {} instead",
+        "pai-voice: {} for request {request}: the heard words stop the looking, so {} instead",
         skill.name, stop.name
     );
     Some(stop)
@@ -3463,7 +3463,7 @@ fn stop_as_heard(directory: &Path, call: &ToolCall, request: u64, heard: bool) -
         words.as_deref(),
     ) {
         Some((scoped, line)) => {
-            eprintln!("lamp-voice: {} for request {request}: {line}", call.name);
+            eprintln!("pai-voice: {} for request {request}: {line}", call.name);
             scoped
         }
         None => call.clone(),
@@ -3471,7 +3471,7 @@ fn stop_as_heard(directory: &Path, call: &ToolCall, request: u64, heard: bool) -
 }
 
 /// The voice marks whether the owner named the skill
-/// ([`spoken_ask`]). `lamp-skills` reads it from the voice's peer alone
+/// ([`spoken_ask`]). `pai-skills` reads it from the voice's peer alone
 /// (its cgroup), never from the call's `args`, which are the model's.
 pub const SPOKEN_ASK: &str = "spoken_ask";
 
@@ -3491,10 +3491,10 @@ pub fn spoken_ask_here(call: &ToolCall) -> Option<bool> {
 }
 
 /// The key the voice adds, the make's name, to a call line to
-/// `lamp-skills` for a model's run of the owner's newest make here, taken as named though the
+/// `pai-skills` for a model's run of the owner's newest make here, taken as named though the
 /// heard words named it in no full call (#10046,
 /// [`crate::just_made::run_named_here`]); its [`SPOKEN_ASK`] stays false.
-/// lamp-skills runs it, but never hands it over as asked aloud, so each
+/// pai-skills runs it, but never hands it over as asked aloud, so each
 /// of its sends keeps its own spoken yes. Read from the voice's peer
 /// alone, never from the call's `args`, and only for a run of the skill it
 /// names.
@@ -3534,7 +3534,7 @@ fn ask_with_context(
         line["requested_audio_context"] = json!(context);
     }
     // Whether the owner named this
-    // skill, for `lamp-skills`, which runs a model's call of a skill's
+    // skill, for `pai-skills`, which runs a model's call of a skill's
     // task only then and can't read the voice's record itself.
     let spoken_ask = spoken_ask_here(call);
     if let Some(spoken_ask) = spoken_ask {
@@ -3804,9 +3804,9 @@ fn fault(tool: &Tool, described: usize) -> String {
 mod tests {
     use super::*;
 
-    /// #10709: the skills' tools file is where lamp-skills says on
+    /// #10709: the skills' tools file is where pai-skills says on
     /// `skills/tools`, in the skills folder; another folder's is never
-    /// read; with nothing said (an older lamp-skills), the folder's own.
+    /// read; with nothing said (an older pai-skills), the folder's own.
     #[test]
     fn the_skills_tools_file_is_where_skills_tools_says() {
         let dir = std::env::temp_dir().join(format!("lv-skills-tools-{}", std::process::id()));
@@ -3851,13 +3851,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Unset, `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` is off; the product unit
+    /// Unset, `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` is off; the product unit
     /// turns it on with the memory stack (#9390).
     #[test]
     fn refused_keep_keeps_exchange_unset_is_off() {
         assert!(
             pai_env::var_os(REFUSED_KEEP_ENVIRONMENT).is_none(),
-            "the test run sets LAMP_REFUSED_KEEP_KEEPS_EXCHANGE"
+            "the test run sets PAI_REFUSED_KEEP_KEEPS_EXCHANGE"
         );
         assert!(!refused_keep_keeps_exchange());
     }
@@ -4215,11 +4215,11 @@ mod tests {
             requested_audio: true,
             exec: None,
             skills: None,
-            memory: Some("/run/lampos-memory/memory.sock".into()),
+            memory: Some("/run/pai-memory/memory.sock".into()),
             clock: true,
             places: true,
             tasks: Some(crate::agent_tasks::Place {
-                directory: "/run/lampos-tasks".into(),
+                directory: "/run/pai-tasks".into(),
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: true,
                 lead_in: true,
@@ -4240,13 +4240,13 @@ mod tests {
             make_skill: false,
             schedule_tools: true,
             schedule_speak: true,
-            who: Some("/run/lampos-eyes/who.sock".into()),
+            who: Some("/run/pai-eyes/who.sock".into()),
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
             remember_speaker: true,
             photo_faces: false,
-            mark: Some("/var/lib/lampos-voice/session".into()),
-            onboarding: Some("/var/lib/lampos-voice/onboarding.json".into()),
+            mark: Some("/var/lib/pai-voice/session".into()),
+            onboarding: Some("/var/lib/pai-voice/onboarding.json".into()),
             reports_stop: true,
             devices: false,
             watch: false,
@@ -4360,7 +4360,7 @@ mod tests {
         }
     }
 
-    /// The reviewer's P1 on #1038: `LAMP_SCHEDULE_SPEAK=skill` is Schedule
+    /// The reviewer's P1 on #1038: `PAI_SCHEDULE_SPEAK=skill` is Schedule
     /// speech on for the parent (`reminders::speaks`), so the provider
     /// worker gets its flag too. The flag came only for `on`, and under
     /// `skill` the worker refused every reminder, so none was said. Exactly
@@ -4439,11 +4439,11 @@ mod tests {
         let mut flags = old.clone();
         flags.extend([
             crate::onboarding::FLAG.into(),
-            "/var/lib/lampos-voice/onboarding.json".into(),
+            "/var/lib/pai-voice/onboarding.json".into(),
         ]);
         let (on, rest) = take(&flags).unwrap();
         assert!(rest.is_empty());
-        let file = PathBuf::from("/var/lib/lampos-voice/onboarding.json");
+        let file = PathBuf::from("/var/lib/pai-voice/onboarding.json");
         assert_eq!(on.onboarding, Some(file.clone()));
         assert_eq!(
             names(&on),
@@ -4520,25 +4520,25 @@ mod tests {
             Some("on"),
             Some(dir.to_str().unwrap()),
             None,
-            Some("/run/lampos-memory/memory.sock"),
+            Some("/run/pai-memory/memory.sock"),
             Some("on"),
             None,
         );
         flags.extend([
             crate::agent_tasks::FLAG.into(),
-            "/run/lampos-tasks".into(),
+            "/run/pai-tasks".into(),
             crate::agent_tasks::TARGET_FLAG.into(),
             "workstation".into(),
         ]);
         flags.extend(schedule_arguments(Some("on"), Some("on")));
         flags.extend([
             crate::known_faces::FLAG.into(),
-            "/run/lampos-eyes/who.sock".into(),
+            "/run/pai-eyes/who.sock".into(),
         ]);
         flags.extend(["--session".into(), "7".into()]);
         let (settings, rest) = take(&flags).unwrap();
         let place = crate::agent_tasks::Place {
-            directory: "/run/lampos-tasks".into(),
+            directory: "/run/pai-tasks".into(),
             target: "workstation".into(),
             who: false,
             lead_in: false,
@@ -4574,14 +4574,14 @@ mod tests {
                 requested_audio: false,
                 exec: Some(dir.clone()),
                 skills: None,
-                memory: Some("/run/lampos-memory/memory.sock".into()),
+                memory: Some("/run/pai-memory/memory.sock".into()),
                 clock: true,
                 places: false,
                 tasks: Some(place.clone()),
                 make_skill: false,
                 schedule_tools: true,
                 schedule_speak: true,
-                who: Some("/run/lampos-eyes/who.sock".into()),
+                who: Some("/run/pai-eyes/who.sock".into()),
                 names_checked: false,
                 remember_speaker: false,
                 photo_faces: false,
@@ -4642,7 +4642,7 @@ mod tests {
             assert!(declared(&settings).iter().all(|tool| tool.name != name));
         }
         assert_eq!(route(&settings, "volume_up"), Route::Executive(dir.clone()));
-        let eyes = PathBuf::from("/run/lampos-eyes/who.sock");
+        let eyes = PathBuf::from("/run/pai-eyes/who.sock");
         for name in [crate::known_faces::REMEMBER, crate::known_faces::FORGET] {
             assert_eq!(
                 route(&settings, name),
@@ -4877,7 +4877,7 @@ mod tests {
         assert_eq!(changed, as_made);
     }
 
-    /// #7335's row: with `LAMP_SKILL_STATE_TOLD`, `make_skill`'s list of
+    /// #7335's row: with `PAI_SKILL_STATE_TOLD`, `make_skill`'s list of
     /// the skills made, run through its route, carries the skills' records
     /// too (here none can be read at the product's place, so the lamp says
     /// it can't check them); off, it is the list alone.
@@ -4909,7 +4909,7 @@ mod tests {
         assert_eq!(without, off);
     }
 
-    /// #7335's row: with `LAMP_SKILL_STATE_TOLD`, `list_reminders`' answer
+    /// #7335's row: with `PAI_SKILL_STATE_TOLD`, `list_reminders`' answer
     /// through the schedule carries the skills' records too, the schedule's
     /// own words kept; off, it is the schedule's answer, byte for byte.
     #[test]
@@ -4943,7 +4943,7 @@ mod tests {
         }
     }
 
-    /// #8182 (gate 1126): with `LAMP_TIMER_ASKS_HOW_LONG`, a timer or
+    /// #8182 (gate 1126): with `PAI_TIMER_ASKS_HOW_LONG`, a timer or
     /// reminder whose heard line gave no length or time is never set from a
     /// length the model chose: the model is told to ask, briefly, and the
     /// schedule is never asked; the second route's at-once line never says
@@ -5223,7 +5223,7 @@ mod tests {
     /// #8475, Heron's P1 on #8550: only the heard words' own call is the
     /// owner's named ask. A model's call is not, even of the very skill the
     /// voice's record names a minute ago, by its tool or through
-    /// `use_skill`: its run goes unmarked, so lamp-services holds its send
+    /// `use_skill`: its run goes unmarked, so pai-services holds its send
     /// for a yes. Fails on the old `spoken_ask`, which also took any call
     /// of a skill the record named within five minutes.
     #[test]
@@ -5288,11 +5288,11 @@ mod tests {
     }
 
     /// #10046 (gap U2): a model's call of the skill the owner just made,
-    /// by its own function or by `use_skill`, goes to lamp-skills with
+    /// by its own function or by `use_skill`, goes to pai-skills with
     /// `just_made`, its `spoken_ask` still false, through the real call
     /// line; before any make, as before. A line with
     /// no owner (a guest, the private room off) is not
-    /// named; with `LAMP_PRIVATE_ROOM` on, whoever speaks is the owner, so
+    /// named; with `PAI_PRIVATE_ROOM` on, whoever speaks is the owner, so
     /// it is; a line not heard never is. Fails with `ask_with_context`'s
     /// `just_made_for` taken out, its `heard` dropped, or its word sent as
     /// `spoken_ask`.
@@ -5796,8 +5796,8 @@ mod tests {
     }
 
     /// A `remember` of `text` asked in heard line `request` (`line`), the
-    /// person's face `seen` saying it or not, with `LAMP_KEEP_QUIETLY` on and
-    /// `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` as `on`: what the model is told,
+    /// person's face `seen` saying it or not, with `PAI_KEEP_QUIETLY` on and
+    /// `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` as `on`: what the model is told,
     /// and whether the exchange is kept out of the journal after.
     fn quiet_keep(request: u64, line: &str, text: &str, seen: bool, on: bool) -> (Value, bool) {
         let name = "Refused Keep Mai";
@@ -5836,7 +5836,7 @@ mod tests {
     /// kept a date quietly on a line the person was not seen saying, the
     /// keep was refused (`keep_quietly::NOT_SEEN`), and its exchange had
     /// been kept out of the journal before the call ran, so the line was
-    /// stored nowhere. With `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE` the exchange
+    /// stored nowhere. With `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` the exchange
     /// is journalled; off, it stays out, as before.
     #[test]
     fn a_quiet_keep_refused_as_not_seen_leaves_its_exchange_in_with_the_switch() {
@@ -6245,7 +6245,7 @@ mod tests {
         let with = Settings {
             decline: true,
             exec: Some(dir.clone()),
-            memory: Some("/run/lampos-memory/memory.sock".into()),
+            memory: Some("/run/pai-memory/memory.sock".into()),
             clock: false,
             ..Default::default()
         };
@@ -6257,7 +6257,7 @@ mod tests {
         for name in ["remember", "recall", "forget"] {
             assert_eq!(
                 route(&with, name),
-                Route::Memory("/run/lampos-memory/memory.sock".into(), None, None, None)
+                Route::Memory("/run/pai-memory/memory.sock".into(), None, None, None)
             );
         }
         assert_eq!(route(&with, "light_on"), Route::Executive(dir.clone()));
@@ -6291,9 +6291,9 @@ mod tests {
         );
         let all = arguments(
             Some("on"),
-            Some("/run/lampos-actions"),
-            Some("/run/lampos-skills"),
-            Some("/run/lampos-memory/memory.sock"),
+            Some("/run/pai-actions"),
+            Some("/run/pai-skills"),
+            Some("/run/pai-memory/memory.sock"),
             None,
             Some("on"),
         );
@@ -6303,11 +6303,11 @@ mod tests {
             [
                 FLAG,
                 ACTIONS_FLAG,
-                "/run/lampos-actions",
+                "/run/pai-actions",
                 SKILLS_FLAG,
-                "/run/lampos-skills",
+                "/run/pai-skills",
                 memory,
-                "/run/lampos-memory/memory.sock"
+                "/run/pai-memory/memory.sock"
             ]
         );
         let mut flags = all.clone();
@@ -6317,9 +6317,9 @@ mod tests {
             settings,
             Settings {
                 decline: true,
-                exec: Some("/run/lampos-actions".into()),
-                skills: Some("/run/lampos-skills".into()),
-                memory: Some("/run/lampos-memory/memory.sock".into()),
+                exec: Some("/run/pai-actions".into()),
+                skills: Some("/run/pai-skills".into()),
+                memory: Some("/run/pai-memory/memory.sock".into()),
                 clock: false,
                 ..Default::default()
             }
@@ -6455,7 +6455,7 @@ mod tests {
 
     #[test]
     fn a_call_goes_to_whoever_runs_it_and_to_nobody_when_that_is_switched_off() {
-        let dir = PathBuf::from("/run/lampos-actions");
+        let dir = PathBuf::from("/run/pai-actions");
         let all = Settings {
             decline: true,
             exec: Some(dir.clone()),
@@ -6488,7 +6488,7 @@ mod tests {
     #[test]
     fn work_for_an_agent_is_declared_and_routed_only_with_its_directory() {
         let place = crate::agent_tasks::Place {
-            directory: "/run/lampos-tasks".into(),
+            directory: "/run/pai-tasks".into(),
             target: "office".into(),
             who: false,
             lead_in: false,
@@ -6530,7 +6530,7 @@ mod tests {
         assert!(declared(&Settings::default()).is_empty());
     }
 
-    /// `lamp_goal` is the voice's own only with `LAMP_VOICE_GOALS=on`: off,
+    /// `lamp_goal` is the voice's own only with `PAI_VOICE_GOALS=on`: off,
     /// an executive's tool of that name is declared and routed as its own
     /// (Reviewer-three's P2 on #9164).
     #[test]
@@ -6598,7 +6598,7 @@ mod tests {
         assert_eq!(route(&on, THE_TIME), Route::Clock);
         // Off, it is nobody's, and never the executive's either.
         let exec = Settings {
-            exec: Some("/run/lampos-actions".into()),
+            exec: Some("/run/pai-actions".into()),
             ..Settings::default()
         };
         assert_eq!(route(&exec, THE_TIME), Route::Nobody);
@@ -6609,7 +6609,7 @@ mod tests {
         assert!(told["now"].is_string() || told["error"].is_string());
     }
 
-    /// #1547, `LAMP_TIME_PLACES`: only with the clock, right after its
+    /// #1547, `PAI_TIME_PLACES`: only with the clock, right after its
     /// flag. With it, the function takes a place and a place this lamp has
     /// no zone for is said to be unknown, never given the lamp's own time;
     /// without it, a place in the call is the lamp's own time as before.
@@ -6680,13 +6680,13 @@ mod tests {
     fn marking_for_review_is_declared_and_routed_only_with_its_flag() {
         let flags = [
             crate::marked::FLAG.to_owned(),
-            "/var/lib/lampOS/voice/sessions/abc".to_owned(),
+            "/var/lib/pai/voice/sessions/abc".to_owned(),
             "rest".to_owned(),
         ];
         let (settings, rest) = take(&flags).unwrap();
         assert_eq!(
             settings.mark.as_deref(),
-            Some(Path::new("/var/lib/lampOS/voice/sessions/abc"))
+            Some(Path::new("/var/lib/pai/voice/sessions/abc"))
         );
         assert_eq!(rest, ["rest"]);
         assert!(take(&[crate::marked::FLAG.to_owned(), "relative".to_owned()]).is_err());
@@ -6700,10 +6700,10 @@ mod tests {
         assert!(names(&Settings::default()).is_empty());
         assert_eq!(
             route(&settings, crate::marked::MARK),
-            Route::Mark("/var/lib/lampOS/voice/sessions/abc".into())
+            Route::Mark("/var/lib/pai/voice/sessions/abc".into())
         );
         let exec = Settings {
-            exec: Some("/run/lampos-actions".into()),
+            exec: Some("/run/pai-actions".into()),
             ..Settings::default()
         };
         assert_eq!(route(&exec, crate::marked::MARK), Route::Nobody);
@@ -6782,7 +6782,7 @@ mod tests {
             decline: true,
             exec: Some(dir.clone()),
             clock: true,
-            memory: Some("/run/lampos-memory/memory.sock".into()),
+            memory: Some("/run/pai-memory/memory.sock".into()),
             ..Default::default()
         };
         (dir, settings)
@@ -6790,7 +6790,7 @@ mod tests {
 
     /// The first builder on #2644: past 32, `use_skill` is a core name and
     /// never the one cut, so `dance` stays reachable through it; with
-    /// `LAMP_REPORTS=on` the cut takes `reports_state` before any of the
+    /// `PAI_REPORTS=on` the cut takes `reports_state` before any of the
     /// lamp's own actions, and `reports_stop` stays.
     #[test]
     fn past_the_bound_use_skill_and_the_lamps_actions_stay() {
@@ -6886,7 +6886,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #10046: with `LAMP_MAKE_STANDING_TOLD` on and `make_skill` declared,
+    /// #10046: with `PAI_MAKE_STANDING_TOLD` on and `make_skill` declared,
     /// `remember` is told a standing ask is `make_skill`'s and
     /// `make_skill` says so, on the second route's bound; with no make, or
     /// off, each is as before.
@@ -6944,7 +6944,7 @@ mod tests {
     }
 
     /// The first builder's condition on #7335: no new function. With
-    /// `LAMP_SKILL_STATE_TOLD` a session's functions are the same by name
+    /// `PAI_SKILL_STATE_TOLD` a session's functions are the same by name
     /// and count, and its setup line is the same, as without it.
     #[test]
     fn a_question_about_a_skill_adds_no_function() {
@@ -6987,7 +6987,7 @@ mod tests {
         let said = crate::session_tools::setup_line(&off, &settings);
         assert!(
             said.ends_with(
-                "; skills not given: show_verdict (past 32: LAMP_USE_SKILL=on reaches them)"
+                "; skills not given: show_verdict (past 32: PAI_USE_SKILL=on reaches them)"
             ),
             "{said}"
         );
@@ -7103,7 +7103,7 @@ mod tests {
     fn the_chat_route_keeps_every_action_past_lives_bound() {
         let (_dir, mut settings) = many_skills("chat-own-bound");
         settings.reports_stop = true;
-        settings.who = Some("/run/lampos-eyes/who.sock".into());
+        settings.who = Some("/run/pai-eyes/who.sock".into());
         let names =
             |tools: Vec<Tool>| -> Vec<String> { tools.into_iter().map(|tool| tool.name).collect() };
         let live = names(core_tools(&settings));
@@ -7123,7 +7123,7 @@ mod tests {
 
     /// #2826: on lamp-9adf (stable 10441), with installable skills added,
     /// the chat route was past its 48 and left out `the_time`,
-    /// `reports_state` and `fetch_page`. With `LAMP_USE_SKILL=on` the skills
+    /// `reports_state` and `fetch_page`. With `PAI_USE_SKILL=on` the skills
     /// are one function however many are installed, so the chat request
     /// keeps every one of the lamp's own and the route's, under its bound,
     /// and `use_skill` still names every skill.
@@ -7218,7 +7218,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// The reviewer's P3 on #1906: `LAMP_REPORTS=on` declares two more,
+    /// The reviewer's P3 on #1906: `PAI_REPORTS=on` declares two more,
     /// `reports_stop` and `reports_state`, before the executive's and the
     /// skills'; past 32 the cut is `reports_state`, then the last skills'
     /// functions, and the setup line names the skills'.
@@ -7254,7 +7254,7 @@ mod tests {
         let said = crate::session_tools::setup_line(&on, &settings);
         assert!(
             said.ends_with(
-                "; skills not given: check_my_work, show_verdict (past 32: LAMP_USE_SKILL=on reaches them)"
+                "; skills not given: check_my_work, show_verdict (past 32: PAI_USE_SKILL=on reaches them)"
             ),
             "{said}"
         );
@@ -7275,7 +7275,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// #1880 on the second route (`LAMP_VOICE_ROUTE=second`), whose runner
+    /// #1880 on the second route (`PAI_VOICE_ROUTE=second`), whose runner
     /// is [`answer`]: `reports_state` is answered there at once, from the
     /// bus's state, as on the Live route, and only for its own call; off,
     /// it is nobody's. Asked by a text, it is answered the same.
@@ -7307,7 +7307,7 @@ mod tests {
     }
 
     /// #3748: `go_to_sleep` is declared and routed only with
-    /// `LAMP_SLEEP_ASKED=on`, its flag is taken last, and it is answered at
+    /// `PAI_SLEEP_ASKED=on`, its flag is taken last, and it is answered at
     /// once with the line to say, or not now for a request begun while
     /// onboarding was under way, on either route.
     #[test]
@@ -7390,7 +7390,7 @@ mod tests {
     }
 
     /// The first builder on #7506: with the
-    /// voice's own offer off (`LAMP_SEEN_VOICE_OFFER` unset, as in the
+    /// voice's own offer off (`PAI_SEEN_VOICE_OFFER` unset, as in the
     /// product), no request is offered `offer_desk_noticing` and a call of
     /// it is nobody's, while the start (anyone's spoken ask, the owner's
     /// call on #7767) and "stop looking" are declared and routed as ever.
@@ -7626,7 +7626,7 @@ mod tests {
 
     /// #7448: a call starts a said start when it calls a skill whose card
     /// is a said start's ([`crate::made_skill::is_said`]), itself or through
-    /// `use_skill`, with `LAMP_MADE_SKILL_SAID` on; never another skill, a
+    /// `use_skill`, with `PAI_MADE_SKILL_SAID` on; never another skill, a
     /// question about one, or with the switch off.
     #[test]
     fn a_said_start_is_found_by_its_card_itself_or_through_use_skill() {
@@ -7682,7 +7682,7 @@ mod tests {
     /// `use_skill` carries no "already ran" note, and a second look in the
     /// same request runs: on the cascade's path ([`answer`]) as on the Live
     /// worker's ([`run_call`]). `dance`, with no search, is still told it
-    /// ran; lamp-skills' refusal of a run under way is not.
+    /// ran; pai-skills' refusal of a run under way is not.
     #[test]
     fn a_search_skill_through_use_skill_is_not_told_it_already_ran() {
         let dir = schedule_directory("ls");
@@ -7751,7 +7751,7 @@ mod tests {
         );
         served.join().unwrap();
         std::fs::remove_file(dir.join(CALL_SOCKET)).unwrap();
-        // lamp-skills' refusal while its run is under way, as its socket
+        // pai-skills' refusal while its run is under way, as its socket
         // writes it: no note on it.
         let served = executive(
             &dir,
@@ -8019,7 +8019,7 @@ mod tests {
         assert!(is_skills(&settings, &route(&settings, "check_my_work")));
         assert!(!is_skills(&settings, &route(&settings, "light_on")));
         // Their own folder live (its socket there): the old one, with the
-        // catalog an older lamp-skills left and its dead socket, is not read
+        // catalog an older pai-skills left and its dead socket, is not read
         // (the reviewer on #1656); a call of a name only it gave goes to the
         // executive, which refuses it.
         let live = std::os::unix::net::UnixListener::bind(own.join(CALL_SOCKET)).unwrap();
@@ -8246,7 +8246,7 @@ mod tests {
         assert_eq!(asked["person"], json!(ann), "{asked}");
     }
 
-    /// `LAMP_PERSON_SCOPE_ONE_FACE` (option 2 of reviewer-three's P1 on
+    /// `PAI_PERSON_SCOPE_ONE_FACE` (option 2 of reviewer-three's P1 on
     /// #4584): on a line Ann's only by her face the one face in view, her
     /// `remember` is asked in her scope; a recall is asked in the room's,
     /// never hers. A forget is asked of no memory, hers or the room's
@@ -8603,7 +8603,7 @@ mod tests {
     /// #5627 (from Thirteen's read of #5608): a forget that names what
     /// (`about`) or which (`source_id`) on a line someone's only by the
     /// one-face rule, mouth unseen, is asked of no memory with only
-    /// `LAMP_PERSON_SCOPE_ONE_FACE` on: one known face counts for saving
+    /// `PAI_PERSON_SCOPE_ONE_FACE` on: one known face counts for saving
     /// and recall, never for forgetting, until the mouth is seen (the memory
     /// owner, 16:49 on #5385). The same for a room's line whose face was
     /// named late by the rule. A person's own line, the mouth seen, still
@@ -8613,7 +8613,7 @@ mod tests {
     /// is narrowed before it runs (another face or voice), nothing reaches
     /// the memory: it is kept, never forgotten in the room's scope.
     /// #8570 S1a: a one-face keep's mark keeps the kept id the memory told
-    /// (`LAMP_MEMORY_REPLACES`), and the second route's peek at it
+    /// (`PAI_MEMORY_REPLACES`), and the second route's peek at it
     /// ([`one_face_just_kept_id`]) takes nothing: the next request, the same
     /// session and person, finds it again, and so does the provider route's
     /// [`one_face_just_kept`]. A later request of theirs finds it too;
@@ -8649,9 +8649,9 @@ mod tests {
         let _ = one_face_just_kept(key(8_570_101), &ann);
     }
 
-    /// #8570 S1a, with `LAMP_ONE_FACE_FORGETS_ON_YES` on: the provider
+    /// #8570 S1a, with `PAI_ONE_FACE_FORGETS_ON_YES` on: the provider
     /// route has no hold, so a bare forget right after their one-face keep
-    /// on a `LAMP_PERSON_SCOPE_ONE_FACE_READS` line is still refused there
+    /// on a `PAI_PERSON_SCOPE_ONE_FACE_READS` line is still refused there
     /// as before (`second_provider::ONE_FACE_FORGET`), asked of no memory;
     /// the kept id it is about stays for the second route, which holds it
     /// for their yes (`second_provider::hold_on_face_yes`).
@@ -8706,7 +8706,7 @@ mod tests {
         std::fs::remove_file(socket).unwrap();
     }
 
-    /// #8570 S1b, with `LAMP_ONE_FACE_FORGETS_ON_YES` on: on a line theirs
+    /// #8570 S1b, with `PAI_ONE_FACE_FORGETS_ON_YES` on: on a line theirs
     /// by one face, a correction (`replaces`) their yes agreed to
     /// (`ScopeLease::mark_held_yes`, the second route's held run) reaches
     /// the memory in their scope; a plain one, or one of another id, is
@@ -8801,7 +8801,7 @@ mod tests {
     }
 
     /// The memory owner's call of 30 Nov on #8654 ("keep it simple, single
-    /// user experience"), with `LAMP_ONE_FACE_FORGETS_ON_YES` on: a forget
+    /// user experience"), with `PAI_ONE_FACE_FORGETS_ON_YES` on: a forget
     /// held on a line theirs by sight (the model's own call, bare or by
     /// what) whose yes comes on a line theirs by one face is marked by the
     /// held run (`ScopeLease::mark_held_yes`) and reaches the memory there;
@@ -8933,7 +8933,7 @@ mod tests {
     }
 
     /// `forget` with `args` run on heard line `request` ("Yes.") by Nell's
-    /// lease, her face alone in view, `LAMP_ONE_FACE_FORGETS_ON_YES` on and
+    /// lease, her face alone in view, `PAI_ONE_FACE_FORGETS_ON_YES` on and
     /// the held run's mark `held` (`ScopeLease::mark_held_yes`): what the
     /// model is told, and what the memory was asked.
     fn held_forget_on_yes(request: u64, held: Option<Value>, args: Value) -> (Value, Vec<Value>) {
@@ -8990,7 +8990,7 @@ mod tests {
     /// in a child process of its own (the Days client is once per process).
     #[test]
     fn a_held_named_forget_run_on_a_heard_yes_keeps_its_about() {
-        const CHILD: &str = "LAMP_TEST_8654_HELD_NAMED_FORGET";
+        const CHILD: &str = "PAI_TEST_8654_HELD_NAMED_FORGET";
         const NAME: &str = "tools::tests::a_held_named_forget_run_on_a_heard_yes_keeps_its_about";
         if std::env::var(CHILD).is_err() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -9325,7 +9325,7 @@ mod tests {
     }
 
     /// Set by [`agreed_days_child`] for the test its child process runs.
-    const AGREED_DAYS_CHILD: &str = "LAMP_VOICE_TEST_AGREED_DAYS_CHILD";
+    const AGREED_DAYS_CHILD: &str = "PAI_VOICE_TEST_AGREED_DAYS_CHILD";
 
     /// The agreed forget by id runs as `forget {id}` only with the Days
     /// memory and forget-all on, as in the product; without
@@ -9682,7 +9682,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_OWNER_AWAY_KEEP` (#9374, Seventh's P2s on #9382): on a room's
+    /// `PAI_OWNER_AWAY_KEEP` (#9374, Seventh's P2s on #9382): on a room's
     /// line kept for the owner away, the memory route
     /// (`ScopeLease::keeps_for`) asks the owner's scope for a plain keep, and
     /// asks no memory for a correction, a forget by what or which, or a bare
@@ -10115,7 +10115,7 @@ mod tests {
         let tools: Vec<Value> = crate::services::NAMES
             .iter()
             .map(|name| {
-                json!({"name":name,"description":"From lamp-services.",
+                json!({"name":name,"description":"From pai-services.",
                     "parameters":{"type":"object","properties":{"service":{"type":"string"},"said":{"type":"string"}}}})
             })
             .chain([json!({"name":"service_delete","description":"Not the voice's."})])
@@ -10228,7 +10228,7 @@ mod tests {
         }
     }
 
-    /// Tracker row C132: with `LAMP_SERVICE_READ_IDS_KEPT` on, a calendar
+    /// Tracker row C132: with `PAI_SERVICE_READ_IDS_KEPT` on, a calendar
     /// read keeps its events' ids for the asker's next request, but a write
     /// in the read's own request is still refused by the after-read rule,
     /// exactly as with it off, and the service is never asked for it.
@@ -10334,7 +10334,7 @@ mod tests {
         for tool in &tools {
             assert!(tool.description.contains("quoted data"), "{}", tool.name);
             assert!(tool.description.contains("one-time code"), "{}", tool.name);
-            assert!(tool.description.ends_with("From lamp-services."));
+            assert!(tool.description.ends_with("From pai-services."));
             assert_eq!(
                 tool.parameters.as_ref().unwrap()["properties"]
                     .get("said")
@@ -10504,7 +10504,7 @@ mod tests {
     #[test]
     fn a_make_is_told_make_skills_only_while_make_skill_is_declared() {
         let place = crate::agent_tasks::Place {
-            directory: "/run/lampos-tasks".into(),
+            directory: "/run/pai-tasks".into(),
             target: "workstation".into(),
             who: false,
             lead_in: false,

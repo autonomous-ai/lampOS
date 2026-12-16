@@ -3,19 +3,19 @@
 //! without either sitting in `WORK`, which every agent in the gateway can
 //! read and write (they all share `lampos` and the gateway's mounts).
 //!
-//! - **The launcher** ([`LAUNCHER`]): a byte copy of lamp-tasks that
+//! - **The launcher** ([`LAUNCHER`]): a byte copy of pai-tasks that
 //!   lamp-update installs root-owned (0755), the one path OpenClaw's exec
-//!   allow-list holds. Invoked as [`NAME`] (its file name, or `lamp-tasks
+//!   allow-list holds. Invoked as [`NAME`] (its file name, or `pai-tasks
 //!   skill-start`), it is [`launcher_main`]: `skill-start <run-id>`.
-//! - **The socket** ([`START_SOCKET`], 0600, in [`START_DIR`]): lamp-tasks'
+//! - **The socket** ([`START_SOCKET`], 0600, in [`START_DIR`]): pai-tasks'
 //!   [`Server`]. The folder is made by systemd as the OpenClaw gateway
 //!   unit's `RuntimeDirectory` (0755, `lampos`'s,
 //!   `RuntimeDirectoryPreserve=yes`, so kept until reboot), installed by
 //!   lamp-update's one-shot (#7135); OpenClaw's namespace binds it
 //!   read-only, and each run's fence hides it ([`crate::gateway::HIDDEN`]).
-//!   lamp-tasks never makes or removes it. The talk, in order:
+//!   pai-tasks never makes or removes it. The talk, in order:
 //!   1. The launcher sends `<run-id>\n` with its credentials
-//!      (`SCM_CREDENTIALS`; the socket has `SO_PASSCRED`). lamp-tasks reads
+//!      (`SCM_CREDENTIALS`; the socket has `SO_PASSCRED`). pai-tasks reads
 //!      it, then checks: the uid (`SO_PEERCRED`, its own), that the line came
 //!      from the connecting pid itself (not a child that kept the socket),
 //!      and that pid now ([`peer_may`]): its program is [`LAUNCHER`], that
@@ -27,7 +27,7 @@
 //!   2. The launcher makes itself non-dumpable (`PR_SET_DUMPABLE` 0: no
 //!      process of its uid can ptrace it from then on, or read its
 //!      `/proc` files, which is why the checks of 1 come first) and sends
-//!      `ready <nonce>` ([`READY`]), with its credentials again. lamp-tasks
+//!      `ready <nonce>` ([`READY`]), with its credentials again. pai-tasks
 //!      checks the nonce is exactly the one it gave (bytes queued before the
 //!      launcher was exec'd cannot hold it), that the line came from the
 //!      same pid, that the pid is non-dumpable (its `/proc`
@@ -40,16 +40,16 @@
 //!   run's `start` did, the token on fd 3 through a pipe (never an argument
 //!   or the environment), the socket kept open as fd 4. Just before the
 //!   script is exec'd, the fence writes [`STARTED`] to fd 4 and closes it;
-//!   lamp-tasks reads it on that connection ([`Live::ran`]).
+//!   pai-tasks reads it on that connection ([`Live::ran`]).
 //! - **A run granted `net`** (#7742, with
-//!   `crate::skill_task::GATEWAY_NET_SWITCH` on): lamp-tasks makes the
+//!   `crate::skill_task::GATEWAY_NET_SWITCH` on): pai-tasks makes the
 //!   run's own egress socket (`crate::egress`, `skill-<run id>.sock`)
 //!   before Harness is asked, names it in the grant and sends an `O_PATH`
 //!   descriptor of that socket alone with the grant's line (`SCM_RIGHTS`;
-//!   the gateway sees no `/run/lampos-tasks`). The launcher refuses a
+//!   the gateway sees no `/run/pai-tasks`). The launcher refuses a
 //!   grant naming one with no descriptor, puts it on [`EGRESS_FD`], and the
 //!   fence (`crate::gateway::FENCE_NET_EDITS`) brings up `lo` in the run's
-//!   own network, starts `lamp-tasks net-relay --egress /proc/self/fd/5`
+//!   own network, starts `pai-tasks net-relay --egress /proc/self/fd/5`
 //!   as the caller's ids, waits for its `ready`, closes fd 5 and only then
 //!   says [`STARTED`] and runs the script with the proxy in its
 //!   environment. The socket goes when the run ends, the relay and the
@@ -77,21 +77,21 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-/// The launcher's one path: a root-owned byte copy of lamp-tasks, written
+/// The launcher's one path: a root-owned byte copy of pai-tasks, written
 /// by lamp-update, the exact entry in OpenClaw's exec allow-list.
-pub const LAUNCHER: &str = "/usr/local/lib/lampos/skill-start";
-/// The name lamp-tasks acts as the launcher by: its file's name, or its
+pub const LAUNCHER: &str = "/usr/local/lib/pai/skill-start";
+/// The name pai-tasks acts as the launcher by: its file's name, or its
 /// first argument.
 pub const NAME: &str = "skill-start";
 /// The launcher socket's folder: the OpenClaw gateway unit's
 /// `RuntimeDirectory` (0755, `lampos`'s, kept until reboot), outside
-/// lamp-tasks' own runtime folder, which systemd wipes at each stop.
-pub const START_DIR: &str = "/run/lampos-skill-start";
+/// pai-tasks' own runtime folder, which systemd wipes at each stop.
+pub const START_DIR: &str = "/run/pai-skill-start";
 /// The launcher socket, 0600, in [`START_DIR`].
-pub const START_SOCKET: &str = "/run/lampos-skill-start/start.sock";
+pub const START_SOCKET: &str = "/run/pai-skill-start/start.sock";
 /// The line the fence writes to fd 4 just before the script is exec'd.
 pub const STARTED: &str = "started";
-/// lamp-tasks' line after the launcher's id and its image were checked,
+/// pai-tasks' line after the launcher's id and its image were checked,
 /// sent as `checked <nonce>`: [`NONCE_HEX`] lowercase hex of fresh random
 /// bytes, new for each connection.
 pub const CHECKED: &str = "checked";
@@ -104,11 +104,11 @@ pub const NONCE_HEX: usize = 16;
 const CHECKED_SPACE: &str = "checked ";
 /// The refusal of bytes already queued after the run id, before [`CHECKED`].
 const QUEUED: &str = "bytes were queued after the run id before it was checked";
-/// How long the launcher's id, and lamp-tasks' answer, may take.
+/// How long the launcher's id, and pai-tasks' answer, may take.
 pub const LINE_WITHIN: Duration = Duration::from_secs(5);
 /// How long after a claim the fence may take to say [`STARTED`].
 pub const STARTED_WITHIN: Duration = Duration::from_secs(60);
-/// The longest run id taken (lamp-control's own bound).
+/// The longest run id taken (pai-control's own bound).
 const MOST_ID_BYTES: usize = 64;
 /// The longest answer the launcher reads.
 const MOST_ANSWER_BYTES: usize = 64 * 1024;
@@ -122,11 +122,11 @@ const ACCEPT_TICK: Duration = Duration::from_millis(20);
 pub const BIND_AGAIN: Duration = Duration::from_secs(2);
 
 /// What a claimed run's launcher is given, one JSON line: its script and
-/// interpreter, its skill's folder, its run's folder, lamp-control's
+/// interpreter, its skill's folder, its run's folder, pai-control's
 /// socket, the SDK's path and the run's token; for a run granted `net`
 /// (#7742, [`crate::skill_task::GATEWAY_NET_SWITCH`]) its egress socket
-/// too, which the launcher can't open (`/run/lampos-tasks` is hidden from
-/// the gateway): the line names it, and lamp-tasks sends it with that line
+/// too, which the launcher can't open (`/run/pai-tasks` is hidden from
+/// the gateway): the line names it, and pai-tasks sends it with that line
 /// as an `O_PATH` descriptor ([`EGRESS_FD`]). With no egress the field is
 /// left out, so the line is as before for every other run.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,7 +183,7 @@ struct Entry {
     refused: Option<String>,
 }
 
-/// The live gateway runs of this lamp-tasks, by id: each claimed at most
+/// The live gateway runs of this pai-tasks, by id: each claimed at most
 /// once, and gone at its run's end ([`Live`]'s drop).
 #[derive(Clone, Default)]
 pub struct Starts(Arc<Mutex<HashMap<String, Entry>>>);
@@ -265,7 +265,7 @@ impl Starts {
             entry.started = true;
             if entry.grant.egress.is_some() {
                 eprintln!(
-                    "[lamp-tasks] skill start: run {id}'s egress ready in its fence: {} ms after the run's start, {} ms after its claim",
+                    "[pai-tasks] skill start: run {id}'s egress ready in its fence: {} ms after the run's start, {} ms after its claim",
                     entry.opened.elapsed().as_millis(),
                     entry.claimed_at.map_or(0, |at| at.elapsed().as_millis())
                 );
@@ -371,7 +371,7 @@ pub trait Peers: Send + Sync {
     /// Not the `/proc/<pid>` folder, which the kernel leaves at the euid
     /// whatever the dumpable flag.
     fn proc_owner(&self, pid: u32) -> io::Result<u32>;
-    /// `None` when `pid` is in lamp-tasks' own user namespace; else the
+    /// `None` when `pid` is in pai-tasks' own user namespace; else the
     /// uid that namespace's root is outside it (`/proc/<pid>/uid_map`'s
     /// `0 <outer> …` line), as in OpenClaw's gateway (`unshare
     /// --map-root-user`, #7133). Not readable: taken as the same namespace.
@@ -499,7 +499,7 @@ fn pass_creds(_: impl AsFd) -> io::Result<()> {
 }
 
 /// One line sent with this process's own credentials (`SCM_CREDENTIALS`):
-/// the kernel checks they are the sender's, so lamp-tasks knows which pid
+/// the kernel checks they are the sender's, so pai-tasks knows which pid
 /// sent it.
 #[cfg(target_os = "linux")]
 fn send_line(stream: &UnixStream, line: &str) -> io::Result<()> {
@@ -569,7 +569,7 @@ fn untraced(peers: &dyn Peers, pid: u32) -> Result<(), String> {
 }
 
 /// After [`READY`]: `pid` is non-dumpable (its `/proc/<pid>/status` is
-/// root's, so no process of lamp-tasks' uid can attach to it any more, and
+/// root's, so no process of pai-tasks' uid can attach to it any more, and
 /// it has not exec'd since, which would make it dumpable again) and still
 /// untraced.
 ///
@@ -619,7 +619,7 @@ pub fn sets_ld<'a>(names: impl IntoIterator<Item = &'a [u8]>) -> bool {
 }
 
 /// Folders an executable mapping is never taken from: writable by
-/// lamp-tasks' user or by anyone.
+/// pai-tasks' user or by anyone.
 const UNTRUSTED: [&str; 5] = ["/var", "/tmp", "/run", "/home", "/dev/shm"];
 
 /// Whether every executable mapping in `maps` (`/proc/<pid>/maps`' text)
@@ -693,7 +693,7 @@ pub fn peer_of(peers: &dyn Peers, stream: &UnixStream, own_uid: u32) -> Result<P
         .peer(stream)
         .ok_or("the caller is not known to the kernel")?;
     if peer.uid != own_uid {
-        return Err("the caller is not lamp-tasks' own user".into());
+        return Err("the caller is not pai-tasks' own user".into());
     }
     Ok(peer)
 }
@@ -738,7 +738,7 @@ pub fn peer_may(peers: &dyn Peers, pid: u32, launcher: &Path) -> Result<(), Stri
     untraced(peers, pid)
 }
 
-/// lamp-tasks' side of the launcher: [`START_SOCKET`] served.
+/// pai-tasks' side of the launcher: [`START_SOCKET`] served.
 pub struct Server {
     pub socket: PathBuf,
     pub starts: Starts,
@@ -765,7 +765,7 @@ impl Server {
     /// Served on a thread of its own until `stop`: the socket bound
     /// ([`bind`]) as soon as its folder is there, tried again every
     /// [`BIND_AGAIN`] until then (the Reviewer-lead's boot-order P2 on
-    /// #7133: lamp-tasks may start before the gateway's unit makes the
+    /// #7133: pai-tasks may start before the gateway's unit makes the
     /// folder, at a boot or when the switch is turned on while it runs),
     /// and bound again when the socket is gone (the folder taken out and
     /// made again). One journal line a change, never one a try. Removed at
@@ -837,7 +837,7 @@ impl Server {
                 }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(error) => {
-                    eprintln!("[lamp-tasks] skill start: accept: {error}");
+                    eprintln!("[pai-tasks] skill start: accept: {error}");
                     std::thread::sleep(ACCEPT_TICK);
                     continue;
                 }
@@ -876,7 +876,7 @@ impl Server {
         let peer = match peer_of(peers, &stream, self.own_uid) {
             Ok(peer) => peer,
             Err(why) => {
-                eprintln!("[lamp-tasks] skill start: refused a caller: {why}");
+                eprintln!("[pai-tasks] skill start: refused a caller: {why}");
                 return;
             }
         };
@@ -888,7 +888,7 @@ impl Server {
         };
         // From here a live run's id is known: any refusal ends its start.
         let silent = |why: &str| {
-            eprintln!("[lamp-tasks] skill start: refused a caller: {why}");
+            eprintln!("[pai-tasks] skill start: refused a caller: {why}");
             if plain_id(&id) {
                 self.starts.refuse(&id, why);
             }
@@ -907,7 +907,7 @@ impl Server {
             return answer(&error_line("no live skill run of this lamp has that id"));
         }
         if let Some(why) = self.starts.refused(&id) {
-            eprintln!("[lamp-tasks] skill start: run {id} was refused already: {why}");
+            eprintln!("[pai-tasks] skill start: run {id} was refused already: {why}");
             return answer(&error_line("that run's start was refused already"));
         }
         // Nothing may be queued after the id yet: a ready sent before
@@ -936,7 +936,7 @@ impl Server {
             Ok(grant) => grant,
             Err(why) => {
                 self.starts.refuse(&id, &why);
-                eprintln!("[lamp-tasks] skill start: refused: {why}");
+                eprintln!("[pai-tasks] skill start: refused: {why}");
                 return answer(&error_line(&why));
             }
         };
@@ -947,7 +947,7 @@ impl Server {
         };
         // A run granted `net` (#7742): its own egress socket goes with the
         // line as an `O_PATH` descriptor of that socket alone; the gateway
-        // the launcher runs in sees no `/run/lampos-tasks`.
+        // the launcher runs in sees no `/run/pai-tasks`.
         let egress = match grant.egress.as_deref().map(egress_fd).transpose() {
             Ok(egress) => egress,
             Err(error) => {
@@ -960,7 +960,7 @@ impl Server {
             }
         };
         eprintln!(
-            "[lamp-tasks] skill start: run {id} claimed by the launcher (pid {}){}",
+            "[pai-tasks] skill start: run {id} claimed by the launcher (pid {}){}",
             peer.pid,
             if egress.is_some() {
                 ", its egress socket sent with its start"
@@ -977,9 +977,9 @@ impl Server {
             && read_line(&stream, STARTED.len()).is_ok_and(|line| line == STARTED)
         {
             self.starts.started(&id);
-            eprintln!("[lamp-tasks] skill start: run {id}'s script started");
+            eprintln!("[pai-tasks] skill start: run {id}'s script started");
         } else {
-            eprintln!("[lamp-tasks] skill start: run {id}'s fence never said it started");
+            eprintln!("[pai-tasks] skill start: run {id}'s fence never said it started");
         }
     }
 }
@@ -1005,7 +1005,7 @@ fn nonce() -> io::Result<String> {
 
 /// An answer of refusal: `{"error":"<why>"}`.
 fn error_line(why: &str) -> String {
-    eprintln!("[lamp-tasks] skill start: refused: {why}");
+    eprintln!("[pai-tasks] skill start: refused: {why}");
     serde_json::json!({ "error": why }).to_string()
 }
 
@@ -1164,7 +1164,7 @@ impl Drop for Bound {
 /// `socket` bound 0600 in its folder, which lamp-update makes: taken only
 /// when it is a real folder of `own_uid`'s that neither group nor others
 /// may write, never made, changed or removed here (missing, nothing is
-/// served). A socket of `own_uid`'s left there by an earlier lamp-tasks is
+/// served). A socket of `own_uid`'s left there by an earlier pai-tasks is
 /// removed first; anything else there is refused.
 pub fn bind(socket: &Path, own_uid: u32) -> io::Result<(UnixListener, Bound)> {
     let refused = |why: &str| io::Error::new(io::ErrorKind::InvalidInput, why.to_owned());
@@ -1175,7 +1175,7 @@ pub fn bind(socket: &Path, own_uid: u32) -> io::Result<(UnixListener, Bound)> {
         Ok(meta) => {
             if !meta.is_dir() || meta.uid() != own_uid || meta.mode() & 0o022 != 0 {
                 return Err(refused(
-                    "the launcher socket's folder is not lamp-tasks' own, or others may write it",
+                    "the launcher socket's folder is not pai-tasks' own, or others may write it",
                 ));
             }
         }
@@ -1218,11 +1218,11 @@ pub fn bind(socket: &Path, own_uid: u32) -> io::Result<(UnixListener, Bound)> {
 
 /// Whether this process's own program is the launcher ([`LAUNCHER`]), by
 /// `/proc/self/exe` resolved: then it is the launcher whatever its
-/// arguments, never lamp-tasks' own commands.
+/// arguments, never pai-tasks' own commands.
 ///
 /// On Linux it fails closed: a program whose own file can't be read is
 /// taken as the launcher (which then refuses or asks for one run only), so
-/// the launcher's copy never falls back to lamp-tasks' commands.
+/// the launcher's copy never falls back to pai-tasks' commands.
 pub fn exe_is_launcher() -> bool {
     is_launcher_exe(std::fs::canonicalize("/proc/self/exe").ok().as_deref())
 }
@@ -1247,7 +1247,7 @@ pub fn launcher_args(exe_is_launcher: bool, argv: &[OsString]) -> Option<Vec<OsS
 }
 
 /// The launcher's own checks, before it connects anywhere: exactly one
-/// argument, a run id as lamp-tasks makes them
+/// argument, a run id as pai-tasks makes them
 /// ([`crate::skill_task::made_run_id`]), and no `LD_` variable among the
 /// names of its environment (`env`). The run id, or why not.
 pub fn launcher_refusal<'a>(
@@ -1261,7 +1261,7 @@ pub fn launcher_refusal<'a>(
         .to_str()
         .filter(|id| id.len() <= MOST_ID_BYTES && crate::skill_task::made_run_id(id))
     else {
-        return Err("the run id is not one lamp-tasks makes".into());
+        return Err("the run id is not one pai-tasks makes".into());
     };
     if sets_ld(env) {
         return Err("refused: an LD_ variable is set".into());
@@ -1281,7 +1281,7 @@ pub fn invoked_as_launcher(argv: &[OsString]) -> Option<Vec<OsString>> {
         .then(|| argv[2..].to_vec())
 }
 
-/// lamp-tasks' answer read: the grant, or its error's words.
+/// pai-tasks' answer read: the grant, or its error's words.
 pub fn parse_answer(line: &str) -> Result<Grant, String> {
     if let Ok(serde_json::Value::Object(object)) = serde_json::from_str(line)
         && let Some(serde_json::Value::String(why)) = object.get("error")
@@ -1289,11 +1289,11 @@ pub fn parse_answer(line: &str) -> Result<Grant, String> {
         return Err(why.clone());
     }
     serde_json::from_str::<Grant>(line)
-        .map_err(|_| "lamp-tasks' answer was not a run's start".into())
+        .map_err(|_| "pai-tasks' answer was not a run's start".into())
 }
 
 /// The launcher: `skill-start <run-id>`. Refused (exit 2) before it
-/// connects anywhere by [`launcher_refusal`]; else asks lamp-tasks for the
+/// connects anywhere by [`launcher_refusal`]; else asks pai-tasks for the
 /// run's start over [`START_SOCKET`] ([`ask`]; exit 2 when it can't be made
 /// non-dumpable), then becomes the run's fence. Returns only with its exit
 /// status and why it did not.
@@ -1329,13 +1329,13 @@ pub fn ask_for(
     undumpable: impl FnOnce() -> io::Result<()>,
 ) -> Result<(Grant, Option<OwnedFd>), (i32, String)> {
     let refused = |why: String| (1, format!("the run's start was refused: {why}"));
-    send_line(stream, id).map_err(|_| (1, "lamp-tasks was not asked".to_owned()))?;
+    send_line(stream, id).map_err(|_| (1, "pai-tasks was not asked".to_owned()))?;
     let nonce = match read_line(stream, MOST_ANSWER_BYTES) {
         Ok(line) => match line.strip_prefix(CHECKED_SPACE) {
             Some(nonce) if !nonce.is_empty() => nonce.to_owned(),
             _ => return Err(refused(parse_answer(&line).err().unwrap_or_default())),
         },
-        Err(_) => return Err(refused("lamp-tasks did not answer".into())),
+        Err(_) => return Err(refused("pai-tasks did not answer".into())),
     };
     undumpable().map_err(|error| {
         (
@@ -1344,9 +1344,9 @@ pub fn ask_for(
         )
     })?;
     send_line(stream, &format!("{READY} {nonce}"))
-        .map_err(|_| (1, "lamp-tasks was not told ready".to_owned()))?;
+        .map_err(|_| (1, "pai-tasks was not told ready".to_owned()))?;
     let (line, egress) = read_line_fd(stream, MOST_ANSWER_BYTES)
-        .map_err(|_| refused("lamp-tasks did not answer".to_owned()))?;
+        .map_err(|_| refused("pai-tasks did not answer".to_owned()))?;
     let grant = parse_answer(&line).map_err(refused)?;
     match (grant.egress.is_some(), egress) {
         (true, None) => Err(refused(
@@ -1359,7 +1359,7 @@ pub fn ask_for(
     }
 }
 
-/// The launcher past its own checks: lamp-tasks asked for run `id`.
+/// The launcher past its own checks: pai-tasks asked for run `id`.
 fn launch(id: &str) -> (i32, String) {
     // Fds 0-2 held, so the fence's fds land at 3 and 4.
     while let Ok(null) = std::fs::File::open("/dev/null") {
@@ -1373,14 +1373,14 @@ fn launch(id: &str) -> (i32, String) {
         Err(error) => {
             return (
                 1,
-                format!("lamp-tasks can't be reached on {START_SOCKET}: {error}"),
+                format!("pai-tasks can't be reached on {START_SOCKET}: {error}"),
             );
         }
     };
     if stream.set_read_timeout(Some(LINE_WITHIN)).is_err()
         || stream.set_write_timeout(Some(LINE_WITHIN)).is_err()
     {
-        return (1, "lamp-tasks was not asked".into());
+        return (1, "pai-tasks was not asked".into());
     }
     let (grant, egress) = match ask_for(&stream, id, undumpable) {
         Ok(asked) => asked,
@@ -1513,12 +1513,12 @@ mod tests {
 
     fn grant() -> Grant {
         Grant {
-            script: "/var/lib/lampOS/skills/photo-booth/scripts/main.py".into(),
+            script: "/var/lib/pai/skills/photo-booth/scripts/main.py".into(),
             interpreter: "python3".into(),
-            skill: "/var/lib/lampOS/skills/photo-booth".into(),
-            run: "/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-task-1".into(),
-            socket: "/run/lampos-control/control.sock".into(),
-            pythonpath: "/opt/lampOS/sdk".into(),
+            skill: "/var/lib/pai/skills/photo-booth".into(),
+            run: "/var/lib/pai-tasks/harnesses/pai-tasks/skill-task-1".into(),
+            socket: "/run/pai-control/control.sock".into(),
+            pythonpath: "/opt/pai/sdk".into(),
             token: "secret-7133".into(),
             egress: None,
         }
@@ -1528,7 +1528,7 @@ mod tests {
     fn the_launchers_own_file_unread_is_taken_as_the_launcher_on_linux() {
         assert!(is_launcher_exe(Some(Path::new(LAUNCHER))));
         assert!(!is_launcher_exe(Some(Path::new(
-            "/opt/lampOS/tasks/current/lamp-tasks"
+            "/opt/pai/tasks/current/pai-tasks"
         ))));
         assert_eq!(is_launcher_exe(None), cfg!(target_os = "linux"));
     }
@@ -1709,7 +1709,7 @@ mod tests {
         let answer = claim(&starts, fake, "task-1", Some(STARTED));
         assert!(parse_answer(&answer).is_err(), "no grant: {answer}");
         assert!(!starts.state("task-1").0, "nothing claimed");
-        if words == "the caller is not lamp-tasks' own user" {
+        if words == "the caller is not pai-tasks' own user" {
             assert_eq!(answer, "", "no answer");
             assert_eq!(starts.refused("task-1"), None);
             return;
@@ -1730,7 +1730,7 @@ mod tests {
     #[test]
     fn a_peer_whose_program_is_not_the_launcher_is_refused_and_nothing_claimed() {
         let mut other = Fake::good();
-        other.link = "/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-task-1/start".into();
+        other.link = "/var/lib/pai-tasks/harnesses/pai-tasks/skill-task-1/start".into();
         refused(other, "the caller is not the skill-start launcher");
         // The same name bound over in another mount namespace: its own file.
         let mut bound_over = Fake::good();
@@ -1762,7 +1762,7 @@ mod tests {
     fn a_peer_of_another_uid_is_refused() {
         let mut stranger = Fake::good();
         stranger.uid = OWN + 1;
-        refused(stranger, "the caller is not lamp-tasks' own user");
+        refused(stranger, "the caller is not pai-tasks' own user");
     }
 
     #[test]
@@ -1877,7 +1877,7 @@ mod tests {
     fn from_the_launchers_program_it_is_the_launcher_whatever_argv_says() {
         let os = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
         let argv = os(&[
-            "/usr/local/lib/lampos/skill-start",
+            "/usr/local/lib/pai/skill-start",
             "serve",
             "--harness",
             "/tmp/x",
@@ -1886,13 +1886,13 @@ mod tests {
             launcher_args(true, &argv),
             Some(os(&["serve", "--harness", "/tmp/x"]))
         );
-        let renamed = os(&["lamp-tasks", "serve", "--enable"]);
+        let renamed = os(&["pai-tasks", "serve", "--enable"]);
         assert_eq!(
             launcher_args(true, &renamed),
             Some(os(&["serve", "--enable"]))
         );
         assert_eq!(launcher_args(true, &os(&["x"])), Some(Vec::new()));
-        // And then refused: never lamp-tasks' own commands.
+        // And then refused: never pai-tasks' own commands.
         assert!(launcher_refusal(&os(&["serve", "--enable"]), []).is_err());
         assert_eq!(launcher_args(false, &renamed), None);
     }
@@ -1938,7 +1938,7 @@ mod tests {
     /// One launcher's claim of `id` from a peer `fake`, as [`ask`] talks:
     /// its last answer line (the grant, an error, or nothing), then `then`
     /// sent (`started`, or nothing) and the connection closed; returns once
-    /// lamp-tasks has done with it.
+    /// pai-tasks has done with it.
     fn claim(starts: &Starts, fake: Fake, id: &str, then: Option<&str>) -> String {
         let (near, far) = UnixStream::pair().unwrap();
         let served = server(starts, fake);
@@ -2069,18 +2069,18 @@ mod tests {
         );
         assert_eq!(
             invoked_as_launcher(&os(&[
-                "/opt/lampOS/tasks/current/lamp-tasks",
+                "/opt/pai/tasks/current/pai-tasks",
                 NAME,
                 "task-1"
             ])),
             Some(os(&["task-1"]))
         );
         assert_eq!(
-            invoked_as_launcher(&os(&["/opt/lampOS/tasks/current/lamp-tasks", "serve"])),
+            invoked_as_launcher(&os(&["/opt/pai/tasks/current/pai-tasks", "serve"])),
             None
         );
-        assert_eq!(LAUNCHER, "/usr/local/lib/lampos/skill-start");
-        assert_eq!(START_SOCKET, "/run/lampos-skill-start/start.sock");
+        assert_eq!(LAUNCHER, "/usr/local/lib/pai/skill-start");
+        assert_eq!(START_SOCKET, "/run/pai-skill-start/start.sock");
         assert_eq!(Path::new(START_SOCKET).parent(), Some(Path::new(START_DIR)));
     }
 
@@ -2100,7 +2100,7 @@ mod tests {
         std::fs::write(&token, "secret-7133\n").unwrap();
         // Each fd probe runs in a subshell: in dash (the lamps' /bin/sh) a
         // failed redirection on the special builtin `:` exits the whole shell.
-        let script = r#"printf 'token=%s\n' "$LAMP_CONTROL_TOKEN"; printf 'said=%s\n' "$(cat "$0")"; ( : <&3 ) 2>/dev/null && echo fd3; ( : >&4 ) 2>/dev/null && echo fd4; true"#;
+        let script = r#"printf 'token=%s\n' "$PAI_CONTROL_TOKEN"; printf 'said=%s\n' "$(cat "$0")"; ( : <&3 ) 2>/dev/null && echo fd3; ( : >&4 ) 2>/dev/null && echo fd4; true"#;
         let out = std::process::Command::new("/bin/sh")
             .args([
                 "-c",
@@ -2168,13 +2168,13 @@ mod tests {
             [
                 "990",
                 "990",
-                "/var/lib/lampos-tasks/harnesses/lamp-tasks",
-                "/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-task-1",
-                "/var/lib/lampOS/skills/photo-booth",
-                "/run/lampos-control/control.sock",
-                "/opt/lampOS/sdk",
+                "/var/lib/pai-tasks/harnesses/pai-tasks",
+                "/var/lib/pai-tasks/harnesses/pai-tasks/skill-task-1",
+                "/var/lib/pai/skills/photo-booth",
+                "/run/pai-control/control.sock",
+                "/opt/pai/sdk",
                 "python3",
-                "/var/lib/lampOS/skills/photo-booth/scripts/main.py",
+                "/var/lib/pai/skills/photo-booth/scripts/main.py",
                 "/var/lib",
             ]
         );
@@ -2211,7 +2211,7 @@ mod tests {
     /// OpenClaw's gateway (a user namespace whose root is lampos outside)
     /// is non-dumpable at ready with its `/proc` lampos's, as the kernel
     /// gives it there: taken, still untraced. Another owner there, or a
-    /// traced one, is refused; in lamp-tasks' own namespace only root's.
+    /// traced one, is refused; in pai-tasks' own namespace only root's.
     #[test]
     fn in_the_gateways_user_namespace_its_root_owns_the_undumped_launcher() {
         const LAMPOS: u32 = 1001;
@@ -2239,7 +2239,7 @@ mod tests {
         own.lines.store(2, Ordering::Release);
         assert!(
             undumped_may(&own, PID).is_err(),
-            "lamp-tasks' namespace: root's only"
+            "pai-tasks' namespace: root's only"
         );
         assert_eq!(
             ns_root_outside("         0       1001          1\n"),
@@ -2401,7 +2401,7 @@ mod tests {
             ))
         );
         assert_eq!(ready, None, "never ready");
-        // Against lamp-tasks' own side, end to end.
+        // Against pai-tasks' own side, end to end.
         let starts = Starts::default();
         let live = starts.open("task-1", grant()).unwrap();
         let (near, far) = UnixStream::pair().unwrap();
@@ -2414,7 +2414,7 @@ mod tests {
         assert_eq!(live.ran(), Ok(()));
     }
 
-    /// #7742, end to end against lamp-tasks' own side: a grant naming a
+    /// #7742, end to end against pai-tasks' own side: a grant naming a
     /// run's egress socket comes with an `O_PATH` descriptor of that socket
     /// alone, through which the fence's relay connects
     /// (`/proc/self/fd/<fd>`) with no path to it; a link at that path is
@@ -2468,11 +2468,11 @@ mod tests {
     }
 
     /// #7742: a grant naming an egress socket with no descriptor beside it
-    /// (an older lamp-tasks) is refused by the launcher, never run without.
+    /// (an older pai-tasks) is refused by the launcher, never run without.
     #[test]
     fn a_net_grant_with_no_descriptor_is_refused_by_the_launcher() {
         let mut net = grant();
-        net.egress = Some("/run/lampos-tasks/egress/skill-task-1.sock".into());
+        net.egress = Some("/run/pai-tasks/egress/skill-task-1.sock".into());
         let (near, far) = UnixStream::pair().unwrap();
         let lamp = std::thread::spawn(move || {
             let _ = read_line(&far, MOST_ID_BYTES);
@@ -2560,7 +2560,7 @@ mod tests {
         assert!(!socket.exists(), "removed at the stop");
         assert_eq!(mode(&dir), 0o755, "the folder kept as it was");
         let (listener, _bound) = bind(&socket, own).unwrap();
-        // A stale socket from an earlier lamp-tasks: replaced.
+        // A stale socket from an earlier pai-tasks: replaced.
         std::mem::forget(_bound);
         drop(listener);
         assert!(
@@ -2584,7 +2584,7 @@ mod tests {
         assert!(other.join("start.sock").is_file());
     }
 
-    /// The Reviewer-lead's boot-order P2 on #7133: lamp-tasks started
+    /// The Reviewer-lead's boot-order P2 on #7133: pai-tasks started
     /// before the folder is made (a boot with the gateway later, or the
     /// switch turned on while it runs) still serves the launcher once the
     /// folder is there, and again after the folder is taken out and made

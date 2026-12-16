@@ -1,6 +1,6 @@
 //! What the caller said before the lamp knew their face follows them once it
 //! does (#2176, "Remembers you"): Voice's Days client, with
-//! `LAMP_MEMORY_FOLLOWS_FACE` switched on for this process, against the real
+//! `PAI_MEMORY_FOLLOWS_FACE` switched on for this process, against the real
 //! store on a socket. "My name is Bramble", then "remember my face" saved as
 //! Bramble's, in the same voice: a new session's "what's my name?" finds it
 //! in Bramble's own memory, theirs. A second voice's line between stays the

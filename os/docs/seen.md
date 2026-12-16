@@ -228,11 +228,11 @@ lamp also says once when the opt-in is turned off.
   1b). `Marked` wraps the sink, so `Discard` is gated by it too, and it
   fails closed:
   - Before each request it asks the ring for its mark on `light/mark`
-    (`pai_msgs::RingMark`): claim source `lamp_seen`, `camera`, a `blink`,
+    (`pai_msgs::RingMark`): claim source `pai_seen`, `camera`, a `blink`,
     priority `skill`, held 1 s ahead (`mark::HOLD_US`) on the boot's clock
     (`/proc/sys/kernel/random/boot_id`). No frame is asked of the camera
     until the ring says on `light/mark_drawn` (`pai_msgs::RingMarkDrawn`,
-    only from the ring's own publisher `voice_ring_mark`, for `lamp_seen`,
+    only from the ring's own publisher `voice_ring_mark`, for `pai_seen`,
     on this boot) that it drew the mark at or after that ask. Not drawn
     within 1 s (`mark::WAIT_US`): still no frame, and the mark is asked
     again. No ring, no bus, no boot id or a ring at ceiling 0 means no

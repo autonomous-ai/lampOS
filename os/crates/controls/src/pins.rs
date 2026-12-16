@@ -272,9 +272,7 @@ impl GpioLines {
     /// holds one of them: two readers of one line is a fault to be seen.
     pub fn open(config: &PinsConfig) -> io::Result<Self> {
         let mut builder = gpiocdev::Request::builder();
-        builder
-            .on_chip(&config.chip)
-            .with_consumer("lampOS-controls");
+        builder.on_chip(&config.chip).with_consumer("pai-controls");
         for pin in config.buttons.iter().chain(&config.head_pads) {
             builder
                 .with_line(pin.line)
@@ -300,7 +298,7 @@ impl GpioLines {
             let mut builder = gpiocdev::Request::builder();
             builder
                 .on_chip(chip)
-                .with_consumer("lampOS-controls-probe")
+                .with_consumer("pai-controls-probe")
                 .with_line(line)
                 .as_input()
                 .with_bias(bias(pull));

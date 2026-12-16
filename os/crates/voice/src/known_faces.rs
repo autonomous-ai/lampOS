@@ -17,7 +17,7 @@ use std::{
 };
 
 /// The eyes' request socket, from the voice service's environment.
-pub const ENVIRONMENT: &str = "LAMP_EYES_WHO_SOCKET";
+pub const ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--who-socket";
 pub const REMEMBER: &str = "remember_my_face";
@@ -25,7 +25,7 @@ pub const FORGET: &str = "forget_my_face";
 /// Where the coordinator reads whether a name is checked before it is
 /// kept (#829's names, the first builder at 13:24 on 16 October). `checked`
 /// only.
-pub const NAMES_ENVIRONMENT: &str = "LAMP_NAMES";
+pub const NAMES_ENVIRONMENT: &str = "PAI_NAMES";
 /// The provider worker's flag for it, right after the eyes' socket.
 pub const NAMES_FLAG: &str = "--names-checked";
 /// Legacy tool names remain reserved so unsolicited calls are refused as before.
@@ -70,9 +70,9 @@ pub struct FaceSwitches {
 /// word list, and the voice runs a rename held for that yes itself
 /// (`second_provider::HeldRename`): lamp-29e7, 6 Nov (#5485), where every
 /// yes to "Do you want me to know you as A instead?" was refused for a
-/// word outside [`BESIDE_A_YES`]. Only with `LAMP_NAMES=checked`; the
+/// word outside [`BESIDE_A_YES`]. Only with `PAI_NAMES=checked`; the
 /// second route only; `on` only, off unless set.
-pub const RENAME_YES_ENVIRONMENT: &str = "LAMP_NAMES_RENAME_YES";
+pub const RENAME_YES_ENVIRONMENT: &str = "PAI_NAMES_RENAME_YES";
 
 /// Whether [`RENAME_YES_ENVIRONMENT`] is on.
 pub fn rename_yes_on() -> bool {
@@ -85,7 +85,7 @@ pub fn rename_yes_on() -> bool {
 /// goes to the face save (`remember::needs_face`), and a name spelled after
 /// the lamp asked for it is taken on a rename too, two letters joined
 /// ([`run_switched`]). `on` only; off unless set.
-pub const NAME_LEARN_FIX_ENVIRONMENT: &str = "LAMP_NAME_LEARN_FIX";
+pub const NAME_LEARN_FIX_ENVIRONMENT: &str = "PAI_NAME_LEARN_FIX";
 
 /// Whether [`NAME_LEARN_FIX_ENVIRONMENT`] is exactly `on`.
 pub fn name_learn_fix_on() -> bool {
@@ -97,19 +97,19 @@ pub fn face_no_ask_on() -> bool {
     false
 }
 
-/// With `LAMP_NAME_LEARN_FIX`, a new face's save skips the face question
+/// With `PAI_NAME_LEARN_FIX`, a new face's save skips the face question
 /// while the eyes' known file names a face at the lamp (#7653), and that
 /// file can still name someone for up to its 3 s after a stranger steps in
 /// (#7704). With this switch that save asks the eyes to keep it only for a
 /// face they know (`"known_only":true`); their `not_known` is told as the
 /// face question ([`ASK_FACE_FIRST`]), nothing kept. Not with
-/// `LAMP_FACE_NO_ASK`, which asks nothing. Voice and eyes ship together:
+/// `PAI_FACE_NO_ASK`, which asks nothing. Voice and eyes ship together:
 /// an older eyes build refuses the field. Only with names checked. Always
 /// on, as the product ran it ([`face_save_known_only_on`]).
 ///
 /// The old switch, read nowhere now: kept only while `process.rs` still
 /// names it in its pass list.
-pub const FACE_SAVE_KNOWN_ONLY_ENVIRONMENT: &str = "LAMP_FACE_SAVE_KNOWN_ONLY";
+pub const FACE_SAVE_KNOWN_ONLY_ENVIRONMENT: &str = "PAI_FACE_SAVE_KNOWN_ONLY";
 
 /// A save past the face question is kept only for a face the eyes know:
 /// always (the product's value; its switch is removed).
@@ -127,7 +127,7 @@ pub fn face_save_known_only_on() -> bool {
 /// eyes already know it by, a fresh real match, is told so
 /// ([`already_known`]), with no look and nothing saved. `on` only, off
 /// unless set.
-pub const FACE_QUESTION_NOT_ASK_ENVIRONMENT: &str = "LAMP_FACE_QUESTION_NOT_ASK";
+pub const FACE_QUESTION_NOT_ASK_ENVIRONMENT: &str = "PAI_FACE_QUESTION_NOT_ASK";
 
 /// Whether [`FACE_QUESTION_NOT_ASK_ENVIRONMENT`] is exactly `on`.
 pub fn face_question_not_ask_on() -> bool {
@@ -142,7 +142,7 @@ pub fn face_question_not_ask_on() -> bool {
 /// ([`name_heard`]).
 pub const SAID_EXCHANGES: usize = 2;
 
-/// What a name is kept from (`LAMP_NAMES=checked`): the person's words of
+/// What a name is kept from (`PAI_NAMES=checked`): the person's words of
 /// the turn in hand, and of the exchanges before it, oldest first, each
 /// with what the lamp said back.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -374,7 +374,7 @@ fn letters_counted(said: &str) -> Option<usize> {
 }
 
 /// Whether `name` may be kept from what the person said
-/// (`LAMP_NAMES=checked`): said or spelled in the turn in hand
+/// (`PAI_NAMES=checked`): said or spelled in the turn in hand
 /// ([`said_by_them`]); or said in an exchange before it, said back by the
 /// lamp in its last answer, and agreed to in the turn in hand ("Shall I
 /// call you Jim?" "Yes."), not a yes to something asked since. Never one
@@ -409,7 +409,7 @@ fn said_before(name: &str, said: &Said) -> bool {
         .any(|(person, _)| said_by_them(name, person) && !counted_otherwise(name, person))
 }
 
-/// [`name_heard`] for a rename with `LAMP_NAMES_RENAME_YES` (#5485): as
+/// [`name_heard`] for a rename with `PAI_NAMES_RENAME_YES` (#5485): as
 /// heard, or said by them in an exchange before and agreed to now by
 /// [`rename_agreed`] in place of [`agreed_to`]. So "Can you call me A
 /// instead?", "A instead of B, is that right?", "Okay. Can you repeat my
@@ -614,7 +614,7 @@ const TAKE_BACK: &[&[&str]] = &[
 
 /// Whether the lamp said `name` back in its last answer and the turn in
 /// hand agrees to it, judged by its guards, not by a word list
-/// (`LAMP_NAMES_RENAME_YES`, #5485): some sentence of it that is no
+/// (`PAI_NAMES_RENAME_YES`, #5485): some sentence of it that is no
 /// question agrees ([`agrees`]), so "Okay. Can you repeat my name again?"
 /// is a yes and a lone "Yes?" is not; nothing in it takes the yes back
 /// ([`DISAGREE`], [`TAKE_BACK`]); and it names no one else
@@ -929,7 +929,7 @@ pub(crate) fn face_agreed(name: &str, said: &Said) -> bool {
 const NOT_THE_FACE: &[&str] = &["out", "off", "forget"];
 
 /// Whether the speaker's own line gives leave to keep their face, which a
-/// speaker-bound first save at setup needs (`LAMP_REMEMBER_SPEAKER`, B3472
+/// speaker-bound first save at setup needs (`PAI_REMEMBER_SPEAKER`, B3472
 /// after #3472): the line asks to keep their own face ("My name is Kesh,
 /// remember my face."), or the lamp's last line was the face question
 /// ([`asks_for_the_face`]) and the line agrees to it, asking nothing ("Yes,
@@ -1016,7 +1016,7 @@ pub(crate) fn refused_here(told: &Value) -> bool {
 }
 
 /// Whether a tool answer was given here, the eyes not asked: a refusal
-/// ([`refused_here`]), or, with `LAMP_FACE_QUESTION_NOT_ASK`, a face already
+/// ([`refused_here`]), or, with `PAI_FACE_QUESTION_NOT_ASK`, a face already
 /// known by that name (`already_known`). The voice's log then never says
 /// the eyes answered.
 pub(crate) fn answered_here(told: &Value) -> bool {
@@ -1224,7 +1224,7 @@ pub(crate) fn letters_as_word(name: &str) -> Option<String> {
 }
 
 /// [`letters_as_word`] of `least` letters or more: two once the lamp asked
-/// for a spelling (`LAMP_NAME_LEARN_FIX`, #7331: "A l" is "Al" then, never
+/// for a spelling (`PAI_NAME_LEARN_FIX`, #7331: "A l" is "Al" then, never
 /// initials).
 fn letters_as_word_of(name: &str, least: usize) -> Option<String> {
     let words = folded_words(name);
@@ -1262,7 +1262,7 @@ fn letter_said(letter: char) -> Option<String> {
 }
 
 /// `name` and `said` with a name heard as its letter made one
-/// (`LAMP_NAME_LEARN_FIX`, #7331, V2 on lamp-74ff): a name that is a lone
+/// (`PAI_NAME_LEARN_FIX`, #7331, V2 on lamp-74ff): a name that is a lone
 /// letter is judged as the word it is said as ([`letter_said`]), and a lone
 /// letter in what was said, not in a run of letters spelled, as that word
 /// when it is one of the name's. So "J", "Jay" and "J a y" are one name
@@ -1318,7 +1318,7 @@ pub(crate) fn as_said(name: &str, said: &Said) -> (String, Said) {
 }
 
 /// What the lamp says once it kept a name from letters spelled to it
-/// (`LAMP_NAME_LEARN_FIX`, #7331): a statement, the word and its letters,
+/// (`PAI_NAME_LEARN_FIX`, #7331): a statement, the word and its letters,
 /// "Ada: A, D, A. Got it.", never another question (the first builder on
 /// #7331: a question is one more thing a next line can cut).
 fn spelled_back(name: &str) -> String {
@@ -1373,7 +1373,7 @@ fn letters_named(turn: &str) -> Vec<char> {
 
 /// Whether the turn in hand corrects the name the lamp's last answer said
 /// back by its letters ([`spelled_back_in`]) into `name`, in one line
-/// (`LAMP_NAME_LEARN_FIX`, #7331): it spells `name` ([`spelled_by_them`]),
+/// (`PAI_NAME_LEARN_FIX`, #7331): it spells `name` ([`spelled_by_them`]),
 /// or `name` is that name with only letters the line names changed, at
 /// most as many as it names ("No, N as in nose." makes "Ama" "Ana", never
 /// "Nna" nor "Ava"). Such a line is the rename's yes: the lamp's last
@@ -2045,7 +2045,7 @@ pub fn asks_to_remember(said: &str) -> bool {
         })
 }
 
-/// With `LAMP_FACE_QUESTION_NOT_ASK`: the second worker's faces, read for
+/// With `PAI_FACE_QUESTION_NOT_ASK`: the second worker's faces, read for
 /// the one near face's track ([`reused_name`]); `None` until it starts, or
 /// without the bus.
 static TRACKS: std::sync::Mutex<Option<std::sync::Arc<crate::speaking_faces::SpeakingFaces>>> =
@@ -2085,7 +2085,7 @@ fn forget_confirmed() {
     }
 }
 
-/// With `LAMP_FACE_QUESTION_NOT_ASK`: whether `name` may stand as heard
+/// With `PAI_FACE_QUESTION_NOT_ASK`: whether `name` may stand as heard
 /// though not said again (lamp-74ff, 19 Nov: saves right after the name
 /// was confirmed were refused as not heard). All must hold: it is the name
 /// confirmed this session ([`note_confirmed`]: said back and agreed, or
@@ -2118,11 +2118,11 @@ pub(crate) const ALREADY_KNOWN_NOTE: &str = "You already know this face by that 
 
 /// Where the voice reads whether the eyes mark a name kept by a hold, not
 /// a match: the held mark beside the known file ([`held_mark_of`]), written
-/// by the eyes with their own `LAMP_FACE_STICKY=on` (#7933). `on` only.
-/// Without it a held name (`LAMP_FACE_KNOWN_HOLD`'s 4 s renew) can't be
+/// by the eyes with their own `PAI_FACE_STICKY=on` (#7933). `on` only.
+/// Without it a held name (`PAI_FACE_KNOWN_HOLD`'s 4 s renew) can't be
 /// told from a match, so [`already_known`] is never taken from the known
 /// file and every save goes to the eyes, which match afresh.
-pub const FACE_STICKY_ENVIRONMENT: &str = "LAMP_FACE_STICKY";
+pub const FACE_STICKY_ENVIRONMENT: &str = "PAI_FACE_STICKY";
 
 #[cfg(test)]
 thread_local! {
@@ -2182,7 +2182,7 @@ fn already_known_marked(socket: &Path, name: &str, marks: bool) -> Option<String
 /// Where the second route reads whether a known face giving another name
 /// must call [`REMEMBER`], so the lamp asks before renaming them (`on`
 /// only; [`gives_another_name`], #5485).
-pub const RENAME_ASKED_ENVIRONMENT: &str = "LAMP_NAMES_RENAME_ASKED";
+pub const RENAME_ASKED_ENVIRONMENT: &str = "PAI_NAMES_RENAME_ASKED";
 
 /// Whether [`RENAME_ASKED_ENVIRONMENT`] is exactly `on`.
 pub fn rename_asked_on() -> bool {
@@ -2224,14 +2224,14 @@ const NOT_HEARD_SAY_AGAIN: &str = "You did not hear that name in what they said,
 /// was not said back and agreed to (#5140 row 5).
 /// What a speaker-bound first save at setup is told without the speaker's
 /// own leave for their face ([`speaker_gave_face_leave`],
-/// `LAMP_REMEMBER_SPEAKER`, B3472 after #3472): a name alone is no yes to
+/// `PAI_REMEMBER_SPEAKER`, B3472 after #3472): a name alone is no yes to
 /// keeping a face.
 pub(crate) const FACE_LEAVE: &str = "I have not kept their face yet: a name alone is no yes to keeping a face. Ask them \"May I remember your face, so I know you next time?\" and only if they say yes with their name in that same answer, call this again.";
-/// With `LAMP_FACE_NO_ASK`: beside the first save at setup the eyes kept
+/// With `PAI_FACE_NO_ASK`: beside the first save at setup the eyes kept
 /// (`remembered`) on the speaker's own proof ([`run_speaker`]), the one
 /// line the lamp says ([`setup_no_ask_told`]).
 pub(crate) const SETUP_KEPT_NO_ASK: &str = "Their face is kept, and nothing was asked of them. Say this, in their language: \"I'll know you next time. Say 'forget my face' to undo.\" Ask them nothing about their face or their name.";
-/// With `LAMP_FACE_NO_ASK`: the first save at setup with no proof that the
+/// With `PAI_FACE_NO_ASK`: the first save at setup with no proof that the
 /// face in view said the name (no face seen saying it, another person's
 /// name, a save off the speaker-bound route), or whose face the eyes could
 /// not see alone: nothing kept, nothing asked, and the step ends with the
@@ -2245,27 +2245,27 @@ const NOT_OWN_NAME: &str = "I could not confirm that this was their own name, so
 const NAME_UNCHANGED: &str = "I cannot safely replace a saved name from this request, so I have not changed anyone's saved face.";
 /// What the model is told when it would replace a name before the person
 /// agreed to the new one.
-/// With `LAMP_NAME_LEARN_FIX` (#7331): a new face not kept for want of
+/// With `PAI_NAME_LEARN_FIX` (#7331): a new face not kept for want of
 /// the person's yes to keeping it ([`run_switched`]).
 /// What the model is told when the speaker's own line asked to keep their
 /// face out ([`keeps_face_out`]): nothing kept, nothing to ask.
 pub(crate) const FACE_KEPT_OUT: &str = "They asked to keep their face out: it was not kept. Don't ask them about their face, don't tell them to try again, and never say you'll know them; just say that's fine and carry on.";
 pub(crate) const ASK_FACE_FIRST: &str = "I have not kept their face: a name is not a yes to keeping a face. Ask them only this, with their name: \"Shall I remember your face as <their name>?\" Call this again only after their yes; if they say no, keep nothing and say that's fine.";
-/// With `LAMP_FACE_NO_ASK`: a face the eyes could not see alone (more than
+/// With `PAI_FACE_NO_ASK`: a face the eyes could not see alone (more than
 /// one face, none, too far, the eye shut) for a save the person did not ask
 /// for in words ([`no_ask_told`]): nothing kept, and nothing asked.
 pub(crate) const NOT_SEEN_NO_ASK: &str = "Their face was not kept: I could not see only them clearly. Nothing was asked of them, so ask them nothing about it, don't tell them to try again, and never say you'll know them; just carry on with what they said.";
-/// With `LAMP_FACE_NO_ASK`: a new face with no proof it is the speaker's,
+/// With `PAI_FACE_NO_ASK`: a new face with no proof it is the speaker's,
 /// past setup, the person not having asked for it ([`no_ask_unkept`]):
 /// nothing kept, nothing asked, nothing said about it.
 pub(crate) const NOT_KEPT_NO_ASK: &str = "Their face was not kept, and nothing was asked of them. Ask them nothing about it and say nothing about their face; just carry on with what they said.";
-/// With `LAMP_FACE_NO_ASK`: the same, when they asked in words for their
+/// With `PAI_FACE_NO_ASK`: the same, when they asked in words for their
 /// face to be remembered ([`no_ask_unkept`]): the plain reason, nothing asked.
 pub(crate) const CANT_KEEP_NO_ASK: &str = "Their face was not kept: I could not see that the face in view was the one saying it. Tell them that plainly in a few words, in their language. Ask them nothing, and don't ask them to try again.";
-/// With `LAMP_FACE_NO_ASK`: beside a face kept with nothing asked, the one
+/// With `PAI_FACE_NO_ASK`: beside a face kept with nothing asked, the one
 /// line the lamp says ([`no_ask_told`]).
 pub(crate) const KEPT_NO_ASK: &str = "Their face is kept, and nothing was asked of them. Say this, in their language: \"I'll know you next time. Say 'forget my face' to undo.\" Ask them nothing.";
-/// With `LAMP_NAME_LEARN_FIX` (#7331): what the model is told beside a
+/// With `PAI_NAME_LEARN_FIX` (#7331): what the model is told beside a
 /// name kept from letters spelled to it ([`spelled_back`]).
 pub(crate) const SPELLED_KEPT: &str = "Say say_back exactly as it is, a statement: the name, its letters, and that you've got it. Ask nothing more about the name. If their next line fixes a letter (\"No, N as in nose\") or spells it again, call this again with replace true and the name that makes: that line is their yes, so don't ask again.";
 pub(crate) const NOT_AGREED: &str = "They have not said yes to that name yet. Say the new name back and ask whether they want to be known by it instead. Only if they say yes, call this again with the new name and replace true.";
@@ -2502,7 +2502,7 @@ fn run_for_with(
         let known = FaceObservation::read(&known_file_of(socket));
         let Some(name) = forget_name(asked, known.as_ref(), person, line) else {
             eprintln!(
-                "lamp-voice: forget my face named nobody whose line this is or whose face was seen saying it; nothing was sent"
+                "pai-voice: forget my face named nobody whose line this is or whose face was seen saying it; nothing was sent"
             );
             return (json!({"error": NOT_THEIRS}), true);
         };
@@ -2632,7 +2632,7 @@ fn run_scoped_into(
     if call.name != REMEMBER || !switches.remember_speaker {
         return run_for_with(socket, call, switches, person, line, None, replaced);
     }
-    // With `LAMP_FACE_QUESTION_NOT_ASK`, before the speaker's own checks:
+    // With `PAI_FACE_QUESTION_NOT_ASK`, before the speaker's own checks:
     // a face known by this name, only when the line's own speaking face is
     // that known face ([`said_by_known_face`]). The confirmed name is never
     // reused here: this route keeps a face only on the speaker's own words
@@ -2861,7 +2861,7 @@ fn run_speaker(
     // request's own heard words, including its spelling checks.
     let said = Said::now(&proof.heard);
     // "Keep my face out of this, I'm Kesh.": nothing kept and nothing asked,
-    // at setup or past it, with `LAMP_FACE_NO_ASK` or without (Heron's HOLD
+    // at setup or past it, with `PAI_FACE_NO_ASK` or without (Heron's HOLD
     // on #7622), before the name's own checks: a line like that may not
     // read as a plain self-introduction. At setup the step then ends with
     // the name only ([`SETUP_NOT_KEPT_NO_ASK`]). Not a rename, whose face is
@@ -2884,7 +2884,7 @@ fn run_speaker(
     // The first save at setup keeps a face only with the speaker's own
     // leave for it in this line: a name alone is no yes to the face (B3472,
     // after #3472). The lamp's last line is its own words, never a name.
-    // With `LAMP_FACE_NO_ASK` (the product owner's no-asks rule, 18 Nov)
+    // With `PAI_FACE_NO_ASK` (the product owner's no-asks rule, 18 Nov)
     // the face question is never asked, so the proof is this line's alone:
     // the eyes saw this face say its own name ([`setup_no_ask_told`]).
     if switches.at_setup && !switches.face_no_ask {
@@ -2900,14 +2900,14 @@ fn run_speaker(
         }
     }
     let replace = call.args.get("replace").and_then(Value::as_bool) == Some(true);
-    // Past setup, with `LAMP_NAME_LEARN_FIX` (#7331) and without
-    // `LAMP_FACE_NO_ASK`, a new face needs the same leave, else
+    // Past setup, with `PAI_NAME_LEARN_FIX` (#7331) and without
+    // `PAI_FACE_NO_ASK`, a new face needs the same leave, else
     // `ASK_FACE_FIRST` (Heron's P1 on #7622: this path never read the
     // switch). Not for a rename, a line correcting the letters the lamp just
     // spelled back, or a speaker the eyes already know: the known face
     // beside their known file as the line was heard is the proof's own (the
     // first builder's P2 on #7622), whose "Call me Jay." goes to the eyes
-    // and their rename's own yes. With `LAMP_FACE_NO_ASK` the speaker-bound
+    // and their rename's own yes. With `PAI_FACE_NO_ASK` the speaker-bound
     // proof replaces the ask: a face seen saying "I'm X" is kept, nothing
     // asked (the first builder's ruling on #7622, 18 Nov 23:10).
     if !switches.at_setup && switches.name_learn_fix && !switches.face_no_ask && !replace {
@@ -2962,7 +2962,7 @@ fn run_speaker(
         Some(answer) => {
             *replaced = replaced_of(&answer);
             let mut told = face_answer(&answer);
-            // With `LAMP_FACE_NO_ASK`, past setup: kept said in one line,
+            // With `PAI_FACE_NO_ASK`, past setup: kept said in one line,
             // nothing asked (the speaker's own line already named them).
             if switches.face_no_ask && !switches.at_setup && !replace {
                 told = no_ask_told(told, &answer, &said.this);
@@ -2972,7 +2972,7 @@ fn run_speaker(
             if switches.face_no_ask && switches.at_setup && !replace {
                 told = setup_no_ask_told(told, &answer);
             }
-            // With `LAMP_FACE_QUESTION_NOT_ASK`, known already (lamp-74ff).
+            // With `PAI_FACE_QUESTION_NOT_ASK`, known already (lamp-74ff).
             (told_already(told, &answer, switches, replace), true)
         }
         None => (
@@ -2994,7 +2994,7 @@ pub const NOT_THEIRS: &str = "I can only forget the face of the person asking, w
 /// The name "forget my face" asks the eyes to forget, on a line whose
 /// admitted scope is the known person `person`'s (#2850). The model's
 /// `asked` name is a guess: on the second route it is told the person's
-/// name only with `LAMP_SECOND_FACE_NAME=on`, and on lamp-c0a4 its name
+/// name only with `PAI_SECOND_FACE_NAME=on`, and on lamp-c0a4 its name
 /// matched nobody the eyes keep while their known file named the person.
 /// So the known person at the lamp now, when they are `person`, is asked
 /// for under the name the eyes keep, whatever the model wrote; else the
@@ -3077,7 +3077,7 @@ fn run_at_setup(socket: &Path, call: &ToolCall, said: &Said) -> (Value, bool) {
     )
 }
 
-/// With `LAMP_FACE_QUESTION_NOT_ASK`, before any name check, on either
+/// With `PAI_FACE_QUESTION_NOT_ASK`, before any name check, on either
 /// save route ([`run_switched`], and the speaker-bound [`run_speaker`]'s
 /// caller, only for the line's own speaking face): the face in view already
 /// known by this name, a fresh real match ([`already_known`]), needs no
@@ -3099,7 +3099,7 @@ fn face_question_first(
     }
     let known = already_known(socket, name)?;
     eprintln!(
-        "lamp-voice: remember_my_face for the face in view under the name it is known by: nothing sent (LAMP_FACE_QUESTION_NOT_ASK)"
+        "pai-voice: remember_my_face for the face in view under the name it is known by: nothing sent (PAI_FACE_QUESTION_NOT_ASK)"
     );
     Some((
         json!({"already_known": known, "note": ALREADY_KNOWN_NOTE}),
@@ -3120,7 +3120,7 @@ fn said_by_known_face(line: Option<&crate::speaking_faces::LineSeen>) -> bool {
     })
 }
 
-/// With `LAMP_FACE_QUESTION_NOT_ASK`: a face the eyes already kept under
+/// With `PAI_FACE_QUESTION_NOT_ASK`: a face the eyes already kept under
 /// this name, matched as theirs (their `already`), is said to be known
 /// already, never as a first save, and the visits line said at the first
 /// save is not said again (lamp-74ff). A rename (`replacing`) is never
@@ -3195,7 +3195,7 @@ fn run_switched(
     // A name written as its letters is kept, and so said back, as the word
     // they make: nobody calls a person by the spelling of their name
     // (lamp-3e83, #5564: "Jane or J-A-N-E?").
-    // With `LAMP_NAME_LEARN_FIX` (#7331), two letters too once the lamp
+    // With `PAI_NAME_LEARN_FIX` (#7331), two letters too once the lamp
     // asked for a spelling.
     let replacing = call.args.get("replace").and_then(Value::as_bool) == Some(true);
     if let Some(told) = face_question_first(socket, call, switches, name) {
@@ -3222,7 +3222,7 @@ fn run_switched(
     let name = joined.as_deref().unwrap_or(name);
     let corrected = after_spelled_back && corrects_spelled_back(name, said);
     let setup = checked && switches.at_setup && call.name == REMEMBER;
-    // With `LAMP_NAME_LEARN_FIX`, a new face is kept only on the person's
+    // With `PAI_NAME_LEARN_FIX`, a new face is kept only on the person's
     // leave: their own ask for it ("remember my face") or their yes to the
     // lamp's face question ("Shall I remember your face as Ada?",
     // [`speaker_gave_face_leave`]). A name given is no yes to keeping a
@@ -3233,21 +3233,21 @@ fn run_switched(
     // "Call me Jay." goes to the eyes, whose "known as" answer holds the
     // rename for their yes, and two faces are the eyes' own refusal
     // (row-7422c on lamp-52e6, #7653).
-    // With `LAMP_FACE_NO_ASK`, this route keeps no new face at all: it has
+    // With `PAI_FACE_NO_ASK`, this route keeps no new face at all: it has
     // no proof the face in view is the speaker's (`one_face` is only one
     // face in view; Thirteen's and Heron's HOLDs on #7787: a TV's "I'm
     // Anna", or a parent's "This is my son Tom" and a yes to "Tom,
     // right?"). A face is kept unasked only on the speaker-bound route
     // ([`run_speaker`]); here nothing is kept and nothing is asked (the
-    // first builder 21:13), even with `LAMP_NAME_LEARN_FIX` on, only the
+    // first builder 21:13), even with `PAI_NAME_LEARN_FIX` on, only the
     // plain reason said to their own ask for their face ([`no_ask_unkept`]).
     // Not while the eyes' known file names a face at the lamp: a known
     // face's "Call me Jay." still goes to the eyes' "known as" and the
     // rename's own yes, as above (Heron's and Migrate's HOLDs on #7800).
-    // With `LAMP_FACE_QUESTION_NOT_ASK`, a name confirmed here (said back
+    // With `PAI_FACE_QUESTION_NOT_ASK`, a name confirmed here (said back
     // and agreed, or spelled) is kept for this session with the one near
     // face in view, before any refusal, for a later save of that face
-    // ([`reused_name`]); a forget lets it go. Only with `LAMP_FACE_NO_ASK`
+    // ([`reused_name`]); a forget lets it go. Only with `PAI_FACE_NO_ASK`
     // on too: without it this route has no speaking proof, so the reuse is
     // dark and the save goes as today (#8010 deferred, Friday's P3 on
     // #8026).
@@ -3291,10 +3291,10 @@ fn run_switched(
     // At setup, a name not heard is taken as they spelled it in the turn in
     // hand: the letters are their own words, not the model's guess (#5140
     // row 6, lamp-0c4e: a misheard name never passed this check).
-    // With `LAMP_NAME_LEARN_FIX`, so is a rename's (#7331): on lamp-74ff a
+    // With `PAI_NAME_LEARN_FIX`, so is a rename's (#7331): on lamp-74ff a
     // rename spelled after the lamp asked for it was NOT_HEARD.
     let spelled;
-    // With `LAMP_NAME_LEARN_FIX`, a name heard as its letter is the same
+    // With `PAI_NAME_LEARN_FIX`, a name heard as its letter is the same
     // name for the checks ([`as_said`], #7331); off, as said.
     let (heard_name, heard_said) = if checked && switches.name_learn_fix {
         as_said(name, said)
@@ -3333,7 +3333,7 @@ fn run_switched(
     // The first save at setup: the name said back and a plain yes to it,
     // or spelled by them now (#5140 row 5, lamp-0c4e: the first name heard
     // was kept, misheard, without being said back).
-    // With `LAMP_FACE_NO_ASK` (the product owner's no-asks rule, 18 Nov):
+    // With `PAI_FACE_NO_ASK` (the product owner's no-asks rule, 18 Nov):
     // this route has no proof that the face in view is the one that said
     // the name (one face in view is not the speaker: a TV, or a second
     // person; the Reviewer-lead's HOLD and the first builder's ruling on
@@ -3343,7 +3343,7 @@ fn run_switched(
     // name only. The name's own checks above stay. No save is held.
     if setup && switches.face_no_ask {
         eprintln!(
-            "lamp-voice: the setup face save has no speaking-face proof: nothing kept, nothing asked (LAMP_FACE_NO_ASK)"
+            "pai-voice: the setup face save has no speaking-face proof: nothing kept, nothing asked (PAI_FACE_NO_ASK)"
         );
         return (json!({"error": SETUP_NOT_KEPT_NO_ASK}), true);
     }
@@ -3358,9 +3358,9 @@ fn run_switched(
     // A name replaces another only once the lamp said it back and they
     // said yes (the first builder on #1057: a misheard name was kept while
     // the person was still correcting it).
-    // With `LAMP_NAMES_RENAME_YES` the yes is judged by its guards, not a
+    // With `PAI_NAMES_RENAME_YES` the yes is judged by its guards, not a
     // word list (#5485, lamp-29e7).
-    // With `LAMP_NAME_LEARN_FIX`, a rename spelled by them in the turn in
+    // With `PAI_NAME_LEARN_FIX`, a rename spelled by them in the turn in
     // hand after the lamp asked for a spelling is their yes, as at setup:
     // spelling is how a person fixes a misheard name (#7331).
     let agreed = (spelled_rename && spelled_by_them(name, &said.this))
@@ -3402,7 +3402,7 @@ fn run_switched(
     }
     if fence.is_some_and(|fence| !fence()) {
         eprintln!(
-            "lamp-voice: a face request's authority was gone before it was sent; nothing was sent"
+            "pai-voice: a face request's authority was gone before it was sent; nothing was sent"
         );
         return (json!({"error": AUTHORITY_GONE}), true);
     }
@@ -3410,7 +3410,7 @@ fn run_switched(
         Some(fence) => crate::remember::bounded_exchange_fenced(socket, &line, DEADLINE, fence),
         None => crate::tools::exchange(socket, &line, DEADLINE),
     };
-    // With `LAMP_NAME_LEARN_FIX`, a name kept from letters spelled to it,
+    // With `PAI_NAME_LEARN_FIX`, a name kept from letters spelled to it,
     // after a spell ask or as a correction of a read-back, at setup and on
     // a rename alike, is said back as a statement ([`spelled_back`]).
     let kept_spelled = checked
@@ -3428,7 +3428,7 @@ fn run_switched(
                 told.insert("say_back".into(), json!(spelled_back(&kept)));
                 told.insert("note".into(), json!(SPELLED_KEPT));
             }
-            // With `LAMP_FACE_QUESTION_NOT_ASK`, known already (lamp-74ff).
+            // With `PAI_FACE_QUESTION_NOT_ASK`, known already (lamp-74ff).
             (told_already(told, &answer, switches, replacing), true)
         }
         None => (
@@ -3439,7 +3439,7 @@ fn run_switched(
 }
 
 /// What the model is told of a new face sent with nothing asked
-/// (`LAMP_FACE_NO_ASK`, the speaker-bound route [`run_speaker`] only, past
+/// (`PAI_FACE_NO_ASK`, the speaker-bound route [`run_speaker`] only, past
 /// setup), from the eyes' `answer`: kept, the one line to say
 /// ([`KEPT_NO_ASK`]); not seen alone, when the person had not asked for
 /// their face in `this`, their own words, nothing to ask or say about it
@@ -3462,7 +3462,7 @@ fn no_ask_told(mut told: Value, answer: &Value, this: &str) -> Value {
     told
 }
 
-/// With `LAMP_FACE_NO_ASK`, past setup, a new face with no proof it is the
+/// With `PAI_FACE_NO_ASK`, past setup, a new face with no proof it is the
 /// speaker's own (the first builder 21:13): nothing kept, nothing asked.
 /// Their own ask for their face in `this`, their words, under a name they
 /// gave as their own or as a yes to the lamp's face question, is told the
@@ -3477,7 +3477,7 @@ fn no_ask_unkept(name: Option<&str>, this: &str, lamp_before: Option<&str>) -> V
     json!({"error": if asked { CANT_KEEP_NO_ASK } else { NOT_KEPT_NO_ASK }})
 }
 
-/// [`run_speaker`]'s answer with `LAMP_FACE_NO_ASK`, past setup: its
+/// [`run_speaker`]'s answer with `PAI_FACE_NO_ASK`, past setup: its
 /// refusals for want of the face seen saying their own name
 /// ([`crate::remember_speaker::NOT_SEEN`], [`NOT_OWN_NAME`]), which ask
 /// them to look and say it again, are told as [`no_ask_unkept`]: nothing
@@ -3525,7 +3525,7 @@ fn not_seen_alone(answer: &Value) -> bool {
 }
 
 /// What the model is told of the first save at setup with nothing asked
-/// (`LAMP_FACE_NO_ASK`), sent on the speaker's own proof ([`run_speaker`]),
+/// (`PAI_FACE_NO_ASK`), sent on the speaker's own proof ([`run_speaker`]),
 /// from the eyes' `answer`: kept (the eyes' `remembered` only), the one
 /// line to say ([`SETUP_KEPT_NO_ASK`]); not seen alone, nothing kept and
 /// nothing to ask or claim ([`SETUP_NOT_KEPT_NO_ASK`]). Any other answer is
@@ -3547,7 +3547,7 @@ fn setup_no_ask_told(mut told: Value, answer: &Value) -> Value {
     told
 }
 
-/// [`run_speaker`]'s answer at setup with `LAMP_FACE_NO_ASK`: its refusals
+/// [`run_speaker`]'s answer at setup with `PAI_FACE_NO_ASK`: its refusals
 /// for want of the face seen saying their own name
 /// ([`crate::remember_speaker::NOT_SEEN`]: a face seen silent while another
 /// voice said it, a TV, nobody seen speaking; [`NOT_OWN_NAME`]: "This is
@@ -3566,7 +3566,7 @@ fn setup_no_ask_speaker(told: (Value, bool), call: &ToolCall) -> (Value, bool) {
         return told;
     }
     eprintln!(
-        "lamp-voice: the setup face save had no speaking-face proof: nothing kept, nothing asked (LAMP_FACE_NO_ASK)"
+        "pai-voice: the setup face save had no speaking-face proof: nothing kept, nothing asked (PAI_FACE_NO_ASK)"
     );
     (json!({"error": SETUP_NOT_KEPT_NO_ASK}), told.1)
 }
@@ -3630,7 +3630,7 @@ pub(crate) fn rename_asked(told: &Value) -> Option<Option<String>> {
 
 fn face_answer(answer: &Value) -> Value {
     if let Some(name) = answer.get("remembered").and_then(Value::as_str) {
-        // With visits counted (`lamp-eyes --visits on`), the person is told so
+        // With visits counted (`pai-eyes --visits on`), the person is told so
         // in one line, as they are remembered (the first builder on #1670).
         let counted = answer.get("visits").and_then(Value::as_bool) == Some(true);
         let also_say = counted.then_some(VISITS_LINE);
@@ -3705,7 +3705,7 @@ const NO_NAME: &str = "There was no name in that for me to keep.";
 pub struct FaceObservation {
     name: String,
     /// The memory id the eyes keep beside the name (#2176), with
-    /// `LAMP_MEMORY_STABLE_ID=on` on their side; `None` in a file of the
+    /// `PAI_MEMORY_STABLE_ID=on` on their side; `None` in a file of the
     /// name alone.
     id: Option<String>,
     required: Option<pai_msgs::required_face::KnownObservation>,
@@ -3877,7 +3877,7 @@ fn stable_ids() -> bool {
 static SAID_DISAGREE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The journal line, the first time only, when the voice's own
-/// `LAMP_MEMORY_STABLE_ID` (`on`) and what the eyes say (`eyes_id`: an id
+/// `PAI_MEMORY_STABLE_ID` (`on`) and what the eyes say (`eyes_id`: an id
 /// line in the known file) differ. The voice follows the eyes only when
 /// both agree; on a mismatch it uses no ids ([`person_of`] gives
 /// `person_id` of the name). No name and no id in the line.
@@ -3890,9 +3890,9 @@ fn disagreement(
         return None;
     }
     Some(if on {
-        "lamp-voice: LAMP_MEMORY_STABLE_ID is on here but the eyes keep no memory id; memory uses no ids"
+        "pai-voice: PAI_MEMORY_STABLE_ID is on here but the eyes keep no memory id; memory uses no ids"
     } else {
-        "lamp-voice: the eyes keep a memory id but LAMP_MEMORY_STABLE_ID is off here; memory uses no ids"
+        "pai-voice: the eyes keep a memory id but PAI_MEMORY_STABLE_ID is off here; memory uses no ids"
     })
 }
 
@@ -4703,18 +4703,18 @@ impl OwnerRename {
             if told["ok"] == true {
                 match replaced {
                     Some(replaced) => eprintln!(
-                        "lamp-voice: a face renamed while setup keeps an owner moved no owner: the eyes replaced {} people, not the owner alone",
+                        "pai-voice: a face renamed while setup keeps an owner moved no owner: the eyes replaced {} people, not the owner alone",
                         replaced.len()
                     ),
                     None => eprintln!(
-                        "lamp-voice: a face renamed while setup keeps an owner moved no owner: the eyes did not say whom they replaced"
+                        "pai-voice: a face renamed while setup keeps an owner moved no owner: the eyes did not say whom they replaced"
                     ),
                 }
             }
             return;
         };
         eprintln!(
-            "lamp-voice: a rename of the setup owner's face moved the owner: the eyes replaced the owner alone"
+            "pai-voice: a rename of the setup owner's face moved the owner: the eyes replaced the owner alone"
         );
         if self.v2 {
             if !self.association.is_some_and(|ticket| {
@@ -4782,11 +4782,11 @@ pub fn keep_owner_fresh(file: Option<PathBuf>, socket: Option<PathBuf>) {
 }
 
 /// The names of everyone the eyes know, as last read for
-/// `LAMP_NAME_NOT_ANOTHERS` (#8114, the first builder's 10:52): a word
+/// `PAI_NAME_NOT_ANOTHERS` (#8114, the first builder's 10:52): a word
 /// written for the lamp's name that is one of them ("Lynn") calls that
-/// person, not the lamp; for `LAMP_MEMORY_GUEST_MARKED`
+/// person, not the lamp; for `PAI_MEMORY_GUEST_MARKED`
 /// (`remember::guest::only_enrolled`); and for
-/// `LAMP_MEMORY_UNPLACED_SOLE_OWNER` (`remember::sole_owner`). Empty until
+/// `PAI_MEMORY_UNPLACED_SOLE_OWNER` (`remember::sole_owner`). Empty until
 /// read, or without any of these switches.
 static FACE_NAMES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
@@ -4938,7 +4938,7 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
 }
 
 /// The file the eyes keep the known person's name in while they are at the
-/// lamp: `known`, beside their request socket (`lamp-eyes --known-file`).
+/// lamp: `known`, beside their request socket (`pai-eyes --known-file`).
 pub fn known_file_of(socket: &Path) -> PathBuf {
     socket.with_file_name("known")
 }
@@ -4949,7 +4949,7 @@ pub fn known_file_of(socket: &Path) -> PathBuf {
 /// ([`crate::memory_scope::FaceCache::known_file_read`], #2807), whoever
 /// wrote it (the eyes' own socket, the app, the voice's tool). The known
 /// file's words change when the known face at the lamp does (removed when
-/// nobody known is near); the eyes rewrite `tellable` (`lamp-eyes`'s
+/// nobody known is near); the eyes rewrite `tellable` (`pai-eyes`'s
 /// `who::tellable_of`) after every face remembered, forgotten or renamed,
 /// while anyone has said yes to being named. Its mtime only, never its
 /// names. Not freshness: the known file's mtime alone, rewritten each look,
@@ -5001,7 +5001,7 @@ impl KnownMark {
 }
 
 /// Only faces of people at the desk are counted as people at the lamp
-/// (`LAMP_FACES_AT_DESK_ONLY=on`, [`people_at_lamp`]); off unless set, and
+/// (`PAI_FACES_AT_DESK_ONLY=on`, [`people_at_lamp`]); off unless set, and
 /// then every face the eyes report is one, as before. On lamp-a0ae (2 Nov,
 /// right after setup) the owner's name was held back on 51 of 79 turns as
 /// "more than one face in view": beside the owner's face (0.09 to 0.19 of
@@ -5009,7 +5009,7 @@ impl KnownMark {
 /// 0.06 wide at 0.61 to 0.78, a new track id nearly every look, in about
 /// half of all looks. The memory owner's rule: only people at the desk
 /// count.
-pub const AT_DESK_ENVIRONMENT: &str = "LAMP_FACES_AT_DESK_ONLY";
+pub const AT_DESK_ENVIRONMENT: &str = "PAI_FACES_AT_DESK_ONLY";
 
 /// A face is someone at the desk only if its box is at least this share of
 /// the reference face's height in the same look ([`at_desk`]): relative,
@@ -5073,7 +5073,7 @@ pub fn at_desk(faces: &[pai_msgs::Face], desk_only: bool) -> Vec<bool> {
 
 /// A face this tall, as a share of the picture's height, is near the lamp:
 /// the eyes' own near rule (`pai_eyes::who::NEAR_ENOUGH`, 0.10; people at
-/// lamp-4ace were 0.12 to 0.27). With `LAMP_FACE_STICKY`, only near faces
+/// lamp-4ace were 0.12 to 0.27). With `PAI_FACE_STICKY`, only near faces
 /// count toward the by-default name's "more than one face" and "an unknown
 /// face in view" ([`most_near_faces_lately`]).
 pub const NEAR_ENOUGH: f32 = 0.10;
@@ -5353,7 +5353,7 @@ pub fn most_faces_lately() -> Option<usize> {
 
 /// [`most_faces_lately`] counting only near faces ([`NEAR_ENOUGH`]): a tiny
 /// face far in the background is no one at the lamp. For the by-default
-/// name only (`person::someone_else_now`, with `LAMP_FACE_STICKY`); the
+/// name only (`person::someone_else_now`, with `PAI_FACE_STICKY`); the
 /// private read-backs' "owner alone in view" checks count every face
 /// ([`most_faces_lately`]). On lamp-74ff (19 Nov 12:07:29) the owner's
 /// name was held back for a second face 0.08 tall behind them.
@@ -5429,16 +5429,16 @@ pub fn known_from_environment() -> Option<String> {
 
 /// Only the exact value `on`: the sticky identity plan's voice part
 /// (`docs/face-recognition-sticky-identity-plan.md`). The eyes' held mark
-/// beside the known file (`lamp-eyes`'s `who::known_held_of`, written while
+/// beside the known file (`pai-eyes`'s `who::known_held_of`, written while
 /// they keep a name by a hold and not by a match, with their own
-/// `LAMP_FACE_STICKY`) is read: a line whose memory scope comes from a held
+/// `PAI_FACE_STICKY`) is read: a line whose memory scope comes from a held
 /// name reads and keeps as theirs with their face in view, never runs a
 /// forget, correction, rule or yes, and a held name never counts as the
 /// owner present or alone for a private read-back ([`held_now`]). With it,
 /// a lone face's late match may move a room conversation's unseen lines
 /// (`follows_face::theirs_alone`), and a carried line read as theirs is
 /// journalled in their record. Off, nothing reads the mark.
-pub const STICKY_ENVIRONMENT: &str = "LAMP_FACE_STICKY";
+pub const STICKY_ENVIRONMENT: &str = "PAI_FACE_STICKY";
 
 /// [`STICKY_ENVIRONMENT`], read once for the process.
 pub fn sticky_on() -> bool {
@@ -5472,7 +5472,7 @@ pub fn held_mark(known: &Path) -> bool {
 }
 
 /// With [`STICKY_ENVIRONMENT`], whether the name in the eyes' known file
-/// (`LAMP_EYES_WHO_SOCKET`'s) is held, not matched, now ([`held_mark`]).
+/// (`PAI_EYES_WHO_SOCKET`'s) is held, not matched, now ([`held_mark`]).
 /// Off, or with no socket, never.
 pub fn held_now() -> bool {
     held_in(
@@ -5898,8 +5898,8 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         assert!(note("Minh").contains("Minh"));
         assert_eq!(
-            known_file_of(Path::new("/run/lampos-eyes/who.sock")),
-            PathBuf::from("/run/lampos-eyes/known")
+            known_file_of(Path::new("/run/pai-eyes/who.sock")),
+            PathBuf::from("/run/pai-eyes/known")
         );
     }
 
@@ -6041,7 +6041,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_NAMES_RENAME_ASKED` (#5485): another name from the one face at
+    /// `PAI_NAMES_RENAME_ASKED` (#5485): another name from the one face at
     /// the lamp, known by a different one, asks; their own name, an
     /// unknown face, two faces, no fresh look or no name given don't.
     #[test]
@@ -7029,7 +7029,7 @@ mod tests {
     /// A face `width` of the frame wide at `confidence`, square in a 4:3
     /// frame, as the eyes report it.
     /// lamp-74ff, 19 Nov 12:07:29: the owner (w0.07 h0.13 c0.90) and a
-    /// tiny face far behind (w0.05 h0.08 c0.81). With `LAMP_FACE_STICKY`
+    /// tiny face far behind (w0.05 h0.08 c0.81). With `PAI_FACE_STICKY`
     /// the by-default name counts near faces only: one face, the owner
     /// named; two near faces, not. The read-backs' alone check still counts
     /// every face: the far one blocks it.
@@ -7691,7 +7691,7 @@ mod tests {
 
     /// #7331 (lamp-74ff, 16 Nov): a rename spelled after the lamp asked for
     /// a spelling was refused, and a name of two letters reached the eyes
-    /// as its letters. With `LAMP_NAME_LEARN_FIX`, the letters spelled in
+    /// as its letters. With `PAI_NAME_LEARN_FIX`, the letters spelled in
     /// the turn in hand after a spell ask are the name and its yes, as at
     /// setup, two letters joined as a word; off, refused here as before.
     #[test]
@@ -7767,7 +7767,7 @@ mod tests {
     /// #7331 (the first builder's question, the Reviewer-lead's P2-3 on
     /// #7343): a save of a new face took no yes, so a name given while
     /// nobody was known led straight to keeping that face. With
-    /// `LAMP_NAME_LEARN_FIX`, a new face (no `replace`) is kept only on the
+    /// `PAI_NAME_LEARN_FIX`, a new face (no `replace`) is kept only on the
     /// person's own ask for it or their yes to the lamp's face question
     /// ("Shall I remember your face as Ada?"); a name alone or a no sends
     /// nothing, and the model is told to ask. Off, as before.
@@ -7838,7 +7838,7 @@ mod tests {
     /// #7653 (row-7422c on lamp-52e6, 18 Nov): a known face's "Call me
     /// Jay." was refused here as [`ASK_FACE_FIRST`], so the eyes never said
     /// the face is known as Walter and the rename was never held. With
-    /// `LAMP_NAME_LEARN_FIX`, while the eyes' known file names a face at the
+    /// `PAI_NAME_LEARN_FIX`, while the eyes' known file names a face at the
     /// lamp, the save goes to the eyes and their "known as" answer is a
     /// rename asked ([`rename_asked`]).
     #[test]
@@ -7936,7 +7936,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
     }
 
-    /// `LAMP_FACE_QUESTION_NOT_ASK` (lamp-74ff, 19 Nov): the face in view
+    /// `PAI_FACE_QUESTION_NOT_ASK` (lamp-74ff, 19 Nov): the face in view
     /// already known by the name asked for, a fresh real match, is told so
     /// ([`already_known`]) whatever the line says, with nothing sent to the
     /// eyes and no refusal. The line's words are never judged: an unknown
@@ -7944,7 +7944,7 @@ mod tests {
     /// off go as before.
     #[test]
     fn with_face_question_a_known_face_sends_nothing_and_any_other_call_goes_as_before() {
-        // The eyes mark held names (`LAMP_FACE_STICKY`), none held here.
+        // The eyes mark held names (`PAI_FACE_STICKY`), none held here.
         TEST_HELD_MARKS.with(|marks| marks.set(true));
         let _serial = FACE_QUESTION_SERIAL
             .lock()
@@ -8104,13 +8104,13 @@ mod tests {
         eyes.look(std::time::Instant::now(), Some((("b", seq), &faces)));
     }
 
-    /// `LAMP_FACE_QUESTION_NOT_ASK` (lamp-74ff, 19 Nov: saves right after
+    /// `PAI_FACE_QUESTION_NOT_ASK` (lamp-74ff, 19 Nov: saves right after
     /// the name was confirmed were refused as not heard): a name confirmed
     /// this session (spelled here) stands as heard for a later save only
     /// while one near face is in view and it is the same track, the same
     /// id or one followed from it; then it goes to the eyes' own checks. A
     /// new id, two near faces, a forget, or the switch off ask again. Only
-    /// with `LAMP_FACE_NO_ASK` on too: off, this route has no speaking
+    /// with `PAI_FACE_NO_ASK` on too: off, this route has no speaking
     /// proof and the name is never reused, the same near face or not. With
     /// it on, a new face with nobody known keeps nothing before any name
     /// check, so here the eyes' known file names Ana (no held marks told,
@@ -8146,7 +8146,7 @@ mod tests {
             seq += 1;
             look_now(&eyes_now, seq, faces);
         };
-        // The eyes' known file names Ana with `LAMP_FACE_NO_ASK` on.
+        // The eyes' known file names Ana with `PAI_FACE_NO_ASK` on.
         let at_lamp = |no_ask: bool, answers: Vec<Value>| {
             let (socket, sent) = eyes(answers);
             if no_ask {
@@ -8206,7 +8206,7 @@ mod tests {
             assert!(told.get("error").is_some(), "{told}");
             assert!(sent.is_empty(), "{sent:?}");
         };
-        // With `LAMP_FACE_NO_ASK` off: never reused, even confirmed with
+        // With `PAI_FACE_NO_ASK` off: never reused, even confirmed with
         // the same one near face in view (the route has no speaking proof).
         look(&[("f1", 0.3, None), ("f2", 0.05, None)]);
         confirm(true, false);
@@ -8261,7 +8261,7 @@ mod tests {
         sees_tracks_with(None);
     }
 
-    /// `LAMP_FACE_QUESTION_NOT_ASK`: the eyes' `already` (a face kept again
+    /// `PAI_FACE_QUESTION_NOT_ASK`: the eyes' `already` (a face kept again
     /// under its own name, matched as theirs) is told as known already,
     /// with no visits line; off, as a first save.
     #[test]
@@ -8313,8 +8313,8 @@ mod tests {
         );
     }
 
-    /// With `LAMP_FACE_NO_ASK` on too (#8010 turns it on, with
-    /// `LAMP_REMEMBER_SPEAKER`): the already-known answer still comes first,
+    /// With `PAI_FACE_NO_ASK` on too (#8010 turns it on, with
+    /// `PAI_REMEMBER_SPEAKER`): the already-known answer still comes first,
     /// on the route with no speaking proof, and on the speaker-bound one
     /// only for the line's own speaking face (an off-camera voice giving
     /// the in-view person's name is never told "I already know your
@@ -8324,7 +8324,7 @@ mod tests {
     /// it (no proof: as before).
     #[test]
     fn with_face_question_and_no_ask_nothing_is_kept_without_speaking_proof() {
-        // The eyes mark held names (`LAMP_FACE_STICKY`), none held here.
+        // The eyes mark held names (`PAI_FACE_STICKY`), none held here.
         TEST_HELD_MARKS.with(|marks| marks.set(true));
         let _serial = FACE_QUESTION_SERIAL
             .lock()
@@ -8544,7 +8544,7 @@ mod tests {
 
     /// The owner, 20 Nov 02:18: "I already know your face" only on a fresh
     /// real match. A name the eyes hold (their fresh held mark), or eyes
-    /// whose held names can't be told (no `LAMP_FACE_STICKY`), never
+    /// whose held names can't be told (no `PAI_FACE_STICKY`), never
     /// short-circuit: "Remember me as Ana." from a face held as Ana goes to
     /// the eyes, whose fresh look answers `not_like_them` or `already`.
     #[test]
@@ -8604,7 +8604,7 @@ mod tests {
     }
 
     /// The owner, 20 Nov: the rename path keeps working with
-    /// `LAMP_FACE_QUESTION_NOT_ASK`. A known Ana's "Call me Jay." reaches
+    /// `PAI_FACE_QUESTION_NOT_ASK`. A known Ana's "Call me Jay." reaches
     /// the eyes and their `known_as` asks the rename; the yes with
     /// `replace` keeps Jay, an `already` from the eyes on it is no "known
     /// already", and a confirmed name is never reused for a rename: each
@@ -8758,7 +8758,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_FACE_NO_ASK` with a face the eyes' known file names at the
+    /// `PAI_FACE_NO_ASK` with a face the eyes' known file names at the
     /// lamp (Heron's and Migrate's HOLDs on #7800): "Call me Jay." is no new
     /// face kept unasked; it reaches the eyes, whose "known as" answer holds
     /// the rename for that person's yes (#7653), never [`NOT_KEPT_NO_ASK`].
@@ -8800,14 +8800,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
     }
 
-    /// `LAMP_FACE_NO_ASK` on the route with no speaking-face proof
+    /// `PAI_FACE_NO_ASK` on the route with no speaking-face proof
     /// (Thirteen's and Heron's HOLDs on #7787; the first builder 21:13):
     /// `one_face` is only one face in view, so no new face is kept here and
     /// nothing is asked. "I'm Ada", a TV or off-camera "I'm Anna", a
     /// parent's "This is my son Tom" and a yes to "Tom, right?", and
     /// "Remember my face, this is Tom" send nothing and are told to say
     /// nothing about the face ([`NOT_KEPT_NO_ASK`]), with
-    /// `LAMP_NAME_LEARN_FIX` on or off. Their own ask under their own name,
+    /// `PAI_NAME_LEARN_FIX` on or off. Their own ask under their own name,
     /// or a yes to a face question, sends nothing either and is told the
     /// plain reason, still asking nothing ([`CANT_KEEP_NO_ASK`]). Off, the
     /// face question as before. "Forget my face" still forgets, a rename
@@ -8956,7 +8956,7 @@ mod tests {
     /// #7331 (V2 on lamp-74ff, 16 Nov): a name that sounds like a letter
     /// is written by speech to text as the letter, so a rename heard as the
     /// letter, said as the word or spelled was judged three names. With
-    /// `LAMP_NAME_LEARN_FIX` they are one name for the rename's checks:
+    /// `PAI_NAME_LEARN_FIX` they are one name for the rename's checks:
     /// heard "J", "Jay" and spelled "J a y" (made up). Off, refused as
     /// before.
     #[test]
@@ -9052,7 +9052,7 @@ mod tests {
 
     /// #7331 (the Reviewer-lead's P2-1 on #7343, the first builder at
     /// 21:03): a spelled name was kept with no word of what was kept, so
-    /// letters misheard (B/D, M/N) went unseen. With `LAMP_NAME_LEARN_FIX`,
+    /// letters misheard (B/D, M/N) went unseen. With `PAI_NAME_LEARN_FIX`,
     /// a name kept from letters spelled to it, at setup or on a rename, is
     /// said back as a statement, the word and its letters ("Ama: A, M, A.
     /// Got it."), and one line right after that fixes a letter ("No, N as
@@ -9159,7 +9159,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_FACE_NO_ASK` at setup (the product owner's no-asks rule, 18
+    /// `PAI_FACE_NO_ASK` at setup (the product owner's no-asks rule, 18
     /// Nov; the first builder's ruling on #7810): off the speaker-bound
     /// route there is no proof that the face in view said the name, so with
     /// one face alone in view and the name heard nothing is sent, nothing
@@ -9977,7 +9977,7 @@ mod tests {
             person_of(observation.name(), observation.id.as_deref(), true),
             minh
         );
-        // Off (no LAMP_MEMORY_STABLE_ID in tests): the name's, as before.
+        // Off (no PAI_MEMORY_STABLE_ID in tests): the name's, as before.
         assert_eq!(observation.person(), person_id("Sam"));
         std::fs::remove_file(&path).unwrap();
     }
@@ -9994,10 +9994,10 @@ mod tests {
         assert_eq!(disagreement(false, false, &said), None);
         let line = disagreement(false, true, &said).unwrap();
         assert!(
-            line.starts_with("lamp-voice: ") && line.contains("off here"),
+            line.starts_with("pai-voice: ") && line.contains("off here"),
             "{line}"
         );
-        assert!(!line["lamp-voice: ".len()..].contains("p-"), "{line}");
+        assert!(!line["pai-voice: ".len()..].contains("p-"), "{line}");
         assert_eq!(disagreement(false, true, &said), None, "once");
         assert_eq!(disagreement(true, false, &said), None, "once in all");
         let said = AtomicBool::new(false);
@@ -10166,7 +10166,7 @@ mod tests {
         );
         // Alex's own face seen saying it: forgotten under the eyes' name; and
         // so with the eyes' memory id after the name
-        // (`LAMP_MEMORY_STABLE_ID=on`, #2176).
+        // (`PAI_MEMORY_STABLE_ID=on`, #2176).
         listener.set_nonblocking(false).unwrap();
         let asked = std::thread::spawn(move || {
             (0..2)

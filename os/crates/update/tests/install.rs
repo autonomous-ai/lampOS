@@ -509,7 +509,7 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
             .contains("\nd /run/lampos-apps 0755 lampos lampos -\n")
     );
     assert!(
-        include_str!("../../../deploy/product/lamp-control.service")
+        include_str!("../../../deploy/product/pai-control.service")
             .contains("\nReadWritePaths=-/run/lampos-apps\n")
     );
     assert!(
@@ -5825,7 +5825,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         same_voice.sha256,
         "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b"
     );
-    let voice_unit = include_str!("../../../deploy/product/lamp-voice.service");
+    let voice_unit = include_str!("../../../deploy/product/pai-voice.service");
     let update_unit = include_str!("../../../deploy/product/lamp-update.service");
     // The voice names the pinned model, at the path install and a round
     // place it; the updater's own unit never sets it.
@@ -5863,7 +5863,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     assert_eq!(runtime.bytes, 25_135_496);
     assert!(fast.contains("bytes: 25_135_496"));
     let classes = include_str!("../../ears/src/classes.rs");
-    let ears = include_str!("../../../deploy/product/lamp-ears.service");
+    let ears = include_str!("../../../deploy/product/pai-ears.service");
     for (name, bytes) in [("yamnet.onnx", "29_489"), ("yamnet.data", "14_917_924")] {
         let model = find(name);
         assert_eq!(model.path, format!("/opt/lampOS/ears/models/{name}"));
@@ -5880,7 +5880,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         "\nEnvironment=LAMP_EARS_CLASSES_MODEL={}\n",
         find("yamnet.onnx").path
     )));
-    let eyes = include_str!("../../../deploy/product/lamp-eyes.service");
+    let eyes = include_str!("../../../deploy/product/pai-eyes.service");
     for name in [
         "face_detection_yunet_2023mar.onnx",
         "face_recognition_sface_2021dec.onnx",
@@ -5892,7 +5892,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         find(name);
     }
     assert!(
-        include_str!("../../../deploy/product/lamp-name.service")
+        include_str!("../../../deploy/product/pai-name.service")
             .contains("--models /opt/lampOS/name/models")
     );
     // The mesh and Blendshape V2 (#1671, #2799): placed beside YuNet and
@@ -5978,7 +5978,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
             "{arg}"
         );
     }
-    let mood = include_str!("../../../deploy/product/lamp-mood.service");
+    let mood = include_str!("../../../deploy/product/pai-mood.service");
     assert!(mood.lines().any(
         |line| line.starts_with("ExecStart=") && line.contains("lamp-mood serve --zone system")
     ));
@@ -6049,7 +6049,7 @@ fn music_sway_and_watch_you_leave_are_on_in_the_product() {
         );
     }
     let set = |unit: &str, line: &str| unit.lines().any(|each| each.trim() == line);
-    let eyes = include_str!("../../../deploy/product/lamp-eyes.service");
+    let eyes = include_str!("../../../deploy/product/pai-eyes.service");
     assert!(set(eyes, "Environment=LAMP_BUS=on"));
     // By place only: the unit passes `--recogniser`, and `on` would tell
     // the sitter by face print, which waits for its privacy read (eyes.md).
@@ -6146,7 +6146,7 @@ fn light_scenes_and_point_light_are_on_in_the_product() {
             "{skill} is installed as its own file, turned on"
         );
     }
-    let voice = include_str!("../../../deploy/product/lamp-voice.service");
+    let voice = include_str!("../../../deploy/product/pai-voice.service");
     assert!(
         voice
             .lines()
@@ -6187,7 +6187,7 @@ fn install_places_the_voices_recorded_lines_where_the_product_voice_reads_them()
         assert_eq!(model.url, format!("{release}{file}"));
         assert!(model.archive.is_none(), "{file}");
     }
-    let voice = include_str!("../../../deploy/product/lamp-voice.service");
+    let voice = include_str!("../../../deploy/product/pai-voice.service");
     let start = voice
         .lines()
         .find(|line| line.starts_with("ExecStart="))
@@ -8413,8 +8413,8 @@ fn the_plans_install_shipped_are_listed() {
 /// `/run/lampos-eyes/full-look.jpg` and `/run/lampos-eyes/sight.jpg`.
 #[test]
 fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
-    let eyes = include_str!("../../../deploy/product/lamp-eyes.service");
-    let voice = include_str!("../../../deploy/product/lamp-voice.service");
+    let eyes = include_str!("../../../deploy/product/pai-eyes.service");
+    let voice = include_str!("../../../deploy/product/pai-voice.service");
     let exec = eyes
         .lines()
         .find(|line| line.starts_with("ExecStart="))
@@ -8428,6 +8428,9 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
             "--sight-from-look",
             "/run/lampos-eyes/look.jpg",
             "/run/lampos-eyes/full-look.jpg",
+            "/run/pai-eyes/look.jpg",
+            "/run/pai-eyes/full-look.jpg",
+            "/run/pai-eyes/sight.jpg",
             "--permit-socket",
             "permit.sock",
             "/run/lampos-eyes/sight.jpg",
@@ -8437,20 +8440,30 @@ fn the_product_full_look_is_the_eyes_stream_and_the_voice_reads_no_eyes_file() {
     }
     for line in voice.lines().filter(|line| !line.starts_with('#')) {
         for name in [
-            "LAMP_EYES_LOOK_FILE",
-            "LAMP_EYES_FULL_LOOK_FILE",
-            "LAMP_EYES_SIGHT_FILE",
-            "LAMP_LOOK_FROM_TOPIC",
+            "EYES_LOOK_FILE",
+            "EYES_FULL_LOOK_FILE",
+            "EYES_SIGHT_FILE",
+            "LOOK_FROM_TOPIC",
             "permit.sock",
         ] {
             assert!(!line.contains(name), "{line}");
         }
     }
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit")
-    );
+    // Updater tests survive replay with their original literals. Match
+    // the permit to the installed program and reject a mixed pair.
+    let permit = if voice
+        .lines()
+        .any(|line| line.starts_with("ExecStart=/opt/pai/voice/current/pai-voice "))
+    {
+        "Environment=PAI_EYES_PERMIT_SOCKET=voice/camera_permit"
+    } else {
+        "Environment=LAMP_EYES_PERMIT_SOCKET=voice/camera_permit"
+    };
+    let permits: Vec<_> = voice
+        .lines()
+        .filter(|line| line.starts_with("Environment=") && line.contains("EYES_PERMIT_SOCKET="))
+        .collect();
+    assert_eq!(permits, [permit]);
 }
 
 /// The eyes' permit socket is gone from the product's units and the

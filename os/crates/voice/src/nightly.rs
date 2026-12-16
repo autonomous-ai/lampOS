@@ -1,9 +1,9 @@
-//! The memory's nightly pass, done by the voice (`LAMP_MEMORY_NIGHTLY`,
+//! The memory's nightly pass, done by the voice (`PAI_MEMORY_NIGHTLY`,
 //! the memory owner's extraction plan C, step B, 3 Nov). The night runner
 //! is adapted from the Tiers night (`tiers_night`, #5000, on Tiers' own
 //! bounds from the first builder on #4710), ported to Days.
 //!
-//! lamp-memory runs with no network, so the pass is split: for each known
+//! pai-memory runs with no network, so the pass is split: for each known
 //! person heard on an earlier day, the voice asks Days for that day's
 //! bounded input (`nightly_prepare`), sends it to the lamp's model through
 //! the relay (the same client the voice's replies use), and gives the
@@ -11,7 +11,7 @@
 //! alone and keeps the good ones. The contract is
 //! `docs/memory.md` "The nightly pass".
 //!
-//! Only with `LAMP_MEMORY_NIGHTLY=on` in the voice's environment, the
+//! Only with `PAI_MEMORY_NIGHTLY=on` in the voice's environment, the
 //! memory's socket, the second route's file and its relay
 //! (`deepseek_base_url`): then one thread of its own, which every
 //! [`LOOK_EVERY`] does nothing unless all of these hold:
@@ -74,29 +74,29 @@ use std::{
 };
 
 /// The whole pass: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_NIGHTLY";
 /// Patterns asked for and sent `patterns:true`: `on` only.
-pub const PATTERNS_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_PATTERNS";
+pub const PATTERNS_ENVIRONMENT: &str = "PAI_MEMORY_NIGHTLY_PATTERNS";
 /// Feelings asked for and sent `feelings:true`: `on` only.
-pub const FEELINGS_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_FEELINGS";
+pub const FEELINGS_ENVIRONMENT: &str = "PAI_MEMORY_NIGHTLY_FEELINGS";
 /// Weekly chapters (B2): `on` only, and only with [`ENVIRONMENT`] on. Each
 /// known person heard in a week gets one call for that week's chapter, the
 /// first night after it ends, after that night's days; and a recall of
 /// theirs naming a day or span is told their chapters of it
 /// ([`chapters_on`]).
-pub const CHAPTERS_ENVIRONMENT: &str = "LAMP_MEMORY_WEEKLY_CHAPTERS";
+pub const CHAPTERS_ENVIRONMENT: &str = "PAI_MEMORY_WEEKLY_CHAPTERS";
 /// A day's call that timed out or gave a reply that did not read is asked
 /// once more before its job is closed empty: `on` only (#9378).
-pub const RETRY_ENVIRONMENT: &str = "LAMP_NIGHTLY_RETRY_ONCE";
+pub const RETRY_ENVIRONMENT: &str = "PAI_NIGHTLY_RETRY_ONCE";
 /// The night at any quiet window after a day ends, and who talked rebuilt
 /// from Days at the thread's start (#9396): `on` only, with [`ENVIRONMENT`]
 /// on; off unless set.
-pub const ANY_QUIET_ENVIRONMENT: &str = "LAMP_NIGHTLY_ANY_QUIET";
+pub const ANY_QUIET_ENVIRONMENT: &str = "PAI_NIGHTLY_ANY_QUIET";
 /// Nightly summaries (#9395, on in the product, #9674): `on` only, and only with
 /// [`ENVIRONMENT`] on. A known person with a day applied tonight gets one
 /// call for their summary, after their days; the owner's days and summary
 /// come first, and while they wait the night's last call is theirs.
-pub const SUMMARY_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_SUMMARY";
+pub const SUMMARY_ENVIRONMENT: &str = "PAI_MEMORY_NIGHTLY_SUMMARY";
 /// A week waits for its chapter this many days after its Sunday at most.
 pub const WEEKS_BACK: i64 = 7;
 /// The drop reasons Days counts for a chapter; any other key is not read.
@@ -118,7 +118,7 @@ pub const QUIET_FOR: Duration = Duration::from_secs(20 * 60);
 /// number of seconds from [`QUIET_LEAST`] to [`QUIET_MOST`], so a row can
 /// see a pass start by itself in minutes (Leo, 3 Dec). Anything else is
 /// said once at the thread's start, and [`QUIET_FOR`] holds.
-pub const QUIET_ENVIRONMENT: &str = "LAMP_MEMORY_NIGHTLY_QUIET_S";
+pub const QUIET_ENVIRONMENT: &str = "PAI_MEMORY_NIGHTLY_QUIET_S";
 /// The shortest quiet the setting takes: under it, a pause in talk would
 /// pass for idle.
 pub const QUIET_LEAST: Duration = Duration::from_secs(60);
@@ -150,7 +150,7 @@ pub const MOST_LINE_BYTES: usize = 64 * 1024;
 /// People and days waiting for a pass at most, and how many days back.
 pub const MOST_PENDING: usize = 32;
 /// Mirrored by `pai_memory::nightly::DAYS_BACK`, the days a forget marks
-/// for the night, and pinned equal by lamp-memory's
+/// for the night, and pinned equal by pai-memory's
 /// `tests/nightly_days_back.rs`.
 pub const DAYS_BACK: i64 = 3;
 /// How often a call in flight looks whether it must stop.
@@ -685,7 +685,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 .enable_time()
                 .enable_io()
                 .build()?,
-            log: Arc::new(|line| eprintln!("lamp-voice: {line}")),
+            log: Arc::new(|line| eprintln!("pai-voice: {line}")),
         })
     }
 
@@ -804,7 +804,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         let today = self.local.day(now);
         self.take_heard(now, today);
         // With any_quiet, any hour: only days before today are passed.
-        // HOOK (#9396, #9372): with LAMP_DESK_OWNER_HOLD on, an any_quiet
+        // HOOK (#9396, #9372): with PAI_DESK_OWNER_HOLD on, an any_quiet
         // look should also wait while someone is at the desk
         // (`crate::at_desk`), once #9372 merges; not wired yet.
         if !self.any_quiet
@@ -1137,12 +1137,12 @@ pub fn start_from_environment() {
     if !switched_on(pai_env::var(ENVIRONMENT).ok().as_deref()) {
         return;
     }
-    let said = |why: &str| eprintln!("lamp-voice: nightly off: {why}");
+    let said = |why: &str| eprintln!("pai-voice: nightly off: {why}");
     let Some(socket) = pai_env::var_os(crate::remember::ENVIRONMENT)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
     else {
-        return said("no memory socket (LAMP_MEMORY_SOCKET)");
+        return said("no memory socket (PAI_MEMORY_SOCKET)");
     };
     let model = match relay_from_environment() {
         Ok(model) => model,
@@ -1158,7 +1158,7 @@ pub fn start_from_environment() {
     let value = pai_env::var(QUIET_ENVIRONMENT).ok();
     let quiet = quiet_of(value.as_deref()).unwrap_or_else(|| {
         eprintln!(
-            "lamp-voice: {QUIET_ENVIRONMENT}={value:?} is not a whole number of s from {} to {}; the nightly waits {} s",
+            "pai-voice: {QUIET_ENVIRONMENT}={value:?} is not a whole number of s from {} to {}; the nightly waits {} s",
             QUIET_LEAST.as_secs(),
             QUIET_MOST.as_secs(),
             QUIET_FOR.as_secs()
@@ -1188,7 +1188,7 @@ pub fn relay_from_environment() -> Result<Relay, String> {
             .transpose()
     }) {
         Ok(Some(config)) => config,
-        Ok(None) => return Err("no second route (LAMP_VOICE_SECOND_CONFIG)".into()),
+        Ok(None) => return Err("no second route (PAI_VOICE_SECOND_CONFIG)".into()),
         Err(error) => return Err(format!("the second route's file: {error}")),
     };
     relay_of(&config)
@@ -1225,7 +1225,7 @@ fn start(
         Ok(night) => night,
         Err(error) => {
             ON.store(false, Ordering::Relaxed);
-            return eprintln!("lamp-voice: nightly off: {error}");
+            return eprintln!("pai-voice: nightly off: {error}");
         }
     };
     night.switches = switches;
@@ -1235,28 +1235,28 @@ fn start(
     night.summaries = summaries;
     if summaries {
         eprintln!(
-            "lamp-voice: nightly summaries on: one a person with a day applied, the owner first ({SUMMARY_ENVIRONMENT})"
+            "pai-voice: nightly summaries on: one a person with a day applied, the owner first ({SUMMARY_ENVIRONMENT})"
         );
     }
     if switches.settle {
         eprintln!(
-            "lamp-voice: nightly settle on: each new fact or profile line settled against the person's similar older items in the same call (settle)"
+            "pai-voice: nightly settle on: each new fact or profile line settled against the person's similar older items in the same call (settle)"
         );
     }
     night.bounds.quiet_for = quiet;
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-nightly".into())
+        .name("pai-voice-nightly".into())
         .spawn(move || night.run());
     match spawned {
         Ok(_) if any_quiet => eprintln!(
-            "lamp-voice: nightly on: at the first quiet window after a day ends, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a day; who talked rebuilt from the memory; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY, LAMP_NIGHTLY_ANY_QUIET, LAMP_MEMORY_NIGHTLY_QUIET_S)",
+            "pai-voice: nightly on: at the first quiet window after a day ends, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a day; who talked rebuilt from the memory; patterns {}, feelings {}, weekly chapters {} (PAI_MEMORY_NIGHTLY, PAI_NIGHTLY_ANY_QUIET, PAI_MEMORY_NIGHTLY_QUIET_S)",
             quiet.as_secs(),
             if switches.patterns { "on" } else { "off" },
             if switches.feelings { "on" } else { "off" },
             if chapters { "on" } else { "off" },
         ),
         Ok(_) => eprintln!(
-            "lamp-voice: nightly on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night; patterns {}, feelings {}, weekly chapters {} (LAMP_MEMORY_NIGHTLY, LAMP_MEMORY_NIGHTLY_QUIET_S)",
+            "pai-voice: nightly on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} s quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night; patterns {}, feelings {}, weekly chapters {} (PAI_MEMORY_NIGHTLY, PAI_MEMORY_NIGHTLY_QUIET_S)",
             quiet.as_secs(),
             if switches.patterns { "on" } else { "off" },
             if switches.feelings { "on" } else { "off" },
@@ -1264,7 +1264,7 @@ fn start(
         ),
         Err(error) => {
             ON.store(false, Ordering::Relaxed);
-            eprintln!("lamp-voice: nightly off: {error}");
+            eprintln!("pai-voice: nightly off: {error}");
         }
     }
 }

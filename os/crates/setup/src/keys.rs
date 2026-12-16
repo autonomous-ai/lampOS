@@ -2,9 +2,9 @@
 //! given at setup or from the app, checked once against the service before
 //! they are kept, and kept only in the voice's credential folder.
 //!
-//! Off unless `LAMP_OWN_KEYS=on`. Root writes them: setup itself, which runs
-//! as root, and after setup `lamp-setup keys`, root's helper on its own
-//! socket (`lamp-setup-keys.socket`), which `lamp-cloud` asks for the app.
+//! Off unless `PAI_OWN_KEYS=on`. Root writes them: setup itself, which runs
+//! as root, and after setup `pai-setup keys`, root's helper on its own
+//! socket (`pai-setup-keys.socket`), which `pai-cloud` asks for the app.
 //! It has the network the check needs, which the names' helper does not.
 //!
 //! A key is in the request line, the check's header and its file, nowhere
@@ -20,11 +20,11 @@ use std::{
     time::Duration,
 };
 
-/// The switch, on setup, `lamp-cloud` and the voice. The helper does not
+/// The switch, on setup, `pai-cloud` and the voice. The helper does not
 /// read it: its unit passes `--enable`, and it is closed while the switch is
-/// off because its units are not installed, `lamp-cloud` answers "not on
-/// this lamp" and only `lamp-cloud` may ask (the reviewer's P3 3 on #2167).
-pub const ENVIRONMENT: &str = "LAMP_OWN_KEYS";
+/// off because its units are not installed, `pai-cloud` answers "not on
+/// this lamp" and only `pai-cloud` may ask (the reviewer's P3 3 on #2167).
+pub const ENVIRONMENT: &str = "PAI_OWN_KEYS";
 
 /// Whether the switch is on, as `var` gives it.
 pub fn on(var: Option<&str>) -> bool {
@@ -32,7 +32,7 @@ pub fn on(var: Option<&str>) -> bool {
 }
 
 /// The folder the voice loads whole (`LoadCredential=own:<folder>`).
-pub const FOLDER: &str = "/etc/lampOS/voice/own";
+pub const FOLDER: &str = "/etc/pai/voice/own";
 
 /// The longest request line read, in bytes.
 pub const LINE_MOST: usize = 4_096;
@@ -61,7 +61,7 @@ pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 /// The most an OpenAI-compatible endpoint's model list is read (#8362).
 pub const MODELS_MOST: usize = 1 << 20;
 /// How long the agent's tool check may take (#8735), after the key's own
-/// check: with [`CHECK_WITHIN`] still under `lamp-cloud`'s 15 s wait.
+/// check: with [`CHECK_WITHIN`] still under `pai-cloud`'s 15 s wait.
 pub const TOOLS_WITHIN: Duration = Duration::from_secs(6);
 /// The tool check's `max_tokens`: a call to a tool with no arguments, and
 /// Gemini's minimal thinking before it.
@@ -81,44 +81,44 @@ pub const GEMINI_VOICE_API: &str = pai_msgs::own_voice::GEMINI_API;
 /// The speech model the check asks, the one the voice speaks in.
 pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The unit the helper restarts at a quiet moment, so the voice takes it.
-pub const VOICE_UNIT: &str = "lamp-voice.service";
+pub const VOICE_UNIT: &str = "pai-voice.service";
 /// Phonon's unit (#8754): restarted with the voice, so it starts on the
 /// person's choice (its `ConditionPathExists=` on [`pai_msgs::phonon::CHOSEN_FILE`])
 /// and stops when it is removed. A lamp without the unit says so in the
 /// journal and is left as it is.
-pub const PHONON_UNIT: &str = "lamp-phonon.service";
+pub const PHONON_UNIT: &str = "pai-phonon.service";
 
 /// The one unit whose processes may ask the helper (Third's privacy read on
-/// #2094): `lamp-cloud`, which carries the app's request. It runs as
+/// #2094): `pai-cloud`, which carries the app's request. It runs as
 /// `lampos` like the other parts, so its user can't tell it apart; its
 /// cgroup can, which only root can move a process into.
-pub const ASKER_UNIT: &str = "lamp-cloud.service";
+pub const ASKER_UNIT: &str = "pai-cloud.service";
 
-/// Where the system's manager puts [`ASKER_UNIT`] (`Slice=lampos-parts.slice`
+/// Where the system's manager puts [`ASKER_UNIT`] (`Slice=pai-parts.slice`
 /// in its product unit): the asker's cgroup is this or one under it, never a
-/// `lamp-cloud.service` elsewhere, such as one a user's own manager could
+/// `pai-cloud.service` elsewhere, such as one a user's own manager could
 /// make under `user@<uid>.service` (the reviewer's P3 1 on #2167).
-pub const ASKER_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-cloud.service";
+pub const ASKER_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
 
 /// The refusal to any other peer, before its line is read.
 pub const NOT_THE_ASKER: &str = "only the app's link may change the lamp's keys";
 
 /// The one other unit that may ask the change helper, and only for the
-/// turn-off (#5747): `lamp-skills`, whose unplug turns the lamp off after a
+/// turn-off (#5747): `pai-skills`, whose unplug turns the lamp off after a
 /// confirmed fold and a spoken yes (unplug.md). Told apart from
-/// `lamp-cloud` by its cgroup, as [`ASKER_UNIT`] is.
-pub const TURN_OFF_UNIT: &str = "lamp-skills.service";
+/// `pai-cloud` by its cgroup, as [`ASKER_UNIT`] is.
+pub const TURN_OFF_UNIT: &str = "pai-skills.service";
 
 /// Where the system's manager puts [`TURN_OFF_UNIT`]
-/// (`Slice=lampos-parts.slice` in its product unit), as [`ASKER_CGROUP`].
-pub const TURN_OFF_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-skills.service";
+/// (`Slice=pai-parts.slice` in its product unit), as [`ASKER_CGROUP`].
+pub const TURN_OFF_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-skills.service";
 
-/// Where the system's manager puts [`VOICE_UNIT`] (`Slice=lampos-voice.slice`
+/// Where the system's manager puts [`VOICE_UNIT`] (`Slice=pai-voice.slice`
 /// in its product unit): the voice may ask the change helper for the
 /// language or the voice alone, as the person at the lamp asked them out loud
 /// (`pai_voice::language_asked`), told apart by its cgroup as
 /// [`ASKER_UNIT`] is.
-pub const VOICE_CGROUP: &str = "/lampos.slice/lampos-voice.slice/lamp-voice.service";
+pub const VOICE_CGROUP: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
 
 /// Whether `/proc/<pid>/cgroup`'s text puts the process in [`ASKER_UNIT`]
 /// at the system's place for it, [`ASKER_CGROUP`] (or a cgroup under it):
@@ -273,7 +273,7 @@ impl Service {
     /// The services that are the lamp's model: one own key among them is
     /// kept at a time, so the model in use is never a guess (#8362). In
     /// `pai_msgs::own_model::PRECEDENCE`'s order, which the voice and
-    /// lamp-cloud's forwarder take (a test holds them the same, #8735).
+    /// pai-cloud's forwarder take (a test holds them the same, #8735).
     pub const MODELS: [Service; 5] = [
         Service::OpenAiCompatible,
         Service::OpenRouter,
@@ -606,7 +606,7 @@ pub fn given(service: Service, key: &str, base_url: Option<&str>) -> Result<Give
     })
 }
 
-/// The one line `lamp-cloud` sends: `{"set": service, "key", "base_url"?,
+/// The one line `pai-cloud` sends: `{"set": service, "key", "base_url"?,
 /// "voice_id"?}`, a voice service's `{"set": "elevenlabs" | "gemini_voice",
 /// "voice_id"}` alone,
 /// `{"remove": service}` or `{"which": true}`. Never echoes a key or a
@@ -857,7 +857,7 @@ pub struct HttpCheck {
     /// Gemini's native API root for the voice's check, a test's local
     /// server in place of it.
     pub gemini_voice: String,
-    /// A test lamp's `LAMP_OWN_ELEVENLABS_URL`, read only under its gate
+    /// A test lamp's `PAI_OWN_ELEVENLABS_URL`, read only under its gate
     /// (`pai_msgs::own_voice`, #8394's P2): the check goes there, as the
     /// voice's speech will.
     pub switched: Option<String>,
@@ -1504,7 +1504,7 @@ pub fn check_and_keep(given: &Given, store: &Store, check: &mut impl Check) -> (
 }
 
 /// The refusal's code for Phonon chosen on a lamp without
-/// `lamp-phonon.service` (#8754).
+/// `pai-phonon.service` (#8754).
 pub const NOT_ON_THIS_LAMP: &str = "not_on_this_lamp";
 
 /// A refusal in the contract's shape: the person's words and its code.
@@ -1517,19 +1517,19 @@ pub fn refused(why: &str, code: &str) -> Value {
 pub struct Done {
     /// The voice must take the change at its next start.
     pub restart_voice: bool,
-    /// `lamp-cloud` must take it too: a model key changed (#8735), which
+    /// `pai-cloud` must take it too: a model key changed (#8735), which
     /// #8742's forwarder loads by `LoadCredential=`, copied only at its start.
     pub restart_cloud: bool,
-    /// `lamp-phonon` must start or stop (#8754): Phonon was chosen or
+    /// `pai-phonon` must start or stop (#8754): Phonon was chosen or
     /// removed, which it reads only as it starts.
     pub restart_phonon: bool,
     /// The journal's line: which service and what happened, never a key.
     pub said: String,
 }
 
-/// How long after the voice's restart returns `lamp-cloud` restarts, when a
-/// model key changed: the reply is written and flushed to lamp-cloud before
-/// [`restart_after`] starts, and lamp-cloud publishes it on its 50 ms online
+/// How long after the voice's restart returns `pai-cloud` restarts, when a
+/// model key changed: the reply is written and flushed to pai-cloud before
+/// [`restart_after`] starts, and pai-cloud publishes it on its 50 ms online
 /// tick while connected. A fixed wait, not a rest: a room with sound never
 /// gives 45 s of rest (kit-8735 runs 2 and 3, option (b) on #8741).
 pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_secs(5);
@@ -1541,10 +1541,10 @@ pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_sec
 /// (#8754): it starts only while the person's choice exists and reads it as
 /// it starts, so a removed choice stops it; the voice, restarted after it,
 /// says what Phonon can't until it is ready. A lamp without the unit says so
-/// here and the voice still restarts. `lamp-cloud`, when `done.restart_cloud`, restarts
+/// here and the voice still restarts. `pai-cloud`, when `done.restart_cloud`, restarts
 /// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns, with no
 /// rest waited for, so its reply is relayed first while the link is up. With
-/// the link down at the change, the reply held in lamp-cloud's memory is lost
+/// the link down at the change, the reply held in pai-cloud's memory is lost
 /// at its restart; the key is kept and `keys.get` says so. The journal's
 /// lines.
 ///
@@ -1570,7 +1570,7 @@ pub fn restart_after(
                 "the lamp was not quiet with no update at work within {} min ({why}); {} at its next start",
                 change::QUIET_MOST.as_secs() / 60,
                 if done.restart_cloud {
-                    "the voice and lamp-cloud take them"
+                    "the voice and pai-cloud take them"
                 } else {
                     "the voice takes them"
                 }
@@ -1590,7 +1590,7 @@ pub fn restart_after(
 
 /// One unit a key or voice change may owe a restart, in the order they
 /// restart: Phonon first, so the voice after it says what Phonon can't until
-/// it is ready; `lamp-cloud` last, [`CLOUD_AFTER_REPLY`] after the voice.
+/// it is ready; `pai-cloud` last, [`CLOUD_AFTER_REPLY`] after the voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
     Phonon,
@@ -1626,7 +1626,7 @@ impl Unit {
 
     /// Phonon's `restart` starts it on a choice and leaves it stopped
     /// without one (its `ConditionPathExists=`); the voice's and
-    /// lamp-cloud's `try-restart` leaves a stopped one stopped, to take the
+    /// pai-cloud's `try-restart` leaves a stopped one stopped, to take the
     /// change when it starts.
     fn verb(self) -> &'static str {
         match self {
@@ -1642,13 +1642,13 @@ impl Unit {
             (Self::Voice, Restart::Done) => {
                 "the voice restarted to take them, at a quiet moment".to_owned()
             }
-            (Self::Cloud, Restart::Done) => "lamp-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
+            (Self::Cloud, Restart::Done) => "pai-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
             (Self::Phonon, Restart::Failed(why)) => format!("Phonon could not be restarted: {why}"),
             (Self::Voice, Restart::Failed(why)) => {
                 format!("the voice could not be restarted: {why}")
             }
             (Self::Cloud, Restart::Failed(why)) => format!(
-                "lamp-cloud could not be restarted to load the person's model key: {why}"
+                "pai-cloud could not be restarted to load the person's model key: {why}"
             ),
             (unit, Restart::NotHere) => format!(
                 "{} is not on this lamp: nothing to restart, nothing owed",
@@ -1701,7 +1701,7 @@ pub fn restart(unit: Unit, systemd: &mut impl crate::change::Systemd) -> Restart
 /// (which starts every part on what is kept now) clears it. Root's, 0600, in
 /// the folder of the socket the helper is started on, which its unit may
 /// write. Never in the keys' folder: the voice loads that whole.
-pub const OWED_FILE: &str = "/run/lampos-setup-keys/restart-owed";
+pub const OWED_FILE: &str = "/run/pai-setup-keys/restart-owed";
 
 /// How long after a blocked or failed restart the next try comes, doubled
 /// each time.
@@ -1710,7 +1710,7 @@ pub const RETRY_FIRST: Duration = Duration::from_secs(5);
 pub const RETRY_LONGEST: Duration = Duration::from_secs(5 * 60);
 
 /// Which units a change owes a restart: the voice, the Phonon unit,
-/// `lamp-cloud`. The voice and Phonon read a person's choice only as they
+/// `pai-cloud`. The voice and Phonon read a person's choice only as they
 /// start, so a change counts as made only once they have restarted; until
 /// then it is owed, and kept in [`OWED_FILE`] so a later request, or the
 /// same helper's next try, pays it.
@@ -2195,7 +2195,7 @@ pub fn answer(
 }
 
 /// Where systemd keeps units a lamp has installed: a test lamp's
-/// `lamp-phonon.service` is copied into the first (`docs/phonon.md`), and
+/// `pai-phonon.service` is copied into the first (`docs/phonon.md`), and
 /// the product's install would put it in one of them.
 pub const UNIT_FOLDERS: [&str; 3] = [
     "/etc/systemd/system",
@@ -2204,7 +2204,7 @@ pub const UNIT_FOLDERS: [&str; 3] = [
 ];
 
 /// Whether Phonon can be offered on this lamp (#8754, the Reviewer-lead's
-/// HOLD on #8768): only where `lamp-phonon.service` is installed, since a
+/// HOLD on #8768): only where `pai-phonon.service` is installed, since a
 /// choice with no service would remove the person's ElevenLabs voice and
 /// leave every sentence to the lamp's own; and only in English.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2213,7 +2213,7 @@ pub enum PhononHere {
     Offered,
     /// Installed, but the lamp speaks another language.
     NotEnglish,
-    /// `lamp-phonon.service` is in none of the unit folders.
+    /// `pai-phonon.service` is in none of the unit folders.
     NotInstalled,
 }
 
@@ -2234,8 +2234,8 @@ impl PhononHere {
     }
 }
 
-/// The owner's language, one code (`/etc/lampOS/setup/language`, #4473).
-pub const LANGUAGE_FILE: &str = "/etc/lampOS/setup/language";
+/// The owner's language, one code (`/etc/pai/setup/language`, #4473).
+pub const LANGUAGE_FILE: &str = "/etc/pai/setup/language";
 
 /// Whether the lamp speaks English ([`LANGUAGE_FILE`] missing, empty or
 /// `en`), the only language Phonon 31m speaks (#8754).
@@ -2404,7 +2404,7 @@ pub fn answer_speaking(
 /// Check `given`, keep it if it works, and the reply and the journal's line.
 fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Done>) {
     let service = given.service;
-    // A voice kept in Phonon's place stops `lamp-phonon` too (#8754).
+    // A voice kept in Phonon's place stops `pai-phonon` too (#8754).
     let had_phonon = service.is_voice() && store.phonon().is_some();
     let (verdict, changed) = check_and_keep(&given, store, check);
     let said = format!(
@@ -2448,7 +2448,7 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
 
-    /// The model in use is the one the voice and lamp-cloud's forwarder
+    /// The model in use is the one the voice and pai-cloud's forwarder
     /// take (#8735): the same services in the same order.
     #[test]
     fn the_models_are_in_the_shared_precedence() {

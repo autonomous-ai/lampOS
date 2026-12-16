@@ -1,6 +1,6 @@
 //! Hermes' own settings on the lamp (#5978, part 2): its `config.yaml` and
 //! `.env` under `HERMES_HOME`, merged so Hermes asks the lamp's DeepSeek
-//! through lamp-cloud's loopback forwarder (`pai_cloud::hermes_llm`), never
+//! through pai-cloud's loopback forwarder (`pai_cloud::hermes_llm`), never
 //! the relay with the lamp's key.
 //!
 //! What is set, and nothing else:
@@ -23,14 +23,14 @@
 //!   files a person listed are kept;
 //! - `.env`'s [`TOKEN_ENV`] line: the forwarder's local token, never the
 //!   relay's key;
-//! - with [`AGENT_SERVICES_SWITCH`] on, `mcp_servers.lamp-services`
-//!   ([`mcp_entry`]): the lamp's agent's connectors, `lamp-services mcp`,
-//!   given a skill run's `LAMP_CONTROL_SOCKET` and one-run token
-//!   `LAMP_CONTROL_TOKEN` by Hermes's own `${VAR}` interpolation, so it
-//!   reaches the linked services only through lamp-control under the run's
+//! - with [`AGENT_SERVICES_SWITCH`] on, `mcp_servers.pai-services`
+//!   ([`mcp_entry`]): the lamp's agent's connectors, `pai-services mcp`,
+//!   given a skill run's `PAI_CONTROL_SOCKET` and one-run token
+//!   `PAI_CONTROL_TOKEN` by Hermes's own `${VAR}` interpolation, so it
+//!   reaches the linked services only through pai-control under the run's
 //!   grants; with it off, that one entry is taken out (a person's other
 //!   servers are kept).
-//! - with lamp-cloud's search token ([`SEARCH_TOKEN_PATH`]), web search
+//! - with pai-cloud's search token ([`SEARCH_TOKEN_PATH`]), web search
 //!   through the lamp's own search route first: `.env`'s [`SEARCH_ENV`]
 //!   line ([`search_url`], SearXNG-shaped, so Hermes's bundled `searxng`
 //!   provider asks it), `web.search_backend` = `searxng`, and
@@ -47,7 +47,7 @@
 //!   backend with no URL), so Hermes searches through its keyless pool, or
 //!   a person's own `SEARXNG_URL` by its autodetect. Hermes's "Could not reach SearXNG at <url>" error
 //!   names the URL, so the model may see this token: it is search-only and
-//!   answered on loopback only (lamp-cloud's search route).
+//!   answered on loopback only (pai-cloud's search route).
 //!
 //! Every other line is kept as it was, Harness's `hooks:` block above all
 //! (openharness `engines/hermes/contract.ts`). The workspace has no YAML
@@ -57,8 +57,8 @@
 //! refused and left as it is, never rewritten.
 //!
 //! [`write`] must run as Hermes' own user (`lampos`), so the files it
-//! writes are Hermes' and no one else's. The token it is given is lamp-cloud's
-//! [`TOKEN_PATH`], which lamp-tasks (also `lampos`) reads. Neither file is
+//! writes are Hermes' and no one else's. The token it is given is pai-cloud's
+//! [`TOKEN_PATH`], which pai-tasks (also `lampos`) reads. Neither file is
 //! followed through a link, and one that isn't a regular file is refused.
 use std::fs;
 use std::io::{self, Read};
@@ -71,13 +71,13 @@ pub const PROVIDER: &str = "lamp";
 /// `DEEPSEEK_MODEL`).
 pub const MODEL: &str = "deepseek-flash";
 /// Where Hermes' key for `lamp` is read: `.env`'s line, the local token.
-pub const TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";
-/// lamp-cloud's local token for its forwarder
+pub const TOKEN_ENV: &str = "PAI_HERMES_TOKEN";
+/// pai-cloud's local token for its forwarder
 /// (`pai_cloud::hermes_llm::TOKEN_FILE` in its state folder), read by
-/// lamp-tasks and handed to [`write`].
-pub const TOKEN_PATH: &str = "/var/lib/lampos-cloud/hermes-token";
-/// lamp-cloud's search-only token for its search route, beside
-/// [`TOKEN_PATH`]; read by lamp-tasks and handed to [`write`], and by
+/// pai-tasks and handed to [`write`].
+pub const TOKEN_PATH: &str = "/var/lib/pai-cloud/hermes-token";
+/// pai-cloud's search-only token for its search route, beside
+/// [`TOKEN_PATH`]; read by pai-tasks and handed to [`write`], and by
 /// OpenClaw's wrapper, which lamp-update writes.
 pub const SEARCH_TOKEN_PATH: &str = pai_update::openclaw_install::SEARCH_TOKEN;
 /// Where Hermes's bundled SearXNG provider reads its instance URL.
@@ -96,14 +96,14 @@ pub const DROPPED_KEYS: [&str; 5] = [
 ];
 /// Hermes' approval mode that asks before a dangerous command.
 pub const APPROVALS: &str = "manual";
-/// The lamp's own skills, the folder lamp-skills reads (`lamp-skills
+/// The lamp's own skills, the folder pai-skills reads (`pai-skills
 /// --dir`), given to Hermes in place through `skills.external_dirs`.
-pub const SKILLS_DIR: &str = "/var/lib/lampOS/skills";
+pub const SKILLS_DIR: &str = "/var/lib/pai/skills";
 
 /// lamp-update's root-owned file (`pai_update::hermes_install::RUN_ENV`)
 /// that puts the lamp's SDK on a skill run's `PYTHONPATH`, given to Hermes
 /// in `terminal.shell_init_files` (#6684).
-pub const RUN_ENV: &str = "/usr/local/lib/lampos/hermes-run-env.sh";
+pub const RUN_ENV: &str = "/usr/local/lib/pai/hermes-run-env.sh";
 
 /// What Hermes's terminal sources while `terminal.shell_init_files` is
 /// unset (and `auto_source_bashrc` on), in its order: an explicit list
@@ -111,19 +111,19 @@ pub const RUN_ENV: &str = "/usr/local/lib/lampos/hermes-run-env.sh";
 pub const SHELL_DEFAULTS: [&str; 3] = ["~/.profile", "~/.bash_profile", "~/.bashrc"];
 
 /// The lamp's agent's connectors' switch, `on` exactly; off unless set
-/// (`pai_services::AGENT_SERVICES_ENVIRONMENT`), in lamp-tasks' own unit.
-pub const AGENT_SERVICES_SWITCH: &str = "LAMP_AGENT_SERVICES";
+/// (`pai_services::AGENT_SERVICES_ENVIRONMENT`), in pai-tasks' own unit.
+pub const AGENT_SERVICES_SWITCH: &str = "PAI_AGENT_SERVICES";
 /// The lamp's own entry in `mcp_servers`.
-pub const MCP_NAME: &str = "lamp-services";
+pub const MCP_NAME: &str = "pai-services";
 /// What it runs (`pai_services::mcp_server::COMMAND`), with `mcp`.
-pub const MCP_COMMAND: &str = "/opt/lampOS/services/current/lamp-services";
+pub const MCP_COMMAND: &str = "/opt/pai/services/current/pai-services";
 
 /// Whether [`AGENT_SERVICES_SWITCH`] is on in this process.
 pub fn agent_services_on() -> bool {
     pai_env::var(AGENT_SERVICES_SWITCH).ok().as_deref() == Some("on")
 }
 
-/// The lamp's `mcp_servers` entry, its `lamp-services:` line first: the
+/// The lamp's `mcp_servers` entry, its `pai-services:` line first: the
 /// run's socket and token are Hermes's to fill in from the run's own
 /// environment (`${VAR}`), never written here; outside a skill's run they
 /// stay unfilled and the server reaches nothing.
@@ -135,12 +135,12 @@ pub fn mcp_entry() -> Vec<String> {
         format!("  - {}", quoted("mcp")),
         "  env:".to_owned(),
         format!(
-            "    LAMP_CONTROL_SOCKET: {}",
-            quoted("${LAMP_CONTROL_SOCKET}")
+            "    PAI_CONTROL_SOCKET: {}",
+            quoted("${PAI_CONTROL_SOCKET}")
         ),
         format!(
-            "    LAMP_CONTROL_TOKEN: {}",
-            quoted("${LAMP_CONTROL_TOKEN}")
+            "    PAI_CONTROL_TOKEN: {}",
+            quoted("${PAI_CONTROL_TOKEN}")
         ),
     ]
 }
@@ -150,7 +150,7 @@ pub fn base_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}/v1/deepseek")
 }
 
-/// lamp-cloud's search route for Hermes, on `port`, with its search-only
+/// pai-cloud's search route for Hermes, on `port`, with its search-only
 /// `token` in the path (Hermes's SearXNG provider sends no header).
 pub fn search_url(port: u16, token: &str) -> String {
     format!("http://127.0.0.1:{port}/v1/search/{token}")
@@ -176,7 +176,7 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// A token as lamp-cloud makes it: 32 to 128 of `[A-Za-z0-9_-]`, so its
+/// A token as pai-cloud makes it: 32 to 128 of `[A-Za-z0-9_-]`, so its
 /// `.env` line can carry nothing else.
 pub fn token_is_plain(token: &str) -> bool {
     (32..=128).contains(&token.len())
@@ -709,7 +709,7 @@ pub fn merge_config_for(
     // only the SDK's path for a skill's run is left out, and said.
     if let Err(Refused(why)) = add_shell_init(&mut parts) {
         eprintln!(
-            "[lamp-tasks] Hermes's terminal.shell_init_files not set (a skill's run won't have the SDK on its path): {why}"
+            "[pai-tasks] Hermes's terminal.shell_init_files not set (a skill's run won't have the SDK on its path): {why}"
         );
     }
     merge_mcp_servers(&mut parts, agent_services)?;
@@ -891,7 +891,7 @@ pub(crate) fn replace(path: &Path, text: &str) -> io::Result<()> {
 /// [`replace`], with `check` run on the new file, whole and synced, before
 /// the rename (#7108: the engine's own check of its config): refused, the
 /// new file is removed and `path` is left as it was. The one checked
-/// replace, shared with lamp-update's and lamp-setup's writers of
+/// replace, shared with lamp-update's and pai-setup's writers of
 /// OpenClaw's config (`lamp_checked_replace`, #7868).
 pub(crate) fn replace_checked(
     path: &Path,
@@ -907,7 +907,7 @@ pub(crate) fn replace_checked(
 }
 
 /// Both files under `hermes_home` merged, on the forwarder's `port`, with
-/// its local `token` and, when lamp-cloud has one, its `search_token`
+/// its local `token` and, when pai-cloud has one, its `search_token`
 /// (web search through the lamp first); a file already right is not
 /// written. Nothing is written when `config.yaml` can't be merged or the
 /// token isn't plain; a search token that isn't plain is as none.
@@ -954,13 +954,13 @@ pub fn write_for(
 }
 
 /// The lamp's guidance for Hermes, `AGENTS.md` in the lamp's work folder
-/// (`runtime::LAMP_PROJECT`): Hermes reads it from its working folder as
+/// (`runtime::PAI_PROJECT`): Hermes reads it from its working folder as
 /// the project's context. lampOS's own file, never one under
 /// `HERMES_HOME`.
 pub const GUIDANCE_FILE: &str = "AGENTS.md";
 
 /// What [`GUIDANCE_FILE`] says to Hermes: [`guidance_for`] it, with web
-/// search: Hermes has `web_search` with or without lamp-cloud's search
+/// search: Hermes has `web_search` with or without pai-cloud's search
 /// token (its keyless pool, module doc).
 pub fn guidance() -> String {
     guidance_for("Hermes", "~/.hermes", true)
@@ -1013,7 +1013,7 @@ retry it or try another way around it.
 - Run a skill only when the person's task asks for it (for example \"light the \
 desk while you work\" or \"dance when you're done\"). Never move, light up or \
 play sounds on your own.
-- Do not use any other socket under `/run/lampos-*`.
+- Do not use any other socket under `/run/pai-*`.
 - To write a new skill, read two or three existing ones for the format, write \
 it in this work folder, and tell the person where it is. Installing it on the \
 lamp is the person's step, never yours.
@@ -1094,7 +1094,7 @@ model:
   base_url: https://openrouter.ai/api/v1
   context_length: 200000
 terminal:
-  cwd: /var/lib/lampos-tasks/harnesses
+  cwd: /var/lib/pai-tasks/harnesses
 hooks:
   on_session_start:
   - command: harness hook hermes session-start
@@ -1127,7 +1127,7 @@ custom_providers:
         rest[..end].to_owned()
     }
 
-    const SERVERS: &str = "mcp_servers:\n  lamp-services:\n    command: \"/opt/lampOS/services/current/lamp-services\"\n    args:\n    - \"mcp\"\n    env:\n      LAMP_CONTROL_SOCKET: \"${LAMP_CONTROL_SOCKET}\"\n      LAMP_CONTROL_TOKEN: \"${LAMP_CONTROL_TOKEN}\"\n";
+    const SERVERS: &str = "mcp_servers:\n  pai-services:\n    command: \"/opt/pai/services/current/pai-services\"\n    args:\n    - \"mcp\"\n    env:\n      PAI_CONTROL_SOCKET: \"${PAI_CONTROL_SOCKET}\"\n      PAI_CONTROL_TOKEN: \"${PAI_CONTROL_TOKEN}\"\n";
 
     /// #7930 (the owner's P1): the guidance asks for a last answer that says
     /// what the agent found, first, within what reaches the voice; Hermes'
@@ -1149,7 +1149,7 @@ custom_providers:
         }
     }
 
-    /// LAMP_AGENT_SERVICES: on, the lamp's MCP server is added, once, with
+    /// PAI_AGENT_SERVICES: on, the lamp's MCP server is added, once, with
     /// the run's socket and token left to Hermes's interpolation; off, the
     /// lamp's entry alone is taken out, a person's server kept, and an
     /// emptied `mcp_servers` goes.
@@ -1158,7 +1158,7 @@ custom_providers:
         let on = merge_config_for(HARNESS, 7741, true, false).unwrap();
         assert!(on.ends_with(SERVERS), "{on}");
         assert_eq!(merge_config_for(&on, 7741, true, false).unwrap(), on);
-        assert!(!on.contains("LAMP_CONTROL_TOKEN="));
+        assert!(!on.contains("PAI_CONTROL_TOKEN="));
         let off = merge_config_for(&on, 7741, false, false).unwrap();
         assert!(
             !off.contains("mcp_servers") && !off.contains(MCP_NAME),
@@ -1169,7 +1169,7 @@ custom_providers:
         let theirs = "mcp_servers:\n  notes:\n    command: /home/me/notes-mcp\n";
         let both = merge_config_for(theirs, 7741, true, false).unwrap();
         assert!(
-            both.contains("  notes:\n    command: /home/me/notes-mcp\n  lamp-services:\n"),
+            both.contains("  notes:\n    command: /home/me/notes-mcp\n  pai-services:\n"),
             "{both}"
         );
         let kept = merge_config_for(&both, 7741, false, false).unwrap();
@@ -1202,7 +1202,7 @@ custom_providers:
             "mcp_servers:\n- notes\n",
             "mcp_servers:\n  - notes\n",
             "mcp_servers: &servers\n  notes:\n    command: /x\n",
-            "mcp_servers:\n    notes:\n      command: /x\n  lamp-services:\n    command: /y\n",
+            "mcp_servers:\n    notes:\n      command: /x\n  pai-services:\n    command: /y\n",
         ] {
             for on in [false, true] {
                 let merged = merge_config_for(other, 7741, on, false).unwrap();
@@ -1236,7 +1236,7 @@ custom_providers:
     }
 
     /// A skill's run sees the server with its own token: the entry names
-    /// exactly the two variables lamp-tasks gives the run
+    /// exactly the two variables pai-tasks gives the run
     /// (`skill_task::SkillRun`'s environment), for Hermes to fill in.
     #[test]
     fn the_lamps_mcp_server_takes_the_runs_socket_and_token() {
@@ -1285,13 +1285,13 @@ custom_providers:
             !merged.contains("openrouter.ai"),
             "the old provider's base is gone"
         );
-        assert!(merged.contains("  cwd: /var/lib/lampos-tasks/harnesses\n"));
+        assert!(merged.contains("  cwd: /var/lib/pai-tasks/harnesses\n"));
         assert!(merged.contains("  timeout: 60\n  cron_mode: deny\n  mode: \"manual\"\n"));
         assert!(merged.contains("- name: other\n  base_url: https://example.invalid/v1\n"));
         assert!(merged.contains(
             "providers:\n  lamp:\n    name: \"lamp\"\n    \
              base_url: \"http://127.0.0.1:7741/v1/deepseek\"\n    \
-             key_env: \"LAMP_HERMES_TOKEN\"\n    api_mode: \"chat_completions\"\n    \
+             key_env: \"PAI_HERMES_TOKEN\"\n    api_mode: \"chat_completions\"\n    \
              default_model: \"deepseek-flash\"\n"
         ));
     }
@@ -1396,7 +1396,7 @@ AUTONOMOUS_API_KEY=d
 OPENROUTER_API_KEY=e
 API_SERVER_KEY=kept
 
-LAMP_HERMES_TOKEN=old
+PAI_HERMES_TOKEN=old
 ";
         let merged = merge_env(before, TOKEN, None).unwrap();
         let kept: Vec<&str> = before
@@ -1453,7 +1453,7 @@ LAMP_HERMES_TOKEN=old
         assert!(!home.path().join(".env").exists());
     }
 
-    const SKILLS: &str = "skills:\n  external_dirs:\n  - \"/var/lib/lampOS/skills\"\n";
+    const SKILLS: &str = "skills:\n  external_dirs:\n  - \"/var/lib/pai/skills\"\n";
 
     #[test]
     fn the_lamps_skills_dir_is_added_once_and_hooks_are_kept() {
@@ -1461,7 +1461,7 @@ LAMP_HERMES_TOKEN=old
         assert!(merged.ends_with(SKILLS), "{merged}");
         assert_eq!(hooks_block(&merged), hooks_block(HARNESS));
         assert_eq!(merge_config(&merged, 7741).unwrap(), merged);
-        assert_eq!(merged.matches("/var/lib/lampOS/skills").count(), 1);
+        assert_eq!(merged.matches("/var/lib/pai/skills").count(), 1);
         let reset = merge_config("skills: {}\n", 7741).unwrap();
         assert!(reset.starts_with(SKILLS), "{reset}");
     }
@@ -1481,7 +1481,7 @@ skills:
         assert!(
             merged.starts_with(
                 "skills:\n  disabled:\n  - old\n  external_dirs:\n  - ~/my-skills   # mine\n  \
-                 - '/srv/team skills'\n  - \"/var/lib/lampOS/skills\"\n  creation_nudge_interval: 5\n"
+                 - '/srv/team skills'\n  - \"/var/lib/pai/skills\"\n  creation_nudge_interval: 5\n"
             ),
             "{merged}"
         );
@@ -1490,7 +1490,7 @@ skills:
         let merged = merge_config(deeper, 7741).unwrap();
         assert!(
             merged.starts_with(
-                "skills:\n    external_dirs:\n        - /a\n        - \"/var/lib/lampOS/skills\"\n"
+                "skills:\n    external_dirs:\n        - /a\n        - \"/var/lib/pai/skills\"\n"
             ),
             "{merged}"
         );
@@ -1499,10 +1499,10 @@ skills:
     #[test]
     fn the_dir_already_there_in_any_spelling_is_left_as_it_is() {
         for text in [
-            "skills:\n  external_dirs:\n  - /var/lib/lampOS/skills/\n",
-            "skills:\n  external_dirs:\n  - '/var/lib/lampOS/skills'\n",
-            "skills:\n  external_dirs: [/x, /var/lib/lampOS/skills]\n",
-            "skills:\n  external_dirs: /var/lib/lampOS/skills\n",
+            "skills:\n  external_dirs:\n  - /var/lib/pai/skills/\n",
+            "skills:\n  external_dirs:\n  - '/var/lib/pai/skills'\n",
+            "skills:\n  external_dirs: [/x, /var/lib/pai/skills]\n",
+            "skills:\n  external_dirs: /var/lib/pai/skills\n",
         ] {
             let merged = merge_config(text, 7741).unwrap();
             assert!(merged.starts_with(text), "{merged}");
@@ -1515,11 +1515,11 @@ skills:
         for (text, want) in [
             (
                 "skills:\n  external_dirs: [/a, ~/b]\n",
-                "skills:\n  external_dirs:\n  - /a\n  - ~/b\n  - \"/var/lib/lampOS/skills\"\n",
+                "skills:\n  external_dirs:\n  - /a\n  - ~/b\n  - \"/var/lib/pai/skills\"\n",
             ),
             (
                 "skills:\n  external_dirs: /a\n",
-                "skills:\n  external_dirs:\n  - /a\n  - \"/var/lib/lampOS/skills\"\n",
+                "skills:\n  external_dirs:\n  - /a\n  - \"/var/lib/pai/skills\"\n",
             ),
             ("skills:\n  external_dirs: []\n", SKILLS),
             ("skills:\n  external_dirs: null\n", SKILLS),
@@ -1612,7 +1612,7 @@ skills:
             let actual = fs::read_to_string(&path).unwrap();
             assert!(actual.starts_with(&base));
             assert!(actual.contains(words));
-            assert!(actual.contains("/etc/lampOS/robot.toml"));
+            assert!(actual.contains("/etc/pai/robot.toml"));
             assert!(!actual.contains("speed=2"));
             assert!(!write(Some(&robot)));
             assert!(write(None));
@@ -1643,9 +1643,9 @@ skills:
     fn the_guidance_says_where_the_skills_are_how_to_run_one_and_the_rules() {
         let text = guidance();
         for words in [
-            "`/var/lib/lampOS/skills/<name>/`",
-            "/opt/lampOS/tasks/current/lamp-tasks skill list",
-            "/opt/lampOS/tasks/current/lamp-tasks skill call NAME '{\"choice\":\"value\"}'",
+            "`/var/lib/pai/skills/<name>/`",
+            "/opt/pai/tasks/current/pai-tasks skill list",
+            "/opt/pai/tasks/current/pai-tasks skill call NAME '{\"choice\":\"value\"}'",
             "never edit, move or copy files there",
             "do not\nretry",
             "Never move, light up or\nplay sounds on your own.",
@@ -1826,7 +1826,7 @@ skills:
         );
         let theirs = "export SEARXNG_URL=http://localhost:8080\n";
         let kept = merge_env(theirs, TOKEN, Some(&url)).unwrap();
-        assert_eq!(kept, format!("{theirs}LAMP_HERMES_TOKEN={TOKEN}\n"));
+        assert_eq!(kept, format!("{theirs}PAI_HERMES_TOKEN={TOKEN}\n"));
         assert_eq!(
             merge_env(&env, TOKEN, None).unwrap(),
             format!("TELEGRAM_BOT_TOKEN=x\nLAMP_HERMES_TOKEN={TOKEN}\n")

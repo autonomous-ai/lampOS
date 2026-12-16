@@ -16,8 +16,8 @@ fn run(
         .arg("-I")
         .arg(launcher)
         .env_clear()
-        .env("LAMP_APPS_ROOT", root)
-        .env("LAMP_APP_NAME", name)
+        .env("PAI_APPS_ROOT", root)
+        .env("PAI_APP_NAME", name)
         .env("ENTRY", entry)
         .current_dir(root)
         .output()
@@ -160,7 +160,7 @@ fn within(ip: std::net::IpAddr, net: &str) -> bool {
 #[test]
 fn the_net_resolver_is_public_by_address_against_the_net_units_own_deny_list() {
     let unit = fs::read_to_string(format!(
-        "{}/../../deploy/product/lamp-app-net@.service",
+        "{}/../../deploy/product/pai-app-net@.service",
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap();

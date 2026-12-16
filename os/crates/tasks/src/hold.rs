@@ -10,7 +10,7 @@
 //! list (`lib/platformDaemon.ts:42`) that has both `ADAPTER_UPDATE_DISABLE`
 //! and `HARNESS_ENV_FILE`; a start from a shell without them drops them.
 //! The one file Harness loads is `HARNESS_ENV_FILE` (dotenv, not
-//! overriding). So lamp-tasks writes [`FILE`] in
+//! overriding). So pai-tasks writes [`FILE`] in
 //! Harness's home with `ADAPTER_UPDATE_DISABLE=true` and gives every Harness
 //! command both variables ([`hold`]).
 //!
@@ -20,17 +20,17 @@
 //! After each `harness start` that succeeded, [`watch_health`] asks it, in a
 //! thread of its own so nothing waits on it, and journals one fixed line.
 //!
-//! A Harness command run outside lamp-tasks (by hand, over ssh) has neither
+//! A Harness command run outside pai-tasks (by hand, over ssh) has neither
 //! variable, and its `logout` or `start` restarts the daemon from that
 //! environment, self-update on (#5493, lamp-c0a4). So
-//! lamp-tasks also writes Harness's launcher (`<HOME>/.local/bin/harness`)
+//! pai-tasks also writes Harness's launcher (`<HOME>/.local/bin/harness`)
 //! in Harness's own pinned shape at its start ([`pin_at_start`]): the
 //! preamble Harness's installer writes with `--no-updates`, both variables
 //! exported before its `exec` line, which Harness's own updates keep (they
 //! rewrite only that line). `lamp-update harness-install` writes the same
 //! after it installs (crates/update/src/harness_install/launcher.rs).
 //!
-//! On a dev or beta lamp, whose updater follows the lamp-voice feed, the
+//! On a dev or beta lamp, whose updater follows the pai-voice feed, the
 //! hold is lifted (#6300, (B)): the file is written without it,
 //! no Harness command is given it, and the launcher's preamble is taken out,
 //! so Harness's own updater runs and these lamps are the canary for its
@@ -128,7 +128,7 @@ pub fn data_dir(home: &Path) -> Option<String> {
 /// so a Harness command, and a daemon it starts, keeps Harness's home in
 /// `~/.harness`. A value already set is replaced by that default, so the
 /// socket name and pane tags Harness hashes from it are the same for every
-/// writer (lamp-tasks, the launcher, lamp-update); nothing is added with no
+/// writer (pai-tasks, the launcher, lamp-update); nothing is added with no
 /// plain absolute `HOME`.
 pub fn with_data_dir(mut environment: BTreeMap<String, OsString>) -> BTreeMap<String, OsString> {
     if let Some(data) = environment
@@ -169,7 +169,7 @@ pub fn env_file(
     env_file_changed(environment, hold, hermes_home, openclaw_state).map(|(path, _)| path)
 }
 
-/// The env file as `hold` asks (#6300), with what lamp-tasks' Hermes asks:
+/// The env file as `hold` asks (#6300), with what pai-tasks' Hermes asks:
 /// held, with [`TEXT`] and [`DISABLE`] given, as before; lifted (the
 /// canary), written without them, so it is said changed on a lamp that held
 /// before and a daemon running with the hold is started again without it.
@@ -453,7 +453,7 @@ fn write_launcher(next: &Path, bytes: &[u8], was: &fs::Metadata) -> io::Result<(
     file.sync_all()
 }
 
-/// At lamp-tasks' start, with an absolute `home`: held, `<home>/`[`LAUNCHER`]
+/// At pai-tasks' start, with an absolute `home`: held, `<home>/`[`LAUNCHER`]
 /// pinned to `<home>/`[`FILE`] ([`pin_launcher`]); lifted (the canary,
 /// #6300), the hold taken out of it ([`unpin_launcher`]); and the journal
 /// line returned.
@@ -469,11 +469,11 @@ pub fn pin_at_start(hold: HarnessHold, home: Option<&Path>) -> String {
     if hold == HarnessHold::Lifted {
         return match unpin_launcher(&launcher, &data) {
             Ok(Launcher::Written) => format!(
-                "tasks: Harness's launcher unpinned (the lamp-voice feed's canary, #6300): {}",
+                "tasks: Harness's launcher unpinned (the pai-voice feed's canary, #6300): {}",
                 launcher.display()
             ),
             Ok(Launcher::Kept) => format!(
-                "tasks: Harness's launcher not pinned (the lamp-voice feed's canary, #6300): {}",
+                "tasks: Harness's launcher not pinned (the pai-voice feed's canary, #6300): {}",
                 launcher.display()
             ),
             Ok(Launcher::Missing) => format!(
@@ -668,7 +668,7 @@ mod tests {
 
     /// lamp-update's `ExecStart` on a product lamp, the stable feed.
     const STABLE_LINE: &str = "/opt/lampOS/update/current/lamp-update serve --channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on";
-    /// The same on a dev or beta lamp, the lamp-voice feed: the canary.
+    /// The same on a dev or beta lamp, the pai-voice feed: the canary.
     const CANARY_LINE: &str = "/opt/lampOS/update/current/lamp-update serve --channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on";
     /// A feed of neither: a local channel folder.
     const OTHER_LINE: &str = "/opt/lampOS/update/current/lamp-update serve --channel-url file:///var/tmp/lampos-channel/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on";
@@ -700,7 +700,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), want);
     }
 
-    /// #7906: an `ADAPTER_DATA_DIR` already in lamp-tasks' environment is
+    /// #7906: an `ADAPTER_DATA_DIR` already in pai-tasks' environment is
     /// replaced by Harness's own default, in the environment and in the env
     /// file, as the launcher and lamp-update write it, so the hash is one.
     #[test]
@@ -719,13 +719,13 @@ mod tests {
             format!("{TEXT}{}", data_line(home.path()))
         );
         let given = with_data_dir(BTreeMap::from([
-            ("HOME".to_owned(), OsString::from("/var/lib/lampos-tasks")),
+            ("HOME".to_owned(), OsString::from("/var/lib/pai-tasks")),
             (
                 DATA_DIR.to_owned(),
-                OsString::from("/var/lib/lampos-tasks/../x"),
+                OsString::from("/var/lib/pai-tasks/../x"),
             ),
         ]));
-        assert_eq!(given[DATA_DIR], "/var/lib/lampos-tasks/.harness/cli/data");
+        assert_eq!(given[DATA_DIR], "/var/lib/pai-tasks/.harness/cli/data");
     }
 
     /// #7906: Harness's data folder given exactly as Harness spells its own
@@ -733,8 +733,8 @@ mod tests {
     #[test]
     fn harnesss_data_folder_is_its_own_default_exactly() {
         assert_eq!(
-            data_dir(Path::new("/var/lib/lampos-tasks")).as_deref(),
-            Some("/var/lib/lampos-tasks/.harness/cli/data")
+            data_dir(Path::new("/var/lib/pai-tasks")).as_deref(),
+            Some("/var/lib/pai-tasks/.harness/cli/data")
         );
         for odd in [
             "relative",
@@ -748,9 +748,9 @@ mod tests {
         }
         let given = with_data_dir(BTreeMap::from([(
             "HOME".to_owned(),
-            OsString::from("/var/lib/lampos-tasks"),
+            OsString::from("/var/lib/pai-tasks"),
         )]));
-        assert_eq!(given[DATA_DIR], "/var/lib/lampos-tasks/.harness/cli/data");
+        assert_eq!(given[DATA_DIR], "/var/lib/pai-tasks/.harness/cli/data");
         assert!(!with_data_dir(BTreeMap::new()).contains_key(DATA_DIR));
     }
 
@@ -764,13 +764,13 @@ mod tests {
     }
 
     /// Harness's launcher as its installer writes it without `--no-updates`.
-    const UNPINNED: &str = "#!/bin/sh\nexec \"/var/lib/lampos-tasks/.local/share/harness/node/bin/node\" \"/var/lib/lampos-tasks/.local/share/harness/cli/0.5.39/cli.js\" \"$@\"\n";
+    const UNPINNED: &str = "#!/bin/sh\nexec \"/var/lib/pai-tasks/.local/share/harness/node/bin/node\" \"/var/lib/pai-tasks/.local/share/harness/cli/0.5.39/cli.js\" \"$@\"\n";
     /// The same, pinned.
-    const PINNED: &str = "#!/bin/sh\nexport ADAPTER_UPDATE_DISABLE=true\nexport HARNESS_ENV_FILE=/var/lib/lampos-tasks/harness-hold.env\ncase \"${1-}\" in update) echo \"harness: this lamp keeps Harness at its pinned version and updates it itself; nothing was changed\" >&2; exit 1 ;; esac\nexport ADAPTER_DATA_DIR=/var/lib/lampos-tasks/.harness/cli/data\nexec \"/var/lib/lampos-tasks/.local/share/harness/node/bin/node\" \"/var/lib/lampos-tasks/.local/share/harness/cli/0.5.39/cli.js\" \"$@\"\n";
-    const ENV_AT: &str = "/var/lib/lampos-tasks/harness-hold.env";
+    const PINNED: &str = "#!/bin/sh\nexport ADAPTER_UPDATE_DISABLE=true\nexport HARNESS_ENV_FILE=/var/lib/pai-tasks/harness-hold.env\ncase \"${1-}\" in update) echo \"harness: this lamp keeps Harness at its pinned version and updates it itself; nothing was changed\" >&2; exit 1 ;; esac\nexport ADAPTER_DATA_DIR=/var/lib/pai-tasks/.harness/cli/data\nexec \"/var/lib/pai-tasks/.local/share/harness/node/bin/node\" \"/var/lib/pai-tasks/.local/share/harness/cli/0.5.39/cli.js\" \"$@\"\n";
+    const ENV_AT: &str = "/var/lib/pai-tasks/harness-hold.env";
     /// Harness's data folder on the lamp (#7906), and its launcher line.
-    const DATA_AT: &str = "/var/lib/lampos-tasks/.harness/cli/data";
-    const DATA_LINE: &str = "export ADAPTER_DATA_DIR=/var/lib/lampos-tasks/.harness/cli/data\n";
+    const DATA_AT: &str = "/var/lib/pai-tasks/.harness/cli/data";
+    const DATA_LINE: &str = "export ADAPTER_DATA_DIR=/var/lib/pai-tasks/.harness/cli/data\n";
 
     /// [`UNPINNED`] with the hold lifted: only the data folder exported.
     fn lifted() -> String {
@@ -1036,18 +1036,18 @@ mod tests {
             let path = env_file(
                 &mut environment,
                 hold,
-                Some(Path::new("/var/lib/lampos-hermes/.hermes")),
+                Some(Path::new("/var/lib/pai-hermes/.hermes")),
                 None,
             )
             .unwrap();
             let text = fs::read_to_string(&path).unwrap();
             let want = format!(
-                "{}HERMES_HOME=/var/lib/lampos-hermes/.hermes\nSHELL=/bin/sh\n{}",
+                "{}HERMES_HOME=/var/lib/pai-hermes/.hermes\nSHELL=/bin/sh\n{}",
                 if hold { TEXT } else { "" },
                 data_line(home.path())
             );
             assert_eq!(text, want, "hold {hold}");
-            assert_eq!(environment[HERMES_HOME], "/var/lib/lampos-hermes/.hermes");
+            assert_eq!(environment[HERMES_HOME], "/var/lib/pai-hermes/.hermes");
             assert_eq!(environment[SHELL], "/bin/sh");
             assert_eq!(environment[ENV_FILE], OsString::from(&path));
             assert_eq!(environment.contains_key(DISABLE), hold);
@@ -1069,17 +1069,17 @@ mod tests {
     /// are on, and Harness is given them.
     #[test]
     fn the_env_file_names_openclaw_state_dir_beside_hermes_home() {
-        let state = Path::new("/var/lib/lampos-openclaw/state");
-        let hermes = Path::new("/var/lib/lampos-hermes/.hermes");
+        let state = Path::new("/var/lib/pai-openclaw/state");
+        let hermes = Path::new("/var/lib/pai-hermes/.hermes");
         for (hermes_home, want) in [
             (
                 None,
-                "OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state\nSHELL=/bin/sh\n",
+                "OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state\nSHELL=/bin/sh\n",
             ),
             (
                 Some(hermes),
-                "HERMES_HOME=/var/lib/lampos-hermes/.hermes\n\
-                 OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state\nSHELL=/bin/sh\n",
+                "HERMES_HOME=/var/lib/pai-hermes/.hermes\n\
+                 OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state\nSHELL=/bin/sh\n",
             ),
         ] {
             let home = tempfile::tempdir().unwrap();
@@ -1092,7 +1092,7 @@ mod tests {
             );
             assert_eq!(
                 environment[OPENCLAW_STATE_DIR],
-                "/var/lib/lampos-openclaw/state"
+                "/var/lib/pai-openclaw/state"
             );
             assert_eq!(environment[SHELL], "/bin/sh");
             assert_eq!(environment.contains_key(HERMES_HOME), hermes_home.is_some());
@@ -1110,7 +1110,7 @@ mod tests {
     fn the_env_file_is_said_changed_only_when_its_words_change() {
         let home = tempfile::tempdir().unwrap();
         let mut environment = BTreeMap::from([("HOME".to_owned(), OsString::from(home.path()))]);
-        let hermes = Some(Path::new("/var/lib/lampos-hermes/.hermes"));
+        let hermes = Some(Path::new("/var/lib/pai-hermes/.hermes"));
         let (path, changed) = env_file_changed(&mut environment, true, None, None).unwrap();
         assert!(changed, "not there before");
         assert!(
@@ -1136,7 +1136,7 @@ mod tests {
         );
     }
 
-    /// #6300: lamp-tasks' three writers of the hold (the file, the
+    /// #6300: pai-tasks' three writers of the hold (the file, the
     /// variables given to Harness, the launcher) for one lamp.
     fn writers(hold: HarnessHold, launcher: &str) -> (String, BTreeMap<String, OsString>, String) {
         let home = tempfile::tempdir().unwrap();
@@ -1159,7 +1159,7 @@ mod tests {
         )
     }
 
-    /// Stable, and any feed but lamp-voice or one not read, keeps every
+    /// Stable, and any feed but pai-voice or one not read, keeps every
     /// writer of the hold exactly as before #6300 (#6283's line is
     /// untouched): the file says it, Harness is given it, the launcher is
     /// pinned, from an unpinned launcher or a pinned one.
@@ -1183,7 +1183,7 @@ mod tests {
         }
     }
 
-    /// A dev or beta lamp (the lamp-voice feed) lifts the hold in every
+    /// A dev or beta lamp (the pai-voice feed) lifts the hold in every
     /// writer: the file without it (said changed where it held, so a
     /// running daemon is started again), no `ADAPTER_UPDATE_DISABLE` given,
     /// and the launcher's preamble taken out, its `exec` line kept.

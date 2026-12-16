@@ -1,4 +1,4 @@
-//! A face remembered from a photo (`lamp-eyes --photo-dir`, the first builder
+//! A face remembered from a photo (`pai-eyes --photo-dir`, the first builder
 //! on #1722, 19 Oct 21:51): the app sends a picture of the person, something
 //! on the lamp puts it in the eyes' photo folder, and the eyes are asked
 //! `{"remember":"NAME","photo":"FILE"}` on their `who` socket.
@@ -17,7 +17,7 @@ use std::{
 
 /// The photo folder, made (0700) if it isn't there; a
 /// folder already there is refused unless it is a folder, not a link, and
-/// no one else's to read (#1968: lamp-cloud, the same user, writes into
+/// no one else's to read (#1968: pai-cloud, the same user, writes into
 /// it).
 pub fn ready(dir: &Path) -> io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -213,7 +213,7 @@ impl Unconfirmeds {
                 _ => {
                     let _ = std::fs::remove_file(&path);
                     eprintln!(
-                        "lamp-eyes: the faces from photos could not be read; the file is removed and none is kept"
+                        "pai-eyes: the faces from photos could not be read; the file is removed and none is kept"
                     );
                     Vec::new()
                 }
@@ -225,7 +225,7 @@ impl Unconfirmeds {
         let staging_left = !Self::drop_staging(&path);
         if staging_left {
             eprintln!(
-                "lamp-eyes: the staging copy of the faces from photos could not be removed; each look tries again"
+                "pai-eyes: the staging copy of the faces from photos could not be removed; each look tries again"
             );
         }
         Self {
@@ -620,13 +620,13 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// With the pinned detector and recogniser in `LAMP_EYES_MODELS`: a
+    /// With the pinned detector and recogniser in `PAI_EYES_MODELS`: a
     /// picture of no face is `no_face`, bytes that are no JPEG `unreadable`,
-    /// and with `LAMP_FACE_PHOTO` (a JPEG of one face, never committed) a
+    /// and with `PAI_FACE_PHOTO` (a JPEG of one face, never committed) a
     /// print of length one.
     #[test]
     fn a_photo_is_printed_with_the_pinned_models_when_present() {
-        let Some(models) = pai_env::var_os("LAMP_EYES_MODELS") else {
+        let Some(models) = pai_env::var_os("PAI_EYES_MODELS") else {
             return;
         };
         let models = std::path::PathBuf::from(models);
@@ -651,7 +651,7 @@ mod tests {
             print_of(b"not a picture", &detector, &recogniser),
             Err(NotTaken::Unreadable)
         );
-        if let Some(photo) = pai_env::var_os("LAMP_FACE_PHOTO") {
+        if let Some(photo) = pai_env::var_os("PAI_FACE_PHOTO") {
             let print = print_of(&std::fs::read(photo).unwrap(), &detector, &recogniser).unwrap();
             let length: f32 = print.iter().map(|v| v * v).sum::<f32>().sqrt();
             assert!((length - 1.0).abs() < 1e-3);

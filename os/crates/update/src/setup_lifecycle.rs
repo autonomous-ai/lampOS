@@ -9,7 +9,7 @@ use std::{
 };
 
 const SETUP: &str = "lamp-setup.service";
-const PRODUCT: &str = include_str!("../../../deploy/product/lamp-setup.service");
+const PRODUCT: &str = include_str!("../../../deploy/product/pai-setup.service");
 const UNIT_DIR: &str = "etc/systemd/system";
 const MOST_BYTES: u64 = 16 * 1024;
 const MOST_ENTRIES: usize = 128;

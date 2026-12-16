@@ -1,4 +1,4 @@
-//! `lamp-audio`'s integration tests, one module a file, built as one binary so
+//! `pai-audio`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
 mod cancelled_tail;
 mod capture_linux;

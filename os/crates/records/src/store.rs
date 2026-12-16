@@ -1091,7 +1091,7 @@ mod tests {
     /// A voice session folder as earlier builds of the voice wrote it
     /// (`docs/updates.md`, "Every part's saved data, one version ahead",
     /// `tests/fixtures/stores/README.md`): kept and counted, never refused,
-    /// so a put-back lamp-records neither stops on a newer voice's sessions
+    /// so a put-back pai-records neither stops on a newer voice's sessions
     /// nor leaves them unpruned. The sessions are in `/var/lib`, so a
     /// restart in the same boot and one after a reboot see the same
     /// folders: both are this inventory.
