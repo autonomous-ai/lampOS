@@ -113,8 +113,15 @@ value's 3 s holds nothing. Each keeps its own last reading. So a person who
 turns away to pack for 6 s is not someone who left to Keep watch, a made
 skill's `rearm = "ends"`, Who was here or pai-world (#11135's review).
 The body reads `nobody_s` (120 s), which counts from the evidence as before.
-Only `room/presence` on the bus, and the dev views that show it, read the
-exact `someone`; it is the reading the presence goal measures.
+The kit's readers do the same in Python: lamp-mcp tells an agent
+`person.left` only once `nobody_s` is 20 or more after someone (and
+`person.arrived` only after that), and the stretch reminder example
+(`sdk/examples/sitting_nudge.py`) keeps its count through a shorter pause.
+Any other kit reader that acts on a leaving does likewise: nobody is
+`someone` false with `nobody_s` 20 or more, after someone; the hello-nod
+example and the agent pattern already wait 60. Only `room/presence` on the
+bus, and the dev views that show it, read the exact `someone`; it is the
+reading the presence goal measures.
 
 **Never "nobody" when it is not known.** Nothing is said while the eyes are
 not looking: the camera closed by the privacy switch, a mute or the voice
@@ -168,6 +175,8 @@ yet, so none acts sooner than before:
 | pai-seen's gate (`gate.rs`) | `someone`, through `HeldPresence`, with a face in view | Asks for no frame; the sitting kept 120 s (`keep.rs`) | 20 s; a face in view is needed anyway | Unchanged |
 | pai-world (`world/state`) | `someone`, `nobody_s`, through `HeldPresence` | Clears who was talking to whom after a while | 20 s, plus its own | Unchanged |
 | pai-peek's dev views (`view.rs`, `page.rs`) | `someone`, `nobody_s` | Shows "someone here" or "nobody for N s"; acts on nothing | none, a display | Shows the exact reading: nobody 5 s after the last evidence once the room is seen empty |
+| lamp-mcp's events (`sdk/mcp`, `events.py`) | `someone`, `nobody_s`, held in Python | `person.left`, `person.arrived` to an agent | 20 s | Unchanged: a 6 s turn away is no left-then-arrived |
+| The stretch reminder (`sdk/examples/sitting_nudge.py`) | `someone`, `nobody_s`, held in Python | restarts its count of time at the desk | 20 s | Unchanged |
 
 The voice is no reader: its answered turns are evidence
 (`PAI_PRESENCE_VOICE=addressed`, above), and it reads `eyes/near` for

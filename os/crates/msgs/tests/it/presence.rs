@@ -164,11 +164,26 @@ fn a_reader_that_acts_on_a_leaving_holds_someone_twenty_seconds() {
     for (second, nobody_s) in [(7, 5), (8, 6)] {
         let turned = held.read(said(false, nobody_s), second * s);
         assert_eq!(
-            (turned.someone, turned.nobody_s, turned.someone_now),
-            (true, 0, Some(false))
+            (
+                turned.someone,
+                turned.nobody_s,
+                turned.someone_now,
+                turned.by
+            ),
+            (true, 0, Some(false), Some(SeenBy::Face))
         );
         turned.check().unwrap();
     }
+    // Only heard, then the room seen empty: held, and still only heard, so
+    // Who was here says "heard, not seen" (#1771) as before.
+    let mut heard = HeldPresence::default();
+    let voice = RoomPresence {
+        by: Some(SeenBy::Voice),
+        ..said(true, 0)
+    };
+    assert_eq!(heard.read(voice, s), voice);
+    assert_eq!(heard.read(said(false, 5), 2 * s).by, Some(SeenBy::Voice));
+    assert_eq!(heard.read(said(false, 20), 3 * s), said(false, 20));
     // Back: someone. Then away for good: nobody once nobody_s is 20.
     assert!(held.read(said(true, 0), 9 * s).someone);
     for (second, nobody_s) in (10..=28).zip(1..=19u32) {
@@ -202,6 +217,19 @@ fn a_reader_that_acts_on_a_leaving_holds_someone_twenty_seconds() {
         value,
         json!({"someone": true, "someone_now": false, "nobody_s": 0, "added_later": 1})
     );
+    // `by` kept from the last someone, written into the payload too.
+    let mut by = HeldPresence::default();
+    by.payload(
+        "room/presence",
+        br#"{"someone":true,"nobody_s":0,"by":"voice"}"#,
+        at(1),
+    );
+    let held: Value = serde_json::from_slice(
+        &by.payload("room/presence", br#"{"someone":false,"nobody_s":5}"#, at(2))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(held, json!({"someone": true, "nobody_s": 0, "by": "voice"}));
     assert_eq!(
         json.payload("room/state", br#"{"someone":false}"#, at(8)),
         None
