@@ -130,20 +130,20 @@ or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 ```text
   TOPICS    One program shares news with anyone listening. Nobody waits.
 
-     lamp-eyes ──▶ room/presence ──┬──▶ a skill
+     pai-eyes ───▶ room/presence ──┬──▶ a skill
                                    └──▶ your program
 
   SERVICES  One program asks and waits for one answer.
 
-     lamp-voice ──── schedule/call  "status" ──▶ lamp-schedule
-     lamp-voice ◀─── 1 item ──────────────────── lamp-schedule
+     pai-voice ───── schedule/call  "status" ──▶ pai-schedule
+     pai-voice ◀──── 1 item ──────────────────── pai-schedule
 
   ACTIONS   Start work, follow it and get one result. You can ask it to stop.
 
-     lamp-skills ─── voice/say  "Hi there" ────▶ lamp-voice
-     lamp-skills ◀── accepted, with a goal ID ── lamp-voice
-     lamp-skills ◀── feedback (begun) ────────── lamp-voice
-     lamp-skills ◀── result (spoken) ─────────── lamp-voice
+     pai-skills ──── voice/say  "Hi there" ────▶ pai-voice
+     pai-skills ◀─── accepted, with a goal ID ── pai-voice
+     pai-skills ◀─── feedback (begun) ────────── pai-voice
+     pai-skills ◀─── result (spoken) ─────────── pai-voice
 ```
 
 | Use | When | Does the sender wait? |
@@ -157,9 +157,9 @@ or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 ```text
   YOUR LAPTOP                                 YOUR ROBOT
  ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
- │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
- │  pai           (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
- │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
+ │  your program  (Python)    │              │           ┌─▶ pai-eyes     │
+ │  pai           (terminal)  │◀────────────▶│  bridge ──┼─▶ pai-voice    │
+ │  Mirror        (browser)   │              │           └─▶ pai-body …   │
  └────────────────────────────┘              └────────────────────────────┘
                │                                            ▲
                └─────────────── pai deploy ─────────────────┘
