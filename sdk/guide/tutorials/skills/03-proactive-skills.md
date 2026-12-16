@@ -7,7 +7,7 @@ This one watches `room/presence`: back at your desk after five minutes away, you
 
 Use a robot or the [full virtual lamp](../../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
 
-**A real robot:** just leave. Simulated: press **They leave**, wait 5 minutes, **Someone comes**.
+**A real robot:** start at your desk. On the simulated lamp’s page, open **Make something happen** to find the presence controls.
 
 Make a folder named `back-at-desk` with these two files.
 
@@ -94,12 +94,17 @@ pushed back-at-desk 1.0.0 (on)
   it moves the robot's body; changes the light
 ```
 
-Watch presence, then leave your desk for five minutes and come back:
+Watch presence in a terminal connected to the robot:
 
 ```sh
 pai echo room/presence
 ```
 
-Back again within 30 minutes, nothing happens: that's the `cooldown`.
+1. Check that `someone` is true. Leave the desk or press **They leave**.
+2. **Start the five-minute timer when `someone` first becomes false.** The simulator can take about 20 seconds to register a departure.
+3. Stay away for at least five full minutes after that message. Let the voice finish any conversation.
+4. Return or press **Someone comes**. Look for `someone: true`, a nod and a warm level 3 light for 20 seconds. A built-in greeting alone does not confirm this skill ran.
+
+Stop the listener with Ctrl-C. After a successful run the 30-minute cooldown prevents an immediate repeat.
 
 Next → [Celebrate](04-celebrate.md)
