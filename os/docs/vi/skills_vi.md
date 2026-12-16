@@ -7803,15 +7803,8 @@ câu khác) trước khi lời gọi tới pai-skills, không gọi mô hình l�
   stretch break reminders" chỉ là stretch, không thêm Comfort break);
   sit-back: "sit back", "lean"; posture: "posture", "slouch"; wind-down:
   "wind down", "bedtime", "evening"; meal: "meal", "eat", "food", "lunch",
-  "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one", hoặc (từ
-  kit-10682 lượt 1, #10682: "the posture hints" và "the break suggestions"
-  đã dừng cả tám) "hint", "suggestion", "tip", "prompt" hay "alert"
-  (số ít hay số nhiều, `NOUNS`; giới hạn đã biết: cảnh báo của ứng dụng
-  khác mang từ của một loại, "mute the stand-up alerts from slack", "stop
-  the dinner alerts from doordash", "turn off the focus alerts", được đọc
-  là loại đó; việc này chỉ thu hẹp một lần dừng `wellbeing_nudges` mô hình
-  đã gọi, nên tác hại nhỏ, và `another_apps_alerts_name_no_kind` chỉ phủ
-  cảnh báo không có từ chỉ loại), hoặc trước từ của một loại khác như vậy,
+  "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one"
+  (số ít hay số nhiều, `NOUNS`), hoặc trước từ của một loại khác như vậy,
   sau "and" hay "or" ("the water and eye nudges", danh sách cả hai,
   `["water","eyes"]`). Chỉ các loại hàm có, trọn từ, không phân biệt hoa
   thường. Cho `kind` đó, bỏ `all`. Từ chỉ loại ở chỗ khác không gọi tên gì
