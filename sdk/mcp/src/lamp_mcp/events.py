@@ -15,7 +15,7 @@ from .gaps import unavailable
 
 STATES = {
     "presence": ("room/presence", "world/state"),
-    "light": ("light/state",),
+    "light": ("light/state", "light/drawn"),
     "mood": ("mood/state",),
     "lamp": ("voice/state", "lamp/pause", "privacy/state", "voice/mute"),
     "air": ("air/state",),

@@ -99,7 +99,6 @@ async def test_complete_inventory_and_explicit_gaps(bridge, lamp):
             *GAPS.items(),
             ("play", {"name": "wave"}),
             ("sound", {"name": "clip"}),
-            ("stop", {}),
             ("wait_for", {"events": ["phrase.heard"], "phrases": ["hello"]}),
             ("wait_for", {"events": ["time"]}),
         ]:
@@ -182,7 +181,7 @@ async def test_lights_and_release(bridge):
             await call(client, "ring", rgb="#ff0000", brightness=50, fade_ms=1000)
             await refusal(client, "ring", pixels=["#abc"])
             await refusal(client, "light", colour="blue", pattern="breathe", level=1)
-            assert "light was released" in await refusal(client, "stop")
+            assert "light released" in await call(client, "stop")  # it worked: not an error, and it says what it cannot stop
             await asyncio.to_thread(bridge.wait_for, lambda: len(bridge.published) >= 6)
             rows = [value for topic, value in bridge.published if topic == "light/request"]
             assert rows[-4]["pattern"] == {"kind": "pulse", "period_ms": 4000, "low": 1}
