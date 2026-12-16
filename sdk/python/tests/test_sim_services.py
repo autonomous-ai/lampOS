@@ -93,7 +93,8 @@ def test_a_pushed_skill_is_listed_and_removed(sim) -> None:
         refusal = conn.call("skills/call", {"name": "pep_talk"})
         assert refusal["ok"] is False and "full virtual lamp" in refusal["error"]
         assert [s["name"] for s in conn.call("skills/list", {})["skills"]] == ["pep-talk"]
-        assert conn.call("skills/remove", {"name": "pep-talk"})["ok"]
+        removed = conn.call("skills/remove", {"name": "pep-talk"})
+        assert removed["ok"] and "a running pai-skills" in removed["said"]
         assert conn.call("skills/list", {})["skills"] == []
         assert not conn.call("skills/remove", {"name": "pep-talk"})["ok"]
 
