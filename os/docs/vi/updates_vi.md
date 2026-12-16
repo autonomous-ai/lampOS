@@ -141,6 +141,15 @@ Cả hai dùng dấu `/var/lib/pai-setup/done`. Khi đặt lại, hệ thống d
 trình cập nhật kiểm tra cả hai nhật ký, mỗi nhật ký chỉ dùng dấu hoàn tất
 trong chính thư mục chứa nó.
 
+Sau khi dừng các tiến trình ghi và xóa dấu hoàn tất, cả lần đặt lại ban đầu
+và lần tiếp tục đều giữ nhật ký và chờ
+`/opt/lampOS/update/current/lamp-update retire-rename`. Trước khi xóa dữ liệu
+đang dùng, trình cập nhật phải giữ khóa và xác nhận đã xóa bản sao lưu,
+bản thu hồi, bản tạm và khóa phục hồi của chủ cũ hoặc chưa từng chuyển đổi.
+Nếu lệnh không chạy được hoặc trả về mã khác 0, hệ thống giữ nhật ký để thử
+lại và chặn đăng ký chủ mới. Khi quay về bản thiết lập cũ thiếu bước này,
+trình cập nhật phải xử lý các bản sao trước khi giao lại quyền điều khiển.
+
 Khi cài mới, tên tệp đơn vị lấy từ chính tệp nhúng. Bản đổi tên tạo tài khoản `pai` và `pai-memory`, cài
 `pai.conf` và giữ hai slice gốc của trình cập nhật. Bộ đọc kiểm tra đường dẫn
 cấu hình, kế hoạch đặt lại và mô hình theo tên trong bản phát hành. Bộ ghi
