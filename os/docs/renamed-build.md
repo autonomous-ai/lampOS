@@ -30,3 +30,23 @@ In a skill script, call `await Lamp.local()` without a path. The lamp supplies b
 If you connect directly to the WebSocket bridge, send `X-PAI-Names: robot` to see the new names. Without that header you see the old names. Each topic appears once per connection.
 
 The updater keeps its names and paths, including `lamp-update` and `/opt/lampOS/update`. Python scripts still use `import lampos`.
+
+## First switch on an installed lamp
+
+The updater's migration job owns the lock and authorization. Its host adapter
+accepts the reviewed 21233 and 21434 lamp profiles after setup. It records the
+enabled units and exact versions of installed gateway units and helper scripts.
+An edited unit, an unknown wrapper or an occupied destination stops the switch.
+It never runs an agent installer.
+
+With writers stopped, the job checks signed binaries and their companion files,
+preserves the old boot rules and wrappers, and translates the two Control
+drop-ins to the new variable and socket names. The updater's own unit, release
+selection and recovery files stay in place. Device health requires the real
+product units and a fresh health report. An explicit SDK Off can leave the
+bridge inactive.
+
+Recovery uses the saved baseline under the same lock. It withdraws the staged
+programs, restores the old settings and wrappers, then checks the original
+unit inventory and activation links. A changed file stops automatic recovery
+for inspection. Do not edit a receipt or clear a barrier by hand.
