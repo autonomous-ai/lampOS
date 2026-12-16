@@ -2850,6 +2850,14 @@ fn the_tasks_text_is_the_namespace_script_with_only_the_control_socket_added() {
         .find("mount -o remount,bind,ro,nosuid,nodev,noexec /run")
         .unwrap();
     let hermes = on.find("exec /usr/bin/unshare --user").unwrap();
+    let alias = on
+        .find(concat!(
+            r#"if [ -n "$L" ]; then mkdir /run/lampos-control && "#,
+            r#"ln -s "$L" /run/lampos-control/control.sock"#,
+        ))
+        .unwrap();
+    assert!(shown < alias && alias < ro_run);
+    assert!(!with_skills.contains("/run/lampos-control"));
     assert!(staged < hidden && hidden < shown && shown < unstaged);
     assert!(unstaged < ro_run && ro_run < hermes);
     assert_eq!(

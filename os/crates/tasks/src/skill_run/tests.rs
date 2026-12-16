@@ -111,6 +111,17 @@ fn the_fence_is_the_gateways_with_its_control_socket_shown_alone() {
     let hidden = text.find("for h in \"$@\"; do").unwrap();
     let moved = text.find("mount -n --move \"$t3\" \"$so\"").unwrap();
     assert!(staged < hidden && hidden < moved, "{text}");
+    for net in [false, true] {
+        let run = fence_text(net);
+        let alias = run
+            .find(concat!(
+                r#"ln -s "$so" /run/"#,
+                "lampos-control/control.sock"
+            ))
+            .unwrap();
+        assert!(run.find(r#"mount -n --move "$t3" "$so""#).unwrap() < alias);
+        assert!(alias < run.find("exec nice -n 10 unshare --user").unwrap());
+    }
     // The rest is the gateway's own: one exec, in a user namespace of its
     // own, the token from fd 3.
     assert_eq!(text.matches("exec nice -n 10 unshare --user").count(), 1);

@@ -97,7 +97,8 @@ pub const OFF: &str = "a skill's run steps are not run on this lamp";
 /// once (a test holds it): pai-control's `control.sock` bound to a staging
 /// file in the fresh `/tmp` before anything is hidden, and moved back,
 /// alone, into an otherwise empty `/run/pai-control` once the hidden
-/// paths are covered (`$so` is under `/run`). Nothing else of the fence
+/// paths are covered (`$so` is under `/run`). Only this socket gets a
+/// second name for previously installed scripts. Nothing else of the fence
 /// changes.
 pub const CONTROL_EDITS: [(&str, &str); 2] = [
     (
@@ -111,6 +112,7 @@ pub const CONTROL_EDITS: [(&str, &str); 2] = [
         "mount -n --move \"$t2\" \"$k\" || no \"the skill's folder back\"\n",
         concat!(
             "mkdir -p \"${so%/*}\" && touch \"$so\" && mount -n --move \"$t3\" \"$so\" && rm -f \"$t3\" || no \"pai-control's socket back\"\n",
+            "mkdir /run/lampos-control && ln -s \"$so\" /run/lampos-control/control.sock || no \"legacy control socket\"\n",
             "mount -n --move \"$t2\" \"$k\" || no \"the skill's folder back\"\n",
         ),
     ),
