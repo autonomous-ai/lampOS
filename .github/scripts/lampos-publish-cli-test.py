@@ -147,6 +147,8 @@ class CliTests(unittest.TestCase):
         journal = {
             "/etc/systemd/journald.conf.d/zz-lamp-journal.conf",
             "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
+            "/etc/systemd/system/pai-journal-setup.service",
+            "/etc/systemd/system/pai-journal-setup.timer",
             "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf",
             "/usr/local/libexec/pai-journal-keep",
         }

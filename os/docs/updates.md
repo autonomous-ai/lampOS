@@ -3356,7 +3356,7 @@ LAMP_UPDATE_IMAGE=on is not set`). On, a profile or image file that can't be
 read is said, and the rest of the build goes on without the image's files.
 
 The release publisher passes `--journal-image robots/lamp` to include just the
-four journal files below for every hardware variant. The full `--image` option
+six journal files below for every hardware variant. The full `--image` option
 remains available separately. The 20 MiB limit controls space. Retention time
 depends on log volume.
 
@@ -3364,8 +3364,10 @@ depends on log volume.
 the journal's size and the clean-shutdown keep from a round, without the
 whole image: `manifest::JOURNAL_FILES`, today journald's
 `zz-lamp-journal.conf`, ramlog's `zz-lamp-journal-keep.conf`,
-`/usr/local/libexec/pai-journal-keep` and the voice's fault keep
-`pai-fault-keep.conf` (#8713), each one of `IMAGE_FILES`. When a
+`/usr/local/libexec/pai-journal-keep`, the voice's fault keep
+`pai-fault-keep.conf` (#8713), and `pai-journal-setup.service` with its
+timer, which ramlog's drop-in wants and which deletes kept journal after
+72 hours (#5144, #5358), each one of `IMAGE_FILES`. When a
 build carries any of them and the switch is off, the round asks
 `lamp-update-apply` for them alone (`image_journal` in `request.json`,
 `image` off), and the writer takes the build's image files that are in that

@@ -519,8 +519,9 @@ chờ, chưa khởi động lại, cả thời điểm xét điều kiện và t
 
 ## Nhật ký hệ thống (#7254)
 
-Khi tạo bản phát hành, `--journal-image robots/lamp` chỉ đưa bốn tệp nhật ký
-trong `JOURNAL_FILES` vào bản kê cho từng cấu hình phần cứng. Tùy chọn
+Khi tạo bản phát hành, `--journal-image robots/lamp` chỉ đưa sáu tệp nhật ký
+trong `JOURNAL_FILES` (gồm cả bộ hẹn giờ xoá nhật ký đã giữ sau 72 giờ)
+vào bản kê cho từng cấu hình phần cứng. Tùy chọn
 `--image` dùng riêng cho toàn bộ ảnh hệ thống. Khi cập nhật, máy giữ lại
 các chỉnh sửa cục bộ. journald đọc `ForwardToSyslog=no` ở lần khởi động
 kế tiếp. Giới hạn 20 MiB không đảm bảo thời gian lưu cố định.
