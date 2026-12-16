@@ -8351,8 +8351,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // that asked for it and at the same priority, waits here for the
         // dance's point and is then laid over its end. The priority may be
         // the conversation's (the product's asks carry none): the repeat
-        // keeps it, so talk treats both dances alike. Ended by anything else
-        // first, the waiting one is dropped.
+        // keeps it, so talk treats both dances alike. It gives way to the
+        // dance being ended and to another gesture the body takes (below),
+        // never to an ask the body drops (the voice's nod over the dance).
         let mut repeat_now = false;
         if let Some((clip, (by, source), lively, began)) = repeat {
             let dancing = playing.filter(|(old, _)| old.name == clip.name);
@@ -8361,9 +8362,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 && !yielding
                 && now.saturating_sub(began.1)
                     >= Duration::from_micros(began.0.duration_within_us(stretch));
-            let dropped = if asked_now.gesture.is_some() {
-                Some("dropped: another was asked after it")
-            } else if dancing.is_none() && paused.is_none() && !ran_out {
+            let dropped = if dancing.is_none() && paused.is_none() && !ran_out {
                 Some("dropped: the dance before it was ended")
             } else {
                 None
@@ -8371,6 +8370,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if let Some(why) = dropped {
                 repeat = None;
                 gesture_fates.push_told((clip.name, why), Told { source, by: None });
+            } else if asked_now.gesture.is_some() {
+                // This step's ask is judged first; the dance waits a step.
             } else if ran_out
                 || (paused.is_none()
                     && dancing.is_some_and(|(old, since)| {
@@ -8524,6 +8525,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     },
                 ),
                 None => {
+                    if let Some((held, (_, source), ..)) = repeat.take() {
+                        gesture_fates.push_told(
+                            (held.name, "dropped: another was asked after it"),
+                            Told {
+                                source,
+                                by: asked_source,
+                            },
+                        );
+                    }
                     // Asked over a gesture playing: it ends now and eases
                     // out at the gesture's own step, and this one waits
                     // until it has.

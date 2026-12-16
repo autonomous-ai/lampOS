@@ -2724,7 +2724,8 @@ dance that is playing, from the same skill at the same priority, is held until
 that dance's point (`blend::REPEAT_TAILS`, 1.0 to 1.5 s before its end) and then
 laid over the first as above; if the sum does not fit, the first eases out and
 the second plays after it. The held one is dropped if the first is ended by
-anything else or another gesture is asked.
+anything else or the body takes another gesture. An ask the body drops (the
+voice's nod during its reply) leaves it waiting.
 
 ### Energy: gestures under the servo's speed, an S-curve follower (the energy level, #6893)
 

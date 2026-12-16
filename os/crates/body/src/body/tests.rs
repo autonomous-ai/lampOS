@@ -25400,10 +25400,10 @@ fn long_dance_as(
         arbitration: false,
         ..blend_limits((level > 0).then_some(1_000))
     };
-    let asks = vec![
-        (ms(8_000), clip, by, Some("skill:dance")),
-        (ms(9_200), clip, by, Some("skill:dance")),
-    ];
+    let mut asks: Vec<_> = [8_000, 9_200]
+        .map(|at| (ms(at), clip, by, Some("skill:dance"), false))
+        .into();
+    asks.extend(ALSO.with(std::cell::RefCell::take));
     // `Some(source)` marks a replace in this helper's asks, so the source is
     // set and the flag cleared here.
     let (mut lamp, mut clock) = folded(stop_at);
@@ -25437,9 +25437,10 @@ fn long_dance_as(
                 ..flags(time.get())
             };
             match asks.front() {
-                Some((at, clip, by, source)) if time.get() >= *at => {
+                Some((at, clip, by, source, replace)) if time.get() >= *at => {
                     let asked = Asked {
                         gesture: Some(*clip),
+                        replace: *replace,
                         lively,
                         ..base
                     };
@@ -25631,4 +25632,81 @@ fn talk_during_a_long_dances_first_dance_does_not_end_it() {
             .all(|(_, fate)| *fate == "taken: it plays" || *fate == crate::moves::HANDED_ON),
         "{fates:?}"
     );
+}
+
+type Also = (
+    Duration,
+    &'static Clip,
+    Priority,
+    Option<&'static str>,
+    bool,
+);
+
+thread_local! {
+    /// What else is asked in `long_dance`'s next run, after its two dances,
+    /// in time order: when, the clip, at what priority, by whom, `replace`.
+    static ALSO: std::cell::RefCell<Vec<Also>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The reply to "do a long dance" brings the voice's own fills while the
+/// first dance plays. The body drops each, and the second dance still comes.
+#[test]
+fn the_voices_fills_during_a_long_dance_do_not_cost_its_second_dance() {
+    let ms = Duration::from_millis;
+    let clip = crate::clips::named("dance_groove").unwrap();
+    for fill in FILLS {
+        let Some(asked) = crate::clips::named(fill) else {
+            continue;
+        };
+        ALSO.with(|also| {
+            *also.borrow_mut() = [10_500, 12_500]
+                .map(|at| (ms(at), asked, Priority::Conversation, None, false))
+                .into();
+        });
+        let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+        assert_eq!(
+            fates,
+            [
+                ("dance_groove", "taken: it plays"),
+                (fill, "dropped: another gesture plays"),
+                (fill, "dropped: another gesture plays"),
+                ("dance_groove", crate::moves::HANDED_ON),
+                ("dance_groove", "taken: it plays"),
+            ],
+            "{fill} {:?}",
+            report.blends
+        );
+        assert_eq!(report.blends.taken, 1, "{fill}");
+    }
+}
+
+/// An ask the body does take (a paired computer's `replace`, over a skill's
+/// dance) has the lamp: the waiting second dance is dropped, and said.
+#[test]
+fn a_gesture_that_plays_instead_of_a_long_dance_takes_its_second_dance_too() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    ALSO.with(|also| {
+        *also.borrow_mut() = vec![(
+            Duration::from_millis(11_000),
+            &crate::clips::NOD,
+            Priority::Skill,
+            Some("control:c_1"),
+            true,
+        )];
+    });
+    let (report, fates, _) = long_dance_as(
+        clip,
+        0,
+        Priority::Skill,
+        false,
+        Duration::from_secs(34),
+        |_| Asked::default(),
+    );
+    assert!(
+        fates.contains(&("dance_groove", "dropped: another was asked after it")),
+        "{fates:?}"
+    );
+    assert!(fates.contains(&("nod", "taken: it plays")), "{fates:?}");
+    assert_eq!(report.blends.taken, 0, "{fates:?}");
+    assert_eq!(report.gestures, 2, "{fates:?}");
 }
