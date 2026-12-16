@@ -156,7 +156,7 @@ impl Journal {
         for item in &self.items {
             let original = rooted(root, &item.old)?;
             if id(&original)? != Some(item.original)
-                || copy::seal(&original, &self.secret)? != item.seal
+                || copy::receipt(&original, &self.secret)? != item.seal
             {
                 return Err("original private data changed".into());
             }
@@ -164,7 +164,7 @@ impl Journal {
                 let new = rooted(root, &item.new)?;
                 if item.staged.is_none()
                     || id(&new)? != item.staged
-                    || copy::seal(&new, &self.secret)? != item.seal
+                    || copy::receipt(&new, &self.secret)? != item.seal
                 {
                     return Err("copied private data changed".into());
                 }
@@ -249,7 +249,7 @@ fn stage(
         items.push(Item {
             old: store.old,
             new: store.new,
-            seal: copy::seal(&original, &secret)?,
+            seal: copy::receipt(&original, &secret)?,
             original: identity,
             staged: None,
         });
@@ -286,7 +286,7 @@ fn stage(
     journal.save(root)?;
     for (index, item) in journal.items.iter().enumerate() {
         let path = work.join(index.to_string());
-        if id(&path)? != item.staged || copy::seal(&path, &secret)? != item.seal {
+        if id(&path)? != item.staged || copy::receipt(&path, &secret)? != item.seal {
             return Err("private copy changed".into());
         }
         publish(&path, &rooted(root, &item.new)?)?;
