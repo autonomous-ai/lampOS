@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from observe import seed, skills, start_memory
-from prepare import PINS, REPO, STABLE, prepare, sha
+from prepare import PINS, make_fixture, STABLE, prepare, sha
 
 
 class Stock(unittest.TestCase):
@@ -48,13 +48,19 @@ class Stock(unittest.TestCase):
                 prepare(21233, release, out)
             (release / "lamp-product-skills").write_bytes(b"skills")
             prepare(21233, release, out)
+            for name in ("memory-days.sqlite3", "people.json"):
+                self.assertIn(f"{sha((out / name).read_bytes())}  {name}\n",
+                              (out / "stock.sha256").read_text())
             self.assertFalse((out / "unlisted").exists())
             with self.assertRaises(FileExistsError):
                 prepare(21233, release, out)
 
     def test_seed_and_refuse_repeat(self):
-        schema = (REPO / "os/crates/memory/src/days.sql").read_text()
-        seed(self.root, schema)
+        source = self.root / "source"
+        source.mkdir()
+        make_fixture(source)
+        self.assertEqual(sorted(x.name for x in source.iterdir()), ["memory-days.sqlite3", "people.json"])
+        seed(self.root, source)
         with sqlite3.connect(self.root / "lampos-memory/memory-days.sqlite3") as db:
             ids = dict(db.execute("SELECT person, next_id FROM people"))
             self.assertEqual(len(ids), 5)
@@ -65,7 +71,7 @@ class Stock(unittest.TestCase):
         faces = json.loads((self.root / "lampos-eyes/people.json").read_bytes())["people"]
         self.assertEqual(len({f["id"] for f in faces if f["id"] in ids}), 3)
         with self.assertRaises(ValueError):
-            seed(self.root, schema)
+            seed(self.root, source)
 
     def test_both_layouts_require_content_and_receipts(self):
         bundle = dict(format="lampos-skills/1", files=[dict(path="dance/SKILL.md", text="a")])
