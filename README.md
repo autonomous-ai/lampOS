@@ -142,6 +142,7 @@ Control your robot from the terminal. No code.
 6. [Think fast](sdk/guide/tutorials/cli/06-think-fast.md): a quick line from your robot's chat model.
 7. [Think slow](sdk/guide/tutorials/cli/07-think-slow.md): a task for your robot's agent, and the available models.
 8. [Mirror](sdk/guide/tutorials/cli/08-mirror.md): watch the simulated lamp in your browser.
+9. [What your robot senses](sdk/guide/tutorials/cli/09-senses.md): pat the head for a nod.
 
 ### Part 2: Physical Skills
 
@@ -167,6 +168,7 @@ The same steps in Python. [JavaScript](sdk/js/README.md) · [other languages](sd
 7. [Camera and microphone](sdk/guide/tutorials/07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](sdk/guide/tutorials/08-think-fast.md): a line from your robot's chat model.
 9. [Think slow](sdk/guide/tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
+10. [What your robot senses](sdk/guide/tutorials/10-senses.md): speak when the air turns stuffy.
 
 ### Part 4: Build full programs
 

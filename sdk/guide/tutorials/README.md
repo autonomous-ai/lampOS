@@ -19,6 +19,7 @@ For Physical Skills, use a real lamp or the
 6. [Think fast](cli/06-think-fast.md): a quick line from the robot's chat model.
 7. [Think slow](cli/07-think-slow.md): a task for the robot's agent.
 8. [Mirror](cli/08-mirror.md): watch the robot live in your browser.
+9. [What your robot senses](cli/09-senses.md): pat the head for a nod.
 
 ## Part 2: Physical Skills
 
@@ -42,5 +43,6 @@ Start with the [JavaScript and TypeScript examples](../../js/README.md) or follo
 7. [Camera and microphone](07-camera-and-mic.md): frames and sound, without recording.
 8. [Think fast](08-think-fast.md): a line from the robot's chat model.
 9. [Think slow](09-think-slow.md): a task for the robot's agent, followed to its answer.
+10. [What your robot senses](10-senses.md): speak when the air turns stuffy.
 
 Then try [Part 4: Build full programs](../../README.md#part-4-build-full-programs) or [browse the examples by level](../../examples/README.md).
