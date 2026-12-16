@@ -4832,6 +4832,7 @@ Unreadable pending records and ambiguous set-aside identities block success.
 Memory erases the person's Days data and rules, legacy files,
 tier databases, keys and mirror entries. The product memory unit permits
 writes to the optional old memory directory under its original numeric owner.
+The developer bridge cannot access either retained store.
 
 A failed retained operation returns an error. Each service can repeat its
 own deletion. The two services do not share a transaction. A changed backup

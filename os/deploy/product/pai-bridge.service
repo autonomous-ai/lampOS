@@ -68,6 +68,7 @@ InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials
 # Each part's state. The eyes' is written %S/pai-eyes (%S is /var/lib), as pai-seen writes it, so no file names
 # that folder whole (the voice's nothing_but_the_reset_names_the_print).
 InaccessiblePaths=-%S/pai-eyes -/var/lib/pai-body -/var/lib/pai-cloud -/var/lib/pai-control
+InaccessiblePaths=-/var/lib/lampos-memory -/var/lib/lampos-eyes
 InaccessiblePaths=-/var/lib/pai-memory -/var/lib/pai-npu -/var/lib/pai-output-caps -/var/lib/pai-peek -/var/lib/pai-phonon
 InaccessiblePaths=-/var/lib/pai-policy -/var/lib/pai-schedule -/var/lib/pai-seen -/var/lib/pai-services
 InaccessiblePaths=-/var/lib/pai-setup -/var/lib/pai-skills-state -/var/lib/pai-tasks -/var/lib/lampos-update

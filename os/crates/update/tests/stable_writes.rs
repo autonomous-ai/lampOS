@@ -323,6 +323,17 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             1,
         );
     }
+    // The retained stores are private even when the bridge runs as the eyes' user.
+    if name == "product/pai-bridge.service" {
+        expected = expected.replacen(
+            "InaccessiblePaths=-/var/lib/pai-memory ",
+            concat!(
+                "InaccessiblePaths=-/var/lib/lampos-memory -/var/lib/lampos-eyes\n",
+                "InaccessiblePaths=-/var/lib/pai-memory ",
+            ),
+            1,
+        );
+    }
     let expected = expected.into_bytes();
     (actual != expected).then(|| {
         let offset = actual
