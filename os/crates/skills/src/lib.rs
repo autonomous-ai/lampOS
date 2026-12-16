@@ -136,13 +136,16 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// exchange with the model, its tools' names and times (its words never go
 /// on the bus), shown by the owner's dev monitor only. `humans/seems` is the
 /// fifth (#1671): how the near face seems is read on the lamp for Mood, and
-/// a skill can send what it reads off the lamp.
-pub const NEVER_READ: [&str; 5] = [
+/// a skill can send what it reads off the lamp. `humans/doing_now` is the
+/// sixth (#10529), for the same reason: what the person at the desk is
+/// doing, as the lamp's own eyes read it, stays on the lamp.
+pub const NEVER_READ: [&str; 6] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
     "voice/exchange",
     "humans/seems",
+    "humans/doing_now",
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule

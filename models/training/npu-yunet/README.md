@@ -361,3 +361,43 @@ runs the first 40 faces as the `.nb` itself on Vivante's simulator
 class is the float model's on 3,060 of 3,068 RAF-DB test faces in ACUITY's
 simulation, and on 40 of 40 as the `.nb` on Vivante's simulator; uint8 per
 tensor on 702 of 3,068, so it is not used.
+
+## The activity read's encoder (`activity`)
+
+Meta's Perception Encoder Core S16 image tower at 256
+(`pe_core_s16_image_256.onnx`, from timm's `vit_pe_core_small_patch16_384.fb`
+made at 256, SHA-256 `b2470b0f…54b9`, Apache-2.0) is converted on the same
+host and toolkit as the expression model, from Charades frames made on the
+Mac. The record of what this build pins is `pe/README.md`, with the `.nb`
+file's hash, size and tensors.
+
+**The inputs** (`<sets>/pe`: `calib/` and `heldout/`, u8 `[256, 256, 3]`,
+with `calib.tsv`, `heldout.tsv` and the activity head as `head.json`) are
+made on the Mac by the vision evals' `npu-tools/make_pe_set.py`: 319
+calibration frames of 40 Charades segments and 476 held-out frames of 60,
+none of the lamp kit's.
+
+**The conversion**, on the x86-64 host in the work dir the expression's
+used, pushed, run and pulled from the Mac by the vision evals'
+`npu-tools/run_remote_mc.sh` (its `pe` model):
+
+```sh
+models/training/npu-yunet/convert_pe.sh <work dir> pe_core_s16_image_256.onnx <sets>/pe <sets>/pe/head.json
+```
+
+It cuts the model (`cut_static.py`), writes the IMAGE_RGB pre-process node
+with the model's mean 127.5 and scale 1/127.5 per channel
+(`make_inputmeta_rgb.py`), calibrates int16 dynamic fixed point with
+`--algorithm normal` (`ALGO=kl_divergence` for the control), simulates the
+held-out frames in ACUITY in chunks (`acuity_run.py`), exports with
+`--pack-nbg-unify --optimize VIP9000NANODI_PID0X1000003B` and the driver's
+op table (`npu_targets.py`), runs 32 frames as the `.nb` itself on
+Vivante's simulator (`nbg_sim.sh`, `nbg_io.py`), and compares each with
+float, cosine and the activity head's read (`compare_pe.py`).
+
+**The result**, pinned by `pai_npu::faces`:
+`pe_core_s16_image_256_int16.nb`, 47,265,664 bytes, SHA-256
+`69f6b6f1d3ce6a27e2e23881e55b0d10029326cd41c054d365bd43a00ed9d747`. On 60
+held-out segments the head reads as on float for 55 and rightly for 54
+(float 59); its embeddings' cosine with float's is 0.977 at the median and
+0.920 at worst, in ACUITY's simulation.

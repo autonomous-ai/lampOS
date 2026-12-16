@@ -86,8 +86,11 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   with `PAI_EYES_NPU=shadow` or `on`, each
   look's 320 by 256 picture goes to pai-npu's `faces` socket for the
   detector's run (with `,mesh` a meshed face's crop, with `,print` a
-  checked face's aligned crop) and is kept by neither side past the ask
-  ("YuNet on the NPU", below). The sight file the eyes kept until #10152
+  checked face's aligned crop, with `,expression` the near face for the
+  mood, with `,activity` the look's picture scaled to 256 square at most
+  every 5.25 s while a face is in view and the seen-activity yes holds) and
+  is kept by neither side past the ask ("YuNet on the NPU" and "The
+  activity read", below). The sight file the eyes kept until #10152
   is gone ("What the model sees", below). A line in the journal every ten
   seconds says how many frames came, how many were looked at, in how many
   there was a face and the mean time per look. The product passes
@@ -679,10 +682,11 @@ The same detector can run on the lamp's NPU instead of the CPU. The CPU
 run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
 (lamp-6baf, 4 Dec, below). `PAI_EYES_NPU` is `off` (unset, empty or `off`;
 anything else is off and said once in the journal), `shadow` or `on`.
-The product sets `on,mesh,print,asd,expression` in both `pai-eyes.service`
-and `pai-npu.service` (`on,mesh,print` since 8 Dec, `,asd` since #9157's
-switch-on, `,expression` since #1671's: the seems read's expression model,
-"The mood: the expression model beside Blendshape V2" below):
+The product sets `on,mesh,print,asd,expression,activity` in both
+`pai-eyes.service` and `pai-npu.service` (`on,mesh,print` since 8 Dec,
+`,asd` since #9157's switch-on, `,expression` since #1671's: the seems
+read's expression model, "The mood: the expression model beside Blendshape
+V2" below; `,activity` since #10529's: "The activity read" below):
 
 - **off:** nothing of this runs. Each look runs the CPU detector alone,
   exactly as before (`pai_eyes::npu::Npu::from_environment` is `None`, and
@@ -3311,6 +3315,131 @@ read is Blendshape V2's kind with its smile; the face enlarged to 224
 interleaved bytes, clamped; the shares. `npu/tests.rs`: `,expression` in the
 switch, its answer's eight scores, its breaker's words and its kept
 refusal said once.
+
+### The activity read: what the person at the desk is doing (`,activity`, #10529, on in the product)
+
+With `,activity` in `PAI_EYES_NPU` and `PAI_BUS=on`, the eyes say on
+`humans/doing_now` (`pai_msgs::HumanDoingNow`) what the person at the desk
+is doing: `doing`, one of `working`, `reading`, `eating`, `drinking`,
+`on_a_call`, `resting` or `none`, and a `confidence` from 0 to 1, with no
+name, face or picture (`crate::doing_now`). Apart from `room/activity`
+(below), read from the face's box alone, and from pai-seen's
+`humans/doing`, labelled off the lamp. The topic stays on the lamp
+(`pai_msgs::STAYS_ON_THE_LAMP`), no skill reads it (`NEVER_READ`), and
+nothing on the lamp reads it yet.
+
+- **Which pictures:** while at least one face is in the look and the
+  owner's seen-activity yes holds (`/var/lib/pai/consent/seen-activity.json`,
+  read by `pai_msgs::consent::allowed` with `noticing_by_default()`, as the
+  seems read reads its yes; `doing_now::due`), the look offers its picture
+  at most every 5.25 s (`doing_now::READ_EVERY`: pai-npu's 5 s budget at
+  `ok` and a quarter second more, so the looks' jitter never makes it
+  `rate`) to the `eyes-activity` thread (`latest::worker`, newest only).
+  No look waits for it: the look's part is a copy of its picture's planes.
+- **The picture (`doing_now::picture_bytes`):** the look's own, 320 by 240
+  in the product (the 320 by 256 planes' top 320 by 240, shrunk by nearest
+  pixel from the camera's 1280 by 960, `picture.rs`), its short side scaled
+  to 256 as Pillow's bilinear resize does it (341 by 256, `doing_now::resize`,
+  byte for byte), the middle 256 square kept and sent as red, green and blue
+  bytes: as the head was trained (lamp-vision-evals
+  `tools/activity/encoder_embed.py`, `square`), whose frames were 320 by 240
+  JPEGs that ffmpeg scaled, where the lamp's are shrunk by nearest pixel.
+- **The ask:** pai-npu's `activity` op (npu.md), Meta's Perception
+  Encoder Core S16 image tower (Apache-2.0 weights), within `npu::ACTIVITY_WAIT` (900 ms: off the look, and time to
+  wait behind a Light-ASD visual run, about 0.35 to 0.4 s, and the
+  expression read), behind its own
+  breaker (`npu::Breaker`, "activity"). The answer is the picture's 384
+  numbers.
+- **The read (`doing_now::Window`):** each embedding made of length one; the
+  last 4 kept (`KEPT`: 20 s at one each 5 s), their mean made of length one
+  again; the linear head (`doing_now/head.rs`, made by lamp-vision-evals
+  `tools/activity/head_rs.py` from `train_head.py`'s JSON, its SHA-256 in
+  the file's header), then a softmax over the seven; the largest share
+  named at 0.35 or more (`NAMED_FROM`, set from the measure below), else
+  `none` with the largest share. An embedding older than `SPAN` (26.25 s:
+  4 reads and one more) leaves the mean, so while asks fail the mean never
+  reaches back minutes; the first read after a forgetting is one frame's.
+- **The call cue (`doing_now::CallCue`):** "speaking, and not to the lamp,
+  is on a call". Over the last 20 s of looks: one face in view in at least
+  half of them, that face read speaking (`humans/faces/tracked`'s `yes`,
+  whoever's guess) in at least 10 of its seconds (a second reads speaking
+  when half its looks do), and the voice saying nothing in them
+  (`voice/state` `speaking`, read fresh each look as for the answer's turn;
+  the rule scored offline, below, read the voice's answers from
+  `voice/turn` and `voice/decision` instead, which the eyes don't read:
+  the voice speaks when it answers, so this stands in for it).
+  While it holds, the read is `on_a_call` whatever the head says, its
+  confidence the share of the 20 s read speaking. It uses only the eyes'
+  own speaking read and the `voice/state` they already read
+  (`PAI_EYES_SPEAKING=on`); without them it never holds.
+- **No answer, no read:** there is no CPU model. With the model not yet in
+  the Store, the op refused, late or its breaker open, nothing is said; the
+  breaker opens after 3 failures and says "no activity read", for
+  `npu::ACTIVITY_COOL_OFF` (5 minutes) while pai-npu has no model
+  (`unavailable`), 30 s for any other failure, a kept refusal said once;
+  `rate` and `busy` never count.
+- **Said:** each read on `humans/doing_now`, as of when its face was seen,
+  every 5 s while a face is in view, good for 15 s.
+- **Nothing is kept:** no picture outlives its read and no embedding is
+  written anywhere. The 4 embeddings are in memory only, dropped after no
+  face for 30 s (`FORGET_AFTER`), when the camera closes (as Light-ASD's
+  crops), or at the next due look once the yes is gone (within 5.25 s), a
+  read asked before that dropped when it comes back. While the op's breaker
+  is open the look copies no picture for it. The journal says once a
+  minute how many reads there were, how many pai-npu answered and how long
+  one took, never what one named, and once each time the yes comes or goes.
+
+**Offline:** leave one subject out on MSR DailyActivity3D's near framing
+(the upper body framed as near as the lamp sees it, scaled to 320 by 240;
+10 subjects, each read by a head that never saw them; one room and camera,
+so optimistic for a new home), the head trained on MSR and 270 Charades
+segments (the lamp kit's 30 videos left out), each clip read as the lamp
+reads it, the mean of 4 frames' embeddings (lamp-vision-evals
+`data/mood-activity-20261215/activity/pe-s16-results.txt`,
+`tools/activity/compare_encoders.py`). The shipped head's own record, from
+its JSON, is the mean of a clip's 8 frames.
+
+| class | 4 frames, named at 0.35 (the lamp's read) | 4 frames, the largest named | the shipped head, 8 frames |
+|---|---|---|---|
+| working | 73% | 74% | 31/40 |
+| reading | 86% | 87% | 19/20 |
+| eating | 93% | 94% | 18/20 |
+| drinking | 92% | 94% | 20/20 |
+| on_a_call | 83% | 87% | 17/20 |
+| resting | 74% | 75% | 30/40 |
+| none | 93% | 90% | 149/160 |
+| the six together | 81% | 82% | |
+| named reads wrong | 13% | 15% | |
+
+At 0.5 the six read 72% and 9% of the named reads are wrong. The size was
+chosen as the smallest that reads 80% or more of the six with 15% or less
+named wrong: at 224, 74% and 18%; at 256, 81% and 13%; at 384, 82% and 11%
+(at 384 the model's run costs over twice 256's). Other models were measured
+the same way and read less: smaller ones with permissive weights (TinyCLIP
+ViT-8M, MIT; Perception Encoder Core T16, MobileNetV4 and other ImageNet
+backbones, Apache-2.0) read 51 to 64% of the six.
+The call cue, scored on 11 runs of AMI close-ups played to lamp-6baf (the
+lamp's own speaking reads and voice): talk caught in 95 of 121 stretches
+(79%; 109, 90%, with the voice's answers to the played talk ignored, as
+nobody spoke to the lamp); a call wrongly said in 2 of 99 quiet stretches
+and 3 of 77 with others talking (lamp-vision-evals
+`data/mood-activity-20261215/activity/call-cue-results.txt`; that rule
+read the voice's answers, where the lamp's reads `voice/state`, above).
+The model is not yet timed on a lamp (npu.md, "`activity`": expected 100
+to 200 ms, 2 to 4% of the NPU at one read each 5.25 s; the plan, once it
+is timed: over about 105 ms at p50, one read each 10 s, which no code does
+yet). Not yet run live on a lamp.
+
+Tests (`doing_now.rs`): the picture scaled to 341 by 256 and its middle kept
+byte for byte as Pillow 13 does it, a constant colour constant and the
+planes read red first; the embeddings made of length one and the last 4
+averaged, one older than the span left out; the head's seven shares as
+`W x + b` and a softmax, and the 0.35 line; the window forgotten after 30 s
+with no face, a late read dropped;
+the seen-activity yes as every reader reads it; the call cue's 10 of 20 s,
+the voice speaking and two faces. `npu/tests.rs`: `,activity` in the switch,
+its answer's 384 numbers, its breaker's words. `bus_out.rs`: said only when
+switched on, a kind and a confidence, good for 15 s.
 
 ### Whether anyone is at the lamp (`PAI_PRESENCE=on`, #1677)
 

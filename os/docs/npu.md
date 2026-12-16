@@ -93,9 +93,9 @@ ways (`faces::Settings`):
   switch unset, `off` or anything else (said once), nothing of it runs: no
   second socket, no fetch, no file. The switch is the same line in both
   units, `pai-npu.service` and `pai-eyes.service`:
-  `on,mesh,print,asd,expression` in both (`on,mesh,print` since #9746,
-  `,asd` since #9157's switch-on, `,expression` since #1671's; "The
-  product unit", below).
+  `on,mesh,print,asd,expression,activity` in both (`on,mesh,print` since
+  #9746, `,asd` since #9157's switch-on, `,expression` since #1671's,
+  `,activity` since #10529's; "The product unit", below).
 - **Development: the models by path.** `--faces-model PATH` (and
   `--faces-mesh-model PATH` for `mesh`) names files copied by hand, for
   example to `/opt/pai/npu/models/`; then the flags alone decide, as
@@ -372,6 +372,75 @@ reads `,expression` and refuses it twice, alone or after `off`; from the
 Store only with `,expression`, by path only beside the detector's; the
 product units' line asks for it.
 
+### `activity`: the eyes' activity read on the same socket (#10529, on in the product)
+
+With `,activity` in `PAI_EYES_NPU` (the eyes take the same line), the
+model comes from the Store's `activity/` folder as the others come, and the
+same socket answers `activity`. With `--faces-activity-model PATH` beside
+`--faces-model PATH` it comes by path, for development.
+
+- **The model.** Meta's Perception Encoder Core S16 image tower
+  (`facebook/PE-Core-S16-384`, its weights Apache-2.0: the model card's
+  licence and facebookresearch/perception_models' `LICENSE.PE`; trained by
+  Meta on web image-text pairs and synthetic video captions), at 256
+  square, converted with ACUITY for the A733's NPU, int16 dynamic fixed
+  point inside: `pe_core_s16_image_256_int16.nb`, 47,265,664 bytes,
+  SHA-256 `69f6b6f1d3ce6a27e2e23881e55b0d10029326cd41c054d365bd43a00ed9d747` (`faces::ACTIVITY_MODEL_SHA256`), its manifest's head
+  `pe-core-s16-image` (lamp-vision-evals `models/npu-pe`, its tensors in
+  `pe_core_s16_image_256_int16.tensors.json`). The conversion:
+  `models/training/npu-yunet/convert_pe.sh`; its record, with the `.nb`
+  file's hash, size and tensors, is `models/training/npu-yunet/pe/README.md`,
+  and the commands are that folder's README, "The activity read's encoder". Its 23.4 M parameters at
+  int16 are more than the 20 MiB other ops keep, so `activity` alone may
+  keep up to 46 MiB (`model::MOST_ACTIVITY_MODEL_BYTES`), as
+  Light-ASD's visual encoder may keep 32 MiB. Not yet timed on a lamp; a
+  ViT-S at 256 is several times the compute of the earlier activity model,
+  so its run is expected in the 100 to 200 ms range: at one run each
+  5.25 s, 2 to 4% of the NPU. The plan, once `vpm_run` on lamp-6baf times
+  it: over about 105 ms at p50 (2% of 5.25 s), the eyes' rate goes to one
+  each 10 s, to stay at 2% or less; no code does that yet.
+- **Its memory.** The network is made from the file by the NPU's driver
+  (`CREATE_FROM_FILE`), so its weights live in the driver's memory, about
+  the file's size, 47.3 MB, while it is loaded, with its working buffers
+  under 2 MB more (257 tokens of 384 numbers). pai-npu reads the whole
+  file into its own memory at each load and each retry, twice one after
+  the other (the Store's check of the kept file, then the pin's), so about
+  47 MB more for those moments, never held.
+- **The ask.** `activity_ask_line()`: `{"op": "activity", "width": 256,
+  "height": 256, "layout": "rgb_interleaved", "bytes": 196608}`, then the
+  look's picture as the eyes make it: its short side scaled to 256
+  (bilinear, as Pillow scales it), the middle 256 square kept, red, green
+  and blue bytes interleaved (u8 `[1, 256, 256, 3]`). The model's own
+  `(v / 255 - 0.5) / 0.5` is a pre-process node inside the `.nb`.
+- **The answer.** The one tensor, `[1, 384]`, int16 at fl 13, sent raw with
+  its quantisation as the other ops' (`Answered::Tensors`): the picture's
+  embedding, not yet of length one, which the eyes make of length one and
+  read with their own linear head (eyes.md, "The activity read").
+- **Its budget.** One run each 5 s at `ok`, each 10 s at `warm` and each
+  30 s at `hot` (`Config::activity_each`): the eyes offer at most one
+  picture every 5.25 s, while a face is in view. Same peer check, privacy
+  rule and framing as `faces`, but not a look's op (`Spec::first` false):
+  served on a thread of its own (`faces-activity`, at most
+  `ACTIVITY_QUEUE`, 1, waiting; one more is `busy`), where its model is
+  checked and loaded too (`Faces::preload_activity`), so neither its
+  47.3 MB load (at the start, once the Store's fetch ends, or a retry)
+  nor its run ever makes a look wait: a look that comes while it holds the
+  NPU (one run each 5.25 s) is answered `busy` and made on the CPU, as
+  behind Light-ASD. It waits for the NPU there, behind a Light-ASD encoder's run
+  or the expression read's, within the eyes' 900 ms; the watchdog keeps
+  its own clock for it.
+- **Until the Store has it**, the op is answered `unavailable` (the fetch
+  waits and tries again as the others do), and the eyes make no activity
+  read: nothing of it falls back to the CPU.
+
+Tests (`crates/npu/tests/faces.rs`): a picture in gives its embedding out
+on the same socket, a look still answered beside it, a second picture at
+once refused `rate`, and where it is not served it is refused unrun; a
+look's preload never loads its model; the switch reads `,activity` and
+refuses it twice, alone or after `off`; from the Store only with
+`,activity`, by path only beside the detector's; the product units' line
+asks for it.
+
 ### `asd_visual` and `asd_audio`: Light-ASD's encoders on the same socket (#9157, on in the product since its switch-on)
 
 With `,asd` in `PAI_EYES_NPU` (`on,mesh,print,asd`; the eyes take the same
@@ -506,16 +575,18 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
   7.4 ms is not in that comment either: it was written here from the run's
   printed last line, so no file or comment holds it.
 
-### When the NPU doesn't work (`faces`, `mesh`, `print`, `asd_visual`, `asd_audio`, `expression`)
+### When the NPU doesn't work (`faces`, `mesh`, `print`, `asd_visual`, `asd_audio`, `expression`, `activity`)
 
 The eyes fall back to their CPU models for every op and every failure
 (eyes.md, "When the NPU doesn't work", for the eyes' side, their breaker
-and its journal lines), but `expression`, which has no CPU model: for it
-the seems read is Blendshape V2's alone, its breaker opening after 3
-failures, for 5 minutes each time while pai-npu answers `unavailable`
-(`EXPRESSION_COOL_OFF`) and 30 s for any other failure, a refusal kept at
-each try said once (eyes.md, "The mood"). The table gives pai-npu's
-side of each failure.
+and its journal lines), but `expression` and `activity`, which have no CPU
+model. For `expression` the seems read is Blendshape V2's alone; for
+`activity` there is no read at all, and nothing goes on `humans/doing_now`.
+Each has its own breaker, opening after 3 failures, for 5 minutes each time
+while pai-npu answers `unavailable` (`EXPRESSION_COOL_OFF`,
+`ACTIVITY_COOL_OFF`) and 30 s for any other failure, a refusal kept at each
+try said once (eyes.md, "The mood" and "The activity read"). The table
+gives pai-npu's side of each failure.
 
 | What fails | What pai-npu does | What the eyes do | How long |
 |---|---|---|---|
@@ -526,6 +597,9 @@ side of each failure.
 | Light-ASD's visual encoder holding the NPU (about 0.3 s) | `busy` at once, `retry_ms` 50 | CPU for that look, no breaker | no queue |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |
+| the activity read: its model not yet fetched, or not the pinned one | refuses `unavailable` at once, with `retry_ms`; fetches it from the Store's `activity/` folder, and tries the load again each 30 s | no activity read; its breaker opens after 3, for 5 minutes each time, said once | nothing a look: it runs off the look |
+| the activity read: a second picture inside its window (5 s at `ok`, 10 s `warm`, 30 s `hot`) or one already waiting | refuses `rate` or `busy` at once | no read this time; no breaker | nothing |
+| the activity read: late (behind Light-ASD's encoders and the expression read), or its thread stopped | answers after the eyes' 900 ms, or refuses `unavailable` ("the activity read's thread has stopped") until pai-npu restarts | no read; the breaker opens after 3, for 30 s, or 5 minutes for `unavailable` | 900 ms of the activity thread, never a look |
 | Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[pai-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `PAI_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until pai-npu restarts |
 
 ## Models and heads
@@ -673,7 +747,8 @@ In order, and nothing is written before the last step
    manifest names.
 3. The manifest is checked: this op, a head this build reads for it
    (`model::heads_for`), this board, a plain file name, at most 20 MiB, or
-   32 MiB for Light-ASD's visual encoder, whose `.nb` is 24.6 MB
+   32 MiB for Light-ASD's visual encoder, whose `.nb` is 24.6 MB, or
+   46 MiB for the activity read's, whose `.nb` is 47.3 MB
    (`model::most_model_bytes`).
 4. The file is fetched into memory, at most its manifest's size, and its
    size and SHA-256 checked.
@@ -713,7 +788,7 @@ model. A model the NPU
 refused is never taken again.
 
 `pai-npu pack --key-file KEY --model FILE --id ID --head HEAD --licence SPDX
-[--op pose|faces|mesh|print] --out DIR` makes the three files on the Store's side,
+[--op pose|faces|mesh|print|expression|activity|asd_visual|asd_audio] --out DIR` makes the three files on the Store's side,
 signed as `pai-skills pack --key-file` signs a package.
 
 **What the Store hosts** (read from it on 5 Dec 2026): `pose`'s MoveNet
@@ -758,13 +833,13 @@ file, no NPU, no network.
 
 Since #8964's delivery it also gives `--faces-socket /run/pai-npu/faces.sock`
 and no model by path, and both units set
-`Environment=PAI_EYES_NPU=on,mesh,print,asd,expression`, the same line
-(`on,mesh,print` since #9746, `,asd` since #9157's switch-on, `,expression`
-since #1671's)
+`Environment=PAI_EYES_NPU=on,mesh,print,asd,expression,activity`, the same
+line (`on,mesh,print` since #9746, `,asd` since #9157's switch-on,
+`,expression` since #1671's, `,activity` since #10529's)
 (`the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store`
 in `crates/npu/tests/faces.rs`): pai-npu fetches the pinned models from the
-Store's `faces/`, `mesh/`, `print/`, `asd_visual/`, `asd_audio/` and
-`expression/` folders
+Store's `faces/`, `mesh/`, `print/`, `asd_visual/`, `asd_audio/`,
+`expression/` and `activity/` folders
 and serves the socket, and the eyes ask it. A drop-in with `PAI_EYES_NPU=off` (or the line cleared) in both
 units turns it off: no second socket, no fetch, no file. Off in pai-eyes
 alone, nobody asks the socket; off in pai-npu alone, the eyes find no socket

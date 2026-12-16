@@ -750,6 +750,7 @@ const BUS_TOPICS: &[&str] = &[
     "goals/state",
     "humans/doing",
     "humans/doing_more",
+    "humans/doing_now",
     "humans/doing_seen",
     "humans/faces/tracked",
     "humans/familiar",

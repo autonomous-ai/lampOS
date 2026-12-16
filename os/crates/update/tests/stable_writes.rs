@@ -249,24 +249,29 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
         ),
         _ => text.clone(),
     };
-    // #10790 deliberately turns the expression model on in the product: `,expression` and its comment in both
-    // units' PAI_EYES_NPU line. Keep the original fixtures and allow only this exact change.
-    let expression = [
+    // #10790 (the expression model) and #10814 (the activity read) deliberately turn models on in the
+    // product: their PAI_EYES_NPU items and comments in both units. Keep the original fixtures and allow
+    // only this exact change.
+    let added = [
         (
             "product/pai-eyes.service",
             "# `,expression`: the seems read asks the expression model for the near face's mood, Blendshape V2 alone without its\n\
-             # answer (#1671; the owner's decision, 15 Dec, relayed by scholes on #10529, approves its AffectNet training).\n",
+             # answer (#1671; the owner's decision, 15 Dec, relayed by scholes on #10529, approves its AffectNet training).\n\
+             # `,activity`: with the seen-activity yes and a face in view, the look's picture every 5.25 s to Perception Encoder Core S16 on the NPU,\n\
+             # for what the person at the desk is doing on humans/doing_now, which stays on the lamp; no answer, no read (#10529).\n",
         ),
         (
             "product/pai-npu.service",
             "# `,expression`: the expression read's model, from the Store's expression/ folder (#1671); until the Store has it, the\n\
-             # op is refused `unavailable` and the eyes' seems read is Blendshape V2's alone.\n",
+             # op is refused `unavailable` and the eyes' seems read is Blendshape V2's alone.\n\
+             # `,activity`: the activity read's model (Perception Encoder Core S16's image tower), from the Store's activity/ folder (#10529);\n\
+             # until the Store has it, the op is refused `unavailable` and the eyes make no activity read.\n",
         ),
     ];
-    if let Some((_, comment)) = expression.iter().find(|(unit, _)| *unit == name) {
+    if let Some((_, comment)) = added.iter().find(|(unit, _)| *unit == name) {
         expected = expected.replacen(
             "Environment=PAI_EYES_NPU=on,mesh,print,asd\n",
-            &format!("{comment}Environment=PAI_EYES_NPU=on,mesh,print,asd,expression\n"),
+            &format!("{comment}Environment=PAI_EYES_NPU=on,mesh,print,asd,expression,activity\n"),
             1,
         );
     }
