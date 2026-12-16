@@ -23,7 +23,7 @@ and copy its `export ROBOT=…` line before following along.
 
 ## `--version` · Check your installed kit
 
-Prints the kit's version here, without a lamp. `pai doctor` compares it with the robot's.
+Prints the kit's version here, without a robot. `pai doctor` compares it with the robot's.
 [Versions](CHANGELOG.md): which version has what.
 
 ```sh
@@ -38,24 +38,24 @@ pai 0.1.113rc1 (physical-ai)
 
 ## `hello` · The first thing to run (0.1.53)
 
-Your lamp, by the name on its label, nods once. It needs **Connect SDK** on in its app.
+Name your robot to request a nod. A robot without `body/mood` reports that it connected without moving. On the desk lamp, enable **Connect SDK** in its app.
 
 ```sh
 pai hello lamp-1a2b
 ```
 
 With no name (and no `ROBOT`), `pai hello` only looks along the network this computer is on (its own
-subnet, a /22 at most) for a lamp's bridge on port 8765, says what it finds, and moves nothing. (Kit
-0.1.89 and older nodded the one lamp they found.)
+subnet, a /22 at most) for robot bridges on port 8765. It reports what it finds and moves nothing, even with a saved selection.
 `start.sh` beside this page installs the kit and runs it, one command from nothing.
 
 ## `find` · Find your robot
 
 Looks up the name on the robot's label and checks that its bridge answers. With no name, it uses
-`ROBOT`. `--seconds` is the time it gives each lamp (default 3). It doesn't scan the network.
+`ROBOT`, then your saved selection, then cached names if available. `--seconds` is the time it gives each robot (default 3). It doesn't scan the network.
 
 ```sh
-pai find lamp-1a2b
+export ROBOT=lamp-1a2b.local
+pai find
 ```
 
 It prints:
@@ -67,8 +67,8 @@ lamp-1a2b.local  192.168.1.42
 ## `doctor` · Check the connection path
 
 Checks Python, the robot's address, its port and its bridge, and says how to fix what fails;
-`pai doctor lamp-1a2b` checks that lamp.
-All `ok` means the way to the lamp works, not that every sensor or motor does.
+`pai doctor lamp-1a2b` checks that robot.
+All `ok` means the robot is reachable. Check sensors and motors separately.
 `--features` also lists what the bridge can do.
 
 ```sh
@@ -78,11 +78,11 @@ pai doctor
 It prints:
 
 ```text
-ok    python 3.12.16, websockets 16.1.1, physical-ai 0.1.43
-ok    the lamp: 127.0.0.1:64522
+ok    python 3.12.9, websockets 16.1.1, physical-ai 0.1.113rc1
+ok    the robot: 127.0.0.1:64522
 ok    the address is 127.0.0.1
 ok    127.0.0.1:64522 takes connections
-ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 15 topics, 12 services
+ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 154 topics, 24 services
 ok    think fast is on: pai fast, pai.think_fast
 all good: pai ls lists what the robot has
 ```
@@ -188,7 +188,7 @@ played nod
 Stand the lamp fully first: a folded lamp answers `sent: true` to `body/gaze` and doesn't move.
 A group's name, such as `pai call skills`, lists the services in it and how to call one.
 
-## `say` · Have the lamp say a sentence
+## `say` · Have the robot say a sentence
 
 From a clone for now: the released kit has no `pai say` yet.
 
@@ -285,7 +285,7 @@ It prints:
 http://192.168.1.42:8765/
 ```
 
-## `forward` · Reach the lamp through this computer
+## `forward` · Reach the robot through this computer
 
 For a Mac terminal that Local Network keeps from the lamp (under tmux, SSH or an agent). In a
 terminal that does reach it, run:
@@ -389,7 +389,7 @@ running in a terminal (kit 0.1.69); with several, `pai sim stop --port N` says w
 `pai sim status` names yours that run, and where (kit 0.1.85). In a script,
 `eval "$(pai sim --background)"` sets `ROBOT` to it, whatever its port.
 
-## `mcp` · Your lamp as tools for an agent (0.1.58)
+## `mcp` · Your robot as tools for an agent (0.1.58)
 
 An MCP server on stdio: an agent on your computer, such as Claude Code, starts it and uses your
 lamp. It needs kit 0.1.58 or later (`pai --version`). In Claude Code:
@@ -618,7 +618,7 @@ removed pep-talk
 For an app (format 2, [docs/apps.md](../docs/apps.md)): a folder with `app.json`, `src/`, and
 `assets/` and `skills/` if it has them. These are the SDK's `lamp app check|pack|submit` and
 `lamp login|logout`, with the same rules and the same messages. `check` and `pack` run on this
-computer; `login` and `submit` talk to the Store. None of them needs a lamp.
+computer; `login` and `submit` talk to the Store. None of them needs a robot.
 
 - `check` checks each folder, or packed `.tar`, as the Store's reader does. If it finds an error,
   it exits 1.
@@ -679,7 +679,7 @@ prints two: the answer, then the body's word on whether it played.
 | 0 | done; also Ctrl-C on a stream (`echo`, `hz`, `logs -f`) |
 | 1 | the command failed |
 | 2 | wrong usage |
-| 3 | the lamp can't be reached |
+| 3 | the robot can't be reached |
 | 130 | Ctrl-C before a one-shot command ended (`call`, `move`, `slow`, `echo --once`) |
 
 Ctrl-C ends your wait only: a move, a line or a task the lamp already has goes on.

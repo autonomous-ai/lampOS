@@ -360,7 +360,7 @@ def test_the_stores_refusal_is_said_with_its_reason(fake, tmp_path, capsys):
 REFUSALS = {
     "skill_version_exists": "raise `version` in app.json",
     "skill_name_exists": "change `name` in app.json",
-    "skill_name_reserved": "a lampOS built-in's: change `name` in app.json",
+    "skill_name_reserved": "reserved by a built-in skill: change `name` in app.json",
     "developer_app_only": "`pai skill push`",
     "listing_invalid": "the title or description is too long, or holds markup or a control character",
     "skill_media_invalid": "icon 1024x1024, cover 1600x900",
