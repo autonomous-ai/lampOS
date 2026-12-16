@@ -1,5 +1,5 @@
-# lampOS voice: listens, talks with the model, speaks and drives the light ring (os/docs/serve-runtime.md).
-# The product unit (os/docs/install.md): every lamp's, with the office lamp's options and switches of
+# lampOS voice: listens, talks with the model, speaks and drives the light ring (lampOS/docs/serve-runtime.md).
+# The product unit (lampOS/docs/install.md): every lamp's, with the office lamp's options and switches of
 # 2026-10-17 (lamp-4ace's unit that day, without what only the office has). A lamp that needs a switch off says so in lamp-voice.service.d/, never here.
 # Root: it reads /etc/lampOS/voice (the credentials and the second route's settings) and runs its microphone and
 # speaker real-time.
@@ -13,7 +13,7 @@ PartOf=lampos.target
 ConditionPathExists=/var/lib/lampos-setup/done
 # Memory, actions, schedule and tasks answer its calls from the first turn: all first.
 After=network-online.target sound.target lamp-memory.service lamp-actions.service lamp-schedule.service lamp-tasks.service
-# The image's speaker level, set by udev when the C-Media card appears (os/docs/install.md): after it, so the
+# The image's speaker level, set by udev when the C-Media card appears (lampOS/docs/install.md): after it, so the
 # first word is at its level. Not Wanted: a lamp without that card or unit starts the voice all the same.
 After=lamp-cmedia-speaker.service
 Wants=network-online.target
@@ -23,7 +23,7 @@ Wants=network-online.target
 # A publisher not yet up at start is waited for with the microphones closed, never an exit.
 After=lamp-controls.service
 Wants=lamp-controls.service
-# The waking face (#2848, os/docs/ring-choreography.md, "The waking face"): every start of the voice, at
+# The waking face (#2848, lampOS/docs/ring-choreography.md, "The waking face"): every start of the voice, at
 # power-on, the app's Restart, an update round or a crash restart, starts it again, so the ring opens like an
 # eye until the voice asks for it. A face still up isn't started twice. It's no part of lampos.target, so a
 # stop of the voice leaves it alone.
@@ -49,7 +49,7 @@ UMask=0077
 # lamp-seen: take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
 # this unit, its workers included, can read every frame while the camera is open; it subscribes only while a look waits.
 ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.json /var/lib/lampOS/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/lampOS/voice/mute/record.json --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US
-# The lines recorded in the lamp's own voice, loaded once at start (os/docs/failure-notices.md): the offline line,
+# The lines recorded in the lamp's own voice, loaded once at start (lampOS/docs/failure-notices.md): the offline line,
 # back online, the voice service's line and the Wi-Fi helper's no-Wi-Fi line, placed by lamp-update install from
 # deploy/product/models.json (#1844). With no directory or no manifest every notice stays silent, and
 # failure_notice_capability says why.
@@ -357,7 +357,7 @@ Environment=LAMP_SKILL_RECURRING_TOLD=on
 Environment=LAMP_MAKE_STANDING_TOLD=on
 # #10266: a one-sentence standing ask ("when I say urgent, read urgent emails") forces make_skill; second worker only (docs/switches.md).
 Environment=LAMP_STANDING_MAKE_ASKED=on
-# A due reminder is timed by the Reminders skill (skills/reminders): the voice keeps its words and
+# A due reminder is timed by the Reminders skill (lampOS/skills/reminders): the voice keeps its words and
 # its acknowledgement, and says it itself when no ask has come within 10 s, so none is lost (#939).
 Environment=LAMP_SCHEDULE_SPEAK=skill
 Environment=LAMP_SCHEDULE_SOCKET=/run/lampos-schedule/call.sock

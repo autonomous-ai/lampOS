@@ -1,4 +1,4 @@
-# The lamp's first boot (#806, os/docs/setup.md), as the product installs it (os/docs/install.md).
+# The lamp's first boot (#806, lampOS/docs/setup.md), as the product installs it (lampOS/docs/install.md).
 # Runs only while setup's marker is missing: it finishes an interrupted reset, raises the lamp's
 # hotspot, starts nginx for V1's page and answers V1's setup API until the home's Wi-Fi is joined and
 # the person's settings are saved; then it writes the marker, and lampos-setup-done.path starts the
@@ -6,7 +6,7 @@
 [Unit]
 Description=lampOS setup: the lamp's hotspot and setup page, while it is not set up
 ConditionPathExists=!/var/lib/lampos-setup/done
-# Its settings are the image's or the install's (os/docs/install.md); without them it would only
+# Its settings are the image's or the install's (lampOS/docs/install.md); without them it would only
 # fail and start again every 20 s.
 ConditionPathExists=/etc/lampOS/setup/serve.json
 ConditionPathExists=/etc/lampOS/setup/reset-plan.json

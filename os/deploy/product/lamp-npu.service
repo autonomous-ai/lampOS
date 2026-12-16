@@ -1,6 +1,6 @@
 # lampOS NPU: the one owner of the lamp's NPU (/dev/vipcore), with `pose` as its first op, asked through
-# lamp-control by a client that holds the camera grant (os/docs/npu.md, #7415). The product unit
-# (os/docs/install.md): installed and enabled on every lamp, under the keeper (in lampos.target,
+# lamp-control by a client that holds the camera grant (lampOS/docs/npu.md, #7415). The product unit
+# (lampOS/docs/install.md): installed and enabled on every lamp, under the keeper (in lampos.target,
 # restarted on a crash and by an update), and on: LAMP_NPU=on here and in lamp-control.service (with it
 # unset `serve` idles and touches nothing: no socket, no file, no NPU, no network). The image carries no
 # model: one is fetched from the Store's host on first use or when a pose-using app is installed, and kept

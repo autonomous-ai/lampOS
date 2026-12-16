@@ -1,5 +1,5 @@
-# lampOS schedule: durable reminders and timers (os/docs/schedule.md).
-# The product unit (os/docs/install.md).
+# lampOS schedule: durable reminders and timers (lampOS/docs/schedule.md).
+# The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS schedule (lamp-schedule)
 PartOf=lampos.target

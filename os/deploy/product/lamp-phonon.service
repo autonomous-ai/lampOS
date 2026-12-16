@@ -1,4 +1,4 @@
-# lampOS Phonon: the voice that runs on the lamp (os/docs/phonon.md, #8754). Gradium's Phonon 31m
+# lampOS Phonon: the voice that runs on the lamp (lampOS/docs/phonon.md, #8754). Gradium's Phonon 31m
 # (English, Apache 2.0) on the CPU, one sentence at a time for lamp-voice over its socket, with no key
 # and no cloud. Started only once a person chose it in the app (root's keys helper keeps the choice as
 # /etc/lampOS/voice/own/phonon.voice and restarts this unit); removing the choice stops it.

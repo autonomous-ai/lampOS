@@ -1,5 +1,5 @@
 # lampOS skills' manage helper: the one way a part other than root changes the skills folder
-# (os/docs/skills.md, "The manage helper"; #1722). lamp-cloud's skills.remove and skills.install, for the app's
+# (lampOS/docs/skills.md, "The manage helper"; #1722). lamp-cloud's skills.remove and skills.install, for the app's
 # skills page, ask here instead of writing /var/lib/lampOS/skills, root's, itself: lamp-cloud talks
 # to the network and stays ProtectSystem=strict with no writable path for the skills (the first
 # builder, 18:33 on #1722). systemd holds the socket and starts lamp-skills-manage@.service as root

@@ -1,4 +1,4 @@
-# Recovery (#3020, os/docs/setup.md, "When the saved network is gone"): on a set-up lamp whose saved
+# Recovery (#3020, lampOS/docs/setup.md, "When the saved network is gone"): on a set-up lamp whose saved
 # network is gone it keeps trying that network; setup's own hotspot and page open for the reset
 # pinhole's short press, so the app can set a new network, its marker and the person's data kept.
 [Unit]
