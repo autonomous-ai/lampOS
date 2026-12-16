@@ -432,6 +432,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "tempfile",
  "webpki-roots",
 ]
 
