@@ -57,10 +57,10 @@ door() { python3 -c 'import socket; socket.create_connection(("127.0.0.1", 8799)
 for _ in $(seq 1 300); do door && break; kill -0 "$sim" 2>/dev/null || break; sleep 0.1; done
 door || { cat "$work/sim.log"; echo "the kit's door did not open" >&2; exit 1; }
 up=$(python3 -c "print(f'{$(now) - $start:.1f}')")
-kit() { LAMP=127.0.0.1:8799 PYTHONPATH="$repo/../sdk/python/src:$repo/../sdk/python/vendor" python3 -m lamp.cli "$@"; }
+kit() { ROBOT=127.0.0.1:8799 PYTHONPATH="$repo/../sdk/python/src:$repo/../sdk/python/vendor" python3 -m pai "$@"; }
 # The parts' own logs, for a hello that failed: lamp-sim's copy of the body's last line is cut short.
 parts() { for log in body expression; do echo "== $log.log"; tail -n 40 "$dir/$log.log" 2>/dev/null | cut -c1-200; done; echo "== body's exit report, its end"; grep -a '"port"' "$dir/body.log" | tail -n 1 | tail -c 1500; }
-kit hello || { cat "$work/sim.log" "$dir/skills.log" 2>/dev/null; parts; echo "lm hello failed on the kit's door" >&2; exit 1; }
+kit hello || { cat "$work/sim.log" "$dir/skills.log" 2>/dev/null; parts; echo "pai hello failed on the kit's door" >&2; exit 1; }
 # A built-in skill runs; lamp-skills may still be reading the folders just after "up".
 served=
 for _ in $(seq 1 50); do kit call skills/call '{"name":"dance","args":{"style":"calm"}}' > "$work/skill.log" 2>&1 && { served=yes; break; }; sleep 0.2; done
@@ -69,13 +69,13 @@ for _ in $(seq 1 50); do kit call skills/call '{"name":"dance","args":{"style":"
 mkdir "$work/my-nod"
 printf 'needs = ["body"]\nkind = "installable"\nversion = "1.0.0"\ntool = "my_nod"\n\n[permissions]\nbody = true\n\n[[do]]\nbody = { gesture = "nod" }\n' > "$work/my-nod/skill.toml"
 printf -- '---\nname: my-nod\ndescription: Nod once when asked.\n---\n\nNods once.\n' > "$work/my-nod/SKILL.md"
-kit skill push "$work/my-nod" > "$work/skill.log" 2>&1 || { cat "$work/skill.log" "$dir/skills.log"; echo "lm skill push failed" >&2; exit 1; }
+kit skill push "$work/my-nod" > "$work/skill.log" 2>&1 || { cat "$work/skill.log" "$dir/skills.log"; echo "pai skill push failed" >&2; exit 1; }
 served=
 for _ in $(seq 1 50); do kit call skills/call '{"name":"my_nod","args":{}}' > "$work/skill.log" 2>&1 && { served=yes; break; }; sleep 0.2; done
 [ -n "$served" ] || { cat "$work/skill.log" "$dir/skills.log"; echo "the pushed skill did not run" >&2; exit 1; }
 kill -0 "$sim" || { cat "$work/sim.log"; echo "the lamp ended" >&2; exit 1; }
 # The schedule, the expression and the controls answer, and no part ended.
-kit() { LAMP=127.0.0.1:8799 PYTHONPATH="$repo/../sdk/python/src:$repo/../sdk/python/vendor" python3 -m lamp.cli "$@" 2>&1 || true; }
+kit() { ROBOT=127.0.0.1:8799 PYTHONPATH="$repo/../sdk/python/src:$repo/../sdk/python/vendor" python3 -m pai "$@" 2>&1 || true; }
 need() { grep -q "$1" <<< "$2" || { echo "$2"; cat "$work/sim.log"; echo "$3 did not answer" >&2; exit 1; }; }
 need 'status: committed' "$(kit call actions/call '{"name":"set_timer","args":{"text":"tea","seconds":60}}')" lamp-schedule
 need 'enabled: true' "$(kit echo expression/state --once --seconds 10)" lamp-expression

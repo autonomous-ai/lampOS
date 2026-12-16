@@ -196,6 +196,12 @@ def different_links(before, after, text):
 
 
 def tools(name, text):
+    if name == "os/tools/virtual-lamp.sh":
+        text = text.replace("-- skills dev models", "-- skills sdk models")
+    if name == "os/tools/native-sim-bundle.sh":
+        text = text.replace("LAMP=127.0.0.1:8799", "ROBOT=127.0.0.1:8799")
+        text = text.replace("python3 -m lamp.cli", "python3 -m pai")
+        text = text.replace("lm hello failed", "pai hello failed").replace("lm skill push failed", "pai skill push failed")
     if name.startswith("os/tools/guide-parity/"):
         text = text.replace('/ "dev"', '/ "sdk"').replace('"tutorials/', '"guide/tutorials/')
     if name == "os/tools/pai-packages.py":
@@ -336,6 +342,9 @@ def main():
                 Path(name).write_bytes(out.encode("utf8", "surrogateescape"))
                 changed.append(name)
         else:
+            if name in ("os/tools/virtual-lamp.sh", "os/tools/native-sim-bundle.sh") and tools(name, text) != text:
+                print(name, "stale simulator kit inputs")
+                changed.append(name)
             if re.search(r"(?<![\w.-])(?:dev/(?:python|js|bridge|tutorials|mirror|showcase|start|README\.md|root_readme|product)|sdk/(?:mirror|tutorials|showcase)/)", text):
                 print(name, "stale SDK path")
                 changed.append(name)
