@@ -697,7 +697,7 @@ skills".)
   allowed (a tool's run is asked for by a person and never is):
   - `policy`: the Policy's gate (#958, `lamp-policy --gate`). The run's
     question goes on `skills/ask` as #958's `pai_msgs::SkillAsk` (written
-    as JSON until that type is on `lamp-voice`): the ask's number (this
+    as JSON until that type is on `main`): the ask's number (this
     clock in µs, always above the last), the skill, the act (`[ask]
     policy` `hello`, `news` or `reminder`, anything else `unprompted`;
     a `reminder` is held by the Policy only while someone talks to the
@@ -5450,7 +5450,7 @@ gone ([switches.md](switches.md)). What happens:
     `make_queue::tests::a_remake_after_a_waiting_yes_keeps_the_slot`,
     `never_mind_said_while_made_ends_it`,
     `a_change_said_while_made_is_made_with_it_never_declined` (failed
-    first, on lamp-voice before the fix),
+    first, on main before the fix),
     `a_never_mind_said_while_made_still_ends_it`,
     `a_change_to_a_skill_made_a_moment_ago_is_change_skills`,
     `a_change_skill_told_but_not_called_keeps_the_already_made_guard`,
@@ -10016,7 +10016,7 @@ grants, its code, or the lamp's own steps (the light, the head, a say).
    P1 on #8469), though their whole phrase runs on past it and breaks a
    rule: "movie night" from "whenever I say movie night dim the lights",
    and "pebble night" from "when I say pebble night turn off the lights",
-   as on lamp-voice. **The person's own words that break a rule no writer
+   as on main. **The person's own words that break a rule no writer
    can change** (`made_skill::their_ask_refused`, before the cap, the
    first builder's (a)) act only on an ask that is itself refused by
    `skill_named::made_ask_refused`, 2 to 8 words and within 60 characters,

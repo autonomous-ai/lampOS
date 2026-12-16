@@ -56,7 +56,7 @@ Each quality item's threshold is stated in numbers with its test (#8567); until 
 | Hears its name, a bare “Lamp” too | 1.00 | #694 #725 | nine | Built; |
 | Eye contact: turns to you and to its name, looks away to think, nods | 0.80 | #715 #7301 | fifth, seventh | 19 Nov 09:1x, up from 0.75: the body sways at rest and stays up after talk for customers (presence on in lamp-body, #7428; |
 | Always alive: breathing, small drift, a glance at a bang | 1.00 | #710 #714 #715 | fifth, second | Built |
-| Moves with its words while it speaks | 1.00 | #933 #1067 #1365 #2030 | unowned (#7570) | 20 Oct 09:4x, built: #1759 (with #1067’s sway) merged into lamp-voice after its try on lamp-52e6 with the lead, so every lamp nods and sways while it speaks, sparse as the lead chose. |
+| Moves with its words while it speaks | 1.00 | #933 #1067 #1365 #2030 | unowned (#7570) | 20 Oct 09:4x, built: #1759 (with #1067’s sway) merged into main after its try on lamp-52e6 with the lead, so every lamp nods and sways while it speaks, sparse as the lead chose. |
 | Never tips itself over | 1.00 | #1072 #704 | hw-first | Built with V1’s limits; |
 | One inner state (mood) every behaviour reads, and familiarity *(for later: not in the build figure)* | 0.80 | #713 #1670 #1728 #1749 #1772 #2829 #2830 #2831 #7607 #7749 | fourth, sixth, seventh | 18 Nov 17:1x, up from 0.77: an energy level set in the app now reaches every part on character/energy within half a second, not at the next 5 s tick, for customers on stable 14146 (#7607, its row on lamp-52e6 PASS on its… |
 | Music matched to your mood (for later) *(for later: not in the build figure)* | 0.00 | #3504 | — | 27 Oct 08:1x, new, from the lead’s 07:58 list: music to relax plays one 48 s piece. |

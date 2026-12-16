@@ -1,6 +1,6 @@
 # Notes for the two Harness guides (#5413)
 
-For the people who keep [harness-getting-started.md](harness-getting-started.md) and [harness-developer-quick-start.md](harness-developer-quick-start.md). The guides are written for customers and carry no sources, so the sources, the media plan and the conditions for publishing are here. Paths are under `os/` on `lamp-voice` (39fddfe02) unless named otherwise.
+For the people who keep [harness-getting-started.md](harness-getting-started.md) and [harness-developer-quick-start.md](harness-developer-quick-start.md). The guides are written for customers and carry no sources, so the sources, the media plan and the conditions for publishing are here. Paths are under `os/` on `main` (39fddfe02) unless named otherwise.
 
 ## When the getting-started guide is true
 
@@ -83,7 +83,7 @@ The pairing steps use the app's developer access setting and its *Add a develope
 
 ### How the example was run
 
-On 5 Nov 2026, from a checkout of `origin/lamp-voice` at 39fddfe02: macOS, Python 3.13.7, a fresh virtual environment, `pip install ./sdk/python`, a temporary `LAMPOS_HOME`, `lamp fake` in one terminal and `python first_light.py` in another. Exit 0, output as on the page. The reviewer re-ran it on Python 3.12.3 with the same result. It ran against the fake lamp, not a real lamp. Not run: the JavaScript SDK, a real pairing, the app.
+On 5 Nov 2026, from a checkout of `origin/main` at 39fddfe02: macOS, Python 3.13.7, a fresh virtual environment, `pip install ./sdk/python`, a temporary `LAMPOS_HOME`, `lamp fake` in one terminal and `python first_light.py` in another. Exit 0, output as on the page. The reviewer re-ran it on Python 3.12.3 with the same result. It ran against the fake lamp, not a real lamp. Not run: the JavaScript SDK, a real pairing, the app.
 
 ### Left out because it is not proven
 

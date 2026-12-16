@@ -938,7 +938,7 @@ audible word.
 
 ## The end sent early, played on lamp-4ace (first builder, 2026-10-14, 13:45)
 
-Taken onto `lamp-voice` (`af9ff59c5`, `e251ef842`) and played with
+Taken onto `main` (`af9ff59c5`, `e251ef842`) and played with
 `--early-end-ms 200` on top of the fast end-of-turn worker, the five pause
 scenes, one run: worse than without it. The pizza question (650 ms inside)
 came apart into four pieces, one with a service failure, and was not
@@ -1068,7 +1068,7 @@ after our endpoint.
   slow 12 of 46 and 5 of 32, one the turn-end model called complete 2 of 33
   and 2 of 31, and one it called uncertain 0 of 3 and 0 of 9.
 - **Not a second end-of-speech wait, nor our end held back** (the same v2
-  read, and the code at lamp-voice's head). The session is opened with
+  read, and the code at main's head). The session is opened with
   Gemini's own detection off (`automaticActivityDetection` disabled,
   `crates/gemini/src/wire.rs`), so our `activityEnd` is the only end. The
   worker passes the coordinator's end on at once (`ProviderInput::End`,

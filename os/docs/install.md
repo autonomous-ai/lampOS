@@ -17,7 +17,7 @@ against it.
 
 ## What exists and what we take
 
-Read on 2026-10-15 at `lamp-voice` `462d04cee`; the updater's entry is
+Read on 2026-10-15 at `main` `462d04cee`; the updater's entry is
 brought up to date on 2026-10-28 for #4065, a part added over the air.
 
 - **lamp-4ace's units** (`deploy/lamp-4ace/`, 15 units and a timer, the
@@ -1545,7 +1545,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        runs `cargo test -p pai-update --lib harness_install`, and installs
        that pin in an ARM64 container from the copies on `127.0.0.1`
        (`harness version` says the new version, `harness --help` runs). It
-       then pushes the branch and opens one PR onto lamp-voice with a token
+       then pushes the branch and opens one PR onto main with a token
        of the pin GitHub App (secrets `LAMPOS_PIN_APP_ID` and
        `LAMPOS_PIN_APP_KEY`), so the PR's own CI starts by itself (a push or
        PR made with the workflow's own `GITHUB_TOKEN` starts none), and
@@ -3476,7 +3476,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    and fail on demand, in their order; each failing step keeping the record
    for a later run; what the status and `pgrep` still find, said; and the
    status reading. **Shown on lamp-75c9** (19 Oct 19:45, Eighth, #1843,
-   with `harness-off-check.sh` and `lamp-update` from lamp-voice
+   with `harness-off-check.sh` and `lamp-update` from main
    `e3134347a`): before, the record, the drop-in, linger and the service
    `installed/registered/running`; after `harness-off` (exit 0, "Harness
    does not start at boot as lampos"), the record and the drop-in gone,
@@ -3853,7 +3853,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   unit hangs off `lampos.target` today, so a `missing` is a unit install
   didn't write or systemd never loaded (Twelve on #1346).
 - **On lamp-75c9 on 17 October** (installed 16 Oct, read under the lock,
-  checked against `lamp-voice` at the check's commit): 19 units the same; the
+  checked against `main` at the check's commit): 19 units the same; the
   two self-test units missing (added since); `lamp-controls`, `lamp-health`,
   `lamp-policy`, `lamp-tasks` and `lamp-voice` differing by what merged
   since (`--touch`, `LAMP_PERSON_NAME`, `--progress --push-wait`, the
@@ -3930,7 +3930,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   `notices-2026-11-03` and `models-2026-11-04` (4 Nov), `models-2026-11-11`
   (12 Nov), `models-2026-12-01` (1 Dec) and `models-2026-12-08` (8 Dec), UTC
   (lampos-promote refuses a model whose release or asset is absent). **`models-2026-12-11` must be
-  published before the change listing it merges into `lamp-voice`:** a
+  published before the change listing it merges into `main`:** a
   round fetches a build's models all or none, so while it is a draft every
   lamp on the `lamp-voice` channel with `LAMP_UPDATE_MODELS=on` refuses
   every build and stops updating; lampos-promote refuses a draft only at

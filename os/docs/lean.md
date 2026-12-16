@@ -456,7 +456,7 @@ that ordinary-path target is not a universal deadline. No lamp timing follows.
 
 ## lamp-4ace, 14 October (first builder)
 
-Taken onto `lamp-voice` unchanged (`bbbd82fc9`). On the first builder's Mac
+Taken onto `main` unchanged (`bbbd82fc9`). On the first builder's Mac
 its 63 tests pass and clippy is clean; built for the lamp, the same tests
 pass under emulation. The example and the timing test were then run on
 lamp-4ace itself at 11:05, beside the running voice and body. Arithmetic

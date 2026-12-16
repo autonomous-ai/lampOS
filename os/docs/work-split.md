@@ -15,14 +15,14 @@ how a builder starts, claims, asks and hands back is
 showed", the answers given before the move, and the history of finished
 tasks. Where the loops below differ from joining.md, joining.md holds.
 
-This file, on the branch `lamp-voice`, was that list. The setup was
+This file, on the branch `main`, was that list. The setup was
 settled with the owner the same morning: each builder has a branch only
 it writes to, so that the branch the lamp is installed from holds nothing
 that has not been on the lamp.
 
 | Builder | Where | Its branch | A task while it is built | Its log |
 |---|---|---|---|---|
-| First | At the office, with lamp-4ace | `lamp-voice` | | this file |
+| First | At the office, with lamp-4ace | `main` | | this file |
 | Second | Another machine, no lamp | `lamp-second` | `second/<task>` | `os/docs/work-log.md` on `lamp-second` |
 | Third | Another machine, no lamp | `lamp-third` | `third/<task>` | `os/docs/work-log-third.md` on `lamp-third` |
 | Fourth | Another machine, no lamp | `lamp-fourth` | `fourth/<task>` | `os/docs/work-log-fourth.md` on `lamp-fourth` |
@@ -30,14 +30,14 @@ that has not been on the lamp.
 
 - **The first builder** is the only one who can build for the lamp,
   install on it and measure there. It writes the tasks here, takes
-  finished work from the others' branches into `lamp-voice` when it can
+  finished work from the others' branches into `main` when it can
   run it on the lamp, mends there whatever does not work on the lamp, and
   writes here what the lamp showed.
 - **The second, third and fourth builder** each take the tasks in the
   list below that carry their name, top first, and for each: build, test,
   put it on their own branch, record it in their own log, and take the
-  next. None ever pushes to `lamp-voice`, or to another's branch. (The
-  second builder's first push, taking tasks 1 and 2, went to `lamp-voice`
+  next. None ever pushes to `main`, or to another's branch. (The
+  second builder's first push, taking tasks 1 and 2, went to `main`
   under the first form of these rules, and stands.)
 
 The second builder has the tasks about sound and speed. The third has
@@ -59,10 +59,10 @@ it measures there is a result on a lamp, said with that lamp's name. It
 never touches lamp-4ace. Its lamp's folder under `deploy/` is its own.
 Its loop is the one below, with "The loop, for the builder with a lamp"
 in place of steps 5 and 6. It installs on its own lamp from its own
-branch and does not merge into `lamp-voice`: the first builder takes its
+branch and does not merge into `main`: the first builder takes its
 work as it is, does not repeat what it measured, and runs it on
-lamp-4ace for a few minutes before it goes onto `lamp-voice`, because
-`lamp-voice` is what lamp-4ace runs and no two lamps have the same servo
+lamp-4ace for a few minutes before it goes onto `main`, because
+`main` is what lamp-4ace runs and no two lamps have the same servo
 zeros, reach or loads (owner's question and the first builder's answer,
 2026-10-14).
 
@@ -70,10 +70,10 @@ zeros, reach or loads (owner's question and the first builder's answer,
 
 "Your branch" and "your log" are the ones in the table above.
 
-1. `git fetch origin`. Read this file as it is on `origin/lamp-voice`,
+1. `git fetch origin`. Read this file as it is on `origin/main`,
    and your own log on your branch.
 2. Bring your branch up to date: rebase it on the newest
-   `origin/lamp-voice` (the first time, create it there). Work the first
+   `origin/main` (the first time, create it there). Work the first
    builder has already taken drops out of it by itself. Push it with
    `--force-with-lease`: your own branch is the one place where that is
    allowed, because nobody else writes to it.
@@ -89,7 +89,7 @@ zeros, reach or loads (owner's question and the first builder's answer,
    depends on one touched; `cargo build --workspace`. If the workspace did
    not build on that machine before the change, say so in the log and use
    the other three.
-6. Open a pull request for it from `<name>/<task>` into `lamp-voice`
+6. Open a pull request for it from `<name>/<task>` into `main`
    (joining.md, "One pull request per task", `fifth-P6`), and write the
    task's entry in your log: what was built, what was tested and on
    which machine, what was not shown, and what the first builder has to
@@ -102,7 +102,7 @@ task says so; anything that changes what the lamp does without a switch
 that is off unless set; anything under `deploy/`.
 
 What the first builder does with it: reads the logs, takes a finished
-task into `lamp-voice`, builds it for the lamp and runs it there. **What
+task into `main`, builds it for the lamp and runs it there. **What
 does not work on the lamp, the first builder mends itself, there and
 then.** Nothing is sent back to be reworked: the owner's instruction is
 that a builder without the lamp "build the best it can and if there are
@@ -230,33 +230,33 @@ has it:
 
 | # | Task | Short name | Builder | State |
 |---|---|---|---|---|
-| 1 | The end-of-turn model in a tenth of a second | `turn-end-fast` | Second | done 2026-10-14: on `lamp-voice`; 148 ms on the lamp against 382; the voice does not use it yet |
-| 2 | Try to break last night's changes to the voice | `voice-review` | Second | done 2026-10-14: on `lamp-voice` with its mends |
-| 3 | A listener for "stop" under the lamp's own voice | `stop-word` | Second | done 2026-10-14: on `lamp-voice`; first look on lamp-4ace heard no played stop ("What the lamp showed"); not wired |
+| 1 | The end-of-turn model in a tenth of a second | `turn-end-fast` | Second | done 2026-10-14: on `main`; 148 ms on the lamp against 382; the voice does not use it yet |
+| 2 | Try to break last night's changes to the voice | `voice-review` | Second | done 2026-10-14: on `main` with its mends |
+| 3 | A listener for "stop" under the lamp's own voice | `stop-word` | Second | done 2026-10-14: on `main`; first look on lamp-4ace heard no played stop ("What the lamp showed"); not wired |
 | 5 | The name, heard as a bare "Lamp" | `bare-name` | Second | open |
-| 19 | The end sent early, the answer played only when sure | `early-end` | Second | back on the lamp 2026-10-14: on `lamp-voice`, played, worse; switched off ("What the lamp showed") |
-| 20 | The replay takes the lamp's own recordings | `replay-capture-clocked` | Second | done 2026-10-14: on `lamp-voice`; follows the lamp's own recordings sample for sample; the steady reference judged on them, mixed |
-| 10 | A reference that follows the microphone's clock | `reference-clock` | Second | done 2026-10-14: on `lamp-voice`, behind the voice's `--echo-reference steady`; to be played to on the lamp |
+| 19 | The end sent early, the answer played only when sure | `early-end` | Second | back on the lamp 2026-10-14: on `main`, played, worse; switched off ("What the lamp showed") |
+| 20 | The replay takes the lamp's own recordings | `replay-capture-clocked` | Second | done 2026-10-14: on `main`; follows the lamp's own recordings sample for sample; the steady reference judged on them, mixed |
+| 10 | A reference that follows the microphone's clock | `reference-clock` | Second | done 2026-10-14: on `main`, behind the voice's `--echo-reference steady`; to be played to on the lamp |
 | 9 | Faster answers: what exists | `faster-answers` | Second | done on `lamp-second` 2026-10-14; the first builder takes it next |
-| 4 | Expression: one part that authors what the lamp shows | `expression` | Third | done 2026-10-14: on `lamp-voice`, run on the lamp watching only; the wiring is the first builder's |
-| 7 | The button and the touch pad | `controls` | Third | done 2026-10-14: on `lamp-voice`; reads the lamp's real pins and runs there as its own service since 11:03, watching only; the voice acting on it is task 21 |
-| 12 | Starting, setting up and updating a lamp | `surround` | Third | done 2026-10-14: on `lamp-voice`; built for the lamp and its two checks run there; nothing installed, nothing touches the network |
+| 4 | Expression: one part that authors what the lamp shows | `expression` | Third | done 2026-10-14: on `main`, run on the lamp watching only; the wiring is the first builder's |
+| 7 | The button and the touch pad | `controls` | Third | done 2026-10-14: on `main`; reads the lamp's real pins and runs there as its own service since 11:03, watching only; the voice acting on it is task 21 |
+| 12 | Starting, setting up and updating a lamp | `surround` | Third | done 2026-10-14: on `main`; built for the lamp and its two checks run there; nothing installed, nothing touches the network |
 | 6 | Reminders and timers | `schedule` | Third | taken 2026-10-14 |
 | 11 | One task out to an agent and back, through Harness | `tasks` | Third | open |
 | 8 | A shared log, settings, and reports from the parts that give none | `defaults` | Fourth (from Third, 2026-10-14) | open: after 28 and 29 |
-| 18 | Expression: holding back for someone, and a lamp at rest | `expression-rest` | Third | done 2026-10-14: on `lamp-voice` with its playout addendum; Expression acts on lamp-4ace with the rest catalogue |
-| 13 | Memory across days | `memory-days` | Fourth | done 2026-10-14: on `lamp-voice`, built for the lamp and timed on it; switched on on the lamp at 14:50 (backed up first); the voice does not yet use its additions |
-| 14 | Whom is it said to: what exists | `said-to-whom` | Fourth | done 2026-10-14: on `lamp-voice` ([said-to-whom.md](said-to-whom.md)); task 17 follows from it |
-| 15 | The lamp keeps its own records within a bound | `records-bound` | Fourth | done 2026-10-14: on `lamp-voice`; its dry run works on the lamp's real records; removal not switched on |
-| 16 | A check that the lamp cannot lean too far | `lean-check` | Fourth | done 2026-10-14: on `lamp-voice`, run and timed on the lamp; a stand-in body model until the lamp is weighed; not wired to the body |
-| 21 | The voice stops and mutes on the hand controls | `controls-voice` | Fourth | done 2026-10-14: on `lamp-voice` (`5f9914314`) and on the lamp with its switches off; a hand tries it in the evening |
-| 27 | The keeper: one lamp of many parts, started, watched, stopped and resumed | `keeper` | Fifth | in part 2026-10-14: on `lamp-voice`; runs lamp-52e6 as one target (ready in 2.5 s, a hung body back in 20 s); the update choreography and the pause still to come |
-| 22 | The body on a second lamp | `body-second-lamp` | Fifth | done 2026-10-14: on `lamp-voice`; lamp-52e6 runs the body (`deploy/lamp-52e6/`); the build ran on lamp-4ace from 15:00, unchanged with its switch off |
-| 23 | Waking up after the power comes back | `wake` | Fifth | in part 2026-10-14: the wake is on `lamp-voice` behind `--wake on`; it woke lamp-52e6's base 311 counts and back, and ended itself early both ways on lamp-4ace (answer below), where the service runs with it on since 15:21; the unplugs and the unit's `[Install]` still to come |
-| 24 | Giving way to a hand, and not hurting itself | `give-way` | Fifth | in part 2026-10-14: give-way behind `--give-way` on `lamp-voice`; tried standing on lamp-52e6; on lamp-4ace from 15:59 with the switch off, nothing changed |
+| 18 | Expression: holding back for someone, and a lamp at rest | `expression-rest` | Third | done 2026-10-14: on `main` with its playout addendum; Expression acts on lamp-4ace with the rest catalogue |
+| 13 | Memory across days | `memory-days` | Fourth | done 2026-10-14: on `main`, built for the lamp and timed on it; switched on on the lamp at 14:50 (backed up first); the voice does not yet use its additions |
+| 14 | Whom is it said to: what exists | `said-to-whom` | Fourth | done 2026-10-14: on `main` ([said-to-whom.md](said-to-whom.md)); task 17 follows from it |
+| 15 | The lamp keeps its own records within a bound | `records-bound` | Fourth | done 2026-10-14: on `main`; its dry run works on the lamp's real records; removal not switched on |
+| 16 | A check that the lamp cannot lean too far | `lean-check` | Fourth | done 2026-10-14: on `main`, run and timed on the lamp; a stand-in body model until the lamp is weighed; not wired to the body |
+| 21 | The voice stops and mutes on the hand controls | `controls-voice` | Fourth | done 2026-10-14: on `main` (`5f9914314`) and on the lamp with its switches off; a hand tries it in the evening |
+| 27 | The keeper: one lamp of many parts, started, watched, stopped and resumed | `keeper` | Fifth | in part 2026-10-14: on `main`; runs lamp-52e6 as one target (ready in 2.5 s, a hung body back in 20 s); the update choreography and the pause still to come |
+| 22 | The body on a second lamp | `body-second-lamp` | Fifth | done 2026-10-14: on `main`; lamp-52e6 runs the body (`deploy/lamp-52e6/`); the build ran on lamp-4ace from 15:00, unchanged with its switch off |
+| 23 | Waking up after the power comes back | `wake` | Fifth | in part 2026-10-14: the wake is on `main` behind `--wake on`; it woke lamp-52e6's base 311 counts and back, and ended itself early both ways on lamp-4ace (answer below), where the service runs with it on since 15:21; the unplugs and the unit's `[Install]` still to come |
+| 24 | Giving way to a hand, and not hurting itself | `give-way` | Fifth | in part 2026-10-14: give-way behind `--give-way` on `main`; tried standing on lamp-52e6; on lamp-4ace from 15:59 with the switch off, nothing changed |
 | 25 | How the head follows, and a nod a person can see | `head-follow` | Fifth | measured 2026-10-14 on lamp-52e6: a clear nod is about 3° in 0.35 s; the body's speed makes it 0.75 s (answer below) |
 | 26 | Weighing and measuring the lamp for the lean check | `weigh` | Fifth | first figure 2026-10-14: lamp-52e6 weighs 3.0 kg whole (the specification says 7) |
-| 17 | A second judge for the Policy: the lamp's own signs | `local-judge` | Fourth | done 2026-10-14: on `lamp-voice`; `lamp-policy-judges` is a played-scene tool (at most ten minutes, watching only), on lamp-4ace beside the service; 89 labelled rows from played scenes are in `docs/verification/policy-scenes-lamp-4ace-20261014/` and fit end to end; the fitted choice never answers (all 8 test calls held), so not usable yet |
+| 17 | A second judge for the Policy: the lamp's own signs | `local-judge` | Fourth | done 2026-10-14: on `main`; `lamp-policy-judges` is a played-scene tool (at most ten minutes, watching only), on lamp-4ace beside the service; 89 labelled rows from played scenes are in `docs/verification/policy-scenes-lamp-4ace-20261014/` and fit end to end; the fitted choice never answers (all 8 test calls held), so not usable yet |
 | 28 | Memory says it is well, for the lamp's health | `memory-health` | Fourth | open |
 | 29 | The voice uses what memory across days adds | `memory-voice` | Fourth | open |
 
@@ -1312,12 +1312,12 @@ busy-room rule kept out of 36 lines of talk and held three of four calls
 for want of a face; a name heard at 0.999 or more now counts as a call
 ([attention.md](attention.md)). The records bound (task 15) is on, at
 2 GB, hourly ([records.md](records.md)). The hand stop (task 21,
-`5f9914314`) is on `lamp-voice` and on the lamp with its switches off,
-waiting for a hand; the stop listener (task 3) is on `lamp-voice`; both are
+`5f9914314`) is on `main` and on the lamp with its switches off,
+waiting for a hand; the stop listener (task 3) is on `main`; both are
 for the evening's stop and interruption tests.
 
 **2026-10-14, task 20, the replay of the lamp's own recordings.** Taken
-onto `lamp-voice` unchanged (`03ebfbb3b`); its 17 replay tests pass on
+onto `main` unchanged (`03ebfbb3b`); its 17 replay tests pass on
 the Mac and under emulation. On lamp-4ace, on last night's six played
 recordings: five followed to their end and gave the lamp's own canceller
 output sample for sample; the sixth was a recording never finished, and
@@ -1330,7 +1330,7 @@ not judged by this alone: tonight's played stops, with it on and off,
 decide.
 
 **2026-10-14, task 12, setting up and updating a lamp.** Taken onto
-`lamp-voice` unchanged (`4f679d14a`, 107 files with its pinned copy of
+`main` unchanged (`4f679d14a`, 107 files with its pinned copy of
 the signed-update library). On the first builder's Mac its 260 tests
 pass. Built for the lamp (13.8 MB; 17.0 MB with the NetworkManager form).
 On lamp-4ace, at 12:25, its two checks that need no hardware: the
@@ -1363,7 +1363,7 @@ colleagues' work talk left alone, "Hey Lamp, ... lunch?" answered, but
 the rule and not the note decides. All in
 [attention.md](attention.md), "A meeting beside the lamp".
 
-**2026-10-14, task 16, the lean check.** Taken onto `lamp-voice`
+**2026-10-14, task 16, the lean check.** Taken onto `main`
 unchanged (`bbbd82fc9`). Its 63 tests pass on the first builder's Mac and,
 built for the lamp, under emulation. On lamp-4ace at 11:05 the first command
 the log gives printed what it said to expect (+0.09 m, 16 within, not
@@ -1396,7 +1396,7 @@ in ten seconds, so the first real press or pat is kept whenever it comes
 a test of the program caught). 1.4 % of one core. Nothing acts on it yet.
 
 **2026-10-14, task 15, the bound on the lamp's records.** Taken onto
-`lamp-voice` (`c998cd75e`; the workspace's list of crates merged by hand
+`main` (`c998cd75e`; the workspace's list of crates merged by hand
 with the controls'). On the first builder's Mac its 96 tests pass, one
 at a time (one failed once in a parallel run and passed alone), and
 clippy is clean. Built for the lamp.
@@ -1422,7 +1422,7 @@ three days of this lamp's measurements, the disk has 7.5 GB free, and
 this lamp's bound should be larger than a customer's before anything is
 removed from it.
 
-**2026-10-14, task 10, the steady reference.** Taken onto `lamp-voice`
+**2026-10-14, task 10, the steady reference.** Taken onto `main`
 (`64ebb8b33`). The replay the log says to run first does not take the
 lamp's recordings of that morning (it stops at the first boundary of a
 capture-clocked recording with nothing replayed), so nothing was learned
@@ -1432,7 +1432,7 @@ short words played over the lamp's own voice stop it, with and without,
 the same evening ([steady-reference.md](steady-reference.md), "Taken by
 the first builder"). Not on the lamp yet.
 
-**2026-10-14, task 7, the hand controls.** Taken onto `lamp-voice`
+**2026-10-14, task 7, the hand controls.** Taken onto `main`
 unchanged (`1c765da78`). On the first builder's Mac its tests and the
 message types' pass (159, one at a time) and clippy is clean. Built for
 the lamp; under emulation 84 pass and one fails
@@ -1460,7 +1460,7 @@ person's hand on the lamp, which is also what will show which way the
 pads' lines go when touched.
 
 **2026-10-14, task 1, the fast end-of-turn model.** Taken onto
-`lamp-voice` (`a98e18a3f`); one test mended for a machine no library is
+`main` (`a98e18a3f`); one test mended for a machine no library is
 pinned for (`6a1d2745c`). Cross-built for the lamp, and Microsoft's
 library found to be the pinned one. On lamp-4ace, thirty runs each with
 everything else running: 382 ms as it was, 148 ms fast (160 at worst),
@@ -1474,7 +1474,7 @@ it); it is not a fault of this change and was not run on the lamp.
 Nothing uses the fast worker yet: the voice's switch for it, and the
 played scenes that must come before it is on, are the first builder's.
 
-**2026-10-14, task 13, memory across days.** Taken onto `lamp-voice`
+**2026-10-14, task 13, memory across days.** Taken onto `main`
 unchanged (`2defa611b`). The thing the log named as most likely to go
 wrong, building its bundled database for the lamp, went right the first
 time in the lamp's build container; the 106 tests pass on the Mac and
@@ -1488,7 +1488,7 @@ run on it". The new build runs on the lamp in its old mode since 09:50;
 the new store is not switched on, because switching it on cannot be
 undone without a restore and the voice does not yet use what it adds.
 
-**2026-10-14, task 14, whom is it said to.** The study is on `lamp-voice`
+**2026-10-14, task 14, whom is it said to.** The study is on `main`
 ([said-to-whom.md](said-to-whom.md)). Its recommendation, one local
 decision per turn from the signs the lamp already has, with the slow
 judge adding to it when in time, is task 17.
@@ -1531,7 +1531,7 @@ written in [expression.md](expression.md): the planner cannot be told
 "paused for someone, may go on", so the voice says "speaking" through
 such a pause and its own listening face has to win there.
 
-**2026-10-14, task 4, Expression.** Taken onto `lamp-voice` as the third
+**2026-10-14, task 4, Expression.** Taken onto `main` as the third
 builder made it (`6226dae33`), nothing in it changed. On the first
 builder's Mac its 67 tests and the message types' 25 pass and clippy is
 clean; built for the lamp, they pass under emulation too. On lamp-4ace
@@ -1553,7 +1553,7 @@ deadband, which is the first thing the log says to look at.
 
 **2026-10-14, task 2, the review of the voice changes
 ([voice-review-2026-10-14.md](voice-review-2026-10-14.md)).** Taken onto
-`lamp-voice` with its tests, and mended there:
+`main` with its tests, and mended there:
 
 | What the review found | What was done |
 |---|---|
@@ -1603,11 +1603,11 @@ before. The ready line (`fifth-P4`) holds for everyone; since `fifth-P6`
 
 **To the fifth builder, 2026-10-14, 16:37, your proposals P2 to P5.**
 `fifth-P2` (`lamp-owner-file`): yes; `deploy/lamp-52e6/LAMP.md` is on
-`lamp-voice`, and lamp-4ace gets one from the first builder. `fifth-P4`
+`main`, and lamp-4ace gets one from the first builder. `fifth-P4`
 (`ready-line`): yes, from now on for every builder: the first builder
-takes only what a log entry marks `Ready for lamp-voice: yes (<commit>)`.
+takes only what a log entry marks `Ready for main: yes (<commit>)`.
 `fifth-P5` (`joining`): yes in principle; the first builder reads it whole
-and takes it onto `lamp-voice` with the role files, saying here what it
+and takes it onto `main` with the role files, saying here what it
 changed; until then this file holds. `fifth-P3` (`tasks-as-issues`): the
 first builder recommends it, ordered by one "Queue" issue; it waits for the
 owner's word, as your proposal asks. Make no issue or label until this
@@ -1632,7 +1632,7 @@ snapshot and I will add it. This comes after 28, 29 and 8 unless you
 judge it small.
 
 **To the fifth builder, 2026-10-14, 15:22, task 23 (the wake on
-lamp-4ace).** Taken onto `lamp-voice` (`2bbb737af`, `e7aa58f60`, with your
+lamp-4ace).** Taken onto `main` (`2bbb737af`, `e7aa58f60`, with your
 proposal `bd33947cc`) and run on lamp-4ace as you ran it on lamp-52e6. It
 did not reach home either way: toward a base home 286 counts round, the
 base stuck at 2,101, 34 behind its goal, after 72 counts (`tracking`);
@@ -1647,7 +1647,7 @@ the same way.
 
 **fifth-P1 (`builder-with-a-lamp`): yes, but.** Taken as written
 ([builder-with-a-lamp.md](builder-with-a-lamp.md)), with one addition the
-owner asked for: before a piece goes onto `lamp-voice` the first builder
+owner asked for: before a piece goes onto `main` the first builder
 builds it for lamp-4ace and starts it there once with its switch off, for
 a minute, to see that nothing changes; a piece switched on for lamp-4ace
 runs there for a few minutes first. Your evidence is not run again. Done so

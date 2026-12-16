@@ -2400,7 +2400,7 @@ these before enabling the switch on the live store.
 
 ## Built for the lamp and run on it (first builder, 2026-10-14)
 
-Taken onto `lamp-voice` unchanged (`2defa611b`). On the first builder's
+Taken onto `main` unchanged (`2defa611b`). On the first builder's
 Mac the crate's 106 tests pass and clippy is clean.
 
 **The native build works.** Cross-built for `aarch64-unknown-linux-gnu`
