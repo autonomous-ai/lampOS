@@ -34,3 +34,29 @@ Nếu kết nối trực tiếp với cầu nối WebSocket, hãy gửi trườn
 Trình cập nhật giữ nguyên tên và đường dẫn, kể cả `lamp-update` và `/opt/lampOS/update`. Tập lệnh Python vẫn dùng `import lampos`.
 
 Khi sao chép ngoại tuyến, Codex, Claude và OpenClaw giữ các liên kết tượng trưng tương đối của npm. Trình cập nhật kiểm tra từng chuỗi liên kết trong phạm vi thư mục riêng của từng công cụ, rồi xác minh nội dung, chủ sở hữu và nhãn SELinux (nếu có) của liên kết đã sao chép. Nếu nhãn khác hoặc liên kết có thuộc tính mở rộng khác, quá trình chuyển đổi sẽ dừng. Liên kết tuyệt đối, vòng lặp hoặc đường dẫn đi ra ngoài thư mục đó sẽ chặn việc chuyển đổi. Các kho dữ liệu riêng khác vẫn từ chối liên kết tượng trưng.
+
+### So sánh máy ảo trước khi thử chuyển lại
+
+Dùng bản sao thử nghiệm `lamp-f3a7` đã tắt máy sau khi xác nhận trình cập
+nhật trên bản 21233 hoặc 21434. Trên máy Linux, gắn toàn bộ hệ thống tệp gốc
+của máy ảo ở chế độ chỉ đọc, không gắn thêm bên trong. Chạy từ thư mục gốc
+kho mã với Python 3.10 trở lên và SQLite 3.42 trở lên có FTS5. Lưu biên nhận
+và báo cáo riêng cho mỗi lần ngắt ở nơi kín bên ngoài máy ảo. Ghi nhận trước
+lần thử đầu. Sau khi khôi phục và tắt máy, so sánh trước lần thử thứ hai
+trên chính bản sao đó.
+
+```sh
+python3 os/tools/guest_inventory.py capture "$MOUNT" "$RECEIPT"
+python3 os/tools/guest_inventory.py compare "$MOUNT" "$RECEIPT" --report "$REPORT"
+```
+
+Mã 0 nghĩa là đã ghi nhận hoặc mọi mục đều khớp. Mã 1 báo khác biệt, kể cả
+thư mục thừa, biên nhận mới hoặc nhật ký mới. Mã 2 báo bằng chứng thiếu hoặc
+không hợp lệ. Dừng khi mã khác 0. Công cụ so sánh nội dung tệp, đích liên kết,
+nhóm liên kết cứng, loại mục, số thiết bị, quyền, chủ sở hữu, nhóm và thuộc
+tính mở rộng. Không so sánh thời gian, số inode và khối cấp phát. SQLite
+dùng bản sao tạm của kho bộ nhớ kèm nhật ký hoặc WAL để kiểm tra tính toàn
+vẹn, khóa ngoại và FTS5. Công cụ so sánh lược đồ và từng hàng có phân biệt
+kiểu dữ liệu của mọi bảng, kể cả bảng chỉ mục tìm kiếm. Nếu chỉ khác chỉ mục
+vẫn cần xem xét. Chỉ chia sẻ JSON tổng hợp. Báo cáo riêng có đường dẫn và
+mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần thử lại thành công.

@@ -32,3 +32,29 @@ If you connect directly to the WebSocket bridge, send `X-PAI-Names: robot` to se
 The updater keeps its names and paths, including `lamp-update` and `/opt/lampOS/update`. Python scripts still use `import lampos`.
 
 During the offline copy, Codex, Claude and OpenClaw keep their relative npm links. The updater checks each chain against its own engine folder and verifies the copied link text, owner and any SELinux label. A different label or any other link attribute stops the switch. Absolute links, loops and paths that leave that folder stop the switch. Other private stores still reject symbolic links.
+
+### Compare a guest before retrying a migration
+
+Use a powered-down synthetic `lamp-f3a7` clone after updater confirmation on
+21233 or 21434. On the Linux bench, mount the entire guest root filesystem
+read-only without nested mounts. Run from the repository root with Python
+3.10+ and SQLite 3.42+ with FTS5. Use private paths outside the guest for the
+receipt and a fresh report per cut. Capture before the first attempt. Compare
+after recovery and shutdown, before the second attempt on that same clone.
+
+```sh
+python3 os/tools/guest_inventory.py capture "$MOUNT" "$RECEIPT"
+python3 os/tools/guest_inventory.py compare "$MOUNT" "$RECEIPT" --report "$REPORT"
+```
+
+Exit 0 means capture succeeded or all entries matched. Exit 1 means differences,
+including extra directories, new receipts or log files. Exit 2 means invalid
+or unavailable evidence. Stop on either nonzero exit. Compare file bytes,
+link targets, hard-link groups, node types, device numbers, permissions,
+owners, groups and extended attributes. Timestamps, inode numbers and block
+allocation are outside this comparison. SQLite runs on a disposable copy of
+the memory store with its journal or WAL. The tool checks integrity, foreign
+keys and FTS5 and compares schema and typed rows for every table, including
+search index tables. An index-only difference still needs review. Only share
+the aggregate JSON. Private reports contain paths and digests. A matching
+inventory alone does not prove the fault occurred or that the retry completed.
