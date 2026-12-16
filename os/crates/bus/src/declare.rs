@@ -106,11 +106,12 @@ pub(crate) fn read(path: &Path) -> io::Result<Option<Declaration>> {
     let Some(bytes) = crate::files::read_regular(path, MOST_BYTES)? else {
         return Ok(None);
     };
-    let declaration: Declaration = serde_json::from_slice(&bytes)
+    let mut declaration: Declaration = serde_json::from_slice(&bytes)
         .map_err(|error| invalid(format!("{}: not a declaration: {error}", path.display())))?;
     declaration
         .check()
         .map_err(|error| invalid(format!("{}: {error}", path.display())))?;
+    crate::compat::normalize(&mut declaration.type_name);
     Ok(Some(declaration))
 }
 

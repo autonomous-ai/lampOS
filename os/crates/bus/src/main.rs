@@ -333,7 +333,14 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
                     // A topic that already carries this type keeps what its
                     // own publisher promised of it: this one only joins.
                     let declaration = match bus.declaration(&words[0]) {
-                        Ok(Some(there)) if there.type_name == type_name && there.kind == kind => {
+                        Ok(Some(there))
+                            if there.type_name
+                                == pai_bus::compat::schema_for(
+                                    &type_name,
+                                    pai_bus::compat::native_robot(),
+                                )
+                                && there.kind == kind =>
+                        {
                             there
                         }
                         _ => Declaration::new(&type_name, 1, kind),
@@ -1105,7 +1112,7 @@ fn replay(bus: &Bus, file: &Path, speed: f64) -> Result<ExitCode, Failure> {
             // The topic is published from here on as it was declared, by a
             // publisher that says so: one made before this line goes.
             publishers.retain(|publisher| {
-                let other = publisher.topic() != topic;
+                let other = publisher.topic() != pai_bus::compat::native(topic);
                 if !other {
                     before.0 += publisher.totals().delivered;
                     before.1 += publisher.totals().dropped;
@@ -1139,7 +1146,7 @@ fn replay(bus: &Bus, file: &Path, speed: f64) -> Result<ExitCode, Failure> {
         }
         let at = match publishers
             .iter()
-            .position(|publisher| publisher.topic() == header.topic)
+            .position(|publisher| publisher.topic() == pai_bus::compat::native(&header.topic))
         {
             Some(at) => at,
             None => {

@@ -222,10 +222,17 @@ pub(crate) fn split<'a>(topic: &str, datagram: &'a [u8]) -> io::Result<(Header, 
     let Some(end) = datagram.iter().position(|&byte| byte == b'\n') else {
         return Err(invalid("no line end after the header".into()));
     };
-    let header: Header = serde_json::from_slice(&datagram[..end])
+    let mut header: Header = serde_json::from_slice(&datagram[..end])
         .map_err(|error| invalid(format!("header: {error}")))?;
-    if header.topic != topic {
+    let physical = crate::compat::native(&header.topic);
+    if physical != crate::compat::native(topic) {
         return Err(invalid(format!("a message of topic {:?}", header.topic)));
+    }
+    if physical != header.topic {
+        header.topic = physical.to_owned();
+    }
+    if let Some(name) = &mut header.type_name {
+        crate::compat::normalize(name);
     }
     let boot = header.boot.as_bytes();
     if boot.len() != 16
