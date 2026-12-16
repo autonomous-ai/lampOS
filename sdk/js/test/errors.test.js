@@ -1,4 +1,5 @@
 // How the client fails: by the Python library's error names, at once where it can tell.
+import { robotUrl } from "../src/client.js";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
@@ -143,5 +144,28 @@ test("a timeout of 0, a negative or NaN is a RangeError, not a Node warning", as
     assert.throws(() => conn.listen("room/presence", { timeout: -1 }), RangeError);
   } finally {
     conn.close();
+  }
+});
+
+test("a port that is said is kept, 80 and 443 too; an unsaid one is the port option; 0 is no port", () => {
+  const cases = [
+    [["127.0.0.1:80"], "ws://127.0.0.1:80"],
+    [["ws://127.0.0.1:80"], "ws://127.0.0.1:80"],
+    [["http://127.0.0.1:80"], "ws://127.0.0.1:80"],
+    [["https://example.com:443"], "wss://example.com:443"],
+    [["wss://example.com:443"], "wss://example.com:443"],
+    [["[::1]:80"], "ws://[::1]:80"],
+    [["::1"], "ws://[::1]:8765"],
+    [["lamp-1a2b.local"], "ws://lamp-1a2b.local:8765"],
+    [["ws://localhost"], "ws://localhost:80"],
+    [["wss://example.com"], "wss://example.com:443"],
+    [["https://example.com"], "wss://example.com:8765"],
+    [["127.0.0.1", 80], "ws://127.0.0.1:80"],
+    [["http://127.0.0.1", 443], "ws://127.0.0.1:443"],
+    [["127.0.0.1:9000", 80], "ws://127.0.0.1:9000"],
+  ];
+  for (const [given, url] of cases) assert.equal(robotUrl(...given), url, given.join(" "));
+  for (const bad of [["ws://localhost:0"], ["localhost:0"], ["[::1]:0"], ["localhost", 0], ["https://example.com:65536"]]) {
+    assert.throws(() => robotUrl(...bad), /is not a robot's address/, bad.join(" "));
   }
 });
