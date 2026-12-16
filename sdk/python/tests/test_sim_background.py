@@ -18,6 +18,12 @@ from pai.testing import FakeRing, lamp_bridge, seed_catalog
 SRC = Path(__file__).resolve().parents[1] / "src"
 
 
+def robot_line(port):
+    if sys.platform == "win32":
+        return f'$env:ROBOT = "127.0.0.1:{port}"\n'
+    return f"export ROBOT=127.0.0.1:{port}\n"
+
+
 def run_cli(tmp_path, *args):
     env = {**os.environ, "PYTHONPATH": str(SRC), "XDG_STATE_HOME": str(tmp_path)}
     env.pop("ROBOT", None)
@@ -30,12 +36,11 @@ def free_port() -> int:
         return one.getsockname()[1]
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="--background is for macOS and Linux")
 def test_a_background_sim_outlives_its_command_is_one_only_and_stops(tmp_path):
     port = free_port()
     started = run_cli(tmp_path, "sim", "--background", "--fast", "--port", str(port))
     try:
-        assert (started.returncode, started.stdout) == (0, f"export ROBOT=127.0.0.1:{port}\n"), started.stderr
+        assert (started.returncode, started.stdout) == (0, robot_line(port)), started.stderr
         with pai.connect(f"127.0.0.1:{port}") as here:  # the command has returned; the robot is up
             assert here.latest("light/state")["on"] is True
         again = run_cli(tmp_path, "--json", "sim", "--background")
@@ -44,7 +49,8 @@ def test_a_background_sim_outlives_its_command_is_one_only_and_stops(tmp_path):
         assert run_cli(tmp_path, "sim", "status").stdout == f"the simulated robot at 127.0.0.1:{port}, in the background\n"
         said = json.loads(run_cli(tmp_path, "--json", "sim", "status").stdout)
         assert said == {"running": [{"robot": f"127.0.0.1:{port}", "where": "background"}]}
-        assert os.getsid(pid) == pid  # a session of its own: no hang-up reaches it
+        if sys.platform != "win32":
+            assert os.getsid(pid) == pid  # a session of its own: no hang-up reaches it
     finally:
         stopped = run_cli(tmp_path, "sim", "stop")
     assert (stopped.returncode, stopped.stdout) == (0, f"stopped the simulated robot at 127.0.0.1:{port}\n")
@@ -54,7 +60,6 @@ def test_a_background_sim_outlives_its_command_is_one_only_and_stops(tmp_path):
     assert run_cli(tmp_path, "sim", "status").stdout == "no pai sim is running\n"
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="--background is for macOS and Linux")
 def test_a_background_sim_that_cannot_start_says_why(tmp_path):
     with socket.socket() as held:
         held.bind(("127.0.0.1", 0))
@@ -100,9 +105,10 @@ def test_a_taken_port_says_what_happened_and_which_line_to_use(tmp_path):
             pass  # someone else holds it: taken all the same
         started = run_cli(tmp_path, "sim", "--background", "--fast")
         try:
-            port = started.stdout.strip().rsplit(":", 1)[1]
+            port = started.stdout.strip().rstrip('"').rsplit(":", 1)[1]
             assert port != "8765", started.stderr
-            assert f"port 8765 is in use (another pai sim, or another program), so this simulated robot is on port {port}: use the export ROBOT line above" in started.stderr
+            command = "$env:ROBOT" if sys.platform == "win32" else "export ROBOT"
+            assert f"port 8765 is in use (another pai sim, or another program), so this simulated robot is on port {port}: use the {command} line above" in started.stderr
         finally:
             run_cli(tmp_path, "sim", "stop")
 
@@ -111,7 +117,9 @@ def foreground(tmp_path, port: int) -> subprocess.Popen:
     env = {**os.environ, "PYTHONPATH": str(SRC), "XDG_STATE_HOME": str(tmp_path)}
     run = subprocess.Popen([sys.executable, "-m", "pai", "sim", "--fast", "--port", str(port)], env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    assert run.stdout.readline() == f"export ROBOT=127.0.0.1:{port}\n"
+    assert run.stdout.readline() == robot_line(port)
+    if sys.platform == "win32":  # the venv launcher PID can differ from the interpreter
+        return run
     note = tmp_path / "physical-ai" / "foreground" / f"{run.pid}.json"
     until = time.monotonic() + 10
     while not (note.is_file() and note.stat().st_size) and time.monotonic() < until:
@@ -119,7 +127,6 @@ def foreground(tmp_path, port: int) -> subprocess.Popen:
     return run
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="stop is for macOS and Linux")
 def test_stop_ends_the_lamp_in_a_terminal_and_says_which_when_there_are_two(tmp_path):
     first, second = free_port(), free_port()
     runs = [foreground(tmp_path, first), foreground(tmp_path, second)]
@@ -139,7 +146,6 @@ def test_stop_ends_the_lamp_in_a_terminal_and_says_which_when_there_are_two(tmp_
                 run.kill()
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="simulator status needs process locks")
 def test_only_one_live_sim_is_a_default_for_the_cli_and_python(tmp_path, monkeypatch):
     from pai import robots, sim_background
 
@@ -168,7 +174,6 @@ def test_only_one_live_sim_is_a_default_for_the_cli_and_python(tmp_path, monkeyp
         run_cli(tmp_path, "sim", "stop")
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="simulator status needs file locks")
 def test_sim_room_changes_state_and_delivers_one_contact_and_clap(tmp_path):
     port = free_port()
     address = f"127.0.0.1:{port}"

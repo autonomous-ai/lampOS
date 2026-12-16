@@ -17,7 +17,7 @@ CLI default. It refuses ambiguous names. Use an IP address to disambiguate. Run
 `pai --robot NAME doctor`. A shell can override it with `export ROBOT=lamp-1a2b.local`.
 Python reads `ROBOT` when `pai.connect()` has no address. A CLI option takes precedence
 over the environment. With rc3, only the CLI tries the saved name. In the rc4 checkout,
-both try the saved name, then a single local simulator on macOS or Linux.
+both try the saved name, then a single local simulator on macOS, Linux or Windows.
 
 The remaining examples use the lamp profile in `pai sim`. Keep the simulator running
 and copy its `export ROBOT=…` line before following along.
@@ -394,16 +394,14 @@ second (none of these three with `--fast`). A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
-To keep it running with no terminal of its own (kit 0.1.61, macOS and Linux):
-
-From a clone for now: the released kit has no `pai sim --background` yet.
+To keep it running with no terminal of its own on macOS, Linux or Windows:
 
 ```sh
 pai sim --background
 pai sim stop
 ```
 
-The first prints the same `export ROBOT=` line and returns; the lamp stays up after the terminal
+The first prints the address (`$env:ROBOT` in Windows PowerShell) and returns; the lamp stays up after the terminal
 or SSH session ends. One runs in the background at a time: a second `--background` says where it
 is. `pai sim stop` ends it and the programs deployed on it. With none in the background it ends one
 running in a terminal (kit 0.1.69); with several, `pai sim stop --port N` says which.
