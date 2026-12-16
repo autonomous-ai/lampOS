@@ -576,7 +576,10 @@ fn an_ask_of_another_shape_is_refused_unrun() {
     let (path, config) = model(dir.path());
     let fake = fake();
     let faces = Faces::new(config, path, Box::new(fake.clone()));
-    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    // A `pose` of a look's shape goes to `npu/body` and is refused there,
+    // never run.
+    let pose: faces::Pose = Arc::new(|_, _, _| unreachable!("a pose of another shape ran"));
+    let npu = served_posing(dir.path(), faces, Arc::new(|| OPEN), anyone(), Some(pose));
     for line in [
         json!({"op": "pose", "width": 320, "height": 256, "layout": "bgr_planar", "bytes": FRAME_BYTES}),
         json!({"op": "faces", "width": 640, "height": 480, "layout": "bgr_planar", "bytes": FRAME_BYTES}),
@@ -2602,14 +2605,28 @@ fn an_asd_ask_of_other_bytes_or_frames_is_refused_unrun_and_a_value_not_a_number
 
 #[test]
 fn without_its_models_asd_is_refused_unrun_and_one_of_another_input_never_runs() {
-    // Not served: no ,asd and no paths.
+    // Not served: no ,asd and no paths, so pai-npu serves no `npu/asd`:
+    // the eyes' ask finds nobody, at once, and nothing runs.
     let dir = tempfile::tempdir().unwrap();
     let (path, config) = model(dir.path());
     let faces = Faces::with_asd(config, path, None, Box::new(fake()));
     let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
-    let (answer, _) = ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).unwrap();
+    let began = Instant::now();
+    assert!(ask(&npu, &faces::asd_visual_ask_line(), &asd_crops()).is_none());
+    assert!(began.elapsed() < Duration::from_secs(1));
+    // Asked on `npu/faces` instead, it is refused there, unrun.
+    let line = faces::asd_visual_ask_line();
+    let (answer, _) = npu
+        .faces
+        .call_attached(
+            "asd",
+            &line,
+            Some(&asd_crops()),
+            1 << 24,
+            Duration::from_secs(5),
+        )
+        .unwrap();
     assert_eq!(answer["code"], "bad_request", "{answer}");
-    assert!(answer["why"].as_str().unwrap().contains(",asd"), "{answer}");
     // A visual model whose input is not the pinned shape's fixed point:
     // never run, `unavailable` while its load is refused.
     let other = tempfile::tempdir().unwrap();
