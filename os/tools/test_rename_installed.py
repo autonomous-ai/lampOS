@@ -13,6 +13,37 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_service_json_inputs(self):
+        for path, field in (
+            ("os/crates/records/records.example.json", None),
+            ("os/deploy/product/settings/records.json", None),
+            ("os/deploy/product/settings/second.json", "llm_credential_file"),
+            ("os/deploy/product/settings/voice-provider.json", "credential_file"),
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(tool["selected"](path))
+                old = subprocess.check_output(["git", "show", "64f4a6417b:" + path],
+                                              cwd=tool["ROOT"], text=True)
+                expected = json.loads(old)
+                if field:
+                    expected[field] = "/etc/pai/voice/credential"
+                else:
+                    expected["bus_root"] = "/run/pai-bus"
+                    expected["roots"][0].update(path="/var/lib/pai/voice/sessions",
+                                                unit="pai-voice.service")
+                result = replay.rewrite(path, old)
+                self.assertEqual(json.loads(result), expected)
+                self.assertEqual(replay.rewrite(path, result), result)
+                if (tool["ROOT"] / "os/deploy/product/pai-voice.service").exists():
+                    live = json.loads((tool["ROOT"] / path).read_text())
+                    if field:
+                        self.assertEqual(live[field], expected[field])
+                    else:
+                        self.assertEqual(live["bus_root"], expected["bus_root"])
+                        for key in ("unit", "path"):
+                            self.assertEqual(live["roots"][0][key], expected["roots"][0][key])
+        self.assertFalse(tool["selected"]("os/deploy/product/models.json"))
+
     def test_bridge_relative_socket_paths(self):
         old = 'run.join("lampos-tasks/think.sock") "lampos-eyes-image" "lampos-update"'
         new = 'run.join("pai-tasks/think.sock") "pai-eyes-image" "lampos-update"'

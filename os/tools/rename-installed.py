@@ -189,6 +189,12 @@ def selected(path):
                                     UPDATE + "src/harness_install"))
     if is_record(path) or path.startswith(FROZEN) or Path(path).name.startswith("lamp-update"):
         return False
+    # Only live service defaults. Historical releases and signed metadata
+    # also contain JSON and must retain their original spelling.
+    if path in ("os/crates/records/records.example.json",
+                PRODUCT + "settings/records.json", PRODUCT + "settings/second.json",
+                PRODUCT + "settings/voice-provider.json"):
+        return True
     if path.startswith("robots/"):
         return path.endswith(UNIT_SUFFIXES + ("/lamp-journal-keep", "/lamp-ramlog-postrotate"))
     if path.startswith(("os/crates/", "sdk/bridge/", "sdk/product/")):
