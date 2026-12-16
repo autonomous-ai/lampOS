@@ -326,6 +326,9 @@ struct FakeSystemd {
 /// What [`FakeSystemd::at_call`] runs at each reload and restart.
 type AtCall = Box<dyn FnMut(&str) -> bool>;
 
+const PRODUCT_APPLY: &str = "pai-settings-stage.service";
+const PRODUCT_SDK: &str = "pai-sdk-refresh.service";
+
 impl FakeSystemd {
     fn cut_at(&mut self, call: &str) {
         if self.at_call.as_mut().is_some_and(|at| at(call)) {
@@ -469,7 +472,7 @@ impl Systemd for FakeSystemd {
     fn restart(&mut self, unit: &str) -> Result<(), String> {
         self.calls.borrow_mut().push(format!("restart {unit}"));
         self.cut_at(&format!("restart {unit}"));
-        if unit == apply::UNIT {
+        if matches!(unit, apply::UNIT | PRODUCT_APPLY) {
             return self.applier.as_mut().map_or(Ok(()), |applier| applier());
         }
         if let Some(at) = self.refused_restarts.iter().position(|name| name == unit) {
@@ -557,6 +560,24 @@ impl Systemd for FakeSystemd {
         self.calls.borrow_mut().push(format!("stop {unit}"));
         self.units.remove(unit);
         Ok(())
+    }
+
+    fn product_settings_properties(&mut self) -> Result<String, String> {
+        Ok(format!(
+            "Id={PRODUCT_APPLY}\nLoadState=loaded\nFragmentPath=/etc/systemd/system/{PRODUCT_APPLY}\nDropInPaths=\nUnitFileState=static\n"
+        ))
+    }
+
+    fn sdk_unit_properties(&mut self) -> Result<String, String> {
+        self.writer_unit_properties()
+            .map(|text| text.replace(pai_update::writer_unit::UNIT, PRODUCT_SDK))
+    }
+
+    fn start_sdk_unit(&mut self) -> Result<(), String> {
+        self.calls.borrow_mut().push(format!("start {PRODUCT_SDK}"));
+        self.writer
+            .as_mut()
+            .ok_or("this systemd cannot start the SDK unit")?()
     }
 
     fn writer_unit_properties(&mut self) -> Result<String, String> {
@@ -5724,11 +5745,11 @@ fn a_product_lamp_without_a_tmpfiles_record_takes_the_builds_tmpfiles() {
     let (mut lamp, tmpfiles) = lamp_with_settings();
     let at = lamp.root.join(TMPFILES_CONF.trim_start_matches('/'));
     fs::create_dir_all(at.parent().unwrap()).unwrap();
-    fs::write(&at, pai_update::install::TMPFILES).unwrap();
+    fs::write(&at, include_str!("fixtures/21233/lampos.conf.fixture")).unwrap();
     assert!(lamp.state()["settings"].get(TMPFILES_CONF).is_none());
     let new = format!(
         "{}d /run/lampos-new 0755 root root -\n",
-        pai_update::install::TMPFILES
+        include_str!("fixtures/21233/lampos.conf.fixture")
     );
     publish_settings(&mut lamp, 2, vec![Setting::new(TMPFILES_CONF, &new)]);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);

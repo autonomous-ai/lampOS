@@ -111,7 +111,7 @@ fn the_product_voices_declared_managed_prerequisites_restart_before_it() {
     let product = pai_update::install::PRODUCT;
     let voice = product
         .iter()
-        .find(|(name, _)| *name == "lamp-voice.service")
+        .find(|(name, _)| *name == "pai-voice.service")
         .unwrap()
         .1;
     let declarations = unit_section(voice);
@@ -131,9 +131,9 @@ fn the_product_voices_declared_managed_prerequisites_restart_before_it() {
 
     let mut lamp = Lamp::new();
     let mut parts = Vec::new();
-    for unit in prerequisites.iter().copied().chain(["lamp-voice.service"]) {
+    for unit in prerequisites.iter().copied().chain(["pai-voice.service"]) {
         let part = unit
-            .strip_prefix("lamp-")
+            .strip_prefix("pai-")
             .unwrap()
             .strip_suffix(".service")
             .unwrap();
@@ -156,10 +156,14 @@ fn the_product_voices_declared_managed_prerequisites_restart_before_it() {
         .iter()
         .position(|unit| unit == "lamp-voice.service")
         .unwrap();
+    // The synthetic installation uses the old service names. Keep the
+    // actual product dependencies above, including the new prefix, so
+    // the ordering graph must resolve their compatibility names.
     for prerequisite in prerequisites {
+        let prerequisite = prerequisite.replacen("pai-", "lamp-", 1);
         let at = restarted
             .iter()
-            .position(|unit| unit == prerequisite)
+            .position(|unit| unit == &prerequisite)
             .unwrap();
         assert!(
             at < voice_at,
