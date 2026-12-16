@@ -14326,7 +14326,7 @@ fn conversation_with_gate_inner(
                 owner,
                 reply,
                 &mut provider_queue,
-                &told.note,
+                &crate::task_news::note_told(&told),
                 false,
                 "lamp_tells_news",
                 provider_session,
