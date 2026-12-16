@@ -27,7 +27,7 @@ People are starting to call this agentic robotics. PhysicalAI makes it simple, a
 ## Install
 
 ```sh
-curl -LsSf https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/sdk/start.sh | sh
+curl -LsSf https://autonomous.ai/pai | sh
 ```
 
 ## No robot? Use the simulator
