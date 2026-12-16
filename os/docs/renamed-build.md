@@ -14,6 +14,7 @@ Use the new names in new work. `pai` names the software, `robot` names the machi
 | --- | --- | --- |
 | Voice program | `lamp-voice` | `pai-voice` |
 | Voice service | `lamp-voice.service` | `pai-voice.service` |
+| OpenClaw gateway service | `lamp-openclaw-gateway.service` | `pai-openclaw-gateway.service` |
 | Programs | `/opt/lampOS` | `/opt/pai` |
 | Configuration | `/etc/lampOS` | `/etc/pai` |
 | Stored data | `/var/lib/lampOS` | `/var/lib/pai` |

@@ -14,6 +14,7 @@ Khi viết phần mềm mới, hãy dùng tên mới. `pai` chỉ phần mềm, 
 | --- | --- | --- |
 | Chương trình giọng nói | `lamp-voice` | `pai-voice` |
 | Dịch vụ giọng nói | `lamp-voice.service` | `pai-voice.service` |
+| Dịch vụ cổng OpenClaw | `lamp-openclaw-gateway.service` | `pai-openclaw-gateway.service` |
 | Thư mục chương trình | `/opt/lampOS` | `/opt/pai` |
 | Thư mục cấu hình | `/etc/lampOS` | `/etc/pai` |
 | Thư mục dữ liệu | `/var/lib/lampOS` | `/var/lib/pai` |
