@@ -52,6 +52,8 @@ pai-local-time = { path = "../local-time" }
 pai-checked-replace = { path = "../checked-replace" }
 
 [dev-dependencies]
+pai-memory = { path = "../memory" }
+pai-eyes = { path = "../eyes" }
 tempfile = "3"
 # The functions a product lamp declares to a session, worked out by the
 # voice, the actions part and the skills' own code (tests/functions.rs).

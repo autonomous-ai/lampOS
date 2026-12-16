@@ -4719,3 +4719,23 @@ separately because opening memory can rewrite the search index and global
 settings. Database presence, integrity, per-person receipts, tiers, face
 links and real product health must still pass. The retained backup, copy,
 commit and withdrawal checks still require byte equality.
+
+### Forgetting a person after a kept rename
+
+When the old directories exist, the eyes and memory services each erase
+the retained copy first, before reporting success on their live store.
+A face-only removal affects the galleries. A full removal also sends the
+person's ID to memory. The retained gallery follows stable IDs across
+name changes. Memory erases the person's Days data and rules, legacy files,
+tier databases, keys and mirror entries. The product memory unit permits
+writes to the optional old memory directory under its original numeric owner.
+
+A failed retained operation returns an error. Each service can repeat its
+own deletion. The two services do not share a transaction. A changed backup
+no longer matches the original receipt, so automatic restore stays blocked.
+A new switch finishes interrupted retirement of withdrawn copies before
+replacing the receipt. It never gives the services access to those copies.
+
+Run `cargo test --locked -p pai-update --test selective -- --nocapture`
+from `os/` for a synthetic rollback, retry and kept switch. The test reports
+counts and checks the other scopes by keyed digest without logging content.
