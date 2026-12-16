@@ -3566,6 +3566,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **Where:** `/var/lib/lampos-grok` (`bin/`, `home/`, `work/`),
      `/usr/local/bin/grok`, `/usr/local/lib/lampos/grok-ns`; records
      `grok-install.json`, `grok-ask.json`, `grok.lock`. No earlier wrapper.
+     With `/etc/lampOS/ROBOT.md` and `robot.toml` installed, each run's fresh
+     `GROK_HOME` gets that text in `AGENTS.md` (bound read-only): Grok 1.0.98's
+     own user guide names `~/.grok/AGENTS.md` its global rules file, and
+     `~/.grok` is `$GROK_HOME` (#10751).
    - **Signs in through the lamp's forwarder, no xAI key** (the Lead on
      #10734): its namespace reads lamp-cloud's forwarder token before
      `/var/lib` is hidden, as Codex's, and gives it as `LAMP_HERMES_TOKEN`

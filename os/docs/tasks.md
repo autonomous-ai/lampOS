@@ -11,8 +11,9 @@ unchanged by this crate.
 
 Hermes and OpenClaw read the installed `/etc/lampOS/ROBOT.md` text in the
 project’s `AGENTS.md`, after their usual guidance. Direct Codex, Claude
-Code and Gemini CLI runs get the same text in their fresh configuration
-directories, in `AGENTS.md`, `CLAUDE.md` and `.gemini/GEMINI.md`
+Code, Gemini CLI and Grok runs get the same text in their fresh
+configuration directories, in `AGENTS.md`, `CLAUDE.md`, `.gemini/GEMINI.md`
+and `AGENTS.md` (Grok's global rules file in its `GROK_HOME`)
 respectively. Each instruction points to
 `/etc/lampOS/robot.toml` for parts and limits. The agent sees only this
 pair of files under `/etc/lampOS`, both read-only. On a lamp with neither
