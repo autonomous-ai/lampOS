@@ -4508,6 +4508,12 @@ copies. After reversal the originals are live and belong to the normal
 wipe. The migration receipt, including its private verification key, goes
 last. An incomplete reset must keep its journal and retry before enrolment.
 
+The unit switch stages the reviewed files, old-name aliases and previously
+enabled links under a private directory on the systemd volume. It publishes
+the index before changing any live unit. Recovery checks file identities and
+digests before each rename. A damaged index or a direction that conflicts
+with the private data decision keeps both sets of services stopped.
+
 The migration job places a persistent condition on both names of each supplied
 product unit. It stops triggers before services and requires complete evidence
 of inactivity before copying. An interrupted stop can be cancelled before the

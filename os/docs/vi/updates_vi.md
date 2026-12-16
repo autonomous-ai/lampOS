@@ -109,6 +109,12 @@ khi hoàn tác, bản gốc đang dùng sẽ do bước xóa thông thường x�
 chuyển đổi cùng khóa kiểm chứng riêng được xóa cuối cùng. Nếu chưa xong,
 phải giữ nhật ký và thử lại trước khi đăng ký chủ mới.
 
+Bộ chuyển dịch vụ chuẩn bị các tệp đã duyệt, bí danh cũ và liên kết đã
+bật trong thư mục riêng trên cùng phân vùng với systemd. Chỉ mục được lưu
+trước khi thay đổi dịch vụ hiện hành. Khi khôi phục, bộ cập nhật kiểm tra
+định danh và mã băm trước mỗi lần đổi tên. Nếu chỉ mục hỏng hoặc hướng
+khôi phục trái với quyết định về dữ liệu riêng, cả hai nhóm dịch vụ vẫn dừng.
+
 Tác vụ chuyển đổi chặn cả tên cũ và tên mới của từng đơn vị sản phẩm trong
 danh sách, kể cả sau khi khởi động lại. Tác vụ dừng nguồn kích hoạt trước
 dịch vụ và chỉ sao chép khi đã xác nhận tất cả đều dừng. Có thể hủy trước

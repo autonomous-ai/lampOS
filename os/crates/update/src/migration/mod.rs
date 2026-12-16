@@ -3,6 +3,7 @@ pub mod accounts;
 pub(crate) mod admission;
 pub mod copy;
 pub mod fence;
+pub mod graph;
 pub mod inventory;
 pub mod people;
 pub mod transaction;

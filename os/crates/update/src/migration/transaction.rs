@@ -48,6 +48,7 @@ struct Journal {
     version: u8,
     sequence: u64,
     phase: Phase,
+    graph: Option<String>,
     secret: [u8; 32],
     people: people::Proof,
     items: Vec<Item>,
@@ -81,7 +82,7 @@ fn rooted(root: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn publish(from: &Path, to: &Path) -> Result<(), String> {
+pub(super) fn publish(from: &Path, to: &Path) -> Result<(), String> {
     let parent = |p: &Path| -> Result<File, String> {
         unix::open(
             p.parent().ok_or("missing parent")?,
@@ -284,6 +285,7 @@ fn stage(
         version: 1,
         sequence,
         phase: Phase::Copying,
+        graph: None,
         secret,
         people: people_at(root, true, &secret)?,
         items,
@@ -338,6 +340,32 @@ pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
         }
         Err(_) => Err("cannot check migration receipt".into()),
     }
+}
+
+pub(super) fn pin_graph(root: &Path, sequence: u64, hash: String) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+    if journal.phase != Phase::Verified || journal.graph.is_some() {
+        return Err("cannot pin unit index".into());
+    }
+    journal.graph = Some(hash);
+    journal.save(root)
+}
+
+pub(super) fn check_direction(
+    root: &Path,
+    sequence: u64,
+    forward: bool,
+) -> Result<Option<String>, String> {
+    let journal = Journal::load(root, sequence)?;
+    let phase = journal.phase;
+    let allowed = if forward {
+        matches!(phase, Phase::Verified | Phase::Committed)
+    } else {
+        phase != Phase::Committed
+    };
+    allowed
+        .then_some(journal.graph)
+        .ok_or_else(|| "unit switch conflicts with data decision".into())
 }
 
 /// Only a durable final decision allows resuming interrupted barrier cleanup.
