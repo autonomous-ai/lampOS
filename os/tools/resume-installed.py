@@ -18,6 +18,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve()
+OLD_ROOT = "lampOS"
 script = runpy.run_path(str(HERE.with_name("rename-installed.py")))
 
 
@@ -37,8 +38,22 @@ def commit(ref):
 def branch_agents(ref):
     path = script["TAP_REGISTRY"]
     if not git("ls-tree", ref, "--", path):
-        return set()
+        path = OLD_ROOT + "/" + path.removeprefix("os/")
+        if not git("ls-tree", ref, "--", path):
+            return set()
     return script["tap_agents"](git("show", f"{ref}:{path}").decode())
+
+
+def landing_path(source):
+    # Some stacks still fork before the workspace and skills moved.
+    root, separator, path = source.partition("/")
+    if root == OLD_ROOT and separator:
+        if path.startswith("skills/"):
+            return path
+        if path.startswith(("crates/", "docs/", "deploy/", "tools/", "fixtures/")):
+            return "os/" + path
+        raise ValueError(f"resolve the earlier layout first: {source}")
+    return source
 
 
 def normalized(ref, paths, index, owners, rules):
@@ -48,9 +63,12 @@ def normalized(ref, paths, index, owners, rules):
             continue
         info, raw = item.split(b"\t", 1)
         mode, kind, oid = info.split()
-        path = raw.decode()
-        if kind != b"blob" or path.startswith("lampOS/"):
-            raise ValueError(f"resolve the earlier layout or submodule first: {path}")
+        source = raw.decode()
+        if kind != b"blob":
+            raise ValueError(f"resolve the submodule first: {source}")
+        path = landing_path(source)
+        if mode == b"120000" and path != source:
+            raise ValueError(f"review mapped link: {source}")
         target = path
         # Only normalize the two sides of the branch delta. The landing's
         # edited prose and the historical recordings must stay as they are.
@@ -65,12 +83,55 @@ def normalized(ref, paths, index, owners, rules):
                 result = rules.rewrite(path, original.decode()).encode()
                 if result != original:
                     oid = git("hash-object", "-w", "--stdin", data=result).strip()
-        if owners.setdefault(target, path) != path:
+        if owners.setdefault(target, source) != source:
             raise ValueError(f"multiple sources for {target}")
         entries.append(mode + b" " + oid + b"\t" + target.encode() + b"\0")
     git("read-tree", "--empty", index=index)
     git("update-index", "-z", "--index-info", data=b"".join(entries), index=index)
     return git("write-tree", index=index).strip()
+
+
+def modified_after_deletion(before, after, onto):
+    """A parent-only file edited by the feature needs a modify/delete conflict."""
+    def entries(tree, paths):
+        result = {}
+        for row in git("--literal-pathspecs", "ls-tree", "-rz", tree, "--", *paths).split(b"\0"):
+            if row:
+                meta, path = row.split(b"\t", 1)
+                mode, _, oid = meta.split()
+                result[path] = mode + b" " + oid
+        return result
+
+    changed = git("diff", "--no-renames", "--diff-filter=M", "--name-only", "-z",
+                  before, after).split(b"\0")[:-1]
+    if not changed:
+        return {}
+    missing = set(changed) - entries(onto, changed).keys()
+    if not missing:
+        return {}
+    base, feature = entries(before, missing), entries(after, missing)
+    return {path: (base[path], feature[path]) for path in sorted(missing)}
+
+
+def apply_delta(patch, missing, *, index=None, out=None):
+    """Run the same merge in the preview index or the new review worktree."""
+    where = ("-C", str(out)) if out else ()
+    if patch:
+        try:
+            git(*where, "apply", "--index" if out else "--cached", "--3way",
+                "--whitespace=nowarn", data=patch, index=index)
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 1 or not git(*where, "ls-files", "-u", "-z", index=index):
+                raise
+    if missing:
+        # git apply rejects a missing preimage. Keep stage 2 absent (deleted
+        # on the landing) and show the feature's version for human resolution.
+        stages = b"".join(meta + stage + path + b"\0" for path, pair in missing.items()
+                          for meta, stage in zip(pair, (b" 1\t", b" 3\t")))
+        git(*where, "update-index", "-z", "--index-info", data=stages, index=index)
+        if out:
+            git(*where, "checkout-index", "--stage=3", "-z", "--stdin",
+                data=b"\0".join(missing) + b"\0")
 
 
 def preview(head, old, onto):
@@ -94,11 +155,14 @@ def preview(head, old, onto):
         if not delta:
             raise ValueError("mapping erased the full delta")
         git("read-tree", onto, index=index)
-        try:
-            git("apply", "--cached", "--3way", "--whitespace=nowarn", data=delta, index=index)
-        except subprocess.CalledProcessError as exc:
-            if exc.returncode != 1 or not git("ls-files", "-u", "-z", index=index):
-                raise
+        missing = modified_after_deletion(before, after, onto)
+        applicable = delta
+        if missing:
+            remaining = sorted(set(owners) - {path.decode() for path in missing})
+            applicable = git("--literal-pathspecs", *opts, before, after, "--", *remaining) if remaining else b""
+            for path in missing:
+                print("Deleted on landing, modified on branch:", path.decode())
+        apply_delta(applicable, missing, index=index)
         conflicts = git("ls-files", "-u", "-z", index=index)
         changed = set(git("diff", "--cached", "--no-renames", "--name-only", "-z",
                           onto, index=index).decode().split("\0")[:-1])
@@ -124,7 +188,7 @@ def preview(head, old, onto):
         for dest, source in sorted(owners.items()):
             print(f"{source} -> {dest}")
         print(git("diff", "--cached", "--stat", "--no-renames", onto, index=index).decode(), end="")
-        return digest.hexdigest(), tree, patch, stages
+        return digest.hexdigest(), tree, patch, stages, applicable, missing
 
 
 def main():
@@ -146,7 +210,7 @@ def main():
         args.out = args.out.absolute()
     os.chdir(git("rev-parse", "--show-toplevel").decode().strip())
     head, old, onto = map(commit, (args.head, args.old_target, args.onto))
-    digest, tree, patch, stages = preview(head, old, onto)
+    digest, tree, patch, stages, applicable, missing = preview(head, old, onto)
     print("Review digest", digest)
     if args.patch:
         with args.patch.open("xb") as target:
@@ -157,11 +221,7 @@ def main():
             parser.error("digest changed or output path exists")
         git("worktree", "add", "--detach", str(out), onto)
         if tree is None:
-            try:
-                git("-C", str(out), "apply", "--index", "--3way", "--whitespace=nowarn", data=patch)
-            except subprocess.CalledProcessError as exc:
-                if exc.returncode != 1:
-                    raise
+            apply_delta(applicable, missing, out=out)
             if git("-C", str(out), "ls-files", "--stage", "-z") != stages:
                 raise ValueError("materialized conflict stages differ from preview")
             print("Resolve conflicts and stage the resolutions in", out)

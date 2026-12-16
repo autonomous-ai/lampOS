@@ -1,5 +1,7 @@
 # Carry a branch across the installed rename
 
+## 1. Pick the three commits
+
 Run the landing's copy of `os/tools/resume-installed.py` from a checkout that
 has all three commits. Fetch them first. Use the old parent and its reviewed
 replacement for a stacked branch. Carry the bottom branch first.
@@ -8,6 +10,11 @@ replacement for a stacked branch. Carry the bottom branch first.
 head=$(git rev-parse my-feature)
 old=$(git rev-parse origin/main)
 onto=$(git rev-parse origin/core-loop-m2/rename-installed)
+```
+
+## 2. Preview the mapped changes
+
+```sh
 review=$(mktemp -d)
 preview() {
     python3 os/tools/resume-installed.py --head "$head" --old-target "$old" --onto "$onto" "$@"
@@ -15,6 +22,8 @@ preview() {
 preview --patch "$review/change.patch"
 less "$review/change.patch"
 ```
+
+## 3. Read the patch and accept the digest
 
 Check the path list and patch. The tool maps both sides of the change,
 including live Markdown under `os/docs` and tap installers registered in
@@ -34,11 +43,22 @@ git diff --name-only --diff-filter=U
 git diff --cc
 ```
 
+## 4. Resolve each conflict
+
 The new worktree has a detached HEAD. Clean edits are staged. For each
 unmerged file, compare the landing (ours) with the mapped feature (theirs).
 Resolve the markers and stage each resolution with `git add -- <path>`.
 Use `git show :1:<path>`, `:2:<path>` and `:3:<path>` for the available
 base, landing and feature versions of a binary or deleted file.
+
+For branches from before the workspace move, the tool maps `crates`, `docs`,
+`deploy`, `tools` and `fixtures` under `os/`. It moves `skills` to the repository
+root. It stops on unknown old layouts. If status shows `DU`, the landing
+lacks a file that the branch edited. The working copy shows the branch version. Compare it with
+the old parent using `git diff :1:path :3:path`. Check whether the parent
+has landed or the file has moved before deciding where the change belongs.
+
+## 5. Check the result and test your branch
 
 ```sh
 git ls-files -u
