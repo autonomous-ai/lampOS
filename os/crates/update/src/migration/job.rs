@@ -119,6 +119,7 @@ fn review(
         &bytes,
         rollout::Purpose::GateCheck,
     )?;
+    starts::admit(manager)?;
     Ok((state, build, bytes))
 }
 

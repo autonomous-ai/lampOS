@@ -155,6 +155,7 @@ impl Job {
         let bundle = super::skills::read(files.path(), build)?;
         drop(files);
         approved(config, channel, records, self.release.as_bytes())?;
+        starts::admit(manager)?;
         if self.running != starts::capture(&self.baseline.independent(), manager)? {
             return Err("activation changed while staging".into());
         }

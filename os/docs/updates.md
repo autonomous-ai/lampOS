@@ -4694,6 +4694,10 @@ changes back. It restores only files that still match what the job wrote,
 so later edits and deletions survive. The job records ownership of staging
 files separately so a retry cannot remove another writer's file.
 
+Preflight and the switch require active `lampos.target` and
+`lamp-health.service` with `pai.target` inactive. The job checks again
+after staging, before it stops writers. This avoids waking an idle product
+or starting a switch that cannot publish fresh health.
 Before staging, the job records activity separately from enablement for
 target members, independent units and installed gateways. Both directions
 start previously active triggers and the start directory before the target,

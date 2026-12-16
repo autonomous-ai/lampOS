@@ -3,6 +3,17 @@
 use crate::{judge::UnitState, world::Systemd};
 use std::{collections::BTreeSet, fs, io, path::Path};
 
+// Both directions start the product target. The new product must also
+// publish fresh health without waking a previously dormant service.
+pub(super) fn admit(manager: &mut dyn Systemd) -> Result<(), String> {
+    let names = ["lampos.target", "pai.target", "lamp-health.service"].map(String::from);
+    let live = active(&names, manager.states(&names)?)?;
+    if live != BTreeSet::from([names[0].clone(), names[2].clone()]) {
+        return Err("need active legacy target and health with candidate target inactive".into());
+    }
+    Ok(())
+}
+
 pub(super) fn legacy_only(manager: &mut dyn Systemd) -> Result<(), String> {
     let targets = ["lampos.target".to_owned(), "pai.target".to_owned()];
     let live = active(&targets, manager.states(&targets)?)?;
@@ -287,6 +298,21 @@ mod tests {
                         .exists()
                 );
             }
+        }
+    }
+
+    #[test]
+    fn admission_rejects_idle_or_mixed_products_without_starting_anything() {
+        for mask in 0..8 {
+            let live: BTreeSet<_> = ["lampos.target", "pai.target", "lamp-health.service"]
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| mask & (1 << index) != 0)
+                .map(|(_, name)| name.to_owned())
+                .collect();
+            let mut manager = Fake(live.clone(), None);
+            assert_eq!(admit(&mut manager).is_ok(), mask == 5);
+            assert_eq!(manager.0, live);
         }
     }
 

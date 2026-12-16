@@ -298,6 +298,11 @@ vẫn khớp với nội dung đã ghi, giữ nguyên các lần sửa và xóa 
 Tác vụ ghi riêng quyền sở hữu tệp tạm để khi thử lại không xóa tệp của
 tiến trình khác.
 
+Khi kiểm tra trước và khi chuyển đổi, `lampos.target` và
+`lamp-health.service` phải đang chạy, còn `pai.target` phải đang dừng.
+Tác vụ kiểm tra lại sau khi chuẩn bị và trước khi dừng các tiến trình ghi,
+để tránh khởi động sản phẩm đang dừng hoặc chuyển đổi khi không thể phát
+báo cáo sức khỏe mới.
 Trước khi chuẩn bị, tác vụ ghi riêng trạng thái hoạt động và
 liên kết kích hoạt của các thành viên target, unit độc lập và cổng tác nhân
 đã cài. Cả hai chiều đều khởi động các bộ kích hoạt và thư mục khởi chạy đã
