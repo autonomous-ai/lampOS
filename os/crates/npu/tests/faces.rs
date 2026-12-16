@@ -1648,7 +1648,7 @@ impl Shelf {
 }
 
 impl Channel for Shelf {
-    fn fetch(&mut self, url: &str, most: u64, out: &mut dyn Write) -> Result<u64, Fetch> {
+    fn fetch(&mut self, url: &str, most: u64, out: &mut dyn std::io::Write) -> Result<u64, Fetch> {
         self.asked.lock().unwrap().push(url.to_owned());
         let files = self.files.lock().unwrap();
         let bytes = files.get(url).ok_or(Fetch::Missing)?;
