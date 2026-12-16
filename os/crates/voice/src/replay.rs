@@ -16,7 +16,7 @@
 
 use crate::said_to_me::{Line, Said, awaiting_yes, judge};
 use crate::speaking_faces::SpeakingFaces;
-use lamp_msgs::{Face, Faces, Speaking, SpeakingState};
+use pai_msgs::{Face, Faces, Speaking, SpeakingState};
 use std::time::{Duration, Instant};
 
 #[derive(serde::Deserialize)]

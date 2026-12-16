@@ -5,7 +5,7 @@
 //! [`crate::facts::check`] does the latter, and [`crate::real::SkillsFolder`]
 //! refuses the former's input until companions can be placed.
 use crate::package::{AppPackage, AppSpec, PackageReader, SkillFolder};
-use lamp_skills::app_package::{
+use pai_skills::app_package::{
     AppPackage as Read, read_app_package_bytes, read_pushed_app_package_bytes,
 };
 
@@ -13,7 +13,7 @@ use lamp_skills::app_package::{
 pub const NO_COMPANIONS: &str = "this build cannot place an app's companion skills yet";
 
 pub struct SkillsReader {
-    /// The Store's public keys, as `lamp_skills::package::store_keys` reads them.
+    /// The Store's public keys, as `pai_skills::package::store_keys` reads them.
     pub keys: Vec<[u8; 32]>,
 }
 

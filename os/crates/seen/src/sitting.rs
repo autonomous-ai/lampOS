@@ -12,7 +12,7 @@
 //!   or a `humans/doing_seen`, and a sitting begun after `room/stood_up`
 //!   counts its break from that return ([`Sitting::break_is_standing`]).
 //! - [`Sitting`] keeps the sitting's timers, published as
-//!   `humans/doing` (`lamp_msgs::HumanDoing`): every timer always present,
+//!   `humans/doing` (`pai_msgs::HumanDoing`): every timer always present,
 //!   counting from the desk arrival when nothing has been seen, so a
 //!   skill's `[[while]] above` runs on the clock as it did without this
 //!   part. It begins again on `room/stood_up` or a forget, when nobody
@@ -27,7 +27,7 @@
 //!   never count the first one's time. After a stand-up, a forget or a
 //!   new id without the hold it begins from the arrival, as before.
 //! - With [`ENVIRONMENT`] on ([`more`]), the same bursts also time, on
-//!   `humans/doing_more` (`lamp_msgs::HumanDoingMore`), a topic of its own
+//!   `humans/doing_more` (`pai_msgs::HumanDoingMore`), a topic of its own
 //!   that a skill reads only by naming it, tiredness (V1's `tired`, a yawn, and a stretch of an arm or a leg,
 //!   which still counts as a break too; and each of the two apart, #8123,
 //!   so a line names only what was seen: [`Sitting::saw_more`]), desk work (V1's `sedentary`, as a
@@ -49,7 +49,7 @@ use crate::{
     burst::Outcome,
     wire::{ActionAnswer, group},
 };
-use lamp_msgs::{DeskWork, Doing, DoingSeen, HumanDoing, HumanDoingMore};
+use pai_msgs::{DeskWork, Doing, DoingSeen, HumanDoing, HumanDoingMore};
 
 /// The switch for tiredness, desk work and celebrating on
 /// `humans/doing_more`: `on` exactly; anything else and that topic is

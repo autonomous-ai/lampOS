@@ -5,7 +5,7 @@ use crate::{
     camera_worker::{FrameMetadata, Mode, Timing},
     head_qualification::{Action, Driver, Plan, Reply, Request, Stage},
 };
-use lamp_ipc::Endpoint;
+use pai_ipc::Endpoint;
 
 fn plan() -> Plan {
     Plan {
@@ -74,7 +74,7 @@ fn exchange(
 ) -> Reply {
     peer.try_send(&serde_json::to_vec(&r).unwrap()).unwrap();
     d.tick(c, m, f, true);
-    let mut bytes = [0; lamp_ipc::MAX_DATAGRAM_BYTES];
+    let mut bytes = [0; pai_ipc::MAX_DATAGRAM_BYTES];
     let n = peer.try_recv(&mut bytes).unwrap();
     serde_json::from_slice(&bytes[..n]).unwrap()
 }
@@ -328,7 +328,7 @@ fn native_head_stale_or_foreign_frame_cannot_grant() {
                 f.dequeue.completed_at_us = f
                     .dequeue
                     .completed_at_us
-                    .saturating_sub(lamp_camera::MAX_DEQUEUE_AGE_US)
+                    .saturating_sub(pai_camera::MAX_DEQUEUE_AGE_US)
             }
             _ => f.dequeue.completed_at_us += 1_000_000,
         }
@@ -485,7 +485,7 @@ fn native_head_initial_privacy_acquisition_is_not_a_revoke_or_grant() {
         !m.stopping,
         "initial unknown privacy is not a prior grant to revoke"
     );
-    let mut bytes = [0; lamp_ipc::MAX_DATAGRAM_BYTES];
+    let mut bytes = [0; pai_ipc::MAX_DATAGRAM_BYTES];
     let n = peer.try_recv(&mut bytes).unwrap();
     let r: Reply = serde_json::from_slice(&bytes[..n]).unwrap();
     assert!(r.ticket.is_none());
@@ -524,7 +524,7 @@ fn native_head_startup_announcement_has_no_input_or_motion_authority() {
     let mut d = m.head.take().unwrap();
     d.test_unannounced();
     d.tick(&mut c, &mut m, None, false);
-    let mut bytes = [0; lamp_ipc::MAX_DATAGRAM_BYTES];
+    let mut bytes = [0; pai_ipc::MAX_DATAGRAM_BYTES];
     let n = peer.try_recv(&mut bytes).unwrap();
     let hello: Reply = serde_json::from_slice(&bytes[..n]).unwrap();
     assert_eq!(hello.sequence, 0);

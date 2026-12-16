@@ -11,7 +11,7 @@
 
 use crate::Error;
 use crate::catalogue::{Keyframe, add, blend, ease};
-use lamp_msgs::{
+use pai_msgs::{
     BodyOffsets, ControlGesture, Faces, Gesture, ScheduleDue, TouchEvent, TouchGesture,
     TouchSource, TouchState, Voice, VoiceMute,
 };
@@ -1115,7 +1115,7 @@ impl Life {
         self.face_y = seen
             .iter()
             .max_by(|a, b| {
-                let area = |f: &&&lamp_msgs::Face| (f.xmax - f.xmin) * (f.ymax - f.ymin);
+                let area = |f: &&&pai_msgs::Face| (f.xmax - f.xmin) * (f.ymax - f.ymin);
                 area(a).total_cmp(&area(b))
             })
             .map(|face| {
@@ -1145,7 +1145,7 @@ impl Life {
             self.anchor = None;
             return;
         };
-        let area = |face: &&lamp_msgs::Face| (face.xmax - face.xmin) * (face.ymax - face.ymin);
+        let area = |face: &&pai_msgs::Face| (face.xmax - face.xmin) * (face.ymax - face.ymin);
         let close = seen
             .iter()
             .filter(|face| area(face) >= work.face_area)
@@ -1739,7 +1739,7 @@ impl Life {
 #[cfg(test)]
 mod routine_tests {
     use super::*;
-    use lamp_msgs::{
+    use pai_msgs::{
         ClockStamp, ControlIntent, ControlSource, Face, MuteReason, ScheduleNotice, TouchIntent,
     };
 

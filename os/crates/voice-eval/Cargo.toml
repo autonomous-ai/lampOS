@@ -1,5 +1,5 @@
 [package]
-name = "lamp-voice-eval"
+name = "pai-voice-eval"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,17 +12,17 @@ sha2.workspace = true
 hound.workspace = true
 rustix = { version = "1.1", features = ["fs", "process", "event"] }
 signal-hook = { version = "=0.4.4", default-features = false }
-lamp-sound-fixtures = { path = "../sound-fixtures" }
-lamp-audio = { path = "../audio" }
-lamp-turn-owner = { path = "../turn-owner" }
-lamp-ipc = { path = "../ipc" }
-lamp-voice = { path = "../voice" }
-lamp-observer = { path = "../observer" }
-lamp-local-time = { path = "../local-time" }
+pai-sound-fixtures = { path = "../sound-fixtures" }
+pai-audio = { path = "../audio" }
+pai-turn-owner = { path = "../turn-owner" }
+pai-ipc = { path = "../ipc" }
+pai-voice = { path = "../voice" }
+pai-observer = { path = "../observer" }
+pai-local-time = { path = "../local-time" }
 # The observation pass's dry run on a copy of a lamp's store (#1693 (4)).
-lamp-memory = { path = "../memory" }
+pai-memory = { path = "../memory" }
 # Mood's state and breath, read as the readers read them (`mood-minute`, #1670).
-lamp-msgs = { path = "../msgs" }
+pai-msgs = { path = "../msgs" }
 
 [lints]
 workspace = true
@@ -30,16 +30,20 @@ workspace = true
 [dev-dependencies]
 # `examples/turn_end_replay.rs`: the Smart Turn model in the replay's own
 # process, so a profile can be measured on recorded speech without a lamp.
-lamp-turn-end = { path = "../turn-end" }
-lamp-turn-end-wire = { path = "../turn-end-wire" }
+pai-turn-end = { path = "../turn-end" }
+pai-turn-end-wire = { path = "../turn-end-wire" }
 # The export's case files replayed through a real skill (#1119): what it
 # makes from them is what the skill made from the recording they came from.
-lamp-skills = { path = "../skills" }
+pai-skills = { path = "../skills" }
 # The Policy's copies of the voice's bars, held equal to the voice's own
 # (tests/it/pinned_copies.rs, Fourth on #1510).
-lamp-policy = { path = "../policy" }
+pai-policy = { path = "../policy" }
 # The head's breath and the ring's, held to one (tests/it/one_breath.rs, #1670).
-lamp-expression = { path = "../expression" }
+pai-expression = { path = "../expression" }
 # `examples/same_voice_pairs.rs`: the voice's CAM++ print in the example's
 # own process, so its bars can be read on labelled clips without a lamp (#829).
-lamp-same-voice = { path = "../same-voice" }
+pai-same-voice = { path = "../same-voice" }
+
+[[bin]]
+name = "lamp-voice-eval"
+path = "src/main.rs"

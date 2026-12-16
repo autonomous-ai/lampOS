@@ -1,7 +1,7 @@
 //! Synthetic records exercise evidence boundaries, not physical speech quality.
 use crate::common;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     evaluate::{self, CheckStatus, FindingKind, Outcome},
     events::EventKind,
     fake::FakeBackend,
@@ -14,7 +14,7 @@ use lamp_voice_eval::{
 fn simulated(scenario: &str) -> AttemptRecord {
     let dir = common::Private::new("acceptance-boundary");
     let output = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&output).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&output).unwrap();
     let catalog = StimulusCatalog::load().unwrap();
     let plan = LoadedPlan::default_plan(&catalog).unwrap();
     let mut backend = FakeBackend::new(

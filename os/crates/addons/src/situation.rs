@@ -3,7 +3,7 @@
 //! part that runs the judge reads the topics and hands each message here with
 //! the time it was read; nothing here reads the bus or a clock itself.
 use crate::rules::{ASLEEP_FRESH_US, Reading, Situation};
-use lamp_msgs::{
+use pai_msgs::{
     ExpressionRestPhase, ExpressionRestState, Light, MicrophonePrivacy, MoodState,
     OnboardingPending, Pause, Room, RoomState, Voice, VoiceMute, VoiceState,
 };
@@ -272,8 +272,8 @@ fn same_light(a: &Light, b: &Light) -> bool {
 mod tests {
     use super::*;
 
-    fn stamp() -> lamp_msgs::ClockStamp {
-        lamp_msgs::ClockStamp {
+    fn stamp() -> pai_msgs::ClockStamp {
+        pai_msgs::ClockStamp {
             clock_id: "boot".into(),
             at_us: 1,
             sequence: 1,
@@ -313,7 +313,7 @@ mod tests {
 
     fn mood(asleep: bool, at_us: u64) -> MoodState {
         MoodState {
-            stamp: lamp_msgs::ClockStamp {
+            stamp: pai_msgs::ClockStamp {
                 clock_id: "boot".into(),
                 at_us,
                 sequence: 1,
@@ -324,7 +324,7 @@ mod tests {
             warmth: 0.6,
             asleep,
             attention: None,
-            familiarity: lamp_msgs::Familiarity::Unknown,
+            familiarity: pai_msgs::Familiarity::Unknown,
             familiar: None,
             felt: None,
             breath: None,
@@ -517,7 +517,7 @@ mod tests {
             watcher.mute(
                 &VoiceMute {
                     muted: true,
-                    reason: Some(lamp_msgs::MuteReason::Sleep),
+                    reason: Some(pai_msgs::MuteReason::Sleep),
                     muted_by: None,
                     control: false,
                     hears_name: false,
@@ -541,7 +541,7 @@ mod tests {
     fn a_test_mute_grace_keeps_a_said_mutes_three_second_freshness() {
         use crate::rules::{Drop, Judge, Verdict};
 
-        let proposal = lamp_msgs::AddonProposal {
+        let proposal = pai_msgs::AddonProposal {
             proposal: 1,
             addon: "test".into(),
             version: "1.0.0".into(),
@@ -549,7 +549,7 @@ mod tests {
             why: "evening".into(),
             sure: 0.6,
             holds_ms: 30_000,
-            light: Some(lamp_msgs::AddonLight {
+            light: Some(pai_msgs::AddonLight {
                 colour: "warm".into(),
                 level: 2,
                 pattern: None,
@@ -591,11 +591,11 @@ mod tests {
     fn setup_with_an_invitation_pending_is_setting_up() {
         let mut watcher = Watcher::default();
         assert!(!watcher.situation(0).onboarding);
-        let invitation = lamp_msgs::OnboardingInvitation {
+        let invitation = pai_msgs::OnboardingInvitation {
             invitation: 1,
             generation: 1,
             attempt: 1,
-            step: lamp_msgs::OnboardingStep::Privacy,
+            step: pai_msgs::OnboardingStep::Privacy,
             ready: true,
         };
         watcher.onboarding(&OnboardingPending {

@@ -9,7 +9,7 @@
 //! original kernel-clock acquisition expiry is never renewed by file reads.
 //! V2 forget runs on the existing tool worker, with two bounded local exchanges
 //! (500 ms each) and the request's live scope fence. No new worker is installed.
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -2288,8 +2288,8 @@ const NOT_LIKE_THEM: &str = "You cannot keep this face under that name. Do not s
 pub const DEADLINE: Duration = Duration::from_secs(6);
 /// The known file and its face count while they are this fresh: twice the
 /// eyes' check, which renews both while the person is there
-/// ([`lamp_msgs::known::FRESH`], #7146).
-pub(crate) const FRESH: Duration = lamp_msgs::known::FRESH;
+/// ([`pai_msgs::known::FRESH`], #7146).
+pub(crate) const FRESH: Duration = pai_msgs::known::FRESH;
 const MOST_NAME_BYTES: usize = 120;
 
 /// With [`FaceSwitches::face_question`] and names checked, before
@@ -2561,9 +2561,9 @@ pub fn run_scoped_replacing(
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct VerifiedForget {
-    pub person: lamp_msgs::required_face::PersonId,
-    pub before: lamp_msgs::required_face::Authority,
-    pub after: lamp_msgs::required_face::Authority,
+    pub person: pai_msgs::required_face::PersonId,
+    pub before: pai_msgs::required_face::Authority,
+    pub after: pai_msgs::required_face::Authority,
 }
 
 impl VerifiedForget {
@@ -2670,7 +2670,7 @@ pub(crate) fn required_forget_scope(
     let (Some(lease), Some(person)) = (lease, person) else {
         return false;
     };
-    lamp_msgs::known::is_person_id(person)
+    pai_msgs::known::is_person_id(person)
         && lease.key().request == request
         && lease.is_current()
         && lease.admitted_person() == Some(person)
@@ -2715,7 +2715,7 @@ fn run_required_forget_into(
             // This existing nonblocking-connect transport reads the scope fence
             // before connect, before each write and on return. Its 8192-byte reply
             // cap is stricter than the shared protocol's 16384-byte maximum.
-            let bytes = lamp_msgs::required_face::encode_request(request).ok()?;
+            let bytes = pai_msgs::required_face::encode_request(request).ok()?;
             let value = serde_json::from_slice(&bytes).ok()?;
             let answer = crate::remember::bounded_exchange_fenced(
                 socket,
@@ -2724,7 +2724,7 @@ fn run_required_forget_into(
                 current,
             )?;
             let bytes = serde_json::to_vec(&answer).ok()?;
-            lamp_msgs::required_face::decode_reply(&bytes).ok()
+            pai_msgs::required_face::decode_reply(&bytes).ok()
         },
         forgotten,
     )
@@ -2736,13 +2736,13 @@ fn required_forget_with(
     fence: &dyn Fn() -> bool,
     read: impl Fn() -> Option<FaceObservation>,
     mut exchange: impl FnMut(
-        &lamp_msgs::required_face::Request,
+        &pai_msgs::required_face::Request,
         &dyn Fn() -> bool,
-    ) -> Option<lamp_msgs::required_face::Reply>,
+    ) -> Option<pai_msgs::required_face::Reply>,
     forgotten: &mut Option<VerifiedForget>,
 ) -> (Value, bool) {
     *forgotten = None;
-    use lamp_msgs::required_face::{Reply, Request};
+    use pai_msgs::required_face::{Reply, Request};
     let refused = || (json!({"error":NOT_THEIRS}), true);
     let unknown = || (json!({"error":REQUIRED_FORGET_UNKNOWN}), false);
     if !fence() {
@@ -2840,7 +2840,7 @@ fn run_speaker(
     let (Some(proof), Some(lease)) = (proof, lease) else {
         return (json!({"error": crate::remember_speaker::NOT_SEEN}), true);
     };
-    if !switches.checked || !proof.is_current(lamp_ipc::monotonic_us()) {
+    if !switches.checked || !proof.is_current(pai_ipc::monotonic_us()) {
         return (json!({"error": crate::remember_speaker::NOT_SEEN}), true);
     }
     let Some(name) = call
@@ -2952,7 +2952,7 @@ fn run_speaker(
         "replace": replace,
         "apart": apart,
     }});
-    let current = || proof.is_current(lamp_ipc::monotonic_us());
+    let current = || proof.is_current(pai_ipc::monotonic_us());
     match crate::remember::bounded_exchange_guarded(socket, &line, DEADLINE, lease, &current) {
         // A similar face is not authority to disclose its stored name, and
         // this path cannot prove a later replacement confirmation.
@@ -3708,7 +3708,7 @@ pub struct FaceObservation {
     /// `LAMP_MEMORY_STABLE_ID=on` on their side; `None` in a file of the
     /// name alone.
     id: Option<String>,
-    required: Option<lamp_msgs::required_face::KnownObservation>,
+    required: Option<pai_msgs::required_face::KnownObservation>,
     valid_until: Instant,
 }
 
@@ -3725,7 +3725,7 @@ impl FaceObservation {
         let (text, modified) = crate::others_file::read_text_with_time(path, 4096).ok()??;
         // The name, and the id on the line after it when the eyes keep one
         // (#2176): anything else on that line is no observation.
-        let (name, id) = lamp_msgs::known::read_known(&text)?;
+        let (name, id) = pai_msgs::known::read_known(&text)?;
         let mut observation = Self::from_source(name, modified, wall, now)?;
         observation.id = id.map(str::to_owned);
         if let Some(line) = disagreement(stable_ids(), id.is_some(), &SAID_DISAGREE) {
@@ -3764,8 +3764,8 @@ impl FaceObservation {
         use std::io::Read;
         let now = Instant::now();
         let wall = SystemTime::now();
-        let mono_us = lamp_ipc::monotonic_us();
-        let clock = lamp_bus::kernel_boot_id()?;
+        let mono_us = pai_ipc::monotonic_us();
+        let clock = pai_bus::kernel_boot_id()?;
         let source = required_known_of(path);
         let fd = rustix::fs::open(
             &source,
@@ -3832,7 +3832,7 @@ impl FaceObservation {
     }
     /// Fresh, strict v2 identity only. A legacy name or expired observation is
     /// never authority to choose an existing enrollment target.
-    pub(crate) fn required_person(&self) -> Option<&lamp_msgs::required_face::PersonId> {
+    pub(crate) fn required_person(&self) -> Option<&pai_msgs::required_face::PersonId> {
         self.is_fresh(Instant::now()).then_some(())?;
         Some(&self.required.as_ref()?.person)
     }
@@ -3856,7 +3856,7 @@ const REQUIRED_KNOWN_BYTES: usize = 4096;
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RequiredKnownFrame {
-    required_face_known_v2: lamp_msgs::required_face::KnownObservation,
+    required_face_known_v2: pai_msgs::required_face::KnownObservation,
 }
 
 fn required_known_of(known: &Path) -> PathBuf {
@@ -3866,10 +3866,10 @@ fn required_known_of(known: &Path) -> PathBuf {
 }
 
 /// Whether memory is keyed on the eyes' stable id
-/// ([`lamp_msgs::known::ENVIRONMENT`]), read once for the process.
+/// ([`pai_msgs::known::ENVIRONMENT`]), read once for the process.
 fn stable_ids() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(lamp_msgs::known::stable_ids)
+    *ON.get_or_init(pai_msgs::known::stable_ids)
 }
 
 /// Whether the voice's switch and the eyes' disagree, said in the journal
@@ -3902,8 +3902,8 @@ fn disagreement(
 /// off, or with the two switches apart, nothing moves.
 pub fn person_of(name: &str, id: Option<&str>, on: bool) -> String {
     match id {
-        Some(id) if on && lamp_msgs::known::is_person_id(id) => id.to_owned(),
-        _ => lamp_msgs::known::person_id(name),
+        Some(id) if on && pai_msgs::known::is_person_id(id) => id.to_owned(),
+        _ => pai_msgs::known::person_id(name),
     }
 }
 
@@ -3928,7 +3928,7 @@ impl SeenIds {
             return;
         }
         self.0.retain(|(seen, _)| *seen != key);
-        if let Some(id) = id.filter(|id| lamp_msgs::known::is_person_id(id)) {
+        if let Some(id) = id.filter(|id| pai_msgs::known::is_person_id(id)) {
             self.0.push((key, id.to_owned()));
             if self.0.len() > MOST_SEEN_IDS {
                 self.0.remove(0);
@@ -3952,10 +3952,10 @@ static SEEN_IDS: std::sync::Mutex<SeenIds> = std::sync::Mutex::new(SeenIds(Vec::
 #[cfg(test)]
 mod required_v2_tests {
     use super::*;
-    use lamp_msgs::required_face::{
+    use pai_msgs::required_face::{
         Authority, Capture, KnownObservation, Name, PersonId, Reply, Request,
     };
-    use lamp_turn_owner::BootId;
+    use pai_turn_owner::BootId;
     use std::cell::{Cell, RefCell};
 
     const PERSON: &str = "p-0123456789abcdef";
@@ -4033,7 +4033,7 @@ mod required_v2_tests {
         assert_eq!(observation.person(), PERSON);
         assert_eq!(
             person_of("", Some(PERSON), false),
-            lamp_msgs::known::person_id("")
+            pai_msgs::known::person_id("")
         );
         let mut ids = SeenIds::default();
         ids.note("", Some(PERSON));
@@ -4277,7 +4277,7 @@ mod required_v2_tests {
             }),
             Some(Reply::ForgetUnavailable {
                 person: PersonId::new(PERSON).unwrap(),
-                reason: lamp_msgs::required_face::Unavailable::Unsupported,
+                reason: pai_msgs::required_face::Unavailable::Unsupported,
             }),
         ] {
             let mut count = 0;
@@ -4409,10 +4409,10 @@ fn note_seen(name: &str, id: Option<&str>) {
 pub fn memory_person(name: &str) -> String {
     let on = crate::onboarding::walk_v2::on() || stable_ids();
     if !on {
-        return lamp_msgs::known::person_id(name);
+        return pai_msgs::known::person_id(name);
     }
     SEEN_IDS.lock().map_or_else(
-        |_| lamp_msgs::known::person_id(name),
+        |_| pai_msgs::known::person_id(name),
         |seen| seen.person(name, on),
     )
 }
@@ -4579,7 +4579,7 @@ pub fn owner_state() -> OwnerState {
             .iter()
             .find(|(seen, _)| *seen == key)
             .filter(|(_, id)| {
-                lamp_msgs::required_face::PersonId::new(id)
+                pai_msgs::required_face::PersonId::new(id)
                     .is_ok_and(|id| id.target_digest() == target)
             })
             .map(|(_, id)| id.clone())
@@ -5047,12 +5047,12 @@ pub fn at_desk_only() -> bool {
 /// face in it never counts nobody: when none passes, its tallest face counts
 /// (the owner's own confidence fell to 0.61 at an edge on lamp-06c1).
 /// Without `desk_only`, every face. The eyes' list itself is never changed.
-pub fn at_desk(faces: &[lamp_msgs::Face], desk_only: bool) -> Vec<bool> {
+pub fn at_desk(faces: &[pai_msgs::Face], desk_only: bool) -> Vec<bool> {
     if !desk_only {
         return vec![true; faces.len()];
     }
-    let height = |face: &lamp_msgs::Face| face.ymax - face.ymin;
-    let sure = |face: &lamp_msgs::Face| face.confidence >= AT_DESK_CONFIDENCE;
+    let height = |face: &pai_msgs::Face| face.ymax - face.ymin;
+    let sure = |face: &pai_msgs::Face| face.confidence >= AT_DESK_CONFIDENCE;
     let reference = faces
         .iter()
         .filter(|face| sure(face) && height(face) <= AT_DESK_TALLEST)
@@ -5072,7 +5072,7 @@ pub fn at_desk(faces: &[lamp_msgs::Face], desk_only: bool) -> Vec<bool> {
 }
 
 /// A face this tall, as a share of the picture's height, is near the lamp:
-/// the eyes' own near rule (`lamp_eyes::who::NEAR_ENOUGH`, 0.10; people at
+/// the eyes' own near rule (`pai_eyes::who::NEAR_ENOUGH`, 0.10; people at
 /// lamp-4ace were 0.12 to 0.27). With `LAMP_FACE_STICKY`, only near faces
 /// count toward the by-default name's "more than one face" and "an unknown
 /// face in view" ([`most_near_faces_lately`]).
@@ -5080,7 +5080,7 @@ pub const NEAR_ENOUGH: f32 = 0.10;
 
 /// The faces of one look [`count_at_desk`] counts that are also near
 /// ([`NEAR_ENOUGH`] tall).
-pub fn count_near_at_desk(faces: &lamp_msgs::Faces, desk_only: bool) -> usize {
+pub fn count_near_at_desk(faces: &pai_msgs::Faces, desk_only: bool) -> usize {
     at_desk(&faces.faces, desk_only)
         .into_iter()
         .zip(&faces.faces)
@@ -5090,12 +5090,12 @@ pub fn count_near_at_desk(faces: &lamp_msgs::Faces, desk_only: bool) -> usize {
 
 /// How many people are at the lamp in one look of the eyes: the faces
 /// [`at_desk`] keeps, with [`at_desk_only`]; every face without.
-pub fn people_at_lamp(faces: &lamp_msgs::Faces) -> usize {
+pub fn people_at_lamp(faces: &pai_msgs::Faces) -> usize {
     count_at_desk(faces, at_desk_only())
 }
 
 /// [`people_at_lamp`] with the switch given.
-pub fn count_at_desk(faces: &lamp_msgs::Faces, desk_only: bool) -> usize {
+pub fn count_at_desk(faces: &pai_msgs::Faces, desk_only: bool) -> usize {
     at_desk(&faces.faces, desk_only)
         .into_iter()
         .filter(|counted| *counted)
@@ -5105,7 +5105,7 @@ pub fn count_at_desk(faces: &lamp_msgs::Faces, desk_only: bool) -> usize {
 /// For the journal: each face of one look as its box's width and height
 /// and its confidence, counted ones first, then the dropped ones
 /// ([`at_desk`]). Sizes only, no id, no place in the picture.
-pub fn faces_told(faces: &lamp_msgs::Faces, desk_only: bool) -> String {
+pub fn faces_told(faces: &pai_msgs::Faces, desk_only: bool) -> String {
     let counted = at_desk(&faces.faces, desk_only);
     let told = |keep: bool| {
         let sizes: Vec<String> = faces
@@ -5135,7 +5135,7 @@ pub fn faces_told(faces: &lamp_msgs::Faces, desk_only: bool) -> String {
 /// [`at_desk`] does not count: someone far behind the owner talking to the
 /// lamp (the Reviewer-lead's P2 on #4987). Never without `desk_only`, as
 /// every face counts then.
-pub fn speaking_not_at_desk(faces: &lamp_msgs::Faces, desk_only: bool) -> bool {
+pub fn speaking_not_at_desk(faces: &pai_msgs::Faces, desk_only: bool) -> bool {
     at_desk(&faces.faces, desk_only)
         .into_iter()
         .zip(&faces.faces)
@@ -5144,7 +5144,7 @@ pub fn speaking_not_at_desk(faces: &lamp_msgs::Faces, desk_only: bool) -> bool {
                 && face
                     .speaking
                     .as_ref()
-                    .is_some_and(|speaking| speaking.state == lamp_msgs::SpeakingState::Yes)
+                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
         })
 }
 
@@ -5160,12 +5160,12 @@ pub fn faces_worth_telling(told: &str, desk_only: bool) -> bool {
 /// is no unexpired look: for a known face's held gap
 /// ([`crate::memory_scope::FaceCache::replace_seen`]), which holds only when
 /// the eyes looked and saw none.
-pub fn faces_in_view(bus: &lamp_bus::Bus) -> Option<usize> {
-    bus.latest(lamp_msgs::Faces::TOPIC)
+pub fn faces_in_view(bus: &pai_bus::Bus) -> Option<usize> {
+    bus.latest(pai_msgs::Faces::TOPIC)
         .ok()
         .flatten()
         .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<lamp_msgs::Faces>().ok())
+        .and_then(|message| message.parse::<pai_msgs::Faces>().ok())
         .map(|faces| people_at_lamp(&faces))
 }
 
@@ -5291,25 +5291,25 @@ static NEAR_FACES_LATELY: std::sync::Mutex<FacesLately> =
 /// [`most_faces_lately`], on a thread of its own.
 // ponytail: polls `latest`, so a look between two reads can be missed; a
 // bus subscriber if that ever matters.
-pub fn keep_faces_counted(bus: lamp_bus::Bus) {
+pub fn keep_faces_counted(bus: pai_bus::Bus) {
     // Once per process: the by-default name and the connected services
     // both count faces.
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| keep_faces_counted_now(bus));
 }
 
-fn keep_faces_counted_now(bus: lamp_bus::Bus) {
+fn keep_faces_counted_now(bus: pai_bus::Bus) {
     std::thread::spawn(move || {
         loop {
             if let Some((look, faces)) = bus
-                .latest(lamp_msgs::Faces::TOPIC)
+                .latest(pai_msgs::Faces::TOPIC)
                 .ok()
                 .flatten()
                 .filter(|message| !message.expired)
                 .and_then(|message| {
                     let look = (message.header.boot.clone(), message.header.seq);
                     message
-                        .parse::<lamp_msgs::Faces>()
+                        .parse::<pai_msgs::Faces>()
                         .ok()
                         .map(|faces| (look, faces))
                 })
@@ -5414,7 +5414,7 @@ pub fn known_lately(path: &Path) -> Option<String> {
     if age > KNOWN_LATELY {
         return None;
     }
-    lamp_msgs::known::read_known(&text).map(|(name, _)| name.to_owned())
+    pai_msgs::known::read_known(&text).map(|(name, _)| name.to_owned())
 }
 
 /// [`known_now`] for the eyes the environment names.
@@ -7035,11 +7035,11 @@ mod tests {
     /// every face: the far one blocks it.
     #[test]
     fn a_tiny_far_face_counts_for_no_one_but_still_blocks_an_alone_read_back() {
-        let face = |id: &str, width: f32, height: f32, confidence: f32| lamp_msgs::Face {
+        let face = |id: &str, width: f32, height: f32, confidence: f32| pai_msgs::Face {
             ymax: 0.2 + height,
             ..desk_face(id, width, confidence)
         };
-        let look = |faces: Vec<lamp_msgs::Face>| lamp_msgs::Faces { faces };
+        let look = |faces: Vec<pai_msgs::Face>| pai_msgs::Faces { faces };
         let owners = ["Ann".to_owned()];
         let far = look(vec![
             face("f1", 0.07, 0.13, 0.90),
@@ -7093,8 +7093,8 @@ mod tests {
         assert!(!crate::services::alone_in(every.most(at), false));
     }
 
-    fn desk_face(id: &str, width: f32, confidence: f32) -> lamp_msgs::Face {
-        lamp_msgs::Face {
+    fn desk_face(id: &str, width: f32, confidence: f32) -> pai_msgs::Face {
+        pai_msgs::Face {
             pitch: None,
             looking: None,
             id: id.to_owned(),
@@ -7110,8 +7110,8 @@ mod tests {
         }
     }
 
-    fn desk_look(faces: &[(f32, f32)]) -> lamp_msgs::Faces {
-        lamp_msgs::Faces {
+    fn desk_look(faces: &[(f32, f32)]) -> pai_msgs::Faces {
+        pai_msgs::Faces {
             faces: faces
                 .iter()
                 .enumerate()
@@ -7191,9 +7191,9 @@ mod tests {
         // not counted, read speaking holds the name back (the
         // Reviewer-lead's P2 on #4987); the owner speaking, or a far face
         // read still, does not. Off, nothing is dropped, so never.
-        let speaking = |look: &[(f32, f32)], who: usize, state: lamp_msgs::SpeakingState| {
+        let speaking = |look: &[(f32, f32)], who: usize, state: pai_msgs::SpeakingState| {
             let mut faces = desk_look(look);
-            faces.faces[who].speaking = Some(lamp_msgs::Speaking {
+            faces.faces[who].speaking = Some(pai_msgs::Speaking {
                 state,
                 score: 0.05,
                 from: None,
@@ -7203,7 +7203,7 @@ mod tests {
         let guest = speaking(
             &[(0.15, 0.88), (0.07, 0.80)],
             1,
-            lamp_msgs::SpeakingState::Yes,
+            pai_msgs::SpeakingState::Yes,
         );
         assert_eq!(count_at_desk(&guest, true), 1);
         assert!(speaking_not_at_desk(&guest, true));
@@ -7211,13 +7211,13 @@ mod tests {
         let owner_speaking = speaking(
             &[(0.15, 0.88), (0.07, 0.80)],
             0,
-            lamp_msgs::SpeakingState::Yes,
+            pai_msgs::SpeakingState::Yes,
         );
         assert!(!speaking_not_at_desk(&owner_speaking, true));
         let guest_still = speaking(
             &[(0.15, 0.88), (0.07, 0.80)],
             1,
-            lamp_msgs::SpeakingState::No,
+            pai_msgs::SpeakingState::No,
         );
         assert!(!speaking_not_at_desk(&guest_still, true));
         let mut heard = FacesLately::default();
@@ -7260,11 +7260,11 @@ mod tests {
         // lamp-06c1's recording (3 Nov), by height: a same-size face beside
         // the owner (0.93 of their height, the weaker 0.78 sure) is two.
         let by_height = |faces: &[(f32, f32)]| {
-            let look = lamp_msgs::Faces {
+            let look = pai_msgs::Faces {
                 faces: faces
                     .iter()
                     .enumerate()
-                    .map(|(k, (height, confidence))| lamp_msgs::Face {
+                    .map(|(k, (height, confidence))| pai_msgs::Face {
                         ymax: 0.1 + height,
                         ymin: 0.1,
                         ..desk_face(&format!("f{k}"), 0.1, *confidence)
@@ -7280,16 +7280,16 @@ mod tests {
         // moving) never knocks the owner out: unsure, it is dropped; sure,
         // it is never the reference, so the owner still counts.
         let giant = |confidence: f32| {
-            let faces = lamp_msgs::Faces {
+            let faces = pai_msgs::Faces {
                 faces: vec![
-                    lamp_msgs::Face {
+                    pai_msgs::Face {
                         xmin: 0.03,
                         xmax: 0.53,
                         ymin: 0.02,
                         ymax: 0.93,
                         ..desk_face("f10", 0.5, confidence)
                     },
-                    lamp_msgs::Face {
+                    pai_msgs::Face {
                         ymin: 0.5,
                         ymax: 0.67,
                         ..desk_face("f14", 0.10, 0.88)
@@ -8082,10 +8082,10 @@ mod tests {
         seq: u64,
         faces: &[(&str, f32, Option<&str>)],
     ) {
-        let faces = lamp_msgs::Faces {
+        let faces = pai_msgs::Faces {
             faces: faces
                 .iter()
-                .map(|(id, height, follows)| lamp_msgs::Face {
+                .map(|(id, height, follows)| pai_msgs::Face {
                     pitch: None,
                     looking: None,
                     id: (*id).to_owned(),
@@ -8395,7 +8395,7 @@ mod tests {
                 std::fs::write(known_file_of(&socket), format!("{known}\n")).unwrap();
             }
             let line = said_by.map(|face| {
-                let now = lamp_ipc::monotonic_us();
+                let now = pai_ipc::monotonic_us();
                 crate::speaking_faces::LineSeen {
                     request: 7_901_001,
                     known: known.map(|known| (known.to_owned(), "eyes/f1".to_owned())),
@@ -9405,7 +9405,7 @@ mod tests {
         // The walk's own script (`skills/onboarding/skill.toml`): after its
         // read-back (#5532), a spelling only when the name was missed or
         // said to be wrong, once, and the name it spells said back.
-        const SCRIPT: &str = include_str!("../../../skills/onboarding/skill.toml");
+        const SCRIPT: &str = include_str!("../../../../skills/onboarding/skill.toml");
         let who = SCRIPT
             .split("[onboarding.steps.who_you_are]")
             .nth(1)
@@ -9491,7 +9491,7 @@ mod tests {
     /// A is still refused.
     #[test]
     fn the_setup_scripts_own_lines_reach_the_eyes_in_one_call() {
-        const SCRIPT: &str = include_str!("../../../skills/onboarding/skill.toml");
+        const SCRIPT: &str = include_str!("../../../../skills/onboarding/skill.toml");
         let who = SCRIPT
             .split("[onboarding.steps.who_you_are]")
             .nth(1)

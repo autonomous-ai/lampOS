@@ -78,7 +78,7 @@ changed):
 | Asleep | Until woken | Only a slow breath: the head lifts 0.015 rad (10 counts) over 9 s. No clip begins: a bang, talk in the room, the voice listening are not answered by Expression |
 | Stirring | With `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night: its counted name (#4285, see below) | The head rises 0.04 rad (about 26 counts, 2.3 degrees) from its bow over 0.4 s, eased, from the next tick; held while its answer is awaited, 5 s from the last counted name, then back down over 2 s. Its answer begins a full wake from where the stir holds the head |
 | Waking | Its name (with `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `LAMP_REST_THROUGH_SOUNDS=on` in `lamp-expression`, asleep for the night, speaking only, #1672: see below); outside the night, the first face seen | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
-| Energy | Always | One number, 0 to 1 (0.5 in the catalogue): the same moves 0.7 to 1.3 times as large and 1.25 to 0.75 times as long. Where Mood runs, its liveliness (`lamp_msgs::mood_liveliness`, -0.5 to 0.5: its breath's pace laid on that range, 0 when calm and awake) is added to the catalogue's, within 0 to 1: livelier with energy, quieter dozing and asleep, exactly where the breath is quicker or slower (#1670). The breath's period is the lamp's one breath, so it stays with the ring |
+| Energy | Always | One number, 0 to 1 (0.5 in the catalogue): the same moves 0.7 to 1.3 times as large and 1.25 to 0.75 times as long. Where Mood runs, its liveliness (`pai_msgs::mood_liveliness`, -0.5 to 0.5: its breath's pace laid on that range, 0 when calm and awake) is added to the catalogue's, within 0 to 1: livelier with energy, quieter dozing and asleep, exactly where the breath is quicker or slower (#1670). The breath's period is the lamp's one breath, so it stays with the ring |
 
 Since #3748, the ring shows the same asleep
 face as a hand's sleep while Expression says `asleep` in `expression/state`,
@@ -177,7 +177,7 @@ independent touch, reminder, morning-face and Thinking/Speaking wake paths.
 ## Night sleep is a skill
 
 Since #940 the *when* of the night's sleep is the core skill
-[`night-sleep`](../skills/night-sleep/skill.toml), on in every product lamp,
+[`night-sleep`](../../skills/night-sleep/skill.toml), on in every product lamp,
 and the *how* stays here: the bow, the breath, the 4 s settle, the bounds,
 and every reflex that wakes it. The skill holds today's trigger exactly:
 nobody seen for 15 minutes (`present = false`, `for = "15m"`), the voice
@@ -318,7 +318,7 @@ not more life.
 | `schedule/due` | Schedule | Waking, once for each notice that comes due. New to Expression |
 | `controls/touch`, `controls/touch_state` | `--touch` Controls, only with `serve --head-touch` | The head (#711, below) |
 | `voice/mute` | The voice, with `--controls-mute` (head touch on or off: `ControlsOptions::says_mute`, the PM on #9697, 11 Dec); read only with `serve --head-touch` | Sleep from the head, the voice's mute with the reason `sleep` (#711, below) |
-| The local time of day | The live service itself, from the wall clock and `--zone system` (the lamp's own time zone, written at setup) or `--utc-offset-minutes` (420 in Vietnam), at start and every minute | Night. Not a bus topic. `serve` refuses a catalogue with sleep without one. With `--kernel-clock` it is given only while the kernel says the clock is set (`lamp_ipc::clock_synced`, #830): a lamp has no battery clock, and one not set knows no night, so it neither falls asleep nor wakes by a wrong hour; one line says each change. |
+| The local time of day | The live service itself, from the wall clock and `--zone system` (the lamp's own time zone, written at setup) or `--utc-offset-minutes` (420 in Vietnam), at start and every minute | Night. Not a bus topic. `serve` refuses a catalogue with sleep without one. With `--kernel-clock` it is given only while the kernel says the clock is set (`pai_ipc::clock_synced`, #830): a lamp has no battery clock, and one not set knows no night, so it neither falls asleep nor wakes by a wrong hour; one line says each change. |
 
 `--zone system` (or `--zone America/New_York`) takes the zone's offset at
 each moment, so night stays at the same clock hours across a daylight-saving

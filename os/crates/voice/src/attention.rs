@@ -134,11 +134,11 @@ pub fn take_busy(flags: &[String]) -> (bool, &[String]) {
 /// someone else: so the name must be heard as well.
 pub const NEAR_FLAG: &str = "--attention-near";
 /// A name heard at least this surely counts as a call when it is close:
-/// setup's measurement uses the same bar (`lamp_near_call::SCORE`).
-pub const NEAR_SCORE: f32 = lamp_near_call::SCORE;
+/// setup's measurement uses the same bar (`pai_near_call::SCORE`).
+pub const NEAR_SCORE: f32 = pai_near_call::SCORE;
 /// Close: the room microphone this far over its quiet during the request,
 /// unless this home's own bar is used ([`near_rise_db`]).
-pub const NEAR_RISE_DB: f32 = lamp_near_call::DEFAULT_RISE_DB;
+pub const NEAR_RISE_DB: f32 = pai_near_call::DEFAULT_RISE_DB;
 /// How often the file is looked at again: a new measurement is used within
 /// this, with no restart.
 pub const NEAR_READ_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
@@ -186,7 +186,7 @@ impl NearBar {
         }
         let first = self.modified.is_none();
         self.modified = Some(modified);
-        let read = lamp_near_call::read(&self.path);
+        let read = pai_near_call::read(&self.path);
         let bar = read.unwrap_or(NEAR_RISE_DB);
         if first || bar != self.bar {
             eprintln!(
@@ -617,8 +617,8 @@ pub fn take_name(flags: &[String]) -> &[String] {
 
 /// The function itself: silent, so that calling it neither delays the
 /// answer nor adds a word to it.
-pub fn name_tool() -> lamp_gemini::Tool {
-    lamp_gemini::Tool {
+pub fn name_tool() -> pai_gemini::Tool {
+    pai_gemini::Tool {
         name: HEARD_MY_NAME.into(),
         description: format!(
             "Call this every time someone says your name, {}, when speaking to you, \
@@ -4276,24 +4276,24 @@ mod tests {
         let mut bar = NearBar::new(path.clone());
         let at = Instant::now();
         assert_eq!(bar.now(at), NEAR_RISE_DB);
-        let tries = [22.4, 25.0, 23.1].map(|rise_db| lamp_near_call::Try {
+        let tries = [22.4, 25.0, 23.1].map(|rise_db| pai_near_call::Try {
             rise_db,
             score: Some(0.98),
-            heard_by: lamp_near_call::HeardBy::Name,
+            heard_by: pai_near_call::HeardBy::Name,
         });
-        let measured = lamp_near_call::Calibrated::of(tries.to_vec(), 1_760_000_000).unwrap();
-        lamp_near_call::write(&path, &measured).unwrap();
+        let measured = pai_near_call::Calibrated::of(tries.to_vec(), 1_760_000_000).unwrap();
+        pai_near_call::write(&path, &measured).unwrap();
         // Not looked at again within the interval.
         assert_eq!(bar.now(at + Duration::from_secs(1)), NEAR_RISE_DB);
         assert_eq!(bar.now(at + NEAR_READ_EVERY), 19.4);
         assert_eq!(bar.now(at + NEAR_READ_EVERY * 2), 19.4);
         // A bar its tries don't make, then no file: the default again.
-        let edited = lamp_near_call::Calibrated {
+        let edited = pai_near_call::Calibrated {
             near_rise_db: 30.0,
             ..measured
         };
         std::thread::sleep(Duration::from_millis(20));
-        lamp_near_call::write(&path, &edited).unwrap();
+        pai_near_call::write(&path, &edited).unwrap();
         assert_eq!(bar.now(at + NEAR_READ_EVERY * 3), NEAR_RISE_DB);
         std::fs::remove_dir_all(&folder).unwrap();
         assert_eq!(bar.now(at + NEAR_READ_EVERY * 4), NEAR_RISE_DB);

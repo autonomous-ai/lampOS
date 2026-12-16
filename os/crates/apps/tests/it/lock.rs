@@ -1,4 +1,4 @@
-use lamp_apps::lock::{AppsLock, BUSY};
+use pai_apps::lock::{AppsLock, BUSY};
 use std::time::Duration;
 
 #[test]
@@ -19,7 +19,7 @@ fn a_second_holder_waits_then_is_told_busy_and_the_first_release_frees_it() {
 
 #[test]
 fn the_lock_files_are_root_only_and_the_folder_stays_readable() {
-    use lamp_apps::lock::{AppsLock, Running};
+    use pai_apps::lock::{AppsLock, Running};
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state");
@@ -34,7 +34,7 @@ fn the_lock_files_are_root_only_and_the_folder_stays_readable() {
 
 #[test]
 fn a_lock_file_that_is_a_link_is_not_opened() {
-    use lamp_apps::lock::AppsLock;
+    use pai_apps::lock::AppsLock;
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("state");
     std::fs::create_dir_all(&state).unwrap();

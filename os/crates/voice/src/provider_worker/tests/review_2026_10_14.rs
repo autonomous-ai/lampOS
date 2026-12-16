@@ -30,7 +30,7 @@
 //! (`now - ago_ms`, `crate::bus_out`), so another test's worker, on the host
 //! clock, still reads it as four seconds old.
 use super::*;
-use lamp_msgs::{NameHeard, TurnVerdict, VoiceTurn};
+use pai_msgs::{NameHeard, TurnVerdict, VoiceTurn};
 use std::sync::atomic::AtomicBool;
 
 /// How old a hearing is when it is said: see the module's notes.
@@ -86,7 +86,7 @@ async fn name_heard(rig: &mut LiveRig, root: &Path, began_us: u64) {
         rig.publish();
         rig.tick(Duration::from_millis(5)).await;
     }
-    let mut says = lamp_bus::Bus::new(root)
+    let mut says = pai_bus::Bus::new(root)
         .unwrap()
         .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
         .unwrap();
@@ -446,7 +446,7 @@ impl Drop for Turns {
 }
 
 fn turns(root: &Root) -> Turns {
-    let mut subscriber = lamp_bus::Bus::new(&root.0)
+    let mut subscriber = pai_bus::Bus::new(&root.0)
         .unwrap()
         .subscribe(VoiceTurn::TOPIC, "test")
         .unwrap();
@@ -660,9 +660,9 @@ impl DeclineMusic {
                     .unwrap();
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap();
                 assert_eq!(call["name"], "play_relaxing_music");
-                let context: lamp_msgs::RequestedAudioContext =
+                let context: pai_msgs::RequestedAudioContext =
                     serde_json::from_value(call["requested_audio_context"].clone()).unwrap();
-                let offer = lamp_msgs::RequestedAudioOffer {
+                let offer = pai_msgs::RequestedAudioOffer {
                     skills_boot: "skills-test".into(),
                     definition_generation: 2,
                     offer_id: 3,
@@ -671,9 +671,9 @@ impl DeclineMusic {
                     sha256: "a".repeat(64),
                     frames: 24_000,
                     issued_us: context.issued_us,
-                    start_before_us: context.issued_us + lamp_msgs::REQUESTED_AUDIO_START_US,
+                    start_before_us: context.issued_us + pai_msgs::REQUESTED_AUDIO_START_US,
                     finish_before_us: context.issued_us
-                        + lamp_msgs::REQUESTED_AUDIO_START_US
+                        + pai_msgs::REQUESTED_AUDIO_START_US
                         + 1_000_000,
                     context,
                 };
@@ -852,11 +852,11 @@ async fn an_accepted_decline_does_not_release_a_parked_music_call() {
     for wrapped in [false, true] {
         let mut skills = DeclineMusic::new();
         let policy_root = skills.home.path.join("policy");
-        let mut decisions = lamp_bus::Bus::new(&policy_root)
+        let mut decisions = pai_bus::Bus::new(&policy_root)
             .unwrap()
             .publisher_declared(
-                lamp_msgs::Decision::TOPIC,
-                &lamp_msgs::Decision::declaration(),
+                pai_msgs::Decision::TOPIC,
+                &pai_msgs::Decision::declaration(),
                 "policy",
             )
             .unwrap();
@@ -979,7 +979,7 @@ async fn a_music_action_before_decline_keeps_its_single_offer_and_confirmation()
 /// withdrawal of report consent still reaches the reports owner once.
 #[tokio::test]
 async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech() {
-    use lamp_msgs::{ReportsRequest, ReportsState};
+    use pai_msgs::{ReportsRequest, ReportsState};
 
     // ReportsStop reads LAMP_BUS_ROOT rather than the worker's BUS_ROOT test
     // hook. Set it only on a child test process: changing the environment in
@@ -996,7 +996,7 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
                 "--test-threads=1",
             ])
             .env(CHILD, &home.path)
-            .env(lamp_bus::ROOT_VARIABLE, &home.path)
+            .env(pai_bus::ROOT_VARIABLE, &home.path)
             .output()
             .unwrap();
         let _ = std::fs::remove_dir_all(&home.path);
@@ -1014,13 +1014,13 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
     }
 
     assert_eq!(
-        std::env::var_os(lamp_bus::ROOT_VARIABLE),
+        std::env::var_os(pai_bus::ROOT_VARIABLE),
         std::env::var_os(CHILD),
         "the ReportsStop route must use only this test's private bus"
     );
     let _turn = one_at_a_time().await;
     let root = Root::new();
-    let bus = lamp_bus::Bus::from_environment().unwrap();
+    let bus = pai_bus::Bus::from_environment().unwrap();
     // The fake owner has no uploader, settings writer or network client. It
     // receives the actual production bus request and publishes only a state.
     let mut requests = bus
@@ -1146,7 +1146,7 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
 /// without the switch.
 #[tokio::test(start_paused = true)]
 async fn with_name_or_follow_up_two_faces_make_the_room_busy_and_a_face_alone_is_held() {
-    use lamp_msgs::{Face, Faces};
+    use pai_msgs::{Face, Faces};
     use std::sync::atomic::Ordering::Relaxed;
     let _clock = logical_clock();
     let _turn = one_at_a_time().await;
@@ -1169,7 +1169,7 @@ async fn with_name_or_follow_up_two_faces_make_the_room_busy_and_a_face_alone_is
         speaking: None,
         follows: None,
     };
-    let mut eyes = lamp_bus::Bus::new(&root.0)
+    let mut eyes = pai_bus::Bus::new(&root.0)
         .unwrap()
         .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
         .unwrap();
@@ -1231,7 +1231,7 @@ async fn with_name_or_follow_up_two_faces_make_the_room_busy_and_a_face_alone_is
 /// not made busy.
 #[tokio::test(start_paused = true)]
 async fn with_name_or_follow_up_another_voice_makes_the_room_busy_before_its_own_verdict() {
-    use lamp_msgs::{Face, Faces};
+    use pai_msgs::{Face, Faces};
     use std::sync::atomic::Ordering::Relaxed;
     let _clock = logical_clock();
     let _turn = one_at_a_time().await;
@@ -1239,7 +1239,7 @@ async fn with_name_or_follow_up_another_voice_makes_the_room_busy_before_its_own
     // are gone (`root`, dropped first).
     let _one = super::one_thread();
     let root = Root::new();
-    let mut eyes = lamp_bus::Bus::new(&root.0)
+    let mut eyes = pai_bus::Bus::new(&root.0)
         .unwrap()
         .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
         .unwrap();

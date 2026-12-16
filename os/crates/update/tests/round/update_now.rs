@@ -3,7 +3,7 @@
 //! 10 s) and switches, talking or not; a round it asked from the start
 //! waits for no 45 s of quiet. Everything after the switch is as any round.
 use super::*;
-use lamp_update::update_now::NowAsk;
+use pai_update::update_now::NowAsk;
 
 /// The round's side of an Update now, heard once from `from` on (the
 /// lamp's clock in ms), keeping what the round said of it.
@@ -91,8 +91,8 @@ fn update_now_takes_over_a_wait_for_quiet_and_switches_within_ten_seconds_while_
     assert_eq!(
         asks.waiting,
         [
-            Some(lamp_msgs::UpdateRound::WAITING_QUIET),
-            Some(lamp_msgs::UpdateRound::WAITING_GIVE_WAY),
+            Some(pai_msgs::UpdateRound::WAITING_QUIET),
+            Some(pai_msgs::UpdateRound::WAITING_GIVE_WAY),
             None,
             None,
         ]

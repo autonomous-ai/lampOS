@@ -46,7 +46,7 @@ pub const ENVIRONMENT: &str = "LAMP_SKILL_UPLOAD";
 pub const FROM: &str = "upload:";
 /// `lamp-skills`' folder, core and installable skills side by side.
 pub const SKILLS_FOLDER: &str = "/var/lib/lampOS/skills";
-/// Skills pushed from a computer (`lamp_skills::PUSHED_DIR`).
+/// Skills pushed from a computer (`pai_skills::PUSHED_DIR`).
 pub const PUSHED_FOLDER: &str = "/var/lib/lampOS/skills-dev";
 /// The most of a written skill's note: the file's text, the model's
 /// instruction. The say service refuses longer words at every call, so a
@@ -147,7 +147,7 @@ fn toml_string(text: &str) -> String {
 }
 
 /// The manage helper's own wait for the skills' lock before an install
-/// (`lamp_skills::package::ASKED_LOCK_WAIT`, held equal by a test there).
+/// (`pai_skills::package::ASKED_LOCK_WAIT`, held equal by a test there).
 pub const HELPER_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
 
 /// How long a kept skill the helper may still put on holds its name, from

@@ -236,9 +236,9 @@ resources.
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace --no-fail-fast
-cargo test --locked -p lamp-voice --lib pilot_faults
-cargo test --locked -p lamp-voice --lib pilot_faults::stalled -- --nocapture --test-threads=1
-cargo test --locked -p lamp-voice --lib
+cargo test --locked -p pai-voice --lib pilot_faults
+cargo test --locked -p pai-voice --lib pilot_faults::stalled -- --nocapture --test-threads=1
+cargo test --locked -p pai-voice --lib
 ```
 
 | Commit, host | Result |
@@ -259,8 +259,8 @@ Earlier failures, all retained: FL1 (2), FL2 (1) and O1 (1), above. The
 Main integrated only the reviewed four-file subset from `4505ccbe`, on
 `6bf2a17b2`, with production code unchanged from `33a86363`. The source-only
 composition passed `cargo fmt --all -- --check`,
-`cargo clippy --locked --offline -p lamp-voice --all-targets -- -D warnings`,
-and `cargo test --locked --offline -p lamp-voice --lib -- --test-threads=1`: 507
+`cargo clippy --locked --offline -p pai-voice --all-targets -- -D warnings`,
+and `cargo test --locked --offline -p pai-voice --lib -- --test-threads=1`: 507
 passed, zero failed, four existing ignored. Independent review verified R2's
 required revocation and installing-stall assertions, plus the Duplex controls.
 The partial-write fixture sends half a chunk but does not independently assert
@@ -309,7 +309,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   2026-10-17 this held only for the scripted microphone: the check looked for
   a failed call named `open`, the scripted device's name for it, while ALSA
   names it `snd_pcm_open`, so on a lamp a busy microphone still ended the
-  worker. Both now name it `lamp_audio::device::OPEN_CALL` (ALSA's), and a
+  worker. Both now name it `pai_audio::device::OPEN_CALL` (ALSA's), and a
   test checks that name against ALSA itself (`capture_linux.rs`). A busy
   microphone is now tried every 50 ms, not on every 2 ms tick.
 - **The microphone off USB at start.** On lamp-4ace on 2026-10-17 the voice
@@ -768,7 +768,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   `ROOM_WAIT` (250 ms, 1.05 s with patient writes) plus 100 ms old
   (`check_retained`), the parent's sends fail once the socket's buffer is
   full, and audio more than 2.5 s from its capture
-  (`lamp_gemini::MAX_INPUT_AGE`) ends the worker as stale. A run of late
+  (`pai_gemini::MAX_INPUT_AGE`) ends the worker as stale. A run of late
   messages is said as it ends, `on time again`, `ended by an error` or
   `closed` with the channel, with its count and its oldest, and its first
   line names the bound it failed, the receiver's held-up time included (the
@@ -1081,15 +1081,15 @@ journal is gone, and both need a second power cut with this build to see.
 ## A late SPI write to the ring (#911)
 
 The ring's writer measures each SPI frame write against a 10 ms budget
-(`lamp_ring::WRITE_BUDGET_US`). On lamp-4ace the SD/MMC host re-tunes about
+(`pai_ring::WRITE_BUDGET_US`). On lamp-4ace the SD/MMC host re-tunes about
 once an hour and holds the bus for about 0.3 s; one write then returns after
 11 to 15 ms, and until #911 that one late write latched the ring's fault and
 left it dark until the voice restarted. A write that returns late did put its
 frame on the strip, so it now counts as a late frame: the ring goes on, and the
 voice's journal says it once ("an SPI write came back over its 10000 us
 budget; the frame was kept"). Only writes that stay late for
-`lamp_ring::LATE_RUN_US` (2 s) in a row are the fault they were before, with
+`pai_ring::LATE_RUN_US` (2 s) in a row are the fault they were before, with
 the same blank and the same report. "In a row" means
-back to back: an on-time write, or more than `lamp_ring::LATE_GAP_US` (100 ms)
+back to back: an on-time write, or more than `pai_ring::LATE_GAP_US` (100 ms)
 with no write (a held cue or a dark ring), ends the run, so a late write after
 such a pause is one late frame again.

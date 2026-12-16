@@ -94,12 +94,12 @@ pub const MOST_SAMPLES: usize = RATE * 3;
 /// worse than the first 3 s, and the first 1.5 s took 6 of 37 same-voice
 /// pairs for two (`docs/verification/same-voice-early-20261018`).
 pub const ASKED_AT: usize =
-    LEAST_SAMPLES + crate::activity::PRE_ROLL_BLOCKS * lamp_audio::CAPTURE_SAMPLES;
+    LEAST_SAMPLES + crate::activity::PRE_ROLL_BLOCKS * pai_audio::CAPTURE_SAMPLES;
 const _: () = assert!(ASKED_AT <= MOST_SAMPLES);
 /// The pre-roll each line's clip begins with, sound from before its speech
 /// began ([`ASKED_AT`]): not speech of the line, so not counted in how much
 /// speech a print was made from ([`Voices::usable_speech`]).
-pub const PRE_ROLL_SAMPLES: usize = crate::activity::PRE_ROLL_BLOCKS * lamp_audio::CAPTURE_SAMPLES;
+pub const PRE_ROLL_SAMPLES: usize = crate::activity::PRE_ROLL_BLOCKS * pai_audio::CAPTURE_SAMPLES;
 /// Two prints with a cosine under this are taken for two voices, the one
 /// bar for every rule that reads a voice: the conversation's own check
 /// (#829). Two bars for
@@ -268,7 +268,7 @@ pub fn take(flags: &[String]) -> io::Result<(Option<PathBuf>, &[String])> {
     }
 }
 
-/// The cosine between two prints, as `lamp_same_voice::cosine` takes it
+/// The cosine between two prints, as `pai_same_voice::cosine` takes it
 /// (the voice does not link the model's runtime): summed in f64, and none
 /// where it is not defined.
 pub fn cosine(a: &[f32], b: &[f32]) -> Option<f32> {

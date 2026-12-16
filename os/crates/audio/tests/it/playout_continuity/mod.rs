@@ -12,7 +12,7 @@
 //! acoustic. Every figure for the continuity start is a replay of recorded
 //! supply. None is a measurement of a device. See
 //! `docs/playout-continuity.md`.
-use lamp_audio::playout::{Continuity, Opened, OpenedBy, START_HORIZON_US, StartGate};
+use pai_audio::playout::{Continuity, Opened, OpenedBy, START_HORIZON_US, StartGate};
 use std::collections::VecDeque;
 
 const BLOCK: usize = 240;

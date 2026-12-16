@@ -946,7 +946,7 @@ impl Ruled {
     /// The second read of the segment begun at `segment_us` ended as `read`.
     /// One already given up as late stays late.
     pub fn back(&mut self, segment_us: u64, read: Read) {
-        self.back_at(segment_us, read, lamp_ipc::monotonic_us());
+        self.back_at(segment_us, read, pai_ipc::monotonic_us());
     }
 
     /// [`Self::back`], come back at `now_us` on the steps' clock.

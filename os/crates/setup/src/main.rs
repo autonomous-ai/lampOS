@@ -1,9 +1,9 @@
 //! `lamp-setup`: a lamp's first boot and its way back there (#806).
 mod helper_service;
 
-use lamp_bus::Bus;
-use lamp_msgs::TouchEvent;
-use lamp_setup::{
+use pai_bus::Bus;
+use pai_msgs::TouchEvent;
+use pai_setup::{
     light::Light,
     reset::{self, Effects, Plan, System},
     serve::Status,
@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const NAME: &str = lamp_setup::SUBSCRIBER;
+const NAME: &str = pai_setup::SUBSCRIBER;
 
 const USAGE: &str = "\
 usage: lamp-setup COMMAND [OPTIONS]
@@ -244,14 +244,13 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
         return forget_dry_run(&command, given);
     }
     if command == "kit" {
-        return match lamp_setup::kit::parse(&given.collect::<Vec<_>>())? {
-            lamp_setup::kit::Request::Check => Ok(lamp_update::developer::on()),
-            lamp_setup::kit::Request::Change(on) => {
-                let paths = lamp_update::developer::Paths::under(Path::new("/"));
-                let records = lamp_update::records::Records::new(PathBuf::from(
-                    lamp_update::install::RECORDS,
-                ));
-                lamp_setup::kit::change(on, &paths, &records, &mut lamp_setup::change::Systemctl)?;
+        return match pai_setup::kit::parse(&given.collect::<Vec<_>>())? {
+            pai_setup::kit::Request::Check => Ok(pai_update::developer::on()),
+            pai_setup::kit::Request::Change(on) => {
+                let paths = pai_update::developer::Paths::under(Path::new("/"));
+                let records =
+                    pai_update::records::Records::new(PathBuf::from(pai_update::install::RECORDS));
+                pai_setup::kit::change(on, &paths, &records, &mut pai_setup::change::Systemctl)?;
                 println!("kit {}", if on { "on" } else { "off" });
                 Ok(true)
             }
@@ -291,12 +290,12 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
             );
             return Ok(true);
         }
-        let mut host = lamp_setup::wifi_change::ImageRejoin::new();
-        let restored = lamp_setup::wifi_change::restore(&mut host, !boot);
+        let mut host = pai_setup::wifi_change::ImageRejoin::new();
+        let restored = pai_setup::wifi_change::restore(&mut host, !boot);
         eprintln!("lamp-setup: wifi-restore: {restored:?}");
         return Ok(matches!(
             restored,
-            lamp_setup::wifi_change::Restored::Put | lamp_setup::wifi_change::Restored::Nothing
+            pai_setup::wifi_change::Restored::Put | pai_setup::wifi_change::Restored::Nothing
         ));
     }
     let (mut options, enabled) = options(given)?;
@@ -393,12 +392,12 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
             let mut start = start_shutdown_asked;
             let mut running = shutdown_running;
             let mut open_setup = ask_for_setup;
-            let watched = lamp_setup::watch(
+            let watched = pai_setup::watch(
                 &mut touch,
                 &clock,
                 enabled,
                 until,
-                lamp_ipc::monotonic_us,
+                pai_ipc::monotonic_us,
                 |line| eprintln!("lamp-setup: {line}"),
                 shutdown_watch(&mut requests, &mut start, &mut running),
                 setup_press(&mut open_setup),
@@ -422,11 +421,11 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
                 return Ok(true);
             }
             // The line first, while the voice still runs (#5929).
-            let socket = lamp_setup::wifi_change::SayService::product().socket;
+            let socket = pai_setup::wifi_change::SayService::product().socket;
             let steps = reset::said_then_reset(
                 &plan,
                 &mut System,
-                |line, within| lamp_setup::shutdown::say_through(&socket, line, within),
+                |line, within| pai_setup::shutdown::say_through(&socket, line, within),
                 |line| eprintln!("lamp-setup: reset: {line}"),
             )?;
             println!("{}", serde_json::json!({"enabled": true, "steps": steps}));
@@ -473,7 +472,7 @@ struct Recovering {
 impl Recovering {
     /// Opens the hotspot and serves setup's page, as `serve` does, with
     /// the marker kept and no light (the ring is the voice's).
-    fn open(config: &lamp_setup::serve::Config) -> Self {
+    fn open(config: &pai_setup::serve::Config) -> Self {
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let status = Arc::new(Mutex::new(Status::new(String::new())));
         let serving = std::thread::spawn({
@@ -499,7 +498,7 @@ impl Recovering {
 
     /// A setup run in progress on the page: never cut by a retry.
     fn running(&self) -> bool {
-        self.status.lock().unwrap().phase == lamp_setup::serve::Phase::Connecting
+        self.status.lock().unwrap().phase == pai_setup::serve::Phase::Connecting
     }
 
     /// Setup runs on its page since it opened: one more is a setup step
@@ -517,9 +516,9 @@ impl Recovering {
 /// `recover` (#3020): a set-up lamp whose saved network is gone opens
 /// its station started again and again, and setup's hotspot only when the
 /// person asks. One look every 5 s.
-fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_setup::recover::{Act, Recovery, Seen};
-    use lamp_setup::wifi::{Host, ImageHost};
+fn recover(config: pai_setup::serve::Config) -> Result<bool, Box<dyn std::error::Error>> {
+    use pai_setup::recover::{Act, Recovery, Seen};
+    use pai_setup::wifi::{Host, ImageHost};
     // First of all (docs/setup.md, "Setting the Wi-Fi again"): the reset
     // pinhole's short press is asked of this process by `ASK_SIGNAL`, whose
     // own action would end it; taken from here on, and read in the loop.
@@ -542,11 +541,11 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
     };
     // First (#4863): a lamp left a hotspot, by a power cut above all, has no
     // client network.
-    match lamp_setup::recover::at_start(
+    match pai_setup::recover::at_start(
         &mut ImageHost::new(),
         std::path::Path::new("/"),
         &config.marker,
-        &lamp_setup::wifi_change::ImageRejoin::new().previous,
+        &pai_setup::wifi_change::ImageRejoin::new().previous,
         setup_active,
     ) {
         Some(Ok(())) => {
@@ -584,7 +583,7 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
                 open.close();
                 // Stopped, a shutdown too (#4863): device-ap-mode's changes
                 // outlive a boot, so the station comes back now.
-                match lamp_setup::recover::closed(&mut ImageHost::new(), &config.marker) {
+                match pai_setup::recover::closed(&mut ImageHost::new(), &config.marker) {
                     Some(Ok(())) => {
                         eprintln!("lamp-setup: recover: the hotspot closed: back to the station")
                     }
@@ -608,18 +607,16 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         }
         let mut host = ImageHost::new();
         let online =
-            lamp_setup::serve::station_ip(&config.interface, &config.hotspot_address).is_some();
+            pai_setup::serve::station_ip(&config.interface, &config.hotspot_address).is_some();
         let seen = Seen {
             online,
             associated: !online && host.wpa_state() == "COMPLETED",
             busy: open.as_ref().is_some_and(Recovering::running)
                 || setup_active()
-                || lamp_setup::wifi_change::ImageRejoin::new()
-                    .previous
-                    .exists(),
+                || pai_setup::wifi_change::ImageRejoin::new().previous.exists(),
             run: open.as_ref().map_or(0, Recovering::runs),
             phones: if open.is_some() {
-                lamp_setup::serve::phones(&config.interface)
+                pai_setup::serve::phones(&config.interface)
             } else {
                 Some(0)
             },
@@ -639,7 +636,7 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         if policy.dropped_stale() {
             eprintln!(
                 "lamp-setup: recover: a setup run took no step for {} min: it holds the saved network's retry no more ({} phone(s) on the hotspot)",
-                lamp_setup::recover::PHONE_HOLDS_MS / 60_000,
+                pai_setup::recover::PHONE_HOLDS_MS / 60_000,
                 seen.phones
                     .map_or_else(|| "uncounted".to_owned(), |phones| phones.to_string())
             );
@@ -647,13 +644,13 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         let say_line = policy.says_line(act, now_ms);
         // Neither open nor retried from: its line no longer stands (#5550).
         if !policy.recovering() {
-            let _ = std::fs::remove_file(lamp_setup::recover::TOLD_FILE);
+            let _ = std::fs::remove_file(pai_setup::recover::TOLD_FILE);
         }
         match act {
             Some(Act::OpenHotspot) => {
                 eprintln!(
                     "lamp-setup: recover: off every known network for {} s and not joining one: opening setup's hotspot",
-                    lamp_setup::recover::LOSS_GRACE_MS / 1000
+                    pai_setup::recover::LOSS_GRACE_MS / 1000
                 );
                 if let Some(open) = open.take() {
                     open.close();
@@ -691,13 +688,11 @@ fn recover(config: lamp_setup::serve::Config) -> Result<bool, Box<dyn std::error
         // After the hotspot opened: its first line, or one not played asked
         // again at a later look (#5550).
         if say_line {
-            lamp_setup::recover::say_line(
+            pai_setup::recover::say_line(
                 &mut policy,
                 now_ms,
-                Path::new(lamp_setup::recover::TOLD_FILE),
-                |recording| {
-                    lamp_setup::wifi_change::SayService::product().play_recording(recording)
-                },
+                Path::new(pai_setup::recover::TOLD_FILE),
+                |recording| pai_setup::wifi_change::SayService::product().play_recording(recording),
             );
         }
         if was && !policy.recovering() {
@@ -721,7 +716,7 @@ fn change(
     given: impl Iterator<Item = String>,
     service: bool,
 ) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_setup::change;
+    use pai_setup::change;
     use std::io::{BufRead, Write};
     let (mut options, enabled) = options(given)?;
     let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
@@ -737,16 +732,16 @@ fn change(
     // for the unplug's turn-off alone (#5747), and lamp-voice for the
     // language or the voice asked out loud alone: any other peer is refused
     // before its line is read.
-    let not_the_cloud = lamp_setup::keys::socket_peer_refused();
-    let turn_off_only = not_the_cloud && lamp_setup::keys::peer_is_turn_off_asker();
-    let voice_only = not_the_cloud && !turn_off_only && lamp_setup::keys::peer_is_voice_asker();
+    let not_the_cloud = pai_setup::keys::socket_peer_refused();
+    let turn_off_only = not_the_cloud && pai_setup::keys::peer_is_turn_off_asker();
+    let voice_only = not_the_cloud && !turn_off_only && pai_setup::keys::peer_is_voice_asker();
     if not_the_cloud && !turn_off_only && !voice_only {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
         eprintln!(
             "lamp-setup: change refused: the peer is not {}",
-            lamp_setup::keys::ASKER_UNIT
+            pai_setup::keys::ASKER_UNIT
         );
         return Ok(true);
     }
@@ -761,7 +756,7 @@ fn change(
         out.flush()?;
         eprintln!(
             "lamp-setup: change refused: {} may ask the turn-off only",
-            lamp_setup::keys::TURN_OFF_UNIT
+            pai_setup::keys::TURN_OFF_UNIT
         );
         return Ok(true);
     }
@@ -771,7 +766,7 @@ fn change(
         out.flush()?;
         eprintln!(
             "lamp-setup: change refused: {} may ask the language or the voice only",
-            lamp_setup::keys::VOICE_UNIT
+            pai_setup::keys::VOICE_UNIT
         );
         return Ok(true);
     }
@@ -780,16 +775,16 @@ fn change(
     // cgroup, whatever else connects to the socket.
     if change::privacy_light_refused(
         &line,
-        lamp_setup::keys::stdin_is_socket(),
-        lamp_setup::keys::socket_peer().as_ref(),
-        lamp_ipc::caller::uid_named(change::PRIVACY_LIGHT_ASKER_USER),
+        pai_setup::keys::stdin_is_socket(),
+        pai_setup::keys::socket_peer().as_ref(),
+        pai_ipc::caller::uid_named(change::PRIVACY_LIGHT_ASKER_USER),
     ) {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
         eprintln!(
             "lamp-setup: change refused: the privacy light is {}'s alone",
-            lamp_setup::keys::ASKER_UNIT
+            pai_setup::keys::ASKER_UNIT
         );
         return Ok(true);
     }
@@ -804,13 +799,13 @@ fn change(
 
 fn apply_change(
     line: String,
-    config: lamp_setup::serve::Config,
+    config: pai_setup::serve::Config,
     enabled: bool,
     bus_root: Option<String>,
     send: impl FnOnce(&serde_json::Value) -> io::Result<()>,
 ) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_setup::change;
-    let records = lamp_update::records::Records::new(PathBuf::from(lamp_update::install::RECORDS));
+    use pai_setup::change;
+    let records = pai_update::records::Records::new(PathBuf::from(pai_update::install::RECORDS));
     if let Some((power, reply, lock)) = change::power(&line, enabled, &records) {
         send(&reply)?;
         eprintln!("lamp-setup: change: {power:?} asked: {reply}");
@@ -952,9 +947,9 @@ fn apply_change(
     // A new language (#4473): the voice reads it at start, so it restarts
     // once it rests between turns, as the app's restart waits.
     if done.restart_voice {
-        let said = change::when_rested(&mut ears, lamp_setup::keys::VOICE_UNIT, || {
+        let said = change::when_rested(&mut ears, pai_setup::keys::VOICE_UNIT, || {
             match std::process::Command::new("/usr/bin/systemctl")
-                .args(["try-restart", lamp_setup::keys::VOICE_UNIT])
+                .args(["try-restart", pai_setup::keys::VOICE_UNIT])
                 .status()
             {
                 Ok(status) if status.success() => Ok(()),
@@ -970,7 +965,7 @@ fn apply_change(
     match change::quiet_and_unlocked(
         &mut ears,
         &records,
-        lamp_update::quiet::QUIET,
+        pai_update::quiet::QUIET,
         change::QUIET_MOST,
     ) {
         Ok(_held) => {
@@ -1003,7 +998,7 @@ fn apply_change(
 /// socket systemd hands over as standard input and output
 /// (`lamp-setup-keys@.service`, #2094).
 fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_setup::{change, keys};
+    use pai_setup::{change, keys};
     use std::io::{BufRead, Write};
     let (mut options, enabled) = options(given)?;
     let folder = PathBuf::from(
@@ -1028,7 +1023,7 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
         out.flush()?;
         eprintln!(
             "lamp-setup: keys refused: the peer is not {}",
-            lamp_setup::keys::ASKER_UNIT
+            pai_setup::keys::ASKER_UNIT
         );
         return Ok(true);
     }
@@ -1086,7 +1081,7 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
     // 1 s of quiet, no turn in flight (#8710), and no update at work, held
     // to the end: a round puts its build back when the voice it restarted
     // changes process in its watch.
-    let records = lamp_update::records::Records::new(PathBuf::from(lamp_update::install::RECORDS));
+    let records = pai_update::records::Records::new(PathBuf::from(pai_update::install::RECORDS));
     for line in keys::settle_restarts_within(
         published,
         &owed_file,
@@ -1107,7 +1102,7 @@ const NOT_THE_CLOUD: &str = "only the app's link may change the lamp's settings"
 /// `wifi`: one Wi-Fi change from `lamp-cloud`, on the socket systemd hands
 /// over as standard input and output (`lamp-setup-wifi@.service`).
 fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_setup::wifi_change;
+    use pai_setup::wifi_change;
     use std::io::{BufRead, Write};
     let (mut options, enabled) = options(given)?;
     let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
@@ -1117,13 +1112,13 @@ fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std:
     let config = serve_config(&config_path)?;
     // Only lamp-cloud may ask on the socket, and so confirm, as for the
     // keys: any other peer is refused before its line is read.
-    if lamp_setup::keys::socket_peer_refused() {
+    if pai_setup::keys::socket_peer_refused() {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
         out.flush()?;
         eprintln!(
             "lamp-setup: wifi refused: the peer is not {}",
-            lamp_setup::keys::ASKER_UNIT
+            pai_setup::keys::ASKER_UNIT
         );
         return Ok(true);
     }
@@ -1145,9 +1140,9 @@ fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std:
     if let Some((changed, broker)) = &answered.changed {
         let mut mouth = wifi_change::SayService::product();
         let hotspot = wifi_change::left_to_hotspot(
-            Path::new(lamp_setup::recover::ON_FILE),
+            Path::new(pai_setup::recover::ON_FILE),
             &host.previous,
-            Path::new(lamp_setup::recover::TOLD_FILE),
+            Path::new(pai_setup::recover::TOLD_FILE),
         );
         if hotspot.is_some() && matches!(changed, wifi_change::Changed::NotBack { .. }) {
             eprintln!(
@@ -1199,17 +1194,17 @@ fn watch_refused(
 ) -> Result<bool, Box<dyn std::error::Error>> {
     let (bus, clock, until) = watch_options(&mut options)?;
     let mut touch = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
-    let mouth = lamp_setup::wifi_change::SayService::product();
+    let mouth = pai_setup::wifi_change::SayService::product();
     let mut requests = shutdown_requests(&bus)?;
     let mut start = start_shutdown_asked;
     let mut running = shutdown_running;
     let mut open_setup = ask_for_setup;
-    let watched = lamp_setup::watch_refused(
+    let watched = pai_setup::watch_refused(
         &mut touch,
         &clock,
         enabled,
         until,
-        lamp_ipc::monotonic_us,
+        pai_ipc::monotonic_us,
         |line| eprintln!("lamp-setup: {line}"),
         shutdown_watch(&mut requests, &mut start, &mut running),
         setup_press(&mut open_setup),
@@ -1243,11 +1238,11 @@ fn start_reset(plan: &Plan, plan_path: &Path) -> io::Result<()> {
 }
 
 /// The watcher's subscription to the requests to turn the lamp off (#3697).
-fn shutdown_requests(bus: &Bus) -> io::Result<lamp_bus::Subscriber> {
+fn shutdown_requests(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(
-        lamp_msgs::ShutdownRequest::TOPIC,
+        pai_msgs::ShutdownRequest::TOPIC,
         NAME,
-        lamp_msgs::ShutdownRequest::TYPE,
+        pai_msgs::ShutdownRequest::TYPE,
     )
 }
 
@@ -1255,13 +1250,13 @@ fn shutdown_requests(bus: &Bus) -> io::Result<lamp_bus::Subscriber> {
 /// only with `LAMP_SHUTDOWN` on in this process's environment; off, a valid
 /// request is only logged.
 fn shutdown_watch<'a>(
-    requests: &'a mut lamp_bus::Subscriber,
+    requests: &'a mut pai_bus::Subscriber,
     start: &'a mut dyn FnMut() -> io::Result<()>,
     running: &'a mut dyn FnMut() -> bool,
-) -> lamp_setup::Shutdown<'a> {
-    Some(lamp_setup::ShutdownWatch {
+) -> pai_setup::Shutdown<'a> {
+    Some(pai_setup::ShutdownWatch {
         requests,
-        start: lamp_msgs::shutdown_switched_on().then_some(start),
+        start: pai_msgs::shutdown_switched_on().then_some(start),
         running,
     })
 }
@@ -1269,32 +1264,29 @@ fn shutdown_watch<'a>(
 /// The watcher's part in the reset pinhole's short press (docs/setup.md,
 /// "Setting the Wi-Fi again"): `open` only with `LAMP_RESET_OPENS_SETUP` on
 /// in this process's environment; off, a valid press is only logged.
-fn setup_press<'a>(open: &'a mut dyn FnMut() -> io::Result<()>) -> lamp_setup::SetupPress<'a> {
-    lamp_msgs::setup_press_switched_on().then_some(open)
+fn setup_press<'a>(open: &'a mut dyn FnMut() -> io::Result<()>) -> pai_setup::SetupPress<'a> {
+    pai_msgs::setup_press_switched_on().then_some(open)
 }
 
 /// The press, accepted: `lamp-setup recover`, which owns the hotspot on a
-/// set-up lamp, is asked to open it ([`lamp_setup::recover::ask_argv`]),
-/// then [`lamp_msgs::SETUP_OPENED`] is said from the voice's speech cache
+/// set-up lamp, is asked to open it ([`pai_setup::recover::ask_argv`]),
+/// then [`pai_msgs::SETUP_OPENED`] is said from the voice's speech cache
 /// within [`SETUP_OPENED_WITHIN`], as the factory reset says its line: the
 /// person hears that the press took. Said or not, the hotspot is asked.
 fn ask_for_setup() -> io::Result<()> {
-    let asked = System.run(&lamp_setup::recover::ask_argv());
+    let asked = System.run(&pai_setup::recover::ask_argv());
     if asked.is_ok() {
-        let socket = lamp_setup::wifi_change::SayService::product().socket;
-        match lamp_setup::shutdown::say_through(
-            &socket,
-            lamp_msgs::SETUP_OPENED,
-            SETUP_OPENED_WITHIN,
-        ) {
-            Ok(()) => eprintln!("lamp-setup: said: {}", lamp_msgs::SETUP_OPENED),
+        let socket = pai_setup::wifi_change::SayService::product().socket;
+        match pai_setup::shutdown::say_through(&socket, pai_msgs::SETUP_OPENED, SETUP_OPENED_WITHIN)
+        {
+            Ok(()) => eprintln!("lamp-setup: said: {}", pai_msgs::SETUP_OPENED),
             Err(why) => eprintln!("lamp-setup: the setup line was not said ({why})"),
         }
     }
     asked
 }
 
-/// The longest the watcher waits for [`lamp_msgs::SETUP_OPENED`] to be
+/// The longest the watcher waits for [`pai_msgs::SETUP_OPENED`] to be
 /// played whole: a cached line plays in under 4 s, and the watcher goes back
 /// to the pinhole after it.
 const SETUP_OPENED_WITHIN: Duration = Duration::from_secs(6);
@@ -1350,10 +1342,10 @@ fn start_shutdown(dry_run: bool) -> Result<bool, Box<dyn std::error::Error>> {
 }
 
 /// `shutdown-now`: the update's lock held to the end, then
-/// `lamp_setup::shutdown::run` on this lamp.
+/// `pai_setup::shutdown::run` on this lamp.
 fn shutdown_now(dry_run: bool) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_setup::shutdown;
-    let records = lamp_update::records::Records::new(PathBuf::from(lamp_update::install::RECORDS));
+    use pai_setup::shutdown;
+    let records = pai_update::records::Records::new(PathBuf::from(pai_update::install::RECORDS));
     // Waited for a moment: the change helper that started this runner lets
     // go of the lock as it exits.
     let _lock = match shutdown::update_lock_within(&records, shutdown::LOCK_WAIT) {
@@ -1384,11 +1376,11 @@ struct Shutdown {
     bus: Option<Bus>,
 }
 
-impl lamp_setup::shutdown::Host for Shutdown {
+impl pai_setup::shutdown::Host for Shutdown {
     /// The voice's say service, at the socket setup's other lines use.
     fn say_aloud(&mut self, line: &str, within: Duration) -> Result<(), String> {
-        let socket = lamp_setup::wifi_change::SayService::product().socket;
-        lamp_setup::shutdown::say_through(&socket, line, within)
+        let socket = pai_setup::wifi_change::SayService::product().socket;
+        pai_setup::shutdown::say_through(&socket, line, within)
     }
     fn now(&self) -> Duration {
         self.started.elapsed()
@@ -1408,20 +1400,20 @@ impl lamp_setup::shutdown::Host for Shutdown {
         let message = self
             .bus
             .as_ref()?
-            .latest(lamp_msgs::JointState::TOPIC)
+            .latest(pai_msgs::JointState::TOPIC)
             .ok()??;
         (!message.expired)
-            .then(|| message.parse::<lamp_msgs::JointState>().ok())
+            .then(|| message.parse::<pai_msgs::JointState>().ok())
             .flatten()
             .map(|state| state.position)
     }
     fn stop(&mut self) -> io::Result<()> {
         // The voice first, while the switch it reads is still there; one
         // that will not stop is left to the target's stop below.
-        if let Err(why) = System.run(&lamp_setup::shutdown::VOICE_FIRST.map(str::to_owned)) {
+        if let Err(why) = System.run(&pai_setup::shutdown::VOICE_FIRST.map(str::to_owned)) {
             eprintln!("lamp-setup: shutdown: the voice did not stop first ({why}); stopping all");
         }
-        reset::stop_and_wait(&lamp_setup::shutdown::STOP.map(str::to_owned), &mut System)
+        reset::stop_and_wait(&pai_setup::shutdown::STOP.map(str::to_owned), &mut System)
     }
     /// The active `lamp*` units. An accepted connection's instance (`@`)
     /// is left out: its socket is what is started again.
@@ -1492,7 +1484,7 @@ impl lamp_setup::shutdown::Host for Shutdown {
     }
     /// As the reset's reboot: a poweroff that fails is forced, once synced.
     fn power_off(&mut self) -> io::Result<()> {
-        let failed = System.run(&lamp_setup::shutdown::POWER_OFF.map(str::to_owned));
+        let failed = System.run(&pai_setup::shutdown::POWER_OFF.map(str::to_owned));
         if failed.is_err() {
             rustix::fs::sync();
             #[cfg(target_os = "linux")]
@@ -1506,8 +1498,8 @@ impl lamp_setup::shutdown::Host for Shutdown {
 /// with its stop.
 #[cfg(target_os = "linux")]
 fn unplug_light() -> io::Result<()> {
-    use lamp_ring::setup::SetupLook;
-    let mut ring = lamp_ring::linux::open_setup()?;
+    use pai_ring::setup::SetupLook;
+    let mut ring = pai_ring::linux::open_setup()?;
     ring.show(SetupLook::Unplug, SetupLook::Unplug, 1.0, 1.0)?;
     ring.leave();
     Ok(())
@@ -1518,13 +1510,13 @@ fn unplug_light() -> io::Result<()> {
     Err(io::Error::other("there is no lamp's ring here"))
 }
 
-fn serve_config(path: &Path) -> Result<lamp_setup::serve::Config, Box<dyn std::error::Error>> {
+fn serve_config(path: &Path) -> Result<pai_setup::serve::Config, Box<dyn std::error::Error>> {
     let mut bytes = Vec::new();
     File::open(path)?.take(16_385).read_to_end(&mut bytes)?;
     if bytes.len() > 16_384 {
         return Err("the configuration exceeds 16 KiB".into());
     }
-    let (config, notes) = lamp_setup::serve::read(&bytes)?;
+    let (config, notes) = pai_setup::serve::read(&bytes)?;
     for note in notes {
         eprintln!("lamp-setup: {}: {note}", path.display());
     }
@@ -1545,7 +1537,7 @@ fn host_name() -> String {
 const LINGER: Duration = Duration::from_secs(600);
 
 fn serve(
-    config: lamp_setup::serve::Config,
+    config: pai_setup::serve::Config,
     plan: Plan,
     seconds: Option<u64>,
 ) -> Result<bool, Box<dyn std::error::Error>> {
@@ -1559,7 +1551,7 @@ fn serve(
         return Ok(true);
     }
     // A temporary file a crash left holds a secret: never kept.
-    for path in lamp_setup::serve::leftover_temporaries(&config) {
+    for path in pai_setup::serve::leftover_temporaries(&config) {
         let _ = std::fs::remove_file(path);
     }
     // The runtime the server answers on, and the stop (`systemctl stop`, a
@@ -1570,7 +1562,7 @@ fn serve(
         .build()?;
     let (stop, stopped) = tokio::sync::watch::channel(false);
     stop_on_terminate(&runtime, stop)?;
-    // The setup light from here to the marker (`lamp_setup::light`): the
+    // The setup light from here to the marker (`pai_setup::light`): the
     // voice is not running, and a dark, silent lamp looks broken.
     let status = Arc::new(Mutex::new(Status::new(String::new())));
     let light = setup_light(config.light, &status).map(Arc::new);
@@ -1595,7 +1587,7 @@ fn setup_light(on: bool, status: &Arc<Mutex<Status>>) -> Option<Light> {
     Light::spawn_if(
         on,
         Arc::clone(status),
-        lamp_ring::linux::open_setup,
+        pai_ring::linux::open_setup,
         |line| eprintln!("lamp-setup: {line}"),
     )
 }
@@ -1609,9 +1601,9 @@ fn setup_light(on: bool, _: &Arc<Mutex<Status>>) -> Option<Light> {
 }
 
 /// `wake`: the waking face until the voice asks for the ring
-/// (`lamp_setup::wake`).
+/// (`pai_setup::wake`).
 fn wake() -> Result<bool, Box<dyn std::error::Error>> {
-    let socket = Path::new(lamp_ring::waking::RELEASE_SOCKET);
+    let socket = Path::new(pai_ring::waking::RELEASE_SOCKET);
     // One left from an earlier start; the unit's runtime folder is fresh.
     if std::fs::symlink_metadata(socket)
         .is_ok_and(|metadata| std::os::unix::fs::FileTypeExt::is_socket(&metadata.file_type()))
@@ -1623,28 +1615,28 @@ fn wake() -> Result<bool, Box<dyn std::error::Error>> {
     // Gone, so a later open of the voice's goes on at once.
     let _ = std::fs::remove_file(socket);
     eprintln!("lamp-setup: the waking face has ended: {ended:?}");
-    Ok(ended == lamp_setup::wake::Ended::Released)
+    Ok(ended == pai_setup::wake::Ended::Released)
 }
 
 #[cfg(target_os = "linux")]
-fn wake_on_ring(listener: std::os::unix::net::UnixListener) -> lamp_setup::wake::Ended {
-    lamp_setup::wake::run(
+fn wake_on_ring(listener: std::os::unix::net::UnixListener) -> pai_setup::wake::Ended {
+    pai_setup::wake::run(
         listener,
-        lamp_ring::linux::open_waking,
+        pai_ring::linux::open_waking,
         |line| eprintln!("lamp-setup: {line}"),
-        lamp_setup::wake::RETRY,
+        pai_setup::wake::RETRY,
     )
 }
 
 #[cfg(not(target_os = "linux"))]
-fn wake_on_ring(_: std::os::unix::net::UnixListener) -> lamp_setup::wake::Ended {
+fn wake_on_ring(_: std::os::unix::net::UnixListener) -> pai_setup::wake::Ended {
     eprintln!("lamp-setup: the waking face needs a lamp's ring, and there is none here");
-    lamp_setup::wake::Ended::SocketFailed
+    pai_setup::wake::Ended::SocketFailed
 }
 
 /// Serving itself, from the hotspot until it is time to stop.
 fn answer(
-    config: lamp_setup::serve::Config,
+    config: pai_setup::serve::Config,
     seconds: Option<u64>,
     status: Arc<Mutex<Status>>,
     light: Option<Arc<Light>>,
@@ -1652,7 +1644,7 @@ fn answer(
     mut stopped: tokio::sync::watch::Receiver<bool>,
     recovering: bool,
 ) -> Result<bool, Box<dyn std::error::Error>> {
-    use lamp_setup::{
+    use pai_setup::{
         http::{Shared, router},
         light::ReleasingSave,
         serve::Files,
@@ -1663,7 +1655,7 @@ fn answer(
     // A radio that is down fails at once; the page then waits on its own scans.
     // At most 4 s: a stuck `iw` must not hold the hotspot back.
     let looked = std::time::Instant::now();
-    let before_hotspot = lamp_setup::scan::scan_within(&config.interface, Duration::from_secs(4));
+    let before_hotspot = pai_setup::scan::scan_within(&config.interface, Duration::from_secs(4));
     match &before_hotspot {
         Ok(list) => eprintln!(
             "lamp-setup: {} networks seen before the hotspot, in {} ms",
@@ -1678,11 +1670,11 @@ fn answer(
     let before_hotspot = before_hotspot.ok().filter(|list| !list.is_empty());
     // A stop during the look: no hotspot. One while the hotspot comes up
     // ends serving at once, once it has begun, or is the hotspot's failure.
-    let Some(started) = lamp_setup::serve::start_unless_stopped(
+    let Some(started) = pai_setup::serve::start_unless_stopped(
         || asked_to_stop(&runtime, &mut stopped),
         // The hotspot first: on a fresh image it is what names the lamp.
         || {
-            lamp_setup::serve::start(
+            pai_setup::serve::start(
                 &config,
                 &mut ImageHost::new(),
                 |argv| System.run(argv),
@@ -1699,17 +1691,17 @@ fn answer(
     // Said from the start, so the app knows before a setup whether to ask
     // for own keys (#2094). Recovery saves the network only, so never.
     status.lock().unwrap().takes_own_keys =
-        lamp_setup::serve::takes_own_keys_at_start(&Files(&config), recovering);
+        pai_setup::serve::takes_own_keys_at_start(&Files(&config), recovering);
     // Said from the start too (#8642): the answer on reports a person kept,
     // or with none kept the default (on), so the lamp's own page starts its
     // box from it and a kept no is never ticked again. A recovery request
     // never changes it.
-    status.lock().unwrap().share_reports = lamp_setup::serve::kept_share_reports(&config.reports);
+    status.lock().unwrap().share_reports = pai_setup::serve::kept_share_reports(&config.reports);
     // Recovery's (#3020): the lamp is set up, its network gone; the page
     // says so, and setting a new network keeps everything else.
     if recovering {
         let mut status = status.lock().unwrap();
-        status.runtime_phase = lamp_setup::recover::RECOVERING.into();
+        status.runtime_phase = pai_setup::recover::RECOVERING.into();
     }
     eprintln!(
         "lamp-setup: the lamp's hotspot is up; answering on {}",
@@ -1731,32 +1723,32 @@ fn answer(
                     std::thread::sleep(Duration::from_secs(2));
                     let interface = config.interface.clone();
                     let hotspot = config.hotspot_address.clone();
-                    let station = move || lamp_setup::serve::station_ip(&interface, &hotspot);
+                    let station = move || pai_setup::serve::station_ip(&interface, &hotspot);
                     // The internet check's TLS goes to the backend this request
                     // names, or the product's relay (#6256).
                     let mut host = ImageHost::new();
-                    host.reach = lamp_setup::wifi::Reach::new(
-                        lamp_setup::wifi::reach_address(
+                    host.reach = pai_setup::wifi::Reach::new(
+                        pai_setup::wifi::reach_address(
                             accepted
                                 .backend
                                 .as_ref()
                                 .map_or("", |backend| backend.llm_base_url.as_str()),
                         ),
-                        lamp_setup::wifi::REACH_TIMEOUT,
+                        pai_setup::wifi::REACH_TIMEOUT,
                     );
                     if recovering {
                         // A set-up lamp's: the network only, every other
                         // field ignored (El's P1 on #3024).
-                        lamp_setup::serve::run(
+                        pai_setup::serve::run(
                             &status,
                             &accepted,
                             &config.country,
                             &mut host,
-                            &mut lamp_setup::serve::NetworkOnly(Files(&config)),
+                            &mut pai_setup::serve::NetworkOnly(Files(&config)),
                             station,
                         );
                     } else {
-                        lamp_setup::serve::run(
+                        pai_setup::serve::run(
                             &status,
                             &accepted,
                             &config.country,
@@ -1785,7 +1777,7 @@ fn answer(
         }),
         scan: Box::new({
             let interface = config.interface.clone();
-            move || lamp_setup::scan::scan(&interface)
+            move || pai_setup::scan::scan(&interface)
         }),
         scanned: Mutex::new(None),
         last_good: Mutex::new(before_hotspot),
@@ -1794,7 +1786,7 @@ fn answer(
     // finds a fresh list: early, while nobody is likely on the hotspot yet.
     std::thread::spawn({
         let shared = Arc::clone(&shared);
-        move || lamp_setup::http::warm(&shared, 3, Duration::from_secs(5))
+        move || pai_setup::http::warm(&shared, 3, Duration::from_secs(5))
     });
     let web_stop = config.web_stop.clone();
     runtime.block_on(async move {
@@ -1863,8 +1855,8 @@ fn stop_on_terminate(
 }
 
 fn main() -> ExitCode {
-    // Its log lines never block it or end it (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // Its log lines never block it or end it (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     match run() {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,

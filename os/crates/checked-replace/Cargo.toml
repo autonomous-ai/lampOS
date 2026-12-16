@@ -1,5 +1,5 @@
 [package]
-name = "lamp-checked-replace"
+name = "pai-checked-replace"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

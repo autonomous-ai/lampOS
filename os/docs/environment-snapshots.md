@@ -110,7 +110,7 @@ No I/O, lock or wait occurs in the measured functions. This target excludes
 sensor integration time, acquisition cadence, bus transport, worker/IPC queues,
 and voice or acoustic latency. Target-device qualification is pending.
 
-`cargo run --release --offline --locked -p lamp-environment --example snapshot_latency`
+`cargo run --release --offline --locked -p pai-environment --example snapshot_latency`
 runs 4,096 synthetic completed-sample ingests followed by full snapshots, with
 two configured sources covering nine fields. It reports first-call, p50, p99,
 maximum host timings and state sizes. Timing includes clock-read overhead and

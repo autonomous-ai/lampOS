@@ -310,7 +310,7 @@ fn the_worker_publishes_scores_then_unavailable_and_the_pump_rechecks_authority(
                 intake,
                 &gate,
                 &stop,
-                lamp_ipc::monotonic_us,
+                pai_ipc::monotonic_us,
                 Some(|_: &[f32]| {
                     Ok(SoundScores {
                         speech: 0.1,
@@ -327,7 +327,7 @@ fn the_worker_publishes_scores_then_unavailable_and_the_pump_rechecks_authority(
     };
     let signal = tone(74);
     for index in 0..74 {
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         let samples: &[i16; BLOCK] = signal[index * BLOCK..(index + 1) * BLOCK]
             .try_into()
             .unwrap();
@@ -339,13 +339,13 @@ fn the_worker_publishes_scores_then_unavailable_and_the_pump_rechecks_authority(
         let classified = received.recv_timeout(Duration::from_secs(5)).unwrap();
         if let SoundClasses::Scored { window, .. } = &classified.classes {
             assert_eq!(window.capture_epoch, 1);
-            assert!(classified.publishable(&gate, lamp_ipc::monotonic_us()));
+            assert!(classified.publishable(&gate, pai_ipc::monotonic_us()));
             scored.push(classified);
         }
     }
     // Mute: a held result may no longer leave, and the worker says privacy.
     gate.update(None, 0);
-    assert!(!scored[1].publishable(&gate, lamp_ipc::monotonic_us()));
+    assert!(!scored[1].publishable(&gate, pai_ipc::monotonic_us()));
     let reason = loop {
         if let SoundClasses::Unavailable { reason } = received
             .recv_timeout(Duration::from_secs(5))
@@ -377,7 +377,7 @@ fn a_window_the_lamp_spoke_into_is_its_own_and_the_next_is_unknown() {
                 intake,
                 &gate,
                 &stop,
-                lamp_ipc::monotonic_us,
+                pai_ipc::monotonic_us,
                 Some(|_: &[f32]| {
                     Ok(SoundScores {
                         speech: 0.1,
@@ -396,7 +396,7 @@ fn a_window_the_lamp_spoke_into_is_its_own_and_the_next_is_unknown() {
     // the lamp speaks in blocks 0 to 20 only.
     let signal = tone(74);
     for index in 0..74 {
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         let samples: &[i16; BLOCK] = signal[index * BLOCK..(index + 1) * BLOCK]
             .try_into()
             .unwrap();
@@ -442,7 +442,7 @@ fn a_patch_near_the_quiet_skips_the_model_and_a_loud_one_runs_it() {
                 intake,
                 &gate,
                 &stop,
-                lamp_ipc::monotonic_us,
+                pai_ipc::monotonic_us,
                 Some(move |_: &[f32]| {
                     runs.fetch_add(1, Ordering::SeqCst);
                     Ok(SoundScores {
@@ -466,7 +466,7 @@ fn a_patch_near_the_quiet_skips_the_model_and_a_loud_one_runs_it() {
     let hiss = (10f32.powf(-57.0 / 20.0) * 32767.0) as i16;
     let signal = tone(74);
     for index in 0..74 {
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         let samples: [i16; BLOCK] = if index < 49 {
             std::array::from_fn(|i| if i % 2 == 0 { hiss } else { -hiss })
         } else {
@@ -507,7 +507,7 @@ fn a_model_that_fails_its_pins_is_refused_before_parsing() {
 }
 
 /// Runs only with the pinned files present:
-/// `LAMP_EARS_CLASSES_TEST_MODEL=/abs/yamnet.onnx cargo test -p lamp-ears -- --nocapture`.
+/// `LAMP_EARS_CLASSES_TEST_MODEL=/abs/yamnet.onnx cargo test -p pai-ears -- --nocapture`.
 #[test]
 fn the_pinned_model_scores_a_patch_in_time() {
     let Some(path) = std::env::var_os("LAMP_EARS_CLASSES_TEST_MODEL") else {
@@ -560,7 +560,7 @@ fn a_lamp_muted_from_the_start_says_privacy() {
                 intake,
                 &gate,
                 &stop,
-                lamp_ipc::monotonic_us,
+                pai_ipc::monotonic_us,
                 Some(|_: &[f32]| Err::<SoundScores, _>("never scored".to_owned())),
                 |classified| sent.send(classified).unwrap(),
                 || true,
@@ -632,14 +632,14 @@ fn only_a_stored_room_sounds_yes_is_a_yes() {
     );
     // With who gave it (#5500): the voice's onboarding, and the owner's
     // switch in the app through `lamp-setup change`, byte for byte as
-    // `lamp_msgs::consent::bytes` writes them.
+    // `pai_msgs::consent::bytes` writes them.
     for by in ["voice", "app"] {
         assert!(read(&format!(
             r#"{{"at_unix_s":7,"by":"{by}","room_sounds":"yes","version":1}}"#
         )));
     }
     // With the revision every change keeps (#5500), as
-    // `lamp_msgs::consent::bytes_with_rev` writes it: still a yes.
+    // `pai_msgs::consent::bytes_with_rev` writes it: still a yes.
     assert!(read(
         r#"{"at_unix_s":7,"by":"app","room_sounds":"yes","rev":"0123456789abcdef0123456789abcdef","version":1}"#
     ));
@@ -680,7 +680,7 @@ fn a_missing_room_sounds_yes_is_the_default_only_with_the_switch() {
         "missing, on, no done mark"
     );
     assert!(!room_sounds_yes(&file), "missing, no done mark");
-    std::fs::write(folder.join(lamp_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
+    std::fs::write(folder.join(pai_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
     assert!(
         !room_sounds_allowed(&file, false),
         "missing, off, done mark"
@@ -688,7 +688,7 @@ fn a_missing_room_sounds_yes_is_the_default_only_with_the_switch() {
     assert!(room_sounds_allowed(&file, true), "missing, on");
     assert_eq!(
         room_sounds_yes(&file),
-        lamp_msgs::consent::noticing_by_default()
+        pai_msgs::consent::noticing_by_default()
     );
     for text in [
         r#"{"version":1,"room_sounds":"no","at_unix_s":3,"by":"voice"}"#,
@@ -720,7 +720,7 @@ fn a_yes_taken_back_stops_the_classifier_within_its_bound() {
                 intake,
                 &gate,
                 &stop,
-                lamp_ipc::monotonic_us,
+                pai_ipc::monotonic_us,
                 Some(|_: &[f32]| Err::<SoundScores, _>("never scored".to_owned())),
                 |classified| sent.send(classified).unwrap(),
                 move || yes.load(Ordering::Acquire),

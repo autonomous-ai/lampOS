@@ -22,8 +22,8 @@
 //! word in time, it is told it asked but can't confirm it
 //! ([`UNCONFIRMED`]), and promises nothing: never "already". Times and
 //! counts only leave the turn, never the person's words.
-use lamp_gemini::{Tool, ToolCall};
-use lamp_msgs::{GOAL_KINDS, GoalSet, GoalWindow, Goals, NUDGES_PER_DAY, NUDGES_PER_HOUR};
+use pai_gemini::{Tool, ToolCall};
+use pai_msgs::{GOAL_KINDS, GoalSet, GoalWindow, Goals, NUDGES_PER_DAY, NUDGES_PER_HOUR};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -251,7 +251,7 @@ pub fn told(goals: &Goals) -> String {
 
 /// What the model is told for `call`.
 pub fn answer(call: &ToolCall) -> Value {
-    let bus = lamp_bus::Bus::from_environment().ok();
+    let bus = pai_bus::Bus::from_environment().ok();
     answer_on(bus.as_ref(), &call.args, CONFIRM_WITHIN)
 }
 
@@ -261,7 +261,7 @@ pub fn answer(call: &ToolCall) -> Value {
 /// instance that said them: a kept value whose publisher has gone, or one
 /// from before the policy restarted, is no policy's word now. Never the
 /// defaults in place of goals nobody is saying.
-fn live_goals(bus: &lamp_bus::Bus) -> Option<(Goals, u64)> {
+fn live_goals(bus: &pai_bus::Bus) -> Option<(Goals, u64)> {
     let message = bus.latest(Goals::TOPIC).ok().flatten()?;
     if message.expired {
         return None;
@@ -287,7 +287,7 @@ fn unix_ms_now() -> u64 {
 }
 
 /// [`answer`] on `bus`, waiting at most `confirm_within` for `goals/state`.
-fn answer_on(bus: Option<&lamp_bus::Bus>, args: &Value, confirm_within: Duration) -> Value {
+fn answer_on(bus: Option<&pai_bus::Bus>, args: &Value, confirm_within: Duration) -> Value {
     let set = match goal_set(args) {
         Ok(set) => set,
         Err(why) => return json!({"error": why}),
@@ -313,7 +313,7 @@ fn answer_on(bus: Option<&lamp_bus::Bus>, args: &Value, confirm_within: Duration
             &GoalSet::declaration(),
             crate::bus_out::SOURCE,
         )
-        .and_then(|mut out| out.publish_json(lamp_ipc::monotonic_us(), &set))
+        .and_then(|mut out| out.publish_json(pai_ipc::monotonic_us(), &set))
         .map(|published| published.delivered);
     match delivered {
         Ok(0) => return unconfirmed(&set, "nobody took it on goals/set"),
@@ -371,8 +371,8 @@ mod tests {
             std::fs::create_dir_all(&root).unwrap();
             Self(root)
         }
-        fn bus(&self) -> lamp_bus::Bus {
-            lamp_bus::Bus::new(&self.0).unwrap()
+        fn bus(&self) -> pai_bus::Bus {
+            pai_bus::Bus::new(&self.0).unwrap()
         }
     }
     impl Drop for Root {
@@ -383,13 +383,13 @@ mod tests {
 
     /// The policy's goals put on `goals/state` on `bus`, by a publisher that
     /// is gone at once: the value stays, its source does not.
-    fn state(bus: &lamp_bus::Bus, goals: &Goals) {
+    fn state(bus: &pai_bus::Bus, goals: &Goals) {
         drop(saying(bus, goals));
     }
 
     /// A live policy saying `goals` on `goals/state` on `bus`, alive while
     /// the publisher it gives back is kept.
-    fn saying(bus: &lamp_bus::Bus, goals: &Goals) -> lamp_bus::Publisher {
+    fn saying(bus: &pai_bus::Bus, goals: &Goals) -> pai_bus::Publisher {
         let mut policy = bus
             .publisher_declared(Goals::TOPIC, &Goals::declaration(), "policy")
             .unwrap();
@@ -398,7 +398,7 @@ mod tests {
     }
 
     /// The goals kept on `goals/state`, whoever said them.
-    fn kept_on(bus: &lamp_bus::Bus) -> Goals {
+    fn kept_on(bus: &pai_bus::Bus) -> Goals {
         bus.latest(Goals::TOPIC).unwrap().unwrap().parse().unwrap()
     }
 

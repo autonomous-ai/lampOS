@@ -91,7 +91,7 @@ pub const USE_SKILL_TOLD: &str =
 pub const WHOM: &str = "the skills' records";
 
 /// The skill asked about in a `use_skill` call, with the switch on.
-pub fn asked(call: &lamp_gemini::ToolCall) -> Option<&str> {
+pub fn asked(call: &pai_gemini::ToolCall) -> Option<&str> {
     if !on() {
         return None;
     }
@@ -277,19 +277,19 @@ struct Rest {
 /// the value can't be read.
 fn holds(bus: Option<&Path>) -> Result<Option<Holds>, String> {
     let bus = match bus {
-        Some(root) => lamp_bus::Bus::new(root),
-        None => lamp_bus::Bus::from_environment(),
+        Some(root) => pai_bus::Bus::new(root),
+        None => pai_bus::Bus::from_environment(),
     }
     .map_err(|error| format!("the bus: {error}"))?;
     let Some(message) = bus
-        .latest(lamp_msgs::SkillHolds::TOPIC)
-        .map_err(|error| format!("{}: {error}", lamp_msgs::SkillHolds::TOPIC))?
+        .latest(pai_msgs::SkillHolds::TOPIC)
+        .map_err(|error| format!("{}: {error}", pai_msgs::SkillHolds::TOPIC))?
     else {
         return Ok(None);
     };
     let holds: Holds = message
         .parse()
-        .map_err(|error| format!("{} can't be read: {error}", lamp_msgs::SkillHolds::TOPIC))?;
+        .map_err(|error| format!("{} can't be read: {error}", pai_msgs::SkillHolds::TOPIC))?;
     Ok((!holds.unknown).then_some(holds))
 }
 
@@ -891,7 +891,7 @@ pub fn with_made(
 /// [`with_made`] on the lamp, with the switch on, for a `make_skill`
 /// `call`: the product's places, the owner's hearing as [`told_here`]'s. Off, `told` is untouched.
 pub fn with_made_here(
-    call: &lamp_gemini::ToolCall,
+    call: &pai_gemini::ToolCall,
     told: &mut Value,
     request: u64,
     heard: bool,
@@ -905,7 +905,7 @@ pub fn with_made_here(
         &call.args,
         told,
         &Places::product(),
-        lamp_ipc::monotonic_us(),
+        pai_ipc::monotonic_us(),
         present,
         request,
         heard,
@@ -933,7 +933,7 @@ pub fn with_reminders_here(
     with_reminders(
         told,
         &Places::product(),
-        lamp_ipc::monotonic_us(),
+        pai_ipc::monotonic_us(),
         present,
         request,
         heard,
@@ -955,7 +955,7 @@ pub fn told_here(
     told(
         asked,
         &Places::product(),
-        lamp_ipc::monotonic_us(),
+        pai_ipc::monotonic_us(),
         present,
         request,
         heard,
@@ -980,11 +980,11 @@ mod tests {
     /// `value` kept on `places`' bus as `lamp-skills` keeps its holds
     /// (`skills/holds`, #10709).
     fn put_holds(places: &Places, value: &Value) {
-        lamp_bus::Bus::new(places.bus.clone().unwrap())
+        pai_bus::Bus::new(places.bus.clone().unwrap())
             .unwrap()
             .publisher_declared(
-                lamp_msgs::SkillHolds::TOPIC,
-                &lamp_msgs::SkillHolds::declaration(),
+                pai_msgs::SkillHolds::TOPIC,
+                &pai_msgs::SkillHolds::declaration(),
                 "skills",
             )
             .unwrap()
@@ -1265,8 +1265,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    fn skill_tool(name: &str) -> lamp_gemini::Tool {
-        lamp_gemini::Tool {
+    fn skill_tool(name: &str) -> pai_gemini::Tool {
+        pai_gemini::Tool {
             name: name.to_owned(),
             description: format!("When someone asks for {name}."),
             parameters: None,
@@ -1280,7 +1280,7 @@ mod tests {
     /// offered as before.
     #[test]
     fn use_skill_takes_about_with_the_switch_alone() {
-        let skills: Vec<lamp_gemini::Tool> = (0..40)
+        let skills: Vec<pai_gemini::Tool> = (0..40)
             .map(|n| skill_tool(&format!("a_product_skill_{n}")))
             .collect();
         set_on_here(Some(false));
@@ -1314,7 +1314,7 @@ mod tests {
         let on = tool.parameters.unwrap();
         assert_eq!(on["properties"][ABOUT]["description"], ABOUT_TOLD);
         assert_eq!(on["required"], json!([]));
-        assert!(on.to_string().len() <= lamp_gemini::MAX_TOOL_JSON_BYTES);
+        assert!(on.to_string().len() <= pai_gemini::MAX_TOOL_JSON_BYTES);
         let mut without = on.clone();
         without["properties"].as_object_mut().unwrap().remove(ABOUT);
         without["required"] = json!(["skill"]);
@@ -1326,7 +1326,7 @@ mod tests {
     /// it, naming no skill run).
     #[test]
     fn a_use_skill_call_with_about_is_asked_only_with_the_switch() {
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "c1".into(),
             name: crate::use_skill::NAME.into(),
             args: json!({"about": "water reminder"}),
@@ -1574,7 +1574,7 @@ mod tests {
     /// Off, a `make_skill` answer is untouched, byte for byte.
     #[test]
     fn off_a_made_skills_answer_is_as_before() {
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "c1".into(),
             name: crate::made_skill::MAKE.into(),
             args: json!({"made": true}),

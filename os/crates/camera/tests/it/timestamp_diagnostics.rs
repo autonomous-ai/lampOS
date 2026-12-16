@@ -1,4 +1,4 @@
-use lamp_camera::{
+use pai_camera::{
     DriverTimestamp, TimestampDomain, TimestampPoint, TimestampPredicate, TimestampRejection,
 };
 
@@ -69,7 +69,7 @@ fn timestamp_diagnostic_cannot_carry_extra_image_or_credential_fields() {
 
 #[test]
 fn startup_discard_summary_is_fixed_bounded_metadata_not_image_storage() {
-    use lamp_camera::{StartupDiscard, StartupDiscards};
+    use pai_camera::{StartupDiscard, StartupDiscards};
     fn is_copy<T: Copy>() {}
     is_copy::<StartupDiscards>();
     assert!(!std::mem::needs_drop::<Option<StartupDiscards>>());

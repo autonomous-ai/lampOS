@@ -76,12 +76,12 @@ fn parse(given: &[String]) -> Result<Option<Arguments>, String> {
 #[cfg(target_os = "linux")]
 mod serve {
     use super::{Arguments, log};
-    use lamp_air::{
+    use pai_air::{
         DATA_READY, PRODUCT, READ_TIMES, READ_VALUES, START, command, reading, text, watch,
         words_among_filler,
     };
-    use lamp_bus::Publisher;
-    use lamp_msgs::{AirState, Diagnostic};
+    use pai_bus::Publisher;
+    use pai_msgs::{AirState, Diagnostic};
     use rustix::{
         fd::OwnedFd,
         fs::{Mode, OFlags, open},
@@ -127,7 +127,7 @@ mod serve {
                 OFlags::RDWR | OFlags::CLOEXEC,
                 Mode::empty(),
             )?;
-            set_address(&fd, lamp_air::ADDRESS)?;
+            set_address(&fd, pai_air::ADDRESS)?;
             Ok(Self(fd))
         }
 
@@ -276,8 +276,8 @@ mod serve {
 
     pub fn run(arguments: &Arguments) -> io::Result<()> {
         let bus = match &arguments.bus {
-            Some(root) => lamp_bus::Bus::new(root)?,
-            None => lamp_bus::Bus::from_environment()?,
+            Some(root) => pai_bus::Bus::new(root)?,
+            None => pai_bus::Bus::from_environment()?,
         };
         let mut say = Bus {
             started: Instant::now(),
@@ -305,8 +305,8 @@ mod serve {
 
 fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let given: Vec<String> = std::env::args().skip(1).collect();
     let arguments = match parse(&given) {
         Ok(Some(arguments)) => arguments,
@@ -320,7 +320,7 @@ fn main() -> ExitCode {
         }
     };
     if arguments.limit_clock {
-        use lamp_air::clock;
+        use pai_air::clock;
         let bus = arguments.bus_number;
         let adapters = std::path::Path::new(clock::ADAPTERS);
         clock::wait(adapters, bus, clock::WAIT_LOOKS, || {

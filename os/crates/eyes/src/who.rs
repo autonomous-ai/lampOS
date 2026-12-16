@@ -117,7 +117,7 @@ pub fn clear_unsure(known: &Path) {
 /// or no file; and while speaking is judged, their face's passing id in
 /// [`known_face_of`], which goes with the name. With
 /// `LAMP_MEMORY_STABLE_ID=on` ([`People::id_of`] gives `id`), their memory
-/// id on the line after the name ([`lamp_msgs::known::known_text`]);
+/// id on the line after the name ([`pai_msgs::known::known_text`]);
 /// without it, the name alone, as before.
 pub fn keep_known(path: &Path, name: Option<&str>, id: Option<&str>, face: Option<&str>) {
     let beside = known_face_of(path);
@@ -134,7 +134,7 @@ pub fn keep_known(path: &Path, name: Option<&str>, id: Option<&str>, face: Optio
     // beside the old face, which matches nobody and narrows a line to the
     // room. The other order could pair the old name with the new face and
     // keep a newcomer's line as the one before's.
-    replace_line(path, &lamp_msgs::known::known_text(name, id));
+    replace_line(path, &pai_msgs::known::known_text(name, id));
     match face {
         Some(face) => replace_line(&beside, face),
         None => {
@@ -154,7 +154,7 @@ pub fn keep_known(path: &Path, name: Option<&str>, id: Option<&str>, face: Optio
 pub fn keep_known_held(path: &Path, name: &str, id: Option<&str>, face: Option<&str>) {
     mark_held(path);
     let beside = known_face_of(path);
-    replace_line(path, &lamp_msgs::known::known_text(name, id));
+    replace_line(path, &pai_msgs::known::known_text(name, id));
     match face {
         Some(face) => replace_line(&beside, face),
         None => {
@@ -186,7 +186,7 @@ pub fn keep_found(
 /// A held check (a miss within [`KNOWN_HOLD`]): the known file's words and
 /// its face beside it ([`known_face_of`]) stay as they are, and only their
 /// modified times are set to now, so the voice, which takes both as fresh
-/// for [`lamp_msgs::known::FRESH`] after they were written, keeps naming the
+/// for [`pai_msgs::known::FRESH`] after they were written, keeps naming the
 /// one held, and their face, until the hold lets them go (#7146).
 pub fn renew_known(path: &Path) {
     for path in [path.to_owned(), known_face_of(path)] {
@@ -720,7 +720,7 @@ impl People {
                     scored_at: None,
                     counted: Vec::new(),
                     unscored: Vec::new(),
-                    stable_ids: lamp_msgs::known::stable_ids(),
+                    stable_ids: pai_msgs::known::stable_ids(),
                     repair_revision: Arc::new(AtomicU64::new(0)),
                 });
             }
@@ -739,7 +739,7 @@ impl People {
                 scored_at: None,
                 counted: Vec::new(),
                 unscored: Vec::new(),
-                stable_ids: lamp_msgs::known::stable_ids(),
+                stable_ids: pai_msgs::known::stable_ids(),
                 repair_revision: Arc::new(AtomicU64::new(0)),
             })
         };
@@ -807,7 +807,7 @@ impl People {
         if let Err(error) = opened.finish_pending() {
             eprintln!("lamp-eyes: the forgets that wait could not be finished now: {error}");
         }
-        Ok(opened.with_stable_ids(lamp_msgs::known::stable_ids()))
+        Ok(opened.with_stable_ids(pai_msgs::known::stable_ids()))
     }
 
     /// The same people, each keeping one memory id or not
@@ -865,7 +865,7 @@ impl People {
         if !self.stable_ids {
             return true;
         }
-        let by_name = lamp_msgs::known::person_id(name);
+        let by_name = pai_msgs::known::person_id(name);
         !self.people.iter().any(|person| {
             !same_name(&person.name, name) && person.id.as_deref() == Some(by_name.as_str())
         })
@@ -2050,9 +2050,9 @@ pub const TAKING_FOR_US: u64 = 4_000_000;
 pub const NOBODY_FOR_US: u64 = 1_500_000;
 
 /// Whose the near face is, asked at most this often
-/// ([`lamp_msgs::known::RECOGNISE_EVERY`]): the voice's bound on the known
-/// file and its face is twice it ([`lamp_msgs::known::FRESH`]).
-pub const RECOGNISE_EVERY: Duration = lamp_msgs::known::RECOGNISE_EVERY;
+/// ([`pai_msgs::known::RECOGNISE_EVERY`]): the voice's bound on the known
+/// file and its face is twice it ([`pai_msgs::known::FRESH`]).
+pub const RECOGNISE_EVERY: Duration = pai_msgs::known::RECOGNISE_EVERY;
 
 /// Off unless `LAMP_FACE_KNOWN_HOLD=on` on lamp-eyes: the known person is held
 /// through a short miss ([`Held`]) and the print uses the full frame ([`align_full`]).
@@ -3793,7 +3793,7 @@ pub fn set_aside_count(path: &Path) -> usize {
 /// free `-N`.
 fn fresh_id(name: &str, taken: &[String]) -> String {
     let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
-    lamp_msgs::known::unique_id(&lamp_msgs::known::person_id(name), &taken)
+    pai_msgs::known::unique_id(&pai_msgs::known::person_id(name), &taken)
 }
 
 fn valid(people: &[Person]) -> bool {
@@ -3807,7 +3807,7 @@ fn valid(people: &[Person]) -> bool {
                 && person
                     .id
                     .as_deref()
-                    .is_none_or(lamp_msgs::known::is_person_id)
+                    .is_none_or(pai_msgs::known::is_person_id)
                 && !people[..index]
                     .iter()
                     .any(|other| same_name(&other.name, &person.name))
@@ -5026,7 +5026,7 @@ mod tests {
         );
         assert_eq!(
             people.id_of("Fixture Target"),
-            Some(lamp_msgs::known::person_id("Fixture Original")),
+            Some(pai_msgs::known::person_id("Fixture Original")),
             "the repair starts from a renamed person's original memory ID"
         );
         let untouched = people.path.with_file_name("unrelated-private-state");
@@ -5110,7 +5110,7 @@ mod tests {
             let person = &mut people.people[0];
             match field {
                 "name" => person.name = "Fixture Renamed".into(),
-                "id" => person.id = Some(lamp_msgs::known::person_id("Fixture Different")),
+                "id" => person.id = Some(pai_msgs::known::person_id("Fixture Different")),
                 "prints" => person.prints = vec![repair_print(4)],
                 "added" => person.added_unix_s += 1,
                 "familiar" => person.familiar = Some(5.0),
@@ -5289,7 +5289,7 @@ mod tests {
             assert_eq!(reopened.people, expected, "{step:?}");
             assert_eq!(
                 reopened.id_of("Fixture Target"),
-                Some(lamp_msgs::known::person_id("Fixture Original"))
+                Some(pai_msgs::known::person_id("Fixture Original"))
             );
         }
     }
@@ -7295,7 +7295,7 @@ mod tests {
     /// after the name.
     #[test]
     fn a_rename_keeps_the_memory_id_and_the_known_file_tells_it() {
-        use lamp_msgs::known::person_id;
+        use pai_msgs::known::person_id;
         let path = file("stable-rename");
         let mut people = People::open(path.clone()).unwrap().with_stable_ids(true);
         people.remember("Minh", vec![print(0.3)], 1).unwrap();
@@ -7458,10 +7458,7 @@ mod tests {
         );
         std::fs::write(&path, &old).unwrap();
         let mut people = People::open(path.clone()).unwrap().with_stable_ids(true);
-        assert_eq!(
-            people.id_of("Lan"),
-            Some(lamp_msgs::known::person_id("Lan"))
-        );
+        assert_eq!(people.id_of("Lan"), Some(pai_msgs::known::person_id("Lan")));
         assert_eq!(people.id_of("Lan").unwrap(), "p-094a367b026246fb");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), old, "only read");
         people.tell_visits("Lan", true).unwrap();
@@ -7475,7 +7472,7 @@ mod tests {
     /// of two records with one id in the file, the later is given another.
     #[test]
     fn two_people_never_share_one_memory_id() {
-        use lamp_msgs::known::person_id;
+        use pai_msgs::known::person_id;
         let path = file("stable-two");
         let mut people = People::open(path.clone()).unwrap().with_stable_ids(true);
         people.remember("Minh", vec![print(0.3)], 1).unwrap();
@@ -7508,7 +7505,7 @@ mod tests {
     /// Sam keeps the id, so Sam's memory stays; the new Minh gets `-2`.
     #[test]
     fn a_held_id_is_kept_before_an_earlier_record_with_none_is_given_one() {
-        use lamp_msgs::known::person_id;
+        use pai_msgs::known::person_id;
         let path = file("stable-order");
         let minh = person_id("Minh");
         let older = format!(
@@ -7530,7 +7527,7 @@ mod tests {
     /// free; and off, the name is always the only key, so free.
     #[test]
     fn a_forget_says_whether_the_names_memory_id_is_someone_elses() {
-        use lamp_msgs::known::person_id;
+        use pai_msgs::known::person_id;
         let path = file("stable-chain");
         let mut people = People::open(path.clone()).unwrap().with_stable_ids(true);
         people.remember("Lan", vec![print(0.3)], 1).unwrap();

@@ -1,5 +1,5 @@
 use super::*;
-use lamp_msgs::DeviceStatus::{Error, Ok as Fine, Refused};
+use pai_msgs::DeviceStatus::{Error, Ok as Fine, Refused};
 
 /// One test at a time that reads or writes `MOVING`, the process's one move
 /// in flight: every `run_stop` test and the guard's.
@@ -294,7 +294,7 @@ fn over_a_real_bus_the_asks_go_out_and_the_answers_come_back_by_req_id() {
     let root = std::path::PathBuf::from(format!("/tmp/vdt-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let cloud_bus = lamp_bus::Bus::new(&root).unwrap();
+    let cloud_bus = pai_bus::Bus::new(&root).unwrap();
     let mut asks = cloud_bus
         .subscribe_typed(DevicesAsk::TOPIC, "cloud", DevicesAsk::TYPE)
         .unwrap();
@@ -319,7 +319,7 @@ fn over_a_real_bus_the_asks_go_out_and_the_answers_come_back_by_req_id() {
                     DeviceAsk::Command { .. } => panic!("a read never commands"),
                 };
                 out.publish_json(
-                    lamp_ipc::monotonic_us(),
+                    pai_ipc::monotonic_us(),
                     &DevicesAnswer {
                         req_id: ask.req_id,
                         answer,
@@ -330,7 +330,7 @@ fn over_a_real_bus_the_asks_go_out_and_the_answers_come_back_by_req_id() {
             }
         }
     });
-    let mut bus = Bus(Some(lamp_bus::Bus::new(&root).unwrap()));
+    let mut bus = Bus(Some(pai_bus::Bus::new(&root).unwrap()));
     let began = Instant::now();
     let told = run(
         &mut bus,
@@ -445,7 +445,7 @@ fn the_bus_skips_other_req_ids_and_gives_up_at_its_deadline() {
     let root = std::path::PathBuf::from(format!("/tmp/vdt-skip-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let cloud_bus = lamp_bus::Bus::new(&root).unwrap();
+    let cloud_bus = pai_bus::Bus::new(&root).unwrap();
     let mut asks = cloud_bus
         .subscribe_typed(DevicesAsk::TOPIC, "cloud", DevicesAsk::TYPE)
         .unwrap();
@@ -456,7 +456,7 @@ fn the_bus_skips_other_req_ids_and_gives_up_at_its_deadline() {
         if let Ok(Some(_)) = asks.recv(Duration::from_secs(5)) {
             // An answer for somebody else's ask, and never the right one.
             out.publish_json(
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
                 &DevicesAnswer {
                     req_id: "somebody-else".into(),
                     answer: DeviceAnswer::None {
@@ -467,7 +467,7 @@ fn the_bus_skips_other_req_ids_and_gives_up_at_its_deadline() {
             .unwrap();
         }
     });
-    let mut bus = Bus(Some(lamp_bus::Bus::new(&root).unwrap()));
+    let mut bus = Bus(Some(pai_bus::Bus::new(&root).unwrap()));
     let began = Instant::now();
     let told = run(
         &mut bus,
@@ -578,20 +578,20 @@ fn the_stop_is_declared_and_routed_with_the_switch_and_off_it_is_nobodys() {
 /// desk, once, on the bus, fast. Run serially: the move in flight is one.
 mod guard {
     use super::*;
-    use lamp_msgs::{TouchEvent, TouchGesture};
+    use pai_msgs::{TouchEvent, TouchGesture};
 
-    fn stage(name: &str) -> (std::path::PathBuf, lamp_bus::Bus) {
+    fn stage(name: &str) -> (std::path::PathBuf, pai_bus::Bus) {
         let root = std::path::PathBuf::from(format!("/tmp/vdg-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         (root, bus)
     }
 
     /// A head tap as Controls publishes it (the same event `bus_out`'s tests
     /// build), observed at `observed_us`.
     fn touch(observed_us: u64) -> TouchEvent {
-        use lamp_msgs::TouchIntent;
+        use pai_msgs::TouchIntent;
         let (_, touches) =
             crate::hand_controls::test_head_touch("boot", observed_us.saturating_sub(400_000));
         let mut tap = touches[0].clone();
@@ -626,7 +626,7 @@ mod guard {
         assert_eq!(moving_now().unwrap().device_id, "desk-1");
         let began = Instant::now();
         controls
-            .publish_json(1, &touch(lamp_ipc::monotonic_us()))
+            .publish_json(1, &touch(pai_ipc::monotonic_us()))
             .unwrap();
         let heard = asks
             .recv(Duration::from_secs(2))
@@ -649,7 +649,7 @@ mod guard {
         guard.join().unwrap();
         // A second touch finds no guard: no second stop.
         controls
-            .publish_json(2, &touch(lamp_ipc::monotonic_us()))
+            .publish_json(2, &touch(pai_ipc::monotonic_us()))
             .unwrap();
         assert!(asks.recv(Duration::from_millis(150)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(root);
@@ -668,7 +668,7 @@ mod guard {
         let mut other = bus
             .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "lampbus")
             .unwrap();
-        let before = lamp_ipc::monotonic_us();
+        let before = pai_ipc::monotonic_us();
         std::thread::sleep(Duration::from_millis(5));
         let guard = arm_guard_on(
             &bus,
@@ -678,7 +678,7 @@ mod guard {
         .expect("armed");
         controls.publish_json(1, &touch(before)).unwrap();
         other
-            .publish_json(1, &touch(lamp_ipc::monotonic_us()))
+            .publish_json(1, &touch(pai_ipc::monotonic_us()))
             .unwrap();
         // The guard ends at its time with no stop sent.
         guard.join().unwrap();
@@ -705,7 +705,7 @@ mod guard {
         }
         // Nobody listening for asks on the bus: away, at once, the guard kept.
         let began = Instant::now();
-        let mut link = Bus(Some(lamp_bus::Bus::new(&root).expect("bus")));
+        let mut link = Bus(Some(pai_bus::Bus::new(&root).expect("bus")));
         let told = run_stop(&mut link, &mut Cache::default(), Duration::from_secs(3));
         assert_eq!(say(&told), AWAY);
         assert!(

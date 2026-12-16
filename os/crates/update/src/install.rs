@@ -355,7 +355,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
 ];
 
 /// The fixed services whose stops Cloud may report. The install fixture
-/// holds this list equal to `lamp_cloud::reports::UNITS`, including the
+/// holds this list equal to `pai_cloud::reports::UNITS`, including the
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-actions.service",
@@ -411,7 +411,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
 /// The existing recorder command: local bounded notes, never a cloud send.
 pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf");
 
-/// The skills every lamp receives: each a folder of `os/skills/`, put in
+/// The skills every lamp receives: each a folder of `skills/`, put in
 /// `/var/lib/lampOS/skills/` whole but for its `tests/` ([`SETTINGS`]).
 /// Every core skill is one (the owner: core skills are always installed;
 /// `tests/install.rs` holds the two lists equal). Skills with no entry in
@@ -465,7 +465,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on` (off in the
     // product units since 30 Nov, the owner and the boss, so they are quiet), and hear it
     // under the owner's desk-noticing yes, which covers them (the owner's
-    // call, 23 Nov on #7668; `lamp_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
+    // call, 23 Nov on #7668; `pai_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
     // `[stop]`), is reached through `use_skill`.
     "seen-celebrate",
     "seen-drink",
@@ -503,7 +503,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
 
 /// The product skills installed disabled, each with why: install and a
 /// round's bundle write [`OFF_LINE`] above the folder's own `skill.toml`,
-/// so the folder in `os/skills/` (and a lamp run from it) keeps its own
+/// so the folder in `skills/` (and a lamp run from it) keeps its own
 /// default and its cases. A skill leaves this list once its lamp check has
 /// passed; until then a person or a trial turns it on on the lamp itself.
 pub const PRODUCT_SKILLS_OFF: &[(&str, &str)] = &[
@@ -555,7 +555,7 @@ macro_rules! off_line {
 }
 pub const OFF_LINE: &str = off_line!();
 
-/// The skills of `os/skills/` a lamp does not get yet, each with why.
+/// The skills of `skills/` a lamp does not get yet, each with why.
 /// A product session's functions are 31 of the 32 it takes
 /// (`tests/functions.rs`): the two tools of Desk tutor and its marks would
 /// put the last of them past it, left out without a word.
@@ -647,20 +647,20 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     ),
 ];
 
-/// One file of a product skill, `os/skills/SKILL/FILE`, and where
+/// One file of a product skill, `skills/SKILL/FILE`, and where
 /// `lamp-skills` reads it on a lamp: `/var/lib/lampOS/skills/SKILL/FILE`.
 macro_rules! skill_file {
     ($skill:literal, $file:literal) => {
         (
             concat!("/var/lib/lampOS/skills/", $skill, "/", $file),
-            include_str!(concat!("../../../skills/", $skill, "/", $file)),
+            include_str!(concat!("../../../../skills/", $skill, "/", $file)),
         )
     };
 }
 /// A core pilot's brief, written beside its
 /// `agent.toml` from lamp-skills' own copy in its source
 /// (`crates/skills/src/core_agent/briefs`, pinned to
-/// `lamp_skills::core_agent::script` there): no skill folder of the
+/// `pai_skills::core_agent::script` there): no skill folder of the
 /// repository carries a script (the SDK's check, #7862), and the bundle
 /// writes the same ([`crate::product_skills::make`]).
 macro_rules! core_brief {
@@ -682,7 +682,7 @@ macro_rules! skill_file_off {
             concat!("/var/lib/lampOS/skills/", $skill, "/skill.toml"),
             concat!(
                 off_line!(),
-                include_str!(concat!("../../../skills/", $skill, "/skill.toml"))
+                include_str!(concat!("../../../../skills/", $skill, "/skill.toml"))
             ),
         )
     };
@@ -1836,7 +1836,7 @@ impl Host for System {
 /// `skipped-override` (`homeMove/conditions.ts` `OVERRIDE_NAMES`) and the
 /// home lampOS reads stays where it is.
 pub(crate) fn harness_data(home: &str) -> String {
-    use lamp_msgs::harness_hold::{DATA_DIR, HARNESS_DATA};
+    use pai_msgs::harness_hold::{DATA_DIR, HARNESS_DATA};
     format!("{DATA_DIR}={home}/{HARNESS_DATA}")
 }
 
@@ -2722,7 +2722,7 @@ fn before_units(
     // user, so one already in a home gets them when `install` runs again): nothing listens on its socket until the owner
     // turns the switch on in the app. The names are constants, never `lampos`.
     {
-        use lamp_msgs::local_agent::{GROUP, USER as AGENT};
+        use pai_msgs::local_agent::{GROUP, USER as AGENT};
         if !has_user(config, AGENT) {
             host.add_agent_user(AGENT, GROUP)?;
             // Said now as well as listed: a lamp-update that is not the

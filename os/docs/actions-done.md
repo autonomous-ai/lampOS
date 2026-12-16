@@ -140,7 +140,7 @@ Build the read-only audit on the Linux ARM64 build machine from the same head:
 
 ```sh
 cd os
-cargo build --locked --release -p lamp-msgs --example action_receipts
+cargo build --locked --release -p pai-msgs --example action_receipts
 sha256sum target/release/examples/action_receipts
 ```
 

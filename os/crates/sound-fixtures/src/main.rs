@@ -1,4 +1,4 @@
-use lamp_sound_fixtures::{Cache, MacSay, Result, catalog, invalid_argument, render, save_report};
+use pai_sound_fixtures::{Cache, MacSay, Result, catalog, invalid_argument, render, save_report};
 use std::path::PathBuf;
 
 fn main() {

@@ -180,7 +180,7 @@ pub struct Move {
 /// Who asks for a gesture on the mood socket (#940, `docs/skills.md`): the
 /// one order every part that owns an actuator gives way in, a person over
 /// safety, over the conversation, over a skill, over idle life.
-pub use lamp_msgs::Priority;
+pub use pai_msgs::Priority;
 
 /// Why a gesture asked while one of this priority holds the body is
 /// dropped, naming who holds it.

@@ -1,9 +1,9 @@
 //! Private service for the same one-line protocol as lamp-skills asked.
-use lamp_bus::{
+use pai_bus::{
     Bus,
     service::{Server, Writer},
 };
-use lamp_skills::package::{ASKED_MOST, Asker};
+use pai_skills::package::{ASKED_MOST, Asker};
 use serde_json::Value;
 use std::{
     io::{self, Read, Write},

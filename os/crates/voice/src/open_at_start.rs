@@ -3,7 +3,7 @@
 //! the capture worker's loop (#1178, #1567); the speaker waits out busy only,
 //! before it says it is ready (#4332). Off the board, so a test runs here.
 use crate::wire::OpenWaited;
-use lamp_audio::{
+use pai_audio::{
     capture::CaptureError,
     device::{DeviceFault, OPEN_CALL, errno},
 };
@@ -286,7 +286,7 @@ mod open_at_start_tests {
             "lamp-voice: speaker: the speaker went mid-run: waiting up to 10 s for it"
         );
     }
-    use lamp_audio::capture::ErrorKind as CaptureErrorKind;
+    use pai_audio::capture::ErrorKind as CaptureErrorKind;
 
     fn failed(call: &'static str, errno: i32) -> CaptureError {
         CaptureError {

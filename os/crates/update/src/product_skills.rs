@@ -4,7 +4,7 @@
 //!
 //! `lamp-update manifest` writes every file of each
 //! [`PRODUCT_SKILLS`](crate::install::PRODUCT_SKILLS) folder of
-//! `os/skills/` but its `tests/` into one file, [`BUNDLE`], listed in
+//! `skills/` but its `tests/` into one file, [`BUNDLE`], listed in
 //! the manifest's `files` with its SHA-256 and size as a binary is, so it
 //! is signed with the manifest. An updater from before this file fetches
 //! only its parts' binaries and passes it over: no field is added to the
@@ -95,12 +95,12 @@ fn is_skill_path(path: &str) -> bool {
 }
 
 /// A core pilot's variant beside its `skill.toml`
-/// (`lamp_skills::core_agent::OVERLAY`), and its brief
-/// (`lamp_skills::core_agent::RUN`), which install's settings carry.
+/// (`pai_skills::core_agent::OVERLAY`), and its brief
+/// (`pai_skills::core_agent::RUN`), which install's settings carry.
 const CORE_VARIANT: &str = "agent.toml";
 const CORE_BRIEF: &str = "scripts/agent.py";
 
-/// The bundle of these skills of `skills` (`os/skills`): every file of
+/// The bundle of these skills of `skills` (`skills`): every file of
 /// each folder but its `tests/` and hidden files, sorted. Each must be text.
 /// A skill of `install::PRODUCT_SKILLS_OFF` gets `install::OFF_LINE` above
 /// its `skill.toml`, as install writes it.
@@ -965,7 +965,7 @@ mod tests {
         assert_eq!(fs::read_to_string(at("a/skill.toml")).unwrap(), big);
     }
 
-    /// The bundle CI makes from `os/skills` is, file for file, what
+    /// The bundle CI makes from `skills` is, file for file, what
     /// install writes from `install::SETTINGS`: a lamp gets the same
     /// product skills from a round as from an install of that build. And
     /// the settings a build carries name none of them, so a file has one
@@ -973,7 +973,7 @@ mod tests {
     /// tmpfiles"); the Store's key beside them is added on its own.
     #[test]
     fn the_bundle_of_the_repository_is_what_install_writes() {
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make(&skills, crate::install::PRODUCT_SKILLS).unwrap();
         let from_bundle: BTreeMap<String, String> = made
             .files
@@ -988,8 +988,8 @@ mod tests {
         assert_eq!(from_bundle, from_install);
         // The core pilots' briefs (#7862): in the bundle as install writes
         // them, lamp-skills' own words, and in no folder of the repository.
-        assert_eq!(CORE_VARIANT, lamp_skills::core_agent::OVERLAY);
-        assert_eq!(CORE_BRIEF, lamp_skills::core_agent::RUN);
+        assert_eq!(CORE_VARIANT, pai_skills::core_agent::OVERLAY);
+        assert_eq!(CORE_BRIEF, pai_skills::core_agent::RUN);
         let briefs: Vec<&String> = from_bundle
             .keys()
             .filter(|path| path.ends_with(&format!("/{CORE_BRIEF}")))
@@ -997,8 +997,8 @@ mod tests {
         assert_eq!(briefs.len(), 2, "{briefs:?}");
         for path in briefs {
             let name = path.split('/').nth_back(2).unwrap();
-            let pilot = lamp_skills::core_agent::pilot(name).unwrap();
-            assert_eq!(from_bundle[path], lamp_skills::core_agent::script(pilot));
+            let pilot = pai_skills::core_agent::pilot(name).unwrap();
+            assert_eq!(from_bundle[path], pai_skills::core_agent::script(pilot));
             assert!(!skills.join(name).join(CORE_BRIEF).exists(), "{name}");
         }
         assert!(bytes(&made).unwrap().len() < MOST_BYTES as usize);

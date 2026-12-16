@@ -67,7 +67,7 @@ runs on the host's clock; the light's test moves its own on
 
 A caller is taken as soon as it connects. While nobody calls, the server
 waits on its socket for one, at most `server::IDLE` (50 ms), and then looks
-at the stop flag, its health report and the list (`lamp_ipc::readable`).
+at the stop flag, its health report and the list (`pai_ipc::readable`).
 Until 19 Oct it slept for that time instead, and each call waited for the
 rest of the sleep: on the Intel Mac, the median `list_reminders` took 64 to
 65 ms, for about 9 ms of work, and 11 to 12 ms after (#1806).
@@ -106,7 +106,7 @@ honest failure when called. It does not disable unrelated volume/light calls.
 | `snooze_reminder` | Positive `id`, whole `seconds` | Get the exact current pending delivery, then snooze it, only the line's own or the room's; a one-time one said within the last two minutes is set again and snoozed (C68, [schedule.md](schedule.md)), and one said longer ago is `said_too_long_ago` |
 
 Each schedule call on the socket may carry a fourth key, `caller`
-(`lamp_actions::schedule::Caller`, `{"asker":{"person","owner"},"setter"}`),
+(`pai_actions::schedule::Caller`, `{"asker":{"person","owner"},"setter"}`),
 which the voice adds for its line: whose reminders it hears and changes, and
 who a reminder it sets is kept as. A call without it is nobody's. The
 voice's own `{"op":"schedule_forget","person":"p-…"}` cancels every reminder
@@ -176,7 +176,7 @@ without it before saying none are set (#1595; [schedule.md](schedule.md)).
 Every `pending_only` page keeps room for the two. A list asked by the room's line (no
 person) that left out reminders or timers as someone's own carries `hidden`
 (how many, a count only) and `hidden_note`
-(`lamp_actions::schedule::HIDDEN`): never call the list complete or say none
+(`pai_actions::schedule::HIDDEN`): never call the list complete or say none
 are set, never guess what they are, and say that many more belong to
 someone ([schedule.md](schedule.md)); such a page keeps room for the two.
 No label is silently cut to fit a page.
@@ -230,8 +230,8 @@ A light or
 volume call that changed the lamp is answered with what was established and
 `"next": "It is done. About this change, say only a word or two, in your own
 words and not the same each time. Answer anything else they asked as you
-would."` (`lamp_actions::SHORT_NEXT`), and the call's own words, `"say"`
-(`lamp_actions::short_say`: "Brighter.", "Dimmer.", "Warmer.", "Cooler.",
+would."` (`pai_actions::SHORT_NEXT`), and the call's own words, `"say"`
+(`pai_actions::short_say`: "Brighter.", "Dimmer.", "Warmer.", "Cooler.",
 "Louder.", "Quieter.", else "Done."; at most two words, #2877). With
 `LAMP_SECOND_SAY_WITH_CALL`, the voice's second route says that line itself
 at once when every call of the turn is so answered (second-voice.md). The change itself is the answer: on
@@ -246,8 +246,8 @@ orange.", "My speaker is already as loud as it is allowed to go.", or
 "My speaker is muted." for quieter while muted) is never answered as if it
 had changed (the reviewer and Third on #1520). It carries
 `"already": true`, `"next": "Nothing changed: it already was so. …"`
-(`lamp_actions::SHORT_ALREADY_NEXT`) and its own words, `"say"`
-(`lamp_actions::already_say`: "I'm already as warm as I go.", "…as bright",
+(`pai_actions::SHORT_ALREADY_NEXT`) and its own words, `"say"`
+(`pai_actions::already_say`: "I'm already as warm as I go.", "…as bright",
 "…as dim", "…as cool", "…as loud", "…as quiet", else "It already is.").
 The voice says them at once: on lamp-4ace on 31 Oct, a light that couldn't
 change waited 2.8–3.3 s for the next round without them (the first builder
@@ -319,7 +319,7 @@ allowed range. They answer in numbers, `{"ok": true, "level": {"volume",
 within a point or not done (`Volume::level`, `Volume::to_share`). They are
 never in `tools.json`, so the voice's model is never offered them, and
 one it names anyway the voice runs by nobody (`route` in
-`crates/voice/src/tools.rs`, on `lamp_actions::APP_CALLS`), so it never
+`crates/voice/src/tools.rs`, on `pai_actions::APP_CALLS`), so it never
 reaches the executive (the reviewer on #1418). The executive itself answers
 them for any caller on its socket, which only `lampos` may open. The journal
 says their names and whether they were done, as for every call.
@@ -333,7 +333,7 @@ ceiling, and an unmute back to where it was), answered with the level it
 left in the same numbers. Their speaker intents are the voice's too.
 
 **`speaker/volume`.** With `--bus-root` and a mixer, the executive says the
-volume on the bus (`lamp_msgs::SpeakerVolume`, `{volume, muted}`, latest)
+volume on the bus (`pai_msgs::SpeakerVolume`, `{volume, muted}`, latest)
 once it starts, from one read, and after any call or check that read a
 different level: the voice's, the app's or a computer's (`volume_out.rs`).
 Nothing is read for it; it says what the last call read. lamp-control makes
@@ -477,10 +477,10 @@ after writing its snapshot. The additional full-accept-queue client test is
 Linux-only and was not run on this Mac. Commands, from `lampOS`:
 
 ```sh
-cargo test --offline -p lamp-actions --all-targets -- --test-threads=1 --nocapture
-cargo test --offline -p lamp-schedule --test it client:: -- --test-threads=1 --nocapture
-cargo clippy --offline -p lamp-actions --all-targets -- -D warnings
-cargo clippy --offline -p lamp-schedule --lib --test it -- -D warnings
+cargo test --offline -p pai-actions --all-targets -- --test-threads=1 --nocapture
+cargo test --offline -p pai-schedule --test it client:: -- --test-threads=1 --nocapture
+cargo clippy --offline -p pai-actions --all-targets -- -D warnings
+cargo clippy --offline -p pai-schedule --lib --test it -- -D warnings
 ```
 
 Both Clippy checks and scoped formatting passed. The timing fixture measured

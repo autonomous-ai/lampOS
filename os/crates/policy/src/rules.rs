@@ -1,5 +1,5 @@
 //! What the people at the lamp asked it about speaking first (#813), as the
-//! voice says it on `memory/rules` (`lamp_msgs::Rules`, kept until the
+//! voice says it on `memory/rules` (`pai_msgs::Rules`, kept until the
 //! next): obeyed as a hard rule by the decisions about speaking first, the
 //! hello on arrival, progress news and a skill's asks (#939), before any
 //! model is asked (`lamp-policy --rules`).
@@ -28,7 +28,7 @@
 //! session opened or rule changed, or `everyone`: who is at the lamp now is
 //! not known here, and a rule errs toward quiet. Only booleans come: never
 //! the words of a rule.
-use lamp_msgs::{Rules, Unprompted};
+use pai_msgs::{Rules, Unprompted};
 
 /// What the lamp would say unprompted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -8,8 +8,8 @@ use crate::{
     transport::{Channel, WorkerChannels},
     wire::{Control, WorkerEvent},
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{BootId, BoundaryGuard, MonoTime, Permission, Snapshot, TurnOwner};
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{BootId, BoundaryGuard, MonoTime, Permission, Snapshot, TurnOwner};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -639,7 +639,7 @@ impl FixtureProvider {
                     .as_mut()
                     .filter(|input| input.owner == owner && input.open)
                     .ok_or_else(|| invalid("fixture audio without open input"))?;
-                if samples.len() != lamp_audio::CAPTURE_SAMPLES
+                if samples.len() != pai_audio::CAPTURE_SAMPLES
                     || read_completed_at_us == 0
                     || input.sequence.checked_add(1) != Some(sequence)
                     || now_us
@@ -930,7 +930,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
 #[cfg(test)]
 mod reminder_tests {
     use super::*;
-    use lamp_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller};
+    use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller};
 
     #[test]
     fn fixture_refuses_a_reminder_once_without_audio_or_disabling_later_ordinary_input() {
@@ -1037,7 +1037,7 @@ mod reminder_tests {
 #[cfg(test)]
 mod timed_tests {
     use super::*;
-    use lamp_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller};
+    use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller};
 
     fn args(flags: &[&str]) -> Vec<String> {
         flags.iter().map(|flag| (*flag).to_owned()).collect()
@@ -1337,7 +1337,7 @@ mod timed_tests {
                     privacy_generation: generation,
                     sequence: 1,
                     read_completed_at_us: now_us,
-                    samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+                    samples: vec![0; pai_audio::CAPTURE_SAMPLES],
                 },
             )
             .unwrap();
@@ -1828,7 +1828,7 @@ mod service_cue_tests {
         receiver.set_nonblocking(true).unwrap();
         let mut sink = CueSink::connect(&path).unwrap();
         sink.set_boot(crate::process::new_boot().unwrap());
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         // The provider's own observation is older than the cue bound; the
         // coordinator observed it just now, which is what the cue carries.
         let records = [
@@ -1904,7 +1904,7 @@ mod service_cue_tests {
         sink.set_boot(next);
         assert_eq!(sink.capture_epoch, None);
         assert_eq!(sink.reference_epoch, None);
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         sink.scan_batch(
             &[serde_json::json!({"kind":"listening_ready","at_us":at})],
             at,
@@ -1930,7 +1930,7 @@ mod service_cue_tests {
         receiver.set_nonblocking(true).unwrap();
         let mut sink = CueSink::connect(&path).unwrap();
         sink.set_boot(crate::process::new_boot().unwrap());
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         assert_eq!(
             sink.scan_batch(
                 &[

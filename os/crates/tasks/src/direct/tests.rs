@@ -6,7 +6,7 @@
 //! counts) differ.
 use super::*;
 use crate::harness::Target;
-use lamp_agent_gateway::{Engine, PlanItem, ToolStep};
+use pai_agent_gateway::{Engine, PlanItem, ToolStep};
 use std::collections::BTreeMap;
 
 const MACHINE: &str = "0b5b8c1e-5d8a-4c3e-9f1a-2b3c4d5e6f70";
@@ -354,11 +354,11 @@ macro_rules! both_engines {
             mod $name {
                 #[test]
                 fn openclaw() {
-                    super::$name(lamp_agent_gateway::Engine::Openclaw);
+                    super::$name(pai_agent_gateway::Engine::Openclaw);
                 }
                 #[test]
                 fn hermes() {
-                    super::$name(lamp_agent_gateway::Engine::Hermes);
+                    super::$name(pai_agent_gateway::Engine::Hermes);
                 }
             }
         )*
@@ -1138,7 +1138,7 @@ fn the_gateways_own_size_near_the_context_limit_resets_the_session(engine: Engin
 /// observation's last words for the voice's news, and the turn queued
 /// behind it ends the same, never handed over.
 fn a_drop_fails_the_run_and_the_queued_turns_with_the_try_again_words(engine: Engine) {
-    let dropped = lamp_agent_gateway::DROPPED;
+    let dropped = pai_agent_gateway::DROPPED;
     let lamp = started(Fake::of(engine));
     until("ready", || lamp.direct.is_ready());
     let first = joined(lamp.direct.spoken_launch(&launch(kind(engine), "First")));
@@ -2025,9 +2025,9 @@ fn hermes_direct(
 ) -> (
     Arc<Direct>,
     Arc<AtomicBool>,
-    lamp_agent_gateway::hermes::fake::Fake,
+    pai_agent_gateway::hermes::fake::Fake,
 ) {
-    use lamp_agent_gateway::hermes::{self, fake::Fake as Server};
+    use pai_agent_gateway::hermes::{self, fake::Fake as Server};
     let server = Server::start();
     let session = hermes::Session::new(hermes::Config {
         url: server.url(),
@@ -2054,7 +2054,7 @@ fn hermes_direct(
 }
 
 /// The `POST /v1/runs` the server read (not its runs' `/stop`s).
-fn runs_posted(server: &lamp_agent_gateway::hermes::fake::Fake) -> Vec<String> {
+fn runs_posted(server: &pai_agent_gateway::hermes::fake::Fake) -> Vec<String> {
     server
         .reqs("POST", "/v1/runs")
         .into_iter()
@@ -2212,7 +2212,7 @@ pub(crate) fn lamp_dropped(agent: &str) -> Arc<Direct> {
         Box::new(Fake::default()),
         Arc::new(AtomicBool::new(true)),
     ));
-    direct.ended_for_tests(agent, End::Failed(lamp_agent_gateway::DROPPED.into()));
+    direct.ended_for_tests(agent, End::Failed(pai_agent_gateway::DROPPED.into()));
     direct
 }
 
@@ -2373,7 +2373,7 @@ fn the_bus_status_follows_a_direct_run_without_ps(engine: Engine) {
     lamp.direct.refresh_if_changed(Some(&mut tracker), &watch);
     let status = tracker.take("store").expect("a fresh status");
     let task = status.tasks.iter().find(|task| task.task == 5).unwrap();
-    assert_eq!(task.state, lamp_msgs::AgentState::Working);
+    assert_eq!(task.state, pai_msgs::AgentState::Working);
     lamp.direct.refresh_if_changed(Some(&mut tracker), &watch);
     assert!(tracker.take("store").is_none());
 }
@@ -3344,7 +3344,7 @@ fn a_desk_gateway_is_loopback_only() {
 }
 
 /// A direct Codex or Claude Code session on the real process session
-/// (`lamp_agent_gateway::process`), its program a fake CLI that prints
+/// (`pai_agent_gateway::process`), its program a fake CLI that prints
 /// `stream` and then runs `then`: the session, its pump's stop flag, and
 /// the fake's folder.
 pub(crate) fn process_direct(
@@ -3362,17 +3362,17 @@ pub(crate) fn process_direct(
     )
     .unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let cfg = lamp_agent_gateway::process::Config {
+    let cfg = pai_agent_gateway::process::Config {
         program,
         work_dir: dir.path().to_path_buf(),
         max_runs: 2,
         grace: Duration::from_millis(300),
         gate: None,
     };
-    let quiet: lamp_agent_gateway::hermes::Logger = Arc::new(|_: &str| {});
+    let quiet: pai_agent_gateway::hermes::Logger = Arc::new(|_: &str| {});
     let session: Box<dyn DirectSession> = match engine {
-        EngineKind::Codex => Box::new(lamp_agent_gateway::codex::session(cfg).with_logger(quiet)),
-        _ => Box::new(lamp_agent_gateway::claude::session(cfg).with_logger(quiet)),
+        EngineKind::Codex => Box::new(pai_agent_gateway::codex::session(cfg).with_logger(quiet)),
+        _ => Box::new(pai_agent_gateway::claude::session(cfg).with_logger(quiet)),
     };
     let stop = Arc::new(AtomicBool::new(false));
     let direct = Arc::new(Direct::new(session, stop.clone()).with_bounds(
@@ -3448,7 +3448,7 @@ fn a_person_stops_a_running_codex_or_claude_task() {
     }
 }
 
-/// #9671's first, plain tap wrapper for Codex (`lamp_update::codex_install::WRAPPER_TEXT`
+/// #9671's first, plain tap wrapper for Codex (`pai_update::codex_install::WRAPPER_TEXT`
 /// at a3d4a70c31, now its `OLD_WRAPPER_TEXT`, which a round rewrites): no
 /// namespace, so never one that takes runs.
 pub(crate) const PLAIN_TAP_CODEX: &str = r#"#!/bin/sh
@@ -3581,7 +3581,7 @@ fn codex_and_claude_take_runs_only_through_the_namespaced_wrapper() {
 #[test]
 fn codex_and_claude_skill_turns_fail_closed_on_the_launchers_word() {
     assert_eq!(
-        lamp_agent_gateway::claude::LAUNCHER,
+        pai_agent_gateway::claude::LAUNCHER,
         crate::skill_start::LAUNCHER
     );
     for engine in [EngineKind::Codex, EngineKind::Claude] {

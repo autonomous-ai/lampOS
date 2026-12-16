@@ -1,6 +1,6 @@
 //! The apps' three folders, made by `lamp-apps-manage folders` (#7920): it
 //! takes no argument, reads nothing and makes exactly those three paths.
-use lamp_apps::{folders::make, layout::Layout};
+use pai_apps::{folders::make, layout::Layout};
 use std::{cell::RefCell, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 fn mode(path: &Path) -> u32 {

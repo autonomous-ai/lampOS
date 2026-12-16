@@ -5,8 +5,8 @@
 //! state and status, the network and the host from `/proc` and `/sys`. Nothing here
 //! needs root.
 use crate::answer::{Lamp, Mic, PREVIEW_HOLDS, Volume};
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{ChatIn, ChatOut, Claim, Light, LightRequest, MessageOut, Priority};
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{ChatIn, ChatOut, Claim, Light, LightRequest, MessageOut, Priority};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, UdpSocket};
@@ -32,7 +32,7 @@ pub const SHOWN_WITHIN: Duration = Duration::from_secs(1);
 const NO_RING: &str = "the lamp's light is not running";
 
 /// Kept while `lamp-setup recover` runs with its switch on (#3020): the
-/// same path as `lamp_setup::recover::ON_FILE`, which a test holds equal.
+/// same path as `pai_setup::recover::ON_FILE`, which a test holds equal.
 pub const RECOVERY_ON: &str = "/run/lampos-setup-recover/on";
 
 /// Where each part is read.
@@ -90,7 +90,7 @@ pub struct Real {
     pub faces: Option<crate::faces::Eyes>,
     /// The lamp's timers and reminders for the app (#2195,
     /// `crate::schedule`).
-    pub schedule: Option<lamp_actions::schedule::Adapter>,
+    pub schedule: Option<pai_actions::schedule::Adapter>,
     /// The lamp's software update for the app
     /// (#2194, `crate::update`).
     pub update_page: bool,
@@ -164,7 +164,7 @@ pub struct Shutdown {
 /// #3735).
 pub const YES_KEPT: Duration = Duration::from_secs(60);
 
-/// `on` takes the app's `system.shutdown` (#3697): `lamp_setup::shutdown::SWITCH`,
+/// `on` takes the app's `system.shutdown` (#3697): `pai_setup::shutdown::SWITCH`,
 /// named here as lamp-cloud doesn't build `lamp-setup`.
 pub const SHUTDOWN_ENVIRONMENT: &str = "LAMP_SHUTDOWN";
 
@@ -180,7 +180,7 @@ impl Shutdown {
 }
 
 /// One restart or shutdown request to setup's change helper, in its line
-/// protocol (`lamp_keeper::restart`'s requests).
+/// protocol (`pai_keeper::restart`'s requests).
 fn ask_power(socket: &std::path::Path, request: &str) -> Result<Value, String> {
     crate::settings::ask(socket, request, RESTART_WAIT).map(Option::unwrap_or_default)
 }
@@ -340,12 +340,12 @@ fn said(sequence: u64, commit: &str) -> String {
 /// says a phase it could not have said, or names no build. A status that
 /// has only gone quiet (older than its 180 s) still says what is installed:
 /// only `lamp-update` changes that, and it says each change.
-pub fn running_build(status: &lamp_bus::Message, now: &lamp_bus::Now<'_>) -> Option<String> {
-    if status.header.stamp_clock(now) == lamp_bus::StampClock::OtherBoot {
+pub fn running_build(status: &pai_bus::Message, now: &pai_bus::Now<'_>) -> Option<String> {
+    if status.header.stamp_clock(now) == pai_bus::StampClock::OtherBoot {
         return None;
     }
-    let status = status.parse::<lamp_msgs::UpdateStatus>().ok()?;
-    if !lamp_msgs::UpdateStatus::NOW.contains(&status.now.as_str()) {
+    let status = status.parse::<pai_msgs::UpdateStatus>().ok()?;
+    if !pai_msgs::UpdateStatus::NOW.contains(&status.now.as_str()) {
         return None;
     }
     let running = status.running?;
@@ -378,7 +378,7 @@ impl Running {
     /// The build as `version` says it, `<sequence>+<commit>`.
     pub fn now(&self) -> String {
         let said = self.bus.as_ref().and_then(|bus| {
-            let status = bus.latest(lamp_msgs::UpdateStatus::TOPIC).ok().flatten()?;
+            let status = bus.latest(pai_msgs::UpdateStatus::TOPIC).ok().flatten()?;
             running_build(&status, &bus.now())
         });
         let mut last = self
@@ -625,24 +625,24 @@ impl Real {
             .map_err(|_| "the lamp's actions said nonsense".to_owned())
     }
 
-    fn latest(&self, topic: &str) -> Option<lamp_bus::Message> {
+    fn latest(&self, topic: &str) -> Option<pai_bus::Message> {
         self.bus.as_ref()?.latest(topic).ok().flatten()
     }
 
     /// `skills/events`' last message: its publisher's boot and seq, and the
     /// run (#6076).
     fn skill_run(&self) -> Option<crate::onboarding_page::Run> {
-        let message = self.latest(lamp_msgs::SkillEvent::TOPIC)?;
-        let run = message.parse::<lamp_msgs::SkillEvent>().ok()?;
+        let message = self.latest(pai_msgs::SkillEvent::TOPIC)?;
+        let run = message.parse::<pai_msgs::SkillEvent>().ok()?;
         Some(((message.header.boot.clone(), message.header.seq), run))
     }
 
     /// `voice/turn`'s last turn said to the lamp: its publisher's boot and
     /// seq, never its words (#6353).
     fn answered_turn(&self) -> Option<crate::onboarding_page::Key> {
-        let message = self.latest(lamp_msgs::VoiceTurn::TOPIC)?;
-        let turn = message.parse::<lamp_msgs::VoiceTurn>().ok()?;
-        (turn.verdict == lamp_msgs::TurnVerdict::Answered)
+        let message = self.latest(pai_msgs::VoiceTurn::TOPIC)?;
+        let turn = message.parse::<pai_msgs::VoiceTurn>().ok()?;
+        (turn.verdict == pai_msgs::TurnVerdict::Answered)
             .then(|| (message.header.boot.clone(), message.header.seq))
     }
 
@@ -677,7 +677,7 @@ impl Real {
             fade_ms: None,
             pixels: None,
         };
-        out.publish_json(lamp_ipc::monotonic_us(), &request)
+        out.publish_json(pai_ipc::monotonic_us(), &request)
             .map(|_| ())
             .map_err(|_| "the light could not be asked for".to_owned())
     }
@@ -794,18 +794,18 @@ impl Lamp for Real {
 
     fn mic(&mut self) -> Result<Mic, String> {
         let privacy = self
-            .latest(lamp_msgs::MicrophonePrivacy::TOPIC)
+            .latest(pai_msgs::MicrophonePrivacy::TOPIC)
             .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<lamp_msgs::MicrophonePrivacy>().ok());
+            .and_then(|message| message.parse::<pai_msgs::MicrophonePrivacy>().ok());
         let mute = self
-            .latest(lamp_msgs::VoiceMute::TOPIC)
-            .and_then(|message| message.parse::<lamp_msgs::VoiceMute>().ok())
+            .latest(pai_msgs::VoiceMute::TOPIC)
+            .and_then(|message| message.parse::<pai_msgs::VoiceMute>().ok())
             .filter(|mute| mute.muted);
         // Who or what muted it (#4332), only while muted; a voice before
         // `muted_by` still says a sleep's reason.
         let muted_by = mute.and_then(|mute| {
             mute.muted_by
-                .or(mute.asleep().then_some(lamp_msgs::MutedBy::Sleep))
+                .or(mute.asleep().then_some(pai_msgs::MutedBy::Sleep))
         });
         Ok(Mic {
             muted: mute.is_some(),
@@ -831,7 +831,7 @@ impl Lamp for Real {
     /// one seen (V1's save cancels its preview).
     fn set_light(&mut self, light: &Light) -> Result<Light, String> {
         if let Some(shown) = self.ring.previewing.take() {
-            let _ = self.request(&shown, lamp_ipc::monotonic_us().saturating_sub(1));
+            let _ = self.request(&shown, pai_ipc::monotonic_us().saturating_sub(1));
         }
         let bus = self.bus.as_ref().ok_or(NO_RING)?;
         let out = match &mut self.ring.command {
@@ -841,7 +841,7 @@ impl Lamp for Real {
                     .map_err(|_| "the light cannot be asked for here".to_owned())?,
             ),
         };
-        out.publish_json(lamp_ipc::monotonic_us(), light)
+        out.publish_json(pai_ipc::monotonic_us(), light)
             .map_err(|_| "the light could not be asked for".to_owned())?;
         let asked = Instant::now();
         loop {
@@ -866,7 +866,7 @@ impl Lamp for Real {
         if !taken {
             return Err("this lamp's light takes no previews".into());
         }
-        let until_us = lamp_ipc::monotonic_us() + PREVIEW_HOLDS.as_micros() as u64;
+        let until_us = pai_ipc::monotonic_us() + PREVIEW_HOLDS.as_micros() as u64;
         self.request(light, until_us)?;
         self.ring.previewing = Some(light.clone());
         Ok(())
@@ -874,10 +874,10 @@ impl Lamp for Real {
 
     fn health(&mut self) -> Result<Value, String> {
         let message = self
-            .latest(lamp_msgs::Health::TOPIC)
+            .latest(pai_msgs::Health::TOPIC)
             .ok_or("lamp-health is not reporting")?;
         let health = message
-            .parse::<lamp_msgs::Health>()
+            .parse::<pai_msgs::Health>()
             .map_err(|_| "lamp-health said something unreadable".to_owned())?;
         Ok(json!({
             "level": health.level,
@@ -893,20 +893,20 @@ impl Lamp for Real {
     fn air(&mut self) -> Result<Value, String> {
         let bus = self.bus.as_ref().ok_or("the lamp's bus is not open")?;
         let now = bus.now();
-        let reading = self.latest(lamp_msgs::AirState::TOPIC).and_then(|message| {
+        let reading = self.latest(pai_msgs::AirState::TOPIC).and_then(|message| {
             let age_ms = match message.header.stamp_clock(&now) {
-                lamp_bus::StampClock::Monotonic => {
+                pai_bus::StampClock::Monotonic => {
                     now.monotonic_us.saturating_sub(message.header.at_us) / 1_000
                 }
-                lamp_bus::StampClock::OtherBoot => return None,
-                lamp_bus::StampClock::Wall => now.unix_ms.saturating_sub(message.header.at_unix_ms),
+                pai_bus::StampClock::OtherBoot => return None,
+                pai_bus::StampClock::Wall => now.unix_ms.saturating_sub(message.header.at_unix_ms),
             };
-            let air = message.parse::<lamp_msgs::AirState>().ok()?;
+            let air = message.parse::<pai_msgs::AirState>().ok()?;
             Some((air, message.header.at_unix_ms, age_ms))
         });
         let health = self
-            .latest(lamp_msgs::Health::TOPIC)
-            .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
+            .latest(pai_msgs::Health::TOPIC)
+            .and_then(|message| message.parse::<pai_msgs::Health>().ok());
         let item = health
             .as_ref()
             .and_then(|health| health.items.iter().find(|item| item.name == "air"));
@@ -947,15 +947,13 @@ impl Lamp for Real {
         let mut places = self.skills.clone()?;
         // Markers apply even before the first health message. The legacy
         // setting only controls the app's additional health-based check.
-        let health = std::env::var(lamp_skills::NEEDS_ENVIRONMENT)
+        let health = std::env::var(pai_skills::NEEDS_ENVIRONMENT)
             .is_ok_and(|value| value == "on")
-            .then(|| self.latest(lamp_msgs::Health::TOPIC))
+            .then(|| self.latest(pai_msgs::Health::TOPIC))
             .flatten()
-            .and_then(|message| message.parse::<lamp_msgs::Health>().ok());
-        places.parts = lamp_skills::Parts::read(
-            std::path::Path::new(lamp_skills::PARTS_DIR),
-            health.as_ref(),
-        );
+            .and_then(|message| message.parse::<pai_msgs::Health>().ok());
+        places.parts =
+            pai_skills::Parts::read(std::path::Path::new(pai_skills::PARTS_DIR), health.as_ref());
         Some(places)
     }
 
@@ -971,7 +969,7 @@ impl Lamp for Real {
         self.faces.clone()
     }
 
-    fn schedule(&self) -> Option<&lamp_actions::schedule::Adapter> {
+    fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
         self.schedule.as_ref()
     }
 
@@ -992,8 +990,8 @@ impl Lamp for Real {
     }
 
     fn onboarding(&self) -> Option<u64> {
-        self.latest(lamp_msgs::OnboardingPending::TOPIC)?
-            .parse::<lamp_msgs::OnboardingPending>()
+        self.latest(pai_msgs::OnboardingPending::TOPIC)?
+            .parse::<pai_msgs::OnboardingPending>()
             .ok()?
             .done_at_unix_ms
     }
@@ -1002,24 +1000,24 @@ impl Lamp for Real {
         crate::onboarding_done::kept_in()
     }
 
-    fn onboarding_steps(&self) -> Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)> {
+    fn onboarding_steps(&self) -> Option<(u64, Vec<pai_msgs::OnboardingStepEnded>)> {
         let pending = self
-            .latest(lamp_msgs::OnboardingPending::TOPIC)?
-            .parse::<lamp_msgs::OnboardingPending>()
+            .latest(pai_msgs::OnboardingPending::TOPIC)?
+            .parse::<pai_msgs::OnboardingPending>()
             .ok()?;
         Some((pending.walk_id?, pending.steps_ended))
     }
 
-    fn onboarding_asking(&self) -> Option<lamp_msgs::OnboardingStepAsked> {
-        self.latest(lamp_msgs::OnboardingPending::TOPIC)
-            .and_then(|message| message.parse::<lamp_msgs::OnboardingPending>().ok())
+    fn onboarding_asking(&self) -> Option<pai_msgs::OnboardingStepAsked> {
+        self.latest(pai_msgs::OnboardingPending::TOPIC)
+            .and_then(|message| message.parse::<pai_msgs::OnboardingPending>().ok())
             .filter(|pending| !pending.walk_steps.is_empty())
             .and_then(|pending| pending.asking)
     }
 
     fn onboarding_walk_steps(&self) -> Vec<String> {
-        self.latest(lamp_msgs::OnboardingPending::TOPIC)
-            .and_then(|message| message.parse::<lamp_msgs::OnboardingPending>().ok())
+        self.latest(pai_msgs::OnboardingPending::TOPIC)
+            .and_then(|message| message.parse::<pai_msgs::OnboardingPending>().ok())
             .map(|pending| pending.walk_steps)
             .unwrap_or_default()
     }
@@ -1120,8 +1118,8 @@ impl Lamp for Real {
         self.apps.clone()
     }
 
-    fn update_status(&self) -> Option<lamp_bus::Message> {
-        self.latest(lamp_msgs::UpdateStatus::TOPIC)
+    fn update_status(&self) -> Option<pai_bus::Message> {
+        self.latest(pai_msgs::UpdateStatus::TOPIC)
     }
 
     fn update_events(&self) -> Option<PathBuf> {
@@ -1144,8 +1142,8 @@ impl Lamp for Real {
     }
 
     fn walk_under_way(&self) -> bool {
-        self.latest(lamp_msgs::OnboardingPending::TOPIC)
-            .and_then(|message| message.parse::<lamp_msgs::OnboardingPending>().ok())
+        self.latest(pai_msgs::OnboardingPending::TOPIC)
+            .and_then(|message| message.parse::<pai_msgs::OnboardingPending>().ok())
             .is_some_and(|pending| pending.walk)
     }
 
@@ -1163,7 +1161,7 @@ impl Lamp for Real {
             .restart
             .as_deref()
             .ok_or_else(|| crate::wire::not_here("system.reboot"))?;
-        ask_power(socket, lamp_keeper::restart::REQUEST)
+        ask_power(socket, pai_keeper::restart::REQUEST)
     }
 
     fn shut_down(&mut self) -> Result<Value, String> {
@@ -1176,7 +1174,7 @@ impl Lamp for Real {
         {
             return Ok(accepted.clone());
         }
-        let accepted = ask_power(&shutdown.socket, lamp_keeper::restart::SHUTDOWN_REQUEST)?;
+        let accepted = ask_power(&shutdown.socket, pai_keeper::restart::SHUTDOWN_REQUEST)?;
         shutdown.accepted = Some((accepted.clone(), Instant::now() + YES_KEPT));
         Ok(accepted)
     }
@@ -1207,7 +1205,7 @@ impl Lamp for Real {
             ),
         };
         let published = input
-            .publish_json(lamp_ipc::monotonic_us(), text)
+            .publish_json(pai_ipc::monotonic_us(), text)
             .map_err(|_| crate::chat::NOBODY.to_owned())?;
         // Nobody listening: the app is told at once, not after a minute.
         if published.delivered == 0 {
@@ -1255,7 +1253,7 @@ impl Lamp for Real {
             let known = texts.known_file.as_deref();
             heard.due = texts
                 .outbox
-                .due_checked(|named| lamp_msgs::known::still_tellable(known, named));
+                .due_checked(|named| pai_msgs::known::still_tellable(known, named));
         } else {
             // The broker is away: what waits is held, with no name (#2562).
             texts.outbox.hold();
@@ -1420,8 +1418,8 @@ mod tests {
         std::fs::write(&on, "").unwrap();
         assert!(lamp.recovery());
         let _ = std::fs::remove_dir_all(root);
-        assert_eq!(RECOVERY_ON, lamp_setup::recover::ON_FILE);
-        assert_eq!(SHUTDOWN_ENVIRONMENT, lamp_setup::shutdown::SWITCH);
+        assert_eq!(RECOVERY_ON, pai_setup::recover::ON_FILE);
+        assert_eq!(SHUTDOWN_ENVIRONMENT, pai_setup::shutdown::SWITCH);
     }
 
     /// #2937: the reset the app is told, from the controls' pins: `hold`
@@ -1653,9 +1651,7 @@ mod tests {
                     said = Instant::now() - Duration::from_secs(1);
                 }
                 if said.elapsed() >= Duration::from_millis(100) {
-                    state
-                        .publish_json(lamp_ipc::monotonic_us(), &shown)
-                        .unwrap();
+                    state.publish_json(pai_ipc::monotonic_us(), &shown).unwrap();
                     said = Instant::now();
                 }
             }
@@ -1727,9 +1723,9 @@ mod tests {
         }
         assert_eq!(lamp.light(), Ok(crate::light::first()));
         let pink = Light::new(true, "pink", 1).unwrap();
-        let before = lamp_ipc::monotonic_us();
+        let before = pai_ipc::monotonic_us();
         assert_eq!(lamp.preview_light(&pink), Ok(()));
-        let after = lamp_ipc::monotonic_us();
+        let after = pai_ipc::monotonic_us();
         assert_eq!(lamp.set_light(&blue), Ok(blue.clone()));
         assert_eq!(lamp.light(), Ok(blue.clone()));
         let saved = Instant::now();
@@ -1750,7 +1746,7 @@ mod tests {
         }
         let holds = PREVIEW_HOLDS.as_micros() as u64;
         assert!((before + holds..=after + holds).contains(&shown.claim.until_us));
-        assert!(given_back.claim.until_us < lamp_ipc::monotonic_us());
+        assert!(given_back.claim.until_us < pai_ipc::monotonic_us());
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1899,8 +1895,8 @@ mod tests {
         assert_eq!(lamp.identity().version, "812+460a1a1aa2b3");
         let mut says = bus
             .publisher_declared(
-                lamp_msgs::UpdateStatus::TOPIC,
-                &lamp_msgs::UpdateStatus::declaration(),
+                pai_msgs::UpdateStatus::TOPIC,
+                &pai_msgs::UpdateStatus::declaration(),
                 "update",
             )
             .unwrap();
@@ -1912,7 +1908,7 @@ mod tests {
             json!({"running": {"sequence": 813, "commit": "9f00aa11bb22cc33"}, "now": "elsewhere", "last": null}),
             json!("nonsense"),
         ] {
-            says.publish_json(lamp_ipc::monotonic_us(), &unreadable)
+            says.publish_json(pai_ipc::monotonic_us(), &unreadable)
                 .unwrap();
             assert_eq!(lamp.identity().version, "812+460a1a1aa2b3", "{unreadable}");
         }
@@ -1938,13 +1934,13 @@ mod tests {
         assert_eq!(before["state"], "starting", "{before}");
         assert_eq!(before["sample"]["co2_ppm"], Value::Null);
         bus.publisher_declared(
-            lamp_msgs::AirState::TOPIC,
-            &lamp_msgs::AirState::declaration(),
+            pai_msgs::AirState::TOPIC,
+            &pai_msgs::AirState::declaration(),
             "air",
         )
         .unwrap()
         .publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &json!({"pm1_0": 6.1, "pm2_5": 12.3, "pm4_0": 14.0, "pm10": 15.2, "humidity": 38.4,
                 "temperature": 33.9, "co2_ppm": 812, "feel": "fine"}),
         )
@@ -1969,13 +1965,13 @@ mod tests {
         let mut lamp = bare(places, Some(bus.clone()), "812+460a1a1aa2b3");
         assert_eq!(lamp.versions()["firmware"], "812+460a1a1aa2b3");
         bus.publisher_declared(
-            lamp_msgs::UpdateStatus::TOPIC,
-            &lamp_msgs::UpdateStatus::declaration(),
+            pai_msgs::UpdateStatus::TOPIC,
+            &pai_msgs::UpdateStatus::declaration(),
             "update",
         )
         .unwrap()
         .publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &json!({"running": {"sequence": 813, "commit": "9f00aa11bb22cc33dd44"}, "now": "idle", "last": null}),
         )
         .unwrap();
@@ -1996,14 +1992,14 @@ mod tests {
         let before = Bus::new(dir.path()).unwrap().boot_id(Some("boot-a"));
         let mut says = before
             .publisher_declared(
-                lamp_msgs::UpdateStatus::TOPIC,
-                &lamp_msgs::UpdateStatus::declaration(),
+                pai_msgs::UpdateStatus::TOPIC,
+                &pai_msgs::UpdateStatus::declaration(),
                 "update",
             )
             .unwrap();
         assert!(says.stamp_monotonic_clock());
         says.publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &json!({"running": {"sequence": 813, "commit": "9f00aa11bb22cc33dd44"}, "now": "idle", "last": null}),
         )
         .unwrap();

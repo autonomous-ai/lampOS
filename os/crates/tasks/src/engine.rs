@@ -3478,7 +3478,7 @@ impl<P: Persistence> Engine<P> {
             .map(|task| {
                 (
                     task.id,
-                    lamp_msgs::cut_whole_chars(&task.launch.prompt, most).to_owned(),
+                    pai_msgs::cut_whole_chars(&task.launch.prompt, most).to_owned(),
                 )
             })
             .collect()
@@ -5245,8 +5245,7 @@ mod tests {
         let (mut engine, _) = opened();
         let id = accepted(&mut engine, 10);
         // A lamp session that does not own the task's agent.
-        let (lamp, _turn) =
-            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        let (lamp, _turn) = crate::direct::tests::lamp_running(pai_agent_gateway::Engine::Openclaw);
         crate::direct::set_test_lamp(Some(lamp.direct.clone()));
         let revision = engine.revision();
         let reply = stop(&mut engine, id, 20);
@@ -5277,8 +5276,8 @@ mod tests {
     #[test]
     fn a_stop_of_a_running_direct_task_is_stopped_by_the_person() {
         for engine_kind in [
-            lamp_agent_gateway::Engine::Openclaw,
-            lamp_agent_gateway::Engine::Hermes,
+            pai_agent_gateway::Engine::Openclaw,
+            pai_agent_gateway::Engine::Hermes,
         ] {
             let (mut engine, _) = opened();
             let (lamp, agent) = crate::direct::tests::lamp_running(engine_kind);
@@ -5341,8 +5340,7 @@ mod tests {
     #[test]
     fn a_stop_never_confirmed_is_unconfirmed_and_the_task_runs_on() {
         let (mut engine, _) = opened();
-        let (lamp, agent) =
-            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        let (lamp, agent) = crate::direct::tests::lamp_running(pai_agent_gateway::Engine::Openclaw);
         lamp.fake.ignore_aborts();
         let id = queued(&mut engine, 10);
         engine.begin_launch(&clock(10)).unwrap().unwrap();
@@ -5372,8 +5370,7 @@ mod tests {
     #[test]
     fn a_stop_with_a_stale_revision_still_stops_a_running_direct_task() {
         let (mut engine, _) = opened();
-        let (lamp, agent) =
-            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        let (lamp, agent) = crate::direct::tests::lamp_running(pai_agent_gateway::Engine::Openclaw);
         let id = queued(&mut engine, 10);
         engine.begin_launch(&clock(10)).unwrap().unwrap();
         engine
@@ -5476,8 +5473,7 @@ mod tests {
         );
         assert_eq!(engine.revision(), revision);
         assert_eq!(dispatch(&engine, id), DispatchState::Accepted);
-        let (lamp, _turn) =
-            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        let (lamp, _turn) = crate::direct::tests::lamp_running(pai_agent_gateway::Engine::Openclaw);
         crate::direct::set_test_lamp(Some(lamp.direct.clone()));
         let reply = stop(&mut engine, id, 21);
         assert_eq!(stop_word(&reply.unwrap()), "cannot_stop");
@@ -5503,8 +5499,7 @@ mod tests {
             },
         );
         assert_eq!(dispatch(&engine, id), DispatchState::Accepted);
-        let (lamp, _turn) =
-            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        let (lamp, _turn) = crate::direct::tests::lamp_running(pai_agent_gateway::Engine::Openclaw);
         crate::direct::set_test_lamp(Some(lamp.direct.clone()));
         let revision = engine.revision();
         let reply = stop(&mut engine, id, 20);
@@ -7831,7 +7826,7 @@ mod tests {
         let unfenced = tempfile::tempdir().unwrap();
         let direct = std::sync::Arc::new(crate::direct::Direct::new(
             Box::new(crate::direct::tests::Fake::of(
-                lamp_agent_gateway::Engine::Codex,
+                pai_agent_gateway::Engine::Codex,
             )),
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
         ));
@@ -7886,7 +7881,7 @@ mod tests {
         let unfenced = tempfile::tempdir().unwrap();
         let direct = std::sync::Arc::new(crate::direct::Direct::new(
             Box::new(crate::direct::tests::Fake::of(
-                lamp_agent_gateway::Engine::Codex,
+                pai_agent_gateway::Engine::Codex,
             )),
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
         ));
@@ -7915,7 +7910,7 @@ mod tests {
         );
         let direct = std::sync::Arc::new(crate::direct::Direct::new(
             Box::new(crate::direct::tests::Fake::of(
-                lamp_agent_gateway::Engine::Claude,
+                pai_agent_gateway::Engine::Claude,
             )),
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
         ));
@@ -9412,7 +9407,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(got["data"]["state"], "failed");
-        assert_eq!(got["data"]["answer"], lamp_agent_gateway::DROPPED);
+        assert_eq!(got["data"]["answer"], pai_agent_gateway::DROPPED);
     }
 
     /// U4 on the direct path: a direct turn's idle answer is the run's

@@ -5,7 +5,7 @@
 //! and a [`Systemd`] to act through, so the tests play every case with a
 //! stand-in and no lamp.
 use crate::units::{Systemd, unit_of};
-use lamp_msgs::{Health, Level};
+use pai_msgs::{Health, Level};
 use std::{
     collections::BTreeMap,
     time::{Duration, Instant},
@@ -234,7 +234,7 @@ fn in_window(restarts: &[Instant], now: Instant) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::HealthItem;
+    use pai_msgs::HealthItem;
 
     /// systemd as the tests play it: every unit running, and each command
     /// written down.

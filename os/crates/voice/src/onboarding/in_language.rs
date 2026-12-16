@@ -3585,7 +3585,7 @@ mod tests {
             }
         }
         let file: toml::Table =
-            toml::from_str(include_str!("../../../../skills/onboarding/skill.toml")).unwrap();
+            toml::from_str(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap();
         let mut notes = Vec::new();
         strings(&toml::Value::Table(file), &mut notes);
         notes.extend(
@@ -3655,7 +3655,7 @@ mod tests {
             assert_eq!(said(note.clone(), None), note);
             for language in ALL {
                 let told = said(note.clone(), Some(language));
-                assert!(told.len() <= lamp_gemini::wire::MAX_NOTE_BYTES, "{told}");
+                assert!(told.len() <= pai_gemini::wire::MAX_NOTE_BYTES, "{told}");
                 assert_eq!(
                     told.matches('"').count(),
                     note.matches('"').count(),

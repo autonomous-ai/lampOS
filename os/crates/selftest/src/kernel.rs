@@ -7,7 +7,7 @@
 //! Read from `/dev/kmsg`, which every record since boot is in until the
 //! kernel's ring buffer wraps; nothing is written to it.
 use crate::Check;
-use lamp_msgs::{PartResult, Verdict};
+use pai_msgs::{PartResult, Verdict};
 use std::{collections::HashMap, time::Instant};
 
 /// The kernel's ring of messages since boot.

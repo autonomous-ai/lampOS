@@ -7,7 +7,7 @@
 //! - `voice_turn_ms`: end of speech to an answer's first audio, from the
 //!   voice's `voice/turn_time`.
 //! - `ota_download_s`: one update's `fetching` step, from `update/status`.
-//! - `wifi_setup`: setup's joins (`lamp_setup::wifi_counts`, its file read
+//! - `wifi_setup`: setup's joins (`pai_setup::wifi_counts`, its file read
 //!   here, [`read_wifi`]), which wait on the lamp until a report takes them.
 //! - `mqtt`: the transport in use and its reconnects, from the connection.
 //!
@@ -22,7 +22,7 @@ use std::path::Path;
 pub const VOICE_TURN_EDGES_MS: [u64; 6] = [500, 1_000, 1_500, 2_000, 3_000, 5_000];
 pub const OTA_DOWNLOAD_EDGES_S: [u64; 5] = [30, 60, 120, 300, 600];
 
-/// Setup's Wi-Fi totals, as `lamp_setup::wifi_counts::FILE` (a test holds
+/// Setup's Wi-Fi totals, as `pai_setup::wifi_counts::FILE` (a test holds
 /// the two the same; `lamp-cloud` doesn't link setup).
 pub const WIFI_FILE: &str = "/etc/lampOS/setup/wifi-setup.json";
 
@@ -201,7 +201,7 @@ pub struct Fetching(Option<(u64, u64)>);
 
 impl Fetching {
     /// `status` looked at: the download's whole seconds once it is over.
-    pub fn look(&mut self, status: &lamp_msgs::UpdateStatus) -> Option<u64> {
+    pub fn look(&mut self, status: &pai_msgs::UpdateStatus) -> Option<u64> {
         let Some(round) = &status.round else {
             self.0 = None;
             return None;
@@ -280,8 +280,8 @@ mod tests {
     /// What setup writes is what is read here, by the same names and file.
     #[test]
     fn setups_wifi_totals_are_read_as_setup_writes_them() {
-        use lamp_setup::wifi::{Joined, Reason};
-        assert_eq!(WIFI_FILE, lamp_setup::wifi_counts::FILE);
+        use pai_setup::wifi::{Joined, Reason};
+        assert_eq!(WIFI_FILE, pai_setup::wifi_counts::FILE);
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("wifi-setup.json");
         assert_eq!(read_wifi(&path), [0; 5]);
@@ -297,16 +297,16 @@ mod tests {
             },
             Joined::Connected,
         ] {
-            lamp_setup::wifi_counts::count(&path, &joined).unwrap();
+            pai_setup::wifi_counts::count(&path, &joined).unwrap();
         }
         assert_eq!(read_wifi(&path), [4, 1, 1, 1, 1]);
         assert_eq!(
             read_wifi(&path),
-            lamp_setup::wifi_counts::read(&path).as_array()
+            pai_setup::wifi_counts::read(&path).as_array()
         );
     }
 
-    fn status(now: &str, round: Option<(u64, u64)>) -> lamp_msgs::UpdateStatus {
+    fn status(now: &str, round: Option<(u64, u64)>) -> pai_msgs::UpdateStatus {
         serde_json::from_value(serde_json::json!({
             "running": null,
             "now": now,

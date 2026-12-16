@@ -1,7 +1,7 @@
 //! Numeric service events. Only the worker touches the bus. Dropping the
 //! last sender lets it drain, then exit. Service shutdown never waits on it.
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{ServiceCall, ServiceResult};
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{ServiceCall, ServiceResult};
 use std::{
     io,
     path::Path,

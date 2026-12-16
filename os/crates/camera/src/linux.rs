@@ -21,7 +21,7 @@ use crate::{
 };
 pub use find::NotFound;
 pub use identity::IdentityReport;
-use lamp_turn_owner::MonoTime;
+use pai_turn_owner::MonoTime;
 pub use params::{
     CapabilityReport, ControlObservation, ControlReading, ControlState, IntervalStatus,
 };
@@ -142,7 +142,7 @@ impl Clock for SystemClock {
     }
 }
 fn now() -> MonoTime {
-    MonoTime::from_micros(lamp_ipc::monotonic_us())
+    MonoTime::from_micros(pai_ipc::monotonic_us())
 }
 fn limits(start: MonoTime) -> OperationBudget {
     OperationBudget {
@@ -163,7 +163,7 @@ fn run_budget<T>(
     cancellation: &Cancellation,
     operation: impl FnOnce(&mut Budget<'_>) -> T,
 ) -> T {
-    let mut clock = lamp_ipc::monotonic_us;
+    let mut clock = pai_ipc::monotonic_us;
     let cancelled = || cancellation.is_cancelled();
     let mut check = Budget {
         limits,
@@ -424,7 +424,7 @@ mod tests {
                 port.cancellation().cancel();
             }
             let capture = CaptureId {
-                worker: lamp_turn_owner::BootId::new([1; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([1; 16]).unwrap(),
                 epoch: std::num::NonZeroU64::new(1).unwrap(),
             };
             let config = CaptureConfig {

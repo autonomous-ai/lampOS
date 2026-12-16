@@ -1,4 +1,4 @@
-use lamp_addons::runtime::{Config, ENVIRONMENT, serve};
+use pai_addons::runtime::{Config, ENVIRONMENT, serve};
 use std::{
     path::PathBuf,
     sync::{Arc, atomic::AtomicBool},

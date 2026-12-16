@@ -52,8 +52,8 @@
 # reads a dotted field (`scores.laughter`, #1920), with the skill's folder:
 # all three are on #1712's branch, none yet on lamp-voice.
 #
-# Environment: EARS_MODEL (required), SKILL_DIR (../skills/laugh-glance or
-# ../skills/music-sway beside this), BUS (lamp-bus, from PATH), SKILLS
+# Environment: EARS_MODEL (required), SKILL_DIR (../../skills/laugh-glance or
+# ../../skills/music-sway beside this), BUS (lamp-bus, from PATH), SKILLS
 # (lamp-skills, from PATH), BUS_ROOT (/run/lampos-bus), UNIT_DIR
 # (/run/systemd/system), ROOM_SOUNDS
 # (/var/lib/lampOS/consent/room-sounds.json), QUIET_S (120), TRACK_S (120), OVER_S (30),
@@ -78,7 +78,7 @@ case $ROW in
   *) echo "$USAGE" >&2; exit 2 ;;
 esac
 HERE=$(cd "$(dirname "$0")" && pwd)
-SKILL_DIR=${SKILL_DIR:-$HERE/../skills/$NAME}
+SKILL_DIR=${SKILL_DIR:-$HERE/../../skills/$NAME}
 BUS=${BUS:-lamp-bus}
 SKILLS=${SKILLS:-lamp-skills}
 BUS_ROOT=${BUS_ROOT:-/run/lampos-bus}

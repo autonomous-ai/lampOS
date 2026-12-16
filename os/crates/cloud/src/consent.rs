@@ -4,8 +4,8 @@
 //! without it both kinds are answered as any this lamp lacks.
 //!
 //! `consent.get` reads the files where they are kept
-//! ([`lamp_msgs::consent::FOLDER`], which `lampos` may read), with each
-//! key's revision (`rev`, [`lamp_msgs::consent::rev`]). `consent.set` is a
+//! ([`pai_msgs::consent::FOLDER`], which `lampos` may read), with each
+//! key's revision (`rev`, [`pai_msgs::consent::rev`]). `consent.set` is a
 //! compare-and-set: exactly one key and `if`, the key's revision the app
 //! saw last, handed as one line to root's helper, `lamp-setup change`, as
 //! the names go, since `lamp-cloud` can write nothing there. The helper
@@ -23,12 +23,12 @@
 //! exactly (the product's slide lamps leave it unset) is a slide lamp.
 //!
 //! Seen activity (#6543) is said, and taken, on every lamp.
-use lamp_msgs::consent::{FACE_EXPRESSIONS, ROOM_SOUNDS, SEEN_ACTIVITY};
+use pai_msgs::consent::{FACE_EXPRESSIONS, ROOM_SOUNDS, SEEN_ACTIVITY};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub use lamp_msgs::consent::KINDS;
+pub use pai_msgs::consent::KINDS;
 
 /// What `system.info`'s `can` carries beside the kinds when the app's
 /// yeses are taken and `LAMP_NOTICING_BY_DEFAULT=on` (#7767, slice 6): the
@@ -63,7 +63,7 @@ pub struct Place {
     /// disclosure that names posture.
     pub posture: bool,
     /// `LAMP_NOTICING_BY_DEFAULT=on` in `lamp-cloud`'s own unit (#7767,
-    /// [`lamp_msgs::consent::noticing_by_default`]).
+    /// [`pai_msgs::consent::noticing_by_default`]).
     pub by_default: bool,
 }
 
@@ -79,13 +79,13 @@ impl Place {
     /// [`Place::from_environment`] with `var` as the environment.
     pub fn from_var(var: impl Fn(&str) -> Option<String>) -> Option<Self> {
         (var("LAMP_CLOUD").as_deref() == Some("on")).then(|| Self {
-            folder: lamp_msgs::consent::FOLDER.into(),
+            folder: pai_msgs::consent::FOLDER.into(),
             socket: crate::settings::SOCKET.into(),
             wait: WAIT,
             room_sounds: var(PRIVACY_ENVIRONMENT).as_deref() == Some(NO_SLIDE),
             posture: false,
-            by_default: lamp_msgs::consent::by_default_on(
-                var(lamp_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
+            by_default: pai_msgs::consent::by_default_on(
+                var(pai_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
             ),
         })
     }
@@ -105,14 +105,14 @@ impl Place {
 /// What the lamp keeps now, as `consent.get` answers it: each key this lamp
 /// has, `true` only while its file holds a yes, or, with
 /// [`Place::by_default`] (#7767, slice 6), while it holds no kept no, by the
-/// readers' one rule ([`lamp_msgs::consent::read_or`]); and `rev`, each
-/// key's revision ([`lamp_msgs::consent::rev`]; `unknown` while the state
+/// readers' one rule ([`pai_msgs::consent::read_or`]); and `rev`, each
+/// key's revision ([`pai_msgs::consent::rev`]; `unknown` while the state
 /// can't be read, which the helper never matches).
 pub fn now(place: &Place) -> Value {
     let mut said = Map::new();
     let mut rev = Map::new();
     for (key, yes, kept) in
-        lamp_msgs::consent::snapshot(&place.folder, &place.keys(), place.by_default)
+        pai_msgs::consent::snapshot(&place.folder, &place.keys(), place.by_default)
     {
         said.insert(key.clone(), yes.into());
         rev.insert(key, kept.into());
@@ -123,7 +123,7 @@ pub fn now(place: &Place) -> Value {
 
 /// The helper's line for `consent.set`'s `data`, or why not: exactly one
 /// key this lamp has, `true` or `false`, and `if`, the revision the app
-/// saw ([`lamp_msgs::consent::fit_rev`]), sent on as
+/// saw ([`pai_msgs::consent::fit_rev`]), sent on as
 /// `{"consent": {KEY: bool}, "if": REV}`. No error holds what was sent.
 pub fn line(place: &Place, data: &Value) -> Result<String, String> {
     let why = || {
@@ -133,7 +133,7 @@ pub fn line(place: &Place, data: &Value) -> Result<String, String> {
         )
     };
     let object = data.as_object().ok_or_else(why)?;
-    let rev = lamp_msgs::consent::fit_rev(object.get("if"))?;
+    let rev = pai_msgs::consent::fit_rev(object.get("if"))?;
     let mut keys = object.iter().filter(|(key, _)| *key != "if");
     let (key, given) = keys.next().ok_or_else(why)?;
     if keys.next().is_some() {
@@ -214,11 +214,11 @@ pub fn desk_from_environment() -> Option<Place> {
 pub fn desk_from(var: impl Fn(&str) -> Option<String>) -> Option<Place> {
     (var("LAMP_CLOUD").as_deref() == Some("on")).then(|| Place {
         posture: var(POSTURE_ENVIRONMENT).as_deref() == Some("on"),
-        by_default: lamp_msgs::consent::by_default_on(
-            var(lamp_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
+        by_default: pai_msgs::consent::by_default_on(
+            var(pai_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
         ),
         ..desk_in(
-            Path::new(lamp_msgs::consent::FOLDER),
+            Path::new(pai_msgs::consent::FOLDER),
             Path::new(crate::settings::SOCKET),
         )
     })
@@ -236,16 +236,16 @@ pub fn desk_in(folder: &Path, socket: &Path) -> Place {
 /// #7767, slice 6), null when off; `posture`, whether
 /// `LAMP_SEEN_POSTURE=on`, so the app shows the disclosure naming it.
 pub fn desk_now(place: &Place) -> Value {
-    let kept = lamp_msgs::consent::file_in(&place.folder, SEEN_ACTIVITY)
-        .map(|file| lamp_msgs::consent::read_or(&file, SEEN_ACTIVITY, place.by_default))
+    let kept = pai_msgs::consent::file_in(&place.folder, SEEN_ACTIVITY)
+        .map(|file| pai_msgs::consent::read_or(&file, SEEN_ACTIVITY, place.by_default))
         .unwrap_or_default();
     let by = kept.yes.then(|| {
         if kept.by_default {
-            lamp_msgs::consent::BY_DEFAULT
+            pai_msgs::consent::BY_DEFAULT
         } else if kept.by_app() {
-            lamp_msgs::consent::BY_APP
+            pai_msgs::consent::BY_APP
         } else {
-            lamp_msgs::consent::BY_VOICE
+            pai_msgs::consent::BY_VOICE
         }
     });
     json!({"desk_noticing": {"on": kept.yes, "by": by, "posture": place.posture}})
@@ -319,7 +319,7 @@ mod tests {
         for (posture, said) in [(Some("on"), true), (None, false), (Some("yes"), false)] {
             let var = |name: &str| match name {
                 POSTURE_ENVIRONMENT => posture.map(str::to_owned),
-                lamp_msgs::consent::NOTICING_BY_DEFAULT => None,
+                pai_msgs::consent::NOTICING_BY_DEFAULT => None,
                 _ => Some("on".to_owned()),
             };
             assert_eq!(
@@ -327,7 +327,7 @@ mod tests {
                 Some(Place {
                     posture: said,
                     ..place_in(
-                        Path::new(lamp_msgs::consent::FOLDER),
+                        Path::new(pai_msgs::consent::FOLDER),
                         Path::new(crate::settings::SOCKET),
                         false
                     )
@@ -339,7 +339,7 @@ mod tests {
         // exactly, in both places.
         for (value, said) in [(Some("on"), true), (None, false), (Some("ON"), false)] {
             let var = |name: &str| match name {
-                lamp_msgs::consent::NOTICING_BY_DEFAULT => value.map(str::to_owned),
+                pai_msgs::consent::NOTICING_BY_DEFAULT => value.map(str::to_owned),
                 POSTURE_ENVIRONMENT => None,
                 _ => Some("on".to_owned()),
             };
@@ -448,7 +448,7 @@ mod tests {
         ] {
             assert_eq!(
                 line(&no_slide, &data),
-                Err(lamp_msgs::consent::REV_REFUSED.into()),
+                Err(pai_msgs::consent::REV_REFUSED.into()),
                 "{data}"
             );
         }
@@ -469,7 +469,7 @@ mod tests {
         ] {
             assert_eq!(
                 set(&place, &data),
-                Err(lamp_msgs::consent::REV_REFUSED.into()),
+                Err(pai_msgs::consent::REV_REFUSED.into()),
                 "{data}"
             );
         }
@@ -518,7 +518,7 @@ mod tests {
         );
         std::fs::write(
             folder.join("seen-activity.json"),
-            lamp_msgs::consent::bytes(SEEN_ACTIVITY, 5, lamp_msgs::consent::BY_VOICE),
+            pai_msgs::consent::bytes(SEEN_ACTIVITY, 5, pai_msgs::consent::BY_VOICE),
         )
         .unwrap();
         assert_eq!(
@@ -536,12 +536,12 @@ mod tests {
         // read: `unknown`, which the helper never matches.
         std::fs::remove_file(folder.join("face-expressions.json")).unwrap();
         std::fs::write(
-            folder.join(lamp_msgs::consent::STATE_FILE),
+            folder.join(pai_msgs::consent::STATE_FILE),
             r#"{"version":1,"revs":{"face_expressions":{"wrote":"r2"}}}"#,
         )
         .unwrap();
         assert_eq!(get(&slide)["rev"]["face_expressions"], "gone-r2");
-        std::fs::write(folder.join(lamp_msgs::consent::STATE_FILE), "{").unwrap();
+        std::fs::write(folder.join(pai_msgs::consent::STATE_FILE), "{").unwrap();
         assert_eq!(get(&slide)["rev"]["face_expressions"], "unknown");
         assert_eq!(get(&no_slide)["rev"]["room_sounds"], "yes-5");
         let _ = std::fs::remove_dir_all(folder);
@@ -579,7 +579,7 @@ mod tests {
         // Before the old nos are kept, no file is no.
         assert_eq!(get(&on), all(false));
         assert_eq!(desk_now(&on), desk(false, Value::Null));
-        std::fs::write(folder.join(lamp_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
+        std::fs::write(folder.join(pai_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
         assert_eq!(get(&on), all(true));
         assert_eq!(desk_now(&on), desk(true, json!("default")));
         // A default yes is no file's: its revision is the state's, never a
@@ -592,12 +592,12 @@ mod tests {
         assert_eq!(desk_now(&off), desk(false, Value::Null));
         // A kept no, the app's or the voice's: off, whatever the switch.
         for (key, by) in [
-            (FACE_EXPRESSIONS, lamp_msgs::consent::BY_APP),
-            (SEEN_ACTIVITY, lamp_msgs::consent::BY_VOICE),
+            (FACE_EXPRESSIONS, pai_msgs::consent::BY_APP),
+            (SEEN_ACTIVITY, pai_msgs::consent::BY_VOICE),
         ] {
             std::fs::write(
-                lamp_msgs::consent::file_in(&folder, key).unwrap(),
-                lamp_msgs::consent::no_bytes(key, 5, by),
+                pai_msgs::consent::file_in(&folder, key).unwrap(),
+                pai_msgs::consent::no_bytes(key, 5, by),
             )
             .unwrap();
         }
@@ -609,8 +609,8 @@ mod tests {
         assert_eq!(get(&off), all(false));
         // A kept yes is said by who gave it, never as the default.
         std::fs::write(
-            lamp_msgs::consent::file_in(&folder, SEEN_ACTIVITY).unwrap(),
-            lamp_msgs::consent::bytes(SEEN_ACTIVITY, 6, lamp_msgs::consent::BY_APP),
+            pai_msgs::consent::file_in(&folder, SEEN_ACTIVITY).unwrap(),
+            pai_msgs::consent::bytes(SEEN_ACTIVITY, 6, pai_msgs::consent::BY_APP),
         )
         .unwrap();
         assert_eq!(desk_now(&on), desk(true, json!("app")));

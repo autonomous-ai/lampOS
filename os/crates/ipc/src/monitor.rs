@@ -15,7 +15,7 @@
 //! and a mode said, or a socket put there, by anything else hands no words
 //! to anything but lamp-peek.
 //!
-//! The mode ([`lamp_msgs::PeekMonitor`] on `peek/monitor`, #10152: once a
+//! The mode ([`pai_msgs::PeekMonitor`] on `peek/monitor`, #10152: once a
 //! flag file beside the socket) is said by lamp-peek every 5 s while it runs,
 //! and as off when it stops; past 15 s unsaid it is off. A writer reads it
 //! (the topic's kept latest, never kept here) before each hand-over, so with
@@ -50,9 +50,9 @@ pub const WRITE_WITHIN: Duration = Duration::from_millis(50);
 /// Whether `bus` says monitor mode is on now (`peek/monitor`'s kept latest,
 /// unexpired and `on`): read each time, never kept, so words stop with the
 /// next hand-over once it is said off or runs out.
-pub fn on_in(bus: &lamp_bus::Bus) -> bool {
-    lamp_msgs::PeekMonitor::on_in(
-        bus.latest(lamp_msgs::PeekMonitor::TOPIC)
+pub fn on_in(bus: &pai_bus::Bus) -> bool {
+    pai_msgs::PeekMonitor::on_in(
+        bus.latest(pai_msgs::PeekMonitor::TOPIC)
             .ok()
             .flatten()
             .as_ref(),
@@ -62,8 +62,8 @@ pub fn on_in(bus: &lamp_bus::Bus) -> bool {
 /// Whether monitor mode is on now, on the bus the environment names
 /// ([`on_in`]); with no bus, never.
 pub fn on() -> bool {
-    static BUS: OnceLock<Option<lamp_bus::Bus>> = OnceLock::new();
-    BUS.get_or_init(|| lamp_bus::Bus::from_environment().ok())
+    static BUS: OnceLock<Option<pai_bus::Bus>> = OnceLock::new();
+    BUS.get_or_init(|| pai_bus::Bus::from_environment().ok())
         .as_ref()
         .is_some_and(on_in)
 }
@@ -231,17 +231,17 @@ mod tests {
     #[test]
     fn the_mode_is_read_from_the_bus_each_time() {
         let dir = folder("mode");
-        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
         assert!(!on_in(&bus));
         let mut out = bus
             .publisher_declared(
-                lamp_msgs::PeekMonitor::TOPIC,
-                &lamp_msgs::PeekMonitor::declaration(),
+                pai_msgs::PeekMonitor::TOPIC,
+                &pai_msgs::PeekMonitor::declaration(),
                 "peek",
             )
             .unwrap();
         let mut say = |on: bool| {
-            out.publish_json(1, &lamp_msgs::PeekMonitor { on }).unwrap();
+            out.publish_json(1, &pai_msgs::PeekMonitor { on }).unwrap();
         };
         say(true);
         assert!(on_in(&bus));

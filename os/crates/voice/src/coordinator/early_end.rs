@@ -194,7 +194,7 @@ impl EarlyEnd {
 mod tests {
     use super::*;
     use crate::activity::{Activity, TurnDetector};
-    use lamp_audio::playout::StartGate;
+    use pai_audio::playout::StartGate;
 
     const SPEECH: f32 = 0.95;
     const QUIET: f32 = 0.05;

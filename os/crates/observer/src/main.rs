@@ -1,4 +1,4 @@
-use lamp_observer::{
+use pai_observer::{
     RecordOptions, Result,
     playback::{self, PlayOptions},
 };
@@ -31,7 +31,7 @@ fn run() -> Result<bool> {
         Some("devices") if args.next().is_none() => {
             println!(
                 "{}",
-                serde_json::to_string_pretty(&lamp_observer::devices()?)?
+                serde_json::to_string_pretty(&pai_observer::devices()?)?
             );
             Ok(true)
         }
@@ -45,7 +45,7 @@ fn run() -> Result<bool> {
                 return Err(usage().into());
             }
             let report =
-                lamp_observer::authorization::probe(command == "authorize", output.as_deref())?;
+                pai_observer::authorization::probe(command == "authorize", output.as_deref())?;
             println!("{}", serde_json::to_string_pretty(&report)?);
             Ok(report["capture_allowed"] == true)
         }
@@ -105,7 +105,7 @@ fn run() -> Result<bool> {
                 seconds: seconds.ok_or_else(usage)?,
                 output: output.ok_or_else(usage)?,
             };
-            let result = lamp_observer::record(&options)?;
+            let result = pai_observer::record(&options)?;
             println!("{}", serde_json::to_string_pretty(&result)?);
             Ok(result["valid"] == true)
         }

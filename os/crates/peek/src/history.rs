@@ -19,7 +19,7 @@
 //! can't be written or read, is said once in the journal and the live
 //! page goes on.
 use crate::timeline::{Entry, Step};
-use lamp_msgs::TurnVerdict;
+use pai_msgs::TurnVerdict;
 use std::{
     collections::{BTreeMap, VecDeque},
     fs::{self, File, OpenOptions},
@@ -520,7 +520,7 @@ pub fn spawn(mut history: History) -> io::Result<(SyncSender<Entry>, JoinHandle<
 mod tests {
     use super::*;
     use crate::timeline::Agent;
-    use lamp_msgs::{StepKind, TaskStep};
+    use pai_msgs::{StepKind, TaskStep};
     use std::os::unix::fs::PermissionsExt;
 
     /// A folder of the test's own.
@@ -711,19 +711,19 @@ mod tests {
         });
         // Its exchange with the model, words and all, as monitor mode
         // takes it from the words socket: kept with no word.
-        let exchange = lamp_msgs::VoiceExchange {
+        let exchange = pai_msgs::VoiceExchange {
             request: 1,
-            calls: vec![lamp_msgs::ExchangeCall {
+            calls: vec![pai_msgs::ExchangeCall {
                 name: "weather".into(),
-                args: Some(lamp_msgs::ExchangeWords::of("a guest's city")),
-                result: Some(lamp_msgs::ExchangeWords::of("a guest's weather")),
+                args: Some(pai_msgs::ExchangeWords::of("a guest's city")),
+                result: Some(pai_msgs::ExchangeWords::of("a guest's weather")),
             }],
             words_ms: Some(300),
             cue_ms: None,
             chat_first_ms: Some(900),
             first_answer_audio_ms: None,
-            sent: Some(lamp_msgs::ExchangeWords::of("a guest's line")),
-            reply: Some(lamp_msgs::ExchangeWords::of("a reply to a guest")),
+            sent: Some(pai_msgs::ExchangeWords::of("a guest's line")),
+            reply: Some(pai_msgs::ExchangeWords::of("a reply to a guest")),
         };
         held.steps.push((1_150, Step::Exchanged(exchange.clone())));
         let mut unjudged = turn(2, 2_000);

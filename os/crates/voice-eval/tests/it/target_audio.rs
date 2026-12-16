@@ -2,15 +2,15 @@
 //! written by lamp-voice's own `Recorder`, against a runtime trace.
 use crate::common;
 
-use lamp_turn_owner::BootId;
-use lamp_voice::{
+use pai_turn_owner::BootId;
+use pai_voice::{
     diagnostic_control::{DiagnosticFinished, DiagnosticStarted, DiagnosticStream},
     diagnostics::{
         CaptureMeta, Config, DEFAULT_FINISH_WAIT, EndMeta, EndReason, PrivacyMeta, Recorder,
         RenderMeta, SilenceKind, StreamKind,
     },
 };
-use lamp_voice_eval::target_audio::{self, TargetAudio};
+use pai_voice_eval::target_audio::{self, TargetAudio};
 use serde_json::{Value, json};
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
@@ -55,7 +55,7 @@ fn render_stream(runtime: &Path, reply: &[i16]) -> (DiagnosticStarted, Diagnosti
     }
     let report = recorder.finish(
         EndMeta {
-            at_us: lamp_ipc::monotonic_us().max(at + 1_000_000),
+            at_us: pai_ipc::monotonic_us().max(at + 1_000_000),
             reason: EndReason::Stopped,
         },
         DEFAULT_FINISH_WAIT,
@@ -100,7 +100,7 @@ fn capture_stream(runtime: &Path) -> (DiagnosticStarted, DiagnosticFinished) {
     }
     let report = recorder.finish(
         EndMeta {
-            at_us: lamp_ipc::monotonic_us().max(at + 3),
+            at_us: pai_ipc::monotonic_us().max(at + 3),
             reason: EndReason::Completed,
         },
         DEFAULT_FINISH_WAIT,

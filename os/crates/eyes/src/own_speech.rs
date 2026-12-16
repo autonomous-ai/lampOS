@@ -1112,7 +1112,7 @@ impl<P: Probability> Feed<P> {
 /// [`OWN_VOICE_TAIL_US`] ago, by `voice/state` (fresh within
 /// `answered::VOICE_FRESH_US`), read at most every 100 ms.
 struct OwnVoice {
-    bus: Option<lamp_bus::Bus>,
+    bus: Option<pai_bus::Bus>,
     read_at_us: u64,
     speaking_until_us: u64,
 }
@@ -1124,12 +1124,12 @@ impl OwnVoice {
             let speaking = self
                 .bus
                 .as_ref()
-                .and_then(|bus| bus.latest(lamp_msgs::VoiceState::TOPIC).ok().flatten())
+                .and_then(|bus| bus.latest(pai_msgs::VoiceState::TOPIC).ok().flatten())
                 .filter(|message| {
                     now_us.saturating_sub(message.header.at_us) < crate::answered::VOICE_FRESH_US
                 })
-                .and_then(|message| message.parse::<lamp_msgs::VoiceState>().ok())
-                .is_some_and(|state| state.state == lamp_msgs::Voice::Speaking);
+                .and_then(|message| message.parse::<pai_msgs::VoiceState>().ok())
+                .is_some_and(|state| state.state == pai_msgs::Voice::Speaking);
             self.heard(speaking, now_us);
         }
         now_us < self.speaking_until_us
@@ -1260,20 +1260,20 @@ pub fn reading_words<P: Probability>(feed: &Feed<P>) -> String {
 /// reads the voice's parts.
 pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
     let vad = Vad::load(model)?;
-    let bus = lamp_bus::Bus::from_environment()?;
-    let mut audio = bus.subscribe_typed(TOPIC, "eyes_speech", lamp_msgs::Audio::TYPE)?;
+    let bus = pai_bus::Bus::from_environment()?;
+    let mut audio = bus.subscribe_typed(TOPIC, "eyes_speech", pai_msgs::Audio::TYPE)?;
     // The voice's own detector's marks, whose parts join the eyes' spans in
     // the line. Without them the line is the eyes' spans alone, said once.
     let mut marks = match bus.subscribe_typed(
-        lamp_msgs::PersonActivity::TOPIC,
+        pai_msgs::PersonActivity::TOPIC,
         "eyes_speech_activity",
-        lamp_msgs::PersonActivity::TYPE,
+        pai_msgs::PersonActivity::TYPE,
     ) {
         Ok(marks) => Some(marks),
         Err(error) => {
             eprintln!(
                 "lamp-eyes: {ENVIRONMENT}: {} cannot be read ({error}): the line is the eyes' own spans alone",
-                lamp_msgs::PersonActivity::TOPIC
+                pai_msgs::PersonActivity::TOPIC
             );
             None
         }
@@ -1299,16 +1299,16 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
             loop {
                 let received = audio.recv(Duration::from_millis(50));
                 // Taken after the wait, so a block is never stamped early.
-                let now_us = lamp_ipc::monotonic_us();
+                let now_us = pai_ipc::monotonic_us();
                 match received {
                     Ok(Some(message)) => {
                         // The detector's sound only: refused otherwise.
-                        let sound = lamp_msgs::Audio::split(&message.payload)
+                        let sound = pai_msgs::Audio::split(&message.payload)
                             .ok()
                             .filter(|(head, _)| {
                                 head.sample_rate == RATE
                                     && head.channels == 1
-                                    && head.sample_format == lamp_msgs::Audio::S16LE
+                                    && head.sample_format == pai_msgs::Audio::S16LE
                             })
                             .map(|(head, bytes)| {
                                 let pcm: Vec<i16> = bytes
@@ -1344,14 +1344,14 @@ pub fn start(model: &Path, voice_line: bool) -> Result<Shared> {
                         std::thread::sleep(Duration::from_millis(200));
                     }
                 }
-                let now_us = lamp_ipc::monotonic_us();
+                let now_us = pai_ipc::monotonic_us();
                 // The lock taken for each change alone, as in [`take`].
                 feed.quiet_since(last_block_us, now_us, &mut &spans);
                 if let Some(marks) = marks.as_mut() {
                     while let Ok(Some(message)) = marks.recv(Duration::ZERO) {
                         let at_us = message.header.at_us.min(now_us);
                         let mark = message
-                            .parse::<lamp_msgs::PersonActivity>()
+                            .parse::<pai_msgs::PersonActivity>()
                             .ok()
                             .map(|mark| (mark.speaking, mark.request));
                         let speaking = mark.map(|(speaking, _)| speaking);

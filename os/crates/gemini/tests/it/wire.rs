@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lamp_gemini::{
+use pai_gemini::{
     Credential, Error, GOOGLE_ENDPOINT, MAX_HANDLE_BYTES, MAX_INPUT_SAMPLES, MAX_INSTRUCTION_BYTES,
     MAX_OUTPUT_SAMPLES, MAX_TEXT_BYTES, MAX_WIRE_BYTES, Resumption, SessionConfig, Timeouts, wire,
 };

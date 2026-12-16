@@ -14,7 +14,7 @@
 //!
 //! - **before**: `list_reminders` as it was described before a question in
 //!   any wording or language, even one heard a word short, was named in it
-//!   ([`BEFORE`], `lamp_actions::schedule::LIST_DESCRIBED_BEFORE`, #7987; a
+//!   ([`BEFORE`], `pai_actions::schedule::LIST_DESCRIBED_BEFORE`, #7987; a
 //!   test holds the two the same).
 //! - **now**: as the installed catalog describes it, which must be this
 //!   build's (it has [`NOW_SAYS`]), or the probe refuses to run.
@@ -32,7 +32,7 @@ use std::{collections::BTreeMap, io, path::Path, sync::Arc};
 
 /// `list_reminders`' description before a question in any wording or
 /// language, even one heard a word short, was named in it (#7987;
-/// `lamp_actions::schedule::LIST_DESCRIBED_BEFORE`: the voice has the
+/// `pai_actions::schedule::LIST_DESCRIBED_BEFORE`: the voice has the
 /// actions part only for its tests, so a test holds the two the same).
 pub const BEFORE: &str = "Read one bounded page of active timers and reminders, oldest first. Each item's kind is timer (set with set_timer) or reminder. To say what is set, or to find one to cancel, leave pending_only out. If next_after_id is present, use it as after_id to read more; never describe an incomplete page as the whole list. If not_yet_due, how many are set and not yet due in all, is more than 0, timers or reminders are set: list again without pending_only before saying none are. Call this, not recall, for any question about their reminders or timers: what is set, when one is due, or when they set it; never say you do not remember a reminder before calling this. set_day and set_clock say when each was set, as 'yesterday at 09:00'; if they are null, say you don't know when. Never list reminders unasked. said_recently: ones already said; said_day/said_clock: when you said it; waiting_for_answer: said late, unanswered. Asked what was set earlier, use both lists: 'I reminded you at 10:49 about the report', never none set.";
 
@@ -114,7 +114,7 @@ impl Arm {
     }
 
     /// `functions` with `list_reminders` described as this arm describes it.
-    pub fn functions(self, mut functions: Vec<lamp_gemini::Tool>) -> Vec<lamp_gemini::Tool> {
+    pub fn functions(self, mut functions: Vec<pai_gemini::Tool>) -> Vec<pai_gemini::Tool> {
         if self == Self::Before {
             for tool in functions.iter_mut().filter(|tool| tool.name == LIST) {
                 tool.description = BEFORE.to_owned();
@@ -134,7 +134,7 @@ pub fn messages(character: &str, line: usize) -> Vec<Message> {
 
 /// Every function a spoken turn declares, and the schedule's, from the
 /// actions part's catalog in `actions`.
-pub fn functions(actions: std::path::PathBuf) -> Vec<lamp_gemini::Tool> {
+pub fn functions(actions: std::path::PathBuf) -> Vec<pai_gemini::Tool> {
     super::tools::heeding_functions(Some(actions))
 }
 
@@ -258,18 +258,18 @@ mod tests {
 
     /// This build's actions catalog with the schedule on, written to a
     /// folder of its own as lamp-actions writes it.
-    fn functions_built() -> Vec<lamp_gemini::Tool> {
+    fn functions_built() -> Vec<pai_gemini::Tool> {
         let dir = std::env::temp_dir().join(format!(
             "probe-reminders-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut offered = lamp_actions::catalog(true, true);
-        offered.extend(lamp_actions::schedule::catalog());
+        let mut offered = pai_actions::catalog(true, true);
+        offered.extend(pai_actions::schedule::catalog());
         std::fs::write(
             dir.join(crate::tools::CATALOG_FILE),
-            lamp_actions::catalog_file(&offered),
+            pai_actions::catalog_file(&offered),
         )
         .unwrap();
         let tools = functions(dir.clone());
@@ -279,9 +279,9 @@ mod tests {
 
     #[test]
     fn before_is_the_actions_parts_old_description_and_now_is_told_apart() {
-        assert_eq!(BEFORE, lamp_actions::schedule::LIST_DESCRIBED_BEFORE);
+        assert_eq!(BEFORE, pai_actions::schedule::LIST_DESCRIBED_BEFORE);
         assert!(!BEFORE.contains(NOW_SAYS));
-        assert!(lamp_actions::schedule::LIST_DESCRIBED.contains(NOW_SAYS));
+        assert!(pai_actions::schedule::LIST_DESCRIBED.contains(NOW_SAYS));
     }
 
     #[test]
@@ -301,7 +301,7 @@ mod tests {
         }
         assert_eq!(differ, [LIST]);
         let listing = now.iter().find(|tool| tool.name == LIST).unwrap();
-        assert_eq!(listing.description, lamp_actions::schedule::LIST_DESCRIBED);
+        assert_eq!(listing.description, pai_actions::schedule::LIST_DESCRIBED);
     }
 
     #[test]

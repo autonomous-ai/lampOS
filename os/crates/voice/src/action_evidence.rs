@@ -1,12 +1,12 @@
 //! Word-free owner observations. No provider text or audio-arrival flags enter
 //! this ledger. Accepted PCM is a device boundary, never acoustic evidence.
-use lamp_audio::ownership::PlaybackCursor;
-use lamp_ipc::action_evidence::{Reporter, Ticket};
-use lamp_msgs::{
+use pai_audio::ownership::PlaybackCursor;
+use pai_ipc::action_evidence::{Reporter, Ticket};
+use pai_msgs::{
     ActionCapability, ActionEffect, ActionEffectKind, ActionEffectResult, ActionOrigin,
     ActionServer, ActionSpeechContext, ActionStopPhase,
 };
-use lamp_turn_owner::TurnOwner;
+use pai_turn_owner::TurnOwner;
 
 const WINDOW_US: u64 = 30_000_000;
 const HAND_CAPACITY: usize = 64;
@@ -69,7 +69,7 @@ impl Ledger {
         // forever. This is a receipt deadline, not an estimated speech end.
         let due = (queued_frames as u64)
             .checked_mul(1_000_000)
-            .map(|us| us.div_ceil(u64::from(lamp_audio::RENDER_RATE)))
+            .map(|us| us.div_ceil(u64::from(pai_audio::RENDER_RATE)))
             .and_then(|us| queue_at.checked_add(us))
             .and_then(|us| us.checked_add(100_000));
         if !self.receipt_time(at, now)

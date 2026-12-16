@@ -32,7 +32,7 @@ fn said(file: &Path, size: (u32, u32), ago_ms: u64) -> Said {
             stamp: (at_unix_ms - ago_ms) as f64 / 1_000.0,
         },
         source: EYES_SOURCE.to_owned(),
-        at_us: lamp_ipc::monotonic_us(),
+        at_us: pai_ipc::monotonic_us(),
         at_unix_ms,
     }
 }
@@ -44,7 +44,7 @@ fn a_frame_is_read_only_as_the_eyes_said_it() {
     let frame = synthetic(1_280, 960);
     std::fs::write(&file, &frame).unwrap();
     let good = said(&file, (1_280, 960), 5);
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     assert_eq!(read(&file, &good, now).unwrap(), frame);
     // Not the eyes'.
     let other = Said {
@@ -67,31 +67,28 @@ fn a_frame_is_read_only_as_the_eyes_said_it() {
     assert_eq!(read(&file, &named, now), Err("not the eyes' file"));
     // Captured over a second before it is handled.
     let stale = said(&file, (1_280, 960), 1_500);
-    assert_eq!(read(&file, &stale, lamp_ipc::monotonic_us()), Err("stale"));
+    assert_eq!(read(&file, &stale, pai_ipc::monotonic_us()), Err("stale"));
     // Its header says another size.
     let wrong = said(&file, (640, 480), 5);
     assert_eq!(
-        read(&file, &wrong, lamp_ipc::monotonic_us()),
+        read(&file, &wrong, pai_ipc::monotonic_us()),
         Err("not the size its message says")
     );
     // Cut short: not whole.
     std::fs::write(&file, &frame[..frame.len() / 2]).unwrap();
     let cut = said(&file, (1_280, 960), 5);
-    assert_eq!(
-        read(&file, &cut, lamp_ipc::monotonic_us()),
-        Err("not whole")
-    );
+    assert_eq!(read(&file, &cut, pai_ipc::monotonic_us()), Err("not whole"));
     // Larger than any frame sent.
     std::fs::write(&file, vec![0u8; crate::camera::CAMERA_FRAME_MAX + 1]).unwrap();
     let large = said(&file, (1_280, 960), 5);
     assert_eq!(
-        read(&file, &large, lamp_ipc::monotonic_us()),
+        read(&file, &large, pai_ipc::monotonic_us()),
         Err("too large")
     );
     // Gone: the camera closed.
     std::fs::remove_file(&file).unwrap();
     let gone = said(&file, (1_280, 960), 5);
-    assert_eq!(read(&file, &gone, lamp_ipc::monotonic_us()), Err("no file"));
+    assert_eq!(read(&file, &gone, pai_ipc::monotonic_us()), Err("no file"));
 }
 
 #[test]
@@ -103,12 +100,12 @@ fn a_link_or_a_folder_in_the_files_place_is_never_read() {
     std::os::unix::fs::symlink(&target, &file).unwrap();
     let message = said(&file, (640, 480), 5);
     assert_eq!(
-        read(&file, &message, lamp_ipc::monotonic_us()),
+        read(&file, &message, pai_ipc::monotonic_us()),
         Err("no file")
     );
     std::fs::remove_file(&file).unwrap();
     std::fs::create_dir(&file).unwrap();
-    assert!(read(&file, &message, lamp_ipc::monotonic_us()).is_err());
+    assert!(read(&file, &message, pai_ipc::monotonic_us()).is_err());
 }
 
 #[test]
@@ -120,7 +117,7 @@ fn a_file_written_after_its_message_is_the_next_frame_not_this_one() {
     std::thread::sleep(Duration::from_millis(30));
     std::fs::write(&file, synthetic(640, 480)).unwrap();
     assert_eq!(
-        read(&file, &message, lamp_ipc::monotonic_us()),
+        read(&file, &message, pai_ipc::monotonic_us()),
         Err("replaced")
     );
 }
@@ -152,7 +149,7 @@ fn a_reading_takes_the_newest_message_and_counts_each() {
     // topic's kept value is read.
     for frame in 0..20u32 {
         eyes.publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &ImageRef {
                 path: file.clone(),
                 width: 1_280,
@@ -188,7 +185,7 @@ fn a_message_with_any_stamp_never_panics_the_stream() {
         message.image.stamp = stamp;
         let _ = message.stamp();
         let _ = message.captured_us();
-        let _ = read(&file, &message, lamp_ipc::monotonic_us());
+        let _ = read(&file, &message, pai_ipc::monotonic_us());
     }
 }
 
@@ -208,7 +205,7 @@ fn a_progressive_or_oversized_file_is_never_read() {
     std::fs::write(&file, &frame).unwrap();
     let message = said(&file, (640, 480), 5);
     assert_eq!(
-        read(&file, &message, lamp_ipc::monotonic_us()),
+        read(&file, &message, pai_ipc::monotonic_us()),
         Err("not a camera frame")
     );
     // Wider than any camera frame.
@@ -216,7 +213,7 @@ fn a_progressive_or_oversized_file_is_never_read() {
     std::fs::write(&file, &wide).unwrap();
     let message = said(&file, (4_112, 16), 5);
     assert_eq!(
-        read(&file, &message, lamp_ipc::monotonic_us()),
+        read(&file, &message, pai_ipc::monotonic_us()),
         Err("not a camera frame")
     );
 }
@@ -236,10 +233,10 @@ fn latest_is_the_frame_the_bus_keeps_until_it_expires() {
     let frame = synthetic(640, 480);
     std::fs::write(topic.file(), &frame).unwrap();
     let image = said(topic.file(), (640, 480), 0).image;
-    eyes.publish_json(lamp_ipc::monotonic_us(), &image).unwrap();
+    eyes.publish_json(pai_ipc::monotonic_us(), &image).unwrap();
     let kept = topic.latest().unwrap().expect("kept");
     assert_eq!((kept.source.as_str(), &kept.image), (EYES_SOURCE, &image));
-    assert_eq!(topic.read(&kept, lamp_ipc::monotonic_us()), Ok(frame));
+    assert_eq!(topic.read(&kept, pai_ipc::monotonic_us()), Ok(frame));
     assert_eq!(topic.reads(), 1);
     std::thread::sleep(Duration::from_millis(400));
     assert!(topic.latest().unwrap().is_none());

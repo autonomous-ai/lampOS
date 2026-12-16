@@ -2,7 +2,7 @@
 //! register bypass, second owner, retry, or implicit setup from an inspection.
 use super::*;
 use crate::head_qualification::{Action, Stage};
-use lamp_turn_owner::TurnOwner;
+use pai_turn_owner::TurnOwner;
 
 pub(super) struct ProfileSetup {
     stage: Stage,
@@ -10,7 +10,7 @@ pub(super) struct ProfileSetup {
     pub owner: Option<TurnOwner>,
     pub evidence: Option<OriginalEvidence>,
     motion: Option<Motion>,
-    readback: Option<lamp_body::control::Readback>,
+    readback: Option<pai_body::control::Readback>,
 }
 impl ProfileSetup {
     pub fn new() -> Self {
@@ -128,7 +128,7 @@ impl OptionalMotor {
         if at
             .as_micros()
             .checked_sub(event.at_us())
-            .is_none_or(|age| age > lamp_body::runtime::channel::MAX_AGE_US)
+            .is_none_or(|age| age > pai_body::runtime::channel::MAX_AGE_US)
         {
             return Err(invalid("profile event stale/future"));
         }

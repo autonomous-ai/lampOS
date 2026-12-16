@@ -1,8 +1,8 @@
 //! `lamp-name`: listen to what the microphone hears, on the bus, for the
 //! lamp's name, and say when it was heard. See `docs/name.md`.
-use lamp_bus::{Bus, Notice, Publisher};
-use lamp_msgs::{Audio, Diagnostic, Level, NameHeard};
-use lamp_name::{
+use pai_bus::{Bus, Notice, Publisher};
+use pai_msgs::{Audio, Diagnostic, Level, NameHeard};
+use pai_name::{
     hear::Hearer,
     quiet::{self, Loudness, Quiet},
     said::{GAP, Hearings},
@@ -156,7 +156,7 @@ fn step_of(value: &str) -> Result<usize, String> {
     value
         .parse()
         .ok()
-        .filter(|ms| lamp_name::hear::STEPS_MS.contains(ms))
+        .filter(|ms| pai_name::hear::STEPS_MS.contains(ms))
         .ok_or_else(|| "--step-ms is 80, 40, 20 or 10".to_owned())
 }
 
@@ -545,7 +545,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
 
 /// Date the score by the sound of its 80 ms step.
 fn sound_at(now: Instant, back: u64) -> Instant {
-    let step_us = lamp_name::hear::STEP as u64 * 1_000_000 / 16_000;
+    let step_us = pai_name::hear::STEP as u64 * 1_000_000 / 16_000;
     now.checked_sub(Duration::from_micros(step_us.saturating_mul(back)))
         .unwrap_or(now)
 }
@@ -680,7 +680,7 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
         let clock = Instant::now();
         // The file's own time, not this machine's.
         let at = |step: u64| clock + Duration::from_millis(80 * step);
-        let said = |heard: Option<lamp_msgs::NameHeard>, step: u64| {
+        let said = |heard: Option<pai_msgs::NameHeard>, step: u64| {
             if let Some(heard) = heard {
                 let began_s = seconds(step) - f64::from(heard.ago_ms) / 1e3;
                 println!("{file}\theard\t{began_s:.2}\t{:.4}", heard.score);
@@ -762,8 +762,8 @@ fn check_options(rest: &[String]) -> Result<CheckOptions<'_>, String> {
 
 fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let given: Vec<String> = std::env::args().skip(1).collect();
     if let [command, models, rest @ ..] = given.as_slice()
         && command == "check"
@@ -1135,7 +1135,7 @@ mod tests {
     /// score of a call the first grid missed is heard, once.
     #[test]
     fn a_late_fine_score_of_a_call_already_heard_is_not_heard_again() {
-        use lamp_name::hear::{Grids, Score};
+        use pai_name::hear::{Grids, Score};
         let score = |name| Score {
             name,
             stop: None,

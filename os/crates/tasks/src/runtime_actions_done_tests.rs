@@ -1,6 +1,6 @@
 use super::*;
-use lamp_bus::Subscriber;
-use lamp_msgs::{ActionCaller, ActionDone};
+use pai_bus::Subscriber;
+use pai_msgs::{ActionCaller, ActionDone};
 use std::io::{BufRead, BufReader};
 
 struct Socket {

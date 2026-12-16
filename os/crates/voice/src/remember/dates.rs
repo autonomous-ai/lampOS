@@ -55,7 +55,7 @@
 //! said. Words only, no model call.
 
 use super::on::{PAST, VI_WEEKDAYS, WEEKDAYS};
-use lamp_local_time::LocalTime;
+use pai_local_time::LocalTime;
 use std::{borrow::Cow, sync::OnceLock};
 
 /// Told lines dated as recall reads them back ([`told_text`]): only the

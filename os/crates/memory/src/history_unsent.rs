@@ -2,18 +2,18 @@
 //! on its own queue for the account's history (#7771, the first builder's
 //! switch-on condition on #8086: "a forget's ids reach the server across a
 //! restart"). Only for a forget the voice asked with
-//! [`lamp_msgs::MEMORY_HISTORY_UNSENT_FIELD`] (its `LAMP_HISTORY_FORGET=on`);
+//! [`pai_msgs::MEMORY_HISTORY_UNSENT_FIELD`] (its `LAMP_HISTORY_FORGET=on`);
 //! without it nothing is kept, as before.
 //!
 //! The rows are written in the forget's own transaction (no commit of
 //! their own, so no sync more before the reply), each the turn id the
-//! answer tells ([`lamp_msgs::history_turn_id`]) or, for a known person's
+//! answer tells ([`pai_msgs::history_turn_id`]) or, for a known person's
 //! forget everything, one row for their whole history. The voice's worker
-//! says them done ([`lamp_msgs::MEMORY_HISTORY_UNSENT_DONE_OP`]) once they
+//! says them done ([`pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP`]) once they
 //! are on its queue file; what it never said done (a forget waiting in its
 //! hand-off at a crash or a stop, a rest let go or lost to the memory's
 //! restart) it reads again at its next start
-//! ([`lamp_msgs::MEMORY_HISTORY_UNSENT_OP`]). Read twice is harmless: the
+//! ([`pai_msgs::MEMORY_HISTORY_UNSENT_OP`]). Read twice is harmless: the
 //! queue is a set, and the server takes a delete of a turn it no longer has
 //! as done.
 //!
@@ -50,7 +50,7 @@ pub(crate) fn keep(
         range = Some(range.map_or((seq, seq), |(from, _)| (from, seq)));
     };
     // The room's forget everything is told by its ids, as any other.
-    let whole = whole.filter(|person| lamp_msgs::known::is_person_id(person));
+    let whole = whole.filter(|person| pai_msgs::known::is_person_id(person));
     if let Some(person) = whole {
         tx.execute(
             "DELETE FROM history_unsent WHERE scope=?1 AND turn IS NOT NULL",
@@ -63,14 +63,13 @@ pub(crate) fn keep(
         took(tx.last_insert_rowid());
     }
     for (scope, id) in gone {
-        if Some(scope.as_str()) == whole
-            || !(scope == ROOM || lamp_msgs::known::is_person_id(scope))
+        if Some(scope.as_str()) == whole || !(scope == ROOM || pai_msgs::known::is_person_id(scope))
         {
             continue;
         }
         tx.execute(
             "INSERT INTO history_unsent(scope,turn) VALUES (?1,?2)",
-            params![scope, lamp_msgs::history_turn_id(epoch, scope, *id)],
+            params![scope, pai_msgs::history_turn_id(epoch, scope, *id)],
         )?;
         took(tx.last_insert_rowid());
     }
@@ -171,7 +170,7 @@ mod tests {
     }
 
     fn turn(store: &Days, scope: &str, id: u64) -> String {
-        lamp_msgs::history_turn_id(store.history_epoch(), scope, id)
+        pai_msgs::history_turn_id(store.history_epoch(), scope, id)
     }
 
     /// A forget asked with the field keeps what it removed on disk, in its
@@ -205,7 +204,7 @@ mod tests {
         let page = ask(&mut store, json!({"op":"history_unsent","after":0}));
         assert_eq!(
             page["exchanges"],
-            json!({MINH:[lamp_msgs::history_turn_id(&epoch, MINH, two)]}),
+            json!({MINH:[pai_msgs::history_turn_id(&epoch, MINH, two)]}),
             "{page}"
         );
         assert_eq!(page["all"], json!([]));

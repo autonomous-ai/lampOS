@@ -5,7 +5,7 @@
 //! what is measured. The echo path is a delayed, inverted, attenuated copy
 //! with one reflection: a simplification of a speaker beside a microphone,
 //! not a room. Nothing here is acoustic evidence.
-use lamp_audio::{
+use pai_audio::{
     BLOCK_MS, CAPTURE_RATE, CAPTURE_SAMPLES, CaptureBlock, EchoProcessor, RENDER_RATE,
     RENDER_SAMPLES, RenderBlock,
     evidence::{ACTIVITY_BLOCKS, EchoEvidence, EchoObserver, Level, MATCH_PERCENT},

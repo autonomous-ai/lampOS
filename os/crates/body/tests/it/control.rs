@@ -1,4 +1,4 @@
-use lamp_body::{
+use pai_body::{
     Joint,
     calibration::{CalibrationRecord, UnitCalibration, UnitId},
     command::PositionFrame,
@@ -6,7 +6,7 @@ use lamp_body::{
     trajectory::{JointEnvelope, RawProfile, Segment, TrajectoryError},
     units::{EncoderCounts, NormalizedPosition},
 };
-use lamp_turn_owner::{
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, OutputKind,
     Permission,
 };
@@ -355,7 +355,7 @@ impl Rig {
         }
         panic!("inspection did not complete");
     }
-    fn authority(&mut self) -> (lamp_turn_owner::OutputPermit, Placement) {
+    fn authority(&mut self) -> (pai_turn_owner::OutputPermit, Placement) {
         let now = self.clock.now();
         let owner = self.controller.admit(now, AdmittedInput::NewTurn).unwrap();
         let camera = self.controller.camera_grant(now).unwrap();
@@ -392,7 +392,7 @@ impl Rig {
             .unwrap();
         self.inspect();
     }
-    fn start(&mut self) -> lamp_body::control::MotionId {
+    fn start(&mut self) -> pai_body::control::MotionId {
         let (permit, placement) = self.authority();
         self.motor
             .start_segment(permit, placement, [n(10.0); 5], 80_000)
@@ -677,7 +677,7 @@ fn valid_stale_snapshot_does_not_cancel_new_motion_but_privacy_does() {
     rig.motor.install(current).unwrap();
     assert!(matches!(
         rig.motor.install(old),
-        Err(Error::Authority(lamp_turn_owner::Error::StaleSnapshot))
+        Err(Error::Authority(pai_turn_owner::Error::StaleSnapshot))
     ));
     assert!(rig.motor.stop_report().is_none());
     rig.first_goal();
@@ -1230,9 +1230,9 @@ fn input_end_or_new_owner_revokes_partial_motion_before_the_next_byte() {
             rig.controller.input_ended(now, motion.owner()).unwrap();
         }
         let expected = if new_owner {
-            lamp_turn_owner::Error::StaleOwner
+            pai_turn_owner::Error::StaleOwner
         } else {
-            lamp_turn_owner::Error::StalePresentation
+            pai_turn_owner::Error::StalePresentation
         };
         assert_eq!(
             rig.motor.install(rig.controller.snapshot(now).unwrap()),
@@ -1250,7 +1250,7 @@ fn input_end_or_new_owner_revokes_partial_motion_before_the_next_byte() {
 
 #[test]
 fn shared_normalization_never_widens_separate_eeprom_command_bounds() {
-    use lamp_body::calibration::RegisterBindingRecord;
+    use pai_body::calibration::RegisterBindingRecord;
     let mut rig = Rig::new();
     rig.calibration = UnitCalibration::with_register_bindings(
         unit(),
@@ -1302,7 +1302,7 @@ fn shared_normalization_never_widens_separate_eeprom_command_bounds() {
 
 #[test]
 fn selected_core_omits_body_ids_and_retains_exact_unselected_read_counts() {
-    use lamp_body::command::JointSelection;
+    use pai_body::command::JointSelection;
     let mut rig = Rig::with_span(0, 4095);
     // 650 is an existing regression value whose floating round trip loses a count.
     rig.wire.borrow_mut().positions = [650, 651, 652, 653, 654];
@@ -1351,7 +1351,7 @@ fn selected_core_omits_body_ids_and_retains_exact_unselected_read_counts() {
 
 #[test]
 fn selected_core_preserves_cancel_boundary_after_partial_request() {
-    use lamp_body::command::JointSelection;
+    use pai_body::command::JointSelection;
     let mut rig = Rig::new();
     rig.ready();
     let (permit, placement) = rig.authority();
@@ -1397,7 +1397,7 @@ fn exported_readback_keeps_original_time_and_never_survives_expiry_or_stop() {
 }
 
 fn selected_profile_rig(prepared: bool) -> Rig {
-    use lamp_body::command::JointSelection;
+    use pai_body::command::JointSelection;
     let mut r = Rig::new();
     let observed = RawProfile::observed_binding(0, 0, 0).unwrap();
     let inert = JointEnvelope::new(
@@ -1437,7 +1437,7 @@ fn selected_profile_rig(prepared: bool) -> Rig {
     r.inspect();
     r
 }
-fn complete_profile(r: &mut Rig) -> lamp_body::control::ProfileProgress {
+fn complete_profile(r: &mut Rig) -> pai_body::control::ProfileProgress {
     for _ in 0..80 {
         if let Tick::ProfilePrepared { progress, .. } = r.step().unwrap() {
             return progress;
@@ -1478,7 +1478,7 @@ fn profile_setup_is_exact_speed_ack_readback_then_acceleration_and_no_position()
 }
 #[test]
 fn inactive_zero_profiles_never_allow_all_or_body_position_packets() {
-    use lamp_body::command::JointSelection;
+    use pai_body::command::JointSelection;
     let mut r = selected_profile_rig(true);
     let (permit, placement) = r.authority();
     assert_eq!(
@@ -1522,7 +1522,7 @@ fn zero_selected_profile_still_rejects_motion_without_preparation() {
             o,
             [n(1.0); 5],
             50_000,
-            lamp_body::command::JointSelection::from_mask(16).unwrap()
+            pai_body::command::JointSelection::from_mask(16).unwrap()
         ),
         Err(Error::Profile(Joint::WristPitch))
     );
@@ -1659,7 +1659,7 @@ fn profile_preparation_rejects_wrong_values_and_nonstationary_goal_without_write
 
 #[test]
 fn selected_profile_worker_uses_real_channels_original_evidence_and_readback_receipt() {
-    use lamp_body::runtime::{
+    use pai_body::runtime::{
         channel::Channels,
         wire::{Command, Control, Event, Observation},
         worker::Worker,
@@ -1787,7 +1787,7 @@ fn selected_profile_worker_uses_real_channels_original_evidence_and_readback_rec
 }
 #[test]
 fn selected_profile_worker_priority_privacy_and_stop_prevent_queued_register_write() {
-    use lamp_body::runtime::{
+    use pai_body::runtime::{
         channel::Channels,
         wire::{Command, Control, Observation},
         worker::Worker,

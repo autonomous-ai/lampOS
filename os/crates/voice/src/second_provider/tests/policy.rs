@@ -248,7 +248,7 @@ async fn the_lamps_own_turn_is_never_put_to_the_policy() {
 /// short folder.
 struct Bench {
     dir: std::path::PathBuf,
-    decisions: lamp_bus::Publisher,
+    decisions: pai_bus::Publisher,
     asked: std::sync::mpsc::Receiver<Value>,
 }
 
@@ -280,11 +280,11 @@ impl Bench {
                 let _ = stream.write_all(b"{\"ok\":true,\"result\":{}}\n");
             }
         });
-        let decisions = lamp_bus::Bus::new(&dir)
+        let decisions = pai_bus::Bus::new(&dir)
             .unwrap()
             .publisher_declared(
-                lamp_msgs::Decision::TOPIC,
-                &lamp_msgs::Decision::declaration(),
+                pai_msgs::Decision::TOPIC,
+                &pai_msgs::Decision::declaration(),
                 "policy",
             )
             .unwrap();

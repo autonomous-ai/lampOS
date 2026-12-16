@@ -17,7 +17,7 @@
 //!
 //! With no app running, nothing here runs and the model is given nothing
 //! new.
-use lamp_msgs::{AppCall, AppCalled, AppTool, AppTools, AppsTools};
+use pai_msgs::{AppCall, AppCalled, AppTool, AppTools, AppsTools};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -73,8 +73,8 @@ type Waiting = Arc<Mutex<HashMap<String, mpsc::Sender<AppCalled>>>>;
 /// The bus side of [`Apps`]: the latest `apps/tools`, `apps/call` out and
 /// `apps/called` in.
 pub struct AppCaller {
-    bus: lamp_bus::Bus,
-    publisher: Mutex<lamp_bus::Publisher>,
+    bus: pai_bus::Bus,
+    publisher: Mutex<pai_bus::Publisher>,
     waiting: Waiting,
 }
 
@@ -83,7 +83,7 @@ impl AppCaller {
     /// that hands each `apps/called` to its call. `None` when the bus
     /// cannot be reached: no app tool is offered.
     pub fn start(root: &Path) -> Option<Arc<Self>> {
-        let bus = lamp_bus::Bus::new(root).ok()?;
+        let bus = pai_bus::Bus::new(root).ok()?;
         let publisher = bus
             .publisher_declared(AppCall::TOPIC, &AppCall::declaration(), "voice")
             .ok()?;
@@ -139,7 +139,7 @@ impl Apps for AppCaller {
             .publisher
             .lock()
             .ok()
-            .and_then(|mut publisher| publisher.publish_json(lamp_ipc::monotonic_us(), &call).ok())
+            .and_then(|mut publisher| publisher.publish_json(pai_ipc::monotonic_us(), &call).ok())
             .is_some();
         let answer = loop {
             if !published {
@@ -267,7 +267,7 @@ pub struct Offered {
 /// An app's title as the model is told it: tidied (`app_fact::tidy`), at
 /// most 64 characters; none left gives "an app".
 fn title(app: &AppsTools) -> String {
-    lamp_msgs::app_fact::tidy(&app.title, 64).unwrap_or_else(|_| "an app".into())
+    pai_msgs::app_fact::tidy(&app.title, 64).unwrap_or_else(|_| "an app".into())
 }
 
 /// One tool's line in the section: its own name and description.
@@ -323,7 +323,7 @@ pub fn offered(
         // Two apps can spell one function (`a-b` and `c`, `a` and `b_c`):
         // a name an earlier app gave leaves this app out whole.
         if tools.iter().any(|tool| {
-            let function = lamp_msgs::function_name(&app.app, &tool.name);
+            let function = pai_msgs::function_name(&app.app, &tool.name);
             kept.iter().any(|one: &Offered| one.function == function)
         }) {
             left_out.push(app.app.clone());
@@ -332,7 +332,7 @@ pub fn offered(
         room -= cost;
         let title = title(app);
         kept.extend(tools.into_iter().map(|tool| Offered {
-            function: lamp_msgs::function_name(&app.app, &tool.name),
+            function: pai_msgs::function_name(&app.app, &tool.name),
             app: app.app.clone(),
             title: title.clone(),
             tool: tool.clone(),
@@ -372,10 +372,10 @@ pub fn section(offered: &[Offered]) -> Option<String> {
 
 /// The functions for `offered`: each its tool's schema, its description
 /// in the app's frame.
-pub fn functions(offered: &[Offered]) -> Vec<lamp_gemini::Tool> {
+pub fn functions(offered: &[Offered]) -> Vec<pai_gemini::Tool> {
     offered
         .iter()
-        .map(|one| lamp_gemini::Tool {
+        .map(|one| pai_gemini::Tool {
             name: one.function.clone(),
             description: format!("{}: \"{}\"", frame(&one.title), one.tool.description),
             parameters: Some(
@@ -436,7 +436,7 @@ fn current_with_running() -> (Vec<Offered>, Vec<String>, Vec<AppsTools>) {
 
 /// The running apps `line` is told to as a phrase: each whose listened
 /// phrases (`apps/tools`' `phrases`) the line holds, by the one match
-/// lamp-control tells `phrase.heard` with ([`lamp_msgs::phrase_in`]).
+/// lamp-control tells `phrase.heard` with ([`pai_msgs::phrase_in`]).
 /// The first builder's ruling on #8386: such a line's turn offers none of
 /// that app's tools, so "end workout" is ended once, by the phrase, never
 /// again by the app's tool; the other apps' tools and the lamp's own stay.
@@ -447,7 +447,7 @@ pub fn told_apps(running: &[AppsTools], line: &str) -> Vec<String> {
         .filter(|app| {
             app.phrases
                 .iter()
-                .any(|phrase| lamp_msgs::phrase_in(line, phrase))
+                .any(|phrase| pai_msgs::phrase_in(line, phrase))
         })
         .map(|app| app.app.clone())
         .collect()
@@ -473,10 +473,10 @@ fn narrowed_now(now_ms: u64) -> Option<String> {
 /// at `most` functions, the apps' are cut first, the last first. Each
 /// left out is journalled by name.
 pub fn declared(
-    mut declared: Vec<lamp_gemini::Tool>,
+    mut declared: Vec<pai_gemini::Tool>,
     most: usize,
     now_ms: u64,
-) -> Vec<lamp_gemini::Tool> {
+) -> Vec<pai_gemini::Tool> {
     // None routed until this request's functions are declared.
     with_state(|state| state.declared.clear());
     if with_state(|state| state.offered_for).flatten().is_none() {
@@ -618,7 +618,7 @@ pub fn notes_for(
 /// most 4: data the model says in its own words, never words played.
 fn tidied(value: &Value, depth: usize) -> Option<Value> {
     match value {
-        Value::String(words) => lamp_msgs::app_fact::tidy(words, RESULT_WORDS_MOST)
+        Value::String(words) => pai_msgs::app_fact::tidy(words, RESULT_WORDS_MOST)
             .ok()
             .map(Value::String),
         Value::Array(items) if depth < 4 => Some(Value::Array(
@@ -630,7 +630,7 @@ fn tidied(value: &Value, depth: usize) -> Option<Value> {
         Value::Object(fields) if depth < 4 => Some(Value::Object(
             fields
                 .iter()
-                .filter(|(key, _)| lamp_msgs::tool_name_ok(key))
+                .filter(|(key, _)| pai_msgs::tool_name_ok(key))
                 .filter_map(|(key, value)| {
                     tidied(value, depth + 1).map(|value| (key.clone(), value))
                 })
@@ -694,7 +694,7 @@ pub fn answer(request: u64, function: &str, args: &Value, blocked: bool, now_ms:
         );
         return not_now();
     }
-    if let Err(why) = lamp_msgs::check_args(one.tool.parameters.as_ref(), args) {
+    if let Err(why) = pai_msgs::check_args(one.tool.parameters.as_ref(), args) {
         eprintln!(
             "lamp-voice second: request {request}: app tool {function} refused: its arguments don't fit its schema"
         );
@@ -777,7 +777,7 @@ pub fn answer(request: u64, function: &str, args: &Value, blocked: bool, now_ms:
             None => json!({
                 "error": format!("{} could not do it", one.title),
                 "from": frame(&one.title),
-                "why": lamp_msgs::app_fact::tidy(&word, RESULT_WORDS_MOST).unwrap_or_default(),
+                "why": pai_msgs::app_fact::tidy(&word, RESULT_WORDS_MOST).unwrap_or_default(),
             }),
         },
     };

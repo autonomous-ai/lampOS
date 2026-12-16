@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     Result, files,
     ledger::Mode,
     model::{Call, Client, Prices, Provider, Purpose, Reply, Usage},
@@ -53,7 +53,7 @@ impl Provider for Fake {
                 let mut counts = self.counts.lock().unwrap();
                 counts.0 += 1;
                 if self.failing.contains(&counts.0) {
-                    return Err(lamp_memory_bench::Error::Transport(
+                    return Err(pai_memory_bench::Error::Transport(
                         "chat connection or headers failed".into(),
                     ));
                 }

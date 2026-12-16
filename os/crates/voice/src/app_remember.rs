@@ -13,7 +13,7 @@
 //! No switch of its own: nothing is told here unless lamp-control's
 //! `LAMP_APP_REMEMBER` is on. The journal says the app and how it went,
 //! never a word of the fact.
-use lamp_msgs::app_fact::{self, AppRemember, AppRemembered};
+use pai_msgs::app_fact::{self, AppRemember, AppRemembered};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -108,7 +108,7 @@ pub fn keep(
 /// of its own. `owners` gives the owner's memory ids at each fact
 /// ([`owners_face_first`]). A part that can't start is said.
 pub fn start(root: &Path, memory: PathBuf, owners: fn() -> Vec<String>) {
-    let Ok(bus) = lamp_bus::Bus::new(root) else {
+    let Ok(bus) = pai_bus::Bus::new(root) else {
         eprintln!("lamp-voice: no app's fact is kept: the bus can't be reached");
         return;
     };
@@ -133,7 +133,7 @@ pub fn start(root: &Path, memory: PathBuf, owners: fn() -> Vec<String>) {
                                     went.app, went.outcome
                                 );
                                 if let Err(error) =
-                                    said.publish_json(lamp_ipc::monotonic_us(), &went)
+                                    said.publish_json(pai_ipc::monotonic_us(), &went)
                                 {
                                     eprintln!(
                                         "lamp-voice: app {}: how its fact went was not told: {error}",
@@ -324,7 +324,7 @@ mod tests {
         fn owners() -> Vec<String> {
             vec![OWNER.to_owned()]
         }
-        let bus = lamp_bus::Bus::new(base.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(base.join("bus")).unwrap();
         let mut said = bus.subscribe(AppRemembered::TOPIC, "test").unwrap();
         start(&base.join("bus"), socket.clone(), owners);
         let mut door = bus
@@ -333,7 +333,7 @@ mod tests {
         // The writer may subscribe just after: said again until answered.
         let begun = std::time::Instant::now();
         let went = loop {
-            door.publish_json(lamp_ipc::monotonic_us(), &fact("squats 3x10"))
+            door.publish_json(pai_ipc::monotonic_us(), &fact("squats 3x10"))
                 .unwrap();
             if let Ok(Some(message)) = said.recv(Duration::from_millis(200)) {
                 break message.parse::<AppRemembered>().unwrap();

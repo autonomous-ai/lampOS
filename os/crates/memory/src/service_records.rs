@@ -337,7 +337,7 @@ fn key_ok(key: &str) -> bool {
 }
 
 pub(crate) fn owner_only(person: &Person) -> Result<()> {
-    if lamp_msgs::known::is_person_id(person.as_str()) {
+    if pai_msgs::known::is_person_id(person.as_str()) {
         Ok(())
     } else {
         Err(Error::new(
@@ -500,7 +500,7 @@ pub(crate) fn forget_sent_to(
 pub(crate) fn mark_forgot(tx: &Transaction<'_>, person: Option<&Person>, now: u64) -> Result<()> {
     let who = match person {
         None => "",
-        Some(person) if lamp_msgs::known::is_person_id(person.as_str()) => person.as_str(),
+        Some(person) if pai_msgs::known::is_person_id(person.as_str()) => person.as_str(),
         Some(_) => return Ok(()),
     };
     tx.execute(
@@ -740,7 +740,7 @@ impl Days {
         };
         let owner = match owners.as_slice() {
             [(person, source_ref)]
-                if lamp_msgs::known::is_person_id(person)
+                if pai_msgs::known::is_person_id(person)
                     && serde_json::from_str::<Value>(source_ref)
                         .ok()
                         .and_then(|source| source.get("session")?.as_str().map(str::to_owned))

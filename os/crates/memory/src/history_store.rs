@@ -1,6 +1,6 @@
 //! What the voice's save to the account's history needs of the Days store
 //! (#7771, the first builder's 17:09 ruling on #7957), beside the store's
-//! epoch (`Days::history_epoch`, `lamp_msgs::history_turn_id`):
+//! epoch (`Days::history_epoch`, `pai_msgs::history_turn_id`):
 //!
 //! - **`history_issued`**: the epoch, and the last id given in each scope
 //!   (`next_id - 1`), never a word.
@@ -121,7 +121,7 @@ mod tests {
                 .unwrap()
                 .to_owned()
         };
-        assert!(lamp_msgs::is_history_epoch(&first), "{first}");
+        assert!(pai_msgs::is_history_epoch(&first), "{first}");
         let again = {
             let mut store = open(&dir);
             ask(&mut store, json!({"op":"history_issued"}))["epoch"]

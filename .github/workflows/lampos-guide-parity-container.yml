@@ -11,7 +11,7 @@ on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
-      - 'os/dev/**'
+      - 'dev/**'
       - 'os/sdk/**'
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'
@@ -62,7 +62,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: the kit, as a developer installs it
-        run: python -m pip install -e os/dev/python
+        run: python -m pip install -e dev/python
       - name: start the virtual lamp
         run: |
           # Silent: nobody listens here, and this run compares timings with a real lamp's recordings (a fresh Phonon would still be downloading).

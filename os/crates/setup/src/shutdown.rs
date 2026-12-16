@@ -21,8 +21,8 @@ use std::{
 
 /// What the lamp says before anything stops (the owner at the lamp: a
 /// silent shutdown reads wrong): one text with the voice's speech cache,
-/// which renders it ahead (`lamp_msgs::GOING_TO_SLEEP`).
-pub use lamp_msgs::GOING_TO_SLEEP;
+/// which renders it ahead (`pai_msgs::GOING_TO_SLEEP`).
+pub use pai_msgs::GOING_TO_SLEEP;
 
 /// The longest the shutdown waits for [`GOING_TO_SLEEP`] to be played:
 /// a second of quiet at priority 9, about a second to the model's first
@@ -34,7 +34,7 @@ pub const SAY_WITHIN: Duration = Duration::from_secs(10);
 /// a spoken yes), which later changes add. Off unless `on`. The runner
 /// itself, `lamp-setup shutdown-now`, is not behind it: it is only ever
 /// started by one of those, or by hand.
-pub const SWITCH: &str = lamp_msgs::SHUTDOWN_SWITCH;
+pub const SWITCH: &str = pai_msgs::SHUTDOWN_SWITCH;
 
 /// Whether [`SWITCH`] is on.
 pub fn switched_on(value: Option<&str>) -> bool {
@@ -438,9 +438,9 @@ fn still(first: &[f64], now: &[f64]) -> bool {
 
 /// The update's lock, taken without waiting, held by the caller through
 /// the shutdown so no update installs under it: the one rule every helper
-/// that restarts or turns off the lamp reads (`lamp_keeper::restart`).
+/// that restarts or turns off the lamp reads (`pai_keeper::restart`).
 /// Refused while another holder has it, and when it cannot be checked.
-pub use lamp_keeper::restart::update_lock;
+pub use pai_keeper::restart::update_lock;
 
 /// How long the runner waits for the update's lock before it refuses: the
 /// change helper that started it lets go of the lock as it exits, so the
@@ -451,13 +451,13 @@ pub const LOCK_WAIT: Duration = Duration::from_secs(5);
 /// while another holder has it. An update that holds it longer still
 /// refuses the shutdown; a lock that can't be checked refuses at once.
 pub fn update_lock_within(
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     within: Duration,
-) -> Result<lamp_update::records::Lock, String> {
+) -> Result<pai_update::records::Lock, String> {
     let deadline = Instant::now() + within;
     loop {
         match update_lock(records) {
-            Err(why) if why == lamp_keeper::restart::INSTALLING && Instant::now() < deadline => {
+            Err(why) if why == pai_keeper::restart::INSTALLING && Instant::now() < deadline => {
                 std::thread::sleep(LOOK_EVERY)
             }
             taken => return taken,
@@ -911,7 +911,7 @@ mod tests {
     #[test]
     fn a_shutdown_is_refused_while_an_update_holds_its_lock() {
         let folder = std::env::temp_dir().join(format!("lss-{}", std::process::id()));
-        let records = lamp_update::records::Records::new(folder.clone());
+        let records = pai_update::records::Records::new(folder.clone());
         let held = records.lock().unwrap();
         assert_eq!(
             update_lock(&records).err().as_deref(),
@@ -945,7 +945,7 @@ mod tests {
     #[test]
     fn the_runner_waits_for_a_lock_let_go_soon_and_refuses_one_held_on() {
         let folder = std::env::temp_dir().join(format!("lsw-{}", std::process::id()));
-        let records = lamp_update::records::Records::new(folder.clone());
+        let records = pai_update::records::Records::new(folder.clone());
         let held = records.lock().unwrap();
         let letting_go = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(300));
@@ -963,7 +963,7 @@ mod tests {
             update_lock_within(&records, Duration::from_millis(300))
                 .err()
                 .as_deref(),
-            Some(lamp_keeper::restart::INSTALLING)
+            Some(pai_keeper::restart::INSTALLING)
         );
         assert!(started.elapsed() >= Duration::from_millis(300));
         drop(held);

@@ -7,19 +7,19 @@
 //! builds. Only the development executable can create disposable probe stores.
 //!
 //! ```compile_fail,E0599
-//! use lamp_memory_tiers::Store;
+//! use pai_memory_tiers::Store;
 //! let store = Store::in_memory("fictional-owner").unwrap();
 //! store.bench_fork().unwrap();
 //! ```
 //!
 //! ```compile_fail,E0599
-//! use lamp_memory_tiers::Store;
+//! use pai_memory_tiers::Store;
 //! let mut store = Store::in_memory("fictional-owner").unwrap();
 //! store.restore_snapshot("old.sqlite").unwrap();
 //! ```
 //!
 //! ```compile_fail,E0624
-//! use lamp_memory_tiers::Store;
+//! use pai_memory_tiers::Store;
 //! let connection = rusqlite::Connection::open_in_memory().unwrap();
 //! Store::from_connection(connection, "fictional-owner", [0; 32]).unwrap();
 //! ```

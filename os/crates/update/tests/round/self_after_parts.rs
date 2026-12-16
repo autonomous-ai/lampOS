@@ -8,7 +8,7 @@ use super::*;
 /// Build `sequence` on every part, with lamp-update's `updater` and a
 /// lamp-body that crashes whenever it is started.
 fn product_build_with_crashing_body(lamp: &mut Lamp, sequence: u64, updater: &str) {
-    let texts: Vec<(String, String)> = lamp_update::install::parts()
+    let texts: Vec<(String, String)> = pai_update::install::parts()
         .into_iter()
         .map(|part| part.binary)
         .chain(["lamp-turn-end".to_owned()])

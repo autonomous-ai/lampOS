@@ -9,8 +9,8 @@ use crate::{
     image::{self, Region},
     model::{Kept, ModelManifest, Offered, Source, Store},
 };
-use lamp_msgs::HeatLevel;
-use lamp_update::fetch::Channel;
+use pai_msgs::HeatLevel;
+use pai_update::fetch::Channel;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,

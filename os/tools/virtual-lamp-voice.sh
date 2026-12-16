@@ -21,7 +21,7 @@ BIN="$PWD/target/release"
 if [ "${BUILD:-yes}" != no ]; then
   echo "building lamp-sim, the lamp's parts and the real voice (the first build takes a while)..."
   # The voice with sim-paths: with --camera, take a look's picture is in the lamp's own /run (DIR/run), as a desktop has no /run of the lamp's.
-  cargo build --release -q -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls --features lamp-voice/sim-paths
+  cargo build --release -q -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls --features pai-voice/sim-paths
 fi
 for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls; do
   [ -x "$BIN/$part" ] || { echo "virtual-lamp-voice: $BIN/$part is missing (run without BUILD=no)" >&2; exit 2; }

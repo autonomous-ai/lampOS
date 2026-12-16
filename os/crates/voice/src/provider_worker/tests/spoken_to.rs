@@ -379,7 +379,7 @@ async fn after_the_lamps_own_turn(own: OwnTurn) -> bool {
     let mut dial = rig.ready().await;
     let owner = rig
         .owner
-        .admit(real_time(), lamp_turn_owner::AdmittedInput::NewTurn)
+        .admit(real_time(), pai_turn_owner::AdmittedInput::NewTurn)
         .unwrap();
     let news = owner.turn();
     rig.publish();
@@ -478,7 +478,7 @@ async fn after_queued_news(cancelled: bool) -> bool {
     let mut dial = rig.ready().await;
     let owner = rig
         .owner
-        .admit(real_time(), lamp_turn_owner::AdmittedInput::NewTurn)
+        .admit(real_time(), pai_turn_owner::AdmittedInput::NewTurn)
         .unwrap();
     let news = owner.turn();
     rig.publish();
@@ -676,10 +676,10 @@ async fn in_conversation(options: Options) -> (LiveRig, Dial) {
         BARRIER,
         false,
         Continuation::Off,
-        lamp_gemini::MAX_WIRE_BYTES * 2,
+        pai_gemini::MAX_WIRE_BYTES * 2,
         |config| {
             config
-                .timeouts(lamp_gemini::Timeouts {
+                .timeouts(pai_gemini::Timeouts {
                     unanswered: Some(Duration::from_millis(100)),
                     ..Default::default()
                 })
@@ -830,7 +830,7 @@ fn a_barge_in_leaves_lives_follow_up_window_counting_from_the_words_projected_en
     use std::sync::atomic::Ordering::Relaxed;
     let before = said_until_us().swap(0, Relaxed);
     let handed_on = 1_000_000_000;
-    said_through(8 * lamp_gemini::OUTPUT_RATE as usize, handed_on);
+    said_through(8 * pai_gemini::OUTPUT_RATE as usize, handed_on);
     let until = said_until_us().load(Relaxed);
     assert_eq!(until, handed_on + 8_000_000);
     let cut = handed_on + 2_000_000;
@@ -979,7 +979,7 @@ async fn voice_line_over(
     let (over_the_lamp, over_the_lamps_voice) = over;
     let owner = rig
         .owner
-        .admit(real_time(), lamp_turn_owner::AdmittedInput::NewTurn)
+        .admit(real_time(), pai_turn_owner::AdmittedInput::NewTurn)
         .unwrap();
     let request = owner.turn();
     rig.publish();
@@ -1110,10 +1110,10 @@ async fn with_the_switch_and_a_voice_check_a_line_held_as_another_voice_counts_a
             BARRIER,
             false,
             Continuation::Off,
-            lamp_gemini::MAX_WIRE_BYTES * 2,
+            pai_gemini::MAX_WIRE_BYTES * 2,
             |config| {
                 config
-                    .timeouts(lamp_gemini::Timeouts {
+                    .timeouts(pai_gemini::Timeouts {
                         unanswered: Some(Duration::from_millis(100)),
                         ..Default::default()
                     })
@@ -1158,10 +1158,10 @@ async fn with_a_voice_check_a_question_in_the_conversations_voice_goes_on_after_
             BARRIER,
             false,
             Continuation::Off,
-            lamp_gemini::MAX_WIRE_BYTES * 2,
+            pai_gemini::MAX_WIRE_BYTES * 2,
             |config| {
                 config
-                    .timeouts(lamp_gemini::Timeouts {
+                    .timeouts(pai_gemini::Timeouts {
                         unanswered: Some(Duration::from_millis(100)),
                         ..Default::default()
                     })
@@ -1291,10 +1291,10 @@ async fn with_the_switch_and_a_voice_check_a_voice_at_0_35_held_at_0_45_is_answe
             BARRIER,
             false,
             Continuation::Off,
-            lamp_gemini::MAX_WIRE_BYTES * 2,
+            pai_gemini::MAX_WIRE_BYTES * 2,
             |config| {
                 config
-                    .timeouts(lamp_gemini::Timeouts {
+                    .timeouts(pai_gemini::Timeouts {
                         unanswered: Some(Duration::from_millis(100)),
                         ..Default::default()
                     })
@@ -1347,10 +1347,10 @@ async fn with_the_switch_and_a_voice_check_another_voice_ends_the_conversation()
             BARRIER,
             false,
             Continuation::Off,
-            lamp_gemini::MAX_WIRE_BYTES * 2,
+            pai_gemini::MAX_WIRE_BYTES * 2,
             |config| {
                 config
-                    .timeouts(lamp_gemini::Timeouts {
+                    .timeouts(pai_gemini::Timeouts {
                         unanswered: Some(Duration::from_millis(100)),
                         ..Default::default()
                     })
@@ -1535,10 +1535,10 @@ async fn scene_with(prints: LatePrints, lines: &[(i16, u64, &str)]) -> Vec<bool>
         BARRIER,
         false,
         Continuation::Off,
-        lamp_gemini::MAX_WIRE_BYTES * 2,
+        pai_gemini::MAX_WIRE_BYTES * 2,
         |config| {
             config
-                .timeouts(lamp_gemini::Timeouts {
+                .timeouts(pai_gemini::Timeouts {
                     unanswered: Some(Duration::from_millis(100)),
                     ..Default::default()
                 })

@@ -44,12 +44,12 @@ pub fn checked_words(section: &str, lines: &[(&str, &String, &[&str])]) -> Resul
 }
 
 /// Each note joined from a skill's lines (`notes`, `section`) fits one
-/// written turn, `lamp_gemini::wire::MAX_NOTE_BYTES`, with the data its
+/// written turn, `pai_gemini::wire::MAX_NOTE_BYTES`, with the data its
 /// caller fills in (news: every slot of data empty; a reminder: its data
 /// at the most): each line is bounded alone, and several near that bound
 /// would make a note too long to send (the reviewer's P3 on #2781).
 fn joined_fit(section: &str, notes: &[(&str, String)]) -> Result<(), String> {
-    let most = lamp_gemini::wire::MAX_NOTE_BYTES;
+    let most = pai_gemini::wire::MAX_NOTE_BYTES;
     for (name, note) in notes {
         if note.len() > most {
             return Err(format!(
@@ -925,7 +925,7 @@ impl ReminderWords {
         // can make longer JSON (reviewer-two's P2 on #2890); a delay of an
         // hour or more is said as `earlier`, with none. A `"` or `\` in the
         // text is two bytes in its JSON, which is not counted.
-        let text = "t".repeat(lamp_schedule::engine::MAX_TEXT_BYTES);
+        let text = "t".repeat(pai_schedule::engine::MAX_TEXT_BYTES);
         let late = [
             &self.minute,
             &self.minutes,
@@ -981,7 +981,7 @@ mod tests {
 
     /// The repository's skills folder.
     fn skills() -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
     }
 
     /// The skills' own words are read and pass; with none, or broken, the
@@ -1130,7 +1130,7 @@ mod tests {
     /// would fit them (the reviewer's P3 on #2819).
     #[test]
     fn a_reminders_note_is_checked_with_its_most_data() {
-        let most = lamp_gemini::wire::MAX_NOTE_BYTES;
+        let most = pai_gemini::wire::MAX_NOTE_BYTES;
         let mut words = ReminderWords::built_in();
         let empty = words.note(&words.earlier, "").len();
         words.tell.push_str(&" w".repeat((most - empty) / 2));

@@ -1,8 +1,8 @@
 //! `lamp-turn-end bench` and `lamp-turn-end agree`: measurements that need
 //! only the worker, the model file and, for the fast model, its library.
 use crate::{Speed, bound_resources, bounds, cpu_us, keep_on_fast_cores, load, memory_kib, ms};
-use lamp_turn_end::{FAST_THREADS, FastTurn, FeatureExtractor, SMART_TURN_V3_2, SmartTurn};
-use lamp_turn_end::{clips, cores, fast, reference};
+use pai_turn_end::{FAST_THREADS, FastTurn, FeatureExtractor, SMART_TURN_V3_2, SmartTurn};
+use pai_turn_end::{clips, cores, fast, reference};
 use serde_json::{Value, json};
 use std::{
     ffi::OsString,
@@ -155,7 +155,7 @@ pub fn bench(arguments: &[OsString]) -> ExitCode {
             },
             Cores::All | Cores::List(_),
         ) => match FastTurn::load_with(&bench.model, &SMART_TURN_V3_2, runtime, *threads, *spin) {
-            Ok(model) => Ok(Box::new(model) as Box<dyn lamp_turn_end::Network>),
+            Ok(model) => Ok(Box::new(model) as Box<dyn pai_turn_end::Network>),
             Err(error) => Err(format!("fast model {}: {error}", bench.model.display())),
         },
         _ => load(&bench.model, &bench.speed),
@@ -170,7 +170,7 @@ pub fn bench(arguments: &[OsString]) -> ExitCode {
     let cpu_started = cpu_us();
     let mut probability = 0.0;
     for run in 1..=bench.runs {
-        match lamp_turn_end::classify(model.as_mut(), &mut extractor, &signal) {
+        match pai_turn_end::classify(model.as_mut(), &mut extractor, &signal) {
             Ok(classified) => {
                 probability = classified.probability;
                 features.push(classified.features_us);

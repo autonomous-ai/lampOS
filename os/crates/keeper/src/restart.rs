@@ -77,8 +77,8 @@ pub fn answer(line: &str, update: Result<(), String>) -> (String, bool) {
 /// lamp-cloud takes the library without lamp-update.
 #[cfg(feature = "prepare")]
 pub fn update_lock(
-    records: &lamp_update::records::Records,
-) -> Result<lamp_update::records::Lock, String> {
+    records: &pai_update::records::Records,
+) -> Result<pai_update::records::Lock, String> {
     records.lock().map_err(|why| {
         if why.kind() == std::io::ErrorKind::WouldBlock {
             INSTALLING.to_owned()
@@ -94,8 +94,8 @@ pub fn update_lock(
 #[cfg(feature = "prepare")]
 pub fn asked(
     line: &str,
-    records: &lamp_update::records::Records,
-) -> (String, Option<lamp_update::records::Lock>) {
+    records: &pai_update::records::Records,
+) -> (String, Option<pai_update::records::Lock>) {
     let lock = update_lock(records);
     let update = lock.as_ref().map(|_| ()).map_err(Clone::clone);
     let (reply, go) = answer(line, update);
@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn a_restart_is_refused_while_another_holder_has_the_update_lock() {
         let folder = std::env::temp_dir().join(format!("lkr-{}", std::process::id()));
-        let records = lamp_update::records::Records::new(folder.clone());
+        let records = pai_update::records::Records::new(folder.clone());
         let held = records.lock().unwrap();
         let (reply, lock) = asked(REQUEST, &records);
         assert_eq!(reply, json!({ "refused": INSTALLING }).to_string());

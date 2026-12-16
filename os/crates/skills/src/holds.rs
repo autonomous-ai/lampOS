@@ -27,8 +27,8 @@
 //! the same after a restart; `daily.json` keeps only which daily chances
 //! were claimed, none of these.
 use crate::{Nudge, Trigger};
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::SkillHolds;
+use pai_bus::{Bus, Publisher};
+use pai_msgs::SkillHolds;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, io};
@@ -327,7 +327,7 @@ impl Keeper {
             )));
         }
         self.out
-            .publish_json(lamp_ipc::monotonic_us(), kept)
+            .publish_json(pai_ipc::monotonic_us(), kept)
             .map(drop)
     }
 }

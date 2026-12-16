@@ -16,8 +16,8 @@ use alsa::{
     Direction, ValueOr,
     pcm::{Access, Format, HwParams, PCM},
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{
     BootId, BoundaryGuard, MonoTime, OutputKind, OutputPermit, Snapshot, ZeroAuthority,
 };
 use serde::Serialize;
@@ -46,7 +46,7 @@ impl fmt::Display for Underrun {
 /// the answer is cut, as after a lapse (#1178), and the voice goes on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UnderranSpeech {
-    pub owner: lamp_turn_owner::TurnOwner,
+    pub owner: pai_turn_owner::TurnOwner,
     pub queued_frames: usize,
     pub other_owners: bool,
 }
@@ -989,7 +989,7 @@ fn now() -> MonoTime {
 #[cfg(all(test, target_os = "linux"))]
 mod finish_tests {
     use super::*;
-    use lamp_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller, Permission};
+    use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller, Permission};
 
     fn clock_with_accepted_tail() -> (Speaker, Controller, OutputPermit) {
         let boot = BootId::new([120; 16]).unwrap();
@@ -1066,8 +1066,8 @@ mod finish_tests {
             speaker
                 .try_write(old, &[8; 23])
                 .unwrap_err()
-                .downcast_ref::<lamp_turn_owner::Error>(),
-            Some(&lamp_turn_owner::Error::StaleOwner)
+                .downcast_ref::<pai_turn_owner::Error>(),
+            Some(&pai_turn_owner::Error::StaleOwner)
         );
         assert_eq!(speaker.try_write(permit, &[7; 240]).unwrap().frames, 240);
         assert!(speaker.try_write(old, &[8; 23]).is_err());
@@ -1107,7 +1107,7 @@ mod finish_tests {
                         .unwrap();
                     assert_eq!(
                         speaker.take_discard().unwrap().reason,
-                        lamp_turn_owner::Error::PrivacyClosed
+                        pai_turn_owner::Error::PrivacyClosed
                     );
                 }
                 _ => {
@@ -1115,8 +1115,7 @@ mod finish_tests {
                     // State expiry can be the earlier authoritative fence.
                     assert!(matches!(
                         speaker.take_discard().unwrap().reason,
-                        lamp_turn_owner::Error::ExpiredState
-                            | lamp_turn_owner::Error::ExpiredPermit
+                        pai_turn_owner::Error::ExpiredState | pai_turn_owner::Error::ExpiredPermit
                     ));
                 }
             }
@@ -1183,7 +1182,7 @@ mod finish_tests {
         );
         let receipt = speaker.take_discard().unwrap();
         assert_eq!(receipt.owner, old);
-        assert_eq!(receipt.reason, lamp_turn_owner::Error::StaleOwner);
+        assert_eq!(receipt.reason, pai_turn_owner::Error::StaleOwner);
         assert_eq!(receipt.queued_frames, 240);
         assert!(!receipt.other_owners);
         assert!(speaker.take_discard().is_none());
@@ -1263,7 +1262,7 @@ mod finish_tests {
         assert!(written.end_sample.epoch < speaker.queued_range().epoch);
         let loss = speaker.take_discard().unwrap();
         assert_eq!(loss.owner, owner);
-        assert_eq!(loss.reason, lamp_turn_owner::Error::ExpiredPermit);
+        assert_eq!(loss.reason, pai_turn_owner::Error::ExpiredPermit);
         assert_eq!(loss.queued_frames, RENDER_SAMPLES);
         assert_eq!(loss.range.accepted_through, written.end_sample.frame);
         assert!(!speaker.speech_retired(written.end_sample));
@@ -1274,7 +1273,7 @@ mod finish_tests {
 mod underrun_tests {
     use super::*;
     use crate::underrun::MAX_UNDERRUNS;
-    use lamp_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller, Permission};
+    use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller, Permission};
 
     /// A started zero clock with nothing said: the speaker between answers,
     /// or 0.39 s into a start as on lamp-52e6 (#3697).
@@ -1369,7 +1368,7 @@ mod underrun_tests {
 
     /// A started clock with 240 frames of `owner`'s speech queued: an answer
     /// under way when the worker is held up.
-    fn speaking() -> (Speaker, Controller, lamp_turn_owner::TurnOwner) {
+    fn speaking() -> (Speaker, Controller, pai_turn_owner::TurnOwner) {
         let (mut speaker, mut controller) = started_clock();
         let owner = controller.admit(now(), AdmittedInput::NewTurn).unwrap();
         controller.input_ended(now(), owner).unwrap();
@@ -1482,7 +1481,7 @@ mod underrun_tests {
 mod soft_queue_tests {
     use super::*;
     use crate::soft_pcm::{self, SoftPcm};
-    use lamp_turn_owner::{AdmissionState, CaptureState, Controller, Permission};
+    use pai_turn_owner::{AdmissionState, CaptureState, Controller, Permission};
     use std::sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},

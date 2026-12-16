@@ -5,9 +5,9 @@
 //! measurements, or denominator of answered replies. All origins, including
 //! notices and missing/null origins, are included regardless of listening state;
 //! this is not the coordinator's origin- and listening-dependent gap counter.
-use lamp_audio::RENDER_RATE;
-use lamp_turn_owner::TurnOwner;
-use lamp_voice::wire::{PlaybackGap, PlaybackGapPhase};
+use pai_audio::RENDER_RATE;
+use pai_turn_owner::TurnOwner;
+use pai_voice::wire::{PlaybackGap, PlaybackGapPhase};
 use serde::Serialize;
 use serde_json::Value;
 use std::{

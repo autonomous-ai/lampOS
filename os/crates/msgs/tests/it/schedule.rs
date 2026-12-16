@@ -1,5 +1,5 @@
-use lamp_bus::Kind;
-use lamp_msgs::{
+use pai_bus::Kind;
+use pai_msgs::{
     ClockStamp, SCHEDULE_MAX_ITEMS, SCHEDULE_MAX_UNIX_MS, ScheduleDue, ScheduleNotice,
     declaration_of, first_topics, schedule_topics,
 };

@@ -15,7 +15,7 @@ const NAME: &str = "Example Name";
 struct Scene {
     root: std::path::PathBuf,
     known: std::path::PathBuf,
-    eyes: lamp_bus::Publisher,
+    eyes: pai_bus::Publisher,
     faces: usize,
     face_named: Option<&'static str>,
     _one: OneThread,
@@ -29,11 +29,11 @@ impl Scene {
         let root = std::path::PathBuf::from(format!("/tmp/lpw-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
@@ -107,9 +107,9 @@ impl Scene {
         self.eyes
             .publish_json(
                 crate::scenario_clock::monotonic_us(),
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: (0..self.faces)
-                        .map(|_| lamp_msgs::Face {
+                        .map(|_| pai_msgs::Face {
                             pitch: None,
                             looking: None,
                             id: "f".into(),
@@ -492,7 +492,7 @@ fn a_line_that_may_not_have_the_name_is_not_sent_into_a_session_that_may_hold_it
         let mut owner = controller();
         let mut handoff = memory_handoff();
         handoff.tolerate_outage = true;
-        handoff.setup = Some((NAME.to_owned(), lamp_bus::Bus::new(&scene.root).unwrap()));
+        handoff.setup = Some((NAME.to_owned(), pai_bus::Bus::new(&scene.root).unwrap()));
         let sink = RecordingSink::default();
         let request = authorize(&mut owner, &mut handoff);
         cache_face(&handoff, face);

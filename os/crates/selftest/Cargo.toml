@@ -1,5 +1,5 @@
 [package]
-name = "lamp-selftest"
+name = "pai-selftest"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,17 +14,17 @@ name = "lamp-selftest"
 path = "src/main.rs"
 
 [dependencies]
-lamp-air = { path = "../air" }
-lamp-bus = { path = "../bus" }
-lamp-ipc = { path = "../ipc" }
-lamp-msgs = { path = "../msgs" }
-lamp-robot-file = { path = "../robot-file" }
+pai-air = { path = "../air" }
+pai-bus = { path = "../bus" }
+pai-ipc = { path = "../ipc" }
+pai-msgs = { path = "../msgs" }
+pai-robot-file = { path = "../robot-file" }
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 # The head pads' item name, as lamp-controls sends it (#1798).
-lamp-controls = { path = "../controls" }
+pai-controls = { path = "../controls" }
 
 [lints]
 workspace = true

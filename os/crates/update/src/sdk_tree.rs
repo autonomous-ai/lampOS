@@ -8,7 +8,7 @@
 //!   index.
 //! - **Where:** [`DIR`], `/usr/local/lib/lampos/sdk-python`, root's, folders 0755 and files 0644. The Hermes
 //!   namespace leaves `/usr` as it is, so a run reads it and cannot change it (`lamp-tasks` puts it on the run's
-//!   `PYTHONPATH`, [`DIR`] as `lamp_tasks::skill_task::SDK_PYTHONPATH`).
+//!   `PYTHONPATH`, [`DIR`] as `pai_tasks::skill_task::SDK_PYTHONPATH`).
 //! - **Who writes it:** root's one-shot, as it writes Hermes's entry points ([`crate::hermes_install`]):
 //!   [`write`] stages a copy beside [`DIR`] and renames it in. [`present`] says the folder holds exactly
 //!   [`FILES`]; Hermes counts as missing, and is put there again, while it does not, so a round of a newer

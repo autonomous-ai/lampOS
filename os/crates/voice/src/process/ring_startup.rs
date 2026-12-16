@@ -177,7 +177,7 @@ impl Worker {
             let resources = RingResources::create(directory)?;
             let path = resources.directory.clone();
             let boot = new_boot()?;
-            let role = lamp_voice_processes::WorkerRole::Ring.as_str();
+            let role = pai_voice_processes::WorkerRole::Ring.as_str();
             let channels = WorkerChannels::bind(&path, role, parent, boot, false)?;
             // The same command every worker starts with, so the ring gets
             // its role's switches (`LAMP_UNPLUG`, the reviewer on #1699).

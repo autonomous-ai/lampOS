@@ -7,7 +7,7 @@ the builder whose lamp it is, on the Queue issue.
 
 ## 2026-10-23 — joined
 
-- Role file: [builders/devin-0.md](../builders/devin-0.md), made from the
+- Role file: [builders/devin-0.md](../../builders/devin-0.md), made from the
   template as joining.md's "Starting a session" says.
 - Base: `origin/lamp-voice` at `ee53765c8`.
 - Tasks: none until the first builder takes the role file and labels

@@ -1,8 +1,8 @@
 //! Read-only, numeric voice-input evidence for an evaluation recovery drill.
 //! This example is not installed with the product. See docs/health.md.
 
-use lamp_bus::{Bus, Kind, Message};
-use lamp_msgs::VoiceTiming;
+use pai_bus::{Bus, Kind, Message};
+use pai_msgs::VoiceTiming;
 use std::{collections::BTreeMap, process::ExitCode, time::Duration};
 
 const MAX_AGE_US: u64 = 500_000;

@@ -6,8 +6,8 @@
 //! the room is quiet until `lamp-sim clap DIR`, and the person is the
 //! `people` count; `lamp-sim sat MINUTES DIR` makes this sitting that old, so
 //! that a program waiting for a long one can be tried at once.
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{Activity, RoomActivity, RoomSound, StoodUp, SuddenSound, Voice, VoiceState};
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{Activity, RoomActivity, RoomSound, StoodUp, SuddenSound, Voice, VoiceState};
 use std::{
     io::{self, Write},
     path::{Path, PathBuf},
@@ -288,7 +288,7 @@ fn taken(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::Message;
+    use pai_bus::Message;
 
     const S: u64 = 1_000_000;
 
@@ -378,7 +378,7 @@ mod tests {
         let dir = root.join("lamp");
         std::fs::create_dir_all(&dir).unwrap();
         let bus = Bus::new(root.join("bus")).unwrap();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let mut senses = Senses::on(&bus, &dir, now).unwrap();
         let mut levels = bus
             .subscribe_typed(RoomSound::TOPIC, "test", RoomSound::TYPE)
@@ -442,7 +442,7 @@ mod tests {
         let dir = root.join("lamp");
         std::fs::create_dir_all(&dir).unwrap();
         let bus = Bus::new(root.join("bus")).unwrap();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let senses = Senses::on(&bus, &dir, now).unwrap();
         let levels = bus
             .subscribe_typed(RoomSound::TOPIC, "test", RoomSound::TYPE)

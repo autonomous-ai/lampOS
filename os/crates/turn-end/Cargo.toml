@@ -1,5 +1,5 @@
 [package]
-name = "lamp-turn-end"
+name = "pai-turn-end"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,7 @@ name = "lamp-turn-end"
 path = "src/main.rs"
 
 [dependencies]
-lamp-turn-end-wire = { path = "../turn-end-wire" }
+pai-turn-end-wire = { path = "../turn-end-wire" }
 sha2.workspace = true
 # Pure Rust ONNX inference. Default features pull an unused transformer layer.
 tract-onnx = { version = "=0.23.8", default-features = false }

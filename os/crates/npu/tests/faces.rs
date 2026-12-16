@@ -4,14 +4,14 @@
 //! while the lamp is private. Without its socket, or with the switch off
 //! and no model by path, nothing of it runs; from the Store, only the
 //! pinned models are fetched and kept.
-use lamp_msgs::HeatLevel;
-use lamp_npu::{
+use pai_msgs::HeatLevel;
+use pai_npu::{
     engine::{Backend, Fake, Format, Input, LoadError, Net, Quant, Tensor},
     faces::{self, Config, FRAME_BYTES, Faces, Origin, SWITCH, Settings, Wanted},
     model::{self, Source, Store},
     service::Conditions,
 };
-use lamp_update::fetch::{Channel, Fetch};
+use pai_update::fetch::{Channel, Fetch};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -273,7 +273,7 @@ fn the_print_model_comes_by_path_or_from_the_store_with_print_in_the_switch() {
 
 #[test]
 fn the_switch_is_read_as_the_eyes_read_it() {
-    // `lamp_eyes::npu::Switch::parse`'s words, value for value.
+    // `pai_eyes::npu::Switch::parse`'s words, value for value.
     for (value, wanted) in [
         (None, Wanted::OFF),
         (Some(""), Wanted::OFF),
@@ -455,10 +455,10 @@ fn the_bus_face_answer_is_bounded_and_withholds_raw_tensors() {
         ..OPEN
     };
     assert_eq!(
-        lamp_npu::services::detect(&faces, &jpeg, &private).unwrap_err(),
+        pai_npu::services::detect(&faces, &jpeg, &private).unwrap_err(),
         "private"
     );
-    let result = lamp_npu::services::detect(&faces, &jpeg, &|| OPEN).unwrap();
+    let result = pai_npu::services::detect(&faces, &jpeg, &|| OPEN).unwrap();
     assert_eq!(result, json!({"width":320,"height":256,"faces":[]}));
 }
 
@@ -945,7 +945,7 @@ struct Shelf {
 impl Shelf {
     fn put(&self, op: &str, name: &str, bytes: &[u8]) {
         self.files.lock().unwrap().insert(
-            format!("{BASE}/{op}/{}/{name}", lamp_npu::BOARD),
+            format!("{BASE}/{op}/{}/{name}", pai_npu::BOARD),
             bytes.to_vec(),
         );
     }
@@ -958,7 +958,7 @@ impl Shelf {
             "a-test-model-1",
             op,
             head,
-            lamp_npu::BOARD,
+            pai_npu::BOARD,
             "MIT",
         );
         let (bytes, signature) = model::pack(key, &manifest).unwrap();
@@ -1067,7 +1067,7 @@ fn from_store(state: &Path, shelf: &Shelf, keys: Vec<[u8; 32]>, wanted: Wanted) 
         Some(faces::FromStore {
             store: Store::new(&models),
             source: Source::new(BASE, HOST).unwrap(),
-            board: lamp_npu::BOARD.to_owned(),
+            board: pai_npu::BOARD.to_owned(),
             keys: Box::new(move || Ok(keys.clone())),
             channels: Box::new(move || Ok(Box::new(channel.clone()) as Box<dyn Channel + Send>)),
             spawn: Box::new(move |job| queued.lock().unwrap().push(job)),
@@ -1319,42 +1319,42 @@ fn the_store_manifests_heads_are_read_by_op() {
     assert_eq!(model::heads_for("mesh"), ["face-mesh-v2"]);
     // The print's (`faces::PRINT_HEAD`).
     assert_eq!(model::heads_for("print"), ["sface"]);
-    assert_eq!(model::heads_for("pose"), lamp_npu::head::HEADS);
+    assert_eq!(model::heads_for("pose"), pai_npu::head::HEADS);
     assert!(model::heads_for("sface").is_empty());
     let manifest = |op: &str, head: &str| {
-        model::manifest_for("m.nb", b"bytes", "id-1", op, head, lamp_npu::BOARD, "MIT")
+        model::manifest_for("m.nb", b"bytes", "id-1", op, head, pai_npu::BOARD, "MIT")
     };
     assert_eq!(
-        manifest("faces", "yunet").check("faces", lamp_npu::BOARD),
+        manifest("faces", "yunet").check("faces", pai_npu::BOARD),
         Ok(())
     );
     assert_eq!(
-        manifest("mesh", "face-mesh-v2").check("mesh", lamp_npu::BOARD),
+        manifest("mesh", "face-mesh-v2").check("mesh", pai_npu::BOARD),
         Ok(())
     );
     // Another op's head is refused.
     assert!(
         manifest("faces", "movenet")
-            .check("faces", lamp_npu::BOARD)
+            .check("faces", pai_npu::BOARD)
             .is_err()
     );
     assert!(
         manifest("pose", "yunet")
-            .check("pose", lamp_npu::BOARD)
+            .check("pose", pai_npu::BOARD)
             .is_err()
     );
     assert!(
         manifest("mesh", "yunet")
-            .check("mesh", lamp_npu::BOARD)
+            .check("mesh", pai_npu::BOARD)
             .is_err()
     );
     assert_eq!(
-        manifest("print", "sface").check("print", lamp_npu::BOARD),
+        manifest("print", "sface").check("print", pai_npu::BOARD),
         Ok(())
     );
     assert!(
         manifest("print", "yunet")
-            .check("print", lamp_npu::BOARD)
+            .check("print", pai_npu::BOARD)
             .is_err()
     );
 }
@@ -1432,7 +1432,7 @@ fn an_aligned_face_in_gives_its_print_out_on_the_same_socket() {
         json!([{"dims": [1, 128], "format": "i16", "quant": {"dfp": 12}}])
     );
     assert_eq!(bytes, print_outputs()[0].data);
-    let values = lamp_npu::print_check::values_of(&line, &bytes).unwrap();
+    let values = pai_npu::print_check::values_of(&line, &bytes).unwrap();
     assert_eq!(
         (values[0], values[64], values[127]),
         (-64.0 / 4096.0, 0.0, 63.0 / 4096.0)
@@ -1448,7 +1448,7 @@ fn an_aligned_face_becomes_the_nearest_half_floats_and_a_value_off_0_to_255_is_r
     let half = faces::half_frame(&bytes).unwrap();
     let back: Vec<f32> = half
         .chunks_exact(2)
-        .map(|h| lamp_npu::engine::f16_to_f32(u16::from_le_bytes([h[0], h[1]])))
+        .map(|h| pai_npu::engine::f16_to_f32(u16::from_le_bytes([h[0], h[1]])))
         .collect();
     assert_eq!(back, [0.0, 127.5, 200.125, 255.0, 255.0]);
     assert_eq!(faces::half_frame(&aligned()).unwrap().len(), 75_264);
@@ -1461,7 +1461,7 @@ fn an_aligned_face_becomes_the_nearest_half_floats_and_a_value_off_0_to_255_is_r
     let clamped: Vec<f32> = faces::half_frame(&overshoot)
         .unwrap()
         .chunks_exact(2)
-        .map(|h| lamp_npu::engine::f16_to_f32(u16::from_le_bytes([h[0], h[1]])))
+        .map(|h| pai_npu::engine::f16_to_f32(u16::from_le_bytes([h[0], h[1]])))
         .collect();
     assert_eq!(clamped, [255.0, 0.0, 255.0, 0.0]);
     for wrong in [f32::NAN, -0.51, 255.51, f32::INFINITY] {
@@ -1621,7 +1621,7 @@ fn print_check_prints_each_kept_face_through_the_same_path_and_writes_each_print
     let (_, _, print_path, config) = with_print(dir.path(), PRINT_INPUT);
     let print = Fake::new(PRINT_INPUT, print_outputs());
     let faces = Faces::with_models(
-        lamp_npu::faces::Config {
+        pai_npu::faces::Config {
             print_each: [Duration::ZERO; 3],
             ..config
         },
@@ -1631,11 +1631,11 @@ fn print_check_prints_each_kept_face_through_the_same_path_and_writes_each_print
         Box::new(ByPath(vec![(print_path, print.clone())])),
     );
     assert_eq!(
-        lamp_npu::print_check::config().print_each,
+        pai_npu::print_check::config().print_each,
         [Duration::ZERO; 3]
     );
     let out = dir.path().join("out");
-    let summary = lamp_npu::print_check::run(&faces, &crops, &out).unwrap();
+    let summary = pai_npu::print_check::run(&faces, &crops, &out).unwrap();
     assert_eq!(summary.printed, 4);
     assert_eq!(summary.refused.len(), 1);
     assert_eq!(summary.refused[0].0, "d");
@@ -1676,12 +1676,12 @@ impl Net for Recording {
         self.input
     }
 
-    fn run(&mut self, bytes: &[u8]) -> Result<(Vec<Tensor>, lamp_npu::engine::RunMs), String> {
+    fn run(&mut self, bytes: &[u8]) -> Result<(Vec<Tensor>, pai_npu::engine::RunMs), String> {
         if bytes.len() != self.input.bytes() {
             return Err(format!("{} bytes, not {}", bytes.len(), self.input.bytes()));
         }
         self.given.lock().unwrap().push(bytes.to_vec());
-        Ok((self.outputs.clone(), lamp_npu::engine::RunMs::default()))
+        Ok((self.outputs.clone(), pai_npu::engine::RunMs::default()))
     }
 }
 
@@ -1728,7 +1728,7 @@ fn asd_audio_outputs() -> Vec<Tensor> {
         format: Format::F16,
         quant: Quant::None,
         data: (0..3200)
-            .flat_map(|value| lamp_npu::engine::f16_bits(value as f32 / 64.0).to_le_bytes())
+            .flat_map(|value| pai_npu::engine::f16_bits(value as f32 / 64.0).to_le_bytes())
             .collect(),
     }]
 }
@@ -1864,7 +1864,7 @@ fn a_seconds_mfccs_in_give_its_audio_features_out_as_f32_from_the_models_halves(
     let features = f32s(&bytes);
     assert_eq!((features[0], features[64]), (0.0, 1.0));
     // A value a half can't hold comes back as the model's half, read exactly.
-    let half = |value: f32| lamp_npu::engine::f16_to_f32(lamp_npu::engine::f16_bits(value));
+    let half = |value: f32| pai_npu::engine::f16_to_f32(pai_npu::engine::f16_bits(value));
     assert_eq!(features[3199], half(3199.0 / 64.0));
     // MFCCs as int16 at fl 8.
     let quantised = i16s(&rig.audio_given.lock().unwrap()[0]);
@@ -2058,7 +2058,7 @@ fn the_pinned_asd_models_are_the_converted_files() {
     // The conversion's own record (training/npu-yunet/asd/, what
     // convert_asd.sh wrote): each pin is its file's size and SHA-256, and
     // each fixed point is the one its network was converted with.
-    let record = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../training/npu-yunet/asd");
+    let record = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../training/npu-yunet/asd");
     let read = |name: &str| std::fs::read_to_string(record.join(name)).unwrap();
     let column = |text: &str, file: &str| -> String {
         text.lines()
@@ -2323,7 +2323,7 @@ fn with_asd_in_the_switch_its_two_models_come_from_the_store_and_are_served() {
         Some(faces::FromStore {
             store: Store::new(&models),
             source: Source::new(BASE, HOST).unwrap(),
-            board: lamp_npu::BOARD.to_owned(),
+            board: pai_npu::BOARD.to_owned(),
             keys: Box::new(move || Ok(vec![public])),
             channels: Box::new(move || Ok(Box::new(channel.clone()) as Box<dyn Channel + Send>)),
             spawn: Box::new(move |job| queued.lock().unwrap().push(job)),
@@ -2386,14 +2386,14 @@ fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_
         "light-asd-visual-int16-2",
         "asd_visual",
         faces::ASD_VISUAL_HEAD,
-        lamp_npu::BOARD,
+        pai_npu::BOARD,
         "MIT",
     );
     assert_eq!(manifest.size, faces::ASD_VISUAL_MODEL_BYTES);
-    assert_eq!(manifest.check("asd_visual", lamp_npu::BOARD), Ok(()));
+    assert_eq!(manifest.check("asd_visual", pai_npu::BOARD), Ok(()));
     let (bytes, signature) = model::pack(&key, &manifest).unwrap();
     let verified =
-        model::verified(&bytes, &signature, &[public], "asd_visual", lamp_npu::BOARD).unwrap();
+        model::verified(&bytes, &signature, &[public], "asd_visual", pai_npu::BOARD).unwrap();
     assert_eq!(verified.size, faces::ASD_VISUAL_MODEL_BYTES);
     // The same size for another op is refused, and past the visual
     // encoder's own bound too.
@@ -2403,10 +2403,10 @@ fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_
         "big-1",
         "pose",
         "movenet",
-        lamp_npu::BOARD,
+        pai_npu::BOARD,
         "MIT",
     );
-    assert!(pose.check("pose", lamp_npu::BOARD).is_err());
+    assert!(pose.check("pose", pai_npu::BOARD).is_err());
     assert_eq!(model::most_model_bytes("asd_visual"), 32 * 1024 * 1024);
     assert_eq!(
         model::most_model_bytes("asd_audio"),
@@ -2414,7 +2414,7 @@ fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_
     );
     let mut huge = manifest.clone();
     huge.size = model::MOST_ASD_VISUAL_MODEL_BYTES + 1;
-    assert!(huge.check("asd_visual", lamp_npu::BOARD).is_err());
+    assert!(huge.check("asd_visual", pai_npu::BOARD).is_err());
 }
 
 // The HOLD on #9821: the socket's thread and Light-ASD's.
@@ -2453,7 +2453,7 @@ impl Net for Panics {
         ASD_VISUAL_INPUT
     }
 
-    fn run(&mut self, _: &[u8]) -> Result<(Vec<Tensor>, lamp_npu::engine::RunMs), String> {
+    fn run(&mut self, _: &[u8]) -> Result<(Vec<Tensor>, pai_npu::engine::RunMs), String> {
         panic!("a stand-in visual encoder that panics");
     }
 }

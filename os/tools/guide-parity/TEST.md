@@ -11,7 +11,7 @@ recording does not count as a match. `KNOWN` (lm sim's known gaps) applies only 
 
 ## The dataset
 
-The 28 programs of [os/dev](../../dev/README.md), as listed in `programs.py`. Their senses are
+The 28 programs of [dev](../../../dev/README.md), as listed in `programs.py`. Their senses are
 scripted (`scenarios.py`), the same on both lamps. The 6 Physical Skills pages are not in it. No
 model is trained on or tuned to these rows; the think fast and think slow rows call the lamp's models.
 

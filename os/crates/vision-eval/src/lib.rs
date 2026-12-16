@@ -1,7 +1,7 @@
 //! Measuring the lamp's vision (`docs/vision-eval.md`, scholes-P1).
 //!
 //! A recorded session is two files in one folder: the eyes' `looks.jsonl`
-//! (`lamp_eyes::record`, `--record on`) and the session runner's
+//! (`pai_eyes::record`, `--record on`) and the session runner's
 //! `timeline.jsonl` (who sat in the seat, and what they were asked to do,
 //! stamped on the lamp's clock). From them this crate makes one label and one
 //! answer per second and scores the identity rubric, and reads the score

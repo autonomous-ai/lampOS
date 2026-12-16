@@ -4,7 +4,7 @@
 //! (docs/tools.md): one line in, one line out, on a connection of its own.
 
 use crate::{Executive, Function, Outcome, catalog_file, light::Light, sound::Mixer};
-use lamp_bus::service::{Request, Server, Writer};
+use pai_bus::service::{Request, Server, Writer};
 use serde_json::Value;
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -83,7 +83,7 @@ const CALLERS: &[Writer] = &[
 ];
 
 /// Calls can include a person's name and reminder text.
-pub fn bind_calls(bus: &lamp_bus::Bus) -> io::Result<Server> {
+pub fn bind_calls(bus: &pai_bus::Bus) -> io::Result<Server> {
     Server::bind_private(bus, SERVICE, TYPE, "actions", CALLERS)
 }
 
@@ -119,7 +119,7 @@ fn next<'a>(
 fn wait(listener: &UnixListener, service: Option<&Server>) -> io::Result<()> {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
     let Some(server) = service else {
-        return lamp_ipc::readable(listener, IDLE).map(|_| ());
+        return pai_ipc::readable(listener, IDLE).map(|_| ());
     };
     let mut fds = [
         PollFd::new(listener, PollFlags::IN),
@@ -143,12 +143,12 @@ fn answer<S: Mixer, L: Light>(
     mut caps: Option<&mut crate::caps_service::Service>,
     mut speaker: Option<&mut crate::speaker_state::Service>,
     now: &dyn Fn() -> Instant,
-    reports: &lamp_ipc::actions_done::Reporter,
+    reports: &pai_ipc::actions_done::Reporter,
 ) {
     let mut receipt = match &incoming {
         Incoming::Socket(stream) => reports.begin_stream(stream, "unknown"),
         Incoming::Service(_, request) => reports.begin(
-            lamp_ipc::actions_done::Reporter::caller(Some(&request.caller)),
+            pai_ipc::actions_done::Reporter::caller(Some(&request.caller)),
             "unknown",
         ),
     };
@@ -297,7 +297,7 @@ fn answer<S: Mixer, L: Light>(
         }
         Ok((name, response, outcome))
     })();
-    use lamp_msgs::{ActionOutcome as State, ActionReason as Reason};
+    use pai_msgs::{ActionOutcome as State, ActionReason as Reason};
     let (state, reason) = match &served {
         Ok((_, response, _)) if response["ok"] == true => (State::Done, None),
         Ok((name, _, _)) if name == "(not a call)" => (State::Refused, Some(Reason::BadRequest)),
@@ -354,7 +354,7 @@ static CAPS_UNREAD: AtomicBool = AtomicBool::new(false);
 
 /// Only names implemented here, never an arbitrary tool or caller's words.
 fn operation_code(name: &str) -> &'static str {
-    lamp_msgs::ActionServer::Actions
+    pai_msgs::ActionServer::Actions
         .operation(name)
         .unwrap_or("unknown")
 }
@@ -392,9 +392,9 @@ pub const REPORT_EVERY: Duration = Duration::from_secs(1);
 
 /// What the part says of itself: well, with what it can do now and how
 /// many calls it has answered.
-pub fn report(offered: &[Function], answered: u64) -> lamp_msgs::Diagnostic {
+pub fn report(offered: &[Function], answered: u64) -> pai_msgs::Diagnostic {
     let names = offered.iter().map(|f| f.name).collect::<Vec<_>>().join(" ");
-    lamp_msgs::Diagnostic::ok("actions")
+    pai_msgs::Diagnostic::ok("actions")
         .with(
             "can_do",
             if names.is_empty() {
@@ -412,7 +412,7 @@ pub fn serve_reporting<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
 ) -> io::Result<()> {
     serve_reporting_with_schedule(directory, executive, stop, health, None)
 }
@@ -424,7 +424,7 @@ pub fn serve_reporting_with_schedule<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
 ) -> io::Result<()> {
     serve_with_clock(directory, executive, stop, health, schedule, &Instant::now)
@@ -436,7 +436,7 @@ pub fn serve_reporting_with_caps<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     config: Option<&crate::caps_service::Config>,
 ) -> io::Result<()> {
@@ -448,7 +448,7 @@ pub fn serve_reporting_with_outputs<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     config: Option<&crate::caps_service::Config>,
     speaker: Option<crate::speaker_state::Service>,
@@ -465,7 +465,7 @@ pub fn serve_reporting_with_volume<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     config: Option<&crate::caps_service::Config>,
     speaker: Option<crate::speaker_state::Service>,
@@ -482,7 +482,7 @@ pub fn serve_with_calls<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     config: Option<&crate::caps_service::Config>,
     speaker: Option<crate::speaker_state::Service>,
@@ -508,7 +508,7 @@ pub fn serve_reporting_with_speaker<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     speaker: Option<crate::speaker_state::Service>,
 ) -> io::Result<()> {
@@ -523,7 +523,7 @@ pub fn serve_with_clock<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
 ) -> io::Result<()> {
@@ -536,7 +536,7 @@ pub fn serve_with_clock_and_caps<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
     caps: Option<crate::caps_service::Service>,
@@ -551,7 +551,7 @@ pub fn serve_with_clock_and_speaker<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     speaker: Option<crate::speaker_state::Service>,
     now: &dyn Fn() -> Instant,
@@ -567,7 +567,7 @@ pub fn serve_with_clock_and_outputs<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    health: Option<lamp_bus::Publisher>,
+    health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
     caps: Option<crate::caps_service::Service>,
@@ -624,7 +624,7 @@ fn serve_configured<S: Mixer, L: Light>(
     directory: &Path,
     executive: &mut Executive<S, L>,
     stop: &AtomicBool,
-    mut health: Option<lamp_bus::Publisher>,
+    mut health: Option<pai_bus::Publisher>,
     schedule: Option<&crate::schedule::Adapter>,
     now: &dyn Fn() -> Instant,
     start_caps: impl FnOnce() -> io::Result<Option<crate::caps_service::Service>>,
@@ -633,7 +633,7 @@ fn serve_configured<S: Mixer, L: Light>(
     mut calls: Option<Server>,
 ) -> io::Result<()> {
     let reports =
-        lamp_ipc::actions_done::Reporter::from_environment(lamp_msgs::ActionServer::Actions);
+        pai_ipc::actions_done::Reporter::from_environment(pai_msgs::ActionServer::Actions);
     std::fs::create_dir_all(directory)?;
     let listener = listen(directory)?;
     let _files = ServingFiles(directory);
@@ -717,7 +717,7 @@ fn serve_configured<S: Mixer, L: Light>(
                 if let Some(caps) = caps.as_ref() {
                     diagnostic = diagnostic.with("output_caps_ready", caps.ready());
                     if let Some(why) = caps_warning(caps) {
-                        diagnostic.level = lamp_msgs::Level::Warn;
+                        diagnostic.level = pai_msgs::Level::Warn;
                         diagnostic.message = why.to_owned();
                     }
                 }
@@ -725,13 +725,13 @@ fn serve_configured<S: Mixer, L: Light>(
                     let available = speaker.check().is_ok();
                     diagnostic = diagnostic.with("speaker_state_available", available);
                     if !available {
-                        if diagnostic.level == lamp_msgs::Level::Ok {
+                        if diagnostic.level == pai_msgs::Level::Ok {
                             diagnostic.message = "requested audio unavailable until restart".into();
                         }
-                        diagnostic.level = lamp_msgs::Level::Warn;
+                        diagnostic.level = pai_msgs::Level::Warn;
                     }
                 }
-                let _ = health.publish_json(lamp_ipc::monotonic_us(), &diagnostic);
+                let _ = health.publish_json(pai_ipc::monotonic_us(), &diagnostic);
             }
             // Alternate under load. Each turn still checks health, caps and stop.
             let incoming = next(&listener, calls.as_mut(), prefer_bus);

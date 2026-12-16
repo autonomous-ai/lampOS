@@ -1,5 +1,5 @@
 use crate::support;
-use lamp_surround::{
+use pai_surround::{
     atomic,
     config::{ProviderDocument, Secret},
     configuration::Configurations,
@@ -1048,7 +1048,7 @@ async fn signed_release_staging_requires_fresh_owner_utc_and_apply_failure_never
         .staged_release
         .clone()
         .unwrap();
-    let verified = lamp_surround::release::recover_verified(&fixture.config, &set).unwrap();
+    let verified = pai_surround::release::recover_verified(&fixture.config, &set).unwrap();
     assert_eq!(verified.manifest(), &manifest);
     submit(
         &mut worker,
@@ -1066,7 +1066,7 @@ async fn signed_release_staging_requires_fresh_owner_utc_and_apply_failure_never
         view.update_outcome,
         Some(update::Outcome::RecoveryFailed { .. })
     ));
-    let selector = lamp_surround::selection::Selector::open(
+    let selector = pai_surround::selection::Selector::open(
         fixture.config.clone(),
         host.config.selection_dir.clone().unwrap(),
         false,
@@ -1268,7 +1268,7 @@ async fn failed_manual_rollback_recovers_original_but_is_not_a_successful_reques
     host.config.release = Some(fixture.config.clone());
     let selection_dir = host.config.state_dir.parent().unwrap().join("selection");
     host.config.selection_dir = Some(selection_dir.clone());
-    let selector = lamp_surround::selection::Selector::open(
+    let selector = pai_surround::selection::Selector::open(
         fixture.config.clone(),
         selection_dir.clone(),
         true,
@@ -1316,14 +1316,14 @@ async fn failed_manual_rollback_recovers_original_but_is_not_a_successful_reques
                     inventory: inventory.clone(),
                 },
                 update::ActionKind::SwitchSet { to } => {
-                    let selector = lamp_surround::selection::Selector::open(
+                    let selector = pai_surround::selection::Selector::open(
                         release_config.clone(),
                         selection_dir.clone(),
                         true,
                     )
                     .unwrap();
                     let current = selector.current().unwrap();
-                    let candidate = lamp_surround::release::recover_verified(
+                    let candidate = pai_surround::release::recover_verified(
                         &release_config,
                         &to.as_ref().unwrap().0,
                     )

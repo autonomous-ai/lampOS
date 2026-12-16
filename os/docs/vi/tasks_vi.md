@@ -418,7 +418,7 @@ Harness), rồi `ran` hoặc `failed` khi runner của nó kết thúc
 Bước `do.task` của một kỹ năng (#6305, docs/skills.md, "A skill's task")
 giao phần chậm hơn cho Hermes của chính đèn. lamp-skills gửi một dòng cho mỗi
 lần chạy, và được trả lời khi lần chạy kết thúc
-(`lamp_tasks::skill_task::answer`):
+(`pai_tasks::skill_task::answer`):
 
 - **Dòng gửi:** `{"op":"skill_task","skill","task","run","folder","sha256","grants"}`.
   Cần đủ mọi trường và không nhận trường nào khác. `skill` là tên một kỹ năng
@@ -1253,7 +1253,7 @@ cùng unit), được giao cho agent của đèn
 (`LAMP_MAKE_SKILL_AGENT`, [skills_vi.md](skills_vi.md), "Giao cho agent của
 đèn khi DeepSeek thất bại"), chạy trong namespace của lần chạy kỹ
 năng và không bao giờ chạy như một task Harness có công cụ riêng của
-agent (`lamp_tasks::skill_make`).
+agent (`pai_tasks::skill_make`).
 
 - **Socket:** `serve` mở
   `/run/lampos-tasks/skill-make.sock` (`MAKE_SOCKET`) cạnh
@@ -1512,7 +1512,7 @@ cài hoặc không còn trên máy không tự động cài hay gỡ wrapper. Kh
 
 Trước khi voice giữ một kỹ năng có code nó đã tạo, dù agent nào tạo, nó nhờ
 lamp-tasks chạy thử một lần ([skills_vi.md](skills_vi.md), "Một kỹ năng được
-tạo một lần và trọn vẹn"); `lamp_tasks::make_try`.
+tạo một lần và trọn vẹn"); `pai_tasks::make_try`.
 
 - **Dòng lệnh**, trên socket tạo kỹ năng, chỉ từ lamp-voice như một lần tạo:
   `{"op":"make_try","name","files"}`, các tệp theo đường dẫn trong thư mục
@@ -1824,9 +1824,9 @@ sang runner chung của #6510 bước 2 mà không cần luật mới.
   lời đồng ý có `net` cho thư mục đúng như hiện tại thì lần chạy mới có
   lối ra, nếu không thì `no_token` và không chạy gì. Khi
   `LAMP_MADE_CODE_ON_AT_ONCE` bật trong lamp-control
-  (`lamp_skills::no_yes_switch_on`; bật trong sản phẩm), kỹ năng được tạo trên
-  đèn không cần lời đồng ý (#8180, `lamp_voice::made_skill::grants_need_no_yes`,
-  hiện chỉ đúng với `SkillSource::Made`, theo `lamp_skills::source_of`:
+  (`pai_skills::no_yes_switch_on`; bật trong sản phẩm), kỹ năng được tạo trên
+  đèn không cần lời đồng ý (#8180, `pai_voice::made_skill::grants_need_no_yes`,
+  hiện chỉ đúng với `SkillSource::Made`, theo `pai_skills::source_of`:
   `made: here` và được cài với bản ghi cài đặt không từ Store, nên thư mục
   cài bằng tay không phải Made):
   lamp-control tạo token từ các quyền khai báo trong thư mục của nó
@@ -3304,7 +3304,7 @@ phần khác của Hermes nằm ở mục "Nói thẳng với Hermes" cuối ph�
 bên dưới nói về OpenClaw cũng đúng y như vậy cho Hermes.
 
 lamp-tasks giao mọi lượt OpenClaw
-thẳng cho gateway của OpenClaw qua `lamp_agent_gateway::AgentSession`
+thẳng cho gateway của OpenClaw qua `pai_agent_gateway::AgentSession`
 (`crates/agent-gateway`): một kết nối và một phiên sống lâu. Cách này thay
 Harness CLI cho OpenClaw (`harness new/reply/ensure/wait/show/close/ps`,
 `openclaw tui` trong tmux, nguồn của các phiên bị kẹt #7906, #8001, #6226) và
@@ -3312,7 +3312,7 @@ các lệnh CLI `openclaw … --gateway` (`approvals get`, `approvals allowlist
 add`, `gateway call sessions.delete`). Hermes của đèn đi cùng
 đường này (bên dưới). Mã nằm ở `crates/tasks/src/direct.rs`.
 
-Phiên là `lamp_agent_gateway::openclaw::Session` (`direct::lamp_session`):
+Phiên là `pai_agent_gateway::openclaw::Session` (`direct::lamp_session`):
 `Config` mặc định, với URL lấy từ `gateway::PORT` và hàng rào lấy từ
 `skill_start::LAUNCHER`. Tức là `ws://127.0.0.1:18789`, token trong
 `/var/lib/lampos-openclaw/gateway-token`, phiên được giữ `agent:main:lamp`, mỗi
@@ -3460,7 +3460,7 @@ Khi đã có phiên:
 - **Gateway khởi động lại hoặc rớt kết nối.** Đây là quyết định của chủ sở
   hữu (2026-11-23). Với mọi lần rớt (đóng 1012 khi khởi động lại, crash, 1006,
   mất socket), mọi lượt đang chạy kết thúc `failed` ngay với
-  `lamp_agent_gateway::DROPPED` (một câu cho mọi engine): "A small system error stopped this task. Please try
+  `pai_agent_gateway::DROPPED` (một câu cho mọi engine): "A small system error stopped this task. Please try
   again in a few minutes." Các lượt xếp hàng sau nó cũng kết thúc như vậy,
   không bao giờ được giao. Lượt mà gateway không còn biết sau khi kết nối lại
   (`UnknownRun`) cũng vậy. Câu đó là `data.answer` của quan sát thất bại, do
@@ -3643,7 +3643,7 @@ Gateway của Hermes có internet (namespace của nó không có `--net`), và 
 năng chỉ tới được các dịch vụ của đèn (camera, micro, loa, servo, đèn) qua
 grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần riêng của Hermes:
 
-- **Phiên.** `lamp_agent_gateway::hermes::Session` (`direct::lamp_session`):
+- **Phiên.** `pai_agent_gateway::hermes::Session` (`direct::lamp_session`):
   API server của gateway Hermes trên loopback (`http://127.0.0.1:8642`), khóa
   Bearer từ `/var/lib/lampos-hermes-gateway/api-key`, Runs API (`POST /v1/runs`
   với `session_id` được giữ, sự kiện của mỗi lượt qua SSE), và yêu cầu phê
@@ -3741,7 +3741,7 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   ở trên mới là thước đo ngữ cảnh, như với OpenClaw.
 - **Rớt.** Gateway khởi động lại hoặc mất giữa chừng (luồng sự kiện đứt và
   không đọc được trạng thái trong 30 s) làm lượt đang chạy, và mọi lượt xếp
-  hàng sau nó, kết thúc với cùng câu `lamp_agent_gateway::DROPPED`. Không gì
+  hàng sau nó, kết thúc với cùng câu `pai_agent_gateway::DROPPED`. Không gì
   được chạy lại: cùng lượt được giao lại trong 15 phút nhận lại lượt đã kết
   thúc đó, và một yêu cầu mới là một việc mới. Khi gateway phục vụ lại, lượt
   kế tiếp vào một phiên giữ mới (id mới, lưu trong file trạng thái; phiên cũ
@@ -3773,7 +3773,7 @@ build 19145 (11-12/12), AR trên lamp-52e6 build 19938 (13/12),
 [ROW của AR](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
 một việc nói cho Codex (#9646) hoặc Claude Code (#9647), agent mặc định
 của đèn, đi đường trực tiếp ở trên mà không có gateway: mỗi lượt là một tiến
-trình CLI của agent (`lamp_agent_gateway::process`), `codex exec --json
+trình CLI của agent (`pai_agent_gateway::process`), `codex exec --json
 --skip-git-repo-check <lời>` hoặc `claude -p --output-format stream-json
 --verbose <lời>`, chạy qua chương trình lamp-update cài khi bấm cài
 (`/usr/local/bin/<engine>`, chỉ chạy agent bên trong namespace riêng của nó,
@@ -3796,7 +3796,7 @@ kết thúc `stopped` khi tiến trình đã hết, như `cancelled` của Herme
 hai run cùng lúc. Không có hội thoại giữ lại nên reset không làm gì. Phiên
 không sẵn sàng khi agent chưa được cài, hoặc khi chương trình của nó không
 phải wrapper có namespace của lamp-update (dưới đây;
-`lamp_tasks::direct::fence_gate`), nên không lượt nào, kể cả việc nói, chạy
+`pai_tasks::direct::fence_gate`), nên không lượt nào, kể cả việc nói, chạy
 ngoài namespace; và mặc định của đèn không bao giờ là engine chưa cài, nên
 công tắc không đổi gì trên đèn không có agent. Khi công tắc bật, agent là một
 engine của đèn (app có thể đặt nó làm mặc định) ngay khi wrapper có namespace
@@ -3807,7 +3807,7 @@ không bao giờ khi wrapper là bản khác, kể cả wrapper thường đầu
 #9671 (#9646, #9647). Lần xem của Harness trên đèn đọc agent như vậy là chưa
 đăng nhập (đăng nhập của nó chỉ nằm trong namespace), nên `prepare` của một
 việc nói cho đèn không bao giờ từ chối nó `engine_not_signed_in` khi phiên
-trực tiếp của nó nhận run (`lamp_tasks::direct::takes_runs`); cổng fence của
+trực tiếp của nó nhận run (`pai_tasks::direct::takes_runs`); cổng fence của
 phiên quyết định nơi nó chạy, còn việc thật sự chưa đăng nhập chỉ lộ ra lúc
 chạy. Test:
 `the_lamps_fenced_direct_codex_said_signed_out_still_prepares`.
@@ -3819,7 +3819,7 @@ Hermes (`skill_turn`: quyền skill-start của run, lời nhắc gọi launcher
 launcher đã nhận lần chạy và fence báo script đã chạy; câu trả lời của make
 như trên, `make_answer`), nhưng chỉ khi chương
 trình của agent là bản có namespace của lamp-update
-(`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` có
+(`pai_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` có
 `#!/bin/sh`, rồi `# lampOS: <engine> in its own namespace for lamp-tasks'
 direct runs (#9646 #9647). Written by lamp-update.`, dòng `unset
 LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, và dòng cuối
@@ -3831,7 +3831,7 @@ trên Codex hoặc Claude Code bị từ chối như trước và không gì đ�
 tắc không bao giờ đưa một agent ngoài namespace vào skill run. Một make mà
 lamp-tasks của đèn Codex hay Claude Code không nhận (công tắc trực tiếp tắt,
 hoặc wrapper không phải bản có namespace) bị từ chối `not_taken`
-(`lamp_tasks::skill_make::NOT_TAKEN`), lamp-voice coi như không có make run:
+(`pai_tasks::skill_make::NOT_TAKEN`), lamp-voice coi như không có make run:
 nó tự làm skill bằng model riêng, như trước (docs/skills.md). Để giọng nói
 không giao make nào cho đèn như vậy, target `lamp` trong câu trả lời targets
 chỉ có `"direct":true` khi Codex hoặc Claude Code của nó nhận make ở đó
@@ -4771,7 +4771,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
 - **Tạo kỹ năng là việc của `make_skill` (#8022 case 2).** Khi
   `make_skill` được khai báo, mô tả của `start_agent_task` kết thúc bằng
   "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, thêm trong
-  `tools::core_tools`), chỉ khi cả hai vẫn vừa giới hạn mô tả riêng của từng tuyến: 1.024 byte của Live (`lamp_gemini::MOST_DESCRIPTION_BYTES`) trong một phiên Live, của tuyến thứ hai (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) trong các yêu cầu chat của nó; mô tả
+  `tools::core_tools`), chỉ khi cả hai vẫn vừa giới hạn mô tả riêng của từng tuyến: 1.024 byte của Live (`pai_gemini::MOST_DESCRIPTION_BYTES`) trong một phiên Live, của tuyến thứ hai (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) trong các yêu cầu chat của nó; mô tả
   nào không vừa thì giữ nguyên. Giới hạn của tuyến thứ hai là 16.384 byte, từ một lần đo qua
   relay (lamp-52e6, build 16345, 20:35 ngày 26/11, 56 tool mỗi yêu cầu, DeepSeek qua relay
   với thinking tắt, `probe.sh` 049beb521f7c,
@@ -5487,7 +5487,7 @@ pane, vốn băm từ giá trị đó, vẫn như cũ:
   nên daemon khởi động từ unit cũng đọc được, luôn với giá trị mặc định.
   `lamp-update harness-install`, sau một lần cài hay một lần
   chuyển, cũng đặt dòng này vào `harness-hold.env` đã có sẵn (cùng một dòng,
-  `lamp_msgs::harness_hold::with_data_line`: dòng cũ bị bỏ, mọi dòng khác giữ
+  `pai_msgs::harness_hold::with_data_line`: dòng cũ bị bỏ, mọi dòng khác giữ
   nguyên; ghi bằng root mà không đi theo link, giữ chủ sở hữu và 0600; file
   chưa có thì không tạo), nên một lần khởi động lại giữa lúc cài Harness
   0.6.72 và lúc lamp-tasks mới khởi động không làm daemon khởi động thiếu nó;
@@ -5510,7 +5510,7 @@ gì về: `harness: home moved to XDG (<sign>): lampOS paths need
 
 ## Tìm kiếm web của Hermes trên đèn (`hermes_config`)
 
-`lamp_tasks::hermes_config::write(HERMES_HOME, port, token, search_token)`
+`pai_tasks::hermes_config::write(HERMES_HOME, port, token, search_token)`
 lúc lamp-tasks khởi động: khi có token chỉ-dùng-để-tìm-kiếm của lamp-cloud
 ở `/var/lib/lampos-cloud/search-token` (cạnh `hermes-token`), `.env` của
 Hermes có thêm `SEARXNG_URL=http://127.0.0.1:7741/v1/search/<search-token>`
@@ -5757,8 +5757,8 @@ s"; không ghi gì trước khi OpenClaw kiểm tra nó. Lần kiểm tra bị m
 kết thúc trước khi OpenClaw trả lời ("status killed": trên lamp-52e6,
 lamp-tasks và gateway khởi động lại cùng lúc và lần kiểm tra đua với lúc
 gateway tự khởi động, FINDING của #7268), hoặc bị kill vì quá giới hạn 60 s
-(`lamp_checked_replace::VALIDATE_WITHIN`, "ran past"; #8225,
-`lamp_checked_replace::check_did_not_finish`), cũng được thử lại theo cùng các lần
+(`pai_checked_replace::VALIDATE_WITHIN`, "ran past"; #8225,
+`pai_checked_replace::check_did_not_finish`), cũng được thử lại theo cùng các lần
 chờ đó, mỗi lần một dòng nhật ký "OpenClaw's settings were not checked,
 OpenClaw's check was killed before it answered; tried again in N s", không
 có giá trị nào của file. Quá lần chờ cuối thì không
@@ -5791,7 +5791,7 @@ Cả ba chỗ ghi `openclaw.json` (`write_checked` của lamp-tasks,
 `gateway_config` của lamp-update, lần cắt khi reset của lamp-setup) giữ
 một lock từ trước lúc đọc tới sau lúc rename (P2 của Seventh trên #7872):
 một `flock` độc quyền trên chính thư mục state của OpenClaw
-(`/var/lib/lampos-openclaw/state`), lấy qua `lamp_checked_replace::hold` /
+(`/var/lib/lampos-openclaw/state`), lấy qua `pai_checked_replace::hold` /
 `lock`. Không có nó, lần rename của chỗ này rơi vào giữa lần kiểm tra của
 chỗ kia (vài giây) sẽ làm mất khối của chỗ kia, và khối provider của
 lamp-tasks mất cho tới lần nó khởi động sau. Lock trên thư mục, không phải
@@ -6508,12 +6508,12 @@ một việc xong đúng lúc voice đang khởi động lại; say service củ
 chối lời hỏi của kỹ năng với "the lamp is muted", và tin phải chờ 12 phút đến
 câu nói tiếp theo của người dùng. Giờ lamp-skills giữ một lời say
 `from: tasks` mà voice từ chối vì đèn tắt mic hoặc đang nghe, và hỏi lại mỗi
-2 s (`lamp_skills::NEWS_HELD_RETRY_MS`) cho đến khi đèn rảnh, nên tin được kể
+2 s (`pai_skills::NEWS_HELD_RETRY_MS`) cho đến khi đèn rảnh, nên tin được kể
 lúc đó, một lần (voice kể mỗi tin một lần, dù ai hỏi). Các lần chạy sau của
 kỹ năng xếp hàng sau lần đang giữ, nên các tin được giữ được kể đúng thứ tự.
 Khi đèn ở chế độ riêng tư (công tắc riêng tư đọc là đóng trên
 `voice/privacy`, hoặc voice bị người dùng tắt mic:
-`lamp_skills::routine::private_for_news`) thì tin không được giữ và chờ câu
+`pai_skills::routine::private_for_news`) thì tin không được giữ và chờ câu
 trả lời tiếp theo, như trước; công tắc chưa đọc được, như lúc voice khởi động
 lại, không tính là riêng tư, và lệnh tắt mic của restart guard sau một lỗi
 (`muted_by: restart_guard`) cũng không, nên tin lúc đó được giữ. Giữ quá 5 phút (`NEWS_HELD_MOST_MS`) kể từ lần
@@ -6729,7 +6729,7 @@ Khi một việc do lamp-tasks giao cho OpenClaw của chính đèn đang đư�
 dõi, lamp-tasks đọc transcript của phiên đó mỗi giây một lần và đưa từng
 bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
 
-- **Khi nào đọc (#9211):** khi lamp-peek nói chế độ monitor bật trên `peek/monitor` (`steps::wanted`, `lamp_ipc::monitor::on`), xem lại ở
+- **Khi nào đọc (#9211):** khi lamp-peek nói chế độ monitor bật trên `peek/monitor` (`steps::wanted`, `pai_ipc::monitor::on`), xem lại ở
   mỗi vòng của phần lưu trữ và mỗi 100 ms của luồng các bước. Khi tắt
   chế độ monitor, phần lưu trữ không chuyển danh sách việc đang theo
   dõi sang, luồng các bước buông mọi việc, và `step` của bản ghi công việc
@@ -6750,7 +6750,7 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
 - **Việc giao thẳng cho gateway (#9211):**
   việc này không có phiên Harness. Mọi việc như vậy chạy trong phiên giữ
   lại duy nhất của lamp-tasks, dòng `session_nodes` có key
-  `agent:main:lamp` (`lamp_agent_gateway::openclaw::SESSION_KEY`, không
+  `agent:main:lamp` (`pai_agent_gateway::openclaw::SESSION_KEY`, không
   phân biệt hoa thường, `steps::kept`), mỗi việc là một run riêng,
   `lamp-<tên lần giao>-<n>` ("handed over as ..." trong journal). Trên
   lamp-52e6 ngày 1/12, việc 107 đi đường này và không bước nào được đăng,
@@ -6827,7 +6827,7 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   `result` để trống (`TaskStep::without_words`). Bước đầy đủ, kèm lời, chỉ
   đi tới socket lời của lamp-peek, `/run/lampos-peek/words.sock`, và chỉ
   khi lamp-peek nói chế độ monitor bật trên `peek/monitor` (xem lại
-  trước mỗi bước, `lamp_ipc::monitor::send_words`). Nó chỉ được trao cho
+  trước mỗi bước, `pai_ipc::monitor::send_words`). Nó chỉ được trao cho
   bên nghe mà kernel gọi là `lamp-peek.service` chạy dưới `lampos`
   (`SO_PEERCRED` và cgroup), và lamp-peek chỉ nhận từ `lamp-tasks.service`
   dưới `lampos` hoặc `lamp-voice.service` dưới root, giống cách mắt chỉ
@@ -6835,7 +6835,7 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   dòng vào một hàng đợi 8 chỗ; một luồng riêng, `monitor-words`, kết nối và
   ghi (mỗi lần ghi chờ tối đa 50 ms), nên lamp-peek bị treo hay backlog đầy
   không giữ lượt nói hay bước nào. Dòng gặp hàng đợi đầy thì bị bỏ, và
-  journal ghi một lần (`lamp_ipc::monitor::Handover`).
+  journal ghi một lần (`pai_ipc::monitor::Handover`).
 - **Không kỹ năng nào được đọc:** `tasks/step` (cùng `voice/decision`) nằm trong `NEVER_READ` của
   `lamp-skills`.
 - **Giới hạn:**
@@ -6882,7 +6882,7 @@ Voice bỏ qua mọi lời báo tự phát của việc `no_news`, kể cả ti�
 Chương trình tự trình bày câu trả lời. `say:true` cho phép lời báo Task thông
 thường, vẫn qua các điều kiện yên tĩnh/hiện diện và điều kiện khác; không gọi
 thẳng `voice/say` và không bảo đảm lời nói sẽ phát. Tư thế và đèn khi làm việc
-không đổi. Xem [hợp đồng slow](../../dev/think-slow.md).
+không đổi. Xem [hợp đồng slow](../../../dev/think-slow.md).
 
 Không chuyển đổi việc cũ thiếu cờ. Chỉ `say:true` cho phép bridge gửi lại một lần
 không có cờ khi parser cũ trả đúng phản hồi từ chối, giữ guard/request ID và ghi

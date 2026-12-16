@@ -84,7 +84,7 @@ fn the_exact_product_exit_note_and_merged_usr_layout_keep_the_exception() {
     fs::create_dir_all(&dropin).unwrap();
     fs::write(
         dropin.join("exit-note.conf"),
-        lamp_update::install::EXIT_NOTE,
+        pai_update::install::EXIT_NOTE,
     )
     .unwrap();
     lamp.systemd.setup_properties = Some(PROPERTIES.replace(
@@ -464,11 +464,11 @@ fn the_first_update_leaves_a_done_setup_whose_unit_changed() {
             lamp.config.first_update = true;
             let file = lamp
                 .root
-                .join(lamp_msgs::FIRST_UPDATE_FILE.trim_start_matches('/'));
+                .join(pai_msgs::FIRST_UPDATE_FILE.trim_start_matches('/'));
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(
                 file,
-                format!(r#"{{"at_unix_ms":{}}}"#, lamp_update::records::unix_ms()),
+                format!(r#"{{"at_unix_ms":{}}}"#, pai_update::records::unix_ms()),
             )
             .unwrap();
         }

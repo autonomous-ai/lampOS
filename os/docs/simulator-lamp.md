@@ -283,11 +283,11 @@ written: the prints stay in the voice's memory and go with it.
 
 Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes
 (`LAMP_EYES_PERMIT_SOCKET=voice/camera_permit`: its camera grant on the lamp's bus, which they subscribe to with no writer list, #10152), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
-head settles (#10152). lamp-sim's stand-in eyes (`crates/sim/src/eyes.rs`, on every lamp) say those frames with the eyes' own code (`lamp_eyes::camera_image`):
+head settles (#10152). lamp-sim's stand-in eyes (`crates/sim/src/eyes.rs`, on every lamp) say those frames with the eyes' own code (`pai_eyes::camera_image`):
 while the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is
 written to `DIR/run/lampos-eyes-image/camera.jpg` and said on `camera/image` by `eyes`. A desktop has no `/run` of the lamp's, and the container runs
 the voice as `lamp`: `DIR/run` stands for it. The voice reads it only when built with its `sim-paths` feature (the image, the native bundle and
-`tools/virtual-lamp-voice.sh` build it so; by hand, `cargo build --release -p lamp-voice --features sim-paths`) and told the folder
+`tools/virtual-lamp-voice.sh` build it so; by hand, `cargo build --release -p pai-voice --features sim-paths`) and told the folder
 (`LAMP_SIM_RUN_DIR=DIR/run`); it keeps its still in `DIR/run/lampos-voice/look.jpg`. A product build has no `sim-paths` and reads only `/run`.
 Either says once at start, in its journal, a `LAMP_SIM_RUN_DIR` it does not take: a `sim-paths` voice one it refuses (not absolute, with `..`, or
 making a path longer than 200 bytes) and the `/run` paths it uses instead; a product build that the variable is ignored, as it has no sim paths.

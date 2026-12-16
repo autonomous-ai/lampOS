@@ -1,6 +1,6 @@
 //! A voice make handed to the lamp's own Hermes in a skill run's namespace
 //! (#6643, the first builder's guard, 12 Nov 18:15): the voice's make that
-//! DeepSeek couldn't keep (`lamp_voice::make_skill_agent`,
+//! DeepSeek couldn't keep (`pai_voice::make_skill_agent`,
 //! `LAMP_MAKE_SKILL_AGENT`) is written by Hermes started exactly as a
 //! skill's `do.task` run is ([`crate::skill_task::HermesRunner`],
 //! row-6443's path), through its namespace wrapper: only its own folder,
@@ -121,7 +121,7 @@ pub const ANSWER_FILE: &str = "answer.md";
 /// The refusal code of a make the lamp's default agent takes no make for
 /// here: Codex or Claude Code off their direct path or outside their
 /// namespace (#9646, #9647). lamp-voice makes the skill with its own model
-/// then, as before (`lamp_voice::make_skill_agent`'s not-held-off codes).
+/// then, as before (`pai_voice::make_skill_agent`'s not-held-off codes).
 pub const NOT_TAKEN: &str = "not_taken";
 /// How a make's folder's name begins.
 pub const FOLDER_HEAD: &str = "make-";
@@ -179,9 +179,9 @@ fn given<'de, D: serde::Deserializer<'de>>(switches: D) -> Result<Option<CheckSw
 /// The switches `lamp-skills` reads as it loads a skill folder to pack it,
 /// so that change what the guide's check refuses, and the only ones a
 /// make's line may carry: `LAMP_AGENT_SERVICES` (a `do.task`'s linked
-/// service grants, `lamp_skills::task::AGENT_SERVICES_ENVIRONMENT`) and
+/// service grants, `pai_skills::task::AGENT_SERVICES_ENVIRONMENT`) and
 /// `LAMP_SKILL_WRITES` (a `write` step or a `"write"` permission,
-/// `lamp_skills::service_write::ENVIRONMENT`). The others it reads at
+/// `pai_skills::service_write::ENVIRONMENT`). The others it reads at
 /// `pack` change no verdict (`LAMP_NUDGES_PRESENT`: both forms are checked)
 /// or are read only as a skill runs or goes on (`LAMP_SKILL_READS`, `LAMP_MADE_SCRIPTS`). lamp-skills' and lamp-voice's
 /// tests hold this list to their own names.
@@ -469,7 +469,7 @@ fn examples_in(at: &rustix::fd::OwnedFd) -> std::io::Result<()> {
 }
 /// The lamp's own check of a skill's folder the guide names: the skills
 /// part's `pack`, the very check the voice packs a made skill with
-/// (`lamp_voice::made_skill::PROGRAM`), seen inside the make's namespace
+/// (`pai_voice::made_skill::PROGRAM`), seen inside the make's namespace
 /// as it is outside (`/opt` is neither hidden nor written to). It reads the
 /// folder and writes its package only under `--out`, the run's own `/tmp`.
 pub const CHECK_PROGRAM: &str = "/opt/lampOS/skills/current/lamp-skills";
@@ -782,7 +782,7 @@ pub const RUNTIME_LINKS: [(&str, &str); 2] = [
     ("installs", "/var/lib/lampos-hermes/.hermes/installs"),
     ("tools", "/var/lib/lampos-hermes/.hermes/tools"),
 ];
-/// lamp-update's four Hermes settings (`lamp_update::hermes_install::CONFIG`,
+/// lamp-update's four Hermes settings (`pai_update::hermes_install::CONFIG`,
 /// a test holds them equal), written into each make's fresh config too:
 /// no update checks of its own over the kept network, no language servers,
 /// and a `chat -q` run that ends with its turn, not up to 600 s later
@@ -794,29 +794,29 @@ pub const MAKE_CONFIG: [(&str, &str); 4] = [
     ("terminal.oneshot_completion_wait_seconds", "0"),
 ];
 /// The work folder the wrapper takes a make's home in
-/// (`lamp_update::hermes_install::MAKE_HOME_GLOB`'s, `make-*/home` in it):
+/// (`pai_update::hermes_install::MAKE_HOME_GLOB`'s, `make-*/home` in it):
 /// a make whose work folder is any other is refused [`NO_NAMESPACE`], as
 /// the wrapper would run it in Hermes's lasting home.
 pub const MAKE_WORK: &str = "/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp";
 /// The variable naming the make's home to Hermes's wrapper
-/// (`lamp_update::hermes_install::HOME_ENV`).
+/// (`pai_update::hermes_install::HOME_ENV`).
 pub const HOME_ENV: &str = "LAMP_NS_HOME";
-/// The namespace script Hermes's wrapper runs (`lamp_update::hermes_install::NS`).
+/// The namespace script Hermes's wrapper runs (`pai_update::hermes_install::NS`).
 pub const NS: &str = "/usr/local/lib/lampos/hermes-ns";
-/// The wrapper's line for a make's home (`lamp_update::hermes_install::WRAPPER_HOME_LINE`,
+/// The wrapper's line for a make's home (`pai_update::hermes_install::WRAPPER_HOME_LINE`,
 /// held equal to it by a test): its mark, checked before every make, held or not.
 pub const WRAPPER_HOME_LINE: &str = "case ${LAMP_NS_HOME-} in *..*) unset LAMP_NS_HOME ;; /var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-*/home) export HERMES_HOME=\"$LAMP_NS_HOME/.hermes\" LAMP_NS_HOME ;; *) unset LAMP_NS_HOME ;; esac\n";
-/// The namespace script's line for it (`lamp_update::hermes_install::NS_HOME_LINE`).
+/// The namespace script's line for it (`pai_update::hermes_install::NS_HOME_LINE`).
 pub const NS_HOME_LINE: &str = "if [ -n \"${LAMP_NS_HOME-}\" ]; then\n  F=${LAMP_NS_HOME%/home} X=/tmp/.lampos-mk\n  [ -d \"$LAMP_NS_HOME\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $LAMP_NS_HOME\"\n  mkdir -m 0700 \"$X\" \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$X/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$X/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$X/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$X/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$X/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$X/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$X/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$X/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$X/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$X/f\" \"$X/c\" \"$X/t\" \"$X/i\" \"$X\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$LAMP_NS_HOME\nfi\nunset LAMP_NS_HOME F X k p g r s\n";
 /// With lamp-update's one run path (`LAMP_SKILL_DEFAULT_AGENT` on, #6685),
 /// Hermes's wrapper is the one run path's
 /// ([`crate::skill_task::wrapper_takes_runs`]) and runs
 /// [`crate::skill_task::AGENT_NS`]; its data's make-home line
-/// (`lamp_update::hermes_install::ONE_PATH_HOME_LINE`, held equal to it by
+/// (`pai_update::hermes_install::ONE_PATH_HOME_LINE`, held equal to it by
 /// a test) hands the make's home on as `LAMP_NS_MAKE`.
 pub const ONE_PATH_HOME_LINE: &str = "  case ${LAMP_NS_HOME-} in *..*) unset LAMP_NS_MAKE ;; /var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-*/home) LAMP_NS_MAKE=$LAMP_NS_HOME HERMES_HOME=\"$LAMP_NS_HOME/.hermes\"; export LAMP_NS_MAKE HERMES_HOME ;; *) unset LAMP_NS_MAKE ;; esac\n";
 /// The one agent namespace's make lines for Hermes
-/// (`lamp_update::hermes_install::ONE_PATH_NS_MAKE_LINES`).
+/// (`pai_update::hermes_install::ONE_PATH_NS_MAKE_LINES`).
 pub const ONE_PATH_NS_MAKE_LINES: &str = "  F=${LAMP_NS_MAKE%/home} Y=/tmp/.lampos-mk\n  [ -d \"$LAMP_NS_MAKE\" ] && [ -n \"$W\" ] && [ \"${F%/*}\" = \"$W/lamp\" ] || fail \"no $LAMP_NS_MAKE\"\n  mkdir -m 0700 \"$Y\" \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" || fail \"no make staging\"\n  mount -n --bind \"$F\" \"$Y/f\" || fail \"no $F\"\n  mount -n --bind \"$H/.hermes/hermes-agent\" \"$Y/c\" || fail \"no Hermes checkout\"\n  mount -n --bind \"$H/.hermes/tools\" \"$Y/t\" || fail \"no Hermes tools\"\n  mount -n --bind \"$H/.hermes/installs\" \"$Y/i\" || fail \"no Hermes installs\"\n  k=\n  for p in \"$H/.hermes/installs\"/*/.install.lock; do\n    [ -f \"$p\" ] && [ ! -L \"$p\" ] && [ ! -L \"${p%/.install.lock}\" ] || continue\n    command exec 9<\"$p\" || fail \"Hermes install lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p\" ] && [ \"$(stat -c %d:%i \"$p\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}\" || { exec 9<&-; fail \"Hermes install lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}\"; fail \"Hermes install lock not shown\"; }\n    exec 9<&-\n    k=1\n  done\n  [ -n \"$k\" ] || fail \"no Hermes install lock: the lasting Hermes has not run\"\n  for p in \"$H/.hermes/installs\"/*/pm-runtime; do\n    [ -d \"$p\" ] || continue\n    [ ! -L \"$p\" ] && [ ! -L \"${p%/pm-runtime}\" ] && [ -f \"$p/.prepare.lock\" ] && [ ! -L \"$p/.prepare.lock\" ] && command exec 9<\"$p/.prepare.lock\" || fail \"Hermes runtime lock not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$p/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$p/.prepare.lock\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" || { exec 9<&-; fail \"Hermes runtime lock not shown\"; }\n    [ ! -L \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\" ] && [ \"$(stat -c %d:%i \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${p#\"$H/.hermes/installs/\"}/.prepare.lock\"; fail \"Hermes runtime lock not shown\"; }\n    exec 9<&-\n  done\n  for p in \"$H/.hermes/installs\"/*/environments/*/.lease-managed \"$H/.hermes/installs\"/*/pm-runtime/generations/*/.lease-managed; do\n    [ -f \"$p\" ] || continue\n    g=${p%/.lease-managed} r=${p#\"$H/.hermes/installs/\"}\n    [ ! -L \"$g\" ] && [ ! -L \"${g%/*}\" ] && [ ! -L \"$H/.hermes/installs/${r%%/*}\" ] && { [ -d \"$g/.leases\" ] || mkdir \"$g/.leases\"; } && [ ! -L \"$g/.leases\" ] && command exec 9<\"$g/.leases\" || fail \"Hermes leases not shown\"\n    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L \"$g/.leases\" ] && [ \"$(stat -c %d:%i \"$g/.leases\")\" = \"$s\" ] && mount -n -c --bind /proc/self/fd/9 \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" || { exec 9<&-; fail \"Hermes leases not shown\"; }\n    [ ! -L \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\" ] && [ \"$(stat -c %d:%i \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\")\" = \"$s\" ] || { exec 9<&-; umount -n \"$Y/i/${g#\"$H/.hermes/installs/\"}/.leases\"; fail \"Hermes leases not shown\"; }\n    exec 9<&-\n  done\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$H/.hermes\" || fail \"$H/.hermes not hidden\"\n  mkdir \"$H/.hermes/hermes-agent\" && mount -n --move \"$Y/c\" \"$H/.hermes/hermes-agent\" && ro \"$H/.hermes/hermes-agent\" || fail \"Hermes checkout not shown\"\n  mkdir \"$H/.hermes/tools\" && mount -n --move \"$Y/t\" \"$H/.hermes/tools\" && ro \"$H/.hermes/tools\" || fail \"Hermes tools not shown\"\n  mkdir \"$H/.hermes/installs\" && mount -n --move \"$Y/i\" \"$H/.hermes/installs\" && ro \"$H/.hermes/installs\" || fail \"Hermes installs not shown\"\n  ro \"$H/.hermes\"; ro \"$H\"; ro \"$W\"\n  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none \"$W/lamp\" || fail \"$W/lamp not hidden\"\n  mkdir \"$F\" && mount -n --move \"$Y/f\" \"$F\" || fail \"$F not shown\"\n  ro \"$W/lamp\"\n  rmdir \"$Y/f\" \"$Y/c\" \"$Y/t\" \"$Y/i\" \"$Y\" || fail \"make staging left\"\n  cd \"$F\" || fail \"$F not visible\"\n  HOME=$LAMP_NS_MAKE\n  unset F Y k p g r s\n";
 /// Said when Hermes's wrapper or namespace script has no make-home line.
 pub const NO_NAMESPACE: &str = "the lamp's Hermes can't be given a make's own home yet (its wrapper or namespace script has no make-home line: lamp-update's round hasn't run), so nothing was started";
@@ -936,7 +936,7 @@ pub(crate) fn fresh_home_for(work: &Path, services: bool) -> std::io::Result<Mad
 
 /// [`fresh_home_for`], its folder named by the task's run id, `make-<run>`:
 /// on the one run path the wrapper finds a run granted `net` its fresh home
-/// by that id (#7200, `lamp_update::agent_ns::wrapper::ONE_PATH_EGRESS_LINES`),
+/// by that id (#7200, `pai_update::agent_ns::wrapper::ONE_PATH_EGRESS_LINES`),
 /// as Harness passes it no variable of lamp-tasks'.
 pub(crate) fn fresh_home_for_run(
     work: &Path,
@@ -1609,7 +1609,7 @@ impl Runner for MakeGateway {
 
 /// Whether `caller` is [`CALLER_UNIT`] run as root; an unknown caller is
 /// refused.
-pub fn caller_may(caller: Option<&lamp_ipc::caller::Caller>) -> bool {
+pub fn caller_may(caller: Option<&pai_ipc::caller::Caller>) -> bool {
     caller.is_some_and(|caller| caller.uid == 0 && caller.unit.as_deref() == Some(CALLER_UNIT))
 }
 
@@ -1876,7 +1876,7 @@ pub struct MakeHandOvers {
     /// #7245: where a line with `"one_path":true` goes ([`answer_with`]);
     /// `None`, every make to [`Self::runner`].
     pub one_path: Option<Arc<MakeGateway>>,
-    pub caller: fn(Option<&lamp_ipc::caller::Caller>) -> bool,
+    pub caller: fn(Option<&pai_ipc::caller::Caller>) -> bool,
     /// A made skill's tried run before the voice keeps it (#8157,
     /// `"op":"make_try"`, `crate::make_try`); `None`, refused `off`.
     pub tries: Option<Arc<crate::make_try::Tries>>,
@@ -1952,7 +1952,7 @@ impl MakeHandOvers {
                     continue;
                 }
             };
-            let caller = lamp_ipc::caller::of_stream(&stream);
+            let caller = pai_ipc::caller::of_stream(&stream);
             if !(this.caller)(caller.as_ref()) {
                 eprintln!(
                     "[lamp-tasks] skill make: refused a caller that is not {CALLER_UNIT} (pid {})",
@@ -3416,7 +3416,7 @@ mod tests {
 
     #[test]
     fn only_lamp_voice_as_root_may_hand_a_make_over() {
-        use lamp_ipc::caller::Caller;
+        use pai_ipc::caller::Caller;
         let caller = |uid, unit: Option<&str>| Caller {
             pid: 10,
             uid,

@@ -11,7 +11,7 @@
 use crate::app_yes::Live;
 use crate::protocol::{Error, ErrorCode};
 use crate::server::Shared;
-use lamp_msgs::{AppCall, AppCalled, AppTools};
+use pai_msgs::{AppCall, AppCalled, AppTools};
 use serde_json::{Map, Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -66,7 +66,7 @@ pub fn answer_op(
     };
     let answer = match (frame.get("result"), frame.get("error")) {
         (Some(result @ Value::Object(_)), None) => {
-            if result.to_string().len() > lamp_msgs::ARGS_MOST_BYTES {
+            if result.to_string().len() > pai_msgs::ARGS_MOST_BYTES {
                 Err("too_long".to_owned())
             } else {
                 Ok(result.clone())
@@ -83,7 +83,7 @@ pub fn answer_op(
                     "error: the app's own words, never one of the lamp's",
                 );
             }
-            if error.chars().count() > lamp_msgs::ERROR_MOST {
+            if error.chars().count() > pai_msgs::ERROR_MOST {
                 Err("too_long".to_owned())
             } else {
                 Err(error.clone())
@@ -120,7 +120,7 @@ pub fn lists(tools: Option<&(AppTools, Instant)>, app: &str, name: &str, now: In
 /// Starts the bus side: the newest `apps/tools`
 /// kept, `apps/call` sent on to the app, the calls' wait looked at, and every
 /// end told on `apps/called`. Each part that can't start is said.
-pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
+pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
     match bus.publisher_declared(AppCalled::TOPIC, &AppCalled::declaration(), "control") {
         Ok(publisher) => {
             let publisher = Mutex::new(publisher);
@@ -133,7 +133,7 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
                     return;
                 }
                 if let Ok(mut publisher) = publisher.lock()
-                    && let Err(error) = publisher.publish_json(lamp_ipc::monotonic_us(), called)
+                    && let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), called)
                 {
                     eprintln!(
                         "lamp-control: app {}: a call's end not told to the voice: {error}",
@@ -214,8 +214,8 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
                                 // Unfit but naming its call and app: ended
                                 // at once, not left to the voice's 5 s.
                                 Ok(call)
-                                    if lamp_msgs::call_id_ok(&call.call)
-                                        && lamp_skills::app_package::app_name_ok(&call.app) =>
+                                    if pai_msgs::call_id_ok(&call.call)
+                                        && pai_skills::app_package::app_name_ok(&call.app) =>
                                 {
                                     shared.end_call(&call, "unknown tool");
                                 }

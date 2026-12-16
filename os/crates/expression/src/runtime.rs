@@ -1,7 +1,7 @@
 //! Bus transport around the injected-clock engine. No hardware is opened.
 use crate::{Catalogue, Engine, Input, Output};
-use lamp_bus::{Bus, Message, Publisher, Subscriber};
-use lamp_msgs::{
+use pai_bus::{Bus, Message, Publisher, Subscriber};
+use pai_msgs::{
     ClockStamp, ControlGesture, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState,
     Faces, JointState, Level, Light, NameHeard, PersonActivity, RoomState, ScheduleDue, Speech,
     SuddenSound, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound,
@@ -59,10 +59,10 @@ pub const HEAD_INPUTS: [(&str, &str); 3] = [
 /// Controls privacy route (`LAMP_PRIVACY_CONTROLS=on` or `no-slide`) says it
 /// at all. A valid lease of a lamp with no slide (`no_slide`) is open: it
 /// has no switch to close, as a lamp without the route.
-pub fn privacy_muted_in(message: Option<lamp_bus::Message>) -> bool {
+pub fn privacy_muted_in(message: Option<pai_bus::Message>) -> bool {
     message.is_some_and(|message| {
         message
-            .parse::<lamp_msgs::MicrophonePrivacy>()
+            .parse::<pai_msgs::MicrophonePrivacy>()
             .ok()
             .filter(|lease| lease.check().is_ok())
             .is_none_or(|lease| lease.physical_muted != Some(false) && !lease.no_slide)
@@ -70,7 +70,7 @@ pub fn privacy_muted_in(message: Option<lamp_bus::Message>) -> bool {
 }
 
 fn read_privacy_muted(bus: &Bus) -> bool {
-    match bus.latest(lamp_msgs::MicrophonePrivacy::TOPIC) {
+    match bus.latest(pai_msgs::MicrophonePrivacy::TOPIC) {
         Ok(message) => privacy_muted_in(message),
         // A failed read is not the deliberate no-publisher compatibility case.
         Err(_) => true,
@@ -78,13 +78,13 @@ fn read_privacy_muted(bus: &Bus) -> bool {
 }
 
 /// The skill's claim on the night's sleep (#940), if `message` is a valid
-/// one from lamp-skills said within [`lamp_msgs::EXPRESSION_SLEEP_CLAIM_FRESH_US`]
+/// one from lamp-skills said within [`pai_msgs::EXPRESSION_SLEEP_CLAIM_FRESH_US`]
 /// of `now_us` on this host's monotonic clock. Anything else is no claim.
 pub fn sleep_claim_in(
-    message: Option<lamp_bus::Message>,
+    message: Option<pai_bus::Message>,
     now_us: u64,
-) -> Option<lamp_msgs::ExpressionSleepClaim> {
-    use lamp_msgs::{EXPRESSION_SLEEP_CLAIM_FRESH_US, ExpressionSleepClaim};
+) -> Option<pai_msgs::ExpressionSleepClaim> {
+    use pai_msgs::{EXPRESSION_SLEEP_CLAIM_FRESH_US, ExpressionSleepClaim};
     let message = message?;
     if message.header.source != ExpressionSleepClaim::SOURCE
         || message.header.at_us > now_us.saturating_add(1_000_000)
@@ -99,7 +99,7 @@ pub fn sleep_claim_in(
 }
 
 /// The journal's line for the night's sleep as `claim` leaves it.
-pub fn sleep_claim_line(claim: Option<&lamp_msgs::ExpressionSleepClaim>) -> String {
+pub fn sleep_claim_line(claim: Option<&pai_msgs::ExpressionSleepClaim>) -> String {
     match claim {
         // FALLBACK (#940, for one release): see `Engine::set_sleep_claim`.
         None => "no skill claims the night's sleep: Expression sleeps by its own \
@@ -130,11 +130,11 @@ pub fn rest_through_sounds_on(value: Option<&str>) -> bool {
 pub fn rest_from_message(
     message: &Message,
     wall_ms: u64,
-) -> io::Result<lamp_msgs::ExpressionRestRequest> {
-    use lamp_msgs::ExpressionRestRequest;
+) -> io::Result<pai_msgs::ExpressionRestRequest> {
+    use pai_msgs::ExpressionRestRequest;
     if message.header.topic != ExpressionRestRequest::TOPIC
         || message.header.type_name.as_deref() != Some(ExpressionRestRequest::TYPE)
-        || message.header.kind != lamp_bus::Kind::Event
+        || message.header.kind != pai_bus::Kind::Event
         || message.expired
         || message.header.expired_at(wall_ms)
         || message.header.at_unix_ms > wall_ms.saturating_add(50)
@@ -326,9 +326,9 @@ pub fn input_from_message(
 /// What Mood's last state says at `now_us` (#1670): the lamp's one breath's
 /// phase, and how lively the idle layer's moves are. Both `None` for no
 /// state, or one from anyone but Mood, not valid, before its stamp or past
-/// its 2.5 s ([`lamp_msgs::MoodState::fresh_in`]).
-pub fn mood_in(message: Option<&lamp_bus::Message>, now_us: u64) -> (Option<f64>, Option<f32>) {
-    let Some(mood) = message.and_then(|message| lamp_msgs::MoodState::fresh_in(message, now_us))
+/// its 2.5 s ([`pai_msgs::MoodState::fresh_in`]).
+pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>, Option<f32>) {
+    let Some(mood) = message.and_then(|message| pai_msgs::MoodState::fresh_in(message, now_us))
     else {
         return (None, None);
     };
@@ -339,9 +339,9 @@ pub fn mood_in(message: Option<&lamp_bus::Message>, now_us: u64) -> (Option<f64>
 }
 
 /// The journal's line when the idle layer takes Mood's liveliness: only from
-/// a fresh state, so with Mood off it says nothing (`lamp_msgs::MoodTaken`).
+/// a fresh state, so with Mood off it says nothing (`pai_msgs::MoodTaken`).
 pub fn liveliness_line(
-    said: &mut lamp_msgs::MoodTaken,
+    said: &mut pai_msgs::MoodTaken,
     liveliness: Option<f32>,
     now_us: u64,
 ) -> Option<String> {
@@ -486,9 +486,9 @@ pub struct Service {
     clock_set: Option<fn() -> Option<bool>>,
     /// Mood's last state, read four times a second, for the lamp's one
     /// breath (#1670), and when it was last looked for.
-    mood: Option<(Bus, Option<u64>, Option<lamp_bus::Message>)>,
-    /// The liveliness last said in the journal (`lamp_msgs::MoodTaken`).
-    mood_said: lamp_msgs::MoodTaken,
+    mood: Option<(Bus, Option<u64>, Option<pai_bus::Message>)>,
+    /// The liveliness last said in the journal (`pai_msgs::MoodTaken`).
+    mood_said: pai_msgs::MoodTaken,
     /// With `--head-touch`, where `voice/privacy` is read at each request
     /// from the head: a closed privacy switch is no look up (#711).
     privacy: Option<Bus>,
@@ -496,18 +496,18 @@ pub struct Service {
     clock_unset: bool,
     /// The keeper's pause (`lamp/pause`), read as the body reads it: paused,
     /// nothing is asked of the body or the light.
-    pause: lamp_body::pause_in::PauseIn,
+    pause: pai_body::pause_in::PauseIn,
     paused: bool,
     /// The character's energy level (#6893),
     /// read as the body reads it.
-    energy: Option<lamp_body::energy_in::EnergyIn>,
+    energy: Option<pai_body::energy_in::EnergyIn>,
     rest: Option<(Subscriber, Publisher)>,
     /// With rest requests, `expression/sleep_claim` read once a second
     /// (#940): when it was last read, and the claim last said in the journal.
     sleep_claim: Option<(
         Bus,
         Option<u64>,
-        Option<Option<lamp_msgs::ExpressionSleepClaim>>,
+        Option<Option<pai_msgs::ExpressionSleepClaim>>,
     )>,
     /// The last rest refusal said in the journal, so a renewal refused for
     /// the same reason is not said again.
@@ -519,7 +519,7 @@ pub struct Service {
 
 impl Service {
     pub fn new(bus: &Bus, catalogue: Catalogue, enabled: bool, clock: &str) -> io::Result<Self> {
-        Self::new_with_unplug(bus, catalogue, enabled, clock, lamp_body::unplug::enabled())
+        Self::new_with_unplug(bus, catalogue, enabled, clock, pai_body::unplug::enabled())
     }
 
     fn new_with_unplug(
@@ -579,10 +579,10 @@ impl Service {
             last_daytime: None,
             clock_set: None,
             mood: None,
-            mood_said: lamp_msgs::MoodTaken::default(),
+            mood_said: pai_msgs::MoodTaken::default(),
             privacy: None,
             clock_unset: false,
-            pause: lamp_body::pause_in::PauseIn::on(bus.clone()),
+            pause: pai_body::pause_in::PauseIn::on(bus.clone()),
             paused: false,
             energy: None,
             rest: None,
@@ -599,7 +599,7 @@ impl Service {
     /// Rest intake only; Expression retains its existing actuator writers.
     /// Manual sleep is followed even when the optional head animation is off.
     pub fn with_rest_requests(mut self, bus: &Bus) -> io::Result<Self> {
-        use lamp_msgs::{ExpressionRestRequest, ExpressionRestState};
+        use pai_msgs::{ExpressionRestRequest, ExpressionRestState};
         if self.rest.is_some() {
             return Ok(self);
         }
@@ -669,7 +669,7 @@ impl Service {
     /// Breathes the head with the lamp's one breath where Mood keeps it,
     /// and makes the idle layer's moves livelier or quieter as Mood says
     /// (#1670, `mood/state`): the same phase the ring's resting breath takes
-    /// ([`lamp_msgs::MoodState::breath_in`]). With no fresh mood, the plain
+    /// ([`pai_msgs::MoodState::breath_in`]). With no fresh mood, the plain
     /// breath on the boot clock, as before.
     pub fn with_mood_breath(mut self, bus: &Bus) -> Self {
         self.mood = Some((bus.clone(), None, None));
@@ -687,7 +687,7 @@ impl Service {
     /// Read the character's energy level (`character/energy`, #6893): above
     /// 1 a pause nod may come sooner after the last.
     pub fn with_energy(mut self, bus: &Bus) -> Self {
-        self.energy = Some(lamp_body::energy_in::EnergyIn::on(bus.clone()));
+        self.energy = Some(pai_body::energy_in::EnergyIn::on(bus.clone()));
         self
     }
 
@@ -709,7 +709,7 @@ impl Service {
         {
             *looked = Some(began);
             let claim = sleep_claim_in(
-                bus.latest(lamp_msgs::ExpressionSleepClaim::TOPIC)
+                bus.latest(pai_msgs::ExpressionSleepClaim::TOPIC)
                     .ok()
                     .flatten(),
                 began,
@@ -724,7 +724,7 @@ impl Service {
             if looked.is_none_or(|at| began.saturating_sub(at) >= 250_000) {
                 *looked = Some(began);
                 // A bus that cannot be read is no mood.
-                *state = bus.latest(lamp_msgs::MoodState::TOPIC).ok().flatten();
+                *state = bus.latest(pai_msgs::MoodState::TOPIC).ok().flatten();
             }
             let (phase, liveliness) = mood_in(state.as_ref(), began);
             if let Some(line) = liveliness_line(&mut self.mood_said, liveliness, began) {
@@ -978,7 +978,7 @@ impl Service {
             ("longest_step_us", self.counts.longest_step_us),
             ("records_lost", self.counts.records_lost),
         ] {
-            report.values.push(lamp_msgs::KeyValue {
+            report.values.push(pai_msgs::KeyValue {
                 key: key.into(),
                 value: value.to_string(),
             });
@@ -987,7 +987,7 @@ impl Service {
     }
 }
 
-fn account(counts: &mut Counts, result: io::Result<lamp_bus::Published>) {
+fn account(counts: &mut Counts, result: io::Result<pai_bus::Published>) {
     match result {
         Ok(sent) => counts.dropped += sent.dropped as u64,
         Err(_) => counts.output_errors += 1,
@@ -1058,8 +1058,8 @@ impl Recorder {
 #[cfg(test)]
 mod unplug_tests {
     use super::*;
-    use lamp_bus::Kind;
-    use lamp_msgs::{ExpressionFace, Voice, VoiceEvent, VoiceTiming};
+    use pai_bus::Kind;
+    use pai_msgs::{ExpressionFace, Voice, VoiceEvent, VoiceTiming};
 
     struct Fixture {
         root: std::path::PathBuf,
@@ -1133,7 +1133,7 @@ mod unplug_tests {
                 .unwrap();
         }
         fn say(&self, topic: &str, value: serde_json::Value) {
-            let source = if topic == lamp_body::unplug::STATE_TOPIC {
+            let source = if topic == pai_body::unplug::STATE_TOPIC {
                 "body"
             } else {
                 "test"
@@ -1144,11 +1144,11 @@ mod unplug_tests {
         }
         fn request(&self, phase: &str, request: &str) {
             self.say(
-                lamp_body::unplug::REQUEST_TOPIC,
+                pai_body::unplug::REQUEST_TOPIC,
                 serde_json::json!({"request":"r1"}),
             );
             self.say(
-                lamp_body::unplug::STATE_TOPIC,
+                pai_body::unplug::STATE_TOPIC,
                 serde_json::json!({"request":request,"phase":phase,"why":""}),
             );
         }
@@ -1214,17 +1214,17 @@ mod unplug_tests {
             .unwrap();
             let mut fixture = Fixture::with(true, true, catalogue, true);
             let bus = fixture.bus.clone();
-            let now = lamp_ipc::monotonic_us();
+            let now = pai_ipc::monotonic_us();
             if let Some(event) = voice {
                 bus.publisher_declared(
-                    lamp_msgs::VoiceProgress::TOPIC,
-                    &lamp_msgs::VoiceProgress::declaration(),
+                    pai_msgs::VoiceProgress::TOPIC,
+                    &pai_msgs::VoiceProgress::declaration(),
                     "voice",
                 )
                 .unwrap()
                 .publish_json(
                     now,
-                    &lamp_msgs::VoiceProgress {
+                    &pai_msgs::VoiceProgress {
                         timing: VoiceTiming {
                             stamp: ClockStamp {
                                 clock_id: "test".into(),
@@ -1246,25 +1246,25 @@ mod unplug_tests {
                 .unwrap();
             }
             bus.publisher_declared(
-                lamp_body::unplug::Request::TOPIC,
-                &lamp_body::unplug::Request::declaration(),
+                pai_body::unplug::Request::TOPIC,
+                &pai_body::unplug::Request::declaration(),
                 "skills",
             )
             .unwrap()
             .publish_json(now, &serde_json::json!({"request": "boot-1"}))
             .unwrap();
             bus.publisher_declared(
-                lamp_body::unplug::State::TOPIC,
-                &lamp_body::unplug::State::declaration(),
+                pai_body::unplug::State::TOPIC,
+                &pai_body::unplug::State::declaration(),
                 "body",
             )
             .unwrap()
             .publish_json(
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
                 &serde_json::json!({"request": "boot-1", "phase": "ready", "why": ""}),
             )
             .unwrap();
-            let output = fixture.service.step(lamp_ipc::monotonic_us, unix_ms());
+            let output = fixture.service.step(pai_ipc::monotonic_us, unix_ms());
             assert!(fixture.ack(), "{voice:?} {:?}", output.state);
             assert!(output.body.is_none());
             assert!(output.state.behaviours.contains(&"asleep".into()));
@@ -1304,7 +1304,7 @@ mod unplug_tests {
         assert!(latched(&fixture));
         let bus = fixture.bus.clone();
         let cancel = |source: &str, request: &str| {
-            bus.publisher(lamp_body::unplug::CANCEL_TOPIC, Kind::Latest, source)
+            bus.publisher(pai_body::unplug::CANCEL_TOPIC, Kind::Latest, source)
                 .unwrap()
                 .publish_json(1_000_000, &serde_json::json!({ "request": request }))
                 .unwrap();
@@ -1327,7 +1327,7 @@ mod unplug_tests {
         let mut fixture = Fixture::new(true, true);
         fixture.request("ready", "r1");
         fixture.say(
-            lamp_msgs::MicrophonePrivacy::TOPIC,
+            pai_msgs::MicrophonePrivacy::TOPIC,
             serde_json::json!({"physical_muted":true}),
         );
         assert!(

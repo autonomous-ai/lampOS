@@ -9,9 +9,9 @@
 //! `format: date-time`); any
 //! other keyword it meets on a value fails the test instead of passing it.
 
-use lamp_control::protocol::EventKind;
-use lamp_control::server::rfc3339_utc;
-use lamp_control::watch::{Out, Watch};
+use pai_control::protocol::EventKind;
+use pai_control::server::rfc3339_utc;
+use pai_control::watch::{Out, Watch};
 use serde_json::{Value, json};
 
 const S: u64 = 1_000_000;
@@ -321,7 +321,7 @@ fn the_validator_catches_what_the_reviewer_lead_found() {
 /// the schema's reply `state`, known and not.
 #[test]
 fn get_air_and_device_validate_against_the_schema() {
-    use lamp_control::protocol::StateKind;
+    use pai_control::protocol::StateKind;
     let root = schema();
     let state = &root["$defs"]["reply"]["oneOf"][0]["properties"]["state"]["properties"];
     let mut watch = Watch::new();
@@ -364,7 +364,7 @@ fn get_air_and_device_validate_against_the_schema() {
 /// the volume before lamp-actions has said it, and after.
 #[test]
 fn get_body_and_volume_validate_against_the_schema() {
-    use lamp_control::protocol::StateKind;
+    use pai_control::protocol::StateKind;
     let root = schema();
     let state = &root["$defs"]["reply"]["oneOf"][0]["properties"]["state"]["properties"];
     let mut watch = Watch::new();
@@ -413,7 +413,7 @@ fn get_body_and_volume_validate_against_the_schema() {
         &json!({"joints": [{"name": "base_yaw", "min": 1975, "max": 2055, "home": 2015}]}),
         10 * S,
     );
-    watch.lapse(S + lamp_control::watch::READING_STALE_US);
+    watch.lapse(S + pai_control::watch::READING_STALE_US);
     let stale = watch.state(StateKind::Body);
     assert!(stale["joints"]["yaw"]["counts"].is_null(), "{stale}");
     holds(&root, &state["body"], &stale, "body").unwrap();
@@ -423,7 +423,7 @@ fn get_body_and_volume_validate_against_the_schema() {
     assert!(holds(&root, &state["body"], &extra, "body").is_err());
 }
 
-/// A microphone block's header and its end, as `lamp_control::microphone`
+/// A microphone block's header and its end, as `pai_control::microphone`
 /// sends them, are the schema's.
 #[test]
 fn a_microphone_blocks_header_and_its_end_are_the_schemas() {
@@ -437,7 +437,7 @@ fn a_microphone_blocks_header_and_its_end_are_the_schemas() {
     no_lost.as_object_mut().unwrap().remove("lost");
     assert!(check(no_lost).is_err());
     assert_eq!(
-        check(json!({"ev": "microphone.ended", "why": lamp_control::microphone::NOT_SHARED})),
+        check(json!({"ev": "microphone.ended", "why": pai_control::microphone::NOT_SHARED})),
         Ok(())
     );
     assert!(check(json!({"ev": "microphone.ended"})).is_err());

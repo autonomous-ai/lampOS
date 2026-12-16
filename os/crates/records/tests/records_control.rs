@@ -2,8 +2,8 @@
 mod control;
 
 use control::{Controller, RunningReporter, Window, protocol::*};
-use lamp_msgs::Diagnostic;
-use lamp_records::{config::Config, json_file};
+use pai_msgs::Diagnostic;
+use pai_records::{config::Config, json_file};
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
@@ -128,7 +128,7 @@ fn assert_reaped(pid: u32) {
 fn actual_child_returns_three_distinct_events_at_full_due_intervals() {
     let scratch = Scratch::new();
     let (_, config) = scratch.config();
-    let bus = lamp_bus::Bus::new(&config.bus_root).unwrap();
+    let bus = pai_bus::Bus::new(&config.bus_root).unwrap();
     let mut listener = bus
         .subscribe_typed(Diagnostic::TOPIC, "actual", Diagnostic::TYPE)
         .unwrap();
@@ -173,7 +173,7 @@ fn returned_ok_without_a_subscriber_is_not_a_delivered_event() {
             .construction_or_publish,
         Outcome::ReturnedOk
     );
-    let bus = lamp_bus::Bus::new(&config.bus_root).unwrap();
+    let bus = pai_bus::Bus::new(&config.bus_root).unwrap();
     let mut listener = bus
         .subscribe_typed(Diagnostic::TOPIC, "late", Diagnostic::TYPE)
         .unwrap();
@@ -282,7 +282,7 @@ fn invalid_bootstrap_is_an_actual_child_error_before_any_reporting_event() {
     ] {
         let scratch = Scratch::new();
         let (_, config) = scratch.config();
-        let bus = lamp_bus::Bus::new(&config.bus_root).unwrap();
+        let bus = pai_bus::Bus::new(&config.bus_root).unwrap();
         let mut listener = bus
             .subscribe_typed(Diagnostic::TOPIC, "invalid", Diagnostic::TYPE)
             .unwrap();

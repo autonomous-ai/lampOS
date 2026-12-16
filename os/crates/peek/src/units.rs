@@ -135,7 +135,7 @@ pub fn read() -> Vec<UnitRow> {
     let mut show = Command::new("systemctl");
     show.arg("show")
         .arg(PROPERTIES)
-        .args(lamp_keeper::units::PATTERNS);
+        .args(pai_keeper::units::PATTERNS);
     let Some(output) = output_by(show, deadline) else {
         return Vec::new();
     };

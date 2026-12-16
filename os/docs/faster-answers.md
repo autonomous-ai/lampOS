@@ -403,7 +403,7 @@ session tests also on their own:
 - `coordinator::tests::early_end`: the coordinator's own loop, capture
   in 10 ms blocks, the real provider worker and Gemini session
   started as kept-start starts them, against the scripted service of
-  `lamp_gemini::testing`. Since 2026-10-16 (#823) they run on one logical
+  `pai_gemini::testing`. Since 2026-10-16 (#823) they run on one logical
   clock (realtime-tests.md, "early_end on one logical clock"); the times
   below were measured in real time, and on the logical clock they agree
   within 7 ms (a lone "Lamp,": 1,273 ms in real time, 1,266 ms stepped),
@@ -1134,7 +1134,7 @@ So every thread it makes takes it on.
 | provider, second, camera, privacy | the ordinary policy, nice 0 | network, pictures and leases: a busy one at real time took the CPU from `lamp-controls`' privacy leases once (18 Oct) |
 
 - **Already below it, and unchanged:** the same-voice child (nice 10,
-  `lamp_same_voice::ordinary_priority`), the schedule consumer (nice 19),
+  `pai_same_voice::ordinary_priority`), the schedule consumer (nice 19),
   and the end-of-turn worker with its two switches above (round-robin 10,
   not spinning; still only in lamp-4ace's unit, until their verdict-time
   run).

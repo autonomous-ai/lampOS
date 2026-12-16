@@ -4,11 +4,11 @@
 //! The note the voice sends beside what is being said
 //! (`Supervisor::try_note`, used by `crates/voice/src/called.rs`), through
 //! the supervisor and a real session, against the scripted service of
-//! `lamp_gemini::testing`. No credential, socket or cloud request.
+//! `pai_gemini::testing`. No credential, socket or cloud request.
 //!
 //! The tests whose names begin `review_` show a fault and fail today. The
 //! ones that begin `review_sound_` are edges that were tried and held.
-use lamp_gemini::{
+use pai_gemini::{
     BarrierWait, Credential, Error, Event, GOOGLE_ENDPOINT, Notice, RecoveryPolicy, RequestId,
     Resumption, SessionConfig, SuccessorStart, Supervisor,
     testing::{Dial, FakeConnector, connector, next_dial, sent_audio},

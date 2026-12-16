@@ -31,14 +31,21 @@ PATH_LITERALS = {
     "lampos-notes.rs", "lampos-harness-pin.yml", "build_assets.py",
     "check-test.py", "virtual-lamp-run.test.js", "virtual-lamp-voice.test.js",
 }
-TOKEN = re.compile(r"lampOS(?=/|$|[\s'\"|)])")
+# A literal directory can also be an entire workflow path pattern.
+FILTER = re.compile(r"""(?:\bpaths(?:-ignore)?:\s*\[[^\]]*|^\s*-\s*)['"]?!?$""")
+TOKEN = re.compile(r"lampOS(?=/|$|,|\]|[\s'\"|)])")
 
 
 def rewrite(path, line):
+    ci = path.parts[:1] == (".github",)
+
     def replace(match):
         left, right = line[:match.start()], line[match.end():]
         if right.startswith("/"):
-            if PROTECTED.search(left) or right.startswith(("/lampOS/", "/os/")):
+            # A sibling checkout may be called lampOS. Inside CI a relative
+            # filter or script can also refer to an os subdirectory.
+            clone = right.startswith(("/lampOS/", "/os/")) and (not ci or left.endswith("../"))
+            if PROTECTED.search(left) or clone:
                 return OLD
             # Relative paths resolved against /etc or a systemd directory.
             if left.endswith('etc.join("') or "configuration_directories," in left:
@@ -55,6 +62,8 @@ def rewrite(path, line):
                 return OLD
             if right.startswith("/lelamp "):  # two product names
                 return OLD
+            return NEW
+        if path.parts[:2] == (".github", "workflows") and FILTER.search(left):
             return NEW
         if ARG.search(left) and "git clone" not in left:
             if left.endswith("../") and "git -C " in left:
@@ -92,7 +101,7 @@ def candidates():
 
 def kit_version():
     """Keep both kit packages in step. No release, tag or install pin changes."""
-    dev = Path("os/dev")
+    dev = Path("dev")
     root = dev / "python"
     test = root / "tests/test_version.py"
     recorded = test.read_text()
@@ -156,7 +165,7 @@ def main():
             else:
                 for number in edits:
                     print(f"{path}:{number}: old workspace path")
-    if apply and moving and any(p.startswith("os/dev/python/") for p in changed):
+    if apply and moving and any(p.startswith("dev/python/") for p in changed):
         changed = sorted(set(changed + kit_version()))
     if apply and changed:
         git("add", "--", *changed)

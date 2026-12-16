@@ -2,7 +2,7 @@
 //! `docs/app-tools.md`): each running app's tools
 //! file, the one its manifest names in `tools`, read from the app's
 //! installed folder once a session, held to the Store's checks as
-//! `lamp_msgs::app_tools` writes them (the one source of their bounds), and
+//! `pai_msgs::app_tools` writes them (the one source of their bounds), and
 //! said on `apps/tools` at each change and every 5 s, as `apps/triggers` is.
 //!
 //! A bad file (a path out of the app's folder, too big, not the format, a
@@ -12,8 +12,8 @@
 //! (`apps/call`, `app.call`) is not here. With the switch off nothing here
 //! starts, and a manifest naming `tools` is read as no app's at all.
 use crate::server::Shared;
-use lamp_msgs::{AppTool, AppTools, AppsTools};
-use lamp_skills::app_package::tools_path_ok;
+use pai_msgs::{AppTool, AppTools, AppsTools};
+use pai_skills::app_package::tools_path_ok;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -56,7 +56,7 @@ struct FileTool {
 /// `title` cut to the topic's bound on a character's edge, one line.
 fn title_of(title: &str) -> String {
     let line = title.lines().next().unwrap_or_default();
-    let mut end = line.len().min(lamp_msgs::TITLE_MOST_BYTES);
+    let mut end = line.len().min(pai_msgs::TITLE_MOST_BYTES);
     while !line.is_char_boundary(end) {
         end -= 1;
     }
@@ -226,7 +226,7 @@ fn read_installed(apps: &Path, name: &str) -> Option<AppsTools> {
 
 /// Starts the bus side: the running apps' tools said on `apps/tools` as
 /// they change and every 5 s. With no publisher, said once and nothing more.
-pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
+pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
     let mut publisher =
         match bus.publisher_declared(AppTools::TOPIC, &AppTools::declaration(), "control") {
             Ok(publisher) => publisher,
@@ -254,7 +254,7 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
                     None => true,
                 };
                 if due && list.check().is_ok() {
-                    match publisher.publish_json(lamp_ipc::monotonic_us(), &list) {
+                    match publisher.publish_json(pai_ipc::monotonic_us(), &list) {
                         Ok(_) => said = Some((list, now)),
                         Err(error) => {
                             eprintln!("lamp-control: the apps' tools were not told: {error}")
@@ -543,7 +543,7 @@ mod tests {
     fn a_long_title_is_cut_on_a_characters_edge() {
         let title = "é".repeat(40);
         let cut = title_of(&title);
-        assert!(cut.len() <= lamp_msgs::TITLE_MOST_BYTES && title.starts_with(&cut));
+        assert!(cut.len() <= pai_msgs::TITLE_MOST_BYTES && title.starts_with(&cut));
         assert_eq!(title_of("Gym Coach"), "Gym Coach");
     }
 }

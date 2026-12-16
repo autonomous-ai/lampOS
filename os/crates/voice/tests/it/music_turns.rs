@@ -5,8 +5,8 @@
 //! tune of two-tone notes over a 65 Hz hum opened an admitted turn at 914 ms.
 use std::f32::consts::TAU;
 
-use lamp_voice::activity::{Activity, ObservedAudio, SpeechProbability, TurnDetector};
-use lamp_voice::not_speech::SCRAP_BLOCKS;
+use pai_voice::activity::{Activity, ObservedAudio, SpeechProbability, TurnDetector};
+use pai_voice::not_speech::SCRAP_BLOCKS;
 
 const RATE: f32 = 16_000.0;
 const BLOCK: usize = 160;

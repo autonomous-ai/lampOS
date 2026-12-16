@@ -9,7 +9,7 @@
 //! audio, the real-time factor and the peak memory of three sentences, for
 //! a person measuring the lamp (nothing is played or kept).
 mod speak_action;
-use lamp_phonon::{
+use pai_phonon::{
     STATE, THREADS_ENVIRONMENT, chosen, cores,
     engine::{Phonon, Speaker},
     fetch, serve, threads,
@@ -46,7 +46,7 @@ fn main() {
     eprintln!("lamp-phonon: {pinned}, {threads} tensor thread(s)");
     let result = match args.first().map(String::as_str) {
         Some("serve") => serve_chosen(
-            flag("--socket").unwrap_or_else(|| lamp_msgs::phonon::SOCKET.to_owned()),
+            flag("--socket").unwrap_or_else(|| pai_msgs::phonon::SOCKET.to_owned()),
             &state,
             flag("--bus-root"),
             threads,
@@ -61,10 +61,10 @@ fn main() {
 }
 
 /// The person's choice, from the unit's credentials.
-fn chosen_voice() -> Option<lamp_msgs::phonon::Voice> {
+fn chosen_voice() -> Option<pai_msgs::phonon::Voice> {
     let folder = std::env::var_os("CREDENTIALS_DIRECTORY")?;
     let text =
-        std::fs::read_to_string(PathBuf::from(folder).join(lamp_msgs::phonon::CHOSEN_CREDENTIAL))
+        std::fs::read_to_string(PathBuf::from(folder).join(pai_msgs::phonon::CHOSEN_CREDENTIAL))
             .ok();
     chosen(text.as_deref())
 }
@@ -81,7 +81,7 @@ fn serve_chosen(
             std::thread::park();
         }
     };
-    let mut web = lamp_update::fetch::Web::new().map_err(|e| e.to_string())?;
+    let mut web = pai_update::fetch::Web::new().map_err(|e| e.to_string())?;
     let started = Instant::now();
     let ensured = fetch::ensure(state, &mut web)?;
     eprintln!(
@@ -124,8 +124,8 @@ const BENCH: [&str; 3] = [
 
 fn bench(state: &std::path::Path, threads: usize, voice: Option<&str>) -> Result<(), String> {
     let voice = voice
-        .and_then(lamp_msgs::phonon::voice)
-        .unwrap_or(lamp_msgs::phonon::VOICES[0]);
+        .and_then(pai_msgs::phonon::voice)
+        .unwrap_or(pai_msgs::phonon::VOICES[0]);
     let started = Instant::now();
     let phonon = Phonon::load(&fetch::folder(state), threads)?;
     println!(
@@ -144,7 +144,7 @@ fn bench(state: &std::path::Path, threads: usize, voice: Option<&str>) -> Result
             true
         })?;
         let made = started.elapsed().as_secs_f64();
-        let audio = samples as f64 / f64::from(lamp_msgs::phonon::SAMPLE_RATE);
+        let audio = samples as f64 / f64::from(pai_msgs::phonon::SAMPLE_RATE);
         println!(
             "first audio {} ms, {:.0} ms of audio in {:.0} ms, real-time factor {:.3}",
             first.unwrap_or_default().as_millis(),

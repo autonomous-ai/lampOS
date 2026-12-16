@@ -1,5 +1,5 @@
 [package]
-name = "lamp-near-call"
+name = "pai-near-call"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

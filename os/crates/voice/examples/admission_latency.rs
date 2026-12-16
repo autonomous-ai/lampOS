@@ -1,6 +1,6 @@
 //! Host mechanism timing with synthetic PCM. No VAD, I/O, cloud or device access.
-use lamp_turn_owner::{AdmissionState, BootId, CaptureState, Controller, MonoTime, Permission};
-use lamp_voice::{
+use pai_turn_owner::{AdmissionState, BootId, CaptureState, Controller, MonoTime, Permission};
+use pai_voice::{
     activity::{Activity, ObservedAudio},
     admission::{
         AcceptanceBasis, CaptureLineage, Context, Decision, Evidence, InputAdmission, Step, Verdict,

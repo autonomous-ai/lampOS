@@ -9,8 +9,8 @@
 //! `lamp-update`'s own HTTP code (`fetch::get_over`) as `lamp-update`'s
 //! tests reach theirs: what is tested is the exchange, the redirects and
 //! the package, not TLS.
-use lamp_skills::package::{self, Entry, MANIFEST, Manifest, SIGNATURE, Store, sha256_hex};
-use lamp_update::fetch::{Channel, Fetch, Stream, get_over};
+use pai_skills::package::{self, Entry, MANIFEST, Manifest, SIGNATURE, Store, sha256_hex};
+use pai_update::fetch::{Channel, Fetch, Stream, get_over};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use std::{
     fs,
@@ -27,7 +27,7 @@ use std::{
 };
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 fn copy(from: &Path, to: &Path) {
@@ -107,8 +107,8 @@ fn skills(dir: &Path) -> PathBuf {
     copy(&skills_root().join("dance"), &skills.join("dance"));
     let state = skills.with_extension("state");
     fs::create_dir_all(&state).unwrap();
-    lamp_skills::keep_names(
-        &state.join(lamp_skills::CAMERA_FILE),
+    pai_skills::keep_names(
+        &state.join(pai_skills::CAMERA_FILE),
         &["desk-tutor".to_owned()].into(),
     )
     .unwrap();
@@ -393,8 +393,7 @@ fn a_package_signed_with_the_store_key_installs_and_is_listed() {
         said.starts_with("installed desk-tutor 1.0.0 (installable) from its package"),
         "{said}"
     );
-    let ours =
-        lamp_update::manifest::fingerprint(channel.public_key().as_ref().try_into().unwrap());
+    let ours = pai_update::manifest::fingerprint(channel.public_key().as_ref().try_into().unwrap());
     assert!(
         said.contains(&format!("signed with the Store's key {ours}")),
         "{said}"
@@ -440,9 +439,7 @@ fn a_package_signed_with_the_store_key_installs_and_is_listed() {
 fn a_package_that_asks_the_camera_installs_only_once_the_owner_said_yes() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera = skills.with_extension("state").join(pai_skills::CAMERA_FILE);
     fs::remove_file(&camera).unwrap();
     let channel = key(1);
     let key_file = key_file(dir.path(), &channel);
@@ -504,14 +501,12 @@ fn a_package_that_asks_the_camera_installs_only_once_the_owner_said_yes() {
 fn a_kit_skills_remove_never_leaves_its_camera_yes_to_a_store_skill_of_its_name() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera = skills.with_extension("state").join(pai_skills::CAMERA_FILE);
     // Desk tutor pushed from the kit, as its install leaves it, and its yes kept.
     let dev = dir.path().join("skills-dev");
     let kit = tutor(&dev);
     fs::write(
-        kit.join(lamp_skills::PUSHED_FROM),
+        kit.join(pai_skills::PUSHED_FROM),
         format!(
             r#"{{"computer":"{}","client":"{}","sha256":"{}","at_unix_ms":0}}"#,
             package::KIT_COMPUTER,
@@ -581,14 +576,12 @@ fn a_kit_skills_remove_never_leaves_its_camera_yes_to_a_store_skill_of_its_name(
 fn a_store_package_never_takes_a_name_the_developer_kit_pushed() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera = skills.with_extension("state").join(pai_skills::CAMERA_FILE);
     // Desk tutor pushed from the kit, as its install leaves it, its yes kept.
     let dev = dir.path().join("skills-dev");
     let kit = tutor(&dev);
     fs::write(
-        kit.join(lamp_skills::PUSHED_FROM),
+        kit.join(pai_skills::PUSHED_FROM),
         format!(
             r#"{{"computer":"{}","client":"{}","sha256":"{}","at_unix_ms":0}}"#,
             package::KIT_COMPUTER,
@@ -658,9 +651,7 @@ fn a_store_package_never_takes_a_name_the_developer_kit_pushed() {
 fn a_store_package_never_replaces_a_skill_of_the_owners_with_its_name() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera = skills.with_extension("state").join(pai_skills::CAMERA_FILE);
     let channel = key(1);
     let key_file = key_file(dir.path(), &channel);
     let bytes = packed(dir.path(), Some(&channel));
@@ -716,9 +707,7 @@ fn a_store_package_never_replaces_a_skill_of_the_owners_with_its_name() {
 fn a_format_2_presence_package_installs_with_no_camera_yes() {
     let dir = tempfile::tempdir().unwrap();
     let skills = skills(dir.path());
-    let camera = skills
-        .with_extension("state")
-        .join(lamp_skills::CAMERA_FILE);
+    let camera = skills.with_extension("state").join(pai_skills::CAMERA_FILE);
     fs::remove_file(&camera).unwrap();
     let source = dir.path().join("src").join("presence");
     fs::create_dir_all(&source).unwrap();
@@ -1183,7 +1172,7 @@ fn only_the_store_key_in_its_file_is_taken_and_a_new_file_rotates_it() {
     let skills = skills(dir.path());
     let (update, old, new) = (key(1), key(2), key(3));
     let fingerprint = |key: &Ed25519KeyPair| {
-        lamp_update::manifest::fingerprint(key.public_key().as_ref().try_into().unwrap())
+        pai_update::manifest::fingerprint(key.public_key().as_ref().try_into().unwrap())
     };
     let store_file = key_file(dir.path(), &old);
     let install_signed = |key: &Ed25519KeyPair, at: &str| {
@@ -1245,7 +1234,7 @@ fn a_builds_key_in_the_skills_folder_wins_and_rotates_and_a_damaged_one_refuses(
         )
     };
     let fingerprint = |key: &Ed25519KeyPair| {
-        lamp_update::manifest::fingerprint(key.public_key().as_ref().try_into().unwrap())
+        pai_update::manifest::fingerprint(key.public_key().as_ref().try_into().unwrap())
     };
     let factory_file = key_file(dir.path(), &factory);
     let build_file = skills.join(package::BUILD_STORE_KEY);
@@ -1324,7 +1313,7 @@ fn a_builds_key_in_the_skills_folder_wins_and_rotates_and_a_damaged_one_refuses(
     // No skill: the loader, the list and the manage helper pass it over.
     fs::write(&build_file, line(&new)).unwrap();
     assert!(
-        lamp_skills::load_each(&skills)
+        pai_skills::load_each(&skills)
             .iter()
             .all(|(folder, _)| !folder.ends_with(package::BUILD_STORE_KEY))
     );

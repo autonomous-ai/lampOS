@@ -1,5 +1,5 @@
 [package]
-name = "lamp-control"
+name = "pai-control"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,15 +16,15 @@ name = "lamp-control"
 path = "src/main.rs"
 
 [dependencies]
-lamp-msgs = { path = "../msgs" }
+pai-msgs = { path = "../msgs" }
 # The parts it routes to: light requests on the bus, the monotonic clock.
-lamp-bus = { path = "../bus" }
-lamp-ipc = { path = "../ipc" }
+pai-bus = { path = "../bus" }
+pai-ipc = { path = "../ipc" }
 # The quiet hours, one definition with lamp-skills (#3924).
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 # `express`: the feelings skill's moves held to the body's own check
-# (`lamp_body::moves`), as lamp-skills holds a skill's.
-lamp-body = { path = "../body" }
+# (`pai_body::moves`), as lamp-skills holds a skill's.
+pai-body = { path = "../body" }
 serde.workspace = true
 serde_json.workspace = true
 # Pairing's proof (HMAC-SHA256), hello's signature (Ed25519) and the nonces,
@@ -52,7 +52,7 @@ rcgen = { version = "0.14", default-features = false, features = ["ring", "crypt
 # A skill run's one-run token (#6304, `task_yes::KeptYes`): its folder hashed
 # and its grants read as lamp-skills and the voice do (`task::folder_sha256`,
 # `load_with`), one definition.
-lamp-skills = { path = "../skills" }
+pai-skills = { path = "../skills" }
 
 [dev-dependencies]
 # The camera's test frames (`camera_topic::synthetic`), pure Rust, as the voice
@@ -62,11 +62,11 @@ jpeg-encoder = "=0.7.1"
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 # `express`'s table is checked against the feelings skill's own `[[do]]` and
 # lamp-skills' light rule (`glow::relative`, a dependency above).
-# `sounds`' checks held to the voice's own (`lamp_voice::say::decode_clip`).
-lamp-voice = { path = "../voice" }
+# `sounds`' checks held to the voice's own (`pai_voice::say::decode_clip`).
+pai-voice = { path = "../voice" }
 # The services' grants (`protocol::SERVICE_CODES`) held to lamp-services'
 # catalog, so a new service can't be missed (#6432).
-lamp-services = { path = "../services" }
+pai-services = { path = "../services" }
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
 [lints]

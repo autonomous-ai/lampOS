@@ -4,8 +4,8 @@
 //! anything is told, and published on `goals/state` for every part to read.
 //! With `--gate-by-rule` only (nothing of it starts with `--gate` alone):
 //! the moment and hello questions obey them.
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{GoalSet, Goals};
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{GoalSet, Goals};
 use std::{
     fs::{self, DirBuilder},
     io,
@@ -138,7 +138,7 @@ fn write_whole(path: &Path, goals: &Goals) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::GoalWindow;
+    use pai_msgs::GoalWindow;
 
     fn folder(name: &str) -> PathBuf {
         let folder =

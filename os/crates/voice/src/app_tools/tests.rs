@@ -1,5 +1,5 @@
 use super::*;
-use lamp_msgs::AppTool;
+use pai_msgs::AppTool;
 use serde_json::json;
 
 /// A test's apps: what runs, the calls told, and the answer each gets.
@@ -98,14 +98,14 @@ fn owners_turn(request: u64, now_ms: u64) -> Vec<String> {
     notes
 }
 
-fn names(tools: &[lamp_gemini::Tool]) -> Vec<String> {
+fn names(tools: &[pai_gemini::Tool]) -> Vec<String> {
     tools.iter().map(|tool| tool.name.clone()).collect()
 }
 
-fn lamps() -> Vec<lamp_gemini::Tool> {
+fn lamps() -> Vec<pai_gemini::Tool> {
     ["set_volume", "use_skill"]
         .iter()
-        .map(|name| lamp_gemini::Tool {
+        .map(|name| pai_gemini::Tool {
             name: (*name).into(),
             description: "the lamp's own".into(),
             parameters: None,
@@ -548,7 +548,7 @@ fn a_calls_id_is_new_after_a_restart() {
         let id = fake.calls.lock().unwrap()[0].call.clone();
         assert_eq!(id, format!("app-{}-4-1", *BOOT_MS));
         assert!(*BOOT_MS > 1_600_000_000_000, "milliseconds since 1970");
-        assert!(lamp_msgs::call_id_ok(&id));
+        assert!(pai_msgs::call_id_ok(&id));
     });
 }
 
@@ -711,7 +711,7 @@ fn a_line_told_to_an_app_as_a_phrase_offers_none_of_its_tools() {
     });
 }
 
-/// The phrase is matched as lamp-control tells it (`lamp_msgs::phrase_in`):
+/// The phrase is matched as lamp-control tells it (`pai_msgs::phrase_in`):
 /// run together or apart, any case, inside a longer line; another app's
 /// phrase, or a line that only nears it, tells no app.
 #[test]

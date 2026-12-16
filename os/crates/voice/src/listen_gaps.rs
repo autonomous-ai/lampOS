@@ -13,7 +13,7 @@
 //! through its zero-only API while speech is owed. So the canceller's
 //! reference and the render's coverage stay exact. The hearing takes
 //! speech in that silence as a person over the lamp
-//! (`lamp_audio::duplex::Hearing::silence_heard`): a gap of zeros alone
+//! (`pai_audio::duplex::Hearing::silence_heard`): a gap of zeros alone
 //! gave the yield nothing to hear.
 //!
 //! A sentence end is read from the PCM: a run of at least [`LOW_RUN_CHUNKS`]
@@ -21,7 +21,7 @@
 //! provider's transcript is not timed against its audio, so it is not used.
 //! Never before [`AFTER_FRAMES`] of a reply; never while a yield is pending
 //! (the mask hands nothing over then anyway).
-use lamp_turn_owner::TurnOwner;
+use pai_turn_owner::TurnOwner;
 use serde_json::{Value, json};
 
 /// Whether the environment turns them on. In a test, this thread's
@@ -47,8 +47,8 @@ pub(crate) fn set_for_test(on: Option<bool>) {
     ON_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// The speaker's frames a second (`lamp_audio::RENDER_RATE`).
-const FRAMES_PER_SECOND: u64 = lamp_audio::RENDER_RATE as u64;
+/// The speaker's frames a second (`pai_audio::RENDER_RATE`).
+const FRAMES_PER_SECOND: u64 = pai_audio::RENDER_RATE as u64;
 
 /// A reply speaks this long, about 2 s, before its first gap: never before
 /// its first words (the first builder on #828).
@@ -234,7 +234,7 @@ impl ListenGaps {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_turn_owner::{
+    use pai_turn_owner::{
         AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, Permission,
     };
 

@@ -8,8 +8,8 @@
 //! at most; a last line says how old only past [`OLD`]. It is written for
 //! the lamp's owner (#1327): parts by the names a person knows, the
 //! kernel's zone names said plainly; `--json` keeps the programs' words.
-use lamp_bus::Bus;
-use lamp_msgs::{BoardState, Health, Invalid, Level};
+use pai_bus::Bus;
+use pai_msgs::{BoardState, Health, Invalid, Level};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
     fmt::Write,
@@ -250,7 +250,7 @@ pub fn text(look: &Look, root: &Path) -> String {
         Some(Kept { value: health, .. }) => {
             // Worst first, as `lamp-health` sent them, and within a level by
             // the name shown, so the owner finds a part where it should be.
-            let mut items: Vec<&lamp_msgs::HealthItem> = health.items.iter().collect();
+            let mut items: Vec<&pai_msgs::HealthItem> = health.items.iter().collect();
             items.sort_by(|a, b| {
                 b.level
                     .rank()
@@ -261,7 +261,7 @@ pub fn text(look: &Look, root: &Path) -> String {
             // A voice waiting with its microphones off says why, and a well
             // lamp says it first: muted is not quiet (#1371).
             let off = health.items.iter().find(|item| {
-                item.name == "voice" && item.message.starts_with(lamp_msgs::MICROPHONES_OFF)
+                item.name == "voice" && item.message.starts_with(pai_msgs::MICROPHONES_OFF)
             });
             let _ = match health.level {
                 Level::Ok => match off {
@@ -351,7 +351,7 @@ pub const OLD: Duration = Duration::from_secs(10);
 /// parts of one level (the reviewer on #1327: `serve` breaks a tie by the
 /// program's name, the screen by the name shown). A part that never
 /// reported is said "not running", as the list says.
-fn said(health: &Health, first: Option<&lamp_msgs::HealthItem>) -> String {
+fn said(health: &Health, first: Option<&pai_msgs::HealthItem>) -> String {
     if let Some(item) = first.filter(|item| item.level == health.level && !item.message.is_empty())
     {
         return format!("{}: {}", known_as(&item.name), zones_said(&item.message));
@@ -417,7 +417,7 @@ fn zone_said(zone: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::HealthItem;
+    use pai_msgs::HealthItem;
 
     fn item(level: Level, name: &str, message: &str, age_ms: u64) -> HealthItem {
         HealthItem {

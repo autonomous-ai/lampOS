@@ -5,7 +5,7 @@
 //! is not a normal endpoint. (Provisional field names until the coordinator
 //! publishes its frozen cue schema.)
 use crate::common;
-use lamp_voice_eval::{
+use pai_voice_eval::{
     evaluate::{self, AnswerOutcome, FindingKind},
     events::{EventKind, PROVIDER_FAILED, parse_cue, parse_trace},
     import::{ImportOptions, import_trace},
@@ -38,7 +38,7 @@ fn score(trace_body: Vec<Value>) -> evaluate::AttemptScore {
     )
     .unwrap();
     let run = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&run).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&run).unwrap();
     let record = import_trace(
         &plan,
         &catalog,
@@ -255,7 +255,7 @@ fn provider_session_and_outcome_survive_trace_parsing_bounded() {
         "playback_gaps":0,"provider_session":3,
         "provider_outcome":{"stage":"submission","reason":"disconnected","local_not_submitted":true},
         "unrelated":"dropped"});
-    let event = lamp_voice_eval::events::from_trace(&record).unwrap();
+    let event = pai_voice_eval::events::from_trace(&record).unwrap();
     let detail = event.provider_detail.unwrap();
     assert_eq!(detail["provider_session"], 3);
     assert_eq!(detail["provider_outcome"]["local_not_submitted"], true);
@@ -263,6 +263,6 @@ fn provider_session_and_outcome_survive_trace_parsing_bounded() {
     // Oversized provider evidence is replaced by its size, not truncated text.
     let huge = json!({"kind":"input_discarded_endpoint","turn":1,"at_us":5,
         "provider_outcome":{"reason":"x".repeat(5000)}});
-    let event = lamp_voice_eval::events::from_trace(&huge).unwrap();
+    let event = pai_voice_eval::events::from_trace(&huge).unwrap();
     assert_eq!(event.provider_detail.unwrap()["truncated"], true);
 }

@@ -4,7 +4,7 @@
 //! that names the ask (`Decision::ask`). Names, counts and times only: no
 //! words of what would be said, no picture, no face.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// What a skill would do, as the policy judges it.

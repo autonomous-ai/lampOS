@@ -250,7 +250,7 @@ impl Definition {
             // A verified hardware location is at most 160 Unicode characters.
             if *step == Step::Privacy
                 && [&words.first, &words.reoffer].iter().any(|line| {
-                    line.len() - "{location}".len() + 160 * 4 > lamp_gemini::wire::MAX_NOTE_BYTES
+                    line.len() - "{location}".len() + 160 * 4 > pai_gemini::wire::MAX_NOTE_BYTES
                 })
             {
                 return Err("[onboarding] privacy words plus the location exceed one note".into());
@@ -363,7 +363,7 @@ impl Definition {
         // Name recognition has no byte limit. Refuse an overlong confirmation
         // rather than truncate the name or send a note the provider cannot take.
         let size = self.words.who_confirm.len() - "{name}".len() + name.len();
-        (size <= lamp_gemini::wire::MAX_NOTE_BYTES)
+        (size <= pai_gemini::wire::MAX_NOTE_BYTES)
             .then(|| fill(&self.words.who_confirm, &[("name", name)]))
     }
 }
@@ -428,7 +428,8 @@ pub fn read_installed(dir: &Path) -> Result<Definition, String> {
 /// steps' declared order), so each stays tested while out of the walk.
 #[cfg(test)]
 pub(crate) fn fixture() -> std::sync::Arc<Definition> {
-    let mut definition = parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap();
+    let mut definition =
+        parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap();
     definition.order = Step::IDS
         .iter()
         .filter_map(|name| Step::named(name))

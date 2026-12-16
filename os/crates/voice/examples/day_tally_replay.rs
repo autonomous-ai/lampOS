@@ -2,12 +2,12 @@
 //! (#7664): what the day tally (`day_tally`) would have counted of that day's
 //! chat answers, from `journalctl -u lamp-voice -o short-iso` pulls saved
 //! on another machine, or from a lamp-side token TSV (`--tsv`). Read only;
-//! numbers and no words ([`lamp_voice::day_tally::replay`]).
+//! numbers and no words ([`pai_voice::day_tally::replay`]).
 //!
 //! ```text
-//! cargo run --release -p lamp-voice --example day_tally_replay -- \
+//! cargo run --release -p pai-voice --example day_tally_replay -- \
 //!     --utc-day 2026-11-18 PULL...
-//! cargo run --release -p lamp-voice --example day_tally_replay -- \
+//! cargo run --release -p pai-voice --example day_tally_replay -- \
 //!     --utc-day 2026-11-19 [--from 2026-11-19T08:30:00+07:00] --tsv PATH
 //! ```
 //!
@@ -15,7 +15,7 @@
 //! then the same counts as JSON, in `tally.json`'s form. With `--from`, the
 //! lamp-side window's start, the first line says which part of the day is
 //! covered; a TSV's refused rows are named by line number.
-use lamp_voice::day_tally::{replay, told};
+use pai_voice::day_tally::{replay, told};
 
 const USAGE: &str = "usage: day_tally_replay --utc-day YYYY-MM-DD [--from RFC3339] \
                      (--tsv PATH | PULL...)";

@@ -5,11 +5,11 @@
 //! own answer from the real lamp (`Real`, on a lamp of files, a stand-in
 //! `lamp-actions` and a bus with the ring's light on it), in V1's envelope,
 //! through JSON as the broker carries it.
-use lamp_bus::Bus;
-use lamp_cloud::answer::answer;
-use lamp_cloud::lamp::{Places, Real, Ring, Shutdown, Texts, Wifi};
-use lamp_cloud::wire::Identity;
-use lamp_msgs::{Light, LightRequest};
+use pai_bus::Bus;
+use pai_cloud::answer::answer;
+use pai_cloud::lamp::{Places, Real, Ring, Shutdown, Texts, Wifi};
+use pai_cloud::wire::Identity;
+use pai_msgs::{Light, LightRequest};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
@@ -173,20 +173,20 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
         .publish_json(1, &Light::new(true, "warm", 1).unwrap())
         .unwrap();
     // The switch on, with a state folder (#5812); no other test here reads it.
-    lamp_cloud::onboarding_done::switch(Some(root.join(lamp_cloud::onboarding_done::FILE)));
+    pai_cloud::onboarding_done::switch(Some(root.join(pai_cloud::onboarding_done::FILE)));
     // And the update's events' switch (#6284).
-    lamp_cloud::update_events::switch(Some(root.join(lamp_cloud::update_events::FILE)));
+    pai_cloud::update_events::switch(Some(root.join(pai_cloud::update_events::FILE)));
     // The voice's heartbeat, its walk ended (#5812).
     let mut walk = ring
         .publisher_declared(
-            lamp_msgs::OnboardingPending::TOPIC,
-            &lamp_msgs::OnboardingPending::declaration(),
+            pai_msgs::OnboardingPending::TOPIC,
+            &pai_msgs::OnboardingPending::declaration(),
             "voice",
         )
         .unwrap();
     walk.publish_json(
-        lamp_ipc::monotonic_us(),
-        &lamp_msgs::OnboardingPending {
+        pai_ipc::monotonic_us(),
+        &pai_msgs::OnboardingPending {
             done_at_unix_ms: Some(1_762_675_200_000),
             ..Default::default()
         },
@@ -320,7 +320,7 @@ fn the_faces_page_reads_names_and_removes_one() {
         skills: None,
         changes: None,
         photos: None,
-        faces: Some(lamp_cloud::faces::Eyes {
+        faces: Some(pai_cloud::faces::Eyes {
             socket,
             memory: None,
         }),
@@ -435,14 +435,14 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
     let root = PathBuf::from(format!("/tmp/lcs-{}", std::process::id()));
     let places = lamp(&root);
     let socket = root.join("schedule.sock");
-    let sample = lamp_schedule::time::ClockSample {
+    let sample = pai_schedule::time::ClockSample {
         unix_ms: 1_791_964_800_000,
         boot_ms: 0,
         boot_id: "cloud-fixture".into(),
         wall_trusted: true,
     };
-    let resolved = lamp_schedule::time::resolve(
-        &lamp_schedule::time::When::After { seconds: 600 },
+    let resolved = pai_schedule::time::resolve(
+        &pai_schedule::time::When::After { seconds: 600 },
         &sample,
         "Etc/UTC",
     )
@@ -488,7 +488,7 @@ fn schedule_list_and_cancel_answer_with_the_switch_and_are_not_here_without() {
         changes: None,
         photos: None,
         faces: None,
-        schedule: Some(lamp_actions::schedule::Adapter::new(socket.clone()).unwrap()),
+        schedule: Some(pai_actions::schedule::Adapter::new(socket.clone()).unwrap()),
         update_page: false,
         update_checks: Default::default(),
         restart: None,
@@ -613,11 +613,11 @@ fn face_remove_entirely_cancels_the_persons_reminders() {
         skills: None,
         changes: None,
         photos: None,
-        faces: Some(lamp_cloud::faces::Eyes {
+        faces: Some(pai_cloud::faces::Eyes {
             socket: who,
             memory: None,
         }),
-        schedule: Some(lamp_actions::schedule::Adapter::new(socket.clone()).unwrap()),
+        schedule: Some(pai_actions::schedule::Adapter::new(socket.clone()).unwrap()),
         update_page: false,
         update_checks: Default::default(),
         restart: None,
@@ -722,20 +722,20 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
     let update = Bus::new(&bus_root).unwrap();
     let mut says = update
         .publisher_declared(
-            lamp_msgs::UpdateStatus::TOPIC,
-            &lamp_msgs::UpdateStatus::declaration(),
+            pai_msgs::UpdateStatus::TOPIC,
+            &pai_msgs::UpdateStatus::declaration(),
             "update",
         )
         .unwrap();
     says.publish_json(
         0,
-        &lamp_msgs::UpdateStatus {
-            running: Some(lamp_msgs::UpdateBuild {
+        &pai_msgs::UpdateStatus {
+            running: Some(pai_msgs::UpdateBuild {
                 sequence: 3309,
                 commit: "4a39f0412".into(),
             }),
             now: "fetching".into(),
-            last: Some(lamp_msgs::UpdateResult {
+            last: Some(pai_msgs::UpdateResult {
                 outcome: "up-to-date".into(),
                 sequence: Some(3309),
                 at_unix_ms: 1_760_950_000_000,
@@ -744,10 +744,10 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
             }),
             harness: None,
             // #5473: the round under way, for the Software update screen.
-            round: Some(lamp_msgs::UpdateRound {
+            round: Some(pai_msgs::UpdateRound {
                 started_at_unix_ms: 1_762_440_000_000,
                 step_started_at_unix_ms: 1_762_440_004_000,
-                target: Some(lamp_msgs::UpdateBuild {
+                target: Some(pai_msgs::UpdateBuild {
                     sequence: 3310,
                     commit: "5b40a1523".into(),
                 }),
@@ -804,8 +804,8 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
     };
     let running = asked(&mut real);
     assert_eq!(running["status"], "failure", "{running}");
-    assert_eq!(running["error"], lamp_cloud::update::RUNNING);
-    let idle = lamp_msgs::UpdateStatus {
+    assert_eq!(running["error"], pai_cloud::update::RUNNING);
+    let idle = pai_msgs::UpdateStatus {
         running: None,
         now: "idle".into(),
         last: None,
@@ -823,14 +823,14 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
     let nobody = asked(&mut real);
     assert_eq!(
         nobody["error"],
-        lamp_cloud::update::NOT_LISTENING,
+        pai_cloud::update::NOT_LISTENING,
         "{nobody}"
     );
     let mut serve = update
         .subscribe_typed(
-            lamp_msgs::UpdateCheck::TOPIC,
+            pai_msgs::UpdateCheck::TOPIC,
             "update",
-            lamp_msgs::UpdateCheck::TYPE,
+            pai_msgs::UpdateCheck::TYPE,
         )
         .unwrap();
     std::thread::sleep(std::time::Duration::from_millis(250));
@@ -845,7 +845,7 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
             .is_some()
     );
     let again = asked(&mut real);
-    assert_eq!(again["error"], lamp_cloud::update::TOO_SOON, "{again}");
+    assert_eq!(again["error"], pai_cloud::update::TOO_SOON, "{again}");
 
     // #5197: no `harness` until lamp-update says one; then the app reads it
     // as the contract has it, and one lamp-update could not say is left out.
@@ -853,14 +853,14 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
         replied(&mut real)["data"].get("harness").is_none(),
         "no harness unless said"
     );
-    let failed = lamp_msgs::HarnessInstall {
+    let failed = pai_msgs::HarnessInstall {
         revision: 4,
         pinned: Some(true),
-        ..lamp_msgs::HarnessInstall::new("failed", Some("pin_mismatch"), 1_762_230_000_000)
+        ..pai_msgs::HarnessInstall::new("failed", Some("pin_mismatch"), 1_762_230_000_000)
     };
     says.publish_json(
         0,
-        &lamp_msgs::UpdateStatus {
+        &pai_msgs::UpdateStatus {
             harness: Some(failed),
             ..idle.clone()
         },
@@ -881,10 +881,10 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
     );
     says.publish_json(
         0,
-        &lamp_msgs::UpdateStatus {
-            harness: Some(lamp_msgs::HarnessInstall {
+        &pai_msgs::UpdateStatus {
+            harness: Some(pai_msgs::HarnessInstall {
                 message: "curl: /var/lib/x".into(),
-                ..lamp_msgs::HarnessInstall::new("failed", Some("installer"), 1)
+                ..pai_msgs::HarnessInstall::new("failed", Some("installer"), 1)
             }),
             ..idle.clone()
         },
@@ -899,9 +899,9 @@ fn the_software_update_is_answered_from_lamp_updates_status() {
     for (now, step) in [("fetching", 1), ("idle", 9)] {
         says.publish_json(
             0,
-            &lamp_msgs::UpdateStatus {
+            &pai_msgs::UpdateStatus {
                 now: now.into(),
-                round: Some(lamp_msgs::UpdateRound {
+                round: Some(pai_msgs::UpdateRound {
                     started_at_unix_ms: 5,
                     step_started_at_unix_ms: step,
                     target: None,
@@ -949,7 +949,7 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
         faces: None,
         schedule: None,
         update_page: true,
-        update_checks: lamp_cloud::update::Checks::with_engines(true),
+        update_checks: pai_cloud::update::Checks::with_engines(true),
         restart: None,
         make_skill: None,
         share: None,
@@ -981,12 +981,12 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
     let update = Bus::new(&bus_root).unwrap();
     let mut says = update
         .publisher_declared(
-            lamp_msgs::UpdateStatus::TOPIC,
-            &lamp_msgs::UpdateStatus::declaration(),
+            pai_msgs::UpdateStatus::TOPIC,
+            &pai_msgs::UpdateStatus::declaration(),
             "update",
         )
         .unwrap();
-    let with = |state: &str, version: Option<&str>, reason: Option<&str>| lamp_msgs::UpdateStatus {
+    let with = |state: &str, version: Option<&str>, reason: Option<&str>| pai_msgs::UpdateStatus {
         running: None,
         now: "idle".into(),
         last: None,
@@ -995,7 +995,7 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
         refused: None,
         engines: Some(std::collections::BTreeMap::from([(
             "hermes".to_owned(),
-            lamp_msgs::EngineInstall {
+            pai_msgs::EngineInstall {
                 state: state.into(),
                 version: version.map(str::to_owned),
                 reason: reason.map(str::to_owned),
@@ -1020,14 +1020,14 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
     }
     let refused = sent(&mut real, "engines.install", json!({"engine": "hermes"}));
     assert_eq!(refused["status"], "failure", "{refused}");
-    assert_eq!(refused["error"], lamp_cloud::update::NOT_MISSING);
+    assert_eq!(refused["error"], pai_cloud::update::NOT_MISSING);
     // #6492: the default agent, an empty name refused before lamp-tasks is
     // asked; the reply the app reads carries the refusal's code.
     let unknown = sent(&mut real, "engines.default", json!({"engine": ""}));
     assert_eq!(unknown["status"], "failure", "{unknown}");
     assert_eq!(
         unknown["error"],
-        lamp_cloud::engine_default::ENGINE_UNKNOWN,
+        pai_cloud::engine_default::ENGINE_UNKNOWN,
         "{unknown}"
     );
 
@@ -1041,9 +1041,9 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
     );
     let mut serve = update
         .subscribe_typed(
-            lamp_msgs::EngineInstallAsk::TOPIC,
+            pai_msgs::EngineInstallAsk::TOPIC,
             "update",
-            lamp_msgs::EngineInstallAsk::TYPE,
+            pai_msgs::EngineInstallAsk::TYPE,
         )
         .unwrap();
     std::thread::sleep(std::time::Duration::from_millis(250));
@@ -1055,11 +1055,11 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
         .unwrap()
         .expect("one ask on the bus");
     assert_eq!(
-        heard.parse::<lamp_msgs::EngineInstallAsk>().unwrap().engine,
+        heard.parse::<pai_msgs::EngineInstallAsk>().unwrap().engine,
         "hermes"
     );
     let again = sent(&mut real, "engines.install", json!({"engine": "hermes"}));
-    assert_eq!(again["error"], lamp_cloud::update::TOO_SOON, "{again}");
+    assert_eq!(again["error"], pai_cloud::update::TOO_SOON, "{again}");
 
     // Without the agents' switch: no `engines`, and the kind is not here.
     real.update_checks = Default::default();
@@ -1071,7 +1071,7 @@ fn the_lamps_agents_are_answered_and_a_missing_one_installed() {
 }
 
 /// A stand-in for setup's change helper on its socket: each request
-/// answered by the helper's own [`lamp_setup::change::power`] against a
+/// answered by the helper's own [`pai_setup::change::power`] against a
 /// lamp-update lock in `root`, held by an update or not, in turn; the lines
 /// it was sent are handed back. Nothing is acted on.
 fn helper(
@@ -1080,7 +1080,7 @@ fn helper(
     installing: Vec<bool>,
 ) -> std::thread::JoinHandle<Vec<String>> {
     let listener = UnixListener::bind(socket).unwrap();
-    let records = lamp_update::records::Records::new(root.join("update"));
+    let records = pai_update::records::Records::new(root.join("update"));
     std::thread::spawn(move || {
         let mut asked = Vec::new();
         for installing in installing {
@@ -1090,7 +1090,7 @@ fn helper(
                 .read_line(&mut line)
                 .unwrap();
             let update = installing.then(|| records.lock().unwrap());
-            let (_, reply, _) = lamp_setup::change::power(&line, true, &records).unwrap();
+            let (_, reply, _) = pai_setup::change::power(&line, true, &records).unwrap();
             drop(update);
             stream.write_all(format!("{reply}\n").as_bytes()).unwrap();
             asked.push(line.trim().to_owned());
@@ -1161,12 +1161,12 @@ fn a_restart_from_the_app_is_the_helpers_answered_first_and_refused_under_an_upd
     let reply = said(&mut real);
     assert_eq!(reply["status"], "failure", "{reply}");
     assert!(
-        reply.to_string().contains(lamp_keeper::restart::INSTALLING),
+        reply.to_string().contains(pai_keeper::restart::INSTALLING),
         "{reply}"
     );
     assert_eq!(
         serving.join().unwrap(),
-        [lamp_keeper::restart::REQUEST, lamp_keeper::restart::REQUEST]
+        [pai_keeper::restart::REQUEST, pai_keeper::restart::REQUEST]
     );
     // Off: no helper asked.
     real.restart = None;
@@ -1251,7 +1251,7 @@ fn a_shutdown_from_the_app_is_the_helpers_answered_once_and_refused_under_an_upd
     let reply = said(&mut real, &Value::Null);
     assert_eq!(reply["status"], "failure", "{reply}");
     assert!(
-        reply.to_string().contains(lamp_keeper::restart::INSTALLING),
+        reply.to_string().contains(pai_keeper::restart::INSTALLING),
         "{reply}"
     );
     let reply = said(&mut real, &Value::Null);
@@ -1271,12 +1271,12 @@ fn a_shutdown_from_the_app_is_the_helpers_answered_once_and_refused_under_an_upd
     let reply = said(&mut real, &Value::Null);
     assert_eq!(reply["status"], "failure", "{reply}");
     assert!(
-        reply.to_string().contains(lamp_keeper::restart::INSTALLING),
+        reply.to_string().contains(pai_keeper::restart::INSTALLING),
         "{reply}"
     );
     assert_eq!(
         serving.join().unwrap(),
-        [lamp_keeper::restart::SHUTDOWN_REQUEST; 3]
+        [pai_keeper::restart::SHUTDOWN_REQUEST; 3]
     );
     let _ = std::fs::remove_dir_all(root);
 }
@@ -1288,7 +1288,7 @@ fn a_shutdown_from_the_app_is_the_helpers_answered_once_and_refused_under_an_upd
 /// sleep's reason still reads as `sleep`.
 #[test]
 fn mic_get_says_who_muted_the_lamp_only_while_muted() {
-    use lamp_msgs::{MuteReason, MutedBy, VoiceMute};
+    use pai_msgs::{MuteReason, MutedBy, VoiceMute};
     let root = PathBuf::from(format!("/tmp/lcm-{}", std::process::id()));
     let places = lamp(&root);
     let bus_root = root.join("bus");
@@ -1400,7 +1400,7 @@ fn mic_get_says_who_muted_the_lamp_only_while_muted() {
 /// Service login state stays off the app's status messages.
 #[test]
 fn system_info_and_health_omit_account_even_while_the_bus_reports_sign_out() {
-    use lamp_msgs::{AccountState, Health};
+    use pai_msgs::{AccountState, Health};
     let root = tempfile::tempdir().unwrap();
     let places = lamp(&root.path().to_path_buf());
     let bus_root = root.path().join("bus");
@@ -1459,12 +1459,12 @@ fn system_info_and_health_omit_account_even_while_the_bus_reports_sign_out() {
         .publisher_declared(AccountState::TOPIC, &AccountState::declaration(), "cloud")
         .unwrap();
     state
-        .publish_json(lamp_ipc::monotonic_us(), &AccountState::default())
+        .publish_json(pai_ipc::monotonic_us(), &AccountState::default())
         .unwrap();
     assert!(said(&mut real, "system.info").get("account").is_none());
     state
         .publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &AccountState {
                 signed_out: true,
                 for_s: 3,
@@ -1480,7 +1480,7 @@ fn system_info_and_health_omit_account_even_while_the_bus_reports_sign_out() {
 /// app's page that lists every part.
 #[test]
 fn health_passes_every_part_and_the_missing_ones_through() {
-    use lamp_msgs::{Health, HealthItem, Level};
+    use pai_msgs::{Health, HealthItem, Level};
     let root = tempfile::tempdir().unwrap();
     let places = lamp(&root.path().to_path_buf());
     let bus_root = root.path().join("bus");
@@ -1490,7 +1490,7 @@ fn health_passes_every_part_and_the_missing_ones_through() {
         .unwrap();
     health
         .publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &Health {
                 level: Level::Error,
                 message: "body: yaw is hot".into(),

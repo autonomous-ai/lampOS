@@ -2,7 +2,7 @@
 //! The timed boundary includes engine construction, JSONL parsing, injected
 //! planning and output serialization to a sink. No transport, sleeping, sound
 //! or physical movement is timed. Intentional stale-frame refusals are checked.
-use lamp_expression::{Catalogue, Engine, replay};
+use pai_expression::{Catalogue, Engine, replay};
 use std::{io, time::Instant};
 
 struct Scenario {

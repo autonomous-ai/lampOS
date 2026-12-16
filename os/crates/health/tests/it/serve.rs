@@ -3,13 +3,13 @@
 //! reads what the loop publishes and says about itself.
 use crate::tree;
 
-use lamp_bus::{Bus, Kind, Message, Publisher, Subscriber};
-use lamp_health::{
+use pai_bus::{Bus, Kind, Message, Publisher, Subscriber};
+use pai_health::{
     board::{Reading, Unread, Zone},
     parts::same_but_for_ages,
     serve::{self, Note, Options, Times, Totals},
 };
-use lamp_msgs::{
+use pai_msgs::{
     BoardHeat, BoardState, Diagnostic, Health, HealthItem, HeatLevel, Level, Occasion, PartResult,
     SelfTest, Verdict,
 };
@@ -135,7 +135,7 @@ impl Rig {
         reader: Option<Reader>,
         before: impl FnOnce(&Self),
     ) -> Self {
-        Self::leased(name, lamp_bus::DEFAULT_LEASE, change, reader, before)
+        Self::leased(name, pai_bus::DEFAULT_LEASE, change, reader, before)
     }
 
     /// As `with`, on a bus whose publishers are taken for gone after
@@ -543,7 +543,7 @@ fn the_boards_numbers_are_read_from_its_files_and_published() {
     );
     // The level the machine's disk allows the board: ok unless it is
     // nearly full.
-    let disk_is_fine = state.disk_free >= lamp_health::board::DISK_FREE_WARN;
+    let disk_is_fine = state.disk_free >= pai_health::board::DISK_FREE_WARN;
 
     // The board's own report, as any subscriber of `diagnostics` has it.
     let mut reports = rig
@@ -711,7 +711,7 @@ fn the_boards_heat_is_published_with_each_reading_and_a_change_is_said_once() {
         // Stamped on the boot clock readers age it by (Twelve's HOLD on
         // #7927), not on lamp-health's own start: else a lamp-health
         // started more than 15 s after boot reads as expired, so ok.
-        let now = lamp_bus::monotonic_us();
+        let now = pai_bus::monotonic_us();
         assert!(
             message.header.at_us <= now && now - message.header.at_us < 5_000_000,
             "at_us {} against the boot clock's {now}",
@@ -739,7 +739,7 @@ fn the_boards_heat_is_published_with_each_reading_and_a_change_is_said_once() {
     // Held back to cool: hot at the next reading, and said once.
     rig.board_is(|board| {
         board.cpufreq_cooling = true;
-        board.cpu_caps = vec![lamp_health::board::CpuCap {
+        board.cpu_caps = vec![pai_health::board::CpuCap {
             policy: "policy0".into(),
             max_khz: 1_608_000,
             hardware_khz: 1_800_000,
@@ -1148,20 +1148,14 @@ fn lamp_online_follows_the_voice_link_only_when_asked() {
     quiet.health_where("the voice is in", |health| {
         level_of(health, "voice").is_some()
     });
-    assert!(
-        quiet
-            .bus
-            .latest(lamp_msgs::Online::TOPIC)
-            .unwrap()
-            .is_none()
-    );
+    assert!(quiet.bus.latest(pai_msgs::Online::TOPIC).unwrap().is_none());
     quiet.stop();
     // On: the voice's link, as it says it.
     let mut rig = Rig::with("offline-on", |options| options.online = true, None, |_| {});
     let mut voice = rig.part("voice");
     let mut online = rig
         .bus
-        .subscribe_typed(lamp_msgs::Online::TOPIC, "test", lamp_msgs::Online::TYPE)
+        .subscribe_typed(pai_msgs::Online::TOPIC, "test", pai_msgs::Online::TYPE)
         .unwrap();
     for (link, wanted) in [("ready", Some(true)), ("down", Some(false))] {
         let sent = voice
@@ -1179,7 +1173,7 @@ fn lamp_online_follows_the_voice_link_only_when_asked() {
             let Some(message) = online.recv(ms(50)).unwrap() else {
                 continue;
             };
-            let said = message.parse::<lamp_msgs::Online>().unwrap();
+            let said = message.parse::<pai_msgs::Online>().unwrap();
             if said.online == wanted {
                 assert!(said.check().is_ok());
                 assert_eq!(said.from, "voice");
@@ -1340,7 +1334,7 @@ fn link_then_online(
         let Some(message) = online.recv(ms(50)).unwrap() else {
             continue;
         };
-        let said = message.parse::<lamp_msgs::Online>().unwrap();
+        let said = message.parse::<pai_msgs::Online>().unwrap();
         if said.online == wanted && said.from == from {
             assert!(said.check().is_ok());
             return;
@@ -1366,7 +1360,7 @@ fn lamp_online_probes_between_conversations_and_during_outages() {
     let mut voice = rig.part("voice");
     let mut online = rig
         .bus
-        .subscribe_typed(lamp_msgs::Online::TOPIC, "test", lamp_msgs::Online::TYPE)
+        .subscribe_typed(pai_msgs::Online::TOPIC, "test", pai_msgs::Online::TYPE)
         .unwrap();
     // A ready voice link still gets a real probe between conversations.
     link_then_online(&mut voice, &mut online, "ready", Some(true), "voice");
@@ -1400,7 +1394,7 @@ fn lamp_online_probes_between_conversations_and_during_outages() {
     let mut voice = rig.part("voice");
     let mut online = rig
         .bus
-        .subscribe_typed(lamp_msgs::Online::TOPIC, "test", lamp_msgs::Online::TYPE)
+        .subscribe_typed(pai_msgs::Online::TOPIC, "test", pai_msgs::Online::TYPE)
         .unwrap();
     link_then_online(&mut voice, &mut online, "down", Some(false), "reach");
     rig.stop();
@@ -1425,7 +1419,7 @@ fn with_the_idle_probe_no_internet_is_offline_with_the_link_ready() {
     let mut voice = rig.part("voice");
     let mut online = rig
         .bus
-        .subscribe_typed(lamp_msgs::Online::TOPIC, "test", lamp_msgs::Online::TYPE)
+        .subscribe_typed(pai_msgs::Online::TOPIC, "test", pai_msgs::Online::TYPE)
         .unwrap();
     link_then_online(&mut voice, &mut online, "ready", Some(false), "reach");
     rig.stop();
@@ -1444,7 +1438,7 @@ fn with_the_idle_probe_no_internet_is_offline_with_the_link_ready() {
     let mut voice = rig.part("voice");
     let mut online = rig
         .bus
-        .subscribe_typed(lamp_msgs::Online::TOPIC, "test", lamp_msgs::Online::TYPE)
+        .subscribe_typed(pai_msgs::Online::TOPIC, "test", pai_msgs::Online::TYPE)
         .unwrap();
     link_then_online(&mut voice, &mut online, "ready", Some(true), "voice");
     rig.stop();

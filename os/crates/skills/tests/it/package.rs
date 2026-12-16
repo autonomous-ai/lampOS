@@ -1,7 +1,7 @@
 //! Core and installable skills (`docs/skills.md`): the package the Skills
 //! Store will carry, checked file by file, and an installable skill put on,
 //! replaced and taken off a skills folder, a core one never.
-use lamp_skills::{
+use pai_skills::{
     SkillKind, load,
     package::{self, Entry, MANIFEST, Manifest, SIGNATURE, read_folder, read_package, sha256_hex},
 };
@@ -12,7 +12,7 @@ use std::{
 };
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 fn copy(from: &Path, to: &Path) {
@@ -665,8 +665,8 @@ fn a_disabled_core_stays_in_inventory_and_cannot_be_packaged_replaced_or_removed
         ["bedtime-morning", "core", "1.0.0", "disabled;"]
     );
     assert!(listed.ends_with("The skills here give the model no function.\n"));
-    assert_eq!(lamp_skills::load_each(&skills).len(), 1);
-    let (live, errors) = lamp_skills::load_all(&skills);
+    assert_eq!(pai_skills::load_each(&skills).len(), 1);
+    let (live, errors) = pai_skills::load_all(&skills);
     assert!(live.is_empty());
     assert!(errors.is_empty());
     let replacement = copied(
@@ -731,7 +731,7 @@ fn a_disabled_installable_reserves_its_tool_but_adds_no_live_function() {
             .any(|line| line.starts_with("desk-tutor ") && line.contains("disabled;"))
     );
     assert!(listed.ends_with("The skills here give the model no function.\n"));
-    let (live, errors) = lamp_skills::load_all(&skills);
+    let (live, errors) = pai_skills::load_all(&skills);
     assert!(live.is_empty());
     assert!(errors.is_empty());
 
@@ -1284,7 +1284,7 @@ fn a_skill_its_remover_cannot_delete_is_refused_with_nothing_moved() {
     assert!(why.starts_with("not removed: desk-tutor: "), "{why}");
     assert_eq!(left(&skills), ["desk-tutor"]);
     assert_eq!(fs::read(stuck.join("kept")).unwrap(), b"x");
-    lamp_skills::load(&skill).unwrap();
+    pai_skills::load(&skill).unwrap();
     // Deletable again, it is removed and nothing is left.
     fs::set_permissions(&stuck, fs::Permissions::from_mode(0o755)).unwrap();
     package::remove(&skills, None, "desk-tutor").unwrap();
@@ -1411,8 +1411,8 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
             ok,
         )
     };
-    let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut running = lamp_skills::Engine::new(loaded, true);
+    let (loaded, _) = pai_skills::load_all(&skills);
+    let mut running = pai_skills::Engine::new(loaded, true);
     running.keep_off_in(&state).unwrap();
 
     let (answer, ok) = ask("{\"off\": \"desk-tutor\"}\n");
@@ -1424,8 +1424,8 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
     );
     assert!(running.reread_off());
     assert!(running.stopped("desk-tutor", 0));
-    let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut started = lamp_skills::Engine::new(loaded, true);
+    let (loaded, _) = pai_skills::load_all(&skills);
+    let mut started = pai_skills::Engine::new(loaded, true);
     assert_eq!(started.keep_off_in(&state).unwrap(), ["desk-tutor"]);
 
     let (answer, ok) = ask("{\"on\": \"desk-tutor\"}\n");
@@ -1462,7 +1462,7 @@ fn a_skill_turned_off_runs_nothing_through_its_function() {
     fs::create_dir_all(&state).unwrap();
     tutor(&skills, "1.0.0");
     copy(&skills_root().join("dance"), &skills.join("dance"));
-    lamp_skills::keep_names(&state.join("off"), &["dance".to_owned()].into()).unwrap();
+    pai_skills::keep_names(&state.join("off"), &["dance".to_owned()].into()).unwrap();
     let ask = |line: &str| {
         let mut answer = Vec::new();
         package::asked(
@@ -1477,33 +1477,33 @@ fn a_skill_turned_off_runs_nothing_through_its_function() {
         )
         .unwrap()
     };
-    let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut running = lamp_skills::Engine::new(loaded, true);
+    let (loaded, _) = pai_skills::load_all(&skills);
+    let mut running = pai_skills::Engine::new(loaded, true);
     running.keep_off_in(&state).unwrap();
     let on = running.tool("check_my_work", &serde_json::json!({}), 0);
-    assert_ne!(on.err().as_deref(), Some(lamp_skills::TOOL_TURNED_OFF));
+    assert_ne!(on.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
     // The lamp's own Dance, in `off`, still dances when asked.
     let core = running.tool("dance", &serde_json::json!({}), 0);
-    assert_ne!(core.err().as_deref(), Some(lamp_skills::TOOL_TURNED_OFF));
+    assert_ne!(core.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
 
     assert!(ask("{\"off\": \"desk-tutor\"}\n"));
     // The running program's read of the `off` file, within 2 s.
     assert!(running.reread_off());
     let off = running.tool("check_my_work", &serde_json::json!({}), 0);
-    assert_eq!(off.err().as_deref(), Some(lamp_skills::TOOL_TURNED_OFF));
+    assert_eq!(off.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
     // Turned back on only by the call, never said on without it (#7562's
     // row at 03:2x: "back on" was said with no call).
-    assert!(lamp_skills::TOOL_TURNED_OFF.contains("calling make_skill with turn_on"));
-    assert!(lamp_skills::TOOL_TURNED_OFF.contains("never say it is on or back on unless"));
+    assert!(pai_skills::TOOL_TURNED_OFF.contains("calling make_skill with turn_on"));
+    assert!(pai_skills::TOOL_TURNED_OFF.contains("never say it is on or back on unless"));
     // A line that asked to use it is told it is off, never turned on
     // (#7562's row at 10:53: "use my btc price skill" was turned on).
-    assert!(lamp_skills::TOOL_TURNED_OFF.contains("didn't run"));
-    assert!(lamp_skills::TOOL_TURNED_OFF.contains("Never turn it on for this"));
+    assert!(pai_skills::TOOL_TURNED_OFF.contains("didn't run"));
+    assert!(pai_skills::TOOL_TURNED_OFF.contains("Never turn it on for this"));
 
     assert!(ask("{\"on\": \"desk-tutor\"}\n"));
     assert!(running.reread_off());
     let on = running.tool("check_my_work", &serde_json::json!({}), 0);
-    assert_ne!(on.err().as_deref(), Some(lamp_skills::TOOL_TURNED_OFF));
+    assert_ne!(on.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
 }
 
 /// #3504's piece C: the owner's yes to the camera is kept by name, so a
@@ -1517,8 +1517,8 @@ fn a_hand_install_under_a_granted_name_takes_its_camera_yes_away() {
     let state = dir.path().join("state");
     fs::create_dir_all(&skills).unwrap();
     fs::create_dir_all(&state).unwrap();
-    let camera = state.join(lamp_skills::CAMERA_FILE);
-    lamp_skills::keep_names(
+    let camera = state.join(pai_skills::CAMERA_FILE);
+    pai_skills::keep_names(
         &camera,
         &["desk-tutor".to_owned(), "other".to_owned()].into(),
     )
@@ -1530,8 +1530,8 @@ fn a_hand_install_under_a_granted_name_takes_its_camera_yes_away() {
     .unwrap();
     package::install(&skills, Some(&state), &packed).unwrap();
     assert_eq!(fs::read_to_string(&camera).unwrap(), "other\n");
-    let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut running = lamp_skills::Engine::new(loaded, true);
+    let (loaded, _) = pai_skills::load_all(&skills);
+    let mut running = pai_skills::Engine::new(loaded, true);
     running.keep_off_in(&state).unwrap();
     assert_eq!(
         running.picture_refused("desk-tutor").as_deref(),
@@ -1581,9 +1581,9 @@ fn the_owners_camera_yes_is_kept_read_at_each_call_and_taken_back() {
             ok,
         )
     };
-    let camera = state.join(lamp_skills::CAMERA_FILE);
-    let (loaded, _) = lamp_skills::load_all(&skills);
-    let mut running = lamp_skills::Engine::new(loaded, true);
+    let camera = state.join(pai_skills::CAMERA_FILE);
+    let (loaded, _) = pai_skills::load_all(&skills);
+    let mut running = pai_skills::Engine::new(loaded, true);
     running.keep_off_in(&state).unwrap();
     let not_yet = Some("the owner hasn't said yes to its camera");
     assert_eq!(running.picture_refused("desk-tutor").as_deref(), not_yet);
@@ -1626,8 +1626,8 @@ fn the_owners_camera_yes_is_kept_read_at_each_call_and_taken_back() {
     assert_eq!(answer["refused"], package::NOT_A_REQUEST);
     assert_eq!(fs::read_to_string(&camera).unwrap(), "from-the-store\n");
     // With no state folder no yes is kept, so none is given.
-    let (loaded, _) = lamp_skills::load_all(&skills);
-    let bare = lamp_skills::Engine::new(loaded, true);
+    let (loaded, _) = pai_skills::load_all(&skills);
+    let bare = pai_skills::Engine::new(loaded, true);
     assert_eq!(bare.picture_refused("desk-tutor").as_deref(), not_yet);
     assert_eq!(bare.picture_refused("point-light"), None);
 }
@@ -1669,12 +1669,12 @@ fn the_owners_seen_more_yes_is_kept_across_a_restart_and_taken_back_by_a_remove(
         )
     };
     let started = || {
-        let (loaded, _) = lamp_skills::load_all(&skills);
-        let mut running = lamp_skills::Engine::new(loaded, true);
+        let (loaded, _) = pai_skills::load_all(&skills);
+        let mut running = pai_skills::Engine::new(loaded, true);
         running.keep_off_in(&state).unwrap();
         running
     };
-    let kept = state.join(lamp_skills::SEEN_MORE_FILE);
+    let kept = state.join(pai_skills::SEEN_MORE_FILE);
     assert!(!started().hears_more("desk-tutor"), "no yes, none given");
 
     let (answer, ok) = ask("{\"seen_more\": \"desk-tutor\"}\n");
@@ -1690,7 +1690,7 @@ fn the_owners_seen_more_yes_is_kept_across_a_restart_and_taken_back_by_a_remove(
         "desk-tutor\nnot-here-yet\n"
     );
     // The camera's yes is its own file, untouched.
-    assert!(!state.join(lamp_skills::CAMERA_FILE).exists());
+    assert!(!state.join(pai_skills::CAMERA_FILE).exists());
     // A program started again reads it.
     assert!(started().hears_more("desk-tutor"));
 
@@ -1709,7 +1709,7 @@ fn the_owners_seen_more_yes_is_kept_across_a_restart_and_taken_back_by_a_remove(
     assert!(ok, "{answer}");
     assert_eq!(fs::read_to_string(&kept).unwrap(), "not-here-yet\n");
     // So does a hand install under a granted name.
-    lamp_skills::keep_names(
+    pai_skills::keep_names(
         &kept,
         &["desk-tutor".to_owned(), "not-here-yet".to_owned()].into(),
     )
@@ -1743,19 +1743,19 @@ fn the_off_file_is_never_written_or_read_through_a_link() {
     let off = dir.path().join("off");
     std::os::unix::fs::symlink(&victim, off.with_extension("new")).unwrap();
     let names = ["desk-tutor".to_owned()].into();
-    assert!(lamp_skills::keep_names(&off, &names).is_err());
+    assert!(pai_skills::keep_names(&off, &names).is_err());
     assert_eq!(fs::read_to_string(&victim).unwrap(), "not yours\n");
     assert!(!off.exists());
 
     fs::remove_file(off.with_extension("new")).unwrap();
     fs::write(off.with_extension("new"), "left\n").unwrap();
-    lamp_skills::keep_names(&off, &names).unwrap();
+    pai_skills::keep_names(&off, &names).unwrap();
     assert_eq!(fs::read_to_string(&off).unwrap(), "desk-tutor\n");
     assert!(!off.with_extension("new").exists());
 
     let linked = dir.path().join("linked");
     std::os::unix::fs::symlink(&off, &linked).unwrap();
-    assert!(lamp_skills::read_names(&linked).is_err());
+    assert!(pai_skills::read_names(&linked).is_err());
 }
 
 /// The reviewer's P1 on #2878: the state folder stays 0700, as the daily
@@ -1781,7 +1781,7 @@ fn the_daily_journal_opens_beside_the_apps_off_in_a_0700_state_folder() {
         fs::read_to_string(state.join("off")).unwrap(),
         "desk-tutor\n"
     );
-    lamp_skills::daily::Journal::open(state.join("daily.json")).unwrap();
+    pai_skills::daily::Journal::open(state.join("daily.json")).unwrap();
     let units = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     let skills_unit = fs::read_to_string(units.join("lamp-skills.service")).unwrap();
     assert!(skills_unit.contains("\nStateDirectoryMode=0700\n"));
@@ -1815,13 +1815,13 @@ fn every_path_a_no_to_reports_writes_is_writable_to_the_manage_helper() {
         .flat_map(str::split_whitespace)
         .map(|path| path.trim_start_matches('-'))
         .collect();
-    let state = Path::new(lamp_skills::package::STATE_DIR);
-    let made = Path::new(lamp_voice::made_skill::DIRECTORY);
+    let state = Path::new(pai_skills::package::STATE_DIR);
+    let made = Path::new(pai_voice::made_skill::DIRECTORY);
     for written in [
-        state.join(lamp_skills::usage::RUNS_FILE),
-        state.join(lamp_skills::usage::LOCK),
-        made.join(lamp_voice::made_counts::FILE),
-        made.join(lamp_voice::made_counts::LOCK),
+        state.join(pai_skills::usage::RUNS_FILE),
+        state.join(pai_skills::usage::LOCK),
+        made.join(pai_voice::made_counts::FILE),
+        made.join(pai_voice::made_counts::LOCK),
     ] {
         assert!(
             writable.iter().any(|path| written.starts_with(path)),

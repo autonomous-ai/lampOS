@@ -44,7 +44,7 @@ fn offset_here() -> Option<i32> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_millis();
-    let zone = lamp_local_time::LocalTime::zone("system").ok()?;
+    let zone = pai_local_time::LocalTime::zone("system").ok()?;
     Some(zone.offset_minutes_at(u64::try_from(now).ok()?))
 }
 

@@ -1,4 +1,4 @@
-use lamp_body::{
+use pai_body::{
     Joint,
     protocol::{
         MAX_PACKET_BYTES, MAX_STATUS_PARAMETERS, ParseError, ReadOnlyRequest, ReadWindow,

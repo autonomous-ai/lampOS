@@ -1,9 +1,9 @@
-use lamp_controls::{
+use pai_controls::{
     input::Level,
     touch::{GpioSample, StripSample, TouchConfig},
     touch_replay::{self, Frame, Input, Record},
 };
-use lamp_msgs::{ClockStamp, ControlFault, TouchGesture, TouchIntent, TouchSource};
+use pai_msgs::{ClockStamp, ControlFault, TouchGesture, TouchIntent, TouchSource};
 use serde::Deserialize;
 use std::io::{self, Write};
 

@@ -1,7 +1,7 @@
 //! Semantic room-sound scores (#1669). This type grants no authority to react.
 //! Capture, retention and final privacy checks remain the publisher's job.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

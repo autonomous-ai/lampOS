@@ -1,7 +1,7 @@
 //! Whether an installed app uses an op: its verified manifest
 //! (`/opt/lampOS/apps/<name>/current/lamp-skill.json`, written by the apps'
 //! root helper from the package the Store signed) names it in `npu`
-//! (`lamp_skills::app_package::NPU_OPS`). A lamp with no such app fetches
+//! (`pai_skills::app_package::NPU_OPS`). A lamp with no such app fetches
 //! nothing until an op is asked.
 use std::{fs, io::Read, path::Path};
 

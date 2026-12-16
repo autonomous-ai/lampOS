@@ -1,11 +1,11 @@
-use lamp_apps::install::install;
-use lamp_apps::layout::Layout;
-use lamp_apps::manage::{BUSY_APP, list, remove_with_yes, start, start_all, stop};
-use lamp_apps::package::{AppPackage, AppSpec, sha256_hex};
-use lamp_apps::remove::{NOT_INSTALLED, Removed};
-use lamp_apps::state::{Mark, has, set};
-use lamp_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
-use lamp_apps::yes::{Op, YesKey};
+use pai_apps::install::install;
+use pai_apps::layout::Layout;
+use pai_apps::manage::{BUSY_APP, list, remove_with_yes, start, start_all, stop};
+use pai_apps::package::{AppPackage, AppSpec, sha256_hex};
+use pai_apps::remove::{NOT_INSTALLED, Removed};
+use pai_apps::state::{Mark, has, set};
+use pai_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
+use pai_apps::yes::{Op, YesKey};
 use std::collections::BTreeMap;
 
 fn package(name: &str, net: bool) -> AppPackage {
@@ -180,7 +180,7 @@ fn start_and_stop_refuse_an_app_being_changed_or_not_there() {
         set(&r.layout.state, "alpha", mark).unwrap();
         assert_eq!(start(&r.layout, &mut r.fx, "alpha"), Err(BUSY_APP.into()));
         assert_eq!(stop(&r.layout, &mut r.fx, "alpha"), Err(BUSY_APP.into()));
-        lamp_apps::state::clear(&r.layout.state, "alpha", mark).unwrap();
+        pai_apps::state::clear(&r.layout.state, "alpha", mark).unwrap();
     }
     assert!(r.fx.calls.is_empty());
 }

@@ -2,8 +2,8 @@
 //! the tests play it: systemd, the bus (what the voice says and the lamp's
 //! health), the disk's free room and the clock. The real ones are here.
 use crate::{judge::UnitState, quiet::Heard};
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::{Health, MicrophonePrivacy, Speech, VoiceMute, VoiceState};
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{Health, MicrophonePrivacy, Speech, VoiceMute, VoiceState};
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -1245,13 +1245,13 @@ mod tests {
             .publish_json(
                 1,
                 &VoiceState {
-                    state: lamp_msgs::Voice::Speaking,
+                    state: pai_msgs::Voice::Speaking,
                 },
             )
             .unwrap();
         let heard = ears.listen(Duration::from_millis(500));
         assert!(
-            heard.contains(&Heard::State(lamp_msgs::Voice::Speaking)),
+            heard.contains(&Heard::State(pai_msgs::Voice::Speaking)),
             "{heard:?}"
         );
         assert!(heard.contains(&Heard::Speech), "{heard:?}");
@@ -1286,7 +1286,7 @@ mod tests {
             )
             .unwrap();
         let lease = |sequence: u64, closed: bool| MicrophonePrivacy {
-            stamp: lamp_msgs::ClockStamp {
+            stamp: pai_msgs::ClockStamp {
                 clock_id: "host".into(),
                 at_us: 2_000,
                 sequence,
@@ -1348,7 +1348,7 @@ mod tests {
         }
         let asleep = VoiceMute {
             muted: true,
-            reason: Some(lamp_msgs::MuteReason::Sleep),
+            reason: Some(pai_msgs::MuteReason::Sleep),
             muted_by: None,
             control: false,
             hears_name: false,

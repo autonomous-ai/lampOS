@@ -19,11 +19,11 @@ use crate::{
     ring_worker::RingLink,
     wire::{Control, WorkerEvent},
 };
-use lamp_ipc::monotonic_us;
-use lamp_ring::{
+use pai_ipc::monotonic_us;
+use pai_ring::{
     BlankReason, BlankReceipt, FrameSink, GuardedRing, PrivacyLook, PrivacyObservation,
 };
-use lamp_turn_owner::{BootId, BoundaryGuard, Error as AuthorityError, MonoTime};
+use pai_turn_owner::{BootId, BoundaryGuard, Error as AuthorityError, MonoTime};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -50,7 +50,7 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// `LAMP_PRIVACY_LIGHT=on` in the voice. The worker's environment is
 /// cleared, so the switch reaches it only as this flag.
 pub fn ring_arguments(root: &str) -> Vec<String> {
-    ring_arguments_with(root, lamp_msgs::privacy_light::on_in_environment())
+    ring_arguments_with(root, pai_msgs::privacy_light::on_in_environment())
 }
 
 fn ring_arguments_with(root: &str, look: bool) -> Vec<String> {
@@ -61,17 +61,17 @@ fn ring_arguments_with(root: &str, look: bool) -> Vec<String> {
     ];
     if look {
         args.push(LOOK_FLAG.to_owned());
-        args.push(lamp_msgs::privacy_light::PATH.to_owned());
+        args.push(pai_msgs::privacy_light::PATH.to_owned());
     }
     args
 }
 
 /// The ring's look for a kept one.
-fn painted(look: lamp_msgs::privacy_light::Look) -> PrivacyLook {
+fn painted(look: pai_msgs::privacy_light::Look) -> PrivacyLook {
     match look {
-        lamp_msgs::privacy_light::Look::Red => PrivacyLook::Red,
-        lamp_msgs::privacy_light::Look::Dim => PrivacyLook::Dim,
-        lamp_msgs::privacy_light::Look::Off => PrivacyLook::Off,
+        pai_msgs::privacy_light::Look::Red => PrivacyLook::Red,
+        pai_msgs::privacy_light::Look::Dim => PrivacyLook::Dim,
+        pai_msgs::privacy_light::Look::Off => PrivacyLook::Off,
     }
 }
 
@@ -104,7 +104,7 @@ fn stamp(path: &Path) -> Stamp {
 
 /// The kept look, followed on a thread of its own: read once at
 /// [`LookWatch::start`], then looked at every `every` and read again when it
-/// changed. Red whenever it can't be read ([`lamp_msgs::privacy_light::read`]).
+/// changed. Red whenever it can't be read ([`pai_msgs::privacy_light::read`]).
 pub(crate) struct LookWatch {
     current: Arc<AtomicU8>,
     going: Arc<AtomicBool>,
@@ -114,9 +114,9 @@ pub(crate) struct LookWatch {
 impl LookWatch {
     pub(crate) fn start(path: PathBuf, every: Duration) -> io::Result<Self> {
         let mut seen = stamp(&path);
-        let current = Arc::new(AtomicU8::new(code(painted(
-            lamp_msgs::privacy_light::read(&path),
-        ))));
+        let current = Arc::new(AtomicU8::new(code(painted(pai_msgs::privacy_light::read(
+            &path,
+        )))));
         let going = Arc::new(AtomicBool::new(true));
         let thread = {
             let (current, going) = (current.clone(), going.clone());
@@ -133,7 +133,7 @@ impl LookWatch {
                         let now = stamp(&path);
                         if now != seen {
                             seen = now;
-                            let look = painted(lamp_msgs::privacy_light::read(&path));
+                            let look = painted(pai_msgs::privacy_light::read(&path));
                             current.store(code(look), Ordering::Release);
                         }
                     }
@@ -195,7 +195,7 @@ pub fn run(
         Some(Err(error)) => return startup_failure(&mut channels, error),
     };
     // The waking face lets go at once for it, with no fade (#1681).
-    let (ring, _) = match lamp_ring::linux::open_privacy(controller_boot) {
+    let (ring, _) = match pai_ring::linux::open_privacy(controller_boot) {
         Ok(opened) => opened,
         Err(error) => return startup_failure(&mut channels, error),
     };
@@ -486,8 +486,8 @@ impl State {
 mod tests {
     use super::*;
     use crate::ring_wire::RingFrame;
-    use lamp_ring::EncodedFrame;
-    use lamp_turn_owner::{Controller, Permission};
+    use pai_ring::EncodedFrame;
+    use pai_turn_owner::{Controller, Permission};
     use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
     #[derive(Default)]
@@ -554,7 +554,7 @@ mod tests {
     #[test]
     fn stop_during_refused_input_on_the_lease_topic_is_served_at_once() {
         use crate::privacy_bus::{INDICATOR_SUBSCRIBER, LeaseReader, LeaseWatch};
-        use lamp_msgs::{ClockStamp, MicrophonePrivacy};
+        use pai_msgs::{ClockStamp, MicrophonePrivacy};
         use std::sync::{
             Arc,
             atomic::{AtomicBool, Ordering},
@@ -814,7 +814,7 @@ mod tests {
             .unwrap()
     }
 
-    fn kept(name: &str, look: lamp_msgs::privacy_light::Look) -> PathBuf {
+    fn kept(name: &str, look: pai_msgs::privacy_light::Look) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("vpl-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
@@ -824,15 +824,15 @@ mod tests {
     }
 
     /// Written whole, as the change helper writes it: beside, then renamed.
-    fn keep(path: &Path, look: lamp_msgs::privacy_light::Look) {
+    fn keep(path: &Path, look: pai_msgs::privacy_light::Look) {
         let next = path.with_extension("next");
-        std::fs::write(&next, lamp_msgs::privacy_light::bytes(look)).unwrap();
+        std::fs::write(&next, pai_msgs::privacy_light::bytes(look)).unwrap();
         std::fs::rename(&next, path).unwrap();
     }
 
     #[test]
     fn the_indicator_follows_a_look_written_while_it_shows() {
-        use lamp_msgs::privacy_light::Look;
+        use pai_msgs::privacy_light::Look;
         let path = kept("follows", Look::Red);
         let (mut state, mut ring, sink, mut link, mut controller) = live();
         state.looks = Some(LookWatch::start(path.clone(), LOOK_EVERY).unwrap());
@@ -884,7 +884,7 @@ mod tests {
 
     #[test]
     fn the_indicator_starts_in_the_kept_look_with_no_red_frame_first() {
-        use lamp_msgs::privacy_light::Look;
+        use pai_msgs::privacy_light::Look;
         for (look, most) in [(Look::Off, 0), (Look::Dim, 4)] {
             let path = kept("starts", look);
             let (mut state, mut ring, sink, mut link, mut controller) = live();
@@ -919,11 +919,11 @@ mod tests {
                 "--bus-root",
                 "/run/lampos-bus",
                 LOOK_FLAG,
-                lamp_msgs::privacy_light::PATH
+                pai_msgs::privacy_light::PATH
             ]
         );
         // A kept off is never read without the flag.
-        let path = kept("noflag", lamp_msgs::privacy_light::Look::Off);
+        let path = kept("noflag", pai_msgs::privacy_light::Look::Off);
         let (mut state, mut ring, sink, mut link, mut controller) = live();
         fresh_step(&mut state, &mut ring, &mut link, &mut controller, true);
         assert!(sink.0.borrow().last().unwrap().peak() >= 2);
@@ -936,7 +936,7 @@ mod tests {
     /// everything the mute decides are the same in all three looks.
     #[test]
     fn the_look_never_changes_what_the_worker_tells_the_wait() {
-        use lamp_msgs::privacy_light::Look;
+        use pai_msgs::privacy_light::Look;
         let told = |look: Look| {
             let path = kept("tells", look);
             let (mut state, mut ring, _sink, mut link, mut controller) = live();

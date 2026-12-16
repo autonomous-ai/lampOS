@@ -1,5 +1,5 @@
 //! The opt-in historical recorder's process boundary and actual-binary receipts.
-use lamp_bus::Bus;
+use pai_bus::Bus;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -184,7 +184,7 @@ fn scheduled_capture(seconds: u64, catch_up: bool) {
     sender.set_nonblocking(true).unwrap();
     let mut send_failures = 0_u64;
     let boot = "0123456789abcdef";
-    let clock = lamp_bus::kernel_boot_id().unwrap();
+    let clock = pai_bus::kernel_boot_id().unwrap();
     let mut ready_ms = None;
     let mut stopped_at = None;
     let mut seq = 0;
@@ -222,7 +222,7 @@ fn scheduled_capture(seconds: u64, catch_up: bool) {
             }
         }
         last_send = Some(sent_at);
-        let now = lamp_bus::monotonic_us();
+        let now = pai_bus::monotonic_us();
         let payload = json!({"stamp":{"clock_id":clock,"at_us":now,"sequence":seq},"session_id":boot,"controller_boot":"0123456789abcdef0123456789abcdef","microphone_generation":2,"observed_us":now,"expires_at_us":now+50_000,"permitted":true,"physical_muted":false});
         let wall = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

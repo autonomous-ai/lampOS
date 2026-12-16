@@ -3,7 +3,7 @@
 //! emulated peers on the production channels, as in `endpoint_session`. The
 //! provider is the real Coordinated worker and Gemini session, started as
 //! `--provider-continuation kept-start` starts it, against the scripted
-//! service of `lamp_gemini::testing`, which answers every request it is
+//! service of `pai_gemini::testing`, which answers every request it is
 //! asked to and stops an answer when a new activity begins over it, as the
 //! real one does with `START_OF_ACTIVITY_INTERRUPTS`.
 //!
@@ -28,8 +28,8 @@ use crate::{
     provider_worker::{Continuation, serve_coordinated_test},
     wire::{CaptureTiming, ReferenceTiming, SpeakerChunk},
 };
-use lamp_audio::ownership::PlaybackCursor;
-use lamp_gemini::{
+use pai_audio::ownership::PlaybackCursor;
+use pai_gemini::{
     BarrierPolicy, Credential, RecoveryPolicy, Resumption, SessionConfig, Supervisor,
     testing::{Dial, audio, connector, connector_with_capture_clock, sent_audio},
 };
@@ -81,7 +81,7 @@ impl CaptureClock {
     }
 }
 
-impl lamp_gemini::testing::CaptureClock for CaptureClock {
+impl pai_gemini::testing::CaptureClock for CaptureClock {
     fn now(&self) -> Instant {
         self.origin + Duration::from_micros(self.elapsed_us.load(Ordering::SeqCst))
     }
@@ -776,7 +776,7 @@ impl Setup {
             let config = Continuation::KeptStart
                 .apply(
                     SessionConfig::new(
-                        lamp_gemini::GOOGLE_ENDPOINT,
+                        pai_gemini::GOOGLE_ENDPOINT,
                         Credential::api_key("test-only").unwrap(),
                     )
                     .unwrap()
@@ -786,7 +786,7 @@ impl Setup {
                 .unwrap();
             let (connect, dials) = connector_with_capture_clock(
                 config,
-                lamp_gemini::MAX_WIRE_BYTES * 2,
+                pai_gemini::MAX_WIRE_BYTES * 2,
                 capture_clock.clone(),
             );
             let provider = Supervisor::new(
@@ -1835,7 +1835,7 @@ fn without_the_option_every_message_and_record_is_what_it_was() {
 #[tokio::test(start_paused = true)]
 async fn a_name_note_told_with_a_request_ended_early_does_not_survive_it() {
     require_no_outer_scenario_clock();
-    use lamp_gemini::{Notice, RequestId, testing::next_dial};
+    use pai_gemini::{Notice, RequestId, testing::next_dial};
     const NOTE: &str = crate::called::NOTE;
     const WAIT: Duration = Duration::from_secs(3);
     async fn everything(dial: &mut Dial, quiet: Duration) -> Vec<String> {
@@ -1861,7 +1861,7 @@ async fn a_name_note_told_with_a_request_ended_early_does_not_survive_it() {
         let config = Continuation::KeptStart
             .apply(
                 SessionConfig::new(
-                    lamp_gemini::GOOGLE_ENDPOINT,
+                    pai_gemini::GOOGLE_ENDPOINT,
                     Credential::api_key("test-only").unwrap(),
                 )
                 .unwrap()

@@ -45,8 +45,8 @@ pub(crate) use legacy_words::*;
 const OFFER_EVERY_S: u64 = 86_400;
 
 use crate::wire::PrivacyReceipt;
-use lamp_gemini::{Tool, ToolCall};
-use lamp_turn_owner::BootId;
+use pai_gemini::{Tool, ToolCall};
+use pai_turn_owner::BootId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -119,7 +119,7 @@ pub(crate) const INVITE: &str = "(Say only this, nothing before or after it: \"H
      Come sit in front of me, and we'll get to know each other.\")";
 /// The first update after setup holds the walk's beginning (#6284), with
 /// `on` exactly: while setup's first-update file
-/// ([`lamp_msgs::FIRST_UPDATE_FILE`]) is there and owed, a walk not yet
+/// ([`pai_msgs::FIRST_UPDATE_FILE`]) is there and owed, a walk not yet
 /// begun waits, and says [`FIRST_UPDATE_LINE`] once if lamp-update says it
 /// is fetching a build. Off, the walk is as before.
 pub const FIRST_UPDATE_ENVIRONMENT: &str = "LAMP_FIRST_UPDATE";
@@ -229,7 +229,7 @@ pub enum Step {
 impl Step {
     /// Stable mechanism IDs for validation and the tool schema, not walk order.
     /// lamp-update reads them too, to hold a round while a walk is under way.
-    pub const IDS: [&'static str; 9] = lamp_msgs::ONBOARDING_STEPS;
+    pub const IDS: [&'static str; 9] = pai_msgs::ONBOARDING_STEPS;
 
     pub fn name(self) -> &'static str {
         match self {
@@ -359,7 +359,7 @@ pub const ROOM_SOUNDS_GROUP: &str = "lampos";
 pub const NO_SLIDE: &str = "no-slide";
 /// Retained for saved progress, consent storage and redo. New walks skip this step.
 pub const FACE_EXPRESSIONS: &str = "face_expressions";
-/// The file lamp-eyes reads (`lamp_eyes::seems::FACE_EXPRESSIONS_FILE`).
+/// The file lamp-eyes reads (`pai_eyes::seems::FACE_EXPRESSIONS_FILE`).
 pub const FACE_EXPRESSIONS_PATH: &str = "/var/lib/lampOS/consent/face-expressions.json";
 /// [`FACE_EXPRESSIONS_PATH`] for a voice whose room sounds yes is at
 /// `room_sounds`: its sibling, so a test's folder keeps both.
@@ -367,7 +367,7 @@ pub fn face_expressions_beside(room_sounds: &Path) -> PathBuf {
     room_sounds.with_file_name("face-expressions.json")
 }
 /// The owner's yes to seen activity for lamp-seen (#6543,
-/// `lamp_msgs::consent::SEEN_ACTIVITY`) beside `room_sounds`: kept the same
+/// `pai_msgs::consent::SEEN_ACTIVITY`) beside `room_sounds`: kept the same
 /// way, but given by voice at any time ([`crate::seen_yes`]), never asked
 /// at onboarding.
 pub fn seen_activity_beside(room_sounds: &Path) -> PathBuf {
@@ -480,7 +480,7 @@ pub struct Kept {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub later_offers: u8,
     /// When the step last ended, in Unix ms (#5979): the app is told each
-    /// walk step's end from it (`lamp_msgs::OnboardingPending::steps_ended`).
+    /// walk step's end from it (`pai_msgs::OnboardingPending::steps_ended`).
     /// None for a step parked out of the walk's order, or ended on a build
     /// from before it. An older build reads past it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -570,12 +570,12 @@ pub struct Progress {
     #[serde(default)]
     pub privacy_discard_pending: bool,
     /// Near-call prompts committed this setup/redo, before each is published
-    /// (#1803): at most `lamp_near_call::MOST_PROMPTS`.
+    /// (#1803): at most `pai_near_call::MOST_PROMPTS`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub near_call_prompts: u8,
     /// The accepted near-call tries so far: numbers only, never sound.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub near_call_tries: Vec<lamp_near_call::Try>,
+    pub near_call_tries: Vec<pai_near_call::Try>,
     /// Prompts for the step's sentence part committed this setup/redo,
     /// before each is published: at most [`near::SENTENCE_PROMPTS`]. Only
     /// the count: nothing of the sentence is kept.
@@ -650,7 +650,7 @@ pub struct Progress {
     /// When each yes another part reads ([`ROOM_SOUNDS`],
     /// [`FACE_EXPRESSIONS`]) was last redone, in Unix seconds: a redo of the
     /// step or of the whole walk (#5500). A yes the owner gave in the app
-    /// (`"by":"app"`, `lamp_msgs::consent`) is kept by the voice's starts and
+    /// (`"by":"app"`, `pai_msgs::consent`) is kept by the voice's starts and
     /// writes, unlike one with no `done` behind it, until the write that
     /// first changes this time or keeps a new "no" at the lamp, which takes
     /// it back as it takes back a spoken one, whatever the clocks say
@@ -670,7 +670,7 @@ pub struct Progress {
     /// When the walk's first closing line ("All done, <Name>! …") finished
     /// playing, whole or cut, in Unix ms (#6353: the app went on while the
     /// lamp still spoke): the app is told once from it
-    /// (`lamp_msgs::OnboardingPending::done_at_unix_ms`, lamp-cloud's
+    /// (`pai_msgs::OnboardingPending::done_at_unix_ms`, lamp-cloud's
     /// `onboarding.done`). Set once, kept through a redo of a step or of the
     /// whole walk, so a redo never tells the app again; a reset wipes it
     /// with the file. An older build reads past it.
@@ -923,7 +923,7 @@ impl Progress {
             || !self
                 .face_again_names
                 .iter()
-                .all(|id| lamp_msgs::known::is_person_id(id))
+                .all(|id| pai_msgs::known::is_person_id(id))
         {
             return Err(invalid());
         }
@@ -942,8 +942,8 @@ impl Progress {
         }
         // Persisted samples are validated on every load and commit (#1803).
         let tries = &self.near_call_tries;
-        if usize::from(self.near_call_prompts) > lamp_near_call::MOST_PROMPTS
-            || tries.len() > lamp_near_call::TRIES
+        if usize::from(self.near_call_prompts) > pai_near_call::MOST_PROMPTS
+            || tries.len() > pai_near_call::TRIES
             || tries.len() > usize::from(self.near_call_prompts)
             || !tries.iter().all(near::valid_try)
             || self.sentence_prompts > near::SENTENCE_PROMPTS
@@ -1227,7 +1227,7 @@ fn fresh_token() -> io::Result<u64> {
 /// The eyes' receipt for a close is said within this of the ask, or the
 /// camera is not proven: the eyes shut it within half a second when well.
 pub(crate) const CAMERA_RECEIPT_MS: u64 = 2_000;
-/// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
+/// The eyes' name on the bus (`pai_eyes::bus_out::SOURCE`).
 const EYES_SOURCE: &str = "eyes";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1423,7 +1423,7 @@ pub struct Onboarding {
     /// then follows its own words, with no wait for the room's quiet.
     lamp_spoke_last: bool,
     records: Vec<Value>,
-    eyes: Option<lamp_bus::Bus>,
+    eyes: Option<pai_bus::Bus>,
     looked: Option<(u64, Option<Framing>)>,
     /// When the body was last read, and whether it was still then.
     felt: Option<(u64, bool)>,
@@ -1460,7 +1460,7 @@ pub struct Onboarding {
     required_face_complete: bool,
     face_flow: required_face_flow::Flow,
     /// The walk step told to the app as asked (#8871), with when in Unix
-    /// ms ([`lamp_msgs::OnboardingPending::asking`]), observed only when
+    /// ms ([`pai_msgs::OnboardingPending::asking`]), observed only when
     /// the current ask actually starts accepted playback.
     asked_told: Option<(Step, u64)>,
     /// Bounded current playback evidence for app ask timing.
@@ -1530,7 +1530,7 @@ pub struct Onboarding {
     near_since: Option<u64>,
     /// Controls' touches (`controls/touch`), with the bus on: without them
     /// "touch" is not available.
-    touches: Option<lamp_bus::Subscriber>,
+    touches: Option<pai_bus::Subscriber>,
     /// "Touch" ended on a touch felt (#4080): until then the walk steps
     /// aside for the pet response ([`PET_RESPONSE_US`]).
     pet_response_until_us: Option<u64>,
@@ -1574,10 +1574,7 @@ pub struct Onboarding {
 /// What a read of a body topic found: nothing ever, a message
 /// fresh within [`FRESH_MS`] of `now_ms`, or anything else (stale, expired,
 /// or a read that failed), which is a body that is not saying so now.
-fn heard(
-    read: std::io::Result<Option<lamp_bus::Message>>,
-    now_ms: u64,
-) -> Heard<lamp_bus::Message> {
+fn heard(read: std::io::Result<Option<pai_bus::Message>>, now_ms: u64) -> Heard<pai_bus::Message> {
     match read {
         Ok(None) => Heard::Never,
         Ok(Some(message))
@@ -1634,10 +1631,10 @@ impl FirstUpdateHold {
 /// Whether lamp-update says now, on `update/status`, that its round brings a
 /// newer build (its target read, or fetching on), said since `since_unix_ms` (the first-update file's
 /// date) and not stale.
-fn update_fetching(bus: Option<&lamp_bus::Bus>, since_unix_ms: u64) -> bool {
-    bus.and_then(|bus| bus.latest(lamp_msgs::UpdateStatus::TOPIC).ok().flatten())
+fn update_fetching(bus: Option<&pai_bus::Bus>, since_unix_ms: u64) -> bool {
+    bus.and_then(|bus| bus.latest(pai_msgs::UpdateStatus::TOPIC).ok().flatten())
         .filter(|message| !message.expired && message.header.at_unix_ms >= since_unix_ms)
-        .and_then(|message| message.parse::<lamp_msgs::UpdateStatus>().ok())
+        .and_then(|message| message.parse::<pai_msgs::UpdateStatus>().ok())
         // Before the switch only: a voice started by the switch itself
         // reads `switching` or `watching`, and never says it again.
         .is_some_and(|status| {
@@ -1650,10 +1647,10 @@ fn update_fetching(bus: Option<&lamp_bus::Bus>, since_unix_ms: u64) -> bool {
 /// switching itself, after which the new lamp-update takes another round.
 /// The walk reads this as well as the file, since a lamp-update whose own
 /// unit can't write setup's folder keeps the end in its records only.
-fn update_ended(bus: Option<&lamp_bus::Bus>, since_unix_ms: u64) -> bool {
-    bus.and_then(|bus| bus.latest(lamp_msgs::UpdateStatus::TOPIC).ok().flatten())
+fn update_ended(bus: Option<&pai_bus::Bus>, since_unix_ms: u64) -> bool {
+    bus.and_then(|bus| bus.latest(pai_msgs::UpdateStatus::TOPIC).ok().flatten())
         .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<lamp_msgs::UpdateStatus>().ok())
+        .and_then(|message| message.parse::<pai_msgs::UpdateStatus>().ok())
         .filter(|status| status.now == "idle")
         .and_then(|status| status.last)
         .is_some_and(|last| {
@@ -1668,10 +1665,10 @@ fn update_ended(bus: Option<&lamp_bus::Bus>, since_unix_ms: u64) -> bool {
 
 /// Whether lamp-update's last round, begun since `since_unix_ms` (the
 /// first-update file's date), ended by switching the lamp to its new build.
-fn update_switched(bus: Option<&lamp_bus::Bus>, since_unix_ms: u64) -> bool {
-    bus.and_then(|bus| bus.latest(lamp_msgs::UpdateStatus::TOPIC).ok().flatten())
+fn update_switched(bus: Option<&pai_bus::Bus>, since_unix_ms: u64) -> bool {
+    bus.and_then(|bus| bus.latest(pai_msgs::UpdateStatus::TOPIC).ok().flatten())
         .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<lamp_msgs::UpdateStatus>().ok())
+        .and_then(|message| message.parse::<pai_msgs::UpdateStatus>().ok())
         .and_then(|status| status.last)
         .is_some_and(|last| {
             last.outcome == "switched"
@@ -1690,7 +1687,7 @@ enum Heard<T> {
     Fresh(T),
 }
 
-impl Heard<lamp_bus::Message> {
+impl Heard<pai_bus::Message> {
     /// A fresh word that does not parse is not evidence of anything.
     fn parsed<T: serde::de::DeserializeOwned>(self) -> Heard<T> {
         match self {
@@ -1925,7 +1922,7 @@ impl Onboarding {
             std::env::var(FILE_ENVIRONMENT).ok().as_deref(),
         )?;
         let mut walk = Self::with_definition(file, client, definition);
-        walk.eyes = lamp_bus::Bus::from_environment().ok();
+        walk.eyes = pai_bus::Bus::from_environment().ok();
         walk.make_on = std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
         if walk_v2::on() {
             walk.set_walk_v2();
@@ -1938,9 +1935,9 @@ impl Onboarding {
         if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on") {
             walk.touches = walk.eyes.as_ref().and_then(|bus| {
                 bus.subscribe_typed(
-                    lamp_msgs::TouchEvent::TOPIC,
+                    pai_msgs::TouchEvent::TOPIC,
                     SUBSCRIBER,
-                    lamp_msgs::TouchEvent::TYPE,
+                    pai_msgs::TouchEvent::TYPE,
                 )
                 .ok()
             });
@@ -1952,7 +1949,7 @@ impl Onboarding {
         );
         if std::env::var(FIRST_UPDATE_ENVIRONMENT).as_deref() == Ok("on") {
             walk.first_update = Some(FirstUpdateHold::at(PathBuf::from(
-                lamp_msgs::FIRST_UPDATE_FILE,
+                pai_msgs::FIRST_UPDATE_FILE,
             )));
         }
         walk.language = crate::language::at_start();
@@ -2105,10 +2102,10 @@ impl Onboarding {
             };
             touched |= !message.expired
                 && message.header.source == "controls"
-                && message.parse::<lamp_msgs::TouchEvent>().is_ok_and(|event| {
+                && message.parse::<pai_msgs::TouchEvent>().is_ok_and(|event| {
                     event.check().is_ok()
                         && event.enabled
-                        && event.source == lamp_msgs::TouchSource::Head
+                        && event.source == pai_msgs::TouchSource::Head
                 });
         }
         touched
@@ -2494,21 +2491,21 @@ impl Onboarding {
         })
     }
 
-    pub(crate) fn privacy_pending(&self) -> lamp_msgs::OnboardingPending {
+    pub(crate) fn privacy_pending(&self) -> pai_msgs::OnboardingPending {
         let invitations = self
             .privacy_flow
             .offer
             .as_ref()
-            .map(|offer| lamp_msgs::OnboardingInvitation {
+            .map(|offer| pai_msgs::OnboardingInvitation {
                 invitation: offer.token,
                 generation: self.privacy_flow.generation,
                 attempt: offer.attempt,
-                step: lamp_msgs::OnboardingStep::Privacy,
+                step: pai_msgs::OnboardingStep::Privacy,
                 ready: offer.ready && offer.persisted && !offer.claimed && self.storage_idle(),
             })
             .into_iter()
             .collect();
-        lamp_msgs::OnboardingPending {
+        pai_msgs::OnboardingPending {
             invitations,
             walk: false,
             done_at_unix_ms: self.committed.done_at_unix_ms,
@@ -3035,9 +3032,9 @@ impl Onboarding {
     /// The one pending invitation, of whichever measured step is led, and
     /// whether the walk is under way (#4367). Before its progress is read,
     /// the walk counts as under way: a pet then waits, the cautious way.
-    pub(crate) fn pending(&self) -> lamp_msgs::OnboardingPending {
+    pub(crate) fn pending(&self) -> pai_msgs::OnboardingPending {
         let mut pending = match self.near_pending().or_else(|| self.giving_pending()) {
-            Some(offer) => lamp_msgs::OnboardingPending {
+            Some(offer) => pai_msgs::OnboardingPending {
                 invitations: vec![offer],
                 walk: false,
                 done_at_unix_ms: self.committed.done_at_unix_ms,
@@ -3060,11 +3057,11 @@ impl Onboarding {
                     !self.desired.steps.contains_key(step.name())
                         && self.led.as_ref().is_some_and(|led| led.step == *step)
                 })
-                .map(|(step, at)| lamp_msgs::OnboardingStepAsked {
+                .map(|(step, at)| pai_msgs::OnboardingStepAsked {
                     step: step.name().to_owned(),
                     at,
                     // "How you sound"'s calls counted (#8871 phase 2).
-                    tries: (step == Step::HowYouSound).then(|| lamp_msgs::OnboardingTries {
+                    tries: (step == Step::HowYouSound).then(|| pai_msgs::OnboardingTries {
                         ok: u8::from(self.desired.walk_v2_call_accepted),
                         need: 1,
                     }),
@@ -3090,7 +3087,7 @@ impl Onboarding {
     /// Only with a walk id, and never a `later` step, which is offered
     /// again; a step ended on a build from before this has no date and is
     /// left out.
-    fn steps_ended(&self) -> Vec<lamp_msgs::OnboardingStepEnded> {
+    fn steps_ended(&self) -> Vec<pai_msgs::OnboardingStepEnded> {
         if self.committed.walk_id.is_none() {
             return Vec::new();
         }
@@ -3120,7 +3117,7 @@ impl Onboarding {
                     .steps
                     .get(step.name())
                     .filter(|kept| walk_v2 || kept.outcome != Outcome::Later)?;
-                Some(lamp_msgs::OnboardingStepEnded {
+                Some(pai_msgs::OnboardingStepEnded {
                     step: step.name().to_owned(),
                     outcome: serde_json::to_value(kept.outcome)
                         .ok()?
@@ -3299,7 +3296,7 @@ impl Onboarding {
         }
         self.records
             .push(json!({"kind":"onboarding_opener",why:true,
-            "asked_again":again,"at_us":lamp_ipc::monotonic_us()}));
+            "asked_again":again,"at_us":pai_ipc::monotonic_us()}));
     }
 
     /// A step's first note whose turn played none of it (lamp-52e6, build
@@ -3377,7 +3374,7 @@ impl Onboarding {
 
     /// The walk v2 (the owner, 30 Nov: the phone moves to a step's page
     /// when Lamp starts saying its ask, not when the step before ends): the
-    /// step led is told to the app as asked ([`lamp_msgs::OnboardingPending
+    /// step led is told to the app as asked ([`pai_msgs::OnboardingPending
     /// ::asking`], `at` the Unix ms its ask began playing) once a turn that
     /// asks it is playing: the walk's own first line of it (its first note,
     /// "how you sound"'s call prompt), or any turn whose words say its ask
@@ -3435,7 +3432,7 @@ impl Onboarding {
         );
         self.records
             .push(json!({"kind":"onboarding_step_told","step":step.name(),
-            "state":"asked","playing_at_unix_ms":at,"at_us":lamp_ipc::monotonic_us()}));
+            "state":"asked","playing_at_unix_ms":at,"at_us":pai_ipc::monotonic_us()}));
     }
 
     pub(crate) fn invitation_refused(&mut self, token: u64, now_us: u64) {
@@ -3930,8 +3927,8 @@ impl Onboarding {
             let read = self.eyes.as_ref().map_or(Ok(None), |bus| bus.latest(topic));
             heard(read, unix_ms())
         };
-        let joints = read(lamp_msgs::JointState::TOPIC).parsed::<lamp_msgs::JointState>();
-        let hand = read(lamp_msgs::Hand::TOPIC).parsed::<lamp_msgs::Hand>();
+        let joints = read(pai_msgs::JointState::TOPIC).parsed::<pai_msgs::JointState>();
+        let hand = read(pai_msgs::Hand::TOPIC).parsed::<pai_msgs::Hand>();
         // Any body topic or declaration on the bus is a body, whether or not
         // it has said these two. A bus that cannot be listed is not proof of
         // none.
@@ -3953,8 +3950,8 @@ impl Onboarding {
     /// Only a lamp with no body at all goes without that gate.
     fn judge(
         &mut self,
-        joints: Heard<lamp_msgs::JointState>,
-        hand: Heard<lamp_msgs::Hand>,
+        joints: Heard<pai_msgs::JointState>,
+        hand: Heard<pai_msgs::Hand>,
         body_on_bus: bool,
         now_us: u64,
     ) -> bool {
@@ -3984,7 +3981,7 @@ impl Onboarding {
         let Some(message) = self
             .eyes
             .as_ref()
-            .and_then(|eyes| eyes.latest(lamp_msgs::Faces::TOPIC).ok().flatten())
+            .and_then(|eyes| eyes.latest(pai_msgs::Faces::TOPIC).ok().flatten())
         else {
             return (None, None, false);
         };
@@ -3994,7 +3991,7 @@ impl Onboarding {
         if message.expired || now_ms.saturating_sub(message.header.at_unix_ms) > FRESH_MS {
             return (None, None, false);
         }
-        let Ok(faces) = message.parse::<lamp_msgs::Faces>() else {
+        let Ok(faces) = message.parse::<pai_msgs::Faces>() else {
             return (None, None, false);
         };
         let count = faces
@@ -4006,7 +4003,7 @@ impl Onboarding {
             face.check().is_ok()
                 && face
                     .speaking
-                    .is_some_and(|speaking| speaking.state == lamp_msgs::SpeakingState::Yes)
+                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
         });
         (nearest(&faces), Some(count), speaking)
     }
@@ -5318,7 +5315,7 @@ impl Onboarding {
         {
             hold.looked_us = Some(now_us);
             let now_ms = (self.unix_clock)();
-            hold.owed = lamp_msgs::FirstUpdate::read(&hold.file)
+            hold.owed = pai_msgs::FirstUpdate::read(&hold.file)
                 .filter(|first| first.owed(now_ms))
                 .map(|first| first.at_unix_ms)
                 .filter(|at| !update_ended(self.eyes.as_ref(), *at));
@@ -5693,7 +5690,7 @@ impl Onboarding {
         self.playing_words.clear();
         self.name_answer_since_us = None;
         self.name_invitation = None;
-        self.fence_required_face(lamp_ipc::monotonic_us());
+        self.fence_required_face(pai_ipc::monotonic_us());
         match self.desired.walk_v2_evidence_generation.checked_add(1) {
             Some(next) => self.desired.walk_v2_evidence_generation = next,
             None => self.storage_failed = true,
@@ -6686,7 +6683,7 @@ impl Onboarding {
 
 impl Drop for Onboarding {
     fn drop(&mut self) {
-        self.fence_required_face(lamp_ipc::monotonic_us());
+        self.fence_required_face(pai_ipc::monotonic_us());
         #[cfg(test)]
         if let Some(owner) = self.fixture_storage.as_mut() {
             let _ = owner.finish(std::time::Duration::from_secs(2));
@@ -6991,15 +6988,15 @@ fn asks_if_right(words: &[String], name: &[String]) -> bool {
 }
 
 /// A name's ids, never its words: the whole name and its first word
-/// (`lamp_msgs::known::person_id`, as the eyes key a name), so "Marie" told
+/// (`pai_msgs::known::person_id`, as the eyes key a name), so "Marie" told
 /// and "Marie Curie" saved, or the other way round, are one name.
 fn told_ids(name: &str) -> Vec<String> {
     let name = name.trim();
-    let mut ids = vec![lamp_msgs::known::person_id(name)];
+    let mut ids = vec![pai_msgs::known::person_id(name)];
     if let Some(first) = name.split_whitespace().next()
         && first != name
     {
-        ids.push(lamp_msgs::known::person_id(first));
+        ids.push(pai_msgs::known::person_id(first));
     }
     ids
 }
@@ -7151,7 +7148,7 @@ struct Asked {
 /// `body/hand`. `asked` keeps the last reading; the first reading has
 /// nothing to compare and gets no grace. What the body does not say
 /// (velocity, goals) is not waited for.
-fn head_still(joints: &lamp_msgs::JointState, asked: &mut Option<Asked>, now_us: u64) -> bool {
+fn head_still(joints: &pai_msgs::JointState, asked: &mut Option<Asked>, now_us: u64) -> bool {
     let given = |list: &[f64]| list.len() == joints.name.len();
     let mut goals = [0.0; 3];
     for (at, name) in joints.name.iter().enumerate() {
@@ -7582,8 +7579,8 @@ fn name_words(text: &str) -> Option<Vec<&str>> {
 
 /// Whether eyes that give close receipts are on the bus now: their
 /// `eyes/camera_closed` publisher shows itself alive (#1802).
-fn eyes_give_receipts(eyes: Option<&lamp_bus::Bus>) -> bool {
-    eyes.and_then(|bus| bus.publishers(lamp_msgs::CameraClosed::TOPIC).ok())
+fn eyes_give_receipts(eyes: Option<&pai_bus::Bus>) -> bool {
+    eyes.and_then(|bus| bus.publishers(pai_msgs::CameraClosed::TOPIC).ok())
         .is_some_and(|sources| sources.iter().any(|source| source.name == EYES_SOURCE))
 }
 
@@ -7591,12 +7588,12 @@ fn eyes_give_receipts(eyes: Option<&lamp_bus::Bus>) -> bool {
 /// device released, and said within [`CAMERA_RECEIPT_MS`] of the ask. A
 /// receipt for another close, an older one or a late one proves nothing.
 fn camera_receipt(
-    eyes: Option<&lamp_bus::Bus>,
+    eyes: Option<&pai_bus::Bus>,
     close: privacy::CameraClose,
 ) -> Result<(), &'static str> {
     let message = eyes
         .ok_or("no_bus")?
-        .latest(lamp_msgs::CameraClosed::TOPIC)
+        .latest(pai_msgs::CameraClosed::TOPIC)
         .ok()
         .flatten()
         .ok_or("no_receipt")?;
@@ -7604,7 +7601,7 @@ fn camera_receipt(
         return Err("not_the_eyes");
     }
     let receipt = message
-        .parse::<lamp_msgs::CameraClosed>()
+        .parse::<pai_msgs::CameraClosed>()
         .map_err(|_| "unreadable")?;
     if receipt.close != close.token {
         return Err("another_close");
@@ -7626,7 +7623,7 @@ fn unix_ms() -> u64 {
 }
 
 /// The largest face in a look, as a framing.
-fn nearest(faces: &lamp_msgs::Faces) -> Option<Framing> {
+fn nearest(faces: &pai_msgs::Faces) -> Option<Framing> {
     faces
         .faces
         .iter()
@@ -8139,7 +8136,7 @@ mod tests {
             #[serde(default)]
             pub near_call_prompts: u8,
             #[serde(default)]
-            pub near_call_tries: Vec<lamp_near_call::Try>,
+            pub near_call_tries: Vec<pai_near_call::Try>,
             #[serde(default)]
             pub sentence_prompts: u8,
             #[serde(default)]
@@ -8282,7 +8279,7 @@ mod tests {
         assert!(
             read.near_call_tries
                 .iter()
-                .all(|done| done.heard_surely() && done.heard_by == lamp_near_call::HeardBy::Name)
+                .all(|done| done.heard_surely() && done.heard_by == pai_near_call::HeardBy::Name)
         );
         assert_eq!(read.owner, None);
         assert!(read.steps.values().all(|kept| kept.later_offers == 0));
@@ -8425,7 +8422,7 @@ mod tests {
 
     #[test]
     fn installed_order_words_and_nudge_drive_the_existing_runner() {
-        let shipped = include_str!("../../../skills/onboarding/skill.toml");
+        let shipped = include_str!("../../../../skills/onboarding/skill.toml");
         let changed = shipped
             .replacen(
                 "order = [\"where_you_sit\", \"who_you_are\"",
@@ -8932,8 +8929,8 @@ mod tests {
     fn felt(
         room: &mut Room,
         for_us: u64,
-        joints: impl Fn() -> Heard<lamp_msgs::JointState>,
-        hand: impl Fn() -> Heard<lamp_msgs::Hand>,
+        joints: impl Fn() -> Heard<pai_msgs::JointState>,
+        hand: impl Fn() -> Heard<pai_msgs::Hand>,
     ) {
         let until = room.at + for_us;
         while room.at < until {
@@ -8958,8 +8955,8 @@ mod tests {
         }
     }
 
-    fn body(velocity: f64) -> lamp_msgs::JointState {
-        lamp_msgs::JointState {
+    fn body(velocity: f64) -> pai_msgs::JointState {
+        pai_msgs::JointState {
             name: HEAD.map(String::from).to_vec(),
             position: vec![0.1, 0.2, 0.3],
             velocity: vec![velocity, 0.0, 0.0],
@@ -8968,7 +8965,7 @@ mod tests {
         }
     }
 
-    const RELEASED: lamp_msgs::Hand = lamp_msgs::Hand {
+    const RELEASED: pai_msgs::Hand = pai_msgs::Hand {
         pushed: false,
         since_us: 0,
     };
@@ -8999,7 +8996,7 @@ mod tests {
         // A hand last felt on the lamp, then silence: never done.
         let mut room = Room::new("pushed-silent");
         let pushed = || {
-            Heard::Fresh(lamp_msgs::Hand {
+            Heard::Fresh(pai_msgs::Hand {
                 pushed: true,
                 since_us: 5,
             })
@@ -9257,7 +9254,7 @@ mod tests {
     #[test]
     fn with_the_nudge_a_hand_on_the_lamp_still_keeps_the_seat_open() {
         let pushed = || {
-            Heard::Fresh(lamp_msgs::Hand {
+            Heard::Fresh(pai_msgs::Hand {
                 pushed: true,
                 since_us: 5,
             })
@@ -9633,7 +9630,7 @@ mod tests {
 
     #[test]
     fn the_head_is_still_at_its_goal_or_while_the_body_moves_its_own_goals() {
-        let joints = |off: f64, velocity: f64, goal: f64| lamp_msgs::JointState {
+        let joints = |off: f64, velocity: f64, goal: f64| pai_msgs::JointState {
             name: ["base_yaw", "shoulder", "head_pitch", "head_roll"]
                 .map(String::from)
                 .to_vec(),
@@ -9646,7 +9643,7 @@ mod tests {
         let quarter = S / 4;
         let mut goals = None;
         let mut at = 0;
-        let mut still = |joints: lamp_msgs::JointState| {
+        let mut still = |joints: pai_msgs::JointState| {
             at += quarter;
             head_still(&joints, &mut goals, at)
         };
@@ -9727,7 +9724,7 @@ mod tests {
             joints
         };
         // When a good face is taken, a quarter second at a time.
-        let done_at = |name: &str, joints: &dyn Fn(u64) -> lamp_msgs::JointState| {
+        let done_at = |name: &str, joints: &dyn Fn(u64) -> pai_msgs::JointState| {
             let mut room = Room::new(name);
             while room.outcome(Step::WhereYouSit).is_none() && room.at < 20 * S {
                 let at = room.at;
@@ -9752,7 +9749,7 @@ mod tests {
         let clock = std::cell::Cell::new(room.at);
         let joints = || Heard::Fresh(gazing(clock.replace(clock.get() + S / 4)));
         let pushed = || {
-            Heard::Fresh(lamp_msgs::Hand {
+            Heard::Fresh(pai_msgs::Hand {
                 pushed: true,
                 since_us: 5,
             })
@@ -10949,8 +10946,9 @@ mod tests {
     #[test]
     fn the_step_words_count_only_the_offered_steps() {
         let mut room = Room::new("counted");
-        room.walk.definition =
-            Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.definition = Arc::new(
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap(),
+        );
         room.walk.counted = true;
         room.walk.set_near_available(true);
         // No Controls on this walk's bus: touch is not offered.
@@ -11181,7 +11179,7 @@ mod tests {
     /// #4080), so its end and last line stay tested.
     fn two_steps() -> Arc<skill::Definition> {
         let mut definition =
-            skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap();
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap();
         definition.order = vec![Step::WhereYouSit, Step::WhoYouAre];
         Arc::new(definition)
     }
@@ -11849,7 +11847,7 @@ mod tests {
             );
             assert_eq!(
                 room.walk.kept().face_again_names,
-                [lamp_msgs::known::person_id(&name.to_lowercase())],
+                [pai_msgs::known::person_id(&name.to_lowercase())],
                 "{answer}"
             );
         }
@@ -11914,7 +11912,7 @@ mod tests {
         assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
         assert_eq!(
             room.walk.kept().face_again_names,
-            [lamp_msgs::known::person_id("walter")]
+            [pai_msgs::known::person_id("walter")]
         );
     }
 
@@ -12004,7 +12002,7 @@ mod tests {
             );
             assert_eq!(
                 room.walk.kept().face_again_names,
-                [lamp_msgs::known::person_id("walter")],
+                [pai_msgs::known::person_id("walter")],
                 "{answer}"
             );
         }
@@ -12055,7 +12053,7 @@ mod tests {
         assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
         assert_eq!(
             room.walk.kept().face_again_names,
-            [lamp_msgs::known::person_id("walter")]
+            [pai_msgs::known::person_id("walter")]
         );
     }
 
@@ -12097,7 +12095,7 @@ mod tests {
             assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done), "{name}");
             assert_eq!(
                 room.walk.kept().face_again_names,
-                [lamp_msgs::known::person_id("walter")],
+                [pai_msgs::known::person_id("walter")],
                 "{name}"
             );
         }
@@ -12209,7 +12207,7 @@ mod tests {
             assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done), "{name}");
             assert_eq!(
                 room.walk.kept().face_again_names,
-                [lamp_msgs::known::person_id("walter")],
+                [pai_msgs::known::person_id("walter")],
                 "{name}"
             );
         }
@@ -12279,7 +12277,7 @@ mod tests {
             assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done), "{line}");
             assert_eq!(
                 room.walk.kept().face_again_names,
-                [lamp_msgs::known::person_id(&name.to_lowercase())],
+                [pai_msgs::known::person_id(&name.to_lowercase())],
                 "{line}"
             );
         }
@@ -12459,7 +12457,7 @@ mod tests {
         report(&room.walk, "who_you_are", "done");
         room.wait(S, Some(NEAR_MIDDLE));
         let kept = room.walk.kept().face_again_names.clone();
-        assert_eq!(kept, [lamp_msgs::known::person_id("marie")]);
+        assert_eq!(kept, [pai_msgs::known::person_id("marie")]);
         let file = std::fs::read_to_string(&room.walk.file).unwrap();
         assert!(!file.to_lowercase().contains("marie"), "{file}");
 
@@ -12628,13 +12626,13 @@ mod tests {
 
     /// A walk with the first-update switch on (#6284): its file beside the
     /// walk's, and lamp-update's `update/status` on a bus of the walk's own.
-    fn first_update_room(name: &str) -> (Room, PathBuf, lamp_bus::Publisher) {
-        use lamp_msgs::UpdateStatus;
+    fn first_update_room(name: &str) -> (Room, PathBuf, pai_bus::Publisher) {
+        use pai_msgs::UpdateStatus;
         // Short, for the sockets' path limit.
         let root = PathBuf::from(format!("/tmp/lvfu-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let says = bus
             .publisher_declared(UpdateStatus::TOPIC, &UpdateStatus::declaration(), "update")
             .unwrap();
@@ -12649,8 +12647,8 @@ mod tests {
         std::fs::write(file, format!("{{\"at_unix_ms\":{at_unix_ms}}}")).unwrap();
     }
 
-    fn update_now(says: &mut lamp_bus::Publisher, at_us: u64, now: &str) {
-        let status = lamp_msgs::UpdateStatus {
+    fn update_now(says: &mut pai_bus::Publisher, at_us: u64, now: &str) {
+        let status = pai_msgs::UpdateStatus {
             running: None,
             now: now.into(),
             last: None,
@@ -12745,11 +12743,11 @@ mod tests {
     /// ended any other way says nothing.
     #[test]
     fn the_first_update_done_line_is_said_before_the_walk_once_switched() {
-        fn ended(says: &mut lamp_bus::Publisher, at_us: u64, outcome: &str, started: u64) {
-            let status = lamp_msgs::UpdateStatus {
+        fn ended(says: &mut pai_bus::Publisher, at_us: u64, outcome: &str, started: u64) {
+            let status = pai_msgs::UpdateStatus {
                 running: None,
                 now: "idle".into(),
-                last: Some(lamp_msgs::UpdateResult {
+                last: Some(pai_msgs::UpdateResult {
                     outcome: outcome.into(),
                     sequence: Some(2),
                     at_unix_ms: started + 1_000,
@@ -12819,11 +12817,11 @@ mod tests {
     /// the file notwithstanding; lamp-update switching itself holds on.
     #[test]
     fn the_walk_begins_on_the_rounds_end_though_the_file_stays() {
-        fn ended(says: &mut lamp_bus::Publisher, at_us: u64, outcome: &str, started: u64) {
-            let status = lamp_msgs::UpdateStatus {
+        fn ended(says: &mut pai_bus::Publisher, at_us: u64, outcome: &str, started: u64) {
+            let status = pai_msgs::UpdateStatus {
                 running: None,
                 now: "idle".into(),
-                last: Some(lamp_msgs::UpdateResult {
+                last: Some(pai_msgs::UpdateResult {
                     outcome: outcome.into(),
                     sequence: Some(2),
                     at_unix_ms: started + 1_000,
@@ -12865,10 +12863,10 @@ mod tests {
             updating_words().as_deref(),
             Some("I'm still updating my software. Please wait a moment, I'll be ready soon.")
         );
-        let status = lamp_msgs::UpdateStatus {
+        let status = pai_msgs::UpdateStatus {
             running: None,
             now: "idle".into(),
-            last: Some(lamp_msgs::UpdateResult {
+            last: Some(pai_msgs::UpdateResult {
                 outcome: "up-to-date".into(),
                 sequence: Some(2),
                 at_unix_ms: at + 2_000,
@@ -12893,7 +12891,7 @@ mod tests {
     #[test]
     fn a_stale_first_update_file_holds_nothing() {
         let (mut room, file, mut says) = first_update_room("fu-stale");
-        first_update_written(&file, unix_ms() - lamp_msgs::FIRST_UPDATE_WITHIN_MS - 1_000);
+        first_update_written(&file, unix_ms() - pai_msgs::FIRST_UPDATE_WITHIN_MS - 1_000);
         update_now(&mut says, room.at, "fetching");
         assert_eq!(room.wait(7 * S, Some(NEAR_MIDDLE)), [SIT_NOTE, SIT_DONE]);
         assert!(first_update_states(&room.walk).is_empty());
@@ -14376,14 +14374,14 @@ mod tests {
     }
 
     /// A walk led to "touch", with Controls' touches on a bus of its own.
-    fn at_touch(name: &str) -> (Room, lamp_bus::Publisher, PathBuf) {
-        use lamp_msgs::TouchEvent;
+    fn at_touch(name: &str) -> (Room, pai_bus::Publisher, PathBuf) {
+        use pai_msgs::TouchEvent;
         // Short, for the sockets' path limit.
         // Not the reminders tests' `/tmp/lvo-`: the crate's unit tests are one process.
         let root = PathBuf::from(format!("/tmp/lvon-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut room = Room::new(name);
         room.walk.touches = Some(
             bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)
@@ -14403,7 +14401,7 @@ mod tests {
 
     /// [`at_touch`] with touch's PARKED `later` give-up (#4080): the
     /// `later` re-offers (#3996) stay tested through it.
-    fn at_touch_later(name: &str) -> (Room, lamp_bus::Publisher, PathBuf) {
+    fn at_touch_later(name: &str) -> (Room, pai_bus::Publisher, PathBuf) {
         let (mut room, says, root) = at_touch(name);
         room.walk.touch_later = true;
         (room, says, root)
@@ -14433,7 +14431,7 @@ mod tests {
     #[test]
     fn a_touch_on_the_head_after_the_ask_is_done() {
         let (mut room, mut says, root) = at_touch("touched");
-        let (_, touches) = crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us());
+        let (_, touches) = crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us());
         assert!(!touches.is_empty());
         for (at, touch) in touches.iter().enumerate() {
             says.publish_json(at as u64 + 1, touch).unwrap();
@@ -14460,7 +14458,7 @@ mod tests {
     fn a_pet_on_the_head_ends_touch_and_lets_the_pet_response_play() {
         let (mut room, mut says, root) = at_touch("petted");
         assert!(room.walk.pending().walk);
-        let (_, touches) = crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us());
+        let (_, touches) = crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us());
         for (at, touch) in touches.iter().enumerate() {
             says.publish_json(at as u64 + 1, touch).unwrap();
         }
@@ -14483,7 +14481,7 @@ mod tests {
     #[test]
     fn a_tap_read_on_a_tick_that_returns_early_still_ends_touch() {
         let (mut room, mut says, root) = at_touch("tap-early");
-        let (_, touches) = crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us());
+        let (_, touches) = crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us());
         for (at, touch) in touches.iter().enumerate() {
             says.publish_json(at as u64 + 1, touch).unwrap();
         }
@@ -14519,7 +14517,7 @@ mod tests {
         let (mut room, mut says, root) = at_touch("tap-before");
         // Back before the ask: the step is led but not yet asked.
         room.walk.led.as_mut().unwrap().asked_us = None;
-        let (_, touches) = crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us());
+        let (_, touches) = crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us());
         for (at, touch) in touches.iter().enumerate() {
             says.publish_json(at as u64 + 1, touch).unwrap();
         }
@@ -14545,7 +14543,7 @@ mod tests {
     fn with_the_file_from_before_3769_a_touch_still_ends_the_step() {
         let (mut room, mut says, root) = at_touch("touched-before-3769");
         room.walk.definition = Arc::new(skill::parse(skill::tests::BEFORE_3769).unwrap());
-        let (_, touches) = crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us());
+        let (_, touches) = crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us());
         for (at, touch) in touches.iter().enumerate() {
             says.publish_json(at as u64 + 1, touch).unwrap();
         }
@@ -15135,7 +15133,7 @@ mod tests {
             .unwrap()
             .to_owned();
         assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [named, again]);
-        let (_, touches) = crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us());
+        let (_, touches) = crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us());
         for (at, touch) in touches.iter().enumerate() {
             says.publish_json(at as u64 + 1, touch).unwrap();
         }
@@ -15321,7 +15319,7 @@ mod tests {
 
     #[test]
     fn the_nearest_face_is_its_framing() {
-        let face = |xmin: f32, ymin: f32, side: f32| lamp_msgs::Face {
+        let face = |xmin: f32, ymin: f32, side: f32| pai_msgs::Face {
             pitch: None,
             looking: None,
             speaking: None,
@@ -15335,13 +15333,13 @@ mod tests {
             facing: None,
             follows: None,
         };
-        let faces = lamp_msgs::Faces {
+        let faces = pai_msgs::Faces {
             faces: vec![face(0.0, 0.0, 0.1), face(0.4, 0.4, 0.2)],
         };
         let framing = nearest(&faces).unwrap();
         assert!((framing.size - 0.2).abs() < 1e-6);
         assert!(framing.x.abs() < 1e-6 && framing.y.abs() < 1e-6);
-        assert_eq!(nearest(&lamp_msgs::Faces { faces: vec![] }), None);
+        assert_eq!(nearest(&pai_msgs::Faces { faces: vec![] }), None);
     }
 
     /// lamp-29e7's re-test, 29 Oct 09:39 (#3702), a parked step told was
@@ -15516,8 +15514,9 @@ mod tests {
         walk_v2::set_on_for_test(true);
         set_under_way(true);
         let mut room = Room::new(name);
-        room.walk.definition =
-            Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.definition = Arc::new(
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap(),
+        );
         room.walk.make_on = true;
         room.walk.set_walk_v2();
         room.walk.desired.walk_v2_evidence_generation = 1;
@@ -15647,7 +15646,7 @@ mod tests {
     fn v2_forget_applies_only_to_its_current_verified_identity_and_receipt() {
         let mut room = walk_v2_room("v2-forget-bound");
         walked_to_touch(&mut room);
-        let person = lamp_msgs::required_face::PersonId::new("p-0123456789abcdef").unwrap();
+        let person = pai_msgs::required_face::PersonId::new("p-0123456789abcdef").unwrap();
         room.walk.desired.walk_v2_face_target = Some(person.target_digest());
         room.walk.save();
         room.walk.drain_storage_for_test(room.at);
@@ -15911,7 +15910,8 @@ mod tests {
             ]
         );
         // The shipped file is unchanged: an older build still loads it.
-        let shipped = skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap();
+        let shipped =
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap();
         assert_eq!(shipped.order.len(), 4);
         assert!(!shipped.steps.contains_key(&Step::TrySkill));
         // The model may only skip them.
@@ -16258,11 +16258,11 @@ mod tests {
     /// done.
     #[test]
     fn with_the_walk_v2_touch_wait_is_bounded_and_late_touch_is_not_success() {
-        use lamp_msgs::TouchEvent;
+        use pai_msgs::TouchEvent;
         let root = PathBuf::from(format!("/tmp/lvon-v2t-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut room = walk_v2_room("v2-touch");
         room.walk.touches = Some(
             bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)
@@ -16282,7 +16282,7 @@ mod tests {
                 .count()
                 <= 1
         );
-        let (_, touches) = crate::hand_controls::test_head_touch("boot", lamp_ipc::monotonic_us());
+        let (_, touches) = crate::hand_controls::test_head_touch("boot", pai_ipc::monotonic_us());
         for (at, touch) in touches.iter().enumerate() {
             says.publish_json(at as u64 + 1, touch).unwrap();
         }
@@ -16386,8 +16386,9 @@ mod tests {
     fn with_the_walk_v2_off_the_walk_is_as_before() {
         walk_v2::set_on_for_test(false);
         let mut room = Room::new("v2-off");
-        room.walk.definition =
-            Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.definition = Arc::new(
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap(),
+        );
         walk_v2::set_state(None);
         room.wait(4 * S, Some(NEAR_MIDDLE));
         assert!(!room.walk.definition.order.contains(&Step::TrySkill));

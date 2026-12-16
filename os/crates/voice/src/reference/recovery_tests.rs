@@ -5,8 +5,8 @@ use crate::{
     reference::PRIME_FRAMES,
     wire::{ClockPrimed, ReferenceFault, ReferenceTiming},
 };
-use lamp_audio::ownership::QueuedRange;
-use lamp_turn_owner::{
+use pai_audio::ownership::QueuedRange;
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, Permission,
     TurnOwner,
 };

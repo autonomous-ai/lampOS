@@ -1,6 +1,6 @@
 //! Audit regression: actual PhysicalBackend dispatch with a recording Player; no audio.
 use crate::common;
-use lamp_voice_eval::{
+use pai_voice_eval::{
     Result,
     events::EventKind,
     physical::{
@@ -48,7 +48,7 @@ fn final_dispatch(kind: &str) -> usize {
     let samples = common::tone_scene(&catalog, "quick-chat", 0.2);
     let manifest = common::synthetic_cache(&dir.path, &catalog, &[("quick-chat", samples)]);
     let assets = AssetIndex::load(&dir.join("cache"), &[manifest], &catalog).unwrap();
-    let base = lamp_ipc::monotonic_us();
+    let base = pai_ipc::monotonic_us();
     let terminal = match kind {
         "session_end" => SessionLine::SessionEnd {
             lamp_us: base,
@@ -125,7 +125,7 @@ fn final_dispatch(kind: &str) -> usize {
         run_directory: run,
     };
     assert!(matches!(backend.begin(&context).unwrap(), Begin::Ready));
-    let until = lamp_ipc::monotonic_us() + 1_000_000;
+    let until = pai_ipc::monotonic_us() + 1_000_000;
     let ready = backend.next_event(until).unwrap().unwrap();
     assert!(matches!(ready.kind, EventKind::ListeningReady));
     // Consume the terminal explicitly, proving this is current, known session
@@ -138,7 +138,7 @@ fn final_dispatch(kind: &str) -> usize {
         &scenario.steps[0],
         "quick-chat",
         &timing,
-        lamp_ipc::monotonic_us(),
+        pai_ipc::monotonic_us(),
     );
     let count = calls.load(Ordering::SeqCst);
     eprintln!(

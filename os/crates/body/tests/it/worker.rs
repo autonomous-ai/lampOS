@@ -1,5 +1,5 @@
 use crate::support;
-use lamp_body::{
+use pai_body::{
     control::Clock,
     runtime::{
         channel::Channels,
@@ -7,7 +7,7 @@ use lamp_body::{
         worker::Link,
     },
 };
-use lamp_turn_owner::Permission;
+use pai_turn_owner::Permission;
 use std::io;
 use support::*;
 
@@ -66,18 +66,18 @@ fn cancellation_between_data_receive_and_bus_tick_never_writes_stale_segment() {
     struct Across {
         child: Channels,
         parent: Channels,
-        close: Option<lamp_turn_owner::Snapshot>,
+        close: Option<pai_turn_owner::Snapshot>,
     }
     impl Link for Across {
         fn control(
             &mut self,
-            now: &mut dyn FnMut() -> io::Result<lamp_turn_owner::MonoTime>,
+            now: &mut dyn FnMut() -> io::Result<pai_turn_owner::MonoTime>,
         ) -> io::Result<Option<Control>> {
             self.child.control.receive_with(now)
         }
         fn command(
             &mut self,
-            now: &mut dyn FnMut() -> io::Result<lamp_turn_owner::MonoTime>,
+            now: &mut dyn FnMut() -> io::Result<pai_turn_owner::MonoTime>,
         ) -> io::Result<Option<Command>> {
             let c = self.child.data.receive_with(&mut *now)?;
             if let Some(snapshot) = self.close.take() {
@@ -87,7 +87,7 @@ fn cancellation_between_data_receive_and_bus_tick_never_writes_stale_segment() {
             }
             Ok(c)
         }
-        fn publish(&mut self, e: &Event, n: lamp_turn_owner::MonoTime) -> io::Result<()> {
+        fn publish(&mut self, e: &Event, n: pai_turn_owner::MonoTime) -> io::Result<()> {
             self.child.control.send(e, n)
         }
     }
@@ -368,7 +368,7 @@ fn ready_is_stamped_after_the_controls_read_before_it() {
     let mut r = Rig::new();
     let owner = r
         .controller
-        .admit(r.clock.now(), lamp_turn_owner::AdmittedInput::NewTurn)
+        .admit(r.clock.now(), pai_turn_owner::AdmittedInput::NewTurn)
         .unwrap();
     let motion = Motion {
         worker: b(2),
@@ -405,19 +405,19 @@ fn data_held_behind_urgent_control_retains_original_age_and_cannot_renew() {
     struct Flood {
         child: Channels,
         parent: Channels,
-        snapshot: lamp_turn_owner::Snapshot,
+        snapshot: pai_turn_owner::Snapshot,
         once: bool,
     }
     impl Link for Flood {
         fn control(
             &mut self,
-            now: &mut dyn FnMut() -> io::Result<lamp_turn_owner::MonoTime>,
+            now: &mut dyn FnMut() -> io::Result<pai_turn_owner::MonoTime>,
         ) -> io::Result<Option<Control>> {
             self.child.control.receive_with(now)
         }
         fn command(
             &mut self,
-            now: &mut dyn FnMut() -> io::Result<lamp_turn_owner::MonoTime>,
+            now: &mut dyn FnMut() -> io::Result<pai_turn_owner::MonoTime>,
         ) -> io::Result<Option<Command>> {
             let c = self.child.data.receive_with(&mut *now)?;
             if self.once {
@@ -434,7 +434,7 @@ fn data_held_behind_urgent_control_retains_original_age_and_cannot_renew() {
             }
             Ok(c)
         }
-        fn publish(&mut self, e: &Event, n: lamp_turn_owner::MonoTime) -> io::Result<()> {
+        fn publish(&mut self, e: &Event, n: pai_turn_owner::MonoTime) -> io::Result<()> {
             self.child.control.send(e, n)
         }
     }

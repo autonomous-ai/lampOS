@@ -8,7 +8,7 @@ use crate::{
         walk_v2::{self, EvidenceContext, MakeEvidence, MakeReply, MakeUpdate, StateLines},
     },
 };
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::time::Instant;
@@ -191,7 +191,7 @@ fn current_in(
 ) -> Option<Current> {
     let person = current_person(request, lease)?;
     if !exercise.matches_state(&state)
-        || lamp_msgs::required_face::PersonId::new(person)
+        || pai_msgs::required_face::PersonId::new(person)
             .ok()?
             .target_digest()
             != exercise.face_target
@@ -218,7 +218,7 @@ fn current_person(request: u64, lease: &ScopeLease) -> Option<&str> {
     let person = scope
         .person()
         .filter(|p| Some(*p) == lease.admitted_person() && !scope.held())?;
-    (lamp_msgs::known::is_person_id(person) && person.len() <= 32).then_some(person)
+    (pai_msgs::known::is_person_id(person) && person.len() <= 32).then_some(person)
 }
 
 fn blue_args(call: &ToolCall) -> bool {
@@ -1064,7 +1064,7 @@ pub(crate) fn long_heard(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_turn_owner::BootId;
+    use pai_turn_owner::BootId;
     const ASKER: &str = "generated-asker";
     fn c(step: Step, request: u64) -> Current {
         Current {
@@ -1076,11 +1076,9 @@ mod tests {
                 request,
             },
             person: crate::remember::person_id(ASKER),
-            face_target: lamp_msgs::required_face::PersonId::new(&crate::remember::person_id(
-                ASKER,
-            ))
-            .unwrap()
-            .target_digest(),
+            face_target: pai_msgs::required_face::PersonId::new(&crate::remember::person_id(ASKER))
+                .unwrap()
+                .target_digest(),
             which: step.name().into(),
             step,
             heard: true,

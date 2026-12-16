@@ -12,9 +12,9 @@ pub const MARK_FRESH: Duration = Duration::from_secs(2);
 const MOST_NAME_BYTES: usize = 160;
 
 /// The eyes' file of names guard mode may say, and how it
-/// is read: one copy, in `lamp_msgs::known`, which `lamp-cloud` reads too
+/// is read: one copy, in `pai_msgs::known`, which `lamp-cloud` reads too
 /// as it sends guard mode's named text (#2562).
-pub use lamp_msgs::known::{tellable_in, tellable_of};
+pub use pai_msgs::known::{tellable_in, tellable_of};
 
 /// The name in the known file at `path`, if it is no older than `fresh`.
 /// A memory id on the line after it (`LAMP_MEMORY_STABLE_ID=on` in the
@@ -28,14 +28,14 @@ pub fn name_in(path: &Path, fresh: Duration) -> Option<String> {
         return None;
     }
     let text = std::fs::read_to_string(path).ok()?;
-    let (name, _) = lamp_msgs::known::read_known(&text)?;
+    let (name, _) = pai_msgs::known::read_known(&text)?;
     (name.len() <= MOST_NAME_BYTES).then(|| name.to_owned())
 }
 
 /// The memory's id of the known person in the known file at `path`, if
 /// it is no older than `fresh`: the eyes' id on its second line when it is
 /// one a skill's ask may carry (`p-` and 16 hex digits), else
-/// [`lamp_msgs::known::person_id`] of the name, as memory keys them. Never
+/// [`pai_msgs::known::person_id`] of the name, as memory keys them. Never
 /// the name: the Policy is told whom a hello is for, not who they are.
 pub fn person_in(path: &Path, fresh: Duration) -> Option<String> {
     let age = std::fs::metadata(path)
@@ -46,14 +46,14 @@ pub fn person_in(path: &Path, fresh: Duration) -> Option<String> {
         return None;
     }
     let text = std::fs::read_to_string(path).ok()?;
-    let (name, id) = lamp_msgs::known::read_known(&text)?;
+    let (name, id) = pai_msgs::known::read_known(&text)?;
     Some(match id {
         Some(id) if askable(id) => id.to_owned(),
-        _ => lamp_msgs::known::person_id(name),
+        _ => pai_msgs::known::person_id(name),
     })
 }
 
-/// Whether `id` is one a skill's ask may carry, as `lamp_msgs::SkillAsk`'s
+/// Whether `id` is one a skill's ask may carry, as `pai_msgs::SkillAsk`'s
 /// check wants it: `p-` and 16 lowercase hex digits, without the eyes' `-N`
 /// for a shared one. Any other shape would be dropped by the Policy, and
 /// with it the hello.
@@ -112,7 +112,7 @@ mod tests {
         std::fs::write(&known, "Alpha\n").unwrap();
         assert_eq!(
             person_in(&known, fresh),
-            Some(lamp_msgs::known::person_id("Alpha"))
+            Some(pai_msgs::known::person_id("Alpha"))
         );
         std::fs::write(&known, "Alpha\np-be9688998f085098\n").unwrap();
         assert_eq!(
@@ -123,7 +123,7 @@ mod tests {
         std::fs::write(&known, "Alpha\np-be9688998f085098-2\n").unwrap();
         assert_eq!(
             person_in(&known, fresh),
-            Some(lamp_msgs::known::person_id("Alpha"))
+            Some(pai_msgs::known::person_id("Alpha"))
         );
         // Nor is any other 18 bytes the ask's check would drop (the
         // Reviewer-lead on #4625): the name's id instead, never no hello.

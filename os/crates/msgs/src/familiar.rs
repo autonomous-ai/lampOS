@@ -3,7 +3,7 @@
 //! someone who asked the lamp to remember their face. No name, no face, no
 //! picture and no time of anyone's visit.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

@@ -1,7 +1,7 @@
 //! OpenClaw's own settings on the lamp (#6226), as [`crate::hermes_config`]
 //! does for Hermes: `openclaw.json` under `OPENCLAW_STATE_DIR`, merged so
 //! OpenClaw asks the lamp's DeepSeek through lamp-cloud's loopback
-//! forwarder (`lamp_cloud::hermes_llm`, the same one and the same token as
+//! forwarder (`pai_cloud::hermes_llm`, the same one and the same token as
 //! Hermes'), never the relay with the lamp's key.
 //!
 //! What is set, and nothing else:
@@ -59,7 +59,7 @@
 //!   added too, and without it taken out unless `plugins.entries.searxng`
 //!   still holds a person's own settings;
 //! - with `search` (lamp-cloud's search token there,
-//!   `lamp_update::openclaw_install::SEARCH_TOKEN`), `web_search` through
+//!   `pai_update::openclaw_install::SEARCH_TOKEN`), `web_search` through
 //!   lamp-cloud's SearXNG-shaped route: `tools.web.search.provider` =
 //!   `searxng`, `plugins.entries.searxng.config.webSearch.baseUrl` =
 //!   [`search_base_url`] (the token as `${LAMP_SEARCH_TOKEN}`, which
@@ -97,13 +97,13 @@ pub use crate::hermes_config::{MODEL, Refused, SKILLS_DIR, TOKEN_ENV};
 use crate::hermes_config::{read_or_empty, replace_checked};
 
 /// OpenClaw's wrapper lamp-update installs
-/// (`lamp_update::openclaw_install::WRAPPER`), the one way OpenClaw runs
+/// (`pai_update::openclaw_install::WRAPPER`), the one way OpenClaw runs
 /// on the lamp; [`validate`] runs its own config check through it.
 pub const VALIDATOR: &str = "/usr/local/bin/openclaw";
 /// The longest OpenClaw's config check runs before it is killed, not a
 /// refusal but tried again as a killed check is
-/// (`lamp_checked_replace::VALIDATE_WITHIN`, #8225).
-pub use lamp_checked_replace::VALIDATE_WITHIN;
+/// (`pai_checked_replace::VALIDATE_WITHIN`, #8225).
+pub use pai_checked_replace::VALIDATE_WITHIN;
 
 /// How OpenClaw's own check of a new text runs (#8060): through
 /// `wrapper`, joined to the running gateway's namespaces, while
@@ -128,16 +128,16 @@ impl Check {
     /// The lamp's: lamp-update's wrapper, its gateway's unit's `MainPID`
     /// and its own-namespace check as lamp-update's `gateway` block and
     /// lamp-setup's reset run it
-    /// (`lamp_update::openclaw_install::own_namespace_validate_argv`),
+    /// (`pai_update::openclaw_install::own_namespace_validate_argv`),
     /// with lamp-tasks' own ids (`lampos`, OpenClaw's).
     pub fn lamp() -> Self {
         let uid = rustix::process::getuid().as_raw().to_string();
         let gid = rustix::process::getgid().as_raw().to_string();
         Check {
             wrapper: VALIDATOR.into(),
-            main_pid: lamp_update::openclaw_install::main_pid_argv(),
+            main_pid: pai_update::openclaw_install::main_pid_argv(),
             own: Box::new(move |file: &str| {
-                lamp_update::openclaw_install::own_namespace_validate_argv(&uid, &gid, file)
+                pai_update::openclaw_install::own_namespace_validate_argv(&uid, &gid, file)
             }),
         }
     }
@@ -286,7 +286,7 @@ pub fn base_url(port: u16) -> String {
 pub fn search_base_url(port: u16) -> String {
     format!(
         "http://127.0.0.1:{port}/v1/search/${{{}}}",
-        lamp_update::openclaw_install::SEARCH_TOKEN_ENV
+        pai_update::openclaw_install::SEARCH_TOKEN_ENV
     )
 }
 
@@ -427,7 +427,7 @@ fn web(root: &mut Map<String, Value>, port: u16, search: bool) -> Result<(), Ref
         }
     }
 
-    let dir = json!(lamp_update::openclaw_install::SEARXNG_DIR);
+    let dir = json!(pai_update::openclaw_install::SEARXNG_DIR);
     let url = json!(search_base_url(port));
     let load = object(plugins, "load", "plugins.load")?;
     let paths = load.entry("paths").or_insert(Value::Null);
@@ -607,7 +607,7 @@ pub fn write_checked(
     // writer of this file does, so lamp-update's `gateway` block and this
     // merge never drop each other's.
     fs::create_dir_all(state_dir)?;
-    let _held = lamp_checked_replace::hold(state_dir, lamp_checked_replace::LOCK_WITHIN)?;
+    let _held = pai_checked_replace::hold(state_dir, pai_checked_replace::LOCK_WITHIN)?;
     // The web policy plugin before a config that loads it, so OpenClaw's
     // check finds it.
     if search {
@@ -655,7 +655,7 @@ pub fn validate(check: &Check, file: &Path) -> Result<(), String> {
         .ok_or("OpenClaw's config check: the new file's path is not UTF-8")?;
     let mut env = crate::gateway::APPROVALS_ENV.to_vec();
     env.push(("OPENCLAW_CONFIG_PATH", file));
-    let argv = if lamp_update::openclaw_install::gateway_is_running(&check.main_pid) {
+    let argv = if pai_update::openclaw_install::gateway_is_running(&check.main_pid) {
         [check.wrapper.to_string_lossy().into_owned()]
             .into_iter()
             .chain(["config", "validate", "--json"].map(str::to_owned))
@@ -663,13 +663,13 @@ pub fn validate(check: &Check, file: &Path) -> Result<(), String> {
     } else {
         (check.own)(file)
     };
-    lamp_checked_replace::validate(&argv, &env, VALIDATE_WITHIN)
+    pai_checked_replace::validate(&argv, &env, VALIDATE_WITHIN)
 }
 
 // Shared with lamp-update's one-shot (#7868), which can't take lamp-tasks.
 // `KILLED`: a check ended by a signal, #7268's FINDING, a check racing the
 // gateway's own start when both restart together.
-pub use lamp_checked_replace::{
+pub use pai_checked_replace::{
     GATEWAY_WAITS, KILLED, NO_GATEWAY, NODE_NOT_READY, check_did_not_finish, gateway_not_there,
 };
 

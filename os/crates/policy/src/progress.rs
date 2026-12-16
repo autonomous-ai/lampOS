@@ -35,8 +35,8 @@ use crate::{
     rules::{Kept, Kind},
 };
 /// Where the lamp is in time (#820).
-pub use lamp_local_time::LocalTime;
-use lamp_msgs::{AgentState, Decision, Rules, Sign, TaskProgress, TaskStatus, Voice};
+pub use pai_local_time::LocalTime;
+use pai_msgs::{AgentState, Decision, Rules, Sign, TaskProgress, TaskStatus, Voice};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -1694,8 +1694,8 @@ mod tests {
             quiet,
             quiet_mornings,
             rules: 1,
-            hello: lamp_msgs::Unprompted::default(),
-            news: lamp_msgs::Unprompted::default(),
+            hello: pai_msgs::Unprompted::default(),
+            news: pai_msgs::Unprompted::default(),
             keep_light_on: false,
         }
     }
@@ -1734,13 +1734,13 @@ mod tests {
         // in a busy room, or one not known, and not in a quiet one; a
         // limit on the hello holds no news.
         progress.rules(Rules {
-            news: lamp_msgs::Unprompted {
+            news: pai_msgs::Unprompted {
                 not_while_talking: true,
-                ..lamp_msgs::Unprompted::default()
+                ..pai_msgs::Unprompted::default()
             },
-            hello: lamp_msgs::Unprompted {
+            hello: pai_msgs::Unprompted {
                 never: true,
-                ..lamp_msgs::Unprompted::default()
+                ..pai_msgs::Unprompted::default()
             },
             ..rules(false, false)
         });
@@ -1794,9 +1794,9 @@ mod tests {
     #[test]
     fn a_yes_that_comes_back_into_a_room_now_busy_is_held_by_not_while_talking() {
         let not_while_talking = || Rules {
-            news: lamp_msgs::Unprompted {
+            news: pai_msgs::Unprompted {
                 not_while_talking: true,
-                ..lamp_msgs::Unprompted::default()
+                ..pai_msgs::Unprompted::default()
             },
             ..rules(false, false)
         };

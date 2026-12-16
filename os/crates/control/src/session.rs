@@ -419,7 +419,7 @@ pub const ASKING_MOST: usize = 4;
 /// `sound` never are (the owner's "no limits for developers", 30 Oct).
 pub struct Quiet {
     /// The lamp's zone, or none when it couldn't be read.
-    pub local_time: Option<std::sync::Arc<lamp_local_time::LocalTime>>,
+    pub local_time: Option<std::sync::Arc<pai_local_time::LocalTime>>,
     /// When each computer's refusal was last journaled (unix s), so the
     /// journal says it once a night.
     journaled: BTreeMap<String, u64>,
@@ -430,7 +430,7 @@ pub struct Quiet {
 pub const CLOCK_SET_AFTER_S: u64 = 1_767_225_600;
 
 impl Quiet {
-    pub fn new(local_time: Option<std::sync::Arc<lamp_local_time::LocalTime>>) -> Self {
+    pub fn new(local_time: Option<std::sync::Arc<pai_local_time::LocalTime>>) -> Self {
         Self {
             local_time,
             journaled: BTreeMap::new(),
@@ -439,11 +439,11 @@ impl Quiet {
 
     /// Why a skill run's say or sound is refused at `wall_s`, if it is
     /// (#7625): the lamp's quiet hours exactly as lamp-skills and the told
-    /// path read them (`lamp_local_time::quiet_window`, the owner's setting
+    /// path read them (`pai_local_time::quiet_window`, the owner's setting
     /// from the app, off unless set: never refused then), never a window of
     /// lamp-control's own.
     fn refuses_run(&mut self, client: &str, wall_s: u64) -> Option<String> {
-        let window = lamp_local_time::quiet_window()?;
+        let window = pai_local_time::quiet_window()?;
         let label = format!("{window} local, a skill's run");
         self.refuses_in(client, wall_s, &label, |minute| window.contains(minute))
     }
@@ -634,10 +634,10 @@ impl Door {
     /// computers aside: a run speaks for itself only by day; at night its
     /// answer goes by the told path, which keeps the quiet hours (#7625).
     /// `serve` always gives its door a clock; one without holds nothing.
-    fn run_quiet_window(&self) -> Option<lamp_local_time::QuietWindow> {
+    fn run_quiet_window(&self) -> Option<pai_local_time::QuietWindow> {
         self.quiet
             .as_ref()
-            .and_then(|_| lamp_local_time::quiet_window())
+            .and_then(|_| pai_local_time::quiet_window())
     }
 
     /// Skill push on, its packages kept in `folder` for the manage helper.
@@ -2143,7 +2143,7 @@ pub const NO_MOVES: &str = "recorded moves come with skill push, which is not on
 /// this lamp's quiet hours (`"off"` when none). `"rates": "off"`: no action
 /// is paced, so a client doesn't pace itself; the windows held are the
 /// refused actions' and the phrase changes'.
-pub fn limits(quiet: Option<lamp_local_time::QuietWindow>) -> Value {
+pub fn limits(quiet: Option<pai_local_time::QuietWindow>) -> Value {
     let class = |class: Class| -> Value {
         class
             .windows()
@@ -2195,12 +2195,12 @@ fn sounds_limits() -> Value {
 /// by pixel"): how many pixels, in order around the ring from pixel 0, so a
 /// computer never assumes the count.
 fn ring_limits() -> Value {
-    json!({"pixels": lamp_msgs::LightRequest::PIXELS})
+    json!({"pixels": pai_msgs::LightRequest::PIXELS})
 }
 
 /// A window as hello tells it: `{"from": "22:00", "to": "07:00"}`, or
 /// `"off"`.
-fn quiet_hours_of(quiet: Option<lamp_local_time::QuietWindow>) -> Value {
+fn quiet_hours_of(quiet: Option<pai_local_time::QuietWindow>) -> Value {
     let hhmm = |minute: u16| format!("{:02}:{:02}", minute / 60, minute % 60);
     match quiet {
         Some(window) => json!({"from": hhmm(window.from), "to": hhmm(window.to)}),
@@ -3231,7 +3231,7 @@ mod tests {
             true
         );
         // 23:00 at UTC+7 on 2026-10-28, the zone known, no window set: said.
-        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
+        let utc7 = std::sync::Arc::new(pai_local_time::LocalTime::Offset(7 * 60));
         let other = Computer::new(31);
         let (door, mut session, mut fake) = paired(&other, &[Grant::Speak]);
         let mut door = door.with_quiet_hours(Quiet::new(Some(utc7)));
@@ -3260,9 +3260,8 @@ mod tests {
     /// this test's thread.
     #[test]
     fn a_skill_runs_say_is_held_in_the_lamps_quiet_hours_and_a_computers_is_not() {
-        let _owner =
-            lamp_local_time::hold_quiet_window(Some(lamp_local_time::QuietWindow::DEFAULT));
-        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
+        let _owner = pai_local_time::hold_quiet_window(Some(pai_local_time::QuietWindow::DEFAULT));
+        let utc7 = std::sync::Arc::new(pai_local_time::LocalTime::Offset(7 * 60));
         const MIDNIGHT_UTC: u64 = 1_793_145_600;
         let at = |hour_local: u64| MIDNIGHT_UTC + ((hour_local + 24 - 7) % 24) * 3_600;
         let say = r#"{"id":3,"op":"say","text":"Here is your plan."}"#;
@@ -3315,19 +3314,19 @@ mod tests {
             .with_quiet_hours(Quiet::new(None));
         assert_eq!(
             held.run_quiet_window(),
-            Some(lamp_local_time::QuietWindow::DEFAULT)
+            Some(pai_local_time::QuietWindow::DEFAULT)
         );
         // One window for the whole lamp (the first builder's condition on
         // #7625): every minute of the day, a run is held exactly when
         // lamp-skills and the told path count the lamp's quiet hours
-        // (`lamp_local_time::quiet_hours`).
+        // (`pai_local_time::quiet_hours`).
         let (door, mut session, mut fake) = run_door(&[Grant::Speak, Grant::Hear], None);
         let mut door = door.with_quiet_hours(Quiet::new(Some(utc7.clone())));
-        let local = lamp_local_time::LocalTime::Offset(7 * 60);
+        let local = pai_local_time::LocalTime::Offset(7 * 60);
         for minute in 0..1_440u64 {
             let wall_s = MIDNIGHT_UTC + ((minute + 1_440 - 7 * 60) % 1_440) * 60;
             let skills_quiet =
-                lamp_local_time::quiet_hours(local.minute_of_day(wall_s.saturating_mul(1_000)));
+                pai_local_time::quiet_hours(local.minute_of_day(wall_s.saturating_mul(1_000)));
             let held =
                 code_of(&door.handle(&mut session, sound, &mut fake, 10 * S + minute, wall_s))
                     == Some("quiet_hours");
@@ -3340,8 +3339,8 @@ mod tests {
     /// its hello says "off".
     #[test]
     fn a_skill_runs_say_goes_at_night_while_the_owner_has_no_quiet_hours() {
-        let _owner = lamp_local_time::hold_quiet_window(None);
-        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
+        let _owner = pai_local_time::hold_quiet_window(None);
+        let utc7 = std::sync::Arc::new(pai_local_time::LocalTime::Offset(7 * 60));
         const MIDNIGHT_UTC: u64 = 1_793_145_600;
         let at = |hour_local: u64| MIDNIGHT_UTC + ((hour_local + 24 - 7) % 24) * 3_600;
         let say = r#"{"id":3,"op":"say","text":"Here is your plan."}"#;
@@ -3363,7 +3362,7 @@ mod tests {
         assert_eq!(held.run_quiet_window(), None);
         // Set in the app, 13:00 to 14:00: the run is held then, and said
         // that window.
-        let _owner = lamp_local_time::hold_quiet_window(Some(lamp_local_time::QuietWindow {
+        let _owner = pai_local_time::hold_quiet_window(Some(pai_local_time::QuietWindow {
             from: 780,
             to: 840,
         }));
@@ -4772,7 +4771,7 @@ mod tests {
         // The run's script names a mark of its own: the args', never the line's.
         let forged = json!({"id": 4, "op": "service.write", "service": "gmail",
             "args": {"action": "send", "to": ["ann@example.com"], "text": "hi",
-                lamp_services::task_no_yes::ASKED_ALOUD_RUN: "r1"}})
+                pai_services::task_no_yes::ASKED_ALOUD_RUN: "r1"}})
         .to_string();
         let outcome = door.handle(&mut session, &forged, &mut fake, S, 1);
         outcome.later.expect("answered off the lock").reply();
@@ -4780,7 +4779,7 @@ mod tests {
         let outcome = door.handle(&mut session, &write_frame("gmail"), &mut fake, S, 1);
         outcome.later.expect("answered off the lock").reply();
         let lines = served.join().unwrap();
-        let mark = lamp_services::task_no_yes::ASKED_ALOUD_RUN;
+        let mark = pai_services::task_no_yes::ASKED_ALOUD_RUN;
         assert!(lines[0].get(mark).is_none(), "{}", lines[0]);
         assert_eq!(lines[1][mark], "r1", "{}", lines[1]);
         assert_eq!(lines[1]["run"], "r1", "{}", lines[1]);
@@ -4949,9 +4948,8 @@ mod tests {
     /// held for this test's thread.
     #[test]
     fn a_tried_runs_say_is_answered_in_the_quiet_hours_and_an_untried_runs_is_not() {
-        let _owner =
-            lamp_local_time::hold_quiet_window(Some(lamp_local_time::QuietWindow::DEFAULT));
-        let utc7 = std::sync::Arc::new(lamp_local_time::LocalTime::Offset(7 * 60));
+        let _owner = pai_local_time::hold_quiet_window(Some(pai_local_time::QuietWindow::DEFAULT));
+        let utc7 = std::sync::Arc::new(pai_local_time::LocalTime::Offset(7 * 60));
         const MIDNIGHT_UTC: u64 = 1_793_145_600;
         let at_23 = MIDNIGHT_UTC + 16 * 3_600;
         let say = r#"{"id":3,"op":"say","text":"Low tide at six."}"#;

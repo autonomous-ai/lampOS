@@ -189,7 +189,7 @@ fn the_stores_answers_are_read() {
 }
 
 /// Ruling 2: the id is `<epoch>.<scope>:<exchange id>`, the one helper the
-/// memory's forget answers name it by (`lamp_msgs::history_turn_id`), the
+/// memory's forget answers name it by (`pai_msgs::history_turn_id`), the
 /// room's scope `everyone`, moved lines under their new person and id.
 #[test]
 fn a_saves_id_is_the_store_the_scope_and_the_memorys_exchange_id() {
@@ -201,10 +201,7 @@ fn a_saves_id_is_the_store_the_scope_and_the_memorys_exchange_id() {
     offer(&sender, None, 3);
     offer(&sender, None, 4);
     sender.moved(B, &[(4, 12)]);
-    assert_eq!(
-        ids(&next(&told)),
-        [lamp_msgs::history_turn_id(STORE, B, 12)]
-    );
+    assert_eq!(ids(&next(&told)), [pai_msgs::history_turn_id(STORE, B, 12)]);
     sender.settled(&[3]);
     assert_eq!(ids(&next(&told)), [format!("{STORE}.everyone:3")]);
 }

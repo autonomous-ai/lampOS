@@ -31,7 +31,7 @@ use axum::{
     routing::{get, post},
 };
 use futures_util::stream::{self, Stream, StreamExt};
-use lamp_bus::Bus;
+use pai_bus::Bus;
 use std::{
     collections::HashMap,
     convert::Infallible,
@@ -625,9 +625,9 @@ fn frame(peek: &Peek) -> String {
     match camera {
         Ok(()) => view::cam_svg(
             Ok(()),
-            read(lamp_msgs::Faces::TOPIC).as_ref(),
-            read(lamp_msgs::ExpressionBody::TOPIC).as_ref(),
-            read(lamp_msgs::RoomPresence::TOPIC).as_ref(),
+            read(pai_msgs::Faces::TOPIC).as_ref(),
+            read(pai_msgs::ExpressionBody::TOPIC).as_ref(),
+            read(pai_msgs::RoomPresence::TOPIC).as_ref(),
         ),
         // With the camera not open, nothing of what it saw is read.
         Err(why) => view::cam_svg(Err(why), None, None, None),
@@ -713,16 +713,16 @@ async fn build_sections(served: &Arc<Served>) -> Sections {
     // With the camera not open, nothing of what it saw is read.
     let (faces, body, presence) = match camera {
         Ok(()) => (
-            read(lamp_msgs::Faces::TOPIC),
-            read(lamp_msgs::ExpressionBody::TOPIC),
-            read(lamp_msgs::RoomPresence::TOPIC),
+            read(pai_msgs::Faces::TOPIC),
+            read(pai_msgs::ExpressionBody::TOPIC),
+            read(pai_msgs::RoomPresence::TOPIC),
         ),
         Err(_) => (None, None, None),
     };
     let (voice, health, joints) = (
-        read(lamp_msgs::VoiceState::TOPIC),
-        read(lamp_msgs::Health::TOPIC),
-        read(lamp_msgs::JointState::TOPIC),
+        read(pai_msgs::VoiceState::TOPIC),
+        read(pai_msgs::Health::TOPIC),
+        read(pai_msgs::JointState::TOPIC),
     );
     let (report, entries, words, skill_runs, kept) = {
         let seen = peek.seen.lock().unwrap_or_else(PoisonError::into_inner);
@@ -734,13 +734,13 @@ async fn build_sections(served: &Arc<Served>) -> Sections {
             seen.timeline.kept_counts(),
         )
     };
-    let light = read(lamp_msgs::Light::TOPICS[1]);
+    let light = read(pai_msgs::Light::TOPICS[1]);
     // A kept value: read as the others, no subscriber needed. One that
     // does not read as a `TaskStatus` is said to be unreadable.
-    let tasks_kept = read(lamp_msgs::TaskStatus::TOPIC);
+    let tasks_kept = read(pai_msgs::TaskStatus::TOPIC);
     let tasks = tasks_kept
         .as_ref()
-        .and_then(|message| message.parse::<lamp_msgs::TaskStatus>().ok());
+        .and_then(|message| message.parse::<pai_msgs::TaskStatus>().ok());
     let overview = page::overview(&page::Glance {
         voice: voice.as_ref(),
         light: light.as_ref(),

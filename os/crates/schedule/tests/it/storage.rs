@@ -1,6 +1,6 @@
 //! Filesystem and SQLite durability fixtures on this test host. Crashing a
 //! child process proves rollback recovery, not survival of a physical power cut.
-use lamp_schedule::store::{MAX_STATE_BYTES, Store, kept_aside};
+use pai_schedule::store::{MAX_STATE_BYTES, Store, kept_aside};
 use rusqlite::Connection;
 use std::{
     fs::{self, DirBuilder, OpenOptions},

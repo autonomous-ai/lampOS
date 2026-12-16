@@ -63,8 +63,8 @@ future product-integration proposal.
 Generate into a new directory from `os/`:
 
 ```sh
-cargo run -p lamp-memory-bench -- generate-aging fixtures/memory-bench/development fixtures/memory-bench/aging-scenario.json /tmp/new-memory-aging
-cargo run -p lamp-memory-bench -- validate /tmp/new-memory-aging
+cargo run -p pai-memory-bench -- generate-aging fixtures/memory-bench/development fixtures/memory-bench/aging-scenario.json /tmp/new-memory-aging
+cargo run -p pai-memory-bench -- validate /tmp/new-memory-aging
 ```
 
 Generation refuses an existing destination. The generated registration pins

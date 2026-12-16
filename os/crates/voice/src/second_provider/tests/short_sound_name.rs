@@ -60,7 +60,7 @@ async fn heard_near_the_lamp(
         privacy_generation: 1,
         sequence: 1,
         read_completed_at_us: BEGAN_US,
-        samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+        samples: vec![0; pai_audio::CAPTURE_SAMPLES],
     });
     engine.submit(ProviderInput::End {
         request: 1,

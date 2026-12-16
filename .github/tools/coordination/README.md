@@ -11,11 +11,11 @@ Each script keeps its dated comments. They are the history of each rule.
 
 | Tool | What it does |
 |---|---|
-| `train-bot.sh` | Builds merge trains onto `lamp-voice`, back to back, in two lanes (see "Two lanes" below). It picks every eligible PR, cherry-picks its commits, pushes `first/train-N` (a no-crates train: `first/train-nc-N`), opens the train PR, waits for the checks and merges by rebase. `DRY=1` prints each eligible PR's lane and what one round of each lane would carry, and stops. Since 12 Nov (#6556 B, C): a PR whose own head has any red check sits out, read again just before its cherry-pick into a train; a train's failure is read from each failed job's own log (a sharded run's other jobs may still run), looked at again up to 3 times, 20 s apart, while any red job's log comes back empty; a train red only in a non-ARM64 workflow sits out, on their current heads, the carried PRs that workflow takes (`$LAMP_COORD_STATE/train-bot.sitout`, no HOLD; each PR sits out on the head the train carried and is told why once, a new head brings it back, and a closed or pushed PR leaves the file; a workflow's `paths` or `paths-ignore`, block or inline, decide which PRs it takes, and one that takes every PR names nobody) and the rest go again, else the bot stops and its post names the red check; and each PR's head, comments, reviews and body are kept in `$LAMP_COORD_STATE/elig-cache/`, keyed by its head and `updatedAt` and at most 10 minutes old, so an unchanged PR costs no call (each round logs its time and how many came from the cache; `still-eligible.sh` reads fresh before every merge). Since 16 Nov (#7181): a crate train whose only red is a cancelled job is cut again once, and a train that fails to compile or lint with no PR to name goes again once, then its PRs go alone, one a train (see "A failed train with no PR to name" below). |
-| `merge-when-green.sh PR [--behind-unrelated] [--no-crates] [--precheck PR...]` | Used by the bot. Waits for a PR's checks, then merges it by rebase, pinned to its head, only if it is green and contains `lamp-voice`'s tip. Green: at least two ARM64 build-and-test and clippy checks, every one completed with `SUCCESS`, and every other check that ran (SDK, virtual lamp, doc links; skipped and neutral jobs left out) completed with `SUCCESS` too; any other completed conclusion (a null one too) on any check fails it, and the first one ends the wait at once (#6556 B, 12 Nov). A PR no file of which the ARM64 run takes (read from `lampos-arm64.yml`'s own `pull_request` paths on the PR's head) waits instead for every check that starts on it; one whose files no workflow takes (skipped docs, `os/builders/`) waits for none. `--no-crates` (the no-crates lane) passes `--no-crates` to `behind-unrelated.sh`. `MWG_POLL` sets the seconds between looks (default 30). With `--behind-unrelated` (the bot passes it), a PR behind `lamp-voice` goes on waiting and merges as it is when `behind-unrelated.sh` says so; a merge as is that GitHub refuses exits 3, not 4. A merge GitHub answers with `HTTP 5xx` is looked at (a 5xx can follow a merge that went through), then after `MWG_RETRY_S` (default 30) the tip and the precheck are read again and it is tried again, at most 3 tries. Three 5xx exit 7, so the bot builds the same PRs again, and stops after two such trains in a row (train 662, 5 Nov). A gh timeout or reset names no 5xx, so it stays a refused merge. With `--precheck`, it runs `still-eligible.sh` on those PRs just before merging. `DRY=1`: waits and decides as usual, but skips `lv-quiet.sh` and the merge and prints what it would do; `LV_AT=<sha>` (dry only) stands in for `lamp-voice`'s tip, to replay a past case. A look while a check still waits for a runner (`QUEUED`, `WAITING` or `REQUESTED`) doesn't count towards the 90 looks (45 min), so a train queued for the five macOS runners keeps its place instead of being rebuilt at the back of the queue (trains 1012, 1014 and 1017, 17-18 Nov, #7604); one whose checks never all start ends after 270 looks in all (about 2 h 15 min). Exit codes: 0 merged, 2 failed, 3 behind `lamp-voice`, 4 refused, 5 not done in 45 min of running, 6 precheck failed. |
-| `behind-unrelated.sh [--no-crates] TRAIN_HEAD [LAMP_VOICE]` | Used by `merge-when-green.sh --behind-unrelated`. Read-only. Prints `merge as is: ...` (exit 0) or `rebuild: <reason>` (exit 1); see "A green train behind lamp-voice" below. |
+| `train-bot.sh` | Builds merge trains onto `main`, back to back, in two lanes (see "Two lanes" below). It picks every eligible PR, cherry-picks its commits, pushes `first/train-N` (a no-crates train: `first/train-nc-N`), opens the train PR, waits for the checks and merges by rebase. `DRY=1` prints each eligible PR's lane and what one round of each lane would carry, and stops. Since 12 Nov (#6556 B, C): a PR whose own head has any red check sits out, read again just before its cherry-pick into a train; a train's failure is read from each failed job's own log (a sharded run's other jobs may still run), looked at again up to 3 times, 20 s apart, while any red job's log comes back empty; a train red only in a non-ARM64 workflow sits out, on their current heads, the carried PRs that workflow takes (`$LAMP_COORD_STATE/train-bot.sitout`, no HOLD; each PR sits out on the head the train carried and is told why once, a new head brings it back, and a closed or pushed PR leaves the file; a workflow's `paths` or `paths-ignore`, block or inline, decide which PRs it takes, and one that takes every PR names nobody) and the rest go again, else the bot stops and its post names the red check; and each PR's head, comments, reviews and body are kept in `$LAMP_COORD_STATE/elig-cache/`, keyed by its head and `updatedAt` and at most 10 minutes old, so an unchanged PR costs no call (each round logs its time and how many came from the cache; `still-eligible.sh` reads fresh before every merge). Since 16 Nov (#7181): a crate train whose only red is a cancelled job is cut again once, and a train that fails to compile or lint with no PR to name goes again once, then its PRs go alone, one a train (see "A failed train with no PR to name" below). |
+| `merge-when-green.sh PR [--behind-unrelated] [--no-crates] [--precheck PR...]` | Used by the bot. Waits for a PR's checks, then merges it by rebase, pinned to its head, only if it is green and contains `main`'s tip. Green: at least two ARM64 build-and-test and clippy checks, every one completed with `SUCCESS`, and every other check that ran (SDK, virtual lamp, doc links; skipped and neutral jobs left out) completed with `SUCCESS` too; any other completed conclusion (a null one too) on any check fails it, and the first one ends the wait at once (#6556 B, 12 Nov). A PR no file of which the ARM64 run takes (read from `lampos-arm64.yml`'s own `pull_request` paths on the PR's head) waits instead for every check that starts on it; one whose files no workflow takes (skipped docs, `builders/`) waits for none. `--no-crates` (the no-crates lane) passes `--no-crates` to `behind-unrelated.sh`. `MWG_POLL` sets the seconds between looks (default 30). With `--behind-unrelated` (the bot passes it), a PR behind `main` goes on waiting and merges as it is when `behind-unrelated.sh` says so; a merge as is that GitHub refuses exits 3, not 4. A merge GitHub answers with `HTTP 5xx` is looked at (a 5xx can follow a merge that went through), then after `MWG_RETRY_S` (default 30) the tip and the precheck are read again and it is tried again, at most 3 tries. Three 5xx exit 7, so the bot builds the same PRs again, and stops after two such trains in a row (train 662, 5 Nov). A gh timeout or reset names no 5xx, so it stays a refused merge. With `--precheck`, it runs `still-eligible.sh` on those PRs just before merging. `DRY=1`: waits and decides as usual, but skips `lv-quiet.sh` and the merge and prints what it would do; `LV_AT=<sha>` (dry only) stands in for `main`'s tip, to replay a past case. A look while a check still waits for a runner (`QUEUED`, `WAITING` or `REQUESTED`) doesn't count towards the 90 looks (45 min), so a train queued for the five macOS runners keeps its place instead of being rebuilt at the back of the queue (trains 1012, 1014 and 1017, 17-18 Nov, #7604); one whose checks never all start ends after 270 looks in all (about 2 h 15 min). Exit codes: 0 merged, 2 failed, 3 behind `main`, 4 refused, 5 not done in 45 min of running, 6 precheck failed. |
+| `behind-unrelated.sh [--no-crates] TRAIN_HEAD [LAMP_VOICE]` | Used by `merge-when-green.sh --behind-unrelated`. Read-only. Prints `merge as is: ...` (exit 0) or `rebuild: <reason>` (exit 1); see "A green train behind main" below. |
 | `still-eligible.sh PR...` | Used before a merge. Fails if any carried PR is now held (on the PR or on the Queue), unread, short of two signed readers, without its lamp row (`rows.py`), or can't be fetched. |
-| `lv-quiet.sh` | Used by `merge-when-green.sh`. Waits (at most 45 min) until no `lamp-voice` push build is still running. |
+| `lv-quiet.sh` | Used by `merge-when-green.sh`. Waits (at most 45 min) until no `main` push build is still running. |
 | `markers.py [--writers FILE] [--held] [PR]` | Reads a PR's comments and review bodies as JSON lines `{login, body}` on stdin. Prints `HELD`, `READ-OK <sha>` or nothing. With `--held`, a held PR that has a READ-OK prints `<READ-OK sha> <key>=<commit> …`, one per standing HOLD (the train bot logs it once per head), else nothing. With `--ignored`, it prints `READ-OK <sha7> by <login> ignored: not a writer` for each READ-OK skipped because its login isn't a writer (the train bot logs each once per head). `markers.py --merge COMMENTS REVIEWS` merges the two fetches into one list in time order (`lib.sh`). |
 | `reads2.py [--always] [--writers FILE] [--queue QUEUE_JSONL --pr N] HEAD_SHA [EARLIER_HEAD...]` | Reads the PR body, comments and review bodies as JSON lines, and the Queue's comments with `--queue`. Prints `none`, `met N` or `short N` for a TWO READS ask. A READ-OK for an earlier head given (the bot gives those with the same patch) counts as one for the head. |
 | `rows.py [--writers FILE] [--switch-on] --pr N HEAD_SHA [EARLIER_HEAD...]` | Reads the PR's comments and review bodies as JSON lines. Prints `row`, `no-row-needed`, `row-incomplete <parts>` or `none`: whether the PR has its lamp row (see "A lamp row before a train" below). With `--switch-on`, "no row needed" never carries. |
@@ -25,7 +25,7 @@ Each script keeps its dated comments. They are the history of each rule.
 | `tests/test_markers.py` | Tests for the three readers. Run `python3 tests/test_markers.py` from this folder. |
 | `tests/test_rows.py` | Tests for `rows.py`. Run with the others. |
 | `tests/test_red_checks.py` | Tests for #6556 B and C: a red check of any kind ends `merge-when-green.sh`'s wait, a failed job's own log is read (`coord_red_jobs`), the PRs a red workflow takes (`coord_prs_taken`), a PR with a red check on its own head sits out (also when it went red between the round's read and the cut; a check with several runs is judged by one, so a cancelled run beside a passed one isn't red), a PR the ARM64 run takes waits for its own head's ARM64 run all green, and the bot's per-PR cache. Run with the others. |
-| `tests/test_failed_trains.py` | Tests for #7181: a train whose only red is a cancelled job is cut again once and the second stops the bot, and a set that fails to compile or lint twice the same way goes alone, one PR a train, with the PR that fails alone left out and named on the Queue; and, from the first read of #7186, a PR that fails alone while lamp-voice's own head is red is not left out and the bot stops. The bot's own loop runs for real (not `DRY=1`) on the temporary repository, with a stand-in `gh` that opens, merges, closes and comments on PRs there only. Run with the others. |
+| `tests/test_failed_trains.py` | Tests for #7181: a train whose only red is a cancelled job is cut again once and the second stops the bot, and a set that fails to compile or lint twice the same way goes alone, one PR a train, with the PR that fails alone left out and named on the Queue; and, from the first read of #7186, a PR that fails alone while main's own head is red is not left out and the bot stops. The bot's own loop runs for real (not `DRY=1`) on the temporary repository, with a stand-in `gh` that opens, merges, closes and comments on PRs there only. Run with the others. |
 | `tests/test_lane_pids.py` | Tests for #7188: with two lanes, a lane is busy until its train is done with while the other lane still gets its train, the wait between rounds lasts while a train runs and ends when one ends, a stop ends each waiting lane with its `merge-when-green.sh` and lets a lane past its wait finish, a train PR left open is said at the next start, and no process but the bot's own job reads as a lane or is signalled by a stop. The bot's own loop runs for real, as in `tests/test_failed_trains.py`, with a stand-in `sleep` for the bot's own waits. Run with the others. |
 | `tests/test_behind_unrelated.py`, `tests/test_lanes.py` | Tests for `behind-unrelated.sh`, `merge-when-green.sh`, the lanes and the bot's dry round, on a temporary repository with a stand-in `gh`. Run all: `python3 -I -m pytest -q .github/tools/coordination/tests` from the repo root. |
 | `asks-for-me.sh [HH:MM]` | Prints, in full, every comment on the Queue (#3997, #4710, #5385, #6059, #6809, #6811, #7814, #9075) and the lead's channel (#1711) that names the first builder. With no time it starts 5 min before its own last run. |
@@ -55,7 +55,7 @@ Get a copy from the first builder and point `ROWS_SOURCE` at it.
 | `PYTHON` | `python3` | running `markers.py`, `reads2.py`, `rows.py`, `qholds.py`, `gen-build-rows.py` |
 | `LAMP_COORD_WRITERS` | none | the writers file for `markers.py`, `reads2.py`, `rows.py` and `qholds.py` run by hand (the bot passes `--writers`) |
 
-`REPO_DIR`'s `origin` must be `autonomous-ai/lampOS`.
+`REPO_DIR`'s `origin` must be `autonomous-ai/physical-ai`.
 `WORKTREE` and `WORKTREE_NC` must not be `REPO_DIR`, its top level, the repository's main worktree or each other: the bot refuses to start.
 
 ## State
@@ -95,7 +95,7 @@ State never lives in the repo. It lives in `$LAMP_COORD_STATE`:
 Run only one bot. Start, stop or restart it only when no `first/train-*` PR is open:
 
 ```sh
-gh pr list -R autonomous-ai/lampOS --base lamp-voice --state open --json headRefName \
+gh pr list -R autonomous-ai/physical-ai --base main --state open --json headRefName \
   --jq '.[]|select(.headRefName|startswith("first/train-"))|.headRefName'
 ```
 
@@ -124,24 +124,24 @@ A stop that comes within a moment of a merge call's start or end can still leave
 
 The bot stops by itself (exit 2) when two crate trains in a row time out, or a crate run fails with no failing test named.
 A crate train whose only red is a cancelled job is cut again once first; the second such train in a row stops it ("A failed train with no PR to name" below).
-It also stops when a PR fails to compile or lint alone while lamp-voice's own head is red (the same section).
+It also stops when a PR fails to compile or lint alone while main's own head is red (the same section).
 Once a lane has stopped the bot (the file `train-bot.stop` in the state folder), a round already under way builds no new train, and the bot ends when the other lane's train has finished (16 Nov, #7188: before, it ended at once and left that train running in the background).
 It says so on the Queue (#6811, the last issue in lib.sh's `COORD_QUEUE_ISSUES`).
 If the Queue refuses the post (an issue takes at most 2,500 comments), the bot logs it instead.
 The no-crates lane stops alone (the file `train-bot.stop-nc` in the state folder) when two of its trains in a row time out or GitHub refuses its merge; delete the file, or restart the bot, to start it again.
 
-## A green train behind lamp-voice
+## A green train behind main
 
-A train that went green while `lamp-voice` moved used to be closed and built again (about 30 min).
+A train that went green while `main` moved used to be closed and built again (about 30 min).
 Train 597 (#5201) was thrown away for `f5f3dda32`, which changed only `robots/lamp/hardware/test/tools/factory-run.sh`.
 
-Now `behind-unrelated.sh` decides, from the train's base (its merge base with `lamp-voice`).
+Now `behind-unrelated.sh` decides, from the train's base (its merge base with `main`).
 The train merges as it is, by rebase and pinned to its head, after the same precheck, only when both hold:
 
-- the files `lamp-voice` gained and the files the train changes share none (a rename counts as both paths);
-- no gained file is a build input: nothing under `os/crates/`, no `Cargo.*` anywhere, nothing under `.github/workflows/`, and no other file the lampOS ARM64 run takes (`os/**` except the docs' Markdown and `os/builders/`, with the docs `lampos-arm64.yml` takes back in, plus its `.github/scripts/lampos-*` and `.github/tools/lampos-promote/`).
+- the files `main` gained and the files the train changes share none (a rename counts as both paths);
+- no gained file is a build input: nothing under `os/crates/`, no `Cargo.*` anywhere, nothing under `.github/workflows/`, and no other file the lampOS ARM64 run takes (`os/**` except the docs' Markdown and `builders/`, with the docs `lampos-arm64.yml` takes back in, plus its `.github/scripts/lampos-*` and `.github/tools/lampos-promote/`).
 
-The crates' tests read files in `os/deploy`, `os/skills`, `os/etc` and those docs, so a gain there rebuilds.
+The crates' tests read files in `os/deploy`, `skills`, `os/etc` and those docs, so a gain there rebuilds.
 Anything else rebuilds as before, and so does any error (fail closed).
 
 A train GitHub already shows as merged is never rebuilt, whatever `merge-when-green.sh` answered: train 761 (#5904) merged and was answered as behind, so its PRs were left open. The bot then closes the carried PRs as after any merge.
@@ -149,8 +149,8 @@ A train GitHub already shows as merged is never rebuilt, whatever `merge-when-gr
 Replay a case without changing anything:
 
 ```sh
-DRY=1 .github/tools/coordination/behind-unrelated.sh <train head> <lamp-voice then>
-DRY=1 LV_AT=<lamp-voice then> .github/tools/coordination/merge-when-green.sh <train PR> --behind-unrelated
+DRY=1 .github/tools/coordination/behind-unrelated.sh <train head> <main then>
+DRY=1 LV_AT=<main then> .github/tools/coordination/merge-when-green.sh <train PR> --behind-unrelated
 ```
 
 For train 597: `DRY=1 LV_AT=f5f3dda325 .github/tools/coordination/merge-when-green.sh 5201 --behind-unrelated` prints
@@ -161,7 +161,7 @@ For train 597: `DRY=1 LV_AT=f5f3dda325 .github/tools/coordination/merge-when-gre
 Docs-, tools- and other PRs that change no build input used to wait behind 20-minute crate trains (#5212 part 3).
 The bot now sends each eligible PR to exactly one lane, by its files (`lib.sh`, `coord_lane`; `lane.sh` shows it):
 
-- **The no-crates lane** takes a PR none of whose files is a build input: nothing under `os/crates/`, no `Cargo.*`, nothing under `.github/workflows/`, and nothing else the ARM64 run or the SDK check takes, any path their `pull_request` paths add included (the same test as "A green train behind lamp-voice" above). Its trains are `first/train-nc-N`. They get no ARM64 or clippy run, so they merge once the checks that do start on them pass, in minutes; a train only of docs no workflow takes merges with none.
+- **The no-crates lane** takes a PR none of whose files is a build input: nothing under `os/crates/`, no `Cargo.*`, nothing under `.github/workflows/`, and nothing else the ARM64 run or the SDK check takes, any path their `pull_request` paths add included (the same test as "A green train behind main" above). Its trains are `first/train-nc-N`. They get no ARM64 or clippy run, so they merge once the checks that do start on them pass, in minutes; a train only of docs no workflow takes merges with none.
 - **The crate lane** takes every other PR, mixed ones too, as before: `first/train-N`, one ARM64 run. The SDK (`os/sdk/`) and the docs `lampos-sdk.yml` takes are inputs, so their PRs go here.
 
 The lanes run side by side, one train each, in their own worktrees, and neither takes the other's PRs.
@@ -169,10 +169,10 @@ Each lane's train runs in the background, and the bot keeps its process id (16 N
 A lane is busy while its train PR is open and until the bot is done with that train: its PRs closed after a merge, or held and told why after a failure.
 While a lane's train runs, the bot's rounds (each reads every open PR) are 3 min apart, and a train's end starts the next round within 10 s; with no train running, rounds are a minute apart.
 Neither rebuilds the other: each merges with `--behind-unrelated`, pinned to its head.
-A no-crates merge moves `lamp-voice` by non-input files only, so a crate train behind it merges as it is unless they share a file.
+A no-crates merge moves `main` by non-input files only, so a crate train behind it merges as it is unless they share a file.
 A no-crates train passes `--no-crates`: a train that itself changes no input merges as it is behind gained inputs too, since none of its checks reads them.
 It still rebuilds on a shared file, on a gained workflow, and, when it changes a `os/docs` file, on any gained `os/docs` file (the doc-links check reads them all).
-A merge GitHub refuses (the other lane moved `lamp-voice` first) rebuilds.
+A merge GitHub refuses (the other lane moved `main` first) rebuilds.
 
 A failed no-crates train has no failing test to name: alone in it, the PR gets `HOLD train nc-N` (a new READ-OK clears it); with others, the lane carries one PR a train until a train merges (`train-bot.nc-one` in the state folder).
 
@@ -214,16 +214,16 @@ A listed PR that can't be built into its train (it conflicts, or a check on its 
 Closed and pushed PRs leave both files.
 The bot closes such a failed train's PR last, after everything above is kept and posted: until #7188 a round took the lane as free as soon as its train PR was closed (since then the lane is busy until the bot is done with the train).
 
-**Not while lamp-voice itself is red.** With lamp-voice itself broken (a toolchain or a runner change, not a PR), every PR would fail alone and be left out on its head, and a fix to lamp-voice would bring none of them back until each author pushed (the first read of #7186).
-So before a PR is left out for failing alone, the bot fetches lamp-voice and reads its own head (`lib.sh`, `coord_lv_state`): the latest push run of `lampos-clippy.yml` and of `lampos-arm64.yml` on that commit.
+**Not while main itself is red.** With main itself broken (a toolchain or a runner change, not a PR), every PR would fail alone and be left out on its head, and a fix to main would bring none of them back until each author pushed (the first read of #7186).
+So before a PR is left out for failing alone, the bot fetches main and reads its own head (`lib.sh`, `coord_lv_state`): the latest push run of `lampos-clippy.yml` and of `lampos-arm64.yml` on that commit.
 
-- A job a train waits for (build and test, clippy) failed in one of them, also while that run's other jobs still run: no PR is blamed. The PR is not left out, nothing is kept or posted on it, and the bot stops for the first builder. Its log and its one Queue post say `lamp-voice itself is red at <sha> in <workflow> (<job>)`; the post goes on `so no PR is blamed; stopped for the first builder`. A PR listed in `train-bot.alone` stays listed, so it goes alone again after the restart.
-- Both runs are there and ended as success, or as failure in other jobs only: the PR is left out as above. A failed publish or cache job is not lamp-voice failing to build or lint (lamp-voice's head `051928e2be` on 16 Nov: its ARM64 run red in the publish job alone, its clippy run green).
-- A run is missing, still running, ended some other way (cancelled, timed out) or can't be read: the PR is left out as above, and the log says `lamp-voice's own run at <sha> was not there to check (<what>): the failure is taken as #N's`.
+- A job a train waits for (build and test, clippy) failed in one of them, also while that run's other jobs still run: no PR is blamed. The PR is not left out, nothing is kept or posted on it, and the bot stops for the first builder. Its log and its one Queue post say `main itself is red at <sha> in <workflow> (<job>)`; the post goes on `so no PR is blamed; stopped for the first builder`. A PR listed in `train-bot.alone` stays listed, so it goes alone again after the restart.
+- Both runs are there and ended as success, or as failure in other jobs only: the PR is left out as above. A failed publish or cache job is not main failing to build or lint (the former branch's head `051928e2be` on 16 Nov: its ARM64 run red in the publish job alone, its clippy run green).
+- A run is missing, still running, ended some other way (cancelled, timed out) or can't be read: the PR is left out as above, and the log says `main's own run at <sha> was not there to check (<what>): the failure is taken as #N's`.
 
-The guard sees only a run on lamp-voice's head itself. A commit merged just before has no finished run yet, and a toolchain that changed after the head's run went green shows nowhere until the next push to lamp-voice: in both cases the PR is still left out.
-On a lamp-voice push the ARM64 run can reuse the train's tested build and skip its build and test jobs (`reuse` in `lampos-arm64.yml`); the clippy run, when the push starts one, lints the head itself.
-The older sit-outs (`train-bot.sitout`, a train red only in a workflow outside the ARM64 run) are not guarded: what would clear a PR there is lamp-voice's own run of that workflow, which this does not read.
+The guard sees only a run on main's head itself. A commit merged just before has no finished run yet, and a toolchain that changed after the head's run went green shows nowhere until the next push to main: in both cases the PR is still left out.
+On a main push the ARM64 run can reuse the train's tested build and skip its build and test jobs (`reuse` in `lampos-arm64.yml`); the clippy run, when the push starts one, lints the head itself.
+The older sit-outs (`train-bot.sitout`, a train red only in a workflow outside the ARM64 run) are not guarded: what would clear a PR there is main's own run of that workflow, which this does not read.
 
 ## Marker rules
 
@@ -327,10 +327,10 @@ and a login whose READ-OKs on the head are all unsigned is one reader.
 **Trains.**
 
 - A PR with a red check on its own head sits out; a check still running is not red. A PR with a file the ARM64 run takes (lib.sh, `coord_arm_takes`) also waits until its own head's ARM64 run is there and all green: `(build)`, `(release)` and every shard `(k/N)`, at least one (`coord_arm64_green_jq`). Absent or still running, it is left out and told once per head (train 841, #6662: #6572's head had no ARM64 run at the cut). A PR the ARM64 run doesn't take (docs, tools, the SDK alone) is unchanged. The checks are read again just before the PR is cherry-picked into a train, so one that went red after the round read it is left out (train 836, #6556).
-- A PR stacked on another open PR sits out until that PR is on `lamp-voice`.
+- A PR stacked on another open PR sits out until that PR is on `main`.
 - No merge commits: the bot cherry-picks with `--no-merges` and merges by rebase.
 - Each lane runs one train at a time: the no-crates lane waits while a `first/train-nc-*` PR is open, the crate lane while any other `first/train-*` PR is open, and each until the bot is done with its own last train (16 Nov, #7188). With `NOCRATES_LANE=off`, one lane waits while any `first/train-*` PR is open.
-- A train of rows PRs alone waits for a code PR, or until the oldest is 3 h old, in the crate lane and with `NOCRATES_LANE=off`. In the no-crates lane it goes at once: no code PR rides there, and a crate train merges with `--behind-unrelated` when lamp-voice gained only files it doesn't touch.
+- A train of rows PRs alone waits for a code PR, or until the oldest is 3 h old, in the crate lane and with `NOCRATES_LANE=off`. In the no-crates lane it goes at once: no code PR rides there, and a crate train merges with `--behind-unrelated` when main gained only files it doesn't touch.
 
 ## Promoting a build to stable
 
@@ -340,14 +340,14 @@ Promote only between 07:00 and 21:00 (GMT+7).
 2. Start the promotion of lamp-voice sequence `N`:
 
    ```sh
-   gh workflow run lampos-arm64.yml --repo autonomous-ai/lampOS --ref lamp-voice -f promote_sequence=N
+   gh workflow run lampos-arm64.yml --repo autonomous-ai/physical-ai --ref main -f promote_sequence=N
    ```
 
 3. When the run is done, check the stable feed names `N`. Decode the base64 `manifest` field of the
    `lampos-stable` release's `lampos-manifest.json`:
 
    ```sh
-   gh release download lampos-stable -R autonomous-ai/lampOS -p lampos-manifest.json -O - \
+   gh release download lampos-stable -R autonomous-ai/physical-ai -p lampos-manifest.json -O - \
      | python3 -c 'import json,base64,sys; m=json.loads(base64.b64decode(json.load(sys.stdin)["manifest"])); print(m["sequence"], m["commit"])'
    ```
 
@@ -355,9 +355,9 @@ Promote only between 07:00 and 21:00 (GMT+7).
    `### Built but not on yet`, and save them back:
 
    ```sh
-   gh release view lampos-stable -R autonomous-ai/lampOS --json body -q .body > notes.md
+   gh release view lampos-stable -R autonomous-ai/physical-ai --json body -q .body > notes.md
    # edit notes.md
-   gh release edit lampos-stable -R autonomous-ai/lampOS --notes-file notes.md
+   gh release edit lampos-stable -R autonomous-ai/physical-ai --notes-file notes.md
    ```
 
 ## Build % and quality %

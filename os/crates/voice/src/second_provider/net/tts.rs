@@ -61,9 +61,9 @@ pub fn voice_told(provider: TtsProvider, voice: Option<&str>) -> &str {
 }
 /// V1's curated ElevenLabs voices by name, so a V1 `tts_voice` works here;
 /// any other value is taken as a voice id. The first is the default.
-use lamp_msgs::chosen_voice::ELEVENLABS_VOICES;
+use pai_msgs::chosen_voice::ELEVENLABS_VOICES;
 /// ElevenLabs' own hosts, one list with the keys helper's check (#8394).
-use lamp_msgs::own_voice::ELEVENLABS_HOSTS;
+use pai_msgs::own_voice::ELEVENLABS_HOSTS;
 
 /// One request's URL, key header and body.
 #[derive(Debug, PartialEq)]
@@ -927,7 +927,7 @@ impl Tts {
                 );
                 crate::turn_ledger::failed_by(
                     request,
-                    lamp_msgs::doctor::CallKind::Tts,
+                    pai_msgs::doctor::CallKind::Tts,
                     &error,
                     from.elapsed(),
                 );
@@ -1218,7 +1218,7 @@ impl Tts {
                     );
                     crate::turn_ledger::failed_by(
                         turn.request,
-                        lamp_msgs::doctor::CallKind::Tts,
+                        pai_msgs::doctor::CallKind::Tts,
                         &error,
                         std::time::Duration::ZERO,
                     );
@@ -1643,7 +1643,7 @@ mod tests {
 
     #[test]
     fn the_own_voice_check_root_is_where_the_voice_speaks() {
-        // lamp_msgs::own_voice::root (the keys helper's check) and this
+        // pai_msgs::own_voice::root (the keys helper's check) and this
         // file's service_base (the speech) name one address (#8394).
         for base in [
             "https://api.elevenlabs.io/v1",
@@ -1652,7 +1652,7 @@ mod tests {
             "https://relay.example.invalid/tts",
         ] {
             assert_eq!(
-                lamp_msgs::own_voice::root(base),
+                pai_msgs::own_voice::root(base),
                 service_base(TtsProvider::ElevenLabs, base).unwrap(),
                 "{base}"
             );

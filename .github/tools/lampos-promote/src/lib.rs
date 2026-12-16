@@ -1,5 +1,5 @@
 //! Byte-preserving promotion of an already signed and published build.
-use lamp_update::manifest::{self, Manifest};
+use pai_update::manifest::{self, Manifest};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 

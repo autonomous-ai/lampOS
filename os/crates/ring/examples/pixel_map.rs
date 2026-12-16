@@ -9,7 +9,7 @@
 
 #[cfg(target_os = "linux")]
 fn main() -> std::io::Result<()> {
-    use lamp_ring::{ChannelCeiling, PIXEL_COUNT, Rgb, SPI_SPEED_HZ, encode};
+    use pai_ring::{ChannelCeiling, PIXEL_COUNT, Rgb, SPI_SPEED_HZ, encode};
     use spidev::{SpiModeFlags, Spidev, SpidevOptions};
     use std::io::{self, Write};
 
@@ -23,7 +23,7 @@ fn main() -> std::io::Result<()> {
                 "usage: pixel_map SECONDS (1 to 60)",
             )
         })?;
-    let mut device = Spidev::open(lamp_ring::linux::DEVICE_PATH)?;
+    let mut device = Spidev::open(pai_ring::linux::DEVICE_PATH)?;
     device.inner().try_lock().map_err(|_| {
         io::Error::new(
             io::ErrorKind::WouldBlock,

@@ -2749,7 +2749,7 @@ mod tests {
         };
         let mut stream = crate::chat::Stream::default();
         for (seq, text) in [(1, VISIT), (2, VISIT_TWO)] {
-            let out = lamp_msgs::MessageOut {
+            let out = pai_msgs::MessageOut {
                 from: "skill:guard-mode".into(),
                 text: text.into(),
                 unnamed: None,
@@ -2870,11 +2870,11 @@ mod tests {
                 unasked_from: Some(std::time::Instant::now() + Duration::from_millis(250)),
                 ..Fake::default()
             };
-            let out = lamp_msgs::MessageOut {
+            let out = pai_msgs::MessageOut {
                 from: "skill:guard-mode".into(),
                 text: NAMED.into(),
                 unnamed: Some(UNNAMED.into()),
-                named: vec![lamp_msgs::known::person_id("Minh")],
+                named: vec![pai_msgs::known::person_id("Minh")],
             };
             let mut stream = crate::chat::Stream::default();
             let at = 1_792_296_000_000;
@@ -2928,7 +2928,7 @@ mod tests {
         lamp.skill_lines = true;
         // What `chat/out` would give: a text's answer and the voice's own
         // task news. Never asked for here.
-        lamp.texts = vec![lamp_msgs::ChatIn {
+        lamp.texts = vec![pai_msgs::ChatIn {
             run_id: "run-1".into(),
             session_id: None,
             text: "hi".into(),
@@ -3379,7 +3379,7 @@ mod tests {
     /// ms), its end known, with the switch on (its files in `dir`) or off
     /// (#5979).
     fn lamp_steps(now: u64, dir: Option<&std::path::Path>) -> Fake {
-        let ended = |step: &str, outcome: &str, at| lamp_msgs::OnboardingStepEnded {
+        let ended = |step: &str, outcome: &str, at| pai_msgs::OnboardingStepEnded {
             step: step.into(),
             outcome: outcome.into(),
             at,
@@ -3490,15 +3490,15 @@ mod tests {
 
     /// `update/status`: `now`, the round under way from [`ROUND`] to 813
     /// unless idle, and the last end `(outcome, its round)`.
-    fn update_said(now: &str, running: u64, last: Option<(&str, u64)>) -> lamp_msgs::UpdateStatus {
-        let build = |sequence| lamp_msgs::UpdateBuild {
+    fn update_said(now: &str, running: u64, last: Option<(&str, u64)>) -> pai_msgs::UpdateStatus {
+        let build = |sequence| pai_msgs::UpdateBuild {
             sequence,
             commit: "4a39f04".into(),
         };
-        lamp_msgs::UpdateStatus {
+        pai_msgs::UpdateStatus {
             running: Some(build(running)),
             now: now.into(),
-            last: last.map(|(outcome, round)| lamp_msgs::UpdateResult {
+            last: last.map(|(outcome, round)| pai_msgs::UpdateResult {
                 outcome: outcome.into(),
                 sequence: Some(813),
                 at_unix_ms: round + 60_000,
@@ -3508,7 +3508,7 @@ mod tests {
             harness: None,
             engines: None,
             refused: None,
-            round: (now != "idle").then(|| lamp_msgs::UpdateRound {
+            round: (now != "idle").then(|| pai_msgs::UpdateRound {
                 started_at_unix_ms: ROUND,
                 step_started_at_unix_ms: ROUND + 1_000,
                 // A round names a newer target only once it has read one: a
@@ -3524,7 +3524,7 @@ mod tests {
     const EARLIER: Option<(&str, u64)> = Some(("up-to-date", ROUND - 900_000));
 
     /// A lamp saying `status`, with the switch on (its file in `dir`) or off.
-    fn lamp_updating(status: lamp_msgs::UpdateStatus, dir: Option<&std::path::Path>) -> Fake {
+    fn lamp_updating(status: pai_msgs::UpdateStatus, dir: Option<&std::path::Path>) -> Fake {
         Fake {
             update_events: dir.map(|dir| dir.join(crate::update_events::FILE)),
             update_now: Some(status),
@@ -3552,7 +3552,7 @@ mod tests {
     /// Runs a lamp saying `status` for `ms` at least, and until `enough`.
     async fn updating_for(
         behaves: Broker,
-        status: lamp_msgs::UpdateStatus,
+        status: pai_msgs::UpdateStatus,
         dir: Option<&std::path::Path>,
         ms: u64,
         enough: impl Fn(&[String]) -> bool,

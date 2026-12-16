@@ -91,7 +91,7 @@ and deadlines; no new dependency versions or model backend are introduced.
 Off does no setup. The fixed `deepseek-flash` path accepts no alternate URL or
 model. Four in-flight clients and no queue preserve normal Tasks intake; RAII
 joins the worker on shutdown. Host stub tests cover bounds and failure paths;
-real model/lamp latency remains unverified. See [think fast](../dev/think-fast.md).
+real model/lamp latency remains unverified. See [think fast](../../dev/think-fast.md).
 
 ## Required face setup reuses the walk and native geometry (#8971, 2026-11-29)
 
@@ -473,7 +473,7 @@ the separate operator decision, but change V2 promotion to selecting an
 existing signed build byte-for-byte. This avoids another signing operation
 and preserves the source run, sequence and immutable payload URLs.
 
-Reuse `lamp_update::manifest` for Ed25519 verification, schema validation,
+Reuse `pai_update::manifest` for Ed25519 verification, schema validation,
 asset names and bounds, with the independently provisioned public key.
 Reuse the existing CI publisher's staged upload, retained previous asset,
 readback and restoration semantics. GitHub's asset rename is not a
@@ -1149,7 +1149,7 @@ second before its offsets start changing; it is not a listening-pause nod.
 | The current [Reachy Mini API](https://huggingface.co/docs/reachy_mini/API/reachymini) evaluates recorded moves at a chosen frequency, cancels at the next playback iteration, and composes audio-derived motion with the target pose. | Pure sampling on an injected clock, bounded cancellation and additive offsets. Reuse the pattern, without a Python service or SDK dependency. |
 | [ELEGNT](https://arxiv.org/html/2501.12493v1) reports 21 valid video-study participants: expressive motion helped especially in social tasks, while motion and motor noise could interfere with lighting tasks. [Murray et al.](https://proceedings.mlr.press/v164/murray22a.html) found learned nod timing preferable to random and rule-based baselines in their robot study. | Stillness while working and sparse, event-linked listening cues. These published results motivate tests; they do not validate this lamp's pause heuristic or comfort over weeks. |
 
-**Change the timing interface:** reuse `lamp_ipc::monotonic_us()` and identify
+**Change the timing interface:** reuse `pai_ipc::monotonic_us()` and identify
 its shared host clock separately from publisher instances and turns. The bus
 header's `at_us` has no cross-publisher clock promise. A real playback deadline
 and stamped level, user speech/pause edges, interruption/cancellation and an
@@ -1762,7 +1762,7 @@ results, and First still owns Voice integration and lamp qualification.
 
 ## Memory health (task 28, 2026-10-14)
 
-Keep the existing `lamp_msgs::Diagnostic` contract: component name, level,
+Keep the existing `pai_msgs::Diagnostic` contract: component name, level,
 fixed message and string key/value pairs. Actions already reports once a
 second, but its `serve_reporting` publishes from the socket loop. Memory
 changes that ownership: one bounded worker owns all bus work and retries;
@@ -2528,9 +2528,9 @@ Change: the library is opened at run time (`libloading` =0.9.0, already in
 the lock through `ort`), so the build needs no vendor file and a lamp without
 it answers `unavailable`; one service owns `/dev/vipcore` instead of each
 caller opening it; the model is not in the image but fetched and checked.
-Reuse: the Store's signature check and keys (`lamp_skills::package::
+Reuse: the Store's signature check and keys (`pai_skills::package::
 check_signature`, `store_keys`), so a model is trusted exactly as an app's
-package; `lamp_update::fetch` for HTTPS; `zune-jpeg` =0.4.21 for the JPEG,
+package; `pai_update::fetch` for HTTPS; `zune-jpeg` =0.4.21 for the JPEG,
 as the eyes; `board/heat` and `voice/privacy` as lamp-health and
 lamp-control say them. The lock gains no package. MoveNet's head ports the
 reference decode the NPU conversion was measured with (`mn.py`: the four

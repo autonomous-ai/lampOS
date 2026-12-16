@@ -1,6 +1,6 @@
 //! Self-tests use the evaluator's embedded fixture, not the plan under review.
 //! These are bounded fake-runtime checks; no audio, devices, or cloud calls.
-use lamp_voice_eval::{
+use pai_voice_eval::{
     canary,
     plan::{DEFAULT_PLAN, LoadedPlan},
     stimulus::{DESK_SOURCE, StimulusCatalog},

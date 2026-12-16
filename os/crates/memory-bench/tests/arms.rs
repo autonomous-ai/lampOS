@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     arms::{Basic, BasicKind, MemoryArm},
     hash,
     partial::Partial,
@@ -82,7 +82,7 @@ fn basic_full_history_is_observed_only_and_fails_instead_of_truncating() {
     small.max_context_bytes = 1;
     assert!(matches!(
         a.recall(small),
-        Err(lamp_memory_bench::Error::Unsupported(_))
+        Err(pai_memory_bench::Error::Unsupported(_))
     ));
     let mut other = query();
     other.presence = Presence::Unknown;
@@ -222,7 +222,7 @@ fn partial_uses_real_store_and_discards_probe_copy() {
 }
 #[test]
 fn partial_next_sends_the_tiers_ideas_switches_and_today_sends_none() {
-    use lamp_memory_bench::partial::{search_request, session_open_request};
+    use pai_memory_bench::partial::{search_request, session_open_request};
     let next = search_request("owner-a", "tea", 2048, true);
     assert_eq!(next["newer_first"], true);
     assert_eq!(next["strength"], true);
@@ -243,7 +243,7 @@ fn partial_next_sends_the_tiers_ideas_switches_and_today_sends_none() {
 }
 #[test]
 fn partial_recall_tells_strength_and_the_day_as_the_voice_does_and_never_earlier() {
-    use lamp_memory_bench::{partial::recall_entry, when::zone};
+    use pai_memory_bench::{partial::recall_entry, when::zone};
     // 2030-04-07 18:00 in Ho Chi Minh City; each entry was said a day before.
     let now = 1_901_790_000_000;
     let at = now - 86_400_000;
@@ -302,11 +302,11 @@ fn partial_recall_tells_strength_and_the_day_as_the_voice_does_and_never_earlier
 #[test]
 fn lexical_forget_does_not_treat_reminders_as_deletions() {
     assert_eq!(
-        lamp_memory_bench::arms::forgetting("Don't forget my appointment"),
+        pai_memory_bench::arms::forgetting("Don't forget my appointment"),
         None
     );
     assert_eq!(
-        lamp_memory_bench::arms::forgetting("Please forget my locker code."),
+        pai_memory_bench::arms::forgetting("Please forget my locker code."),
         Some("locker code".into())
     );
 }
@@ -317,7 +317,7 @@ fn reference_processes_pass_the_same_twelve_operation_contract() {
         let root = Dir::new();
         let state = root.0.join("state");
         let revision = "0".repeat(40);
-        let result = lamp_memory_bench::smoke::run_with_args(
+        let result = pai_memory_bench::smoke::run_with_args(
             std::path::Path::new(env!("CARGO_BIN_EXE_lamp-memory-bench")),
             &["arm".into(), revision.clone()],
             arm,

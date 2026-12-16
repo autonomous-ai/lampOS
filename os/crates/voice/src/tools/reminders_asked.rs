@@ -366,7 +366,7 @@ mod tests {
     /// first round of a plain question, and only when it is declared.
     #[test]
     fn a_plain_question_forces_list_reminders_only_when_offered() {
-        let tool = |name: &str| lamp_gemini::Tool {
+        let tool = |name: &str| pai_gemini::Tool {
             name: name.into(),
             description: String::new(),
             parameters: None,
@@ -460,7 +460,7 @@ mod tests {
     /// a function's 1,024 bytes, and faq's whole line in `use_skill`.
     #[test]
     fn list_reminders_and_lamp_help_say_which_is_for_their_own_reminders() {
-        let listing = lamp_actions::schedule::LIST_DESCRIBED;
+        let listing = pai_actions::schedule::LIST_DESCRIBED;
         for words in [
             "their own reminders or timers at any point",
             "not recall or lamp_help",
@@ -468,7 +468,7 @@ mod tests {
             assert!(listing.contains(words), "{words}: {listing}");
         }
         assert!(listing.len() <= 1_024, "{}", listing.len());
-        let faq = include_str!("../../../../skills/faq/SKILL.md");
+        let faq = include_str!("../../../../../skills/faq/SKILL.md");
         let field = |key: &str| {
             faq.lines()
                 .find_map(|line| line.strip_prefix(key))
@@ -491,7 +491,7 @@ mod tests {
     /// in its "not for" clause.
     #[test]
     fn faq_says_how_reminders_work_is_its_own() {
-        let faq = include_str!("../../../../skills/faq/SKILL.md");
+        let faq = include_str!("../../../../../skills/faq/SKILL.md");
         let description = faq
             .lines()
             .find_map(|line| line.strip_prefix("description: "))

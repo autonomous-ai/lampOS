@@ -1,8 +1,8 @@
 //! Synthetic host comparison, not lamp qualification. Run alone in release:
-//! `RUST_TEST_THREADS=1 cargo test -p lamp-memory --release --offline --locked --test it voice_timing:: -- --ignored --nocapture`
-use lamp_gemini::ToolCall;
-use lamp_memory::{Options, Server, days::Days, server::Stopper, store::Day};
-use lamp_voice::remember::{DaysClient, RECALL};
+//! `RUST_TEST_THREADS=1 cargo test -p pai-memory --release --offline --locked --test it voice_timing:: -- --ignored --nocapture`
+use pai_gemini::ToolCall;
+use pai_memory::{Options, Server, days::Days, server::Stopper, store::Day};
+use pai_voice::remember::{DaysClient, RECALL};
 use serde_json::{Value, json};
 use std::{
     fs, io,
@@ -80,7 +80,7 @@ impl Scratch {
         Options {
             dir: self.0.join("store"),
             keep_days: 30,
-            local: lamp_memory::store::LocalTime::Offset(0),
+            local: pai_memory::store::LocalTime::Offset(0),
         }
     }
 }
@@ -258,7 +258,7 @@ fn legacy_and_days_voice_requests_over_matched_synthetic_stores() {
                     || {
                         let started = Instant::now();
                         let answer =
-                            lamp_voice::tools::exchange(&running.socket, &request, NOTE_BUDGET);
+                            pai_voice::tools::exchange(&running.socket, &request, NOTE_BUDGET);
                         let elapsed = started.elapsed();
                         let answer = answer.expect("legacy kept did not answer");
                         assert_eq!(answer["ok"], true);
@@ -324,7 +324,7 @@ fn legacy_and_days_voice_requests_over_matched_synthetic_stores() {
                         let started = Instant::now();
                         let (answer, ok) = match &client {
                             Some(client) => client.run(&call, CALL_BUDGET),
-                            None => lamp_voice::remember::run(&running.socket, &call, CALL_BUDGET),
+                            None => pai_voice::remember::run(&running.socket, &call, CALL_BUDGET),
                         };
                         let elapsed = started.elapsed();
                         assert!(ok, "recall did not return a usable answer: {answer}");

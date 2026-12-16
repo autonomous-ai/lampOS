@@ -39,7 +39,7 @@
 //! until the owner has reviewed the map and its words are added.
 //! `lamp-skills` does what the call then carries.
 
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 
 /// Each kind, and the words or phrases naming it: the owner's list (19 Nov,
@@ -102,7 +102,7 @@ pub const ALL_WORDS: [&str; 6] = [
 ];
 
 /// The shared stop's yes-or-no for every one of its skills
-/// (`lamp_skills::STOP_ALL`).
+/// (`pai_skills::STOP_ALL`).
 pub const ALL: &str = "all";
 
 /// What the person's words name, when they name a scope.

@@ -1,7 +1,7 @@
 //! `faces`: the eyes' face detector on the NPU (#8964), for lamp-eyes alone.
 //!
 //! YuNet (2023mar) converted for the A733's NPU at the eyes' fixed input,
-//! 320x256, B, G, R in planes, as `lamp_eyes::picture` makes it, int16
+//! 320x256, B, G, R in planes, as `pai_eyes::picture` makes it, int16
 //! dynamic fixed point inside, u8 in (`docs/npu.md`, "faces"). It runs on a
 //! socket of its own (`--faces-socket`), never the JSON-line one: one frame
 //! is 245,760 bytes, past that socket's line in base64. Its model is pinned
@@ -25,7 +25,7 @@
 //!   `code` one of `private`, `rate`, `busy`, `unavailable`, `bad_request`.
 //!
 //! The raw tensors go back, not faces: the eyes decode them with
-//! `lamp_eyes::faces::decode`, the same function their CPU detector's
+//! `pai_eyes::faces::decode`, the same function their CPU detector's
 //! outputs go through, so one decode (prior cells, score 0.6, NMS 0.3, the
 //! sanity checks) serves both and can never drift apart; the NPU service
 //! stays a runner that knows no YuNet. The cost is 53,760 bytes back
@@ -34,7 +34,7 @@
 //! With `--faces-mesh-model` the same socket also answers `mesh` (#8964):
 //! Face Mesh V2 (the eyes' `--mouth-model`), converted at its 256x256
 //! input, int16 inside, u8 in: [`mesh_ask_line`], then the crop's
-//! [`MESH_BYTES`] bytes as `lamp_eyes::mesh::crop` cuts it (red, green,
+//! [`MESH_BYTES`] bytes as `pai_eyes::mesh::crop` cuts it (red, green,
 //! blue interleaved, each value times 255, rounded); the answer is the one
 //! landmarks tensor, `[1, 1434, 1, 1]`, 478 points' x, y and z in the
 //! crop's pixels, which the eyes read as the CPU's mesh gives them. Its own
@@ -46,7 +46,7 @@
 //! or `--faces-print-model`, the same socket also answers `print` (#8964):
 //! SFace (the eyes' `--recogniser`), int16 inside, its input half floats:
 //! [`print_ask_line`], then the aligned face's [`PRINT_BYTES`] bytes as
-//! `lamp_eyes::who::align` gives them, 37,632 little-endian f32 values,
+//! `pai_eyes::who::align` gives them, 37,632 little-endian f32 values,
 //! red, green and blue planes, each 0..255. Each value is checked (a number,
 //! 0..255 within [`PRINT_SLACK`], clamped) and made the nearest half float
 //! here ([`half_frame`]), so the
@@ -70,7 +70,7 @@ use crate::{
     model::{ModelManifest, Source, Store},
     service::{Channels, Conditions, Keys, Refused, Spawn},
 };
-use lamp_msgs::HeatLevel;
+use pai_msgs::HeatLevel;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -198,7 +198,7 @@ pub const ASD_AUDIO_HEAD: &str = "light-asd-audio";
 pub const SWITCH: &str = "LAMP_EYES_NPU";
 
 /// What [`SWITCH`] asks of lamp-npu, read as lamp-eyes reads it
-/// (`lamp_eyes::npu::Switch`).
+/// (`pai_eyes::npu::Switch`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Wanted {
     pub faces: bool,
@@ -1513,7 +1513,7 @@ pub type May = Arc<dyn Fn(&UnixStream) -> bool + Send + Sync>;
 /// never it.
 pub fn eyes_only(uid: Option<u32>) -> May {
     Arc::new(move |stream| {
-        lamp_ipc::caller::is_unit_as(lamp_ipc::caller::of_stream(stream).as_ref(), uid, EYES_UNIT)
+        pai_ipc::caller::is_unit_as(pai_ipc::caller::of_stream(stream).as_ref(), uid, EYES_UNIT)
     })
 }
 

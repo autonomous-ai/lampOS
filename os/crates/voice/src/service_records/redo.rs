@@ -233,7 +233,7 @@ pub fn bring_with(owner: Option<&str>, args: &Value, ask: impl FnOnce(&Value) ->
         return;
     };
     let Some(person) = owner
-        .filter(|owner| lamp_msgs::known::is_person_id(owner))
+        .filter(|owner| pai_msgs::known::is_person_id(owner))
         .and_then(|owner| whose(Some(owner)))
     else {
         return;

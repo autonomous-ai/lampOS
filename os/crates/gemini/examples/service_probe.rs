@@ -5,7 +5,7 @@
 //! and it opens no microphone or speaker.
 //!
 //! ```sh
-//! cargo run --locked -p lamp-gemini --example service_probe -- \
+//! cargo run --locked -p pai-gemini --example service_probe -- \
 //!     /absolute/private/provider.json /path/to/question.wav interrupt-before-output
 //! ```
 //!
@@ -41,7 +41,7 @@
 //! private review; input transcripts remain session-scoped. These modes use
 //! exact mono16k PCM16 without trimming. See the session reliability document
 //! for their public-API and semantic limits.
-use lamp_gemini::{
+use pai_gemini::{
     BarrierPolicy, Connection, Event, RequestId, Resumption, SessionConfig, SessionId, State,
     Timeouts,
 };
@@ -172,7 +172,7 @@ async fn probe(config: SessionConfig, speech: &[i16], name: &str) -> Outcome<ser
         // begun to answer? This is the pause-and-resume case.
         "interrupt-before-output" => {
             let mut connection =
-                lamp_gemini::connect(config.resumption(Resumption::Retain), SessionId::new(1)?)
+                pai_gemini::connect(config.resumption(Resumption::Retain), SessionId::new(1)?)
                     .await?;
             let first = Instant::now();
             say(&connection, 1, speech, true).await?;
@@ -211,7 +211,7 @@ async fn probe(config: SessionConfig, speech: &[i16], name: &str) -> Outcome<ser
                 Resumption::Request
             };
             let mut connection =
-                lamp_gemini::connect(config.resumption(mode), SessionId::new(1)?).await?;
+                pai_gemini::connect(config.resumption(mode), SessionId::new(1)?).await?;
             let after_setup = connection.resumption().is_some();
             say(&connection, 1, speech, true).await?;
             let events = observe(&mut connection, started, 1, Duration::from_secs(40)).await;
@@ -224,7 +224,7 @@ async fn probe(config: SessionConfig, speech: &[i16], name: &str) -> Outcome<ser
         }
         // Is a handle accepted on a new connection, and does that session answer?
         "resume" => {
-            let mut first = lamp_gemini::connect(
+            let mut first = pai_gemini::connect(
                 config.clone().resumption(Resumption::Request),
                 SessionId::new(1)?,
             )
@@ -237,7 +237,7 @@ async fn probe(config: SessionConfig, speech: &[i16], name: &str) -> Outcome<ser
             };
             drop(first);
             let resumed = Instant::now();
-            let second = lamp_gemini::connect(
+            let second = pai_gemini::connect(
                 config
                     .resumption(Resumption::Request)
                     .resume(Some(point.handle().clone())),
@@ -263,7 +263,7 @@ async fn probe(config: SessionConfig, speech: &[i16], name: &str) -> Outcome<ser
         // How long does an unused session live, and how does it end?
         "idle-close" => {
             let mut connection =
-                lamp_gemini::connect(config.resumption(Resumption::Retain), SessionId::new(1)?)
+                pai_gemini::connect(config.resumption(Resumption::Retain), SessionId::new(1)?)
                     .await?;
             let events = observe(&mut connection, started, 0, Duration::from_secs(300)).await;
             serde_json::json!({"probe":name,"final_state":format!("{:?}", connection.state()),
@@ -316,7 +316,7 @@ async fn image_probe(
     picture: &[u8],
 ) -> Outcome<serde_json::Value> {
     let mut connection =
-        lamp_gemini::connect(config.resumption(Resumption::Retain), SessionId::new(1)?).await?;
+        pai_gemini::connect(config.resumption(Resumption::Retain), SessionId::new(1)?).await?;
     let request = RequestId::new(1)?;
     let input = connection.input();
     let started = Instant::now();
@@ -429,7 +429,7 @@ async fn run() -> Outcome<()> {
     let result = match picture {
         Some(picture) => {
             // Read before any connection is made.
-            let picture = bounded_regular_file(Path::new(picture), lamp_gemini::MAX_IMAGE_BYTES)?;
+            let picture = bounded_regular_file(Path::new(picture), pai_gemini::MAX_IMAGE_BYTES)?;
             image_probe(session(Path::new(provider))?, speech, &picture).await?
         }
         None => probe(session(Path::new(provider))?, speech, name).await?,

@@ -1,16 +1,16 @@
 //! The speaker's volume on the bus (`speaker/volume`,
-//! `lamp_msgs::SpeakerVolume`): said once it is first read and after each
+//! `pai_msgs::SpeakerVolume`): said once it is first read and after each
 //! call that changed it, whoever asked (the voice, the app through
 //! lamp-cloud, a paired computer through lamp-control). This part is the
 //! only writer of the speaker's control, so a reader sees every change
 //! without reading the mixer. Nothing is read for it: it says what the last
 //! call read ([`crate::sound::Volume::heard`]).
 use crate::sound::Level;
-use lamp_msgs::SpeakerVolume;
+use pai_msgs::SpeakerVolume;
 
 /// What was said last, and where to say the next.
 pub struct VolumeOut {
-    publisher: lamp_bus::Publisher,
+    publisher: pai_bus::Publisher,
     said: Said,
 }
 
@@ -37,7 +37,7 @@ impl Said {
 
 impl VolumeOut {
     /// The topic declared on the bus at `root`.
-    pub fn on(bus: &lamp_bus::Bus) -> std::io::Result<Self> {
+    pub fn on(bus: &pai_bus::Bus) -> std::io::Result<Self> {
         let publisher = bus.publisher_declared(
             SpeakerVolume::TOPIC,
             &SpeakerVolume::declaration(),
@@ -56,7 +56,7 @@ impl VolumeOut {
         if let Some(volume) = self.said.news(heard)
             && self
                 .publisher
-                .publish_json(lamp_ipc::monotonic_us(), &volume)
+                .publish_json(pai_ipc::monotonic_us(), &volume)
                 .is_err()
         {
             self.said.0 = before;

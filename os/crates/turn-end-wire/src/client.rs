@@ -16,7 +16,7 @@ use crate::{
     Availability, Classifier, Outcome, Submit, Token, Verdict,
     frame::{self, PROTOCOL, Request, Response},
 };
-use lamp_ipc::monotonic_us;
+use pai_ipc::monotonic_us;
 use std::{
     ffi::OsString,
     io::{self, BufReader, Write},

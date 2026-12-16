@@ -5,7 +5,7 @@
 //! Run the two ignored tests with LAMP_COMPAT_6408 and LAMP_COMPAT_6449 naming
 //! the pinned public artifacts. Docker uses its existing colima-lampos context,
 //! a pinned image, no network, and no host mounts. All output is retained.
-use lamp_update::{
+use pai_update::{
     manifest::{self, File as BuildFile, Manifest, Setting, Unit},
     records::{Build, Records, State},
 };

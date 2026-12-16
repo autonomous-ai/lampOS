@@ -6,7 +6,7 @@
 //! signed with the Store's key (as `lamp-skills pack --key-file`).
 //!
 //! With `--faces-socket`, `serve` also runs `faces`, the eyes' face
-//! detector, on that second socket for lamp-eyes alone (`lamp_npu::faces`,
+//! detector, on that second socket for lamp-eyes alone (`pai_npu::faces`,
 //! #8964), and the eyes' face mesh (`mesh`) and face print (`print`) on the
 //! same socket: in the product while `LAMP_EYES_NPU` in its own environment
 //! is `shadow` or `on` (`,mesh` for the mesh, `,print` for the print,
@@ -18,12 +18,12 @@
 //!
 //! `lamp-npu print-check`: aligned faces kept as files through `print`'s own
 //! load, conversion, run and answer, without the socket or a face at the
-//! lamp (`lamp_npu::print_check`), for a comparison with the CPU's prints.
+//! lamp (`pai_npu::print_check`), for a comparison with the CPU's prints.
 //!
 //! `lamp-npu pose`: asks a running service for one JPEG's pose, and
 //! `lamp-npu status` for what it has: for a person at the lamp, through
 //! the same socket lamp-control uses.
-use lamp_npu::{
+use pai_npu::{
     BOARD, SOCKET, STATE, SWITCH, faces,
     model::{self, Source, Store},
     on, serve,
@@ -137,9 +137,9 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     };
     let socket = get("socket", SOCKET);
     let state = get("state", STATE);
-    let bus_root = get("bus-root", lamp_bus::DEFAULT_ROOT);
+    let bus_root = get("bus-root", pai_bus::DEFAULT_ROOT);
     let skills = get("skills", "/var/lib/lampOS/skills");
-    let store_key = get("store-key", lamp_skills::package::STORE_KEY);
+    let store_key = get("store-key", pai_skills::package::STORE_KEY);
     let apps_root = get("apps", "/opt/lampOS/apps");
     let board = flags.get("board").map_or(BOARD, String::as_str);
     // The eyes' switch, read here as the eyes read it: what of `faces`
@@ -198,7 +198,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     };
     let keys = store_keys(skills, store_key);
     let channels = channels();
-    let spawn: lamp_npu::service::Spawn = Box::new(|job| {
+    let spawn: pai_npu::service::Spawn = Box::new(|job| {
         std::thread::spawn(job);
     });
     let service = Service::new(
@@ -221,8 +221,8 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             .as_ref()
             .map_or("not set", |source| source.base.as_str())
     );
-    let bus = lamp_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
-    let conditions: Arc<dyn Fn() -> lamp_npu::service::Conditions + Send + Sync> =
+    let bus = pai_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
+    let conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync> =
         Arc::new(move || serve::conditions(&bus_root));
     // `faces`, for lamp-eyes alone, on its own socket and thread (#8964).
     let faces = match faces_settings {
@@ -243,7 +243,7 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             conditions.clone(),
         )?),
     };
-    lamp_npu::services::start(bus, service.clone(), faces.clone(), conditions.clone())
+    pai_npu::services::start(bus, service.clone(), faces.clone(), conditions.clone())
         .map_err(|e| format!("NPU bus services: {e}"))?;
     let ticking = service.clone();
     std::thread::spawn(move || {
@@ -292,7 +292,7 @@ fn start_faces(
     settings: &faces::Settings,
     backend: Vip,
     from_store: Option<faces::FromStore>,
-    conditions: Arc<dyn Fn() -> lamp_npu::service::Conditions + Send + Sync>,
+    conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync>,
 ) -> Result<Arc<faces::Faces>, String> {
     let faces = faces::Faces::from_settings(
         faces::Config::default(),
@@ -342,20 +342,20 @@ fn start_faces(
 }
 
 /// The Store's keys, read again at each fetch and load
-/// (`lamp_skills::package::store_keys`).
-fn store_keys(skills: PathBuf, store_key: PathBuf) -> lamp_npu::service::Keys {
-    Box::new(move || lamp_skills::package::store_keys(&skills, &store_key))
+/// (`pai_skills::package::store_keys`).
+fn store_keys(skills: PathBuf, store_key: PathBuf) -> pai_npu::service::Keys {
+    Box::new(move || pai_skills::package::store_keys(&skills, &store_key))
 }
 
 /// A new HTTPS client to the Store for each fetch.
-fn channels() -> lamp_npu::service::Channels {
+fn channels() -> pai_npu::service::Channels {
     Box::new(|| {
-        lamp_update::fetch::Web::within(
+        pai_update::fetch::Web::within(
             Duration::from_secs(10),
             Duration::from_secs(30),
             Duration::from_secs(300),
         )
-        .map(|web| Box::new(web) as Box<dyn lamp_update::fetch::Channel + Send>)
+        .map(|web| Box::new(web) as Box<dyn pai_update::fetch::Channel + Send>)
         .map_err(|error| format!("no HTTPS client: {error}"))
     })
 }
@@ -385,13 +385,13 @@ fn print_check_command(args: &[String]) -> Result<(), String> {
     };
     // The detector's slot is never asked, so its model is never loaded.
     let faces = faces::Faces::with_models(
-        lamp_npu::print_check::config(),
+        pai_npu::print_check::config(),
         PathBuf::new(),
         None,
         Some(model),
         Box::new(backend),
     );
-    let summary = lamp_npu::print_check::run(&faces, &crops, &out)?;
+    let summary = pai_npu::print_check::run(&faces, &crops, &out)?;
     println!("{}", summary.line());
     for (name, why) in summary.refused.iter().take(5) {
         println!("refused {name}: {why}");

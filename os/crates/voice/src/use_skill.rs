@@ -1,6 +1,6 @@
 //! A lamp with many skills (#1668): every installed skill reached through one
 //! function, `use_skill`, instead of one function each. A session may be given
-//! at most 32 functions (`lamp_gemini::MAX_TOOLS`); the voice's own and the
+//! at most 32 functions (`pai_gemini::MAX_TOOLS`); the voice's own and the
 //! actions part's are 30 of them, so a third skill's function would be
 //! dropped. With `LAMP_USE_SKILL=on` a session is given `use_skill`, whose
 //! `skill` names one of the installed skills, and its instruction lists each
@@ -9,9 +9,9 @@
 //! as before. Off unless set.
 //!
 //! A skill takes at most one choice (a word from its list) and one yes-or-no
-//! (`lamp_skills::tools_file`), so `use_skill` takes `choice` and `flag`, and
+//! (`pai_skills::tools_file`), so `use_skill` takes `choice` and `flag`, and
 //! each is given the name the skill's own parameter has.
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,12 +24,12 @@ pub const ENVIRONMENT: &str = "LAMP_USE_SKILL";
 pub const FLAG: &str = "--use-skill";
 /// A skill's kind (#6543): beside its choice, the one word of a list a
 /// shared `[stop]` function names one kind of its skills by
-/// (`lamp_skills::STOP_KIND`). Passed on under its own name. `use_skill`
+/// (`pai_skills::STOP_KIND`). Passed on under its own name. `use_skill`
 /// takes it only when a skill it offers has one, so with none it is as
 /// before, byte for byte.
 pub const KIND: &str = "kind";
 /// The choice of a `[stop]` function, and its words
-/// (`lamp_skills::STOP_CHOICE`, `lamp_skills::STOP_WAYS`): a function with
+/// (`pai_skills::STOP_CHOICE`, `pai_skills::STOP_WAYS`): a function with
 /// them is a stop, and only a stop's [`KIND`] is its kind.
 pub const STOP_CHOICE: &str = "how";
 /// The words of [`STOP_CHOICE`].
@@ -54,7 +54,7 @@ pub const SECTION_MOST_BYTES: usize = 4_096;
 pub const SHORT_MOST_BYTES: usize = 200;
 
 /// Of `skills`, those `use_skill` offers: as many as its parameters can
-/// name within the link's bound (`lamp_gemini::MAX_TOOL_JSON_BYTES`), so a
+/// name within the link's bound (`pai_gemini::MAX_TOOL_JSON_BYTES`), so a
 /// lamp with more never loses the function, and every skill with it (the
 /// reviewer on #1696). The rest are counted on the setup line.
 pub fn offered(skills: &[Tool]) -> &[Tool] {
@@ -62,7 +62,7 @@ pub fn offered(skills: &[Tool]) -> &[Tool] {
         built(&skills[..count])
             .parameters
             .is_some_and(|parameters| {
-                parameters.to_string().len() <= lamp_gemini::MAX_TOOL_JSON_BYTES
+                parameters.to_string().len() <= pai_gemini::MAX_TOOL_JSON_BYTES
             })
     };
     let mut count = skills.len();
@@ -763,7 +763,7 @@ mod tests {
         );
     }
 
-    /// Dance, Desk tutor and its marks, as `lamp_skills::tools_file` writes
+    /// Dance, Desk tutor and its marks, as `pai_skills::tools_file` writes
     /// them.
     fn installed() -> Vec<Tool> {
         vec![
@@ -879,7 +879,7 @@ mod tests {
     }
 
     /// The product's skills and the Skills Store's nine packages, as
-    /// `lamp_skills::tools_file` wrote them on lamp-voice (90525c3717), the
+    /// `pai_skills::tools_file` wrote them on lamp-voice (90525c3717), the
     /// product's light skills installed off (`PRODUCT_SKILLS_OFF`) and
     /// prepare-unplug left out (`LAMP_UNPLUG` off).
     fn store_installed() -> (Vec<Tool>, BTreeSet<String>) {
@@ -1251,7 +1251,7 @@ mod tests {
         crate::skill_about::set_on_here(None);
     }
 
-    /// #6543: a shared stop that offers a kind, as `lamp_skills::tools_file`
+    /// #6543: a shared stop that offers a kind, as `pai_skills::tools_file`
     /// writes it: its line names the kinds, `use_skill` takes `kind` and
     /// passes it on, with `how` still its choice and `all` its yes-or-no.
     /// With no skill taking one, the function has no `kind`, as before.

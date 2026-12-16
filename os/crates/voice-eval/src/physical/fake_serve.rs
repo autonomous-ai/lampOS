@@ -17,9 +17,9 @@ use crate::{
     plan::{FakeProfile, FixedReply, Scenario},
     stimulus::SceneTiming,
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{BootId, MonoTime};
-use lamp_voice::fixture_provider::CueSink;
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{BootId, MonoTime};
+use pai_voice::fixture_provider::CueSink;
 use serde_json::{Value, json};
 use std::{
     fs::{self, File, OpenOptions},

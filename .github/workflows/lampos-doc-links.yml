@@ -4,6 +4,14 @@ on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
+      - 'skills/**'
+      - 'dev/**'
+      - 'training/**'
+      - 'examples/**'
+      - 'models/**'
+      - 'production/**'
+      - 'skill-creator/**'
+      - 'lamp-school/**'
       - 'os/docs/**'
       - '.github/scripts/docs-links/**'
       - '.github/workflows/lampos-doc-links.yml'

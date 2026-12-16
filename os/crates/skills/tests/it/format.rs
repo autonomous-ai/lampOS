@@ -23,7 +23,7 @@ fn schema() -> Value {
 fn skill_files() -> Vec<PathBuf> {
     let mut found = Vec::new();
     for root in ["skills", "examples", "dev/tutorials/skills"] {
-        for entry in std::fs::read_dir(repo().join(root)).unwrap() {
+        for entry in std::fs::read_dir(repo().join("..").join(root)).unwrap() {
             let path = entry.unwrap().path().join("skill.toml");
             if path.is_file() {
                 found.push(path);
@@ -273,7 +273,7 @@ light = { colour = "warm", level = 2, for = "20s" }
 "#;
 
 /// `toml_text` written as the skill `format-case` in a folder of its own,
-/// and what `lamp_skills::load` says of it.
+/// and what `pai_skills::load` says of it.
 fn loads(toml_text: &str) -> Result<(), String> {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("format-case");
@@ -284,12 +284,12 @@ fn loads(toml_text: &str) -> Result<(), String> {
     )
     .unwrap();
     std::fs::write(folder.join("skill.toml"), toml_text).unwrap();
-    lamp_skills::load(&folder).map(|_| ())
+    pai_skills::load(&folder).map(|_| ())
 }
 
 /// What lamp-skills refuses in shape, the schema refuses too: each case is
 /// the good skill with one thing changed, refused by the schema and by
-/// `lamp_skills::load` alike.
+/// `pai_skills::load` alike.
 #[test]
 fn the_schema_refuses_what_lamp_skills_refuses_in_shape() {
     assert_eq!(loads(GOOD), Ok(()));
@@ -365,7 +365,7 @@ fn the_schema_refuses_what_lamp_skills_refuses_in_shape() {
 }
 
 /// `toml_text` as the task skill `format-task` with a script of its own at
-/// `scripts/main.py`, and what `lamp_skills::load` says of it.
+/// `scripts/main.py`, and what `pai_skills::load` says of it.
 fn loads_task(toml_text: &str) -> Result<(), String> {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("format-task");
@@ -377,7 +377,7 @@ fn loads_task(toml_text: &str) -> Result<(), String> {
     .unwrap();
     std::fs::write(folder.join("skill.toml"), toml_text).unwrap();
     std::fs::write(folder.join("scripts/main.py"), "print('done')\n").unwrap();
-    lamp_skills::load(&folder).map(|_| ())
+    pai_skills::load(&folder).map(|_| ())
 }
 
 /// #8079: a `do.task`'s `tell = "once_while_holding"` (written by a voice
@@ -547,11 +547,11 @@ fn a_read_step_is_the_same_in_the_schema_and_the_loader() {
     .unwrap();
     std::fs::write(folder.join("skill.toml"), &order).unwrap();
     assert_eq!(
-        lamp_skills::load(&folder).unwrap().made_refuses(),
-        Some(lamp_skills::service_read::QUERY_NOT_AN_ORDER)
+        pai_skills::load(&folder).unwrap().made_refuses(),
+        Some(pai_skills::service_read::QUERY_NOT_AN_ORDER)
     );
     // The schema's services are lamp-services' readable ones, in both lists.
-    let readable: Vec<String> = lamp_services::spoken::readable()
+    let readable: Vec<String> = pai_services::spoken::readable()
         .into_iter()
         .map(str::to_owned)
         .collect();
@@ -601,26 +601,26 @@ fn the_schemas_lists_are_the_codes() {
     let strings = |list: &[&str]| list.iter().map(|item| item.to_string()).collect::<Vec<_>>();
     assert_eq!(
         listed(&["$defs", "colour"]),
-        strings(&lamp_msgs::Light::COLOURS)
+        strings(&pai_msgs::Light::COLOURS)
     );
     assert_eq!(
         listed(&["$defs", "permissions", "properties", "core", "items"]),
-        strings(&lamp_skills::CORE_GRANTS)
+        strings(&pai_skills::CORE_GRANTS)
     );
     assert_eq!(
         listed(&["$defs", "propose", "properties", "act"]),
-        strings(&lamp_msgs::ADDON_ACTS)
+        strings(&pai_msgs::ADDON_ACTS)
     );
     assert_eq!(
         listed(&["$defs", "propose", "properties", "why"]),
-        strings(&lamp_msgs::ADDON_WHYS)
+        strings(&pai_msgs::ADDON_WHYS)
     );
     assert_eq!(
         listed(&["$defs", "propose", "properties", "gesture"]),
-        strings(&lamp_msgs::ADDON_GESTURES)
+        strings(&pai_msgs::ADDON_GESTURES)
     );
     // A permission proposes every act but a note, which is refused there.
-    let mut proposable = strings(&lamp_msgs::ADDON_ACTS);
+    let mut proposable = strings(&pai_msgs::ADDON_ACTS);
     proposable.retain(|act| act != "note");
     assert_eq!(
         listed(&["$defs", "permissions", "properties", "propose", "items"]),
@@ -641,7 +641,7 @@ fn the_schemas_lists_are_the_codes() {
             .collect::<Vec<_>>()
     );
     // The kinds are the parser's.
-    use lamp_skills::SkillKind;
+    use pai_skills::SkillKind;
     assert_eq!(
         listed(&["properties", "kind"]),
         [SkillKind::Core, SkillKind::Installable, SkillKind::Addon].map(SkillKind::name)
@@ -660,7 +660,7 @@ fn the_schemas_say_table_keys_are_the_codes() {
         .filter_map(|form| form["properties"].as_object())
         .map(|keys| keys.keys().cloned().collect())
         .collect();
-    let mut code: Vec<String> = lamp_skills::SAY_TABLE_KEYS
+    let mut code: Vec<String> = pai_skills::SAY_TABLE_KEYS
         .iter()
         .map(|key| key.to_string())
         .collect();

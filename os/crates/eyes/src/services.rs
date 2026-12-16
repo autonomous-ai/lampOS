@@ -1,6 +1,6 @@
 //! Bus peers of the camera permission and private identity sockets.
 use crate::{bus_out, permit::Permit};
-use lamp_bus::{Bus, Header, Now, service::Server};
+use pai_bus::{Bus, Header, Now, service::Server};
 use serde_json::{Value, json};
 use std::{
     io,
@@ -13,7 +13,7 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
         return Ok(None);
     }
     let bus = Bus::from_environment()?;
-    let voice = lamp_msgs::CameraPermit::WRITERS;
+    let voice = pai_msgs::CameraPermit::WRITERS;
     let identity = who
         .then(|| {
             Server::bind_private(
@@ -65,7 +65,7 @@ fn permission(
         return Err("bad_request".into());
     }
     if !permit.apply(
-        lamp_msgs::CameraPermit {
+        pai_msgs::CameraPermit {
             allowed,
             close_receipt,
         },
@@ -116,8 +116,8 @@ fn respond(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::service::{Caller, Client};
-    use lamp_msgs::CameraPermit;
+    use pai_bus::service::{Caller, Client};
+    use pai_msgs::CameraPermit;
     const WAIT: Duration = Duration::from_secs(2);
     fn voice() -> Caller {
         Caller {
@@ -137,8 +137,8 @@ mod tests {
         };
         let mut header = Header {
             topic: CameraPermit::TOPIC.into(),
-            kind: lamp_bus::Kind::Latest,
-            enc: lamp_bus::JSON.into(),
+            kind: pai_bus::Kind::Latest,
+            enc: pai_bus::JSON.into(),
             type_name: Some(CameraPermit::TYPE.into()),
             source: "voice".into(),
             boot: "0123456789abcdef".into(),

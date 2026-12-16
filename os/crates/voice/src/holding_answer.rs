@@ -4,7 +4,7 @@
 //! This never sends input or grants speech. The coordinator decides whether
 //! one continuation can still be asked on the session that said the phrase.
 
-use lamp_gemini::{Event, Lineage, Notice};
+use pai_gemini::{Event, Lineage, Notice};
 
 pub(crate) const ENVIRONMENT: &str = "LAMP_HOLDING_ANSWER";
 pub(crate) const FLAG: &str = "--holding-answer";
@@ -292,7 +292,7 @@ fn promises_a_check(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_gemini::{RequestId, SessionId};
+    use pai_gemini::{RequestId, SessionId};
 
     fn lineage(session: u64, request: u64) -> Lineage {
         Lineage {
@@ -547,16 +547,16 @@ mod tests {
             text(&mut track, of, "Let me think.");
             let notice = match failure {
                 0 => Notice::Unavailable {
-                    error: lamp_gemini::Error::NotConnected,
+                    error: pai_gemini::Error::NotConnected,
                 },
                 1 => Notice::TurnLost {
                     lineage: of,
-                    stage: lamp_gemini::Stage::Responding,
-                    error: lamp_gemini::Error::NotConnected,
+                    stage: pai_gemini::Stage::Responding,
+                    error: pai_gemini::Error::NotConnected,
                 },
                 _ => Notice::Settled {
                     lineage: of,
-                    error: lamp_gemini::Error::NotConnected,
+                    error: pai_gemini::Error::NotConnected,
                 },
             };
             assert_eq!(track.observe(&notice), None);

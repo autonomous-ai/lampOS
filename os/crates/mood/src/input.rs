@@ -1,8 +1,8 @@
 //! Bounded, metadata-only bus inputs. This adapter performs no I/O and keeps
 //! no transcript, face list, sensor recording, or durable user history.
 use crate::engine::{Event, EventKind, FaceTarget};
-use lamp_bus::{Declaration, Kind, Message};
-use lamp_msgs::{
+use pai_bus::{Declaration, Kind, Message};
+use pai_msgs::{
     AirState, ClockStamp, ControlGesture, ControlIntent, ControlsState, Faces, HumanFamiliar,
     HumanSeems, MoodNudge, NameHeard, ScheduleDue, SeemsKind, SeemsReader, Speech, SuddenSound,
     Voice, VoiceState, VoiceTone,
@@ -606,7 +606,7 @@ fn envelope(
 ) -> Result<(u64, u64), InputError> {
     let header = &message.header;
     if header.kind != spec.kind
-        || header.enc != lamp_bus::JSON
+        || header.enc != pai_bus::JSON
         || header.type_name.as_deref() != Some(spec.type_name)
         || header.source != spec.source
         || header.boot.len() != 16

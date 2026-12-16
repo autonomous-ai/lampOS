@@ -3,7 +3,7 @@
 //! any depth) never stops Expression: its fields are read past and named.
 //! A known field with a bad value, an unknown value of a known field and
 //! another `version` are still refused.
-use lamp_expression::Catalogue;
+use pai_expression::Catalogue;
 use serde_json::{Value, json};
 
 fn builtin() -> Value {

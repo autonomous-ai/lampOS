@@ -35,8 +35,8 @@
 //! no Harness command is given it, and the launcher's preamble is taken out,
 //! so Harness's own updater runs and these lamps are the canary for its
 //! releases. Which lamp that is, is decided once, for lamp-update too, in
-//! `lamp_msgs::harness_hold`; every other lamp keeps the hold as before.
-use lamp_msgs::harness_hold::{HarnessHold, REFUSE_UPDATE};
+//! `pai_msgs::harness_hold`; every other lamp keeps the hold as before.
+use pai_msgs::harness_hold::{HarnessHold, REFUSE_UPDATE};
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -79,7 +79,7 @@ const RUNTIME: &str = ".harness/runtime";
 /// into its user unit (`lib/platformDaemon.ts` `CARRIED_ENV`). The value is
 /// Harness's own default (`config/env.ts`), so nothing moves and the
 /// daemon's socket name and pane tags, which hash it, stay the same.
-pub use lamp_msgs::harness_hold::{DATA_DIR, HARNESS_DATA};
+pub use pai_msgs::harness_hold::{DATA_DIR, HARNESS_DATA};
 /// #5978: the variable Harness finds Hermes'
 /// sessions by (openharness `config/env.ts`, `engines/hermes/home.ts`).
 /// With the lamp's own Hermes it is in the file too, and given to every Harness
@@ -232,7 +232,7 @@ pub fn env_file_changed(
     }
     // Harness's home kept in `~/.harness` (#7906), read by the daemon
     // through this file even when it is started without the variable.
-    text.push_str(&lamp_msgs::harness_hold::data_line(&data));
+    text.push_str(&pai_msgs::harness_hold::data_line(&data));
     let path = home.join(FILE);
     let changed = !matches!(fs::read(&path), Ok(was) if was == text.as_bytes());
     write_whole(&path, text.as_bytes()).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -502,7 +502,7 @@ pub fn pin_at_start(hold: HarnessHold, home: Option<&Path>) -> String {
 
 /// lamp-update's `ExecStart` as systemd has it loaded (`systemctl show
 /// lamp-update.service --property=ExecStart --value`), which names the feed
-/// it follows (`lamp_msgs::harness_hold::feed`). `None` when systemctl
+/// it follows (`pai_msgs::harness_hold::feed`). `None` when systemctl
 /// fails or says nothing: the hold is then kept.
 pub fn lamp_update_exec_start() -> Option<String> {
     let shown = std::process::Command::new("systemctl")
@@ -664,7 +664,7 @@ pub fn watch_health(port: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::harness_hold::harness_hold;
+    use pai_msgs::harness_hold::harness_hold;
 
     /// lamp-update's `ExecStart` on a product lamp, the stable feed.
     const STABLE_LINE: &str = "/opt/lampOS/update/current/lamp-update serve --channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on";

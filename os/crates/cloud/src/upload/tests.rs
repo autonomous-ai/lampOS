@@ -29,7 +29,7 @@ fn store_key(dir: &Path) -> ring::signature::Ed25519KeyPair {
 
 /// The file's `upload_id`: its SHA-256's first 16 hex.
 fn id(bytes: &[u8]) -> String {
-    lamp_skills::package::sha256_hex(bytes)[..16].to_owned()
+    pai_skills::package::sha256_hex(bytes)[..16].to_owned()
 }
 
 /// The backend's message's inner `data` for `bytes`, as Backend3 gives it.
@@ -39,7 +39,7 @@ fn data(bytes: &[u8], format: &str) -> Value {
         "name": "tea-tip.md",
         "version": "",
         "format": format,
-        "sha256": lamp_skills::package::sha256_hex(bytes),
+        "sha256": pai_skills::package::sha256_hex(bytes),
         "size": bytes.len(),
         "content_base64": base64::engine::general_purpose::STANDARD.encode(bytes),
     })
@@ -169,7 +169,7 @@ fn package(files: &[(&str, &[u8])], key: Option<&ring::signature::Ed25519KeyPair
         "files": files.iter().map(|(path, data)| json!({
             "path": path,
             "size": data.len(),
-            "sha256": lamp_skills::package::sha256_hex(data),
+            "sha256": pai_skills::package::sha256_hex(data),
         })).collect::<Vec<_>>(),
     })
     .to_string()
@@ -178,7 +178,7 @@ fn package(files: &[(&str, &[u8])], key: Option<&ring::signature::Ed25519KeyPair
     if let Some(key) = key {
         entries.push((
             "lamp-skill.sig".into(),
-            lamp_skills::package::signature_for(&manifest, key).unwrap(),
+            pai_skills::package::signature_for(&manifest, key).unwrap(),
         ));
     }
     for (path, data) in files {

@@ -2,8 +2,8 @@
 //! A receipt is the decision made here, never a claim that a motor moved.
 
 use super::{Asker, Gesture, Heard, heard_command, kept_of};
-use lamp_ipc::actions_done::{Call, Reporter};
-use lamp_msgs::{ActionCaller, ActionOutcome, ActionReason};
+use pai_ipc::actions_done::{Call, Reporter};
+use pai_msgs::{ActionCaller, ActionOutcome, ActionReason};
 use std::{io, os::unix::net::UnixDatagram};
 
 pub(super) struct Door {
@@ -24,7 +24,7 @@ pub(super) struct MoodIntake {
 }
 
 pub(super) enum GazeIntake {
-    Seen(lamp_body::gaze::Seen),
+    Seen(pai_body::gaze::Seen),
     Invalid,
 }
 
@@ -55,8 +55,8 @@ impl Door {
     pub fn mood(
         &self,
         buffer: &mut [u8],
-        moves: &lamp_body::moves::Loaded,
-        sent: &mut lamp_body::moves::Sent,
+        moves: &pai_body::moves::Loaded,
+        sent: &mut pai_body::moves::Sent,
         arbitration: bool,
         held: Option<Gesture>,
     ) -> io::Result<MoodIntake> {

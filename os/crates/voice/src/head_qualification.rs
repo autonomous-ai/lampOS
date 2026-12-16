@@ -8,14 +8,14 @@ use crate::{
     coordinator::motor::{OptionalMotor, PlacementBinding},
     options::HeadOptions,
 };
-use lamp_body::runtime::{
+use pai_body::runtime::{
     qualification::{HeadPlan, Phase},
     wire::Observation,
 };
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
-use lamp_ipc::{Endpoint, MAX_DATAGRAM_BYTES};
-use lamp_turn_owner::{BootId, Controller, MonoTime, OutputKind, TurnOwner};
+use pai_ipc::monotonic_us;
+use pai_ipc::{Endpoint, MAX_DATAGRAM_BYTES};
+use pai_turn_owner::{BootId, Controller, MonoTime, OutputKind, TurnOwner};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -50,7 +50,7 @@ impl Frames {
     pub fn accept(
         &mut self,
         event: crate::camera_worker::CameraEvent,
-        grant: Option<lamp_turn_owner::CameraGrant>,
+        grant: Option<pai_turn_owner::CameraGrant>,
         at: u64,
     ) -> io::Result<()> {
         if matches!(event, crate::camera_worker::CameraEvent::FrameLink { .. }) {
@@ -519,7 +519,7 @@ impl Driver {
                     .plan_output(time(at), owner, OutputKind::Motion, Some(held.frame.grant))
                     .map_err(invalid)?;
                 let permit = c
-                    .issue_output(time(at), output, lamp_turn_owner::MAX_OUTPUT_LEASE_US)
+                    .issue_output(time(at), output, pai_turn_owner::MAX_OUTPUT_LEASE_US)
                     .map_err(invalid)?;
                 let snapshot = c.snapshot(time(at)).map_err(invalid)?;
                 let placement = Observation {
@@ -555,7 +555,7 @@ impl Driver {
             || f.dequeue.completed_at_us > f.published_at_us
             || at
                 .checked_sub(f.dequeue.completed_at_us)
-                .is_none_or(|age| age >= lamp_camera::MAX_DEQUEUE_AGE_US)
+                .is_none_or(|age| age >= pai_camera::MAX_DEQUEUE_AGE_US)
         {
             return Err(invalid(
                 "original camera frame/grant is absent, changed or stale",
@@ -565,7 +565,7 @@ impl Driver {
     }
 }
 fn private_bytes(path: &Path) -> io::Result<Vec<u8>> {
-    lamp_body::runtime::config::bounded_path(path)?;
+    pai_body::runtime::config::bounded_path(path)?;
     let fd = rustix::fs::open(
         path,
         rustix::fs::OFlags::RDONLY
@@ -624,7 +624,7 @@ mod tests {
     use super::*;
     use crate::camera_config::{CameraConfig, UsbIdentity};
     use crate::camera_worker::{CameraEvent, IdentityMetadata, Mode, PortMetadata, Timing};
-    use lamp_turn_owner::Permission;
+    use pai_turn_owner::Permission;
     fn config() -> CameraConfig {
         CameraConfig {
             device: "/dev/inert-camera".into(),
@@ -670,7 +670,7 @@ mod tests {
             .accept(
                 CameraEvent::Opening {
                     at_us: at,
-                    deadline_us: at + lamp_camera::START_BUDGET_US,
+                    deadline_us: at + pai_camera::START_BUDGET_US,
                 },
                 Some(grant),
                 at,

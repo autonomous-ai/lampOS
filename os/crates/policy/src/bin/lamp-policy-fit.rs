@@ -1,5 +1,5 @@
 //! Offline only: no bus, provider, audio or robot connection.
-use lamp_policy::policy::{
+use pai_policy::policy::{
     fit::{self, Options},
     local::{MOST_WEIGHTS_BYTES, Weights},
 };

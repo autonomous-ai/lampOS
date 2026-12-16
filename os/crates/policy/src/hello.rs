@@ -36,7 +36,7 @@ use crate::{
     progress::{Choice, LocalTime},
     rules::{Kept, Kind},
 };
-use lamp_msgs::{Decision, Rules, TurnVerdict, Voice, VoiceArrival};
+use pai_msgs::{Decision, Rules, TurnVerdict, Voice, VoiceArrival};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -646,7 +646,7 @@ impl Hello {
     /// The person's goals, newest (`goals/state`, #9152): kept by the moment
     /// question beside it, which obeys them and, with `--gate-by-rule`, is
     /// asked about each greeting here too.
-    pub fn goals(&mut self, goals: lamp_msgs::Goals) {
+    pub fn goals(&mut self, goals: pai_msgs::Goals) {
         if let Some(moment) = self.moment.as_mut() {
             moment.goals(goals);
         }
@@ -696,7 +696,7 @@ impl Hello {
 
     /// An add-on's say (`addon/ask`, `--addons`, #2530 part 2), put to the
     /// moment question. False when there is none to take it.
-    pub fn asked_addon(&mut self, ask: &lamp_msgs::AddonAsk, now: Instant) -> bool {
+    pub fn asked_addon(&mut self, ask: &pai_msgs::AddonAsk, now: Instant) -> bool {
         match self.moment.as_mut() {
             Some(moment) => {
                 moment.asked_addon(ask, now);
@@ -708,7 +708,7 @@ impl Hello {
 
     /// A skill's ask of news, of anything else unprompted or of a reminder,
     /// put to the moment question. False when there is none to take it.
-    pub fn asked_moment(&mut self, ask: &lamp_msgs::SkillAsk, now: Instant) -> bool {
+    pub fn asked_moment(&mut self, ask: &pai_msgs::SkillAsk, now: Instant) -> bool {
         match self.moment.as_mut() {
             Some(moment) => {
                 moment.asked(ask, now);
@@ -788,7 +788,7 @@ impl Hello {
     /// quiet is what the policy knows itself (since anything was last said,
     /// or since it started), and the last hello its own. One that fails its
     /// check, or is not a hello, is passed over.
-    pub fn asked(&mut self, ask: &lamp_msgs::SkillAsk, now: Instant) {
+    pub fn asked(&mut self, ask: &pai_msgs::SkillAsk, now: Instant) {
         if ask.check().is_err() || ask.act != ABOUT {
             return;
         }
@@ -1627,7 +1627,7 @@ mod tests {
             .unwrap()
             .with_moment(moment);
         assert!(!hello.busy());
-        let ask = lamp_msgs::SkillAsk {
+        let ask = pai_msgs::SkillAsk {
             ask: 1,
             skill: "stretch-break".into(),
             act: "unprompted".into(),
@@ -1797,7 +1797,7 @@ mod tests {
         );
         let lull = begun + 3 * second;
         assert_eq!(hello.hold(&arrived(), lull, 0, Room::Busy), None);
-        let ask = lamp_msgs::SkillAsk {
+        let ask = pai_msgs::SkillAsk {
             ask: 1,
             skill: "stretch-break".into(),
             act: crate::moment::REMINDER.into(),
@@ -2207,7 +2207,7 @@ mod tests {
             ..Options::new(Duration::from_millis(50), None)
         };
         let mut hello = Hello::start(Never, options).unwrap();
-        let ask = |number: u64, person: Option<&str>| lamp_msgs::SkillAsk {
+        let ask = |number: u64, person: Option<&str>| pai_msgs::SkillAsk {
             ask: number,
             skill: "welcome-back".into(),
             act: "hello".into(),
@@ -2277,7 +2277,7 @@ mod tests {
         let t = Instant::now();
         for (number, at) in [(1, t), (2, t + Duration::from_secs(300))] {
             hello.asked(
-                &lamp_msgs::SkillAsk {
+                &pai_msgs::SkillAsk {
                     ask: number,
                     skill: "welcome-back".into(),
                     act: "hello".into(),
@@ -2549,7 +2549,7 @@ mod tests {
             given: given.clone(),
         };
         let mut hello = Hello::start(decider, options).unwrap();
-        let ask = |number: u64| lamp_msgs::SkillAsk {
+        let ask = |number: u64| pai_msgs::SkillAsk {
             ask: number,
             skill: "welcome-back".into(),
             act: "hello".into(),
@@ -2672,8 +2672,8 @@ mod tests {
             quiet: true,
             quiet_mornings: false,
             rules: 1,
-            hello: lamp_msgs::Unprompted::default(),
-            news: lamp_msgs::Unprompted::default(),
+            hello: pai_msgs::Unprompted::default(),
+            news: pai_msgs::Unprompted::default(),
             keep_light_on: false,
         };
         let forgotten = Rules {
@@ -2766,8 +2766,8 @@ mod tests {
         }
     }
 
-    fn welcome_back(number: u64, person: &str) -> lamp_msgs::SkillAsk {
-        lamp_msgs::SkillAsk {
+    fn welcome_back(number: u64, person: &str) -> pai_msgs::SkillAsk {
+        pai_msgs::SkillAsk {
             ask: number,
             skill: "welcome-back".into(),
             act: "hello".into(),
@@ -2953,12 +2953,12 @@ mod tests {
     /// greeting, as before.
     #[test]
     fn a_focus_window_holds_a_real_welcome_back_as_it_holds_a_nudge() {
-        let focus = lamp_msgs::Goals {
-            focus: vec![lamp_msgs::GoalWindow {
+        let focus = pai_msgs::Goals {
+            focus: vec![pai_msgs::GoalWindow {
                 from_min: 9 * 60,
                 to_min: 12 * 60,
             }],
-            ..lamp_msgs::Goals::default()
+            ..pai_msgs::Goals::default()
         };
         focus.check().unwrap();
         let gated = |gate_by_rule: bool| {
@@ -2989,7 +2989,7 @@ mod tests {
         let t = Instant::now();
         let mut hello = gated(true);
         assert!(hello.asked_moment(
-            &lamp_msgs::SkillAsk {
+            &pai_msgs::SkillAsk {
                 ask: 90,
                 skill: "stretch-break".into(),
                 act: "unprompted".into(),

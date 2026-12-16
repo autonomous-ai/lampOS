@@ -12,7 +12,7 @@
 //! there is no request that gives one person's memory in answer to another.
 //!
 //! `forget_person` forgets one person the eyes know (`p-` and 16 hex
-//! digits, `lamp_msgs::known::is_person_id`) and their rules scope
+//! digits, `pai_msgs::known::is_person_id`) and their rules scope
 //! together, and answers counts only. It is the one request the app's
 //! narrow socket lets through ([`narrow`], `docs/memory.md` "Forgetting a
 //! person").
@@ -277,7 +277,7 @@ fn person_of(id: &str) -> Result<Person, Response> {
 /// never the room, a rules scope or every person.
 fn known_person(who: Who) -> Result<Person, Response> {
     match who {
-        Who::Id(id) if lamp_msgs::known::is_person_id(&id) => person_of(&id),
+        Who::Id(id) if pai_msgs::known::is_person_id(&id) => person_of(&id),
         _ => Err(refuse(
             "bad_person",
             "forget_person takes the id of one person the eyes know",
@@ -646,7 +646,7 @@ pub fn narrow(line: &[u8]) -> Result<Vec<u8>, Answer> {
             let person = object
                 .get("person")
                 .and_then(serde_json::Value::as_str)
-                .filter(|id| lamp_msgs::known::is_person_id(id))
+                .filter(|id| pai_msgs::known::is_person_id(id))
                 .ok_or_else(|| {
                     refused(
                         "bad_person",
@@ -657,11 +657,11 @@ pub fn narrow(line: &[u8]) -> Result<Vec<u8>, Answer> {
                 .to_string()
                 .into_bytes())
         }
-        Some(lamp_msgs::app_fact::FORGET_OP) => {
+        Some(pai_msgs::app_fact::FORGET_OP) => {
             let source = object
                 .get("source")
                 .and_then(serde_json::Value::as_str)
-                .and_then(lamp_msgs::app_fact::Source::parse)
+                .and_then(pai_msgs::app_fact::Source::parse)
                 .filter(|source| source.as_str().starts_with("app:"))
                 .ok_or_else(|| {
                     refused(
@@ -670,7 +670,7 @@ pub fn narrow(line: &[u8]) -> Result<Vec<u8>, Answer> {
                     )
                 })?;
             Ok(
-                serde_json::json!({"op": lamp_msgs::app_fact::FORGET_OP, "source": source.as_str()})
+                serde_json::json!({"op": pai_msgs::app_fact::FORGET_OP, "source": source.as_str()})
                     .to_string()
                     .into_bytes(),
             )

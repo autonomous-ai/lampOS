@@ -9,7 +9,7 @@
 //! `unsure`, with a confidence ([`judge`]). No picture, print or name is
 //! kept or said: only the kind and the confidence.
 use crate::who::SIDE as ALIGNED;
-use lamp_msgs::{HumanSeems, SeemsKind, SeemsReader, consent};
+use pai_msgs::{HumanSeems, SeemsKind, SeemsReader, consent};
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path, sync::Arc, time::Duration};
 use tract_onnx::prelude::*;
@@ -39,12 +39,12 @@ pub const READ_EVERY: Duration = Duration::from_secs(2);
 /// Where the lamp's yes to having faces' expressions read, covering everyone
 /// it sees, is kept,
 /// beside the room sounds' yes lamp-ears reads
-/// (`lamp_ears::classes::ROOM_SOUNDS_FILE`, the same folder and modes):
+/// (`pai_ears::classes::ROOM_SOUNDS_FILE`, the same folder and modes):
 /// `{"face_expressions":"yes", ...}`, present only while the yes stands
 /// (privacy-switch.md, "Face reads stay off without a yes").
 pub const FACE_EXPRESSIONS_FILE: &str = "/var/lib/lampOS/consent/face-expressions.json";
 
-/// Whether faces may be read by `path` (#7767), by `lamp_msgs::consent`'s
+/// Whether faces may be read by `path` (#7767), by `pai_msgs::consent`'s
 /// one rule ([`consent::allowed`]) with `LAMP_NOTICING_BY_DEFAULT`'s default
 /// ([`consent::noticing_by_default`]): `face_expressions` exactly `"yes"`
 /// is a yes; exactly `"no"`, unreadable, over 4096 bytes, not JSON or
@@ -301,14 +301,14 @@ mod tests {
         ));
         // With who gave it (#5500): the voice's onboarding, and the owner's
         // switch in the app through `lamp-setup change`, byte for byte as
-        // `lamp_msgs::consent::bytes` writes them.
+        // `pai_msgs::consent::bytes` writes them.
         for by in ["voice", "app"] {
             assert!(read(&format!(
                 r#"{{"at_unix_s":7,"by":"{by}","face_expressions":"yes","version":1}}"#
             )));
         }
         // With the revision every change keeps (#5500), as
-        // `lamp_msgs::consent::bytes_with_rev` writes it: still a yes.
+        // `pai_msgs::consent::bytes_with_rev` writes it: still a yes.
         assert!(read(
             r#"{"at_unix_s":7,"by":"app","face_expressions":"yes","rev":"0123456789abcdef0123456789abcdef","version":1}"#
         ));

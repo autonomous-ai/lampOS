@@ -1,5 +1,5 @@
-use lamp_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
-use lamp_msgs::{SkillEvent, SkillStage};
+use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
+use pai_msgs::{SkillEvent, SkillStage};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -580,7 +580,7 @@ impl Daemon {
         assert!(self.drain(case).is_empty(), "unexpected prior run");
         let sent = self
             .input
-            .publish_json(lamp_ipc::monotonic_us(), &json!({"phase":phase}))
+            .publish_json(pai_ipc::monotonic_us(), &json!({"phase":phase}))
             .unwrap();
         assert_eq!(sent.delivered, 1);
         assert_eq!(sent.dropped, 0);

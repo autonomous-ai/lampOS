@@ -16,9 +16,9 @@
 //!
 //! The skills are read where `lamp-skills` reads them, its folder
 //! (`/var/lib/lampOS/skills`, the product unit's `--dir`), with its own
-//! loader ([`lamp_skills::load_each`]), so the page says what `lamp-skills
+//! loader ([`pai_skills::load_each`]), so the page says what `lamp-skills
 //! list` says: no new socket, topic or copy of the schema.
-use lamp_skills::{Permissions, SkillKind};
+use pai_skills::{Permissions, SkillKind};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
@@ -53,7 +53,7 @@ pub const MADE_HERE: &str = "here";
 pub const ADDED_FILE: &str = "file";
 
 /// What a skill written in the app in its person's own words says beside
-/// `made: here` (`lamp_voice::made_skill::WRITTEN_MARK`, `written: app`):
+/// `made: here` (`pai_voice::made_skill::WRITTEN_MARK`, `written: app`):
 /// shown as written there, never as one from the Store.
 pub const WRITTEN_IN: &str = "app";
 
@@ -69,16 +69,16 @@ pub const PRIVACY: &str = "the privacy switch stops it";
 /// are not.
 /// The manage helper checks the same switch in its own environment
 /// (`lamp-skills-manage@.service`), so this is not the only gate.
-pub const STORE_ENVIRONMENT: &str = lamp_skills::package::STORE_SWITCH;
+pub const STORE_ENVIRONMENT: &str = pai_skills::package::STORE_SWITCH;
 
 /// Whether the Store's switch is on, with the cloud's ([`gates`]).
 pub fn store_gates(cloud: Option<&str>, store: Option<&str>) -> bool {
-    gates(cloud) && lamp_skills::package::store_switched_on(store)
+    gates(cloud) && pai_skills::package::store_switched_on(store)
 }
 
 /// [`store_gates`] as the environment says, and the Store's own public key,
 /// the build's in `folder` or else the factory's, as the manage helper
-/// reads it (`lamp_skills::package::store_keys`), must be present and valid
+/// reads it (`pai_skills::package::store_keys`), must be present and valid
 /// before the app is offered installs. Read once, at the start: the helper
 /// reads the keys again for every install, so this is only whether the app
 /// is offered them.
@@ -86,8 +86,7 @@ pub fn store_on_from_environment(folder: &Path) -> bool {
     store_gates(
         std::env::var("LAMP_CLOUD").ok().as_deref(),
         std::env::var(STORE_ENVIRONMENT).ok().as_deref(),
-    ) && lamp_skills::package::store_keys(folder, Path::new(lamp_skills::package::STORE_KEY))
-        .is_ok()
+    ) && pai_skills::package::store_keys(folder, Path::new(pai_skills::package::STORE_KEY)).is_ok()
 }
 
 /// Whether the skills page answers: with `LAMP_CLOUD=on`.
@@ -110,7 +109,7 @@ pub struct Places {
     /// kept only in its memory, so it is never known here.
     pub off: PathBuf,
     /// The manage helper's socket, root's, which removes a skill for the
-    /// page ([`lamp_skills::package::MANAGE_SOCKET`]): `lamp-cloud` never
+    /// page ([`pai_skills::package::MANAGE_SOCKET`]): `lamp-cloud` never
     /// writes the folder itself.
     pub manage: PathBuf,
     /// Whether `skills.install` is answered ([`STORE_ENVIRONMENT`]).
@@ -128,8 +127,8 @@ pub struct Places {
     /// carries `seen_more_allowed`; off, the page is as before.
     pub seen_more: bool,
     /// The owner's desk-noticing yes's file
-    /// ([`lamp_skills::DESK_NOTICING_YES`]): while it stands, the four seen
-    /// reactions ([`lamp_skills::SEEN_PRODUCT`], core) carry
+    /// ([`pai_skills::DESK_NOTICING_YES`]): while it stands, the four seen
+    /// reactions ([`pai_skills::SEEN_PRODUCT`], core) carry
     /// `seen_more_allowed` true, as `lamp-skills` gives them the topic
     /// (the owner's call, 23 Nov on #7668). Read only with
     /// [`Places::seen_more`] on.
@@ -139,7 +138,7 @@ pub struct Places {
     /// event; none in a test that names no socket.
     pub link: Option<PathBuf>,
     /// The same marker and health snapshot used by the skill loader.
-    pub parts: lamp_skills::Parts,
+    pub parts: pai_skills::Parts,
 }
 
 impl Places {
@@ -151,10 +150,10 @@ impl Places {
             store: store_on_from_environment(&folder),
             folder,
             off: "/var/lib/lampos-skills-state/off".into(),
-            manage: lamp_skills::package::MANAGE_SOCKET.into(),
-            addons: std::env::var(lamp_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+            manage: pai_skills::package::MANAGE_SOCKET.into(),
+            addons: std::env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
             seen_more: std::env::var(SEEN_MORE_ENVIRONMENT).is_ok_and(|value| value == "on"),
-            desk_noticing: lamp_skills::DESK_NOTICING_YES.into(),
+            desk_noticing: pai_skills::DESK_NOTICING_YES.into(),
             link: Some(crate::services::ADMIN_SOCKET.into()),
             parts: Default::default(),
         }
@@ -162,7 +161,7 @@ impl Places {
 }
 
 /// `lamp-seen`'s switch for tiredness, desk work and celebrating
-/// (`lamp_seen::sitting::ENVIRONMENT`, #6543), read by `lamp-cloud` from
+/// (`pai_seen::sitting::ENVIRONMENT`, #6543), read by `lamp-cloud` from
 /// its own unit for [`Places::seen_more`]: `on` only.
 pub const SEEN_MORE_ENVIRONMENT: &str = "LAMP_SEEN_MORE_DOINGS";
 
@@ -202,7 +201,7 @@ pub fn linked_codes(socket: &Path) -> Option<Vec<String>> {
 }
 
 /// The services of `services` not in `linked`, `[{"code", "name"}]`, as
-/// `lamp_voice::made_skill::needs_link` tells them: either Gmail code is
+/// `pai_voice::made_skill::needs_link` tells them: either Gmail code is
 /// linked by the other, as `lamp-services` reads it.
 pub fn needs_of(services: &[String], linked: &[String]) -> Vec<Value> {
     services
@@ -216,7 +215,7 @@ pub fn needs_of(services: &[String], linked: &[String]) -> Vec<Value> {
                     )
             })
         })
-        .map(|code| json!({"code": code, "name": lamp_services::spoken::name(code)}))
+        .map(|code| json!({"code": code, "name": pai_services::spoken::name(code)}))
         .collect()
 }
 
@@ -456,7 +455,7 @@ pub fn may_use(permissions: &Permissions) -> Vec<Use> {
     // Format 2's `look` reads the presence topics without naming them: the
     // page says what they are, as for any topic.
     let presence: &[&str] = if permissions.look && permissions.format_2 {
-        &lamp_skills::PRESENCE_TOPICS
+        &pai_skills::PRESENCE_TOPICS
     } else {
         &[]
     };
@@ -492,14 +491,14 @@ pub struct Listed {
     /// Its `skill.toml`'s version, if it says one.
     pub version: Option<String>,
     /// The SHA-256 of the package it was put on from, as the Store's
-    /// catalogue names it ([`lamp_skills::package::installed_from`]); null
+    /// catalogue names it ([`pai_skills::package::installed_from`]); null
     /// for a core skill, one put on from a folder, or one whose folder no
     /// longer says that package's version.
     pub sha256: Option<String>,
     /// False for a core skill: it comes with the lamp.
     pub can_remove: bool,
     /// It loads and is not part of the lamp itself
-    /// ([`lamp_skills::package::cannot_turn_off`]): the app may turn it
+    /// ([`pai_skills::package::cannot_turn_off`]): the app may turn it
     /// off and on (`skills.off`, `skills.on`, #2815).
     pub can_turn_off: bool,
     /// When it can be turned off: true when it is off (in the off file, or
@@ -518,7 +517,7 @@ pub struct Listed {
     /// hearing that, `skills.seen_more`, kept in `lamp-skills`'
     /// `seen_more` beside the off file, false when not or when that file
     /// can't be read (#6543). A core skill too needs the yes, but the four
-    /// seen reactions ([`lamp_skills::SEEN_PRODUCT`], core), which the
+    /// seen reactions ([`pai_skills::SEEN_PRODUCT`], core), which the
     /// owner's desk-noticing yes covers while it stands
     /// ([`Places::desk_noticing`]). Left out otherwise, so the page is as
     /// before with the switch off.
@@ -571,8 +570,8 @@ pub struct PushedBy {
 pub fn list(places: &Places) -> Result<Value, String> {
     fs::read_dir(&places.folder).map_err(|_| "the lamp's skills can't be read now".to_owned())?;
     let off = read_off(&places.off);
-    let camera = read_off(&places.off.with_file_name(lamp_skills::CAMERA_FILE));
-    let mut rows: Vec<Listed> = lamp_skills::load_each(&places.folder)
+    let camera = read_off(&places.off.with_file_name(pai_skills::CAMERA_FILE));
+    let mut rows: Vec<Listed> = pai_skills::load_each(&places.folder)
         .into_iter()
         .map(|(folder, loaded)| {
             let mut listed = row(&folder, loaded, off.as_ref(), places.addons, &places.parts);
@@ -600,12 +599,12 @@ pub fn list(places: &Places) -> Result<Value, String> {
     // desk-noticing yes's cover of the four seen reactions, as lamp-skills
     // reads both (the owner's call, 23 Nov on #7668).
     if places.seen_more {
-        let yes = read_off(&places.off.with_file_name(lamp_skills::SEEN_MORE_FILE));
-        let desk = lamp_skills::desk_noticing_yes(&places.desk_noticing);
+        let yes = read_off(&places.off.with_file_name(pai_skills::SEEN_MORE_FILE));
+        let desk = pai_skills::desk_noticing_yes(&places.desk_noticing);
         for listed in &mut rows {
             let covered = desk
                 && listed.group == Group::Core
-                && lamp_skills::SEEN_PRODUCT.contains(&listed.name.as_str());
+                && pai_skills::SEEN_PRODUCT.contains(&listed.name.as_str());
             listed.seen_more_allowed = listed
                 .may_use
                 .iter()
@@ -631,7 +630,7 @@ pub fn list(places: &Places) -> Result<Value, String> {
 }
 
 /// The folder pushed skills are kept in: beside the lamp's own, as the
-/// product has them (`/var/lib/lampOS/skills-dev`, [`lamp_skills::PUSHED_DIR`]).
+/// product has them (`/var/lib/lampOS/skills-dev`, [`pai_skills::PUSHED_DIR`]).
 pub(crate) fn pushed_dir(places: &Places) -> PathBuf {
     places.folder.with_file_name("skills-dev")
 }
@@ -643,7 +642,7 @@ pub(crate) fn pushed_dir(places: &Places) -> PathBuf {
 /// one (`skills.files`, `crate::skill_files`), so they and the page cannot
 /// disagree.
 pub(crate) fn located(places: &Places, name: &str) -> Option<(PathBuf, Group)> {
-    if let Some((folder, loaded)) = lamp_skills::load_each(&places.folder)
+    if let Some((folder, loaded)) = pai_skills::load_each(&places.folder)
         .into_iter()
         .find(|(folder, _)| folder.file_name().is_some_and(|file| file == name))
     {
@@ -670,8 +669,8 @@ pub(crate) fn pushed_rows(places: &Places, off: Option<&BTreeSet<String>>) -> Ve
     if !fs::symlink_metadata(&dev).is_ok_and(|dev| dev.is_dir()) {
         return Vec::new();
     }
-    let yes = lamp_skills::package::picture_yes(&dev);
-    lamp_skills::load_each(&dev)
+    let yes = pai_skills::package::picture_yes(&dev);
+    pai_skills::load_each(&dev)
         .into_iter()
         .filter_map(|(folder, loaded)| {
             // The folder first: a link is no pushed skill, and its
@@ -679,7 +678,7 @@ pub(crate) fn pushed_rows(places: &Places, off: Option<&BTreeSet<String>>) -> Ve
             if !fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
                 return None;
             }
-            let from = lamp_skills::package::pushed_from(&folder)?;
+            let from = pai_skills::package::pushed_from(&folder)?;
             Some((folder, loaded, from))
         })
         .map(|(folder, loaded, from)| {
@@ -692,7 +691,7 @@ pub(crate) fn pushed_rows(places: &Places, off: Option<&BTreeSet<String>>) -> Ve
             // A computer's push is removed from that computer; one the
             // developer kit pushed, from the page too (the manage helper's
             // `remove` takes it off the pushed folder).
-            listed.can_remove = from.client == lamp_skills::package::KIT_CLIENT;
+            listed.can_remove = from.client == pai_skills::package::KIT_CLIENT;
             listed.can_turn_off = false;
             listed.sha256 = None;
             listed.camera_allowed = listed
@@ -715,21 +714,21 @@ pub const NOT_A_NAME: &str =
 /// network, so it never writes the skills folder (the first builder's 18:33):
 /// it asks the manage helper over its local socket ([`ask_helper`]), root's
 /// `lamp-skills asked`, which checks the request again itself and runs
-/// `lamp-skills`' own remove ([`lamp_skills::package::remove`]): renamed
+/// `lamp-skills`' own remove ([`pai_skills::package::remove`]): renamed
 /// aside under the folder's lock, gone at once for the running program, then
 /// deleted. The reply is the page as it now is, [`list`]'s, read after the
 /// remove. A core skill is refused, and so is a name that is not a skill's
 /// (no `/`, `..`, NUL or more than 64 bytes get past
-/// [`lamp_skills::package::skill_name_ok`]) or one not on the lamp, here
+/// [`pai_skills::package::skill_name_ok`]) or one not on the lamp, here
 /// before the helper is asked and by the helper again.
 pub fn remove(places: &Places, data: &Value) -> Result<Value, String> {
     let name = data
         .get("name")
         .and_then(Value::as_str)
-        .filter(|name| lamp_skills::package::skill_name_ok(name))
+        .filter(|name| pai_skills::package::skill_name_ok(name))
         .ok_or(NOT_A_NAME)?;
     fs::read_dir(&places.folder).map_err(|_| "the lamp's skills can't be read now".to_owned())?;
-    let Some((folder, loaded)) = lamp_skills::load_each(&places.folder)
+    let Some((folder, loaded)) = pai_skills::load_each(&places.folder)
         .into_iter()
         .find(|(folder, _)| folder.file_name() == Some(std::ffi::OsStr::new(name)))
     else {
@@ -738,7 +737,7 @@ pub fn remove(places: &Places, data: &Value) -> Result<Value, String> {
         // it off there. Never a computer's push, which its computer removes.
         let pushed = pushed_dir(places).join(name);
         if fs::symlink_metadata(&pushed).is_ok_and(|meta| meta.is_dir())
-            && lamp_skills::package::kit_pushed(&pushed)
+            && pai_skills::package::kit_pushed(&pushed)
         {
             return changed(
                 places,
@@ -766,15 +765,15 @@ pub fn remove(places: &Places, data: &Value) -> Result<Value, String> {
 /// off or on on the person's tap in the app, kept as their own choice
 /// where a `[stop]`'s off is (`--state-dir`'s `off`), so a round and a
 /// restart keep it. As a remove, asked of the manage helper, which turns
-/// it ([`lamp_skills::package::turn`]) and refuses one that is part of
-/// the lamp itself with why ([`lamp_skills::package::cannot_turn_off`]),
+/// it ([`pai_skills::package::turn`]) and refuses one that is part of
+/// the lamp itself with why ([`pai_skills::package::cannot_turn_off`]),
 /// or a core skill shipped off turned on in its file and kept in `on`
 /// (#2585). The reply is the page as it now is, [`list`]'s.
 pub fn turn(places: &Places, data: &Value, off: bool) -> Result<Value, String> {
     let name = data
         .get("name")
         .and_then(Value::as_str)
-        .filter(|name| lamp_skills::package::skill_name_ok(name))
+        .filter(|name| pai_skills::package::skill_name_ok(name))
         .ok_or(NOT_A_NAME)?;
     let (kind, way) = if off {
         ("skills.off", "off")
@@ -788,7 +787,7 @@ pub fn turn(places: &Places, data: &Value, off: bool) -> Result<Value, String> {
 /// the skill seeing the camera's picture, given (`allow` true) or taken
 /// back, on their tap past the app's warning. As off and on, asked of the
 /// manage helper, which keeps it in `lamp-skills`' `camera`
-/// ([`lamp_skills::package::camera`]); the name need not be on the lamp
+/// ([`pai_skills::package::camera`]); the name need not be on the lamp
 /// yet, as a Store package that asks the camera installs only once it is
 /// given. The reply is the page as it now is, [`list`]'s, with
 /// `"camera": {"name", "allowed"}`: what the helper kept for that name,
@@ -797,7 +796,7 @@ pub fn camera(places: &Places, data: &Value) -> Result<Value, String> {
     let name = data
         .get("name")
         .and_then(Value::as_str)
-        .filter(|name| lamp_skills::package::skill_name_ok(name))
+        .filter(|name| pai_skills::package::skill_name_ok(name))
         .ok_or(NOT_A_NAME)?;
     let allow = data
         .get("allow")
@@ -808,7 +807,7 @@ pub fn camera(places: &Places, data: &Value) -> Result<Value, String> {
     // What the helper kept, read back from its one file, so a yes given
     // before the install reads back with no row for it (#4099); null only
     // when the file can't be read now.
-    let kept = lamp_skills::read_names(&places.off.with_file_name(lamp_skills::CAMERA_FILE))
+    let kept = pai_skills::read_names(&places.off.with_file_name(pai_skills::CAMERA_FILE))
         .ok()
         .map(|yes| yes.contains(name));
     page["camera"] = json!({"name": name, "allowed": kept});
@@ -820,7 +819,7 @@ pub fn camera(places: &Places, data: &Value) -> Result<Value, String> {
 /// at the desk and at what, or celebrated), given (`allow` true) or taken
 /// back, as [`camera`] gives the camera's: asked of the manage helper,
 /// which keeps it in `lamp-skills`' `seen_more`
-/// ([`lamp_skills::package::seen_more`]); the name need not be on the
+/// ([`pai_skills::package::seen_more`]); the name need not be on the
 /// lamp yet. Answered only with [`Places::seen_more`] on. The reply is the
 /// page as it now is, [`list`]'s, with `"seen_more": {"name", "allowed"}`:
 /// what the helper kept for that name.
@@ -828,7 +827,7 @@ pub fn seen_more(places: &Places, data: &Value) -> Result<Value, String> {
     let name = data
         .get("name")
         .and_then(Value::as_str)
-        .filter(|name| lamp_skills::package::skill_name_ok(name))
+        .filter(|name| pai_skills::package::skill_name_ok(name))
         .ok_or(NOT_A_NAME)?;
     let allow = data
         .get("allow")
@@ -841,7 +840,7 @@ pub fn seen_more(places: &Places, data: &Value) -> Result<Value, String> {
         &json!({ way: name }),
         ASK_TIMEOUT,
     )?;
-    let kept = lamp_skills::read_names(&places.off.with_file_name(lamp_skills::SEEN_MORE_FILE))
+    let kept = pai_skills::read_names(&places.off.with_file_name(pai_skills::SEEN_MORE_FILE))
         .ok()
         .map(|yes| yes.contains(name));
     page["seen_more"] = json!({"name": name, "allowed": kept});
@@ -885,34 +884,34 @@ fn changed_said(
 
 /// What the app is told when the manage helper can't be reached or does
 /// not answer: the helper's own words when another run holds the folder.
-pub const NOT_CHANGED: &str = lamp_skills::package::BUSY;
+pub const NOT_CHANGED: &str = pai_skills::package::BUSY;
 
 /// The longest `skills.remove` waits for the manage helper's answer: a
 /// remove takes milliseconds, but it waits for the folder's lock while an
 /// install by hand runs. The helper waits for that lock at most
-/// [`lamp_skills::package::ASKED_LOCK_WAIT`], under this, then refuses with
+/// [`pai_skills::package::ASKED_LOCK_WAIT`], under this, then refuses with
 /// nothing done, so no remove is finished after `lamp-cloud` gave up.
 pub const ASK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
-const _: () = assert!(lamp_skills::package::ASKED_LOCK_WAIT.as_millis() < ASK_TIMEOUT.as_millis());
+const _: () = assert!(pai_skills::package::ASKED_LOCK_WAIT.as_millis() < ASK_TIMEOUT.as_millis());
 
 /// The longest `skills.install` waits for the manage helper's answer: its
-/// fetch's own bound ([`lamp_skills::package::FETCH_WITHIN`], 25 s), and
+/// fetch's own bound ([`pai_skills::package::FETCH_WITHIN`], 25 s), and
 /// time for the checks, the folder's lock (waited for at most
-/// [`lamp_skills::package::ASKED_LOCK_WAIT`], 4 s, then refused busy) and
+/// [`pai_skills::package::ASKED_LOCK_WAIT`], 4 s, then refused busy) and
 /// the install. `lamp-cloud`
 /// answers one command at a time, so its other commands wait as long; the
 /// broker's keepalive (60 s, a link lost at about 90 s) outlasts it.
 pub const INSTALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(40);
 const _: () = assert!(
-    lamp_skills::package::FETCH_WITHIN.as_millis()
-        + lamp_skills::package::ASKED_LOCK_WAIT.as_millis()
+    pai_skills::package::FETCH_WITHIN.as_millis()
+        + pai_skills::package::ASKED_LOCK_WAIT.as_millis()
         < INSTALL_TIMEOUT.as_millis()
 );
 
 /// What `skills.install` says when the Store's switch is off and the
 /// page's is on: the kind is one this lamp lacks.
 pub fn store_off() -> String {
-    lamp_skills::package::STORE_OFF.to_owned()
+    pai_skills::package::STORE_OFF.to_owned()
 }
 
 /// `skills.install {"url", "sha256", "name", "version"}` (#1722), all but
@@ -924,7 +923,7 @@ pub fn store_off() -> String {
 /// manage helper fetches the package itself, checks it again and installs
 /// it only when it is signed with the Store's key, never a core
 /// skill or one with a core skill's name
-/// ([`lamp_skills::package::install_from_url`]). `lamp-cloud` writes nothing
+/// ([`pai_skills::package::install_from_url`]). `lamp-cloud` writes nothing
 /// and fetches nothing. The reply is the page as it now is, [`list`]'s.
 pub fn install(places: &Places, data: &Value) -> Result<Value, String> {
     if !places.store {
@@ -935,11 +934,11 @@ pub fn install(places: &Places, data: &Value) -> Result<Value, String> {
         Some(Value::String(text)) => Ok(Some(text.as_str())),
         Some(_) => Err(format!("{key} must be a string")),
     };
-    let asked = lamp_skills::package::Asked {
+    let asked = pai_skills::package::Asked {
         url: data
             .get("url")
             .and_then(Value::as_str)
-            .ok_or(lamp_skills::package::NOT_A_STORE_URL)?,
+            .ok_or(pai_skills::package::NOT_A_STORE_URL)?,
         sha256: text("sha256")?,
         name: text("name")?,
         version: text("version")?,
@@ -973,7 +972,7 @@ enum Asked {
 
 /// `request`, `{"remove": NAME}` or `{"install": {...}}`, asked of the
 /// manage helper at `socket`, one line each way, waiting at most `within`
-/// ([`lamp_skills::package::asked`]): what it did, or why not. The helper
+/// ([`pai_skills::package::asked`]): what it did, or why not. The helper
 /// is root's and owns the folder; `lamp-cloud` writes nothing there.
 fn ask_helper(
     socket: &Path,
@@ -989,7 +988,7 @@ fn ask_helper(
         .map_err(unanswered)?;
     writeln!(&stream, "{request}").map_err(unanswered)?;
     let mut line = String::new();
-    std::io::BufReader::new((&stream).take(lamp_skills::package::ASKED_MOST))
+    std::io::BufReader::new((&stream).take(pai_skills::package::ASKED_MOST))
         .read_line(&mut line)
         .map_err(unanswered)?;
     let answer: Value = serde_json::from_str(line.trim_end())
@@ -1003,7 +1002,7 @@ fn ask_helper(
 
 /// The person's no to reports: the skills' run totals and the voice's
 /// made-skill counts deleted by the manage helper, which owns both
-/// (`{"forget_counts": {}}`, [`lamp_skills::package::asked`]). True once it
+/// (`{"forget_counts": {}}`, [`pai_skills::package::asked`]). True once it
 /// says done; why not goes to the journal, and it is asked again later.
 pub fn forget_counts(socket: &Path) -> bool {
     match ask_helper(socket, &json!({"forget_counts": {}}), ASK_TIMEOUT) {
@@ -1018,10 +1017,10 @@ pub fn forget_counts(socket: &Path) -> bool {
 /// A folder as the page shows it, loaded or not.
 fn row(
     folder: &Path,
-    loaded: Result<lamp_skills::Skill, String>,
+    loaded: Result<pai_skills::Skill, String>,
     off: Option<&BTreeSet<String>>,
     addons: bool,
-    parts: &lamp_skills::Parts,
+    parts: &pai_skills::Parts,
 ) -> Listed {
     let name = folder
         .file_name()
@@ -1081,8 +1080,7 @@ fn row(
         // the app's groups stay as they are (docs/addons.md).
         SkillKind::Installable | SkillKind::Addon => Group::Installed,
     };
-    let can_turn_off =
-        loads && lamp_skills::package::cannot_turn_off(&name, &permissions).is_none();
+    let can_turn_off = loads && pai_skills::package::cannot_turn_off(&name, &permissions).is_none();
     let uploaded =
         group == Group::MadeHere && front_field(&card, "added").as_deref() == Some(ADDED_FILE);
     let written =
@@ -1092,7 +1090,7 @@ fn row(
         description: cut(&description, DESCRIPTION_MOST),
         group,
         version: version.map(|version| cut(&version, 32)),
-        sha256: lamp_skills::package::installed_from(folder).map(|installed| installed.sha256),
+        sha256: pai_skills::package::installed_from(folder).map(|installed| installed.sha256),
         can_remove: kind != SkillKind::Core,
         can_turn_off,
         off: can_turn_off
@@ -1132,7 +1130,7 @@ pub(crate) fn read_off(path: &Path) -> Option<BTreeSet<String>> {
         Ok(_) => read_small(path).map(|text| {
             text.lines()
                 .map(str::trim)
-                .filter(|line| lamp_skills::package::skill_name_ok(line))
+                .filter(|line| pai_skills::package::skill_name_ok(line))
                 .map(str::to_owned)
                 .collect()
         }),
@@ -1222,12 +1220,12 @@ pub mod tests {
     }
 
     /// The manage helper on `places.manage`, a real Unix socket on a short
-    /// `/tmp` path: each connection answered by `lamp_skills::package::asked`
+    /// `/tmp` path: each connection answered by `pai_skills::package::asked`
     /// over the folder, as systemd's `Accept=yes` hands one to `lamp-skills
     /// asked`, with the lamp's wait for the folder. Only the process
     /// starting differs.
     pub fn helper(places: &Places) {
-        helper_waiting(places, lamp_skills::package::ASKED_LOCK_WAIT);
+        helper_waiting(places, pai_skills::package::ASKED_LOCK_WAIT);
     }
 
     /// [`helper`], waiting at most `lock_wait` for the folder, in place of
@@ -1240,7 +1238,7 @@ pub mod tests {
         let state = places.off.parent().unwrap().to_path_buf();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let _ = lamp_skills::package::asked(
+                let _ = pai_skills::package::asked(
                     &folder,
                     &folder.join("no-made"),
                     &state,
@@ -1546,7 +1544,7 @@ pub mod tests {
         assert_eq!(rows[0]["loads"], true, "{rows:?}");
         let markers = tempfile::tempdir().unwrap();
         fs::write(markers.path().join("body"), "").unwrap();
-        places.parts = lamp_skills::Parts::read(markers.path(), None);
+        places.parts = pai_skills::Parts::read(markers.path(), None);
         let rows = listed(&places);
         assert_eq!(rows[0]["loads"], false, "{rows:?}");
         assert_eq!(rows[0]["why"], "needs air");
@@ -1904,7 +1902,7 @@ pub mod tests {
         );
         // As it will be once a `[stop]` loads: a loaded skill in the folder
         // whose `skill.toml` has one.
-        let loaded = lamp_skills::load(&places.folder.join("plain")).unwrap();
+        let loaded = pai_skills::load(&places.folder.join("plain")).unwrap();
         let folder = places.folder.join("sip");
         fs::write(&places.off, "sip\nnot a name\n").unwrap();
         let off = read_off(&places.off);
@@ -2050,7 +2048,7 @@ pub mod tests {
         // lampOS's own night sleep, granted the core `sleep`.
         let sleep = places.folder.join("night-sleep");
         fs::create_dir_all(&sleep).unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills/night-sleep");
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
         for file in ["skill.toml", "SKILL.md"] {
             fs::copy(repo.join(file), sleep.join(file)).unwrap();
         }
@@ -2146,7 +2144,7 @@ pub mod tests {
         );
         assert_eq!(reply, list(&places).unwrap());
         assert_eq!(allowed(&reply, "eyes"), json!(true));
-        let kept = places.off.with_file_name(lamp_skills::CAMERA_FILE);
+        let kept = places.off.with_file_name(pai_skills::CAMERA_FILE);
         assert_eq!(fs::read_to_string(&kept).unwrap(), "eyes\n");
         let reply = camera(&places, &json!({"name": "eyes", "allow": false})).unwrap();
         assert_eq!(allowed(&reply, "eyes"), json!(false));
@@ -2361,16 +2359,16 @@ pub mod tests {
         let pushed = dev.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let _ = lamp_skills::package::asked(
+                let _ = pai_skills::package::asked(
                     &folder,
                     &folder.join("no-made"),
                     &state,
-                    lamp_skills::package::ASKED_LOCK_WAIT,
+                    pai_skills::package::ASKED_LOCK_WAIT,
                     None,
-                    Some(lamp_skills::package::Pushes {
+                    Some(pai_skills::package::Pushes {
                         dev: &pushed,
                         push: &push,
-                        asker: lamp_skills::package::Asker::App,
+                        asker: pai_skills::package::Asker::App,
                         key_file: &key,
                         kit: None,
                     }),
@@ -2401,7 +2399,7 @@ pub mod tests {
     /// code, fetching through `lamp-update`'s HTTP over plain TCP.
     fn store(places: &Places, answers: Vec<Vec<u8>>) -> ring::signature::Ed25519KeyPair {
         use base64::Engine;
-        use lamp_update::fetch::{Fetch, Stream, get_over};
+        use pai_update::fetch::{Fetch, Stream, get_over};
         use ring::signature::KeyPair;
         use std::io::Write;
         let key = ring::signature::Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap();
@@ -2428,7 +2426,7 @@ pub mod tests {
             }
         });
         struct Local(u16);
-        impl lamp_update::fetch::Channel for Local {
+        impl pai_update::fetch::Channel for Local {
             fn fetch(&mut self, url: &str, most: u64, out: &mut dyn Write) -> Result<u64, Fetch> {
                 let port = self.0;
                 get_over(url, most, out, std::time::Duration::from_secs(5), |_, _| {
@@ -2444,15 +2442,15 @@ pub mod tests {
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let mut channel = Local(port);
-                let store = lamp_skills::package::Store {
+                let store = pai_skills::package::Store {
                     key_file: key_file.clone(),
                     channel: &mut channel,
                 };
-                let _ = lamp_skills::package::asked(
+                let _ = pai_skills::package::asked(
                     &folder,
                     &folder.join("no-made"),
                     &folder.join("no-state"),
-                    lamp_skills::package::ASKED_LOCK_WAIT,
+                    pai_skills::package::ASKED_LOCK_WAIT,
                     Some(store),
                     None,
                     &stream,
@@ -2488,7 +2486,7 @@ pub mod tests {
         let out = places
             .folder
             .with_file_name(format!("out-{}", key.is_some()));
-        let path = lamp_skills::package::pack_signed(&source, &out, key).unwrap();
+        let path = pai_skills::package::pack_signed(&source, &out, key).unwrap();
         fs::read(path).unwrap()
     }
 
@@ -2535,7 +2533,7 @@ pub mod tests {
             &json!({
                 "name": "desk-tutor",
                 "version": "1.0.0",
-                "sha256": lamp_skills::package::sha256_hex(&bytes),
+                "sha256": pai_skills::package::sha256_hex(&bytes),
                 "url": URL,
             }),
         )
@@ -2557,22 +2555,22 @@ pub mod tests {
     fn a_request_that_is_not_an_entry_is_refused_here_and_the_store_can_be_off() {
         let mut places = places("install-shape");
         for (data, why) in [
-            (json!({}), lamp_skills::package::NOT_A_STORE_URL.to_owned()),
+            (json!({}), pai_skills::package::NOT_A_STORE_URL.to_owned()),
             (
                 json!({"url": "http://store.example/x.tar"}),
-                lamp_skills::package::NOT_A_STORE_URL.to_owned(),
+                pai_skills::package::NOT_A_STORE_URL.to_owned(),
             ),
             (
                 json!({"url": "file:///tmp/x.tar"}),
-                lamp_skills::package::NOT_A_STORE_URL.to_owned(),
+                pai_skills::package::NOT_A_STORE_URL.to_owned(),
             ),
             (
                 json!({"url": 7}),
-                lamp_skills::package::NOT_A_STORE_URL.to_owned(),
+                pai_skills::package::NOT_A_STORE_URL.to_owned(),
             ),
             (
                 json!({"url": URL, "sha256": "abc"}),
-                lamp_skills::package::NOT_A_SHA256.to_owned(),
+                pai_skills::package::NOT_A_SHA256.to_owned(),
             ),
             (
                 json!({"url": URL, "sha256": 7}),
@@ -2580,11 +2578,11 @@ pub mod tests {
             ),
             (
                 json!({"url": URL, "name": "../dance"}),
-                lamp_skills::package::NOT_A_NAME.to_owned(),
+                pai_skills::package::NOT_A_NAME.to_owned(),
             ),
             (
                 json!({"url": URL, "version": "one"}),
-                lamp_skills::package::NOT_A_VERSION.to_owned(),
+                pai_skills::package::NOT_A_VERSION.to_owned(),
             ),
         ] {
             assert_eq!(install(&places, &data), Err(why), "{data}");

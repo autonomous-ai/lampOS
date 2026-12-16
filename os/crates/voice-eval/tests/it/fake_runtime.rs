@@ -2,7 +2,7 @@
 //! findings against lamp-voice's directed turn policy. No audio is produced.
 use crate::common;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     evaluate::{self, AnswerOutcome, CheckStatus, FindingKind, Metric, Outcome},
     events::EventKind,
     fake::FakeBackend,
@@ -31,7 +31,7 @@ fn run(
 ) -> Vec<AttemptRecord> {
     let dir = common::Private::new("fake");
     let run = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&run).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&run).unwrap();
     let mut backend = FakeBackend::new(
         profile,
         setup.plan.profile(profile).unwrap().clone(),
@@ -357,7 +357,7 @@ fn same_seed_reproduces_identical_events() {
 fn a_lost_overlap_precondition_withholds_the_stimulus() {
     let s = setup();
     // Ask for an acknowledgment after a reply that is shorter than the delay.
-    let text = lamp_voice_eval::plan::DEFAULT_PLAN.replace(
+    let text = pai_voice_eval::plan::DEFAULT_PLAN.replace(
         r#""fake_replies": [{"text": "Once there was a small robot named Pip who loved fixing lamps for the people in its building. One night a storm knocked the power out, and Pip carried its little light from door to door.", "speech_ms": 12000}]
     },
     {
@@ -367,7 +367,7 @@ fn a_lost_overlap_precondition_withholds_the_stimulus() {
     {
       "id": "ack-yeah""#,
     );
-    assert_ne!(text, lamp_voice_eval::plan::DEFAULT_PLAN);
+    assert_ne!(text, pai_voice_eval::plan::DEFAULT_PLAN);
     let plan = LoadedPlan::parse(&text, &s.catalog).unwrap();
     let custom = Setup {
         catalog: s.catalog.clone(),
@@ -403,7 +403,7 @@ fn a_missing_trigger_is_recorded_not_replaced_by_a_fixed_delay() {
         .find(|s| s.id == "topic-change")
         .unwrap();
     scenario.physical = false;
-    scenario.fake_faults = vec![lamp_voice_eval::plan::ProviderFault::FirstAudioDelay {
+    scenario.fake_faults = vec![pai_voice_eval::plan::ProviderFault::FirstAudioDelay {
         turn: 1,
         delay_ms: 50_000,
     }];
@@ -490,13 +490,13 @@ fn signal_mode_uses_lamp_voice_vad_on_the_exact_cached_mix() {
     let timing = records[0].steps[0].timing.as_ref().unwrap();
     assert_eq!(
         timing.source,
-        lamp_voice_eval::stimulus::TimingSource::MeasuredMix
+        pai_voice_eval::stimulus::TimingSource::MeasuredMix
     );
 }
 
 #[test]
 fn an_admission_during_a_noise_only_scene_fails_that_silence_step() {
-    use lamp_voice_eval::events::{ClockDomain, EventSource, RuntimeEvent};
+    use pai_voice_eval::events::{ClockDomain, EventSource, RuntimeEvent};
     let s = setup();
     let mut record = run(&s, "v2-directed-current", &["noise-only"], None).remove(0);
     let started = record.steps[0].started_us.unwrap();
@@ -532,26 +532,26 @@ fn an_admission_during_a_noise_only_scene_fails_that_silence_step() {
 /// Places every reply-start event 2 s earlier on the runner clock, as if its
 /// cue had been relayed 2 s late.
 struct LateCues<'a>(FakeBackend<'a>);
-impl lamp_voice_eval::runner::Backend for LateCues<'_> {
+impl pai_voice_eval::runner::Backend for LateCues<'_> {
     fn describe(&self) -> serde_json::Value {
         self.0.describe()
     }
-    fn stratum(&self, s: &lamp_voice_eval::plan::Scenario) -> Stratum {
+    fn stratum(&self, s: &pai_voice_eval::plan::Scenario) -> Stratum {
         self.0.stratum(s)
     }
-    fn source(&self) -> lamp_voice_eval::record::StimulusSource {
+    fn source(&self) -> pai_voice_eval::record::StimulusSource {
         self.0.source()
     }
-    fn domain(&self) -> lamp_voice_eval::events::ClockDomain {
+    fn domain(&self) -> pai_voice_eval::events::ClockDomain {
         self.0.domain()
     }
-    fn unsupported(&self, s: &lamp_voice_eval::plan::Scenario) -> Option<String> {
+    fn unsupported(&self, s: &pai_voice_eval::plan::Scenario) -> Option<String> {
         self.0.unsupported(s)
     }
     fn begin(
         &mut self,
-        c: &lamp_voice_eval::runner::AttemptContext,
-    ) -> lamp_voice_eval::Result<lamp_voice_eval::runner::Begin> {
+        c: &pai_voice_eval::runner::AttemptContext,
+    ) -> pai_voice_eval::Result<pai_voice_eval::runner::Begin> {
         self.0.begin(c)
     }
     fn now_us(&mut self) -> u64 {
@@ -560,10 +560,10 @@ impl lamp_voice_eval::runner::Backend for LateCues<'_> {
     fn next_event(
         &mut self,
         until: u64,
-    ) -> lamp_voice_eval::Result<Option<lamp_voice_eval::events::RuntimeEvent>> {
+    ) -> pai_voice_eval::Result<Option<pai_voice_eval::events::RuntimeEvent>> {
         self.0.next_event(until)
     }
-    fn runner_time(&self, event: &lamp_voice_eval::events::RuntimeEvent) -> (u64, String) {
+    fn runner_time(&self, event: &pai_voice_eval::events::RuntimeEvent) -> (u64, String) {
         let (at, method) = self.0.runner_time(event);
         match event.kind {
             EventKind::SpeakerFirstWrite => (at.saturating_sub(2_000_000), method),
@@ -572,20 +572,20 @@ impl lamp_voice_eval::runner::Backend for LateCues<'_> {
     }
     fn inject(
         &mut self,
-        step: &lamp_voice_eval::plan::Step,
+        step: &pai_voice_eval::plan::Step,
         scene: &str,
-        timing: &lamp_voice_eval::stimulus::SceneTiming,
+        timing: &pai_voice_eval::stimulus::SceneTiming,
         at: u64,
-    ) -> lamp_voice_eval::Result<lamp_voice_eval::runner::Injection> {
+    ) -> pai_voice_eval::Result<pai_voice_eval::runner::Injection> {
         self.0.inject(step, scene, timing, at)
     }
     fn finish(
         &mut self,
-        c: &lamp_voice_eval::runner::AttemptContext,
-    ) -> lamp_voice_eval::Result<lamp_voice_eval::runner::Finished> {
+        c: &pai_voice_eval::runner::AttemptContext,
+    ) -> pai_voice_eval::Result<pai_voice_eval::runner::Finished> {
         self.0.finish(c)
     }
-    fn reproduce(&self, c: &lamp_voice_eval::runner::AttemptContext) -> String {
+    fn reproduce(&self, c: &pai_voice_eval::runner::AttemptContext) -> String {
         self.0.reproduce(c)
     }
 }
@@ -595,7 +595,7 @@ fn a_stale_trigger_withholds_the_stimulus_instead_of_playing_it_late() {
     let s = setup();
     let dir = common::Private::new("stale");
     let run_dir = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&run_dir).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&run_dir).unwrap();
     let inner = FakeBackend::new(
         "v2-directed-current",
         s.plan.profile("v2-directed-current").unwrap().clone(),
@@ -628,7 +628,7 @@ fn a_stale_trigger_withholds_the_stimulus_instead_of_playing_it_late() {
 
 #[test]
 fn voice_and_ring_state_stay_consistent_through_cancellation_and_breaks_are_detected() {
-    use lamp_voice_eval::events::{ClockDomain, EventSource, RuntimeEvent};
+    use pai_voice_eval::events::{ClockDomain, EventSource, RuntimeEvent};
     let s = setup();
     let record = run(&s, "v2-directed-current", &["topic-change"], None).remove(0);
     let clean = score(&s, &record);
@@ -829,7 +829,7 @@ fn a_session_that_ends_after_a_disconnect_is_scored_as_no_recovery() {
 
 #[test]
 fn multiple_generations_of_one_turn_still_wait_for_completion_and_keep_overlap() {
-    use lamp_voice_eval::plan::FakeContinuation;
+    use pai_voice_eval::plan::FakeContinuation;
     for scenario_id in ["rapid-follow-up", "topic-change"] {
         let mut s = setup();
         let scenario = s

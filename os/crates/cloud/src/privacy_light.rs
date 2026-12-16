@@ -16,7 +16,7 @@
 //! `LAMP_SETTINGS_CHANGE=on`, on a lamp with a slide (`LAMP_PRIVACY_CONTROLS`
 //! not `no-slide`): a lamp with no slide shows no red to change, so it never
 //! lists the two kinds.
-use lamp_msgs::privacy_light::Look;
+use pai_msgs::privacy_light::Look;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -49,7 +49,7 @@ impl Place {
             var(crate::consent::PRIVACY_ENVIRONMENT).as_deref() != Some(crate::consent::NO_SLIDE);
         (on("LAMP_CLOUD")
             && on(SETTINGS_ENVIRONMENT)
-            && lamp_msgs::privacy_light::on(var(lamp_msgs::privacy_light::ENVIRONMENT).as_deref())
+            && pai_msgs::privacy_light::on(var(pai_msgs::privacy_light::ENVIRONMENT).as_deref())
             && slide)
             .then(|| Self {
                 socket: crate::settings::SOCKET.into(),

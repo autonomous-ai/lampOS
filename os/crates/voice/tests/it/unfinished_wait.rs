@@ -1,10 +1,10 @@
 //! A line whose words so far end unfinished waits longer before its end
-//! (#3026, `lamp_voice::unfinished_words`): the detector holds a due end for
+//! (#3026, `pai_voice::unfinished_words`): the detector holds a due end for
 //! at most `WAIT_BLOCKS` more of quiet while it is told so; a finished line,
 //! and a detector told nothing, end as before.
-use lamp_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token, Verdict};
-use lamp_voice::activity::{Activity, ConfirmPolicy, ObservedAudio, TurnDetector};
-use lamp_voice::unfinished_words::{Trailing, WAIT_BLOCKS, trailing};
+use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token, Verdict};
+use pai_voice::activity::{Activity, ConfirmPolicy, ObservedAudio, TurnDetector};
+use pai_voice::unfinished_words::{Trailing, WAIT_BLOCKS, trailing};
 
 fn frame(sequence: u64) -> ObservedAudio {
     ObservedAudio {

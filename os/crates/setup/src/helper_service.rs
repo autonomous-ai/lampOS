@@ -1,11 +1,11 @@
 //! Private setup changes. Keep the same answer-before-restart ordering as
 //! the connection handler, including holding the update lock across it.
 use super::{apply_change, serve_config};
-use lamp_bus::{
+use pai_bus::{
     Bus,
     service::{Server, Writer},
 };
-use lamp_setup::{change, keys};
+use pai_setup::{change, keys};
 use serde_json::Value;
 use std::{io, path::PathBuf, sync::mpsc, thread, time::Duration};
 
@@ -78,7 +78,7 @@ pub(super) fn serve(
 // Only wait for the answer here. The worker can spend minutes waiting for quiet.
 fn dispatch(
     server: &mut Server,
-    request: lamp_bus::service::Request,
+    request: pai_bus::service::Request,
     work: impl FnOnce(&dyn Fn(&Value) -> io::Result<()>) + Send + 'static,
 ) -> io::Result<thread::JoinHandle<()>> {
     let (answer, receive) = mpsc::sync_channel(0);
@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn disabled_shutdown_answers_once_without_power_work() {
-        let (config, _) = lamp_setup::serve::read(br#"{"listen":"127.0.0.1:5000","marker":"/test/done","name":"/test/name","country":"VN"}"#).unwrap();
+        let (config, _) = pai_setup::serve::read(br#"{"listen":"127.0.0.1:5000","marker":"/test/done","name":"/test/name","country":"VN"}"#).unwrap();
         let mut answer = None;
         let line = allowed_line(Some(keys::TURN_OFF_UNIT), &json!({"shutdown":"lamp"})).unwrap();
         apply_change(line, config, false, None, |body| {
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn lost_restart_reply_replays_without_a_second_restart() {
-        use lamp_bus::service::{Caller, Client};
+        use pai_bus::service::{Caller, Client};
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(dir.path().join("b")).unwrap();
         let unit = keys::ASKER_UNIT;
@@ -192,7 +192,7 @@ mod tests {
             first.join().unwrap().unwrap_err().kind(),
             io::ErrorKind::TimedOut
         );
-        let records = lamp_update::records::Records::new(dir.path().join("records"));
+        let records = pai_update::records::Records::new(dir.path().join("records"));
         let (restart, executions) = mpsc::channel();
         let worker = dispatch(&mut server, request, move |send| {
             let (power, reply, lock) = change::power(&line, true, &records).unwrap();

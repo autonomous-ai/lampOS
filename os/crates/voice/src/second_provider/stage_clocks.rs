@@ -33,7 +33,7 @@ impl Wire {
             let mut marks = wire.0.lock().ok()?;
             marks.http_posts = marks.http_posts.saturating_add(1);
             if marks.http_posts == 1 {
-                marks.post_poll_us = Some(lamp_ipc::monotonic_us());
+                marks.post_poll_us = Some(pai_ipc::monotonic_us());
             } else {
                 marks.post_poll_us = None;
                 marks.success_headers_us = None;
@@ -47,7 +47,7 @@ impl Wire {
         if let Ok(mut marks) = self.0.lock()
             && marks.http_posts == 1
         {
-            marks.success_headers_us = Some(lamp_ipc::monotonic_us());
+            marks.success_headers_us = Some(pai_ipc::monotonic_us());
         }
     }
 
@@ -55,7 +55,7 @@ impl Wire {
         if let Ok(mut marks) = self.0.lock()
             && marks.http_posts == 1
         {
-            marks.first_text_delta_us = Some(lamp_ipc::monotonic_us());
+            marks.first_text_delta_us = Some(pai_ipc::monotonic_us());
         }
     }
 }

@@ -306,7 +306,7 @@ async fn a_send_fenced_after_the_cut_is_told_by_the_services_own_answer() {
     )
     .announcing(false)
     .with_memory_scope(
-        lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+        pai_turn_owner::BootId::new([9; 16]).unwrap(),
         Arc::new(crate::memory_scope::FaceCache::holding_gaps(None)),
         scoped,
         None,
@@ -1493,7 +1493,7 @@ async fn a_services_fallback_after_admitted_forget_keeps_status_without_private_
     )
     .announcing(false)
     .with_memory_scope(
-        lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+        pai_turn_owner::BootId::new([9; 16]).unwrap(),
         Arc::new(crate::memory_scope::FaceCache::holding_gaps(None)),
         runner,
         None,

@@ -1,8 +1,8 @@
 //! `memory/forgot` (the first builder, 10:5x on #2467): the real server on a
 //! real socket, with a bus, tells each forget of everything kept under a
 //! person after its answer, and nothing else.
-use lamp_memory::{Options, Server, Store, forgot::ForgotOut};
-use lamp_msgs::MemoryForgot;
+use pai_memory::{Options, Server, Store, forgot::ForgotOut};
+use pai_msgs::MemoryForgot;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -50,7 +50,7 @@ fn a_forget_of_everything_kept_under_a_person_is_told_on_the_bus_and_nothing_els
     let scratch = Scratch::new("f");
     let root = scratch.0.join("b");
     fs::create_dir_all(&root).unwrap();
-    let mut told = lamp_bus::Bus::new(&root)
+    let mut told = pai_bus::Bus::new(&root)
         .unwrap()
         .subscribe_typed(MemoryForgot::TOPIC, "t", MemoryForgot::TYPE)
         .unwrap();
@@ -63,7 +63,7 @@ fn a_forget_of_everything_kept_under_a_person_is_told_on_the_bus_and_nothing_els
         Options {
             dir: scratch.0.join("store"),
             keep_days: 30,
-            local: lamp_memory::store::LocalTime::Offset(420),
+            local: pai_memory::store::LocalTime::Offset(420),
         },
         NOON,
     )
@@ -84,7 +84,7 @@ fn a_forget_of_everything_kept_under_a_person_is_told_on_the_bus_and_nothing_els
         .set_read_timeout(Some(Duration::from_secs(20)))
         .unwrap();
     let mut client = BufReader::new(stream);
-    let next = |told: &mut lamp_bus::Subscriber, wait: Duration| {
+    let next = |told: &mut pai_bus::Subscriber, wait: Duration| {
         told.recv(wait)
             .unwrap()
             .map(|message| message.parse::<MemoryForgot>().unwrap())

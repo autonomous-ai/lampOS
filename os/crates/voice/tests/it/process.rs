@@ -1,6 +1,6 @@
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{Controller, MonoTime};
-use lamp_voice::{
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{Controller, MonoTime};
+use pai_voice::{
     process::{SessionDirectory, Worker, new_boot},
     wire::{Control, WorkerEvent},
 };
@@ -67,7 +67,7 @@ fn a_worker_role_not_on_the_voices_list_is_never_started() {
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(said.contains("not on the voice's list"), "{said}");
     // Every role on the list gets past that refusal to its own arguments.
-    for role in lamp_voice_processes::WorkerRole::ALL {
+    for role in pai_voice_processes::WorkerRole::ALL {
         let output = std::process::Command::new(executable)
             .args(["worker", role.as_str(), "/nonexistent", "parent", "worker"])
             .env_clear()
@@ -120,11 +120,11 @@ fn every_command_the_voice_dispatches_is_on_its_list_and_no_other_runs() {
     assert!(dispatched.contains("serve") && dispatched.contains("worker"));
     for word in &dispatched {
         assert!(
-            lamp_voice_processes::Command::parse(word).is_some(),
+            pai_voice_processes::Command::parse(word).is_some(),
             "`{word}` is dispatched by main.rs but not on lamp-voice-processes' list"
         );
     }
-    let listed: std::collections::BTreeSet<_> = lamp_voice_processes::Command::ALL
+    let listed: std::collections::BTreeSet<_> = pai_voice_processes::Command::ALL
         .iter()
         .map(|command| command.as_str())
         .collect();
@@ -152,10 +152,10 @@ fn the_voices_listed_helpers_are_the_ones_it_starts() {
     // No other test's socket is copied into these children (`spawns`).
     let _spawning = crate::spawns::spawning();
     assert_eq!(
-        lamp_voice_processes::HELPERS,
+        pai_voice_processes::HELPERS,
         [
-            lamp_turn_end_wire::WORKER_EXECUTABLE,
-            lamp_voice::same_voice::EXECUTABLE,
+            pai_turn_end_wire::WORKER_EXECUTABLE,
+            pai_voice::same_voice::EXECUTABLE,
         ]
     );
 }
@@ -172,8 +172,8 @@ fn a_worker_the_voice_starts_inherits_scheduling_on_every_thread() {
         thread_native_id,
     };
     assert_eq!(
-        lamp_voice_processes::WorkerRole::Probe.scheduling(),
-        lamp_voice_processes::Scheduling::Ordinary
+        pai_voice_processes::WorkerRole::Probe.scheduling(),
+        pai_voice_processes::Scheduling::Ordinary
     );
     // A thread's policy, from /proc: field 41 of its `stat`, counted after
     // the name's closing parenthesis. SCHED_OTHER 0, SCHED_RR 2, SCHED_BATCH 3.

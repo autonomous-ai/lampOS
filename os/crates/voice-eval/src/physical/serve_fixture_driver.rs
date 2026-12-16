@@ -12,7 +12,7 @@ use super::{
     mac::{FakePlayerFault, FixtureDriver, LampMode, PhysicalConfig, Player},
 };
 use crate::{Result, invalid};
-use lamp_turn_owner::MonoTime;
+use pai_turn_owner::MonoTime;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,

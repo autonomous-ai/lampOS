@@ -7,8 +7,8 @@
 //! for the backend observing its owned JoinHandle's completion.
 use super::mac::{FakePlayerFault, FakePreparedRoomPlayer, Player, PreparedWait, Preparing};
 use crate::{Result, invalid, stimulus::SceneTiming};
-use lamp_observer::playback::GrantInput;
-use lamp_turn_owner::MonoTime;
+use pai_observer::playback::GrantInput;
+use pai_turn_owner::MonoTime;
 use serde_json::Value;
 use std::{
     collections::BTreeMap,

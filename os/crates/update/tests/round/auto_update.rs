@@ -3,7 +3,7 @@
 //! switches within 10 s; off (`/etc/lampOS/setup/auto-update-off`), it switches only
 //! for Update now. Without the switch, a round waits for quiet as before.
 use super::*;
-use lamp_update::update_now::NowAsk;
+use pai_update::update_now::NowAsk;
 
 /// The round's side of the app, keeping what the round said of it: an
 /// Update now heard once from `from` on (the lamp's clock in ms).
@@ -84,7 +84,7 @@ fn voice_restarted_at(lamp: &Lamp) -> Option<u64> {
 fn turn_off(lamp: &Lamp) {
     let off = lamp
         .root
-        .join(lamp_update::auto::OFF.trim_start_matches('/'));
+        .join(pai_update::auto::OFF.trim_start_matches('/'));
     fs::create_dir_all(off.parent().unwrap()).unwrap();
     fs::write(off, "").unwrap();
 }
@@ -106,8 +106,8 @@ fn auto_update_on_switches_within_ten_seconds_while_someone_talks() {
     assert_eq!(
         app.waiting,
         [
-            Some(lamp_msgs::UpdateRound::WAITING_QUIET),
-            Some(lamp_msgs::UpdateRound::WAITING_GIVE_WAY),
+            Some(pai_msgs::UpdateRound::WAITING_QUIET),
+            Some(pai_msgs::UpdateRound::WAITING_GIVE_WAY),
             None,
             None,
         ]
@@ -152,7 +152,7 @@ fn auto_update_off_switches_nothing_without_update_now() {
     let outcome = round_with(&mut lamp, Box::new(|_| false), &mut app);
     assert_eq!(
         outcome,
-        Outcome::NotQuiet(lamp_update::auto::OFF_WAITS.to_owned())
+        Outcome::NotQuiet(pai_update::auto::OFF_WAITS.to_owned())
     );
     assert_eq!((app.auto, app.asked), (0, 0));
     assert_eq!(voice_restarted_at(&lamp), None);

@@ -1,8 +1,8 @@
 //! `LAMP_PRIVACY_CONTROLS=no-slide`: the privacy route on a lamp with no
 //! slide. Controls reads no line and says so in each `controls/state`, at the
 //! route's cadence, so the voice can grant from its own mute alone.
-use lamp_bus::Bus;
-use lamp_controls::{
+use pai_bus::Bus;
+use pai_controls::{
     engine::Config,
     privacy::{self, LineReader, Source},
     runtime::{MissingPins, POLL_US, Service},
@@ -10,7 +10,7 @@ use lamp_controls::{
     touch_pins::{NoGpio, TouchPinsConfig},
     touch_runtime,
 };
-use lamp_msgs::ControlsState;
+use pai_msgs::ControlsState;
 use std::{
     ffi::OsStr,
     fs, io,
@@ -55,7 +55,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 struct Low;
-impl lamp_controls::pins::Lines for Low {
+impl pai_controls::pins::Lines for Low {
     fn high(&mut self, _: u32) -> io::Result<bool> {
         Ok(false)
     }

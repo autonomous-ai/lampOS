@@ -34,8 +34,8 @@ fn went_starting_an_app_with(
         told: Arc<Mutex<Vec<(u64, String, String)>>>,
     }
     impl crate::app_triggers::Apps for Apps {
-        fn running(&self) -> Vec<lamp_msgs::AppsTriggers> {
-            vec![lamp_msgs::AppsTriggers {
+        fn running(&self) -> Vec<pai_msgs::AppsTriggers> {
+            vec![pai_msgs::AppsTriggers {
                 app: "english-practice".into(),
                 triggers: vec!["start english practice".into()],
             }]

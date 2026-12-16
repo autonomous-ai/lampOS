@@ -9,11 +9,11 @@
 //! Reads and post-rename uncertainty do not authorize a verified reply: recovery
 //! rewrites validated state through file-sync/rename/directory-sync first.
 use super::{Camera, Staged, UnitPrint, anchor_digest, verification_bank_digest};
-use lamp_ipc::private_store::{self, Expected, Fault, WriteOutcome};
-use lamp_msgs::required_face::{
+use pai_ipc::private_store::{self, Expected, Fault, WriteOutcome};
+use pai_msgs::required_face::{
     self as wire, Authority, Binding, Name, PersonId, Receipt, Request, Target,
 };
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
@@ -486,8 +486,8 @@ impl GalleryV2 {
                 Some(id) => id,
                 None => {
                     let refs: Vec<&str> = taken.iter().map(String::as_str).collect();
-                    let id = lamp_msgs::known::unique_id(
-                        &lamp_msgs::known::person_id(&person.name),
+                    let id = pai_msgs::known::unique_id(
+                        &pai_msgs::known::person_id(&person.name),
                         &refs,
                     );
                     if taken.contains(&id) {
@@ -1781,7 +1781,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::required_face::{
+    use pai_msgs::required_face::{
         Anchor, Attempt, Capture, Competitor, Distance, Gate, PRINT_INTERVAL_US, Proof,
         Verification, Yaw,
     };
@@ -1909,7 +1909,7 @@ mod tests {
         assert_eq!(g.legacy_extra["future_root"]["a"], true);
         assert_eq!(
             g.people[1].id.as_str(),
-            lamp_msgs::known::person_id("Visitor")
+            pai_msgs::known::person_id("Visitor")
         );
         assert_eq!(GalleryV2::decode(&g.encode().unwrap()).unwrap(), g);
         assert_eq!(
@@ -2867,7 +2867,7 @@ mod tests {
         let original = GalleryV2::import(Some(&legacy()), authority(), boot(10)).unwrap();
         assert!(serde_json::from_slice::<PreviousGallery>(&original.encode().unwrap()).is_ok());
         let id = original.people[1].id.clone();
-        assert_eq!(id.as_str(), lamp_msgs::known::person_id("Visitor"));
+        assert_eq!(id.as_str(), pai_msgs::known::person_id("Visitor"));
         let erased = original.prepare_forget_v2(&id).unwrap().next;
         let bytes = erased.encode().unwrap();
         assert!(serde_json::from_slice::<PreviousGallery>(&bytes).is_err());
@@ -3093,7 +3093,7 @@ mod tests {
     fn privacy_canonical_rewrite_pins_surviving_implicit_collision_ids() {
         let f = Fixture::new();
         let mut value: Value = serde_json::from_slice(&legacy()).unwrap();
-        value["people"][0]["id"] = lamp_msgs::known::person_id("Visitor").into();
+        value["people"][0]["id"] = pai_msgs::known::person_id("Visitor").into();
         f.put_legacy(&serde_json::to_vec(&value).unwrap());
         let mut s = f.ready();
         let id = s.gallery.people[0].id.clone();

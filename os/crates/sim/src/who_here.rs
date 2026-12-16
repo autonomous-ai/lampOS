@@ -5,7 +5,7 @@
 //! in front of it (128 numbers each, never a picture: no camera frame is written anywhere), and says who it is. Without it nothing is kept.
 //! The prints are in `DIR/faces/people.json` (0600), on the developer's own computer, and `lamp-sim forget-faces DIR` removes them (and the
 //! rest of `DIR/faces`) with one command. The pictures are read from `sight.jpg`, which the camera already keeps and removes as it always has.
-use lamp_eyes::who::{
+use pai_eyes::who::{
     Ask, NEAR_ENOUGH, People, RECOGNISE_EVERY, Refused, Remembered, Taking, ask_of, plain_name,
 };
 use std::{
@@ -108,7 +108,7 @@ impl Recognition {
         } else if let Some((taking, stream)) = self.taking.take() {
             if !camera_open {
                 reply(&stream, serde_json::json!({"error": "eyes_shut"}));
-            } else if let Some(why) = taking.given_up(lamp_ipc::monotonic_us()) {
+            } else if let Some(why) = taking.given_up(pai_ipc::monotonic_us()) {
                 reply(&stream, serde_json::json!({"error": why.code()}));
             } else {
                 self.taking = Some((taking, stream));
@@ -120,7 +120,7 @@ impl Recognition {
             .is_some_and(|(_, _, at)| at.elapsed() >= KNOWN_FOR)
         {
             self.here = None;
-            lamp_eyes::who::keep_known(&self.known, None, None, None);
+            pai_eyes::who::keep_known(&self.known, None, None, None);
         }
     }
 
@@ -134,7 +134,7 @@ impl Recognition {
         };
         if let Some((mut taking, stream)) = self.taking.take() {
             taking.look(look.heights, print.clone());
-            let now_us = lamp_ipc::monotonic_us();
+            let now_us = pai_ipc::monotonic_us();
             if let Some(prints) = taking.taken() {
                 let now = unix_now();
                 let kept = match taking.one_face {
@@ -173,12 +173,12 @@ impl Recognition {
             match self.people.who(&print) {
                 Some((name, likeness)) => {
                     let id = self.people.id_of(&name);
-                    lamp_eyes::who::keep_known(&self.known, Some(&name), id.as_deref(), None);
+                    pai_eyes::who::keep_known(&self.known, Some(&name), id.as_deref(), None);
                     self.here = Some((name, likeness, Instant::now()));
                 }
                 None => {
                     self.here = None;
-                    lamp_eyes::who::keep_known(&self.known, None, None, None);
+                    pai_eyes::who::keep_known(&self.known, None, None, None);
                 }
             }
         }
@@ -202,7 +202,7 @@ impl Recognition {
             Some(Ask::Forget(name)) => Some(match self.people.forget(&name) {
                 Ok(forgot) if forgot.forgot => {
                     self.here = None;
-                    lamp_eyes::who::keep_known(&self.known, None, None, None);
+                    pai_eyes::who::keep_known(&self.known, None, None, None);
                     serde_json::json!({"forgot": name})
                 }
                 Ok(_) => serde_json::json!({"error": "not_known"}),
@@ -236,7 +236,7 @@ impl Recognition {
         let (Some(name), Ok(stream)) = (plain_name(&name), stream) else {
             return Some(serde_json::json!({"error": "not_a_name"}));
         };
-        let mut taking = Taking::new(name, lamp_ipc::monotonic_us());
+        let mut taking = Taking::new(name, pai_ipc::monotonic_us());
         taking.one_face = one_face.map(|(replace, _)| replace);
         taking.known_only = one_face.is_some_and(|(_, known_only)| known_only);
         taking.apart = apart;

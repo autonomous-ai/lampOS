@@ -1,7 +1,7 @@
 //! Bus sibling of the systemd connection handler. The library authenticates
 //! the unit and uid. Only control may use the paired computer's verbs.
 use super::{Layout, MOST_LINE, Running, SkillsFolder, manage, owner_uid};
-use lamp_bus::{
+use pai_bus::{
     Bus,
     service::{Server, Writer},
 };
@@ -57,7 +57,7 @@ fn handle(
         return Err("request too large".into());
     }
     let Ok(_alive) = Running::shared(&layout.state, Duration::from_secs(4)) else {
-        return Ok(json!({"refused":lamp_apps::lock::BUSY}));
+        return Ok(json!({"refused":pai_apps::lock::BUSY}));
     };
     Ok(manage(layout, skills, owner_uid(), door, &line)
         .unwrap_or_else(|why| json!({"refused":why})))
@@ -89,7 +89,7 @@ mod tests {
 
     #[test]
     fn private_list_round_trip_from_voice() {
-        use lamp_bus::service::{Caller, Client};
+        use pai_bus::service::{Caller, Client};
         let temp = tempfile::Builder::new()
             .prefix("am")
             .tempdir_in("/tmp")

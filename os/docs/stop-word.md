@@ -160,13 +160,13 @@ score of 0.9 for one step):
   most likely to be wrong on the lamp").
 - **The model:** `models/stop/stop.onnx`, 124,135 bytes, 30,913 weights,
   SHA-256 `5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41`
-  ([SOURCE.md](../models/stop/SOURCE.md)). Run inside `hear.rs` under
+  ([SOURCE.md](../../models/stop/SOURCE.md)). Run inside `hear.rs` under
   tract 0.23.8, on the Mac and in a Linux ARM64 container, it gives the
   scores it gave in training's onnxruntime to within 6e-6.
 
 ## What was made
 
-All of it is in `os/training/stop/` and runs from nothing with one
+All of it is in `training/stop/` and runs from nothing with one
 command, `sh make.sh` ("How to make it again").
 
 **The numbers it works on** (`features.py`) are made exactly as `hear.rs`
@@ -589,8 +589,8 @@ the stops against the played lines.
 
 ```sh
 # from os/, with the lamp's name models and stop.onnx in MODELS
-cargo build --release -p lamp-audio
-cargo run --release -p lamp-name --example stop_words_replay -- \
+cargo build --release -p pai-audio
+cargo run --release -p pai-name --example stop_words_replay -- \
   --models MODELS --stop-least 0.5,0.7,0.9 \
   --lamp-audio target/release/lamp-audio \
   ~/lamp-voice-data/stop-1021/BUNDLE[:PLAYS] ...
@@ -617,7 +617,7 @@ cargo run --release -p lamp-name --example stop_words_replay -- \
   before a line. **A false stop** is any stop outside those. It prints a
   table per bundle, `source | bar | catches | false stops | other |
   first-catch latency`, then one for all the bundles together.
-- **The tests** (`cargo test -p lamp-name --example stop_words_replay`)
+- **The tests** (`cargo test -p pai-name --example stop_words_replay`)
   build a synthetic replay: silence with loud bursts, scored by a stand-in
   for the models behind `quiet::Models`. They cover reading the bundle, the
   lamp's clock, `Quiet` and `Stops` as the product runs them, and the
@@ -640,7 +640,7 @@ it only on recordings made for the purpose, such as the Mac's `say` voices.
 
 ```sh
 # from os/, with the second route's file and its credential (0600)
-cargo run --release -p lamp-voice --example stop_words_stt_replay -- \
+cargo run --release -p pai-voice --example stop_words_stt_replay -- \
   --second-config ~/lamp-voice-data/second.json --sources raw,processed --words \
   ~/lamp-voice-data/names/cutab-night0151-now:$HOME/lamp-voice-data/names/cutab-night0151-now/plays-stops.tsv \
   ~/lamp-voice-data/names/cutab-night0151-6db:$HOME/lamp-voice-data/names/cutab-night0151-6db/plays-stops.tsv
@@ -679,7 +679,7 @@ cargo run --release -p lamp-voice --example stop_words_stt_replay -- \
 - **The plays** are read as `stop_words_replay` reads them: with a fourth
   column, only its `cut` lines are stop lines.
 - **The table** is `stop_words_replay`'s, with `stt` as the bar.
-- **The tests** (`cargo test -p lamp-voice --example stop_words_stt_replay`)
+- **The tests** (`cargo test -p pai-voice --example stop_words_stt_replay`)
   use scripted ears in place of the relay. They cover the bundle's reading,
   `StopWords` as the voice runs it (the matcher, a turned-round "don't
   stop", the lamp's own words, the cadence for `raw`, sending only while
@@ -700,7 +700,7 @@ In the order I would look:
 
        lamp-bus record /var/tmp/stop-own mic2/audio --seconds 600
 
-   Then, on the Mac, from `os/training/stop/`:
+   Then, on the Mac, from `training/stop/`:
 
        python from_bus.py /var/tmp/stop-own/mic2_audio.jsonl own.wav
        python listen.py ../../models/stop/stop.onnx own.wav --least 0.9 --run 1
@@ -767,13 +767,13 @@ time a step took on the lamp.
 
 ## How to make it again
 
-From `os/training/stop/`, on a Mac or Linux machine with `uv`, about
+From `training/stop/`, on a Mac or Linux machine with `uv`, about
 45 GB of free disk for a while, and a network:
 
     sh make.sh
 
 It downloads into `os/.cache/stop/` (git-ignored) and checks each file
-against [`downloads.sha256`](../training/stop/downloads.sha256), then:
+against [`downloads.sha256`](../../training/stop/downloads.sha256), then:
 unpacks (`unpack.py`); generates speech (`make_speech.sh`, `speak.py`);
 aligns, cuts and splits by speaker (`clips.py`); builds the inputs
 (`make_inputs.sh`, `make_data.py`); trains (`train.py`, which with no
@@ -1382,7 +1382,7 @@ asked.
   18 speech starts and no words at all over two replies with "Lamp, stop."
   and "Stop." played over them: when the lamp's own voice reaches the
   microphone far louder than the person, the canceller suppresses both
-  (`lamp_audio::duplex`), so a short word said over the lamp is gone
+  (`pai_audio::duplex`), so a short word said over the lamp is gone
   before the speech-to-text gets it (the first builder on #1047). The
   capture worker is asked for the raw blocks (`--raw-blocks`, only then)
   and sends each beside the cancelled one (`MicrophoneFrame::raw`).

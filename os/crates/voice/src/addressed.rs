@@ -30,8 +30,8 @@
 //! answer out ([`crate::attention::Attention::set_addressed`]). Off unless
 //! the worker received `--addressed`, and only with
 //! `LAMP_ATTENTION` set, which follows the requests.
-use lamp_bus::{Bus, Message, Publisher};
-use lamp_msgs::{Addressed, Faces};
+use pai_bus::{Bus, Message, Publisher};
+use pai_msgs::{Addressed, Faces};
 use std::{collections::VecDeque, io, path::Path};
 
 /// The provider worker's flag for it, after the attention flags.
@@ -267,7 +267,7 @@ impl AddressedOut {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::Face;
+    use pai_msgs::Face;
 
     fn face(height: f32, facing: Option<bool>) -> Face {
         Face {
@@ -733,7 +733,7 @@ mod tests {
         eyes.expires_after(Some(Duration::from_millis(1)));
         eyes.publish_json(2_100_000, &faces(vec![face(0.3, Some(true))]))
             .unwrap();
-        std::thread::sleep(Duration::from_millis(1 + lamp_bus::EXPIRY_GRACE_MS + 30));
+        std::thread::sleep(Duration::from_millis(1 + pai_bus::EXPIRY_GRACE_MS + 30));
         let stale = bus.latest(Faces::TOPIC).unwrap().unwrap();
         assert!(stale.expired);
         looks.read(&stale, 2_200_000);

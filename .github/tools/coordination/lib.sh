@@ -371,7 +371,7 @@ coord_lv_failed_jq='.jobs[]|select(.conclusion=="failure" and (.name|test("build
 # none of them back. The train bot asks this before it leaves a PR out for failing alone.
 coord_lv_state() {
   local r wf j st; local -a seen lack
-  [[ -n $1 ]] || { print -r -- "none lamp-voice's head can't be read"; return 0; }
+  [[ -n $1 ]] || { print -r -- "none ${COORD_BASE}'s head can't be read"; return 0; }
   for r in ${(f)"$(gh api "repos/$REPO/actions/runs?event=push&head_sha=$1&per_page=50" --jq $coord_lv_runs_jq 2>/dev/null)"}; do
     [[ ${r%% *} == <-> ]] || continue
     wf=${${r##* }:t}; st=${${r#* }%% *}
@@ -410,7 +410,7 @@ coord_sit_out() {
     grep -qx "$p $ch" $so 2>/dev/null || print -r -- "$p $ch" >> $so
     print -r -- $p
     grep -qx "$p sitout-told $ch" $tf 2>/dev/null && continue
-    gh pr comment $p -R $REPO --body "Train bot, $(date +%H:%M): $why This PR sits out at ${ch:0:9} with no HOLD, and the next push to it brings it back. If the failure isn't this PR's, a push of the same patch (a rebase onto lamp-voice) is enough." >/dev/null \
+    gh pr comment $p -R $REPO --body "Train bot, $(date +%H:%M): $why This PR sits out at ${ch:0:9} with no HOLD, and the next push to it brings it back. If the failure isn't this PR's, a push of the same patch (a rebase onto ${COORD_BASE}) is enough." >/dev/null \
       && print -r -- "$p sitout-told $ch" >> $tf
   done
 }
@@ -429,7 +429,7 @@ coord_takes() {
 }
 # coord_input FILE: prints why FILE is a build input, or nothing. An input is anything under os/crates/, any Cargo.*,
 # anything under .github/workflows/, and anything else the ARM64 run or the SDK check takes: os/** but the docs'
-# Markdown and os/builders/, with the docs either workflow takes back in (lampos-arm64.yml's list; lampos-sdk.yml's
+# Markdown and builders/, with the docs either workflow takes back in (lampos-arm64.yml's list; lampos-sdk.yml's
 # os/docs/control* and skill-format*, Thirteen's P3 on #5289), plus the ARM64 run's .github scripts and the promote
 # tools. Any other file either workflow's pull_request paths take is an input too (Thirteen's P3 on #5297): a path one
 # of them gains outside the cases below would make merge-when-green.sh wait for that run (coord_takes) while the lane
@@ -440,11 +440,11 @@ coord_input() {
     os/crates/*) print "crates" ;;
     Cargo.*|*/Cargo.*) print "Cargo" ;;
     .github/workflows/*) print "workflows" ;;
-    os/builders/*) ;;
+    builders/*) ;;
     os/docs/*.md)
       if (( ! ${#coord_arm_pats} )) || coord_takes $1 coord_arm_pats; then print "a doc the ARM64 run reads"
       elif (( ! ${#coord_sdk_pats} )) || coord_takes $1 coord_sdk_pats; then print "a doc the SDK check reads"; fi ;;
-    os/*) print "an ARM64 input" ;;
+    os/*|skills/*|dev/*|training/*|examples/*|models/*|production/*|skill-creator/*|lamp-school/*) print "an ARM64 input" ;;
     .github/scripts/lampos-*|.github/tools/lampos-promote/*) print "an ARM64 input" ;;
     *)
       if coord_takes $1 coord_arm_pats; then print "an ARM64 input"

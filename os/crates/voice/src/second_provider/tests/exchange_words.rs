@@ -78,7 +78,7 @@ fn an_exchange_has_words_only_when_they_were_kept() {
     );
 }
 
-/// At most [`lamp_msgs::EXCHANGE_MOST_CALLS`] calls, each cut at 2 KB of
+/// At most [`pai_msgs::EXCHANGE_MOST_CALLS`] calls, each cut at 2 KB of
 /// arguments on a whole character, saying so.
 #[test]
 fn an_exchanges_calls_and_words_are_bounded() {
@@ -97,9 +97,9 @@ fn an_exchanges_calls_and_words_are_bounded() {
         .collect();
     tools.round(None, &[Message::user("Look.")], &[], &calls, false);
     let exchange = tools.exchange(2, None, Default::default());
-    assert_eq!(exchange.calls.len(), lamp_msgs::EXCHANGE_MOST_CALLS);
+    assert_eq!(exchange.calls.len(), pai_msgs::EXCHANGE_MOST_CALLS);
     let args = exchange.calls[0].args.as_ref().unwrap();
-    assert!(args.cut && args.text.len() <= lamp_msgs::EXCHANGE_MOST_BYTES);
+    assert!(args.cut && args.text.len() <= pai_msgs::EXCHANGE_MOST_BYTES);
     assert!(exchange.reply.is_none());
     exchange.check().unwrap();
 }

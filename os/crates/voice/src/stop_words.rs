@@ -76,7 +76,7 @@ fn listen_in(language: Option<crate::language::Language>, value: Option<&str>) -
 /// (unset, or `processed`). On lamp-4ace on 16 October at 22:44 the
 /// canceller's output carried 16 to 18 speech starts and no words over a
 /// reply: the canceller takes out a short "Stop." said over the lamp with
-/// its echo (`lamp_audio::duplex`; the first builder on #1047). Raw blocks
+/// its echo (`pai_audio::duplex`; the first builder on #1047). Raw blocks
 /// carry the lamp's own words too, which [`stop_over`] already leaves out.
 pub const SOURCE_ENVIRONMENT: &str = "LAMP_STOP_WORDS_SOURCE";
 
@@ -246,7 +246,7 @@ pub const LAMP_WORDS_US: u64 = 6_000_000;
 /// are stamped with this for [`StopWords::lamp_said`] (the reviewer on
 /// #1047).
 pub fn plays_at_us(now_us: u64, queued_samples: usize) -> u64 {
-    now_us.saturating_add(queued_samples as u64 * 1_000_000 / u64::from(lamp_audio::RENDER_RATE))
+    now_us.saturating_add(queued_samples as u64 * 1_000_000 / u64::from(pai_audio::RENDER_RATE))
 }
 
 /// Blocks of stillness in a yield after which its words are asked for:
@@ -1602,7 +1602,7 @@ impl Live {
     fn fixture_now_us(&self) -> u64 {
         self.fixture_clock
             .get()
-            .map_or_else(lamp_ipc::monotonic_us, |(base, began)| {
+            .map_or_else(pai_ipc::monotonic_us, |(base, began)| {
                 base + u64::try_from(began.elapsed().as_micros()).expect("bounded fixture time")
             })
     }
@@ -1630,7 +1630,7 @@ impl Live {
     /// checked and handed under the lock a revocation takes.
     fn hand(&self, of: u64, captured_at_us: u64, samples: &[i16], stream: &SttStream) -> bool {
         #[cfg(not(test))]
-        let clock = lamp_ipc::monotonic_us;
+        let clock = pai_ipc::monotonic_us;
         #[cfg(test)]
         let clock = || self.fixture_now_us();
         let number = self.number();
@@ -3278,7 +3278,7 @@ mod tests {
             for _ in 0..50 {
                 ears.as_mut()
                     .unwrap()
-                    .hear(lamp_ipc::monotonic_us(), &[1; 160]);
+                    .hear(pai_ipc::monotonic_us(), &[1; 160]);
             }
             match way {
                 "forget" => ears.as_mut().unwrap().forget(),
@@ -3290,7 +3290,7 @@ mod tests {
             assert_eq!(service.audio(), 0, "{way}");
             match ears.as_mut() {
                 Some(ears) if way == "forget" => {
-                    ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+                    ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
                     until("the next yield's audio goes", || service.audio() == 320);
                 }
                 Some(_) => {}
@@ -3330,7 +3330,7 @@ mod tests {
             service.connections() >= 2
         });
         let held = live.hold_words.lock().unwrap();
-        ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+        ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
         ears.finalize();
         until("the first yield's words have come", || {
             live.holding_words.load(std::sync::atomic::Ordering::SeqCst)
@@ -3339,7 +3339,7 @@ mod tests {
         // The thread tells them only now, after the yield is over.
         drop(held);
         until("a spare for the next yield", || service.connections() >= 3);
-        ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+        ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(ears.words(), None);
         ears.finalize();
@@ -3368,7 +3368,7 @@ mod tests {
         let mut heard = Vec::new();
         for _ in 0..2 {
             let began = std::time::Instant::now();
-            ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+            ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
             ears.finalize();
             let mut words = None;
             until("the yield's words", || {
@@ -3403,7 +3403,7 @@ mod tests {
         ears.ready();
         let began = std::time::Instant::now();
         while began.elapsed() < Duration::from_secs(1) {
-            ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+            ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
             std::thread::sleep(Duration::from_millis(10));
             ears.forget();
         }
@@ -3429,7 +3429,7 @@ mod tests {
             service.connections() >= 2
         });
         ears.rest();
-        ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+        ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(service.connections(), 2);
     }
@@ -3779,13 +3779,13 @@ mod tests {
         until("a stream is asked for", || service.connections() == 1);
         let mut words = None;
         until("the interim words", || {
-            ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+            ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
             words = words.take().or_else(|| ears.words());
             words.is_some()
         });
         assert_eq!(words.as_deref(), Some("Stop."));
         ears.rest();
-        ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+        ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(ears.words(), None);
     }
@@ -3810,7 +3810,7 @@ mod tests {
         ears.ready();
         until("a stream is asked for", || service.connections() == 1);
         until("audio reaches the service", || {
-            ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+            ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
             service.audio() > 0
         });
         ears.flush();
@@ -3826,12 +3826,12 @@ mod tests {
         // before this one looked never let the wait end (ARM64, #1699's run
         // 39271945892).
         until("another stream", || {
-            ears.hear(lamp_ipc::monotonic_us(), &[2; 160]);
+            ears.hear(pai_ipc::monotonic_us(), &[2; 160]);
             service.connections() >= 2
         });
         let before = service.audio();
         until("audio reaches the new stream", || {
-            ears.hear(lamp_ipc::monotonic_us(), &[2; 160]);
+            ears.hear(pai_ipc::monotonic_us(), &[2; 160]);
             service.audio() > before
         });
         // The reply's own counts, as `StopWords` writes them before it rests
@@ -3952,7 +3952,7 @@ mod tests {
     /// `seconds` of audio heard, in 10 ms blocks.
     fn hear_for(ears: &mut RelayEars, seconds: f64) {
         for _ in 0..(seconds * 100.0).round() as usize {
-            ears.hear(lamp_ipc::monotonic_us(), &[1; 160]);
+            ears.hear(pai_ipc::monotonic_us(), &[1; 160]);
         }
     }
 

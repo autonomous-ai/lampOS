@@ -8,7 +8,7 @@
 //!   turn ends ([`let_go`]); the person is free to talk about anything.
 //! - **It runs on** in lamp-tasks, up to [`MAKE_WITHIN`] (10 minutes), for
 //!   a make marked "may run on" alone (`"may_run_on":true` on its line,
-//!   `lamp_tasks::skill_make::RUN_ON_MOST_WITHIN`); every other make keeps
+//!   `pai_tasks::skill_make::RUN_ON_MOST_WITHIN`); every other make keeps
 //!   lamp-tasks' `MOST_WITHIN`, also 10 minutes since #7245, its voice turn
 //!   waiting for it. One at a time: a second make ask while one runs is told
 //!   [`still_making_line`], nothing made. Each make's news keeps a mark of

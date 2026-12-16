@@ -1,8 +1,8 @@
 //! The setup light (#806, `docs/setup.md`) on a fake ring: it follows the
 //! setup status and lets the ring go before the marker that starts the lamp.
 
-use lamp_ring::{EncodedFrame, FrameSink, PRIMER_BYTES, Rgb, setup::SetupRing};
-use lamp_setup::{
+use pai_ring::{EncodedFrame, FrameSink, PRIMER_BYTES, Rgb, setup::SetupRing};
+use pai_setup::{
     light::{Clock, FADE_IN, FADE_OUT, FRAME, Light, RETRY, ReleasingSave},
     serve::{Phase, Save, Status},
 };
@@ -66,7 +66,7 @@ impl Save for Marker {
     fn timezone(&mut self, _: &str) -> io::Result<()> {
         Ok(())
     }
-    fn backend(&mut self, _: &lamp_setup::serve::Backend) -> io::Result<()> {
+    fn backend(&mut self, _: &pai_setup::serve::Backend) -> io::Result<()> {
         Ok(())
     }
     fn marker(&mut self) -> io::Result<()> {

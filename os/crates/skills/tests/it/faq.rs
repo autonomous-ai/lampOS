@@ -5,7 +5,7 @@
 //! it names are on this lamp, within what the link carries through
 //! `use_skill`; and the eval set, `skills/faq/tests/evals.toml`, maps each
 //! owner-style question to a topic whose section holds its answer.
-use lamp_skills::{Engine, load, told};
+use pai_skills::{Engine, load, told};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -14,12 +14,12 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn faq() -> lamp_skills::Skill {
-    load(&root().join("skills/faq")).unwrap()
+fn faq() -> pai_skills::Skill {
+    load(&root().join("../skills/faq")).unwrap()
 }
 
 fn knowledge_text() -> String {
-    std::fs::read_to_string(root().join("skills/faq/knowledge.md")).unwrap()
+    std::fs::read_to_string(root().join("../skills/faq/knowledge.md")).unwrap()
 }
 
 /// What the model is told of `lamp_help` with `args`, through `use_skill`,
@@ -29,7 +29,7 @@ fn told_of(args: Value, beside: &[&str], off: &[&str]) -> Value {
     skills.extend(
         beside
             .iter()
-            .map(|name| load(&root().join("skills").join(name)).unwrap()),
+            .map(|name| load(&root().join("../skills").join(name)).unwrap()),
     );
     let mut engine = Engine::new(skills, true);
     if !off.is_empty() {
@@ -39,7 +39,7 @@ fn told_of(args: Value, beside: &[&str], off: &[&str]) -> Value {
     }
     let run = engine.tool("lamp_help", &args, 1_000_000).unwrap();
     let mut answer = told(&run.calls);
-    lamp_voice::use_skill::ran("lamp_help", &mut answer);
+    pai_voice::use_skill::ran("lamp_help", &mut answer);
     answer
 }
 
@@ -89,7 +89,7 @@ fn every_skill_the_faq_names_is_a_skill_folder() {
         for name in &section.skills {
             assert!(
                 root()
-                    .join("skills")
+                    .join("../skills")
                     .join(name)
                     .join("skill.toml")
                     .is_file(),
@@ -104,7 +104,7 @@ fn every_skill_the_faq_names_is_a_skill_folder() {
 #[test]
 fn the_faq_only_tells() {
     let skill = faq();
-    assert_eq!(skill.kind, lamp_skills::SkillKind::Core);
+    assert_eq!(skill.kind, pai_skills::SkillKind::Core);
     assert_eq!(skill.tool.as_deref(), Some("lamp_help"));
     assert!(skill.triggers.is_empty());
     assert!(skill.permissions.speak);
@@ -125,7 +125,7 @@ fn each_topic_is_told_its_section_within_the_link() {
     for (topic, section) in knowledge.sections() {
         let answer = told_of(json!({ "topic": topic }), &[], &[]);
         assert!(
-            lamp_voice::tools::sendable(&answer),
+            pai_voice::tools::sendable(&answer),
             "{topic}: {}",
             answer.to_string().len()
         );
@@ -223,7 +223,7 @@ struct Evals {
 /// Whether the model calls `use_skill` for each is a played row's.
 #[test]
 fn every_eval_question_is_answered_by_its_section() {
-    let text = std::fs::read_to_string(root().join("skills/faq/tests/evals.toml")).unwrap();
+    let text = std::fs::read_to_string(root().join("../skills/faq/tests/evals.toml")).unwrap();
     let evals: Evals = toml::from_str(&text).unwrap();
     assert!(evals.ask.len() >= 30, "{}", evals.ask.len());
     assert!(evals.ask.iter().filter(|ask| ask.cannot).count() >= 3);
@@ -357,12 +357,12 @@ fn knowledge_is_refused_out_of_its_place() {
 /// off (#5804's light skills) is told as not on, never offered.
 #[test]
 fn a_product_lamp_tells_each_named_skill_as_its_install_leaves_it() {
-    use lamp_update::install::{PRODUCT_SKILLS, PRODUCT_SKILLS_OFF};
+    use pai_update::install::{PRODUCT_SKILLS, PRODUCT_SKILLS_OFF};
     let installed_off = |name: &str| PRODUCT_SKILLS_OFF.iter().any(|(off, _)| *off == name);
-    let skills: Vec<lamp_skills::Skill> = PRODUCT_SKILLS
+    let skills: Vec<pai_skills::Skill> = PRODUCT_SKILLS
         .iter()
         .map(|name| {
-            let mut skill = load(&root().join("skills").join(name)).unwrap();
+            let mut skill = load(&root().join("../skills").join(name)).unwrap();
             // As install's `OFF_LINE` above its `skill.toml` leaves it.
             skill.enabled &= !installed_off(name);
             skill
@@ -445,7 +445,7 @@ fn every_skill_abilities_speaks_of_is_named_so_its_state_is_told() {
         .unwrap()
         .text;
     let mut names: Vec<(String, Vec<Vec<String>>)> = Vec::new();
-    for entry in std::fs::read_dir(root().join("skills")).unwrap() {
+    for entry in std::fs::read_dir(root().join("../skills")).unwrap() {
         let dir = entry.unwrap().path();
         let Some(name) = dir.file_name().and_then(|name| name.to_str()) else {
             continue;
@@ -488,7 +488,7 @@ fn every_skill_abilities_speaks_of_is_named_so_its_state_is_told() {
 // Review regression (Reviewer-three on #5822): a 2,400-byte section with a
 // permitted hour of room presence loaded, and forty presence spells told
 // beside it made a `use_skill` answer of 4,988 bytes, past what the link
-// carries (`lamp_voice::tools::sendable`). Knowledge and `[history]` are
+// carries (`pai_voice::tools::sendable`). Knowledge and `[history]` are
 // now refused together at load, so what loads stays sendable.
 #[test]
 fn reviewer_three_history_and_knowledge_answer_stays_sendable() {
@@ -528,9 +528,9 @@ fn reviewer_three_history_and_knowledge_answer_stays_sendable() {
         .tool("a_help", &json!({"topic":"one"}), 800_000_000)
         .unwrap();
     let mut answer = told(&run.calls);
-    lamp_voice::use_skill::ran("a_help", &mut answer);
+    pai_voice::use_skill::ran("a_help", &mut answer);
     assert!(
-        lamp_voice::tools::sendable(&answer),
+        pai_voice::tools::sendable(&answer),
         "accepted knowledge exceeds tool transport: {} bytes",
         answer.to_string().len()
     );
@@ -595,9 +595,9 @@ fn the_longest_knowledge_answer_the_load_accepts_is_sendable() {
             .unwrap()
             .contains("skill-number-19 is not on this lamp")
     );
-    lamp_voice::use_skill::ran(&name, &mut answer);
+    pai_voice::use_skill::ran(&name, &mut answer);
     assert!(
-        lamp_voice::tools::sendable(&answer),
+        pai_voice::tools::sendable(&answer),
         "{} bytes",
         answer.to_string().len()
     );
@@ -608,7 +608,7 @@ fn the_longest_knowledge_answer_the_load_accepts_is_sendable() {
 /// step the walk doesn't offer, so the text can't drift from the walk again.
 #[test]
 fn the_setup_section_tells_the_walks_steps_in_its_order() {
-    let toml: toml::Table = std::fs::read_to_string(root().join("skills/onboarding/skill.toml"))
+    let toml: toml::Table = std::fs::read_to_string(root().join("../skills/onboarding/skill.toml"))
         .unwrap()
         .parse()
         .unwrap();
@@ -676,7 +676,7 @@ fn the_about_section_names_the_product_page_and_no_price() {
 
 /// #8729: the agent section never names Linked accounts, says an agent is
 /// no account to link, and its call is told, beside it, which agent and
-/// text model this lamp uses now (`lamp_voice::faq_now`), still within what the link carries.
+/// text model this lamp uses now (`pai_voice::faq_now`), still within what the link carries.
 #[test]
 fn the_agent_answer_names_no_linked_accounts_and_is_told_this_lamp_now() {
     let skill = faq();
@@ -689,17 +689,17 @@ fn the_agent_answer_names_no_linked_accounts_and_is_told_this_lamp_now() {
         .text;
     assert!(!agent.contains("Linked accounts"), "{agent}");
     assert!(agent.contains("isn't an account you link"), "{agent}");
-    assert!(agent.contains(lamp_voice::faq_now::KEY), "{agent}");
+    assert!(agent.contains(pai_voice::faq_now::KEY), "{agent}");
     let args = json!({ "topic": "agent" });
     let mut answer = told_of(args.clone(), &[], &[]);
-    lamp_voice::faq_now::add("lamp_help", &args, &mut answer);
-    let now = answer[lamp_voice::faq_now::KEY].as_str().unwrap();
+    pai_voice::faq_now::add("lamp_help", &args, &mut answer);
+    let now = answer[pai_voice::faq_now::KEY].as_str().unwrap();
     assert!(
         now.starts_with("Read from this lamp's own settings now: "),
         "{now}"
     );
     assert!(
-        lamp_voice::tools::sendable(&answer),
+        pai_voice::tools::sendable(&answer),
         "{}",
         answer.to_string().len()
     );

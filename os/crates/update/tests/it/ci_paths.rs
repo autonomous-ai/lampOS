@@ -82,7 +82,12 @@ fn every_doc_a_crate_reads_is_registered_for_review() {
         .unwrap()
         .0;
     for (path, file) in read {
-        let expected = format!(r#""os/{path}","#);
+        let prefix = if path.starts_with("builders/") {
+            ""
+        } else {
+            "os/"
+        };
+        let expected = format!(r#""{prefix}{path}","#);
         assert!(
             entries.lines().any(|line| line.trim() == expected),
             "{} reads {path}, missing from READ_DOCS",

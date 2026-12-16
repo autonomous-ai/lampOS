@@ -234,8 +234,8 @@ pub(crate) enum Miss {
 }
 
 impl Miss {
-    pub(crate) fn of(why: &lamp_near_call::Rejected) -> Self {
-        use lamp_near_call::Rejected;
+    pub(crate) fn of(why: &pai_near_call::Rejected) -> Self {
+        use pai_near_call::Rejected;
         match why {
             Rejected::LampSpoke => Self::Over,
             Rejected::NoHearing => Self::Quiet,

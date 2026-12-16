@@ -1,5 +1,5 @@
 [package]
-name = "lamp-phonon"
+name = "pai-phonon"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,19 +10,19 @@ publish.workspace = true
 # sentence at a time for the voice over its socket, with no key and no cloud.
 # The model is not in the image: it is fetched once, when a person first
 # chooses the voice, and kept only when every file's size and SHA-256 match
-# the pins in `lamp_msgs::phonon`. Idle until it is chosen.
+# the pins in `pai_msgs::phonon`. Idle until it is chosen.
 [[bin]]
 name = "lamp-phonon"
 path = "src/main.rs"
 
 [dependencies]
-lamp-bus = { path = "../bus" }
+pai-bus = { path = "../bus" }
 serde_json.workspace = true
 sha2.workspace = true
-lamp-msgs = { path = "../msgs" }
-# The HTTPS client (`lamp_update::fetch`): only https, bounded, behind a
+pai-msgs = { path = "../msgs" }
+# The HTTPS client (`pai_update::fetch`): only https, bounded, behind a
 # trait the tests replace, as lamp-npu fetches its models.
-lamp-update = { path = "../update" }
+pai-update = { path = "../update" }
 # Phonon's runtime: pure Rust (the `xn` tensor library, no C or C++, no
 # ONNX, no Python), MIT OR Apache-2.0. `hf` is its JSON tokenizer only;
 # without `hub` it never downloads anything itself.
@@ -34,7 +34,7 @@ xn = "=0.2.15"
 rustix = { version = "=1.1.5", features = ["thread"] }
 
 [dev-dependencies]
-lamp-bus = { path = "../bus", features = ["test-seam"] }
+pai-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 
 [lints]

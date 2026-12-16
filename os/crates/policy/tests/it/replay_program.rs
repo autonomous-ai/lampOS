@@ -1,7 +1,7 @@
 //! `lamp-policy-replay` itself (#871): a decisions log asked again of two
 //! models through a played service on this machine. Each model is asked the
 //! text that was sent on the day, and nothing printed holds a word heard.
-use lamp_policy::attention::{self, Context, Room};
+use pai_policy::attention::{self, Context, Room};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -197,7 +197,7 @@ fn the_log_is_asked_again_of_each_model_and_nothing_heard_is_printed() {
         let answers = attention::Answers::of(
             &attention::questions()
                 .into_iter()
-                .map(|(name, _)| (name, lamp_policy::decide::Answer::Noul(yes)))
+                .map(|(name, _)| (name, pai_policy::decide::Answer::Noul(yes)))
                 .collect(),
         )
         .unwrap();
@@ -233,7 +233,7 @@ fn the_log_is_asked_again_of_each_model_and_nothing_heard_is_printed() {
 /// with answers and said why not where it has none.
 #[test]
 fn an_earlier_run_is_fitted_again_to_each_models_answers() {
-    use lamp_policy::replay::{Logged, Replayed, line};
+    use pai_policy::replay::{Logged, Replayed, line};
     let dir = std::env::temp_dir().join(format!("policy-refit-program-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();

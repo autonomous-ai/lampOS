@@ -2,10 +2,10 @@
 //! app asked for switches without waiting for a quiet moment.
 //!
 //! lamp-cloud takes `update.now` only from the lamp's own account channel
-//! (`online::commanded`), writes its mark ([`lamp_msgs::UPDATE_NOW_FILE`],
+//! (`online::commanded`), writes its mark ([`pai_msgs::UPDATE_NOW_FILE`],
 //! in its own 0700 state folder) and says `update/check` with `now`. The bus
 //! keeps no list of who may say a topic, so a `now` check counts only with
-//! that mark beside it, at most [`lamp_msgs::UpdateCheck::NOW_WITHIN`] old,
+//! that mark beside it, at most [`pai_msgs::UpdateCheck::NOW_WITHIN`] old,
 //! and each mark only once ([`Marks::vouched`]). Any other `now` is a plain
 //! check.
 //!
@@ -52,9 +52,9 @@ pub struct Marks {
 }
 
 impl Marks {
-    /// The mark at [`lamp_msgs::UPDATE_NOW_FILE`] under `root`.
+    /// The mark at [`pai_msgs::UPDATE_NOW_FILE`] under `root`.
     pub fn under(root: &Path) -> Self {
-        Self::at(root.join(lamp_msgs::UPDATE_NOW_FILE.trim_start_matches('/')))
+        Self::at(root.join(pai_msgs::UPDATE_NOW_FILE.trim_start_matches('/')))
     }
 
     /// The mark at `file`.
@@ -65,12 +65,12 @@ impl Marks {
     /// Whether a `now` check heard at `now_unix_ms` is the owner's: the
     /// mark is there, a plain file in a folder only its owner may write,
     /// the file its folder owner's and no one else's to write, and its
-    /// `at_unix_ms` at most [`lamp_msgs::UpdateCheck::NOW_WITHIN`] before
+    /// `at_unix_ms` at most [`pai_msgs::UpdateCheck::NOW_WITHIN`] before
     /// now (and not more than a second after, a clock's step), and not the
     /// mark taken last. Taken, it is never taken again.
     pub fn vouched(&mut self, now_unix_ms: u64) -> Result<u64, String> {
         let at = read_mark(&self.file)?;
-        let within = lamp_msgs::UpdateCheck::NOW_WITHIN.as_millis() as u64;
+        let within = pai_msgs::UpdateCheck::NOW_WITHIN.as_millis() as u64;
         if at > now_unix_ms.saturating_add(1_000) {
             return Err("its mark is dated ahead of the lamp's clock".into());
         }
@@ -123,7 +123,7 @@ pub trait NowAsk {
     /// Whether an Update now, vouched for, was heard since the last look
     /// (or started this round). Each is told once.
     fn heard(&mut self) -> bool;
-    /// What the round waits for now (`lamp_msgs::UpdateRound::WAITING_*`),
+    /// What the round waits for now (`pai_msgs::UpdateRound::WAITING_*`),
     /// or none.
     fn waiting(&mut self, waiting: Option<&'static str>);
     /// The round is one of Update now's.

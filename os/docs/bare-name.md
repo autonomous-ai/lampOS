@@ -140,8 +140,8 @@ already uses (a score of 0.9 for one step):
 
 ## What was made
 
-`os/training/name/` holds what is the name's own; the rest is task 3's
-code in `os/training/stop/`, imported from there and not copied
+`training/name/` holds what is the name's own; the rest is task 3's
+code in `training/stop/`, imported from there and not copied
 (`shared.py` puts that folder on the path after this one):
 
 | From training/stop, unchanged | From training/stop, with one addition | The name's own |
@@ -382,7 +382,7 @@ What stands in for it here is the same recipe as the new model with the
 bare calls left out (`--leave-out-way 3`): trained, as name.md describes
 the current one, on "Hey Lamp" and "Lamp ơi". It is not the lamp's file.
 To put the lamp's file in the same tables, copy it off the lamp and run,
-from `os/training/name/`:
+from `training/name/`:
 
     python evaluate.py /path/to/the/lamps/name.onnx --only calls,near
     python evaluate.py /path/to/the/lamps/name.onnx --only talk,ami,edacc
@@ -546,14 +546,14 @@ person; recording people waits for the owner's yes.
 
 ## How to make it again
 
-From `os/training/name/`, with `uv`, a network and about 60 GB of disk
+From `training/name/`, with `uv`, a network and about 60 GB of disk
 for a while:
 
     sh make.sh
 
 It runs training/stop's `make.sh` as far as the sets both tasks use, then
 downloads its own (each checked against
-[`downloads.sha256`](../training/name/downloads.sha256)), generates the
+[`downloads.sha256`](../../training/name/downloads.sha256)), generates the
 calls, near misses, replies and accented talk (`make_speech.sh`), gathers
 its sets (`clips.py`), builds the inputs (`make_inputs.sh`), trains this
 model and the one without bare calls, measures both and prints the tables.

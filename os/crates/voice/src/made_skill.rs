@@ -50,7 +50,7 @@ pub const MAKE: &str = "make_skill";
 /// 7,500 since 25 Nov (#8630, the owner: no visible limit for the person;
 /// the lamp keeps one large safety bound no one meets in normal use). Why
 /// 7,500: the one wire the request must fit is the agent's make rules
-/// (`lamp_tasks::skill_make::MOST_RULES_BYTES`, 48 KiB, 49,152 bytes),
+/// (`pai_tasks::skill_make::MOST_RULES_BYTES`, 48 KiB, 49,152 bytes),
 /// which carry the longest system prompt (15,708 bytes with every switch
 /// that adds to it on, five linked accounts and today's date; 15,270 with
 /// none), a repair's own words (1,488 bytes), three newlines and the
@@ -70,7 +70,7 @@ pub const MOST_REQUEST_CHARS: usize = 7_500;
 /// Every other wire of the request is far larger: the app-make socket's
 /// line is 64 KiB, lamp-cloud's MQTT packet over 1 MiB, and the make
 /// model's context 128k tokens, a make's session rotated fresh at 60 % of
-/// it (`lamp_tasks::one_session::MAKE_FRESH_TOKENS`).
+/// it (`pai_tasks::one_session::MAKE_FRESH_TOKENS`).
 pub const MOST_REQUEST_BYTES: usize = 4 * MOST_REQUEST_CHARS;
 /// What the person is told of a request past [`MOST_REQUEST_CHARS`]:
 /// plainly, with no number (#8630: the person meets no visible limit), and
@@ -89,24 +89,24 @@ pub const DIRECTORY: &str = "/var/lib/lampOS/voice/made-skills";
 pub const PROGRAM: &str = "/opt/lampOS/skills/current/lamp-skills";
 /// The topics a made skill's first triggers read: whether the voice is
 /// talking, whether someone is at the lamp, whether a face is in view and
-/// someone stood up from the desk (`lamp_skills::PRESENCE_TOPICS`,
+/// someone stood up from the desk (`pai_skills::PRESENCE_TOPICS`,
 /// presence alone: its trigger reads no field of the faces, so never who),
-/// and the local clock (`lamp_skills::LOCAL_CLOCK_TOPIC`, which lamp-skills
+/// and the local clock (`pai_skills::LOCAL_CLOCK_TOPIC`, which lamp-skills
 /// makes itself). No longer a cap (#6066): a made skill may read any topic
 /// lamp-skills takes, and [`plainly`] says the triggers it knows
 /// (`SAYABLE_TOPICS`).
 pub const TOPICS: [&str; 5] = [
-    lamp_msgs::VoiceState::TOPIC,
-    lamp_msgs::RoomPresence::TOPIC,
+    pai_msgs::VoiceState::TOPIC,
+    pai_msgs::RoomPresence::TOPIC,
     FACES_TOPIC,
     STOOD_UP_TOPIC,
     CLOCK_TOPIC,
 ];
 /// The faces in view, `humans/faces/tracked`.
-const FACES_TOPIC: &str = lamp_msgs::Faces::TOPIC;
+const FACES_TOPIC: &str = pai_msgs::Faces::TOPIC;
 /// The eyes' word that the person at the desk stood up to leave.
-const STOOD_UP_TOPIC: &str = lamp_msgs::StoodUp::TOPIC;
-/// lamp-skills' own local clock, `lamp_skills::LOCAL_CLOCK_TOPIC` written
+const STOOD_UP_TOPIC: &str = pai_msgs::StoodUp::TOPIC;
+/// lamp-skills' own local clock, `pai_skills::LOCAL_CLOCK_TOPIC` written
 /// out: this crate can't name it, lamp-skills depends on this one. Held
 /// equal to it by lamp-skills' own test (`tests/it/made.rs`).
 pub const CLOCK_TOPIC: &str = "clock/local";
@@ -115,7 +115,7 @@ pub const CLOCK_TOPIC: &str = "clock/local";
 /// right after marking it, so a kept SHA-256 is never put on later by any
 /// path. No person's yes is waited for (the owner, 10 Nov).
 pub const GOES_ON_WITHIN: Duration = Duration::from_secs(30);
-/// The manage helper's socket, `lamp_skills::package::MANAGE_SOCKET`
+/// The manage helper's socket, `pai_skills::package::MANAGE_SOCKET`
 /// (lamp-skills' tests hold the two the same): root's, which puts a made
 /// skill on by its SHA-256 alone.
 pub const MANAGE_SOCKET: &str = "/run/lampos-skills-manage/manage.sock";
@@ -179,7 +179,7 @@ pub fn reads_on() -> bool {
 /// owner's lift of rule (b), 10 Nov): here, in `lamp-skills`, its manage
 /// helper and `lamp-services`. `on` only; off, the making model is told a
 /// skill can't send or write, and the cap says so ([`SENDS_ON_ITS_OWN`]).
-pub const WRITES_ENVIRONMENT: &str = lamp_services::skill_writes::ENVIRONMENT;
+pub const WRITES_ENVIRONMENT: &str = pai_services::skill_writes::ENVIRONMENT;
 
 #[cfg(test)]
 thread_local! {
@@ -910,14 +910,14 @@ fn judged_unrelated(files: &Files, request: &Asked<'_>) -> bool {
 }
 
 /// The most phrases a made skill's `asks` lists ([`made_asks`]): fewer than
-/// a Store skill's eight (`lamp_skills::MOST_ASKS`), each said back.
+/// a Store skill's eight (`pai_skills::MOST_ASKS`), each said back.
 pub const MOST_MADE_ASKS: usize = 3;
 
 /// The most characters of one of a made skill's ask phrases.
 pub const MOST_MADE_ASK_CHARS: usize = 60;
 
 /// The fewest and the most words of an ask phrase, as lamp-skills takes
-/// any skill's (`lamp_skills::ASK_WORDS`).
+/// any skill's (`pai_skills::ASK_WORDS`).
 const MADE_ASK_WORDS: std::ops::RangeInclusive<usize> = 2..=8;
 
 /// How a made skill's refused `asks` begin in the journal and its repair
@@ -933,7 +933,7 @@ pub const MADE_ASKS_FORM: &str = "The form, for example: asks = [\"send my test 
      the lamp's own words for what it does itself.";
 
 /// A made skill's `asks` (with [`ASKS_ENVIRONMENT`] on): the words that
-/// start it, as lamp-skills takes any skill's (`lamp_skills::checked_asks`:
+/// start it, as lamp-skills takes any skill's (`pai_skills::checked_asks`:
 /// [`MADE_ASK_WORDS`] words of letters, digits and apostrophes, one space
 /// between, never ordinary speech, `crate::skill_named::ask_refused`), at
 /// most [`MOST_MADE_ASKS`] of at most [`MOST_MADE_ASK_CHARS`] each, once
@@ -1863,7 +1863,7 @@ pub(crate) fn set_agent_services_here(on: Option<bool>) {
 
 /// The linked services a service task's run may be granted, by their
 /// catalog code (the first builder's ruling on #6432): its grants are
-/// `<code>-read` and `<code>-write`, as `lamp_control::protocol::SERVICE_CODES`
+/// `<code>-read` and `<code>-write`, as `pai_control::protocol::SERVICE_CODES`
 /// names them (the same list; lamp-tasks' grant check follows it).
 pub const SERVICE_GRANT_CODES: [&str; 14] = [
     "gmail",
@@ -1944,7 +1944,7 @@ pub enum SkillSource {
 /// Whether a skill from `source` is given its declared grants with no
 /// yes asked or recorded (#8180, the dev's ruling): lamp-control mints
 /// its run's token from its folder's own declared grants
-/// (`lamp_control::task_yes::KeptYes`), and its task's yes check is
+/// (`pai_control::task_yes::KeptYes`), and its task's yes check is
 /// agreed for its folder as it is, `net` among them. Made skills only
 /// today; widening it to another source is this one line.
 pub fn grants_need_no_yes(source: SkillSource) -> bool {
@@ -2019,7 +2019,7 @@ pub const MOST_SHOWS: usize = 2;
 /// The most of one show's file: 30 frames with a pattern each fit well
 /// within it.
 pub const MOST_SHOW_BYTES: usize = 4 * 1024;
-/// The most frames of a show (`lamp_skills::SHOW_FRAMES`' end), told the
+/// The most frames of a show (`pai_skills::SHOW_FRAMES`' end), told the
 /// repair before lamp-skills' own check holds it to 2 to 30.
 pub const MOST_SHOW_FRAMES: usize = 30;
 /// The most of a show's name, as lamp-skills takes a file's name.
@@ -2185,10 +2185,10 @@ pub const DRIVE_READ: &str = "read = { service = \"google_drive\", what = \"file
 /// not word lists); the cap ([`capped`]) still holds the skill to one
 /// readable service, read only.
 pub fn read_steps() -> Vec<String> {
-    lamp_services::reads::WHATS
+    pai_services::reads::WHATS
         .iter()
         .map(|(code, _)| *code)
-        .filter(|code| lamp_services::spoken::not_readable(code).is_none())
+        .filter(|code| pai_services::spoken::not_readable(code).is_none())
         .map(|code| {
             let step = match code {
                 "google_calendar" => CALENDAR_READ.to_owned(),
@@ -2196,7 +2196,7 @@ pub fn read_steps() -> Vec<String> {
                 "google_drive" => DRIVE_READ.to_owned(),
                 _ => format!(
                     "read = {{ service = \"{code}\", what = one of {}, its keys }}",
-                    lamp_services::spoken::whats(code).join("; ")
+                    pai_services::spoken::whats(code).join("; ")
                 ),
             };
             format!("{} ({code}): {step}", service_name(code))
@@ -2208,8 +2208,8 @@ pub fn read_steps() -> Vec<String> {
 /// making model answers a request for one with `cannot:`.
 pub fn unreadable_names() -> Vec<&'static str> {
     let mut names: Vec<&'static str> = Vec::new();
-    for service in lamp_services::catalog::SERVICES {
-        if lamp_services::spoken::not_readable(service.code).is_some()
+    for service in pai_services::catalog::SERVICES {
+        if pai_services::spoken::not_readable(service.code).is_some()
             && !names.contains(&service.name)
         {
             names.push(service.name);
@@ -2360,7 +2360,7 @@ pub(crate) fn longest_request() -> String {
 /// goes only to a maker, the lamp's own chat (`make_skill_local`) or the
 /// lamp's agent's make run (`make_skill_agent`), whose rules, the system
 /// prompt and the brief, lamp-tasks takes up to
-/// `lamp_tasks::skill_make::MOST_RULES_BYTES` (48 KiB; a test holds the
+/// `pai_tasks::skill_make::MOST_RULES_BYTES` (48 KiB; a test holds the
 /// longest system prompt with it within that); a gateway make's words name
 /// the rules file and never inline the request. No longer the tasks part's
 /// bound (`agent_tasks::MOST_TASK_BYTES`): no brief has been handed there
@@ -3342,7 +3342,7 @@ impl Drop for AgentScript {
 
 /// A linked service a made skill may read, as the person hears it.
 pub(crate) fn service_name(code: &str) -> &str {
-    lamp_services::spoken::name(code)
+    pai_services::spoken::name(code)
 }
 
 /// The linked services a made skill reads that aren't linked now: for the
@@ -3479,14 +3479,14 @@ pub const MOST_SAY_TEXT_CHARS: usize = 300;
 
 /// The most bytes of a made skill's say text: what both routes carry
 /// whole, the say service's [`crate::say::MOST_WORDS_BYTES`] (900) and, on
-/// the live route, a written turn's `lamp_gemini::wire::MAX_NOTE_BYTES`
+/// the live route, a written turn's `pai_gemini::wire::MAX_NOTE_BYTES`
 /// (1,024) less the frame of a made say ([`crate::say::made_turn`]), about
 /// 730 (Heron's P3 on #7977). 300 Vietnamese letters as written, about 1.4
 /// bytes each, are about 410; only words dense in three- or four-byte
 /// letters get there, and they are told so with the bytes.
 pub fn most_say_text_bytes() -> usize {
     crate::say::MOST_WORDS_BYTES
-        .min(lamp_gemini::wire::MAX_NOTE_BYTES - crate::say::made_turn("").len())
+        .min(pai_gemini::wire::MAX_NOTE_BYTES - crate::say::made_turn("").len())
 }
 
 /// How [`say_too_long`]'s reason begins: said to the person as it is
@@ -3497,7 +3497,7 @@ const SAY_TOO_LONG: &str = "what it would say is too long, ";
 const REMIND_TOO_LONG: &str = "what its reminder would say is too long, ";
 
 /// The most of a remind step's words, in characters and in bytes:
-/// lamp-skills' own (`lamp_skills::remind::MOST_WORDS_CHARS` and
+/// lamp-skills' own (`pai_skills::remind::MOST_WORDS_CHARS` and
 /// `MOST_WORDS_BYTES`, the schedule's 300 bytes; held equal by its test),
 /// checked here too so a reminder too long is told as that when it is
 /// made (Twelve's P3 on #7977), never only refused when lamp-skills packs it.
@@ -4628,7 +4628,7 @@ fn step_taken_out(text: &str, table: &toml::Table, index: usize) -> Option<(Stri
 }
 
 /// The light's colour a made step's `name` means, as `lamp-skills` takes
-/// it (`lamp_msgs::Light::COLOURS`): any case, spaces, `_` and `-` aside,
+/// it (`pai_msgs::Light::COLOURS`): any case, spaces, `_` and `-` aside,
 /// "warm white" as `white`, the light's own warm white (1, 0.88, 0.72,
 /// never `warm`'s amber; #10046: "turn the light warm" and "fade the light
 /// up" were written "warm white", "warmwhite" and "warm_white" in 41
@@ -4646,7 +4646,7 @@ fn colour_meant(name: &str) -> Option<&'static str> {
         "magenta" => "purple",
         bare => bare,
     };
-    lamp_msgs::Light::COLOURS
+    pai_msgs::Light::COLOURS
         .into_iter()
         .find(|colour| *colour == bare)
 }
@@ -4698,7 +4698,7 @@ fn colours_named(
         let Some(name) = colour.as_str().map(str::to_owned) else {
             continue;
         };
-        if lamp_msgs::Light::COLOURS.contains(&name.as_str()) {
+        if pai_msgs::Light::COLOURS.contains(&name.as_str()) {
             continue;
         }
         let Some(meant) = colour_meant(&name) else {
@@ -6080,7 +6080,7 @@ pub fn capped_added(text: &str) -> Result<(String, Uses), Refused> {
 pub const SCRIPT_NOT_YET: &str = "a skill made on the lamp can't hand a task to a script yet";
 
 /// Whether a `skill.toml`'s table has `grants` or a `[[do]]` step with a
-/// `task` (`lamp_skills::task`, #6305).
+/// `task` (`pai_skills::task`, #6305).
 fn carries_task(table: &toml::Table) -> bool {
     table.contains_key("grants")
         || table
@@ -6149,7 +6149,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
             return Err(Refused::new("the lamp couldn't tell what it would use"));
         };
         // Format 1's `look` gives the picture too, as `camera` does
-        // (`lamp_skills::Permissions::sees_picture`).
+        // (`pai_skills::Permissions::sees_picture`).
         let format_2 = table.get("format").and_then(toml::Value::as_integer) == Some(2);
         let strings = |list: &toml::Value| -> Option<Vec<String>> {
             list.as_array()?
@@ -6196,7 +6196,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
                             Some("write") if !writes_on() => {
                                 return Err(Refused::new(cant_yet(SENDS_ON_ITS_OWN)));
                             }
-                            Some("write") if !lamp_services::skill_writes::writable(code) => {
+                            Some("write") if !pai_services::skill_writes::writable(code) => {
                                 return Err(Refused::new(cant_yet(&format!(
                                     "writing to your {} on its own",
                                     service_name(code)
@@ -6296,7 +6296,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
                     )),
                 )
             })?;
-            if let Err(why) = lamp_services::skill_writes::check(&content) {
+            if let Err(why) = pai_services::skill_writes::check(&content) {
                 return Err(Refused(
                     WRITE_NOT_FIXED.into(),
                     Some(format!("The lamp refused it: {why}. {WRITE_ONLY}")),
@@ -7129,7 +7129,7 @@ const SAY_TEXT_PART: &str =
 const SOUND_PART: &str = ": its one sound is cue = \"hum\"";
 
 /// What a repair is told after a dim or `relative` light step [`plainly`]
-/// couldn't say: each as `lamp_skills::light_call` takes it (lamp-9adf, 11
+/// couldn't say: each as `pai_skills::light_call` takes it (lamp-9adf, 11
 /// Nov 05:34: "dim the light a step at ten" written as a `relative` with
 /// `until` failed all three repairs on the check's own words).
 const LIGHT_PART: &str = ": relative = { dimmer = 1 }, for = \"10m\" takes only for, at most \
@@ -7150,13 +7150,10 @@ const ONE_KIND_PART: &str = ": one kind a [[do]] step: a light, a body and a say
                              of its own";
 
 /// What a repair is told after a light step whose colour isn't one the
-/// light has (`lamp_msgs::Light::COLOURS`, the list `lamp-skills`' check
+/// light has (`pai_msgs::Light::COLOURS`, the list `lamp-skills`' check
 /// holds it to).
 fn colour_part() -> String {
-    format!(
-        ": colour is one of {}",
-        lamp_msgs::Light::COLOURS.join(", ")
-    )
+    format!(": colour is one of {}", pai_msgs::Light::COLOURS.join(", "))
 }
 
 /// The most a step's hints come to ([`step_hint`]), so a repair's lines
@@ -7211,7 +7208,7 @@ fn step_hint(step: &toml::Value) -> String {
 }
 
 /// How to write a light step [`plainly`] couldn't say: a dim or a
-/// `relative` as `lamp_skills::light_call` takes it ([`LIGHT_PART`]), or
+/// `relative` as `pai_skills::light_call` takes it ([`LIGHT_PART`]), or
 /// a colour the light has ([`colour_part`]); else nothing more than its
 /// keys.
 fn light_hint(light: &toml::Value) -> String {
@@ -7222,7 +7219,7 @@ fn light_hint(light: &toml::Value) -> String {
         return LIGHT_PART.to_owned();
     }
     match light.get("colour").map(toml::Value::as_str) {
-        Some(Some(colour)) if lamp_msgs::Light::COLOURS.contains(&colour) => String::new(),
+        Some(Some(colour)) if pai_msgs::Light::COLOURS.contains(&colour) => String::new(),
         Some(_) => colour_part(),
         None => String::new(),
     }
@@ -7511,7 +7508,7 @@ fn said_plainly(table: &toml::Table, reads: bool, general: bool) -> Result<Strin
         return Err(Unsaid::cant(what));
     }
     // A face by whose it is: `lamp-skills`' trigger sees only that a face
-    // is in view (`lamp_msgs::Faces` carries no name), so starting on one
+    // is in view (`pai_msgs::Faces` carries no name), so starting on one
     // person is what the lamp can't do yet (#6066), said so.
     if let Some(trigger) = table.get("trigger").and_then(toml::Value::as_table)
         && trigger.get("topic").and_then(toml::Value::as_str) == Some(FACES_TOPIC)
@@ -7861,9 +7858,9 @@ fn manners_plainly(table: &toml::Table) -> Result<String, Unsaid> {
 /// field a made skill tests, the head tap's ([`TAP_TEST`], #10046), so the
 /// list and the tap the making model is told agree.
 const READABLE: [(&str, &[&str]); 9] = [
-    (lamp_msgs::VoiceState::TOPIC, &["state"]),
+    (pai_msgs::VoiceState::TOPIC, &["state"]),
     (
-        lamp_msgs::RoomPresence::TOPIC,
+        pai_msgs::RoomPresence::TOPIC,
         &["someone", "nobody_s", "by"],
     ),
     (FACES_TOPIC, &["faces"]),
@@ -8013,7 +8010,7 @@ fn unread(table: &toml::Table) -> Option<(String, String)> {
 }
 
 /// Whether the lamp has `topic` (#7357): one `lamp_msgs` declares
-/// ([`lamp_msgs::declaration_of`], or [`DECLARED_BESIDE`]), or
+/// ([`pai_msgs::declaration_of`], or [`DECLARED_BESIDE`]), or
 /// lamp-skills' own clock ([`CLOCK_TOPIC`]). Not only [`READABLE`]'s: a
 /// hand on the lamp (`body/hand`) is one it has, though no saying here
 /// knows it. Held to every topic `lamp_msgs` names by
@@ -8021,35 +8018,35 @@ fn unread(table: &toml::Table) -> Option<(String, String)> {
 fn lamp_has(topic: &str) -> bool {
     topic == CLOCK_TOPIC
         || DECLARED_BESIDE.contains(&topic)
-        || lamp_msgs::declaration_of(topic).is_some()
+        || pai_msgs::declaration_of(topic).is_some()
 }
 
 /// The topics `lamp_msgs` declares a type for that
-/// [`lamp_msgs::declaration_of`] doesn't list, each by its own `TOPIC`.
+/// [`pai_msgs::declaration_of`] doesn't list, each by its own `TOPIC`.
 const DECLARED_BESIDE: [&str; 14] = [
-    lamp_msgs::AirState::TOPIC,
-    lamp_msgs::MoodState::TOPIC,
-    lamp_msgs::RoomSound::TOPIC,
-    lamp_msgs::SuddenSound::TOPIC,
-    lamp_msgs::Addressed::TOPIC,
-    lamp_msgs::VoiceRemarked::TOPIC,
-    lamp_msgs::SpeakerCheckRequest::TOPIC,
-    lamp_msgs::SpeakerCheck::TOPIC,
-    lamp_msgs::SelfTest::TOPIC,
-    lamp_msgs::EngineInstallAsk::TOPIC,
-    lamp_msgs::UpdateStatus::TOPIC,
-    lamp_msgs::UpdateCheck::TOPIC,
-    lamp_msgs::NameHeard::STEP_TOPIC,
-    lamp_msgs::NameHeard::QUIET_TOPIC,
+    pai_msgs::AirState::TOPIC,
+    pai_msgs::MoodState::TOPIC,
+    pai_msgs::RoomSound::TOPIC,
+    pai_msgs::SuddenSound::TOPIC,
+    pai_msgs::Addressed::TOPIC,
+    pai_msgs::VoiceRemarked::TOPIC,
+    pai_msgs::SpeakerCheckRequest::TOPIC,
+    pai_msgs::SpeakerCheck::TOPIC,
+    pai_msgs::SelfTest::TOPIC,
+    pai_msgs::EngineInstallAsk::TOPIC,
+    pai_msgs::UpdateStatus::TOPIC,
+    pai_msgs::UpdateCheck::TOPIC,
+    pai_msgs::NameHeard::STEP_TOPIC,
+    pai_msgs::NameHeard::QUIET_TOPIC,
 ];
 
 /// How a repair of a read the lamp doesn't have begins ([`unread`]).
 const NOTHING_READS_HEAD: &str = "The lamp has nothing that reads that: ";
 
 /// A hand on the head's pads (`controls/pet`).
-const PET_TOPIC: &str = lamp_msgs::HeadPet::TOPIC;
+const PET_TOPIC: &str = pai_msgs::HeadPet::TOPIC;
 /// A touch on the lamp, a tap on its head among them (`controls/touch`).
-const TOUCH_TOPIC: &str = lamp_msgs::TouchEvent::TOPIC;
+const TOUCH_TOPIC: &str = pai_msgs::TouchEvent::TOPIC;
 /// The one test of [`TOUCH_TOPIC`] a made skill's trigger has (#10046): a
 /// head tap, the one touch lamp-controls says with `when_speaking =
 /// "attend"` (`TouchEngine`); the button's Stop tap says "stop" (it starts
@@ -8057,9 +8054,9 @@ const TOUCH_TOPIC: &str = lamp_msgs::TouchEvent::TOPIC;
 /// "stop" too.
 const TAP_TEST: (&str, &str) = ("when_speaking", "attend");
 /// The air at the desk.
-const AIR_TOPIC: &str = lamp_msgs::AirState::TOPIC;
+const AIR_TOPIC: &str = pai_msgs::AirState::TOPIC;
 /// What someone at the desk is doing, as the eyes see it.
-const ACTIVITY_TOPIC: &str = lamp_msgs::RoomActivity::TOPIC;
+const ACTIVITY_TOPIC: &str = pai_msgs::RoomActivity::TOPIC;
 
 /// What the lamp can't start a made skill on yet, by a real topic of the
 /// lamp's that no saying here knows, in plain words: "starting on words it
@@ -8185,7 +8182,7 @@ fn trigger_named(trigger: &toml::Table) -> String {
 /// ones `lamp-skills` knows that it says, or none.
 const WHEN_PART: &str = "when, which is \"appears\", \"present\" or left out";
 
-/// The `when`s `lamp-skills` knows on a trigger (`lamp_skills::When`):
+/// The `when`s `lamp-skills` knows on a trigger (`pai_skills::When`):
 /// any other is refused by its check.
 const KNOWN_WHENS: [&str; 3] = ["appears", "present", "changes"];
 
@@ -8255,7 +8252,7 @@ fn trigger_plainly(
     // `when = "appears"`: once each time it comes to hold, as
     // `rearm = "ends"` runs it, so said in the same words; and only with
     // it does `lamp-skills` count `absent_for`, the while it didn't hold
-    // before (`lamp_skills::Trigger::absent_for_us`).
+    // before (`pai_skills::Trigger::absent_for_us`).
     let appears = match trigger.get("when").map(toml::Value::as_str) {
         None | Some(Some("present")) => false,
         Some(Some("appears")) => true,
@@ -8460,13 +8457,13 @@ fn trigger_plainly(
 
 /// The least while a clock watch ([`clock_watch`]) runs again: 90 minutes,
 /// so a watch runs at most 16 times a day and stays under lamp-skills' cap
-/// of 20 task runs per skill in any 24 hours (`lamp_skills::task::PER_SKILL`,
+/// of 20 task runs per skill in any 24 hours (`pai_skills::task::PER_SKILL`,
 /// which this crate can't see; its floor is 72 minutes). A 15-minute watch
 /// would hand over its 20 in five hours and then stop for the day unsaid.
 pub const LEAST_WATCH_SECS: u64 = 90 * 60;
 
 /// lamp-skills' most task runs per skill in any 24 hours
-/// (`lamp_skills::task::PER_SKILL`), written here since lamp-skills depends
+/// (`pai_skills::task::PER_SKILL`), written here since lamp-skills depends
 /// on this crate; its own test holds [`LEAST_WATCH_SECS`] to the real one.
 #[cfg(test)]
 const TASK_RUNS_A_DAY: u64 = 20;
@@ -8542,7 +8539,7 @@ pub fn watch_raised_to_least(text: &str) -> Option<String> {
 /// own read of a model's block (`crate::make_no_cannot::told_once`, which
 /// keeps the `tell` for a clock watch alone). lamp-skills never reads this:
 /// it tells a watch once by the task's own `tell`
-/// (`lamp_skills::task::TaskStep::tell_once`, `watch_tells`, #8089).
+/// (`pai_skills::task::TaskStep::tell_once`, `watch_tells`, #8089).
 pub fn is_clock_watch(text: &str) -> bool {
     toml::from_str::<toml::Table>(text).is_ok_and(|table| {
         table
@@ -8650,7 +8647,7 @@ fn one_minute(during: &toml::Value) -> Option<String> {
 }
 
 /// The names a clock trigger's `days` takes, Monday first, as lamp-skills
-/// reads them (`lamp_skills::daily::Weekdays`, #6066), and each day said.
+/// reads them (`pai_skills::daily::Weekdays`, #6066), and each day said.
 const DAY_NAMES: [(&str, &str); 7] = [
     ("mon", "Monday"),
     ("tue", "Tuesday"),
@@ -8797,7 +8794,7 @@ pub const TRIGGER_MEANINGS: &str = concat!(
 /// The steps, `[ask]` and grants a made skill may have beyond the light,
 /// gesture, say and hum the brief names (#6066), for the making model's
 /// system prompt (`make_skill_local`): each one [`plainly`] says, a dim and
-/// a `relative` light as `lamp_skills::light_call` takes them (lamp-9adf,
+/// a `relative` light as `pai_skills::light_call` takes them (lamp-9adf,
 /// 11 Nov 05:34: "dim the light a step at ten" was written as a `relative`
 /// with `until`, and once with a `for` in words, and failed all three
 /// repairs); a gesture with no `for`, a getting up with no `for` or
@@ -8873,7 +8870,7 @@ fn note_plainly(step: &toml::Value) -> Option<String> {
 
 /// A read step (#5288) in plain words: the service, what it reads and what
 /// is said of it, as `lamp-skills` takes the step
-/// (`lamp_skills::service_read`). Any other shape is none, so unsaid.
+/// (`pai_skills::service_read`). Any other shape is none, so unsaid.
 fn read_plainly(step: &toml::Value) -> Option<String> {
     let step = step.as_table().filter(|step| step.len() == 1)?;
     let read = step.get("read")?.as_table()?;
@@ -8881,16 +8878,16 @@ fn read_plainly(step: &toml::Value) -> Option<String> {
     let (service, what) = (text("service")?, text("what")?);
     // A fixed read of a service with one: never a whole text or a
     // free-form read (Thirteen's P2 on #5303).
-    if lamp_services::spoken::skill_read_refused(service, what).is_some() {
+    if pai_services::spoken::skill_read_refused(service, what).is_some() {
         return None;
     }
     let events = service == "google_calendar" && what == "events";
     match (events, text("day")) {
         (true, Some(day @ ("today" | "tomorrow"))) if read.len() == 3 => {
-            Some(lamp_services::spoken::plainly(service, what, Some(day)))
+            Some(pai_services::spoken::plainly(service, what, Some(day)))
         }
         (false, None) if !read.contains_key("day") => {
-            Some(lamp_services::spoken::plainly(service, what, None))
+            Some(pai_services::spoken::plainly(service, what, None))
         }
         _ => None,
     }
@@ -8951,7 +8948,7 @@ fn write_reaches(content: &Value) -> Vec<String> {
     people.extend(addresses_of(content, "cc"));
     people.extend(addresses_of(content, "attendees"));
     if people.is_empty() {
-        let place = lamp_services::skill_writes::sent_to(content);
+        let place = pai_services::skill_writes::sent_to(content);
         if !place.is_empty() {
             people.push(place);
         }
@@ -8970,13 +8967,13 @@ fn and_list(items: &[String]) -> String {
 
 /// Said of every GitHub write before its yes, so the yes covers who may
 /// see it: the repository's visibility is read only at the approval
-/// (`lamp_services::skill_writes`), which says again "anyone can see" for
+/// (`pai_services::skill_writes`), which says again "anyone can see" for
 /// a public one.
 pub const SEEN_WITH_THE_REPO: &str = "anyone who can see that repo can see it";
 
 /// A write step (#6066) in plain words, whole: where it goes, every
 /// recipient, and every text quoted in full, as `lamp-skills` sends it
-/// (`lamp_skills::service_write`). None for a write the lamp can't send.
+/// (`pai_skills::service_write`). None for a write the lamp can't send.
 fn write_plainly(step: &toml::Value) -> Option<String> {
     let step = step.as_table().filter(|step| step.len() == 1)?;
     write_said(&write_content(step.get("write")?)?)
@@ -8986,7 +8983,7 @@ fn write_plainly(step: &toml::Value) -> Option<String> {
 /// words: what the lamp must have said whole before its yes is taken
 /// (`crate::skill_write_yes`, App Only's P1 on #6142).
 pub fn write_said(content: &Value) -> Option<String> {
-    lamp_services::skill_writes::check(content).ok()?;
+    pai_services::skill_writes::check(content).ok()?;
     let text = |key: &str| content.get(key).and_then(Value::as_str);
     let quoted = |key: &str| text(key).map(|text| format!("“{text}”"));
     let saying = quoted("text")
@@ -9241,7 +9238,7 @@ fn light_plainly(light: &toml::Table) -> Option<String> {
         if !only(&["dim", "until"]) {
             return None;
         }
-        // `lamp_skills::light_call`'s dim: 1 to 4 steps, with only
+        // `pai_skills::light_call`'s dim: 1 to 4 steps, with only
         // `until = "ends"` beside it.
         return match dim.as_integer()? {
             1 => Some(format!("dims the light a step{until}")),
@@ -9266,12 +9263,12 @@ fn light_plainly(light: &toml::Table) -> Option<String> {
         return None;
     }
     // A colour the light has and a level 1 to 5, as
-    // `lamp_skills::light_call` takes them (lamp-9adf, 11 Nov 10:01: a
+    // `pai_skills::light_call` takes them (lamp-9adf, 11 Nov 10:01: a
     // colour not in its list said here and refused by the check).
     let mut said = match light.get("colour") {
         Some(colour) => {
             let colour = colour.as_str()?;
-            lamp_msgs::Light::COLOURS.contains(&colour).then_some(())?;
+            pai_msgs::Light::COLOURS.contains(&colour).then_some(())?;
             format!("glows {colour}")
         }
         None => "turns the light".to_owned(),
@@ -9300,7 +9297,7 @@ fn light_plainly(light: &toml::Table) -> Option<String> {
 }
 
 /// A light step `relative` to the person's light (#6066) in plain words,
-/// only as `lamp_skills::light_call` takes it (lamp-9adf, 11 Nov 05:34: a
+/// only as `pai_skills::light_call` takes it (lamp-9adf, 11 Nov 05:34: a
 /// made "dim the light a step at ten" written with `until` passed here and
 /// failed the check three times): beside it only a `for` of at most
 /// [`RELATIVE_MOST_MS`], which it needs, and a breathe pattern with no
@@ -9347,7 +9344,7 @@ fn relative_plainly(light: &toml::Table, relative: &toml::Table) -> Option<Strin
             }
             if let Some(period) = pattern.get("period") {
                 let ms = u32::try_from(whole_ms(period.as_str()?)?).ok()?;
-                if !lamp_msgs::LightPattern::BREATHE_MS.contains(&ms) {
+                if !pai_msgs::LightPattern::BREATHE_MS.contains(&ms) {
                     return None;
                 }
             }
@@ -9370,11 +9367,11 @@ fn relative_plainly(light: &toml::Table, relative: &toml::Table) -> Option<Strin
     ))
 }
 
-/// The longest a `relative` light is held: `lamp_skills::light_call`'s
+/// The longest a `relative` light is held: `pai_skills::light_call`'s
 /// "a light's for is at most 10m".
 const RELATIVE_MOST_MS: u64 = 10 * 60 * 1_000;
 
-/// A skill's duration in whole milliseconds, as `lamp_skills::duration_us`
+/// A skill's duration in whole milliseconds, as `pai_skills::duration_us`
 /// reads it: a whole number of ms, s, m or h.
 fn whole_ms(text: &str) -> Option<u64> {
     let digits = text.trim_end_matches(|letter: char| letter.is_ascii_alphabetic());
@@ -9428,8 +9425,8 @@ fn body_plainly(body: &toml::Table) -> Option<String> {
 const MOOD_MOST_MS: u64 = 2 * 60 * 1_000;
 
 /// Each gesture a made skill may name, one a step, as the person hears it:
-/// the body's clips that `lamp_skills::gesture_known` takes (all of
-/// `lamp_body::clips::ALL` but `idle`, the body's own), said by what each
+/// the body's clips that `pai_skills::gesture_known` takes (all of
+/// `pai_body::clips::ALL` but `idle`, the body's own), said by what each
 /// does (docs/body.md's tables). A clip with no saying here is refused, so
 /// one added to the body is never played unsaid; a test holds every clip
 /// to one.
@@ -9457,10 +9454,10 @@ const GESTURES: [(&str, &str); 20] = [
 ];
 
 /// A gesture as the person hears it, if a made skill may name it: one of
-/// the body's clips but `idle` (`lamp_skills::gesture_known`, which this
+/// the body's clips but `idle` (`pai_skills::gesture_known`, which this
 /// crate can't call: lamp-skills depends on it), with a saying.
 fn gesture_said(name: &str) -> Option<&'static str> {
-    if name == "idle" || lamp_body::clips::named(name).is_none() {
+    if name == "idle" || pai_body::clips::named(name).is_none() {
         return None;
     }
     GESTURES
@@ -9511,7 +9508,7 @@ fn one(unit: &str) -> &'static str {
 
 /// Who asked for a made skill, written on its card as `made_by: <key>`
 /// beside `made: here` ([`MADE_BY`]), so `lamp-skills` counts its runs by
-/// maker from the card alone (`lamp_skills::usage`, the opt-in health
+/// maker from the card alone (`pai_skills::usage`, the opt-in health
 /// report). An enum only: never a person's name or a word of the ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Maker {
@@ -9556,7 +9553,7 @@ fn card(text: &str, description: &str, maker: Maker) -> Result<(String, String),
 /// The front matter line, after `made_by`, of a made skill whose request
 /// asked for limits ([`limits_asked`]): with [`LOOSE_ENVIRONMENT`] on,
 /// `lamp-skills` never ignores the lamp's default limits on it as it
-/// loads, since the person asked for them (`lamp_skills::made_by_ask`).
+/// loads, since the person asked for them (`pai_skills::made_by_ask`).
 pub const LIMITS_ASKED: &str = "limits: asked";
 
 /// [`card`], with [`LIMITS_ASKED`] after its maker when the request asked
@@ -9657,7 +9654,7 @@ pub const MOST_WHEN_CHARS: usize = 200;
 pub const MOST_INSTRUCTIONS_CHARS: usize = 2_000;
 /// The most bytes of a written skill's call answer, `{"next": NOTE}` as
 /// JSON ([`Written::note`]): what the link carries back to the model
-/// (`lamp_gemini::MAX_TOOL_JSON_BYTES`, 4,096, less the 16
+/// (`pai_gemini::MAX_TOOL_JSON_BYTES`, 4,096, less the 16
 /// `tools::sendable` keeps), with room for the note `use_skill` adds, as
 /// lamp-skills' `knowledge::TOLD_MOST_BYTES`. Past it every call would be
 /// answered `unavailable` (Heron's P2 on #7977), so it is refused when
@@ -9815,7 +9812,7 @@ pub struct Said {
     /// When the voice uses it, in the person's words: "when they say
     /// they're busy or in a meeting".
     pub when: String,
-    /// Its colour, one of [`lamp_msgs::Light::COLOURS`].
+    /// Its colour, one of [`pai_msgs::Light::COLOURS`].
     pub colour: String,
     /// Its level, 1 to 5, only when asked.
     pub level: Option<u8>,
@@ -10017,7 +10014,7 @@ fn said_asked(text: &str) -> Result<Option<Said>, Refused> {
     let colour = light
         .get("colour")
         .and_then(toml::Value::as_str)
-        .filter(|colour| lamp_msgs::Light::COLOURS.contains(colour))
+        .filter(|colour| pai_msgs::Light::COLOURS.contains(colour))
         .ok_or_else(|| refused(&colour_part()))?;
     let level = match light.get("level") {
         None => None,
@@ -10076,7 +10073,7 @@ fn said_of(table: &toml::Table) -> Option<String> {
     let colour_ok = light
         .get("colour")
         .and_then(toml::Value::as_str)
-        .is_some_and(|colour| lamp_msgs::Light::COLOURS.contains(&colour));
+        .is_some_and(|colour| pai_msgs::Light::COLOURS.contains(&colour));
     let level_ok = light.get("level").is_none_or(|level| {
         level
             .as_integer()
@@ -12134,9 +12131,9 @@ fn says_what_changes(say: &toml::Value) -> bool {
 /// quiet the lamp gets quiet, so a `controls/gesture` skill runs only from
 /// a pet.
 const HAND_TOPICS: [&str; 3] = [
-    lamp_msgs::TouchEvent::TOPIC,
-    lamp_msgs::HeadPet::TOPIC,
-    lamp_msgs::ControlGesture::TOPIC,
+    pai_msgs::TouchEvent::TOPIC,
+    pai_msgs::HeadPet::TOPIC,
+    pai_msgs::ControlGesture::TOPIC,
 ];
 
 /// Whether a skill's `trigger` (one `[trigger]` or several `[[trigger]]`)
@@ -14503,7 +14500,7 @@ light = { dim = 1 }
     /// first, in the catalog's order.
     #[test]
     fn the_service_grant_codes_are_the_catalogs() {
-        let codes: Vec<&str> = lamp_services::catalog::SERVICES
+        let codes: Vec<&str> = pai_services::catalog::SERVICES
             .iter()
             .map(|service| service.code)
             .collect();
@@ -15111,9 +15108,7 @@ say = { text = "Welcome back!" }
         // Within both routes' wires (Heron's P3 on #7977): the say service's
         // 900, and a live written turn's 1,024 with a made say's frame.
         assert!(most <= crate::say::MOST_WORDS_BYTES);
-        assert!(
-            crate::say::made_turn(&"a".repeat(most)).len() <= lamp_gemini::wire::MAX_NOTE_BYTES
-        );
+        assert!(crate::say::made_turn(&"a".repeat(most)).len() <= pai_gemini::wire::MAX_NOTE_BYTES);
         assert!(most >= 700, "{most}");
     }
 
@@ -16243,13 +16238,13 @@ light = { colour = "green", level = 3, for = "20s" }
         for (topic, _) in READABLE {
             assert!(lamp_has(topic), "{topic}");
         }
-        assert!(lamp_has(lamp_msgs::Hand::TOPIC));
+        assert!(lamp_has(pai_msgs::Hand::TOPIC));
         assert!(!lamp_has("phone/battery"));
     }
 
     /// #8079: a clock watch every [`LEAST_WATCH_SECS`] runs fewer times a
     /// day than lamp-skills' task runs per skill ([`TASK_RUNS_A_DAY`],
-    /// `lamp_skills::task::PER_SKILL`), so it never stops for the day; one
+    /// `pai_skills::task::PER_SKILL`), so it never stops for the day; one
     /// more often than that is no watch.
     #[test]
     fn a_clock_watch_fits_the_task_runs_a_day() {
@@ -16375,7 +16370,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// #7357: every topic `lamp_msgs` names (each `TOPIC` const and
     /// `TOPICS` list in its source, a census of the declarations) is one
     /// the lamp has ([`lamp_has`]): a topic declared and left out of
-    /// [`lamp_msgs::declaration_of`] fails here until it is named.
+    /// [`pai_msgs::declaration_of`] fails here until it is named.
     #[test]
     fn every_topic_lamp_msgs_names_is_one_the_lamp_has() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../msgs/src");
@@ -16428,34 +16423,34 @@ light = { colour = "green", level = 3, for = "20s" }
         let json = |value: Result<serde_json::Value, _>| value.unwrap();
         let messages: [(&str, serde_json::Value); 7] = [
             (
-                lamp_msgs::VoiceState::TOPIC,
-                json(serde_json::to_value(lamp_msgs::VoiceState {
-                    state: lamp_msgs::Voice::Resting,
+                pai_msgs::VoiceState::TOPIC,
+                json(serde_json::to_value(pai_msgs::VoiceState {
+                    state: pai_msgs::Voice::Resting,
                 })),
             ),
             (
-                lamp_msgs::RoomPresence::TOPIC,
-                json(serde_json::to_value(lamp_msgs::RoomPresence {
+                pai_msgs::RoomPresence::TOPIC,
+                json(serde_json::to_value(pai_msgs::RoomPresence {
                     someone: true,
                     nobody_s: 0,
-                    by: Some(lamp_msgs::SeenBy::Face),
+                    by: Some(pai_msgs::SeenBy::Face),
                 })),
             ),
             (
-                lamp_msgs::Faces::TOPIC,
-                json(serde_json::to_value(lamp_msgs::Faces { faces: Vec::new() })),
+                pai_msgs::Faces::TOPIC,
+                json(serde_json::to_value(pai_msgs::Faces { faces: Vec::new() })),
             ),
             (
-                lamp_msgs::StoodUp::TOPIC,
-                json(serde_json::to_value(lamp_msgs::StoodUp {
+                pai_msgs::StoodUp::TOPIC,
+                json(serde_json::to_value(pai_msgs::StoodUp {
                     sitting_s: 60,
-                    side: Some(lamp_msgs::Side::Left),
+                    side: Some(pai_msgs::Side::Left),
                 })),
             ),
             (
-                lamp_msgs::HeadPet::TOPIC,
-                json(serde_json::to_value(lamp_msgs::HeadPet {
-                    stamp: lamp_msgs::ClockStamp {
+                pai_msgs::HeadPet::TOPIC,
+                json(serde_json::to_value(pai_msgs::HeadPet {
+                    stamp: pai_msgs::ClockStamp {
                         clock_id: "c".into(),
                         at_us: 1,
                         sequence: 1,
@@ -16474,8 +16469,8 @@ light = { colour = "green", level = 3, for = "20s" }
                 })),
             ),
             (
-                lamp_msgs::AirState::TOPIC,
-                json(serde_json::to_value(lamp_msgs::AirState {
+                pai_msgs::AirState::TOPIC,
+                json(serde_json::to_value(pai_msgs::AirState {
                     pm1_0: None,
                     pm2_5: None,
                     pm4_0: None,
@@ -16483,13 +16478,13 @@ light = { colour = "green", level = 3, for = "20s" }
                     humidity: None,
                     temperature: Some(28.0),
                     co2_ppm: None,
-                    feel: lamp_msgs::AirFeel::Unknown,
+                    feel: pai_msgs::AirFeel::Unknown,
                 })),
             ),
             (
-                lamp_msgs::RoomActivity::TOPIC,
-                json(serde_json::to_value(lamp_msgs::RoomActivity {
-                    state: lamp_msgs::Activity::Away,
+                pai_msgs::RoomActivity::TOPIC,
+                json(serde_json::to_value(pai_msgs::RoomActivity {
+                    state: pai_msgs::Activity::Away,
                     for_s: 0,
                     sitting_s: 0,
                     baseline: false,
@@ -17238,7 +17233,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// a table of clips is refused.
     #[test]
     fn every_gesture_of_the_body_is_said_and_no_other() {
-        let clips: Vec<&str> = lamp_body::clips::ALL
+        let clips: Vec<&str> = pai_body::clips::ALL
             .iter()
             .map(|clip| clip.name)
             .filter(|name| *name != "idle")
@@ -17784,8 +17779,8 @@ light = { colour = "green", level = 3, for = "20s" }
         // The field and its value are the message's own, as serialized, for
         // a head tap only.
         let touch = |source, gesture, speaking| {
-            serde_json::to_value(lamp_msgs::TouchEvent {
-                stamp: lamp_msgs::ClockStamp {
+            serde_json::to_value(pai_msgs::TouchEvent {
+                stamp: pai_msgs::ClockStamp {
                     clock_id: "c".into(),
                     at_us: 1,
                     sequence: 1,
@@ -17798,8 +17793,8 @@ light = { colour = "green", level = 3, for = "20s" }
                 contact_id: 1,
                 gesture,
                 when_speaking: speaking,
-                when_quiet: lamp_msgs::TouchIntent::Attend,
-                when_asleep: Some(lamp_msgs::TouchIntent::Wake),
+                when_quiet: pai_msgs::TouchIntent::Attend,
+                when_asleep: Some(pai_msgs::TouchIntent::Wake),
                 began_us: 1,
                 observed_us: 1,
                 released_us: Some(1),
@@ -17813,15 +17808,15 @@ light = { colour = "green", level = 3, for = "20s" }
             .unwrap()
         };
         let head_tap = touch(
-            lamp_msgs::TouchSource::Head,
-            lamp_msgs::TouchGesture::Tap,
-            lamp_msgs::TouchIntent::Attend,
+            pai_msgs::TouchSource::Head,
+            pai_msgs::TouchGesture::Tap,
+            pai_msgs::TouchIntent::Attend,
         );
         assert_eq!(head_tap[TAP_TEST.0], TAP_TEST.1);
         let stop_press = touch(
-            lamp_msgs::TouchSource::Primary,
-            lamp_msgs::TouchGesture::Tap,
-            lamp_msgs::TouchIntent::Stop,
+            pai_msgs::TouchSource::Primary,
+            pai_msgs::TouchGesture::Tap,
+            pai_msgs::TouchIntent::Stop,
         );
         assert_ne!(stop_press[TAP_TEST.0], TAP_TEST.1);
     }
@@ -18783,7 +18778,7 @@ light = { colour = "green", level = 3, for = "20s" }
     #[test]
     fn a_said_start_is_offered_through_use_skill_with_its_when_line() {
         let said = said_asked(BUSY).unwrap().unwrap();
-        let tool = lamp_gemini::Tool {
+        let tool = pai_gemini::Tool {
             name: "written_busy".into(),
             description: said.description(),
             parameters: None,
@@ -19243,7 +19238,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// lamp-9adf, 11 Nov 05:34: "every night at ten, dim the light a step"
     /// was written as a `relative` with `until`, which `plainly` said and
     /// `lamp-skills` refused three times with its own words. A dim or a
-    /// `relative` light is now said only as `lamp_skills::light_call` takes
+    /// `relative` light is now said only as `pai_skills::light_call` takes
     /// it, and refused otherwise with a plain hint for the repair.
     #[test]
     fn a_dim_step_is_said_only_as_lamp_skills_takes_it() {

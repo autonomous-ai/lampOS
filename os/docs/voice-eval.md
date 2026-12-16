@@ -24,8 +24,8 @@ VAD, `CueSink`, trace vocabulary) and `lamp-ipc` (clock).
 ## One command per suite
 
 ```sh
-cargo run -p lamp-voice-eval -- fake-run --out NEW_DIR          # offline, every scenario
-cargo run -p lamp-voice-eval -- physical-run --config FILE --cache .cache/acoustic --manifest M... --out NEW_DIR [--execute]
+cargo run -p pai-voice-eval -- fake-run --out NEW_DIR          # offline, every scenario
+cargo run -p pai-voice-eval -- physical-run --config FILE --cache .cache/acoustic --manifest M... --out NEW_DIR [--execute]
 ```
 
 Both first run the evaluator self-test, then every selected attempt, and write
@@ -497,15 +497,15 @@ attempt with room audio but no annotation, which must stay unmeasured).
 From `os/`:
 
 ```sh
-cargo run -p lamp-voice-eval -- validate | list | self-test
-cargo run -p lamp-voice-eval -- fake-run --out NEW_DIR [--profile v2-directed-current|v2-echo-leak-h4|v2-echo-loop] [--scenario ID]... [--repetitions N] [--seed N] [--attempt-seed N]
-cargo run -p lamp-voice-eval -- fake-run --out NEW_DIR --cache .cache/acoustic --manifest .cache/render-first.json   # fake_signal
-cargo run -p lamp-voice-eval -- evaluate RUN_DIR [--annotations FILE]
-cargo run -p lamp-voice-eval -- import-trace --events artifacts/.../events.jsonl --scenario fixed-reply-echo-only --out NEW_DIR [--turn greet=1] [--source loudspeaker_synthetic|direct_human] [--room-metadata room/metadata.json]
-cargo run -p lamp-voice-eval -- import-trace --events target/runtime/events.jsonl --scenario quick-chat --out NEW_DIR --source loudspeaker_synthetic --room-receipt acoustic/lamp-52e6-capture-receipt.json --room-input voice --room-independent
-cargo run -p lamp-voice-eval -- annotation-template RUN_DIR NEW_FILE.json
-cargo run -p lamp-voice-eval -- assets --cache .cache/acoustic --manifest MANIFEST...
-cargo run -p lamp-voice-eval -- render-stimuli .cache/acoustic NEW_REPORT.json   # macOS; renders only missing objects
+cargo run -p pai-voice-eval -- validate | list | self-test
+cargo run -p pai-voice-eval -- fake-run --out NEW_DIR [--profile v2-directed-current|v2-echo-leak-h4|v2-echo-loop] [--scenario ID]... [--repetitions N] [--seed N] [--attempt-seed N]
+cargo run -p pai-voice-eval -- fake-run --out NEW_DIR --cache .cache/acoustic --manifest .cache/render-first.json   # fake_signal
+cargo run -p pai-voice-eval -- evaluate RUN_DIR [--annotations FILE]
+cargo run -p pai-voice-eval -- import-trace --events artifacts/.../events.jsonl --scenario fixed-reply-echo-only --out NEW_DIR [--turn greet=1] [--source loudspeaker_synthetic|direct_human] [--room-metadata room/metadata.json]
+cargo run -p pai-voice-eval -- import-trace --events target/runtime/events.jsonl --scenario quick-chat --out NEW_DIR --source loudspeaker_synthetic --room-receipt acoustic/lamp-52e6-capture-receipt.json --room-input voice --room-independent
+cargo run -p pai-voice-eval -- annotation-template RUN_DIR NEW_FILE.json
+cargo run -p pai-voice-eval -- assets --cache .cache/acoustic --manifest MANIFEST...
+cargo run -p pai-voice-eval -- render-stimuli .cache/acoustic NEW_REPORT.json   # macOS; renders only missing objects
 ```
 
 Every failed attempt carries a reproduction command; fake attempts reproduce
@@ -514,7 +514,7 @@ exactly with `--attempt-seed`.
 ## Gaps in unfinished replies: `answer-gaps` (#2602)
 
 ```sh
-cargo run -p lamp-voice-eval -- answer-gaps /path/to/events.jsonl /path/to/other.timing.jsonl [--json]
+cargo run -p pai-voice-eval -- answer-gaps /path/to/events.jsonl /path/to/other.timing.jsonl [--json]
 ```
 
 Reads each exact JSONL file independently, including timing-only exports. The
@@ -896,7 +896,7 @@ motors or open SSH by itself; `lamp-voice` still refuses to run while legacy
 owners are active, and such an attempt is retained as failed.
 
 1. Build natively on the Lamp with the pinned toolchain:
-   `cargo build --locked --offline --release -p lamp-voice-eval -p lamp-voice`.
+   `cargo build --locked --offline --release -p pai-voice-eval -p pai-voice`.
 2. Render the twelve new utterances once on the Mac that holds the existing
    cache, then check that `assets` resolves every scene to be run.
 3. Write a private config (no credentials; it reuses the authorized SSH setup):
@@ -933,7 +933,7 @@ owners are active, and such an attempt is retained as failed.
    example the C-Media ambient input). Omit `ring_channel_ceiling` to run
    without the ring worker.
 4. Dry run (the default) prints which attempts would run or be withheld:
-   `cargo run --release -p lamp-voice-eval -- physical-run --config FILE --cache .cache/acoustic --manifest M... --out NEW_DIR --scenario fixed-reply-echo-only`
+   `cargo run --release -p pai-voice-eval -- physical-run --config FILE --cache .cache/acoustic --manifest M... --out NEW_DIR --scenario fixed-reply-echo-only`
 5. Add `--execute` for the authorized run. Each attempt starts one finite
    `lamp-session` (fresh private work directory, cue socket, `lamp-voice`, hard
    kill at `seconds + allowance`), maps clocks by ping/pong during the session,

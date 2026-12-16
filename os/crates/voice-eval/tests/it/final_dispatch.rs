@@ -6,7 +6,7 @@ use crate::common;
 #[path = "common/final_drain_clock.rs"]
 mod final_drain_clock;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     events::EventKind,
     physical::{
         mac::{LampMode, PhysicalBackend, PhysicalConfig, Player},
@@ -39,7 +39,7 @@ impl Player for Recording {
         _timing: &SceneTiming,
         _report_directory: &Path,
         _cancel_file: &Path,
-    ) -> lamp_voice_eval::Result<JoinHandle<Value>> {
+    ) -> pai_voice_eval::Result<JoinHandle<Value>> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(thread::spawn(
             || json!({"valid": true, "status": "recorded_only"}),
@@ -163,7 +163,7 @@ impl Rig {
 
     fn begin(&self, backend: &mut PhysicalBackend<'_>) {
         let run = self.dir.join("run");
-        lamp_voice_eval::ledger::create_run_directory(&run).unwrap();
+        pai_voice_eval::ledger::create_run_directory(&run).unwrap();
         let scenario = self.plan.scenario(SCENARIO).unwrap();
         let context = AttemptContext {
             attempt_id: "a0".into(),
@@ -391,7 +391,7 @@ fn the_first_terminal_cause_wins_and_a_provider_failure_stays_provider_unavailab
     assert_withheld(&rig, &injection, "provider_failed");
     assert_eq!(
         injection.withheld.map(|w| w.status()),
-        Some(lamp_voice_eval::record::StepStatus::ProviderUnavailable)
+        Some(pai_voice_eval::record::StepStatus::ProviderUnavailable)
     );
 }
 

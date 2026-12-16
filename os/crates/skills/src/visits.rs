@@ -4,10 +4,10 @@
 //! never a picture, a face or who anyone was, as `room/presence` carries
 //! none (`docs/presence.md`). What showed someone is kept as one yes or no
 //! a spell: whether a face did, or only a voice (`by`, #1771).
-use lamp_msgs::{RoomPresence, SeenBy};
+use pai_msgs::{RoomPresence, SeenBy};
 // A value is filled in one pass, never read as a slot, as the voice fills
 // its skills' words (#940).
-use lamp_voice::skill_words::fill;
+use pai_voice::skill_words::fill;
 use serde::Deserialize;
 use std::collections::VecDeque;
 
@@ -367,7 +367,7 @@ mod tests {
     /// Who was here's own words, as a lamp loads them.
     fn own_words() -> Words {
         let dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/who-was-here");
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/who-was-here");
         let history = crate::load(&dir)
             .expect("who was here loads")
             .history

@@ -2,7 +2,7 @@
 //! development, #9157).
 //!
 //! A read (`try_frame`: dequeue, copy, queue again) has
-//! `lamp_camera::READ_BUDGET_US` (10 ms) from its ask, and one that runs past
+//! `pai_camera::READ_BUDGET_US` (10 ms) from its ask, and one that runs past
 //! it fails the camera, which is closed and opened again after
 //! `reopen::RETRY`: about 5 s with no looks. The eyes run at `Nice=10`, and
 //! lamp-voice's threads at real-time round-robin priority 20 (its unit's

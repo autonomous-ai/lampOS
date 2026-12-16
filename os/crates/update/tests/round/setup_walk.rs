@@ -2,7 +2,7 @@
 //! most eight rounds on a lamp (#3689, crate::walk): the ten 7071 lamps
 //! update within the hour of their setup, during their first walk.
 use super::*;
-use lamp_update::walk;
+use pai_update::walk;
 
 /// A 7071 walk two steps in, as its voice keeps it.
 const TWO_STEPS_IN: &str = r#"{"steps":{"where_you_sit":{"outcome":"done","at_unix_s":1761450000},"who_you_are":{"outcome":"done","at_unix_s":1761450010}},"privacy_invitation_tries":0,"privacy_discard_pending":false}"#;
@@ -23,7 +23,7 @@ fn set_up(lamp: &Lamp) {
 
 /// Every step with an outcome, `later` among them as a newer voice keeps it.
 fn walked() -> String {
-    let steps: Vec<String> = lamp_msgs::ONBOARDING_STEPS
+    let steps: Vec<String> = pai_msgs::ONBOARDING_STEPS
         .iter()
         .map(|step| format!(r#""{step}":{{"outcome":"later","at_unix_s":1}}"#))
         .collect();
@@ -225,13 +225,13 @@ fn the_walks_end_is_its_done_line_once_it_is_not_under_way() {
 #[test]
 fn the_first_update_owed_is_not_held_by_the_walk() {
     let first = |at_unix_ms: u64| format!(r#"{{"at_unix_ms":{at_unix_ms}}}"#);
-    let now = lamp_update::records::unix_ms();
+    let now = pai_update::records::unix_ms();
 
     let mut off = Lamp::new();
     build_two(&mut off);
     set_up(&off);
     put(&off, walk::PROGRESS, TWO_STEPS_IN);
-    put(&off, lamp_msgs::FIRST_UPDATE_FILE, &first(now));
+    put(&off, pai_msgs::FIRST_UPDATE_FILE, &first(now));
     assert_eq!(off.round(), held(1));
 
     let mut on = Lamp::new();
@@ -239,11 +239,11 @@ fn the_first_update_owed_is_not_held_by_the_walk() {
     set_up(&on);
     on.config.first_update = true;
     put(&on, walk::PROGRESS, NOT_BEGUN);
-    put(&on, lamp_msgs::FIRST_UPDATE_FILE, &first(now));
+    put(&on, pai_msgs::FIRST_UPDATE_FILE, &first(now));
     assert_eq!(on.round(), Outcome::Switched(2));
     assert!(!on.exists("/var/lib/lampos-update/walk-held"));
     // The round leaves the file to `serve` (crate::first_update).
-    assert!(on.exists(lamp_msgs::FIRST_UPDATE_FILE));
+    assert!(on.exists(pai_msgs::FIRST_UPDATE_FILE));
 
     // A walk begun at the switch's wait: held, the lamp never switched
     // mid-walk.
@@ -251,7 +251,7 @@ fn the_first_update_owed_is_not_held_by_the_walk() {
     build_two(&mut waited);
     set_up(&waited);
     waited.config.first_update = true;
-    put(&waited, lamp_msgs::FIRST_UPDATE_FILE, &first(now));
+    put(&waited, pai_msgs::FIRST_UPDATE_FILE, &first(now));
     let progress = waited.root.join(walk::PROGRESS.trim_start_matches('/'));
     waited.channel.on_fetch = Some((progress, TWO_STEPS_IN.to_owned()));
     assert_eq!(waited.round(), held(1));
@@ -264,8 +264,8 @@ fn the_first_update_owed_is_not_held_by_the_walk() {
     put(&stale, walk::PROGRESS, TWO_STEPS_IN);
     put(
         &stale,
-        lamp_msgs::FIRST_UPDATE_FILE,
-        &first(now - lamp_msgs::FIRST_UPDATE_WITHIN_MS),
+        pai_msgs::FIRST_UPDATE_FILE,
+        &first(now - pai_msgs::FIRST_UPDATE_WITHIN_MS),
     );
     assert_eq!(stale.round(), held(1));
 }
@@ -276,7 +276,7 @@ fn the_first_update_owed_is_not_held_by_the_walk() {
 #[test]
 fn the_first_update_owed_switches_without_a_quiet_moment() {
     let first = |at_unix_ms: u64| format!(r#"{{"at_unix_ms":{at_unix_ms}}}"#);
-    let now = lamp_update::records::unix_ms();
+    let now = pai_update::records::unix_ms();
     let lamp = |on: bool| {
         let mut lamp = Lamp::new();
         build_two(&mut lamp);
@@ -284,7 +284,7 @@ fn the_first_update_owed_switches_without_a_quiet_moment() {
         lamp.config.first_update = on;
         lamp.config.quiet_wait = std::time::Duration::from_secs(120);
         lamp.talking = Some(Box::new(|_| true));
-        put(&lamp, lamp_msgs::FIRST_UPDATE_FILE, &first(now));
+        put(&lamp, pai_msgs::FIRST_UPDATE_FILE, &first(now));
         lamp
     };
     let mut off = lamp(false);
@@ -300,18 +300,18 @@ fn the_first_update_owed_switches_without_a_quiet_moment() {
 /// once let go it waits for its quiet moment.
 #[test]
 fn a_first_update_owed_after_the_walk_began_keeps_every_rule_of_a_round() {
-    let first = format!(r#"{{"at_unix_ms":{}}}"#, lamp_update::records::unix_ms());
+    let first = format!(r#"{{"at_unix_ms":{}}}"#, pai_update::records::unix_ms());
     let mut lamp = Lamp::new();
     build_two(&mut lamp);
     set_up(&lamp);
     lamp.config.first_update = true;
     lamp.config.quiet_wait = std::time::Duration::from_secs(120);
     lamp.talking = Some(Box::new(|_| true));
-    put(&lamp, lamp_msgs::FIRST_UPDATE_FILE, &first);
+    put(&lamp, pai_msgs::FIRST_UPDATE_FILE, &first);
     put(&lamp, walk::PROGRESS, TWO_STEPS_IN);
-    assert!(lamp_update::first_update::owed(
+    assert!(pai_update::first_update::owed(
         &lamp.config,
-        lamp_update::records::unix_ms()
+        pai_update::records::unix_ms()
     ));
     assert!(walk::begun(&lamp.config));
     assert_eq!(lamp.round(), held(1), "{:?}", lamp.said);

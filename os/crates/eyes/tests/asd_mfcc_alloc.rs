@@ -1,4 +1,4 @@
-//! The eyes' own MFCCs for Light-ASD (`lamp_eyes::asd::mfcc`) allocate
+//! The eyes' own MFCCs for Light-ASD (`pai_eyes::asd::mfcc`) allocate
 //! nothing per block once their buffers have grown: every allocation this
 //! test's thread makes is counted while 10 s of 20 ms blocks go through
 //! `Filler` into a read's ring.
@@ -7,7 +7,7 @@
 //! binary.
 #![allow(unsafe_code)]
 
-use lamp_eyes::asd::{
+use pai_eyes::asd::{
     Counts, Sound,
     mfcc::{Filler, Target},
 };

@@ -5,7 +5,7 @@
 //! shows an epoch; its recall says "3 days ago, Saturday 31 October"
 //! (`remember.rs` `when_said`). These helpers copy that wording.
 use crate::{Result, invalid};
-use lamp_memory::store::LocalTime;
+use pai_memory::store::LocalTime;
 use serde_json::{Value, json};
 
 const DAYS: [&str; 7] = [

@@ -271,7 +271,7 @@ false alarms on real traces, Feelings (#3691), which awaits its movement trial, 
 (#9608), since the air sensor sits in the lamp's warm base and reads its
 heat ([air.md](air.md)). Dusty air is on since #9608, with V1's numbers. Install
 and a round's bundle write `enabled = false` (`install::OFF_LINE`) above
-each one's own `skill.toml`, so the folder in `os/skills/`, and a lamp
+each one's own `skill.toml`, so the folder in `skills/`, and a lamp
 run from it, keeps its own default and its cases; each adds no trigger and
 no function, and a trial turns one on on the lamp itself. Each
 folder is installed whole but for its `tests/`. The voice's own paths still
@@ -306,7 +306,7 @@ product since #2791's product half) but whose two functions with its marks'
 would take a Live session past its 32, and its marks, called only after its look; the
 other installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
-fails on a folder in `os/skills/` that is in neither list. With them a
+fails on a folder in `skills/` that is in neither list. With them a
 product lamp has 52 functions of its own: the voice's own 34 (with
 `LAMP_DESK_TIME=on`'s `desk_time` since #7694, and
 `make_skill`'s `change_skill` beside it since #8008, and
@@ -330,7 +330,7 @@ request leaves out the search's `fetch_page`, then `the_time` (asked only
 for elsewhere), then the skills' functions that are not a core skill's,
 the last first, then `web_search`; a Live session only the skills'
 not a core skill's. Core skills say theirs in the skills' tools file's
-`core` list (`lamp_skills::tools_file`). A Live
+`core` list (`pai_skills::tools_file`). A Live
 session (a per-lamp drop-in, not the product's route) is cut to 32, and its
 error line names `reports_state`; `reports_stop` and `dance` stay
 (`with_reports_on_dance_stays_at_the_bound`). The built-in
@@ -576,7 +576,7 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
 - **The clock** (#811): a lamp has no battery clock, so after a boot its
   wall clock is its last saved time until chrony sets it, 30 to 70 s later.
   Every part that acts on the time of day trusts it only once the kernel
-  says it is set (`lamp_ipc::clock_synced`): the schedule with
+  says it is set (`pai_ipc::clock_synced`): the schedule with
   `--kernel-clock` (not `--trust-clock`), so nothing calendar-timed is made
   or falls due before; Expression with `--kernel-clock`, so no night by a
   wrong clock; the voice with `LAMP_KERNEL_CLOCK=on`, so it says it does not
@@ -1541,7 +1541,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        path, which must have the same SHA-256 (and size); a file with no
        such copy fails the run. It then updates `product.rs` and this
        section's version and date,
-       runs `cargo test -p lamp-update --lib harness_install`, and installs
+       runs `cargo test -p pai-update --lib harness_install`, and installs
        that pin in an ARM64 container from the copies on `127.0.0.1`
        (`harness version` says the new version, `harness --help` runs). It
        then pushes the branch and opens one PR onto lamp-voice with a token
@@ -1685,7 +1685,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        Harness older than it (a self-updated one is left).
    - **Said to the app:** `harness-install.json` in the records,
      `{"install", "revision", "at_unix_ms", "version"?, "pinned"?,
-     "error"?, "from_version"?, "message"}` (`lamp_msgs::HarnessInstall`), on
+     "error"?, "from_version"?, "message"}` (`pai_msgs::HarnessInstall`), on
      `update/status` as `harness` and in lamp-cloud's `update.status`
      (`docs/cloud.md`). `install` is `absent` (switch on, not tried yet),
      `installing`, `installed` or `failed`; `error` a fixed code
@@ -2039,7 +2039,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **lamp-control's socket for a skill's run** (#6306, on every lamp).
      A skill's run under Hermes is told
      `LAMP_CONTROL_SOCKET=/run/lampos-control/control.sock`
-     (`lamp_tasks::skill_task::CONTROL_SOCKET`), which the empty `/run`
+     (`pai_tasks::skill_task::CONTROL_SOCKET`), which the empty `/run`
      would hide. The namespace script is written with these lines too
      (`hermes_install::ns_text(_, true)`, `TASKS_EDITS`, each found once in
      the script with the skills switch on or off):
@@ -2201,7 +2201,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **A voice make gets a fresh home, and nothing of Hermes's lasting
      one** (#6643, the first builder's 19:14 ruling and the HOLDs of 12 Nov
      19:58 and 20:0x; on every lamp too). lamp-tasks starts a
-     make's run (`lamp_tasks::skill_make`, docs/tasks.md) with
+     make's run (`pai_tasks::skill_make`, docs/tasks.md) with
      `LAMP_NS_HOME` naming the make's own new home,
      `/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-<run id>/home`.
      The wrapper takes it only for that path, never with `..`
@@ -2754,8 +2754,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      own, as the install's `--version` does, with a stand-in
      `LAMP_HERMES_TOKEN` (the check reads the file and calls no provider).
      Only status 0 renames it into place
-     (`lamp_checked_replace::replace_checked`), the state folder's lock
-     (`lamp_checked_replace::hold`, a `flock` on the folder, at most 90 s,
+     (`pai_checked_replace::replace_checked`), the state folder's lock
+     (`pai_checked_replace::hold`, a `flock` on the folder, at most 90 s,
      shared with lamp-tasks' and the reset's writes, docs/tasks.md) held
      from the read to the rename. Refused, the new file is
      removed, `openclaw.json` stays byte for byte, and the install fails
@@ -2764,7 +2764,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      check that did not finish is no refusal (#8225: on lamp-52e6 the
      gateway the check had joined restarted under it, and `runuser` said
      "Killed"): one ended by a signal or past its bound
-     (`lamp_checked_replace::check_did_not_finish`) leaves `openclaw.json`
+     (`pai_checked_replace::check_did_not_finish`) leaves `openclaw.json`
      byte for byte too, takes nothing out (wrapper, `openclaw-ns`,
      `skill-start` stay), puts the record back as it was before the
      install (`failed` with `interrupted` where that was `absent` or none,
@@ -2809,8 +2809,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      wrapper's "is not running in its own namespaces", or "'node': No such
      file or directory"), or a gateway that came up under a check run in
      `openclaw-ns` of its own (`GatewayLockNamespaceError`,
-     `lamp_checked_replace::GATEWAY_CAME_UP`, #8060), is tried again, after 5, 10, 20, 40 s and then 60
-     s four times, 5 min 15 s at most (`lamp_checked_replace::GATEWAY_WAITS`,
+     `pai_checked_replace::GATEWAY_CAME_UP`, #8060), is tried again, after 5, 10, 20, 40 s and then 60
+     s four times, 5 min 15 s at most (`pai_checked_replace::GATEWAY_WAITS`,
      lamp-tasks' schedule since #7268), each wait one line
      "...openclaw.json's gateway block waits for OpenClaw's gateway to check
      it; tried again in N s"; past the last it is refused as above. A
@@ -4235,7 +4235,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     redo replacing it, the links at boot, deleted after 72 hours (and a
     start before the clock was set dated anew), nothing more of a forgotten
     walk; the script's steps are
-    `lamp_msgs::ONBOARDING_STEPS`; and the units pinned, read by
+    `pai_msgs::ONBOARDING_STEPS`; and the units pinned, read by
     `systemd-analyze verify` where it exists. `lamp-voice`'s
     `setup_journal` tests: only the owner's emptied forget removes the
     copies and links (never #2602's), and one that can't be removed is

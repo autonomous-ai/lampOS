@@ -5,11 +5,11 @@
 //! tries on lamp-52e6 (q-cutin-h try 8, row-8159d run 1 tries 10 and 15,
 //! run 2 try 4), copied verbatim from Sixth's read-7413. What runs here is
 //! the real [`Interruption`] fed each recorded block as the mask fed it.
-//! What does not run is the canceller or [`lamp_audio::duplex::Hearing`]:
+//! What does not run is the canceller or [`pai_audio::duplex::Hearing`]:
 //! the blocks are replayed as they were heard, so only the blocks up to the
 //! first yield are what the lamp would hear with a change. After a yield the
 //! lamp falls silent, and what it would have heard then was not recorded.
-use lamp_audio::duplex::{Confirmation, Heard, Interruption, Step};
+use pai_audio::duplex::{Confirmation, Heard, Interruption, Step};
 
 struct Block {
     heard: Heard,

@@ -1,7 +1,7 @@
 //! Fixed recorded enqueue times only: no microphone, model, or physical timing.
 //! 20261011T062138Z Gemini turn 2, canonical runtime 7dde135af.
 //! The source event hash and limitations are recorded in docs/playout-start.md.
-use lamp_audio::playout::StartGate;
+use pai_audio::playout::StartGate;
 
 const COMPLETE_US: u64 = 3445439;
 const ARRIVALS: &[(u64, usize)] = &[

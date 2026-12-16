@@ -1,4 +1,4 @@
-use lamp_surround::{
+use pai_surround::{
     atomic,
     config::{ProviderDocument, Secret},
     configuration::*,

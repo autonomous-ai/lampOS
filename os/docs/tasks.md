@@ -1842,7 +1842,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     probe) is `engine_missing`; known `signedIn: false` (Claude Code and
     Codex only) is `engine_not_signed_in`, in that order. The lamp's own
     Codex or Claude Code on its direct session (its switch on and its
-    program lamp-update's namespaced one, `lamp_tasks::direct::takes_runs`;
+    program lamp-update's namespaced one, `pai_tasks::direct::takes_runs`;
     #9646, #9647) is never refused `engine_not_signed_in`: installed by the
     app's tap, its login is kept only in its namespace, so Harness's look of
     the lamp reads it signed out; the session's own fence gate decides where
@@ -2181,7 +2181,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     (`the_lamps_own_work_is_handed_over_in_the_first_person`).
   - **A make is `make_skill`'s (#8022 case 2).** While `make_skill` is
     declared, `start_agent_task`'s description ends "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, added in `tools::core_tools`), only
-    when the two still fit each route's own bound for a description: Live's 1,024 (`lamp_gemini::MOST_DESCRIPTION_BYTES`) on a Live session, the second route's (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) on its chat requests; one that would not is
+    when the two still fit each route's own bound for a description: Live's 1,024 (`pai_gemini::MOST_DESCRIPTION_BYTES`) on a Live session, the second route's (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) on its chat requests; one that would not is
     left as it was. The second route's is 16,384 bytes, from one probe through the relay
     (lamp-52e6, build 16345, 26 Nov 20:35, 56 tools a request, DeepSeek through the relay with thinking off, `probe.sh` 049beb521f7c, [#8756](https://github.com/autonomous-ai/lampOS/issues/8756#issuecomment-7193573590)): every size was taken (HTTP 200) at 1,024, 2,048, 4,096, 8,192 and 16,384 bytes; the first byte came 192, 177, 204, 223 and 224 ms after the ask, the whole answer 1,361, 919, 1,267, 1,178 and 1,210 ms: flat, no growth with size. 16,384 is the largest measured; nothing above it was tried. Without `make_skill` it is never said. A make whose
     first word is the lamp's name heard as another word is forced to
@@ -3023,7 +3023,7 @@ lamp-update.service --property=ExecStart --value`, exactly
 `https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/`.
 The stable feed, any other, and a line not read (systemctl failed) keep the
 hold exactly as below. One predicate decides it for both lamp-tasks and
-lamp-update (`lamp_msgs::harness_hold`, `crates/msgs/src/harness_hold.rs`).
+lamp-update (`pai_msgs::harness_hold`, `crates/msgs/src/harness_hold.rs`).
 
 **The pinned launcher (#5493).** The environment above reaches only the
 Harness commands lamp-tasks runs. A `harness logout` run by hand over ssh,
@@ -3057,7 +3057,7 @@ changed. Harness takes its command from its first argument (openharness
 refused, `harness reply <id> update` and every other command run as before.
 lamp-update moves Harness to its pin itself (`harness-install`) and never
 calls `harness update`. The line is written and taken out with the hold by
-both writers, from one text (`lamp_msgs::harness_hold::REFUSE_UPDATE`).
+both writers, from one text (`pai_msgs::harness_hold::REFUSE_UPDATE`).
 
 - **Where:** lamp-tasks at its start (`hold::pin_at_start`), for lamps
   installed before this; and `lamp-update harness-install` right after it
@@ -3139,7 +3139,7 @@ tags, which hash it, stay as they were:
   lifted), so a daemon started from the unit reads it too, always with the
   default. `lamp-update harness-install`, after an install
   or a move, also puts the line in a `harness-hold.env` already there (the
-  same line, `lamp_msgs::harness_hold::with_data_line`: any earlier one
+  same line, `pai_msgs::harness_hold::with_data_line`: any earlier one
   taken out, every other line kept; written as root without following a
   link, its owner and 0600 kept; a missing file is not made), so a reboot
   between Harness 0.6.72's install and the new lamp-tasks' start does not
@@ -3326,7 +3326,7 @@ voice's side (`sign_in_computer`, `sign_in_answer`) is its own PR.
 
 ## Hermes' settings on the lamp (#5978, `hermes_config`)
 
-`lamp_tasks::hermes_config::write(HERMES_HOME, port, token, search_token)` merges what
+`pai_tasks::hermes_config::write(HERMES_HOME, port, token, search_token)` merges what
 Hermes on the lamp needs into its own two files, and nothing else. Nothing
 calls it yet: the lamp as a target (#5978, part 3) runs it before a Hermes
 task, with lamp-cloud's forwarder port (7741) and its local token
@@ -3601,8 +3601,8 @@ is written before OpenClaw checks it. A check ended by a signal before
 OpenClaw gave a verdict ("status killed": on lamp-52e6, lamp-tasks and the
 gateway restarted together and the check raced the gateway's own start,
 #7268's FINDING), or one killed past its 60 s bound
-(`lamp_checked_replace::VALIDATE_WITHIN`, "ran past"; #8225,
-`lamp_checked_replace::check_did_not_finish`), is tried again over the same waits, each one journal line
+(`pai_checked_replace::VALIDATE_WITHIN`, "ran past"; #8225,
+`pai_checked_replace::check_did_not_finish`), is tried again over the same waits, each one journal line
 "OpenClaw's settings were not checked, OpenClaw's check was killed before
 it answered; tried again in N s", no value of the file in it. Past the last wait it is not
 written until lamp-tasks' next start, the journal line saying the last
@@ -3635,7 +3635,7 @@ lamp-update's `gateway_config`, lamp-setup's reset cut) hold one lock
 from before their read until after their rename (Seventh's P2 on
 #7872): an exclusive `flock` on OpenClaw's state folder
 (`/var/lib/lampos-openclaw/state`) itself, taken through
-`lamp_checked_replace::hold` / `lock`. Without it, one writer's rename
+`pai_checked_replace::hold` / `lock`. Without it, one writer's rename
 landing inside the other's check (seconds) dropped the other's block, and
 lamp-tasks' provider block stayed lost until its next start. The folder,
 not a lock file beside `openclaw.json`: nothing to create or own, every
@@ -3680,7 +3680,7 @@ runner ends (`run_on_token`). Makes and the reserved
 A made skill's `do.task` step (#6305, docs/skills.md, "A skill's task")
 hands its slower part to the lamp's own Hermes. lamp-skills sends one line
 for each run, and is answered once the run ends
-(`lamp_tasks::skill_task::answer`):
+(`pai_tasks::skill_task::answer`):
 
 - **The line:** `{"op":"skill_task","skill","task","run","folder","sha256","grants"}`.
   Every field is needed and no other is taken. `skill` is a skill's name
@@ -4551,7 +4551,7 @@ from lamp-voice's coordinator in the same unit), handed to the lamp's agent
 (`LAMP_MAKE_SKILL_AGENT`, [skills.md](skills.md), "Handed to the lamp's
 agent when DeepSeek fails"), runs in a skill run's namespace and never
 as a Harness task with the agent's own tools
-(`lamp_tasks::skill_make`).
+(`pai_tasks::skill_make`).
 
 - **The socket:** `serve` binds
   `/run/lampos-tasks/skill-make.sock` (`MAKE_SOCKET`) beside
@@ -4792,7 +4792,7 @@ sudo nsenter -t "$P" -n curl -sS -m 5 -o /dev/null -w '%{http_code}\n' https://e
 
 Before the voice keeps a skill it made with code, whichever agent made it,
 it asks lamp-tasks to try it once ([skills.md](skills.md), "A made skill is
-made once and whole"); `lamp_tasks::make_try`.
+made once and whole"); `pai_tasks::make_try`.
 
 - **The line**, on the make socket, from lamp-voice alone as a make's:
   `{"op":"make_try","name","files"}`, its files by their path in the
@@ -5108,10 +5108,10 @@ one runner (a fresh home per run, the token as a file) with no new rules:
   yes to the folder lamp-control hashed itself and its declared grants,
   and a skill has one yes, so an agreed check is the owner's yes to `net`
   for the folder as it is. With `LAMP_MADE_CODE_ON_AT_ONCE` on in
-  lamp-control (`lamp_skills::no_yes_switch_on`; on in the product), a skill
+  lamp-control (`pai_skills::no_yes_switch_on`; on in the product), a skill
   made on the lamp needs no yes (#8180,
-  `lamp_voice::made_skill::grants_need_no_yes`, true for
-  `SkillSource::Made` only today, of `lamp_skills::source_of`: `made: here`
+  `pai_voice::made_skill::grants_need_no_yes`, true for
+  `SkillSource::Made` only today, of `pai_skills::source_of`: `made: here`
   and put on with an install record not from the Store, so a folder put on
   by hand is not Made):
   lamp-control mints its token from its folder's declared grants
@@ -6605,7 +6605,7 @@ differs for Hermes is under "Hermes spoken to directly" at the end of this
 section. Everything else below says OpenClaw and holds for Hermes the same.
 
 lamp-tasks hands every OpenClaw
-turn straight to OpenClaw's gateway through `lamp_agent_gateway::AgentSession`
+turn straight to OpenClaw's gateway through `pai_agent_gateway::AgentSession`
 (`crates/agent-gateway`): one connection and one long-lived session. This
 replaces the Harness CLI for OpenClaw (`harness new/reply/ensure/wait/show/
 close/ps`, `openclaw tui` in tmux, where the stuck sessions of #7906, #8001
@@ -6613,7 +6613,7 @@ and #6226 came from) and the `openclaw … --gateway` CLI calls (`approvals get`
 `approvals allowlist add`, `gateway call sessions.delete`). The lamp's Hermes
 takes the same path (below). The code is `crates/tasks/src/direct.rs`.
 
-The session is `lamp_agent_gateway::openclaw::Session` (`direct::lamp_session`):
+The session is `pai_agent_gateway::openclaw::Session` (`direct::lamp_session`):
 its default `Config` with the URL from `gateway::PORT` and the fence from
 `skill_start::LAUNCHER`. That means `ws://127.0.0.1:18789`, the token
 in `/var/lib/lampos-openclaw/gateway-token`, the kept session
@@ -6757,7 +6757,7 @@ With a session built:
   restart", and the next task goes in once ready.
 - **Gateway restart or drop.** This is the owner's call (2026-11-23). On any
   drop (close 1012 at a restart, a crash, 1006, a lost socket), every run in
-  flight ends `failed` at once with `lamp_agent_gateway::DROPPED` (one text for
+  flight ends `failed` at once with `pai_agent_gateway::DROPPED` (one text for
   every engine): "A small system error
   stopped this task. Please try again in a few minutes." The turns queued
   behind it end the same, never handed over. So does a run the gateway no
@@ -6937,7 +6937,7 @@ namespace holds no `--net`), and a skill reaches the lamp's services (camera,
 microphone, speaker, servos, light) only through its skill-start grant, the
 same as OpenClaw's skills. What is Hermes's own:
 
-- **The session.** `lamp_agent_gateway::hermes::Session` (`direct::lamp_session`):
+- **The session.** `pai_agent_gateway::hermes::Session` (`direct::lamp_session`):
   Hermes's gateway API server on loopback (`http://127.0.0.1:8642`), its Bearer
   key from `/var/lib/lampos-hermes-gateway/api-key`, its Runs API (`POST
   /v1/runs` with the kept `session_id`, each run's events over SSE), and
@@ -7034,7 +7034,7 @@ same as OpenClaw's skills. What is Hermes's own:
   for OpenClaw.
 - **A drop.** The gateway restarted or gone mid-run (its stream broken and its
   status unreadable for 30 s) ends the run, and every turn queued behind it,
-  with the same `lamp_agent_gateway::DROPPED` words. Nothing is run again: the
+  with the same `pai_agent_gateway::DROPPED` words. Nothing is run again: the
   same turn handed over again within 15 min gets that ended run back, and a
   new ask is a new task. Once the gateway serves again, the next turn goes
   into a fresh kept session (a new id, kept in the state file; the old one
@@ -7062,7 +7062,7 @@ lamp-b028 + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 build 19938
 (13 Dec), [AR's ROW](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
 a spoken task for the lamp's own Codex (#9646) or Claude Code (#9647),
 the lamp's default agent, takes the direct path above with no gateway: each
-turn is one process of the agent's CLI (`lamp_agent_gateway::process`),
+turn is one process of the agent's CLI (`pai_agent_gateway::process`),
 `codex exec --json --skip-git-repo-check <words>` or `claude -p
 --output-format stream-json --verbose <words>`, started through the program
 lamp-update installed on tap (`/usr/local/bin/codex`, `/usr/local/bin/claude`,
@@ -7080,7 +7080,7 @@ ready without the work root), a skill run's turn in its run folder
 its make folder (`.../lamp-tasks/lamp/make-...`): the only
 folder the namespace binds writable for that turn, so nothing a turn writes
 becomes config a later turn reads. Its JSON lines are read as a
-Hermes run's events (`lamp_agent_gateway::codex`, `lamp_agent_gateway::claude`):
+Hermes run's events (`pai_agent_gateway::codex`, `pai_agent_gateway::claude`):
 a tool item or `tool_use` is a tool's start and end, the agent's message its
 words, `turn.completed` or `result` the end with the last message as the
 answer, `turn.failed` or an `is_error` result a failure; a process gone with
@@ -7090,7 +7090,7 @@ SIGTERM to the run's process group, SIGKILL after 3 s, and ends the turn
 at once; a third waits as for a gateway not ready. There is no kept
 conversation, so a rotation's reset does nothing. The session is not ready
 while the agent's program is not there, or while it is not lamp-update's
-namespaced wrapper (below; `lamp_tasks::direct::fence_gate`), so no turn of
+namespaced wrapper (below; `pai_tasks::direct::fence_gate`), so no turn of
 any kind, a spoken one too, runs outside the namespace; and the lamp's
 default is never an engine not installed (`lamp_order`), so the switch
 changes nothing on a lamp without the agent. With the switch on, the agent is
@@ -7110,7 +7110,7 @@ take the same path as a skill run or make on Hermes's direct session
 launcher claimed the start and the fence said the script started; a make's
 answer as above, `make_answer`), but only
 while the agent's program is lamp-update's namespaced one
-(`lamp_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` with
+(`pai_tasks::direct::takes_runs`, `fenced`): `/usr/local/bin/<engine>` with
 `#!/bin/sh`, then `# lampOS: <engine> in its own namespace for lamp-tasks'
 direct runs (#9646 #9647). Written by lamp-update.`, the line `unset
 LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET`, and as its last line
@@ -7122,7 +7122,7 @@ is started: the switch
 never puts an agent outside a namespace on a skill's run. A make the
 lamp-tasks of a Codex or Claude Code lamp takes none for (its direct session
 off, or its wrapper not the namespaced one) is refused `not_taken`
-(`lamp_tasks::skill_make::NOT_TAKEN`), which lamp-voice takes as no make run:
+(`pai_tasks::skill_make::NOT_TAKEN`), which lamp-voice takes as no make run:
 it makes the skill with its own model, as before (docs/skills.md). So that the
 voice hands such a lamp no make at all, the targets answer's `lamp` target
 carries `"direct":true` only while its Codex or Claude Code takes a make
@@ -7590,7 +7590,7 @@ refuses a group- or world-writable executable, unchanged.
 Build the process and the standalone check from the `os/` root:
 
 ```sh
-cargo build --release --locked -p lamp-tasks --bin lamp-tasks --example tasks_check
+cargo build --release --locked -p pai-tasks --bin lamp-tasks --example tasks_check
 ```
 
 Copy the resulting executables through First's authorized workflow. First's
@@ -8201,11 +8201,11 @@ task settled while the voice was restarting; its say service refused the
 skill's ask with "the lamp is muted", and the news waited 12 minutes for the
 person's next line. Now lamp-skills holds a `from: tasks` say the voice
 refuses because the lamp is muted or listening, and asks it again every 2 s
-(`lamp_skills::NEWS_HELD_RETRY_MS`) until the lamp is free, so it is told
+(`pai_skills::NEWS_HELD_RETRY_MS`) until the lamp is free, so it is told
 then, once (the voice tells each piece once, whoever asks). The skill's later
 runs queue behind the held one, so held news is told in order. With the lamp
 private (the privacy switch read closed on `voice/privacy`, or the voice
-muted by the person: `lamp_skills::routine::private_for_news`) it is not
+muted by the person: `pai_skills::routine::private_for_news`) it is not
 held and waits for the next reply, as before; a switch not yet read, as a
 restarting voice has it, is not privacy, nor is the restart guard's mute
 after a fault (`muted_by: restart_guard`), so its news is held. Held past 5 min
@@ -8833,7 +8833,7 @@ bound. The contract the app builds on is in #5198.
 - **Only lamp-cloud's unit** (#5379). The socket is mode 0600 in lamp-tasks'
   own folder, so any unit run as `lampos` (skills, addons, …) could connect.
   The part reads each caller from the kernel, as lamp-body does for its lease
-  socket (`lamp_ipc::caller::of_stream`: `SO_PEERCRED`, then the unit its
+  socket (`pai_ipc::caller::of_stream`: `SO_PEERCRED`, then the unit its
   cgroup names), and lets in only `lamp-cloud.service` run as the part's own
   user (`runtime::app_caller_may`). Any other caller, or one whose unit can't
   be read (gone already, or not Linux), is closed with no answer and one
@@ -10372,8 +10372,8 @@ part that refuses `targets`), the switch's flags, and asking about one of
 them. In `lamp-tasks`: `targets` in the protocol, the engine (alias and
 engine only, nothing written) and over the socket, and an OpenCode launch's
 argv and receipt checks. The gate, from `os/`: `cargo fmt --all
---check`, `cargo clippy -p lamp-tasks -p lamp-voice -p lamp-voice-eval
--p lamp-memory --all-targets -- -D warnings` (`lamp-memory` now tests
+--check`, `cargo clippy -p pai-tasks -p pai-voice -p pai-voice-eval
+-p pai-memory --all-targets -- -D warnings` (`lamp-memory` now tests
 against the voice), `cargo test -p <crate> -- --test-threads=1` for each,
 and `cargo build --workspace`, on this branch rebased on `lamp-voice`
 `1337e7e1d`: `lamp-tasks` 107 passed; `lamp-voice` 1,065 passed, 6 ignored;
@@ -10703,7 +10703,7 @@ news"](#the-voices-side-of-progress-news-752) below.
 
 **Measured on the development Mac** (Apple M2 Max, macOS 26.6.2, Rust
 1.96.0 release build, other sessions running: load average 14 to 20), with
-`cargo run --release -p lamp-tasks --example progress_cost -- --samples 200`
+`cargo run --release -p pai-tasks --example progress_cost -- --samples 200`
 on listings made up in Harness 0.4.2's shape, each line three events of
 about 130 characters. Medians of 200 (first, largest):
 
@@ -11003,7 +11003,7 @@ OpenClaw's own record, with one event per call, and the code is in
 it is a 3 × 140-character summary with no tool names, read every 30 s.
 
 - **When steps are read (#9211):** while lamp-peek says monitor mode on `peek/monitor` (`steps::wanted`,
-  `lamp_ipc::monitor::on`), looked at again at every pass of the store's
+  `pai_ipc::monitor::on`), looked at again at every pass of the store's
   owner and every 100 ms on the steps thread. Outside monitor mode nothing is read, the store's owner does not hand the watched
   tasks over, the steps' thread lets every task go, and a work record's
   `step` stays empty ("Work records" above, #7930). The topic is declared
@@ -11050,7 +11050,7 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   that row's `current_session_id`, read by `seq`.
 - **A task handed straight to the gateway (#9211):** it has no Harness session. Every such
   task runs in lamp-tasks' one kept session, the `session_nodes` row keyed
-  `agent:main:lamp` (`lamp_agent_gateway::openclaw::SESSION_KEY`, case
+  `agent:main:lamp` (`pai_agent_gateway::openclaw::SESSION_KEY`, case
   ignored, `steps::kept`), as a run of its own, `lamp-<launch name>-<n>`
   (the journal's "handed over as ..."). lamp-52e6 on 1 Dec: task 107 went
   this way and no step was ever published, as only a `:harness-<agentId>`
@@ -11146,11 +11146,11 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   empty (`TaskStep::without_words`). The step whole, its words in it, goes
   only to lamp-peek's words socket, `/run/lampos-peek/words.sock`, and only
   while lamp-peek says monitor mode on `peek/monitor`,
-  looked at before each step (`lamp_ipc::monitor::send_words`). It is
+  looked at before each step (`pai_ipc::monitor::send_words`). It is
   handed over only to a listener the kernel names `lamp-peek.service` as
   `lampos` (`SO_PEERCRED` and its cgroup), and lamp-peek takes it only
   from `lamp-tasks.service` as `lampos` or `lamp-voice.service` as root, as
-  the eyes hand their frames to lamp-control alone. Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`).
+  the eyes hand their frames to lamp-control alone. Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`).
   - The time is the message's numeric `timestamp`, or else the row's
     `created_at` (milliseconds, or seconds read as such). An event with
     neither is skipped. So is one from before the hand-over, when that
@@ -11586,7 +11586,7 @@ Working tasks and needs-input observations do not gain an early pane release.
 Voice skips all unsolicited
 task-news paths for these tasks, including progress, so the program can present
 the answer once. See
-[the slow bridge contract](../dev/think-slow.md). Existing
+[the slow bridge contract](../../dev/think-slow.md). Existing
 unmarked jobs are not migrated. `say:true` permits the ordinary quiet/presence
 and other Task news gates to speak; it does not bypass them or call `voice/say`,
 and does not guarantee playback. Working pose and light behavior are unchanged.

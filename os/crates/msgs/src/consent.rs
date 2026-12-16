@@ -13,8 +13,8 @@
 //! root's helper (`lamp-setup change`) on the owner's switch in the app
 //! (`"by":"app"`, `consent.set`). One copy of the
 //! names and the file's shape, read by `lamp-cloud`, the helper and the
-//! voice. The readers (`lamp_eyes::seems`, `lamp_ears::classes`,
-//! `lamp_seen::opt_in`, [`crate::Faces::for_skills`]) read only `KEY`, all
+//! voice. The readers (`pai_eyes::seems`, `pai_ears::classes`,
+//! `pai_seen::opt_in`, [`crate::Faces::for_skills`]) read only `KEY`, all
 //! with one rule, [`allowed`] (#7767): a kept `"yes"` is on, a kept `"no"`
 //! is off, a missing file is on only with [`NOTICING_BY_DEFAULT`] (read in
 //! one place, [`noticing_by_default`]) once [`OLD_NOS_DONE`] is beside it,

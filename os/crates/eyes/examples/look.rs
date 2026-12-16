@@ -1,7 +1,7 @@
 //! Look at one JPEG file with the pinned model and print what the body
 //! would be told, and how long ten looks took. For checking the eyes by hand
-//! without a camera: `cargo run --release -p lamp-eyes --example look MODEL JPEG`.
-use lamp_eyes::{
+//! without a camera: `cargo run --release -p pai-eyes --example look MODEL JPEG`.
+use pai_eyes::{
     faces::Detector,
     picture::Picture,
     sight::{Seen, choose},

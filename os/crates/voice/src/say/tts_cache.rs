@@ -79,11 +79,11 @@ pub const PHONON_CHARS_A_SECOND: usize = 12;
 /// then the line a replug that ended a sleep says (#9036), then the reset
 /// pinhole's short press line, said as the lamp leaves its network.
 pub const WARM: &[&str] = &[
-    lamp_msgs::GOING_TO_SLEEP,
-    lamp_msgs::SLEEP_LINE,
-    lamp_msgs::RESET_STARTING,
-    lamp_msgs::BACK_LINE,
-    lamp_msgs::SETUP_OPENED,
+    pai_msgs::GOING_TO_SLEEP,
+    pai_msgs::SLEEP_LINE,
+    pai_msgs::RESET_STARTING,
+    pai_msgs::BACK_LINE,
+    pai_msgs::SETUP_OPENED,
 ];
 /// How soon an unrendered warm line is first tried again (offline at
 /// start); each later try waits twice as long, up to [`WARM_EVERY_MOST`].
@@ -283,7 +283,7 @@ impl Strikes {
 pub type Render = Box<dyn Fn(&str) -> Result<Vec<i16>, String> + Send + Sync>;
 
 /// Renders a line in another of the lamp's voices, by its name
-/// (`lamp_msgs::chosen_voice::ELEVENLABS_VOICES`), or says why not: the
+/// (`pai_msgs::chosen_voice::ELEVENLABS_VOICES`), or says why not: the
 /// app's voice preview (#7485), one line, the voice in use left as it is.
 pub type RenderIn = Box<dyn Fn(&str, &str) -> Result<Vec<i16>, String> + Send + Sync>;
 
@@ -988,19 +988,19 @@ impl TtsCache {
         }
     }
 
-    /// The sleep line (`lamp_msgs::SLEEP_LINE`, #3748) if kept: the owner's
+    /// The sleep line (`pai_msgs::SLEEP_LINE`, #3748) if kept: the owner's
     /// words when kept, else the English. Never rendered here. The one
     /// lookup for a hand's hold and a sleep asked aloud alike.
     pub fn sleep_line(&self) -> Option<Vec<i16>> {
-        self.owners_kept(lamp_msgs::SLEEP_LINE)
-            .or_else(|| self.kept(lamp_msgs::SLEEP_LINE))
+        self.owners_kept(pai_msgs::SLEEP_LINE)
+            .or_else(|| self.kept(pai_msgs::SLEEP_LINE))
     }
 
-    /// The replug's line (`lamp_msgs::BACK_LINE`, #9036) if kept: the
+    /// The replug's line (`pai_msgs::BACK_LINE`, #9036) if kept: the
     /// owner's words when kept, else the English. Never rendered here.
     pub fn back_line(&self) -> Option<Vec<i16>> {
-        self.owners_kept(lamp_msgs::BACK_LINE)
-            .or_else(|| self.kept(lamp_msgs::BACK_LINE))
+        self.owners_kept(pai_msgs::BACK_LINE)
+            .or_else(|| self.kept(pai_msgs::BACK_LINE))
     }
 
     /// Each of `lines` rendered and kept, unless it is already: every one
@@ -1394,7 +1394,7 @@ fn render_gemini(
 /// fetched, the service stopped) or fails.
 fn render_phonon(
     socket: &Path,
-    voice: lamp_msgs::phonon::Voice,
+    voice: pai_msgs::phonon::Voice,
     text: &str,
 ) -> Result<Vec<i16>, String> {
     use crate::second_provider::net::PhononTts;
@@ -1441,7 +1441,7 @@ fn phonon_missed(why: crate::second_provider::net::Error) -> String {
 /// not up ([`NOT_UP`]) or fails, before its first sound or after it.
 fn stream_phonon(
     socket: &Path,
-    voice: lamp_msgs::phonon::Voice,
+    voice: pai_msgs::phonon::Voice,
     text: &str,
     sink: &mut dyn FnMut(&[i16]) -> bool,
 ) -> Result<(), String> {
@@ -1565,9 +1565,9 @@ pub(crate) struct Renderers {
     pub gemini: Box<dyn Fn(crate::second_config::OwnGeminiVoice, Refused) -> Render>,
     /// Phonon on the lamp (#8754), `lamp-phonon` at its socket, in the
     /// chosen voice: a line made whole, to be kept.
-    pub phonon: Box<dyn Fn(lamp_msgs::phonon::Voice) -> Render>,
+    pub phonon: Box<dyn Fn(pai_msgs::phonon::Voice) -> Render>,
     /// The same, streamed: a say line, played as its sound comes.
-    pub phonon_stream: Box<dyn Fn(lamp_msgs::phonon::Voice) -> Stream>,
+    pub phonon_stream: Box<dyn Fn(pai_msgs::phonon::Voice) -> Stream>,
 }
 
 impl Renderers {
@@ -1584,12 +1584,12 @@ impl Renderers {
             }),
             phonon: Box::new(|voice| {
                 Box::new(move |text: &str| {
-                    render_phonon(Path::new(lamp_msgs::phonon::SOCKET), voice, text)
+                    render_phonon(Path::new(pai_msgs::phonon::SOCKET), voice, text)
                 })
             }),
             phonon_stream: Box::new(|voice| {
                 Box::new(move |text: &str, sink: &mut dyn FnMut(&[i16]) -> bool| {
-                    stream_phonon(Path::new(lamp_msgs::phonon::SOCKET), voice, text, sink)
+                    stream_phonon(Path::new(pai_msgs::phonon::SOCKET), voice, text, sink)
                 })
             }),
         }
@@ -1603,7 +1603,7 @@ impl Renderers {
 /// else the lamp's own.
 pub(crate) fn voiced(
     own: crate::second_config::SecondConfig,
-    phonon: Option<lamp_msgs::phonon::Voice>,
+    phonon: Option<pai_msgs::phonon::Voice>,
     dir: &Path,
     renderers: Renderers,
     settled: &dyn Fn(TtsCache) -> TtsCache,
@@ -1654,7 +1654,7 @@ pub(crate) fn voiced(
         return settled(TtsCache::new(
             dir,
             &own_phonon_voice(voice.name),
-            lamp_msgs::phonon::MODEL_FOLDER,
+            pai_msgs::phonon::MODEL_FOLDER,
             &language,
             render,
         ))
@@ -1826,14 +1826,14 @@ mod tests {
         let dir = scratch("the_key");
         let (one, _) = counted(&dir, "Rachel");
         let (other, _) = counted(&dir, "Sarah");
-        let key = one.key(lamp_msgs::GOING_TO_SLEEP);
+        let key = one.key(pai_msgs::GOING_TO_SLEEP);
         assert_eq!(key.len(), 64);
-        assert_eq!(key, one.key(lamp_msgs::GOING_TO_SLEEP));
+        assert_eq!(key, one.key(pai_msgs::GOING_TO_SLEEP));
         assert_ne!(key, one.key("Hello."));
-        assert_ne!(key, other.key(lamp_msgs::GOING_TO_SLEEP));
+        assert_ne!(key, other.key(pai_msgs::GOING_TO_SLEEP));
         let render: Render = Box::new(|_: &str| Ok(vec![]));
         let model = TtsCache::new(&dir, "Rachel", "eleven_flash_v2_5", "en", render);
-        assert_ne!(key, model.key(lamp_msgs::GOING_TO_SLEEP));
+        assert_ne!(key, model.key(pai_msgs::GOING_TO_SLEEP));
     }
 
     #[test]
@@ -1876,27 +1876,27 @@ mod tests {
         assert_eq!(
             WARM,
             [
-                lamp_msgs::GOING_TO_SLEEP,
-                lamp_msgs::SLEEP_LINE,
-                lamp_msgs::RESET_STARTING,
-                lamp_msgs::BACK_LINE,
-                lamp_msgs::SETUP_OPENED
+                pai_msgs::GOING_TO_SLEEP,
+                pai_msgs::SLEEP_LINE,
+                pai_msgs::RESET_STARTING,
+                pai_msgs::BACK_LINE,
+                pai_msgs::SETUP_OPENED
             ]
         );
         let dir = scratch("warm");
         let (cache, calls) = counted(&dir, "Rachel");
-        assert_eq!(cache.kept(lamp_msgs::SLEEP_LINE), None);
+        assert_eq!(cache.kept(pai_msgs::SLEEP_LINE), None);
         cache.warm(WARM).unwrap();
         cache.warm(WARM).unwrap();
         assert_eq!(calls.load(Ordering::SeqCst), 5);
-        assert!(cache.path(lamp_msgs::GOING_TO_SLEEP).is_file());
+        assert!(cache.path(pai_msgs::GOING_TO_SLEEP).is_file());
         assert_eq!(
-            cache.kept(lamp_msgs::SLEEP_LINE),
-            Some(vec![lamp_msgs::SLEEP_LINE.len() as i16; 2_400])
+            cache.kept(pai_msgs::SLEEP_LINE),
+            Some(vec![pai_msgs::SLEEP_LINE.len() as i16; 2_400])
         );
         assert_eq!(
             cache.back_line(),
-            Some(vec![lamp_msgs::BACK_LINE.len() as i16; 2_400])
+            Some(vec![pai_msgs::BACK_LINE.len() as i16; 2_400])
         );
         assert_eq!(calls.load(Ordering::SeqCst), 5, "kept never renders");
     }
@@ -1910,8 +1910,8 @@ mod tests {
         let (english, _) = counted(&dir, "Rachel");
         assert_eq!(english.warm_lines(), WARM);
         english.warm(&english.warm_lines()).unwrap();
-        assert_eq!(english.owners_kept(lamp_msgs::SLEEP_LINE), None);
-        assert_eq!(english.owners_words(lamp_msgs::SLEEP_LINE), None);
+        assert_eq!(english.owners_kept(pai_msgs::SLEEP_LINE), None);
+        assert_eq!(english.owners_words(pai_msgs::SLEEP_LINE), None);
         for language in [
             Language::Vietnamese,
             Language::Japanese,
@@ -1928,15 +1928,15 @@ mod tests {
             let fixed = language.fixed_lines().count();
             assert_eq!(lines.len(), fixed + WARM.len(), "{language:?}");
             assert_eq!(&lines[fixed..], WARM);
-            let words = language.fixed(lamp_msgs::SLEEP_LINE).unwrap();
+            let words = language.fixed(pai_msgs::SLEEP_LINE).unwrap();
             assert_eq!(lines[1], words);
-            assert_ne!(cache.key(words), cache.key(lamp_msgs::SLEEP_LINE));
+            assert_ne!(cache.key(words), cache.key(pai_msgs::SLEEP_LINE));
             // Not kept yet: none, never rendered here; the caller says English.
-            assert_eq!(cache.owners_kept(lamp_msgs::SLEEP_LINE), None);
+            assert_eq!(cache.owners_kept(pai_msgs::SLEEP_LINE), None);
             assert_eq!(calls.load(Ordering::SeqCst), 0);
             cache.warm(&lines).unwrap();
             assert_eq!(
-                cache.owners_kept(lamp_msgs::SLEEP_LINE),
+                cache.owners_kept(pai_msgs::SLEEP_LINE),
                 Some(vec![words.len() as i16; 2_400])
             );
             assert_eq!(cache.owners_kept("Hello."), None, "not a fixed line");
@@ -2468,7 +2468,7 @@ mod tests {
         );
         let serves_too = Arc::clone(&serves);
         let seen = Arc::clone(&asked);
-        let phonon = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Render {
+        let phonon = Box::new(move |voice: pai_msgs::phonon::Voice| -> Render {
             let seen = Arc::clone(&seen);
             let serves = Arc::clone(&serves);
             Box::new(move |text: &str| {
@@ -2481,7 +2481,7 @@ mod tests {
             })
         });
         let seen = Arc::clone(&asked);
-        let phonon_stream = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Stream {
+        let phonon_stream = Box::new(move |voice: pai_msgs::phonon::Voice| -> Stream {
             let seen = Arc::clone(&seen);
             let serves = Arc::clone(&serves_too);
             Box::new(move |text: &str, sink: &mut dyn FnMut(&[i16]) -> bool| {
@@ -2574,7 +2574,7 @@ mod tests {
             Played::Pieces(_) => panic!("a short line is rendered whole"),
         }
         assert_eq!(cache.render_once(exact).unwrap(), vec![2; 2_400]);
-        let fixed = cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap();
+        let fixed = cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap();
         assert_eq!(fixed, vec![2; 2_400]);
         assert_eq!(*asked.lock().unwrap(), ["gemini:Kore"; 3]);
         assert!(
@@ -2588,13 +2588,13 @@ mod tests {
         );
         assert_eq!(
             kept_names(&dir),
-            [format!("{}.wav", cache.key(lamp_msgs::GOING_TO_SLEEP))]
+            [format!("{}.wav", cache.key(pai_msgs::GOING_TO_SLEEP))]
         );
         assert_ne!(
-            cache.key(lamp_msgs::GOING_TO_SLEEP),
-            lamps_key(&dir, lamp_msgs::GOING_TO_SLEEP)
+            cache.key(pai_msgs::GOING_TO_SLEEP),
+            lamps_key(&dir, pai_msgs::GOING_TO_SLEEP)
         );
-        assert_eq!(cache.kept(lamp_msgs::GOING_TO_SLEEP), Some(fixed));
+        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(fixed));
     }
 
     /// As the reply path does (#8754): Google refusing the person's key
@@ -2608,17 +2608,14 @@ mod tests {
         let cache = voiced(with_gemini("refused"), None, &dir, renderers, &|cache| {
             cache
         });
-        let said = cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap();
+        let said = cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap();
         assert_eq!(said, vec![1; 2_400], "the lamp's own voice");
         assert_eq!(
             kept_names(&dir),
-            [format!(
-                "{}.wav",
-                lamps_key(&dir, lamp_msgs::GOING_TO_SLEEP)
-            )]
+            [format!("{}.wav", lamps_key(&dir, pai_msgs::GOING_TO_SLEEP))]
         );
         assert_eq!(cache.render_once("Build passed.").unwrap(), vec![1; 2_400]);
-        assert_eq!(cache.kept(lamp_msgs::GOING_TO_SLEEP), Some(said));
+        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(said));
         assert_eq!(
             *asked.lock().unwrap(),
             ["gemini:Kore", "lamp:Rachel", "lamp:Rachel"]
@@ -2636,15 +2633,12 @@ mod tests {
         let cache = voiced(with_gemini("failed"), None, &dir, renderers, &|cache| cache);
         assert_eq!(cache.render_once("Build passed.").unwrap(), vec![1; 2_400]);
         assert_eq!(
-            cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap(),
+            cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap(),
             vec![1; 2_400]
         );
         assert_eq!(
             kept_names(&dir),
-            [format!(
-                "{}.wav",
-                lamps_key(&dir, lamp_msgs::GOING_TO_SLEEP)
-            )]
+            [format!("{}.wav", lamps_key(&dir, pai_msgs::GOING_TO_SLEEP))]
         );
         assert_eq!(
             *asked.lock().unwrap(),
@@ -2668,14 +2662,14 @@ mod tests {
             cache
         })
         .giving_way_for(Duration::from_millis(300));
-        let fixed = cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap();
+        let fixed = cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap();
         assert_eq!(fixed, vec![2; 2_400], "kept in their voice");
         *google.lock().unwrap() = Google::Fails;
         assert_eq!(cache.render_once("One.").unwrap(), vec![1; 2_400]);
         assert_eq!(cache.render_once("Two.").unwrap(), vec![1; 2_400]);
         asked.lock().unwrap().clear();
         assert_eq!(cache.render_once("Three.").unwrap(), vec![1; 2_400]);
-        assert_eq!(cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap(), fixed);
+        assert_eq!(cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap(), fixed);
         assert_eq!(
             *asked.lock().unwrap(),
             ["lamp:Rachel"],
@@ -2717,23 +2711,20 @@ mod tests {
         let cache = voiced(with_gemini("warm_again"), None, &dir, renderers, &|cache| {
             cache
         });
-        let line = [lamp_msgs::GOING_TO_SLEEP];
+        let line = [pai_msgs::GOING_TO_SLEEP];
         assert!(
             cache.warm(&line).is_err(),
             "not warmed in the person's voice"
         );
-        assert_eq!(cache.kept(lamp_msgs::GOING_TO_SLEEP), Some(vec![1; 2_400]));
+        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(vec![1; 2_400]));
         assert_eq!(
             kept_names(&dir),
-            [format!(
-                "{}.wav",
-                lamps_key(&dir, lamp_msgs::GOING_TO_SLEEP)
-            )],
+            [format!("{}.wav", lamps_key(&dir, pai_msgs::GOING_TO_SLEEP))],
             "kept under the lamp's key only"
         );
         *google.lock().unwrap() = Google::Speaks;
         assert_eq!(cache.warm(&line), Ok(()));
-        assert_eq!(cache.kept(lamp_msgs::GOING_TO_SLEEP), Some(vec![2; 2_400]));
+        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(vec![2; 2_400]));
         assert_eq!(
             *asked.lock().unwrap(),
             ["gemini:Kore", "lamp:Rachel", "gemini:Kore"]
@@ -2874,7 +2865,7 @@ mod tests {
     fn a_say_line_and_a_fixed_line_are_said_by_phonon_while_it_is_chosen() {
         let dir = scratch("phonon_said");
         let (renderers, asked) = phonon_stand_ins(true);
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = Arc::new(voiced(route("phonon"), freya, &dir, renderers, &|cache| {
             cache
         }));
@@ -2892,26 +2883,25 @@ mod tests {
             Played::Whole(_) => panic!("a say line plays as Phonon makes it"),
         }
         assert_eq!(cache.render_once(exact).unwrap(), vec![2; 2_400]);
-        let fixed = cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap();
+        let fixed = cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap();
         assert_eq!(fixed, vec![2; 2_400]);
         assert_eq!(*asked.lock().unwrap(), ["phonon:Freya"; 3]);
         assert!(
-            cache.identity().starts_with(&format!(
-                "phonon:Freya|{}|",
-                lamp_msgs::phonon::MODEL_FOLDER
-            )),
+            cache
+                .identity()
+                .starts_with(&format!("phonon:Freya|{}|", pai_msgs::phonon::MODEL_FOLDER)),
             "{}",
             cache.identity()
         );
         assert_eq!(
             kept_names(&dir),
-            [format!("{}.wav", cache.key(lamp_msgs::GOING_TO_SLEEP))]
+            [format!("{}.wav", cache.key(pai_msgs::GOING_TO_SLEEP))]
         );
         assert_ne!(
-            cache.key(lamp_msgs::GOING_TO_SLEEP),
-            lamps_key(&dir, lamp_msgs::GOING_TO_SLEEP)
+            cache.key(pai_msgs::GOING_TO_SLEEP),
+            lamps_key(&dir, pai_msgs::GOING_TO_SLEEP)
         );
-        assert_eq!(cache.kept(lamp_msgs::GOING_TO_SLEEP), Some(fixed));
+        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(fixed));
     }
 
     /// A line Phonon can't say (`lamp-phonon` not serving yet, stopped, or
@@ -2922,21 +2912,18 @@ mod tests {
     fn a_line_phonon_cannot_say_is_said_in_the_lamps_own_and_phonon_is_asked_again() {
         let dir = scratch("phonon_failed");
         let (renderers, asked) = phonon_stand_ins(false);
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = voiced(route("phonon-failed"), freya, &dir, renderers, &|cache| {
             cache
         });
         assert_eq!(cache.render_once("Build passed.").unwrap(), vec![1; 2_400]);
         assert_eq!(
-            cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap(),
+            cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap(),
             vec![1; 2_400]
         );
         assert_eq!(
             kept_names(&dir),
-            [format!(
-                "{}.wav",
-                lamps_key(&dir, lamp_msgs::GOING_TO_SLEEP)
-            )]
+            [format!("{}.wav", lamps_key(&dir, pai_msgs::GOING_TO_SLEEP))]
         );
         assert_eq!(
             *asked.lock().unwrap(),
@@ -2958,19 +2945,19 @@ mod tests {
         let up = Arc::clone(&serving);
         let (renderers, asked) =
             phonon_stand_ins_with(Arc::new(move |_: &str| up.load(Ordering::SeqCst)));
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = voiced(route("phonon-strikes"), freya, &dir, renderers, &|cache| {
             cache
         })
         .giving_way_for(Duration::from_millis(300));
-        let fixed = cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap();
+        let fixed = cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap();
         assert_eq!(fixed, vec![2; 2_400], "kept in Phonon's voice");
         serving.store(false, Ordering::SeqCst);
         assert_eq!(cache.render_once("One.").unwrap(), vec![1; 2_400]);
         assert_eq!(cache.render_once("Two.").unwrap(), vec![1; 2_400]);
         asked.lock().unwrap().clear();
         assert_eq!(cache.render_once("Three.").unwrap(), vec![1; 2_400]);
-        assert_eq!(cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap(), fixed);
+        assert_eq!(cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap(), fixed);
         assert_eq!(
             *asked.lock().unwrap(),
             ["lamp:Rachel"],
@@ -3011,22 +2998,19 @@ mod tests {
         let up = Arc::clone(&serving);
         let (renderers, asked) =
             phonon_stand_ins_with(Arc::new(move |_: &str| up.load(Ordering::SeqCst)));
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = voiced(route("phonon-warm"), freya, &dir, renderers, &|cache| cache);
-        let line = [lamp_msgs::GOING_TO_SLEEP];
+        let line = [pai_msgs::GOING_TO_SLEEP];
         assert!(cache.warm(&line).is_err(), "not warmed in Phonon's voice");
-        assert_eq!(cache.kept(lamp_msgs::GOING_TO_SLEEP), Some(vec![1; 2_400]));
+        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(vec![1; 2_400]));
         assert_eq!(
             kept_names(&dir),
-            [format!(
-                "{}.wav",
-                lamps_key(&dir, lamp_msgs::GOING_TO_SLEEP)
-            )],
+            [format!("{}.wav", lamps_key(&dir, pai_msgs::GOING_TO_SLEEP))],
             "kept under the lamp's key only"
         );
         serving.store(true, Ordering::SeqCst);
         assert_eq!(cache.warm(&line), Ok(()));
-        assert_eq!(cache.kept(lamp_msgs::GOING_TO_SLEEP), Some(vec![2; 2_400]));
+        assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(vec![2; 2_400]));
         assert_eq!(
             *asked.lock().unwrap(),
             ["phonon:Freya", "lamp:Rachel", "phonon:Freya"]
@@ -3043,7 +3027,7 @@ mod tests {
         let dir = scratch("phonon_mid_line");
         let (renderers, asked) =
             phonon_stand_ins_with(Arc::new(|text: &str| !text.contains("Bravo")));
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = Arc::new(voiced(
             route("phonon-mid-line"),
             freya,
@@ -3097,7 +3081,7 @@ mod tests {
     fn a_say_line_in_another_script_is_said_in_the_lamps_own_voice() {
         let dir = scratch("phonon_not_english");
         let (renderers, asked) = phonon_stand_ins(true);
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = voiced(route("phonon-script"), freya, &dir, renderers, &|cache| {
             cache
         });
@@ -3117,7 +3101,7 @@ mod tests {
     fn the_voice_preview_is_never_phonons() {
         let dir = scratch("phonon_preview");
         let (renderers, asked) = phonon_stand_ins(true);
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let previewed = Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = Arc::clone(&previewed);
         let cache = Arc::new(
@@ -3151,7 +3135,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let socket = dir.join("p.sock");
-        let freya = lamp_msgs::phonon::voice("Freya").unwrap();
+        let freya = pai_msgs::phonon::voice("Freya").unwrap();
         assert_eq!(
             render_phonon(&socket, freya, "Hello."),
             Err(NOT_UP.to_owned())
@@ -3164,16 +3148,16 @@ mod tests {
             reader.read_line(&mut line).unwrap();
             let mut connection = reader.into_inner();
             connection
-                .write_all(&lamp_msgs::phonon::frame(&[5, 6, 7]))
+                .write_all(&pai_msgs::phonon::frame(&[5, 6, 7]))
                 .unwrap();
-            connection.write_all(&lamp_msgs::phonon::END).unwrap();
+            connection.write_all(&pai_msgs::phonon::END).unwrap();
             line
         });
         assert_eq!(
             render_phonon(&socket, freya, "ok, to the voice, by say.sock").unwrap(),
             [5, 6, 7]
         );
-        let (text, voice) = lamp_msgs::phonon::parse_request(&served.join().unwrap()).unwrap();
+        let (text, voice) = pai_msgs::phonon::parse_request(&served.join().unwrap()).unwrap();
         assert_eq!(
             (text.as_str(), voice.name),
             ("ok, to the voice, by say.sock", "Freya")
@@ -3199,11 +3183,11 @@ mod tests {
         let cache_dir = scratch("phonon_not_up_yet");
         let (mut renderers, asked) = phonon_stand_ins(true);
         let at = socket.clone();
-        renderers.phonon = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Render {
+        renderers.phonon = Box::new(move |voice: pai_msgs::phonon::Voice| -> Render {
             let at = at.clone();
             Box::new(move |text: &str| render_phonon(&at, voice, text))
         });
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = voiced(
             route("phonon-not-up"),
             freya,
@@ -3222,7 +3206,7 @@ mod tests {
         // A fixed line is not warmed in Phonon's voice yet, and the warming
         // asks again in seconds, not after its minute and doubling.
         assert_eq!(
-            cache.warm(&[lamp_msgs::GOING_TO_SLEEP]),
+            cache.warm(&[pai_msgs::GOING_TO_SLEEP]),
             Err(WARM_NOT_UP.to_owned())
         );
         assert_eq!(WarmAgain::default().after(WARM_NOT_UP), NOT_UP_EVERY);
@@ -3236,9 +3220,9 @@ mod tests {
                 reader.read_line(&mut line).unwrap();
                 let mut connection = reader.into_inner();
                 connection
-                    .write_all(&lamp_msgs::phonon::frame(&[2; 2_400]))
+                    .write_all(&pai_msgs::phonon::frame(&[2; 2_400]))
                     .unwrap();
-                connection.write_all(&lamp_msgs::phonon::END).unwrap();
+                connection.write_all(&pai_msgs::phonon::END).unwrap();
             }
         });
         assert_eq!(
@@ -3247,7 +3231,7 @@ mod tests {
             "Phonon is asked, not given way to"
         );
         assert_eq!(
-            cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap(),
+            cache.samples(pai_msgs::GOING_TO_SLEEP).unwrap(),
             vec![2; 2_400],
             "a fixed line is kept in Phonon's voice"
         );
@@ -3258,12 +3242,12 @@ mod tests {
     /// `renderers`' Phonon asks `lamp-phonon` at `socket`, as on a lamp.
     fn phonon_at(renderers: &mut Renderers, socket: &Path) {
         let at = socket.to_owned();
-        renderers.phonon = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Render {
+        renderers.phonon = Box::new(move |voice: pai_msgs::phonon::Voice| -> Render {
             let at = at.clone();
             Box::new(move |text: &str| render_phonon(&at, voice, text))
         });
         let at = socket.to_owned();
-        renderers.phonon_stream = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Stream {
+        renderers.phonon_stream = Box::new(move |voice: pai_msgs::phonon::Voice| -> Stream {
             let at = at.clone();
             Box::new(move |text: &str, sink: &mut dyn FnMut(&[i16]) -> bool| {
                 stream_phonon(&at, voice, text, sink)
@@ -3293,14 +3277,14 @@ mod tests {
                 let frame = 1_920;
                 for _ in 0..seconds * crate::say::SOUND_RATE as usize / frame {
                     if connection
-                        .write_all(&lamp_msgs::phonon::frame(&[2; 1_920]))
+                        .write_all(&pai_msgs::phonon::frame(&[2; 1_920]))
                         .is_err()
                     {
                         break;
                     }
                     std::thread::sleep(Duration::from_millis(72));
                 }
-                let _ = connection.write_all(&lamp_msgs::phonon::END);
+                let _ = connection.write_all(&pai_msgs::phonon::END);
             }
             asked
         })
@@ -3340,7 +3324,7 @@ mod tests {
         let socket = dir.join("p.sock");
         let (mut renderers, asked) = phonon_stand_ins(false);
         phonon_at(&mut renderers, &socket);
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = Arc::new(voiced(
             route("phonon-7-s"),
             freya,
@@ -3395,7 +3379,7 @@ mod tests {
         let dir = scratch("phonon_broke_off");
         let (mut renderers, asked) = phonon_stand_ins(true);
         let seen = Arc::clone(&asked);
-        renderers.phonon_stream = Box::new(move |voice: lamp_msgs::phonon::Voice| -> Stream {
+        renderers.phonon_stream = Box::new(move |voice: pai_msgs::phonon::Voice| -> Stream {
             let seen = Arc::clone(&seen);
             Box::new(move |text: &str, sink: &mut dyn FnMut(&[i16]) -> bool| {
                 seen.lock().unwrap().push(format!("phonon:{}", voice.name));
@@ -3407,7 +3391,7 @@ mod tests {
                 Ok(())
             })
         });
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = Arc::new(
             voiced(route("phonon-broke"), freya, &dir, renderers, &|cache| {
                 cache
@@ -3484,7 +3468,7 @@ mod tests {
         let socket = dir.join("p.sock");
         let (mut renderers, asked) = phonon_stand_ins(false);
         phonon_at(&mut renderers, &socket);
-        let freya = lamp_msgs::phonon::voice("Freya");
+        let freya = pai_msgs::phonon::voice("Freya");
         let cache = Arc::new(voiced(
             route("phonon-busy"),
             freya,
@@ -3507,9 +3491,9 @@ mod tests {
                     continue;
                 }
                 connection
-                    .write_all(&lamp_msgs::phonon::frame(&[2; 2_400]))
+                    .write_all(&pai_msgs::phonon::frame(&[2; 2_400]))
                     .unwrap();
-                connection.write_all(&lamp_msgs::phonon::END).unwrap();
+                connection.write_all(&pai_msgs::phonon::END).unwrap();
             }
         });
         let Played::Pieces(played) = cache.render_played("One.", None).unwrap() else {

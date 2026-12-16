@@ -1,5 +1,5 @@
 [package]
-name = "lamp-keeper"
+name = "pai-keeper"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,12 +19,12 @@ required-features = ["prepare"]
 # protocol) turns default features off and so does not build lamp-update.
 [features]
 default = ["prepare"]
-prepare = ["dep:lamp-update"]
+prepare = ["dep:pai-update"]
 
 [dependencies]
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
-lamp-update = { path = "../update", optional = true }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+pai-update = { path = "../update", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

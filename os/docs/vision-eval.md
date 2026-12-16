@@ -269,7 +269,7 @@ with the room as it is then: the "Ghosts" row is read from it.
   boxes, so the recording needs nothing more), the hold updated as the look
   loop updates it, and where the lamp made a check, the near face's print
   read and the decision made by the function the loop calls,
-  `lamp_eyes::identity::check` ([eyes.md](eyes.md), "The identity
+  `pai_eyes::identity::check` ([eyes.md](eyes.md), "The identity
   decision"). Clocks come from each look's `at_us`; checks are made where
   the recording has them, so the agreement measures the decision, not the
   loop's cadence. The switches (`LAMP_FACE_STICKY` and the rest) come from

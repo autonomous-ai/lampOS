@@ -3,9 +3,9 @@
 use crate::health_control;
 
 use health_control::{Controller, Window};
-use lamp_bus::{Bus, Message, Subscriber};
-use lamp_memory::{days::DATABASE, health::REPORT_EVERY};
-use lamp_msgs::{Diagnostic, Level};
+use pai_bus::{Bus, Message, Subscriber};
+use pai_memory::{days::DATABASE, health::REPORT_EVERY};
+use pai_msgs::{Diagnostic, Level};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,

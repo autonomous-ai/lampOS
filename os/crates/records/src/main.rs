@@ -28,7 +28,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_records::json_file::REPORT_BYTES;
+    use pai_records::json_file::REPORT_BYTES;
     fn args(value: &str) -> io::Result<Command> {
         arguments(
             &value
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn oversized_result_leaves_readable_failure_and_next_cleanup_can_replace_it() {
-        use lamp_records::{Disk, RootReport};
+        use pai_records::{Disk, RootReport};
         use std::{fs, os::unix::fs::PermissionsExt};
         let dir = fs::canonicalize(env::temp_dir())
             .unwrap()
@@ -153,7 +153,7 @@ mod tests {
             planned: vec![],
             removed: vec![],
             refused: vec!["x".repeat(1024); 9000],
-            processes: lamp_records::ProcessObservations::default(),
+            processes: pai_records::ProcessObservations::default(),
             disk: Some(Disk {
                 total_bytes: 100,
                 available_bytes: 100,
@@ -169,8 +169,8 @@ mod tests {
         assert!(failure.roots.is_empty());
         assert_eq!(failure.config_fingerprint, config.fingerprint());
         assert_eq!(
-            lamp_records::report::diagnostic(Some(&failure), 10).level,
-            lamp_msgs::Level::Error
+            pai_records::report::diagnostic(Some(&failure), 10).level,
+            pai_msgs::Level::Error
         );
         let config_path = dir.join("records.json");
         json_file::write(&config_path, &config).unwrap();

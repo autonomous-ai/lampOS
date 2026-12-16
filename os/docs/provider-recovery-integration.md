@@ -77,9 +77,9 @@ These exact commands passed, sequentially:
 cargo fmt --all -- --check
 cargo clippy --locked --offline --workspace --all-targets -- -D warnings
 cargo test --locked --offline --workspace --no-fail-fast -- --test-threads=1
-cargo build --locked --offline --release -p lamp-voice -p lamp-voice-eval
-cargo test --locked --offline -p lamp-gemini --lib soak -- --ignored --nocapture
-cargo test --locked --offline -p lamp-voice --lib follows_output_capacity -- --ignored --nocapture --test-threads=1
+cargo build --locked --offline --release -p pai-voice -p pai-voice-eval
+cargo test --locked --offline -p pai-gemini --lib soak -- --ignored --nocapture
+cargo test --locked --offline -p pai-voice --lib follows_output_capacity -- --ignored --nocapture --test-threads=1
 ```
 
 The ordinary workspace run passed **810 tests, zero failed, three ignored**.
@@ -179,12 +179,12 @@ are:
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --target aarch64-unknown-linux-gnu --locked --offline -- -D warnings
-cargo build --release --target aarch64-unknown-linux-gnu --locked --offline -p lamp-voice -p lamp-voice-eval
+cargo build --release --target aarch64-unknown-linux-gnu --locked --offline -p pai-voice -p pai-voice-eval
 cargo test --workspace --release --no-run --target aarch64-unknown-linux-gnu --locked --offline
 cargo test --workspace --no-fail-fast --release --target aarch64-unknown-linux-gnu --locked --offline -- --test-threads=1
-cargo test -p lamp-gemini --release --target aarch64-unknown-linux-gnu --locked --offline prolonged_conversations_with_injected_failures_keep_every_request_accounted_for -- --ignored --nocapture --test-threads=1
-cargo test -p lamp-voice --release --target aarch64-unknown-linux-gnu --locked --offline sixty_second_answer_follows_output_capacity -- --ignored --nocapture --test-threads=1
-cargo test -p lamp-voice --release --target aarch64-unknown-linux-gnu --locked --offline three_minute_answer_follows_output_capacity -- --ignored --nocapture --test-threads=1
+cargo test -p pai-gemini --release --target aarch64-unknown-linux-gnu --locked --offline prolonged_conversations_with_injected_failures_keep_every_request_accounted_for -- --ignored --nocapture --test-threads=1
+cargo test -p pai-voice --release --target aarch64-unknown-linux-gnu --locked --offline sixty_second_answer_follows_output_capacity -- --ignored --nocapture --test-threads=1
+cargo test -p pai-voice --release --target aarch64-unknown-linux-gnu --locked --offline three_minute_answer_follows_output_capacity -- --ignored --nocapture --test-threads=1
 ```
 
 Both release-build binaries were inspected as ARM aarch64 ELF executables:

@@ -10,7 +10,7 @@
 //! weighs who asks drops it while anything else holds the body, and ends it
 //! for anything that comes after (`crates/body/src/moves.rs`); it is never
 //! resumed.
-use lamp_msgs::{
+use pai_msgs::{
     ADDON_GESTURES, AddonProposal, Claim, ClockStamp, Light, LightRequest, MoodNudge, Priority,
 };
 
@@ -86,7 +86,7 @@ pub fn mood_nudge(
 }
 
 /// The body's datagram for a kept `move`: its gesture, at idle, from the
-/// add-on (`lamp_skills::body_ask`'s fields, `addon:<name>` for `skill:`).
+/// add-on (`pai_skills::body_ask`'s fields, `addon:<name>` for `skill:`).
 /// `None` for any other act, or a gesture not one of [`ADDON_GESTURES`].
 pub fn gesture_ask(proposal: &AddonProposal) -> Option<String> {
     let gesture = proposal.gesture.as_deref()?;
@@ -106,7 +106,7 @@ pub fn gesture_ask(proposal: &AddonProposal) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{AddonLight, AddonMood, LightPattern, PatternKind};
+    use pai_msgs::{AddonLight, AddonMood, LightPattern, PatternKind};
 
     fn glow() -> AddonProposal {
         AddonProposal {

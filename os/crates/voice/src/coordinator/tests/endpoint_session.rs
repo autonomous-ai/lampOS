@@ -9,8 +9,8 @@ use crate::{
     scenario_clock,
     wire::{CaptureTiming, ReferenceTiming, SpeakerChunk},
 };
-use lamp_audio::ownership::PlaybackCursor;
-use lamp_turn_end_wire::{
+use pai_audio::ownership::PlaybackCursor;
+use pai_turn_end_wire::{
     Availability, Classifier, Limits, Monitor, Outcome, Submit, Teardown, Token, Verdict,
     WorkerCommand,
     frame::{PROTOCOL, Response},
@@ -273,7 +273,7 @@ fn capture_peer(
                 echo: echo.map(|over| {
                     use super::duplex::{OVER, OWN, evidence};
                     if seen.lock().unwrap().chunks.is_empty() {
-                        evidence(lamp_audio::evidence::QUIET_BLOCKS_CEILING, None)
+                        evidence(pai_audio::evidence::QUIET_BLOCKS_CEILING, None)
                     } else if probability < 0.5 {
                         evidence(0, OWN)
                     } else {
@@ -811,7 +811,7 @@ fn speaker_peer(
                 channels.control.send(WorkerEvent::PlaybackRejected {
                     turn: owner.turn(),
                     sequence: chunk.chunk_sequence,
-                    reason: lamp_turn_owner::Error::StaleOwner.to_string(),
+                    reason: pai_turn_owner::Error::StaleOwner.to_string(),
                     lapsed: false,
                 })?;
                 continue;
@@ -847,7 +847,7 @@ fn speaker_peer(
                 // answer's queued speech discarded, as `lapse()` reports it.
                 let at = monotonic_us();
                 channels.control.send(WorkerEvent::PlaybackClockReset {
-                    previous: lamp_audio::ownership::QueuedRange {
+                    previous: pai_audio::ownership::QueuedRange {
                         epoch,
                         retired_through: frame - frames as u64,
                         accepted_through: frame,
@@ -1328,7 +1328,7 @@ fn run_policy_with_peers_held(
         trace.onboarding_test_file = Some(file);
         TEST_EYES.with(|eyes| {
             *eyes.borrow_mut() = Some(crate::body_link::EyesLink::on(
-                lamp_bus::Bus::new(dir.path.join("fixture-eyes-bus")).unwrap(),
+                pai_bus::Bus::new(dir.path.join("fixture-eyes-bus")).unwrap(),
             ));
         });
     }
@@ -3500,7 +3500,7 @@ fn slow_ears_within_the_budget_are_waited_for_and_past_it_end_the_voice() {
 fn a_long_answers_sentence_end_is_held_quiet_once_only_with_the_switch() {
     let _one = one_session();
     fn shape(index: u64) -> i16 {
-        let ms = index * 1_000 / u64::from(lamp_audio::RENDER_RATE);
+        let ms = index * 1_000 / u64::from(pai_audio::RENDER_RATE);
         if (2_200..2_320).contains(&ms) {
             0
         } else {

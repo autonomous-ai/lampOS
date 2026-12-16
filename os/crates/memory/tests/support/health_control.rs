@@ -26,7 +26,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const PERIOD_US: u64 = lamp_memory::health::REPORT_EVERY.as_micros() as u64;
+const PERIOD_US: u64 = pai_memory::health::REPORT_EVERY.as_micros() as u64;
 const WINDOW_US: u64 = 8_000_000;
 const FILE_POLL: Duration = Duration::from_millis(1);
 

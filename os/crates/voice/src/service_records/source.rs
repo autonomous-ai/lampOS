@@ -112,8 +112,8 @@ pub fn is_tool(name: &str) -> bool {
 }
 
 /// The tool, as the model is offered it.
-pub fn tool() -> lamp_gemini::Tool {
-    lamp_gemini::Tool {
+pub fn tool() -> pai_gemini::Tool {
+    pai_gemini::Tool {
         name: NAME.into(),
         description: format!(
             "Fetch more about one of the person's own service records (a task, an agent's work, a reminder or a service action) from the service that holds it, when they ask for more than its one-line summary (\"tell me more\", \"what did it say?\"). Give the record's key, as the records note or recall gives it. Only what it answers may be told. If it answers found false with reason {NO_LONGER_AVAILABLE}: {GONE_RULE}"

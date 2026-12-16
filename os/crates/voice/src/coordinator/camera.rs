@@ -60,7 +60,7 @@ pub(super) struct OptionalCamera {
     pub shutdown_events: [Option<CameraEvent>; 2],
     termination_requested: bool,
     head_frames: Option<crate::head_qualification::Frames>,
-    head_grant: Option<lamp_turn_owner::CameraGrant>,
+    head_grant: Option<pai_turn_owner::CameraGrant>,
 }
 impl OptionalCamera {
     pub fn new(worker: Worker, source: VisualSource) -> Self {
@@ -189,7 +189,7 @@ impl OptionalCamera {
                     if !self.start_sent
                         || self.started
                         || self.opening_until_us.is_some()
-                        || deadline_us.checked_sub(*at_us) != Some(lamp_camera::START_BUDGET_US)
+                        || deadline_us.checked_sub(*at_us) != Some(pai_camera::START_BUDGET_US)
                     {
                         return Err(io::Error::other("invalid camera opening receipt"));
                     }
@@ -379,7 +379,7 @@ mod tests {
     #[test]
     fn malformed_metadata_cannot_starve_expired_revoke_watch() {
         let (_directory, mut camera, mut peer) = watched_camera();
-        camera.begin_shutdown(monotonic_us() - lamp_camera::REVOKE_TARGET_US);
+        camera.begin_shutdown(monotonic_us() - pai_camera::REVOKE_TARGET_US);
         let original_deadline = camera.shutdown_watch.as_ref().unwrap().deadline_us();
         for _ in 0..3 {
             // The envelope is from the actual authenticated peer, but its
@@ -407,13 +407,13 @@ mod tests {
     #[test]
     fn invalid_receipts_cannot_starve_expired_driver_watch() {
         let (_directory, mut camera, mut peer) = watched_camera();
-        let revoked_at = monotonic_us() - lamp_camera::DRIVER_TEARDOWN_BUDGET_US;
+        let revoked_at = monotonic_us() - pai_camera::DRIVER_TEARDOWN_BUDGET_US;
         camera.begin_shutdown(revoked_at - 1);
         let revoked = CameraEvent::Revoked {
             at_us: revoked_at,
             worker: camera.worker.boot,
             reason: crate::camera_worker::StopReason::Requested,
-            teardown_deadline_us: revoked_at + lamp_camera::DRIVER_TEARDOWN_BUDGET_US,
+            teardown_deadline_us: revoked_at + pai_camera::DRIVER_TEARDOWN_BUDGET_US,
             error: None,
             timestamp_rejection: None,
             startup_discards: None,
@@ -454,7 +454,7 @@ mod tests {
         };
         let mut camera = OptionalCamera::new(worker, source);
         camera.failed = true;
-        camera.begin_shutdown(monotonic_us() - lamp_camera::REVOKE_TARGET_US);
+        camera.begin_shutdown(monotonic_us() - pai_camera::REVOKE_TARGET_US);
         let before = Instant::now();
         assert_eq!(camera.poll().unwrap_err().kind(), io::ErrorKind::TimedOut);
         assert!(camera.termination_requested);
@@ -689,7 +689,7 @@ mod tests {
             before.microphone_generation()
         );
         assert_eq!(after.camera_permission(), Permission::Denied);
-        let mut guard = lamp_turn_owner::BoundaryGuard::new(boot, now());
+        let mut guard = pai_turn_owner::BoundaryGuard::new(boot, now());
         guard.install(now(), after).unwrap();
         guard.check(now(), permit, OutputKind::Speech).unwrap();
         assert!(matches!(

@@ -21,8 +21,8 @@ use crate::{
     wire::{Control, WorkerEvent},
 };
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{BootId, BoundaryGuard, MonoTime, Snapshot};
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{BootId, BoundaryGuard, MonoTime, Snapshot};
 use std::{
     cell::Cell,
     io,
@@ -123,7 +123,7 @@ impl Gate {
             // heartbeat otherwise expired before the next fresh one came.
             // A lapsed snapshot grants nothing: the guard keeps the
             // authority it had, which lapses at its own lease.
-            Err(lamp_turn_owner::Error::ExpiredState) => {
+            Err(pai_turn_owner::Error::ExpiredState) => {
                 if self.skipped_expired == 0 {
                     self.held_up_from_us = self.last_control_us;
                 }
@@ -146,9 +146,9 @@ impl Gate {
             state.camera_generation(),
         );
         engine.privacy((
-            state.camera_permission() == lamp_turn_owner::Permission::Allowed,
+            state.camera_permission() == pai_turn_owner::Permission::Allowed,
             state.camera_generation(),
-            state.microphone_permission() == lamp_turn_owner::Permission::Allowed,
+            state.microphone_permission() == pai_turn_owner::Permission::Allowed,
             state.microphone_generation(),
         ));
         if let Some(since) = self.held_since.take() {
@@ -1080,12 +1080,12 @@ fn own_model_answered() {
 /// refused. Without the person's key it is well, `uses=lamp`, so a part
 /// that reported once never goes quiet when the key is removed (the
 /// reviewer's P2 on #2167).
-pub fn own_key_health(own: bool, refused: u16) -> lamp_msgs::Diagnostic {
+pub fn own_key_health(own: bool, refused: u16) -> pai_msgs::Diagnostic {
     match (own, refused) {
-        (false, _) => lamp_msgs::Diagnostic::ok(OWN_KEY_HEALTH).with("uses", "lamp"),
-        (true, 0) => lamp_msgs::Diagnostic::ok(OWN_KEY_HEALTH).with("uses", "own"),
-        (true, status) => lamp_msgs::Diagnostic::new(
-            lamp_msgs::Level::Warn,
+        (false, _) => pai_msgs::Diagnostic::ok(OWN_KEY_HEALTH).with("uses", "lamp"),
+        (true, 0) => pai_msgs::Diagnostic::ok(OWN_KEY_HEALTH).with("uses", "own"),
+        (true, status) => pai_msgs::Diagnostic::new(
+            pai_msgs::Level::Warn,
             OWN_KEY_HEALTH,
             if matches!(status, 401 | 403) {
                 OWN_KEY_REFUSED_WORDS
@@ -1106,15 +1106,15 @@ pub const OWN_GEMINI_VOICE_REFUSED_WORDS: &str =
 
 /// `voice-keys`' warning once ElevenLabs refused the person's own voice
 /// with `status` (#8367); none while it never was.
-pub fn own_voice_health(status: u16) -> Option<lamp_msgs::Diagnostic> {
+pub fn own_voice_health(status: u16) -> Option<pai_msgs::Diagnostic> {
     own_voice_health_of(status, false)
 }
 
 /// [`own_voice_health`], naming Gemini's voice when `gemini` (#8754).
-pub fn own_voice_health_of(status: u16, gemini: bool) -> Option<lamp_msgs::Diagnostic> {
+pub fn own_voice_health_of(status: u16, gemini: bool) -> Option<pai_msgs::Diagnostic> {
     (status != 0).then(|| {
-        lamp_msgs::Diagnostic::new(
-            lamp_msgs::Level::Warn,
+        pai_msgs::Diagnostic::new(
+            pai_msgs::Level::Warn,
             OWN_KEY_HEALTH,
             if gemini {
                 OWN_GEMINI_VOICE_REFUSED_WORDS
@@ -1129,7 +1129,7 @@ pub fn own_voice_health_of(status: u16, gemini: bool) -> Option<lamp_msgs::Diagn
 /// `voice-keys`' report at this worker's start, if it reports at all:
 /// whenever the switch is on, with the person's DeepSeek key (`own`) or
 /// without it (the reviewer's P2 on #2167). Off, none.
-pub fn own_key_report(switch_on: bool, own: bool) -> Option<lamp_msgs::Diagnostic> {
+pub fn own_key_report(switch_on: bool, own: bool) -> Option<pai_msgs::Diagnostic> {
     switch_on.then(|| own_key_health(own, 0))
 }
 
@@ -1140,27 +1140,27 @@ pub fn own_key_report(switch_on: bool, own: bool) -> Option<lamp_msgs::Diagnosti
 /// feeling well's droop). lamp-health forgets a part that never reported,
 /// so on a lamp that never had the switch on it changes nothing. On, none:
 /// the part reports.
-pub fn own_key_stopping_at_start(switch_on: bool) -> Option<lamp_msgs::Diagnostic> {
-    (!switch_on).then(|| lamp_msgs::Diagnostic::stopping(OWN_KEY_HEALTH))
+pub fn own_key_stopping_at_start(switch_on: bool) -> Option<pai_msgs::Diagnostic> {
+    (!switch_on).then(|| pai_msgs::Diagnostic::stopping(OWN_KEY_HEALTH))
 }
 
 /// `voice-keys` stopping on purpose when the second route's worker is
 /// dropped (#960): the voice goes on with Gemini alone, and the part that
 /// worker reported is gone with it, not failing. With the switch off it
 /// never reported, so none.
-pub fn own_key_stopping_on_drop(switch_on: bool) -> Option<lamp_msgs::Diagnostic> {
-    switch_on.then(|| lamp_msgs::Diagnostic::stopping(OWN_KEY_HEALTH))
+pub fn own_key_stopping_on_drop(switch_on: bool) -> Option<pai_msgs::Diagnostic> {
+    switch_on.then(|| pai_msgs::Diagnostic::stopping(OWN_KEY_HEALTH))
 }
 
 /// `report` said once under `voice-keys`' publisher, if there is a bus;
 /// nothing, and no error, if not.
-pub fn say_own_key_once(bus_root: Option<&Path>, report: &lamp_msgs::Diagnostic) {
+pub fn say_own_key_once(bus_root: Option<&Path>, report: &pai_msgs::Diagnostic) {
     let Some(mut out) = bus_root
-        .and_then(|root| lamp_bus::Bus::new(root).ok())
+        .and_then(|root| pai_bus::Bus::new(root).ok())
         .and_then(|bus| {
             bus.publisher_declared(
-                lamp_msgs::Diagnostic::TOPIC,
-                &lamp_msgs::Diagnostic::declaration(),
+                pai_msgs::Diagnostic::TOPIC,
+                &pai_msgs::Diagnostic::declaration(),
                 OWN_KEY_PUBLISHER,
             )
             .ok()
@@ -1168,7 +1168,7 @@ pub fn say_own_key_once(bus_root: Option<&Path>, report: &lamp_msgs::Diagnostic)
     else {
         return;
     };
-    let _ = out.publish_json(lamp_ipc::monotonic_us(), report);
+    let _ = out.publish_json(pai_ipc::monotonic_us(), report);
 }
 
 /// Whether Phonon speaks (#8754).
@@ -1179,7 +1179,7 @@ pub(crate) enum PhononChoice {
     /// Chosen, but the lamp speaks another language: Phonon 31m is English
     /// only, so the lamp's one voice speaks.
     NotEnglish,
-    Chosen(lamp_msgs::phonon::Voice),
+    Chosen(pai_msgs::phonon::Voice),
 }
 
 /// The person's Phonon choice, from the unit's credential
@@ -1194,12 +1194,12 @@ pub(crate) fn phonon_chosen(
         return PhononChoice::Not;
     }
     let Ok(text) =
-        crate::second_config::unit_credential(credentials, lamp_msgs::phonon::CHOSEN_CREDENTIAL)
+        crate::second_config::unit_credential(credentials, pai_msgs::phonon::CHOSEN_CREDENTIAL)
     else {
         return PhononChoice::Not;
     };
     match (
-        lamp_msgs::phonon::voice(text.expose().lines().next().unwrap_or("")),
+        pai_msgs::phonon::voice(text.expose().lines().next().unwrap_or("")),
         language,
     ) {
         (None, _) => PhononChoice::Not,
@@ -1223,7 +1223,7 @@ mod phonon_choice_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let credentials = Some(dir.as_os_str());
         let choose = |text: &str| {
-            let file = dir.join(lamp_msgs::phonon::CHOSEN_CREDENTIAL);
+            let file = dir.join(pai_msgs::phonon::CHOSEN_CREDENTIAL);
             std::fs::write(&file, text).unwrap();
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
         };
@@ -1232,7 +1232,7 @@ mod phonon_choice_tests {
         choose("Hugh\n");
         assert_eq!(
             phonon_chosen(true, credentials, None),
-            PhononChoice::Chosen(lamp_msgs::phonon::voice("Hugh").unwrap())
+            PhononChoice::Chosen(pai_msgs::phonon::voice("Hugh").unwrap())
         );
         assert_eq!(phonon_chosen(false, credentials, None), PhononChoice::Not);
         assert_eq!(
@@ -1281,11 +1281,11 @@ fn report_own_key(
     voice: &'static std::sync::atomic::AtomicU16,
 ) {
     let Some(mut health) = bus_root
-        .and_then(|root| lamp_bus::Bus::new(root).ok())
+        .and_then(|root| pai_bus::Bus::new(root).ok())
         .and_then(|bus| {
             bus.publisher_declared(
-                lamp_msgs::Diagnostic::TOPIC,
-                &lamp_msgs::Diagnostic::declaration(),
+                pai_msgs::Diagnostic::TOPIC,
+                &pai_msgs::Diagnostic::declaration(),
                 OWN_KEY_PUBLISHER,
             )
             .ok()
@@ -1303,7 +1303,7 @@ fn report_own_key(
                 (0, Some(voice)) => voice,
                 _ => own_key_health(own, refused),
             };
-            let _ = health.publish_json(lamp_ipc::monotonic_us(), &report);
+            let _ = health.publish_json(pai_ipc::monotonic_us(), &report);
             std::thread::sleep(Duration::from_secs(1));
         }
     });
@@ -1388,7 +1388,7 @@ pub fn services(
         route,
         credentials,
         declare,
-        (own_keys, std::path::Path::new(lamp_msgs::phonon::SOCKET)),
+        (own_keys, std::path::Path::new(pai_msgs::phonon::SOCKET)),
     )
 }
 
@@ -1720,9 +1720,9 @@ pub fn search_for(
 /// bound, a list already at it left the look out, and nothing said so).
 pub fn chat_tools(
     tools: &crate::tools::Settings,
-    search: &[lamp_gemini::Tool],
+    search: &[pai_gemini::Tool],
     look: bool,
-) -> Vec<lamp_gemini::Tool> {
+) -> Vec<pai_gemini::Tool> {
     let places = tools.clock && tools.places;
     let (lamp, skills, mut core) = crate::tools::uncut_within(
         tools,
@@ -1780,9 +1780,9 @@ pub(crate) const TIME_ELSEWHERE: &str = "Call this only for the time somewhere e
 /// (`LAMP_TIME_PLACES`), and not given without, when it could say only the
 /// time here that every request is told.
 pub(crate) fn time_elsewhere(
-    mut tools: Vec<lamp_gemini::Tool>,
+    mut tools: Vec<pai_gemini::Tool>,
     places: bool,
-) -> Vec<lamp_gemini::Tool> {
+) -> Vec<pai_gemini::Tool> {
     tools.retain_mut(|tool| {
         if tool.name != crate::tools::THE_TIME {
             return true;
@@ -1959,7 +1959,7 @@ pub(crate) fn spoken_character(character: &str, look_by_call: bool, memory: bool
 /// The look's function (#1712): a spoken turn with a full look looks by it.
 /// With `LAMP_LOOK_TOLD=on` it takes `question` and `told`, both optional
 /// ([`crate::look_told`]).
-pub(crate) fn look_tool() -> lamp_gemini::Tool {
+pub(crate) fn look_tool() -> pai_gemini::Tool {
     look_tool_with(crate::look_told::told_on())
 }
 
@@ -1967,8 +1967,8 @@ pub(crate) fn look_tool() -> lamp_gemini::Tool {
 /// questions about a thing in view with `LAMP_LOOK_ASKED_ABOUT`
 /// ([`look_description`]), and garbled ones with `LAMP_LOOK_ODD_WORDS`
 /// beside it ([`look_description_with`]).
-pub(crate) fn look_tool_with(told: bool) -> lamp_gemini::Tool {
-    lamp_gemini::Tool {
+pub(crate) fn look_tool_with(told: bool) -> pai_gemini::Tool {
+    pai_gemini::Tool {
         name: crate::second_provider::LOOK_CALL.into(),
         description: look_description_with(
             crate::look_told::about_on(),
@@ -2038,7 +2038,7 @@ pub(crate) const POINT_LIGHT_NOTE: &str = " Never to put your light on a thing t
 
 /// Whether `tools` offer point-light: its own function, or `use_skill`
 /// naming it ([`crate::use_skill::offered`]).
-fn points_light(tools: &[lamp_gemini::Tool]) -> bool {
+fn points_light(tools: &[pai_gemini::Tool]) -> bool {
     tools.iter().any(|tool| {
         tool.name == POINT_LIGHT
             || (tool.name == crate::use_skill::NAME
@@ -2052,7 +2052,7 @@ fn points_light(tools: &[lamp_gemini::Tool]) -> bool {
 
 /// The look's function beside `tools`: with [`POINT_LIGHT_NOTE`] when they
 /// offer point-light, else [`look_tool`] as it is, byte for byte.
-fn look_beside(tools: &[lamp_gemini::Tool]) -> lamp_gemini::Tool {
+fn look_beside(tools: &[pai_gemini::Tool]) -> pai_gemini::Tool {
     let mut look = look_tool();
     if points_light(tools) {
         look.description.push_str(POINT_LIGHT_NOTE);
@@ -2063,7 +2063,7 @@ fn look_beside(tools: &[lamp_gemini::Tool]) -> lamp_gemini::Tool {
 /// `tools`, already fitted, with the look's after them (the probe's list):
 /// within this route's bound of [`crate::second_provider::MAX_TOOLS`], the last that isn't
 /// the lamp's own leaves for it, never the look, and it is said.
-pub(crate) fn with_look(tools: Vec<lamp_gemini::Tool>) -> Vec<lamp_gemini::Tool> {
+pub(crate) fn with_look(tools: Vec<pai_gemini::Tool>) -> Vec<pai_gemini::Tool> {
     let mut tools = tools;
     tools.push(look_beside(&tools));
     let core = [crate::second_provider::LOOK_CALL.to_owned()].into();
@@ -2249,7 +2249,7 @@ fn weather_asked(
         .with_country(country)
         .with_backup(weather::met::met_norway(), weather::met::lamp_offset());
     Arc::new(if crate::owner_place::on_from_environment() {
-        weather.with_owner_place(lamp_msgs::owner_place::FILE.into())
+        weather.with_owner_place(pai_msgs::owner_place::FILE.into())
     } else {
         weather
     })
@@ -2257,7 +2257,7 @@ fn weather_asked(
 
 /// The search's functions, then the weather's when it is on: what a spoken
 /// turn's chat is given beside the lamp's ([`chat_tools`]).
-fn with_weather_tool(searched: &[lamp_gemini::Tool], weather: bool) -> Vec<lamp_gemini::Tool> {
+fn with_weather_tool(searched: &[pai_gemini::Tool], weather: bool) -> Vec<pai_gemini::Tool> {
     let mut tools = searched.to_vec();
     if weather {
         tools.push(crate::second_provider::net::weather::declaration());
@@ -2561,7 +2561,7 @@ pub(crate) fn answered_here_with_weather(
 /// stuffy keeps the count going, anything else starts it again, as the Live
 /// worker reads it. The reading and the lamp's health are kept for the line
 /// of how the air is now (#9608), so a request never reads the bus.
-async fn air_task(bus: lamp_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>) {
+async fn air_task(bus: pai_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>) {
     let mut every = tokio::time::interval(Duration::from_secs(5));
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
@@ -2578,7 +2578,7 @@ async fn air_task(bus: lamp_bus::Bus, air: Arc<Mutex<crate::air_told::AirTold>>)
         let stuffy = reading.is_some_and(|reading| {
             matches!(
                 reading.feel,
-                lamp_msgs::AirFeel::Stuffy | lamp_msgs::AirFeel::VeryStuffy
+                pai_msgs::AirFeel::Stuffy | pai_msgs::AirFeel::VeryStuffy
             )
         });
         if let Ok(mut air) = air.lock() {
@@ -2619,12 +2619,12 @@ mod forget_fanout_tests {
     #[tokio::test(flavor = "current_thread")]
     async fn forget_batches_keep_the_eight_message_bound_and_subscriber() {
         let dir = crate::process::SessionDirectory::create().unwrap();
-        let bus = lamp_bus::Bus::new(&dir.path).unwrap();
+        let bus = pai_bus::Bus::new(&dir.path).unwrap();
         let forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
         let mut memory = bus
             .publisher_declared(
-                lamp_msgs::MemoryForgot::TOPIC,
-                &lamp_msgs::MemoryForgot::declaration(),
+                pai_msgs::MemoryForgot::TOPIC,
+                &pai_msgs::MemoryForgot::declaration(),
                 "memory",
             )
             .unwrap();
@@ -2655,7 +2655,7 @@ mod forget_fanout_tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn pending_writes_retire_with_all_optional_consumers_off() {
-        let person = lamp_msgs::known::person_id("Synthetic pending owner");
+        let person = pai_msgs::known::person_id("Synthetic pending owner");
         for (payload, retires) in [
             (serde_json::json!({"person": person}), true),
             (serde_json::json!({"person": "everyone"}), true),
@@ -2664,12 +2664,12 @@ mod forget_fanout_tests {
             (serde_json::json!({"person": 42}), false),
         ] {
             let dir = crate::process::SessionDirectory::create().unwrap();
-            let bus = lamp_bus::Bus::new(&dir.path).unwrap();
+            let bus = pai_bus::Bus::new(&dir.path).unwrap();
             let mut forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
             let mut memory = bus
                 .publisher_declared(
-                    lamp_msgs::MemoryForgot::TOPIC,
-                    &lamp_msgs::MemoryForgot::declaration(),
+                    pai_msgs::MemoryForgot::TOPIC,
+                    &pai_msgs::MemoryForgot::declaration(),
                     "memory",
                 )
                 .unwrap();
@@ -2699,16 +2699,16 @@ mod forget_fanout_tests {
     async fn no_owner_forgets_inline_on_the_reactor_and_keeps_reading() {
         let _one = crate::provider_worker::tests::one_thread();
         let dir = crate::process::SessionDirectory::create().unwrap();
-        let bus = lamp_bus::Bus::new(&dir.path).unwrap();
+        let bus = pai_bus::Bus::new(&dir.path).unwrap();
         let forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
         let mut memory = bus
             .publisher_declared(
-                lamp_msgs::MemoryForgot::TOPIC,
-                &lamp_msgs::MemoryForgot::declaration(),
+                pai_msgs::MemoryForgot::TOPIC,
+                &pai_msgs::MemoryForgot::declaration(),
                 "memory",
             )
             .unwrap();
-        let person = lamp_msgs::known::person_id("Synthetic inline owner");
+        let person = pai_msgs::known::person_id("Synthetic inline owner");
         crate::remember::role::hold(&person, Some("Synthetic role".into()));
         crate::services::pending_for_test(Some(crate::services::Pending::new(
             "synthetic",
@@ -2720,7 +2720,7 @@ mod forget_fanout_tests {
         memory
             .publish_json(
                 1,
-                &lamp_msgs::MemoryForgot {
+                &pai_msgs::MemoryForgot {
                     person: Some(person.clone()),
                 },
             )
@@ -3177,7 +3177,7 @@ pub fn serve(
             files
                 .bus_root
                 .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok()),
+                .and_then(|root| pai_bus::Bus::new(root).ok()),
         )
         .map(|(known, bus)| {
             eprintln!(
@@ -3352,7 +3352,7 @@ pub fn serve(
     let faces_bus = (crate::memory_scope::gap_from_environment().is_some() || sticky)
         .then_some(())
         .and(files.bus_root.clone())
-        .and_then(|root| lamp_bus::Bus::new(root).ok())
+        .and_then(|root| pai_bus::Bus::new(root).ok())
         .map(Arc::new);
     let face_gap = faces_bus
         .as_ref()
@@ -3397,14 +3397,14 @@ pub fn serve(
         .bus_root
         .as_deref()
         .filter(|_| files.room_facts)
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     // With `--health-facts`, an unwell part, kept up from the bus by a
     // thread of its own; a turn reads only what it keeps (#1681).
     let health = files
         .bus_root
         .as_deref()
         .filter(|_| files.health_facts)
-        .and_then(|root| lamp_bus::Bus::new(root).ok())
+        .and_then(|root| pai_bus::Bus::new(root).ok())
         .map(|bus| crate::health_told::watch(bus, crate::health_told::READ_EVERY));
     // With `LAMP_LIGHT_TOLD=on`, the light as the ring says it shows it on
     // `light/state`, read from the bus's kept latest value as each turn's
@@ -3415,7 +3415,7 @@ pub fn serve(
             let bus = files
                 .bus_root
                 .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok());
+                .and_then(|root| pai_bus::Bus::new(root).ok());
             eprintln!(
                 "lamp-voice second: {} ({})",
                 if bus.is_some() {
@@ -3434,7 +3434,7 @@ pub fn serve(
     let world_bus = files
         .bus_root
         .as_deref()
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     if world_bus.is_none() {
         eprintln!("lamp-voice second: there is no bus to read the room from, so it is never told");
     }
@@ -3479,7 +3479,7 @@ pub fn serve(
     let nobody_known_bus = files
         .bus_root
         .as_deref()
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     // The typed name, told only to the owner's line, with
     // LAMP_PERSON_NAME_OWNER_ONLY=on (#2602): out of the character, and
     // judged each turn on its own person and the faces in view. Keyed on
@@ -3495,7 +3495,7 @@ pub fn serve(
         .bus_root
         .as_deref()
         .filter(|_| setup_named)
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     match (setup_named, &setup_bus) {
         (true, Some(_)) => eprintln!(
             "lamp-voice second: the typed name is told only to the owner's own known face (LAMP_PERSON_NAME_OWNER_ONLY)"
@@ -3524,7 +3524,7 @@ pub fn serve(
             let bus = files
                 .bus_root
                 .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok());
+                .and_then(|root| pai_bus::Bus::new(root).ok());
             let typed = crate::person::from_environment();
             // The faces counted over the last seconds, not one look.
             if let Some(bus) = bus.clone() {
@@ -3560,7 +3560,7 @@ pub fn serve(
         if let Some(bus) = files
             .bus_root
             .as_deref()
-            .and_then(|root| lamp_bus::Bus::new(root).ok())
+            .and_then(|root| pai_bus::Bus::new(root).ok())
         {
             crate::known_faces::keep_faces_counted(bus);
         }
@@ -3810,7 +3810,7 @@ pub fn serve(
         eprintln!(
             "lamp-voice second: a spoken line that needs a place is told the owner's place from the app, when one is kept; no other line is (LAMP_OWNER_PLACE)"
         );
-        place_noting(std::path::PathBuf::from(lamp_msgs::owner_place::FILE))
+        place_noting(std::path::PathBuf::from(pai_msgs::owner_place::FILE))
     });
     // What the owner linked in the app's Connectors, told beside the
     // owner's own line, with LAMP_SERVICES_TOLD=on and the services' folder
@@ -3956,7 +3956,7 @@ pub fn serve(
             files
                 .bus_root
                 .as_deref()
-                .and_then(|root| lamp_bus::Bus::new(root).ok())
+                .and_then(|root| pai_bus::Bus::new(root).ok())
         })
         .flatten()
         .map(|bus| {
@@ -4692,9 +4692,9 @@ pub fn serve(
     // look's still may be older and larger (#836, #941).
     if !agent && let Some(path) = files.look.clone() {
         let (within, most) = if files.look_full {
-            (crate::sight::FULL_FRESH, lamp_gemini::MAX_LOOK_IMAGE_BYTES)
+            (crate::sight::FULL_FRESH, pai_gemini::MAX_LOOK_IMAGE_BYTES)
         } else {
-            (Duration::from_secs(1), lamp_gemini::MAX_IMAGE_BYTES)
+            (Duration::from_secs(1), pai_gemini::MAX_IMAGE_BYTES)
         };
         // A look parked by a spoken line with words goes with that line, its
         // still read with the same bounds and its age, to tell it is the
@@ -4829,7 +4829,7 @@ pub fn serve(
     engine = engine.telling_made_not_on(made_not_on);
     // The desk noticing's state told beside a line naming the looking, with
     // it on by default and its functions declared (#7767).
-    let desk_noticing = seen_activity && lamp_msgs::consent::noticing_by_default();
+    let desk_noticing = seen_activity && pai_msgs::consent::noticing_by_default();
     if desk_noticing {
         eprintln!(
             "lamp-voice second: a line naming the looking is told the desk noticing's state, read then (LAMP_NOTICING_BY_DEFAULT)"
@@ -5656,7 +5656,7 @@ pub fn serve(
                 let out = Arc::new(Mutex::new(out));
                 let told: crate::second_provider::Decisions = Arc::new(move |decision| {
                     if let Ok(mut out) = out.lock() {
-                        out.tell(&decision, lamp_ipc::monotonic_us());
+                        out.tell(&decision, pai_ipc::monotonic_us());
                     }
                 });
                 engine = engine.telling_decisions(told.clone());
@@ -5678,7 +5678,7 @@ pub fn serve(
                 let out = Mutex::new(out);
                 engine = engine.telling_exchanges(Arc::new(move |exchange, answered| {
                     if let Ok(mut out) = out.lock() {
-                        out.tell(exchange, answered, lamp_ipc::monotonic_us());
+                        out.tell(exchange, answered, pai_ipc::monotonic_us());
                     }
                 }));
             }
@@ -5690,14 +5690,14 @@ pub fn serve(
             Ok(out) => {
                 let out = Mutex::new(out);
                 engine = engine.telling_verdicts(Arc::new(move |request, verdict| {
-                    let now_us = lamp_ipc::monotonic_us();
+                    let now_us = pai_ipc::monotonic_us();
                     if let Ok(mut out) = out.lock() {
                         out.tell(request, verdict, now_us);
                     }
-                    if verdict == lamp_msgs::TurnVerdict::HeldBack
+                    if verdict == pai_msgs::TurnVerdict::HeldBack
                         && let Some(decided) = decisions.as_ref()
                     {
-                        decided(lamp_msgs::VoiceDecision::held_back(request));
+                        decided(pai_msgs::VoiceDecision::held_back(request));
                     }
                 }));
             }
@@ -5743,7 +5743,7 @@ pub fn serve(
     if let Some(bus) = files
         .bus_root
         .as_deref()
-        .and_then(|root| lamp_bus::Bus::new(root).ok())
+        .and_then(|root| pai_bus::Bus::new(root).ok())
     {
         runtime.spawn(body_task(bus));
     }
@@ -5758,7 +5758,7 @@ pub fn serve(
     if let Some(forgot) = files
         .bus_root
         .as_deref()
-        .and_then(|root| lamp_bus::Bus::new(root).ok())
+        .and_then(|root| pai_bus::Bus::new(root).ok())
         .and_then(|bus| crate::bus_out::ForgotIn::on(&bus).ok())
     {
         runtime.spawn(forgot_task(forgot, summaries));
@@ -5865,7 +5865,7 @@ pub(crate) fn tool_runner(
             search.clone(),
             early.clone(),
             (request, heard, policed),
-            lamp_gemini::ToolCall {
+            pai_gemini::ToolCall {
                 id: String::new(),
                 name,
                 args,
@@ -5892,7 +5892,7 @@ pub(crate) fn scoped_tool_runner(
             search.clone(),
             early.clone(),
             (request, heard, policed),
-            lamp_gemini::ToolCall {
+            pai_gemini::ToolCall {
                 id: String::new(),
                 name,
                 args,
@@ -5970,9 +5970,9 @@ pub(crate) fn given_at_once(name: &str) -> bool {
 /// it costs is a round for the rest (the memory's, the faces', the time
 /// elsewhere, a mark, a stop of reports).
 pub(crate) fn few_tools(
-    declared: Vec<lamp_gemini::Tool>,
+    declared: Vec<pai_gemini::Tool>,
     messages: &[Message],
-) -> Vec<lamp_gemini::Tool> {
+) -> Vec<pai_gemini::Tool> {
     let asked = messages.iter().any(|message| {
         message.tool_calls.iter().any(|call| {
             call.pointer("/function/name")
@@ -5988,7 +5988,7 @@ pub(crate) fn few_tools(
         .partition(|tool| given_at_once(&tool.name) || a_note_names(messages, &tool.name));
     if !rest.is_empty() {
         let names: Vec<&str> = rest.iter().map(|tool| tool.name.as_str()).collect();
-        given.push(lamp_gemini::Tool {
+        given.push(pai_gemini::Tool {
             name: MORE.into(),
             description: format!(
                 "Your other functions, not given to you yet: {}. Call this first when what someone asks needs one of them, such as remembering or forgetting something; you are then given every function, and call the one it needs. Never for what the functions you have do.",
@@ -6042,7 +6042,7 @@ pub(crate) fn after_news_asks() -> crate::second_provider::net::Force {
 /// yes (`LAMP_NAMES_RENAME_YES`) or a later call with `replace` renames.
 pub(crate) fn rename_asks(
     known: std::path::PathBuf,
-    bus: lamp_bus::Bus,
+    bus: pai_bus::Bus,
 ) -> crate::second_provider::net::Force {
     Arc::new(move |messages: &[Message]| {
         let last = messages.last().filter(|message| message.role == "user")?;
@@ -6158,9 +6158,9 @@ async fn run_call(
     search: Option<Arc<Search>>,
     early: Option<Arc<Early>>,
     (request, heard, policed): (u64, bool, bool),
-    call: lamp_gemini::ToolCall,
+    call: pai_gemini::ToolCall,
     scope: Option<crate::memory_scope::ScopeLease>,
-    context: Option<lamp_msgs::RequestedAudioContext>,
+    context: Option<pai_msgs::RequestedAudioContext>,
 ) -> crate::tools::ToolAnswer {
     use crate::tools::ToolAnswer;
     if context.as_ref().is_some_and(|context| {
@@ -6338,7 +6338,7 @@ fn say_made_line(line: String) {
 /// no lease, its turn and scope over by the time it runs ([`run_queued`]).
 pub(crate) fn queued_work(
     settings: crate::tools::Settings,
-    call: lamp_gemini::ToolCall,
+    call: pai_gemini::ToolCall,
     request: u64,
 ) -> crate::make_queue::Work {
     Box::new(move || {
@@ -6593,7 +6593,7 @@ fn without_desk_offer_in_walk(
 }
 
 /// `tools` without `seen_yes::OFFER` while `walk`.
-fn no_desk_offer_in_walk(mut tools: Vec<lamp_gemini::Tool>, walk: bool) -> Vec<lamp_gemini::Tool> {
+fn no_desk_offer_in_walk(mut tools: Vec<pai_gemini::Tool>, walk: bool) -> Vec<pai_gemini::Tool> {
     if walk {
         tools.retain(|tool| tool.name != crate::seen_yes::OFFER);
     }
@@ -6604,7 +6604,7 @@ fn no_desk_offer_in_walk(mut tools: Vec<lamp_gemini::Tool>, walk: bool) -> Vec<l
 mod desk_offer_tests {
     use super::*;
 
-    fn names(tools: &[lamp_gemini::Tool]) -> Vec<String> {
+    fn names(tools: &[pai_gemini::Tool]) -> Vec<String> {
         tools.iter().map(|tool| tool.name.clone()).collect()
     }
 
@@ -6614,7 +6614,7 @@ mod desk_offer_tests {
     /// on #7506).
     #[test]
     fn the_desk_offer_is_never_made_during_setups_walk() {
-        let mut declared = vec![lamp_gemini::Tool {
+        let mut declared = vec![pai_gemini::Tool {
             name: "light_on".into(),
             description: "Turn the light on.".into(),
             parameters: None,
@@ -6993,7 +6993,7 @@ pub(crate) struct Heeding {
     /// it: [`crate::local_time::night_here`], or a test's.
     night: fn() -> bool,
     /// The bus, and the name's hearings on it since the last turn.
-    bus: Option<(lamp_bus::Bus, lamp_bus::Subscriber)>,
+    bus: Option<(pai_bus::Bus, pai_bus::Subscriber)>,
     /// With `--head-touch` and a bus ([`Self::hearing_taps`]): when the
     /// head's taps were let go, taken from the bus while fresh and given to
     /// the rule at the next verdict (#9641).
@@ -7268,7 +7268,7 @@ pub(crate) struct Heeding {
     /// hearings (`name/near`), and those read so far, when each reached its
     /// bar by this process's clock and its score, the last
     /// [`NEAR_KEPT_US`].
-    near: Option<(lamp_bus::Subscriber, std::collections::VecDeque<(u64, f32)>)>,
+    near: Option<(pai_bus::Subscriber, std::collections::VecDeque<(u64, f32)>)>,
     /// With `LAMP_JOIN_CUT_WORDS` ([`Self::keeping_line_rooms`]): how the
     /// room was as each of the last lines was judged, newest last, at most
     /// [`SPOKE_KEPT`]; none without it.
@@ -8310,12 +8310,12 @@ impl Heeding {
         // Deepgram's "Lynn" and "Lin" for "Lamp" call it here, never on Live.
         attention.count_stand_alone_ins(true);
         let bus = bus_root.and_then(|root| {
-            let bus = lamp_bus::Bus::new(root).ok()?;
+            let bus = pai_bus::Bus::new(root).ok()?;
             let names = bus
                 .subscribe_typed(
-                    lamp_msgs::NameHeard::TOPIC,
+                    pai_msgs::NameHeard::TOPIC,
                     "second",
-                    lamp_msgs::NameHeard::TYPE,
+                    pai_msgs::NameHeard::TYPE,
                 )
                 .inspect_err(|why| {
                     eprintln!(
@@ -8598,12 +8598,12 @@ impl Heeding {
     /// readings.
     fn ears_show_quiet(&self, request: u64) -> Option<(f32, f32)> {
         let (bus, _) = self.bus.as_ref()?;
-        let message = bus.latest(lamp_msgs::RoomSound::TOPIC).ok()??;
+        let message = bus.latest(pai_msgs::RoomSound::TOPIC).ok()??;
         if unix_ms(SystemTime::now()).saturating_sub(message.header.at_unix_ms) >= 1_000 {
             return None;
         }
         let floor = message
-            .parse::<lamp_msgs::RoomSound>()
+            .parse::<pai_msgs::RoomSound>()
             .ok()?
             .floor_db
             .filter(|floor| *floor <= LOUD_ROOM_FLOOR_DB)?;
@@ -9217,9 +9217,9 @@ impl Heeding {
             return false;
         };
         match bus.subscribe_typed(
-            lamp_msgs::NameHeard::NEAR_TOPIC,
+            pai_msgs::NameHeard::NEAR_TOPIC,
             "second",
-            lamp_msgs::NameHeard::TYPE,
+            pai_msgs::NameHeard::TYPE,
         ) {
             Ok(near) => {
                 self.near = Some((near, std::collections::VecDeque::new()));
@@ -9251,7 +9251,7 @@ impl Heeding {
         let now_us = monotonic_us();
         let now_ms = unix_ms(SystemTime::now());
         while let Ok(Some(message)) = near.recv(Duration::ZERO) {
-            if let Ok(heard) = message.parse::<lamp_msgs::NameHeard>() {
+            if let Ok(heard) = message.parse::<pai_msgs::NameHeard>() {
                 let ago_ms =
                     now_ms.saturating_sub(message.header.at_unix_ms) + u64::from(heard.ago_ms);
                 if kept.len() == NEAR_HEARINGS_KEPT {
@@ -10127,7 +10127,7 @@ impl Heeding {
                     std::thread::sleep(Duration::from_millis(20));
                     let Some(taps) = kept.upgrade() else { return };
                     // Controls' clock, this machine's monotonic one.
-                    if let Some(tapped) = taps_in.newest(lamp_ipc::monotonic_us())
+                    if let Some(tapped) = taps_in.newest(pai_ipc::monotonic_us())
                         && let Ok(mut taps) = taps.lock()
                     {
                         taps.push(tapped);
@@ -10147,7 +10147,7 @@ impl Heeding {
         if self.levels.is_some() {
             return;
         }
-        let Ok(bus) = lamp_bus::Bus::new(root) else {
+        let Ok(bus) = pai_bus::Bus::new(root) else {
             return;
         };
         let levels: Levels = Arc::default();
@@ -10163,18 +10163,18 @@ impl Heeding {
                     std::thread::sleep(LEVEL_EVERY);
                     let now_us = monotonic_us();
                     let rise = bus
-                        .latest(lamp_msgs::RoomSound::TOPIC)
+                        .latest(pai_msgs::RoomSound::TOPIC)
                         .ok()
                         .flatten()
                         .filter(|message| {
                             unix_ms(SystemTime::now()).saturating_sub(message.header.at_unix_ms)
                                 < 1_000
                         })
-                        .and_then(|message| message.parse::<lamp_msgs::RoomSound>().ok())
+                        .and_then(|message| message.parse::<pai_msgs::RoomSound>().ok())
                         .filter(|level| !level.own_voice)
                         .and_then(|level| Some(level.level_db - level.floor_db?));
                     if let Some(looks) = looked.get().and_then(std::sync::Weak::upgrade)
-                        && let Ok(Some(message)) = bus.latest(lamp_msgs::Faces::TOPIC)
+                        && let Ok(Some(message)) = bus.latest(pai_msgs::Faces::TOPIC)
                         && let Ok(mut looks) = looks.lock()
                     {
                         looks.read(&message, now_us);
@@ -10826,7 +10826,7 @@ impl Heeding {
             let Ok(Some(message)) = names.recv(Duration::ZERO) else {
                 break;
             };
-            if let Ok(name) = message.parse::<lamp_msgs::NameHeard>() {
+            if let Ok(name) = message.parse::<pai_msgs::NameHeard>() {
                 // Its publisher's monotonic clock is its own: dated by the
                 // wall clock both share.
                 let ago_ms =
@@ -11832,7 +11832,7 @@ impl Heeding {
     pub(crate) fn holds_call(&self, request: u64, name: &str) -> bool {
         self.alone == Some(request)
             && crate::policy_holds::SCHEDULE_HELD.contains(&name)
-            && !matches!(name, "cancel_reminder" | lamp_actions::schedule::MOVE)
+            && !matches!(name, "cancel_reminder" | pai_actions::schedule::MOVE)
             && !self.names_the_schedule(request)
     }
 
@@ -11866,10 +11866,10 @@ impl Heeding {
         let Some((bus, _)) = &self.bus else {
             return false;
         };
-        let Ok(Some(message)) = bus.latest(lamp_msgs::NameHeard::TOPIC) else {
+        let Ok(Some(message)) = bus.latest(pai_msgs::NameHeard::TOPIC) else {
             return false;
         };
-        let Ok(name) = message.parse::<lamp_msgs::NameHeard>() else {
+        let Ok(name) = message.parse::<pai_msgs::NameHeard>() else {
             return false;
         };
         let now_ms = unix_ms(SystemTime::now());
@@ -13150,7 +13150,7 @@ pub(crate) fn opens_anew(changed: bool) -> bool {
 fn with_typed_name(
     character: String,
     name: Option<&str>,
-    bus: Option<&lamp_bus::Bus>,
+    bus: Option<&pai_bus::Bus>,
     line: Option<Option<&str>>,
 ) -> String {
     match line {
@@ -13291,7 +13291,7 @@ pub(crate) const SECOND_TOLD_BYTES: usize = 65_536;
 
 /// The second route's budget for what it tells ([`thread_and_history`]):
 /// [`SECOND_TOLD_BYTES`] with a rich note, else, as before,
-/// `lamp_gemini::MAX_INSTRUCTION_BYTES`.
+/// `pai_gemini::MAX_INSTRUCTION_BYTES`.
 pub(crate) fn told_budget() -> usize {
     told_budget_for(crate::remember::note_rich_on())
 }
@@ -13300,7 +13300,7 @@ fn told_budget_for(rich: bool) -> usize {
     if rich {
         SECOND_TOLD_BYTES
     } else {
-        lamp_gemini::MAX_INSTRUCTION_BYTES
+        pai_gemini::MAX_INSTRUCTION_BYTES
     }
 }
 
@@ -13418,7 +13418,7 @@ fn thread_and_history_in(
 }
 
 /// Whether the body can move now, as lamp-skills judges it before a move
-/// (`lamp_skills::body_down`, #6834): `lamp/health` said within 15 s with
+/// (`pai_skills::body_down`, #6834): `lamp/health` said within 15 s with
 /// the body neither missing nor at error or stale, and `body/limits`, if
 /// said within 30 s, not saying it can't stand. Read every second by
 /// [`body_task`] (with the bus); false while
@@ -13429,7 +13429,7 @@ pub(crate) static BODY_MOVES: std::sync::atomic::AtomicBool =
 
 /// lamp-skills' `body_down` is none, for a health that was read (the
 /// voice does not build on lamp-skills; keep the two the same).
-fn body_moves(health: Option<&lamp_msgs::Health>, stands: Option<bool>) -> bool {
+fn body_moves(health: Option<&pai_msgs::Health>, stands: Option<bool>) -> bool {
     let Some(health) = health else {
         return false;
     };
@@ -13438,15 +13438,15 @@ fn body_moves(health: Option<&lamp_msgs::Health>, stands: Option<bool>) -> bool 
             .items
             .iter()
             .find(|item| item.name == "body")
-            .is_none_or(|body| matches!(body.level, lamp_msgs::Level::Ok | lamp_msgs::Level::Warn))
+            .is_none_or(|body| matches!(body.level, pai_msgs::Level::Ok | pai_msgs::Level::Warn))
         && stands != Some(false)
 }
 
 /// [`BODY_MOVES`] from the bus, every second: the latest kept reports
 /// only, no wait on the reply's path.
-async fn body_task(bus: lamp_bus::Bus) {
+async fn body_task(bus: pai_bus::Bus) {
     fn said_within<T: serde::de::DeserializeOwned>(
-        bus: &lamp_bus::Bus,
+        bus: &pai_bus::Bus,
         topic: &str,
         most_ms: u64,
     ) -> Option<T> {
@@ -13462,10 +13462,9 @@ async fn body_task(bus: lamp_bus::Bus) {
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         every.tick().await;
-        let health = said_within::<lamp_msgs::Health>(&bus, lamp_msgs::Health::TOPIC, 15_000);
-        let stands =
-            said_within::<lamp_msgs::BodyLimits>(&bus, lamp_msgs::BodyLimits::TOPIC, 30_000)
-                .map(|limits| limits.stands);
+        let health = said_within::<pai_msgs::Health>(&bus, pai_msgs::Health::TOPIC, 15_000);
+        let stands = said_within::<pai_msgs::BodyLimits>(&bus, pai_msgs::BodyLimits::TOPIC, 30_000)
+            .map(|limits| limits.stands);
         BODY_MOVES.store(
             body_moves(health.as_ref(), stands),
             std::sync::atomic::Ordering::Release,
@@ -13560,7 +13559,7 @@ pub(crate) fn texts_ends(
     let runner: ToolRunner = Arc::new(move |request, _heard, name, args| {
         let settings = tools.clone();
         Box::pin(async move {
-            let call = lamp_gemini::ToolCall {
+            let call = pai_gemini::ToolCall {
                 id: String::new(),
                 name,
                 args,
@@ -14460,19 +14459,19 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lpk-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
         let mut one_face = || {
             eyes.publish_json(
                 crate::scenario_clock::monotonic_us(),
-                &lamp_msgs::Faces {
-                    faces: vec![lamp_msgs::Face {
+                &pai_msgs::Faces {
+                    faces: vec![pai_msgs::Face {
                         pitch: None,
                         looking: None,
                         id: "f".into(),
@@ -14516,7 +14515,7 @@ mod tests {
         let scope = |request: u64, snapshot: ScopeSnapshot| {
             RequestScope::new(
                 RequestKey {
-                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -14557,11 +14556,11 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lps-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
@@ -14570,9 +14569,9 @@ mod tests {
         let mut look = |faces: usize| {
             eyes.publish_json(
                 crate::scenario_clock::monotonic_us(),
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: (0..faces)
-                        .map(|_| lamp_msgs::Face {
+                        .map(|_| pai_msgs::Face {
                             pitch: None,
                             looking: None,
                             id: "f".into(),
@@ -14720,7 +14719,7 @@ mod tests {
         assert!(cant.contains("can't feel the air"), "{cant}");
         let mut stuffy = air.lock().unwrap();
         stuffy.seen(true, Some(1_400), clock().saturating_sub(11 * 60_000_000));
-        let reading = lamp_msgs::AirState {
+        let reading = pai_msgs::AirState {
             pm1_0: Some(3.0),
             pm2_5: Some(4.0),
             pm4_0: Some(4.0),
@@ -14728,7 +14727,7 @@ mod tests {
             humidity: Some(40.0),
             temperature: Some(36.0),
             co2_ppm: Some(1_400),
-            feel: lamp_msgs::AirFeel::Stuffy,
+            feel: pai_msgs::AirFeel::Stuffy,
         };
         stuffy.now_read((Some((reading, wall() - 5_000)), None));
         drop(stuffy);
@@ -15622,19 +15621,19 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lnh-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
         let mut after = |on: bool, in_view: bool| {
             *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-            let faces = lamp_msgs::Faces {
+            let faces = pai_msgs::Faces {
                 faces: if in_view {
-                    vec![lamp_msgs::Face {
+                    vec![pai_msgs::Face {
                         pitch: None,
                         looking: None,
                         id: "at-the-desk".into(),
@@ -15872,17 +15871,17 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lnv-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
         let mut look = |turned: bool| {
-            let faces = lamp_msgs::Faces {
-                faces: vec![lamp_msgs::Face {
+            let faces = pai_msgs::Faces {
+                faces: vec![pai_msgs::Face {
                     pitch: None,
                     looking: None,
                     id: "at-the-desk".into(),
@@ -15897,7 +15896,7 @@ mod tests {
                     follows: None,
                 }],
             };
-            eyes.publish_json(lamp_ipc::monotonic_us(), &faces).unwrap();
+            eyes.publish_json(pai_ipc::monotonic_us(), &faces).unwrap();
         };
         let said = (10_000_000, 11_000_000);
         let line = |heeding: &mut Heeding, request: u64, voice: i16, words: &str| {
@@ -15969,16 +15968,16 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lnc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
-        let faces = lamp_msgs::Faces {
-            faces: vec![lamp_msgs::Face {
+        let faces = pai_msgs::Faces {
+            faces: vec![pai_msgs::Face {
                 pitch: None,
                 looking: None,
                 id: "at-the-desk".into(),
@@ -15993,7 +15992,7 @@ mod tests {
                 follows: None,
             }],
         };
-        eyes.publish_json(lamp_ipc::monotonic_us(), &faces).unwrap();
+        eyes.publish_json(pai_ipc::monotonic_us(), &faces).unwrap();
         *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
         {
             let mut room = crate::room_told::room().lock().unwrap();
@@ -16047,15 +16046,15 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lnf-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
-        let face = |id: &str, facing: bool| lamp_msgs::Face {
+        let face = |id: &str, facing: bool| pai_msgs::Face {
             pitch: None,
             looking: None,
             id: id.into(),
@@ -16069,7 +16068,7 @@ mod tests {
             speaking: None,
             follows: None,
         };
-        let mut judged = |on: bool, faces: Vec<lamp_msgs::Face>| {
+        let mut judged = |on: bool, faces: Vec<pai_msgs::Face>| {
             *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
             {
                 let mut room = crate::room_told::room().lock().unwrap();
@@ -16077,7 +16076,7 @@ mod tests {
                 room.count_only_talk(true);
                 room.count_held_talk(on);
             }
-            eyes.publish_json(lamp_ipc::monotonic_us(), &lamp_msgs::Faces { faces })
+            eyes.publish_json(pai_ipc::monotonic_us(), &pai_msgs::Faces { faces })
                 .unwrap();
             let mut heeding = Heeding::new(true, true, Some(&root), None);
             heeding.as_the_only_voice(true, false);
@@ -16123,13 +16122,13 @@ mod tests {
         }
     }
 
-    fn two_faces_payload(count: usize) -> lamp_msgs::Faces {
+    fn two_faces_payload(count: usize) -> pai_msgs::Faces {
         assert!(count <= 2);
-        lamp_msgs::Faces {
+        pai_msgs::Faces {
             faces: [("a", true), ("b", false)]
                 .into_iter()
                 .take(count)
-                .map(|(id, facing)| lamp_msgs::Face {
+                .map(|(id, facing)| pai_msgs::Face {
                     pitch: None,
                     looking: None,
                     id: id.into(),
@@ -16152,24 +16151,24 @@ mod tests {
         let _one = crate::provider_worker::tests::one_thread();
         assert!(!crate::scenario_clock::is_active());
         let root = TwoFacesRoot::new("e");
-        let bus = lamp_bus::Bus::new(&root.0).unwrap();
+        let bus = pai_bus::Bus::new(&root.0).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
         eyes.expires_after(Some(Duration::ZERO));
-        let at_us = lamp_ipc::monotonic_us();
+        let at_us = pai_ipc::monotonic_us();
         eyes.publish_json(at_us, &two_faces_payload(2)).unwrap();
-        let initial = bus.latest(lamp_msgs::Faces::TOPIC).unwrap().unwrap();
+        let initial = bus.latest(pai_msgs::Faces::TOPIC).unwrap().unwrap();
         assert_eq!(initial.header.at_us, at_us);
         assert_eq!(initial.header.expires_ms, Some(0));
         let due = initial
             .header
             .at_unix_ms
-            .checked_add(lamp_bus::EXPIRY_GRACE_MS)
+            .checked_add(pai_bus::EXPIRY_GRACE_MS)
             .and_then(|at| at.checked_add(1))
             .unwrap();
         let started = Instant::now();
@@ -16201,7 +16200,7 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(1).min(Duration::from_millis(due - wall)));
         }
-        let expired = bus.latest(lamp_msgs::Faces::TOPIC).unwrap().unwrap();
+        let expired = bus.latest(pai_msgs::Faces::TOPIC).unwrap().unwrap();
         assert_eq!(expired.header.at_us, at_us);
         assert!(
             expired.expired,
@@ -16212,7 +16211,7 @@ mod tests {
         assert_eq!(crate::bus_out::faces_in_view(&bus), None);
         eprintln!(
             "two_faces_expiry {}",
-            serde_json::json!({"header_at_unix_ms": initial.header.at_unix_ms, "expires_ms": initial.header.expires_ms, "grace_ms": lamp_bus::EXPIRY_GRACE_MS, "independent_due_unix_ms": due, "observed_unix_ms": unix_ms(SystemTime::now()), "actual_latest_expired": expired.expired, "host_elapsed_us": started.elapsed().as_micros(), "initial_wall_ms": initial_sample.1, "initial_host_bracket_us": [initial_sample.0.duration_since(started).as_micros(), initial_sample.2.duration_since(started).as_micros()], "final_wall_ms": final_sample.1, "final_host_bracket_us": [final_sample.0.duration_since(started).as_micros(), final_sample.2.duration_since(started).as_micros()], "drift_classified": false})
+            serde_json::json!({"header_at_unix_ms": initial.header.at_unix_ms, "expires_ms": initial.header.expires_ms, "grace_ms": pai_bus::EXPIRY_GRACE_MS, "independent_due_unix_ms": due, "observed_unix_ms": unix_ms(SystemTime::now()), "actual_latest_expired": expired.expired, "host_elapsed_us": started.elapsed().as_micros(), "initial_wall_ms": initial_sample.1, "initial_host_bracket_us": [initial_sample.0.duration_since(started).as_micros(), initial_sample.2.duration_since(started).as_micros()], "final_wall_ms": final_sample.1, "final_host_bracket_us": [final_sample.0.duration_since(started).as_micros(), final_sample.2.duration_since(started).as_micros()], "drift_classified": false})
         );
     }
 
@@ -16744,7 +16743,7 @@ mod tests {
             words: &str,
             began_us: u64,
         ) -> Option<&'static str> {
-            use lamp_msgs::{Face, Faces, Speaking, SpeakingState};
+            use pai_msgs::{Face, Faces, Speaking, SpeakingState};
             self.request += 1;
             let index = self.request;
             let (now, now_us) = self.start;
@@ -16815,7 +16814,7 @@ mod tests {
         let _one = crate::provider_worker::tests::one_thread();
         // A short root: a Unix socket's address holds 103 bytes.
         let root = std::path::PathBuf::from(format!("/tmp/lnw-{}", std::process::id()));
-        let face = |id: &str| lamp_msgs::Face {
+        let face = |id: &str| pai_msgs::Face {
             pitch: None,
             looking: None,
             id: id.into(),
@@ -16829,28 +16828,28 @@ mod tests {
             speaking: None,
             follows: None,
         };
-        let verdict = |looked: Option<Vec<lamp_msgs::Face>>, words: &str| {
+        let verdict = |looked: Option<Vec<pai_msgs::Face>>, words: &str| {
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(&root).unwrap();
-            let bus = lamp_bus::Bus::new(&root).unwrap();
+            let bus = pai_bus::Bus::new(&root).unwrap();
             let names = bus
                 .subscribe_typed(
-                    lamp_msgs::NameHeard::TOPIC,
+                    pai_msgs::NameHeard::TOPIC,
                     "second",
-                    lamp_msgs::NameHeard::TYPE,
+                    pai_msgs::NameHeard::TYPE,
                 )
                 .unwrap();
             let mut eyes = bus
                 .publisher_declared(
-                    lamp_msgs::Faces::TOPIC,
-                    &lamp_msgs::Faces::declaration(),
+                    pai_msgs::Faces::TOPIC,
+                    &pai_msgs::Faces::declaration(),
                     "eyes",
                 )
                 .unwrap();
             let mut desk = CarryDesk::new_in(false);
             desk.heeding.name_or_follow_up = false;
             if let Some(faces) = looked {
-                eyes.publish_json(monotonic_us(), &lamp_msgs::Faces { faces })
+                eyes.publish_json(monotonic_us(), &pai_msgs::Faces { faces })
                     .unwrap();
             }
             let in_view = crate::bus_out::faces_in_view(&bus);
@@ -17494,7 +17493,7 @@ mod tests {
         {
             let mut room = crate::room_told::room().lock().unwrap();
             for request in [210, 211] {
-                room.unanswered(request, lamp_ipc::monotonic_us());
+                room.unanswered(request, pai_ipc::monotonic_us());
             }
         }
         assert!(
@@ -17760,7 +17759,7 @@ mod tests {
     /// 00:34 on #1722); forgetting everything stays behind it.
     #[test]
     fn a_spoken_turn_is_given_its_few_functions_and_the_rest_behind_one() {
-        let tool = |name: &str| lamp_gemini::Tool {
+        let tool = |name: &str| pai_gemini::Tool {
             name: name.into(),
             description: "A function.".into(),
             parameters: None,
@@ -17784,7 +17783,7 @@ mod tests {
         ]
         .map(tool)
         .into();
-        let names = |tools: &[lamp_gemini::Tool]| -> Vec<String> {
+        let names = |tools: &[pai_gemini::Tool]| -> Vec<String> {
             tools.iter().map(|tool| tool.name.clone()).collect()
         };
         let asked = [
@@ -17891,10 +17890,10 @@ mod tests {
 
     fn audio_runner_scope() -> (
         crate::memory_scope::RequestScope,
-        lamp_msgs::RequestedAudioContext,
+        pai_msgs::RequestedAudioContext,
     ) {
         let worker = BootId::new([0xaa; 16]).unwrap();
-        let context = lamp_msgs::RequestedAudioContext {
+        let context = pai_msgs::RequestedAudioContext {
             worker_boot: crate::process::boot_text(worker),
             provider_session: 4,
             request: 5,
@@ -17986,7 +17985,7 @@ mod tests {
                 ..Default::default()
             };
             let (owner, context) = audio_runner_scope();
-            let offer = lamp_msgs::RequestedAudioOffer {
+            let offer = pai_msgs::RequestedAudioOffer {
                 skills_boot: "skills-test".into(),
                 definition_generation: 1,
                 offer_id: 1,
@@ -17996,9 +17995,9 @@ mod tests {
                 sha256: "a".repeat(64),
                 frames: 24_000,
                 issued_us: context.issued_us,
-                start_before_us: context.issued_us + lamp_msgs::REQUESTED_AUDIO_START_US,
+                start_before_us: context.issued_us + pai_msgs::REQUESTED_AUDIO_START_US,
                 finish_before_us: context.issued_us
-                    + lamp_msgs::REQUESTED_AUDIO_START_US
+                    + pai_msgs::REQUESTED_AUDIO_START_US
                     + 1_000_000,
             };
             let told = serde_json::json!({"next":"Say one short confirmation."});
@@ -18013,7 +18012,7 @@ mod tests {
                 Duration::from_secs(3),
                 runner(
                     context.clone(),
-                    lamp_gemini::ToolCall {
+                    pai_gemini::ToolCall {
                         id: context.call_id.clone(),
                         name: if mode == "wrapped" {
                             crate::use_skill::NAME
@@ -18076,7 +18075,7 @@ mod tests {
             false,
         );
         let (owner, context) = audio_runner_scope();
-        let call = |name: &str, args| lamp_gemini::ToolCall {
+        let call = |name: &str, args| pai_gemini::ToolCall {
             id: context.call_id.clone(),
             name: name.into(),
             args,
@@ -18137,7 +18136,7 @@ mod tests {
     async fn the_audio_runner_refuses_a_changed_or_retired_capability_before_dispatch() {
         for change in ["call", "worker", "session", "request", "retired"] {
             let (owner, mut context) = audio_runner_scope();
-            let call = lamp_gemini::ToolCall {
+            let call = pai_gemini::ToolCall {
                 id: context.call_id.clone(),
                 name: MORE.into(),
                 args: serde_json::json!({}),
@@ -18171,7 +18170,7 @@ mod tests {
         future::BoxFuture,
         stream::{self, BoxStream},
     };
-    use lamp_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller, Permission};
+    use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller, Permission};
     use std::sync::Arc;
 
     /// Services that never answer: only authority is under test.
@@ -18263,7 +18262,7 @@ mod tests {
         let (release, held) = std::sync::mpsc::channel();
         let peer = std::thread::spawn(move || {
             audio_runner_exchange(listener, |asked, left| {
-                let context: lamp_msgs::RequestedAudioContext =
+                let context: pai_msgs::RequestedAudioContext =
                     serde_json::from_value(asked["requested_audio_context"].clone()).unwrap();
                 taken.send(context.clone()).unwrap();
                 held.recv_timeout(left)
@@ -19346,11 +19345,11 @@ mod tests {
                         .is_some()
                 );
             }
-            let offer = lamp_msgs::RequestedAudioOffer {
+            let offer = pai_msgs::RequestedAudioOffer {
                 skills_boot: "skills-test".into(),
                 definition_generation: 1,
                 offer_id: 1,
-                context: lamp_msgs::RequestedAudioContext {
+                context: pai_msgs::RequestedAudioContext {
                     worker_boot: crate::process::boot_text(boot),
                     provider_session: 1,
                     request,
@@ -19363,8 +19362,8 @@ mod tests {
                 sha256: "a".repeat(64),
                 frames: 24_000,
                 issued_us: NOW,
-                start_before_us: NOW + lamp_msgs::REQUESTED_AUDIO_START_US,
-                finish_before_us: NOW + lamp_msgs::REQUESTED_AUDIO_START_US + 1_000_000,
+                start_before_us: NOW + pai_msgs::REQUESTED_AUDIO_START_US,
+                finish_before_us: NOW + pai_msgs::REQUESTED_AUDIO_START_US + 1_000_000,
             };
             engine
                 .shared
@@ -19403,8 +19402,8 @@ mod tests {
                     .unwrap();
             }
             let retry_us = match change {
-                "before_deadline" => NOW + lamp_msgs::REQUESTED_AUDIO_START_US - 1,
-                "expired" => NOW + lamp_msgs::REQUESTED_AUDIO_START_US,
+                "before_deadline" => NOW + pai_msgs::REQUESTED_AUDIO_START_US - 1,
+                "expired" => NOW + pai_msgs::REQUESTED_AUDIO_START_US,
                 _ => NOW,
             };
             if retry_us != NOW {
@@ -19656,7 +19655,7 @@ mod tests {
         let scope = ScopeSnapshot::of("A");
         let owner = RequestScope::new(
             RequestKey {
-                worker: lamp_turn_owner::BootId::new([16; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([16; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -20262,8 +20261,8 @@ mod tests {
     /// still leaves the thread room, where today it leaves none.
     #[test]
     fn with_a_rich_note_a_16_kb_note_still_leaves_the_thread_room() {
-        assert_eq!(told_budget(), lamp_gemini::MAX_INSTRUCTION_BYTES);
-        assert_eq!(told_budget_for(false), lamp_gemini::MAX_INSTRUCTION_BYTES);
+        assert_eq!(told_budget(), pai_gemini::MAX_INSTRUCTION_BYTES);
+        assert_eq!(told_budget_for(false), pai_gemini::MAX_INSTRUCTION_BYTES);
         assert_eq!(told_budget_for(true), SECOND_TOLD_BYTES);
         let _one = crate::provider_worker::tests::one_thread();
         let a = crate::remember::person_id("A");
@@ -20582,7 +20581,7 @@ mod tests {
     /// stand.
     #[test]
     fn the_body_moves_only_when_its_health_says_so() {
-        use lamp_msgs::{Health, HealthItem, Level};
+        use pai_msgs::{Health, HealthItem, Level};
         let health = |level: Level, missing: bool| Health {
             level,
             message: String::new(),
@@ -21210,7 +21209,7 @@ mod tests {
                 directory: at.clone(),
                 ..place.clone()
             };
-            let call = lamp_gemini::ToolCall {
+            let call = pai_gemini::ToolCall {
                 id: "c".into(),
                 name: crate::agent_tasks::START.into(),
                 args: serde_json::json!({"task":"Write a haiku about coffee","who":"Codex"}),
@@ -21493,11 +21492,11 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lsn-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut ears = bus
             .publisher_declared(
-                lamp_msgs::RoomSound::TOPIC,
-                &lamp_msgs::RoomSound::declaration(),
+                pai_msgs::RoomSound::TOPIC,
+                &pai_msgs::RoomSound::declaration(),
                 "ears",
             )
             .unwrap();
@@ -21507,7 +21506,7 @@ mod tests {
         // A line begins once its first level is the bus's newest, so no
         // sample taken in it can be the line's before.
         let mut line = |rise: f32, own_voice: bool| {
-            let level = lamp_msgs::RoomSound {
+            let level = pai_msgs::RoomSound {
                 level_db: floor + rise,
                 floor_db: Some(floor),
                 own_voice,
@@ -21543,30 +21542,30 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lsa-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut ears = bus
             .publisher_declared(
-                lamp_msgs::RoomSound::TOPIC,
-                &lamp_msgs::RoomSound::declaration(),
+                pai_msgs::RoomSound::TOPIC,
+                &pai_msgs::RoomSound::declaration(),
                 "ears",
             )
             .unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
         let mut told = bus
             .subscribe_typed(
-                lamp_msgs::Addressed::TOPIC,
+                pai_msgs::Addressed::TOPIC,
                 "test",
-                lamp_msgs::Addressed::TYPE,
+                pai_msgs::Addressed::TYPE,
             )
             .unwrap();
-        let face = |facing: bool| lamp_msgs::Faces {
-            faces: vec![lamp_msgs::Face {
+        let face = |facing: bool| pai_msgs::Faces {
+            faces: vec![pai_msgs::Face {
                 pitch: None,
                 looking: None,
                 id: "f".into(),
@@ -21598,7 +21597,7 @@ mod tests {
         // A line said 3 dB over the near mark, a face turned to the lamp or
         // away from it in every look.
         let mut line = |facing: bool| {
-            let level = lamp_msgs::RoomSound {
+            let level = pai_msgs::RoomSound {
                 level_db: -50.0 + crate::attention::NEAR_RISE_DB + 3.0,
                 floor_db: Some(-50.0),
                 own_voice: false,
@@ -21628,7 +21627,7 @@ mod tests {
             None,
             "said close, facing: let out"
         );
-        let published: Vec<lamp_msgs::Addressed> = std::iter::from_fn(|| {
+        let published: Vec<pai_msgs::Addressed> = std::iter::from_fn(|| {
             told.recv(Duration::from_millis(200))
                 .ok()
                 .flatten()
@@ -21667,7 +21666,7 @@ mod tests {
             None,
             None,
             (41, true, false),
-            lamp_gemini::ToolCall {
+            pai_gemini::ToolCall {
                 id: String::new(),
                 name: name.to_owned(),
                 args: serde_json::json!({}),
@@ -21752,7 +21751,7 @@ mod tests {
         let scope = |request: u64| {
             RequestScope::new(
                 RequestKey {
-                    worker: lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -22107,7 +22106,7 @@ mod tests {
         {
             let scope = RequestScope::new(
                 RequestKey {
-                    worker: lamp_turn_owner::BootId::new([16; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([16; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -22388,7 +22387,7 @@ mod tests {
     async fn the_worker_answers_a_text_without_the_rooms_spoken_conversation() {
         // One test at a time on the process's thread and room (the reviewer's P2 on #2283).
         let _one = crate::provider_worker::tests::one_thread();
-        use lamp_msgs::{ChatIn, ChatOut, ChatPart};
+        use pai_msgs::{ChatIn, ChatOut, ChatPart};
         let kept = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
         let request = 43;
         for event in [
@@ -22413,7 +22412,7 @@ mod tests {
         let root = PathBuf::from(format!("/tmp/lvsp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut replies = bus
             .subscribe_typed(ChatOut::TOPIC, "test", ChatOut::TYPE)
             .unwrap();
@@ -22435,7 +22434,7 @@ mod tests {
         };
         let until = Instant::now() + Duration::from_secs(10);
         while sends
-            .publish_json(lamp_ipc::monotonic_us(), &text)
+            .publish_json(pai_ipc::monotonic_us(), &text)
             .unwrap()
             .delivered
             == 0
@@ -22598,7 +22597,7 @@ mod tests {
         let now = Instant::now();
         let sessions = Mutex::new(Sessions::default());
         let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
             session: 1,
             request: 3,
         };
@@ -22635,7 +22634,7 @@ mod tests {
         let sessions = Mutex::new(Sessions::default());
         let now = Instant::now();
         let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([8; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([8; 16]).unwrap(),
             session: 1,
             request: 4,
         };
@@ -22698,7 +22697,7 @@ mod tests {
         let now = Instant::now();
         let sessions = Mutex::new(Sessions::default());
         let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
             session: 1,
             request: 3,
         };
@@ -24285,12 +24284,12 @@ mod tests {
     /// held. Busy room. On the real clock, about a tenth of a second.
     #[test]
     fn with_a_second_sign_asked_a_name_said_late_is_dated_from_when_it_began() {
-        use lamp_msgs::NameHeard;
+        use pai_msgs::NameHeard;
         // A short root: a Unix socket's address holds 103 bytes.
         let root = std::path::PathBuf::from(format!("/tmp/lnb-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut name = bus
             .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
             .unwrap();
@@ -24533,7 +24532,7 @@ mod tests {
         eyes: &crate::speaking_faces::SpeakingFaces,
         now: Instant,
         from_ms: u64,
-        states: &[Option<lamp_msgs::SpeakingState>],
+        states: &[Option<pai_msgs::SpeakingState>],
         seq: &mut u64,
     ) {
         turned_face_looks_posed(eyes, now, from_ms, states, seq, (None, None));
@@ -24544,11 +24543,11 @@ mod tests {
         eyes: &crate::speaking_faces::SpeakingFaces,
         now: Instant,
         from_ms: u64,
-        states: &[Option<lamp_msgs::SpeakingState>],
+        states: &[Option<pai_msgs::SpeakingState>],
         seq: &mut u64,
         (pitch, looking): (Option<f32>, Option<bool>),
     ) {
-        use lamp_msgs::{Face, Faces, Speaking};
+        use pai_msgs::{Face, Faces, Speaking};
         for look in 0..5u64 {
             *seq += 1;
             let faces = Faces {
@@ -24604,9 +24603,9 @@ mod tests {
     #[test]
     fn with_said_to_me_a_line_facing_the_lamp_needs_its_face_seen_speaking() {
         use crate::room_told::Room;
-        use lamp_msgs::SpeakingState::{No, Unknown, Yes};
+        use pai_msgs::SpeakingState::{No, Unknown, Yes};
         let judged = |on: bool,
-                      states: &[Option<lamp_msgs::SpeakingState>],
+                      states: &[Option<pai_msgs::SpeakingState>],
                       (looks, going_on): (u64, bool),
                       words: &str| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
@@ -24695,9 +24694,9 @@ mod tests {
     /// phone.
     #[test]
     fn with_said_to_me_a_short_reply_in_a_conversation_is_held_only_read_silent() {
-        use lamp_msgs::SpeakingState::{No, Unknown};
+        use pai_msgs::SpeakingState::{No, Unknown};
         let judged =
-            |states: Option<&[Option<lamp_msgs::SpeakingState>]>, eyes_on: bool, words: &str| {
+            |states: Option<&[Option<pai_msgs::SpeakingState>]>, eyes_on: bool, words: &str| {
                 let (now, now_us) = (Instant::now(), monotonic_us());
                 let mut heeding = super::Heeding::new(true, false, None, None);
                 heeding.as_the_only_voice(true, false);
@@ -24740,7 +24739,7 @@ mod tests {
     /// lamp having asked nothing, stays held.
     #[test]
     fn with_said_to_me_a_read_back_then_yes_is_answered() {
-        use lamp_msgs::SpeakingState::No;
+        use pai_msgs::SpeakingState::No;
         let judged = |lamp_asked: bool, words: &str| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let (now, now_us) = (Instant::now(), monotonic_us());
@@ -24772,7 +24771,7 @@ mod tests {
     /// "Anything else?" long gone), it stays held.
     #[test]
     fn with_said_to_me_a_bare_yes_to_a_pending_question_is_answered_out_of_the_window() {
-        use lamp_msgs::SpeakingState::No;
+        use pai_msgs::SpeakingState::No;
         let _one = crate::provider_worker::tests::one_thread();
         // The lamp's words `ago`, a question or not.
         let judged = |ago: Duration, asked: bool, words: &str| {
@@ -24835,7 +24834,7 @@ mod tests {
     /// another keeps its first half's name. Off, as before.
     #[test]
     fn with_said_to_me_name_in_line_only_a_hearing_in_the_line_names_it() {
-        use lamp_msgs::SpeakingState::Yes;
+        use pai_msgs::SpeakingState::Yes;
         let judged = |on: bool,
                       pose: (Option<f32>, Option<bool>),
                       ago_us: u64,
@@ -24907,7 +24906,7 @@ mod tests {
     /// `LAMP_SAID_TO_ME_NAME_IN_LINE` it is held.
     #[test]
     fn lamp_74ff_request_156_a_hearing_28_s_before_names_it_only_with_the_switch_off() {
-        use lamp_msgs::SpeakingState::Yes;
+        use pai_msgs::SpeakingState::Yes;
         let judged = |name_in_line: bool, hearing: bool| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let (now, now_us) = (Instant::now(), monotonic_us());
@@ -24954,7 +24953,7 @@ mod tests {
     /// looking, or with neither given; its name answers it head down.
     #[test]
     fn with_said_to_me_a_head_down_or_looking_away_is_not_said_to_the_lamp() {
-        use lamp_msgs::SpeakingState::{No, Yes};
+        use pai_msgs::SpeakingState::{No, Yes};
         let judged = |pose: (Option<f32>, Option<bool>), words: &str| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let (now, now_us) = (Instant::now(), monotonic_us());
@@ -24996,7 +24995,7 @@ mod tests {
     /// lamp's own question: answered.
     #[test]
     fn with_said_to_me_a_head_down_line_in_a_conversation_is_held() {
-        use lamp_msgs::SpeakingState::{No, Yes};
+        use pai_msgs::SpeakingState::{No, Yes};
         let judged = |pose: (Option<f32>, Option<bool>), lamp_asked: bool, words: &str| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let (now, now_us) = (Instant::now(), monotonic_us());
@@ -25056,7 +25055,7 @@ mod tests {
     /// and a new line after it is still held.
     #[test]
     fn with_asked_looks_only_the_first_line_soon_after_the_question_skips_its_look() {
-        use lamp_msgs::SpeakingState::{No, Yes};
+        use pai_msgs::SpeakingState::{No, Yes};
         const S: u64 = 1_000_000;
         let away = (None, Some(false));
         let looking = (Some(0.05), Some(true));
@@ -25146,7 +25145,7 @@ mod tests {
     /// her follow-up: judged as before, the pose unread, answered.
     #[test]
     fn with_said_to_me_a_lone_face_down_holds_only_its_own_voices_line() {
-        use lamp_msgs::SpeakingState::Unknown;
+        use pai_msgs::SpeakingState::Unknown;
         let judged = |another_voice: bool| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
             let (now, now_us) = (Instant::now(), monotonic_us());
@@ -25381,7 +25380,7 @@ mod tests {
     /// head pitch in degrees and its gaze, turned to the lamp.
     type ProductFace = (
         &'static str,
-        Option<lamp_msgs::SpeakingState>,
+        Option<pai_msgs::SpeakingState>,
         Option<f32>,
         Option<bool>,
     );
@@ -25395,7 +25394,7 @@ mod tests {
         looks: &[&[ProductFace]],
         seq: &mut u64,
     ) {
-        use lamp_msgs::{Face, Faces, Speaking};
+        use pai_msgs::{Face, Faces, Speaking};
         for (index, look) in looks.iter().enumerate() {
             *seq += 1;
             let faces = Faces {
@@ -25436,7 +25435,7 @@ mod tests {
     fn product_look(
         eyes: &crate::speaking_faces::SpeakingFaces,
         at: Instant,
-        frame: Option<((&str, u64), &lamp_msgs::Faces)>,
+        frame: Option<((&str, u64), &pai_msgs::Faces)>,
     ) {
         eyes.look_at_desk(at, frame, product_desk_only());
     }
@@ -25457,7 +25456,7 @@ mod tests {
     /// process.
     #[test]
     fn the_product_tests_look_by_the_units_desk_rule() {
-        use lamp_msgs::{Face, Faces};
+        use pai_msgs::{Face, Faces};
         let face = |id: &str, ymin: f32, ymax: f32| Face {
             id: id.into(),
             xmin: 0.1,
@@ -26086,7 +26085,7 @@ mod tests {
     /// (10:56:45) and a "Yes." while the lamp waits for one pass on one.
     #[test]
     fn with_said_to_me_facing_alone_needs_two_speaking_looks() {
-        use lamp_msgs::SpeakingState::{No, Yes};
+        use pai_msgs::SpeakingState::{No, Yes};
         let _one = crate::provider_worker::tests::one_thread();
         let judged = |spoken: usize, words: &str| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
@@ -26194,7 +26193,7 @@ mod tests {
     /// holds nothing), a lip smack, or the lamp having spoken since, pass.
     #[test]
     fn with_said_to_me_after_a_second_voice_facing_alone_is_held() {
-        use lamp_msgs::SpeakingState::{No, Unknown, Yes};
+        use pai_msgs::SpeakingState::{No, Unknown, Yes};
         let _one = crate::provider_worker::tests::one_thread();
         let face = |state| [("f1", Some(state), Some(0.0), Some(true))];
         let (still, talks, unread) = (face(No), face(Yes), face(Unknown));
@@ -26294,7 +26293,7 @@ mod tests {
     #[test]
     #[ignore = "passes with Seventh's named() fix (#7891)"]
     fn with_said_to_me_a_name_heard_only_in_the_sound_keeps_the_face_rule() {
-        use lamp_msgs::SpeakingState::Yes;
+        use pai_msgs::SpeakingState::Yes;
         let _one = crate::provider_worker::tests::one_thread();
         let judged = |pitch: f32, looking: Option<bool>, words: &str| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
@@ -26331,7 +26330,7 @@ mod tests {
     /// the lamp waits for one, pass.
     #[test]
     fn with_said_to_me_a_head_down_line_is_read_over_its_looks() {
-        use lamp_msgs::SpeakingState::Yes;
+        use pai_msgs::SpeakingState::Yes;
         let _one = crate::provider_worker::tests::one_thread();
         let judged = |words: &str| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
@@ -26832,12 +26831,12 @@ mod tests {
         words: &[&str],
         ruled: Option<u64>,
     ) -> Heeding {
-        use lamp_msgs::{Face, Faces};
+        use pai_msgs::{Face, Faces};
         // A short root: a Unix socket's address holds 103 bytes.
         let root = std::path::PathBuf::from(format!("/tmp/lj{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
             .unwrap();
@@ -26888,7 +26887,7 @@ mod tests {
                         },
                     )
                     .unwrap();
-                    std::thread::sleep(Duration::from_millis(1 + lamp_bus::EXPIRY_GRACE_MS + 100));
+                    std::thread::sleep(Duration::from_millis(1 + pai_bus::EXPIRY_GRACE_MS + 100));
                 }
             }
             let line = (monotonic_us().saturating_sub(2_000_000), monotonic_us());
@@ -27100,11 +27099,11 @@ mod tests {
     /// still fill them. With `--addressed` off, no looks.
     #[test]
     fn the_levels_thread_reads_the_eyes_for_addressed_started_before_it() {
-        use lamp_msgs::{Face, Faces};
+        use pai_msgs::{Face, Faces};
         let root = std::path::PathBuf::from(format!("/tmp/lle-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
             .unwrap();
@@ -27162,19 +27161,19 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lnn-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut heeding = Heeding::new(true, true, Some(&root), None);
         assert_eq!(heeding.near_name(monotonic_us()), None, "no reader");
         assert!(heeding.hearing_near());
         let mut near = bus
             .publisher_declared(
-                lamp_msgs::NameHeard::NEAR_TOPIC,
-                &lamp_msgs::NameHeard::declaration(),
+                pai_msgs::NameHeard::NEAR_TOPIC,
+                &pai_msgs::NameHeard::declaration(),
                 "name",
             )
             .unwrap();
         for score in [0.55, 0.62] {
-            near.publish_json(monotonic_us(), &lamp_msgs::NameHeard { score, ago_ms: 0 })
+            near.publish_json(monotonic_us(), &pai_msgs::NameHeard { score, ago_ms: 0 })
                 .unwrap();
         }
         let now = monotonic_us();
@@ -27302,12 +27301,12 @@ mod tests {
     /// lines are.
     #[test]
     fn a_line_kept_unjudged_is_read_for_one_speaker_as_a_judged_one() {
-        use lamp_msgs::{Face, Faces, RoomState};
-        let kept = |name: &str, in_view: usize, room: lamp_msgs::Room| {
+        use pai_msgs::{Face, Faces, RoomState};
+        let kept = |name: &str, in_view: usize, room: pai_msgs::Room| {
             let root = std::path::PathBuf::from(format!("/tmp/lk{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(&root).unwrap();
-            let bus = lamp_bus::Bus::new(&root).unwrap();
+            let bus = pai_bus::Bus::new(&root).unwrap();
             let mut eyes = bus
                 .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
                 .unwrap();
@@ -27355,19 +27354,16 @@ mod tests {
             heeding.one_speaker(1, 2)
         };
         assert!(matches!(
-            kept("a", 1, lamp_msgs::Room::Quiet),
+            kept("a", 1, pai_msgs::Room::Quiet),
             Joined::NoSecond(_)
         ));
+        assert!(matches!(kept("b", 1, pai_msgs::Room::Busy), Joined::Not(_)));
         assert!(matches!(
-            kept("b", 1, lamp_msgs::Room::Busy),
+            kept("c", 2, pai_msgs::Room::Quiet),
             Joined::Not(_)
         ));
         assert!(matches!(
-            kept("c", 2, lamp_msgs::Room::Quiet),
-            Joined::Not(_)
-        ));
-        assert!(matches!(
-            kept("d", 0, lamp_msgs::Room::Unknown),
+            kept("d", 0, pai_msgs::Room::Unknown),
             Joined::Not(_)
         ));
     }
@@ -27391,7 +27387,7 @@ mod tests {
     #[test]
     fn right_after_a_start_the_ears_quiet_room_lets_a_bare_name_join_its_request() {
         use crate::room_told::Room;
-        use lamp_msgs::{Face, Faces, RoomSound};
+        use pai_msgs::{Face, Faces, RoomSound};
         /// How the first seconds after the start went.
         #[derive(Clone, Copy)]
         struct Start {
@@ -27430,7 +27426,7 @@ mod tests {
             let root = std::path::PathBuf::from(format!("/tmp/lq{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(&root).unwrap();
-            let bus = lamp_bus::Bus::new(&root).unwrap();
+            let bus = pai_bus::Bus::new(&root).unwrap();
             let mut eyes = bus
                 .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
                 .unwrap();
@@ -27921,11 +27917,11 @@ mod tests {
         let bus = PathBuf::from(format!("/tmp/lspo-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&bus);
         std::fs::create_dir_all(&bus).unwrap();
-        let root = lamp_bus::Bus::new(&bus).unwrap();
+        let root = pai_bus::Bus::new(&bus).unwrap();
         let mut decisions = root
             .publisher_declared(
-                lamp_msgs::Decision::TOPIC,
-                &lamp_msgs::Decision::declaration(),
+                pai_msgs::Decision::TOPIC,
+                &pai_msgs::Decision::declaration(),
                 "policy",
             )
             .unwrap();
@@ -27945,7 +27941,7 @@ mod tests {
             Some(crate::policy_holds::Verdict::StayQuietFollowing)
         );
         assert_eq!(
-            root.subscribers(lamp_msgs::Decision::TOPIC).unwrap().len(),
+            root.subscribers(pai_msgs::Decision::TOPIC).unwrap().len(),
             1,
             "one reader"
         );
@@ -28292,7 +28288,7 @@ mod tests {
     /// The faces `faces` seen speaking together over a desk line begun at
     /// `began_us`, as [`CarryDesk::line_at`] lays one face's looks.
     fn two_faces_speaking(desk: &mut CarryDesk, faces: &[&str], began_us: u64) {
-        use lamp_msgs::{Face, Faces, Speaking, SpeakingState};
+        use pai_msgs::{Face, Faces, Speaking, SpeakingState};
         if faces.is_empty() {
             return;
         }
@@ -28381,7 +28377,7 @@ mod tests {
     /// with a face in view are not.
     #[test]
     fn a_said_start_is_held_on_a_line_only_going_on_with_no_face() {
-        use lamp_msgs::{Face, Faces, Speaking, SpeakingState};
+        use pai_msgs::{Face, Faces, Speaking, SpeakingState};
         let signs = || super::Signs {
             room: crate::room_told::Room::Quiet,
             going_on: true,
@@ -28451,7 +28447,7 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lss-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut faces = bus
             .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
             .unwrap();
@@ -28478,7 +28474,7 @@ mod tests {
     /// its said start is held; with one in the eyes' newest look it starts.
     #[test]
     fn a_said_start_is_held_on_an_answer_to_the_lamps_question_with_no_face() {
-        use lamp_msgs::{Face, Faces};
+        use pai_msgs::{Face, Faces};
         let line = "Honestly, I'm so busy this week, it never stops.";
         let start = monotonic_us();
         let said = (start + 1_000_000, start + 3_000_000);
@@ -28509,7 +28505,7 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lsq-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut faces = bus
             .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
             .unwrap();
@@ -28889,7 +28885,7 @@ mod tests {
         assert!(heeding.holds_call(9, "set_reminder"));
         // #8840: a cancel or a move said back to the lamp runs.
         assert!(!heeding.holds_call(9, "cancel_reminder"));
-        assert!(!heeding.holds_call(9, lamp_actions::schedule::MOVE));
+        assert!(!heeding.holds_call(9, pai_actions::schedule::MOVE));
         assert!(!heeding.holds_call(9, "the_time"));
         assert!(!heeding.holds_call(8, "set_timer"), "another request");
         assert_eq!(
@@ -29188,9 +29184,9 @@ mod tests {
     /// offered again.
     #[test]
     fn start_app_is_offered_while_an_app_runs_and_never_after_it_stops() {
-        struct Running(Mutex<Vec<lamp_msgs::AppsTriggers>>);
+        struct Running(Mutex<Vec<pai_msgs::AppsTriggers>>);
         impl crate::app_triggers::Apps for Running {
-            fn running(&self) -> Vec<lamp_msgs::AppsTriggers> {
+            fn running(&self) -> Vec<pai_msgs::AppsTriggers> {
                 self.0.lock().unwrap().clone()
             }
             fn take(&self, _: u64, _: &str, _: &str) -> bool {
@@ -29199,11 +29195,11 @@ mod tests {
         }
         let apps = Arc::new(Running(Mutex::new(Vec::new())));
         let declare = super::with_app_start(Arc::new(Vec::new), apps.clone(), false);
-        let names = |tools: Vec<lamp_gemini::Tool>| -> Vec<String> {
+        let names = |tools: Vec<pai_gemini::Tool>| -> Vec<String> {
             tools.into_iter().map(|tool| tool.name).collect()
         };
         assert!(names(declare()).is_empty(), "no app, no function");
-        *apps.0.lock().unwrap() = vec![lamp_msgs::AppsTriggers {
+        *apps.0.lock().unwrap() = vec![pai_msgs::AppsTriggers {
             app: "english-practice".into(),
             triggers: vec!["start english practice".into()],
         }];
@@ -29217,16 +29213,16 @@ mod tests {
     /// "only when they ask to start it" clause; both answered here.
     #[test]
     fn app_help_is_offered_while_an_installed_app_has_help() {
-        struct Installed(Mutex<Vec<lamp_msgs::AppsHelp>>);
+        struct Installed(Mutex<Vec<pai_msgs::AppsHelp>>);
         impl crate::app_help::Helps for Installed {
-            fn installed(&self) -> Vec<lamp_msgs::AppsHelp> {
+            fn installed(&self) -> Vec<pai_msgs::AppsHelp> {
                 self.0.lock().unwrap().clone()
             }
         }
         struct Running;
         impl crate::app_triggers::Apps for Running {
-            fn running(&self) -> Vec<lamp_msgs::AppsTriggers> {
-                vec![lamp_msgs::AppsTriggers {
+            fn running(&self) -> Vec<pai_msgs::AppsTriggers> {
+                vec![pai_msgs::AppsTriggers {
                     app: "gym-coach".into(),
                     triggers: vec!["start my workout".into()],
                 }]
@@ -29251,7 +29247,7 @@ mod tests {
                 .description
                 .contains(crate::app_triggers::ONLY_ON_A_START)
         );
-        *installed.0.lock().unwrap() = vec![lamp_msgs::AppsHelp {
+        *installed.0.lock().unwrap() = vec![pai_msgs::AppsHelp {
             app: "english-lessons".into(),
             help: [("en".to_owned(), "Say start my english lesson.".to_owned())].into(),
         }];
@@ -29476,7 +29472,7 @@ mod tests {
     fn the_routes_bound_is_past_lives_and_within_the_chat_models_own() {
         const DEEPSEEK_MOST_FUNCTIONS: usize = 128;
         let bound = crate::second_provider::MAX_TOOLS;
-        assert!(bound > lamp_gemini::MAX_TOOLS, "{bound}");
+        assert!(bound > pai_gemini::MAX_TOOLS, "{bound}");
         assert!(bound <= DEEPSEEK_MOST_FUNCTIONS, "{bound}");
     }
 
@@ -29520,7 +29516,7 @@ mod tests {
 
     #[test]
     fn a_spoken_turns_look_is_never_the_one_the_bound_cuts() {
-        let tool = |name: &str| lamp_gemini::Tool {
+        let tool = |name: &str| pai_gemini::Tool {
             name: name.into(),
             description: String::new(),
             parameters: None,
@@ -29535,7 +29531,7 @@ mod tests {
         ];
         let fill = crate::second_provider::MAX_TOOLS - lamp - search.len();
         search.extend((0..fill).map(|n| tool(&format!("search_{n}"))));
-        let names = |tools: &[lamp_gemini::Tool]| -> Vec<String> {
+        let names = |tools: &[pai_gemini::Tool]| -> Vec<String> {
             tools.iter().map(|tool| tool.name.clone()).collect()
         };
         let plain = chat_tools(&settings, &search, false);
@@ -29571,10 +29567,10 @@ mod tests {
         let past_live: Vec<_> = search[..2]
             .iter()
             .cloned()
-            .chain((0..lamp_gemini::MAX_TOOLS + 5 - lamp - 2).map(|n| tool(&format!("skill_{n}"))))
+            .chain((0..pai_gemini::MAX_TOOLS + 5 - lamp - 2).map(|n| tool(&format!("skill_{n}"))))
             .collect();
         let kept = names(&chat_tools(&settings, &past_live, false));
-        assert_eq!(kept.len(), lamp_gemini::MAX_TOOLS + 5);
+        assert_eq!(kept.len(), pai_gemini::MAX_TOOLS + 5);
         assert!(kept.contains(&crate::second_provider::net::search::NAME.to_owned()));
         assert!(kept.contains(&crate::second_provider::net::search::FETCH.to_owned()));
         // The probe's list, fitted already: the look kept, the last leaves.
@@ -29602,7 +29598,7 @@ mod tests {
     /// puts the light on a thing the person names, and never that it looks.
     #[test]
     fn round_one_offers_point_light_beside_the_look_and_their_lines_tell_them_apart() {
-        let shipped = include_str!("../../../../skills/point-light/SKILL.md")
+        let shipped = include_str!("../../../../../skills/point-light/SKILL.md")
             .lines()
             .find_map(|line| line.strip_prefix("description: "))
             .unwrap();
@@ -29631,7 +29627,7 @@ mod tests {
         // Point-light's line puts the light on a named thing, and never looks.
         assert!(!shipped.contains("look"), "{shipped}");
         assert!(shipped.contains("a thing they name"), "{shipped}");
-        let look = |told: &[lamp_gemini::Tool]| {
+        let look = |told: &[pai_gemini::Tool]| {
             told.iter()
                 .find(|tool| tool.name == crate::second_provider::LOOK_CALL)
                 .expect("take_a_look in round 1")
@@ -29834,7 +29830,7 @@ mod tests {
             super::requested_audio_runner(settings, None, None, false),
             Some(weather),
         );
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: context.call_id.clone(),
             name: "weather".into(),
             args: asked,
@@ -29858,10 +29854,10 @@ mod tests {
         use std::sync::atomic::Ordering;
         let (fetched, _) = counted_weather_fetch();
         let settings = crate::tools::Settings::default();
-        let named = |tools: Vec<lamp_gemini::Tool>| -> Vec<String> {
+        let named = |tools: Vec<pai_gemini::Tool>| -> Vec<String> {
             tools.into_iter().map(|tool| tool.name).collect()
         };
-        let search = lamp_gemini::Tool {
+        let search = pai_gemini::Tool {
             name: crate::second_provider::net::search::NAME.into(),
             description: String::new(),
             parameters: None,
@@ -29900,13 +29896,13 @@ mod tests {
         let cut = super::chat_cut(vec!["installed".into()]);
         let at = |name: &str| cut.iter().position(|cut| cut == name).unwrap();
         assert!(at("installed") < at("weather") && at("weather") < at("web_search"));
-        let tool = |name: String| lamp_gemini::Tool {
+        let tool = |name: String| pai_gemini::Tool {
             name,
             description: "A function.".into(),
             parameters: None,
             silent: false,
         };
-        let told = |lamp: usize| -> Vec<lamp_gemini::Tool> {
+        let told = |lamp: usize| -> Vec<pai_gemini::Tool> {
             (0..lamp)
                 .map(|i| format!("tool_{i}"))
                 .chain(["dance", "installed", "weather", "web_search"].map(String::from))
@@ -29992,12 +29988,12 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let mut tick = super::keeping_room(false, false, None, Some(&root), None);
         tick(monotonic_us());
-        let told = lamp_bus::Bus::new(&root)
+        let told = pai_bus::Bus::new(&root)
             .unwrap()
-            .latest(lamp_msgs::RoomState::TOPIC)
+            .latest(pai_msgs::RoomState::TOPIC)
             .unwrap()
             .expect("the room is told");
-        assert!(told.parse::<lamp_msgs::RoomState>().is_ok());
+        assert!(told.parse::<pai_msgs::RoomState>().is_ok());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -30048,7 +30044,7 @@ mod tests {
             ))
             .unwrap()
         };
-        let direct = provider(lamp_gemini::GOOGLE_ENDPOINT);
+        let direct = provider(pai_gemini::GOOGLE_ENDPOINT);
         let relay = provider("wss://relay.example.invalid/ws/gemini");
         let unit = Some(credentials.as_os_str());
         for live_route in [&relay, &direct] {
@@ -30123,7 +30119,7 @@ mod tests {
         );
         let provider: crate::config::ProviderConfig = serde_json::from_str(&format!(
             r#"{{"endpoint":"{}","model":"m","voice":"Kore","credential_file":"{}"}}"#,
-            lamp_gemini::GOOGLE_ENDPOINT,
+            pai_gemini::GOOGLE_ENDPOINT,
             live.display()
         ))
         .unwrap();
@@ -30534,7 +30530,7 @@ mod tests {
     fn a_refused_own_gemini_voice_is_warned_to_lamp_health() {
         assert!(super::own_voice_health_of(0, true).is_none());
         let warned = super::own_voice_health_of(403, true).unwrap();
-        assert_eq!(warned.level, lamp_msgs::Level::Warn);
+        assert_eq!(warned.level, pai_msgs::Level::Warn);
         let said = serde_json::to_string(&warned).unwrap();
         assert!(
             said.contains(super::OWN_GEMINI_VOICE_REFUSED_WORDS),
@@ -30554,7 +30550,7 @@ mod tests {
     fn a_refused_own_voice_is_warned_to_lamp_health() {
         assert!(super::own_voice_health(0).is_none());
         let warned = super::own_voice_health(401).unwrap();
-        assert_eq!(warned.level, lamp_msgs::Level::Warn);
+        assert_eq!(warned.level, pai_msgs::Level::Warn);
         let said = serde_json::to_string(&warned).unwrap();
         assert!(said.contains(super::OWN_VOICE_REFUSED_WORDS), "{said}");
         assert!(said.contains("401") && !said.contains("sk-"), "{said}");
@@ -30569,8 +30565,8 @@ mod tests {
     fn a_removed_own_key_leaves_voice_keys_reporting() {
         // Kept: well. Removed: still reported, well, the lamp's own key.
         let kept = super::own_key_report(true, true).unwrap();
-        assert_eq!(kept.level, lamp_msgs::Level::Ok);
-        let uses = |said: &lamp_msgs::Diagnostic| {
+        assert_eq!(kept.level, pai_msgs::Level::Ok);
+        let uses = |said: &pai_msgs::Diagnostic| {
             said.values
                 .iter()
                 .find(|value| value.key == "uses")
@@ -30578,13 +30574,10 @@ mod tests {
         };
         assert_eq!(uses(&kept).as_deref(), Some("own"));
         let removed = super::own_key_report(true, false).unwrap();
-        assert_eq!(removed.level, lamp_msgs::Level::Ok);
+        assert_eq!(removed.level, pai_msgs::Level::Ok);
         assert_eq!(uses(&removed).as_deref(), Some("lamp"));
         // Without the person's key nothing can be refused for it.
-        assert_eq!(
-            super::own_key_health(false, 401).level,
-            lamp_msgs::Level::Ok
-        );
+        assert_eq!(super::own_key_health(false, 401).level, pai_msgs::Level::Ok);
         // Off: never started, so never stale.
         assert!(super::own_key_report(false, false).is_none());
         assert!(super::own_key_report(false, true).is_none());
@@ -30592,12 +30585,12 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lok-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut hears = bus
             .subscribe_typed(
-                lamp_msgs::Diagnostic::TOPIC,
+                pai_msgs::Diagnostic::TOPIC,
                 "test",
-                lamp_msgs::Diagnostic::TYPE,
+                pai_msgs::Diagnostic::TYPE,
             )
             .unwrap();
         // Another test's refused voice in this binary (#8711's flake): this
@@ -30612,7 +30605,7 @@ mod tests {
                 .recv(Duration::from_secs(5))
                 .unwrap()
                 .expect("voice-keys goes on reporting")
-                .parse::<lamp_msgs::Diagnostic>()
+                .parse::<pai_msgs::Diagnostic>()
                 .unwrap();
             if said.name == super::OWN_KEY_HEALTH {
                 heard.push(said);
@@ -30621,7 +30614,7 @@ mod tests {
         assert!(
             heard
                 .iter()
-                .all(|said| said.level == lamp_msgs::Level::Ok
+                .all(|said| said.level == pai_msgs::Level::Ok
                     && uses(said).as_deref() == Some("lamp")),
             "{heard:?}"
         );
@@ -30636,7 +30629,7 @@ mod tests {
     /// as lamp-health reads it.
     #[test]
     fn own_keys_turned_off_or_the_worker_dropped_says_voice_keys_is_stopping() {
-        let stopping = lamp_msgs::Diagnostic::stopping(super::OWN_KEY_HEALTH);
+        let stopping = pai_msgs::Diagnostic::stopping(super::OWN_KEY_HEALTH);
         // Own keys turned off: the worker's start with the switch off.
         assert_eq!(
             super::own_key_stopping_at_start(false),
@@ -30652,12 +30645,12 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lks-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut hears = bus
             .subscribe_typed(
-                lamp_msgs::Diagnostic::TOPIC,
+                pai_msgs::Diagnostic::TOPIC,
                 "test",
-                lamp_msgs::Diagnostic::TYPE,
+                pai_msgs::Diagnostic::TYPE,
             )
             .unwrap();
         super::say_own_key_once(Some(&root), &stopping);
@@ -30665,7 +30658,7 @@ mod tests {
             .recv(Duration::from_secs(5))
             .unwrap()
             .expect("voice-keys says it is stopping")
-            .parse::<lamp_msgs::Diagnostic>()
+            .parse::<pai_msgs::Diagnostic>()
             .unwrap();
         assert_eq!(said, stopping);
         assert!(said.is_stopping());
@@ -30681,16 +30674,16 @@ mod tests {
     /// are an error, and a session still opens with the core skill's.
     #[test]
     fn the_bound_cuts_the_fetch_then_the_time_and_never_a_core_skill() {
-        let tool = |name: String| lamp_gemini::Tool {
+        let tool = |name: String| pai_gemini::Tool {
             name,
             description: "A function.".into(),
             parameters: None,
             silent: false,
         };
-        let lamp = |count: usize| -> Vec<lamp_gemini::Tool> {
+        let lamp = |count: usize| -> Vec<pai_gemini::Tool> {
             (0..count).map(|i| tool(format!("tool_{i}"))).collect()
         };
-        let names = |tools: &[lamp_gemini::Tool]| -> Vec<String> {
+        let names = |tools: &[pai_gemini::Tool]| -> Vec<String> {
             tools.iter().map(|tool| tool.name.clone()).collect()
         };
         let cut = super::chat_cut(vec!["installed".into()]);
@@ -30708,7 +30701,7 @@ mod tests {
             told.push(tool(name.into()));
         }
         let kept = names(&crate::tools::within_bound(told.clone(), &cut).unwrap());
-        assert_eq!(kept.len(), lamp_gemini::MAX_TOOLS);
+        assert_eq!(kept.len(), pai_gemini::MAX_TOOLS);
         assert!(!has(&kept, "fetch_page"), "{kept:?}");
         assert!(has(&kept, crate::tools::THE_TIME), "{kept:?}");
         // Each one more of the lamp's: the time, the installable skill's,
@@ -30721,7 +30714,7 @@ mod tests {
             let mut over = lamp(28 + more);
             over.extend(told[28..].iter().cloned());
             let kept = names(&crate::tools::within_bound(over, &cut).unwrap());
-            assert_eq!(kept.len(), lamp_gemini::MAX_TOOLS);
+            assert_eq!(kept.len(), pai_gemini::MAX_TOOLS);
             assert!(!has(&kept, gone), "{gone}: {kept:?}");
             assert!(has(&kept, "dance"), "{kept:?}");
         }
@@ -30732,7 +30725,7 @@ mod tests {
         assert!(crate::tools::within_bound(over.clone(), &cut).is_err());
         let core = std::collections::BTreeSet::from(["dance".to_owned()]);
         let kept = names(&crate::tools::fit(over, &cut, &core));
-        assert_eq!(kept.len(), lamp_gemini::MAX_TOOLS);
+        assert_eq!(kept.len(), pai_gemini::MAX_TOOLS);
         assert!(has(&kept, "dance"), "{kept:?}");
         assert!(!has(&kept, "tool_31"), "{kept:?}");
         // Within the bound, nothing is cut.
@@ -30750,7 +30743,7 @@ mod tests {
             places,
             ..Default::default()
         };
-        let the_time = |tools: Vec<lamp_gemini::Tool>| {
+        let the_time = |tools: Vec<pai_gemini::Tool>| {
             tools
                 .into_iter()
                 .find(|tool| tool.name == crate::tools::THE_TIME)
@@ -30779,7 +30772,7 @@ mod tests {
             .is_none()
         );
         // The rest are untouched.
-        let others = |tools: Vec<lamp_gemini::Tool>| -> Vec<lamp_gemini::Tool> {
+        let others = |tools: Vec<pai_gemini::Tool>| -> Vec<pai_gemini::Tool> {
             tools
                 .into_iter()
                 .filter(|tool| tool.name != crate::tools::THE_TIME)
@@ -30805,7 +30798,7 @@ mod tests {
 #[cfg(test)]
 mod memory_switches {
     use crate::memory_scope::{FaceCache, RequestKey, RequestScope};
-    use lamp_gemini::ToolCall;
+    use pai_gemini::ToolCall;
     use serde_json::{Value, json};
     use std::{
         io::{BufRead, BufReader, Write},
@@ -30923,7 +30916,7 @@ mod memory_switches {
         let request = 5;
         let scope = RequestScope::new(
             RequestKey {
-                worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -31233,16 +31226,16 @@ mod memory_observer {
         let root = std::env::temp_dir().join(format!("lvr-rename-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
         let mut look = |count: usize| {
-            let face = |n: usize| lamp_msgs::Face {
+            let face = |n: usize| pai_msgs::Face {
                 pitch: None,
                 looking: None,
                 id: format!("f{n}"),
@@ -31258,7 +31251,7 @@ mod memory_observer {
             };
             eyes.publish_json(
                 crate::scenario_clock::monotonic_us(),
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: (0..count).map(face).collect(),
                 },
             )
@@ -31271,7 +31264,7 @@ mod memory_observer {
         let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
         forcing.forcing(crate::second_provider::worker::rename_asks(
             known.clone(),
-            lamp_bus::Bus::new(&root).unwrap(),
+            pai_bus::Bus::new(&root).unwrap(),
         ));
         let turn = |words: &str| vec![Message::system("You are a lamp."), Message::user(words)];
         let choice =

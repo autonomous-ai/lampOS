@@ -27,7 +27,7 @@ const LIGHT: [&str; 4] = ["light", "lights", "colour", "color"];
 const VOICE: [&str; 4] = ["volume", "voice", "yourself", "sound"];
 
 /// The function a heard line asks for, with its arguments, if it is
-/// plainly one of the light's or the volume's (`lamp_actions::catalog`).
+/// plainly one of the light's or the volume's (`pai_actions::catalog`).
 pub(crate) fn matched(said: &str) -> Option<(&'static str, Value)> {
     if said.contains('?') {
         return None;
@@ -83,7 +83,7 @@ pub(crate) fn matched(said: &str) -> Option<(&'static str, Value)> {
             } else {
                 colour
             };
-            lamp_msgs::Light::COLOURS
+            pai_msgs::Light::COLOURS
                 .contains(&colour)
                 .then(|| ("light_colour", json!({ "colour": colour })))
         }

@@ -285,9 +285,9 @@ fn ordinary_entrypoint_keeps_system_time_real_ready_file_and_no_recording() {
     let fixture = Fixture::new();
     let mut arguments = fixture.arguments(0, 6_000);
     arguments.extend(["--declare-end-after-ms", "0"].map(str::to_owned));
-    let before = lamp_ipc::monotonic_ns();
+    let before = pai_ipc::monotonic_ns();
     let result = room_recorder(&arguments).unwrap();
-    let after = lamp_ipc::monotonic_ns();
+    let after = pai_ipc::monotonic_ns();
     let declared = fixture.ready()["planned_capture_end_host_monotonic_ns"]
         .as_u64()
         .unwrap();

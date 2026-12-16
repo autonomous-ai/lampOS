@@ -1,12 +1,12 @@
 //! The goal is private. The action's public feedback carries only references
 //! to frames on a separate bus inside the existing private socket directory.
-use lamp_bus::{
+use pai_bus::{
     Bus, Declaration, Kind, Publisher,
     action::{Outcome, Server},
     service::Writer,
 };
-use lamp_msgs::phonon::{FRAME_MOST, parse_request, to_i16};
-use lamp_phonon::engine::Speaker;
+use pai_msgs::phonon::{FRAME_MOST, parse_request, to_i16};
+use pai_phonon::engine::Speaker;
 use serde_json::{Value, json};
 use std::{
     io,
@@ -61,7 +61,7 @@ pub(super) fn start(
 
 fn frame(audio: &mut Publisher, pcm: &[f32]) -> io::Result<Value> {
     let bytes: Vec<u8> = to_i16(pcm).into_iter().flat_map(i16::to_le_bytes).collect();
-    let sent = audio.publish_bytes(lamp_bus::monotonic_us(), "pcm_s16le_24000_mono", &bytes)?;
+    let sent = audio.publish_bytes(pai_bus::monotonic_us(), "pcm_s16le_24000_mono", &bytes)?;
     if sent.delivered == 0 || sent.dropped != 0 {
         return Err(io::Error::other("audio delivery failed"));
     }
@@ -86,7 +86,7 @@ fn serve(
 
 // A refusal is saved for replay even when its private caller has left.
 // A lost reply belongs to this goal, not the server loop.
-fn refuse(server: &mut Server, goal: lamp_bus::action::Goal, reason: &str) {
+fn refuse(server: &mut Server, goal: pai_bus::action::Goal, reason: &str) {
     if let Err(error) = server.refuse(goal, reason) {
         eprintln!("lamp-phonon: refusal delivery failed: {}", error.kind());
     }
@@ -97,7 +97,7 @@ fn perform(
     audio: &mut Publisher,
     speaker: &dyn Speaker,
     turn: &Mutex<()>,
-    goal: lamp_bus::action::Goal,
+    goal: pai_bus::action::Goal,
 ) -> io::Result<()> {
     let Ok((text, voice)) = parse_request(&goal.body.to_string()) else {
         refuse(server, goal, "invalid speech request");
@@ -217,7 +217,7 @@ mod tests {
             let id = client
                 .goal(
                     "say-1",
-                    &json!({"say":"private sentence","voice":lamp_msgs::phonon::VOICES[0].name}),
+                    &json!({"say":"private sentence","voice":pai_msgs::phonon::VOICES[0].name}),
                     timeout,
                 )
                 .unwrap()
@@ -236,12 +236,12 @@ mod tests {
 
     fn fixture() -> (
         tempfile::TempDir,
-        lamp_bus::Subscriber,
+        pai_bus::Subscriber,
         Publisher,
         Server,
-        lamp_bus::action::Client,
+        pai_bus::action::Client,
     ) {
-        use lamp_bus::{action::Client, service::Caller};
+        use pai_bus::{action::Client, service::Caller};
         let temp = tempfile::Builder::new()
             .prefix("pa")
             .tempdir_in("/tmp")
@@ -295,7 +295,7 @@ mod tests {
         let turn = Mutex::new(());
         let guard = turn.lock().unwrap();
         let timeout = Duration::from_secs(3);
-        let body = json!({"say":"hello","voice":lamp_msgs::phonon::VOICES[0].name});
+        let body = json!({"say":"hello","voice":pai_msgs::phonon::VOICES[0].name});
         let request = body.clone();
         let lost =
             std::thread::spawn(move || first.goal("busy", &request, Duration::from_millis(250)));
@@ -306,7 +306,7 @@ mod tests {
         );
         perform(&mut server, &mut publisher, &Fake, &turn, goal).unwrap();
         drop(guard);
-        let mut next = lamp_bus::action::Client::new_private(
+        let mut next = pai_bus::action::Client::new_private(
             &bus,
             "phonon/speak",
             "lamp_msgs/PhononSpeak",

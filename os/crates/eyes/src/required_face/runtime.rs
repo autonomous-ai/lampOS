@@ -9,7 +9,7 @@ use super::{
     Camera, Candidate, Collector, CompleteGallery, Current, Error as CollectError, Look,
     Observation, Phase, PrintSample, PrintSource, Staged, trial,
 };
-use lamp_msgs::required_face::{
+use pai_msgs::required_face::{
     Binding, Capture, Cue, CueTicket, Distance, Gate, Progress, Reply, WholePlayback, Yaw,
 };
 
@@ -185,7 +185,7 @@ impl Session {
             Step::Cancelled => Reply::Cancelled {
                 binding: self.binding,
             },
-            Step::Failed => self.unavailable(lamp_msgs::required_face::Unavailable::Quality),
+            Step::Failed => self.unavailable(pai_msgs::required_face::Unavailable::Quality),
             _ => {
                 let status = self
                     .collector
@@ -211,7 +211,7 @@ impl Session {
         }
     }
 
-    fn unavailable(&self, reason: lamp_msgs::required_face::Unavailable) -> Reply {
+    fn unavailable(&self, reason: pai_msgs::required_face::Unavailable) -> Reply {
         Reply::Unavailable {
             attempt: self.binding.attempt,
             reason,
@@ -282,7 +282,7 @@ impl Session {
             return self.reply();
         }
         if self.binding.verification_bank.is_some() && self.verification_bank.is_none() {
-            return self.unavailable(lamp_msgs::required_face::Unavailable::Gallery);
+            return self.unavailable(pai_msgs::required_face::Unavailable::Gallery);
         }
         self.began_us = Some(now_us);
         self.last_progress_us = now_us;
@@ -614,8 +614,8 @@ use crate::{
     picture::{Frame, Picture},
     who::Recogniser,
 };
-use lamp_msgs::required_face::{Authority, KnownObservation, PersonId, Request, Unavailable};
-use lamp_turn_owner::BootId;
+use pai_msgs::required_face::{Authority, KnownObservation, PersonId, Request, Unavailable};
+use pai_turn_owner::BootId;
 use std::{
     path::PathBuf,
     sync::{
@@ -687,7 +687,7 @@ impl Fence {
 
 struct PersonPrints {
     id: PersonId,
-    name: Option<lamp_msgs::required_face::Name>,
+    name: Option<pai_msgs::required_face::Name>,
     aliases: Vec<String>,
     anchor_count: usize,
     prints: Vec<UnitPrint>,
@@ -841,7 +841,7 @@ pub struct Runtime {
     snapshot: Option<Arc<Snapshot>>,
     snapshot_generation: u64,
     session: Option<Session>,
-    receipt: Option<lamp_msgs::required_face::Receipt>,
+    receipt: Option<pai_msgs::required_face::Receipt>,
     ids: crate::bus_out::Ids,
     tracker_camera: Option<Camera>,
     last_print_us: u64,
@@ -867,7 +867,7 @@ impl Runtime {
     pub fn start(legacy: PathBuf, permission: Permission) -> std::io::Result<Self> {
         let owner = random_boot()?;
         let observed_hold = permission();
-        let capture_after_us = lamp_ipc::monotonic_us();
+        let capture_after_us = pai_ipc::monotonic_us();
         let fence = Arc::new(Fence {
             generation: AtomicU64::new(1),
             exhausted: AtomicBool::new(false),
@@ -1024,7 +1024,7 @@ impl Runtime {
         self.fence.blocked.store(true, Ordering::SeqCst);
         let _ = self.fence.advance_generation();
         self.fence.privacy_due.store(true, Ordering::SeqCst);
-        self.revoke_capture(lamp_ipc::monotonic_us());
+        self.revoke_capture(pai_ipc::monotonic_us());
     }
 
     pub fn poll(&mut self, now_us: u64) -> Vec<(u64, Reply)> {
@@ -1291,7 +1291,7 @@ impl Runtime {
         if matches.next().is_some() {
             return Err(serde_json::json!({"error":"ambiguous"}));
         }
-        let by_name = lamp_msgs::known::person_id(name_or_id);
+        let by_name = pai_msgs::known::person_id(name_or_id);
         let free = !snapshot
             .people
             .iter()
@@ -1331,7 +1331,7 @@ impl Runtime {
         frame_hold: Option<u64>,
         recogniser: &Recogniser,
     ) -> Option<KnownObservation> {
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         self.sync_frame_source(now_us);
         let snapshot = self.current()?.clone();
         let hold = frame_hold?;
@@ -1384,7 +1384,7 @@ impl Runtime {
         } else {
             None
         };
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         if !self.finish_capture(capture, hold, now_us) {
             return None;
         }
@@ -1435,7 +1435,7 @@ impl Runtime {
         }
         self.offer_commit(now_us);
         if let Some(print) = print.as_deref() {
-            self.known = lamp_bus::kernel_boot_id()
+            self.known = pai_bus::kernel_boot_id()
                 .and_then(|clock| snapshot.recognize(print, camera, capture, clock));
             self.known_candidate = candidate;
             self.known_source = self
@@ -1929,7 +1929,7 @@ fn publish(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::required_face::{Attempt, RECIPE_VERSION};
+    use pai_msgs::required_face::{Attempt, RECIPE_VERSION};
 
     fn boot(value: u8) -> BootId {
         BootId::new([value; 16]).unwrap()
@@ -2075,7 +2075,7 @@ mod tests {
             let staged = s.take_staged().unwrap();
             assert_eq!(staged.anchors().len(), count);
             assert_eq!(
-                lamp_msgs::required_face::validate_proof(staged.proof(), &binding()),
+                pai_msgs::required_face::validate_proof(staged.proof(), &binding()),
                 Ok(())
             );
             assert!(
@@ -2463,7 +2463,7 @@ mod tests {
         let mut runtime = Runtime::start(path, Arc::new(|| None)).unwrap();
         let start = std::time::Instant::now();
         loop {
-            runtime.poll(lamp_ipc::monotonic_us());
+            runtime.poll(pai_ipc::monotonic_us());
             if runtime.person_for_forget("Generated Person").is_some() {
                 break;
             }
@@ -2483,7 +2483,7 @@ mod tests {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
             if let Some((_, reply)) = runtime
-                .poll(lamp_ipc::monotonic_us())
+                .poll(pai_ipc::monotonic_us())
                 .into_iter()
                 .find(|(found, _)| *found == id)
             {
@@ -2509,7 +2509,7 @@ mod tests {
         let mut admissions = Vec::new();
         for _ in 0..20 {
             let began = std::time::Instant::now();
-            let dispatch = runtime.dispatch(request.clone(), lamp_ipc::monotonic_us());
+            let dispatch = runtime.dispatch(request.clone(), pai_ipc::monotonic_us());
             admissions.push(began.elapsed().as_nanos());
             assert!(matches!(
                 finish_target_dispatch(&mut runtime, dispatch),
@@ -2523,13 +2523,13 @@ mod tests {
             admissions[18], admissions[19]
         );
         let (dispatch, _) = runtime
-            .forget_named(person.as_str(), lamp_ipc::monotonic_us())
+            .forget_named(person.as_str(), pai_ipc::monotonic_us())
             .unwrap();
         assert!(matches!(
             finish_target_dispatch(&mut runtime, dispatch),
             Reply::Forgotten { .. }
         ));
-        let dispatch = runtime.dispatch(request.clone(), lamp_ipc::monotonic_us());
+        let dispatch = runtime.dispatch(request.clone(), pai_ipc::monotonic_us());
         let Reply::TargetState {
             query,
             target: actual,
@@ -2545,7 +2545,7 @@ mod tests {
         // A cached empty foreground inventory cannot authorize erasure after
         // a new canonical file appears outside the writer's pinned source.
         std::fs::write(root.join("people.json"), b"{}").unwrap();
-        let dispatch = runtime.dispatch(request, lamp_ipc::monotonic_us());
+        let dispatch = runtime.dispatch(request, pai_ipc::monotonic_us());
         assert!(
             matches!(finish_target_dispatch(&mut runtime, dispatch), Reply::TargetUnavailable { query, reason: Unavailable::Storage } if query == boot(41))
         );
@@ -2562,7 +2562,7 @@ mod tests {
         };
         let fence = Arc::clone(&runtime.fence);
         let guard = fence.write.lock().unwrap();
-        let dispatch = runtime.dispatch(request.clone(), lamp_ipc::monotonic_us());
+        let dispatch = runtime.dispatch(request.clone(), pai_ipc::monotonic_us());
         assert!(matches!(dispatch, Dispatch::Pending(_)));
         fence.advance_generation().unwrap();
         drop(guard);
@@ -2633,7 +2633,7 @@ mod tests {
             let guard = delayed.then(|| fence.write.lock().unwrap());
             let start = Instant::now();
             let (dispatch, metadata) = runtime
-                .forget_named(&name, lamp_ipc::monotonic_us())
+                .forget_named(&name, pai_ipc::monotonic_us())
                 .unwrap();
             let admission = start.elapsed().as_micros();
             let Dispatch::Pending(id) = dispatch else {
@@ -2654,7 +2654,7 @@ mod tests {
                     std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                 ));
                 assert!(
-                    runtime.poll(lamp_ipc::monotonic_us()).is_empty(),
+                    runtime.poll(pai_ipc::monotonic_us()).is_empty(),
                     "no durable reply while writer blocked"
                 );
                 assert!(
@@ -2665,7 +2665,7 @@ mod tests {
             drop(guard);
             loop {
                 if let Some((_, reply)) = runtime
-                    .poll(lamp_ipc::monotonic_us())
+                    .poll(pai_ipc::monotonic_us())
                     .into_iter()
                     .find(|(pending, _)| *pending == id)
                 {
@@ -2691,7 +2691,7 @@ mod tests {
                 completions.push(complete);
             }
             assert_eq!(runtime.people_json(), serde_json::json!({"people":[]}));
-            let retry = runtime.forget_named("Generated Person", lamp_ipc::monotonic_us());
+            let retry = runtime.forget_named("Generated Person", pai_ipc::monotonic_us());
             assert!(
                 matches!(retry,Err(value) if value == serde_json::json!({"forgot":false,"name_id_free":true}))
             );
@@ -2749,7 +2749,7 @@ mod tests {
                 panic!("request")
             };
             let (dispatch, metadata) = runtime
-                .forget_named(&name, lamp_ipc::monotonic_us())
+                .forget_named(&name, pai_ipc::monotonic_us())
                 .unwrap();
             let Dispatch::Pending(id) = dispatch else {
                 panic!("not queued")
@@ -2757,7 +2757,7 @@ mod tests {
             let start = std::time::Instant::now();
             loop {
                 if let Some((_, reply)) = runtime
-                    .poll(lamp_ipc::monotonic_us())
+                    .poll(pai_ipc::monotonic_us())
                     .into_iter()
                     .find(|(pending, _)| *pending == id)
                 {
@@ -2781,7 +2781,7 @@ mod tests {
             assert!(reply.get("id").is_none());
             assert!(runtime.current().is_none());
             assert!(
-                matches!(runtime.forget_named(&name,lamp_ipc::monotonic_us()),Err(reply) if reply.get("error").is_some())
+                matches!(runtime.forget_named(&name,pai_ipc::monotonic_us()),Err(reply) if reply.get("error").is_some())
             );
             if partial {
                 let canonical: serde_json::Value =
@@ -2803,14 +2803,14 @@ mod tests {
         let (mut runtime, _, _, known) = runtime_with_known();
         let victim = PersonPrints {
             id: known.person.clone(),
-            name: Some(lamp_msgs::required_face::Name::new("Generated Person").unwrap()),
+            name: Some(pai_msgs::required_face::Name::new("Generated Person").unwrap()),
             aliases: vec!["Generated Alias".into()],
             anchor_count: 1,
             prints: vec![UnitPrint::from_slice(&unit(1.0)).unwrap()],
         };
         let other = PersonPrints {
-            id: PersonId::new(&lamp_msgs::known::person_id("Generated Person")).unwrap(),
-            name: Some(lamp_msgs::required_face::Name::new("Generated Other").unwrap()),
+            id: PersonId::new(&pai_msgs::known::person_id("Generated Person")).unwrap(),
+            name: Some(pai_msgs::required_face::Name::new("Generated Other").unwrap()),
             aliases: vec!["Generated Alias".into()],
             anchor_count: 1,
             prints: vec![UnitPrint::from_slice(&unit(0.0)).unwrap()],
@@ -2943,7 +2943,7 @@ mod tests {
 
     #[test]
     fn only_fresh_native_monotonic_capture_can_reach_recognition() {
-        use lamp_camera::{DriverTimestamp, TimestampDomain, TimestampPoint};
+        use pai_camera::{DriverTimestamp, TimestampDomain, TimestampPoint};
         let (mut runtime, _, _, _) = runtime_with_known();
         runtime.capture_after_us = 100;
         let at = |micros, domain| {
@@ -3039,7 +3039,7 @@ mod tests {
                         attempt: binding().attempt,
                         authority,
                         recipe: RECIPE_VERSION,
-                        target: lamp_msgs::required_face::Target::New { display_name: None },
+                        target: pai_msgs::required_face::Target::New { display_name: None },
                     },
                     boot(11),
                     1,

@@ -13,7 +13,7 @@
 //!   (`harness` or its `cli.js`) followed by `login` (a sign-in by code,
 //!   which runs while it is open), or `new` or `reply` (a hand-over or a
 //!   follow-up being sent). Read as the round's root, never written.
-use lamp_msgs::TaskStatus;
+use pai_msgs::TaskStatus;
 use std::{fs, io::Read, path::Path};
 
 /// A task on `tasks/status` being worked on: a reason [`super::DEFER_CAP`]
@@ -47,11 +47,11 @@ pub fn in_use(root: &Path, bus: Option<&Path>) -> Option<&'static str> {
 }
 
 /// [`in_use`] as the one-shot looks: the processes under `root` and the
-/// bus at `LAMP_BUS_ROOT`, else [`lamp_bus::DEFAULT_ROOT`].
+/// bus at `LAMP_BUS_ROOT`, else [`pai_bus::DEFAULT_ROOT`].
 pub fn in_use_here(root: &Path) -> Option<&'static str> {
-    let bus = std::env::var_os(lamp_bus::ROOT_VARIABLE)
+    let bus = std::env::var_os(pai_bus::ROOT_VARIABLE)
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| lamp_bus::DEFAULT_ROOT.into());
+        .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.into());
     in_use(root, Some(&bus))
 }
 
@@ -60,7 +60,7 @@ fn tasks_worked_on(bus: &Path) -> Option<&'static str> {
         return None;
     }
     // A bus that can't be opened fails closed, as a failed read does.
-    let Ok(bus) = lamp_bus::Bus::new(bus) else {
+    let Ok(bus) = pai_bus::Bus::new(bus) else {
         return Some(TASKS_UNREAD);
     };
     let kept = match bus.latest(TaskStatus::TOPIC) {
@@ -122,7 +122,7 @@ fn harness_command(cmdline: &[u8]) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::Kind;
+    use pai_bus::Kind;
 
     #[test]
     fn a_sign_in_or_a_hand_over_is_harness_in_use() {
@@ -206,7 +206,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let bus_root = tempfile::tempdir().unwrap();
         assert_eq!(in_use(root.path(), Some(bus_root.path())), None);
-        let bus = lamp_bus::Bus::new(bus_root.path()).unwrap();
+        let bus = pai_bus::Bus::new(bus_root.path()).unwrap();
         let mut said = bus
             .publisher(TaskStatus::TOPIC, Kind::Latest, "tasks")
             .unwrap();

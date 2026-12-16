@@ -2,7 +2,7 @@
 //! A kept request inhibits startup motion after a service restart. Only a
 //! matching Skills cancel ("never mind") or a reboot of the default volatile
 //! runtime bus clears it; a persistent custom bus retains it across reboot.
-use lamp_bus::{Bus, Declaration, Kind};
+use pai_bus::{Bus, Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::{
     io,
@@ -137,7 +137,7 @@ fn startup(bus: &Bus) -> io::Result<()> {
     {
         let mut publisher = bus.publisher_declared(STATE_TOPIC, &State::declaration(), "body")?;
         publisher.publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &State {
                 request: request.request,
                 phase: Phase::Failed,
@@ -210,7 +210,7 @@ impl Shared {
     fn tick(
         &self,
         bus: &Bus,
-        publisher: &mut lamp_bus::Publisher,
+        publisher: &mut pai_bus::Publisher,
         preparation: &mut Option<Preparation>,
         stopping: bool,
         now: impl Fn() -> u64,
@@ -271,7 +271,7 @@ impl Adapter {
         let worker_shared = Arc::clone(&shared);
         // Made before lamp-body blocks SIGTERM for its signalfd: it never
         // takes a signal, or systemd's stop ends the process here (#6834).
-        let worker = lamp_ipc::spawn_without_signals("body-unplug", move || {
+        let worker = pai_ipc::spawn_without_signals("body-unplug", move || {
             let shared = worker_shared;
             let mut preparation: Option<Preparation> = None;
             loop {
@@ -281,7 +281,7 @@ impl Adapter {
                     &mut publisher,
                     &mut preparation,
                     stopping,
-                    lamp_ipc::monotonic_us,
+                    pai_ipc::monotonic_us,
                 );
                 if stopping {
                     break;
@@ -332,7 +332,7 @@ impl Adapter {
             self.shared.invalid.fetch_add(1, Ordering::SeqCst);
         }
         self.shared.evidence.store(
-            (lamp_ipc::monotonic_us() << 1) | u64::from(safe),
+            (pai_ipc::monotonic_us() << 1) | u64::from(safe),
             Ordering::SeqCst,
         );
     }
@@ -1016,7 +1016,7 @@ mod tests {
         // Drive the existing production tick, as run_worker does, on one
         // timeline. Samples remain 20 ms apart and worker steps use PERIOD;
         // host scheduling cannot create an extra gap between these actors.
-        let origin = lamp_ipc::monotonic_us();
+        let origin = pai_ipc::monotonic_us();
         let elapsed = std::cell::Cell::new(0_u64);
         let period_us = u64::try_from(PERIOD.as_micros()).unwrap();
         let mut next_tick = 0;
@@ -1119,16 +1119,16 @@ mod tests {
         assert!(adapter.latched());
         // Exercise the actual Adapter encoder as well as the worker thread;
         // the functional gap test drives its evidence fields explicitly.
-        let began = lamp_ipc::monotonic_us();
+        let began = pai_ipc::monotonic_us();
         adapter.sample(true, None);
         let evidence = adapter.shared.evidence.load(Ordering::SeqCst);
         assert_eq!(evidence & 1, 1);
-        assert!((began..=lamp_ipc::monotonic_us()).contains(&(evidence >> 1)));
-        let began = lamp_ipc::monotonic_us();
+        assert!((began..=pai_ipc::monotonic_us()).contains(&(evidence >> 1)));
+        let began = pai_ipc::monotonic_us();
         adapter.sample(false, Some(3));
         let evidence = adapter.shared.evidence.load(Ordering::SeqCst);
         assert_eq!(evidence & 1, 0);
-        assert!((began..=lamp_ipc::monotonic_us()).contains(&(evidence >> 1)));
+        assert!((began..=pai_ipc::monotonic_us()).contains(&(evidence >> 1)));
         assert_eq!(adapter.shared.invalid.load(Ordering::SeqCst), 1);
         assert_eq!(adapter.shared.why.load(Ordering::SeqCst), 4);
         adapter.stop();

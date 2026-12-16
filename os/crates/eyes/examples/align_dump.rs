@@ -55,8 +55,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let marks = [(*x0, *y0), (*x1, *y1), (*x2, *y2), (*x3, *y3), (*x4, *y4)];
         let (rgb, w, h) = ppm(&std::fs::read(path)?)?;
-        let picture = lamp_eyes::picture::Picture::from_rgb(&rgb, w, h)?;
-        match lamp_eyes::who::align(&picture, &marks) {
+        let picture = pai_eyes::picture::Picture::from_rgb(&rgb, w, h)?;
+        match pai_eyes::who::align(&picture, &marks) {
             Some(aligned) => {
                 let bytes: Vec<u8> = aligned.iter().flat_map(|v| v.to_le_bytes()).collect();
                 std::fs::write(out.join(format!("{name}.f32")), bytes)?;

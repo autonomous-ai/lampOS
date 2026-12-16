@@ -1,5 +1,5 @@
 [package]
-name = "lamp-agent-gateway"
+name = "pai-agent-gateway"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

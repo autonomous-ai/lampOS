@@ -1,5 +1,5 @@
 //! Authored numerical fixtures, not recorded speech or a lamp benchmark.
-use lamp_policy::{
+use pai_policy::{
     attention::{self, Answers, Choice},
     decide::{Answer, Decider, Failed, Question},
     policy::local::{

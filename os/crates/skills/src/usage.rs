@@ -62,7 +62,7 @@ pub enum Source {
 
 /// Who asked for a skill made on this lamp, as its card's front matter
 /// says it: `made_by: voice` or `made_by: app`, written when the voice
-/// packs it (`lamp_voice::made_skill::Maker`), inside the package, so its
+/// packs it (`pai_voice::made_skill::Maker`), inside the package, so its
 /// SHA-256 and the spoken yes cover it. A skill written in the app (`written:
 /// app`) is the app's too. A card that says neither was made before the
 /// maker was written on it: `Unknown`, never guessed.

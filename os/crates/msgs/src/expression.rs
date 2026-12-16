@@ -1,7 +1,7 @@
 //! Additive contracts for the optional expression planner. Legacy actuator
 //! settings and voice topics keep their original meanings and types.
 use crate::{Invalid, Light, Voice};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

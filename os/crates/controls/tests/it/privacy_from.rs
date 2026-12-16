@@ -1,13 +1,13 @@
 //! `serve --privacy-from FILE` (#2602): the privacy slide's reading from a test
 //! input on a lamp, so the rows that need the switch moved can run without a
 //! hand on it. Test-only: no product unit passes the flag.
-use lamp_bus::Bus;
-use lamp_controls::{
+use pai_bus::Bus;
+use pai_controls::{
     engine::Config,
     privacy::{FileReader, POLL_US, Reader, Source},
     runtime::{MissingPins, Service},
 };
-use lamp_msgs::{ControlFault, ControlsState, PRIVACY_SWITCH_TTL_US};
+use pai_msgs::{ControlFault, ControlsState, PRIVACY_SWITCH_TTL_US};
 use std::{
     fs,
     path::{Path, PathBuf},

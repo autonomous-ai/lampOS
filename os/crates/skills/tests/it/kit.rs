@@ -3,7 +3,7 @@
 //! requests, taken only from the bridge (or any peer in a test) and only in
 //! while the kit is on; the loader's kit rule, every check but the grant limit;
 //! and `lamp-skills check`'s rules, held by the kit's two examples.
-use lamp_skills::{
+use pai_skills::{
     PUSHED_FROM, Pushed, load_each_with,
     package::{
         self, Asker, KIT_OFF, MOST_PUSHED_BYTES, NOT_THE_KITS, Pushes, kit_check, kit_check_in,
@@ -119,7 +119,7 @@ const KNOCK: &str = "[[trigger]]\ntopic = \"ears/classes\"\nfield = \"class\"\ne
 /// A look at the camera's picture.
 const LOOK: &str = "tool = \"desk_look\"\n[permissions]\nspeak = true\ncamera = true\n[[do]]\nlook = true\nsay = \"Say what you see.\"\n";
 
-fn loaded(lamp: &Lamp, name: &str) -> Result<lamp_skills::Skill, String> {
+fn loaded(lamp: &Lamp, name: &str) -> Result<pai_skills::Skill, String> {
     let none = BTreeSet::new();
     load_each_with(
         &lamp.skills,
@@ -257,7 +257,7 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     // Connect SDK drop-in in its folders as a lamp has them.
     let root = lamp.dir.path().join("root");
     let at = |product: &str| root.join(product.trim_start_matches('/'));
-    let connect_sdk = at(lamp_msgs::kit::FLAG);
+    let connect_sdk = at(pai_msgs::kit::FLAG);
     fs::create_dir_all(connect_sdk.parent().unwrap()).unwrap();
     for folder in [
         at("/etc/systemd/system"),
@@ -306,9 +306,9 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     );
     // Connect SDK off: the kit is off.
     assert_eq!(listed(), off);
-    assert!(!lamp_msgs::kit::read(&connect_sdk, me).unwrap());
+    assert!(!pai_msgs::kit::read(&connect_sdk, me).unwrap());
     // Connect SDK on, as the app's switch writes it: the kit is on.
-    fs::write(&connect_sdk, lamp_msgs::kit::ON).unwrap();
+    fs::write(&connect_sdk, pai_msgs::kit::ON).unwrap();
     fs::set_permissions(&connect_sdk, fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(listed(), on);
     // Both commands read the same last health as the running service.
@@ -320,7 +320,7 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
         "air-check",
         &needs_air.replace("desk_texts", "air_check"),
     );
-    let bus = lamp_bus::Bus::new(lamp.dir.path().join("bus")).unwrap();
+    let bus = pai_bus::Bus::new(lamp.dir.path().join("bus")).unwrap();
     let cli = |flags: &[&str]| {
         let output = Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
             .env("LAMP_BUS_ROOT", bus.root())
@@ -337,20 +337,20 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     assert!(!cli(&[]).contains("not loaded"));
     let mut health = bus
         .publisher_declared(
-            lamp_msgs::Health::TOPIC,
-            &lamp_msgs::Health::declaration(),
+            pai_msgs::Health::TOPIC,
+            &pai_msgs::Health::declaration(),
             "health",
         )
         .unwrap();
     health
         .publish_json(
             1,
-            &lamp_msgs::Health {
-                level: lamp_msgs::Level::Ok,
+            &pai_msgs::Health {
+                level: pai_msgs::Level::Ok,
                 message: String::new(),
-                items: vec![lamp_msgs::HealthItem {
+                items: vec![pai_msgs::HealthItem {
                     name: "air".into(),
-                    level: lamp_msgs::Level::Ok,
+                    level: pai_msgs::Level::Ok,
                     message: "not fitted: no air sensor has answered since start".into(),
                     age_ms: 0,
                 }],
@@ -445,7 +445,7 @@ fn the_kit_turned_on_is_the_yes_to_a_kit_skills_picture_and_its_remove_takes_it_
             .contains(&serde_json::json!("camera"))
     );
     // Kept as the app's yes is, read at each call, and for the app's page.
-    let camera = fs::read_to_string(lamp.state.join(lamp_skills::CAMERA_FILE)).unwrap();
+    let camera = fs::read_to_string(lamp.state.join(pai_skills::CAMERA_FILE)).unwrap();
     assert!(camera.lines().any(|line| line == "desk-look"), "{camera}");
     assert!(package::picture_yes(&lamp.dev).contains("desk-look"));
     // Never held off as a computer's push of the picture is.
@@ -454,7 +454,7 @@ fn the_kit_turned_on_is_the_yes_to_a_kit_skills_picture_and_its_remove_takes_it_
     let removed = ask(&lamp, r#"{"remove": "desk-look"}"#, Asker::App, false);
     assert!(removed["done"].is_string(), "{removed}");
     assert!(!lamp.dev.join("desk-look").exists());
-    let camera = fs::read_to_string(lamp.state.join(lamp_skills::CAMERA_FILE)).unwrap();
+    let camera = fs::read_to_string(lamp.state.join(pai_skills::CAMERA_FILE)).unwrap();
     assert!(!camera.lines().any(|line| line == "desk-look"), "{camera}");
 }
 
@@ -481,7 +481,7 @@ fn a_kit_remove_takes_its_yeses_back_first_and_a_held_lamp_removes_nothing() {
             .lines()
             .any(|line| line == "desk-look")
     };
-    assert!(named(lamp_skills::CAMERA_FILE) && named(lamp_skills::SEEN_MORE_FILE));
+    assert!(named(pai_skills::CAMERA_FILE) && named(pai_skills::SEEN_MORE_FILE));
     for (line, asker) in [
         (r#"{"remove_kit": "desk-look"}"#, Asker::Bridge),
         (r#"{"remove": "desk-look"}"#, Asker::App),
@@ -492,8 +492,8 @@ fn a_kit_remove_takes_its_yeses_back_first_and_a_held_lamp_removes_nothing() {
         let refused = ask(&lamp, line, asker, asker == Asker::Bridge);
         assert_eq!(refused["refused"], package::BUSY, "{line}: {refused}");
         assert!(lamp.dev.join("desk-look").exists(), "{line}");
-        assert!(named(lamp_skills::CAMERA_FILE), "{line}");
-        assert!(named(lamp_skills::SEEN_MORE_FILE), "{line}");
+        assert!(named(pai_skills::CAMERA_FILE), "{line}");
+        assert!(named(pai_skills::SEEN_MORE_FILE), "{line}");
         drop(held);
     }
     // The lock given back, the same remove takes both yeses, then the folder.
@@ -505,8 +505,8 @@ fn a_kit_remove_takes_its_yeses_back_first_and_a_held_lamp_removes_nothing() {
         "{removed}"
     );
     assert!(!lamp.dev.join("desk-look").exists());
-    assert!(!named(lamp_skills::CAMERA_FILE));
-    assert!(!named(lamp_skills::SEEN_MORE_FILE));
+    assert!(!named(pai_skills::CAMERA_FILE));
+    assert!(!named(pai_skills::SEEN_MORE_FILE));
 }
 
 /// #9521, the other way: a kit push never takes the name of a skill the
@@ -550,7 +550,7 @@ fn a_kit_remove_racing_a_push_never_leaves_the_yes_behind() {
     let sha = staged(&lamp, "desk-look", LOOK);
     let wait = Duration::from_secs(10);
     let named = || {
-        fs::read_to_string(lamp.state.join(lamp_skills::CAMERA_FILE))
+        fs::read_to_string(lamp.state.join(pai_skills::CAMERA_FILE))
             .unwrap_or_default()
             .lines()
             .any(|line| line == "desk-look")
@@ -684,7 +684,7 @@ fn check_holds_every_rule_of_a_kit_push_but_the_grant_limit() {
 
 #[test]
 fn the_guides_skills_are_ready_to_push() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/tutorials/skills");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../dev/tutorials/skills");
     let lamp = lamp();
     let fast = kit_check(&lamp.skills, &examples.join("pep-talk")).unwrap();
     assert_eq!(fast.tool.as_deref(), Some("pep_talk"));
@@ -707,7 +707,7 @@ fn the_guides_skills_are_ready_to_push() {
 
 #[test]
 fn the_guides_skills_pushed_load_as_the_running_program_loads_them() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/tutorials/skills");
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../dev/tutorials/skills");
     let lamp = lamp();
     for name in [
         "pep-talk",

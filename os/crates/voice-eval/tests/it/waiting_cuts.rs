@@ -3,7 +3,7 @@
 //! the second standing in, `LAMP_WAIT_KEEPS_ANSWER=on`; the second on the
 //! second route only, with `words`. Every count and time on both routes, and
 //! no word of the fixture in what is printed.
-use lamp_voice_eval::waiting_cuts::{self, Session};
+use pai_voice_eval::waiting_cuts::{self, Session};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 

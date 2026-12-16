@@ -89,7 +89,7 @@ impl Proof {
             generation,
             active: Arc::new(AtomicBool::new(true)),
         };
-        proof.is_current(lamp_ipc::monotonic_us()).then_some(proof)
+        proof.is_current(pai_ipc::monotonic_us()).then_some(proof)
     }
 
     pub(crate) fn is_current(&self, now_us: u64) -> bool {
@@ -116,7 +116,7 @@ impl Proof {
 mod tests {
     use super::*;
     use crate::{known_faces, memory_scope, speaking_faces, tools};
-    use lamp_gemini::ToolCall;
+    use pai_gemini::ToolCall;
     use serde_json::{Value, json};
     use std::{
         io::{BufRead, BufReader, Read, Write},
@@ -132,7 +132,7 @@ mod tests {
     const REQUEST: u64 = 3_298_500;
 
     fn proof(words: &str) -> Proof {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         Proof::heard("eyes/f1".into(), now - 1_000_000, now, words, generation()).unwrap()
     }
 
@@ -147,7 +147,7 @@ mod tests {
     fn owner() -> memory_scope::RequestScope {
         memory_scope::RequestScope::new(
             memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([78; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([78; 16]).unwrap(),
                 session: 91,
                 request: REQUEST,
             },
@@ -1280,8 +1280,8 @@ mod tests {
         );
         let began_under = generation();
         forget();
-        assert!(!proof.is_current(lamp_ipc::monotonic_us()));
-        let now = lamp_ipc::monotonic_us();
+        assert!(!proof.is_current(pai_ipc::monotonic_us()));
+        let now = pai_ipc::monotonic_us();
         assert!(
             Proof::heard(
                 "eyes/f1".into(),
@@ -1300,7 +1300,7 @@ mod tests {
         let request = REQUEST + 10;
         let owner = memory_scope::RequestScope::new(
             memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([78; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([78; 16]).unwrap(),
                 session: 91,
                 request,
             },
@@ -1317,7 +1317,7 @@ mod tests {
     #[test]
     fn remember_speaker_proof_caps_count_bytes_and_refuse_instead_of_truncating() {
         let _serial = TESTS.lock().unwrap();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let words = "é".repeat(HEARD_BYTES / 2);
         let face = format!("{}/f1", "b".repeat(FACE_BYTES - 3));
         assert_eq!((words.len(), face.len()), (HEARD_BYTES, FACE_BYTES));

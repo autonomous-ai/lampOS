@@ -88,8 +88,8 @@ fn start_with(bin: &Path, dir: &Path, page: bool, silent: bool) -> io::Result<bo
     }
     let voice = std::env::var(VOICE)
         .ok()
-        .and_then(|name| lamp_msgs::phonon::voice(&name))
-        .unwrap_or(lamp_msgs::phonon::VOICES[0])
+        .and_then(|name| pai_msgs::phonon::voice(&name))
+        .unwrap_or(pai_msgs::phonon::VOICES[0])
         .name;
     // Kept between runs, so the model is fetched once.
     let state = match std::env::var_os("HOME") {

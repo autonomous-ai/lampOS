@@ -5,14 +5,14 @@
 //! Bramble's, in the same voice: a new session's "what's my name?" finds it
 //! in Bramble's own memory, theirs. A second voice's line between stays the
 //! room's. All names and content are made up.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Server,
     days::Days,
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_voice::{
+use pai_voice::{
     follows_face,
     remember::{DaysClient, RECALL, person_id},
 };
@@ -73,7 +73,7 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(0),
+                local: pai_memory::store::LocalTime::Offset(0),
             },
             now,
         )

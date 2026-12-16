@@ -1,4 +1,4 @@
-use lamp_audio::{
+use pai_audio::{
     CAPTURE_SAMPLES, RENDER_SAMPLES,
     qualification::{
         FixtureManifest, benchmark, benchmark_loaded, export_fixture, load_fixture,

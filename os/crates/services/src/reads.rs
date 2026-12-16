@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::ops::RangeInclusive;
 
 /// The most a tool's whole answer line may be: the voice carries a result
-/// to its model only under `lamp_gemini::MAX_TOOL_JSON_BYTES` (4 KB), and
+/// to its model only under `pai_gemini::MAX_TOOL_JSON_BYTES` (4 KB), and
 /// a longer one is "not running right now". On lamp-9adf on 4 Nov at 23:23
 /// a Notion read answered 4 to 8 KB under the old 8 KB cap and was so lost.
 pub const ANSWER_MOST: usize = 4_096;
@@ -447,7 +447,7 @@ pub fn is_no_such_kind(why: &str) -> bool {
 /// The lamp's own zone's IANA name, as the system has it now; nothing when
 /// it names none.
 pub(crate) fn zone_here() -> Option<String> {
-    lamp_local_time::LocalTime::zone("system").ok()?.name()
+    pai_local_time::LocalTime::zone("system").ok()?.name()
 }
 
 /// How a mail is found when a read of one mail (`message`, `attachment`)

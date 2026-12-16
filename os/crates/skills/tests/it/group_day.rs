@@ -3,7 +3,7 @@
 //! local day between its skills, counted and kept as `most_a_day` is, and
 //! with `follows_count = true` a member's `follows` word is one of the
 //! group's runs. A group naming neither is as before.
-use lamp_skills::{Engine, holds, load};
+use pai_skills::{Engine, holds, load};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -16,7 +16,7 @@ const HOLDS: &str = "bus";
 const LATE_MS: u64 = 1_762_383_600_000;
 
 /// A skill `name` with `toml` (its triggers and limits), lighting warm.
-fn skill(dir: &Path, name: &str, toml: &str) -> lamp_skills::Skill {
+fn skill(dir: &Path, name: &str, toml: &str) -> pai_skills::Skill {
     let folder = dir.join(name);
     fs::create_dir_all(&folder).unwrap();
     fs::write(
@@ -37,7 +37,7 @@ fn skill(dir: &Path, name: &str, toml: &str) -> lamp_skills::Skill {
 
 /// A nudge on stuffy `topic` air, once a spell, in the group `nudges`
 /// with `budget` added to its `[budget]`.
-fn member(dir: &Path, name: &str, topic: &str, budget: &str) -> lamp_skills::Skill {
+fn member(dir: &Path, name: &str, topic: &str, budget: &str) -> pai_skills::Skill {
     skill(
         dir,
         name,
@@ -50,7 +50,7 @@ fn member(dir: &Path, name: &str, topic: &str, budget: &str) -> lamp_skills::Ski
 }
 
 /// Three of the group, the third naming `per_day = 2`.
-fn three(dir: &Path) -> Vec<lamp_skills::Skill> {
+fn three(dir: &Path) -> Vec<pai_skills::Skill> {
     vec![
         member(dir, "a", "air/indoor", ""),
         member(dir, "b", "air/indoor", ""),
@@ -82,7 +82,7 @@ fn rearm(engine: &mut Engine, at_s: u64) {
     air(engine, "air/indoor", at_s + 660, 800);
 }
 
-fn clocked(skills: Vec<lamp_skills::Skill>) -> Engine {
+fn clocked(skills: Vec<pai_skills::Skill>) -> Engine {
     let mut engine = Engine::new(skills, true);
     engine.clock(0, 0, LATE_MS);
     engine
@@ -118,7 +118,7 @@ fn a_groups_day_stays_at_its_most_after_a_restart() {
         let mut engine = clocked(three(dir.path()));
         engine
             .keep_holds_on(
-                &lamp_bus::Bus::new(file.to_path_buf()).unwrap(),
+                &pai_bus::Bus::new(file.to_path_buf()).unwrap(),
                 boot.into(),
                 at_s * 1_000_000,
             )
@@ -128,7 +128,7 @@ fn a_groups_day_stays_at_its_most_after_a_restart() {
     let mut engine = start(BOOT, 0);
     assert_eq!(stuffy(&mut engine, 0), ["a", "b"]);
     let kept: serde_json::Value =
-        holds::kept_on(&lamp_bus::Bus::new(file.to_path_buf()).unwrap()).unwrap();
+        holds::kept_on(&pai_bus::Bus::new(file.to_path_buf()).unwrap()).unwrap();
     assert_eq!(kept["limits"]["groups"]["nudges"]["day"][1], 2, "{kept}");
     drop(engine);
     let mut engine = start(BOOT, 20);
@@ -141,7 +141,7 @@ fn a_groups_day_stays_at_its_most_after_a_restart() {
 /// A skill whose firmer word `follows` its first on a resting voice, and a
 /// sip on the outdoor air, both of `nudges` at `per_hour`, `budget` added
 /// to the first's `[budget]`.
-fn with_word(dir: &Path, per_hour: u32, budget: &str) -> Vec<lamp_skills::Skill> {
+fn with_word(dir: &Path, per_hour: u32, budget: &str) -> Vec<pai_skills::Skill> {
     vec![
         skill(
             dir,

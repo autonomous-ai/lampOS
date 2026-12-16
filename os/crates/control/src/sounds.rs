@@ -1,7 +1,7 @@
 //! A paired computer's own clips (docs/control.md, "Sounds"): uploaded in
 //! parts with `sound.upload`, checked whole, and kept in the state folder's
 //! `sounds/<client>/<name>.wav`, which the voice plays from
-//! (`lamp_voice::say::read_clip`, its `say::DEFAULT_CLIPS`). Then `sound` with
+//! (`pai_voice::say::read_clip`, its `say::DEFAULT_CLIPS`). Then `sound` with
 //! the clip's name plays it, `sound.list` lists the computer's own, and
 //! `sound.remove` deletes one.
 //!
@@ -31,15 +31,15 @@ use crate::protocol::{Error, ErrorCode};
 /// The folder in the state folder the clips are kept in, one folder for
 /// each computer.
 pub const SOUNDS_FOLDER: &str = "sounds";
-/// A clip's rate: the voice's speaker path's (`lamp_voice::say::SOUND_RATE`).
+/// A clip's rate: the voice's speaker path's (`pai_voice::say::SOUND_RATE`).
 pub const CLIP_RATE: u32 = 24_000;
-/// A clip's longest, in frames: 30 s (`lamp_voice::say::CLIP_MOST_FRAMES`).
+/// A clip's longest, in frames: 30 s (`pai_voice::say::CLIP_MOST_FRAMES`).
 pub const CLIP_MOST_FRAMES: u32 = CLIP_RATE * 30;
-/// A clip's largest file (`lamp_voice::say::CLIP_MOST_BYTES`).
+/// A clip's largest file (`pai_voice::say::CLIP_MOST_BYTES`).
 pub const CLIP_MOST_BYTES: usize = 44 + 2 * CLIP_MOST_FRAMES as usize + 4_096;
-/// No sample past this (`lamp_voice::say::SOUND_PEAK_DBFS`).
+/// No sample past this (`pai_voice::say::SOUND_PEAK_DBFS`).
 pub const PEAK_DBFS: f64 = -12.0;
-/// No 10 ms louder than this, as RMS (`lamp_voice::say::SOUND_LOUDEST_DBFS`).
+/// No 10 ms louder than this, as RMS (`pai_voice::say::SOUND_LOUDEST_DBFS`).
 pub const LOUDEST_DBFS: f64 = -30.0;
 /// The window the loudness is measured over: 10 ms.
 const WINDOW: usize = 240;
@@ -430,13 +430,13 @@ mod tests {
     /// voice plays, and one it refuses is refused at upload.
     #[test]
     fn the_checks_are_the_voices_own() {
-        assert_eq!(CLIP_RATE, lamp_voice::say::SOUND_RATE);
-        assert_eq!(CLIP_MOST_FRAMES, lamp_voice::say::CLIP_MOST_FRAMES);
-        assert_eq!(CLIP_MOST_BYTES as u64, lamp_voice::say::CLIP_MOST_BYTES);
-        assert_eq!(PEAK_DBFS, lamp_voice::say::SOUND_PEAK_DBFS);
-        assert_eq!(LOUDEST_DBFS, lamp_voice::say::SOUND_LOUDEST_DBFS);
+        assert_eq!(CLIP_RATE, pai_voice::say::SOUND_RATE);
+        assert_eq!(CLIP_MOST_FRAMES, pai_voice::say::CLIP_MOST_FRAMES);
+        assert_eq!(CLIP_MOST_BYTES as u64, pai_voice::say::CLIP_MOST_BYTES);
+        assert_eq!(PEAK_DBFS, pai_voice::say::SOUND_PEAK_DBFS);
+        assert_eq!(LOUDEST_DBFS, pai_voice::say::SOUND_LOUDEST_DBFS);
         assert_eq!(
-            lamp_voice::say::DEFAULT_CLIPS,
+            pai_voice::say::DEFAULT_CLIPS,
             format!("/var/lib/lampos-control/{SOUNDS_FOLDER}")
         );
         for samples in [
@@ -452,7 +452,7 @@ mod tests {
             let bytes = wav(&samples);
             assert_eq!(
                 check_clip(&bytes).map(drop),
-                lamp_voice::say::decode_clip(&bytes).map(drop),
+                pai_voice::say::decode_clip(&bytes).map(drop),
             );
         }
     }

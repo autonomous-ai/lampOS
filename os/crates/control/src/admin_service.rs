@@ -1,7 +1,7 @@
 //! Only the cloud unit may manage paired computers here. Pairing codes,
 //! run credentials and the authenticated SDK session stay on their sockets.
 use super::{Shared, admin_answer};
-use lamp_bus::{
+use pai_bus::{
     Bus,
     service::{Server, Writer},
 };

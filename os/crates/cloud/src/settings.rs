@@ -51,11 +51,11 @@ pub const KINDS: [&str; 8] = [
     CONTROL_KIND,
     AGENT_KIND,
     // The owner's Auto update (#8769): `{"on": bool}`, kept by the helper as
-    // lamp-update's off mark (`lamp_msgs::AUTO_UPDATE_OFF`).
+    // lamp-update's off mark (`pai_msgs::AUTO_UPDATE_OFF`).
     AUTO_UPDATE_KIND,
     // The owner's quiet hours: `{"on": false}`, or `{"on": true, "from":
     // "HH:MM", "to": "HH:MM"}`, kept by the helper as one line in
-    // `lamp_local_time::QUIET_HOURS_FILE`, which every part reads.
+    // `pai_local_time::QUIET_HOURS_FILE`, which every part reads.
     QUIET_KIND,
 ];
 
@@ -72,8 +72,8 @@ pub const QUIET_GET_KIND: &str = "quiet.get";
 /// not hold a window, as the parts read it) says the window the app offers,
 /// 22:00 to 07:00, so a switch turned on starts there.
 pub fn quiet_now(file: &std::path::Path) -> Value {
-    let window = lamp_local_time::quiet_window_in(file);
-    let shown = window.unwrap_or(lamp_local_time::QuietWindow::DEFAULT);
+    let window = pai_local_time::quiet_window_in(file);
+    let shown = window.unwrap_or(pai_local_time::QuietWindow::DEFAULT);
     json!({"on": window.is_some(), "from": shown.from_hhmm(), "to": shown.to_hhmm()})
 }
 
@@ -156,7 +156,7 @@ pub const PLACE_CLEAR_KIND: &str = "owner.place.clear";
 
 /// `on`, beside [`ENVIRONMENT`] and `LAMP_CLOUD`, takes [`VOICE_KINDS`]: the
 /// owner's chosen voice and character words (#5394, `docs/chosen-voice.md`).
-pub const VOICE_ENVIRONMENT: &str = lamp_msgs::chosen_voice::ENVIRONMENT;
+pub const VOICE_ENVIRONMENT: &str = pai_msgs::chosen_voice::ENVIRONMENT;
 
 /// The chosen voice (`voice.set`, V1's `tts.set` shape:
 /// `{"provider"?, "voice", "language"?, "speed"?}`, `language` and `speed`
@@ -183,17 +183,17 @@ pub fn chosen_now(dir: &std::path::Path) -> Value {
             .and_then(|file| file.take(1_024).read_to_string(&mut text));
         text
     };
-    let voice = lamp_msgs::chosen_voice::fit_voice(&kept("voice"))
+    let voice = pai_msgs::chosen_voice::fit_voice(&kept("voice"))
         .ok()
         .flatten();
-    let text = lamp_msgs::chosen_voice::fit_character(&kept("character"))
+    let text = pai_msgs::chosen_voice::fit_character(&kept("character"))
         .ok()
         .flatten();
     json!({
         "provider": "elevenlabs",
         "voice": voice.unwrap_or_default(),
         "text": text.unwrap_or_default(),
-        "energy": lamp_msgs::chosen_voice::energy_kept(&dir.join("energy")).level,
+        "energy": pai_msgs::chosen_voice::energy_kept(&dir.join("energy")).level,
     })
 }
 
@@ -214,7 +214,7 @@ fn rateable_words(dir: &std::path::Path) -> Option<String> {
         .take(1024)
         .read_to_string(&mut words)
         .ok()?;
-    let words = lamp_msgs::chosen_voice::fit_character(&words).ok()??;
+    let words = pai_msgs::chosen_voice::fit_character(&words).ok()??;
     let mut record = String::new();
     std::fs::File::open(dir.join("energy"))
         .ok()?
@@ -235,10 +235,10 @@ fn rateable_words(dir: &std::path::Path) -> Option<String> {
 /// the model's for the kept words, asked once per new words.
 pub async fn tell_energy(
     dir: PathBuf,
-    bus: Option<lamp_bus::Bus>,
+    bus: Option<pai_bus::Bus>,
     mut rater: Option<crate::energy_rate::Rater>,
 ) {
-    use lamp_msgs::Energy;
+    use pai_msgs::Energy;
     let publisher = bus.and_then(|bus| {
         bus.publisher_declared(Energy::TOPIC, &Energy::declaration(), crate::lamp::SOURCE)
             .ok()
@@ -248,7 +248,7 @@ pub async fn tell_energy(
     };
     let mut said: Option<(Energy, Instant)> = None;
     loop {
-        let mut now = lamp_msgs::chosen_voice::energy_kept(&dir.join("energy"));
+        let mut now = pai_msgs::chosen_voice::energy_kept(&dir.join("energy"));
         if let Some(rater) = rater.as_mut().filter(|_| !now.chosen)
             && let Some(words) = rateable_words(&dir)
         {
@@ -270,7 +270,7 @@ pub async fn tell_energy(
             }
         }
         if said.is_none_or(|(last, at)| last != now || at.elapsed() >= ENERGY_EVERY) {
-            let _ = publisher.publish_json(lamp_ipc::monotonic_us(), &now);
+            let _ = publisher.publish_json(pai_ipc::monotonic_us(), &now);
             said = Some((now, Instant::now()));
         }
         tokio::time::sleep(ENERGY_LOOK).await;
@@ -292,7 +292,7 @@ pub fn voice_on_from_environment() -> bool {
 }
 
 /// The helper's request line for one of [`VOICE_KINDS`] with the app's
-/// `data`, or why not: checked by [`lamp_msgs::chosen_voice`]'s rules,
+/// `data`, or why not: checked by [`pai_msgs::chosen_voice`]'s rules,
 /// which the helper applies again. No error holds a value.
 pub fn voice_line(kind: &str, data: &Value) -> Result<String, String> {
     let text = |field: &str| {
@@ -307,7 +307,7 @@ pub fn voice_line(kind: &str, data: &Value) -> Result<String, String> {
             {
                 return Err("provider must be elevenlabs".into());
             }
-            let voice = lamp_msgs::chosen_voice::fit_voice(text("voice")?)?;
+            let voice = pai_msgs::chosen_voice::fit_voice(text("voice")?)?;
             Ok(json!({ "voice": voice.unwrap_or_default() }).to_string())
         }
         // With an `energy` (#6893), the object the helper takes; without
@@ -315,12 +315,12 @@ pub fn voice_line(kind: &str, data: &Value) -> Result<String, String> {
         "character.set" => {
             // The level alone, no `text` (#7566): the helper keeps the words.
             if matches!(data.get("text"), None | Some(Value::Null))
-                && let Some(energy) = lamp_msgs::chosen_voice::energy_in(data)?
+                && let Some(energy) = pai_msgs::chosen_voice::energy_in(data)?
             {
                 return Ok(json!({ "character": {"energy": energy} }).to_string());
             }
-            let words = lamp_msgs::chosen_voice::fit_character(text("text")?)?.unwrap_or_default();
-            Ok(match lamp_msgs::chosen_voice::energy_in(data)? {
+            let words = pai_msgs::chosen_voice::fit_character(text("text")?)?.unwrap_or_default();
+            Ok(match pai_msgs::chosen_voice::energy_in(data)? {
                 Some(energy) => json!({ "character": {"text": words, "energy": energy} }),
                 None => json!({ "character": words }),
             }
@@ -380,7 +380,7 @@ pub fn preview_line(data: &Value) -> Result<String, String> {
     }
     let voice = match data.get("voice") {
         None | Some(Value::Null) => None,
-        Some(Value::String(voice)) => lamp_msgs::chosen_voice::fit_voice(voice)?,
+        Some(Value::String(voice)) => pai_msgs::chosen_voice::fit_voice(voice)?,
         Some(_) => return Err("voice must be text".into()),
     };
     match data.get("speed") {
@@ -527,12 +527,12 @@ pub fn place_on_from_environment() -> bool {
 
 /// The helper's request line for one of [`PLACE_KINDS`] with the app's
 /// `data`, or why not: the place checked and rounded
-/// ([`lamp_msgs::owner_place::fit`]), so what leaves lamp-cloud is never
+/// ([`pai_msgs::owner_place::fit`]), so what leaves lamp-cloud is never
 /// finer than the grid; `null` clears it. No error holds a value.
 pub fn place_line(kind: &str, data: &Value) -> Result<String, String> {
     match kind {
         "owner.place" => {
-            let place = lamp_msgs::owner_place::fit(data)?;
+            let place = pai_msgs::owner_place::fit(data)?;
             Ok(json!({ "owner_place": place }).to_string())
         }
         "owner.place.clear" => Ok(json!({ "owner_place": null }).to_string()),
@@ -761,7 +761,7 @@ fn quiet_line(data: &Value) -> Result<String, String> {
         return Err(why());
     }
     let asked = format!("{}-{}", time("from")?, time("to")?);
-    let window = lamp_local_time::QuietWindow::parse(&asked)
+    let window = pai_local_time::QuietWindow::parse(&asked)
         .ok()
         .flatten()
         .filter(|_| !asked.contains(char::is_whitespace))
@@ -2100,14 +2100,14 @@ mod tests {
     /// timeout.
     #[test]
     fn the_helpers_lock_wait_ends_before_the_reply_wait() {
-        assert!(lamp_setup::change::CLOSE_LOCK_MOST < WAIT);
+        assert!(pai_setup::change::CLOSE_LOCK_MOST < WAIT);
     }
 
     /// #4473: `host.language` is the file's code, else `en`, the voice's
     /// own reading; the codes are setup's.
     #[test]
     fn the_language_reads_as_its_code_else_english() {
-        assert_eq!(LANGUAGES, lamp_setup::serve::LANGUAGES);
+        assert_eq!(LANGUAGES, pai_setup::serve::LANGUAGES);
         for code in LANGUAGES {
             assert_eq!(language(&format!("{code}\n")), code);
         }
@@ -3273,7 +3273,7 @@ mod tests {
                     "character.set",
                     json!({"text": "playful", "energy": energy})
                 ),
-                Err(lamp_msgs::chosen_voice::ENERGY_UNFIT.into())
+                Err(pai_msgs::chosen_voice::ENERGY_UNFIT.into())
             );
         }
         // #7566: the level alone goes as the level alone, so the helper
@@ -3289,7 +3289,7 @@ mod tests {
         );
         assert_eq!(
             line("character.set", json!({"energy": 9})),
-            Err(lamp_msgs::chosen_voice::ENERGY_UNFIT.into())
+            Err(pai_msgs::chosen_voice::ENERGY_UNFIT.into())
         );
         assert_eq!(
             line("character.set", json!({})),
@@ -3476,10 +3476,10 @@ mod tests {
     /// row allows.
     #[test]
     fn a_kept_energy_is_said_within_a_second() {
-        use lamp_msgs::Energy;
+        use pai_msgs::Energy;
         let root = tempfile::tempdir().unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
         let said = || {
             bus.latest(Energy::TOPIC)
                 .unwrap()
@@ -3492,7 +3492,7 @@ mod tests {
         runtime.block_on(async {
             let telling = tokio::spawn(tell_energy(
                 dir.path().to_path_buf(),
-                Some(lamp_bus::Bus::new(root.path()).unwrap()),
+                Some(pai_bus::Bus::new(root.path()).unwrap()),
                 None,
             ));
             let until = |wanted: Energy, within: Duration| async move {

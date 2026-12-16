@@ -668,7 +668,7 @@ i7-10700K at 3.80 GHz, 16 logical CPUs and 64 GiB RAM. Run the same fixture
 from `os/` with:
 
 ```sh
-cargo test -p lamp-records --release --test records records_cost -- --ignored --nocapture
+cargo test -p pai-records --release --test records records_cost -- --ignored --nocapture
 ```
 
 The [fixture](../crates/records/tests/records.rs) creates 1,000 disposable
@@ -697,8 +697,8 @@ On the same Mac with Rust/Cargo 1.96.0, the final gate passed:
 
 ```sh
 cargo fmt --all --check
-cargo clippy -p lamp-records --all-targets --offline -- -D warnings
-cargo test -p lamp-records --offline
+cargo clippy -p pai-records --all-targets --offline -- -D warnings
+cargo test -p pai-records --offline
 cargo build --workspace --offline
 ```
 
@@ -710,7 +710,7 @@ before this task. Socket tests required the local sandbox's bind restriction
 to be lifted; they did not contact a device.
 
 A 704-file source-only copy outside the parent repository built and passed
-**97 tests** under `cargo test -p lamp-records --offline --locked --target
+**97 tests** under `cargo test -p pai-records --offline --locked --target
 x86_64-unknown-linux-gnu`, inside a disposable offline container. The local
 VM runs Linux 6.12.13-200.fc41.x86_64 with six configured CPUs and 8 GiB RAM;
 its name `lampos-arm64` is not its processor architecture. Only source and
@@ -724,7 +724,7 @@ touching the outside sentinel.
 The Linux ARM64 source check also passed:
 
 ```sh
-cargo +stable clippy -p lamp-records --all-targets --target aarch64-unknown-linux-gnu --offline -- -D warnings
+cargo +stable clippy -p pai-records --all-targets --target aarch64-unknown-linux-gnu --offline -- -D warnings
 ```
 
 Here `stable` and named `1.96.0` resolve to the same compiler commit; only

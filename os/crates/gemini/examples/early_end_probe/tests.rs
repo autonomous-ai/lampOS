@@ -1,6 +1,6 @@
 use super::*;
-use lamp_gemini::testing::{Dial, audio, connector, sent_audio};
-use lamp_gemini::{Credential, GOOGLE_ENDPOINT, Resumption, SessionConfig};
+use pai_gemini::testing::{Dial, audio, connector, sent_audio};
+use pai_gemini::{Credential, GOOGLE_ENDPOINT, Resumption, SessionConfig};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 

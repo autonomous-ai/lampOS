@@ -52,7 +52,7 @@ struct Pending {
     name: String,
     sent_us: u64,
     began_us: Option<u64>,
-    /// Its datagram's mark ([`lamp_body::moves::mark`]), which the body
+    /// Its datagram's mark ([`pai_body::moves::mark`]), which the body
     /// tells a refusal of it by (#8999).
     mark: Option<String>,
 }
@@ -107,7 +107,7 @@ impl Motions {
     }
 
     /// `client`'s request `re` was sent as a datagram of `mark`
-    /// ([`lamp_body::moves::mark`]): a refusal the body tells with it is
+    /// ([`pai_body::moves::mark`]): a refusal the body tells with it is
     /// that send's alone (#8999).
     pub fn marked(&mut self, client: &str, re: u64, mark: String) {
         if let Some(motion) = (self.pending.iter_mut())
@@ -136,7 +136,7 @@ impl Motions {
         let playing = |p: &Pending| p.name == name && p.began_us.is_some();
         let refused = why.as_deref().is_some_and(|why| {
             why.strip_prefix("dropped: ")
-                .is_some_and(|why| why.starts_with(lamp_body::moves::REFUSED))
+                .is_some_and(|why| why.starts_with(pai_body::moves::REFUSED))
         });
         match state {
             "began" => {

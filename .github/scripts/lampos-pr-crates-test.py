@@ -102,14 +102,29 @@ class Planning(unittest.TestCase):
         ]
         cases += [b"M\0" + p.encode() + b"\0" for p in [
             "os/Cargo.lock", "os/crates/leaf/Cargo.toml", "os/.config/nextest.toml",
-            "os/deploy/product/a", "os/skills/x/SKILL.md", "outside.rs",
+            "os/deploy/product/a", "skills/x/SKILL.md", "outside.rs",
             "os/crates/msgs/a", "os/crates/bus/a", "os/crates/ipc/a",
-            "os/dev/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
+            "dev/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
         for diff in cases:
             with self.subTest(diff=diff):
                 result, _, calls = self.run_plan(diff=diff)
                 self.assertEqual(result, selector.full())
                 self.assertEqual(calls, 0)
+
+    def test_bridge_outside_workspace_and_its_shared_inputs(self):
+        self.meta["packages"].append(dict(id="bridge", name="lamp-bridge", dependencies=[],
+                                          manifest_path=str(ROOT / "dev/bridge/Cargo.toml")))
+        self.meta["workspace_members"].append("bridge")
+        self.assertEqual(selector.workspace(self.meta)[0]["../dev/bridge"], "lamp-bridge")
+        for prefix in selector.SHARED_INPUTS:
+            self.assertEqual(selector.whole_reason(prefix + "data"), "shared-input")
+            for workflow in (ARM, CLIPPY):
+                self.assertIn("      - '" + prefix + "**'", workflow)
+        with patch.object(selector, "changes", return_value=[("M", ("dev/bridge/src/main.rs",)),
+                                                             ("M", ("production/matrix-v1.toml",))]), patch.object(
+                selector.subprocess, "check_output", return_value=json.dumps(self.meta)):
+            self.assertEqual(list(selector.quick_tests([])),
+                             [("os", ["-p", "lamp-bridge", "-p", "pai-station"])])
 
     def test_padded_similarity_scores(self):
         for status in ("R000", "R076", "C099", "C100", "R7", "C75"):
@@ -162,7 +177,7 @@ class Planning(unittest.TestCase):
             m["packages"][0][field] = value
             cases.append(m)
         m = copy.deepcopy(self.meta)
-        m["workspace_members"].remove("lamp-update-id")
+        m["workspace_members"].remove("pai-update-id")
         cases.append(m)
         m = copy.deepcopy(self.meta)
         m["workspace_members"].append("missing-id")
@@ -187,8 +202,8 @@ class Planning(unittest.TestCase):
         cases = [{}, dict(valid, mode="unknown"), dict(valid, args=""),
                  dict(valid, filter="all()"), dict(valid, filter=valid["filter"] + " | all()"),
                  dict(valid, args=valid["args"] + " -p unknown"),
-                 dict(valid, members="lamp-cloud"),
-                 dict(valid, args=valid["args"] + " -p lamp-update"),
+                 dict(valid, members="pai-cloud"),
+                 dict(valid, args=valid["args"] + " -p pai-update"),
                  dict(selector.full(), filter=""), dict(selector.full(), mode="selected")]
         for plan in cases:
             self.assertEqual(selector.validate(plan), selector.full())
@@ -211,13 +226,13 @@ class Contracts(unittest.TestCase):
             for literal in line.split("//", 1)[0].split('"')[1::2]:
                 match = re.search(r"(?:^|/)((?:docs|builders)/[A-Za-z0-9_./-]+)$", literal)
                 if match and (match[1].startswith("builders/") or match[1].endswith(".md")):
-                    reads.add("os/" + match[1])
+                    reads.add(match[1] if match[1].startswith("builders/") else "os/" + match[1])
         self.assertGreater(count, 100)
         self.assertIn("os/docs/switches.md", reads)
         for workflow in (ARM, CLIPPY):
             paths = re.findall(r"^      - '([^']+)'$", workflow.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0], re.M)
             for path in reads:
-                excluded = "!os/builders/**" if "/builders/" in path else "!os/docs/**/*.md"
+                excluded = "!builders/**" if path.startswith("builders/") else "!os/docs/**/*.md"
                 self.assertIn(excluded, paths)
                 self.assertNotIn(path, paths)
                 self.assertEqual(selector.whole_reason(path), "read-document", path)
@@ -276,33 +291,36 @@ class Contracts(unittest.TestCase):
         voice = ("M", ("os/crates/voice/src/lib.rs",))
         bus = ("M", ("os/crates/bus/src/lib.rs",))
         tool = ("M", (".github/tools/lampos-promote/tests/workflow.rs",))
-        owners = {"crates/voice": "lamp-voice", "crates/bus": "lamp-bus"}
+        owners = {"crates/voice": "pai-voice", "crates/bus": "pai-bus"}
         with patch.object(selector, "changes") as changes, patch.object(
                 selector.subprocess, "check_output", return_value="{}"), patch.object(
                 selector, "workspace", return_value=(owners, {})), patch.object(
                 selector.subprocess, "run") as run:
+            changes.return_value = [("M", ("skills/startle/skill.toml",))]
+            self.assertEqual(list(selector.quick_tests([])),
+                             [("os", ["-p", "pai-skills", "-p", "pai-update"])])
             changes.return_value = [voice]
             self.assertEqual(list(selector.quick_tests([])),
-                             [("os", ["-p", "lamp-voice", "--no-run"])])
+                             [("os", ["-p", "pai-voice", "--no-run"])])
             changes.return_value = [voice, bus, tool]
             selector.main(["--quick"])
         self.assertEqual([c.args[0] for c in run.call_args_list], [
             ["cargo", "clean", "--profile", "dev"],
-            ["cargo", "test", "--locked", "-p", "lamp-voice", "--no-run"],
-            ["cargo", "test", "--locked", "-p", "lamp-bus", "--", "--test-threads=1"],
+            ["cargo", "test", "--locked", "-p", "pai-voice", "--no-run"],
+            ["cargo", "test", "--locked", "-p", "pai-bus", "--", "--test-threads=1"],
             ["cargo", "test", "--locked", "--manifest-path",
              ".github/tools/lampos-promote/Cargo.toml", "--", "--test-threads=1"],
         ])
 
     def test_quick_commands_keep_workspace_config_and_tool_manifest(self):
         tool = ["--manifest-path", ".github/tools/lampos-promote/Cargo.toml"]
-        targets = [("os", ["-p", "lamp-bus"]), (".", tool)]
+        targets = [("os", ["-p", "pai-bus"]), (".", tool)]
         with patch.object(selector, "quick_tests", return_value=targets), patch.object(
                 selector.subprocess, "run") as run:
             selector.main(["--quick"])
         self.assertEqual([(c.args[0], c.kwargs) for c in run.call_args_list], [
             (["cargo", "clean", "--profile", "dev"], dict(cwd="os", check=True)),
-            (["cargo", "test", "--locked", "-p", "lamp-bus", "--", "--test-threads=1"],
+            (["cargo", "test", "--locked", "-p", "pai-bus", "--", "--test-threads=1"],
              dict(cwd="os", check=True)),
             (["cargo", "test", "--locked", *tool, "--", "--test-threads=1"],
              dict(cwd=".", check=True)),
@@ -311,7 +329,7 @@ class Contracts(unittest.TestCase):
     def test_fake_nextest_consumer(self):
         script = step_script(ARM, "test (full run, every test one at a time; otherwise selected packages, including realtime)")
         script = re.sub(r"\$\{\{.*?\}\}", "1", script)
-        base = "not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process))"
+        base = "not (binary_id(pai-ipc::relay_signals) | binary_id(pai-turn-end-wire::process))"
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             fake = tmp / "cargo-nextest"
@@ -351,7 +369,7 @@ class Contracts(unittest.TestCase):
     def test_consumer_validator_crash_or_missing_runs_full(self):
         script = step_script(ARM, "test (full run, every test one at a time; otherwise selected packages, including realtime)")
         script = re.sub(r"\$\{\{.*?\}\}", "1", script)
-        base = "not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process))"
+        base = "not (binary_id(pai-ipc::relay_signals) | binary_id(pai-turn-end-wire::process))"
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
             (tmp / "os").mkdir()

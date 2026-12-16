@@ -40,13 +40,13 @@ use crate::{
         WorkerEvent,
     },
 };
-use lamp_audio::{
+use pai_audio::{
     duplex::{Confirmation, Hearing, Step as DuplexStep},
     playout::{StartGate, StartNeed},
 };
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, OutputKind,
     OutputOwner, OutputPermit, Permission, PlaybackToken, Snapshot, TurnOwner,
 };
@@ -1467,10 +1467,10 @@ impl Reply {
             "continuity":self.start.continuity().map(|policy| json!({"margin_us":policy.margin_us,"hold_us":policy.hold_us,"cover_us":policy.cover_us})),
             "measured_lead_us":self.start.lead_us(),
             "opened_by":opened.map(|event| match event.by {
-                lamp_audio::playout::OpenedBy::Covered => "covered",
-                lamp_audio::playout::OpenedBy::Complete => "complete",
-                lamp_audio::playout::OpenedBy::Margin => "margin",
-                lamp_audio::playout::OpenedBy::HoldBound => "hold_bound",
+                pai_audio::playout::OpenedBy::Covered => "covered",
+                pai_audio::playout::OpenedBy::Complete => "complete",
+                pai_audio::playout::OpenedBy::Margin => "margin",
+                pai_audio::playout::OpenedBy::HoldBound => "hold_bound",
             }),
             "scope":if self.start.continuity().is_some() {
                 "first_dispatchable_chunk_of_each_generation; a later generation is held again once the previous final block left"
@@ -1480,8 +1480,8 @@ impl Reply {
             "opened_at_us":opened.map(|event| event.at_us),
             "age_since_first_audio_us":opened.map(|event| event.held_us),
             "queued_frames_at_open":opened.map(|event| event.buffered_frames),
-            "opened_by_complete_flag":opened.map(|event| event.by == lamp_audio::playout::OpenedBy::Complete),
-            "included_final_holdback_frames":opened.map(|event| if event.by == lamp_audio::playout::OpenedBy::Complete {0} else {event.buffered_frames.min(240)}),
+            "opened_by_complete_flag":opened.map(|event| event.by == pai_audio::playout::OpenedBy::Complete),
+            "included_final_holdback_frames":opened.map(|event| if event.by == pai_audio::playout::OpenedBy::Complete {0} else {event.buffered_frames.min(240)}),
             "added_latency_us":null,
             "boundary":"coordinator queue condition; not accepted PCM or acoustic onset"
         })
@@ -1647,8 +1647,8 @@ type KeeperPause = Box<dyn FnMut() -> bool>;
 /// once a second, never waiting longer than a file read. Nothing kept, or a
 /// bus it cannot reach, is not paused. Paused, the voice takes no new turn
 /// and begins none itself; a turn under way is finished.
-fn keeper_pause(bus: io::Result<lamp_bus::Bus>) -> KeeperPause {
-    let mut pause = bus.ok().map(lamp_body::pause_in::PauseIn::on);
+fn keeper_pause(bus: io::Result<pai_bus::Bus>) -> KeeperPause {
+    let mut pause = bus.ok().map(pai_body::pause_in::PauseIn::on);
     Box::new(move || pause.as_mut().is_some_and(|pause| pause.paused()))
 }
 
@@ -2054,7 +2054,7 @@ fn may_hear(allowed: bool, slide: Option<crate::privacy::PrivacyState>) -> bool 
 }
 
 /// Whether a hand's hold falls in the lamp's quiet hours now
-/// (`lamp_local_time::quiet_hours`, the owner's quiet hours from the app, off
+/// (`pai_local_time::quiet_hours`, the owner's quiet hours from the app, off
 /// by default, the one definition skills keep too), where it plays the breath, not the sleep line (#6028).
 /// A local time it cannot read is not quiet: the line is said.
 fn sleep_line_quiet_hours() -> bool {
@@ -2068,7 +2068,7 @@ fn sleep_line_quiet_hours() -> bool {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_millis() as u64);
         crate::local_time::system()
-            .is_some_and(|zone| lamp_local_time::quiet_hours(zone.minute_of_day(now_ms)))
+            .is_some_and(|zone| pai_local_time::quiet_hours(zone.minute_of_day(now_ms)))
     }
 }
 
@@ -2097,7 +2097,7 @@ fn sleep_line_now(
 /// The person's light a hand's sleep keeps on, from the bus if there is
 /// one (#1362): none means the asleep face. Read on Linux, where the ring is.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn sleep_light(bus: Option<&lamp_bus::Bus>) -> Option<crate::ring_face::Lit> {
+fn sleep_light(bus: Option<&pai_bus::Bus>) -> Option<crate::ring_face::Lit> {
     bus.and_then(crate::ring_asleep::persons_light)
 }
 
@@ -2105,7 +2105,7 @@ fn sleep_light(bus: Option<&lamp_bus::Bus>) -> Option<crate::ring_face::Lit> {
 /// light kept on disk (Linux, where the ring is).
 #[cfg(target_os = "linux")]
 fn lights_off() -> bool {
-    let bus = lamp_bus::Bus::from_environment().ok();
+    let bus = pai_bus::Bus::from_environment().ok();
     crate::ring_asleep::persons_light_off(
         bus.as_ref(),
         std::path::Path::new(crate::ring_light::KEEP_PATH),
@@ -2119,7 +2119,7 @@ fn lights_off() -> bool {
 fn sleeping_face(ceiling: u16) -> Option<crate::ring_asleep::Asleep> {
     #[cfg(target_os = "linux")]
     {
-        let bus = lamp_bus::Bus::from_environment().ok();
+        let bus = pai_bus::Bus::from_environment().ok();
         let kept = std::path::Path::new(crate::ring_light::KEEP_PATH);
         if crate::ring_asleep::persons_light_off(bus.as_ref(), kept) {
             return None;
@@ -3191,7 +3191,7 @@ fn run_source(
         crate::ring_clips::remove_old_dir_at_start();
     }
     if let Some(ceiling) = options.ring_channel_ceiling {
-        lamp_ring::ChannelCeiling::new(ceiling).map_err(io::Error::other)?;
+        pai_ring::ChannelCeiling::new(ceiling).map_err(io::Error::other)?;
     }
     termination.check()?;
     refuse_legacy_owners()?;
@@ -3573,7 +3573,7 @@ fn handle_requested_audio(
     worker: BootId,
     snapshot: Snapshot,
     (request, session): (u64, u64),
-    offer: lamp_msgs::RequestedAudioOffer,
+    offer: pai_msgs::RequestedAudioOffer,
     trace: &mut SessionState,
 ) -> Result<()> {
     // Why a refused offer was refused, in the trace and once
@@ -5148,7 +5148,7 @@ fn spawn_rig(
         cut_keeps_name: crate::attention::cut_keeps_name(),
         asker_first: crate::asker_first::Mode::from_environment(),
         follows_on: false,
-        paused: keeper_pause(lamp_bus::Bus::from_environment()),
+        paused: keeper_pause(pai_bus::Bus::from_environment()),
         second,
     })
 }
@@ -5400,7 +5400,7 @@ fn run_cycle(
                 let _ = record(trace, json!({"kind":"camera_context_configured", "at_us":monotonic_us(),
                     "config_sha256":camera.digest, "camera_worker":camera.source.camera,
                     "source":camera.source.source, "width":camera.source.width,"height":camera.source.height,
-                    "capture_buffer_limit":camera.source.max_frame_bytes,"cloud_jpeg_limit":lamp_gemini::MAX_IMAGE_BYTES,
+                    "capture_buffer_limit":camera.source.max_frame_bytes,"cloud_jpeg_limit":pai_gemini::MAX_IMAGE_BYTES,
                     "dequeue_age_limit_us":crate::visual_context::MAX_FRAME_AGE_US}));
                 Some(camera)
             },
@@ -6181,7 +6181,7 @@ fn conversation_with_gate_inner(
     // delivery, so it is asked once (`offline_rings::asks_link_check`).
     let mut link_check_asked: Option<(u64, u64)> = None;
     // Health distinguishes a service outage from a lost internet connection.
-    let mut reach = reach_verdict(lamp_bus::Bus::from_environment());
+    let mut reach = reach_verdict(pai_bus::Bus::from_environment());
     leases.keep(rig, owner, &mut stalls)?;
     // Since when the link has been down, for the grace the bus also gives it.
     let mut link_down_since: Option<u64> = None;
@@ -6328,7 +6328,7 @@ fn conversation_with_gate_inner(
     let own_line_eyes = (own_line_keeps || own_line_over_talk)
         .then(|| std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::default()));
     let _own_line_reader = own_line_eyes.as_ref().and_then(|eyes| {
-        let root = lamp_bus::Bus::from_environment().ok()?.root().to_path_buf();
+        let root = pai_bus::Bus::from_environment().ok()?.root().to_path_buf();
         crate::speaking_faces::read_from(std::sync::Arc::clone(eyes), &root)
     });
     // The candidate last decided as the own line's person, recorded once.
@@ -6572,7 +6572,7 @@ fn conversation_with_gate_inner(
     }
     leases.keep(rig, owner, &mut stalls)?;
     let onboarding_epoch = onboarding.as_ref().and_then(|_| {
-        lamp_controls::runtime::clock_id(None).ok().map(|clock_id| {
+        pai_controls::runtime::clock_id(None).ok().map(|clock_id| {
             crate::onboarding::privacy::Epoch {
                 device_boot: clock_id.clone(),
                 clock_id,
@@ -6822,9 +6822,9 @@ fn conversation_with_gate_inner(
     let mut gesture_cue = crate::body_link::Cue::seeded(monotonic_us());
     // The character's energy level, read as the body reads it (#6893): above
     // 1 an answer with no gesture of its own may get a small fill.
-    let mut energy = lamp_bus::Bus::from_environment()
+    let mut energy = pai_bus::Bus::from_environment()
         .ok()
-        .map(lamp_body::energy_in::EnergyIn::on);
+        .map(pai_body::energy_in::EnergyIn::on);
     leases.keep(rig, owner, &mut stalls)?;
     // What the voice is doing, heard and said, for whoever listens on the
     // lamp's bus. Nothing here waits for a listener.
@@ -6860,7 +6860,7 @@ fn conversation_with_gate_inner(
     let mut rising_in = rig
         .call_wait_blocks
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(lamp_msgs::NameHeard::RISING_TOPIC))
+        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
         .flatten();
     leases.keep(rig, owner, &mut stalls)?;
     // While an answer is awaited, the person it is for comes first
@@ -6884,7 +6884,7 @@ fn conversation_with_gate_inner(
     let mut asker_shadow: Option<(u64, u64, u64)> = None;
     let mut asker_named = asker_first
         .is_some()
-        .then(|| crate::bus_out::NameIn::from_environment_on(lamp_msgs::NameHeard::RISING_TOPIC))
+        .then(|| crate::bus_out::NameIn::from_environment_on(pai_msgs::NameHeard::RISING_TOPIC))
         .flatten();
     if asker_first.is_some() {
         eprintln!(
@@ -7085,7 +7085,7 @@ fn conversation_with_gate_inner(
         && if stop_words.is_some() {
             eprintln!(
                 "lamp-voice: backchannel holds: a yield's commit waits for its words, up to {} ms after they are asked for, and a backchannel resumes the answer",
-                u16::from(lamp_audio::duplex::BACKCHANNEL_WORDS_WAIT_BLOCKS) * 10
+                u16::from(pai_audio::duplex::BACKCHANNEL_WORDS_WAIT_BLOCKS) * 10
             );
             true
         } else {
@@ -7114,11 +7114,11 @@ fn conversation_with_gate_inner(
             "keeps_listening":null,
             "decision_budget_us":hold.decision_budget_us,
             "first_words_kept_blocks":first_words.then_some(crate::activity::REACH_BACK_BLOCKS),
-            "reply_end_reach_within_blocks":first_words.then_some(lamp_audio::evidence::QUIET_BLOCKS_CEILING),
-            "listen_gaps":listen_gaps.then_some(json!({"after_ms":crate::listen_gaps::AFTER_FRAMES * 1_000 / u64::from(lamp_audio::RENDER_RATE),"quiet_run_ms":crate::listen_gaps::LOW_RUN_CHUNKS * 10,"gap_ms":crate::listen_gaps::GAP_US / 1_000,"silence_heard":true})),
+            "reply_end_reach_within_blocks":first_words.then_some(pai_audio::evidence::QUIET_BLOCKS_CEILING),
+            "listen_gaps":listen_gaps.then_some(json!({"after_ms":crate::listen_gaps::AFTER_FRAMES * 1_000 / u64::from(pai_audio::RENDER_RATE),"quiet_run_ms":crate::listen_gaps::LOW_RUN_CHUNKS * 10,"gap_ms":crate::listen_gaps::GAP_US / 1_000,"silence_heard":true})),
             "stop_words_after_still_blocks":(stop_words.is_some() && !always).then_some(crate::stop_words::FINALIZE_AFTER_STILL_BLOCKS),
             "stop_words_always":(stop_words.is_some() && always).then_some(true),
-            "backchannel_holds":backchannel_holds.then_some(json!({"words_wait_ms_after_ask":u64::from(lamp_audio::duplex::BACKCHANNEL_WORDS_WAIT_BLOCKS) * 10,"sentence_ms":u64::from(lamp_audio::duplex::BACKCHANNEL_SPEECH_BLOCKS) * 10})),
+            "backchannel_holds":backchannel_holds.then_some(json!({"words_wait_ms_after_ask":u64::from(pai_audio::duplex::BACKCHANNEL_WORDS_WAIT_BLOCKS) * 10,"sentence_ms":u64::from(pai_audio::duplex::BACKCHANNEL_SPEECH_BLOCKS) * 10})),
             "provider_queue_bound":provider_queue_bound(hold),
             "provider_total_queue_bound":provider_queue_bound(hold) + 1,
             "provider_terminal_allowance":1,
@@ -8596,7 +8596,7 @@ fn conversation_with_gate_inner(
                     if samples.is_empty()
                         || samples.len() > PACKET_SAMPLES
                         || source_frames == 0
-                        || source_frames > lamp_gemini::MAX_OUTPUT_SAMPLES
+                        || source_frames > pai_gemini::MAX_OUTPUT_SAMPLES
                         || source_offset
                             .checked_add(samples.len())
                             .is_none_or(|end| end > source_frames)
@@ -9873,7 +9873,7 @@ fn conversation_with_gate_inner(
                         && (current.playback.is_none()
                             || asker_waited.is_some()
                                 && frame.echo.as_ref().is_some_and(|evidence| {
-                                    lamp_audio::duplex::Hearing::EVALUATED
+                                    pai_audio::duplex::Hearing::EVALUATED
                                         .heard(frame.probability, evidence)
                                         .person()
                                 }))
@@ -11113,8 +11113,7 @@ fn conversation_with_gate_inner(
                     // window too.
                     if sentence_turn == Some(current.owner.turn()) {
                         let turn = current.owner.turn();
-                        let speech_ms =
-                            speech_levels.len() as u64 * u64::from(lamp_audio::BLOCK_MS);
+                        let speech_ms = speech_levels.len() as u64 * u64::from(pai_audio::BLOCK_MS);
                         let rise_db = speech_levels
                             .front()
                             .and_then(|(began, _)| rise.most_since(*began));
@@ -13535,13 +13534,13 @@ fn conversation_with_gate_inner(
                         &words,
                         false,
                         match offer.step {
-                            lamp_msgs::OnboardingStep::Privacy => "onboarding_privacy_invitation",
-                            lamp_msgs::OnboardingStep::HowYouSound => "onboarding_near_call_prompt",
-                            lamp_msgs::OnboardingStep::GivingWay => {
+                            pai_msgs::OnboardingStep::Privacy => "onboarding_privacy_invitation",
+                            pai_msgs::OnboardingStep::HowYouSound => "onboarding_near_call_prompt",
+                            pai_msgs::OnboardingStep::GivingWay => {
                                 "onboarding_giving_way_invitation"
                             }
                             // Only read, never offered by this voice.
-                            lamp_msgs::OnboardingStep::Unknown => "onboarding_invitation",
+                            pai_msgs::OnboardingStep::Unknown => "onboarding_invitation",
                         },
                         provider_session,
                         rig.playout_start,
@@ -14462,16 +14461,13 @@ fn clear_capture_lineage(
 /// Whether a start heard now comes as the lamp's sound ends, so that with
 /// first words kept it may begin at the onset that sound hid
 /// ([`crate::activity::TurnDetector::reach_back_to_onset`], #1722): the
-/// lamp's sound quiet under [`lamp_audio::evidence::QUIET_BLOCKS_CEILING`]
+/// lamp's sound quiet under [`pai_audio::evidence::QUIET_BLOCKS_CEILING`]
 /// blocks, 640 ms, past the 300 ms the duplex rule waits before it lets a
 /// person start.
-fn reaches_past_reply(
-    first_words: bool,
-    echo: Option<&lamp_audio::evidence::EchoEvidence>,
-) -> bool {
+fn reaches_past_reply(first_words: bool, echo: Option<&pai_audio::evidence::EchoEvidence>) -> bool {
     first_words
         && echo.is_some_and(|echo| {
-            echo.render_quiet_blocks < lamp_audio::evidence::QUIET_BLOCKS_CEILING
+            echo.render_quiet_blocks < pai_audio::evidence::QUIET_BLOCKS_CEILING
         })
 }
 
@@ -14487,7 +14483,7 @@ fn hear_capture_block(
     sequence: u64,
     captured_at_us: u64,
     probability: f32,
-    echo: Option<&lamp_audio::evidence::EchoEvidence>,
+    echo: Option<&pai_audio::evidence::EchoEvidence>,
     at_us: u64,
     trace: &mut SessionState,
 ) -> Result<(f32, bool)> {
@@ -15971,7 +15967,7 @@ fn eyes_look_with_the_microphone(
     owner: &mut Controller,
     eyes: bool,
     own_camera: bool,
-) -> std::result::Result<(), lamp_turn_owner::Error> {
+) -> std::result::Result<(), pai_turn_owner::Error> {
     if eyes && !own_camera {
         owner.set_camera_permission(now(), Permission::Allowed)?;
     }
@@ -17500,10 +17496,10 @@ fn service_down_now(
 /// The probe's verdict in the kept `lamp/online`: fresh, well formed and
 /// from `reach` (`lamp-health`'s probe), whether the internet answers. A
 /// stale value, one from the link, or none, is no verdict.
-fn reach_verdict_in(message: Option<lamp_bus::Message>) -> Option<bool> {
+fn reach_verdict_in(message: Option<pai_bus::Message>) -> Option<bool> {
     message
         .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<lamp_msgs::Online>().ok())
+        .and_then(|message| message.parse::<pai_msgs::Online>().ok())
         .filter(|online| online.check().is_ok() && online.from == "reach")
         .and_then(|online| online.online)
 }
@@ -17511,7 +17507,7 @@ fn reach_verdict_in(message: Option<lamp_bus::Message>) -> Option<bool> {
 /// Read a fresh Health verdict at most once per second during an outage.
 type ReachVerdict = Box<dyn FnMut(u64) -> Option<bool>>;
 
-fn reach_verdict(bus: io::Result<lamp_bus::Bus>) -> ReachVerdict {
+fn reach_verdict(bus: io::Result<pai_bus::Bus>) -> ReachVerdict {
     let bus = bus.ok();
     let mut last: Option<(u64, Option<bool>)> = None;
     Box::new(move |clock| {
@@ -17521,7 +17517,7 @@ fn reach_verdict(bus: io::Result<lamp_bus::Bus>) -> ReachVerdict {
         {
             return verdict;
         }
-        let verdict = reach_verdict_in(bus.latest(lamp_msgs::Online::TOPIC).ok().flatten());
+        let verdict = reach_verdict_in(bus.latest(pai_msgs::Online::TOPIC).ok().flatten());
         last = Some((clock, verdict));
         verdict
     })
@@ -18759,7 +18755,7 @@ fn cancel_lapsed_reply(
         let cancel = owner.cancel_turn(now(), current.owner);
         record_cancelled_reply(current, trace, reason, monotonic_us())?;
         match cancel {
-            Ok(_) | Err(lamp_turn_owner::Error::StaleOwner) => {}
+            Ok(_) | Err(pai_turn_owner::Error::StaleOwner) => {}
             Err(error) => return Err(error.into()),
         }
     }
@@ -18815,14 +18811,14 @@ fn revoke_for_mute(
 /// publish is (the first builder's P3 on #5269).
 fn publish_denied_only(
     snapshot: Snapshot,
-    camera: &std::result::Result<(), lamp_turn_owner::Error>,
-    microphones: &std::result::Result<(), lamp_turn_owner::Error>,
+    camera: &std::result::Result<(), pai_turn_owner::Error>,
+    microphones: &std::result::Result<(), pai_turn_owner::Error>,
     publish: impl FnOnce(Snapshot) -> io::Result<()>,
 ) -> Option<String> {
     if crate::privacy_bus::denied_only(snapshot) {
         return publish(snapshot).err().map(|error| error.to_string());
     }
-    let refused = |what: &str, result: &std::result::Result<(), lamp_turn_owner::Error>| {
+    let refused = |what: &str, result: &std::result::Result<(), pai_turn_owner::Error>| {
         result
             .as_ref()
             .err()
@@ -18942,11 +18938,11 @@ fn handle_cancelled_tail_retirement(
         || first_sample.epoch != end_sample.epoch
         || end_sample.frame.checked_sub(first_sample.frame) != Some(queued_frames as u64)
         || queued_frames == 0
-        || queued_frames > lamp_audio::ownership::MAX_QUEUED_FRAMES
+        || queued_frames > pai_audio::ownership::MAX_QUEUED_FRAMES
         || speech_frames == 0
         || speech_frames > queued_frames
         || started_at_us == 0
-        || elapsed.is_none_or(|elapsed| elapsed >= lamp_audio::ownership::MAX_CANCELLED_TAIL_US)
+        || elapsed.is_none_or(|elapsed| elapsed >= pai_audio::ownership::MAX_CANCELLED_TAIL_US)
         || observed_at_us > received_at_us
         || reply
             .as_ref()
@@ -18985,7 +18981,7 @@ fn handle_playback_discard(
     else {
         return Err(io::Error::other("expected playback discard event").into());
     };
-    if queued_frames == 0 || queued_frames > lamp_audio::ownership::MAX_QUEUED_FRAMES {
+    if queued_frames == 0 || queued_frames > pai_audio::ownership::MAX_QUEUED_FRAMES {
         return Err(io::Error::other("invalid playback discard frame count").into());
     }
     // #1178: the speaker's authority lapsed while it was held up, or (#3697)
@@ -19077,7 +19073,7 @@ fn playback_gap_line(
     format!(
         "lamp-voice: request {}: playback gap {phase}: {} ms of zeros{}",
         gap.owner.turn(),
-        gap.zero_frames * 1_000 / u64::from(lamp_audio::RENDER_RATE),
+        gap.zero_frames * 1_000 / u64::from(pai_audio::RENDER_RATE),
         if listening {
             ", the lamp's listening hold"
         } else {
@@ -19159,7 +19155,7 @@ mod tests {
     /// lease is the full 250 ms and nothing is cut.
     #[test]
     fn a_held_turn_is_cut_only_once_its_lease_ends_within_the_margin() {
-        use lamp_turn_owner::{
+        use pai_turn_owner::{
             AdmissionState, AdmittedInput, CaptureState, Controller, MonoTime, Permission,
         };
         let at = MonoTime::from_micros;
@@ -19197,7 +19193,7 @@ mod tests {
     /// turn's clipped one.
     #[test]
     fn mute_publishes_a_denied_turnless_snapshot() {
-        use lamp_turn_owner::MAX_AUTHORITY_LEASE_US;
+        use pai_turn_owner::MAX_AUTHORITY_LEASE_US;
         let (mut owner, current, _) = active_reply();
         let turn = current.owner;
         let held = owner.snapshot(super::now()).unwrap();
@@ -19251,8 +19247,8 @@ mod tests {
         let (mut owner, _current, _) = active_reply();
         let held = owner.snapshot(super::now()).unwrap();
         assert!(!crate::privacy_bus::denied_only(held), "a turn is held");
-        let refused: std::result::Result<(), lamp_turn_owner::Error> =
-            Err(lamp_turn_owner::Error::StaleOwner);
+        let refused: std::result::Result<(), pai_turn_owner::Error> =
+            Err(pai_turn_owner::Error::StaleOwner);
         let mut published = Vec::new();
         let why = super::publish_denied_only(held, &Ok(()), &refused, |snapshot| {
             published.push(snapshot);
@@ -19427,7 +19423,7 @@ mod tests {
         admission::{Evidence, Verdict},
         wire::CaptureTiming,
     };
-    use lamp_turn_owner::BoundaryGuard;
+    use pai_turn_owner::BoundaryGuard;
 
     /// #6406: every bounded wait of a stop, summed at its worst, stays inside
     /// the unit's `TimeoutStopSec`, and the timeout is the unit's. In order:
@@ -20399,13 +20395,13 @@ mod tests {
 
     #[test]
     fn the_keeper_pause_is_read_as_the_body_reads_it() {
-        use lamp_msgs::Pause;
+        use pai_msgs::Pause;
         // A bus it cannot reach is not paused.
-        assert!(!keeper_pause(lamp_bus::Bus::new("not/absolute"))());
+        assert!(!keeper_pause(pai_bus::Bus::new("not/absolute"))());
         let root = std::env::temp_dir().join(format!("lamp-voice-pause-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         // Nothing kept is not paused.
         assert!(!keeper_pause(Ok(bus.clone()))());
         let mut keeper = bus
@@ -20420,13 +20416,13 @@ mod tests {
 
     #[test]
     fn the_probe_verdict_is_read_from_lamp_online_only_when_it_is_from_reach() {
-        use lamp_msgs::Online;
+        use pai_msgs::Online;
         // With a bus it cannot reach: no verdict.
-        assert_eq!(reach_verdict(lamp_bus::Bus::new("not/absolute"))(0), None);
+        assert_eq!(reach_verdict(pai_bus::Bus::new("not/absolute"))(0), None);
         let root = std::env::temp_dir().join(format!("lamp-voice-reach-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         // Nothing kept: no verdict.
         assert_eq!(reach_verdict(Ok(bus.clone()))(0), None);
         let mut health = bus
@@ -21193,7 +21189,7 @@ mod tests {
     #[test]
     fn continued_generation_interleavings_preserve_pcm_and_distinct_playback_tokens() {
         use crate::playback::SpeechPlayback;
-        use lamp_audio::ownership::{PlaybackCursor, QueuedRange};
+        use pai_audio::ownership::{PlaybackCursor, QueuedRange};
 
         // Audio may continue before final acceptance, before final retirement,
         // or after retirement. All are legal within one Gemini request.
@@ -22053,8 +22049,8 @@ mod tests {
         current.pcm = vec![7; 240].into();
         let gap = crate::wire::PlaybackGap {
             owner: current.owner,
-            first_sample: lamp_audio::ownership::PlaybackCursor { epoch: 1, frame: 0 },
-            end_sample: lamp_audio::ownership::PlaybackCursor {
+            first_sample: pai_audio::ownership::PlaybackCursor { epoch: 1, frame: 0 },
+            end_sample: pai_audio::ownership::PlaybackCursor {
                 epoch: 1,
                 frame: 240,
             },
@@ -22109,8 +22105,8 @@ mod tests {
         let turn = current.owner.turn();
         let gap = crate::wire::PlaybackGap {
             owner: current.owner,
-            first_sample: lamp_audio::ownership::PlaybackCursor { epoch: 1, frame: 0 },
-            end_sample: lamp_audio::ownership::PlaybackCursor {
+            first_sample: pai_audio::ownership::PlaybackCursor { epoch: 1, frame: 0 },
+            end_sample: pai_audio::ownership::PlaybackCursor {
                 epoch: 1,
                 frame: 28_800,
             },
@@ -22129,7 +22125,7 @@ mod tests {
             )
         );
         let started = crate::wire::PlaybackGap {
-            end_sample: lamp_audio::ownership::PlaybackCursor {
+            end_sample: pai_audio::ownership::PlaybackCursor {
                 epoch: 1,
                 frame: 240,
             },
@@ -22151,11 +22147,11 @@ mod tests {
         let mut trace = SessionState::default();
         let gap = crate::wire::PlaybackGap {
             owner: affected,
-            first_sample: lamp_audio::ownership::PlaybackCursor {
+            first_sample: pai_audio::ownership::PlaybackCursor {
                 epoch: 1,
                 frame: 2640,
             },
-            end_sample: lamp_audio::ownership::PlaybackCursor {
+            end_sample: pai_audio::ownership::PlaybackCursor {
                 epoch: 1,
                 frame: 2880,
             },
@@ -22227,11 +22223,11 @@ mod tests {
             current.pcm = vec![7; 240].into();
             let gap = crate::wire::PlaybackGap {
                 owner: current.owner,
-                first_sample: lamp_audio::ownership::PlaybackCursor {
+                first_sample: pai_audio::ownership::PlaybackCursor {
                     epoch: 1,
                     frame: 2640,
                 },
-                end_sample: lamp_audio::ownership::PlaybackCursor {
+                end_sample: pai_audio::ownership::PlaybackCursor {
                     epoch: 1,
                     frame: 2880,
                 },
@@ -22257,7 +22253,7 @@ mod tests {
             assert_eq!(reply.as_ref().unwrap().playback_gaps, 0);
             assert_eq!(trace[0]["listen_gap"], true);
             let resumed = crate::wire::PlaybackGap {
-                end_sample: lamp_audio::ownership::PlaybackCursor {
+                end_sample: pai_audio::ownership::PlaybackCursor {
                     epoch: 1,
                     frame: 2640 + 6_000,
                 },
@@ -22383,11 +22379,11 @@ mod tests {
         let event = WorkerEvent::CancelledTailRetired {
             owner: affected,
             superseded_by: successor,
-            first_sample: lamp_audio::ownership::PlaybackCursor {
+            first_sample: pai_audio::ownership::PlaybackCursor {
                 epoch: 1,
                 frame: 156_024,
             },
-            end_sample: lamp_audio::ownership::PlaybackCursor {
+            end_sample: pai_audio::ownership::PlaybackCursor {
                 epoch: 1,
                 frame: 156_480,
             },
@@ -22460,7 +22456,7 @@ mod tests {
             ("started_at_us", json!(observed + 1)),
             (
                 "observed_at_us",
-                json!(started + lamp_audio::ownership::MAX_CANCELLED_TAIL_US),
+                json!(started + pai_audio::ownership::MAX_CANCELLED_TAIL_US),
             ),
             ("observed_at_us", json!(observed + 1)),
             ("superseded_by", original["owner"].clone()),

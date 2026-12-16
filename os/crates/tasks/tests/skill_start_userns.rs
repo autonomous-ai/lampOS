@@ -12,7 +12,7 @@
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 
-use lamp_tasks::skill_start::{Kernel, undumped_may};
+use pai_tasks::skill_start::{Kernel, undumped_may};
 
 /// Set in the environment of this test binary when it is re-run as the
 /// caller: "0" non-dumpable, "1" dumpable.

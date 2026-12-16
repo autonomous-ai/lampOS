@@ -31,9 +31,9 @@ use crate::{
         },
     },
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::MonoTime;
-use lamp_voice::{
+use pai_ipc::monotonic_us;
+use pai_turn_owner::MonoTime;
+use pai_voice::{
     options::{
         DirectedOptions, Endpoint, Microphone, PlayoutStart, ReferenceClock, ReferenceRecovery,
         TurnTaking,
@@ -1903,7 +1903,7 @@ mod runtime_flag_tests {
         );
         // What the relay forwards is exactly what lamp-voice accepts.
         let forwarded = &directed[5..directed.len() - 2];
-        assert!(lamp_voice::options::DirectedOptions::parse(forwarded).is_ok());
+        assert!(pai_voice::options::DirectedOptions::parse(forwarded).is_ok());
     }
 
     /// The opt-in endpoint trial: the pilot's settings plus `--endpoint
@@ -1918,7 +1918,7 @@ mod runtime_flag_tests {
         assert_eq!(argv[at + 1], "smart-turn");
         assert_eq!(argv[at - 2], "--provider-continuation");
         let forwarded = &argv[4..argv.len() - 2];
-        let options = lamp_voice::options::DirectedOptions::parse(forwarded).unwrap();
+        let options = pai_voice::options::DirectedOptions::parse(forwarded).unwrap();
         assert_eq!(options.endpoint, Endpoint::SmartTurn);
         assert_eq!(options.turn_taking, TurnTaking::Duplex);
     }

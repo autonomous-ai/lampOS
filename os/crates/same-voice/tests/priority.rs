@@ -3,7 +3,7 @@
 //! `lamp-same-voice serve` is started from a thread at the voice's class,
 //! when this machine lets a test take it, and read from outside while it
 //! waits to open its model, a FIFO nobody writes: by then it has taken the
-//! ordinary policy at `lamp_same_voice::NICE` or nicer. Where a test may
+//! ordinary policy at `pai_same_voice::NICE` or nicer. Where a test may
 //! not take a real-time class (an ordinary user, as on the ARM64 runner),
 //! the parent takes `SCHED_BATCH`, which any thread may, so the child
 //! still starts in a class not its own and must leave it (the Third on
@@ -83,7 +83,7 @@ fn the_spawned_child_does_not_keep_the_voices_real_time_class() {
                 libc::getpriority(libc::PRIO_PROCESS, pid as libc::id_t),
             )
         };
-        if policy == libc::SCHED_OTHER && nice >= lamp_same_voice::NICE {
+        if policy == libc::SCHED_OTHER && nice >= pai_same_voice::NICE {
             break (policy, nice);
         }
         if began.elapsed() > Duration::from_secs(10) {
@@ -100,5 +100,5 @@ fn the_spawned_child_does_not_keep_the_voices_real_time_class() {
         libc::SCHED_OTHER,
         "the child kept its parent's class"
     );
-    assert!(nice >= lamp_same_voice::NICE, "nice {nice}");
+    assert!(nice >= pai_same_voice::NICE, "nice {nice}");
 }

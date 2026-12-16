@@ -18,7 +18,7 @@ fn tools_of(flags: &[String]) -> crate::tools::Settings {
     files.tools
 }
 
-fn names(tools: &[lamp_gemini::Tool]) -> Vec<&str> {
+fn names(tools: &[pai_gemini::Tool]) -> Vec<&str> {
     tools.iter().map(|tool| tool.name.as_str()).collect()
 }
 

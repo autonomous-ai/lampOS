@@ -24,9 +24,9 @@
 //! the file are read and written by a thread of its own, never by the
 //! ring's loop.
 use crate::ring_face::Lit;
-use lamp_bus::Bus;
-use lamp_msgs::{ExpressionState, UpdateStatus};
-use lamp_ring::{PIXEL_COUNT, Rgb};
+use pai_bus::Bus;
+use pai_msgs::{ExpressionState, UpdateStatus};
+use pai_ring::{PIXEL_COUNT, Rgb};
 use std::{
     f32::consts::TAU,
     io,
@@ -338,12 +338,12 @@ pub fn scaled(pixels: &[Rgb; PIXEL_COUNT], share: f32, ceiling: u8) -> [Rgb; PIX
 }
 
 /// The end kept in `path`, if one can be read.
-/// Whether it is the lamp's quiet hours now (`lamp_local_time::quiet_hours`,
+/// Whether it is the lamp's quiet hours now (`pai_local_time::quiet_hours`,
 /// the one definition lamp-control and lamp-skills keep); a local time that
 /// can't be read is not.
 fn quiet_hours_now() -> bool {
     crate::local_time::system()
-        .is_some_and(|zone| lamp_local_time::quiet_hours(zone.minute_of_day(unix_ms())))
+        .is_some_and(|zone| pai_local_time::quiet_hours(zone.minute_of_day(unix_ms())))
 }
 
 fn read_kept(path: &Path) -> Option<u64> {
@@ -418,7 +418,7 @@ impl RingUpdate {
                         .ok()
                         .flatten()
                         .is_some_and(|message| {
-                            crate::ring_night::asleep_in(&message, lamp_ipc::monotonic_us())
+                            crate::ring_night::asleep_in(&message, pai_ipc::monotonic_us())
                         });
                     reading.asleep.store(asleep, Ordering::Release);
                     reading.night.store(quiet_hours_now(), Ordering::Release);
@@ -491,7 +491,7 @@ impl Drop for RingUpdate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{UpdateBuild, UpdateResult, UpdateRound};
+    use pai_msgs::{UpdateBuild, UpdateResult, UpdateRound};
 
     const HOUR_MS: u64 = 60 * 60 * 1_000;
     const ROUND: u64 = 1_800_000_000_000;

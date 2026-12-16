@@ -1,4 +1,4 @@
-use lamp_audio::{
+use pai_audio::{
     CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES, float_to_pcm,
     qualification::{benchmark, synthetic_echo_block},
 };

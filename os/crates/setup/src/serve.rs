@@ -71,16 +71,16 @@ fn default_agent_group_file() -> PathBuf {
     "/etc/group".into()
 }
 fn default_agent_folder() -> PathBuf {
-    lamp_msgs::local_agent::SOCKET_DIR.into()
+    pai_msgs::local_agent::SOCKET_DIR.into()
 }
 fn default_auto_update_off() -> PathBuf {
-    lamp_msgs::AUTO_UPDATE_OFF.into()
+    pai_msgs::AUTO_UPDATE_OFF.into()
 }
 fn default_speaker_boost_dropin() -> PathBuf {
-    lamp_msgs::speaker_boost::DROPIN.into()
+    pai_msgs::speaker_boost::DROPIN.into()
 }
 fn default_quiet_hours() -> PathBuf {
-    lamp_local_time::QUIET_HOURS_FILE.into()
+    pai_local_time::QUIET_HOURS_FILE.into()
 }
 fn default_monitor_dropin() -> PathBuf {
     crate::change::MONITOR_DROPIN.into()
@@ -89,10 +89,10 @@ fn default_monitor_kept() -> PathBuf {
     crate::change::MONITOR_KEPT.into()
 }
 fn default_consent() -> PathBuf {
-    lamp_msgs::consent::FOLDER.into()
+    pai_msgs::consent::FOLDER.into()
 }
 fn default_privacy_light() -> PathBuf {
-    lamp_msgs::privacy_light::PATH.into()
+    pai_msgs::privacy_light::PATH.into()
 }
 
 /// The server's written configuration.
@@ -196,28 +196,28 @@ pub struct Config {
     #[serde(default = "default_monitor_kept")]
     pub monitor_kept: PathBuf,
     /// The owner's Auto update turned off (`update.auto`, #8769,
-    /// `lamp_msgs::AUTO_UPDATE_OFF`): there while off, root's, 0644, which
+    /// `pai_msgs::AUTO_UPDATE_OFF`): there while off, root's, 0644, which
     /// lamp-update reads each round. The reset's plan removes it.
     #[serde(default = "default_auto_update_off")]
     pub auto_update_off: PathBuf,
     /// The owner's Loudness boost (`speaker_boost`, `crate::change`):
-    /// `lamp_msgs::speaker_boost::DROPIN` on the image's speaker unit while
+    /// `pai_msgs::speaker_boost::DROPIN` on the image's speaker unit while
     /// it is on, root's, 0644. The reset's plan removes it.
     #[serde(default = "default_speaker_boost_dropin")]
     pub speaker_boost_dropin: PathBuf,
     /// The owner's quiet hours from the app (`quiet.set`,
-    /// `lamp_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM`, there
+    /// `pai_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM`, there
     /// while on, root's, 0644, which every part reads at each check. The
     /// reset's plan removes it, so quiet hours are off again.
     #[serde(default = "default_quiet_hours")]
     pub quiet_hours: PathBuf,
     /// The folder of the owner's face expressions and room sounds yeses
-    /// (`lamp_msgs::consent::FOLDER`, 0750 `root:lampos`), written from the
+    /// (`pai_msgs::consent::FOLDER`, 0750 `root:lampos`), written from the
     /// app's `consent.set` (`crate::change`, #5500) and by the voice's
     /// onboarding. The reset's plan removes both files.
     #[serde(default = "default_consent")]
     pub consent: PathBuf,
-    /// The privacy light's look (`lamp_msgs::privacy_light::PATH`, #8696):
+    /// The privacy light's look (`pai_msgs::privacy_light::PATH`, #8696):
     /// written and read from the app through `crate::change`, root's, 0600
     /// in the light folder (0700). The reset's plan wipes the folder.
     #[serde(default = "default_privacy_light")]
@@ -449,7 +449,7 @@ pub struct SetupRequest {
     /// Health and crash reports (#1683): the person's answer, if given.
     /// Absent is none: no answer, so nothing is kept and the reports'
     /// default stands (on, the product owner on 25 Nov 2026,
-    /// `lamp_msgs::consent::reports_by_default`). Given, only the JSON
+    /// `pai_msgs::consent::reports_by_default`). Given, only the JSON
     /// `true` is a yes; `false`, `null`, `"true"`, `1` or anything else is
     /// a no.
     #[serde(default, deserialize_with = "only_true")]
@@ -794,9 +794,9 @@ pub trait Save {
     /// The answer on reports kept now, as lamp-cloud reads it: what the
     /// status says when this setup kept none (no answer given, or one that
     /// could not be written). No record by default, so the reports' default
-    /// (`lamp_msgs::consent::reports_by_default`): only [`Files`] reads one.
+    /// (`pai_msgs::consent::reports_by_default`): only [`Files`] reads one.
     fn kept_reports(&self) -> bool {
-        lamp_msgs::consent::reports_by_default()
+        pai_msgs::consent::reports_by_default()
     }
     fn marker(&mut self) -> io::Result<()>;
     /// A new lamp's first speaker volume (#5551),
@@ -966,10 +966,10 @@ pub fn takes_own_keys_at_start(save: &impl Save, recovering: bool) -> bool {
 /// `share`, `asked` and `at`; unreadable, a later wording or a newer
 /// build's field is a no. A later change in the app is lamp-cloud's own
 /// record, not this one (reviewer-two's P3 on #3024). No record is on
-/// (`lamp_msgs::consent::reports_by_default`, the product owner on 25 Nov
+/// (`pai_msgs::consent::reports_by_default`, the product owner on 25 Nov
 /// 2026): reports are on unless a person kept a no.
 pub fn kept_share_reports(path: &Path) -> bool {
-    kept_share_reports_or(path, lamp_msgs::consent::reports_by_default())
+    kept_share_reports_or(path, pai_msgs::consent::reports_by_default())
 }
 
 /// [`kept_share_reports`] with the default given, as lamp-cloud reads it:
@@ -1111,7 +1111,7 @@ impl Save for Files<'_> {
         // zone the parts' own zone data lacks leaves it as it was: schedule
         // would refuse to start on it. The offset is today's, for a unit that
         // still takes one; the product's skills follow /etc/localtime (#1384).
-        if let Ok(local) = lamp_local_time::LocalTime::zone(zone) {
+        if let Ok(local) = pai_local_time::LocalTime::zone(zone) {
             let now_ms = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis() as u64);

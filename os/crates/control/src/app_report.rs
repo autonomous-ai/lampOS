@@ -17,7 +17,7 @@ pub fn answer(place: &Place<'_>, name: &str, re: u64) -> Value {
         manifest
             .grants
             .iter()
-            .any(|grant| grant == lamp_skills::app_package::REPORT_GRANT)
+            .any(|grant| grant == pai_skills::app_package::REPORT_GRANT)
     });
     if !holds {
         return refuse(re, ErrorCode::NoGrant, "not granted: report");
@@ -27,7 +27,7 @@ pub fn answer(place: &Place<'_>, name: &str, re: u64) -> Value {
     let held = app_yes::installed(place.apps, name)
         .map(|manifest| manifest.grants)
         .unwrap_or_default();
-    if let Some(why) = lamp_skills::app_package::report_refused(&held) {
+    if let Some(why) = pai_skills::app_package::report_refused(&held) {
         return refuse(re, ErrorCode::NoGrant, why);
     }
     refuse(re, ErrorCode::Off, OFF)

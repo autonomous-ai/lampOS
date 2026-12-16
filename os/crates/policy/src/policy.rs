@@ -24,8 +24,8 @@ use crate::{
     progress::{self, Progress},
     record::Record,
 };
-use lamp_bus::{Bus, Notice, Publisher, Subscriber};
-use lamp_msgs::{
+use pai_bus::{Bus, Notice, Publisher, Subscriber};
+use pai_msgs::{
     AddonAsk, Addressed, Decision, Diagnostic, Faces, GoalSet, Level, NameHeard, RoomState, Rules,
     SkillAsk, Speech, TaskStatus, Voice, VoiceArrival, VoiceState, VoiceTurn,
 };
@@ -699,7 +699,7 @@ impl Default for Timing {
 }
 
 fn counted(faces: &Faces) -> (u8, u8, u8) {
-    let near = |face: &&lamp_msgs::Face| face.ymax - face.ymin >= NEAR_HEIGHT;
+    let near = |face: &&pai_msgs::Face| face.ymax - face.ymin >= NEAR_HEIGHT;
     let count = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
     (
         count(faces.faces.len()),
@@ -2059,7 +2059,7 @@ fn run_inner<D: Decider + Send + 'static>(
         // utterance may miss the lamp's last 20 ms, and never has any of
         // what came after its own beginning.
         let now = Instant::now();
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         let unreadable = &mut policy.totals.unreadable;
         // A turn's verdict before the voice's state: one for the last turn
         // is its, though the next has begun in the same look (#1155). Said
@@ -2151,9 +2151,9 @@ fn run_inner<D: Decider + Send + 'static>(
         // source that has gone leaves its fact not known, never as it was.
         for state in room.take::<RoomState>(Duration::ZERO, unreadable, policy.say) {
             policy.room = match state.state {
-                lamp_msgs::Room::Quiet => Room::Quiet,
-                lamp_msgs::Room::Busy => Room::Busy,
-                lamp_msgs::Room::Unknown => Room::Unknown,
+                pai_msgs::Room::Quiet => Room::Quiet,
+                pai_msgs::Room::Busy => Room::Busy,
+                pai_msgs::Room::Unknown => Room::Unknown,
             };
         }
         if room.source(policy.say) {
@@ -2325,7 +2325,7 @@ fn run_inner<D: Decider + Send + 'static>(
         let pieces = heard.take_sent::<Speech>(wait, unreadable, policy.say);
         heard.source(policy.say);
         let now = Instant::now();
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         if !pieces.is_empty() {
             if let Some(progress) = policy.progress.as_mut() {
                 progress.talk(now);

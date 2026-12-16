@@ -26,7 +26,7 @@
 //! `owner linking=on` only; off, the call goes on to the face paths as
 //! before. The start-up line ([`startup_line`]) is said whatever the
 //! switch, so the lamps in this state can be counted.
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use serde_json::{Value, json};
 use std::path::Path;
 

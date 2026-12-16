@@ -46,7 +46,7 @@ fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
 fn no_part_that_leaves_the_lamp_or_lasts_reads_a_persons_body_sounds() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     // The kit's crates under `dev/` (lamp-bridge) are parts too.
-    let kit = fs::read_dir(crates.join("../dev"))
+    let kit = fs::read_dir(crates.join("../../dev"))
         .into_iter()
         .flatten()
         .flatten()
@@ -87,12 +87,11 @@ fn no_skill_or_script_outside_the_crates_names_a_persons_body_sounds() {
     for dir in [
         "../skills",
         "../scripts",
-        "skills",
         "sdk",
         "tools",
-        "examples",
+        "../examples",
         "deploy",
-        "training",
+        "../training",
     ] {
         let mut files = Vec::new();
         sources(&lamp.join(dir), &mut files);
@@ -110,7 +109,7 @@ fn no_skill_or_script_outside_the_crates_names_a_persons_body_sounds() {
 /// sounds on or off: the body scores are not in `SoundScores` at all.
 #[test]
 fn the_scores_on_ears_classes_are_the_five_it_always_had() {
-    let scores = serde_json::to_value(lamp_msgs::SoundScores {
+    let scores = serde_json::to_value(pai_msgs::SoundScores {
         speech: 0.1,
         music: 0.2,
         laughter: 0.3,

@@ -9,7 +9,7 @@
 //! - `skills.secret_unset` `{"skill","name"}`: the same, after.
 //!
 //! `lamp-cloud` keeps nothing: each goes to root's `lamp-services` on its
-//! admin socket ([`lamp_services::skill_secrets`]), which keeps the values
+//! admin socket ([`pai_services::skill_secrets`]), which keeps the values
 //! beside the services' tokens. A value is in that one line and nowhere
 //! else: never a reply, an error, a journal line or a `Debug`. A skill the
 //! app removes (`skills.remove`) has its keys dropped there too
@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// `on`, beside `LAMP_CLOUD`, takes [`KINDS`].
-pub const ENVIRONMENT: &str = lamp_services::skill_secrets::ENVIRONMENT;
+pub const ENVIRONMENT: &str = pai_services::skill_secrets::ENVIRONMENT;
 /// The kinds, in `can`'s order.
 pub const KINDS: [&str; 3] = ["skills.secrets", "skills.secret_set", "skills.secret_unset"];
 /// How long one is waited on, inline on the broker's loop: a small file
@@ -43,7 +43,7 @@ pub fn product() -> Option<PathBuf> {
 /// The admin socket's line for the app's `kind` and `data`: its fields
 /// passed as they are, never added to, for lamp-services to check whole.
 pub fn line(kind: &str, data: &Value) -> Result<Value, String> {
-    use lamp_services::skill_secrets as kept;
+    use pai_services::skill_secrets as kept;
     let op = match kind {
         "skills.secrets" => kept::LIST_OP,
         "skills.secret_set" => kept::SET_OP,
@@ -89,7 +89,7 @@ pub fn answer(socket: &Path, kind: &str, data: &Value) -> Result<Value, String> 
 /// never the removal's (lamp-services also drops a gone skill's keys at
 /// its next ask).
 pub fn dropped(socket: &Path, skill: &str) {
-    let line = json!({"op": lamp_services::skill_secrets::DROP_OP, "skill": skill});
+    let line = json!({"op": pai_services::skill_secrets::DROP_OP, "skill": skill});
     if let Err(why) = crate::services::ask(socket, &line, WAIT) {
         eprintln!("lamp-cloud: skill {skill}'s keys not dropped: {why}");
     }
@@ -150,20 +150,20 @@ mod tests {
     #[test]
     fn a_refusal_is_lamp_services_words_and_a_bad_request_never_goes() {
         let (_dir, socket, served) =
-            admin(json!({"ok": false, "error": lamp_services::skill_secrets::NOT_NEEDED}));
+            admin(json!({"ok": false, "error": pai_services::skill_secrets::NOT_NEEDED}));
         assert_eq!(
             answer(
                 &socket,
                 "skills.secret_unset",
                 &json!({"skill": "photo-booth", "name": "OTHER_KEY"})
             ),
-            Err(lamp_services::skill_secrets::NOT_NEEDED.to_owned())
+            Err(pai_services::skill_secrets::NOT_NEEDED.to_owned())
         );
         served.join().unwrap();
         // The app polls `skills.secrets` after an upload and reads this one
         // as not there yet: its words reach it exactly.
         let (_dir, socket, served) =
-            admin(json!({"ok": false, "error": lamp_services::skill_secrets::NO_SKILL}));
+            admin(json!({"ok": false, "error": pai_services::skill_secrets::NO_SKILL}));
         assert_eq!(
             answer(&socket, "skills.secrets", &json!({"skill": "photo-booth"})),
             Err("no skill of that name is on this lamp".to_owned())
@@ -171,11 +171,11 @@ mod tests {
         served.join().unwrap();
         assert_eq!(
             line("skills.secrets", &json!(["photo-booth"])),
-            Err(lamp_services::skill_secrets::BAD_FIELDS.to_owned())
+            Err(pai_services::skill_secrets::BAD_FIELDS.to_owned())
         );
         assert_eq!(
             line("skills.secrets", &json!({"skill": "x", "op": "wipe"})),
-            Err(lamp_services::skill_secrets::BAD_FIELDS.to_owned())
+            Err(pai_services::skill_secrets::BAD_FIELDS.to_owned())
         );
         assert_eq!(
             answer(

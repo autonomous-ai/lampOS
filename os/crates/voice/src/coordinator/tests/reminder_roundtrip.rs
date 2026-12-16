@@ -7,8 +7,8 @@
 //! busy host's disk (lampOS#935). The budget itself is the consumer tests'.
 use super::*;
 use crate::reminders::{RoundtripFixture, ToWorker};
-use lamp_audio::ownership::PlaybackCursor;
-use lamp_schedule::delivery::{PreparedToken, Resolution};
+use pai_audio::ownership::PlaybackCursor;
+use pai_schedule::delivery::{PreparedToken, Resolution};
 
 /// A host safety net only: no logical time passes in these tests.
 const WATCHDOG: Duration = Duration::from_secs(24);

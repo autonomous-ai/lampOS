@@ -99,7 +99,13 @@ export function checkDocs(root) {
       }
       // A local check must not silently succeed by finding a sibling checkout.
       const canonical = fs.realpathSync(target);
-      if (canonical !== root && !canonical.startsWith(`${root}${path.sep}`)) {
+      const siblings = ['skills', 'dev', 'builders', 'training', 'examples', 'models', 'production', 'skill-creator', 'lamp-school'];
+      const bundled = path.basename(root) === 'os' && siblings.some(name => {
+        const folder = path.resolve(root, '..', name);
+        const inside = file => file === folder || file.startsWith(folder + path.sep);
+        return inside(target) && inside(canonical);
+      });
+      if (!bundled && canonical !== root && !canonical.startsWith(`${root}${path.sep}`)) {
         report('target is outside the lampOS source tree; use an explicit URL');
         continue;
       }

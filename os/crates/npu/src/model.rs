@@ -5,9 +5,9 @@
 //! `<base>/<op>/<board>/`: [`MANIFEST`] (its id, op, head, board target,
 //! file, size, SHA-256 and licence), [`SIGNATURE`] (the Store's Ed25519
 //! signature over the manifest's exact bytes, the format of an app's
-//! `lamp-skill.sig`, checked by `lamp_skills::package::check_signature`
+//! `lamp-skill.sig`, checked by `pai_skills::package::check_signature`
 //! with the Store's keys as the image ships them,
-//! `lamp_skills::package::store_keys`; never a key the manifest names) and
+//! `pai_skills::package::store_keys`; never a key the manifest names) and
 //! the model file itself.
 //!
 //! In order, and nothing is written before the last step: the base must be
@@ -26,7 +26,7 @@
 //! `print`, `crate::faces`, #8964), each in its own op's folder, with that
 //! build's pin on top: only the model of the pinned size and SHA-256 is
 //! fetched.
-use lamp_update::fetch::{Channel, Fetch};
+use pai_update::fetch::{Channel, Fetch};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -59,7 +59,7 @@ pub fn most_model_bytes(op: &str) -> u64 {
 }
 /// The largest manifest read.
 pub const MOST_MANIFEST_BYTES: u64 = 4 * 1024;
-/// The largest signature read (`lamp_skills::package`'s own bound is 1 KiB).
+/// The largest signature read (`pai_skills::package`'s own bound is 1 KiB).
 pub const MOST_SIGNATURE_BYTES: u64 = 1024;
 
 /// A model's manifest, `lamp-model.json`.
@@ -152,7 +152,7 @@ impl ModelManifest {
                 self.size
             ));
         }
-        if !lamp_skills::package::sha256_ok(&self.sha256) {
+        if !pai_skills::package::sha256_ok(&self.sha256) {
             return Err(format!("{MANIFEST}: sha256 is not 64 lowercase hex"));
         }
         Ok(())
@@ -183,7 +183,7 @@ pub fn verified(
     op: &str,
     board: &str,
 ) -> Result<ModelManifest, String> {
-    lamp_skills::package::check_signature(manifest, Some(signature), keys)
+    pai_skills::package::check_signature(manifest, Some(signature), keys)
         .map_err(|why| why.replace("lamp-skill.sig", SIGNATURE))?;
     let parsed: ModelManifest =
         serde_json::from_slice(manifest).map_err(|error| format!("{MANIFEST}: {error}"))?;
@@ -199,10 +199,10 @@ pub struct Source {
 
 impl Source {
     /// `base` if it is https on `host` exactly (no user, no port of its
-    /// own, printable), as `lamp_skills::package::store_url_ok` and one host.
+    /// own, printable), as `pai_skills::package::store_url_ok` and one host.
     pub fn new(base: &str, host: &str) -> Result<Self, String> {
         let base = base.trim_end_matches('/');
-        if !lamp_skills::package::store_url_ok(base) {
+        if !pai_skills::package::store_url_ok(base) {
             return Err(format!("{base:?} is not an https URL"));
         }
         let authority = base
@@ -380,7 +380,7 @@ impl Store {
     pub fn refused(&self, op: &str) -> Option<String> {
         let bytes = read_most(&self.refused_mark(op), 64).ok()?;
         let sha256 = String::from_utf8(bytes).ok()?;
-        lamp_skills::package::sha256_ok(&sha256).then_some(sha256)
+        pai_skills::package::sha256_ok(&sha256).then_some(sha256)
     }
 
     /// Writes the three checked files into a staging folder, syncs them,
@@ -488,10 +488,10 @@ fn read_most(path: &Path, most: u64) -> io::Result<Vec<u8>> {
 /// PKCS#8 Ed25519 key in base64, as `lamp-skills pack --key-file` takes):
 /// what the Store's side serves (`lamp-npu pack`).
 pub fn pack(key_text: &str, manifest: &ModelManifest) -> Result<(Vec<u8>, Vec<u8>), String> {
-    let key = lamp_update::manifest::read_private_key(key_text).map_err(|why| why.0)?;
+    let key = pai_update::manifest::read_private_key(key_text).map_err(|why| why.0)?;
     let mut bytes = serde_json::to_vec_pretty(manifest).map_err(|error| error.to_string())?;
     bytes.push(b'\n');
-    let signature = lamp_skills::package::signature_for(&bytes, &key)?;
+    let signature = pai_skills::package::signature_for(&bytes, &key)?;
     Ok((bytes, signature))
 }
 

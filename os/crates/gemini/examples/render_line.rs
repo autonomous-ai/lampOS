@@ -3,7 +3,7 @@
 //! Wi-Fi helper's "I can't reach any Wi-Fi" line).
 //!
 //! ```sh
-//! cargo run --locked -p lamp-gemini --example render_line -- \
+//! cargo run --locked -p pai-gemini --example render_line -- \
 //!     /absolute/private/provider.json NEW_FOLDER KIND "The words to say." production|test
 //! ```
 //!
@@ -22,7 +22,7 @@
 //! said, to be compared with the words by whoever approves the recording.
 //! It prints no credential and opens no microphone or speaker.
 //! `tools/render-wifi-line.sh` runs it and then the loader's own check.
-use lamp_gemini::{Event, OUTPUT_RATE, RequestId, Resumption, SessionId};
+use pai_gemini::{Event, OUTPUT_RATE, RequestId, Resumption, SessionId};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{error::Error, fs, path::Path, time::Duration};
@@ -34,7 +34,7 @@ mod provider;
 
 type Outcome<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
-/// As the say service's `text` (`lamp_voice::say::AS_WRITTEN`).
+/// As the say service's `text` (`pai_voice::say::AS_WRITTEN`).
 const AS_WRITTEN: &str = "Say exactly these words, in your own voice, and nothing else:";
 /// The session's instruction: a lamp that says what it is given.
 const INSTRUCTION: &str = "You are a small desk lamp that talks. When asked to say words, say \
@@ -126,7 +126,7 @@ async fn run() -> Outcome<()> {
     let config = provider::session(Path::new(provider))?
         .instruction(INSTRUCTION)?
         .resumption(Resumption::Retain);
-    let mut connection = lamp_gemini::connect(config, SessionId::new(1)?).await?;
+    let mut connection = pai_gemini::connect(config, SessionId::new(1)?).await?;
     let request = RequestId::new(1)?;
     connection
         .input()

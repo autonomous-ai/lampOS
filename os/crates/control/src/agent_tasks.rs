@@ -21,9 +21,9 @@ const WAIT: Duration = Duration::from_secs(2);
 /// The most an answer may be.
 const ANSWER_MOST: u64 = 64 * 1024;
 /// The most bytes of a `task.done`'s `result`, the agent's last words
-/// (`lamp_msgs::TASK_STEP_MOST_ANSWER_BYTES`, as a reply step's text).
-const RESULT_MOST: usize = lamp_msgs::TASK_STEP_MOST_ANSWER_BYTES;
-/// The lamp's own target in lamp-tasks (`lamp_tasks::runtime::LAMP_TARGET`).
+/// (`pai_msgs::TASK_STEP_MOST_ANSWER_BYTES`, as a reply step's text).
+const RESULT_MOST: usize = pai_msgs::TASK_STEP_MOST_ANSWER_BYTES;
+/// The lamp's own target in lamp-tasks (`pai_tasks::runtime::LAMP_TARGET`).
 const LAMP_TARGET: &str = "lamp";
 /// lamp-tasks' sockets' folder in the product (`--tasks-dir`).
 pub const TASKS_DIR: &str = "/run/lampos-tasks";
@@ -214,7 +214,7 @@ impl AgentTasks {
             return None;
         }
         let answer = seen["data"]["answer"].as_str()?.trim();
-        (!answer.is_empty()).then(|| lamp_msgs::cut_whole_chars(answer, RESULT_MOST).to_owned())
+        (!answer.is_empty()).then(|| pai_msgs::cut_whole_chars(answer, RESULT_MOST).to_owned())
     }
 
     fn owned(&self, store: &str, task: u64, client: &str) {

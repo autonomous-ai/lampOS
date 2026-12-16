@@ -22,7 +22,7 @@ fn captured(request: u64, sequence: u64) -> ProviderInput {
         privacy_generation: 1,
         sequence,
         read_completed_at_us: 1_000_000 + sequence * 10_000,
-        samples: vec![1; lamp_audio::CAPTURE_SAMPLES],
+        samples: vec![1; pai_audio::CAPTURE_SAMPLES],
     }
 }
 fn proof(request: u64) -> ProviderInput {
@@ -290,7 +290,7 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
     let kept_thread = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
     let _switch = WalkSwitch::on();
     let owner = crate::remember::person_id("echo-fixture-owner");
-    let target = lamp_msgs::required_face::PersonId::new(&owner)
+    let target = pai_msgs::required_face::PersonId::new(&owner)
         .unwrap()
         .target_digest();
     let face = std::env::temp_dir().join(format!("walk-echo-face-{}", std::process::id()));
@@ -442,7 +442,7 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
                     Some(words)
                 );
                 let receipt = crate::tools::walk_runtime::blue_completion_for_test(
-                    &lamp_gemini::ToolCall {
+                    &pai_gemini::ToolCall {
                         id: "blue".into(),
                         name,
                         args,
@@ -471,16 +471,16 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         } else {
             "echo-fixture-other"
         };
-        let known = lamp_msgs::required_face::KnownObservation {
-            person: lamp_msgs::required_face::PersonId::new(&crate::remember::person_id(name))
+        let known = pai_msgs::required_face::KnownObservation {
+            person: pai_msgs::required_face::PersonId::new(&crate::remember::person_id(name))
                 .unwrap(),
             display_name: None,
-            clock_id: lamp_bus::kernel_boot_id().unwrap().into(),
-            camera_boot: lamp_turn_owner::BootId::new([91; 16]).unwrap(),
+            clock_id: pai_bus::kernel_boot_id().unwrap().into(),
+            camera_boot: pai_turn_owner::BootId::new([91; 16]).unwrap(),
             camera_epoch: 1,
-            capture: lamp_msgs::required_face::Capture {
+            capture: pai_msgs::required_face::Capture {
                 sequence: 1,
-                at_us: lamp_ipc::monotonic_us(),
+                at_us: pai_ipc::monotonic_us(),
             },
         };
         std::fs::write(
@@ -490,7 +490,7 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         .unwrap();
         let (engine, _, _) = scripted(script.clone());
         let mut engine = engine.holding_own_echo(true).with_memory_scope(
-            lamp_turn_owner::BootId::new([91; 16]).unwrap(),
+            pai_turn_owner::BootId::new([91; 16]).unwrap(),
             cache.clone(),
             runner,
             None,

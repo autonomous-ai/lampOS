@@ -1,7 +1,7 @@
-use lamp_apps::layout::Layout;
-use lamp_apps::state::{Mark, has, set};
-use lamp_apps::sweep::{sweep, sweep_staging};
-use lamp_apps::testing::{FakeCompanions, FakeEffects};
+use pai_apps::layout::Layout;
+use pai_apps::state::{Mark, has, set};
+use pai_apps::sweep::{sweep, sweep_staging};
+use pai_apps::testing::{FakeCompanions, FakeEffects};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;

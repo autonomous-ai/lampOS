@@ -3,8 +3,8 @@
 //! restart, so exact tokens are removed and a timed restriction is never
 //! confused with a previous person's mixer setting.
 use crate::{Skill, daily::Moment, routine::Limits};
-use lamp_local_time::LocalTime;
-use lamp_msgs::OutputCap;
+use pai_local_time::LocalTime;
+use pai_msgs::OutputCap;
 use serde_json::{Value, json};
 use std::{
     io,
@@ -107,7 +107,7 @@ impl Client {
                             if trust_clock {
                                 Some(true)
                             } else {
-                                lamp_ipc::clock_synced()
+                                pai_ipc::clock_synced()
                             },
                         )
                         .unwrap_or(0);
@@ -273,13 +273,13 @@ fn reconcile(path: &Path, batch: &Batch, local: &LocalTime, now: u64) -> io::Res
 /// line. No model text, public tool name or presentation permission enters.
 fn exchange(path: &Path, request: &Value, deadline: Instant) -> io::Result<Value> {
     let answer =
-        lamp_schedule::client::exchange(path, request, deadline).map_err(io::Error::other)?;
+        pai_schedule::client::exchange(path, request, deadline).map_err(io::Error::other)?;
     accepted(answer)
 }
 
 fn mutate(path: &Path, request: &Value, deadline: Instant, fence: &Fence) -> io::Result<Value> {
     let answer =
-        lamp_schedule::client::exchange_guarded(path, request, deadline, || fence.acquire().ok())
+        pai_schedule::client::exchange_guarded(path, request, deadline, || fence.acquire().ok())
             .map_err(io::Error::other)?;
     accepted(answer)
 }

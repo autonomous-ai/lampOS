@@ -5,14 +5,14 @@
 //! answered turn that takes the read asks it. A thread offered on two
 //! earlier days is then still the person's after a read whose line was never
 //! answered, and is told, its last offer spent, by a read a turn takes.
-use lamp_memory::{
+use pai_memory::{
     Options, Person, Server,
     days::{DATABASE, Days},
     server::Stopper,
     store::LocalTime,
     tidy::{Category, Output, Proposal},
 };
-use lamp_voice::remember::{DaysClient, person_id};
+use pai_voice::remember::{DaysClient, person_id};
 use rusqlite::Connection;
 use std::{
     fs::{self, DirBuilder},

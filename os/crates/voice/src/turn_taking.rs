@@ -10,12 +10,12 @@ use crate::{
     admission::Candidate,
     options::TurnTaking,
 };
-use lamp_audio::{
+use pai_audio::{
     duplex::{Confirmation, Heard, Hearing, Interruption, Margin, Step},
     evidence::EchoEvidence,
     ownership::{PlaybackCursor, QueuedRange},
 };
-use lamp_turn_owner::TurnOwner;
+use pai_turn_owner::TurnOwner;
 use std::{collections::VecDeque, io};
 
 pub const TAIL_US: u64 = 100_000;
@@ -670,7 +670,7 @@ impl PlaybackMask {
         }
     }
     /// The person's level against the lamp's own at the microphone, once
-    /// both have been heard. See `lamp_audio::duplex::Margin`.
+    /// both have been heard. See `pai_audio::duplex::Margin`.
     pub fn hearing_margin_db(&self) -> Option<f32> {
         self.duplex.as_ref().and_then(|duplex| duplex.margin.db())
     }
@@ -808,7 +808,7 @@ impl PlaybackMask {
             || previous.epoch.checked_add(1) != Some(next_epoch)
             || previous.retired_through > previous.accepted_through
             || previous.accepted_through - previous.retired_through
-                > lamp_audio::ownership::MAX_QUEUED_FRAMES as u64
+                > pai_audio::ownership::MAX_QUEUED_FRAMES as u64
             || self.epoch != previous.epoch
             || observed == 0
             || observed > now
@@ -1268,7 +1268,7 @@ mod tests {
         assert!(mask.masked_speech(700_000), "another utterance");
         assert_eq!(mask.suppressed_blocks(), 3);
     }
-    use lamp_turn_owner::{
+    use pai_turn_owner::{
         AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, Permission,
     };
     fn owners() -> (TurnOwner, TurnOwner) {
@@ -1678,7 +1678,7 @@ mod tests {
         assert!(m.retained_frame(&frame).is_err());
     }
 
-    use lamp_audio::evidence::{EchoMatch, Level};
+    use pai_audio::evidence::{EchoMatch, Level};
 
     /// Evidence for a block: render blocks since the lamp last sounded, and
     /// the shares the observer reports when it has an alignment.

@@ -1,4 +1,4 @@
-use lamp_memory_bench::{model::*, protocol::*, score::*};
+use pai_memory_bench::{model::*, protocol::*, score::*};
 use serde_json::json;
 use std::{
     io::Cursor,
@@ -146,10 +146,10 @@ struct Counting {
     fail: bool,
 }
 impl Provider for Counting {
-    fn invoke(&mut self, _: &Call, _: Instant) -> lamp_memory_bench::Result<Reply> {
+    fn invoke(&mut self, _: &Call, _: Instant) -> pai_memory_bench::Result<Reply> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         if self.fail {
-            return Err(lamp_memory_bench::invalid("transport broke after dispatch"));
+            return Err(pai_memory_bench::invalid("transport broke after dispatch"));
         }
         Ok(Reply {
             content: Some("ok".into()),
@@ -250,7 +250,7 @@ struct Overrun {
     calls: Arc<AtomicUsize>,
 }
 impl Provider for Overrun {
-    fn invoke(&mut self, _: &Call, _: Instant) -> lamp_memory_bench::Result<Reply> {
+    fn invoke(&mut self, _: &Call, _: Instant) -> pai_memory_bench::Result<Reply> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(Reply {
             content: Some("answer".into()),
@@ -356,7 +356,7 @@ fn a_durable_reservation_precedes_dispatch_and_failed_logging_stops_the_client()
         10_000,
     )
     .unwrap()
-    .with_audit(|_, _| Err(lamp_memory_bench::invalid("synthetic disk failure")));
+    .with_audit(|_, _| Err(pai_memory_bench::invalid("synthetic disk failure")));
     assert!(
         client
             .call(&call(), Instant::now() + Duration::from_secs(1))
@@ -372,7 +372,7 @@ fn a_durable_reservation_precedes_dispatch_and_failed_logging_stops_the_client()
 
 #[test]
 fn evidence_only_facts_are_visible_with_zero_use_and_never_silent_unknown() {
-    use lamp_memory_bench::protocol::Diagnostics;
+    use pai_memory_bench::protocol::Diagnostics;
     let mut v = serde_json::json!({"schema":"tier-usage-v1","tiers":{"evidence_only_facts":{"items":7,"text_bytes":120,"recall_calls":0,"snapshot_calls":0}}});
     let d: Diagnostics = serde_json::from_value(v.clone()).unwrap();
     d.validate().unwrap();

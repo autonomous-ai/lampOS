@@ -1,7 +1,7 @@
 # lamp-c0a4, skill-builder's lamp, a product lamp on stable
 
 `lamp-c0a4` is the in-house lamp of the builder `skill-builder`
-([its role file](../../builders/skill-builder.md)), held by its person
+([its role file](../../../builders/skill-builder.md)), held by its person
 since 2026-11-26. It was twelve's and thirteen's from 2026-10-19
 (`lampOS` build 3162, installed by hand from a test-signed channel) until
 its first person retired it on 23 Nov; the new person set it up again

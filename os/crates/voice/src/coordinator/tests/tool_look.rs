@@ -31,10 +31,8 @@ impl Eyes {
         std::fs::create_dir_all(&directory).unwrap();
         let asked = crate::body_link::AskedLog::default();
         Self {
-            link: crate::body_link::EyesLink::on(
-                lamp_bus::Bus::new(directory.join("bus")).unwrap(),
-            )
-            .asking(asked.clone()),
+            link: crate::body_link::EyesLink::on(pai_bus::Bus::new(directory.join("bus")).unwrap())
+                .asking(asked.clone()),
             asked,
             still: directory.join("full-look.jpg"),
             directory,

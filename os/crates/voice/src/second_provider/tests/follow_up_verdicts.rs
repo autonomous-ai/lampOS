@@ -16,7 +16,7 @@ async fn interrupting_an_admitted_line_does_not_repeat_its_verdict() {
         engine.submit(audio(1, 1));
         engine.submit(end(1));
         tokio::time::sleep(Duration::from_secs(2)).await;
-        let expected = [(1, lamp_msgs::TurnVerdict::Answered)];
+        let expected = [(1, pai_msgs::TurnVerdict::Answered)];
         assert_eq!(
             *told.lock().unwrap(),
             expected,
@@ -97,6 +97,6 @@ async fn a_held_line_carries_the_cut_answer_without_repeating_its_verdict() {
             .filter(|(id, _)| *id == 1)
             .copied()
             .collect::<Vec<_>>(),
-        [(1, lamp_msgs::TurnVerdict::Answered)]
+        [(1, pai_msgs::TurnVerdict::Answered)]
     );
 }

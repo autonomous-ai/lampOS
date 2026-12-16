@@ -41,21 +41,21 @@ pub const KEY_MOST: usize = 512;
 /// How long one check may take, its connection included.
 pub const CHECK_WITHIN: Duration = Duration::from_secs(5);
 /// DeepSeek's own API, when the person names no endpoint.
-pub const DEEPSEEK_BASE_URL: &str = lamp_msgs::own_model::DEEPSEEK_API;
+pub const DEEPSEEK_BASE_URL: &str = pai_msgs::own_model::DEEPSEEK_API;
 /// Deepgram's call that answers 200 for a key it takes, and nothing more.
 pub const DEEPGRAM_CHECK_URL: &str = "https://api.deepgram.com/v1/auth/token";
 /// ElevenLabs' API: the check asks `<it>/voices/<voice_id>` (#8367).
 pub const ELEVENLABS_API: &str = "https://api.elevenlabs.io/v1";
 /// OpenRouter's API (#8420): fixed, so its key goes nowhere else. The check
 /// asks `<it>/key` and then `<it>/models/<model>/endpoints`.
-pub const OPENROUTER_API: &str = lamp_msgs::own_model::OPENROUTER_API;
+pub const OPENROUTER_API: &str = pai_msgs::own_model::OPENROUTER_API;
 /// Gemini's OpenAI-compatible API (#8420): fixed, so its key goes nowhere
 /// else. The check asks `<it>/models/<model>`.
-pub const GEMINI_API: &str = lamp_msgs::own_model::GEMINI_OPENAI_API;
+pub const GEMINI_API: &str = pai_msgs::own_model::GEMINI_OPENAI_API;
 /// Anthropic's API (#8420): fixed, so its key goes nowhere else. The check
 /// asks `<it>/models/<model>` with [`ANTHROPIC_VERSION`]; the voice chats at
 /// its OpenAI-compatible `<it>/chat/completions`.
-pub const ANTHROPIC_API: &str = lamp_msgs::own_model::ANTHROPIC_API;
+pub const ANTHROPIC_API: &str = pai_msgs::own_model::ANTHROPIC_API;
 /// The `anthropic-version` its model read is asked with.
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 /// The most an OpenAI-compatible endpoint's model list is read (#8362).
@@ -67,7 +67,7 @@ pub const TOOLS_WITHIN: Duration = Duration::from_secs(6);
 /// Gemini's minimal thinking before it.
 pub const TOOLS_MAX_TOKENS: u32 = 256;
 /// The model DeepSeek's own key is asked for, as the voice asks it
-/// (`lamp_voice::second_config::DEEPSEEK_MODEL`).
+/// (`pai_voice::second_config::DEEPSEEK_MODEL`).
 pub const DEEPSEEK_MODEL: &str = "deepseek-flash";
 /// The longest voice ID taken: ElevenLabs' are 20 letters and digits.
 pub const VOICE_ID_MOST: usize = 64;
@@ -77,13 +77,13 @@ pub const ELEVENLABS_VOICE_FILE: &str = "elevenlabs.voice";
 pub const GEMINI_VOICE_FILE: &str = "gemini_voice.voice";
 /// Google's native Gemini API, where a person's own Gemini voice is checked
 /// (#8754): `POST <it>/models/<`[`GEMINI_SPEECH_MODEL`]`>:generateContent`.
-pub const GEMINI_VOICE_API: &str = lamp_msgs::own_voice::GEMINI_API;
+pub const GEMINI_VOICE_API: &str = pai_msgs::own_voice::GEMINI_API;
 /// The speech model the check asks, the one the voice speaks in.
-pub const GEMINI_SPEECH_MODEL: &str = lamp_msgs::own_voice::GEMINI_SPEECH_MODEL;
+pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The unit the helper restarts at a quiet moment, so the voice takes it.
 pub const VOICE_UNIT: &str = "lamp-voice.service";
 /// Phonon's unit (#8754): restarted with the voice, so it starts on the
-/// person's choice (its `ConditionPathExists=` on [`lamp_msgs::phonon::CHOSEN_FILE`])
+/// person's choice (its `ConditionPathExists=` on [`pai_msgs::phonon::CHOSEN_FILE`])
 /// and stops when it is removed. A lamp without the unit says so in the
 /// journal and is left as it is.
 pub const PHONON_UNIT: &str = "lamp-phonon.service";
@@ -116,7 +116,7 @@ pub const TURN_OFF_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-skills.
 /// Where the system's manager puts [`VOICE_UNIT`] (`Slice=lampos-voice.slice`
 /// in its product unit): the voice may ask the change helper for the
 /// language or the voice alone, as the person at the lamp asked them out loud
-/// (`lamp_voice::language_asked`), told apart by its cgroup as
+/// (`pai_voice::language_asked`), told apart by its cgroup as
 /// [`ASKER_UNIT`] is.
 pub const VOICE_CGROUP: &str = "/lampos.slice/lampos-voice.slice/lamp-voice.service";
 
@@ -272,7 +272,7 @@ impl Service {
 
     /// The services that are the lamp's model: one own key among them is
     /// kept at a time, so the model in use is never a guess (#8362). In
-    /// `lamp_msgs::own_model::PRECEDENCE`'s order, which the voice and
+    /// `pai_msgs::own_model::PRECEDENCE`'s order, which the voice and
     /// lamp-cloud's forwarder take (a test holds them the same, #8735).
     pub const MODELS: [Service; 5] = [
         Service::OpenAiCompatible,
@@ -429,7 +429,7 @@ impl Service {
             offer["endpoint"] = json!(endpoint);
         }
         if self == Self::GeminiVoice {
-            offer["voices"] = json!(lamp_msgs::own_voice::GEMINI_VOICES);
+            offer["voices"] = json!(pai_msgs::own_voice::GEMINI_VOICES);
         }
         offer
     }
@@ -476,7 +476,7 @@ pub enum Asked {
     Remove(Service),
     /// Phonon on the lamp (#8754, `docs/phonon.md`), no key: a voice
     /// chosen, or `None` for the lamp's own voice again.
-    Phonon(Option<lamp_msgs::phonon::Voice>),
+    Phonon(Option<pai_msgs::phonon::Voice>),
     /// Whose key each service uses.
     Which,
 }
@@ -628,7 +628,7 @@ pub fn parse(line: &str) -> Result<Asked, String> {
             })
     };
     // Phonon (#8754): no key, only a voice offered.
-    if object.get("set").and_then(Value::as_str) == Some(lamp_msgs::phonon::SERVICE) {
+    if object.get("set").and_then(Value::as_str) == Some(pai_msgs::phonon::SERVICE) {
         if object
             .keys()
             .any(|field| !["set", "voice_id"].contains(&field.as_str()))
@@ -638,12 +638,12 @@ pub fn parse(line: &str) -> Result<Asked, String> {
         return object
             .get("voice_id")
             .and_then(Value::as_str)
-            .and_then(lamp_msgs::phonon::voice)
+            .and_then(pai_msgs::phonon::voice)
             .map(|voice| Asked::Phonon(Some(voice)))
             .ok_or_else(|| "the voice is not one of Phonon's".into());
     }
     if object.len() == 1
-        && object.get("remove").and_then(Value::as_str) == Some(lamp_msgs::phonon::SERVICE)
+        && object.get("remove").and_then(Value::as_str) == Some(pai_msgs::phonon::SERVICE)
     {
         return Ok(Asked::Phonon(None));
     }
@@ -858,7 +858,7 @@ pub struct HttpCheck {
     /// server in place of it.
     pub gemini_voice: String,
     /// A test lamp's `LAMP_OWN_ELEVENLABS_URL`, read only under its gate
-    /// (`lamp_msgs::own_voice`, #8394's P2): the check goes there, as the
+    /// (`pai_msgs::own_voice`, #8394's P2): the check goes there, as the
     /// voice's speech will.
     pub switched: Option<String>,
     https_only: bool,
@@ -872,7 +872,7 @@ impl Default for HttpCheck {
             deepgram: DEEPGRAM_CHECK_URL.to_owned(),
             elevenlabs: ELEVENLABS_API.to_owned(),
             gemini_voice: GEMINI_VOICE_API.to_owned(),
-            switched: lamp_msgs::own_voice::switched_from_environment(),
+            switched: pai_msgs::own_voice::switched_from_environment(),
             https_only: true,
             tools: true,
         }
@@ -969,13 +969,13 @@ impl HttpCheck {
                 let id = given.voice_id.as_deref().unwrap_or_default();
                 match &self.switched {
                     None => client.get(format!("{}/voices/{id}", self.elevenlabs)),
-                    // A test lamp's address (lamp_msgs::own_voice): one
+                    // A test lamp's address (pai_msgs::own_voice): one
                     // word said in that voice, as the speech will ask.
                     Some(base) => {
-                        let (_, url) = lamp_msgs::own_voice::check(Some(base), id);
+                        let (_, url) = pai_msgs::own_voice::check(Some(base), id);
                         let body = serde_json::json!({
                             "text": "Hi.",
-                            "model_id": lamp_msgs::own_voice::CHECK_MODEL,
+                            "model_id": pai_msgs::own_voice::CHECK_MODEL,
                         });
                         client
                             .post(url)
@@ -1220,7 +1220,7 @@ impl Store {
         // One own voice at a time (#8754): the person's ElevenLabs or
         // Gemini voice takes Phonon's place.
         if service.is_voice() {
-            remove(&self.0.join(lamp_msgs::phonon::CHOSEN_FILE))?;
+            remove(&self.0.join(pai_msgs::phonon::CHOSEN_FILE))?;
         }
         // One own model at a time (#8362): keeping one model service's key
         // takes the other's away, so the model in use is never a guess.
@@ -1283,22 +1283,22 @@ impl Store {
     /// choice is written last (Fifth's P3 3 on #8768's pull request), so a
     /// removal that fails leaves the old voice and never both: the voice
     /// would take Phonon at its next start.
-    pub fn keep_phonon(&self, voice: lamp_msgs::phonon::Voice) -> io::Result<()> {
+    pub fn keep_phonon(&self, voice: pai_msgs::phonon::Voice) -> io::Result<()> {
         self.folder()?;
         for service in Service::VOICES {
             self.remove(service)?;
         }
         write_private(
-            &self.0.join(lamp_msgs::phonon::CHOSEN_FILE),
+            &self.0.join(pai_msgs::phonon::CHOSEN_FILE),
             format!("{}\n", voice.name).as_bytes(),
         )
     }
 
     /// The Phonon voice chosen, if any.
-    pub fn phonon(&self) -> Option<lamp_msgs::phonon::Voice> {
-        fs::read_to_string(self.0.join(lamp_msgs::phonon::CHOSEN_FILE))
+    pub fn phonon(&self) -> Option<pai_msgs::phonon::Voice> {
+        fs::read_to_string(self.0.join(pai_msgs::phonon::CHOSEN_FILE))
             .ok()
-            .and_then(|text| lamp_msgs::phonon::voice(text.lines().next().unwrap_or("")))
+            .and_then(|text| pai_msgs::phonon::voice(text.lines().next().unwrap_or("")))
     }
 
     /// A voice service's kept voice ID, if any.
@@ -1554,7 +1554,7 @@ pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_sec
 pub fn restart_after(
     done: &Done,
     ears: &mut impl crate::change::Ears,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     systemd: &mut impl crate::change::Systemd,
 ) -> Vec<String> {
     use crate::change;
@@ -2080,7 +2080,7 @@ pub fn settle_restarts(
     published: Published,
     owed_file: &Path,
     ears: &mut impl crate::change::Ears,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     systemd: &mut impl crate::change::Systemd,
 ) -> Vec<String> {
     settle_restarts_within(
@@ -2123,7 +2123,7 @@ pub fn settle_restarts_within(
     published: Published,
     owed_file: &Path,
     ears: &mut impl crate::change::Ears,
-    records: &lamp_update::records::Records,
+    records: &pai_update::records::Records,
     systemd: &mut impl crate::change::Systemd,
     most: Duration,
 ) -> Vec<String> {
@@ -2240,21 +2240,21 @@ pub const LANGUAGE_FILE: &str = "/etc/lampOS/setup/language";
 /// Whether the lamp speaks English ([`LANGUAGE_FILE`] missing, empty or
 /// `en`), the only language Phonon 31m speaks (#8754).
 pub fn speaks_english() -> bool {
-    fs::read_to_string(LANGUAGE_FILE).map_or(true, |text| lamp_msgs::phonon::speaks(&text))
+    fs::read_to_string(LANGUAGE_FILE).map_or(true, |text| pai_msgs::phonon::speaks(&text))
 }
 
 /// Phonon's `keys.get` offer (#8754): a voice that runs on the lamp, with
 /// no key, its voices for a pick list.
 pub fn phonon_offer() -> Value {
     json!({
-        "service": lamp_msgs::phonon::SERVICE,
-        "name": lamp_msgs::phonon::NAME,
+        "service": pai_msgs::phonon::SERVICE,
+        "name": pai_msgs::phonon::NAME,
         "kind": "voice",
         "runs": "lamp",
         "models": [],
         "base_url": false,
         "fields": ["voice_id"],
-        "voices": lamp_msgs::phonon::voice_names(),
+        "voices": pai_msgs::phonon::voice_names(),
         // A voice never serves the agent (#8735).
         "agent": false,
     })
@@ -2287,7 +2287,7 @@ pub fn answer_speaking(
             // Phonon chosen is the own voice in use where it speaks, one own
             // voice at a time as the kept ones are (#8754).
             if chosen.is_some() && phonon == PhononHere::Offered {
-                which["in_use"]["voice"] = json!(lamp_msgs::phonon::SERVICE);
+                which["in_use"]["voice"] = json!(pai_msgs::phonon::SERVICE);
                 if which["in_use"]["agent_why"] == "no_model_key" {
                     which["in_use"]["agent_why"] = json!("tts_only");
                 }
@@ -2313,7 +2313,7 @@ pub fn answer_speaking(
         ),
         Asked::Phonon(Some(voice)) => match store.keep_phonon(voice) {
             Ok(()) => (
-                json!({"done": {"service": lamp_msgs::phonon::SERVICE, "uses": "own", "code": "works", "voice_id": voice.name}}),
+                json!({"done": {"service": pai_msgs::phonon::SERVICE, "uses": "own", "code": "works", "voice_id": voice.name}}),
                 Some(Done {
                     restart_voice: true,
                     restart_cloud: false,
@@ -2329,9 +2329,9 @@ pub fn answer_speaking(
                 None,
             ),
         },
-        Asked::Phonon(None) => match remove(&store.0.join(lamp_msgs::phonon::CHOSEN_FILE)) {
+        Asked::Phonon(None) => match remove(&store.0.join(pai_msgs::phonon::CHOSEN_FILE)) {
             Ok(()) => (
-                json!({"done": {"service": lamp_msgs::phonon::SERVICE, "uses": "lamp"}}),
+                json!({"done": {"service": pai_msgs::phonon::SERVICE, "uses": "lamp"}}),
                 Some(Done {
                     restart_voice: true,
                     restart_cloud: false,
@@ -2453,7 +2453,7 @@ mod tests {
     #[test]
     fn the_models_are_in_the_shared_precedence() {
         let ours: Vec<_> = Service::MODELS.iter().map(|service| service.id()).collect();
-        let shared: Vec<_> = lamp_msgs::own_model::PRECEDENCE
+        let shared: Vec<_> = pai_msgs::own_model::PRECEDENCE
             .iter()
             .map(|model| model.id())
             .collect();

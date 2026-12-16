@@ -1,8 +1,8 @@
-use lamp_mood::replay::{
+use pai_mood::replay::{
     DAY_SECONDS, MAX_EVENTS, PROVENANCE, Replay, ReplayRecord, SAMPLE_COUNT, SAMPLE_SECONDS,
     run_authored_day,
 };
-use lamp_msgs::{AttentionTarget, Familiarity, MoodState};
+use pai_msgs::{AttentionTarget, Familiarity, MoodState};
 
 fn state(replay: &Replay, hour: usize, minute: usize) -> &MoodState {
     &replay.samples[hour * 60 + minute].state

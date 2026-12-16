@@ -11,7 +11,7 @@
 //! The owner's Auto update (#8769): a round it switches gives way the same
 //! (`round.asked == "auto"`). By day the line is said once even with nobody
 //! near, so the room hears the lamp is updating; in the lamp's quiet hours
-//! (`lamp_local_time::quiet_hours`, the one definition lamp-control and
+//! (`pai_local_time::quiet_hours`, the one definition lamp-control and
 //! lamp-skills keep) only to someone near, as Update now's, and a line heard
 //! is answered with it as above. At night "near" is only a turn under way or
 //! speech since the lamp first saw the round, so a "goodnight" said before it
@@ -32,7 +32,7 @@
 //!
 //! No switch of its own for Update now: lamp-update says this only with `LAMP_UPDATE_NOW`
 //! on, and lamp-cloud asks for it only with its own.
-use lamp_msgs::UpdateStatus;
+use pai_msgs::UpdateStatus;
 
 /// How often `update/status` is read: well within lamp-update's 3 s of
 /// quiet, so the line begins before it switches.
@@ -61,7 +61,7 @@ const DONE_WITHIN_US: u64 = 300_000_000;
 /// or `self-switched` with the parts running it (lamp-update's own build
 /// switched with them). A climb, also `self-switched`, took only the updater
 /// the build carries, so the build does not run yet and nothing is done.
-fn build_in(status: &UpdateStatus, last: &lamp_msgs::UpdateResult) -> bool {
+fn build_in(status: &UpdateStatus, last: &pai_msgs::UpdateResult) -> bool {
     match last.outcome.as_str() {
         "switched" => true,
         "self-switched" => {
@@ -77,7 +77,7 @@ fn auto(status: &UpdateStatus) -> bool {
     status
         .round
         .as_ref()
-        .is_some_and(lamp_msgs::UpdateRound::asked_auto)
+        .is_some_and(pai_msgs::UpdateRound::asked_auto)
 }
 
 /// Whether it is the lamp's quiet hours now; a local time that can't be
@@ -87,7 +87,7 @@ fn quiet_hours_now() -> bool {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64);
     crate::local_time::system()
-        .is_some_and(|zone| lamp_local_time::quiet_hours(zone.minute_of_day(now_ms)))
+        .is_some_and(|zone| pai_local_time::quiet_hours(zone.minute_of_day(now_ms)))
 }
 
 /// Whether someone is near at `clock`: a turn under way, or speech heard or
@@ -98,7 +98,7 @@ pub(super) fn near(turn_under_way: bool, last_speech_us: Option<u64>, clock: u64
 
 #[derive(Default)]
 pub(super) struct GiveWay {
-    bus: Option<lamp_bus::Bus>,
+    bus: Option<pai_bus::Bus>,
     read_at_us: Option<u64>,
     /// The round giving way now, by when it began.
     round: Option<u64>,
@@ -123,7 +123,7 @@ pub(super) struct GiveWay {
 impl GiveWay {
     pub(super) fn from_environment() -> Self {
         Self {
-            bus: lamp_bus::Bus::from_environment().ok(),
+            bus: pai_bus::Bus::from_environment().ok(),
             tell: std::env::var(SAY_SWITCH).is_ok_and(|value| value == "on"),
             ..Self::default()
         }
@@ -275,7 +275,7 @@ impl GiveWay {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::UpdateRound;
+    use pai_msgs::UpdateRound;
 
     fn switching(asked: Option<&str>, waiting: Option<&str>, began: u64) -> UpdateStatus {
         UpdateStatus {
@@ -385,7 +385,7 @@ mod tests {
         UpdateStatus {
             now: "idle".into(),
             round: None,
-            last: Some(lamp_msgs::UpdateResult {
+            last: Some(pai_msgs::UpdateResult {
                 outcome: outcome.into(),
                 sequence: Some(2),
                 at_unix_ms: began + 60_000,
@@ -432,7 +432,7 @@ mod tests {
     }
 
     fn running(mut status: UpdateStatus, sequence: u64) -> UpdateStatus {
-        status.running = Some(lamp_msgs::UpdateBuild {
+        status.running = Some(pai_msgs::UpdateBuild {
             sequence,
             commit: "c".into(),
         });

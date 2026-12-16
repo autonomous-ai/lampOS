@@ -1,5 +1,5 @@
 [package]
-name = "lamp-observer"
+name = "pai-observer"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,7 @@ hound.workspace = true
 sha2.workspace = true
 rtrb.workspace = true
 rustix = { version = "1.1", features = ["fs"] }
-lamp-ipc = { path = "../ipc" }
+pai-ipc = { path = "../ipc" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 cpal.workspace = true
@@ -23,3 +23,7 @@ block2 = "0.6.2"
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-observer"
+path = "src/main.rs"

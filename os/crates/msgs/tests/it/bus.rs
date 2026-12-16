@@ -1,8 +1,8 @@
 //! The first topics on a real bus, in a directory of the test's own: each
 //! declared as this crate says, and a message of each kind sent and read
 //! back as its type.
-use lamp_bus::{Bus, Kind, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Kind, Publisher};
+use pai_msgs::{
     Audio, Decision, Diagnostic, JointState, KeyValue, Level, Light, Speech, declaration_of,
     first_topics,
 };

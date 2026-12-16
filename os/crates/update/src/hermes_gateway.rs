@@ -51,7 +51,7 @@
 //! of its own (`LAMP_NS_NET=run`, never set here) is narrowed.
 //!
 //! **Non-interactive approvals.** lamp-tasks keeps Hermes's
-//! `approvals.mode` `manual` (`lamp_tasks::hermes_config::APPROVALS`): on
+//! `approvals.mode` `manual` (`pai_tasks::hermes_config::APPROVALS`): on
 //! the Runs API a dangerous command raises `approval.request`, which
 //! lamp-tasks answers at once (`once` for the launcher alone, else `deny`).
 //! `approvals.unattended_mode` (Hermes's default `deny`) covers a turn with

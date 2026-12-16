@@ -28,7 +28,7 @@
 //!   (`crate::skill_task::Tokens::net_agreed`, [`NET_SWITCH`] on):
 //!   lamp-control agrees for the owner's kept yes naming it, or, with
 //!   `LAMP_MADE_CODE_ON_AT_ONCE` on (the product's), for a made skill's
-//!   folder as it is with no yes (#8180, `lamp_control::task_yes`). Its own
+//!   folder as it is with no yes (#8180, `pai_control::task_yes`). Its own
 //!   egress socket `skill-<run id>` ([`crate::egress::Grant`], the public
 //!   web on ports 80 and 443 only) on fd 5 of its fence, which
 //!   [`crate::gateway::FENCE_NET_EDITS`] relay to (`HTTPS_PROXY`

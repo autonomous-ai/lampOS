@@ -196,7 +196,7 @@ mod tests {
     use crate::history_forget::Pending;
 
     fn turn_id(scope: &str, id: u64) -> String {
-        lamp_msgs::history_turn_id("0a1b2c3d", scope, id)
+        pai_msgs::history_turn_id("0a1b2c3d", scope, id)
     }
     use serde_json::json;
     use std::sync::Mutex;

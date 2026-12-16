@@ -1,7 +1,7 @@
 //! Fixed conversational cues and bounded metadata. Data cannot request unowned off writes.
 use crate::ring_face::Mood;
-use lamp_ring::Rgb;
-use lamp_turn_owner::{Error, OutputPermit, Snapshot, TurnOwner};
+use pai_ring::Rgb;
+use pai_turn_owner::{Error, OutputPermit, Snapshot, TurnOwner};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

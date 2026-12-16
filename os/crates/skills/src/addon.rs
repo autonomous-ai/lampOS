@@ -2,7 +2,7 @@
 //! numbered as it leaves, and held to the add-on limits, so that a partner's
 //! skill cannot flood the judge however its triggers are written. The judge
 //! keeps or drops what passes; nothing here is an output.
-use lamp_msgs::AddonProposal;
+use pai_msgs::AddonProposal;
 use std::collections::{HashMap, VecDeque};
 
 /// One proposal an add-on every this long at most.
@@ -81,7 +81,7 @@ impl Limits {
         };
         numbered
             .check()
-            .map_err(|lamp_msgs::Invalid(why)| format!("not proposed: {why}"))?;
+            .map_err(|pai_msgs::Invalid(why)| format!("not proposed: {why}"))?;
         self.last = number;
         sent.push_back(now_us);
         if proposal.act == "say" {
@@ -122,7 +122,7 @@ mod tests {
             holds_ms: 30_000,
             light: None,
             gesture: None,
-            mood: Some(lamp_msgs::AddonMood {
+            mood: Some(pai_msgs::AddonMood {
                 energy: Some(0.1),
                 warmth: None,
                 for_ms: 600_000,

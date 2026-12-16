@@ -47,7 +47,7 @@ pub const LOOK_BEGINS_WITHIN: Duration = Duration::from_secs(15);
 pub const FULL_FRESH: Duration = LOOK_BEGINS_WITHIN;
 /// How long the look waits for the still after the lamp said it would
 /// look, at most: the keeper gives it up after 2.5 s
-/// (`lamp_msgs::head_settle::GIVE_UP_US`).
+/// (`pai_msgs::head_settle::GIVE_UP_US`).
 pub const STILL_WAIT: Duration = Duration::from_millis(2_600);
 
 pub(crate) fn usable(path: &Path) -> bool {
@@ -186,7 +186,7 @@ pub fn still_id(jpeg: &[u8]) -> Option<u64> {
 /// whole for this.
 pub fn file_still_id(path: &Path) -> Option<u64> {
     use std::io::Read;
-    let (file, _) = open_regular(path, lamp_gemini::MAX_LOOK_IMAGE_BYTES).ok()?;
+    let (file, _) = open_regular(path, pai_gemini::MAX_LOOK_IMAGE_BYTES).ok()?;
     let mut head = Vec::with_capacity(STILL_ID_BYTES);
     file.take(STILL_ID_BYTES as u64)
         .read_to_end(&mut head)
@@ -308,7 +308,7 @@ impl Look {
         let Some(path) = self.full.as_deref() else {
             return format!("asked for {asked}, no file");
         };
-        let (held, modified) = match read_jpeg(path, lamp_gemini::MAX_LOOK_IMAGE_BYTES) {
+        let (held, modified) = match read_jpeg(path, pai_gemini::MAX_LOOK_IMAGE_BYTES) {
             Err(_) => return format!("asked for {asked}, the file held nothing"),
             Ok((jpeg, modified)) => (
                 match still_id(&jpeg) {
@@ -364,7 +364,7 @@ pub fn take_look(flags: &[String]) -> io::Result<(Option<PathBuf>, &[String])> {
 /// A look's picture at `path` and its age: a file written in the last
 /// `within`, of at most `most` bytes ([`read_jpeg`]). A full look's still
 /// may be one asked at a side of its own, up to
-/// `lamp_gemini::MAX_LOOK_IMAGE_BYTES` (#941).
+/// `pai_gemini::MAX_LOOK_IMAGE_BYTES` (#941).
 pub fn fresh_up_to(
     path: &Path,
     now: SystemTime,
@@ -439,10 +439,10 @@ fn open_regular(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_gemini::MAX_IMAGE_BYTES;
+    use pai_gemini::MAX_IMAGE_BYTES;
 
     /// A picture written in the last `within`, of at most the bound a
-    /// picture with speech kept (`lamp_gemini::MAX_IMAGE_BYTES`): as the
+    /// picture with speech kept (`pai_gemini::MAX_IMAGE_BYTES`): as the
     /// provider worker reads a look that is not full.
     fn fresh_within(
         path: &Path,
@@ -570,7 +570,7 @@ mod tests {
         );
         std::fs::remove_file(&path).unwrap();
         let mut over = still_of(9);
-        over.resize(lamp_gemini::MAX_LOOK_IMAGE_BYTES + 1, 0x55);
+        over.resize(pai_gemini::MAX_LOOK_IMAGE_BYTES + 1, 0x55);
         std::fs::write(&path, &over).unwrap();
         assert_eq!(file_still_id(&path), None);
         let mut gif = b"GIF89a".to_vec();
@@ -765,7 +765,7 @@ mod tests {
         std::fs::write(&path, jpeg_of(MAX_IMAGE_BYTES + 1)).unwrap();
         let now = SystemTime::now();
         assert!(fresh_within(&path, now, FULL_FRESH).is_err());
-        let most = lamp_gemini::MAX_LOOK_IMAGE_BYTES;
+        let most = pai_gemini::MAX_LOOK_IMAGE_BYTES;
         assert!(fresh_up_to(&path, now, FULL_FRESH, most).is_ok());
         std::fs::write(&path, jpeg_of(most + 1)).unwrap();
         assert!(fresh_up_to(&path, now, FULL_FRESH, most).is_err());

@@ -46,7 +46,7 @@ use crate::{
     sitting,
     wire::ActionAnswer,
 };
-use lamp_msgs::DoingSeen;
+use pai_msgs::DoingSeen;
 use rand_core::RngCore;
 use std::sync::{
     Arc,
@@ -127,12 +127,12 @@ fn ms(duration: Duration) -> u128 {
     duration.as_millis()
 }
 
-fn kind(what: lamp_msgs::Doing) -> &'static str {
+fn kind(what: pai_msgs::Doing) -> &'static str {
     match what {
-        lamp_msgs::Doing::Drinking => "drinking",
-        lamp_msgs::Doing::Eating => "eating",
-        lamp_msgs::Doing::Break => "break",
-        lamp_msgs::Doing::Nothing => "none",
+        pai_msgs::Doing::Drinking => "drinking",
+        pai_msgs::Doing::Eating => "eating",
+        pai_msgs::Doing::Break => "break",
+        pai_msgs::Doing::Nothing => "none",
     }
 }
 

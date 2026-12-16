@@ -1,8 +1,8 @@
 //! Isolated #2948 review regression: a settings update of an existing
 //! product lamp must retain a reader for its head pads.
 use super::*;
-use lamp_controls::touch_pins::TouchPinsConfig;
-use lamp_update::install;
+use pai_controls::touch_pins::TouchPinsConfig;
+use pai_update::install;
 
 const PINS: &str = "/etc/lampOS/controls/controls-pins.json";
 const OLD_PINS: &str = include_str!("../fixtures/pr2948-before/controls-pins.json");

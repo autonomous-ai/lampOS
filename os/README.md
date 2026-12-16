@@ -2,14 +2,20 @@
 
 This Rust workspace runs the lamp's voice, vision, motion and lighting services.
 The services share observations and requests over the [bus](docs/bus.md).
-The workspace also includes the lamp's skills, simulator and deployment tools.
-To build something for your lamp, start with the [developer guide](dev/README.md).
+The workspace also includes the skill runtime, simulator and deployment tools.
+To build something for your lamp, start with the [developer guide](../dev/README.md).
 
 ## Repository layout
 
 | Path | What lives here |
 | --- | --- |
-| [`os/`](./) | The Rust workspace, runtime services, skills, [developer guide](dev/README.md) and deployment files. |
+| [`os/`](./) | The Rust workspace, runtime services, docs, SDK, tools and deployment files. |
+| [`dev/`](../dev/) and [`examples/`](../examples/) | Developer kit, guides and example projects. |
+| [`skills/`](../skills/) and [`skill-creator/`](../skill-creator/) | Bundled skills and authoring tools. |
+| [`models/`](../models/) and [`training/`](../training/) | Model files and training tools. |
+| [`builders/`](../builders/) | Builder roles. |
+| [`production/`](../production/) | Production station matrices. |
+| [`lamp-school/`](../lamp-school/) | The lamp school site. |
 | [`robots/`](../robots/) | Hardware files and instructions for each robot. |
 | [`goals/`](../goals/Goals.md) | Product goals and the measurements used to track them. |
 | [`scripts/imager/`](../scripts/imager/) | The Orange Pi image builder. See the [installation guide](docs/install.md). |
@@ -42,7 +48,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-For a smaller first check, run `cargo test --locked -p lamp-body --lib` from
+For a smaller first check, run `cargo test --locked -p pai-body --lib` from
 `os/`. macOS can run the portable tests. Linux ARM64 and real hardware
 are needed to verify device behavior.
 
@@ -82,11 +88,11 @@ addressee accuracy, physical privacy controls or motor safety.
 ## Reusable qualification tools
 
 ```sh
-cargo run -p lamp-sound-fixtures -- render .cache/acoustic .cache/render-first.json
-cargo run -p lamp-sound-fixtures -- verify .cache/acoustic
-cargo run --release -p lamp-ipc --bin lamp-ipc-probe -- --samples 1000
-cargo run --release -p lamp-audio -- bench-aec 6000
-cargo run -p lamp-voice-eval -- fake-run --out NEW_RUN_DIRECTORY
+cargo run -p pai-sound-fixtures -- render .cache/acoustic .cache/render-first.json
+cargo run -p pai-sound-fixtures -- verify .cache/acoustic
+cargo run --release -p pai-ipc --bin lamp-ipc-probe -- --samples 1000
+cargo run --release -p pai-audio -- bench-aec 6000
+cargo run -p pai-voice-eval -- fake-run --out NEW_RUN_DIRECTORY
 ```
 
 Keep `.cache/acoustic/` when cleaning build output. Rendering uses installed Mac

@@ -1,4 +1,4 @@
-use lamp_surround::{
+use pai_surround::{
     atomic,
     reset::{
         Action, Failure, Kind, MAX_OPERATIONS, MAX_STATE, Outcome, Phase, RECEIPT_AGE_US,
@@ -429,7 +429,7 @@ fn voice_prepare_can_wait_for_quiet_but_retries_keep_the_original_deadline_and_o
     assert_eq!(voice.kind, Kind::Prepare);
     assert_eq!(
         voice.not_after_us - voice.issued_us,
-        lamp_surround::reset::QUIET_TIMEOUT_US
+        pai_surround::reset::QUIET_TIMEOUT_US
     );
     rig.now += 45_000_001;
     assert_eq!(rig.reset.next(rig.now).unwrap(), Some(voice.clone()));

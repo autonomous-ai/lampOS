@@ -1,6 +1,6 @@
 //! #3020: the policy that opens setup's hotspot when a set-up lamp's saved
-//! network is gone (`lamp_setup::recover`), on a clock and looks of its own.
-use lamp_setup::recover::{
+//! network is gone (`pai_setup::recover`), on a clock and looks of its own.
+use pai_setup::recover::{
     ASKED_HOLDS_MS, Act, JOIN_WAIT_MS, LOSS_GRACE_MS, PHONE_HOLDS_MS, RECORDING_OPENED,
     RETRY_EVERY_MS, RETRY_MOST_MS, Recovery, SAY_OPENED, Seen, State,
 };
@@ -512,7 +512,7 @@ impl Radio {
     }
     fn start(&mut self, setup_active: bool) -> Option<std::io::Result<()>> {
         let (root, marker, previous) = (self.root.clone(), self.marker(), self.previous());
-        lamp_setup::recover::at_start(self, &root, &marker, &previous, || setup_active)
+        pai_setup::recover::at_start(self, &root, &marker, &previous, || setup_active)
     }
 }
 
@@ -522,7 +522,7 @@ impl Drop for Radio {
     }
 }
 
-impl lamp_setup::wifi::Host for Radio {
+impl pai_setup::wifi::Host for Radio {
     fn read_conf(&mut self) -> std::io::Result<Option<Vec<u8>>> {
         Ok(None)
     }
@@ -579,9 +579,9 @@ impl lamp_setup::wifi::Host for Radio {
 fn closing_the_hotspot_on_a_stop_returns_the_station_once() {
     let mut radio = Radio::new("close").set_up().hotspot_left();
     let marker = radio.marker();
-    assert!(lamp_setup::recover::closed(&mut radio, &marker).is_some_and(|done| done.is_ok()));
+    assert!(pai_setup::recover::closed(&mut radio, &marker).is_some_and(|done| done.is_ok()));
     assert_eq!(radio.stations, 1);
-    assert!(!lamp_setup::recover::left_as_hotspot(&radio.root));
+    assert!(!pai_setup::recover::left_as_hotspot(&radio.root));
 }
 
 /// #4863: the marker gone is a reset, whose own setup takes the hotspot.
@@ -589,7 +589,7 @@ fn closing_the_hotspot_on_a_stop_returns_the_station_once() {
 fn closing_the_hotspot_after_a_reset_leaves_it_to_setup() {
     let mut radio = Radio::new("close-reset").hotspot_left();
     let marker = radio.marker();
-    assert!(lamp_setup::recover::closed(&mut radio, &marker).is_none());
+    assert!(pai_setup::recover::closed(&mut radio, &marker).is_none());
     assert_eq!(radio.stations, 0);
 }
 
@@ -611,13 +611,13 @@ fn a_set_up_lamp_left_a_hotspot_is_a_station_again_at_the_start_switch_or_not() 
             // its enable, nothing else left of the hotspot.
             _ => std::fs::remove_file(radio.path(WPA_LINK)).unwrap(),
         }
-        assert!(lamp_setup::recover::left_as_hotspot(&radio.root), "{left}");
+        assert!(pai_setup::recover::left_as_hotspot(&radio.root), "{left}");
         assert!(
             radio.start(false).is_some_and(|done| done.is_ok()),
             "{left}"
         );
         assert_eq!(radio.stations, 1, "{left}");
-        assert!(!lamp_setup::recover::left_as_hotspot(&radio.root), "{left}");
+        assert!(!pai_setup::recover::left_as_hotspot(&radio.root), "{left}");
     }
 }
 
@@ -627,7 +627,7 @@ fn a_lamp_not_yet_set_up_keeps_its_first_setup_hotspot() {
     let mut radio = Radio::new("boot-fresh").hotspot_left();
     assert!(radio.start(false).is_none());
     assert_eq!(radio.stations, 0);
-    assert!(lamp_setup::recover::left_as_hotspot(&radio.root));
+    assert!(pai_setup::recover::left_as_hotspot(&radio.root));
     // A fresh image's wpa_supplicant not yet enabled, nothing else: left too.
     let mut fresh = Radio::new("boot-fresh-unenabled");
     std::fs::remove_file(fresh.path(WPA_LINK)).unwrap();
@@ -646,7 +646,7 @@ fn setup_running_a_wifi_change_or_a_station_already_leave_the_radio_alone() {
     assert!(radio.start(false).is_none());
     assert_eq!(radio.stations, 0);
     let mut station = Radio::new("boot-station").set_up();
-    assert!(!lamp_setup::recover::left_as_hotspot(&station.root));
+    assert!(!pai_setup::recover::left_as_hotspot(&station.root));
     assert!(station.start(false).is_none());
     assert_eq!(station.stations, 0);
 }
@@ -656,7 +656,7 @@ fn setup_running_a_wifi_change_or_a_station_already_leave_the_radio_alone() {
 /// 20 s apart, until it takes.
 #[test]
 fn a_return_failed_half_way_is_tried_again_at_the_same_start() {
-    use lamp_setup::recover::{STATION_RETRY_MS, STATION_TRIES};
+    use pai_setup::recover::{STATION_RETRY_MS, STATION_TRIES};
     let mut radio = Radio::new("boot-half").set_up().hotspot_left();
     radio.fails = STATION_TRIES - 1;
     assert!(radio.start(false).is_some_and(|done| done.is_ok()));
@@ -666,7 +666,7 @@ fn a_return_failed_half_way_is_tried_again_at_the_same_start() {
         u64::from(STATION_TRIES - 1) * STATION_RETRY_MS
     );
     assert!(!radio.path(HOSTAPD_LINK).exists());
-    assert!(!lamp_setup::recover::left_as_hotspot(&radio.root));
+    assert!(!pai_setup::recover::left_as_hotspot(&radio.root));
 }
 
 /// #4863: every try failing leaves the hotspot's state, so the next start
@@ -674,12 +674,12 @@ fn a_return_failed_half_way_is_tried_again_at_the_same_start() {
 /// after does nothing.
 #[test]
 fn a_failed_return_is_tried_again_at_the_next_start_and_a_good_one_is_not() {
-    use lamp_setup::recover::STATION_TRIES;
+    use pai_setup::recover::STATION_TRIES;
     let mut radio = Radio::new("boot-retry").set_up().hotspot_left();
     radio.fails = u32::MAX;
     assert!(radio.start(false).is_some_and(|done| done.is_err()));
     assert_eq!(radio.stations, STATION_TRIES);
-    assert!(lamp_setup::recover::left_as_hotspot(&radio.root));
+    assert!(pai_setup::recover::left_as_hotspot(&radio.root));
     assert!(radio.start(false).is_some_and(|done| done.is_err()));
     assert_eq!(radio.stations, 2 * STATION_TRIES);
     radio.fails = 0;
@@ -695,7 +695,7 @@ fn the_start_waits_for_the_interface_a_bounded_time() {
     let mut radio = Radio::new("boot-late").set_up().hotspot_left();
     std::fs::remove_dir(radio.path("sys/class/net/wlan0")).unwrap();
     assert!(radio.start(false).is_some());
-    assert_eq!(radio.now_ms, lamp_setup::recover::INTERFACE_WAIT_MS);
+    assert_eq!(radio.now_ms, pai_setup::recover::INTERFACE_WAIT_MS);
     assert_eq!(radio.stations, 1);
 }
 
@@ -704,7 +704,7 @@ fn the_start_waits_for_the_interface_a_bounded_time() {
 /// its ask's 60 s from the first, and only while the hotspot is open.
 #[test]
 fn a_refused_hotspot_line_is_asked_again_within_its_minute() {
-    use lamp_setup::recover::SAY_AGAIN_WITHIN_MS;
+    use pai_setup::recover::SAY_AGAIN_WITHIN_MS;
     let mut policy = Recovery::default();
     let open = looks(&mut policy, 0, LOSS_GRACE_MS, GONE);
     assert_eq!(open, [(LOSS_GRACE_MS, Act::OpenHotspot)]);
@@ -837,13 +837,13 @@ fn the_hotspot_line_is_kept_as_told_only_once_played() {
     looks(&mut policy, 0, LOSS_GRACE_MS, GONE);
     assert!(policy.says_line(Some(Act::OpenHotspot), LOSS_GRACE_MS));
     let mut names = Vec::new();
-    lamp_setup::recover::say_line(&mut policy, LOSS_GRACE_MS, &told, |name| {
+    pai_setup::recover::say_line(&mut policy, LOSS_GRACE_MS, &told, |name| {
         names.push(name.to_owned());
         Some("refused: speaking".into())
     });
     assert!(!told.exists());
     assert!(policy.says_again(LOSS_GRACE_MS + 5_000));
-    lamp_setup::recover::say_line(&mut policy, LOSS_GRACE_MS + 5_000, &told, |name| {
+    pai_setup::recover::say_line(&mut policy, LOSS_GRACE_MS + 5_000, &told, |name| {
         names.push(name.to_owned());
         None
     });
@@ -963,7 +963,7 @@ fn a_setup_run_ends_the_asked_hotspot_and_a_busy_radio_refuses_the_press() {
 
 #[test]
 fn the_pinhole_asks_recover_by_its_signal() {
-    let argv = lamp_setup::recover::ask_argv();
+    let argv = pai_setup::recover::ask_argv();
     assert_eq!(argv[0], "/usr/bin/systemctl");
     assert!(argv.contains(&"--signal=SIGUSR1".to_owned()));
     assert_eq!(argv.last().unwrap(), "lamp-setup-recover.service");

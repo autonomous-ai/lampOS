@@ -6,7 +6,7 @@ use super::*;
 use crate::remember::{
     DaysClient, RECALL, days_answer, hits_told, opened_note, recall_tool, tools_with,
 };
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use serde_json::{Value, json};
 use std::{
     io::{self, BufRead, BufReader, Write},
@@ -104,7 +104,7 @@ fn real_memory(
     name: &str,
     requests: usize,
 ) -> (PathBuf, PathBuf, std::thread::JoinHandle<Vec<Value>>) {
-    use lamp_memory::{days::Days, days_protocol, store};
+    use pai_memory::{days::Days, days_protocol, store};
     let dir = std::env::temp_dir().join(format!("lamp-guest-store-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let now = || crate::remember::unix_ms();
@@ -394,7 +394,7 @@ fn a_refused_guest_mark_is_counted_apart_from_a_refused_speaker() {
         })
     };
     let speaker = RoomSpeaker::default();
-    let line = json!({"op":"append_linked","speaker":lamp_msgs::known::GUEST_SPEAKER});
+    let line = json!({"op":"append_linked","speaker":pai_msgs::known::GUEST_SPEAKER});
     assert_eq!(
         send_with_speaker(&speaker, line, older).unwrap()["ok"],
         true

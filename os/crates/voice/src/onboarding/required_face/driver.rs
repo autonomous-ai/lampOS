@@ -29,11 +29,11 @@ use super::{
     Absent, Config, Controller, CueState, CueToken, Effect, Invalidation, NoticeToken, Persist,
     Phase, Playback, Progress, Refusal, State, Step, store,
 };
-use lamp_msgs::required_face::{
+use pai_msgs::required_face::{
     self as wire, Attempt, Authority, Binding, Cue, CueTicket, Reply, Request, Target, Unavailable,
     WholePlayback,
 };
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use std::{
     io,
     path::PathBuf,

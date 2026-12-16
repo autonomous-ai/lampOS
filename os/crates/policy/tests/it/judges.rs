@@ -1,8 +1,8 @@
 //! Real Unix bus and private log tests, with a controlled local stand-in for
 //! the slow service. No provider, key, microphone, camera or lamp is used.
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{Decision, Diagnostic, Room, RoomState, Speech, Voice, VoiceState};
-use lamp_policy::{
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{Decision, Diagnostic, Room, RoomState, Speech, Voice, VoiceState};
+use pai_policy::{
     attention,
     decide::{Answer, Asked, Decider, Failed, Question},
     policy::{self, Note, Totals, judges},

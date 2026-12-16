@@ -5,9 +5,9 @@
 //! enters a scope runs the consumer, the parent and this fixture on one clock.
 use super::*;
 use crate::reminders::{Reminders, transport};
-use lamp_bus::Publisher;
-use lamp_msgs::ClockStamp;
-use lamp_schedule::{
+use pai_bus::Publisher;
+use pai_msgs::ClockStamp;
+use pai_schedule::{
     delivery::DeliveryView,
     engine::Engine,
     protocol::{Guard, refusal},

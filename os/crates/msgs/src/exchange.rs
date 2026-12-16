@@ -9,9 +9,9 @@
 //! request's number and the stages' times only. Its words (what was sent,
 //! the reply, a call's arguments and result) go only to lamp-peek's own
 //! words socket, only while it is in monitor mode, and only for a turn
-//! the lamp answered (`lamp_ipc::monitor`).
+//! the lamp answered (`pai_ipc::monitor`).
 use crate::{DECISION_MOST_TOOL_BYTES, Invalid, cut_whole_chars};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// The most bytes of one piece of words on `voice/exchange`, cut on a whole
@@ -59,7 +59,7 @@ pub struct ExchangeCall {
 /// #9211), once its turn ends: the tools it called and the stages' times
 /// (the session's `answer_stages`). The words sent, the reply and each
 /// call's arguments and result are filled only in the copy handed to
-/// lamp-peek's words socket (`lamp_ipc::monitor`), never on the bus. Only a
+/// lamp-peek's words socket (`pai_ipc::monitor`), never on the bus. Only a
 /// turn the lamp answered or that failed on its way has one; a line held
 /// back has none, so its words never go anywhere.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

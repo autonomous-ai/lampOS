@@ -3,7 +3,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use lamp_surround::{config::Secret, operator::*};
+use pai_surround::{config::Secret, operator::*};
 use serde_json::{Value, json};
 use std::sync::{
     Arc,

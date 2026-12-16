@@ -23,7 +23,7 @@
 //!
 //! The agent writes in a skill run's namespace (#6643, the first builder's
 //! guard, 12 Nov 18:15): the make goes to lamp-tasks' make socket
-//! ([`MAKE_SOCKET_NAME`], `lamp_tasks::skill_make`), which runs the lamp's
+//! ([`MAKE_SOCKET_NAME`], `pai_tasks::skill_make`), which runs the lamp's
 //! Hermes exactly as a skill's `do.task` run is started (row-6443's path),
 //! through its namespace wrapper: `control.sock` alone and never
 //! `admin.sock`. Its network is kept by default, as V1's agent had it (the
@@ -40,7 +40,7 @@
 //! With [`GUIDE_ENVIRONMENT`] `on` too (`LAMP_MAKE_AGENT_GUIDE`, off unless
 //! set; the owner's ask, 13 Nov: the agent makes a skill as V1's
 //! `skill-creator` did), each make's line asks lamp-tasks for the lamp's
-//! skill-creator guide (`"guide":true`, `lamp_tasks::skill_make::GUIDE`):
+//! skill-creator guide (`"guide":true`, `pai_tasks::skill_make::GUIDE`):
 //! Hermes takes the intent from the person's words, drafts the skill,
 //! checks it with the lamp's own check (`lamp-skills pack`, the voice's
 //! own) and fixes it before it answers, each answer given
@@ -86,7 +86,7 @@ use std::{
 pub const ENVIRONMENT: &str = "LAMP_MAKE_SKILL_AGENT";
 /// The longest one of the agent's answers is waited for, from the hand-over
 /// to its answer kept: the make run's own deadline, within lamp-tasks'
-/// most (`lamp_tasks::skill_make::MOST_WITHIN`, 10 minutes). 45 s before #6749:
+/// most (`pai_tasks::skill_make::MOST_WITHIN`, 10 minutes). 45 s before #6749:
 /// on lamp-9adf (an Orange Pi, build 12958) a make with code ran out at
 /// 45 s 2 of 2, where `hermes chat -q "Say OK."` alone takes about 24.5 s,
 /// about 13 s of it before Hermes's own session; a gmail make with no
@@ -109,7 +109,7 @@ pub const TASKS_MARGIN: Duration = Duration::from_secs(30);
 pub const GUIDE_ENVIRONMENT: &str = "LAMP_MAKE_AGENT_GUIDE";
 /// With the guide, the longest one of the agent's answers is waited for: a
 /// draft, its check and up to two fixes in one run, within lamp-tasks'
-/// most (`lamp_tasks::skill_make::MOST_WITHIN`, 10 minutes) and the agent's
+/// most (`pai_tasks::skill_make::MOST_WITHIN`, 10 minutes) and the agent's
 /// [`MAKE_WITHIN`].
 // #7245 (the owner, 18 Nov 14:5x): no short cut on the agent's make; it is
 // waited for up to 10 minutes, then told failed (180 s before; the first
@@ -118,7 +118,7 @@ pub const GUIDED_WRITE_WITHIN: Duration = Duration::from_secs(10 * 60);
 /// With the guide, the most times an answer the voice's check refused goes
 /// back to the agent with the check's words.
 pub const GUIDED_MOST_REPAIRS: usize = 2;
-/// lamp-tasks' make socket in its folder (`lamp_tasks::skill_make::MAKE_SOCKET`).
+/// lamp-tasks' make socket in its folder (`pai_tasks::skill_make::MAKE_SOCKET`).
 pub const MAKE_SOCKET_NAME: &str = "skill-make.sock";
 /// What the lamp says as the agent begins, so the person isn't left in
 /// silence: in the make's own voice turn when one waits on it
@@ -480,10 +480,10 @@ const MOST_ANSWER_BYTES: usize = 20 * 1024;
 /// line yet (an older lamp-update round).
 /// `not_taken`: the lamp's default agent (Codex, Claude Code) takes no
 /// make here, off its direct path or outside its namespace
-/// (`lamp_tasks::skill_make::NOT_TAKEN`, #9646, #9647).
+/// (`pai_tasks::skill_make::NOT_TAKEN`, #9646, #9647).
 const NOT_HELD_OFF_CODES: [&str; 4] = ["off", "not_held_off", "no_namespace", "not_taken"];
 /// lamp-tasks' refusal of a make that can't start because Harness or the
-/// gateway isn't ready yet (#7245, `lamp_tasks::skill_make::NOT_READY`).
+/// gateway isn't ready yet (#7245, `pai_tasks::skill_make::NOT_READY`).
 const NOT_READY_CODE: &str = "not_ready";
 /// The one engine a make is handed to: only Hermes has a namespace runner
 /// for a make today (lamp-tasks' `MakeHermes`, #6643's 19:14 ruling).
@@ -505,7 +505,7 @@ pub const DIRECT_ONLY_ENGINES: [&str; 2] = ["Codex", "Claude Code"];
 
 /// Hermes's lasting settings on the lamp (`HERMES_HOME`'s `config.yaml`),
 /// where lamp-tasks merges the lamp's provider in at its start
-/// (`lamp_tasks::hermes_config`), and the one run path's Hermes reads it.
+/// (`pai_tasks::hermes_config`), and the one run path's Hermes reads it.
 pub const HERMES_SETTINGS: &str = "/var/lib/lampos-hermes/.hermes/config.yaml";
 
 #[cfg(test)]
@@ -668,7 +668,7 @@ pub fn one_path_on() -> bool {
 
 /// The switches `lamp-skills pack` reads as it loads a skill, so that change
 /// what it refuses: a `do.task`'s linked service grants and a `write` step
-/// or permission (`lamp_tasks::skill_make::CHECK_SWITCHES`, the only names
+/// or permission (`pai_tasks::skill_make::CHECK_SWITCHES`, the only names
 /// lamp-tasks takes). The voice's check runs with the environment of the
 /// process that makes: the second route's worker, which has each as `on`
 /// exactly or not at all (`process::agent_services_worker_environment`,
@@ -720,7 +720,7 @@ pub fn try_tasks_dir() -> Option<PathBuf> {
 }
 
 /// The longest a made skill's tried run is waited for: lamp-tasks runs up
-/// to 4 scripts of 30 s each (`lamp_tasks::make_try`), and a margin.
+/// to 4 scripts of 30 s each (`pai_tasks::make_try`), and a margin.
 pub const TRY_WITHIN: Duration = Duration::from_secs(4 * 30 + 30);
 
 /// A made skill's tried run (#8157), as lamp-tasks answered it.
@@ -884,7 +884,7 @@ pub fn not_made_try(why: &str) -> &'static str {
 }
 
 /// lamp-tasks' code for a make while another is made
-/// (`lamp_tasks::skill_make`, one at a time).
+/// (`pai_tasks::skill_make`, one at a time).
 const BUSY_CODE: &str = "busy";
 
 impl Agent {
@@ -1571,14 +1571,14 @@ pub(crate) mod tests {
     #[test]
     fn a_voice_make_is_given_time_for_the_agent_to_start_and_write_code() {
         assert_eq!(WRITE_WITHIN, Duration::from_secs(90));
-        assert!(WRITE_WITHIN <= lamp_tasks::skill_make::MOST_WITHIN);
+        assert!(WRITE_WITHIN <= pai_tasks::skill_make::MOST_WITHIN);
         assert!(WRITE_WITHIN <= MAKE_WITHIN);
         assert!(MAKE_WITHIN >= Duration::from_secs(10 * 60));
         assert!(GUIDED_WRITE_WITHIN >= Duration::from_secs(10 * 60));
         assert!(crate::make_skill_local::MAKE_WITHIN + MAKE_WITHIN <= Duration::from_secs(13 * 60));
         // The voice waits past lamp-tasks' run by its margin, so lamp-tasks'
         // failed answer comes first.
-        assert_eq!(GUIDED_WRITE_WITHIN, lamp_tasks::skill_make::MOST_WITHIN);
+        assert_eq!(GUIDED_WRITE_WITHIN, pai_tasks::skill_make::MOST_WITHIN);
         assert_eq!(MAKE_WITHIN, GUIDED_WRITE_WITHIN + TASKS_MARGIN);
         assert!(TASKS_MARGIN >= Duration::from_secs(30));
         let tasks = stub(Some("hermes"), Arc::new(|_: &str| Some("x".to_owned())));
@@ -2004,7 +2004,7 @@ pub(crate) mod tests {
         );
         assert_eq!(tasks.guided().most_repairs(), GUIDED_MOST_REPAIRS);
         // Within lamp-tasks' most and the agent's part.
-        const { assert!(GUIDED_WRITE_WITHIN.as_secs() <= lamp_tasks::skill_make::MOST_WITHIN.as_secs()) };
+        const { assert!(GUIDED_WRITE_WITHIN.as_secs() <= pai_tasks::skill_make::MOST_WITHIN.as_secs()) };
         const { assert!(GUIDED_WRITE_WITHIN.as_secs() <= MAKE_WITHIN.as_secs()) };
     }
 
@@ -2012,7 +2012,7 @@ pub(crate) mod tests {
     /// values of exactly lamp-tasks' list, `on` only for an exact `on`.
     #[test]
     fn the_checks_switches_are_lamp_tasks_list_with_this_workers_values() {
-        assert_eq!(CHECK_SWITCHES, lamp_tasks::skill_make::CHECK_SWITCHES);
+        assert_eq!(CHECK_SWITCHES, pai_tasks::skill_make::CHECK_SWITCHES);
         let given = |on: &'static [&'static str], value: &'static str| {
             move |name: &str| on.contains(&name).then(|| value.to_owned())
         };
@@ -2040,7 +2040,7 @@ pub(crate) mod tests {
             "op": "skill_make", "rules": "R", "within_ms": 2_000, "guide": true,
             "switches": check_switches_with(given(&CHECK_SWITCHES, "on")),
         });
-        let make = lamp_tasks::skill_make::MakeLine::parse(line.to_string().as_bytes()).unwrap();
+        let make = pai_tasks::skill_make::MakeLine::parse(line.to_string().as_bytes()).unwrap();
         assert_eq!(
             make.switches.unwrap().env(),
             [
@@ -2237,7 +2237,7 @@ pub(crate) mod tests {
         assert_eq!(long.within, crate::long_make::WRITE_WITHIN);
         assert_eq!(long.make_within, crate::long_make::MAKE_WITHIN);
         assert!(long.within > before.within);
-        assert!(long.within <= lamp_tasks::skill_make::RUN_ON_MOST_WITHIN);
+        assert!(long.within <= pai_tasks::skill_make::RUN_ON_MOST_WITHIN);
         assert_eq!(same.write("S", "B", false).unwrap(), "x");
         assert_eq!(long.write("S", "B", false).unwrap(), "x");
         let sent = tasks.sent.lock().unwrap().clone();
@@ -2253,10 +2253,10 @@ pub(crate) mod tests {
         assert_eq!(makes[1]["within_ms"], 300_000);
         // lamp-tasks takes the marked line's time, and refuses one past its
         // ten minutes.
-        assert!(lamp_tasks::skill_make::MakeLine::parse(makes[1].to_string().as_bytes()).is_ok());
+        assert!(pai_tasks::skill_make::MakeLine::parse(makes[1].to_string().as_bytes()).is_ok());
         let mut past = makes[1].clone();
         past["within_ms"] = json!(600_001);
-        assert!(lamp_tasks::skill_make::MakeLine::parse(past.to_string().as_bytes()).is_err());
+        assert!(pai_tasks::skill_make::MakeLine::parse(past.to_string().as_bytes()).is_err());
     }
 
     #[test]

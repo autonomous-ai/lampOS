@@ -1,5 +1,5 @@
-use lamp_bus::Kind;
-use lamp_msgs::*;
+use pai_bus::Kind;
+use pai_msgs::*;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use std::fmt::Debug;

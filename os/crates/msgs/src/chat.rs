@@ -4,7 +4,7 @@
 //! `chat.send` and `chat.event`, and the bus; the voice answers them in
 //! text. Off unless `LAMP_MESSAGES=on`.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -129,7 +129,7 @@ pub const MESSAGE_TEXT_BYTES: usize = 280;
 /// "Someone was at your desk at 14:31, for about 2 minutes."
 /// (`docs/guard-mode.md`). With `LAMP_MESSAGES=on`, `lamp-cloud` carries it
 /// up as unasked news, which the backend pushes to the owner's phones
-/// (`lamp_cloud::unasked`, `docs/messages.md`, "Unasked texts").
+/// (`pai_cloud::unasked`, `docs/messages.md`, "Unasked texts").
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageOut {
     /// Who sends it: `skill:<name>`, stamped by the part that publishes it,

@@ -1,13 +1,13 @@
 //! Authored arrival-clock scenarios and real local bus adaptation. These
 //! checks establish planned requests, never speaker output or motor movement.
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use lamp_bus::{Bus, Header, Kind, Message};
-use lamp_expression::{
+use pai_bus::{Bus, Header, Kind, Message};
+use pai_expression::{
     Catalogue, Engine, Input, TICK_US, Trigger,
     replay::{self, Summary, WarningKind},
     runtime,
 };
-use lamp_msgs::{
+use pai_msgs::{
     ExpressionState, JointState, Level, Light, RoomState, VoicePlayout, VoiceProgress, VoiceSound,
     VoiceTiming,
 };

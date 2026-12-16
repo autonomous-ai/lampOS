@@ -22,7 +22,7 @@ app ◀── SSE ── backend ◀── fd: chat.event × N ── lamp-cloud
 
 - **`chat.send`** (`{"message", "session_id", "speak"}`) is acked at once on
   `fd_channel` with `{"run_id", "session_id"}`, and the text goes on the bus
-  as `chat/in` (`lamp_msgs::ChatIn`). **`speak` is accepted and ignored:**
+  as `chat/in` (`pai_msgs::ChatIn`). **`speak` is accepted and ignored:**
   the reply comes back in text only, and the lamp never says a text's reply
   aloud, even when the app sets it (the reviewer on #1713). A photo or a file is refused
   for now ("photos and files aren't read on this lamp yet"): a bus message
@@ -39,7 +39,7 @@ app ◀── SSE ── backend ◀── fd: chat.event × N ── lamp-cloud
 - **Nothing to answer:** with nothing on the lamp listening on `chat/in`, the
   text is refused at once ("nothing on this lamp answers texts right now"),
   not after a minute.
-- **The answer** comes back on `chat/out` (`lamp_msgs::ChatOut`) in pieces,
+- **The answer** comes back on `chat/out` (`pai_msgs::ChatOut`) in pieces,
   and goes out as `chat.event`s whose `event` is V1's `MonitorEvent`, which
   the app's chat already reads:
   - the reply's words so far as `assistant_delta`, gathered for 250 ms as
@@ -110,7 +110,7 @@ owner. The requested-audio switch does not change this boundary.
     carry (the reviewer on #1713). The second route sets no output limit.
 - **A text whose time is up** is passed over, never answered and its
   functions never run: `chat/in` is declared to last
-  `lamp_msgs::CHAT_ANSWER_WITHIN` (60 s), the minute `lamp-cloud` waits
+  `pai_msgs::CHAT_ANSWER_WITHIN` (60 s), the minute `lamp-cloud` waits
   before it ends the run, so a text still queued behind slow ones after
   that is not handed to the voice (the reviewer on #1713).
 - **Functions** are the voice's own, run typed, never heard, and never as the
@@ -217,13 +217,13 @@ A skill's short line for the person's phone, which no text asked for: the
 first is guard mode's "Someone was at your desk at 14:31, for about 2
 minutes." ([guard-mode.md](guard-mode.md), #1685).
 
-- **The topic:** `messages/out`, `lamp_msgs::MessageOut`: `from`
+- **The topic:** `messages/out`, `pai_msgs::MessageOut`: `from`
   (`skill:<name>`, stamped by `lamp-skills`, never by the skill's files) and
   `text`, one line of at most 280 bytes (`MESSAGE_TEXT_BYTES`), never a
   picture; and, set only by guard mode on a text that names someone
   (`LAMP_GUARD_NAMES=on`, #2562), `unnamed`, the same line as it reads with
   names off, held to the same bounds, and `named`, who it names as the
-  eyes' person ids (`lamp_msgs::known::person_id`, at most 3), never their
+  eyes' person ids (`pai_msgs::known::person_id`, at most 3), never their
   names: both or neither. Left out when there is no name, so an older
   reader reads the message as before. Guard mode sends a named text whose
   named line would be past the 280 bytes as its unnamed words alone, with
@@ -233,7 +233,7 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
   `messages = true`, checked again as each text leaves the program
   ([skills.md](skills.md), "A watch").
 - **Carried up with `LAMP_MESSAGES=on` or `LAMP_SKILL_MESSAGES=on`**
-  (`lamp_cloud::unasked`): off unless either is set. `LAMP_MESSAGES` is the
+  (`pai_cloud::unasked`): off unless either is set. `LAMP_MESSAGES` is the
   same switch as texts; `LAMP_SKILL_MESSAGES` (7 Nov, #1685) carries only
   these skills' lines, with the same bounds and naming rules below, and
   nothing else: `chat.send` stays refused, nothing goes onto `chat/in`, and
@@ -273,7 +273,7 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
     `unnamed` is sent as its `text` only when it goes as it is taken, with
     the broker there, and the eyes' `tellable` beside their known file
     (`LAMP_CLOUD_KNOWN_FILE`, `/run/lampos-eyes/known` in the product
-    unit), read just then (`lamp_msgs::known::still_tellable`, the same
+    unit), read just then (`pai_msgs::known::still_tellable`, the same
     reading `lamp-skills` uses), still has a yes from each one in `named`.
     Otherwise (a yes taken back, even for one of them, a forget, no known
     file, or one that can't be read) it goes as its `unnamed` words, so a
@@ -295,14 +295,14 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
 
 ## Tests
 
-- `lamp_cloud::chat::tests`: a `chat.send`'s text, session and `speak`, and
+- `pai_cloud::chat::tests`: a `chat.send`'s text, session and `speak`, and
   the refusals; words gathered for 250 ms, sent before the whole reply, which
   ends the run; a run unanswered for a minute; a fault and task news; the
   summary's length; each run's own name.
-- `lamp_cloud::online::tests::a_text_is_acked_with_its_run_and_its_answer_goes_out_as_chat_events`:
+- `pai_cloud::online::tests::a_text_is_acked_with_its_run_and_its_answer_goes_out_as_chat_events`:
   through the test broker, the ack on `fd_channel` with its run and session,
   then the answer's `chat.event`; without the switch, V1's refusal.
-- `lamp_cloud::online::tests::a_slow_connack_is_waited_for_while_texts_are_taken`:
+- `pai_cloud::online::tests::a_slow_connack_is_waited_for_while_texts_are_taken`:
   a broker that answers CONNECT after 300 ms, six of the looks, is joined at
   the first try, and only once.
 - `crates/cloud/tests/it/texts.rs`, through `Real` on a bus of the test's own: a
@@ -310,10 +310,10 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
   refused at once with nothing listening, and "not on this lamp" with the
   switch off; task news with no text asked first; a text on `chat/in`
   lasts its run's minute.
-- `lamp_cloud::unasked::tests`: pieces in order and one heard again
+- `pai_cloud::unasked::tests`: pieces in order and one heard again
   dropped; at most 6 in any hour; the newest 4 kept offline, those owed
   back first; the journal's lines name the skill, never the text.
-- `lamp_cloud::online::tests::a_skills_line_goes_up_as_task_news_with_no_run_and_the_journal_has_no_text`:
+- `pai_cloud::online::tests::a_skills_line_goes_up_as_task_news_with_no_run_and_the_journal_has_no_text`:
   through the test broker, two of guard mode's lines as `chat.event`s,
   field by field, in order, and the journal's lines without their text;
   `without_the_switch_no_skills_line_goes_up`; and
@@ -322,7 +322,7 @@ minutes." ([guard-mode.md](guard-mode.md), #1685).
 - `crates/cloud/tests/it/texts.rs::a_skills_line_on_messages_out_comes_off_the_bus_as_task_news`:
   through `Real` on a bus of the test's own, a line published as
   `lamp-skills` publishes it; none with the switch off.
-- `lamp_msgs::chat::tests`: the two types' checks and their wire, and
+- `pai_msgs::chat::tests`: the two types' checks and their wire, and
   `a_text_lasts_as_long_as_its_run_waits`.
 - `messages::tests`: a text answered in pieces, then whole, and told it is
   typed; a chat keeps its own exchanges and another chat none; a function

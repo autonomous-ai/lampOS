@@ -542,7 +542,7 @@ are measured in [endpoint-pilot.md](endpoint-pilot.md#measured-bounds).
 ## Installation
 
 ```sh
-cargo build --locked --release -p lamp-voice -p lamp-turn-end
+cargo build --locked --release -p pai-voice -p pai-turn-end
 curl -fsSL --max-filesize 33000000 -o target/release/smart-turn-v3.2-gpu.onnx \
   https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-gpu.onnx
 target/release/lamp-turn-end --check-model target/release/smart-turn-v3.2-gpu.onnx
@@ -561,9 +561,9 @@ Model tests are ignored by default. With the model under `.cache/endpoint/` or
 `LAMP_SMART_TURN_MODEL` set:
 
 ```sh
-cargo test --locked --release -p lamp-turn-end -- --include-ignored
+cargo test --locked --release -p pai-turn-end -- --include-ignored
 LAMP_ENDPOINT_WORKER=target/release/lamp-turn-end \
-  cargo test --locked -p lamp-voice --lib endpoint_session -- --include-ignored
+  cargo test --locked -p pai-voice --lib endpoint_session -- --include-ignored
 ```
 
 `LAMP_ENDPOINT_IDLE_SECS` sets the quiet period of the two idle tests.
@@ -576,7 +576,7 @@ the worker: `libonnxruntime.so.1.30.0` from Microsoft's
 from `.cache/endpoint/` or `LAMP_ONNX_RUNTIME`:
 
 ```sh
-cargo test --locked --release -p lamp-turn-end --test it fast:: -- --include-ignored
+cargo test --locked --release -p pai-turn-end --test it fast:: -- --include-ignored
 target/release/lamp-turn-end --check-model target/release/smart-turn-v3.2-gpu.onnx --fast
 ```
 
