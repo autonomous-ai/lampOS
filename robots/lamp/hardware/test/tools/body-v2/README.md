@@ -10,7 +10,7 @@ In `robots/lamp/hardware/test/bench`, with ID like `51e3` and its address from `
 
        PATH=$PWD:$PATH BODY_V2=yes SERVO_STRESS_MIN=5 SERVO_STRESS_CPU=0 STEPS=/tmp/steps.sh bash frun.sh ID IP
 
-   A person must be there. Within 300 s: every joint through its full range, **the head all the way up and down**, folded
+   The lamp says its own ID before and after the calibration. A person must be there. Within 300 s: every joint through its full range, **the head all the way up and down**, folded
    again, **each head pad twice, the main button twice**, then BT_3 once. Hands off only once the status says `servo stress`.
    Stopped on the inputs? Run it again: the calibration is kept, only the touches are asked again.
 3. Follow `/var/lib/lamp-test/factory-run.status` on the lamp. `SERVO_STRESS=PASS` and `HATV2_SETUP=PASS` must both be in

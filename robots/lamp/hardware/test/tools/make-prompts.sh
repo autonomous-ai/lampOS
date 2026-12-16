@@ -94,6 +94,23 @@ factory_cal_stop|Stop. Fold my arm down, rest my head on its stop, and let go.
 factory_cal_done|Calibration saved. Continuing in ten seconds.
 factory_cal_fail|Calibration failed. Please check the laptop.
 factory_head_rest|Reading my rest position. Hands off me.
+factory_id_lamp|Lamp.
+factory_id_0|Zero.
+factory_id_1|One.
+factory_id_2|Two.
+factory_id_3|Three.
+factory_id_4|Four.
+factory_id_5|Five.
+factory_id_6|Six.
+factory_id_7|Seven.
+factory_id_8|Eight.
+factory_id_9|Nine.
+factory_id_a|A.
+factory_id_b|B.
+factory_id_c|C.
+factory_id_d|D.
+factory_id_e|E.
+factory_id_f|F.
 factory_key_next|Next, the update key.
 factory_gaze|Setting my gaze.
 factory_servo_stress|Servo stress test. I will stand and fold for a while. Hands off my arm.

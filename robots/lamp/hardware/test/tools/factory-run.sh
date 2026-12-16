@@ -71,6 +71,22 @@ cd "$HOME_DIR" || exit 2
 say() { echo "[$(date '+%F %T')] factory-run: $*"; }
 status() { echo "$*" > "$STATUS"; say "status: $*"; }
 speak() { [[ -f $DIR/prompts/$1.wav ]] && aplay -q -D device_speaker "$DIR/prompts/$1.wav" 2>/dev/null; }
+# The lamp says which one it is, "Lamp, 9, 5, 1, 3", before and after its calibration (kyle-aus 16 Dec: ten lamps on one
+# bench). Joined here from one prompt a character, the silence round each cut short; a prompt missing: nothing is said.
+speak_id() {
+  python3 - "$DIR/prompts" "$ID" 2>/dev/null <<'PY' && speak lamp_id
+import array, sys, wave
+folder, lamp = sys.argv[1:]; out = array.array("h"); rate = 24000
+for part in ["lamp", *lamp]:
+    with wave.open(f"{folder}/factory_id_{part}.wav") as w:
+        rate = w.getframerate(); pcm = array.array("h", w.readframes(w.getnframes()))
+    loud = [i for i, v in enumerate(pcm) if abs(v) > 300] or [0]
+    pad = rate // 50
+    out += pcm[max(0, loud[0] - pad):loud[-1] + pad]; out.extend([0] * (rate // 8))
+with wave.open(f"{folder}/lamp_id.wav", "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(out.tobytes())
+PY
+}
 # Set KEY=value lines in the record, replacing a key already there.
 rec() {
   local kv key
@@ -521,7 +537,9 @@ if [[ $rc == 3 || ${CALIBRATE:-no} == yes ]]; then
   rm -f "$DIR/cal-touch.json"
   end_press="the reset button"; [[ $HAT == v2 ]] && end_press="BT_3"
   status "RUNNING servo calibration (press $end_press when done, ${CAL_SECONDS:-300} s at most)"
+  speak_id
   out=$(python3 "$HOME_DIR/servo-calibrate.py" run "${CAL_SECONDS:-300}" 2>&1); rc=$?; echo "$out"
+  speak_id
   mapfile -t cal < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${cal[@]}"
   [[ $rc == 0 ]] || fail "servo calibration: $(sed -n 's/^RECORD SERVO_CAL=FAIL //p' <<<"$out")"
   [[ -f $ENV_FILE ]] && mv "$ENV_FILE" "$ENV_FILE.before-cal-$(date +%Y%m%d%H%M%S)"
@@ -530,6 +548,7 @@ if [[ $rc == 3 || ${CALIBRATE:-no} == yes ]]; then
   [[ -s $DIR/cal-touch.json ]] && touch_args=(--touch-from "$DIR/cal-touch.json")
   sleep 10                                   # the arm folded down, as asked
 else
+  speak_id
   speak factory_cal_ok
   # A rerun soon after a calibration (a stand that stopped, the accel-50
   # rerun) keeps the touches made while calibrating: nothing pressed twice.
