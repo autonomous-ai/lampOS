@@ -644,11 +644,13 @@ pub(super) mod tests {
         fs::write(&original, b"owner").unwrap();
         job.prepare(0, &mut manager).unwrap();
         let scratch = job.root.join("var/lib/.pai-rename-17");
+        fs::create_dir(&scratch).unwrap();
         let unexpected = scratch.join("unsafe");
         std::os::unix::fs::symlink(&original, &unexpected).unwrap();
         assert!(job.finish(false, &mut manager).is_err());
         assert!(job.dir().unwrap().join(MARK).exists());
         fs::remove_file(unexpected).unwrap();
+        fs::remove_dir(&scratch).unwrap();
         job.finish(false, &mut manager).unwrap();
         assert!(!scratch.exists());
         assert_eq!(fs::read(&original).unwrap(), b"owner");

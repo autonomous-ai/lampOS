@@ -326,12 +326,17 @@ fn tasks_snapshot(raw: &[u8]) -> bool {
 /// writers are still fenced. A higher version would be set aside as empty
 /// by the old services. Never open a service for repair from the updater.
 pub fn verify_readers(root: &Path) -> Result<(), String> {
-    const ERROR: &str = "unsupported legacy store format";
     // Days (user_version <= 1) and gallery (version 1) are checked by the
     // same read-only parser used to compute the per-person receipts.
     let memory = super::rooted(root, "var/lib/lampos-memory")?;
     let eyes = super::rooted(root, "var/lib/lampos-eyes")?;
     super::people::inspect(&memory, &eyes, &[0; 32])?;
+    verify_snapshot(root, "var/lib/lampos-schedule")?;
+    verify_snapshot(root, "var/lib/lampos-tasks")
+}
+
+pub(super) fn verify_snapshot(root: &Path, kind: &str) -> Result<(), String> {
+    const ERROR: &str = "unsupported legacy store format";
     for (name, accepts, limit) in [
         (
             "var/lib/lampos-schedule/store/schedule.sqlite3",
@@ -344,6 +349,9 @@ pub fn verify_readers(root: &Path) -> Result<(), String> {
             8_388_608,
         ),
     ] {
+        if !Path::new(name).starts_with(kind) {
+            continue;
+        }
         let path = root.join(name);
         let mut folder = root.to_owned();
         for part in Path::new(name).parent().ok_or(ERROR)? {

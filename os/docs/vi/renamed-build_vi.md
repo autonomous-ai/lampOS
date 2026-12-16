@@ -34,19 +34,18 @@ Nếu kết nối trực tiếp với cầu nối WebSocket, hãy gửi trườn
 
 Trình cập nhật giữ nguyên tên và đường dẫn, kể cả `lamp-update` và `/opt/lampOS/update`. Tập lệnh Python vẫn dùng `import lampos`.
 
-Bản sao ngoại tuyến giữ liên kết tương đối trong từng thư mục Codex,
+Việc di chuyển ngoại tuyến giữ liên kết tương đối trong từng thư mục Codex,
 Claude, OpenClaw, Hermes và Tasks. Trình cập nhật kiểm tra toàn bộ chuỗi
 mà không đi theo liên kết trên đĩa. Liên kết tuyệt đối bên trong thư mục
-Hermes gốc được đổi thành đường dẫn tương đối trong bản sao. Liên kết
-không được trỏ về bản dự phòng. Vòng lặp, đường dẫn ra ngoài, thay đổi
+Hermes gốc được đổi thành đường dẫn tương đối trong kho mới. Nhật ký
+lưu cả hai cách viết để trả lại liên kết chưa sửa. Vòng lặp, đường dẫn ra ngoài, thay đổi
 chủ sở hữu hoặc nhãn SELinux và thuộc tính không hỗ trợ đều chặn chuyển
 đổi. Các kho riêng khác vẫn từ chối liên kết tượng trưng.
 
 Chỉ Hermes được có tệp thường với nhiều liên kết cứng. Mọi tên của cùng
-inode phải nằm trong một kho. Trình cập nhật sao chép tệp một lần rồi
-tạo các tên còn lại từ bản sao riêng. Bản gốc và bản sao không dùng
-chung inode. Quá trình xác minh kiểm tra cả nhóm liên kết lẫn nội dung.
-Thiếu tên trong nhóm hoặc có liên kết giữa các ô thu hồi sẽ chặn thao tác.
+inode phải nằm trong một kho. Đổi tên giữ nguyên inode và các tên
+liên kết. Trình cập nhật kiểm tra cả nhóm lẫn nội dung. Thiếu tên hoặc có
+liên kết ra ngoài kho sẽ chặn thao tác.
 
 ## Lần chuyển đầu tiên trên đèn đã cài đặt
 

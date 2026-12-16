@@ -4522,7 +4522,7 @@ before starting the product. A condition does not stop a running service.
 
 ## Private verification for the product rename
 
-The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration copies the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
+The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. For a single legacy `LAMP_SKILLS_STORE=off`, migration moves the file unchanged and journals off defaults for both Cloud and the skills helper. Commit requires both drop-ins. The guest reboot check requires the canonical Cloud override only for legacy off and checks both files byte for byte. A later explicit new setting in the file takes precedence. Conflicting or unrecognized settings stop migration. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
 On a fresh disposable committed clone before writers start, run
 `guest-forward restore-cut`. Require exit 86 after both boot rule renames,
@@ -4562,7 +4562,12 @@ for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
 
-Before writing the new receipt, the updater checks free bytes and free inodes for two copies of each file and directory, including empty directories. It reserves four additional inodes for staging and receipt replacement. The copy includes Keeper actions and lock directories, the factory self-test record and speaker calibration. Writers must be stopped because copying lock files does not transfer kernel locks. An unclassified `/var/lib/lampOS/settings` still blocks migration.
+New jobs use version 2 of the private journal. The updater checks for two
+4 MiB receipt writes, four free inodes and the requested reserve. Moving
+stores on one mount preserves their inodes. Keeper actions and locks,
+the factory self-test and speaker calibration are included. Unclassified
+settings still block preparation. Version 1 recovery alone handles old
+copies and their cleanup during reset.
 
 Before switching services that require the new accounts, the updater locks
 `/etc/.pwd.lock` and checks the local name sources. It records a keyed check
@@ -4600,26 +4605,34 @@ with the private data decision keeps both sets of services stopped.
 
 The migration job places a persistent condition on both names of each supplied
 product unit. It stops triggers before services and requires complete evidence
-of inactivity before copying. An interrupted stop can be cancelled before the
-first copy. Once copying starts, recovery must finish or undo the transaction
+of inactivity before moving stores. An interrupted stop can be cancelled before the
+first move. Once moving starts, recovery must finish or undo the transaction
 before removing the barrier. The updater and its fallback stay outside it.
 
 With writers stopped and the update lock held, the migration library inventories
 private stores under `/var/lib`, `/etc` and `/opt`. The journal checks the
 same inventory on recovery, including reminder ownership, private app
-directories and `/etc/lampOS/body/lamp.env`. It copies only setup completion
+directories and `/etc/lampOS/body/lamp.env`. It moves only setup completion
 and first-update markers from the setup state directory. It keeps `lampos-update` at its installed
 path. Unknown stores, unclassified links and unresolved DynamicUser state
-prevent preparation. Reserve space for the full copy and a second copy for
-restore, in addition to the build reserve and two bounded journal writes.
+prevent preparation.
 
-The private `rename-data.json` records the source identities, transaction key,
-keyed digests and per-person comparison. A synchronized staging directory
-keeps incomplete copies away from service paths. Publication never replaces
-a destination. Failure before commit can withdraw only identified copies.
-A retry reads the current originals again. After commit this operation refuses
-to withdraw live data. The systemd writer barrier and post-commit restoration
-are separate requirements.
+Before the first rename, the updater saves the complete Moving plan in
+`rename-data.json` with absences, parent identities, source device and
+inode, keyed seals and person proofs. Each rename refuses replacement
+and syncs both parents. Replay accepts exactly one matching name per
+present root and neither name for an absence. Ambiguity stops recovery. A deleted app must also have neither
+public alias, including dangling links. Check this again on replay.
+The job saves Switch with skill staging owned, commits the data, installs
+skills, saves Switch without ownership, then saves state before release.
+
+Undo stops writers and checks the graph. When needed it records ownership
+again before restoring signed files. A fresh Restoring plan captures live
+writes, added stores and deletions. Replay skips skill restoration after
+that decision. Missing parents are staged and pinned before publication.
+Withdrawing returns the current stores. Legacy reader checks precede
+release. Retirement clears the key and proofs and removes only empty
+parent staging. A version 2 reset leaves live stores to normal setup.
 
 ## Signed product waves
 
@@ -4688,12 +4701,11 @@ checks each person's data, installs the settings and switches the service
 graph. The updater must restart with the expected mount permissions.
 
 The job checks the size and digest of the signed product skill bundle.
-While writers remain stopped, it compares each file in the verified copy
+While writers remain stopped, it compares each file in the moved store
 with its receipt under `/var/lib/lampOS/skills`. A conflicting local edit
 or recorded deletion stops the switch. The job saves undo data, installs
 the signed files and checks every file and its new `/var/lib/pai/skills`
-digest before saving state and releasing writers. Undo runs before copying
-changes back. It restores only files that still match what the job wrote,
+digest before saving state and releasing writers. Undo runs before sealing the live inventory. It restores only files that still match what the job wrote,
 so later edits and deletions survive. The job records ownership of staging
 files separately so a retry cannot remove another writer's file.
 
@@ -4732,11 +4744,10 @@ and there is no active job. Cleanup cannot reverse a kept decision.
 A failed undo frees the reserve before
 writing isolation decisions, service conditions and the held receipt.
 
-A requested reversal checks reverse-copy capacity before stopping the
+A requested reversal checks journal capacity before stopping the
 serving product and again under the writer fence. If reversal fails after
 commit, the job pins the isolation decision, restores the reviewed legacy
-graph and accounts, and verifies each store against both generations and
-its receipt. Unverified stores stay on disk. Persistent systemd conditions
+graph and accounts, and checks each store against its receipt and both paths. Unverified stores stay on disk. Persistent systemd conditions
 hold their programs and service mount restrictions hide both paths from
 other readers. Memory and eyes share a person proof. With eyes held, voice
 runs in private-room mode without the owner voice print. Voice sessions
@@ -4759,7 +4770,7 @@ ordinary maintenance without scheduling another reversal. The command
 nonprivate `failure` description. Never publish the full job receipt.
 If safe startup cannot be confirmed, the active receipt remains for recovery.
 
-Before the first private copy, the job records which parent directories are absent under `/opt/pai`, `/etc/pai`, `/var/lib/pai` and `/var/lib/pai-setup`, including those roots. It creates the missing directories, keeping setup state private (0700). It also records absent systemd drop-in and activation directories for both generations. After withdrawing the temporary conditions and activation links, recovery checks the same unit list and removes only empty directories recorded as absent. A symbolic link in a parent stops the job.
+Before the first private move, the job records which parent directories are absent under `/opt/pai`, `/etc/pai`, `/var/lib/pai` and `/var/lib/pai-setup`, including those roots. It creates the missing directories, keeping setup state private (0700). It also records absent systemd drop-in and activation directories for both generations. After withdrawing the temporary conditions and activation links, recovery checks the same unit list and removes only empty directories recorded as absent. A symbolic link in a parent stops the job.
 
 An active `migration-active.json` blocks ordinary maintenance. On failure
 the job attempts to restore the original product. The updater checks for abandonment every two seconds during the

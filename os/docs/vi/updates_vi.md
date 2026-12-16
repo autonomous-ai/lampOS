@@ -144,7 +144,12 @@ nhật kiểm tra lại các tệp khi dịch vụ kết thúc.
 
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
-Trước khi ghi biên nhận mới, trình cập nhật kiểm tra số byte và inode còn trống cho hai bản sao của từng tệp và thư mục, kể cả thư mục rỗng. Bốn inode bổ sung dành cho vùng tạm và việc thay biên nhận. Bản sao gồm các hành động và thư mục khóa của Keeper, kết quả tự kiểm tra tại nhà máy và hiệu chuẩn loa. Phải dừng các tiến trình ghi vì sao chép tệp khóa không chuyển được khóa của nhân hệ điều hành. Nếu có `/var/lib/lampOS/settings` chưa phân loại, quá trình đổi tên vẫn bị chặn.
+Tác vụ mới dùng nhật ký phiên bản 2. Trình cập nhật kiểm tra chỗ trống
+cho hai lần ghi biên nhận 4 MiB, bốn inode và phần dự phòng yêu cầu.
+Di chuyển trên cùng điểm gắn kết giữ nguyên inode, kể cả hành động và
+khóa của Keeper, kết quả tự kiểm tra và hiệu chuẩn loa. Cấu hình chưa
+phân loại vẫn chặn chuyển đổi. Chỉ phiên bản 1 xử lý bản sao cũ và dọn
+các bản sao đó khi đặt lại.
 
 Trước khi chuyển các dịch vụ cần tài khoản mới, trình cập nhật khóa
 `/etc/.pwd.lock` và kiểm tra nguồn tên cục bộ. Biên nhận chỉ lưu mã kiểm
@@ -181,25 +186,36 @@ khôi phục trái với quyết định về dữ liệu riêng, cả hai nhóm
 
 Tác vụ chuyển đổi chặn cả tên cũ và tên mới của từng đơn vị sản phẩm trong
 danh sách, kể cả sau khi khởi động lại. Tác vụ dừng nguồn kích hoạt trước
-dịch vụ và chỉ sao chép khi đã xác nhận tất cả đều dừng. Có thể hủy trước
-bản sao đầu tiên. Khi đã bắt đầu sao chép, phải hoàn tất hoặc hoàn tác giao
+dịch vụ và chỉ di chuyển khi đã xác nhận tất cả đều dừng. Có thể hủy trước
+lần di chuyển đầu tiên. Khi đã bắt đầu di chuyển, phải hoàn tất hoặc hoàn tác giao
 dịch trước khi gỡ chặn. Trình cập nhật và trình dự phòng vẫn hoạt động.
 
 Sau khi dừng tiến trình ghi và giữ khóa cập nhật, thư viện kiểm kê các kho
 riêng trong `/var/lib`, `/etc` và `/opt`. Khi khôi phục, nhật ký kiểm tra
 cùng danh sách, gồm chủ sở hữu lời nhắc, thư mục riêng của ứng dụng và
-`/etc/lampOS/body/lamp.env`. Trong thư mục trạng thái thiết lập, chỉ sao
-chép dấu hoàn tất và dấu cập nhật lần đầu. Thư mục `lampos-update` giữ nguyên vị trí.
+`/etc/lampOS/body/lamp.env`. Trong thư mục trạng thái thiết lập, chỉ di
+chuyển dấu hoàn tất và dấu cập nhật lần đầu. Thư mục `lampos-update` giữ nguyên vị trí.
 Kho lạ, liên kết chưa phân loại hoặc dữ liệu DynamicUser chưa xử lý sẽ chặn
-bước chuẩn bị. Ngoài dung lượng bản cài đặt và hai lần ghi nhật ký có giới
-hạn, cần đủ chỗ cho bản sao đầy đủ và một bản nữa để khôi phục.
+bước chuẩn bị.
 
-Tệp riêng `rename-data.json` lưu định danh nguồn, khóa giao dịch, mã băm có
-khóa và kết quả so sánh từng người. Thư mục tạm tách bản sao chưa hoàn chỉnh
-khỏi dịch vụ. Không ghi đè đích. Trước khi xác nhận chỉ được rút đúng những
-bản sao đã nhận diện. Lần thử lại đọc lại bản gốc hiện tại. Sau khi xác nhận,
-không được rút dữ liệu đang dùng. Việc chặn tiến trình ghi qua systemd và
-khôi phục sau khi xác nhận là hai yêu cầu riêng.
+Trước lần đổi tên đầu tiên, trình cập nhật lưu kế hoạch Moving trong
+`rename-data.json`, gồm các kho vắng mặt, định danh thư mục cha, thiết bị
+và inode nguồn, mã băm có khóa và bằng chứng từng người. Mỗi lần đổi tên
+đều từ chối ghi đè và đồng bộ cả hai thư mục cha. Khi phục hồi, mỗi kho
+phải có đúng một tên khớp. Kho vắng mặt phải thiếu cả hai tên. Nếu không
+rõ, tác vụ dừng. Với ứng dụng đã xóa, cả hai tên liên kết công khai đều
+phải vắng mặt, kể cả liên kết mất đích. Kiểm tra lại khi phục hồi. Tác vụ lưu Switch với quyền sở hữu tệp tạm, xác nhận
+dữ liệu, cài kỹ năng, lưu Switch đã bỏ quyền rồi lưu trạng thái trước khi
+cho phép ghi.
+
+Khi hoàn tác, tác vụ dừng ghi, kiểm tra nhóm dịch vụ và ghi lại quyền
+sở hữu nếu cần trước khi khôi phục kỹ năng. Kế hoạch Restoring mới ghi
+nhận thay đổi, kho mới và kho đã xóa. Sau đó khi chạy lại sẽ bỏ qua bước
+khôi phục kỹ năng. Thư mục cha còn thiếu được tạo tạm và ghi định danh
+trước khi đưa vào dùng. Withdrawing đưa các kho hiện tại về tên cũ.
+Hệ thống kiểm tra khả năng đọc của bản cũ trước khi gỡ chặn. Cuối cùng
+tác vụ xóa khóa, bằng chứng và chỉ xóa thư mục tạm rỗng. Khi đặt lại,
+phiên bản 2 để trình thiết lập xử lý kho đang dùng.
 
 ## Cập nhật theo từng đợt có chữ ký
 
@@ -296,12 +312,12 @@ hình và chuyển nhóm dịch vụ. Trình cập nhật phải khởi động 
 quyền gắn kết.
 
 Tác vụ kiểm tra kích thước và mã băm của gói kỹ năng sản phẩm đã ký.
-Khi vẫn chặn ghi, tác vụ đối chiếu từng tệp trong bản sao đã xác minh
+Khi vẫn chặn ghi, tác vụ đối chiếu từng tệp trong kho đã di chuyển
 với biên nhận tại `/var/lib/lampOS/skills`. Nếu tệp đã bị sửa gây xung
 đột hoặc tệp có biên nhận đã bị xóa, tác vụ dừng chuyển đổi. Tác vụ lưu
 dữ liệu hoàn tác, cài các tệp đã ký rồi kiểm tra từng tệp và mã băm mới
 tại `/var/lib/pai/skills` trước khi lưu trạng thái và cho phép ghi lại.
-Trước khi sao chép các thay đổi về kho cũ, tác vụ chỉ hoàn tác các tệp
+Trước khi chốt danh sách kho hiện tại, tác vụ chỉ hoàn tác các tệp
 vẫn khớp với nội dung đã ghi, giữ nguyên các lần sửa và xóa sau đó.
 Tác vụ ghi riêng quyền sở hữu tệp tạm để khi thử lại không xóa tệp của
 tiến trình khác.
@@ -343,10 +359,10 @@ kết thúc và không có tác vụ đang chạy. Dọn dẹp không đảo ng�
 giữ bản mới. Khi hoàn tác lỗi, tác vụ giải phóng phần dự trữ
 trước khi ghi quyết định cách ly, điều kiện dịch vụ và biên nhận tạm giữ.
 
-Khi được yêu cầu hoàn tác, tác vụ kiểm tra dung lượng sao chép ngược trước
+Khi được yêu cầu hoàn tác, tác vụ kiểm tra dung lượng ghi nhật ký trước
 khi dừng sản phẩm và kiểm tra lại khi đã chặn ghi. Nếu hoàn tác lỗi sau
 khi xác nhận chuyển đổi, tác vụ lưu quyết định cách ly, khôi phục nhóm dịch
-vụ và tài khoản cũ đã kiểm tra, rồi đối chiếu từng kho với cả hai bản và
+vụ và tài khoản cũ đã kiểm tra, rồi đối chiếu từng kho với cả hai đường dẫn và
 biên nhận. Kho chưa xác minh vẫn nằm trên đĩa. Điều kiện systemd lâu dài
 chặn chương trình liên quan và giới hạn gắn kết che cả hai đường dẫn khỏi
 các dịch vụ khác. Bộ nhớ và nhận diện dùng chung bằng chứng từng người.

@@ -1,6 +1,5 @@
-//! Private offline copy under the updater lock and a verified writer barrier.
-//! Before commit the originals never move. After writers start, the signed
-//! reverse job first copies their current state back under the old names.
+//! Fenced moves for new jobs. Version 1 remains readable for interrupted
+//! copy jobs, but production never starts a new copy transaction.
 use super::{copy, inventory, people};
 use crate::{records, regular_file};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -14,10 +13,19 @@ use std::{
 
 #[path = "held_stores.rs"]
 mod held;
+pub(super) use held::{held_graph, held_stores, restore_held_accounts};
 #[path = "move_links.rs"]
 pub mod move_links;
-pub(super) use held::{held_graph, held_stores, restore_held_accounts};
-pub(super) use reverse::preflight_reverse;
+#[path = "moves.rs"]
+mod moves;
+
+pub(super) fn preflight_reverse(root: &Path, sequence: u64) -> Result<(), String> {
+    let journal = Journal::load(root, sequence)?;
+    if journal.version == 2 {
+        return moves::preflight(root, &journal);
+    }
+    reverse::preflight_reverse(root, sequence)
+}
 #[path = "retire.rs"]
 pub mod retire;
 #[path = "reverse.rs"]
@@ -32,6 +40,7 @@ const EYES: &str = "eyes";
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
 enum Phase {
+    Moving,
     Copying,
     Publishing,
     Verified,
@@ -61,6 +70,8 @@ struct Item {
 #[serde(deny_unknown_fields)]
 struct Journal {
     version: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    moves: Option<moves::Plan>,
     sequence: u64,
     phase: Phase,
     graph: Option<String>,
@@ -104,6 +115,14 @@ fn rooted(root: &Path, name: &str) -> Result<PathBuf, String> {
 }
 
 pub(super) fn publish(from: &Path, to: &Path) -> Result<(), String> {
+    publish_with(from, to, &mut |_| Ok(()))
+}
+
+fn publish_with(
+    from: &Path,
+    to: &Path,
+    cut: &mut impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
     let parent = |p: &Path| -> Result<File, String> {
         unix::open(
             p.parent().ok_or("missing parent")?,
@@ -123,10 +142,13 @@ pub(super) fn publish(from: &Path, to: &Path) -> Result<(), String> {
         RenameFlags::NOREPLACE,
     )
     .map_err(|_| "cannot publish private copy")?;
+    cut("renamed")?;
     target
         .sync_all()
-        .and_then(|()| source.sync_all())
-        .map_err(|_| "cannot synchronize private copy".into())
+        .map_err(|_| "cannot sync destination parent")?;
+    cut("destination-synced")?;
+    source.sync_all().map_err(|_| "cannot sync source parent")?;
+    cut("source-synced")
 }
 
 fn people_at(root: &Path, old: bool, secret: &[u8; 32]) -> Result<people::Proof, String> {
@@ -148,7 +170,7 @@ pub(super) fn settled(root: &Path) -> Result<(), &'static str> {
     };
     let journal: Journal =
         serde_json::from_slice(&bytes).map_err(|_| "invalid product migration receipt")?;
-    if journal.version != 1
+    if !journal.format_ok()
         || journal.sequence == 0
         || !matches!(journal.phase, Phase::Committed | Phase::Reversed)
     {
@@ -158,6 +180,14 @@ pub(super) fn settled(root: &Path) -> Result<(), &'static str> {
 }
 
 impl Journal {
+    fn format_ok(&self) -> bool {
+        match (self.version, &self.moves) {
+            (1, None) => self.phase != Phase::Moving,
+            (2, Some(plan)) => self.prior.is_none() && plan.valid(self),
+            _ => false,
+        }
+    }
+
     fn save(&self, root: &Path) -> Result<(), String> {
         let bytes = serde_json::to_vec(self).map_err(|_| "cannot encode migration receipt")?;
         if bytes.len() as u64 > MAX_RECORD {
@@ -172,9 +202,13 @@ impl Journal {
             .map_err(|_| "missing migration receipt")?;
         let journal: Self =
             serde_json::from_slice(&bytes).map_err(|_| "invalid migration receipt")?;
-        if journal.version != 1
-            || journal.sequence != sequence
-            || journal.phase.returning() != journal.prior.is_some()
+        if !journal.format_ok() || journal.sequence != sequence {
+            return Err("wrong migration receipt".into());
+        }
+        if journal.version == 2 {
+            return Ok(journal);
+        }
+        if journal.phase.returning() != journal.prior.is_some()
             || (journal.phase.returning() && !journal.valid_return())
             || (!journal.retired()
                 && !journal.phase.returning()
@@ -239,12 +273,18 @@ fn scratch(root: &Path, seq: u64) -> PathBuf {
     root.join(BASE).join(format!("{STAGE}-{seq}"))
 }
 
-/// The target parents must already be trusted and the writers stopped. The
-/// reserve includes all still outstanding program bytes and minimum free space.
+/// The caller owns the writer fence and has reserved emergency metadata.
 pub fn prepare(root: &Path, sequence: u64, reserve: u64) -> Result<(), String> {
+    moves::start(root, sequence, reserve, &mut |_| Ok(()))
+}
+
+// Keep a v1 fixture writer for recovery regression tests only.
+#[cfg(test)]
+fn prepare_copy(root: &Path, sequence: u64, reserve: u64) -> Result<(), String> {
     stage(root, sequence, reserve, |_| Ok(()))
 }
 
+#[cfg(test)]
 fn stage(
     root: &Path,
     sequence: u64,
@@ -260,6 +300,7 @@ fn stage(
     })
 }
 
+#[cfg(test)]
 fn stage_with_space(
     root: &Path,
     sequence: u64,
@@ -342,6 +383,7 @@ fn stage_with_space(
     }
     let mut journal = Journal {
         version: 1,
+        moves: None,
         sequence,
         phase: Phase::Copying,
         graph: None,
@@ -395,7 +437,7 @@ pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
         Ok(bytes) => {
             let old: Journal =
                 serde_json::from_slice(&bytes).map_err(|_| "invalid prior migration")?;
-            if old.version == 1 && old.phase == Phase::Reversed && old.sequence < sequence {
+            if old.format_ok() && old.retired() && old.sequence <= sequence {
                 Ok(())
             } else {
                 Err("migration receipt already exists".into())
@@ -489,7 +531,11 @@ pub fn commit(root: &Path, sequence: u64) -> Result<(), String> {
     if journal.phase != Phase::Verified {
         return Err("private copy not verified".into());
     }
-    journal.verify(root, true)?;
+    if journal.version == 2 {
+        moves::verify(root, &journal, true)?;
+    } else {
+        journal.verify(root, true)?;
+    }
     inventory::require_store_defaults(root)?;
     if journal.accounts.is_some() {
         accounts(root, sequence, true, false)?;
@@ -594,6 +640,12 @@ pub(super) fn authorize_restore(
     if journal.graph.is_none() || journal.accounts.is_some() != needs_accounts {
         return Err("restore requires the committed graph and identities".into());
     }
+    if journal.version == 2 {
+        if journal.phase == Phase::Committed {
+            moves::verify(root, &journal, true)?;
+        }
+        return moves::authorize(root, journal, &mut |_| Ok(()));
+    }
     match journal.phase {
         Phase::Committed | Phase::Restoring => journal.verify(root, true)?,
         Phase::Withdrawing => {}
@@ -629,6 +681,9 @@ pub(super) fn withdraw(
     let restoring = matches!(journal.phase, Phase::Restoring | Phase::Withdrawing);
     if restoring != before_release.is_some() {
         return Err("restore requires its independent recovery job".into());
+    }
+    if journal.version == 2 {
+        return moves::undo(root, journal, before_release, &mut |_| Ok(()));
     }
     if restoring {
         if journal.phase == Phase::Restoring {
@@ -673,6 +728,7 @@ pub(super) fn withdraw(
 
 #[cfg(test)]
 mod tests {
+    use super::prepare_copy as prepare;
     use super::*;
     use std::os::unix::fs::MetadataExt;
 

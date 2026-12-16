@@ -9,7 +9,7 @@ const BAD: &str = "reverse migration evidence changed";
 
 // The store pair fixes every eligible ancestor. Never create a system
 // directory or follow a path chosen solely by a receipt.
-fn parent_mode(name: &str) -> Result<u32, String> {
+pub(super) fn parent_mode(name: &str) -> Result<u32, String> {
     match name {
         "var/lib/lampos-setup" => Ok(0o700),
         "etc/lampOS"
@@ -44,7 +44,12 @@ impl Journal {
         self.graph.is_some() && valid(&self.items) && self.prior.as_deref().is_some_and(valid)
     }
 
-    fn plan_parents(&mut self, root: &Path, old: &str, volume: u64) -> Result<(), String> {
+    pub(super) fn plan_parents(
+        &mut self,
+        root: &Path,
+        old: &str,
+        volume: u64,
+    ) -> Result<(), String> {
         let owner = fs::symlink_metadata(root).map_err(|_| BAD)?.uid();
         let mut parent = PathBuf::new();
         for part in Path::new(old).parent().ok_or(BAD)? {
@@ -69,7 +74,7 @@ impl Journal {
 
     // Parent before child in map order. The inode and exact mode are
     // durable before publication, including under a restrictive umask.
-    fn publish_parents(
+    pub(super) fn publish_parents(
         &self,
         root: &Path,
         back: &Path,
@@ -265,6 +270,9 @@ pub(in crate::migration) fn run(
     if j.graph.is_none() || j.accounts.is_some() != accounts {
         return Err(BAD.into());
     }
+    if j.version == 2 {
+        return moves::authorize(root, j, &mut cut);
+    }
     verify_accounts(root, &j, false)?;
     let work = scratch(root, sequence);
     let meta = fs::symlink_metadata(&work).map_err(|_| BAD)?;
@@ -376,7 +384,7 @@ mod tests {
     fn committed() -> (tempfile::TempDir, PathBuf) {
         let fixture = super::super::tests::image();
         let root = &fixture.1;
-        prepare(root, 17, 0).unwrap();
+        prepare_copy(root, 17, 0).unwrap();
         pin_graph(root, 17, "g".repeat(64)).unwrap();
         commit(root, 17).unwrap();
         fixture
@@ -483,7 +491,7 @@ mod tests {
         db.execute_batch(include_str!("../../../memory/src/days.sql"))
             .unwrap();
         drop(db);
-        prepare(&root, 17, 0).unwrap();
+        prepare_copy(&root, 17, 0).unwrap();
         pin_graph(&root, 17, "g".repeat(64)).unwrap();
         commit(&root, 17).unwrap();
         for prefix in ["pai", "lampos"] {

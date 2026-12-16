@@ -1,4 +1,4 @@
-//! Product files overlay the verified private copy only while writers are
+//! Product files overlay the verified private store only while writers are
 //! stopped. Undo removes the overlay before sealing post-switch changes.
 use crate::{
     manifest::{self, Manifest},
@@ -136,7 +136,7 @@ pub(super) fn restore(root: &Path, backs: &[SkillBack]) -> Result<(), String> {
     }
     product::restore(root, backs, &mut |_| {}).map_err(|_| BAD.to_owned())?;
     // Make removal of new files and empty directories durable before
-    // copy-back records a seal that no longer includes them.
+    // undo records a seal that no longer includes them.
     for back in backs.iter().filter(|b| b.before.is_none()) {
         let path = root.join(&back.path[1..]);
         for parent in path.ancestors().skip(1) {

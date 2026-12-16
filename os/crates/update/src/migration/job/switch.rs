@@ -163,7 +163,7 @@ impl Job {
         self.parents.create(root)?;
         self.save(records, Phase::Graph)?;
         // Fence stops both generations before transaction::prepare computes
-        // the per-person receipts. Originals stay in place.
+        // the per-person receipts and moves the stores.
         graph.prepare(&approved_units, config.keep_free, manager)?;
         self.save(records, Phase::Settings)?;
         let mut next = self.old.clone();
@@ -178,7 +178,7 @@ impl Job {
         self.skills = backs;
         self.skill_scratch_owned = true;
         self.save(records, Phase::Switch)?;
-        // First prove the exact private copy. Overlay the signed product
+        // First prove the moved stores. Overlay the signed product
         // files and persist their receipts before opening either writer.
         graph.finish_with(true, manager, || {
             super::skills::install(root, &steps, &bundle, &next)?;
@@ -639,7 +639,7 @@ mod tests {
     }
 
     #[test]
-    fn unreadable_memory_keeps_both_copies_and_restarts_verified_product() {
+    fn unreadable_memory_keeps_only_live_data_and_restarts_verified_product() {
         use crate::migration::fence::tests::Manager;
         use std::os::unix::fs::symlink;
         let (tmp, mut state, build) = host::tests::stock();
@@ -693,7 +693,7 @@ mod tests {
         let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
         assert!(why.contains("migration held"), "{why}");
         starts::legacy_only(&mut manager).unwrap();
-        assert_eq!(fs::read(old.join("kept")).unwrap(), b"forgotten");
+        assert!(!old.exists());
         assert!(!new.join("kept").exists());
         assert_eq!(
             fs::read(new.join("memory-days.sqlite3")).unwrap(),

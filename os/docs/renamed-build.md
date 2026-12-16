@@ -32,19 +32,17 @@ If you connect directly to the WebSocket bridge, send `X-PAI-Names: robot` to se
 
 The updater keeps its names and paths, including `lamp-update` and `/opt/lampOS/update`. Python scripts still use `import lampos`.
 
-The offline copy preserves relative links inside Codex, Claude, OpenClaw,
+The offline move preserves relative links inside Codex, Claude, OpenClaw,
 Hermes and Tasks. The updater checks the complete chain without following
 links on disk. An absolute link inside the original Hermes home is rewritten
-relative to the copied home. No copy can point back into the backup.
+relative to the moved home. The journal keeps both spellings for undo.
 A loop, escape, different owner or SELinux label, or an unsupported link
 attribute stops the switch. Other private stores still reject symbolic links.
 
 Only Hermes can contain hard-linked regular files. Every name of the inode
-must appear inside the same store. The updater copies the file once and
-recreates the other names from that private copy. The original and copied
-groups share no inode. Verification checks the group membership as well
-as the bytes. A missing alias or a link between withdrawal slots blocks
-the operation.
+must appear inside the same store. Renaming preserves the inode and all
+its names. Verification checks the group membership and bytes. A missing
+alias or a link outside the store blocks the operation.
 
 ## First switch on an installed lamp
 
@@ -78,7 +76,7 @@ reserved path with the expected owner, permissions and byte prefix. It
 removes a settings directory only if it was absent before the switch and
 is empty. Unknown entries or replaced program files require inspection.
 
-Before copying or reversing the switch, the job installs the barrier,
+Before moving stores in either direction, the job installs the barrier,
 stops activation sources and lists loaded services. It stops running and
 transitioning instances of the reviewed templates under both sets of names,
 including apps and accepted skill requests. It checks each instance's

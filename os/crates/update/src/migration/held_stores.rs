@@ -15,7 +15,19 @@ const BAD: &str = "cannot verify held migration";
 fn pinned(root: &Path, sequence: u64) -> Result<Journal, String> {
     let bytes = regular_file::read(&journal_path(root), MAX_RECORD).map_err(|_| BAD)?;
     let j: Journal = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
-    if j.version != 1
+    if j.version == 2
+        && j.format_ok()
+        && j.sequence == sequence
+        && j.graph.is_some()
+        && matches!(
+            j.phase,
+            Phase::Committed | Phase::Restoring | Phase::Withdrawing
+        )
+    {
+        return Ok(j);
+    }
+    if !j.format_ok()
+        || j.version != 1
         || j.sequence != sequence
         || j.graph.is_none()
         || j.phase.returning() != j.prior.is_some()
@@ -122,6 +134,9 @@ fn verified(root: &Path, j: &Journal, old: &str, new: &str) -> Result<bool, Stri
 
 pub(in crate::migration) fn held_stores(root: &Path, sequence: u64) -> Result<Vec<String>, String> {
     let j = pinned(root, sequence)?;
+    if j.version == 2 {
+        return moves::isolate(root, &j);
+    }
     let mut pairs: BTreeSet<_> = candidates(root, false)?.into_iter().collect();
     pairs.extend(candidates(root, true)?);
     // Include vanished dynamic application stores as well.
@@ -155,7 +170,7 @@ mod tests {
     use super::*;
     fn committed() -> (tempfile::TempDir, PathBuf) {
         let (dir, root) = super::super::tests::image();
-        prepare(&root, 17, 0).unwrap();
+        prepare_copy(&root, 17, 0).unwrap();
         pin_graph(&root, 17, "g".repeat(64)).unwrap();
         commit(&root, 17).unwrap();
         (dir, root)

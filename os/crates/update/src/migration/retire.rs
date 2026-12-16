@@ -96,10 +96,21 @@ pub(in crate::migration) fn withdrawn(root: &Path, sequence: u64) -> Result<(), 
         return Ok(());
     }
     for path in stages(root, Some(sequence))? {
-        erase(&path, copy::Store::Withdrawn)?;
+        if journal.version == 2 {
+            if path != scratch(root, sequence) || journal.legacy_parents.is_empty() {
+                return Err(BAD.into());
+            }
+            fs::remove_dir(&path).map_err(|_| BAD)?;
+        } else {
+            erase(&path, copy::Store::Withdrawn)?;
+        }
     }
     records::sync_folder(&root.join(BASE)).map_err(|_| BAD)?;
     stages(root, None)?;
+    if journal.version == 2 {
+        journal.moves = Some(moves::Plan::default());
+        journal.legacy_parents.clear();
+    }
     journal.accounts = None;
     journal.items.clear();
     journal.secret.fill(0);
@@ -132,7 +143,7 @@ fn run(root: &Path, mut cut: impl FnMut() -> Result<(), String>) -> Result<(), S
     }
     let bytes = regular_file::read(&receipt, MAX_RECORD).map_err(|_| BAD)?;
     let journal: Journal = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
-    if journal.version != 1
+    if !journal.format_ok()
         || journal.sequence == 0
         || !matches!(
             (new, journal.phase),
@@ -140,6 +151,16 @@ fn run(root: &Path, mut cut: impl FnMut() -> Result<(), String>) -> Result<(), S
         )
     {
         return Err(BAD.into());
+    }
+    if journal.version == 2 {
+        stages(root, None)?;
+        if new && !private_stores::remaining_originals(root)?.is_empty() {
+            return Err(BAD.into());
+        }
+        // No second tree or scratch backup exists for a moved store.
+        erase(&temp, copy::Store::Strict)?;
+        erase(&receipt, copy::Store::Strict)?;
+        return records::sync_parent(&receipt).map_err(|_| BAD.into());
     }
     let mut originals = std::collections::BTreeMap::new();
     for item in &journal.items {
@@ -214,9 +235,9 @@ mod tests {
     #[test]
     fn committed_backup_and_archives_retire_across_cuts_before_receipt() {
         let (_dir, root) = image();
-        prepare(&root, 17, 0).unwrap();
+        prepare_copy(&root, 17, 0).unwrap();
         put_back(&root, 17).unwrap();
-        prepare(&root, 18, 0).unwrap();
+        prepare_copy(&root, 18, 0).unwrap();
         commit(&root, 18).unwrap();
         begin(&root, true);
         let live = root.join("var/lib/pai-memory/everyone/kept.jsonl");
@@ -259,14 +280,14 @@ mod tests {
         fs::create_dir(&old).unwrap();
         fs::write(old.join("exec"), b"entry").unwrap();
         std::os::unix::fs::symlink("exec", old.join("bin")).unwrap();
-        prepare(&root, 17, 0).unwrap();
+        prepare_copy(&root, 17, 0).unwrap();
         put_back(&root, 17).unwrap();
         // Fence::finish retires the withdrawn generation before a legacy
         // writer can create another store and change the slot order.
         withdrawn(&root, 17).unwrap();
         assert!(!scratch(&root, 17).exists());
         fs::create_dir(root.join("var/lib/lampos-claude")).unwrap();
-        prepare(&root, 18, 0).unwrap();
+        prepare_copy(&root, 18, 0).unwrap();
         commit(&root, 18).unwrap();
         begin(&root, true);
         run(&root, || Ok(())).unwrap();
@@ -281,7 +302,7 @@ mod tests {
     #[test]
     fn retirement_refuses_a_link_into_another_slot() {
         let (_dir, root) = image();
-        prepare(&root, 17, 0).unwrap();
+        prepare_copy(&root, 17, 0).unwrap();
         put_back(&root, 17).unwrap();
         let stage = scratch(&root, 17);
         std::os::unix::fs::symlink("../1", stage.join("0/link")).unwrap();
@@ -292,7 +313,7 @@ mod tests {
     #[test]
     fn reset_after_reversal_retires_only_withdrawn_copies() {
         let (_dir, root) = image();
-        prepare(&root, 17, 0).unwrap();
+        prepare_copy(&root, 17, 0).unwrap();
         put_back(&root, 17).unwrap();
         begin(&root, false);
         run(&root, || Ok(())).unwrap();
@@ -328,7 +349,7 @@ mod tests {
     #[test]
     fn pending_transaction_or_unsafe_archive_never_authorizes_retirement() {
         let (_dir, root) = image();
-        prepare(&root, 17, 0).unwrap();
+        prepare_copy(&root, 17, 0).unwrap();
         begin(&root, true);
         assert!(run(&root, || Ok(())).is_err());
         commit(&root, 17).unwrap();

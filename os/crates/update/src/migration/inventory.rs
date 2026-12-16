@@ -47,7 +47,16 @@ pub fn inspect(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
 /// Return true only when both unit defaults must preserve the legacy off.
 pub(crate) fn check_store(root: &Path, copies_file: bool) -> Result<bool, String> {
     let why = "verify Store settings before switching cloud and skills management";
-    let bytes = match crate::regular_file::read(&root.join("etc/lampOS/skills/store.env"), 65536) {
+    let legacy = root.join("etc/lampOS/skills/store.env");
+    let renamed = root.join("etc/pai/skills/store.env");
+    let path = if copies_file
+        && fs::symlink_metadata(&legacy).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    {
+        renamed
+    } else {
+        legacy
+    };
+    let bytes = match crate::regular_file::read(&path, 65536) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(_) => return Err(why.into()),

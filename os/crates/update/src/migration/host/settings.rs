@@ -230,7 +230,17 @@ impl Settings {
                 .retired
                 .iter()
                 .any(|(key, pin)| pins.get(key) != Some(pin))
-            || self.parts != parts(root, "lampOS")?
+            || self.parts
+                != parts(
+                    root,
+                    if std::fs::symlink_metadata(root.join("etc/lampOS/robot.toml"))
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                    {
+                        "pai"
+                    } else {
+                        "lampOS"
+                    },
+                )?
         {
             return Err(BAD.into());
         }
