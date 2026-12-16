@@ -60,6 +60,7 @@ See [Autonomous Lamp](https://www.autonomous.ai/lamp) for availability. Building
 
 ## For developers
 
+- [`HACKATHON.md`](HACKATHON.md) — the hackathon's quick card: the kit, the simulator, the relay key
 - [`ROBOT.md`](ROBOT.md) — capabilities and physical limits
 - [`SOUL.md`](SOUL.md) — the default character (`lamp-companion`)
 - [`SAFETY.md`](SAFETY.md) — the deterministic bounds (e-stop, motion limits)
