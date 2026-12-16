@@ -2131,6 +2131,53 @@ no longer pass it.
 - **One build apart**, see
   [updates.md](updates.md#what-parts-say-to-each-other-one-build-apart).
 
+### Who is asked on the bus (#10152)
+
+The product owner's rule is strict: every private socket between programs
+moves onto the bus. The eyes answer every ask of the who socket on the
+bus's private service `eyes/who` too (`pai_msgs/EyesWho`,
+`pai_msgs::known::WHO_SERVICE`; [bus.md](bus.md), "Private calls"), with
+`PAI_BUS=on` (the product's): the line, as JSON, is the call's body, and
+the answer is the reply's, as on the socket. The socket stays until its
+last caller has moved ([bus.md](bus.md), "Moving from sockets"); then it
+goes.
+
+- **Who may call.** The bus takes a call only from the parts that ask
+  anything here, as the kernel names each call's sender
+  (`who_callers::ASKERS`: `pai-voice.service` as root, `pai-cloud`,
+  `pai-skills` and `pai-bridge` as `lampos`, and root by hand,
+  `pai_bus::Writer::by_hand`, on a login session's cgroup read as the call
+  comes). Anyone else is answered `not allowed` before a byte of the call
+  is read. Each call taken is then held to what its caller may ask, by the
+  table above (`services::who_call`, the same `who_callers::takes` as a
+  socket line), and refused `{"error":"authority"}` otherwise, counted and
+  said as on the socket. A v2 frame is the voice's alone, and `disabled`.
+- **The camera loop answers.** Up to 16 calls a turn (`MOST_WHO_CALLS`),
+  before the socket's four connections, through the same handling: a
+  remembering is answered once its prints are taken, the call kept till
+  then. `{"who":true}` on the bus is answered only while the camera is
+  permitted, as the bus's answer always was.
+- **No answer is given again.** The bus keeps no answer for a retry past
+  the turn that gave it (`Server::forget_kept`): who is known may have
+  changed since. A caller gives each call its own id
+  (`pai_ipc::eyes_who::ask`).
+- **The wait for who is known**, the subscription's form on the bus:
+  `{"known_wait":REV}` (`pai_msgs::known::KNOWN_WAIT`) is answered the
+  known answer with `rev`, the eyes' count of changes and renewals
+  (`KnownNow::revision`), at once when `REV` is not that count (a first
+  wait sends `null`), else at the turn of the loop after any change or
+  renewal, and at the latest a second on (`SUBSCRIBE_HEARTBEAT`). A reader
+  asks again with the `rev` it was given, so it hears each change at the
+  turn of the loop that made it, as a subscriber does. The waits keep the
+  subscribers' shares (`known_now::Waiters`: 5 for the voice, 2 for
+  pai-skills, 1 by hand; past it, `busy`), the skills' cut and the
+  heartbeat; the journal counts waits refused, numbers only.
+  `known_subscribe` is the socket's alone (`not_understood` on the bus),
+  and `known_wait` the bus's alone (`not_understood` on the socket).
+- **Its cost**: a call is a datagram each way and one read of the
+  caller's cgroup (`/proc/<pid>/cgroup`), against a connection, a line
+  and the same read on the socket. The round trip on the Mac: owed below.
+
 ### Held through a miss
 
 `PAI_FACE_KNOWN_HOLD=on` enables the hold and full-frame crop.

@@ -571,6 +571,21 @@ fn remaining(header: &Header, now: &crate::Now<'_>) -> Option<Duration> {
     limit.checked_sub(age).filter(|left| !left.is_zero())
 }
 
+/// Root by hand ([`Writer::by_hand`]), as the kernel names the caller; a
+/// test's named caller, when the test says so.
+fn by_hand(caller: &Caller) -> bool {
+    #[cfg(any(test, feature = "test-seam"))]
+    if caller.unit.as_deref() == Some(TEST_BY_HAND) {
+        return caller.uid == 0;
+    }
+    caller::in_login_session(caller)
+}
+
+/// The unit a test names its caller to stand for root by hand
+/// (`bind_for_test`): a cgroup can't be faked.
+#[cfg(any(test, feature = "test-seam"))]
+pub const TEST_BY_HAND: &str = "test-login-session";
+
 impl Server {
     pub fn bind(
         bus: &Bus,
@@ -689,10 +704,13 @@ impl Server {
         });
         #[cfg(any(test, feature = "test-seam"))]
         let kernel = self.fixture.clone().or(kernel);
-        let allowed = self
-            .allowed
-            .iter()
-            .any(|(unit, uid)| caller::is_unit_as(kernel.as_ref(), *uid, unit));
+        let allowed = self.allowed.iter().any(|(unit, uid)| {
+            if *unit == crate::writers::BY_HAND {
+                kernel.as_ref().is_some_and(by_hand)
+            } else {
+                caller::is_unit_as(kernel.as_ref(), *uid, unit)
+            }
+        });
         let target = if self.done.is_some() {
             let Some((pid, uid)) = identity else {
                 return Ok(None);
@@ -741,7 +759,11 @@ impl Server {
         }
         let key = Key {
             uid: caller.uid,
-            unit: caller.unit.clone().expect("allowed unit"),
+            // Root by hand has no unit; no unit is named so.
+            unit: caller
+                .unit
+                .clone()
+                .unwrap_or_else(|| crate::writers::BY_HAND.to_owned()),
             id: call_id.clone(),
         };
         // Dropping a request loses the handler's outcome. Don't start a
@@ -791,6 +813,14 @@ impl Server {
     pub fn clear_replies(&mut self) {
         self.kept.clear();
         self.pending.clear();
+    }
+
+    /// Drop the saved replies alone: no retry is answered from them, and the
+    /// requests kept for a later reply stay valid. For a read service that
+    /// answers some calls later (a wait for a change), whose answers a retry
+    /// must never repeat once access may have changed.
+    pub fn forget_kept(&mut self) {
+        self.kept.clear();
     }
 
     fn keep(&mut self, key: Key, result: Outcome) {

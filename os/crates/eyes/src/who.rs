@@ -1714,6 +1714,12 @@ pub enum Ask {
     /// [`pai_msgs::known::KNOWN_SUBSCRIBE`]), so a reader hears a change as
     /// soon as the old file showed it.
     KnownSubscribe,
+    /// `{"known_wait":REV}`: the subscription's form on the bus's `eyes/who`
+    /// (#10152; [`pai_msgs::known::KNOWN_WAIT`],
+    /// [`crate::known_now::Waiters`]): [`Self::Known`]'s answer, with the
+    /// eyes' count, once it is not `REV` (`None`, at once) or a heartbeat on.
+    /// Asked on the bus alone: a socket's connection is not kept for it.
+    KnownWait(Option<u64>),
     /// `{"tellable_check":[ids]}`: whether each memory id is still someone
     /// who said yes to being named, answered a yes or no and no name
     /// ([`pai_msgs::known::tellable_ask`], #2562, #10152): in place of the
@@ -1805,6 +1811,16 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
     }) = serde_json::from_slice(line)
     {
         return Some(Ask::KnownSubscribe);
+    }
+    // The wait for who is known on the bus (#10152), after the count the
+    // eyes last gave, or none for the first.
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct KnownWait {
+        known_wait: Option<u64>,
+    }
+    if let Ok(KnownWait { known_wait }) = serde_json::from_slice(line) {
+        return Some(Ask::KnownWait(known_wait));
     }
     // A yes to being named checked (#2562, #10152): ids alone, at least one
     // and no more than the eyes keep people, each the shape the eyes give.
@@ -6492,6 +6508,17 @@ mod tests {
         );
         assert_eq!(ask_of(br#"{"forget":"A","photo":"a.jpg"}"#), None);
         assert_eq!(ask_of(br#"{"list":true}"#), Some(Ask::List));
+        // The bus's wait for who is known (#10152): after a count, or none.
+        assert_eq!(
+            ask_of(br#"{"known_wait":7}"#),
+            Some(Ask::KnownWait(Some(7)))
+        );
+        assert_eq!(
+            ask_of(br#"{"known_wait":null}"#),
+            Some(Ask::KnownWait(None))
+        );
+        assert_eq!(ask_of(br#"{"known_wait":-1}"#), None);
+        assert_eq!(ask_of(br#"{"known_wait":1,"known":true}"#), None);
         assert_eq!(
             ask_of(br#"{"list":true,"waiting":true}"#),
             Some(Ask::ListWaiting)

@@ -1,6 +1,16 @@
-//! Bus peers of the camera permission and private identity sockets.
-use crate::{bus_out, permit::Permit};
-use pai_bus::{Bus, Header, Now, service::Server};
+//! Bus peers of the camera permission and the eyes' who socket: `eyes/permit`,
+//! answered on a thread of its own, and `eyes/who`, bound here and answered
+//! by the camera loop alone, which owns who is known (`main.rs`).
+use crate::{
+    bus_out,
+    permit::Permit,
+    who::Ask,
+    who_callers::{Asker, Refusals},
+};
+use pai_bus::{
+    Bus, Header, Now,
+    service::{Request, Server},
+};
 use serde_json::{Value, json};
 use std::{
     io,
@@ -14,8 +24,18 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
     }
     let bus = Bus::from_environment()?;
     let voice = pai_msgs::CameraPermit::WRITERS;
+    // Every ask of the who socket, from the parts that ask it (#10152): the
+    // camera loop takes each call and holds it to what its caller may ask.
     let identity = who
-        .then(|| Server::bind_private(&bus, "eyes/who", "pai_msgs/EyesWho", bus_out::SOURCE, voice))
+        .then(|| {
+            Server::bind_private(
+                &bus,
+                pai_msgs::known::WHO_SERVICE,
+                pai_msgs::known::WHO_TYPE,
+                bus_out::SOURCE,
+                crate::who_callers::ASKERS,
+            )
+        })
         .transpose()?;
     let mut server = Server::bind(
         &bus,
@@ -70,38 +90,98 @@ fn permission(
     Ok(json!({"accepted":true}))
 }
 
+/// One call taken from the bus's `eyes/who` (#10152), as a connection on the
+/// who socket is taken: answered at once, or handed to the camera loop.
+#[derive(Debug)]
+pub enum WhoCall {
+    /// Answered at once: a v2 frame (the voice's alone, and `disabled`), a
+    /// body longer than a legacy line, a request refused for its caller
+    /// (`authority`), or the socket's kept subscription, which the bus
+    /// answers as a wait instead (`not_understood`).
+    Answer(Request, Value),
+    /// A request its caller may ask, or `None` for a body that is no
+    /// request, with its caller as the check named it, for the loop.
+    Ask(Option<Ask>, Option<Asker>, Request),
+}
+
+/// The longest legacy line (`who::ask_of`): the socket's own bound.
+const MOST_LINE_BYTES: usize = 1024;
+
+/// One call from the bus's `eyes/who`, checked as a who socket line is
+/// (`who_callers`): its caller as the kernel named it for the call (`lampos`'s
+/// uid, `lampos`; root by hand on the evidence of a login session's cgroup,
+/// read now), each request taken only from the parts that ask it, `kit_on`
+/// read only for the bridge. Refusals are counted in `refusals` and the
+/// first for a unit said, unit names and numbers only.
+pub fn who_call(
+    call: Request,
+    lampos: Option<u32>,
+    kit_on: impl FnOnce() -> bool,
+    refusals: &mut Refusals,
+) -> WhoCall {
+    use crate::who_callers::{asker_of, in_login_session, takes};
+    let Ok(line) = serde_json::to_vec(&call.body) else {
+        return WhoCall::Answer(call, json!({"error":"not_understood"}));
+    };
+    let caller = call.caller.clone();
+    // The v2 frames keep their own check, the voice's alone; the eyes give
+    // them `disabled` since the trial was removed.
+    if let Ok(request) = pai_msgs::required_face::decode_request(&line) {
+        use crate::required_face::runtime::unavailable_request;
+        use pai_msgs::required_face::Unavailable;
+        let voice =
+            pai_ipc::caller::is_unit_as(Some(&caller), Some(0), crate::who_callers::VOICE_UNIT);
+        let reply = unavailable_request(
+            &request,
+            if voice {
+                Unavailable::Disabled
+            } else {
+                Unavailable::Authority
+            },
+        );
+        let answer = pai_msgs::required_face::encode_reply(&reply)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_else(|| json!({"error":"not_understood"}));
+        return WhoCall::Answer(call, answer);
+    }
+    if line.len() > MOST_LINE_BYTES {
+        return WhoCall::Answer(call, json!({"error":"not_understood"}));
+    }
+    let ask = crate::who::ask_of(&line);
+    let in_session = in_login_session(&caller);
+    if !takes(
+        asker_of(Some(&caller), lampos, in_session, kit_on),
+        ask.as_ref(),
+    ) {
+        if let Some(said) = refusals.refused(Some(&caller), ask.as_ref()) {
+            eprintln!("{said}");
+        }
+        return WhoCall::Answer(call, json!({"error":"authority"}));
+    }
+    if ask == Some(Ask::KnownSubscribe) {
+        return WhoCall::Answer(call, json!({"error":"not_understood"}));
+    }
+    // Who asks, for how much they are told and whose share a wait takes: the
+    // kit's switch is not read for it (the kit is never told who is known).
+    let asker = asker_of(Some(&caller), lampos, in_session, || false);
+    WhoCall::Ask(ask, asker, call)
+}
+
+/// The match for `{"who":true}` on the bus: only while the camera is
+/// permitted (`permit_holds`), as the bus's answer always was.
+pub fn identity_permitted(
+    known: Option<&(String, f32, Instant)>,
+    permit_holds: bool,
+    fresh: Duration,
+) -> Value {
+    identity(known.filter(|_| permit_holds), fresh)
+}
+
 pub fn identity(known: Option<&(String, f32, Instant)>, fresh: Duration) -> Value {
     match known.filter(|known| known.2.elapsed() < fresh) {
         Some((name, likeness, _)) => json!({"who": name,"likeness":likeness}),
         None => json!({"who":null}),
-    }
-}
-
-/// Only the camera loop owns recognition state. Never wait for a caller here.
-pub fn poll(
-    server: &mut Server,
-    permit: &Permit,
-    known: Option<&(String, f32, Instant)>,
-    fresh: Duration,
-) {
-    respond(server, permit, known, fresh, Duration::ZERO);
-}
-
-fn respond(
-    server: &mut Server,
-    permit: &Permit,
-    known: Option<&(String, f32, Instant)>,
-    fresh: Duration,
-    wait: Duration,
-) {
-    if let Ok(Some(call)) = server.recv(wait) {
-        let answer = if call.body == json!({"who":true}) {
-            Ok(identity(known.filter(|_| permit.holds()), fresh))
-        } else {
-            Err("bad_request".into())
-        };
-        let _ = server.reply(call, answer);
-        server.clear_replies();
     }
 }
 
@@ -221,21 +301,40 @@ mod tests {
         assert!(!permit.wait(Duration::from_millis(30)));
     }
 
+    /// The bus's `eyes/who`: the camera loop's handling of `{"who":true}`,
+    /// only while permitted; each call taken and checked as a socket line.
+    fn answer_who(who: &mut Server, permit: &Permit, known: &(String, f32, Instant)) {
+        let call = who.recv(WAIT).unwrap().unwrap();
+        match who_call(call, None, || false, &mut Refusals::default()) {
+            WhoCall::Ask(Some(Ask::Who), Some(Asker::Voice), call) => {
+                let answer =
+                    identity_permitted(Some(known), permit.holds(), Duration::from_secs(3));
+                who.reply(call, Ok(answer)).unwrap();
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
     #[test]
-    fn only_a_live_permission_returns_the_private_match_even_on_retry() {
+    fn only_a_live_permission_returns_the_private_match() {
         let path = format!("/tmp/eye-svc-{}", std::process::id());
         let bus = Bus::new(&path).unwrap().boot_id(Some("this-boot"));
         let mut who = Server::bind_private_for_test(
             &bus,
-            "eyes/who",
-            "pai_msgs/EyesWho",
+            pai_msgs::known::WHO_SERVICE,
+            pai_msgs::known::WHO_TYPE,
             "eyes",
-            CameraPermit::WRITERS,
+            crate::who_callers::ASKERS,
             voice(),
         )
         .unwrap();
-        let mut client =
-            Client::new_private(&bus, "eyes/who", "pai_msgs/EyesWho", "voice").unwrap();
+        let mut client = Client::new_private(
+            &bus,
+            pai_msgs::known::WHO_SERVICE,
+            pai_msgs::known::WHO_TYPE,
+            "voice",
+        )
+        .unwrap();
         let mut server = Server::bind_for_test(
             &bus,
             "eyes/permit",
@@ -248,7 +347,6 @@ mod tests {
         let mut grants = Client::new(&bus, "eyes/permit", "pai_msgs/EyesPermit", "voice").unwrap();
         let p = Permit::default();
         let known = ("Ada".to_string(), 0.75, Instant::now());
-        let started = Instant::now();
         std::thread::scope(|scope| {
             scope.spawn(|| {
                 for open in [true, false] {
@@ -256,7 +354,7 @@ mod tests {
                     let result = permission(&p, &call.body, &call.header, &bus.now());
                     server.reply(call, result).unwrap();
                     assert_eq!(p.holds(), open);
-                    respond(&mut who, &p, Some(&known), Duration::from_secs(3), WAIT);
+                    answer_who(&mut who, &p, &known);
                 }
             });
             grants.call("open", &json!({"camera":true}), WAIT).unwrap();
@@ -264,22 +362,103 @@ mod tests {
                 client.call("match", &json!({"who":true}), WAIT).unwrap(),
                 json!({"who":"Ada","likeness":0.75})
             );
-            let first = started.elapsed();
-            let repeated = Instant::now();
             grants
                 .call("close", &json!({"allowed":false,"close_receipt":7}), WAIT)
                 .unwrap();
             assert_eq!(
-                client.call("match", &json!({"who":true}), WAIT).unwrap(),
+                client.call("match-2", &json!({"who":true}), WAIT).unwrap(),
                 json!({"who":null})
-            );
-            eprintln!(
-                "permit and private lookup: first {first:?}, repeat {:?}",
-                repeated.elapsed()
             );
         });
         assert_eq!(p.receipts_asked(), vec![7]);
         drop((who, client, server, grants));
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    /// #10152: each call is held to what its caller may ask, as a line on
+    /// the socket is; the kept subscription is the socket's alone; a v2 frame
+    /// is the voice's, and `disabled`.
+    #[test]
+    fn each_call_is_taken_only_from_the_part_that_asks_it() {
+        let path = format!("/tmp/eye-who-{}", std::process::id());
+        let caller = |unit: &str, uid| Caller {
+            uid,
+            pid: 1,
+            unit: Some(unit.into()),
+        };
+        // A Mac has no `lampos`: the parts' uid stands at root's here.
+        let lampos = Some(0);
+        let cases: Vec<(Caller, Value, &str)> = vec![
+            (voice(), json!({"forget":"Ada"}), "ask"),
+            (
+                caller("pai-skills.service", 0),
+                json!({"forget":"Ada"}),
+                "authority",
+            ),
+            (
+                caller("pai-skills.service", 0),
+                json!({"known_wait":null}),
+                "ask",
+            ),
+            (
+                caller("pai-cloud.service", 0),
+                json!({"known_wait":null}),
+                "authority",
+            ),
+            (
+                caller("pai-cloud.service", 0),
+                json!({"tellable_check":["p-0123456789abcdef"]}),
+                "ask",
+            ),
+            (voice(), json!({"known_subscribe":true}), "not_understood"),
+            (
+                voice(),
+                json!({"remember":"x".repeat(1100)}),
+                "not_understood",
+            ),
+        ];
+        for (case, (who_asks, body, outcome)) in cases.into_iter().enumerate() {
+            // A bus of its own for each case's server.
+            let bus = Bus::new(format!("{path}/{case}")).unwrap();
+            let mut who = Server::bind_private_for_test(
+                &bus,
+                pai_msgs::known::WHO_SERVICE,
+                pai_msgs::known::WHO_TYPE,
+                "eyes",
+                &[pai_bus::Writer::new(
+                    who_asks.unit.clone().unwrap().leak(),
+                    "root",
+                )],
+                who_asks.clone(),
+            )
+            .unwrap();
+            let mut client = Client::new_private(
+                &bus,
+                pai_msgs::known::WHO_SERVICE,
+                pai_msgs::known::WHO_TYPE,
+                "voice",
+            )
+            .unwrap();
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let call = who.recv(WAIT).unwrap().unwrap();
+                    match (
+                        who_call(call, lampos, || false, &mut Refusals::default()),
+                        outcome,
+                    ) {
+                        (WhoCall::Ask(Some(_), Some(_), call), "ask") => {
+                            who.reply(call, Ok(json!({"taken":true}))).unwrap()
+                        }
+                        (WhoCall::Answer(call, answer), _) => {
+                            assert_eq!(answer["error"], outcome, "{body}");
+                            who.reply(call, Ok(answer)).unwrap()
+                        }
+                        (other, _) => panic!("{other:?} for {body}"),
+                    }
+                });
+                let _ = client.call("one", &body, WAIT).unwrap();
+            });
+        }
         std::fs::remove_dir_all(path).unwrap();
     }
 }

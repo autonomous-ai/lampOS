@@ -264,6 +264,7 @@ impl KnownNow {
             age_ms: self.record.as_ref().map(|record| age_ms(record.at)),
             changed_us: self.changed_us,
             names_rev: self.names_rev,
+            rev: None,
         }
     }
 }
@@ -376,6 +377,142 @@ impl<W: std::io::Write> Subscribers<W> {
     }
 }
 
+/// One wait for who is known on the bus ([`pai_msgs::known::KNOWN_WAIT`]):
+/// its call, kept until it is answered, whose it is, the count it was last
+/// given, and since when it waits.
+#[derive(Debug)]
+struct Waiter<R> {
+    call: R,
+    of: Of,
+    after: Option<u64>,
+    since: Instant,
+}
+
+/// The waits for who is known on the eyes' bus service (`eyes/who`,
+/// `{"known_wait":REV}`, #10152): the subscription's form there. A reader
+/// keeps one call waiting and asks again as each is answered, so it hears
+/// each change at the turn of the eyes' loop that made it, as a subscriber
+/// did. At most [`MOST_SUBSCRIBERS`], each caller within its own share
+/// ([`Of::most`]): a caller past it is given its call back, to be answered
+/// busy. A wait is answered at once when the count it names is not the
+/// eyes' own ([`KnownNow::revision`]; a first wait names none), at the
+/// loop's next turn after any change or renewal, and at the latest a
+/// [`SUBSCRIBE_HEARTBEAT`] after it came. Answering is the caller's
+/// (`answer`): a call whose caller is gone is the bus's to drop.
+#[derive(Debug)]
+pub struct Waiters<R> {
+    waiting: Vec<Waiter<R>>,
+    refused: u64,
+}
+
+impl<R> Default for Waiters<R> {
+    fn default() -> Self {
+        Self {
+            waiting: Vec::new(),
+            refused: 0,
+        }
+    }
+}
+
+impl<R> Waiters<R> {
+    /// A wait `of` a caller after the count `after`: answered at once when
+    /// that is not the eyes' count, else kept; given back when that
+    /// caller's share is taken (to be answered busy).
+    pub fn add(
+        &mut self,
+        call: R,
+        of: Of,
+        after: Option<u64>,
+        known: &KnownNow,
+        now: Instant,
+        answer: &mut impl FnMut(R, KnownAnswer),
+    ) -> Result<(), R> {
+        if after != Some(known.revision()) {
+            answer(call, waited(of, known, now));
+            return Ok(());
+        }
+        if self.of(of) >= of.most() {
+            self.refused += 1;
+            return Err(call);
+        }
+        self.waiting.push(Waiter {
+            call,
+            of,
+            after,
+            since: now,
+        });
+        Ok(())
+    }
+
+    /// One turn of the eyes' loop: each wait answered whose count is not the
+    /// eyes' own now, or that has waited a heartbeat.
+    pub fn turn(
+        &mut self,
+        known: &KnownNow,
+        now: Instant,
+        answer: &mut impl FnMut(R, KnownAnswer),
+    ) {
+        let revision = known.revision();
+        let mut kept = Vec::with_capacity(self.waiting.len());
+        for waiter in std::mem::take(&mut self.waiting) {
+            if waiter.after != Some(revision)
+                || now.saturating_duration_since(waiter.since) >= SUBSCRIBE_HEARTBEAT
+            {
+                answer(waiter.call, waited(waiter.of, known, now));
+            } else {
+                kept.push(waiter);
+            }
+        }
+        self.waiting = kept;
+    }
+
+    /// Every wait answered now, whatever its count: before the bus's kept
+    /// calls are let go.
+    pub fn answer_all(
+        &mut self,
+        known: &KnownNow,
+        now: Instant,
+        answer: &mut impl FnMut(R, KnownAnswer),
+    ) {
+        for waiter in std::mem::take(&mut self.waiting) {
+            answer(waiter.call, waited(waiter.of, known, now));
+        }
+    }
+
+    /// How many wait now.
+    pub fn len(&self) -> usize {
+        self.waiting.len()
+    }
+
+    /// Whether none does.
+    pub fn is_empty(&self) -> bool {
+        self.waiting.is_empty()
+    }
+
+    /// How many of `of` wait now.
+    pub fn of(&self, of: Of) -> usize {
+        self.waiting.iter().filter(|waiter| waiter.of == of).count()
+    }
+
+    /// Refused (no room) since the eyes started.
+    pub fn refused(&self) -> u64 {
+        self.refused
+    }
+}
+
+/// A wait's answer: the answer as `of` is told it, with the eyes' count.
+fn waited(of: Of, known: &KnownNow, now: Instant) -> KnownAnswer {
+    let answer = KnownAnswer {
+        rev: Some(known.revision()),
+        ..known.answer(now)
+    };
+    if of.in_full() {
+        answer
+    } else {
+        answer.for_skills()
+    }
+}
+
 /// One answer line to `subscriber`, whole or not at all: false when it
 /// can't be written whole at once.
 fn send<W: std::io::Write>(subscriber: &mut Subscriber<W>, known: &KnownNow, now: Instant) -> bool {
@@ -396,6 +533,107 @@ fn send<W: std::io::Write>(subscriber: &mut Subscriber<W>, known: &KnownNow, now
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// The bus's waits (#10152): answered at once for a count not the eyes'
+    /// own, kept for their own, answered at the turn after a change or a
+    /// heartbeat on, each caller within its share, the skills told their cut.
+    #[test]
+    fn a_wait_is_answered_at_a_change_or_a_heartbeat_and_kept_within_its_share() {
+        let mut known = KnownNow::default();
+        let mut waiters = Waiters::default();
+        let start = Instant::now();
+        let mut answered: Vec<(u32, KnownAnswer)> = Vec::new();
+        // A first wait names no count: answered at once, with the count.
+        waiters
+            .add(1, Of::Voice, None, &known, start, &mut |call, said| {
+                answered.push((call, said))
+            })
+            .unwrap();
+        let rev = answered[0].1.rev;
+        assert_eq!(rev, Some(known.revision()));
+        // A wait on the eyes' own count is kept.
+        for call in 2..7 {
+            waiters
+                .add(call, Of::Voice, rev, &known, start, &mut |call, said| {
+                    answered.push((call, said))
+                })
+                .unwrap();
+        }
+        assert_eq!(waiters.len(), 5);
+        // Past the voice's share: given back, to be answered busy.
+        assert_eq!(
+            waiters.add(7, Of::Voice, rev, &known, start, &mut |call, said| answered
+                .push((call, said))),
+            Err(7)
+        );
+        assert_eq!(waiters.refused(), 1);
+        waiters
+            .add(8, Of::Skills, rev, &known, start, &mut |call, said| {
+                answered.push((call, said))
+            })
+            .unwrap();
+        // No change, no heartbeat: nothing.
+        waiters.turn(
+            &known,
+            start + Duration::from_millis(500),
+            &mut |call, said| answered.push((call, said)),
+        );
+        assert_eq!(answered.len(), 1);
+        // A change: every wait answered at the turn, the skills their cut.
+        known.keep(Some("Ada"), Some("p1"), Some("f1"));
+        waiters.turn(
+            &known,
+            start + Duration::from_millis(600),
+            &mut |call, said| answered.push((call, said)),
+        );
+        assert_eq!(answered.len(), 7);
+        assert!(waiters.is_empty());
+        let (_, skills) = answered.iter().find(|(call, _)| *call == 8).unwrap();
+        assert_eq!(skills.name.as_deref(), Some("Ada"));
+        assert_eq!(skills.face, None);
+        assert_eq!(skills.rev, Some(known.revision()));
+        let (_, voice) = answered.iter().find(|(call, _)| *call == 2).unwrap();
+        assert_eq!(voice.face.as_deref(), Some("f1"));
+        // A wait on the new count waits a heartbeat at most.
+        let rev = Some(known.revision());
+        let at = start + Duration::from_secs(2);
+        waiters
+            .add(9, Of::ByHand, rev, &known, at, &mut |call, said| {
+                answered.push((call, said))
+            })
+            .unwrap();
+        waiters.turn(
+            &known,
+            at + Duration::from_millis(999),
+            &mut |call, said| answered.push((call, said)),
+        );
+        assert_eq!(answered.len(), 7);
+        waiters.turn(&known, at + SUBSCRIBE_HEARTBEAT, &mut |call, said| {
+            answered.push((call, said))
+        });
+        assert_eq!(answered.len(), 8);
+        // A count the eyes no longer have (a restart): answered at once.
+        waiters
+            .add(
+                10,
+                Of::Voice,
+                Some(u64::MAX),
+                &known,
+                at,
+                &mut |call, said| answered.push((call, said)),
+            )
+            .unwrap();
+        assert_eq!(answered.len(), 9);
+        // All answered before the bus lets its kept calls go.
+        waiters
+            .add(11, Of::Voice, rev, &known, at, &mut |call, said| {
+                answered.push((call, said))
+            })
+            .unwrap();
+        waiters.answer_all(&known, at, &mut |call, said| answered.push((call, said)));
+        assert_eq!(answered.len(), 10);
+        assert!(waiters.is_empty());
+    }
 
     /// A match, its renewal, a let-go: the name and face together, aged
     /// from their last write; the held mark and an unsure hold end with a

@@ -68,6 +68,20 @@ pub const SKILLS_UNIT: &str = "pai-skills.service";
 /// The developer kit's bridge (`deploy/product/pai-bridge.service`), run
 /// as `pai`.
 pub const KIT_UNIT: &str = "pai-bridge.service";
+/// The callers the bus's `eyes/who` takes a call from at all, as the
+/// kernel names each (#10152; `pai_bus::service`): the parts that ask
+/// anything here, and root by hand (`Writer::by_hand`). Anyone else's call
+/// is answered `not allowed` by the bus before a byte of it is read; each
+/// call taken is then held to what its caller may ask ([`takes`]), as a
+/// line on the socket is.
+pub const ASKERS: &[pai_bus::Writer] = &[
+    pai_bus::Writer::new(VOICE_UNIT, "root"),
+    pai_bus::Writer::new(CLOUD_UNIT, "pai"),
+    pai_bus::Writer::new(SKILLS_UNIT, "pai"),
+    pai_bus::Writer::new(KIT_UNIT, "pai"),
+    pai_bus::Writer::by_hand(),
+];
+
 /// Units whose refusals are counted, and said, each on its own; past this
 /// many the rest are counted together, so no caller can grow the count.
 pub const MOST_UNITS: usize = 16;
@@ -114,71 +128,10 @@ pub fn asker_of(
     }
 }
 
-/// Whether `/proc/<pid>/cgroup`'s text puts the process in a login
-/// session, and nothing else: its unified line (`0::…`), or systemd's on a
-/// hybrid hierarchy (`…:name=systemd:…`), is exactly
-/// `/user.slice/user-N.slice/session-M.scope`, as `pam_systemd` places an
-/// ssh login and what it runs (`sudo` included). A system unit, a scope
-/// under `system.slice` (`systemd-run --scope`, `docker-*.scope`),
-/// `init.scope`, a user's own manager (`user@N.service`) and anything under
-/// a session scope are not one.
-pub fn login_session(cgroup: &str) -> bool {
-    let numbered = |part: &str, before: &str, after: &str| {
-        part.strip_prefix(before)
-            .and_then(|rest| rest.strip_suffix(after))
-            .is_some_and(|middle| !middle.is_empty() && middle.bytes().all(|b| b.is_ascii_digit()))
-    };
-    cgroup
-        .lines()
-        .find_map(|line| {
-            let mut fields = line.splitn(3, ':');
-            let (Some(_), Some(controllers), Some(path)) =
-                (fields.next(), fields.next(), fields.next())
-            else {
-                return None;
-            };
-            (controllers.is_empty() || controllers == "name=systemd").then_some(path)
-        })
-        .is_some_and(|path| {
-            let parts: Vec<&str> = path.split('/').collect();
-            matches!(
-                parts.as_slice(),
-                ["", "user.slice", user, session]
-                    if numbered(user, "user-", ".slice")
-                        && session
-                            .strip_prefix("session-")
-                            .and_then(|rest| rest.strip_suffix(".scope"))
-                            .is_some_and(|id| {
-                                !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())
-                            })
-            )
-        })
-}
-
-/// Whether `caller` is root in no system service whose cgroup, read now
-/// (at once when it connects), is a login session's ([`login_session`]).
-/// A cgroup that can't be read (the connector already gone, its pid in
-/// another namespace) is no evidence: false. Off Linux, always false.
-pub fn in_login_session(caller: &Caller) -> bool {
-    caller.uid == 0
-        && caller.unit.is_none()
-        && cgroup_of(caller.pid).is_some_and(|cgroup| login_session(&cgroup))
-}
-
-/// `/proc/<pid>/cgroup`'s text, if it can be read (Linux only).
-fn cgroup_of(pid: u32) -> Option<String> {
-    #[cfg(target_os = "linux")]
-    {
-        (pid != 0)
-            .then(|| std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok())
-            .flatten()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = pid;
-        None
-    }
-}
+/// Whether a cgroup's text is a login session's, and whether a caller is
+/// root in one, read now: the bus's own check (`pai_bus::caller`), which
+/// takes root by hand as an asker of a service (`Writer::by_hand`).
+pub use pai_ipc::caller::{in_login_session, login_session};
 
 /// Whether `asker` may ask `ask`: each request from the parts that ask it
 /// on a product lamp, and root by hand any. Every request is named here, so
@@ -204,7 +157,7 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         Ask::Who => &[Voice, Kit],
         // The one known at the lamp (#10152): the voice's, in full; the
         // skills', the name and id alone ([`known_in_full`]).
-        Ask::Known | Ask::KnownSubscribe => &[Voice, Skills],
+        Ask::Known | Ask::KnownSubscribe | Ask::KnownWait(_) => &[Voice, Skills],
         // A yes to being named, checked as a named text (from an older
         // sender) goes to the broker: the cloud's alone (#2562, #10152).
         Ask::TellableCheck(_) => &[Cloud],
@@ -248,6 +201,7 @@ pub fn kind(ask: Option<&Ask>) -> &'static str {
         Some(Ask::Who) => "who",
         Some(Ask::Known) => "known",
         Some(Ask::KnownSubscribe) => "known subscribe",
+        Some(Ask::KnownWait(_)) => "known wait",
         Some(Ask::TellableCheck(_)) => "tellable check",
     }
 }

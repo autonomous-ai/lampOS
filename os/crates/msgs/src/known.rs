@@ -41,6 +41,29 @@ pub const KNOWN_ASK: &str = r#"{"known":true}"#;
 /// [`KNOWN_ASK`], answered to each as that ask is.
 pub const KNOWN_SUBSCRIBE: &str = r#"{"known_subscribe":true}"#;
 
+/// The eyes' who service on the bus (`eyes/who`, a private service,
+/// `docs/eyes.md` "Who may ask"; #10152): each who socket line is a call's
+/// body there, answered as on the socket, from the callers the eyes take
+/// each from, as the kernel names them.
+pub const WHO_SERVICE: &str = "eyes/who";
+/// [`WHO_SERVICE`]'s type stem: `pai_msgs/EyesWhoRequest` and `...Reply`.
+pub const WHO_TYPE: &str = "pai_msgs/EyesWho";
+
+/// The wait for who is known on [`WHO_SERVICE`], the subscription's form on
+/// the bus: `{"known_wait":REV}` is answered [`KnownAnswer`] with its
+/// [`KnownAnswer::rev`] as soon as the eyes' count of changes and renewals is
+/// not `REV` (at once for `null`, or a count the eyes no longer have), and
+/// otherwise at the next [`SUBSCRIBE_HEARTBEAT`]. A reader asks again with
+/// the count it was given, so it hears each change at the turn of the eyes'
+/// loop that made it, as a subscription did. Taken from the callers that may
+/// subscribe, each within its share.
+pub const KNOWN_WAIT: &str = "known_wait";
+
+/// The body of a [`KNOWN_WAIT`] call after `rev` (`None`: the first).
+pub fn known_wait(rev: Option<u64>) -> serde_json::Value {
+    serde_json::json!({ KNOWN_WAIT: rev })
+}
+
 /// The longest the eyes leave a subscriber without an answer: the same
 /// answer again, aged, when nothing changed, so a reader tells eyes that
 /// are there from eyes that stopped.
@@ -105,6 +128,10 @@ pub struct KnownAnswer {
     /// a change of who said yes, never the names themselves. Every answer
     /// has it, so an error line is never read as nobody known.
     pub names_rev: u64,
+    /// The eyes' count of changes and renewals of who is known as they
+    /// answered a [`KNOWN_WAIT`], for the next wait; none on any other ask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev: Option<u64>,
 }
 
 /// [`KnownAnswer::unsure`]: the one held unsure, and how long ago the hold
@@ -136,6 +163,7 @@ impl KnownAnswer {
             id: self.id,
             age_ms: self.age_ms,
             names_rev: self.names_rev,
+            rev: self.rev,
             ..Self::default()
         }
     }
