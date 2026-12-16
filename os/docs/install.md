@@ -3460,7 +3460,12 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      round on its own. With no switch to turn off, a round takes it out
      (the same one-shot removal) only when OpenClaw is off for that `serve`,
      which happens only with no Harness: `LAMP_HARNESS_AT_ONBOARDING` off
-     (`main.rs`). With it on (the product default), nothing takes it out, and a
+     (`main.rs`: Harness is `on = acts && wanted.on`, OpenClaw needs it, and
+     every tap engine needs OpenClaw). That round takes out EVERY tap engine
+     there, Codex, Claude Code and Gemini CLI alike, switch or no switch,
+     and once none is left, `lamp-skill-start-dir.service` and its wants
+     link (`tap_install::after_round_off`); this is the product's design,
+     not Gemini's alone. With it on (the product default), nothing takes Gemini CLI out, and a
      factory reset keeps its program (`npm/`) and settings (`setup.md`). An
      uninstall from the app needs a new `engines.uninstall` (#9648), not
      built here. Its ROW
@@ -3495,11 +3500,18 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `x-goog-api-key` against that token as Codex's and Claude Code's check
      their bearer; `GOOGLE_API_KEY`, `GOOGLE_CLOUD_PROJECT` and
      `GOOGLE_GENAI_USE_VERTEXAI` are unset. With no token the namespace
-     fails (`no forwarder token`), as theirs. Its system settings,
-     `home/settings.json` (root's, written from the script's own text into
-     the fresh home and bound read-only, named by
-     `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, which wins over anything in the
-     home), select the API-key sign-in (`security.auth.selectedType`
+     fails (`no forwarder token`), as theirs. Its settings are its user
+     settings, `home/.gemini/settings.json` (root's text, written from the
+     script into the fresh home, its `.gemini` made first, and bound
+     read-only; Gemini CLI makes the rest of `.gemini` as it runs). Not
+     system settings (`GEMINI_CLI_SYSTEM_SETTINGS_PATH`): Gemini CLI 0.73.0
+     skips a system settings file not owned by uid 0
+     (`core/src/utils/security.ts`), and inside the namespace's user
+     namespace root's file is not, so the sign-in was lost, the auth type
+     fell to the gateway one `GOOGLE_GEMINI_BASE_URL` implies, which its
+     `validateAuthMethod` (`cli/src/config/auth.ts`) has no case for, and
+     `gemini -p` exited 41 before any request (#10685's ROW on Finn). They
+     select the API-key sign-in (`security.auth.selectedType`
      `gemini-api-key`), set `model.compressionThreshold` to 0.1, and turn
      off auto-update and its notice, usage statistics and telemetry;
      `GEMINI_TELEMETRY_ENABLED=false` too. Why 0.1: Gemini CLI takes the

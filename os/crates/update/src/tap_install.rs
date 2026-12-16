@@ -175,8 +175,8 @@ pub struct Engine {
     /// The instruction file the engine reads from its fresh home.
     pub guidance: &'static str,
     /// Files root writes for the agent, 0644, checked by [`present`]: its
-    /// config (Codex's `config.toml`, Gemini CLI's system settings), with
-    /// no key in it.
+    /// config (Codex's `config.toml`, Gemini CLI's `.gemini/settings.json`,
+    /// its folder made when not there), with no key in it.
     pub config: &'static [(&'static str, &'static str)],
     /// Files the namespace writes fresh into each run's home (a new tmpfs),
     /// left writable: what the agent changes itself as it runs (Claude
@@ -445,16 +445,23 @@ pub const ROBOT_POINTER: &str = "Read /etc/lampOS/robot.toml for this robot’s 
 
 /// The lines that make [`Engine::home`] fresh for each run: a tmpfs over
 /// it (the agent's, as the namespace's root is `lampos`), then each of
-/// [`Engine::config`] written from this script's text and bound read-only
-/// over itself (the agent, in its nested user namespace, can neither
-/// remount nor replace it), then each of [`Engine::seeds`], left for the
-/// agent to write. Nothing the agent wrote in a run is there the next.
+/// [`Engine::config`] written from this script's text (its folder made
+/// first when that is not the home itself: Gemini CLI's `.gemini`) and
+/// bound read-only over itself (the agent, in its nested user namespace,
+/// can neither remount nor replace it), then each of [`Engine::seeds`],
+/// left for the agent to write. Nothing the agent wrote in a run is there
+/// the next.
 pub fn fresh_home_lines(engine: &Engine) -> String {
     let home = engine.home;
     let mut lines = format!(
         "mount -t tmpfs -o size=256m,mode=0700,nosuid,nodev none {home} || fail \"no fresh {home}\"\n"
     );
     for (path, text) in engine.config {
+        if let Some((dir, _)) = path.rsplit_once('/')
+            && dir != home
+        {
+            lines += &format!("mkdir -p {dir} || fail \"no {dir}\"\n");
+        }
         lines += &format!(
             "cat > {path} <<'{TEXT_END}' || fail \"no {path}\"\n{text}{TEXT_END}\n\
              mount --bind {path} {path} && ro {path} || fail \"{path} not read-only\"\n"
@@ -1159,6 +1166,18 @@ fn write_own(
     owner: Option<Ids>,
 ) -> io::Result<()> {
     let (dirs, leaf) = parts(engine, path)?;
+    // A folder of the path not there yet (Gemini CLI's `home/.gemini`) is
+    // made, root's, 0755, by descriptor: a link there is never followed.
+    for at in 1..dirs.len() {
+        match rustix::fs::mkdirat(
+            open_own(root, engine, &dirs[..at])?,
+            dirs[at],
+            Mode::from_raw_mode(0o755),
+        ) {
+            Err(rustix::io::Errno::EXIST) | Ok(()) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
     let dir = open_own(root, engine, &dirs)?;
     let beside = format!(".{leaf}.lamp-update");
     let _ = rustix::fs::unlinkat(&dir, beside.as_str(), rustix::fs::AtFlags::empty());

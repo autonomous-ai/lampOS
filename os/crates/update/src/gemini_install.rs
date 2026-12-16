@@ -18,10 +18,13 @@
 //! `GEMINI_API_KEY` ([`crate::tap_install::Engine::token_env`]), and
 //! [`RUN_LINES`] points it at the forwarder (`GOOGLE_GEMINI_BASE_URL`),
 //! which checks `x-goog-api-key` against that token. Its settings
-//! ([`CONFIG_TEXT`]) are the system settings
-//! (`GEMINI_CLI_SYSTEM_SETTINGS_PATH`), which win over anything in its
-//! home: API-key sign-in, compression at 10% of the context, auto-update,
-//! its notice, usage statistics and telemetry off.
+//! ([`CONFIG_TEXT`]) are its user settings, `~/.gemini/settings.json` in
+//! its fresh home, root's text bound read-only: API-key sign-in,
+//! compression at 10% of the context, auto-update, its notice, usage
+//! statistics and telemetry off. Not system settings: Gemini CLI skips a
+//! system settings file not owned by uid 0, and in the namespace's user
+//! namespace root's file is not (0.73.0's `core/src/utils/security.ts`),
+//! so the sign-in was lost and `gemini -p` exited 41 (#10685's ROW).
 use crate::{
     hermes_install::Turn,
     tap_install::{self, Engine, Pin},
@@ -43,8 +46,10 @@ pub const PREFIX: &str = "/var/lib/lampos-gemini/npm";
 pub const WORK: &str = "/var/lib/lampos-gemini/work";
 /// Its `HOME` (Gemini CLI's own `.gemini` folder made in it each run).
 pub const HOME: &str = "/var/lib/lampos-gemini/home";
-/// Its system settings, root's, 0644.
-pub const CONFIG: &str = "/var/lib/lampos-gemini/home/settings.json";
+/// Gemini CLI's own folder in [`HOME`], where it reads its user settings.
+pub const SETTINGS_DIR: &str = "/var/lib/lampos-gemini/home/.gemini";
+/// Its user settings, in [`SETTINGS_DIR`], root's, 0644.
+pub const CONFIG: &str = "/var/lib/lampos-gemini/home/.gemini/settings.json";
 /// The `gemini` Harness finds on `lampos`'s login `PATH`.
 pub const WRAPPER: &str = "/usr/local/bin/gemini";
 /// The npm project.
@@ -55,7 +60,7 @@ pub const LOCKFILE: &str = include_str!("../gemini/package-lock.json");
 pub const LOCKFILE_SHA256: &str =
     "ba90aad9cad5dfa6a6bc667bd55ded0e01a24508d6eb8f471d5992bfee00dbfb";
 
-/// [`CONFIG`]: Gemini CLI's system settings, with no key in them. The
+/// [`CONFIG`]: Gemini CLI's user settings, with no key in them. The
 /// API-key sign-in (`security.auth.selectedType`), so the forwarder's
 /// token in `GEMINI_API_KEY` is used and no Google login is asked for; and
 /// `model.compressionThreshold` 0.1: Gemini CLI takes the model for a
@@ -88,9 +93,10 @@ unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET
 exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/gemini-ns "$@"
 "#;
 /// What [`NS`] runs Gemini CLI with: the lamp's forwarder as its API
-/// (#10688), [`CONFIG`] as its system settings, telemetry off, and
-/// OpenClaw's Node first on `PATH`; no other Google key or project.
-pub const RUN_LINES: &str = "export GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:7741/v1/deepseek GEMINI_CLI_SYSTEM_SETTINGS_PATH=/var/lib/lampos-gemini/home/settings.json GEMINI_TELEMETRY_ENABLED=false PATH=/var/lib/lampos-openclaw/node/bin:$PATH\nunset GOOGLE_API_KEY GOOGLE_CLOUD_PROJECT GOOGLE_GENAI_USE_VERTEXAI\n";
+/// (#10688), telemetry off, and OpenClaw's Node first on `PATH`; no
+/// other Google key or project. [`CONFIG`] is read from its home, so no
+/// `GEMINI_CLI_SYSTEM_SETTINGS_PATH`.
+pub const RUN_LINES: &str = "export GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:7741/v1/deepseek GEMINI_TELEMETRY_ENABLED=false PATH=/var/lib/lampos-openclaw/node/bin:$PATH\nunset GOOGLE_API_KEY GOOGLE_CLOUD_PROJECT GOOGLE_GENAI_USE_VERTEXAI\n";
 /// Gemini CLI's program, run by [`NS`].
 pub const PROGRAM: &str = "/var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-gemini/npm/node_modules/@google/gemini-cli/bundle/gemini.js";
 

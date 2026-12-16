@@ -550,8 +550,8 @@ pub struct AgentFolder {
 ///   `claude_install::WORK`: each spoken turn's folder, #9671) kept,
 ///   emptied;
 /// - Gemini CLI's folder (`gemini_install::PLACE`, #10676), as theirs:
-///   `npm` and `home` kept, `home` only with its system settings
-///   `settings.json` written again as the install's text (no sign-in is
+///   `npm` and `home` kept, `home` only with its settings
+///   `.gemini/settings.json` written again as the install's text (no sign-in is
 ///   kept there: Gemini CLI signs in with the forwarder token its
 ///   namespace gives it, #10688, its home a fresh tmpfs each run; anything
 ///   else goes), `work` kept, emptied.
@@ -561,7 +561,7 @@ pub struct AgentFolder {
 /// whole: it holds the old Hermes's sessions, memories and keys; so is the
 /// one a pin bump cut off before its rename left staged
 /// (`hermes_install::STAGE`), with the person's state carried into it.
-pub const AGENT_FOLDERS: [AgentFolder; 14] = [
+pub const AGENT_FOLDERS: [AgentFolder; 15] = [
     AgentFolder {
         folder: "/var/lib/lampos-hermes",
         keep: &[".hermes", ".local", ".bashrc", ".profile"],
@@ -655,6 +655,11 @@ pub const AGENT_FOLDERS: [AgentFolder; 14] = [
     },
     AgentFolder {
         folder: "/var/lib/lampos-gemini/home",
+        keep: &[".gemini"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: pai_update::gemini_install::SETTINGS_DIR,
         keep: &["settings.json"],
         empty: &[],
     },
@@ -1001,9 +1006,11 @@ fn walk_agents(
         (pai_update::claude_install::HOME, ".claude.json", |_| {
             Some(pai_update::claude_install::SEED_TEXT.as_bytes().to_vec())
         }),
-        (pai_update::gemini_install::HOME, "settings.json", |_| {
-            Some(pai_update::gemini_install::CONFIG_TEXT.as_bytes().to_vec())
-        }),
+        (
+            pai_update::gemini_install::SETTINGS_DIR,
+            "settings.json",
+            |_| Some(pai_update::gemini_install::CONFIG_TEXT.as_bytes().to_vec()),
+        ),
     ] {
         removed += usize::from(kept.cut(
             folder,
