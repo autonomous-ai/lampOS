@@ -152,7 +152,7 @@ fn boot_rules_reverse_without_overwriting_an_edit() {
 }
 
 // The oldest reported team image predates robot files. These pins are
-// guest-only, generated from lampOS/deploy/product at the release tag.
+// guest-only, generated from the product unit directory at the release tag.
 // Never let one version's entry substitute for another version's entry.
 const COMMIT_20631: &str = "0165f4d7ba5a385e6582b792173b54db8311be68";
 const UPDATER_20631: &str = "c16c8a6c53f46760b440f232187a0b7b93ffc021f34c555f8c967789c5c0d210";
