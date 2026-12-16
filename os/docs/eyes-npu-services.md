@@ -5,14 +5,18 @@ unit and user allowed to call, and the JSON body inside a service request.
 
 | Service | Stem | Caller | Body |
 |---|---|---|---|
-| eyes/who | EyesWho | pai-voice.service as root; pai-cloud, pai-skills and pai-bridge as lampos; root by hand | any who socket line, each from the parts that ask it, and `{"known_wait":REV}` |
+| eyes/who | EyesWho | pai-voice.service as root; pai-cloud, pai-skills and pai-bridge as lampos; root by hand | any who socket line, each from the parts that ask it |
+| eyes/known | EyesKnown | pai-voice.service as root; pai-skills as lampos; root by hand | `{"known_wait":REV}` alone |
 | eyes/permit | EyesPermit | pai-voice.service as root | `{"camera":true}`, `{"camera":false}` or `{"allowed":false,"close_receipt":7}` |
 | npu/app | NpuApp | pai-control.service as pai | `{"op":"status"}`, `{"op":"pose","client":"app"}` with the JPEG attached, or `{"op":"pose","client":"app","image":REF}` |
 | npu/faces | NpuFaces | pai-eyes.service as pai | `{"op":"faces","image":REF}` |
 
 With the eyes bus enabled, the private who service runs when the identity
 socket does, and answers every ask the socket does, each taken only from
-the parts that ask it (eyes.md, "Who is asked on the bus"). A directed reply
+the parts that ask it (eyes.md, "Who is asked on the bus"); the waits for
+who is known have their own service, eyes/known, so a part's asks never
+queue behind its wait, and a reader learns the eyes stopped only at a
+wait's 1.5 second bound. A directed reply
 to `{"who":true}` gives who and likeness for a match under three seconds old
 while permitted, otherwise `{"who":null}`. The public receipt carries no
 identity.

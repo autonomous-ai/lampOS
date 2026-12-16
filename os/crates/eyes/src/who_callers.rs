@@ -82,6 +82,15 @@ pub const ASKERS: &[pai_bus::Writer] = &[
     pai_bus::Writer::by_hand(),
 ];
 
+/// The callers the bus's `eyes/known` takes a call from at all: the parts
+/// that wait for who is known (the voice and pai-skills), and root by
+/// hand. Each call is then held to what its caller may ask ([`takes`]).
+pub const KNOWN_ASKERS: &[pai_bus::Writer] = &[
+    pai_bus::Writer::new(VOICE_UNIT, "root"),
+    pai_bus::Writer::new(SKILLS_UNIT, "pai"),
+    pai_bus::Writer::by_hand(),
+];
+
 /// Units whose refusals are counted, and said, each on its own; past this
 /// many the rest are counted together, so no caller can grow the count.
 pub const MOST_UNITS: usize = 16;

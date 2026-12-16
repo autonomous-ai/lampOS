@@ -2161,12 +2161,17 @@ goes.
   the turn that gave it (`Server::forget_kept`): who is known may have
   changed since. A caller gives each call its own id
   (`pai_ipc::eyes_who::ask`). The bus names a private caller's reply socket
-  by its process, so a process keeps one client for the service, shared by
-  its threads one call at a time: a thread waits its turn within its own
-  bound (a wait that is out holds the turn up to its answer, at most a
-  second while the eyes run).
-- **The wait for who is known**, the subscription's form on the bus:
-  `{"known_wait":REV}` (`pai_msgs::known::KNOWN_WAIT`) is answered the
+  by its process, so a process keeps one client for each service, shared
+  by its threads one call at a time, first come first served: a thread
+  waits its turn within its own bound. The waits have a service of their
+  own (below), so an ask never queues behind its own part's wait.
+- **The wait for who is known**, the subscription's form on the bus, on
+  its own private service `eyes/known` (`pai_msgs/EyesKnown`,
+  `pai_msgs::known::KNOWN_SERVICE`; `pai_ipc::eyes_who::wait`), which takes
+  a call only from `pai-voice.service` as root, `pai-skills` as `lampos`
+  and root by hand (`who_callers::KNOWN_ASKERS`), then holds it to what its
+  caller may ask as `eyes/who` does: `{"known_wait":REV}`
+  (`pai_msgs::known::KNOWN_WAIT`) is answered the
   known answer with `rev`, the eyes' count of changes and renewals
   (`KnownNow::revision`), at once when `REV` is not that count (a first
   wait sends `null`), else at the turn of the loop after any change or
@@ -2177,14 +2182,22 @@ goes.
   pai-skills, 1 by hand; past it, `busy`), the skills' cut and the
   heartbeat; the journal counts waits refused, numbers only.
   `known_subscribe` is the socket's alone (`not_understood` on the bus),
-  and `known_wait` the bus's alone (`not_understood` on the socket).
+  and `known_wait` `eyes/known`'s alone (`not_understood` on `eyes/who` and
+  on the socket; anything else on `eyes/known` is `not_understood`).
+- **One limit: a stop is heard at the wait's bound.** A socket
+  subscription closed the moment the eyes stopped, and its reader read
+  nobody at once. A wait has no connection to close: its reader learns the
+  eyes stopped when the wait is not answered within its bound, 1.5 s
+  (`pai_msgs::known::WAIT_WITHIN`, past the 1 s heartbeat), and reads
+  nobody then. While the eyes run, every change is heard at the turn of
+  their loop that made it, as before.
 - **A recording session's eyes serve it apart.** With
   `PAI_EYES_WHO_SERVICE=eyes/eval_who` (the session's drop-in,
   `tools/vision-session.sh`; `pai_msgs::known::EVAL_WHO_SERVICE`) the eyes
-  serve `eyes/eval_who` in place of `eyes/who`, as their who socket is then
-  the session's own, so no part asking the lamp's eyes who is known is told
-  a participant's name; any other value is refused at start
-  (`services::who_service`).
+  serve `eyes/eval_who` in place of `eyes/who`, and no `eyes/known`, as
+  their who socket is then the session's own, so no part asking the lamp's
+  eyes who is known is told a participant's name; any other value is
+  refused at start (`services::who_service`).
 - **Its cost**: a call is a datagram each way and one read of the
   caller's cgroup (`/proc/<pid>/cgroup`), against a connection, a line
   and the same read on the socket. The round trip on the Mac: owed below.

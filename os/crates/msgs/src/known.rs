@@ -58,7 +58,16 @@ pub const EVAL_WHO_SERVICE: &str = "eyes/eval_who";
 /// drop-in gives [`EVAL_WHO_SERVICE`]; anything else is refused at start.
 pub const WHO_SERVICE_ENVIRONMENT: &str = "PAI_EYES_WHO_SERVICE";
 
-/// The wait for who is known on [`WHO_SERVICE`], the subscription's form on
+/// The eyes' service for the waits for who is known (`eyes/known`, a
+/// private service; #10152): [`KNOWN_WAIT`] calls alone, apart from
+/// [`WHO_SERVICE`], so a part's asks never wait behind its own wait (the
+/// bus gives a process one reply socket for each service). A recording
+/// session's eyes do not serve it.
+pub const KNOWN_SERVICE: &str = "eyes/known";
+/// [`KNOWN_SERVICE`]'s type stem: `pai_msgs/EyesKnownRequest` and `...Reply`.
+pub const KNOWN_TYPE: &str = "pai_msgs/EyesKnown";
+
+/// The wait for who is known on [`KNOWN_SERVICE`], the subscription's form on
 /// the bus: `{"known_wait":REV}` is answered [`KnownAnswer`] with its
 /// [`KnownAnswer::rev`] as soon as the eyes' count of changes and renewals is
 /// not `REV` (at once for `null`, or a count the eyes no longer have), and
@@ -67,6 +76,11 @@ pub const WHO_SERVICE_ENVIRONMENT: &str = "PAI_EYES_WHO_SERVICE";
 /// loop that made it, as a subscription did. Taken from the callers that may
 /// subscribe, each within its share.
 pub const KNOWN_WAIT: &str = "known_wait";
+
+/// The longest a reader waits for one [`KNOWN_WAIT`]'s answer: past the
+/// eyes' heartbeat, so eyes that stopped read as nobody within it.
+pub const WAIT_WITHIN: std::time::Duration =
+    SUBSCRIBE_HEARTBEAT.saturating_add(std::time::Duration::from_millis(500));
 
 /// The body of a [`KNOWN_WAIT`] call after `rev` (`None`: the first).
 pub fn known_wait(rev: Option<u64>) -> serde_json::Value {

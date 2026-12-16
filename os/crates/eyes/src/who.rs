@@ -1714,7 +1714,7 @@ pub enum Ask {
     /// [`pai_msgs::known::KNOWN_SUBSCRIBE`]), so a reader hears a change as
     /// soon as the old file showed it.
     KnownSubscribe,
-    /// `{"known_wait":REV}`: the subscription's form on the bus's `eyes/who`
+    /// `{"known_wait":REV}`: the subscription's form on the bus's `eyes/known`
     /// (#10152; [`pai_msgs::known::KNOWN_WAIT`],
     /// [`crate::known_now::Waiters`]): [`Self::Known`]'s answer, with the
     /// eyes' count, once it is not `REV` (`None`, at once) or a heartbeat on.

@@ -515,7 +515,7 @@ for public observers and recording. Use opaque references for private output.
     pai-bus logs --part body --level warn           # validated operational logs, warn and above
     pai-bus keep-logs /var/lib/pai/logs          # the same, kept on disk in bounded files (logging.md)
     pai-bus latest body/joint_states               # status 1 if the topic keeps none
-    pai-bus call eyes/who pai_msgs/EyesWho '{"known_wait":null}' --private on   # one call, its answer
+    pai-bus call eyes/known pai_msgs/EyesKnown '{"known_wait":null}' --private on   # one call, its answer
     pai-bus pub room/state latest '"quiet"'        # as lamp_bus_cli, at_us 0 unless --at-us
     pai-bus pub room/state latest '"quiet"' --type pai_msgs/RoomState
     pai-bus record /var/tmp/rec mic2/audio body/joint_states --seconds 60

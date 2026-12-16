@@ -972,6 +972,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// the socket, taken from the parts that ask it as the kernel names
         /// each call (`services::who_call`), answered here.
         service: Option<pai_bus::service::Server>,
+        /// The bus's `eyes/known` (#10152): the waits for who is known
+        /// alone, apart from `eyes/who`, so a part's asks never queue behind
+        /// its own wait. None in a recording session.
+        known_service: Option<pai_bus::service::Server>,
         /// The bus's waits for who is known (`{"known_wait":REV}`), the
         /// subscription's form there.
         waiters: pai_eyes::known_now::Waiters<pai_bus::service::Request>,
@@ -985,7 +989,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     /// its call on the bus's `eyes/who` (#10152).
     enum WhoReply {
         Socket(UnixStream),
-        Bus(pai_bus::service::Request),
+        /// Boxed: a call is far larger than a connection.
+        Bus(Box<pai_bus::service::Request>),
     }
     /// `value` to whoever asked: a line on the connection, or the call's
     /// reply on the bus. A caller gone or slow changes nothing here.
@@ -998,7 +1003,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             WhoReply::Socket(mut stream) => answer(&mut stream, value),
             WhoReply::Bus(call) => {
                 if let Some(service) = service.as_mut() {
-                    let _ = service.reply(call, Ok(value));
+                    let _ = service.reply(*call, Ok(value));
                 }
             }
         }
@@ -1009,15 +1014,62 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     fn push_known(who: &mut Who) {
         let now = Instant::now();
         who.subscribers.turn(&who.known_now, now);
-        let service = &mut who.service;
+        let known = &mut who.known_service;
         who.waiters.turn(&who.known_now, now, &mut |call, said| {
             answer_to(
-                service,
-                WhoReply::Bus(call),
+                known,
+                WhoReply::Bus(Box::new(call)),
                 serde_json::to_value(said)
                     .unwrap_or_else(|_| serde_json::json!({"error": "not_understood"})),
             )
         });
+    }
+    /// A wait for who is known taken from `eyes/known` (#10152): answered at
+    /// once for a count not the eyes' own, else kept until a change or a
+    /// heartbeat; past the caller's share, busy; from anyone else,
+    /// authority.
+    fn wait_known(
+        who: &mut Who,
+        after: Option<u64>,
+        asker: Option<pai_eyes::who_callers::Asker>,
+        call: pai_bus::service::Request,
+    ) {
+        use pai_eyes::{known_now::Of, who_callers::Asker};
+        let of = match asker {
+            Some(Asker::Voice) => Of::Voice,
+            Some(Asker::Skills) => Of::Skills,
+            Some(Asker::ByHand) => Of::ByHand,
+            _ => {
+                answer_to(
+                    &mut who.known_service,
+                    WhoReply::Bus(Box::new(call)),
+                    serde_json::json!({"error": "authority"}),
+                );
+                return;
+            }
+        };
+        let known = &mut who.known_service;
+        if let Err(call) = who.waiters.add(
+            call,
+            of,
+            after,
+            &who.known_now,
+            Instant::now(),
+            &mut |call, said| {
+                answer_to(
+                    known,
+                    WhoReply::Bus(Box::new(call)),
+                    serde_json::to_value(said)
+                        .unwrap_or_else(|_| serde_json::json!({"error": "not_understood"})),
+                )
+            },
+        ) {
+            answer_to(
+                &mut who.known_service,
+                WhoReply::Bus(Box::new(call)),
+                serde_json::json!({"error": "busy"}),
+            );
+        }
     }
     /// A held check keeps the one known as they were, renewed; with the
     /// hold carried to a followed passing id by its print (`who::Held::carry`,
@@ -1580,6 +1632,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 subscribers: pai_eyes::known_now::Subscribers::default(),
                 subscribers_said: (0, 0),
                 service: None,
+                known_service: None,
                 waiters: pai_eyes::known_now::Waiters::default(),
                 waiters_said: 0,
             })
@@ -1789,10 +1842,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut epoch = 0u64;
     let mut port: Option<Box<dyn CameraPort>> = None;
     let permit = std::sync::Arc::new(pai_eyes::permit::Permit::hear(permits)?);
-    // The bus's `eyes/who`, answered in the who block below (#10152).
-    let who_service = pai_eyes::services::start(permit.clone(), who.is_some())?;
+    // The bus's `eyes/who` and `eyes/known`, answered in the who block
+    // below (#10152).
+    let who_services = pai_eyes::services::start(permit.clone(), who.is_some())?;
     if let Some(who) = who.as_mut() {
-        who.service = who_service;
+        who.service = who_services.who;
+        who.known_service = who_services.known;
     }
     // The receipt the voice asked for a close, said once the camera is shut.
     let mut receipt = pai_eyes::permit::CloseReceipt::default();
@@ -1991,11 +2046,39 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     &mut who.refusals,
                 ) {
                     pai_eyes::services::WhoCall::Answer(call, value) => {
-                        answer_to(&mut who.service, WhoReply::Bus(call), value)
+                        answer_to(&mut who.service, WhoReply::Bus(Box::new(call)), value)
                     }
                     pai_eyes::services::WhoCall::Ask(ask, asker, call) => {
-                        asks.push((ask, asker, WhoReply::Bus(call)))
+                        asks.push((ask, asker, WhoReply::Bus(Box::new(call))))
                     }
+                }
+            }
+            // The waits on `eyes/known`, each taken and checked as a call on
+            // `eyes/who` is; anything but a wait there is not understood.
+            for _ in 0..MOST_WHO_CALLS {
+                let Some(known) = who.known_service.as_mut() else {
+                    break;
+                };
+                let Ok(Some(call)) = known.recv(Duration::ZERO) else {
+                    break;
+                };
+                match pai_eyes::services::who_call(
+                    call,
+                    pai_uid,
+                    pai_msgs::kit::on,
+                    &mut who.refusals,
+                ) {
+                    pai_eyes::services::WhoCall::Answer(call, value) => {
+                        answer_to(&mut who.known_service, WhoReply::Bus(Box::new(call)), value)
+                    }
+                    pai_eyes::services::WhoCall::Ask(Some(Ask::KnownWait(after)), asker, call) => {
+                        wait_known(who, after, asker, call)
+                    }
+                    pai_eyes::services::WhoCall::Ask(_, _, call) => answer_to(
+                        &mut who.known_service,
+                        WhoReply::Bus(Box::new(call)),
+                        serde_json::json!({"error": "not_understood"}),
+                    ),
                 }
             }
             for _ in 0..4 {
@@ -2092,57 +2175,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             pai_eyes::services::identity(who.known.as_ref(), KNOWN_FOR)
                         }
                     },
-                    // The bus's wait for who is known (#10152): answered at
-                    // once for a count not the eyes' own, else kept until a
-                    // change or a heartbeat; past the caller's share, busy.
-                    Some(Ask::KnownWait(after)) => {
-                        use pai_eyes::{known_now::Of, who_callers::Asker};
-                        let of = match asker {
-                            Some(Asker::Voice) => Of::Voice,
-                            Some(Asker::Skills) => Of::Skills,
-                            Some(Asker::ByHand) => Of::ByHand,
-                            _ => {
-                                answer_to(
-                                    &mut who.service,
-                                    to,
-                                    serde_json::json!({"error": "authority"}),
-                                );
-                                continue;
-                            }
-                        };
-                        let WhoReply::Bus(call) = to else {
-                            answer_to(
-                                &mut who.service,
-                                to,
-                                serde_json::json!({"error": "not_understood"}),
-                            );
-                            continue;
-                        };
-                        let service = &mut who.service;
-                        if let Err(call) = who.waiters.add(
-                            call,
-                            of,
-                            after,
-                            &who.known_now,
-                            Instant::now(),
-                            &mut |call, said| {
-                                answer_to(
-                                    service,
-                                    WhoReply::Bus(call),
-                                    serde_json::to_value(said).unwrap_or_else(
-                                        |_| serde_json::json!({"error": "not_understood"}),
-                                    ),
-                                )
-                            },
-                        ) {
-                            answer_to(
-                                &mut who.service,
-                                WhoReply::Bus(call),
-                                serde_json::json!({"error": "busy"}),
-                            );
-                        }
-                        continue;
-                    }
+                    // The waits are `eyes/known`'s alone (#10152).
+                    Some(Ask::KnownWait(_)) => serde_json::json!({"error": "not_understood"}),
                     Some(Ask::List) => serde_json::json!({"people": who.people.names()}),
                     // The one known at the lamp (#10152): the voice's in
                     // full, the skills' the name and its id alone.
@@ -2426,7 +2460,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             push_known(who);
             // No call is answered again from a kept answer: who is known may
             // have changed since (#10152). The waits and a remembering stay.
-            if let Some(service) = who.service.as_mut() {
+            for service in [who.service.as_mut(), who.known_service.as_mut()]
+                .into_iter()
+                .flatten()
+            {
                 service.forget_kept();
             }
             // How many were refused for their caller, once a minute while any were.
@@ -2440,7 +2477,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 if refused != who.waiters_said {
                     who.waiters_said = refused;
                     eprintln!(
-                        "pai-eyes: eyes/who: {} known waits; since the eyes started {refused} refused (busy)",
+                        "pai-eyes: eyes/known: {} known waits; since the eyes started {refused} refused (busy)",
                         who.waiters.len()
                     );
                 }

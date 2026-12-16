@@ -13,7 +13,7 @@
 //! this process or another: the eyes keep no answer for a retry, so none is
 //! ever given back to another call.
 use pai_bus::{Bus, service::Client};
-use pai_msgs::known::{WHO_SERVICE, WHO_TYPE};
+use pai_msgs::known::{KNOWN_SERVICE, KNOWN_TYPE, WHO_SERVICE, WHO_TYPE};
 use serde_json::Value;
 use std::{
     collections::VecDeque,
@@ -147,12 +147,26 @@ fn call_id() -> String {
 /// the socket. Another thread's call out on the same client is waited for
 /// within `within` too (`TimedOut` past it).
 pub fn ask(root: &Path, source: &str, body: &Value, within: Duration) -> io::Result<Value> {
-    ask_at(root, WHO_SERVICE, source, body, within)
+    ask_at(root, (WHO_SERVICE, WHO_TYPE), source, body, within)
+}
+
+/// One wait for who is known (`{"known_wait":REV}`, [`pai_msgs::known::known_wait`])
+/// on the eyes' `eyes/known`, apart from [`ask`]'s service, so this
+/// process's asks never queue behind its wait: answered at a change or the
+/// eyes' heartbeat, within `within`, as [`ask`] is.
+pub fn wait(root: &Path, source: &str, rev: Option<u64>, within: Duration) -> io::Result<Value> {
+    ask_at(
+        root,
+        (KNOWN_SERVICE, KNOWN_TYPE),
+        source,
+        &pai_msgs::known::known_wait(rev),
+        within,
+    )
 }
 
 fn ask_at(
     root: &Path,
-    service: &'static str,
+    (service, type_name): (&'static str, &'static str),
     source: &str,
     body: &Value,
     within: Duration,
@@ -170,7 +184,7 @@ fn ask_at(
         let bus = Bus::new(root)?;
         *kept = Some((
             source.to_owned(),
-            Client::new_private(&bus, service, WHO_TYPE, source)?,
+            Client::new_private(&bus, service, type_name, source)?,
         ));
     }
     let (_, client) = kept.as_mut().expect("made above");
@@ -465,6 +479,20 @@ mod tests {
             },
         )
         .unwrap();
+        // The waits' own service, eyes/known.
+        let mut known = Server::bind_private_for_test(
+            &bus,
+            KNOWN_SERVICE,
+            KNOWN_TYPE,
+            "eyes",
+            &[Writer::new("pai-voice.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-voice.service".into()),
+            },
+        )
+        .unwrap();
         let (sent, received) = std::sync::mpsc::channel::<std::time::Instant>();
         let (asked_after, heard_after) = std::thread::scope(|scope| {
             scope.spawn(|| {
@@ -474,13 +502,13 @@ mod tests {
                 }
                 // A wait held, then answered at a change.
                 for _ in 0..ASKS {
-                    let call = server.recv(Duration::from_secs(2)).unwrap().unwrap();
+                    let call = known.recv(Duration::from_secs(2)).unwrap().unwrap();
                     std::thread::sleep(Duration::from_millis(2));
                     sent.send(std::time::Instant::now()).unwrap();
-                    server
+                    known
                         .reply(call, Ok(json!({"name":"Ada","names_rev":0,"rev":1})))
                         .unwrap();
-                    server.forget_kept();
+                    known.forget_kept();
                 }
             });
             let asked: Vec<Duration> = (0..ASKS)
@@ -494,13 +522,7 @@ mod tests {
                 .collect();
             let heard: Vec<Duration> = (0..ASKS)
                 .map(|_| {
-                    ask(
-                        &at,
-                        "voice",
-                        &pai_msgs::known::known_wait(Some(1)),
-                        Duration::from_secs(3),
-                    )
-                    .unwrap();
+                    wait(&at, "voice", Some(1), Duration::from_secs(3)).unwrap();
                     received.recv().unwrap().elapsed()
                 })
                 .collect();
@@ -514,10 +536,11 @@ mod tests {
             spread(heard_before)
         );
         eprintln!(
-            "  a change heard, after (a known_wait answered): {}",
+            "  a change heard, after (a known_wait answered on eyes/known): {}",
             spread(heard_after)
         );
         drop(server);
+        drop(known);
         std::fs::remove_dir_all(at).unwrap();
     }
 }

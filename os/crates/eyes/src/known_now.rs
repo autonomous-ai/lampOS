@@ -388,7 +388,7 @@ struct Waiter<R> {
     since: Instant,
 }
 
-/// The waits for who is known on the eyes' bus service (`eyes/who`,
+/// The waits for who is known on the eyes' bus service (`eyes/known`,
 /// `{"known_wait":REV}`, #10152): the subscription's form there. A reader
 /// keeps one call waiting and asks again as each is answered, so it hears
 /// each change at the turn of the eyes' loop that made it, as a subscriber

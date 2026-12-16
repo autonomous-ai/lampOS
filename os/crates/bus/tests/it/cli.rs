@@ -787,7 +787,7 @@ fn bad_input_prints_the_usage_and_is_status_2_with_nothing_touched() {
     let root = Root::new();
     let elsewhere = root.0.join("recordings");
     let elsewhere = elsewhere.to_str().unwrap();
-    let cases: [&[&str]; 32] = [
+    let cases: [&[&str]; 36] = [
         &[],
         &["frobnicate"],
         &["topics", "extra"],

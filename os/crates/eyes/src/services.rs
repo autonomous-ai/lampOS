@@ -18,26 +18,48 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
+/// The bus's who services, both answered by the camera loop: `eyes/who`
+/// (or a recording session's `eyes/eval_who`) and `eyes/known`, the waits.
+#[derive(Default)]
+pub struct WhoServices {
+    pub who: Option<Server>,
+    pub known: Option<Server>,
+}
+
+pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<WhoServices> {
     if pai_env::var(bus_out::ENVIRONMENT).as_deref() != Ok("on") {
-        return Ok(None);
+        return Ok(WhoServices::default());
     }
     let bus = Bus::from_environment()?;
     let voice = pai_msgs::CameraPermit::WRITERS;
     // Every ask of the who socket, from the parts that ask it (#10152): the
     // camera loop takes each call and holds it to what its caller may ask.
+    let name = who_service(
+        std::env::var(pai_msgs::known::WHO_SERVICE_ENVIRONMENT)
+            .ok()
+            .as_deref(),
+    )?;
     let identity = who
         .then(|| {
             Server::bind_private(
                 &bus,
-                who_service(
-                    std::env::var(pai_msgs::known::WHO_SERVICE_ENVIRONMENT)
-                        .ok()
-                        .as_deref(),
-                )?,
+                name,
                 pai_msgs::known::WHO_TYPE,
                 bus_out::SOURCE,
                 crate::who_callers::ASKERS,
+            )
+        })
+        .transpose()?;
+    // The waits for who is known, on a service of their own so an ask never
+    // queues behind its own part's wait; never a recording session's.
+    let known = (who && name == pai_msgs::known::WHO_SERVICE)
+        .then(|| {
+            Server::bind_private(
+                &bus,
+                pai_msgs::known::KNOWN_SERVICE,
+                pai_msgs::known::KNOWN_TYPE,
+                bus_out::SOURCE,
+                crate::who_callers::KNOWN_ASKERS,
             )
         })
         .transpose()?;
@@ -57,7 +79,10 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
                 let _ = server.reply(call, result);
             }
         })?;
-    Ok(identity)
+    Ok(WhoServices {
+        who: identity,
+        known,
+    })
 }
 
 /// The who service's name: the lamp's own (`eyes/who`) unless the

@@ -5,14 +5,17 @@ nhân hệ điều hành xác nhận, cùng nội dung JSON của yêu cầu.
 
 | Dịch vụ | Kiểu | Bên gọi | Nội dung |
 |---|---|---|---|
-| eyes/who | EyesWho | pai-voice.service chạy bằng root; pai-cloud, pai-skills và pai-bridge chạy bằng lampos; root gõ tay | mọi dòng của socket who, mỗi dòng chỉ từ phần được hỏi nó, và `{"known_wait":REV}` |
+| eyes/who | EyesWho | pai-voice.service chạy bằng root; pai-cloud, pai-skills và pai-bridge chạy bằng lampos; root gõ tay | mọi dòng của socket who, mỗi dòng chỉ từ phần được hỏi nó |
+| eyes/known | EyesKnown | pai-voice.service chạy bằng root; pai-skills chạy bằng lampos; root gõ tay | chỉ `{"known_wait":REV}` |
 | eyes/permit | EyesPermit | pai-voice.service chạy bằng root | `{"camera":true}`, `{"camera":false}` hoặc `{"allowed":false,"close_receipt":7}` |
 | npu/app | NpuApp | pai-control.service chạy bằng pai | `{"op":"status"}`, `{"op":"pose","client":"app"}` với JPEG đính kèm, hoặc `{"op":"pose","client":"app","image":REF}` |
 | npu/faces | NpuFaces | pai-eyes.service chạy bằng pai | `{"op":"faces","image":REF}` |
 
 Khi bật bus của mắt, dịch vụ riêng who chạy cùng socket nhận diện và trả
 lời mọi yêu cầu socket trả lời, mỗi yêu cầu chỉ từ phần được hỏi nó
-(eyes.md, "Who is asked on the bus"). Nếu
+(eyes.md, "Who is asked on the bus"); việc chờ biết ai quen có dịch vụ
+riêng, eyes/known, nên yêu cầu của một phần không phải xếp sau lượt chờ
+của chính nó, và bên đọc chỉ biết mắt đã dừng khi lượt chờ quá hạn 1,5 giây. Nếu
 camera còn quyền và kết quả dưới ba giây, chỉ bên gọi nhận who và likeness.
 Nếu không, câu trả lời là `{"who":null}`. Biên nhận công khai không chứa
 danh tính. Quyền mở camera dùng
