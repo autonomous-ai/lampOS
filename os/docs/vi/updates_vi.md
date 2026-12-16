@@ -67,11 +67,13 @@ chính xác từng byte của tập lệnh khởi chạy cũ và đưa nó về 
 21233 mà không cài lại gói. Nếu người dùng đã chỉnh sửa tập lệnh, trình
 cập nhật không ghi đè.
 
-Hai thay đổi có chủ đích là bỏ tên công tắc cũ khỏi chú thích trong tệp
-cấu hình bổ sung của CDN (#10932) và đổi tiêu đề lược đồ kỹ năng thành
-PhysicalAI (#10971). Mỗi phép thử chỉ áp dụng đúng thay đổi tương ứng lên
-dữ liệu cũ trước khi so sánh. Khi cần đổi nội dung, hãy rà soát phần khác
-biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
+Ba thay đổi có chủ đích gồm bỏ tên công tắc cũ khỏi chú thích trong tệp
+cấu hình bổ sung của CDN (#10932), đổi tiêu đề lược đồ kỹ năng thành
+PhysicalAI (#10971) và thêm câu hỏi “what can you do?” vào dòng `when:`
+của kỹ năng `faq` (#10682). Phép thử dùng hai mã băm riêng để kiểm tra
+gói kỹ năng gốc và gói được cài trên đèn. Khi cần đổi nội dung, hãy rà soát
+phần khác biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu
+lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
 
 ## Kiểm tra dữ liệu riêng tư khi đổi tên
