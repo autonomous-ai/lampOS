@@ -896,6 +896,8 @@ workflow change.
 
 ## On the lamp
 
+The updater watches both `lamp-` and `pai-` services under the same health part names. It checks the installed target before querying voice or starting newly enabled services. A completed setup can keep serving the phone only when its completion marker, unit and loaded systemd properties match the installed generation. Unknown overrides retain the ordinary restart and health checks.
+
 ### One round
 
 `lamp-update once` is one round; `lamp-update serve` one every 15 minutes

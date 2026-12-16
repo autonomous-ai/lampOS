@@ -914,8 +914,8 @@ impl Run<'_, '_> {
             &back.unit,
             &back.text,
             after,
-        ) && self.world.systemd.setup_unit_properties()
-            .as_deref().is_some_and(crate::setup_lifecycle::manager_matches)
+        ) && self.world.systemd.setup_unit_properties(&back.unit)
+            .as_deref().is_some_and(|text| crate::setup_lifecycle::manager_matches(&back.unit, text))
             // The bounded manager query can take time; reset may have removed
             // completion meanwhile. This last observation is not a reset lock.
             && crate::setup_lifecycle::done(&self.config.root)
@@ -2635,15 +2635,29 @@ impl Run<'_, '_> {
         self.tell_waiting(None);
     }
 
+    fn installed_name(&self, old: &'static str, new: &'static str) -> &'static str {
+        if self
+            .config
+            .on(&self.config.units)
+            .join("pai.target")
+            .is_file()
+        {
+            new
+        } else {
+            old
+        }
+    }
+
     /// Whether the voice runs here: one that does not hears nobody. Not
     /// known counts as running.
     fn voice_running(&mut self) -> bool {
+        let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
         self.world
             .systemd
-            .states(&[VOICE_UNIT.to_owned()])
+            .states(&[voice.to_owned()])
             .map(|states| {
                 states.iter().any(|state| {
-                    state.unit == VOICE_UNIT
+                    state.unit == voice
                         && !matches!(state.active.as_str(), "inactive" | "failed" | "")
                 })
             })
@@ -2712,7 +2726,7 @@ impl Run<'_, '_> {
     /// names that file.
     fn place_second(&mut self, state: &mut State, changes: &[Change]) -> Result<(), String> {
         let named = changes.iter().any(|change| {
-            change.unit == VOICE_UNIT
+            matches!(change.unit.as_str(), VOICE_UNIT | "pai-voice.service")
                 && unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
                     == Some(crate::install::SECOND_PATH)
         });
@@ -2947,12 +2961,15 @@ impl Run<'_, '_> {
     /// at the servo's own cap, so the drop-in is no longer needed, and its
     /// old command line would run over the build's unit.
     fn acceleration_drop_ins(&self, changes: &[Change]) -> Vec<crate::records::SetAside> {
-        if !changes.iter().any(|change| change.unit == BODY_UNIT) {
+        let Some(body) = changes
+            .iter()
+            .map(|c| c.unit.as_str())
+            .find(|n| matches!(*n, BODY_UNIT | "pai-body.service"))
+        else {
             return Vec::new();
-        }
-        let folder = format!("/etc/systemd/system/{BODY_UNIT}.d");
-        let Ok(unit) =
-            fs::read_to_string(self.config.on(&format!("/etc/systemd/system/{BODY_UNIT}")))
+        };
+        let folder = format!("/etc/systemd/system/{body}.d");
+        let Ok(unit) = fs::read_to_string(self.config.on(&format!("/etc/systemd/system/{body}")))
         else {
             return Vec::new();
         };
@@ -3400,7 +3417,9 @@ impl Run<'_, '_> {
         // a build without it (the 7071 lamps, #3689; 06c1 on 8474), and a
         // climb makes this updater the one that runs their round.
         let voice_at = backs.iter().position(|back| {
-            back.unit == VOICE_UNIT && back.was_active && !unrestarted.contains(&back.unit)
+            matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
+                && back.was_active
+                && !unrestarted.contains(&back.unit)
         });
         let voice_stopped = match voice_at {
             Some(voice_at)
@@ -3415,9 +3434,10 @@ impl Run<'_, '_> {
                     return self.put_back(state, &build, &backs, None, why, String::new());
                 }
                 backs[voice_at].restarted = true;
-                if let Err(why) = self.world.systemd.stop(VOICE_UNIT) {
-                    let told = self.told(VOICE_UNIT);
-                    return self.put_back(state, &build, &backs, Some(VOICE_UNIT), why, told);
+                let voice = backs[voice_at].unit.as_str();
+                if let Err(why) = self.world.systemd.stop(voice) {
+                    let told = self.told(voice);
+                    return self.put_back(state, &build, &backs, Some(voice), why, told);
                 }
                 self.say("the voice is stopped before the parts it reads restart");
                 true
@@ -3450,7 +3470,8 @@ impl Run<'_, '_> {
                 );
                 continue;
             }
-            if backs[at].unit == VOICE_UNIT && !voice_stopped {
+            if matches!(backs[at].unit.as_str(), VOICE_UNIT | "pai-voice.service") && !voice_stopped
+            {
                 // A prerequisite's restart can take time. Drain speech
                 // queued during it and judge quiet at Voice's own boundary,
                 // before marking it restarted or stopping its old process.
@@ -3609,7 +3630,7 @@ impl Run<'_, '_> {
     /// refused restart, or lamp-body's second, puts the build back as before.
     fn restart_part(&mut self, unit: &str) -> Result<(), String> {
         let why = match self.world.systemd.restart(unit) {
-            Err(why) if unit == BODY_UNIT => why,
+            Err(why) if matches!(unit, BODY_UNIT | "pai-body.service") => why,
             done => return done,
         };
         self.say(&format!(
@@ -3647,11 +3668,12 @@ impl Run<'_, '_> {
     /// start. Starting it when it already runs does nothing; a start that
     /// fails is said and the round stays switched.
     fn start_recover_if_enabled(&mut self) {
-        let path = format!("{}{RECOVER_UNIT}", crate::install::UNITS);
+        let recover = self.installed_name(RECOVER_UNIT, "pai-setup-recover.service");
+        let path = format!("{}{recover}", crate::install::UNITS);
         let Ok(text) = fs::read_to_string(self.config.on(&path)) else {
             return;
         };
-        let enabled = crate::added::wants(RECOVER_UNIT, &text).is_ok_and(|links| {
+        let enabled = crate::added::wants(recover, &text).is_ok_and(|links| {
             !links.is_empty()
                 && links
                     .iter()
@@ -3660,10 +3682,10 @@ impl Run<'_, '_> {
         if !enabled {
             return;
         }
-        match self.world.systemd.start_unit(RECOVER_UNIT) {
-            Ok(()) => self.say(&format!("started {RECOVER_UNIT}")),
+        match self.world.systemd.start_unit(recover) {
+            Ok(()) => self.say(&format!("started {recover}")),
             Err(why) => self.say(&format!(
-                "{RECOVER_UNIT} could not be started ({why}); it starts at the next boot"
+                "{recover} could not be started ({why}); it starts at the next boot"
             )),
         }
     }
@@ -3672,8 +3694,10 @@ impl Run<'_, '_> {
     /// enabled into `lampos.target`. It always serves the owner's side and a
     /// skill's runs, so one that ended cleanly is started again.
     fn control_kept_up(&self) -> bool {
-        let path = format!("{}{CONTROL_UNIT}", crate::install::UNITS);
-        let link = format!("{}/{}.wants/{CONTROL_UNIT}", added::UNITS, added::LAMP);
+        let control_unit = self.installed_name(CONTROL_UNIT, "pai-control.service");
+        let target = self.installed_name(added::LAMP, "pai.target");
+        let path = format!("{}{control_unit}", crate::install::UNITS);
+        let link = format!("{}/{}.wants/{control_unit}", added::UNITS, target);
         fs::metadata(self.config.on(&path)).is_ok()
             && fs::symlink_metadata(self.config.on(&link)).is_ok()
     }
@@ -3695,6 +3719,8 @@ impl Run<'_, '_> {
     /// until the lamp's next start, through any number of updates. Started
     /// once, on the same terms; one still off by its own switch exits again.
     fn start_added(&mut self, backs: &[Back], sequence: u64) {
+        let control_unit = self.installed_name(CONTROL_UNIT, "pai-control.service");
+        let target = self.installed_name(added::LAMP, "pai.target");
         let read = |back: &Back| {
             let path = format!("{}/{}", added::UNITS, back.unit);
             let text = fs::read_to_string(self.config.on(&path)).ok()?;
@@ -3711,7 +3737,7 @@ impl Run<'_, '_> {
             .filter_map(read)
             .collect();
         let enabled = |unit: &str| {
-            let link = format!("{}/{}.wants/{unit}", added::UNITS, added::LAMP);
+            let link = format!("{}/{}.wants/{unit}", added::UNITS, target);
             fs::symlink_metadata(self.config.on(&link)).is_ok()
         };
         let picked = added::to_start(&added, enabled);
@@ -3720,16 +3746,16 @@ impl Run<'_, '_> {
             .filter(|unit| !picked.contains(unit))
             .collect();
         let control =
-            !picked.iter().chain(&ended).any(|unit| unit == CONTROL_UNIT) && self.control_kept_up();
+            !picked.iter().chain(&ended).any(|unit| unit == control_unit) && self.control_kept_up();
         if picked.is_empty() && ended.is_empty() && !control {
             return;
         }
         let mut asked = picked.clone();
         asked.extend(ended.iter().cloned());
         if control {
-            asked.push(CONTROL_UNIT.to_owned());
+            asked.push(control_unit.to_owned());
         }
-        asked.push(added::LAMP.to_owned());
+        asked.push(target.to_owned());
         let states = match self.world.systemd.states(&asked) {
             Ok(states) => states,
             Err(why) => {
@@ -3740,10 +3766,10 @@ impl Run<'_, '_> {
             }
         };
         let state = |unit: &str| states.iter().find(|state| state.unit == unit).cloned();
-        if state(added::LAMP).is_none_or(|state| state.active != "active") {
+        if state(target).is_none_or(|state| state.active != "active") {
             self.say(&format!(
                 "the parts build {sequence} added or changed start with {}, which is not running",
-                added::LAMP
+                target
             ));
             return;
         }
@@ -3770,13 +3796,13 @@ impl Run<'_, '_> {
                 control
                     .then_some(())
                     .filter(|_| {
-                        state(CONTROL_UNIT).is_some_and(|state| {
+                        state(control_unit).is_some_and(|state| {
                             state.ended_cleanly() && !state.skipped_by_condition()
                         })
                     })
                     .map(|()| {
                         (
-                            CONTROL_UNIT.to_owned(),
+                            control_unit.to_owned(),
                             "ended cleanly, and lamp-control is always kept up".to_owned(),
                         )
                     }),
@@ -4059,7 +4085,9 @@ impl Run<'_, '_> {
                 self.say("setup is complete; restoring its files needs no restart");
                 continue;
             }
-            if back.unit == VOICE_UNIT && failed != Some(VOICE_UNIT) {
+            if matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
+                && failed != Some(back.unit.as_str())
+            {
                 // A voice that is well is not cut off mid-sentence.
                 self.listen(Duration::ZERO);
                 let within = self.config.quiet_wait;
@@ -4215,11 +4243,7 @@ impl Run<'_, '_> {
             }
             backs.push(Back {
                 unit: switching.unit.clone(),
-                part: switching
-                    .unit
-                    .trim_start_matches("lamp-")
-                    .trim_end_matches(".service")
-                    .to_owned(),
+                part: part_of(switching.unit.trim_end_matches(".service")).to_owned(),
                 text,
                 was_active: switching.was_active,
                 restarted: switching.was_active,

@@ -20,7 +20,7 @@ pub trait Systemd {
     fn states(&mut self, units: &[String]) -> Result<Vec<UnitState>, String>;
     /// Fresh effective product Setup identity after reload, including loaded
     /// aliases and drop-ins. Unknown managers retain normal restart/watch.
-    fn setup_unit_properties(&mut self) -> Option<String> {
+    fn setup_unit_properties(&mut self, _name: &str) -> Option<String> {
         None
     }
     /// The installed fallback can run, and its deadline timer is armed now
@@ -188,14 +188,14 @@ impl Systemd for Systemctl {
         Ok(parse_show(&stdout))
     }
 
-    fn setup_unit_properties(&mut self) -> Option<String> {
+    fn setup_unit_properties(&mut self, name: &str) -> Option<String> {
         output_within(
             Command::new("systemctl").args([
                 "show",
                 "--no-pager",
                 "--property=Id,Names,LoadState,FragmentPath,DropInPaths",
                 "--",
-                "lamp-setup.service",
+                name,
             ]),
             JOURNAL_WITHIN,
         )

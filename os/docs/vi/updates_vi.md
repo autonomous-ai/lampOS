@@ -76,6 +76,8 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 ## Kiểm tra dữ liệu riêng tư khi đổi tên
 
+Trình cập nhật theo dõi dịch vụ `lamp-` và `pai-` theo cùng tên bộ phận. Trước khi kiểm tra giọng nói hoặc khởi động dịch vụ mới bật, trình cập nhật xác định target đã cài. Để tiếp tục phục vụ điện thoại sau khi thiết lập xong, tệp đánh dấu, tệp dịch vụ và thuộc tính systemd đã nạp phải khớp với phiên bản đã cài. Nếu có cấu hình ghi đè lạ, dịch vụ vẫn phải khởi động lại và qua kiểm tra sức khỏe như thường lệ.
+
 Các hàm sao chép và kiểm tra ngoại tuyến trong `crates/update/src/migration`
 chưa thay đổi quy trình cập nhật đang chạy. Phải dừng các tiến trình ghi và
 dùng thư mục tạm riêng. Các tệp mới phải độc lập, khớp từng byte, chủ sở hữu,

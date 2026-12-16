@@ -460,30 +460,30 @@ mod tests {
     /// (#2937). Every other product setup unit has a generic twin.
     const SETUP_LEFT_OUT: [(&str, &str); 9] = [
         (
-            "lampos-setup-done.path",
+            "pai-setup-done.path",
             "main's adapter starts the target itself once setup writes the marker (#2977)",
         ),
         (
-            "lamp-setup-wifi.socket",
+            "pai-setup-wifi.socket",
             "the app's Wi-Fi change: main's adapter takes no socket units yet",
         ),
-        ("lamp-setup-wifi@.service", "the socket's template"),
+        ("pai-setup-wifi@.service", "the socket's template"),
         (
-            "lamp-setup-wifi-restore.service",
+            "pai-setup-wifi-restore.service",
             "the Wi-Fi change's restore at boot, before the network; under /run it would come too late",
         ),
         (
-            "lamp-setup-change.socket",
+            "pai-setup-change.socket",
             "the app's settings change: main's adapter takes no socket units yet",
         ),
-        ("lamp-setup-change@.service", "the socket's template"),
+        ("pai-setup-change@.service", "the socket's template"),
         (
-            "lamp-setup-keys.socket",
+            "pai-setup-keys.socket",
             "own keys after setup: main's adapter takes no socket units yet",
         ),
-        ("lamp-setup-keys@.service", "the socket's template"),
+        ("pai-setup-keys@.service", "the socket's template"),
         (
-            "lamp-setup-reset.service",
+            "pai-setup-reset.service",
             "no 5 s reset on a moved lamp: its line 100 may be a head pad (the first builder, 22:47 on #2975)",
         ),
     ];
@@ -501,10 +501,10 @@ mod tests {
         let mut product_setup: Vec<String> = std::fs::read_dir(deploy.join("product"))
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.starts_with("lamp-setup") || name.starts_with("lampos-setup"))
+            .filter(|name| name.starts_with("pai-setup"))
             .collect();
         product_setup.sort();
-        assert!(product_setup.contains(&"lamp-setup.service".to_owned()));
+        assert!(product_setup.contains(&"pai-setup.service".to_owned()));
         let lines = |text: &str, key: &str| -> Vec<String> {
             text.lines()
                 .filter(|line| line.starts_with(key))
@@ -515,7 +515,7 @@ mod tests {
         let command = |text: &str| -> Vec<String> {
             lines(text, "ExecStart=")
                 .iter()
-                .map(|line| line.split_once("/lamp-setup ").unwrap().1.to_owned())
+                .map(|line| line.split_once("/pai-setup ").unwrap().1.to_owned())
                 .collect()
         };
         for name in &product_setup {
@@ -541,7 +541,7 @@ mod tests {
                 assert_eq!(lines(&generic, key), lines(&product, key), "{name}: {key}");
             }
             assert!(
-                generic.contains("/opt/lampOS/setup/@SETUP_SHA256@/lamp-setup "),
+                generic.contains("/opt/pai/setup/@SETUP_SHA256@/pai-setup "),
                 "{name}"
             );
             // Recovery moves the radio as root: the twin keeps the
@@ -575,9 +575,9 @@ mod tests {
                 .collect()
         };
         let product_controls =
-            std::fs::read_to_string(deploy.join("product/lamp-controls.service")).unwrap();
+            std::fs::read_to_string(deploy.join("product/pai-controls.service")).unwrap();
         let generic_controls =
-            std::fs::read_to_string(deploy.join("units/lamp-controls.service")).unwrap();
+            std::fs::read_to_string(deploy.join("units/pai-controls.service")).unwrap();
         assert_eq!(flags(&product_controls), ["--touch", "--enable"]);
         assert!(flags(&generic_controls).is_empty(), "{generic_controls}");
     }
