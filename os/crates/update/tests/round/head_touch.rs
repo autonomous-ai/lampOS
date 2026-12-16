@@ -4,26 +4,45 @@ use super::*;
 use pai_controls::touch_pins::TouchPinsConfig;
 use pai_update::install;
 
-const PINS: &str = "/etc/lampOS/controls/controls-pins.json";
+const PINS: &str = "/etc/pai/controls/controls-pins.json";
 const OLD_PINS: &str = include_str!("../fixtures/pr2948-before/controls-pins.json");
-const OLD_UNITS: [(&str, &str); 4] = [
-    (
-        "lamp-voice.service",
-        include_str!("../fixtures/pr2948-before/lamp-voice.service"),
-    ),
-    (
-        "lamp-expression.service",
-        include_str!("../fixtures/pr2948-before/lamp-expression.service"),
-    ),
-    (
-        "lamp-controls.service",
-        include_str!("../fixtures/pr2948-before/lamp-controls.service"),
-    ),
-    (
-        "lamp-body.service",
-        include_str!("../fixtures/pr2948-before/lamp-body.service"),
-    ),
-];
+// Keep the signed historical fixtures intact. Project only the installation
+// names into the layout created by Lamp::installed, preserving reader flags.
+static OLD_UNITS: std::sync::LazyLock<[(&str, String); 4]> = std::sync::LazyLock::new(|| {
+    [
+        (
+            "pai-voice.service",
+            include_str!("../fixtures/pr2948-before/lamp-voice.service"),
+        ),
+        (
+            "pai-expression.service",
+            include_str!("../fixtures/pr2948-before/lamp-expression.service"),
+        ),
+        (
+            "pai-controls.service",
+            include_str!("../fixtures/pr2948-before/lamp-controls.service"),
+        ),
+        (
+            "pai-body.service",
+            include_str!("../fixtures/pr2948-before/lamp-body.service"),
+        ),
+    ]
+    .map(|(name, text)| {
+        (
+            name,
+            text.replace("/lampOS/", "/pai/")
+                .replace("lampos-", "pai-")
+                .replace("lamp-", "pai-")
+                .replace("LAMP_", "PAI_"),
+        )
+    })
+});
+
+fn old_units() -> [(&'static str, &'static str); 4] {
+    OLD_UNITS
+        .each_ref()
+        .map(|(name, text)| (*name, text.as_str()))
+}
 
 fn old_product(settings: bool) -> Lamp {
     let mut lamp = Lamp::installed();
@@ -53,8 +72,8 @@ fn old_product(settings: bool) -> Lamp {
         "the product has not enabled settings updates by default"
     );
     // Keep install's real current links, binaries, settings and records;
-    // restore the exact pre-#2948 head units and their recorded pins.
-    for (name, old) in OLD_UNITS {
+    // restore the projected pre-#2948 head units and their recorded pins.
+    for (name, old) in old_units() {
         assert!(unit::linked_program(old, &lamp.root).is_some(), "{name}");
         fs::write(lamp.root.join("etc/systemd/system").join(name), old).unwrap();
         lamp.systemd.start(name);
@@ -85,8 +104,8 @@ fn old_product(settings: bool) -> Lamp {
 }
 
 fn head_voice(lamp: &Lamp) -> bool {
-    let voice = lamp.read("/etc/systemd/system/lamp-voice.service");
-    unit::environment(&voice, "LAMP_HEAD_TOUCH").as_deref() == Some("on")
+    let voice = lamp.read("/etc/systemd/system/pai-voice.service");
+    unit::environment(&voice, "PAI_HEAD_TOUCH").as_deref() == Some("on")
         && voice.lines().any(|line| {
             line.starts_with("ExecStart=")
                 && line
@@ -96,7 +115,7 @@ fn head_voice(lamp: &Lamp) -> bool {
 }
 
 fn head_expression(lamp: &Lamp) -> bool {
-    lamp.read("/etc/systemd/system/lamp-expression.service")
+    lamp.read("/etc/systemd/system/pai-expression.service")
         .lines()
         .any(|line| {
             line.starts_with("ExecStart=")
@@ -106,8 +125,8 @@ fn head_expression(lamp: &Lamp) -> bool {
 
 fn head_body(lamp: &Lamp) -> bool {
     unit::environment(
-        &lamp.read("/etc/systemd/system/lamp-body.service"),
-        "LAMP_HEAD_TOUCH",
+        &lamp.read("/etc/systemd/system/pai-body.service"),
+        "PAI_HEAD_TOUCH",
     )
     .as_deref()
         == Some("on")
@@ -141,14 +160,14 @@ fn pr2948_settings_off_preserves_the_old_head_reader() {
     publish_carry(&mut lamp);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.read(PINS), OLD_PINS);
-    for (name, old) in OLD_UNITS {
+    for (name, old) in old_units() {
         assert_eq!(lamp.read(&format!("/etc/systemd/system/{name}")), old);
     }
     assert!(
         !lamp
             .calls()
             .iter()
-            .any(|call| call == &format!("restart {}", apply::UNIT))
+            .any(|call| call == &format!("restart {}", PRODUCT_APPLY))
     );
     assert!(
         lamp.said
@@ -171,15 +190,15 @@ fn pr2948_settings_on_keeps_a_head_reader_available() {
     assert!(
         lamp.calls()
             .iter()
-            .any(|call| call == &format!("restart {}", apply::UNIT))
+            .any(|call| call == &format!("restart {}", PRODUCT_APPLY))
     );
     assert!(
         lamp.calls()
             .iter()
-            .any(|call| call == "restart lamp-controls.service")
+            .any(|call| call == "restart pai-controls.service")
     );
     assert_eq!(lamp.state()["settings"][PINS], sha(&lamp.read(PINS)));
-    for (name, old) in OLD_UNITS {
+    for (name, old) in old_units() {
         assert_eq!(lamp.read(&format!("/etc/systemd/system/{name}")), old);
     }
     let voice = head_voice(&lamp);
@@ -195,21 +214,25 @@ fn pr2948_settings_on_keeps_a_head_reader_available() {
 /// Freeze the signed proposal independently of whatever install defaults the
 /// build currently uses. Only real service directives gain the new readers.
 fn reader_unit(name: &str, head: bool, mute: bool) -> String {
-    let old = OLD_UNITS.iter().find(|(unit, _)| *unit == name).unwrap().1;
+    let old = old_units()
+        .iter()
+        .find(|(unit, _)| *unit == name)
+        .unwrap()
+        .1;
     let mut text = String::new();
     for line in old.lines() {
         if line.starts_with("ExecStart=")
-            && matches!(name, "lamp-voice.service" | "lamp-body.service")
+            && matches!(name, "pai-voice.service" | "pai-body.service")
             && head
         {
-            text.push_str("Environment=LAMP_HEAD_TOUCH=on\n");
+            text.push_str("Environment=PAI_HEAD_TOUCH=on\n");
         }
         text.push_str(line);
         if line.starts_with("ExecStart=") {
-            if name == "lamp-voice.service" && mute {
-                text.push_str(" --controls-mute /var/lib/lampOS/voice/mute/record.json");
+            if name == "pai-voice.service" && mute {
+                text.push_str(" --controls-mute /var/lib/pai/voice/mute/record.json");
             }
-            if name == "lamp-expression.service" && head {
+            if name == "pai-expression.service" && head {
                 text.push_str(" --head-touch");
             }
         }
@@ -223,16 +246,16 @@ fn publish_readers(lamp: &mut Lamp, voice: bool, expression: bool, mute: bool) -
     build.settings = vec![Setting::new(PINS, OLD_PINS)];
     for (name, text) in [
         (
-            "lamp-voice.service",
-            reader_unit("lamp-voice.service", voice, mute),
+            "pai-voice.service",
+            reader_unit("pai-voice.service", voice, mute),
         ),
         (
-            "lamp-expression.service",
-            reader_unit("lamp-expression.service", expression, false),
+            "pai-expression.service",
+            reader_unit("pai-expression.service", expression, false),
         ),
         (
-            "lamp-body.service",
-            reader_unit("lamp-body.service", voice, false),
+            "pai-body.service",
+            reader_unit("pai-body.service", voice, false),
         ),
     ] {
         let unit = Unit {
@@ -351,23 +374,23 @@ fn failed_head_reader_candidate_restores_exact_old_pins_and_units() {
     let settings = lamp.state()["settings"].clone();
     let mut build = publish_readers(&mut lamp, true, true, true);
     // Only the candidate crashes; the old Expression can recover normally.
-    let failed = "lamp-expression 2 crash";
+    let failed = "pai-expression 2 crash";
     let file = build
         .files
         .iter_mut()
-        .find(|file| file.name == "lamp-expression")
+        .find(|file| file.name == "pai-expression")
         .unwrap();
     file.sha256 = sha(failed);
     file.size = failed.len() as u64;
     lamp.channel.files.insert(
-        format!("{}lamp-expression", build.files_url),
+        format!("{}pai-expression", build.files_url),
         failed.as_bytes().to_vec(),
     );
     needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
     let outcome = lamp.round();
     assert!(
         matches!(&outcome, Outcome::RolledBack { sequence: 2, why, after: Ok(()), .. }
-            if why.contains("lamp-expression.service")),
+            if why.contains("pai-expression.service")),
         "{outcome:?}; {:?}",
         lamp.said,
     );
@@ -396,10 +419,10 @@ fn old_apply_helper_pins_mismatch_is_put_back_before_readers_restart() {
         if request.op == apply::Op::Back {
             assert!(
                 !calls.borrow().iter().any(|call| {
-                    call == "restart lamp-voice.service"
-                        || call == "restart lamp-expression.service"
-                        || call == "restart lamp-controls.service"
-                        || call == "restart lamp-body.service"
+                    call == "restart pai-voice.service"
+                        || call == "restart pai-expression.service"
+                        || call == "restart pai-controls.service"
+                        || call == "restart pai-body.service"
                 }),
                 "unsafe reader units restarted before pins mismatch was put back: {:?}",
                 calls.borrow(),
@@ -463,7 +486,7 @@ fn cut_after_pins_apply_restarts_unchanged_controls_after_restoring_old_pins() {
     let links: Vec<_> = ["voice", "expression", "controls", "body"]
         .into_iter()
         .map(|part| {
-            let path = lamp.root.join(format!("opt/lampOS/{part}/current"));
+            let path = lamp.root.join(format!("opt/pai/{part}/current"));
             let target = fs::read_link(&path).unwrap();
             (path, target)
         })
@@ -501,7 +524,7 @@ fn cut_after_pins_apply_restarts_unchanged_controls_after_restoring_old_pins() {
     let pins: serde_json::Value = serde_json::from_str(&lamp.read(PINS)).unwrap();
     assert_eq!(pins["every_ms"], 6);
     assert!(lamp.exists("/var/lib/lampos-update/journal.json"));
-    for (name, old) in OLD_UNITS {
+    for (name, old) in old_units() {
         assert_eq!(lamp.read(&format!("/etc/systemd/system/{name}")), old);
     }
     for (path, target) in &links {
@@ -526,11 +549,11 @@ fn cut_after_pins_apply_restarts_unchanged_controls_after_restoring_old_pins() {
     let calls = lamp.calls();
     let applied = calls
         .iter()
-        .position(|call| call == &format!("restart {}", apply::UNIT))
+        .position(|call| call == &format!("restart {}", PRODUCT_APPLY))
         .unwrap();
     let controls = calls
         .iter()
-        .position(|call| call == "restart lamp-controls.service")
+        .position(|call| call == "restart pai-controls.service")
         .expect("unchanged Controls must reload restored pins");
     assert!(applied < controls, "{calls:?}");
     for (path, target) in links {
@@ -541,17 +564,17 @@ fn cut_after_pins_apply_restarts_unchanged_controls_after_restoring_old_pins() {
 #[test]
 fn head_reader_mode_overrides_are_not_guessed_from_base_units() {
     for override_text in [
-        "[Service]\nEnvironment=LAMP_HEAD_TOUCH=off\n",
-        "[Service]\nEnvironment = LAMP_HEAD_TOUCH=off\n",
-        "[Service]\nEnvironment=OTHER=x \\\n LAMP_HEAD_TOUCH=off\n",
-        "[Service]\nEnvironmentFile=/etc/lampOS/local.env\n",
+        "[Service]\nEnvironment=PAI_HEAD_TOUCH=off\n",
+        "[Service]\nEnvironment = PAI_HEAD_TOUCH=off\n",
+        "[Service]\nEnvironment=OTHER=x \\\n PAI_HEAD_TOUCH=off\n",
+        "[Service]\nEnvironmentFile=/etc/pai/local.env\n",
         "[Service]\nExecStart=\nExecStart=/usr/bin/other\n",
     ] {
         let mut lamp = old_product(true);
         publish_readers(&mut lamp, true, true, true);
         let path = lamp
             .root
-            .join("etc/systemd/system/lamp-voice.service.d/local.conf");
+            .join("etc/systemd/system/pai-voice.service.d/local.conf");
         fs::write(path, override_text).unwrap();
         refused_without_writes(&mut lamp);
     }
@@ -580,7 +603,7 @@ fn repeated_projected_pins_keep_their_actual_hash_without_restarting_controls() 
         !lamp
             .calls()
             .iter()
-            .any(|call| call == "restart lamp-controls.service")
+            .any(|call| call == "restart pai-controls.service")
     );
 }
 
@@ -592,13 +615,13 @@ fn invalid_mute_path_and_unknown_reader_are_refused() {
         let carried = build
             .units
             .iter_mut()
-            .find(|unit| unit.unit == "lamp-voice.service")
+            .find(|unit| unit.unit == "pai-voice.service")
             .unwrap();
         let url = format!("{}{}", build.files_url, carried.file_name());
         let text = String::from_utf8(lamp.channel.files[&url].clone())
             .unwrap()
             .replace(
-                "--controls-mute /var/lib/lampOS/voice/mute/record.json",
+                "--controls-mute /var/lib/pai/voice/mute/record.json",
                 replacement,
             );
         carried.sha256 = sha(&text);
@@ -609,7 +632,7 @@ fn invalid_mute_path_and_unknown_reader_are_refused() {
     }
     let mut lamp = old_product(true);
     fs::write(
-        lamp.root.join("etc/systemd/system/lamp-voice.service"),
+        lamp.root.join("etc/systemd/system/pai-voice.service"),
         "[Service]\nExecStart=/usr/bin/other\n",
     )
     .unwrap();
@@ -621,7 +644,7 @@ fn invalid_mute_path_and_unknown_reader_are_refused() {
 fn head_pins_cannot_change_without_restarting_their_controls_reader() {
     let mut lamp = old_product(true);
     let mut build = publish_readers(&mut lamp, true, true, true);
-    build.files.retain(|file| file.name != "lamp-controls");
+    build.files.retain(|file| file.name != "pai-controls");
     needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
     refused_without_writes(&mut lamp);
 }
@@ -663,10 +686,10 @@ fn isolated_voice_controls_bus_is_refused_before_any_write() {
     let mut lamp = old_product(true);
     let mut build = publish_readers(&mut lamp, true, true, true);
     let voice = with_exec_suffix(
-        &reader_unit("lamp-voice.service", true, true),
+        &reader_unit("pai-voice.service", true, true),
         " --controls-bus-root /run/isolated-controls",
     );
-    replace_carried_unit(&mut lamp, &mut build, "lamp-voice.service", voice);
+    replace_carried_unit(&mut lamp, &mut build, "pai-voice.service", voice);
     needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
     refused_without_writes(&mut lamp);
 }
@@ -674,22 +697,22 @@ fn isolated_voice_controls_bus_is_refused_before_any_write() {
 #[test]
 fn expression_or_controls_bus_mismatch_is_refused_before_any_write() {
     for enabled in [false, true] {
-        for name in ["lamp-expression.service", "lamp-controls.service"] {
+        for name in ["pai-expression.service", "pai-controls.service"] {
             let mut lamp = old_product(true);
             let mut build = publish_readers(&mut lamp, enabled, enabled, enabled);
-            let text = if name == "lamp-expression.service" {
+            let text = if name == "pai-expression.service" {
                 reader_unit(name, enabled, false)
             } else {
-                OLD_UNITS
+                old_units()
                     .iter()
                     .find(|(unit, _)| *unit == name)
                     .unwrap()
                     .1
                     .into()
             };
-            assert!(text.contains("--bus-root /run/lampos-bus"));
+            assert!(text.contains("--bus-root /run/pai-bus"));
             let text = text.replace(
-                "--bus-root /run/lampos-bus",
+                "--bus-root /run/pai-bus",
                 "--bus-root /run/isolated-controls",
             );
             replace_carried_unit(&mut lamp, &mut build, name, text);
@@ -705,44 +728,44 @@ fn matching_explicit_or_default_head_bus_roots_allow_the_paired_transition() {
         let mut lamp = old_product(true);
         let mut build = publish_readers(&mut lamp, true, true, true);
         for name in [
-            "lamp-voice.service",
-            "lamp-expression.service",
-            "lamp-controls.service",
-            "lamp-body.service",
+            "pai-voice.service",
+            "pai-expression.service",
+            "pai-controls.service",
+            "pai-body.service",
         ] {
-            let text = if name == "lamp-controls.service" {
-                OLD_UNITS
+            let text = if name == "pai-controls.service" {
+                old_units()
                     .iter()
                     .find(|(unit, _)| *unit == name)
                     .unwrap()
                     .1
                     .into()
             } else {
-                reader_unit(name, true, name == "lamp-voice.service")
+                reader_unit(name, true, name == "pai-voice.service")
             };
-            let text = text.replace(" --bus-root /run/lampos-bus", "");
-            // Voice's privacy consumer uses LAMP_BUS_ROOT independently of
+            let text = text.replace(" --bus-root /run/pai-bus", "");
+            // Voice's privacy consumer uses PAI_BUS_ROOT independently of
             // the head consumer's CLI override, so both must see this bus.
-            let text = if name == "lamp-body.service" && explicit {
+            let text = if name == "pai-body.service" && explicit {
                 text.replace(
                     "ExecStart=",
-                    "Environment=LAMP_BUS_ROOT=/run/shared-head-controls\nExecStart=",
+                    "Environment=PAI_BUS_ROOT=/run/shared-head-controls\nExecStart=",
                 )
-            } else if name == "lamp-voice.service" {
+            } else if name == "pai-voice.service" {
                 if explicit {
                     text.replace(
-                        "Environment=LAMP_BUS_ROOT=/run/lampos-bus",
-                        "Environment=LAMP_BUS_ROOT=/run/shared-head-controls",
+                        "Environment=PAI_BUS_ROOT=/run/pai-bus",
+                        "Environment=PAI_BUS_ROOT=/run/shared-head-controls",
                     )
                 } else {
-                    text.replace("Environment=LAMP_BUS_ROOT=/run/lampos-bus\n", "")
+                    text.replace("Environment=PAI_BUS_ROOT=/run/pai-bus\n", "")
                 }
             } else {
                 text
             };
-            let suffix = if !explicit || name == "lamp-body.service" {
+            let suffix = if !explicit || name == "pai-body.service" {
                 ""
-            } else if name == "lamp-voice.service" {
+            } else if name == "pai-voice.service" {
                 " --controls-bus-root /run/shared-head-controls"
             } else {
                 " --bus-root /run/shared-head-controls"
@@ -762,11 +785,11 @@ fn matching_explicit_or_default_head_bus_roots_allow_the_paired_transition() {
 }
 
 fn active_build_pins(lamp: &mut Lamp, text: &str) -> String {
-    let current = lamp.root.join("opt/lampOS/controls/current");
+    let current = lamp.root.join("opt/pai/controls/current");
     let build = fs::read_link(current).unwrap();
-    let path = format!("/opt/lampOS/controls/{}/custom-pins.json", build.display());
+    let path = format!("/opt/pai/controls/{}/custom-pins.json", build.display());
     fs::write(lamp.root.join(path.trim_start_matches('/')), text).unwrap();
-    let unit_path = lamp.root.join("etc/systemd/system/lamp-controls.service");
+    let unit_path = lamp.root.join("etc/systemd/system/pai-controls.service");
     let unit = fs::read_to_string(&unit_path).unwrap();
     assert!(unit.contains(&format!("--pins {PINS}")));
     fs::write(
@@ -780,11 +803,11 @@ fn active_build_pins(lamp: &mut Lamp, text: &str) -> String {
 fn installed_reader_pair(lamp: &mut Lamp, enabled: bool) {
     if enabled {
         for name in [
-            "lamp-voice.service",
-            "lamp-expression.service",
-            "lamp-body.service",
+            "pai-voice.service",
+            "pai-expression.service",
+            "pai-body.service",
         ] {
-            let text = reader_unit(name, true, name == "lamp-voice.service");
+            let text = reader_unit(name, true, name == "pai-voice.service");
             fs::write(lamp.root.join("etc/systemd/system").join(name), text).unwrap();
             lamp.systemd.start(name);
         }
@@ -898,28 +921,28 @@ fn custom_active_pins_are_kept_and_checked_against_the_reader_pair() {
 #[test]
 fn environment_only_head_bus_mismatch_is_refused_before_any_write() {
     for name in [
-        "lamp-voice.service",
-        "lamp-expression.service",
-        "lamp-controls.service",
+        "pai-voice.service",
+        "pai-expression.service",
+        "pai-controls.service",
     ] {
         let mut lamp = old_product(true);
         let mut build = publish_readers(&mut lamp, true, true, true);
-        let text = if name == "lamp-controls.service" {
-            OLD_UNITS
+        let text = if name == "pai-controls.service" {
+            old_units()
                 .iter()
                 .find(|(unit, _)| *unit == name)
                 .unwrap()
                 .1
                 .into()
         } else {
-            reader_unit(name, true, name == "lamp-voice.service")
+            reader_unit(name, true, name == "pai-voice.service")
         };
         let text = text
-            .replace(" --bus-root /run/lampos-bus", "")
-            .replace("Environment=LAMP_BUS_ROOT=/run/lampos-bus\n", "")
+            .replace(" --bus-root /run/pai-bus", "")
+            .replace("Environment=PAI_BUS_ROOT=/run/pai-bus\n", "")
             .replace(
                 "ExecStart=",
-                "Environment=LAMP_BUS_ROOT=/run/isolated-controls\nExecStart=",
+                "Environment=PAI_BUS_ROOT=/run/isolated-controls\nExecStart=",
             );
         replace_carried_unit(&mut lamp, &mut build, name, text);
         needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
@@ -930,9 +953,9 @@ fn environment_only_head_bus_mismatch_is_refused_before_any_write() {
 #[test]
 fn head_bus_root_dropins_are_not_guessed_from_base_units() {
     for name in [
-        "lamp-voice.service",
-        "lamp-expression.service",
-        "lamp-controls.service",
+        "pai-voice.service",
+        "pai-expression.service",
+        "pai-controls.service",
     ] {
         let mut lamp = old_product(true);
         publish_readers(&mut lamp, true, true, true);
@@ -940,7 +963,7 @@ fn head_bus_root_dropins_are_not_guessed_from_base_units() {
         fs::create_dir_all(&folder).unwrap();
         fs::write(
             folder.join("bus.conf"),
-            "[Service]\nEnvironment=LAMP_BUS_ROOT=/run/isolated-controls\n",
+            "[Service]\nEnvironment=PAI_BUS_ROOT=/run/isolated-controls\n",
         )
         .unwrap();
         refused_without_writes(&mut lamp);
@@ -952,36 +975,36 @@ fn paired_head_bus_cannot_diverge_from_voices_enabled_privacy_bus() {
     let mut lamp = old_product(true);
     let mut build = publish_readers(&mut lamp, true, true, true);
     for name in [
-        "lamp-voice.service",
-        "lamp-expression.service",
-        "lamp-controls.service",
-        "lamp-body.service",
+        "pai-voice.service",
+        "pai-expression.service",
+        "pai-controls.service",
+        "pai-body.service",
     ] {
-        let text = if name == "lamp-controls.service" {
-            OLD_UNITS
+        let text = if name == "pai-controls.service" {
+            old_units()
                 .iter()
                 .find(|(unit, _)| *unit == name)
                 .unwrap()
                 .1
                 .into()
         } else {
-            reader_unit(name, true, name == "lamp-voice.service")
+            reader_unit(name, true, name == "pai-voice.service")
         };
-        let text = if name == "lamp-voice.service" {
+        let text = if name == "pai-voice.service" {
             assert_eq!(
-                unit::environment(&text, "LAMP_PRIVACY_CONTROLS").as_deref(),
+                unit::environment(&text, "PAI_PRIVACY_CONTROLS").as_deref(),
                 Some("on")
             );
             // Leave the independent privacy consumer on the product bus.
             with_exec_suffix(&text, " --controls-bus-root /run/shared-head-controls")
-        } else if name == "lamp-body.service" {
+        } else if name == "pai-body.service" {
             text.replace(
                 "ExecStart=",
-                "Environment=LAMP_BUS_ROOT=/run/shared-head-controls\nExecStart=",
+                "Environment=PAI_BUS_ROOT=/run/shared-head-controls\nExecStart=",
             )
         } else {
             text.replace(
-                "--bus-root /run/lampos-bus",
+                "--bus-root /run/pai-bus",
                 "--bus-root /run/shared-head-controls",
             )
         };
@@ -1001,14 +1024,14 @@ fn third_review_paired_head_readers_on_different_buses_are_refused() {
     let voice = build
         .units
         .iter_mut()
-        .find(|unit| unit.unit == "lamp-voice.service")
+        .find(|unit| unit.unit == "pai-voice.service")
         .unwrap();
     let url = format!("{}{}", build.files_url, voice.file_name());
     let before = String::from_utf8(lamp.channel.files[&url].clone()).unwrap();
     assert!(!before.contains("--controls-bus-root"));
     assert_eq!(
-        unit::environment(&before, "LAMP_BUS_ROOT").as_deref(),
-        Some("/run/lampos-bus")
+        unit::environment(&before, "PAI_BUS_ROOT").as_deref(),
+        Some("/run/pai-bus")
     );
     // Physical privacy still reads the normal bus. Only Voice's optional
     // hand pump and its voice/mute publisher move away from Controls and
@@ -1017,7 +1040,7 @@ fn third_review_paired_head_readers_on_different_buses_are_refused() {
         .lines()
         .map(|line| {
             if line.starts_with("ExecStart=") {
-                format!("{line} --controls-bus-root /run/lampos-voice/isolated-controls")
+                format!("{line} --controls-bus-root /run/pai-voice/isolated-controls")
             } else {
                 line.to_owned()
             }
@@ -1037,31 +1060,31 @@ fn third_review_binary_update_checks_active_build_local_head_pins() {
     let mut lamp = old_product(false);
     for (name, text) in [
         (
-            "lamp-voice.service",
-            reader_unit("lamp-voice.service", true, true),
+            "pai-voice.service",
+            reader_unit("pai-voice.service", true, true),
         ),
         (
-            "lamp-expression.service",
-            reader_unit("lamp-expression.service", true, false),
+            "pai-expression.service",
+            reader_unit("pai-expression.service", true, false),
         ),
         (
-            "lamp-body.service",
-            reader_unit("lamp-body.service", true, false),
+            "pai-body.service",
+            reader_unit("pai-body.service", true, false),
         ),
     ] {
         fs::write(lamp.root.join("etc/systemd/system").join(name), text).unwrap();
         lamp.systemd.start(name);
     }
 
-    let controls_path = "/etc/systemd/system/lamp-controls.service";
+    let controls_path = "/etc/systemd/system/pai-controls.service";
     let controls = lamp.read(controls_path);
     let old = unit::linked_program(&controls, &lamp.root).unwrap();
     let folder = old.folder();
     let active_pins_path = format!("{folder}controls-pins.json");
     let active_config_path = format!("{folder}controls.json");
     let active_pins = OLD_PINS.replace("\"legacy_head\": true", "\"legacy_head\": false");
-    let active_config = lamp.read("/etc/lampOS/controls/controls.json");
-    assert!(lamp.exists(&format!("{folder}lamp-controls")));
+    let active_config = lamp.read("/etc/pai/controls/controls.json");
+    assert!(lamp.exists(&format!("{folder}pai-controls")));
     fs::write(
         lamp.root.join(active_pins_path.trim_start_matches('/')),
         &active_pins,
@@ -1078,14 +1101,14 @@ fn third_review_binary_update_checks_active_build_local_head_pins() {
     let controls = controls
         .replace(&format!("{}current/", old.builds), &folder)
         .replace(PINS, &active_pins_path)
-        .replace("/etc/lampOS/controls/controls.json", &active_config_path);
+        .replace("/etc/pai/controls/controls.json", &active_config_path);
     assert!(unit::program(&controls).is_some());
     fs::write(
         lamp.root.join(controls_path.trim_start_matches('/')),
         &controls,
     )
     .unwrap();
-    lamp.systemd.start("lamp-controls.service");
+    lamp.systemd.start("pai-controls.service");
     assert!(head_voice(&lamp) && head_expression(&lamp) && head_body(&lamp));
     assert!(
         !TouchPinsConfig::load(&lamp.root.join(active_pins_path.trim_start_matches('/')))
@@ -1114,7 +1137,7 @@ fn third_review_binary_update_checks_active_build_local_head_pins() {
         !lamp
             .calls()
             .iter()
-            .any(|call| call == &format!("restart {}", apply::UNIT))
+            .any(|call| call == &format!("restart {}", PRODUCT_APPLY))
     );
 }
 
@@ -1122,47 +1145,47 @@ fn third_review_binary_update_checks_active_build_local_head_pins() {
 fn semantic_head_reader_paths_cannot_expand_invocation_variables() {
     for (name, flag, before, expanded) in [
         (
-            "lamp-controls.service",
+            "pai-controls.service",
             "--pins",
             PINS,
-            "/etc/lampOS/controls/${INVOCATION_ID}/pins.json",
+            "/etc/pai/controls/${INVOCATION_ID}/pins.json",
         ),
         (
-            "lamp-voice.service",
+            "pai-voice.service",
             "--controls-bus-root",
             "",
             "/run/head/${INVOCATION_ID}",
         ),
         (
-            "lamp-voice.service",
+            "pai-voice.service",
             "--controls-mute",
-            "/var/lib/lampOS/voice/mute/record.json",
-            "/var/lib/lampOS/voice/mute/${INVOCATION_ID}/record.json",
+            "/var/lib/pai/voice/mute/record.json",
+            "/var/lib/pai/voice/mute/${INVOCATION_ID}/record.json",
         ),
         (
-            "lamp-controls.service",
+            "pai-controls.service",
             "--bus-root",
-            "/run/lampos-bus",
+            "/run/pai-bus",
             "/run/head/${INVOCATION_ID}",
         ),
         (
-            "lamp-expression.service",
+            "pai-expression.service",
             "--bus-root",
-            "/run/lampos-bus",
+            "/run/pai-bus",
             "/run/head/${INVOCATION_ID}",
         ),
     ] {
         let mut lamp = old_product(true);
         let mut build = publish_readers(&mut lamp, true, true, true);
-        let text = if name == "lamp-controls.service" {
-            OLD_UNITS
+        let text = if name == "pai-controls.service" {
+            old_units()
                 .iter()
                 .find(|(unit, _)| *unit == name)
                 .unwrap()
                 .1
                 .to_owned()
         } else {
-            reader_unit(name, true, name == "lamp-voice.service")
+            reader_unit(name, true, name == "pai-voice.service")
         };
         let text = if before.is_empty() {
             assert!(!text.contains(flag));
@@ -1188,35 +1211,32 @@ fn textually_equal_expanded_head_bus_roots_are_not_a_verified_pair() {
     let mut build = publish_readers(&mut lamp, true, true, true);
     let expanded = "/run/head/${INVOCATION_ID}";
     for name in [
-        "lamp-voice.service",
-        "lamp-expression.service",
-        "lamp-controls.service",
+        "pai-voice.service",
+        "pai-expression.service",
+        "pai-controls.service",
     ] {
-        let text = if name == "lamp-controls.service" {
-            OLD_UNITS
+        let text = if name == "pai-controls.service" {
+            old_units()
                 .iter()
                 .find(|(unit, _)| *unit == name)
                 .unwrap()
                 .1
                 .to_owned()
         } else {
-            reader_unit(name, true, name == "lamp-voice.service")
+            reader_unit(name, true, name == "pai-voice.service")
         };
         let text = text.replace(
-            "Environment=LAMP_PRIVACY_CONTROLS=on",
-            "Environment=LAMP_PRIVACY_CONTROLS=off",
+            "Environment=PAI_PRIVACY_CONTROLS=on",
+            "Environment=PAI_PRIVACY_CONTROLS=off",
         );
-        let text = if name == "lamp-voice.service" {
+        let text = if name == "pai-voice.service" {
             assert_eq!(
-                unit::environment(&text, "LAMP_PRIVACY_CONTROLS").as_deref(),
+                unit::environment(&text, "PAI_PRIVACY_CONTROLS").as_deref(),
                 Some("off")
             );
             with_exec_suffix(&text, &format!(" --controls-bus-root {expanded}"))
         } else {
-            text.replace(
-                "--bus-root /run/lampos-bus",
-                &format!("--bus-root {expanded}"),
-            )
+            text.replace("--bus-root /run/pai-bus", &format!("--bus-root {expanded}"))
         };
         // Each service gets a different systemd invocation identity. Equal
         // source strings therefore cannot establish a shared concrete bus.
@@ -1229,14 +1249,14 @@ fn textually_equal_expanded_head_bus_roots_are_not_a_verified_pair() {
 
 #[test]
 fn malformed_environment_quotes_are_not_reader_evidence() {
-    for key in ["LAMP_HEAD_TOUCH", "LAMP_BUS_ROOT"] {
+    for key in ["PAI_HEAD_TOUCH", "PAI_BUS_ROOT"] {
         let mut lamp = old_product(true);
         let mut build = publish_readers(&mut lamp, true, true, true);
-        let voice = reader_unit("lamp-voice.service", true, true);
+        let voice = reader_unit("pai-voice.service", true, true);
         let assignment = format!("Environment={key}=");
         assert!(voice.contains(&assignment));
         let voice = voice.replace(&assignment, &format!("Environment=\"{key}="));
-        replace_carried_unit(&mut lamp, &mut build, "lamp-voice.service", voice);
+        replace_carried_unit(&mut lamp, &mut build, "pai-voice.service", voice);
         needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
         refused_without_writes(&mut lamp);
     }
@@ -1249,15 +1269,15 @@ fn body_head_requires_an_enabled_carried_or_installed_sleep_reader() {
         let mut build = publish_readers(&mut lamp, true, true, true);
         if mode == "installed" {
             // No carried replacement: the installed pre-head Body is off.
-            build.units.retain(|unit| unit.unit != "lamp-body.service");
+            build.units.retain(|unit| unit.unit != "pai-body.service");
         } else {
-            let body = reader_unit("lamp-body.service", true, false);
+            let body = reader_unit("pai-body.service", true, false);
             let body = if mode == "off" {
-                body.replace("LAMP_HEAD_TOUCH=on", "LAMP_HEAD_TOUCH=off")
+                body.replace("PAI_HEAD_TOUCH=on", "PAI_HEAD_TOUCH=off")
             } else {
-                body.replace("Environment=LAMP_HEAD_TOUCH=on\n", "")
+                body.replace("Environment=PAI_HEAD_TOUCH=on\n", "")
             };
-            replace_carried_unit(&mut lamp, &mut build, "lamp-body.service", body);
+            replace_carried_unit(&mut lamp, &mut build, "pai-body.service", body);
         }
         needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
         refused_without_writes(&mut lamp);
@@ -1266,10 +1286,10 @@ fn body_head_requires_an_enabled_carried_or_installed_sleep_reader() {
 
 #[test]
 fn body_head_mode_and_bus_dropins_are_refused_before_writes() {
-    for assignment in ["LAMP_HEAD_TOUCH=off", "LAMP_BUS_ROOT=/run/isolated-body"] {
+    for assignment in ["PAI_HEAD_TOUCH=off", "PAI_BUS_ROOT=/run/isolated-body"] {
         let mut lamp = old_product(true);
         publish_readers(&mut lamp, true, true, true);
-        let folder = lamp.root.join("etc/systemd/system/lamp-body.service.d");
+        let folder = lamp.root.join("etc/systemd/system/pai-body.service.d");
         fs::create_dir_all(&folder).unwrap();
         fs::write(
             folder.join("30-local.conf"),
@@ -1284,11 +1304,11 @@ fn body_head_mode_and_bus_dropins_are_refused_before_writes() {
 fn body_head_on_an_isolated_bus_is_refused_before_writes() {
     let mut lamp = old_product(true);
     let mut build = publish_readers(&mut lamp, true, true, true);
-    let body = reader_unit("lamp-body.service", true, false).replace(
+    let body = reader_unit("pai-body.service", true, false).replace(
         "ExecStart=",
-        "Environment=LAMP_BUS_ROOT=/run/isolated-body\nExecStart=",
+        "Environment=PAI_BUS_ROOT=/run/isolated-body\nExecStart=",
     );
-    replace_carried_unit(&mut lamp, &mut build, "lamp-body.service", body);
+    replace_carried_unit(&mut lamp, &mut build, "pai-body.service", body);
     needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
     refused_without_writes(&mut lamp);
 }
@@ -1297,7 +1317,7 @@ fn body_head_on_an_isolated_bus_is_refused_before_writes() {
 fn body_head_repeated_exec_start_is_refused_before_writes() {
     let mut lamp = old_product(true);
     let mut build = publish_readers(&mut lamp, true, true, true);
-    let body = reader_unit("lamp-body.service", true, false)
+    let body = reader_unit("pai-body.service", true, false)
         .lines()
         .map(|line| {
             if line.starts_with("ExecStart=") {
@@ -1307,16 +1327,16 @@ fn body_head_repeated_exec_start_is_refused_before_writes() {
             }
         })
         .collect();
-    replace_carried_unit(&mut lamp, &mut build, "lamp-body.service", body);
+    replace_carried_unit(&mut lamp, &mut build, "pai-body.service", body);
     needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
     refused_without_writes(&mut lamp);
 }
 
 #[test]
 fn body_head_calibration_cannot_override_the_sleep_reader() {
-    for assignment in ["LAMP_HEAD_TOUCH=off", "LAMP_BUS_ROOT=/run/isolated-body"] {
+    for assignment in ["PAI_HEAD_TOUCH=off", "PAI_BUS_ROOT=/run/isolated-body"] {
         let mut lamp = old_product(true);
-        let path = lamp.root.join("etc/lampOS/body/lamp.env");
+        let path = lamp.root.join("etc/pai/body/lamp.env");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             path,
@@ -1332,10 +1352,7 @@ fn body_head_calibration_cannot_override_the_sleep_reader() {
 
 #[test]
 fn body_head_complete_bundle_preserves_literal_factory_calibration() {
-    for environment_file in [
-        "/etc/lampOS/body/lamp.env",
-        "-/var/lib/lampos-body/measured.env",
-    ] {
+    for environment_file in ["/etc/pai/body/lamp.env", "-/var/lib/pai-body/measured.env"] {
         let mut lamp = old_product(true);
         let path = environment_file.trim_start_matches('-');
         let calibration = "# Fixture poses, not a hardware qualification.\nBODY_POSES=\"--home 2048,2048,2048 --torque on\"\n";
@@ -1343,17 +1360,17 @@ fn body_head_complete_bundle_preserves_literal_factory_calibration() {
         fs::create_dir_all(on_lamp.parent().unwrap()).unwrap();
         fs::write(&on_lamp, calibration).unwrap();
         let mut build = publish_readers(&mut lamp, true, true, true);
-        let body = reader_unit("lamp-body.service", true, false).replace(
-            "EnvironmentFile=/etc/lampOS/body/lamp.env",
+        let body = reader_unit("pai-body.service", true, false).replace(
+            "EnvironmentFile=/etc/pai/body/lamp.env",
             &format!("EnvironmentFile={environment_file}"),
         );
         assert!(body.contains("--unit-id %H") && body.contains("$BODY_POSES"));
-        replace_carried_unit(&mut lamp, &mut build, "lamp-body.service", body);
+        replace_carried_unit(&mut lamp, &mut build, "pai-body.service", body);
         needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
         assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
         assert!(head_voice(&lamp) && head_expression(&lamp) && head_body(&lamp));
         assert_eq!(lamp.read(path), calibration);
-        let installed_body = lamp.read("/etc/systemd/system/lamp-body.service");
+        let installed_body = lamp.read("/etc/systemd/system/pai-body.service");
         assert!(installed_body.contains(&format!("EnvironmentFile={environment_file}")));
         assert!(installed_body.contains("--unit-id %H") && installed_body.contains("$BODY_POSES"));
         let pins = TouchPinsConfig::load(&lamp.root.join(PINS.trim_start_matches('/'))).unwrap();
@@ -1361,10 +1378,10 @@ fn body_head_complete_bundle_preserves_literal_factory_calibration() {
     }
 }
 
-/// #7946: the factory's acceleration drop-in, the installed lamp-body's own
+/// #7946: the factory's acceleration drop-in, the installed pai-body's own
 /// command with only its `--servo-acceleration` changed.
 fn acceleration_drop_in(lamp: &Lamp, acceleration: &str) -> String {
-    let unit = lamp.read("/etc/systemd/system/lamp-body.service");
+    let unit = lamp.read("/etc/systemd/system/pai-body.service");
     let command = unit
         .lines()
         .filter_map(|line| line.strip_prefix("ExecStart="))
@@ -1380,19 +1397,19 @@ fn acceleration_drop_in(lamp: &Lamp, acceleration: &str) -> String {
     )
 }
 
-const DROP_IN: &str = "etc/systemd/system/lamp-body.service.d/zz-acceleration-50.conf";
+const DROP_IN: &str = "etc/systemd/system/pai-body.service.d/zz-acceleration-50.conf";
 
 /// #7946 (lamp-5ee8, 18 Nov): a head-touch lamp with the factory's
 /// `zz-acceleration-50.conf` was refused every round ("head touch mode has a
 /// local override"). Now that drop-in is no mode override: the round
 /// switches, moves it aside into the records' `aside/` folder (never
-/// deletes it), and the build's own lamp-body unit runs.
+/// deletes it), and the build's own pai-body unit runs.
 #[test]
 fn the_factorys_acceleration_drop_in_is_admitted_and_moved_aside() {
     let mut lamp = old_product(true);
     publish_readers(&mut lamp, true, true, true);
     let drop_in = acceleration_drop_in(&lamp, "50");
-    fs::create_dir_all(lamp.root.join("etc/systemd/system/lamp-body.service.d")).unwrap();
+    fs::create_dir_all(lamp.root.join("etc/systemd/system/pai-body.service.d")).unwrap();
     fs::write(lamp.root.join(DROP_IN), &drop_in).unwrap();
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert!(!lamp.root.join(DROP_IN).exists());
@@ -1422,7 +1439,7 @@ fn any_other_change_in_a_body_drop_in_is_still_refused() {
             "speed" => drop_in = drop_in.replace("--speed 120", "--speed 999"),
             // Another section beside it (sim-2's P3 on #7950).
             "unit" => drop_in = format!("[Unit]\nDescription=x\n{drop_in}"),
-            // Anywhere but lamp-body's own folder under /etc, where the
+            // Anywhere but pai-body's own folder under /etc, where the
             // round moves it from (sim-2's P2 on #7950).
             _ => place = DROP_IN.replace("etc/systemd", "run/systemd"),
         }
@@ -1440,6 +1457,7 @@ fn any_other_change_in_a_body_drop_in_is_still_refused() {
 #[test]
 fn a_build_put_back_puts_the_acceleration_drop_in_back() {
     let mut lamp = Lamp::new();
+    let drop_path = DROP_IN.replace("pai-body", "lamp-body");
     let unit = lamp.read("/etc/systemd/system/lamp-body.service");
     let command = unit
         .lines()
@@ -1449,7 +1467,7 @@ fn a_build_put_back_puts_the_acceleration_drop_in_back() {
         .to_owned();
     let drop_in = format!("[Service]\nExecStart=\nExecStart={command}\n");
     fs::create_dir_all(lamp.root.join("etc/systemd/system/lamp-body.service.d")).unwrap();
-    fs::write(lamp.root.join(DROP_IN), &drop_in).unwrap();
+    fs::write(lamp.root.join(&drop_path), &drop_in).unwrap();
     lamp.publish(
         2,
         &[
@@ -1462,7 +1480,7 @@ fn a_build_put_back_puts_the_acceleration_drop_in_back() {
     );
     let outcome = lamp.round();
     assert!(matches!(outcome, Outcome::RolledBack { .. }), "{outcome:?}");
-    assert_eq!(lamp.read(&format!("/{DROP_IN}")), drop_in);
+    assert_eq!(lamp.read(&format!("/{drop_path}")), drop_in);
     assert!(
         lamp.records()
             .join("aside/zz-acceleration-50.conf")
@@ -1478,10 +1496,10 @@ fn a_build_put_back_puts_the_acceleration_drop_in_back() {
 }
 
 /// #9865: the HAT v2 factory kit's privacy drop-in, the installed
-/// lamp-controls' own command with `--privacy-from /run/lamp-dev/privacy`
+/// pai-controls' own command with `--privacy-from /run/lamp-dev/privacy`
 /// after it, as `hatv2-setup.sh` wrote it on each v2 lamp it set up.
 fn hatv2_privacy_drop_in(lamp: &Lamp) -> String {
-    let unit = lamp.read("/etc/systemd/system/lamp-controls.service");
+    let unit = lamp.read("/etc/systemd/system/pai-controls.service");
     let command = unit
         .lines()
         .filter_map(|line| line.strip_prefix("ExecStart="))
@@ -1497,13 +1515,13 @@ fn hatv2_privacy_drop_in(lamp: &Lamp) -> String {
     )
 }
 
-const HATV2_DROP_IN: &str = "etc/systemd/system/lamp-controls.service.d/zz-hatv2-dev.conf";
+const HATV2_DROP_IN: &str = "etc/systemd/system/pai-controls.service.d/zz-hatv2-dev.conf";
 
 /// #9865 (lamp-9e5f and lamp-c08a, 14 Dec): a HAT v2 lamp the factory kit
 /// set up was refused every round ("head touch mode has a local override in
 /// …/zz-hatv2-dev.conf"). Now that drop-in is no mode override: the round
 /// switches and keeps it where it is, byte for byte, since the lamp reads its
-/// privacy slide through it; the build's lamp-controls, when carried, is the
+/// privacy slide through it; the build's pai-controls, when carried, is the
 /// same command.
 #[test]
 fn the_hatv2_kits_privacy_drop_in_is_admitted_and_kept() {
@@ -1511,12 +1529,12 @@ fn the_hatv2_kits_privacy_drop_in_is_admitted_and_kept() {
         let mut lamp = old_product(true);
         let mut build = publish_readers(&mut lamp, true, true, true);
         if carried {
-            let text = lamp.read("/etc/systemd/system/lamp-controls.service");
-            replace_carried_unit(&mut lamp, &mut build, "lamp-controls.service", text);
+            let text = lamp.read("/etc/systemd/system/pai-controls.service");
+            replace_carried_unit(&mut lamp, &mut build, "pai-controls.service", text);
             needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
         }
         let drop_in = hatv2_privacy_drop_in(&lamp);
-        fs::create_dir_all(lamp.root.join("etc/systemd/system/lamp-controls.service.d")).unwrap();
+        fs::create_dir_all(lamp.root.join("etc/systemd/system/pai-controls.service.d")).unwrap();
         fs::write(lamp.root.join(HATV2_DROP_IN), &drop_in).unwrap();
         assert_eq!(
             lamp.round(),
@@ -1533,8 +1551,8 @@ fn the_hatv2_kits_privacy_drop_in_is_admitted_and_kept() {
     }
 }
 
-/// Anything else in such a drop-in, a place other than lamp-controls' own
-/// folder under /etc, or a build whose lamp-controls runs another command
+/// Anything else in such a drop-in, a place other than pai-controls' own
+/// folder under /etc, or a build whose pai-controls runs another command
 /// (the drop-in would run the old one over it), is still refused before
 /// anything is written, as before.
 #[test]
@@ -1553,10 +1571,10 @@ fn any_other_hatv2_privacy_drop_in_or_command_is_still_refused() {
             "run" => place = HATV2_DROP_IN.replace("etc/systemd", "run/systemd"),
             _ => {
                 let text = with_exec_suffix(
-                    &lamp.read("/etc/systemd/system/lamp-controls.service"),
-                    " --record /var/lib/lampOS/controls/record.jsonl",
+                    &lamp.read("/etc/systemd/system/pai-controls.service"),
+                    " --record /var/lib/pai/controls/record.jsonl",
                 );
-                replace_carried_unit(&mut lamp, &mut build, "lamp-controls.service", text);
+                replace_carried_unit(&mut lamp, &mut build, "pai-controls.service", text);
                 needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
             }
         }

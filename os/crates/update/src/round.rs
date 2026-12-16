@@ -1381,7 +1381,7 @@ impl Run<'_, '_> {
         let forced: Vec<String> = self
             .image_writes
             .iter()
-            .filter_map(|path| image::restarts(path))
+            .filter_map(|path| self.image_restart(path))
             .map(str::to_owned)
             .collect();
         let (changes, rollback_order) = plan(
@@ -2043,6 +2043,13 @@ impl Run<'_, '_> {
         }
     }
 
+    fn image_restart(&self, path: &str) -> Option<&'static str> {
+        match image::restarts(path) {
+            Some("pai-voice.service") => Some(self.installed_name(VOICE_UNIT, "pai-voice.service")),
+            other => other,
+        }
+    }
+
     /// The units of `changes` restarted only for an image file that was
     /// not written (`missing`): their unit, folder and link the same, and
     /// no written model, setting or image file they read. Not restarted.
@@ -2063,10 +2070,10 @@ impl Run<'_, '_> {
                     && change.link.as_ref().is_none_or(|link| link.old == link.new)
                     && missing
                         .iter()
-                        .any(|path| image::restarts(path) == Some(change.unit.as_str()))
+                        .any(|path| self.image_restart(path) == Some(change.unit.as_str()))
                     && !written.iter().any(|path| {
                         models::reads(&change.before, path)
-                            || image::restarts(path) == Some(change.unit.as_str())
+                            || self.image_restart(path) == Some(change.unit.as_str())
                     })
             })
             .map(|change| change.unit.clone())
@@ -3647,8 +3654,9 @@ impl Run<'_, '_> {
             Err(why) if matches!(unit, BODY_UNIT | "pai-body.service") => why,
             done => return done,
         };
+        let body = unit.trim_end_matches(".service");
         self.say(&format!(
-            "pai-body's restart was refused ({why}); tried once more after {} s, its let-go",
+            "{body}'s restart was refused ({why}); tried once more after {} s, its let-go",
             BODY_LET_GO.as_secs()
         ));
         self.listen(BODY_LET_GO);
@@ -3658,16 +3666,16 @@ impl Run<'_, '_> {
         // body down at start-limit-hit (Twelve's P1 on #7073). Cleared first,
         // the retry spends no more of it than a refused restart did before.
         if let Err(why) = self.world.systemd.reset_failed(unit) {
-            self.say(&format!("pai-body's start count is not reset: {why}"));
+            self.say(&format!("{body}'s start count is not reset: {why}"));
         }
         match self.world.systemd.restart(unit) {
             Ok(()) => {
-                self.say("pai-body's restart tried once more: it stands");
+                self.say(&format!("{body}'s restart tried once more: it stands"));
                 Ok(())
             }
             Err(again) => {
                 self.say(&format!(
-                    "pai-body's restart tried once more: refused again ({again})"
+                    "{body}'s restart tried once more: refused again ({again})"
                 ));
                 Err(format!("{why}; tried once more: {again}"))
             }

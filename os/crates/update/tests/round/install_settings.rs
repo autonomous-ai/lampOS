@@ -3,8 +3,8 @@
 use super::*;
 use pai_update::install;
 
-const EXPRESSION: &str = "/etc/lampOS/expression/expression.json";
-const PINS: &str = "/etc/lampOS/controls/controls-pins.json";
+const EXPRESSION: &str = "/etc/pai/expression/expression.json";
+const PINS: &str = "/etc/pai/controls/controls-pins.json";
 
 /// A lamp install gave build 1, applying a round's settings as the product
 /// does (`LAMP_UPDATE_APPLY=on`, the real `lamp-update-back apply`).
