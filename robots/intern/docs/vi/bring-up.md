@@ -2,11 +2,46 @@
 
 [English](../bring-up.md) · [Cấu hình](../../robot.toml) · [An toàn](../../SAFETY.md)
 
-Đây là kế hoạch thử nghiệm, chưa chạy trên Intern thật. Tên `intern-v2` trên
-[nhánh v1](https://github.com/autonomous-ai/physical-ai/tree/40fce18/robots/intern-v2)
-chỉ hệ thống cũ. README có nhắc đến thị giác nhưng ROBOT.md ghi rõ máy không có
-camera. [Hướng dẫn tạo ảnh đĩa cho Pi 5](https://github.com/autonomous-ai/physical-ai/blob/40fce18/scripts/imager/build-pi5-intern-v2.md)
-còn đề cập đến các máy đời đầu dùng `PI5_NO_AUDIO=1`. Kiểm tra phần cứng trước khi cài.
+Intern có hình kim tự tháp màu đen, các mặt có hoa văn và phần chóp mờ
+phát sáng màu xanh lam trong [ảnh sản phẩm](../../images/intern.webp).
+Hướng dẫn này chưa được thử trên máy thật.
+
+## Phần còn thiếu đầu tiên — đèn ở chóp
+
+[Trình điều khiển v1](https://github.com/autonomous-ai/physical-ai/blob/40fce18/hal/drivers/rgb/rgb_service.py)
+trên [Pi 5](https://github.com/autonomous-ai/physical-ai/blob/40fce18/hal/test/test_board.py)
+dùng `/dev/spidev0.0` (SPI0 MOSI, GPIO 10) cho đèn WS2812.
+[Cấu hình Intern v1](https://github.com/autonomous-ai/physical-ai/blob/40fce18/robots/intern-v2/presets.json)
+đặt 16 điểm sáng. Trong v2, tiến trình điều khiển đèn của Voice mở cố định
+[`/dev/spidev3.0`](../../../../os/crates/ring/src/linux.rs) và
+[bộ mã hóa](../../../../os/crates/ring/src/lib.rs) tạo khung 32 điểm sáng.
+
+Chỉ thêm `[light]` vào `robot.toml` chưa đủ. Cần truyền `light.spi` đến mọi
+nơi mở thiết bị và dùng `light.pixels` để xác định độ dài khung, kể cả khung
+tắt đèn. Giữ mặc định của Lamp. Trên Pi 5, kiểm tra dây nối, quyền truy cập
+SPI0 của dịch vụ, số điểm sáng thực tế, giới hạn độ sáng và việc tắt đèn
+khi dừng. Sau khi xác nhận, mới khai báo `[light]` với
+`spi = "/dev/spidev0.0"` và `pixels = 16`. Hiện bỏ cả đèn và `lamp-expression`.
+
+## Kiểm tra camera trên từng máy
+
+Cấu hình này chỉ giả định có CSI trên Intern dùng Pi 5 có micrô, loa và
+camera nối qua CSI. Chưa xác định được lô máy nào có camera này.
+[README của intern-v2 trên nhánh v1](https://github.com/autonomous-ai/physical-ai/tree/40fce18/robots/intern-v2)
+nhắc đến thị giác nhưng ROBOT.md ghi máy không có camera.
+[Tùy chọn `PI5_NO_AUDIO=1`](https://github.com/autonomous-ai/physical-ai/blob/40fce18/scripts/imager/build-pi5-intern-v2.md)
+chỉ nói về âm thanh.
+
+Khi được phép, kiểm tra trước khi cài mà không chụp ảnh.
+
+1. Chạy `/usr/bin/rpicam-vid --list-cameras`. Chỉ giữ `driver = "rpicam"`
+   nếu danh sách có cảm biến CSI tương ứng.
+2. Kiểm tra camera USB bằng `v4l2-ctl --list-devices` và `lsusb`. Đối chiếu
+   thiết bị thu hình với mã hãng và sản phẩm. Chỉ có `/dev/video0` chưa đủ.
+   Với USB, thay dòng driver bằng `usb = "vvvv:pppp"` dùng mã thực tế.
+3. Nếu không tìm thấy camera, kiểm tra công cụ, trình điều khiển và phần cứng.
+   Trên máy không có camera, bỏ toàn bộ bảng `[eyes]` trong bản cấu hình cài đặt.
+   Nếu chưa rõ, dừng trước khi cài.
 
 ## Các thành phần
 
@@ -15,9 +50,8 @@ còn đề cập đến các máy đời đầu dùng `PI5_NO_AUDIO=1`. Kiểm t
 | Tin nhắn và tác vụ | [lamp-tasks](../../../../os/crates/tasks/src/main.rs) đọc lựa chọn ưu tiên OpenClaw. Cần thiết lập riêng OpenClaw và cổng kết nối. Cấu hình này chưa kết nối tài khoản Telegram, Slack hay Discord. |
 | Micrô và loa | `lamp-voice` xử lý hội thoại và phát âm thanh. Cần cấu hình ALSA và nhà cung cấp dịch vụ thoại. |
 | Âm thanh trong phòng | [lamp-ears](../../../../os/crates/ears/src/main.rs) báo mức âm và tiếng động đột ngột. Trên máy không có công tắc trượt, cần xin phép riêng để phân loại âm thanh. Không có mục cảm biến chung. |
-| Camera | [lamp-eyes](../../../../os/crates/eyes/src/main.rs) chạy `rpicam-vid` cho CSI khi Voice cấp phép. CSI là giả định. Nếu máy không có camera, bỏ cả bảng eyes. Nếu dùng USB, thay driver bằng trường `usb` chứa mã hãng và sản phẩm đã xác minh. |
+| Camera | [lamp-eyes](../../../../os/crates/eyes/src/main.rs) chạy `rpicam-vid` cho CSI khi Voice cấp phép. |
 | Nút bấm và tắt micrô | v1 ghi chip GPIO 0, chân 17. Chưa xác minh sơ đồ chân Intern cho `lamp-controls`. Bỏ phần điều khiển vật lý. Vẫn cần dịch vụ phát trạng thái quyền riêng tư. |
-| Vòng đèn | v1 đặt 16 điểm sáng. [Trình điều khiển Pi 5](https://github.com/autonomous-ai/physical-ai/blob/40fce18/hal/drivers/rgb/rgb_service.py) mô tả SPI0.0. [Bộ điều khiển đèn của Voice](../../../../os/crates/ring/src/linux.rs) mở SPI3.0. Bỏ light và `lamp-expression` cho đến khi có trình điều khiển tương thích và đã kiểm tra độ sáng. |
 | Phần cứng khác | Máy không chuyển động và không có màn hình. Bỏ `lamp-body`. Chưa xác nhận có cảm biến không khí cho `lamp-air`. Các chức năng nhạc, Bluetooth và Buddy của v1 không có mục khai báo tương ứng ở đây. |
 
 ## Bảo toàn dữ liệu trước khi cài
@@ -50,9 +84,9 @@ còn đề cập đến các máy đời đầu dùng `PI5_NO_AUDIO=1`. Kiểm t
 
 Dùng Raspberry Pi OS Lite Trixie arm64 mới, có systemd, công cụ ALSA, tar,
 zstd và đủ chỗ cho bản phát hành cùng các mô hình. Từ bản mã nguồn tin cậy,
-kiểm tra `dpkg --print-architecture`, `arecord -l`, `aplay -l` và khi được phép,
-`/usr/bin/rpicam-vid --list-cameras`. Dừng nếu thiếu phần cứng âm thanh hoặc
-camera khác cấu hình. Voice là thành phần bắt buộc.
+kiểm tra `dpkg --print-architecture`, `arecord -l` và `aplay -l`. Đối chiếu cấu
+hình với kết quả kiểm tra camera ở trên. Dừng nếu thiếu phần cứng âm thanh
+hoặc cấu hình chưa khớp. Voice là thành phần bắt buộc.
 
 Chỉ tham khảo quy trình cập nhật có chữ ký trong [trình cài Reachy](../../../reachy-mini/install.sh).
 Dịch vụ nền và cơ chế bàn giao thiết bị đa phương tiện dành riêng cho Reachy.
@@ -72,7 +106,10 @@ cmp robots/intern/ROBOT.md /etc/lampOS/ROBOT.md
 ls -l /etc/lampOS/parts/
 ```
 
-Chỉ được có ba tệp rỗng `ears`, `eyes` và `voice`. **Chưa khởi động nhóm dịch vụ**
+Chỉ được có ba tệp rỗng `ears`, `eyes` và `voice`. Máy không có camera phải
+thiếu tệp `eyes`. Bỏ qua kiểm tra dịch vụ Eyes và camera bên dưới trên máy đó.
+
+**Chưa khởi động nhóm dịch vụ**
 cho đến khi cấu hình máy xong. Thư mục này không kèm trình cài hay tệp ghi đè
 cấu hình dịch vụ.
 

@@ -2,11 +2,47 @@
 
 [Tiếng Việt](vi/bring-up.md) · [Profile](../robot.toml) · [Safety](../SAFETY.md)
 
-This is a bench plan. No Intern was tested. The name `intern-v2` on the
-[v1 branch](https://github.com/autonomous-ai/physical-ai/tree/40fce18/robots/intern-v2)
-refers to the older stack. Its README mentions vision, its ROBOT.md says no
-camera, and the [Pi 5 image guide](https://github.com/autonomous-ai/physical-ai/blob/40fce18/scripts/imager/build-pi5-intern-v2.md)
-also covers early `PI5_NO_AUDIO=1` units. Check the hardware before installation.
+Intern is a black pyramid with patterned sides and a translucent tip that
+glows blue in the [product photo](../images/intern.webp). This bench plan
+has not been tested on an Intern.
+
+## First gap — the tip light
+
+The [v1 driver](https://github.com/autonomous-ai/physical-ai/blob/40fce18/hal/drivers/rgb/rgb_service.py)
+on the [Pi 5](https://github.com/autonomous-ai/physical-ai/blob/40fce18/hal/test/test_board.py)
+used `/dev/spidev0.0` (SPI0 MOSI, GPIO 10) for WS2812 LEDs.
+[Intern's v1 presets](https://github.com/autonomous-ai/physical-ai/blob/40fce18/robots/intern-v2/presets.json)
+specify 16 pixels. In v2, Voice's ring worker always opens
+[`/dev/spidev3.0`](../../../os/crates/ring/src/linux.rs) and the
+[encoder](../../../os/crates/ring/src/lib.rs) builds 32-pixel frames.
+
+Adding `[light]` to `robot.toml` alone cannot change either constant. Pass
+`light.spi` to every device open and use `light.pixels` to size frames,
+including black frames. Preserve Lamp's defaults. On the Pi 5, verify wiring,
+service access to SPI0, actual pixel count, brightness limits and blackout
+on stop. Once confirmed, declare `[light]` with `spi = "/dev/spidev0.0"`
+and `pixels = 16`. Leave light and `lamp-expression` out for now.
+
+## Check the camera on each unit
+
+The CSI assumption applies only to a Pi 5 Intern fitted with a microphone,
+speaker and CSI camera. No production batch with that camera was verified.
+The [v1 intern-v2 README](https://github.com/autonomous-ai/physical-ai/tree/40fce18/robots/intern-v2)
+mentions vision while ROBOT.md says the unit has no camera.
+The [`PI5_NO_AUDIO=1` option](https://github.com/autonomous-ai/physical-ai/blob/40fce18/scripts/imager/build-pi5-intern-v2.md)
+only describes audio.
+
+With permission, check before installation without capturing an image.
+
+1. Run `/usr/bin/rpicam-vid --list-cameras`. Keep `driver = "rpicam"`
+   only if the expected CSI sensor appears in the list.
+2. Check for USB cameras with `v4l2-ctl --list-devices` and `lsusb`. Match a
+   video capture device to its USB vendor and product IDs. A `/dev/video0`
+   node alone proves little. For USB, replace the driver line with
+   `usb = "vvvv:pppp"` using the actual IDs.
+3. If neither finds a camera, check tools, drivers and physical hardware.
+   On a confirmed camera-less unit omit the entire `[eyes]` table in the
+   installation copy. If uncertain, stop before installing.
 
 ## What runs
 
@@ -15,9 +51,8 @@ also covers early `PI5_NO_AUDIO=1` units. Check the hardware before installation
 | Text and tasks | [lamp-tasks](../../../os/crates/tasks/src/main.rs) reads the OpenClaw preference. Provision the engine and its gateway separately. No Telegram, Slack or Discord account is connected by this profile. |
 | Microphone and speaker | `lamp-voice` handles conversation and playback. ALSA routing and provider setup are required. |
 | Room sound | [lamp-ears](../../../os/crates/ears/src/main.rs) reports level and sudden sounds. With no slide, sound classification needs separate consent. There is no generic sensing part. |
-| Camera | [lamp-eyes](../../../os/crates/eyes/src/main.rs) runs `rpicam-vid` for CSI under Voice's camera permit. CSI is an assumption. For a camera-less unit omit the entire eyes table. For USB, replace the driver with the verified `usb` vendor and product IDs. |
+| Camera | [lamp-eyes](../../../os/crates/eyes/src/main.rs) runs `rpicam-vid` for CSI under Voice’s camera permit. |
 | Button and mute | v1 lists GPIO chip 0 line 17. No verified Intern pin map for `lamp-controls`. Omit physical controls. A software privacy publisher is still needed. |
-| Ring | v1 presets specify 16 pixels. The [Pi 5 driver](https://github.com/autonomous-ai/physical-ai/blob/40fce18/hal/drivers/rgb/rgb_service.py) describes SPI0.0. Voice's [ring worker transport](../../../os/crates/ring/src/linux.rs) opens SPI3.0. Leave light and `lamp-expression` out pending a compatible driver and brightness checks. |
 | Other hardware | No motion or display. Omit `lamp-body`. No confirmed air sensor for `lamp-air`. v1 music, Bluetooth and Buddy routes have no equivalent declarations here. |
 
 ## Preserve the person's work first
@@ -49,9 +84,9 @@ also covers early `PI5_NO_AUDIO=1` units. Check the hardware before installation
 
 Use fresh Raspberry Pi OS Lite Trixie arm64 with systemd, ALSA tools, tar,
 zstd and space for the release and models. From a trusted checkout check
-`dpkg --print-architecture`, `arecord -l`, `aplay -l` and, with permission,
-`/usr/bin/rpicam-vid --list-cameras`. Stop here if audio is absent or the
-camera differs from the profile. Voice is required.
+`dpkg --print-architecture`, `arecord -l` and `aplay -l`. Compare the profile
+with the camera checks above. Stop if audio is absent or the profile does
+not match the hardware. Voice is required.
 
 Follow the [Reachy installer](../../reachy-mini/install.sh) for the signed
 update flow only. Its daemon and media handover are specific to Reachy.
@@ -71,7 +106,10 @@ cmp robots/intern/ROBOT.md /etc/lampOS/ROBOT.md
 ls -l /etc/lampOS/parts/
 ```
 
-Expect only empty `ears`, `eyes` and `voice` markers. **Keep the target stopped**
+Expect empty `ears`, `eyes` and `voice` markers only. With no camera, expect
+no `eyes` marker and skip the Eyes service and camera checks below.
+
+**Keep the target stopped**
 until the following host configuration exists. This folder supplies no installer
 or service overrides.
 

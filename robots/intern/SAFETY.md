@@ -14,4 +14,4 @@ These are acceptance criteria for the port. The profile alone cannot enforce the
   A sound in the room gives no authority to run a task.
 - Confirm the recipient and scope before sending sensitive material. If delivery
   is uncertain, check the existing task before retrying.
-- Keep unverified outputs disabled. Never rely on the ring to indicate privacy.
+- Keep unverified outputs disabled. Never rely on the tip light to indicate privacy.
