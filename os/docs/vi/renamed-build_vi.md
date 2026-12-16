@@ -121,6 +121,11 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
 4. `retry` dùng chính đĩa vừa kiểm tra và cùng bản đã ký. Trình cập nhật phải
    chấp nhận và chuyển thành công. Mọi khác biệt đã ghi vẫn cần xem xét.
 
+Khi cả hai tên target đều báo đang chạy, bộ quan sát lưu cả hai kết quả
+và hỏi riêng ID chính tắc của từng tên. Chỉ khi kiểm tra bản mới, hệ thống mới cho
+phép cả hai tên cùng báo đang chạy. Cả hai ID phải là `pai.target` và liên kết
+`lampos.target` phải trỏ trực tiếp tới `pai.target`.
+
 Mỗi bản gốc có thêm một lượt `cleanup-kept-power` ngay sau 36 mốc ngắt
 điện. Dừng khi đã ghi `migration-kept.json` và vẫn còn thư mục
 `.migration-reserve`. Tạo lời nhắc qua Schedule rồi ngắt điện. Chỉ chạy

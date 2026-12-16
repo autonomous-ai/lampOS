@@ -31,7 +31,9 @@ def key(case, pin, nonce):
 
 def check_product(sample, expected):
     other = "candidate" if expected == "legacy" else "legacy"
-    require(sample[expected] == "active" and sample[other] in ("inactive", "failed", "unknown"),
+    alias = (expected == "candidate" and sample[other] == "active"
+             and sample.get("ids") == ["pai.target", "pai.target"] and sample.get("alias") is True)
+    require(sample[expected] == "active" and (alias or sample[other] in ("inactive", "failed", "unknown")),
             "expected exactly one active product target")
 
 

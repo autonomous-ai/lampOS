@@ -123,6 +123,11 @@ For manual ISO preparation, use
    The installed updater must admit and complete the switch again. A
    successful retry never clears an inventory difference.
 
+When both target names report active, the observer records both answers
+and queries each canonical ID separately. Only a candidate result can pass
+with both names active. Both IDs must be `pai.target` and the installed
+`lampos.target` symlink must point directly to `pai.target`.
+
 Each baseline adds `cleanup-kept-power` immediately after its 36 power
 boundaries. Stop with `migration-kept.json` published and the
 `.migration-reserve` directory still present. Create a Schedule reminder

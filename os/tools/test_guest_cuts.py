@@ -235,6 +235,31 @@ class Cuts(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         matrix.check_product(c.product(), "legacy")
 
+    def test_kept_alias_requires_both_canonical_ids_and_the_expected_link(self):
+        def response(text):
+            return subprocess.CompletedProcess([], 0, text)
+        active = response("active\nactive\n")
+        new = response("Id=pai.target\nActiveState=active\n")
+        old = response("ActiveState=active\nId=lampos.target\n")
+        for first, second, link, ok in (
+                (new, new, "pai.target", True), (old, new, "pai.target", False),
+                (new, old, "pai.target", False), (old, old, "pai.target", False),
+                (new, new, "other.target", False)):
+            with patch.object(c.subprocess, "run", side_effect=[active, first, second]), \
+                    patch.object(Path, "is_symlink", return_value=True), \
+                    patch.object(c.os, "readlink", return_value=link):
+                sample = c.product()
+            if ok:
+                matrix.check_product(sample, "candidate")
+            else:
+                with self.assertRaises(ValueError):
+                    matrix.check_product(sample, "candidate")
+            with self.assertRaises(ValueError):
+                matrix.check_product(sample, "legacy")
+        with patch.object(c.subprocess, "run", side_effect=[active, new, response("Id=pai.target")]):
+            with self.assertRaises(ValueError):
+                c.product()
+
     def test_unfinished_recovery_records_dark_guest(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
                 patch.object(matrix.time, "sleep"), patch.object(c, "product", return_value={
