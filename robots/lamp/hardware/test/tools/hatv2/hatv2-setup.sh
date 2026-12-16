@@ -89,6 +89,9 @@ install -m 644 "$HERE/code/config/udev-90-lamp-hat.rules" /etc/udev/rules.d/90-l
 [ -f $C/controls.before-hatv2-dev.json ] || cp -p $C/controls.json $C/controls.before-hatv2-dev.json
 [ -f $C/controls-pins.before-hatv2-dev.json ] || cp -p $C/controls-pins.json $C/controls-pins.before-hatv2-dev.json
 install -m 644 "$HERE/controls-hatv2.json" "$HERE/controls-pins-hatv2.json" $C/ || fail "the v2 controls files"
+# The reset button's holder, whichever way (a lamp first set up on lampOS's own way had none: f76a, 51e3).
+install -m 755 -D "$HERE/lamp-hatv2-reset.py" /usr/local/libexec/lamp-hatv2-reset.py || fail "lamp-hatv2-reset.py"
+install -m 644 "$HERE/lamp-hatv2-reset.service" $SD/lamp-hatv2-reset.service || fail "lamp-hatv2-reset.service"
 if [ $WAY = lampos ]; then
   # lampOS's own way: the files written once (updates and the reset keep them), no drop-in.
   rm -f "$DEV_DROPIN"
@@ -102,8 +105,6 @@ if [ $WAY = lampos ]; then
 else
 install -m 755 -D "$HERE/lamp-dev-privacy.py" /usr/local/libexec/lamp-dev-privacy.py || fail "lamp-dev-privacy.py"
 install -m 644 "$HERE/lamp-dev-privacy.service" $SD/lamp-dev-privacy.service || fail "lamp-dev-privacy.service"
-install -m 755 -D "$HERE/lamp-hatv2-reset.py" /usr/local/libexec/lamp-hatv2-reset.py || fail "lamp-hatv2-reset.py"
-install -m 644 "$HERE/lamp-hatv2-reset.service" $SD/lamp-hatv2-reset.service || fail "lamp-hatv2-reset.service"
 mkdir -p $SD/lamp-controls.service.d
 { cat "$HERE/lamp-controls-hatv2.conf.head"; echo "ExecStart="; echo "$start_line --privacy-from /run/lamp-dev/privacy"; } \
   > "$DEV_DROPIN" || fail "lamp-controls' drop-in"

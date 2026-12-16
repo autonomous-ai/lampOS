@@ -389,6 +389,21 @@ for sid in range(1, 6):
         record(**{"": f"FAIL servo {sid} did not answer"}); sys.exit(2)
 say(f"start: {MINUTES} min; fold {FOLD}; " + (f"body v2: lower stand {V2_STANDS[0]}, high stand {V2_STANDS[1]}" if BODY_V2 else f"stand {STAND}"))
 if BODY_V2:
+    # The v2 stands are offsets measured on one lamp, so each is checked against this lamp's own servo limits
+    # (registers 9-12, as servo-calibrate.py wrote them) before anything moves: past a limit the servo would only
+    # stop there and strain. A head not moved all the way up in the calibration has too short a range for them.
+    out = []
+    for sid in range(1, 6):
+        d = read(sid, 9, 4)
+        if d is None:
+            record(**{"": f"FAIL servo {sid}: limits not read, body v2 stands not checked"}); sys.exit(2)
+        lo, hi = d[0] | d[1] << 8, d[2] | d[3] << 8
+        side = {1: YAW_SWING, 4: ROLL_SWING}.get(sid, 0)
+        asked = [FOLD[sid]] + [g for p in V2_STANDS for g in (p[sid] - side, p[sid] + side)]
+        if min(asked) < lo or max(asked) > hi:
+            out.append(f"servo {sid} asked {min(asked)}-{max(asked)}, its limits {lo}-{hi}")
+    if out:
+        record(**{"": "FAIL body v2 stands outside this lamp's limits: " + "; ".join(out)}); sys.exit(2)
     record(BODY=f"v2: rest -> lower {V2_STANDS[0][2]}/{V2_STANDS[0][3]}/{V2_STANDS[0][5]} -> high {V2_STANDS[1][2]}/{V2_STANDS[1][3]}/{V2_STANDS[1][5]} (shoulder/elbow/pitch)")
 # Temperatures at the start, read clean (torque off) only when the arm already
 # rests folded, so nothing drops; a lamp already warm (lamp-a786 started at

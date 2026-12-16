@@ -654,6 +654,8 @@ else
   mapfile -t ss < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${ss[@]}"
   [[ $rc == 0 ]] || { speak factory_servo_stress_fail; fail "servo stress: $(sed -n 's/^RECORD SERVO_STRESS=//p' <<<"$out")"; }
   rec "FACTORY_4H=PASS"
+  # A shorter run says the arm moves well, not that it stays cool: the run ends PARTLY TESTED.
+  (( SERVO_STRESS_MIN >= 25 )) || not_tested+=("the full 25 min arm stress (4h): SERVO_STRESS_MIN=$SERVO_STRESS_MIN, passed")
   speak factory_servo_stress_pass
 fi
 
