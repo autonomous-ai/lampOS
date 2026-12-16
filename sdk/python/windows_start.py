@@ -31,7 +31,10 @@ def test_first_program(tmp_path):
         with urlopen(page + "assets/mirror.js", timeout=10) as response:
             assert response.read(1)
         run("pai", "say", "Hello, world")
-        run("pai", "hello")
+        hello = run("pai", "hello")
+        assert "it nodded." in hello
+        if sys.platform == "win32":
+            assert "$env:ROBOT = '" + status[0]["robot"] + "'" in hello
         first = tmp_path / "first.py"
         first.write_text('import pai\nrobot = pai.connect()\nrobot.say("Hello, world")\nrobot.gesture("nod")\n')
         run(sys.executable, str(first))

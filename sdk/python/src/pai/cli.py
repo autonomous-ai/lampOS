@@ -563,7 +563,7 @@ def _hello(args: argparse.Namespace) -> int:
         _print_json({"robot": name, "address": address, "moved": True})
         return OK
     print("it nodded." + (f" (It says it is asleep: {asleep}.)" if asleep else ""))
-    print(f"next:\n  export ROBOT={name}\n  pai ls\n  pai call voice/say '{{\"text\": \"Hi\"}}'")
+    print(f"next:\n  {_robot_line(name)}\n  pai ls\n  pai call voice/say '{{\"text\": \"Hi\"}}'")
     return OK
 
 
@@ -1056,7 +1056,7 @@ def _sim(args: argparse.Namespace) -> int:
     except OSError as error:
         if args.port is not None:
             return _fail(FAILED, f"no simulated robot on port {args.port}: {error}; "
-                         f"run pai sim without --port to choose a free port, then copy its export ROBOT line", args.json)
+                         "run pai sim without --port to choose a free port, then copy its ROBOT line", args.json)
         bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast)
         taken = True
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
@@ -1103,8 +1103,9 @@ def _sim(args: argparse.Namespace) -> int:
                 if taken:
                     print(_port_taken(bridge.port), file=sys.stderr, flush=True)
             sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
-            while stop is None or not stop.exists():  # in slices: Ctrl-C's SIGINT may come to any of the simulated robot's threads (macOS),
-                time.sleep(0.25)  # and Python acts on it only when the main thread runs
+            # Wake the main thread regularly for Ctrl-C and Windows stop requests.
+            while stop is None or not stop.exists():
+                time.sleep(0.25)
         return OK
     except KeyboardInterrupt:  # how it ends
         return OK
@@ -1186,7 +1187,9 @@ def _sim_background(args: argparse.Namespace) -> int:
 
 
 def _robot_line(address: str) -> str:
-    return f'$env:ROBOT = "{address}"' if os.name == "nt" else f"export ROBOT={address}"
+    if os.name == "nt":
+        return "$env:ROBOT = '" + address.replace("'", "''") + "'"
+    return f"export ROBOT={address}"
 
 
 def _port_taken(now: int) -> str:

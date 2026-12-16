@@ -20,7 +20,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 
 def robot_line(port):
     if sys.platform == "win32":
-        return f'$env:ROBOT = "127.0.0.1:{port}"\n'
+        return f"$env:ROBOT = '127.0.0.1:{port}'\n"
     return f"export ROBOT=127.0.0.1:{port}\n"
 
 
@@ -98,6 +98,10 @@ def test_the_simulated_lamp_is_at_rest_for_lm_doctor():
 
 def test_a_taken_port_says_what_happened_and_which_line_to_use(tmp_path):
     with socket.socket() as holder:
+        # Mirror can leave 8765 in TIME_WAIT. Match the server's Unix reuse policy
+        # so a closed connection cannot masquerade as a listening socket.
+        if sys.platform != "win32":
+            holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             holder.bind(("127.0.0.1", 8765))
             holder.listen()
@@ -105,7 +109,7 @@ def test_a_taken_port_says_what_happened_and_which_line_to_use(tmp_path):
             pass  # someone else holds it: taken all the same
         started = run_cli(tmp_path, "sim", "--background", "--fast")
         try:
-            port = started.stdout.strip().rstrip('"').rsplit(":", 1)[1]
+            port = started.stdout.strip().rstrip("'").rsplit(":", 1)[1]
             assert port != "8765", started.stderr
             command = "$env:ROBOT" if sys.platform == "win32" else "export ROBOT"
             assert f"port 8765 is in use (another pai sim, or another program), so this simulated robot is on port {port}: use the {command} line above" in started.stderr
